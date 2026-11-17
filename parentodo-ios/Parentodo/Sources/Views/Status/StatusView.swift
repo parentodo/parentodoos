@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Spec §7 page frame, §6.9 period segments, §6.6 status rows. The ring and the Member progress
-// bars are app-only (Figma shows the percentage alone) and stay per baseline §5.1.
+// Spec §7 page frame, §6.9 period segments, §6.6 status rows. Every row is the same §6.6 row, as
+// Figma 23_status draws it. The ring is app-only (Figma shows the percentage alone).
 
 struct StatusView: View {
     @Environment(FamilyDataStore.self) private var store
@@ -28,7 +28,7 @@ struct StatusView: View {
                 )
                 .padding(.top, DSSpacing.space24)
 
-                progress
+                progress(store.statusSummary(for: selectedPeriod))
                     .padding(.top, DSSpacing.space16)
 
                 rows
@@ -40,16 +40,16 @@ struct StatusView: View {
         .background(DSColor.surfacePage)
     }
 
-    private var progress: some View {
+    private func progress(_ summary: StatusSummary) -> some View {
         VStack(spacing: DSSpacing.space12) {
             ZStack {
                 Circle()
-                    .stroke(DSColor.fillToggleOff, lineWidth: StatusRing.lineWidth)
+                    .stroke(StatusRing.track, lineWidth: StatusRing.lineWidth)
                 Circle()
-                    .trim(from: 0, to: store.completionRatio(for: selectedPeriod))
+                    .trim(from: 0, to: summary.ratio)
                     .stroke(DSColor.iconPrimary, style: StrokeStyle(lineWidth: StatusRing.lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(store.completionPercentage(for: selectedPeriod))%")
+                Text("\(summary.percentage)%")
                     .dsText(.displayValue)
             }
             .frame(width: StatusRing.diameter, height: StatusRing.diameter)
@@ -60,7 +60,7 @@ struct StatusView: View {
             .accessibilityValue(
                 String(
                     format: AppStrings.home("status.accessibility.percent", defaultValue: "%d percent"),
-                    store.completionPercentage(for: selectedPeriod)
+                    summary.percentage
                 )
             )
             .accessibilityIdentifier("status-percentage")
@@ -71,23 +71,23 @@ struct StatusView: View {
     }
 
     private var rows: some View {
-        let total = store.totalCount(for: selectedPeriod)
+        let summary = store.statusSummary(for: selectedPeriod)
         let guideStats = store.guideStats(for: selectedPeriod)
         return VStack(spacing: 0) {
             StatRow(
                 label: AppStrings.home("status.all_completed", defaultValue: "All Completed"),
-                value: "\(store.completedCount(for: selectedPeriod))/\(total)",
+                value: summary.completedValue,
                 identifier: "status-completed-value"
             )
             StatRow(
                 label: AppStrings.home("status.archived_todos", defaultValue: "Archived Todos"),
-                value: "\(store.deletedCount(for: selectedPeriod))/\(total)",
+                value: summary.archivedValue,
                 identifier: "status-archived-value"
             )
             ForEach(store.memberStats(for: selectedPeriod), id: \.id) { stat in
                 MemberStatRow(
                     name: stat.name,
-                    avatarStyle: stat.id.memberId.flatMap { store.membersById[$0.raw] }?.avatarStyle ?? .baby,
+                    avatarStyle: avatarStyle(for: stat.id),
                     completed: stat.completed,
                     total: stat.total,
                     identifier: memberStatIdentifier(stat.id)
@@ -96,6 +96,14 @@ struct StatusView: View {
             ForEach(store.statusGuides) { guide in
                 GuideStatRow(guide: guide, stat: guideStats[guide.id] ?? (0, 0))
             }
+        }
+    }
+
+    /// A Member's own avatar. Family and undetermined Todos belong to no Member, so they get none.
+    private func avatarStyle(for subject: StatSubject) -> FamilyMember.FamilyAvatarStyle? {
+        switch subject {
+        case .member(let id): store.membersById[id.raw]?.avatarStyle ?? .baby
+        case .family, .undetermined: nil
         }
     }
 
@@ -112,11 +120,21 @@ struct StatusView: View {
     }
 }
 
-/// The app-only completion ring. No spec size exists, so it keeps its pre-restyle metrics.
+/// The app-only completion ring. No spec size exists, so it keeps its pre-restyle metrics. The
+/// track is the Status frame's chevron ink (Figma 1:4821), so the remainder reads at 4.9:1 on white.
 private enum StatusRing {
     static let diameter: CGFloat = 140
     static let lineWidth: CGFloat = 12
-    static let barHeight: CGFloat = 8
+    static let track = DSColor.inkBody
+}
+
+/// "N of M completed" for VoiceOver, in place of reading the "N/M" text as a fraction.
+private func completionLabel(completed: Int, total: Int) -> String {
+    String(
+        format: AppStrings.home("status.member.accessibility.value", defaultValue: "%d of %d completed"),
+        completed,
+        total
+    )
 }
 
 // MARK: - Guide Stat Row
@@ -135,6 +153,7 @@ private struct GuideStatRow: View {
         } trailing: {
             Text("\(stat.completed)/\(stat.total)")
                 .dsText(.bodySmall, ink: .heading)
+                .accessibilityLabel(completionLabel(completed: stat.completed, total: stat.total))
                 .accessibilityIdentifier("status-guide-value-\(guide.id)")
         }
     }
@@ -156,73 +175,39 @@ struct StatRow: View {
     }
 }
 
-// MARK: - Member Stat Row (with progress bar)
+// MARK: - Member Stat Row
 
-/// A §6.6 status row with the app's progress bar under the name, so it lays out the row from
-/// the same tokens as `DSListRow` instead of using it (the row has no slot below the title).
+/// A §6.6 status row for a Member, or for the family when `avatarStyle` is nil. The family gets a
+/// glyph tile in the Guide thumbnail's shape, so it does not read as one more Member.
 struct MemberStatRow: View {
     let name: String
-    let avatarStyle: FamilyMember.FamilyAvatarStyle
+    let avatarStyle: FamilyMember.FamilyAvatarStyle?
     let completed: Int
     let total: Int
     var identifier: String = ""
 
-    private var progress: Double {
-        guard total > 0 else { return 0 }
-        return Double(completed) / Double(total)
-    }
-
     private static let photoDiameter = DSAvatarSize.row.diameter - DSFeltWidth.avatar * 2
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: DSSpacing.space8) {
+        DSListRow(name, style: .status) {
+            if let avatarStyle {
                 DSAvatar(size: .row) {
                     AvatarImageView(style: avatarStyle, size: Self.photoDiameter)
                 }
-                VStack(alignment: .leading, spacing: DSSpacing.space6) {
-                    HStack(spacing: DSSpacing.space8) {
-                        Text(name)
-                            .dsText(.body, ink: .heading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("\(completed)/\(total)")
-                            .dsText(.bodySmall, ink: .heading)
-                            .accessibilityIdentifier(identifier)
-                    }
-                    progressBar
+            } else {
+                DSThumbnail(size: .guide) {
+                    Image(systemName: "person.2.fill")
+                        .symbolFont(DSGlyphSize.small)
+                        .foregroundStyle(DSColor.inkBody)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(DSColor.fillMuted)
                 }
             }
-            .frame(minHeight: DSControlHeight.row)
-            Rectangle().fill(.clear)
-                .frame(height: DSLineWidth.divider)
-                .dsSurface(.divider)
-                .accessibilityHidden(true)
+        } trailing: {
+            Text("\(completed)/\(total)")
+                .dsText(.bodySmall, ink: .heading)
+                .accessibilityLabel(completionLabel(completed: completed, total: total))
+                .accessibilityIdentifier(identifier)
         }
-    }
-
-    private var progressBar: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(DSColor.fillToggleOff)
-                Capsule()
-                    .fill(DSColor.iconPrimary)
-                    .frame(width: geo.size.width * progress)
-            }
-        }
-        .frame(height: StatusRing.barHeight)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            String(
-                format: AppStrings.home("status.member.accessibility.progress", defaultValue: "%@ progress"),
-                name
-            )
-        )
-        .accessibilityValue(
-            String(
-                format: AppStrings.home("status.member.accessibility.value", defaultValue: "%d of %d completed"),
-                completed,
-                total
-            )
-        )
     }
 }
