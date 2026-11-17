@@ -327,7 +327,11 @@ test("range mode reports every uncovered landing, not just the first", (t) => {
   const start = git(repo, "rev-parse", "HEAD");
   const m1 = landLane(repo, "lane-1", { "functions/src/a.js": "module.exports = 1;\n" }, null);
   const m2 = landLane(repo, "lane-2", { "functions/src/b.js": "module.exports = 2;\n" }, "independent");
-  const direct = commitFiles(repo, "direct docs commit", { "docs/direct.md": "# d\n" });
+  // The pre-commit hook refuses a direct code commit on dev/build, so this one went past it with --no-verify.
+  fs.writeFileSync(path.join(repo, "functions/src/direct.js"), "module.exports = 0;\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "--no-verify", "-m", "direct code commit");
+  const direct = git(repo, "rev-parse", "HEAD");
   const m3 = landLane(repo, "lane-3", { "functions/src/c.js": "module.exports = 3;\n" }, "independent");
   const checked = checkRange(repo, `${start}..${m3}`);
   assert.notEqual(checked.status, 0);
