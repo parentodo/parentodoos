@@ -6,6 +6,7 @@
 #   verify [--base <sha>] [<rev>]   # default rev: HEAD
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD
 #   verify-report <rev>             # review report, and lane report when recorded
+#   direct-exempt <rev>             # a direct docs/tests commit that needs no receipt
 #
 # Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json (kind
 # "independent"; a receipt with no kind is a legacy independent one), so every worktree of a
@@ -130,7 +131,7 @@ independent_rejection() {
 is_self_receipt() { [ "$(field kind "$1")" = "self" ]; }
 
 usage() {
-  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -227,7 +228,10 @@ cmd_verify() {
   # Try the receipts that can cover rev first; only when none does, scan all of them for the exact reason. The full
   # scan alone spawns several processes per receipt, which a range check over hundreds of landings cannot afford.
   local -a candidates=()
-  while IFS= read -r file; do candidates+=("$file"); done < <(covering_candidates "$rev_sha" "${found[@]}")
+  local listed
+  # A receipt the fast path cannot parse the way field() does lists nothing, so the full scan judges it.
+  listed="$(covering_candidates "$rev_sha" "${found[@]}")" || listed=""
+  while IFS= read -r file; do [ -z "$file" ] || candidates+=("$file"); done <<<"$listed"
   if [ "${#candidates[@]}" -gt 0 ] && [ "${#candidates[@]}" -lt "${#found[@]}" ] \
     && ( verify_with "$rev_sha" "$base_sha" "${candidates[@]}" ) 2>/dev/null; then
     return 0
@@ -236,19 +240,23 @@ cmd_verify() {
 }
 
 # The receipts that can cover rev: the head contains rev's merged parent (or rev itself when it is no merge) and the
-# base is in rev's history. Both cover paths need both, and check them again. Receipts missing a base or head, or
-# naming no commit, are kept so the checks below judge them as before. A fixed number of processes, however many
-# receipts there are.
+# base is in rev's history. Both cover paths need both, and check them again. Receipts naming no commit are kept so
+# the checks below judge them as before. Fails, listing nothing, when any receipt is empty, unreadable, lacks a base or
+# head, or holds an unclosed string: the full scan calls such a receipt malformed, and skipping it here would accept
+# what that scan refuses. A fixed number of processes, however many receipts there are.
 covering_candidates() {
   local rev="$1" anchor parsed commits
   shift
   anchor="$(git rev-parse --verify --quiet "$rev^2" || printf '%s' "$rev")"
   parsed="$(LC_ALL=C awk '
-    function out() { if (f != "") print f "\t" b "\t" h }
+    function out() { if (f != "") { if (b == "" || h == "") bad = 1; print f "\t" b "\t" h } }
+    function value(key,   s) { s = $0; sub(".*\"" key "\": *\"", "", s); if (s !~ /"/) bad = 1; sub(/".*/, "", s); return s }
     FNR == 1 { out(); f = FILENAME; b = ""; h = "" }
-    b == "" && /"baseSha": *"/ { s = $0; sub(/.*"baseSha": *"/, "", s); sub(/".*/, "", s); b = s }
-    h == "" && /"headSha": *"/ { s = $0; sub(/.*"headSha": *"/, "", s); sub(/".*/, "", s); h = s }
-    END { out() }' "$@")"
+    /": *"/ && !/": *"[^"]*"/ { bad = 1 }
+    b == "" && /"baseSha": *"/ { b = value("baseSha") }
+    h == "" && /"headSha": *"/ { h = value("headSha") }
+    END { out(); exit bad }' "$@")" || return 1
+  [ "$(printf '%s\n' "$parsed" | wc -l | tr -d ' ')" -eq $# ] || return 1
   commits="$(printf '%s\n' "$parsed" | cut -f2,3 | tr '\t' '\n' | sed '/^$/d' | sort -u \
     | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print $1 }')"
   # Each input starts with a label line, so an empty one still counts as a part.
@@ -257,8 +265,7 @@ covering_candidates() {
     part == 1 { commit[$0] = 1; next }
     part == 2 { below[$0] = 1; next }
     part == 3 { history[$0] = 1; next }
-    part == 4 { base[$1] = $2; head[$1] = $3; seen[$1] = 1; next }
-    !seen[$0] || base[$0] == "" || head[$0] == "" { print; next }
+    part == 4 { base[$1] = $2; head[$1] = $3; next }
     (!commit[head[$0]] || below[head[$0]]) && (!commit[base[$0]] || history[base[$0]]) { print }' \
     <(echo commits; printf '%s\n' "$commits") \
     <(echo descendants; printf '%s\n' "$anchor"
@@ -374,6 +381,25 @@ verify_with() {
     fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it"
   fi
   fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)"
+}
+
+# The written rule asks receipts of merges and of Docs Bot commits pulled from origin. A commit made directly on the
+# integration line that only touches what a self receipt may cover (self_eligible on parent..commit) needs none, as
+# the pre-commit hook lets it land; a Docs Bot commit still needs the puller's self receipt, and code needs a review.
+DOCS_BOT_EMAIL=bot@parentodo.local
+cmd_direct_exempt() {
+  [ $# -eq 1 ] || fail "direct-exempt needs <rev>"
+  local rev_sha parents author
+  rev_sha="$(resolve_commit "$1")"
+  read -r -a parents <<<"$(git rev-list --parents -n 1 "$rev_sha")"
+  [ "${#parents[@]}" -eq 2 ] || fail "${rev_sha:0:12} is not a commit with one parent, so it is no direct commit"
+  author="$(git log -1 --format='%an <%ae>' "$rev_sha")"
+  case "$author" in
+    *"Docs Bot"*|*"<$DOCS_BOT_EMAIL>") fail "${rev_sha:0:12} is a Docs Bot commit ($author); the puller's self receipt has to cover it" ;;
+  esac
+  # Name the commit, not parent..commit: the parent is another landing a range report must not seem to blame.
+  self_eligible "${parents[1]}" "$rev_sha" || fail "${SELF_REASON//"${parents[1]}..$rev_sha"/${rev_sha:0:12}}"
+  printf '%s: direct commit %s only touches docs or tests and needs no receipt\n' "$PROG" "${rev_sha:0:12}"
 }
 
 merged_heads_into() {
@@ -494,6 +520,7 @@ case "$command" in
   verify) cmd_verify "$@" ;;
   verify-merge) cmd_verify_merge ;;
   verify-report) cmd_verify_report "$@" ;;
+  direct-exempt) cmd_direct_exempt "$@" ;;
   ""|-h|--help) usage ;;
-  *) fail "unknown command: $command (record|verify|verify-merge)" ;;
+  *) fail "unknown command: $command (record|verify|verify-merge|verify-report|direct-exempt)" ;;
 esac
