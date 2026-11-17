@@ -564,7 +564,7 @@ test("every app or test source a script test names is a digest input", () => {
     const source = fs.readFileSync(path.join(repo, file), "utf8");
     // Only a test that resolves the real checkout from __dirname can read it; the rest name fixture paths.
     if (!/__dirname,\s*(['"`])\.\.\/\.\.|__dirname,\s*(['"`])\.\.\2,\s*\2\.\.\2/.test(source)) continue;
-    for (const [, literal] of source.matchAll(/["'`](parentodo-ios\/Parentodo(?:Tests|UITests)?\/[^"'`$]+)["'`]/g)) {
+    for (const [, literal] of source.matchAll(/["'`](parentodo-ios\/(?:Parentodo\/Sources|ParentodoTests|ParentodoUITests)\/[^"'`$]+)["'`]/g)) {
       named.add(literal.replace(/\/$/, ""));
     }
   }
