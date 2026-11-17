@@ -852,29 +852,6 @@
         }
       }
     },
-    "status.member.accessibility.progress": {
-      "comment": "Member status progress bar accessibility label. Placeholder is member display name.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ progress"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 진행률"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@の進捗"
-          }
-        }
-      }
-    },
     "status.member.accessibility.value": {
       "comment": "Member status progress bar accessibility value. First placeholder is completed count, second is total count.",
       "localizations": {
