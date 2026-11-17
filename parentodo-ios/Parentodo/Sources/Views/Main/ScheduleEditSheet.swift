@@ -21,7 +21,8 @@ struct ScheduleEditSheet: View {
                 if isDismissed { dismiss() }
             }
             .onPreferenceChange(ScheduleEditFittedHeightKey.self) { height in
-                if abs(height - fittedHeight) >= 1 { fittedHeight = height }
+                // A new step starts unmeasured; keep the last height until it reports.
+                if height > 0, abs(height - fittedHeight) >= 1 { fittedHeight = height }
             }
             .presentationDetents(fittedHeight > 0 ? [.height(fittedHeight)] : [.large])
     }
