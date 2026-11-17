@@ -196,7 +196,10 @@ extension UserFlowUITests {
         guard tab.minX > window.midX else { return }
         let pill = dateText(of: todoIdentifier(of: row)).frame
         let gap = tab.minX - pill.maxX
-        print("width: window=\(window) tab-home=\(tab) row=\(row.frame) pill=\(pill) gap=\(gap)")
+        let record = XCTAttachment(string: "window=\(window) tab-home=\(tab) row=\(row.frame) pill=\(pill) gap=\(gap)")
+        record.name = "width-gap"
+        record.lifetime = .keepAlways
+        add(record)
         XCTAssertEqual(gap, 29.5, accuracy: 2, "Date pill ends \(gap)pt before the side tab bar item")
     }
 }
