@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+const { hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
 // --- a merge on the integration line may not add content of its own ---
 
@@ -144,4 +144,152 @@ test("hook: merge-own content is judged correctly when a diff carries bytes that
   assert.notEqual(evil.status, 0);
   assert.match(outputOf(evil), /z\.txt/);
   assert.match(outputOf(evil), /data\.bin\.txt/);
+});
+
+// --- range mode: check-review-receipts.sh A..B where the lane branched after A ---
+
+function laneAfterRangeStart(t) {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  const laneBase = commit(repo, "integration work after the range start");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneMid = commit(repo, "lane work");
+  const laneHead = commit(repo, "more lane work");
+  git(repo, "checkout", "-q", "dev/build");
+  return { repo, start, laneBase, laneMid, laneHead };
+}
+
+const mergeUnchecked = (repo) => assert.equal(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge lane", "lane").status, 0);
+
+test("range mode accepts a merged lane whose receipt base is after the range start", (t) => {
+  const { repo, start, laneBase, laneHead } = laneAfterRangeStart(t);
+  assert.equal(record(repo, `${laneBase}..${laneHead}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  const merged = mergeThroughHook(repo, "lane");
+  assert.equal(merged.status, 0, outputOf(merged));
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.equal(checked.status, 0, outputOf(checked));
+});
+
+test("range mode still refuses a merged lane with no receipt", (t) => {
+  const { repo, start } = laneAfterRangeStart(t);
+  mergeUnchecked(repo);
+  assert.notEqual(checkRange(repo, `${start}..HEAD`).status, 0);
+});
+
+test("range mode still refuses a receipt that stops before the merged lane head", (t) => {
+  const { repo, start, laneBase, laneMid } = laneAfterRangeStart(t);
+  assert.equal(record(repo, `${laneBase}..${laneMid}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  mergeUnchecked(repo);
+  assert.notEqual(checkRange(repo, `${start}..HEAD`).status, 0);
+});
+
+test("range mode still refuses a receipt whose base skips part of the lane", (t) => {
+  const { repo, start, laneMid, laneHead } = laneAfterRangeStart(t);
+  assert.equal(record(repo, `${laneMid}..${laneHead}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  mergeUnchecked(repo);
+  assert.notEqual(checkRange(repo, `${start}..HEAD`).status, 0);
+});
+
+// --- range mode: self receipts are judged on what the merge lands, not on everything after the range start ---
+
+function selfLaneAfterCodeOnIntegration(t, laneFiles) {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  const laneBase = commitFiles(repo, "code on dev/build after the range start", { "functions/src/b.js": "module.exports = 2;\n" });
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane", laneFiles);
+  git(repo, "checkout", "-q", "dev/build");
+  return { repo, start, laneBase, laneHead };
+}
+
+test("range mode accepts a self-receipted docs lane merged after code landed on dev/build", (t) => {
+  const { repo, start, laneBase, laneHead } = selfLaneAfterCodeOnIntegration(t, { "docs/x.md": "# x\n" });
+  assert.equal(recordSelf(repo, `${laneBase}..${laneHead}`, ["--allow-non-head"]).status, 0);
+  const merged = mergeThroughHook(repo, "lane");
+  assert.equal(merged.status, 0, outputOf(merged));
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.equal(checked.status, 0, outputOf(checked));
+});
+
+for (const [what, file] of [["a code file", "functions/src/a.js"], ["an AGENTS.md", "docs/AGENTS.md"], ["a skill", "docs/x/skills/s.md"]]) {
+  test(`range mode still refuses a self receipt for a lane that sneaks in ${what}`, (t) => {
+    const { repo, start, laneBase, laneHead } = selfLaneAfterCodeOnIntegration(t, { "docs/x.md": "# x\n", [file]: "x\n" });
+    forgeSelf(repo, laneBase, laneHead);
+    mergeUnchecked(repo);
+    const checked = checkRange(repo, `${start}..HEAD`);
+    assert.notEqual(checked.status, 0, "a self receipt cannot cover a lane with non-docs files");
+    assert.match(outputOf(checked), /independent receipt is required/);
+    assert.ok(outputOf(checked).includes(file), outputOf(checked));
+    assert.ok(!outputOf(checked).includes("functions/src/b.js"), "dev/build's own code is not the lane's");
+  });
+}
+
+test("range mode still refuses a self receipt for a lane that deletes a test", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "tests", { "scripts/a.test.js": 'test("a", () => {});\ntest("b", () => {});\n' });
+  const start = git(repo, "rev-parse", "HEAD");
+  const laneBase = commitFiles(repo, "code on dev/build after the range start", { "functions/src/b.js": "module.exports = 2;\n" });
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane", { "scripts/a.test.js": 'test("a", () => {});\n' });
+  git(repo, "checkout", "-q", "dev/build");
+  forgeSelf(repo, laneBase, laneHead);
+  mergeUnchecked(repo);
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.notEqual(checked.status, 0, "a self receipt cannot cover a removed test");
+  assert.match(outputOf(checked), /removes or renames tests/);
+});
+
+// --- range mode: a self receipt is judged on what the merge commit itself lands ---
+
+test("range mode refuses a self-receipted docs lane whose merge takes the lane's copy of a code file (A1)", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "code", { "functions/src/c.js": "module.exports = 1;\n" });
+  const start = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "docs lane", { "docs/x.md": "# x\n" });
+  assert.equal(recordSelf(repo, `${start}..${laneHead}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  commitFiles(repo, "code change on dev/build", { "functions/src/c.js": "module.exports = 2;\n" });
+  const before = git(repo, "rev-parse", "HEAD");
+  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", "lane").status, 0);
+  git(repo, "checkout", "lane", "--", "functions/src/c.js");
+  assert.equal(sh(repo, "commit", "--no-verify", "-m", "merge lane").status, 0);
+  assert.notEqual(git(repo, "diff", "--name-only", before, "HEAD", "--", "functions/src/c.js"), "", "the merge reverts c.js");
+
+  const checked = checkRange(repo, `${before}..HEAD`);
+  assert.notEqual(checked.status, 0, "the merge lands a code revert, which a self receipt cannot cover");
+  assert.match(outputOf(checked), /independent receipt is required/);
+  assert.ok(outputOf(checked).includes("functions/src/c.js"), outputOf(checked));
+});
+
+test("range mode refuses a self-receipted lane whose criss-cross merge lands a code revert (A2)", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  commitFiles(repo, "code", { "functions/src/c.js": "module.exports = 1;\n" });
+  const b0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const l1 = commitFiles(repo, "code lane", { "functions/src/c.js": "module.exports = 2;\n" });
+  assert.equal(record(repo, `${b0}..${l1}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  const d1 = commitFiles(repo, "docs on dev/build", { "docs/d1.md": "# d1\n" });
+  assert.equal(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane").status, 0);
+  const d2 = git(repo, "rev-parse", "HEAD");
+  // The lane merges D1 (not D2) into itself, puts c.js back and adds docs: D1..L2 is docs only.
+  git(repo, "checkout", "-q", "lane");
+  assert.equal(sh(repo, "merge", "--no-commit", "--no-ff", d1).status, 0);
+  git(repo, "checkout", b0, "--", "functions/src/c.js");
+  fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "docs/x.md"), "# x\n");
+  git(repo, "add", "-A");
+  assert.equal(sh(repo, "commit", "--no-verify", "-m", "merge D1 into lane").status, 0);
+  const l2 = git(repo, "rev-parse", "HEAD");
+  assert.equal(recordSelf(repo, `${d1}..${l2}`).status, 0, "D1..L2 is docs only");
+  assert.equal(git(repo, "merge-base", d2, l2), d1, "git picks D1 of the two merge bases");
+  git(repo, "checkout", "-q", "dev/build");
+  assert.equal(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge lane again", "lane").status, 0);
+  assert.notEqual(git(repo, "diff", "--name-only", d2, "HEAD", "--", "functions/src/c.js"), "", "the merge reverts c.js");
+
+  const checked = checkRange(repo, `${d2}..HEAD`);
+  assert.notEqual(checked.status, 0, "the merge lands a code revert, which a self receipt cannot cover");
+  assert.match(outputOf(checked), /independent receipt is required/);
+  assert.ok(outputOf(checked).includes("functions/src/c.js"), outputOf(checked));
 });
