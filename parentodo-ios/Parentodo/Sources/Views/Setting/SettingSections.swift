@@ -121,7 +121,7 @@ private struct SettingFamilyMemberRow: View {
     }
 }
 
-private struct SettingBirthDateEditSheet: View {
+struct SettingBirthDateEditSheet: View {
     let member: FamilyMemberInfo
     let onSave: (Date) -> Void
     @Environment(\.dismiss) private var dismiss
