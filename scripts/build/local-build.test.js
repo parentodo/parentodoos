@@ -853,3 +853,18 @@ test("a hidden viewer while another UI run holds the device leaves the repair to
   fs.writeFileSync(fifo, "go\n");
   await once(holder, "exit");
 });
+
+// run-release-verification.rb accepts any passed summary as a local_build receipt, so a subset run must not leave one.
+test("a --phase subset leaves no coverage summary, even after a full run wrote one", (t) => {
+  const fixture = makeFixture(t);
+  const full = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  assert.equal(full.status, 0, full.stdout + full.stderr);
+  const summaryPath = path.join(fixture.iosDir, "build", "test_output", "coverage-summary.json");
+  assert.ok(fs.existsSync(summaryPath), "the full run wrote no summary");
+
+  const subset = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"] });
+  assert.equal(subset.status, 0, subset.stdout + subset.stderr);
+  assert.match(subset.stdout, /Coverage check passed/);
+  assert.match(subset.stdout, /not release evidence/);
+  assert.equal(fs.existsSync(summaryPath), false, "a subset run left a release-grade coverage summary");
+});
