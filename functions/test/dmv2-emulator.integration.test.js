@@ -45,6 +45,9 @@ const id = (label) => `${label}-${runId}`;
 test.before(() => assertEmulatorEnforcesRules({ firestoreHost: FIRESTORE_HOST, projectId: PROJECT_ID, databaseId: "(default)" }));
 const timestamp = () => Timestamp.fromDate(new Date());
 const iso = (value) => (value?.toDate ? value.toDate().toISOString() : new Date(value).toISOString());
+// Shift callables refuse windows that end before today, so shifted dates sit in next calendar year.
+const FUTURE_YEAR = new Date().getUTCFullYear() + 1;
+const futureDate = (monthDay) => `${FUTURE_YEAR}-${monthDay}`;
 
 function encodeField(value) {
   if (value === null) return { nullValue: null };
@@ -121,8 +124,8 @@ async function fixture(label = "fixture") {
 async function seedTodo(familyRef, todoId, overrides = {}) {
   const value = {
     title: todoId, status: "pending", subject_member_id: "parent", member_id: "parent", subscription_id: null,
-    window_start: "2026-07-01", window_end: "2026-07-01", precision: "day", schedule_rule: null,
-    shift_intent: { kind: "pinned", window_start: "2026-07-01", window_end: "2026-07-01" },
+    window_start: futureDate("07-01"), window_end: futureDate("07-01"), precision: "day", schedule_rule: null,
+    shift_intent: { kind: "pinned", window_start: futureDate("07-01"), window_end: futureDate("07-01") },
     created_at: timestamp(), updated_at: timestamp(), ...overrides,
   };
   await familyRef.collection("todos").doc(todoId).set(value);
@@ -174,8 +177,8 @@ test("auth, scope, schema, stale revision rejection leaves seeded Todo unchanged
   const before = await read(ref);
   await expectError("commitChainShift", null, {}, "UNAUTHENTICATED");
   await expectError("commitChainShift", user.idToken, { targetTodoId: todoId, chainIntent: {}, expectedUpdatedAtByTodoId: {} }, "INVALID_ARGUMENT");
-  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: { [id("outside")]: iso(seeded.updated_at) } }, "FAILED_PRECONDITION");
-  await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [id("outside")]: iso(seeded.updated_at) } }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
   assert.deepEqual(await read(ref), before);
   assert.equal(seeded.status, "pending");
 });
@@ -186,15 +189,15 @@ test("authenticated chain shift persists canonical dates and writes no Activity"
   const seeded = await seedTodo(familyRef, todoId, { subscription_id: id("sub") });
   const result = await callable("commitChainShift", user.idToken, {
     operationId: id("chain-op"),
-    targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" },
+    targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
     expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) },
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
   const changed = await read(familyRef.collection("todos").doc(todoId));
-  assert.equal(changed.window_start, "2026-07-02");
-  assert.equal(changed.window_end, "2026-07-02");
-  assert.equal(changed.shift_intent.start, "2026-07-02");
-  assert.equal(changed.shift_intent.end, "2026-07-02");
+  assert.equal(changed.window_start, futureDate("07-02"));
+  assert.equal(changed.window_end, futureDate("07-02"));
+  assert.equal(changed.shift_intent.start, futureDate("07-02"));
+  assert.equal(changed.shift_intent.end, futureDate("07-02"));
   assert.equal((await familyRef.collection("activities").get()).empty, true);
   assert.equal((await familyRef.collection("operations").get()).empty, true);
 });
@@ -205,8 +208,8 @@ test("E1b direct client schedule writes are denied and authoritative Todo is unc
   const seeded = await seedTodo(familyRef, todoId);
   const baseline = await read(familyRef.collection("todos").doc(todoId));
   for (const mutation of [
-    { window_start: "2026-07-02", window_end: "2026-07-02" },
-    { windowStart: "2026-07-02" },
+    { window_start: futureDate("07-02"), window_end: futureDate("07-02") },
+    { windowStart: futureDate("07-02") },
     { schedule_rule: { calendar: "gregorian", month: 2, day: 2 } },
     { shift_intent: { kind: "relativeOffset", offset: { day: 1 } } },
   ]) {
@@ -907,13 +910,13 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   const targetId = id("target");
   const laterId = id("later");
   await seedTodo(familyRef, predecessorId, {
-    subscription_id: subscriptionId, window_start: "2026-07-01", window_end: "2026-07-01", sort_order: 10, shift_intent: { kind: "none" },
+    subscription_id: subscriptionId, window_start: futureDate("07-01"), window_end: futureDate("07-01"), sort_order: 10, shift_intent: { kind: "none" },
   });
   const target = await seedTodo(familyRef, targetId, {
-    subscription_id: subscriptionId, window_start: "2026-07-08", window_end: "2026-07-08", sort_order: 20, shift_intent: { kind: "none" },
+    subscription_id: subscriptionId, window_start: futureDate("07-08"), window_end: futureDate("07-08"), sort_order: 20, shift_intent: { kind: "none" },
   });
   const later = await seedTodo(familyRef, laterId, {
-    subscription_id: subscriptionId, window_start: "2026-07-15", window_end: "2026-07-15", sort_order: 30, shift_intent: { kind: "none" },
+    subscription_id: subscriptionId, window_start: futureDate("07-15"), window_end: futureDate("07-15"), sort_order: 30, shift_intent: { kind: "none" },
   });
   const intent = { kind: "relativeOffset", offset: { year: 0, month: 0, week_of_year: 1, day: 0 } };
   const expected = { [targetId]: iso(target.updated_at), [laterId]: iso(later.updated_at) };
@@ -940,13 +943,13 @@ test("non-first chain shift uses chronological scope, preserves predecessor, and
   const predecessorAfter = await read(familyRef.collection("todos").doc(predecessorId));
   const targetAfter = await read(familyRef.collection("todos").doc(targetId));
   const laterAfter = await read(familyRef.collection("todos").doc(laterId));
-  assert.equal(predecessorAfter.window_start, "2026-07-01");
-  assert.equal(targetAfter.window_start, "2026-07-15");
-  assert.equal(targetAfter.window_end, "2026-07-15");
+  assert.equal(predecessorAfter.window_start, futureDate("07-01"));
+  assert.equal(targetAfter.window_start, futureDate("07-15"));
+  assert.equal(targetAfter.window_end, futureDate("07-15"));
   assert.deepEqual(targetAfter.shift_intent, intent);
   assert.deepEqual(targetAfter.anchor_offset, intent.offset);
-  assert.equal(laterAfter.window_start, "2026-07-22");
-  assert.equal(laterAfter.window_end, "2026-07-22");
+  assert.equal(laterAfter.window_start, futureDate("07-22"));
+  assert.equal(laterAfter.window_end, futureDate("07-22"));
   assert.deepEqual(laterAfter.shift_intent, intent);
   assert.deepEqual(laterAfter.anchor_offset, intent.offset);
   assert.deepEqual(first.body.data.updatedTodos.map((todo) => todo.id).sort(), [laterId, targetId].sort());
@@ -1197,7 +1200,7 @@ test("explicit default database callable is accepted by the emulator harness", a
   const result = await callable("commitChainShift", user.idToken, {
     operationId: id("default-chain-op"),
     databaseId: "(default)", targetTodoId: todoId,
-    chainIntent: { kind: "pinned", window_start: "2026-07-02", window_end: "2026-07-02" },
+    chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
     expectedUpdatedAtByTodoId: { [todoId]: iso(todo.updated_at) },
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
@@ -1219,7 +1222,7 @@ test("ADR 0002: a Guide Todo whose anchor is not known yet shifts from its store
   const seedGuideTodo = (label, owner, kind, subscriptionId) => seedTodo(familyRef, id(`unknown-anchor-${label}`), {
     subject_member_id: owner, member_id: owner, guide_id: id("unknown-anchor-guide"), subscription_id: subscriptionId,
     anchor_ref: { owner_member_id: owner, kind }, schedule_rule: rule,
-    window_start: "2025-03-01", window_end: "2025-03-14", precision: "week", shift_intent: { kind: "none" },
+    window_start: futureDate("03-01"), window_end: futureDate("03-14"), precision: "week", shift_intent: { kind: "none" },
   });
   const shift = (label, todo) => callable("commitChainShift", user.idToken, {
     operationId: id(`unknown-anchor-${label}-op`), targetTodoId: id(`unknown-anchor-${label}`),
@@ -1235,7 +1238,7 @@ test("ADR 0002: a Guide Todo whose anchor is not known yet shifts from its store
     const result = await shift(label, todo);
     assert.equal(result.response.ok, true, `${label}: ${JSON.stringify(result.body)}`);
     const after = await read(familyRef.collection("todos").doc(id(`unknown-anchor-${label}`)));
-    assert.deepEqual([after.window_start, after.window_end], ["2025-04-01", "2025-04-14"], label);
+    assert.deepEqual([after.window_start, after.window_end], [futureDate("04-01"), futureDate("04-14")], label);
     assert.deepEqual(after.shift_intent, { kind: "relativeOffset", offset: { year: 0, month: 1, week_of_year: 0, day: 0 } }, label);
   }
 
@@ -1243,7 +1246,7 @@ test("ADR 0002: a Guide Todo whose anchor is not known yet shifts from its store
   const refused = await shift("conflict", conflict);
   assert.equal(refused.response.ok, false, JSON.stringify(refused.body));
   const unchanged = await read(familyRef.collection("todos").doc(id("unknown-anchor-conflict")));
-  assert.deepEqual([unchanged.window_start, unchanged.window_end], ["2025-03-01", "2025-03-14"]);
+  assert.deepEqual([unchanged.window_start, unchanged.window_end], [futureDate("03-01"), futureDate("03-14")]);
 });
 test("anchor recovery partitions non-anchor fields, anchor sources, and terminal phase races", async () => {
   const { familyId, familyRef, childId } = await fixture("anchor-terminal-partition");

@@ -78,7 +78,7 @@ const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (r
         "invalid_existing_civil_date",
       ],
       "failed-precondition": [
-        "todo_not_found", "target_not_pending", "target_not_in_scope",
+        "todo_not_found", "target_not_pending", "target_not_in_scope", "window_end_before_today",
         "invalid_idempotency_receipt", "idempotency_request_mismatch", "operation_request_mismatch",
       ],
       "not-found": ["family_not_found"],
