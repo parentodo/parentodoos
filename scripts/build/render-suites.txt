@@ -1,10 +1,14 @@
 # Render and felt suites the unit pass skips while their inputs are unchanged.
 # Read by scripts/build/lib/render-skip.sh. One entry per line:
+#   group <name>                       starts a group; the entries below belong to it
 #   suite <ParentodoTests type name>   passed to xcodebuild as -skip-testing:ParentodoTests/<name>
-#   input <repo-relative path>         a file, or a directory ending in /
-# A suite that ParentodoTests no longer declares makes the unit pass run
-# everything. This file and the toolchain (Xcode version, simulator
-# runtime and model) are always part of the key.
+#   input <repo-relative pathspec>     a file, a directory ending in /, or a glob
+# Each group has its own key and stamp. The key is the group's input files, the
+# group's lines in this file, and the toolchain (Xcode version, simulator runtime
+# and model). A group runs when its key cannot be computed, including when one
+# of its suites is not declared in a file under the group's inputs.
+
+group render
 
 # Japanese screens captured at full size (ja_JP locale, run on the Duo).
 suite DesignCaptureRenderTests
@@ -16,12 +20,11 @@ suite HomeDialogCaptureRenderTests
 suite OnboardingScreenCaptureTests
 suite BottomBarCaptureTests
 
-# Felt surface renders and the felt scroll cost test (about 18 s).
+# Felt surface renders.
 suite FeltSurfaceRenderTests
 suite FeltSurfaceVariantRenderTests
 suite FeltSurfaceLayoutTests
 suite FeltAdoptionTests
-suite FeltSurfaceScrollPerfTests
 
 # Inputs: everything the suites compile and execute. Capture suites render real
 # screens through the Store, Models, ViewModels and App code, so app code is an
@@ -30,5 +33,18 @@ suite FeltSurfaceScrollPerfTests
 # suites, their helpers and mocks.
 input parentodo-ios/Parentodo/
 input parentodo-ios/ParentodoTests/
+input parentodo-ios/project.yml
+input parentodo-ios/Parentodo.xctestplan
+
+# The on-screen felt scroll cost test (about 18 s) runs only when felt code
+# changes (user decision 2026-11-17): the felt sources, the surface code that
+# draws felt (DSSurface, DSSurface+Paint -> FeltBackdrop), the test file and the
+# project. Other DS components the test screen draws are not inputs by that
+# decision.
+group felt-scroll
+suite FeltSurfaceScrollPerfTests
+input parentodo-ios/Parentodo/Sources/DesignSystem/Components/Felt*.swift
+input parentodo-ios/Parentodo/Sources/DesignSystem/Components/DSSurface*.swift
+input parentodo-ios/ParentodoTests/RenderTests/FeltSurfaceScrollPerfTests.swift
 input parentodo-ios/project.yml
 input parentodo-ios/Parentodo.xctestplan
