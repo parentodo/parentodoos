@@ -252,7 +252,10 @@ cmd_verify() {
           [ -n "$r_base" ] && [ -n "$r_head" ] || continue
           is_ancestor "$r_base" "$merged_parent" || continue
           is_ancestor "$merged_parent" "$r_head" || continue
-          if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then continue; fi
+          # The merge lands what the merged parent has and the first parent lacks, and a receipt base the first parent
+          # already contains leaves none of that out. --base from verify-merge is merge-base(first, merged), so this is
+          # the same test there; a range start (check-review-receipts A..B) can sit before a lane that branched later.
+          if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
           if is_self_receipt "$file"; then
             [ -z "$(independent_rejection "$r_head")" ] || continue
             self_eligible "${base_sha:-$r_base}" "$merged_parent" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
