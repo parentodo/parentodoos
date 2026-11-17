@@ -59,16 +59,18 @@ is_self_path() {
   return 1
 }
 
-# True when <from>..<to> touches only docs/tests and drops no test. Sets SELF_REASON when it does not.
+# True when <from>..<to> touches only docs/tests and drops no test or test file (--no-renames shows a rename as a delete). Sets SELF_REASON when it does not.
 SELF_REASON=""
 self_eligible() {
   local from="$1" to="$2" meta path any=0 touches_tests=0 bad="" out old_mode new_mode
   while IFS= read -r -d '' meta; do
     IFS= read -r -d '' path
     any=1
-    read -r old_mode new_mode _ <<<"${meta#:}"
+    read -r old_mode new_mode _ _ status <<<"${meta#:}"
     if [ "$old_mode" = 160000 ] || [ "$new_mode" = 160000 ]; then
       bad="$bad  $path (submodule)"$'\n'
+    elif [ "$status" = D ] && is_test_path "$path"; then
+      bad="$bad  $path (test file deleted or renamed)"$'\n'
     elif ! is_self_path "$path"; then
       bad="$bad  $path"$'\n'
     elif is_test_path "$path"; then
