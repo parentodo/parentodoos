@@ -170,7 +170,7 @@ struct MemberStatRow: View {
     let total: Int
     var identifier: String = ""
 
-    private static let photoDiameter = DSAvatarSize.row.diameter - DSFeltWidth.avatar * 2
+    private static let photoDiameter = DSAvatarSize.row.pictureDiameter
 
     var body: some View {
         DSListRow(name, style: .status) {
