@@ -1,4 +1,4 @@
-const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, anchorConflictTodoIds } = require("./lifecycle-shift");
+const { earliestCivilToday, planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, anchorConflictTodoIds } = require("./lifecycle-shift");
 const { guideAnchorDatesForTodos, todoAnchorOwner } = require("./lifecycle-dates");
 const {
   dbFor,
@@ -197,6 +197,7 @@ async function commitChainShift(
       mode,
       anchorDates,
       now,
+      today: earliestCivilToday(now),
     });
     if (!result.ok) {
       return result;
