@@ -876,6 +876,12 @@ function renderFixture(t) {
   write("parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltSurface.swift", "struct FeltSurface {}\n");
   write("parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView {}\n");
   write("parentodo-ios/Parentodo/Sources/Models/Todo.swift", "struct Todo {}\n");
+  write("parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift", "extension FamilyDataStore {}\n");
+  write("parentodo-ios/Parentodo/Sources/ViewModels/SettingViewModel.swift", "final class SettingViewModel {}\n");
+  write("parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift", "struct TodoRepository {}\n");
+  write("parentodo-ios/Parentodo/Sources/App/AppState.swift", "final class AppState {}\n");
+  write("parentodo-ios/ParentodoTests/TodoItemTests.swift", "struct TodoItemTests {}\n");
+  write("scripts/tools/unrelated.js", "// not an input\n");
   write("parentodo-ios/Parentodo/Resources/Home.xcstrings", "{}\n");
   write("parentodo-ios/Parentodo/Resources/Fonts/Body.ttf", "font-v1\n");
   write("parentodo-ios/project.yml", "name: Parentodo\n");
@@ -924,8 +930,27 @@ test("an unchanged render input set skips exactly the manifest suites on the nex
   assert.ok(second.unit.includes("-skip-testing:ParentodoTests/SampleIntegrationTests"));
   assert.ok(second.unit.includes("-skip-testing:ParentodoUITests"));
 
-  fixture.write("parentodo-ios/Parentodo/Sources/Models/Todo.swift", "struct Todo { let id = 1 }\n");
-  assertSkipRun(runUnitPass(fixture), "a model edit is not a render input");
+  fixture.write("scripts/tools/unrelated.js", "// still not an input\n");
+  assertSkipRun(runUnitPass(fixture), "an edit outside parentodo-ios is not a render input");
+});
+
+test("an edit to app code the suites execute (Store, Models, ViewModels, Repositories, App) or to any test file runs the render suites", (t) => {
+  const fixture = renderFixture(t);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  for (const [file, contents] of [
+    // The M4 review changed displayTitle(for:) here to return "BROKEN" and the old key stayed the same.
+    ["parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift", 'extension FamilyDataStore { var t: String { "BROKEN" } }\n'],
+    ["parentodo-ios/Parentodo/Sources/Models/Todo.swift", "struct Todo { let id = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/ViewModels/SettingViewModel.swift", "final class SettingViewModel { var a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift", "struct TodoRepository { let a = 1 }\n"],
+    ["parentodo-ios/Parentodo/Sources/App/AppState.swift", "final class AppState { var a = 1 }\n"],
+    ["parentodo-ios/ParentodoTests/TodoItemTests.swift", "struct TodoItemTests { let a = 1 }\n"],
+  ]) {
+    fixture.write(file, contents);
+    assertFullRun(runUnitPass(fixture), file);
+  }
+  assertSkipRun(runUnitPass(fixture), "after the last full run");
 });
 
 test("an edit to a design system, view, felt, string catalog or font file runs the render suites", (t) => {
@@ -1024,18 +1049,29 @@ test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matc
   assertSkipRun(runUnitPass(fixture), "a forced pass also stamps");
 });
 
-test("a manifest suite declared outside the render inputs runs everything", (t) => {
+test("a manifest suite that ParentodoTests no longer declares runs everything", (t) => {
+  const fixture = renderFixture(t);
+  const [renamed, ...rest] = renderSuites;
+  fixture.write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
+    [...rest, `${renamed}Renamed`].map((suite) => `struct ${suite} {}\n`).join(""));
+  for (let run = 0; run < 2; run += 1) {
+    const missing = runUnitPass(fixture);
+    assertFullRun(missing, `run ${run + 1}`);
+    assert.match(missing.output, new RegExp(`${renamed} is not declared in parentodo-ios/ParentodoTests`));
+  }
+  assert.equal(fs.existsSync(fixture.stamp), false);
+});
+
+test("a suite declared outside RenderTests is still keyed, so an edit to its file runs everything", (t) => {
   const fixture = renderFixture(t);
   const [moved, ...rest] = renderSuites;
   fixture.write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
     rest.map((suite) => `struct ${suite} {}\n`).join(""));
   fixture.write("parentodo-ios/ParentodoTests/Elsewhere.swift", `final class ${moved} {}\n`);
-  for (let run = 0; run < 2; run += 1) {
-    const outside = runUnitPass(fixture);
-    assertFullRun(outside, `run ${run + 1}`);
-    assert.match(outside.output, new RegExp(`${moved} is declared in parentodo-ios/ParentodoTests/Elsewhere.swift, outside the input paths`));
-  }
-  assert.equal(fs.existsSync(fixture.stamp), false);
+  assertFullRun(runUnitPass(fixture), "first run");
+  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  fixture.write("parentodo-ios/ParentodoTests/Elsewhere.swift", `final class ${moved} { let a = 1 }\n`);
+  assertFullRun(runUnitPass(fixture), "an edit to the moved suite");
 });
 
 test("a unit pass with no stamp passes the same xcodebuild arguments as a checkout without render skip", (t) => {
