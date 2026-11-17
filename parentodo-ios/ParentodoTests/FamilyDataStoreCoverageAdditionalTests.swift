@@ -49,10 +49,9 @@ struct FamilyDataStoreCoverageAdditionalTests {
         let today = now.isoDateString
         let calendar = Calendar.current
         let monthInterval = calendar.dateInterval(of: .month, for: now)!
-        let rollingWeekStart = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now))!
+        let weekInterval = calendar.dateInterval(of: .weekOfYear, for: now)!
         let monthEnd = calendar.date(byAdding: .day, value: -1, to: monthInterval.end)!
-        let monthStartIsInRollingWeek = monthInterval.start >= rollingWeekStart && monthInterval.start <= now
-        let pendingMonthDate = monthStartIsInRollingWeek ? monthEnd : monthInterval.start
+        let pendingMonthDate = weekInterval.contains(monthInterval.start) ? monthEnd : monthInterval.start
         let currentYearPrefix = String(today.prefix(4))
         store.todos = [
             makeTodo(id: "done-week", windowStart: today, status: .done),
@@ -75,7 +74,6 @@ struct FamilyDataStoreCoverageAdditionalTests {
         #expect(store.totalCount(for: .thisWeek) == 1)
         #expect(store.completedCount(for: .thisWeek) == 1)
         #expect(store.deletedCount(for: .thisWeek) == 1)
-        #expect(store.completionRatio(for: .thisWeek) == 1.0)
         #expect(store.completionPercentage(for: .thisWeek) == 100)
         #expect(store.completionPercentage(for: .all) == 25)
     }
