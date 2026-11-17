@@ -125,7 +125,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
 
 script_tests_digest_inputs() {
   local root="$1" listing
-  listing="$(cd "$root" && git ls-files -co --exclude-standard)" || return 1
+  listing="$(cd "$root" && git -c core.quotePath=false ls-files -co --exclude-standard)" || return 1
   printf '%s\n' "$listing" | (cd "$root" && REINCLUDE="$(printf '%s\n' "${SCRIPT_TESTS_DIGEST_REINCLUDE[@]}")" perl -ne '
     BEGIN { @keep = grep { length } split /\n/, $ENV{REINCLUDE} }
     chomp;
@@ -191,7 +191,7 @@ check_script_tests() {
     return
   fi
 
-  digest="$(script_tests_digest "$root")"
+  digest="$(script_tests_digest "$root")" || digest=""
   [ -z "$digest" ] || stamp="$(script_tests_stamp_path "$root")"
   if [ -n "$stamp" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$digest" ]; then
     ok "script tests skipped: inputs unchanged since the last pass (${#list[@]} files)"
@@ -203,7 +203,7 @@ check_script_tests() {
   (cd "$root" && run_with_timeout "$SCRIPT_TESTS_TIMEOUT_SECONDS" node --test "${list[@]}" >/dev/null 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
     # A tree edited while the tests ran gets no stamp, so the next run covers the edit.
-    if [ -n "$stamp" ] && [ "$(script_tests_digest "$root")" = "$digest" ]; then
+    if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then
       printf '%s\n' "$digest" > "$stamp" || true
     fi
     ok "script tests pass (${#list[@]} files)"
