@@ -12,6 +12,7 @@ struct MainTabView: View {
     @State private var showNewTodo = false
     @State private var showFilter = false
     @State private var externalModalActive = false
+    @State private var dialogHost = RootDialogHost()
 
     init(
         authRepository: AuthRepositoryProtocol,
@@ -24,20 +25,25 @@ struct MainTabView: View {
     }
 
     var body: some View {
+        // The system tab bar: Liquid Glass on iOS 26 and later, a side bar on iPhone Duo, and it
+        // insets each page's scroll content so the last row scrolls clear of it.
         TabView(selection: $selectedTab) {
             HomeView(
                 showNewTodo: $showNewTodo, showFilter: $showFilter,
                 isActive: selectedTab == .home && !externalModalActive
             )
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { MainTabItem(tab: .home).label }
+                .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.home)
 
             ContentsView()
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { MainTabItem(tab: .contents).label }
+                .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.contents)
 
             StatusView()
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { MainTabItem(tab: .status).label }
+                .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.status)
 
             SettingView(
@@ -45,18 +51,12 @@ struct MainTabView: View {
                 familyRepository: familyRepository,
                 userRepository: userRepository
             )
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { MainTabItem(tab: .setting).label }
+                .toolbar(tabBarVisibility, for: .tabBar)
                 .tag(MainTab.setting)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            DSTabBar(
-                selection: Binding(get: { MainTabItem(tab: selectedTab) }, set: { selectedTab = $0.tab }),
-                tabs: MainTab.allCases.map(MainTabItem.init)
-            )
-                .ignoresSafeArea(.keyboard)
-        }
         .tint(DSColor.inkAccent)
-        .rootDialogHost()
+        .rootDialogHost(dialogHost)
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }
@@ -76,22 +76,38 @@ struct MainTabView: View {
             }
         }
     }
+
+    /// A root dialog is modal, but the system tab bar draws above its scrim and stays tappable,
+    /// so the bar hides while a dialog is up.
+    private var tabBarVisibility: Visibility {
+        dialogHost.modal == nil ? .automatic : .hidden
+    }
 }
 
-/// `MainTab.icon` is already a String used elsewhere, so the bar's `Image` icon lives on a wrapper.
-private struct MainTabItem: DSTabItem {
+/// `MainTab.icon` is already a String used elsewhere, so the tab's symbol lives on a wrapper.
+private struct MainTabItem {
     let tab: MainTab
 
-    var icon: Image {
+    var label: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .accessibilityLabel(title)
+        }
+        .accessibilityIdentifier(accessibilityIdentifier)
+    }
+
+    private var symbol: String {
         switch tab {
-        case .home: Image(systemName: "list.bullet.rectangle.portrait")
-        case .contents: Image(systemName: "list.bullet")
-        case .status: Image(systemName: "checkmark.circle")
-        case .setting: Image(systemName: "slider.horizontal.3")
+        case .home: "list.bullet.rectangle.portrait"
+        case .contents: "list.bullet"
+        case .status: "checkmark.circle"
+        case .setting: "slider.horizontal.3"
         }
     }
 
-    var accessibilityLabel: String {
+    private var title: String {
         switch tab {
         case .home: AppStrings.common("tab.home", defaultValue: "Home")
         case .contents: AppStrings.common("tab.guides", defaultValue: "Guides")
@@ -100,7 +116,7 @@ private struct MainTabItem: DSTabItem {
         }
     }
 
-    var accessibilityIdentifier: String {
+    private var accessibilityIdentifier: String {
         switch tab {
         case .home: "tab-home"
         case .contents: "tab-guides"
