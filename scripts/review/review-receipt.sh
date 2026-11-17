@@ -4,7 +4,7 @@
 #   record --range <base>..<head> --reviewer <name> --verdict <APPROVE|REQUEST_CHANGES> \
 #          --report <path> [--evidence <path>] [--allow-non-head] [--self]
 #   verify [--base <sha>] [<rev>]   # default rev: HEAD
-#   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD
+#   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
 #   direct-exempt <rev>             # a direct docs/tests commit that needs no receipt
 #
@@ -494,10 +494,10 @@ cmd_verify_merge() {
   fi
   [ "${#merged_heads[@]}" -gt 0 ] || fail "no merge in progress: MERGE_HEAD and GITHEAD_* are missing"
 
-  local head_sha merge_base merged
+  local head_sha merge_base merged tmp=""
   head_sha="$(resolve_commit HEAD)"
   if on_integration_line "$head_sha"; then
-    local tree tmp own_paths
+    local tree own_paths
     local -a commit_parents=(-p "$head_sha")
     for merged in "${merged_heads[@]}"; do commit_parents+=(-p "$merged"); done
     tree="$(git write-tree)" || fail "cannot write the index tree to check what this merge adds"
@@ -511,6 +511,10 @@ cmd_verify_merge() {
     merge_base="$(git merge-base "$head_sha" "$merged")" || fail "HEAD and $merged share no history"
     cmd_verify --base "$merge_base" "$merged"
   done
+  # merge-base..merged is not what this commit lands: the index can take the lane's copy of a file dev/build changed,
+  # and in a criss-cross git may pick the base that hides a revert. Check the commit about to be made the way range
+  # mode checks the merge commit once made, so a self receipt is judged on HEAD..merge and both modes agree.
+  [ -z "$tmp" ] || cmd_verify --base "$head_sha" "$tmp" >/dev/null
 }
 
 command="${1:-}"
