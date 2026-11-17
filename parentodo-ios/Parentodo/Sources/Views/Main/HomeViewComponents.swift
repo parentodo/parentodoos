@@ -122,14 +122,16 @@ struct AdBannerView: View {
     }
 }
 
-/// Spec §6.5 main section card, 341 wide and centred on the 12pt page margin, 20 above the next.
+/// Spec §6.5 main section card, 20 above the next. The 375pt frame puts the 341pt card 17pt from
+/// each edge; a wider phone keeps that margin and widens the card.
 struct HomeSectionCard<Content: View>: View {
+    static var sideMargin: CGFloat { (DSComponentWidth.designFrame - DSComponentWidth.sectionCard) / 2 }
+
     @ViewBuilder let content: Content
 
     var body: some View {
         DSCard(.section) { content }
-            .frame(maxWidth: DSComponentWidth.sectionCard)
-            .padding(.horizontal, DSSpacing.space12)
+            .padding(.horizontal, Self.sideMargin)
             .padding(.bottom, DSSpacing.space20)
     }
 }

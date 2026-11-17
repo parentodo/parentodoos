@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Shows one `DSModal` over the whole tab interface, so its scrim covers the tab bar and any
-/// toast the way a system alert does. The root installs it with `.rootDialogHost()`. A screen
-/// publishes its dialog with `.rootDialog(_:owner:isActive:modal:)`. Dialogs from different
-/// owners queue: the first one published shows until its owner clears it.
+/// Shows one `DSModal` over the whole tab interface and any toast. The system tab bar draws above
+/// the scrim, so the root also hides the bar while `modal` is set. The root installs
+/// it with `.rootDialogHost(_:)`. A screen publishes its dialog with
+/// `.rootDialog(_:owner:isActive:modal:)`. Dialogs from different owners queue: the first one
+/// published shows until its owner clears it.
 @MainActor @Observable
 final class RootDialogHost {
     private var queue: [(owner: String, modal: DSModal<EmptyView>)] = []
@@ -22,7 +23,7 @@ final class RootDialogHost {
 }
 
 private struct RootDialogHostModifier: ViewModifier {
-    @State private var host = RootDialogHost()
+    let host: RootDialogHost
 
     func body(content: Content) -> some View {
         content
@@ -55,8 +56,8 @@ private struct RootDialogPublisher<Dialog: Equatable>: ViewModifier {
 }
 
 extension View {
-    func rootDialogHost() -> some View {
-        modifier(RootDialogHostModifier())
+    func rootDialogHost(_ host: RootDialogHost) -> some View {
+        modifier(RootDialogHostModifier(host: host))
     }
 
     /// Without a host above it (previews, render tests) the dialog covers this view instead.

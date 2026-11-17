@@ -24,11 +24,13 @@ final class UserFlowUITests: LoginUITestBase {
         let expanded = settledFrame(of: row)
         XCTAssertEqual(expanded.minY, resting.minY, accuracy: 2, "Expanding must not move the row")
 
-        let tabTop = floatingTabBarItems().map { $0.frame.minY }.min() ?? 0
-        XCTAssertGreaterThanOrEqual(
-            tabTop - complete.frame.maxY, 0,
-            "The action row must not slide under the tab bar"
-        )
+        // The system tab bar sits along the bottom, or along the side on iPhone Duo.
+        for item in tabBarItems() {
+            XCTAssertFalse(
+                item.frame.intersects(complete.frame),
+                "The action row must not slide under the tab bar item \(item.identifier)"
+            )
+        }
 
         complete.tap()
         let save = require(
