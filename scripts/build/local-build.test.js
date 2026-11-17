@@ -786,31 +786,19 @@ test("--phase app builds and launches like --skip-tests", (t) => {
   assert.match(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
 });
 
-test("a hidden UI viewer that prepare cannot fix refuses in seconds, before preflight and every suite", (t) => {
+test("a hidden UI viewer refuses in under 2 s, before preflight and every suite, and never runs prepare", (t) => {
   const fixture = makeFixture(t);
   fs.writeFileSync(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root), { mode: 0o755 });
+  const id = "00000000-0000-0000-0000-000000000001";
   const started = Date.now();
-  const result = runLocalBuild(fixture, {
-    args: [],
-    environment: { VIEWER_STUB_RC: "2", PREPARE_STUB_RC: "2", PARENTODO_RULES_SUITE_STUB_RC: "1" },
-  });
+  const result = runLocalBuild(fixture, { args: [], environment: { VIEWER_STUB_RC: "2", PARENTODO_RULES_SUITE_STUB_RC: "1" } });
   const elapsed = Date.now() - started;
-  t.diagnostic(`refusal after ${elapsed} ms: ${(result.stdout + result.stderr).split("\n").filter((l) => /ERROR|viewer/.test(l)).join(" | ")}`);
   assert.equal(result.status, 2, result.stdout + result.stderr);
-  assert.match(result.stdout + result.stderr, /refused before any suite ran \(\d+s\).*no visible viewer for 00000000-0000-0000-0000-000000000001/);
-  assert.deepEqual(gateLog(fixture), ["viewer 00000000-0000-0000-0000-000000000001", "prepare 00000000-0000-0000-0000-000000000001"]);
+  assert.match(result.stdout + result.stderr, new RegExp(`refused before any suite ran \\(\\d+s\\).*no visible viewer for ${id}\\. Open the iPhone Duo window in DeviceHub or Simulator on the current desktop.*then rerun`));
+  assert.deepEqual(gateLog(fixture), [`viewer ${id}`], "the probe ran prepare, which can reboot the Duo");
   assert.equal(fs.existsSync(path.join(fixture.root, "preflight.log")), false, "preflight ran before the refusal");
   assert.deepEqual(xcodebuildCalls(fixture), []);
-  assert.ok(elapsed < 10000, `refusal took ${elapsed} ms`);
-});
-
-test("a hidden UI viewer that prepare repairs lets the build continue", (t) => {
-  const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "ui"], environment: { VIEWER_STUB_RC: "2" } });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  const id = "00000000-0000-0000-0000-000000000001";
-  assert.deepEqual(gateLog(fixture), [`viewer ${id}`, `prepare ${id}`, `prepare ${id}`], "early prepare, then the UI pass's own");
-  assert.equal(fs.existsSync(path.join(fixture.tmpDir, `parentodo-ui-test-${id}`)), false, "the early repair kept the UI lock");
+  assert.ok(elapsed < 2000, `refusal took ${elapsed} ms`);
 });
 
 test("an emulator probe refusal stops the build before preflight and every suite", (t) => {
@@ -830,30 +818,6 @@ test("the emulator probe is skipped when no phase starts emulators", (t) => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-test("a hidden viewer while another UI run holds the device leaves the repair to the UI pass", async (t) => {
-  const fixture = makeFixture(t);
-  const udid = "00000000-0000-0000-0000-000000000001";
-  const fifo = path.join(fixture.root, "hold.fifo");
-  execFileSync("mkfifo", [fifo]);
-  const lib = path.join(fixture.root, "scripts", "build", "lib", "ui-test-lock.sh");
-  const holder = spawn("bash", ["-c",
-    `source '${lib}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
-  ], { env: { ...process.env, TMPDIR: fixture.tmpDir }, stdio: ["ignore", "pipe", "pipe"] });
-  t.after(() => holder.kill("SIGKILL"));
-  await new Promise((resolve, reject) => {
-    let stdout = "";
-    holder.stdout.on("data", (chunk) => { stdout += chunk; if (stdout.includes("READY\n")) resolve(); });
-    holder.on("exit", (code) => reject(new Error(`holder exited ${code} before READY`)));
-  });
-
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,ui"], environment: { VIEWER_STUB_RC: "2" } });
-  assert.match(result.stdout + result.stderr, /another UI run holds .*the UI pass checks the viewer again/);
-  assert.deepEqual(gateLog(fixture), [`viewer ${udid}`], "prepare ran on a device another UI run holds");
-  assert.deepEqual(xcresultPasses(fixture), ["unit"], "the unit pass did not run before the UI pass's own lock refusal");
-  fs.writeFileSync(fifo, "go\n");
-  await once(holder, "exit");
-});
-
 // run-release-verification.rb accepts any passed summary as a local_build receipt, so a subset run must not leave one.
 test("a --phase subset leaves no coverage summary, even after a full run wrote one", (t) => {
   const fixture = makeFixture(t);
@@ -868,3 +832,17 @@ test("a --phase subset leaves no coverage summary, even after a full run wrote o
   assert.match(subset.stdout, /not release evidence/);
   assert.equal(fs.existsSync(summaryPath), false, "a subset run left a release-grade coverage summary");
 });
+
+for (const args of [["--phase", "app"], ["--phase", "rules,functions"], ["--skip-tests"]]) {
+  test(`${args.join(" ")} deletes a coverage summary a full run left, although it runs no test pass`, (t) => {
+    const fixture = makeFixture(t);
+    const full = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+    assert.equal(full.status, 0, full.stdout + full.stderr);
+    const summaryPath = path.join(fixture.iosDir, "build", "test_output", "coverage-summary.json");
+    assert.ok(fs.existsSync(summaryPath), "the full run wrote no summary");
+
+    const subset = runLocalBuild(fixture, { args: ["--skip-preflight", ...args] });
+    assert.equal(subset.status, 0, subset.stdout + subset.stderr);
+    assert.equal(fs.existsSync(summaryPath), false, "a stale release-grade coverage summary survived");
+  });
+}
