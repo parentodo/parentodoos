@@ -67,6 +67,7 @@ function createFixture() {
   fs.chmodSync(path.join(releaseDir, "tf-deploy.sh"), 0o755);
   fs.chmodSync(path.join(buildDir, "clean-derived-data.sh"), 0o755);
   writeMode(projectYml, "name: Parentodo\n", 0o644);
+  writeMode(path.join(repo, "parentodo-ios", "Gemfile"), "gem \"fastlane\"\n", 0o644);
   writeMode(path.join(repo, "parentodo-ios", "Gemfile.lock"), "PLATFORMS\n  arm64-darwin-24\n", 0o644);
   writeMode(
     path.join(releaseDir, "release-verify.sh"),
@@ -141,7 +142,8 @@ fi
     `#!/bin/sh
 printf 'bundle %s\\n' "$*" >> "$CALL_LOG"
 if [ "\${BUNDLE_REWRITES_LOCK:-}" = "1" ]; then
-  printf '  arm64-darwin-25\\n' >> Gemfile.lock
+  printf '  x86_64-darwin-25\\n' >> "\${BUNDLE_GEMFILE:-$PWD/Gemfile}.lock"
+  git status --porcelain >> "$CALL_LOG.status-during-bundle"
 fi
 exit "\${BUNDLE_EXIT:-0}"
 `,
@@ -351,13 +353,15 @@ test("mutation after Rules blocks Fastlane", () => {
   }
 });
 
-test("tf-deploy leaves Gemfile.lock as it found it when bundler rewrites it", () => {
+test("bundler lockfile rewrites never reach the checkout during or after tf-deploy", () => {
   for (const bundleExit of ["0", "1"]) {
     const fixture = createFixture();
     try {
       const { result } = runDeploy(fixture, { BUNDLE_REWRITES_LOCK: "1", BUNDLE_EXIT: bundleExit });
       assert.equal(result.status === 0, bundleExit === "0", result.stderr);
-      assert.equal(run("git", ["status", "--porcelain"], { cwd: fixture.repo }), "", `bundle exit ${bundleExit}`);
+      const statusDuringBundle = fs.readFileSync(path.join(fixture.tmp, "calls.log.status-during-bundle"), "utf8");
+      assert.equal(statusDuringBundle, "", `tree seen by the fastlane lane, bundle exit ${bundleExit}`);
+      assert.equal(run("git", ["status", "--porcelain"], { cwd: fixture.repo }), "", `tree after exit, bundle exit ${bundleExit}`);
     } finally {
       disposeFixture(fixture);
     }
