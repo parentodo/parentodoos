@@ -145,3 +145,47 @@ test("hook: merge-own content is judged correctly when a diff carries bytes that
   assert.match(outputOf(evil), /z\.txt/);
   assert.match(outputOf(evil), /data\.bin\.txt/);
 });
+
+// --- range mode: check-review-receipts.sh A..B where the lane branched after A ---
+
+function laneAfterRangeStart(t) {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  const laneBase = commit(repo, "integration work after the range start");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneMid = commit(repo, "lane work");
+  const laneHead = commit(repo, "more lane work");
+  git(repo, "checkout", "-q", "dev/build");
+  return { repo, start, laneBase, laneMid, laneHead };
+}
+
+const mergeUnchecked = (repo) => assert.equal(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge lane", "lane").status, 0);
+
+test("range mode accepts a merged lane whose receipt base is after the range start", (t) => {
+  const { repo, start, laneBase, laneHead } = laneAfterRangeStart(t);
+  assert.equal(record(repo, `${laneBase}..${laneHead}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  const merged = mergeThroughHook(repo, "lane");
+  assert.equal(merged.status, 0, outputOf(merged));
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.equal(checked.status, 0, outputOf(checked));
+});
+
+test("range mode still refuses a merged lane with no receipt", (t) => {
+  const { repo, start } = laneAfterRangeStart(t);
+  mergeUnchecked(repo);
+  assert.notEqual(checkRange(repo, `${start}..HEAD`).status, 0);
+});
+
+test("range mode still refuses a receipt that stops before the merged lane head", (t) => {
+  const { repo, start, laneBase, laneMid } = laneAfterRangeStart(t);
+  assert.equal(record(repo, `${laneBase}..${laneMid}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  mergeUnchecked(repo);
+  assert.notEqual(checkRange(repo, `${start}..HEAD`).status, 0);
+});
+
+test("range mode still refuses a receipt whose base skips part of the lane", (t) => {
+  const { repo, start, laneMid, laneHead } = laneAfterRangeStart(t);
+  assert.equal(record(repo, `${laneMid}..${laneHead}`, "APPROVE", ["--allow-non-head"]).status, 0);
+  mergeUnchecked(repo);
+  assert.notEqual(checkRange(repo, `${start}..HEAD`).status, 0);
+});
