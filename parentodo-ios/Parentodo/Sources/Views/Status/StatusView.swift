@@ -1,6 +1,7 @@
 import SwiftUI
 
-// Spec §7 page frame, §6.9 period segments, §6.6 status rows. Figma 23_status: the percentage and
+// Spec §7 page frame, §6.11 title top (32 above a 36pt row, as DSNavigationHeader on Guides),
+// §6.9 period segments, §6.6 status rows. Figma 23_status: the percentage and
 // the encouragement line (1:4811) sit 17 below the segments and above the rows, and every row is
 // the same §6.6 row.
 
@@ -18,8 +19,8 @@ struct StatusView: View {
                 Text(AppStrings.home("status.title", defaultValue: "Completion Status"))
                     .dsText(.titlePage)
                     .accessibilityAddTraits(.isHeader)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, DSSpacing.space8)
+                    .frame(maxWidth: .infinity, minHeight: DSControlHeight.iconCell, alignment: .leading)
+                    .padding(.top, DSSpacing.space32)
 
                 DSSegmentedControl(
                     selection: $selectedPeriod,
