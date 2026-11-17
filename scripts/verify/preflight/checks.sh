@@ -312,23 +312,32 @@ check_dd_lock() {
   record dd_lock warn false false "concurrent xcodebuild on main repo" manual
 }
 
-# 8. DerivedData disk usage
+# 8. DerivedData disk space. df reads the volume's free space at once; du used
+# to walk every DerivedData tree, which took seconds on a full cache.
 check_dd_usage() {
-  local dd_root="$HOME/Library/Developer/Xcode/DerivedData"
   local worktree_dd_root="${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-$(derived_data_root)}"
-  local kb gb_int
-  kb=$( { du -sk "$dd_root"/Parentodo-* "$worktree_dd_root"/wt-* 2>/dev/null || true; } | awk '{s+=$1} END {print s+0}')
-  if [ -z "${CLEAN_WORKTREE_DERIVED_DATA_ROOT:-}" ] && [ "$worktree_dd_root" != /tmp ]; then
-    kb=$((kb + $(du -sk /tmp/wt-* 2>/dev/null | awk '{s+=$1} END {print s+0}' || true)))
+  local dir kb low_kb="" low_dir="" gb
+  for dir in "$HOME" "$worktree_dd_root"; do
+    [ -d "$dir" ] || continue
+    kb="$(df -k "$dir" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+    case "$kb" in ''|*[!0-9]*) continue ;; esac
+    if [ -z "$low_kb" ] || [ "$kb" -lt "$low_kb" ]; then
+      low_kb="$kb"
+      low_dir="$dir"
+    fi
+  done
+  if [ -z "$low_kb" ]; then
+    warn "could not read free space for DerivedData"
+    record dd_usage warn false false "could not read free space for DerivedData" manual
+    return
   fi
-  [ "$kb" -eq 0 ] && { ok "no DerivedData yet"; record dd_usage info true false "no DerivedData" none; return; }
-  gb_int=$((kb / 1048576))
-  if [ "$gb_int" -ge "$DERIVED_DATA_GB_THRESHOLD" ]; then
-    warn "DerivedData=${gb_int}G including worktree caches (threshold ${DERIVED_DATA_GB_THRESHOLD}G) — consider ./scripts/build/clean-derived-data.sh --worktrees --force"
-    record dd_usage warn false false "DerivedData=${gb_int}G including worktree caches" manual
+  gb=$((low_kb / 1048576))
+  if [ "$gb" -le "$DERIVED_DATA_MIN_FREE_GB" ]; then
+    warn "${gb}G free on the volume holding $low_dir (want more than ${DERIVED_DATA_MIN_FREE_GB}G) — consider ./scripts/build/clean-derived-data.sh --worktrees --force"
+    record dd_usage warn false false "${gb}G free on the volume holding $low_dir" manual
   else
-    ok "DerivedData=${gb_int}G"
-    record dd_usage info true false "DerivedData=${gb_int}G" none
+    ok "${gb}G free for DerivedData"
+    record dd_usage info true false "${gb}G free for DerivedData" none
   fi
 }
 

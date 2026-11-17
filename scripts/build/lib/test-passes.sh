@@ -4,7 +4,7 @@
 source "$SCRIPT_DIR/lib/ui-test-lock.sh"
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
-if [ "$SKIP_TESTS" = false ]; then
+if phases_need_emulators; then
   # Formal verification gate (TLA+ model checking)
   FORMAL_CHECK_SCRIPT="$REPO_DIR/.agents/skills/formal-scheduler/check.sh"
   if [ -x "$FORMAL_CHECK_SCRIPT" ]; then
@@ -270,7 +270,7 @@ if [ "$SKIP_TESTS" = false ]; then
   # notification state concurrently. Those tests intentionally verify a
   # process-wide invariant, so cross-suite interleaving turns deterministic
   # assertions into order-dependent failures.
-  if ! run_test_pass "unit" "$XCRESULT_UNIT" YES \
+  if phase_selected unit && ! run_test_pass "unit" "$XCRESULT_UNIT" YES \
         "${SKIP_INTEGRATION_FLAGS[@]}" \
         "-skip-testing:ParentodoUITests" \
         "-parallel-testing-enabled" "NO"; then
@@ -289,65 +289,67 @@ if [ "$SKIP_TESTS" = false ]; then
   # 300s watchdog hang the 2026-04-13 refactor tried to work around with
   # 3-pass process isolation + FirestoreShutdownObserver — neither of which
   # is sufficient on its own.
-  if ! run_test_pass "integration" "$XCRESULT_INTEGRATION" YES \
+  if phase_selected integration && ! run_test_pass "integration" "$XCRESULT_INTEGRATION" YES \
         "${ONLY_INTEGRATION_FLAGS[@]}" \
         "-parallel-testing-enabled" "NO"; then
     exit 1
   fi
 
-  # Before Pass 3: wipe the emulator's Firestore documents + Auth accounts via
-  # the emulator REST API. We explicitly do NOT restart the emulator process:
-  # `kill` is asynchronous, Firebase CLI spawns multiple child processes on
-  # separate ports, and port-open checks during teardown are unreliable — a
-  # zombie emulator's ports can stay open for seconds while the JVM dies.
-  # Data wipe via REST gives the same deterministic blank
-  # slate (no Firestore docs, no Auth accounts) without the teardown race.
-  # See EmulatorSetup.clearFirestore/clearAuth — we mirror those REST paths.
-  FIRESTORE_WIPE_URL="http://127.0.0.1:$EMU_FIRESTORE_PORT/emulator/v1/projects/parentodo-4e4c6/databases/(default)/documents"
-  AUTH_WIPE_URL="http://127.0.0.1:$EMU_AUTH_PORT/emulator/v1/projects/parentodo-4e4c6/accounts"
-  log "Wiping emulator data (Firestore + Auth) for UI pass..."
-  # clearData notifies every registered listen target. A target left by the
-  # integration host, which has already exited, makes the emulator answer 499
-  # CANCELLED once and then drop that target, so the next wipe succeeds.
-  # Measured: the host's last connection closed 3s before a 499, and a retry
-  # 0.5s later returned 200. Any other status is a real failure.
-  wipe_status=""
-  for wipe_attempt in 1 2 3; do
-    wipe_status="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE "$FIRESTORE_WIPE_URL")" || wipe_status="000"
-    [ "$wipe_status" = 499 ] || break
-    log "Firestore wipe attempt $wipe_attempt got HTTP 499 (stale listen target); retrying"
-    sleep 0.5
-  done
-  if [ "$wipe_status" != 200 ]; then
-    log "ERROR: Failed to wipe Firestore emulator at $FIRESTORE_WIPE_URL (HTTP $wipe_status)"
-    exit 1
-  fi
-  if ! curl -fsS -X DELETE "$AUTH_WIPE_URL" > /dev/null; then
-    log "ERROR: Failed to wipe Auth emulator at $AUTH_WIPE_URL"
-    exit 1
-  fi
-  # Sanity check: emulator still healthy after wipe (no Java process crash).
-  if ! emulators_running; then
-    log "ERROR: Emulators became unhealthy after data wipe"
-    exit 1
-  fi
-  log "Emulator wiped — ready for UI pass"
+  if phase_selected ui; then
+    # Before Pass 3: wipe the emulator's Firestore documents + Auth accounts via
+    # the emulator REST API. We explicitly do NOT restart the emulator process:
+    # `kill` is asynchronous, Firebase CLI spawns multiple child processes on
+    # separate ports, and port-open checks during teardown are unreliable — a
+    # zombie emulator's ports can stay open for seconds while the JVM dies.
+    # Data wipe via REST gives the same deterministic blank
+    # slate (no Firestore docs, no Auth accounts) without the teardown race.
+    # See EmulatorSetup.clearFirestore/clearAuth — we mirror those REST paths.
+    FIRESTORE_WIPE_URL="http://127.0.0.1:$EMU_FIRESTORE_PORT/emulator/v1/projects/parentodo-4e4c6/databases/(default)/documents"
+    AUTH_WIPE_URL="http://127.0.0.1:$EMU_AUTH_PORT/emulator/v1/projects/parentodo-4e4c6/accounts"
+    log "Wiping emulator data (Firestore + Auth) for UI pass..."
+    # clearData notifies every registered listen target. A target left by the
+    # integration host, which has already exited, makes the emulator answer 499
+    # CANCELLED once and then drop that target, so the next wipe succeeds.
+    # Measured: the host's last connection closed 3s before a 499, and a retry
+    # 0.5s later returned 200. Any other status is a real failure.
+    wipe_status=""
+    for wipe_attempt in 1 2 3; do
+      wipe_status="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE "$FIRESTORE_WIPE_URL")" || wipe_status="000"
+      [ "$wipe_status" = 499 ] || break
+      log "Firestore wipe attempt $wipe_attempt got HTTP 499 (stale listen target); retrying"
+      sleep 0.5
+    done
+    if [ "$wipe_status" != 200 ]; then
+      log "ERROR: Failed to wipe Firestore emulator at $FIRESTORE_WIPE_URL (HTTP $wipe_status)"
+      exit 1
+    fi
+    if ! curl -fsS -X DELETE "$AUTH_WIPE_URL" > /dev/null; then
+      log "ERROR: Failed to wipe Auth emulator at $AUTH_WIPE_URL"
+      exit 1
+    fi
+    # Sanity check: emulator still healthy after wipe (no Java process crash).
+    if ! emulators_running; then
+      log "ERROR: Emulators became unhealthy after data wipe"
+      exit 1
+    fi
+    log "Emulator wiped — ready for UI pass"
 
-  # Pass 3: UI tests. Reset the simulator Keychain before the Auth UI pass
-  # and sign the simulator app with the dev team above; Firebase Auth stores
-  # sessions in Keychain, and unsigned/no-signing UI runs fail after tapping
-  # Continue with a generic keychain-access error. Emulator Auth/Firestore data
-  # is also reset and seeded inside LoginUITest so targeted UI runs are stable.
-  if [ "${PARENTODO_SKIP_KEYCHAIN_RESET:-0}" = "1" ]; then
-    log "Skipping simulator Keychain reset as requested; UI Auth may fail with stale credentials"
-  else
-    log "Resetting simulator Keychain for UI Auth pass..."
-    if ! xcrun simctl keychain "$SIMULATOR_ID" reset >/dev/null 2>&1; then
-      log "WARN: Could not reset simulator Keychain; continuing with --resetAuth app launch argument"
+    # Pass 3: UI tests. Reset the simulator Keychain before the Auth UI pass
+    # and sign the simulator app with the dev team above; Firebase Auth stores
+    # sessions in Keychain, and unsigned/no-signing UI runs fail after tapping
+    # Continue with a generic keychain-access error. Emulator Auth/Firestore data
+    # is also reset and seeded inside LoginUITest so targeted UI runs are stable.
+    if [ "${PARENTODO_SKIP_KEYCHAIN_RESET:-0}" = "1" ]; then
+      log "Skipping simulator Keychain reset as requested; UI Auth may fail with stale credentials"
+    else
+      log "Resetting simulator Keychain for UI Auth pass..."
+      if ! xcrun simctl keychain "$SIMULATOR_ID" reset >/dev/null 2>&1; then
+        log "WARN: Could not reset simulator Keychain; continuing with --resetAuth app launch argument"
+      fi
     fi
   fi
 
-  if ! run_test_pass "ui" "$XCRESULT_UI" NO \
+  if phase_selected ui && ! run_test_pass "ui" "$XCRESULT_UI" NO \
         "-only-testing:ParentodoUITests" \
         "-maximum-concurrent-test-simulator-destinations" "1" \
         "-parallel-testing-enabled" "NO"; then
@@ -355,7 +357,9 @@ if [ "$SKIP_TESTS" = false ]; then
   fi
 
   # ── Step 2: Check code coverage ──────────────────────────────────────────
-  if [ -d "$XCRESULT_UNIT" ] && [ -d "$XCRESULT_INTEGRATION" ]; then
+  if ! phase_selected unit || ! phase_selected integration; then
+    log "Coverage gate skipped: --phase did not select both unit and integration"
+  elif [ -d "$XCRESULT_UNIT" ] && [ -d "$XCRESULT_INTEGRATION" ]; then
     log "Checking code coverage (minimum: ${MIN_COVERAGE}%)..."
 
     # Aggregate coverage across unit + integration xcresults. Different passes
@@ -518,6 +522,11 @@ PYEOF
     exit 1
   fi
 
+  if ! phases_all_selected; then
+    rm -f "$COVERAGE_SUMMARY_PATH"
+    log "Removed coverage-summary.json: --phase skipped a test phase, so this run is not release evidence"
+  fi
+
   # Clean test bundle artifacts from app to prevent launch crashes.
   # xcodebuild test embeds ParentodoTests.xctest in PlugIns/, but a subsequent
   # incremental build won't remove it — causing the app to crash on launch
@@ -526,5 +535,5 @@ PYEOF
   find "$DERIVED_DATA_PATH/Build/Products" \
     -type d -path "*/Parentodo.app/PlugIns/*.xctest" -prune -exec rm -rf {} + 2>/dev/null || true
 else
-  log "Skipping tests and coverage check (--skip-tests)"
+  log "Skipping tests and coverage check (--skip-tests or --phase)"
 fi

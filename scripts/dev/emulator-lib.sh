@@ -11,6 +11,8 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
 # shellcheck source=scripts/dev/emulator-rules.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-rules.sh"
+# shellcheck source=scripts/dev/emulator-probe.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-probe.sh"
 EMU_SLUG=""
 EMU_PORT_OFFSET=0
 EMU_STATE_DIR=""

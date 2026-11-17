@@ -185,3 +185,21 @@ test("prepare refuses instead of rebooting a windowless target that a live xcode
   assert.match(result.stderr, new RegExp(`xcodebuild.*${busy.pid}|${busy.pid}.*xcodebuild`));
   assert.doesNotMatch(fs.readFileSync(path.join(run.root, "simctl.log"), "utf8"), /^simctl (shutdown|boot) /m);
 });
+
+// local-build runs this before any suite, so it must only read: one check, no window opened, no boot.
+test("viewer checks the target's window once without opening, booting, or retrying", (t) => {
+  const run = fixture(t, [pro, other(duo)], false);
+  const result = run("viewer", duo);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /no visible viewer for iPhone Duo/);
+  assert.deepEqual(fs.readFileSync(path.join(run.root, "swift.log"), "utf8").trim().split("\n").map((line) => line.split(" ").pop()), ["Duo"]);
+  assert.equal(fs.existsSync(path.join(run.root, "gui.log")), false, "no window was opened");
+  assert.doesNotMatch(fs.readFileSync(path.join(run.root, "simctl.log"), "utf8"), /^simctl (shutdown|boot) /m);
+});
+
+test("viewer passes and prints the UDID when the target's window is visible", (t) => {
+  const run = fixture(t, [pro, other(duo)], true);
+  const result = run("viewer", duo);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), duo);
+});
