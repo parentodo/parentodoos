@@ -98,7 +98,7 @@ struct ScheduleStepperRow: View {
     private func arrow(later: Bool, action: @escaping () -> Void) -> some View {
         DSButton(
             icon: Image(systemName: later ? "chevron.right" : "chevron.left"),
-            accessibilityLabel: "\(label) \(Self.direction(later: later))",
+            accessibilityLabel: Self.arrowAccessibilityLabel(amount: label, later: later),
             variant: .grey,
             size: .medium,
             accessibilityIdentifier: "schedule-edit-\(id)-\(later ? "plus" : "minus")",
@@ -106,10 +106,12 @@ struct ScheduleStepperRow: View {
         )
     }
 
-    private static func direction(later: Bool) -> String {
-        later
-            ? AppStrings.guides("schedule.shift.direction.forward", defaultValue: "later")
-            : AppStrings.guides("schedule.shift.direction.backward", defaultValue: "earlier")
+    /// One format per direction, so each language places the amount itself ("1주 이전", "1週前").
+    static func arrowAccessibilityLabel(amount: String, later: Bool) -> String {
+        let format = later
+            ? AppStrings.guides("schedule.accessibility.later", defaultValue: "%@ later")
+            : AppStrings.guides("schedule.accessibility.earlier", defaultValue: "%@ earlier")
+        return String(format: format, amount)
     }
 }
 
