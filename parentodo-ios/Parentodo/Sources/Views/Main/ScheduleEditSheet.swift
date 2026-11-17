@@ -3,7 +3,7 @@ import SwiftUI
 /// Multi-step 시트: Step 1(Stepper 선택) → Step 1b(DatePicker) → Step 2(shift 모드 선택).
 struct ScheduleEditSheet: View {
     @State private var viewModel: ScheduleEditViewModel
-    @State private var detent: PresentationDetent = .large
+    @State private var fittedHeight: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
 
     init(todo: Todo, store: FamilyDataStore) {
@@ -20,8 +20,10 @@ struct ScheduleEditSheet: View {
             .onChange(of: viewModel.isDismissed) { _, isDismissed in
                 if isDismissed { dismiss() }
             }
-            .presentationDetents([.large, .medium], selection: $detent)
-            .presentationBackground(DSColor.surfacePage)
+            .onPreferenceChange(ScheduleEditFittedHeightKey.self) { height in
+                if abs(height - fittedHeight) >= 1 { fittedHeight = height }
+            }
+            .presentationDetents(fittedHeight > 0 ? [.height(fittedHeight)] : [.large])
     }
 
     @ViewBuilder
@@ -38,54 +40,44 @@ struct ScheduleEditSheet: View {
 
     private var stepperStep: some View {
         ScheduleEditStepScaffold(
-            title: stepTitle,
-            exitTitle: exitTitle,
-            confirmTitle: confirmTitle,
-            confirmDisabled: !viewModel.hasStepperChanges || !viewModel.mutationReadiness.isReady,
-            errorMessage: viewModel.errorMessage,
-            onExit: exitStep,
-            onConfirm: viewModel.confirmDateSelection,
-            content: { ScheduleStepperContent(viewModel: viewModel) }
-        )
+            title: AppStrings.guides("schedule.title.edit", defaultValue: "Edit Schedule"),
+            actions: actions(confirm: viewModel.confirmDateSelection, availability: stepperAvailability),
+            errorMessage: viewModel.errorMessage
+        ) {
+            ScheduleStepperContent(viewModel: viewModel)
+        }
     }
 
     private var datePickerStep: some View {
         ScheduleEditStepScaffold(
-            title: stepTitle,
-            exitTitle: exitTitle,
-            confirmTitle: confirmTitle,
-            confirmDisabled: viewModel.selectedDate == nil || !viewModel.mutationReadiness.isReady,
-            errorMessage: viewModel.errorMessage,
-            onExit: exitStep,
-            onConfirm: viewModel.confirmDateSelection,
-            content: { ScheduleDatePickerContent(viewModel: viewModel) }
-        )
+            title: AppStrings.guides("schedule.title.calendar", defaultValue: "Calendar & Time"),
+            actions: actions(
+                confirm: viewModel.confirmDateSelection,
+                availability: viewModel.selectedDate != nil && isReady ? .enabled : .disabled()
+            ),
+            errorMessage: viewModel.errorMessage
+        ) {
+            ScheduleDatePickerContent(viewModel: viewModel)
+        }
     }
 
     private var shiftStep: some View {
         ScheduleEditStepScaffold(
-            title: stepTitle,
-            exitTitle: exitTitle,
-            confirmTitle: confirmTitle,
-            confirmDisabled: viewModel.selectedShiftMode == nil || !viewModel.mutationReadiness.isReady,
-            errorMessage: viewModel.errorMessage,
-            onExit: exitStep,
-            onConfirm: executeSelectedShift,
-            content: { shiftModeContent }
-        )
+            title: ScheduleEditStrings.text("schedule.edit.title.shift", defaultValue: "What moves"),
+            actions: actions(confirm: executeSelectedShift, availability: shiftAvailability),
+            errorMessage: viewModel.errorMessage
+        ) {
+            VStack(spacing: DSSpacing.space12) {
+                shiftModeOption(.soloRelative)
+                shiftModeOption(.soloPinned)
+                shiftModeOption(.withChain)
+            }
+        }
         .disabled(viewModel.isLoading)
         .overlay {
             if viewModel.isLoading {
                 ProgressView()
             }
-        }
-    }
-
-    private var shiftModeContent: some View {
-        VStack(spacing: DSSpacing.space12) {
-            shiftModeOption(.soloRelative)
-            shiftModeOption(.soloPinned)
-            shiftModeOption(.withChain)
         }
     }
 
@@ -98,27 +90,49 @@ struct ScheduleEditSheet: View {
         ) {
             viewModel.selectedShiftMode = mode
         }
+        .disabled(!viewModel.canApply(mode))
     }
 
-    private var confirmTitle: String {
-        AppStrings.common("app.action.confirm", defaultValue: "Confirm")
-    }
-
-    private var stepTitle: String {
-        switch viewModel.sheetStep {
-        case .stepperSelect:
-            return AppStrings.guides("schedule.title.edit", defaultValue: "Edit Schedule")
-        case .datePicker:
-            return AppStrings.guides("schedule.title.calendar", defaultValue: "Calendar & Time")
-        case .shiftModeSelect:
-            return ScheduleEditStrings.text("schedule.edit.title.shift", defaultValue: "What moves")
-        }
-    }
-
-    private var exitTitle: String {
-        viewModel.sheetStep == .stepperSelect
+    /// Cancel or Back is the grey secondary and Confirm the pink primary, as on every other sheet.
+    private func actions(
+        confirm: @escaping @MainActor () -> Void,
+        availability: DSActionAvailability
+    ) -> [DSRoleAction] {
+        let isFirstStep = viewModel.sheetStep == .stepperSelect
+        let exitTitle = isFirstStep
             ? AppStrings.common("app.action.cancel", defaultValue: "Cancel")
             : AppStrings.common("app.action.back", defaultValue: "Back")
+        return [
+            DSRoleAction(.secondary, DSAction(exitTitle, accessibilityIdentifier: "schedule-edit-dismiss") {
+                exitStep()
+            }),
+            DSRoleAction(
+                .primary,
+                DSAction(
+                    AppStrings.common("app.action.confirm", defaultValue: "Confirm"),
+                    accessibilityIdentifier: "schedule-edit-confirm",
+                    perform: confirm
+                ),
+                availability: availability
+            )
+        ]
+    }
+
+    private var isReady: Bool { viewModel.mutationReadiness.isReady }
+
+    private var stepperAvailability: DSActionAvailability {
+        guard viewModel.hasStepperChanges else { return .disabled() }
+        guard viewModel.canConfirmStepperMove else { return .disabled(reason: invalidTargetReason) }
+        return isReady ? .enabled : .disabled()
+    }
+
+    private var shiftAvailability: DSActionAvailability {
+        guard let mode = viewModel.selectedShiftMode, isReady else { return .disabled() }
+        return viewModel.canApply(mode) ? .enabled : .disabled(reason: invalidTargetReason)
+    }
+
+    private var invalidTargetReason: String {
+        AppStrings.guides("schedule.error.invalid_target_date", defaultValue: "The selected schedule date is invalid.")
     }
 
     private func exitStep() {
