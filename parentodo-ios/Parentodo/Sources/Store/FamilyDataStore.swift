@@ -208,16 +208,18 @@ final class FamilyDataStore {
         return Double(completedCount) / Double(totalCount)
     }
 
+    /// Posted when the device's civil day can move: midnight, a clock set, or a time zone change.
+    static let timeEnvironmentChanges: [Notification.Name] = [
+        .NSSystemTimeZoneDidChange, .NSCalendarDayChanged, .NSSystemClockDidChange
+    ]
+
     // MARK: - Private
 
     /// Grouped sections are cached, so cached buckets must be dropped when the
     /// device day or time zone moves under the store.
     private func observeTimeEnvironmentChanges() {
         let center = NotificationCenter.default
-        let names: [Notification.Name] = [
-            .NSSystemTimeZoneDidChange, .NSCalendarDayChanged, .NSSystemClockDidChange
-        ]
-        timeEnvironmentObservers = names.map { name in
+        timeEnvironmentObservers = Self.timeEnvironmentChanges.map { name in
             center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
                 if Thread.isMainThread {
                     MainActor.assumeIsolated { self?.recompute() }

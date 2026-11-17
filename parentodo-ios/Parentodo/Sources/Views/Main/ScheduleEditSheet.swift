@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Multi-step 시트: Step 1(Stepper 선택) → Step 1b(DatePicker) → Step 2(shift 모드 선택).
@@ -19,6 +20,15 @@ struct ScheduleEditSheet: View {
             .safeAreaInset(edge: .top) { readinessNotice }
             .onChange(of: viewModel.isDismissed) { _, isDismissed in
                 if isDismissed { dismiss() }
+            }
+            // Home regroups on the same notifications; the day change is posted off the main thread.
+            .onReceive(
+                Publishers.MergeMany(
+                    FamilyDataStore.timeEnvironmentChanges.map { NotificationCenter.default.publisher(for: $0) }
+                )
+                .receive(on: DispatchQueue.main)
+            ) { _ in
+                viewModel.civilDayMayHaveChanged()
             }
             .onPreferenceChange(ScheduleEditFittedHeightKey.self) { height in
                 // A new step starts unmeasured; keep the last height until it reports.

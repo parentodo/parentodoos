@@ -62,7 +62,10 @@ extension ScheduleEditViewModel {
         return targetEnd >= today
     }
 
-    var today: String { now().isoDateString }
+    var today: String {
+        _ = dayChangeTick
+        return now().isoDateString
+    }
 
     var liveTodo: Todo { store.todos.first { $0.id == todo.id } ?? todo }
 

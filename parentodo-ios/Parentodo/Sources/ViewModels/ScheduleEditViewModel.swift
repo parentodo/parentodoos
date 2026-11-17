@@ -36,6 +36,8 @@ final class ScheduleEditViewModel {
     /// One Confirm tap starts one write. Stays set after success so a late tap
     /// cannot start a second write while the sheet animates closed.
     var isApplying = false
+    /// `today` reads the clock on every call; this tick is what tells an open sheet to ask again.
+    private(set) var dayChangeTick = 0
 
     // MARK: - Dependencies
 
@@ -52,6 +54,11 @@ final class ScheduleEditViewModel {
         self.todo = todo
         self.store = store
         self.now = now
+    }
+
+    /// Past midnight an enabled earlier arrow can become a move that ends before today.
+    func civilDayMayHaveChanged() {
+        dayChangeTick &+= 1
     }
 }
 
