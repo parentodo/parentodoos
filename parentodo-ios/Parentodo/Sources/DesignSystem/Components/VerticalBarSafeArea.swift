@@ -20,16 +20,22 @@ extension View {
     }
 }
 
+/// `toolbarVerticalEdge` exists only in the iOS 27.1 SDK; Xcode 26 build Macs compile without it.
 private struct VerticalBarEdgeReader: ViewModifier {
     func body(content: Content) -> some View {
+        #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             content.modifier(VerticalBarEdgeEnvironment())
         } else {
             content
         }
+        #else
+        content
+        #endif
     }
 }
 
+#if compiler(>=6.4)
 @available(iOS 27.1, *)
 private struct VerticalBarEdgeEnvironment: ViewModifier {
     @Environment(\.toolbarVerticalEdge) private var edge
@@ -38,6 +44,7 @@ private struct VerticalBarEdgeEnvironment: ViewModifier {
         content.modifier(VerticalBarInset(barEdge: edge))
     }
 }
+#endif
 
 /// `barEdge` nil (a bottom bar, or the open inner display in portrait) leaves the layout as is.
 struct VerticalBarInset: ViewModifier {
