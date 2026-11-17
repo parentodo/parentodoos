@@ -200,8 +200,7 @@ final class FamilyDataStore {
     }
 
     var completionPercentage: Int {
-        guard totalCount > 0 else { return 0 }
-        return completedCount * 100 / totalCount
+        StatusSummary.percent(completed: completedCount, of: totalCount)
     }
 
     var completionRatio: Double {

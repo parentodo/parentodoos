@@ -240,9 +240,7 @@ extension FamilyDataStore {
     }
 
     func completionPercentage(for period: StatusPeriod) -> Int {
-        let total = totalCount(for: period)
-        guard total > 0 else { return 0 }
-        return completedCount(for: period) * 100 / total
+        StatusSummary.percent(completed: completedCount(for: period), of: totalCount(for: period))
     }
 
     func todosFor(_ category: TimeCategory) -> [Todo] {
