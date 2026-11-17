@@ -8,12 +8,6 @@ function unescape(value) {
   return value.replace(/\\"/g, '"').replace(/\\\\/g, "\\");
 }
 
-function stripComments(text) {
-  // Blank comments out in place so every offset, and so every line number, stays exact.
-  const blank = (comment) => comment.replace(/[^\n]/g, " ");
-  return text.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/^[ \t]*\/\/.*$/gm, blank);
-}
-
 function parseKeys(text) {
   const keys = new Set();
   const re = /"((?:[^"\\]|\\.)*)"\s*=/g;
@@ -83,6 +77,45 @@ function skipString(text, i) {
     i += 1;
   }
   return i;
+}
+
+// Index just past the raw string (#"..."#, ##"""..."""##) that opens at `i`.
+// A backslash does not escape its closing delimiter.
+function skipRawString(text, i) {
+  let hashes = 0;
+  while (text[i + hashes] === "#") hashes += 1;
+  const quotes = text.startsWith('"""', i + hashes) ? '"""' : '"';
+  const delimiter = quotes + "#".repeat(hashes);
+  const close = text.indexOf(delimiter, i + hashes + quotes.length);
+  return close < 0 ? text.length : close + delimiter.length;
+}
+
+const RAW_STRING_OPEN = /#+"/y;
+
+// Blanks comments out in place so every offset, and so every line number,
+// stays exact. Comment markers inside string literals are left alone.
+function stripComments(text) {
+  const blank = (comment) => comment.replace(/[^\n]/g, " ");
+  let out = "";
+  let copied = 0;
+  let i = 0;
+  while (i < text.length) {
+    RAW_STRING_OPEN.lastIndex = i;
+    if (text[i] === '"') {
+      i = skipString(text, i);
+    } else if (text[i] === "#" && RAW_STRING_OPEN.test(text)) {
+      i = skipRawString(text, i);
+    } else if (text.startsWith("//", i) || text.startsWith("/*", i)) {
+      const line = text[i + 1] === "/";
+      const close = line ? text.indexOf("\n", i) : text.indexOf("*/", i + 2);
+      const end = close < 0 ? text.length : line ? close : close + 2;
+      out += text.slice(copied, i) + blank(text.slice(i, end));
+      i = copied = end;
+    } else {
+      i += 1;
+    }
+  }
+  return out + text.slice(copied);
 }
 
 // Splits the top-level arguments that start at `start` (just past an opening
