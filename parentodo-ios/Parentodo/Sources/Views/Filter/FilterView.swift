@@ -7,7 +7,7 @@ struct FilterView: View {
     @State private var selectedGuideIds: Set<String> = []
     @State private var includesUnguided = false
 
-    private static let avatarPictureSize = DSComponentWidth.avatarRow - DSFeltWidth.avatar * 2
+    private static let avatarPictureSize = DSAvatarSize.row.pictureDiameter
 
     var body: some View {
         VStack(spacing: 0) {
