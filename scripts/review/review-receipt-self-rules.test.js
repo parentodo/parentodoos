@@ -130,3 +130,30 @@ test("self receipt refused: a one-line @Test func deleted from a test-only lane"
   const before = "struct S {\n    @Test func alpha() {\n    }\n    @Test func beta() {\n    }\n}\n";
   assertSelfRefused(scenario(t, { [A_SWIFT]: before }, { [A_SWIFT]: "struct S {\n    @Test func alpha() {\n    }\n}\n" }), "beta");
 });
+
+const PLAIN = 'const assert = require("node:assert");\nassert.equal(1, 1);\n';
+const TEST_FILES = [
+  "scripts/review/plain.test.js",
+  "functions/test/helper.js",
+  "parentodo-ios/ParentodoTests/Plain.swift",
+  "parentodo-ios/ParentodoUITests/Plain.swift",
+];
+
+for (const file of TEST_FILES) {
+  test(`self receipt refused: deleting ${file} with no test titles`, (t) => {
+    assertSelfRefused(scenario(t, { [file]: PLAIN }, { [file]: null }), file);
+  });
+
+  test(`self receipt refused: renaming ${file} with no test titles`, (t) => {
+    const moved = file.replace(/(\.[a-z]+)$/, "Moved$1");
+    assertSelfRefused(scenario(t, { [file]: PLAIN }, { [file]: null, [moved]: PLAIN }), file);
+  });
+
+  test(`self receipt allowed: adding then editing ${file}`, (t) => {
+    const added = scenario(t, null, { [file]: PLAIN });
+    assert.equal(recordSelf(added.repo, `${added.base}..${added.head}`).status, 0);
+    const edited = scenario(t, { [file]: PLAIN }, { [file]: `${PLAIN}assert.ok(true);\n` });
+    const result = recordSelf(edited.repo, `${edited.base}..${edited.head}`);
+    assert.equal(result.status, 0, result.stderr);
+  });
+}
