@@ -65,6 +65,9 @@ enum DSLineWidth {
     static let glyph: CGFloat = 4
     /// §6.7 square thumbnail border.
     static let thumbnailBorder: CGFloat = 1
+    /// §6.7 row avatar ring: Figma's 32pt row node (Status 1:4870) shows a 30pt photo on the
+    /// Status, Home and Settings PNGs, so the white ring is 1, not the 4 of larger avatars.
+    static let avatarRowRing: CGFloat = 1
 }
 
 /// Widths and diameters.
