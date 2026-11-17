@@ -233,12 +233,6 @@ extension FamilyDataStore {
         filteredTodos(for: period).filter(\.status.isRemoved).count
     }
 
-    func completionRatio(for period: StatusPeriod) -> Double {
-        let total = totalCount(for: period)
-        guard total > 0 else { return 0 }
-        return Double(completedCount(for: period)) / Double(total)
-    }
-
     func completionPercentage(for period: StatusPeriod) -> Int {
         StatusSummary.percent(completed: completedCount(for: period), of: totalCount(for: period))
     }
