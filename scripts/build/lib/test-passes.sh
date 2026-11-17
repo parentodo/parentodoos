@@ -2,6 +2,7 @@
 # the coverage gate in the caller's shell, so its variables and traps apply.
 
 source "$SCRIPT_DIR/lib/ui-test-lock.sh"
+source "$SCRIPT_DIR/lib/render-skip.sh"
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if phases_need_emulators; then
@@ -270,11 +271,19 @@ if phases_need_emulators; then
   # notification state concurrently. Those tests intentionally verify a
   # process-wide invariant, so cross-suite interleaving turns deterministic
   # assertions into order-dependent failures.
-  if phase_selected unit && ! run_test_pass "unit" "$XCRESULT_UNIT" YES \
-        "${SKIP_INTEGRATION_FLAGS[@]}" \
-        "-skip-testing:ParentodoUITests" \
-        "-parallel-testing-enabled" "NO"; then
-    exit 1
+  #
+  # The render and felt suites in build/render-suites.txt are skipped while
+  # their inputs match the last passing unit pass that ran them (render-skip.sh).
+  if phase_selected unit; then
+    render_skip_prepare "$REPO_DIR" "$SIMULATOR_ID" "$RENDER_NO_SKIP"
+    if ! run_test_pass "unit" "$XCRESULT_UNIT" YES \
+          "${SKIP_INTEGRATION_FLAGS[@]}" \
+          ${RENDER_SKIP_FLAGS[@]+"${RENDER_SKIP_FLAGS[@]}"} \
+          "-skip-testing:ParentodoUITests" \
+          "-parallel-testing-enabled" "NO"; then
+      exit 1
+    fi
+    render_skip_record_pass "$REPO_DIR" "$SIMULATOR_ID"
   fi
 
   # Pass 2: Integration tests. Coverage=YES, measures Repository coverage.
