@@ -91,6 +91,9 @@ while [[ $# -gt 0 ]]; do
 done
 source "$SCRIPT_DIR/lib/phases.sh"
 select_phases "$PHASE_LIST" "$SKIP_TESTS" || exit 1
+# run-release-verification.rb takes coverage-summary.json as proof of a whole local build. A subset
+# run deletes an older one here, because --phase app, rules or functions never reach the test passes.
+phases_all_selected || rm -f "$IOS_DIR/build/test_output/coverage-summary.json"
 
 if [ "$CLEAN_ONLY" = false ] && phases_need_simulator; then
   SIMULATOR_ID="$(node "$SCRIPT_DIR/ui-test-simulator.js" select "$SIMULATOR_ID")" || exit 2
