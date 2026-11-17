@@ -46,8 +46,8 @@ struct StatusPeriodFilterTests {
             userRepo: MockUserRepository()
         )
 
-        // 2 days ago — in thisWeek, thisMonth, thisYear, all
-        let inThisWeek = dateString(byAddingDays: -2)
+        // Today — in thisWeek, thisMonth, thisYear, all, whatever the weekday
+        let inThisWeek = dateString(byAddingDays: 0)
         // 2 years ago — only in all
         let longAgo = dateString(byAddingDays: -730)
 
@@ -76,7 +76,7 @@ struct StatusPeriodFilterTests {
             userRepo: MockUserRepository()
         )
 
-        let inThisWeek = dateString(byAddingDays: -1)
+        let inThisWeek = dateString(byAddingDays: 0)
         let longAgo = dateString(byAddingDays: -730)
 
         store.todos = [
