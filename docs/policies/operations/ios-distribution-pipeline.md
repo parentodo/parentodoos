@@ -63,7 +63,8 @@ feature 브랜치에서 PR 오픈
 ### Xcode Cloud — `Parentodo dev` 앱 (시험 도입)
 
 - **대상**: App Store Connect의 `Parentodo dev` 앱 (`com.2pac.parentodo.dev`), 브랜치 `dev/build`
-- **스킴**: `Parentodo-Dev` (Archive = Debug). `Parentodo` 스킴의 Archive는 Release(prod)이므로 dev 앱 워크플로에 쓰지 않는다.
+- **타깃·스킴**: `ParentodoDev` 타깃은 모든 구성에서 `com.2pac.parentodo.dev`다. `Parentodo` 타깃과 같은 소스·빌드 단계를 `project.yml`의 `targetTemplates.ParentodoApp`으로 공유한다. `Parentodo-Dev` 스킴이 이 타깃을 Debug로 Archive한다.
+- **왜 별도 타깃인가**: Xcode Cloud 제품은 타깃 단위로 만들어진다. `Parentodo` 타깃 하나에 Debug=dev, Release=prod 번들 ID를 두면 Xcode가 기존 prod 제품에만 연결하므로, dev 앱용 제품을 만들 수 없다.
 - **프로젝트 생성**: `Parentodo.xcodeproj/project.pbxproj`와 스킴은 git에 없다(XcodeGen 생성물). `parentodo-ios/ci_scripts/ci_post_clone.sh`가 clone 직후 XcodeGen·SwiftLint를 설치하고 `project.xcode-cloud.yml`로 프로젝트를 만든다.
 - **서명**: `project.xcode-cloud.yml`이 Xcode Cloud에서만 자동 서명으로 바꾼다. 로컬 빌드와 Fastlane은 이 파일을 쓰지 않고 match 서명을 그대로 쓴다.
 - **App Store Connect 워크플로 설정**: Start Condition = Manual Start (`dev/build`), Action = Archive (`Parentodo-Dev`), Post-Action = TestFlight 내부 테스트.
