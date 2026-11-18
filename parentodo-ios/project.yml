@@ -223,6 +223,20 @@ schemes:
       config: Debug
     archive:
       config: Release
+  # Archives the dev app (com.2pac.parentodo.dev), like the fastlane dev lane.
+  # The Xcode Cloud workflow for "Parentodo dev" uses this scheme.
+  Parentodo-Dev:
+    build:
+      targets:
+        Parentodo: all
+    run:
+      config: Debug
+    profile:
+      config: Debug
+    analyze:
+      config: Debug
+    archive:
+      config: Debug
   ParentodoUITests:
     build:
       targets:
