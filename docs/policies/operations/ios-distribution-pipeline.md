@@ -64,9 +64,12 @@ feature 브랜치에서 PR 오픈
 
 - **대상**: App Store Connect의 `Parentodo dev` 앱 (`com.2pac.parentodo.dev`), 브랜치 `dev/build`
 - **스킴**: `Parentodo-Dev` (Archive = Debug). `Parentodo` 스킴의 Archive는 Release(prod)이므로 dev 앱 워크플로에 쓰지 않는다.
-- **프로젝트 생성**: `Parentodo.xcodeproj`는 git에 없다. `parentodo-ios/ci_scripts/ci_post_clone.sh`가 clone 직후 XcodeGen·SwiftLint를 설치하고 `project.xcode-cloud.yml`로 프로젝트를 만든다.
+- **프로젝트 생성**: `Parentodo.xcodeproj/project.pbxproj`와 스킴은 git에 없다(XcodeGen 생성물). `parentodo-ios/ci_scripts/ci_post_clone.sh`가 clone 직후 XcodeGen·SwiftLint를 설치하고 `project.xcode-cloud.yml`로 프로젝트를 만든다.
 - **서명**: `project.xcode-cloud.yml`이 Xcode Cloud에서만 자동 서명으로 바꾼다. 로컬 빌드와 Fastlane은 이 파일을 쓰지 않고 match 서명을 그대로 쓴다.
-- **App Store Connect 워크플로 설정**: Start Condition = `dev/build` Branch Changes + Manual Start, Action = Archive (`Parentodo-Dev`), Post-Action = TestFlight 내부 테스트.
+- **App Store Connect 워크플로 설정**: Start Condition = Manual Start (`dev/build`), Action = Archive (`Parentodo-Dev`), Post-Action = TestFlight 내부 테스트.
+- **시험 기간에는 Manual Start만 쓴다**: Branch Changes 트리거는 `tf-deploy.sh`의 릴리스 검사와 Firebase 배포를 거치지 않으므로, 백엔드보다 앱이 먼저 테스터에게 갈 수 있다.
+- **빌드 번호**: Fastlane은 TestFlight 최신 번호 + 1을 쓰고 Xcode Cloud는 자체 카운터를 쓴다. 첫 Cloud 업로드 전에 Xcode Cloud 설정의 Next Build Number를 TestFlight 최신 dev 빌드 번호보다 크게 맞춘다.
+- **알려진 차이**: Cloud 빌드는 Crashlytics dSYM을 올리지 않는다. SwiftLint 버전이 고정되지 않아 새 릴리스가 `--strict` 린트를 깨뜨릴 수 있다.
 - **범위**: 앱 빌드·업로드만. Firebase 배포와 `local-build.sh` 검증은 기존 `tf-deploy.sh` 경로에 남는다.
 
 ---
