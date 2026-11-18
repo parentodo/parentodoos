@@ -60,6 +60,15 @@ feature 브랜치에서 PR 오픈
 - **배포 대상**: TestFlight (prod 앱) → (검증 후) App Store 심사 제출
 - **특징**: 동일한 `.ipa`가 TestFlight 테스트 후 App Store에 제출됨
 
+### Xcode Cloud — `Parentodo dev` 앱 (시험 도입)
+
+- **대상**: App Store Connect의 `Parentodo dev` 앱 (`com.2pac.parentodo.dev`), 브랜치 `dev/build`
+- **스킴**: `Parentodo-Dev` (Archive = Debug). `Parentodo` 스킴의 Archive는 Release(prod)이므로 dev 앱 워크플로에 쓰지 않는다.
+- **프로젝트 생성**: `Parentodo.xcodeproj`는 git에 없다. `parentodo-ios/ci_scripts/ci_post_clone.sh`가 clone 직후 XcodeGen·SwiftLint를 설치하고 `project.xcode-cloud.yml`로 프로젝트를 만든다.
+- **서명**: `project.xcode-cloud.yml`이 Xcode Cloud에서만 자동 서명으로 바꾼다. 로컬 빌드와 Fastlane은 이 파일을 쓰지 않고 match 서명을 그대로 쓴다.
+- **App Store Connect 워크플로 설정**: Start Condition = `dev/build` Branch Changes + Manual Start, Action = Archive (`Parentodo-Dev`), Post-Action = TestFlight 내부 테스트.
+- **범위**: 앱 빌드·업로드만. Firebase 배포와 `local-build.sh` 검증은 기존 `tf-deploy.sh` 경로에 남는다.
+
 ---
 
 ## Ad-hoc 배포를 사용하지 않는 이유
