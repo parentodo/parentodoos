@@ -20,8 +20,10 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     FUSE_BUILD_SCRIPT_PHASES: YES
 
-targets:
-  Parentodo:
+targetTemplates:
+  # Shared by the Parentodo and ParentodoDev app targets. Per-target settings below only
+  # set the bundle ID, the Google client ID and signing.
+  ParentodoApp:
     type: application
     platform: iOS
     sources:
@@ -62,7 +64,7 @@ targets:
       - name: "[Firebase] Copy GoogleService-Info.plist"
         script: |
           set -e
-          if [ "${CONFIGURATION}" = "Debug" ]; then
+          if [ "${PRODUCT_BUNDLE_IDENTIFIER}" = "com.2pac.parentodo.dev" ]; then
             SRC="${SRCROOT}/GoogleService-Info-dev.plist"
           else
             SRC="${SRCROOT}/GoogleService-Info-prod.plist"
@@ -138,7 +140,6 @@ targets:
 
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
         # Xcode 27.3 preview linking overwrites the App Intents dependency file.
         "ENABLE_DEBUG_DYLIB[sdk=iphoneos*]": NO
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -154,28 +155,48 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Parentodo/Parentodo.entitlements
         # FoundationModels is iOS 26+; the app still ships to older iOS, so link it weakly.
         OTHER_LDFLAGS: "$(inherited) -weak_framework FoundationModels"
+        INFOPLIST_KEY_CFBundleDisplayName: "ParenTodo"
+        DEVELOPMENT_TEAM: "7PZY3LVVAR"
+        CODE_SIGNING_ALLOWED: "YES"
+        CODE_SIGN_STYLE: Manual
       configs:
         Debug:
           DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
-          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
-          REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-sp2j5j2526sm7m5b5ugc1fv45obctr7g"
-          INFOPLIST_KEY_CFBundleDisplayName: "ParenTodo"
           SWIFT_COMPILATION_MODE: singlefile
           OTHER_SWIFT_FLAGS: "-Xfrontend -warn-long-function-bodies=200 -Xfrontend -warn-long-expression-type-checking=200"
-          DEVELOPMENT_TEAM: "7PZY3LVVAR"
+
+targets:
+  Parentodo:
+    templates: [ParentodoApp]
+    settings:
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
+          REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-sp2j5j2526sm7m5b5ugc1fv45obctr7g"
           CODE_SIGN_IDENTITY: "Apple Development"
-          CODE_SIGNING_ALLOWED: "YES"
-          CODE_SIGN_STYLE: Manual
           PROVISIONING_PROFILE_SPECIFIER: "match Development com.2pac.parentodo.dev"
         Release:
           PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.prod
-          INFOPLIST_KEY_CFBundleDisplayName: "ParenTodo"
           REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-2abtbdpadgjga6ni9l6c2rob5rovibqf"
-          DEVELOPMENT_TEAM: "7PZY3LVVAR"
           CODE_SIGN_IDENTITY: "Apple Distribution"
-          CODE_SIGNING_ALLOWED: "YES"
-          CODE_SIGN_STYLE: Manual
           PROVISIONING_PROFILE_SPECIFIER: "match AppStore com.2pac.parentodo.prod"
+
+  # The dev app (com.2pac.parentodo.dev) in every configuration. Its own bundle ID gives it its
+  # own Xcode Cloud product, linked to the "Parentodo dev" app. Archived by the Parentodo-Dev scheme.
+  ParentodoDev:
+    templates: [ParentodoApp]
+    settings:
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
+          REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-sp2j5j2526sm7m5b5ugc1fv45obctr7g"
+          CODE_SIGN_IDENTITY: "Apple Development"
+          PROVISIONING_PROFILE_SPECIFIER: "match Development com.2pac.parentodo.dev"
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev
+          REVERSED_CLIENT_ID: "com.googleusercontent.apps.756974051800-sp2j5j2526sm7m5b5ugc1fv45obctr7g"
+          CODE_SIGN_IDENTITY: "Apple Distribution"
+          PROVISIONING_PROFILE_SPECIFIER: "match AppStore com.2pac.parentodo.dev"
 
   ParentodoTests:
     type: bundle.unit-test
@@ -223,12 +244,12 @@ schemes:
       config: Debug
     archive:
       config: Release
-  # Archives the dev app (com.2pac.parentodo.dev), like the fastlane dev lane.
+  # Archives the ParentodoDev target (com.2pac.parentodo.dev) in Debug, like the fastlane dev lane.
   # The Xcode Cloud workflow for "Parentodo dev" uses this scheme.
   Parentodo-Dev:
     build:
       targets:
-        Parentodo: all
+        ParentodoDev: all
     run:
       config: Debug
     profile:
