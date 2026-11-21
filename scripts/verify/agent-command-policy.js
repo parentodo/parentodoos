@@ -15,7 +15,7 @@ const XCODEBUILD_ACTIONS = new Set([
 ]);
 const WRAPPER_PROGRAMS = new Set([
   "sudo", "env", "time", "nohup", "exec", "command", "nice", "caffeinate",
-  "xcrun", "buildslot", "simpool", "simlock", "timeout", "gtimeout", "stdbuf",
+  "xcrun", "buildslot", "simpool", "simlock", "timeout", "gtimeout", "stdbuf", "arch",
 ]);
 // Value flags of each wrapper, so "timeout -s KILL 10 x" runs x, not KILL.
 const WRAPPER_VALUE_FLAGS = {
@@ -28,10 +28,14 @@ const WRAPPER_VALUE_FLAGS = {
   xcrun: new Set(["--sdk", "-sdk", "--toolchain", "-toolchain"]),
   stdbuf: new Set(["-i", "-o", "-e", "--input", "--output", "--error"]),
   time: new Set(["-f", "-o", "--format", "--output"]),
+  arch: new Set(["-arch", "-e", "-d"]),
+  exec: new Set(["-a"]),
 };
 // Shell words that put a command after them: "then firebase deploy" runs firebase.
-const COMMAND_KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!"]);
-const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
+const COMMAND_KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!", "coproc"]);
+const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
+const WATCH_VALUE_FLAGS = new Set(["-n", "--interval"]);
+const SCRIPT_VALUE_FLAGS = new Set(["-t", "-T"]);
 const HC_VALUE_FLAGS = new Set(["--on", "--name", "--cwd", "--env", "--label", "--parent", "--timeout"]);
 const SSH_VALUE_FLAGS = new Set(["-B", "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w"]);
 const NODE_VALUE_FLAGS = new Set([
@@ -44,6 +48,11 @@ const FASTLANE_PLATFORMS = new Set(["ios", "android", "mac"]);
 const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
+const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--template", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
+const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
+const HOOKS_PATH_KEY = /^core\.hookspath$/i;
+// Environment that overrides git config for one command, core.hooksPath included.
+const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)=/;
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
@@ -59,15 +68,84 @@ function refusal(id, what, fix) {
   return { allowed: false, id, message: id + ": " + what + ". " + fix };
 }
 
+// "<<EOF", "<<-'EOF'" at i (line[i] and line[i + 1] are "<"): the delimiter and the index after it.
+function readHeredoc(line, i) {
+  let k = i + 2;
+  const strip = line[k] === "-";
+  if (strip) k++;
+  while (line[k] === " " || line[k] === "\t") k++;
+  let delim = "";
+  while (k < line.length && !/[\s;|&<>()]/.test(line[k])) {
+    const q = line[k];
+    if (q === "'" || q === '"') {
+      const end = line.indexOf(q, k + 1);
+      const stop = end === -1 ? line.length : end;
+      delim += line.slice(k + 1, stop);
+      k = stop + 1;
+    } else {
+      if (q !== "\\") delim += q;
+      k++;
+    }
+  }
+  return { delim, strip, end: k };
+}
+
+// The index of the first line after the bodies of the pending heredocs, which start at "from".
+// A heredoc body is input text, not commands, so "git commit -m \"$(cat <<'EOF' ... EOF)\"" stays one command.
+function skipHeredocBodies(line, from, pending) {
+  let p = from;
+  while (pending.length && p < line.length) {
+    const nl = line.indexOf("\n", p);
+    const stop = nl === -1 ? line.length : nl;
+    const text = line.slice(p, stop);
+    if ((pending[0].strip ? text.replace(/^\t+/, "") : text) === pending[0].delim) pending.shift();
+    p = stop + 1;
+  }
+  pending.length = 0;
+  return Math.min(p, line.length);
+}
+
+// The index of the ")" that closes a "$(" whose body starts at "start", skipping quotes and heredoc bodies.
+function closingParen(line, start) {
+  let depth = 1;
+  const pending = [];
+  for (let k = start; k < line.length; k++) {
+    const c = line[k];
+    if (c === "\\") { k++; continue; }
+    if (c === "\n" && pending.length) { k = skipHeredocBodies(line, k + 1, pending) - 1; continue; }
+    if (c === "<" && line[k + 1] === "<" && line[k + 2] !== "<") {
+      const h = readHeredoc(line, k);
+      pending.push(h);
+      k = h.end - 1;
+      continue;
+    }
+    if (c === "'") { const end = line.indexOf("'", k + 1); k = end === -1 ? line.length : end; continue; }
+    if (c === '"') {
+      k++;
+      while (k < line.length && line[k] !== '"') {
+        if (line[k] === "\\") k++;
+        else if (line[k] === "$" && line[k + 1] === "(") k = closingParen(line, k + 2);
+        k++;
+      }
+      continue;
+    }
+    if (c === "(") depth++;
+    if (c === ")" && --depth === 0) return k;
+  }
+  return line.length;
+}
+
 // Splits a command line into simple commands. Quotes are honoured; $( ), backticks,
-// subshell parens, pipes and list operators all start a new simple command. Each
-// simple command is a token array; "pipedInto" marks one that reads a pipe.
+// subshell parens, pipes and list operators all start a new simple command, and so does
+// a $( ) or backtick inside double quotes ("$(git push)" runs git push). Heredoc bodies
+// are skipped. Each simple command is a token array; "pipedInto" marks one that reads a pipe.
 function splitCommands(line) {
   const commands = [];
   let tokens = [];
   let current = "";
   let hasToken = false;
   let pipedInto = false;
+  const heredocs = [];
   const flushToken = () => {
     if (hasToken) tokens.push(current);
     current = "";
@@ -99,11 +177,37 @@ function splitCommands(line) {
       let j = i + 1;
       while (j < line.length && line[j] !== '"') {
         if (line[j] === "\\" && j + 1 < line.length) j++;
+        else if (line[j] === "$" && line[j + 1] === "(") {
+          const end = closingParen(line, j + 2);
+          commands.push(...splitCommands(line.slice(j + 2, end)));
+          current += line.slice(j, end + 1);
+          j = end + 1;
+          continue;
+        } else if (line[j] === "`") {
+          let end = j + 1;
+          while (end < line.length && line[end] !== "`") end += line[end] === "\\" ? 2 : 1;
+          commands.push(...splitCommands(line.slice(j + 1, end)));
+          current += line.slice(j, end + 1);
+          j = end + 1;
+          continue;
+        }
         current += line[j];
         j++;
       }
       hasToken = true;
       i = j;
+      continue;
+    }
+    if (c === "<" && line[i + 1] === "<" && line[i + 2] !== "<") {
+      flushToken();
+      const h = readHeredoc(line, i);
+      heredocs.push(h);
+      i = h.end - 1;
+      continue;
+    }
+    if (c === "\n" && heredocs.length) {
+      flushCommand(false);
+      i = skipHeredocBodies(line, i + 1, heredocs) - 1;
       continue;
     }
     if (c === "$" && line[i + 1] === "(") { flushCommand(false); i++; continue; }
@@ -139,10 +243,14 @@ const script = (text) => ({ program: "", args: [], inner: [text] });
 // Drops env assignments, shell keywords and wrapper programs (sudo, env, caffeinate -i, buildslot, ...),
 // so the program that really runs comes first. Returns { program, args, inner } where
 // inner holds a script string passed to sh -c, env -S, eval, ssh or hc.
-function unwrap(tokens) {
+// assigns collects the VAR=value words in front of the program, env's included.
+function unwrap(tokens, assigns = []) {
   let rest = tokens.slice();
   for (;;) {
-    while (rest.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) rest.shift();
+    while (rest.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
+      const word = rest.shift();
+      if (word.includes("=")) assigns.push(word);
+    }
     if (!rest.length) return NOTHING;
     const name = basename(rest[0]);
     if (WRAPPER_PROGRAMS.has(name)) {
@@ -170,6 +278,18 @@ function unwrap(tokens) {
       if (at < rest.length) { rest = rest.slice(at); continue; }
     }
     if (name === "eval") return script(rest.slice(1).join(" "));
+    // watch joins its words into one sh -c script, like ssh.
+    if (name === "watch") {
+      const words = rest.slice(firstPositional(rest.slice(1), WATCH_VALUE_FLAGS) + 1);
+      return words.length ? script(words.join(" ")) : NOTHING;
+    }
+    // script [-q] [-t n] file command...: the words after the log file run.
+    if (name === "script") {
+      const command = rest.slice(firstPositional(rest.slice(1), SCRIPT_VALUE_FLAGS) + 2);
+      if (!command.length) return NOTHING;
+      rest = command;
+      continue;
+    }
     // ssh joins the words after the host and hands them to the remote shell.
     if (name === "ssh") {
       const skipFlags = (at) => {
@@ -241,9 +361,18 @@ function checkFirebase(args, command, pipedInto) {
 
 function checkFastlane(args, command) {
   const words = args.filter((a) => !a.startsWith("-") && !a.includes(":"));
-  const lane = (FASTLANE_PLATFORMS.has(words[0]) ? words[1] : words[0]) || "";
-  if (lane === "release" || /^prod/.test(lane) || args.includes("release")) {
+  const named = (FASTLANE_PLATFORMS.has(words[0]) ? words[1] : words[0]) || "";
+  // "fastlane run <action>" and "fastlane <action>" run a built-in action the same way a lane does.
+  const lane = named === "run" ? words[words.indexOf("run") + 1] || "" : named;
+  if (lane === "release" || /^prod/.test(lane) || args.includes("release") || /^(deliver|appstore|upload_to_app_store)$/.test(lane)) {
     return refusal("DEPLOY-HUMAN-ONLY", "'fastlane " + lane + "' publishes the production app", HUMAN_FIX(command));
+  }
+  if (/^(pilot|testflight|upload_to_testflight)$/.test(lane)) {
+    return refusal(
+      "DEPLOY-USE-WRAPPER",
+      "'fastlane " + lane + "' uploads to TestFlight without checking the release gate",
+      "Fix: run scripts/release/tf-deploy.sh --app-only (it checks the release gate first). Add --dry-run to see the plan without uploading.",
+    );
   }
   if (lane === "dev") {
     return refusal(
@@ -255,16 +384,76 @@ function checkFastlane(args, command) {
   return null;
 }
 
+const HOOK_SKIP_FIX =
+  "Fix: run scripts/verify/run-checks.sh --staged (or --all) to see the failing check, apply its Fix line, " +
+  "then run the same git command again without the skip. Never skip the hooks.";
+const hookSkip = (what) =>
+  refusal("GIT-HOOK-SKIP", what + " skips the git hooks, which are the only checks between a lane and dev/build", HOOK_SKIP_FIX);
+// git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
+const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
+
+// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core.
+function writesHooksPath(args) {
+  const words = [];
+  const flags = [];
+  for (let i = 0; i < args.length; i++) {
+    if (!args[i].startsWith("-")) words.push(args[i]);
+    else {
+      flags.push(args[i]);
+      if (GIT_CONFIG_VALUE_FLAGS.has(args[i])) i++;
+    }
+  }
+  const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
+  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return /^core$/i.test(key || words[0] || "");
+  if (!HOOKS_PATH_KEY.test(key || "")) return false;
+  if (verb === "set" || verb === "unset") return true;
+  if (verb) return false;
+  return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
+}
+
+// The refusal for a git command that skips the hooks, or null.
+function skipsHooks(args, at) {
+  for (let i = 0; i < at; i++) {
+    const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
+    if (HOOKS_PATH_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
+      return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
+    }
+  }
+  const sub = args[at];
+  const rest = args.slice(at + 1);
+  const end = rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--");
+  for (let i = 0; i < end; i++) {
+    const arg = rest[i];
+    if (sub === "commit" && COMMIT_VALUE_FLAGS.has(arg)) { i++; continue; }
+    if (isNoVerify(arg)) return hookSkip("'git " + sub + " " + arg + "'");
+    if (sub === "commit" && /^-[A-Za-z]+$/.test(arg)) {
+      for (const flag of arg.slice(1)) {
+        if (flag === "n") return hookSkip("'git commit -n' (the short form of --no-verify)");
+        if (COMMIT_VALUE_FLAGS.has("-" + flag)) break;
+      }
+    }
+  }
+  if (sub === "config" && writesHooksPath(rest)) {
+    return refusal(
+      "GIT-HOOK-SKIP",
+      "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",
+      "Fix: leave core.hooksPath alone; run scripts/install-git-hooks.sh to set it back. If a check fails, apply its Fix line instead.",
+    );
+  }
+  return null;
+}
+
 function checkGit(args, command) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
-  if (args[at] !== "push") return null;
-  const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
-  const hits = refspecs.filter((spec) => {
-    const dst = spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "");
-    return /^(refs\/heads\/)?(main|prod\/build)$/.test(dst);
-  });
-  if (!hits.length) return null;
-  return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
+  if (args[at] === "push") {
+    const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
+    const hits = refspecs.filter((spec) => {
+      const dst = spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "");
+      return /^(refs\/heads\/)?(main|prod\/build)$/.test(dst);
+    });
+    if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
+  }
+  return skipsHooks(args, at);
 }
 
 function checkGcloud(program, args, command) {
@@ -317,7 +506,12 @@ function runPackage(args, pipedInto, depth) {
 }
 
 function evaluateTokens(tokens, pipedInto, depth) {
-  const { program, args, inner } = unwrap(tokens);
+  const assigns = [];
+  const { program, args, inner } = unwrap(tokens, assigns);
+  const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
+  if (configEnv) {
+    return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
+  }
   for (const script of inner) {
     const verdict = evaluate(script, depth + 1);
     if (!verdict.allowed) return verdict;
@@ -333,6 +527,14 @@ function evaluateTokens(tokens, pipedInto, depth) {
       return checkFirebase(args, command, pipedInto);
     case "fastlane":
       return checkFastlane(args, command);
+    case "altool":
+      return args.some((a) => /^--upload-(app|package)$/.test(a))
+        ? refusal(
+          "DEPLOY-USE-WRAPPER",
+          "'altool --upload-app' uploads a build to App Store Connect without checking the release gate",
+          "Fix: run scripts/release/tf-deploy.sh --app-only (it checks the release gate first). Add --dry-run to see the plan without uploading.",
+        )
+        : null;
     case "bundle":
       return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth) : null;
     case "npx":
