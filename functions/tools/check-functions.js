@@ -67,8 +67,24 @@ function declaredNames(tokens) {
   return names;
 }
 
+// Token indexes that sit directly in a class body (not inside a method or initializer).
+function classBodyIndexes(tokens) {
+  const direct = new Set();
+  const kinds = [];
+  let pendingClass = false;
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k];
+    if (t.type === "id" && t.value === "class" && ![".", "?."].includes(tokens[k - 1]?.value) && tokens[k + 1]?.value !== ":") pendingClass = true;
+    else if (t.type === "punc" && t.value === "{") { kinds.push(pendingClass ? "class" : "other"); pendingClass = false; continue; }
+    else if (t.type === "punc" && t.value === "}") { kinds.pop(); continue; }
+    if (kinds[kinds.length - 1] === "class") direct.add(k);
+  }
+  return direct;
+}
+
 function undefinedNames(rel, source) {
   const tokens = tokenize(source);
+  const inClassBody = classBodyIndexes(tokens);
   const declared = declaredNames(tokens);
   const out = [];
   const seen = new Set();
@@ -76,9 +92,11 @@ function undefinedNames(rel, source) {
     const t = tokens[k];
     if (t.type !== "id" || KEYWORDS.has(t.value) || GLOBALS.has(t.value) || declared.has(t.value)) continue;
     const before = tokens[k - 1];
-    if (before && (before.value === "." || before.value === "?.")) continue;
+    if (before && (before.value === "." || before.value === "?." || before.value === "#")) continue;
+    if (before && (before.value === "break" || before.value === "continue")) continue; // a label use
     const next = tokens[k + 1];
     if (!next || next.value === ":" || next.value === "=>") continue;
+    if (inClassBody.has(k) && [";", "=", "}"].includes(next.value) && [undefined, "{", ";", "}", "static"].includes(before?.value)) continue; // a class field name, not a value in its initializer
     if (next.value === "(") {
       const close = matchingClose(tokens, k + 1);
       if (tokens[close + 1]?.value === "{") continue; // a method definition, not a call
