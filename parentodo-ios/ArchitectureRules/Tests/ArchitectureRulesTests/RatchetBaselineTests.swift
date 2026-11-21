@@ -9,14 +9,15 @@ final class RatchetBaselineTests: XCTestCase {
         Violation(file: "\(sources)/\(file)", line: line, column: 1, ruleID: ruleID, message: "m", fix: "f")
     }
 
-    private func apply(_ json: String, _ found: [Violation]) throws -> [Violation] {
+    private func apply(_ json: String, _ found: [Violation], missing: Set<String> = []) throws -> [Violation] {
         let baseline = try JSONDecoder().decode(RatchetBaseline.self, from: Data(json.utf8))
         let checker = ArchitectureChecker(sourcesDir: sources)
         return baseline.apply(
             to: found,
             relativePath: checker.relativePath(of:),
             ratchetable: ["NO_RAW_NOW"],
-            baselinePath: baselinePath
+            baselinePath: baselinePath,
+            fileExists: { !missing.contains($0) }
         )
     }
 
@@ -44,6 +45,17 @@ final class RatchetBaselineTests: XCTestCase {
     func testNoSitesLeftAsksToDeleteTheEntry() throws {
         let result = try apply(oneEntry, [])
         XCTAssertTrue(result.first?.fix.contains("delete the entry") == true)
+    }
+
+    // Renaming a baselined file used to print "Good: you removed some" for the old path.
+    func testRenamedFileAsksToMoveTheEntry() throws {
+        let renamed = [site("Models/Renamed.swift"), site("Models/Renamed.swift", line: 2)]
+        let result = try apply(oneEntry, renamed, missing: ["Models/A.swift"])
+        let stale = result.filter { $0.ruleID == "ARCH_RATCHET_STALE" }
+        XCTAssertEqual(stale.count, 1)
+        XCTAssertTrue(stale[0].message.contains("Models/A.swift is gone"), stale[0].message)
+        XCTAssertTrue(stale[0].fix.contains("move this entry to the new path"), stale[0].fix)
+        XCTAssertEqual(count("NO_RAW_NOW", in: result), 2)
     }
 
     func testFileWithoutEntryFails() throws {
