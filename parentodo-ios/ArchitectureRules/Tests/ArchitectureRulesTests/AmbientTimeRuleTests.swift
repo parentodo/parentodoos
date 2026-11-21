@@ -21,12 +21,16 @@ final class AmbientTimeRuleTests: XCTestCase {
         let found = try violations(at: "App/SiriDialog.swift", """
         enum SiriDialog {
             static func spokenDate(_ date: Date, spoken: String, deviceCalendar: Calendar = .current) -> String {
-                let zone = TimeZone.current
-                return ""
+                ""
             }
         }
         """)
-        XCTAssertEqual(count("NO_AMBIENT_CALENDAR", in: found), 2)
+        XCTAssertEqual(count("NO_AMBIENT_CALENDAR", in: found), 1)
+    }
+
+    func testTimeZoneCurrentIsRejected() throws {
+        let found = try violations(at: "Models/Policy.swift", "let zone = TimeZone.current")
+        XCTAssertEqual(count("NO_AMBIENT_CALENDAR", in: found), 1)
     }
 
     // 5403841a ViewModels/OnboardingFlowViewModel.swift: a child whose birthday fails to
