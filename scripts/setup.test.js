@@ -165,12 +165,28 @@ for (const [pin, ok] of [["22", true], ["22.x", true], ["^22", true], ["~22.1", 
   test(`node pin "${pin}" is ${ok ? "read" : "refused with a fix"}; node 18 is older than a readable pin`, (t) => {
     const r = setup(makeClone(t, pin), makeTools(t, { node: "v18.0.0" }));
     assert.equal(r.status, 1);
-    if (ok) assert.match(r.stdout, /node 18 is older than node 22/);
-    else assert.match(r.stdout, /LEFT: the node pin in functions\/package\.json .* is not a major version setup can read\. Fix: write it as "22"/);
+    if (ok) assert.match(r.stdout, /node 18(\.\d+)* is older than node 22/);
+    else assert.match(r.stdout, /LEFT: the node pin in functions\/package\.json .* is not a version setup can read\. Fix: write it as "22"/);
     const fine = setup(makeClone(t, pin), makeTools(t));
     assert.equal(fine.status, ok ? 0 : 1, fine.stdout);
   });
 }
+
+for (const [pin, have, ok] of [["~22.1", "v22.0.9", false], ["~22.1", "v22.1.0", true], ["~22.1", "v22.5.0", true], ["22.1.0", "v22.0.9", false], ["22.4.2", "v22.4.1", false], ["22.x", "v22.0.0", true], ["22", "v23.0.0", true]]) {
+  test(`node pin "${pin}" with node ${have} is ${ok ? "accepted" : "a leftover"}: the whole pin counts, not only the major`, (t) => {
+    const r = setup(makeClone(t, pin), makeTools(t, { node: have }));
+    assert.equal(r.status, ok ? 0 : 1, r.stdout);
+    if (!ok) assert.match(r.stdout, /LEFT: node 22\.\d+(\.\d+)? is older than node 22\.\d+/);
+  });
+}
+
+test("make setup installs only for INSTALL=1: INSTALL=0, empty or any other value does not", () => {
+  for (const [value, installs] of [["1", true], ["0", false], ["", false], ["yes", false], ["10", false]]) {
+    const r = sh("make", ["-n", "setup", `INSTALL=${value}`], { cwd: repo });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.includes("--install"), installs, `INSTALL=${value}: ${r.stdout}`);
+  }
+});
 
 test("only the Command Line Tools selected is a leftover: the iOS app cannot be built", (t) => {
   const r = setup(makeClone(t), makeTools(t, { xcodeDir: "/Library/Developer/CommandLineTools" }));
