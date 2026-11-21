@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 detect-test-only-symbols.sh
-Detects types in Sources/Models/ and Sources/App/ that are ONLY referenced
+Detects types in Sources/Models/, Sources/App/ and Sources/ViewModels/ that are ONLY referenced
 from Tests/ but have ZERO references from other Sources/ files.
 """
 
@@ -11,7 +11,7 @@ import sys
 
 SOURCES_DIR = sys.argv[1] if len(sys.argv) > 1 else "Parentodo/Sources"
 TESTS_DIR = sys.argv[2] if len(sys.argv) > 2 else "ParentodoTests"
-CHECK_LAYERS = ["Models", "App"]
+CHECK_LAYERS = ["Models", "App", "ViewModels"]
 ERRORS = 0
 
 DECL_PATTERN = re.compile(
@@ -39,6 +39,14 @@ EXCEPTIONS = {
     "BackgroundTaskRegistrar",
     # Voice capture parses with the on-device model; the phrase parser is kept for its unit tests.
     "FuzzyTodoPhraseError",
+}
+
+# ViewModels joined CHECK_LAYERS after these three were found dead. Each is a ratchet entry: the check fails
+# when one of them is used from Sources/ or deleted (remove it here), and when a new ViewModel type joins them.
+KNOWN_TEST_ONLY = {
+    "HomeViewModel": "no screen constructs it; only HomeViewModelTests do. Delete it with its tests.",
+    "StatusViewModel": "no screen constructs it; only its tests do. Delete it with its tests.",
+    "EmailFlowState": "nested in LoginViewModel and read only inside that file; same-file use, kept as private state.",
 }
 
 symbols = {}
@@ -87,6 +95,14 @@ for symbol, defining_file in sorted(symbols.items()):
     prod_refs = count_refs(symbol, SOURCES_DIR, exclude_file=defining_file)
     test_refs = count_refs(symbol, TESTS_DIR)
 
+    if symbol in KNOWN_TEST_ONLY:
+        if not (prod_refs == 0 and test_refs > 0):
+            print("[ARCH:TEST_ONLY_SYMBOL] %s is no longer test-only" % symbol)
+            print("  Fix: Remove it from KNOWN_TEST_ONLY in scripts/detect-test-only-symbols.sh.")
+            print()
+            ERRORS += 1
+        continue
+
     if prod_refs == 0 and test_refs > 0:
         print("[ARCH:TEST_ONLY_SYMBOL] %s" % symbol)
         print("  Defined: %s" % defining_file)
@@ -95,9 +111,16 @@ for symbol, defining_file in sorted(symbols.items()):
         print()
         ERRORS += 1
 
+for symbol in sorted(KNOWN_TEST_ONLY):
+    if symbol not in symbols and os.path.isdir(os.path.join(SOURCES_DIR, "ViewModels")):
+        print("[ARCH:TEST_ONLY_SYMBOL] %s no longer exists" % symbol)
+        print("  Fix: Remove it from KNOWN_TEST_ONLY in scripts/detect-test-only-symbols.sh.")
+        print()
+        ERRORS += 1
+
 if ERRORS > 0:
-    print("Found %d test-only symbol(s) in Models/ and App/." % ERRORS)
+    print("Found %d test-only symbol(s) in Models/, App/ and ViewModels/." % ERRORS)
     sys.exit(1)
 else:
-    print("No test-only symbols in Models/ or App/.")
+    print("No test-only symbols in Models/, App/ or ViewModels/.")
     sys.exit(0)

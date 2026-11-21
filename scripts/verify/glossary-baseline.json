@@ -1,0 +1,177 @@
+{
+  "comment": "Ratchet for GLOSSARY: banned domain words per file. Counts may only go down. A new entry needs a reason; raising a count is refused.",
+  "files": {
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_admin.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_baby_food.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_baby_items.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_birth_prep.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_diet.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_elementary.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_growth.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_milestones.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_postpartum.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_prenatal.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_school_events.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Assets.xcassets/todoset_vaccination.imageset/Contents.json": {
+      "count": 4,
+      "reason": "Asset name todoset_* names a Guide image. Renaming the asset also renames the ImageAsset cases and 3 test files; do it as one change, then delete this entry."
+    },
+    "parentodo-ios/Parentodo/Resources/Settings.xcstrings": {
+      "count": 3,
+      "reason": "Catalog key settings.sort.by_assignee and its text \"By Assignee\" name the sort-by-Member option; key rename touches SortSettingsView and 3 languages."
+    },
+    "parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift": {
+      "count": 8,
+      "reason": "\"template\" is a local variable holding a Siri dialog format string, not a Guide. Rename to dialogFormat when the Siri file is next touched."
+    },
+    "parentodo-ios/Parentodo/Sources/Models/HardcodedData.swift": {
+      "count": 1,
+      "reason": "Sample data still uses todoSet/template/assignee names from before the Guide rename; the whole HardcodedData family is renamed together."
+    },
+    "parentodo-ios/Parentodo/Sources/Models/HardcodedSampleData.swift": {
+      "count": 22,
+      "reason": "Sample data still uses todoSet/template/assignee names from before the Guide rename; the whole HardcodedData family is renamed together."
+    },
+    "parentodo-ios/Parentodo/Sources/Models/KoreanTemplates.swift": {
+      "count": 10,
+      "reason": "KoreanTemplates.swift and its tests use \"template\" for Guide loading; rename file, types and tests together."
+    },
+    "parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift": {
+      "count": 1,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/Parentodo/Sources/Repositories/TodoRecordProjections.swift": {
+      "count": 1,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/Parentodo/Sources/Views/NewEdit/NewEditSubjectSection.swift": {
+      "count": 1,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/Parentodo/Sources/Views/Onboarding/TodoSetSelectionView.swift": {
+      "count": 1,
+      "reason": "File name TodoSetSelectionView.swift predates the Guide term; rename to GuideSelectionView with its references."
+    },
+    "parentodo-ios/Parentodo/Sources/Views/Setting/SortSettingsView.swift": {
+      "count": 6,
+      "reason": "byAssignee sort case and its \"By Assignee\" fallback text; rename to byMember together with the catalog key and accessibility id."
+    },
+    "parentodo-ios/Parentodo/Sources/Views/Shared/GuideTodoTitlePreview.swift": {
+      "count": 13,
+      "reason": "Preview helper still carries template/todoSet words in identifiers; rename with the HardcodedData family."
+    },
+    "parentodo-ios/Parentodo/Sources/Views/Shared/ImageAsset.swift": {
+      "count": 12,
+      "reason": "ImageAsset cases todosetXxx mirror the todoset_* asset names; renamed together with the assets."
+    },
+    "parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift": {
+      "count": 1,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoTests/DataModelPolicyTests.swift": {
+      "count": 1,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoTests/HardcodedDataCoverageTests.swift": {
+      "count": 14,
+      "reason": "Sample data still uses todoSet/template/assignee names from before the Guide rename; the whole HardcodedData family is renamed together."
+    },
+    "parentodo-ios/ParentodoTests/HardcodedDataTests.swift": {
+      "count": 17,
+      "reason": "Sample data still uses todoSet/template/assignee names from before the Guide rename; the whole HardcodedData family is renamed together."
+    },
+    "parentodo-ios/ParentodoTests/ImageAssetAdditionalTests.swift": {
+      "count": 8,
+      "reason": "ImageAsset cases todosetXxx mirror the todoset_* asset names; renamed together with the assets."
+    },
+    "parentodo-ios/ParentodoTests/KoreanTemplateTests.swift": {
+      "count": 5,
+      "reason": "KoreanTemplates.swift and its tests use \"template\" for Guide loading; rename file, types and tests together."
+    },
+    "parentodo-ios/ParentodoTests/LocalizationSupportTests.swift": {
+      "count": 6,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoTests/NewEditNonGregorianCalendarTests.swift": {
+      "count": 2,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoTests/RenderTests/AdditionalViewRenderTests.swift": {
+      "count": 1,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoTests/ScheduleEditTextTests.swift": {
+      "count": 2,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoTests/TodoItemTests.swift": {
+      "count": 3,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoTests/TodoRepositoryMappingTests.swift": {
+      "count": 1,
+      "reason": "Existing site from before the Guide/Member glossary; fix when the file is next changed and lower the count."
+    },
+    "parentodo-ios/ParentodoUITests/LoginUITestSupport.swift": {
+      "count": 8,
+      "reason": "\"template\" is a local variable for a Firestore document copied by the UI-test seeder, not a Guide. Rename when the seeder is next touched."
+    },
+    "scripts/release/figma-compare.sh": {
+      "count": 6,
+      "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
+    },
+    "scripts/release/testflight-dev-smoke.test.sh": {
+      "count": 2,
+      "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
+    },
+    "scripts/tools/validate-siri-artifact.js": {
+      "count": 2,
+      "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
+    },
+    "scripts/tools/validate-siri-artifact.test.js": {
+      "count": 4,
+      "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
+    },
+    "scripts/verify/check-siri-dialogs.test.js": {
+      "count": 9,
+      "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
+    },
+    "scripts/verify/test-hygiene-baseline.json": {
+      "count": 1,
+      "reason": "names the existing test file KoreanTemplateTests.swift, which the baseline above already counts; the name goes when that file is renamed"
+    }
+  }
+}

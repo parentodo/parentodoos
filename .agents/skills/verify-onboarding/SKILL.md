@@ -78,7 +78,7 @@ The command for a single journey, after the launch sequence is already up. The w
   -derivedDataPath <checkout derived data> \
   -enableCodeCoverage NO -resultBundlePath /tmp/run.xcresult \
   -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
-  -- CODE_SIGN_IDENTITY=-
+  -parallel-testing-enabled NO -- CODE_SIGN_IDENTITY=-
 ```
 
 Do not add `-testPlan`. The UI target is absent from `Parentodo.xctestplan`, so a plan-carrying scheme rejects a cross-target selector before it builds.

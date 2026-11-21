@@ -78,6 +78,25 @@ test("10-swiftlint passes the wrapped line of 499e84f9 and ignores a Swift file 
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
+// Review misc-r2 blocker 1: .swiftlint.yml excludes the generated DSColor.swift, so a token commit, whose only staged
+// Swift file is that one, got "No lintable files found" and was refused with a Fix that did not help.
+const DSCOLOR = "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/DSColor.swift";
+
+test("10-swiftlint passes a token commit whose only Swift file is the excluded DSColor.swift, and still lints the rest", (t) => {
+  const { run, repo, git } = sandbox(t, "10-swiftlint.sh", { [DSCOLOR]: LONG_LINE_E9375C42 }, ["parentodo-ios/.swiftlint.yml"]);
+  for (const mode of ["--staged", "--all"]) {
+    const result = run(mode);
+    assert.equal(result.status, 0, mode + ": " + result.stdout + result.stderr);
+  }
+  fs.mkdirSync(path.dirname(path.join(repo, SWIFT)), { recursive: true });
+  fs.writeFileSync(path.join(repo, SWIFT), LONG_LINE_E9375C42);
+  git("add", "-A");
+  const result = run("--staged");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /SWIFTLINT: Line Length Violation: .* at parentodo-ios\/Parentodo\/Sources\/Models\/LongLine\.swift:5\. Fix: /);
+  assert.doesNotMatch(result.stdout, /DSColor/);
+});
+
 // --- 12-project-yml ---
 // project.yml at ead6ea9d (the first commit of the app) set the bundle id through bundleIdPrefix.
 const ARM_PHASE = (keys) => `targetTemplates:\n  App:\n    preBuildScripts:\n      - name: "[Hooks] Arm git hooks"\n        script: |\n          /bin/sh scripts/build/install-git-hooks.sh --ensure\n${keys}`;

@@ -1,0 +1,9 @@
+# Files the RescheduleCoordinator model describes. Read by scripts/verify/check-formal-sync.js.
+# sync = the last commit at which the model was re-run and found true to these files.
+# When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
+# then move the sync line to the new commit.
+sync 6c271eb
+parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
+parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
+parentodo-ios/Parentodo/Sources/Models/PromotedTodoScheduler.swift
+parentodo-ios/Parentodo/Sources/Models/SlotAllocator.swift

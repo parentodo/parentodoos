@@ -171,7 +171,7 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
         var components = URLComponents()
         components.scheme = useEmulators ? "http" : "https"
         components.host = useEmulators
-            ? "127.0.0.1"
+            ? EmulatorEndpoints.host
             : "us-central1-\(projectID).cloudfunctions.net"
         components.port = useEmulators ? EmulatorEndpoints.functionsPort : nil
         components.path = useEmulators ? "/\(projectID)/us-central1" : ""

@@ -74,8 +74,12 @@ Number ranges in use
 - 10-19 iOS source and docs: scripts/verify/checks.d/10-swiftlint.sh, scripts/verify/checks.d/11-architecture.sh,
   scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
 - 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh
+- 40-49 models, design tokens, words and project settings: scripts/verify/checks.d/40-formal-sync.sh,
+  scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/42-glossary.sh,
+  scripts/verify/checks.d/45-project-config.sh, scripts/verify/checks.d/46-swiftlint-ratchet.sh
 - 50-59 Cloud Functions and node scripts: scripts/verify/checks.d/50-functions-tests.sh,
-  scripts/verify/checks.d/51-functions-static.sh, scripts/verify/checks.d/52-require-exports.sh
+  scripts/verify/checks.d/51-functions-static.sh, scripts/verify/checks.d/52-require-exports.sh,
+  scripts/verify/checks.d/55-repo-guards.sh
 - 60-69 tests
 - 70-79 agent guard (skills, Claude settings, raw xcodebuild, merge gate): scripts/verify/checks.d/70-skill-references.sh,
   scripts/verify/checks.d/71-skill-links.sh, scripts/verify/checks.d/72-claude-settings.sh,

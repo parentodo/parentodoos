@@ -46,7 +46,7 @@ The harness is `parentodo-ios/ParentodoUITests/UserFlowUITests.swift`, on the sa
   -derivedDataPath <checkout derived data> \
   -enableCodeCoverage NO -resultBundlePath /tmp/run.xcresult \
   -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
-  -- CODE_SIGN_IDENTITY=-
+  -parallel-testing-enabled NO -- CODE_SIGN_IDENTITY=-
 ```
 
 Stable handles, in tap order.
