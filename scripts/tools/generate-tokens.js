@@ -201,8 +201,12 @@ function main(argv) {
 
   if (!check) return 0;
   if (drift.length) {
-    for (const file of drift) console.error(`error: [TOKENS] ${file} does not match ${TOKENS_REL}.`);
-    console.error("note: [TOKENS] run 'node scripts/tools/generate-tokens.js' and commit the result.");
+    for (const file of drift) {
+      console.error(
+        `error: [TOKENS] ${file} does not match ${TOKENS_REL}. ${path.basename(file)} is generated. Do not edit it. ` +
+          `Change ${TOKENS_REL}, then run: node scripts/tools/generate-tokens.js. Commit tokens.json and the 3 generated files together.`,
+      );
+    }
     return 1;
   }
   console.log(`note: [TOKENS] generated token files match ${TOKENS_REL}.`);
