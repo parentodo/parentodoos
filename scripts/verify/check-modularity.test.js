@@ -2,9 +2,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const { emptyGlobRules, globToRegExp, measure, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage } = require("./check-modularity.js");
+const { findings, emptyGlobRules, globToRegExp, measure, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage } = require("./check-modularity.js");
 
 function fixture(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-modularity-"));
@@ -208,4 +209,74 @@ test("a baselined file that is no longer measured is a stale exception", () => {
   const stale = staleBaselineEntries({ "src/Gone.swift": { lines: 500, reason: "old" } }, new Map());
   assert.equal(stale.length, 1);
   assert.match(stale[0].detail, /no longer measured/);
+});
+
+// The git-hook check (scripts/verify/checks.d/21-modularity.sh). Before it, only preflight ran the budget, so
+// scripts/verify/agent-command-policy.js crossed 600 lines at a137bde0, reached 736 at 699d07b1 and was merged
+// into dev/build by f66b8166; preflight then refused every build. The fixture is that file as 699d07b1 has it.
+const checkScript = path.join(__dirname, "checks.d", "21-modularity.sh");
+const pastPolicy = fs.readFileSync(path.join(__dirname, "fixtures", "modularity", "agent-command-policy-699d07b1.js.txt"), "utf8");
+const scriptsJsRule = JSON.parse(fs.readFileSync(path.join(__dirname, "modularity-budgets.json"), "utf8"))
+  .rules.find((rule) => rule.id === "scripts-js");
+
+// A git repo with this checker, the real scripts-js rule and the given files, nothing staged.
+function checkTree(t, files) {
+  const root = fixture(t, {
+    "scripts/verify/check-modularity.js": fs.readFileSync(path.join(__dirname, "check-modularity.js"), "utf8"),
+    "scripts/verify/modularity-budgets.json": `${JSON.stringify({ rules: [scriptsJsRule], baseline: {} }, null, 2)}\n`,
+    ...files,
+  });
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  return root;
+}
+
+function runCheck(root, mode) {
+  const run = spawnSync("bash", [checkScript, mode], { env: { ...process.env, PARENTODO_CHECK_ROOT: root }, encoding: "utf8" });
+  return { status: run.status, output: run.stdout + run.stderr };
+}
+
+const policyPath = "scripts/verify/agent-command-policy.js";
+const refusal = /^MODULARITY: scripts\/verify\/agent-command-policy\.js has 736 lines, over the 600-line budget of rule scripts-js at scripts\/verify\/agent-command-policy\.js:1\. Fix: split the file by domain/m;
+
+test("--all refuses the 736-line policy from 699d07b1 and names the file, its size and the fix", (t) => {
+  const run = runCheck(checkTree(t, { [policyPath]: pastPolicy }), "--all");
+  assert.equal(run.status, 1, run.output);
+  assert.match(run.output, refusal);
+});
+
+test("--all passes the same tree once the file fits its budget, and refuses it one line over", (t) => {
+  const lines = pastPolicy.split("\n");
+  const atBudget = checkTree(t, { [policyPath]: `${lines.slice(0, 600).join("\n")}\n` });
+  assert.equal(runCheck(atBudget, "--all").status, 0);
+  const overBudget = checkTree(t, { [policyPath]: `${lines.slice(0, 601).join("\n")}\n` });
+  assert.match(runCheck(overBudget, "--all").output, /has 601 lines, over the 600-line budget/);
+});
+
+test("--staged refuses a commit that stages the over-budget file and lets an unrelated commit through", (t) => {
+  const root = checkTree(t, { [policyPath]: pastPolicy, "scripts/verify/other.js": "module.exports = {};\n" });
+  execFileSync("git", ["add", "scripts/verify/other.js"], { cwd: root });
+  const unrelated = runCheck(root, "--staged");
+  assert.equal(unrelated.status, 0, unrelated.output);
+  execFileSync("git", ["add", policyPath], { cwd: root });
+  const staged = runCheck(root, "--staged");
+  assert.equal(staged.status, 1, staged.output);
+  assert.match(staged.output, refusal);
+});
+
+test("--staged judges the whole tree when the budgets file is staged", (t) => {
+  const root = checkTree(t, { [policyPath]: pastPolicy });
+  execFileSync("git", ["add", "scripts/verify/modularity-budgets.json"], { cwd: root });
+  assert.match(runCheck(root, "--staged").output, refusal);
+});
+
+test("a stale baseline entry names its line in the budgets file", () => {
+  const text = '{\n  "rules": [],\n  "baseline": {\n    "src/Gone.swift": { "lines": 500, "reason": "old" }\n  }\n}\n';
+  const config = JSON.parse(text);
+  const [line] = findings(config, text, [], null);
+  assert.match(line, /^MODULARITY: the baseline entry for src\/Gone\.swift is stale .* at scripts\/verify\/modularity-budgets\.json:4\. Fix: delete that entry/);
+});
+
+test("the check passes on today's tree", () => {
+  const run = runCheck(path.resolve(__dirname, "../.."), "--all");
+  assert.equal(run.status, 0, run.output);
 });
