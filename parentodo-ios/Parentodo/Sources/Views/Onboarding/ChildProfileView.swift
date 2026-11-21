@@ -9,6 +9,7 @@ struct ChildProfileView: View {
     @State var datePickerValue = Date()
     @Environment(\.sizeCategory) var sizeCategory
     @Environment(\.calendar) var calendar
+    @Environment(\.appClock) var clock
     @FocusState var isNameFocused: Bool
     @AccessibilityFocusState var isErrorFocused: Bool
 
