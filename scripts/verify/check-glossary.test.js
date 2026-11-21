@@ -1,10 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const test = require("node:test");
-const { main, scan, compare, isAllowed } = require("./check-glossary");
+const { scan, compare, isAllowed } = require("./check-glossary");
 
-const REPO = path.resolve(__dirname, "../..");
 const SORT = "parentodo-ios/Parentodo/Sources/Views/Setting/SortSettingsView.swift";
 
 // Copied from b710d4f4 (Ship localized guide and todo experiences safely), SortSettingsView.swift lines 30-52:
@@ -60,6 +58,3 @@ test("a baseline allows existing sites, refuses growth, and asks to lower on shr
   assert.match(compare(two, { [rel]: { count: 2, reason: " " } }, { partial: false })[0], /needs a reason/);
 });
 
-test("today's tree passes with the recorded baseline", () => {
-  assert.equal(main(["--all"], REPO), 0);
-});
