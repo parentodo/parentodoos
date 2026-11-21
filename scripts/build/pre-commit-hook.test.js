@@ -5,7 +5,21 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const hookPath = path.join(__dirname, "git-hooks", "pre-commit");
+// The real hook and receipt scripts in a copy beside a stub run-checks.sh. The real runner checks the repo that holds
+// it, so running the hook from this checkout wrote a snapshot of the whole checkout (111 MB) for every allowed commit.
+// On the Intel build Macs those writes stalled the disk during the joint preflight run, and a timed test in another file
+// failed (review swiftrules-r4, should-fix 1). git-hooks.test.js runs the real runner on the staged content.
+const hookTree = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-pre-commit-hook-"));
+test.after(() => fs.rmSync(hookTree, { recursive: true, force: true }));
+fs.cpSync(path.join(__dirname, "git-hooks", "pre-commit"), path.join(hookTree, "scripts/build/git-hooks/pre-commit"));
+fs.cpSync(path.join(__dirname, "..", "review"), path.join(hookTree, "scripts/review"), { recursive: true });
+for (const file of ["check-split-equivalence.js", "check-pinned-test-values.js"]) {
+  fs.cpSync(path.join(__dirname, "..", "verify", file), path.join(hookTree, "scripts/verify", file));
+}
+const runnerLog = path.join(hookTree, "runner.log");
+fs.writeFileSync(path.join(hookTree, "scripts/verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$*" >> "${runnerLog}"\n`, { mode: 0o755 });
+const hookPath = path.join(hookTree, "scripts/build/git-hooks/pre-commit");
+const runnerCalls = () => (fs.existsSync(runnerLog) ? fs.readFileSync(runnerLog, "utf8").trim().split("\n").length : 0);
 
 // A direct code commit on dev/build skips the receipt gate that pre-merge-commit enforces, and the uncovered commits
 // then refuse every lane's `git merge dev/build` (measured 2026-11-14: seven coordinator commits, no receipt).
@@ -43,8 +57,10 @@ test("a code commit directly on dev/build is refused", (t) => {
 
 test("a docs commit directly on dev/build is allowed", (t) => {
   const fixture = makeRepo(t);
+  const calls = runnerCalls();
   const result = commitWithHook(fixture, "docs/note.md", "note\n");
   assert.equal(result.status, 0, result.stderr);
+  assert.equal(runnerCalls(), calls + 1, "an allowed commit goes on to the staged checks");
 });
 
 function addWorktree(t, fixture, branch) {
