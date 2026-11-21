@@ -248,7 +248,7 @@ function stagedJs(root) {
 
 function main(argv) {
   const rootIndex = argv.indexOf("--root");
-  const root = rootIndex >= 0 ? path.resolve(argv[rootIndex + 1]) : path.resolve(__dirname, "../..");
+  const root = rootIndex >= 0 ? path.resolve(argv[rootIndex + 1]) : process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
   // A staged change to one module can break a require in an unstaged file, so a staged
   // JS change still scans the whole tree.
   if (argv.includes("--staged") && stagedJs(root).length === 0) return 0;
