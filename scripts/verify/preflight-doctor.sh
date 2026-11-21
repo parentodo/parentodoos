@@ -161,6 +161,7 @@ source "$SCRIPT_DIR/preflight/checks-scripts.sh"
 source "$SCRIPT_DIR/preflight/checks-telemetry.sh"
 source "$SCRIPT_DIR/preflight/checks-firestore.sh"
 source "$SCRIPT_DIR/preflight/checks-siri.sh"
+source "$SCRIPT_DIR/preflight/checks-guards.sh"
 
 check_repo_identity
 # If repo identity failed, skip the rest — every other check depends on it
@@ -173,6 +174,8 @@ else
   check_firestore_index_parity
   check_plist_present
   check_xcodegen_fresh
+  check_xcodegen_sources
+  check_functions_dependencies
   check_tokens_fresh
   check_localization_tables
   check_siri_dialogs
