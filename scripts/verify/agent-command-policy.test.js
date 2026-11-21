@@ -322,6 +322,23 @@ test("a heredoc body is text, not commands, also inside a quoted substitution", 
   assert.equal(idOf(commit), "allowed");
   assert.equal(idOf("cat <<EOF > notes.txt\nfirebase deploy\nEOF\necho done"), "allowed");
   assert.equal(idOf("cat <<-EOF > notes.txt\n\tfirebase deploy\n\tEOF\nfirebase deploy"), "DEPLOY-HUMAN-ONLY", "the command after the heredoc is read");
+  assert.equal(idOf("cat > notes.txt <<'EOF'\n$(firebase deploy)\nEOF"), "allowed", "a quoted delimiter keeps $( ) as text");
+  assert.equal(idOf("git commit -F - <<EOF\nmsg $(git log -1 --format=%h)\nEOF"), "allowed");
+});
+
+test("a heredoc still runs when a shell reads it or its delimiter is unquoted, and <<< and << in $(( )) are not heredocs", () => {
+  for (const [command, id] of [
+    ["bash <<'EOF'\nfirebase deploy\nEOF", "DEPLOY-HUMAN-ONLY"],
+    ["cat <<'EOF' | bash\nfirebase deploy\nEOF", "DEPLOY-HUMAN-ONLY"],
+    ["ssh imac bash -s <<EOF\nxcodebuild test -scheme Parentodo\nEOF", "RAW-XCODEBUILD"],
+    ["cat > notes.txt <<EOF\n$(firebase deploy)\nEOF", "DEPLOY-HUMAN-ONLY"],
+    ["cat <<< \"x\"\nfirebase deploy", "DEPLOY-HUMAN-ONLY"],
+    ["git commit -F - <<< \"m\"\ngit push origin main", "DEPLOY-HUMAN-ONLY"],
+    ["echo $((1 << 2))\nfirebase deploy", "DEPLOY-HUMAN-ONLY"],
+    ["cat <<EOF\nno terminator\nfirebase deploy", "DEPLOY-HUMAN-ONLY"],
+  ]) {
+    assert.equal(idOf(command), id, command);
+  }
 });
 
 // review r3 finding 2: with no CI, the git hooks are the only gate, and --no-verify is the reflex after a failing hook.
@@ -386,6 +403,9 @@ test("reads the command after arch, fish, ksh, exec -a, coproc, watch and script
     ["watch -n 5 git status", "allowed"],
     ["script -q /dev/null git status", "allowed"],
     ["fastlane ios beta", "allowed"],
+    ["fastlane pilot list", "allowed"],
+    ["fastlane deliver download_metadata", "allowed"],
+    ["script -qc 'firebase deploy' /dev/null", "DEPLOY-HUMAN-ONLY"],
   ]) {
     assert.equal(idOf(command), id, command);
   }
