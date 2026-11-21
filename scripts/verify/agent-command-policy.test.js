@@ -160,6 +160,9 @@ test("checks a script run through a shell without -c (review r1 finding 3)", () 
   assert.equal(idOf("bash scripts/release/tf-deploy.sh --dry-run"), "allowed");
   assert.equal(idOf("bash -lc 'xcodebuild build'"), "RAW-XCODEBUILD");
   assert.equal(idOf("bash"), "allowed");
+  assert.equal(idOf("bash -O extglob scripts/local-build.sh --deploy prod"), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf("npx -c 'firebase deploy'"), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf("npx -c 'eslint .'"), "allowed");
 });
 
 test("reads the git subcommand after -C, -c and --git-dir, and maps npx firebase-tools (review r1 finding 4)", () => {
@@ -200,6 +203,11 @@ test("gcloud reads its command words, not the values of a log filter (review r1 
     "gcloud firestore databases restore --source-backup=x",
     "gcloud functions delete transitionTodoStatus --region us-central1",
     "gcloud --quiet storage rm gs://bucket/x",
+    "gcloud firestore bulk-delete --collection-ids=families",
+    "gcloud projects remove-iam-policy-binding x --member=y --role=z",
+    "gcloud storage rsync --delete-unmatched-destination-objects a gs://b",
+    "gsutil -m rm -r gs://bucket/x",
+    "gsutil -o Credentials:x=y rb gs://bucket",
   ]) {
     assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
   }
