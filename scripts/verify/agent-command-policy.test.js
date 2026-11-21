@@ -250,6 +250,8 @@ test("maps package runners to the binary they run (review r2 finding 2)", () => 
     "bun x firebase-tools deploy",
     "node node_modules/.bin/firebase deploy",
     "./node_modules/.bin/firebase deploy",
+    "npm exec --prefix functions firebase deploy",
+    "pnpm --filter functions exec firebase deploy",
   ]) {
     assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
   }
@@ -267,6 +269,8 @@ test("unwraps hc exec|run and ssh to the command they run elsewhere (review r2 f
     "ssh opti 'firebase deploy'",
     "ssh -p 22 -i ~/.ssh/k opti firebase deploy --only hosting",
     "ssh -t opti 'cd ~/p && firebase deploy'",
+    "ssh opti -t 'firebase deploy'",
+    "ssh opti -p 22 -o BatchMode=yes firebase deploy",
   ]) {
     assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
   }
@@ -291,7 +295,7 @@ test("skips the values of wrapper flags: timeout -s, env -u and -S, xcrun --sdk,
   }
   assert.equal(idOf("xcrun --sdk iphoneos xcodebuild build"), "RAW-XCODEBUILD");
   assert.equal(idOf("caffeinate -t 600 xcodebuild build"), "RAW-XCODEBUILD");
-  for (const command of ["timeout -s KILL 10 ls", "env -u FOO ls", "xcrun -f xcodebuild", "xcrun --sdk iphoneos --show-sdk-path", "node -e \"console.log(1)\"", "node --test scripts/tools/delete-activity-collection.test.js"]) {
+  for (const command of ["timeout -s KILL 10 ls", "env -u FOO ls", "xcrun -f xcodebuild", "xcrun --sdk iphoneos --show-sdk-path", "node -e \"console.log(1)\"", "node --test scripts/tools/delete-activity-collection.test.js", "node --test --test-name-pattern xcodebuild scripts/verify/x.test.js", "node --test --test-reporter spec scripts/verify/x.test.js"]) {
     assert.equal(idOf(command), "allowed", command);
   }
 });
