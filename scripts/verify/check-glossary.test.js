@@ -67,6 +67,13 @@ test("Apple and GitHub API names are allowed with a reason", () => {
   assert.ok(!isAllowed("parentodo-ios/Parentodo/Sources/Views/X.swift", "var assignee: String?"));
 });
 
+// Review misc-r2 should-fix 3: the targetTemplates allow had no file scope, so it hid the word in app code too.
+test("XcodeGen's targetTemplates is allowed only in the hook-checks test fixtures", () => {
+  const line = "    let targetTemplates = guides\n";
+  assert.equal(scan([{ rel: "parentodo-ios/Parentodo/Sources/Views/Main/HomeView.swift", text: line }]).size, 1);
+  assert.equal(scan([{ rel: "scripts/verify/hook-checks.test.js", text: "const YML = `targetTemplates:\\n  App:`;\n" }]).size, 0);
+});
+
 test("a baseline allows existing sites, refuses growth, and asks to lower on shrink", () => {
   const rel = "parentodo-ios/Parentodo/Sources/A.swift";
   const base = { [rel]: { count: 2, reason: "old" } };
