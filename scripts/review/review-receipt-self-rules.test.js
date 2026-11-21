@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { git, run, makeRepo, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfRefused, A_SWIFT } = require("./review-receipt.fixture.js");
+const { git, run, makeRepo, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfRefused, A_SWIFT, REVIEWER, AUTHOR, stampReport } = require("./review-receipt.fixture.js");
 
 test("self receipt refused: a removed Swift test", (t) => {
   assertSelfRefused(scenario(t, { [A_SWIFT]: swiftTests("alpha", "beta") }, { [A_SWIFT]: swiftTests("alpha") }), "beta");
@@ -87,10 +87,11 @@ test("an independent APPROVE covers a code change even when a bogus self receipt
 test("a legacy receipt with no kind field verifies as independent", (t) => {
   const { repo, base, head } = scenario(t, null, { "parentodo-ios/Parentodo/Sources/Foo.swift": "struct Foo {}\n" });
   fs.mkdirSync(receiptDir(repo), { recursive: true });
+  stampReport(repo, head);
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
-    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "old", verdict: "APPROVE",
-    reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
-  }));
+    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: REVIEWER, author: AUTHOR, verdict: "APPROVE",
+    reportPath: path.join(repo, "report.md"), laneReportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+  }, null, 2));
   assert.equal(run(repo, ["verify", "--base", base, head]).status, 0);
   assert.equal(run(repo, ["verify-report", head]).status, 0);
 });
