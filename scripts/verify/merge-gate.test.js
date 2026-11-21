@@ -7,6 +7,10 @@ const test = require("node:test");
 const { classify } = require("./diff-risk");
 const { checkStaged, checkPush } = require("./merge-gate");
 
+// checkPush reads the push target from the environment; a test run inside a pre-push hook must not inherit one.
+delete process.env.PARENTODO_PUSH_REF;
+delete process.env.PARENTODO_PUSH_BASE;
+
 function git(cwd, ...args) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
   assert.equal(result.status, 0, "git " + args.join(" ") + "\n" + result.stderr);
