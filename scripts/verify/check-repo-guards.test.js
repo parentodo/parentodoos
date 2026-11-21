@@ -66,6 +66,15 @@ test("TOOL_WORDS: agent-tool names in scripts and AGENTS docs fail; the modulari
   assert.match(problems[0], /'orca' names an agent tool at scripts\/build\/x\.sh:1\. Fix:/);
 });
 
+// Review misc-r2 nit 4: an allow used to hide the whole line, so a real tool word beside the allowed name passed.
+test("TOOL_WORDS: an allowed name does not hide a tool word on the same line", () => {
+  const rel = "scripts/review/review-receipt-identity.test.js";
+  assert.deepEqual(toolWords(ctx({ [rel]: 'const reviewer = "omo-native-code-reviewer";\n' })), []);
+  const problems = toolWords(ctx({ [rel]: 'const reviewer = "omo-native-code-reviewer"; // ran in omx\n' }));
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^TOOL_WORDS: 'omx' names an agent tool at scripts\/review\/review-receipt-identity\.test\.js:1\./);
+});
+
 // Past mistake: docs/policies/operations/simulator-debugging.md at 531a63e8 line 137 told agents to run
 // -only-testing:ParentodoUITests/LoginUITest/testFullOnboarding; that class no longer exists.
 test("TEST_REFERENCE: a dead UI test name in docs (531a63e8) fails; a live one passes", () => {
