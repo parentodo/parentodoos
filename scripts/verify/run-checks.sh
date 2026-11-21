@@ -110,8 +110,11 @@ for check in "$dir"/*; do
   output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "${args[@]}" 3>&2 2>&1)" || status=$?
   [ "$status" -ne 0 ] || continue
   # Messages name files from the top of the repo, never the temporary folder.
+  # macOS prints /var for the folder /private/var, so strip both forms.
   strip="$snapshot/"
+  bare="${snapshot#/private}/"
   [ -z "$snapshot" ] || output="${output//$strip/}"
+  [ -z "$snapshot" ] || output="${output//$bare/}"
   [ -z "$output" ] || printf '%s\n' "$output" >&2
   case "$status" in
     1) [ -n "$output" ] || printf 'RUN-CHECKS: %s failed and printed no reason, at scripts/verify/checks.d/%s:1. Fix: run scripts/verify/checks.d/%s %s and make the check print what is wrong and how to fix it.\n' "$name" "$name" "$name" "${args[0]}" >&2 ;;
