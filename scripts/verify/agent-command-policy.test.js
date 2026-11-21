@@ -129,3 +129,78 @@ test("the .claude hook script blocks through the real entry point and names no o
   assert.equal(noNode.status, 2);
   assert.match(noNode.stderr, /could not run/);
 });
+
+test("reads the firebase subcommand after global flags that take a value (review r1 finding 2)", () => {
+  for (const command of [
+    "firebase --project parentodo-prod deploy --only firestore:rules",
+    "firebase -P prod deploy",
+    "firebase --config firebase.json --account a@b.c deploy",
+    "firebase --project parentodo-4e4c6 firestore:delete --recursive /families",
+    "firebase -P prod functions:delete transitionTodoStatus",
+    "firebase --unknown-flag value deploy",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+  assert.equal(idOf("firebase -P parentodo-4e4c6 deploy --only functions"), "DEPLOY-USE-WRAPPER");
+  assert.equal(idOf("firebase --project parentodo-4e4c6 functions:log --only x"), "allowed");
+  assert.equal(idOf("firebase -P parentodo-4e4c6 emulators:start --only auth,firestore"), "allowed");
+});
+
+test("checks a script run through a shell without -c (review r1 finding 3)", () => {
+  for (const command of [
+    "bash scripts/local-build.sh --deploy prod",
+    "sh -x scripts/local-build.sh --deploy prod",
+    "bash -o pipefail scripts/local-build.sh --deploy prod",
+    "zsh -- scripts/local-build.sh --deploy prod",
+    "bash scripts/tools/migrate-inclusive-window-end.js --apply",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+  assert.equal(idOf("bash scripts/local-build.sh --deploy dev"), "DEPLOY-USE-WRAPPER");
+  assert.equal(idOf("bash scripts/release/tf-deploy.sh --dry-run"), "allowed");
+  assert.equal(idOf("bash -lc 'xcodebuild build'"), "RAW-XCODEBUILD");
+  assert.equal(idOf("bash"), "allowed");
+});
+
+test("reads the git subcommand after -C, -c and --git-dir, and maps npx firebase-tools (review r1 finding 4)", () => {
+  for (const command of [
+    "git -C /Volumes/Build/Worktrees/x push origin main",
+    "git -c core.hooksPath=/dev/null push origin HEAD:main",
+    "git --git-dir=/x/.git --work-tree /x push origin prod/build",
+    "git --no-pager -C wt push -f origin dev/build:main",
+    "npx firebase-tools deploy --only hosting",
+    "npx -y firebase-tools@latest deploy --only hosting",
+    "npx --yes -p firebase-tools firebase deploy",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+  for (const command of [
+    "git -C wt commit -m \"push origin main\"",
+    "git -C wt push -u origin guard/agentguard",
+    "git -C wt log --oneline main",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+test("unwraps eval like sh -c (review r1 nit 7)", () => {
+  assert.equal(idOf("eval \"xcodebuild build\""), "RAW-XCODEBUILD");
+  assert.equal(idOf("eval firebase deploy"), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf("eval echo hi"), "allowed");
+});
+
+test("gcloud reads its command words, not the values of a log filter (review r1 nit 8)", () => {
+  assert.equal(idOf("gcloud logging read \"textPayload:delete\" --limit 10"), "allowed");
+  assert.equal(idOf("gcloud logging read 'textPayload:\"import failed\"' --project parentodo-4e4c6"), "allowed");
+  for (const command of [
+    "gcloud firestore databases delete --database=parentodo-dev",
+    "gcloud --project parentodo-4e4c6 firestore databases delete --database=parentodo-dev",
+    "gcloud firestore import gs://bucket/x",
+    "gcloud firestore export gs://bucket/x",
+    "gcloud firestore databases restore --source-backup=x",
+    "gcloud functions delete transitionTodoStatus --region us-central1",
+    "gcloud --quiet storage rm gs://bucket/x",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+});
