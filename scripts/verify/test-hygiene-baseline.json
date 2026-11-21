@@ -1,0 +1,523 @@
+{
+  "comment": "Ratchet for check-test-hygiene.js. rule -> file -> {count, reason}. A count may not grow; lower it when the file shrinks (node scripts/verify/check-test-hygiene.js --update-baseline).",
+  "baseline": {
+    "TEST_NO_SLEEP": {
+      "functions/test/birth-date-correction.integration.test.js": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "functions/test/dmv2-emulator.integration.test.js": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/CustomTodoTwoChildEmulatorTests.swift": {
+        "count": 2,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/GuideShiftIntegrityIntegrationTests.swift": {
+        "count": 2,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/GuideUpgradeFixtureSupport.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/SiriCapturePublishedListTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideCreationIntegrationTests.swift": {
+        "count": 3,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideResubscribeIntegrationTests.swift": {
+        "count": 3,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideUpgradeIntegrationTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryMutationContractTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/FeltAdoptionTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/FeltSurfaceScrollPerfTests.swift": {
+        "count": 2,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/NotificationRoutingRenderTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RescheduleCoordinatorIdentityChurnTests.swift": {
+        "count": 3,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RescheduleCoordinatorTests.swift": {
+        "count": 4,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleEditViewModelTestSupport.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/SettingViewModelCoverageTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoLifecycleArchivedMemberProtectionTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ViewModelCoverageTests.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoUITests/UserFlowUITests+GuideStatusSettings.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "parentodo-ios/ParentodoUITests/UserFlowUITests+Support.swift": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "scripts/build/build-slot.test.js": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "scripts/build/ui-test-lock.test.js": {
+        "count": 2,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "scripts/build/ui-test-simulator.test.js": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      },
+      "scripts/build/xcodebuild-isolated.test.js": {
+        "count": 1,
+        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
+      }
+    },
+    "TEST_TAUTOLOGY": {
+      "parentodo-ios/ParentodoTests/Integration/IntegrationBundleFinalizerTests.swift": {
+        "count": 1,
+        "reason": "existing placeholder assertion that predates this check (2026-11-21); replace it with a real assertion, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleShiftChainInvariantTests.swift": {
+        "count": 1,
+        "reason": "existing placeholder assertion that predates this check (2026-11-21); replace it with a real assertion, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleShiftInvariantDiagnosticTests.swift": {
+        "count": 1,
+        "reason": "existing placeholder assertion that predates this check (2026-11-21); replace it with a real assertion, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleShiftSoloInvariantTests.swift": {
+        "count": 1,
+        "reason": "existing placeholder assertion that predates this check (2026-11-21); replace it with a real assertion, then lower the count"
+      }
+    },
+    "TEST_WALL_CLOCK": {
+      "functions/test/birth-date-correction.integration.test.js": {
+        "count": 4,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "functions/test/dmv2-emulator.integration.test.js": {
+        "count": 6,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/AppLayerTestSupport.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/BriefingExposureTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/BriefingTriggerScheduleTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/CivilDayArithmeticDSTTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/CivilDayZoneConsistencyTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/CustomTodoOptimisticCreateTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/DataModelPolicyTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/DateSelectionTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/DeadlineReminderTests.swift": {
+        "count": 4,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FamilyDataStoreCoverageAdditionalTests.swift": {
+        "count": 8,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FamilyDataStoreCreateValidationTests.swift": {
+        "count": 6,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FamilyDataStoreMemberMutationTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FamilyJoinProtocolTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FamilyRepositoryModelTests.swift": {
+        "count": 6,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FamilyRepositoryProtocolTests.swift": {
+        "count": 5,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FuzzyNotificationVerificationTests.swift": {
+        "count": 8,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/FuzzyTodoCaptureSpecTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/GuideCivilAnchorPersistenceTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/GuideCivilAnchorTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/GuideShiftNotificationTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/HabitReminderTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/CustomTodoTwoChildEmulatorTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/FamilyDataStoreIntegrationTests.swift": {
+        "count": 6,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/FamilyDataStoreLoadTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift": {
+        "count": 6,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/GuideUpgradeFixtureSupport.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/SiriCapturePublishedListTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/SiriFuzzyCaptureIntegrationTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideCreationIntegrationTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideResubscribeIntegrationTests.swift": {
+        "count": 11,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideUpgradeFailureIntegrationTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideUpgradeIntegrationTests.swift": {
+        "count": 5,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Integration/TodoRepositoryLifecycleClientTransactionTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/KoreanTemplateTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Models/NotificationAuditRegressionTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Models/NotificationSessionRegressionTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/Models/PromotedNotificationLifecycleTests.swift": {
+        "count": 7,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NewEditDateScopeTests.swift": {
+        "count": 8,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NewEditEditModeTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NewEditFormReworkTests.swift": {
+        "count": 8,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NewEditNonGregorianCalendarTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NewEditSaveTodayTests.swift": {
+        "count": 4,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NewEditSelectionTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NotificationIdentityTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/NotificationSlotBudgetTests.swift": {
+        "count": 7,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/OnboardingFlowViewModelTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ParentBirthDateTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ParentodoUserAdditionalTests.swift": {
+        "count": 11,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ParentodoUserTests.swift": {
+        "count": 4,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ReminderTestSupport.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/DesignCaptureRenderTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/HomeDesignCaptureRenderTests.swift": {
+        "count": 6,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/HomeDialogCaptureRenderTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/HomePresentationRegressionTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift": {
+        "count": 13,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/OnboardingDesignDecisionTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/OnboardingRenderTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/OnboardingScreenCaptureTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/ScheduleEditSheetCaptureTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/ScheduleEditSheetLayoutTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/ScheduleEditSheetPresentationTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/ScheduleSheetActionBarClippingTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/SettingDesignCaptureRenderTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/StatusDesignCaptureRenderTests.swift": {
+        "count": 4,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/VerticalBarSafeAreaTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RescheduleCoordinatorIdentityChurnTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RescheduleCoordinatorTests.swift": {
+        "count": 4,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RescheduleNotificationContentTests.swift": {
+        "count": 4,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/RescheduleQueueMaintenanceTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleEditShiftExecutionTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleEditStepperTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleRescheduleViewModelContractTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ScheduleResolverInvariantTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/SettingViewModelBirthDateTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/StatusGuidesTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/StatusPeriodPastWindowCompletionTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/StatusPeriodTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/StatusSummaryTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoCreationContractTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoLifecycleArchivedMemberProtectionTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoLifecycleErrorContractTests.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoLifecycleRevisionContractTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoMutationProjectionPolicyTests.swift": {
+        "count": 1,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/TodoMutationReadinessTests.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoTests/ViewModelCoverageTests.swift": {
+        "count": 10,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoUITests/LoginUITestSupport.swift": {
+        "count": 2,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoUITests/UserFlowUITests+GuideStatusSettings.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ParentodoUITests/UserFlowUITests+Support.swift": {
+        "count": 3,
+        "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      }
+    }
+  }
+}
