@@ -428,3 +428,22 @@ test("hook: a lane may not merge a dev/build whose head merged a lane with a lan
   assert.match(reported.stderr, /no DONE-VERIFIED/);
   assert.notEqual(mergeThroughHook(repo, "dev/build").status, 0);
 });
+
+test("hook: a lane merges a dev/build whose head merged a self-receipted docs lane that branched before code landed", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "waiting-lane");
+  commitFiles(repo, "waiting lane work", { "functions/src/w.js": "module.exports = 0;\n" });
+  git(repo, "checkout", "-q", "-b", "docs-lane", base);
+  const docsHead = commitFiles(repo, "docs lane", { "docs/x.md": "# x\n" });
+  assert.equal(recordSelf(repo, `${base}..${docsHead}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  landLane(repo, "code-lane", { "functions/src/a.js": "module.exports = 1;\n" }, "independent");
+  const landed = mergeThroughHook(repo, "docs-lane");
+  assert.equal(landed.status, 0, outputOf(landed));
+  git(repo, "checkout", "-q", "waiting-lane");
+  // The self receipt is judged on what its merge landed (docs only), not on the docs lane head against the newer
+  // dev/build, which would read as deleting functions/src/a.js.
+  const merged = mergeThroughHook(repo, "dev/build");
+  assert.equal(merged.status, 0, outputOf(merged));
+});
