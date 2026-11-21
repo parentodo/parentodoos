@@ -29,7 +29,7 @@ struct ArchitectureChecker {
         var sourceReadFailures: [String: Violation] = [:]
 
         for layer in LayerConfig.all {
-            let layerDir = "\(sourcesDir)/\(layer.subdirectory)"
+            let layerDir = layer.subdirectory.isEmpty ? sourcesDir : "\(sourcesDir)/\(layer.subdirectory)"
 
             guard FileManager.default.fileExists(atPath: layerDir) else {
                 // Layer directory doesn't exist yet — skip silently.
@@ -97,6 +97,7 @@ struct ArchitectureChecker {
         let converter = SourceLocationConverter(fileName: filePath, tree: tree)
         let visitor = ArchitectureVisitor(
             filePath: filePath,
+            relativePath: relativePath(of: filePath),
             rules: layer.rules,
             converter: converter
         )
@@ -107,6 +108,11 @@ struct ArchitectureChecker {
             violations: violations,
             sourceReadFailure: nil
         )
+    }
+
+    func relativePath(of filePath: String) -> String {
+        let prefix = sourcesDir.hasSuffix("/") ? sourcesDir : sourcesDir + "/"
+        return filePath.hasPrefix(prefix) ? String(filePath.dropFirst(prefix.count)) : filePath
     }
 
     private func sourceReadFailure(filePath: String, error: Error) -> Violation {
