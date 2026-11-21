@@ -23,12 +23,26 @@ function put(file, body, mode = 0o755) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, body, { mode });
 }
+// System folders without ruby, so a test decides whether ruby exists (macOS ships /usr/bin/ruby).
+let noRubyDir;
+function noRuby() {
+  if (noRubyDir) return noRubyDir;
+  noRubyDir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-sysbin-"));
+  process.on("exit", () => fs.rmSync(noRubyDir, { recursive: true, force: true }));
+  for (const dir of SYSTEM_PATH.split(":")) {
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (name === "ruby" || fs.existsSync(path.join(noRubyDir, name))) continue;
+      try { fs.symlinkSync(path.join(dir, name), path.join(noRubyDir, name)); } catch {}
+    }
+  }
+  return noRubyDir;
+}
 function sh(cmd, args, opts = {}) {
   return spawnSync(cmd, args, { encoding: "utf8", ...opts });
 }
 
 // A clone with the real setup and hook scripts, and stub checks that log every call.
-function makeClone(t) {
+function makeClone(t, nodePin = "22") {
   const root = tmp(t);
   sh("git", ["init", "-q"], { cwd: root });
   for (const f of ["scripts/setup.sh", "scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh"]) {
@@ -37,22 +51,23 @@ function makeClone(t) {
   for (const hook of ["pre-commit", "commit-msg", "pre-merge-commit", "pre-push", "post-merge"]) {
     put(path.join(root, "scripts/build/git-hooks", hook), "#!/bin/sh\nexit 0\n");
   }
-  put(path.join(root, "functions/package.json"), '{ "engines": { "node": "22" } }\n', 0o644);
+  put(path.join(root, "functions/package.json"), `{ "engines": { "node": "${nodePin}" } }\n`, 0o644);
   const log = path.join(root, "warm.log");
-  for (const check of ["10-swiftlint.sh", "11-architecture.sh", "50-functions-tests.sh"]) {
+  for (const check of ["11-architecture.sh", "50-functions-tests.sh"]) {
     put(path.join(root, "scripts/verify/checks.d", check), `#!/bin/sh\necho "\$(basename "\$0") \$1" >> "${log}"\n`);
   }
   return { root, log };
 }
 
 // A PATH folder with stub tools; a name in "without" is left out.
-function makeTools(t, { without = [], node = "v22.3.0", xcode = true } = {}) {
+function makeTools(t, { without = [], node = "v22.3.0", xcode = true, ruby = false, xcodeDir = null } = {}) {
   const dir = tmp(t);
   const stub = (name, body) => !without.includes(name) && put(path.join(dir, name), `#!/bin/sh\n${body}\n`);
   for (const name of ["swiftlint", "yq", "xcodegen"]) stub(name, "exit 0");
   stub("node", `echo ${node}`);
+  if (ruby) stub("ruby", "exit 0");
   stub("brew", 'echo "$@" >> "$BREW_LOG"; for p in "$@"; do [ "$p" = install ] || printf "#!/bin/sh\\nexit 0\\n" > "$STUB_DIR/$p" && chmod +x "$STUB_DIR/$p"; done');
-  put(path.join(dir, "xcode-select"), xcode ? `#!/bin/sh\necho ${dir}\n` : "#!/bin/sh\nexit 2\n");
+  put(path.join(dir, "xcode-select"), xcode ? `#!/bin/sh\necho ${xcodeDir || dir}\n` : "#!/bin/sh\nexit 2\n");
   put(path.join(dir, "xcrun"), xcode ? "#!/bin/sh\nexit 0\n" : "#!/bin/sh\nexit 1\n");
   return dir;
 }
@@ -60,7 +75,7 @@ function makeTools(t, { without = [], node = "v22.3.0", xcode = true } = {}) {
 function setup(clone, tools, args = [], extraEnv = {}) {
   return sh("bash", [path.join(clone.root, "scripts/setup.sh"), ...args], {
     cwd: clone.root,
-    env: { PATH: `${tools}:${SYSTEM_PATH}`, HOME: clone.root, STUB_DIR: tools, BREW_LOG: path.join(clone.root, "brew.log"), ...extraEnv },
+    env: { PATH: `${tools}:${noRuby()}`, HOME: clone.root, STUB_DIR: tools, BREW_LOG: path.join(clone.root, "brew.log"), ...extraEnv },
   });
 }
 const warmCalls = (clone) => (fs.existsSync(clone.log) ? fs.readFileSync(clone.log, "utf8").trim().split("\n") : []);
@@ -74,7 +89,7 @@ test("a missing tool is named with the exact install command and the make setup 
   assert.match(r.stdout, /setup NOT DONE, 1 thing\(s\) left/);
   assert.doesNotMatch(r.stdout, /setup OK/);
   assert.equal(hooksPath(clone), "scripts/build/git-hooks", "the hooks are armed even when a tool is missing");
-  assert.deepEqual(warmCalls(clone).sort(), ["11-architecture.sh --warm", "50-functions-tests.sh --warm"], "only the cache that needs the missing tool is skipped");
+  assert.deepEqual(warmCalls(clone).sort(), ["11-architecture.sh --warm", "50-functions-tests.sh --warm"]);
 });
 
 test("without Homebrew the line points at the Homebrew page and never runs brew", (t) => {
@@ -106,7 +121,7 @@ test("with every tool present: hooks armed, each cache warmed, setup OK", (t) =>
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /setup OK\n$/);
   assert.equal(hooksPath(clone), "scripts/build/git-hooks");
-  assert.deepEqual(warmCalls(clone), ["10-swiftlint.sh --warm", "11-architecture.sh --warm", "50-functions-tests.sh --warm"]);
+  assert.deepEqual(warmCalls(clone), ["11-architecture.sh --warm", "50-functions-tests.sh --warm"], "swiftlint is not warmed: a hook snapshot never hits that cache");
 });
 
 test("a second run changes nothing and prints only setup OK", (t) => {
@@ -129,6 +144,38 @@ test("--install runs brew for a missing brew tool; without it nothing is install
   const r = setup(clone, tools, ["--install"]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(fs.readFileSync(path.join(clone.root, "brew.log"), "utf8").trim(), "install yq");
+});
+
+test("no yq but ruby present: setup OK, because 12-project-yml.sh reads project.yml with ruby", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t, { without: ["yq"], ruby: true }), ["--install"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /setup OK\n$/);
+  assert.doesNotMatch(r.stdout, /yq/);
+  assert.ok(!fs.existsSync(path.join(clone.root, "brew.log")), "nothing to install");
+});
+
+test("no yq and no ruby: yq is a leftover with the install command", (t) => {
+  const r = setup(makeClone(t), makeTools(t, { without: ["yq"] }));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: yq is not installed.*Fix: brew install yq/);
+});
+
+for (const [pin, ok] of [["22", true], ["22.x", true], ["^22", true], ["~22.1", true], [">=22", true], ["22.1.0", true], ["latest", false], [">=20 <23", false], ["", false]]) {
+  test(`node pin "${pin}" is ${ok ? "read" : "refused with a fix"}; node 18 is older than a readable pin`, (t) => {
+    const r = setup(makeClone(t, pin), makeTools(t, { node: "v18.0.0" }));
+    assert.equal(r.status, 1);
+    if (ok) assert.match(r.stdout, /node 18 is older than node 22/);
+    else assert.match(r.stdout, /LEFT: the node pin in functions\/package\.json .* is not a major version setup can read\. Fix: write it as "22"/);
+    const fine = setup(makeClone(t, pin), makeTools(t));
+    assert.equal(fine.status, ok ? 0 : 1, fine.stdout);
+  });
+}
+
+test("only the Command Line Tools selected is a leftover: the iOS app cannot be built", (t) => {
+  const r = setup(makeClone(t), makeTools(t, { xcodeDir: "/Library/Developer/CommandLineTools" }));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: Xcode is not installed or not selected \(the Command Line Tools alone/);
 });
 
 test("--no-warm skips the caches; an unknown flag is refused", (t) => {
