@@ -93,9 +93,10 @@ function toolWords(ctx) {
     const text = ctx.read(rel);
     if (text === null) continue;
     text.split("\n").forEach((line, i) => {
-      if (!TOOL_WORDS.test(line)) return;
-      if (TOOL_WORDS_ALLOW.some((a) => a.file.test(rel) && a.re.test(line))) return;
-      out.push(`TOOL_WORDS: '${TOOL_WORDS.exec(line)[0]}' names an agent tool at ${rel}:${i + 1}. Fix: scripts and AGENTS/CLAUDE docs stay agent-neutral; say what the step does, not which tool does it`);
+      // Remove only the allowed part, so a banned word elsewhere on the same line still counts.
+      const rest = TOOL_WORDS_ALLOW.reduce((s, a) => (a.file.test(rel) ? s.replace(new RegExp(a.re.source, a.re.flags.replace("g", "") + "g"), " ") : s), line);
+      if (!TOOL_WORDS.test(rest)) return;
+      out.push(`TOOL_WORDS: '${TOOL_WORDS.exec(rest)[0]}' names an agent tool at ${rel}:${i + 1}. Fix: scripts and AGENTS/CLAUDE docs stay agent-neutral; say what the step does, not which tool does it`);
     });
   }
   return out;
