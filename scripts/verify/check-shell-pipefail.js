@@ -4,13 +4,14 @@
 // script that runs a pipeline must set pipefail. Sourced libraries (no executable bit) follow their caller.
 //
 //   --staged   the staged executable scripts, read from the index
-//   --all      every tracked executable script, read from the working tree
+//   --all      every tracked executable script, read from the files of PARENTODO_CHECK_ROOT
 
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const ROOT = path.resolve(__dirname, "../..");
+// run-checks.sh names the tree under check; by hand it is the checkout that holds this file.
+const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
 const SHELL_SHEBANG = /^#!\s*(?:\/usr\/bin\/env\s+)?(?:\S*\/)?(?:ba|z)?sh\b/;
 const SETS_PIPEFAIL = /(?:^|[;&(\s])set\s+(?:-[A-Za-z]*o|-[A-Za-z]+\s+-o|[^\n;]*\s-o)\s+pipefail\b/m;
 const CASE_PATTERN = /(^|;;|\bin\b)\s*\(?[^\s()|;]*(?:\s*\|\s*[^\s()|;]*)+\)/g;
