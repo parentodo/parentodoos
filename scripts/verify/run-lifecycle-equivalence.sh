@@ -1,6 +1,10 @@
 #!/bin/bash
 # Runs the client/server payload equivalence check on offset ports. The Swift payload fixture is
-# produced by TodoLifecycleClientMutationTests in the ParentodoTests unit pass.
+# produced by TodoLifecycleClientMutationTests in the ParentodoTests unit pass, on the same machine
+# and before this script:
+#   scripts/build/xcodebuild-test.sh ... -only-testing:ParentodoTests/TodoLifecycleClientMutationTests
+# The hook-level gate is static (scripts/verify/checks.d/52-require-exports.sh); this full run
+# needs a simulator and an emulator, so no git hook runs it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

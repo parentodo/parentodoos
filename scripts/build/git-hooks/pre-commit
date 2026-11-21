@@ -1,25 +1,46 @@
-#!/bin/sh
-# dev/build is an integration branch: its code arrives as reviewed merges, which pre-merge-commit gates on a receipt.
-# A direct code commit skips that gate entirely and leaves commits no receipt covers, which then refuses every lane's
-# `git merge dev/build`. Docs commits stay allowed.
-set -eu
+#!/usr/bin/env bash
+# 1. A merge in progress: the review receipt gate (a plain "git commit" must not conclude a refused merge).
+# 2. The main copy of the repo and the protected branches take reviewed merges only. A direct commit there may
+#    touch docs or tests (the same rule as "review-receipt.sh direct-exempt"); other work goes to a worktree.
+# 3. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
+# Install once per clone: scripts/install-git-hooks.sh
+set -euo pipefail
+hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+receipt="$hooks_dir/../../review/review-receipt.sh"
+runner="$hooks_dir/../../verify/run-checks.sh"
+[ -x "$runner" ] || {
+  printf 'HOOKS: scripts/verify/run-checks.sh is missing or not executable, so this commit cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git checkout dev/build -- scripts/verify/run-checks.sh && chmod +x scripts/verify/run-checks.sh\n' >&2
+  exit 1
+}
 
-# A refused `git merge` leaves the merge in progress, and a plain `git commit` would conclude it past pre-merge-commit.
 if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
-  hooks_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-  bash "$hooks_dir/../../review/review-receipt.sh" verify-merge
-  exec bash "$hooks_dir/../../review/review-receipt.sh" verify-report
+  bash "$receipt" verify-merge
+  exec bash "$receipt" verify-report
 fi
 
-[ "$(git symbolic-ref --quiet --short HEAD || true)" = "dev/build" ] || exit 0
+if ! git diff --cached --quiet; then
+  branch="$(git symbolic-ref --quiet --short HEAD || true)"
+  protected=""
+  case "$branch" in dev/build|main|prod/build) protected="$branch" ;; esac
+  main_checkout=""
+  [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ] || main_checkout=1
+  if [ -n "$protected$main_checkout" ] && ! reason="$(bash "$receipt" direct-exempt --staged 2>&1 >/dev/null)"; then
+    top="$(git rev-parse --show-toplevel)"
+    {
+      if [ -n "$protected" ]; then
+        printf 'PROTECTED-BRANCH: %s takes reviewed merges only, and this commit changes files that are not docs or tests, at %s.\n' "$protected" "$top"
+      else
+        printf 'MAIN-CHECKOUT: you are committing in the main copy of the repo, which takes reviewed merges only, and this commit changes files that are not docs or tests, at %s.\n' "$top"
+      fi
+      printf '%s\n' "$reason" | sed 's/^review-receipt: //; s/^/  /'
+      printf 'Fix: move the work to a worktree and commit there. Run:\n'
+      printf '  git stash -u\n'
+      printf '  git worktree add -b <type>/<name> "$(./scripts/build/build-paths.sh worktree-root)/<name>" dev/build\n'
+      printf '  cd "$(./scripts/build/build-paths.sh worktree-root)/<name>" && git stash pop\n'
+      printf 'Then get an APPROVE review receipt and merge the branch. Do not use --no-verify.\n'
+    } >&2
+    exit 1
+  fi
+fi
 
-staged="$(git diff --cached --name-only)"
-[ -n "$staged" ] || exit 0
-
-code="$(printf '%s\n' "$staged" | grep -v '^docs/' || true)"
-[ -n "$code" ] || exit 0
-
-printf 'pre-commit: dev/build takes reviewed merges only; commit code on a branch and merge it with an APPROVE receipt.\n' >&2
-printf '%s\n' "$code" | head -5 | sed 's/^/pre-commit:   /' >&2
-printf 'pre-commit: --no-verify is the deliberate override, and the receipt then has to cover the range afterwards.\n' >&2
-exit 1
+exec "$runner" --staged

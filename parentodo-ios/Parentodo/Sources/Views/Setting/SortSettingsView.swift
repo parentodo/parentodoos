@@ -16,7 +16,7 @@ struct SortSettingsView: View {
                         DSListRow(option.localizedTitle, style: .setting) {
                             if option.key == selectedSortKey {
                                 Image(systemName: "checkmark")
-                                    .foregroundColor(DSColor.iconPrimary)
+                                    .foregroundStyle(DSColor.iconPrimary)
                                     .accessibilityHidden(true)
                             }
                         }

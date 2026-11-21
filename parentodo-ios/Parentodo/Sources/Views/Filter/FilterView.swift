@@ -27,7 +27,7 @@ struct FilterView: View {
                 } label: {
                     Image(systemName: "checkmark.circle.fill")
                         .symbolFont(DSGlyphSize.headerIcon)
-                        .foregroundColor(DSColor.iconPrimary)
+                        .foregroundStyle(DSColor.iconPrimary)
                         .accessibilityHidden(true)
                 }
                 .accessibilityLabel(AppStrings.home("filter.apply", defaultValue: "Apply filters"))
@@ -74,7 +74,7 @@ struct FilterView: View {
                             DSThumbnail(size: .guide) {
                                 Image(systemName: "ellipsis.circle.fill")
                                     .symbolFont(DSGlyphSize.disclosure)
-                                    .foregroundColor(DSColor.inkSecondary)
+                                    .foregroundStyle(DSColor.inkSecondary)
                                     .accessibilityHidden(true)
                             }
                         },
