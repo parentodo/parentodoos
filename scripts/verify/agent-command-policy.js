@@ -18,6 +18,10 @@ const WRAPPER_PROGRAMS = new Set([
   "xcrun", "buildslot", "simpool", "simlock", "timeout", "gtimeout", "stdbuf",
 ]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
+const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "--rcfile", "--init-file"]);
+const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
+const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
 
 const RAW_XCODEBUILD_FIX =
@@ -94,6 +98,15 @@ function splitCommands(line) {
 
 const basename = (p) => p.replace(/\/+$/, "").split("/").pop();
 
+// Index of the first argument that is not a global option, skipping the value of each
+// option in valueFlags ("--project x"); "--project=x" is one token.
+function firstPositional(args, valueFlags) {
+  let i = 0;
+  while (i < args.length && args[i].startsWith("-") && args[i] !== "--") i += valueFlags.has(args[i]) ? 2 : 1;
+  if (args[i] === "--") i++;
+  return i;
+}
+
 // Drops env assignments and wrapper programs (sudo, env, caffeinate -i, buildslot, ...),
 // so the program that really runs comes first. Returns { program, args, inner } where
 // inner holds a script string passed to sh -c or hc exec.
@@ -116,7 +129,12 @@ function unwrap(tokens) {
     if (SHELLS.has(name)) {
       const c = rest.findIndex((t, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(t));
       if (c !== -1 && rest[c + 1] !== undefined) return { program: "", args: [], inner: [rest[c + 1]] };
+      let at = 1;
+      while (at < rest.length && /^[-+]/.test(rest[at]) && rest[at] !== "--") at += SHELL_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
+      if (rest[at] === "--") at++;
+      if (at < rest.length) { rest = rest.slice(at); continue; }
     }
+    if (name === "eval") return { program: "", args: [], inner: [rest.slice(1).join(" ")] };
     if (name === "hc" && (rest[1] === "exec" || rest[1] === "run")) {
       const shellAt = rest.findIndex((t, i) => i > 1 && SHELLS.has(basename(t)));
       if (shellAt !== -1) { rest = rest.slice(shellAt); continue; }
@@ -142,7 +160,7 @@ const HUMAN_FIX = (command) =>
   "Fix: do not run it. Tell the owner: 'Please run this yourself in your own terminal: " + command + "'.";
 
 function checkFirebase(args, command, pipedInto) {
-  const sub = args.find((a) => !a.startsWith("-")) || "";
+  const sub = args.includes("deploy") ? "deploy" : args[firstPositional(args, FIREBASE_VALUE_FLAGS)] || "";
   const joined = args.join(" ");
   if (pipedInto && /deploy|delete|remove/.test(sub)) {
     return refusal("DEPLOY-PROMPT-ANSWERED", "this pipes an answer into a firebase prompt, which is the owner's decision", HUMAN_FIX(command));
@@ -187,8 +205,9 @@ function checkFastlane(args, command) {
 }
 
 function checkGit(args, command) {
-  if (args[0] !== "push") return null;
-  const refspecs = args.slice(1).filter((a) => !a.startsWith("-")).slice(1);
+  const at = firstPositional(args, GIT_VALUE_FLAGS);
+  if (args[at] !== "push") return null;
+  const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
   const hits = refspecs.filter((spec) => {
     const dst = spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "");
     return /^(refs\/heads\/)?(main|prod\/build)$/.test(dst);
@@ -198,12 +217,12 @@ function checkGit(args, command) {
 }
 
 function checkGcloud(program, args, command) {
-  const joined = args.join(" ");
+  const words = args.filter((a) => !a.startsWith("-"));
   if (program === "gsutil" && /^(rm|rb|mv)$/.test(args[0] || "")) {
     return refusal("DEPLOY-HUMAN-ONLY", "'gsutil " + args[0] + "' deletes stored files", HUMAN_FIX(command));
   }
   if (program !== "gcloud") return null;
-  if (/\b(delete|import|restore|remove)\b/.test(joined) || (/\bfirestore\b/.test(joined) && /\bexport\b/.test(joined))) {
+  if (words.some((w) => /^(delete|import|restore|remove|rm)$/.test(w)) || (words.includes("firestore") && words.includes("export"))) {
     return refusal("DEPLOY-HUMAN-ONLY", "this gcloud command deletes, imports or exports live data", HUMAN_FIX(command));
   }
   return null;
@@ -245,13 +264,17 @@ function evaluateTokens(tokens, pipedInto, depth) {
     case "xcodebuild":
       return checkXcodebuild(args);
     case "firebase":
+    case "firebase-tools":
       return checkFirebase(args, command, pipedInto);
     case "fastlane":
       return checkFastlane(args, command);
     case "bundle":
       return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth) : null;
-    case "npx":
-      return evaluateTokens(args.filter((a, i) => !(i === 0 && a.startsWith("-"))), pipedInto, depth);
+    case "npx": {
+      const rest = args.slice(firstPositional(args, NPX_VALUE_FLAGS));
+      if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
+      return evaluateTokens(rest, pipedInto, depth);
+    }
     case "git":
       return checkGit(args, command);
     case "gcloud":
