@@ -115,7 +115,7 @@ for check in "$dir"/*; do
   [ -z "$output" ] || printf '%s\n' "$output" >&2
   case "$status" in
     1) [ -n "$output" ] || printf 'RUN-CHECKS: %s failed and printed no reason, at scripts/verify/checks.d/%s:1. Fix: run scripts/verify/checks.d/%s %s and make the check print what is wrong and how to fix it.\n' "$name" "$name" "$name" "${args[0]}" >&2 ;;
-    126|127) printf 'RUN-CHECKS: %s needs a command that is not installed on this machine (the line above names it), at scripts/verify/checks.d/%s:1. Fix: install that command (for example brew install node), then run the same git command again.\n' "$name" "$name" >&2 ;;
+    126|127) printf 'RUN-CHECKS: %s needs a command that is not installed on this machine (the line above names it), at scripts/verify/checks.d/%s:1. Fix: install that command (for example brew install node, or run: make setup INSTALL=1), then run the same git command again.\n' "$name" "$name" >&2 ;;
     *) printf 'RUN-CHECKS: %s ended with exit %s, which is a broken check and not a finding, at scripts/verify/checks.d/%s:1. Fix: run scripts/verify/checks.d/%s %s and repair the check.\n' "$name" "$status" "$name" "$name" "${args[0]}" >&2 ;;
   esac
   failed="$failed $name"
