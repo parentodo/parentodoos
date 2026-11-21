@@ -35,7 +35,7 @@
     },
     {
       "id": "scripts-js",
-      "glob": "scripts/*.js",
+      "glob": "scripts/**/*.js",
       "maxLines": 600
     },
     {
@@ -64,6 +64,18 @@
     "parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift": {
       "lines": 473,
       "reason": "single @Suite of 8 emulator round-trip tests over one seeded family, guide and todo chain; each case drives the real lifecycle boundary (commit, ACK failure, replay, drain, custom-Todo month shift, solo relative accumulation). Split per case would re-seed the family and guide for every one of the 8 and would duplicate the shared helpers, so the suite stays in one file."
+    },
+    "scripts/verify/check-localization-tables.js": {
+      "lines": 794,
+      "reason": "single checker with one failure-condition header and one pass over the catalogs; splitting by rule would duplicate the catalog loader and the INTERNAL_LITERALS tables. Exposed when the scripts-js glob was fixed from scripts/*.js (it matched no file since ab0e2bdd); never budgeted before."
+    },
+    "scripts/verify/preflight-doctor.test.js": {
+      "lines": 765,
+      "reason": "one fixture-driven suite for preflight-doctor.sh; every test shares makeFixture and runPreflight. A split would copy that harness into each file. Exposed when the scripts-js glob was fixed from scripts/*.js; never budgeted before."
+    },
+    "scripts/verify/rules-test-lifecycle-operations.js": {
+      "lines": 616,
+      "reason": "one Firestore rules suite for the lifecycle operation documents; its cases share the harness seed and cannot be split without re-seeding per file. Exposed when the scripts-js glob was fixed from scripts/*.js; never budgeted before."
     }
   }
 }
