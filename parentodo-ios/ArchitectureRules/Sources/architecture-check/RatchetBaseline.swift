@@ -30,7 +30,8 @@ struct RatchetBaseline: Decodable {
         to violations: [Violation],
         relativePath: (String) -> String,
         ratchetable: Set<String>,
-        baselinePath: String
+        baselinePath: String,
+        fileExists: (String) -> Bool
     ) -> [Violation] {
         var kept: [Violation] = []
         var groups: [String: [String: [Violation]]] = [:]
@@ -58,7 +59,7 @@ struct RatchetBaseline: Decodable {
                 guard let entry = entries[file] else { continue }
                 let found = groups[ruleID]?[file] ?? []
                 groups[ruleID]?[file] = nil
-                problems += check(entry, ruleID: ruleID, file: file, found: found, baselinePath: baselinePath)
+                problems += check(entry, ruleID: ruleID, file: file, found: found, exists: fileExists(file), baselinePath: baselinePath)
                 if found.count > entry.count { kept += found }
             }
         }
@@ -68,7 +69,9 @@ struct RatchetBaseline: Decodable {
         return kept + problems
     }
 
-    private func check(_ entry: Entry, ruleID: String, file: String, found: [Violation], baselinePath: String) -> [Violation] {
+    private func check(
+        _ entry: Entry, ruleID: String, file: String, found: [Violation], exists: Bool, baselinePath: String
+    ) -> [Violation] {
         var problems: [Violation] = []
         let key = "rules.\(ruleID)[\"\(file)\"]"
         if entry.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -84,6 +87,15 @@ struct RatchetBaseline: Decodable {
                 "ARCH_RATCHET_GREW",
                 "\(file) has \(found.count) [ARCH:\(ruleID)] sites; the baseline allows \(entry.count).",
                 "Fix the new site (each one is listed above with its own fix). Do not raise the count.",
+                baselinePath
+            ))
+        } else if !exists {
+            problems.append(problem(
+                "ARCH_RATCHET_STALE",
+                "\(file) is gone, but the baseline still lists \(entry.count) [ARCH:\(ruleID)] sites for it.",
+                "If you renamed or moved the file, move this entry to the new path in \(baselinePath) in the same commit, "
+                    + "with the same or a lower count, and stage the rename with git mv so git sees it. "
+                    + "If you deleted the file, delete the entry \(key).",
                 baselinePath
             ))
         } else if found.count < entry.count {
