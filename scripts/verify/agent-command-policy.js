@@ -34,13 +34,18 @@ const COMMAND_KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until"
 const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
 const HC_VALUE_FLAGS = new Set(["--on", "--name", "--cwd", "--env", "--label", "--parent", "--timeout"]);
 const SSH_VALUE_FLAGS = new Set(["-B", "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w"]);
-const NODE_VALUE_FLAGS = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title"]);
+const NODE_VALUE_FLAGS = new Set([
+  "-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title",
+  "--test-name-pattern", "--test-skip-pattern", "--test-reporter", "--test-reporter-destination", "--test-concurrency",
+  "--test-timeout", "--test-shard", "--watch-path",
+]);
 const PACKAGE_MANAGER_VALUE_FLAGS = new Set(["--prefix", "-w", "--workspace", "--cwd", "-C", "--dir", "--filter", "-F"]);
 const FASTLANE_PLATFORMS = new Set(["ios", "android", "mac"]);
 const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
+const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -167,9 +172,13 @@ function unwrap(tokens) {
     if (name === "eval") return script(rest.slice(1).join(" "));
     // ssh joins the words after the host and hands them to the remote shell.
     if (name === "ssh") {
-      let at = 1;
-      while (at < rest.length && rest[at].startsWith("-")) at += SSH_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
-      return rest.length > at + 1 ? script(rest.slice(at + 1).join(" ")) : NOTHING;
+      const skipFlags = (at) => {
+        while (at < rest.length && rest[at].startsWith("-")) at += SSH_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
+        return at;
+      };
+      // OpenSSH also reads options after the host: "ssh opti -t 'cmd'".
+      const words = rest.slice(skipFlags(skipFlags(1) + 1));
+      return words.length ? script(words.join(" ")) : NOTHING;
     }
     // hc exec|run [options] [--] <argv>: argv runs as given, here or on another machine.
     if (name === "hc" && (rest[1] === "exec" || rest[1] === "run")) {
@@ -302,7 +311,7 @@ function runPackage(args, pipedInto, depth) {
     const verdict = evaluate(args[call + 1] || "", depth + 1);
     return verdict.allowed ? null : verdict;
   }
-  const rest = args.slice(firstPositional(args, NPX_VALUE_FLAGS));
+  const rest = args.slice(firstPositional(args, PACKAGE_RUNNER_VALUE_FLAGS));
   if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
   return evaluateTokens(rest, pipedInto, depth);
 }
