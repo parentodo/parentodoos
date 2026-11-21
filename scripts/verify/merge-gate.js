@@ -8,12 +8,15 @@
 //   node scripts/verify/merge-gate.js --record <tier>
 "use strict";
 const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { classify, GATES, RANK } = require("./diff-risk");
 
 const INTEGRATION = "dev/build";
 
-function git(cwd, args, allowFail = false) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+function git(cwd, args, allowFail = false, env = process.env) {
+  const result = spawnSync("git", args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (result.status !== 0) {
     if (allowFail) return null;
     throw new Error("git " + args.join(" ") + " failed: " + result.stderr.trim());
@@ -44,25 +47,58 @@ function verdict(cwd, label, files, tree) {
     "If the gate ran on another Mac, run it there with --push and here run: git fetch origin 'refs/gates/*:refs/gates/*'.";
 }
 
+// run-checks.sh judges a pushed commit in a detached snapshot, so a detached HEAD at the local dev/build tip is dev/build.
+function onIntegration(cwd) {
+  const branch = git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true);
+  if (branch !== null) return branch === INTEGRATION;
+  const tip = git(cwd, ["rev-parse", "--verify", "--quiet", "refs/heads/" + INTEGRATION], true);
+  return Boolean(tip) && tip === git(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"], true);
+}
+
+// pre-merge-commit runs while git may hold the index lock, and write-tree takes that lock, so write from a copy.
+function stagedTree(cwd) {
+  const index = path.resolve(cwd, process.env.GIT_INDEX_FILE || git(cwd, ["rev-parse", "--git-path", "index"]));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-"));
+  try {
+    fs.copyFileSync(index, path.join(scratch, "index"));
+    return git(cwd, ["write-tree"], false, { ...process.env, GIT_INDEX_FILE: path.join(scratch, "index") });
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 function checkStaged(cwd) {
   if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION) return [];
-  const merging = git(cwd, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], true);
-  if (!merging || pulled(cwd, merging)) return [];
-  const tree = git(cwd, ["write-tree"]);
-  const v = verdict(cwd, "this merge into dev/build", paths(cwd, "HEAD", merging), tree);
+  // A clean "git merge" deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha> for each merged head.
+  const mergeHead = git(cwd, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], true);
+  const heads = mergeHead ? [mergeHead] : Object.keys(process.env).map((k) => /^GITHEAD_([0-9a-f]{40,64})$/.exec(k)).filter(Boolean).map((m) => m[1]);
+  const incoming = heads.filter((head) => !pulled(cwd, head));
+  if (!incoming.length) return [];
+  const tree = stagedTree(cwd);
+  const v = verdict(cwd, "this merge into dev/build", [...new Set(incoming.flatMap((head) => paths(cwd, "HEAD", head)))], tree);
   return v ? [v] : [];
 }
 
+// Each merge on the first-parent line is judged on its own tree. The other commits on that line (a fast-forward
+// landing of a lane, or direct commits) are judged together on the tree of HEAD.
 function checkPush(cwd) {
-  if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION) return [];
-  const upstream = git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "origin/" + INTEGRATION], true);
+  if (!onIntegration(cwd)) return [];
+  const upstream = git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true);
   if (!upstream) return [];
-  const merges = (git(cwd, ["rev-list", "--first-parent", "--merges", upstream + "..HEAD"]) || "").split("\n").filter(Boolean);
+  const line = (git(cwd, ["rev-list", "--reverse", "--first-parent", "--parents", upstream + "..HEAD"]) || "").split("\n").filter(Boolean).map((l) => l.split(" "));
   const out = [];
-  for (const merge of merges) {
-    if (pulled(cwd, merge + "^2")) continue;
-    const tree = git(cwd, ["rev-parse", merge + "^{tree}"]);
-    const v = verdict(cwd, "merge " + merge.slice(0, 12) + " into dev/build", paths(cwd, merge + "^1", merge + "^2"), tree);
+  const unmerged = new Set();
+  for (const [commit, parent, incoming] of line) {
+    if (!incoming) {
+      for (const file of paths(cwd, parent, commit)) unmerged.add(file);
+      continue;
+    }
+    if (pulled(cwd, incoming)) continue;
+    const v = verdict(cwd, "merge " + commit.slice(0, 12) + " into dev/build", paths(cwd, parent, incoming), git(cwd, ["rev-parse", commit + "^{tree}"]));
+    if (v) out.push(v);
+  }
+  if (unmerged.size) {
+    const v = verdict(cwd, "commits on dev/build that came in without a merge (a fast-forward landing or direct commits) up to " + line[line.length - 1][0].slice(0, 12), [...unmerged], git(cwd, ["rev-parse", "HEAD^{tree}"]));
     if (v) out.push(v);
   }
   return out;
