@@ -388,3 +388,43 @@ test("range mode accepts a range where every landing is covered", (t) => {
   const checked = checkRange(repo, `${start}..HEAD`);
   assert.equal(checked.status, 0, outputOf(checked));
 });
+
+// 1669ca3d on dev/build merged lane functions (receipt c4fdcdc3). Merging it into lane hooks failed in
+// pre-merge-commit: verify passed through the merged parent's receipt, verify-report looked for a receipt naming
+// 1669ca3d itself, which no lane ever records.
+function laneMergingDevBuild(t, landedKind) {
+  const repo = integrationRepo(t, "dev/build");
+  git(repo, "checkout", "-q", "-b", "waiting-lane");
+  commitFiles(repo, "waiting lane work", { "functions/src/w.js": "module.exports = 0;\n" });
+  git(repo, "checkout", "-q", "dev/build");
+  const landed = landLane(repo, "landed-lane", { "functions/src/a.js": "module.exports = 1;\n" }, landedKind);
+  git(repo, "checkout", "-q", "waiting-lane");
+  return { repo, landed };
+}
+
+test("hook: a lane merges a dev/build whose head is the merge of a receipted lane", (t) => {
+  const { repo, landed } = laneMergingDevBuild(t, "independent");
+  const merged = mergeThroughHook(repo, "dev/build");
+  assert.equal(merged.status, 0, outputOf(merged));
+  assert.match(outputOf(merged), new RegExp(`${short(landed)} is a merge on dev/build; checking the report of its merged parent`));
+  assert.match(outputOf(merged), /lane report .* carries DONE-VERIFIED/);
+});
+
+test("hook: a lane may not merge a dev/build whose head merged a lane with no receipt", (t) => {
+  const { repo, landed } = laneMergingDevBuild(t, null);
+  const reported = run(repo, ["verify-report", landed]);
+  assert.notEqual(reported.status, 0, "the merged parent has no receipt, so there is no report to check");
+  assert.match(reported.stderr, /no APPROVE receipt names/);
+  const merged = mergeThroughHook(repo, "dev/build");
+  assert.notEqual(merged.status, 0, "pre-merge-commit must refuse it");
+});
+
+test("hook: a lane may not merge a dev/build whose head merged a lane with a lane report that has no DONE-VERIFIED", (t) => {
+  const { repo, landed } = laneMergingDevBuild(t, "independent");
+  const report = path.join(repo, "report.md");
+  fs.writeFileSync(report, fs.readFileSync(report, "utf8").replace("## DONE-VERIFIED", "## Results"));
+  const reported = run(repo, ["verify-report", landed]);
+  assert.notEqual(reported.status, 0);
+  assert.match(reported.stderr, /no DONE-VERIFIED/);
+  assert.notEqual(mergeThroughHook(repo, "dev/build").status, 0);
+});
