@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
+cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
-files=()
-collect() { while IFS= read -r -d '' f; do files+=("${f#parentodo-ios/}"); done; }
 paths=('parentodo-ios/Parentodo/Sources/*.swift')
+# The list goes through a variable so that a git failure stops the check instead of reading as "no files".
 case "${1:-}" in
-  --staged) collect < <(git diff --cached --name-only -z --diff-filter=d -- "${paths[@]}") ;;
-  --all) collect < <(git ls-files -z -- "${paths[@]}") ;;
+  --staged) list="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=d -- "${paths[@]}")" ;;
+  --all) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
   *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
 esac
-[ "${#files[@]}" -gt 0 ] || exit 0
+[ -n "$list" ] || exit 0
+files=()
+while IFS= read -r f; do files+=("${f#parentodo-ios/}"); done <<<"$list"
 
 if ! command -v swiftlint >/dev/null 2>&1; then
   echo "SWIFTLINT: the swiftlint tool is not installed, so ${#files[@]} Swift file(s) cannot be checked, at parentodo-ios/.swiftlint.yml:1. Fix: brew install swiftlint"
