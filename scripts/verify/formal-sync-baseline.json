@@ -1,11 +1,9 @@
 {
-  "comment": "Ratchet for FORMAL_SYNC. drift = commits after the sync sha that changed a covered file. The check fails when drift grows, and when it shrinks until you lower the number here. Re-sync the model (/maintain-formal-verification-skill) and move the sync line to remove an entry.",
+  "comment": "Old lag for FORMAL_SYNC. An entry is needed while a covered file changed after the sync sha in commits whose own tree had no checks.d/40-formal-sync.sh, so nothing could refuse them. Commits made with the check in the tree are never allowed here. Re-sync the model (/maintain-formal-verification-skill), move the sync line, then delete the entry.",
   "formal-date-scheduler": {
-    "drift": 37,
-    "reason": "Model last re-run at 5421f22. 37 commits since then changed the shift planner, civil-today floor and selection code it covers; nobody has re-run /maintain-formal-verification-skill yet (audit 2026-11-20, W0-5)."
+    "reason": "Model last re-run at 5421f22. Later commits changed the shift planner, civil-today floor and selection code it covers: 35 found by the 2026-11-20 audit (W0-5), then abf37286 and 1d72a209 (civilNoon refactors from guard/functions, no behaviour change). Nobody has re-run /maintain-formal-verification-skill yet."
   },
   "formal-scheduler": {
-    "drift": 4,
-    "reason": "Model last re-run at 6c271eb. 4 commits since then changed notification permission handling in the covered RescheduleCoordinator files; the model was not re-run (audit 2026-11-20, W0-5)."
+    "reason": "Model last re-run at 6c271eb. 4 commits since then changed notification permission handling in the covered RescheduleCoordinator files (audit 2026-11-20, W0-5); the model was not re-run."
   }
 }
