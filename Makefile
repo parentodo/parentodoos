@@ -1,4 +1,4 @@
-.PHONY: setup doctor doctor-fix doctor-check
+.PHONY: setup setup-ios-extras doctor doctor-fix doctor-check
 
 ## Pre-build health check (auto-safe fixes): see /skill preflight-doctor
 doctor: doctor-fix
@@ -10,11 +10,13 @@ doctor-fix:
 doctor-check:
 	@./scripts/preflight-doctor.sh --no-fix
 
-## Run once after cloning: activates git hooks and installs build dependencies
+## Run once after cloning: checks the tools, arms the git hooks, warms the slow caches (scripts/setup.sh).
+## make setup INSTALL=1 also runs brew install for each missing brew tool. Safe to run again.
 setup:
-	@echo "→ Activating git hooks (scripts/build/git-hooks)"
-	./scripts/install-git-hooks.sh
+	@./scripts/setup.sh $(if $(INSTALL),--install)
 
+## Optional, for release work and VSCode only: Fastlane Ruby dependencies and xcode-build-server
+setup-ios-extras:
 	@echo "→ Making manual TestFlight deploy script executable"
 	chmod +x scripts/release/tf-deploy.sh
 
@@ -25,7 +27,7 @@ setup:
 	brew install xcode-build-server
 
 	@echo ""
-	@echo "✓ Setup complete."
+	@echo "✓ Extras installed."
 	@echo "  Local build : ./scripts/local-build.sh"
 	@echo "  Dev deploy : ./scripts/release/tf-deploy.sh"
 	@echo "  Prod release: cd parentodo-ios && bundle exec fastlane release"
