@@ -43,6 +43,8 @@ eval "$(./scripts/build-slot.sh acquire)"   # 수동 모드: 슬롯 임대, 아�
 
 acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, `PARENTODO_SIMULATOR_ID`, `XCODEBUILD_DERIVED_DATA_PATH`. 슬롯 상태는 `/tmp/parentodo-build-slots`에 기록되고 소유자 pid가 죽으면 다음 acquire가 회수하지만, 수동 모드는 반드시 `release`로 끝낸다. 시작한 셸이 살아 있는 동안 슬롯은 임대 상태로 남는다. DerivedData 루트(`build-paths.sh derived-data-root`)의 여유가 `PARENTODO_BUILD_SLOT_MIN_FREE_GB`(기본 12)GB 미만이면 acquire가 실패한다.
 
+- lease가 끝나도(`run` 종료 포함) 시뮬레이터는 부팅된 채로 둔다. acquire는 다른 슬롯이 잡지 않았고 살아 있는 xcodebuild의 목적지도 아닌 iPhone 중 부팅된 기기를 먼저 고른다. 포트 표는 `scripts/dev/emulator-ports.sh`에 있다.
+
 ### 단계 선택과 빠른 거절 (2026-11-16)
 
 `--phase <이름>[,<이름>]`은 지정한 단계만 돌린다. 단계는 `rules`(Firestore Rules suite), `functions`(Cloud Functions 테스트), `unit`, `integration`, `ui`(세 xcodebuild pass), `app`(시뮬레이터 또는 `--device` 빌드·설치·실행·접근성 검사)이다. 지정하지 않으면 전부 돈다. `--skip-tests`는 `--phase app`과 같고, 둘을 함께 주면 거절한다. 모르는 이름은 슬롯을 잡기 전에 exit 1로 거절한다. `unit`과 `integration`을 둘 다 고르지 않은 실행은 커버리지 게이트를 건너뛰었다고 출력한다. 여섯 단계를 모두 고르지 않은 실행(`--skip-tests`, `--phase app`, `--phase rules,functions` 포함)은 단계 선택 직후 이전 실행이 남긴 `coverage-summary.json`을 지우고, 게이트를 통과해도 새 파일을 남기지 않는다. `scripts/release/run-release-verification.rb`가 `status: passed`인 이 파일을 로컬 빌드 전체의 증거로 받기 때문이다.
