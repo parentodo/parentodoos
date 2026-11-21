@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Git-hook check contract: --staged (pre-commit) or --all (pre-push and CI). Exit 1 prints the problem and its fix.
+# run-checks: commit-msg
+# TEST_PINNED_VALUE: see scripts/verify/check-pinned-test-values.js. Git-hook check contract: --staged (pre-commit), --all (pre-push and CI), --commit-msg FILE (commit-msg).
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
-exec node scripts/verify/check-pinned-test-values.js "$@"
+root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
+cd "$root"
+exec node "$root/scripts/verify/check-pinned-test-values.js" "$@"
