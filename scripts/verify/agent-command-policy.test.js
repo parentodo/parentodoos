@@ -299,3 +299,94 @@ test("skips the values of wrapper flags: timeout -s, env -u and -S, xcrun --sdk,
     assert.equal(idOf(command), "allowed", command);
   }
 });
+
+// review r3 finding 1: VAR="$(cmd 2>&1)" is how an agent captures output, and the quotes hid the command.
+test("reads a command substitution inside double quotes as a command (review r3 finding 1)", () => {
+  assert.equal(idOf('out="$(git push origin main 2>&1)"'), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf('x="$(firebase deploy --only hosting)"'), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf('echo "$(firebase deploy)"'), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf('echo "`firebase deploy`"'), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf('echo "$(xcodebuild build)"'), "RAW-XCODEBUILD");
+  assert.equal(idOf('echo "result: $(cd functions && echo "$(firebase deploy --only functions)")"'), "DEPLOY-USE-WRAPPER");
+  for (const command of [
+    'echo "\\$(firebase deploy)"',
+    "echo '$(firebase deploy)'",
+    'echo "$(git log --oneline -1)"',
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+test("a heredoc body is text, not commands, also inside a quoted substitution", () => {
+  const commit = "git commit -m \"$(cat <<'EOF'\nfix(verify): stop firebase deploy\n\nfirebase deploy --only hosting\ngit push --no-verify\n1) a list item with a bare paren\nEOF\n)\"";
+  assert.equal(idOf(commit), "allowed");
+  assert.equal(idOf("cat <<EOF > notes.txt\nfirebase deploy\nEOF\necho done"), "allowed");
+  assert.equal(idOf("cat <<-EOF > notes.txt\n\tfirebase deploy\n\tEOF\nfirebase deploy"), "DEPLOY-HUMAN-ONLY", "the command after the heredoc is read");
+});
+
+// review r3 finding 2: with no CI, the git hooks are the only gate, and --no-verify is the reflex after a failing hook.
+test("refuses every way to skip the git hooks, and names the fix (review r3 finding 2)", () => {
+  for (const command of [
+    "git push --no-verify origin dev/build",
+    "git commit --no-verify -m x",
+    "git commit --no-ver -m x",
+    "git commit -n -m x",
+    "git commit -anm x",
+    "git merge --no-verify feat/x",
+    "git rebase --no-verify dev/build",
+    "git pull --no-verify origin dev/build",
+    "git -c core.hooksPath=/dev/null push origin dev/build",
+    "git -c core.HooksPath=/tmp commit -m x",
+    "git --config-env=core.hooksPath=EMPTY commit -m x",
+    "git --config-env core.hooksPath=EMPTY push",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
+    "env GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/dev/null'\" git push",
+    "export GIT_CONFIG_COUNT=1",
+    "git config core.hooksPath /dev/null",
+    "git config --local core.hooksPath ''",
+    "git config --unset core.hooksPath",
+    "git config set core.hooksPath x",
+    "git config --remove-section core",
+    "cd ../lane && git commit --no-verify -m x",
+  ]) {
+    const verdict = refused(command);
+    assert.equal(verdict.id, "GIT-HOOK-SKIP", command);
+    assert.match(verdict.message, /Fix: .*(run-checks\.sh|install-git-hooks\.sh)/, command);
+  }
+  assert.match(refused("git commit --no-verify -m x").message, /Never skip the hooks\./);
+  for (const command of [
+    "git push -n origin dev/build",
+    "git merge -n feat/x",
+    "git commit -m \"never use --no-verify\"",
+    "git commit -m -n",
+    "git config core.hooksPath",
+    "git config --get core.hooksPath",
+    "git config get core.hooksPath",
+    "git config user.name x",
+    "scripts/install-git-hooks.sh",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+test("reads the command after arch, fish, ksh, exec -a, coproc, watch and script, and the upload actions (review r3 nit 4)", () => {
+  for (const [command, id] of [
+    ["arch -x86_64 firebase deploy", "DEPLOY-HUMAN-ONLY"],
+    ["arch -arm64 xcodebuild build", "RAW-XCODEBUILD"],
+    ["fish -c 'firebase deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["ksh -c 'firebase deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["exec -a foo firebase deploy", "DEPLOY-HUMAN-ONLY"],
+    ["coproc firebase deploy", "DEPLOY-HUMAN-ONLY"],
+    ["watch -n 5 firebase deploy", "DEPLOY-HUMAN-ONLY"],
+    ["script -q /dev/null firebase deploy", "DEPLOY-HUMAN-ONLY"],
+    ["fastlane deliver", "DEPLOY-HUMAN-ONLY"],
+    ["fastlane run upload_to_app_store", "DEPLOY-HUMAN-ONLY"],
+    ["fastlane pilot upload", "DEPLOY-USE-WRAPPER"],
+    ["xcrun altool --upload-app -f Parentodo.ipa", "DEPLOY-USE-WRAPPER"],
+    ["watch -n 5 git status", "allowed"],
+    ["script -q /dev/null git status", "allowed"],
+    ["fastlane ios beta", "allowed"],
+  ]) {
+    assert.equal(idOf(command), id, command);
+  }
+});
