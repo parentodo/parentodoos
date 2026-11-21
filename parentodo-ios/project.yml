@@ -66,7 +66,8 @@ targetTemplates:
           set -e
           cd "${SRCROOT}/.."
           /bin/sh scripts/build/install-git-hooks.sh --ensure
-        # A fresh clone runs no git hook until something arms it, so this runs on every build.        basedOnDependencyAnalysis: false
+        # A fresh clone runs no git hook until something arms it, so this runs on every build.
+        basedOnDependencyAnalysis: false
 
       - name: "[Firebase] Copy GoogleService-Info.plist"
         script: |
