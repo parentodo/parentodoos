@@ -4,12 +4,13 @@
 // message cites the Figma node the new value comes from.
 //
 //   --staged             pre-commit: list the staged changes. Passes only when PARENTODO_FIGMA_NODE
-//                        names the node (the commit-msg step then checks the message itself).
+//                        names the node. The env var alone proves nothing: the commit-msg hook (--commit-msg)
+//                        and --all/--range (pre-push, CI) check that the message really cites a node.
 //   --commit-msg FILE    commit-msg hook: staged changes against the message in FILE.
 //   --range BASE..HEAD   every commit in the range needs its own Figma-Node line.
 //   --all                pre-push and CI: the range from the merge base with dev/build to HEAD.
-//   --count              with --range: print the number of changed pinned values and exit 0. The
-//                        review-receipt gate uses it: a nonzero count needs an independent review.
+//   --count              with --range: print the number of changed pinned values and exit 0. No script
+//                        calls it yet; a receipt gate may use it (a nonzero count needs an independent review).
 //
 // A message cites a node with a line: "Figma-Node: 123:456" or "Figma-Node: <figma.com URL with node-id=123-456>".
 
@@ -23,7 +24,10 @@ const PINNED_PATH = [
   /^parentodo-ios\/ParentodoTests\/RenderTests\/.*\.swift$/,
   /^parentodo-ios\/ParentodoTests\/(?:DS|DesignSystem|DesignToken)\w*Tests\.swift$/,
 ];
-const IGNORED_LINE = /Task\.sleep|\.milliseconds\(|\.seconds\(|timeLimit|timeout|iterations|repeatCount|accuracy:\s*0|measure\(/i;
+// Timing lines only. Whole identifiers, so "timeoutPadding" is a design value, not a timing one.
+const IGNORED_LINE = /Task\.sleep|\.milliseconds\(|\.seconds\(|\b(?:timeLimit|timeout|iterations|repeatCount)\b|\bmeasure\(/i;
+// A tolerance (accuracy: 0.5) is not the pinned value; only the compared number is.
+const TOLERANCE = /\b(?:accuracy|tolerance|within|delta)\s*:\s*-?\d+(?:\.\d+)?/g;
 const FIGMA_NODE = /^Figma(?:-Node)?:\s*(?:https?:\/\/(?:www\.)?figma\.com\/\S*?[?&]node-id=)?\d+(?:[-:]|%3A)\d+/im;
 const NODE_ENV = /^(?:https?:\/\/\S*node-id=)?\d+(?:[-:]|%3A)\d+/;
 
@@ -36,7 +40,7 @@ function literals(line) {
   const noComment = line.replace(/(^|\s)\/\/.*$/, "$1");
   const out = [];
   for (const m of noComment.matchAll(/0x[0-9A-Fa-f]{2,}|#[0-9A-Fa-f]{6,8}\b/g)) out.push(m[0].toLowerCase());
-  const noStrings = noComment.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  const noStrings = noComment.replace(TOLERANCE, "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
   for (const m of noStrings.matchAll(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g)) {
     if (Number(m[0]) > 1) out.push(m[0]);
   }
@@ -130,7 +134,7 @@ function commitsIn(range) {
   const args = ["rev-list", "--no-merges", "--reverse", ...range.split(" ")];
   const introduced = tryGit(["log", "--diff-filter=A", "--format=%H", "-1", "--", "scripts/verify/check-pinned-test-values.js"]);
   if (introduced) args.push("--not", introduced);
-  return (tryGit(args) || "").split("\n").filter(Boolean);
+  return git(args).trim().split("\n").filter(Boolean);
 }
 
 function checkRange(range) {
@@ -179,8 +183,18 @@ function main(argv, env = process.env, out = console.log) {
     if (changes.length && !hasFigmaNode(msg)) violations.push(violationFor(changes));
   } else if (argv.includes("--range") || argv.includes("--all")) {
     const range = argv.includes("--range") ? argv[argv.indexOf("--range") + 1] : allRange();
-    if (!range) return 0;
-    const result = checkRange(range);
+    const unusable = (why) => {
+      out("TEST_PINNED_VALUE: cannot compute the commit range (" + why + "), so no commit was checked. Fix: run 'git fetch origin dev/build' (a shallow clone has no base), then run this check again.");
+      return 1;
+    };
+    if (!range) return unusable("no dev/build or main to compare with");
+    if (!/^[\w][\w./^~@{}-]*(?:\.\.\.?[\w][\w./^~@{}-]*)?$/.test(range)) return unusable("'" + range + "' is not a BASE..HEAD range");
+    let result;
+    try {
+      result = checkRange(range);
+    } catch {
+      return unusable("git could not read '" + range + "'");
+    }
     if (argv.includes("--count")) {
       out(String(result.total));
       return 0;
