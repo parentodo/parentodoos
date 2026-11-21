@@ -408,11 +408,11 @@ test("the Xcode build arms the git hooks: project.yml runs install-git-hooks.sh 
   const first = phases.split(/\n      - name: /)[1];
   assert.match(first, /^"\[Hooks\] Arm git hooks"/);
   assert.match(first, /cd "\$\{SRCROOT\}\/\.\."\n\s+\/bin\/sh scripts\/build\/install-git-hooks\.sh --ensure\n/);
-  // Read the key from the parsed YAML: at 1156a385 it sat at the end of a comment line and a text match passed it.
-  const json = spawnSync("yq", ["-o=json", "eval", ".", path.join(scriptsRoot, "..", "parentodo-ios", "project.yml")], { encoding: "utf8" });
-  assert.equal(json.status, 0, json.stderr);
-  const arm = JSON.parse(json.stdout).targetTemplates.ParentodoApp.preBuildScripts.find((phase) => phase.name === "[Hooks] Arm git hooks");
-  assert.equal(arm.basedOnDependencyAnalysis, false);
+  // The key is read from the parsed YAML by the check itself (yq, else ruby): at 1156a385 it sat at the end of a
+  // comment line and a text match passed it. Review hooks-r3 blocker 1: a direct yq call failed on a Mac with only ruby.
+  const checkEnv = { ...env, PARENTODO_CHECK_ROOT: path.join(scriptsRoot, "..") };
+  const check = spawnSync("bash", [path.join(scriptsRoot, "verify", "checks.d", "12-project-yml.sh"), "--all"], { encoding: "utf8", env: checkEnv });
+  assert.equal(check.status, 0, output(check));
 });
 
 // Review N1 (hooks-focus-r2): a clone where nobody builds the app stayed unarmed. The SessionStart hook in
@@ -428,9 +428,13 @@ test("the Claude Code SessionStart hook arms an unarmed clone, is silent on an a
   fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(repo, "scripts/build/git-hooks"), { recursive: true });
   for (const file of ["install-git-hooks.sh", "build/install-git-hooks.sh"]) fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
   git("config", "--unset", "core.hooksPath");
-  const hook = () => spawnSync("sh", ["-c", command], { cwd: repo, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: repo } });
+  // Claude Code runs hooks in the session's current directory, not the project root (hooks review r3 nit 3), so the
+  // first run starts outside any checkout.
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-no-git-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const hook = (cwd = repo) => spawnSync("sh", ["-c", command], { cwd, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: repo } });
 
-  const armed = hook();
+  const armed = hook(outside);
   assert.equal(armed.status, 0, output(armed));
   assert.equal(git("config", "core.hooksPath").stdout.trim(), "scripts/build/git-hooks");
   const again = hook();
@@ -445,14 +449,16 @@ test("the Claude Code SessionStart hook arms an unarmed clone, is silent on an a
 });
 
 // Review probe B6, second half: nothing armed a fresh clone. The Xcode build phase and the SessionStart hook call this.
-test("install-git-hooks.sh --ensure arms an unarmed clone, says nothing on an armed one, and passes outside a git checkout", (t) => {
+test("install-git-hooks.sh --ensure arms the clone that holds it from any cwd, says nothing on an armed one, and passes as an exported copy", (t) => {
   const { repo, git } = repoWithRemote(t);
   fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(repo, "scripts/build/git-hooks"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "build", "install-git-hooks.sh"), path.join(repo, "scripts/build/install-git-hooks.sh"));
   const ensure = (cwd) => spawnSync("sh", [path.join(repo, "scripts/build/install-git-hooks.sh"), "--ensure"], { cwd, encoding: "utf8", env });
 
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-no-git-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
   git("config", "core.hooksPath", ".githooks");
-  const armed = ensure(path.join(repo, "scripts"));
+  const armed = ensure(outside);
   assert.equal(armed.status, 0, output(armed));
   assert.match(armed.stdout, /note: \[HOOKS\] armed the git hooks of this clone \(core\.hooksPath=scripts\/build\/git-hooks\)\./);
   assert.equal(git("config", "core.hooksPath").stdout.trim(), "scripts/build/git-hooks");
@@ -461,9 +467,10 @@ test("install-git-hooks.sh --ensure arms an unarmed clone, says nothing on an ar
   assert.equal(again.status, 0);
   assert.equal(output(again), "");
 
-  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-no-git-"));
-  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
-  const exported = ensure(outside);
+  assert.equal(output(ensure(path.join(repo, "scripts"))), "");
+
+  fs.copyFileSync(path.join(scriptsRoot, "build", "install-git-hooks.sh"), path.join(outside, "install-git-hooks.sh"));
+  const exported = spawnSync("sh", [path.join(outside, "install-git-hooks.sh"), "--ensure"], { cwd: outside, encoding: "utf8", env });
   assert.equal(exported.status, 0);
   assert.equal(output(exported), "");
 
