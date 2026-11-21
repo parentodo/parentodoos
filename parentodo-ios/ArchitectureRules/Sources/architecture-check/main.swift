@@ -54,7 +54,8 @@ let violations = baseline.apply(
     to: checker.run(),
     relativePath: checker.relativePath(of:),
     ratchetable: LayerConfig.ratchetedRuleIDs,
-    baselinePath: baselinePath
+    baselinePath: baselinePath,
+    fileExists: { FileManager.default.fileExists(atPath: "\(sourcesDir)/\($0)") }
 )
 
 // Output results in Xcode-compatible format.
