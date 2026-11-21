@@ -18,10 +18,12 @@ const WRAPPER_PROGRAMS = new Set([
   "xcrun", "buildslot", "simpool", "simlock", "timeout", "gtimeout", "stdbuf",
 ]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
-const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "--rcfile", "--init-file"]);
+const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
-const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
+const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
+const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
+const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
 
 const RAW_XCODEBUILD_FIX =
@@ -217,12 +219,14 @@ function checkGit(args, command) {
 }
 
 function checkGcloud(program, args, command) {
-  const words = args.filter((a) => !a.startsWith("-"));
-  if (program === "gsutil" && /^(rm|rb|mv)$/.test(args[0] || "")) {
-    return refusal("DEPLOY-HUMAN-ONLY", "'gsutil " + args[0] + "' deletes stored files", HUMAN_FIX(command));
+  if (program === "gsutil") {
+    const sub = args[firstPositional(args, GSUTIL_VALUE_FLAGS)] || "";
+    return /^(rm|rb|mv)$/.test(sub) ? refusal("DEPLOY-HUMAN-ONLY", "'gsutil " + sub + "' deletes stored files", HUMAN_FIX(command)) : null;
   }
+  // Command words and flag names only, so a quoted log filter such as "textPayload:delete" is not read as a command.
+  const words = args.map((a) => a.split("=")[0]).filter((a) => /^-*[a-z][a-z-]*$/.test(a));
   if (program !== "gcloud") return null;
-  if (words.some((w) => /^(delete|import|restore|remove|rm)$/.test(w)) || (words.includes("firestore") && words.includes("export"))) {
+  if (words.some((w) => LIVE_DATA_WORD.test(w)) || (words.includes("firestore") && words.includes("export"))) {
     return refusal("DEPLOY-HUMAN-ONLY", "this gcloud command deletes, imports or exports live data", HUMAN_FIX(command));
   }
   return null;
@@ -271,6 +275,8 @@ function evaluateTokens(tokens, pipedInto, depth) {
     case "bundle":
       return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth) : null;
     case "npx": {
+      const call = args.findIndex((a) => a === "-c" || a === "--call");
+      if (call !== -1) return evaluate(args[call + 1] || "", depth + 1).allowed ? null : evaluate(args[call + 1], depth + 1);
       const rest = args.slice(firstPositional(args, NPX_VALUE_FLAGS));
       if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
       return evaluateTokens(rest, pipedInto, depth);
