@@ -10,6 +10,10 @@
         "count": 1,
         "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
       },
+      "parentodo-ios/ArchitectureRules/Tests/ArchitectureRulesTests/SilentFailureRuleTests.swift": {
+        "count": 1,
+        "reason": "A Swift source fixture string inside a rule test (the 'try? await Task.sleep' line the rule must reject); no test waits. Stays while the fixture stays."
+      },
       "parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift": {
         "count": 1,
         "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
@@ -149,6 +153,10 @@
       "functions/test/dmv2-emulator.integration.test.js": {
         "count": 6,
         "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "parentodo-ios/ArchitectureRules/Tests/ArchitectureRulesTests/AmbientTimeRuleTests.swift": {
+        "count": 5,
+        "reason": "Swift source fixture strings inside a rule test (Date(), Calendar.current the rule must reject); no test reads the clock. Stays while the fixtures stay."
       },
       "parentodo-ios/ParentodoTests/AppLayerTestSupport.swift": {
         "count": 3,
