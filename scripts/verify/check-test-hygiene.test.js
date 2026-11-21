@@ -99,9 +99,11 @@ test("a staged test-only fix that removes a baselined hit passes without a basel
 
 test("allowlist reasons for the checks.d scripts name the runner file, not an imaginary hook", () => {
   const list = JSON.parse(fs.readFileSync(path.join(__dirname, "script-references-allowlist.json"), "utf8"));
-  const mine = Object.entries(list).filter(([name]) => /checks\.d\/6[012]-|check-(?:test-hygiene|test-no-skip|pinned-test-values)\.js|test-hygiene-lib\.js/.test(name));
-  assert.ok(mine.length >= 7);
+  const mine = Object.entries(list).filter(([name]) => /checks\.d\/6[012]-/.test(name));
+  assert.equal(mine.length, 3);
   for (const [name, entry] of mine) assert.match(entry.reason, /scripts\/verify\/run-checks\.sh/, name);
+  // The node scripts are named by their checks.d wrapper, so they need no entry.
+  assert.deepEqual(Object.keys(list).filter((name) => /check-(?:test-hygiene|test-no-skip|pinned-test-values)\.js|test-hygiene-lib\.js/.test(name)), []);
 });
 
 test("--update-baseline lowers a count and never raises one", () => {
