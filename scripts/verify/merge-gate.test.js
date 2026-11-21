@@ -206,6 +206,45 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
   assert.equal(merged.status, 0, merged.stderr);
 });
 
+test("pushing a dev/build whose older landings predate the gate judges only merges made on top of the gate", () => {
+  const repo = repoWithLane(["functions/src/index.js"], {});
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane before the gate", "lane");
+  git(repo, "checkout", "-q", "-b", "gate-lane");
+  put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "add the gate");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge the gate lane", "gate-lane");
+  assert.deepEqual(checkPush(repo), [], "the landing of the gate itself and the merges before it are not judged");
+  git(repo, "checkout", "-q", "-b", "lane3");
+  put(repo, "functions/src/after.js", "after the gate\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "logic after the gate");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane3", "lane3");
+  const violations = checkPush(repo);
+  assert.equal(violations.length, 1, violations.join("\n"));
+  assert.match(violations[0], /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/after\.js/);
+});
+
+test("a direct docs or tests commit on dev/build needs no gate; a direct logic commit does", () => {
+  const repo = repoWithLane(["docs/plans/x.md"], {
+    ...GATE,
+    "scripts/review/review-receipt.sh": here("..", "review", "review-receipt.sh"),
+    ...Object.fromEntries(fs.readdirSync(here("..", "review", "lib")).map((f) => ["scripts/review/lib/" + f, here("..", "review", "lib", f)])),
+    "scripts/verify/check-split-equivalence.js": here("check-split-equivalence.js"),
+  });
+  put(repo, "scripts/verify/x.test.js", "test only\n");
+  put(repo, "functions/test/y.test.js", "test only\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "direct tests");
+  assert.deepEqual(checkPush(repo), []);
+  put(repo, "functions/src/direct.js", "logic\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "direct logic");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*functions\/src\/direct\.js/);
+});
+
 test("a dev/build that does not carry the gate (another repo's hooks) is not judged", () => {
   const repo = repoWithLane(["functions/src/index.js"], {});
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
