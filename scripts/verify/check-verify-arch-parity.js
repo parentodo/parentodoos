@@ -2,6 +2,7 @@
 // VERIFY_ARCH_PARITY: scripts/verify/verify-arch.sh must check what the Xcode build checks.
 // Fails when its SwiftLint flags differ from the "[Lint] SwiftLint" phase in project.yml, or
 // when it runs the architecture checker without building it first (a stale binary).
+// Git hooks run it through scripts/verify/checks.d/30-verify-arch-parity.sh.
 "use strict";
 
 const fs = require("fs");
