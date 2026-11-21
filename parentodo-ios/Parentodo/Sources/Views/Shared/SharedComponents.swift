@@ -70,7 +70,7 @@ struct SectionHeader: View {
         HStack {
             Text(title)
                 .font(.zenMaru(DSFont.bodySmall, relativeTo: .subheadline))
-                .foregroundColor(.secondary)
+                .foregroundStyle(Color.secondary)
             Spacer()
         }
         .padding(.horizontal, DSSpacing.space16)
@@ -118,7 +118,7 @@ struct GuideImageView: View {
         } else {
             Image(systemName: guide.icon)
                 .symbolFont(size * 0.5)
-                .foregroundColor(DSColor.iconPrimary)
+                .foregroundStyle(DSColor.iconPrimary)
                 .frame(width: size, height: size)
                 .background(DSColor.fillPrimary.opacity(0.3))
                 .clipShape(RoundedRectangle(cornerRadius: DSRadius.thumbL))

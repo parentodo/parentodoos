@@ -19,7 +19,7 @@ enum FirestoreSyncRecoveryPolicy {
         let delay = recoveryDelay
         let targetDatabases = databases ?? activeDatabases()
         Task(priority: .utility) {
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            try? await Task.sleep(for: .seconds(delay))
             for db in targetDatabases {
                 try? await db.enableNetwork()
             }
