@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # A Markdown file may only name Swift source paths that exist (check-doc-source-paths.sh).
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
+cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
     # A doc edit can add a dangling path, and a deleted or renamed source file can leave one behind.
-    [ -n "$(git diff --cached --name-only -- '*.md')$(git diff --cached --name-only --diff-filter=DR -- 'parentodo-ios/Parentodo/Sources/*.swift')" ] || exit 0 ;;
+    # Each list goes through a variable so that a git failure stops the check instead of reading as "nothing staged".
+    docs="$(git diff --cached --name-only -- '*.md')"
+    gone="$(git diff --cached --name-only --diff-filter=DR -- 'parentodo-ios/Parentodo/Sources/*.swift')"
+    [ -n "$docs$gone" ] || exit 0 ;;
   --all) ;;
   *) echo "usage: 13-doc-source-paths.sh --staged|--all" >&2; exit 2 ;;
 esac
