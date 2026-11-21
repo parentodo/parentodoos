@@ -212,7 +212,7 @@ test("install-git-hooks.sh sets a relative hooksPath and is idempotent", (t) => 
   const scripts = path.join(repo, "scripts", "build");
   fs.mkdirSync(path.join(scripts, "git-hooks"), { recursive: true });
   fs.copyFileSync(path.join(__dirname, "..", "build", "install-git-hooks.sh"), path.join(scripts, "install-git-hooks.sh"));
-  fs.copyFileSync(path.join(__dirname, "..", "build", "git-hooks", "pre-merge-commit"), path.join(scripts, "git-hooks", "pre-merge-commit"));
+  fs.cpSync(path.join(__dirname, "..", "build", "git-hooks"), path.join(scripts, "git-hooks"), { recursive: true });
   const install = path.join(scripts, "install-git-hooks.sh");
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -221,7 +221,36 @@ test("install-git-hooks.sh sets a relative hooksPath and is idempotent", (t) => 
     assert.equal(result.status, 0, result.stderr);
   }
   assert.equal(git(repo, "config", "core.hooksPath"), "scripts/build/git-hooks");
-  assert.equal(fs.statSync(path.join(repo, "scripts", "build", "git-hooks", "pre-merge-commit")).mode & 0o111, 0o111);
+  for (const hook of ["pre-commit", "commit-msg", "pre-merge-commit", "pre-push", "post-merge"]) {
+    assert.equal(fs.statSync(path.join(repo, "scripts", "build", "git-hooks", hook)).mode & 0o111, 0o111, hook);
+  }
+  assert.equal(spawnSync("sh", [install, "--check"], { cwd: repo, encoding: "utf8", env }).status, 0);
+});
+
+// Makefile:16 set core.hooksPath to .githooks until 2026-11-21, which disarmed the receipt gate on every clone that ran "make setup".
+test("install-git-hooks.sh --check refuses a clone armed with the old .githooks path and changes nothing", (t) => {
+  const repo = makeRepo(t);
+  const scripts = path.join(repo, "scripts", "build");
+  fs.cpSync(path.join(__dirname, "..", "build", "git-hooks"), path.join(scripts, "git-hooks"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "build", "install-git-hooks.sh"), path.join(scripts, "install-git-hooks.sh"));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const check = () => spawnSync("sh", [path.join(scripts, "install-git-hooks.sh"), "--check"], { cwd: repo, encoding: "utf8", env });
+
+  const unset = check();
+  assert.equal(unset.status, 1);
+  assert.match(unset.stderr, /\[HOOKS\] core\.hooksPath is "" but must be scripts\/build\/git-hooks.*Fix: run scripts\/install-git-hooks\.sh/);
+
+  git(repo, "config", "core.hooksPath", ".githooks");
+  const old = check();
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /core\.hooksPath is "\.githooks"/);
+  assert.equal(git(repo, "config", "core.hooksPath"), ".githooks", "--check must not change the setting");
+
+  git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  fs.chmodSync(path.join(scripts, "git-hooks", "pre-push"), 0o644);
+  const disarmed = check();
+  assert.equal(disarmed.status, 1);
+  assert.match(disarmed.stderr, /pre-push is missing or not executable/);
 });
 
 test("record refuses an evidence file that does not exist", (t) => {
@@ -271,16 +300,39 @@ test("verify-report fails when the lane report only claims 'Executed 0 tests'", 
 });
 
 test("verify-report warns but passes for a legacy receipt with no laneReportPath", (t) => {
+  // Legacy means the receipt head landed on dev/build before HARDENED_SINCE. Only real history has such a head, so
+  // the fixture borrows this checkout's objects and points a receipt at the parent of the pin.
   const repo = makeRepo(t);
-  const base = git(repo, "rev-parse", "HEAD");
-  const head = commit(repo, "work");
-  assert.equal(record(repo, `${base}..${head}`).status, 0);
-
-  const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
-  assert.equal(Object.hasOwn(receipt, "laneReportPath"), false);
+  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), `${here}\n`);
+  const rules = fs.readFileSync(path.join(__dirname, "lib", "report-rules.sh"), "utf8");
+  const pin = rules.match(/^HARDENED_SINCE=([0-9a-f]{40})$/m)[1];
+  const head = git(repo, "rev-parse", `${pin}^`);
+  const base = git(repo, "rev-parse", `${head}^`);
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
+  fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
+    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", verdict: "APPROVE",
+    reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+  }, null, 2));
 
   const result = run(repo, ["verify-report", head]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /warning: .* no laneReportPath/);
   assert.match(result.stdout, /review report/);
+});
+
+test("verify-report refuses an independent receipt with no laneReportPath", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+  assert.equal(record(repo, `${base}..${head}`).status, 0);
+
+  const file = path.join(receiptDir(repo), `${head}.json`);
+  const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
+  delete receipt.laneReportPath;
+  fs.writeFileSync(file, JSON.stringify(receipt, null, 2));
+
+  const result = run(repo, ["verify-report", head]);
+  assert.notEqual(result.status, 0, "a receipt without lane evidence must not pass");
+  assert.match(result.stderr, /LANE-REPORT: .* names no lane report.*Fix: record the receipt again with --evidence/);
 });
