@@ -1,0 +1,262 @@
+// Tests for scripts/setup.sh (make setup) and the --warm mode of the checks it calls.
+// Past mistake these guard against: guard/hooks 92778398 had no setup command. The first commit on a machine waited about
+// 5 minutes for the architecture checker and the first push about a minute for npm ci, and each missing tool printed a
+// fix line that did not say "make setup". The last test fails on that commit's checks.d.
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const repo = path.resolve(__dirname, "..");
+const SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+function tmp(t) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "setup-test-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+function put(file, body, mode = 0o755) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, body, { mode });
+}
+// System folders without ruby, so a test decides whether ruby exists (macOS ships /usr/bin/ruby).
+let noRubyDir;
+function noRuby() {
+  if (noRubyDir) return noRubyDir;
+  noRubyDir = fs.mkdtempSync(path.join(os.tmpdir(), "setup-sysbin-"));
+  process.on("exit", () => fs.rmSync(noRubyDir, { recursive: true, force: true }));
+  for (const dir of SYSTEM_PATH.split(":")) {
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (name === "ruby" || fs.existsSync(path.join(noRubyDir, name))) continue;
+      try { fs.symlinkSync(path.join(dir, name), path.join(noRubyDir, name)); } catch {}
+    }
+  }
+  return noRubyDir;
+}
+function sh(cmd, args, opts = {}) {
+  return spawnSync(cmd, args, { encoding: "utf8", ...opts });
+}
+
+// A clone with the real setup and hook scripts, and stub checks that log every call.
+function makeClone(t, nodePin = "22") {
+  const root = tmp(t);
+  sh("git", ["init", "-q"], { cwd: root });
+  for (const f of ["scripts/setup.sh", "scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh"]) {
+    put(path.join(root, f), fs.readFileSync(path.join(repo, f), "utf8"));
+  }
+  for (const hook of ["pre-commit", "commit-msg", "pre-merge-commit", "pre-push", "post-merge"]) {
+    put(path.join(root, "scripts/build/git-hooks", hook), "#!/bin/sh\nexit 0\n");
+  }
+  put(path.join(root, "functions/package.json"), `{ "engines": { "node": "${nodePin}" } }\n`, 0o644);
+  const log = path.join(root, "warm.log");
+  for (const check of ["11-architecture.sh", "50-functions-tests.sh"]) {
+    put(path.join(root, "scripts/verify/checks.d", check), `#!/bin/sh\necho "\$(basename "\$0") \$1" >> "${log}"\n`);
+  }
+  return { root, log };
+}
+
+// A PATH folder with stub tools; a name in "without" is left out.
+function makeTools(t, { without = [], node = "v22.3.0", xcode = true, ruby = false, xcodeDir = null } = {}) {
+  const dir = tmp(t);
+  const stub = (name, body) => !without.includes(name) && put(path.join(dir, name), `#!/bin/sh\n${body}\n`);
+  for (const name of ["swiftlint", "yq", "xcodegen"]) stub(name, "exit 0");
+  stub("node", `echo ${node}`);
+  if (ruby) stub("ruby", "exit 0");
+  stub("brew", 'echo "$@" >> "$BREW_LOG"; for p in "$@"; do [ "$p" = install ] || printf "#!/bin/sh\\nexit 0\\n" > "$STUB_DIR/$p" && chmod +x "$STUB_DIR/$p"; done');
+  put(path.join(dir, "xcode-select"), xcode ? `#!/bin/sh\necho ${xcodeDir || dir}\n` : "#!/bin/sh\nexit 2\n");
+  put(path.join(dir, "xcrun"), xcode ? "#!/bin/sh\nexit 0\n" : "#!/bin/sh\nexit 1\n");
+  return dir;
+}
+
+function setup(clone, tools, args = [], extraEnv = {}) {
+  return sh("bash", [path.join(clone.root, "scripts/setup.sh"), ...args], {
+    cwd: clone.root,
+    env: { PATH: `${tools}:${noRuby()}`, HOME: clone.root, STUB_DIR: tools, BREW_LOG: path.join(clone.root, "brew.log"), ...extraEnv },
+  });
+}
+const warmCalls = (clone) => (fs.existsSync(clone.log) ? fs.readFileSync(clone.log, "utf8").trim().split("\n") : []);
+const hooksPath = (clone) => sh("git", ["config", "--get", "core.hooksPath"], { cwd: clone.root }).stdout.trim();
+
+test("a missing tool is named with the exact install command and the make setup way", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t, { without: ["swiftlint"] }));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: swiftlint is not installed.*Fix: brew install swiftlint, or run: make setup INSTALL=1/);
+  assert.match(r.stdout, /setup NOT DONE, 1 thing\(s\) left/);
+  assert.doesNotMatch(r.stdout, /setup OK/);
+  assert.equal(hooksPath(clone), "scripts/build/git-hooks", "the hooks are armed even when a tool is missing");
+  assert.deepEqual(warmCalls(clone).sort(), ["11-architecture.sh --warm", "50-functions-tests.sh --warm"]);
+});
+
+test("without Homebrew the line points at the Homebrew page and never runs brew", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t, { without: ["swiftlint", "brew"] }), ["--install"]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Homebrew is not installed either\. Fix: install Homebrew from https:\/\/brew\.sh, then run: brew install swiftlint/);
+});
+
+test("a missing Xcode is named, and the architecture checker is not built", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t, { xcode: false }));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: Xcode is not installed or not selected.*xcode-select -s/);
+  assert.match(r.stdout, /skipped the architecture checker \(needs xcode\)/);
+  assert.ok(!warmCalls(clone).some((c) => c.startsWith("11-")));
+});
+
+test("a node older than the pinned major is a leftover", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t, { node: "v18.0.0" }));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /node 18 is older than node 22, which functions\/package\.json pins/);
+});
+
+test("with every tool present: hooks armed, each cache warmed, setup OK", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /setup OK\n$/);
+  assert.equal(hooksPath(clone), "scripts/build/git-hooks");
+  assert.deepEqual(warmCalls(clone), ["11-architecture.sh --warm", "50-functions-tests.sh --warm"], "swiftlint is not warmed: a hook snapshot never hits that cache");
+});
+
+test("a second run changes nothing and prints only setup OK", (t) => {
+  const clone = makeClone(t);
+  const tools = makeTools(t);
+  const first = setup(clone, tools);
+  assert.match(first.stdout, /armed the git hooks/);
+  const second = setup(clone, tools);
+  assert.equal(second.status, 0);
+  assert.equal(second.stdout, "setup OK\n");
+  assert.equal(second.stderr, "");
+  assert.equal(hooksPath(clone), "scripts/build/git-hooks");
+});
+
+test("--install runs brew for a missing brew tool; without it nothing is installed", (t) => {
+  const clone = makeClone(t);
+  const tools = makeTools(t, { without: ["yq"] });
+  setup(clone, tools);
+  assert.ok(!fs.existsSync(path.join(clone.root, "brew.log")), "no --install, no brew");
+  const r = setup(clone, tools, ["--install"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.readFileSync(path.join(clone.root, "brew.log"), "utf8").trim(), "install yq");
+});
+
+test("no yq but ruby present: setup OK, because 12-project-yml.sh reads project.yml with ruby", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t, { without: ["yq"], ruby: true }), ["--install"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /setup OK\n$/);
+  assert.doesNotMatch(r.stdout, /yq/);
+  assert.ok(!fs.existsSync(path.join(clone.root, "brew.log")), "nothing to install");
+});
+
+test("no yq and no ruby: yq is a leftover with the install command", (t) => {
+  const r = setup(makeClone(t), makeTools(t, { without: ["yq"] }));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: yq is not installed.*Fix: brew install yq/);
+});
+
+for (const [pin, ok] of [["22", true], ["22.x", true], ["^22", true], ["~22.1", true], [">=22", true], ["22.1.0", true], ["latest", false], [">=20 <23", false], ["", false]]) {
+  test(`node pin "${pin}" is ${ok ? "read" : "refused with a fix"}; node 18 is older than a readable pin`, (t) => {
+    const r = setup(makeClone(t, pin), makeTools(t, { node: "v18.0.0" }));
+    assert.equal(r.status, 1);
+    if (ok) assert.match(r.stdout, /node 18(\.\d+)* is older than node 22/);
+    else assert.match(r.stdout, /LEFT: the node pin in functions\/package\.json .* is not a version setup can read\. Fix: write it as "22"/);
+    const fine = setup(makeClone(t, pin), makeTools(t));
+    assert.equal(fine.status, ok ? 0 : 1, fine.stdout);
+  });
+}
+
+for (const [pin, have, ok] of [["~22.1", "v22.0.9", false], ["~22.1", "v22.1.0", true], ["~22.1", "v22.5.0", true], ["22.1.0", "v22.0.9", false], ["22.4.2", "v22.4.1", false], ["22.x", "v22.0.0", true], ["22", "v23.0.0", true]]) {
+  test(`node pin "${pin}" with node ${have} is ${ok ? "accepted" : "a leftover"}: the whole pin counts, not only the major`, (t) => {
+    const r = setup(makeClone(t, pin), makeTools(t, { node: have }));
+    assert.equal(r.status, ok ? 0 : 1, r.stdout);
+    if (!ok) assert.match(r.stdout, /LEFT: node 22\.\d+(\.\d+)? is older than node 22\.\d+/);
+  });
+}
+
+test("make setup installs only for INSTALL=1: INSTALL=0, empty or any other value does not", () => {
+  for (const [value, installs] of [["1", true], ["0", false], ["", false], ["yes", false], ["10", false]]) {
+    const r = sh("make", ["-n", "setup", `INSTALL=${value}`], { cwd: repo });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.includes("--install"), installs, `INSTALL=${value}: ${r.stdout}`);
+  }
+});
+
+test("only the Command Line Tools selected is a leftover: the iOS app cannot be built", (t) => {
+  const r = setup(makeClone(t), makeTools(t, { xcodeDir: "/Library/Developer/CommandLineTools" }));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: Xcode is not installed or not selected \(the Command Line Tools alone/);
+});
+
+test("--no-warm skips the caches; an unknown flag is refused", (t) => {
+  const clone = makeClone(t);
+  const tools = makeTools(t);
+  assert.equal(setup(clone, tools, ["--no-warm"]).status, 0);
+  assert.deepEqual(warmCalls(clone), []);
+  const bad = setup(clone, tools, ["--bogus"]);
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /usage: scripts\/setup\.sh/);
+});
+
+test("50-functions-tests.sh --warm fills the shared cache once, links nothing and runs no test", (t) => {
+  const root = tmp(t);
+  const volume = tmp(t);
+  const bin = tmp(t);
+  sh("git", ["init", "-q"], { cwd: root });
+  put(path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), fs.readFileSync(path.join(repo, "scripts/verify/checks.d/50-functions-tests.sh"), "utf8"));
+  put(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
+  put(path.join(root, "functions/package.json"), "{}\n", 0o644);
+  put(path.join(root, "functions/package-lock.json"), "{}\n", 0o644);
+  const npmLog = path.join(root, "npm.log");
+  put(path.join(bin, "npm"), `#!/bin/sh\necho run >> "${npmLog}"\nmkdir node_modules\n`);
+  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:${SYSTEM_PATH}`, PARENTODO_BUILD_VOLUME_ROOT: volume, PARENTODO_CHECK_ROOT: root };
+  const run = () => sh("bash", [path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), "--warm"], { cwd: root, env });
+  const first = run();
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.match(first.stderr, /installing the functions dependencies once/);
+  assert.ok(!fs.existsSync(path.join(root, "functions/node_modules")), "--warm links nothing into the tree");
+  const second = run();
+  assert.equal(second.status, 0);
+  assert.equal(second.stderr, "");
+  assert.equal(fs.readFileSync(npmLog, "utf8").trim().split("\n").length, 1, "npm ci ran once");
+});
+
+test("11-architecture.sh --warm builds the cached checker, then stops before checking", (t) => {
+  const root = tmp(t);
+  const volume = tmp(t);
+  const bin = tmp(t);
+  sh("git", ["init", "-q"], { cwd: root });
+  put(path.join(root, "scripts/verify/checks.d/11-architecture.sh"), fs.readFileSync(path.join(repo, "scripts/verify/checks.d/11-architecture.sh"), "utf8"));
+  put(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
+  put(path.join(root, "parentodo-ios/ArchitectureRules/Package.swift"), "// stub\n", 0o644);
+  sh("git", ["add", "-A"], { cwd: root });
+  const swiftLog = path.join(root, "swift.log");
+  put(path.join(bin, "xcrun"), "#!/bin/sh\necho /sdk\n");
+  put(path.join(bin, "swift"), `#!/bin/sh\necho build >> "${swiftLog}"\nwhile [ $# -gt 0 ]; do [ "$1" = --scratch-path ] && s="$2"; shift; done\nmkdir -p "$s/release"\nprintf '#!/bin/sh\\necho CHECKER-RAN\\nexit 1\\n' > "$s/release/architecture-check"\nchmod +x "$s/release/architecture-check"\n`);
+  const env = { PATH: `${bin}:${SYSTEM_PATH}`, PARENTODO_BUILD_VOLUME_ROOT: volume, PARENTODO_CHECK_ROOT: root };
+  const run = () => sh("bash", [path.join(root, "scripts/verify/checks.d/11-architecture.sh"), "--warm"], { cwd: root, env });
+  const first = run();
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.doesNotMatch(first.stdout + first.stderr, /CHECKER-RAN/);
+  const second = run();
+  assert.equal(second.status, 0);
+  assert.equal(fs.readFileSync(swiftLog, "utf8").trim().split("\n").length, 1, "the checker was built once");
+});
+
+test("every missing-tool Fix line in checks.d also says: make setup (fails on guard/hooks 92778398)", () => {
+  const dir = path.join(repo, "scripts/verify/checks.d");
+  const lines = [];
+  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".sh"))) {
+    fs.readFileSync(path.join(dir, name), "utf8").split("\n").forEach((line, i) => {
+      if (/is not installed|NODE_MISSING|neither yq nor ruby/.test(line) && /brew install|install Xcode/.test(line)) lines.push({ name, n: i + 1, line });
+    });
+  }
+  assert.ok(lines.length >= 5, "found the missing-tool lines: " + lines.length);
+  for (const { name, n, line } of lines) assert.match(line, /make setup/i, `${name}:${n} names no make setup`);
+});
