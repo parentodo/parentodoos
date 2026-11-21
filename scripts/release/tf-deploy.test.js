@@ -194,6 +194,32 @@ function runDeploy(fixture, extraEnv = {}) {
   };
 }
 
+function runDeployArgs(fixture, args, extraEnv = {}) {
+  const callLog = path.join(fixture.tmp, "calls.log");
+  fs.writeFileSync(callLog, "");
+  fs.writeFileSync(callLog + ".verifier", "");
+  const result = spawnSync("bash", [path.join(fixture.repo, "scripts", "release", "tf-deploy.sh"), ...args], {
+    cwd: fixture.repo,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: fixture.bin + ":" + process.env.PATH,
+      CALL_LOG: callLog,
+      EXPECTED_RELEASE_SHA: fixture.sha,
+      RELEASE_EVIDENCE_DIR: fixture.evidence,
+      CLEAN_DERIVED_DATA_DIR: fixture.cleanupGlobal,
+      CLEAN_ARCHIVES_DIR: fixture.cleanupArchives,
+      CLEAN_WORKTREE_DERIVED_DATA_ROOT: fixture.cleanupWorktrees,
+      ...extraEnv,
+    },
+  });
+  return {
+    result,
+    calls: fs.readFileSync(callLog, "utf8").trim().split("\n").filter(Boolean),
+    verifierCalls: fs.readFileSync(callLog + ".verifier", "utf8"),
+  };
+}
+
 function mutateJson(file, mutate) {
   const value = JSON.parse(fs.readFileSync(file, "utf8"));
   mutate(value);
@@ -372,4 +398,72 @@ test("local-build remains deployment-free and tf-deploy remains valid bash", () 
   assert.doesNotMatch(localBuildSource, /TestFlight|fastlane dev|fastlane release|--deploy/);
   const result = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("--app-only uploads the app and deploys no backend (the S-3 TestFlight-only order)", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls } = runDeployArgs(fixture, ["--app-only"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(calls.filter((c) => c.startsWith("firebase")), []);
+    assert.equal(calls.filter((c) => c.startsWith("bundle exec fastlane dev")).length, 1);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("--backend-only deploys Functions and parentodo-dev Rules and uploads no app", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls } = runDeployArgs(fixture, ["--backend-only"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(calls, [
+      "firebase deploy --only functions --project parentodo-4e4c6 --non-interactive",
+      "firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6 --non-interactive",
+    ]);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("--dry-run validates the release gate and calls no deploy tool", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls } = runDeployArgs(fixture, ["--dry-run"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(calls, []);
+    assert.match(result.stdout, /dry-run: would run firebase deploy --only functions/);
+    assert.match(result.stdout, /dry-run: would run bundle exec fastlane dev skip_tests:true/);
+    assert.match(result.stdout, /Nothing was deployed/);
+    assert.doesNotMatch(result.stdout, /Pruning inactive worktree DerivedData/);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("--dry-run without receipts for HEAD starts no release-verify and deploys nothing", () => {
+  const fixture = createFixture();
+  try {
+    const { result, calls, verifierCalls } = runDeployArgs(fixture, ["--dry-run"], { EXPECTED_RELEASE_SHA: "0".repeat(40) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(calls, []);
+    assert.equal(verifierCalls, "");
+    assert.match(result.stdout, /a real run starts release-verify\.sh first/);
+  } finally {
+    disposeFixture(fixture);
+  }
+});
+
+test("unknown options and an empty plan are refused before any check", () => {
+  const fixture = createFixture();
+  try {
+    for (const args of [["--prod"], ["--app-only", "--backend-only"]]) {
+      const { result, calls } = runDeployArgs(fixture, args);
+      assert.equal(result.status, 2, args.join(" "));
+      assert.match(result.stderr, /Fix: /);
+      assert.deepEqual(calls, []);
+    }
+  } finally {
+    disposeFixture(fixture);
+  }
 });

@@ -97,6 +97,7 @@ docs/todo-template/
 !.claude/settings.json
 !.claude/hooks/
 !.claude/hooks/*.sh
+!.claude/skills/
 .codex
 deploy-log.md
 firestore-debug.log

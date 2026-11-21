@@ -1,6 +1,7 @@
 #!/bin/bash
 # Prove the Parentodo Todo lifecycle on a simulator: complete a Guide Todo through the
-# UI, assert the server transition, undo it, and assert the Todo returns to pending.
+# UI and assert the server recorded it as done. The one UI test that drives it,
+# UserFlowUITests, does not tap Undo (the undo suite was deleted in 464e54c0).
 #
 # Usage:
 #   ./scripts/verify-todo-lifecycle.sh doctor
@@ -20,7 +21,7 @@ SKILL_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_DIR="$(cd "$SKILL_DIR/../../.." && pwd)"
 LAUNCHER="$REPO_DIR/.agents/skills/verify-onboarding/scripts/verify-onboarding.sh"
 LOG_PREFIX="[verify-todo-lifecycle]"
-TEST_ID="TodoLifecycleUITests/testCompleteTodoWritesDoneAndUndoRestoresPending"
+TEST_ID="UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle"
 
 log() { printf '%s %s\n' "$LOG_PREFIX" "$1"; }
 
@@ -49,10 +50,10 @@ for document in documents:
 
 done = [s for s in statuses if s == "done"]
 print("todos=%d statuses=%s" % (len(documents), ",".join(statuses)))
-if done:
-    print("FAIL %d Todo(s) still done after the undo; the journey ends pending" % len(done))
+if not done:
+    print("FAIL no Todo document is done; the completion never reached the server")
     raise SystemExit(1)
-print("PASS every Todo is back out of done after the undo")
+print("PASS %d Todo document(s) recorded as done on the server" % len(done))
 PY
 }
 

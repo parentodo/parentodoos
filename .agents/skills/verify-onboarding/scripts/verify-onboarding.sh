@@ -18,7 +18,7 @@ SKILL_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_DIR="$(cd "$SKILL_DIR/../../.." && pwd)"
 IOS_DIR="$REPO_DIR/parentodo-ios"
 LOG_PREFIX="[verify-onboarding]"
-DEFAULT_TEST="LoginOnboardingUITests/testFullOnboarding"
+DEFAULT_TEST="UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle"
 PROJECT_ID="parentodo-4e4c6"
 MIN_FREE_GB=8
 KEEP_EMULATORS=false
@@ -145,7 +145,7 @@ doctor() {
   if sim="$(resolve_simulator)"; then
     ok "simulator $sim"
   else
-    refuse "no simulator; set PARENTODO_SIMULATOR_ID or install an iPhone 17 Pro device"
+    refuse "no simulator; set PARENTODO_SIMULATOR_ID to an iPhone 12 or iPhone Duo UDID, or create one simulator named iPhone 12"
   fi
 
   if [ -f "$IOS_DIR/Parentodo.xcodeproj/xcshareddata/xcschemes/ParentodoUITests.xcscheme" ]; then

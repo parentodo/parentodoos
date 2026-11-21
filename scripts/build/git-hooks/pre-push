@@ -5,7 +5,9 @@
 #    this gate when it got there, and their own history is older than the receipts. A delete or a history rewrite
 #    of those branches is refused.
 # 2. Every check in scripts/verify/checks.d on each pushed commit (run-checks.sh --commit), not on the checked-out files:
-#    "git push origin other-branch" checks other-branch, and an uncommitted edit changes nothing.
+#    "git push origin other-branch" checks other-branch, and an uncommitted edit changes nothing. Each run gets the
+#    remote ref it goes to (PARENTODO_PUSH_REF) and, for dev/build, the remote commit it replaces (PARENTODO_PUSH_BASE),
+#    so MERGE-GATE judges "git push origin HEAD:dev/build" from any worktree or a detached HEAD.
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -22,7 +24,23 @@ refuse() {
   exit 1
 }
 
-pushed=""
+# One entry per pushed commit, "<commit>:<remote ref>:<base>:<local ref>" (a ref name cannot hold ":"). A commit
+# pushed both to a lane and to dev/build is checked once, as the dev/build push, which runs every check plus MERGE-GATE.
+entries=()
+add_entry() {
+  local entry kept=()
+  [ -n "$1" ] || return 0
+  for entry in ${entries[@]+"${entries[@]}"}; do
+    if [ "${entry%%:*}" = "$1" ]; then
+      [ "$2" = refs/heads/dev/build ] || return 0
+      case "$entry" in "$1:refs/heads/dev/build:"*) return 0 ;; esac
+      continue
+    fi
+    kept+=("$entry")
+  done
+  entries=(${kept[@]+"${kept[@]}"} "$1:$2:$3:$4")
+}
+
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "$remote_ref" ] || continue
   branch=""
@@ -33,7 +51,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     continue
   fi
   commit="$(git rev-parse --verify --quiet "$local_sha^{commit}" || true)"
-  case " $pushed " in *" $commit:"*) ;; *) [ -z "$commit" ] || pushed="$pushed $commit:$local_ref" ;; esac
+  [ "$branch" = dev/build ] || add_entry "$commit" "$remote_ref" "" "$local_ref"
   [ -n "$branch" ] || continue
 
   base="$remote_sha"
@@ -52,6 +70,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     refuse "PUSH-PROTECTED: this push rewrites the history of $branch on $remote (the remote commit ${base:0:12} is not part of what you push), at $remote_ref." \
       "Fix: git fetch $remote && git merge $remote/$branch, then push again. Never force-push $branch."
   fi
+  [ "$branch" != dev/build ] || add_entry "$commit" "$remote_ref" "$base" "$local_ref"
   if [ "$branch" != dev/build ] && git merge-base --is-ancestor "$local_sha" "refs/remotes/$remote/dev/build" 2>/dev/null; then
     continue
   fi
@@ -63,7 +82,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 done
 
-for entry in $pushed; do
-  printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy).\n' "${entry#*:}" "${entry:0:12}" >&2
-  "$runner" --commit "${entry%%:*}" || exit 1
+for entry in ${entries[@]+"${entries[@]}"}; do
+  IFS=: read -r commit target base local_ref <<<"$entry"
+  printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy).\n' "$local_ref" "${commit:0:12}" >&2
+  PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --commit "$commit" || exit 1
 done

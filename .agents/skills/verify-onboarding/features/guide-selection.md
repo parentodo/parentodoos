@@ -31,7 +31,7 @@ Preconditions:
 - **Cancel the preview.** Tap `onboarding-guide-preview-close`. The preview closes, `onboarding-guide-next` is still disabled, and the toggle value still reads not selected.
 - **Confirm the preview.** Tap the card again and tap `onboarding-guide-preview-confirm`. The toggle gains `isSelected`, `onboarding-guide-next` becomes enabled, and the summary changes to the plural selected string.
 - **Toggle from the toggle button.** Tap `onboarding-guide-toggle-us_ca_kindergarten_launch`. The selection clears, the summary returns to the zero-state string, and `onboarding-guide-next` disables again.
-- **Swipe defensively.** The existing drive swipes up before tapping the card, because the list can sit below the fold (`LoginOnboardingUITests.swift:57-59`).
+- **Swipe defensively.** The existing drive swipes up before tapping the card, because the list can sit below the fold (`LoginUITestBase.swift`, `completeOnboardingToHome()`).
 - **Proof.** With one Guide confirmed, continue to completion and read `firestore/todos.json` for the Todos the Guide created.
 
 ## Gotchas
