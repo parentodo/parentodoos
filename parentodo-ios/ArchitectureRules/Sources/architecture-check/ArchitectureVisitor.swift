@@ -14,6 +14,10 @@ import SwiftSyntax
 //   ConfirmationRules   confirmation requests and their closures
 //   DeclarationRules    annotations, return types, typed handles, deinit cleanup
 //   SourceHygieneRules  SwiftLint suppression comments
+//   AmbientTimeRules    device clock and calendar reads outside the clock seam
+//   SilentFailureRules  try? around codecs and awaits, raw error text, member bans
+//   ConcurrencyRules    isolation escape hatches
+//   ViewDriftRules      ViewModel instantiation, store writes, accessibility ids
 // =============================================================================
 
 final class ArchitectureVisitor: SyntaxVisitor {
@@ -21,8 +25,13 @@ final class ArchitectureVisitor: SyntaxVisitor {
 
     var violations: [Violation] { context.violations }
 
-    init(filePath: String, rules: [LayerRule], converter: SourceLocationConverter) {
-        self.context = TraversalContext(filePath: filePath, rules: rules, converter: converter)
+    init(filePath: String, relativePath: String, rules: [LayerRule], converter: SourceLocationConverter) {
+        self.context = TraversalContext(
+            filePath: filePath,
+            relativePath: relativePath,
+            rules: rules,
+            converter: converter
+        )
         super.init(viewMode: .sourceAccurate)
     }
 
@@ -33,6 +42,9 @@ final class ArchitectureVisitor: SyntaxVisitor {
 
     override func visit(_ node: ImportDeclSyntax) -> SyntaxVisitorContinueKind {
         LayerBoundaryRules.checkImport(node, context: context)
+        for case let .attribute(attribute) in node.attributes {
+            ConcurrencyRules.checkAttribute(attribute, context: context)
+        }
         return .skipChildren
     }
 
@@ -50,6 +62,13 @@ final class ArchitectureVisitor: SyntaxVisitor {
 
     override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
         LayerBoundaryRules.checkViewBody(node, context: context)
+        for binding in node.bindings {
+            AmbientTimeRules.checkDefault(
+                type: binding.typeAnnotation?.type,
+                value: binding.initializer?.value,
+                context: context
+            )
+        }
         DeclarationRules.checkUntypedStoredProperty(node, context: context)
         return .visitChildren
     }
@@ -64,7 +83,36 @@ final class ArchitectureVisitor: SyntaxVisitor {
         ConfirmationRules.endFunction(context: context)
     }
 
+    override func visit(_ node: FunctionParameterSyntax) -> SyntaxVisitorContinueKind {
+        AmbientTimeRules.checkDefault(type: node.type, value: node.defaultValue?.value, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {
+        AmbientTimeRules.checkMemberAccess(node, context: context)
+        SilentFailureRules.checkMemberReference(node, context: context)
+        ConcurrencyRules.checkMemberAccess(node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: TryExprSyntax) -> SyntaxVisitorContinueKind {
+        SilentFailureRules.checkTry(node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: AttributeSyntax) -> SyntaxVisitorContinueKind {
+        ConcurrencyRules.checkAttribute(node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: DeclModifierSyntax) -> SyntaxVisitorContinueKind {
+        ConcurrencyRules.checkModifier(node, context: context)
+        return .visitChildren
+    }
+
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        AmbientTimeRules.checkCall(node, context: context)
+        ViewDriftRules.checkCall(node, context: context)
         guard let calleeName = CallShapeRules.calleeName(of: node) else { return .visitChildren }
 
         ConfirmationRules.recordCall(calleeName, context: context)
@@ -92,6 +140,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
         ConfirmationRules.checkIntentAssignment(node, context: context)
         LayerBoundaryRules.checkSequenceDowncasts(node, context: context)
+        ViewDriftRules.checkAssignment(node, context: context)
         return .visitChildren
     }
 }
