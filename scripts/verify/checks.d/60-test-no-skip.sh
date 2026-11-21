@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Git-hook check contract: --staged (pre-commit) or --all (pre-push and CI). Exit 1 prints the problem and its fix.
+# TEST_NO_SKIP: see scripts/verify/check-test-no-skip.js. Git-hook check contract: --staged (pre-commit), --all (pre-push and CI).
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
-exec node scripts/verify/check-test-no-skip.js "$@"
+root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
+cd "$root"
+exec node "$root/scripts/verify/check-test-no-skip.js" "$@"
