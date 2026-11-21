@@ -15,7 +15,7 @@ function hookTree(t) {
   t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
   fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(tree, "scripts/build/git-hooks"), { recursive: true });
   fs.mkdirSync(path.join(tree, "scripts/review/lib"), { recursive: true });
-  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "lib/self-eligible.sh", "lib/covering-candidates.sh", "lib/report-rules.sh"]) {
+  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "lib/self-eligible.sh", "lib/covering-candidates.sh", "lib/report-rules.sh", "lib/direct-exempt.sh"]) {
     fs.copyFileSync(path.join(scriptsRoot, "review", file), path.join(tree, "scripts/review", file));
   }
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
