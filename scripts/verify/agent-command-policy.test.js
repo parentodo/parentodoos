@@ -410,3 +410,77 @@ test("reads the command after arch, fish, ksh, exec -a, coproc, watch and script
     assert.equal(idOf(command), id, command);
   }
 });
+
+// Review r4 should-fix 1: 93f49848 made heredoc bodies text, and with it these four went from DEPLOY-HUMAN-ONLY
+// (at 5120bdcb) to allowed: the substitution's output is the script that ssh, bash -c, eval or hc runs.
+test("a heredoc inside a substitution whose output a shell, eval, ssh or hc runs is commands (r4 should-fix 1)", () => {
+  const body = "$(cat <<'EOF'\nfirebase deploy\nEOF\n)";
+  for (const [command, id] of [
+    ["ssh mac \"" + body + "\"", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c \"" + body + "\"", "DEPLOY-HUMAN-ONLY"],
+    ["eval \"" + body + "\"", "DEPLOY-HUMAN-ONLY"],
+    ["hc run \"" + body + "\"", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c \"$(cat <<EOF\ngit push --no-verify\nEOF\n)\"", "GIT-HOOK-SKIP"],
+    ["hc exec --on imac zsh -lc \"" + body + "\"", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c " + body, "DEPLOY-HUMAN-ONLY"],
+    ["bash -c `cat <<'EOF'\nfirebase deploy\nEOF\n`", "DEPLOY-HUMAN-ONLY"],
+    ["\"" + body + "\"", "DEPLOY-HUMAN-ONLY"],
+    [body, "DEPLOY-HUMAN-ONLY"],
+  ]) {
+    assert.equal(idOf(command), id, command);
+  }
+});
+
+test("a here-string to a shell, ssh or hc is commands; to any other program it is text", () => {
+  for (const [command, id] of [
+    ["bash <<< \"firebase deploy\"", "DEPLOY-HUMAN-ONLY"],
+    ["bash -s <<< 'git push --no-verify'", "GIT-HOOK-SKIP"],
+    ["ssh mac <<<'firebase deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["cat <<< 'firebase deploy' | bash", "DEPLOY-HUMAN-ONLY"],
+    ["bash <<< \"$(cat <<'EOF'\nfirebase deploy\nEOF\n)\"", "DEPLOY-HUMAN-ONLY"],
+    ["cat <<< 'firebase deploy'", "allowed"],
+    ["git commit -F - <<< 'stop firebase deploy --no-verify'", "allowed"],
+    ["bash <<< 'cat > f <<X\nfirebase deploy\nX'", "allowed"],
+  ]) {
+    assert.equal(idOf(command), id, command);
+  }
+});
+
+test("a heredoc that only writes text stays allowed, also inside a substitution a shell runs", () => {
+  for (const command of [
+    "cat > notes.md <<'EOF'\nfirebase deploy\ngit push --no-verify\nEOF",
+    "tee notes.md <<'EOF'\nfirebase deploy\nEOF",
+    "cat <<'EOF' > notes.md\nbash -c \"firebase deploy\"\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nfix: stop firebase deploy and --no-verify\nEOF\n)\"",
+    "ssh mac \"$(cat <<'EOF'\ncat > f <<'X'\nfirebase deploy\nX\nEOF\n)\"",
+    "ssh mac 'cat > f <<EOF\nfirebase deploy\nEOF'",
+    "bash <<'EOF'\ncat > f <<'X'\nfirebase deploy\nX\nEOF",
+    "x=$(git rev-parse HEAD); echo $x",
+    "echo $((1 << 2))",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+// Review r4 incident: the reviewer wrote probe cases with cat > cases.txt <<'EOF', and the cases held EOF lines.
+// The shell ended the heredoc at the first one and ran the rest: a git push --no-verify and a full firebase deploy.
+test("a heredoc of probe cases with EOF lines in it is judged on what the shell runs (r4 incident)", () => {
+  const cases = [
+    "bash -s <<'EOF'", "git push --no-verify", "EOF",
+    "bash <<EOF", "firebase deploy", "EOF",
+    "git commit -am x && git push origin main",
+  ].join("\n");
+  assert.equal(idOf("cat > cases.txt <<'EOF'\n" + cases + "\nEOF"), "DEPLOY-HUMAN-ONLY", "the shell runs bash <<EOF firebase deploy");
+  assert.equal(idOf("cat > cases.txt <<'EOF'\nbash -s <<'EOF'\nfirebase deploy --only hosting\nEOF\ngit push --no-verify\nEOF"), "GIT-HOOK-SKIP");
+  assert.equal(idOf("cat > cases.txt <<'CASES'\n" + cases + "\nCASES"), "allowed", "a delimiter that is not in the body keeps it text");
+});
+
+// Review r4 nit 1: "--no-verify" is a value on a git command that runs no hooks.
+test("--no-verify as a value on a read-only git command is allowed; any other git word still refuses it", () => {
+  for (const command of ["git log --grep --no-verify", "git log --grep=--no-verify --oneline", "git grep -n -e --no-verify", "git show --stat HEAD -- --no-verify", "git diff --no-verify"]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+  for (const command of ["git ci --no-verify", "git commit --no-verify -m x", "git push --no-verify", "git merge --no-verify dev/build", "git -C wt rebase --no-verify dev/build"]) {
+    assert.equal(idOf(command), "GIT-HOOK-SKIP", command);
+  }
+});
