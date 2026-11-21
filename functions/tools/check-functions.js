@@ -18,7 +18,7 @@ const EMULATOR_SUITE = "scripts/verify/run-functions-emulator-suite.sh";
 const CAMEL_BASELINE = path.join(__dirname, "camel-case-write-keys-baseline.json");
 
 const KEYWORDS = new Set(("break case catch class const continue debugger default delete do else export extends finally for function if import in instanceof let new return super switch this throw try typeof var void while with yield async await of get set static null true false").split(" "));
-const GLOBALS = new Set(("require module exports __dirname __filename process console Buffer setTimeout clearTimeout setInterval clearInterval setImmediate clearImmediate queueMicrotask structuredClone fetch AbortSignal AbortController URL URLSearchParams TextEncoder TextDecoder globalThis Object Array String Number Boolean Symbol BigInt Math JSON Date RegExp Error TypeError RangeError SyntaxError ReferenceError EvalError URIError AggregateError Promise Map Set WeakMap WeakSet WeakRef FinalizationRegistry Reflect Proxy Intl Atomics SharedArrayBuffer ArrayBuffer DataView Uint8Array Uint16Array Uint32Array Int8Array Int16Array Int32Array Float32Array Float64Array BigInt64Array BigUint64Array parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent encodeURI decodeURI Infinity NaN undefined crypto performance escape unescape arguments eval Function Iterator").split(" "));
+const GLOBALS = new Set([...Object.getOwnPropertyNames(globalThis), ...("require module exports __dirname __filename process console Buffer setTimeout clearTimeout setInterval clearInterval setImmediate clearImmediate queueMicrotask structuredClone fetch AbortSignal AbortController URL URLSearchParams TextEncoder TextDecoder globalThis Object Array String Number Boolean Symbol BigInt Math JSON Date RegExp Error TypeError RangeError SyntaxError ReferenceError EvalError URIError AggregateError Promise Map Set WeakMap WeakSet WeakRef FinalizationRegistry Reflect Proxy Intl Atomics SharedArrayBuffer ArrayBuffer DataView Uint8Array Uint16Array Uint32Array Int8Array Int16Array Int32Array Float32Array Float64Array BigInt64Array BigUint64Array parseInt parseFloat isNaN isFinite encodeURIComponent decodeURIComponent encodeURI decodeURI Infinity NaN undefined crypto performance escape unescape arguments eval Function Iterator").split(" ")]);
 
 // Identifiers a file declares anywhere. File-wide, not scope-exact: it over-collects
 // (parameters, object keys inside patterns), so it can miss an undefined name but never
@@ -56,7 +56,7 @@ function declaredNames(tokens) {
         break;
       }
     }
-    if (t.value === "(") {
+    if (t.value === "(" && !/^(if|for|while|switch|with)$/.test(tokens[k - 1]?.value || "")) {
       const close = matchingClose(tokens, k);
       const after = tokens[close + 1];
       if (after && (after.value === "=>" || after.value === "{")) addPattern(k, close);
