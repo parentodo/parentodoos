@@ -108,7 +108,10 @@ struct OnboardingStateAdditionalTests {
     @Test("child profile draft validates required fields and date policy")
     func childProfileDraftValidation() {
         let referenceDate = Date(timeIntervalSince1970: 1_735_689_600)
-        let clock = AppClock(now: { referenceDate }, calendar: { Calendar.current })
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let fixedCalendar = utc
+        let clock = AppClock(now: { referenceDate }, calendar: { fixedCalendar })
         var draft = ChildProfileDraft()
         #expect(draft.validation(clock: clock) == .nameRequired)
 
