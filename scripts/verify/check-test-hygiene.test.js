@@ -1,0 +1,113 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const { scan, RULES, BASELINE } = require("./check-test-hygiene.js");
+const lib = require("./test-hygiene-lib.js");
+
+const S = "parentodo-ios/ParentodoTests/FooTests.swift";
+const rules = (findings) => findings.map((f) => f.rule + ":" + f.line);
+
+// Fixtures below are lines copied from the commits that introduced each mistake.
+
+test("TEST_TAUTOLOGY: the placeholder suite from before b422e161 is caught", () => {
+  const text = [
+    "import XCTest",
+    "final class ScheduleShiftPastTargetTests: XCTestCase {",
+    "    func test_retiredSortOrderWindowInvariantSuite() {",
+    '        XCTAssertTrue(true, "sortOrder is independent from windowStart per docs/data-model-decisions.md")',
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(rules(scan(S, text)), ["TEST_TAUTOLOGY:4"]);
+});
+
+test("TEST_NO_SLEEP: the 40 second Task.sleep added in 6b325f27 is caught", () => {
+  const text = "            group.addTask {\n                try await Task.sleep(nanoseconds: 40_000_000_000)\n            }";
+  assert.deepEqual(rules(scan(S, text)), ["TEST_NO_SLEEP:2"]);
+  assert.deepEqual(rules(scan(S, "Thread.sleep(forTimeInterval: 0.5)")), ["TEST_NO_SLEEP:1"]);
+  assert.deepEqual(rules(scan(S, "usleep(1000)")), ["TEST_NO_SLEEP:1"]);
+});
+
+test("TEST_WALL_CLOCK: the Calendar.current day math from a31b517d is caught", () => {
+  const text = "        let days = Calendar.current.dateComponents([.day], from: startDate, to: endDate).day ?? 0";
+  assert.deepEqual(rules(scan(S, text)), ["TEST_WALL_CLOCK:1"]);
+  assert.deepEqual(rules(scan(S, "let now = Date()")), ["TEST_WALL_CLOCK:1"]);
+  assert.deepEqual(rules(scan(S, "let tz = TimeZone.current")), ["TEST_WALL_CLOCK:1"]);
+});
+
+test("a fixed date, a comment, and a word like Date(timeIntervalSince1970:) pass", () => {
+  const text = [
+    "// Task.sleep is banned here, and Date() too",
+    "let d = Date(timeIntervalSince1970: 0)",
+    'let c = Calendar(identifier: .gregorian)',
+    "#expect(sum == 3)",
+  ].join("\n");
+  assert.deepEqual(scan(S, text), []);
+});
+
+test("JS: a fixed setTimeout wait is caught, a string fixture is not", () => {
+  const J = "functions/test/x.test.js";
+  assert.deepEqual(rules(scan(J, "    await new Promise((resolve) => setTimeout(resolve, 100));")), ["TEST_NO_SLEEP:1"]);
+  assert.deepEqual(scan("scripts/x.test.js", '"    await new Promise((resolve) => setTimeout(resolve, 50));",'), []);
+});
+
+test("JS: real clock is checked in functions/test only", () => {
+  assert.deepEqual(rules(scan("functions/test/x.test.js", "const now = new Date();")), ["TEST_WALL_CLOCK:1"]);
+  assert.deepEqual(scan("scripts/x.test.js", "const now = Date.now();"), []);
+});
+
+test("every rule names a fix and the tool that updates its baseline", () => {
+  for (const rule of Object.values(RULES)) {
+    assert.match(rule.fix, /\S{4,}/);
+    assert.equal(rule.tool, "check-test-hygiene.js");
+  }
+});
+
+test("every baseline entry has a count and a reason", () => {
+  assert.doesNotThrow(() => lib.loadBaseline(BASELINE));
+});
+
+test("a new sleep in a file that has none is blocked with file:line and a fix", () => {
+  const messages = lib.ratchet({
+    findings: scan(S, "func a() async throws {\n  try await Task.sleep(for: .milliseconds(100))\n}"),
+    scanned: [S],
+    rules: RULES,
+    baseline: {},
+    baselineName: "scripts/verify/test-hygiene-baseline.json",
+    mode: "staged",
+  });
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /^TEST_NO_SLEEP: .* at parentodo-ios\/ParentodoTests\/FooTests\.swift:2\. Fix: wait for the real event/);
+});
+
+test("--update-baseline lowers a count and never raises one", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hyg-"));
+  const file = path.join(dir, "b.json");
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ baseline: { TEST_NO_SLEEP: { "a.swift": { count: 3, reason: "r" }, "b.swift": { count: 1, reason: "r" }, "c.swift": { count: 2, reason: "r" } } } }),
+  );
+  lib.updateBaseline(file, [
+    { file: "a.swift", rule: "TEST_NO_SLEEP", line: 1 },
+    { file: "c.swift", rule: "TEST_NO_SLEEP", line: 1 },
+    { file: "c.swift", rule: "TEST_NO_SLEEP", line: 2 },
+    { file: "c.swift", rule: "TEST_NO_SLEEP", line: 3 },
+    { file: "new.swift", rule: "TEST_NO_SLEEP", line: 1 },
+  ]);
+  const out = JSON.parse(fs.readFileSync(file, "utf8")).baseline.TEST_NO_SLEEP;
+  assert.deepEqual(Object.keys(out).sort(), ["a.swift", "c.swift"]);
+  assert.equal(out["a.swift"].count, 1);
+  assert.equal(out["c.swift"].count, 2);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("today's tree passes with the committed baseline (--all) in under 5 seconds", () => {
+  const start = Date.now();
+  const run = spawnSync(process.execPath, [path.join(__dirname, "check-test-hygiene.js"), "--all"], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.ok(Date.now() - start < 5000);
+});
