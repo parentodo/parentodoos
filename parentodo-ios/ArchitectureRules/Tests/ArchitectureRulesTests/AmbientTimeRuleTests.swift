@@ -73,6 +73,24 @@ final class AmbientTimeRuleTests: XCTestCase {
         XCTAssertEqual(found.filter { $0.ruleID.hasPrefix("NO_") }.count, 0)
     }
 
+    // The NO_RAW_NOW and NO_AMBIENT_CALENDAR fix text sends Views here.
+    func testViewReadingTheEnvironmentClockAndPreviewWithFixedDateAreAccepted() throws {
+        let found = try violations(at: "Views/Main/TodoCompletionDateSheet.swift", """
+        struct TodoCompletionDateSheet: View {
+            @Environment(\\.appClock) private var clock
+            @State private var selected: Date?
+            var body: some View {
+                DatePicker("Done", selection: .constant(selected ?? clock.now()), in: ...clock.now())
+                    .accessibilityIdentifier("todo-completion-date")
+                    .environment(\\.calendar, clock.calendar())
+                    .onAppear { selected = clock.now() }
+            }
+        }
+        #Preview { TodoCompletionDateSheet(start: Date(timeIntervalSince1970: 1_767_225_600)) }
+        """)
+        XCTAssertTrue(found.isEmpty, "\(found.map(\.ruleID))")
+    }
+
     func testClockSeamFileMayReadTheDevice() throws {
         let found = try violations(at: "App/AppClock+Device.swift", """
         extension AppClock {
