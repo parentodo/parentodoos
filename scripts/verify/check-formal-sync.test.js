@@ -76,11 +76,25 @@ test("a covered file that was moved fails", () => {
   assert.match(checkAll(root)[0], /covers src\/planner\.js, which no longer exists/);
 });
 
-test("staged: a covered file without its coverage.txt fails, with it passes", () => {
-  const { root } = fixture();
+test("staged: a covered file without a moved sync line fails; following the Fix text passes in both modes", () => {
+  const { root, sync } = fixture();
   const cov = ".agents/skills/formal-demo/coverage.txt";
+  const covPath = path.join(root, cov);
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  g(root, "add", "src/planner.js");
   assert.match(checkStaged(root, ["src/planner.js"])[0], /not re-synced in this commit/);
+  // touching coverage.txt without moving the sync line is not a re-sync
+  fs.appendFileSync(covPath, "# touched\n");
+  g(root, "add", cov);
+  assert.match(checkStaged(root, ["src/planner.js", cov])[0], /not re-synced/);
+  // follow the Fix text: move the sync line to the parent commit, stage it with the covered change
+  const parent = g(root, "rev-parse", "--short", "HEAD");
+  assert.notEqual(parent, sync);
+  fs.writeFileSync(covPath, `sync ${parent}\nsrc/planner.js\n`);
+  g(root, "add", cov);
   assert.deepEqual(checkStaged(root, ["src/planner.js", cov]), []);
+  g(root, "commit", "-qm", "planner v2 with re-sync");
+  assert.deepEqual(checkAll(root), [], "the re-sync commit is not drift");
   assert.deepEqual(checkStaged(root, ["README.md"]), []);
 });
 
