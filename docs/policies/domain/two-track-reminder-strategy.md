@@ -309,7 +309,7 @@ briefing_alarm_times:
 확인되지 않았다. 30분 간격 조정과 요일 경계 검증도 구현 근거를 찾지 못했다. 따라서
 이 표의 제한은 현재 동작 보장이 아니라 구현 목표다.
 
-Custom Todo의 Track 2 분류는 `parentodo-ios/AGENTS.md`의 데이터 계약과 일치한다. `61b68d1` 변경에서 의도적으로 도입됐다. 원 설계의 unknown 기본 Track 1과 다르다. canonical 저장 데이터의 알 수 없는 `task_type` 문자열은 `TodoRepositoryMappingRepository`의 디코딩 검증 대상이다. 알 수 없는 문자열, 누락 값, 정상 Custom Todo를 동일한 입력으로 취급하지 않는다.
+Custom Todo의 Track 2 분류는 이 문서의 Track 판정 규칙(위 표와 데이터 계약 절)과 일치한다. `61b68d1` 변경에서 의도적으로 도입됐다. 원 설계의 unknown 기본 Track 1과 다르다. canonical 저장 데이터의 알 수 없는 `task_type` 문자열은 `TodoRepositoryMappingRepository`의 디코딩 검증 대상이다. 알 수 없는 문자열, 누락 값, 정상 Custom Todo를 동일한 입력으로 취급하지 않는다.
 
 `canPromote`는 Track 2에서 Track 1으로의 전환만 허용한다. 이는 함수의 허용 조건이며, 영구 승격 상태가 실제로 저장된다는 증거는 아니다.
 
