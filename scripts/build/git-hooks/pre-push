@@ -4,19 +4,25 @@
 #    gate that sees it. main and prod/build also take any commit that is already on the remote dev/build: it passed
 #    this gate when it got there, and their own history is older than the receipts. A delete or a history rewrite
 #    of those branches is refused.
-# 2. Every check in scripts/verify/checks.d on the whole checked-out tree.
+# 2. Every check in scripts/verify/checks.d on each pushed commit (run-checks.sh --commit), not on the checked-out files:
+#    "git push origin other-branch" checks other-branch, and an uncommitted edit changes nothing.
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
 remote="${1:-origin}"
 checker="$hooks_dir/../../review/check-review-receipts.sh"
+runner="$hooks_dir/../../verify/run-checks.sh"
+[ -x "$runner" ] || {
+  printf 'HOOKS: scripts/verify/run-checks.sh is missing or not executable, so this push cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git checkout dev/build -- scripts/verify/run-checks.sh && chmod +x scripts/verify/run-checks.sh\n' >&2
+  exit 1
+}
 
 refuse() {
   printf '%s\n' "$@" >&2
   exit 1
 }
 
-pushes=0
+pushed=""
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "$remote_ref" ] || continue
   branch=""
@@ -26,7 +32,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       "Fix: do not delete it. To remove your own branch run: git push $remote --delete <type>/<name>"
     continue
   fi
-  pushes=$((pushes + 1))
+  commit="$(git rev-parse --verify --quiet "$local_sha^{commit}" || true)"
+  case " $pushed " in *" $commit:"*) ;; *) [ -z "$commit" ] || pushed="$pushed $commit:$local_ref" ;; esac
   [ -n "$branch" ] || continue
 
   base="$remote_sha"
@@ -56,5 +63,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 done
 
-[ "$pushes" -gt 0 ] || exit 0
-exec "$hooks_dir/../../verify/run-checks.sh" --all
+for entry in $pushed; do
+  printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy).\n' "${entry#*:}" "${entry:0:12}" >&2
+  "$runner" --commit "${entry%%:*}" || exit 1
+done
