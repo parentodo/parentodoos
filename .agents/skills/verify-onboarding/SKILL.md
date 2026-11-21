@@ -78,7 +78,7 @@ xcodebuild test -project Parentodo.xcodeproj -scheme ParentodoUITests \
   -destination "platform=iOS Simulator,id=$PARENTODO_SIMULATOR_ID" \
   -derivedDataPath <checkout derived data> \
   -enableCodeCoverage NO -resultBundlePath /tmp/run.xcresult \
-  -only-testing:ParentodoUITests/LoginOnboardingUITests/testFullOnboarding \
+  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
   -parallel-testing-enabled NO CODE_SIGN_IDENTITY=-
 ```
 
