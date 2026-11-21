@@ -116,7 +116,7 @@ test("--staged reads the index, blocks a new skip, and the message names the fix
   assert.match(lines[0], /^TEST_NO_SKIP: .* at parentodo-ios\/ParentodoTests\/NewTests\.swift:2\. Fix: /);
 });
 
-test("ratchet: growth fails, equal passes, shrink asks to lower the number", () => {
+test("ratchet: growth fails, equal and shrink pass", () => {
   const rulesTable = { TEST_NO_SKIP: { what: "w", fix: "f", tool: "t.js" } };
   const run = (n, allowed) =>
     lib.ratchet({
@@ -129,6 +129,7 @@ test("ratchet: growth fails, equal passes, shrink asks to lower the number", () 
     });
   assert.equal(run(2, 2).length, 0);
   assert.match(run(3, 2)[0], /allows 2/);
-  assert.match(run(1, 2)[0], /lower the count to 1 in b\.json/);
+  assert.deepEqual(run(1, 2), []); // fix round 1: a pure decrease passes without editing the baseline
+  assert.deepEqual(run(0, 2), []); // a clean file with a stale entry passes too
   assert.match(run(1, 0)[0], /^TEST_NO_SKIP: w at a\.swift:1\./);
 });
