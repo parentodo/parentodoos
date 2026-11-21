@@ -1,0 +1,73 @@
+import XCTest
+@testable import architecture_check
+
+final class RatchetBaselineTests: XCTestCase {
+    private let sources = "/repo/Sources"
+    private let baselinePath = "/repo/scripts/verify/arch-ratchet-baseline.json"
+
+    private func site(_ file: String, _ ruleID: String = "NO_RAW_NOW", line: Int = 1) -> Violation {
+        Violation(file: "\(sources)/\(file)", line: line, column: 1, ruleID: ruleID, message: "m", fix: "f")
+    }
+
+    private func apply(_ json: String, _ found: [Violation]) throws -> [Violation] {
+        let baseline = try JSONDecoder().decode(RatchetBaseline.self, from: Data(json.utf8))
+        let checker = ArchitectureChecker(sourcesDir: sources)
+        return baseline.apply(
+            to: found,
+            relativePath: checker.relativePath(of:),
+            ratchetable: ["NO_RAW_NOW"],
+            baselinePath: baselinePath
+        )
+    }
+
+    private let oneEntry = #"{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 2, "reason": "old"}}}}"#
+
+    func testRecordedSitesPass() throws {
+        let result = try apply(oneEntry, [site("Models/A.swift", line: 1), site("Models/A.swift", line: 2)])
+        XCTAssertTrue(result.isEmpty)
+    }
+
+    func testOneMoreSiteFailsAndListsEverySite() throws {
+        let found = [1, 2, 3].map { site("Models/A.swift", line: $0) }
+        let result = try apply(oneEntry, found)
+        XCTAssertEqual(count("NO_RAW_NOW", in: result), 3)
+        XCTAssertEqual(count("ARCH_RATCHET_GREW", in: result), 1)
+    }
+
+    func testFewerSitesFailUntilTheCountIsLowered() throws {
+        let result = try apply(oneEntry, [site("Models/A.swift")])
+        let stale = result.filter { $0.ruleID == "ARCH_RATCHET_STALE" }
+        XCTAssertEqual(stale.count, 1)
+        XCTAssertTrue(stale[0].fix.contains("count to 1"), stale[0].fix)
+    }
+
+    func testNoSitesLeftAsksToDeleteTheEntry() throws {
+        let result = try apply(oneEntry, [])
+        XCTAssertTrue(result.first?.fix.contains("delete the entry") == true)
+    }
+
+    func testFileWithoutEntryFails() throws {
+        let result = try apply(oneEntry, [site("Models/A.swift"), site("Models/A.swift"), site("Models/B.swift")])
+        XCTAssertEqual(result.map(\.file), ["\(sources)/Models/B.swift"])
+    }
+
+    func testEntryNeedsAReason() throws {
+        let json = #"{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 1, "reason": " "}}}}"#
+        let result = try apply(json, [site("Models/A.swift")])
+        XCTAssertEqual(result.map(\.ruleID), ["ARCH_RATCHET_NO_REASON"])
+    }
+
+    func testHardRuleCannotBeBaselined() throws {
+        let json = #"{"rules": {"VIEW_NO_FIREBASE": {"Views/A.swift": {"count": 1, "reason": "x"}}}}"#
+        let result = try apply(json, [site("Views/A.swift", "VIEW_NO_FIREBASE")])
+        XCTAssertEqual(Set(result.map(\.ruleID)), ["VIEW_NO_FIREBASE", "ARCH_RATCHET_RULE_NOT_RATCHETED"])
+    }
+
+    func testCheckedInBaselineOnlyNamesRatchetedRules() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .appendingPathComponent("../../../../../scripts/verify/arch-ratchet-baseline.json")
+            .standardizedFileURL
+        let baseline = try RatchetBaseline.load(path: url.path)
+        XCTAssertTrue(Set(baseline.rules.keys).isSubset(of: LayerConfig.ratchetedRuleIDs))
+    }
+}
