@@ -1,5 +1,5 @@
 {
-  "comment": "Role pairs that must keep WCAG contrast in every mode a token defines. text needs 4.5:1, nontext needs 3:1. A pair that fails today is listed in token-contrast-baseline.json with its measured ratio; it may not get worse. Modes: light, dark, high (Increase Contrast, light appearance). Tokens with no dark value (surface.hero, fill.mutedWarm) are only checked in light and high.",
+  "comment": "Role pairs that must keep WCAG contrast in every mode a token defines. text needs 4.5:1, nontext needs 3:1. A pair that fails today is listed in token-contrast-baseline.json with its measured ratio; it may not get worse. Modes: light, dark, high (Increase Contrast, light appearance). A token with no dark value renders its light color in dark appearance, so those pairs are measured in dark too. Every ink.*, stroke.* and icon.* token must be a fg here or in exempt (with a reason), so a new token cannot dodge the check.",
   "text": [
     {
       "fg": [
@@ -7,7 +7,8 @@
         "ink.body",
         "ink.secondary",
         "ink.hero",
-        "ink.accent"
+        "ink.accent",
+        "ink.input"
       ],
       "bg": [
         "surface.page",
@@ -27,7 +28,8 @@
         "ink.body",
         "ink.secondary",
         "ink.hero",
-        "ink.accent"
+        "ink.accent",
+        "ink.input"
       ],
       "bg": [
         "surface.hero",
@@ -35,6 +37,7 @@
       ],
       "modes": [
         "light",
+        "dark",
         "high"
       ]
     },
@@ -72,7 +75,8 @@
         "stroke.focus",
         "stroke.selection",
         "stroke.checkOff",
-        "icon.primary"
+        "icon.primary",
+        "fill.toggleOff"
       ],
       "bg": [
         "surface.page"
@@ -104,6 +108,20 @@
         "high"
       ],
       "why": "a card or sheet surface that equals the page is invisible"
+    }
+  ],
+  "exempt": [
+    {
+      "token": "stroke.divider",
+      "reason": "decorative separator; WCAG 1.4.11 does not apply to purely decorative lines"
+    },
+    {
+      "token": "stroke.photo",
+      "reason": "outline drawn on photos, whose pixels no token pair can know"
+    },
+    {
+      "token": "ink.onPhoto",
+      "reason": "text drawn on photos, whose pixels no token pair can know"
     }
   ]
 }
