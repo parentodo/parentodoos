@@ -7,7 +7,7 @@
 # PostToolUse (Read): record such a read as this session's routing evidence.
 #
 # Escape hatch: PARENTODO_AXIOM_GATE=off skips the refusal for one session.
-# Mirrors .omo/extensions/axiom-routing-gate.ts so both harnesses enforce the same rule.
+# Mirrors the other harness extension (axiom-routing-gate.ts) so both harnesses enforce the same rule.
 
 set -uo pipefail
 
@@ -27,7 +27,7 @@ case "$file" in
   *) path="$cwd/$file" ;;
 esac
 
-state_root="$HOME/.omo/agent/state/axiom-routing"
+state_root="$HOME/.agent-harness/agent/state/axiom-routing"
 safe_session=$(printf '%s' "${session:-unknown}" | tr -c 'A-Za-z0-9._-' '_')
 marker="$state_root/claude-$safe_session.json"
 
