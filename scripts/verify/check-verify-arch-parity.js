@@ -50,7 +50,7 @@ function check(projectYml, verifyArch) {
     }
   }
 
-  const run = verifyArch.indexOf(".build/release/architecture-check");
+  const run = verifyArch.search(/release\/architecture-check"? Parentodo\/Sources/);
   const buildStep = verifyArch.search(/swift build[^\n]*--product architecture-check/);
   if (run >= 0 && (buildStep < 0 || buildStep > run)) {
     problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh runs the architecture checker without building it first, so an old binary can report old rules, at ${VERIFY_ARCH}:${lineOf(verifyArch, run)}. Fix: run "swift build -c release --package-path ArchitectureRules --product architecture-check" on the line before.`);
