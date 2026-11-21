@@ -21,6 +21,13 @@
 - `tools/generate-tokens.js`: `tokens/tokens.json`에서 `DSColor`/`DSFont`/`DSDimension`을 생성한다. 생성 파일을 손으로 고치지 않는다(preflight가 `--check`로 거부).
 - `verify/check-split-equivalence.js`: base에 있던 테스트 이름이 head에서 사라지면 실패한다(이름 기준, 파일 간 이동은 허용). 루트에서 실행한다.
 
+## 저장소 가드 (`verify/checks.d/`, 진입점은 `verify/run-checks.sh`)
+
+- 형식: `checks.d/<NN>-<이름>.sh`가 `--staged`(pre-commit, 스테이징된 파일) 또는 `--all`(pre-push·CI)로 실행된다. exit 1 = 위반이고 메시지는 `<ID>: <무엇이> at <file:line>. Fix: <고치는 법>.`이다. 경고는 없다. 목록: `FORMAL_SYNC`(40, `check-formal-sync.js`), 토큰 신선도·대비(41, `tools/generate-tokens.js --check`, `tools/check-token-contrast.js`), `GLOSSARY`(42, `check-glossary.js`), `FN_OTEL_PIN`·`EMULATOR_PORT_LITERAL`·`DISPLAY_NAME`·`FONT_REGISTERED`·`TOOL_WORDS`·`TEST_REFERENCE`(50, `check-repo-guards.js`).
+- 기존 위반은 래칫 baseline JSON(파일별 count + reason)이다: `verify/formal-sync-baseline.json`, `verify/glossary-baseline.json`, `tools/token-contrast-baseline.json`. 숫자는 줄어들 때만 바뀌고, 늘면 실패하며, 줄었는데 안 낮추면 실패한다. 인라인 억제는 없다. Apple·GitHub API 이름은 `check-glossary.js`의 `ALLOW`에 이유와 함께 적는다.
+- 공식 형식 모델(`.agents/skills/formal-*`)은 `coverage.txt`(`sync <sha>` + 덮는 파일)를 가진다. 덮는 파일이 sync 이후 바뀌면 `FORMAL_SYNC`가 실패한다. 고치는 법: `/maintain-formal-verification-skill` 후 sync 줄을 옮긴다.
+- Xcode Cloud: `parentodo-ios/ci_scripts/ci_pre_xcodebuild.sh`가 repo 체크, 스크립트 테스트, functions 테스트를 돌린다. 로컬 에이전트가 건너뛸 수 없는 유일한 벽이다.
+
 ## 리뷰 영수증 (`review/review-receipt.sh`)
 
 - 독립: `record --range <base>..<head> --reviewer <name> --verdict APPROVE|REQUEST_CHANGES --report <path> [--evidence <lane report>]`.
