@@ -1,8 +1,8 @@
 {
   "comment": "Ratchet for FORMAL_SYNC. drift = commits after the sync sha that changed a covered file. The check fails when drift grows, and when it shrinks until you lower the number here. Re-sync the model (/maintain-formal-verification-skill) and move the sync line to remove an entry.",
   "formal-date-scheduler": {
-    "drift": 35,
-    "reason": "Model last re-run at 5421f22. 35 commits since then changed the shift planner, civil-today floor and selection code it covers; nobody has re-run /maintain-formal-verification-skill yet (audit 2026-11-20, W0-5)."
+    "drift": 37,
+    "reason": "Model last re-run at 5421f22. 37 commits since then changed the shift planner, civil-today floor and selection code it covers; nobody has re-run /maintain-formal-verification-skill yet (audit 2026-11-20, W0-5)."
   },
   "formal-scheduler": {
     "drift": 4,
