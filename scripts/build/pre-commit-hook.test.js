@@ -56,7 +56,7 @@ function addWorktree(t, fixture, branch) {
   return { root: wt, git: (...args) => spawnSync("git", args, { cwd: wt, encoding: "utf8" }) };
 }
 
-test("a code commit on a lane branch in a worktree is allowed", (t) => {
+test("a code commit on a lane branch is allowed", (t) => {
   const lane = addWorktree(t, makeRepo(t), "cov-lane");
   const result = commitWithHook(lane, "src/app.sh", "echo hi\n");
   assert.equal(result.status, 0, result.stderr);
