@@ -50,6 +50,10 @@
         "count": 1,
         "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
       },
+      "parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift": {
+        "count": 2,
+        "reason": "compiled copy of the Example: lines in the .swiftlint.yml rule messages (swiftlint lane, 2026-11-21); the sleep is the text the rule message shows, never run as a wait"
+      },
       "parentodo-ios/ParentodoTests/RenderTests/FeltAdoptionTests.swift": {
         "count": 1,
         "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
@@ -137,6 +141,10 @@
       "functions/test/birth-date-correction.integration.test.js": {
         "count": 4,
         "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
+      },
+      "functions/test/check-functions.test.js": {
+        "count": 2,
+        "reason": "the clock reads are inside a source string that the planner-clock rule scans (functions lane, 2026-11-21); no real clock is read when the test runs"
       },
       "functions/test/dmv2-emulator.integration.test.js": {
         "count": 6,
