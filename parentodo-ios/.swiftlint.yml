@@ -347,7 +347,6 @@ custom_rules:
   view_timer_task:
     name: "Sleeping Task in a View"
     regex: 'Task\s*(\{|\()[^}]{0,200}Task\.sleep'
-    excluded_match_kinds: [comment, doccomment, string]
     message: |
       [LINT:VIEW_TIMER_TASK] A sleeping Task in a View outlives the view and is never cancelled.
       Fix: drive the delay from .task(id: <state>) { try? await Task.sleep(for: ...) } so SwiftUI
@@ -365,7 +364,6 @@ custom_rules:
   view_task_in_lifecycle:
     name: "Task inside onAppear or onChange"
     regex: '\.on(Appear|Disappear|Change)\b[^{\n]*\{(\s*[\w\s,]+\bin\b)?\s*Task\s*\{'
-    excluded_match_kinds: [comment, doccomment, string]
     message: |
       [LINT:VIEW_TASK_IN_LIFECYCLE] A Task started in onAppear or onChange is not cancelled.
       Fix: use .task { } or .task(id: value) { } instead.
