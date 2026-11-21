@@ -281,3 +281,14 @@ enum StatusPeriod: String, CaseIterable, Identifiable {
         }
     }
 }
+
+extension FamilyDataStore {
+    /// Home's alerts dismiss through these, so a View never writes store state.
+    func dismissMutationError() {
+        mutationError = nil
+    }
+
+    func dismissGuideUpgradeNotice() {
+        guideUpgradeNotice = nil
+    }
+}
