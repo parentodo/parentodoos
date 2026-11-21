@@ -47,6 +47,10 @@ function verdict(cwd, label, files, tree) {
     "If the gate ran on another Mac, run it there with --push and here run: git fetch origin 'refs/gates/*:refs/gates/*'.";
 }
 
+// The gate applies to a dev/build that carries it. A repo without this file (another project's hooks, the test
+// repos of the receipt checks) is not judged; a lane cannot opt out, because the file is read from HEAD (dev/build).
+const carriesGate = (cwd) => git(cwd, ["cat-file", "-e", "HEAD:scripts/verify/merge-gate.js"], true) !== null;
+
 // run-checks.sh judges a pushed commit in a detached snapshot, so a detached HEAD at the local dev/build tip is dev/build.
 function onIntegration(cwd) {
   const branch = git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true);
@@ -68,7 +72,7 @@ function stagedTree(cwd) {
 }
 
 function checkStaged(cwd) {
-  if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION) return [];
+  if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION || !carriesGate(cwd)) return [];
   // A clean "git merge" deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha> for each merged head.
   const mergeHead = git(cwd, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], true);
   const heads = mergeHead ? [mergeHead] : Object.keys(process.env).map((k) => /^GITHEAD_([0-9a-f]{40,64})$/.exec(k)).filter(Boolean).map((m) => m[1]);
@@ -82,7 +86,7 @@ function checkStaged(cwd) {
 // Each merge on the first-parent line is judged on its own tree. The other commits on that line (a fast-forward
 // landing of a lane, or direct commits) are judged together on the tree of HEAD.
 function checkPush(cwd) {
-  if (!onIntegration(cwd)) return [];
+  if (!onIntegration(cwd) || !carriesGate(cwd)) return [];
   const upstream = git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true);
   if (!upstream) return [];
   const line = (git(cwd, ["rev-list", "--reverse", "--first-parent", "--parents", upstream + "..HEAD"]) || "").split("\n").filter(Boolean).map((l) => l.split(" "));
