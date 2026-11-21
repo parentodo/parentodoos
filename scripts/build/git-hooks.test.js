@@ -106,7 +106,9 @@ function commitMsg(t, subject, prepare = () => {}) {
 }
 
 // Real subjects from dev/build that the dead .githooks/commit-msg never saw: 74ebc9a7 and f83bdd19.
-for (const subject of ["Fix guide creation and manual TestFlight deployment", "Test that verify-onboarding keeps its simulator booted on exit (red)", "fixup! Added a thing"]) {
+// "Merge branch ..." typed by hand on a plain commit: the hook skips real merges before this check runs, so the subject
+// only ever reaches the check on a commit that is not a merge.
+for (const subject of ["Fix guide creation and manual TestFlight deployment", "Test that verify-onboarding keeps its simulator booted on exit (red)", "fixup! Added a thing", "Merge branch 'lane' into dev/build"]) {
   test(`commit-msg refuses "${subject}" and shows the form to use`, (t) => {
     const result = commitMsg(t, subject);
     assert.equal(result.status, 1);
@@ -114,7 +116,7 @@ for (const subject of ["Fix guide creation and manual TestFlight deployment", "T
   });
 }
 
-for (const subject of ["fix(ios): keep the Todo row in place", "docs: update service overview", "build(lib): decide whether the unit pass may skip the render suites", 'Revert "fix(ios): keep the Todo row in place"', "Merge branch 'lane' into dev/build",
+for (const subject of ["fix(ios): keep the Todo row in place", "docs: update service overview", "build(lib): decide whether the unit pass may skip the render suites", 'Revert "fix(ios): keep the Todo row in place"',
   // git commit --fixup and --squash write these; the first review of the hook found them refused.
   "fixup! fix(ios): keep the Todo row in place", "squash! docs: update service overview"]) {
   test(`commit-msg accepts "${subject}"`, (t) => {
@@ -122,6 +124,29 @@ for (const subject of ["fix(ios): keep the Todo row in place", "docs: update ser
     assert.equal(result.status, 0, result.stderr);
   });
 }
+
+test("commit-msg names the scope rule when the scope has an uppercase letter or a slash", (t) => {
+  for (const subject of ["fix(iOS): keep the Todo row in place", "fix(dev/build): move the pin"]) {
+    const result = commitMsg(t, subject);
+    assert.equal(result.status, 1, subject);
+    assert.match(result.stderr, /when present it holds only lowercase letters, digits and dashes, like \(ios\) or \(fn-fp\)/);
+  }
+});
+
+test("git merge with its own Merge subject passes the armed commit-msg hook", (t) => {
+  const { wt, inWt } = armedRepo(t);
+  assert.equal(inWt("checkout", "-q", "-b", "topic").status, 0);
+  fs.writeFileSync(path.join(wt, "data/b.txt"), "clean\n");
+  inWt("add", "-A");
+  const topic = inWt("commit", "-q", "-m", "docs: b");
+  assert.equal(topic.status, 0, output(topic));
+  inWt("checkout", "-q", "lane");
+  // Only commit-msg is under test: without pre-merge-commit the receipt gate stays out of this merge.
+  fs.rmSync(path.join(wt, "scripts/build/git-hooks/pre-merge-commit"));
+  const merged = inWt("merge", "--no-ff", "--no-edit", "topic");
+  assert.equal(merged.status, 0, output(merged));
+  assert.match(inWt("log", "-1", "--format=%s").stdout, /^Merge branch 'topic' into lane/);
+});
 
 test("commit-msg leaves the message of a merge in progress alone, whatever its first line", (t) => {
   const result = commitMsg(t, "merge lane", ({ repo, git }) => {
@@ -383,7 +408,40 @@ test("the Xcode build arms the git hooks: project.yml runs install-git-hooks.sh 
   const first = phases.split(/\n      - name: /)[1];
   assert.match(first, /^"\[Hooks\] Arm git hooks"/);
   assert.match(first, /cd "\$\{SRCROOT\}\/\.\."\n\s+\/bin\/sh scripts\/build\/install-git-hooks\.sh --ensure\n/);
-  assert.match(first, /basedOnDependencyAnalysis: false/);
+  // Read the key from the parsed YAML: at 1156a385 it sat at the end of a comment line and a text match passed it.
+  const json = spawnSync("yq", ["-o=json", "eval", ".", path.join(scriptsRoot, "..", "parentodo-ios", "project.yml")], { encoding: "utf8" });
+  assert.equal(json.status, 0, json.stderr);
+  const arm = JSON.parse(json.stdout).targetTemplates.ParentodoApp.preBuildScripts.find((phase) => phase.name === "[Hooks] Arm git hooks");
+  assert.equal(arm.basedOnDependencyAnalysis, false);
+});
+
+// Review N1 (hooks-focus-r2): a clone where nobody builds the app stayed unarmed. The SessionStart hook in
+// .claude/settings.json arms it when an agent session starts; this runs that exact command in an unarmed clone.
+test("the Claude Code SessionStart hook arms an unarmed clone, is silent on an armed one, and fails loud", (t) => {
+  const settings = JSON.parse(fs.readFileSync(path.join(scriptsRoot, "..", ".claude", "settings.json"), "utf8"));
+  const entry = settings.hooks.SessionStart.find((e) => e.hooks.some((h) => /install-git-hooks\.sh --ensure/.test(h.command)));
+  assert.ok(entry, "no SessionStart hook runs install-git-hooks.sh --ensure");
+  assert.ok(entry.matcher === undefined || /\bstartup\b/.test(entry.matcher) && /\bresume\b/.test(entry.matcher), entry.matcher);
+  const command = entry.hooks.find((h) => /install-git-hooks/.test(h.command)).command;
+
+  const { repo, git } = repoWithRemote(t);
+  fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(repo, "scripts/build/git-hooks"), { recursive: true });
+  for (const file of ["install-git-hooks.sh", "build/install-git-hooks.sh"]) fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
+  git("config", "--unset", "core.hooksPath");
+  const hook = () => spawnSync("sh", ["-c", command], { cwd: repo, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: repo } });
+
+  const armed = hook();
+  assert.equal(armed.status, 0, output(armed));
+  assert.equal(git("config", "core.hooksPath").stdout.trim(), "scripts/build/git-hooks");
+  const again = hook();
+  assert.equal(again.status, 0);
+  assert.equal(output(again), "");
+
+  git("config", "--unset", "core.hooksPath");
+  fs.rmSync(path.join(repo, "scripts/build/git-hooks/pre-push"));
+  const broken = hook();
+  assert.equal(broken.status, 2, "exit 2 makes Claude Code show the error to the user");
+  assert.match(broken.stderr, /\[HOOKS\]/);
 });
 
 // Review probe B6, second half: nothing armed a fresh clone. The Xcode build phase and the SessionStart hook call this.
