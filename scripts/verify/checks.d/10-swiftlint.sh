@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
+# --warm (make setup) lints every tracked file once so SwiftLint's own result cache is filled; it never fails on a finding.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
@@ -7,19 +8,23 @@ paths=('parentodo-ios/Parentodo/Sources/*.swift')
 # The list goes through a variable so that a git failure stops the check instead of reading as "no files".
 case "${1:-}" in
   --staged) list="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=d -- "${paths[@]}")" ;;
-  --all) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
-  *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
+  --all|--warm) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
+  *) echo "usage: 10-swiftlint.sh --staged|--all|--warm" >&2; exit 2 ;;
 esac
 [ -n "$list" ] || exit 0
 files=()
 while IFS= read -r f; do files+=("${f#parentodo-ios/}"); done <<<"$list"
 
 if ! command -v swiftlint >/dev/null 2>&1; then
-  echo "SWIFTLINT: the swiftlint tool is not installed, so ${#files[@]} Swift file(s) cannot be checked, at parentodo-ios/.swiftlint.yml:1. Fix: brew install swiftlint"
+  echo "SWIFTLINT: the swiftlint tool is not installed, so ${#files[@]} Swift file(s) cannot be checked, at parentodo-ios/.swiftlint.yml:1. Fix: brew install swiftlint, or run: make setup INSTALL=1"
   exit 1
 fi
 
 cd parentodo-ios
+if [ "${1:-}" = --warm ]; then
+  swiftlint lint --config .swiftlint.yml --strict --quiet --force-exclude -- "${files[@]}" >/dev/null 2>&1 || true
+  exit 0
+fi
 status=0
 output="$(swiftlint lint --config .swiftlint.yml --strict --quiet --force-exclude -- "${files[@]}" 2>&1)" || status=$?
 [ "$status" -ne 0 ] || exit 0
