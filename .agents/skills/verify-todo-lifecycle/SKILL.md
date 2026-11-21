@@ -1,12 +1,12 @@
 ---
 name: verify-todo-lifecycle
-description: "Drive the Parentodo daily Todo loop on a simulator and prove it against the emulator's Firestore: open a Guide Todo, complete it, assert the server transition and an acknowledged operation, undo, and assert the Todo returns to pending. Use before calling Todo completion, undo, or the Home pending list verified, when reproducing a lifecycle defect, or for /skill:verify-todo-lifecycle."
+description: "Drive the Parentodo daily Todo loop on a simulator and prove it against the emulator's Firestore: open a Guide Todo, complete it, and assert the server recorded it as done. Undo has no UI test today. Use before calling Todo completion or the Home pending list verified, when reproducing a lifecycle defect, or for /skill:verify-todo-lifecycle."
 user-invocable: true
 ---
 
 # Verify the Todo lifecycle
 
-The parent-facing promise this check guards has two halves. Completing a Todo records it. Undo puts it back.
+The parent-facing promise this check guards has two halves. Completing a Todo records it. Undo puts it back. Only the first half has a drive today: `UserFlowUITests` completes a Todo and never taps Undo, because 464e54c0 deleted the undo suite. Report undo as not covered.
 
 The tap sequence is not proof. Completion is a queued operation drained by the client-side status transition in `TodoRepositoryClientLifecycle.swift`, so the row can leave the list while the document never changes. The custom-Todo defect on 2026-11-07 had that shape, which is why this run reads the document, not only the screen.
 
@@ -38,15 +38,15 @@ Exit 0 means drivable, exit 2 prints each refusal with its reason. The checks ar
 
 ## Drive
 
-The harness is `ParentodoUITests/TodoLifecycleUITests.swift`, on the same base class as the onboarding drive.
+The harness is `parentodo-ios/ParentodoUITests/UserFlowUITests.swift`, on the same base class as the onboarding drive.
 
 ```bash
-xcodebuild test -project Parentodo.xcodeproj -scheme ParentodoUITests \
+~/.local/bin/buildslot scripts/build/xcodebuild-test.sh \
   -destination "platform=iOS Simulator,id=$PARENTODO_SIMULATOR_ID" \
   -derivedDataPath <checkout derived data> \
   -enableCodeCoverage NO -resultBundlePath /tmp/run.xcresult \
   -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
-  -parallel-testing-enabled NO CODE_SIGN_IDENTITY=-
+  -parallel-testing-enabled NO -- CODE_SIGN_IDENTITY=-
 ```
 
 Stable handles, in tap order.
@@ -72,8 +72,8 @@ Default location is `/tmp/parentodo-todo-lifecycle-verify/<UTC timestamp>/`. Ove
 | `summary.txt` | verdict, test counts, simulator, commit, ports, run time |
 | `test-summary.json` | `totalTestCount`, `failedTests` from the xcresult |
 | `xcodebuild.log` | each `Test Case ... passed` line |
-| `attachments/` | `lifecycle-*` screenshots plus the two document dumps, `todo-document-done` and `todo-document-pending-after-undo` |
-| `firestore/todos.json` | the final documents, after the undo, which the helper re-checks |
+| `attachments/` | the screenshots `UserFlowUITests` captures |
+| `firestore/todos.json` | the final documents, which the helper re-checks for at least one `done` Todo |
 | `onboarding.mp4` | the drive from app launch to the restored row; the inherited launcher names it `onboarding.mp4` |
 | `run.xcresult` | the raw bundle |
 
@@ -117,7 +117,7 @@ The app's important features are split across five project-local checks. Pick by
 | Important feature | Check | What it proves |
 |---|---|---|
 | Onboarding: login, invite prompt, child profile, Guide selection, Home | `verify-onboarding` | The journey plus the family, member, and Guide Todo documents |
-| Todo complete, undo, Home pending list | this skill | The server transition both ways and an acknowledged operation |
+| Todo complete, Home pending list | this skill | The server records the completion (undo is not covered) |
 | Custom Todo creation and delete against a deployed project | `verify-custom-todo` | Resolver receipt, pinned intent, no orphan receipt, no permission write failure |
 | Notification scheduling and reschedule ordering | `formal-scheduler` | TLA+ invariants over every interleaving of the coordinator |
 | Fuzzy date windows for Guide items | `formal-date-scheduler` | TLA+ bounds and precision for the resolver |
@@ -140,7 +140,7 @@ A change that touches more than one row runs more than one check. None of them s
 
 ## Coverage record
 
-- `parentodo-ios/ParentodoUITests/TodoLifecycleUITests.swift` drives the journey.
+- `parentodo-ios/ParentodoUITests/UserFlowUITests.swift` drives the journey (completion only; no undo).
 - `parentodo-ios/Parentodo/Sources/Views/Main/HomeView.swift` owns the completion sheet and undo toast.
 - `parentodo-ios/Parentodo/Sources/Views/Main/TodoCompletionDateSheet.swift` owns the date confirm.
 - `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift` owns the optimistic state.

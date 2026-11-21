@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 1. A merge in progress: the review receipt gate (a plain "git commit" must not conclude a refused merge).
+# 1. A merge in progress: MERGE-GATE and the review receipt gate (a plain "git commit" must not conclude a refused merge).
 # 2. The main copy of the repo and the protected branches take reviewed merges only. A direct commit there may
 #    touch docs or tests (the same rule as "review-receipt.sh direct-exempt"); other work goes to a worktree.
 # 3. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
@@ -14,6 +14,8 @@ runner="$hooks_dir/../../verify/run-checks.sh"
 }
 
 if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+  command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
+  node "$hooks_dir/../../verify/merge-gate.js" --staged
   bash "$receipt" verify-merge
   exec bash "$receipt" verify-report
 fi

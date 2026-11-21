@@ -1,0 +1,29 @@
+{
+  "_comment": "Files allowed to keep raw xcodebuild calls, with why each is not on a scripts/build wrapper yet. check-raw-xcodebuild.js fails when a count grows, and when it shrinks (lower the number). Do not add entries to pass the check: call the wrapper.",
+  "files": {
+    ".agents/skills/verify-onboarding/scripts/verify-onboarding.sh": {
+      "count": 1,
+      "reason": "Holds the UI lock across screen recording and the test run; xcodebuild-test.sh takes the same per-simulator lock again and would refuse. Moving needs a lock hand-off, and ui-test-lock.test.js pins the lock in this script."
+    },
+    ".vscode/tasks.json": {
+      "count": 2,
+      "reason": "VS Code build and run tasks for a human editor session; not run by agents. Owned outside the agentguard lane."
+    },
+    "scripts/dev/local-dev.sh": {
+      "count": 1,
+      "reason": "Simulator dev build for the local-dev skill; owned by the dev scripts, not by the agentguard lane."
+    },
+    "scripts/release/figma-compare.sh": {
+      "count": 1,
+      "reason": "Builds the app when no build exists for Figma screenshot comparison; owned by the design capture flow."
+    },
+    "scripts/release/release-verify.sh": {
+      "count": 1,
+      "reason": "The app_build release gate passes a generic iOS device build to run-release-verification.rb, which records the exact argv in the receipt; the gate owner must move it with the receipt format."
+    },
+    "scripts/tools/validate-ios-simulator-results.js": {
+      "count": 1,
+      "reason": "Ouroboros validation tool that records the exact xcodebuild command it ran; owned by the data-model validation tooling."
+    }
+  }
+}

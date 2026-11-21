@@ -1,8 +1,32 @@
 #!/bin/bash
 # Manual dev Firebase and TestFlight deployment.
 # Builds and uploads the app after local-build verification has completed separately.
+#
+#   tf-deploy.sh                  dev Functions, parentodo-dev Rules, then the dev TestFlight app
+#   tf-deploy.sh --app-only       only the dev TestFlight app (a TestFlight-only order)
+#   tf-deploy.sh --backend-only   only dev Functions and parentodo-dev Rules
+#   tf-deploy.sh --dry-run        check branch, tree and release gate, print the plan, deploy nothing
+#
+# Production (the release lane, parentodo-prod, hosting, deletions) is never deployed from here.
 
 set -euo pipefail
+
+RUN_BACKEND=true
+RUN_APP=true
+DRY_RUN=false
+for arg in "$@"; do
+  case "$arg" in
+    --app-only) RUN_BACKEND=false ;;
+    --backend-only) RUN_APP=false ;;
+    --dry-run) DRY_RUN=true ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) echo "[tf-deploy] ERROR: unknown option '$arg'. Fix: use --app-only, --backend-only or --dry-run (see --help)." >&2; exit 2 ;;
+  esac
+done
+if [ "$RUN_BACKEND" = false ] && [ "$RUN_APP" = false ]; then
+  echo "[tf-deploy] ERROR: --app-only and --backend-only together deploy nothing. Fix: pass one of them, or neither for both." >&2
+  exit 2
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -14,6 +38,10 @@ LOG_PREFIX="[tf-deploy]"
 
 log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 fail() { echo "$LOG_PREFIX ERROR: $1" >&2; exit 1; }
+if [ "$DRY_RUN" = true ]; then
+  firebase() { log "dry-run: would run firebase $*"; }
+  bundle() { log "dry-run: would run bundle $*"; }
+fi
 validate_release_gate() {
   /usr/bin/ruby -I "$IOS_DIR/fastlane" -r family_create_release_checkpoint \
     -e 'FamilyCreateReleaseCheckpoint.validate_entry!(repo_root: Dir.pwd, env: ENV)'
@@ -41,6 +69,10 @@ fi
 if [ "$(release_gate_sha "${RELEASE_EVIDENCE_DIR:-}" || true)" = "$EXPECTED_RELEASE_SHA" ]; then
   log "Reusing the release receipts at $RELEASE_EVIDENCE_DIR"
 else
+  if [ "$DRY_RUN" = true ]; then
+    log "dry-run: no release receipts for $EXPECTED_RELEASE_SHA; a real run starts release-verify.sh first. Nothing was deployed."
+    exit 0
+  fi
   log "No release receipts for $EXPECTED_RELEASE_SHA; creating them first."
   "$SCRIPT_DIR/release-verify.sh"
   RELEASE_EVIDENCE_DIR="$(cat "$LATEST_EVIDENCE_FILE")"
@@ -50,6 +82,9 @@ export RELEASE_EVIDENCE_DIR EXPECTED_RELEASE_SHA
 validate_release_gate
 log "Using the separately verified dev/build commit: $(git rev-parse HEAD)"
 
+log "Plan: backend=$RUN_BACKEND app=$RUN_APP dry_run=$DRY_RUN"
+
+if [ "$RUN_BACKEND" = true ]; then
 validate_release_gate
 log "Deploying Cloud Functions..."
 firebase deploy --only functions --project "$PROJECT_ID" --non-interactive
@@ -57,7 +92,9 @@ firebase deploy --only functions --project "$PROJECT_ID" --non-interactive
 validate_release_gate
 log "Deploying parentodo-dev Firestore Rules..."
 firebase deploy --only firestore:parentodo-dev --project "$PROJECT_ID" --non-interactive
+fi
 
+if [ "$RUN_APP" = true ]; then
 validate_release_gate
 log "Building and uploading the dev app to TestFlight..."
 (
@@ -68,6 +105,12 @@ log "Building and uploading the dev app to TestFlight..."
   cp Gemfile Gemfile.lock "$BUNDLE_DIR/"
   BUNDLE_GEMFILE="$BUNDLE_DIR/Gemfile" LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 bundle exec fastlane dev skip_tests:true
 )
+fi
+
+if [ "$DRY_RUN" = true ]; then
+  log "dry-run: the release gate is valid for $EXPECTED_RELEASE_SHA. Nothing was deployed."
+  exit 0
+fi
 
 log "Pruning inactive worktree DerivedData older than ${DERIVED_DATA_CLEANUP_HOURS}h..."
 "$SCRIPT_DIR/../build/clean-derived-data.sh" --worktrees "$DERIVED_DATA_CLEANUP_HOURS" --force
