@@ -45,20 +45,26 @@ if ! command -v node >/dev/null 2>&1; then
   echo "PROJECT-YML: node is not installed, so the [Hooks] Arm git hooks phase cannot be read, at $yml:1. Fix: brew install node"
   exit 1
 fi
-arm="$("${json[@]}" | node -e '
+if ! arm="$("${json[@]}" | node -e '
   const doc = JSON.parse(require("fs").readFileSync(0, "utf8")) || {};
   const phases = [...Object.values(doc.targets || {}), ...Object.values(doc.targetTemplates || {})].flatMap((t) => [...((t && t.preBuildScripts) || []), ...((t && t.postBuildScripts) || [])]);
   const arm = phases.filter((p) => p && p.name === "[Hooks] Arm git hooks");
   console.log(arm.length === 0 ? "missing" : arm.every((p) => p.basedOnDependencyAnalysis === false) ? "ok" : "analysis");
-')"
+')"; then
+  echo "PROJECT-YML: the build phase \"[Hooks] Arm git hooks\" could not be read, because ${json[0]} (YAML to JSON) or node failed with the error above, at $yml:1. Fix: run \"${json[0]} --version\" and \"node --version\" in Terminal and reinstall the one that fails (brew reinstall ${json[0]} or brew reinstall node)."
+  exit 1
+fi
 line="$(grep -n 'name: "\[Hooks\] Arm git hooks"' "$yml" | head -n 1 | cut -d: -f1 || true)"
 case "$arm" in
   ok) ;;
   missing)
     echo "PROJECT-YML: no target has the build phase \"[Hooks] Arm git hooks\", so a fresh clone that only builds the app runs no git hook, at $yml:1. Fix: restore that phase as the first preBuildScripts entry of the app target template (git show dev/build:$yml)."
     status=1 ;;
-  *)
+  analysis)
     echo "PROJECT-YML: the build phase \"[Hooks] Arm git hooks\" does not set basedOnDependencyAnalysis: false (a key at the end of a comment line is part of the comment), at $yml:${line:-1}. Fix: put basedOnDependencyAnalysis: false on its own line under that phase, indented like its script: key."
+    status=1 ;;
+  *)
+    echo "PROJECT-YML: reading the build phase \"[Hooks] Arm git hooks\" gave \"$arm\", not a known result, at $yml:1. Fix: run \"bash scripts/verify/checks.d/12-project-yml.sh --all\" in Terminal and repair the node script in that check."
     status=1 ;;
 esac
 exit "$status"
