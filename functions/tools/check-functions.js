@@ -74,7 +74,7 @@ function classBodyIndexes(tokens) {
   let pendingClass = false;
   for (let k = 0; k < tokens.length; k++) {
     const t = tokens[k];
-    if (t.type === "id" && t.value === "class") pendingClass = true;
+    if (t.type === "id" && t.value === "class" && ![".", "?."].includes(tokens[k - 1]?.value) && tokens[k + 1]?.value !== ":") pendingClass = true;
     else if (t.type === "punc" && t.value === "{") { kinds.push(pendingClass ? "class" : "other"); pendingClass = false; continue; }
     else if (t.type === "punc" && t.value === "}") { kinds.pop(); continue; }
     if (kinds[kinds.length - 1] === "class") direct.add(k);
@@ -96,7 +96,7 @@ function undefinedNames(rel, source) {
     if (before && (before.value === "break" || before.value === "continue")) continue; // a label use
     const next = tokens[k + 1];
     if (!next || next.value === ":" || next.value === "=>") continue;
-    if (inClassBody.has(k) && [";", "=", "}"].includes(next.value)) continue; // a class field
+    if (inClassBody.has(k) && [";", "=", "}"].includes(next.value) && [undefined, "{", ";", "}", "static"].includes(before?.value)) continue; // a class field name, not a value in its initializer
     if (next.value === "(") {
       const close = matchingClose(tokens, k + 1);
       if (tokens[close + 1]?.value === "{") continue; // a method definition, not a call
