@@ -341,3 +341,27 @@ test("a dev/build push with no upstream and no origin dev/build ref fails closed
   const [violation] = checkPush(repo);
   assert.match(violation || "", /^MERGE-GATE: .* at scripts\/verify\/merge-gate\.js:1\. Fix: git fetch origin, then push again\.$/);
 });
+
+// review r3 finding 3: a lane of docs commits whose "merge dev/build into lane" commit also edits code. The merge
+// pulls only remote commits, so no per-merge verdict ran, and the edit made inside the merge was never judged.
+test("judges code edited inside a pull-only merge commit on a docs-only lane (review r3 finding 3)", () => {
+  const repo = repoWithLane(["docs/plans/x.md"]);
+  put(repo, "functions/src/index.js", "remote\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "remote logic, already gated");
+  git(repo, "push", "-q", "--no-verify", "origin", "dev/build");
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "dev/build");
+  const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge dev/build into lane");
+  assert.deepEqual(checkPush(repo, env), [], "a clean pull of dev/build into a docs lane needs no gate");
+  git(repo, "reset", "-q", "--hard", "HEAD^");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "dev/build");
+  put(repo, "functions/src/index.js", "edited inside the merge\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge dev/build into lane");
+  const [violation] = checkPush(repo, env);
+  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*edits made inside a merge commit.* \(functions\/src\/index\.js\).* Fix: .*run-merge-gate\.sh/);
+  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  assert.deepEqual(checkPush(repo, env), []);
+});
