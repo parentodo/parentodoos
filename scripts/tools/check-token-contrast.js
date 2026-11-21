@@ -55,9 +55,24 @@ function measure(tokens, pairs) {
   return { rows, same };
 }
 
+function uncovered(tokens, pairs) {
+  const covered = new Set([...(pairs.text || []), ...(pairs.nontext || [])].flatMap((g) => g.fg));
+  for (const e of pairs.exempt || []) covered.add(e.token);
+  return tokens.color
+    .flat()
+    .filter((e) => e.alias === undefined && /^(ink|stroke|icon)\./.test(e.token) && !covered.has(e.token))
+    .map((e) => e.token);
+}
+
 function evaluate(tokens, pairs, baseline = {}) {
   const { rows, same } = measure(tokens, pairs);
   const problems = [];
+  for (const token of uncovered(tokens, pairs)) {
+    problems.push(`TOKEN_CONTRAST: ${token} is in no contrast pair at ${PAIRS_REL}. Fix: add it as a fg in token-contrast-pairs.json (text or nontext), or list it under exempt with a reason`);
+  }
+  for (const e of pairs.exempt || []) {
+    if (!(typeof e.reason === "string" && e.reason.trim())) problems.push(`TOKEN_CONTRAST: exempt token ${e.token} needs a reason at ${PAIRS_REL}`);
+  }
   const fix = `Fix: change one of the two colors in ${TOKENS_REL}, then run: node scripts/tools/generate-tokens.js`;
   const known = baseline.contrast || {};
   const seen = new Set();
@@ -100,4 +115,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { main, evaluate, measure, ratio };
+module.exports = { main, evaluate, uncovered, measure, ratio };
