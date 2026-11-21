@@ -43,13 +43,13 @@ test("allows the wrappers and read-only xcodebuild queries", () => {
   }
 });
 
-test("refuses the piped index-delete answer from lane C (mine-omo-1, 04:08:28)", () => {
+test("refuses the piped index-delete answer from lane C (imported session 1, 04:08:28)", () => {
   const verdict = refused("printf 'n\\n' | firebase deploy --only firestore:parentodo-dev --project parentodo-4e4c6");
   assert.equal(verdict.id, "DEPLOY-PROMPT-ANSWERED");
   assert.match(verdict.message, /your own terminal/);
 });
 
-test("routes the functions-otel raw deploy (mine-omo-wt S-2) to tf-deploy.sh", () => {
+test("routes the functions-otel raw deploy (imported worktree session S-2) to tf-deploy.sh", () => {
   const verdict = refused("firebase deploy --only functions:transitionTodoStatus --project parentodo-4e4c6");
   assert.equal(verdict.id, "DEPLOY-USE-WRAPPER");
   assert.match(verdict.message, /tf-deploy\.sh --backend-only/);
