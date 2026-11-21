@@ -42,8 +42,9 @@ if [ ! -d "$root/functions/node_modules" ]; then
       echo "FUNCTIONS:NODE_MODULES_MISSING: npm ci could not install the functions dependencies (its last lines are above) at functions/package-lock.json:1. Fix: connect to the network, then run the same git command again." >&2
       exit 1
     fi
-    # Two runs can install at once; the first one to finish stays.
-    mv "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
+    # Two runs can install at once; the first one to finish stays. A rename fails when the target exists, where mv
+    # would move the second copy inside the first.
+    node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
   fi
   ln -s "$cache/node_modules" "$root/functions/node_modules"
 fi
