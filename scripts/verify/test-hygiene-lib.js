@@ -148,6 +148,8 @@ function loadBaseline(file) {
 }
 
 // findings: [{file, rule, line}]. rules: {RULE: {what, fix, tool}}. Returns message strings.
+// Only growth fails. A count that shrank, or an entry whose file is clean now, passes without editing the
+// baseline, so a test-only fix never needs a policy-file change. `--update-baseline` lowers numbers on demand.
 function ratchet({ findings, scanned, rules, baseline, baselineName, mode }) {
   const messages = [];
   const byKey = new Map();
@@ -156,7 +158,6 @@ function ratchet({ findings, scanned, rules, baseline, baselineName, mode }) {
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(f.line);
   }
-  const scannedSet = new Set(scanned);
   for (const [key, lines] of [...byKey.entries()].sort()) {
     const [rule, file] = key.split("\x00");
     const allowed = ((baseline[rule] || {})[file] || {}).count || 0;
@@ -164,21 +165,6 @@ function ratchet({ findings, scanned, rules, baseline, baselineName, mode }) {
       const where = lines.slice(0, 5).map((l) => file + ":" + l).join(", ");
       const grew = allowed ? " This file has " + lines.length + " but the baseline allows " + allowed + "." : "";
       messages.push(rule + ": " + rules[rule].what + " at " + where + "." + grew + " Fix: " + rules[rule].fix);
-    } else if (lines.length < allowed) {
-      messages.push(
-        rule + ": " + file + " now has " + lines.length + " of these but " + baselineName + " still allows " + allowed +
-          ". Fix: lower the count to " + lines.length + " in " + baselineName + " (or run node scripts/verify/" + rules[rule].tool +
-          " --update-baseline) so the old number cannot come back.",
-      );
-    }
-  }
-  for (const [rule, files] of Object.entries(baseline)) {
-    for (const [file, entry] of Object.entries(files)) {
-      const inScope = mode === "all" || scannedSet.has(file);
-      if (!inScope || byKey.has(rule + "\x00" + file)) continue;
-      messages.push(
-        rule + ": " + baselineName + " lists " + file + " with " + entry.count + " but the file has none now. Fix: delete that entry from " + baselineName + ".",
-      );
     }
   }
   return messages;
