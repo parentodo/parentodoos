@@ -20,28 +20,14 @@
 
 ## Project Structure
 
-모노레포: `docs/` (기획), `scripts/` (도메인별 CI/검증 — `build/`, `verify/`, `review/`, `dev/`, `release/`, `tools/`), `parentodo-ios/` (iOS), `parentodo-web/` (Web), `functions/` (Firebase Functions)
-
-### 하위 AGENTS.md
-
-더 좁은 범위의 규칙이 있으면 해당 파일을 우선한다.
-
-| 경로 | 범위 |
-|------|------|
-| `docs/AGENTS.md` | 문서/Obsidian 지식 베이스 |
-| `scripts/AGENTS.md` | 루트 운영·검증 스크립트 |
-| `functions/AGENTS.md` | Firebase Cloud Functions |
-| `parentodo-ios/AGENTS.md` | iOS 프로젝트 전체 |
-| `parentodo-ios/Parentodo/Sources/AGENTS.md` | iOS 앱 소스 레이어 |
-| `parentodo-ios/ParentodoTests/AGENTS.md` | iOS unit/integration/render tests |
-| `parentodo-web/AGENTS.md` | Firebase Hosting 정적 웹 |
+모노레포: `docs/` (기획), `scripts/` (CI/검증), `parentodo-ios/` (iOS), `parentodo-web/` (Web), `functions/` (Firebase Functions). 하위 `AGENTS.md`(`docs/`, `scripts/`, `functions/`, `parentodo-ios/`, `parentodo-ios/Parentodo/Sources/`, `parentodo-ios/ParentodoTests/`, `parentodo-web/`)가 더 좁은 범위의 규칙이며, 그 파일을 우선한다.
 
 ## 절대 규칙 (링크를 열지 않아도 지킨다)
 
 - `.env`, 인증서, API 키 **절대 커밋 금지** → [[policies/operations/security-boundary]]
 - worktree에서 작업한다. 피처 브랜치는 `dev/build`에서 분기, `main` 분기 금지, 메인 레포 디렉토리 직접 수정 금지 → [[policies/operations/worktree-rules]]
 - 빌드·테스트 전 `df -h /` 확인, 여유 10GB 이하면 빌드 산출물(DerivedData, `/tmp/wt-*`, `*.xcresult`) 정리. 실행 중인 빌드가 쓰는 경로는 건드리지 않는다 → [[policies/operations/local-build-deploy]]
-- **APPROVE 영수증 없는 머지 금지.** 모든 머지에는 보고서 경로가 있는 APPROVE 영수증이 필요하고, 영수증이 없으면 머지 커밋이 만들어지지 않는다(`git merge` 뿐 아니라 진행 중인 머지를 끝내는 `git commit` 도 같다). 기본은 **독립 리뷰** 영수증이다: 리뷰어는 저자와 다른 세션이어야 한다(별도 에이전트 세션 또는 사람. 저자와 같은 에이전트·모델 계열이어도 된다). 예외로, 머지에 실제로 들어가는 범위(landing range)의 변경 파일이 모두 허용 목록 안이면 레인 보고서로 `record --self` 한 self 영수증이면 충분하다. 허용 목록은 `docs/**`(단 `docs/agents/**`, `docs/.obsidian/**`, 경로에 `skills/`·`hooks/`·`.claude/`·`.agents/` 가 든 파일, 서브모듈 gitlink 제외)와 테스트(`parentodo-ios/ParentodoTests/**`, `parentodo-ios/ParentodoUITests/**`, `scripts/**/*.test.js`, `functions/test/**`)뿐이다. 테스트가 삭제·이름 변경·비활성화(skip/todo/disabled/주석 처리)되면 안 된다. `AGENTS.md`·`CLAUDE.md`(어느 깊이든, 테스트 폴더 안도 포함), `.agents/**`, `.claude/**`, 훅, 스킬, 루트 `README.md`·`GLOSSARY.md` 등 나머지는 정책·설정이므로 독립 영수증이 필요하다. dev/build 쪽에서 만든 머지 커밋은 자체 내용(충돌 해결에서 양쪽 줄을 그대로 남기는 것 외의 추가·수정)을 담을 수 없으며, 필요하면 레인에 dev/build 를 머지해 해결하고 그 결과를 영수증으로 받는다. origin 에서 pull 한 Docs Bot 커밋도 같은 규칙이며, pull 하는 쪽이 self 영수증을 남긴다. 절차와 명령은 `scripts/AGENTS.md` 의 `review-receipt.sh` 항목, 설치 여부는 preflight `review_gate` 가 검사한다. 훅을 `--no-verify` 로 건너뛴 경우는 `scripts/review/check-review-receipts.sh <base>..<head>` 로 같은 검증을 돌린다. 어떤 코딩 에이전트를 쓰더라도 이 절차는 같다.
+- **APPROVE 영수증 없는 머지 금지.** 모든 머지(진행 중인 머지를 끝내는 `git commit` 포함)에는 보고서 경로가 있는 APPROVE 영수증이 필요하다. 기본은 **독립 리뷰** 영수증이다: 리뷰어는 저자와 다른 세션이어야 한다(별도 에이전트 세션 또는 사람. 같은 모델 계열이어도 된다). 예외로, 머지가 실제로 들이는 범위(landing range)의 변경 파일이 모두 허용 목록 안이면 레인 보고서로 `record --self` 한 self 영수증이면 충분하다. 허용 목록은 `docs/**`(단 `docs/agents/**`, `docs/.obsidian/**`, 경로에 `skills/`·`hooks/`·`.claude/`·`.agents/` 가 든 파일, 서브모듈 gitlink 제외)와 테스트(`parentodo-ios/ParentodoTests/**`, `parentodo-ios/ParentodoUITests/**`, `scripts/**/*.test.js`, `functions/test/**`)뿐이며, 테스트를 삭제·이름 변경·비활성화하면 안 된다. 어느 깊이의 `AGENTS.md`·`CLAUDE.md`, `.agents/**`, `.claude/**`, 훅, 스킬, 루트 `README.md`·`GLOSSARY.md` 는 정책·설정이므로 독립 영수증이 필요하다. dev/build 쪽 머지 커밋은 자체 내용(충돌 해결에서 양쪽 줄을 그대로 남기는 것 외의 추가·수정)을 담을 수 없다. 필요하면 레인에 dev/build 를 머지해 해결하고 그 결과를 영수증으로 받는다. origin 에서 pull 한 Docs Bot 커밋도 같은 규칙이며, pull 하는 쪽이 self 영수증을 남긴다. 명령은 `scripts/AGENTS.md` 의 "리뷰 영수증" 항목, 판정 세부는 [[policies/operations/review-receipts]]. 훅을 `--no-verify` 로 건너뛴 경우는 `scripts/review/check-review-receipts.sh <base>..<head>` 로 같은 검증을 돌린다. 어떤 코딩 에이전트를 쓰더라도 이 절차는 같다.
 
 ## 작업별 문서 안내
 
