@@ -13,7 +13,7 @@ doctor-check:
 ## Run once after cloning: checks the tools, arms the git hooks, warms the slow caches (scripts/setup.sh).
 ## make setup INSTALL=1 also runs brew install for each missing brew tool. Safe to run again.
 setup:
-	@./scripts/setup.sh $(if $(INSTALL),--install)
+	@./scripts/setup.sh $(if $(filter 1,$(INSTALL)),--install)
 
 ## Optional, for release work and VSCode only: Fastlane Ruby dependencies and xcode-build-server
 setup-ios-extras:
