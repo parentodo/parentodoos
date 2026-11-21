@@ -89,7 +89,7 @@ xcrun simctl openurl booted "https://parentodo-4e4c6.firebaseapp.com/__/auth/act
 
 ## 온보딩/Auth UI 테스트 안정화 체크리스트
 
-온보딩 전체 플로우(`LoginUITest.testFullOnboarding`)는 Firebase Auth + Firestore
+온보딩 전체 플로우(`UserFlowUITests.testSignupOnboardingGuideThenTodoLifecycle`)는 Firebase Auth + Firestore
 에뮬레이터와 iOS Keychain을 모두 사용한다. 다음 규칙을 어기면 `Send sign-in link`
 또는 `Continue` 이후 화면이 안 넘어간 것처럼 보이지만, 실제로는 로그인 오류 상태에
 머무른다.
@@ -105,7 +105,7 @@ xcrun simctl openurl booted "https://parentodo-4e4c6.firebaseapp.com/__/auth/act
    `An error occurred when accessing the keychain...` 오류가 표시될 수 있다.
    `scripts/local-build.sh`는 UI pass 직전에 `simctl keychain ... reset`을 시도하고,
    UI pass만 `DEVELOPMENT_TEAM` + `CODE_SIGN_STYLE=Automatic`으로 실행한다.
-3. **에뮬레이터 데이터 전제는 테스트가 소유한다.** `LoginUITest`는 launch 전에
+3. **에뮬레이터 데이터 전제는 테스트가 소유한다.** `UserFlowUITests`는 launch 전에
    Auth/Firestore emulator를 REST API로 reset하고 `test@test.com / test1234` 계정을
    seed한다. 따라서 수동 curl seed를 테스트 전제조건으로 두지 않는다.
 4. **SPM은 기존 checkout을 재사용한다.** 네트워크/서브모듈 지연을 피하려면
@@ -134,7 +134,7 @@ xcodebuild test -project Parentodo.xcodeproj -scheme Parentodo \
   -derivedDataPath /tmp/wt-operations \
   -clonedSourcePackagesDirPath /private/tmp/parentodo-derived/SourcePackages \
   -skipPackageUpdates \
-  -only-testing:ParentodoUITests/LoginUITest/testFullOnboarding \
+  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
   DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
   CODE_SIGN_STYLE=Automatic \
   CODE_SIGN_IDENTITY='Apple Development'
