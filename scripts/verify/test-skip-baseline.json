@@ -1,0 +1,15 @@
+{
+  "comment": "Ratchet for check-test-no-skip.js. rule -> file -> {count, reason}. A count may not grow; lower it when the file shrinks. Never add an entry to switch a test off.",
+  "baseline": {
+    "TEST_ENABLED_IF": {
+      "parentodo-ios/ParentodoTests/RenderTests/BottomBarCaptureTests.swift": {
+        "count": 1,
+        "reason": "Screen-capture suite: runs only when PARENTODO screen capture is requested (ScreenCapture.isRequested) so it never shares a process with the normal tests; see RenderTests/ScreenCapture.swift"
+      },
+      "parentodo-ios/ParentodoTests/RenderTests/OnboardingScreenCaptureTests.swift": {
+        "count": 1,
+        "reason": "Screen-capture suite: runs only when PARENTODO screen capture is requested (ScreenCapture.isRequested) so it never shares a process with the normal tests; see RenderTests/ScreenCapture.swift"
+      }
+    }
+  }
+}
