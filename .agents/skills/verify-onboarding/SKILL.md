@@ -70,16 +70,15 @@ Stable handles, by screen.
 | Tutorial and ATT | `tutorial-next`, `tutorial-start`, `att-continue` |
 | Home endpoint | `tab-home`, `todo-row-<id>` |
 
-The command for a single journey, after the launch sequence is already up.
+The command for a single journey, after the launch sequence is already up. The wrapper takes the UI lock, prepares the simulator, and fails a run that executed zero tests.
 
 ```bash
-cd parentodo-ios
-xcodebuild test -project Parentodo.xcodeproj -scheme ParentodoUITests \
+~/.local/bin/buildslot scripts/build/xcodebuild-test.sh \
   -destination "platform=iOS Simulator,id=$PARENTODO_SIMULATOR_ID" \
   -derivedDataPath <checkout derived data> \
   -enableCodeCoverage NO -resultBundlePath /tmp/run.xcresult \
-  -only-testing:ParentodoUITests/LoginOnboardingUITests/testFullOnboarding \
-  -parallel-testing-enabled NO CODE_SIGN_IDENTITY=-
+  -only-testing:ParentodoUITests/UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle \
+  -parallel-testing-enabled NO -- CODE_SIGN_IDENTITY=-
 ```
 
 Do not add `-testPlan`. The UI target is absent from `Parentodo.xctestplan`, so a plan-carrying scheme rejects a cross-target selector before it builds.
@@ -125,7 +124,7 @@ Proof standards.
 
 `--test` selects one XCUITest case inside `ParentodoUITests`, for example `UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle`. Exit codes: 0 pass, 1 the drive failed, 2 refused before driving, 3 internal error.
 
-It reads `PARENTODO_SIMULATOR_ID` when set and otherwise takes the first available `iPhone 17 Pro`.
+It reads `PARENTODO_SIMULATOR_ID` when set and otherwise takes the one simulator named `iPhone 12` (`scripts/build/ui-test-simulator.js select`). UI tests run only on iPhone 12-type or iPhone Duo simulators.
 
 ## Feature map
 

@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
-const { globToRegExp, measure, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage } = require("./check-modularity.js");
+const { emptyGlobRules, globToRegExp, measure, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage } = require("./check-modularity.js");
 
 function fixture(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-modularity-"));
@@ -23,6 +23,25 @@ test("glob matches nested paths and ignores siblings", () => {
   assert.ok(re.test("tests/a.swift"));
   assert.ok(!re.test("tests/a/b.py"));
   assert.ok(!re.test("src/a/b.swift"));
+});
+
+// Past mistake: ab0e2bdd moved every script into a folder and left the rule glob "scripts/*.js",
+// which has matched no file since; the 600-line budget silently stopped applying.
+test("a rule glob that matches no file is reported (scripts/*.js after ab0e2bdd)", () => {
+  const files = ["scripts/verify/a.js", "scripts/build/b.js"];
+  const config = { rules: [{ id: "scripts-js", glob: "scripts/*.js", maxLines: 600 }, { id: "ok", glob: "scripts/**/*.js", maxLines: 600 }] };
+  assert.deepEqual(emptyGlobRules(config, files).map((r) => r.id), ["scripts-js"]);
+});
+
+test("a rule whose every match is excluded counts as empty", () => {
+  const config = { rules: [{ id: "x", glob: "a/**/*.js", exclude: ["a/**"], maxLines: 1 }] };
+  assert.deepEqual(emptyGlobRules(config, ["a/b.js"]).map((r) => r.id), ["x"]);
+});
+
+test("every rule in the checked-in budgets matches a file in this tree", () => {
+  const { walk } = require("./check-modularity.js");
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, "modularity-budgets.json"), "utf8"));
+  assert.deepEqual(emptyGlobRules(config, walk(path.join(__dirname, "../.."))).map((r) => r.id), []);
 });
 
 test("a comment-only line does not count against a Swift budget", () => {

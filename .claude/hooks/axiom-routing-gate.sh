@@ -6,14 +6,22 @@
 # shows the reason to the model.
 # PostToolUse (Read): record such a read as this session's routing evidence.
 #
-# Escape hatch: PARENTODO_AXIOM_GATE=off skips the refusal for one session.
+# The gate fails closed: when it cannot run (no jq, unreadable payload, no state dir) it
+# exits 2, so a broken check never lets an edit through silently.
 # Mirrors .omo/extensions/axiom-routing-gate.ts so both harnesses enforce the same rule.
 
 set -uo pipefail
 
-[ "${PARENTODO_AXIOM_GATE:-}" = "off" ] && exit 0
+cannot_run() {
+  echo "AXIOM ROUTING GATE: Design safety check could not run: $1. Fix: $2, then retry the same call." >&2
+  exit 2
+}
+
+command -v jq >/dev/null 2>&1 || cannot_run "jq is not installed or not on PATH" "install it with 'brew install jq'"
 
 payload=$(cat)
+printf '%s' "$payload" | jq -e 'type == "object"' >/dev/null 2>&1 \
+  || cannot_run "the hook payload is not a JSON object" "retry; if this repeats, tell the owner the Claude Code hook input changed"
 event=$(printf '%s' "$payload" | jq -r '.hook_event_name // empty' 2>/dev/null)
 tool=$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null)
 session=$(printf '%s' "$payload" | jq -r '.session_id // empty' 2>/dev/null)
@@ -34,8 +42,8 @@ marker="$state_root/claude-$safe_session.json"
 case "$event" in
   PostToolUse)
     case "$path" in
-      */.agents/skills/axiom-*/SKILL.md)
-        mkdir -p "$state_root"
+      */.agents/skills/axiom-*/SKILL.md|*/.claude/skills/axiom-*/SKILL.md)
+        mkdir -p "$state_root" || cannot_run "cannot create $state_root" "make $HOME/.omo writable"
         read_now=$(cat "$marker" 2>/dev/null | jq -r '.read // [] | .[]' 2>/dev/null)
         if ! printf '%s\n' "$read_now" | grep -qxF "$path"; then
           { printf '%s\n' "$read_now" | grep -F . ; printf '%s\n' "$path"; } \
@@ -77,6 +85,6 @@ relative=${path#"$cwd/"}
   else
     echo "Read the applicable SKILL.md under .agents/skills/axiom-*/ first, then retry the edit unchanged."
   fi
-  echo "If no axiom skill applies, say in one line which ones you considered and why none fits, then set PARENTODO_AXIOM_GATE=off for this session only."
+  echo "If no narrower skill fits, read .agents/skills/axiom-swift/SKILL.md (general Swift), then retry the edit unchanged."
 } >&2
 exit 2

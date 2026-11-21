@@ -34,16 +34,20 @@ node scripts/verify/check-modularity.js --update-baseline
 - 테스트 파일 분할은 suite 단위 span 이동 + 컴파일 게이트로 한다. [[skills/swift-test-file-domain-split]] 절차를 따른다.
 - 파일을 삭제·이동했을 때도 같은 규칙이다. baseline에 경로가 남아 있으면 측정되지 않는 항목이 되어 실패한다.
 
-## 현재 예외 4개
+## 현재 예외 8개
 
 2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 같은 날 `ArchitectureVisitor.swift`를 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`를 `LayerRule.swift` + 계층 표 파일(`LayerConfig+Presentation.swift`, `LayerConfig+Data.swift`)로 분할해 아키텍처 예외 2개를 삭제했다. `LayerRule` enum 선언은 Swift에서 확장으로 case를 추가할 수 없어 한 파일에 남는다. 남은 4개는 모두 `ParentodoTests` Swift 파일이며, 줄 수는 `node scripts/verify/check-modularity.js --list` 출력과 일치한다.
 
 | 파일 | 줄 수 | 이유 |
 |------|------|------|
 | `ParentodoTests/FamilyDataStoreCreateValidationTests.swift` | 480 | 단일 suite이고 fixture가 suite 스코프라 쪼개면 suite 정체성이 깨짐 |
-| `ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift` | 427 | 단일 suite가 mutation 소유권 규칙을 고정 |
+| `ParentodoTests/FamilyDataStoreMutationOwnershipTests.swift` | 540 | 단일 suite가 mutation 소유권 규칙을 고정 |
 | `ParentodoTests/Integration/FamilyRepositoryIntegrationTests.swift` | 555 | 단일 suite 에뮬레이터 파일이고 E2E 테스트가 family 하나를 공유 시드 |
 | `ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift` | 483 | 긴 E2E 테스트 3개가 에뮬레이터 fixture 하나를 공유해 쪼개도 격리가 늘지 않음 |
+| `ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift` | 473 | 8개 에뮬레이터 왕복 테스트가 family·guide 하나를 공유해 쪼개면 케이스마다 다시 시드 |
+| `scripts/verify/check-localization-tables.js` | 794 | 검사기 하나. `scripts-js` glob이 `scripts/*.js`일 때는 아무 파일도 못 잡아(ab0e2bdd 이후) 예산이 없었고, `scripts/**/*.js`로 고치며 처음 측정됨. 아직 쪼개지 않음 |
+| `scripts/verify/preflight-doctor.test.js` | 765 | 테스트 32개가 파일 위쪽 makeFixture·runPreflight 하네스를 공유. 같은 이유로 처음 측정됨 |
+| `scripts/verify/rules-test-lifecycle-operations.js` | 616 | 공유 ctx(owner, outsider, familyUser)를 쓰는 `run(ctx)` 하나. 같은 이유로 처음 측정됨 |
 
 ## 확인 명령
 

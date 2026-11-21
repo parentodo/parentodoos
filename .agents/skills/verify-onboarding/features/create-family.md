@@ -48,7 +48,7 @@ One command: `./.agents/skills/verify-onboarding/scripts/verify-onboarding.sh ru
 
 ## Gotchas
 
-- `onboarding-child-date-done` is not on the normal path; the profile is prefilled from the launch argument. Treat it as optional, exactly as `LoginOnboardingUITests.swift:40-44` does.
+- `onboarding-child-date-done` is not on the normal path; the profile is prefilled from the launch argument. Treat it as optional, exactly as `completeOnboardingToHome()` in `LoginUITestBase.swift` does.
 - A Guide can be selected without the preview, through `onboarding-guide-toggle-<guideId>`. Confirming in the preview is one path, not a requirement.
 - `onboarding-end-state` is not an app identifier. It is only the name of a UI-test failure attachment; do not wait for or assert on it.
 - A mismatched Guide anchor creates no Todos, so a green selection with an empty Home is a data mismatch, not a UI defect.

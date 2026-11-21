@@ -54,6 +54,21 @@ self_eligible() {
       SELF_REASON="independent receipt is required: $from..$to removes or renames tests:"$'\n'"$out"
       return 1
     fi
+    # A test that pins a design value may only change under an independent review (check-pinned-test-values.js).
+    # Fail closed: a missing checker, or one that cannot run, means no self receipt.
+    local pinned="${SPLIT_CHECK%/*}/check-pinned-test-values.js"
+    if [ ! -f "$pinned" ]; then
+      SELF_REASON="independent receipt is required: $pinned is missing, so pinned design values in tests cannot be ruled out"
+      return 1
+    fi
+    if ! out="$(PARENTODO_CHECK_ROOT="$(git rev-parse --show-toplevel)" node "$pinned" --range "$from..$to" --count 2>&1)"; then
+      SELF_REASON="independent receipt is required: the pinned test value check did not run on $from..$to:"$'\n'"$out"
+      return 1
+    fi
+    if [ "$out" != 0 ]; then
+      SELF_REASON="independent receipt is required: $from..$to changes $out pinned design value(s) in tests (node scripts/verify/check-pinned-test-values.js --range $from..$to lists them)"
+      return 1
+    fi
   fi
   return 0
 }

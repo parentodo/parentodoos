@@ -20,6 +20,8 @@ A parent opens a Todo, taps Complete, picks whether to record the day it actuall
 
 ## Driving it with XCUITest
 
+`UserFlowUITests/testSignupOnboardingGuideThenTodoLifecycle` drives the steps up to the row leaving the list. The Undo steps below have no test since 464e54c0; they are the shape of the test to add.
+
 Preconditions. The owned suite is up with functions loaded, Home lists a Todo, and the Todo document reads `pending`.
 
 - **Record the starting document.** Read `family/{familyId}/todos/{todoId}` over the emulator REST API with `Authorization: Bearer owner`. Expect `status == pending`.

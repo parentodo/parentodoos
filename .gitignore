@@ -97,6 +97,7 @@ docs/todo-template/
 !.claude/settings.json
 !.claude/hooks/
 !.claude/hooks/*.sh
+!.claude/skills/
 .codex
 deploy-log.md
 firestore-debug.log
@@ -126,6 +127,7 @@ parentodo-ios/.serena/*
 !.agents/skills/apple-iphone-duo/
 !.agents/skills/axiom-*/
 skills-lock.json
+.omos/
 .omo/*
 !.omo/extensions/
 !.omo/extensions/*.ts
