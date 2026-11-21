@@ -12,7 +12,7 @@ const { REPO_ROOT, parseMode, listFiles, git } = require("./lib/repo-files");
 
 const SKILLS_DIR = ".agents/skills";
 const BASELINE_REL = "scripts/verify/formal-sync-baseline.json";
-const FIX = "Fix: run /maintain-formal-verification-skill for this skill, then move the sync line in its coverage.txt to the new commit";
+const FIX = "Fix: run /maintain-formal-verification-skill for this skill, then set the sync line in its coverage.txt to the current parent commit (git rev-parse HEAD)";
 
 function parseCoverage(text) {
   let sync = null;
@@ -109,7 +109,7 @@ function checkStaged(root, staged) {
     const syncMoved = stagedSet.has(loc) && /^[-+]sync /m.test(git(["diff", "--cached", "-U0", "--", loc], root));
     if (touched.length && !syncMoved) {
       problems.push(
-        `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged) at ${loc}:1. ${FIX}, and stage coverage.txt with this change, its sync line moved to the parent commit`,
+        `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged) at ${loc}:1. ${FIX}, and stage coverage.txt with this change`,
       );
     }
   }
