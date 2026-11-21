@@ -5,13 +5,16 @@
 // Each .agents/skills/formal-*/ folder carries coverage.txt: a "sync <sha>" line plus the files the model covers.
 //   --all     fail when a covered file changed in more commits after the sync sha than the baseline allows
 //   --staged  fail when a covered file is staged and that skill's coverage.txt is not staged with it
-// Existing drift is a ratchet in formal-sync-baseline.json (count + reason). It may only go down.
+// Drift from commits whose own tree had no FORMAL_SYNC check could not be refused; it is old lag, which needs a reason in
+// formal-sync-baseline.json. Drift from a commit whose tree held the check went around it (--no-verify) and always fails.
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { REPO_ROOT, parseMode, listFiles, git } = require("./lib/repo-files");
 
 const SKILLS_DIR = ".agents/skills";
 const BASELINE_REL = "scripts/verify/formal-sync-baseline.json";
+const CHECK_REL = "scripts/verify/checks.d/40-formal-sync.sh";
 const FIX = "Fix: run /maintain-formal-verification-skill for this skill, then set the sync line in its coverage.txt to the current parent commit (git rev-parse HEAD)";
 
 function parseCoverage(text) {
@@ -41,19 +44,33 @@ function driftCommits(root, sync, files, coverageRel) {
   } catch {
     return null;
   }
-  const lines = git(["log", "--format=%h %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
+  const lines = git(["log", "--format=%H %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
   if (!coverageRel) return lines;
   const resynced = new Set(
-    git(["log", "--format=%h", "-G^sync ", `${sync}..HEAD`, "--", coverageRel], root).split("\n").filter(Boolean),
+    git(["log", "--format=%H", "-G^sync ", `${sync}..HEAD`, "--", coverageRel], root).split("\n").filter(Boolean),
   );
   return lines.filter((l) => !resynced.has(l.split(" ")[0]));
 }
+
+// The drift commits whose own tree holds CHECK_REL: the --staged check ran on them, or was skipped on purpose.
+function guardedCommits(root, drift) {
+  if (drift.length === 0) return [];
+  const input = drift.map((l) => `${l.split(" ")[0]}:${CHECK_REL}\n`).join("");
+  const answers = execFileSync("git", ["cat-file", "--batch-check"], { cwd: root, input, encoding: "utf8" }).split("\n");
+  return drift.filter((_, i) => !/ missing$/.test(answers[i]));
+}
+
+const short = (l) => l.slice(0, 8) + l.slice(40);
 
 function checkAll(root) {
   const problems = [];
   const baselinePath = path.join(root, BASELINE_REL);
   const baseline = fs.existsSync(baselinePath) ? JSON.parse(fs.readFileSync(baselinePath, "utf8")) : {};
   const skills = listSkills(root);
+  if (skills.length && !fs.existsSync(path.join(root, CHECK_REL))) {
+    problems.push(`FORMAL_SYNC: ${CHECK_REL} is gone, so no commit can count as made under this check at scripts/verify/check-formal-sync.js:1. Fix: set CHECK_REL to the new name of the check`);
+    return problems;
+  }
   for (const skill of skills) {
     const covPath = path.join(root, SKILLS_DIR, skill, "coverage.txt");
     const loc = `${SKILLS_DIR}/${skill}/coverage.txt`;
@@ -75,19 +92,19 @@ function checkAll(root) {
       problems.push(`FORMAL_SYNC: ${skill} sync commit ${sync} is not in this clone at ${loc}. Fix: fetch full history (git fetch --unshallow), or re-sync the model and set a commit that exists`);
       continue;
     }
-    const allowed = baseline[skill] ? baseline[skill].drift : 0;
-    if (baseline[skill] && !(typeof baseline[skill].reason === "string" && baseline[skill].reason.trim())) {
-      problems.push(`FORMAL_SYNC: ${skill} baseline entry needs a reason at ${BASELINE_REL}. Fix: write why the model is allowed to lag`);
+    const guarded = guardedCommits(root, drift);
+    const old = drift.length - guarded.length;
+    if (guarded.length) {
+      const newest = guarded.slice(0, 3).map((l) => "    " + short(l)).join("\n");
+      problems.push(
+        `FORMAL_SYNC: ${skill} covers files that changed in ${guarded.length} commit(s) made with this check in the tree, after sync ${sync}, at ${loc}:1.\n  Newest:\n${newest}\n  ${FIX}`,
+      );
     }
-    if (drift.length > allowed) {
-      const newest = drift.slice(0, 3).map((l) => "    " + l).join("\n");
-      problems.push(
-        `FORMAL_SYNC: ${skill} covers files that changed in ${drift.length} commits after sync ${sync} (allowed ${allowed}) at ${loc}:1.\n  Newest:\n${newest}\n  ${FIX}`,
-      );
-    } else if (drift.length < allowed) {
-      problems.push(
-        `FORMAL_SYNC: ${skill} drift fell to ${drift.length} (baseline ${allowed}) at ${BASELINE_REL}. Fix: lower "drift" to ${drift.length}${drift.length === 0 ? " (or delete the entry)" : ""}`,
-      );
+    const entry = baseline[skill];
+    if (old && !(entry && typeof entry.reason === "string" && entry.reason.trim())) {
+      problems.push(`FORMAL_SYNC: ${skill} covers files that changed in ${old} commit(s) from before this check, after sync ${sync}, and nothing records why at ${BASELINE_REL}. ${FIX}; or add "${skill}": {"reason": "<why the model may lag>"}`);
+    } else if (!old && entry) {
+      problems.push(`FORMAL_SYNC: ${skill} no longer lags behind the code at ${BASELINE_REL}. Fix: delete the "${skill}" entry`);
     }
   }
   for (const skill of Object.keys(baseline)) {
@@ -124,4 +141,4 @@ function main(argv, root = REPO_ROOT) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { main, parseCoverage, checkAll, checkStaged, driftCommits };
+module.exports = { main, parseCoverage, checkAll, checkStaged, driftCommits, guardedCommits, CHECK_REL };
