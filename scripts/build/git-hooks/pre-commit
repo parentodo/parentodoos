@@ -2,11 +2,16 @@
 # 1. A merge in progress: the review receipt gate (a plain "git commit" must not conclude a refused merge).
 # 2. The main copy of the repo and the protected branches take reviewed merges only. A direct commit there may
 #    touch docs or tests (the same rule as "review-receipt.sh direct-exempt"); other work goes to a worktree.
-# 3. Every check in scripts/verify/checks.d on the staged files.
+# 3. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
 receipt="$hooks_dir/../../review/review-receipt.sh"
+runner="$hooks_dir/../../verify/run-checks.sh"
+[ -x "$runner" ] || {
+  printf 'HOOKS: scripts/verify/run-checks.sh is missing or not executable, so this commit cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git checkout dev/build -- scripts/verify/run-checks.sh && chmod +x scripts/verify/run-checks.sh\n' >&2
+  exit 1
+}
 
 if git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
   bash "$receipt" verify-merge
@@ -38,4 +43,4 @@ if ! git diff --cached --quiet; then
   fi
 fi
 
-exec "$hooks_dir/../../verify/run-checks.sh" --staged
+exec "$runner" --staged
