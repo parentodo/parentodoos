@@ -5,12 +5,16 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const test = require("node:test");
-const { main, parseCoverage, checkAll, checkStaged, driftCommits, guardedCommits, CHECK_REL } = require("./check-formal-sync");
+const { main, parseCoverage, checkAll, checkStaged, driftCommits, guardedCommits, CHECK_REL, GUARDED_SINCE } = require("./check-formal-sync");
 
 const REPO = path.resolve(__dirname, "../..");
 const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+// A commit made before GUARDED_SINCE: old lag. Commits made by g() carry today's date, so they count as made under the check.
+const OLD = "2026-01-01T00:00:00Z";
+const gOld = (cwd, ...a) =>
+  execFileSync("git", a, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_DATE: OLD, GIT_COMMITTER_DATE: OLD } }).trim();
 
-// guard: whether the tree holds the FORMAL_SYNC check from the start; without it, later commits are old lag.
+// guard: whether the tree holds the FORMAL_SYNC check from the start; without it, commits dated before GUARDED_SINCE are old lag.
 function fixture({ guard = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "formal-sync-"));
   g(root, "init", "-q");
@@ -55,7 +59,8 @@ test("a covered file that changed after the sync fails and names the fix", () =>
   g(root, "commit", "-qam", "planner v2");
   const problems = checkAll(root);
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /^FORMAL_SYNC: formal-demo covers files that changed in 1 commit\(s\) made with this check in the tree, after sync/);
+  assert.match(problems[0], /^FORMAL_SYNC: formal-demo covers files that changed in 1 commit\(s\) made under this check/);
+  assert.ok(problems[0].includes(`(its tree held it, or committed after ${GUARDED_SINCE}), after sync`), problems[0]);
   assert.match(problems[0], /planner v2/);
   assert.match(problems[0], /Fix: run \/maintain-formal-verification-skill/);
 });
@@ -63,7 +68,7 @@ test("a covered file that changed after the sync fails and names the fix", () =>
 test("old lag from before the check needs a reason; a commit made under the check fails even with one", () => {
   const { root } = fixture({ guard: false });
   fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
-  g(root, "commit", "-qam", "planner v2, before the check");
+  gOld(root, "commit", "-qam", "planner v2, before the check");
   addCheck(root);
   g(root, "add", "-A");
   g(root, "commit", "-qm", "the check lands");
@@ -76,7 +81,7 @@ test("old lag from before the check needs a reason; a commit made under the chec
   g(root, "commit", "-qam", "planner v3, --no-verify under the check");
   const problems = checkAll(root);
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /changed in 1 commit\(s\) made with this check in the tree[\s\S]*planner v3/);
+  assert.match(problems[0], /changed in 1 commit\(s\) made under this check[\s\S]*planner v3/);
 });
 
 // Review misc-r2 nit 7: an exact drift count failed every lane that merged an old commit to a covered file.
@@ -91,10 +96,50 @@ test("merging an old branch that changed a covered file before the check existed
   g(root, "commit", "-qm", "baseline");
   g(root, "checkout", "-q", "-b", "old-lane", fork);
   fs.writeFileSync(path.join(root, "src/planner.js"), "lane\n");
-  g(root, "commit", "-qam", "old lane edits the planner");
+  gOld(root, "commit", "-qam", "old lane edits the planner");
   g(root, "checkout", "-q", "-");
   g(root, "merge", "-q", "--no-edit", "old-lane");
   assert.deepEqual(checkAll(root), []);
+});
+
+// Review misc-r3 B1: a branch forked before the check (dev/build 945f3c40, origin/main) took a covered edit made today and
+// merged it cleanly; the tree rule alone called it old lag and the check passed.
+test("a covered edit made after GUARDED_SINCE on a pre-check fork fails when merged; a truly old one on the same fork passes", () => {
+  const { root } = fixture({ guard: false });
+  const fork = g(root, "rev-parse", "HEAD");
+  addCheck(root);
+  baseline(root, { "formal-demo": { reason: "old lag" } });
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "the check lands");
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  g(root, "checkout", "-q", "-b", "old-lane", fork);
+  fs.writeFileSync(path.join(root, "src/planner.js"), "old\n");
+  gOld(root, "commit", "-qam", "old lane edits the planner");
+  g(root, "checkout", "-q", "-b", "today-lane");
+  fs.writeFileSync(path.join(root, "src/planner.js"), "today\n");
+  g(root, "commit", "-qam", "today lane edits the planner");
+  assert.throws(() => g(root, "cat-file", "-e", `HEAD:${CHECK_REL}`), Error, "the fork has no check, so only the date guards it");
+  g(root, "checkout", "-q", main);
+  g(root, "merge", "-q", "--no-edit", "old-lane");
+  assert.deepEqual(checkAll(root), [], "a commit from before GUARDED_SINCE is old lag");
+  g(root, "merge", "-q", "--no-edit", "today-lane");
+  const problems = checkAll(root);
+  assert.equal(problems.length, 1, "the commit made today must not pass as old lag");
+  assert.match(problems[0], /changed in 1 commit\(s\) made under this check[\s\S]*today lane edits the planner/);
+  assert.doesNotMatch(problems[0], /old lane/);
+});
+
+test("a cutoff that does not parse guards every commit", () => {
+  const { root } = fixture({ guard: false });
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  gOld(root, "commit", "-qam", "planner v2, before the check");
+  addCheck(root);
+  baseline(root, { "formal-demo": { reason: "old lag" } });
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "the check lands");
+  assert.deepEqual(checkAll(root), []);
+  assert.match(checkAll(root, { guardedSince: "" })[0], /made under this check[\s\S]*planner v2/);
+  assert.ok(Date.parse(GUARDED_SINCE) > Date.parse(OLD), "GUARDED_SINCE parses");
 });
 
 // Both sides re-synced their own covered change; the merge only joins them and must not count as drift.
@@ -124,7 +169,7 @@ test("a merge of two re-synced branches is not drift, but a hand edit to a cover
   fs.writeFileSync(path.join(root, "src/planner.js"), "hand edit in the merge\n");
   g(root, "add", "-A");
   g(root, "commit", "-qm", "merge with a hand edit");
-  assert.match(checkAll(root)[0], /changed in 1 commit\(s\) made with this check in the tree[\s\S]*merge with a hand edit/);
+  assert.match(checkAll(root)[0], /changed in 1 commit\(s\) made under this check[\s\S]*merge with a hand edit/);
 });
 
 test("an entry for a model that no longer lags must be deleted", () => {
