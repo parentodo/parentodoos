@@ -22,7 +22,7 @@ const SELF = /^scripts\/verify\/(check-glossary(\.test)?\.js|glossary-baseline\.
 const TEXT_EXT = /\.(swift|js|json|xcstrings|strings|sh|yml|yaml|txt|plist)$/;
 const BANNED = [
   { re: /template/i, say: "Guide" },
-  { re: /todo[_-]?set/i, say: "Guide" },
+  { re: /todo[_-]?sets?(?!ting)/i, say: "Guide" },
   { re: /assignee/i, say: "Member" },
   { re: /\ballSets\b/, say: "Guide" },
   { re: /\bsetId\b/, say: "Guide id (guideId)" },
@@ -38,6 +38,16 @@ const ALLOW = [
 
 function isAllowed(rel, line) {
   return ALLOW.some((a) => (!a.file || a.file.test(rel)) && a.re.test(line));
+}
+
+// Remove only the allowed part of a line, so a real banned word next to an Apple API name still counts.
+function stripAllowed(rel, line) {
+  let out = line;
+  for (const a of ALLOW) {
+    if (a.file && !a.file.test(rel)) continue;
+    out = out.replace(new RegExp(a.re.source, a.re.flags.replace("g", "") + "g"), " ");
+  }
+  return out;
 }
 
 function inScope(rel) {
@@ -57,9 +67,9 @@ function scan(files) {
     }
     if (text !== null && text !== undefined && TEXT_EXT.test(rel)) {
       text.split("\n").forEach((line, i) => {
-        if (isAllowed(rel, line)) return;
+        const rest = stripAllowed(rel, line);
         for (const b of BANNED) {
-          const m = b.re.exec(line);
+          const m = b.re.exec(rest);
           if (m) found.push({ line: i + 1, word: m[0], say: b.say, text: line.trim().slice(0, 100) });
         }
       });
@@ -79,11 +89,13 @@ function compare(hits, baseline, { partial }) {
   for (const [rel, found] of hits) {
     const allowed = baseline[rel] ? baseline[rel].count : 0;
     if (found.length > allowed) {
-      const f = found[found.length - 1];
-      const where = f.line ? `${rel}:${f.line}` : rel;
-      problems.push(
-        `GLOSSARY: '${f.word}' is a banned domain word (CLAUDE.md Ubiquitous Language) at ${where}${allowed ? ` (${found.length} sites, baseline allows ${allowed})` : ""}. Fix: say ${f.say} instead, in identifiers, strings, file and asset names. Apple/GitHub API names go in ALLOW in scripts/verify/check-glossary.js with a reason. [${f.text}]`,
-      );
+      // With a baseline the first `allowed` sites are old; report every site after them. Without one, report all.
+      for (const f of found.slice(allowed)) {
+        const where = f.line ? `${rel}:${f.line}` : rel;
+        problems.push(
+          `GLOSSARY: '${f.word}' is a banned domain word (CLAUDE.md Ubiquitous Language) at ${where}${allowed ? ` (${found.length} sites, baseline allows ${allowed})` : ""}. Fix: say ${f.say} instead, in identifiers, strings, file and asset names. Apple/GitHub API names go in ALLOW in scripts/verify/check-glossary.js with a reason. [${f.text}]`,
+        );
+      }
     } else if (!partial && found.length < allowed) {
       problems.push(`GLOSSARY: ${rel} now has ${found.length} banned sites (baseline ${allowed}). Fix: lower its count in ${BASELINE_REL} to ${found.length}`);
     }
