@@ -3,7 +3,8 @@
 // diff-risk.js: design-only changes need the design gate, anything else the full gate.
 // run-merge-gate.sh runs the gate and records refs/gates/<tier>/<tree>; this file checks it.
 //   node scripts/verify/merge-gate.js --staged       a merge being committed on dev/build
-//   node scripts/verify/merge-gate.js --all          merges about to be pushed from dev/build
+//   node scripts/verify/merge-gate.js --all          the commits a push adds to dev/build (pre-push sets
+//                                                    PARENTODO_PUSH_REF and PARENTODO_PUSH_BASE for each pushed ref)
 //   node scripts/verify/merge-gate.js --plan [base]  print the tier and gate for HEAD vs base
 //   node scripts/verify/merge-gate.js --record <tier>
 "use strict";
@@ -32,9 +33,10 @@ function stamped(cwd, tier, tree) {
 
 // A merge whose incoming side is already on origin dev/build is a pull, not a lane landing:
 // that code passed MERGE-GATE when it was pushed. Without the remote ref nothing is exempt.
-function pulled(cwd, commit) {
+// At push, the remote sha that the push replaces counts too, so a remote not named origin works.
+function pulled(cwd, commit, base = "") {
   const remote = git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true);
-  return Boolean(remote) && git(cwd, ["merge-base", "--is-ancestor", commit, remote], true) !== null;
+  return [remote, base].some((on) => Boolean(on) && git(cwd, ["merge-base", "--is-ancestor", commit, on], true) !== null);
 }
 
 function verdict(cwd, label, files, tree) {
@@ -88,24 +90,45 @@ function checkStaged(cwd) {
   return v ? [v] : [];
 }
 
-// Each merge on the first-parent line is judged on its own tree. The other commits on that line (a fast-forward
-// landing of a lane, or direct commits that are not docs or tests only) are judged together on the tree of HEAD.
-// As at merge time, a commit counts only when its first parent carries the gate: older landings are not judged.
-function checkPush(cwd) {
-  if (!onIntegration(cwd) || !carriesGate(cwd)) return [];
-  const upstream = git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true);
-  if (!upstream) return [];
-  const line = (git(cwd, ["rev-list", "--reverse", "--first-parent", "--parents", upstream + "..HEAD"]) || "").split("\n").filter(Boolean).map((l) => l.split(" "));
+const NO_BASE = "MERGE-GATE: this clone does not know which commits the remote dev/build already has (no upstream and no refs/remotes/origin/" + INTEGRATION + "), so the commits this push adds cannot be listed, at scripts/verify/merge-gate.js:1. Fix: git fetch origin, then push again.";
+
+// Where HEAD (the pushed commit) goes and what the remote has. pre-push names the remote ref and the remote sha of
+// each pushed ref, so "git push origin HEAD:dev/build" from a lane worktree or a detached HEAD is judged too. Without
+// them (by hand, CI) HEAD is dev/build when it is on it, and the remote is its upstream.
+function pushTarget(cwd, env) {
+  const ref = env.PARENTODO_PUSH_REF;
+  if (ref) {
+    if (ref !== "refs/heads/" + INTEGRATION) return null;
+    const base = env.PARENTODO_PUSH_BASE || "";
+    return { base: base && git(cwd, ["rev-parse", "--verify", "--quiet", base + "^{commit}"], true) };
+  }
+  if (!onIntegration(cwd)) return null;
+  return { base: git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true) };
+}
+
+// Each merge on the first-parent line is judged on its own tree, with every parent after the first as incoming.
+// The other commits on that line (a fast-forward landing of a lane, or direct commits that are not docs or tests
+// only) are judged together on the tree of HEAD. When the remote dev/build carries the gate, every commit the push
+// adds is judged; otherwise, as at merge time, only commits whose first parent carries it (older landings are not).
+function checkPush(cwd, env = process.env) {
+  const target = pushTarget(cwd, env);
+  if (!target) return [];
+  const baseGated = Boolean(target.base) && carriesGate(cwd, target.base);
+  if (!baseGated && !carriesGate(cwd)) return [];
+  if (!target.base) return [NO_BASE];
+  const line = (git(cwd, ["rev-list", "--reverse", "--first-parent", "--parents", target.base + "..HEAD"]) || "").split("\n").filter(Boolean).map((l) => l.split(" "));
   const out = [];
   const unmerged = new Set();
-  for (const [commit, parent, incoming] of line) {
-    if (!carriesGate(cwd, parent)) continue;
-    if (!incoming) {
+  for (const [commit, parent, ...incoming] of line) {
+    if (!baseGated && !carriesGate(cwd, parent)) continue;
+    if (!incoming.length) {
       if (!directExempt(cwd, commit)) for (const file of paths(cwd, parent, commit)) unmerged.add(file);
       continue;
     }
-    if (pulled(cwd, incoming)) continue;
-    const v = verdict(cwd, "merge " + commit.slice(0, 12) + " into dev/build", paths(cwd, parent, incoming), git(cwd, ["rev-parse", commit + "^{tree}"]));
+    const landed = incoming.filter((head) => !pulled(cwd, head, target.base));
+    if (!landed.length) continue;
+    const files = [...new Set(landed.flatMap((head) => paths(cwd, parent, head)))];
+    const v = verdict(cwd, "merge " + commit.slice(0, 12) + " into dev/build", files, git(cwd, ["rev-parse", commit + "^{tree}"]));
     if (v) out.push(v);
   }
   if (unmerged.size) {
