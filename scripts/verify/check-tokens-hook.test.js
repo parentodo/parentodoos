@@ -64,6 +64,23 @@ test("staged: a working-tree regeneration that is not staged does not hide the s
   assert.equal(hook(root, "--staged").status, 0, "staging the regenerated files fixes it");
 });
 
+// Review misc-r2 should-fix 2: "git diff | tr | grep -q" under pipefail. grep -q stops at the first match, tr dies of
+// SIGPIPE, and the check read that as "no token file staged" and passed a stale token commit with enough other files.
+test("staged: a stale token commit with thousands of other staged files is still refused", (t) => {
+  const root = repoWithTokens(t);
+  const file = path.join(root, "tokens/tokens.json");
+  const tokens = JSON.parse(fs.readFileSync(file, "utf8"));
+  tokens.font[0].size += 1;
+  fs.writeFileSync(file, JSON.stringify(tokens, null, 2) + "\n");
+  g(root, "add", "tokens/tokens.json");
+  const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: root, input: "x\n", encoding: "utf8" }).trim();
+  const many = Array.from({ length: 6000 }, (_, i) => `100644 ${blob}\tzz/${"padding-".repeat(8)}${i}.txt\n`).join("");
+  execFileSync("git", ["update-index", "--index-info"], { cwd: root, input: many });
+  const r = hook(root, "--staged");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /DSFont\.swift is generated/);
+});
+
 test("staged: an unrelated commit is not checked", (t) => {
   const root = repoWithTokens(t);
   fs.writeFileSync(path.join(root, "README.md"), "x\n");
