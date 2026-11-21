@@ -23,12 +23,19 @@
 
 ## 리뷰 영수증 (`review/review-receipt.sh`)
 
-- 독립: `record --range <base>..<head> --reviewer <name> --verdict APPROVE|REQUEST_CHANGES --report <path> [--evidence <lane report>]`.
+- 독립: `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`. `<id>`는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>`이고 자유 문자열은 거부된다. 리뷰어와 저자는 달라야 하고, 에이전트 세션은 `human:` 리뷰를 기록할 수 없다. 리뷰 보고서에는 리뷰어 id와 head SHA가 적혀 있어야 한다. `--range` 값은 `review-receipt.sh range`가 고정 SHA로 출력한다.
+- 기록 시점에 worktree가 깨끗해야 한다(미커밋·untracked 파일이 있으면 거부). APPROVE 보고서에 "Unproven" 항목이 남아 있거나 판정 줄이 템플릿 그대로면 거부된다.
 - self: 같은 인자에 `--self`, `--reviewer`는 레인 이름, `--report`는 레인 보고서. 적격하지 않은 범위는 기록 시점에 문제 경로와 함께 거부된다. 같은 head에 독립 REQUEST_CHANGES가 있으면 self APPROVE로 우회할 수 없다.
 - **순서**: `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD`. 영수증 base는 레인 head의 조상이어야 한다. 병합 전에 기록하면 훅이 거부한다.
 - Docs Bot 커밋 pull: `record --self --allow-non-head --range <merge-base>..<bot head> --reviewer <lane> --report <레인 보고서>` 뒤 머지한다.
-- 훅은 `scripts/install-git-hooks.sh`가 설치한다(재실행 안전). 훅 없이 검증할 때는 `review/check-review-receipts.sh <base>..<head>`, 다른 체크아웃의 영수증은 `PARENTODO_REVIEW_RECEIPTS_DIR`.
+- 훅(`pre-commit`, `commit-msg`, `pre-merge-commit`, `pre-push`, `post-merge`)은 `scripts/install-git-hooks.sh`가 설치한다(재실행 안전, `make setup`도 이것을 부른다). `--check`는 설치 여부만 검사한다. `pre-push`는 dev/build·main·prod/build로 가는 범위에 `check-review-receipts.sh`를 돌리고 영수증 없는 landing을 거부한다. 훅 없이 검증할 때는 `review/check-review-receipts.sh <base>..<head>`, 다른 체크아웃의 영수증은 `PARENTODO_REVIEW_RECEIPTS_DIR`.
 - 판정 규칙 세부(적격 범위 계산, 테스트 비활성화 판정, 머지 자체 내용 검사, 오류 사유 순서) → [[policies/operations/review-receipts]].
+
+## git 훅 검사 (`verify/run-checks.sh`)
+
+- `pre-commit`은 `run-checks.sh --staged`, `pre-push`는 `run-checks.sh --all`을 돌린다. 검사는 `verify/checks.d/<NN>-<name>.sh` 파일이고 계약은 `verify/checks.d/README`에 있다. 검사는 경고하지 않고 막으며, 메시지는 `<CHECK-ID>: <문제> at <file:line>. Fix: <고치는 법>.` 형식이다.
+- 메인 체크아웃과 dev/build·main·prod/build 브랜치의 직접 커밋은 docs·테스트만 통과한다(`review-receipt.sh direct-exempt --staged`와 같은 판정). 그 밖의 작업은 worktree에서 커밋한다.
+- 실행 권한이 있는 쉘 스크립트가 파이프를 쓰면 `pipefail`이 필요하다(`verify/check-shell-pipefail.js`).
 
 ## 지정 테스트 실행 (`build/xcodebuild-test.sh`)
 
