@@ -100,7 +100,7 @@ extension LayerConfig {
                 message: "Views/ must not downcast a Repository protocol to its concrete type.",
                 fix: "Remove 'x as? XxxRepository'. Add the method you need to the Repository protocol instead."
             )
-        ]
+        ] + viewDriftRules
     )
     // -------------------------------------------------------------------------
     // VIEWMODELS  (Sources/ViewModels/)
@@ -199,7 +199,7 @@ extension LayerConfig {
                 message: "ViewModels/ must not downcast a Repository protocol to its concrete type.",
                 fix: "Remove 'x as? XxxRepository'. Add the method you need to the Repository protocol instead."
             )
-        ]
+        ] + viewModelDriftRules
     )
     // -------------------------------------------------------------------------
     // DESIGN SYSTEM  (Sources/DesignSystem/)
