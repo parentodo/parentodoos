@@ -150,8 +150,9 @@ function readPayload(fixture) {
   return JSON.parse(fs.readFileSync(path.join(fixture.root, "preflight.json"), "utf8"));
 }
 
-function writeFunctionsFixture(fixture, pkg, firebase) {
+function writeFunctionsFixture(fixture, pkg, firebase, { installed = true } = {}) {
   fs.mkdirSync(path.join(fixture.worktree, "functions"), { recursive: true });
+  if (installed) fs.mkdirSync(path.join(fixture.worktree, "functions", "node_modules"), { recursive: true });
   fs.writeFileSync(path.join(fixture.worktree, "functions", "package.json"), JSON.stringify(pkg));
   fs.writeFileSync(path.join(fixture.worktree, "firebase.json"), JSON.stringify(firebase));
 }
@@ -273,6 +274,41 @@ test("preflight doctor passes the deployed node 22 functions runtime", (t) => {
   assert.deepEqual(payload.refusals, []);
   const check = payload.checks.find((entry) => entry.id === "functions_runtime");
   assert.equal(check.passed, true);
+});
+
+test("preflight doctor refuses a functions package with no node_modules and names the fix", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { engines: { node: "22" } }, { functions: { runtime: "nodejs22" } }, { installed: false });
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /functions\/node_modules missing\. Run: cd functions && npm ci/);
+  const payload = readPayload(fixture);
+  assert.ok(payload.refusals.some((entry) => entry.includes("functions/node_modules missing")));
+});
+
+test("preflight doctor refuses a Swift file that is not in the generated Xcode project", (t) => {
+  const fixture = makeFixture(t);
+  const ios = path.join(fixture.worktree, "parentodo-ios");
+  fs.mkdirSync(path.join(ios, "Parentodo.xcodeproj"), { recursive: true });
+  fs.mkdirSync(path.join(ios, "Parentodo", "Sources"), { recursive: true });
+  fs.writeFileSync(path.join(ios, "Parentodo.xcodeproj", "project.pbxproj"), "/* Known.swift */\n");
+  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Known.swift"), "");
+  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Lost.swift"), "");
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /Lost\.swift is not in the generated Xcode project\. Run: cd parentodo-ios && xcodegen generate/);
+});
+
+test("preflight doctor refuses stale generated tokens without rewriting them", (t) => {
+  const source = fs.readFileSync(checksPath, "utf8");
+  assert.doesNotMatch(source, /node scripts\/tools\/generate-tokens\.js >\/dev\/null/, "preflight must not regenerate tokens silently");
+  assert.match(source, /record tokens_fresh refuse false false "generated tokens stale"/);
 });
 
 test("preflight doctor refuses a functions runtime the deploy does not run", (t) => {
