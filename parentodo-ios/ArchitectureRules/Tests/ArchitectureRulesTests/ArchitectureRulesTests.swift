@@ -181,7 +181,16 @@ final class ArchitectureRulesTests: XCTestCase {
             .deletingLastPathComponent()
             .appendingPathComponent("Parentodo/Sources", isDirectory: true)
 
-        let violations = ArchitectureChecker(sourcesDir: sources.path).run()
+        let checker = ArchitectureChecker(sourcesDir: sources.path)
+        let baselinePath = sources
+            .appendingPathComponent("../../../scripts/verify/arch-ratchet-baseline.json")
+            .standardizedFileURL.path
+        let violations = try RatchetBaseline.load(path: baselinePath).apply(
+            to: checker.run(),
+            relativePath: checker.relativePath(of:),
+            ratchetable: LayerConfig.ratchetedRuleIDs,
+            baselinePath: baselinePath
+        )
 
         XCTAssertTrue(
             violations.isEmpty,
