@@ -202,6 +202,24 @@ test("pre-push reads the remote ref from stdin, so main and prod/build are gated
   assert.match(output(unknown), /PUSH-RECEIPT|PUSH-PROTECTED/);
 });
 
+// origin/prod/build is an ancestor of origin/dev/build and its own first-parent history has no receipts (measured
+// 2026-11-21: check-review-receipts.sh on its last five landings refuses all five), so a release push carries
+// commits that dev/build already took through this gate.
+test("pre-push lets main and prod/build take a commit that is already on the remote dev/build", (t) => {
+  const { hooks } = hookTree(t);
+  const { repo, ok, commit } = repoWithRemote(t);
+  const base = ok("rev-parse", "HEAD");
+  const head = commit("docs/note.md", "note\n", "docs: note");
+  ok("push", "-q", "origin", "dev/build");
+  ok("-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "chore: local only");
+  for (const branch of ["main", "prod/build"]) {
+    const published = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], {
+      cwd: repo, encoding: "utf8", env, input: `refs/heads/dev/build ${head} refs/heads/${branch} ${base}\n`,
+    });
+    assert.equal(published.status, 0, output(published));
+  }
+});
+
 // --- post-merge ---
 test("post-merge names an unreceipted fast-forward on dev/build and the command that undoes it", (t) => {
   const { hooks } = hookTree(t);
