@@ -55,12 +55,13 @@ test("a failing script test fails the build", (t) => {
   assert.notEqual(f.run().status, 0);
 });
 
-test("a missing runner says SKIPPED loudly and the tests still run", (t) => {
+test("a missing runner fails the build with a plain message and runs no tests", (t) => {
   const f = fixture(t, { runner: false });
   const r = f.run();
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /SKIPPED: scripts\/verify\/run-checks\.sh is not in this commit/);
-  assert.match(f.calls(), /node --test/);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /FAIL: scripts\/verify\/run-checks\.sh is missing.*Fix: restore/);
+  assert.doesNotMatch(r.stdout, /SKIPPED/);
+  assert.doesNotMatch(f.calls(), /node --test|npm/);
 });
 
 test("without CI_PRIMARY_REPOSITORY_PATH it refuses", () => {
