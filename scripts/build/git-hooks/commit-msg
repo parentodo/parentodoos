@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# The first line of a commit message is a Conventional Commit: type(scope): description.
+# A commit that concludes a merge, and a "Merge ..." or "Revert ..." subject, are exempt.
+set -euo pipefail
+hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+msg_file="$1"
+
+if ! git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+  subject="$(sed -n '1p' "$msg_file")"
+  types='feat|fix|chore|docs|refactor|test|style|perf|ci|build|revert'
+  if ! printf '%s\n' "$subject" | grep -qE "^(Merge |Revert \"|($types)(\([a-z0-9-]+\))?: .+)"; then
+    {
+      printf 'COMMIT-MSG: the first line "%s" is not in the form type(scope): description at %s:1.\n' "$subject" "$msg_file"
+      printf 'Fix: commit again with a first line like "fix(ios): keep the Todo row in place". Types: %s. The (scope) part is optional.\n' "$(printf '%s' "$types" | sed 's/|/, /g')"
+    } >&2
+    exit 1
+  fi
+fi
+
+pinned="$hooks_dir/../../verify/check-pinned-test-values.js"
+[ ! -f "$pinned" ] || node "$pinned" --commit-msg "$msg_file"
