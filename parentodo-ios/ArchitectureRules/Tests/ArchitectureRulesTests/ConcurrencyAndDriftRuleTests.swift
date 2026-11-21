@@ -2,7 +2,16 @@ import XCTest
 @testable import architecture_check
 
 final class ConcurrencyAndDriftRuleTests: XCTestCase {
-    // b0c5bc6c Repositories/UserRepository.swift: an unprotected global flag.
+    // b0c5bc6c Repositories/UserRepository.swift: an unprotected global flag (verbatim line).
+    func testUnsafeGlobalFlagIsRejected() throws {
+        let found = try violations(at: "Repositories/UserRepository.swift", """
+        final class UserRepository: UserRepositoryProtocol {
+            nonisolated(unsafe) static var useEmulators = false
+        }
+        """)
+        XCTAssertEqual(count("CONCURRENCY_ESCAPE_HATCH", in: found), 1)
+    }
+
     func testEscapeHatchesAreRejected() throws {
         let found = try violations(at: "Repositories/UserRepository.swift", """
         @preconcurrency import FirebaseFirestore
