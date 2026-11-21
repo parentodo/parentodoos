@@ -21,6 +21,13 @@
 - `tools/generate-tokens.js`: `tokens/tokens.json`에서 `DSColor`/`DSFont`/`DSDimension`을 생성한다. 생성 파일을 손으로 고치지 않는다(preflight가 `--check`로 거부).
 - `verify/check-split-equivalence.js`: base에 있던 테스트 이름이 head에서 사라지면 실패한다(이름 기준, 파일 간 이동은 허용). 루트에서 실행한다.
 
+## 저장소 가드 (`verify/checks.d/`, 진입점은 `verify/run-checks.sh`)
+
+- 형식: `checks.d/<NN>-<이름>.sh`가 `--staged`(pre-commit, 스테이징된 파일) 또는 `--all`(pre-push·CI)로 실행된다. exit 1 = 위반이고 메시지는 `<ID>: <무엇이> at <file:line>. Fix: <고치는 법>.`이다. 경고는 없다. 목록: `FORMAL_SYNC`(40, `check-formal-sync.js`), 토큰 신선도·대비(41, `tools/generate-tokens.js --check`, `tools/check-token-contrast.js`), `GLOSSARY`(42, `check-glossary.js`), `FN_OTEL_PIN`·`EMULATOR_PORT_LITERAL`·`DISPLAY_NAME`·`FONT_REGISTERED`·`TOOL_WORDS`·`TEST_REFERENCE`(55, `check-repo-guards.js`).
+- 기존 위반은 래칫 baseline JSON(파일별 count + reason)이다: `verify/glossary-baseline.json`, `tools/token-contrast-baseline.json`. 숫자는 줄어들 때만 바뀌고, 늘면 실패하며, 줄었는데 안 낮추면 실패한다. `verify/formal-sync-baseline.json` 은 숫자 없이 reason 만 둔다: FORMAL_SYNC 검사가 트리에 없던 커밋의 지연만 허용하고, 검사가 있는 커밋의 drift 는 항상 실패한다. 인라인 억제는 없다. Apple·GitHub API 이름은 `check-glossary.js`의 `ALLOW`에 이유와 함께 적는다.
+- 공식 형식 모델(`.agents/skills/formal-*`)은 `coverage.txt`(`sync <sha>` + 덮는 파일)를 가진다. 덮는 파일이 sync 이후 바뀌면 `FORMAL_SYNC`가 실패한다. 고치는 법: `/maintain-formal-verification-skill` 후 sync 줄을 옮긴다.
+- Xcode Cloud 벽은 아직 없다. `ci_pre_xcodebuild.sh`는 Cloud 실행으로 증명되기 전까지 두지 않는다(swiftlint/yq/xcodegen 가용성, 에뮬레이터 없는 테스트 집합 확인 필요). 지금 가드는 빌드 단계와 git 훅(`run-checks.sh`)뿐이다.
+
 ## 리뷰 영수증 (`review/review-receipt.sh`)
 
 - 독립: `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`. `<id>`는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>`이고 자유 문자열은 거부된다. 리뷰어와 저자는 달라야 하고, 에이전트 세션은 `human:` 리뷰를 기록할 수 없다. 리뷰 보고서에는 리뷰어 id와 head SHA가 적혀 있어야 한다. `--range` 값은 `review-receipt.sh range`가 고정 SHA로 출력한다.

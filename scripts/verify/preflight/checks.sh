@@ -161,21 +161,11 @@ check_tokens_fresh() {
   fi
   if (cd "$root" && node scripts/tools/generate-tokens.js --check >/dev/null 2>&1); then
     ok "generated tokens match tokens/tokens.json"
-    record tokens_fresh warn true false "tokens fresh" none
+    record tokens_fresh refuse true false "tokens fresh" none
     return
   fi
-  if [ "$NO_FIX" = true ]; then
-    warn "generated tokens stale; run 'node scripts/tools/generate-tokens.js'"
-    record tokens_fresh warn false false "generated tokens stale" manual
-    return
-  fi
-  if (cd "$root" && node scripts/tools/generate-tokens.js >/dev/null 2>&1); then
-    ok "tokens regenerated from tokens/tokens.json"
-    record tokens_fresh warn true true "tokens regenerated" auto
-  else
-    warn "token regeneration failed"
-    record tokens_fresh warn false false "token regeneration failed" manual
-  fi
+  err "generated tokens do not match tokens/tokens.json. DSColor.swift, DSFont.swift and DSDimension.swift are generated; do not edit them. Run: node scripts/tools/generate-tokens.js, then commit tokens.json and the 3 files together"
+  record tokens_fresh refuse false false "generated tokens stale" manual
 }
 
 # 6c. Domain budgets — a file two agents edit must stay a slice, not a god file

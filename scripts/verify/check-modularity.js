@@ -106,6 +106,15 @@ function measure(config, files, root = REPO_ROOT) {
   return measured;
 }
 
+// A glob that matches nothing is a budget that silently stopped applying (scripts/*.js did after the scripts were grouped into folders).
+function emptyGlobRules(config, files) {
+  return config.rules.filter((rule) => {
+    const include = globToRegExp(rule.glob);
+    const exclude = (rule.exclude || []).map(globToRegExp);
+    return !files.some((file) => include.test(file) && !exclude.some((re) => re.test(file)));
+  });
+}
+
 function validateBaseline(baseline) {
   const problems = [];
   for (const [file, entry] of Object.entries(baseline || {})) {
@@ -195,7 +204,15 @@ function main(argv) {
     for (const problem of problems) console.log(`[modularity] ERROR ${problem}`);
     return 1;
   }
-  const measured = measure(config, walk(REPO_ROOT));
+  const allFiles = walk(REPO_ROOT);
+  const empty = emptyGlobRules(config, allFiles);
+  if (empty.length > 0) {
+    for (const rule of empty) {
+      console.log(`[MODULARITY] rule ${rule.id} glob '${rule.glob}' matches no file. Fix: point it at the folder the files moved to (for example scripts/**/*.js) or delete the rule in scripts/verify/modularity-budgets.json.`);
+    }
+    return 1;
+  }
+  const measured = measure(config, allFiles);
 
   if (argv.includes("--coverage")) {
     console.log(formatCoverage(coverageReport(config, walk(REPO_ROOT), REPO_ROOT, { includeDotDirs: argv.includes("--all") })));
@@ -259,4 +276,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { globToRegExp, measure, walk, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage, IGNORED_DIRECTORIES };
+module.exports = { emptyGlobRules, globToRegExp, measure, walk, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage, IGNORED_DIRECTORIES };
