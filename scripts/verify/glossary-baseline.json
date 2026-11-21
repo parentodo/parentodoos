@@ -168,6 +168,10 @@
     "scripts/verify/check-siri-dialogs.test.js": {
       "count": 9,
       "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
+    },
+    "scripts/verify/test-hygiene-baseline.json": {
+      "count": 1,
+      "reason": "names the existing test file KoreanTemplateTests.swift, which the baseline above already counts; the name goes when that file is renamed"
     }
   }
 }
