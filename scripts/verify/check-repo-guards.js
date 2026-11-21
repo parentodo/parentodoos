@@ -135,10 +135,10 @@ function run(ctx) {
 function main(argv, root = REPO_ROOT) {
   const mode = parseMode(argv);
   // Rules compare files with each other (fonts vs plist, class vs doc), so they always see the whole tree;
-  // --staged only decides whether the check has anything to say about this commit.
+  // --staged only decides whether the check has anything to say about this commit; content then comes from the index.
   const files = listFiles("all", root);
   if (mode === "staged" && listFiles("staged", root).length === 0) return 0;
-  const problems = run({ files, read: (rel) => readFile("all", rel, root) });
+  const problems = run({ files, read: (rel) => readFile(mode, rel, root) });
   for (const p of problems) console.error(p);
   return problems.length ? 1 : 0;
 }
