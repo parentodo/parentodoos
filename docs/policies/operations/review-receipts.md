@@ -53,7 +53,7 @@
 - **보고서 내용**: 리뷰 보고서(self 는 레인 보고서)에 head SHA(앞 7자 이상)가 있어야 하고, 독립 보고서에는 리뷰어 id 가 있어야 한다. APPROVE 보고서에 `(filled)` 같은 템플릿 판정 줄이 남았거나 "Unproven" 목록에 항목이 있으면 거부된다(`Unproven: none`, `없음` 은 빈 목록이다).
 - **레인 보고서**: 독립 APPROVE 는 `--evidence <lane report>` 가 필수다. 없으면 `record` 와 `verify-report` 가 거부한다.
 - **깨끗한 worktree**: `record` 는 미커밋·untracked 파일이 있으면 거부한다(`--allow-non-head` 는 다른 head 를 기록하므로 제외).
-- **이전 영수증**: head 가 `scripts/review/lib/report-rules.sh` 의 `HARDENED_SINCE`(지금은 `1e07ce82`, 이 규칙이 머지되는 dev/build head)의 조상인 영수증은 기록된 그대로 `verify-report` 를 통과한다. 판별 기준은 영수증 필드가 아니라 커밋 조상 관계다. 그 뒤의 영수증은 새 규칙으로 다시 기록해야 한다.
+- **이전 영수증**: head 가 `scripts/review/lib/report-rules.sh` 의 `HARDENED_SINCE`(지금은 `62706b85`, 이 규칙이 머지되는 dev/build head)의 조상인 영수증은 기록된 그대로 `verify-report` 를 통과한다. 판별 기준은 영수증 필드가 아니라 커밋 조상 관계다. 그 뒤의 영수증은 새 규칙으로 다시 기록해야 한다.
 - **범위 출력**: `review-receipt.sh range [<base>]` 가 `<merge-base>..<HEAD>` 를 고정 SHA 로 출력한다.
 - **pre-push**: 원격 `dev/build`·`main`·`prod/build` 로 가는 push 는 `check-review-receipts.sh <원격 sha>..<push sha>` 를 통과해야 한다. `main`·`prod/build` 는 이미 원격 `dev/build` 에 있는 커밋도 받는다(그 커밋은 dev/build 로 갈 때 이 검사를 통과했고, 두 브랜치의 예전 history 에는 영수증이 없다). fast-forward 머지는 pre-merge-commit 을 거치지 않으므로 이 훅이 잡는다. 삭제와 history 재작성은 거부된다. `post-merge` 는 보호 브랜치에 방금 들어온 범위를 같은 방법으로 검사해 되돌리는 명령을 출력한다(git 이 종료 코드를 무시하므로 막지는 못한다).
 - **직접 커밋**: `pre-commit` 은 메인 체크아웃과 보호 브랜치에서 `direct-exempt --staged` 로 판정한다. `check-review-receipts.sh` 의 직접 커밋 면제와 같은 규칙이므로 `docs/agents/**` 같은 경로는 커밋 시점에 거부된다.
