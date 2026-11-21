@@ -58,6 +58,9 @@ Slow checks (the rest take under a second; measured on the M4)
   --ignore-scripts, needs the network, about a minute). Later runs take about 2 seconds.
 - 13-doc-source-paths.sh: 2 to 5 seconds on --all.
 - Each run also writes the temporary tree: about 0.5 seconds.
+- make setup (scripts/setup.sh) calls 10-swiftlint.sh, 11-architecture.sh and 50-functions-tests.sh with --warm, so a
+  fresh clone pays these costs once, before its first commit. --warm fills the cache and exits 0; the runner never
+  passes it. Missing-tool Fix lines say "or run: make setup INSTALL=1".
 
 The runner fails when
 - a check exits non-zero,
