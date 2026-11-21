@@ -1,0 +1,107 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const test = require("node:test");
+const { main, parseCoverage, checkAll, checkStaged, driftCommits } = require("./check-formal-sync");
+
+const REPO = path.resolve(__dirname, "../..");
+const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "formal-sync-"));
+  g(root, "init", "-q");
+  g(root, "config", "user.email", "t@example.com");
+  g(root, "config", "user.name", "t");
+  fs.mkdirSync(path.join(root, "src"));
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v1\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "planner v1");
+  const sync = g(root, "rev-parse", "--short", "HEAD");
+  const skill = path.join(root, ".agents/skills/formal-demo");
+  fs.mkdirSync(skill, { recursive: true });
+  fs.writeFileSync(path.join(skill, "coverage.txt"), `sync ${sync}\nsrc/planner.js\n`);
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "skill");
+  return { root, sync };
+}
+
+test("parseCoverage reads the sync sha and skips comments", () => {
+  assert.deepEqual(parseCoverage("# c\nsync abc1234\n\na.js\nb.js\n"), { sync: "abc1234", files: ["a.js", "b.js"] });
+});
+
+test("a fresh model passes", () => {
+  const { root } = fixture();
+  assert.deepEqual(checkAll(root), []);
+});
+
+test("a covered file that changed after the sync fails and names the fix", () => {
+  const { root } = fixture();
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  g(root, "commit", "-qam", "planner v2");
+  const problems = checkAll(root);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^FORMAL_SYNC: formal-demo covers files that changed in 1 commits after sync/);
+  assert.match(problems[0], /planner v2/);
+  assert.match(problems[0], /Fix: run \/maintain-formal-verification-skill/);
+});
+
+test("a baseline allows existing drift but not growth, and asks to lower it when drift shrinks", () => {
+  const { root } = fixture();
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v2\n");
+  g(root, "commit", "-qam", "planner v2");
+  fs.mkdirSync(path.join(root, "scripts/verify"), { recursive: true });
+  const base = (n) =>
+    fs.writeFileSync(path.join(root, "scripts/verify/formal-sync-baseline.json"), JSON.stringify({ "formal-demo": { drift: n, reason: "old lag" } }));
+  base(1);
+  assert.deepEqual(checkAll(root), []);
+  fs.writeFileSync(path.join(root, "src/planner.js"), "v3\n");
+  g(root, "commit", "-qam", "planner v3");
+  assert.match(checkAll(root)[0], /changed in 2 commits .* \(allowed 1\)/);
+  base(5);
+  assert.match(checkAll(root)[0], /drift fell to 2 \(baseline 5\).*Fix: lower "drift" to 2/);
+});
+
+test("a skill with no coverage.txt fails", () => {
+  const { root } = fixture();
+  fs.unlinkSync(path.join(root, ".agents/skills/formal-demo/coverage.txt"));
+  assert.match(checkAll(root)[0], /formal-demo has no coverage\.txt/);
+});
+
+test("a covered file that was moved fails", () => {
+  const { root } = fixture();
+  fs.renameSync(path.join(root, "src/planner.js"), path.join(root, "src/planner2.js"));
+  assert.match(checkAll(root)[0], /covers src\/planner\.js, which no longer exists/);
+});
+
+test("staged: a covered file without its coverage.txt fails, with it passes", () => {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  assert.match(checkStaged(root, ["src/planner.js"])[0], /not re-synced in this commit/);
+  assert.deepEqual(checkStaged(root, ["src/planner.js", cov]), []);
+  assert.deepEqual(checkStaged(root, ["README.md"]), []);
+});
+
+// Past mistake: after 5421f22 the shift planner and selection code changed in 35 commits and the model was never re-run.
+// The first of them is 79d5d85a (docs: fix the two stale pointers the final review found).
+const HAS_HISTORY = (() => {
+  try {
+    g(REPO, "cat-file", "-e", "79d5d85a^{commit}");
+    g(REPO, "cat-file", "-e", "5421f22^{commit}");
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test("real history: the drift that went unnoticed is detected", { skip: !HAS_HISTORY && "full git history needed" }, () => {
+  const { sync, files } = parseCoverage(fs.readFileSync(path.join(REPO, ".agents/skills/formal-date-scheduler/coverage.txt"), "utf8"));
+  const drift = driftCommits(REPO, sync, files);
+  assert.ok(drift.some((l) => l.startsWith("79d5d85a")), "79d5d85a must count as drift after 5421f22");
+});
+
+test("today's tree passes with the recorded baseline", { skip: !HAS_HISTORY && "full git history needed" }, () => {
+  assert.equal(main(["--all"], REPO), 0);
+});
