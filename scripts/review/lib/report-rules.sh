@@ -55,31 +55,41 @@ names_commit() {
   return 1
 }
 
-# The first non-empty entry of an "Unproven" list, as "<line>: <text>". Entries such as "none" or "없음" are empty.
-unproven_entry() {
+# The "Unproven" and "Out of scope" lists of a report. Prints "unproven <line>: <text>" for the first non-empty Unproven
+# entry and "no-reason <line>: <text>" for the first Out of scope entry with no reason. Entries such as "none" or "없음"
+# are empty. A reason follows the item on the same line after " — ", " – ", " -- ", ": " or " because ".
+report_list_problems() {
   LC_ALL=C awk '
+    function clean(s) { gsub(/[*_`]/, "", s); gsub(/^[ \t>#-]*([0-9]+[.)])?[ \t]*/, "", s); gsub(/[ \t.:]+$/, "", s); return s }
     function empty(s) {
-      gsub(/[*_`]/, "", s); gsub(/^[ \t>#-]*([0-9]+[.)])?[ \t]*/, "", s); gsub(/[ \t.:]+$/, "", s); s = tolower(s)
+      s = tolower(clean(s))
       return s == "" || s == "none" || s == "(none)" || s == "nothing" || s == "n/a" || s == "0" || s == "empty" || s == "(empty)" || s == "없음" || s == "-"
     }
+    function reasoned(s) { return clean(s) ~ /[^ \t][ \t]*(—|–|--|:[ \t]|[ \t]because[ \t])[ \t]*[^ \t]/ }
+    function entry(s) {
+      if (empty(s)) return
+      if (list == "u" && !u) { print "unproven " NR ": " line; u = 1 }
+      if (list == "o" && !o && !reasoned(s)) { print "no-reason " NR ": " line; o = 1 }
+    }
     {
-      line = $0; low = tolower(line)
-      if (low ~ /^[ \t>#*_-]*unproven[^:]*:?/ && low !~ /^[ \t>#*_-]*unproven[a-z]/) {
-        rest = line
+      line = $0; low = tolower(line); head = ""
+      if (low ~ /^[ \t>#*_-]*unproven/ && low !~ /^[ \t>#*_-]*unproven[a-z]/) head = "u"
+      if (low ~ /^[ \t>#*_-]*out[ -]of[ -]scope/ && low !~ /^[ \t>#*_-]*out[ -]of[ -]scope[a-z]/) head = "o"
+      if (head != "") {
+        list = head; rest = line
         if (index(rest, ":") > 0) { sub(/^[^:]*:/, "", rest) } else { rest = "" }
-        if (!empty(rest)) { print NR ": " line; exit }
-        open = 1; next
+        entry(rest); next
       }
-      if (!open) next
+      if (list == "") next
       if (line ~ /^[ \t]*$/) next
-      if (line ~ /^#/ || line !~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) { open = 0; next }
-      if (!empty(line)) { print NR ": " line; exit }
+      if (line ~ /^#/ || line !~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) { list = ""; next }
+      entry(line)
     }' "$1"
 }
 
 # report_rule <report> <head sha> <verdict> [<reviewer id>]
 report_rule() {
-  local report="$1" head_sha="$2" verdict="$3" reviewer="${4:-}" hit
+  local report="$1" head_sha="$2" verdict="$3" reviewer="${4:-}" hit problems
   if ! names_commit "$report" "$head_sha"; then
     RULE_REASON="REPORT-HEAD: the report does not name the commit it covers (${head_sha:0:12}), so it may describe other code, at $report:1. Fix: review that exact commit and write a line \"Reviewed head: $head_sha\" in the report."
     return 1
@@ -94,9 +104,15 @@ report_rule() {
     RULE_REASON="REPORT-PLACEHOLDER: the verdict in the report is a template placeholder, not a decision, at $report:${hit%%:*}. Fix: the reviewer replaces that line with the real verdict."
     return 1
   fi
-  hit="$(unproven_entry "$report")"
+  problems="$(report_list_problems "$report")"
+  hit="$(printf '%s\n' "$problems" | sed -n 's/^unproven //p')"
   if [ -n "$hit" ]; then
-    RULE_REASON="REPORT-UNPROVEN: the report approves but still lists something unproven (${hit#*: }) at $report:${hit%%:*}. Fix: prove that item and empty the list (write \"Unproven: none\"), or record the verdict REQUEST_CHANGES."
+    RULE_REASON="REPORT-UNPROVEN: the report approves but still lists something unproven (${hit#*: }) at $report:${hit%%:*}. Fix: prove that item and empty the list (write \"Unproven: none\"); if the item is outside this change or not needed to trust it, move it under \"Out of scope:\" as \"- <item> — <reason>\"; or record the verdict REQUEST_CHANGES."
+    return 1
+  fi
+  hit="$(printf '%s\n' "$problems" | sed -n 's/^no-reason //p')"
+  if [ -n "$hit" ]; then
+    RULE_REASON="REPORT-OUT-OF-SCOPE: an \"Out of scope\" item gives no reason (${hit#*: }) at $report:${hit%%:*}. Fix: write the reason on the same line, as \"- <item> — <reason>\" (why it is outside this change or not needed to trust it; \" -- \", \": \" or \" because \" also work), or prove the item and remove it."
     return 1
   fi
   return 0
