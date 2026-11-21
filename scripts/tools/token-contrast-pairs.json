@@ -1,0 +1,109 @@
+{
+  "comment": "Role pairs that must keep WCAG contrast in every mode a token defines. text needs 4.5:1, nontext needs 3:1. A pair that fails today is listed in token-contrast-baseline.json with its measured ratio; it may not get worse. Modes: light, dark, high (Increase Contrast, light appearance). Tokens with no dark value (surface.hero, fill.mutedWarm) are only checked in light and high.",
+  "text": [
+    {
+      "fg": [
+        "ink.heading",
+        "ink.body",
+        "ink.secondary",
+        "ink.hero",
+        "ink.accent"
+      ],
+      "bg": [
+        "surface.page",
+        "fill.muted",
+        "fill.cream",
+        "fill.tag"
+      ],
+      "modes": [
+        "light",
+        "dark",
+        "high"
+      ]
+    },
+    {
+      "fg": [
+        "ink.heading",
+        "ink.body",
+        "ink.secondary",
+        "ink.hero",
+        "ink.accent"
+      ],
+      "bg": [
+        "surface.hero",
+        "fill.mutedWarm"
+      ],
+      "modes": [
+        "light",
+        "high"
+      ]
+    },
+    {
+      "fg": [
+        "ink.onPrimary"
+      ],
+      "bg": [
+        "fill.primary"
+      ],
+      "modes": [
+        "light",
+        "dark",
+        "high"
+      ]
+    },
+    {
+      "fg": [
+        "ink.onSuccess"
+      ],
+      "bg": [
+        "fill.success"
+      ],
+      "modes": [
+        "light",
+        "dark",
+        "high"
+      ]
+    }
+  ],
+  "nontext": [
+    {
+      "fg": [
+        "stroke.control",
+        "stroke.focus",
+        "stroke.selection",
+        "stroke.checkOff",
+        "icon.primary"
+      ],
+      "bg": [
+        "surface.page"
+      ],
+      "modes": [
+        "light",
+        "dark",
+        "high"
+      ]
+    }
+  ],
+  "distinct": [
+    {
+      "a": "surface.elevated.default.color",
+      "b": "surface.page",
+      "modes": [
+        "light",
+        "dark",
+        "high"
+      ],
+      "why": "a card or sheet surface that equals the page is invisible"
+    },
+    {
+      "a": "surface.overlay.default.color",
+      "b": "surface.page",
+      "modes": [
+        "light",
+        "dark",
+        "high"
+      ],
+      "why": "a card or sheet surface that equals the page is invisible"
+    }
+  ]
+}
