@@ -55,5 +55,26 @@
   },
   "scripts/release/testflight-dev-smoke.test.sh": {
     "reason": "unverified: shell smoke test not wired into preflight or package.json on 2026-11-12"
+  },
+  "scripts/verify/checks.d/60-test-no-skip.sh": {
+    "reason": "run by the git-hook runner, which executes every scripts/verify/checks.d/*.sh with --staged (pre-commit) or --all (pre-push, CI)"
+  },
+  "scripts/verify/checks.d/61-test-hygiene.sh": {
+    "reason": "run by the git-hook runner, which executes every scripts/verify/checks.d/*.sh with --staged (pre-commit) or --all (pre-push, CI)"
+  },
+  "scripts/verify/checks.d/62-pinned-test-values.sh": {
+    "reason": "run by the git-hook runner, which executes every scripts/verify/checks.d/*.sh with --staged (pre-commit) or --all (pre-push, CI)"
+  },
+  "scripts/verify/check-pinned-test-values.js": {
+    "reason": "run by its checks.d wrapper in the git-hook runner (pre-commit --staged, pre-push and CI --all)"
+  },
+  "scripts/verify/check-test-hygiene.js": {
+    "reason": "run by its checks.d wrapper in the git-hook runner (pre-commit --staged, pre-push and CI --all)"
+  },
+  "scripts/verify/check-test-no-skip.js": {
+    "reason": "run by its checks.d wrapper in the git-hook runner (pre-commit --staged, pre-push and CI --all)"
+  },
+  "scripts/verify/test-hygiene-lib.js": {
+    "reason": "required by check-test-no-skip.js and check-test-hygiene.js, which the git-hook runner runs"
   }
 }
