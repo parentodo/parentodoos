@@ -108,21 +108,22 @@ struct OnboardingStateAdditionalTests {
     @Test("child profile draft validates required fields and date policy")
     func childProfileDraftValidation() {
         let referenceDate = Date(timeIntervalSince1970: 1_735_689_600)
+        let clock = AppClock(now: { referenceDate }, calendar: { Calendar.current })
         var draft = ChildProfileDraft()
-        #expect(draft.validation(referenceDate: referenceDate) == .nameRequired)
+        #expect(draft.validation(clock: clock) == .nameRequired)
 
         draft.name = "  Avery  "
-        #expect(draft.validation(referenceDate: referenceDate) == .dateRequired)
+        #expect(draft.validation(clock: clock) == .dateRequired)
 
         draft.birthDate = referenceDate.addingTimeInterval(86_400)
-        #expect(draft.validation(referenceDate: referenceDate) == .birthDateInFuture)
+        #expect(draft.validation(clock: clock) == .birthDateInFuture)
 
         draft.isBorn = false
         draft.birthDate = referenceDate.addingTimeInterval(-86_400)
-        #expect(draft.validation(referenceDate: referenceDate) == .dueDateInPast)
+        #expect(draft.validation(clock: clock) == .dueDateInPast)
 
         draft.birthDate = referenceDate.addingTimeInterval(86_400)
-        #expect(draft.validation(referenceDate: referenceDate) == nil)
+        #expect(draft.validation(clock: clock) == nil)
     }
 
     // MARK: - reset from different states
