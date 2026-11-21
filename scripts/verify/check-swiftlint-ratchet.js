@@ -121,6 +121,12 @@ function lintCounts(rules, ids, sourcesDir = SOURCES_DIR) {
   });
   fs.rmSync(dir, { recursive: true, force: true });
   if (run.error) throw new Error("SWIFTLINT_RATCHET: swiftlint did not run (" + run.error.message + "). Fix: brew install swiftlint.");
+  if (run.status !== 0 && run.status !== 2) {
+    throw new Error("SWIFTLINT_RATCHET: swiftlint exited " + run.status + ". Output: " + (run.stderr || run.stdout).slice(0, 500));
+  }
+  if (!run.stdout || !run.stdout.trim().startsWith("[")) {
+    throw new Error("SWIFTLINT_RATCHET: swiftlint printed no JSON. Fix: run 'swiftlint version' and 'brew install swiftlint'.");
+  }
   let violations;
   try {
     violations = JSON.parse(run.stdout || "[]");
