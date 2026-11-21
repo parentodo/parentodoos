@@ -7,7 +7,8 @@ mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "usage: $0 --staged|--all" >&2; exit 2 ;; esac
 
 if [ "$mode" = "--staged" ]; then
-  git -C "$root" diff --cached --name-only -z | tr '\0' '\n' | grep -q '^functions/' || exit 0
+  staged="$(git -C "$root" diff --cached --name-only)"
+  [[ $'\n'"$staged" == *$'\n'functions/* ]] || exit 0
 fi
 if [ ! -d "$root/functions/node_modules" ]; then
   echo "FUNCTIONS:NODE_MODULES_MISSING: the functions dependencies are not installed at functions/package.json:1. Fix: cd functions && npm ci" >&2
