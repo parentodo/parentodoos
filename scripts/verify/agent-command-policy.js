@@ -34,6 +34,8 @@ const WRAPPER_VALUE_FLAGS = {
 // Shell words that put a command after them: "then firebase deploy" runs firebase.
 const COMMAND_KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!", "coproc"]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
+// Programs that run the text they read on stdin, so a heredoc given to them is commands.
+const STDIN_RUNNERS = new Set([...SHELLS, "ssh", "hc"]);
 const WATCH_VALUE_FLAGS = new Set(["-n", "--interval"]);
 const SCRIPT_VALUE_FLAGS = new Set(["-t", "-T"]);
 const HC_VALUE_FLAGS = new Set(["--on", "--name", "--cwd", "--env", "--label", "--parent", "--timeout"]);
@@ -68,41 +70,70 @@ function refusal(id, what, fix) {
   return { allowed: false, id, message: id + ": " + what + ". " + fix };
 }
 
-// "<<EOF", "<<-'EOF'" at i (line[i] and line[i + 1] are "<"): the delimiter and the index after it.
+// "<<EOF", "<<-'EOF'" at i (line[i] and line[i + 1] are "<"): the delimiter, whether it was quoted, and the index after it.
 function readHeredoc(line, i) {
   let k = i + 2;
   const strip = line[k] === "-";
   if (strip) k++;
   while (line[k] === " " || line[k] === "\t") k++;
   let delim = "";
+  let quoted = false;
   while (k < line.length && !/[\s;|&<>()]/.test(line[k])) {
     const q = line[k];
     if (q === "'" || q === '"') {
+      quoted = true;
       const end = line.indexOf(q, k + 1);
       const stop = end === -1 ? line.length : end;
       delim += line.slice(k + 1, stop);
       k = stop + 1;
     } else {
-      if (q !== "\\") delim += q;
+      if (q === "\\") quoted = true;
+      else delim += q;
       k++;
     }
   }
-  return { delim, strip, end: k };
+  return { delim, strip, quoted, end: k };
 }
 
-// The index of the first line after the bodies of the pending heredocs, which start at "from".
-// A heredoc body is input text, not commands, so "git commit -m \"$(cat <<'EOF' ... EOF)\"" stays one command.
-function skipHeredocBodies(line, from, pending) {
+// The bodies of the pending heredocs, which start at "from", and the index after the last terminator line.
+// Null when a terminator line is missing (then "<<" was not a heredoc, as in $((1 << 2)), and the lines are commands).
+function heredocBodies(line, from, pending) {
   let p = from;
-  while (pending.length && p < line.length) {
-    const nl = line.indexOf("\n", p);
-    const stop = nl === -1 ? line.length : nl;
-    const text = line.slice(p, stop);
-    if ((pending[0].strip ? text.replace(/^\t+/, "") : text) === pending[0].delim) pending.shift();
-    p = stop + 1;
+  const bodies = [];
+  for (const { delim, strip, quoted } of pending) {
+    if (!delim) return null;
+    const lines = [];
+    for (;;) {
+      if (p >= line.length) return null;
+      const nl = line.indexOf("\n", p);
+      const stop = nl === -1 ? line.length : nl;
+      const text = line.slice(p, stop);
+      p = stop + 1;
+      if ((strip ? text.replace(/^\t+/, "") : text) === delim) break;
+      lines.push(text);
+    }
+    bodies.push({ text: lines.join("\n"), quoted });
   }
-  pending.length = 0;
-  return Math.min(p, line.length);
+  return { bodies, next: Math.min(p, line.length) };
+}
+
+// The bodies of the $( ) and backtick substitutions in text that the shell expands (a heredoc body with an unquoted delimiter).
+function substitutions(text) {
+  const out = [];
+  for (let k = 0; k < text.length; k++) {
+    if (text[k] === "\\") { k++; continue; }
+    if (text[k] === "$" && text[k + 1] === "(") {
+      const end = closingParen(text, k + 2);
+      out.push(text.slice(k + 2, end));
+      k = end;
+    } else if (text[k] === "`") {
+      let end = k + 1;
+      while (end < text.length && text[end] !== "`") end += text[end] === "\\" ? 2 : 1;
+      out.push(text.slice(k + 1, end));
+      k = end;
+    }
+  }
+  return out;
 }
 
 // The index of the ")" that closes a "$(" whose body starts at "start", skipping quotes and heredoc bodies.
@@ -112,8 +143,14 @@ function closingParen(line, start) {
   for (let k = start; k < line.length; k++) {
     const c = line[k];
     if (c === "\\") { k++; continue; }
-    if (c === "\n" && pending.length) { k = skipHeredocBodies(line, k + 1, pending) - 1; continue; }
-    if (c === "<" && line[k + 1] === "<" && line[k + 2] !== "<") {
+    if (c === "\n" && pending.length) {
+      const found = heredocBodies(line, k + 1, pending);
+      pending.length = 0;
+      if (found) k = found.next - 1;
+      continue;
+    }
+    if (c === "<" && line[k + 1] === "<") {
+      if (line[k + 2] === "<") { k += 2; continue; }
       const h = readHeredoc(line, k);
       pending.push(h);
       k = h.end - 1;
@@ -137,8 +174,10 @@ function closingParen(line, start) {
 
 // Splits a command line into simple commands. Quotes are honoured; $( ), backticks,
 // subshell parens, pipes and list operators all start a new simple command, and so does
-// a $( ) or backtick inside double quotes ("$(git push)" runs git push). Heredoc bodies
-// are skipped. Each simple command is a token array; "pipedInto" marks one that reads a pipe.
+// a $( ) or backtick inside double quotes ("$(git push)" runs git push). A heredoc body is
+// text, except that its substitutions run when the delimiter is unquoted, and the whole body
+// runs when a shell, ssh or hc on its line reads it. Each simple command is a token array;
+// "pipedInto" marks one that reads a pipe.
 function splitCommands(line) {
   const commands = [];
   let tokens = [];
@@ -146,6 +185,7 @@ function splitCommands(line) {
   let hasToken = false;
   let pipedInto = false;
   const heredocs = [];
+  let lineStart = 0;
   const flushToken = () => {
     if (hasToken) tokens.push(current);
     current = "";
@@ -198,16 +238,28 @@ function splitCommands(line) {
       i = j;
       continue;
     }
-    if (c === "<" && line[i + 1] === "<" && line[i + 2] !== "<") {
+    if (c === "<" && line[i + 1] === "<") {
       flushToken();
+      if (line[i + 2] === "<") { i += 2; continue; }
       const h = readHeredoc(line, i);
       heredocs.push(h);
       i = h.end - 1;
       continue;
     }
-    if (c === "\n" && heredocs.length) {
+    if (c === "\n") {
+      const owners = [...commands.slice(lineStart).map((command) => command.tokens), tokens];
       flushCommand(false);
-      i = skipHeredocBodies(line, i + 1, heredocs) - 1;
+      const found = heredocs.length ? heredocBodies(line, i + 1, heredocs) : null;
+      heredocs.length = 0;
+      if (found) {
+        const toShell = owners.some((words) => words.some((word) => STDIN_RUNNERS.has(basename(word))));
+        for (const body of found.bodies) {
+          const scripts = toShell ? [body.text] : body.quoted ? [] : substitutions(body.text);
+          for (const text of scripts) commands.push(...splitCommands(text));
+        }
+        i = found.next - 1;
+      }
+      lineStart = commands.length;
       continue;
     }
     if (c === "$" && line[i + 1] === "(") { flushCommand(false); i++; continue; }
@@ -285,6 +337,8 @@ function unwrap(tokens, assigns = []) {
     }
     // script [-q] [-t n] file command...: the words after the log file run.
     if (name === "script") {
+      const c = rest.findIndex((t, i) => i > 0 && /^-[a-zA-Z]*c$/.test(t));
+      if (c !== -1) return rest[c + 1] ? script(rest[c + 1]) : NOTHING;
       const command = rest.slice(firstPositional(rest.slice(1), SCRIPT_VALUE_FLAGS) + 2);
       if (!command.length) return NOTHING;
       rest = command;
@@ -364,6 +418,8 @@ function checkFastlane(args, command) {
   const named = (FASTLANE_PLATFORMS.has(words[0]) ? words[1] : words[0]) || "";
   // "fastlane run <action>" and "fastlane <action>" run a built-in action the same way a lane does.
   const lane = named === "run" ? words[words.indexOf("run") + 1] || "" : named;
+  // "fastlane pilot list", "fastlane deliver download_metadata" only read.
+  if (/^(pilot|deliver)$/.test(lane) && /^(list|builds|find|export|init|download_[a-z_]+)$/.test(words[words.indexOf(lane) + 1] || "")) return null;
   if (lane === "release" || /^prod/.test(lane) || args.includes("release") || /^(deliver|appstore|upload_to_app_store)$/.test(lane)) {
     return refusal("DEPLOY-HUMAN-ONLY", "'fastlane " + lane + "' publishes the production app", HUMAN_FIX(command));
   }
