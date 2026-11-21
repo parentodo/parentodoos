@@ -2,25 +2,60 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
+const { execFileSync, spawnSync } = require("child_process");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
-const { raised } = require("./check-arch-ratchet-raise");
+const { raised, parseRenames } = require("./check-arch-ratchet-raise");
 
-const today = fs.readFileSync(path.join(__dirname, "..", "..", "scripts/verify/arch-ratchet-baseline.json"), "utf8");
+const SCRIPT = path.join(__dirname, "check-arch-ratchet-raise.js");
+const BASELINE = "scripts/verify/arch-ratchet-baseline.json";
+const SOURCES = "parentodo-ios/Parentodo/Sources";
+const today = fs.readFileSync(path.join(__dirname, "..", "..", BASELINE), "utf8");
 const entry = (count) => ({ count, reason: "old" });
 const doc = (rules) => JSON.stringify({ rules });
 
-// No past instance: the baseline is new in this lane. The fixtures are the two ways to cheat it.
+// A hook may run this test with GIT_DIR and GIT_INDEX_FILE set; they must not reach the scratch repos.
+const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+
+/** A scratch repo whose first commit, on branch `branch`, holds Models/A.swift and a baseline of one site. */
+function scratchRepo(t, branch) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-raise-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+      cwd: root,
+      env: cleanEnv,
+      encoding: "utf8",
+    });
+  const put = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  };
+  git("init", "-q", "-b", branch);
+  put(`${SOURCES}/Models/A.swift`, "struct A {\n    let made = Date()\n    let name = \"a\"\n    let size = 1\n}\n");
+  put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  return { root, git, put };
+}
+
+function runCheck(root, mode, env = {}) {
+  const result = spawnSync("node", [SCRIPT, mode], { env: { ...cleanEnv, PARENTODO_CHECK_ROOT: root, ...env }, encoding: "utf8" });
+  return { status: result.status, out: result.stdout + result.stderr };
+}
+
+// No past instance: the baseline is new in this lane. The fixtures are the ways to cheat it.
 test("a raised count fails and names the old number", () => {
   const problems = raised(doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }), doc({ NO_RAW_NOW: { "Models/A.swift": entry(3) } }));
   assert.strictEqual(problems.length, 1);
   assert.match(problems[0], /^ARCH_RATCHET_RAISED: .*raises Models\/A\.swift from 2 to 3.* at scripts\/verify\/arch-ratchet-baseline\.json:1\. Fix: set the count back to 2/);
 });
 
-test("a new entry fails", () => {
+test("a new entry fails and says how to keep a rename", () => {
   const problems = raised(doc({}), doc({ CONCURRENCY_ESCAPE_HATCH: { "Models/B.swift": entry(1) } }));
   assert.strictEqual(problems.length, 1);
-  assert.match(problems[0], /adds a new entry for Models\/B\.swift.*Fix: delete the entry/);
+  assert.match(problems[0], /adds a new entry for Models\/B\.swift.*Fix: delete the entry.*If you renamed the file, stage the rename/);
 });
 
 test("lowering and deleting pass", () => {
@@ -30,4 +65,75 @@ test("lowering and deleting pass", () => {
 
 test("today's baseline compared with itself passes", () => {
   assert.deepStrictEqual(raised(today, today), []);
+});
+
+test("an entry follows a rename with the same or a lower count, never a higher one", () => {
+  const base = doc({ NO_RAW_NOW: { "Views/Old.swift": entry(2) } });
+  const renames = new Map([["Views/New.swift", "Views/Old.swift"]]);
+  assert.deepStrictEqual(raised(base, doc({ NO_RAW_NOW: { "Views/New.swift": entry(2) } }), renames), []);
+  assert.deepStrictEqual(raised(base, doc({ NO_RAW_NOW: { "Views/New.swift": entry(1) } }), renames), []);
+  const higher = raised(base, doc({ NO_RAW_NOW: { "Views/New.swift": entry(3) } }), renames);
+  assert.match(higher[0], /moves Views\/Old\.swift to Views\/New\.swift and raises it from 2 to 3/);
+  const kept = raised(base, doc({ NO_RAW_NOW: { "Views/Old.swift": entry(2), "Views/New.swift": entry(2) } }), renames);
+  assert.strictEqual(kept.length, 1, "the old entry cannot also stay");
+});
+
+test("git rename output is read below Sources only", () => {
+  const out = [
+    "R091", `${SOURCES}/Views/Old.swift`, `${SOURCES}/Views/New.swift`,
+    "M", `${SOURCES}/Models/A.swift`,
+    "R100", "docs/a.md", "docs/b.md",
+    "",
+  ].join("\0");
+  assert.deepStrictEqual([...parseRenames(out)], [["Views/New.swift", "Views/Old.swift"]]);
+});
+
+test("--all fails closed when neither dev/build nor origin/dev/build exists", (t) => {
+  const repo = scratchRepo(t, "main");
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }));
+  const result = runCheck(repo.root, "--all");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /^ARCH_RATCHET_RAISED: cannot find dev\/build or origin\/dev\/build .* at scripts\/verify\/arch-ratchet-baseline\.json:1\. Fix: run: git fetch origin dev\/build\./m);
+  const named = runCheck(repo.root, "--all", { PARENTODO_RATCHET_BASE: "no-such-ref" });
+  assert.strictEqual(named.status, 1, named.out);
+  assert.match(named.out, /cannot find no-such-ref .*Fix: set PARENTODO_RATCHET_BASE/);
+});
+
+test("--all compares with origin/dev/build when there is no local dev/build", (t) => {
+  const repo = scratchRepo(t, "main");
+  repo.git("update-ref", "refs/remotes/origin/dev/build", "HEAD");
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }));
+  const result = runCheck(repo.root, "--all");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /raises Models\/A\.swift from 1 to 2/);
+});
+
+test("--all passes when the base has no baseline yet", (t) => {
+  const repo = scratchRepo(t, "dev/build");
+  repo.git("rm", "-q", BASELINE);
+  repo.git("commit", "-q", "-m", "no baseline");
+  repo.git("checkout", "-q", "-b", "lane");
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
+  const result = runCheck(repo.root, "--all");
+  assert.strictEqual(result.status, 0, result.out);
+});
+
+test("a git mv with its entry moved passes --staged and --all; moving the entry to another file fails", (t) => {
+  const repo = scratchRepo(t, "dev/build");
+  repo.git("checkout", "-q", "-b", "lane");
+  repo.git("mv", `${SOURCES}/Models/A.swift`, `${SOURCES}/Models/Renamed.swift`);
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/Renamed.swift": entry(1) } }));
+  repo.git("add", BASELINE);
+  const staged = runCheck(repo.root, "--staged");
+  assert.strictEqual(staged.status, 0, staged.out);
+  repo.git("commit", "-q", "-m", "rename");
+  const all = runCheck(repo.root, "--all");
+  assert.strictEqual(all.status, 0, all.out);
+
+  repo.put(`${SOURCES}/Models/Other.swift`, "struct Other { let made = Date() }\n");
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/Other.swift": entry(1) } }));
+  repo.git("add", "-A");
+  const moved = runCheck(repo.root, "--staged");
+  assert.strictEqual(moved.status, 1, moved.out);
+  assert.match(moved.out, /adds a new entry for Models\/Other\.swift/);
 });
