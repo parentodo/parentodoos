@@ -4,7 +4,7 @@
 
 ## Git 규약 (Conventional Commits)
 
-모든 커밋 메시지는 아래 규약을 따른다. `scripts/build/git-hooks/commit-msg`는 첫 줄의 type(`feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`, `build`, `revert`), 선택 scope 형식과 비어 있지 않은 설명을 검사한다. 머지를 끝내는 커밋은 검사하지 않는다. scope 목록과 설명의 소문자 시작 및 마침표 금지는 hook이 강제하지 않는다. Merge와 Revert 메시지는 검사에서 제외한다.
+모든 커밋 메시지는 아래 규약을 따른다. `scripts/build/git-hooks/commit-msg`는 메시지를 `scripts/verify/run-checks.sh --commit-msg`로 넘기고, `scripts/verify/checks.d/80-commit-subject.sh`가 첫 줄의 type(`feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`, `build`, `revert`), 선택 scope 형식과 비어 있지 않은 설명을 검사한다. 머지를 끝내는 커밋은 검사하지 않는다. scope 목록과 설명의 소문자 시작 및 마침표 금지는 hook이 강제하지 않는다. Merge와 Revert 메시지는 검사에서 제외한다. `git commit --fixup`/`--squash`가 붙이는 `fixup! `, `squash! `, `amend! ` 접두어는 떼고 검사한다.
 
 - **형식**: `type(scope): description`
 - **type** (필수): `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`
