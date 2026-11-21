@@ -1,0 +1,35 @@
+Git-hook checks. scripts/verify/run-checks.sh runs every file here named <NN>-<name>.sh, in name order.
+
+Who calls it
+- pre-commit runs "run-checks.sh --staged".
+- pre-push runs "run-checks.sh --all". CI can run the same command.
+
+Contract for one check
+- Path: scripts/verify/checks.d/<NN>-<name>.sh, two digits, lowercase name, executable bit committed (git add --chmod=+x).
+  The logic can live in a node script that the .sh calls. Keep helpers, fixtures and tests outside this folder.
+- Argument: exactly one of
+    --staged   look only at staged files. Read them with: git diff --cached --name-only -z --diff-filter=d
+    --all      look at the whole tree.
+- The check works on the repo that holds it. Start with: cd "$(dirname "$0")/../../.."
+- Exit 0 = pass. Exit 1 = violation. Any other exit code means the check itself is broken, and the runner fails too.
+- A violation prints one line per finding:
+    <CHECK-ID>: <what is wrong> at <file:line>. Fix: <exact fix>.
+  Write it for a person who does not read code. Name the command or the edit that fixes it.
+- A check blocks. It never warns. The runner shows output only when a check fails.
+- Keep --all under 5 seconds.
+- Existing violations: fix them, or add a ratchet baseline (a JSON file with a count and a reason per file) that
+  fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions.
+- Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the
+  commit that made the mistake (cite the sha) and pass on today's tree.
+
+The runner fails when
+- a check exits non-zero,
+- a <NN>-<name>.sh file is not executable,
+- a .sh file in this folder does not match <NN>-<name>.sh,
+- no check ran at all.
+
+Number ranges in use
+- 10-19 iOS source and docs: scripts/verify/checks.d/10-swiftlint.sh, scripts/verify/checks.d/11-architecture.sh,
+  scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
+- 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh
+- 60-69 tests
