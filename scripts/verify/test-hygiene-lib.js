@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
-const REPO_ROOT = path.resolve(__dirname, "../..");
+const REPO_ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
 
 const SWIFT_TEST_PATH = /^parentodo-ios\/(ParentodoTests|ParentodoUITests|ArchitectureRules\/Tests)\/.*\.swift$/;
 const XCTESTPLAN_PATH = /^parentodo-ios\/[^/]*\.xctestplan$/;
