@@ -32,12 +32,12 @@ extension LayerConfig {
                 calendar: RuleText(
                     ruleID: "NO_AMBIENT_CALENDAR",
                     message: "reads the device calendar or time zone directly, so a test cannot pin it and a time zone change is missed.",
-                    fix: "In a View (also a DesignSystem view): add '@Environment(\\.appClock) private var clock' and read clock.calendar() where the value is used. Elsewhere: add a 'clock: AppClock' parameter with no default value and read clock.calendar(); the caller passes its own clock, and only App/ creates AppClock.device. For Gregorian date math use Calendar.gregorian(matching: clock.calendar())."
+                    fix: "In a View (also a DesignSystem view): add '@Environment(\\.appClock) var clock' and read clock.calendar() where the value is used. Elsewhere: add a 'clock: AppClock' parameter with no default value and read clock.calendar(); the caller passes its own clock, and only App/ creates AppClock.device. For Gregorian date math use Calendar.gregorian(matching: clock.calendar())."
                 ),
                 now: RuleText(
                     ruleID: "NO_RAW_NOW",
                     message: "reads the current time directly, so a test cannot pin today.",
-                    fix: "In a View (also a DesignSystem view): add '@Environment(\\.appClock) private var clock' and call clock.now() in body or in the action that needs it. A @State initializer cannot read the environment: start it at nil or a fixed date and set it from clock.now() in the action that shows it (see ChildProfileView.prepareDatePicker). In a #Preview use a fixed Date(timeIntervalSince1970: 1_767_225_600). Elsewhere: add a 'clock: AppClock' parameter with no default value and call clock.now(); only App/ creates AppClock.device, and a test passes AppClock(now: { fixedDate }, calendar: { calendar })."
+                    fix: "In a View (also a DesignSystem view): add '@Environment(\\.appClock) var clock' and call clock.now() in body or in the action that needs it. A @State initializer cannot read the environment: start it at nil or a fixed date and set it from clock.now() in the action that shows it (see ChildProfileView.prepareDatePicker). In a #Preview use a fixed Date(timeIntervalSince1970: 1_767_225_600). Elsewhere: add a 'clock: AppClock' parameter with no default value and call clock.now(); only App/ creates AppClock.device, and a test passes AppClock(now: { fixedDate }, calendar: { calendar })."
                 ),
                 fallback: RuleText(
                     ruleID: "NO_NOW_FALLBACK",
