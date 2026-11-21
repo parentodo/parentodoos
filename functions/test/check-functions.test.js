@@ -35,6 +35,11 @@ test("declarations in patterns, parameters, catch and methods are not undefined 
   assert.deepEqual(checks.undefinedNames("x.js", source).map((v) => v.split(" is used")[0]), ["FUNCTIONS:UNDEFINED_NAME: items", "FUNCTIONS:UNDEFINED_NAME: list"]);
 });
 
+test("a call inside an if, for, while or switch condition is still a use, not a declaration", () => {
+  const source = "if (notRequired(x)) {}\nwhile (alsoMissing()) {}\nconst x = 1;\n";
+  assert.deepEqual(checks.undefinedNames("y.js", source).map((v) => v.split(" is used")[0]), ["FUNCTIONS:UNDEFINED_NAME: notRequired", "FUNCTIONS:UNDEFINED_NAME: alsoMissing"]);
+});
+
 test("3cbfcd66: custom selection hand-parses civil dates instead of calling civilNoon", () => {
   assert.deepEqual(ids(checks.civilNoonLiterals("functions/src/lifecycle-selection.js", fixture("lifecycle-selection.3cbfcd66.js.txt"))), ["FUNCTIONS:CIVIL_NOON_LITERAL functions/src/lifecycle-selection.js:8"]);
   assert.deepEqual(checks.civilNoonLiterals("functions/src/lifecycle-dates.js", "new Date(`${v}T12:00:00.000Z`)"), []);
