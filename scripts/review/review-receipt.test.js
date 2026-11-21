@@ -299,6 +299,28 @@ test("verify-report fails when the lane report only claims 'Executed 0 tests'", 
   assert.match(result.stderr, /N>0/);
 });
 
+test("verify-report warns but passes for a legacy receipt with no laneReportPath", (t) => {
+  // Legacy means the receipt head landed on dev/build before HARDENED_SINCE. Only real history has such a head, so
+  // the fixture borrows this checkout's objects and points a receipt at the parent of the pin.
+  const repo = makeRepo(t);
+  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), `${here}\n`);
+  const rules = fs.readFileSync(path.join(__dirname, "lib", "report-rules.sh"), "utf8");
+  const pin = rules.match(/^HARDENED_SINCE=([0-9a-f]{40})$/m)[1];
+  const head = git(repo, "rev-parse", `${pin}^`);
+  const base = git(repo, "rev-parse", `${head}^`);
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
+  fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
+    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", verdict: "APPROVE",
+    reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
+  }, null, 2));
+
+  const result = run(repo, ["verify-report", head]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /warning: .* no laneReportPath/);
+  assert.match(result.stdout, /review report/);
+});
+
 test("verify-report refuses an independent receipt with no laneReportPath", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
