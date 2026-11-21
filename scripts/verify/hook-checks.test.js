@@ -182,6 +182,24 @@ test("12-project-yml says to install yq when neither yq nor ruby is on the machi
   assert.doesNotMatch(result.stdout, /not valid YAML/);
 });
 
+// Review hooks-r3 nit 4: a node that exits 3 left only node's stderr and exit 3, which run-checks.sh reports as a
+// broken check, not a finding with a fix.
+test("12-project-yml names the fix when node or the YAML-to-JSON step fails", (t) => {
+  const { run } = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": YML_OK });
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-checks-stub-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(bin, "node"), "#!/bin/sh\necho 'node: broken' >&2\nexit 3\n", { mode: 0o755 });
+  const brokenNode = run("--all", { PATH: `${bin}:${process.env.PATH}` });
+  assert.equal(brokenNode.status, 1, brokenNode.stdout + brokenNode.stderr);
+  assert.match(brokenNode.stdout, /^PROJECT-YML: the build phase "\[Hooks\] Arm git hooks" could not be read, because (yq|ruby) \(YAML to JSON\) or node failed .* at parentodo-ios\/project\.yml:1\. Fix: run "(yq|ruby) --version" and "node --version"/m);
+
+  fs.rmSync(path.join(bin, "node"));
+  fs.writeFileSync(path.join(bin, "yq"), "#!/bin/sh\n[ \"$1\" = -o=json ] || exit 0\necho 'yq: broken' >&2\nexit 4\n", { mode: 0o755 });
+  const brokenYq = run("--all", { PATH: `${bin}:${process.env.PATH}` });
+  assert.equal(brokenYq.status, 1, brokenYq.stdout + brokenYq.stderr);
+  assert.match(brokenYq.stdout, /^PROJECT-YML: .* could not be read, because yq \(YAML to JSON\) or node failed .* Fix: run "yq --version"/m);
+});
+
 test("11-architecture says to install Xcode when the checker is not built yet and swift is not on the machine", (t) => {
   const { run, repo } = sandbox(t, "11-architecture.sh", { "parentodo-ios/ArchitectureRules/Package.swift": "// swift-tools-version:5.9\n" }, ["scripts/build/build-paths.sh"]);
   const result = run("--all", { PATH: pathWith(t, ["bash", "env", "git", "dirname", "shasum", "perl", "cut", "mkdir", "stat"]), PARENTODO_BUILD_VOLUME_ROOT: repo });
