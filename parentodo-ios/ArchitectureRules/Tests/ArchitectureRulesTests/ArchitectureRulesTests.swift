@@ -189,7 +189,8 @@ final class ArchitectureRulesTests: XCTestCase {
             to: checker.run(),
             relativePath: checker.relativePath(of:),
             ratchetable: LayerConfig.ratchetedRuleIDs,
-            baselinePath: baselinePath
+            baselinePath: baselinePath,
+            fileExists: { FileManager.default.fileExists(atPath: sources.appendingPathComponent($0).path) }
         )
 
         XCTAssertTrue(
