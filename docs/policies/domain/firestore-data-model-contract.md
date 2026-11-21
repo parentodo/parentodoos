@@ -18,6 +18,40 @@
 - `inviteShortCodes/{shortCode}`: 서버가 6자리 코드와 Family/Invite token을 원자적으로 예약하는 top-level 보조 문서다. 클라이언트 접근은 거부한다.
 - `inviteLookupRateLimits/{uid}`: `lookupFamilyInvite`의 UID별 조회 횟수 창을 저장하는 서버 전용 문서다. 클라이언트 접근은 거부한다.
 
+## Custom Todo
+
+Guide에 연결되지 않은 사용자 직접 생성 Todo의 계약이다. 2026-11-21 현재 코드 기준이며, 삭제된 이전 iOS AGENTS.md 규칙(`d0acf38e:parentodo-ios/AGENTS.md` "Custom Todo 데이터 계약")을 코드와 대조해 옮겼다.
+
+필드 규칙 (생성 시 문서 값은 `parentodo-ios/Parentodo/Sources/Models/CustomTodoDocument.swift`의 `CustomTodoDocumentPlan.values`가 쓴다):
+
+- `guide_id`: 항상 `null`. Custom Todo는 Guide에 연결할 수 없다. `parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift`가 `guideId: nil`을 보내고, `parentodo-ios/Parentodo/Sources/Models/TodoCreateMutationValidator.swift`의 `validateCustomTodoIntent`가 `guideId != nil` 요청을 `customTodoLinkedToGuide` 오류로 거부한다.
+- `source_guide_id`, `source_guide_item_id`, `subscription_id`, `guide_version`: `null`. 번들 GuideItem에서 만든 Todo가 아니다. 레거시 `guide_item_id`는 쓰지 않는다(Rules가 거부).
+- `schedule_rule`, `anchor_ref`, `anchor_offset`: `null`. anchor 기반 재계산이 없다. 그래서 `shift_intent.kind == pinned`이고 `start`/`end`/`precision`은 저장 window와 같다.
+- `task_type`: `null`. 미분류이므로 Track 2로 간다.
+- `due_at`: `precision == day`일 때만 값을 가질 수 있다(`dueDateNeedsSingleDay`).
+
+생성 경로:
+
+- `NewEditView` → `NewEditViewModel` → `FamilyDataStore.createCustomTodos` → `TodoRepository.createCustomTodos` 한 경로만 쓴다(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreCustomTodoCreation.swift`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift`).
+- `parentodo-ios/Parentodo/Sources/Views/NewEdit/NewEditView.swift`는 `FamilyDataStore`를 `init(store:)`로 받아 ViewModel에 주입한다. `Views/NewEdit/`의 View는 `@Environment`로 데이터 store를 읽지 않는다. `@Environment`는 `dismiss`에만 쓴다.
+- Repository는 `customTodoCreate` operation을 큐에 넣는다. drain은 `resolveCustomTodoWindow` 영수증(`customTodoReceipts/{todoId}`)의 window를 쓴다.
+- 여러 Member(아이)를 고르면 Member마다 Todo 1개를 만든다. 모든 Todo 생성과 operation acknowledge는 **하나의 Firestore transaction**(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`의 `makeCustomTodoOperationTransactionBlock`)에서 원자적으로 쓴다. 일부 Member의 Todo만 생기는 상태는 없어야 한다.
+- 문서 ID는 `CustomTodoDocumentBuilder.todoId(operationId:subjectMemberId:)`로 정한다(`functions/src/custom-todos.js`와 같은 공식). 이미 있는 문서는 다시 쓰지 않으므로 재시도해도 중복이 생기지 않는다.
+
+수정 경로:
+
+- 편집 화면의 저장은 `FamilyDataStore.updateTodoDetails`를 거쳐 `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift`의 transaction으로 제목, 메모, window, subject를 바꾼다. window를 바꾸면 `shift_intent`를 같은 window의 pinned로 다시 쓰고, `precision`이 `day`가 아니면 `due_at`을 `null`로 비운다.
+
+Track 라우팅:
+
+- `parentodo-ios/Parentodo/Sources/Models/TrackClassifier.swift`의 `classify(todo:)`는 `guideId == nil`이면 Track 2(Briefing)로 보낸다. `taskType == nil`도 Track 2다. 자세한 정책은 [[policies/domain/two-track-reminder-strategy]]를 따른다.
+
+일정 이동:
+
+- Custom Todo는 연동 이동(chain)과 단독 이동(solo)에 들어가지 않는다. `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift`의 `shiftWithChain`과 `shiftSolo`는 `guideId == nil`이면 빈 배열을 돌려준다.
+- 일정 이동 화면에서 Custom Todo 날짜를 바꿀 때는 `ScheduleShiftService.shiftCustomTodo`를 쓴다. window를 같은 일수만큼 옮기고 `shift_intent`를 pinned로 다시 쓴다.
+- 연동 이동 대상은 `guideId`만으로 고르지 않는다. 같은 `subscriptionId`, 같은 `subjectMemberId`, active 상태, 대상 이후 순서도 맞아야 한다. Guide Todo의 anchor 재생은 `scheduleRule`을 읽는다(`parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift`의 `ScheduleShiftService` extension).
+
 ## Rules / Swift 검증 분리
 
 Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책 판정을 계산한다. Round 5의 목표 계약에서 min-interval 판정은 write 거부 게이트가 아니라 read-time 파생 배지(satisfied/violated/unknown)용이다 (`data-model-decisions.md` §2.3 "Min-interval 검증 모델 (Round 5)").

@@ -1,0 +1,27 @@
+{
+  "name": "parentodo-functions",
+  "private": true,
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "scripts": {
+    "lint": "node --check index.js && for f in src/*.js test/*.js; do node --check \"$f\" || exit 1; done",
+    "test": "node --test test/anchor-discovery.test.js test/callable-logging.test.js test/callable-wiring.test.js test/custom-todos.test.js test/lifecycle.test.js test/lifecycle-selection.test.js test/lifecycle-selection-invariants.test.js test/telemetry.test.js test/window-inclusive-end.test.js test/guide-window-end.test.js test/guide-window-fixture.test.js test/civil-guide-anchor.test.js test/anchored-guide-shift.test.js",
+    "test:emulator": "../scripts/verify/run-functions-emulator-suite.sh",
+    "test:integration": "../scripts/verify/run-functions-emulator-suite.sh test/dmv2-emulator.integration.test.js"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.9.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.223.0",
+    "@opentelemetry/instrumentation": "^0.223.0",
+    "@opentelemetry/instrumentation-grpc": "^0.223.0",
+    "@opentelemetry/instrumentation-http": "^0.223.0",
+    "@opentelemetry/resources": "^2.12.0",
+    "@opentelemetry/sdk-trace-base": "^2.12.0",
+    "@opentelemetry/sdk-trace-node": "^2.12.0",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0",
+    "google-auth-library": "^10.6.2"
+  }
+}

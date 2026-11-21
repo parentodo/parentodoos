@@ -31,10 +31,23 @@ function run(cwd, args, extraEnv = {}) {
   return spawnSync("bash", [scriptPath, ...args], { cwd, encoding: "utf8", env: gitEnv(extraEnv) });
 }
 
+const REVIEWER = "agent:test:reviewer-1";
+const AUTHOR = "agent:test:author-1";
+
+// A report has to name the commit it covers and its reviewer. The fixture report is untracked and ignored, so
+// stamping it leaves the worktree clean for record.
+function stampReport(repo, rev, report = path.join(repo, "report.md")) {
+  const resolved = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  if (resolved.status !== 0 || !fs.existsSync(report)) return;
+  const line = `Reviewed head: ${resolved.stdout.trim()} Reviewer: ${REVIEWER}`;
+  if (!fs.readFileSync(report, "utf8").includes(line)) fs.appendFileSync(report, `${line}\n`);
+}
+
 function makeRepo(t) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-review-receipt-"));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   git(repo, "init", "-q", "-b", "main");
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "/report.md\n/lane.md\n");
   fs.writeFileSync(
     path.join(repo, "report.md"),
     "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
@@ -43,24 +56,24 @@ function makeRepo(t) {
   return repo;
 }
 
+// Fixture commits build history; they are not the commits under test, and a temp repo is a main checkout, where
+// the pre-commit hook takes docs and tests only. Commits under test go through sh() and the hooks.
+const SETUP_COMMIT = ["-c", "core.hooksPath=/dev/null", "commit", "-q"];
+
 let commitCount = 0;
 function commit(repo, message) {
   commitCount += 1;
   fs.writeFileSync(path.join(repo, `work-${commitCount}.txt`), `${message}\n`);
   git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", message);
+  git(repo, ...SETUP_COMMIT, "-m", message);
   return git(repo, "rev-parse", "HEAD");
 }
 
 function record(repo, range, verdict = "APPROVE", extra = []) {
-  return run(repo, [
-    "record",
-    "--range", range,
-    "--reviewer", "reviewer-1",
-    "--verdict", verdict,
-    "--report", path.join(repo, "report.md"),
-    ...extra,
-  ]);
+  const report = path.join(repo, "report.md");
+  stampReport(repo, range.slice(range.lastIndexOf("..") + 2));
+  const who = extra.includes("--self") ? ["--reviewer", "lane-1"] : ["--reviewer", REVIEWER, "--author", AUTHOR, "--evidence", report];
+  return run(repo, ["record", "--range", range, ...who, "--verdict", verdict, "--report", report, ...extra]);
 }
 
 function receiptDir(repo) {
@@ -78,7 +91,7 @@ function commitFiles(repo, message, files) {
     fs.writeFileSync(target, content);
   }
   git(repo, "add", "-A");
-  git(repo, "commit", "-q", "-m", message);
+  git(repo, ...SETUP_COMMIT, "-m", message);
   return git(repo, "rev-parse", "HEAD");
 }
 
@@ -93,6 +106,7 @@ function scenario(t, setup, change) {
 const recordSelf = (repo, range, extra = []) => record(repo, range, "APPROVE", ["--self", ...extra]);
 
 function forgeSelf(repo, base, head, verdict = "APPROVE") {
+  stampReport(repo, head);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.self.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "lane-1", kind: "self",
@@ -158,4 +172,4 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-module.exports = { scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+module.exports = { REVIEWER, AUTHOR, stampReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };

@@ -1,0 +1,100 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const r = require("./check-swiftlint-ratchet");
+
+const REPO_ROOT = path.resolve(__dirname, "../..");
+const CONFIG = path.join(REPO_ROOT, "parentodo-ios/.swiftlint.yml");
+const RATCHET = path.join(__dirname, "swiftlint-ratchet.json");
+const yml = fs.readFileSync(CONFIG, "utf8");
+const rules = r.parseCustomRules(yml);
+
+// The line fd09c196 added to Views/Auth/LoginSheet.swift:97, a raw font in a View.
+const RAW_FONT_LINE = "            .font(.system(size: providerLabelSize, weight: .medium))";
+
+function sources(files) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-src-")));
+  for (const [rel, body] of Object.entries(files)) {
+    const file = path.join(root, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+  }
+  return root;
+}
+
+const viewWith = (lines) =>
+  "import SwiftUI\n\nstruct Fixture: View {\n    let providerLabelSize: CGFloat = 17\n    var body: some View {\n        Text(\"a\")\n" +
+  lines.join("\n") + "\n    }\n}\n";
+
+function ratchetFor(files) {
+  const ratchet = { rules: { view_raw_font: files } };
+  const yml2 = r.rewriteConfig(yml, { rules: { ...JSON.parse(fs.readFileSync(RATCHET, "utf8")).rules, view_raw_font: files } });
+  return { ratchet, rules: r.parseCustomRules(yml2) };
+}
+
+test("today's tree matches swiftlint-ratchet.json", () => {
+  const run = spawnSync(process.execPath, [path.join(__dirname, "check-swiftlint-ratchet.js"), "--all"], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /no drift/);
+});
+
+test("fd09c196: a second raw font in a recorded file fails as growth", () => {
+  const dir = sources({ "Views/Auth/LoginSheet.swift": viewWith([RAW_FONT_LINE, RAW_FONT_LINE]) });
+  const { ratchet, rules: rr } = ratchetFor({ "Views/Auth/LoginSheet.swift": { count: 1, reason: "provider label" } });
+  const counts = r.lintCounts(rr, ["view_raw_font"], dir);
+  const { problems } = r.compare(ratchet, counts, rr);
+  assert.ok(problems.some((p) => /view_raw_font grew in Views\/Auth\/LoginSheet\.swift from 1 to 2 at Parentodo\/Sources\/Views\/Auth\/LoginSheet\.swift:\d+, .*Fix: Text\(\.\.\.\)\.dsText/.test(p)), problems.join("\n"));
+  const { refused } = r.update(ratchet, counts);
+  assert.equal(refused.length, 1, "--update never raises a count");
+});
+
+test("fd09c196: the same raw font in a file with no entry fails as a new site", () => {
+  const dir = sources({ "Views/Fixture/New.swift": viewWith([RAW_FONT_LINE]) });
+  const { ratchet, rules: rr } = ratchetFor({ "Views/Auth/LoginSheet.swift": { count: 1, reason: "provider label" } });
+  const { problems } = r.compare(ratchet, r.lintCounts(rr, ["view_raw_font"], dir), rr);
+  assert.ok(problems.some((p) => /has a new site at Parentodo\/Sources\/Views\/Fixture\/New\.swift:\d+\. Fix: .*Do not add the file/.test(p)), problems.join("\n"));
+});
+
+test("a fixed site fails until the count is lowered, and --update lowers it", () => {
+  const dir = sources({ "Views/Auth/LoginSheet.swift": viewWith([RAW_FONT_LINE]) });
+  const { ratchet, rules: rr } = ratchetFor({ "Views/Auth/LoginSheet.swift": { count: 2, reason: "provider label" } });
+  const counts = r.lintCounts(rr, ["view_raw_font"], dir);
+  const { problems } = r.compare(ratchet, counts, rr);
+  assert.ok(problems.some((p) => /has 1 sites in Views\/Auth\/LoginSheet\.swift but .* says 2\. Fix: run .*--update/.test(p)), problems.join("\n"));
+  const { next, refused } = r.update(ratchet, counts);
+  assert.deepEqual(refused, []);
+  assert.equal(next.rules.view_raw_font["Views/Auth/LoginSheet.swift"].count, 1);
+});
+
+test("an entry with no reason fails", () => {
+  const { ratchet, rules: rr } = ratchetFor({ "Views/Auth/LoginSheet.swift": { count: 1, reason: " " } });
+  const counts = { view_raw_font: { "Views/Auth/LoginSheet.swift": { count: 1, lines: [9] } } };
+  const { problems } = r.compare(ratchet, counts, rr);
+  assert.ok(problems.some((p) => /has no reason for Views\/Auth\/LoginSheet\.swift/.test(p)), problems.join("\n"));
+});
+
+test("an excluded list edited by hand, without the JSON, fails", () => {
+  const ratchet = JSON.parse(fs.readFileSync(RATCHET, "utf8"));
+  const extra = yml.replace(r.EXCLUDED_MARKER + "\n    excluded:\n", r.EXCLUDED_MARKER + "\n    excluded:\n      - \".*/Parentodo/Sources/Views/Main/HomeView\\\\.swift$\"\n");
+  assert.notEqual(extra, yml);
+  const rr = r.parseCustomRules(extra);
+  const counts = r.lintCounts(rr, Object.keys(ratchet.rules));
+  const { problems } = r.compare(ratchet, counts, rr);
+  assert.ok(problems.some((p) => /excluded list of \w+ in parentodo-ios\/\.swiftlint\.yml does not match/.test(p)), problems.join("\n"));
+});
+
+test("rewriting the config from today's JSON changes nothing", () => {
+  const ratchet = JSON.parse(fs.readFileSync(RATCHET, "utf8"));
+  assert.equal(r.rewriteConfig(yml, ratchet), yml);
+});
+
+test("every ratchet rule exists in .swiftlint.yml and blocks at error", () => {
+  const ratchet = JSON.parse(fs.readFileSync(RATCHET, "utf8"));
+  for (const id of Object.keys(ratchet.rules)) {
+    assert.ok(rules.has(id), id);
+    assert.equal(rules.get(id).severity, "error", id);
+  }
+});

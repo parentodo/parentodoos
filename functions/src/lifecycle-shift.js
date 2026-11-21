@@ -72,7 +72,7 @@ function daysBetweenCivilDates(from, to) {
 function replayGuideWindow(todo, offset, anchorDates) {
   const value = anchorDates[todo.id];
   if (!value || !todo.schedule_rule || typeof todo.schedule_rule !== "object") return null;
-  const anchorDate = value instanceof Date ? value : new Date(`${value}T12:00:00.000Z`);
+  const anchorDate = value instanceof Date ? value : civilNoon(value);
   if (Number.isNaN(anchorDate.getTime())) return null;
   return resolveWindow(anchorDate, todo.schedule_rule, offset);
 }
@@ -127,7 +127,7 @@ function selectShiftScope({ candidates = [], targetTodoId, requestedIds = [], mo
 
 function dateFromWindowStart(todo) {
   if (!todo.window_start) return null;
-  const date = new Date(`${todo.window_start}T12:00:00.000Z`);
+  const date = civilNoon(todo.window_start);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 function validateChainIntent(intent) {
@@ -200,7 +200,7 @@ function planChainShiftCommit({
 
   const updates = authoritative.map((todo) => {
     const currentStart = dateFromWindowStart(todo);
-    const currentEnd = todo.window_end ? new Date(`${todo.window_end}T12:00:00.000Z`) : currentStart;
+    const currentEnd = todo.window_end ? civilNoon(todo.window_end) : currentStart;
     if (!currentStart || !currentEnd || !isStrictCivilDate(todo.window_start) || !isStrictCivilDate(todo.window_end)
       || currentEnd < currentStart) {
       throw new Error("invalid_existing_civil_date");
@@ -208,8 +208,8 @@ function planChainShiftCommit({
     let start = currentStart;
     let end = currentEnd;
     if (chainIntent.kind === "pinned" && todo.id === targetTodoId) {
-      start = new Date(`${chainIntent.window_start}T12:00:00.000Z`);
-      end = new Date(`${chainIntent.window_end}T12:00:00.000Z`);
+      start = civilNoon(chainIntent.window_start);
+      end = civilNoon(chainIntent.window_end);
     } else if (chainIntent.kind === "relativeOffset") {
       start = addCalendarComponents(currentStart, chainIntent.offset);
       end = shiftInclusiveEnd(currentEnd, chainIntent.offset, start);

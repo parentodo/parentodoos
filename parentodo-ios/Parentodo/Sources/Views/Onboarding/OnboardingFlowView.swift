@@ -171,7 +171,7 @@ struct OnboardingFlowView: View {
     private func showCompletion() {
         showsCompletion = true
         Task {
-            try? await Task.sleep(nanoseconds: 700_000_000)
+            try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
             finishCompletion()
         }

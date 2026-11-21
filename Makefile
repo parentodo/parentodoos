@@ -12,10 +12,8 @@ doctor-check:
 
 ## Run once after cloning: activates git hooks and installs build dependencies
 setup:
-	@echo "→ Activating git hooks (.githooks/pre-commit, commit-msg)"
-	git config core.hooksPath .githooks
-	chmod +x .githooks/pre-commit
-	chmod +x .githooks/commit-msg
+	@echo "→ Activating git hooks (scripts/build/git-hooks)"
+	./scripts/install-git-hooks.sh
 
 	@echo "→ Making manual TestFlight deploy script executable"
 	chmod +x scripts/release/tf-deploy.sh
