@@ -106,10 +106,25 @@ function pushTarget(cwd, env) {
   return { base: git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true) };
 }
 
+// Blob of each file at rev ("" for a file rev does not have), for the given files only.
+function blobs(cwd, rev, files) {
+  const wanted = new Set(files);
+  const out = new Map(files.map((f) => [f, ""]));
+  if (!files.length) return out;
+  for (const entry of (git(cwd, ["ls-tree", "-r", "-z", rev]) || "").split("\0")) {
+    const tab = entry.indexOf("\t");
+    if (tab !== -1 && wanted.has(entry.slice(tab + 1))) out.set(entry.slice(tab + 1), entry.slice(0, tab).split(" ")[2]);
+  }
+  return out;
+}
+
 // Each merge on the first-parent line is judged on its own tree, with every parent after the first as incoming.
 // The other commits on that line (a fast-forward landing of a lane, or direct commits that are not docs or tests
 // only) are judged together on the tree of HEAD. When the remote dev/build carries the gate, every commit the push
 // adds is judged; otherwise, as at merge time, only commits whose first parent carries it (older landings are not).
+// Last, every file that differs between the remote and HEAD must still hold the content of a commit that was judged,
+// exempt or already on the remote; any other file (an edit made inside a "merge dev/build into lane" commit, a
+// conflict resolution) joins the commits judged on the tree of HEAD (review r3 finding 3).
 function checkPush(cwd, env = process.env) {
   const target = pushTarget(cwd, env);
   if (!target) return [];
@@ -119,20 +134,36 @@ function checkPush(cwd, env = process.env) {
   const line = (git(cwd, ["rev-list", "--reverse", "--first-parent", "--parents", target.base + "..HEAD"]) || "").split("\n").filter(Boolean).map((l) => l.split(" "));
   const out = [];
   const unmerged = new Set();
+  // [rev, files or null for any file]: content at rev that needs no judging at HEAD.
+  const covered = [];
   for (const [commit, parent, ...incoming] of line) {
-    if (!baseGated && !carriesGate(cwd, parent)) continue;
+    if (!baseGated && !carriesGate(cwd, parent)) {
+      covered.push([commit, paths(cwd, parent, commit)]);
+      continue;
+    }
     if (!incoming.length) {
-      if (!directExempt(cwd, commit)) for (const file of paths(cwd, parent, commit)) unmerged.add(file);
+      if (directExempt(cwd, commit)) covered.push([commit, paths(cwd, parent, commit)]);
+      else for (const file of paths(cwd, parent, commit)) unmerged.add(file);
       continue;
     }
     const landed = incoming.filter((head) => !pulled(cwd, head, target.base));
+    for (const head of incoming) if (!landed.includes(head)) covered.push([head, null]);
     if (!landed.length) continue;
     const files = [...new Set(landed.flatMap((head) => paths(cwd, parent, head)))];
+    covered.push([commit, files]);
     const v = verdict(cwd, "merge " + commit.slice(0, 12) + " into dev/build", files, git(cwd, ["rev-parse", commit + "^{tree}"]));
     if (v) out.push(v);
   }
+  const open = paths(cwd, target.base, "HEAD").filter((file) => !unmerged.has(file));
+  if (open.length) {
+    const atHead = blobs(cwd, "HEAD", open);
+    const cached = covered.map(([rev, files]) => [blobs(cwd, rev, files ? open.filter((f) => files.includes(f)) : open), files]);
+    for (const file of open) {
+      if (!cached.some(([at]) => at.has(file) && at.get(file) === atHead.get(file))) unmerged.add(file);
+    }
+  }
   if (unmerged.size) {
-    const v = verdict(cwd, "commits on dev/build that came in without a merge (a fast-forward landing or direct commits) up to " + line[line.length - 1][0].slice(0, 12), [...unmerged], git(cwd, ["rev-parse", "HEAD^{tree}"]));
+    const v = verdict(cwd, "commits on dev/build that came in without a merge (a fast-forward landing, direct commits, or edits made inside a merge commit) up to " + line[line.length - 1][0].slice(0, 12), [...unmerged], git(cwd, ["rev-parse", "HEAD^{tree}"]));
     if (v) out.push(v);
   }
   return out;
