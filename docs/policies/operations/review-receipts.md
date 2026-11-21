@@ -50,7 +50,7 @@
 ## 영수증 강화 규칙 (2026-11-21)
 
 - **리뷰어 신원**: 독립 영수증의 `--reviewer` 와 `--author` 는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>` 형식이어야 한다. 자유 문자열은 거부되고, 둘이 같으면 거부된다. 에이전트 환경 변수(`AI_AGENT`, `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` 등)가 있는 세션은 `human:` 리뷰를 기록할 수 없다. 영수증에는 `author` 와 기록한 세션(`recordedBy`)이 남는다. 이 규칙은 위조를 불가능하게 만들지 못한다. 위조하려면 형식에 맞는 거짓 id 를 보고서와 영수증 양쪽에 적어야 하므로 흔적이 남게 할 뿐이다.
-- **보고서 내용**: 리뷰 보고서(self 는 레인 보고서)에 head SHA(앞 7자 이상)가 있어야 하고, 독립 보고서에는 리뷰어 id 가 있어야 한다. APPROVE 보고서에 `(filled)` 같은 템플릿 판정 줄이 남았거나 "Unproven" 목록에 항목이 있으면 거부된다(`Unproven: none`, `없음` 은 빈 목록이다).
+- **보고서 내용**: 리뷰 보고서(self 는 레인 보고서)에 head SHA(앞 7자 이상)가 있어야 하고, 독립 보고서에는 리뷰어 id 가 있어야 한다. APPROVE 보고서에 `(filled)` 같은 템플릿 판정 줄이 남았거나 "Unproven" 목록에 항목이 있으면 거부된다(`Unproven: none`, `없음` 은 빈 목록이다). "Unproven" 은 리뷰가 기대지만 증명하지 못한 주장이고, 이 변경 밖이거나 신뢰에 필요 없는 항목은 `Out of scope:` 목록에 `- <항목> — <이유>` 한 줄로 적는다. 이유가 있는 Out of scope 항목은 APPROVE 를 막지 않고, 이유가 없으면 `REPORT-OUT-OF-SCOPE` 로 거부된다. "Unproven" 줄이 없는 보고서는 지금처럼 빈 목록으로 본다.
 - **레인 보고서**: 독립 APPROVE 는 `--evidence <lane report>` 가 필수다. 없으면 `record` 와 `verify-report` 가 거부한다.
 - **깨끗한 worktree**: `record` 는 미커밋·untracked 파일이 있으면 거부한다(`--allow-non-head` 는 다른 head 를 기록하므로 제외).
 - **이전 영수증**: head 가 `scripts/review/lib/report-rules.sh` 의 `HARDENED_SINCE`(지금은 `62706b85`, 이 규칙이 머지되는 dev/build head)의 조상인 영수증은 기록된 그대로 `verify-report` 를 통과한다. 판별 기준은 영수증 필드가 아니라 커밋 조상 관계다. 그 뒤의 영수증은 새 규칙으로 다시 기록해야 한다.
