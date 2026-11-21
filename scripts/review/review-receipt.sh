@@ -153,7 +153,7 @@ cmd_record() {
     fi
   fi
 
-  if [ "$allow_non_head" -eq 0 ]; then
+  if [ "$head_sha" = "$(resolve_commit HEAD)" ]; then
     local dirty
     dirty="$(git status --porcelain | head -n 5)"
     [ -z "$dirty" ] || fail "TREE-DIRTY: this worktree has uncommitted or untracked files, so what was tested is not the commit under review:"$'\n'"$dirty"$'\n'"Fix: commit the finished work (the review then has to cover the new head) or remove the files, and record again."
