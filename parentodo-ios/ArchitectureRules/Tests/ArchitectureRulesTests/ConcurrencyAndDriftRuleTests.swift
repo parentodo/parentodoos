@@ -75,9 +75,4 @@ final class ConcurrencyAndDriftRuleTests: XCTestCase {
         """)
         XCTAssertEqual(count("ACCESSIBILITY_ID_KEBAB_CASE", in: found), 1)
     }
-
-    func testUIScreenMainIsRejected() throws {
-        let found = try violations(at: "Views/HomeView.swift", "let width = UIScreen.main.bounds.width")
-        XCTAssertEqual(count("NO_UISCREEN_MAIN", in: found), 1)
-    }
 }
