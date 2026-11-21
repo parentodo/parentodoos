@@ -21,8 +21,8 @@ step "repo checks: scripts/verify/run-checks.sh --all"
 if [ -f scripts/verify/run-checks.sh ]; then
   sh scripts/verify/run-checks.sh --all
 else
-  # The runner is built by the hooks lane. Until it lands, say so loudly rather than pass silently.
-  printf '[ci_pre_xcodebuild] SKIPPED: scripts/verify/run-checks.sh is not in this commit, so the repo checks did not run. Add it (see scripts/AGENTS.md).\n'
+  printf '[ci_pre_xcodebuild] FAIL: scripts/verify/run-checks.sh is missing, so the repo checks cannot run. Fix: restore scripts/verify/run-checks.sh (see scripts/AGENTS.md); do not delete or rename it.\n'
+  exit 1
 fi
 
 step "script tests: node --test on every scripts/**/*.test.js"
