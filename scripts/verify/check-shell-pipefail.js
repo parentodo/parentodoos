@@ -17,7 +17,8 @@ const SETS_PIPEFAIL = /(?:^|[;&(\s])set\s+(?:-[A-Za-z]*o|-[A-Za-z]+\s+-o|[^\n;]*
 const CASE_PATTERN = /(^|;;|\bin\b)\s*\(?[^\s()|;]*(?:\s*\|\s*[^\s()|;]*)+\)/g;
 
 // Blanks comments, quoted text and here-documents, and keeps code inside $( ) even when it sits in double quotes.
-// Line breaks stay, so a position in the result is the same line as in the source.
+// Line breaks stay, so a position in the result is the same line as in the source. A here-document start is read from
+// the raw characters at the "<<" in code, so a quoted delimiter (<<'EOF', <<"EOF", <<\EOF) opens it too.
 function codeOnly(source) {
   let out = "";
   const stack = [];
@@ -31,6 +32,7 @@ function codeOnly(source) {
       continue;
     }
     let kept = "";
+    let pending = null;
     for (let i = 0; i < line.length; i += 1) {
       const ch = line[i];
       const state = stack[stack.length - 1];
@@ -46,12 +48,21 @@ function codeOnly(source) {
       }
       if (ch === "'" || ch === '"') { stack.push(ch); continue; }
       if (ch === "#" && (i === 0 || /[\s;(]/.test(line[i - 1]))) break;
+      if (ch === "<" && line[i + 1] === "<") {
+        if (line[i + 2] === "<") { kept += "<<<"; i += 2; continue; }
+        const start = line.slice(i).match(/^<<-?\s*(?:'([^']+)'|"([^"]+)"|\\?([A-Za-z_][A-Za-z0-9_]*))/);
+        if (start) {
+          if (pending === null) pending = start[1] ?? start[2] ?? start[3];
+          kept += "<<";
+          i += start[0].length - 1;
+          continue;
+        }
+      }
       if (ch === "(") stack.push("(");
       if (ch === ")" && state === "(") stack.pop();
       kept += ch;
     }
-    const heredoc = stack.length === 0 && kept.match(/<<-?\s*\\?([A-Za-z_][A-Za-z0-9_]*)/);
-    if (heredoc) heredocEnd = heredoc[1];
+    heredocEnd = pending;
     out += kept + "\n";
   }
   return out;
