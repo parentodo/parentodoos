@@ -7,7 +7,7 @@ struct ChildProfileView: View {
     @State var attemptedSubmit = false
     @State var isDatePickerPresented = false
     @State var datePickerValue = Date()
-    @Environment(\.sizeCategory) var sizeCategory
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.calendar) var calendar
     @Environment(\.appClock) var clock
     @FocusState var isNameFocused: Bool

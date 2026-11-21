@@ -1,0 +1,4 @@
+#!/bin/bash
+# CONFIG:SWIFT6_REQUIRED and CONFIG:PRODUCT_SCOPE over parentodo-ios/project*.yml.
+set -euo pipefail
+exec /bin/bash "$(dirname "$0")/../check-project-config.sh" "$@"

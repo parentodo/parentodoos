@@ -46,7 +46,7 @@ extension ChildProfileView {
 
     @ViewBuilder
     func choiceGroup<Value: Hashable>(selection: Binding<Value>, segments: [DSSegment<Value>]) -> some View {
-        if sizeCategory.isAccessibilityCategory {
+        if dynamicTypeSize.isAccessibilitySize {
             VStack(spacing: DSSpacing.space8) {
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
                     stackedChoice(segment, selection: selection)

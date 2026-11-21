@@ -29,5 +29,7 @@ npm run lint
 npm test
 ```
 
-- `npm test`는 `package.json`에 적힌 테스트 파일만 돌린다. 새 `test/*.test.js`는 그 목록에 추가해야 실행된다.
+- `npm test`는 `tools/unit-tests.js`로 `test/*.test.js`를 모두 돌린다(`*.integration.test.js` 제외). 새 테스트 파일은 목록에 따로 적지 않는다.
+- 새 emulator suite(`test/*.integration.test.js`)는 `scripts/verify/run-functions-emulator-suite.sh`의 기본 `TESTS=(...)`에 추가한다. 빠지면 `FUNCTIONS:TEST_NOT_RUN`으로 막힌다.
+- git hook 검사: `scripts/verify/checks.d/50-functions-tests.sh`(unit test), `scripts/verify/checks.d/51-functions-static.sh`(`tools/check-functions.js`: 정의 안 된 이름, `T12:00:00` 직접 파싱 대신 `civilNoon()`, 순수 planner 본문의 시계 읽기, 로컬 시간 getter, Firestore 쓰기의 camelCase 키), `scripts/verify/checks.d/52-require-exports.sh`(`scripts/verify/check-require-exports.js`, 없는 export를 require). camelCase 키 기존 위반은 `tools/camel-case-write-keys-baseline.json`에 있다(D-12). 수가 줄면 baseline 숫자를 낮춘다.
 - 배포 전에는 루트 Firebase project 선택을 확인하고 named database 영향을 점검한다.

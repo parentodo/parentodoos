@@ -124,6 +124,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/Models/NotificationDescriptor.swift
   parentodo-ios/Parentodo/Sources/Models/BriefingScheduler+Descriptors.swift
   parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
+  parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
 )
 
 script_tests_digest_inputs() {

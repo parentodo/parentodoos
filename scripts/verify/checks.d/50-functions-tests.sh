@@ -1,0 +1,55 @@
+#!/bin/bash
+# FUNCTIONS:TESTS: the Cloud Functions unit tests, every functions/test/*.test.js except the emulator suites.
+# The tree under check has no node_modules when it is a snapshot of a commit, and a new worktree has none either.
+# The check then links functions/node_modules to a copy installed once per package-lock.json under
+# <derived-data-root>/functions-node-modules, and installs that copy itself (npm ci --ignore-scripts, about a minute) when that copy is missing.
+# Usage: $(basename "$0") --staged | --all   (exit 0 pass, 1 violation)
+set -euo pipefail
+root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
+mode="${1:---all}"
+case "$mode" in --staged|--all) ;; *) echo "usage: $0 --staged|--all" >&2; exit 2 ;; esac
+
+if [ "$mode" = "--staged" ]; then
+  staged="$(git -C "$root" diff --cached --name-only)"
+  [[ $'\n'"$staged" == *$'\n'functions/* ]] || exit 0
+fi
+if ! command -v node >/dev/null 2>&1; then
+  echo "FUNCTIONS:NODE_MISSING: node is not installed, so the Cloud Functions tests cannot run, at functions/package.json:1. Fix: brew install node" >&2
+  exit 1
+fi
+if [ ! -d "$root/functions/node_modules" ]; then
+  lock="$root/functions/package-lock.json"
+  if [ ! -f "$lock" ]; then
+    echo "FUNCTIONS:NODE_MODULES_MISSING: functions/package-lock.json is missing, so the functions dependencies cannot be installed, at functions/package.json:1. Fix: git checkout dev/build -- functions/package-lock.json" >&2
+    exit 1
+  fi
+  key="$(cat "$root/functions/package.json" "$lock" | shasum -a 256 | cut -c1-16)"
+  cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
+  if [ ! -d "$cache/node_modules" ]; then
+    if ! command -v npm >/dev/null 2>&1; then
+      echo "FUNCTIONS:NODE_MODULES_MISSING: npm is not installed, so the functions dependencies cannot be installed, at functions/package.json:1. Fix: brew install node" >&2
+      exit 1
+    fi
+    note="FUNCTIONS: installing the functions dependencies once for this package-lock.json (npm ci --ignore-scripts, about a minute)."
+    { printf '%s\n' "$note" >&3; } 2>/dev/null || printf '%s\n' "$note" >&2
+    stage="$cache.tmp.$$"
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    cp "$root/functions/package.json" "$lock" "$stage/"
+    if ! out="$(cd "$stage" && npm ci --ignore-scripts --no-audit --no-fund 2>&1)"; then
+      printf '%s\n' "$out" | tail -5 >&2
+      rm -rf "$stage"
+      echo "FUNCTIONS:NODE_MODULES_MISSING: npm ci could not install the functions dependencies (its last lines are above) at functions/package-lock.json:1. Fix: connect to the network, then run the same git command again." >&2
+      exit 1
+    fi
+    # Two runs can install at once; the first one to finish stays. A rename fails when the target exists, where mv
+    # would move the second copy inside the first.
+    node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
+  fi
+  ln -s "$cache/node_modules" "$root/functions/node_modules"
+fi
+if ! out="$(cd "$root/functions" && node tools/unit-tests.js 2>&1)"; then
+  printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | head -20 >&2 || true
+  echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
+  exit 1
+fi

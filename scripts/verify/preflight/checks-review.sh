@@ -11,20 +11,21 @@ check_review_gate() {
   hooks="$(git -C "$root" config --get core.hooksPath 2>/dev/null || true)"
   if [ "$hooks" != "scripts/build/git-hooks" ]; then
     if [ "$NO_FIX" = true ]; then
-      warn "review gate is not armed; run scripts/install-git-hooks.sh"
-      record review_gate warn false false "review gate not armed" "scripts/install-git-hooks.sh"
+      err "[HOOKS] core.hooksPath is \"$hooks\" but must be scripts/build/git-hooks, so no hook and no review gate runs. Fix: run scripts/install-git-hooks.sh"
+      record review_gate refuse false false "review gate not armed" "scripts/install-git-hooks.sh"
       return
     fi
     if ! "$root/scripts/build/install-git-hooks.sh" >/dev/null 2>&1; then
-      warn "could not arm the review gate; run scripts/install-git-hooks.sh"
-      record review_gate warn false false "review gate install failed" "scripts/install-git-hooks.sh"
+      err "[HOOKS] could not arm the git hooks. Fix: run scripts/install-git-hooks.sh and read its error"
+      record review_gate refuse false false "review gate install failed" "scripts/install-git-hooks.sh"
       return
     fi
     installed=true
   fi
-  if [ ! -x "$root/scripts/build/git-hooks/pre-merge-commit" ]; then
-    warn "review gate hook is missing or not executable"
-    record review_gate warn false false "pre-merge-commit hook missing" "chmod +x scripts/build/git-hooks/pre-merge-commit"
+  local hook_error
+  if ! hook_error="$("$root/scripts/build/install-git-hooks.sh" --check 2>&1)"; then
+    err "$hook_error"
+    record review_gate refuse false false "a git hook is missing or not executable" "scripts/install-git-hooks.sh"
     return
   fi
   if [ "$installed" = true ]; then
