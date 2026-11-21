@@ -34,7 +34,7 @@ check_xcodegen_sources() {
     return
   fi
   missing="$(cd "$root/$IOS_SUBDIR" && find Parentodo/Sources ParentodoTests ParentodoUITests -name '*.swift' -print0 2>/dev/null \
-    | while IFS= read -r -d '' f; do grep -qF "$(basename "$f")" "$pbx" || printf '%s\n' "$f"; done | head -5)"
+    | while IFS= read -r -d '' f; do grep -qF "/* $(basename "$f") " "$pbx" || printf '%s\n' "$f"; done | head -5)"
   if [ -z "$missing" ]; then
     ok "every .swift file is in the generated Xcode project"
     record xcodegen_sources refuse true false "all sources in pbxproj" none
