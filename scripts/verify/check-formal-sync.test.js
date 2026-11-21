@@ -97,6 +97,36 @@ test("merging an old branch that changed a covered file before the check existed
   assert.deepEqual(checkAll(root), []);
 });
 
+// Both sides re-synced their own covered change; the merge only joins them and must not count as drift.
+test("a merge of two re-synced branches is not drift, but a hand edit to a covered file inside the merge is", () => {
+  const { root } = fixture();
+  const cov = ".agents/skills/formal-demo/coverage.txt";
+  fs.writeFileSync(path.join(root, "src/other.js"), "o1\n");
+  fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\nsrc/other.js\n`);
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "cover other.js");
+  const fork = g(root, "rev-parse", "HEAD");
+  const resyncedEdit = (file, text) => {
+    fs.writeFileSync(path.join(root, file), text);
+    fs.writeFileSync(path.join(root, cov), `sync ${g(root, "rev-parse", "--short", "HEAD")}\nsrc/planner.js\nsrc/other.js\n`);
+    g(root, "add", "-A");
+    g(root, "commit", "-qm", `${file} with re-sync`);
+  };
+  const main = g(root, "rev-parse", "--abbrev-ref", "HEAD");
+  resyncedEdit("src/planner.js", "v2\n");
+  g(root, "checkout", "-q", "-b", "lane", fork);
+  resyncedEdit("src/other.js", "o2\n");
+  g(root, "checkout", "-q", main);
+  g(root, "merge", "-q", "--no-edit", "lane");
+  assert.deepEqual(checkAll(root), []);
+  g(root, "reset", "-q", "--hard", "HEAD^");
+  g(root, "merge", "-q", "--no-commit", "lane");
+  fs.writeFileSync(path.join(root, "src/planner.js"), "hand edit in the merge\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "merge with a hand edit");
+  assert.match(checkAll(root)[0], /changed in 1 commit\(s\) made with this check in the tree[\s\S]*merge with a hand edit/);
+});
+
 test("an entry for a model that no longer lags must be deleted", () => {
   const { root } = fixture();
   baseline(root, { "formal-demo": { reason: "old lag" } });
