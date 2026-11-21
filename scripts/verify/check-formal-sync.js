@@ -3,10 +3,11 @@
 // FORMAL_SYNC: a formal model must not silently describe code that has moved on.
 //   node scripts/verify/check-formal-sync.js [--staged|--all]
 // Each .agents/skills/formal-*/ folder carries coverage.txt: a "sync <sha>" line plus the files the model covers.
-//   --all     fail when a covered file changed in more commits after the sync sha than the baseline allows
+//   --all     fail when a covered file changed after the sync sha in a commit made under this check (see below)
 //   --staged  fail when a covered file is staged and that skill's coverage.txt is not staged with it
-// Drift from commits whose own tree had no FORMAL_SYNC check could not be refused; it is old lag, which needs a reason in
-// formal-sync-baseline.json. Drift from a commit whose tree held the check went around it (--no-verify) and always fails.
+// A drift commit is made under the check when its own tree holds CHECK_REL or its committer date is after GUARDED_SINCE.
+// Such drift went around the check (--no-verify, or a branch forked before the check) and always fails. Other drift is
+// old lag: nothing could refuse it, so it passes when formal-sync-baseline.json gives a reason.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -15,7 +16,11 @@ const { REPO_ROOT, parseMode, listFiles, git } = require("./lib/repo-files");
 const SKILLS_DIR = ".agents/skills";
 const BASELINE_REL = "scripts/verify/formal-sync-baseline.json";
 const CHECK_REL = "scripts/verify/checks.d/40-formal-sync.sh";
-const FIX = "Fix: run /maintain-formal-verification-skill for this skill, then set the sync line in its coverage.txt to the current parent commit (git rev-parse HEAD)";
+// The committer date of the newest old-lag commit (abf37286, 1d72a209). Any commit made later is guarded wherever it forked:
+// rebase and cherry-pick reset the committer date. A date set by hand (GIT_COMMITTER_DATE) is a deliberate bypass, like
+// --no-verify; this check stops mistakes, not attackers.
+const GUARDED_SINCE = "2026-11-21T08:27:37Z";
+const FIX = "Fix: run /maintain-formal-verification-skill for this skill, then set the sync line in its coverage.txt to the current parent commit (git rev-parse HEAD), in the commit that changes the covered file (after a merge: in a new commit, because a re-sync inside a merge is not seen)";
 
 function parseCoverage(text) {
   let sync = null;
@@ -57,17 +62,21 @@ function driftCommits(root, sync, files, coverageRel) {
   return lines.filter((l) => !resynced.has(l.split(" ")[0]));
 }
 
-// The drift commits whose own tree holds CHECK_REL: the --staged check ran on them, or was skipped on purpose.
-function guardedCommits(root, drift) {
+// The drift commits made under the check: their own tree holds CHECK_REL, or their committer date is after guardedSince.
+// A cutoff that does not parse guards every commit (fail closed).
+function guardedCommits(root, drift, guardedSince = GUARDED_SINCE) {
   if (drift.length === 0) return [];
-  const input = drift.map((l) => `${l.split(" ")[0]}:${CHECK_REL}\n`).join("");
+  const shas = drift.map((l) => l.split(" ")[0]);
+  const input = shas.map((h) => `${h}:${CHECK_REL}\n`).join("");
   const answers = execFileSync("git", ["cat-file", "--batch-check"], { cwd: root, input, encoding: "utf8" }).split("\n");
-  return drift.filter((_, i) => !/ missing$/.test(answers[i]));
+  const times = git(["show", "-s", "--format=%ct", ...shas], root).split("\n");
+  const cutoff = Date.parse(guardedSince) / 1000;
+  return drift.filter((_, i) => !/ missing$/.test(answers[i]) || !(Number(times[i]) <= cutoff));
 }
 
 const short = (l) => l.slice(0, 8) + l.slice(40);
 
-function checkAll(root) {
+function checkAll(root, { guardedSince = GUARDED_SINCE } = {}) {
   const problems = [];
   const baselinePath = path.join(root, BASELINE_REL);
   const baseline = fs.existsSync(baselinePath) ? JSON.parse(fs.readFileSync(baselinePath, "utf8")) : {};
@@ -97,12 +106,12 @@ function checkAll(root) {
       problems.push(`FORMAL_SYNC: ${skill} sync commit ${sync} is not in this clone at ${loc}. Fix: fetch full history (git fetch --unshallow), or re-sync the model and set a commit that exists`);
       continue;
     }
-    const guarded = guardedCommits(root, drift);
+    const guarded = guardedCommits(root, drift, guardedSince);
     const old = drift.length - guarded.length;
     if (guarded.length) {
       const newest = guarded.slice(0, 3).map((l) => "    " + short(l)).join("\n");
       problems.push(
-        `FORMAL_SYNC: ${skill} covers files that changed in ${guarded.length} commit(s) made with this check in the tree, after sync ${sync}, at ${loc}:1.\n  Newest:\n${newest}\n  ${FIX}`,
+        `FORMAL_SYNC: ${skill} covers files that changed in ${guarded.length} commit(s) made under this check (its tree held it, or committed after ${guardedSince}), after sync ${sync}, at ${loc}:1.\n  Newest:\n${newest}\n  ${FIX}`,
       );
     }
     const entry = baseline[skill];
@@ -146,4 +155,4 @@ function main(argv, root = REPO_ROOT) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { main, parseCoverage, checkAll, checkStaged, driftCommits, guardedCommits, CHECK_REL };
+module.exports = { main, parseCoverage, checkAll, checkStaged, driftCommits, guardedCommits, CHECK_REL, GUARDED_SINCE };
