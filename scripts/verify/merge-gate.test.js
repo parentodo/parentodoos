@@ -267,3 +267,72 @@ test("the full gate's script-test step runs tests two folders deep under bash -c
   assert.equal(run.status, 0, run.stdout + run.stderr);
   for (const name of ["top", "shallow", "deep"]) assert.ok(fs.existsSync(path.join(tmp, name)), name + " test did not run: " + step);
 });
+
+// review r2 blocker: a lane worktree cannot check out dev/build, so "git push origin HEAD:dev/build" is how an agent lands.
+test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktree, a detached HEAD or another branch", () => {
+  const stub = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "receipt-stub-")), "check-review-receipts.sh");
+  fs.writeFileSync(stub, "exit 0\n");
+  const repo = repoWithLane(["functions/src/index.js"], {
+    ...GATE_TOOLING,
+    "scripts/build/git-hooks/pre-push": here("..", "build", "git-hooks", "pre-push"),
+    "scripts/review/check-review-receipts.sh": stub,
+  });
+  git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  const remote = () => git(repo, "ls-remote", "origin", "refs/heads/dev/build").split(/\s/)[0];
+  const before = remote();
+  const push = (cwd, ...refspecs) => spawnSync("git", ["push", "origin", ...refspecs], { cwd, encoding: "utf8" });
+  const worktree = path.join(path.dirname(repo), "lane-wt");
+  git(repo, "worktree", "add", "-q", worktree, "lane");
+  const fromWorktree = push(worktree, "HEAD:dev/build");
+  assert.notEqual(fromWorktree.status, 0, "the lane reached dev/build: " + fromWorktree.stderr);
+  assert.match(fromWorktree.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .*functions\/src\/index\.js.* Fix: .*run-merge-gate\.sh/m);
+  for (const refspecs of [["lane:dev/build"], ["lane:lane", "lane:dev/build"]]) {
+    const refused = push(repo, ...refspecs);
+    assert.notEqual(refused.status, 0, refspecs.join(" ") + ": " + refused.stderr);
+    assert.match(refused.stderr, /^MERGE-GATE: /m, refspecs.join(" "));
+  }
+  git(repo, "checkout", "-q", "--detach", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane on a detached HEAD", "lane");
+  const detached = push(repo, "HEAD:dev/build");
+  assert.notEqual(detached.status, 0, detached.stderr);
+  assert.match(detached.stderr, /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/index\.js/m);
+  assert.equal(remote(), before, "the remote dev/build did not move");
+  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "lane^{tree}"), "lane");
+  const stamped = push(worktree, "HEAD:dev/build");
+  assert.equal(stamped.status, 0, stamped.stderr);
+  assert.equal(remote(), git(repo, "rev-parse", "lane"));
+});
+
+test("a pushed lane that branched before the gate is judged in full once the remote dev/build carries it", () => {
+  const repo = repoWithLane(["functions/src/index.js"], {});
+  put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "add the gate");
+  git(repo, "push", "-q", "--no-verify", "origin", "dev/build");
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge dev/build into lane", "dev/build");
+  const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
+  assert.match(checkPush(repo, env)[0] || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*functions\/src\/index\.js/);
+  assert.deepEqual(checkPush(repo, { ...env, PARENTODO_PUSH_REF: "refs/heads/lane" }), [], "a push to a lane branch is not judged");
+});
+
+test("judges every incoming parent of an octopus merge at push (review r2 finding 4)", () => {
+  const repo = repoWithLane(["docs/plans/x.md"]);
+  git(repo, "checkout", "-q", "-b", "logic-lane");
+  put(repo, "functions/src/index.js", "logic\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "logic");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge two lanes", "lane", "logic-lane");
+  const [violation] = checkPush(repo);
+  assert.match(violation || "", /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/index\.js/);
+});
+
+test("a dev/build push with no upstream and no origin dev/build ref fails closed and says git fetch origin (review r2 nit 5)", () => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  git(repo, "branch", "--unset-upstream");
+  git(repo, "update-ref", "-d", "refs/remotes/origin/dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const [violation] = checkPush(repo);
+  assert.match(violation || "", /^MERGE-GATE: .* at scripts\/verify\/merge-gate\.js:1\. Fix: git fetch origin, then push again\.$/);
+});
