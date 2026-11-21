@@ -4,7 +4,7 @@
 #   --all     checks the working tree
 #   --staged  checks the git index (what will be committed), so a staged tokens.json with unstaged generated files fails
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+cd "${PARENTODO_CHECK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 mode="${1:---all}"
 root="."
 TOKEN_DIR=parentodo-ios/Parentodo/Sources/DesignSystem/Tokens
