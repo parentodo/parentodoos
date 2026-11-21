@@ -24,7 +24,7 @@ struct GuideSelectionCard: View {
         )
     }
 
-    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         DSCard(.content) { cardLayout }
@@ -38,7 +38,7 @@ struct GuideSelectionCard: View {
 
     @ViewBuilder
     private var cardLayout: some View {
-        if sizeCategory.isAccessibilityCategory {
+        if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: DSSpacing.space8) {
                 previewButton
                 HStack {
