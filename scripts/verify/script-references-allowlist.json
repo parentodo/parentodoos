@@ -57,24 +57,12 @@
     "reason": "unverified: shell smoke test not wired into preflight or package.json on 2026-11-12"
   },
   "scripts/verify/checks.d/60-test-no-skip.sh": {
-    "reason": "called by the hooks-lane runner scripts/verify/run-checks.sh (not on this branch; it runs every checks.d/*.sh with --staged or --all). Remove this entry if that runner does not merge"
+    "reason": "run by scripts/verify/run-checks.sh, which the pre-commit, commit-msg and pre-push git hooks call; it runs every scripts/verify/checks.d/*.sh with --staged, --commit-msg or --all"
   },
   "scripts/verify/checks.d/61-test-hygiene.sh": {
-    "reason": "called by the hooks-lane runner scripts/verify/run-checks.sh (not on this branch; it runs every checks.d/*.sh with --staged or --all). Remove this entry if that runner does not merge"
+    "reason": "run by scripts/verify/run-checks.sh, which the pre-commit, commit-msg and pre-push git hooks call; it runs every scripts/verify/checks.d/*.sh with --staged, --commit-msg or --all"
   },
   "scripts/verify/checks.d/62-pinned-test-values.sh": {
-    "reason": "called by the hooks-lane runner scripts/verify/run-checks.sh (not on this branch; it runs every checks.d/*.sh with --staged or --all). Remove this entry if that runner does not merge"
-  },
-  "scripts/verify/check-pinned-test-values.js": {
-    "reason": "run by its checks.d wrapper, which the hooks-lane runner scripts/verify/run-checks.sh calls (not on this branch)"
-  },
-  "scripts/verify/check-test-hygiene.js": {
-    "reason": "run by its checks.d wrapper, which the hooks-lane runner scripts/verify/run-checks.sh calls (not on this branch)"
-  },
-  "scripts/verify/check-test-no-skip.js": {
-    "reason": "run by its checks.d wrapper, which the hooks-lane runner scripts/verify/run-checks.sh calls (not on this branch)"
-  },
-  "scripts/verify/test-hygiene-lib.js": {
-    "reason": "required by check-test-no-skip.js and check-test-hygiene.js, which the hooks-lane runner scripts/verify/run-checks.sh runs through checks.d (not on this branch)"
+    "reason": "run by scripts/verify/run-checks.sh, which the pre-commit, commit-msg and pre-push git hooks call; it runs every scripts/verify/checks.d/*.sh with --staged, --commit-msg or --all"
   }
 }
