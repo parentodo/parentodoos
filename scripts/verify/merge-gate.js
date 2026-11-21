@@ -27,6 +27,13 @@ function stamped(cwd, tier, tree) {
   return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["rev-parse", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true));
 }
 
+// A merge whose incoming side is already on origin dev/build is a pull, not a lane landing:
+// that code passed MERGE-GATE when it was pushed. Without the remote ref nothing is exempt.
+function pulled(cwd, commit) {
+  const remote = git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true);
+  return Boolean(remote) && git(cwd, ["merge-base", "--is-ancestor", commit, remote], true) !== null;
+}
+
 function verdict(cwd, label, files, tree) {
   const { tier, reasons } = classify(files);
   if (tier === "docs" || stamped(cwd, tier, tree)) return null;
@@ -40,7 +47,7 @@ function verdict(cwd, label, files, tree) {
 function checkStaged(cwd) {
   if (git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], true) !== INTEGRATION) return [];
   const merging = git(cwd, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], true);
-  if (!merging) return [];
+  if (!merging || pulled(cwd, merging)) return [];
   const tree = git(cwd, ["write-tree"]);
   const v = verdict(cwd, "this merge into dev/build", paths(cwd, "HEAD", merging), tree);
   return v ? [v] : [];
@@ -53,6 +60,7 @@ function checkPush(cwd) {
   const merges = (git(cwd, ["rev-list", "--first-parent", "--merges", upstream + "..HEAD"]) || "").split("\n").filter(Boolean);
   const out = [];
   for (const merge of merges) {
+    if (pulled(cwd, merge + "^2")) continue;
     const tree = git(cwd, ["rev-parse", merge + "^{tree}"]);
     const v = verdict(cwd, "merge " + merge.slice(0, 12) + " into dev/build", paths(cwd, merge + "^1", merge + "^2"), tree);
     if (v) out.push(v);
