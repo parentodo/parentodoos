@@ -67,6 +67,14 @@ test("check fails when a generated file is hand edited", () => {
   assert.match(check.stderr, /DSColor\.swift does not match tokens\/tokens\.json/);
 });
 
+test("a hand edit of a generated file names the fix", () => {
+  const root = makeFixture();
+  const file = path.join(root, tokensDir, "DSColor.swift");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("red: 0.380", "red: 0.381"));
+  const check = run(["--check", "--root", root]);
+  assert.match(check.stderr, /DSColor\.swift is generated\. Do not edit it\. Change tokens\/tokens\.json, then run: node scripts\/tools\/generate-tokens\.js\. Commit tokens\.json and the 3 generated files together\./);
+});
+
 test("check fails when the source changes without regenerating", () => {
   const root = makeFixture();
   const source = path.join(root, "tokens/tokens.json");
