@@ -1,0 +1,477 @@
+{
+  "comment": "Ratchet baseline for ArchitectureRules (architecture-check reads it in the Xcode build phase and in scripts/verify/verify-arch.sh). Keys: rule id, then path below parentodo-ios/Parentodo/Sources/. A file may keep exactly 'count' sites of that rule. More fails the build; fewer also fails until you lower the count, so this file only shrinks. Never raise a count or add an entry to get past a check: fix the code. Only the rule ids in LayerConfig.ratchetedRuleIDs may appear here.",
+  "rules": {
+    "CONCURRENCY_ESCAPE_HATCH": {
+      "App/BackgroundTaskRegistrar.swift": {
+        "count": 1,
+        "reason": "UncheckedSendableBox carries the BGTask from the registration callback into one Task; only that Task reads it, so there is no concurrent access."
+      },
+      "App/LiveNotificationCenter.swift": {
+        "count": 1,
+        "reason": "Holds only a let UNUserNotificationCenter, which Apple documents as thread-safe; no mutable state."
+      },
+      "DesignSystem/Components/DSFontConfig+SwiftUI.swift": {
+        "count": 1,
+        "reason": "DSFontConfig is a generated token value type with only let properties; the conformance exists because a stored Font is not Sendable."
+      },
+      "DesignSystem/Components/FeltPrewarm.swift": {
+        "count": 1,
+        "reason": "Task.detached rasterizes felt tiles off the main thread; the start map is guarded by withLockUnchecked and the cache by its own lock."
+      },
+      "DesignSystem/Components/FeltTile.swift": {
+        "count": 1,
+        "reason": "Immutable value: let CGImage plus numbers. CGImage is immutable after creation."
+      },
+      "DesignSystem/Components/FeltTileCache.swift": {
+        "count": 1,
+        "reason": "Task.detached rasterizes off the main thread; the waiting map is guarded by state.withLock (OSAllocatedUnfairLock)."
+      },
+      "Repositories/FamilyCreation.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/FamilyDeletionLifecycle+Feature.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/FamilyDeletionLifecycle.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/FamilyMembership.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/FamilyRepository.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoLifecycleAPIClientRepository.swift": {
+        "count": 1,
+        "reason": "Class is @MainActor and holds only let properties; @unchecked lets the token-provider closure cross into URLSession work."
+      },
+      "Repositories/TodoMutationOperationCodec.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoMutationOperationFailure.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoMutationOperationGuideCodec.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoMutationOperationPayloadDecoder.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoMutationOperationPayloadEncoder.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoMutationQueueRepository.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoOperationListenerDelivery.swift": {
+        "count": 2,
+        "reason": "@preconcurrency import FirebaseFirestore (SDK types are not Sendable-annotated) and @unchecked Sendable whose mutable state (isCancelled, tail) is guarded by the private NSLock."
+      },
+      "Repositories/TodoRepository.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoRepositoryOverdue.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/TodoRepositoryTodoFetching.swift": {
+        "count": 1,
+        "reason": "@preconcurrency import FirebaseFirestore: the Firebase SDK types are not Sendable-annotated. Remove when the SDK ships Sendable annotations."
+      },
+      "Repositories/UserRepository.swift": {
+        "count": 1,
+        "reason": "useEmulators is written once at launch before any repository exists and only read afterwards. Not lock-protected: audit W1-19 lists it as a defect to fix."
+      },
+      "Store/FamilyDataStore.swift": {
+        "count": 4,
+        "reason": "Three nonisolated(unsafe) listener and observer handles let the nonisolated deinit cancel them (FirestoreListenerHandle.cancel is idempotent and thread-safe; see the comment above them); MainActor.assumeIsolated runs inside a main-queue NotificationCenter callback."
+      },
+      "Views/Auth/AppleSignInCoordinator.swift": {
+        "count": 1,
+        "reason": "ASAuthorization calls presentationAnchor on the main thread; assumeIsolated traps if that ever changes."
+      }
+    },
+    "NO_AMBIENT_CALENDAR": {
+      "App/SiriDialog.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/BriefingScheduler+Trigger.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/BriefingScheduler.swift": {
+        "count": 3,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/DailyHabitScheduler.swift": {
+        "count": 4,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/DateSelection.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/FuzzyTodoCaptureRequest.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/HardLegalScheduler.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/HardcodedData.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/NotificationCivilDate.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/NotificationDescriptor.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/NotificationIdentifier.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/PromotedTodoScheduler.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/PromotionEngine.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/ScheduleResolver.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Store/FamilyDataStoreLifecycle.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "ViewModels/NewEditViewModel+DateSelection.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "ViewModels/NewEditViewModel.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Contents/GuideChildSelectionView.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take the calendar from an injected AppClock (Models/AppClock.swift) and lower this count."
+      }
+    },
+    "NO_NOW_FALLBACK": {
+      "Models/ScheduleResolver+Resolution.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
+      },
+      "ViewModels/OnboardingFlowViewModel.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
+      },
+      "Views/Main/ScheduleEditComponents.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
+      },
+      "Views/Setting/SettingSections.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). The nil case falls back to today; handle nil or take today from an injected AppClock, then lower this count."
+      }
+    },
+    "NO_RAW_ERROR_TEXT": {
+      "ViewModels/LoginViewModel.swift": {
+        "count": 7,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/NewEditViewModel+Saving.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/NewEditViewModel+SubjectSelection.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/ScheduleEditViewModel+Execution.swift": {
+        "count": 3,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/ScheduleEditViewModel+Selection.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/SettingViewModel.swift": {
+        "count": 3,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/TodoLifecycleViewModel+PermanentDelete.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/TodoLifecycleViewModel+Transitions.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "ViewModels/TodoLifecycleViewModel.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "Views/Auth/LoginView.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
+      }
+    },
+    "NO_RAW_NOW": {
+      "App/BackgroundTaskRegistrar.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "App/CaptureExactTodoToolIntent.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "App/CaptureFuzzyTodoIntent.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "App/RescheduleCoordinator+Scheduling.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/DateSelection+MonthResolution.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/DateSelection.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/HardcodedData.swift": {
+        "count": 3,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/ScheduleShiftService.swift": {
+        "count": 4,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/TodoMutationOperation+Persistence.swift": {
+        "count": 3,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Models/WindowDisplayFormatter.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Repositories/FamilyMembership.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Repositories/TodoRepositoryClientLifecycle.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Repositories/TodoRepositoryOperationTransactions.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Store/FamilyDataStore+TodoToggle.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Store/FamilyDataStore.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Store/FamilyDataStoreActor.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Store/FamilyDataStoreLifecycle.swift": {
+        "count": 4,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Store/FamilyDataStoreLifecycleGuideMember.swift": {
+        "count": 6,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Store/FamilyDataStoreScheduleShift.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "ViewModels/NewEditViewModel+DateSelection.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "ViewModels/NewEditViewModel.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "ViewModels/ScheduleEditViewModel.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "ViewModels/TodoLifecycleViewModel.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Contents/GuideChildSelectionView.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Contents/GuideDetailView.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Main/ScheduleEditComponents.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Main/TodoCompletionDateSheet.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/NewEdit/NewEditView.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Onboarding/ChildProfileView.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      },
+      "Views/Setting/SettingSections.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
+      }
+    },
+    "NO_TRY_OPTIONAL_CODEC": {
+      "App/RescheduleCoordinator.swift": {
+        "count": 3,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "App/SiriDialog.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Models/CustomTodoDocument.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Models/KoreanTemplates.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Models/ScheduleRule.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/FamilyDeletionLifecycle.swift": {
+        "count": 3,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/FamilyInvite.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/TodoLifecycleAPIErrorMapping.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/TodoLifecycleAPIResponseDecoding.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/TodoMutationOperationGuideCodec.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/TodoRepository.swift": {
+        "count": 4,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/TodoRepositoryGuides+Feature.swift": {
+        "count": 4,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      },
+      "Repositories/TodoRepositoryMapping.swift": {
+        "count": 2,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). A failed parse or write becomes nil with no record; use do/catch with CrashLogger.record, then lower this count."
+      }
+    },
+    "ONE_GREGORIAN_FACTORY": {
+      "App/AppState.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "App/CaptureExactTodoToolIntent.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "App/CaptureFuzzyTodoIntent.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "Models/DataModelSchedulePolicy.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "Models/HardcodedData.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "Models/ScheduleResolver+Resolution.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "Models/ScheduleResolver.swift": {
+        "count": 4,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "Models/WindowDisplayFormatter.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "Repositories/FamilyDeletionLifecycle+Feature.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      },
+      "Views/Main/TodoCompletionDateSheet.swift": {
+        "count": 1,
+        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
+      }
+    },
+    "VIEW_NO_SWALLOWED_ASYNC_ERROR": {
+      "Views/Auth/ATTPromptView.swift": {
+        "count": 1,
+        "reason": "ATT status upload is best effort: the flow must move on to main whether the write lands or not. Move it into a ViewModel that records the failure, then delete this entry."
+      }
+    }
+  }
+}
