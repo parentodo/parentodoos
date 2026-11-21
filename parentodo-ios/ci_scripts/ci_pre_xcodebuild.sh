@@ -3,6 +3,7 @@
 # the same checks the git hooks run, plus the script and functions tests, must pass before a build is archived.
 # A failure here fails the Cloud build and prints what to fix.
 set -eu
+set -o pipefail
 
 REPO="${CI_PRIMARY_REPOSITORY_PATH:?CI_PRIMARY_REPOSITORY_PATH is not set; Xcode Cloud sets it}"
 cd "$REPO"
