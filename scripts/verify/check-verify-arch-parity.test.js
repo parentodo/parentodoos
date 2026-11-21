@@ -31,6 +31,14 @@ test("today's verify-arch.sh matches today's build phase", () => {
   assert.deepStrictEqual(check(read("parentodo-ios/project.yml"), read("scripts/verify/verify-arch.sh")), []);
 });
 
+// Review of 6d489a6d: a rewritten checker call ("$BIN" "$SOURCES") made the stale-binary check pass silently.
+test("a checker call the check cannot find fails", () => {
+  const rewritten = read("scripts/verify/verify-arch.sh").replace(/"\$scratch\/release\/architecture-check" Parentodo\/Sources/, '"$BIN" "$SOURCES"');
+  const problems = check(read("parentodo-ios/project.yml"), rewritten);
+  assert.strictEqual(problems.length, 1, problems.join("\n"));
+  assert.match(problems[0], /^VERIFY_ARCH_PARITY: cannot find the architecture-check call.* at scripts\/verify\/verify-arch\.sh:1\. Fix: /);
+});
+
 test("the build phase flags are read across a line continuation", () => {
   const yml = "scripts/gate-stamp.sh run swiftlint Parentodo/Sources .swiftlint.yml -- \\\n    swiftlint lint --strict --config .swiftlint.yml\n";
   assert.deepStrictEqual(swiftlintCalls(yml).map((call) => call.flags), [["--config .swiftlint.yml", "--strict"]]);
