@@ -97,3 +97,64 @@ test("checks a merge being concluded on dev/build, and ignores lane branches and
   git(docs, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   assert.deepEqual(checkPush(docs), []);
 });
+
+// A second clone pushes a logic change to origin dev/build; the local dev/build has its own commit.
+function repoBehindOrigin(remoteFile) {
+  const repo = repoWithLane(["docs/plans/local.md"]);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const origin = git(repo, "remote", "get-url", "origin");
+  const other = path.join(path.dirname(repo), "other");
+  git(path.dirname(repo), "clone", "-q", "-b", "dev/build", origin, other);
+  git(other, "config", "user.email", "o@example.com");
+  git(other, "config", "user.name", "O");
+  put(other, remoteFile, "remote change\n");
+  git(other, "add", ".");
+  git(other, "commit", "-qm", "remote logic change");
+  git(other, "push", "-q", "origin", "dev/build");
+  return repo;
+}
+
+test("a pull of origin dev/build is not a lane merge: staged and push both pass (review r1 finding 5)", () => {
+  const repo = repoBehindOrigin("functions/src/remote.js");
+  git(repo, "pull", "-q", "--no-rebase", "--no-commit", "--no-verify", "origin", "dev/build");
+  assert.deepEqual(checkStaged(repo), []);
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge origin dev/build");
+  assert.deepEqual(checkPush(repo), []);
+});
+
+test("a lane that contains origin dev/build plus one logic commit is still gated", () => {
+  const repo = repoBehindOrigin("functions/src/remote.js");
+  git(repo, "fetch", "-q", "origin");
+  git(repo, "checkout", "-q", "-b", "lane2", "origin/dev/build");
+  put(repo, "functions/src/lane2.js", "lane change\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "lane2 logic");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane2");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build/);
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane2");
+  assert.equal(checkPush(repo).length, 1);
+});
+
+test("a pull without an origin dev/build ref fails closed", () => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  git(repo, "branch", "--unset-upstream");
+  git(repo, "update-ref", "-d", "refs/remotes/origin/dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  assert.equal(checkStaged(repo).length, 1);
+});
+
+test("the full gate's script-test step runs tests two folders deep under bash -c (review r1 nit 6)", () => {
+  const { GATES } = require("./diff-risk");
+  const step = GATES.full.find((s) => s.startsWith("node --test"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gate-glob-"));
+  const marker = (name) => "require('node:fs').writeFileSync(require('node:path').join(" + JSON.stringify(tmp) + ", " + JSON.stringify(name) + "), 'ran');\n";
+  put(tmp, "scripts/top.test.js", marker("top"));
+  put(tmp, "scripts/a/shallow.test.js", marker("shallow"));
+  put(tmp, "scripts/a/b/deep.test.js", marker("deep"));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync("bash", ["-c", step], { cwd: tmp, encoding: "utf8", env });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  for (const name of ["top", "shallow", "deep"]) assert.ok(fs.existsSync(path.join(tmp, name)), name + " test did not run: " + step);
+});
