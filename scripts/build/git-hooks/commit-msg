@@ -1,23 +1,14 @@
 #!/usr/bin/env bash
-# The first line of a commit message is a Conventional Commit: type(scope): description.
-# A commit that concludes a merge, and a "Merge ..." or "Revert ..." subject, are exempt. A commit that changes a
-# pinned test value also has to cite its Figma node (check-pinned-test-values.js); a merge only carries commits that
-# were checked when they were made.
+# Hands the message to every check in scripts/verify/checks.d that reads commit messages (run-checks.sh --commit-msg).
+# A commit that concludes a merge is exempt: a merge only carries commits that were checked when they were made.
+# Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
-msg_file="$1"
+runner="$hooks_dir/../../verify/run-checks.sh"
+[ -x "$runner" ] || {
+  printf 'HOOKS: scripts/verify/run-checks.sh is missing or not executable, so this commit message cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git checkout dev/build -- scripts/verify/run-checks.sh && chmod +x scripts/verify/run-checks.sh\n' >&2
+  exit 1
+}
 
 ! git rev-parse --verify --quiet MERGE_HEAD >/dev/null || exit 0
-
-subject="$(sed -n '1p' "$msg_file")"
-types='feat|fix|chore|docs|refactor|test|style|perf|ci|build|revert'
-if ! printf '%s\n' "$subject" | grep -qE "^(Merge |Revert \"|($types)(\([a-z0-9-]+\))?: .+)"; then
-  {
-    printf 'COMMIT-MSG: the first line "%s" is not in the form type(scope): description at %s:1.\n' "$subject" "$msg_file"
-    printf 'Fix: commit again with a first line like "fix(ios): keep the Todo row in place". Types: %s. The (scope) part is optional.\n' "$(printf '%s' "$types" | sed 's/|/, /g')"
-  } >&2
-  exit 1
-fi
-
-pinned="$hooks_dir/../../verify/check-pinned-test-values.js"
-[ ! -f "$pinned" ] || node "$pinned" --commit-msg "$msg_file"
+exec "$runner" --commit-msg "$1"
