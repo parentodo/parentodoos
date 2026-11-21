@@ -29,6 +29,13 @@ test("lightening body ink breaks a text pair and the message names the fix", () 
   assert.ok(problems.every((p) => /Fix: /.test(p)));
 });
 
+test("a new ink, stroke or icon token that is in no pair fails", () => {
+  const copy = JSON.parse(JSON.stringify(tokens));
+  copy.color[1].push({ token: "ink.newThing", light: "#999999", highLight: "#999999" });
+  const problems = evaluate(copy, pairs, baseline);
+  assert.ok(problems.some((p) => /^TOKEN_CONTRAST: ink\.newThing is in no contrast pair .* Fix: add it as a fg/.test(p)));
+});
+
 test("a known failure that gets worse fails", () => {
   const copy = JSON.parse(JSON.stringify(tokens));
   copy.color.flat().find((e) => e.token === "stroke.selection").light = "#FFB0B0";
