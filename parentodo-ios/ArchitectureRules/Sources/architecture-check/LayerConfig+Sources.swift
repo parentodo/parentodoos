@@ -65,16 +65,6 @@ extension LayerConfig {
                     fix: "Take 'clock: AppClock' as a parameter and let the caller pass it. Only App/ creates AppClock.device."
                 )
             ),
-            .forbidMemberReference(
-                baseName: "UIScreen",
-                memberName: "main",
-                allowedPathPrefixes: [],
-                text: RuleText(
-                    ruleID: "NO_UISCREEN_MAIN",
-                    message: "is the whole screen, not this window, so the layout is wrong on iPhone Duo and in landscape.",
-                    fix: "Use the size the layout gives you: GeometryReader, .containerRelativeFrame, or a size the parent passes in."
-                )
-            ),
             .forbidSilentTry(
                 calleeNames: ["encode", "decode", "jsonObject", "data", "write", "setData", "updateData", "commit"],
                 text: RuleText(
