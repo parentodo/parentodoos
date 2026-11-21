@@ -237,6 +237,7 @@ test("a direct docs or tests commit on dev/build needs no gate; a direct logic c
     "scripts/review/review-receipt.sh": here("..", "review", "review-receipt.sh"),
     ...Object.fromEntries(fs.readdirSync(here("..", "review", "lib")).map((f) => ["scripts/review/lib/" + f, here("..", "review", "lib", f)])),
     "scripts/verify/check-split-equivalence.js": here("check-split-equivalence.js"),
+    "scripts/verify/check-pinned-test-values.js": here("check-pinned-test-values.js"),
   });
   put(repo, "scripts/verify/x.test.js", "test only\n");
   put(repo, "functions/test/y.test.js", "test only\n");
