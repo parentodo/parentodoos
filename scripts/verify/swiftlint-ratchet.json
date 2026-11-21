@@ -1,0 +1,119 @@
+{
+  "comment": "Old sites of SwiftLint rules in parentodo-ios/.swiftlint.yml, per file under parentodo-ios/Parentodo/Sources. A count may only go down. check-swiftlint-ratchet.js fails when a count grows, when it shrinks and the JSON is not lowered, or when a reason is missing. After fixing a site run 'node scripts/verify/check-swiftlint-ratchet.js --update'.",
+  "rules": {
+    "no_magic_number_in_view": {
+      "Views/Auth/LoginView.swift": {
+        "count": 1,
+        "reason": "Top inset 72 at default text sizes; DSSpacing has no token above space36 and the Figma node is not linked."
+      },
+      "Views/Contents/GuideChildSelectionView.swift": {
+        "count": 1,
+        "reason": "Height 150 of the wheel date picker; no Figma node gives this size."
+      },
+      "Views/Shared/FeltDollViews.swift": {
+        "count": 1,
+        "reason": "Book base 160x24 under the felt family illustration; illustration geometry, not a UI size."
+      },
+      "Views/Shared/GuideTodoTitlePreview.swift": {
+        "count": 1,
+        "reason": "Guide header photo height 255 from Figma; tokens.json has no name for it yet."
+      }
+    },
+    "view_raw_color": {
+      "Views/Auth/LoginSheet.swift": {
+        "count": 1,
+        "reason": "Sheet shadow black at 6%; DSSurface has no sheet shadow recipe yet."
+      },
+      "Views/Onboarding/OnboardingCompletionComponents.swift": {
+        "count": 2,
+        "reason": ".foregroundStyle(.primary) on completion text; the matching DSInk must be picked against Figma."
+      },
+      "Views/Setting/DebugNotificationsView.swift": {
+        "count": 4,
+        "reason": "DebugNotificationsView is a DEBUG-only diagnostics screen that parents never see; it uses system styles on purpose."
+      },
+      "Views/Shared/FeltDollViews.swift": {
+        "count": 4,
+        "reason": "Felt doll illustration palette (cheek pink, eye highlight), not a UI role; the same reason as its no_raw_hex_color_in_views exclusion."
+      },
+      "Views/Shared/SharedComponents.swift": {
+        "count": 1,
+        "reason": "Section header in Color.secondary (was .foregroundColor(.secondary)); the matching DSInk must be picked against Figma."
+      },
+      "Views/Splash/StartView.swift": {
+        "count": 3,
+        "reason": "White text and a black gradient over the splash photo; tokens.json has no on-photo scrim role."
+      }
+    },
+    "view_raw_font": {
+      "Views/Auth/LoginSheet.swift": {
+        "count": 1,
+        "reason": "Provider button label in .system(size:); the Apple and Google sign-in brand rules set this type, not a DSTextRole."
+      },
+      "Views/Onboarding/OnboardingCompletionComponents.swift": {
+        "count": 5,
+        "reason": "Uses .font(.zenMaru(DSFont.*)) from before .dsText existed; .dsText adds the Figma line height, so the move changes layout and needs a render test and a Figma check."
+      },
+      "Views/Onboarding/OnboardingComponents.swift": {
+        "count": 4,
+        "reason": "Uses .font(.zenMaru(DSFont.*)) from before .dsText existed; .dsText adds the Figma line height, so the move changes layout and needs a render test and a Figma check."
+      },
+      "Views/Setting/DebugNotificationsView.swift": {
+        "count": 6,
+        "reason": "DebugNotificationsView is a DEBUG-only diagnostics screen that parents never see; it uses system styles on purpose."
+      },
+      "Views/Shared/SharedComponents.swift": {
+        "count": 3,
+        "reason": "Two .font(.zenMaru(DSFont.*)) text sites from before .dsText and one .font(.system(size:)) that sizes an SF Symbol glyph, not text."
+      },
+      "Views/Splash/StartView.swift": {
+        "count": 2,
+        "reason": "Uses .font(.zenMaru(DSFont.*)) from before .dsText existed; .dsText adds the Figma line height, so the move changes layout and needs a render test and a Figma check."
+      }
+    },
+    "view_raw_opacity": {
+      "Views/Auth/LoginSheet.swift": {
+        "count": 1,
+        "reason": "Sheet shadow black at 6%; DSSurface has no sheet shadow recipe yet."
+      },
+      "Views/Setting/DebugNotificationsView.swift": {
+        "count": 1,
+        "reason": "DebugNotificationsView is a DEBUG-only diagnostics screen that parents never see; it uses system styles on purpose."
+      },
+      "Views/Shared/FeltDollViews.swift": {
+        "count": 2,
+        "reason": "Felt doll cheek tint at 20%; illustration palette, not a UI opacity."
+      },
+      "Views/Shared/GuideTodoTitlePreview.swift": {
+        "count": 2,
+        "reason": "Gradient over the Guide header photo at 35% and 90%; DSOpacity has no names for these Figma values yet."
+      },
+      "Views/Shared/SharedComponents.swift": {
+        "count": 1,
+        "reason": "fillPrimary background at 30%; equal to DSOpacity.disabled, but the site is not a disabled state, so the intent needs a Figma check."
+      },
+      "Views/Splash/StartView.swift": {
+        "count": 2,
+        "reason": "Black gradient stops at 60% and 45% over the splash photo; tokens.json has no on-photo scrim role."
+      }
+    },
+    "view_timer_task": {
+      "Views/Main/HomeView.swift": {
+        "count": 2,
+        "reason": "Toast auto-dismiss (10 s, 45 s with VoiceOver) and a scroll after row expansion; moving them to .task(id:) changes when they cancel, and the Home row rules need a UI check."
+      },
+      "Views/Main/HomeViewComponents.swift": {
+        "count": 1,
+        "reason": "500 ms delay before the completion callback of a Todo row; moving it changes cancel timing on row removal and needs a UI check."
+      },
+      "Views/Main/TodoExpansionPanelView.swift": {
+        "count": 1,
+        "reason": "500 ms delay in the expansion panel action; moving it changes cancel timing and needs a UI check."
+      },
+      "Views/Onboarding/OnboardingFlowView.swift": {
+        "count": 1,
+        "reason": "700 ms delay before an onboarding step change; moving it changes cancel timing and needs an onboarding UI check."
+      }
+    }
+  }
+}
