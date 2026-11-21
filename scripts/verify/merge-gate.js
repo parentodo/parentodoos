@@ -49,7 +49,12 @@ function verdict(cwd, label, files, tree) {
 
 // The gate applies to a dev/build that carries it. A repo without this file (another project's hooks, the test
 // repos of the receipt checks) is not judged; a lane cannot opt out, because the file is read from HEAD (dev/build).
-const carriesGate = (cwd) => git(cwd, ["cat-file", "-e", "HEAD:scripts/verify/merge-gate.js"], true) !== null;
+const carriesGate = (cwd, rev = "HEAD") => git(cwd, ["cat-file", "-e", rev + ":scripts/verify/merge-gate.js"], true) !== null;
+
+// A direct commit that the pre-commit hook lets onto dev/build (docs or tests only, review-receipt.sh direct-exempt)
+// needs no gate either. A missing script counts as not exempt.
+const directExempt = (cwd, commit) =>
+  spawnSync("bash", ["scripts/review/review-receipt.sh", "direct-exempt", commit], { cwd, encoding: "utf8" }).status === 0;
 
 // run-checks.sh judges a pushed commit in a detached snapshot, so a detached HEAD at the local dev/build tip is dev/build.
 function onIntegration(cwd) {
@@ -84,7 +89,8 @@ function checkStaged(cwd) {
 }
 
 // Each merge on the first-parent line is judged on its own tree. The other commits on that line (a fast-forward
-// landing of a lane, or direct commits) are judged together on the tree of HEAD.
+// landing of a lane, or direct commits that are not docs or tests only) are judged together on the tree of HEAD.
+// As at merge time, a commit counts only when its first parent carries the gate: older landings are not judged.
 function checkPush(cwd) {
   if (!onIntegration(cwd) || !carriesGate(cwd)) return [];
   const upstream = git(cwd, ["rev-parse", "--verify", "--quiet", "@{upstream}"], true) || git(cwd, ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/" + INTEGRATION], true);
@@ -93,8 +99,9 @@ function checkPush(cwd) {
   const out = [];
   const unmerged = new Set();
   for (const [commit, parent, incoming] of line) {
+    if (!carriesGate(cwd, parent)) continue;
     if (!incoming) {
-      for (const file of paths(cwd, parent, commit)) unmerged.add(file);
+      if (!directExempt(cwd, commit)) for (const file of paths(cwd, parent, commit)) unmerged.add(file);
       continue;
     }
     if (pulled(cwd, incoming)) continue;
