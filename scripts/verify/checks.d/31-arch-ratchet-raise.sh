@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ARCH_RATCHET_RAISED: the ArchitectureRules ratchet baseline may only shrink.
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
+cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
