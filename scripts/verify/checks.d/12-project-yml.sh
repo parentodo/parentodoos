@@ -25,7 +25,7 @@ if command -v yq >/dev/null 2>&1; then
 elif command -v ruby >/dev/null 2>&1; then
   parse=(ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$yml")
 else
-  echo "PROJECT-YML: neither yq nor ruby is installed, so the file cannot be read as YAML, at $yml:1. Fix: brew install yq"
+  echo "PROJECT-YML: neither yq nor ruby is installed, so the file cannot be read as YAML, at $yml:1. Fix: brew install yq, or run: make setup INSTALL=1"
   exit 1
 fi
 if ! error="$("${parse[@]}" 2>&1 >/dev/null)"; then
@@ -42,7 +42,7 @@ else
   json=(ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_file(ARGV[0]))' "$yml")
 fi
 if ! command -v node >/dev/null 2>&1; then
-  echo "PROJECT-YML: node is not installed, so the [Hooks] Arm git hooks phase cannot be read, at $yml:1. Fix: brew install node"
+  echo "PROJECT-YML: node is not installed, so the [Hooks] Arm git hooks phase cannot be read, at $yml:1. Fix: brew install node, or run: make setup INSTALL=1"
   exit 1
 fi
 if ! arm="$("${json[@]}" | node -e '

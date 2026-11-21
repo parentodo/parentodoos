@@ -15,7 +15,7 @@ files=()
 while IFS= read -r f; do files+=("${f#parentodo-ios/}"); done <<<"$list"
 
 if ! command -v swiftlint >/dev/null 2>&1; then
-  echo "SWIFTLINT: the swiftlint tool is not installed, so ${#files[@]} Swift file(s) cannot be checked, at parentodo-ios/.swiftlint.yml:1. Fix: brew install swiftlint"
+  echo "SWIFTLINT: the swiftlint tool is not installed, so ${#files[@]} Swift file(s) cannot be checked, at parentodo-ios/.swiftlint.yml:1. Fix: brew install swiftlint, or run: make setup INSTALL=1"
   exit 1
 fi
 
