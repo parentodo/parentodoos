@@ -4,7 +4,7 @@
 
 ## 저장과 종류
 
-- `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <name> --verdict APPROVE|REQUEST_CHANGES --report <path>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt*.test.js` 8개 파일(공용 헬퍼는 `review-receipt.fixture.js`)이다. 테스트마다 실제 git 저장소를 만들어 느리므로, 실패 시 다시 돌리는 preflight 의 파일당 120초 제한을 한 파일이 넘지 않도록 관심사별로 나눠 둔다.
+- `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt*.test.js` 8개 파일(공용 헬퍼는 `review-receipt.fixture.js`)이다. 테스트마다 실제 git 저장소를 만들어 느리므로, 실패 시 다시 돌리는 preflight 의 파일당 120초 제한을 한 파일이 넘지 않도록 관심사별로 나눠 둔다.
 
 - **self 영수증** (`review/review-receipt.sh record --self`): 독립 리뷰 없이 레인 자신의 리뷰로 머지할 수 있는 예외다. `--reviewer` 는 레인 이름, `--report` 는 레인 보고서 경로이고 나머지 인자(`--range`, `--verdict`, `--evidence`, `--allow-non-head`)는 같다. 영수증 JSON 에 `"kind": "independent" | "self"` 가 들어가며 `kind` 가 없는 레거시 영수증은 independent 로 본다. self 영수증은 `<head>.self.json` 에 저장되어 독립 영수증(`<head>.json`)을 덮어쓰지 못하고, 영수증을 고를 때는 독립 영수증이 항상 먼저다. 같은 head 에 독립 REQUEST_CHANGES 가 있으면 self APPROVE 로 우회할 수 없다.
 
@@ -46,3 +46,14 @@
 ## 순서 규칙의 배경
 
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
+
+## 영수증 강화 규칙 (2026-11-21)
+
+- **리뷰어 신원**: 독립 영수증의 `--reviewer` 와 `--author` 는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>` 형식이어야 한다. 자유 문자열은 거부되고, 둘이 같으면 거부된다. 에이전트 환경 변수(`AI_AGENT`, `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` 등)가 있는 세션은 `human:` 리뷰를 기록할 수 없다. 영수증에는 `author` 와 기록한 세션(`recordedBy`)이 남는다. 이 규칙은 위조를 불가능하게 만들지 못한다. 위조하려면 형식에 맞는 거짓 id 를 보고서와 영수증 양쪽에 적어야 하므로 흔적이 남게 할 뿐이다.
+- **보고서 내용**: 리뷰 보고서(self 는 레인 보고서)에 head SHA(앞 7자 이상)가 있어야 하고, 독립 보고서에는 리뷰어 id 가 있어야 한다. APPROVE 보고서에 `(filled)` 같은 템플릿 판정 줄이 남았거나 "Unproven" 목록에 항목이 있으면 거부된다(`Unproven: none`, `없음` 은 빈 목록이다).
+- **레인 보고서**: 독립 APPROVE 는 `--evidence <lane report>` 가 필수다. 없으면 `record` 와 `verify-report` 가 거부한다.
+- **깨끗한 worktree**: `record` 는 미커밋·untracked 파일이 있으면 거부한다(`--allow-non-head` 는 다른 head 를 기록하므로 제외).
+- **이전 영수증**: head 가 `531a63e8`(규칙 도입 시점의 dev/build)의 조상인 영수증은 기록된 그대로 `verify-report` 를 통과한다. 판별 기준은 영수증 필드가 아니라 커밋 조상 관계다. 그 뒤의 영수증은 새 규칙으로 다시 기록해야 한다.
+- **범위 출력**: `review-receipt.sh range [<base>]` 가 `<merge-base>..<HEAD>` 를 고정 SHA 로 출력한다.
+- **pre-push**: 원격 `dev/build`·`main`·`prod/build` 로 가는 push 는 `check-review-receipts.sh <원격 sha>..<push sha>` 를 통과해야 한다. fast-forward 머지는 pre-merge-commit 을 거치지 않으므로 이 훅이 잡는다. 삭제와 history 재작성은 거부된다. `post-merge` 는 보호 브랜치에 방금 들어온 범위를 같은 방법으로 검사해 되돌리는 명령을 출력한다(git 이 종료 코드를 무시하므로 막지는 못한다).
+- **직접 커밋**: `pre-commit` 은 메인 체크아웃과 보호 브랜치에서 `direct-exempt --staged` 로 판정한다. `check-review-receipts.sh` 의 직접 커밋 면제와 같은 규칙이므로 `docs/agents/**` 같은 경로는 커밋 시점에 거부된다.
