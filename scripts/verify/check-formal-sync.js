@@ -44,10 +44,15 @@ function driftCommits(root, sync, files, coverageRel) {
   } catch {
     return null;
   }
-  const lines = git(["log", "--format=%H %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
+  // --full-history: a side branch that a merge joined is not hidden behind the other parent.
+  const lines = git(["log", "--full-history", "--no-merges", "--format=%H %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
+  // A merge is drift only when it changes a covered file beyond what its parents brought (a conflict edited by hand).
+  for (const m of git(["log", "--full-history", "--merges", "--format=%H %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean)) {
+    if (git(["show", "--remerge-diff", "--format=", m.split(" ")[0], "--", ...files], root).trim()) lines.push(m);
+  }
   if (!coverageRel) return lines;
   const resynced = new Set(
-    git(["log", "--format=%H", "-G^sync ", `${sync}..HEAD`, "--", coverageRel], root).split("\n").filter(Boolean),
+    git(["log", "--full-history", "--format=%H", "-G^sync ", `${sync}..HEAD`, "--", coverageRel], root).split("\n").filter(Boolean),
   );
   return lines.filter((l) => !resynced.has(l.split(" ")[0]));
 }
