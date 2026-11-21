@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+
+files=()
+collect() { while IFS= read -r -d '' f; do files+=("${f#parentodo-ios/}"); done; }
+paths=('parentodo-ios/Parentodo/Sources/*.swift')
+case "${1:-}" in
+  --staged) collect < <(git diff --cached --name-only -z --diff-filter=d -- "${paths[@]}") ;;
+  --all) collect < <(git ls-files -z -- "${paths[@]}") ;;
+  *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
+esac
+[ "${#files[@]}" -gt 0 ] || exit 0
+
+if ! command -v swiftlint >/dev/null 2>&1; then
+  echo "SWIFTLINT: the swiftlint tool is not installed, so ${#files[@]} Swift file(s) cannot be checked, at parentodo-ios/.swiftlint.yml:1. Fix: brew install swiftlint"
+  exit 1
+fi
+
+cd parentodo-ios
+status=0
+output="$(swiftlint lint --config .swiftlint.yml --strict --quiet --force-exclude -- "${files[@]}" 2>&1)" || status=$?
+[ "$status" -ne 0 ] || exit 0
+root="$(pwd -P)/"
+printf '%s\n' "$output" | LC_ALL=C awk -v root="$root" '
+  /: (error|warning): / {
+    split($0, head, ": (error|warning): ")
+    where = head[1]; sub(/:[0-9]+$/, "", where)
+    if (index(where, root) == 1) where = substr(where, length(root) + 1)
+    what = substr($0, length(head[1]) + 1); sub(/^: (error|warning): /, "", what)
+    printf "SWIFTLINT: %s at parentodo-ios/%s. Fix: change the code on that line until the rule passes. Do not add a swiftlint:disable comment.\n", what, where
+    found = 1; next
+  }
+  { print }
+  END { if (!found) print "SWIFTLINT: swiftlint failed without naming a line at parentodo-ios/.swiftlint.yml:1. Fix: run (cd parentodo-ios && swiftlint lint --strict) and read its output." }'
+exit 1
