@@ -30,9 +30,9 @@ leave() { left+=("$1"); printf 'setup: LEFT: %s\n' "$1"; }
 # --- 1. tools -------------------------------------------------------------------------------------------------
 # Each entry: command, brew package, what needs it.
 brew_tools=("swiftlint:swiftlint:the Swift lint check" "yq:yq:the project.yml check" "xcodegen:xcodegen:building the Xcode project" "node:node:the Cloud Functions checks and tests")
-# The pin may be written 22, 22.x, ^22, ~22.1 or >=22: the major number is what counts. Any other form is a leftover below.
+# The pin may be written 22, 22.x, ^22, ~22.1, >=22 or 22.1.0. The numbers written count (22.1 means 22.1.0 or newer); x and * count as 0. Any other form is a leftover below.
 pin_text="$(sed -n 's/.*"node": *"\([^"]*\)".*/\1/p' functions/package.json 2>/dev/null | head -n 1)"
-pinned_node="$(printf '%s' "$pin_text" | sed -n 's/^[>=^~v ]*\([0-9][0-9]*\)\(\.[0-9x*]*\)*$/\1/p')"
+pinned_node="$(printf '%s' "$pin_text" | sed -n 's/^[>=^~v ]*\([0-9][0-9]*\(\.[0-9x*][0-9]*\)*\)$/\1/p' | sed 's/\.[x*]\{1,\}/.0/g')"
 
 if ! command -v brew >/dev/null 2>&1; then
   have_brew=""
@@ -61,12 +61,21 @@ for entry in "${brew_tools[@]}"; do
   missing+=("$cmd")
 done
 
-# node: the major version the repo pins (functions/package.json "engines") or newer.
+# node: the version the repo pins (functions/package.json "engines") or newer, compared on every number the pin writes.
 if [ -z "$pinned_node" ]; then
-  leave "the node pin in functions/package.json (engines.node: \"${pin_text:-missing}\") is not a major version setup can read. Fix: write it as \"22\", \"22.x\", \"^22\" or \">=22\" in functions/package.json"
+  leave "the node pin in functions/package.json (engines.node: \"${pin_text:-missing}\") is not a version setup can read. Fix: write it as \"22\", \"22.x\", \"^22\", \"~22.1\" or \">=22\" in functions/package.json"
 elif command -v node >/dev/null 2>&1; then
-  have_node="$(node --version 2>/dev/null | sed -n 's/^v\([0-9][0-9]*\).*/\1/p')"
-  if [ -z "$have_node" ] || [ "$have_node" -lt "$pinned_node" ]; then
+  have_all="$(node --version 2>/dev/null | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
+  IFS=. read -r -a pin_n <<< "$pinned_node"
+  IFS=. read -r -a have_n <<< "${have_all:-0.0.0}"
+  older=""
+  for i in 0 1 2; do
+    [ "${i}" -ge "${#pin_n[@]}" ] && break
+    [ "${have_n[$i]:-0}" -gt "${pin_n[$i]}" ] && break
+    [ "${have_n[$i]:-0}" -lt "${pin_n[$i]}" ] && { older=1; break; }
+  done
+  if [ -z "$have_all" ] || [ -n "$older" ]; then
+    have_node="$(printf '%s' "${have_all:-}" | cut -d. -f1-"${#pin_n[@]}")"
     leave "node ${have_node:-unknown} is older than node $pinned_node, which functions/package.json pins. Fix: brew upgrade node, or run: make setup INSTALL=1"
     missing+=(node)
   fi
