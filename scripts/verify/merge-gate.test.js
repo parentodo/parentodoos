@@ -18,9 +18,12 @@ function put(repo, rel, text) {
   fs.writeFileSync(path.join(repo, rel), text);
 }
 
-// dev/build with an upstream, and a lane that changes the given files. base: extra files of the first commit,
-// as {path in the repo: path of the file in this checkout}, copied with their executable bit.
-function repoWithLane(files, base = {}) {
+const here = (...parts) => path.join(__dirname, ...parts);
+const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js") };
+
+// dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
+// first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
+function repoWithLane(files, base = GATE) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-"));
   const origin = path.join(tmp, "origin.git");
   const repo = path.join(tmp, "repo");
@@ -30,8 +33,8 @@ function repoWithLane(files, base = {}) {
   git(repo, "config", "user.name", "T");
   put(repo, "README.md", "x\n");
   for (const [rel, from] of Object.entries(base)) {
-    put(repo, rel, fs.readFileSync(path.join(__dirname, "..", "..", from)));
-    fs.chmodSync(path.join(repo, rel), fs.statSync(path.join(__dirname, "..", "..", from)).mode & 0o777);
+    put(repo, rel, fs.readFileSync(from));
+    fs.chmodSync(path.join(repo, rel), fs.statSync(from).mode & 0o777);
   }
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
@@ -149,7 +152,12 @@ test("a pull without an origin dev/build ref fails closed", () => {
   assert.equal(checkStaged(repo).length, 1);
 });
 
-const GATE_TOOLING = Object.fromEntries(["scripts/verify/merge-gate.js", "scripts/verify/diff-risk.js", "scripts/verify/run-checks.sh", "scripts/verify/checks.d/74-merge-gate.sh"].map((f) => [f, f]));
+const GATE_TOOLING = {
+  ...GATE,
+  "scripts/verify/diff-risk.js": here("diff-risk.js"),
+  "scripts/verify/run-checks.sh": here("run-checks.sh"),
+  "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
+};
 
 test("a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot", () => {
   const repo = repoWithLane(["functions/src/index.js"], GATE_TOOLING);
@@ -183,7 +191,7 @@ test("a fast-forward landing of an unstamped lane is refused, also when its last
 test("git merge into dev/build is refused by the pre-merge-commit hook until the merged tree has a gate stamp", () => {
   const repo = repoWithLane(["functions/src/index.js"], {
     ...GATE_TOOLING,
-    "scripts/build/git-hooks/pre-merge-commit": "scripts/build/git-hooks/pre-merge-commit",
+    "scripts/build/git-hooks/pre-merge-commit": here("..", "build", "git-hooks", "pre-merge-commit"),
   });
   put(repo, "scripts/review/review-receipt.sh", "exit 0\n");
   git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
@@ -196,6 +204,14 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "merge-tree", "--write-tree", "dev/build", "lane"), "HEAD");
   const merged = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
   assert.equal(merged.status, 0, merged.stderr);
+});
+
+test("a dev/build that does not carry the gate (another repo's hooks) is not judged", () => {
+  const repo = repoWithLane(["functions/src/index.js"], {});
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  assert.deepEqual(checkStaged(repo), []);
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane");
+  assert.deepEqual(checkPush(repo), []);
 });
 
 test("the full gate's script-test step runs tests two folders deep under bash -c (review r1 nit 6)", () => {
