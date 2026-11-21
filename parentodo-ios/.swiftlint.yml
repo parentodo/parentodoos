@@ -66,10 +66,6 @@ opt_in_rules:
   - shorthand_optional_binding           # if let x = x (iOS 16+)
   - unneeded_parentheses_in_closure_argument # { (x) in } → { x in }
 
-# Rules that require `swiftlint analyze` (needs build log)
-analyzer_rules:
-  - unused_import                        # Remove imports that aren't used
-  # unused_import is moved to analyzer_rules below (requires swiftlint analyze)
 
 # =============================================================================
 # Disabled Rules
@@ -77,6 +73,7 @@ analyzer_rules:
 
 disabled_rules:
   - trailing_whitespace                  # Too noisy with SwiftUI multiline closures
+  - todo                                 # Replaced by custom no_todo_comment, which names the fix
 
 # =============================================================================
 # Thresholds
@@ -143,82 +140,68 @@ type_name:
 custom_rules:
 
   # ---------------------------------------------------------------------------
-  # Safety: No print() — must use Logger
+  # Logging: CrashLogger is the one logging path.
   # ---------------------------------------------------------------------------
   no_print_statement:
-    name: "No print() — Use Logger"
+    name: "No print(): use CrashLogger"
     regex: '(?<![A-Za-z0-9_])print\s*\('
+    excluded_match_kinds: [comment, doccomment, string]
     message: |
-      [LINT:NO_PRINT] Replace print() with os.Logger.
-      Fix: Add 'import OSLog' and declare:
-        private let logger = Logger(subsystem: "com.parentodo.app", category: "FileName")
-      Then: logger.debug("message") / logger.error("error: \(err)")
-      Why: print() is stripped silently in Release builds. Logger persists in Console.app and Xcode debug console.
+      [LINT:NO_PRINT] print() goes nowhere in a Release build and never reaches Crashlytics.
+      Fix: CrashLogger.debugLog("...") for a debug-only line, CrashLogger.log("...") for a
+      breadcrumb, CrashLogger.record(DiagnosticEvent(...)) for an error.
+      Example: CrashLogger.debugLog("[Home] reload finished")
     severity: error
     excluded: ".*Tests.*\\.swift$"
 
-  # ---------------------------------------------------------------------------
-  # Safety: No NSLog — must use Logger
-  # ---------------------------------------------------------------------------
   no_nslog:
-    name: "No NSLog — Use Logger"
+    name: "No NSLog(): use CrashLogger"
     regex: '\bNSLog\s*\('
+    excluded_match_kinds: [comment, doccomment, string]
     message: |
-      [LINT:NO_NSLOG] Replace NSLog with os.Logger.
-      Fix: import OSLog, use Logger(subsystem:category:).
+      [LINT:NO_NSLOG] NSLog() bypasses the app's one logging path.
+      Fix: CrashLogger.debugLog("...") or CrashLogger.log("...").
+      Example: CrashLogger.log("[Home] reload finished")
     severity: error
 
-  # ---------------------------------------------------------------------------
-  # Safety: No fatalError() — must use throws/Result
-  # ---------------------------------------------------------------------------
   no_fatal_error:
-    name: "No fatalError() — Use throws or Result"
+    name: "No fatalError(): throw or handle"
     regex: '\bfatalError\s*\('
+    excluded_match_kinds: [comment, doccomment, string]
     message: |
-      [LINT:NO_FATAL_ERROR] fatalError() crashes the app immediately with no recovery.
-      Fix: Throw a typed error, return Result<T, Error>, or handle the case gracefully.
-      Exception: Only acceptable in App/ParentodoApp.swift for unrecoverable launch failures.
-    severity: warning
+      [LINT:NO_FATAL_ERROR] fatalError() crashes the app with no recovery.
+      Fix: throw a typed error, return a Result, or handle the case. Only App/ParentodoApp.swift
+      may stop the app for a launch failure it cannot recover from.
+    severity: error
     excluded: ".*App/ParentodoApp\\.swift$"
 
   # ---------------------------------------------------------------------------
-  # Style: TODO must reference a GitHub issue number
+  # Style: no TODO or FIXME in shipped code. Replaces the built-in todo rule (disabled above),
+  # which under --strict also blocks every TODO but names no fix.
   # ---------------------------------------------------------------------------
-  todo_with_ticket:
-    name: "TODO must reference GitHub issue"
-    regex: '//\s*TODO(?!:\s*\[#\d+\])'
+  no_todo_comment:
+    name: "No TODO or FIXME comment"
+    regex: '\b(TODO|FIXME)\b'
+    match_kinds: [comment, doccomment]
     message: |
-      [LINT:TODO_FORMAT] TODOs must reference a GitHub issue number.
-      Fix: Format as: // TODO: [#123] description of what needs to be done
-      Create a GitHub issue at https://github.com/your-org/parentodoos/issues first.
-    severity: warning
+      [LINT:NO_TODO] The build allows no TODO or FIXME comment; a comment is not a tracked task.
+      Fix: open an issue with 'gh issue create' in parentodo/parentodoos, delete the comment, and
+      put the issue number in the commit message.
+    severity: error
 
   # ---------------------------------------------------------------------------
-  # Style: FIXME must reference a GitHub issue number
-  # ---------------------------------------------------------------------------
-  fixme_with_ticket:
-    name: "FIXME must reference GitHub issue"
-    regex: '//\s*FIXME(?!:\s*\[#\d+\])'
-    message: |
-      [LINT:FIXME_FORMAT] FIXMEs must reference a GitHub issue number.
-      Fix: Format as: // FIXME: [#123] description of what needs to be fixed
-    severity: warning
-
-  # ---------------------------------------------------------------------------
-  # Style: No hardcoded hex color strings
+  # Color: tokens/tokens.json is the one color path.
   # ---------------------------------------------------------------------------
   no_hardcoded_hex_color:
     name: "No hardcoded hex color strings"
     regex: '"#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?"'
     message: |
-      [LINT:NO_HARDCODED_COLOR] Hardcoded hex color strings bypass the design system.
-      Fix: Add the color to Assets.xcassets as a Color Set, then use Color("colorName").
-      Or define in a DesignSystem enum: extension Color { static let brand = Color("brand") }
-    severity: warning
+      [LINT:NO_HARDCODED_COLOR] A hex color string bypasses the design system.
+      Fix: add the color role to tokens/tokens.json, run 'node scripts/tools/generate-tokens.js',
+      then use DSColor.<role>.
+      Example: .foregroundStyle(DSColor.inkSecondary)
+    severity: error
 
-  # ---------------------------------------------------------------------------
-  # Style: Views take colors from DSColor roles, never raw hex
-  # ---------------------------------------------------------------------------
   no_raw_hex_color_in_views:
     name: "No raw color literal in Views"
     # Color(hex:), Color(red:green:blue:), Color(white:), Color(.sRGB, red:...) and the UIColor forms.
@@ -233,20 +216,184 @@ custom_rules:
     # like the felt rasterizer, and none of it is a design-system role.
     excluded: ".*Views/Shared/FeltDollViews\\.swift$"
 
+  view_raw_color:
+    name: "View paints with a system color"
+    regex: '\bColor\.(black|white|gray|grey|red|blue|green|yellow|orange|pink|purple|primary|secondary)\b|\.(foregroundStyle|foregroundColor|fill|stroke|background|tint)\(\s*\.(black|white|gray|red|blue|green|primary|secondary)\b|(?<![\w.])\.(black|white|gray)\.opacity\('
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:VIEW_RAW_COLOR] A View paints with DSColor roles only, not system colors.
+      Fix: use DSColor.ink*/fill*/stroke*/surface* (text: .dsText(role, ink:)). If no role fits,
+      add it to tokens/tokens.json and run 'node scripts/tools/generate-tokens.js'.
+      Example: .foregroundStyle(DSColor.inkSecondary)
+    severity: error
+    included: ".*Views/.*\\.swift$"
+    # Ratchet: scripts/verify/swiftlint-ratchet.json owns this list. Lower it, never add to it.
+    excluded:
+      - ".*/Parentodo/Sources/Views/Auth/LoginSheet\\.swift$"
+      - ".*/Parentodo/Sources/Views/Onboarding/OnboardingCompletionComponents\\.swift$"
+      - ".*/Parentodo/Sources/Views/Setting/DebugNotificationsView\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/FeltDollViews\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/SharedComponents\\.swift$"
+      - ".*/Parentodo/Sources/Views/Splash/StartView\\.swift$"
+
+  no_foreground_color:
+    name: "No foregroundColor(): use foregroundStyle()"
+    regex: '\.foregroundColor\('
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:NO_FOREGROUNDCOLOR] foregroundColor() is deprecated.
+      Fix: .foregroundStyle(DSColor.<role>), or .dsText(role, ink:) for text.
+      Example: .foregroundStyle(DSColor.iconPrimary)
+    severity: error
+
   # ---------------------------------------------------------------------------
-  # Style: No magic numbers (except common constants)
+  # Layout and text in Views: design-system tokens, not literals.
   # ---------------------------------------------------------------------------
   no_magic_number_in_view:
-    name: "No magic numbers in View body — use named constants"
-    regex: '(padding|spacing|frame|cornerRadius|fontSize)\s*\(\s*(?!0\.0|0|1\.0|1\b)[2-9][0-9]*(\.[0-9]+)?\s*\)'
+    name: "No literal size in a View"
+    # One bare number (.padding(16)) or a labeled size of two or more digits (.frame(height: 255)).
+    regex: '\.(padding|spacing|frame|cornerRadius)\(\s*([2-9]|[1-9][0-9]+)(\.[0-9]+)?\s*\)|\.(frame|padding)\([^)]*\b(width|height|minWidth|maxWidth|minHeight|maxHeight|top|bottom|leading|trailing|horizontal|vertical)\b[^)]*?[:?]\s*[0-9]{2,}(\.[0-9]+)?\s*[,)]'
+    excluded_match_kinds: [comment, doccomment, string]
     message: |
-      [LINT:NO_MAGIC_NUMBER] Magic numbers in View layout make the design system fragile.
-      Fix: Extract to a named constant in a DesignTokens file:
-        enum Spacing { static let md: CGFloat = 16 }
-        enum Radius { static let card: CGFloat = 12 }
-      Then: .padding(Spacing.md) / .cornerRadius(Radius.card)
-    severity: warning
+      [LINT:NO_MAGIC_NUMBER] A literal size in a View drifts from Figma.
+      Fix: use DSSpacing.space*, DSRadius.*, DSControlHeight.* or DSComponentWidth.*. If the Figma
+      value has no token, name it in DesignSystem/Components/DSTokenGaps.swift and use that name.
+      Example: .padding(.horizontal, DSSpacing.space24)
+    severity: error
     included: ".*Views/.*\\.swift$"
+    # Ratchet: scripts/verify/swiftlint-ratchet.json owns this list. Lower it, never add to it.
+    excluded:
+      - ".*/Parentodo/Sources/Views/Auth/LoginView\\.swift$"
+      - ".*/Parentodo/Sources/Views/Contents/GuideChildSelectionView\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/FeltDollViews\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/GuideTodoTitlePreview\\.swift$"
+
+  view_raw_font:
+    name: "View sets a font directly"
+    regex: '\.font\(|(?<!\.font\()\.zenMaru\w*\(|parentodoFont\(|\.swiftUIFont\b'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:VIEW_RAW_FONT] Text in a View is styled with .dsText(role) only. A raw font skips the
+      Figma line height, the ink role and the Dynamic Type curve.
+      Fix: Text(...).dsText(.body) or .dsText(.body, ink: .secondary). Add a DSTextRole only when the
+      spec adds one.
+      Example: Text(title).dsText(.titleSection, ink: .body)
+    severity: error
+    included: ".*Views/.*\\.swift$"
+    # Ratchet: scripts/verify/swiftlint-ratchet.json owns this list. Lower it, never add to it.
+    excluded:
+      - ".*/Parentodo/Sources/Views/Auth/LoginSheet\\.swift$"
+      - ".*/Parentodo/Sources/Views/Onboarding/OnboardingCompletionComponents\\.swift$"
+      - ".*/Parentodo/Sources/Views/Onboarding/OnboardingComponents\\.swift$"
+      - ".*/Parentodo/Sources/Views/Setting/DebugNotificationsView\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/SharedComponents\\.swift$"
+      - ".*/Parentodo/Sources/Views/Splash/StartView\\.swift$"
+
+  view_raw_opacity:
+    name: "View uses a literal opacity"
+    regex: '\.opacity\(\s*[0-9.]'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:VIEW_RAW_OPACITY] A literal opacity in a View drifts from Figma.
+      Fix: use DSOpacity.* (disabled, tabInactive, scrim). If Figma has a value with no name, add it
+      to DSOpacity in DesignSystem/Components/DSTokenGaps.swift.
+      Example: .opacity(DSOpacity.disabled)
+    severity: error
+    included: ".*Views/.*\\.swift$"
+    # Ratchet: scripts/verify/swiftlint-ratchet.json owns this list. Lower it, never add to it.
+    excluded:
+      - ".*/Parentodo/Sources/Views/Auth/LoginSheet\\.swift$"
+      - ".*/Parentodo/Sources/Views/Setting/DebugNotificationsView\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/FeltDollViews\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/GuideTodoTitlePreview\\.swift$"
+      - ".*/Parentodo/Sources/Views/Shared/SharedComponents\\.swift$"
+      - ".*/Parentodo/Sources/Views/Splash/StartView\\.swift$"
+
+  no_size_category:
+    name: "No sizeCategory: use dynamicTypeSize"
+    regex: '\\\.sizeCategory\b|\.isAccessibilityCategory\b|\bContentSizeCategory\b'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:NO_SIZECATEGORY] sizeCategory is the old Dynamic Type API.
+      Fix: @Environment(\.dynamicTypeSize) private var dynamicTypeSize, then test
+      dynamicTypeSize.isAccessibilitySize.
+      Example: dynamicTypeSize.isAccessibilitySize
+    severity: error
+
+  no_uiscreen_main:
+    name: "No UIScreen.main"
+    regex: '\bUIScreen\.main\b'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:NO_UISCREEN_MAIN] UIScreen.main is the wrong size on the Duo, in split view and in
+      landscape.
+      Fix: read the size the parent offers with .onGeometryChange(for: CGFloat.self) or a Layout.
+    severity: error
+
+  no_viewthatfits:
+    name: "No ViewThatFits"
+    regex: '\bViewThatFits\b'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:NO_VIEWTHATFITS] ViewThatFits keeps every branch in the accessibility tree, so XCUITest
+      taps the hidden copy.
+      Fix: branch on dynamicTypeSize.isAccessibilitySize, or on a measured width inside one Layout
+      (see DSModalButtonLayout in DesignSystem/Components/Modal.swift), and render one branch.
+    severity: error
+
+  # ---------------------------------------------------------------------------
+  # Concurrency in Views: SwiftUI owns the task lifetime.
+  # ---------------------------------------------------------------------------
+  view_timer_task:
+    name: "Sleeping Task in a View"
+    regex: 'Task\s*(\{|\()[^}]{0,200}Task\.sleep'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:VIEW_TIMER_TASK] A sleeping Task in a View outlives the view and is never cancelled.
+      Fix: drive the delay from .task(id: <state>) { try? await Task.sleep(for: ...) } so SwiftUI
+      cancels it, or move the timer into the screen ViewModel.
+      Example: .task(id: toastID) { try? await Task.sleep(for: .seconds(2)) }
+    severity: error
+    included: ".*Views/.*\\.swift$"
+    # Ratchet: scripts/verify/swiftlint-ratchet.json owns this list. Lower it, never add to it.
+    excluded:
+      - ".*/Parentodo/Sources/Views/Main/HomeView\\.swift$"
+      - ".*/Parentodo/Sources/Views/Main/HomeViewComponents\\.swift$"
+      - ".*/Parentodo/Sources/Views/Main/TodoExpansionPanelView\\.swift$"
+      - ".*/Parentodo/Sources/Views/Onboarding/OnboardingFlowView\\.swift$"
+
+  view_task_in_lifecycle:
+    name: "Task inside onAppear or onChange"
+    regex: '\.on(Appear|Disappear|Change)\b[^{\n]*\{(\s*[\w\s,]+\bin\b)?\s*Task\s*\{'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:VIEW_TASK_IN_LIFECYCLE] A Task started in onAppear or onChange is not cancelled.
+      Fix: use .task { } or .task(id: value) { } instead.
+      Example: .task(id: toastID) { try? await Task.sleep(for: .seconds(2)) }
+    severity: error
+    included: ".*Views/.*\\.swift$"
+
+  sleep_duration:
+    name: "Task.sleep takes a Duration"
+    regex: '\bTask\.sleep\(\s*nanoseconds:'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: |
+      [LINT:SLEEP_DURATION] Task.sleep(nanoseconds:) hides the unit in a long number.
+      Fix: Task.sleep(for: .milliseconds(n)) or Task.sleep(for: .seconds(n)).
+      Example: try? await Task.sleep(for: .milliseconds(700))
+    severity: error
+
+  # ---------------------------------------------------------------------------
+  # Accessibility identifiers: one spelling, so UI tests find them.
+  # ---------------------------------------------------------------------------
+  accessibility_id_kebab_case:
+    name: "accessibilityIdentifier is kebab-case"
+    regex: 'accessibilityIdentifier\(\s*"(?:[a-z0-9-]|\\\([^)]*\))*[^a-z0-9"\\-]'
+    message: |
+      [LINT:ACCESSIBILITY_ID_KEBAB_CASE] Screen IDs are lowercase words joined by '-'.
+      Fix: write it like "home-add-todo-button" or "archived-row-\(todo.id)". If a UI test already
+      uses the old ID, change the test in the same commit.
+    severity: error
 
   # ---------------------------------------------------------------------------
   # Architecture: No @Published (belongs to ObservableObject/Combine)
@@ -282,24 +429,6 @@ custom_rules:
     severity: error
 
   # ---------------------------------------------------------------------------
-  # Accessibility: Icon-only Button must have .accessibilityLabel
-  # Detects Button { Image(...) } patterns without an accessibilityLabel modifier.
-  # Static analysis cannot enforce the pairing perfectly, so this flags Image
-  # inside Button closures as a reminder to add accessibilityLabel.
-  # ---------------------------------------------------------------------------
-  icon_button_needs_accessibility_label:
-    name: "Icon-only Button should have .accessibilityLabel"
-    regex: 'Button\s*\{[^}]*Image\s*\('
-    message: |
-      [LINT:ICON_BUTTON_A11Y] A Button containing only an Image/SF Symbol needs an accessibilityLabel.
-      Fix: Add .accessibilityLabel("Description") after the closing brace of the Button:
-        Button { Image(systemName: "trash") }
-          .accessibilityLabel("Delete todo")
-      Without this, VoiceOver reads the button as "button" with no context.
-    severity: warning
-    included: ".*Views/.*\\.swift$"
-
-  # ---------------------------------------------------------------------------
   # Design system: DesignSystem/Components draws with role tokens only.
   # Four rules, one per escape hatch. Each names the one file that may use it.
   # ---------------------------------------------------------------------------
@@ -311,7 +440,7 @@ custom_rules:
       [LINT:DS_COMPONENT_RAW_VALUE] A DesignSystem component takes sizes from tokens, not literals.
       Fix: use DSSpacing.space*, DSRadius.*, DSControlHeight.*, DSFeltWidth.*. If the spec value has no token,
       name it in DesignSystem/Components/DSTokenGaps.swift and use that name.
-    severity: warning
+    severity: error
     included: ".*DesignSystem/Components/.*\\.swift$"
     excluded: ".*DesignSystem/Components/(DSTokenGaps|(FeltRasterizer|FeltTile))\\.swift$"
 
@@ -323,7 +452,7 @@ custom_rules:
       [LINT:DS_COMPONENT_RAW_COLOR] A DesignSystem component paints with role tokens only.
       Fix: use DSColor.ink*/fill*/stroke*/surface* (text takes a DSInk through .dsText). If the spec color has no
       role, name it in DesignSystem/Components/DSTokenGaps.swift.
-    severity: warning
+    severity: error
     included: ".*DesignSystem/Components/.*\\.swift$"
     excluded: ".*DesignSystem/Components/(DSTokenGaps|(FeltRasterizer|FeltTile))\\.swift$"
 
@@ -335,7 +464,7 @@ custom_rules:
       [LINT:DS_COMPONENT_RAW_FONT] A DesignSystem component styles text with one call.
       Fix: Text(...).dsText(.body) or .dsText(.body, ink: .secondary). It sets the Zen Maru face, the Dynamic Type
       curve, the Figma line height and the ink. Add a role to DSTextRole only when spec §4 adds one.
-    severity: warning
+    severity: error
     included: ".*DesignSystem/Components/.*\\.swift$"
     excluded: ".*DesignSystem/Components/(DSText|(FeltRasterizer|FeltTile))\\.swift$"
 
@@ -347,6 +476,6 @@ custom_rules:
       [LINT:DS_COMPONENT_RAW_SURFACE] A DesignSystem component paints fill, border and shadow through one hook.
       Fix: .dsSurface(.sectionCard) or another DSSurface recipe. Add a recipe in DSSurface.swift when spec §6
       names a surface that has none. The hook is where the D-28 felt edge is drawn.
-    severity: warning
+    severity: error
     included: ".*DesignSystem/Components/.*\\.swift$"
     excluded: ".*DesignSystem/Components/(DSSurface(\\+Paint)?|(FeltRasterizer|FeltTile))\\.swift$"
