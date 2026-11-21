@@ -7,10 +7,10 @@ struct ChildCountCard: View {
     let imageAssetName: String
     let label: String
     let isSelected: Bool
-    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var usesStackedLayout: Bool {
-        sizeCategory.isAccessibilityCategory
+        dynamicTypeSize.isAccessibilitySize
     }
 
     var body: some View {

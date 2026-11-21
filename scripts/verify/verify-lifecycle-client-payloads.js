@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compares the payload the client transaction writes with the payload the server callable
-// writes, for identical fixtures. The server side is executed, not copied.
+// writes, for identical fixtures. The server side is executed, not copied. Status transitions
+// have no server writer since 4526b3b4, so only archive and restore are compared.
 //
 // Run through scripts/verify/run-lifecycle-equivalence.sh (starts its own Firestore emulator).
 // The Swift side is produced by TodoLifecycleClientMutationTests.equivalenceFixtureMatchesServerInputs.
@@ -19,7 +20,7 @@ const TODO_ID = "equivalence-todo";
 
 admin.initializeApp({ projectId: PROJECT_ID });
 const db = admin.firestore();
-const { archiveTodo, restoreTodo, transitionTodoStatus } = require("../../functions/src/todo-lifecycle");
+const { archiveTodo, restoreTodo } = require("../../functions/src/todo-lifecycle");
 
 const todoPath = `family/${FAMILY_ID}/todos/${TODO_ID}`;
 
@@ -161,16 +162,15 @@ async function serverFieldsAfter(fixture, operation) {
 }
 
 async function main() {
+  if (!fs.existsSync(CLIENT_PAYLOAD_PATH)) {
+    throw new Error(`${CLIENT_PAYLOAD_PATH} is missing. Fix: run ParentodoTests/TodoLifecycleClientMutationTests through scripts/build/xcodebuild-test.sh on this machine first; it writes the client payloads.`);
+  }
   const client = JSON.parse(fs.readFileSync(CLIENT_PAYLOAD_PATH, "utf8"));
   if (client.now !== NOW.toISOString()) {
     throw new Error(`client now mismatch: ${client.now} != ${NOW.toISOString()}`);
   }
   await seedAuthority();
 
-  const serverTransition = await serverFieldsAfter(pendingFixture(), () => transitionTodoStatus(
-    "parentodo-dev", UID, FAMILY_ID, ACTOR_MEMBER_ID, TODO_ID, "done",
-    EXPECTED_UPDATED_AT.toISOString(), "op-transition", "2026-11-07", NOW,
-  ));
   const serverArchive = await serverFieldsAfter(pendingFixture(), () => archiveTodo(
     "parentodo-dev", UID, FAMILY_ID, ACTOR_MEMBER_ID, TODO_ID,
     EXPECTED_UPDATED_AT.toISOString(), "op-archive", NOW,
@@ -194,7 +194,6 @@ async function main() {
 
   let failed = false;
   for (const [name, server] of [
-    ["transition", serverTransition],
     ["archive", serverArchive],
     ["restore", serverRestore],
     ["archiveDone", serverArchiveDone],
