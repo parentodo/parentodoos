@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# ARCH_BASELINE_SITES: a commit that changes only scripts/verify/arch-ratchet-baseline.json still runs the
+# architecture checker, so a count set below the real number of sites fails at commit time, not later in Xcode.
+# 11-architecture.sh --staged looks only at Swift files, so this entry runs it on the whole tree.
+set -euo pipefail
+cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
+
+case "${1:-}" in
+  --staged)
+    git diff --cached --quiet -- scripts/verify/arch-ratchet-baseline.json && exit 0 ;;
+  --all)
+    exit 0 ;;
+  *) echo "usage: 32-arch-baseline-sites.sh --staged|--all" >&2; exit 2 ;;
+esac
+
+check=scripts/verify/checks.d/11-architecture.sh
+if [ ! -x "$check" ]; then
+  echo "ARCH_BASELINE_SITES: the baseline changed but $check is missing, so its counts cannot be checked against the sources, at scripts/verify/arch-ratchet-baseline.json:1. Fix: merge dev/build into this branch (git merge dev/build), which brings $check."
+  exit 1
+fi
+exec "$check" --all
