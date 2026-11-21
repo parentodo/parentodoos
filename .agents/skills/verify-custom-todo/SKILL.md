@@ -27,7 +27,7 @@ A run that produces a receipt but no Todo is the 2026-11-07 defect, not a slow s
 ## Preconditions
 
 - `familyId` and a signed-in simulator session on the dev build (`com.2pac.parentodo.dev`, simulator
-  `AAD7F7FD-176E-43CC-B4-E95740162DFB` is the gate device).
+  `$SIM`, the iPhone 12 simulator from `SIM=$(node scripts/build/ui-test-simulator.js select)`).
 - `gcloud auth print-access-token` works and the Firebase CLI points at `parentodo-4e4c6`.
 - Record `START=$(date -u +%Y-%m-%dT%H:%M:%SZ)` before the first tap; every check is scoped to it.
 
@@ -89,7 +89,7 @@ the Todos did not; receipts left over from earlier runs belong to history, so th
 5. Read the client's own error, which no server gate can see:
 
 ```bash
-xcrun simctl spawn AAD7F7FD-176E-43CC-B4-E95740162DFB log show --last 10m --style compact \
+xcrun simctl spawn "$SIM" log show --last 10m --style compact \
   --predicate 'eventMessage CONTAINS "PERMISSION_DENIED" OR eventMessage CONTAINS "Write at"'
 ```
 
