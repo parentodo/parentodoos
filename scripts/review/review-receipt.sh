@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Review receipts: a merge is impossible without an APPROVE receipt.
 #
-#   record --range <base>..<head> --reviewer <name> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> [--evidence <path>] [--allow-non-head] [--self]
+#   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
+#          --report <path> --evidence <lane report> [--allow-non-head]
+#   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
+#   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
 #   verify [--base <sha>] [<rev>]   # default rev: HEAD
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
-#   direct-exempt <rev>             # a direct docs/tests commit that needs no receipt
+#   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
+#
+# An id is agent:<runtime>:<session or agent id> or human:<name>. Reviewer and author differ, an agent session
+# cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
+# clean when a receipt is recorded. This makes a forged review visible in the receipt; it cannot make one impossible.
 #
 # Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json (kind
 # "independent"; a receipt with no kind is a legacy independent one), so every worktree of a
@@ -37,6 +43,8 @@ SPLIT_CHECK="$SCRIPT_DIR/../verify/check-split-equivalence.js"
 source "$SCRIPT_DIR/lib/self-eligible.sh"
 # shellcheck source=scripts/review/lib/covering-candidates.sh
 source "$SCRIPT_DIR/lib/covering-candidates.sh"
+# shellcheck source=scripts/review/lib/report-rules.sh
+source "$SCRIPT_DIR/lib/report-rules.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
@@ -82,16 +90,17 @@ independent_rejection() {
 is_self_receipt() { [ "$(field kind "$1")" = "self" ]; }
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 cmd_record() {
-  local range="" reviewer="" verdict="" report="" evidence="" allow_non_head=0 self=0
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
       --reviewer) [ $# -ge 2 ] || fail "--reviewer needs a value"; reviewer="$2"; shift 2 ;;
+      --author) [ $# -ge 2 ] || fail "--author needs a value"; author="$2"; shift 2 ;;
       --verdict) [ $# -ge 2 ] || fail "--verdict needs a value"; verdict="$2"; shift 2 ;;
       --report) [ $# -ge 2 ] || fail "--report needs a value"; report="$2"; shift 2 ;;
       --evidence) [ $# -ge 2 ] || fail "--evidence needs a value"; evidence="$2"; shift 2 ;;
@@ -130,6 +139,22 @@ cmd_record() {
     kind=self
     suffix=".self"
     if [ "$verdict" = "APPROVE" ]; then self_eligible "$base_sha" "$head_sha" || fail "$SELF_REASON"; fi
+    report_rule "$report" "$head_sha" "$verdict" || fail "$RULE_REASON"
+  else
+    identity_rule "$reviewer" "$author" || fail "$RULE_REASON"
+    case "$reviewer" in human:*)
+      ! recorder_is_agent || fail "REVIEWER-ID: an agent session cannot record a review by a person ($reviewer). Fix: the person runs this command in their own terminal, or an agent reviewer is recorded with its own agent:<runtime>:<id>." ;;
+    esac
+    report_rule "$report" "$head_sha" "$verdict" "$reviewer" || fail "$RULE_REASON"
+    if [ "$verdict" = "APPROVE" ] && [ -z "$evidence" ]; then
+      fail "LANE-REPORT: an APPROVE receipt needs the lane report that shows the tests ran. Fix: add --evidence <lane report> (it has a DONE-VERIFIED line and an \"Executed N tests\" line with N above 0)."
+    fi
+  fi
+
+  if [ "$allow_non_head" -eq 0 ]; then
+    local dirty
+    dirty="$(git status --porcelain | head -n 5)"
+    [ -z "$dirty" ] || fail "TREE-DIRTY: this worktree has uncommitted or untracked files, so what was tested is not the commit under review:"$'\n'"$dirty"$'\n'"Fix: commit the finished work (the review then has to cover the new head) or remove the files, and record again."
   fi
 
   mkdir -p "$RECEIPTS_DIR"
@@ -141,6 +166,8 @@ cmd_record() {
     printf '  "headSha": "%s",\n' "$head_sha"
     printf '  "range": "%s..%s",\n' "$base_sha" "$head_sha"
     printf '  "reviewer": "%s",\n' "$(json_escape "$reviewer")"
+    [ -z "$author" ] || printf '  "author": "%s",\n' "$(json_escape "$author")"
+    printf '  "recordedBy": "%s",\n' "$(json_escape "$(recorder_identity)")"
     printf '  "kind": "%s",\n' "$kind"
     printf '  "verdict": "%s",\n' "$verdict"
     printf '  "reportPath": "%s",\n' "$(json_escape "$report")"
@@ -303,8 +330,19 @@ verify_with() {
 # the pre-commit hook lets it land; a Docs Bot commit still needs the puller's self receipt, and code needs a review.
 DOCS_BOT_EMAIL=bot@parentodo.local
 cmd_direct_exempt() {
-  [ $# -eq 1 ] || fail "direct-exempt needs <rev>"
+  [ $# -eq 1 ] || fail "direct-exempt needs <rev> or --staged"
   local rev_sha parents author
+  if [ "$1" = "--staged" ]; then
+    local head_sha tree staged
+    head_sha="$(resolve_commit HEAD)"
+    tree="$(git write-tree)" || fail "cannot write the index tree to check the staged change"
+    staged="$(GIT_AUTHOR_NAME=review-receipt GIT_AUTHOR_EMAIL=review-receipt@localhost \
+      GIT_COMMITTER_NAME=review-receipt GIT_COMMITTER_EMAIL=review-receipt@localhost \
+      git commit-tree "$tree" -p "$head_sha" -m staged)" || fail "cannot build a commit from the staged change"
+    self_eligible "$head_sha" "$staged" || fail "${SELF_REASON//"$head_sha..$staged"/the staged change}"
+    printf '%s: the staged change only touches docs or tests and needs no receipt\n' "$PROG"
+    return 0
+  fi
   rev_sha="$(resolve_commit "$1")"
   read -r -a parents <<<"$(git rev-list --parents -n 1 "$rev_sha")"
   [ "${#parents[@]}" -eq 2 ] || fail "${rev_sha:0:12} is not a commit with one parent, so it is no direct commit"
@@ -376,13 +414,24 @@ cmd_verify_report_one() {
   fi
   grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
     || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
-  local lane_path
+  local lane_path legacy=0
   lane_path="$(field laneReportPath "$covering")"
+  ! landed_before_hardening "$rev_sha" || legacy=1
+  if [ "$legacy" -eq 0 ]; then
+    if is_self_receipt "$covering"; then
+      report_rule "$report_path" "$rev_sha" APPROVE || fail "$RULE_REASON"
+    else
+      identity_rule "$(field reviewer "$covering")" "$(field author "$covering")" || fail "$RULE_REASON (receipt $covering; record it again)"
+      report_rule "$report_path" "$rev_sha" APPROVE "$(field reviewer "$covering")" || fail "$RULE_REASON"
+    fi
+  fi
   if is_self_receipt "$covering"; then
     [ -z "$lane_path" ] || [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-  elif [ -z "$lane_path" ]; then
+  elif [ -z "$lane_path" ] && [ "$legacy" -eq 1 ]; then
     printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
       "$PROG" "$covering" >&2
+  elif [ -z "$lane_path" ]; then
+    fail "LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
   else
     [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
     grep -qa 'DONE-VERIFIED' "$lane_path" \
@@ -432,14 +481,22 @@ cmd_verify_merge() {
   [ -z "$tmp" ] || cmd_verify --base "$head_sha" "$tmp" >/dev/null
 }
 
+cmd_range() {
+  local base="${1:-dev/build}" merge_base
+  resolve_commit "$base" >/dev/null
+  merge_base="$(git merge-base "$base" HEAD)" || fail "HEAD and $base share no history"
+  printf '%s..%s\n' "$merge_base" "$(resolve_commit HEAD)"
+}
+
 command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in
   record) cmd_record "$@" ;;
+  range) cmd_range "$@" ;;
   verify) cmd_verify "$@" ;;
   verify-merge) cmd_verify_merge ;;
   verify-report) cmd_verify_report "$@" ;;
   direct-exempt) cmd_direct_exempt "$@" ;;
   ""|-h|--help) usage ;;
-  *) fail "unknown command: $command (record|verify|verify-merge|verify-report|direct-exempt)" ;;
+  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|direct-exempt)" ;;
 esac
