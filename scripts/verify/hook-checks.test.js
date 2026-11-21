@@ -6,6 +6,21 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const root = path.join(__dirname, "..", "..");
+// A check run by hand finds its tree from its own path; the runner's variable must not leak in from an outer hook.
+const baseEnv = { ...process.env };
+for (const name of ["PARENTODO_CHECK_ROOT", "GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete baseEnv[name];
+
+// A PATH that holds only the named commands, to show what a check says on a machine without the others.
+function pathWith(t, commands) {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-checks-bin-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  for (const command of commands) {
+    const found = spawnSync("bash", ["-c", `command -v ${command}`], { encoding: "utf8" }).stdout.trim();
+    assert.ok(found.startsWith("/"), `${command} is not on this machine`);
+    fs.symlinkSync(found, path.join(bin, command));
+  }
+  return bin;
+}
 
 // A small git repo with the layout the checks expect and a copy of one check, so a fixture can be staged without
 // touching this repo's index. files: path -> content.
@@ -25,11 +40,11 @@ function sandbox(t, check, files, copies = []) {
     fs.writeFileSync(path.join(repo, file), content);
   }
   git("add", "-A");
-  const run = (mode) => spawnSync("bash", [path.join(repo, "scripts/verify/checks.d", check), mode], { cwd: repo, encoding: "utf8" });
+  const run = (mode, env = {}) => spawnSync("bash", [path.join(repo, "scripts/verify/checks.d", check), mode], { cwd: repo, encoding: "utf8", env: { ...baseEnv, ...env } });
   return { repo, git, run };
 }
 
-const realCheck = (check, mode) => spawnSync("bash", [path.join(root, "scripts/verify/checks.d", check), mode], { cwd: root, encoding: "utf8" });
+const realCheck = (check, mode) => spawnSync("bash", [path.join(root, "scripts/verify/checks.d", check), mode], { cwd: root, encoding: "utf8", env: baseEnv });
 
 // --- 10-swiftlint ---
 // ScheduleResolver+Resolution.swift:68 at e9375c42 (the parent of 499e84f9, which wrapped it): 136 columns. The dead
@@ -110,4 +125,115 @@ test("13-doc-source-paths passes when the named file exists, and on today's tree
   assert.equal(run("--staged").status, 0);
   const real = realCheck("13-doc-source-paths.sh", "--all");
   assert.equal(real.status, 0, real.stdout + real.stderr);
+});
+
+// --- the tree under check ---
+// Review finding 1 (2026-11-21): only the pipefail check read the index; the others read the files on disk. The runner
+// now hands every check the tree to read, and each check has to read that tree and no other.
+test("10, 12, 13, 20 and 52 read the tree that PARENTODO_CHECK_ROOT names, not the checkout that holds the check", (t) => {
+  const copies = ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/check-shell-pipefail.js", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js",
+    ...["10-swiftlint.sh", "13-doc-source-paths.sh", "20-shell-pipefail.sh", "52-require-exports.sh"].map((name) => `scripts/verify/checks.d/${name}`)];
+  const tree = sandbox(t, "12-project-yml.sh", {
+    "parentodo-ios/project.yml": "name: Parentodo\noptions:\n  bundleIdPrefix: com.parentodo\n",
+    [SWIFT]: LONG_LINE_E9375C42,
+    "docs/architecture/Guide.md": "Source: `parentodo-ios/Parentodo/Sources/Repositories/Gone.swift`\n",
+    "scripts/tools/count.sh": "#!/bin/bash\nls | wc -l\n",
+    // The probe of the review: a name that the required module does not export.
+    "scripts/probe.js": 'const { b } = require("./probe-mod");\nmodule.exports = { b };\n',
+    "scripts/probe-mod.js": "module.exports = { a: 1 };\n",
+  }, copies);
+  tree.git("update-index", "--chmod=+x", "scripts/tools/count.sh");
+  for (const [check, id] of [["10-swiftlint.sh", "SWIFTLINT"], ["12-project-yml.sh", "PROJECT-YML"], ["13-doc-source-paths.sh", "DOC-PATH"], ["20-shell-pipefail.sh", "SHELL-PIPEFAIL"], ["52-require-exports.sh", "REQUIRE:MISSING_EXPORT"]]) {
+    const result = spawnSync("bash", [path.join(root, "scripts/verify/checks.d", check), "--all"], { cwd: root, encoding: "utf8", env: { ...baseEnv, PARENTODO_CHECK_ROOT: tree.repo } });
+    assert.equal(result.status, 1, `${check}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout + result.stderr, new RegExp(`^${id}: `, "m"), check);
+    const here = realCheck(check, "--all");
+    assert.equal(here.status, 0, `${check} on today's tree: ${here.stdout}${here.stderr}`);
+  }
+});
+
+// --- missing tools ---
+// Review probe D1: without yq and ruby the check printed "the file is not valid YAML ... at project.yml:28. Fix: repair
+// the indentation", because "ruby: command not found" was read as a YAML error.
+test("12-project-yml says to install yq when neither yq nor ruby is on the machine", (t) => {
+  const { run } = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": YML_OK });
+  const result = run("--all", { PATH: pathWith(t, ["bash", "env", "git", "grep", "head", "cut", "dirname"]) });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /PROJECT-YML: neither yq nor ruby is installed.* at parentodo-ios\/project\.yml:1\. Fix: brew install yq/);
+  assert.doesNotMatch(result.stdout, /not valid YAML/);
+});
+
+test("11-architecture says to install Xcode when the checker is not built yet and swift is not on the machine", (t) => {
+  const { run, repo } = sandbox(t, "11-architecture.sh", { "parentodo-ios/ArchitectureRules/Package.swift": "// swift-tools-version:5.9\n" }, ["scripts/build/build-paths.sh"]);
+  const result = run("--all", { PATH: pathWith(t, ["bash", "env", "git", "dirname", "shasum", "perl", "cut", "mkdir", "stat"]), PARENTODO_BUILD_VOLUME_ROOT: repo });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /ARCH: the Swift toolchain \(xcrun and swift\) is not installed.*Fix: install Xcode/);
+  assert.doesNotMatch(result.stdout, /does not build/);
+});
+
+// Review probe B5: with an unreadable index these two checks exited 0, because the git failure was swallowed.
+test("10-swiftlint and 13-doc-source-paths stop when git cannot read the index", (t) => {
+  const { run, repo } = sandbox(t, "10-swiftlint.sh", { [SWIFT]: "struct Fine {}\n" }, ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/checks.d/13-doc-source-paths.sh"]);
+  fs.writeFileSync(path.join(repo, "garbage-index"), "not an index\n");
+  const env = { GIT_INDEX_FILE: path.join(repo, "garbage-index") };
+  assert.notEqual(run("--staged", env).status, 0);
+  assert.notEqual(run("--all", env).status, 0);
+  const docs = spawnSync("bash", [path.join(repo, "scripts/verify/checks.d/13-doc-source-paths.sh"), "--staged"], { cwd: repo, encoding: "utf8", env: { ...baseEnv, ...env } });
+  assert.notEqual(docs.status, 0);
+});
+
+// --- 50-functions-tests ---
+// The first review ran the checks in a fresh worktree and in a snapshot: both have no functions/node_modules, and the
+// push was refused until someone ran npm ci by hand.
+test("50-functions-tests installs the functions dependencies itself, once per package-lock.json, and says so", (t) => {
+  const { run, repo } = sandbox(t, "50-functions-tests.sh", {
+    "functions/package.json": '{ "name": "functions" }\n',
+    "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
+    "functions/tools/unit-tests.js": 'require("dep");\n',
+  }, ["scripts/build/build-paths.sh"]);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const calls = path.join(bin, "calls.txt");
+  fs.writeFileSync(path.join(bin, "npm"), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\nmkdir -p node_modules/dep && echo "module.exports = 1;" > node_modules/dep/index.js\n`, { mode: 0o755 });
+  const env = { PATH: `${bin}:${process.env.PATH}`, PARENTODO_BUILD_VOLUME_ROOT: path.join(repo, "volume") };
+  fs.mkdirSync(path.join(repo, "volume"));
+
+  const first = run("--all", env);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.match(first.stderr, /FUNCTIONS: installing the functions dependencies once for this package-lock\.json \(npm ci --ignore-scripts/);
+  assert.equal(fs.readFileSync(calls, "utf8"), "ci --ignore-scripts --no-audit --no-fund\n");
+
+  fs.unlinkSync(path.join(repo, "functions/node_modules"));
+  const second = run("--all", env);
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.doesNotMatch(second.stderr, /installing/);
+  assert.equal(fs.readFileSync(calls, "utf8").trim().split("\n").length, 1, "the installed copy is used again");
+});
+
+test("50-functions-tests names the network when npm ci fails, and a failing test when the tests fail", (t) => {
+  const { run, repo } = sandbox(t, "50-functions-tests.sh", {
+    "functions/package.json": '{ "name": "functions" }\n',
+    "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
+    "functions/tools/unit-tests.js": 'console.log("not ok 1 - a test"); process.exit(1);\n',
+  }, ["scripts/build/build-paths.sh"]);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(bin, "npm"), "#!/usr/bin/env bash\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
+  const env = { PATH: `${bin}:${process.env.PATH}`, PARENTODO_BUILD_VOLUME_ROOT: path.join(repo, "volume") };
+  fs.mkdirSync(path.join(repo, "volume"));
+  const offline = run("--all", env);
+  assert.equal(offline.status, 1);
+  assert.match(offline.stderr, /npm error network\nFUNCTIONS:NODE_MODULES_MISSING: npm ci could not install.*Fix: connect to the network/);
+
+  fs.mkdirSync(path.join(repo, "functions/node_modules"));
+  const failing = run("--all", env);
+  assert.equal(failing.status, 1);
+  assert.match(failing.stderr, /not ok 1 - a test\nFUNCTIONS:TESTS_FAILED: /);
+});
+
+// --- 80-commit-subject ---
+test("80-commit-subject reads only a commit message: it passes --staged and --all, and declares itself to the runner", () => {
+  assert.equal(realCheck("80-commit-subject.sh", "--staged").status, 0);
+  assert.equal(realCheck("80-commit-subject.sh", "--all").status, 0);
+  assert.match(fs.readFileSync(path.join(root, "scripts/verify/checks.d/80-commit-subject.sh"), "utf8").split("\n").slice(0, 10).join("\n"), /^# run-checks: commit-msg$/m);
 });
