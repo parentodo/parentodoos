@@ -57,7 +57,8 @@ names_commit() {
 
 # The "Unproven" and "Out of scope" lists of a report. Prints "unproven <line>: <text>" for the first non-empty Unproven
 # entry and "no-reason <line>: <text>" for the first Out of scope entry with no reason. Entries such as "none" or "없음"
-# are empty. A reason follows the item on the same line after " — ", " – ", " -- ", ": " or " because ".
+# are empty. A reason follows the item on the same line after " — ", " – ", " -- ", ": " or " because ". A bullet never
+# opens the Out of scope list, so a bullet inside an Unproven list that starts with "out of scope" stays an Unproven entry.
 report_list_problems() {
   LC_ALL=C awk '
     function clean(s) { gsub(/[*_`]/, "", s); gsub(/^[ \t>#-]*([0-9]+[.)])?[ \t]*/, "", s); gsub(/[ \t.:]+$/, "", s); return s }
@@ -65,16 +66,16 @@ report_list_problems() {
       s = tolower(clean(s))
       return s == "" || s == "none" || s == "(none)" || s == "nothing" || s == "n/a" || s == "0" || s == "empty" || s == "(empty)" || s == "없음" || s == "-"
     }
-    function reasoned(s) { return clean(s) ~ /[^ \t][ \t]*(—|–|--|:[ \t]|[ \t]because[ \t])[ \t]*[^ \t]/ }
+    function reasoned(s) { return clean(s) ~ /[^ \t][ \t]*(—|–|[ \t]--[ \t]|:[ \t]|[ \t]because[ \t])[ \t]*[^ \t]/ }
     function entry(s) {
       if (empty(s)) return
       if (list == "u" && !u) { print "unproven " NR ": " line; u = 1 }
       if (list == "o" && !o && !reasoned(s)) { print "no-reason " NR ": " line; o = 1 }
     }
     {
-      line = $0; low = tolower(line); head = ""
+      line = $0; low = tolower(line); head = ""; bullet = line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/
       if (low ~ /^[ \t>#*_-]*unproven/ && low !~ /^[ \t>#*_-]*unproven[a-z]/) head = "u"
-      if (low ~ /^[ \t>#*_-]*out[ -]of[ -]scope/ && low !~ /^[ \t>#*_-]*out[ -]of[ -]scope[a-z]/) head = "o"
+      if (!bullet && low ~ /^[ \t>#*_-]*out[ -]of[ -]scope/ && low !~ /^[ \t>#*_-]*out[ -]of[ -]scope[a-z]/) head = "o"
       if (head != "") {
         list = head; rest = line
         if (index(rest, ":") > 0) { sub(/^[^:]*:/, "", rest) } else { rest = "" }
@@ -82,7 +83,7 @@ report_list_problems() {
       }
       if (list == "") next
       if (line ~ /^[ \t]*$/) next
-      if (line ~ /^#/ || line !~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) { list = ""; next }
+      if (line ~ /^#/ || !bullet) { list = ""; next }
       entry(line)
     }' "$1"
 }
@@ -107,7 +108,7 @@ report_rule() {
   problems="$(report_list_problems "$report")"
   hit="$(printf '%s\n' "$problems" | sed -n 's/^unproven //p')"
   if [ -n "$hit" ]; then
-    RULE_REASON="REPORT-UNPROVEN: the report approves but still lists something unproven (${hit#*: }) at $report:${hit%%:*}. Fix: prove that item and empty the list (write \"Unproven: none\"); if the item is outside this change or not needed to trust it, move it under \"Out of scope:\" as \"- <item> — <reason>\"; or record the verdict REQUEST_CHANGES."
+    RULE_REASON="REPORT-UNPROVEN: the report approves but still lists something unproven (${hit#*: }) at $report:${hit%%:*}. Fix: prove that item and empty the list (write \"Unproven: none\"); if the item is outside this change or not needed to trust it, move it under an \"Out of scope:\" line of its own (not a bullet) as \"- <item> — <reason>\"; or record the verdict REQUEST_CHANGES."
     return 1
   fi
   hit="$(printf '%s\n' "$problems" | sed -n 's/^no-reason //p')"
