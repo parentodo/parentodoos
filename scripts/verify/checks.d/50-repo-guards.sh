@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# REPO_GUARDS: see scripts/verify/check-repo-guards.js. Contract: scripts/verify/checks.d runner passes --staged or --all.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
+exec node scripts/verify/check-repo-guards.js "${@:---all}"
