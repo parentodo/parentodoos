@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+// W1-22. A test that pins a design value (a hex color or a size) must not change without a Figma
+// node. The check lists every changed pinned value (old -> new) and blocks until the commit
+// message cites the Figma node the new value comes from.
+//
+//   --staged             pre-commit: list the staged changes. Passes only when PARENTODO_FIGMA_NODE
+//                        names the node (the commit-msg step then checks the message itself).
+//   --commit-msg FILE    commit-msg hook: staged changes against the message in FILE.
+//   --range BASE..HEAD   every commit in the range needs its own Figma-Node line.
+//   --all                pre-push and CI: the range from the merge base with dev/build to HEAD.
+//   --count              with --range: print the number of changed pinned values and exit 0. The
+//                        review-receipt gate uses it: a nonzero count needs an independent review.
+//
+// A message cites a node with a line: "Figma-Node: 123:456" or "Figma-Node: <figma.com URL with node-id=123-456>".
+
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
+
+const PINNED_PATH = [
+  /^parentodo-ios\/ParentodoTests\/RenderTests\/.*\.swift$/,
+  /^parentodo-ios\/ParentodoTests\/(?:DS|DesignSystem|DesignToken)\w*Tests\.swift$/,
+];
+const IGNORED_LINE = /Task\.sleep|\.milliseconds\(|\.seconds\(|timeLimit|timeout|iterations|repeatCount|accuracy:\s*0|measure\(/i;
+const FIGMA_NODE = /^Figma(?:-Node)?:\s*(?:https?:\/\/(?:www\.)?figma\.com\/\S*?[?&]node-id=)?\d+(?:[-:]|%3A)\d+/im;
+const NODE_ENV = /^(?:https?:\/\/\S*node-id=)?\d+(?:[-:]|%3A)\d+/;
+
+function isPinnedPath(file) {
+  return PINNED_PATH.some((re) => re.test(file));
+}
+
+// Hex colors anywhere, and numbers other than 0 and 1 outside string literals and comments.
+function literals(line) {
+  const noComment = line.replace(/(^|\s)\/\/.*$/, "$1");
+  const out = [];
+  for (const m of noComment.matchAll(/0x[0-9A-Fa-f]{2,}|#[0-9A-Fa-f]{6,8}\b/g)) out.push(m[0].toLowerCase());
+  const noStrings = noComment.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  for (const m of noStrings.matchAll(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g)) {
+    if (Number(m[0]) > 1) out.push(m[0]);
+  }
+  return out;
+}
+
+const key = (list) => [...list].sort().join(",");
+
+// Parses a -U0 diff into pinned value changes: {file, line, old, next}.
+function pinnedChanges(diff) {
+  const changes = [];
+  let file = null;
+  let newLine = 0;
+  let removed = [];
+  let added = [];
+  const flush = () => {
+    const n = Math.max(removed.length, added.length);
+    for (let i = 0; i < n; i += 1) {
+      const rm = removed[i];
+      const ad = added[i];
+      const oldLits = rm ? literals(rm.text) : [];
+      const newLits = ad ? literals(ad.text) : [];
+      if (ad && IGNORED_LINE.test(ad.text)) continue;
+      if (!ad && rm && IGNORED_LINE.test(rm.text)) continue;
+      if (key(oldLits) === key(newLits)) continue;
+      changes.push({
+        file,
+        line: ad ? ad.line : rm.line,
+        old: oldLits.join(" ") || "(none)",
+        next: newLits.join(" ") || "(removed)",
+      });
+    }
+    removed = [];
+    added = [];
+  };
+  for (const raw of diff.split("\n")) {
+    if (raw.startsWith("diff --git")) {
+      flush();
+      file = null;
+    } else if (raw.startsWith("+++ ")) {
+      file = raw.startsWith("+++ b/") ? raw.slice(6) : null;
+    } else if (raw.startsWith("@@")) {
+      flush();
+      const m = raw.match(/\+(\d+)/);
+      newLine = m ? Number(m[1]) : 0;
+    } else if (file && isPinnedPath(file)) {
+      if (raw.startsWith("-") && !raw.startsWith("---")) removed.push({ text: raw.slice(1), line: newLine });
+      else if (raw.startsWith("+") && !raw.startsWith("+++")) {
+        added.push({ text: raw.slice(1), line: newLine });
+        newLine += 1;
+      }
+    }
+  }
+  flush();
+  return changes;
+}
+
+function hasFigmaNode(message) {
+  return FIGMA_NODE.test(message || "");
+}
+
+function describe(c) {
+  return c.file + ":" + c.line + " " + c.old + " -> " + c.next;
+}
+
+const FIX =
+  "Fix: use a value that comes from Figma, then add a line to the commit message such as " +
+  "'Figma-Node: 123:456' (the node of that value). An engineer must approve this change; a self review is not enough.";
+
+function violationFor(changes, label) {
+  const first = changes.slice(0, 8).map(describe).join("; ");
+  const more = changes.length > 8 ? " and " + (changes.length - 8) + " more" : "";
+  return (
+    "TEST_PINNED_VALUE: " + (label ? label + " " : "") + "You changed what a test expects (" + first + more + "). " +
+    "That is allowed only if the new value comes from Figma. at " + changes[0].file + ":" + changes[0].line + ". " + FIX
+  );
+}
+
+function git(args) {
+  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+}
+const tryGit = (args) => {
+  try {
+    return git(args).trim();
+  } catch {
+    return null;
+  }
+};
+
+function commitsIn(range) {
+  const args = ["rev-list", "--no-merges", "--reverse", ...range.split(" ")];
+  const introduced = tryGit(["log", "--diff-filter=A", "--format=%H", "-1", "--", "scripts/verify/check-pinned-test-values.js"]);
+  if (introduced) args.push("--not", introduced);
+  return (tryGit(args) || "").split("\n").filter(Boolean);
+}
+
+function checkRange(range) {
+  const violations = [];
+  let total = 0;
+  for (const sha of commitsIn(range)) {
+    const diff = git(["show", "-U0", "--format=", "--no-color", sha]);
+    const changes = pinnedChanges(diff);
+    total += changes.length;
+    if (!changes.length) continue;
+    if (!hasFigmaNode(git(["show", "-s", "--format=%B", sha]))) {
+      violations.push(violationFor(changes, "Commit " + sha.slice(0, 8) + ":"));
+    }
+  }
+  return { violations, total };
+}
+
+function allRange() {
+  for (const ref of ["origin/dev/build", "dev/build", "origin/main", "main"]) {
+    const base = tryGit(["merge-base", "HEAD", ref]);
+    if (base) return base + "..HEAD";
+  }
+  return null;
+}
+
+function stagedChanges() {
+  return pinnedChanges(git(["diff", "--cached", "-U0", "--no-color", "--diff-filter=ACMR"]));
+}
+
+function main(argv, env = process.env, out = console.log) {
+  let violations = [];
+  if (argv.includes("--staged")) {
+    const changes = stagedChanges();
+    if (changes.length && !NODE_ENV.test(env.PARENTODO_FIGMA_NODE || "")) {
+      violations.push(
+        violationFor(changes) + " To commit, run: PARENTODO_FIGMA_NODE=<node id> git commit ... (the commit-msg step then checks the message).",
+      );
+    }
+  } else if (argv.includes("--commit-msg")) {
+    const msg = fs
+      .readFileSync(argv[argv.indexOf("--commit-msg") + 1], "utf8")
+      .split("\n")
+      .filter((l) => !l.startsWith("#"))
+      .join("\n");
+    const changes = stagedChanges();
+    if (changes.length && !hasFigmaNode(msg)) violations.push(violationFor(changes));
+  } else if (argv.includes("--range") || argv.includes("--all")) {
+    const range = argv.includes("--range") ? argv[argv.indexOf("--range") + 1] : allRange();
+    if (!range) return 0;
+    const result = checkRange(range);
+    if (argv.includes("--count")) {
+      out(String(result.total));
+      return 0;
+    }
+    violations = result.violations;
+  } else {
+    out("usage: --staged | --commit-msg FILE | --range BASE..HEAD [--count] | --all");
+    return 2;
+  }
+  for (const v of violations) out(v);
+  return violations.length ? 1 : 0;
+}
+
+module.exports = { pinnedChanges, hasFigmaNode, violationFor, literals, main };
+
+if (require.main === module) process.exitCode = main(process.argv.slice(2));
