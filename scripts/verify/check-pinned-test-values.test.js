@@ -128,6 +128,57 @@ test("--range blocks a commit without a node, --count reports it, a plain commit
   assert.deepEqual(run(dir, ["--range", "main..lane", "--count"]).lines, ["1"]);
 });
 
+// Fix round 1 (review findings 3, 4, 8, 7).
+test("a range git cannot read fails closed with a plain fix", (t) => {
+  const { dir } = repo(t);
+  const bad = run(dir, ["--range", "nosuchref..HEAD"]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.lines[0], /^TEST_PINNED_VALUE: cannot compute the commit range .* Fix: run 'git fetch origin dev\/build'/);
+  const none = run(dir, ["--all"]); // the temp repo has main but HEAD is on main: base = HEAD, fine
+  assert.equal(none.code, 0);
+});
+
+test("--all with no dev/build or main to compare with fails closed", (t) => {
+  const { dir, g } = repo(t);
+  g("branch", "-m", "work");
+  const r = run(dir, ["--all"]);
+  assert.equal(r.code, 1);
+  assert.match(r.lines[0], /cannot compute the commit range/);
+});
+
+test("a range that looks like a git option is refused", (t) => {
+  const { dir } = repo(t);
+  const r = run(dir, ["--range", "--output=/tmp/x"]);
+  assert.equal(r.code, 1);
+  assert.match(r.lines[0], /is not a BASE\.\.HEAD range/);
+});
+
+test("a changed tolerance literal does not hide a changed pinned value", () => {
+  const diff = (a, b) => ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-" + a, "+" + b].join("\n");
+  const changes = pinnedChanges(diff("XCTAssertEqual(frame.width, 343, accuracy: 0.5)", "XCTAssertEqual(frame.width, 351, accuracy: 0.5)"));
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].old, "343");
+  assert.equal(changes[0].next, "351");
+  assert.deepEqual(pinnedChanges(diff("XCTAssertEqual(w, 343, accuracy: 0.5)", "XCTAssertEqual(w, 343, accuracy: 1.5)")), []);
+});
+
+test("a name that merely contains timeout is still a design value", () => {
+  const diff = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-let timeoutPadding: CGFloat = 16", "+let timeoutPadding: CGFloat = 24"].join("\n");
+  assert.equal(pinnedChanges(diff).length, 1);
+  const real = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-wait(timeout: 5)", "+wait(timeout: 9)"].join("\n");
+  assert.deepEqual(pinnedChanges(real), []);
+});
+
+test("backstop: a staged env var does not hide a commit that lacks a Figma-Node line", (t) => {
+  const { dir, g, full } = repo(t);
+  g("checkout", "-q", "-b", "lane");
+  fs.writeFileSync(full, "let width: CGFloat = 390\n");
+  g("add", ".");
+  assert.equal(run(dir, ["--staged"], { PARENTODO_FIGMA_NODE: "1:2" }).code, 0);
+  g("commit", "-q", "-m", "test(ds): expect 390");
+  assert.equal(run(dir, ["--range", "main..lane"]).code, 1);
+});
+
 test("--all on today's tree passes", () => {
   assert.equal(main(["--all"], {}, () => {}), 0);
 });
