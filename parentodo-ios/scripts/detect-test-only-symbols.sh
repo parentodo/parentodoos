@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 detect-test-only-symbols.sh
-Detects types in Sources/Models/ and Sources/App/ that are ONLY referenced
+Detects types in Sources/Models/, Sources/App/ and Sources/ViewModels/ that are ONLY referenced
 from Tests/ but have ZERO references from other Sources/ files.
 """
 
@@ -119,8 +119,8 @@ for symbol in sorted(KNOWN_TEST_ONLY):
         ERRORS += 1
 
 if ERRORS > 0:
-    print("Found %d test-only symbol(s) in Models/ and App/." % ERRORS)
+    print("Found %d test-only symbol(s) in Models/, App/ and ViewModels/." % ERRORS)
     sys.exit(1)
 else:
-    print("No test-only symbols in Models/ or App/.")
+    print("No test-only symbols in Models/, App/ or ViewModels/.")
     sys.exit(0)
