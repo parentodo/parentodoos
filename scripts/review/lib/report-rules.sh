@@ -4,7 +4,7 @@
 
 # Receipts whose head landed on dev/build before these rules existed keep verifying as they were recorded. The pin is
 # a commit, not a missing field, so a new receipt cannot opt out by leaving a field empty.
-HARDENED_SINCE=1669ca3d55882612620eeebc33c86055c5bba626
+HARDENED_SINCE=1e07ce82eb54ab412a2fdf04b81907bc8d2be4c0
 landed_before_hardening() {
   git cat-file -e "$HARDENED_SINCE^{commit}" 2>/dev/null && is_ancestor "$1" "$HARDENED_SINCE"
 }
