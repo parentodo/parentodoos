@@ -40,6 +40,13 @@ test("a call inside an if, for, while or switch condition is still a use, not a 
   assert.deepEqual(checks.undefinedNames("y.js", source).map((v) => v.split(" is used")[0]), ["FUNCTIONS:UNDEFINED_NAME: notRequired", "FUNCTIONS:UNDEFINED_NAME: alsoMissing"]);
 });
 
+test("class fields, private fields and labels are not undefined names", () => {
+  const names = (s) => checks.undefinedNames("z.js", s).map((v) => v.split(" is used")[0].replace("FUNCTIONS:UNDEFINED_NAME: ", ""));
+  assert.deepEqual(names("class A { count = 0; static max = 3; #priv = 1; flag; get() { return this.count + this.#priv; } }"), []);
+  assert.deepEqual(names("outer: for (const a of [1]) { for (const b of [2]) { if (b) continue outer; break outer; } }"), []);
+  assert.deepEqual(names("class A { f() { return missing = 1; } }"), ["missing"]);
+});
+
 test("3cbfcd66: custom selection hand-parses civil dates instead of calling civilNoon", () => {
   assert.deepEqual(ids(checks.civilNoonLiterals("functions/src/lifecycle-selection.js", fixture("lifecycle-selection.3cbfcd66.js.txt"))), ["FUNCTIONS:CIVIL_NOON_LITERAL functions/src/lifecycle-selection.js:8"]);
   assert.deepEqual(checks.civilNoonLiterals("functions/src/lifecycle-dates.js", "new Date(`${v}T12:00:00.000Z`)"), []);
