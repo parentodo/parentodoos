@@ -45,6 +45,16 @@ test("class fields, private fields and labels are not undefined names", () => {
   assert.deepEqual(names("class A { count = 0; static max = 3; #priv = 1; flag; get() { return this.count + this.#priv; } }"), []);
   assert.deepEqual(names("outer: for (const a of [1]) { for (const b of [2]) { if (b) continue outer; break outer; } }"), []);
   assert.deepEqual(names("class A { f() { return missing = 1; } }"), ["missing"]);
+  assert.deepEqual(names("class A { x = notRequired; }"), ["notRequired"]);
+  assert.deepEqual(names("class A { x = a1 + notRequired; }").sort(), ["a1", "notRequired"]);
+  assert.deepEqual(names("class A { static s = 1; m() {} t = 2; }"), []);
+});
+
+test("a property named class does not open a class body", () => {
+  const names = (s) => checks.undefinedNames("z.js", s).map((v) => v.split(" is used")[0].replace("FUNCTIONS:UNDEFINED_NAME: ", ""));
+  assert.deepEqual(names("const el = {}; if (el.class) { const z = 1; z; missing; }"), ["missing"]);
+  assert.deepEqual(names("const el = {}; if (el?.class) { const z = 1; z; missing; }"), ["missing"]);
+  assert.deepEqual(names("const o = { class: 1 }; if (o) { missing; }"), ["missing"]);
 });
 
 test("3cbfcd66: custom selection hand-parses civil dates instead of calling civilNoon", () => {
