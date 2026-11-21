@@ -39,14 +39,21 @@ function pulled(cwd, commit, base = "") {
   return [remote, base].some((on) => Boolean(on) && git(cwd, ["merge-base", "--is-ancestor", commit, on], true) !== null);
 }
 
-function verdict(cwd, label, files, tree) {
+// A conflict resolved inside a merge commit on dev/build puts new content on dev/build that no lane gate saw.
+const ON_INTEGRATION_EDIT =
+  " If a merge commit on dev/build itself resolved a conflict by keeping both sides' lines, run the gate on dev/build: " +
+  "scripts/verify/run-merge-gate.sh --base origin/dev/build on a clean dev/build checkout, then push again. " +
+  "Any other edit in that merge cannot stay on dev/build: undo the unpushed merge (git reset --keep HEAD^ when it is the last commit), " +
+  "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
+
+function verdict(cwd, label, files, tree, also = "") {
   const { tier, reasons } = classify(files);
   if (tier === "docs" || stamped(cwd, tier, tree)) return null;
   const where = (reasons[0] || files[0] || "MERGE_HEAD").split(":")[0];
   const what = tier === "full" ? "changes " + (reasons[0] ? reasons[0].split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
   return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " +
     "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh (" + GATES[tier].length + " steps: " + GATES[tier].join("; ") + "), then merge or push again. " +
-    "If the gate ran on another Mac, run it there with --push and here run: git fetch origin 'refs/gates/*:refs/gates/*'.";
+    "If the gate ran on another Mac, run it there with --push and here run: git fetch origin 'refs/gates/*:refs/gates/*'." + also;
 }
 
 // The gate applies to a dev/build that carries it. A repo without this file (another project's hooks, the test
@@ -163,7 +170,7 @@ function checkPush(cwd, env = process.env) {
     }
   }
   if (unmerged.size) {
-    const v = verdict(cwd, "commits on dev/build that came in without a merge (a fast-forward landing, direct commits, or edits made inside a merge commit) up to " + line[line.length - 1][0].slice(0, 12), [...unmerged], git(cwd, ["rev-parse", "HEAD^{tree}"]));
+    const v = verdict(cwd, "commits on dev/build that came in without a merge (a fast-forward landing, direct commits, or edits made inside a merge commit) up to " + line[line.length - 1][0].slice(0, 12), [...unmerged], git(cwd, ["rev-parse", "HEAD^{tree}"]), ON_INTEGRATION_EDIT);
     if (v) out.push(v);
   }
   return out;
