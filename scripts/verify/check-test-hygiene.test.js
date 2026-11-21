@@ -84,6 +84,26 @@ test("a new sleep in a file that has none is blocked with file:line and a fix", 
   assert.match(messages[0], /^TEST_NO_SLEEP: .* at parentodo-ios\/ParentodoTests\/FooTests\.swift:2\. Fix: wait for the real event/);
 });
 
+test("a staged test-only fix that removes a baselined hit passes without a baseline edit", () => {
+  const rulesTable = { TEST_WALL_CLOCK: { what: "w", fix: "f", tool: "t.js" } };
+  const messages = lib.ratchet({
+    findings: [{ file: "a.swift", rule: "TEST_WALL_CLOCK", line: 3 }],
+    scanned: ["a.swift"],
+    rules: rulesTable,
+    baseline: { TEST_WALL_CLOCK: { "a.swift": { count: 2, reason: "r" } } },
+    baselineName: "b.json",
+    mode: "staged",
+  });
+  assert.deepEqual(messages, []);
+});
+
+test("allowlist reasons for the checks.d scripts name the runner file, not an imaginary hook", () => {
+  const list = JSON.parse(fs.readFileSync(path.join(__dirname, "script-references-allowlist.json"), "utf8"));
+  const mine = Object.entries(list).filter(([name]) => /checks\.d\/6[012]-|check-(?:test-hygiene|test-no-skip|pinned-test-values)\.js|test-hygiene-lib\.js/.test(name));
+  assert.ok(mine.length >= 7);
+  for (const [name, entry] of mine) assert.match(entry.reason, /scripts\/verify\/run-checks\.sh/, name);
+});
+
 test("--update-baseline lowers a count and never raises one", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hyg-"));
   const file = path.join(dir, "b.json");
