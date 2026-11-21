@@ -52,14 +52,16 @@ function check(projectYml, verifyArch) {
 
   const run = verifyArch.search(/release\/architecture-check"? Parentodo\/Sources/);
   const buildStep = verifyArch.search(/swift build[^\n]*--product architecture-check/);
-  if (run >= 0 && (buildStep < 0 || buildStep > run)) {
+  if (run < 0) {
+    problems.push(`VERIFY_ARCH_PARITY: cannot find the architecture-check call, so a stale checker would go unseen, at ${VERIFY_ARCH}:1. Fix: run the checker as "$scratch/release/architecture-check" Parentodo/Sources right after its "swift build ... --product architecture-check" line, or update the pattern in scripts/verify/check-verify-arch-parity.js in the same commit.`);
+  } else if (buildStep < 0 || buildStep > run) {
     problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh runs the architecture checker without building it first, so an old binary can report old rules, at ${VERIFY_ARCH}:${lineOf(verifyArch, run)}. Fix: run "swift build -c release --package-path ArchitectureRules --product architecture-check" on the line before.`);
   }
   return problems;
 }
 
 function main() {
-  const root = path.resolve(__dirname, "../..");
+  const root = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
   const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
   const problems = check(read(PROJECT_YML), read(VERIFY_ARCH));
   for (const problem of problems) console.log(problem);
