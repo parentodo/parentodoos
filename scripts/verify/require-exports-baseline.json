@@ -1,0 +1,14 @@
+{
+  "scripts/tools/compare-data-model-records.js": {
+    "count": 1,
+    "reason": "f807158b deleted parse-data-model-decisions.js with the unreferenced June data-model pipeline; ab0e2bdd moved this caller into scripts/tools anyway. Delete this script or restore the module."
+  },
+  "scripts/tools/compare-records-fixtures.js": {
+    "count": 1,
+    "reason": "f807158b deleted parse-data-model-decisions.js with the unreferenced June data-model pipeline; ab0e2bdd moved this caller into scripts/tools anyway. Delete this script or restore the module."
+  },
+  "scripts/tools/extract-data-model-implementation-records.js": {
+    "count": 2,
+    "reason": "f807158b deleted parse-data-model-decisions.js and discover-data-model-code-files.js with the unreferenced June data-model pipeline; ab0e2bdd moved this caller into scripts/tools anyway. Delete this script or restore the modules."
+  }
+}

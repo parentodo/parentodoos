@@ -1,11 +1,7 @@
-const { isoDateString, resolveMonthPortion, addComponents, isStrictCivilDate } = require("./lifecycle-dates");
+const { isoDateString, resolveMonthPortion, addComponents, isStrictCivilDate, civilNoon } = require("./lifecycle-dates");
 
 const KINDS = ["today", "tomorrow", "thisWeek", "nextWeek", "month"];
 const PORTIONS = ["all", "early", "mid", "late", "date"];
-
-function civilDate(value) {
-  return new Date(`${value}T12:00:00.000Z`);
-}
 
 function resolveCustomSelection({ selection, today, firstWeekday, now = new Date() } = {}) {
   if (!selection || typeof selection !== "object" || Array.isArray(selection)
@@ -13,8 +9,8 @@ function resolveCustomSelection({ selection, today, firstWeekday, now = new Date
     throw new Error("invalid_selection");
   }
   if (!isStrictCivilDate(today)) throw new Error("invalid_today");
-  const todayDate = civilDate(today);
-  const nowCivilDate = civilDate(isoDateString(now));
+  const todayDate = civilNoon(today);
+  const nowCivilDate = civilNoon(isoDateString(now));
   if (Math.abs(todayDate.getTime() - nowCivilDate.getTime()) > 2 * 86400000) {
     throw new Error("invalid_today");
   }
