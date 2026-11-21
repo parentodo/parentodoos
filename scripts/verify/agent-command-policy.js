@@ -34,8 +34,14 @@ const WRAPPER_VALUE_FLAGS = {
 // Shell words that put a command after them: "then firebase deploy" runs firebase.
 const COMMAND_KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!", "coproc"]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
-// Programs that run the text they read on stdin, so a heredoc given to them is commands.
+// Programs that run the text they read on stdin, so a heredoc or here-string given to them is commands.
 const STDIN_RUNNERS = new Set([...SHELLS, "ssh", "hc"]);
+// git subcommands that run no hooks, so "--no-verify" there is only a value ("git log --grep --no-verify").
+// Any other word, a user alias such as "git ci" included, still refuses it.
+const READ_ONLY_GIT = new Set([
+  "log", "show", "diff", "grep", "status", "blame", "annotate", "shortlog", "rev-list", "reflog", "describe", "ls-files",
+  "ls-tree", "ls-remote", "cat-file", "rev-parse", "show-ref", "for-each-ref", "name-rev", "range-diff", "whatchanged", "help", "var",
+]);
 const WATCH_VALUE_FLAGS = new Set(["-n", "--interval"]);
 const SCRIPT_VALUE_FLAGS = new Set(["-t", "-T"]);
 const HC_VALUE_FLAGS = new Set(["--on", "--name", "--cwd", "--env", "--label", "--parent", "--timeout"]);
@@ -172,30 +178,67 @@ function closingParen(line, start) {
   return line.length;
 }
 
-// Splits a command line into simple commands. Quotes are honoured; $( ), backticks,
-// subshell parens, pipes and list operators all start a new simple command, and so does
-// a $( ) or backtick inside double quotes ("$(git push)" runs git push). A heredoc body is
+// Splits a command line into simple commands. Quotes are honoured; subshell parens, pipes and
+// list operators start a new simple command, and the body of each $( ) or backtick (also inside
+// double quotes: "$(git push)" runs git push) is split as commands of its own. A heredoc body is
 // text, except that its substitutions run when the delimiter is unquoted, and the whole body
-// runs when a shell, ssh or hc on its line reads it. Each simple command is a token array;
-// "pipedInto" marks one that reads a pipe.
-function splitCommands(line) {
+// runs when a shell, ssh or hc on its line reads it; a here-string ("<<< word") to one of them
+// runs too. runsOutput says the output of this text is run as a script (it is the body of a
+// substitution that a shell, eval, ssh or hc runs), so every heredoc in it is commands.
+// Each simple command is { tokens, pipedInto, subs }: "pipedInto" marks one that reads a pipe,
+// "subs" maps a token to the bodies of the substitutions the shell expands in it.
+function splitCommands(line, runsOutput = false) {
   const commands = [];
   let tokens = [];
+  let subs = new Map();
   let current = "";
+  let currentSubs = [];
   let hasToken = false;
   let pipedInto = false;
+  let hereStringNext = false;
   const heredocs = [];
+  const hereStrings = [];
   let lineStart = 0;
   const flushToken = () => {
-    if (hasToken) tokens.push(current);
+    if (hasToken) {
+      if (hereStringNext) hereStrings.push({ word: current, subs: currentSubs });
+      else {
+        tokens.push(current);
+        if (currentSubs.length) subs.set(current, [...(subs.get(current) || []), ...currentSubs]);
+      }
+      hereStringNext = false;
+    }
     current = "";
+    currentSubs = [];
     hasToken = false;
   };
   const flushCommand = (nextPiped) => {
     flushToken();
-    if (tokens.length) commands.push({ tokens, pipedInto });
+    if (tokens.length) commands.push({ tokens, pipedInto, subs });
     tokens = [];
+    subs = new Map();
     pipedInto = nextPiped;
+  };
+  // A $( ) or backtick whose body is body: its commands run, and its text stays in the word it is part of.
+  const substitute = (body, raw) => {
+    commands.push(...splitCommands(body, runsOutput));
+    currentSubs.push(body);
+    current += raw;
+    hasToken = true;
+  };
+  const backtickEnd = (from) => {
+    let end = from;
+    while (end < line.length && line[end] !== "`") end += line[end] === "\\" ? 2 : 1;
+    return end;
+  };
+  // At the end of a line: whether a shell, ssh or hc on it reads stdin, so its heredocs and here-strings are commands.
+  const lineRunsStdin = (owners) => runsOutput || owners.some((words) => words.some((word) => STDIN_RUNNERS.has(basename(word))));
+  const runHereStrings = (toShell) => {
+    for (const { word, subs: inWord } of hereStrings.splice(0)) {
+      if (!toShell) continue;
+      commands.push(...splitCommands(word));
+      for (const body of inWord) commands.push(...splitCommands(body, true));
+    }
   };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -219,15 +262,12 @@ function splitCommands(line) {
         if (line[j] === "\\" && j + 1 < line.length) j++;
         else if (line[j] === "$" && line[j + 1] === "(") {
           const end = closingParen(line, j + 2);
-          commands.push(...splitCommands(line.slice(j + 2, end)));
-          current += line.slice(j, end + 1);
+          substitute(line.slice(j + 2, end), line.slice(j, end + 1));
           j = end + 1;
           continue;
         } else if (line[j] === "`") {
-          let end = j + 1;
-          while (end < line.length && line[end] !== "`") end += line[end] === "\\" ? 2 : 1;
-          commands.push(...splitCommands(line.slice(j + 1, end)));
-          current += line.slice(j, end + 1);
+          const end = backtickEnd(j + 1);
+          substitute(line.slice(j + 1, end), line.slice(j, end + 1));
           j = end + 1;
           continue;
         }
@@ -240,33 +280,48 @@ function splitCommands(line) {
     }
     if (c === "<" && line[i + 1] === "<") {
       flushToken();
-      if (line[i + 2] === "<") { i += 2; continue; }
+      if (line[i + 2] === "<") { hereStringNext = true; i += 2; continue; }
       const h = readHeredoc(line, i);
       heredocs.push(h);
       i = h.end - 1;
       continue;
     }
     if (c === "\n") {
+      flushToken();
       const owners = [...commands.slice(lineStart).map((command) => command.tokens), tokens];
       flushCommand(false);
+      const toShell = lineRunsStdin(owners);
+      runHereStrings(toShell);
       const found = heredocs.length ? heredocBodies(line, i + 1, heredocs) : null;
       heredocs.length = 0;
       if (found) {
-        const toShell = owners.some((words) => words.some((word) => STDIN_RUNNERS.has(basename(word))));
         for (const body of found.bodies) {
-          const scripts = toShell ? [body.text] : body.quoted ? [] : substitutions(body.text);
-          for (const text of scripts) commands.push(...splitCommands(text));
+          // A body read as a script is judged as one; what the outer shell expands in it (unquoted delimiter) runs first.
+          const expanded = body.quoted ? [] : substitutions(body.text);
+          if (toShell) commands.push(...splitCommands(body.text));
+          for (const text of expanded) commands.push(...splitCommands(text, toShell || runsOutput));
         }
         i = found.next - 1;
       }
       lineStart = commands.length;
       continue;
     }
-    if (c === "$" && line[i + 1] === "(") { flushCommand(false); i++; continue; }
+    if (c === "$" && line[i + 1] === "(") {
+      const end = closingParen(line, i + 2);
+      substitute(line.slice(i + 2, end), line.slice(i, end + 1));
+      i = end;
+      continue;
+    }
+    if (c === "`") {
+      const end = backtickEnd(i + 1);
+      substitute(line.slice(i + 1, end), line.slice(i, end + 1));
+      i = end;
+      continue;
+    }
     if (c === "|" && line[i + 1] === "|") { flushCommand(false); i++; continue; }
     if (c === "&" && line[i + 1] === "&") { flushCommand(false); i++; continue; }
     if (c === "|") { flushCommand(true); continue; }
-    if (c === ";" || c === "&" || c === "\n" || c === "(" || c === ")" || c === "`" || c === "{" && !hasToken || c === "}" && !hasToken) {
+    if (c === ";" || c === "&" || c === "(" || c === ")" || c === "{" && !hasToken || c === "}" && !hasToken) {
       flushCommand(false);
       continue;
     }
@@ -274,7 +329,10 @@ function splitCommands(line) {
     current += c;
     hasToken = true;
   }
+  flushToken();
+  const owners = [...commands.slice(lineStart).map((command) => command.tokens), tokens];
   flushCommand(false);
+  runHereStrings(lineRunsStdin(owners));
   return commands;
 }
 
@@ -481,7 +539,7 @@ function skipsHooks(args, at) {
   for (let i = 0; i < end; i++) {
     const arg = rest[i];
     if (sub === "commit" && COMMIT_VALUE_FLAGS.has(arg)) { i++; continue; }
-    if (isNoVerify(arg)) return hookSkip("'git " + sub + " " + arg + "'");
+    if (isNoVerify(arg) && !READ_ONLY_GIT.has(sub)) return hookSkip("'git " + sub + " " + arg + "'");
     if (sub === "commit" && /^-[A-Za-z]+$/.test(arg)) {
       for (const flag of arg.slice(1)) {
         if (flag === "n") return hookSkip("'git commit -n' (the short form of --no-verify)");
@@ -550,7 +608,7 @@ function checkScript(name, args, command) {
 }
 
 // npx, bunx, npm exec, yarn dlx, pnpm dlx|exec: run the package's binary, firebase-tools@latest as firebase-tools.
-function runPackage(args, pipedInto, depth) {
+function runPackage(args, pipedInto, depth, subs) {
   const call = args.findIndex((a) => a === "-c" || a === "--call");
   if (call !== -1) {
     const verdict = evaluate(args[call + 1] || "", depth + 1);
@@ -558,10 +616,22 @@ function runPackage(args, pipedInto, depth) {
   }
   const rest = args.slice(firstPositional(args, PACKAGE_RUNNER_VALUE_FLAGS));
   if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
-  return evaluateTokens(rest, pipedInto, depth);
+  return evaluateTokens(rest, pipedInto, depth, subs);
 }
 
-function evaluateTokens(tokens, pipedInto, depth) {
+// The substitution bodies whose output the shell runs as commands: those in a script word handed to a shell -c,
+// eval, ssh, hc, watch or script ("ssh mac \"$(cat <<'EOF' ... EOF)\""), and those in the command word itself.
+function outputRuns(tokens, subs, program, args, inner) {
+  const bodies = [];
+  for (const [word, inWord] of subs) {
+    if (inner.some((text) => text.includes(word))) bodies.push(...inWord);
+  }
+  const commandWord = inner.length || !program ? null : tokens[tokens.length - args.length - 1];
+  if (commandWord !== null && subs.has(commandWord)) bodies.push(...subs.get(commandWord));
+  return bodies;
+}
+
+function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
   const assigns = [];
   const { program, args, inner } = unwrap(tokens, assigns);
   const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
@@ -570,6 +640,10 @@ function evaluateTokens(tokens, pipedInto, depth) {
   }
   for (const script of inner) {
     const verdict = evaluate(script, depth + 1);
+    if (!verdict.allowed) return verdict;
+  }
+  for (const body of outputRuns(tokens, subs, program, args, inner)) {
+    const verdict = evaluate(body, depth + 1, true);
     if (!verdict.allowed) return verdict;
   }
   const command = tokens.join(" ");
@@ -592,20 +666,20 @@ function evaluateTokens(tokens, pipedInto, depth) {
         )
         : null;
     case "bundle":
-      return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth) : null;
+      return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth, subs) : null;
     case "npx":
     case "bunx":
-      return runPackage(args, pipedInto, depth);
+      return runPackage(args, pipedInto, depth, subs);
     case "npm":
     case "bun": {
       const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
-      return args[at] === "exec" || args[at] === "x" ? runPackage(args.slice(at + 1), pipedInto, depth) : null;
+      return args[at] === "exec" || args[at] === "x" ? runPackage(args.slice(at + 1), pipedInto, depth, subs) : null;
     }
     case "yarn":
     case "pnpm": {
       // Both run a package binary for "yarn firebase", "pnpm dlx firebase-tools", exec and run.
       const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
-      return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth);
+      return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs);
     }
     case "git":
       return checkGit(args, command);
@@ -615,17 +689,18 @@ function evaluateTokens(tokens, pipedInto, depth) {
     case "node": {
       if (args.some((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a))) return null;
       const rest = args.slice(firstPositional(args, NODE_VALUE_FLAGS));
-      return rest.length ? evaluateTokens(rest, pipedInto, depth) : null;
+      return rest.length ? evaluateTokens(rest, pipedInto, depth, subs) : null;
     }
     default:
       return checkScript(program, args, command);
   }
 }
 
-function evaluate(command, depth = 0) {
+// runsOutput: the output of command is run as a script (see splitCommands).
+function evaluate(command, depth = 0, runsOutput = false) {
   if (typeof command !== "string" || depth > 4) return { allowed: true };
-  for (const { tokens, pipedInto } of splitCommands(command)) {
-    const verdict = evaluateTokens(tokens, pipedInto, depth);
+  for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
+    const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
     if (verdict) return verdict;
   }
   return { allowed: true };
