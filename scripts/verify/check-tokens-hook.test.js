@@ -1,0 +1,72 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const REPO = path.resolve(__dirname, "../..");
+const TOKEN_DIR = "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens";
+const FILES = [
+  "tokens/tokens.json",
+  `${TOKEN_DIR}/DSColor.swift`,
+  `${TOKEN_DIR}/DSFont.swift`,
+  `${TOKEN_DIR}/DSDimension.swift`,
+  "scripts/tools/generate-tokens.js",
+  "scripts/tools/check-token-contrast.js",
+  "scripts/tools/token-contrast-pairs.json",
+  "scripts/tools/token-contrast-baseline.json",
+  "scripts/verify/checks.d/41-tokens.sh",
+];
+const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" });
+
+function repoWithTokens(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tokens-hook-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  g(root, "init", "-q");
+  g(root, "config", "user.email", "t@example.com");
+  g(root, "config", "user.name", "t");
+  for (const f of FILES) {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.copyFileSync(path.join(REPO, f), path.join(root, f));
+  }
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "base");
+  return root;
+}
+
+const hook = (root, mode) => spawnSync("bash", [path.join(root, "scripts/verify/checks.d/41-tokens.sh"), mode], { cwd: root, encoding: "utf8" });
+
+test("staged: tokens.json staged while the generated files are not fails and names the fix", (t) => {
+  const root = repoWithTokens(t);
+  const file = path.join(root, "tokens/tokens.json");
+  const tokens = JSON.parse(fs.readFileSync(file, "utf8"));
+  tokens.font[0].size += 1;
+  fs.writeFileSync(file, JSON.stringify(tokens, null, 2) + "\n");
+  g(root, "add", "tokens/tokens.json");
+  const r = hook(root, "--staged");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /DSFont\.swift is generated\. Do not edit it\. Change tokens\/tokens\.json, then run: node scripts\/tools\/generate-tokens\.js/);
+});
+
+test("staged: a working-tree regeneration that is not staged does not hide the stale index", (t) => {
+  const root = repoWithTokens(t);
+  const file = path.join(root, "tokens/tokens.json");
+  const tokens = JSON.parse(fs.readFileSync(file, "utf8"));
+  tokens.font[0].size += 1;
+  fs.writeFileSync(file, JSON.stringify(tokens, null, 2) + "\n");
+  g(root, "add", "tokens/tokens.json");
+  spawnSync(process.execPath, [path.join(root, "scripts/tools/generate-tokens.js")], { cwd: root });
+  assert.equal(hook(root, "--all").status, 0, "the working tree is fresh");
+  assert.equal(hook(root, "--staged").status, 1, "the index is not");
+  g(root, "add", "-A");
+  assert.equal(hook(root, "--staged").status, 0, "staging the regenerated files fixes it");
+});
+
+test("staged: an unrelated commit is not checked", (t) => {
+  const root = repoWithTokens(t);
+  fs.writeFileSync(path.join(root, "README.md"), "x\n");
+  g(root, "add", "README.md");
+  assert.equal(hook(root, "--staged").status, 0);
+});
