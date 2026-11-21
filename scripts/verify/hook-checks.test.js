@@ -80,7 +80,8 @@ test("10-swiftlint passes the wrapped line of 499e84f9 and ignores a Swift file 
 
 // --- 12-project-yml ---
 // project.yml at ead6ea9d (the first commit of the app) set the bundle id through bundleIdPrefix.
-const YML_OK = "name: Parentodo\ntargets:\n  Parentodo:\n    settings:\n      configs:\n        Debug:\n          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev\n";
+const ARM_PHASE = (keys) => `targetTemplates:\n  App:\n    preBuildScripts:\n      - name: "[Hooks] Arm git hooks"\n        script: |\n          /bin/sh scripts/build/install-git-hooks.sh --ensure\n${keys}`;
+const YML_OK = `name: Parentodo\ntargets:\n  Parentodo:\n    settings:\n      configs:\n        Debug:\n          PRODUCT_BUNDLE_IDENTIFIER: com.2pac.parentodo.dev\n${ARM_PHASE("        basedOnDependencyAnalysis: false\n")}`;
 
 test("12-project-yml refuses bundleIdPrefix, a missing bundle id, and broken YAML", (t) => {
   const prefix = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": `name: Parentodo\noptions:\n  bundleIdPrefix: com.parentodo\n${YML_OK.slice(16)}` });
@@ -95,6 +96,24 @@ test("12-project-yml refuses bundleIdPrefix, a missing bundle id, and broken YAM
   const result = broken.run("--all");
   assert.equal(result.status, 1);
   assert.match(result.stdout, /PROJECT-YML: the file is not valid YAML/);
+});
+
+// project.yml:69 at 1156a385: the key was typed at the end of the comment line, so YAML read it as comment text and the
+// phase fell back to dependency analysis. A text match for "basedOnDependencyAnalysis: false" passed it.
+test("12-project-yml refuses the arm phase of 1156a385, whose basedOnDependencyAnalysis sat inside a comment, and a removed arm phase", (t) => {
+  const swallowed = ARM_PHASE("        # A fresh clone runs no git hook until something arms it, so this runs on every build.        basedOnDependencyAnalysis: false\n");
+  const base = YML_OK.slice(0, YML_OK.indexOf("targetTemplates:"));
+  const { run } = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": base + swallowed });
+  for (const mode of ["--staged", "--all"]) {
+    const result = run(mode);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /^PROJECT-YML: the build phase "\[Hooks\] Arm git hooks" does not set basedOnDependencyAnalysis: false .* at parentodo-ios\/project\.yml:11\. Fix: put basedOnDependencyAnalysis: false on its own line/m);
+  }
+
+  const removed = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": base });
+  const result = removed.run("--all");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /^PROJECT-YML: no target has the build phase "\[Hooks\] Arm git hooks".* Fix: restore that phase/m);
 });
 
 test("12-project-yml passes a sound file, skips --staged when project.yml is not staged, and passes today's tree", (t) => {
