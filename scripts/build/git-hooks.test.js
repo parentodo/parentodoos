@@ -8,8 +8,8 @@ const test = require("node:test");
 const scriptsRoot = path.join(__dirname, "..");
 const ZERO = "0".repeat(40);
 
-// The real hooks and receipt scripts beside a stub run-checks.sh that records its mode: these tests are about what
-// each hook decides, and the checks have tests of their own.
+// The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
+// what each hook decides. armedRepo below runs the real runner.
 function hookTree(t) {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-"));
   t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
@@ -21,7 +21,7 @@ function hookTree(t) {
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "verify/check-split-equivalence.js"), path.join(tree, "scripts/verify/check-split-equivalence.js"));
   const ran = path.join(tree, "ran.txt");
-  fs.writeFileSync(path.join(tree, "scripts/verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$1" >> "${ran}"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(tree, "scripts/verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$*" >> "${ran}"\n`, { mode: 0o755 });
   return { hooks: path.join(tree, "scripts/build/git-hooks"), ranModes: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []) };
 }
 
@@ -63,26 +63,60 @@ function repoWithRemote(t) {
 
 const output = (result) => `${result.stdout}${result.stderr}`;
 
+// A clone that holds the real hooks, the real runner, the real commit-subject check and one content check, armed the
+// way install-git-hooks.sh arms it, plus a linked worktree on a lane branch. FORBIDDEN in data/ is the stand-in for
+// any mistake a real check finds in a file.
+function armedRepo(t) {
+  const fixture = repoWithRemote(t);
+  const { repo, ok } = fixture;
+  const copy = (file) => {
+    fs.mkdirSync(path.dirname(path.join(repo, "scripts", file)), { recursive: true });
+    fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
+  };
+  fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(repo, "scripts/build/git-hooks"), { recursive: true });
+  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh",
+    "verify/check-split-equivalence.js", "verify/run-checks.sh", "verify/checks.d/README", "verify/checks.d/80-commit-subject.sh"]) copy(file);
+  fs.writeFileSync(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    'cd "$PARENTODO_CHECK_ROOT"',
+    'hit="$(grep -rl FORBIDDEN data 2>/dev/null || true)"',
+    '[ -z "$hit" ] || { echo "DEMO: forbidden text at $hit:1. Fix: remove it."; exit 1; }',
+    "",
+  ].join("\n"), { mode: 0o755 });
+  fs.mkdirSync(path.join(repo, "data"));
+  fs.writeFileSync(path.join(repo, "data/a.txt"), "clean\n");
+  ok("add", "-A");
+  ok("commit", "-q", "-m", "chore: scripts");
+  ok("push", "-q", "origin", "dev/build");
+  ok("config", "core.hooksPath", "scripts/build/git-hooks");
+  const wt = path.join(path.dirname(repo), "wt");
+  ok("worktree", "add", "-q", "-b", "lane", wt);
+  const inWt = (...args) => spawnSync("git", args, { cwd: wt, encoding: "utf8", env });
+  return { ...fixture, wt, inWt };
+}
+
 // --- commit-msg ---
 function commitMsg(t, subject, prepare = () => {}) {
-  const { hooks } = hookTree(t);
-  const { repo, git } = repoWithRemote(t);
+  const { repo, git, ok } = armedRepo(t);
+  ok("config", "--unset", "core.hooksPath");
   prepare({ repo, git });
-  const file = path.join(repo, ".git", "COMMIT_EDITMSG");
-  fs.writeFileSync(file, `${subject}\n\nbody\n`);
-  return spawnSync("bash", [path.join(hooks, "commit-msg"), file], { cwd: repo, encoding: "utf8", env });
+  fs.writeFileSync(path.join(repo, ".git", "COMMIT_EDITMSG"), `${subject}\n\nbody\n`);
+  return spawnSync("bash", ["scripts/build/git-hooks/commit-msg", ".git/COMMIT_EDITMSG"], { cwd: repo, encoding: "utf8", env });
 }
 
 // Real subjects from dev/build that the dead .githooks/commit-msg never saw: 74ebc9a7 and f83bdd19.
-for (const subject of ["Fix guide creation and manual TestFlight deployment", "Test that verify-onboarding keeps its simulator booted on exit (red)"]) {
+for (const subject of ["Fix guide creation and manual TestFlight deployment", "Test that verify-onboarding keeps its simulator booted on exit (red)", "fixup! Added a thing"]) {
   test(`commit-msg refuses "${subject}" and shows the form to use`, (t) => {
     const result = commitMsg(t, subject);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /COMMIT-MSG: the first line ".*" is not in the form type\(scope\): description at .*COMMIT_EDITMSG:1\.\nFix: commit again with a first line like/);
+    assert.match(result.stderr, /COMMIT-MSG: the first line ".*" is not in the form type\(scope\): description at COMMIT_EDITMSG:1\. Fix: commit again with a first line like/);
   });
 }
 
-for (const subject of ["fix(ios): keep the Todo row in place", "docs: update service overview", "build(lib): decide whether the unit pass may skip the render suites", 'Revert "fix(ios): keep the Todo row in place"', "Merge branch 'lane' into dev/build"]) {
+for (const subject of ["fix(ios): keep the Todo row in place", "docs: update service overview", "build(lib): decide whether the unit pass may skip the render suites", 'Revert "fix(ios): keep the Todo row in place"', "Merge branch 'lane' into dev/build",
+  // git commit --fixup and --squash write these; the first review of the hook found them refused.
+  "fixup! fix(ios): keep the Todo row in place", "squash! docs: update service overview"]) {
   test(`commit-msg accepts "${subject}"`, (t) => {
     const result = commitMsg(t, subject);
     assert.equal(result.status, 0, result.stderr);
@@ -91,12 +125,12 @@ for (const subject of ["fix(ios): keep the Todo row in place", "docs: update ser
 
 test("commit-msg leaves the message of a merge in progress alone, whatever its first line", (t) => {
   const result = commitMsg(t, "merge lane", ({ repo, git }) => {
-    git("checkout", "-q", "-b", "lane");
+    git("checkout", "-q", "-b", "topic");
     fs.writeFileSync(path.join(repo, "a.txt"), "a\n");
     git("add", "-A");
     git("commit", "-q", "-m", "docs: a");
     git("checkout", "-q", "dev/build");
-    git("merge", "-q", "--no-ff", "--no-commit", "lane");
+    git("merge", "-q", "--no-ff", "--no-commit", "topic");
   });
   assert.equal(result.status, 0, result.stderr);
 });
@@ -139,22 +173,23 @@ test("pre-push refuses a lane branch pushed straight onto the remote dev/build",
 });
 
 test("pre-push lets a lane branch go to its own remote branch and runs the checks on the whole tree", (t) => {
-  const { result, ranModes } = push(t, ({ ok, commit }) => {
+  const { result, ranModes, ok } = push(t, ({ ok, commit }) => {
     ok("checkout", "-q", "-b", "lane");
     commit("functions/src/a.js", "module.exports = 1;\n", "feat(functions): a");
     return ["lane"];
   });
   assert.equal(result.status, 0, output(result));
-  assert.deepEqual(ranModes(), ["--all"]);
+  assert.deepEqual(ranModes(), [`--commit ${ok("rev-parse", "lane")}`]);
+  assert.match(output(result), /pre-push: checking refs\/heads\/lane at [0-9a-f]{12}, the commit you push/);
 });
 
 test("pre-push lets direct docs commits reach dev/build: they need no receipt", (t) => {
-  const { result, ranModes } = push(t, ({ commit }) => {
+  const { result, ranModes, ok } = push(t, ({ commit }) => {
     commit("docs/note.md", "note\n", "docs: note");
     return ["dev/build"];
   });
   assert.equal(result.status, 0, output(result));
-  assert.deepEqual(ranModes(), ["--all"]);
+  assert.deepEqual(ranModes(), [`--commit ${ok("rev-parse", "dev/build")}`]);
 });
 
 test("pre-push refuses to delete dev/build and to rewrite its history", (t) => {
@@ -249,21 +284,133 @@ test("post-merge is quiet for a docs-only fast-forward and on a lane branch", (t
   assert.doesNotMatch(output(git("merge", "--ff-only", "code")), /LANDING-RECEIPT/);
 });
 
-// --- pre-commit ---
+// --- the hooks with the real runner ---
 test("pre-commit runs the staged checks for a lane commit in a worktree", (t) => {
-  const tree = hookTree(t);
-  const { repo, ok } = repoWithRemote(t);
-  const wt = path.join(path.dirname(repo), "wt");
-  ok("worktree", "add", "-q", "-b", "lane", wt);
-  ok("config", "core.hooksPath", tree.hooks);
+  const { wt, inWt } = armedRepo(t);
   fs.mkdirSync(path.join(wt, "functions/src"), { recursive: true });
   fs.writeFileSync(path.join(wt, "functions/src/a.js"), "module.exports = 1;\n");
-  const inWt = (...args) => spawnSync("git", args, { cwd: wt, encoding: "utf8", env });
   inWt("add", "-A");
-  const committed = inWt("commit", "-q", "-m", "feat(functions): a");
+  const committed = inWt("commit", "-m", "feat(functions): a");
   assert.equal(committed.status, 0, output(committed));
-  assert.deepEqual(tree.ranModes(), ["--staged"]);
+  assert.match(output(committed), /run-checks: 2 checks passed \(--staged on the staged content\)/);
+  assert.match(output(committed), /run-checks: 1 checks passed \(--commit-msg on the staged content\)/);
   const refused = inWt("commit", "-q", "--allow-empty", "-m", "Added a thing");
   assert.notEqual(refused.status, 0);
   assert.match(output(refused), /COMMIT-MSG/);
+});
+
+// Review probe A-commit (2026-11-21, head 353ccee8): a real "git commit" of a bad staged file over a clean working
+// copy printed "8 checks passed" and went in, and the push of that commit passed too (probe D3).
+test("git commit refuses forbidden text that is staged over a clean file on disk, and leaves the index and the file alone", (t) => {
+  const { wt, inWt } = armedRepo(t);
+  const head = inWt("rev-parse", "HEAD").stdout;
+  fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
+  inWt("add", "data/a.txt");
+  fs.writeFileSync(path.join(wt, "data/a.txt"), "clean\n");
+  const refused = inWt("commit", "-m", "feat: a");
+  assert.notEqual(refused.status, 0, output(refused));
+  assert.match(output(refused), /DEMO: forbidden text at data\/a\.txt:1\. Fix: remove it\./);
+  assert.doesNotMatch(output(refused), /parentodo-checks\./);
+  assert.equal(inWt("rev-parse", "HEAD").stdout, head);
+  assert.equal(inWt("show", ":data/a.txt").stdout, "FORBIDDEN\n");
+  assert.equal(fs.readFileSync(path.join(wt, "data/a.txt"), "utf8"), "clean\n");
+  assert.equal(inWt("worktree", "list").stdout.trim().split("\n").length, 2, "no temporary worktree is left");
+});
+
+test("git commit takes clean staged content although the file on disk has forbidden text, and keeps that edit", (t) => {
+  const { wt, inWt } = armedRepo(t);
+  fs.writeFileSync(path.join(wt, "data/a.txt"), "clean, second version\n");
+  inWt("add", "data/a.txt");
+  fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
+  const committed = inWt("commit", "-m", "feat: a");
+  assert.equal(committed.status, 0, output(committed));
+  assert.equal(inWt("show", "HEAD:data/a.txt").stdout, "clean, second version\n");
+  assert.equal(inWt("status", "--porcelain").stdout, " M data/a.txt\n");
+});
+
+test("git commit -a and git commit <path> are checked on the content they are about to commit", (t) => {
+  const { wt, inWt } = armedRepo(t);
+  const head = inWt("rev-parse", "HEAD").stdout;
+  fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
+  for (const args of [["-a"], ["data/a.txt"]]) {
+    const refused = inWt("commit", ...args, "-m", "feat: a");
+    assert.notEqual(refused.status, 0, output(refused));
+    assert.match(output(refused), /DEMO: forbidden text at data\/a\.txt:1/);
+  }
+  assert.equal(inWt("rev-parse", "HEAD").stdout, head);
+});
+
+test("git push checks the branch it pushes: a bad branch that is not checked out is refused, and an edit on disk does not block a clean branch", (t) => {
+  const { wt, inWt, git } = armedRepo(t);
+  inWt("checkout", "-q", "-b", "bad");
+  fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
+  assert.equal(inWt("-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", "feat: bad").status, 0);
+  inWt("checkout", "-q", "lane");
+  const refused = inWt("push", "origin", "bad");
+  assert.notEqual(refused.status, 0, output(refused));
+  assert.match(output(refused), /pre-push: checking refs\/heads\/bad at [0-9a-f]{12}/);
+  assert.match(output(refused), /DEMO: forbidden text at data\/a\.txt:1/);
+  assert.notEqual(git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/bad").status, 0, "the remote did not take the branch");
+
+  fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
+  const pushed = inWt("push", "origin", "lane");
+  assert.equal(pushed.status, 0, output(pushed));
+  assert.match(output(pushed), /run-checks: 2 checks passed \(--commit on commit [0-9a-f]{12}\)/);
+});
+
+test("each hook refuses with a fix when run-checks.sh is missing", (t) => {
+  const { wt, inWt } = armedRepo(t);
+  fs.rmSync(path.join(wt, "scripts/verify/run-checks.sh"));
+  fs.writeFileSync(path.join(wt, "data/b.txt"), "clean\n");
+  inWt("add", "data/b.txt");
+  const commit = inWt("commit", "-m", "feat: b");
+  assert.notEqual(commit.status, 0);
+  assert.match(output(commit), /HOOKS: scripts\/verify\/run-checks\.sh is missing or not executable, so this commit cannot be checked.*Fix: git checkout dev\/build -- scripts\/verify\/run-checks\.sh/);
+  const push = inWt("push", "origin", "lane");
+  assert.notEqual(push.status, 0);
+  assert.match(output(push), /HOOKS: .*so this push cannot be checked/);
+  fs.writeFileSync(path.join(wt, "msg.txt"), "feat: b\n");
+  const message = spawnSync("bash", ["scripts/build/git-hooks/commit-msg", "msg.txt"], { cwd: wt, encoding: "utf8", env });
+  assert.equal(message.status, 1);
+  assert.match(output(message), /HOOKS: .*so this commit message cannot be checked/);
+});
+
+// Review probe B6: with core.hooksPath unset a bad script and a bad message were committed with exit 0, and nothing
+// armed a fresh clone before the first "make setup".
+test("the Xcode build arms the git hooks: project.yml runs install-git-hooks.sh --ensure as its first build phase, on every build", () => {
+  const yml = fs.readFileSync(path.join(scriptsRoot, "..", "parentodo-ios", "project.yml"), "utf8");
+  const phases = yml.slice(yml.indexOf("    preBuildScripts:\n"));
+  const first = phases.split(/\n      - name: /)[1];
+  assert.match(first, /^"\[Hooks\] Arm git hooks"/);
+  assert.match(first, /cd "\$\{SRCROOT\}\/\.\."\n\s+\/bin\/sh scripts\/build\/install-git-hooks\.sh --ensure\n/);
+  assert.match(first, /basedOnDependencyAnalysis: false/);
+});
+
+// Review probe B6, second half: nothing armed a fresh clone. The Xcode build phase and the SessionStart hook call this.
+test("install-git-hooks.sh --ensure arms an unarmed clone, says nothing on an armed one, and passes outside a git checkout", (t) => {
+  const { repo, git } = repoWithRemote(t);
+  fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(repo, "scripts/build/git-hooks"), { recursive: true });
+  fs.copyFileSync(path.join(scriptsRoot, "build", "install-git-hooks.sh"), path.join(repo, "scripts/build/install-git-hooks.sh"));
+  const ensure = (cwd) => spawnSync("sh", [path.join(repo, "scripts/build/install-git-hooks.sh"), "--ensure"], { cwd, encoding: "utf8", env });
+
+  git("config", "core.hooksPath", ".githooks");
+  const armed = ensure(path.join(repo, "scripts"));
+  assert.equal(armed.status, 0, output(armed));
+  assert.match(armed.stdout, /note: \[HOOKS\] armed the git hooks of this clone \(core\.hooksPath=scripts\/build\/git-hooks\)\./);
+  assert.equal(git("config", "core.hooksPath").stdout.trim(), "scripts/build/git-hooks");
+
+  const again = ensure(repo);
+  assert.equal(again.status, 0);
+  assert.equal(output(again), "");
+
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-no-git-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const exported = ensure(outside);
+  assert.equal(exported.status, 0);
+  assert.equal(output(exported), "");
+
+  fs.rmSync(path.join(repo, "scripts/build/git-hooks/pre-push"));
+  const broken = ensure(repo);
+  assert.equal(broken.status, 1);
+  assert.match(output(broken), /\[HOOKS\] scripts\/build\/git-hooks\/pre-push is missing or not executable|error: \[HOOKS\] the git hooks of this clone could not be armed/);
 });
