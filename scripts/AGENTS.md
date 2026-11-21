@@ -24,17 +24,18 @@
 ## 리뷰 영수증 (`review/review-receipt.sh`)
 
 - 독립: `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`. `<id>`는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>`이고 자유 문자열은 거부된다. 리뷰어와 저자는 달라야 하고, 에이전트 세션은 `human:` 리뷰를 기록할 수 없다. 리뷰 보고서에는 리뷰어 id와 head SHA가 적혀 있어야 한다. `--range` 값은 `review-receipt.sh range`가 고정 SHA로 출력한다.
-- 리뷰어가 **다른 Claude Code 세션**일 때의 예. 세션 id는 각 세션에서 `echo "$CLAUDE_CODE_SESSION_ID"`로 본다(저자는 자기 id를 리뷰어에게 알려 준다). 같은 세션의 서브에이전트가 리뷰하면 Agent 도구 결과의 agentId를 쓴다. 리뷰어는 보고서 첫머리에 아래 세 줄을 적고, 레인 worktree에서 기록한다:
+- 리뷰어가 **다른 Claude Code 세션**일 때의 예. 세션 id는 각 세션에서 `echo "$CLAUDE_CODE_SESSION_ID"`로 본다(저자는 자기 id를 리뷰어에게 알려 준다). 같은 세션의 서브에이전트가 리뷰하면 Agent 도구 결과의 agentId를 쓴다. 리뷰어는 보고서 첫머리에 아래 네 줄을 적고, 레인 worktree에서 기록한다:
   ```
   Reviewed head: <레인 head의 40자 SHA>
   Reviewer: agent:claude:<리뷰어 세션 id>
   Unproven: none
+  Out of scope: none
   ```
   ```
   R=$(scripts/review-receipt.sh range)
   scripts/review-receipt.sh record --range "$R" --reviewer agent:claude:<리뷰어 세션 id> --author agent:claude:<저자 세션 id> --verdict APPROVE --report <리뷰 보고서 경로> --evidence <레인 보고서 경로>
   ```
-- 기록 시점에 worktree가 깨끗해야 한다(미커밋·untracked 파일이 있으면 거부). APPROVE 보고서에 "Unproven" 항목이 남아 있거나 판정 줄이 템플릿 그대로면 거부된다.
+- 기록 시점에 worktree가 깨끗해야 한다(미커밋·untracked 파일이 있으면 거부). APPROVE 보고서에 "Unproven" 항목이 남아 있거나 판정 줄이 템플릿 그대로면 거부된다. 이 변경 밖이거나 신뢰에 필요 없는 항목은 `Out of scope:` 아래에 `- <항목> — <이유>` 한 줄로 적으며, 이유가 있으면 APPROVE를 막지 않고 이유가 없으면 거부된다.
 - self: 같은 인자에 `--self`, `--reviewer`는 레인 이름, `--report`는 레인 보고서. 적격하지 않은 범위는 기록 시점에 문제 경로와 함께 거부된다. 같은 head에 독립 REQUEST_CHANGES가 있으면 self APPROVE로 우회할 수 없다.
 - **순서**: `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD`. 영수증 base는 레인 head의 조상이어야 한다. 병합 전에 기록하면 훅이 거부한다.
 - Docs Bot 커밋 pull: `record --self --allow-non-head --range <merge-base>..<bot head> --reviewer <lane> --report <레인 보고서>` 뒤 머지한다.

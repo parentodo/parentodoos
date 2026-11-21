@@ -121,6 +121,93 @@ test("an empty unproven list, and the word in running text, do not block an APPR
   }
 });
 
+// The last six hooks reviews approved with zero blockers but listed items outside the change under "Unproven", so the gate
+// never converged. This is ~/reviews/hooks-r6.md on Jasons-Mac-Pro.local (review of 92778398's parent round) with those items
+// moved to "Out of scope" with a reason each, as the owner decided on 2026-11-21.
+const R6_OUT_OF_SCOPE = [
+  "Unproven: none",
+  "",
+  "Out of scope:",
+  "- The live Claude Code SessionStart notice on exit 2 — it needs a new interactive session; the docs quote is the evidence.",
+  "- Real mikefarah yq: it is not installed on this machine, and the ruby/node fallback path was run instead.",
+  "- The ParentodoDev scheme build -- the arm phase is the same script in both schemes, and the Parentodo scheme was built.",
+  "",
+  "Verdict: APPROVE",
+  "",
+].join("\n");
+
+test("an APPROVE with an empty Unproven list and reasoned Out of scope items passes", (t) => {
+  for (const text of [
+    R6_OUT_OF_SCOPE,
+    "Unproven: none\nOut of scope: the Duo UI run — the release gate runs it once\n",
+    "**Unproven:** none\n\n## Out of scope\n\n- none\n",
+    "Unproven:\n- none\n\nOut of scope:\n- the Duo UI run because the release gate runs it\n- device install — not in this change\n",
+    "Out of scope: 없음\nOut of scope items were not read for this verdict.\n",
+    "Out of scope:\n- the Duo UI run — the release gate runs it\n",
+  ]) {
+    const { repo, range, head, report } = lane(t);
+    stampReport(repo, head);
+    fs.appendFileSync(report, text);
+    const result = recordAs(repo, range);
+    assert.equal(result.status, 0, `${text}: ${result.stderr}`);
+  }
+});
+
+test("a non-empty Unproven list still blocks an APPROVE next to an Out of scope list, and the fix names Out of scope", (t) => {
+  for (const text of [
+    "Unproven: the pull path was not run\nOut of scope:\n- the Duo UI run — the release gate runs it\n",
+    "Out of scope:\n- the Duo UI run — the release gate runs it\n\nUnproven:\n- the pull path was not run\n",
+  ]) {
+    const { repo, range, head, report } = lane(t);
+    stampReport(repo, head);
+    fs.appendFileSync(report, text);
+    refused(recordAs(repo, range), /REPORT-UNPROVEN: .*\(.*pull path.*\) at .*report\.md:\d+\. Fix: prove that item.*"Out of scope:".*"- <item> — <reason>"/, repo);
+  }
+});
+
+// ~/reviews/hooks-r7.md on Jasons-Mac-Pro.local: at b453a46d a bullet that started with "out of scope" switched an open
+// Unproven list to Out of scope, so the real Unproven items after it passed as reasoned items.
+test("a bullet never opens an Out of scope list, so an Unproven item stays unproven", (t) => {
+  for (const [text, item] of [
+    ["Unproven:\n- Out-of-scope paths were not checked\n- the pull path was not run: needs network\n\nVerdict: APPROVE\n", "Out-of-scope paths"],
+    ["Unproven:\n- out of scope stuff\n", "out of scope stuff"],
+    ["Unproven:\n- none\n- Out of scope: the Duo UI run — the release gate runs it\n", "Duo UI run"],
+    ["Out of scope:\n- the Duo UI run — the release gate runs it\n- Unproven: x\n", "Unproven: x"],
+  ]) {
+    const { repo, range, head, report } = lane(t);
+    stampReport(repo, head);
+    fs.appendFileSync(report, text);
+    const result = recordAs(repo, range);
+    refused(result, /REPORT-UNPROVEN: .* at .*report\.md:\d+\. Fix: prove that item/, repo);
+    assert.match(result.stderr, new RegExp(item));
+  }
+});
+
+test("an Out of scope item with no reason blocks an APPROVE and the fix shows the form to write", (t) => {
+  for (const [text, item] of [
+    ["Unproven: none\nOut of scope:\n- real yq binary\n", "real yq binary"],
+    ["Out of scope: the UI tests\n", "the UI tests"],
+    ["## Out of scope\n\n1. the Duo UI run —\n", "Duo UI run"],
+    ["Out of scope:\n- the Duo UI run — the release gate runs it\n- device install\n", "device install"],
+    ["Out of scope:\n- yq --version output\n", "yq --version output"],
+  ]) {
+    const { repo, range, head, report } = lane(t);
+    stampReport(repo, head);
+    fs.appendFileSync(report, text);
+    const result = recordAs(repo, range);
+    refused(result, /REPORT-OUT-OF-SCOPE: an "Out of scope" item gives no reason \(.*\) at .*report\.md:\d+\. Fix: write the reason on the same line, as "- <item> — <reason>"/, repo);
+    assert.match(result.stderr, new RegExp(item));
+  }
+});
+
+test("REQUEST_CHANGES may list Out of scope items without a reason", (t) => {
+  const { repo, range, head, report } = lane(t);
+  stampReport(repo, head);
+  fs.appendFileSync(report, "Out of scope:\n- real yq binary\n");
+  const result = recordAs(repo, range, { verdict: "REQUEST_CHANGES", evidence: false });
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test("REQUEST_CHANGES may list unproven items and needs no lane report", (t) => {
   const { repo, range, head, report } = lane(t);
   stampReport(repo, head);
