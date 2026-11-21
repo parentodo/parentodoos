@@ -11,8 +11,9 @@ swift test -c release --package-path ArchitectureRules 2>&1 | tail -4
 [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
 
 # swift test does not relink the CLI, so a checker older than its rules could run here. The CLI gets
-# its own scratch path (shared with checks.d/11-architecture.sh) so the two builds do not undo each other.
-scratch="$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-arch-build"
+# its own scratch path under the build volume, apart from swift test's .build and from
+# checks.d/11-architecture.sh, so no build undoes another.
+scratch="$("$SCRIPT_DIR/../build/build-paths.sh" derived-data-root)/architecture-check/verify-arch-build"
 if swift build -c release --package-path ArchitectureRules --scratch-path "$scratch" --product architecture-check 2>&1 | tail -2 && [ "${PIPESTATUS[0]}" -eq 0 ]; then
   "$scratch/release/architecture-check" Parentodo/Sources || status=1
 else
