@@ -212,3 +212,86 @@ test("gcloud reads its command words, not the values of a log filter (review r1 
     assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
   }
 });
+
+test("reads the command after shell keywords if, then, do, else, elif, while and ! (review r2 finding 2)", () => {
+  for (const command of [
+    "if [ -n \"$X\" ]; then firebase deploy --only hosting; fi",
+    "for i in 1; do firebase deploy; done",
+    "while true; do firebase deploy; done",
+    "until false; do firebase deploy; done",
+    "if [ -f x ]; then echo; else firebase deploy; fi",
+    "if false; then :; elif firebase deploy; then :; fi",
+    "! firebase deploy",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+  assert.equal(idOf("if [ -f x ]; then xcodebuild build; fi"), "RAW-XCODEBUILD");
+  assert.equal(idOf("if [ -f x ]; then echo ok; fi"), "allowed");
+  assert.equal(idOf("for f in *.md; do grep -n firebase \"$f\"; done"), "allowed");
+});
+
+test("reads the fastlane lane after the platform word, as in parentodo-ios/fastlane/Fastfile (review r2 finding 2)", () => {
+  assert.equal(idOf("fastlane ios dev"), "DEPLOY-USE-WRAPPER");
+  assert.equal(idOf("cd parentodo-ios && bundle exec fastlane ios dev skip_tests:true"), "DEPLOY-USE-WRAPPER");
+  assert.equal(idOf("fastlane ios release"), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf("fastlane ios test"), "allowed");
+});
+
+test("maps package runners to the binary they run (review r2 finding 2)", () => {
+  for (const command of [
+    "npm exec firebase deploy",
+    "npm exec -- firebase deploy",
+    "npm x firebase-tools deploy",
+    "yarn firebase deploy",
+    "yarn dlx firebase-tools deploy",
+    "pnpm dlx firebase-tools@latest deploy",
+    "pnpm exec firebase deploy",
+    "bunx firebase-tools deploy",
+    "bun x firebase-tools deploy",
+    "node node_modules/.bin/firebase deploy",
+    "./node_modules/.bin/firebase deploy",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+  for (const command of ["yarn install", "yarn", "yarn test", "npm install", "npm exec eslint .", "pnpm install", "npm run lint"]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+test("unwraps hc exec|run and ssh to the command they run elsewhere (review r2 finding 2)", () => {
+  for (const command of [
+    "hc run --on opti firebase deploy",
+    "hc exec --on opti firebase deploy",
+    "hc exec --on opti --cwd ~/p --env A=1 --timeout 60 -- firebase deploy",
+    "hc run --name w1 --bg --on imac 'firebase deploy --only hosting'",
+    "ssh opti 'firebase deploy'",
+    "ssh -p 22 -i ~/.ssh/k opti firebase deploy --only hosting",
+    "ssh -t opti 'cd ~/p && firebase deploy'",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+  assert.equal(idOf("ssh imac 'cd ~/p && xcodebuild test -scheme Parentodo'"), "RAW-XCODEBUILD");
+  for (const command of ["ssh opti ls", "ssh opti", "hc run reviewer \"review src/x.rs\"", "hc exec --on opti git status"]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+test("skips the values of wrapper flags: timeout -s, env -u and -S, xcrun --sdk, node -r (review r2 finding 2)", () => {
+  for (const command of [
+    "timeout -s KILL 10 firebase deploy",
+    "timeout --signal KILL -k 5 10 firebase deploy",
+    "env -u FOO firebase deploy",
+    "env -S \"firebase deploy\"",
+    "env -S'firebase deploy'",
+    "sudo -u ci firebase deploy",
+    "node -r ./x scripts/migrate-x.js --apply",
+    "node --require ./x scripts/tools/delete-activity-collection.js --apply",
+  ]) {
+    assert.equal(idOf(command), "DEPLOY-HUMAN-ONLY", command);
+  }
+  assert.equal(idOf("xcrun --sdk iphoneos xcodebuild build"), "RAW-XCODEBUILD");
+  assert.equal(idOf("caffeinate -t 600 xcodebuild build"), "RAW-XCODEBUILD");
+  for (const command of ["timeout -s KILL 10 ls", "env -u FOO ls", "xcrun -f xcodebuild", "xcrun --sdk iphoneos --show-sdk-path", "node -e \"console.log(1)\"", "node --test scripts/tools/delete-activity-collection.test.js"]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
