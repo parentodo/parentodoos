@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# 1. dev/build, main and prod/build on the remote take only landings that carry an APPROVE review receipt
+#    (check-review-receipts.sh on the pushed range). A fast-forward merge skips pre-merge-commit, so this is the
+#    gate that sees it. A delete or a history rewrite of those branches is refused.
+# 2. Every check in scripts/verify/checks.d on the whole checked-out tree.
+# Install once per clone: scripts/install-git-hooks.sh
+set -euo pipefail
+hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+remote="${1:-origin}"
+checker="$hooks_dir/../../review/check-review-receipts.sh"
+
+refuse() {
+  printf '%s\n' "$@" >&2
+  exit 1
+}
+
+pushes=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "$remote_ref" ] || continue
+  branch=""
+  case "$remote_ref" in refs/heads/dev/build|refs/heads/main|refs/heads/prod/build) branch="${remote_ref#refs/heads/}" ;; esac
+  if [[ "$local_sha" =~ ^0+$ ]]; then
+    [ -z "$branch" ] || refuse "PUSH-PROTECTED: this push deletes $branch on $remote, and every lane builds on that branch, at $remote_ref." \
+      "Fix: do not delete it. To remove your own branch run: git push $remote --delete <type>/<name>"
+    continue
+  fi
+  pushes=$((pushes + 1))
+  [ -n "$branch" ] || continue
+
+  base="$remote_sha"
+  if [[ "$remote_sha" =~ ^0+$ ]]; then
+    base=""
+    for known in dev/build main prod/build; do
+      base="$(git merge-base "$local_sha" "refs/remotes/$remote/$known" 2>/dev/null || true)"
+      [ -z "$base" ] || break
+    done
+  fi
+  if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+    refuse "PUSH-PROTECTED: this clone does not have the commit that $branch points to on $remote, so the pushed range cannot be checked, at $remote_ref." \
+      "Fix: git fetch $remote, merge $remote/$branch into your work, then push again."
+  fi
+  if ! git merge-base --is-ancestor "$base" "$local_sha"; then
+    refuse "PUSH-PROTECTED: this push rewrites the history of $branch on $remote (the remote commit ${base:0:12} is not part of what you push), at $remote_ref." \
+      "Fix: git fetch $remote && git merge $remote/$branch, then push again. Never force-push $branch."
+  fi
+  if ! bash "$checker" "$base..$local_sha"; then
+    refuse "PUSH-RECEIPT: the changes listed above go to $branch without an APPROVE review receipt, and only reviewed work lands there, at $remote_ref." \
+      "Fix: push your own branch and ask for a review: git push -u $remote HEAD:refs/heads/<type>/<name> && gh pr create --base dev/build" \
+      "If a reviewer already approved this work, record the receipt (scripts/review-receipt.sh record ...) and push again." \
+      "Receipts recorded in another clone: set PARENTODO_REVIEW_RECEIPTS_DIR to that clone's <git-common-dir>/parentodo-review-receipts."
+  fi
+done
+
+[ "$pushes" -gt 0 ] || exit 0
+exec "$hooks_dir/../../verify/run-checks.sh" --all
