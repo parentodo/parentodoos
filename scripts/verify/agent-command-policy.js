@@ -17,7 +17,26 @@ const WRAPPER_PROGRAMS = new Set([
   "sudo", "env", "time", "nohup", "exec", "command", "nice", "caffeinate",
   "xcrun", "buildslot", "simpool", "simlock", "timeout", "gtimeout", "stdbuf",
 ]);
+// Value flags of each wrapper, so "timeout -s KILL 10 x" runs x, not KILL.
+const WRAPPER_VALUE_FLAGS = {
+  sudo: new Set(["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-U", "-T", "--user", "--group", "--host", "--prompt", "--chdir"]),
+  env: new Set(["-u", "--unset", "-C", "--chdir", "-P"]),
+  timeout: new Set(["-s", "--signal", "-k", "--kill-after"]),
+  gtimeout: new Set(["-s", "--signal", "-k", "--kill-after"]),
+  nice: new Set(["-n", "--adjustment"]),
+  caffeinate: new Set(["-t", "-w"]),
+  xcrun: new Set(["--sdk", "-sdk", "--toolchain", "-toolchain"]),
+  stdbuf: new Set(["-i", "-o", "-e", "--input", "--output", "--error"]),
+  time: new Set(["-f", "-o", "--format", "--output"]),
+};
+// Shell words that put a command after them: "then firebase deploy" runs firebase.
+const COMMAND_KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!"]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
+const HC_VALUE_FLAGS = new Set(["--on", "--name", "--cwd", "--env", "--label", "--parent", "--timeout"]);
+const SSH_VALUE_FLAGS = new Set(["-B", "-b", "-c", "-D", "-E", "-e", "-F", "-I", "-i", "-J", "-L", "-l", "-m", "-O", "-o", "-p", "-Q", "-R", "-S", "-W", "-w"]);
+const NODE_VALUE_FLAGS = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title"]);
+const PACKAGE_MANAGER_VALUE_FLAGS = new Set(["--prefix", "-w", "--workspace", "--cwd", "-C", "--dir", "--filter", "-F"]);
+const FASTLANE_PLATFORMS = new Set(["ios", "android", "mac"]);
 const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
@@ -109,21 +128,30 @@ function firstPositional(args, valueFlags) {
   return i;
 }
 
-// Drops env assignments and wrapper programs (sudo, env, caffeinate -i, buildslot, ...),
+const NOTHING = { program: "", args: [], inner: [] };
+const script = (text) => ({ program: "", args: [], inner: [text] });
+
+// Drops env assignments, shell keywords and wrapper programs (sudo, env, caffeinate -i, buildslot, ...),
 // so the program that really runs comes first. Returns { program, args, inner } where
-// inner holds a script string passed to sh -c or hc exec.
+// inner holds a script string passed to sh -c, env -S, eval, ssh or hc.
 function unwrap(tokens) {
   let rest = tokens.slice();
   for (;;) {
-    while (rest.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0])) rest.shift();
-    if (!rest.length) return { program: "", args: [], inner: [] };
+    while (rest.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) rest.shift();
+    if (!rest.length) return NOTHING;
     const name = basename(rest[0]);
     if (WRAPPER_PROGRAMS.has(name)) {
       rest.shift();
+      const values = WRAPPER_VALUE_FLAGS[name] || new Set();
       while (rest.length && rest[0].startsWith("-")) {
         const flag = rest.shift();
-        if ((name === "timeout" || name === "gtimeout" || name === "nice") && rest.length && /^\d/.test(rest[0])) rest.shift();
-        if (name === "sudo" && (flag === "-u" || flag === "-g") && rest.length) rest.shift();
+        if (flag === "--") break;
+        if (name === "env" && /^(-S|--split-string)(=|$)|^-S./.test(flag)) {
+          const inline = flag.replace(/^(-S|--split-string)=?/, "");
+          return script([inline || rest.shift() || "", ...rest].join(" "));
+        }
+        if (name === "xcrun" && /^(-f|-find|--find)$/.test(flag)) return NOTHING;
+        if (values.has(flag) && rest.length) rest.shift();
       }
       if ((name === "timeout" || name === "gtimeout") && rest.length && /^\d/.test(rest[0])) rest.shift();
       continue;
@@ -136,12 +164,23 @@ function unwrap(tokens) {
       if (rest[at] === "--") at++;
       if (at < rest.length) { rest = rest.slice(at); continue; }
     }
-    if (name === "eval") return { program: "", args: [], inner: [rest.slice(1).join(" ")] };
+    if (name === "eval") return script(rest.slice(1).join(" "));
+    // ssh joins the words after the host and hands them to the remote shell.
+    if (name === "ssh") {
+      let at = 1;
+      while (at < rest.length && rest[at].startsWith("-")) at += SSH_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
+      return rest.length > at + 1 ? script(rest.slice(at + 1).join(" ")) : NOTHING;
+    }
+    // hc exec|run [options] [--] <argv>: argv runs as given, here or on another machine.
     if (name === "hc" && (rest[1] === "exec" || rest[1] === "run")) {
-      const shellAt = rest.findIndex((t, i) => i > 1 && SHELLS.has(basename(t)));
-      if (shellAt !== -1) { rest = rest.slice(shellAt); continue; }
-      const dash = rest.indexOf("--");
-      if (dash !== -1) { rest = rest.slice(dash + 1); continue; }
+      let at = 2;
+      while (at < rest.length && rest[at].startsWith("-") && rest[at] !== "--") at += HC_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
+      if (rest[at] === "--") at++;
+      const argv = rest.slice(at);
+      if (!argv.length) return NOTHING;
+      if (argv.length === 1 && /\s/.test(argv[0])) return script(argv[0]);
+      rest = argv;
+      continue;
     }
     return { program: name, args: rest.slice(1), inner: [] };
   }
@@ -192,7 +231,8 @@ function checkFirebase(args, command, pipedInto) {
 }
 
 function checkFastlane(args, command) {
-  const lane = args.find((a) => !a.startsWith("-") && !a.includes(":")) || "";
+  const words = args.filter((a) => !a.startsWith("-") && !a.includes(":"));
+  const lane = (FASTLANE_PLATFORMS.has(words[0]) ? words[1] : words[0]) || "";
   if (lane === "release" || /^prod/.test(lane) || args.includes("release")) {
     return refusal("DEPLOY-HUMAN-ONLY", "'fastlane " + lane + "' publishes the production app", HUMAN_FIX(command));
   }
@@ -255,6 +295,18 @@ function checkScript(name, args, command) {
   return null;
 }
 
+// npx, bunx, npm exec, yarn dlx, pnpm dlx|exec: run the package's binary, firebase-tools@latest as firebase-tools.
+function runPackage(args, pipedInto, depth) {
+  const call = args.findIndex((a) => a === "-c" || a === "--call");
+  if (call !== -1) {
+    const verdict = evaluate(args[call + 1] || "", depth + 1);
+    return verdict.allowed ? null : verdict;
+  }
+  const rest = args.slice(firstPositional(args, NPX_VALUE_FLAGS));
+  if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
+  return evaluateTokens(rest, pipedInto, depth);
+}
+
 function evaluateTokens(tokens, pipedInto, depth) {
   const { program, args, inner } = unwrap(tokens);
   for (const script of inner) {
@@ -274,12 +326,19 @@ function evaluateTokens(tokens, pipedInto, depth) {
       return checkFastlane(args, command);
     case "bundle":
       return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth) : null;
-    case "npx": {
-      const call = args.findIndex((a) => a === "-c" || a === "--call");
-      if (call !== -1) return evaluate(args[call + 1] || "", depth + 1).allowed ? null : evaluate(args[call + 1], depth + 1);
-      const rest = args.slice(firstPositional(args, NPX_VALUE_FLAGS));
-      if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
-      return evaluateTokens(rest, pipedInto, depth);
+    case "npx":
+    case "bunx":
+      return runPackage(args, pipedInto, depth);
+    case "npm":
+    case "bun": {
+      const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
+      return args[at] === "exec" || args[at] === "x" ? runPackage(args.slice(at + 1), pipedInto, depth) : null;
+    }
+    case "yarn":
+    case "pnpm": {
+      // Both run a package binary for "yarn firebase", "pnpm dlx firebase-tools", exec and run.
+      const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
+      return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth);
     }
     case "git":
       return checkGit(args, command);
@@ -287,8 +346,9 @@ function evaluateTokens(tokens, pipedInto, depth) {
     case "gsutil":
       return checkGcloud(program, args, command);
     case "node": {
-      const at = args.findIndex((a) => !a.startsWith("-"));
-      return at === -1 ? null : checkScript(basename(args[at]), args.slice(at + 1), command);
+      if (args.some((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a))) return null;
+      const rest = args.slice(firstPositional(args, NODE_VALUE_FLAGS));
+      return rest.length ? evaluateTokens(rest, pipedInto, depth) : null;
     }
     default:
       return checkScript(program, args, command);
