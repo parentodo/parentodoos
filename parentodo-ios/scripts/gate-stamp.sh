@@ -10,6 +10,11 @@
 # A listed path that does not exist aborts instead of being skipped: a stamp that
 # ignored a missing input would freeze the gate for good.
 # Stamps live in $DERIVED_FILE_DIR, so a fresh DerivedData runs every gate once.
+#
+# Why the phases set basedOnDependencyAnalysis: false: a directory listed in inputFiles keeps its
+# mtime when a file inside it changes, so Xcode's dependency analysis would skip the phase. The
+# [Lint] SwiftLint and [Arch] Detect Test-Only Symbols phases therefore run every build, and this
+# script decides freshness.
 
 set -euo pipefail
 
