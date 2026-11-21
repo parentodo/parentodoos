@@ -365,3 +365,21 @@ test("judges code edited inside a pull-only merge commit on a docs-only lane (re
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   assert.deepEqual(checkPush(repo, env), []);
 });
+
+// A "merge dev/build into lane" that keeps the lane's older copy of a file ("git merge -s ours", "checkout --ours")
+// reverts remote code; the older copy matches a dev/build the lane pulled before, which proves nothing.
+test("judges a pull merge that reverts remote code to an older dev/build copy (review r3 finding 3)", () => {
+  const repo = repoWithLane(["docs/plans/x.md"]);
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge dev/build into lane", "dev/build");
+  git(repo, "checkout", "-q", "dev/build");
+  put(repo, "functions/src/index.js", "remote change\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "remote logic, already gated");
+  git(repo, "push", "-q", "--no-verify", "origin", "dev/build");
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "merge", "-q", "--no-verify", "-s", "ours", "-m", "Merge dev/build into lane", "dev/build");
+  const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
+  const [violation] = checkPush(repo, env);
+  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js\)/);
+});
