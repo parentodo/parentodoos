@@ -33,13 +33,20 @@ function listSkills(root) {
   return fs.readdirSync(dir).filter((n) => n.startsWith("formal-") && fs.statSync(path.join(dir, n)).isDirectory());
 }
 
-function driftCommits(root, sync, files) {
+// A commit that changed a covered file AND moved the sync line of that skill's coverage.txt is a re-sync, not drift:
+// it attests that the model was re-run for that change. The sync sha cannot name the commit that holds it.
+function driftCommits(root, sync, files, coverageRel) {
   try {
     git(["cat-file", "-e", `${sync}^{commit}`], root);
   } catch {
     return null;
   }
-  return git(["log", "--format=%h %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
+  const lines = git(["log", "--format=%h %s", `${sync}..HEAD`, "--", ...files], root).split("\n").filter(Boolean);
+  if (!coverageRel) return lines;
+  const resynced = new Set(
+    git(["log", "--format=%h", "-G^sync ", `${sync}..HEAD`, "--", coverageRel], root).split("\n").filter(Boolean),
+  );
+  return lines.filter((l) => !resynced.has(l.split(" ")[0]));
 }
 
 function checkAll(root) {
@@ -63,7 +70,7 @@ function checkAll(root) {
     for (const f of missing) {
       problems.push(`FORMAL_SYNC: ${skill} covers ${f}, which no longer exists at ${loc}. Fix: the file moved or was deleted; update coverage.txt after running /maintain-formal-verification-skill`);
     }
-    const drift = driftCommits(root, sync, files.filter((f) => !missing.includes(f)));
+    const drift = driftCommits(root, sync, files.filter((f) => !missing.includes(f)), loc);
     if (drift === null) {
       problems.push(`FORMAL_SYNC: ${skill} sync commit ${sync} is not in this clone at ${loc}. Fix: fetch full history (git fetch --unshallow), or re-sync the model and set a commit that exists`);
       continue;
@@ -99,9 +106,10 @@ function checkStaged(root, staged) {
     if (!fs.existsSync(covPath)) continue;
     const { files } = parseCoverage(fs.readFileSync(covPath, "utf8"));
     const touched = files.filter((f) => stagedSet.has(f));
-    if (touched.length && !stagedSet.has(loc)) {
+    const syncMoved = stagedSet.has(loc) && /^[-+]sync /m.test(git(["diff", "--cached", "-U0", "--", loc], root));
+    if (touched.length && !syncMoved) {
       problems.push(
-        `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged) at ${loc}:1. ${FIX}, and stage coverage.txt with this change`,
+        `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged) at ${loc}:1. ${FIX}, and stage coverage.txt with this change, its sync line moved to the parent commit`,
       );
     }
   }
