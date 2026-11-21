@@ -33,7 +33,7 @@ const ALLOW = [
   { re: /FromTemplate\b/, reason: "DateFormatter.setLocalizedDateFormatFromTemplate is Apple's API name" },
   { re: /--assignee|"assignees?"\s*:|\bgh\b.*assignee|assignee.*\bgh\b/, reason: "GitHub's own assignee field and flag" },
   { file: /^parentodo-ios\/Parentodo\/Sources\/ViewModels\/NewEditViewModel\.swift$/, re: /template/, reason: "DateFormatter date-format template parameter, not a Guide" },
-  { re: /targetTemplates/, reason: "XcodeGen's own project.yml key" },
+  { file: /^scripts\/verify\/hook-checks\.test\.js$/, re: /\btargetTemplates\b/, reason: "XcodeGen's targetTemplates key, written into the project.yml fixtures of this test" },
   { file: /^scripts\/review\/(lib\/report-rules\.sh|review-receipt-identity\.test\.js)$/, re: /template placeholder/, reason: "a review report that still holds the unfilled report form; the word is about the report, not a Guide" },
   { file: /^parentodo-ios\/Parentodo\/Sources\/Models\/Calendar\+Gregorian\.swift$/, re: /templates/, reason: "comment about DateFormatter date-format templates" },
 ];
