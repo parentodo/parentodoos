@@ -17,7 +17,7 @@ const PAST_MISTAKE = [
 test("the assignee identifier from b710d4f4 fails with the fix named", () => {
   const hits = scan([{ rel: SORT, text: PAST_MISTAKE }]);
   const problems = compare(hits, {}, { partial: false });
-  assert.equal(problems.length, 1);
+  assert.equal(problems.length, 4, "every site is reported");
   assert.match(problems[0], /^GLOSSARY: 'Assignee' is a banned domain word \(CLAUDE\.md Ubiquitous Language\) at .*SortSettingsView\.swift:\d+\./);
   assert.match(problems[0], /Fix: say Member instead/);
 });
@@ -27,6 +27,28 @@ test("template, todoSet, allSets and setId are banned; Guide is not", () => {
     { rel: "parentodo-ios/Parentodo/Sources/Models/A.swift", text: "let todoSet = 1\nlet x = allSets\nlet setId = 2\nlet myTemplate = 3\nlet guideId = 4\nlet reset = 5" },
   ]);
   assert.equal(hits.get("parentodo-ios/Parentodo/Sources/Models/A.swift").length, 4);
+});
+
+test("todo settings is not a todo set; TodoSet, todoset_admin and todo-sets are", () => {
+  const rel = "parentodo-ios/Parentodo/Sources/A.swift";
+  const ok = scan([{ rel, text: "struct TodoSettingsView {}\nlet todo_settings = 1\nlet todoSettingsSpacing = 2" }]);
+  assert.equal(ok.size, 0);
+  for (const bad of ["struct TodoSet {}", "let todoset_admin = 1", "let a = \"todo-sets\"", "let todoSetCount = 1", "let todosetselection = 1"]) {
+    assert.equal(scan([{ rel, text: bad }]).get(rel)?.length, 1, bad);
+  }
+});
+
+test("an allowed Apple name does not hide a real banned word on the same line", () => {
+  const rel = "parentodo-ios/Parentodo/Sources/Views/X.swift";
+  assert.equal(scan([{ rel, text: "Image(\"a\").renderingMode(.template)" }]).size, 0);
+  assert.equal(scan([{ rel, text: "let assignee = img.renderingMode(.template)" }]).get(rel).length, 1);
+});
+
+test("every site above the baseline is reported, not only the last", () => {
+  const rel = "parentodo-ios/Parentodo/Sources/A.swift";
+  const hits = scan([{ rel, text: "assignee\nassignee\nassignee" }]);
+  assert.equal(compare(hits, { [rel]: { count: 1, reason: "old" } }, { partial: true }).length, 2);
+  assert.equal(compare(hits, {}, { partial: true }).length, 3);
 });
 
 test("file and asset names are banned", () => {
