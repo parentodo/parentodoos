@@ -1,0 +1,73 @@
+{
+  "comment": "Ratchet for TOKEN_CONTRAST. Ratios may not drop; when one improves or passes, update or delete the entry.",
+  "contrast": {
+    "ink.body|fill.cream|light": {
+      "ratio": 4.5,
+      "reason": "Measured below 4.5:1 for small text; ink.body on fill.cream is a Figma-specified pair. Darken ink or lighten the surface, then delete this entry."
+    },
+    "ink.body|fill.tag|light": {
+      "ratio": 4.4,
+      "reason": "Measured below 4.5:1 for small text; ink.body on fill.tag is a Figma-specified pair. Darken ink or lighten the surface, then delete this entry."
+    },
+    "ink.body|surface.hero|light": {
+      "ratio": 4.19,
+      "reason": "Measured below 4.5:1 for small text; ink.body on surface.hero is a Figma-specified pair. Darken ink or lighten the surface, then delete this entry."
+    },
+    "ink.body|fill.mutedWarm|light": {
+      "ratio": 4.34,
+      "reason": "Measured below 4.5:1 for small text; ink.body on fill.mutedWarm is a Figma-specified pair. Darken ink or lighten the surface, then delete this entry."
+    },
+    "stroke.control|surface.page|light": {
+      "ratio": 1.07,
+      "reason": "Figma-specified light-mode stroke.control on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    },
+    "stroke.control|surface.page|high": {
+      "ratio": 2.68,
+      "reason": "Figma-specified light-mode stroke.control on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    },
+    "stroke.focus|surface.page|light": {
+      "ratio": 1.81,
+      "reason": "Figma-specified light-mode stroke.focus on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    },
+    "stroke.focus|surface.page|high": {
+      "ratio": 1.81,
+      "reason": "Figma-specified light-mode stroke.focus on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    },
+    "stroke.selection|surface.page|light": {
+      "ratio": 2.36,
+      "reason": "Figma-specified light-mode stroke.selection on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    },
+    "stroke.checkOff|surface.page|light": {
+      "ratio": 1.38,
+      "reason": "Figma-specified light-mode stroke.checkOff on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    },
+    "stroke.checkOff|surface.page|high": {
+      "ratio": 2.68,
+      "reason": "Figma-specified light-mode stroke.checkOff on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    },
+    "icon.primary|surface.page|light": {
+      "ratio": 1.81,
+      "reason": "Figma-specified light-mode icon.primary on the white page is below 3:1; the Increase Contrast value (high) is the accessible fallback. Designer decision needed before changing the brand color."
+    }
+  },
+  "distinct": {
+    "surface.elevated.default.color|surface.page|light": {
+      "reason": "Figma has no separate elevated/overlay surface yet: surface.elevated.default.color aliases surface.page. Cards separate by stroke and shadow instead; give it its own color when design adds one."
+    },
+    "surface.elevated.default.color|surface.page|dark": {
+      "reason": "Figma has no separate elevated/overlay surface yet: surface.elevated.default.color aliases surface.page. Cards separate by stroke and shadow instead; give it its own color when design adds one."
+    },
+    "surface.elevated.default.color|surface.page|high": {
+      "reason": "Figma has no separate elevated/overlay surface yet: surface.elevated.default.color aliases surface.page. Cards separate by stroke and shadow instead; give it its own color when design adds one."
+    },
+    "surface.overlay.default.color|surface.page|light": {
+      "reason": "Figma has no separate elevated/overlay surface yet: surface.overlay.default.color aliases surface.page. Cards separate by stroke and shadow instead; give it its own color when design adds one."
+    },
+    "surface.overlay.default.color|surface.page|dark": {
+      "reason": "Figma has no separate elevated/overlay surface yet: surface.overlay.default.color aliases surface.page. Cards separate by stroke and shadow instead; give it its own color when design adds one."
+    },
+    "surface.overlay.default.color|surface.page|high": {
+      "reason": "Figma has no separate elevated/overlay surface yet: surface.overlay.default.color aliases surface.page. Cards separate by stroke and shadow instead; give it its own color when design adds one."
+    }
+  }
+}
