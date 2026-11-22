@@ -37,8 +37,10 @@ xcodegen_first_missing_source() {
 
 # Every .swift file on disk must be in the generated Xcode project, or the build silently omits it.
 # The project is generated and ignored, so a checkout that gained a file since its last generate (a reused worktree)
-# is regenerated here; check_xcodegen_fresh regenerates only when the plist copy is stale. Without the plist copy a
-# generate would build a project that never bundles it, so that case stays a refusal that names the plist fix.
+# is regenerated here; check_xcodegen_fresh regenerates only when the plist copy is stale. A missing plist does not
+# stop the generate: project.yml lists the Resources copy as optional, so the project bundles it once the [Firebase]
+# build phase writes it (parentodo-ios/scripts/project-yml-resources.test.js), and plist_present refuses a missing
+# source plist in its own row.
 check_xcodegen_sources() {
   local root="${REPO_TOPLEVEL:-.}" pbx missing msg xcodegen="${PREFLIGHT_XCODEGEN:-xcodegen}"
   pbx="$root/$IOS_SUBDIR/Parentodo.xcodeproj/project.pbxproj"
@@ -54,11 +56,7 @@ check_xcodegen_sources() {
     return
   fi
   msg="$missing is not in the generated Xcode project. Run: cd $IOS_SUBDIR && xcodegen generate"
-  if [ ! -f "$root/$IOS_SUBDIR/$PLIST_SOURCE_NAME" ]; then
-    msg="$missing is not in the generated Xcode project, and $IOS_SUBDIR/$PLIST_SOURCE_NAME is missing. Fix: put $PLIST_SOURCE_NAME in $IOS_SUBDIR/ (copy it from the main repo's $IOS_SUBDIR/), then run preflight again; it regenerates the project"
-  elif [ ! -f "$root/$IOS_SUBDIR/$PLIST_RESOURCE_REL" ]; then
-    msg="$missing is not in the generated Xcode project, and $IOS_SUBDIR/$PLIST_RESOURCE_REL is missing. Fix: cd $IOS_SUBDIR && xcodegen generate && cp $PLIST_SOURCE_NAME $PLIST_RESOURCE_REL, and fix any error xcodegen prints"
-  elif [ "$NO_FIX" = false ] && ! command -v "$xcodegen" >/dev/null 2>&1; then
+  if [ "$NO_FIX" = false ] && ! command -v "$xcodegen" >/dev/null 2>&1; then
     msg="$missing is not in the generated Xcode project, and xcodegen is not installed. Run: brew install xcodegen && cd $IOS_SUBDIR && xcodegen generate"
   elif [ "$NO_FIX" = false ]; then
     say "fixing: xcodegen generate ($missing is not in the generated Xcode project)"
