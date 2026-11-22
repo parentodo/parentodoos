@@ -13,7 +13,7 @@ The model is the shared formal-trace contract (lane brief 2026-11-22, "Shared co
 
 Four Todos: `t1`, `t2`, `t3` are Guide Todos of one subscription, `t4` is a custom Todo. `sort_order` is t1 = 2, t2 = t3 = 1, so a shared start is ordered by `sort_order` and then by id. Three initial scenarios:
 
-- `tie`: t1..t3 share start 0, so the tie-break decides every chain scope.
+- `tie`: t1..t3 share start 0, so the tie-break decides every chain scope. t4 starts first (-1..0), so no Guide chain reaches it.
 - `spread`: a past Guide Todo and a past custom Todo, today = 2.
 - `edge`: windows that end on today, so a 1-day shift lands on the floor (accepted) or one day past it (refused).
 
@@ -22,14 +22,17 @@ Actions, every interleaving up to `MaxSteps = 4`:
 - **Complete(t, occurredOn)**: pending -> done, occurredOn null, 0 or 5.
 - **Revert(t)**: done -> pending, occurredOn cleared.
 - **ShiftSolo(t, delta, relative | pinned)**, delta in {-7, -1, 1, 7}, pending target only.
-- **ShiftChain(t, delta)**, pending Guide target only. The scope is the pending Guide Todos at or after the target in (window.start ASC, sort_order ASC, id ASC).
+- **ShiftChain(t, delta)**, pending Guide target only. The scope follows the contract text: the target and every Todo after it in (window.start ASC, sort_order ASC, id ASC), any kind and any status.
 - **Refusal**: a shift where any Todo it would move ends before today is recorded as refused (`ok: false`, `past_window`), and nothing changes.
 
 Ghost state: `pre` (the Todos before the last step), `last` (the step and whether it was accepted), `base` (the window each Todo was created with) and `lostBase` (a solo relative shift dropped a pinned intent without an anchor).
 
+### Where the code is expected to differ from the contract
+
+- The chain suffix follows the contract text, so a done Todo or a custom Todo after the target moves with the chain. Both codes keep only pending Todos of the target's subscription: Node `commitChainShift` filters `status === "pending"` candidates of one `subscription_id`, and Swift `shiftWithChain` filters `status.isActive` Todos with the target's `guideId` and `subscriptionId`. 46 of the 300 traces have such a chain step, and the replays report the difference.
+
 ### Rules beyond the contract (both codes agree, so the model follows them)
 
-- The chain suffix holds pending Guide Todos of the target's subscription only. A done Todo after the target and a custom Todo are not in it. Node: `commitChainShift` keeps `status === "pending"` candidates of one `subscription_id`. Swift: `shiftWithChain` keeps `status.isActive` Todos with the target's `guideId` and `subscriptionId`. The contract text says "every todo AFTER it", so the lead should confirm this reading.
 - A solo shift of a custom Todo always pins, in relative mode too. Node pins a single row with no `guide_id` and no `subscription_id`. Swift has `shiftCustomTodo`, which pins.
 - A solo relative shift over a pinned intent drops the pin and starts `relativeOffset(delta)` when no anchor is known. Node: `soloRelative` passes `existing = null`. Swift: `shiftSoloIntent` falls through to `.relativeOffset(offset)`. With an anchor, both re-measure the offset from the anchor baseline (the pinned bridge); the model does not cover that case.
 - Not modelled because the codes disagree, and not in any exported trace:
@@ -91,11 +94,11 @@ check.sh exit codes:
 - **Exit 1**: an invariant is violated. `/tmp/formal-date-scheduler-out/report.md` names the failing pass and carries the shortest counterexample trace.
 - **Exit 2**: the toolchain is missing. Report the check as blocked, and do not claim verification.
 
-State counts on 77aa302c: core 1,537,827 distinct (5,478,999 generated, depth 5), selection 1,667 distinct (depth 2).
+State counts against the code at 77aa302c: core 1,601,361 distinct (5,508,379 generated, depth 5), selection 1,667 distinct (depth 2).
 
 ## Proving the Check Can Fail
 
-Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result on 77aa302c, every row exit 1 and named:
+Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir under /tmp and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result on 77aa302c, every row exit 1 and named:
 
 | Invariant | Mutation |
 |-----------|----------|
@@ -126,7 +129,7 @@ Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.
 
 `export-traces.sh` runs TLC `-simulate` over `TraceExport.cfg`: 300 behaviours, seed 20310106, one worker, `MaxSteps = 4`. Every core invariant is checked on every simulated state. At depth 4 the `ExportTrace` operator prints the trace as one JSON line in the contract shape; the JSON is built in TLA+ (`TraceJson`), so no TLA value parser is involved. TLC evaluates the operator on every successor of the last state, so the converter groups lines that share the first three steps and keeps the one with the smallest sha256. It then checks the shape (version 1, contract actions only, a full Todo state after every accepted step, `past_window` on every refusal). It requires at least 200 traces and at least one refusal. It names each file `tlc-` plus the first 16 hex digits of its sha256, writes one compact line per file, and replaces the earlier exported files. A rerun with the same jar writes the same bytes.
 
-Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are inclusive. `intent` null is "no intent". A refused step's `expect` is `{"ok": false, "error": "past_window"}` (Node: `window_end_before_today`). On 77aa302c: 300 traces, 266 refused steps.
+Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are inclusive. `intent` null is "no intent". A refused step's `expect` is `{"ok": false, "error": "past_window"}` (Node: `window_end_before_today`). Current export: 300 traces, 277 refused steps.
 
 ## Modelling Boundaries (do not over-claim)
 
