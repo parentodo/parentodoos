@@ -37,60 +37,55 @@ struct LayoutMarginInvariantTests {
         Case(name: "951pt left-bar", width: 951, safeArea: UIEdgeInsets(top: 0, left: 60, bottom: 0, right: 0))
     ]
 
-    typealias Screen = (name: String, make: () -> AnyView)
+    /// One test case per screen, so each screen gets its own time allowance and its own result.
+    enum Screen: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        case childCount = "child count"
+        case childProfile = "child profile"
+        case guideSelection = "guide selection"
+        case guideSelectionNothingChosen = "guide selection, nothing chosen"
 
-    static var screens: [Screen] {
-        [
-            ("child count", {
-                let state = OnboardingState()
-                state.selectChildCount(1, isTwins: false)
+        var testDescription: String { rawValue }
+
+        @MainActor
+        func make() -> AnyView {
+            let state = OnboardingState()
+            state.selectChildCount(1, isTwins: false)
+            switch self {
+            case .childCount:
                 return AnyView(ChildCountView(state: state, parentName: .constant(""), onBack: {}))
-            }),
-            ("child profile", {
-                let state = OnboardingState()
-                state.selectChildCount(1, isTwins: false)
+            case .childProfile:
                 return AnyView(ChildProfileView(state: state, onBack: {}))
-            }),
-            ("guide selection", {
-                let state = OnboardingState()
-                state.selectChildCount(1, isTwins: false)
+            case .guideSelection, .guideSelectionNothingChosen:
                 state.children = [
                     Child(name: "Avery", birthday: "2024/01/15", gender: .unknown, avatarStyle: .baby)
                 ]
-                state.selectedGuides = Set(GuideLoader.loadAll().prefix(1).map(\.id))
+                if self == .guideSelection {
+                    state.selectedGuides = Set(GuideLoader.loadAll().prefix(1).map(\.id))
+                }
                 return AnyView(GuideSelectionView(state: state, onBack: {}, onComplete: {}))
-            }),
-            ("guide selection, nothing chosen", {
-                let state = OnboardingState()
-                state.selectChildCount(1, isTwins: false)
-                state.children = [
-                    Child(name: "Avery", birthday: "2024/01/15", gender: .unknown, avatarStyle: .baby)
-                ]
-                return AnyView(GuideSelectionView(state: state, onBack: {}, onComplete: {}))
-            })
-        ]
+            }
+        }
     }
 
-    @Test("the primary action bar keeps symmetric margins inside the content column")
-    func primaryActionColumn() {
-        for screen in Self.screens {
-            for testCase in Self.cases {
-                // D-28 paints the felt edge outside the node, so the column is measured on the plain bar.
-                let render = LayoutRender.make(
-                    screen.make().dsFelt(.off),
-                    size: CGSize(width: testCase.width, height: 852),
-                    safeArea: testCase.safeArea
-                )
-                let context = "\(screen.name) @ \(testCase.name)"
-                guard let bar = PrimaryActionScanner.measure(render.image, safeArea: render.safeArea) else {
-                    Issue.record("\(context): no primary action bar found (safe area \(render.safeArea))")
-                    continue
-                }
-                let detail = "\(context) bar=\(bar) safe=\(render.safeArea)"
-                #expect(abs(bar.usableLeft - bar.usableRight) <= 1, "R1 usable-area symmetry failed: \(detail)")
-                #expect(bar.usableLeft >= 16 && bar.usableRight >= 16, "R2 minimum inset failed: \(detail)")
-                #expect(bar.width <= OnboardingLayout.contentMaxWidth + 2, "R3 content column failed: \(detail)")
+    @Test("the primary action bar keeps symmetric margins inside the content column", .serialized, arguments: Screen.allCases)
+    func primaryActionColumn(screen: Screen) {
+        for testCase in Self.cases {
+            // D-28 paints the felt edge outside the node, so the column is measured on the plain bar.
+            // Only the action band is rasterised: it is the only region the scanner reads.
+            let render = LayoutRender.makeActionBand(
+                screen.make().dsFelt(.off),
+                size: CGSize(width: testCase.width, height: 852),
+                safeArea: testCase.safeArea
+            )
+            let context = "\(screen.rawValue) @ \(testCase.name)"
+            guard let bar = PrimaryActionScanner.measureBand(render.image, safeArea: render.safeArea) else {
+                Issue.record("\(context): no primary action bar found (safe area \(render.safeArea))")
+                continue
             }
+            let detail = "\(context) bar=\(bar) safe=\(render.safeArea)"
+            #expect(abs(bar.usableLeft - bar.usableRight) <= 1, "R1 usable-area symmetry failed: \(detail)")
+            #expect(bar.usableLeft >= 16 && bar.usableRight >= 16, "R2 minimum inset failed: \(detail)")
+            #expect(bar.width <= OnboardingLayout.contentMaxWidth + 2, "R3 content column failed: \(detail)")
         }
     }
 }
@@ -173,6 +168,27 @@ enum LayoutRender {
 
     @MainActor
     static func make<V: View>(_ view: V, size: CGSize, safeArea: UIEdgeInsets) -> Result {
+        render(view, size: size, safeArea: safeArea) { _ in CGRect(origin: .zero, size: size) }
+    }
+
+    /// Rasterises only the bottom band that `PrimaryActionScanner` reads, at the same scale and
+    /// with the same pixel rows as `make`. Rasterising is most of the cost of a full render.
+    @MainActor
+    static func makeActionBand<V: View>(_ view: V, size: CGSize, safeArea: UIEdgeInsets) -> Result {
+        render(view, size: size, safeArea: safeArea) { scale in
+            let pixelHeight = Int((size.height * scale).rounded())
+            let top = CGFloat(PrimaryActionScanner.firstActionRow(pixelHeight: pixelHeight)) / scale
+            return CGRect(x: 0, y: top, width: size.width, height: size.height - top)
+        }
+    }
+
+    @MainActor
+    private static func render<V: View>(
+        _ view: V,
+        size: CGSize,
+        safeArea: UIEdgeInsets,
+        area: (CGFloat) -> CGRect
+    ) -> Result {
         let controller = UIHostingController(rootView: view)
         controller.view.bounds = CGRect(origin: .zero, size: size)
         controller.additionalSafeAreaInsets = safeArea
@@ -181,7 +197,8 @@ enum LayoutRender {
         window.isHidden = false
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
-        let renderer = UIGraphicsImageRenderer(size: size)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        let renderer = UIGraphicsImageRenderer(bounds: area(format.scale), format: format)
         let image = renderer.image { context in
             controller.view.layer.render(in: context.cgContext)
         }
@@ -214,8 +231,26 @@ enum PrimaryActionScanner {
     /// share the action colour and would otherwise win the "widest row" test.
     static let actionRegionFraction: CGFloat = 0.25
 
+    static func firstActionRow(pixelHeight: Int) -> Int {
+        Int(Double(pixelHeight) * (1 - actionRegionFraction))
+    }
+
+    /// Measures a full-screen render; only its bottom band is read.
     static func measure(_ image: UIImage, safeArea: UIEdgeInsets) -> Bar? {
         guard let cgImage = image.cgImage else { return nil }
+        let top = firstActionRow(pixelHeight: cgImage.height)
+        let bandRect = CGRect(x: 0, y: top, width: cgImage.width, height: cgImage.height - top)
+        guard let band = cgImage.cropping(to: bandRect) else { return nil }
+        return measure(band: band, scale: image.scale, safeArea: safeArea)
+    }
+
+    /// Measures a render from `LayoutRender.makeActionBand`, which is the band already.
+    static func measureBand(_ image: UIImage, safeArea: UIEdgeInsets) -> Bar? {
+        guard let cgImage = image.cgImage else { return nil }
+        return measure(band: cgImage, scale: image.scale, safeArea: safeArea)
+    }
+
+    private static func measure(band cgImage: CGImage, scale imageScale: CGFloat, safeArea: UIEdgeInsets) -> Bar? {
         let pixelWidth = cgImage.width
         let pixelHeight = cgImage.height
         var pixels = [UInt8](repeating: 0, count: pixelWidth * pixelHeight * 4)
@@ -230,28 +265,34 @@ enum PrimaryActionScanner {
         ) else { return nil }
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
 
+        // A plain pointer loop with no per-pixel closure: the test target builds without
+        // optimisation, where a closure call per pixel made this scan cost seconds per screen.
         let targets = actionColors()
-        let firstRow = Int(Double(pixelHeight) * (1 - actionRegionFraction))
+        let (primary, disabled) = (targets[0], targets[1])
         var bestRow: (count: Int, minX: Int, maxX: Int)?
-        for y in firstRow..<pixelHeight {
-            var count = 0
-            var minX = pixelWidth
-            var maxX = -1
-            for x in 0..<pixelWidth {
-                let index = (y * pixelWidth + x) * 4
-                if targets.contains(where: { matches(pixels[index], pixels[index + 1], pixels[index + 2], $0) }) {
-                    count += 1
-                    if x < minX { minX = x }
-                    if x > maxX { maxX = x }
+        pixels.withUnsafeBufferPointer { buffer in
+            for y in 0..<pixelHeight {
+                var count = 0
+                var minX = pixelWidth
+                var maxX = -1
+                var index = y * pixelWidth * 4
+                for x in 0..<pixelWidth {
+                    let red = Int(buffer[index]), green = Int(buffer[index + 1]), blue = Int(buffer[index + 2])
+                    if matches(red, green, blue, primary) || matches(red, green, blue, disabled) {
+                        count += 1
+                        if x < minX { minX = x }
+                        if x > maxX { maxX = x }
+                    }
+                    index += 4
                 }
-            }
-            if count > (bestRow?.count ?? 0) {
-                bestRow = (count, minX, maxX)
+                if count > (bestRow?.count ?? 0) {
+                    bestRow = (count, minX, maxX)
+                }
             }
         }
         guard let row = bestRow, row.count > 40, row.maxX > row.minX else { return nil }
 
-        let scale = Double(image.scale)
+        let scale = Double(imageScale)
         let left = Double(row.minX) / scale
         let right = Double(pixelWidth - 1 - row.maxX) / scale
         return Bar(
@@ -277,8 +318,8 @@ enum PrimaryActionScanner {
         }
     }
 
-    private static func matches(_ r: UInt8, _ g: UInt8, _ b: UInt8, _ target: (Int, Int, Int)) -> Bool {
-        abs(Int(r) - target.0) <= 6 && abs(Int(g) - target.1) <= 8 && abs(Int(b) - target.2) <= 8
+    private static func matches(_ red: Int, _ green: Int, _ blue: Int, _ target: (Int, Int, Int)) -> Bool {
+        abs(red - target.0) <= 6 && abs(green - target.1) <= 8 && abs(blue - target.2) <= 8
     }
 }
 
