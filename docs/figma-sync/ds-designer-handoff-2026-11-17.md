@@ -340,7 +340,7 @@ TEST_RUNNER_DS_CAPTURE_OUT=<출력 폴더> scripts/build/xcodebuild-test.sh test
   -only-testing:ParentodoTests/HomeDesignCaptureRenderTests -only-testing:ParentodoTests/GuideDesignCaptureRenderTests
 ```
 
-- `scripts/local-build.sh` 도 이 묶음을 돌리지만, 입력이 그대로면 `scripts/build/render-suites.txt` 규칙으로 건너뛴다. `--no-skip` 이나 `PARENTODO_RENDER_NO_SKIP=1` 로 강제한다.
+- `scripts/local-build.sh` 도 이 묶음을 돌리지만, 입력이 그대로면 `scripts/build/render-suites.txt` 규칙으로 건너뛴다. `--no-skip` 이나 `PARENTODO_RENDER_NO_SKIP=1` 로 강제한다. 단 `FeltSurfaceScrollPerfTests` 는 소유자 결정(2026-11-22)으로 기본 꺼져 있고 `PARENTODO_FELT_SCROLL=1` 로만 켠다(`--no-skip` 만으로는 켜지지 않는다).
 - 캡처 PNG 와 Figma PNG 를 자동으로 짝짓는 스크립트는 없다. 눈으로 비교한다. 일부 캡처 이름은 Figma PNG 번호를 그대로 쓴다(예: `10_onboarding03`, `15_contents`).
 
 ### 8.2 DS 카탈로그
