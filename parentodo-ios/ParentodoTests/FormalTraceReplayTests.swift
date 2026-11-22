@@ -10,8 +10,10 @@ struct FormalTraceReplayTests {
     /// Traces that must still fail. Each names the bug or contract difference it shows. A listed trace that
     /// starts to pass fails the suite, so the entry is removed once the bug is fixed.
     static let knownFailures: [String: String] = [
-        "seed/seed-swift-chain-skips-done.json":
-            "D1: the contract moves the whole suffix; ScheduleShiftService.shiftWithChain moves only active Todos"
+        "seed/seed-node-custom-past-window.json":
+            "stale trace (lane NR): step 2 expects a custom solo shift to stay relative; the corrected contract pins it",
+        "seed/seed-node-done-successor.json":
+            "stale trace (lane NR): step 1 moves a done successor; the corrected contract leaves done Todos in place"
     ]
 
     /// Actions the adapter may not drive, each with a reason. Empty: every contract action is driven.
