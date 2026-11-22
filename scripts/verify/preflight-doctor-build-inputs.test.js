@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const { writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps } = require("./preflight-doctor.fixture");
@@ -75,7 +76,7 @@ test("preflight doctor refuses a Swift file that is not in the generated Xcode p
 
 // On imac a reused worktree gained App/AppClock+Device.swift; the ignored project was not regenerated because the
 // plist copy was fresh, and preflight stopped the gate.
-function staleProject(t, listed) {
+function staleProject(t, listed, { xcodegenScript, prepare } = {}) {
   const fixture = makeFixture(t);
   const ios = path.join(fixture.worktree, "parentodo-ios");
   fs.mkdirSync(path.join(ios, "Parentodo.xcodeproj"), { recursive: true });
@@ -84,7 +85,8 @@ function staleProject(t, listed) {
   fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Known.swift"), "");
   fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Lost.swift"), "");
   const xcodegen = path.join(fixture.binDir, "fake-xcodegen");
-  writeExecutable(xcodegen, `#!/bin/bash\n[ "$1" = generate ] && printf '%s\\n' ${listed.map((name) => `'/* ${name} */'`).join(" ")} > Parentodo.xcodeproj/project.pbxproj\n`);
+  writeExecutable(xcodegen, xcodegenScript ?? `#!/bin/bash\n[ "$1" = generate ] && printf '%s\\n' ${listed.map((name) => `'/* ${name} */'`).join(" ")} > Parentodo.xcodeproj/project.pbxproj\n`);
+  if (prepare) prepare({ fixture, ios, xcodegen });
   const handoff = path.join(fixture.root, "handoff");
   fs.writeFileSync(handoff, "\n", { mode: 0o600 });
   const result = runPreflight(fixture, handoff, { PREFLIGHT_XCODEGEN: xcodegen });
@@ -103,4 +105,40 @@ test("preflight doctor refuses a Swift file that xcodegen generate still leaves 
   assert.equal(result.status, 2, result.stdout);
   assert.equal(row.passed, false);
   assert.match(result.stdout, /Lost\.swift is not in the Xcode project even after xcodegen generate\. Fix: add its folder to the target sources/);
+});
+
+test("preflight doctor names the fix when xcodegen generate fails", (t) => {
+  const { result, row } = staleProject(t, [], { xcodegenScript: "#!/bin/bash\necho 'spec error' >&2\nexit 1\n" });
+  assert.equal(result.status, 2, result.stdout);
+  assert.equal(row.passed, false);
+  assert.match(result.stdout, /xcodegen generate failed while adding Parentodo\/Sources\/Lost\.swift to the Xcode project\. Run: cd parentodo-ios && xcodegen generate, and fix the error it prints/);
+});
+
+// A generate without the plist copy builds a project that never bundles it, so the row names the fix of the row
+// that owns the plist and does not run xcodegen.
+function plistMissing(t, { keepSource }) {
+  const ran = path.join(os.tmpdir(), `parentodo-xcodegen-ran-${process.pid}-${Math.random().toString(16).slice(2)}`);
+  t.after(() => fs.rmSync(ran, { force: true }));
+  const script = `#!/bin/bash\necho ran >> '${ran}'\nexit 1\n`;
+  return staleProject(t, ["Known.swift", "Lost.swift"], {
+    xcodegenScript: script,
+    prepare: ({ fixture, ios }) => {
+      if (!keepSource) fs.unlinkSync(path.join(ios, "GoogleService-Info-dev.plist"));
+      fs.unlinkSync(path.join(ios, "Parentodo", "Resources", "GoogleService-Info.plist"));
+      // check_xcodegen_fresh runs xcodegen from PATH; this stub fails the same way, so the plist copy stays missing.
+      writeExecutable(path.join(fixture.binDir, "xcodegen"), script);
+    },
+  }).result.stdout + (fs.existsSync(ran) ? `\nXCODEGEN-RUNS: ${fs.readFileSync(ran, "utf8").trim().split("\n").length}` : "");
+}
+
+test("preflight doctor names the plist_present fix, not xcodegen generate, when the source plist is missing", (t) => {
+  const stdout = plistMissing(t, { keepSource: false });
+  assert.match(stdout, /Lost\.swift is not in the generated Xcode project, and parentodo-ios\/GoogleService-Info-dev\.plist is missing\. Fix: put GoogleService-Info-dev\.plist in parentodo-ios\//);
+  assert.doesNotMatch(stdout, /XCODEGEN-RUNS/, "xcodegen did not run");
+});
+
+test("preflight doctor names the xcodegen_fresh fix when only the Resources plist copy is missing", (t) => {
+  const stdout = plistMissing(t, { keepSource: true });
+  assert.match(stdout, /Lost\.swift is not in the generated Xcode project, and parentodo-ios\/Parentodo\/Resources\/GoogleService-Info\.plist is missing\. Fix: cd parentodo-ios && xcodegen generate && cp GoogleService-Info-dev\.plist Parentodo\/Resources\/GoogleService-Info\.plist/);
+  assert.match(stdout, /XCODEGEN-RUNS: 1\b/, "only check_xcodegen_fresh ran xcodegen");
 });
