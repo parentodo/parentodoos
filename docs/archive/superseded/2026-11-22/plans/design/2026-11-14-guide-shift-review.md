@@ -1,3 +1,5 @@
+> 보관됨 (2026-11-22): 끝난 리뷰 기록. blocker 2건은 [[adr/0002-civil-guide-anchor-on-subscription]]과 현재 코드로 해소. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # Guide 이동 재현 리뷰 (2026-11-14)
 
 ## 범위
