@@ -3,7 +3,7 @@
 # When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
 # then move the sync line to the new commit.
 # 2026-11-22 (lane FM, branch formal/model-traces): the model was rewritten and re-run against these files at
-# 77aa302c. The sync line stays at 5421f22 only because scripts/verify/check-formal-sync.test.js
+# 77aa302c, and re-run there again in round 2 with the corrected chain scope. The sync line stays at 5421f22 only because scripts/verify/check-formal-sync.test.js
 # ("real history") reads it and expects 79d5d85a to count as drift; move it once that test pins 5421f22 itself.
 sync 5421f22
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
