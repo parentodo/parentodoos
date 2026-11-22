@@ -105,6 +105,7 @@
 - [[research/monetization/isoapp-ad-architecture]] — 광고 아키텍처 조사
 - `research/monetization/*.pdf` — 광고·ATT·퍼블리셔 전략 원문
 - `newsletter/` — 경쟁사·시장 동향 리포트
+- [[research/schedule/shift-bugs-vs-formal-2026-11-22]] — 일정 밀기·당기기 버그 15개와 형식 모델이 놓친 이유, 그림 설명(HTML, 키보드로 한 장씩)
 
 ## 🗄 보관·호환 문서
 
