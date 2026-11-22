@@ -215,7 +215,13 @@ targets:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - ParentodoTests
+      - path: ParentodoTests
+        excludes:
+          - Fixtures
+      # A folder reference keeps the Fixtures tree (FormalTraces/tlc, FormalTraces/seed, ShiftParity) intact.
+      - path: ParentodoTests/Fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Parentodo
     settings:
