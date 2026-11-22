@@ -10,7 +10,8 @@
 \*     (shiftSoloIntent, applyShiftWindow)
 \*   functions/src/lifecycle-shift.js (planChainShiftCommit, selectShiftScope,
 \*     shiftedIntentForExisting, sortChainCandidates, the today floor)
-\*   functions/src/chain-shift.js (commitChainShift: pending candidates only)
+\*   functions/src/chain-shift.js (commitChainShift: pending candidates of the
+\*     target's subscription_id only)
 \*   functions/src/lifecycle-selection.js (resolveCustomSelection)
 \*
 \* Civil dates are integer day numbers. A window is [start, end], both ends
@@ -43,13 +44,27 @@ Epoch == "2031-01-06"   \* civil date of day 0, a Monday
 
 W(s, e) == [start |-> s, end |-> e]
 
+\* Guide subscriptions. A custom Todo has none (NoSub, null in the traces).
+Subscriptions == {"s1", "s2"}
+NoSub == "none"
+
 \* tie:    one start for t1..t3, so the chain order is decided by sort_order, then id;
 \*         t4 starts first, so no Guide chain reaches it.
-\* spread: a past Guide Todo (t1) and a past custom Todo (t4), today = 2.
+\* split:  the tie windows with t1 in subscription s2, so a chain from t2 or t3
+\*         leaves t1 behind, and a chain from t3 by -7 is accepted although t1
+\*         would end before today (in tie the same step is refused).
+\* spread: a past Guide Todo (t1) and a past custom Todo (t4), today = 2; t2 is
+\*         in s2, so a chain from t1 skips it.
 \* edge:   windows that end on today, so a 1-day shift lands on the floor or one day past it.
+\* Every scenario has t1..t3 in a subscription and t4 in none.
 ScenarioToday(sc) == IF sc = "spread" THEN 2 ELSE 0
+ScenarioSubs(sc) ==
+    LET s1 == ("t1" :> "s1" @@ "t2" :> "s1" @@ "t3" :> "s1" @@ "t4" :> NoSub)
+    IN  CASE sc = "split"  -> [s1 EXCEPT !["t1"] = "s2"]
+          [] sc = "spread" -> [s1 EXCEPT !["t2"] = "s2"]
+          [] OTHER         -> s1
 ScenarioWindows(sc) ==
-    IF sc = "tie" THEN
+    IF sc \in {"tie", "split"} THEN
         ("t1" :> W(0, 6) @@ "t2" :> W(0, 6) @@ "t3" :> W(0, 13) @@ "t4" :> W(-1, 0))
     ELSE IF sc = "spread" THEN
         ("t1" :> W(-10, -4) @@ "t2" :> W(3, 9) @@ "t3" :> W(10, 16) @@ "t4" :> W(-3, -1))
@@ -59,7 +74,11 @@ ScenarioWindows(sc) ==
 \* The cfg file grammar has no negative numbers, so the cfgs bind Deltas to this.
 ShiftDeltas == {-7, -1, 1, 7}
 
-ASSUME Scenarios \subseteq {"tie", "spread", "edge"} /\ Scenarios # {}
+ASSUME Scenarios \subseteq {"tie", "split", "spread", "edge"} /\ Scenarios # {}
+\* SR-060: a Guide Todo always has a subscription, a custom Todo never has one.
+ASSUME \A sc \in {"tie", "split", "spread", "edge"}, t \in Todos :
+           IF Kind[t] = "guide" THEN ScenarioSubs(sc)[t] \in Subscriptions
+           ELSE ScenarioSubs(sc)[t] = NoSub
 ASSUME 0 \notin Deltas
 
 NoOcc == [has |-> FALSE, day |-> 0]
@@ -72,6 +91,7 @@ Pinned(w) == [kind |-> "pinned", offset |-> 0, start |-> w.start, end |-> w.end]
 
 VARIABLES todo,      \* [Todos -> [window, status, occ, intent]]
           civilToday, \* civil today; fixed for a behaviour
+          sub,       \* [Todos -> Subscriptions \cup {NoSub}]; fixed for a behaviour
           base,      \* ghost: the window each Todo was created with (anchor resolution)
           lostBase,  \* ghost: a solo relative shift dropped a pinned intent without an anchor
           pre,       \* ghost: todo before the last step
@@ -80,9 +100,9 @@ VARIABLES todo,      \* [Todos -> [window, status, occ, intent]]
           hist,      \* export only: the steps with their after-state
           selInputs, selWindow, selPrecision, selLast
 
-vars == <<todo, civilToday, base, lostBase, pre, last, steps, hist,
+vars == <<todo, civilToday, sub, base, lostBase, pre, last, steps, hist,
           selInputs, selWindow, selPrecision, selLast>>
-coreVars == <<todo, civilToday, base, lostBase, pre, last, hist>>
+coreVars == <<todo, civilToday, sub, base, lostBase, pre, last, hist>>
 selVars == <<selInputs, selWindow, selPrecision, selLast>>
 
 Step(action, t, d, mode, occ) ==
@@ -95,6 +115,7 @@ NoSelection == [kind |-> "today", portion |-> "all", firstWeekday |-> 1,
 Init ==
     /\ \E sc \in Scenarios :
            /\ civilToday = ScenarioToday(sc)
+           /\ sub = ScenarioSubs(sc)
            /\ base = ScenarioWindows(sc)
     /\ todo = [t \in Todos |-> [window |-> base[t], status |-> "pending",
                                 occ |-> NoOcc, intent |-> NoIntent]]
@@ -123,7 +144,7 @@ Commit(step, next, nextLost) ==
     /\ last' = step
     /\ steps' = steps + 1
     /\ hist' = IF Mode = "export" THEN Append(hist, [step |-> step, after |-> next]) ELSE hist
-    /\ UNCHANGED <<civilToday, base>>
+    /\ UNCHANGED <<civilToday, sub, base>>
     /\ UNCHANGED selVars
 
 \* A refused step is recorded and changes nothing (planChainShiftCommit throws
@@ -159,10 +180,12 @@ ShiftSolo(t, d, mode) ==
                        [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
                        [lostBase EXCEPT ![t] = @ \/ dropsPin])
 
+\* Candidates: the pending Todos of the target's subscription (Node
+\* commitChainShift queries subscription_id and keeps status "pending"; Swift
+\* shiftWithChain keeps status.isActive with the target's guideId and
+\* subscriptionId). Done Todos and custom Todos never move with a chain.
 \* sortChainCandidates: (window_start, sort_order, id); the scope is the slice
-\* from the target's index in the sorted list. The contract puts every Todo in
-\* that list, any kind and any status. The code keeps only pending Todos of the
-\* target's subscription; that difference is for the replays to report.
+\* from the target's index in the sorted list.
 SortsBefore(a, b) ==
     IF todo[a].window.start # todo[b].window.start
     THEN todo[a].window.start < todo[b].window.start
@@ -170,9 +193,9 @@ SortsBefore(a, b) ==
     THEN SortOrder[a] < SortOrder[b]
     ELSE IdRank(a) < IdRank(b)
 
-ChainCandidates == Todos
-SortIndex(c) == Cardinality({d \in ChainCandidates : SortsBefore(d, c)})
-ChainScope(t) == {c \in ChainCandidates : SortIndex(c) >= SortIndex(t)}
+ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
+SortIndex(t, c) == Cardinality({d \in ChainCandidates(t) : SortsBefore(d, c)})
+ChainScope(t) == {c \in ChainCandidates(t) : SortIndex(t, c) >= SortIndex(t, t)}
 
 \* shiftedIntentForExisting / shiftChainIntent
 ChainIntent(i, d) ==
@@ -213,13 +236,21 @@ CoreNext ==
 Key(st, c) == <<st[c].window.start, SortOrder[c], IdRank(c)>>
 KeyLess(a, b) == \E i \in 1..3 : a[i] < b[i] /\ \A j \in 1..(i - 1) : a[j] = b[j]
 
-\* "The target and every todo AFTER it in that order": every Todo whose key
-\* is not below the target's key, any kind and any status.
-ContractSuffix(st, t) == {c \in Todos : ~KeyLess(Key(st, c), Key(st, t))}
+\* "Chain suffix = pending Todos of the same Guide subscription after the
+\* target in (window.start, sortOrder, id) order; done and custom Todos stay
+\* put" (contract, corrected 2026-11-22 round 2). The target is in its own
+\* suffix. A Todo with no subscription (custom) has an empty suffix and is in
+\* no other Todo's suffix.
+ContractSuffix(st, subs, t) ==
+    {c \in Todos : /\ subs[c] \in Subscriptions
+                  /\ subs[c] = subs[t]
+                  /\ st[c].status = "pending"
+                  /\ ~KeyLess(Key(st, c), Key(st, t))}
 
 \* The contract text, pinned as literal examples so a second wrong formula
 \* cannot agree with a wrong action. "A same-start Todo with a LOWER
-\* sort_order is not in the suffix" is the historical tie-break mistake.
+\* sort_order is not in the suffix" is the historical tie-break mistake; the
+\* split, spread, custom and done examples pin the round-2 scope.
 StateOf(sc) == [t \in Todos |-> [window |-> ScenarioWindows(sc)[t], status |-> "pending",
                                  occ |-> NoOcc, intent |-> NoIntent]]
 ASSUME /\ KeyLess(<<0, 1, 9>>, <<0, 2, 1>>)
@@ -227,18 +258,26 @@ ASSUME /\ KeyLess(<<0, 1, 9>>, <<0, 2, 1>>)
        /\ KeyLess(<<0, 1, 2>>, <<0, 1, 3>>)
        /\ KeyLess(<<-1, 9, 9>>, <<0, 0, 0>>)
        /\ ~KeyLess(<<0, 1, 2>>, <<0, 1, 2>>)
-ASSUME /\ ContractSuffix(StateOf("tie"), "t1") = {"t1"}
-       /\ ContractSuffix(StateOf("tie"), "t3") = {"t3", "t1"}
-       /\ ContractSuffix(StateOf("tie"), "t2") = {"t1", "t2", "t3"}
-       /\ ContractSuffix(StateOf("spread"), "t2") = {"t2", "t3"}
-       /\ ContractSuffix(StateOf("spread"), "t1") = {"t1", "t2", "t3", "t4"}
-       /\ ContractSuffix(StateOf("edge"), "t2") = {"t2", "t3", "t4"}
-       /\ ContractSuffix(StateOf("edge"), "t4") = {"t3", "t4"}
+Suffix(sc, t) == ContractSuffix(StateOf(sc), ScenarioSubs(sc), t)
+ASSUME /\ Suffix("tie", "t1") = {"t1"}
+       /\ Suffix("tie", "t3") = {"t3", "t1"}
+       /\ Suffix("tie", "t2") = {"t1", "t2", "t3"}
+       /\ Suffix("split", "t2") = {"t2", "t3"}
+       /\ Suffix("split", "t3") = {"t3"}
+       /\ Suffix("split", "t1") = {"t1"}
+       /\ Suffix("spread", "t1") = {"t1", "t3"}
+       /\ Suffix("spread", "t2") = {"t2"}
+       /\ Suffix("edge", "t2") = {"t2", "t3"}
+       /\ Suffix("edge", "t4") = {}
+       /\ ContractSuffix([StateOf("edge") EXCEPT !["t3"].status = "done"],
+                         ScenarioSubs("edge"), "t2") = {"t2"}
+       /\ ContractSuffix([StateOf("tie") EXCEPT !["t1"].status = "done"],
+                         ScenarioSubs("tie"), "t2") = {"t2", "t3"}
 
 Shifted == last.action \in {"ShiftSolo", "ShiftChain"}
 Accepted(a) == last.action = a /\ last.ok
 ExpectedMoved ==
-    IF last.action = "ShiftSolo" THEN {last.target} ELSE ContractSuffix(pre, last.target)
+    IF last.action = "ShiftSolo" THEN {last.target} ELSE ContractSuffix(pre, sub, last.target)
 OffsetOf(i) == IF i.kind = "relative" THEN i.offset ELSE 0
 MovedBy(c, d) ==
     /\ todo[c].window.start - pre[c].window.start = d
@@ -273,24 +312,27 @@ ShiftKeepsStatus ==
     Shifted => \A c \in Todos : todo[c].status = pre[c].status /\ todo[c].occ = pre[c].occ
 
 \* 6. No past schedules: after an accepted shift no window that moved ends
-\*    before today, chain successors included (custom and Guide). An untouched past Todo is legal.
+\*    before today, chain successors included. An untouched past Todo is legal.
 NoPastWindowAfterShift ==
     Shifted /\ last.ok =>
         \A c \in Todos : todo[c].window # pre[c].window => civilToday <= todo[c].window.end
 
-\* 7. A shift is refused only when a Todo it would move would end before today.
+\* 7. A shift is refused only when a Todo it would move would end before today
+\*    (a done, custom or other-subscription Todo after the target never refuses a chain).
 \*    With 6 this pins the rule in both directions; "refuse everything" and
 \*    "refuse at end = today" both fail here.
 RefusalOnlyWhenPast ==
     Shifted /\ ~last.ok =>
         \E c \in ExpectedMoved : pre[c].window.end + last.delta < civilToday
 
-\* 8. An accepted chain shift moves exactly the contract suffix, each member
-\*    once by delta, and leaves every other Todo untouched.
+\* 8. An accepted chain shift moves exactly the contract suffix (pending Todos
+\*    of the target's subscription from the target on), each member once by
+\*    delta, and leaves every other Todo untouched: done Todos, custom Todos
+\*    and other subscriptions included.
 ChainMovesExactSuffix ==
     Accepted("ShiftChain") =>
         \A c \in Todos :
-            IF c \in ContractSuffix(pre, last.target)
+            IF c \in ContractSuffix(pre, sub, last.target)
             THEN MovedBy(c, last.delta)
             ELSE todo[c] = pre[c]
 
@@ -305,7 +347,7 @@ SoloMovesOnlyTarget ==
 \*     stated as differences against the pre-state.
 ChainIntentRule ==
     Accepted("ShiftChain") =>
-        \A c \in ContractSuffix(pre, last.target) :
+        \A c \in ContractSuffix(pre, sub, last.target) :
             IF pre[c].intent.kind = "pinned"
             THEN /\ todo[c].intent.kind = "pinned"
                  /\ todo[c].intent.start - pre[c].intent.start = last.delta
@@ -364,6 +406,7 @@ IntentJson(i) ==
       [] OTHER               -> "null"
 TodoJson(st, t) ==
     Obj(<<KV("id", Q(t)), KV("sortOrder", Num(SortOrder[t])), KV("kind", Q(Kind[t])),
+          KV("subscription", IF sub[t] = NoSub THEN "null" ELSE Q(sub[t])),
           KV("window", WindowJson(st[t].window)), KV("status", Q(st[t].status)),
           KV("occurredOn", OccJson(st[t].occ)), KV("intent", IntentJson(st[t].intent))>>)
 StateJson(st) == Arr([i \in 1..Len(IdOrder) |-> TodoJson(st, IdOrder[i])])
