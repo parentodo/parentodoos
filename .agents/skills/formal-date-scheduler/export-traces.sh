@@ -28,10 +28,15 @@ if [[ -z "${TLA2TOOLS:-}" ]]; then
     if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
   done
 fi
-if [[ -z "${JAVA:-}" ]]; then JAVA="$(command -v java || true)"; fi
+if [[ -z "${JAVA:-}" ]]; then
+  for candidate in "$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java; do
+    if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" -version >/dev/null 2>&1; then JAVA="$candidate"; break; fi
+  done
+fi
+JAVA="${JAVA:-}"
 NODE="${NODE:-$(command -v node || true)}"
 [[ -n "${TLA2TOOLS:-}" && -f "$TLA2TOOLS" ]] || { echo "ERROR: tla2tools.jar not found (set TLA2TOOLS)" >&2; exit 2; }
-[[ -n "$JAVA" && -x "$JAVA" ]] || { echo "ERROR: java not found (set JAVA)" >&2; exit 2; }
+{ [[ -n "$JAVA" && -x "$JAVA" ]] && "$JAVA" -version >/dev/null 2>&1; } || { echo "ERROR: no working java (set JAVA)" >&2; exit 2; }
 [[ -n "$NODE" && -x "$NODE" ]] || { echo "ERROR: node not found (set NODE)" >&2; exit 2; }
 jar_sha="$(shasum -a 256 "$TLA2TOOLS" | cut -d' ' -f1)"
 if [[ "$jar_sha" != "$PINNED_JAR_SHA256" ]]; then
