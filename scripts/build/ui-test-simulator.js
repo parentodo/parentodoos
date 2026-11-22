@@ -83,7 +83,7 @@ switch (mode) {
     const others = devices.filter((device) => device.state === "Booted" && device.udid !== simulator.udid).length;
     if (others >= maxBooted()) refuse(`${others} other simulators are booted; at most ${maxBooted() - 1} others may be booted`);
     run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 120000);
-    // open-simulator-gui.sh retries the menu for 30s and cuts each osascript call at 5s, so it ends by about 40s.
+    // open-simulator-gui.sh retries the menu for 30s and cuts each osascript call at 5s (the default), so it ends by about 40s.
     const openWindow = () => run("bash", [path.join(__dirname, "open-simulator-gui.sh"), simulator.udid], 60000);
     openWindow();
     if (!waitForViewer(simulator.name, 10)) break;
