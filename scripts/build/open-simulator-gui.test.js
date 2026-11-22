@@ -24,7 +24,9 @@ const NESTED_MENU = [
 const skipDeviceHub = fs.existsSync("/Volumes/Build/Applications/DeviceHub.app") && "DeviceHub takes precedence on this Mac";
 
 // osascript stub: `osascript - list` prints the menu's top-level titles, `osascript - click <title>...`
-// succeeds only when that path exists in the menu. UI_OSA_HANG makes every call hang like a stuck System Events.
+// succeeds only when that path exists in the menu. hang makes every call hang like a stuck System Events, cut off
+// by the script's real 5s guard. A stub that answers gets a guard far above any load delay: under a full
+// `node --test` run on imac the stub's answer came after 5s and the menu read as "nothing".
 function fixture(t, { devices, menu, hang = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "open-sim-gui-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -51,6 +53,8 @@ case "$mode" in
 esac`);
   const env = { ...process.env, PATH: `${root}:${process.env.PATH}` };
   delete env.PARENTODO_SIMULATOR_GUI;
+  delete env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS;
+  if (!hang) env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS = "50";
   const clicks = () => (fs.existsSync(path.join(root, "clicks.log")) ? fs.readFileSync(path.join(root, "clicks.log"), "utf8").trim().split("\n") : []);
   const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 60000, env: { ...env, ...extraEnv } });
   const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 90000, env });
