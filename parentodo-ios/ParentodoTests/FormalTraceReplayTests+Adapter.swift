@@ -32,8 +32,11 @@ final class FormalTraceSwiftAdapter {
     let repo = MockTodoRepository()
     let store: FamilyDataStore
 
+    let subscriptions: [String: FormalTraceSubscription]
+
     init(trace: FormalTrace) throws {
         days = FormalTraceDays(epoch: trace.epoch)
+        subscriptions = trace.subscriptions
         today = try days.civil(trace.today)
         store = FamilyDataStore(todoRepo: repo, familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
         seedActor(in: store)
@@ -114,7 +117,7 @@ final class FormalTraceSwiftAdapter {
         return Todo(
             id: todo.id,
             guideId: isGuide ? Self.guideId : nil,
-            subscriptionId: isGuide ? Self.subscriptionId : nil,
+            subscriptionId: subscriptionId(for: todo, isGuide: isGuide),
             title: todo.id,
             subjectKindOverride: isGuide ? .member : .family,
             subjectMemberIdOverride: isGuide ? Self.childId : nil,
@@ -131,6 +134,15 @@ final class FormalTraceSwiftAdapter {
             taskType: nil,
             createdAt: nil
         )
+    }
+
+    /// The trace's "subscription" when present (null: none); absent: Guide Todos share one subscription.
+    private func subscriptionId(for todo: FormalTraceTodo, isGuide: Bool) -> String? {
+        switch subscriptions[todo.id] ?? .unspecified {
+        case .unspecified: return isGuide ? Self.subscriptionId : nil
+        case .none: return nil
+        case .named(let id): return id
+        }
     }
 
     private func shiftIntent(_ intent: FormalTraceIntent) throws -> ShiftIntent {
