@@ -37,7 +37,8 @@ function checkerBuilt() {
     const cache = path.join(execFileSync(path.join(repo, "scripts/build/build-paths.sh"), ["derived-data-root"], { cwd: repo, encoding: "utf8" }).trim(), "architecture-check");
     const listing = git(["ls-files", "-s", "--", "parentodo-ios/ArchitectureRules"]).stdout;
     const key = crypto.createHash("sha256").update(listing).digest("hex").slice(0, 16);
-    return fs.existsSync(path.join(cache, key, "architecture-check")) ? false : hint;
+    fs.accessSync(path.join(cache, key, "architecture-check"), fs.constants.X_OK);
+    return false;
   } catch { return hint; }
 }
 
