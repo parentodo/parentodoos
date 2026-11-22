@@ -136,6 +136,13 @@ file: FuzzyDateScheduler.tla
 from: THEN Relative(todo[t].intent.offset + d)
 to: THEN Relative(d)
 
+invariant: LostBaseOnlyOnPinDrop
+pass: core
+why: every accepted solo shift marks lostBase, so 12 stops checking a relativeOffset it could explain (missed before round 3)
+file: FuzzyDateScheduler.tla
+from: [lostBase EXCEPT ![t] = @ \/ dropsPin])
+to: [lostBase EXCEPT ![t] = TRUE])
+
 invariant: SelectionWindowWellFormed
 pass: selection
 why: tomorrow ends on today
