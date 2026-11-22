@@ -23,6 +23,8 @@ const SOURCES = "parentodo-ios/Parentodo/Sources/";
 function raised(baseText, headText, renames = new Map()) {
   const base = JSON.parse(baseText).rules || {};
   const head = JSON.parse(headText).rules || {};
+  const duplicate = duplicateProblem(headText);
+  if (duplicate) return [duplicate];
   const problems = [];
   for (const ruleID of Object.keys(head).sort()) {
     const was = base[ruleID] || {};
@@ -49,6 +51,60 @@ function raised(baseText, headText, renames = new Map()) {
     }
   }
   return problems;
+}
+
+/**
+ * The first key one object lists twice, as { path, key, line }, or null. JSON.parse keeps the
+ * last duplicate and the Swift checker's JSONDecoder the first, so a file listed twice would
+ * let this check and the build read different counts. text must already parse as JSON.
+ */
+function duplicateKey(text) {
+  const stack = [];
+  let line = 1;
+  let expectKey = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\n") {
+      line++;
+    } else if (c === "{" || c === "[") {
+      stack.push({ path: childPath(stack[stack.length - 1]), keys: c === "{" ? new Set() : null, last: null });
+      expectKey = c === "{";
+    } else if (c === "}" || c === "]") {
+      stack.pop();
+      expectKey = false;
+    } else if (c === ",") {
+      expectKey = Boolean(stack.length && stack[stack.length - 1].keys);
+    } else if (c === '"') {
+      let end = i + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (expectKey && top) {
+        const key = JSON.parse(text.slice(i, end + 1));
+        if (top.keys.has(key)) return { path: top.path, key, line };
+        top.keys.add(key);
+        top.last = key;
+        expectKey = false;
+      }
+      i = end;
+    }
+  }
+  return null;
+}
+
+function childPath(parent) {
+  if (!parent) return "";
+  if (!parent.keys) return `${parent.path}[]`;
+  if (!parent.path) return parent.last;
+  return /^[A-Za-z0-9_]+$/.test(parent.last) ? `${parent.path}.${parent.last}` : `${parent.path}["${parent.last}"]`;
+}
+
+/** An ARCH_RATCHET_DUPLICATE_KEY violation line for text, or null. */
+function duplicateProblem(text) {
+  JSON.parse(text);
+  const found = duplicateKey(text);
+  if (!found) return null;
+  const where = found.path || "the top level";
+  return `ARCH_RATCHET_DUPLICATE_KEY: ${where} lists "${found.key}" twice, so this check and the build would read different counts, at ${BASELINE}:${found.line}. Fix: delete one of the two "${found.key}" entries and keep the one whose count matches the code.`;
 }
 
 /** Renames under Sources/ in "git diff -M --name-status -z" output, keyed by the new path. */
@@ -126,7 +182,11 @@ function run(mode, root, env) {
   } else {
     return { usage: true };
   }
-  if (base === null || head === null) return { problems: [] };
+  if (head === null) return { problems: [] };
+  if (base === null) {
+    const duplicate = duplicateProblem(head);
+    return { problems: duplicate ? [duplicate] : [] };
+  }
   const renames = parseRenames(git(root, [...diffArgs, "--", SOURCES]));
   return { problems: raised(base, head, renames) };
 }
@@ -144,4 +204,4 @@ function main(mode) {
 
 if (require.main === module) main(process.argv[2]);
 
-module.exports = { raised, parseRenames };
+module.exports = { raised, parseRenames, duplicateKey };
