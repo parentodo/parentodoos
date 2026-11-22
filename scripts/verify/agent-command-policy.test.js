@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
@@ -128,6 +130,21 @@ test("the .claude hook script blocks through the real entry point and names no o
   const noNode = spawnSync("/bin/bash", [hook], { input: "{}", encoding: "utf8", env: { PATH: "/nonexistent", CLAUDE_PROJECT_DIR: path.join(__dirname, "..", "..") } });
   assert.equal(noNode.status, 2);
   assert.match(noNode.stderr, /could not run/);
+});
+
+test("the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone", (t) => {
+  const hook = path.join(__dirname, "..", "..", ".claude", "hooks", "bash-guard.sh");
+  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-shell.js"];
+  const input = JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git status" } });
+  for (const missing of parts) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "bash-guard-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(root, "scripts", "verify"), { recursive: true });
+    for (const part of parts.filter((name) => name !== missing)) fs.copyFileSync(path.join(__dirname, part), path.join(root, "scripts", "verify", part));
+    const run = spawnSync("bash", [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+    assert.equal(run.status, 2, run.stderr);
+    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-shell\\.js'`));
+  }
 });
 
 test("reads the firebase subcommand after global flags that take a value (review r1 finding 2)", () => {
