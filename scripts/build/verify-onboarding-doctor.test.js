@@ -34,10 +34,11 @@ doctor`;
 function installFirebaseAdmin(dir) {
   fs.mkdirSync(path.join(dir, "firebase-admin"), { recursive: true });
   fs.writeFileSync(path.join(dir, "firebase-admin", "package.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, ".package-lock.json"), "{}\n");
 }
 
 // The M4 release (2026-11-21) failed because functions/node_modules existed but was empty, and a directory test
-// called that present. Installed means firebase-admin resolves (scripts/build/lib/functions-deps.sh).
+// called that present. Installed means npm finished and firebase-admin resolves (scripts/build/lib/functions-deps.sh).
 test("doctor does not call an empty functions/node_modules present", (t) => {
   const result = runDoctor(t, (modules) => fs.mkdirSync(modules));
   assert.doesNotMatch(result.stdout, /ok\s+functions\/node_modules/);
@@ -56,5 +57,14 @@ test("doctor does not call a link to an empty folder present", (t) => {
 
 test("doctor accepts a functions/node_modules where firebase-admin resolves", (t) => {
   const result = runDoctor(t, installFirebaseAdmin);
-  assert.match(result.stdout, /ok\s+functions\/node_modules has firebase-admin/);
+  assert.match(result.stdout, /ok\s+functions\/node_modules is installed/);
+});
+
+test("doctor does not call firebase-admin without npm's .package-lock.json installed", (t) => {
+  const result = runDoctor(t, (modules) => {
+    installFirebaseAdmin(modules);
+    fs.unlinkSync(path.join(modules, ".package-lock.json"));
+  });
+  assert.doesNotMatch(result.stdout, /ok\s+functions\/node_modules/);
+  assert.match(result.stdout, /warn\s+functions\/node_modules .*no finished npm install with firebase-admin/);
 });
