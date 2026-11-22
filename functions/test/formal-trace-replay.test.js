@@ -10,6 +10,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { isDeepStrictEqual } = require("node:util");
 
 const adapterCore = require("../src/adapter-core");
 const { civilNoon, isoDateString } = require("../src/lifecycle-dates");
@@ -26,13 +27,11 @@ const UNSUPPORTED_ALLOWLIST = {
   Revert: "the server has no revert path: the write is the client's, as for Complete",
 };
 
-// Steps where the real code differs from the contract. Each names the difference. The replay asserts that the
-// step really still differs (so a fix shows up as a failure asking to remove the entry), then stops that trace.
-const KNOWN_DIFFERENCES = {
-  "seed/seed-node-custom-past-window.json#2": "custom Todo solo relative shift: the contract adds a "
-    + "relativeOffset; planChainShiftCommit stores pinned(start, end) for a lone Todo with no guide_id and no "
-    + "subscription_id",
-};
+// Steps where the real code differs from the contract, as "<trace>#<step>": { reason, differs }. differs lists
+// exactly what differs: "outcome" (accepted vs refused), "error" (another refusal code), or "<todo id>.<field>".
+// The replay asserts the step still differs in exactly that way (so a fix, or a different failure, shows up as a
+// failure), then stops that trace.
+const KNOWN_DIFFERENCES = {};
 
 // Real server error codes -> the trace's error names.
 const ERROR_CODES = {
@@ -261,6 +260,25 @@ async function runShift(trace, docs, step) {
   }
 }
 
+function stateDifferences(actual, expected) {
+  const ids = [...new Set([...actual, ...expected].map((todo) => todo.id))].sort();
+  return ids.flatMap((id) => {
+    const a = actual.find((todo) => todo.id === id);
+    const e = expected.find((todo) => todo.id === id);
+    if (!a || !e) return [id];
+    return Object.keys(e).filter((key) => !isDeepStrictEqual(a[key], e[key])).map((key) => `${id}.${key}`);
+  });
+}
+
+function stepDifferences(trace, docs, step, outcome, before) {
+  if (outcome.ok !== (step.expect.ok !== false)) return ["outcome"];
+  if (!outcome.ok) {
+    if (step.expect.error && ERROR_CODES[outcome.code] !== step.expect.error) return ["error"];
+    return stateDifferences(currentState(trace, docs), before);
+  }
+  return stateDifferences(currentState(trace, docs), step.expect.todos.map(normalizeTraceTodo).sort(byId));
+}
+
 function checkStep(trace, docs, step, outcome, before) {
   const label = `${step.action} ${step.target}${step.delta === undefined ? "" : ` delta ${step.delta}`}`;
   if (step.expect.ok === false) {
@@ -275,7 +293,7 @@ function checkStep(trace, docs, step, outcome, before) {
   assert.deepEqual(currentState(trace, docs), step.expect.todos.map(normalizeTraceTodo).sort(byId), `${label}: state after the step`);
 }
 
-async function replay(t, relativeName, trace) {
+async function replay(t, relativeName, trace, knownDifferences = KNOWN_DIFFERENCES) {
   const docs = seedDocs(trace);
   for (const [index, step] of trace.steps.entries()) {
     const key = `${relativeName}#${index}`;
@@ -288,10 +306,12 @@ async function replay(t, relativeName, trace) {
       continue;
     }
     const outcome = await runShift(trace, docs, step);
-    if (KNOWN_DIFFERENCES[key]) {
-      assert.throws(() => checkStep(trace, docs, step, outcome, before), assert.AssertionError,
-        `${key} matches the contract now; remove its KNOWN_DIFFERENCES entry (${KNOWN_DIFFERENCES[key]})`);
-      t.diagnostic(`${key} known difference: ${KNOWN_DIFFERENCES[key]}; trace stops here`);
+    const known = knownDifferences[key];
+    if (known) {
+      const found = stepDifferences(trace, docs, step, outcome, before);
+      assert.notDeepEqual(found, [], `${key} matches the contract now; remove its KNOWN_DIFFERENCES entry (${known.reason})`);
+      assert.deepEqual(found, known.differs, `${key} differs from the contract in another way than its KNOWN_DIFFERENCES entry says (${known.reason})`);
+      t.diagnostic(`${key} known difference: ${known.reason}; trace stops here`);
       return;
     }
     checkStep(trace, docs, step, outcome, before);
@@ -325,9 +345,24 @@ test("the trace folders hold the seed-node traces and every trace has the contra
 
 test("every allowlist entry points at a trace step that exists", () => {
   const steps = new Set(traces.flatMap(({ relativeName, trace }) => trace.steps.map((_, index) => `${relativeName}#${index}`)));
-  for (const key of Object.keys(KNOWN_DIFFERENCES)) assert.ok(steps.has(key), `KNOWN_DIFFERENCES ${key} names no trace step`);
+  for (const [key, entry] of Object.entries(KNOWN_DIFFERENCES)) {
+    assert.ok(steps.has(key), `KNOWN_DIFFERENCES ${key} names no trace step`);
+    assert.ok(Array.isArray(entry.differs) && entry.differs.length, `KNOWN_DIFFERENCES ${key} must list what differs`);
+  }
 });
 
 for (const { relativeName, trace } of traces) {
   test(`replay ${relativeName}`, async (t) => replay(t, relativeName, trace));
 }
+
+test("a known difference must still differ, and in exactly the way its entry names", async (t) => {
+  const name = "seed/seed-node-custom-past-window.json";
+  const { trace } = traces.find(({ relativeName }) => relativeName === name);
+  const oldContract = structuredClone(trace);
+  oldContract.steps[2].expect.todos[0].intent = { kind: "relativeOffset", days: 1 };
+  const entry = (differs) => ({ [`${name}#2`]: { reason: "custom solo relative shift", differs } });
+
+  await replay(t, name, oldContract, entry(["c1.intent"]));
+  await assert.rejects(replay(t, name, oldContract, entry(["c1.window"])), /differs from the contract in another way/);
+  await assert.rejects(replay(t, name, trace, entry(["c1.intent"])), /matches the contract now/);
+});
