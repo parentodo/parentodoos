@@ -21,9 +21,9 @@
 
 ## `policies/domain/data-model-decisions.integration-test-v2.md`
 
-[보관 원문](policies/domain/data-model-decisions.integration-test-v2.md) · [현행 설명](../../../policies/domain/data-model-decisions.integration-test-v2.md)
+[보관 원문](policies/domain/data-model-decisions.integration-test-v2.md) · [2026-11-22 보관본](../2026-11-22/policies/domain/data-model-decisions.integration-test-v2.md)
 
-- `../../plans/testing/review-integration-test-scenarios.md` → [원래 경로의 대상](../../../plans/testing/review-integration-test-scenarios.md)
+- `../../plans/testing/review-integration-test-scenarios.md` → [2026-11-22 보관본](../2026-11-22/plans/testing/review-integration-test-scenarios.md)
 - `../../data-model-decisions.md` → [원래 경로의 대상](../../../data-model-decisions.md)
 
 ## `policies/domain/guide-authoring.md`
