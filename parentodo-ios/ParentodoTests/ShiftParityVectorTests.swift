@@ -19,21 +19,57 @@ struct ShiftParityVectorTests {
         "islamic": (.islamicUmmAlQura, "ar_SA")
     ]
 
-    @Test("the vector file loads and lists every required zone and calendar")
+    @Test("both vector files load and list every required zone and calendar")
     func vectorsLoad() throws {
-        let loaded = try #require(try ShiftParityCatalog.load(), "no vectors in Fixtures/ShiftParity")
-        let counts = "shift=\(loaded.file.shift.count) selection=\(loaded.file.selection.count)"
-        print("SHIFT-PARITY file=\(loaded.name) \(counts)")
-        #expect(loaded.file.version == 1)
-        #expect(!loaded.file.shift.isEmpty)
-        #expect(!loaded.file.selection.isEmpty)
-        #expect(Set(Self.requiredZones).isSubset(of: loaded.file.timeZones), "\(loaded.file.timeZones)")
-        #expect(Set(Self.requiredCalendars).isSubset(of: loaded.file.deviceCalendars), "\(loaded.file.deviceCalendars)")
+        let file = try #require(try ShiftParityCatalog.load(), "no seed-swift-vectors.json in Fixtures/ShiftParity")
+        print("SHIFT-PARITY seed shift=\(file.shift.count) selection=\(file.selection.count)")
+        #expect(file.version == 1)
+        #expect(!file.shift.isEmpty)
+        #expect(!file.selection.isEmpty)
+        #expect(Set(Self.requiredZones).isSubset(of: file.timeZones), "\(file.timeZones)")
+        #expect(Set(Self.requiredCalendars).isSubset(of: file.deviceCalendars), "\(file.deviceCalendars)")
+        let server = try #require(try ShiftParityCatalog.loadServer(), "no vectors.json in Fixtures/ShiftParity")
+        print("SHIFT-PARITY server vectors=\(server.vectors.count) seed=\(server.seed)")
+        #expect(server.version == 1)
+        #expect(server.vectors.count == server.count)
+        #expect(!server.vectors.isEmpty)
+        #expect(Set(Self.requiredZones).isSubset(of: server.zones), "\(server.zones)")
     }
 
-    @Test("shift vectors give the Node windows and intents")
+    @Test("server vectors: Swift gives the Node outcome, except the listed known differences")
+    func serverVectors() throws {
+        let file = try #require(try ShiftParityCatalog.loadServer())
+        let known = ShiftParityKnownDifferences.self
+        let ids = Set(file.vectors.map(\.id))
+        for id in known.vectors.keys where !ids.contains(id) {
+            Issue.record("known difference \(id) names no vector in vectors.json")
+        }
+        var differing = 0
+        for vector in file.vectors {
+            let node = vector.node
+            let swift = ServerParitySwiftRunner.run(vector)
+            let listed = known.vectors[vector.id]
+            if node.agrees(with: swift) {
+                if let listed {
+                    Issue.record("\(vector.id) is a known difference (\(listed)) but now agrees. Remove the entry.")
+                }
+                continue
+            }
+            differing += 1
+            let found = known.classify(vector, node: node, swift: swift)
+            print("PARITY-DIFF \(vector.id) \(found) | \(vector.input) | node \(node) | swift \(swift)")
+            if let listed {
+                #expect(found == listed, "\(vector.id) is listed as \(listed) but differs as \(found)")
+            } else {
+                Issue.record("\(vector.id) \(found)\n  input \(vector.input)\n  node  \(node)\n  swift \(swift)")
+            }
+        }
+        print("SHIFT-PARITY server differing=\(differing) listed=\(known.vectors.count)")
+    }
+
+    @Test("hand-written shift vectors give the expected windows and intents")
     func shiftVectors() throws {
-        let file = try #require(try ShiftParityCatalog.load()).file
+        let file = try #require(try ShiftParityCatalog.load())
         for vector in file.shift {
             let actual = try? Self.plan(vector)
             guard vector.expect.ok else {
@@ -49,7 +85,7 @@ struct ShiftParityVectorTests {
 
     @Test("selection vectors give the Node window in every device zone and calendar")
     func selectionVectors() throws {
-        let file = try #require(try ShiftParityCatalog.load()).file
+        let file = try #require(try ShiftParityCatalog.load())
         let calendars = Set(Self.requiredCalendars).union(file.deviceCalendars).sorted()
         for zone in Self.zones(file) {
             let timeZone = try #require(TimeZone(identifier: zone))
@@ -102,7 +138,7 @@ struct ShiftParityVectorTests {
             Issue.record("\(vector.id): UNSUPPORTED mode \(vector.mode)")
             changed = []
         }
-        return changed.map(row).sorted { $0.id < $1.id }
+        return changed.map(ShiftParityRow.init(todo:)).sorted { $0.id < $1.id }
     }
 
     private static func todo(_ input: ShiftParityTodo) throws -> Todo {
@@ -136,18 +172,6 @@ struct ShiftParityVectorTests {
         default:
             throw FormalTraceCatalogError.unreadable("intent", NSError(domain: intent.kind, code: 0))
         }
-    }
-
-    private static func row(_ todo: Todo) -> ShiftParityRow {
-        let intent: ShiftParityIntent?
-        switch todo.shiftIntent ?? .unchanged {
-        case .unchanged: intent = nil
-        case .relativeOffset(let offset):
-            intent = ShiftParityIntent(kind: "relativeOffset", offset: ShiftParityOffset(offset), start: nil, end: nil)
-        case .pinned(let start, let end, _):
-            intent = ShiftParityIntent(kind: "pinned", offset: nil, start: start, end: end)
-        }
-        return ShiftParityRow(id: todo.id, windowStart: todo.windowStart, windowEnd: todo.windowEnd, intent: intent)
     }
 
     /// Drives the New Todo sheet the way a user picks the chip, with the device calendar the app would pass.
