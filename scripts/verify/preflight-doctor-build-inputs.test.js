@@ -1,0 +1,88 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const { writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps } = require("./preflight-doctor.fixture");
+
+// The rows that stop a build on a tree that cannot build: functions dependencies and the generated Xcode project.
+test("preflight doctor refuses a functions package with no node_modules and names the fix", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { engines: { node: "22" } }, { functions: { runtime: "nodejs22" } }, { installed: false });
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /functions\/node_modules missing or incomplete: firebase-admin does not resolve from functions\/.*Run: \(cd functions && npm ci\)/);
+  const payload = readPayload(fixture);
+  assert.ok(payload.refusals.some((entry) => entry.includes("functions/node_modules missing")));
+});
+
+// On the M4 an empty functions/node_modules passed this row, and the release rules suite then died with
+// MODULE_NOT_FOUND firebase-admin.
+test("preflight doctor refuses an empty functions/node_modules and links the main repo's install over it", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { engines: { node: "22" } }, { functions: { runtime: "nodejs22" } }, { installed: false });
+  const modules = path.join(fixture.worktree, "functions", "node_modules");
+  fs.mkdirSync(modules);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const empty = runPreflight(fixture, handoff);
+  assert.equal(empty.status, 2, empty.stdout);
+  assert.match(empty.stdout, /firebase-admin does not resolve from functions\/.*Run: \(cd functions && npm ci\)/);
+
+  writeInstalledFunctionsDeps(path.join(fixture.root, "parentodoos", "functions", "node_modules"));
+  runPreflight(fixture, handoff);
+  const row = readPayload(fixture).checks.find((entry) => entry.id === "functions_dependencies");
+  assert.deepEqual([row.passed, row.applied], [true, true], JSON.stringify(row));
+  assert.ok(fs.lstatSync(modules).isSymbolicLink(), "the empty folder is replaced by the link");
+});
+
+test("preflight doctor refuses a Swift file that is not in the generated Xcode project", (t) => {
+  const fixture = makeFixture(t);
+  const ios = path.join(fixture.worktree, "parentodo-ios");
+  fs.mkdirSync(path.join(ios, "Parentodo.xcodeproj"), { recursive: true });
+  fs.mkdirSync(path.join(ios, "Parentodo", "Sources"), { recursive: true });
+  fs.writeFileSync(path.join(ios, "Parentodo.xcodeproj", "project.pbxproj"), "/* Known.swift */\n");
+  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Known.swift"), "");
+  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Lost.swift"), "");
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff, { PREFLIGHT_XCODEGEN: "parentodo-no-such-xcodegen" });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stdout, /Lost\.swift is not in the generated Xcode project, and xcodegen is not installed\. Run: brew install xcodegen && cd parentodo-ios && xcodegen generate/);
+});
+
+// On imac a reused worktree gained App/AppClock+Device.swift; the ignored project was not regenerated because the
+// plist copy was fresh, and preflight stopped the gate.
+function staleProject(t, listed) {
+  const fixture = makeFixture(t);
+  const ios = path.join(fixture.worktree, "parentodo-ios");
+  fs.mkdirSync(path.join(ios, "Parentodo.xcodeproj"), { recursive: true });
+  fs.mkdirSync(path.join(ios, "Parentodo", "Sources"), { recursive: true });
+  fs.writeFileSync(path.join(ios, "Parentodo.xcodeproj", "project.pbxproj"), "/* Known.swift */\n");
+  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Known.swift"), "");
+  fs.writeFileSync(path.join(ios, "Parentodo", "Sources", "Lost.swift"), "");
+  const xcodegen = path.join(fixture.binDir, "fake-xcodegen");
+  writeExecutable(xcodegen, `#!/bin/bash\n[ "$1" = generate ] && printf '%s\\n' ${listed.map((name) => `'/* ${name} */'`).join(" ")} > Parentodo.xcodeproj/project.pbxproj\n`);
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+  const result = runPreflight(fixture, handoff, { PREFLIGHT_XCODEGEN: xcodegen });
+  return { result, row: readPayload(fixture).checks.find((entry) => entry.id === "xcodegen_sources") };
+}
+
+test("preflight doctor regenerates a generated Xcode project that misses a Swift file", (t) => {
+  const { result, row } = staleProject(t, ["Known.swift", "Lost.swift"]);
+  assert.match(result.stdout, /fixing: xcodegen generate \(Parentodo\/Sources\/Lost\.swift is not in the generated Xcode project\)/);
+  assert.deepEqual([row.passed, row.applied], [true, true], JSON.stringify(row));
+  assert.doesNotMatch(result.stdout, /STOP.*Lost\.swift/);
+});
+
+test("preflight doctor refuses a Swift file that xcodegen generate still leaves out", (t) => {
+  const { result, row } = staleProject(t, ["Known.swift"]);
+  assert.equal(result.status, 2, result.stdout);
+  assert.equal(row.passed, false);
+  assert.match(result.stdout, /Lost\.swift is not in the Xcode project even after xcodegen generate\. Fix: add its folder to the target sources/);
+});
