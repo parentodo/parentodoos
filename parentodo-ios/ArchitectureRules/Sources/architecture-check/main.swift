@@ -42,6 +42,10 @@ let baselinePath: String = {
 let baseline: RatchetBaseline
 do {
     baseline = try RatchetBaseline.load(path: baselinePath)
+} catch let duplicate as RatchetBaseline.DuplicateKey {
+    print("\(baselinePath):\(duplicate.line):1: error: [ARCH:ARCH_RATCHET_DUPLICATE_KEY] \(duplicate)")
+    print("\(baselinePath):\(duplicate.line):1: note: [ARCH:ARCH_RATCHET_DUPLICATE_KEY] Fix → \(duplicate.fix)")
+    exit(1)
 } catch {
     print("\(baselinePath):1:1: error: [ARCH:ARCH_RATCHET_BASELINE_UNREADABLE] Cannot read the ratchet baseline: \(error)")
     print("\(baselinePath):1:1: note: [ARCH:ARCH_RATCHET_BASELINE_UNREADABLE] Fix → Restore scripts/verify/arch-ratchet-baseline.json from git (git checkout -- scripts/verify/arch-ratchet-baseline.json) and fix its JSON.")
