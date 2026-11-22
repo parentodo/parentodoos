@@ -6,6 +6,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const { once } = require("node:events");
 const nodeTest = require("node:test");
+const { parallelCases } = require("./lib/parallel-cases");
 
 const sourcePath = path.join(__dirname, "local-build.sh");
 const testPassesPath = path.join(__dirname, "lib", "test-passes.sh");
@@ -23,8 +24,7 @@ nodeTest.after(() => fs.rmSync(stubStore, { recursive: true, force: true }));
 // Each case runs the real local-build.sh, often several times: 125 runs of 0.4 s (M4) to 0.9 s (opti) took
 // 51 s and 111 s one after another, near the 120 s preflight limit per file. Every case has its own fixture,
 // TMPDIR, logs and lock folder, so the cases run 4 at a time inside one describe at the end of this file.
-const cases = [];
-const test = (name, fn) => cases.push([name, fn]);
+const { test, run: runCases } = parallelCases(nodeTest, "local-build.sh", 4);
 
 function writeExecutable(filePath, contents) {
   const shared = path.join(stubStore, crypto.createHash("sha256").update(contents).digest("hex"));
@@ -1216,6 +1216,4 @@ test("a unit pass with no stamp passes the same xcodebuild arguments as a checko
   assert.equal(first.unit.join(" ").split(fixture.root).join("<root>"), plainUnit.split(plain.root).join("<root>"));
 });
 
-nodeTest.describe("local-build.sh", { concurrency: 4 }, () => {
-  for (const [name, fn] of cases) nodeTest(name, fn);
-});
+runCases();
