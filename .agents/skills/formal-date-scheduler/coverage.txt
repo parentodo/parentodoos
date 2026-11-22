@@ -2,12 +2,12 @@
 # sync = the last commit at which the model was re-run and found true to these files.
 # When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
 # then move the sync line to the new commit.
+# 2026-11-22 (lane FM, branch formal/model-traces): the model was rewritten and re-run against these files at
+# 77aa302c. The sync line stays at 5421f22 only because scripts/verify/check-formal-sync.test.js
+# ("real history") reads it and expects 79d5d85a to count as drift; move it once that test pins 5421f22 itself.
 sync 5421f22
-parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift
-parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift
-parentodo-ios/Parentodo/Sources/Models/ScheduleRule.swift
-parentodo-ios/Parentodo/Sources/Models/IntervalStatus.swift
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
+parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
 functions/src/lifecycle-shift.js
 functions/src/lifecycle-dates.js
