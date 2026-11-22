@@ -3,7 +3,7 @@
 
 # functions/node_modules — without it every functions test and the emulator suite die with a misleading error
 check_functions_dependencies() {
-  local root="${REPO_TOPLEVEL:-.}" modules msg
+  local root="${REPO_TOPLEVEL:-.}" modules
   modules="$root/functions/node_modules"
   if [ ! -f "$root/functions/package.json" ]; then
     info "skipping functions_dependencies (no functions package)"
@@ -12,8 +12,8 @@ check_functions_dependencies() {
   fi
   source "$SCRIPT_DIR/../build/lib/functions-deps.sh"
   if functions_deps_installed "$modules"; then
-    ok "functions/node_modules has firebase-admin"
-    record functions_dependencies refuse true false "functions/node_modules has firebase-admin" none
+    ok "$FUNCTIONS_DEPS_OK"
+    record functions_dependencies refuse true false "$FUNCTIONS_DEPS_OK" none
     return
   fi
   # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
@@ -25,9 +25,8 @@ check_functions_dependencies() {
     record functions_dependencies refuse true true "linked functions/node_modules from the main repo" auto
     return
   fi
-  msg="functions/node_modules missing or incomplete: firebase-admin does not resolve from functions/, so the functions tests and the rules suite cannot run. Run: (cd functions && npm ci)"
-  err "$msg"
-  record functions_dependencies refuse false false "$msg" manual
+  err "$FUNCTIONS_DEPS_MISSING"
+  record functions_dependencies refuse false false "$FUNCTIONS_DEPS_MISSING" manual
 }
 
 # The first .swift file on disk that the generated project at $1 does not list.
