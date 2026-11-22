@@ -27,6 +27,39 @@ const UNSUPPORTED_ALLOWLIST = {
   Revert: "the server has no revert path: the write is the client's, as for Complete",
 };
 
+// Every function functions/index.js exports, with why it is not a Complete or Revert path. The allowlist above
+// holds only while this is true, so a new export fails the replay until someone classifies it.
+const NOT_COMPLETE_OR_REVERT = {
+  commitChainShift: "the shift path this replay drives",
+  resolveCustomTodoWindow: "resolves a new custom Todo's window; writes no status",
+  archiveTodo: "pending, done or skipped to archived",
+  restoreTodo: "archived back to its previous status: archive lifecycle, not the model's Revert",
+  hardDeleteExpiredTodo: "deletes an expired archived Todo",
+  upgradeGuide: "hides or archives Guide Todos on a Guide upgrade",
+  unsubscribeGuide: "hides the subscription's Todos",
+  archiveMember: "archives a member and cascades archived to its Todos",
+  restoreMember: "restores a member's Todos to their previous status",
+  createFamilyInvite: "invites; no Todo write",
+  lookupFamilyInvite: "invites; no Todo write",
+  acceptJoinFamily: "invites; no Todo write",
+  purgeExpiredArchivedTodos: "deletes expired archived Todos",
+  purgeExpiredTerminalOperations: "deletes operation receipts",
+  purgeExpiredDeletedFamilies: "deletes families",
+  resumePendingAnchorRecalculations: "moves windows after an anchor change; writes no status",
+  purgeExpiredAnchorRecalculations: "deletes anchor recalculation records",
+  onTodoCreatedParentodoDev: "notification trigger",
+  onTodoCreatedParentodoProd: "notification trigger",
+  onTodoCreatedEmulator: "notification trigger",
+  onMemberUpdatedParentodoDev: "member cascade trigger: archive and restore",
+  onMemberUpdatedParentodoProd: "member cascade trigger: archive and restore",
+  onMemberUpdatedEmulator: "member cascade trigger: archive and restore",
+  onMemberDeletedParentodoDev: "member delete cascade",
+  onMemberDeletedParentodoProd: "member delete cascade",
+  onMemberDeletedEmulator: "member delete cascade",
+  onGuideUpdatedParentodoDev: "Guide upgrade trigger",
+  onGuideUpdatedParentodoProd: "Guide upgrade trigger",
+};
+
 // Steps where the real code differs from the contract, as "<trace>#<step>": { reason, differs }. differs lists
 // exactly what differs: "outcome" (accepted vs refused), "error" (another refusal code), or "<todo id>.<field>".
 // The replay asserts the step still differs in exactly that way (so a fix, or a different failure, shows up as a
@@ -340,6 +373,20 @@ test("the trace folders hold the seed-node traces and every trace has the contra
     assert.equal(trace.source, relativeName.startsWith("tlc/") ? "tlc" : "seed", relativeName);
     assert.equal(civilNoon(trace.epoch).getUTCDay(), 1, `${relativeName}: epoch must be a Monday`);
     assert.ok(Number.isInteger(trace.today), relativeName);
+  }
+});
+
+test("no server entry point completes or reverts a Todo, so the Complete and Revert allowlist still holds", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "index.js"), "utf8");
+  const exported = [...source.matchAll(/^\s*exports\.(\w+)\s*=/gm)].map((match) => match[1]);
+  assert.ok(exported.includes("commitChainShift"), "functions/index.js exports no commitChainShift; the export pattern is stale");
+  for (const name of exported) {
+    assert.ok(NOT_COMPLETE_OR_REVERT[name], `functions/index.js exports ${name}, which NOT_COMPLETE_OR_REVERT does not classify. `
+      + "Fix: if it completes or reverts a Todo, replay Complete/Revert through it and remove them from UNSUPPORTED_ALLOWLIST; "
+      + "otherwise add it with the reason it does neither");
+  }
+  for (const name of Object.keys(NOT_COMPLETE_OR_REVERT)) {
+    assert.ok(exported.includes(name), `NOT_COMPLETE_OR_REVERT names ${name}, which functions/index.js no longer exports. Fix: delete the entry`);
   }
 });
 
