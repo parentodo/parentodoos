@@ -14,7 +14,7 @@
 
 |명령|용도|
 |---|---|
-|`make setup`|도구 점검 + git hooks + 느린 캐시 준비 (1회, 다시 실행해도 안전). `INSTALL=1`은 빠진 brew 도구 설치|
+|`make setup`|도구 점검 + git hooks + 느린 캐시 준비 (1회, 다시 실행해도 안전). `INSTALL=1`은 빠진 brew 도구 설치. `FULL_GATE=1`은 full 머지 게이트를 돌리는 Mac 에서 Java 17+·tla2tools.jar 도 필수로 점검|
 |`make setup-ios-extras`|Fastlane 의존성 + xcode-build-server (릴리스·VSCode용, 선택)|
 
 빌드·테스트와 배포는 명시적으로 분리한다. `local-build.sh`에서 TestFlight 또는 Firebase 원격 배포를 실행하지 않는다.
