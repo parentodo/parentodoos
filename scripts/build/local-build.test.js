@@ -958,6 +958,7 @@ async function runUnitPassFeltOff(fixture, environment = {}, extraArgs = []) {
 }
 
 async function runUnitPassWith(fixture, environment, extraArgs) {
+  fs.rmSync(fixture.xcodebuildLog, { force: true });
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit", ...extraArgs], environment });
   const unitCalls = xcodebuildCalls(fixture).filter((call) => call.includes("Parentodo-unit.xcresult"));
   const unit = unitCalls.length === 1 ? unitCalls[0].split(" ") : null;
@@ -1241,6 +1242,7 @@ test("the felt scroll test is off outside a git checkout too", async (t) => {
 });
 
 test("a manifest suite that ParentodoTests no longer declares runs its group", async (t) => {
+  const fixture = renderFixture(t);
   const [renamed, ...rest] = renderGroups.render;
   fixture.write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
     [...rest, `${renamed}Renamed`].map((suite) => `struct ${suite} {}\n`).join(""));
