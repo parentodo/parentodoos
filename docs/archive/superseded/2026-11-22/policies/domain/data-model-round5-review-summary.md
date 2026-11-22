@@ -1,6 +1,8 @@
+> 보관됨 (2026-11-22): 일정 규칙 카탈로그(간격 배지·기한 지남·연쇄 intent)로 대체. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # 데이터 모델 Round 5 구현 참조
 
-> 코드 정적 확인: 2026-11-02, `53bec87`. 2026-07-18 리뷰의 의도와 이전 구현 완료 주장은 [보관 문서](../../archive/superseded/2026-11-02/policies/domain/data-model-round5-review-summary.md)에 있다.
+> 코드 정적 확인: 2026-11-02, `53bec87`. 2026-07-18 리뷰의 의도와 이전 구현 완료 주장은 [보관 문서](../../../2026-11-02/policies/domain/data-model-round5-review-summary.md)에 있다.
 
 ## 확인한 구현
 
@@ -11,4 +13,4 @@
 
 ## 확인 범위
 
-이는 선택한 코드 경로의 정적 확인이다. 모든 UI 표시 경로, 쓰기 실패 조건, 서버 배포 상태와 Round 5의 나머지 결정은 확인하지 않았다. 코드의 현재 동작을 제품의 의도나 의료 안전 보장으로 해석하지 않는다. 사용자 경험의 확인 범위는 [[policies/domain/data-model-round5-user-scenarios]]에 있다.
+이는 선택한 코드 경로의 정적 확인이다. 모든 UI 표시 경로, 쓰기 실패 조건, 서버 배포 상태와 Round 5의 나머지 결정은 확인하지 않았다. 코드의 현재 동작을 제품의 의도나 의료 안전 보장으로 해석하지 않는다. 사용자 경험의 확인 범위는 [[archive/superseded/2026-11-22/policies/domain/data-model-round5-user-scenarios]]에 있다.
