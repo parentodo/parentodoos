@@ -13,6 +13,11 @@
 \*   functions/src/chain-shift.js (commitChainShift: pending candidates of the
 \*     target's subscription_id only)
 \*   functions/src/lifecycle-selection.js (resolveCustomSelection)
+\*   parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift
+\*     and ScheduleEditViewModel+Execution.swift (the Swift no-past floor: the
+\*     shift service takes today but never reads it)
+\*   parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
+\*     (Complete and Revert; Node has no server path for them)
 \*
 \* Civil dates are integer day numbers. A window is [start, end], both ends
 \* inclusive. Calendars are not modelled.
@@ -94,15 +99,16 @@ VARIABLES todo,      \* [Todos -> [window, status, occ, intent]]
           sub,       \* [Todos -> Subscriptions \cup {NoSub}]; fixed for a behaviour
           base,      \* ghost: the window each Todo was created with (anchor resolution)
           lostBase,  \* ghost: a solo relative shift dropped a pinned intent without an anchor
+          preLostBase, \* ghost: lostBase before the last step
           pre,       \* ghost: todo before the last step
           last,      \* ghost: the last step and whether it was accepted
           steps,
           hist,      \* export only: the steps with their after-state
           selInputs, selWindow, selPrecision, selLast
 
-vars == <<todo, civilToday, sub, base, lostBase, pre, last, steps, hist,
+vars == <<todo, civilToday, sub, base, lostBase, preLostBase, pre, last, steps, hist,
           selInputs, selWindow, selPrecision, selLast>>
-coreVars == <<todo, civilToday, sub, base, lostBase, pre, last, hist>>
+coreVars == <<todo, civilToday, sub, base, lostBase, preLostBase, pre, last, hist>>
 selVars == <<selInputs, selWindow, selPrecision, selLast>>
 
 Step(action, t, d, mode, occ) ==
@@ -120,6 +126,7 @@ Init ==
     /\ todo = [t \in Todos |-> [window |-> base[t], status |-> "pending",
                                 occ |-> NoOcc, intent |-> NoIntent]]
     /\ lostBase = [t \in Todos |-> FALSE]
+    /\ preLostBase = lostBase
     /\ pre = todo
     /\ last = NoStep
     /\ steps = 0
@@ -130,9 +137,13 @@ Init ==
     /\ selLast = [kind |-> "none"]
 
 \* ---------------------------------------------------------------------------
-\* Actions. Shifts take a pending target (commitChainShift: target_not_pending);
-\* a chain shift takes a Guide target. Both codes agree on these, and the
-\* contract is silent, so the other targets are left out.
+\* Actions. Shifts take a pending target, and a chain shift a Guide target.
+\* The contract is silent on the other targets and the codes disagree, so they
+\* are left out of the model and the traces (a known code divergence):
+\*   a done target: Node refuses it (target_not_pending, solo and chain);
+\*     Swift shiftSolo moves it, and Swift shiftWithChain drops it through
+\*     its isActive filter but still moves its pending successors.
+\*   a chain shift of a custom target: Node pins it alone, Swift returns [].
 
 Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
 EndsBeforeToday(w) == w.end < civilToday
@@ -141,6 +152,7 @@ Commit(step, next, nextLost) ==
     /\ pre' = todo
     /\ todo' = next
     /\ lostBase' = nextLost
+    /\ preLostBase' = lostBase
     /\ last' = step
     /\ steps' = steps + 1
     /\ hist' = IF Mode = "export" THEN Append(hist, [step |-> step, after |-> next]) ELSE hist
@@ -228,9 +240,11 @@ CoreNext ==
 \* INVARIANTS
 \*
 \* None of them calls an action helper (Moved, SortsBefore, ChainScope,
-\* ChainIntent, SoloIntent) or trusts a value the action computed: each one
-\* compares the state with the ghost pre-state and a definition written from
-\* the contract. mutations.sh breaks the action under each one in turn.
+\* ChainIntent, SoloIntent): each one compares the state with the ghost
+\* pre-state and a definition written from the contract. The values the action
+\* writes besides the Todos are the step record `last` and the lostBase flag
+\* that 12 reads; 13 checks every lostBase write against the pre-state and the
+\* recorded step. mutations.sh breaks the action under each one in turn.
 
 \* The contract's chain order, as a lexicographic comparison of keys.
 Key(st, c) == <<st[c].window.start, SortOrder[c], IdRank(c)>>
@@ -375,6 +389,7 @@ SoloIntentRule ==
 \*     After a solo relative shift drops a pinned intent without an anchor the
 \*     offset no longer measures from the created window (lostBase); with an
 \*     anchor the bridge re-measures it, which the Swift and Node tests check.
+\*     lostBase exempts only the relativeOffset case, and 13 pins when it is set.
 IntentExplainsWindow ==
     \A t \in Todos :
         LET i == todo[t].intent
@@ -382,7 +397,19 @@ IntentExplainsWindow ==
         IN  CASE i.kind = "pinned" -> w.start = i.start /\ w.end = i.end
               [] i.kind = "relative" ->
                      lostBase[t] \/ (w.start = base[t].start + i.offset /\ w.end = base[t].end + i.offset)
-              [] OTHER -> lostBase[t] \/ w = base[t]
+              [] OTHER -> w = base[t]
+
+\* 13. The exemption in 12 is earned, not granted by the action: lostBase is
+\*     never cleared, and it is set only by an accepted relative solo shift of
+\*     a Guide Todo whose intent was pinned before the step (the pin dropped
+\*     with no anchor), read from the pre-state and the recorded step.
+LostBaseOnlyOnPinDrop ==
+    \A t \in Todos :
+        /\ preLostBase[t] => lostBase[t]
+        /\ (lostBase[t] /\ ~preLostBase[t]) =>
+               /\ last.action = "ShiftSolo" /\ last.ok /\ last.target = t
+               /\ last.mode = "relative" /\ Kind[t] = "guide"
+               /\ pre[t].intent.kind = "pinned"
 
 -----------------------------------------------------------------------------
 \* TRACE EXPORT (Mode = "export")
@@ -517,11 +544,11 @@ Next == IF Mode = "selection" THEN SelectionNext ELSE CoreNext
 \* Each one is stated from the requirement, never through the action's own
 \* helper, so a wrong action branch is visible as a violated property.
 
-\* 12. Every resolved selection window has start <= end.
+\* 14. Every resolved selection window has start <= end.
 SelectionWindowWellFormed ==
     selLast.kind = "select" => selWindow.start <= selWindow.end
 
-\* 13. Precision-kind agreement, written independently from
+\* 15. Precision-kind agreement, written independently from
 \*     SelectionPrecisionOf. Catches a branch that returns the wrong unit.
 ExpectedSelectionPrecision(kind, portion) ==
     IF kind \in {"today", "tomorrow"} THEN "day"
@@ -534,12 +561,12 @@ SelectionPrecisionAgrees ==
     selLast.kind = "select" =>
         selPrecision = ExpectedSelectionPrecision(selInputs.kind, selInputs.portion)
 
-\* 14. A week selection spans exactly 7 days. Catches an off-by-one end day.
+\* 16. A week selection spans exactly 7 days. Catches an off-by-one end day.
 SelectionWeekLengthSeven ==
     selLast.kind = "select" /\ selInputs.kind \in {"thisWeek", "nextWeek"} =>
         selWindow.end - selWindow.start = 6
 
-\* 15. Week normalisation: the window's week starts on firstWeekday (1..7),
+\* 17. Week normalisation: the window's week starts on firstWeekday (1..7),
 \*     today falls inside it, and nextWeek is exactly 7 days later.
 SelectionWeekBase ==
     IF selInputs.kind = "nextWeek" THEN selWindow.start - 7
@@ -551,7 +578,7 @@ SelectionWeekStartNormalised ==
         /\ selInputs.today - SelectionWeekBase < 7
         /\ SelectionWeekBase % 7 = (selInputs.firstWeekday - 1) % 7
 
-\* 16. today and tomorrow resolve to that single day.
+\* 18. today and tomorrow resolve to that single day.
 SelectionSingleDayAnchored ==
     selLast.kind = "select" =>
         CASE selInputs.kind = "today" ->
@@ -562,7 +589,7 @@ SelectionSingleDayAnchored ==
                  /\ selWindow.end = selInputs.today + 1
              [] OTHER -> TRUE
 
-\* 17. Month portions are day offsets from the month start: 1-10, 11-20,
+\* 19. Month portions are day offsets from the month start: 1-10, 11-20,
 \*     21..last. Catches a shifted boundary or an end that ignores the month.
 SelectionMonthPortionBoundaries ==
     selLast.kind = "select" /\ selInputs.kind = "month" =>
@@ -585,7 +612,7 @@ SelectionMonthPortionBoundaries ==
                  /\ selInputs.day <= selInputs.monthLength
              [] OTHER -> FALSE
 
-\* 18. A month selection is expressed against a real month length.
+\* 20. A month selection is expressed against a real month length.
 SelectionMonthLengthRange ==
     selLast.kind = "select" /\ selInputs.kind = "month" =>
         28 <= selInputs.monthLength /\ selInputs.monthLength <= 31
