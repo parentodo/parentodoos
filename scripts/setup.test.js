@@ -208,6 +208,12 @@ test("--full-gate with no working Java is a leftover whose fix sets JAVA, becaus
   assert.match(r.stdout, /setup NOT DONE, 1 thing\(s\) left .* make setup FULL_GATE=1\n$/);
 });
 
+test("--full-gate without Homebrew: the Java fix starts at the Homebrew page", (t) => {
+  const r = setup(makeClone(t), makeTools(t, { without: ["brew"] }), ["--full-gate"], { JAVA: "/nonexistent/java" });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: no working Java 17 or later .*Fix: install Homebrew from https:\/\/brew\.sh, then brew install openjdk@17.*or install any JDK 17 or later and set JAVA/);
+});
+
 test("--full-gate honours JAVA the way check.sh does: a java off PATH counts when JAVA names it", (t) => {
   const tools = makeTools(t, { without: ["java"] });
   const elsewhere = makeTools(t);
