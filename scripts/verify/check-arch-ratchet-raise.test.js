@@ -58,6 +58,36 @@ test("a new entry fails and says how to keep a rename", () => {
   assert.match(problems[0], /adds a new entry for Models\/B\.swift.*Fix: delete the entry.*If you renamed the file, stage the rename/);
 });
 
+// Review r5 probe: JSON.parse keeps the last duplicate and the Swift checker kept the first, so
+// "count 2, then count 1" for one file passed both checks.
+const twice = '{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 2, "reason": "old"}, "Models/A.swift": {"count": 1, "reason": "old"}}}}';
+
+test("a file listed twice in one rule fails", () => {
+  const problems = raised(doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }), twice);
+  assert.strictEqual(problems.length, 1);
+  assert.match(problems[0], /^ARCH_RATCHET_DUPLICATE_KEY: rules\.NO_RAW_NOW lists "Models\/A\.swift" twice.* at scripts\/verify\/arch-ratchet-baseline\.json:1\. Fix: delete one of the two "Models\/A\.swift" entries/);
+});
+
+test("a duplicate spelled with an escape or inside an entry fails; one file under two rules passes", () => {
+  const escaped = String.raw`{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 1, "reason": "a"}, "Models/\u0041.swift": {"count": 1, "reason": "b"}}}}`;
+  assert.match(raised(escaped, escaped)[0], /^ARCH_RATCHET_DUPLICATE_KEY: /);
+  const inner = '{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 1, "count": 1, "reason": "a"}}}}';
+  assert.match(raised(inner, inner)[0], /^ARCH_RATCHET_DUPLICATE_KEY: rules\.NO_RAW_NOW\["Models\/A\.swift"\] lists "count" twice/);
+  const two = doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) }, NO_AMBIENT_CALENDAR: { "Models/A.swift": entry(1) } });
+  assert.deepStrictEqual(raised(two, two), []);
+});
+
+test("--staged refuses a duplicate key even when HEAD has no baseline", (t) => {
+  const repo = scratchRepo(t, "dev/build");
+  repo.git("rm", "-q", BASELINE);
+  repo.git("commit", "-q", "-m", "no baseline");
+  repo.put(BASELINE, twice);
+  repo.git("add", BASELINE);
+  const result = runCheck(repo.root, "--staged");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /^ARCH_RATCHET_DUPLICATE_KEY: /);
+});
+
 test("lowering and deleting pass", () => {
   const base = doc({ NO_RAW_NOW: { "Models/A.swift": entry(2), "Models/C.swift": entry(1) } });
   assert.deepStrictEqual(raised(base, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } })), []);
