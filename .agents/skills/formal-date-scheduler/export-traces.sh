@@ -74,6 +74,14 @@ for (const line of fs.readFileSync(logPath, "utf8").split("\n")) {
   if (!best || sha(text) < sha(best)) groups.set(prefix, text);
 }
 const ACTIONS = new Set(["Complete", "Revert", "ShiftSolo", "ShiftChain"]);
+// Every todo names its Guide subscription; a custom Todo has none (null).
+const checkTodos = (todos) => {
+  for (const todo of todos) {
+    const sub = todo.subscription;
+    const ok = todo.kind === "custom" ? sub === null : typeof sub === "string" && sub.length > 0;
+    if (!ok) throw new Error("subscription out of contract on " + todo.id + ": " + JSON.stringify(sub));
+  }
+};
 const files = new Map();
 let refused = 0;
 for (const text of groups.values()) {
@@ -81,6 +89,7 @@ for (const text of groups.values()) {
   if (trace.version !== 1 || trace.source !== "tlc" || trace.epoch !== "2031-01-06" || !trace.steps.length) {
     throw new Error("trace header out of contract: " + text.slice(0, 200));
   }
+  checkTodos(trace.todos);
   for (const step of trace.steps) {
     if (!ACTIONS.has(step.action)) throw new Error("action out of contract: " + step.action);
     if (step.expect.ok === false) {
@@ -88,6 +97,8 @@ for (const text of groups.values()) {
       refused += 1;
     } else if (!Array.isArray(step.expect.todos) || step.expect.todos.length !== trace.todos.length) {
       throw new Error("accepted step without the full todo state");
+    } else {
+      checkTodos(step.expect.todos);
     }
   }
   files.set("tlc-" + sha(text).slice(0, 16) + ".json", text + "\n");
