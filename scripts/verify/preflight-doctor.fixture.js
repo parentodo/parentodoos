@@ -157,6 +157,7 @@ function writeFunctionsFixture(fixture, pkg, firebase, { installed = true } = {}
 function writeInstalledFunctionsDeps(nodeModules) {
   fs.mkdirSync(path.join(nodeModules, "firebase-admin"), { recursive: true });
   fs.writeFileSync(path.join(nodeModules, "firebase-admin", "package.json"), '{ "name": "firebase-admin" }\n');
+  fs.writeFileSync(path.join(nodeModules, ".package-lock.json"), '{ "lockfileVersion": 3 }\n');
 }
 
 module.exports = { writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps, checksPath };
