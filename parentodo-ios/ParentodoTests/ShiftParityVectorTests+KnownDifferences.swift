@@ -9,9 +9,10 @@ enum ShiftParityKnownDifferences {
     /// iOS and accepted by the server.
     static let todayAhead = "today-ahead"
 
-    /// A custom Todo moved by a month or a year. Both start on the same day; the server moves the end with the
-    /// Guide month rule (a window ending on a month's last day ends on the new month's last day), iOS keeps
-    /// the window's length in days (ScheduleShiftService.shiftCustomTodo).
+    /// A custom Todo given a month or year offset. Both move the start the same way; the server applies the
+    /// offset to the end on its own (with the month-end rule), iOS keeps the window's length in days
+    /// (ScheduleShiftService.shiftCustomTodo). The iOS app itself sends a custom shift as whole days
+    /// (applyCustomShift), so these are the two planners side by side, not a phone-server disagreement.
     static let customMonthEnd = "custom-month-end"
 
     static let vectors: [String: String] = [
@@ -39,7 +40,7 @@ enum ShiftParityKnownDifferences {
         case let (.moved(rows), .refused(_, planned)) where rows == planned && vector.localToday > vector.serverToday:
             return todayAhead
         case let (.moved(rows), .moved(swiftRows))
-            where vector.kind == "custom" && sameStarts(rows, swiftRows) && rows != swiftRows:
+            where vector.kind == "custom" && movesByMonthOrYear(vector) && sameStarts(rows, swiftRows):
             return customMonthEnd
         case (.moved, .moved): return "plan"
         case (.refused, .moved): return "swift-moves-node-refuses"
@@ -47,6 +48,10 @@ enum ShiftParityKnownDifferences {
         case (_, .threw): return "swift-threw"
         default: return "refusal-code"
         }
+    }
+
+    private static func movesByMonthOrYear(_ vector: ServerParityVector) -> Bool {
+        (vector.delta.month ?? 0) != 0 || (vector.delta.year ?? 0) != 0
     }
 
     private static func sameStarts(_ lhs: [ShiftParityRow], _ rhs: [ShiftParityRow]) -> Bool {
