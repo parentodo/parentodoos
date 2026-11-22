@@ -105,7 +105,7 @@ struct RatchetBaseline: Decodable {
             problems.append(problem(
                 "ARCH_RATCHET_STALE",
                 "\(file) now has \(found.count) [ARCH:\(ruleID)] sites but the baseline says \(entry.count).",
-                "Lock the gain in: \(action) in \(baselinePath).",
+                "Make the baseline match the code: \(action) in \(baselinePath).",
                 baselinePath
             ))
         }
