@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Formal verification of fuzzy date resolution invariants.
+# Formal verification of the schedule shift rules and custom selection resolution.
 #
 # One TLA+ module, two passes:
-#   core      - Todo resolve/complete/revert/shift and the read-time predicate
+#   core      - complete, revert, solo and chain shift with the no-past-window refusal
 #   selection - custom selection resolution (lifecycle-selection.js)
+# mutations.sh proves each invariant can fail; export-traces.sh writes the TLC traces the replay tests read.
 #
 # Self-contained: runs TLC directly from tla2tools.jar. Exit codes:
 #   0 all invariants hold in both passes
@@ -19,8 +20,18 @@ OUT_DIR="${1:-/tmp/formal-date-scheduler-out}"
 REPORT="${OUT_DIR}/report.md"
 COMBINED_LOG="${OUT_DIR}/tlc.log"
 
-TLA2TOOLS="${TLA2TOOLS:-/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar}"
-JAVA="${JAVA:-/opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java}"
+# tla2tools.jar: $TLA2TOOLS, else ~/.local/share/tla/tla2tools.jar, else the TLA+ Toolbox copy.
+if [[ -z "${TLA2TOOLS:-}" ]]; then
+  for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
+    if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
+  done
+  TLA2TOOLS="${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}"
+fi
+# Java: $JAVA, else java on PATH, else the Homebrew openjdk@17 path this script used first.
+if [[ -z "${JAVA:-}" ]]; then
+  JAVA="$(command -v java || true)"
+  JAVA="${JAVA:-/opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java}"
+fi
 
 if [[ ! -f "$TLA2TOOLS" ]]; then
   echo "ERROR: tla2tools.jar not found at $TLA2TOOLS" >&2
@@ -125,8 +136,8 @@ fi
     echo '```'
     echo
   elif [[ "$STATUS" == PASS ]]; then
-    echo "All invariants hold across every explored interleaving of resolve, complete,"
-    echo "revert, solo shift, chain shift, and every selection input."
+    echo "All invariants hold across every explored interleaving of complete, revert,"
+    echo "solo shift and chain shift (refusals included), and every selection input."
     echo
   fi
   echo "Combined TLC pass summaries: \`${COMBINED_LOG}\` (per pass: \`${CORE_LOG}\`, \`${SELECTION_LOG}\`)"
