@@ -12,6 +12,50 @@ struct FormalTrace: Decodable {
     let today: Int
     let todos: [FormalTraceTodo]
     let steps: [FormalTraceStep]
+    /// Each initial Todo's "subscription". Read only from the initial state: no action changes it.
+    let subscriptions: [String: FormalTraceSubscription]
+
+    private enum CodingKeys: String, CodingKey { case version, model, source, epoch, today, todos, steps }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        model = try container.decode(String.self, forKey: .model)
+        source = try container.decode(String.self, forKey: .source)
+        epoch = try container.decode(String.self, forKey: .epoch)
+        today = try container.decode(Int.self, forKey: .today)
+        todos = try container.decode([FormalTraceTodo].self, forKey: .todos)
+        steps = try container.decode([FormalTraceStep].self, forKey: .steps)
+        let scopes = try container.decode([FormalTraceTodoScope].self, forKey: .todos)
+        subscriptions = Dictionary(scopes.map { ($0.id, $0.subscription) }, uniquingKeysWith: { first, _ in first })
+    }
+}
+
+/// A Todo's "subscription" field: a Guide subscription id, null (none), or absent (traces written before
+/// the field existed; every Guide Todo then shares one subscription).
+enum FormalTraceSubscription: Equatable {
+    case unspecified
+    case none
+    case named(String)
+}
+
+private struct FormalTraceTodoScope: Decodable {
+    let id: String
+    let subscription: FormalTraceSubscription
+
+    private enum CodingKeys: String, CodingKey { case id, subscription }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        if !container.contains(.subscription) {
+            subscription = .unspecified
+        } else if try container.decodeNil(forKey: .subscription) {
+            subscription = .none
+        } else {
+            subscription = .named(try container.decode(String.self, forKey: .subscription))
+        }
+    }
 }
 
 struct FormalTraceWindow: Codable, Equatable {
