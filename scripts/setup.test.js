@@ -211,10 +211,11 @@ test("50-functions-tests.sh --warm fills the shared cache once, links nothing an
   sh("git", ["init", "-q"], { cwd: root });
   put(path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), fs.readFileSync(path.join(repo, "scripts/verify/checks.d/50-functions-tests.sh"), "utf8"));
   put(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
+  put(path.join(root, "scripts/build/lib/functions-deps.sh"), fs.readFileSync(path.join(repo, "scripts/build/lib/functions-deps.sh"), "utf8"), 0o644);
   put(path.join(root, "functions/package.json"), "{}\n", 0o644);
   put(path.join(root, "functions/package-lock.json"), "{}\n", 0o644);
   const npmLog = path.join(root, "npm.log");
-  put(path.join(bin, "npm"), `#!/bin/sh\necho run >> "${npmLog}"\nmkdir node_modules\n`);
+  put(path.join(bin, "npm"), `#!/bin/sh\necho run >> "${npmLog}"\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && echo '{}' > node_modules/.package-lock.json\n`);
   const env = { PATH: `${bin}:${path.dirname(process.execPath)}:${SYSTEM_PATH}`, PARENTODO_BUILD_VOLUME_ROOT: volume, PARENTODO_CHECK_ROOT: root };
   const run = () => sh("bash", [path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), "--warm"], { cwd: root, env });
   const first = run();

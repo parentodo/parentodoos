@@ -21,6 +21,8 @@ function makeFixture(t, statusJson) {
   for (const name of ["emulator-ports.sh", "emulator-rules.sh", "emulator-probe.sh"]) {
     if (fs.existsSync(path.join(__dirname, name))) fs.copyFileSync(path.join(__dirname, name), path.join(devDir, name));
   }
+  fs.mkdirSync(path.join(buildDir, "lib"));
+  fs.copyFileSync(path.join(__dirname, "..", "build", "lib", "functions-deps.sh"), path.join(buildDir, "lib", "functions-deps.sh"));
 
   const fakeSlot = path.join(buildDir, "build-slot.sh");
   fs.writeFileSync(
@@ -294,4 +296,88 @@ test("an emulator that does not answer the Rules probe is reported as unreachabl
   assert.match(stdout, /RESULT refused/);
   assert.match(stdout, /did not answer the Rules probe/);
   assert.doesNotMatch(stdout, /not loaded/);
+});
+
+// The M4 release (2026-11-21) failed because functions/node_modules existed but was empty: a directory test passed
+// and the functions emulator then could not load firebase-admin. Installed means npm finished (node_modules/.package-lock.json)
+// and firebase-admin resolves.
+function makeDepsRepos(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-deps-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const main = path.join(root, "main");
+  fs.mkdirSync(path.join(main, "functions"), { recursive: true });
+  fs.writeFileSync(path.join(main, "functions", "package.json"), "{}\n");
+  const git = (...args) => spawnSync("git", ["-C", main, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null", ...args], { encoding: "utf8" });
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-qm", "init");
+  const wt = path.join(root, "wt");
+  git("worktree", "add", "-q", wt);
+  return { main, wt };
+}
+
+function installFirebaseAdmin(dir) {
+  fs.mkdirSync(path.join(dir, "firebase-admin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "firebase-admin", "package.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, ".package-lock.json"), "{}\n");
+}
+
+function ensureDeps(repoDir) {
+  const command = `set -euo pipefail
+source ${JSON.stringify(libSource)}
+_emu_log() { printf 'LOG %s\\n' "$1"; }
+_emu_ensure_function_deps ${JSON.stringify(repoDir)}`;
+  return spawnSync("bash", ["-c", command], { encoding: "utf8" });
+}
+
+test("an empty functions/node_modules is replaced by the main checkout's installed copy", (t) => {
+  const { main, wt } = makeDepsRepos(t);
+  installFirebaseAdmin(path.join(main, "functions", "node_modules"));
+  fs.mkdirSync(path.join(wt, "functions", "node_modules"));
+  const result = ensureDeps(wt);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(fs.existsSync(path.join(wt, "functions", "node_modules", "firebase-admin", "package.json")), result.stdout);
+});
+
+test("an empty functions/node_modules with no installed copy to link is reported, not accepted", (t) => {
+  const { wt } = makeDepsRepos(t);
+  fs.mkdirSync(path.join(wt, "functions", "node_modules"));
+  const result = ensureDeps(wt);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^LOG WARNING: .*firebase-admin/m);
+});
+
+test("an empty main checkout node_modules is not linked into the worktree", (t) => {
+  const { main, wt } = makeDepsRepos(t);
+  fs.mkdirSync(path.join(main, "functions", "node_modules"));
+  const result = ensureDeps(wt);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(path.join(wt, "functions", "node_modules")), false);
+  assert.match(result.stdout, /^LOG WARNING: .*firebase-admin/m);
+});
+
+test("an installed functions/node_modules is kept as it is", (t) => {
+  const { wt } = makeDepsRepos(t);
+  installFirebaseAdmin(path.join(wt, "functions", "node_modules"));
+  const result = ensureDeps(wt);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(fs.lstatSync(path.join(wt, "functions", "node_modules")).isSymbolicLink(), false);
+});
+
+test("a functions/node_modules with firebase-admin but no .package-lock.json is reported and kept, and not linked from main", (t) => {
+  const { main, wt } = makeDepsRepos(t);
+  const mainModules = path.join(main, "functions", "node_modules");
+  installFirebaseAdmin(mainModules);
+  fs.unlinkSync(path.join(mainModules, ".package-lock.json"));
+  const result = ensureDeps(wt);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(path.join(wt, "functions", "node_modules")), false, "a partial main install is not linked");
+  assert.match(result.stdout, /^LOG WARNING: .*no finished npm install with firebase-admin/m);
+
+  installFirebaseAdmin(path.join(wt, "functions", "node_modules"));
+  fs.unlinkSync(path.join(wt, "functions", "node_modules", ".package-lock.json"));
+  const partial = ensureDeps(wt);
+  assert.match(partial.stdout, /^LOG WARNING: .*no finished npm install with firebase-admin/m);
+  assert.equal(fs.lstatSync(path.join(wt, "functions", "node_modules")).isSymbolicLink(), false);
 });
