@@ -43,13 +43,14 @@ Epoch == "2031-01-06"   \* civil date of day 0, a Monday
 
 W(s, e) == [start |-> s, end |-> e]
 
-\* tie:    one start for t1..t3, so the chain order is decided by sort_order, then id.
+\* tie:    one start for t1..t3, so the chain order is decided by sort_order, then id;
+\*         t4 starts first, so no Guide chain reaches it.
 \* spread: a past Guide Todo (t1) and a past custom Todo (t4), today = 2.
 \* edge:   windows that end on today, so a 1-day shift lands on the floor or one day past it.
 ScenarioToday(sc) == IF sc = "spread" THEN 2 ELSE 0
 ScenarioWindows(sc) ==
     IF sc = "tie" THEN
-        ("t1" :> W(0, 6) @@ "t2" :> W(0, 6) @@ "t3" :> W(0, 13) @@ "t4" :> W(2, 2))
+        ("t1" :> W(0, 6) @@ "t2" :> W(0, 6) @@ "t3" :> W(0, 13) @@ "t4" :> W(-1, 0))
     ELSE IF sc = "spread" THEN
         ("t1" :> W(-10, -4) @@ "t2" :> W(3, 9) @@ "t3" :> W(10, 16) @@ "t4" :> W(-3, -1))
     ELSE
@@ -108,7 +109,9 @@ Init ==
     /\ selLast = [kind |-> "none"]
 
 \* ---------------------------------------------------------------------------
-\* Actions. Shifts take a pending target (commitChainShift: target_not_pending).
+\* Actions. Shifts take a pending target (commitChainShift: target_not_pending);
+\* a chain shift takes a Guide target. Both codes agree on these, and the
+\* contract is silent, so the other targets are left out.
 
 Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
 EndsBeforeToday(w) == w.end < civilToday
@@ -157,7 +160,9 @@ ShiftSolo(t, d, mode) ==
                        [lostBase EXCEPT ![t] = @ \/ dropsPin])
 
 \* sortChainCandidates: (window_start, sort_order, id); the scope is the slice
-\* from the target's index in the sorted list of pending Guide Todos.
+\* from the target's index in the sorted list. The contract puts every Todo in
+\* that list, any kind and any status. The code keeps only pending Todos of the
+\* target's subscription; that difference is for the replays to report.
 SortsBefore(a, b) ==
     IF todo[a].window.start # todo[b].window.start
     THEN todo[a].window.start < todo[b].window.start
@@ -165,7 +170,7 @@ SortsBefore(a, b) ==
     THEN SortOrder[a] < SortOrder[b]
     ELSE IdRank(a) < IdRank(b)
 
-ChainCandidates == {c \in Todos : Kind[c] = "guide" /\ todo[c].status = "pending"}
+ChainCandidates == Todos
 SortIndex(c) == Cardinality({d \in ChainCandidates : SortsBefore(d, c)})
 ChainScope(t) == {c \in ChainCandidates : SortIndex(c) >= SortIndex(t)}
 
@@ -208,10 +213,9 @@ CoreNext ==
 Key(st, c) == <<st[c].window.start, SortOrder[c], IdRank(c)>>
 KeyLess(a, b) == \E i \in 1..3 : a[i] < b[i] /\ \A j \in 1..(i - 1) : a[j] = b[j]
 
-\* The pending Guide Todos whose key is not below the target's key.
-ContractSuffix(st, t) ==
-    {c \in Todos : Kind[c] = "guide" /\ st[c].status = "pending"
-                   /\ ~KeyLess(Key(st, c), Key(st, t))}
+\* "The target and every todo AFTER it in that order": every Todo whose key
+\* is not below the target's key, any kind and any status.
+ContractSuffix(st, t) == {c \in Todos : ~KeyLess(Key(st, c), Key(st, t))}
 
 \* The contract text, pinned as literal examples so a second wrong formula
 \* cannot agree with a wrong action. "A same-start Todo with a LOWER
@@ -227,7 +231,9 @@ ASSUME /\ ContractSuffix(StateOf("tie"), "t1") = {"t1"}
        /\ ContractSuffix(StateOf("tie"), "t3") = {"t3", "t1"}
        /\ ContractSuffix(StateOf("tie"), "t2") = {"t1", "t2", "t3"}
        /\ ContractSuffix(StateOf("spread"), "t2") = {"t2", "t3"}
-       /\ ContractSuffix(StateOf("spread"), "t1") = {"t1", "t2", "t3"}
+       /\ ContractSuffix(StateOf("spread"), "t1") = {"t1", "t2", "t3", "t4"}
+       /\ ContractSuffix(StateOf("edge"), "t2") = {"t2", "t3", "t4"}
+       /\ ContractSuffix(StateOf("edge"), "t4") = {"t3", "t4"}
 
 Shifted == last.action \in {"ShiftSolo", "ShiftChain"}
 Accepted(a) == last.action = a /\ last.ok
@@ -267,7 +273,7 @@ ShiftKeepsStatus ==
     Shifted => \A c \in Todos : todo[c].status = pre[c].status /\ todo[c].occ = pre[c].occ
 
 \* 6. No past schedules: after an accepted shift no window that moved ends
-\*    before today, chain successors included. An untouched past Todo is legal.
+\*    before today, chain successors included (custom and Guide). An untouched past Todo is legal.
 NoPastWindowAfterShift ==
     Shifted /\ last.ok =>
         \A c \in Todos : todo[c].window # pre[c].window => civilToday <= todo[c].window.end
