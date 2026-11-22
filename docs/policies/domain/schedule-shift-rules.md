@@ -99,7 +99,7 @@
 ### SR-007 Guide 규칙의 달력은 그레고리력만 받는다
 
 - **규칙**: Guide Todo를 만들 때 `schedule_rule.calendar`가 `.gregorian`이 아니면 iOS 생성 검증이 쓰기 전에 거부한다.
-- **예외**: 지금 번들 Guide는 모두 그레고리력이라 실제로 거부되는 경우는 없다. 음력 Guide(Phase 2 후보)를 넣으려면 이 허용 목록을 넓혀야 한다. 이동 산술은 규칙 달력과 무관하게 그레고리력이다(SR-002).
+- **예외**: 지금 번들 Guide의 규칙 163개는 모두 `"calendar": "gregorian"`이라 실제로 거부되는 경우는 없다. 음력 Guide(Phase 2 후보)를 넣으려면 이 허용 목록을 넓혀야 한다. 이동 산술은 규칙 달력과 무관하게 그레고리력이다(SR-002).
 - **출처**: `docs/data-model-decisions.md` §2.1 "Phase 1 제약"(:222), `docs/policies/domain/data-model-round5-user-scenarios.md`(:9), `docs/policies/domain/data-model-round5-review-summary.md`(:9), `parentodo-ios/Parentodo/Sources/Models/TodoCreateMutationValidator.swift:148`.
 - **TLA 모델**: no.
 - **Node 테스트**: no. `functions/src`에 calendar 검사가 없다(rg "gregorian" 결과 없음).
@@ -270,8 +270,8 @@
 
 ### SR-029 Guide 추가는 오늘 이전에 끝나는 항목도 만든다 (소유자 판단 필요, Q-11)
 
-- **규칙**: 지금 코드에서 Guide를 추가하면 `guide.items` 전부를 Todo로 만들고, window가 이미 지난 항목도 빼지 않는다. 그 항목은 기한 지남(SR-015)으로 Rescheduling 패널에 모인다.
-- **예외**: 다른 출처는 지난 항목을 만들지 않는다고 말한다.
+- **규칙**: 지금 코드에서 Guide를 추가하면 `guide.items` 전부를 Todo로 만들고, window가 이미 지난 항목도 빼지 않는다.
+- **예외**: 만든 지난 항목은 기한 지남(SR-015)으로 Rescheduling 패널에 모인다. 다른 출처는 지난 항목을 만들지 않는다고 말한다.
   - 화면 문구 `content.assignment.past_items_skipped`("Todos whose dates have already passed will not be added.", `parentodo-ios/Parentodo/Sources/Views/Contents/GuideChildSelectionView.swift:189`)와 Figma 흐름(`docs/figma-sync/baseline-2026-11-15.md` :195).
   - `docs/data-model-implementation-gap-report.md` MI-09(:338-344)는 `GuideTodoCreationFilter`가 `window_end < today` 항목을 뺀다고 적지만, 그 타입은 Sources에 없다.
   - 화면의 "지난 항목" 흐림과 저장 개수는 `windowStart < today`로 정한다(`parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:90`, :210). MI-09의 기준은 `window_end`다.
@@ -872,7 +872,7 @@
 - **S-05**: `docs/data-model-decisions.md` :224, :579(today는 기기 시간대). 서버 쪽 대체: Q-03, SR-006, C-04.
 - **S-06**: `docs/data-model-decisions.md` :2014(재계산 대상 `shift_intent == ".none"`). 대체: C-06, SR-024.
 - **S-07**: `docs/data-model-decisions.md` :4001(`occurred_on` 쓰기 게이트 없음). 대체: Q-06, SR-090.
-- **S-08**: `docs/data-model-decisions.md` :3230-3260(클라이언트 batch, Activity `.todoShifted`·`.chainShiftConflict`)과 :2114-2116("누군가 다른 기기에서 수정했어요" 배너). 대체: SR-100, D-22, 과거 일정 거부 문구는 Q-09·SR-083.
+- **S-08**: `docs/data-model-decisions.md` :3230-3260(클라이언트 local compute와 batch 쓰기)과 :2114-2116(`.chainShiftConflict` Activity와 "누군가 다른 기기에서 수정했어요" 배너). 대체: SR-100, D-22, 과거 일정 거부 문구는 Q-09·SR-083.
 - **S-09**: `docs/data-model-decisions.md` :2496-2504(`local_seq_num`·`device_id` 서버 순서화). 대체: SR-100.
 - **S-10**: `docs/data-model-decisions.md` :3803(`MemberAnchor.date`는 Timestamp). 대체: SR-021, ADR 0002(`birth_civil_date`).
 - **S-11**: `docs/policies/domain/data-model-decisions.integration-test-v2.md` :9(감시 필드 `birth_date`·`is_born`·`anchors`). 대체: SR-024, ADR 0002 :52.
