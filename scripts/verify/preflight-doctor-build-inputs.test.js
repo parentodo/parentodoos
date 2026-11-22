@@ -13,7 +13,7 @@ test("preflight doctor refuses a functions package with no node_modules and name
 
   const result = runPreflight(fixture, handoff);
   assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stdout, /functions\/node_modules missing or incomplete: firebase-admin does not resolve from functions\/.*Run: \(cd functions && npm ci\)/);
+  assert.match(result.stdout, /functions\/node_modules missing or incomplete: no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
   const payload = readPayload(fixture);
   assert.ok(payload.refusals.some((entry) => entry.includes("functions/node_modules missing")));
 });
@@ -30,13 +30,31 @@ test("preflight doctor refuses an empty functions/node_modules and links the mai
 
   const empty = runPreflight(fixture, handoff);
   assert.equal(empty.status, 2, empty.stdout);
-  assert.match(empty.stdout, /firebase-admin does not resolve from functions\/.*Run: \(cd functions && npm ci\)/);
+  assert.match(empty.stdout, /no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
 
   writeInstalledFunctionsDeps(path.join(fixture.root, "parentodoos", "functions", "node_modules"));
   runPreflight(fixture, handoff);
   const row = readPayload(fixture).checks.find((entry) => entry.id === "functions_dependencies");
   assert.deepEqual([row.passed, row.applied], [true, true], JSON.stringify(row));
   assert.ok(fs.lstatSync(modules).isSymbolicLink(), "the empty folder is replaced by the link");
+});
+
+// An interrupted npm ci can leave firebase-admin extracted with no hidden lockfile; the tests then die with
+// MODULE_NOT_FOUND under a "fix each failing test" message.
+test("preflight doctor refuses a functions/node_modules with firebase-admin but no .package-lock.json, and keeps it", (t) => {
+  const fixture = makeFixture(t);
+  writeFunctionsFixture(fixture, { engines: { node: "22" } }, { functions: { runtime: "nodejs22" } }, { installed: false });
+  const modules = path.join(fixture.worktree, "functions", "node_modules");
+  writeInstalledFunctionsDeps(modules);
+  fs.unlinkSync(path.join(modules, ".package-lock.json"));
+  writeInstalledFunctionsDeps(path.join(fixture.root, "parentodoos", "functions", "node_modules"));
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  assert.equal(result.status, 2, result.stdout);
+  assert.match(result.stdout, /no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
+  assert.equal(fs.lstatSync(modules).isSymbolicLink(), false, "a folder with files is not replaced");
 });
 
 test("preflight doctor refuses a Swift file that is not in the generated Xcode project", (t) => {
