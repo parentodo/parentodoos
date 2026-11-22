@@ -4,7 +4,9 @@ import SwiftSyntax
 // View that writes the store, and accessibility ids a UI test cannot match.
 // Not caught (documented in Parentodo/Sources/AGENTS.md): an alias (`let s = store`), a
 // binding (`$store.x`), inout (`&store.x`), a mutating method outside mutatingMethodNames,
-// and a write through a call result (`store.todo(for: id).title = x`).
+// a write through a call result (`store.todo(for: id).title = x`), a store reached through
+// another object (`viewModel.store.count += 1`), a subscript on the store itself
+// (`store[0] = x`), and tuple assignment (`(store.a, store.b) = (1, 2)`).
 enum ViewDriftRules {
     /// Standard-library methods that change a collection or a Bool in place, so
     /// `store.todos.append(x)` writes the store as surely as `store.todos = ...`.
