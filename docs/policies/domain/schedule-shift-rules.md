@@ -113,7 +113,7 @@
 - **규칙**: duration이 없으면 하루(`day`), 월 구간 `early`·`mid`·`late`는 1–10일·11–20일·21일–말일(`monthPortion`), 날짜 성분은 포함 끝 기간이며 precision은 `year` > `month` > `week`(주 성분 또는 정확히 7일) > `period` 순으로 정한다.
 - **예외**: Custom Todo의 precision은 선택 종류가 정한다(SR-030).
 - **출처**: `docs/policies/domain/fuzzy-date-algorithm.md` "Guide 규칙 계산", `functions/src/lifecycle-dates.js:29`(`resolveMonthPortion`), `functions/src/lifecycle-dates.js:90`(`precisionForWindowDuration`), `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift:58`, `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift:194`(`derivePrecision`).
-- **TLA 모델**: no. duration은 상수 `<<0, 6, 27>>`이고 월 구간이 없다.
+- **TLA 모델**: no. Guide duration은 상수 `<<0, 6, 27>>`이고 Guide window에는 월 구간이 없다(월 구간은 selection pass에만 있다, SR-030).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "calendar components clamp January 31 and preserve leap-day behavior".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleResolverDistanceTests.swift` › sevenDaysIsWeek, tenDaysIsPeriod, portionLateIsMonthPortion. `parentodo-ios/ParentodoTests/ScheduleResolverInvariantTests.swift` › monthPortionLateFebruaryLeap.
 - **trace replay**: out of scope. trace에는 규칙과 anchor가 없다.
@@ -398,7 +398,7 @@
 
 ### SR-053 0일 단독 이동
 
-- **규칙**: iOS는 0일 단독 이동을 만들지 않는다(서비스가 빈 배열을 돌려주고 화면은 "변경 없음"으로 Confirm을 막는다).
+- **규칙**: iOS는 0일 단독 이동을 만들지 않는다(서비스가 빈 배열을 돌려주면 store가 `ErrorText.shiftModeUnavailable`로 멈추고, 시트는 변경이 없으면 Confirm을 끈다).
 - **예외**: 서버 planner는 0일 offset도 받아 intent를 쓴다(none → `relativeOffset(0)`). 연쇄 이동은 Swift에서도 0일을 막지 않는다. CONFLICT C-08.
 - **출처**: `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:187`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:111`, `functions/src/lifecycle-shift.js:241`.
 - **TLA 모델**: no(`Deltas = {1, 7}`).
@@ -560,7 +560,7 @@
 - **규칙**: 서버는 `window_end_before_today`·`target_not_pending`·`target_not_in_scope`를 `failed-precondition`으로, 매핑 목록에 없는 `guide_anchor_conflict`는 `internal`로 돌려주고, iOS는 모든 `FAILED_PRECONDITION`을 `.stale`(다른 기기의 수정)로 분류한다.
 - **예외**: 시트 경로에서는 iOS가 과거 일정과 conflict 구독을 먼저 걸러 서버까지 가지 않는다. 큐에 있다 늦게 배출된 이동은 서버에서 거부되고 stale로 처리된다(Q-09).
 - **출처**: `functions/src/index-todos.js:81`, `functions/src/index-shared.js:15`(`callableError`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`(`isStale`).
-- **TLA 모델**: n/a.
+- **TLA 모델**: no.
 - **Node 테스트**: no.
 - **Swift 테스트**: no.
 - **trace replay**: planned. replay 어댑터의 오류 코드 표가 이 매핑을 쓰지 않도록 planner의 `Error.message`를 직접 읽는다.
