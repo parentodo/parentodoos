@@ -1,5 +1,7 @@
 #!/bin/bash
 # FUNCTIONS:TESTS: the Cloud Functions unit tests, every functions/test/*.test.js except the emulator suites.
+# --staged runs them when a functions/ file is staged, or the shift parity vectors or their generator, which
+# functions/test/shift-parity-vectors.test.js regenerates and compares.
 # The tree under check has no node_modules when it is a snapshot of a commit, and a new worktree has none either.
 # The check then links functions/node_modules to a copy installed once per package-lock.json under
 # <derived-data-root>/functions-node-modules, and installs that copy itself (npm ci --ignore-scripts, about a minute) when that copy is missing.
@@ -14,7 +16,9 @@ case "$mode" in --staged|--all|--warm) ;; *) echo "usage: $0 --staged|--all|--wa
 
 if [ "$mode" = "--staged" ]; then
   staged="$(git -C "$root" diff --cached --name-only)"
-  [[ $'\n'"$staged" == *$'\n'functions/* ]] || exit 0
+  [[ $'\n'"$staged" == *$'\n'functions/* \
+    || $'\n'"$staged" == *$'\n'parentodo-ios/ParentodoTests/Fixtures/ShiftParity/* \
+    || $'\n'"$staged" == *$'\n'scripts/tools/generate-shift-parity-vectors* ]] || exit 0
 fi
 if ! command -v node >/dev/null 2>&1; then
   echo "FUNCTIONS:NODE_MISSING: node is not installed, so the Cloud Functions tests cannot run, at functions/package.json:1. Fix: brew install node, or run: make setup INSTALL=1" >&2
