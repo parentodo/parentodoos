@@ -56,7 +56,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
     fi
     if ! functions_deps_installed "$stage/node_modules"; then
       rm -rf "$stage"
-      echo "FUNCTIONS:NODE_MODULES_MISSING: npm ci finished but left no firebase-admin or no node_modules/.package-lock.json at functions/package-lock.json:1. Fix: add firebase-admin to functions/package.json dependencies and run (cd functions && npm install)." >&2
+      echo "FUNCTIONS:NODE_MODULES_MISSING: npm ci finished but left no firebase-admin or no node_modules/.package-lock.json at functions/package-lock.json:1. Fix: add firebase-admin to functions/package.json dependencies and run (cd functions && npm install); if it is listed, this npm wrote no node_modules/.package-lock.json, so update node and npm (brew upgrade node)." >&2
       exit 1
     fi
     # Two runs can install at once; the first one to finish stays. A rename fails when the target exists, where mv
