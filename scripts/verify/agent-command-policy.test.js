@@ -516,6 +516,12 @@ test("ANSI-C ($'...') and locale ($\"...\") quoting are unquoted like the shell 
     ["echo $'firebase deploy'", "allowed"],
     ["echo \"$'firebase deploy'\"", "allowed"],
     ["printf $'a\\x'", "allowed"],
+    // $$ is the PID: the ' after it opens a plain single quote, so the command after the first ' runs.
+    [String.raw`echo $$'\'; firebase deploy #'`, "DEPLOY-HUMAN-ONLY"],
+    [String.raw`bash -c "echo \$\$'\\'; firebase deploy #'"`, "DEPLOY-HUMAN-ONLY"],
+    [String.raw`x=$(echo $$'\'); firebase deploy #')`, "DEPLOY-HUMAN-ONLY"],
+    ["echo $$ 'x'", "allowed"],
+    [String.raw`echo $$$'\'; firebase deploy'`, "allowed"],
   ]) {
     assert.equal(idOf(command), id, command);
   }
