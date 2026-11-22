@@ -269,6 +269,19 @@ test("--staged judges the whole tree when the budgets file is staged", (t) => {
   assert.match(runCheck(root, "--staged").output, refusal);
 });
 
+test("--staged reports the stale baseline entry of a file that git mv moved", (t) => {
+  const big = "module.exports = {};\n".repeat(700);
+  const budgets = `${JSON.stringify({ rules: [scriptsJsRule], baseline: { "scripts/tools/old.js": { lines: 700, reason: "one table" } } }, null, 2)}\n`;
+  const root = checkTree(t, { "scripts/verify/modularity-budgets.json": budgets, "scripts/tools/old.js": big });
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  git("mv", "scripts/tools/old.js", "scripts/tools/new.js");
+  const run = runCheck(root, "--staged");
+  assert.equal(run.status, 1, run.output);
+  assert.match(run.output, /the baseline entry for scripts\/tools\/old\.js is stale .* Fix: delete that entry/);
+});
+
 test("a stale baseline entry names its line in the budgets file", () => {
   const text = '{\n  "rules": [],\n  "baseline": {\n    "src/Gone.swift": { "lines": 500, "reason": "old" }\n  }\n}\n';
   const config = JSON.parse(text);
