@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // ARCH_RATCHET_RAISED: scripts/verify/arch-ratchet-baseline.json may only shrink.
+// ARCH_RATCHET_DUPLICATE_KEY: no object in it may list a key twice (JSON.parse and the Swift
+// checker would read different entries).
 // The architecture checker accepts a file whose site count equals its entry, so a raised
 // count or a new entry would let new sites through. This compares the baseline with an
 // older copy: --staged against HEAD, --all against the merge base with dev/build
