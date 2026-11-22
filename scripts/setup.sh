@@ -4,7 +4,7 @@
 #   make setup INSTALL=1    the same, and first run "brew install" for each missing brew tool (--install)
 #   make setup FULL_GATE=1  also require Java 17+ and tla2tools.jar, which the full merge gate's formal model check needs (--full-gate)
 #   scripts/setup.sh --no-warm   skip the cache warm-up (the first commit and push then build them)
-# Safe to run again: a second run changes nothing and prints one line.
+# Safe to run again: a second run changes nothing and prints one line (two on a Mac without the formal model tools, see --full-gate).
 # It never uses sudo and never asks for a password. Xcode and Homebrew itself are not installed by it: it prints the
 # command or the page instead. brew tools install only with --install, because that downloads and builds software.
 # The caches are the ones the git-hook checks read. This script calls each check with --warm, so the cache keys
@@ -119,7 +119,8 @@ else
   formal_jar="$HOME/.local/share/tla/tla2tools.jar"
   [ -f "$formal_jar" ] || [ ! -f "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar" ] || formal_jar="/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"
 fi
-java_fix='brew install openjdk@17, then add export JAVA="$(brew --prefix openjdk@17)/bin/java" to ~/.zprofile (that formula does not put java on PATH) and open a new terminal; with Homebrew, make setup FULL_GATE=1 INSTALL=1 runs the brew install'
+java_fix='brew install openjdk@17, then add export JAVA="$(brew --prefix openjdk@17)/bin/java" to ~/.zprofile (that formula does not put java on PATH) and open a new terminal; make setup FULL_GATE=1 INSTALL=1 runs the brew install'
+[ -n "$have_brew" ] || java_fix="install Homebrew from https://brew.sh, then $java_fix (or install any JDK 17 or later and set JAVA to its bin/java)"
 if [ -n "$full_gate" ] && { [ -z "$formal_java" ] || [ "${java_major:-0}" -lt 17 ]; } && [ -n "$install" ] && [ -n "$have_brew" ]; then
   note "brew install openjdk@17 (the full merge gate's formal model check)"
   brew install openjdk@17 >&2 || true
