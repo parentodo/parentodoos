@@ -289,6 +289,33 @@ test("50-functions-tests names the network when npm ci fails, and a failing test
   assert.match(failing.stderr, /not ok 1 - a test\nFUNCTIONS:TESTS_FAILED: /);
 });
 
+// Staging only vectors.json or its generator skipped the tests that regenerate and compare the vectors (review of
+// formal/node-replay, nit 8).
+test("50-functions-tests --staged runs for a staged shift parity vectors file or its generator, not for other files", (t) => {
+  const { run, repo, git } = sandbox(t, "50-functions-tests.sh", {
+    "functions/package.json": '{ "name": "functions" }\n',
+    "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
+    "functions/tools/unit-tests.js": 'console.log("not ok 1 - the vectors are stale"); process.exit(1);\n',
+    "functions/node_modules/firebase-admin/package.json": "{}\n",
+    "functions/node_modules/.package-lock.json": "{}\n",
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+  git("commit", "-qm", "base");
+  const stageOnly = (file) => {
+    git("reset", "-q");
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), "changed\n");
+    git("add", "--", file);
+  };
+  for (const file of ["parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json", "scripts/tools/generate-shift-parity-vectors.js"]) {
+    stageOnly(file);
+    const staged = run("--staged");
+    assert.equal(staged.status, 1, `${file}: ${staged.stdout}${staged.stderr}`);
+    assert.match(staged.stderr, /not ok 1 - the vectors are stale\nFUNCTIONS:TESTS_FAILED: /);
+  }
+  stageOnly("docs/note.md");
+  assert.equal(run("--staged").status, 0, "a staged docs file does not run the functions tests");
+});
+
 // An empty functions/node_modules (seen twice on build Macs) passed a directory test: the install was skipped and the
 // tests died with MODULE_NOT_FOUND. The same held for an empty cache copy.
 test("50-functions-tests installs when functions/node_modules or its cache has no firebase-admin, and keeps a folder with files", (t) => {
