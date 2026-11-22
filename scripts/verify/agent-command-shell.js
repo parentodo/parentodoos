@@ -57,6 +57,25 @@ function readHeredoc(line, i) {
   return { delim, strip, quoted, end: k };
 }
 
+// $'...' (ANSI-C quoting) whose body starts at "from": the index of the closing quote, which a backslash escapes.
+function ansiCEnd(line, from) {
+  let k = from;
+  while (k < line.length && line[k] !== "'") k += line[k] === "\\" ? 2 : 1;
+  return Math.min(k, line.length);
+}
+
+// The word bash makes of a $'...' body, so bash -c $'firebase deploy' is judged as firebase deploy.
+const ANSI_C_ESCAPES = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
+function ansiCUnescape(body) {
+  return body.replace(/\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c.|.)/gs, (all, esc) => {
+    if (esc in ANSI_C_ESCAPES) return ANSI_C_ESCAPES[esc];
+    const code = /^[xuU][0-9A-Fa-f]/.test(esc) ? parseInt(esc.slice(1), 16) : /^[0-7]/.test(esc) ? parseInt(esc, 8) & 0xff : NaN;
+    if (code <= 0x10ffff) return String.fromCodePoint(code);
+    if (esc.length === 2 && esc[0] === "c") return String.fromCharCode(esc.charCodeAt(1) & 0x1f);
+    return all;
+  });
+}
+
 // The bodies of the pending heredocs, which start at "from", and the index after the last terminator line.
 // Null when a terminator line is missing (then "<<" was not a heredoc, as in $((1 << 2)), and the lines are commands).
 function heredocBodies(line, from, pending) {
@@ -118,6 +137,9 @@ function closingParen(line, start) {
       k = h.end - 1;
       continue;
     }
+    // $$ is the PID parameter, so a ' after it opens a plain single quote, not $'...'.
+    if (c === "$" && line[k + 1] === "$") { k++; continue; }
+    if (c === "$" && line[k + 1] === "'") { k = ansiCEnd(line, k + 2); continue; }
     if (c === "'") { const end = line.indexOf("'", k + 1); k = end === -1 ? line.length : end; continue; }
     if (c === '"') {
       k++;
@@ -202,6 +224,22 @@ function splitCommands(line, runsOutput = false) {
       if (line[i + 1] === "\n") { i++; continue; }
       current += line[++i];
       hasToken = true;
+      continue;
+    }
+    // $$ is the PID parameter, so a ' or " after it opens a plain quote, not $'...' or $"...".
+    if (c === "$" && line[i + 1] === "$") {
+      current += "$$";
+      hasToken = true;
+      i++;
+      continue;
+    }
+    // $"..." (locale quoting) is a double-quoted word.
+    if (c === "$" && line[i + 1] === '"') continue;
+    if (c === "$" && line[i + 1] === "'") {
+      const end = ansiCEnd(line, i + 2);
+      current += ansiCUnescape(line.slice(i + 2, end));
+      hasToken = true;
+      i = end;
       continue;
     }
     if (c === "'") {

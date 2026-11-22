@@ -1,0 +1,415 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>일정 버그 15개 · 스톱모션</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#141414;color:#ececec;overflow:hidden;font-family:"Chalkboard SE","Bradley Hand","Comic Sans MS","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif}
+#stagewrap{position:absolute;inset:0 0 46px 0;cursor:pointer}
+#stage{width:100%;height:100%;display:block}
+#stage text{font-family:inherit;letter-spacing:.5px}
+#bar{position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;justify-content:center;gap:18px;font-size:15px;color:#8a8a8a;user-select:none}
+#dots{display:flex;gap:6px}
+#dots span{min-width:26px;height:24px;line-height:24px;text-align:center;border:1.5px solid #444;border-radius:7px;cursor:pointer;font-size:12px;padding:0 3px}
+#dots span.done{border-color:#4ade80;color:#4ade80}
+#dots span.on{border-color:#e8734a;color:#141414;background:#e8734a}
+#ctr{min-width:70px;text-align:right}
+.fresh .dw{stroke-dasharray:1;animation:dw .28s ease-out both}
+.fresh text,.fresh .fade,.fresh rect:not([class]),.fresh ellipse{animation:fi .3s ease-out both}
+@keyframes dw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes fi{from{opacity:0}to{opacity:1}}
+#audit{position:absolute;left:0;top:0;opacity:0;pointer-events:none}
+</style></head><body>
+<div id="stagewrap"><svg id="stage" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg></div>
+<div id="bar"><span id="dots"></span><span id="ctr"></span><span>← → · 스페이스 · ↑ ↓ · 1-9</span></div>
+<pre id="audit"></pre>
+<script>(function deck() {
+    const C = { o: "#e8734a", g: "#4ade80", v: "#a78bfa", w: "#ececec", r: "#f05a4f", d: "#8a8a8a", gf: "#14301f", of: "#3a1d12", vf: "#221b38" };
+    let S = 1;
+    const rnd = () => {
+      S = S * 16807 % 2147483647;
+      return (S - 1) / 2147483646;
+    };
+    const seed = (n) => {
+      S = Math.abs(n) % 2147483646 + 1;
+      for (let i = 0;i < 4; i++)
+        {rnd();}
+    };
+    const J = (a) => ((rnd() - 0.5) * 2 * a), f = (n) => (n.toFixed(1));
+    const esc = (s) => (String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+    function polyD(pts, closed, j) {
+      let p0 = pts[0], d = `M${f(p0[0] + J(j))} ${f(p0[1] + J(j))}`;
+      const P = closed ? [...pts.slice(1), p0] : pts.slice(1);
+      let pr = p0;
+      for (const p of P) {
+        const mx = (pr[0] + p[0]) / 2 + J(j * 1.3), my = (pr[1] + p[1]) / 2 + J(j * 1.3);
+        d += `Q${f(mx)} ${f(my)} ${f(p[0] + J(j))} ${f(p[1] + J(j))}`;
+        pr = p;
+      }
+      return d;
+    }
+    function P(d, col, o = {}) {
+      const sw = o.sw || 2.4;
+      const dash = o.dash ? `stroke-dasharray="${o.dash === true ? "10 9" : o.dash}"` : "";
+      const cls = o.dash ? "" : 'class="dw" pathLength="1"';
+      return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" ${dash} ${cls}/>`;
+    }
+    function shape(pts, closed, col, o = {}) {
+      const j = o.j ?? 1.8;
+      let s = P(polyD(pts, closed, j), col, o);
+      if (!o.single)
+        s += P(polyD(pts, closed, j), col, { ...o, sw: (o.sw || 2.4) * 0.55 });
+      return s;
+    }
+    function rect(x, y, w, h, col, o = {}) {
+      let s = o.fill ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${o.fill}"/>` : "";
+      return s + shape([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], true, col, o);
+    }
+    function line(x1, y1, x2, y2, col, o = {}) {
+      return shape([[x1, y1], [x2, y2]], false, col, { j: 1.3, ...o });
+    }
+    function arrow(x1, y1, x2, y2, col, o = {}) {
+      let s, ang;
+      if (o.bend) {
+        const mx = (x1 + x2) / 2 - (y2 - y1) * o.bend, my = (y1 + y2) / 2 + (x2 - x1) * o.bend;
+        s = P(`M${x1} ${y1} Q${f(mx + J(3))} ${f(my + J(3))} ${x2} ${y2}`, col, o);
+        ang = Math.atan2(y2 - my, x2 - mx);
+      } else {
+        s = line(x1, y1, x2, y2, col, o);
+        ang = Math.atan2(y2 - y1, x2 - x1);
+      }
+      const L = o.head || 16;
+      for (const da of [2.6, -2.6])
+        {s += line(x2, y2, x2 + L * Math.cos(ang + da), y2 + L * Math.sin(ang + da), col, { sw: o.sw, single: true });}
+      return s;
+    }
+    function ring(cx, cy, rx, ry, col, o = {}, rf = () => (1)) {
+      let s = o.fill ? `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${o.fill}"/>` : "";
+      for (let k = 0;k < (o.single ? 1 : 2); k++) {
+        const n = 40, a0 = rnd() * 6.28;
+        let d = "";
+        for (let i = 0;i <= n + 2; i++) {
+          const a = a0 + i / n * 6.283, q = rf(a);
+          d += (i ? "L" : "M") + f(cx + Math.cos(a) * (rx * q + J(1.2))) + " " + f(cy + Math.sin(a) * (ry * q + J(1.2)));
+        }
+        s += P(d, col, k ? { ...o, sw: (o.sw || 2.4) * 0.55 } : o);
+      }
+      return s;
+    }
+    const ell = (cx, cy, rx, ry, col, o) => (ring(cx, cy, rx, ry, col, o));
+    const cloud = (x, y, w, h, col, o = {}) => (ring(x + w / 2, y + h / 2, w / 2 * 0.86, h / 2 * 0.82, col, o, (a) => (1 + 0.14 * Math.abs(Math.sin(a * 3.5)))));
+    function T(x, y, s, o = {}) {
+      const sz = o.size || 28;
+      return `<text x="${x}" y="${y}" font-size="${sz}" fill="${o.col || C.w}" text-anchor="${o.a === "m" ? "middle" : o.a === "e" ? "end" : "start"}"${o.mono ? ' font-family="Menlo,Monaco,monospace"' : ""}>${esc(s)}</text>`;
+    }
+    const check = (x, y, s, col = C.g) => (line(x - s, y, x - s * 0.3, y + s * 0.7, col, { sw: 4, single: true }) + line(x - s * 0.3, y + s * 0.7, x + s, y - s * 0.8, col, { sw: 4, single: true }));
+    const xmark = (x, y, s, col = C.r) => (line(x - s, y - s, x + s, y + s, col, { sw: 4, single: true }) + line(x + s, y - s, x - s, y + s, col, { sw: 4, single: true }));
+    function cells(x, y, n, w, h, col, o = {}) {
+      let s = "";
+      for (let i = 0;i < n; i++) {
+        const c = o.hi && o.hi[i] || col;
+        s += rect(x + i * w, y, w, h, c, { fill: o.fill && o.fill[i], sw: 2, single: true, dash: o.dashI && o.dashI[i] });
+        if (o.labels && o.labels[i] != null)
+          s += T(x + i * w + w / 2, y + h / 2 + (o.ls || 22) * 0.36, o.labels[i], { size: o.ls || 22, a: "m", col: c });
+      }
+      return s;
+    }
+    function bracket(x1, x2, y, col, label, down = true) {
+      const t = down ? -12 : 12;
+      return line(x1, y + t, x1, y, col, { single: true }) + line(x1, y, x2, y, col) + line(x2, y, x2, y + t, col, { single: true }) + (label ? T((x1 + x2) / 2, down ? y + 36 : y - 14, label, { col, a: "m", size: 26 }) : "");
+    }
+    const phone = (x, y, w, h, col) => (rect(x, y, w, h, col, { fill: "#181818" }) + line(x + w * 0.35, y + 14, x + w * 0.65, y + 14, col, { single: true }) + line(x + w * 0.3, y + h - 14, x + w * 0.7, y + h - 14, col, { single: true }));
+    const server = (x, y, w, h, col) => (rect(x, y, w, h, col, { fill: "#181818" }) + line(x + 10, y + h / 3, x + w - 10, y + h / 3, col, { single: true }) + line(x + 10, y + 2 * h / 3, x + w - 10, y + 2 * h / 3, col, { single: true }) + ell(x + w - 24, y + h / 6, 5, 5, col, { single: true }) + ell(x + w - 24, y + h / 2, 5, 5, col, { single: true }));
+    function book(x, y, w, h, col) {
+      let s = rect(x, y, w, h, col, { fill: "#181818" }) + line(x + w / 2, y, x + w / 2, y + h, col);
+      for (let i = 1;i < 4; i++) {
+        s += line(x + 14, y + h * i / 4.5 + 8, x + w / 2 - 14, y + h * i / 4.5 + 8, C.d, { single: true, sw: 1.6 }) + line(x + w / 2 + 14, y + h * i / 4.5 + 8, x + w - 14, y + h * i / 4.5 + 8, C.d, { single: true, sw: 1.6 });
+      }
+      return s;
+    }
+    const paper = (x, y, w, h, col) => (shape([[x, y], [x + w - 30, y], [x + w, y + 30], [x + w, y + h], [x, y + h]], true, col) + line(x + w - 30, y, x + w - 30, y + 30, col, { single: true }) + line(x + w - 30, y + 30, x + w, y + 30, col, { single: true }));
+    const fileI = (x, y, col) => (shape([[x, y], [x + 24, y], [x + 34, y + 10], [x + 34, y + 44], [x, y + 44]], true, col, { single: true }) + line(x + 7, y + 22, x + 27, y + 22, col, { single: true, sw: 1.5 }) + line(x + 7, y + 31, x + 27, y + 31, col, { single: true, sw: 1.5 }));
+    function mascot(x, y, p, col = C.o) {
+      const g = ["..XXXXXXX..", "..X.XXX.X..", "XXXXXXXXXXX", "..XXXXXXX..", "..X.X.X.X.."];
+      let s = "";
+      g.forEach((r, i) => ([...r].forEach((c, k) => {
+        if (c === "X")
+          s += `<rect x="${x + k * p}" y="${y + i * p}" width="${p + 0.5}" height="${p + 0.5}" fill="${col}"/>`;
+      })));
+      return `<g class="fade">${s}</g>`;
+    }
+    const globe = (cx, cy, r, col) => (ell(cx, cy, r, r, col) + ell(cx, cy, r * 0.45, r, col, { single: true, sw: 1.6 }) + line(cx - r, cy, cx + r, cy, col, { single: true, sw: 1.6 }));
+    const clock = (cx, cy, r, col, h, m) => {
+      const ah = (h % 12 + m / 60) / 12 * 6.283 - 1.571, am = m / 60 * 6.283 - 1.571;
+      return ell(cx, cy, r, r, col) + line(cx, cy, cx + Math.cos(ah) * r * 0.5, cy + Math.sin(ah) * r * 0.5, col, { sw: 3.5, single: true }) + line(cx, cy, cx + Math.cos(am) * r * 0.8, cy + Math.sin(am) * r * 0.8, col, { single: true });
+    };
+    const trash = (x, y, col) => (line(x - 8, y, x + 78, y, col) + shape([[x, y + 6], [x + 70, y + 6], [x + 62, y + 90], [x + 8, y + 90]], true, col) + line(x + 24, y - 12, x + 46, y - 12, col, { single: true }) + line(x + 25, y + 24, x + 28, y + 74, col, { single: true, sw: 1.6 }) + line(x + 45, y + 24, x + 42, y + 74, col, { single: true, sw: 1.6 }));
+    const tag = (x, y, w, label, col, o = {}) => (rect(x, y, w, 56, col, { fill: o.fill }) + T(x + w / 2, y + 38, label, { a: "m", col, size: o.size || 26, mono: o.mono }));
+    const RL = { a: "A  모델에 없음", b: "B  코드 ≠ 모델", c: "C  모델이 작음", d: "D  같은 실수", e: "E  범위 밖 파일" };
+    function icon(k, x, y, sc, withLabel = true) {
+      let s = "";
+      if (k === "a")
+        s = cloud(0, 10, 170, 105, C.v) + rect(58, 42, 54, 40, C.w, { dash: "6 6" });
+      if (k === "b")
+        s = cloud(0, 25, 74, 70, C.v) + T(37, 68, "TLA", { a: "m", size: 16, col: C.v }) + rect(104, 32, 66, 56, C.w) + T(137, 67, "{ }", { a: "m", size: 18 }) + line(74, 60, 84, 60, C.o, { single: true }) + line(94, 60, 104, 60, C.o, { single: true }) + xmark(89, 60, 5, C.r);
+      if (k === "c")
+        s = rect(0, 8, 170, 112, C.d, { dash: "5 7", single: true }) + cloud(62, 44, 46, 36, C.v);
+      if (k === "d")
+        s = cloud(0, 25, 74, 70, C.v) + rect(104, 32, 66, 56, C.w) + xmark(37, 60, 11, C.o) + xmark(137, 60, 11, C.o);
+      if (k === "e")
+        s = rect(0, 14, 104, 100, C.g, { dash: "8 7", single: true }) + fileI(16, 40, C.w) + fileI(56, 40, C.w) + fileI(128, 52, C.o);
+      if (withLabel)
+        s += T(85, 152, RL[k], { a: "m", size: 24, col: k === "e" ? C.o : C.w });
+      return `<g transform="translate(${x},${y}) scale(${sc})">${s}</g>`;
+    }
+    const SEV = { H: [C.o, "HIGH"], M: [C.v, "MEDIUM"], L: [C.w, "LOW"], MH: [C.o, "MED-HIGH"], X: [C.v, "모델 실수"], N: [C.w, ""] };
+    function header(id, sev, title) {
+      const [c, n] = SEV[sev];
+      const w = n ? 230 : 150;
+      return rect(40, 34, w, 84, c, { fill: "#1a1a1a" }) + T(62, 92, id, { size: 42, col: c }) + (n ? T(w + 24, 92, "", {}) : "") + (n ? T(40 + w - 14, 72, n, { size: 16, col: c, a: "e" }) : "") + T(40 + w + 34, 92, title, { size: 40 });
+    }
+    const ok = (x, y = 200) => (T(x, y, "맞음", { col: C.g, size: 30 }));
+    const bug = (x, y = 200) => (T(x, y, "버그", { col: C.o, size: 30 }));
+    const why = (p, s) => (({ dim: true, f: () => (T(80, 662, "모델이 놓친 이유", { size: 22, col: C.d }) + icon(p, 90, 680, 1) + (s ? T(318, 765, "+", { size: 34, col: C.d }) + icon(s, 350, 712, 0.72) : "")) }));
+    const fix = (sha, sub) => (({ f: () => (check(930, 752, 30) + T(985, 736, "고침", { size: 34, col: C.g }) + T(985, 786, sha, { size: 28, col: C.g, mono: sha.length < 12 && /^[0-9a-f]/.test(sha) }) + (sub ? T(985, 826, sub, { size: 20, col: C.d }) : "")) }));
+    const B = (id, sev, title, steps) => (({ id, sev, steps: [() => (header(id, sev, title)), ...steps] }));
+    const scenes = [
+      { id: "시작", dot: "0", steps: [
+() => (mascot(520, 85, 10) + T(660, 140, "일정 버그 15개", { size: 56 }) + book(110, 330, 200, 140, C.w) + T(210, 510, "규칙책", { a: "m" })),
+() => (arrow(330, 400, 400, 400, C.d) + paper(420, 300, 230, 200, C.v) + T(535, 355, "TLA+", { a: "m", col: C.v }) + T(535, 410, "□ start ≤ end", { a: "m", size: 22, col: C.v }) + T(535, 450, "∀ 순서 …", { a: "m", size: 22, col: C.v })),
+() => (mascot(330, 610, 11) + T(390, 700, "TLC", { a: "m", col: C.o }) + arrow(470, 640, 480, 515, C.o, { dash: "7 7" }) + arrow(470, 650, 540, 515, C.o, { dash: "7 7" }) + arrow(470, 660, 600, 515, C.o, { dash: "7 7" }) + T(500, 700, "모든 경우 다 돌림", { size: 24, col: C.o })),
+        () => (T(1200, 220, "코드", { a: "m", size: 30 }) + phone(1000, 270, 130, 230, C.w) + T(1065, 540, "SWIFT 앱", { a: "m", size: 24 }) + server(1250, 300, 180, 170, C.w) + T(1340, 540, "NODE 서버", { a: "m", size: 24 })),
+        () => (check(600, 330, 26, C.g) + T(640, 310 ? 0 : 0, "", {})),
+        () => (line(670, 400, 800, 400, C.d, { dash: "10 12" }) + line(860, 400, 980, 400, C.d, { dash: "10 12" }) + T(830, 420, "?", { a: "m", size: 72, col: C.r }) + T(830, 470, "모델 ↔ 코드: 연결 없음", { a: "m", size: 28, col: C.r }))
+      ] },
+      { id: "이유", dot: "R", steps: [
+        () => (header("A–E", "N", "모델이 놓친 이유 5가지")),
+        ...["a", "b", "c", "d", "e"].map((k, i) => (() => (icon(k, 90 + i * 300, 330, 1.25))))
+      ] },
+      B("F1", "H", "생일 수정 → 서버가 기준일 틀림", [
+        () => (ok(80) + phone(100, 250, 100, 170, C.g) + T(150, 345, "생일", { a: "m", size: 24, col: C.g }) + arrow(215, 335, 290, 335, C.g) + ell(345, 335, 48, 48, C.g) + T(345, 343, "기준일", { a: "m", size: 20, col: C.g }) + arrow(398, 335, 470, 335, C.g) + rect(480, 310, 250, 52, C.g, { fill: C.gf }) + T(605, 346, "2031-01", { a: "m", col: C.g }) + T(605, 402, "유치원 (미국)", { a: "m", size: 22, col: C.d })),
+        () => (bug(830) + server(850, 250, 150, 170, C.o) + T(850, 480, "UTC 날짜", { size: 24, col: C.o }) + T(850, 520, "한국 3월 1일", { size: 24, col: C.o })),
+        () => (arrow(1010, 335, 1080, 335, C.o) + ell(1135, 335, 48, 48, C.o) + T(1135, 343, "기준일", { a: "m", size: 20, col: C.o }) + arrow(1188, 335, 1250, 335, C.o) + rect(1260, 310, 240, 52, C.o, { fill: C.of }) + T(1380, 346, "2031-07", { a: "m", col: C.o }) + xmark(1380, 415, 18)),
+        () => (T(800, 590, "번들 항목 163개 중 153개 바뀜", { a: "m", size: 28, col: C.o })),
+        why("a", "e"),
+        fix("2d74423d", "ADR 0002")
+      ]),
+      B("F12", "H", "N일 미루기 → 엉뚱한 날로", [
+        () => (line(120, 440, 1480, 440, C.w) + line(260, 428, 260, 452, C.w, { single: true }) + line(1180, 428, 1180, 452, C.w, { single: true }) + T(260, 486, "2031-01", { a: "m", size: 24, col: C.d }) + T(1180, 486, "2031-07", { a: "m", size: 24, col: C.d }) + rect(220, 380, 80, 46, C.w) + T(260, 365, "Todo", { a: "m", size: 24 })),
+        () => (rect(238, 380, 80, 46, C.g, { dash: "7 6" }) + T(170, 300, "+1일 → 2031-01-02", { size: 26, col: C.g }) + check(450, 292, 14)),
+() => (arrow(300, 378, 1150, 374, C.o, { bend: -0.22 }) + rect(1140, 380, 80, 46, C.o, { fill: C.of }) + T(1236, 412, "2031-07-02", { size: 24, col: C.o }) + xmark(1410, 403, 16)),
+() => (tag(150, 540, 400, "UTC · LA  100/163 틀림", C.o) + tag(600, 540, 360, "서울  163/163 틀림", C.o)),
+        why("b", "e"),
+        fix("2d74423d")
+      ]),
+      B("F2", "H", "다른 달력 폰 → 연도가 543년 뒤", [
+        () => (ok(80) + phone(100, 240, 150, 260, C.g) + T(175, 355, "2026", { a: "m", size: 32, col: C.g }) + T(175, 400, "11월", { a: "m", size: 26, col: C.g }) + arrow(265, 370, 360, 370, C.g) + tag(370, 342, 180, "2026-11", C.g, { fill: C.gf }) + check(600, 368, 16)),
+        () => (bug(830) + phone(850, 240, 150, 260, C.o) + T(925, 355, "2569", { a: "m", size: 32, col: C.o }) + T(925, 400, "11월", { a: "m", size: 26, col: C.o }) + T(925, 540, "태국 달력", { a: "m", size: 24, col: C.o }) + arrow(1015, 370, 1110, 370, C.o) + tag(1120, 342, 180, "2569-11", C.o, { fill: C.of }) + xmark(1350, 370, 16) + T(1210, 450, "+543년", { a: "m", size: 28, col: C.o })),
+        () => (T(1080, 595, "일본·이슬람 달력", { size: 24, col: C.o }) + cells(1290, 565, 5, 40, 40, C.o) + [0, 1, 2, 3, 4].map((i) => (xmark(1310 + i * 40, 585, 8))).join("")),
+        why("e", "a"),
+        fix("7370e94f", "ADR 0003")
+      ]),
+      B("F7", "M", "기간 끝 날: 포함? 제외?", [
+        () => (ok(80) + T(80, 262, "{day:7}", { mono: true, size: 24 }) + cells(80, 290, 7, 80, 64, C.g, { labels: [1, 2, 3, 4, 5, 6, 7] }) + bracket(80, 640, 380, C.g, "7일")),
+        () => (bug(830) + T(830, 262, "{day:7}", { mono: true, size: 24 }) + cells(830, 290, 8, 80, 64, C.w, { labels: [1, 2, 3, 4, 5, 6, 7, 8], hi: { 7: C.o }, fill: { 7: C.of } }) + bracket(830, 1470, 380, C.o, "8일")),
+        () => (rect(830, 480, 480, 50, C.o) + T(1070, 515, "3월", { a: "m", size: 24, col: C.o }) + rect(1310, 480, 110, 50, C.o, { fill: C.of }) + T(1365, 515, "4/1", { a: "m", size: 24, col: C.o }) + T(830, 590, "3월 Todo가 4월 1일에도 열림", { size: 24, col: C.o })),
+        why("b", "a"),
+        fix("2d74423d", "ADR 0001")
+      ]),
+      B("F3", "M", "자동 올림이 거의 안 됨", [
+        () => (ok(80) + rect(80, 250, 300, 130, C.w) + T(95, 280, "이 달", { size: 22, col: C.d }) + rect(380, 250, 300, 130, C.w) + T(395, 280, "다음 달", { size: 22, col: C.d }) + rect(110, 310, 240, 40, C.g, { fill: C.gf }) + arrow(112, 360, 112, 430, C.g) + T(80, 470, "시작 날짜의 달", { size: 26, col: C.g }) + check(330, 460, 16)),
+        () => (bug(830) + rect(830, 250, 300, 130, C.w) + T(845, 280, "이 달", { size: 22, col: C.d }) + rect(1130, 250, 300, 130, C.w) + T(1145, 280, "다음 달", { size: 22, col: C.d }) + rect(860, 310, 300, 40, C.o, { fill: C.of }) + arrow(1158, 360, 1158, 430, C.o) + T(1060, 470, "끝 날짜의 달", { size: 26, col: C.o }) + xmark(1330, 462, 14)),
+        () => (Array.from({ length: 21 }, (_, i) => (ell(845 + i % 7 * 34, 525 + Math.floor(i / 7) * 30, 10, 10, C.d, { single: true }))).join("") + T(1110, 575, "21개 중 0개 올림", { size: 28, col: C.o })),
+        why("e"),
+        fix("3c5b3dbc", "+ F7 고침 · 21/21 올림 (23,016건)")
+      ]),
+      B("F4", "M", "자정 직후 → 대기 중 Todo 사라짐", [
+        () => (ok(80) + rect(110, 300, 170, 56, C.w, { fill: "#181818" }) + rect(100, 290, 170, 56, C.w, { fill: "#181818" }) + T(185, 328, "이번 주", { a: "m", size: 24 }) + T(185, 400, "대기열", { a: "m", size: 22, col: C.d }) + arrow(295, 320, 390, 320, C.g) + server(400, 245, 140, 150, C.g) + check(610, 320, 22) + T(590, 400, "저장", { a: "m", size: 24, col: C.g })),
+        () => (bug(830) + clock(905, 330, 58, C.o, 0, 1) + T(905, 430, "00:01", { a: "m", size: 24, col: C.o }) + tag(1000, 302, 150, "이번 주", C.w) + arrow(1160, 330, 1250, 330, C.o) + trash(1275, 282, C.o) + xmark(1430, 330, 16)),
+        () => (T(1000, 470, "invalidRequest", { mono: true, size: 22, col: C.o }) + T(1000, 520, "재시도 없음 → 버려짐", { size: 26, col: C.o })),
+        why("e", "a"),
+        fix("8e70b900", "머지 48af52d4")
+      ]),
+      B("F5", "L", "미리보기 날짜 ≠ 저장 날짜", [
+        () => (ok(80) + rect(100, 250, 240, 280, C.g) + T(120, 345, "미리보기", { size: 24 }) + rect(250, 310, 70, 50, C.g) + T(285, 345, "D", { a: "m", size: 24, col: C.g }) + T(120, 465, "저장", { size: 24 }) + rect(250, 430, 70, 50, C.g) + T(285, 465, "D", { a: "m", size: 24, col: C.g }) + check(400, 400, 20)),
+        () => (bug(830) + clock(900, 330, 55, C.o, 0, 0) + T(900, 425, "자정", { a: "m", size: 24, col: C.o }) + rect(1000, 250, 260, 280, C.o) + T(1020, 345, "미리보기", { size: 24 }) + rect(1150, 310, 90, 50, C.w) + T(1195, 345, "D", { a: "m", size: 24 }) + T(1020, 465, "저장", { size: 24 }) + rect(1150, 430, 90, 50, C.o, { fill: C.of }) + T(1195, 465, "D+1", { a: "m", size: 24, col: C.o }) + xmark(1320, 400, 18)),
+        why("e"),
+        fix("8994d577", "cc33f585 · 머지 ed627370")
+      ]),
+      B("F6", "L", "브리핑 '이번 주'가 다음 주로", [
+        () => (cells(160, 320, 14, 90, 60, C.w, { labels: "월화수목금토일월화수목금토일".split(""), hi: { 6: C.o } }) + T(745, 290, "오늘", { a: "m", size: 24, col: C.o })),
+        () => (bracket(160, 790, 410, C.g, "맞음: 이번 주")),
+() => (bracket(790, 1420, 410, C.o, "버그: 다음 주") + xmark(1240, 436, 14)),
+        () => (T(800, 560, "폰 설정의 주 시작 요일에 따라 다름", { a: "m", size: 26, col: C.d })),
+        why("e"),
+        fix("86e92a57", "3aa6aae4 · 머지 5e7aefbc")
+      ]),
+      B("F8", "L", "Siri: today 값을 무시", [
+        () => (ok(80) + ell(165, 320, 75, 48, C.w) + T(165, 330, "SIRI", { a: "m", size: 24 }) + T(165, 410, '"이번 주"', { a: "m", size: 24 }) + tag(270, 292, 140, "TODAY", C.g) + arrow(420, 320, 500, 320, C.g) + rect(510, 270, 160, 100, C.w) + T(590, 330, "계산", { a: "m", size: 24 }) + check(590, 430, 18)),
+        () => (bug(830) + ell(915, 320, 75, 48, C.w) + T(915, 330, "SIRI", { a: "m", size: 24 }) + tag(1020, 292, 140, "TODAY", C.d) + xmark(1090, 320, 22) + tag(1020, 420, 140, "DATE()", C.o, { mono: true, size: 22 }) + arrow(1170, 448, 1260, 360, C.o) + rect(1270, 270, 160, 100, C.w) + T(1350, 330, "계산", { a: "m", size: 24 }) + xmark(1350, 440, 16)),
+        why("e"),
+        fix("ead7d982", "머지 0bf8d8bd")
+      ]),
+      B("F9", "L", "끝난 Guide → 달 칩 0개", [
+        () => (ok(80) + Array.from({ length: 12 }, (_, i) => (rect(80 + i * 55, 300, 46, 40, C.g, { single: true }) + T(103 + i * 55, 327, i + 1, { a: "m", size: 18, col: C.g }))).join("") + T(80, 400, "칩 12개", { size: 26, col: C.g })),
+        () => (bug(830) + rect(850, 262, 300, 40, C.d) + T(1000, 291, "GUIDE", { a: "m", size: 22, col: C.d }) + line(1300, 240, 1300, 330, C.o, { dash: "6 6" }) + T(1300, 228, "오늘", { a: "m", size: 22, col: C.o }) + rect(830, 380, 660, 52, C.o, { dash: true }) + T(1160, 416, "칩 0개", { a: "m", size: 26, col: C.o }) + xmark(1160, 490, 16)),
+        why("e"),
+        fix("639af73b", "머지 7779c38b")
+      ]),
+      B("F10", "L", "옛 대기 데이터 → 거부", [
+        () => (T(80, 200, "문서", { col: C.g, size: 30 }) + tag(100, 300, 220, "selection 없음", C.w, { size: 22 }) + arrow(330, 328, 420, 328, C.g) + rect(430, 295, 150, 66, C.g) + T(505, 338, "decode", { a: "m", size: 24, col: C.g, mono: true }) + check(630, 328, 16)),
+        () => (T(830, 200, "코드", { col: C.o, size: 30 }) + tag(850, 300, 220, "selection 없음", C.w, { size: 22 }) + arrow(1080, 328, 1150, 328, C.o) + server(1160, 255, 120, 140, C.o) + T(1160, 450, "invalid_selection", { mono: true, size: 22, col: C.o }) + xmark(1340, 328, 16)),
+        () => (T(800, 560, "2026-11-06 전 TestFlight 빌드만 해당", { a: "m", size: 24, col: C.d })),
+        why("e", "a"),
+        fix("문서만", "5ed2a5be · 지금도 거부 (결정)")
+      ]),
+      B("F11", "L", "서머타임 날 → 하루 빠짐", [
+        () => (globe(170, 340, 70, C.w) + T(170, 450, "NUUK", { a: "m", size: 26 }) + T(330, 262, "맞음: +1일씩", { size: 26, col: C.g }) + cells(330, 285, 4, 110, 60, C.g, { labels: ["D", "D+1", "D+2", "D+3"] })),
+        () => (T(330, 402, "버그", { size: 26, col: C.o }) + cells(330, 420, 4, 110, 60, C.w, { labels: ["D", "", "D+2", "D+3"], hi: { 1: C.o }, dashI: { 1: "6 6" } }) + arrow(385, 485, 595, 485, C.o, { bend: 0.28 }) + xmark(495, 450, 12)),
+        () => (clock(1100, 370, 80, C.o, 23, 0) + T(1100, 500, "그날 마지막 1시간 없음", { a: "m", size: 26, col: C.o }) + T(1100, 550, "약 2.3M 시각 검사로 발견", { a: "m", size: 22, col: C.d })),
+        why("a"),
+        fix("37f438d9", "1e8873fd · 머지 85feabe0")
+      ]),
+      B("R1", "M", "연결 일정 월 이동 → 끝 날짜 어긋남", [
+        () => (ok(80) + rect(100, 300, 620, 56, C.g, { fill: C.gf }) + T(100, 400, "03-01", { size: 24, col: C.g }) + T(720, 400, "03-31", { a: "e", size: 24, col: C.g })),
+        () => (bug(830) + rect(850, 300, 540, 56, C.o, { fill: C.of }) + rect(1390, 300, 80, 56, C.d, { dash: "6 6", single: true }) + T(850, 400, "03-01", { size: 24, col: C.o }) + T(1390, 400, "03-28", { a: "e", size: 24, col: C.o }) + T(850, 470, "intent.end = 03-28", { mono: true, size: 22, col: C.o }) + T(850, 520, "앱에 03-01 ~ 03-28로 보임", { size: 24, col: C.o }) + xmark(1450, 420, 14)),
+        why("a", "d"),
+        fix("c5596140", "fec2b8ef · 머지 2d74423d")
+      ]),
+      B("R2", "M", "깨진 기간 (시작 > 끝)", [
+() => (T(800, 200, "저장된 값", { a: "m", size: 26, col: C.d }) + T(640, 262, "끝", { size: 26 }) + T(960, 262, "시작", { a: "e", size: 26 }) + arrow(960, 290, 650, 290, C.w, { dash: "8 6" })),
+() => (arrow(700, 320, 420, 400, C.g) + T(120, 450, "맞음: 순서 먼저 확인 → 거부", { size: 26, col: C.g }) + check(560, 500, 16)),
+() => (arrow(900, 320, 1120, 400, C.o) + T(960, 450, "버그: clamp → 정상처럼", { size: 26, col: C.o }) + rect(960, 490, 260, 50, C.o, { fill: C.of }) + arrow(1230, 515, 1300, 515, C.o) + T(1310, 525, "+N일", { size: 26, col: C.o }) + xmark(1450, 515, 16)),
+        why("a"),
+        fix("5a834539", "5f048162")
+      ]),
+      B("R3", "MH", "마이그레이션이 기간을 또 줄임", [
+        () => (ok(80) + T(80, 290, "원래", { size: 22, col: C.d }) + rect(170, 262, 400, 40, C.w) + T(80, 370, "1회", { size: 22, col: C.d }) + rect(170, 342, 360, 40, C.g) + T(80, 450, "2회", { size: 22, col: C.d }) + rect(170, 422, 360, 40, C.g) + T(560, 452, "그대로", { size: 24, col: C.g })),
+        () => (bug(830) + T(830, 290, "원래", { size: 22, col: C.d }) + rect(920, 262, 400, 40, C.w) + T(830, 370, "1회", { size: 22, col: C.d }) + rect(920, 342, 360, 40, C.o) + T(830, 450, "2회", { size: 22, col: C.o }) + rect(920, 422, 320, 40, C.o, { fill: C.of }) + T(1260, 452, "또 줄어듦", { size: 24, col: C.o }) + xmark(1430, 442, 14)),
+        () => (T(800, 560, "어떤 기간은 두 번 줄고, 어떤 건 건너뜀", { a: "m", size: 26, col: C.o })),
+        why("e"),
+        fix("9dfa8e10", "3144382a · 4,762,860행 오분류 0")
+      ]),
+      B("M1", "X", "같은 날 시작한 두 Todo", [
+        () => (rect(100, 250, 240, 280, C.w) + T(220, 240, "0일째", { a: "m", size: 22, col: C.d }) + rect(130, 290, 180, 70, C.w) + T(220, 335, "순서 1", { a: "m", size: 24 }) + rect(130, 420, 180, 70, C.v, { fill: C.vf }) + T(220, 465, "순서 2", { a: "m", size: 24, col: C.v }) + T(370, 463, "← 옮길 Todo", { size: 22, col: C.v })),
+        () => (T(760, 240, "코드", { a: "m", size: 28 }) + rect(620, 265, 280, 250, C.w) + rect(670, 290, 180, 70, C.d, { dash: "6 6", single: true }) + T(760, 335, "순서 1", { a: "m", size: 22, col: C.d }) + rect(670, 420, 180, 70, C.g, { fill: C.gf }) + T(760, 465, "순서 2", { a: "m", size: 22, col: C.g }) + check(760, 560, 18)),
+        () => (T(1230, 240, "TLA+ 모델", { a: "m", size: 28, col: C.v }) + cloud(1040, 245, 380, 290, C.v) + rect(1140, 290, 180, 70, C.o, { fill: C.of }) + T(1230, 335, "순서 1", { a: "m", size: 22, col: C.o }) + rect(1140, 420, 180, 70, C.o, { fill: C.of }) + T(1230, 465, "순서 2", { a: "m", size: 22, col: C.o }) + xmark(1230, 575, 16)),
+        () => (T(800, 660, "검사식도 같은 식 → TLC는 초록", { a: "m", size: 28, col: C.v }) + check(1080, 650, 14))
+      ]),
+      B("M2", "X", "혼자 Todo: +3 다음 +2", [
+        () => (cells(160, 330, 7, 100, 64, C.w, { labels: [0, 1, 2, 3, 4, 5, 6] }) + T(210, 430, "Todo", { a: "m", size: 22 }) + arrow(215, 325, 505, 325, C.w, { bend: -0.25 }) + T(360, 240, "+3", { a: "m", size: 28 })),
+        () => (arrow(515, 325, 705, 325, C.w, { bend: -0.3 }) + T(610, 250, "+2", { a: "m", size: 28 })),
+        () => (rect(660, 330, 100, 64, C.g, { fill: C.gf }) + T(710, 372, "5", { a: "m", size: 24, col: C.g }) + T(160, 500, "코드: 3 + 2 = 5  (d0cd4a28)", { size: 26, col: C.g }) + check(1100, 490, 16)),
+        () => (rect(360, 330, 100, 64, C.o, { fill: C.of }) + T(410, 372, "2", { a: "m", size: 24, col: C.o }) + T(160, 570, "모델: 덮어써서 2 · 아직 그대로", { size: 26, col: C.o }) + xmark(1100, 560, 14))
+      ]),
+      { id: "합계", dot: "Σ", steps: [
+        () => (header("Σ", "N", "15개: 모델이 놓친 이유") + line(200, 620, 1120, 620, C.w) + line(200, 620, 200, 230, C.w)),
+        ...[["a", 4], ["b", 2], ["c", 0], ["d", 0], ["e", 9]].map(([k, n], i) => (() => {
+          const x = 250 + i * 175, h = n * 40, col = k === "e" ? C.o : C.v;
+          return (n ? rect(x, 620 - h, 110, h, col, { fill: k === "e" ? C.of : C.vf }) : line(x, 617, x + 110, 617, col, { sw: 4 })) + T(x + 55, 605 - h, n, { a: "m", size: 32, col }) + T(x + 55, 660, RL[k].split("  ")[0], { a: "m", size: 28, col }) + T(x + 55, 695, RL[k].split("  ")[1], { a: "m", size: 18, col: C.d });
+        })),
+        () => (check(1270, 420, 30) + T(1320, 440, "15 / 15 고침", { size: 34, col: C.g }))
+      ] },
+      { id: "길", dot: "→", steps: [
+        () => (header("→", "N", "다음엔: 연결을 잇는 6단계")),
+        ...[["규칙", "모으기"], ["TLA+", "모델"], ["TLC", "모든 순서"], ["앱·서버에", "같은 순서", "재생 비교"], ["진짜 달력", "무작위 비교"], ["자동", "게이트"]].map((ls, i) => (() => {
+          const x = 70 + i * 250;
+          return rect(x, 240, 210, 150, i === 3 ? C.g : C.w, { fill: "#181818" }) + ls.map((l, j) => (T(x + 105, 315 - (ls.length - 1) * 17 + j * 36, l, { a: "m", size: 24, col: i === 3 ? C.g : C.w }))).join("") + (i ? arrow(x - 36, 315, x - 6, 315, C.d, { head: 10 }) : "");
+        })),
+        () => (paper(470, 480, 180, 160, C.v) + T(560, 580, "TLA+", { a: "m", col: C.v }) + line(660, 560, 960, 560, C.g, { sw: 4 }) + check(810, 510, 18) + phone(980, 470, 100, 180, C.w) + server(1110, 490, 150, 140, C.w) + T(810, 700, "모델 ↔ 코드: 연결됨", { a: "m", size: 28, col: C.g }))
+      ] },
+      { id: "남음", dot: "!", steps: [
+        () => (header("!", "N", "아직 열려 있음")),
+        () => (rect(90, 240, 660, 240, C.v, { fill: C.vf }) + T(130, 320, "#97", { size: 48, col: C.v }) + T(130, 380, "직접 만든 Todo", { size: 26 }) + T(130, 425, '"오늘 이전" 제한 없음', { size: 26, col: C.o })),
+        () => (rect(850, 240, 660, 240, C.w) + T(890, 320, "{year:1}", { mono: true, size: 36 }) + T(890, 380, "iOS ≠ Node  (22건)", { size: 26, col: C.o }) + T(890, 425, "UI로는 못 만듦", { size: 24, col: C.d })),
+        () => (mascot(735, 580, 12) + T(800, 720, "끝", { a: "m", size: 44 }))
+      ] }
+    ];
+scenes[0].steps[4] = () => (check(690, 560, 22) + T(730, 570, "종이(TLA+)만 검사", { size: 24, col: C.g }));
+    const frames = [];
+    scenes.forEach((sc, si) => (sc.steps.forEach((_, k) => (frames.push({ si, k })))));
+    const q = location.search;
+    const STILL = /still|audit/.test(q);
+    const svg = document.getElementById("stage"), dots = document.getElementById("dots"), ctr = document.getElementById("ctr");
+    dots.innerHTML = scenes.map((sc, i) => (`<span data-s="${i}" title="${sc.id}">${sc.dot || sc.id}</span>`)).join("");
+    let cur = 0;
+    function show(fi, anim = true) {
+      cur = Math.max(0, Math.min(frames.length - 1, fi));
+      const { si, k } = frames[cur], sc = scenes[si];
+      let lastDim = -1;
+      for (let i = 1;i <= k; i++)
+        {if (sc.steps[i].dim)
+          lastDim = i;}
+      let out = "";
+      for (let i = 0;i <= k; i++) {
+        const st = sc.steps[i], fn = st.f || st;
+        seed(si * 997 + i * 131 + 7);
+        const dim = i > 0 && i < lastDim;
+        out += `<g class="${i === k && anim && !STILL ? "fresh" : ""}"${dim ? ' opacity="0.18"' : ""}>${fn()}</g>`;
+      }
+      svg.innerHTML = out;
+      ctr.textContent = cur + 1 + " / " + frames.length;
+      [...dots.children].forEach((d, i) => (d.className = i === si ? "on" : i < si ? "done" : ""));
+      if (!STILL)
+        history.replaceState(null, "", "#" + (cur + 1));
+    }
+    const sceneStart = (si) => (frames.findIndex((f) => (f.si === si)));
+    const bugScenes = scenes.map((s, i) => (i)).filter((i) => (/^[FR]\d/.test(scenes[i].id)));
+    document.addEventListener("keydown", (e) => {
+      const si = frames[cur].si;
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+        e.preventDefault();
+        show(cur + 1);
+      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        show(cur - 1, false);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (si < scenes.length - 1)
+          show(sceneStart(si + 1));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        show(sceneStart(frames[cur].k > 0 ? si : Math.max(0, si - 1)));
+      } else if (e.key === "Home")
+        show(0);
+      else if (e.key === "End")
+        show(frames.length - 1);
+      else if (/^[0-9]$/.test(e.key)) {
+        const n = +e.key;
+        show(n === 0 ? 0 : sceneStart(bugScenes[n - 1] ?? scenes.length - 1));
+      }
+    });
+    document.getElementById("stagewrap").addEventListener("click", () => (show(cur + 1)));
+    dots.addEventListener("click", (e) => {
+      const s = e.target.dataset.s;
+      if (s != null)
+        show(sceneStart(+s));
+    });
+    const h = parseInt(location.hash.slice(1));
+    show(isNaN(h) ? 0 : h - 1);
+    if (/audit/.test(q)) {
+      const res = [];
+      for (let i = 0;i < frames.length; i++) {
+        show(i, false);
+        const m = svg.getScreenCTM(), { e: L, f: Tp } = m, R = m.a * 1600 + m.e, Bt = m.d * 900 + m.f;
+        const ts = [...svg.querySelectorAll("text")].filter((t) => (t.textContent.trim())).map((t) => (({ s: t.textContent, r: t.getBoundingClientRect() })));
+        const iss = [];
+        [...svg.querySelectorAll("text,path,rect,ellipse")].forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width + r.height === 0)
+            return;
+          if (r.left < L - 2 || r.right > R + 2 || r.top < Tp - 2 || r.bottom > Bt + 2)
+            iss.push("OUT " + (el.textContent || el.tagName));
+        });
+        for (let a = 0;a < ts.length; a++)
+          {for (let b = a + 1;b < ts.length; b++) {
+            const A = ts[a].r, Bb = ts[b].r;
+            const ix = Math.min(A.right, Bb.right) - Math.max(A.left, Bb.left), iy = Math.min(A.bottom, Bb.bottom) - Math.max(A.top, Bb.top);
+            if (ix > 1 && iy > 3)
+              iss.push("OVER " + ts[a].s + " | " + ts[b].s);
+          }}
+        const n = ts.length;
+        if (iss.length || n > 12)
+          res.push({ f: i + 1, texts: n, iss: [...new Set(iss)] });
+      }
+const nav = []; const press = (k) => { document.dispatchEvent(new KeyboardEvent("keydown", { key: k })); nav.push(k + "=" + (cur + 1)); }; show(0, false); ["ArrowRight", "ArrowRight", "ArrowLeft", "ArrowDown", "ArrowDown", "ArrowUp", " ", "3", "End", "Home"].forEach(press); document.getElementById("stagewrap").click(); nav.push("click=" + (cur + 1));
+      document.getElementById("audit").textContent = "AUDIT" + JSON.stringify({ frames: frames.length, res, nav }) + "END";
+    }
+  })();</script></body></html>

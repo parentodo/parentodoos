@@ -13,6 +13,8 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-rules.sh"
 # shellcheck source=scripts/dev/emulator-probe.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-probe.sh"
+# shellcheck source=scripts/build/lib/functions-deps.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/../build/lib/functions-deps.sh"
 EMU_SLUG=""
 EMU_PORT_OFFSET=0
 EMU_STATE_DIR=""
@@ -209,18 +211,18 @@ require_live_lease() {
 }
 
 _emu_ensure_function_deps() {
-  local repo_dir="$1" main_repo
+  local repo_dir="$1" main_repo modules="$1/functions/node_modules"
   [ -d "$repo_dir/functions" ] || return 0
-  if [ -e "$repo_dir/functions/node_modules" ] || [ -L "$repo_dir/functions/node_modules" ]; then
-    return 0
-  fi
+  functions_deps_installed "$modules" && return 0
   main_repo=$(git -C "$repo_dir" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print $2; exit}')
-  if [ -n "$main_repo" ] && [ -d "$main_repo/functions/node_modules" ]; then
-    ln -sfn "$main_repo/functions/node_modules" "$repo_dir/functions/node_modules" 2>/dev/null || true
+  # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
+  if [ -n "$main_repo" ] && functions_deps_installed "$main_repo/functions/node_modules" \
+     && { [ -L "$modules" ] || [ ! -e "$modules" ] || rmdir "$modules" 2>/dev/null; }; then
+    ln -sfn "$main_repo/functions/node_modules" "$modules"
     _emu_log "Linked functions/node_modules from $main_repo"
     return 0
   fi
-  _emu_log "WARNING: functions/node_modules missing — run npm ci in $repo_dir/functions"
+  _emu_log "WARNING: $FUNCTIONS_DEPS_MISSING"
   return 0
 }
 
