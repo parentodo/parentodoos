@@ -21,8 +21,14 @@ struct RatchetBaseline: Decodable {
     let rules: [String: [String: Entry]]
 
     static func load(path: String) throws -> RatchetBaseline {
-        let data = try Data(contentsOf: URL(fileURLWithPath: path))
-        return try JSONDecoder().decode(RatchetBaseline.self, from: data)
+        try parse(Data(contentsOf: URL(fileURLWithPath: path)))
+    }
+
+    /// Decodes the baseline and refuses a key listed twice in one object.
+    static func parse(_ data: Data) throws -> RatchetBaseline {
+        let baseline = try JSONDecoder().decode(RatchetBaseline.self, from: data)
+        if let duplicate = firstDuplicateKey(in: Array(data)) { throw duplicate }
+        return baseline
     }
 
     /// Removes violations the baseline covers and adds one violation per broken entry.
