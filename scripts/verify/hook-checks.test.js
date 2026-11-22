@@ -246,11 +246,11 @@ test("50-functions-tests installs the functions dependencies itself, once per pa
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
     "functions/tools/unit-tests.js": 'require("dep");\n',
-  }, ["scripts/build/build-paths.sh"]);
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const calls = path.join(bin, "calls.txt");
-  fs.writeFileSync(path.join(bin, "npm"), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\nmkdir -p node_modules/dep && echo "module.exports = 1;" > node_modules/dep/index.js\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "npm"), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\nmkdir -p node_modules/dep node_modules/firebase-admin && echo "module.exports = 1;" > node_modules/dep/index.js && echo "{}" > node_modules/firebase-admin/package.json\n`, { mode: 0o755 });
   const env = { PATH: `${bin}:${process.env.PATH}`, PARENTODO_BUILD_VOLUME_ROOT: path.join(repo, "volume") };
   fs.mkdirSync(path.join(repo, "volume"));
 
@@ -271,7 +271,7 @@ test("50-functions-tests names the network when npm ci fails, and a failing test
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
     "functions/tools/unit-tests.js": 'console.log("not ok 1 - a test"); process.exit(1);\n',
-  }, ["scripts/build/build-paths.sh"]);
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   fs.writeFileSync(path.join(bin, "npm"), "#!/usr/bin/env bash\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
@@ -281,10 +281,49 @@ test("50-functions-tests names the network when npm ci fails, and a failing test
   assert.equal(offline.status, 1);
   assert.match(offline.stderr, /npm error network\nFUNCTIONS:NODE_MODULES_MISSING: npm ci could not install.*Fix: connect to the network/);
 
-  fs.mkdirSync(path.join(repo, "functions/node_modules"));
+  fs.mkdirSync(path.join(repo, "functions/node_modules/firebase-admin"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "functions/node_modules/firebase-admin/package.json"), "{}\n");
   const failing = run("--all", env);
   assert.equal(failing.status, 1);
   assert.match(failing.stderr, /not ok 1 - a test\nFUNCTIONS:TESTS_FAILED: /);
+});
+
+// An empty functions/node_modules (seen twice on build Macs) passed a directory test: the install was skipped and the
+// tests died with MODULE_NOT_FOUND. The same held for an empty cache copy.
+test("50-functions-tests installs when functions/node_modules or its cache has no firebase-admin, and keeps a folder with files", (t) => {
+  const { run, repo } = sandbox(t, "50-functions-tests.sh", {
+    "functions/package.json": '{ "name": "functions" }\n',
+    "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
+    "functions/tools/unit-tests.js": 'require("dep");\n',
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const calls = path.join(bin, "calls.txt");
+  fs.writeFileSync(path.join(bin, "npm"), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\nmkdir -p node_modules/dep node_modules/firebase-admin && echo "module.exports = 1;" > node_modules/dep/index.js && echo "{}" > node_modules/firebase-admin/package.json\n`, { mode: 0o755 });
+  const env = { PATH: `${bin}:${process.env.PATH}`, PARENTODO_BUILD_VOLUME_ROOT: path.join(repo, "volume") };
+  fs.mkdirSync(path.join(repo, "volume"));
+  const modules = path.join(repo, "functions/node_modules");
+  const installs = () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n").length : 0);
+
+  fs.mkdirSync(modules);
+  const empty = run("--all", env);
+  assert.equal(empty.status, 0, empty.stdout + empty.stderr);
+  assert.equal(installs(), 1, "an empty functions/node_modules is not an install");
+  assert.ok(fs.lstatSync(modules).isSymbolicLink(), "the empty folder is replaced by the link to the cache");
+
+  const cache = fs.realpathSync(modules);
+  fs.rmSync(cache, { recursive: true });
+  fs.mkdirSync(cache);
+  const emptyCache = run("--all", env);
+  assert.equal(emptyCache.status, 0, emptyCache.stdout + emptyCache.stderr);
+  assert.equal(installs(), 2, "an empty cache copy is installed again");
+
+  fs.unlinkSync(modules);
+  fs.mkdirSync(path.join(modules, "dep"), { recursive: true });
+  const broken = run("--all", env);
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no firebase-admin.*Fix: \(cd functions && npm ci\)/);
+  assert.ok(fs.existsSync(path.join(modules, "dep")), "a folder with files is left as it is");
 });
 
 // --- 80-commit-subject ---
