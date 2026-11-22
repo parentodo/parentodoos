@@ -36,9 +36,9 @@ node scripts/verify/check-modularity.js --update-baseline
 - 테스트 파일 분할은 suite 단위 span 이동 + 컴파일 게이트로 한다. [[skills/swift-test-file-domain-split]] 절차를 따른다.
 - 파일을 삭제·이동했을 때도 같은 규칙이다. baseline에 경로가 남아 있으면 측정되지 않는 항목이 되어 실패한다. `git mv`로 옮긴 커밋도 옛 경로를 삭제로 보고 같은 오래된 예외를 보고한다(`MODULARITY: the baseline entry for <옛 경로> is stale ... Fix: delete that entry`). 새 경로가 예산을 넘으면 항목을 새 경로로 옮기지 말고 쪼갠다.
 
-## 현재 예외 8개
+## 현재 예외 7개
 
-2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 같은 날 `ArchitectureVisitor.swift`를 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`를 `LayerRule.swift` + 계층 표 파일(`LayerConfig+Presentation.swift`, `LayerConfig+Data.swift`)로 분할해 아키텍처 예외 2개를 삭제했다. `LayerRule` enum 선언은 Swift에서 확장으로 case를 추가할 수 없어 한 파일에 남는다. 2026-11-22에 `scripts/verify/preflight-doctor.test.js`(765줄)의 하네스를 `preflight-doctor.fixture.js`로 옮기고 빌드 입력 행(functions 의존성, 생성된 Xcode 프로젝트) 테스트를 `preflight-doctor-build-inputs.test.js`로 분리해 그 예외를 삭제했다. 남은 4개는 모두 `ParentodoTests` Swift 파일이며, 줄 수는 `node scripts/verify/check-modularity.js --list` 출력과 일치한다.
+2026-11-07에 `functions/src/lifecycle.js`(438줄)를 `lifecycle.js`(202) + `lifecycle-shift.js`(239)로 분할해 함수 예외를 삭제했다. 같은 날 `ArchitectureVisitor.swift`를 `TraversalContext.swift` + `Rules/*Rules.swift`로, `LayerConfig.swift`를 `LayerRule.swift` + 계층 표 파일(`LayerConfig+Presentation.swift`, `LayerConfig+Data.swift`)로 분할해 아키텍처 예외 2개를 삭제했다. `LayerRule` enum 선언은 Swift에서 확장으로 case를 추가할 수 없어 한 파일에 남는다. 2026-11-22에 `scripts/verify/preflight-doctor.test.js`(765줄)의 하네스를 `preflight-doctor.fixture.js`로 옮기고 빌드 입력 행(functions 의존성, 생성된 Xcode 프로젝트) 테스트를 `preflight-doctor-build-inputs.test.js`로 분리해 그 예외를 삭제했다. 남은 7개는 `ParentodoTests` Swift 파일 5개와 `scripts/verify` JS 파일 2개이며, 줄 수는 `node scripts/verify/check-modularity.js --list` 출력과 일치한다.
 
 | 파일 | 줄 수 | 이유 |
 |------|------|------|
