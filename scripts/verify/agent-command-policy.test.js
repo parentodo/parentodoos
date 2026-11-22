@@ -501,3 +501,22 @@ test("--no-verify as a value on a read-only git command is allowed; any other gi
     assert.equal(idOf(command), "GIT-HOOK-SKIP", command);
   }
 });
+
+// bash -c $'firebase deploy' was allowed: the tokenizer kept the $ and read the word as "$firebase deploy".
+test("ANSI-C ($'...') and locale ($\"...\") quoting are unquoted like the shell does", () => {
+  for (const [command, id] of [
+    ["bash -c $'firebase deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c $'firebase\\x20deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c $'echo hi\\nfirebase deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c $'echo \\'x\\'; firebase deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c $'echo a\\tb; firebase deploy'", "DEPLOY-HUMAN-ONLY"],
+    ["sh -c $'git push --no-verify'", "GIT-HOOK-SKIP"],
+    ["x=$(bash -c $'firebase deploy')", "DEPLOY-HUMAN-ONLY"],
+    ["bash -c $\"firebase deploy\"", "DEPLOY-HUMAN-ONLY"],
+    ["echo $'firebase deploy'", "allowed"],
+    ["echo \"$'firebase deploy'\"", "allowed"],
+    ["printf $'a\\x'", "allowed"],
+  ]) {
+    assert.equal(idOf(command), id, command);
+  }
+});
