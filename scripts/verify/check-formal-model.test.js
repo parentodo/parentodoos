@@ -144,7 +144,7 @@ test("every merge gate tier that builds runs the full model check", () => {
   assert.deepEqual(GATES.docs, []);
 });
 
-test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper is executable and runs the same script", () => {
+test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the same script on the tree under check", () => {
   const root = fixture();
   stage(root, "src/planner.js", "v2\n");
   const quiet = { log: console.log, error: console.error };
@@ -156,9 +156,15 @@ test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper is executa
   } finally {
     Object.assign(console, quiet);
   }
-  const hook = path.join(REPO, "scripts/verify/checks.d/43-formal-model.sh");
-  assert.ok(fs.statSync(hook).mode & 0o111, "43-formal-model.sh is executable");
-  assert.match(fs.readFileSync(hook, "utf8"), /exec node scripts\/verify\/check-formal-model\.js/);
-  const r = spawnSync("bash", [hook, "--staged"], { cwd: REPO, env: { ...process.env, PARENTODO_CHECK_ROOT: REPO }, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
+  const hook = "scripts/verify/checks.d/43-formal-model.sh";
+  assert.ok(fs.statSync(path.join(REPO, hook)).mode & 0o111, "43-formal-model.sh is executable");
+  for (const rel of [hook, "scripts/verify/check-formal-model.js", "scripts/verify/check-formal-sync.js", "scripts/verify/lib/repo-files.js"]) {
+    put(root, rel, fs.readFileSync(path.join(REPO, rel), "utf8"), 0o755);
+  }
+  const runHook = (extra) => spawnSync("bash", [path.join(root, hook), "--staged"], { cwd: root, env: { ...env(root, extra), PARENTODO_CHECK_ROOT: root }, encoding: "utf8" });
+  const stale = runHook({ STUB_STATUS: "1" });
+  assert.equal(stale.status, 1, stale.stderr);
+  assert.match(stale.stderr, /FORMAL_TRACES: the committed TLC traces/);
+  const current = runHook();
+  assert.equal(current.status, 0, current.stderr);
 });
