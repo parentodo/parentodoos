@@ -102,9 +102,9 @@ doctor() {
   fi
 
   if functions_deps_installed "$REPO_DIR/functions/node_modules"; then
-    ok "functions/node_modules has firebase-admin"
+    ok "$FUNCTIONS_DEPS_OK"
   else
-    warn "functions/node_modules missing or incomplete: firebase-admin does not resolve from functions/, so the functions tests and the rules suite cannot run. Run: (cd functions && npm ci)"
+    warn "$FUNCTIONS_DEPS_MISSING"
   fi
 
   local port holder
