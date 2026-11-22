@@ -35,12 +35,11 @@ process.exit(1);' "$1"
 # that path in it. Each call is cut off after MENU_CALL_SECONDS so a stuck System Events cannot hang the caller.
 # Tests raise it for a stub that answers, since a loaded machine can start the stub later than 5s.
 MENU_CALL_SECONDS="${PARENTODO_SIMULATOR_MENU_CALL_SECONDS:-5}"
-case "$MENU_CALL_SECONDS" in
-  0 | *[!0-9]*)
-    printf 'PARENTODO_SIMULATOR_MENU_CALL_SECONDS=%s is not a whole number of seconds above 0, and 0 would turn the System Events guard off. Fix: unset it (default 5) or set a number such as 5.\n' "$MENU_CALL_SECONDS" >&2
-    exit 1
-    ;;
-esac
+# Digits with at least one that is not 0: "00" is alarm 0 too.
+if [[ ! "$MENU_CALL_SECONDS" =~ ^[0-9]*[1-9][0-9]*$ ]]; then
+  printf 'PARENTODO_SIMULATOR_MENU_CALL_SECONDS=%s is not a whole number of seconds above 0, and 0 would turn the System Events guard off. Fix: unset it (default 5) or set a number such as 5.\n' "$MENU_CALL_SECONDS" >&2
+  exit 1
+fi
 simulator_menu() {
   perl -e 'alarm shift; exec @ARGV' "$MENU_CALL_SECONDS" osascript - "$@" 2>/dev/null <<'APPLESCRIPT'
 on run argv

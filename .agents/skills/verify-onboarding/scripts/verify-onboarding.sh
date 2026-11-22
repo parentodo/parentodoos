@@ -40,6 +40,7 @@ fi
 # shellcheck source=../../../scripts/dev/emulator-lib.sh
 source "$REPO_DIR/scripts/dev/emulator-lib.sh"
 source "$REPO_DIR/scripts/build/lib/ui-test-lock.sh"
+source "$REPO_DIR/scripts/build/lib/functions-deps.sh"
 EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
 
 resolve_simulator() {
@@ -100,10 +101,10 @@ doctor() {
     warn "Xcode project not generated; run runs xcodegen"
   fi
 
-  if [ -d "$REPO_DIR/functions/node_modules" ] || [ -L "$REPO_DIR/functions/node_modules" ]; then
-    ok "functions/node_modules present"
+  if functions_deps_installed "$REPO_DIR/functions/node_modules"; then
+    ok "$FUNCTIONS_DEPS_OK"
   else
-    warn "functions/node_modules absent; the start path links the main checkout copy when one exists"
+    warn "$FUNCTIONS_DEPS_MISSING"
   fi
 
   local port holder

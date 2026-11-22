@@ -95,7 +95,7 @@ test("a menu without the device fails with what the menu offered", { skip: skipD
   assert.match(result.stderr, /iOS 26\.3, iOS 26\.5/);
 });
 
-for (const bad of ["abc", "0", "-3", "2.5"]) {
+for (const bad of ["abc", "0", "00", "000", "-3", "2.5"]) {
   test(`PARENTODO_SIMULATOR_MENU_CALL_SECONDS=${bad} is refused with the fix, not read as no guard`, { skip: skipDeviceHub }, (t) => {
     const { open, clicks } = fixture(t, {
       devices: { "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [iphone12(udid, "Pool iPhone 12 A")] },
