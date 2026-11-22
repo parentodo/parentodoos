@@ -70,15 +70,12 @@
             "sortOrder": 2,
             "kind": "guide",
             "window": {
-              "start": 14,
-              "end": 20
+              "start": 7,
+              "end": 13
             },
             "status": "done",
             "occurredOn": 8,
-            "intent": {
-              "kind": "relativeOffset",
-              "days": 7
-            }
+            "intent": null
           },
           {
             "id": "t3",
