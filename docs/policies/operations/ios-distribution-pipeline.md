@@ -115,7 +115,7 @@ make setup
 ```
 
 `make setup`이 하는 일:
-1. 도구 점검: Xcode, node(`functions/package.json`의 engines 이상), swiftlint, yq, xcodegen. 빠진 도구마다 설치 명령을 한 줄로 알려 준다(`make setup INSTALL=1`은 brew 도구를 설치한다. sudo는 쓰지 않는다)
+1. 도구 점검: Xcode, node(`functions/package.json`의 engines 이상), swiftlint, yq, xcodegen. 빠진 도구마다 설치 명령을 한 줄로 알려 준다(`make setup INSTALL=1`은 brew 도구를 설치한다. sudo는 쓰지 않는다). full 머지 게이트를 돌리는 Mac 은 `make setup FULL_GATE=1` 로 형식 모델 검사에 필요한 Java 17 이상과 tla2tools.jar 도 점검한다(없으면 남은 일로 센다. 플래그 없이는 안내 한 줄만 찍는다)
 2. Git hook 활성화 (`scripts/install-git-hooks.sh --ensure`)
 3. 첫 커밋·푸시가 기다리는 캐시 준비: 아키텍처 검사기 빌드(약 5분), functions `npm ci` (SwiftLint 캐시는 hook이 매번 새 스냅샷 폴더에서 돌아 재사용되지 않으므로 데우지 않는다)
 4. 끝에 `setup OK` 또는 남은 일 목록. 다시 실행해도 안전하고 빠르다
