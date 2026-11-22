@@ -61,7 +61,8 @@ const NOT_COMPLETE_OR_REVERT = {
 };
 
 // Steps where the real code differs from the contract, as "<trace>#<step>": { reason, differs }. differs lists
-// exactly what differs: "outcome" (accepted vs refused), "error" (another refusal code), or "<todo id>.<field>".
+// exactly what differs: "outcome:<actual>" (accepted vs refused; <actual> is "accepted" or the server's refusal
+// code), "error:<code>" (another refusal code), or "<todo id>.<field>".
 // The replay asserts the step still differs in exactly that way (so a fix, or a different failure, shows up as a
 // failure), then stops that trace.
 const KNOWN_DIFFERENCES = {};
@@ -304,9 +305,9 @@ function stateDifferences(actual, expected) {
 }
 
 function stepDifferences(trace, docs, step, outcome, before) {
-  if (outcome.ok !== (step.expect.ok !== false)) return ["outcome"];
+  if (outcome.ok !== (step.expect.ok !== false)) return [`outcome:${outcome.ok ? "accepted" : outcome.code}`];
   if (!outcome.ok) {
-    if (step.expect.error && ERROR_CODES[outcome.code] !== step.expect.error) return ["error"];
+    if (step.expect.error && ERROR_CODES[outcome.code] !== step.expect.error) return [`error:${outcome.code}`];
     return stateDifferences(currentState(trace, docs), before);
   }
   return stateDifferences(currentState(trace, docs), step.expect.todos.map(normalizeTraceTodo).sort(byId));
@@ -412,4 +413,10 @@ test("a known difference must still differ, and in exactly the way its entry nam
   await replay(t, name, oldContract, entry(["c1.intent"]));
   await assert.rejects(replay(t, name, oldContract, entry(["c1.window"])), /differs from the contract in another way/);
   await assert.rejects(replay(t, name, trace, entry(["c1.intent"])), /matches the contract now/);
+
+  const accepts = structuredClone(trace);
+  accepts.steps[0].expect = { ok: true, todos: trace.todos };
+  const refusal = (differs) => ({ [`${name}#0`]: { reason: "past-window refusal", differs } });
+  await replay(t, name, accepts, refusal(["outcome:window_end_before_today"]));
+  await assert.rejects(replay(t, name, accepts, refusal(["outcome:target_not_pending"])), /differs from the contract in another way/);
 });
