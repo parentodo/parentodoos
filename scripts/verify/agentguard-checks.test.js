@@ -49,6 +49,11 @@ function laneClone(t) {
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   git(tmp, "clone", "-q", "--shared", "--no-checkout", repo, "clone");
   const clone = path.join(tmp, "clone");
+  // The clone starts on whatever branch the source repo's HEAD names. On dev/build the runner's merge-gate check would
+  // judge this setup commit (it empties HEAVY files) as a direct dev/build commit, so the result would depend on which
+  // branch the user's main checkout is on. A lane commits on its own branch.
+  git(clone, "update-ref", "refs/heads/agentguard-lane", git(clone, "rev-parse", "HEAD").trim());
+  git(clone, "symbolic-ref", "HEAD", "refs/heads/agentguard-lane");
   git(clone, "reset", "-q");
   const tracked = git(clone, "ls-files", "-z").split("\0").filter(Boolean);
   const checkout = sh(clone, "git", ["checkout-index", "-z", "--stdin"], tracked.filter((rel) => !HEAVY.test(rel)).join("\0"));
