@@ -192,7 +192,9 @@ enum LayerRule {
     /// A call to a type whose name ends in `suffix` (a ViewModel building another ViewModel).
     case forbidInstantiationOfSuffix(suffix: String, text: RuleText)
 
-    /// An assignment through a receiver named in `receiverNames` (`store.x = y` in a View).
+    /// A write through a member of a receiver named in `receiverNames`, in a View: `store.x = y`,
+    /// `store.x += 1`, `store.x[i]?.y = z`, or a mutating collection call such as `store.list.append(y)`.
+    /// A call on the receiver itself (`store.dismissMutationError()`) passes.
     case forbidAssignmentThrough(receiverNames: [String], text: RuleText)
 
     /// The literal parts of `.accessibilityIdentifier("...")` must be lowercase kebab-case.
