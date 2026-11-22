@@ -33,7 +33,8 @@ process.exit(1);' "$1"
 
 # `simulator_menu list` prints the titles in File > Open Simulator; `simulator_menu click <title>...` clicks
 # that path in it. Each call is cut off after MENU_CALL_SECONDS so a stuck System Events cannot hang the caller.
-MENU_CALL_SECONDS=5
+# Tests raise it for a stub that answers, since a loaded machine can start the stub later than 5s.
+MENU_CALL_SECONDS="${PARENTODO_SIMULATOR_MENU_CALL_SECONDS:-5}"
 simulator_menu() {
   perl -e 'alarm shift; exec @ARGV' "$MENU_CALL_SECONDS" osascript - "$@" 2>/dev/null <<'APPLESCRIPT'
 on run argv
