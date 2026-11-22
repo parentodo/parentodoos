@@ -27,10 +27,10 @@ for (const entry of entries) {
 
 const ID = { "70-skill-references.sh": "SKILL-REFS", "71-skill-links.sh": "SKILLS-LINKED", "72-claude-settings.sh": "CLAUDE-SETTINGS", "73-raw-xcodebuild.sh": "RAW-XCODEBUILD", "74-merge-gate.sh": "MERGE-GATE" };
 
-function sh(cwd, cmd, args) {
+function sh(cwd, cmd, args, input) {
   const env = { ...process.env };
   for (const key of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete env[key];
-  return spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return spawnSync(cmd, args, { cwd, env, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 function git(cwd, ...args) {
   const result = sh(cwd, "git", args);
@@ -40,10 +40,23 @@ function git(cwd, ...args) {
 
 // A clone of this checkout (with its uncommitted edits) whose checks.d holds only this lane's checks, so the run is
 // fast and judges only them. The runner then builds its own snapshot, as the git hooks do.
-function laneClone() {
+// App images, fonts and the design file are 91 MB of the 112 MB tree, and each runner call below writes a snapshot of
+// the whole tree; on the Intel build Macs those writes stalled the disk for every other script test. No check here
+// reads their bytes, so they stay at their paths as empty files.
+const HEAVY = /^(designs|parentodo-ios\/Parentodo\/Resources)\//;
+function laneClone(t) {
   const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "agentguard-runner-"));
-  git(tmp, "clone", "-q", "--shared", repo, "clone");
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  git(tmp, "clone", "-q", "--shared", "--no-checkout", repo, "clone");
   const clone = path.join(tmp, "clone");
+  git(clone, "reset", "-q");
+  const tracked = git(clone, "ls-files", "-z").split("\0").filter(Boolean);
+  const checkout = sh(clone, "git", ["checkout-index", "-z", "--stdin"], tracked.filter((rel) => !HEAVY.test(rel)).join("\0"));
+  assert.equal(checkout.status, 0, checkout.stderr);
+  for (const rel of tracked.filter((rel) => HEAVY.test(rel))) {
+    fs.mkdirSync(path.dirname(path.join(clone, rel)), { recursive: true });
+    fs.writeFileSync(path.join(clone, rel), "");
+  }
   const changed = (git(repo, "diff", "--name-only", "-z", "--diff-filter=d", "HEAD") + git(repo, "ls-files", "-z", "--others", "--exclude-standard")).split("\0").filter(Boolean);
   for (const rel of changed) {
     fs.mkdirSync(path.dirname(path.join(clone, rel)), { recursive: true });
@@ -65,8 +78,8 @@ const pastMistakes = [
   ["73-raw-xcodebuild.sh", ".agents/skills/verify-onboarding/SKILL.md", "verify-onboarding-SKILL-531a63e8.md.fixture"],
 ];
 
-test("through run-checks.sh, the path of the git hooks: today's tree passes, and each past mistake staged or committed is refused", () => {
-  const clone = laneClone();
+test("through run-checks.sh, the path of the git hooks: today's tree passes, and each past mistake staged or committed is refused", (t) => {
+  const clone = laneClone(t);
   const runner = (...args) => sh(clone, "scripts/verify/run-checks.sh", args);
   const clean = runner("--commit", "HEAD");
   assert.equal(clean.status, 0, clean.stderr);
