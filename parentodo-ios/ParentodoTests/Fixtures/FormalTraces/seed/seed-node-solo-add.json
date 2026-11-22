@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "model": "FuzzyDateScheduler",
+  "source": "seed",
+  "epoch": "2031-01-06",
+  "today": 0,
+  "todos": [
+    {
+      "id": "t1",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 3,
+        "end": 5
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": {
+        "kind": "relativeOffset",
+        "days": 3
+      }
+    },
+    {
+      "id": "t2",
+      "sortOrder": 2,
+      "kind": "guide",
+      "window": {
+        "start": 8,
+        "end": 9
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    }
+  ],
+  "steps": [
+    {
+      "action": "ShiftSolo",
+      "target": "t1",
+      "delta": 2,
+      "mode": "relative",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 5,
+              "end": 7
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 5
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 8,
+              "end": 9
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    },
+    {
+      "action": "ShiftSolo",
+      "target": "t1",
+      "delta": 1,
+      "mode": "pinned",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 6,
+              "end": 8
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "pinned",
+              "start": 6,
+              "end": 8
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 8,
+              "end": 9
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    },
+    {
+      "action": "ShiftSolo",
+      "target": "t2",
+      "delta": -3,
+      "mode": "relative",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 6,
+              "end": 8
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "pinned",
+              "start": 6,
+              "end": 8
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 5,
+              "end": 6
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": -3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "ShiftSolo",
+      "target": "t2",
+      "delta": 4,
+      "mode": "relative",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 6,
+              "end": 8
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "pinned",
+              "start": 6,
+              "end": 8
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 9,
+              "end": 10
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 1
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
