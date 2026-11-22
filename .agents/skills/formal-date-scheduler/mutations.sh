@@ -63,7 +63,7 @@ failures=0
 } > "$SUMMARY"
 
 for ((i = 0; i < n; i++)); do
-  copy="$(mktemp -d "${TMPDIR:-/tmp}/fds-mutant.XXXXXX")"
+  copy="$(mktemp -d /tmp/fds-mutant.XXXXXX)"
   cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "${SCRIPT_DIR}/check.sh" "$copy/"
   target="${copy}/${FILE[i]}"
   if ! FROM="${FROM[i]}" TO="${TO[i]}" perl -0pi -e '$c = s/\Q$ENV{FROM}\E/$ENV{TO}/g; die "matched $c times\n" unless $c == 1' "$target"; then
