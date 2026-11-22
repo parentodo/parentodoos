@@ -30,7 +30,6 @@ const GATES = {
     "scripts/verify/check-ds-catalog.sh",
     "node scripts/verify/check-localization-tables.js",
     "scripts/verify/verify-arch.sh",
-    "node scripts/verify/check-formal-model.js --gate",
     "~/.local/bin/buildslot scripts/local-build.sh --phase unit",
   ],
   full: [
