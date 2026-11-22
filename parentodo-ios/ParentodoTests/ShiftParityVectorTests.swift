@@ -2,9 +2,10 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Step 4, Swift side: the Node outputs in Fixtures/ShiftParity must come out of the Swift code too, in every
-/// listed device time zone, and for selections in every device calendar (NewEditViewModel takes the device
-/// calendar; the shift planner takes none and always uses CivilDatePolicy's UTC Gregorian calendar).
+/// Step 4, Swift side: the Node outputs in Fixtures/ShiftParity must come out of the Swift code too.
+/// Selections run in every listed zone and device calendar: NewEditViewModel takes the device calendar, and the
+/// zone travels on it. The shift planner takes neither and always uses CivilDatePolicy's UTC Gregorian calendar,
+/// so shift vectors run once. The process zone is never moved: that flips ungated tests running alongside.
 @Suite("Shift parity vectors: Swift matches the Node outputs")
 @MainActor
 struct ShiftParityVectorTests {
@@ -30,26 +31,23 @@ struct ShiftParityVectorTests {
         #expect(Set(Self.requiredCalendars).isSubset(of: loaded.file.deviceCalendars), "\(loaded.file.deviceCalendars)")
     }
 
-    @Test("shift vectors give the Node windows and intents in every device zone", ProcessWideStateSerialized())
+    @Test("shift vectors give the Node windows and intents")
     func shiftVectors() throws {
         let file = try #require(try ShiftParityCatalog.load()).file
-        for zone in Self.zones(file) {
-            for vector in file.shift {
-                let label = "\(vector.id) [\(zone)]"
-                let actual = try FormalTraceDeviceZone.with(zone) { try? Self.plan(vector) }
-                guard vector.expect.ok else {
-                    let refused = actual == nil || actual?.isEmpty == true
-                    #expect(refused, "\(label): Node refuses, Swift planned \(actual ?? [])")
-                    continue
-                }
-                let expected = (vector.expect.changed ?? []).map(Self.normalized).sorted { $0.id < $1.id }
-                let swift = actual.map { "\($0)" } ?? "refused"
-                #expect(actual == expected, "\(label)\n  node  \(expected)\n  swift \(swift)")
+        for vector in file.shift {
+            let actual = try? Self.plan(vector)
+            guard vector.expect.ok else {
+                let refused = actual == nil || actual?.isEmpty == true
+                #expect(refused, "\(vector.id): Node refuses, Swift planned \(actual ?? [])")
+                continue
             }
+            let expected = (vector.expect.changed ?? []).map(Self.normalized).sorted { $0.id < $1.id }
+            let swift = actual.map { "\($0)" } ?? "refused"
+            #expect(actual == expected, "\(vector.id)\n  node  \(expected)\n  swift \(swift)")
         }
     }
 
-    @Test("selection vectors give the Node window in every device zone and calendar", ProcessWideStateSerialized())
+    @Test("selection vectors give the Node window in every device zone and calendar")
     func selectionVectors() throws {
         let file = try #require(try ShiftParityCatalog.load()).file
         let calendars = Set(Self.requiredCalendars).union(file.deviceCalendars).sorted()
@@ -62,7 +60,7 @@ struct ShiftParityVectorTests {
                     device.locale = Locale(identifier: locale)
                     device.timeZone = timeZone
                     device.firstWeekday = vector.firstWeekday
-                    let actual = try FormalTraceDeviceZone.with(zone) { try Self.resolve(vector, device: device) }
+                    let actual = try Self.resolve(vector, device: device)
                     let label = "\(vector.id) [\(zone) \(name)]"
                     #expect(actual == vector.expect, "\(label): node \(vector.expect), swift \(actual)")
                 }
