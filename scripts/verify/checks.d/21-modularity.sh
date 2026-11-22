@@ -11,6 +11,7 @@ if [ "$mode" = --all ]; then
   exec node scripts/verify/check-modularity.js
 fi
 # Deletions count: deleting a file can leave a stale baseline entry or a rule that matches nothing.
-staged="$(git diff --cached --name-only -z | tr '\0' '\n')"
+# --no-renames lists a moved file as a delete plus an add, so the old path and its baseline entry are checked too.
+staged="$(git diff --cached --no-renames --name-only -z | tr '\0' '\n')"
 [ -n "$staged" ] || exit 0
 printf '%s\n' "$staged" | tr '\n' '\0' | node scripts/verify/check-modularity.js --only-stdin
