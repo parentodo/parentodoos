@@ -17,9 +17,6 @@ struct FormalTraceReplayTests {
     /// Actions the adapter may not drive, each with a reason. Empty: every contract action is driven.
     static let unsupportedActions: [String: String] = [:]
 
-    /// The replay runs in each device zone; the civil 'today' and every window must not depend on it.
-    static let deviceZones = ["UTC", "Asia/Seoul", "America/Los_Angeles", "America/Nuuk", "Pacific/Kiritimati"]
-
     static let minimumSeedTraces = 6
 
     @Test("the seed folder holds the Swift seed traces and every trace file decodes")
@@ -49,19 +46,18 @@ struct FormalTraceReplayTests {
 
     @Test("each trace replays step by step", ProcessWideStateSerialized(), arguments: FormalTraceCatalog.traceIDs())
     func replay(_ id: String) async throws {
-        let trace = try FormalTraceCatalog.load(id)
-        for zone in Self.deviceZones {
-            let problems = try await FormalTraceDeviceZone.with(zone) { try await Self.replay(trace) }
-            let label = "\(id) [\(zone)]"
-            if let bug = Self.knownFailures[id] {
-                if problems.isEmpty {
-                    Issue.record("\(label) is listed as a known failure (\(bug)) but now passes. Remove the entry.")
-                } else {
-                    print("KNOWN-FAILURE \(label): \(bug)\n  " + problems.joined(separator: "\n  "))
-                }
+        // Runs in the process's own zone. Moving the process zone here flips ungated tests that run beside
+        // this one (seen: NotificationTextLocalizationTests briefing overflow), so a zone sweep belongs in its
+        // own test run with TZ set for the whole process.
+        let problems = try await Self.replay(try FormalTraceCatalog.load(id))
+        if let bug = Self.knownFailures[id] {
+            if problems.isEmpty {
+                Issue.record("\(id) is listed as a known failure (\(bug)) but now passes. Remove the entry.")
             } else {
-                for problem in problems { Issue.record("\(label): \(problem)") }
+                print("KNOWN-FAILURE \(id): \(bug)\n  " + problems.joined(separator: "\n  "))
             }
+        } else {
+            for problem in problems { Issue.record("\(id): \(problem)") }
         }
     }
 
