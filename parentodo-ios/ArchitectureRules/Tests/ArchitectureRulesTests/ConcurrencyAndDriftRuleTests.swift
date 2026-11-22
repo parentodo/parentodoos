@@ -52,6 +52,87 @@ final class ConcurrencyAndDriftRuleTests: XCTestCase {
         XCTAssertEqual(count("VIEW_NO_STORE_MUTATION", in: found), 2)
     }
 
+    // Review r5 probes: compound assignment and a mutating call on a store member wrote the
+    // store from a View and the check saw neither.
+    func testViewCompoundAssignmentAndMutatingCallsOnTheStoreAreRejected() throws {
+        let found = try violations(at: "Views/Main/CounterView.swift", """
+        struct CounterView: View {
+            var body: some View {
+                Button("a") { store.count += 1 }
+                Button("b") { store.todos.append(1) }
+                Button("c") { self.store.hidden.remove(category) }
+                Button("d") { dataStore.total -= 2 }
+                Button("e") { store.todos[0].title = "x" }
+                Button("f") { store.membersById[id]?.name = "y" }
+                Button("g") { store.flags.isOn.toggle() }
+            }
+        }
+        """)
+        XCTAssertEqual(count("VIEW_NO_STORE_MUTATION", in: found), 7)
+    }
+
+    func testViewReadingTheStoreAndCallingItsMethodsIsAccepted() throws {
+        let found = try violations(at: "Views/Main/CounterView.swift", """
+        struct CounterView: View {
+            var body: some View {
+                let a = store.count == 1
+                let b = store.count != 1
+                let c = store.count <= 1
+                let d = store.count >= 1
+                let e = 1...3 ~= store.count
+                Button("a") {
+                    total += store.count
+                    store.remove(id)
+                    store.dismissMutationError()
+                    viewModel.items.append(store.count)
+                    rows.append(store.todos.first)
+                    let shown = store.todos.filter { $0.isDone }
+                    let hidden = store.hidden.contains(category)
+                }
+            }
+        }
+        """)
+        XCTAssertEqual(count("VIEW_NO_STORE_MUTATION", in: found), 0)
+    }
+
+    // dev/build 6ea25dc4 Views/Setting/SettingView+PeriodDisplay.swift: the Home category switch
+    // changed the store's set itself (verbatim).
+    func testSettingSwitchWritingTheStoreSetIsRejected() throws {
+        let found = try violations(at: "Views/Setting/SettingView+PeriodDisplay.swift", """
+        extension SettingView {
+            func periodBinding(for category: TimeCategory) -> Binding<Bool> {
+                Binding(
+                    get: { !store.hiddenHomeCategories.contains(category) },
+                    set: { isOn in
+                        if isOn {
+                            store.hiddenHomeCategories.remove(category)
+                        } else {
+                            store.hiddenHomeCategories.insert(category)
+                        }
+                    }
+                )
+            }
+        }
+        """)
+        XCTAssertEqual(count("VIEW_NO_STORE_MUTATION", in: found), 2)
+    }
+
+    // Review r5 nit: a ViewModel's own preview factory is not "another ViewModel".
+    func testViewModelBuildingItsOwnTypeIsAccepted() throws {
+        let found = try violations(at: "ViewModels/HomeViewModel.swift", """
+        @Observable
+        final class HomeViewModel {
+            static let preview = HomeViewModel()
+        }
+
+        extension HomeViewModel {
+            static func make() -> HomeViewModel { HomeViewModel() }
+            func child() -> ChildViewModel { ChildViewModel() }
+        }
+        """)
+        XCTAssertEqual(count("VIEWMODEL_NO_VIEWMODEL_INSTANTIATION", in: found), 1)
+    }
+
     func testViewModelBuildingAViewModelIsRejected() throws {
         let found = try violations(at: "ViewModels/HomeViewModel.swift", """
         @Observable
