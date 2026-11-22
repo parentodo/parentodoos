@@ -87,6 +87,7 @@ function intentFromServer(epoch, intent) {
   return { raw: intent };
 }
 
+// A Todo's optional "subject" names the member it is for; without it the Todo is for SUBJECT.
 // A Guide Todo's optional "subscription" names its Guide subscription; without it the Todo is in SUBSCRIPTION.
 // A custom Todo has no subscription.
 function traceSubscription(todo) {
@@ -107,7 +108,7 @@ function todoToServer(epoch, todo) {
     occurred_on: todo.occurredOn == null ? null : dayToCivil(epoch, todo.occurredOn),
     shift_intent: intentToServer(epoch, todo.intent),
     updated_at: REVISION,
-    subject_member_id: SUBJECT,
+    subject_member_id: todo.subject ?? SUBJECT,
   };
   if (todo.kind === "guide") Object.assign(doc, { guide_id: "guide-1", subscription_id: traceSubscription(todo) });
   else if (todo.kind !== "custom") throw new Error(`unknown trace todo kind ${todo.kind}`);
@@ -119,6 +120,7 @@ function todoFromServer(epoch, id, doc) {
     id,
     sortOrder: doc.sort_order,
     kind: doc.guide_id || doc.subscription_id ? "guide" : "custom",
+    subject: doc.subject_member_id,
     subscription: doc.subscription_id ?? null,
     window: { start: civilToDay(epoch, doc.window_start), end: civilToDay(epoch, doc.window_end) },
     status: doc.status,
@@ -132,6 +134,7 @@ function normalizeTraceTodo(todo) {
     id: todo.id,
     sortOrder: todo.sortOrder,
     kind: todo.kind,
+    subject: todo.subject ?? SUBJECT,
     subscription: traceSubscription(todo),
     window: { start: todo.window.start, end: todo.window.end },
     status: todo.status,
@@ -219,7 +222,7 @@ function currentState(trace, docs) {
 }
 
 // The trace's chain order, (window.start, sortOrder, id). The client sends the revisions of the suffix it shows:
-// pending Guide rows of the target's subscription, the target alone for a custom Todo. Which rows the
+// pending Guide rows of the target's subscription and subject, the target alone for a custom Todo. Which rows the
 // server then moves is what the replay compares.
 function requestedIds(state, step) {
   const target = state.find((todo) => todo.id === step.target);
@@ -227,7 +230,8 @@ function requestedIds(state, step) {
   if (step.action === "ShiftSolo" || target.kind === "custom") return [target.id];
   const order = [...state].sort((a, b) => a.window.start - b.window.start || a.sortOrder - b.sortOrder || byId(a, b));
   return order.slice(order.indexOf(target))
-    .filter((todo) => todo.status === "pending" && todo.kind === "guide" && todo.subscription === target.subscription)
+    .filter((todo) => todo.status === "pending" && todo.kind === "guide" && todo.subscription === target.subscription
+      && todo.subject === target.subject)
     .map((todo) => todo.id);
 }
 
