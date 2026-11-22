@@ -92,15 +92,12 @@
             "sortOrder": 2,
             "kind": "guide",
             "window": {
-              "start": 5,
-              "end": 6
+              "start": 3,
+              "end": 4
             },
             "status": "done",
             "occurredOn": 3,
-            "intent": {
-              "kind": "relativeOffset",
-              "days": 2
-            }
+            "intent": null
           }
         ]
       }
