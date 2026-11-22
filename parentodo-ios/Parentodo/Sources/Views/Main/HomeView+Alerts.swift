@@ -71,11 +71,11 @@ extension HomeView {
             AppStrings.common("app.alert.error", defaultValue: "Error"),
             isPresented: Binding(
                 get: { store.mutationError != nil },
-                set: { if !$0 { store.mutationError = nil } }
+                set: { if !$0 { store.dismissMutationError() } }
             )
         ) {
             Button(AppStrings.common("app.action.ok", defaultValue: "OK"), role: .cancel) {
-                store.mutationError = nil
+                store.dismissMutationError()
             }
         } message: {
             Text(store.mutationError ?? "")
@@ -102,7 +102,7 @@ extension HomeView {
         case .lifecycleError: lifecycleViewModel.errorMessage = nil
         case .permanentDelete: lifecycleViewModel.cancelPermanentDeleteConfirmation()
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
-        case .guideUpdate: store.guideUpgradeNotice = nil
+        case .guideUpdate: store.dismissGuideUpgradeNotice()
         }
     }
 

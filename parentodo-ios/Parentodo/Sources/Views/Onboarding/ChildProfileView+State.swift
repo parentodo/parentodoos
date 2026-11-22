@@ -11,7 +11,7 @@ extension ChildProfileView {
 
     var validationError: ChildProfileValidationError? {
         guard attemptedSubmit else { return nil }
-        return draft.validation()
+        return draft.validation(clock: clock)
     }
 
     var nameError: String? {
@@ -41,7 +41,7 @@ extension ChildProfileView {
 
     func prepareDatePicker() {
         isNameFocused = false
-        datePickerValue = draft.birthDate ?? Date()
+        datePickerValue = draft.birthDate ?? clock.now()
         isDatePickerPresented = true
     }
 
@@ -56,7 +56,7 @@ extension ChildProfileView {
 
     func handleNext() {
         attemptedSubmit = true
-        guard let validationError = draft.validation() else {
+        guard let validationError = draft.validation(clock: clock) else {
             state.commitChildProfile(at: currentIndex)
             if currentIndex + 1 < state.totalChildrenToRegister {
                 state.currentChildIndex += 1

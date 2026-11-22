@@ -108,13 +108,7 @@ extension SettingView {
     func periodBinding(for category: TimeCategory) -> Binding<Bool> {
         Binding(
             get: { !store.hiddenHomeCategories.contains(category) },
-            set: { isOn in
-                if isOn {
-                    store.hiddenHomeCategories.remove(category)
-                } else {
-                    store.hiddenHomeCategories.insert(category)
-                }
-            }
+            set: { isOn in store.setHomeCategory(category, visible: isOn) }
         )
     }
 }

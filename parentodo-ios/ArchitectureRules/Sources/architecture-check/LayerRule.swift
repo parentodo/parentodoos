@@ -167,5 +167,44 @@ enum LayerRule {
         fix: String
     )
 
+    /// Reading the device clock or calendar outside the clock seam (`seamFiles`). `Date()`,
+    /// `Date.now` and `Date.init` report `now`; the same read after `??` reports `fallback`;
+    /// `Calendar.current`, `TimeZone.current` and a `= .current` default report `calendar`.
+    case forbidAmbientTime(seamFiles: [String], calendar: RuleText, now: RuleText, fallback: RuleText)
+
+    /// `<typeName>(<label>: ...)` is allowed only in `allowedFiles` (one named factory).
+    case forbidInitializerLabel(typeName: String, label: String, allowedFiles: [String], text: RuleText)
+
+    /// `<baseName>.<memberName>` (any base when `baseName` is nil) is allowed only in files
+    /// whose Sources-relative path starts with one of `allowedPathPrefixes`.
+    case forbidMemberReference(baseName: String?, memberName: String, allowedPathPrefixes: [String], text: RuleText)
+
+    /// `try?` around a call whose name is in `calleeNames` (encode, decode, write) drops the error.
+    case forbidSilentTry(calleeNames: [String], text: RuleText)
+
+    /// `try? await` drops an async error; calls named in `exemptCalleeNames` (Task.sleep) are allowed.
+    case forbidTryOptionalAwait(exemptCalleeNames: [String], text: RuleText)
+
+    /// `@unchecked Sendable`, `nonisolated(unsafe)`, `@preconcurrency`, `Task.detached` and
+    /// `assumeIsolated` hide isolation from the compiler.
+    case forbidConcurrencyEscapeHatch(text: RuleText)
+
+    /// A call to a type whose name ends in `suffix` (a ViewModel building another ViewModel).
+    case forbidInstantiationOfSuffix(suffix: String, text: RuleText)
+
+    /// A write through a member of a receiver named in `receiverNames`, in a View: `store.x = y`,
+    /// `store.x += 1`, `store.x[i]?.y = z`, or a mutating collection call such as `store.list.append(y)`.
+    /// A call on the receiver itself (`store.dismissMutationError()`) passes.
+    case forbidAssignmentThrough(receiverNames: [String], text: RuleText)
+
+    /// The literal parts of `.accessibilityIdentifier("...")` must be lowercase kebab-case.
+    case requireKebabCaseAccessibilityIdentifier(text: RuleText)
+}
+
+/// The id, message and fix of one rule; the newer rule cases carry one of these.
+struct RuleText {
+    let ruleID: String
+    let message: String
+    let fix: String
 }
 

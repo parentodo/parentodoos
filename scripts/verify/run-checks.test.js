@@ -272,6 +272,14 @@ test("--commit-msg runs only the checks that declare it, hands them the message 
   assert.match(refused.stderr, /RUN-CHECKS: no check read the commit message.*Fix: restore the message checks/);
 });
 
+test("a path printed without /private (the /var form) is still shown from the top of the repo", (t) => {
+  const { run } = sandbox(t, { "10-path.sh": { body: 'echo "DEMO: bad at ${PWD#/private}/data.txt:1. Fix: edit ${PWD}/data.txt."; exit 1' } });
+  const result = run("--staged");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /DEMO: bad at data\.txt:1\. Fix: edit data\.txt\./);
+  assert.doesNotMatch(result.stderr, /parentodo-checks|\/var\/|\/private\//);
+});
+
 test("a progress line that a check writes to descriptor 3 reaches the terminal although the check passes", (t) => {
   const { run } = sandbox(t, { "10-slow.sh": { body: 'echo "DEMO: building once, about 5 minutes." >&3\necho "quiet detail"' } });
   const result = run("--staged");

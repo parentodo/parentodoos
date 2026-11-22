@@ -281,3 +281,23 @@ enum StatusPeriod: String, CaseIterable, Identifiable {
         }
     }
 }
+
+extension FamilyDataStore {
+    /// Home's alerts dismiss through these, so a View never writes store state.
+    func dismissMutationError() {
+        mutationError = nil
+    }
+
+    func dismissGuideUpgradeNotice() {
+        guideUpgradeNotice = nil
+    }
+
+    /// The Setting screen's switch for one Home time category calls this.
+    func setHomeCategory(_ category: TimeCategory, visible: Bool) {
+        if visible {
+            hiddenHomeCategories.remove(category)
+        } else {
+            hiddenHomeCategories.insert(category)
+        }
+    }
+}

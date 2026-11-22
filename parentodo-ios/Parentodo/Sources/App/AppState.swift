@@ -46,7 +46,7 @@ struct ChildProfileDraft: Equatable {
         return Self.dateFormatter.string(from: birthDate)
     }
 
-    func validation(referenceDate: Date = Date()) -> ChildProfileValidationError? {
+    func validation(clock: AppClock) -> ChildProfileValidationError? {
         if normalizedName.isEmpty {
             return .nameRequired
         }
@@ -54,9 +54,9 @@ struct ChildProfileDraft: Equatable {
             return .dateRequired
         }
 
-        let calendar = Calendar.current
+        let calendar = clock.calendar()
         let selectedDay = calendar.startOfDay(for: birthDate)
-        let today = calendar.startOfDay(for: referenceDate)
+        let today = calendar.startOfDay(for: clock.now())
         if isBorn, selectedDay > today {
             return .birthDateInFuture
         }

@@ -12,12 +12,12 @@ iOS 앱 소스. MVVM + Repository. 의존 방향: Views → ViewModels → Repos
 - `Views/`: SwiftUI 선언만.
 - `DesignSystem/`: 토큰과 재사용 컴포넌트. 화면별 비즈니스 상태를 넣지 않는다.
 
-import·인스턴스화·다운캐스트·핸들 규칙은 `[Arch]` 빌드 검사가 강제한다. 아래는 빌드가 잡지 않는 규칙이다.
+import·인스턴스화·다운캐스트·핸들 규칙, 시계·달력 직접 읽기(`Date()`·`Calendar.current` 대신 `AppClock` 주입), `try?` 코덱·쓰기, 동시성 탈출구(`@unchecked Sendable` 등), View의 store 쓰기는 `[Arch]` 빌드 검사가 강제한다. 규칙 도입 전부터 있던 위반은 `scripts/verify/arch-ratchet-baseline.json`에 파일별 개수와 이유로만 남고, 개수가 늘거나 줄면 빌드가 실패한다. 위반을 고쳐 개수가 줄면 같은 커밋에서 그 숫자를 낮춘다(`ARCH_RATCHET_STALE`). 항목이 있는 파일의 이름을 바꾸면 `git mv`로 옮기고 같은 커밋에서 항목도 새 경로로 옮긴다(개수는 같거나 작게). View의 store 쓰기 검사(`VIEW_NO_STORE_MUTATION`)는 `store`·`familyDataStore`·`dataStore`의 멤버에 대한 `=`, 복합 대입(`+=`·`-=` 등, `==`·`<=` 같은 비교는 제외), 첨자·옵셔널 체인을 거친 대입(`store.todos[0].title = x`), 표준 변경 메서드 호출(`store.todos.append(x)`, `insert`·`remove*`·`toggle`·`sort` 등, 목록은 `ViewDriftRules.mutatingMethodNames`)을 잡는다. store 자체의 메서드 호출(`store.setHomeCategory(...)`)은 허용하므로, 바꾸는 규칙은 그런 intent 메서드에 둔다. 이 검사가 보지 못하는 것: 별칭(`let s = store`), 바인딩(`$store.x`), inout 전달(`&store.x`), 목록에 없는 이름의 변경 메서드, 함수 호출 결과를 거친 쓰기(`store.todo(for: id).title = x`), 다른 객체를 거친 store(`viewModel.store.count += 1`), store 자체의 첨자(`store[0] = x`), 튜플 대입(`(store.a, store.b) = (1, 2)`). 이런 방법으로 우회하지 않는다. 아래는 빌드가 잡지 않는 규칙이다.
 
 ## 빌드가 잡지 않는 금지 패턴
 
 - `View.body` 안에서 `let`/`var`로 데이터 변환·필터링·정렬·계산·포매터 생성을 하지 않는다. ViewModel(또는 Model)의 프로퍼티로 올리고, `body`는 UI 선언만 둔다.
-- ViewModel이 다른 ViewModel을 프로퍼티나 `init` 안에서 만들지 않는다. 상위 View/App에서 조립해 주입하고, 공유 상태는 별도 `@Observable` 모델이나 값 타입으로 뺀다. ViewModel `init` 파라미터는 Repository 프로토콜과 공유 상태 모델만 받는다.
+- ViewModel은 상위 View/App에서 조립해 주입한다(ViewModel 안에서 다른 ViewModel을 만들면 `[Arch]`가 막는다). 공유 상태는 별도 `@Observable` 모델이나 값 타입으로 뺀다. ViewModel `init` 파라미터는 Repository 프로토콜과 공유 상태 모델만 받는다.
 - Repository 프로토콜에 없는 기능이 필요하면 다운캐스트 대신 프로토콜에 추가한다.
 
 ## Firestore와 동시성

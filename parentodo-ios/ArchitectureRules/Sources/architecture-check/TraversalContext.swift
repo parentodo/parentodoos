@@ -17,6 +17,8 @@ final class TraversalContext {
     }
 
     let filePath: String
+    /// Path below Parentodo/Sources/, the key the ratchet baseline and allow lists use.
+    let relativePath: String
     let rules: [LayerRule]
     let converter: SourceLocationConverter
 
@@ -29,14 +31,19 @@ final class TraversalContext {
     /// One frame per enclosing closure, innermost last.
     var closures: [ClosureFrame] = []
 
-    init(filePath: String, rules: [LayerRule], converter: SourceLocationConverter) {
+    init(filePath: String, relativePath: String, rules: [LayerRule], converter: SourceLocationConverter) {
         self.filePath = filePath
+        self.relativePath = relativePath
         self.rules = rules
         self.converter = converter
     }
 
     func location(of node: some SyntaxProtocol) -> SourceLocation {
         node.startLocation(converter: converter)
+    }
+
+    func record(_ text: RuleText, subject: String, at node: some SyntaxProtocol) {
+        record(ruleID: text.ruleID, message: "\(subject): \(text.message)", fix: text.fix, at: location(of: node))
     }
 
     func record(ruleID: String, message: String, fix: String, at location: SourceLocation) {

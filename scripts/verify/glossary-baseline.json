@@ -165,6 +165,10 @@
       "count": 4,
       "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
     },
+    "scripts/verify/arch-ratchet-baseline.json": {
+      "count": 1,
+      "reason": "Fixture and baseline text that names an existing file, KoreanTemplates.swift; the file is baselined in glossary-baseline.json and goes with it"
+    },
     "scripts/verify/check-siri-dialogs.test.js": {
       "count": 9,
       "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
