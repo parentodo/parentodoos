@@ -5,8 +5,9 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { main, checkTraces, checkModel, resultLine, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
-const { GATES } = require("./diff-risk");
+const { main, checkTraces, checkModel, checkGate, resultLine, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
+const { parseCoverage } = require("./check-formal-sync");
+const { GATES, tierOf } = require("./diff-risk");
 
 const REPO = path.resolve(__dirname, "../..");
 const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
@@ -23,6 +24,7 @@ function stubJava(dir, works) {
 }
 
 // The skill scripts probe Java like the real ones and then exit with STUB_STATUS, after printing STUB_SAY.
+// STUB_TRACES_STATUS, when set, is the exit of check-traces-current.sh alone, so a gate test can pass the model and fail the traces.
 const PROBE = 'if ! "$JAVA" -version >/dev/null 2>&1; then echo "ERROR: no working java (set JAVA)" >&2; exit 2; fi\n';
 function fixture({ current = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "formal-model-"));
@@ -35,7 +37,7 @@ function fixture({ current = true } = {}) {
   put(root, SKILL + "/FuzzyDateScheduler.tla", "model v1\n");
   put(root, TRACES + "tlc/tlc-0001.json", "{}\n");
   const body = '#!/usr/bin/env bash\n' + PROBE + 'echo "$STUB_SAY"\nexit "${STUB_STATUS:-0}"\n';
-  if (current) put(root, CURRENT, body, 0o755);
+  if (current) put(root, CURRENT, body.replace('"${STUB_STATUS:-0}"', '"${STUB_TRACES_STATUS:-${STUB_STATUS:-0}}"'), 0o755);
   put(root, CHECK, body.replace('echo "$STUB_SAY"', 'mkdir -p "$1"; printf "%s" "$STUB_REPORT" > "$1/report.md"; echo "$STUB_SAY"'), 0o755);
   g(root, "add", "-A");
   g(root, "commit", "-qm", "base");
@@ -77,7 +79,7 @@ test("a missing toolchain refuses with the install fix, whether java is a broken
   const noJava = checkTraces("staged", root, env(root, { JAVA: stubJava(root, false) }));
   assert.equal(noJava.problems.length, 1);
   assert.match(noJava.problems[0], /^FORMAL_TRACES: .*check-traces-current\.sh could not run \(ERROR: no working java \(set JAVA\)\), so nothing was verified/);
-  assert.match(noJava.problems[0], /Fix: install what the error names: Java 17 or later \(brew install openjdk@17\), tla2tools\.jar 2\.19 .* or set JAVA, TLA2TOOLS or NODE/);
+  assert.match(noJava.problems[0], /Fix: install what the error names: Java 17 or later \(brew install openjdk@17, then export JAVA="\$\(brew --prefix openjdk@17\)\/bin\/java".*\), tla2tools\.jar 2\.19 .* or set JAVA, TLA2TOOLS or NODE.*make setup FULL_GATE=1/);
   const noJar = checkTraces("staged", root, env(root, { STUB_STATUS: "2", STUB_SAY: "ERROR: tla2tools.jar not found (set TLA2TOOLS)" }));
   assert.match(noJar.problems[0], /could not run \(ERROR: tla2tools\.jar not found \(set TLA2TOOLS\)\)/);
 });
@@ -139,9 +141,35 @@ test("resultLine names the verdict when check.sh wrote no report", () => {
   assert.equal(resultLine("", 2, "0.1"), "FORMAL_MODEL: BLOCKED, no report, distinct states ?, 0.1 s");
 });
 
-test("every merge gate tier that builds runs the full model check", () => {
-  for (const tier of ["design", "full"]) assert.ok(GATES[tier].includes("node scripts/verify/check-formal-model.js --gate"), tier);
+test("only the full merge gate runs the model check, so a design-gate Mac needs no Java", () => {
+  assert.ok(GATES.full.includes("node scripts/verify/check-formal-model.js --gate"));
+  assert.ok(!GATES.design.some((s) => s.includes("check-formal-model")), "the design gate does not run the model check");
   assert.deepEqual(GATES.docs, []);
+});
+
+test("every model input is full tier, so a design-only diff cannot change what the model checks", () => {
+  const covered = parseCoverage(fs.readFileSync(path.join(REPO, SKILL, "coverage.txt"), "utf8")).files;
+  assert.ok(covered.length > 0, "coverage.txt lists files");
+  for (const f of [...covered, CHECK, CURRENT, SKILL + "/coverage.txt", TRACES + "tlc/tlc-0001.json"]) assert.equal(tierOf(f).tier, "full", f);
+});
+
+test("--gate also checks the traces on every tree: stale traces fail the gate even when the model passes", () => {
+  const root = fixture();
+  const stale = checkGate(root, env(root, { STUB_REPORT: REPORT, STUB_TRACES_STATUS: "1", STUB_SAY: "differ: tlc-0001.json" }), path.join(root, "o1"));
+  assert.equal(stale.problems.length, 2);
+  assert.match(stale.note, /^FORMAL_MODEL: PASS/);
+  assert.match(stale.problems[1], /^FORMAL_TRACES: the committed TLC traces .* \(the merge gate ran\) at .*Fix: run /);
+  const ok = checkGate(root, env(root, { STUB_REPORT: REPORT }), path.join(root, "o2"));
+  assert.deepEqual(ok.problems, []);
+  assert.deepEqual(ok.note.split("\n").map((l) => l.split(":")[0]), ["FORMAL_MODEL", "FORMAL_TRACES"], "one gate-log line each");
+  assert.match(ok.note, /\nFORMAL_TRACES: the TLC traces match the model \(the merge gate ran\)$/);
+});
+
+test("--gate refuses a tree with no check-traces-current.sh, even when nothing covered changed", () => {
+  const root = fixture({ current: false });
+  const r = checkGate(root, env(root, { STUB_REPORT: REPORT }), path.join(root, "o"));
+  assert.equal(r.problems.length, 1);
+  assert.match(r.problems[0], /^FORMAL_TRACES: the merge gate ran, but this tree has no .*check-traces-current\.sh/);
 });
 
 test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the same script on the tree under check", () => {
