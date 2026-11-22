@@ -222,7 +222,7 @@ _emu_ensure_function_deps() {
     _emu_log "Linked functions/node_modules from $main_repo"
     return 0
   fi
-  _emu_log "WARNING: functions/node_modules missing or incomplete: firebase-admin does not resolve from functions/, so the functions tests and the rules suite cannot run. Run: (cd functions && npm ci)"
+  _emu_log "WARNING: $FUNCTIONS_DEPS_MISSING"
   return 0
 }
 
