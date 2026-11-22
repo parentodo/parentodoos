@@ -267,8 +267,7 @@ enum PrimaryActionScanner {
 
         // A plain pointer loop with no per-pixel closure: the test target builds without
         // optimisation, where a closure call per pixel made this scan cost seconds per screen.
-        let targets = actionColors()
-        let (primary, disabled) = (targets[0], targets[1])
+        let (primary, disabled) = actionColors()
         var bestRow: (count: Int, minX: Int, maxX: Int)?
         pixels.withUnsafeBufferPointer { buffer in
             for y in 0..<pixelHeight {
@@ -304,18 +303,19 @@ enum PrimaryActionScanner {
         )
     }
 
-    private static func actionColors() -> [(Int, Int, Int)] {
-        [
-            DSColor.fillPrimary,
-            DSColor.fillPrimaryDisabled
-        ].map { color in
-            var red: CGFloat = 0
-            var green: CGFloat = 0
-            var blue: CGFloat = 0
-            var alpha: CGFloat = 0
-            UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-            return (Int(red * 255), Int(green * 255), Int(blue * 255))
-        }
+    /// Exactly the two colours the action bar can have. A third colour needs a new name here and
+    /// a new branch in the scan, so it cannot be dropped without a compile error.
+    private static func actionColors() -> (primary: (Int, Int, Int), disabled: (Int, Int, Int)) {
+        (rgb(DSColor.fillPrimary), rgb(DSColor.fillPrimaryDisabled))
+    }
+
+    private static func rgb(_ color: Color) -> (Int, Int, Int) {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return (Int(red * 255), Int(green * 255), Int(blue * 255))
     }
 
     private static func matches(_ red: Int, _ green: Int, _ blue: Int, _ target: (Int, Int, Int)) -> Bool {
@@ -331,9 +331,12 @@ struct LayoutMarginInvariantControlTests {
 
     /// An uncapped bar must fail R3. Without this, a scanner that silently measured the wrong
     /// colour would report every screen as compliant and the invariant would prove nothing.
-    @Test("the column rule rejects an uncapped action bar")
-    func uncappedBarFailsColumnRule() {
-        let uncapped = HStack(spacing: DSSpacing.space20) {
+    private static let size = CGSize(width: 951, height: 852)
+
+    /// A two-button bar like the onboarding one, with no column cap and `leading` extra points of
+    /// left padding (0 for a symmetric bar).
+    private static func bar(leading: CGFloat) -> some View {
+        HStack(spacing: DSSpacing.space20) {
             ForEach(0..<2, id: \.self) { _ in
                 Text("Next")
                     .font(.zenMaru(DSFont.body, relativeTo: .headline))
@@ -344,10 +347,14 @@ struct LayoutMarginInvariantControlTests {
                     .clipShape(Capsule())
             }
         }
+        .padding(.leading, leading)
         .padding(.horizontal, DSSpacing.space24)
         .frame(maxHeight: .infinity, alignment: .bottom)
+    }
 
-        let render = LayoutRender.make(uncapped, size: CGSize(width: 951, height: 852), safeArea: .zero)
+    @Test("the column rule rejects an uncapped action bar")
+    func uncappedBarFailsColumnRule() {
+        let render = LayoutRender.make(Self.bar(leading: 0), size: Self.size, safeArea: .zero)
         guard let bar = PrimaryActionScanner.measure(render.image, safeArea: render.safeArea) else {
             Issue.record("the scanner did not find the deliberately uncapped bar")
             return
@@ -356,5 +363,39 @@ struct LayoutMarginInvariantControlTests {
             bar.width > OnboardingLayout.contentMaxWidth + 2,
             "R3 must fail on an uncapped bar, measured \(bar)"
         )
+    }
+
+    /// The invariant runs on the band path (`makeActionBand` + `measureBand`), so that path needs
+    /// its own proof: an extra 40 pt on the left must read as an asymmetric margin (R1) and an
+    /// uncapped bar must read as too wide (R3).
+    @Test("the band path rejects an asymmetric margin and an uncapped bar")
+    func bandPathFailsMarginRules() {
+        let render = LayoutRender.makeActionBand(Self.bar(leading: 40), size: Self.size, safeArea: .zero)
+        guard let bar = PrimaryActionScanner.measureBand(render.image, safeArea: render.safeArea) else {
+            Issue.record("the band path did not find the deliberately skewed bar")
+            return
+        }
+        #expect(
+            abs(bar.usableLeft - bar.usableRight) > 1,
+            "R1 must fail on a bar with 40 pt extra leading margin, measured \(bar)"
+        )
+        #expect(
+            bar.width > OnboardingLayout.contentMaxWidth + 2,
+            "R3 must fail on an uncapped bar, measured \(bar)"
+        )
+    }
+
+    /// The band render and the full render must read the same bar, so the fast path cannot drift.
+    @Test("the band path measures the same bar as the full render")
+    func bandPathMatchesFullRender() {
+        let view = Self.bar(leading: 40)
+        let full = LayoutRender.make(view, size: Self.size, safeArea: .zero)
+        let band = LayoutRender.makeActionBand(view, size: Self.size, safeArea: .zero)
+        guard let fullBar = PrimaryActionScanner.measure(full.image, safeArea: full.safeArea),
+              let bandBar = PrimaryActionScanner.measureBand(band.image, safeArea: band.safeArea) else {
+            Issue.record("a path did not find the bar")
+            return
+        }
+        #expect(fullBar.description == bandBar.description, "full \(fullBar) vs band \(bandBar)")
     }
 }
