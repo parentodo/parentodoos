@@ -29,8 +29,6 @@ const UNSUPPORTED_ALLOWLIST = {
 // Steps where the real code differs from the contract. Each names the difference. The replay asserts that the
 // step really still differs (so a fix shows up as a failure asking to remove the entry), then stops that trace.
 const KNOWN_DIFFERENCES = {
-  "seed/seed-node-done-successor.json#1": "chain scope and done Todos: the contract and the TLA+ Scope move "
-    + "every Todo after the target; commitChainShift takes pending candidates only, so a done successor stays",
   "seed/seed-node-custom-past-window.json#2": "custom Todo solo relative shift: the contract adds a "
     + "relativeOffset; planChainShiftCommit stores pinned(start, end) for a lone Todo with no guide_id and no "
     + "subscription_id",
@@ -89,6 +87,16 @@ function intentFromServer(epoch, intent) {
   return { raw: intent };
 }
 
+// A Guide Todo's optional "subscription" names its Guide subscription; without it the Todo is in SUBSCRIPTION.
+// A custom Todo has no subscription.
+function traceSubscription(todo) {
+  if (todo.kind === "custom") {
+    if (todo.subscription != null) throw new Error(`custom trace todo ${todo.id} has a subscription`);
+    return null;
+  }
+  return todo.subscription ?? SUBSCRIPTION;
+}
+
 function todoToServer(epoch, todo) {
   const doc = {
     status: todo.status,
@@ -101,7 +109,7 @@ function todoToServer(epoch, todo) {
     updated_at: REVISION,
     subject_member_id: SUBJECT,
   };
-  if (todo.kind === "guide") Object.assign(doc, { guide_id: "guide-1", subscription_id: SUBSCRIPTION });
+  if (todo.kind === "guide") Object.assign(doc, { guide_id: "guide-1", subscription_id: traceSubscription(todo) });
   else if (todo.kind !== "custom") throw new Error(`unknown trace todo kind ${todo.kind}`);
   return doc;
 }
@@ -111,6 +119,7 @@ function todoFromServer(epoch, id, doc) {
     id,
     sortOrder: doc.sort_order,
     kind: doc.guide_id || doc.subscription_id ? "guide" : "custom",
+    subscription: doc.subscription_id ?? null,
     window: { start: civilToDay(epoch, doc.window_start), end: civilToDay(epoch, doc.window_end) },
     status: doc.status,
     occurredOn: doc.occurred_on == null ? null : civilToDay(epoch, doc.occurred_on),
@@ -123,6 +132,7 @@ function normalizeTraceTodo(todo) {
     id: todo.id,
     sortOrder: todo.sortOrder,
     kind: todo.kind,
+    subscription: traceSubscription(todo),
     window: { start: todo.window.start, end: todo.window.end },
     status: todo.status,
     occurredOn: todo.occurredOn ?? null,
@@ -209,14 +219,15 @@ function currentState(trace, docs) {
 }
 
 // The trace's chain order, (window.start, sortOrder, id). The client sends the revisions of the suffix it shows:
-// pending rows of the target's subscription for a Guide Todo, the target alone for a custom Todo. Which rows the
+// pending Guide rows of the target's subscription, the target alone for a custom Todo. Which rows the
 // server then moves is what the replay compares.
 function requestedIds(state, step) {
   const target = state.find((todo) => todo.id === step.target);
   if (!target) throw new Error(`trace step targets unknown todo ${step.target}`);
   if (step.action === "ShiftSolo" || target.kind === "custom") return [target.id];
   const order = [...state].sort((a, b) => a.window.start - b.window.start || a.sortOrder - b.sortOrder || byId(a, b));
-  return order.slice(order.indexOf(target)).filter((todo) => todo.status === "pending" && todo.kind === "guide")
+  return order.slice(order.indexOf(target))
+    .filter((todo) => todo.status === "pending" && todo.kind === "guide" && todo.subscription === target.subscription)
     .map((todo) => todo.id);
 }
 
