@@ -299,7 +299,8 @@ test("an emulator that does not answer the Rules probe is reported as unreachabl
 });
 
 // The M4 release (2026-11-21) failed because functions/node_modules existed but was empty: a directory test passed
-// and the functions emulator then could not load firebase-admin. Installed means firebase-admin resolves.
+// and the functions emulator then could not load firebase-admin. Installed means npm finished (node_modules/.package-lock.json)
+// and firebase-admin resolves.
 function makeDepsRepos(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-deps-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -318,6 +319,7 @@ function makeDepsRepos(t) {
 function installFirebaseAdmin(dir) {
   fs.mkdirSync(path.join(dir, "firebase-admin"), { recursive: true });
   fs.writeFileSync(path.join(dir, "firebase-admin", "package.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, ".package-lock.json"), "{}\n");
 }
 
 function ensureDeps(repoDir) {
@@ -360,5 +362,22 @@ test("an installed functions/node_modules is kept as it is", (t) => {
   const result = ensureDeps(wt);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "");
+  assert.equal(fs.lstatSync(path.join(wt, "functions", "node_modules")).isSymbolicLink(), false);
+});
+
+test("a functions/node_modules with firebase-admin but no .package-lock.json is reported and kept, and not linked from main", (t) => {
+  const { main, wt } = makeDepsRepos(t);
+  const mainModules = path.join(main, "functions", "node_modules");
+  installFirebaseAdmin(mainModules);
+  fs.unlinkSync(path.join(mainModules, ".package-lock.json"));
+  const result = ensureDeps(wt);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(path.join(wt, "functions", "node_modules")), false, "a partial main install is not linked");
+  assert.match(result.stdout, /^LOG WARNING: .*no finished npm install with firebase-admin/m);
+
+  installFirebaseAdmin(path.join(wt, "functions", "node_modules"));
+  fs.unlinkSync(path.join(wt, "functions", "node_modules", ".package-lock.json"));
+  const partial = ensureDeps(wt);
+  assert.match(partial.stdout, /^LOG WARNING: .*no finished npm install with firebase-admin/m);
   assert.equal(fs.lstatSync(path.join(wt, "functions", "node_modules")).isSymbolicLink(), false);
 });
