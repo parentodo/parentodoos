@@ -137,6 +137,8 @@ function closingParen(line, start) {
       k = h.end - 1;
       continue;
     }
+    // $$ is the PID parameter, so a ' after it opens a plain single quote, not $'...'.
+    if (c === "$" && line[k + 1] === "$") { k++; continue; }
     if (c === "$" && line[k + 1] === "'") { k = ansiCEnd(line, k + 2); continue; }
     if (c === "'") { const end = line.indexOf("'", k + 1); k = end === -1 ? line.length : end; continue; }
     if (c === '"') {
@@ -222,6 +224,13 @@ function splitCommands(line, runsOutput = false) {
       if (line[i + 1] === "\n") { i++; continue; }
       current += line[++i];
       hasToken = true;
+      continue;
+    }
+    // $$ is the PID parameter, so a ' or " after it opens a plain quote, not $'...' or $"...".
+    if (c === "$" && line[i + 1] === "$") {
+      current += "$$";
+      hasToken = true;
+      i++;
       continue;
     }
     // $"..." (locale quoting) is a double-quoted word.
