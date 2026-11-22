@@ -1,330 +1,386 @@
 ----------------------- MODULE FuzzyDateScheduler -----------------------
-\* Fuzzy date resolution, read-time interval derivation, and chain shift.
+\* Schedule shift integrity: complete, revert, solo shift, chain shift, and the
+\* "no past schedules" refusal, plus custom selection resolution.
 \*
-\* The model mirrors:
-\*   parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift
-\*   parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift
-\*   parentodo-ios/Parentodo/Sources/Models/IntervalStatus.swift
+\* The model is the shared formal-trace contract
+\* (parentodo-ios/ParentodoTests/Fixtures/FormalTraces, lane brief 2026-11-22)
+\* checked against these files:
 \*   parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
+\*   parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
+\*     (shiftSoloIntent, applyShiftWindow)
 \*   functions/src/lifecycle-shift.js (planChainShiftCommit, selectShiftScope,
-\*   shiftedIntentForExisting, sortChainCandidates, validateChainIntent)
-\*   functions/src/chain-shift.js (commitChainShift)
+\*     shiftedIntentForExisting, sortChainCandidates, the today floor)
+\*   functions/src/chain-shift.js (commitChainShift: pending candidates only)
 \*   functions/src/lifecycle-selection.js (resolveCustomSelection)
 \*
-\* Civil dates are integer day indices. A window is [start, end].
-EXTENDS Integers, FiniteSets, Sequences
+\* Civil dates are integer day numbers. A window is [start, end], both ends
+\* inclusive. Calendars are not modelled.
+\*
+\* Mode "core" model-checks the Todo actions, "selection" the resolver, and
+\* "export" runs the Todo actions under -simulate and prints each behaviour as
+\* one contract-shaped JSON trace (export-traces.sh).
+EXTENDS Integers, FiniteSets, Sequences, TLC
 
-CONSTANTS Todos,          \* Todo ids, the same string values as OrderedTodos
-          Deltas,         \* shift sizes
-          Days,           \* occurrence dates available to Complete
+CONSTANTS Scenarios,      \* initial Todo sets, names from ScenarioWindows
+          Deltas,         \* shift sizes in days, never 0
+          OccurrenceDays, \* occurred_on values Complete may record (null is always offered)
           MaxSteps,
-          Mode,           \* "core" runs the Todo model, "selection" the resolver
+          Mode,           \* "core", "selection" or "export"
           SelTodays,      \* client today anchors; day % 7 is the weekday (0=Sunday)
           SelFirstWeekdays, \* Calendar.firstWeekday, 1=Sunday..7=Saturday
           SelMonthStarts, \* first day index of the selected month
           SelMonthLengths, \* real month lengths, 28..31
           SelDays         \* day-of-month candidates for portion "date"
 
-OrderedTodos == <<"t1", "t2", "t3">>
-AnchorDays == <<0, 0, 0>>
-DurationDays == <<0, 6, 27>>
-MinIntervalDays == <<0, 7, 7>>
-SortOrders == <<1, 2, 3>>
+IdOrder == <<"t1", "t2", "t3", "t4">>     \* ids in codepoint order
+Todos == {IdOrder[i] : i \in 1..Len(IdOrder)}
+IdRank(t) == CHOOSE i \in 1..Len(IdOrder) : IdOrder[i] = t
+Kind == [t \in Todos |-> IF t = "t4" THEN "custom" ELSE "guide"]
+\* t1 sorts after t2 and t3 on a shared start; t2 and t3 tie on sort_order,
+\* so the id decides between them.
+SortOrder == [t \in Todos |-> IF t = "t1" THEN 2 ELSE 1]
+Epoch == "2031-01-06"   \* civil date of day 0, a Monday
 
-VARIABLES window,      \* [t \in Todos |-> [start: Int, end: Int]]
-          intent,      \* [t \in Todos |-> [kind: {"none", "relative", "pinned"}, ...]]
-          status,      \* [t \in Todos |-> {"pending", "done"}]
-          occurredOn,  \* [t \in Todos |-> Int \union {NoOccurrence}]
-          lastOp,      \* record of the last mutation, for transition invariants
-          steps,
-          selInputs,   \* the client selection plus calendar inputs
-          selWindow,   \* [start, end] the resolver returned
-          selPrecision,\* {"day", "week", "month", "monthPortion"}
-          selLast      \* [kind |-> {"none", "select"}]
+W(s, e) == [start |-> s, end |-> e]
 
-vars == <<window, intent, status, occurredOn, lastOp, steps,
-          selInputs, selWindow, selPrecision, selLast>>
-coreVars == <<window, intent, status, occurredOn, lastOp>>
-selVars == <<selInputs, selWindow, selPrecision, selLast>>
+\* tie:    one start for t1..t3, so the chain order is decided by sort_order, then id.
+\* spread: a past Guide Todo (t1) and a past custom Todo (t4), today = 2.
+\* edge:   windows that end on today, so a 1-day shift lands on the floor or one day past it.
+ScenarioToday(sc) == IF sc = "spread" THEN 2 ELSE 0
+ScenarioWindows(sc) ==
+    IF sc = "tie" THEN
+        ("t1" :> W(0, 6) @@ "t2" :> W(0, 6) @@ "t3" :> W(0, 13) @@ "t4" :> W(2, 2))
+    ELSE IF sc = "spread" THEN
+        ("t1" :> W(-10, -4) @@ "t2" :> W(3, 9) @@ "t3" :> W(10, 16) @@ "t4" :> W(-3, -1))
+    ELSE
+        ("t1" :> W(-6, 0) @@ "t2" :> W(0, 0) @@ "t3" :> W(1, 1) @@ "t4" :> W(0, 3))
 
-Position(t) == CHOOSE i \in 1..Len(OrderedTodos) : OrderedTodos[i] = t
+\* The cfg file grammar has no negative numbers, so the cfgs bind Deltas to this.
+ShiftDeltas == {-7, -1, 1, 7}
 
-SortOrderOf(t) == SortOrders[Position(t)]
+ASSUME Scenarios \subseteq {"tie", "spread", "edge"} /\ Scenarios # {}
+ASSUME 0 \notin Deltas
 
-Anchors == [t \in Todos |-> AnchorDays[Position(t)]]
-Durations == [t \in Todos |-> DurationDays[Position(t)]]
-MinIntervals == [t \in Todos |-> MinIntervalDays[Position(t)]]
-
-NoOccurrence == -1
+NoOcc == [has |-> FALSE, day |-> 0]
+Occ(d) == [has |-> TRUE, day |-> d]
+OccurrenceChoices == {NoOcc} \union {Occ(d) : d \in OccurrenceDays}
 
 NoIntent == [kind |-> "none", offset |-> 0, start |-> 0, end |-> 0]
+Relative(x) == [kind |-> "relative", offset |-> x, start |-> 0, end |-> 0]
+Pinned(w) == [kind |-> "pinned", offset |-> 0, start |-> w.start, end |-> w.end]
 
-NoOp == [kind |-> "none", target |-> "t1", delta |-> 0, mode |-> "relative",
-         scope |-> {}, preWindow |-> window, preIntent |-> intent]
+VARIABLES todo,      \* [Todos -> [window, status, occ, intent]]
+          civilToday, \* civil today; fixed for a behaviour
+          base,      \* ghost: the window each Todo was created with (anchor resolution)
+          lostBase,  \* ghost: a solo relative shift dropped a pinned intent without an anchor
+          pre,       \* ghost: todo before the last step
+          last,      \* ghost: the last step and whether it was accepted
+          steps,
+          hist,      \* export only: the steps with their after-state
+          selInputs, selWindow, selPrecision, selLast
 
-InitialWindow(t) == [start |-> Anchors[t], end |-> Anchors[t] + Durations[t]]
+vars == <<todo, civilToday, base, lostBase, pre, last, steps, hist,
+          selInputs, selWindow, selPrecision, selLast>>
+coreVars == <<todo, civilToday, base, lostBase, pre, last, hist>>
+selVars == <<selInputs, selWindow, selPrecision, selLast>>
+
+Step(action, t, d, mode, occ) ==
+    [action |-> action, target |-> t, delta |-> d, mode |-> mode, occ |-> occ, ok |-> TRUE]
+NoStep == Step("Init", "t1", 0, "none", NoOcc)
 
 NoSelection == [kind |-> "today", portion |-> "all", firstWeekday |-> 1,
                 today |-> 0, monthStart |-> 0, monthLength |-> 31, day |-> 1]
 
 Init ==
-    /\ window = [t \in Todos |-> InitialWindow(t)]
-    /\ intent = [t \in Todos |-> NoIntent]
-    /\ status = [t \in Todos |-> "pending"]
-    /\ occurredOn = [t \in Todos |-> NoOccurrence]
-    /\ lastOp = NoOp
+    /\ \E sc \in Scenarios :
+           /\ civilToday = ScenarioToday(sc)
+           /\ base = ScenarioWindows(sc)
+    /\ todo = [t \in Todos |-> [window |-> base[t], status |-> "pending",
+                                occ |-> NoOcc, intent |-> NoIntent]]
+    /\ lostBase = [t \in Todos |-> FALSE]
+    /\ pre = todo
+    /\ last = NoStep
     /\ steps = 0
+    /\ hist = <<>>
     /\ selInputs = NoSelection
     /\ selWindow = [start |-> 0, end |-> 0]
     /\ selPrecision = "day"
     /\ selLast = [kind |-> "none"]
 
 \* ---------------------------------------------------------------------------
-\* Resolution (ScheduleResolver.resolve)
+\* Actions. Shifts take a pending target (commitChainShift: target_not_pending).
 
-Project(anchor, duration, i) ==
-    CASE i.kind = "none"     -> [start |-> anchor, end |-> anchor + duration]
-      [] i.kind = "relative" -> [start |-> anchor + i.offset,
-                                 end   |-> anchor + duration + i.offset]
-      [] OTHER               -> [start |-> i.start, end |-> i.end]
+Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
+EndsBeforeToday(w) == w.end < civilToday
 
-ShiftedWindow(w, delta) == [start |-> w.start + delta, end |-> w.end + delta]
-
-\* scheduleShiftService.shiftChainIntent
-ChainIntent(i, delta) ==
-    CASE i.kind = "none"     -> [kind |-> "relative", offset |-> delta,
-                                 start |-> 0, end |-> 0]
-      [] i.kind = "relative" -> [kind |-> "relative", offset |-> i.offset + delta,
-                                 start |-> 0, end |-> 0]
-      [] OTHER               -> [kind |-> "pinned", offset |-> 0,
-                                 start |-> i.start + delta, end |-> i.end + delta]
-
-HasPredecessor(t) == \E s \in Todos : Position(s) < Position(t)
-
-Predecessor(t) ==
-    CHOOSE s \in Todos :
-        Position(s) < Position(t)
-        /\ \A u \in Todos : Position(u) < Position(t) => Position(u) <= Position(s)
-
-\* ---------------------------------------------------------------------------
-\* Read-time interval predicate (ScheduleIntervalEvaluator.status)
-
-EffectiveDate(t) == IF status[t] = "done" THEN occurredOn[t] ELSE window[t].start
-
-DerivedStatus(t) ==
-    IF MinIntervals[t] = 0 THEN "satisfied"
-    ELSE IF ~HasPredecessor(t) THEN "unknown"
-    ELSE IF EffectiveDate(t) < EffectiveDate(Predecessor(t)) + MinIntervals[t]
-    THEN "violated"
-    ELSE "satisfied"
-
-\* ---------------------------------------------------------------------------
-\* Chain scope: at or after the target in (window_start, created_at, todo_id) order.
-AtOrAfter(w, candidate, target) ==
-    w[candidate].start > w[target].start
-    \/ (w[candidate].start = w[target].start
-        /\ (SortOrderOf(candidate) < SortOrderOf(target)
-            \/ (SortOrderOf(candidate) = SortOrderOf(target)
-                /\ Position(candidate) >= Position(target))))
-
-Scope(w, target) == {c \in Todos : AtOrAfter(w, c, target)}
-
-\* ---------------------------------------------------------------------------
-\* Actions
-
-Resolve(t) ==
-    /\ window' = [c \in Todos |->
-                     IF c = t THEN Project(Anchors[t], Durations[t], NoIntent)
-                     ELSE window[c]]
-    /\ intent' = [c \in Todos |-> IF c = t THEN NoIntent ELSE intent[c]]
-    /\ lastOp' = [NoOp EXCEPT !.kind = "resolve", !.target = t]
-    /\ UNCHANGED <<status, occurredOn>>
-    /\ UNCHANGED selVars
+Commit(step, next, nextLost) ==
+    /\ pre' = todo
+    /\ todo' = next
+    /\ lostBase' = nextLost
+    /\ last' = step
     /\ steps' = steps + 1
-
-Complete(t, occurrence) ==
-    /\ status[t] = "pending"
-    /\ occurrence \in Days
-    /\ status' = [c \in Todos |-> IF c = t THEN "done" ELSE status[c]]
-    /\ occurredOn' = [c \in Todos |-> IF c = t THEN occurrence ELSE occurredOn[c]]
-    /\ lastOp' = [NoOp EXCEPT !.kind = "complete", !.target = t]
-    /\ UNCHANGED <<window, intent>>
+    /\ hist' = IF Mode = "export" THEN Append(hist, [step |-> step, after |-> next]) ELSE hist
+    /\ UNCHANGED <<civilToday, base>>
     /\ UNCHANGED selVars
-    /\ steps' = steps + 1
+
+\* A refused step is recorded and changes nothing (planChainShiftCommit throws
+\* window_end_before_today before any write).
+Refuse(step) == Commit([step EXCEPT !.ok = FALSE], todo, lostBase)
+
+Complete(t, occ) ==
+    /\ todo[t].status = "pending"
+    /\ Commit(Step("Complete", t, 0, "none", occ),
+              [todo EXCEPT ![t].status = "done", ![t].occ = occ], lostBase)
 
 Revert(t) ==
-    /\ status[t] = "done"
-    /\ status' = [c \in Todos |-> IF c = t THEN "pending" ELSE status[c]]
-    /\ occurredOn' = [c \in Todos |-> IF c = t THEN NoOccurrence ELSE occurredOn[c]]
-    /\ lastOp' = [NoOp EXCEPT !.kind = "revert", !.target = t]
-    /\ UNCHANGED <<window, intent>>
-    /\ UNCHANGED selVars
-    /\ steps' = steps + 1
+    /\ todo[t].status = "done"
+    /\ Commit(Step("Revert", t, 0, "none", NoOcc),
+              [todo EXCEPT ![t].status = "pending", ![t].occ = NoOcc], lostBase)
 
-\* ScheduleShiftService.shiftSolo: only the target moves.
-ShiftSolo(t, delta, mode) ==
-    /\ window' = [c \in Todos |->
-                     IF c = t THEN ShiftedWindow(window[t], delta)
-                     ELSE window[c]]
-    /\ intent' = [c \in Todos |->
-                     IF c # t THEN intent[c]
-                     ELSE IF mode = "pinned"
-                     THEN [kind |-> "pinned", offset |-> 0,
-                           start |-> window[t].start + delta,
-                           end   |-> window[t].end + delta]
-                     ELSE [kind |-> "relative", offset |-> delta,
-                           start |-> 0, end |-> 0]]
-    /\ lastOp' = [kind |-> "solo", target |-> t, delta |-> delta, mode |-> mode,
-                  scope |-> {t}, preWindow |-> window, preIntent |-> intent]
-    /\ UNCHANGED <<status, occurredOn>>
-    /\ UNCHANGED selVars
-    /\ steps' = steps + 1
+\* Solo: a custom Todo is always pinned (Node: a single custom row pins;
+\* Swift: shiftCustomTodo). A Guide Todo pins in pinned mode; in relative mode
+\* it adds to an existing relativeOffset and otherwise starts one at delta
+\* (a pinned intent is dropped: shiftSoloIntent / soloRelative, no anchor).
+SoloIntent(t, d, mode, w) ==
+    IF Kind[t] = "custom" \/ mode = "pinned" THEN Pinned(w)
+    ELSE IF todo[t].intent.kind = "relative" THEN Relative(todo[t].intent.offset + d)
+    ELSE Relative(d)
 
-\* ScheduleShiftService.shiftWithChain + planChainShiftCommit: the chronological
-\* suffix moves, every member receives the documented intent derivation.
-ShiftChain(t, delta) ==
-    LET scope == Scope(window, t)
-    IN  /\ window' = [c \in Todos |->
-                         IF c \in scope THEN ShiftedWindow(window[c], delta)
-                         ELSE window[c]]
-        /\ intent' = [c \in Todos |->
-                         IF c \in scope THEN ChainIntent(intent[c], delta)
-                         ELSE intent[c]]
-        /\ lastOp' = [kind |-> "chain", target |-> t, delta |-> delta,
-                      mode |-> "relative", scope |-> scope,
-                      preWindow |-> window, preIntent |-> intent]
-        /\ UNCHANGED <<status, occurredOn>>
-        /\ UNCHANGED selVars
-        /\ steps' = steps + 1
+ShiftSolo(t, d, mode) ==
+    LET w == Moved(todo[t].window, d)
+        step == Step("ShiftSolo", t, d, mode, NoOcc)
+        dropsPin == Kind[t] = "guide" /\ mode = "relative" /\ todo[t].intent.kind = "pinned"
+    IN  /\ todo[t].status = "pending"
+        /\ IF EndsBeforeToday(w) THEN Refuse(step)
+           ELSE Commit(step,
+                       [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
+                       [lostBase EXCEPT ![t] = @ \/ dropsPin])
+
+\* sortChainCandidates: (window_start, sort_order, id); the scope is the slice
+\* from the target's index in the sorted list of pending Guide Todos.
+SortsBefore(a, b) ==
+    IF todo[a].window.start # todo[b].window.start
+    THEN todo[a].window.start < todo[b].window.start
+    ELSE IF SortOrder[a] # SortOrder[b]
+    THEN SortOrder[a] < SortOrder[b]
+    ELSE IdRank(a) < IdRank(b)
+
+ChainCandidates == {c \in Todos : Kind[c] = "guide" /\ todo[c].status = "pending"}
+SortIndex(c) == Cardinality({d \in ChainCandidates : SortsBefore(d, c)})
+ChainScope(t) == {c \in ChainCandidates : SortIndex(c) >= SortIndex(t)}
+
+\* shiftedIntentForExisting / shiftChainIntent
+ChainIntent(i, d) ==
+    CASE i.kind = "none"     -> Relative(d)
+      [] i.kind = "relative" -> Relative(i.offset + d)
+      [] OTHER               -> [i EXCEPT !.start = @ + d, !.end = @ + d]
+
+ShiftChain(t, d) ==
+    LET scope == ChainScope(t)
+        step == Step("ShiftChain", t, d, "chain", NoOcc)
+    IN  /\ Kind[t] = "guide"
+        /\ todo[t].status = "pending"
+        /\ IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
+           THEN Refuse(step)
+           ELSE Commit(step,
+                       [c \in Todos |->
+                           IF c \in scope
+                           THEN [todo[c] EXCEPT !.window = Moved(@, d), !.intent = ChainIntent(@, d)]
+                           ELSE todo[c]],
+                       lostBase)
 
 CoreNext ==
     /\ steps < MaxSteps
-    /\ \/ \E t \in Todos : Resolve(t)
-       \/ \E t \in Todos, d \in Days : Complete(t, d)
+    /\ \/ \E t \in Todos, o \in OccurrenceChoices : Complete(t, o)
        \/ \E t \in Todos : Revert(t)
-       \/ \E t \in Todos, d \in Deltas, m \in {"relative", "pinned"} :
-              ShiftSolo(t, d, m)
+       \/ \E t \in Todos, d \in Deltas, m \in {"relative", "pinned"} : ShiftSolo(t, d, m)
        \/ \E t \in Todos, d \in Deltas : ShiftChain(t, d)
 
 -----------------------------------------------------------------------------
 \* INVARIANTS
 \*
-\* The failure each one catches is stated with it. A violated invariant means
-\* the model reached a state the requirements forbid.
+\* None of them calls an action helper (Moved, SortsBefore, ChainScope,
+\* ChainIntent, SoloIntent) or trusts a value the action computed: each one
+\* compares the state with the ghost pre-state and a definition written from
+\* the contract. mutations.sh breaks the action under each one in turn.
 
-\* 1. Every resolved window has start <= end. Catches a negative duration or a
-\*    sign error in the month-portion range.
+\* The contract's chain order, as a lexicographic comparison of keys.
+Key(st, c) == <<st[c].window.start, SortOrder[c], IdRank(c)>>
+KeyLess(a, b) == \E i \in 1..3 : a[i] < b[i] /\ \A j \in 1..(i - 1) : a[j] = b[j]
+
+\* The pending Guide Todos whose key is not below the target's key.
+ContractSuffix(st, t) ==
+    {c \in Todos : Kind[c] = "guide" /\ st[c].status = "pending"
+                   /\ ~KeyLess(Key(st, c), Key(st, t))}
+
+\* The contract text, pinned as literal examples so a second wrong formula
+\* cannot agree with a wrong action. "A same-start Todo with a LOWER
+\* sort_order is not in the suffix" is the historical tie-break mistake.
+StateOf(sc) == [t \in Todos |-> [window |-> ScenarioWindows(sc)[t], status |-> "pending",
+                                 occ |-> NoOcc, intent |-> NoIntent]]
+ASSUME /\ KeyLess(<<0, 1, 9>>, <<0, 2, 1>>)
+       /\ ~KeyLess(<<0, 2, 1>>, <<0, 1, 9>>)
+       /\ KeyLess(<<0, 1, 2>>, <<0, 1, 3>>)
+       /\ KeyLess(<<-1, 9, 9>>, <<0, 0, 0>>)
+       /\ ~KeyLess(<<0, 1, 2>>, <<0, 1, 2>>)
+ASSUME /\ ContractSuffix(StateOf("tie"), "t1") = {"t1"}
+       /\ ContractSuffix(StateOf("tie"), "t3") = {"t3", "t1"}
+       /\ ContractSuffix(StateOf("tie"), "t2") = {"t1", "t2", "t3"}
+       /\ ContractSuffix(StateOf("spread"), "t2") = {"t2", "t3"}
+       /\ ContractSuffix(StateOf("spread"), "t1") = {"t1", "t2", "t3"}
+
+Shifted == last.action \in {"ShiftSolo", "ShiftChain"}
+Accepted(a) == last.action = a /\ last.ok
+ExpectedMoved ==
+    IF last.action = "ShiftSolo" THEN {last.target} ELSE ContractSuffix(pre, last.target)
+OffsetOf(i) == IF i.kind = "relative" THEN i.offset ELSE 0
+MovedBy(c, d) ==
+    /\ todo[c].window.start - pre[c].window.start = d
+    /\ todo[c].window.end - pre[c].window.end = d
+
+\* 1. Every window has start <= end.
 WindowWellFormed ==
-    \A t \in Todos : window[t].start <= window[t].end
+    \A t \in Todos : todo[t].window.start <= todo[t].window.end
 
-\* 1b. Resolve actually recomputes the window from the anchor and duration.
-\*     Separate from WindowWellFormed so a broken Project is visible.
-ResolveProducesProject ==
-    lastOp.kind = "resolve" =>
-        /\ window[lastOp.target] = Project(Anchors[lastOp.target], Durations[lastOp.target], NoIntent)
-        /\ intent[lastOp.target] = NoIntent
-
-\* 1c. The configured Todo set matches the ordered sequence, so Position is total.
-OrderingCoversTodos ==
-    \A t \in Todos : \E i \in 1..Len(OrderedTodos) : OrderedTodos[i] = t
-
-\* 2. An unshifted window contains its anchor. Catches a rule that resolves
-\*    outside its own anchor (birth date, due date, school entry, wedding).
-AnchorContained ==
-    \A t \in Todos :
-        intent[t].kind = "none" =>
-            (window[t].start <= Anchors[t] /\ Anchors[t] <= window[t].end)
-
-\* 3. Completing or reverting never moves the schedule. This is the
-\*    "occurred_on is record-only" invariant.
-OccurrenceWriteKeepsSchedule ==
-    lastOp.kind \in {"complete", "revert"} =>
-        /\ window = lastOp.preWindow
-        /\ intent = lastOp.preIntent
-
-\* 4. A pending Todo carries no occurrence date. Catches a revert that forgets
-\*    to clear occurred_on.
+\* 2. A pending Todo carries no occurred_on (revert clears it).
 PendingHasNoOccurrence ==
-    \A t \in Todos : status[t] = "pending" => occurredOn[t] = NoOccurrence
+    \A t \in Todos : todo[t].status = "pending" => ~todo[t].occ.has
 
-\* 5. Read-time status is exactly the pair predicate. The three directions below
-\*    together pin the definition, so a badge cannot disagree with the list it
-\*    derives from.
-ViolatedImpliesShortGap ==
-    \A t \in Todos :
-        DerivedStatus(t) = "violated" =>
-            HasPredecessor(t)
-            /\ EffectiveDate(t) < EffectiveDate(Predecessor(t)) + MinIntervals[t]
+\* 3. Complete and revert are always accepted, write only the target's status
+\*    and occurred_on, and never move a window or an intent (occurred_on is
+\*    record-only).
+StatusWriteKeepsSchedule ==
+    last.action \in {"Complete", "Revert"} =>
+        /\ last.ok
+        /\ \A c \in Todos \ {last.target} : todo[c] = pre[c]
+        /\ todo[last.target].window = pre[last.target].window
+        /\ todo[last.target].intent = pre[last.target].intent
+        /\ todo[last.target].status = IF last.action = "Complete" THEN "done" ELSE "pending"
+        /\ last.action = "Complete" => todo[last.target].occ = last.occ
 
-SatisfiedImpliesGapMet ==
-    \A t \in Todos :
-        DerivedStatus(t) = "satisfied" =>
-            (MinIntervals[t] = 0
-             \/ (HasPredecessor(t)
-                 /\ EffectiveDate(t) >= EffectiveDate(Predecessor(t)) + MinIntervals[t]))
+\* 4. A refused step changes nothing.
+RefusedStepKeepsState ==
+    ~last.ok => todo = pre
 
-UnknownImpliesNoPredecessor ==
-    \A t \in Todos :
-        DerivedStatus(t) = "unknown" =>
-            MinIntervals[t] > 0 /\ ~HasPredecessor(t)
+\* 5. A shift never writes status or occurred_on.
+ShiftKeepsStatus ==
+    Shifted => \A c \in Todos : todo[c].status = pre[c].status /\ todo[c].occ = pre[c].occ
 
-\* 6. A violated badge never disables a write. This is the "min-interval hard
-\*    block removed" contract. It does NOT forbid two close occurrences; the
-\*    product promise is a visible badge, not a rejection.
-ViolatedNotBlocked ==
-    \A t \in Todos :
-        DerivedStatus(t) = "violated" =>
-            ENABLED (\E d \in Deltas : ShiftSolo(t, d, "relative"))
+\* 6. No past schedules: after an accepted shift no window that moved ends
+\*    before today, chain successors included. An untouched past Todo is legal.
+NoPastWindowAfterShift ==
+    Shifted /\ last.ok =>
+        \A c \in Todos : todo[c].window # pre[c].window => civilToday <= todo[c].window.end
 
-\* 7. A chain shift updates exactly the chronological suffix, once each, with
-\*    one delta, and leaves every other Todo untouched.
-ChainScopeExact ==
-    lastOp.kind = "chain" =>
-        /\ lastOp.scope =
-               {c \in Todos :
-                   lastOp.preWindow[c].start > lastOp.preWindow[lastOp.target].start
-                   \/ (lastOp.preWindow[c].start = lastOp.preWindow[lastOp.target].start
-                       /\ (SortOrderOf(c) < SortOrderOf(lastOp.target)
-                           \/ (SortOrderOf(c) = SortOrderOf(lastOp.target)
-                               /\ Position(c) >= Position(lastOp.target))))}
-        /\ \A c \in Todos :
-               c \in lastOp.scope =>
-                   window[c] = ShiftedWindow(lastOp.preWindow[c], lastOp.delta)
-        /\ \A c \in Todos :
-               c \notin lastOp.scope => window[c] = lastOp.preWindow[c]
+\* 7. A shift is refused only when a Todo it would move would end before today.
+\*    With 6 this pins the rule in both directions; "refuse everything" and
+\*    "refuse at end = today" both fail here.
+RefusalOnlyWhenPast ==
+    Shifted /\ ~last.ok =>
+        \E c \in ExpectedMoved : pre[c].window.end + last.delta < civilToday
 
-\* 8. A chain shift derives each member's intent by the three-case rule.
+\* 8. An accepted chain shift moves exactly the contract suffix, each member
+\*    once by delta, and leaves every other Todo untouched.
+ChainMovesExactSuffix ==
+    Accepted("ShiftChain") =>
+        \A c \in Todos :
+            IF c \in ContractSuffix(pre, last.target)
+            THEN MovedBy(c, last.delta)
+            ELSE todo[c] = pre[c]
+
+\* 9. An accepted solo shift moves the target by delta and nothing else.
+SoloMovesOnlyTarget ==
+    Accepted("ShiftSolo") =>
+        /\ MovedBy(last.target, last.delta)
+        /\ \A c \in Todos \ {last.target} : todo[c] = pre[c]
+
+\* 10. Chain intent: none -> relativeOffset(delta), relativeOffset(x) ->
+\*     relativeOffset(x + delta), pinned(s, e) -> pinned(s + delta, e + delta),
+\*     stated as differences against the pre-state.
 ChainIntentRule ==
-    lastOp.kind = "chain" =>
-        \A c \in lastOp.scope :
-            intent[c] =
-                CASE lastOp.preIntent[c].kind = "none" ->
-                         [kind |-> "relative", offset |-> lastOp.delta,
-                          start |-> 0, end |-> 0]
-                  [] lastOp.preIntent[c].kind = "relative" ->
-                         [kind |-> "relative",
-                          offset |-> lastOp.preIntent[c].offset + lastOp.delta,
-                          start |-> 0, end |-> 0]
-                  [] OTHER ->
-                         [kind |-> "pinned", offset |-> 0,
-                          start |-> lastOp.preIntent[c].start + lastOp.delta,
-                          end   |-> lastOp.preIntent[c].end + lastOp.delta]
+    Accepted("ShiftChain") =>
+        \A c \in ContractSuffix(pre, last.target) :
+            IF pre[c].intent.kind = "pinned"
+            THEN /\ todo[c].intent.kind = "pinned"
+                 /\ todo[c].intent.start - pre[c].intent.start = last.delta
+                 /\ todo[c].intent.end - pre[c].intent.end = last.delta
+            ELSE /\ todo[c].intent.kind = "relative"
+                 /\ todo[c].intent.offset - OffsetOf(pre[c].intent) = last.delta
 
-\* 9. A solo shift moves only the target and pins or relativizes only its intent.
-SoloScopeExact ==
-    lastOp.kind = "solo" =>
-        /\ window[lastOp.target] = ShiftedWindow(lastOp.preWindow[lastOp.target], lastOp.delta)
-        /\ intent[lastOp.target] =
-               IF lastOp.mode = "pinned"
-               THEN [kind |-> "pinned", offset |-> 0,
-                     start |-> window[lastOp.target].start,
-                     end   |-> window[lastOp.target].end]
-               ELSE [kind |-> "relative", offset |-> lastOp.delta,
-                     start |-> 0, end |-> 0]
-        /\ \A c \in Todos :
-               c # lastOp.target =>
-                   /\ window[c] = lastOp.preWindow[c]
-                   /\ intent[c] = lastOp.preIntent[c]
+\* 11. Solo intent: pinned mode and every custom Todo pin the new window;
+\*     relative mode on a Guide Todo ADDS delta to an existing relativeOffset
+\*     (d0cd4a28) and otherwise starts at delta.
+SoloIntentRule ==
+    Accepted("ShiftSolo") =>
+        LET t == last.target IN
+        IF Kind[t] = "custom" \/ last.mode = "pinned"
+        THEN /\ todo[t].intent.kind = "pinned"
+             /\ todo[t].intent.start = todo[t].window.start
+             /\ todo[t].intent.end = todo[t].window.end
+        ELSE /\ todo[t].intent.kind = "relative"
+             /\ todo[t].intent.offset - OffsetOf(pre[t].intent) = last.delta
+
+\* 12. The stored intent explains the window in every state, independent of any
+\*     action: a pinned intent is the window; a relativeOffset(x) is the
+\*     created window moved by x; no intent is the created window. Catches an
+\*     offset that replaces instead of adds, and a pinned end left behind.
+\*     After a solo relative shift drops a pinned intent without an anchor the
+\*     offset no longer measures from the created window (lostBase); with an
+\*     anchor the bridge re-measures it, which the Swift and Node tests check.
+IntentExplainsWindow ==
+    \A t \in Todos :
+        LET i == todo[t].intent
+            w == todo[t].window
+        IN  CASE i.kind = "pinned" -> w.start = i.start /\ w.end = i.end
+              [] i.kind = "relative" ->
+                     lostBase[t] \/ (w.start = base[t].start + i.offset /\ w.end = base[t].end + i.offset)
+              [] OTHER -> lostBase[t] \/ w = base[t]
+
+-----------------------------------------------------------------------------
+\* TRACE EXPORT (Mode = "export")
+\*
+\* Each behaviour of MaxSteps steps prints one JSON line in the shared
+\* formal-trace shape. export-traces.sh turns the lines into files.
+
+Q(s) == "\"" \o s \o "\""
+Num(i) == ToString(i)
+RECURSIVE Join(_)
+Join(s) == IF Len(s) = 0 THEN "" ELSE IF Len(s) = 1 THEN s[1] ELSE s[1] \o "," \o Join(Tail(s))
+Obj(kvs) == "{" \o Join(kvs) \o "}"
+Arr(items) == "[" \o Join(items) \o "]"
+KV(k, v) == Q(k) \o ":" \o v
+
+WindowJson(w) == Obj(<<KV("start", Num(w.start)), KV("end", Num(w.end))>>)
+OccJson(o) == IF o.has THEN Num(o.day) ELSE "null"
+IntentJson(i) ==
+    CASE i.kind = "relative" -> Obj(<<KV("kind", Q("relativeOffset")), KV("days", Num(i.offset))>>)
+      [] i.kind = "pinned"   -> Obj(<<KV("kind", Q("pinned")), KV("start", Num(i.start)), KV("end", Num(i.end))>>)
+      [] OTHER               -> "null"
+TodoJson(st, t) ==
+    Obj(<<KV("id", Q(t)), KV("sortOrder", Num(SortOrder[t])), KV("kind", Q(Kind[t])),
+          KV("window", WindowJson(st[t].window)), KV("status", Q(st[t].status)),
+          KV("occurredOn", OccJson(st[t].occ)), KV("intent", IntentJson(st[t].intent))>>)
+StateJson(st) == Arr([i \in 1..Len(IdOrder) |-> TodoJson(st, IdOrder[i])])
+InitialState == [t \in Todos |-> [window |-> base[t], status |-> "pending", occ |-> NoOcc, intent |-> NoIntent]]
+
+StepJson(h) ==
+    LET s == h.step
+        extra == CASE s.action = "Complete"   -> <<KV("occurredOn", OccJson(s.occ))>>
+                   [] s.action = "ShiftSolo"  -> <<KV("delta", Num(s.delta)), KV("mode", Q(s.mode))>>
+                   [] s.action = "ShiftChain" -> <<KV("delta", Num(s.delta))>>
+                   [] OTHER                   -> <<>>
+        expect == IF s.ok
+                  THEN Obj(<<KV("ok", "true"), KV("todos", StateJson(h.after))>>)
+                  ELSE Obj(<<KV("ok", "false"), KV("error", Q("past_window"))>>)
+    IN  Obj(<<KV("action", Q(s.action)), KV("target", Q(s.target))>> \o extra \o <<KV("expect", expect)>>)
+
+TraceJson ==
+    Obj(<<KV("version", "1"), KV("model", Q("FuzzyDateScheduler")), KV("source", Q("tlc")),
+          KV("epoch", Q(Epoch)), KV("today", Num(civilToday)), KV("todos", StateJson(InitialState)),
+          KV("steps", Arr([i \in 1..Len(hist) |-> StepJson(hist[i])]))>>)
+
+\* Not a property: prints the finished behaviour. Listed last in TraceExport.cfg.
+ExportTrace == (Mode = "export" /\ steps = MaxSteps) => PrintT(TraceJson)
 
 -----------------------------------------------------------------------------
 \* SELECTION RESOLUTION (functions/src/lifecycle-selection.js)
@@ -402,6 +458,7 @@ SelectionNext ==
               ms \in SelMonthStarts, ml \in SelMonthLengths, d \in SelDays :
               /\ d <= ml
               /\ Select("month", "date", fw, today, ms, ml, d)
+
 
 Next == IF Mode = "selection" THEN SelectionNext ELSE CoreNext
 
@@ -484,4 +541,4 @@ SelectionMonthLengthRange ==
     selLast.kind = "select" /\ selInputs.kind = "month" =>
         28 <= selInputs.monthLength /\ selInputs.monthLength <= 31
 
-=============================================================================
+=====================================================================================================================================================
