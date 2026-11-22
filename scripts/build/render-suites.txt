@@ -20,6 +20,11 @@
 # 자체, `project.yml`, `Parentodo.xctestplan` 이다. 테스트 화면이 그리는 다른 DS 컴포넌트(`DSCard`, `DSListRow`,
 # `DSChip`, `DSButton`)는 이 결정에 따라 입력이 아니다. 펠트가 아닌 앱 수정은 이 테스트만 건너뛰고 나머지 12개는 돌린다.
 #
+# 결정(2026-11-22, 소유자): `felt-scroll` 그룹은 기본으로 꺼 둔다. 이 테스트에 시간을 쓰지 않으려는 의도적 범위 축소이며
+# 고친 것이 아니다. 테스트 코드는 그대로 두고 `lib/render-skip.sh` 가 항상 -skip-testing 을 붙인다. 로그에 한 줄로 알린다.
+# 일부러 돌리려면 `PARENTODO_FELT_SCROLL=1` (위 입력 규칙과 stamp 를 그대로 따른다). stamp 가 맞아도 강제로 돌리려면
+# `--no-skip` 을 같이 쓴다. `--no-skip` 만으로는 켜지지 않는다. `render` 그룹은 이 결정과 무관하다.
+#
 # 키를 못 구하면(파일을 읽을 수 없음, Xcode·시뮬레이터 조회 실패, 그룹 suite 가 `ParentodoTests` 에 없거나 그룹 입력 밖 파일에 선언됨) 그
 # 그룹을 돌리고 stamp 를 쓰지 않는다. git 체크아웃이 아니면 아무것도 하지 않아 이전과 똑같이 돈다. `--no-skip` 또는
 # `PARENTODO_RENDER_NO_SKIP=1` 은 모든 그룹을 강제로 돌리며, 통과하면 stamp 를 쓴다.
