@@ -1,3 +1,5 @@
+> 보관됨 (2026-11-22): 설계 결정은 [[adr/0002-civil-guide-anchor-on-subscription]]과 일정 규칙 카탈로그로 대체. 이 문서의 anchor 실패 규칙(RULING 2)은 더 이상 맞지 않는다. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # Guide 이동 의도/윈도 재현 설계 (2026-11-14)
 
 ## 목적
@@ -98,7 +100,7 @@ pinned 결과는 `anchor_offset`을 `null`로 쓴다(#7). pinned 윈도는 `shif
 
 ## 적대적 검토 ruling
 
-적대 검토 보고서: [[plans/design/2026-11-14-guide-shift-adversary]]. 결론은 "설계가 깨진다"였고, 원인은 채택안의 핀 브리지 조건이었다.
+적대 검토 보고서: [[archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-adversary]]. 결론은 "설계가 깨진다"였고, 원인은 채택안의 핀 브리지 조건이었다.
 
 ### RULING: 핀 브리지가 `none` intent에도 적용되어 월 의미가 일수로 바뀐다
 
