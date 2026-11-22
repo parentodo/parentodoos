@@ -26,8 +26,8 @@
 # `--no-skip` 을 같이 쓴다. `--no-skip` 만으로는 켜지지 않는다. `render` 그룹은 이 결정과 무관하다.
 #
 # 키를 못 구하면(파일을 읽을 수 없음, Xcode·시뮬레이터 조회 실패, 그룹 suite 가 `ParentodoTests` 에 없거나 그룹 입력 밖 파일에 선언됨) 그
-# 그룹을 돌리고 stamp 를 쓰지 않는다. git 체크아웃이 아니면 아무것도 하지 않아 이전과 똑같이 돈다. `--no-skip` 또는
-# `PARENTODO_RENDER_NO_SKIP=1` 은 모든 그룹을 강제로 돌리며, 통과하면 stamp 를 쓴다.
+# 그룹을 돌리고 stamp 를 쓰지 않는다. git 체크아웃이 아니면 stamp 건너뛰기는 하지 않고(`felt-scroll` 끄기만 체크아웃 밖에서도 적용된다) 나머지는 이전과 똑같이 돈다.
+# `--no-skip` 또는 `PARENTODO_RENDER_NO_SKIP=1` 은 `render` 그룹을 강제로 돌리며, 통과하면 stamp 를 쓴다. `felt-scroll` 은 위 결정대로 `PARENTODO_FELT_SCROLL=1` 일 때만 함께 강제된다.
 #
 # M4 측정(그룹 분리 전, 13개 전부 건너뜀): 전체 365–370초, 건너뜀 246초, 커버리지 87.4% → 86.9%. 키 계산은 preflight 스크립트 테스트와
 # 같은 `build/lib/input-digest.sh`(`input_digest`, `input_stamp_path`)를 쓴다. 테스트는
@@ -61,7 +61,8 @@ input parentodo-ios/ParentodoTests/
 input parentodo-ios/project.yml
 input parentodo-ios/Parentodo.xctestplan
 
-# The on-screen felt scroll cost test (about 18 s) runs only when felt code
+# The on-screen felt scroll cost test (about 18 s) is off by default since
+# 2026-11-22 (see the header); with PARENTODO_FELT_SCROLL=1 it runs only when felt code
 # changes (user decision 2026-11-17): the felt sources, the surface code that
 # draws felt (DSSurface, DSSurface+Paint -> FeltBackdrop), the test file and the
 # project. Other DS components the test screen draws are not inputs by that
