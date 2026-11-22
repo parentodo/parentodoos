@@ -3,7 +3,7 @@
 - 대상: 2026-11-15 "Thermo-nuclear review: fuzzy date logic"(dev/build @ 32c8c773)이 찾은 F1~F12, 그리고 수정 리뷰에서 나온 R1~R3.
 - 그림 설명: [[research/schedule/shift-bugs-stopmotion-2026-11-22.html]] 를 브라우저로 연다. 오른쪽 화살표·스페이스·클릭으로 한 장씩 넘긴다. 위·아래 화살표는 버그 단위로 이동한다.
 - 상태: 15개 모두 dev/build 에서 고쳤다. F10 은 문서만 고쳤다(옛 큐 payload 는 계속 거부).
-- 아직 열려 있음: 이슈 #97(커스텀 Todo 창에 "오늘 이전 금지"가 없음), `{year:1}` 밀기에서 iOS 와 서버 결과가 다른 22개 경우(UI 로는 만들 수 없음).
+- 아직 열려 있음: `{year:1}` 밀기에서 iOS 와 서버 결과가 다른 22개 경우(UI 로는 만들 수 없음). 이슈 #97(커스텀 Todo 창에 "오늘 이전 금지"가 없음)은 소유자 결정 Q-01(2026-11-22)로 정해졌고, 코드 변경은 아직이다 → [[policies/domain/schedule-shift-rules]] Q-01, SR-074.
 
 ## 형식 모델(.agents/skills/formal-date-scheduler)이 놓친 이유
 
