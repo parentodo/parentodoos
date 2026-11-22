@@ -7,14 +7,15 @@ description: "Formally verify the schedule shift rules (chain suffix and tie-bre
 
 Use this skill whenever changes are made to `ScheduleShiftService`, `DataModelSchedulePolicy` (`shiftSoloIntent`, `applyShiftWindow`), the chain-shift planner (`planChainShiftCommit`, `selectShiftScope`, `shiftedIntentForExisting`, `sortChainCandidates` in `functions/src/lifecycle-shift.js`, `commitChainShift` in `functions/src/chain-shift.js`), or the server selection resolver (`resolveCustomSelection` in `functions/src/lifecycle-selection.js`).
 
-The model is the shared formal-trace contract (lane brief 2026-11-22, "Shared contract: formal trace file"). It is a hand-written description, so on its own it proves only that the rules agree with each other. The link to the real code is the trace export: every trace in `parentodo-ios/ParentodoTests/Fixtures/FormalTraces/tlc/` is a behaviour TLC checked, and the Swift and Node replay tests drive the real functions with it and compare the whole Todo state after every step.
+The model is the shared formal-trace contract (lane brief 2026-11-22, "Shared contract: formal trace file"), with the chain scope as corrected in round 2: "Chain suffix = pending Todos of the same Guide subscription after the target in (window.start, sortOrder, id) order; done and custom Todos stay put. Custom Todo solo shifts are pinned." The schedule shift rules catalog on branch formal/rules-catalog names these SR-060, SR-061 and SR-062. It is a hand-written description, so on its own it proves only that the rules agree with each other. The link to the real code is the trace export: every trace in `parentodo-ios/ParentodoTests/Fixtures/FormalTraces/tlc/` is a behaviour TLC checked, and the Swift and Node replay tests drive the real functions with it and compare the whole Todo state after every step.
 
 ## What is Modelled
 
-Four Todos: `t1`, `t2`, `t3` are Guide Todos of one subscription, `t4` is a custom Todo. `sort_order` is t1 = 2, t2 = t3 = 1, so a shared start is ordered by `sort_order` and then by id. Three initial scenarios:
+Four Todos: `t1`, `t2`, `t3` are Guide Todos, `t4` is a custom Todo. Guide subscriptions are the constant set `{s1, s2}`; every Guide Todo has one and the custom Todo has none (`subscription: null` in the traces, an `ASSUME` per SR-060). `sort_order` is t1 = 2, t2 = t3 = 1, so a shared start is ordered by `sort_order` and then by id. Four initial scenarios:
 
-- `tie`: t1..t3 share start 0, so the tie-break decides every chain scope. t4 starts first (-1..0), so no Guide chain reaches it.
-- `spread`: a past Guide Todo and a past custom Todo, today = 2.
+- `tie`: t1..t3 share start 0 and subscription s1, so the tie-break decides every chain scope. t4 starts first (-1..0), so no chain order puts it after a Guide target.
+- `split`: the `tie` windows with t1 in s2. A chain from t2 or t3 leaves t1 behind, and a chain from t3 by -7 is accepted although t1 would end before today (in `tie` the same step is refused).
+- `spread`: a past Guide Todo and a past custom Todo, today = 2. t2 is in s2, so a chain from t1 skips t2 and the custom t4.
 - `edge`: windows that end on today, so a 1-day shift lands on the floor (accepted) or one day past it (refused).
 
 Actions, every interleaving up to `MaxSteps = 4`:
@@ -22,14 +23,10 @@ Actions, every interleaving up to `MaxSteps = 4`:
 - **Complete(t, occurredOn)**: pending -> done, occurredOn null, 0 or 5.
 - **Revert(t)**: done -> pending, occurredOn cleared.
 - **ShiftSolo(t, delta, relative | pinned)**, delta in {-7, -1, 1, 7}, pending target only.
-- **ShiftChain(t, delta)**, pending Guide target only. The scope follows the contract text: the target and every Todo after it in (window.start ASC, sort_order ASC, id ASC), any kind and any status.
-- **Refusal**: a shift where any Todo it would move ends before today is recorded as refused (`ok: false`, `past_window`), and nothing changes.
+- **ShiftChain(t, delta)**, pending Guide target only. The scope is the corrected contract: the target and the pending Todos of the same Guide subscription after it in (window.start ASC, sort_order ASC, id ASC). Done Todos, custom Todos and other subscriptions stay put. This is what both codes do: Node `commitChainShift` queries the target's `subscription_id` and keeps `status === "pending"`; Swift `shiftWithChain` keeps `status.isActive` (pending only) with the target's `guideId` and `subscriptionId`.
+- **Refusal**: a shift where any Todo it would move ends before today is recorded as refused (`ok: false`, `past_window`), and nothing changes. A Todo the chain does not move never causes a refusal.
 
 Ghost state: `pre` (the Todos before the last step), `last` (the step and whether it was accepted), `base` (the window each Todo was created with) and `lostBase` (a solo relative shift dropped a pinned intent without an anchor).
-
-### Where the code is expected to differ from the contract
-
-- The chain suffix follows the contract text, so a done Todo or a custom Todo after the target moves with the chain. Both codes keep only pending Todos of the target's subscription: Node `commitChainShift` filters `status === "pending"` candidates of one `subscription_id`, and Swift `shiftWithChain` filters `status.isActive` Todos with the target's `guideId` and `subscriptionId`. 46 of the 300 traces have such a chain step, and the replays report the difference.
 
 ### Rules beyond the contract (both codes agree, so the model follows them)
 
@@ -53,7 +50,7 @@ Core pass (`FuzzyDateScheduler.cfg`):
 5. **ShiftKeepsStatus**: a shift never writes status or occurredOn.
 6. **NoPastWindowAfterShift**: after an accepted shift, no window that moved ends before today, chain successors included. An untouched past Todo is legal.
 7. **RefusalOnlyWhenPast**: a shift is refused only when a Todo it would move would end before today. With 6, this pins the rule in both directions.
-8. **ChainMovesExactSuffix**: an accepted chain shift moves exactly the contract suffix, each member once by delta, and leaves every other Todo untouched.
+8. **ChainMovesExactSuffix**: an accepted chain shift moves exactly the contract suffix (the pending Todos of the target's subscription from the target on), each member once by delta, and leaves every other Todo untouched: done Todos, custom Todos and other subscriptions included.
 9. **SoloMovesOnlyTarget**: an accepted solo shift moves the target by delta and nothing else.
 10. **ChainIntentRule**: none -> relativeOffset(delta), relativeOffset(x) -> relativeOffset(x + delta), pinned(s, e) -> pinned(s + delta, e + delta), stated as differences against the pre-state.
 11. **SoloIntentRule**: pinned mode and every custom Todo pin the new window. Relative mode on a Guide Todo adds delta to an existing relativeOffset (d0cd4a28) and otherwise starts at delta.
@@ -82,9 +79,12 @@ The interval-status predicate (`IntervalStatus.swift`) and anchor resolution (`S
 
 ```bash
 .agents/skills/formal-date-scheduler/check.sh            # both passes, about 80 s
-.agents/skills/formal-date-scheduler/mutations.sh        # 22 mutants, about 7 min
+.agents/skills/formal-date-scheduler/mutations.sh        # 26 mutants
 .agents/skills/formal-date-scheduler/export-traces.sh    # rewrites FormalTraces/tlc/, about 20 s
+.agents/skills/formal-date-scheduler/check-traces-current.sh  # exit 0 when the committed traces match a fresh export, about 20 s
 ```
+
+check-traces-current.sh exports to a temp dir and runs `diff -r` against the committed `FormalTraces/tlc/`, so a missing, extra or changed file counts. Exit 0: same. Exit 1: they differ (the first diff lines follow), or the export itself failed. Exit 2: the toolchain is missing, or `tla2tools.jar` is not the pinned 2.19, because another jar may pick other behaviours and a diff would prove nothing.
 
 Toolchain: Java (`$JAVA`, else `java` on PATH, else the old Homebrew openjdk@17 path), and `tla2tools.jar` (`$TLA2TOOLS`, else `~/.local/share/tla/tla2tools.jar`, else the TLA+ Toolbox copy). The export pins tla2tools 2.19 (sha256 `936a2620…0e88`, from https://github.com/tlaplus/tlaplus/releases) and Node for the converter.
 
@@ -94,11 +94,11 @@ check.sh exit codes:
 - **Exit 1**: an invariant is violated. `/tmp/formal-date-scheduler-out/report.md` names the failing pass and carries the shortest counterexample trace.
 - **Exit 2**: the toolchain is missing. Report the check as blocked, and do not claim verification.
 
-State counts against the code at 77aa302c: core 1,601,361 distinct (5,508,379 generated, depth 5), selection 1,667 distinct (depth 2).
+State counts against the code at 77aa302c (round 2): core 1,838,434 distinct (6,796,052 generated, depth 5), selection 1,667 distinct (depth 2).
 
 ## Proving the Check Can Fail
 
-Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir under /tmp and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result on 77aa302c, every row exit 1 and named:
+Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir under /tmp and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result on 77aa302c (round 2, 26 mutants), every row exit 1 and named:
 
 | Invariant | Mutation |
 |-----------|----------|
@@ -110,11 +110,15 @@ Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.
 | NoPastWindowAfterShift | chain checks the past floor on the target only |
 | NoPastWindowAfterShift | solo never refuses a past window |
 | RefusalOnlyWhenPast | the floor refuses end = today (`<=` for `<`) |
+| RefusalOnlyWhenPast | the past floor also checks Todos after the target that the chain does not move (round 2) |
 | ChainMovesExactSuffix | tie-break inverted: a same-start Todo with a lower sort_order joins the chain (the old model's mistake) |
 | ChainMovesExactSuffix | id tie-break inverted |
+| ChainMovesExactSuffix | chain ignores the subscription: another subscription's Todo and custom Todos join the chain (round 2) |
+| ChainMovesExactSuffix | chain moves done Todos, the round-1 contract wording (round 2) |
 | SoloMovesOnlyTarget | solo also moves same-start siblings |
 | ChainIntentRule | chain relativeOffset replaces instead of adds |
 | SoloIntentRule | solo relative offset replaces instead of adds (the bug fixed in d0cd4a28) |
+| SoloIntentRule | a custom solo shift in relative mode keeps a relativeOffset instead of pinning (round 2) |
 | IntentExplainsWindow | chain leaves a pinned intent end behind |
 | IntentExplainsWindow | solo relative offset replaces instead of adds |
 | SelectionWindowWellFormed | tomorrow ends on today |
@@ -129,12 +133,12 @@ Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.
 
 `export-traces.sh` runs TLC `-simulate` over `TraceExport.cfg`: 300 behaviours, seed 20310106, one worker, `MaxSteps = 4`. Every core invariant is checked on every simulated state. At depth 4 the `ExportTrace` operator prints the trace as one JSON line in the contract shape; the JSON is built in TLA+ (`TraceJson`), so no TLA value parser is involved. TLC evaluates the operator on every successor of the last state, so the converter groups lines that share the first three steps and keeps the one with the smallest sha256. It then checks the shape (version 1, contract actions only, a full Todo state after every accepted step, `past_window` on every refusal). It requires at least 200 traces and at least one refusal. It names each file `tlc-` plus the first 16 hex digits of its sha256, writes one compact line per file, and replaces the earlier exported files. A rerun with the same jar writes the same bytes.
 
-Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are inclusive. `intent` null is "no intent". A refused step's `expect` is `{"ok": false, "error": "past_window"}` (Node: `window_end_before_today`). Current export: 300 traces, 277 refused steps.
+Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are inclusive. `intent` null is "no intent". Every Todo, in `todos` and in each `expect.todos`, carries `"subscription": "s1" | "s2"` for a Guide Todo and `null` for a custom Todo; the converter rejects any other value. A refused step's `expect` is `{"ok": false, "error": "past_window"}` (Node: `window_end_before_today`). Current export: 300 traces, 253 refused steps.
 
 ## Modelling Boundaries (do not over-claim)
 
 - Days are integers, and offsets are day counts. Month and year components, calendar clamping, inclusive-end shifting across month ends (`shiftInclusiveEnd`), time zones, and the server's UTC-12 "earliest civil today" are not modelled. The trace replays with real calendars, and step 4 of the plan (random calendar and time-zone comparison), cover those.
-- One subscription and one subject member. Skipped, archived and deleted Todos, cross-subscription candidates, `selectShiftScope`'s legacy full-list request, stale `updated_at` conflicts, anchor conflicts, persistence, LWW merge and offline queue replay are not modelled.
+- Two subscriptions and one subject member; the subject member filter is not modelled. Skipped, archived and deleted Todos, a Guide Todo with no subscription (`target_not_in_scope`), `selectShiftScope`'s legacy full-list request, stale `updated_at` conflicts, anchor conflicts, persistence, LWW merge and offline queue replay are not modelled.
 - Anchors are abstract: `base` is the created window. The anchor replay (`replaysStoredWindow`, `shiftWindowFromAnchor`, the pinned bridge) is not modelled. The traces carry no anchors, so the replays run the no-anchor path, which shifts from the stored window.
 - `today` is fixed within a behaviour. A day passing between steps is not modelled.
 - Selection dates are abstract: the month is `[monthStart, monthStart + monthLength - 1]` and `day % 7` is the weekday. Validation (`isStrictCivilDate`, the `now ± 2 days` guard, input ranges) and `resolveCustomWindow`'s pinned path are not modelled; `functions/test/lifecycle-selection.test.js` and `functions/test/lifecycle-selection-invariants.test.js` check them.
@@ -142,7 +146,7 @@ Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are
 ## Verified Code & Commit Sync
 
 - Covered files: `coverage.txt`.
-- Re-run against those files at `77aa302c` (origin/dev/build, 2026-11-22). The `sync` line still reads `5421f22` because `scripts/verify/check-formal-sync.test.js` ("real history") takes its sha from `coverage.txt` and expects `79d5d85a` to count as drift. Move it after that test pins `5421f22` as a literal.
+- Re-run against those files at `77aa302c` (origin/dev/build, 2026-11-22), in round 1 and again in round 2 with the corrected chain scope. The `sync` line still reads `5421f22` because `scripts/verify/check-formal-sync.test.js` ("real history") takes its sha from `coverage.txt` and expects `79d5d85a` to count as drift, and `scripts/verify/formal-sync-baseline.json` reports a stale entry once the model no longer lags. Moving it needs that test to pin `5421f22` as a literal and the `formal-date-scheduler` baseline entry deleted, in the same change as `sync 77aa302c`.
 
 ## Maintenance and Updates
 
@@ -150,5 +154,5 @@ If the shift or selection behaviour changes:
 
 1. Update `FuzzyDateScheduler.tla` and the cfgs to the new rule.
 2. Run `check.sh`, then `mutations.sh`. Add a mutant for every new invariant.
-3. Run `export-traces.sh` and commit the regenerated traces with the model.
+3. Run `export-traces.sh` and commit the regenerated traces with the model. `check-traces-current.sh` must then exit 0.
 4. Update the state counts above and the `sync` line in `coverage.txt`.
