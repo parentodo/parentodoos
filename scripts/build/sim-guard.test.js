@@ -161,9 +161,16 @@ test("local-build boots the simulator through the guard", () => {
 test("capture refuses exit 5 inside the 90s icon-cache window", (t) => {
   const fixture = makeFixture(t);
   boot(fixture, UDID_A, { ageSeconds: 30 });
+  const stamp = fs.readFileSync(path.join(fixture.tmp, "parentodo-sim-guard", "boots", `${UDID_A}.stamp`), "utf8");
+  const bootedAt = Number(/^booted_at=(\d+)$/m.exec(stamp)[1]);
   const result = run(fixture, ["capture", UDID_A, path.join(fixture.root, "shot.png")]);
+  // The guard reads the clock while it runs. On a loaded Intel Mac a run took 4-8 s (opti, imac joint runs),
+  // so the age is bounded by the clock around the run, not by a fixed 30-31 s.
+  const latest = Math.floor(Date.now() / 1000) - bootedAt;
   assert.equal(result.status, 5);
-  assert.match(result.stderr, /booted 3[01]s ago/);
+  const age = Number((/booted (\d+)s ago; wait (\d+)s/.exec(result.stderr) || [])[1]);
+  assert.ok(age >= 30 && age <= latest, `age ${age} is outside 30..${latest}: ${result.stderr}`);
+  assert.match(result.stderr, new RegExp(`booted ${age}s ago; wait ${90 - age}s for the icon-cache storm to end`));
 });
 
 test("capture refuses exit 6 while a build is alive", (t) => {
