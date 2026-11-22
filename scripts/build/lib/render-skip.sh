@@ -2,7 +2,8 @@
 # felt suites in build/render-suites.txt while their inputs match the last
 # unit pass that ran them and passed in this worktree with this toolchain.
 # Each manifest group has its own key and stamp. Every failure to compute a
-# group's key runs that group.
+# group's key runs that group, except the felt-scroll group, which is off
+# unless PARENTODO_FELT_SCROLL=1 (owner decision 2026-11-22).
 
 source "$SCRIPT_DIR/lib/input-digest.sh"
 
@@ -112,7 +113,7 @@ $(render_group_lines "$group")"
 # render_skip_prepare <repo> <simulator id> <force full run: true|false>: adds
 # a group's suites to RENDER_SKIP_FLAGS when its key matches its stamp, and
 # otherwise remembers the key so render_skip_record_pass can stamp it. Outside
-# a git checkout it does nothing, so the unit pass runs exactly as before.
+# a git checkout it only applies the felt-scroll off switch.
 render_skip_prepare() {
   local repo="$1" simulator_id="$2" force="$3" toolchain="" group stamp digest line suite count
   RENDER_SKIP_FLAGS=()
