@@ -1,9 +1,7 @@
 # Guide shift replay lane report (shiftfix-api) — 2026-11-14
 
 **DONE-VERIFIED**
-
 > 현재 규칙은 [[policies/domain/schedule-shift-rules]], anchor 규칙은 [[adr/0002-civil-guide-anchor-on-subscription]]이 대체한다. 아래 "해석 불가 anchor는 fail-closed" 문장은 더 이상 맞지 않는다(SR-022).
-
 - Branch: `shiftfix-api`, base `dev/build` = `d74b6e3c`.
 - Playbook: Bug fix, step 5 (stage the failing repro before the fix).
 - Principle: Attack the Premise (the adversarial run broke the pinned-bridge premise, so the bridge was narrowed to pinned-only and the fix was redone).
