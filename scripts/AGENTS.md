@@ -11,7 +11,7 @@
 ## 주요 스크립트
 
 - `build/local-build.sh`: iOS 빌드/테스트/커버리지/시뮬레이터 실행의 표준 구현(`--phase`로 단계 선택).
-- `build/render-suites.txt`: unit pass가 입력이 바뀔 때만 돌리는 렌더·펠트 suite 목록과 입력(형식은 파일 머리말). `render` 그룹 입력에서 `parentodo-ios/Parentodo/`·`ParentodoTests/`를 좁히지 않는다. 캡처 suite는 Store·Models·ViewModels·App 코드까지 거쳐 그린다. `--no-skip` 또는 `PARENTODO_RENDER_NO_SKIP=1`은 모든 그룹을 강제로 돌린다.
+- `build/render-suites.txt`: unit pass가 입력이 바뀔 때만 돌리는 렌더·펠트 suite 목록과 입력(형식은 파일 머리말). `render` 그룹 입력에서 `parentodo-ios/Parentodo/`·`ParentodoTests/`를 좁히지 않는다. 캡처 suite는 Store·Models·ViewModels·App 코드까지 거쳐 그린다. `--no-skip` 또는 `PARENTODO_RENDER_NO_SKIP=1`은 `render` 그룹을 강제로 돌린다. `felt-scroll` 그룹(`FeltSurfaceScrollPerfTests`)은 소유자 결정(2026-11-22)으로 기본 꺼짐이다(테스트 코드는 그대로, 범위 축소이지 수정이 아님). 켜려면 `PARENTODO_FELT_SCROLL=1`, stamp가 맞아도 강제로 돌리려면 `--no-skip`을 같이 쓴다.
 - `verify/verify-arch.sh`: 아키텍처 룰 테스트, 소스 검사, SwiftLint, DS 카탈로그 검사(`check-ds-catalog.sh`)를 한 번에 실행한다.
 - `verify/check-localization-tables.js`: 지역화 키·테이블·VoiceOver 검사(실패 조건은 파일 머리말). 부모에게 보이지 않는 내부 문구는 `INTERNAL_LITERALS`에 이유와 함께, 키를 계산해서 넘기는 기본 문구는 `KEYED_FALLBACKS`에 키와 함께 등록한다. 검사를 피하려고 다른 방법을 쓰지 않는다.
 - `dev/local-dev.sh`: Firebase emulator와 앱 실행. `dev/seed-emulator-data.js`(`--seed`)는 사용자 토큰으로 **규칙을 통과해서** 쓰므로, 필드·문서 ID·부트스트랩 순서가 계약과 어긋나면 403으로 실패한다.

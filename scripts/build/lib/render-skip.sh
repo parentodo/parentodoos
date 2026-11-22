@@ -2,12 +2,17 @@
 # felt suites in build/render-suites.txt while their inputs match the last
 # unit pass that ran them and passed in this worktree with this toolchain.
 # Each manifest group has its own key and stamp. Every failure to compute a
-# group's key runs that group.
+# group's key runs that group, except the felt-scroll group, which is off
+# unless PARENTODO_FELT_SCROLL=1 (owner decision 2026-11-22).
 
 source "$SCRIPT_DIR/lib/input-digest.sh"
 
 RENDER_SUITES_MANIFEST="$SCRIPT_DIR/render-suites.txt"
 RENDER_SKIP_FLAGS=()
+# Owner decision 2026-11-22: the felt scroll group is off unless
+# PARENTODO_FELT_SCROLL=1. --no-skip alone does not turn it on. With the opt-in
+# the group follows its own stamp, and --no-skip forces it over a matching one.
+FELT_SCROLL_GROUP="felt-scroll"
 # Groups that ran, and their keys, for render_skip_record_pass to stamp.
 RENDER_STAMP_GROUPS=()
 RENDER_STAMP_DIGESTS=()
@@ -108,12 +113,18 @@ $(render_group_lines "$group")"
 # render_skip_prepare <repo> <simulator id> <force full run: true|false>: adds
 # a group's suites to RENDER_SKIP_FLAGS when its key matches its stamp, and
 # otherwise remembers the key so render_skip_record_pass can stamp it. Outside
-# a git checkout it does nothing, so the unit pass runs exactly as before.
+# a git checkout it only applies the felt-scroll off switch.
 render_skip_prepare() {
   local repo="$1" simulator_id="$2" force="$3" toolchain="" group stamp digest line suite count
   RENDER_SKIP_FLAGS=()
   RENDER_STAMP_GROUPS=()
   RENDER_STAMP_DIGESTS=()
+  if [ "${PARENTODO_FELT_SCROLL:-0}" != 1 ]; then
+    for suite in $(render_manifest_entries "$FELT_SCROLL_GROUP" suite); do
+      RENDER_SKIP_FLAGS+=("-skip-testing:ParentodoTests/$suite")
+    done
+    log "felt scroll test is OFF by owner decision (2026-11-22); run it on purpose with PARENTODO_FELT_SCROLL=1 (add --no-skip to force it)"
+  fi
   [ -n "$(input_stamp_path "$repo" probe)" ] || return 0
   toolchain="$(render_toolchain "$simulator_id")" || {
     echo "$LOG_PREFIX render suites: could not read the Xcode version or simulator $simulator_id" >&2
@@ -121,6 +132,7 @@ render_skip_prepare() {
   }
   [ "$force" = true ] && log "render suites run: --no-skip"
   for group in $(render_groups); do
+    [ "$group" = "$FELT_SCROLL_GROUP" ] && [ "${PARENTODO_FELT_SCROLL:-0}" != 1 ] && continue
     if [ -z "$toolchain" ] || ! digest="$(render_digest "$repo" "$group" "$toolchain")" || [ -z "$digest" ]; then
       log "render suites run: their input digest could not be computed (group $group)"
       continue
