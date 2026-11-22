@@ -10,7 +10,7 @@ Parentodo의 일정 계산 결과는 `ResolvedWindow`다. `windowStart`와 `wind
 
 ## 사용자 날짜 선택
 
-선택 종류별 기간·정밀도, 주 시작(`firstWeekday`), 월 칩 범위는 [[policies/domain/schedule-shift-rules]] SR-030, SR-031, SR-032를 따른다.
+선택 종류별 기간·정밀도, 주 시작(`firstWeekday`), 월 칩 범위는 [[policies/domain/schedule-shift-rules]] SR-030, SR-031, SR-032를 따른다. 월말은 다음 달 1일에서 하루를 빼서 계산한다. 날짜 직렬화의 로컬 시간대와 달력 차이는 경계 테스트 대상이다.
 
 소스는 `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift`, `DateSelection+MonthResolution.swift`다.
 
@@ -33,7 +33,16 @@ Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 
 
 ## Guide 규칙 계산
 
-계산 순서, duration과 precision, target 정렬, 월 덧셈의 말일 보정은 [[policies/domain/schedule-shift-rules]] SR-012, SR-013, SR-014를 따른다.
+`ScheduleResolver.resolve`의 입력은 anchor 날짜, `ScheduleRule`, 추가 일수 이동량, 첫 요일이다. 알고리즘은 다음 순서로 계산한다.
+
+1. 규칙이 지정한 달력을 만든다.
+2. anchor에 `distance` 날짜 성분을 더한다.
+3. `target`이 있으면 일치하는 날짜로 정렬한다.
+4. `windowDuration`의 날짜 성분 또는 월 구간으로 양끝을 계산한다.
+5. 추가 `deltaDays`를 양끝에 적용한다.
+6. 기간과 정밀도를 `ResolvedWindow`로 반환한다.
+
+duration과 precision, target 정렬, 월 덧셈의 말일 보정 규칙은 [[policies/domain/schedule-shift-rules]] SR-012, SR-013, SR-014를 따른다.
 
 소스는 `ScheduleResolver.swift`, `ScheduleResolver+Resolution.swift`, `ScheduleRule.swift`다.
 
