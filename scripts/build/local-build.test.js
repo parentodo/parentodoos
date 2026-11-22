@@ -2,9 +2,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawn, spawnSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
+const crypto = require("node:crypto");
 const { once } = require("node:events");
-const test = require("node:test");
+const nodeTest = require("node:test");
+const { parallelCases } = require("./lib/parallel-cases");
 
 const sourcePath = path.join(__dirname, "local-build.sh");
 const testPassesPath = path.join(__dirname, "lib", "test-passes.sh");
@@ -12,8 +14,23 @@ const source = fs.readFileSync(sourcePath, "utf8");
 const testPasses = fs.existsSync(testPassesPath) ? fs.readFileSync(testPassesPath, "utf8") : "";
 const fullSource = `${source}\n${testPasses}`;
 
+// macOS checks a new executable file the first time it runs: about 35 ms on the M4 and more on an Intel Mac.
+// Every fixture ran about 8 fresh stubs, so that check took most of each run. A fixture now hard-links each
+// stub to one read-only file per content, and the check runs once per stub for the whole file. Read-only
+// makes a write through a link throw instead of changing the stub for every later fixture.
+const stubStore = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-stubs-"));
+nodeTest.after(() => fs.rmSync(stubStore, { recursive: true, force: true }));
+
+// Each case runs the real local-build.sh, often several times: 125 runs of 0.4 s (M4) to 0.9 s (opti) took
+// 51 s and 111 s one after another, near the 120 s preflight limit per file. Every case has its own fixture,
+// TMPDIR, logs and lock folder, so the cases run 4 at a time inside one describe at the end of this file.
+const { test, run: runCases } = parallelCases(nodeTest, "local-build.sh", 4);
+
 function writeExecutable(filePath, contents) {
-  fs.writeFileSync(filePath, contents, { mode: 0o755 });
+  const shared = path.join(stubStore, crypto.createHash("sha256").update(contents).digest("hex"));
+  if (!fs.existsSync(shared)) fs.writeFileSync(shared, contents, { mode: 0o555 });
+  fs.rmSync(filePath, { force: true });
+  fs.linkSync(shared, filePath);
 }
 
 function makeFixture(t, { preflightContents, withPlist = true, withAudit = true } = {}) {
@@ -261,11 +278,20 @@ function runLocalBuild(fixture, options = {}) {
   } else {
     environment.XCODEBUILD_DERIVED_DATA_PATH = options.callerPath;
   }
-  return spawnSync(
+  const child = spawn(
     "bash",
     [fixture.localBuild, ...(options.args ?? ["--skip-preflight", "--skip-tests"])],
-    { cwd: fixture.root, env: environment, encoding: "utf8" },
+    { cwd: fixture.root, env: environment },
   );
+  child.stdin.end();
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
+  child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (status, signal) => resolve({ status, signal, stdout, stderr }));
+  });
 }
 
 function xcodebuildCalls(fixture) {
@@ -287,10 +313,10 @@ function stubBuildSlot(fixture) {
   return argvLog;
 }
 
-test("local-build re-execs into a kept build slot by default", (t) => {
+test("local-build re-execs into a kept build slot by default", async (t) => {
   const fixture = makeFixture(t);
   const argvLog = stubBuildSlot(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight", "--skip-tests"],
     environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog },
   });
@@ -301,10 +327,10 @@ test("local-build re-execs into a kept build slot by default", (t) => {
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("local-build does not re-exec when BUILD_SLOT is already set", (t) => {
+test("local-build does not re-exec when BUILD_SLOT is already set", async (t) => {
   const fixture = makeFixture(t);
   const argvLog = stubBuildSlot(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight", "--skip-tests"],
     environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "3", BUILD_SLOT_ARGV_LOG: argvLog },
   });
@@ -313,26 +339,26 @@ test("local-build does not re-exec when BUILD_SLOT is already set", (t) => {
   assert.equal(xcodebuildCalls(fixture).length, 1);
 });
 
-test("local-build refuses to build when simulator preparation fails", (t) => {
+test("local-build refuses to build when simulator preparation fails", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     environment: { SIM_PREPARE_STUB_RC: "1" },
   });
   assert.notEqual(result.status, 0);
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("local-build refuses to generate a project before the Firebase plist exists", (t) => {
+test("local-build refuses to generate a project before the Firebase plist exists", async (t) => {
   const fixture = makeFixture(t, { withPlist: false });
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /missing .*GoogleService-Info\.plist/);
   assert.deepEqual(xcodegenCalls(fixture), []);
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("local-build refuses to build when the Firestore rules suite fails", (t) => {  const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, {
+test("local-build refuses to build when the Firestore rules suite fails", async (t) => {  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight"],
     environment: { PARENTODO_RULES_SUITE_STUB_RC: "1" },
   });
@@ -341,12 +367,12 @@ test("local-build refuses to build when the Firestore rules suite fails", (t) =>
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("local-build selects the iPhone 18 Pro and targets only that UDID", (t) => {
+test("local-build selects the iPhone 18 Pro and targets only that UDID", async (t) => {
   const fixture = makeFixture(t);
-  const refused = runLocalBuild(fixture, { environment: { SIM_SELECT_STUB_RC: "1" } });
+  const refused = await runLocalBuild(fixture, { environment: { SIM_SELECT_STUB_RC: "1" } });
   assert.notEqual(refused.status, 0);
   assert.deepEqual(xcodebuildCalls(fixture), []);
-  const missing = runLocalBuild(fixture, {
+  const missing = await runLocalBuild(fixture, {
     args: ["--skip-preflight"],
     environment: { PARENTODO_SIMULATOR_ID: "" },
   });
@@ -371,9 +397,9 @@ test("local-build selects the iPhone 18 Pro and targets only that UDID", (t) => 
   assert.doesNotMatch(commands, /simctl (?:keychain|install|launch) booted/);
 });
 
-test("all simulator test passes use ad-hoc signing without a developer team or env file", (t) => {
+test("all simulator test passes use ad-hoc signing without a developer team or env file", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight"],
     environment: { DEVELOPMENT_TEAM: "", PARENTODO_SKIP_KEYCHAIN_RESET: "1" },
   });
@@ -399,10 +425,10 @@ function auditInvocations(fixture) {
   return fs.existsSync(counter) ? Number(fs.readFileSync(counter, "utf8").trim()) : 0;
 }
 
-test("local-build keeps the fast path when the first accessibility scan finds elements", (t) => {
+test("local-build keeps the fast path when the first accessibility scan finds elements", async (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "ok" },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -412,10 +438,10 @@ test("local-build keeps the fast path when the first accessibility scan finds el
   assert.doesNotMatch(commands, /simctl terminate/);
 });
 
-test("local-build rescans after an empty accessibility tree and passes once the app renders", (t) => {
+test("local-build rescans after an empty accessibility tree and passes once the app renders", async (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "recover" },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -426,10 +452,10 @@ test("local-build rescans after an empty accessibility tree and passes once the 
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
 });
 
-test("local-build rescans when the first scan finds no interactive element", (t) => {
+test("local-build rescans when the first scan finds no interactive element", async (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "nointeractive" },
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -439,10 +465,10 @@ test("local-build rescans when the first scan finds no interactive element", (t)
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
 });
 
-test("local-build fails the gate when the accessibility audit tool is unavailable", (t) => {
+test("local-build fails the gate when the accessibility audit tool is unavailable", async (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "unavailable" },
   });
   assert.notEqual(result.status, 0);
@@ -454,11 +480,11 @@ test("local-build fails the gate when the accessibility audit tool is unavailabl
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
 });
 
-test("local-build fails the gate when the audit skips instead of inspecting", (t) => {
+test("local-build fails the gate when the audit skips instead of inspecting", async (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
   const env = { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "didnotrun" };
-  const result = runLocalBuild(fixture, { environment: env });
+  const result = await runLocalBuild(fixture, { environment: env });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /audit did not run: AXe not installed/);
   assert.match(result.stdout + result.stderr, /accessibility audit did not run \(exit 2\)/);
@@ -469,23 +495,27 @@ test("local-build fails the gate when the audit skips instead of inspecting", (t
   assert.doesNotMatch(commands, /simctl terminate/);
 });
 
-test("local-build fails the gate when the accessibility audit script is missing or not executable", (t) => {
+test("local-build fails the gate when the accessibility audit script is missing or not executable", async (t) => {
   for (const mode of ["missing", "not-executable"]) {
     const fixture = makeFixture(t, { withAudit: true });
     const audit = path.join(fixture.iosDir, "scripts", "accessibility-audit.sh");
     if (mode === "missing") fs.rmSync(audit);
-    else fs.chmodSync(audit, 0o644);
-    const result = runLocalBuild(fixture);
+    else {
+      const body = fs.readFileSync(audit);
+      fs.rmSync(audit);
+      fs.writeFileSync(audit, body, { mode: 0o644 });
+    }
+    const result = await runLocalBuild(fixture);
     assert.notEqual(result.status, 0, `${mode}: ${result.stdout}`);
     assert.match(result.stdout + result.stderr, /accessibility audit did not run/);
     assert.match(result.stdout + result.stderr, /missing or not executable/);
   }
 });
 
-test("local-build fails the gate when the accessibility tree is still empty after relaunch", (t) => {
+test("local-build fails the gate when the accessibility tree is still empty after relaunch", async (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "empty" },
   });
   assert.notEqual(result.status, 0);
@@ -496,9 +526,9 @@ test("local-build fails the gate when the accessibility tree is still empty afte
   assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
 });
 
-test("missing Simulator GUI does not bypass required simctl install and launch", (t) => {
+test("missing Simulator GUI does not bypass required simctl install and launch", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { environment: { FAIL_SIMULATOR_GUI: "1" } });
+  const result = await runLocalBuild(fixture, { environment: { FAIL_SIMULATOR_GUI: "1" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Simulator GUI is unavailable/);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
@@ -506,7 +536,7 @@ test("missing Simulator GUI does not bypass required simctl install and launch",
   assert.match(commands, /simctl launch 00000000-0000-0000-0000-000000000001 com.2pac.parentodo.dev/);
 });
 
-test("local-build captures and validates canonical DerivedData precedence", () => {
+test("local-build captures and validates canonical DerivedData precedence", async () => {
   assert.match(source, /CALLER_DERIVED_DATA_PATH="\$\{XCODEBUILD_DERIVED_DATA_PATH:-\}"/);
   assert.match(source, /PREFLIGHT_DD_HANDOFF="\/tmp\/parentodo-preflight-dd-path\.\$\$"/);
   assert.match(source, /if \[ -n "\$CALLER_DERIVED_DATA_PATH" \]/);
@@ -517,7 +547,7 @@ test("local-build captures and validates canonical DerivedData precedence", () =
   assert.match(source, /could not create \$source DerivedData path/);
 });
 
-test("local-build passes the canonical path to every xcodebuild command", () => {
+test("local-build passes the canonical path to every xcodebuild command", async () => {
   assert.equal((fullSource.match(/\bxcodebuild (?:test|build) \\/g) ?? []).length, 3);
   assert.equal((fullSource.match(/-derivedDataPath "\$DERIVED_DATA_PATH"/g) ?? []).length, 3);
 });
@@ -542,7 +572,7 @@ test("local-build refuses the UI pass while another UI run owns the device", asy
   });
   await ready;
 
-  const denied = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  const denied = await runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.notEqual(denied.status, 0);
   const before = xcodebuildCalls(fixture);
   assert.ok(before.length >= 2, "the unit and integration passes must still run");
@@ -552,55 +582,55 @@ test("local-build refuses the UI pass while another UI run owns the device", asy
   fs.writeFileSync(fifo, "go\n");
   await once(holder, "exit");
 
-  const allowed = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  const allowed = await runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
   assert.ok(xcodebuildCalls(fixture).some((call) => call.includes("-scheme ParentodoUITests")), "the UI pass never ran after release");
   assert.equal(fs.existsSync(lock), false, "the UI pass did not release the lock");
 });
 
-test("local-build regenerates the Xcode project only when its signature changes", (t) => {
+test("local-build regenerates the Xcode project only when its signature changes", async (t) => {
   const fixture = makeFixture(t);
   fs.writeFileSync(path.join(fixture.iosDir, "project.yml"), "name: Parentodo\n");
   fs.mkdirSync(path.join(fixture.iosDir, "Parentodo", "Sources"), { recursive: true });
   fs.writeFileSync(path.join(fixture.iosDir, "Parentodo", "Sources", "App.swift"), "struct App {}\n");
   const args = ["--skip-preflight", "--skip-tests"];
 
-  let result = runLocalBuild(fixture, { args });
+  let result = await runLocalBuild(fixture, { args });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(xcodegenCalls(fixture).length, 1, "first run must generate");
 
-  result = runLocalBuild(fixture, { args });
+  result = await runLocalBuild(fixture, { args });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(xcodegenCalls(fixture).length, 1, "an unchanged project must skip xcodegen");
   assert.match(result.stdout, /skipping xcodegen/);
 
   fs.writeFileSync(path.join(fixture.iosDir, "Parentodo", "Sources", "Added.swift"), "struct Added {}\n");
-  result = runLocalBuild(fixture, { args });
+  result = await runLocalBuild(fixture, { args });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(xcodegenCalls(fixture).length, 2, "an added source file must regenerate");
 
   fs.writeFileSync(path.join(fixture.iosDir, "project.yml"), "name: Parentodo\n# edited\n");
-  result = runLocalBuild(fixture, { args });
+  result = await runLocalBuild(fixture, { args });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(xcodegenCalls(fixture).length, 3, "an edited project.yml must regenerate");
 
   fs.rmSync(path.join(fixture.iosDir, "Parentodo", "Sources", "Added.swift"));
-  result = runLocalBuild(fixture, { args });
+  result = await runLocalBuild(fixture, { args });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(xcodegenCalls(fixture).length, 4, "a removed source file must regenerate");
 });
 
-test("local-build has no global DerivedData lookup and uses only canonical cleanup and app paths", () => {
+test("local-build has no global DerivedData lookup and uses only canonical cleanup and app paths", async () => {
   assert.doesNotMatch(fullSource, /Library\/Developer\/Xcode\/DerivedData\/Parentodo-/);
   assert.match(fullSource, /find "\$DERIVED_DATA_PATH\/Build\/Products"/);
   assert.match(fullSource, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphoneos\/Parentodo\.app"/);
   assert.match(fullSource, /APP_PATH="\$DERIVED_DATA_PATH\/Build\/Products\/Debug-iphonesimulator\/Parentodo\.app"/);
 });
 
-test("caller, current handoff, and default DerivedData paths take precedence in order", (t) => {
+test("caller, current handoff, and default DerivedData paths take precedence in order", async (t) => {
   const callerFixture = makeFixture(t);
   const callerPath = path.join(callerFixture.root, "caller-dd");
-  let result = runLocalBuild(callerFixture, { callerPath });
+  let result = await runLocalBuild(callerFixture, { callerPath });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(xcodebuildCalls(callerFixture)[0].includes(`-derivedDataPath ${fs.realpathSync(callerPath)}`));
 
@@ -618,7 +648,7 @@ printf '%s\\n' "$PREFLIGHT_STUB_DD" > "$PREFLIGHT_DD_HANDOFF_PATH"
   });
   const handoffDerivedData = path.join(handoffFixture.root, "handoff-dd");
   const handoffLog = path.join(handoffFixture.root, "handoff.log");
-  result = runLocalBuild(handoffFixture, {
+  result = await runLocalBuild(handoffFixture, {
     args: ["--skip-tests"],
     environment: {
       PREFLIGHT_STUB_DD: handoffDerivedData,
@@ -632,15 +662,15 @@ printf '%s\\n' "$PREFLIGHT_STUB_DD" > "$PREFLIGHT_DD_HANDOFF_PATH"
   assert.equal(fs.readFileSync(handoffPath, "utf8"), `${foreignContents}\n`);
 
   const defaultFixture = makeFixture(t);
-  result = runLocalBuild(defaultFixture);
+  result = await runLocalBuild(defaultFixture);
   assert.equal(result.status, 0, result.stderr);
   const defaultPath = fs.realpathSync(path.join(defaultFixture.iosDir, ".derivedData"));
   assert.ok(xcodebuildCalls(defaultFixture)[0].includes(`-derivedDataPath ${defaultPath}`));
 });
 
-test("local-build rejects relative, symlink, uncreatable, and invalid handoff paths", (t) => {
+test("local-build rejects relative, symlink, uncreatable, and invalid handoff paths", async (t) => {
   const fixture = makeFixture(t);
-  let result = runLocalBuild(fixture, { callerPath: "relative-derived-data" });
+  let result = await runLocalBuild(fixture, { callerPath: "relative-derived-data" });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout, /must be absolute/);
 
@@ -648,27 +678,27 @@ test("local-build rejects relative, symlink, uncreatable, and invalid handoff pa
   const symlinkPath = path.join(fixture.root, "symlink-dd");
   fs.mkdirSync(symlinkTarget);
   fs.symlinkSync(symlinkTarget, symlinkPath);
-  result = runLocalBuild(fixture, { callerPath: symlinkPath });
+  result = await runLocalBuild(fixture, { callerPath: symlinkPath });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout, /must not be a symlink/);
 
   const filePath = path.join(fixture.root, "not-a-directory");
   fs.writeFileSync(filePath, "not a directory");
-  result = runLocalBuild(fixture, { callerPath: path.join(filePath, "child") });
+  result = await runLocalBuild(fixture, { callerPath: path.join(filePath, "child") });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout, /could not create/);
 
   const handoffFixture = makeFixture(t, {
     preflightContents: "#!/bin/bash\nprintf '%s\\n' relative-derived-data > \"$PREFLIGHT_DD_HANDOFF_PATH\"\n",
   });
-  result = runLocalBuild(handoffFixture, { args: ["--skip-tests"] });
+  result = await runLocalBuild(handoffFixture, { args: ["--skip-tests"] });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout, /preflight handoff DerivedData path must be absolute/);
 });
 
-test("local-build writes an exact mode-0600 coverage summary only after a passing threshold", (t) => {
+test("local-build writes an exact mode-0600 coverage summary only after a passing threshold", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: [] });
+  const result = await runLocalBuild(fixture, { args: [] });
   assert.equal(result.status, 0, result.stderr);
 
   const outputDir = fs.realpathSync(path.join(fixture.iosDir, "build", "test_output"));
@@ -691,9 +721,9 @@ test("local-build writes an exact mode-0600 coverage summary only after a passin
   }
 });
 
-test("local-build fails a pass that executed zero tests", (t) => {
+test("local-build fails a pass that executed zero tests", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight"],
     environment: { XCODEBUILD_STUB_EXECUTED: "0" },
   });
@@ -704,14 +734,14 @@ test("local-build fails a pass that executed zero tests", (t) => {
   assert.equal(xcodebuildCalls(fixture).length, 1);
 });
 
-test("local-build leaves no coverage summary for missing, nonfinite, or below-threshold coverage", (t) => {
+test("local-build leaves no coverage summary for missing, nonfinite, or below-threshold coverage", async (t) => {
   for (const [name, environment] of [
     ["missing", { SKIP_XCRESULT_LABEL: "integration" }],
     ["nonfinite", { FAKE_COVERAGE_MODE: "nonfinite" }],
     ["below", { FAKE_COVERAGE_MODE: "below" }],
   ]) {
     const fixture = makeFixture(t);
-    const result = runLocalBuild(fixture, { args: [], environment });
+    const result = await runLocalBuild(fixture, { args: [], environment });
     assert.notEqual(result.status, 0, `${name}: ${result.stderr}`);
     assert.equal(
       fs.existsSync(path.join(fixture.iosDir, "build", "test_output", "coverage-summary.json")),
@@ -731,10 +761,10 @@ function preflightLogging(fixture) {
 
 const xcresultPasses = (fixture) => [...fs.readFileSync(fixture.buildLog, "utf8").matchAll(/Parentodo-(\w+)\.xcresult/g)].map((m) => m[1]);
 
-test("--phase rejects an unknown name before taking a build slot", (t) => {
+test("--phase rejects an unknown name before taking a build slot", async (t) => {
   const fixture = makeFixture(t);
   const argvLog = stubBuildSlot(fixture);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     args: ["--phase", "ui,bogus"],
     environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog },
   });
@@ -743,17 +773,17 @@ test("--phase rejects an unknown name before taking a build slot", (t) => {
   assert.equal(fs.existsSync(argvLog), false, "a build slot was taken for a bad --phase");
 });
 
-test("--phase and --skip-tests together are refused", (t) => {
+test("--phase and --skip-tests together are refused", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--skip-tests", "--phase", "ui"] });
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--skip-tests", "--phase", "ui"] });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /--phase app/);
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("--phase ui runs only the UI pass and says the coverage gate was skipped", (t) => {
+test("--phase ui runs only the UI pass and says the coverage gate was skipped", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight", "--phase", "ui"],
     environment: { PARENTODO_RULES_SUITE_STUB_RC: "1", PARENTODO_FUNCTIONS_TEST_STUB_RC: "1" },
   });
@@ -765,9 +795,9 @@ test("--phase ui runs only the UI pass and says the coverage gate was skipped", 
   assert.match(fs.readFileSync(fixture.xcrunLog, "utf8"), /simctl keychain .* reset/);
 });
 
-test("--phase unit,integration runs both coverage passes and the gate, and no UI pass or app build", (t) => {
+test("--phase unit,integration runs both coverage passes and the gate, and no UI pass or app build", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { VIEWER_STUB_RC: "2" } });
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { VIEWER_STUB_RC: "2" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.deepEqual(xcresultPasses(fixture), ["unit", "integration"]);
   assert.match(result.stdout, /Coverage check passed/);
@@ -775,18 +805,18 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
 });
 
-test("--phase rules,functions touches no simulator and no xcodebuild", (t) => {
+test("--phase rules,functions touches no simulator and no xcodebuild", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,functions"] });
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,functions"] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.deepEqual(xcodebuildCalls(fixture), []);
   assert.deepEqual(xcodegenCalls(fixture), []);
   assert.deepEqual(gateLog(fixture), []);
 });
 
-test("--phase app builds and launches like --skip-tests", (t) => {
+test("--phase app builds and launches like --skip-tests", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, {
+  const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight", "--phase", "app"],
     environment: { PARENTODO_RULES_SUITE_STUB_RC: "1" },
   });
@@ -795,12 +825,12 @@ test("--phase app builds and launches like --skip-tests", (t) => {
   assert.match(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
 });
 
-test("a hidden UI viewer refuses in under 2 s, before preflight and every suite, and never runs prepare", (t) => {
+test("a hidden UI viewer refuses in under 2 s, before preflight and every suite, and never runs prepare", async (t) => {
   const fixture = makeFixture(t);
-  fs.writeFileSync(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root), { mode: 0o755 });
+  writeExecutable(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root));
   const id = "00000000-0000-0000-0000-000000000001";
   const started = Date.now();
-  const result = runLocalBuild(fixture, { args: [], environment: { VIEWER_STUB_RC: "2", PARENTODO_RULES_SUITE_STUB_RC: "1" } });
+  const result = await runLocalBuild(fixture, { args: [], environment: { VIEWER_STUB_RC: "2", PARENTODO_RULES_SUITE_STUB_RC: "1" } });
   const elapsed = Date.now() - started;
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stdout + result.stderr, new RegExp(`refused before any suite ran \\(\\d+s\\).*no visible viewer for ${id}\\. Open the iPhone Duo window in DeviceHub or Simulator on the current desktop.*then rerun`));
@@ -810,10 +840,10 @@ test("a hidden UI viewer refuses in under 2 s, before preflight and every suite,
   assert.ok(elapsed < 2000, `refusal took ${elapsed} ms`);
 });
 
-test("an emulator probe refusal stops the build before preflight and every suite", (t) => {
+test("an emulator probe refusal stops the build before preflight and every suite", async (t) => {
   const fixture = makeFixture(t);
-  fs.writeFileSync(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root), { mode: 0o755 });
-  const result = runLocalBuild(fixture, { args: [], environment: { EMULATOR_PROBE_STUB_RC: "1", PARENTODO_RULES_SUITE_STUB_RC: "1" } });
+  writeExecutable(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root));
+  const result = await runLocalBuild(fixture, { args: [], environment: { EMULATOR_PROBE_STUB_RC: "1", PARENTODO_RULES_SUITE_STUB_RC: "1" } });
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stdout + result.stderr, /port 9109 PID 4242/);
   assert.match(result.stdout + result.stderr, /refused before any suite ran \(\d+s\).*emulator/);
@@ -821,21 +851,21 @@ test("an emulator probe refusal stops the build before preflight and every suite
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
-test("the emulator probe is skipped when no phase starts emulators", (t) => {
+test("the emulator probe is skipped when no phase starts emulators", async (t) => {
   const fixture = makeFixture(t);
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,app"], environment: { EMULATOR_PROBE_STUB_RC: "1" } });
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,app"], environment: { EMULATOR_PROBE_STUB_RC: "1" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
 // run-release-verification.rb accepts any passed summary as a local_build receipt, so a subset run must not leave one.
-test("a --phase subset leaves no coverage summary, even after a full run wrote one", (t) => {
+test("a --phase subset leaves no coverage summary, even after a full run wrote one", async (t) => {
   const fixture = makeFixture(t);
-  const full = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+  const full = await runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.equal(full.status, 0, full.stdout + full.stderr);
   const summaryPath = path.join(fixture.iosDir, "build", "test_output", "coverage-summary.json");
   assert.ok(fs.existsSync(summaryPath), "the full run wrote no summary");
 
-  const subset = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"] });
+  const subset = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"] });
   assert.equal(subset.status, 0, subset.stdout + subset.stderr);
   assert.match(subset.stdout, /Coverage check passed/);
   assert.match(subset.stdout, /not release evidence/);
@@ -843,14 +873,14 @@ test("a --phase subset leaves no coverage summary, even after a full run wrote o
 });
 
 for (const args of [["--phase", "app"], ["--phase", "rules,functions"], ["--skip-tests"]]) {
-  test(`${args.join(" ")} deletes a coverage summary a full run left, although it runs no test pass`, (t) => {
+  test(`${args.join(" ")} deletes a coverage summary a full run left, although it runs no test pass`, async (t) => {
     const fixture = makeFixture(t);
-    const full = runLocalBuild(fixture, { args: ["--skip-preflight"] });
+    const full = await runLocalBuild(fixture, { args: ["--skip-preflight"] });
     assert.equal(full.status, 0, full.stdout + full.stderr);
     const summaryPath = path.join(fixture.iosDir, "build", "test_output", "coverage-summary.json");
     assert.ok(fs.existsSync(summaryPath), "the full run wrote no summary");
 
-    const subset = runLocalBuild(fixture, { args: ["--skip-preflight", ...args] });
+    const subset = await runLocalBuild(fixture, { args: ["--skip-preflight", ...args] });
     assert.equal(subset.status, 0, subset.stdout + subset.stderr);
     assert.equal(fs.existsSync(summaryPath), false, "a stale release-grade coverage summary survived");
   });
@@ -915,9 +945,9 @@ function renderFixture(t) {
   };
 }
 
-function runUnitPass(fixture, environment = {}, extraArgs = []) {
+async function runUnitPass(fixture, environment = {}, extraArgs = []) {
   fs.rmSync(fixture.xcodebuildLog, { force: true });
-  const result = runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit", ...extraArgs], environment });
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit", ...extraArgs], environment });
   const unitCalls = xcodebuildCalls(fixture).filter((call) => call.includes("Parentodo-unit.xcresult"));
   const unit = unitCalls.length === 1 ? unitCalls[0].split(" ") : null;
   return {
@@ -945,13 +975,13 @@ function assertSkipRun(run, why) {
   assert.match(run.output, /render suites skipped: inputs unchanged since \d{4}-\d\d-\d\d \d\d:\d\d:\d\d/, why);
 }
 
-test("the render manifest lists the capture and felt suites, including the felt scroll test", () => {
+test("the render manifest lists the capture and felt suites, including the felt scroll test", async () => {
   assert.ok(renderSuites.includes("FeltSurfaceScrollPerfTests"));
   assert.ok(renderSuites.includes("DesignCaptureRenderTests"));
   assert.equal(new Set(renderSuites).size, renderSuites.length, "a suite is listed twice");
 });
 
-test("the felt scroll test is alone in a narrow felt group and the other 12 suites keep the wide inputs", () => {
+test("the felt scroll test is alone in a narrow felt group and the other 12 suites keep the wide inputs", async () => {
   assert.deepEqual(renderGroups["felt-scroll"], [perfSuite]);
   assert.equal(renderGroups.render.length, 12);
   const inputs = (group) => renderManifest.split(`group ${group}\n`)[1].split(/\ngroup /)[0]
@@ -961,42 +991,42 @@ test("the felt scroll test is alone in a narrow felt group and the other 12 suit
   assert.ok(!inputs("felt-scroll").some((input) => input.endsWith("/")), "the felt group must not take a whole directory");
 });
 
-test("a non-felt app edit skips the scroll perf test but runs the other 12", (t) => {
+test("a non-felt app edit skips the scroll perf test but runs the other 12", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
+  assertFullRun(await runUnitPass(fixture), "first run");
   assert.ok(fs.existsSync(fixture.feltStamp), "a passing unit pass left no felt stamp");
-  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  assertSkipRun(await runUnitPass(fixture), "unchanged inputs");
   for (const [file, contents] of [
     ["parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift", 'extension FamilyDataStore { var t: String { "BROKEN" } }\n'],
     ["parentodo-ios/Parentodo/Sources/DesignSystem/Components/DSButton.swift", "struct DSButton { let a = 1 }\n"],
     ["parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView { let a = 1 }\n"],
   ]) {
     fixture.write(file, contents);
-    const run = runUnitPass(fixture);
+    const run = await runUnitPass(fixture);
     assertWideRun(run, file);
     assert.match(run.output, /render suites skipped: inputs unchanged since .*group felt-scroll, 1 suites/);
   }
 });
 
-test("a felt file edit runs the scroll perf test", (t) => {
+test("a felt file edit runs the scroll perf test", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
-  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  assertFullRun(await runUnitPass(fixture), "first run");
+  assertSkipRun(await runUnitPass(fixture), "unchanged inputs");
   for (const file of [...feltFiles, `parentodo-ios/ParentodoTests/RenderTests/${perfSuite}.swift`]) {
     fixture.write(file, `// ${file} edited\n${file.endsWith(`${perfSuite}.swift`) ? `struct ${perfSuite} {}\n` : ""}`);
-    assertFullRun(runUnitPass(fixture), file);
+    assertFullRun(await runUnitPass(fixture), file);
   }
   fixture.write("parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltNew.swift", "struct FeltNew {}\n");
-  assertFullRun(runUnitPass(fixture), "a new Felt*.swift file");
-  assertSkipRun(runUnitPass(fixture), "after the last full run");
+  assertFullRun(await runUnitPass(fixture), "a new Felt*.swift file");
+  assertSkipRun(await runUnitPass(fixture), "after the last full run");
 });
 
-test("the scroll perf test declared outside its felt inputs runs every time", (t) => {
+test("the scroll perf test declared outside its felt inputs runs every time", async (t) => {
   const fixture = renderFixture(t);
   fs.rmSync(path.join(fixture.root, `parentodo-ios/ParentodoTests/RenderTests/${perfSuite}.swift`));
   fixture.write("parentodo-ios/ParentodoTests/RenderTests/Moved.swift", `struct ${perfSuite} {}\n`);
   for (let run = 0; run < 2; run += 1) {
-    const moved = runUnitPass(fixture);
+    const moved = await runUnitPass(fixture);
     assert.equal(moved.result.status, 0, moved.output);
     assert.ok(!moved.skipped.includes(skipFlag(perfSuite)), `run ${run + 1} skipped the scroll perf test`);
     assert.match(moved.output, new RegExp(`${perfSuite} is declared in parentodo-ios/ParentodoTests/RenderTests/Moved.swift, outside the inputs of group felt-scroll`));
@@ -1004,24 +1034,24 @@ test("the scroll perf test declared outside its felt inputs runs every time", (t
   assert.equal(fs.existsSync(fixture.feltStamp), false);
 });
 
-test("an unchanged render input set skips exactly the manifest suites on the next unit pass", (t) => {
+test("an unchanged render input set skips exactly the manifest suites on the next unit pass", async (t) => {
   const fixture = renderFixture(t);
-  const first = runUnitPass(fixture);
+  const first = await runUnitPass(fixture);
   assertFullRun(first, "first run");
   assert.ok(fs.existsSync(fixture.stamp), "a passing unit pass left no stamp");
-  const second = runUnitPass(fixture);
+  const second = await runUnitPass(fixture);
   assertSkipRun(second, "unchanged inputs");
   assert.ok(second.unit.includes("-skip-testing:ParentodoTests/SampleIntegrationTests"));
   assert.ok(second.unit.includes("-skip-testing:ParentodoUITests"));
 
   fixture.write("scripts/tools/unrelated.js", "// still not an input\n");
-  assertSkipRun(runUnitPass(fixture), "an edit outside parentodo-ios is not a render input");
+  assertSkipRun(await runUnitPass(fixture), "an edit outside parentodo-ios is not a render input");
 });
 
-test("an edit to app code the suites execute (Store, Models, ViewModels, Repositories, App) or to any test file runs the render suites", (t) => {
+test("an edit to app code the suites execute (Store, Models, ViewModels, Repositories, App) or to any test file runs the render suites", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
-  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  assertFullRun(await runUnitPass(fixture), "first run");
+  assertSkipRun(await runUnitPass(fixture), "unchanged inputs");
   for (const [file, contents] of [
     // The M4 review changed displayTitle(for:) here to return "BROKEN" and the old key stayed the same.
     ["parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift", 'extension FamilyDataStore { var t: String { "BROKEN" } }\n'],
@@ -1032,15 +1062,15 @@ test("an edit to app code the suites execute (Store, Models, ViewModels, Reposit
     ["parentodo-ios/ParentodoTests/TodoItemTests.swift", "struct TodoItemTests { let a = 1 }\n"],
   ]) {
     fixture.write(file, contents);
-    assertWideRun(runUnitPass(fixture), file);
+    assertWideRun(await runUnitPass(fixture), file);
   }
-  assertSkipRun(runUnitPass(fixture), "after the last full run");
+  assertSkipRun(await runUnitPass(fixture), "after the last full run");
 });
 
-test("an edit to a design system, view, felt, string catalog or font file runs the render suites", (t) => {
+test("an edit to a design system, view, felt, string catalog or font file runs the render suites", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
-  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  assertFullRun(await runUnitPass(fixture), "first run");
+  assertSkipRun(await runUnitPass(fixture), "unchanged inputs");
   for (const [file, contents] of [
     ["parentodo-ios/Parentodo/Sources/DesignSystem/Components/DSButton.swift", "struct DSButton { let a = 1 }\n"],
     ["parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView { let a = 1 }\n"],
@@ -1052,34 +1082,34 @@ test("an edit to a design system, view, felt, string catalog or font file runs t
   ]) {
     fixture.write(file, contents);
     const felt = file.endsWith("FeltSurface.swift") || file.endsWith("project.yml");
-    (felt ? assertFullRun : assertWideRun)(runUnitPass(fixture), file);
+    (felt ? assertFullRun : assertWideRun)(await runUnitPass(fixture), file);
   }
   fs.rmSync(path.join(fixture.root, "parentodo-ios/Parentodo/Sources/Views/Home/NewView.swift"));
-  assertWideRun(runUnitPass(fixture), "a deleted view");
-  assertSkipRun(runUnitPass(fixture), "after the last full run");
+  assertWideRun(await runUnitPass(fixture), "a deleted view");
+  assertSkipRun(await runUnitPass(fixture), "after the last full run");
 });
 
-test("a toolchain change runs the render suites", (t) => {
+test("a toolchain change runs the render suites", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
-  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
-  assertFullRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2" }), "a new Xcode");
-  assertFullRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2" }), "a new simulator runtime");
-  assertFullRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2", SIM_MODEL_STUB: "iPhone 18 Pro" }),
+  assertFullRun(await runUnitPass(fixture), "first run");
+  assertSkipRun(await runUnitPass(fixture), "unchanged inputs");
+  assertFullRun(await runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2" }), "a new Xcode");
+  assertFullRun(await runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2" }), "a new simulator runtime");
+  assertFullRun(await runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2", SIM_MODEL_STUB: "iPhone 18 Pro" }),
     "another simulator model");
-  assertSkipRun(runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2", SIM_MODEL_STUB: "iPhone 18 Pro" }),
+  assertSkipRun(await runUnitPass(fixture, { XCODE_STUB_VERSION: "26.2", SIM_RUNTIME_STUB: "iOS 26.2", SIM_MODEL_STUB: "iPhone 18 Pro" }),
     "the same new toolchain again");
 });
 
-test("an unreadable render input runs its group and is never stamped", (t) => {
+test("an unreadable render input runs its group and is never stamped", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
+  assertFullRun(await runUnitPass(fixture), "first run");
   const view = path.join(fixture.root, "parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift");
   const stampBefore = fs.readFileSync(fixture.stamp, "utf8");
   fs.chmodSync(view, 0o000);
   try {
     for (let run = 0; run < 2; run += 1) {
-      const unreadable = runUnitPass(fixture);
+      const unreadable = await runUnitPass(fixture);
       assertWideRun(unreadable, `unreadable input, run ${run + 1}`);
       assert.match(unreadable.output, /render suites run: their input digest could not be computed \(group render\)/);
     }
@@ -1091,68 +1121,68 @@ test("an unreadable render input runs its group and is never stamped", (t) => {
   const feltStampBefore = fs.readFileSync(fixture.feltStamp, "utf8");
   fs.chmodSync(felt, 0o000);
   try {
-    assertFullRun(runUnitPass(fixture), "an unreadable felt file is an input of both groups");
+    assertFullRun(await runUnitPass(fixture), "an unreadable felt file is an input of both groups");
   } finally {
     fs.chmodSync(felt, 0o644);
   }
   assert.equal(fs.readFileSync(fixture.feltStamp, "utf8"), feltStampBefore);
 });
 
-test("a missing simulator runs everything", (t) => {
+test("a missing simulator runs everything", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
-  const run = runUnitPass(fixture, { PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000009" });
+  assertFullRun(await runUnitPass(fixture), "first run");
+  const run = await runUnitPass(fixture, { PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000009" });
   assert.notEqual(run.result.status, 0, "the stub selector refuses an unknown UDID before any pass");
-  assertSkipRun(runUnitPass(fixture), "the known simulator still matches");
+  assertSkipRun(await runUnitPass(fixture), "the known simulator still matches");
 });
 
-test("a failed unit pass leaves no render stamp", (t) => {
+test("a failed unit pass leaves no render stamp", async (t) => {
   const fixture = renderFixture(t);
-  const failed = runUnitPass(fixture, { XCODEBUILD_STUB_EXECUTED: "0" });
+  const failed = await runUnitPass(fixture, { XCODEBUILD_STUB_EXECUTED: "0" });
   assert.notEqual(failed.result.status, 0);
   assert.equal(fs.existsSync(fixture.stamp), false, "a failed unit pass wrote a stamp");
   assert.equal(fs.existsSync(fixture.feltStamp), false, "a failed unit pass wrote a felt stamp");
-  assertFullRun(runUnitPass(fixture), "after a failed pass");
+  assertFullRun(await runUnitPass(fixture), "after a failed pass");
 });
 
-test("a failed unit pass keeps the previous stamp, so a fixed tree still compares against the last pass", (t) => {
+test("a failed unit pass keeps the previous stamp, so a fixed tree still compares against the last pass", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
+  assertFullRun(await runUnitPass(fixture), "first run");
   const stampBefore = fs.readFileSync(fixture.stamp, "utf8");
   fixture.write("parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift", "struct HomeView { let broken = 1 }\n");
-  const failed = runUnitPass(fixture, { XCODEBUILD_STUB_EXECUTED: "0" });
+  const failed = await runUnitPass(fixture, { XCODEBUILD_STUB_EXECUTED: "0" });
   assert.notEqual(failed.result.status, 0);
   assert.deepEqual(failed.skipped, [skipFlag(perfSuite)], "a changed view skipped the render suites");
   assert.equal(fs.readFileSync(fixture.stamp, "utf8"), stampBefore);
 });
 
-test("an executable-bit-only change to a render input runs the render suites", (t) => {
+test("an executable-bit-only change to a render input runs the render suites", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
-  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  assertFullRun(await runUnitPass(fixture), "first run");
+  assertSkipRun(await runUnitPass(fixture), "unchanged inputs");
   fs.chmodSync(path.join(fixture.root, "parentodo-ios/Parentodo/Resources/Fonts/Body.ttf"), 0o755);
-  assertWideRun(runUnitPass(fixture), "chmod +x on a font");
+  assertWideRun(await runUnitPass(fixture), "chmod +x on a font");
   fs.chmodSync(path.join(fixture.root, feltFiles[2]), 0o755);
-  assertFullRun(runUnitPass(fixture), "chmod +x on a felt file");
+  assertFullRun(await runUnitPass(fixture), "chmod +x on a felt file");
 });
 
-test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matching stamp", (t) => {
+test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matching stamp", async (t) => {
   const fixture = renderFixture(t);
-  assertFullRun(runUnitPass(fixture), "first run");
-  const flagged = runUnitPass(fixture, {}, ["--no-skip"]);
+  assertFullRun(await runUnitPass(fixture), "first run");
+  const flagged = await runUnitPass(fixture, {}, ["--no-skip"]);
   assertFullRun(flagged, "--no-skip");
   assert.match(flagged.output, /render suites run: --no-skip/);
-  assertFullRun(runUnitPass(fixture, { PARENTODO_RENDER_NO_SKIP: "1" }), "PARENTODO_RENDER_NO_SKIP=1");
-  assertSkipRun(runUnitPass(fixture), "a forced pass also stamps");
+  assertFullRun(await runUnitPass(fixture, { PARENTODO_RENDER_NO_SKIP: "1" }), "PARENTODO_RENDER_NO_SKIP=1");
+  assertSkipRun(await runUnitPass(fixture), "a forced pass also stamps");
 });
 
-test("a manifest suite that ParentodoTests no longer declares runs its group", (t) => {
+test("a manifest suite that ParentodoTests no longer declares runs its group", async (t) => {
   const fixture = renderFixture(t);
   const [renamed, ...rest] = renderGroups.render;
   fixture.write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
     [...rest, `${renamed}Renamed`].map((suite) => `struct ${suite} {}\n`).join(""));
   for (let run = 0; run < 2; run += 1) {
-    const missing = runUnitPass(fixture);
+    const missing = await runUnitPass(fixture);
     assert.equal(missing.result.status, 0, missing.output);
     assert.deepEqual(missing.skipped, run === 0 ? [] : [skipFlag(perfSuite)], `run ${run + 1}`);
     assert.match(missing.output, new RegExp(`${renamed} is not declared in parentodo-ios/ParentodoTests`));
@@ -1160,28 +1190,30 @@ test("a manifest suite that ParentodoTests no longer declares runs its group", (
   assert.equal(fs.existsSync(fixture.stamp), false);
 });
 
-test("a suite declared outside RenderTests is still keyed, so an edit to its file runs its group", (t) => {
+test("a suite declared outside RenderTests is still keyed, so an edit to its file runs its group", async (t) => {
   const fixture = renderFixture(t);
   const [moved, ...rest] = renderGroups.render;
   fixture.write("parentodo-ios/ParentodoTests/RenderTests/RenderSuites.swift",
     rest.map((suite) => `struct ${suite} {}\n`).join(""));
   fixture.write("parentodo-ios/ParentodoTests/Elsewhere.swift", `final class ${moved} {}\n`);
-  assertFullRun(runUnitPass(fixture), "first run");
-  assertSkipRun(runUnitPass(fixture), "unchanged inputs");
+  assertFullRun(await runUnitPass(fixture), "first run");
+  assertSkipRun(await runUnitPass(fixture), "unchanged inputs");
   fixture.write("parentodo-ios/ParentodoTests/Elsewhere.swift", `final class ${moved} { let a = 1 }\n`);
-  assertWideRun(runUnitPass(fixture), "an edit to the moved suite");
+  assertWideRun(await runUnitPass(fixture), "an edit to the moved suite");
 });
 
-test("a unit pass with no stamp passes the same xcodebuild arguments as a checkout without render skip", (t) => {
+test("a unit pass with no stamp passes the same xcodebuild arguments as a checkout without render skip", async (t) => {
   const plain = makeFixture(t);
   fs.rmSync(plain.xcodebuildLog, { force: true });
-  const before = runLocalBuild(plain, { args: ["--skip-preflight", "--phase", "unit"] });
+  const before = await runLocalBuild(plain, { args: ["--skip-preflight", "--phase", "unit"] });
   assert.equal(before.status, 0, before.stdout + before.stderr);
   assert.doesNotMatch(before.stdout, /render suites/, "a checkout without git printed a render decision");
   const plainUnit = xcodebuildCalls(plain).find((call) => call.includes("Parentodo-unit.xcresult"));
 
   const fixture = renderFixture(t);
-  const first = runUnitPass(fixture);
+  const first = await runUnitPass(fixture);
   assertFullRun(first, "first run");
   assert.equal(first.unit.join(" ").split(fixture.root).join("<root>"), plainUnit.split(plain.root).join("<root>"));
 });
+
+runCases();

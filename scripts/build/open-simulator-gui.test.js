@@ -24,7 +24,9 @@ const NESTED_MENU = [
 const skipDeviceHub = fs.existsSync("/Volumes/Build/Applications/DeviceHub.app") && "DeviceHub takes precedence on this Mac";
 
 // osascript stub: `osascript - list` prints the menu's top-level titles, `osascript - click <title>...`
-// succeeds only when that path exists in the menu. UI_OSA_HANG makes every call hang like a stuck System Events.
+// succeeds only when that path exists in the menu. hang makes every call hang like a stuck System Events (sleep 120, above the
+// 60s prepare allows the script), so only the script's real 5s per-call guard ends each call. A stub that answers gets a guard far above any load delay: under a full
+// `node --test` run on imac the stub's answer came after 5s and the menu read as "nothing".
 function fixture(t, { devices, menu, hang = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "open-sim-gui-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -38,7 +40,7 @@ function fixture(t, { devices, menu, hang = false }) {
   stub("xcrun", `case "$1" in simctl) /bin/cat "${root}/devices.json" ;; swift) exit 0 ;; *) exit 99 ;; esac`);
   stub("xcode-select", `printf '%s\\n' "${root}/Xcode/Contents/Developer"`);
   stub("open", "exit 0");
-  stub("osascript", `${hang ? "exec sleep 40" : ""}
+  stub("osascript", `${hang ? "exec sleep 120" : ""}
 shift
 mode="$1"; shift
 case "$mode" in
@@ -51,6 +53,8 @@ case "$mode" in
 esac`);
   const env = { ...process.env, PATH: `${root}:${process.env.PATH}` };
   delete env.PARENTODO_SIMULATOR_GUI;
+  delete env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS;
+  if (!hang) env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS = "50";
   const clicks = () => (fs.existsSync(path.join(root, "clicks.log")) ? fs.readFileSync(path.join(root, "clicks.log"), "utf8").trim().split("\n") : []);
   const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 60000, env: { ...env, ...extraEnv } });
   const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 90000, env });
@@ -90,6 +94,19 @@ test("a menu without the device fails with what the menu offered", { skip: skipD
   assert.match(result.stderr, /could not open the Simulator window for Pool iPhone 12 B \(iOS 26\.5\)/);
   assert.match(result.stderr, /iOS 26\.3, iOS 26\.5/);
 });
+
+for (const bad of ["abc", "0", "-3", "2.5"]) {
+  test(`PARENTODO_SIMULATOR_MENU_CALL_SECONDS=${bad} is refused with the fix, not read as no guard`, { skip: skipDeviceHub }, (t) => {
+    const { open, clicks } = fixture(t, {
+      devices: { "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [iphone12(udid, "Pool iPhone 12 A")] },
+      menu: FLAT_MENU,
+    });
+    const result = open({ PARENTODO_SIMULATOR_MENU_CALL_SECONDS: bad });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /PARENTODO_SIMULATOR_MENU_CALL_SECONDS=.* Fix: unset it/);
+    assert.deepEqual(clicks(), []);
+  });
+}
 
 test("prepare reports the window failure itself, not its own timeout, when System Events hangs", { skip: skipDeviceHub }, (t) => {
   const { prepare } = fixture(t, {

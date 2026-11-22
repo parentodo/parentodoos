@@ -13,11 +13,13 @@
 
 ## 실패 방향 세 가지
 
-1. **예산 초과** — 상한도 baseline도 넘겼다. `split by domain, or record a deliberate exception with --update-baseline`이 출력된다.
+1. **예산 초과** — 상한도 baseline도 넘겼다. 이런 줄이 출력된다: `MODULARITY: scripts/verify/foo.js has 736 lines, over the 600-line budget of rule scripts-js at scripts/verify/foo.js:1. Fix: split the file by domain into smaller files (parsing, rules, CLI, ...) that each fit the budget; do not raise the budget.` 기본 해법은 **파일을 쪼개는 것**이다. baseline 항목을 추가하는 것이 아니다. baseline에 이미 항목이 있는 파일이 기록된 줄 수를 넘으면 `more than the N its baseline entry accepts ... Fix: bring it back to N lines or fewer, or split the file ...`이 출력된다. 이때도 숫자를 올리지 않고 줄이거나 쪼갠다.
 2. **이유 없음** — baseline 항목에 `reason`이 없거나 공백뿐이다. `baseline entry needs a reason (why this file is allowed to stay over budget)`이 출력되고, 측정 전에 멈춘다.
 3. **오래된 예외** — baseline에 있는데 이미 예산 안으로 들어왔거나(`39 is inside the 400 budget`) 더 이상 측정되지 않는다(`no longer measured (file moved or deleted)`). 이 방향이 없으면 예외 목록이 실제보다 커지고, 이유 문장은 사실이 아니게 된다.
 
 ## 예외 추가하기
+
+baseline 항목은 **쪼개면 오히려 구조가 깨지는 기존 파일**에만 허용한다. 예: 단일 suite와 suite 스코프 fixture를 쪼갤 수 없는 테스트 파일, 하나의 table-driven 하네스, 생성 파일. 새로 만든 파일, 또는 에이전트의 변경으로 예산을 넘은 파일은 항목을 추가하지 말고 도메인별로 쪼갠다(`Fix:` 문구가 그렇게 안내한다). 항목을 추가한다면 `reason`에 왜 쪼개지 않는지를 사실로 적는다. 아래 명령은 그 드문 경우에만 쓴다.
 
 ```bash
 node scripts/verify/check-modularity.js --update-baseline
@@ -32,7 +34,7 @@ node scripts/verify/check-modularity.js --update-baseline
 파일을 도메인별로 쪼갰으면 그 항목도 같이 지운다. 지우지 않으면 3번 방향(오래된 예외)으로 가드가 실패한다. `--update-baseline`은 예산을 넘는 파일만 남기므로, 쪼갠 뒤 한 번 돌리면 정리가 끝난다.
 
 - 테스트 파일 분할은 suite 단위 span 이동 + 컴파일 게이트로 한다. [[skills/swift-test-file-domain-split]] 절차를 따른다.
-- 파일을 삭제·이동했을 때도 같은 규칙이다. baseline에 경로가 남아 있으면 측정되지 않는 항목이 되어 실패한다.
+- 파일을 삭제·이동했을 때도 같은 규칙이다. baseline에 경로가 남아 있으면 측정되지 않는 항목이 되어 실패한다. `git mv`로 옮긴 커밋도 옛 경로를 삭제로 보고 같은 오래된 예외를 보고한다(`MODULARITY: the baseline entry for <옛 경로> is stale ... Fix: delete that entry`). 새 경로가 예산을 넘으면 항목을 새 경로로 옮기지 말고 쪼갠다.
 
 ## 현재 예외 8개
 

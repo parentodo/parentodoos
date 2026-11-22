@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Usage:
 //   node scripts/verify/check-modularity.js                 fail on a file over its budget
+//   node scripts/verify/check-modularity.js --only-stdin    the same, only for the NUL-separated paths on stdin
 //   node scripts/verify/check-modularity.js --update-baseline
 //   node scripts/verify/check-modularity.js --list
 //   node scripts/verify/check-modularity.js --coverage [--all]
@@ -196,32 +197,61 @@ function formatCoverage(coverage) {
   return lines.join("\n");
 }
 
-function main(argv) {
-  const config = JSON.parse(fs.readFileSync(BUDGETS_PATH, "utf8"));
+const BUDGETS_FILE = "scripts/verify/modularity-budgets.json";
+const SPLIT_FIX = "split the file by domain into smaller files (parsing, rules, CLI, ...) that each fit the budget; do not raise the budget";
+
+// Line of the first JSON string equal to value in the budgets file, so a finding points at its entry or rule.
+function budgetsLine(text, value) {
+  const at = text.indexOf(JSON.stringify(value));
+  return at === -1 ? 1 : text.slice(0, at).split("\n").length;
+}
+
+// Every violation as a "MODULARITY: <what> at <file:line>. Fix: <fix>." line (scripts/verify/checks.d/README).
+// only: the paths a commit stages; then a finding counts only when one of them can cause it.
+function findings(config, budgetsText, allFiles, only) {
   const baseline = config.baseline || {};
-  const problems = validateBaseline(baseline);
-  if (problems.length > 0) {
-    for (const problem of problems) console.log(`[modularity] ERROR ${problem}`);
-    return 1;
+  const touches = (file) => !only || only.has(file) || only.has(BUDGETS_FILE);
+  const out = [];
+  for (const problem of validateBaseline(baseline)) {
+    const file = problem.slice(0, problem.indexOf(": "));
+    if (!touches(file)) continue;
+    out.push(`MODULARITY: ${problem} at ${BUDGETS_FILE}:${budgetsLine(budgetsText, file)}. Fix: give the entry a numeric "lines" and a "reason", or delete it.`);
   }
-  const allFiles = walk(REPO_ROOT);
-  const empty = emptyGlobRules(config, allFiles);
-  if (empty.length > 0) {
-    for (const rule of empty) {
-      console.log(`[MODULARITY] rule ${rule.id} glob '${rule.glob}' matches no file. Fix: point it at the folder the files moved to (for example scripts/**/*.js) or delete the rule in scripts/verify/modularity-budgets.json.`);
-    }
-    return 1;
+  for (const rule of emptyGlobRules(config, allFiles)) {
+    const include = globToRegExp(rule.glob);
+    if (only && !only.has(BUDGETS_FILE) && ![...only].some((file) => include.test(file))) continue;
+    out.push(`MODULARITY: rule ${rule.id} glob '${rule.glob}' matches no file at ${BUDGETS_FILE}:${budgetsLine(budgetsText, rule.glob)}. Fix: point it at the folder the files moved to (for example scripts/**/*.js) or delete the rule.`);
   }
   const measured = measure(config, allFiles);
+  for (const { file, recorded, detail } of staleBaselineEntries(baseline, measured)) {
+    if (!touches(file)) continue;
+    out.push(`MODULARITY: the baseline entry for ${file} is stale (recorded ${recorded}, but ${detail}) at ${BUDGETS_FILE}:${budgetsLine(budgetsText, file)}. Fix: delete that entry from ${BUDGETS_FILE}.`);
+  }
+  for (const [file, { rule, size, budget }] of [...measured].sort()) {
+    const recorded = baseline[file]?.lines ?? 0;
+    if (size <= Math.max(budget, recorded) || !touches(file)) continue;
+    const unit = rule === "catalog-keys" ? "keys" : "lines";
+    out.push(recorded > budget
+      ? `MODULARITY: ${file} has ${size} ${unit}, more than the ${recorded} its baseline entry accepts (budget ${budget}, rule ${rule}) at ${file}:1. Fix: bring it back to ${recorded} ${unit} or fewer, or ${SPLIT_FIX}.`
+      : `MODULARITY: ${file} has ${size} ${unit}, over the ${budget}-${unit.slice(0, -1)} budget of rule ${rule} at ${file}:1. Fix: ${SPLIT_FIX}.`);
+  }
+  return out;
+}
+
+function main(argv) {
+  const budgetsText = fs.readFileSync(BUDGETS_PATH, "utf8");
+  const config = JSON.parse(budgetsText);
+  const baseline = config.baseline || {};
+  const allFiles = walk(REPO_ROOT);
 
   if (argv.includes("--coverage")) {
-    console.log(formatCoverage(coverageReport(config, walk(REPO_ROOT), REPO_ROOT, { includeDotDirs: argv.includes("--all") })));
+    console.log(formatCoverage(coverageReport(config, allFiles, REPO_ROOT, { includeDotDirs: argv.includes("--all") })));
     return 0;
   }
 
   if (argv.includes("--update-baseline")) {
     const next = {};
-    for (const [file, { size, budget }] of [...measured].sort()) {
+    for (const [file, { size, budget }] of [...measure(config, allFiles)].sort()) {
       if (size > budget) next[file] = { lines: size, reason: baseline[file]?.reason ?? "" };
     }
     config.baseline = next;
@@ -236,39 +266,22 @@ function main(argv) {
   }
 
   if (argv.includes("--list")) {
-    for (const [file, { rule, size, budget }] of [...measured].sort()) {
+    for (const [file, { rule, size, budget }] of [...measure(config, allFiles)].sort()) {
       console.log(`${String(size).padStart(6)}  ${String(budget).padStart(5)}  ${rule}  ${file}`);
     }
     return 0;
   }
 
-  const offenders = [];
-  for (const [file, { rule, size, budget }] of [...measured].sort()) {
-    const accepted = Math.max(budget, baseline[file]?.lines ?? 0);
-    if (size > accepted) {
-      offenders.push({ file, rule, size, budget, accepted });
-    }
-  }
-
-  const stale = staleBaselineEntries(baseline, measured);
-  if (stale.length > 0) {
-    for (const { file, recorded, detail } of stale) {
-      console.log(`[modularity] ERROR ${file}: stale baseline entry, recorded ${recorded} but ${detail}`);
-    }
-    console.log("[modularity] remove the entry, or run --update-baseline to record only the files that are still over");
-    return 1;
-  }
-
-  if (offenders.length === 0) {
+  // --only-stdin: a NUL-separated list of paths on stdin (git diff --cached --name-only -z).
+  const only = argv.includes("--only-stdin")
+    ? new Set(fs.readFileSync(0, "utf8").split("\0").filter(Boolean))
+    : null;
+  const found = findings(config, budgetsText, allFiles, only);
+  if (found.length === 0) {
     console.log("[modularity] every file is inside its domain budget");
     return 0;
   }
-
-  for (const { file, rule, size, budget, accepted } of offenders) {
-    const over = accepted === budget ? `over the ${budget} budget` : `grew past the accepted ${accepted}`;
-    console.log(`[modularity] ERROR ${file}: ${size} ${rule === "catalog-keys" ? "keys" : "lines"} ${over} (${rule})`);
-  }
-  console.log("[modularity] split by domain, or record a deliberate exception with --update-baseline");
+  for (const line of found) console.log(line);
   return 1;
 }
 
@@ -276,4 +289,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { emptyGlobRules, globToRegExp, measure, walk, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage, IGNORED_DIRECTORIES };
+module.exports = { findings, emptyGlobRules, globToRegExp, measure, walk, validateBaseline, staleBaselineEntries, coverageReport, formatCoverage, IGNORED_DIRECTORIES };
