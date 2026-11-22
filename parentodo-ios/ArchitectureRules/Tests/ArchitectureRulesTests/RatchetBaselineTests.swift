@@ -10,7 +10,7 @@ final class RatchetBaselineTests: XCTestCase {
     }
 
     private func apply(_ json: String, _ found: [Violation], missing: Set<String> = []) throws -> [Violation] {
-        let baseline = try JSONDecoder().decode(RatchetBaseline.self, from: Data(json.utf8))
+        let baseline = try RatchetBaseline.parse(Data(json.utf8))
         let checker = ArchitectureChecker(sourcesDir: sources)
         return baseline.apply(
             to: found,
@@ -81,5 +81,38 @@ final class RatchetBaselineTests: XCTestCase {
             .standardizedFileURL
         let baseline = try RatchetBaseline.load(path: url.path)
         XCTAssertTrue(Set(baseline.rules.keys).isSubset(of: LayerConfig.ratchetedRuleIDs))
+    }
+
+    // Review r5 probe: the head lists Models/A.swift twice, count 2 then 1. JSONDecoder kept the
+    // first entry and the raise check the last one, so a raised count passed both.
+    private let duplicateEntry = #"{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 2, "reason": "old"}, "Models/A.swift": {"count": 1, "reason": "old"}}}}"#
+
+    private func load(_ json: String) throws -> RatchetBaseline {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        try Data(json.utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        return try RatchetBaseline.load(path: url.path)
+    }
+
+    func testFileListedTwiceInOneRuleIsRefused() {
+        XCTAssertThrowsError(try load(duplicateEntry)) { error in
+            let text = "\(error)"
+            XCTAssertTrue(text.contains(#"rules.NO_RAW_NOW lists "Models/A.swift" twice"#), text)
+        }
+    }
+
+    func testDuplicateSpelledWithAnEscapeIsRefused() {
+        let json = #"{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 1, "reason": "a"}, "Models/\u0041.swift": {"count": 1, "reason": "b"}}}}"#
+        XCTAssertThrowsError(try load(json))
+    }
+
+    func testDuplicateCountInsideAnEntryIsRefused() {
+        let json = #"{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 2, "count": 1, "reason": "a"}}}}"#
+        XCTAssertThrowsError(try load(json))
+    }
+
+    func testSameFileUnderTwoRulesIsAccepted() throws {
+        let json = #"{"rules": {"NO_RAW_NOW": {"Models/A.swift": {"count": 1, "reason": "a"}}, "NO_AMBIENT_CALENDAR": {"Models/A.swift": {"count": 1, "reason": "b"}}}}"#
+        XCTAssertEqual(try load(json).rules.count, 2)
     }
 }
