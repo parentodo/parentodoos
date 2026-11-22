@@ -3,7 +3,8 @@
 # The tree under check has no node_modules when it is a snapshot of a commit, and a new worktree has none either.
 # The check then links functions/node_modules to a copy installed once per package-lock.json under
 # <derived-data-root>/functions-node-modules, and installs that copy itself (npm ci --ignore-scripts, about a minute) when that copy is missing.
-# Installed means firebase-admin resolves (scripts/build/lib/functions-deps.sh); an empty folder is not installed.
+# Installed means npm finished an install (node_modules/.package-lock.json) and firebase-admin resolves
+# (scripts/build/lib/functions-deps.sh); an empty folder or an interrupted install is not installed.
 # --warm (make setup) only fills that cache; it links nothing and runs no test.
 # Usage: $(basename "$0") --staged | --all | --warm   (exit 0 pass, 1 violation)
 set -euo pipefail
@@ -24,7 +25,7 @@ modules="$root/functions/node_modules"
 if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
   # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
   if [ "$mode" != --warm ] && [ -e "$modules" ] && [ ! -L "$modules" ] && ! rmdir "$modules" 2>/dev/null; then
-    echo "FUNCTIONS:NODE_MODULES_MISSING: functions/node_modules has files but no firebase-admin, so the install is broken, at functions/package.json:1. Fix: (cd functions && npm ci)" >&2
+    echo "FUNCTIONS:NODE_MODULES_MISSING: functions/node_modules has files but no finished npm install with firebase-admin (node_modules/.package-lock.json and node_modules/firebase-admin), so the install is broken, at functions/package.json:1. Fix: (cd functions && npm ci)" >&2
     exit 1
   fi
   lock="$root/functions/package-lock.json"
@@ -35,7 +36,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
   key="$(cat "$root/functions/package.json" "$lock" | shasum -a 256 | cut -c1-16)"
   cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
   if ! functions_deps_installed "$cache/node_modules"; then
-    # A cache without firebase-admin is a broken copy; the rename below cannot replace a folder that has files.
+    # A cache that is not installed is a broken copy; the rename below cannot replace a folder that has files.
     rm -rf "$cache"
     if ! command -v npm >/dev/null 2>&1; then
       echo "FUNCTIONS:NODE_MODULES_MISSING: npm is not installed, so the functions dependencies cannot be installed, at functions/package.json:1. Fix: brew install node, or run: make setup INSTALL=1" >&2
@@ -55,7 +56,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
     fi
     if ! functions_deps_installed "$stage/node_modules"; then
       rm -rf "$stage"
-      echo "FUNCTIONS:NODE_MODULES_MISSING: npm ci finished but installed no firebase-admin at functions/package-lock.json:1. Fix: add firebase-admin to functions/package.json dependencies and run (cd functions && npm install)." >&2
+      echo "FUNCTIONS:NODE_MODULES_MISSING: npm ci finished but left no firebase-admin or no node_modules/.package-lock.json at functions/package-lock.json:1. Fix: add firebase-admin to functions/package.json dependencies and run (cd functions && npm install)." >&2
       exit 1
     fi
     # Two runs can install at once; the first one to finish stays. A rename fails when the target exists, where mv
