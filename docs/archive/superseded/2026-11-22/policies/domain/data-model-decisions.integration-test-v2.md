@@ -1,6 +1,8 @@
+> 보관됨 (2026-11-22): 일정 규칙 카탈로그와 [[adr/0002-civil-guide-anchor-on-subscription]]으로 대체(재계산 감시 필드는 `birth_civil_date`만). Firestore 계약은 [[policies/domain/firestore-data-model-contract]]. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # 데이터 모델 구현 참조: Integration Test v2
 
-> 코드 정적 확인: 2026-11-02, `53bec87`. 이 문서는 기존 v2 결정과 완료 목록을 현재 계약으로 승격하지 않는다. 2026-06-01의 Integration Test 우선 설계 원문은 [보관 문서](../../archive/superseded/2026-11-02/policies/domain/data-model-decisions.integration-test-v2.md)에 있다.
+> 코드 정적 확인: 2026-11-02, `53bec87`. 이 문서는 기존 v2 결정과 완료 목록을 현재 계약으로 승격하지 않는다. 2026-06-01의 Integration Test 우선 설계 원문은 [보관 문서](../../../2026-11-02/policies/domain/data-model-decisions.integration-test-v2.md)에 있다.
 
 ## 확인한 구현
 

@@ -3,6 +3,7 @@
 - 상태: 승인(코드만). 배포와 저장 데이터 이전은 사용자 승인 전까지 실행하지 않는다.
 - 날짜: 2026-11-15
 - 관련: fuzzy date thermo review F7, F3 (`~/fuzzy-date-thermo-review-2026-11-15.md`)
+- 현재 규칙: [[policies/domain/schedule-shift-rules]] SR-010, SR-027, SR-042, SR-064
 
 ## 맥락
 

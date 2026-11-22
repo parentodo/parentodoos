@@ -1,6 +1,8 @@
+> 보관됨 (2026-11-22): 끝난 적대 검토 기록. 지적한 결함은 현재 코드와 [[adr/0002-civil-guide-anchor-on-subscription]]으로 해소. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # Guide 이동 재현 설계 적대적 검토 (2026-11-14)
 
-- 대상: `docs/plans/design/2026-11-14-guide-shift-replay-design.md` + 현재 worktree 구현 (uncommitted).
+- 대상: `docs/archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-replay-design.md` + 현재 worktree 구현 (uncommitted).
 - 스냅샷 sha256(앞 8자): lifecycle-shift `07ca5f24`, lifecycle-dates `7d23baeb`, chain-shift `6fb95721`, ScheduleShiftService `6ac6aa48`, DataModelSchedulePolicy `83593488`, FamilyDataStoreScheduleShift `3a95c019`.
 - 재현: `/tmp/guide-shift-adv/{actual.js,suite2.js,extra.js,client.swift,order.swift}`. 서버 케이스는 실제 `functions/src` 함수를 require했다.
 - 환경: node 25.2.1, Swift 6.4.2, macOS arm64.

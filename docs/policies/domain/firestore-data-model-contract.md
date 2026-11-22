@@ -26,7 +26,7 @@ Guide에 연결되지 않은 사용자 직접 생성 Todo의 계약이다. 2026-
 
 - `guide_id`: 항상 `null`. Custom Todo는 Guide에 연결할 수 없다. `parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift`가 `guideId: nil`을 보내고, `parentodo-ios/Parentodo/Sources/Models/TodoCreateMutationValidator.swift`의 `validateCustomTodoIntent`가 `guideId != nil` 요청을 `customTodoLinkedToGuide` 오류로 거부한다.
 - `source_guide_id`, `source_guide_item_id`, `subscription_id`, `guide_version`: `null`. 번들 GuideItem에서 만든 Todo가 아니다. 레거시 `guide_item_id`는 쓰지 않는다(Rules가 거부).
-- `schedule_rule`, `anchor_ref`, `anchor_offset`: `null`. anchor 기반 재계산이 없다. 그래서 `shift_intent.kind == pinned`이고 `start`/`end`/`precision`은 저장 window와 같다.
+- `schedule_rule`, `anchor_ref`, `anchor_offset`: `null`. anchor 기반 재계산이 없다. intent 규칙은 [[policies/domain/schedule-shift-rules]] SR-070.
 - `task_type`: `null`. 미분류이므로 Track 2로 간다.
 - `due_at`: `precision == day`일 때만 값을 가질 수 있다(`dueDateNeedsSingleDay`).
 
@@ -40,7 +40,7 @@ Guide에 연결되지 않은 사용자 직접 생성 Todo의 계약이다. 2026-
 
 수정 경로:
 
-- 편집 화면의 저장은 `FamilyDataStore.updateTodoDetails`를 거쳐 `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift`의 transaction으로 제목, 메모, window, subject를 바꾼다. window를 바꾸면 `shift_intent`를 같은 window의 pinned로 다시 쓰고, `precision`이 `day`가 아니면 `due_at`을 `null`로 비운다.
+- 편집 화면의 저장은 `FamilyDataStore.updateTodoDetails`를 거쳐 `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift`의 transaction으로 제목, 메모, window, subject를 바꾼다. window를 바꿀 때의 pin·`due_at` 규칙은 SR-072.
 
 Track 라우팅:
 
@@ -48,15 +48,15 @@ Track 라우팅:
 
 일정 이동:
 
-- Custom Todo는 연동 이동(chain)과 단독 이동(solo)에 들어가지 않는다. `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift`의 `shiftWithChain`과 `shiftSolo`는 `guideId == nil`이면 빈 배열을 돌려준다.
-- 일정 이동 화면에서 Custom Todo 날짜를 바꿀 때는 `ScheduleShiftService.shiftCustomTodo`를 쓴다. window를 같은 일수만큼 옮기고 `shift_intent`를 pinned로 다시 쓴다.
-- 연동 이동 대상은 `guideId`만으로 고르지 않는다. 같은 `subscriptionId`, 같은 `subjectMemberId`, active 상태, 대상 이후 순서도 맞아야 한다. Guide Todo의 anchor 재생은 `scheduleRule`을 읽는다(`parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift`의 `ScheduleShiftService` extension).
+- 이동 대상과 방식(Custom Todo 제외 여부, 같은 일수 이동, 연쇄 후보 조건)은 [[policies/domain/schedule-shift-rules]] SR-060, SR-067, SR-070, SR-071을 따른다. iOS `shiftWithChain`·`shiftSolo`는 `guideId == nil`이면 빈 배열을 돌려주지만 서버는 받는다(C-09).
+- 일정 이동 화면에서 Custom Todo 날짜를 바꿀 때는 `ScheduleShiftService.shiftCustomTodo`를 쓴다.
+- Guide Todo의 anchor 재생은 `scheduleRule`을 읽는다(`parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift`의 `ScheduleShiftService` extension).
 
 ## Rules / Swift 검증 분리
 
 Swift/domain layer가 전체 스케줄 계산과 의료·간격 정책 판정을 계산한다. Round 5의 목표 계약에서 min-interval 판정은 write 거부 게이트가 아니라 read-time 파생 배지(satisfied/violated/unknown)용이다 (`data-model-decisions.md` §2.3 "Min-interval 검증 모델 (Round 5)").
 
-2026-08-06 Round 5 구현에서 iOS·Cloud Functions·Rules의 min-interval hard block을 제거했다. 완료 시 실제 발생일은 선택적 `occurred_on` civil date로 저장하고, iOS는 min-interval 상태를 `satisfied | violated | unknown` read-time 배지로만 투영한다. 일정 쓰기의 `stale_updated_at` 동시성 precondition 거부는 유지한다. Member 기준일 변경은 `lifecycleOperations`, `lifecycleOperationTargets`, `lifecycleMarkers`의 sealed manifest·chunk·marker 프로토콜로 재계산한다.
+2026-08-06 Round 5 구현에서 iOS·Cloud Functions·Rules의 min-interval hard block을 제거했다. min-interval 배지, `occurred_on`, `stale_updated_at` 전제 조건 규칙은 [[policies/domain/schedule-shift-rules]] SR-046, SR-047, SR-090, SR-093, SR-094를 따른다. Member 기준일 변경은 `lifecycleOperations`, `lifecycleOperationTargets`, `lifecycleMarkers`의 sealed manifest·chunk·marker 프로토콜로 재계산한다.
 
 Rules가 강제하는 항목:
 
@@ -89,7 +89,7 @@ Rules가 하지 않는 항목:
 - `purgeExpiredArchivedTodos`: 24시간마다 실행되어 `status == archived && pending_purge_at <= now`인 Todo를 batch 삭제한다.
 - `purgeExpiredTerminalOperations`: 24시간마다 실행되어 `updated_at`이 7일보다 오래된 `acknowledged`/`rejected` operation만 청크 삭제하고 `queued` operation은 보존한다.
 - `purgeExpiredDeletedFamilies`: 24시간마다 실행되어 `scheduled_hard_delete_at <= now`이고 `deleted_at`이 있는 Family를 검사한다. `active_parent_user_ids`가 남아 있으면 eligible로 판정하지 않는다. 서버는 eligible Family의 사용자 링크를 해제하고 `members`, `todos`, `guideSubscriptions`, `invites`, `operations`, `guides`, `lifecycleOperations`, `lifecycleMarkers`를 청크 단위로 삭제한다. 중첩 `lifecycleOperationTargets`의 `items`와 부모 문서도 별도로 정리한다. 지정된 대상에 잔여 문서가 없으면 Family 문서를 삭제한다. 근거: `functions/src/lifecycle.js`의 `FAMILY_HARD_DELETE_SUBCOLLECTIONS`, `functions/src/firestore-adapter.js`의 `deleteFamilySubcollectionChunk`.
-- `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고, `deleted_at` 설정 시 member hard-delete cascade, `archived_at` 설정 시 member archive cascade를 실행한다.
+- `onMemberUpdatedParentodoDev` / `onMemberUpdatedParentodoProd`: Member의 anchor 변경 시 pending Todo window를 재계산하고(SR-024: pinned 제외, 사용자 이동량 유지), `deleted_at` 설정 시 member hard-delete cascade, `archived_at` 설정 시 member archive cascade를 실행한다.
 - `onMemberDeletedParentodoDev` / `onMemberDeletedParentodoProd`: Member 문서 삭제 이벤트에서 관련 Todo archive 및 Guide subscription 삭제 cascade를 실행한다.
 - `onGuideUpdatedParentodoDev` / `onGuideUpdatedParentodoProd`: `guides/{guideId}` 문서가 업데이트될 때 `update_policy == "critical"`이고 버전이 증가한 경우, `guide_id`/`guide_version`으로 대상 구독을 찾고 서버 batch로 구독 버전과 대상 Todo window를 갱신한다.
 - `commitChainShift`: 인증된 callable 함수로 chain shift를 서버 transaction에서 처리한다. 계획 단계의 `stale_updated_at` 충돌은 `conflictTodoIds`와 함께 `failed-precondition`으로 반환하고 아무것도 쓰지 않는다. 근거: `functions/src/chain-shift.js`의 `commitChainShift`, `functions/src/lifecycle-shift.js`의 `chainShiftConflictResult`, `sortChainCandidates`, `planChainShiftCommit`.
@@ -104,8 +104,8 @@ Rules가 하지 않는 항목:
 ### commitChainShift 재시도
 
 - 성공 결과를 별도 영수증 문서로 저장하지 않는다. Todo update와 성공 응답이 전부다.
-- 같은 요청을 다시 보내면 이미 바뀐 `updated_at` 때문에 `stale_updated_at`(`failed-precondition`)으로 거부된다. 클라이언트는 이를 terminal `stale`로 분류해 queue에서 제거한다.
-- 성공 영수증이 없는 첫 실행에서 같은 ID의 durable operation이 있으면 `schema_version`, `type`, actor UID·Member, payload actor·시작 Todo·affected IDs·offset·revision map을 요청과 비교한다. 불일치는 `operation_request_mismatch`로 거부한다. 기존 durable `scheduleShift` ABI는 relative offset만 표현하므로 등록된 relative 요청을 pinned 요청으로 추정하지 않는다. 등록 없는 기존 pinned·relative callable 경로는 유지한다.
+- 재시도, `stale` 분류, durable operation 비교 규칙은 [[policies/domain/schedule-shift-rules]] SR-046, SR-100을 따른다.
+- 성공 영수증이 없는 첫 실행에서 같은 ID의 durable operation이 있으면 `schema_version`, `type`, actor UID·Member, payload actor·시작 Todo·affected IDs·offset·revision map을 요청과 비교한다(`functions/src/chain-shift.js`의 `assertChainShiftRegistration`). 불일치는 `operation_request_mismatch`로 거부한다. 기존 durable `scheduleShift` ABI는 relative offset만 표현하므로 등록된 relative 요청을 pinned 요청으로 추정하지 않는다. 등록 없는 pinned callable 경로는 아직 코드에 남아 있다(`functions/src/chain-shift.js:51`). 소유자 결정 Q-05로 pinned 연쇄 요청은 거부하도록 바뀐다(SR-065, 코드 미반영).
 - 크기 사전 검사(`functions/src/activity-size.js`)는 제거됐다. 1 MiB 상한과 `activity_size_exceeded` 오류 코드는 더 이상 발생하지 않는다.
 
 

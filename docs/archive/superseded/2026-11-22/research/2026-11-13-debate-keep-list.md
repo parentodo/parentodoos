@@ -1,3 +1,5 @@
+> 보관됨 (2026-11-22): Custom window 계산을 클라이언트로 옮기자는 제안은 채택하지 않음(서버 `resolveCustomTodoWindow` 유지, 소유자 결정 Q-01). 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # KEEP 판정 반박 검토 (2026-11-13)
 
 기준 커밋: `61157cd`. `attackkeeps` 워크트리는 `dev/build` 61157cd에서 분기했다.

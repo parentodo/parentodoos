@@ -1,9 +1,11 @@
+> 보관됨 (2026-11-22): 끝난 리뷰 기록. blocker 2건은 현재 코드와 테스트로 해소. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # Guide shift UTC mirror delta 리뷰 (2026-11-14)
 
 ## 범위
 
 - worktree `shiftfix-api`, delta `8b1d2cf3..HEAD` (커밋 `d2bf23e4`, `e58b4f04`, `a0255189`, `a3f3b72e`, `61e787f2`, `cb605258`). 코드 변경은 Swift 3개 파일과 문서다.
-- 이전 리뷰 `[[plans/design/2026-11-14-guide-shift-review]]`의 blocker 2건만 판정했다. 리뷰어는 저자가 아니다.
+- 이전 리뷰 `[[archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-review]]`의 blocker 2건만 판정했다. 리뷰어는 저자가 아니다.
 
 ## 실행한 명령과 출력
 

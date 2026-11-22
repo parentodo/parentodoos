@@ -1,7 +1,7 @@
 # Guide shift replay lane report (shiftfix-api) — 2026-11-14
 
 **DONE-VERIFIED**
-
+> 현재 규칙은 [[policies/domain/schedule-shift-rules]], anchor 규칙은 [[adr/0002-civil-guide-anchor-on-subscription]]이 대체한다. 아래 "해석 불가 anchor는 fail-closed" 문장은 더 이상 맞지 않는다(SR-022).
 - Branch: `shiftfix-api`, base `dev/build` = `d74b6e3c`.
 - Playbook: Bug fix, step 5 (stage the failing repro before the fix).
 - Principle: Attack the Premise (the adversarial run broke the pinned-bridge premise, so the bridge was narrowed to pinned-only and the fix was redone).
@@ -22,8 +22,8 @@
 
 ## 설계와 ruling
 
-- 설계 노트: [[plans/design/2026-11-14-guide-shift-replay-design]]
-- 적대 검토: [[plans/design/2026-11-14-guide-shift-adversary]]
+- 설계 노트: [[archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-replay-design]]
+- 적대 검토: [[archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-adversary]]
 - 채택: 선택지 (c) — 윈도를 `baseline + 누적 offset`의 재현 결과로 계산한다. pinned→relative만 (a)의 baseline 브리지를 쓰고, 브리지는 pinned에만 적용한다. monthPortion은 연/월 성분을 기준 월에 먼저 적용한다.
 - 적대 검토가 찾은 차단 결함(핀 브리지가 `none` intent에 적용됨)은 브리지를 `kind === "pinned"`로 좁혀 수정했다. 해석 불가 anchor는 `incomplete_guide_anchor`(서버)/`lastError`(클라이언트)로 fail-closed 처리한다.
 

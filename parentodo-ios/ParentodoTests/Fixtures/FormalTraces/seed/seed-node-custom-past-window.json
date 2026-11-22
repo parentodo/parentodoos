@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "model": "FuzzyDateScheduler",
+  "source": "seed",
+  "epoch": "2031-01-06",
+  "today": 10,
+  "todos": [
+    {
+      "id": "c1",
+      "sortOrder": 1,
+      "kind": "custom",
+      "window": {
+        "start": 12,
+        "end": 14
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    },
+    {
+      "id": "g1",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 12,
+        "end": 13
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    }
+  ],
+  "steps": [
+    {
+      "action": "ShiftSolo",
+      "target": "c1",
+      "delta": -5,
+      "mode": "relative",
+      "expect": {
+        "ok": false,
+        "error": "past_window"
+      }
+    },
+    {
+      "action": "ShiftChain",
+      "target": "c1",
+      "delta": -5,
+      "expect": {
+        "ok": false,
+        "error": "past_window"
+      }
+    },
+    {
+      "action": "ShiftSolo",
+      "target": "c1",
+      "delta": 1,
+      "mode": "relative",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "c1",
+            "sortOrder": 1,
+            "kind": "custom",
+            "window": {
+              "start": 13,
+              "end": 15
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "pinned",
+              "start": 13,
+              "end": 15
+            }
+          },
+          {
+            "id": "g1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 12,
+              "end": 13
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          }
+        ]
+      }
+    }
+  ]
+}

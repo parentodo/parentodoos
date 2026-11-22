@@ -125,6 +125,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/Models/BriefingScheduler+Descriptors.swift
   parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
+  parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
 )
 
 script_tests_digest_inputs() {
