@@ -80,6 +80,7 @@ const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (r
       "failed-precondition": [
         "todo_not_found", "target_not_pending", "target_not_in_scope", "window_end_before_today",
         "invalid_idempotency_receipt", "idempotency_request_mismatch", "operation_request_mismatch",
+        "guide_anchor_conflict",
       ],
       "not-found": ["family_not_found"],
     });
