@@ -274,6 +274,7 @@ if phases_need_emulators; then
   #
   # The render and felt suites in build/render-suites.txt are skipped while
   # their inputs match the last passing unit pass that ran them (render-skip.sh).
+  # The felt-scroll suite is off unless PARENTODO_FELT_SCROLL=1 (owner decision 2026-11-22).
   if phase_selected unit; then
     render_skip_prepare "$REPO_DIR" "$SIMULATOR_ID" "$RENDER_NO_SKIP"
     if ! run_test_pass "unit" "$XCRESULT_UNIT" YES \

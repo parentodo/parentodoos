@@ -273,6 +273,8 @@ function runLocalBuild(fixture, options = {}) {
     UI_GATE_LOG: fixture.uiGateLog,
     ...options.environment,
   };
+  // The felt scroll test is off by default; a developer's shell must not turn it on.
+  if (!("PARENTODO_FELT_SCROLL" in (options.environment ?? {}))) delete environment.PARENTODO_FELT_SCROLL;
   if (options.callerPath === undefined) {
     delete environment.XCODEBUILD_DERIVED_DATA_PATH;
   } else {
@@ -945,7 +947,17 @@ function renderFixture(t) {
   };
 }
 
+// The group tests below turn the felt scroll opt-in on so they still see its stamp
+// logic; runUnitPassFeltOff leaves the variable unset, the real default.
 async function runUnitPass(fixture, environment = {}, extraArgs = []) {
+  return runUnitPassWith(fixture, { PARENTODO_FELT_SCROLL: "1", ...environment }, extraArgs);
+}
+
+async function runUnitPassFeltOff(fixture, environment = {}, extraArgs = []) {
+  return runUnitPassWith(fixture, environment, extraArgs);
+}
+
+async function runUnitPassWith(fixture, environment, extraArgs) {
   fs.rmSync(fixture.xcodebuildLog, { force: true });
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit", ...extraArgs], environment });
   const unitCalls = xcodebuildCalls(fixture).filter((call) => call.includes("Parentodo-unit.xcresult"));
@@ -1174,6 +1186,59 @@ test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matc
   assert.match(flagged.output, /render suites run: --no-skip/);
   assertFullRun(await runUnitPass(fixture, { PARENTODO_RENDER_NO_SKIP: "1" }), "PARENTODO_RENDER_NO_SKIP=1");
   assertSkipRun(await runUnitPass(fixture), "a forced pass also stamps");
+});
+
+const feltOffLine = /felt scroll test is OFF by owner decision \(2026-11-22\); run it on purpose with PARENTODO_FELT_SCROLL=1 \(add --no-skip to force it\)/;
+
+test("the felt scroll test is off by default and the render group is unchanged", async (t) => {
+  const fixture = renderFixture(t);
+  const first = await runUnitPassFeltOff(fixture);
+  assertWideRun(first, "first run, nothing recorded, opt-in unset");
+  assert.match(first.output, feltOffLine);
+  assert.ok(fs.existsSync(fixture.stamp), "the render group was not stamped");
+  assert.equal(fs.existsSync(fixture.feltStamp), false, "an off group wrote a stamp");
+  const second = await runUnitPassFeltOff(fixture);
+  assertSkipRun(second, "unchanged render inputs");
+  assert.match(second.output, feltOffLine);
+  assert.doesNotMatch(second.output, /group felt-scroll/);
+});
+
+test("a felt edit or --no-skip does not turn the felt scroll test on", async (t) => {
+  const fixture = renderFixture(t);
+  assertWideRun(await runUnitPassFeltOff(fixture), "first run");
+  for (const file of feltFiles) {
+    fixture.write(file, `// ${file} edited\n`);
+    assertWideRun(await runUnitPassFeltOff(fixture), file);
+  }
+  const forced = await runUnitPassFeltOff(fixture, {}, ["--no-skip"]);
+  assertWideRun(forced, "--no-skip");
+  assert.match(forced.output, /render suites run: --no-skip/);
+  assertWideRun(await runUnitPassFeltOff(fixture, { PARENTODO_RENDER_NO_SKIP: "1" }), "PARENTODO_RENDER_NO_SKIP=1");
+  assert.equal(fs.existsSync(fixture.feltStamp), false);
+});
+
+test("PARENTODO_FELT_SCROLL=1 runs the felt scroll test, --no-skip forces it over a stamp; other values keep it off", async (t) => {
+  const fixture = renderFixture(t);
+  assertWideRun(await runUnitPassFeltOff(fixture), "first run");
+  const on = await runUnitPassFeltOff(fixture, { PARENTODO_FELT_SCROLL: "1" });
+  assert.equal(on.result.status, 0, on.output);
+  assert.deepEqual(on.skipped, renderGroups.render.map(skipFlag), "opt-in with no felt stamp runs only the felt test");
+  assert.doesNotMatch(on.output, feltOffLine);
+  assert.ok(fs.existsSync(fixture.feltStamp), "an opted-in pass left no felt stamp");
+  assertFullRun(await runUnitPassFeltOff(fixture, { PARENTODO_FELT_SCROLL: "1" }, ["--no-skip"]), "opt-in with --no-skip");
+  for (const value of ["0", "true", ""]) {
+    const off = await runUnitPassFeltOff(fixture, { PARENTODO_FELT_SCROLL: value });
+    assertSkipRun(off, `PARENTODO_FELT_SCROLL=${value}`);
+    assert.match(off.output, feltOffLine);
+  }
+});
+
+test("the felt scroll test is off outside a git checkout too", async (t) => {
+  const fixture = renderFixture(t);
+  fs.rmSync(path.join(fixture.root, ".git"), { recursive: true, force: true });
+  const run = await runUnitPassFeltOff(fixture);
+  assertWideRun(run, "no git checkout");
+  assert.match(run.output, feltOffLine);
 });
 
 test("a manifest suite that ParentodoTests no longer declares runs its group", async (t) => {

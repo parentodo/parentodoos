@@ -9,7 +9,7 @@
 #   ./scripts/local-build.sh --clean        # clean stale DerivedData before building
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 #   ./scripts/local-build.sh --phase ui     # only these steps: rules,functions,unit,integration,ui,app
-#   ./scripts/local-build.sh --no-skip      # run the render suites even when their inputs are unchanged
+#   ./scripts/local-build.sh --no-skip      # run the render suites even when their inputs are unchanged (felt scroll test stays off unless PARENTODO_FELT_SCROLL=1)
 
 set -euo pipefail
 
@@ -87,7 +87,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
       echo "  --phase a,b        Run only these steps: rules,functions,unit,integration,ui,app"
       echo "  --no-skip          Run the render suites although their inputs match the last pass"
-      echo "                     (same as PARENTODO_RENDER_NO_SKIP=1)"
+      echo "                     (same as PARENTODO_RENDER_NO_SKIP=1). The felt scroll test is OFF by"
+      echo "                     owner decision (2026-11-22); PARENTODO_FELT_SCROLL=1 turns it on"
       echo "  PARENTODO_SIMULATOR_ID  Caller-owned simulator UDID for tests and app launch"
       echo "  -h, --help         Show this help"
       exit 0
