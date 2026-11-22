@@ -15,13 +15,11 @@
 
 ### 도메인·데이터
 
-- [[policies/domain/data-model-decisions.integration-test-v2]] — 코드에서 확인한 데이터 계약과 미확인 범위
-- [[policies/domain/data-model-round5-review-summary]] — 간격·이동·복구의 현재 구현 참조
-- [[policies/domain/data-model-round5-user-scenarios]] — 사용자 시나리오의 구현 범위와 제한
+- [[policies/domain/schedule-shift-rules]] — 일정 window·이동·연쇄·intent·완료·today·anchor·선택·시간대·오프라인 배출 규칙의 단일 기준
 - [[policies/domain/firestore-data-model-contract]] — Firestore Rules/Indexes/Seed/Cloud Functions 계약
 - [[policies/domain/guide-authoring]] — Guide JSON 작성 규약
 - [[policies/domain/family-invite-flow]] — 가족 초대 플로우
-- [[policies/domain/fuzzy-date-algorithm]] — 기간·정밀도·Guide 기준일과 사용자 이동 계산
+- [[policies/domain/fuzzy-date-algorithm]] — 기간·정밀도 계산의 구현 참조(규칙은 schedule-shift-rules)
 - [[policies/domain/two-track-reminder-strategy]] — 네 브리핑 범위와 알림 현행 동작·구현 공백
 - [[policies/domain/promoted-individual-reminders]] — 자동 승격 Todo의 개별 예약 기본값과 구현 한계
 
@@ -76,7 +74,6 @@
 - [[plans/design/figma-app-validation-plan]] — Figma ↔ 앱 자동 검증 구현 계획
 - [[plans/design/onboarding-ui-improvement-plan]] — 온보딩 UI 진단과 단계별 개선 계획
 - [[plans/localization/i18n-figma-handoff-and-qa]] — i18n Figma 핸드오프·QA 계획
-- [[plans/testing/review-integration-test-scenarios]] — Phase 1 통합 테스트 실행 계획
 - [[plans/testing/fuzzy-date-verification]] — fuzzy 승격 연결·달력 경계 검증 계획과 실행 상태
 - [[plans/testing/partial-user-flow-coverage-handoff-2026-11-14]] — 중요 사용자 흐름 8개의 현재 테스트 공백과 후속 작업·완료 기준
 

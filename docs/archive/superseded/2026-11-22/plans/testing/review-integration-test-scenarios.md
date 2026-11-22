@@ -1,6 +1,8 @@
+> 보관됨 (2026-11-22): 일정 규칙 카탈로그와 [[figma-sync/decisions/D-22-remove-activity-tab]](Activity 제거)로 대체. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 > **문서 분류: 구현 계획**
 > **상태**: Phase 1 통합 테스트 실행 계획
-> 아래 시나리오와 체크 표시는 검증 목표다. 구현 완료나 실행 통과의 증거가 아니다. 각 시나리오의 구현 경로와 실행 결과는 별도 확인이 필요하다. [이전 원문](../../archive/superseded/2026-11-02/plans/testing/review-integration-test-scenarios.md)을 보존한다.
+> 아래 시나리오와 체크 표시는 검증 목표다. 구현 완료나 실행 통과의 증거가 아니다. 각 시나리오의 구현 경로와 실행 결과는 별도 확인이 필요하다. [이전 원문](../../../2026-11-02/plans/testing/review-integration-test-scenarios.md)을 보존한다.
 
 # ParenTodo Integration Test Scenarios
 

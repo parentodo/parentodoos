@@ -1,6 +1,6 @@
 # 보관 원문의 링크 지도
 
-원문 바이트를 보존하면서 원래 위치에서 해석한 상대 링크를 안내한다. 코드 블록의 예시 링크도 포함될 수 있다. 현행 대상이 있어도 과거의 주장을 현재 계약으로 승인하는 것은 아니다. 외부 주소는 조회하지 않았다.
+원문 바이트를 보존하면서 원래 위치에서 해석한 상대 링크와, 대상 문서가 옮겨진 wikilink를 안내한다. 코드 블록의 예시 링크도 포함될 수 있다. 현행 대상이 있어도 과거의 주장을 현재 계약으로 승인하는 것은 아니다. 외부 주소는 조회하지 않았다.
 
 ## `policies/architecture/software-architecture.md`
 
@@ -21,10 +21,22 @@
 
 ## `policies/domain/data-model-decisions.integration-test-v2.md`
 
-[보관 원문](policies/domain/data-model-decisions.integration-test-v2.md) · [현행 설명](../../../policies/domain/data-model-decisions.integration-test-v2.md)
+[보관 원문](policies/domain/data-model-decisions.integration-test-v2.md) · [2026-11-22 보관본](../2026-11-22/policies/domain/data-model-decisions.integration-test-v2.md)
 
-- `../../plans/testing/review-integration-test-scenarios.md` → [원래 경로의 대상](../../../plans/testing/review-integration-test-scenarios.md)
+- `../../plans/testing/review-integration-test-scenarios.md` → [2026-11-22 보관본](../2026-11-22/plans/testing/review-integration-test-scenarios.md)
 - `../../data-model-decisions.md` → [원래 경로의 대상](../../../data-model-decisions.md)
+
+## `policies/domain/data-model-round5-review-summary.md`
+
+[보관 원문](policies/domain/data-model-round5-review-summary.md) · [2026-11-22 보관본](../2026-11-22/policies/domain/data-model-round5-review-summary.md)
+
+- `[[policies/domain/data-model-round5-user-scenarios]]` → [2026-11-22 보관본](../2026-11-22/policies/domain/data-model-round5-user-scenarios.md)
+
+## `policies/domain/data-model-round5-user-scenarios.md`
+
+[보관 원문](policies/domain/data-model-round5-user-scenarios.md) · [2026-11-22 보관본](../2026-11-22/policies/domain/data-model-round5-user-scenarios.md)
+
+- `[[policies/domain/data-model-round5-review-summary]]` → [2026-11-22 보관본](../2026-11-22/policies/domain/data-model-round5-review-summary.md)
 
 ## `policies/domain/guide-authoring.md`
 
