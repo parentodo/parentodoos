@@ -2,7 +2,7 @@
 # sync = the last commit at which the model was re-run and found true to these files.
 # When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
 # then move the sync line to the new commit.
-sync d15f6f4
+sync 5421f22
 parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift
 parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift
 parentodo-ios/Parentodo/Sources/Models/ScheduleRule.swift

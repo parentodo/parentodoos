@@ -197,11 +197,6 @@ function planChainShiftCommit({
     return !expected || !actual || expected.getTime() !== actual.getTime();
   }).map((todo) => todo.id);
   if (stale.length) return chainShiftConflictResult(stale);
-  // A zero solo relative shift is no change, as in Swift's shiftSolo: no window move and no relativeOffset(0).
-  if (mode === "soloRelative" && chainIntent.kind === "relativeOffset"
-    && Object.values(addShiftOffsets({}, chainIntent.offset)).every((value) => value === 0)) {
-    return { ok: true, todoUpdates: [] };
-  }
 
   const updates = authoritative.map((todo) => {
     const currentStart = dateFromWindowStart(todo);
