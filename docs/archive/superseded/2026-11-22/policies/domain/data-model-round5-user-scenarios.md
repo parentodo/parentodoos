@@ -1,6 +1,8 @@
+> 보관됨 (2026-11-22): 일정 규칙 카탈로그(간격 배지·기한 지남·연쇄 intent)로 대체. 현재 기준: [[policies/domain/schedule-shift-rules]]
+
 # Round 5 사용자 시나리오의 구현 참조
 
-> 코드 정적 확인: 2026-11-02, `53bec87`. 2026-07-18에 작성한 사용자 시나리오와 당시 의도는 [보관 문서](../../archive/superseded/2026-11-02/policies/domain/data-model-round5-user-scenarios.md)에 있다. 예전 시나리오는 현재 UX 보장이 아니다.
+> 코드 정적 확인: 2026-11-02, `53bec87`. 2026-07-18에 작성한 사용자 시나리오와 당시 의도는 [보관 문서](../../../2026-11-02/policies/domain/data-model-round5-user-scenarios.md)에 있다. 예전 시나리오는 현재 UX 보장이 아니다.
 
 ## 확인한 범위
 
@@ -11,4 +13,4 @@
 
 ## 확인하지 않은 사항
 
-실제 화면의 배지 노출 범위, 모든 저장 경로의 간격 검증, 동기화와 저장 성공은 실행하지 않았다. `FirestoreSyncRecoveryPolicy`의 2초 지연 네트워크 활성화 시도는 저장 또는 전송 성공을 보장하지 않는다. 인증, Rules 거부와 네트워크 오류도 별도 확인이 필요하다. 이 문서는 의료 안전성을 보장하지 않는다. 평가기 상세는 [[policies/domain/data-model-round5-review-summary]]를 참조한다.
+실제 화면의 배지 노출 범위, 모든 저장 경로의 간격 검증, 동기화와 저장 성공은 실행하지 않았다. `FirestoreSyncRecoveryPolicy`의 2초 지연 네트워크 활성화 시도는 저장 또는 전송 성공을 보장하지 않는다. 인증, Rules 거부와 네트워크 오류도 별도 확인이 필요하다. 이 문서는 의료 안전성을 보장하지 않는다. 평가기 상세는 [[archive/superseded/2026-11-22/policies/domain/data-model-round5-review-summary]]를 참조한다.
