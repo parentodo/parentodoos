@@ -69,8 +69,9 @@
             "status": "pending",
             "occurredOn": null,
             "intent": {
-              "kind": "relativeOffset",
-              "days": 1
+              "kind": "pinned",
+              "start": 13,
+              "end": 15
             }
           },
           {
