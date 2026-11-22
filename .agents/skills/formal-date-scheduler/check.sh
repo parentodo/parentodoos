@@ -27,18 +27,21 @@ if [[ -z "${TLA2TOOLS:-}" ]]; then
   done
   TLA2TOOLS="${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}"
 fi
-# Java: $JAVA, else java on PATH, else the Homebrew openjdk@17 path this script used first.
+# Java: $JAVA, else java on PATH, else the Homebrew openjdk@17 path this script used first. A candidate counts only
+# when "java -version" runs: macOS ships a /usr/bin/java stub that exits non-zero when no JDK is installed.
 if [[ -z "${JAVA:-}" ]]; then
-  JAVA="$(command -v java || true)"
-  JAVA="${JAVA:-/opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java}"
+  for candidate in "$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java; do
+    if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" -version >/dev/null 2>&1; then JAVA="$candidate"; break; fi
+  done
 fi
+JAVA="${JAVA:-}"
 
 if [[ ! -f "$TLA2TOOLS" ]]; then
   echo "ERROR: tla2tools.jar not found at $TLA2TOOLS" >&2
   exit 2
 fi
-if [[ ! -x "$JAVA" ]]; then
-  echo "ERROR: Java not found at $JAVA" >&2
+if [[ -z "$JAVA" || ! -x "$JAVA" ]] || ! "$JAVA" -version >/dev/null 2>&1; then
+  echo "ERROR: no working Java (set JAVA); tried ${JAVA:-java on PATH and the Homebrew openjdk@17 path}" >&2
   exit 2
 fi
 
