@@ -291,4 +291,13 @@ extension FamilyDataStore {
     func dismissGuideUpgradeNotice() {
         guideUpgradeNotice = nil
     }
+
+    /// The Setting screen's switch for one Home time category calls this.
+    func setHomeCategory(_ category: TimeCategory, visible: Bool) {
+        if visible {
+            hiddenHomeCategories.remove(category)
+        } else {
+            hiddenHomeCategories.insert(category)
+        }
+    }
 }
