@@ -2,6 +2,7 @@
 # One command for a fresh clone: make setup (this script, no flags needed).
 #   make setup              check the tools, arm the git hooks, warm the slow caches (architecture checker, functions npm ci), print "setup OK" or what is left
 #   make setup INSTALL=1    the same, and first run "brew install" for each missing brew tool (--install)
+#   make setup FULL_GATE=1  also require Java 17+ and tla2tools.jar, which the full merge gate's formal model check needs (--full-gate)
 #   scripts/setup.sh --no-warm   skip the cache warm-up (the first commit and push then build them)
 # Safe to run again: a second run changes nothing and prints one line.
 # It never uses sudo and never asks for a password. Xcode and Homebrew itself are not installed by it: it prints the
@@ -14,11 +15,13 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 install=""
 warm=1
+full_gate=""
 for arg in "$@"; do
   case "$arg" in
     --install) install=1 ;;
     --no-warm) warm="" ;;
-    *) echo "usage: scripts/setup.sh [--install] [--no-warm]" >&2; exit 2 ;;
+    --full-gate) full_gate=1 ;;
+    *) echo "usage: scripts/setup.sh [--install] [--no-warm] [--full-gate]" >&2; exit 2 ;;
   esac
 done
 cd "$root"
@@ -88,6 +91,60 @@ if [ -z "$xcode_dir" ] || [ ! -d "$xcode_dir" ] || [ "${xcode_dir%/CommandLineTo
   missing+=(xcode)
 fi
 
+# Formal model tools: only the full merge gate needs them (scripts/verify/check-formal-model.js --gate, diff-risk.js
+# GATES.full), so they are required only with --full-gate. The lookup is the one in
+# .agents/skills/formal-date-scheduler/check.sh: $JAVA alone when set, else java on PATH, else the Homebrew openjdk@17
+# path, taking the first that runs "java -version"; $TLA2TOOLS when set, else ~/.local/share/tla/tla2tools.jar, else
+# the TLA+ Toolbox copy.
+find_java() { # sets formal_java and java_major
+  local candidates candidate
+  if [ -n "${JAVA:-}" ]; then
+    candidates=("$JAVA")
+  else
+    candidates=("$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java)
+  fi
+  formal_java=""
+  for candidate in "${candidates[@]}"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ] && "$candidate" -version >/dev/null 2>&1; then formal_java="$candidate"; break; fi
+  done
+  # "1.8.0_292" is Java 8; "17.0.17" and "21" are 17 and 21.
+  java_major="$( { [ -n "$formal_java" ] && "$formal_java" -version 2>&1; } | sed -n 's/.* version "\([^"]*\)".*/\1/p' | head -n 1)"
+  java_major="${java_major#1.}"
+  java_major="${java_major%%[!0-9]*}"
+}
+find_java
+if [ -n "${TLA2TOOLS:-}" ]; then
+  formal_jar="$TLA2TOOLS"
+else
+  formal_jar="$HOME/.local/share/tla/tla2tools.jar"
+  [ -f "$formal_jar" ] || [ ! -f "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar" ] || formal_jar="/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"
+fi
+java_fix='brew install openjdk@17, then add export JAVA="$(brew --prefix openjdk@17)/bin/java" to ~/.zprofile (that formula does not put java on PATH) and open a new terminal; with Homebrew, make setup FULL_GATE=1 INSTALL=1 runs the brew install'
+if [ -n "$full_gate" ] && { [ -z "$formal_java" ] || [ "${java_major:-0}" -lt 17 ]; } && [ -n "$install" ] && [ -n "$have_brew" ]; then
+  note "brew install openjdk@17 (the full merge gate's formal model check)"
+  brew install openjdk@17 >&2 || true
+  find_java
+fi
+formal_left=()
+formal_names=()
+if [ -z "$formal_java" ] || [ "${java_major:-0}" -lt 17 ]; then formal_names+=("Java 17 or later"); fi
+[ -f "$formal_jar" ] || formal_names+=("tla2tools.jar")
+if [ -z "$formal_java" ]; then
+  formal_left+=("no working Java 17 or later (tried ${JAVA:-java on PATH and the Homebrew openjdk@17 path}), which the full merge gate's formal model check needs. Fix: $java_fix")
+elif [ "${java_major:-0}" -lt 17 ]; then
+  formal_left+=("$formal_java is Java ${java_major:-of an unknown version}, older than the Java 17 the full merge gate's formal model check needs. Fix: $java_fix")
+fi
+if [ ! -f "$formal_jar" ]; then
+  formal_left+=("tla2tools.jar is not at $formal_jar, and the full merge gate's formal model check needs it. Fix: mkdir -p ~/.local/share/tla, then download tla2tools.jar 2.19 from https://github.com/tlaplus/tlaplus/releases to ~/.local/share/tla/tla2tools.jar${TLA2TOOLS:+, or set TLA2TOOLS to the path of that file}")
+fi
+if [ ${#formal_left[@]} -gt 0 ]; then
+  if [ -n "$full_gate" ]; then
+    for item in "${formal_left[@]}"; do leave "$item"; done
+  else
+    note "the formal model tools are missing ($(IFS=,; printf '%s' "${formal_names[*]}" | sed 's/,/, /g')). Only a Mac that runs the full merge gate needs them; on that Mac run: make setup FULL_GATE=1"
+  fi
+fi
+
 # --- 2. git hooks ---------------------------------------------------------------------------------------------
 if ! out="$("$root/scripts/install-git-hooks.sh" --ensure 2>&1)"; then
   leave "the git hooks could not be armed (${out##*Fix: }). Fix: run scripts/install-git-hooks.sh and read its error"
@@ -118,6 +175,6 @@ fi
 if [ ${#left[@]} -eq 0 ]; then
   echo "setup OK"
 else
-  printf 'setup NOT DONE, %s thing(s) left (listed above). Fix each, then run: make setup\n' "${#left[@]}"
+  printf 'setup NOT DONE, %s thing(s) left (listed above). Fix each, then run: make setup%s\n' "${#left[@]}" "${full_gate:+ FULL_GATE=1}"
   exit 1
 fi
