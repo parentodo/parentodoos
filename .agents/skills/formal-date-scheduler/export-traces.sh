@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Exports TLC-generated formal traces in the shared contract shape (version 1) to the folder
+#   parentodo-ios/ParentodoTests/Fixtures/FormalTraces/tlc/
+# one file per trace, named tlc- plus the first 16 hex digits of its sha256.
+# The Swift and Node replay tests read them and drive the real shift, complete and revert code with each step.
+#   .agents/skills/formal-date-scheduler/export-traces.sh [out-dir]
+#
+# How: TLC -simulate over TraceExport.cfg with a fixed seed, one worker and a fixed behaviour count. Every core
+# invariant is checked on every simulated state. At depth MaxSteps the ExportTrace operator prints each state's
+# trace as one JSON line; TLC evaluates it on every successor of the last state, so lines that share the first
+# MaxSteps-1 steps form a group and the line with the smallest sha256 is kept. The output is the same bytes on every
+# run with the same tla2tools.jar (pinned below; another jar prints a warning and may pick other behaviours).
+# Exit codes: 0 traces written, 1 TLC or the trace checks failed, 2 toolchain missing.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
+OUT="${1:-${REPO_ROOT}/parentodo-ios/ParentodoTests/Fixtures/FormalTraces/tlc}"
+SPEC="${SCRIPT_DIR}/FuzzyDateScheduler.tla"
+CFG="${SCRIPT_DIR}/TraceExport.cfg"
+SEED=20310106
+BEHAVIOURS=300
+MIN_TRACES=200
+PINNED_JAR_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88 # tla2tools.jar 2.19 (08 Aug 2024)
+
+if [[ -z "${TLA2TOOLS:-}" ]]; then
+  for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
+    if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
+  done
+fi
+if [[ -z "${JAVA:-}" ]]; then JAVA="$(command -v java || true)"; fi
+NODE="${NODE:-$(command -v node || true)}"
+[[ -n "${TLA2TOOLS:-}" && -f "$TLA2TOOLS" ]] || { echo "ERROR: tla2tools.jar not found (set TLA2TOOLS)" >&2; exit 2; }
+[[ -n "$JAVA" && -x "$JAVA" ]] || { echo "ERROR: java not found (set JAVA)" >&2; exit 2; }
+[[ -n "$NODE" && -x "$NODE" ]] || { echo "ERROR: node not found (set NODE)" >&2; exit 2; }
+jar_sha="$(shasum -a 256 "$TLA2TOOLS" | cut -d' ' -f1)"
+if [[ "$jar_sha" != "$PINNED_JAR_SHA256" ]]; then
+  echo "WARNING: $TLA2TOOLS is not the pinned tla2tools.jar 2.19; the exported behaviours may differ" >&2
+fi
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/fds-export.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+set +e
+"$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
+  -simulate "num=${BEHAVIOURS}" -depth 10 -seed "$SEED" -workers 1 \
+  -config "$CFG" -metadir "${work}/meta" "$SPEC" > "${work}/tlc.log" 2>&1
+code=$?
+set -e
+if [[ $code -ne 0 ]] || grep -q '^Error:' "${work}/tlc.log"; then
+  echo "ERROR: TLC exited $code; log follows" >&2
+  grep -v '^"{' "${work}/tlc.log" | tail -60 >&2
+  exit 1
+fi
+
+mkdir -p "$OUT"
+"$NODE" - "${work}/tlc.log" "$OUT" "$MIN_TRACES" <<'NODE'
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const [logPath, outDir, minTraces] = process.argv.slice(2);
+const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const groups = new Map();
+for (const line of fs.readFileSync(logPath, "utf8").split("\n")) {
+  if (!line.startsWith('"{')) continue;
+  const text = JSON.stringify(JSON.parse(JSON.parse(line)));
+  const trace = JSON.parse(text);
+  const prefix = JSON.stringify({ ...trace, steps: trace.steps.slice(0, -1) });
+  const best = groups.get(prefix);
+  if (!best || sha(text) < sha(best)) groups.set(prefix, text);
+}
+const ACTIONS = new Set(["Complete", "Revert", "ShiftSolo", "ShiftChain"]);
+const files = new Map();
+let refused = 0;
+for (const text of groups.values()) {
+  const trace = JSON.parse(text);
+  if (trace.version !== 1 || trace.source !== "tlc" || trace.epoch !== "2031-01-06" || !trace.steps.length) {
+    throw new Error("trace header out of contract: " + text.slice(0, 200));
+  }
+  for (const step of trace.steps) {
+    if (!ACTIONS.has(step.action)) throw new Error("action out of contract: " + step.action);
+    if (step.expect.ok === false) {
+      if (step.expect.error !== "past_window") throw new Error("refusal without past_window");
+      refused += 1;
+    } else if (!Array.isArray(step.expect.todos) || step.expect.todos.length !== trace.todos.length) {
+      throw new Error("accepted step without the full todo state");
+    }
+  }
+  files.set("tlc-" + sha(text).slice(0, 16) + ".json", text + "\n");
+}
+if (files.size < Number(minTraces)) throw new Error("only " + files.size + " distinct traces, need " + minTraces);
+if (refused === 0) throw new Error("no refused (ok:false) step in the export");
+for (const name of fs.readdirSync(outDir)) {
+  if (/^tlc-.*\.json$/.test(name)) fs.unlinkSync(path.join(outDir, name));
+}
+for (const name of [...files.keys()].sort()) fs.writeFileSync(path.join(outDir, name), files.get(name));
+console.log("EXPORT: " + files.size + " traces, " + refused + " refused steps -> " + outDir);
+NODE
