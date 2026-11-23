@@ -761,6 +761,7 @@
     "upgrade.resumeAfterShift": 0,
     "upgrade.interrupted": 0,
     "upgrade.resume": 0,
+    "upgrade.resumeSuperseded": 0,
     "upgrade.resumeTargetMissing": 0,
     "upgrade.resumeReaddsPurged": 0,
     "upgrade.racing.complete": 0,
