@@ -14,6 +14,8 @@ The design is lane design-msync-v2 (2026-11-23), kept outside the repo. The mode
 ```bash
 .agents/skills/formal-sync-scheduler/check.sh [out-dir]             # every decided, liveness and codetoday run; exit 0 all passed
 .agents/skills/formal-sync-scheduler/mutations.sh [out-dir]        # every mutant caught by its invariant; exit 0
+.agents/skills/formal-sync-scheduler/export-sync-graph.sh [out-dir] [scenario...]   # write the landed state graphs
+.agents/skills/formal-sync-scheduler/check-sync-graph-current.sh    # exit 0 when the committed graphs match a fresh export
 ```
 
 Exit 2 means the toolchain is missing: Java, or `tla2tools.jar` with sha256 `936a2620...e88` (TLC 2.19, set `TLA2TOOLS` to use another path). Both scripts use `-workers 4 -Xmx6g` (`TLC_WORKERS`, `TLC_XMX` override). Measured on the 8-core 16 GB Mac (Java 21), 2026-11-23: `check.sh` 41 runs in about 630 s, `mutations.sh` 18 mutants in 40 s. Another session's TLC run shared the machine at times, which can triple a run's time (MissedShiftFaults took 732 s once and 223 s alone).
@@ -93,6 +95,26 @@ Each decided cfg checks all of these:
 - Properties: **I5 OpStateMonotoneStep** and **N2 NoApplyAfterFailureReport**.
 
 `mutations.txt` holds 18 mutants, at least one for each of these and for N1, each run on the cfg it names. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
+
+## State graph export
+
+The Node and Swift replays (design plan steps 8 and 10, not written yet) will run every edge of the model's state graph against the real code. `export-sync-graph.sh` writes those graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph/<scenario>/`, one per `landed/<scenario>.cfg`.
+
+- **Landed cfgs.** `landed/<scenario>.cfg` sets `FIX` to the fixes in the code at this commit, so the replay compares the code with a model of the same code. No fix has landed: every landed cfg has `FIX = {}`. Its other constants must equal `<scenario>-codetoday.cfg`, or the export stops. A fix step adds its switch to `FIX` in the landed cfgs, extends `ShiftWire` or `StatusWire` in `SyncGraph.tla` when the switch changes a reply (`SyncGraph.tla` assumes `FIX = {}` until then), and re-exports.
+- **SyncGraph.tla** uses SyncScheduler unchanged. `GraphNext` is `Next` with each step printed: TLC prints the source state once, then each edge as its step, the server's wire reply and the variables the step changed. `VIEW View` leaves out the seven ghosts. No guard reads a ghost and no printed text reads one, so the edges do not depend on which state of a view TLC keeps. TLC runs with one worker, because an edge line belongs to the source line before it. No invariant is checked, so the codetoday violations do not cut the graph short.
+- **export-sync-graph.js** checks that every state was explored, is reachable, and has exactly one edge for each action instance that the model's guards enable there (`enabledActions` mirrors them, including the loss and ack-fault choices). It also checks that one step from one state has one outcome, and that a refused or offline `Send` changes only its slot and the loss counter. It then writes `graph.json` (constants, counts, sha256 of each table), `states.txt.deflate` (canonical JSON, one state per line), `edges.txt.deflate` (`src|step|outcome|dst`) and `witness.txt.deflate` (per state: depth, parent, step of its shortest path from the initial state; ties go to the smallest parent, then step). Each table is sorted by code unit. `scripts/tools/export-sync-graph.test.js` tests it on a hand-made 5-state graph.
+- **Outcome** of a `Send` edge is the server's reply, lost or not: `200 ok <id>,<start>,<status>,<rev> ...` or `<HTTP> <callable status> <message>` for a shift (commitChainShift through callableError), `txn ok|stale|permission` for a status op (the client transaction), `network` when the device is offline.
+
+Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker. The whole export took 540 s alone and 849 s while another TLC run shared the machine. Two exports gave the same bytes.
+
+| Scenario | States | Edges | Depth | TLC s | Fixture bytes |
+|---|---|---|---|---|---|
+| ShiftOnly | 7,716 | 25,346 | 27 | 5 | 224,674 |
+| ToggleOnly | 251,075 | 707,519 | 61 | 107 | 6,551,007 |
+| ScopeChange | 76,217 | 314,248 | 25 | 42 | 2,936,664 |
+| MissedShift | 153,501 | 706,756 | 26 | 100 | 5,990,258 |
+
+With no VIEW, TLC finds the state counts of SyncScheduler itself (9,947 for ShiftOnly, 76,809 for ScopeChange), and the converter writes the same tables. That shows GraphNext is Next and that leaving out the ghosts loses no edge. TwoParents has no graph: its codetoday space is over 49.2M states.
 
 ## Model notes
 
