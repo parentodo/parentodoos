@@ -1,53 +1,111 @@
 ---
 name: formal-anchor-replay
-description: "Formally model anchor replay, recalculation and reactivation of Guide Todos (member birth edits, the recalculation op, restore and revert, create re-resolve) with TLA+. Skeleton stage: actions and cfgs only, no invariants yet."
+description: "Formally model anchor replay, recalculation and reactivation of Guide Todos (member birth edits, the recalculation op, restore and revert, create re-resolve) with TLA+, against a clean-room AnchorTable from the calendar oracle. Invariants A1-A12, 37 mutants."
 ---
 
-# Formal Anchor Replay (skeleton)
+# Formal Anchor Replay
 
-Status 2026-11-23: build plan step 5 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). `AnchorReplay.tla` has the state, the actions and the five cfgs. It has **no invariant**, so it proves nothing yet. No real code runs on any edge yet: no export, no Node replay, no Swift replay. The numbers below are the state space to plan invariants (step 7) and the graph export (step 10) against.
+Status 2026-11-23: build plan steps 6 and 7 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). The model has the invariants A1-A12 of design section 4 and a mutant for each check. No real code runs on any edge yet: no graph export, no Node replay, no Swift replay (steps 10-13). codetoday.cfg fails, as it must until the fixes S1-S5 land; step 8 lists its findings.
 
 ## Files
 
-- `AnchorReplay.tla`: the model. It extends `ShiftCore.tla` (chain order and scope, shared with FuzzyDateScheduler), which lives in `.agents/skills/formal-date-scheduler/`. `check.sh` passes that folder to TLC with `-DTLA-Library`.
-- `shift.cfg`, `recalc.cfg`, `shapes.cfg`, `codetoday.cfg`, `liveness.cfg`: the five passes of design section 5. `codetoday.cfg` is `recalc.cfg` with every fix flag FALSE.
-- `check.sh [out-dir] [cfg ...]`: runs the cfgs and writes `summary.md` (distinct, generated, depth, seconds). Exit 0: every cfg finished its whole state space without an evaluation error. Exit 1: a cfg failed. Exit 2: toolchain missing.
-- `coverage.txt`: for now only the two recalculation files the op phases come from. Step 15 widens it to design section 8.3.
+- `AnchorReplay.tla`: the model. It extends `ShiftCore.tla` (chain order and scope, shared with FuzzyDateScheduler, in `.agents/skills/formal-date-scheduler/`) and `AnchorTable.tla`.
+- `AnchorTable.tla`: GENERATED. `Table(anchor, rule, [m, d])` for the 5 anchor/rule pairs of the model over months -6..6 and days -200..200 (26,065 rows). Do not edit it by hand.
+- `gen-anchor-table.py`: writes `AnchorTable.tla` from the calendar oracle (folder tools/calendar-oracle in the scripts folder of branch `formal/calendar-oracle`; it is not on this branch). It imports the oracle's `guide_rules.guide_baseline` and `rules.anchored_window` and does no date arithmetic of its own. `--check` exits 1 when the committed table differs from the oracle.
+- `shift.cfg`, `recalc.cfg`, `shapes.cfg`, `liveness.cfg`: the four decided cfgs (fix flags TRUE). Each must pass.
+- `codetoday.cfg`: `recalc.cfg` with every fix flag FALSE, the code as it is. It must fail.
+- `check.sh [out-dir] [cfg ...]`: runs the cfgs (default: all five) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and codetoday.cfg is VIOLATED (XFAIL). A clean pass of codetoday.cfg fails the script: then every fix has landed and the cfg must become a must-pass.
+- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 37 mutants. Each copies the folder, applies its from/to pairs to an action, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script.
+- `coverage.txt`: for now only the two recalculation files. Step 15 widens it.
 
-## What the skeleton models
-
-Calendar: day 0 = 2031-01-01. Day numbers cover 2030-01-01..2032-12-31, all with the non-leap month table. A month shift clamps once (DC-CLAMP). The action formulas are operational and copied from the code: `resolveWindow`, the `.nextTime` target, `addCalendarComponents` and `shiftInclusiveEnd` (functions/src/lifecycle-dates.js), the intents, pinned bridge, replay gate and today floor of `planChainShiftCommit` (functions/src/lifecycle-shift.js), and the op phases of functions/src/anchor-recalculation.js and functions/src/anchor-recalculation-writes.js. A TLC probe checked them against dates computed by hand. Example: R2 from 2031-01-20 resolves to 03-01..03-31, and 01-31 + 1 month is 02-28.
-
-Todos t1 (s1, R1), t2 (s1, R2), t3 (s2, R3, school anchor 2031-03-01). Member m1 owns all three. Actions: ShiftSolo (relative, pinned), ShiftChain, EditBirth, EditBirthInterrupted, WriteTimestampOnly, WriteAnchorsRow, BackfillCivil, ArchiveMember, RestoreMember, SubscribeStale, RecalcGenerate, RecalcSeal, RecalcApplyFinalize, Complete, Revert, ArchiveTodo, RestoreTodo, Reanchor. Fix flags: SuccessorOnSupersede (AR-07), RecalcOnRestore (AR-08), ReanchorOnReactivate (AR-09), ReanchorOnCreate (AR-10), ConflictScopeAll (AR-11).
-
-### Where the skeleton differs from design section 3 (step 7 decides whether each stays)
-
-- No `cache` variable. SubscribeStale takes the device's cached civil date as a parameter (B1 or B2). This models a second device with a stale cache. A single cache would always equal the member, because EditBirth writes both.
-- `reanchorDue` is `due` in `{none, reactivate, create}`, not a BOOLEAN, so Reanchor knows which fix flag applies (AR-09 or AR-10).
-- An op is `[id, phase, fp, manifest]` with no `done` set: effect and finalizer are one step (RecalcApplyFinalize).
-- A Todo carries `byCascade`. RestoreMember restores only the Todos that the member cascade archived. A Todo archived on its own stays archived.
-- The day range reaches into 2030. A -1 month shift of a February window, and the `.nextTime` search that looks one month back, need it before the floor refuses the shift.
-- ConflictScopeAll has no effect yet. Every Todo here has a schedule rule, so the rule-based-only Node check refuses the same steps. F7 needs a Todo without `schedule_rule` (step 7).
-- `onGrid` is set from the operational `Resolve` until the AnchorTable lands (step 6).
-- `liveness.cfg` uses `FairSpec` with no PROPERTY yet. Without ghosts and a step bound, shifts are bounded too (`MaxShifts = 2`, `MaxMemberWrites = 2`). Otherwise offsets grow without end.
-
-## State counts (measured 2026-11-23 on the M4, tla2tools 2.19, 10 workers, at 4cd3da47 plus this folder)
-
-| cfg | distinct | generated | depth | seconds |
-|-----|----------|-----------|-------|---------|
-| shift.cfg | 926,876 | 3,543,891 | 5 | 60 |
-| recalc.cfg | 5,663,824 | 18,774,075 | 7 | 313 |
-| shapes.cfg | 82,807 | 253,507 | 6 | 4 |
-| codetoday.cfg | 5,403,855 | 18,380,587 | 7 | 241 |
-| liveness.cfg | 20,760,352 | 166,659,442 | 28 | 977 |
-
-The JVM is native arm64 (`os.arch = aarch64`; the "x86_64" in TLC's banner is TLC's own label). shift.cfg took 43 s, 60 s and 105 s in three runs. The M4 had a 15-minute load average near 17 during these runs, so the seconds are noisy upper bounds. The cause of the spread was not measured.
-
-recalc.cfg and codetoday.cfg are over the 3-minute line of design section 5, so its cuts apply in step 7, in order: (1) a TLC VIEW without pre, preMember, preOps, last and steps; (2) EditBirthInterrupted only in a small cfg; (3) MaxSteps 5 for recalc.cfg. Action coverage (TLC `-coverage` on a copy with named disjuncts, MaxSteps 4): in recalc.cfg and codetoday.cfg each of the 18 actions makes new states. In shapes.cfg, Reanchor never fires: no action in that cfg queues a trigger (no Revert, RestoreTodo, RestoreMember or SubscribeStale). Step 7 must add one of them, or remove Reanchor from that cfg. liveness.cfg takes 16 minutes before any temporal property. If A12 makes it much slower, use the design's fallback: drop it, and let A5 carry F1 and N1.
-
-## How to Run
+## How to run
 
 ```bash
-.agents/skills/formal-anchor-replay/check.sh                      # all five cfgs, about 27 minutes
+.agents/skills/formal-anchor-replay/check.sh                      # five cfgs, about 9 minutes on the M4
 .agents/skills/formal-anchor-replay/check.sh /tmp/ar shift.cfg    # one cfg
+.agents/skills/formal-anchor-replay/mutations.sh                  # 37 mutants, about 6 minutes
+# Regenerate the table (needs a checkout of formal/calendar-oracle):
+git worktree add /tmp/oracle origin/formal/calendar-oracle
+python3 -I .agents/skills/formal-anchor-replay/gen-anchor-table.py --oracle /tmp/oracle/scripts/tools/calendar-oracle
 ```
+
+## The Table and the goldens (step 6)
+
+The Table comes from the calendar oracle (clean room, design-calendar v2), not from the lane-local fallback. The oracle gives every Guide row the model needs. The header of `AnchorTable.tla` names the oracle commit (22827811).
+
+Two ASSUMEs run at parse time:
+
+- `ActionMatchesTable`: the action formula `Resolve` equals the Table on every row inside 2030-2031. A wrong transcription stops TLC before the first state.
+- `Goldens`: 12 rows written by hand as civil dates, for the owner to read (anchors B1 2031-01-20, B2 2031-02-03, school 2031-03-01):
+  - G-1 B1, R1 (30 days after, 7 days): 02-19..02-25
+  - G-2 B2, R1: 03-05..03-11
+  - G-3 B1, R2 (1 month after, aligned to the 31st, 1 month): 03-01..03-31. February has no 31st, so the target goes to 03-01.
+  - G-4 B2, R2: 03-31..04-29
+  - G-5 school, R3 (14 days after, 10 days): 03-15..03-24
+  - G-6 B2, R2, -1 month: 02-28..03-27 (February clamp)
+  - G-7 B2, R2, +1 month: 04-30..05-29
+  - G-8 B2, R2, +1 month +1 month = one +2 month offset: 05-31..06-29, not 05-30 (no drift)
+  - G-9 B2, R2, +1 month then -1 month: back to 03-31..04-29
+  - G-10 B1, R2, -1 day: 02-28..03-27. This is the oracle lane's reading of G36 for a day move, not the owner's words. The code writes 02-28..03-30.
+  - G-11 B1, R1, +1 month: 03-19..03-25 (7 days kept)
+  - G-12 B1, R1, +37 days (a pinned-bridge offset): 03-28..04-03
+
+**The model's `Resolve` follows the contract, not the code, for the window end.** Owner decision G36 (SR-023): the end is the rule's duration from the shifted start. The code's `resolveWindow` moves the offset-zero end by the offset. They differ only for a month duration (R2): 34 of the 205 rows with |m| + |d| <= 4. The oracle's Node ledger already pins the code value (calendar-oracle-known.json in the functions test folder, CR-022/CR-043, on branch `formal/calendar-oracle`). codetoday.cfg does not carry this difference: no fix flag models it.
+
+## What the model checks (step 7)
+
+The invariants read the Table, the pre-state and the step record, never an action helper. `ContractAnchor` is written apart from the action's `Anchor`, `InvScope` uses ShiftCore's `KeyLess` (not `ChainScopeOf`), and `ContractShift` gives the contract window and intent of a shift from the Table. Step checks are action properties `[][P]_vars`.
+
+| # | Check | Kind | Rules |
+|---|-------|------|-------|
+| A1 | AnchorFromCivilOnly | action | AR-01 |
+| A2 | NonAnchorWritesKeepSchedule | action | AR-02 |
+| A3 | ReplayGate | action | AR-03, AR-13 |
+| A4 | BridgeOffset (every intent a shift writes; scope outside unchanged) | action | AR-04, Q-07c |
+| A5 | QuiescentAnchorConsistency (+ SubscriptionAnchorFollowsCivil in every state) | state | AR-05..AR-10 |
+| A5b | CompletionAgrees | action | AR-05 |
+| A6 | RecalcKeepsUserOffset | action | AR-05, AR-09 |
+| A7 | GateExact | action | AR-07, AR-08 |
+| A8 | ConflictFreezes | action | AR-11 |
+| A9 | NoPastWindowAfterShift, RefusalOnlyWhenPastOrConflict | action | AR-12, Q-02 |
+| A10 | OnGridWritesEarned | action | guards A5 |
+| A11 | DoneRestoreKeepsWindow | action | Q-07a |
+| A12 | EventuallyConsistent (liveness.cfg) | temporal | AR-07..AR-10 |
+| - | WindowWellFormed, StatusWriteKeepsSchedule, RefusedStepKeepsState, ShiftKeepsStatus | inherited | - |
+
+PendingHasNoOccurrence is not inherited: this model has no occurred_on.
+
+## State counts and time (2026-11-23, M4, tla2tools 2.19, 4 workers)
+
+| cfg | result | distinct | generated | depth | seconds |
+|-----|--------|----------|-----------|-------|---------|
+| shift.cfg | PASS | 204,173 | 997,072 | 5 | 133 |
+| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 234 |
+| shapes.cfg | PASS | 55,220 | 183,198 | 6 | 7 |
+| liveness.cfg | PASS | 23,138 | 76,573 | 11 | 181 |
+| codetoday.cfg | XFAIL | first violation at depth 3 | | | 2 |
+
+The load average of the M4 was 19-23 during this run (other lanes; one simulator app used about 950% CPU for a period). The same skeleton shapes.cfg took 4 s on 2026-11-23 morning and 212 s under the peak load, so the seconds are upper bounds. recalc.cfg took 80 s in a mutant run at a lower load.
+
+Cut applied (design section 5, cut 1): `VIEW StateView` drops the step record `last`, and the ghosts `pre`, `preMember` and `preOps` are gone because the step checks are action properties. No action reads `last`, so the VIEW loses no behaviour. TLC checks action properties on every transition, also into a state it has already seen: mutant 29 proves it (its bad transition always enters a state that the pinned-mode refusal reached first, and it is caught). recalc.cfg went from 5,663,824 to 1,658,630 distinct states. Cuts 2 and 3 were not applied: they cut what recalc.cfg checks.
+
+Over 3 minutes: recalc.cfg (234 s) and liveness.cfg (181 s) in this run, at a high load. Both are kept complete.
+
+## Where the model differs from design section 3, and why
+
+- No `cache` variable. SubscribeStale takes the device's cached civil date as a parameter.
+- `due` in {none, reactivate, create}, not a BOOLEAN, so Reanchor knows which fix flag applies.
+- An op has no `done` set: effect and finalizer are one step.
+- `byCascade` per Todo: RestoreMember restores only the Todos the member cascade archived.
+- `hasRule` per Todo and the scenario `conflictNoRule` (t3 pinned, no schedule_rule, in the conflict subscription) in shift.cfg. This makes F7 reachable (mutant 25).
+- Scenario `past`: today = 2031-03-01 and t2's end one day off its replay. This kills "the gate compares the end" (mutant 5) and "the floor checks the stored window" (F5, mutant 27).
+- shapes.cfg has Complete and Revert, so Reanchor fires there.
+- liveness.cfg bounds the client writes too (`MaxClientWrites = 2`: shifts, status writes, creates). Without a bound, a Complete/Revert loop forever keeps A12 from holding.
+- `onGrid` starts from the Table, not from `Resolve`.
+
+## Open questions and limits
+
+- **A5 is checked only while the member is live (scope cut).** Counterexample (recalc.cfg, depth 5): archive the member, restore one Todo alone, then edit the birth date of the archived member. AR-08 starts no op for a terminal member, so that pending Todo keeps the B1 window until the member is restored. Then AR-08's op moves it: with RecalcOnRestore off, A5 fails on exactly this path (checked). A decision is open: either the app never restores a Todo of an archived member, or the edit on a terminal member also re-resolves its pending Todos.
+- **The N1 fix paths do not reach quiescence inside MaxSteps 6.** Archive, edit, restore, seal, apply and up to three Reanchor steps need 7-8 steps. CompletionAgrees (A5b) checks those paths at the apply step. liveness.cfg with `MaxMemberWrites = 3` (archive, edit, restore) passed once: 210,876 distinct states, 3,059 s. The committed cfg keeps 2.
+- **Table rectangle.** The pinned bridge writes day offsets of 150 and more in shapes.cfg. A lookup outside the rectangle is a TLC domain error; a row outside 2030-2031 is NoRow and fails with an Assert. Neither passes silently.
+- codetoday.cfg stops at its first violation, and with 4 workers that can be a different check in each run (GateExact or QuiescentAnchorConsistency so far). Step 8 must run each finding on its own.
