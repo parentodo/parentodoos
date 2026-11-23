@@ -84,16 +84,22 @@ extension HomeView {
 
     func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
         content.rootDialog(
-            store.guideUpgradeNotice.map(HomeDialog.guideUpdate), owner: "home.guide-update", isActive: isActive
+            guideNoticeDialog, owner: "home.guide-update", isActive: isActive
         ) { dialog in
             dialog.modal(dismiss: { dismiss(dialog) }, confirm: {})
         }
+    }
+
+    private var guideNoticeDialog: HomeDialog? {
+        if let notice = store.guideUpgradeNotice { return .guideUpdate(notice) }
+        return store.guideEndedNotice.map { .guideItemsEnded($0.message) }
     }
 
     private var lifecycleDialog: HomeDialog? {
         if let message = lifecycleViewModel.errorMessage { return .lifecycleError(message) }
         if lifecycleViewModel.isPermanentDeleteConfirmationPresented { return .permanentDelete }
         if lifecycleViewModel.isArchiveConfirmationPresented { return .archive }
+        if let revertIntervalPrompt { return .revertIntervalViolation(revertIntervalPrompt) }
         return nil
     }
 
@@ -103,6 +109,8 @@ extension HomeView {
         case .permanentDelete: lifecycleViewModel.cancelPermanentDeleteConfirmation()
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
         case .guideUpdate: store.dismissGuideUpgradeNotice()
+        case .guideItemsEnded: store.dismissGuideEndedNotice()
+        case .revertIntervalViolation: revertIntervalPrompt = nil
         }
     }
 
@@ -115,7 +123,12 @@ extension HomeView {
             case .archive:
                 expandedTodoId = nil
                 lifecycleViewModel.confirmArchive(store: store)
-            case .lifecycleError, .guideUpdate:
+            case let .revertIntervalViolation(prompt):
+                if store.todos.first(where: { $0.id == prompt.todoId })?.status == .done {
+                    store.toggleTodo(prompt.todoId)
+                }
+                revertIntervalPrompt = nil
+            case .lifecycleError, .guideUpdate, .guideItemsEnded:
                 break
             }
         }
@@ -123,12 +136,16 @@ extension HomeView {
 }
 
 /// The Home dialogs, in the order a system alert showed their title, message and buttons.
-/// `dismiss` is the cancel or acknowledge button; `confirm` is the archive or delete button.
+/// `dismiss` is the cancel or acknowledge button; `confirm` is the archive, delete or undo button.
 enum HomeDialog: Equatable {
     case lifecycleError(String)
     case permanentDelete
     case archive
     case guideUpdate(String)
+    /// S-6: a Guide add created no Todo because every item had already ended.
+    case guideItemsEnded(String)
+    /// SR-097: undoing a completion would leave the Todo inside its minimum interval.
+    case revertIntervalViolation(RevertIntervalPrompt)
 
     @MainActor
     func modal(
@@ -144,12 +161,16 @@ enum HomeDialog: Equatable {
         case .permanentDelete: AppStrings.home("home.alert.permanent_delete.title", defaultValue: "Permanent Delete")
         case .archive: AppStrings.home("home.alert.archive.title", defaultValue: "Archive Todo")
         case .guideUpdate: AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
+        case .guideItemsEnded:
+            AppStrings.home("home.alert.guide_items_ended.title", defaultValue: "No Todos Added")
+        case .revertIntervalViolation:
+            AppStrings.home("home.alert.revert_interval.title", defaultValue: "Undo Completion")
         }
     }
 
     private var message: String? {
         switch self {
-        case let .lifecycleError(message), let .guideUpdate(message):
+        case let .lifecycleError(message), let .guideUpdate(message), let .guideItemsEnded(message):
             message.isEmpty ? nil : message
         case .permanentDelete:
             AppStrings.home(
@@ -161,6 +182,8 @@ enum HomeDialog: Equatable {
                 "home.alert.archive.message",
                 defaultValue: "Archived todos leave this list. You can restore them from the archive."
             )
+        case let .revertIntervalViolation(prompt):
+            prompt.message
         }
     }
 
@@ -176,6 +199,8 @@ enum HomeDialog: Equatable {
             return [Self.action(.primary, confirmTitle, id: "home-dialog-lifecycle-error-confirm", dismiss)]
         case .guideUpdate:
             return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-update-confirm", dismiss)]
+        case .guideItemsEnded:
+            return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-items-ended-confirm", dismiss)]
         case .permanentDelete:
             return [
                 Self.action(.cancel, cancelTitle, id: "home-dialog-permanent-delete-cancel", dismiss),
@@ -196,6 +221,16 @@ enum HomeDialog: Equatable {
                     confirm
                 )
             ]
+        case .revertIntervalViolation:
+            return [
+                Self.action(.cancel, cancelTitle, id: "home-dialog-revert-interval-cancel", dismiss),
+                Self.action(
+                    .primary,
+                    AppStrings.home("home.alert.revert_interval.confirm", defaultValue: "Undo"),
+                    id: "home-dialog-revert-interval-confirm",
+                    confirm
+                )
+            ]
         }
     }
 
@@ -203,5 +238,25 @@ enum HomeDialog: Equatable {
         _ role: DSActionRole, _ title: String, id: String, _ perform: @escaping @MainActor () -> Void
     ) -> DSRoleAction {
         DSRoleAction(role, DSAction(title, accessibilityIdentifier: id, perform: perform))
+    }
+}
+
+/// SR-097: the revert confirmation names the previous Todo, the reverted Todo and the interval,
+/// as docs/data-model-decisions.md ("Done → Pending revert") asks, and the badge the Todo gets.
+struct RevertIntervalPrompt: Equatable {
+    let todoId: String
+    let todoTitle: String
+    let previousTitle: String
+    let interval: String
+
+    var message: String {
+        String(
+            format: AppStrings.home(
+                "home.alert.revert_interval.message",
+                defaultValue: "“%2$@” must be at least %3$@ after “%1$@”, so undoing breaks the interval. "
+                    + "Continue? “%2$@” will show the “Interval conflict” badge."
+            ),
+            previousTitle, todoTitle, interval
+        )
     }
 }
