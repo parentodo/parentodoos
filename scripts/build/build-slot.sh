@@ -7,10 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/sim-pool.sh"
+source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/../dev/emulator-ports.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
 LOCK_TIMEOUT_SECONDS=30
+# run waits this long for a simulator another live lane leases (acquire and run --no-wait refuse at once).
+WAIT_SECONDS="${BUILD_SLOT_WAIT_SECONDS:-3600}"
+WAIT_POLL_SECONDS="${BUILD_SLOT_WAIT_POLL_SECONDS:-15}"
 PORT_BASES=("${EMU_PORT_BASES[@]}")
 OFFSET_MIN=$EMU_OFFSET_MIN
 OFFSET_MAX=$EMU_OFFSET_MAX
@@ -29,10 +33,14 @@ usage: build-slot.sh <command> [options]  (--help)
   acquire [--simulator UDID] [--slots N] [--json]   lease the lowest free slot
       (--slots, else $PARENTODO_BUILD_SLOTS, else 2) and print the four variables.
 
-  run [--keep-derived-data] [--ui] -- <command> [args...]   lease, export the four
-      variables, run the command, release; --keep-derived-data keeps DerivedData.
+  run [--keep-derived-data] [--ui] [--no-wait] -- <command> [args...]   lease, export
+      the four variables, run the command, release; --keep-derived-data keeps DerivedData.
+      A simulator another live lane leases is waited for ($BUILD_SLOT_WAIT_SECONDS,
+      default 3600 s, polled every $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing
+      who holds it; --no-wait refuses at once (exit 2). A dead lane's lease is reclaimed.
       --ui first waits for a machine UI-run slot (ui-test-max-concurrent) holding
       nothing, then leases an iPhone 12 unless PARENTODO_SIMULATOR_ID names one.
+      On the M4 every lease is the iPhone Duo; another simulator is refused (exit 2).
 
   release [--slot N] [--keep-derived-data]   free this shell's slot, keep its
       simulator booted, delete its DerivedData unless --keep-derived-data.
@@ -159,6 +167,15 @@ slot_field_list() {
   printf '%s' "$out"
 }
 
+# The slot number whose live lease holds simulator $2, or nothing.
+simulator_holder() {
+  local max="$1" n
+  for ((n = 1; n <= max; n++)); do
+    slot_is_live "$n" || continue
+    [ "$(slot_field "$n" simulator)" != "$2" ] || { printf '%s' "$n"; return 0; }
+  done
+}
+
 port_listening() {
   local pids
   pids="$(lsof -nP -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null || true)"
@@ -214,7 +231,7 @@ write_slot() {
 }
 
 cmd_acquire() {
-  local simulator="" slots_arg="" json=false max n offset sim derived claimed
+  local simulator="" slots_arg="" json=false wait=false max n offset sim derived claimed busy began holder who
   while [ $# -gt 0 ]; do
     case "$1" in
       --simulator)
@@ -231,6 +248,10 @@ cmd_acquire() {
         json=true
         shift
         ;;
+      --wait)
+        wait=true
+        shift
+        ;;
       *)
         usage_error "unknown acquire option: $1"
         ;;
@@ -239,13 +260,38 @@ cmd_acquire() {
   [ -z "$simulator" ] || valid_udid "$simulator" ||
     usage_error "--simulator is not a simulator UDID: $simulator"
   max="$(resolve_max_slots "$slots_arg")" || usage_error "--slots must be a positive integer"
-  check_disk || exit 3
-  acquire_lock || exit 2
-
-  reclaim_dead_slots "$max"
-  if [ -n "$simulator" ] && slot_field_list "$max" simulator | grep -qx "$simulator"; then
-    echo "build-slot: simulator $simulator is already leased" >&2; exit 2
+  if machine_is_m4; then
+    BUILD_SLOT_DEVICE_TYPE=iPhone-Duo
+    [ -z "$simulator" ] || simulator="$(m4_simulator build-slot "$simulator")" || exit 2
   fi
+  # A live xcodebuild on the named simulator with no slot of its own is a lane that skipped build-slot.
+  if [ -n "$simulator" ] && [ -z "$(simulator_holder "$max" "$simulator")" ]; then
+    busy="$(simulator_xcodebuild_pid "$simulator")"
+    if [ -n "$busy" ]; then
+      echo "build-slot: simulator $simulator is in use by xcodebuild pid $busy, which holds no build slot. Fix: wait for that run to end, then run the same command again (every build and test goes through build-slot.sh run)" >&2
+      exit 2
+    fi
+  fi
+  check_disk || exit 3
+  began=$SECONDS
+  while :; do
+    acquire_lock || exit 2
+    reclaim_dead_slots "$max"
+    holder=""
+    [ -z "$simulator" ] || holder="$(simulator_holder "$max" "$simulator")"
+    [ -n "$holder" ] || break
+    who="slot $holder (pid $(slot_field "$holder" owner), repo $(slot_field "$holder" repo))"
+    if [ "$wait" = false ]; then
+      echo "build-slot: simulator $simulator is already leased by $who" >&2; exit 2
+    fi
+    if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
+      echo "build-slot: gave up after $((SECONDS - began))s waiting for simulator $simulator, leased by $who. Fix: run the same command again when that lane ends, or raise BUILD_SLOT_WAIT_SECONDS" >&2
+      exit 2
+    fi
+    echo "build-slot: simulator $simulator is leased by $who; waiting for simulator, $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
+    release_lock
+    sleep "$WAIT_POLL_SECONDS"
+  done
   n="$(lowest_free_slot "$max")" || {
     echo "build-slot: no free build slot, all $max are leased" >&2
     exit 2
@@ -257,7 +303,7 @@ cmd_acquire() {
   }
   sim="${simulator:-$(choose_simulator "$(slot_field_list "$max" simulator)" || true)}"
   if [ -z "$sim" ]; then
-    echo "build-slot: no free iPhone simulator available" >&2
+    echo "build-slot: no free iPhone simulator available$(! machine_is_m4 || printf ' (this Mac is the M4: only the iPhone Duo is leased, and another lane or a live xcodebuild holds it)')" >&2
     exit 2
   fi
 
@@ -453,11 +499,12 @@ run_release() {
 }
 
 cmd_run() {
-  local lease keep=false sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
+  local lease keep=false wait=--wait sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
   while :; do
     case "${1:-}" in
       --keep-derived-data) keep=true; shift ;;
       --ui) UI_RUN=true; shift ;;
+      --no-wait) wait=""; shift ;;
       *) break ;;
     esac
   done
@@ -469,7 +516,7 @@ cmd_run() {
     ui_run_enter "build-slot run --ui" || exit $?
     export BUILD_SLOT_DEVICE_TYPE="iPhone-12"
   fi
-  lease="$(cmd_acquire ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
+  lease="$(cmd_acquire $wait ${sim:+--simulator} ${sim:+"$sim"})" || exit $?
   eval "$lease"
   export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET
   export PARENTODO_SIMULATOR_ID="${sim:-$PARENTODO_SIMULATOR_ID}" XCODEBUILD_DERIVED_DATA_PATH="${derived:-$XCODEBUILD_DERIVED_DATA_PATH}"
