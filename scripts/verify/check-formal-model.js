@@ -16,12 +16,47 @@ const { spawnSync } = require("node:child_process");
 const { REPO_ROOT, git } = require("./lib/repo-files");
 const { parseCoverage } = require("./check-formal-sync");
 
+const crypto = require("node:crypto");
+const os = require("node:os");
+
 const SKILL = ".agents/skills/formal-date-scheduler";
 const TRACES = "parentodo-ios/ParentodoTests/Fixtures/FormalTraces/";
 const CURRENT = SKILL + "/check-traces-current.sh";
 const CHECK = SKILL + "/check.sh";
-const TOOLS_FIX =
-  'install what the error names: Java 17 or later (brew install openjdk@17, then export JAVA="$(brew --prefix openjdk@17)/bin/java", because that formula does not put java on PATH), tla2tools.jar 2.19 (https://github.com/tlaplus/tlaplus/releases) at ~/.local/share/tla/tla2tools.jar, or node (brew install node); or set JAVA, TLA2TOOLS or NODE to them; make setup FULL_GATE=1 lists what is missing; then run the same command again';
+const EXPORT = SKILL + "/export-traces.sh";
+// The release whose bytes are PINNED_JAR_SHA256 in export-traces.sh (a test keeps the two together). scripts/setup.sh names it too.
+const JAR_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
+const HOME_JAR = "~/.local/share/tla/tla2tools.jar";
+const TOOLBOX_JAR = "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar";
+const AGAIN = "then run the same command again (make setup FULL_GATE=1 checks Java and the jar)";
+const JAVA_FIX = `install Java 17 or later: brew install openjdk@17, then export JAVA="$(brew --prefix openjdk@17)/bin/java" (that formula does not put java on PATH), or set JAVA to any JDK 17 or later; ${AGAIN}`;
+const NODE_FIX = `install node (brew install node) or set NODE to it; ${AGAIN}`;
+
+const pinnedSha = (root) => (/^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.existsSync(path.join(root, EXPORT)) ? fs.readFileSync(path.join(root, EXPORT), "utf8") : "") || [])[1] || null;
+
+// The lookup of check.sh and check-traces-current.sh: $TLA2TOOLS, else ~/.local/share/tla, else the Toolbox copy.
+// A TLA2TOOLS set to a missing file is left to the skill scripts, which name it.
+function findJar(env) {
+  if (env.TLA2TOOLS) return env.TLA2TOOLS;
+  return [path.join(env.HOME || os.homedir(), ".local/share/tla/tla2tools.jar"), TOOLBOX_JAR].find((f) => fs.existsSync(f)) || null;
+}
+
+// A TLA2TOOLS that is set wins over ~/.local/share/tla, so the fix must clear it or point it at the new file.
+function jarFix(root, env) {
+  const sha = pinnedSha(root) || "PINNED_JAR_SHA256 in " + EXPORT;
+  const unset = env.TLA2TOOLS
+    ? `then unset TLA2TOOLS (it points at ${env.TLA2TOOLS}, which is found first), in your shell profile too if it is set there, or export TLA2TOOLS="$HOME/.local/share/tla/tla2tools.jar", `
+    : "";
+  return `the pinned tla2tools.jar is TLC 2.19 from GitHub release v1.7.4, not the latest release: mkdir -p ~/.local/share/tla && curl -fL -o ${HOME_JAR} ${JAR_URL} && shasum -a 256 ${HOME_JAR} (it must print ${sha}), ${unset}${AGAIN}`;
+}
+
+// The skill scripts print one ERROR line; each kind gets the fix for that tool alone.
+const TOOL_ERRORS = [
+  [/is not the pinned/, (root, env) => `The jar it found is the wrong build, not a missing one. Fix: ${jarFix(root, env)}`],
+  [/tla2tools\.jar/, (root, env) => `Fix: ${jarFix(root, env)}`],
+  [/\bjava\b/i, () => `Fix: ${JAVA_FIX}`],
+  [/\bnode\b/i, () => `Fix: ${NODE_FIX}`],
+];
 
 // Files the change touches, or null when there is no parent to compare with (every file counts).
 function changedFiles(mode, root) {
@@ -45,9 +80,10 @@ function triggers(files, covered) {
   return files.filter((f) => set.has(f) || f.startsWith(SKILL + "/") || f.startsWith(TRACES));
 }
 
-function toolsMissing(id, script, output) {
-  const said = output.split("\n").find((l) => /ERROR/.test(l)) || "the toolchain is missing";
-  return `${id}: ${script} could not run (${said.trim()}), so nothing was verified, at ${script}:1. Fix: ${TOOLS_FIX}.`;
+function toolsMissing(id, script, output, root, env) {
+  const said = (output.split("\n").find((l) => /ERROR/.test(l)) || "the toolchain is missing").trim();
+  const [, fix] = TOOL_ERRORS.find(([re]) => re.test(said)) || [null, (r, e) => `Fix: ${JAVA_FIX.split(";")[0]}; ${jarFix(r, e)}; or ${NODE_FIX}`];
+  return `${id}: ${script} could not run (${said}), so nothing was verified, at ${script}:1. ${fix(root, env)}.`;
 }
 
 const run = (root, rel, args, env) => {
@@ -74,7 +110,7 @@ function runCurrent(root, env, why) {
   }
   const { status, output } = run(root, CURRENT, [], env);
   if (status === 0) return { problems: [], note: `FORMAL_TRACES: the TLC traces match the model (${why})` };
-  if (status === 2) return { problems: [toolsMissing("FORMAL_TRACES", CURRENT, output)] };
+  if (status === 2) return { problems: [toolsMissing("FORMAL_TRACES", CURRENT, output, root, env)] };
   if (status === 1) {
     return {
       problems: [
@@ -87,10 +123,9 @@ function runCurrent(root, env, why) {
 }
 
 // The result line for the gate log, read from check.sh's report.md.
-function resultLine(report, status, seconds) {
+function resultLine(report, verdict, seconds) {
   const passes = (/^- Passes: (.*)$/m.exec(report) || [])[1] || "no report";
   const states = [...report.matchAll(/^- Distinct states found: (\d+)/gm)].map((m) => m[1]);
-  const verdict = status === 0 ? "PASS" : status === 1 ? "FAIL" : "BLOCKED";
   return `FORMAL_MODEL: ${verdict}, ${passes}, distinct states ${states.join(" / ") || "?"}, ${seconds} s`;
 }
 
@@ -98,18 +133,39 @@ function checkModel(root, env = process.env, outDir) {
   if (!fs.existsSync(path.join(root, CHECK))) {
     return { problems: [`FORMAL_MODEL: this tree has no ${CHECK}, so the schedule shift model cannot be checked at ${CHECK}:1. Fix: restore it with git checkout dev/build -- ${SKILL}.`] };
   }
-  const out = outDir || fs.mkdtempSync(path.join(require("node:os").tmpdir(), "formal-model-"));
+  // check.sh only tests that the jar exists. Another TLC build may check other behaviours, so the pin is checked here.
+  const pin = pinnedSha(root);
+  if (!pin) return { problems: [`FORMAL_MODEL: ${EXPORT} has no PINNED_JAR_SHA256, so the tla2tools.jar cannot be checked at ${EXPORT}:1. Fix: restore it with git checkout dev/build -- ${EXPORT}.`] };
+  const jar = findJar(env);
+  if (jar && fs.existsSync(jar)) {
+    const have = crypto.createHash("sha256").update(fs.readFileSync(jar)).digest("hex");
+    if (have !== pin) {
+      return { problems: [`FORMAL_MODEL: ${jar} is not the pinned tla2tools.jar (sha256 ${have}, pinned ${pin}), so TLC was not run and nothing was verified, at ${EXPORT}:1. Fix: ${jarFix(root, env)}.`] };
+    }
+  }
+  const out = outDir || fs.mkdtempSync(path.join(os.tmpdir(), "formal-model-"));
   const started = Date.now();
   const { status, output } = run(root, CHECK, [out], env);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   const reportPath = path.join(out, "report.md");
   const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "";
-  const line = resultLine(report, status, seconds);
+  // check.sh exits 1 whenever a pass lacks "No error has been found": a JVM that never started or a parse error too.
+  const violated = status === 1 && /Error: Invariant .* is violated/.test(report + output);
+  const line = resultLine(report, status === 0 ? "PASS" : violated ? "FAIL" : "BLOCKED", seconds);
   if (status === 0) {
     if (!outDir) fs.rmSync(out, { recursive: true, force: true });
     return { problems: [], note: line };
   }
-  if (status === 2) return { problems: [line, toolsMissing("FORMAL_MODEL", CHECK, output)] };
+  if (status === 2) return { problems: [line, toolsMissing("FORMAL_MODEL", CHECK, output, root, env)] };
+  if (status === 1 && !violated) {
+    return {
+      problems: [
+        tail(output, 30),
+        line,
+        `FORMAL_MODEL: TLC did not finish (not an invariant violation), so nothing was verified (logs ${out}/core/tlc.log and ${out}/selection/tlc.log) at ${CHECK}:1. Fix: read the log tail above. "Could not find or load main class tlc2.TLC" or "invalid or corrupt jarfile" means a broken tla2tools.jar: ${jarFix(root, env)}. A parse error means a broken model file: git checkout dev/build -- ${SKILL}. "OutOfMemoryError" or a killed JVM means too little free memory: close other apps and run bash ${CHECK} again.`,
+      ],
+    };
+  }
   if (status === 1) {
     return {
       problems: [
@@ -145,4 +201,4 @@ function main(argv, root = REPO_ROOT, env = process.env) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { main, changedFiles, triggers, checkTraces, checkModel, checkGate, resultLine, SKILL, TRACES, CURRENT, CHECK };
+module.exports = { main, changedFiles, triggers, checkTraces, checkModel, checkGate, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };
