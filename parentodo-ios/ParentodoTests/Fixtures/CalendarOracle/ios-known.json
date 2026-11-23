@@ -6282,7 +6282,7 @@
   {
    "id": "preview:stored-path",
    "family": "preview",
-   "cr": "CR-022, CR-051 (SR-023, SR-051; LC-C4)",
+   "cr": "CR-022 (SR-023, SR-051; LC-C4)",
    "fix": "CS5 preview per mode (step 11e)",
    "why": "the sheet previews the stored window moved by the stepper offset (Presentation.swift shiftedStartDate / shiftedEndDate, SR-042 on the stored window) while the soloRelative write replays the anchor (SR-023) or bridges a pin from the baseline (SR-051) (F-5)",
    "today": {
