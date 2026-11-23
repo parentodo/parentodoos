@@ -9,6 +9,7 @@
 # when they differ) with a VIEW that keeps one state per edge, and every core invariant is checked on each. ExportEdge
 # prints each edge as one line; export-state-graph.js drops duplicates, checks that every state holds an edge for every
 # action the model enables there, and writes both tables sorted, so the same model gives the same tables.
+# TLC_WORKERS caps the TLC workers (default auto); the tables do not depend on it (duplicates dropped, then sorted).
 # Exit codes: 0 fixtures written, 1 TLC or the export checks failed, 2 toolchain missing or not the pinned jar.
 set -euo pipefail
 
@@ -51,8 +52,9 @@ fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/fds-graph.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+mkdir -p "${work}/tmp"
 set +e
-"$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC -workers auto \
+"$JAVA" -XX:+UseParallelGC -Djava.io.tmpdir="${work}/tmp" -cp "$TLA2TOOLS" tlc2.TLC -workers "${TLC_WORKERS:-auto}" \
   -config "$CFG" -metadir "${work}/meta" "$SPEC" > "${work}/tlc.log" 2>&1
 code=$?
 set -e
