@@ -15,6 +15,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 MODE="${1:-}"
+# shellcheck source=../../../scripts/build/lib/m4-simulator.sh
+source "${REPO_ROOT}/scripts/build/lib/m4-simulator.sh"
 
 # Each mutant is four lines: name, file, anchor, replacement. The anchor must occur exactly once.
 NODE_MUTANTS=(
@@ -84,6 +86,7 @@ case "$MODE" in
     ;;
   swift)
     [[ -n "${DESTINATION:-}" && -n "${DERIVED_DATA:-}" ]] || { echo "usage: DESTINATION=... DERIVED_DATA=... $0 swift" >&2; exit 2; }
+    m4_destination "formal state-graph mutants" "$DESTINATION" "set DESTINATION to the iPhone Duo id"
     for ((i = 0; i < ${#SWIFT_MUTANTS[@]}; i += 4)); do
       name="${SWIFT_MUTANTS[i]}" file="${SWIFT_MUTANTS[i + 1]}" anchor="${SWIFT_MUTANTS[i + 2]}" replacement="${SWIFT_MUTANTS[i + 3]}"
       trap 'git -C "$REPO_ROOT" checkout -- "$file"' EXIT
