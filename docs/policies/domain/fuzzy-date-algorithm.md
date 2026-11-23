@@ -25,7 +25,7 @@ Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 
 3. 서버는 활성 Parent와 대상 Member를 검증하고 window를 계산한 뒤, 행위자·대상·window·만료 시각을 묶은 영수증을 쓴다. 이 새 경로에서 resolver는 Todo 문서를 직접 쓰지 않는다.
 4. 클라이언트 트랜잭션은 영수증과 일치하는 window로 Todo 문서를 Rules 아래에서 생성한다. 영수증이 없거나 만료되면 서버 재계산을 요청한다.
 
-현재 클라이언트가 `selection` 없이 큐에 남은 예전 Custom Todo 생성 작업을 배출하면 `resolveCustomTodoWindow`는 `invalid_selection`으로 거부한다(`functions/test/custom-todos.test.js`). 이 오류는 재시도하지 않으므로 작업은 거부 상태가 되고 홈 오류 알림으로 보고되며, Todo는 만들어지지 않는다. 이런 작업은 `selection` 도입 이전(2026-11-06 이전)의 `dev/build` TestFlight 빌드에서만 생길 수 있다. 서버가 window를 소유한다는 계약을 지키기 위해 클라이언트 window로 selection을 추정하지 않는다.
+현재 클라이언트가 `selection` 없이 큐에 남은 예전 Custom Todo 생성 작업을 배출하면 `resolveCustomTodoWindow`는 `invalid_selection`으로 거부한다(`functions/test/custom-todos.test.js`). 이 오류는 재시도하지 않으므로 작업은 거부 상태가 되고 홈 오류 알림으로 보고되며, Todo는 만들어지지 않는다. 이런 작업은 `selection` 도입 이전(2026-11-06 이전)의 `dev/build` TestFlight 빌드에서만 생길 수 있다. 서버가 window를 소유한다는 계약을 지키기 위해 클라이언트 window로 selection을 추정하지 않는다. 예외로, 늦게 배출된 This Week·Next Week 생성은 selection 없이 고른 주의 window(`week`, 7일)와 today를 보내고, 서버는 그 주가 끝나지 않았으면 pinned window로 받는다(SR-073, Q-08).
 
 `selection` 형식, 선택별 기간, 검증 규칙(`invalid_today`, `invalid_first_weekday`, `invalid_selection_window`, `dueAt`)은 [[policies/domain/schedule-shift-rules]] SR-030, SR-033, SR-034를 따른다.
 

@@ -99,7 +99,7 @@ extension TodoRepository {
         switch lifecycleError {
         case .network: return .network
         case .server: return .server
-        case .unauthenticated, .invalidRequest, .activityTooLarge, .stale, .schema,
+        case .unauthenticated, .invalidRequest, .activityTooLarge, .stale, .scheduleInPast, .schema,
              .permissionDenied, .notFound:
             return nil
         }

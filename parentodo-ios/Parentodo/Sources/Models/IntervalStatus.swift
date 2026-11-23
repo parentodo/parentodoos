@@ -9,6 +9,12 @@ enum IntervalStatus: Equatable, Sendable {
     case unknown
 }
 
+/// A Todo that does not keep its minimum interval from `previous` (SR-094, SR-097).
+struct IntervalViolation: Equatable, Sendable {
+    let previous: Todo
+    let minimumInterval: DateComponents
+}
+
 /// Pure evaluator for minimum intervals in one Guide subscription.
 enum ScheduleIntervalEvaluator {
     /// Evaluates a Todo without persisting derived interval state.
@@ -18,11 +24,28 @@ enum ScheduleIntervalEvaluator {
         in allTodos: [Todo],
         occurredOn: (Todo) -> String? = { $0.occurredOn }
     ) -> IntervalStatus {
+        evaluate(todo, in: allTodos, occurredOn: occurredOn).status
+    }
+
+    /// The predecessor and interval behind a `violated` status, or nil for any other status.
+    static func violation(
+        for todo: Todo,
+        in allTodos: [Todo],
+        occurredOn: (Todo) -> String? = { $0.occurredOn }
+    ) -> IntervalViolation? {
+        evaluate(todo, in: allTodos, occurredOn: occurredOn).violation
+    }
+
+    private static func evaluate(
+        _ todo: Todo,
+        in allTodos: [Todo],
+        occurredOn: (Todo) -> String?
+    ) -> (status: IntervalStatus, violation: IntervalViolation?) {
         guard let interval = todo.scheduleRule?.minIntervalFromPrevious,
               let subscriptionId = todo.subscriptionId,
               !subscriptionId.isEmpty,
               isEligible(todo) else {
-            return .satisfied
+            return (.satisfied, nil)
         }
 
         var todosById = Dictionary(uniqueKeysWithValues: allTodos.map { ($0.id, $0) })
@@ -42,10 +65,11 @@ enum ScheduleIntervalEvaluator {
                 to: predecessorDate,
                 calendar: CivilDatePolicy.calendar
               ) else {
-            return .unknown
+            return (.unknown, nil)
         }
 
-        return todoDate < minimumDate ? .violated : .satisfied
+        guard todoDate < minimumDate else { return (.satisfied, nil) }
+        return (.violated, IntervalViolation(previous: subscriptionTodos[todoIndex - 1], minimumInterval: interval))
     }
 
     private static func isEligible(_ todo: Todo) -> Bool {
