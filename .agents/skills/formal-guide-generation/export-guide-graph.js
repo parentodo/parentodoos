@@ -263,7 +263,8 @@ function enabledActions(header, scen, state) {
     }
   }
   if (on.has("Unsubscribe") && state.sub.state === "a") add("Unsubscribe", "-", "-", "-", "-");
-  // UpgradeCall and UpgradeResume run on an unsubscribed subscription too: refused with InactiveSkip, staged without.
+  // UpgradeCall and UpgradeResume run on an unsubscribed subscription too. With InactiveSkip both are refused; without
+  // it UpgradeCall stages (F10) and UpgradeResume is guide_upgrade_superseded with no write.
   const callable = !state.stage && state.sub.version === 1 && (state.sub.state === "a" || state.sub.state === "u");
   if (on.has("UpgradeCall") && callable) add("UpgradeCall", "-", "-", "-", "-");
   if (on.has("UpgradeInterrupted") && upgradeGuard) add("UpgradeInterrupted", "-", "-", "-", "-");
