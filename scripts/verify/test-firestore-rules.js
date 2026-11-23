@@ -50,6 +50,7 @@ const {
 const families = require("./rules-test-families");
 const todos = require("./rules-test-todos");
 const todoLifecycle = require("./rules-test-todo-lifecycle");
+const restoreWindow = require("./rules-test-restore-window");
 const customTodos = require("./rules-test-custom-todos");
 const lifecycleOperations = require("./rules-test-lifecycle-operations");
 const invites = require("./rules-test-invites");
@@ -59,6 +60,7 @@ async function main() {
   const ctx = await families.run();
   await todos.run(ctx);
   await todoLifecycle.runLifecycleUpdateMatrix(ctx);
+  await restoreWindow.run(ctx);
   await customTodos.run(ctx);
   await lifecycleOperations.run(ctx);
   await invites.run(ctx);
