@@ -84,10 +84,15 @@ extension HomeView {
 
     func guideUpdateAlert<Content: View>(_ content: Content) -> some View {
         content.rootDialog(
-            store.guideUpgradeNotice.map(HomeDialog.guideUpdate), owner: "home.guide-update", isActive: isActive
+            guideNoticeDialog, owner: "home.guide-update", isActive: isActive
         ) { dialog in
             dialog.modal(dismiss: { dismiss(dialog) }, confirm: {})
         }
+    }
+
+    private var guideNoticeDialog: HomeDialog? {
+        if let notice = store.guideUpgradeNotice { return .guideUpdate(notice) }
+        return store.guideEndedNotice.map { .guideItemsEnded($0.message) }
     }
 
     private var lifecycleDialog: HomeDialog? {
@@ -104,6 +109,7 @@ extension HomeView {
         case .permanentDelete: lifecycleViewModel.cancelPermanentDeleteConfirmation()
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
         case .guideUpdate: store.dismissGuideUpgradeNotice()
+        case .guideItemsEnded: store.dismissGuideEndedNotice()
         case .revertIntervalViolation: revertIntervalPrompt = nil
         }
     }
@@ -122,7 +128,7 @@ extension HomeView {
                     store.toggleTodo(prompt.todoId)
                 }
                 revertIntervalPrompt = nil
-            case .lifecycleError, .guideUpdate:
+            case .lifecycleError, .guideUpdate, .guideItemsEnded:
                 break
             }
         }
@@ -136,6 +142,8 @@ enum HomeDialog: Equatable {
     case permanentDelete
     case archive
     case guideUpdate(String)
+    /// S-6: a Guide add created no Todo because every item had already ended.
+    case guideItemsEnded(String)
     /// SR-097: undoing a completion would leave the Todo inside its minimum interval.
     case revertIntervalViolation(RevertIntervalPrompt)
 
@@ -153,6 +161,8 @@ enum HomeDialog: Equatable {
         case .permanentDelete: AppStrings.home("home.alert.permanent_delete.title", defaultValue: "Permanent Delete")
         case .archive: AppStrings.home("home.alert.archive.title", defaultValue: "Archive Todo")
         case .guideUpdate: AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
+        case .guideItemsEnded:
+            AppStrings.home("home.alert.guide_items_ended.title", defaultValue: "No Todos Added")
         case .revertIntervalViolation:
             AppStrings.home("home.alert.revert_interval.title", defaultValue: "Undo Completion")
         }
@@ -160,7 +170,7 @@ enum HomeDialog: Equatable {
 
     private var message: String? {
         switch self {
-        case let .lifecycleError(message), let .guideUpdate(message):
+        case let .lifecycleError(message), let .guideUpdate(message), let .guideItemsEnded(message):
             message.isEmpty ? nil : message
         case .permanentDelete:
             AppStrings.home(
@@ -189,6 +199,8 @@ enum HomeDialog: Equatable {
             return [Self.action(.primary, confirmTitle, id: "home-dialog-lifecycle-error-confirm", dismiss)]
         case .guideUpdate:
             return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-update-confirm", dismiss)]
+        case .guideItemsEnded:
+            return [Self.action(.primary, confirmTitle, id: "home-dialog-guide-items-ended-confirm", dismiss)]
         case .permanentDelete:
             return [
                 Self.action(.cancel, cancelTitle, id: "home-dialog-permanent-delete-cancel", dismiss),
