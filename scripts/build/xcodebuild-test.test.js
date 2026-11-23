@@ -13,7 +13,7 @@ function fixture(testTypes, uiTestTypes = {}) {
   fs.mkdirSync(path.join(root, "scripts", "build"), { recursive: true });
   fs.copyFileSync(SCRIPT, path.join(root, "scripts", "build", "xcodebuild-test.sh"));
   fs.mkdirSync(path.join(root, "scripts", "build", "lib"), { recursive: true });
-  for (const lib of ["ui-test-lock.sh", "m4-simulator.sh", "m4-simulator.js"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(root, "scripts", "build", "lib", lib));
+  for (const lib of ["ui-test-lock.sh", "proc-start.sh", "m4-simulator.sh", "m4-simulator.js"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(root, "scripts", "build", "lib", lib));
   fs.writeFileSync(path.join(root, "scripts", "build", "ui-test-simulator.js"), [
     "#!/usr/bin/env node",
     'const [mode, arg] = process.argv.slice(2);',
