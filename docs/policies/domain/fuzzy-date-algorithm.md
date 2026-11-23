@@ -42,7 +42,7 @@ Custom Todo의 확정 window는 인증된 `resolveCustomTodoWindow` callable이 
 5. 추가 `deltaDays`를 양끝에 적용한다.
 6. 기간과 정밀도를 `ResolvedWindow`로 반환한다.
 
-duration과 precision, target 정렬, 월 덧셈의 말일 보정 규칙은 [[policies/domain/schedule-shift-rules]] SR-012, SR-013, SR-014를 따른다.
+duration과 precision, target 정렬, 월 덧셈의 말일 보정 규칙은 [[policies/domain/schedule-shift-rules]] SR-012, SR-013, SR-014를 따른다. 번들 규칙의 target·duration 형식은 SR-016, 지원 날짜 범위(1900–2100)는 SR-008을 따른다. 2026-11-22 결정으로 바뀐 점(`weekOfMonth`가 base 날이 든 주를 쓰는 것, 연·월 덧셈의 한 번 자르기)은 코드에 아직 반영되지 않았고, 각 규칙의 "코드 미반영"에 경로가 있다.
 
 소스는 `ScheduleResolver.swift`, `ScheduleResolver+Resolution.swift`, `ScheduleRule.swift`다.
 
