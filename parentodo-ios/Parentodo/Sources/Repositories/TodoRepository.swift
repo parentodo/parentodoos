@@ -30,6 +30,9 @@ final class TodoRepository: TodoRepositoryProtocol {
     var operationDrainRetryWait: @MainActor @Sendable (Duration) async throws -> Void = { delay in
         try await Task.sleep(for: delay)
     }
+    /// Clock read when a queued operation is sent (SR-029 drain-time today); nil is the device
+    /// clock. See `operationDrainDate()`.
+    var operationDrainClock: (@MainActor @Sendable () -> Date)?
 
     func validateActorMemberId(_ actorMemberId: String) throws {
         guard !actorMemberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
