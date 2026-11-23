@@ -47,7 +47,7 @@ The owner decided the first two cases above. The model's actions still never gen
 
 ## Invariants Proven
 
-None of them calls an action helper (`Moved`, `SortsBefore`, `ChainScope`, `ChainIntent`, `SoloIntent`). Each one compares the state with the ghost pre-state and a definition written from the contract. Besides the Todos, the action writes two values the invariants read: the step record `last`, and the `lostBase` flag that invariant 12 reads. Invariant 13 checks every `lostBase` write against the pre-state and the recorded step, so the action cannot widen the exemption. The chain order is written a second way, as a lexicographic `KeyLess` over `<<start, sort_order, id>>`. Literal `ASSUME` examples pin it, including "a same-start Todo with a lower sort_order is not in the suffix". The action instead sorts by rank and slices.
+None of them calls an action helper (`Moved`, `SortsBefore`, `ChainScope`, `ChainIntent`, `SoloIntent`). Each one compares the state with the ghost pre-state and a definition written from the contract. Besides the Todos, the action writes two values the invariants read: the step record `last`, and the `lostBase` flag that invariant 12 reads. Invariant 13 checks every `lostBase` write against the pre-state and the recorded step, so the action cannot widen the exemption. The chain order is written a second way, as a lexicographic `KeyLess` over `<<start, sort_order, id>>`. Literal `ASSUME` examples pin it, including "a same-start Todo with a lower sort_order is not in the suffix". The action instead sorts by rank and slices. Both formulas (`ChainScopeOf` with `ChainSortsBefore`, and `KeyLess` with `ChainKey`) live in `ShiftCore.tla` in this folder, which the anchor replay model extends too; they take the Todo table, the sort orders, the id ranks and the subscription map as arguments. `mutations.sh` copies every `.tla` file, so the four chain-order mutants edit `ShiftCore.tla`.
 
 Core pass (`FuzzyDateScheduler.cfg`):
 
@@ -103,7 +103,7 @@ check.sh exit codes:
 - **Exit 1**: an invariant is violated. `/tmp/formal-date-scheduler-out/report.md` names the failing pass and carries the shortest counterexample trace.
 - **Exit 2**: the toolchain is missing. Report the check as blocked, and do not claim verification.
 
-State counts at 564283f9 (round 3): core 1,838,906 distinct (6,796,052 generated, depth 5), selection 1,667 distinct (depth 2).
+State counts at 564283f9 (round 3): core 1,838,906 distinct (6,796,052 generated, depth 5), selection 1,667 distinct (depth 2). The same after the ShiftCore extraction (lane formal/anchor-model-tla, 2026-11-23), with mutations.sh 27 of 27 and check-traces-current.sh 300 files unchanged.
 
 ## Proving the Check Can Fail
 
