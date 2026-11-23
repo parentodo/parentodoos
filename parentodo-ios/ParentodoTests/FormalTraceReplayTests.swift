@@ -7,30 +7,57 @@ import Testing
 @Suite("Formal trace replay through the real Swift shift code")
 @MainActor
 struct FormalTraceReplayTests {
-    /// Why a listed trace fails. No case now: both owner-decided divergences (a done target and a Custom target
-    /// in a chain shift) are fixed in iOS. A Swift bug the replay finds without a decision gets its own case,
-    /// named FINDING.
-    enum Divergence {
+    /// Why a listed trace fails. Each is an owner decision of 2026-11-22 the model states and iOS does not do yet
+    /// (catalog docs/policies/domain/schedule-shift-rules.md), to be fixed in iOS (model-first). The state graph replay
+    /// (FormalStateGraphReplayTests) owns each rule edge by edge. A Swift bug the replay finds without a decision gets
+    /// its own case, named FINDING. SR-006 (Q-03, today_out_of_range) has no case: it is a server check no iOS change
+    /// can make, so the replay skips that step (see serverOnlyRefusal).
+    enum Divergence: String, Decodable {
+        case doneTargetSolo
+        case pinnedChain
+        case futureOccurrence
+
         var summary: String {
-            switch self {}
+            switch self {
+            case .doneTargetSolo:
+                return "SR-045 solo shift with a done target: the model refuses (not_pending), as the server does; "
+                    + "iOS moves the done Todo"
+            case .pinnedChain:
+                return "SR-065 (Q-05) a pinned chain request is refused (invalid_chain_intent); iOS applies it"
+            case .futureOccurrence:
+                return "SR-090 (Q-06) Complete refuses an occurred_on after today (future_occurrence); "
+                    + "iOS toggleTodo records it"
+            }
         }
     }
 
-    struct KnownFailure {
+    struct KnownFailure: Decodable {
         let divergence: Divergence
-        let decision: String
         /// The replay's report for the failing step, exactly. Any other failure of a listed trace fails the suite.
         let mismatch: String
+
+        static let decision = "owner decision 2026-11-22"
     }
 
-    /// Traces that must still fail, each in exactly the listed way. A listed trace that starts to pass fails the
+    /// Traces that must still fail, each in exactly the listed way (Fixtures/FormalTraces/known-failures.json, one
+    /// entry per trace; the divergence names the rule by the symptom). A listed trace that starts to pass fails the
     /// suite, so the entry is removed once iOS is fixed and the list shrinks.
-    static let knownFailures: [String: KnownFailure] = [:]
+    static let knownFailures: [String: KnownFailure] = {
+        guard let url = FormalTraceCatalog.root?.appendingPathComponent("known-failures.json"),
+              let data = try? Data(contentsOf: url),
+              let table = try? JSONDecoder().decode([String: KnownFailure].self, from: data) else { return [:] }
+        return table
+    }()
 
     /// Actions the adapter may not drive, each with a reason. Empty: every contract action is driven.
     static let unsupportedActions: [String: String] = [:]
 
     static let minimumSeedTraces = 6
+
+    /// The refusal only the server makes: SR-006 (Q-03), a client today more than a day from the server date. Swift
+    /// has no server date, so the replay skips such a step and keeps the state, as FormalGraphSwiftPlan does
+    /// (serverOnly). The model refuses it before any other check, so the state is the same either way.
+    static let serverOnlyRefusal = "today_out_of_range"
 
     @Test("the seed folder holds the Swift seed traces and every trace file decodes")
     func catalogLoads() throws {
@@ -52,6 +79,7 @@ struct FormalTraceReplayTests {
     @Test("every allowlist entry names a trace that exists")
     func allowlistsNameRealTraces() {
         let ids = Set(FormalTraceCatalog.traceIDs())
+        #expect(!Self.knownFailures.isEmpty, "Fixtures/FormalTraces/known-failures.json is missing or unreadable")
         for id in Self.knownFailures.keys {
             #expect(ids.contains(id), "known failure \(id) has no trace file")
         }
@@ -66,9 +94,14 @@ struct FormalTraceReplayTests {
         // Runs in the process's own zone. Moving the process zone here flips ungated tests that run beside
         // this one (seen: NotificationTextLocalizationTests briefing overflow), so a zone sweep belongs in its
         // own test run with TZ set for the whole process.
-        let problems = try await Self.replay(try FormalTraceCatalog.load(id))
+        let trace = try FormalTraceCatalog.load(id)
+        for (index, step) in trace.steps.enumerated() where step.expect.error == Self.serverOnlyRefusal {
+            print("SERVER-ONLY \(id) step \(index) \(step.action) \(step.target): \(Self.serverOnlyRefusal) is a server check "
+                + "(SR-006); skipped when reached, state kept")
+        }
+        let problems = try await Self.replay(trace)
         if let known = Self.knownFailures[id] {
-            let label = "\(known.divergence.summary), \(known.decision)"
+            let label = "\(known.divergence.summary), \(KnownFailure.decision)"
             if problems.isEmpty {
                 Issue.record("\(id) is listed as a known failure (\(label)) but now passes. Remove the entry.")
             } else if problems != [known.mismatch] {
@@ -87,6 +120,7 @@ struct FormalTraceReplayTests {
         let adapter = try FormalTraceSwiftAdapter(trace: trace)
         var expected = trace.todos.sorted { $0.id < $1.id }
         for (index, step) in trace.steps.enumerated() {
+            if !step.expect.ok, step.expect.error == serverOnlyRefusal { continue }
             let outcome = try await adapter.perform(step)
             if let problem = try check(step, outcome: outcome, adapter: adapter, expected: &expected) {
                 return ["step \(index) \(step.action) \(step.target): \(problem)"]
