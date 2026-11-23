@@ -484,6 +484,29 @@
         }
       }
     },
+    "store.todo.error.schedule_in_past": {
+      "comment": "Queued Todo shift rejected because its result ends before today.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo was not moved because its new dates are already in the past."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい日程がすでに過ぎているため、Todoを移動しませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 일정이 이미 지나서 할 일을 옮기지 않았습니다."
+          }
+        }
+      }
+    },
     "store.todo.error.not_found": {
       "comment": "Todo mutation rejected because the Todo is gone.",
       "localizations": {
