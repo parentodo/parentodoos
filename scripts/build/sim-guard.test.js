@@ -292,3 +292,32 @@ test("shutdown refuses exit 7 for a device that is not booted", (t) => {
   const result = run(fixture, ["shutdown", UDID_A]);
   assert.equal(result.status, 7);
 });
+
+// Review round 2, blocker 1: owner_start was ps lstart in the writer's locale and zone, so a sweep from a shell with another
+// LANG or TZ read a live owner as recycled and shut down a simulator a build was using. Real boots on both sides.
+const KOREAN = { LANG: "ko_KR.UTF-8", LC_ALL: "ko_KR.UTF-8", TZ: "Asia/Seoul" };
+const ENGLISH = { LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8", TZ: "UTC" };
+for (const [name, bootEnv, sweepEnv] of [["Korean boot, English sweep", KOREAN, ENGLISH], ["English boot, Korean sweep", ENGLISH, KOREAN]]) {
+  test(`shutdown --stale keeps a device whose live owner booted it in another locale and time zone (${name})`, (t) => {
+    const fixture = makeFixture(t);
+    const raw = (env) => spawnSync("/bin/ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", env: { ...process.env, ...env } }).stdout.trim();
+    assert.notEqual(raw(bootEnv), raw(sweepEnv), "the two locales print the same start time, so this case proves nothing");
+    const booted = run(fixture, ["boot", UDID_A], bootEnv);
+    assert.equal(booted.status, 0, booted.stderr);
+    const stamp = fs.readFileSync(path.join(fixture.tmp, "parentodo-sim-guard", "boots", `${UDID_A}.stamp`), "utf8");
+    assert.match(stamp, new RegExp(`^owner_pid=${process.pid}$`, "m"));
+    const result = run(fixture, ["shutdown", "--stale"], sweepEnv);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, new RegExp(`keep ${UDID_A}: stamp owner is alive`));
+    assert.match(fs.readFileSync(fixture.devices, "utf8"), new RegExp(`\\(${UDID_A}\\) \\(Booted\\)`));
+  });
+}
+
+test("shutdown --stale keeps a device whose live owner's start time ps cannot read", (t) => {
+  const fixture = makeFixture(t);
+  boot(fixture, UDID_A);
+  fs.writeFileSync(path.join(fixture.bin, "ps"), '#!/bin/bash\ncase "$*" in *lstart=*) exit 1;; esac\nexec /bin/ps "$@"\n', { mode: 0o755 });
+  const result = run(fixture, ["shutdown", "--stale"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(fixture.devices, "utf8"), new RegExp(`\\(${UDID_A}\\) \\(Booted\\)`));
+});
