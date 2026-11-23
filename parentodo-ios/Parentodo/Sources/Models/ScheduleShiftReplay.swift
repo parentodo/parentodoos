@@ -34,6 +34,47 @@ enum ScheduleShiftReplay {
         )
     }
 
+    /// functions/src/lifecycle-dates.js resolveWindow(anchor, rule, offset): the baseline with a stored relativeOffset
+    /// applied, the end by the inclusive-end rule (SR-042). Restore (SR-095) uses it. The shift path keeps its own copy,
+    /// DataModelSchedulePolicy.swift shiftWindowFromAnchor, until that file's formal sync is re-run.
+    static func window(anchor: Date, rule: ScheduleRule, offset: DateComponents?) -> ResolvedWindow? {
+        let baseline = baselineWindow(anchor: anchor, rule: rule)
+        guard let offset else { return baseline }
+        let calendar = CivilDatePolicy.calendar
+        if let portion = rule.windowDuration?.monthPortion {
+            guard let baselineStart = CivilDatePolicy.parse(baseline.windowStart),
+                  let shiftedMonth = calendar.date(
+                    byAdding: DateComponents(year: offset.year, month: offset.month),
+                    to: baselineStart
+                  ) else { return nil }
+            let (portionStart, portionEnd) = ScheduleResolver.resolveMonthPortion(
+                portion: portion,
+                baseDate: shiftedMonth,
+                calendar: calendar
+            )
+            let dayShift = DateComponents(day: (offset.day ?? 0) + (offset.weekOfYear ?? 0) * 7)
+            guard let start = calendar.date(byAdding: dayShift, to: portionStart),
+                  let end = calendar.date(byAdding: dayShift, to: portionEnd) else { return nil }
+            return ResolvedWindow(
+                windowStart: CivilDatePolicy.format(start),
+                windowEnd: CivilDatePolicy.format(end),
+                precision: .monthPortion,
+                dueAt: nil
+            )
+        }
+        guard let startBase = CivilDatePolicy.parse(baseline.windowStart),
+              let endBase = CivilDatePolicy.parse(baseline.windowEnd),
+              let start = offset.applyingAsSingleTodoOffset(to: startBase, calendar: calendar),
+              let end = offset.applyingAsSingleTodoOffset(toWindowEnd: endBase, shiftedStart: start, calendar: calendar)
+        else { return nil }
+        return ResolvedWindow(
+            windowStart: CivilDatePolicy.format(start),
+            windowEnd: CivilDatePolicy.format(end),
+            precision: baseline.precision,
+            dueAt: baseline.precision == .day ? start : nil
+        )
+    }
+
     static func addCalendar(_ date: Date, _ components: DateComponents) -> Date {
         let calendar = CivilDatePolicy.calendar
         let year = calendar.component(.year, from: date) + (components.year ?? 0)
