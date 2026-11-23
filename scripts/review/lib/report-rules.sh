@@ -2,15 +2,16 @@
 # Sourced by review-receipt.sh: who may review, and what a report has to say before a receipt counts.
 # Each rule returns 1 and sets RULE_REASON. Uses is_ancestor, field and is_self_receipt from the caller.
 
-# Receipts whose head landed on dev/build before these rules existed keep verifying as they were recorded. The pin is
-# a commit, not a missing field, so a receipt after it cannot skip the reviewer and report rules by leaving a field out.
+# Of the grandfathered receipts below, those whose head landed on dev/build before HARDENED_SINCE keep only the loose
+# approve and DONE-VERIFIED greps; the others also get the reviewer and report rules.
 HARDENED_SINCE=62706b85d4ac6b3f98f628bec67bd05cb2ce1f7e
 
-# record writes this as the receipt's "format". The verdict line rule and the lane status line rule apply to receipts
-# that have the field. A receipt without it was recorded by the tool before them and keeps its loose greps, which is
-# all that tool checked: a commit pin cannot mark it, because dev/build moves on before the rules land. Leaving the
-# field out of a hand-made receipt therefore skips only those two line rules, never the reviewer and report rules.
+# record writes this as the receipt's "format", and such a receipt gets every rule. A receipt without the field was
+# written by the tool before the line rules; it counts only when it is one of the receipts that existed when they
+# landed, listed by file name and sha256 in GRANDFATHERED_RECEIPTS. Any other receipt without the field, or with any
+# other value, is refused, so neither the old tool nor a hand-made receipt can skip a rule by leaving a field out.
 RECEIPT_FORMAT=2
+GRANDFATHERED_RECEIPTS="$SCRIPT_DIR/grandfathered-receipts.txt"
 landed_before_hardening() {
   git cat-file -e "$HARDENED_SINCE^{commit}" 2>/dev/null && is_ancestor "$1" "$HARDENED_SINCE"
 }
@@ -111,8 +112,9 @@ REPORT_LINE_AWK='
 
 # A lane report's status line: a status label, then DONE-VERIFIED, apart from Markdown marks, list numbering and table
 # bars. The label is "Status" or "상태", optionally after "Lane"/"레인" and before a note in parentheses, followed by
-# ":", "—", "–" or "|". After the word a labelled line may go on with ". " and a note, such as "Status: DONE-VERIFIED.
-# Head 522cd415.", unless the note negates or conditions it (not, but, except, until, failing, ...). The word has to be
+# ":", "—", "–" or "|". After the word a labelled line may go on with ". " and one plain note: "Head <sha>", "헤드 <sha>",
+# "Executed N tests" or a date (YYYY-MM-DD), as in "Status: DONE-VERIFIED. Head 522cd415.". Any other note is refused,
+# because a free note can say the opposite of the word in any language. The word has to be
 # written whole (marks inside it do not count). A report appends a round at a time, so the last labelled line outside a
 # fence is the lane's status and earlier ones are history. An indented labelled line never accepts but still refuses
 # when nothing comes after it. Only a report with no labelled line at all may be accepted by a bare DONE-VERIFIED line
@@ -120,12 +122,8 @@ REPORT_LINE_AWK='
 # the file cannot be read.
 lane_status_problem() {
   LC_ALL=C awk "$REPORT_LINE_AWK"'
-    function plain_note(v,   n) {
-      if (substr(v, 1, 15) != "DONE-VERIFIED. ") return 0
-      n = tolower(substr(v, 16))
-      if (index(n, "n" sprintf("%c", 39) "t") || index(n, "n’t") || n ~ /(아님|아니|않|미완|실패|보류)/) return 0
-      gsub(/[^a-z0-9]+/, " ", n); n = " " n " "
-      return n !~ / (not|no|never|but|except|unless|until|pending|once|after|if|fail|fails|failed|failing|failure|failures|red|blocked|blocker|blockers|partial|partially|incomplete|unverified|skipped|todo|tbd|wip) /
+    function plain_note(v) {
+      return v ~ /^DONE-VERIFIED\. ((Head|헤드) [0-9a-f]{7,40}|Executed [1-9][0-9]* tests?|[0-9]{4}-[0-9]{2}-[0-9]{2})$/
     }
     {
       if (!read_line()) next
@@ -149,7 +147,7 @@ lane_status_rule() {
   fi
   [ -n "$hit" ] || return 0
   if [ -n "${hit#*: }" ]; then
-    RULE_REASON="LANE-STATUS: the lane report's last status line is not DONE-VERIFIED (${hit#*: }) at $lane:${hit%%:*}. Fix: finish the lane until every test passes and write the line \"Status: DONE-VERIFIED\" below every other status line (a plain note may follow after \". \", as in \"Status: DONE-VERIFIED. Head <sha>.\"; a note that says not, but, except, until or failing does not count); until then the lane is not done and cannot be approved. If that line is not the lane's status, reword it so it does not start with a status label."
+    RULE_REASON="LANE-STATUS: the lane report's last status line is not DONE-VERIFIED (${hit#*: }) at $lane:${hit%%:*}. Fix: finish the lane until every test passes and write the line \"Status: DONE-VERIFIED\" below every other status line (only \"Head <sha>\", \"Executed N tests\" or a date may follow after \". \", as in \"Status: DONE-VERIFIED. Head <sha>.\"; put any other note on a line of its own); until then the lane is not done and cannot be approved. If that line is not the lane's status, reword it so it does not start with a status label."
   else
     RULE_REASON="LANE-STATUS: the lane report has no status line that reads DONE-VERIFIED at $lane:1. Fix: when every test passed, write the line \"Status: DONE-VERIFIED\" below every other status line (a word inside a sentence, a table cell, a code block or \"NOT DONE-VERIFIED\" does not count)."
   fi
@@ -221,13 +219,25 @@ report_rule() {
   return 0
 }
 
-# receipt_tier <receipt> <rev sha>: the rules of the tool that recorded the receipt. "legacy" when its head landed
-# before HARDENED_SINCE, "report" when it has no format (the reviewer and report rules, without the line rules),
-# "lines" otherwise. Uses field from the caller.
+# receipt_tier <receipt> <rev sha>: sets RECEIPT_TIER to the rules the receipt verifies under. "lines" (every rule) when
+# its format is RECEIPT_FORMAT. A receipt without a format field must be grandfathered by name and digest: "legacy" when
+# its head landed before HARDENED_SINCE, else "report" (the reviewer and report rules, without the line rules). Any
+# other receipt fails with RULE_REASON. Uses field from the caller.
 receipt_tier() {
-  if landed_before_hardening "$2"; then echo legacy
-  elif [ -z "$(field format "$1")" ]; then echo report
-  else echo lines; fi
+  local receipt="$1" name digest
+  RECEIPT_TIER=""
+  if grep -qaE '"format"[[:space:]]*:' "$receipt"; then
+    if [ "$(field format "$receipt")" = "$RECEIPT_FORMAT" ]; then RECEIPT_TIER=lines; return 0; fi
+    RULE_REASON="RECEIPT-FORMAT: $receipt has a format other than \"$RECEIPT_FORMAT\", which no record wrote, at $receipt:1. Fix: record the receipt again with scripts/review/review-receipt.sh record; a receipt is never written by hand."
+    return 1
+  fi
+  name="$(basename "$receipt" .json)"
+  digest="$(shasum -a 256 <"$receipt" | cut -d' ' -f1)"
+  if ! grep -qxF -- "$name $digest" "$GRANDFATHERED_RECEIPTS" 2>/dev/null; then
+    RULE_REASON="RECEIPT-FORMAT: $receipt has no \"format\" and is not one of the receipts recorded before the line rules (scripts/review/grandfathered-receipts.txt), so it was written by an old copy of the tool or by hand, at $receipt:1. Fix: merge dev/build into the lane so it has the current scripts/review, then record the receipt again with scripts/review/review-receipt.sh record (the list is closed and is not extended)."
+    return 1
+  fi
+  if landed_before_hardening "$2"; then RECEIPT_TIER=legacy; else RECEIPT_TIER=report; fi
 }
 
 # receipt_report_rule <receipt> <rev sha> <report> <tier>: the review report checks verify-report makes for an APPROVE
