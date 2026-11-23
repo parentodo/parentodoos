@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "model": "FuzzyDateScheduler",
+  "source": "seed",
+  "epoch": "2031-01-06",
+  "today": 0,
+  "todos": [
+    {
+      "id": "t1",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 0,
+        "end": 1
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    },
+    {
+      "id": "t3",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 2,
+        "end": 3
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    },
+    {
+      "id": "t2",
+      "sortOrder": 2,
+      "kind": "guide",
+      "window": {
+        "start": 2,
+        "end": 4
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    },
+    {
+      "id": "t2b",
+      "sortOrder": 2,
+      "kind": "guide",
+      "window": {
+        "start": 2,
+        "end": 2
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    },
+    {
+      "id": "t4",
+      "sortOrder": 3,
+      "kind": "guide",
+      "window": {
+        "start": 2,
+        "end": 5
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    },
+    {
+      "id": "t5",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 5,
+        "end": 6
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    }
+  ],
+  "steps": [
+    {
+      "action": "ShiftChain",
+      "target": "t2",
+      "delta": 7,
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 0,
+              "end": 1
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          },
+          {
+            "id": "t3",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 2,
+              "end": 3
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 9,
+              "end": 11
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 7
+            }
+          },
+          {
+            "id": "t2b",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 9,
+              "end": 9
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 7
+            }
+          },
+          {
+            "id": "t4",
+            "sortOrder": 3,
+            "kind": "guide",
+            "window": {
+              "start": 9,
+              "end": 12
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 7
+            }
+          },
+          {
+            "id": "t5",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 12,
+              "end": 13
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 7
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "ShiftChain",
+      "target": "t3",
+      "delta": 1,
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 0,
+              "end": 1
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          },
+          {
+            "id": "t3",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 3,
+              "end": 4
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 1
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 10,
+              "end": 12
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 8
+            }
+          },
+          {
+            "id": "t2b",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 10,
+              "end": 10
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 8
+            }
+          },
+          {
+            "id": "t4",
+            "sortOrder": 3,
+            "kind": "guide",
+            "window": {
+              "start": 10,
+              "end": 13
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 8
+            }
+          },
+          {
+            "id": "t5",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 13,
+              "end": 14
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 8
+            }
+          }
+        ]
+      }
+    },
+    {
+      "action": "ShiftChain",
+      "target": "t2b",
+      "delta": 2,
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 0,
+              "end": 1
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": null
+          },
+          {
+            "id": "t3",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 3,
+              "end": 4
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 1
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 10,
+              "end": 12
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 8
+            }
+          },
+          {
+            "id": "t2b",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 12,
+              "end": 12
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 10
+            }
+          },
+          {
+            "id": "t4",
+            "sortOrder": 3,
+            "kind": "guide",
+            "window": {
+              "start": 12,
+              "end": 15
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 10
+            }
+          },
+          {
+            "id": "t5",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 15,
+              "end": 16
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": 10
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

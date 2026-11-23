@@ -14,7 +14,7 @@
 제품 출처는 [[policies/product/service-overview]]다. 이 문서 자체도 Figma 기반 요약의 일부가
 현행 구현 검증을 거치지 않았다고 명시한다. 화면 예시를 그대로 새 기능 요구로 바꾸지 않는다.
 데이터 계약은 [[policies/domain/firestore-data-model-contract]],
-일정 계약은 [[policies/domain/fuzzy-date-algorithm]]을 먼저 확인한다.
+일정 계약은 [[policies/domain/schedule-shift-rules]]을 먼저 확인한다.
 
 | ID | 흐름 | 현재 확인한 공백 | 우선순위 |
 |---|---|---|---|
@@ -123,7 +123,7 @@ Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 �
 **더할 것:**
 
 1. 기존 통합 테스트를 확장해 한 가족에 target·같은 연쇄의 successor·다른 Member·다른 Guide·
-   pinned·done Todo를 만든다. 대상 집합은 현행 일정 계약으로 먼저 확정한다.
+   pinned·done Todo를 만든다. 대상 집합은 현행 일정 계약(SR-045, SR-060~SR-064)으로 먼저 확정한다.
 2. 실제 Repository의 soloRelative/soloPinned/chain 이동을 각각 앞·뒤 방향으로 실행한다.
    정확한 기간과 intent 누적, 대상 외 행의 모든 일정 필드 불변, done·pinned 처리 계약을 단언한다.
    기존 저수준 케이스와 중복이면 새 순수 계산 테스트를 추가하지 않는다.
@@ -175,7 +175,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 기존 근거:
 
 - `parentodo-ios/ParentodoTests/TodoRepositoryOverdueQueryTests.swift:9,25,46`:
-  `pending && window_end < today`, 종료일이 오늘인 경우 제외, 종료일순 정렬과 인덱스 조회 모양.
+  `pending && window_end < today`, 종료일이 오늘인 경우 제외(SR-015), 종료일순 정렬과 인덱스 조회 모양.
 - `parentodo-ios/ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift:103`:
   서버 조회가 직접 시드한 overdue pending만 반환하는지 확인한다.
 - `parentodo-ios/ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift:115`:
@@ -190,7 +190,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 **더할 것:**
 
 1. 실행일 기준 어제 종료 pending 1개, 오늘 종료 pending 1개, 과거 done/archived 각 1개를 시드한다.
-   과거 Todo는 기존 데이터 fixture로 넣는다. 새 일정의 과거 입력 제한을 해제하지 않는다.
+   과거 Todo는 기존 데이터 fixture로 넣는다. 새 일정의 과거 입력 제한(SR-080, Custom Todo는 소유자 결정 Q-01)을 해제하지 않는다.
 2. 기존 UI 흐름에서 헤더 건수 1과 정확한 overdue ID를 확인하고,
    필요하면 헤더를 펴서 완료 → 수행일 저장 → 해당 섹션에서 제거를 확인한다.
 3. Undo 뒤 같은 ID가 Reschedule로 돌아오고 건수가 복원돼야 한다.

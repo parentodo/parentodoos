@@ -5,7 +5,7 @@
 
 ## 범위와 데이터 흐름
 
-기간 계산은 [[policies/domain/fuzzy-date-algorithm]]을 따른다. 이 문서는 이미 계산된 Todo의 `windowStart`, `windowEnd`, `taskType`, `status`를 알림 요청으로 바꾸는 경로를 설명한다. 개별 알림과 브리핑은 원격 서버 push가 아니라 iOS 로컬 알림이다.
+기간·이동 규칙은 [[policies/domain/schedule-shift-rules]], 구현 참조는 [[policies/domain/fuzzy-date-algorithm]]을 따른다. 이 문서는 이미 계산된 Todo의 `windowStart`, `windowEnd`, `taskType`, `status`를 알림 요청으로 바꾸는 경로를 설명한다. 개별 알림과 브리핑은 원격 서버 push가 아니라 iOS 로컬 알림이다.
 
 `RescheduleCoordinator.performReschedule`은 활성 Todo를 선택하고 유형 분류와 승격 판정을 수행한다. 각 스케줄러가 만든 `NotificationDescriptor`를 `SlotAllocator`에 전달한 뒤, `NotificationScheduling` 경계에서 추가·제거한다. 실제 OS 연결은 `LiveNotificationCenter`가 담당한다. descriptor 생성은 화면 표시나 잠금 화면 전달 성공과 같지 않다.
 

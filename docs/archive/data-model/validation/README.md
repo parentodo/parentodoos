@@ -4,7 +4,7 @@
 
 현재 기준 문서:
 
-- `docs/policies/domain/data-model-round5-review-summary.md`
-- `docs/policies/domain/data-model-round5-user-scenarios.md`
+- `docs/policies/domain/schedule-shift-rules.md` (일정·이동 규칙)
 - `docs/policies/domain/firestore-data-model-contract.md`
-- `docs/plans/testing/review-integration-test-scenarios.md`
+
+Round 5 구현 참조와 통합 테스트 시나리오는 2026-11-22에 `docs/archive/superseded/2026-11-22/`로 옮겼다.
