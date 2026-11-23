@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SIMULATOR-GUARD: a tracked script that boots, installs on, launches on, records or builds for a simulator calls the
-// M4 guard itself (scripts/build/lib/m4-simulator.sh or .js), so no script, old or new, can put the M4 on a device other
-// than the iPhone Duo. A call through another guarded script does not count: the reader of each picker sees the guard.
+// M4 guard itself (scripts/build/lib/m4-simulator.sh or .js). A call through another guarded script does not count: the
+// reader of each picker sees the guard. The check is per file, not per pick: one guard call clears every pick in the
+// file, so it catches a script that never calls the guard, not a new pick added beside a guarded one.
 //   node scripts/verify/check-simulator-guard.js [--root <dir>] [--files a b ...]
 "use strict";
 const fs = require("node:fs");
@@ -10,12 +11,13 @@ const { spawnSync } = require("node:child_process");
 
 const SHELL = /\.(sh|bash|zsh)$/;
 const CODE = /\.(js|mjs|cjs|py|rb)$/;
-const VERBS = "(boot|install|launch|io|spawn|openurl)";
+const VERBS = "(boot|bootstatus|install|launch|io|spawn|openurl)";
 // A simctl verb is a command only outside quotes (echo "boot one: xcrun simctl boot <udid>" is advice); a -destination
 // flag counts quoted too, since wrappers compare and pass it as a string.
 const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
-const SHELL_PICKS = [(line) => new RegExp(`\\bsimctl\\s+${VERBS}\\b`).test(line.replace(QUOTED, '""')), (line) => /(^|[\s"'(])-destination(["'\s=]|$)/.test(line)];
-const CODE_PICKS = [new RegExp(`simctl["'\`,\\s]+${VERBS}\\b`), /["'\`]-destination["'\`]/, /platform=iOS Simulator/].map((re) => (line) => re.test(line));
+// Simulator.app opened with -CurrentDeviceUDID boots that device.
+const SHELL_PICKS = [(line) => new RegExp(`\\bsimctl\\s+${VERBS}\\b`).test(line.replace(QUOTED, '""')), (line) => /(^|[\s"'(])-destination(["'\s=]|$)/.test(line), (line) => /-CurrentDeviceUDID\b/.test(line)];
+const CODE_PICKS = [new RegExp(`simctl["'\`,\\s]+${VERBS}\\b`), /["'\`]-destination["'\`]/, /platform=iOS Simulator/, /-CurrentDeviceUDID\b/].map((re) => (line) => re.test(line));
 const GUARD = /\bm4_simulator\s|\bm4_destination\s|\bm4Simulator\(|\bm4Destination\(/;
 
 function inScope(rel) {
