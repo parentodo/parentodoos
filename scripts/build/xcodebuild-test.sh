@@ -3,6 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/lib/ui-test-lock.sh"
+source "$SCRIPT_DIR/lib/m4-simulator.sh"
 REPO_TOPLEVEL="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null)"
 if [ -z "$REPO_TOPLEVEL" ]; then REPO_TOPLEVEL="$(cd "$SCRIPT_DIR/../.." && pwd)"; fi
 TESTS_DIR="$REPO_TOPLEVEL/parentodo-ios/ParentodoTests"
@@ -129,6 +130,7 @@ has_scheme=0
 scheme_arg=""
 destination=""
 destination_count=0
+destinations=()
 for ((i = 0; i < ${#xcode_args[@]}; i++)); do
   [ "${xcode_args[$i]}" = "-derivedDataPath" ] && dd_path="${xcode_args[$((i + 1))]:-}"
   [ "${xcode_args[$i]}" = "-project" ] && has_project=1
@@ -136,7 +138,11 @@ for ((i = 0; i < ${#xcode_args[@]}; i++)); do
   if [ "${xcode_args[$i]}" = "-destination" ]; then
     destination="${xcode_args[$((i + 1))]:-}"
     destination_count=$((destination_count + 1))
+    destinations+=("$destination")
   fi
+done
+for d in ${destinations[@]+"${destinations[@]}"}; do
+  m4_destination xcodebuild-test "$d" || exit 2
 done
 scheme="$scheme_arg"
 [ -n "$scheme" ] || scheme="$([ "$ui_run" = true ] && echo ParentodoUITests || echo Parentodo)"
