@@ -5,6 +5,9 @@
 set -euo pipefail
 
 udid="${1:-}"
+# Opening Simulator with a UDID boots that device, so on the M4 a UDID must be the iPhone Duo (lib/m4-simulator.sh).
+source "$(cd "$(dirname "$0")" && pwd)/lib/m4-simulator.sh"
+[ -z "$udid" ] || udid="$(m4_simulator open-simulator-gui "$udid" "pass {udid} (the iPhone Duo) as the UDID")" || exit 2
 BUILD_GUI="/Volumes/Build/Applications/DeviceHub.app"
 XCODE_GUI="$(xcode-select -p 2>/dev/null || true)/../Applications/DeviceHub.app"
 

@@ -192,6 +192,8 @@ fi
 exit 0
 `,
   );
+  // The M4 is recognised by its LocalHostName (lib/m4-simulator.sh); these cases run as another Mac.
+  writeExecutable(path.join(binDir, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo Test-Mac\n');
   writeExecutable(
     path.join(binDir, "open"),
     '#!/bin/bash\nexit "${FAIL_SIMULATOR_GUI:-0}"\n',

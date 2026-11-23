@@ -236,7 +236,12 @@ struct OnboardingFlowViewModelExtendedTests {
                 birthDate: nil
             )
         ]
-        let store = FamilyDataStore(todoRepo: todo)
+        // SR-029: Guide items that ended before today are not created, so the clock sits just
+        // after the birthday below; with the real clock every item of the Guide has ended.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let today = calendar.date(from: DateComponents(year: 2023, month: 6, day: 20, hour: 12)) ?? .distantPast
+        let store = FamilyDataStore(todoRepo: todo, clock: { today })
         let vm = OnboardingFlowViewModel(
             userRepository: user,
             familyRepository: family,
