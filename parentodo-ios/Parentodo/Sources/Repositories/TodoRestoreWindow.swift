@@ -29,17 +29,13 @@ enum TodoRestoreWindow {
     ) -> [String: Any] {
         guard let anchors,
               let todo = recomputable(todoId: todoId, todoData: todoData),
-              let rule = todo.scheduleRule,
               let ref = todo.anchorRef,
               let civilDate = anchorCivilDate(kind: ref.kind, anchors: anchors),
-              let anchor = CivilDatePolicy.parse(civilDate) else { return [:] }
-        let offset: DateComponents?
-        if case .relativeOffset(let components) = todo.shiftIntent ?? .unchanged {
-            offset = components
-        } else {
-            offset = nil
-        }
-        guard let window = ScheduleShiftReplay.window(anchor: anchor, rule: rule, offset: offset) else { return [:] }
+              let window = ScheduleShiftReplay.restoredWindow(
+                todo: todo,
+                restoringTo: .pending,
+                anchor: CivilDatePolicy.parse(civilDate)
+              ) else { return [:] }
         return ["window_start": window.windowStart, "window_end": window.windowEnd]
     }
 
