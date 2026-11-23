@@ -663,14 +663,18 @@
 
 ### SR-083 서버 거부 이유가 클라이언트에 정확히 전달되지 않는다
 
-- **규칙**: 서버는 `window_end_before_today`·`target_not_pending`·`target_not_in_scope`를 `failed-precondition`으로, 매핑 목록에 없는 `guide_anchor_conflict`는 `internal`로 돌려주고, iOS는 모든 `FAILED_PRECONDITION`을 `.stale`(다른 기기의 수정)로 분류한다.
-- **예외**: 시트 경로에서는 iOS가 과거 일정과 conflict 구독을 먼저 걸러 서버까지 가지 않는다. 큐에 있다 늦게 배출된 이동은 서버에서 거부되고 stale로 처리된다.
+- **규칙**: 서버는 `window_end_before_today`·`target_not_pending`·`target_not_in_scope`를 `failed-precondition`으로, 매핑 목록에 없는 `guide_anchor_conflict`는 `internal`로 돌려주고, iOS는 `window_end_before_today`를 "과거 일정이라 옮기지 않았다"(`.scheduleInPast`, 재시도 없음)로, 그 밖의 `FAILED_PRECONDITION`을 `.stale`(다른 기기의 수정)로 분류한다(2026-11-22 Q-09 반영 전에는 모두 `.stale`이었다).
+- **예외**: 시트 경로에서는 iOS가 과거 일정과 conflict 구독을 먼저 걸러 서버까지 가지 않는다. 큐에 있다 늦게 배출된 이동은 서버에서 거부되고 `schedule_in_past`로 끝난다.
 - **결정 (2026-11-22, Q-09)**: `window_end_before_today` 거부는 "다른 기기의 수정"이 아니라 "과거 일정이라 옮기지 않았다"로 알린다.
-- **코드 미반영**: 서버는 이미 이유를 메시지로 보낸다(`callableError`가 `HttpsError(code, reason)`, `functions/src/index-shared.js:15`). iOS `TodoLifecycleAPIErrorMapping.isStale`(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`)이 그 메시지를 보기 전에 모든 `FAILED_PRECONDITION`을 `.stale`로 바꾼다. `window_end_before_today`를 따로 분류하는 오류(재시도 없음)를 `isStale`보다 먼저 두고, 큐 실패 매핑(`parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift:88`)과 문구(`parentodo-ios/Parentodo/Sources/Models/ErrorText+Lifecycle.swift:190` 근처)를 더해야 한다. `guide_anchor_conflict`가 `internal`로 가는 문제(발견 B-3)는 이 결정과 별개로 남는다.
+- **코드 반영 (2026-11-22, 레인 decided-uncovered)**: `TodoLifecycleErrorClassifier.classify`(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift`)가 `FAILED_PRECONDITION` + `window_end_before_today`를 `isStale`보다 먼저 `.scheduleInPast`로 분류한다. 다른 `FAILED_PRECONDITION`은 그대로 `.stale`이다. 큐는 이것을 재시도 없는 `schedule_in_past`(`TodoMutationErrorCode.scheduleInPast`)로 거부하고(`TodoMutationOperationFailure.operationErrorCode`), 알림은 `FamilyDataStore.terminalOperationMessage`가 `ErrorText.lifecycleScheduleInPast`("The Todo was not moved because its new dates are already in the past.", Todos 표 en·ja·ko)를 쓴다. Rules의 거부 코드 목록(`parentodo-ios/firestore.rules` `validOperationRejection`)에 `schedule_in_past`를 더했다.
+  - **배포 순서**: Rules를 앱보다 먼저 배포해야 한다. 새 앱이 옛 Rules에 `schedule_in_past`를 쓰면 거부 쓰기가 막히고, `persistDrainFailure`가 false를 돌려 그 operation은 queued로 남아 계속 재시도된다.
+  - **옛 앱**: 옛 앱은 모르는 `last_error_code`를 가진 operation 문서를 읽지 못해 목록에서 뺀다(`TodoMutationOperationCodec.errorCode(from:)`가 nil, `operations(from:)`가 `compactMap`). 거부된 operation이므로 배출·투영에는 영향이 없고, 그 기기에서 알림만 뜨지 않는다.
+  - **검증하지 못한 것**: Rules 에뮬레이터 테스트는 이 레인에서 돌릴 수 없다(firebase 명령 금지). `scripts/verify/rules-test-lifecycle-operations.js`는 줄 수 예산(616줄 ratchet)에 걸려 케이스를 더하지 않았다. Rules 목록은 `TodoMutationRulesContractTests` › terminalCodesMatchRulesRejectionList가 Swift enum과 같은지 본문으로 확인한다.
+  - `guide_anchor_conflict`가 `internal`로 가는 문제(발견 B-3)는 이 결정과 별개로 남는다.
 - **출처**: `functions/src/index-todos.js:81`, `functions/src/index-shared.js:15`(`callableError`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`(`isStale`).
 - **TLA 모델**: no.
 - **Node 테스트**: no.
-- **Swift 테스트**: no.
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleInPastRejectionTests.swift` › windowEndBeforeTodayIsNotStale, otherFailedPreconditionsStayStale, pastScheduleRejectsWithoutRetry, rejectedShiftHasItsOwnWording. `parentodo-ios/ParentodoTests/TodoMutationRulesContractTests.swift` › terminalCodesMatchRulesRejectionList.
 - **trace replay**: planned. replay 어댑터의 오류 코드 표가 이 매핑을 쓰지 않도록 planner의 `Error.message`를 직접 읽는다.
 
 ## J. 완료, 되돌리기, `occurred_on`
@@ -790,7 +794,7 @@
 - **규칙**: 오프라인에서 만든 이동은 배출 시점 서버의 today와 그때의 `updated_at`으로 검사하며, 그사이 결과가 과거가 되면 거부된다.
 - **예외**: 없음. 클라이언트는 배출 전에 다시 검사하지 않는다.
 - **결정 (2026-11-22, Q-09)**: 배출 때 결과가 과거면 지금처럼 거부한다(오늘로 맞추거나 서버 검사를 건너뛰지 않는다). iOS는 이를 stale이 아니라 "과거 일정이라 옮기지 않았다"로 알린다. 배출 시점 today는 Q-03 결정으로 보낼 때의 클라이언트 today다.
-- **코드 미반영**: 알림 분류는 SR-083, 요청 today는 SR-006.
+- **코드 반영**: 알림 분류는 SR-083에서 반영했다(`schedule_in_past`, 재시도 없음). 요청 today(SR-006)는 형식 모델 coverage 파일(`chain-shift.js`, `lifecycle-shift.js`)이라 이 레인 밖이다.
 - **출처**: `functions/src/chain-shift.js:200`, `functions/src/lifecycle-shift.js:280`, `docs/data-model-decisions.md` §3.2(오프라인 FIFO 큐).
 - **TLA 모델**: no.
 - **Node 테스트**: no.
@@ -985,7 +989,7 @@
 - **결정**: 1. 거부한다. iOS는 "다른 기기의 수정" 대신 "과거 일정이라 옮기지 않았다"로 알린다.
 - **기각**: 2(배출 시점에 오늘로 맞춰 옮김), 3(오프라인 이동은 서버 과거 검사를 건너뜀).
 - **적용 규칙**: SR-083, SR-102.
-- **코드**: 거부는 같다. 알림은 미반영(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`, `parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift:88`).
+- **코드**: 거부는 같다. 알림도 반영(SR-083, `parentodo-ios/ParentodoTests/ScheduleInPastRejectionTests.swift`). Rules 에뮬레이터 확인과 Rules 선배포가 남는다.
 
 ### Q-10 Custom Todo의 월·연 이동은 window 길이(일수)를 지킨다 (새 parity 질문)
 
