@@ -142,6 +142,8 @@ cmd_record() {
     suffix=".self"
     if [ "$verdict" = "APPROVE" ]; then self_eligible "$base_sha" "$head_sha" || fail "$SELF_REASON"; fi
     report_rule "$report" "$head_sha" "$verdict" || fail "$RULE_REASON"
+    # No second party reads a self report, so it is the lane report and has to say the lane is done.
+    if [ "$verdict" = "APPROVE" ]; then lane_status_rule "$report" || fail "$RULE_REASON"; fi
   else
     identity_rule "$reviewer" "$author" || fail "$RULE_REASON"
     case "$reviewer" in human:*)
@@ -401,14 +403,17 @@ cmd_verify_report_one() {
   if [ "$(wc -l <"$report_path")" -lt 5 ]; then
     fail "$report_path is under five lines; a review that short cannot name what it read"
   fi
-  grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
-    || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
   local lane_path legacy=0
   lane_path="$(field laneReportPath "$covering")"
   ! landed_before_hardening "$rev_sha" || legacy=1
-  if [ "$legacy" -eq 0 ]; then
+  # A legacy receipt verifies as it was recorded: the verdict line and lane status rules came after it.
+  if [ "$legacy" -eq 1 ]; then
+    grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
+      || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
+  else
     if is_self_receipt "$covering"; then
       report_rule "$report_path" "$rev_sha" APPROVE || fail "$RULE_REASON"
+      lane_status_rule "$report_path" || fail "$RULE_REASON"
     else
       identity_rule "$(field reviewer "$covering")" "$(field author "$covering")" || fail "$RULE_REASON (receipt $covering; record it again)"
       report_rule "$report_path" "$rev_sha" APPROVE "$(field reviewer "$covering")" || fail "$RULE_REASON"
@@ -423,7 +428,11 @@ cmd_verify_report_one() {
     fail "LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
   else
     [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-    lane_status_rule "$lane_path" || fail "$RULE_REASON"
+    if [ "$legacy" -eq 1 ]; then
+      grep -qa 'DONE-VERIFIED' "$lane_path" || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
+    else
+      lane_status_rule "$lane_path" || fail "$RULE_REASON"
+    fi
     grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
       || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
     local lane_count
