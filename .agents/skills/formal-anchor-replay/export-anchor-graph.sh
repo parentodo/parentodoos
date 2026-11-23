@@ -9,7 +9,8 @@
 # exported graph. ExportEdge prints each generated transition as one line; export-anchor-graph.js drops duplicates,
 # requires one line per transition and an edge for every action the model enables in each source state, and
 # writes both tables sorted, so the same model gives the same tables. One TLC at a time; TLC_WORKERS (default 4).
-# The TLC log of recalc is about 1-2 GB; it goes to a temp dir under TMPDIR and is removed.
+# The TLC log of recalc is about 2.5 GB; it goes to a temp dir under TMPDIR (point TMPDIR at a volume with room, on
+# the M4 /Volumes/Build/Work) and is removed at exit.
 # Exit codes: 0 fixtures written, 1 TLC or the export checks failed, 2 toolchain missing or not the pinned jar.
 set -euo pipefail
 
