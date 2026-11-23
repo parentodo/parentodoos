@@ -70,7 +70,9 @@ function makeFixture(t) {
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(tmp, { recursive: true });
   fs.mkdirSync(slotState, { recursive: true });
-  for (const [name, body] of [["simctl", SIMCTL_SHIM], ["xcrun", XCRUN_SHIM], ["pgrep", PGREP_SHIM], ["date", DATE_SHIM]]) {
+  // scutil: every case runs as another Mac than the M4, whose Duo-only guard lib/m4-simulator.sh tests on its own.
+  const scutil = '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo Test-Mac\n';
+  for (const [name, body] of [["simctl", SIMCTL_SHIM], ["xcrun", XCRUN_SHIM], ["pgrep", PGREP_SHIM], ["date", DATE_SHIM], ["scutil", scutil]]) {
     fs.writeFileSync(path.join(bin, name), body, { mode: 0o755 });
   }
   const fixture = {
