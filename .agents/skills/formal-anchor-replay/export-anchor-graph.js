@@ -39,7 +39,7 @@ const DAY = "-?\\d+";
 const TODO_TEXT = new RegExp("^(x|[pda]," + DAY + "," + DAY + ",[-pd],[01],(-|r-?\\d+:-?\\d+|p" + DAY + ":" + DAY + "),[-rc])$");
 const MEMBER_TEXT = /^(-|B1|B2),(T1|T2|T3),(R1|R2),[01]$/;
 const SUB_TEXT = new RegExp("^(-|" + DAY + "),(-|" + DAY + ")$");
-const OP_TEXT = /^[123]:(gen0|gen1|running):(-|B1|B2)\/(T1|T2|T3):(-|t1?t2?t3?|t1t3|t2t3|t1t2)$/;
+const OP_TEXT = /^[123]:(gen0|gen1|running):(-|B1|B2)\/(T1|T2|T3):(-|t1|t2|t3|t1t2|t1t3|t2t3|t1t2t3)$/;
 const CONTEXT_TEXT = new RegExp("^" + DAY + " [oc] [oc] [01]{3}$");
 
 const STATE_LEN = 27;
