@@ -34,6 +34,7 @@ const GATES = {
   ],
   full: [
     "scripts/verify/verify-arch.sh",
+    "node scripts/verify/check-formal-model.js --gate",
     "~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app",
     "node --test 'scripts/**/*.test.js'",
     "cd functions && npm test",
