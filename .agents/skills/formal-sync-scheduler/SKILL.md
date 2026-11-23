@@ -51,7 +51,7 @@ The decided protocol needed six choices that the design leaves open. Each is a l
 
 ## Split cfgs
 
-The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert t2; t1..t3; loss, ack fault, day) has more than 49.2M distinct states in codetoday. Plan step 1 measured that, and the codetoday space was still growing. Each split keeps only the devices, script steps and Todos its target needs, and it is checked exhaustively. All splits use Todos t1 and t2. t1 starts yesterday, so a +1 shift lands on today and is refused after a day passes.
+The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert t2; t1..t3; loss, ack fault, day) has more than 49.2M distinct states in codetoday. Plan step 1 measured that, and the codetoday space was still growing. Each split keeps only the devices, script steps and Todos its target needs, and it is checked exhaustively. All splits use Todos t1 and t2. t1 starts yesterday, so a +1 shift lands on today and is refused after a day passes. Reorder is the exception: t1 and t2 both start on day 5, so d2's chain t2 -1 puts t2 first while d1 still shows t1 first.
 
 | Scenario | Script | Faults (decided and codetoday) | Decided: distinct, s | Codetoday must fail (expected.txt) |
 |---|---|---|---|---|
@@ -59,6 +59,7 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 | ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 14,571, 2 | I1, I6, N3, N7, N4, N2, dead end |
 | ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 559,216, 47 | N3, I12, N4, dead end |
 | MissedShift | t2 starts done; d1: chain t1 +1; d2: revert t2 | ack 1 | 528,519, 30 | N3, I12, I15, N4, dead end |
+| Reorder (codetoday and landed only) | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | - | N3, N6, dead end |
 | ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 1,981,928, 175 | - |
 | MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,989,384, 223 | - |
 
@@ -77,7 +78,7 @@ Each codetoday run stops at the first violation. `check.sh` runs each expected i
 - An op that is refused and later becomes acceptable. One mutant survives every split: receipts written for successes only (LC-S1 dropped). In TwoParents, d1's chain is refused while t2 is done and is acceptable after d2's revert, which is the path that would catch it.
 - Offline on a two-device script.
 
-The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE: here the legacy branch cannot change a result, because t1 is first), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
+The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE; Reorder reaches the legacy branch in codetoday and its graph, but has no decided cfg), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
 
 ## Invariants
 
@@ -98,14 +99,14 @@ Each decided cfg checks all of these:
 
 ## State graph export
 
-The Node and Swift replays (design plan steps 8 and 10, not written yet) will run every edge of the model's state graph against the real code. `export-sync-graph.sh` writes those graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph/<scenario>/`, one per `landed/<scenario>.cfg`.
+The Node replay (design plan step 8, `functions/test/formal-sync-graph-replay.test.js`) runs every server edge, and the Swift replay (step 10, not written yet) will run every edge of the model's state graph against the real code. `export-sync-graph.sh` writes those graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph/<scenario>/`, one per `landed/<scenario>.cfg`.
 
 - **Landed cfgs.** `landed/<scenario>.cfg` sets `FIX` to the fixes in the code at this commit, so the replay compares the code with a model of the same code. No fix has landed: every landed cfg has `FIX = {}`. Its other constants must equal `<scenario>-codetoday.cfg`, or the export stops. A fix step adds its switch to `FIX` in the landed cfgs, extends `ShiftWire` or `StatusWire` in `SyncGraph.tla` when the switch changes a reply (`SyncGraph.tla` assumes `FIX = {}` until then), and re-exports.
 - **SyncGraph.tla** uses SyncScheduler unchanged. `GraphNext` is `Next` with each step printed: TLC prints the source state once, then each edge as its step, the server's wire reply and the variables the step changed. `VIEW View` leaves out the seven ghosts. No guard reads a ghost and no printed text reads one, so the edges do not depend on which state of a view TLC keeps. TLC runs with one worker, because an edge line belongs to the source line before it. No invariant is checked, so the codetoday violations do not cut the graph short.
 - **export-sync-graph.js** checks that every state was explored, is reachable, and has exactly one edge for each action instance that the model's guards enable there (`enabledActions` mirrors them, including the loss and ack-fault choices). It also checks that one step from one state has one outcome, and that a refused or offline `Send` changes only its slot and the loss counter. It then writes `graph.json` (constants, counts, sha256 of each table), `states.txt.deflate` (canonical JSON, one state per line), `edges.txt.deflate` (`src|step|outcome|dst`) and `witness.txt.deflate` (per state: depth, parent, step of its shortest path from the initial state; ties go to the smallest parent, then step). Each table is sorted by code unit. `scripts/tools/export-sync-graph.test.js` tests it on a hand-made 5-state graph.
 - **Outcome** of a `Send` edge is the server's reply, lost or not: `200 ok <id>,<start>,<status>,<rev> ...` or `<HTTP> <callable status> <message>` for a shift (commitChainShift through callableError), `txn ok|stale|permission` for a status op (the client transaction), `network` when the device is offline.
 
-Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other TLC run on the machine (an iOS lane shared it, load average about 5): the whole export (TLC and converter, four scenarios) took 427 s. Four exports gave the same bytes.
+Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other TLC run on the machine (an iOS lane shared it, load average about 5): the whole export (TLC and converter, four scenarios) took 427 s. Four exports gave the same bytes. Reorder, added later, exports in 35 to 44 s (TLC 17 to 22 s), and two exports gave the same bytes.
 
 | Scenario | States | Edges | Depth | TLC s | Fixture bytes |
 |---|---|---|---|---|---|
@@ -113,6 +114,7 @@ Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other T
 | ToggleOnly | 251,075 | 707,519 | 61 | 96 | 6,551,007 |
 | ScopeChange | 76,217 | 314,248 | 25 | 36 | 2,936,664 |
 | MissedShift | 153,501 | 706,756 | 26 | 74 | 5,990,258 |
+| Reorder | 16,763 | 65,708 | 15 | 17 | 654,106 |
 
 With no VIEW, TLC finds the state counts of SyncScheduler itself (9,947 for ShiftOnly, 76,809 for ScopeChange), and the converter writes the same tables. That shows GraphNext is Next and that leaving out the ghosts loses no edge. TwoParents has no graph: its codetoday space is over 49.2M states.
 
