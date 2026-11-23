@@ -346,8 +346,7 @@ def o10_extra_rows():
 # ---------------------------------------------------------------- wire expectations (P1, Custom part)
 def wire_custom_rows():
     """The oracle window for every Custom wire-table row of design section 6 (P1).
-    Input window x gesture -> expected window. Guide wire rows need step 8's recorded
-    pre-states and are generated there."""
+    Input window x gesture -> expected window. The Guide part is wire_guide_rows."""
     windows = []
     for y in (2027, 2028, 2029, 2100):
         for m in range(1, 13):
@@ -380,6 +379,131 @@ def wire_custom_rows():
             rows.append({"window": _w(win), "gesture": name, "expected": out})
     return rows
 
+
+# ---------------------------------------------------------------- wire expectations (P1, Guide part)
+# A Guide wire case is the whole pre-state both harnesses build (iOS: FamilyDataStore + ScheduleEditViewModel; Node:
+# the in-memory Firestore under commitChainShift): one target Guide Todo between an earlier and a later sibling of
+# the same Guide, subscription and subject, so a chain move has a real suffix and leaves the earlier row. Siblings
+# are anchorless with no shift intent. "birth" is the subject Member's birth_civil_date (the anchor of every
+# birth_date rule); null when the target is anchorless. The rules are written here, not read from the bundle, so a
+# bundle edit cannot change the table.
+WIRE_RULE_DAYS = {"calendar": "gregorian", "distance": {"month": 1}, "target": None, "window_duration": {"day": 14}}
+WIRE_RULE_MONTH = {"calendar": "gregorian", "distance": {"month": 0}, "target": None, "window_duration": {"month": 1}}
+WIRE_RULE_ONE_DAY = {"calendar": "gregorian", "distance": {"month": 11}, "target": {"day": 24}, "window_duration": None}
+WIRE_RULE_LATE = {"calendar": "gregorian", "distance": {"month": 1, "year": 1}, "target": None, "window_duration": "late"}
+WIRE_RULES = {"days14": WIRE_RULE_DAYS, "month1": WIRE_RULE_MONTH, "oneday24": WIRE_RULE_ONE_DAY, "late": WIRE_RULE_LATE}
+WIRE_MODES = ("soloRelative", "soloPinned", "chain")
+WIRE_TODAY = "1898-01-01"   # before every window the table writes: no row meets the past check (SR-080)
+
+
+def _wire_windows_stored():
+    wins = [R.whole_month_window(2029, m) for m in range(1, 13)]
+    wins += [R.whole_month_window(1900, m) for m in (2, 3)] + [R.whole_month_window(2100, m) for m in (10, 11)]
+    wins += [{"start": s, "end": e} for s, e in (("2029-01-29", "2029-01-31"), ("2029-01-31", "2029-01-31"),
+                                                ("2029-02-21", "2029-02-28"), ("2029-03-01", "2029-03-30"),
+                                                ("2029-12-25", "2030-01-05"), ("2029-02-01", "2029-02-27"))]
+    return wins
+
+
+def _wire_case(kind, window, rule_name=None, birth=None, intent=None, precision="day"):
+    s, e = window["start"], window["end"]
+    target = {"id": "todo-2", "start": s, "end": e, "sort_order": 2, "precision": precision,
+              "rule": rule_name, "anchored": birth is not None, "intent": intent}
+    earlier = {"id": "todo-1", "start": P.add_days(s, -10), "end": P.add_days(s, -8), "sort_order": 1,
+               "precision": "day", "rule": None, "anchored": False, "intent": None}
+    later = {"id": "todo-3", "start": P.add_days(e, 1), "end": P.add_days(e, 7), "sort_order": 3,
+             "precision": "day", "rule": None, "anchored": False, "intent": None}
+    for t in (earlier, later):
+        R.require_supported(t["start"], t["end"])
+    name = "%s|%s" % (kind, _w(window)) if rule_name is None else "%s|%s@%s" % (kind, rule_name, birth)
+    return name, {"kind": kind, "birth": birth, "todos": [earlier, target, later]}
+
+
+def wire_guide_cases():
+    """The five pre-state kinds of design section 6 (P1, Guide): anchorless stored, anchored on-grid, anchored
+    off-grid (stored window 3 days after the rule's), pinned (an earlier pinned move; soloRelative bridges it,
+    SR-051), and a late month portion. Returns {case name: case}."""
+    cases = {}
+
+    def add(pair):
+        cases[pair[0]] = pair[1]
+
+    for win in _wire_windows_stored():
+        add(_wire_case("stored", win))
+    for rule_name, birth in (("days14", "2029-01-31"), ("days14", "2028-01-29"), ("month1", "2029-01-31"),
+                             ("month1", "2029-03-01"), ("oneday24", "2028-02-29"), ("oneday24", "2029-06-30")):
+        b = G.guide_baseline(birth, WIRE_RULES[rule_name])
+        add(_wire_case("anchored", b, rule_name, birth, precision=b["precision"]))
+    for rule_name, birth in (("days14", "2029-01-31"), ("month1", "2029-03-01")):
+        b = G.guide_baseline(birth, WIRE_RULES[rule_name])
+        off_grid = {"start": P.add_days(b["start"], 3), "end": P.add_days(b["end"], 3)}
+        add(_wire_case("offgrid", off_grid, rule_name, birth, precision=b["precision"]))
+    for rule_name, birth, first in (("days14", "2029-01-31", {"month": 1}), ("oneday24", "2028-02-29", {"day": 10})):
+        b = G.guide_baseline(birth, WIRE_RULES[rule_name])
+        pin = R.shift_stored_window(b, first)
+        add(_wire_case("pinned", pin, rule_name, birth, precision=b["precision"],
+                       intent={"kind": "pinned", "start": pin["start"], "end": pin["end"]}))
+    for birth in ("2027-12-31", "2028-01-15"):
+        b = G.guide_baseline(birth, WIRE_RULE_LATE)
+        add(_wire_case("late", b, "late", birth, precision=b["precision"]))
+    return cases
+
+
+def _wire_oracle_todos(case):
+    """The case's Todos in rules.py's shape; the target carries its baseline when its anchor is known."""
+    out = []
+    for t in case["todos"]:
+        todo = {"id": t["id"], "status": "pending", "start": t["start"], "end": t["end"], "intent": t["intent"],
+                "guide_id": "guide-1", "subscription_id": "sub-1", "subject_member_id": "child-1",
+                "sort_order": t["sort_order"]}
+        if t["anchored"]:
+            todo["baseline"] = G.guide_baseline(case["birth"], WIRE_RULES[t["rule"]])
+        out.append(todo)
+    return out
+
+
+def _wire_gestures(start):
+    """Stepper and date-picker gestures of the Custom table (design section 6), as (name, offset). A pick is a
+    day count from the old start, which is what the sheet sends for a Guide Todo; a pick of the start is left out
+    (a zero move has no rule, SR-053)."""
+    steppers = _pm((1, 2, 12, 13), lambda v: {"month": v}) + _pm((1,), lambda v: {"week_of_year": v}) \
+        + _pm((1, 31), lambda v: {"day": v})
+    out = [("stepper:" + label(o), o) for o in steppers]
+    y, m, d = P.parse(start)
+    ny, nm, _d = P.add_months_ymd(y, m, 1, 1)
+    picks = [("next1st", P.fmt((ny, nm, 1))),
+             ("prev1st", P.fmt((y, m, 1)) if d != 1 else P.fmt(P.add_months_ymd(y, m, 1, -1))),
+             ("nextYearSameDay", R.add_offset(start, {"year": 1})),
+             ("the15th", P.fmt((y, m, 15)))]
+    for name, picked in picks:
+        if picked != start:
+            out.append(("picker:" + name, {"day": P.days_between(start, picked)}))
+    return out
+
+
+def _wire_written(rows):
+    return ";".join("%s=%s" % (r["id"], _w(r)) for r in sorted(rows, key=lambda r: r["id"]))
+
+
+def wire_guide_rows(cases):
+    """The oracle's written rows for every Guide case x mode x gesture: "todo-2=S,E" for a solo move,
+    "todo-2=S,E;todo-3=S,E" for a chain move (the earlier sibling never moves), "!code" for a refusal."""
+    rows = []
+    for name, case in sorted(cases.items()):
+        target = case["todos"][1]
+        for gesture, delta in _wire_gestures(target["start"]):
+            for mode in WIRE_MODES:
+                todos = _wire_oracle_todos(case)
+                try:
+                    if mode == "chain":
+                        written = R.chain_shift(todos, "todo-2", delta, WIRE_TODAY)
+                    else:
+                        written = R.solo_shift(todos[1], delta, mode, WIRE_TODAY)
+                    out = _wire_written(written)
+                except R.RuleError as e:
+                    out = _refusal(e)
+                rows.append({"case": name, "mode": mode, "gesture": gesture, "expected": out})
+    return rows
 
 # ---------------------------------------------------------------- literal table for TLA+ (--table)
 def table(spec):
