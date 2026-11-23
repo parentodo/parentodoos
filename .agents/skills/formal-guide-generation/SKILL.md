@@ -1,11 +1,13 @@
 ---
 name: formal-guide-generation
-description: "M-GUIDE pass L: a TLA+ model of Guide schedule generation (tap, drain, create trigger, user writes, purge, unsubscribe, upgrade call, interrupt, resume and race) with one flag per decided fix, an oracle-generated window table, invariants G2-G18, 29 model mutants, and codetoday.cfg showing findings F3, F4, F4b, F5, F9 and F10. Use it to check a change to Guide creation, the create trigger or the Guide upgrade against the decided rules."
+description: "M-GUIDE pass L: a TLA+ model of Guide schedule generation (tap, drain, create trigger, user writes, purge, unsubscribe, upgrade call, interrupt, resume and race) with one flag per decided fix, an oracle-generated window table, invariants G2-G18, 29 model mutants, codetoday.cfg showing findings F3, F4, F4b, F5, F9 and F10, and the full state graph of the three decided cfgs exported for the Node and Swift replays. Use it to check a change to Guide creation, the create trigger or the Guide upgrade against the decided rules."
 ---
 
 # Formal Guide Generation (M-GUIDE pass L)
 
-Status: **plan steps 9-12 of the M-GUIDE design v2** (2026-11-23). The window table is generated from the calendar oracle (step 10). The three decided cfgs hold invariants G2-G18, and every invariant has at least one mutant that it catches (step 11). `codetoday.cfg` fails, and each of F3, F4, F4b, F5, F9 and F10 shows up as its own counterexample (step 12). There is no edge export and no replay yet (steps 13-15). So the model checks the decided rules and names where the code differs from them. It does not yet run any production code.
+Real code on each edge today: **none, on either platform.** The graphs are exported and committed (step 13), but no replay runs them yet (Node step 14, Swift step 15).
+
+Status: **plan steps 9-13 of the M-GUIDE design v2** (2026-11-23). The window table is generated from the calendar oracle (step 10). The three decided cfgs hold invariants G2-G18, and every invariant has at least one mutant that it catches (step 11). `codetoday.cfg` fails, and each of F3, F4, F4b, F5, F9 and F10 shows up as its own counterexample (step 12). The full state graph of create, resub and upgrade is exported to `parentodo-ios/ParentodoTests/Fixtures/FormalGuideGraph/`, and every code path the design names has an edge or a stated reason (step 13). So the model checks the decided rules, names where the code differs from them, and hands the replays every reachable edge. It does not yet run any production code.
 
 ## Files
 
@@ -19,6 +21,9 @@ Status: **plan steps 9-12 of the M-GUIDE design v2** (2026-11-23). The window ta
 - `mutations.txt`, `mutations.sh`: the model mutants, plus the guard that every invariant of the decided cfgs has one.
 - `findings.sh`: runs each finding on codetoday narrowed to its family. The finding must be violated by name, its trace must end in the finding's step, and it must hold on the decided cfg.
 - `coverage.txt`: the FORMAL_SYNC list.
+- `GuideGraph.tla`, `GuideGraph-{create,resub,upgrade}.cfg`: the edge export (step 13). Each graph cfg is its checked cfg plus the action property `ExportEdge`.
+- `export-guide-graph.sh`, `export-guide-graph.js`: run TLC on the graph cfgs, check the edges and write the fixtures. Tests: `scripts/tools/export-guide-graph.test.js`.
+- `check-guide-graph-current.sh`: exports to a temp dir and compares with the committed fixtures.
 
 ## Table (plan step 10)
 
@@ -29,6 +34,7 @@ Status: **plan steps 9-12 of the M-GUIDE design v2** (2026-11-23). The window ta
 - The 315 placeholder rows of step 9 all equal the oracle rows. The placeholder had no errors.
 - Rows are nested by anchor, rule and month. One flat `@@` chain of 420 rows overflows the TLC parser stack (StackOverflowError at the default -Xss).
 - `ASSUME TableGoldens`: 12 rows worked by hand from the rule text (the comments give each step).
+- Graph header facts (step 13). `GuideTable.tla` also carries `TableAnchorDate`, `TableAnchorDay` and `TableRuleText` (each rule's schedule_rule JSON in a quote-free form), written by `gen-guide-table.py` from its own ANCHORS and RULES. GuideGraph.tla prints them into the graph header, so the replays read the anchors and rules from the same source as the Table. No date or rule is typed a second time in JS.
 - `ASSUME SharedWithAnchor`: `AnchorShared.tla` holds M-ANCHOR's pairs B1/R2 (= this model's B/RA) and S/R3 (= S0/RC). They are generated from **M-ANCHOR's own anchor and rule definitions**, copied in the script under M-ANCHOR's names, with the same oracle functions. AnchorTable.tla is not on this branch: it is on `formal/anchor-model-tla`. So the shared part is generated the same way, and the ASSUME checks that this model's anchors and rules still equal M-ANCHOR's. `--anchor-table` compared the 56 shared rows with the committed AnchorTable.tla of `formal/anchor-model-tla` (1ef9854b, built from oracle 22827811): 0 differ.
 
 ## Invariants (plan step 11, design section 5)
@@ -83,6 +89,87 @@ Agreement with the pins:
 - Node pins (guide-findings.test.js in the functions tests of `formal/guide-node-pins`, run read-only from a detached worktree: 4 of 4 pass on today's code). F9 pins that an upgrade stages an added item whose window ended (2020-02-29), and the oracle gives that item the same window, 2020-02-01..2020-02-29. The model's F9 trace has the same shape (an ended v2 item added). F10 pins that the trigger stages an unsubscribed subscription and its Todo, which is the model's F10 trace. F11 (weekOfMonth) is outside pass L: no model rule has a weekOfMonth target. The oracle gives GG03 = 2027-05-05 and GG06 = 2027-05-02, where the pins record Node's 2027-06-07 and 2027-06-01.
 - F1 Swift pin (`GuideFirstWindowClampPinTests.swift`, not run here: no iOS build in this lane). It is outside pass L too, because the Table is the oracle's single clamp. The oracle gives GG01 = 2025-04-29..2025-05-28, equal to the pin's baseline value. The pin's ScheduleResolver.resolve value (2025-04-28..05-27) is the double clamp.
 
+## Graph export (plan step 13)
+
+The shape is the anchor and state-graph lanes' (`formal/anchor-model-tla` export-anchor-graph, `formal/state-graph` State Graph Replay), applied to the three decided cfgs (design 7.1).
+
+- **No VIEW.** `GuideGraph-<cfg>.cfg` is `<cfg>.cfg` plus `PROPERTIES ExportEdge`. The script refuses to run when anything else differs, or when a graph cfg has a VIEW. So TLC explores exactly the checked state space, and every invariant holds on the exported graph: the export runs report the same generated and distinct counts as check.sh. The design's VIEW list leaves out `scen`, which would merge the current and legacy scenarios, so it is not used.
+- **What an edge prints.** `ExportEdge` prints one integer tuple per generated transition: the scenario, the state before, the step (`last'`), its outcome, the item mask the screen counted on an ok Tap, and the state after. The layout is at the top of GuideGraph.tla. It prints only integers and model constants, because TLC interns every string it builds. The ghosts `pre`, `last`, `steps`, `shown`, `op.seen` and `op.tapToday` are not printed, since no action reads them. The converter drops the duplicates they cause.
+- **Checks in export-guide-graph.js** (each has a failing test): one printed tuple per generated transition; one outcome and one successor per step from one state; every source state holds an edge for each action instance Next enables there (`enabledActions` mirrors the guards); a refused step changes nothing but its op and alerts; every field inside its code; every day inside 2031-2033. With all three cfgs, `--coverage` then requires an edge for every code path below.
+- **Fixtures** (`parentodo-ios/ParentodoTests/Fixtures/FormalGuideGraph/<cfg>/`, inside the test bundle's Fixtures folder reference): `graph.json` holds the header facts (items, anchors, rules as schedule_rule JSON, scenarios, families, flags, the 420 Table rows and their sha256), TLC's counts, counts per action, outcome and code path, and the sha256 of both tables. `states.txt.deflate` and `edges.txt.deflate` are raw DEFLATE of the sorted tables. The formats are at the top of export-guide-graph.js.
+- **Same bytes.** Two exports, one with TLC_WORKERS=8 and one with 1 worker (create, resub) and 4 workers (upgrade), gave byte-identical files. `check-guide-graph-current.sh` exits 0 on the committed fixtures.
+
+Model changes in step 13, both made so that a code path the design names has an edge:
+
+- `UpgradeCall` and `UpgradeResume` on an unsubscribed subscription are **refused** with `subscription_inactive` under InactiveSkip (GS7), where before they were disabled. Design 7.2 and 7.3 expect upgrade-on-inactive edges (KNOWN_DIFFERENCES for GR-07 and an emulator pick), and a disabled action has no edge. The refusal writes nothing. With InactiveSkip FALSE the actions are as before.
+- `revert` joins the upgrade family's user writes (design 7.2: toggleTodo revert is real Swift code). Adding it to the create family instead makes create.cfg fail G5. That is finding F15 (below), so it is not done.
+
+| cfg | distinct | generated | depth | TLC seconds (export) | states | source states | edges | fixture bytes |
+|---|---|---|---|---|---|---|---|---|
+| create | 87,390 | 202,004 | 7 | 27 | 19,029 | 4,894 | 61,772 | 379,953 |
+| resub | 26,567 | 64,860 | 7 | 11 | 5,030 | 1,407 | 16,670 | 111,156 |
+| upgrade | 948,011 | 2,316,743 | 6 | 333 | 313,024 | 57,846 | 844,445 | 5,271,389 |
+
+imac, TLC_WORKERS=8. The whole export, conversions included, took 668 s (412 s in a later check-guide-graph-current.sh run). Printing the tuples makes TLC about 10 times slower than check.sh. Every cfg is under the design's 2M-edge cut.
+
+Code paths (design 4.3 and 7.2) and the edges that reach them. Counts are per cfg (create / resub / upgrade):
+
+| Path | Code | Edges |
+|---|---|---|
+| tap.firstAdd | GuideDetailView.saveGuide :206-221, OnboardingFlowViewModel :219-229, guideCreatePayload TodoRepositoryGuides.swift:194-249 | Tap ok, no cached subscription: 3,242 / 2,316 / 0 |
+| tap.reAdd | GuideDetailView save on an unsubscribed child | Tap ok, cached subscription unsubscribed: 98 / 60 / 0 |
+| tap.count | GuideDetailView preview and count :85-97, :210 | Tap ok that counts a strict subset: 1,980 / 439 / 88,160 |
+| tap.bundleV2 | guideCreatePayload from an updated bundle | Tap v2: 0 / 0 / 44,080 |
+| tap.refuse | GR-05 pre-check (GS1) | Tap anchor_mismatch: 0 / 365 / 0 |
+| drain.notQueued | applyGuideOperationTransaction context :80-89 | Drain not_queued: 4,036 / 1,070 / 2,393 |
+| drain.createSubscription | TodoRepositoryGuidesOperation+Feature.swift:119-139, :188-203, ack :72 | Drain ok, no subscription: 16 / 14 / 0 |
+| drain.reactivate | TodoRepositoryGuidesOperation+Feature.swift:119-139 | Drain ok on unsubscribed: 114 / 64 / 1,558 |
+| drain.onActive | TodoRepositoryGuidesOperation+Feature.swift:119-139 | Drain ok on active: 712 / 296 / 12,208 |
+| drain.versionFromSubscription | TodoRepositoryGuidesOperation+Feature.swift:55-56 | Drain ok on a version-2 subscription: 0 / 0 / 9,014 |
+| drain.writesTodos | TodoRepositoryGuidesOperation+Feature.swift:188-203 | Drain ok that creates a Todo: 16 / 29 / 1,317 |
+| drain.skipsEnded | GR-03 filter | Drain ok that leaves out an ended item: 320 / 0 / 2,232 |
+| drain.legacyClient | legacy payload (exclusive end) | 8 / 0 / 0 |
+| drain.refuse | GR-05 drain refusal | Drain anchor_mismatch: 0 / 296 / 0 |
+| sync.listener | listener into the cache | Sync: 4,044 / 2,240 / 0 |
+| trigger.hiddenSnapshot | normalizeCreatedGuideTodo guide-window-end.js:53-66, GR-09 | CreateTrigger hidden: 0 / 0 / 30,487 |
+| trigger.legacyShorten | guide-window-end.js:53-66, GR-08a | 1,765 / 0 / 0 |
+| trigger.legacyChanged | guide-window-end.js:56-60 lastUpdateTime | 2,699 / 0 / 0 |
+| trigger.legacyPortion | classifier, month portion | 2,169 / 0 / 0 |
+| trigger.moves | create re-resolve, GR-08b (M-ANCHOR S4) | 1,765 / 0 / 0 |
+| trigger.keeps | trigger that leaves the Todo | 8,860 / 3,300 / 948 |
+| user.complete, user.revert | toggleTodo FamilyDataStore+TodoToggle.swift:15 | complete 10,779 / 0 / 110,944; revert 0 / 0 / 38,935 |
+| user.archive | client archive | 0 / 3,300 / 149,879 |
+| user.shift1d, user.shift1m, user.pin1d | commitChainShift chain-shift.js:111-216 solo modes | shift1d 8,747 / 0 / 93,263; shift1m 0 / 0 / 93,263; pin1d 10,779 / 0 / 0 |
+| purge | maintenance.js:16, lifecycle-retention.js:57 | 0 / 759 / 50,094 |
+| unsubscribe | unsubscribeGuide subscriptions.js:49-120 | 3,938 / 1,066 / 50,074 |
+| upgrade.update, .remove, .add | planCriticalGuideUpgrade lifecycle.js:94-184, add loop guide-upgrade-apply.js:142-183, finalizer :277-350 | UpgradeCall ok: 5,242 / 4,767 / 4,619 (upgrade) |
+| upgrade.skipsEnded | GR-06c (GS5) | 3,404 (upgrade) |
+| upgrade.sparesDoneOrPinned | activeTodoForGuideUpgrade lifecycle.js:90-92 | 4,177 (upgrade) |
+| upgrade.inactive | query guide-upgrade-apply.js:29-38, guide-upgrade.js:105-120 (GS7) | UpgradeCall or UpgradeResume on unsubscribed: 2,765 (upgrade) |
+| upgrade.interrupted | staging guide-upgrade-apply.js:252-275 | 8,323 (upgrade) |
+| upgrade.resume | staged overlay :98-117, restore :118-141 | 6,869 (upgrade) |
+| upgrade.resumeTargetMissing | :197-201 guide_target_missing | 42 (upgrade) |
+| upgrade.resumeReaddsPurged | add loop :147-148 | 74 (upgrade) |
+| upgrade.racing.complete, .shift1m, .pin1d | guideFinalizerPage hook :289-295 | 15,552 / 14,739 / 15,552 (upgrade) |
+
+Not in the graph, with the reason (printed by `--coverage` too):
+
+- The iOS projection that hides a document with pending_generation (TodoRepositoryMapping+Feature.swift:116-169). The upgrade family has no Sync (design section 6), and Sync runs no code on either platform (design 7.2).
+- date_out_of_range (GR-10). Every model anchor is in range. It is covered by an oracle column and the planner unit test GG14 (design section 5).
+- GuideDetailView.resolvedAnchorDate and baseEntryYear (GR-01, GS9). Anchors are model constants. It is covered by the GS1 planner unit test (design section 5).
+- Window string to screen text: in no model (design 7.2).
+
+**F15 (found in step 13, open for the lead).** A legacy-client Todo that is completed before its create trigger runs keeps its exclusive end. The trigger leaves a done Todo alone (GR-08c), and the legacy fix's "unchanged since create" precondition fails. A revert then leaves a pending Todo off the Table, which G5 forbids. Trace in create-school-straddle-legacy with revert added to the create family:
+
+1. Tap(d1, S0).
+2. Drain writes i1 = RA at 120..151, with the exclusive end.
+3. CreateTrigger(i2).
+4. complete i1.
+5. CreateTrigger(i1) changes nothing (done; rev 2 ≠ crev 1).
+6. revert i1 leaves it pending at 120..151, where the Table has 120..150.
+
+The decided flags violate G5 at MaxCreate 6. The code flags violate it too at MaxCreate 7 (the code also creates the ended i3, so the trace needs one more trigger). So this is a gap in the decided rules, not a missing fix. Possible rules: the trigger also fixes a done legacy Todo, a revert re-resolves, or G5 exempts a legacy end. The migration `scripts/tools/migrate-inclusive-window-end.js` may already cover stored data; that was not checked here.
+
 ## Size (plan steps 10-12, 2026-11-23)
 
 Machine: imac (x86_64, 16 cores, macOS 26.7.3), TLC 2.19 (pinned jar sha256 936a2620...), Temurin Java 25.0.5, 8 workers (`TLC_WORKERS=8`). Edges: one worker, `VIEW EdgeView`.
@@ -94,7 +181,7 @@ Machine: imac (x86_64, 16 cores, macOS 26.7.3), TLC 2.19 (pinned jar sha256 936a
 | upgrade | PASS | 752,574 | 1,850,371 | 6 | 17 | 691,727 | 91 |
 | codetoday | XFAIL | 88 | 105 | 3 | 2 | - | - |
 
-The generated counts equal round 2's (202,004 / 64,860 / 1,850,371), so the new table and ghosts changed no behaviour. Distinct states grew by 8 (create) and 5 (resub), from `op.seen`. Edges grew in create and resub for the same reason. mutations.sh takes about 45 s and findings.sh about 95 s.
+The generated counts equal round 2's (202,004 / 64,860 / 1,850,371), so the new table and ghosts changed no behaviour. Step 13 changed upgrade (revert, the subscription_inactive refusal): it is now 948,011 distinct, 2,316,743 generated, 25 s, and codetoday 89 / 106 (see Graph export). Distinct states grew by 8 (create) and 5 (resub), from `op.seen`. Edges grew in create and resub for the same reason. mutations.sh takes about 45 s and findings.sh about 95 s.
 
 ## Model
 
@@ -115,7 +202,7 @@ Scenarios (one family per cfg):
 
 The design's straddle wording ("after i1's end, inside i2's window, before i3") does not fit these windows (the oracle gives the same windows as the placeholder). The scenarios above keep its purpose: some items have ended and some have not, and under S0 RD ends before today.
 
-Actions: Tap(d, a, b), Drain(d), Sync(d), CreateTrigger(i), UserWrite(i, k), Purge(i), Unsubscribe, UpgradeCall, UpgradeInterrupted, UpgradeResume, UpgradeRacing(i, k), DayPasses (at most once). Each cfg family enables only the actions in the design's section 6 table. UserWrite kinds: create {complete, shift1d, pin1d}, resub {archive}, upgrade {complete, shift1d, shift1m, archive}. The design's "shiftRel ±" in upgrade is +1 day and +1 month here. UpgradeRacing kinds: {complete, shift1m, pin1d}. Purge has no archived Todo to act on in create, because create has no archive write.
+Actions: Tap(d, a, b), Drain(d), Sync(d), CreateTrigger(i), UserWrite(i, k), Purge(i), Unsubscribe, UpgradeCall, UpgradeInterrupted, UpgradeResume, UpgradeRacing(i, k), DayPasses (at most once). Each cfg family enables only the actions in the design's section 6 table. UserWrite kinds: create {complete, shift1d, pin1d}, resub {archive}, upgrade {complete, revert, shift1d, shift1m, archive} (revert since step 13). UpgradeCall and UpgradeResume on an unsubscribed subscription are refused with subscription_inactive when InactiveSkip is TRUE (step 13). The design's "shiftRel ±" in upgrade is +1 day and +1 month here. UpgradeRacing kinds: {complete, shift1m, pin1d}. Purge has no archived Todo to act on in create, because create has no archive write.
 
 Todo record: window (s, e), status, prev, intent, rule (schedule_rule), ver (guide_version), hidden (a staged upgrade add with no Todo fields), ch (the create snapshot was hidden), pg (the document carries the upgrade's pending_generation), by, trig, rev, crev.
 
@@ -181,6 +268,9 @@ TLC_WORKERS=8 CALENDAR_ORACLE=<calendar-oracle dir> $D/check.sh   # PASS x3 and 
 $D/check.sh --edges                                                 # also counts edges
 TLC_WORKERS=8 $D/mutations.sh                                       # every mutant caught by its named invariant
 TLC_WORKERS=8 $D/findings.sh                                        # F3, F4, F4b, F5, F9, F10 in codetoday
+TLC_WORKERS=8 CALENDAR_ORACLE=<calendar-oracle dir> $D/export-guide-graph.sh   # writes the three graphs (7 to 11 min)
+TLC_WORKERS=8 $D/check-guide-graph-current.sh                       # the committed graphs equal a fresh export
+node --test scripts/tools/export-guide-graph.test.js                # the converter's checks
 python3 -I $D/gen-guide-table.py --oracle <calendar-oracle dir> [--check] [--anchor-table <AnchorTable.tla>]
 ```
 
