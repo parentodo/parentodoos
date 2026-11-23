@@ -24,6 +24,7 @@ set -euo pipefail
 
 SIMCTL_BIN="${SIMCTL_BIN:-xcrun simctl}"
 source "$(cd "$(dirname "$0")" && pwd)/lib/m4-simulator.sh"
+source "$(cd "$(dirname "$0")" && pwd)/lib/proc-start.sh"
 STATE_DIR="${TMPDIR:-/tmp}/parentodo-sim-guard"
 BOOT_DIR="$STATE_DIR/boots"
 SLOT_STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
@@ -65,13 +66,11 @@ stamp_field() {
   sed -n "s/^$key=//p" "$file" | head -1
 }
 
-proc_start() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
-
+# owner_start_utc is the owner's proc_start; owner_start, in this shell's own locale and zone, is kept for older copies.
 write_stamp() {
-  local pid="$PPID" start
-  start="$(proc_start "$pid")"
+  local pid="$PPID"
   mkdir -p "$BOOT_DIR"
-  printf 'booted_at=%s\nowner_pid=%s\nowner_start=%s\n' "$(date +%s)" "$pid" "$start" > "$(stamp_path "$1")"
+  printf 'booted_at=%s\nowner_pid=%s\nowner_start=%s\nowner_start_utc=%s\n' "$(date +%s)" "$pid" "$(proc_start_local "$pid")" "$(proc_start "$pid")" > "$(stamp_path "$1")"
 }
 
 stamp_age() {
@@ -82,14 +81,16 @@ stamp_age() {
 }
 
 stamp_owned() {
-  local pid start
+  local pid start start_utc
   pid="$(stamp_field "$(stamp_path "$1")" owner_pid)"
   case "$pid" in '' | *[!0-9]*) return 1 ;; esac
   start="$(stamp_field "$(stamp_path "$1")" owner_start)"
+  start_utc="$(stamp_field "$(stamp_path "$1")" owner_start_utc)"
   # A recycled pid keeps the number but not the start time; no incarnation, no ownership.
-  [ -n "$start" ] || return 1
+  [ -n "$start$start_utc" ] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  [ "$(proc_start "$pid")" = "$start" ]
+  # An unreadable start keeps the owner: the sweep then leaves a simulator booted rather than shut one a build uses.
+  proc_same_start "$pid" "$start_utc" "$start"
 }
 
 resolve_udid() {
