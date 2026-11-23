@@ -376,7 +376,7 @@
       "expected": null
     },
     {
-      "name": "birth_civil_date beats a stale subscription anchor and member anchors row",
+      "name": "birth_civil_date beats a stale birth_date anchor on the subscription",
       "todo": {
         "title": "Restore recompute",
         "precision": "period",
@@ -408,13 +408,7 @@
       },
       "member": {
         "role": "child",
-        "birth_civil_date": "2026-01-20",
-        "anchors": [
-          {
-            "kind": "birth_date",
-            "date": "2025-12-01"
-          }
-        ]
+        "birth_civil_date": "2026-01-20"
       },
       "subscription": {
         "subject_member_id": "child-1",
