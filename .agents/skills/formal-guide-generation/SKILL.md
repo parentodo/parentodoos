@@ -145,7 +145,12 @@ Code paths (design 4.3 and 7.2) and the edges that reach them. Counts are per cf
 | upgrade.update, .remove, .add | planCriticalGuideUpgrade lifecycle.js:94-184, add loop guide-upgrade-apply.js:142-183, finalizer :277-350 | UpgradeCall ok: 5,242 / 4,767 / 4,619 (upgrade) |
 | upgrade.skipsEnded | GR-06c (GS5) | 3,404 (upgrade) |
 | upgrade.sparesDoneOrPinned | activeTodoForGuideUpgrade lifecycle.js:90-92 | 4,177 (upgrade) |
-| upgrade.inactive | query guide-upgrade-apply.js:29-38, guide-upgrade.js:105-120 (GS7) | UpgradeCall or UpgradeResume on unsubscribed: 2,765 (upgrade) |
+| upgrade.callInactive, upgrade.resumeInactive | query guide-upgrade-apply.js:29-38, guide-upgrade.js:105-120 (GS7) | UpgradeCall 1,911, UpgradeResume 854 on unsubscribed (upgrade) |
+| upgrade.resumeAfterShift | resume over a staged upd whose Todo has a relative intent (F4b, GS6; an emulator pick) | 4,024 (upgrade) |
+| trigger.stillHidden | the trigger on a document that is still a hidden staged add (GR-09; an emulator pick) | 4,202 (upgrade) |
+| tap.onActiveCache | a Tap with an active cached subscription (onboarding or a stale second device) | 712 / 379 / 88,160 |
+| drain.besideExisting | TodoRepositoryGuidesOperation+Feature.swift:188-203 writes items beside an existing one (F14 index pairing) | 0 / 15 / 1,317 |
+| drain.endsToday, drain.endedYesterday | GR-03 boundaries GG12 and GG13 | 2 and 24 (create) |
 | upgrade.interrupted | staging guide-upgrade-apply.js:252-275 | 8,323 (upgrade) |
 | upgrade.resume | staged overlay :98-117, restore :118-141 | 6,869 (upgrade) |
 | upgrade.resumeTargetMissing | :197-201 guide_target_missing | 42 (upgrade) |
@@ -158,6 +163,11 @@ Not in the graph, with the reason (printed by `--coverage` too):
 - date_out_of_range (GR-10). Every model anchor is in range. It is covered by an oracle column and the planner unit test GG14 (design section 5).
 - GuideDetailView.resolvedAnchorDate and baseEntryYear (GR-01, GS9). Anchors are model constants. It is covered by the GS1 planner unit test (design section 5).
 - Window string to screen text: in no model (design 7.2).
+- The GR-06c boundary, an upgrade add whose window ends on the call's day (the 9.2 mutant "<=" for "<" after GS5). No upgrade scenario has a v2 item ending on its start day. Adding one makes upgrade.cfg fail G6: finding F16.
+- weekOfMonth targets and the year+month double clamp (GS3, GS4, F1, F11). No model rule has them; they are oracle rows (design section 3).
+- member_anchor_missing and incomplete_guide_anchor (LC-G4). Every model member has a civil date.
+
+The Table in the header is compared with the oracle only when `CALENDAR_ORACLE` is set. `export-guide-graph.sh` then runs `gen-guide-table.py --check`, and `check-guide-graph-current.sh` passes the variable through. Without it, the header Table is GuideTable.tla as committed.
 
 **F15 (found in step 13, open for the lead).** A legacy-client Todo that is completed before its create trigger runs keeps its exclusive end. The trigger leaves a done Todo alone (GR-08c), and the legacy fix's "unchanged since create" precondition fails. A revert then leaves a pending Todo off the Table, which G5 forbids. Trace in create-school-straddle-legacy with revert added to the create family:
 
@@ -169,6 +179,15 @@ Not in the graph, with the reason (printed by `--coverage` too):
 6. revert i1 leaves it pending at 120..151, where the Table has 120..150.
 
 The decided flags violate G5 at MaxCreate 6. The code flags violate it too at MaxCreate 7 (the code also creates the ended i3, so the trace needs one more trigger). So this is a gap in the decided rules, not a missing fix. Possible rules: the trigger also fixes a done legacy Todo, a revert re-resolves, or G5 exempts a legacy end. The migration `scripts/tools/migrate-inclusive-window-end.js` may already cover stored data; that was not checked here.
+
+**F16 (found in step 13, open for the lead).** A resume on a later day adds a staged v2 item whose window ended in between. Probe: a fourth upgrade scenario, birth with today 23 (RD = i4 ends on day 23), every flag TRUE, and upgrade.cfg fails UpgradeAddsExactlyUnended (G6b) at depth 5:
+
+1. Tap.
+2. UpgradeInterrupted on day 23 stages i4 as an add (end 23 >= 23).
+3. DayPasses.
+4. UpgradeResume on day 24 finalizes the add, although i4 ended yesterday.
+
+Under FinalizerRereads an add entry stays an add (Finalize), so GR-06c's "the server today of the call" is not checked again on a resume. The lead has to decide whether the resume re-checks the end and what happens to the staged hidden document if it does. Until then the scenario is not in upgrade.cfg, so the GS5 boundary mutant has no edge (see "Not in the graph"). This was the blind spot named below; it now has a trace.
 
 ## Size (plan steps 10-12, 2026-11-23)
 
@@ -278,4 +297,4 @@ For `<calendar-oracle dir>`, use the calendar-oracle folder under scripts/tools 
 
 ## Deliberate blind spots (design section 6)
 
-More than one Guide or member; multi-page staging and finalize; the family-wide trigger path beyond one family; the guideCreate queue's retries and order (M-SYNC); an anchor change (M-ANCHOR); a client that ignores GR-03 (an old build). Also: F1 and F11 (they live in the oracle and the real-code tests, not in pass L); GR-10 and GR-01 (anchors are constants and in range); a resume after DayPasses whose staged add ended in between (no upgrade scenario has an item ending on its start day, so G6's "the step's today" is not exercised on that path).
+More than one Guide or member; multi-page staging and finalize; the family-wide trigger path beyond one family; the guideCreate queue's retries and order (M-SYNC); an anchor change (M-ANCHOR); a client that ignores GR-03 (an old build). Also: F1 and F11 (they live in the oracle and the real-code tests, not in pass L); GR-10 and GR-01 (anchors are constants and in range); a resume after DayPasses whose staged add ended in between (no upgrade scenario has an item ending on its start day, so G6's "the step's today" is not exercised on that path; step 13 showed that adding one fails G6, finding F16).
