@@ -14,6 +14,8 @@ struct FormalTrace: Decodable {
     let steps: [FormalTraceStep]
     /// Each initial Todo's "subscription". Read only from the initial state: no action changes it.
     let subscriptions: [String: FormalTraceSubscription]
+    /// Each initial Todo's optional "subject" (the member it is for). Read only from the initial state.
+    let subjects: [String: String]
 
     private enum CodingKeys: String, CodingKey { case version, model, source, epoch, today, todos, steps }
 
@@ -28,6 +30,9 @@ struct FormalTrace: Decodable {
         steps = try container.decode([FormalTraceStep].self, forKey: .steps)
         let scopes = try container.decode([FormalTraceTodoScope].self, forKey: .todos)
         subscriptions = Dictionary(scopes.map { ($0.id, $0.subscription) }, uniquingKeysWith: { first, _ in first })
+        subjects = Dictionary(
+            scopes.compactMap { scope in scope.subject.map { (scope.id, $0) } }, uniquingKeysWith: { first, _ in first }
+        )
     }
 }
 
@@ -42,12 +47,14 @@ enum FormalTraceSubscription: Equatable {
 private struct FormalTraceTodoScope: Decodable {
     let id: String
     let subscription: FormalTraceSubscription
+    let subject: String?
 
-    private enum CodingKeys: String, CodingKey { case id, subscription }
+    private enum CodingKeys: String, CodingKey { case id, subscription, subject }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
+        subject = try container.decodeIfPresent(String.self, forKey: .subject)
         if !container.contains(.subscription) {
             subscription = .unspecified
         } else if try container.decodeNil(forKey: .subscription) {
