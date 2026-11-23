@@ -268,3 +268,24 @@ why: a late drain recomputes the week from the drain day (Q-08 rejected option 3
 file: FuzzyDateScheduler.tla
 from:     LET w == SelectionWindow(kind, portion, firstWeekday, today, monthStart, monthLength, day)
 to:     LET w == SelectionWindow(kind, portion, firstWeekday, drain, monthStart, monthLength, day)
+
+invariant: GuideAddSkipsEnded
+pass: selection
+why: Guide add makes every item, ended ones too (TodoRepositoryGuides.swift:211 today; Q-11, SR-029)
+file: FuzzyDateScheduler.tla
+from: /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].end}
+to: /\ guideCreated' = 1..Len(items)
+
+invariant: GuideAddSkipsEnded
+pass: selection
+why: Guide add skips by window_start < today (Q-11 rejected option 3)
+file: FuzzyDateScheduler.tla
+from: /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].end}
+to: /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].start}
+
+invariant: GuideAddCountMatches
+pass: selection
+why: the saved count uses window_start < today (GuideDetailView.swift:90 today; Q-11)
+file: FuzzyDateScheduler.tla
+from: /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].end < today)})
+to: /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].start < today)})
