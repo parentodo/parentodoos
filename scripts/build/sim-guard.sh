@@ -23,6 +23,7 @@
 set -euo pipefail
 
 SIMCTL_BIN="${SIMCTL_BIN:-xcrun simctl}"
+source "$(cd "$(dirname "$0")" && pwd)/lib/m4-simulator.sh"
 STATE_DIR="${TMPDIR:-/tmp}/parentodo-sim-guard"
 BOOT_DIR="$STATE_DIR/boots"
 SLOT_STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
@@ -142,6 +143,7 @@ guard_use() {
 cmd_boot() {
   local target="${1:-}" count udid
   [ -n "$target" ] || usage
+  m4_simulator sim-guard "$target" "name {udid} (the iPhone Duo) in place of $target" >/dev/null || exit 2
   udid="$(resolve_udid "$target")"
   # local-build boots on every run; re-booting a live device is a no-op. Never re-stamp over a live
   # owner, or a second boot would strip the protection that keeps the sweep off a running build.
@@ -183,6 +185,7 @@ cmd_prepare() {
 cmd_capture() {
   local udid="${1:-}" out="${2:-}"
   [ -n "$udid" ] && [ -n "$out" ] || usage
+  m4_simulator sim-guard "$udid" "name {udid} (the iPhone Duo) in place of $udid" >/dev/null || exit 2
   guard_use "$udid"
   simctl io "$udid" screenshot "$out"
 }
