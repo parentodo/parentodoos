@@ -222,12 +222,6 @@ extension FamilyDataStore {
     ) -> (key: String, defaultValue: String) {
         switch operation.type {
         case .customTodoCreate:
-            if operation.lastErrorCode == .scheduleInPast {
-                return (
-                    "store.custom_todo.error.schedule_in_past",
-                    "The Todo was not added because its dates have already passed."
-                )
-            }
             return ("store.custom_todo.error.save_failed", "The Todo could not be saved.")
         case .guideCreate:
             return GuideFailureCopy.create.entry(for: operation.lastErrorCode)
@@ -256,9 +250,11 @@ extension FamilyDataStore {
 
     nonisolated static func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
         // SR-083 (Q-09): the same words as the live refusal, so a late-drained shift reads as past, not stale.
-        // A create was never moved, so it keeps its own words.
-        if operation.lastErrorCode == .scheduleInPast, operation.type != .customTodoCreate {
-            return ErrorText.lifecycleScheduleInPast
+        // A create was never moved, so it says it was not added (N-4).
+        if operation.lastErrorCode == .scheduleInPast {
+            return operation.type == .customTodoCreate
+                ? ErrorText.customTodoCreateScheduleInPast
+                : ErrorText.lifecycleScheduleInPast
         }
         let entry = terminalOperationKey(for: operation)
         return AppStrings.family(entry.key, defaultValue: entry.defaultValue)
