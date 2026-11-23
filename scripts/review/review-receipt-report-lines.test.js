@@ -176,6 +176,22 @@ test("record and verify-report accept the real decided-uncovered report, handoff
   assert.equal(reported.status, 0, reported.stderr);
 });
 
+test("record and verify-report name a not-done summary above the first round heading without refusing it", (t) => {
+  const warning = /warning: the summary above the first round heading is not done \(Status: NOT DONE\. No commits, nothing pushed\..*\) at .*lane\.md:6\. Only the last round counts/;
+  const { repo, range, head, lane } = landing(t, REAL_DECIDED_UNCOVERED);
+  const recorded = record(repo, range, "APPROVE", ["--evidence", lane]);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.match(recorded.stderr, warning);
+  const reported = run(repo, ["verify-report", head]);
+  assert.equal(reported.status, 0, reported.stderr);
+  assert.match(reported.stderr, warning);
+
+  const done = landing(t, DECIDED_UNCOVERED(DONE));
+  const quiet = record(done.repo, done.range, "APPROVE", ["--evidence", done.lane]);
+  assert.equal(quiet.status, 0, quiet.stderr);
+  assert.doesNotMatch(quiet.stderr, /warning: the summary above/);
+});
+
 test("record and verify-report accept a multi-round report whose last round is done", (t) => {
   const { repo, range, head, lane } = landing(t, DECIDED_UNCOVERED(DONE));
   const recorded = record(repo, range, "APPROVE", ["--evidence", lane]);
