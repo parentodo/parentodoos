@@ -94,7 +94,7 @@ extension HomeView {
         if let message = lifecycleViewModel.errorMessage { return .lifecycleError(message) }
         if lifecycleViewModel.isPermanentDeleteConfirmationPresented { return .permanentDelete }
         if lifecycleViewModel.isArchiveConfirmationPresented { return .archive }
-        if revertConfirmationTodo != nil { return .revertIntervalViolation }
+        if let revertIntervalPrompt { return .revertIntervalViolation(revertIntervalPrompt) }
         return nil
     }
 
@@ -104,7 +104,7 @@ extension HomeView {
         case .permanentDelete: lifecycleViewModel.cancelPermanentDeleteConfirmation()
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
         case .guideUpdate: store.dismissGuideUpgradeNotice()
-        case .revertIntervalViolation: revertConfirmationTodo = nil
+        case .revertIntervalViolation: revertIntervalPrompt = nil
         }
     }
 
@@ -117,11 +117,11 @@ extension HomeView {
             case .archive:
                 expandedTodoId = nil
                 lifecycleViewModel.confirmArchive(store: store)
-            case .revertIntervalViolation:
-                if let id = revertConfirmationTodo?.id, store.todos.first(where: { $0.id == id })?.status == .done {
-                    store.toggleTodo(id)
+            case let .revertIntervalViolation(prompt):
+                if store.todos.first(where: { $0.id == prompt.todoId })?.status == .done {
+                    store.toggleTodo(prompt.todoId)
                 }
-                revertConfirmationTodo = nil
+                revertIntervalPrompt = nil
             case .lifecycleError, .guideUpdate:
                 break
             }
@@ -137,7 +137,7 @@ enum HomeDialog: Equatable {
     case archive
     case guideUpdate(String)
     /// SR-097: undoing a completion would leave the Todo inside its minimum interval.
-    case revertIntervalViolation
+    case revertIntervalViolation(RevertIntervalPrompt)
 
     @MainActor
     func modal(
@@ -154,7 +154,7 @@ enum HomeDialog: Equatable {
         case .archive: AppStrings.home("home.alert.archive.title", defaultValue: "Archive Todo")
         case .guideUpdate: AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
         case .revertIntervalViolation:
-            AppStrings.home("home.alert.revert_interval.title", defaultValue: "Undo Completion?")
+            AppStrings.home("home.alert.revert_interval.title", defaultValue: "Undo Completion")
         }
     }
 
@@ -172,11 +172,8 @@ enum HomeDialog: Equatable {
                 "home.alert.archive.message",
                 defaultValue: "Archived todos leave this list. You can restore them from the archive."
             )
-        case .revertIntervalViolation:
-            AppStrings.home(
-                "home.alert.revert_interval.message",
-                defaultValue: "This breaks the minimum interval from the previous todo. The todo will be marked."
-            )
+        case let .revertIntervalViolation(prompt):
+            prompt.message
         }
     }
 
@@ -229,5 +226,25 @@ enum HomeDialog: Equatable {
         _ role: DSActionRole, _ title: String, id: String, _ perform: @escaping @MainActor () -> Void
     ) -> DSRoleAction {
         DSRoleAction(role, DSAction(title, accessibilityIdentifier: id, perform: perform))
+    }
+}
+
+/// SR-097: the revert confirmation names the previous Todo, the reverted Todo and the interval,
+/// as docs/data-model-decisions.md ("Done → Pending revert") asks, and the badge the Todo gets.
+struct RevertIntervalPrompt: Equatable {
+    let todoId: String
+    let todoTitle: String
+    let previousTitle: String
+    let interval: String
+
+    var message: String {
+        String(
+            format: AppStrings.home(
+                "home.alert.revert_interval.message",
+                defaultValue: "“%2$@” must be at least %3$@ after “%1$@”, so undoing breaks the interval. "
+                    + "Continue? “%2$@” will show the “Interval conflict” badge."
+            ),
+            previousTitle, todoTitle, interval
+        )
     }
 }
