@@ -32,7 +32,7 @@ function enabledActions(ids, todos) {
     const pending = todo.split(",")[2] === "p";
     if (pending) for (const occ of OCCURRENCES) actions.push(`Complete ${id} - - ${occ}`);
     else actions.push(`Revert ${id} - - -`);
-    if (pending) for (const d of DELTAS) for (const m of ["relative", "pinned"]) actions.push(`ShiftSolo ${id} ${d} ${m} -`);
+    for (const d of DELTAS) for (const m of ["relative", "pinned"]) actions.push(`ShiftSolo ${id} ${d} ${m} -`);
     for (const d of DELTAS) actions.push(`ShiftChain ${id} ${d} relative -`);
   });
   actions.push("ShiftChain t2 7 pinned -");
