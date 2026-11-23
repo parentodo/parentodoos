@@ -113,3 +113,26 @@ test("the receipt is a server-only echo of the resolved window with a 7 day expi
   assert.equal(memberReceipt.subject_kind, "member");
   assert.equal(memberReceipt.subject_member_id, "child-1");
 });
+
+// SR-073 (Q-08): a This/Next Week create that drains too late to re-resolve its selection
+// keeps the picked week as a pinned window, and is refused once that week has ended.
+test("a late-drained week create keeps the picked week as a pinned window", () => {
+  const resolved = plan({
+    selection: null, today: TODAY, windowStart: "2026-11-02", windowEnd: "2026-11-08", precision: "week",
+  });
+  assert.deepEqual(resolved.window, { window_start: "2026-11-02", window_end: "2026-11-08", precision: "week" });
+});
+
+test("a pinned week that has already ended is refused", () => {
+  assert.throws(() => plan({
+    selection: null, today: TODAY, windowStart: "2026-10-26", windowEnd: "2026-11-01", precision: "week",
+  }), /window_end_before_today/);
+});
+
+test("a pinned window must be one week with a current today", () => {
+  const week = { selection: null, windowStart: "2026-11-02", windowEnd: "2026-11-08", precision: "week" };
+  assert.throws(() => plan({ ...week, precision: "day" }), /invalid_pinned_window/);
+  assert.throws(() => plan({ ...week, windowEnd: "2026-11-09" }), /invalid_pinned_window/);
+  assert.throws(() => plan({ ...week, today: "2026-11-01" }), /invalid_today/);
+  assert.throws(() => plan({ ...week, today: undefined }), /invalid_today/);
+});
