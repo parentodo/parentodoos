@@ -7,8 +7,8 @@ const test = require("node:test");
 
 const checksScriptsPath = path.join(__dirname, "checks-scripts.sh");
 
-// The imac refused git-hooks.test.js and build-slot.test.js at 120 s while each passed in under 60 s on the M4: the
-// per-file limit follows the CPU architecture like the unit pass limit (unit-timeout.sh).
+// The imac refused setup.test.js, git-hooks.test.js and build-slot.test.js at the fixed 120 s: the per-file limit follows
+// the CPU architecture like the unit pass limit (unit-timeout.sh).
 test("a file that times out alone is refused at 240 s on Intel and 120 s on Apple silicon", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-file-limit-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
