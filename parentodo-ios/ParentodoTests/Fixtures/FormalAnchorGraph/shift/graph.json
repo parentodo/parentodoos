@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "model": "AnchorReplay",
+  "cfg": "shift.cfg",
+  "epoch": "2031-01-01",
+  "noDay": -100000,
+  "days": {
+    "min": -365,
+    "max": 364
+  },
+  "monthLengths": [
+    31,
+    28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31
+  ],
+  "todos": [
+    {
+      "id": "t1",
+      "subscription": "s1",
+      "rule": "R1",
+      "anchorKind": "birth",
+      "sortOrder": 1,
+      "idRank": 1
+    },
+    {
+      "id": "t2",
+      "subscription": "s1",
+      "rule": "R2",
+      "anchorKind": "birth",
+      "sortOrder": 2,
+      "idRank": 2
+    },
+    {
+      "id": "t3",
+      "subscription": "s2",
+      "rule": "R3",
+      "anchorKind": "school",
+      "sortOrder": 1,
+      "idRank": 3
+    }
+  ],
+  "rules": [
+    {
+      "name": "R1",
+      "distanceMonths": 0,
+      "distanceDays": 30,
+      "targetDay": 0,
+      "durationMonths": 0,
+      "durationDays": 7
+    },
+    {
+      "name": "R2",
+      "distanceMonths": 1,
+      "distanceDays": 0,
+      "targetDay": 31,
+      "durationMonths": 1,
+      "durationDays": 0
+    },
+    {
+      "name": "R3",
+      "distanceMonths": 0,
+      "distanceDays": 14,
+      "targetDay": 0,
+      "durationMonths": 0,
+      "durationDays": 10
+    }
+  ],
+  "births": {
+    "B1": {
+      "day": 19,
+      "timestamp": "T1"
+    },
+    "B2": {
+      "day": 33,
+      "timestamp": "T2"
+    }
+  },
+  "schoolAnchor": 59,
+  "offsets": {
+    "+1d": "0:1",
+    "-1d": "0:-1",
+    "+1m": "1:0",
+    "-1m": "-1:0"
+  },
+  "constants": {
+    "actions": [
+      "ShiftSolo",
+      "ShiftChain",
+      "Complete",
+      "Revert",
+      "Reanchor"
+    ],
+    "shiftOffsets": [
+      "+1d",
+      "-1d",
+      "+1m",
+      "-1m"
+    ],
+    "soloModes": [
+      "relative",
+      "pinned"
+    ],
+    "births": [
+      "B1",
+      "B2"
+    ],
+    "maxSteps": 4,
+    "flags": {
+      "SuccessorOnSupersede": true,
+      "RecalcOnRestore": true,
+      "ReanchorOnReactivate": true,
+      "ReanchorOnCreate": true,
+      "ConflictScopeAll": true
+    }
+  },
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "counts": {
+    "states": 174748,
+    "sources": 25431,
+    "edges": 899517,
+    "transitions": 997065,
+    "actions": {
+      "Complete": 68553,
+      "Reanchor": 588,
+      "Revert": 7740,
+      "ShiftChain": 274212,
+      "ShiftSolo": 548424
+    },
+    "outcomes": {
+      "guide_anchor_conflict": 40344,
+      "ok": 831513,
+      "past_window": 27660
+    }
+  },
+  "sha256": {
+    "states": "d15c04b6ef50728ed4c496459082b918a33efadd2d47a4f05b701f41fe6d4496",
+    "edges": "14a39899843f95707bea5786c216212448854a5923b8aaf6dff68ce30ca96359"
+  }
+}
