@@ -239,7 +239,7 @@ cmd_status() {
     [ -f "$(stamp_path "$udid")" ] && stamp=yes
     if [ -z "$age" ]; then
       local pid
-      pid="$(ps -eo pid=,command= 2>/dev/null | awk -v u="$udid" 'index($0, "launchd_sim") && index($0, u) { print $1; exit }' || true)"
+      pid="$(ps -eo pid=,command= 2>/dev/null | awk -v u="$udid" '/[l]aunchd_sim/ && index($0, u) { print $1; exit }' || true)"
       if [ -n "$pid" ]; then
         age="$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ' | awk -F'[-:]' '
           NF == 4 { print $1 * 86400 + $2 * 3600 + $3 * 60 + $4; next }

@@ -41,6 +41,10 @@ function sh(cmd, args, opts = {}) {
   return spawnSync(cmd, args, { encoding: "utf8", ...opts });
 }
 
+const EXPORT = ".agents/skills/formal-date-scheduler/export-traces.sh";
+const STUB_JAR_SHA = require("node:crypto").createHash("sha256").update("stub\n").digest("hex");
+const V174_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
+
 // A clone with the real setup and hook scripts, and stub checks that log every call.
 function makeClone(t, nodePin = "22") {
   const root = tmp(t);
@@ -52,6 +56,8 @@ function makeClone(t, nodePin = "22") {
     put(path.join(root, "scripts/build/git-hooks", hook), "#!/bin/sh\nexit 0\n");
   }
   put(path.join(root, "functions/package.json"), `{ "engines": { "node": "${nodePin}" } }\n`, 0o644);
+  // The pin is the sha256 of the stub jar that makeTools writes, so a stub jar counts as the pinned one.
+  put(path.join(root, EXPORT), `PINNED_JAR_SHA256=${STUB_JAR_SHA} # stub\n`, 0o644);
   const log = path.join(root, "warm.log");
   for (const check of ["11-architecture.sh", "50-functions-tests.sh"]) {
     put(path.join(root, "scripts/verify/checks.d", check), `#!/bin/sh\necho "\$(basename "\$0") \$1" >> "${log}"\n`);
@@ -59,12 +65,16 @@ function makeClone(t, nodePin = "22") {
   return { root, log };
 }
 
-// A PATH folder with stub tools; a name in "without" is left out.
-function makeTools(t, { without = [], node = "v22.3.0", xcode = true, ruby = false, xcodeDir = null } = {}) {
+// A PATH folder with stub tools; a name in "without" is left out. The java stub prints its version the way java -version
+// does, on stderr; the tla2tools.jar stub is not on PATH: setup() points TLA2TOOLS at it, so no test reads the machine's
+// own jar or JDK.
+function makeTools(t, { without = [], node = "v22.3.0", xcode = true, ruby = false, xcodeDir = null, java = "17.0.17" } = {}) {
   const dir = tmp(t);
   const stub = (name, body) => !without.includes(name) && put(path.join(dir, name), `#!/bin/sh\n${body}\n`);
   for (const name of ["swiftlint", "yq", "xcodegen"]) stub(name, "exit 0");
   stub("node", `echo ${node}`);
+  stub("java", `echo 'openjdk version "${java}" 2025-10-21' >&2`);
+  put(path.join(dir, "jar", "tla2tools.jar"), "stub\n", 0o644);
   if (ruby) stub("ruby", "exit 0");
   stub("brew", 'echo "$@" >> "$BREW_LOG"; for p in "$@"; do [ "$p" = install ] || printf "#!/bin/sh\\nexit 0\\n" > "$STUB_DIR/$p" && chmod +x "$STUB_DIR/$p"; done');
   put(path.join(dir, "xcode-select"), xcode ? `#!/bin/sh\necho ${xcodeDir || dir}\n` : "#!/bin/sh\nexit 2\n");
@@ -72,11 +82,11 @@ function makeTools(t, { without = [], node = "v22.3.0", xcode = true, ruby = fal
   return dir;
 }
 
+// extraEnv entries set to undefined are removed, so a test can drop TLA2TOOLS and let setup look in HOME.
 function setup(clone, tools, args = [], extraEnv = {}) {
-  return sh("bash", [path.join(clone.root, "scripts/setup.sh"), ...args], {
-    cwd: clone.root,
-    env: { PATH: `${tools}:${noRuby()}`, HOME: clone.root, STUB_DIR: tools, BREW_LOG: path.join(clone.root, "brew.log"), ...extraEnv },
-  });
+  const env = { PATH: `${tools}:${noRuby()}`, HOME: clone.root, STUB_DIR: tools, BREW_LOG: path.join(clone.root, "brew.log"), TLA2TOOLS: path.join(tools, "jar", "tla2tools.jar"), ...extraEnv };
+  for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
+  return sh("bash", [path.join(clone.root, "scripts/setup.sh"), ...args], { cwd: clone.root, env });
 }
 const warmCalls = (clone) => (fs.existsSync(clone.log) ? fs.readFileSync(clone.log, "utf8").trim().split("\n") : []);
 const hooksPath = (clone) => sh("git", ["config", "--get", "core.hooksPath"], { cwd: clone.root }).stdout.trim();
@@ -179,6 +189,117 @@ for (const [pin, have, ok] of [["~22.1", "v22.0.9", false], ["~22.1", "v22.1.0",
     if (!ok) assert.match(r.stdout, /LEFT: node 22\.\d+(\.\d+)? is older than node 22\.\d+/);
   });
 }
+
+const NO_TOOLS = { JAVA: "/nonexistent/java", TLA2TOOLS: "/nonexistent/tla2tools.jar" };
+
+test("without --full-gate, missing Java and tla2tools.jar are a note, not a leftover: a design-gate Mac needs neither", (t) => {
+  const r = setup(makeClone(t), makeTools(t), [], NO_TOOLS);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /setup: the formal model tools are not ready \(Java 17 or later, tla2tools\.jar\)\. Only a Mac that runs the full merge gate needs them; on that Mac run: make setup FULL_GATE=1\n/);
+  assert.match(r.stdout, /setup OK\n$/);
+});
+
+test("--full-gate with Java 17 on PATH and the jar at ~/.local/share/tla: setup OK, the same lookup as check.sh", (t) => {
+  const clone = makeClone(t);
+  put(path.join(clone.root, ".local/share/tla/tla2tools.jar"), "stub\n", 0o644);
+  const r = setup(clone, makeTools(t), ["--full-gate"], { TLA2TOOLS: undefined });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /LEFT|formal model/);
+});
+
+test("--full-gate with no working Java is a leftover whose fix sets JAVA, because brew's openjdk@17 is not on PATH", (t) => {
+  const r = setup(makeClone(t), makeTools(t), ["--full-gate"], { JAVA: "/nonexistent/java" });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: no working Java 17 or later \(tried \/nonexistent\/java\), which the full merge gate's formal model check needs\. Fix: brew install openjdk@17, then add export JAVA="\$\(brew --prefix openjdk@17\)\/bin\/java" to ~\/\.zprofile/);
+  assert.match(r.stdout, /setup NOT DONE, 1 thing\(s\) left .* make setup FULL_GATE=1\n$/);
+});
+
+test("--full-gate without Homebrew: the Java fix starts at the Homebrew page", (t) => {
+  const r = setup(makeClone(t), makeTools(t, { without: ["brew"] }), ["--full-gate"], { JAVA: "/nonexistent/java" });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: no working Java 17 or later .*Fix: install Homebrew from https:\/\/brew\.sh, then brew install openjdk@17.*or install any JDK 17 or later and set JAVA/);
+});
+
+test("--full-gate honours JAVA the way check.sh does: a java off PATH counts when JAVA names it", (t) => {
+  const tools = makeTools(t, { without: ["java"] });
+  const elsewhere = makeTools(t);
+  const r = setup(makeClone(t), tools, ["--full-gate"], { JAVA: path.join(elsewhere, "java") });
+  assert.equal(r.status, 0, r.stdout);
+});
+
+for (const [version, ok] of [["1.8.0_292", false], ["11.0.2", false], ["17.0.17", true], ["21", true], ["25.0.1", true]]) {
+  test(`--full-gate with java "${version}" is ${ok ? "accepted" : "a leftover: Java 17 or later is required"}`, (t) => {
+    const r = setup(makeClone(t), makeTools(t, { java: version }), ["--full-gate"]);
+    assert.equal(r.status, ok ? 0 : 1, r.stdout);
+    if (!ok) assert.match(r.stdout, new RegExp(`LEFT: .*java is Java ${version.startsWith("1.") ? 8 : 11}, older than the Java 17`));
+  });
+}
+
+test("--full-gate with no tla2tools.jar is a leftover naming where it looked and the v1.7.4 download with its sha256", (t) => {
+  const r = setup(makeClone(t), makeTools(t), ["--full-gate"], { TLA2TOOLS: "/nonexistent/tla2tools.jar" });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /LEFT: tla2tools\.jar is not at \/nonexistent\/tla2tools\.jar.*Fix: the pinned tla2tools\.jar is TLC 2\.19 from GitHub release v1\.7\.4, not the latest release: mkdir -p ~\/\.local\/share\/tla && curl -fL -o ~\/\.local\/share\/tla\/tla2tools\.jar /);
+  assert.ok(r.stdout.includes(`${V174_URL} && shasum -a 256 ~/.local/share/tla/tla2tools.jar (it must print ${STUB_JAR_SHA})`), r.stdout);
+});
+
+// Review r1 Blocker 2: setup only tested -f, so the Toolbox jar gave "setup OK" and then every covered push was refused.
+test("--full-gate with a jar of other bytes in TLA2TOOLS is a leftover whose fix also clears TLA2TOOLS", (t) => {
+  const tools = makeTools(t);
+  const other = path.join(tools, "jar", "other.jar");
+  put(other, "other bytes\n", 0o644);
+  const r = setup(makeClone(t), tools, ["--full-gate"], { TLA2TOOLS: other });
+  assert.equal(r.status, 1, r.stdout);
+  assert.ok(r.stdout.includes(`LEFT: ${other} is not the pinned tla2tools.jar (sha256 `), r.stdout);
+  assert.match(r.stdout, new RegExp(`pinned ${STUB_JAR_SHA}\\), the jar the full merge gate's formal checks refuse\\. Fix: the pinned tla2tools\\.jar is TLC 2\\.19 from GitHub release v1\\.7\\.4`));
+  assert.ok(r.stdout.includes(`then unset TLA2TOOLS (it points at ${other}, which is found first)`), r.stdout);
+});
+
+test("--full-gate with another build at ~/.local/share/tla is a leftover; replacing it as the fix says gives setup OK", (t) => {
+  const clone = makeClone(t);
+  const tools = makeTools(t);
+  const jar = path.join(clone.root, ".local/share/tla/tla2tools.jar");
+  put(jar, "other bytes\n", 0o644);
+  const r = setup(clone, tools, ["--full-gate"], { TLA2TOOLS: undefined });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /LEFT: .*\.local\/share\/tla\/tla2tools\.jar is not the pinned tla2tools\.jar/);
+  assert.doesNotMatch(r.stdout, /unset TLA2TOOLS/, "with TLA2TOOLS unset the ~/.local copy is the one found");
+  put(jar, "stub\n", 0o644);
+  const fixed = setup(clone, tools, ["--full-gate"], { TLA2TOOLS: undefined });
+  assert.equal(fixed.status, 0, fixed.stdout);
+});
+
+test("without --full-gate a jar of other bytes is a note that says so, not that the jar is missing", (t) => {
+  const tools = makeTools(t);
+  put(path.join(tools, "jar", "other.jar"), "other bytes\n", 0o644);
+  const r = setup(makeClone(t), tools, [], { TLA2TOOLS: path.join(tools, "jar", "other.jar") });
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /setup: the formal model tools are not ready \(the pinned tla2tools\.jar: .*other\.jar is another build\)\./);
+});
+
+test("--full-gate with no pin to compare with is a leftover, never OK", (t) => {
+  const clone = makeClone(t);
+  fs.rmSync(path.join(clone.root, EXPORT));
+  const r = setup(clone, makeTools(t), ["--full-gate"]);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /LEFT: \.agents\/skills\/formal-date-scheduler\/export-traces\.sh has no PINNED_JAR_SHA256, so tla2tools\.jar cannot be checked\. Fix: git checkout dev\/build -- \.agents\/skills\/formal-date-scheduler\/export-traces\.sh/);
+});
+
+test("--full-gate --install runs brew install openjdk@17 for a missing Java, and the jar is never downloaded", (t) => {
+  const clone = makeClone(t);
+  const r = setup(clone, makeTools(t), ["--full-gate", "--install"], NO_TOOLS);
+  assert.equal(r.status, 1, "the stub brew puts no java where the lookup finds it");
+  assert.equal(fs.readFileSync(path.join(clone.root, "brew.log"), "utf8").trim(), "install openjdk@17");
+  assert.match(r.stdout, /LEFT: no working Java.*export JAVA=/);
+  assert.match(r.stdout, /LEFT: tla2tools\.jar is not at/);
+});
+
+test("make setup passes --full-gate only for FULL_GATE=1", () => {
+  for (const [value, full] of [["1", true], ["0", false], ["", false], ["yes", false]]) {
+    const r = sh("make", ["-n", "setup", `FULL_GATE=${value}`], { cwd: repo });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.includes("--full-gate"), full, `FULL_GATE=${value}: ${r.stdout}`);
+  }
+});
 
 test("make setup installs only for INSTALL=1: INSTALL=0, empty or any other value does not", () => {
   for (const [value, installs] of [["1", true], ["0", false], ["", false], ["yes", false], ["10", false]]) {
