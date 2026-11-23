@@ -247,7 +247,7 @@ test("verify-report refuses a receipt written by hand with a free-text reviewer"
   stampReport(repo, head);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
-    baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", kind: "independent",
+    format: "2", baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", kind: "independent",
     verdict: "APPROVE", reportPath: report, laneReportPath: report, recordedAt: new Date().toISOString(),
   }, null, 2));
   const result = run(repo, ["verify-report", head]);
