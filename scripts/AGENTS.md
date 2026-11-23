@@ -44,9 +44,9 @@
   scripts/review-receipt.sh record --range "$R" --reviewer agent:claude:<리뷰어 세션 id> --author agent:claude:<저자 세션 id> --verdict APPROVE --report <리뷰 보고서 경로> --evidence <레인 보고서 경로>
   ```
 - 기록 시점에 worktree가 깨끗해야 한다(미커밋·untracked 파일이 있으면 거부). APPROVE 보고서에 "Unproven" 항목이 남아 있거나 판정 줄이 템플릿 그대로면 거부된다. 이 변경 밖이거나 신뢰에 필요 없는 항목은 `Out of scope:` 아래에 `- <항목> — <이유>` 한 줄로 적으며, 이유가 있으면 APPROVE를 막지 않고 이유가 없으면 거부된다.
-- self: 같은 인자에 `--self`, `--reviewer`는 레인 이름, `--report`는 레인 보고서. 적격하지 않은 범위는 기록 시점에 문제 경로와 함께 거부된다. 같은 head에 독립 REQUEST_CHANGES가 있으면 self APPROVE로 우회할 수 없다.
+- self: 같은 인자에 `--self`, `--reviewer`는 레인 이름, `--report`는 레인 보고서. 레인 보고서에는 head SHA, `Verdict: APPROVE` 줄, `Status: DONE-VERIFIED` 줄이 있어야 한다(`NOT DONE-VERIFIED`, 상태 줄 없음, 문장 속 "approve" 는 거부). 적격하지 않은 범위는 기록 시점에 문제 경로와 함께 거부된다. 같은 head에 독립 REQUEST_CHANGES가 있으면 self APPROVE로 우회할 수 없다.
 - **순서**: `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD`. 영수증 base는 레인 head의 조상이어야 한다. 병합 전에 기록하면 훅이 거부한다.
-- Docs Bot 커밋 pull: `record --self --allow-non-head --range <merge-base>..<bot head> --reviewer <lane> --report <레인 보고서>` 뒤 머지한다.
+- Docs Bot 커밋 pull: `record --self --allow-non-head --range <merge-base>..<bot head> --reviewer <lane> --report <pull 보고서>` 뒤 머지한다. pull 보고서 형식(6줄, `Verdict: APPROVE`·`Status: DONE-VERIFIED` 포함)은 [[policies/operations/review-receipts]] 의 "Docs Bot pull 보고서"에 있다.
 - 훅(`pre-commit`, `commit-msg`, `pre-merge-commit`, `pre-push`, `post-merge`)은 `scripts/install-git-hooks.sh`가 설치한다(재실행 안전, `make setup`(`scripts/setup.sh`)이 이것을 부르고 도구 점검과 느린 캐시 준비(`checks.d/*.sh --warm`)까지 한다. 새 clone은 첫 커밋 전에 `make setup`). `--check`는 설치 여부만 검사한다. `--ensure`는 설치되어 있지 않으면 설치하고, 되어 있으면 아무 말도 하지 않는다. Xcode 빌드의 첫 phase `[Hooks] Arm git hooks`(`parentodo-ios/project.yml`)가 이것을 부르므로 새 clone은 첫 빌드에서 무장된다. Claude Code SessionStart 훅도 같은 명령을 부르게 한다(`.claude/settings.json`). `pre-push`는 dev/build·main·prod/build로 가는 범위에 `check-review-receipts.sh`를 돌리고 영수증 없는 landing을 거부한다. 훅 없이 검증할 때는 `review/check-review-receipts.sh <base>..<head>`, 다른 체크아웃의 영수증은 `PARENTODO_REVIEW_RECEIPTS_DIR`.
 - 판정 규칙 세부(적격 범위 계산, 테스트 비활성화 판정, 머지 자체 내용 검사, 오류 사유 순서) → [[policies/operations/review-receipts]].
 
