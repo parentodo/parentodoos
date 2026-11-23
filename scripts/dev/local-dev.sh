@@ -38,6 +38,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# The M4 runs only on the iPhone Duo (lib/m4-simulator.sh); elsewhere PARENTODO_SIMULATOR_ID, else an iPhone 17 Pro.
+# Resolved before the emulators start, so a refused simulator starts nothing.
+SIM_ID=""
+if [ "$EMULATORS_ONLY" = false ]; then
+  SIM_ID="$(m4_simulator local-dev "${PARENTODO_SIMULATOR_ID:-}")" || exit 2
+fi
+
 trap cleanup_emulators EXIT SIGINT SIGTERM
 
 # ── Step 1: Start or reuse Firebase emulators ────────────────────────────────
@@ -71,8 +78,6 @@ if [ "$EMULATORS_ONLY" = true ]; then
 fi
 
 # ── Step 4: Build iOS app ────────────────────────────────────────────────────
-# The M4 runs only on the iPhone Duo (lib/m4-simulator.sh); elsewhere PARENTODO_SIMULATOR_ID, else an iPhone 17 Pro.
-SIM_ID="$(m4_simulator local-dev "${PARENTODO_SIMULATOR_ID:-}")" || exit 2
 if [ -n "$SIM_ID" ]; then
   SIM_DESTINATION="platform=iOS Simulator,id=$SIM_ID"
 else
