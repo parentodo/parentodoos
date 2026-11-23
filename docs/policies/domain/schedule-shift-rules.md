@@ -2,6 +2,7 @@
 
 > 문서 분류: 현재 동작 규칙 목록(정책 수집). 기준 코드 `77aa302c`(origin/dev/build, 2026-11-22). 줄 번호는 이 커밋 기준이다. 코드가 바뀌면 줄 번호부터 다시 확인한다.
 > 작성: 레인 RC(formal 규칙 카탈로그, 5단계 계획의 1단계). 이 문서는 규칙을 모으기만 한다. 코드·테스트·모델은 바꾸지 않았다.
+> 6차 갱신(2026-11-23, 달력 oracle 5단계): 소유자 결정 G36(anchor를 아는 Guide Todo의 월·연 이동은 규칙으로 다시 계산하고 하루짜리는 하루로 남는다, SR-023·SR-042 예외), O-2(보관 후 purge된 Guide Todo는 재구독·업그레이드에서 다시 생길 수 있다, SR-026), 번들 빈틈 결정(`{month}` target 무효, 2월 29일 입학일 단일 clamp, duration의 주는 7일·`weekOfMonth` duration 무효, SR-012·SR-013·SR-021·SR-025)과 질문 분류의 `weekOfMonth` 1주차 답(A-3, SR-013)을 옮겼다. oracle(`scripts/tools/calendar-oracle/`)이 이 규칙을 계산한다. 코드 쪽 값은 oracle 6·7단계(Node·iOS oracle 테스트)가 처음 확인하므로, 코드를 읽어 확인하지 못한 줄은 "코드 확인 전"으로 적는다.
 > 5차 갱신(2026-11-23, 달력 oracle 설계 v2의 CS0): 소유자의 설계 검토 결정(2026-11-22, 달력·M-GUIDE·M-ANCHOR)을 옮겼다. 지원 날짜 범위 1900-01-01..2100-12-31(SR-001), 범위 밖 쓰기 거부 `date_out_of_range`(새 규칙 SR-008), Custom Todo 한 달 전체 모양 규칙(SR-075, Q-10), 단일 clamp(SR-014), 저장 경로 월말 늘어남 확인(SR-042, Q-04). 코드 미반영 줄의 CS1-CS5는 달력 oracle 설계 v2(§15)의 코드 변경 단위다. 이 갱신의 줄 번호는 `c299f09b` 기준이다. 예시 값의 "지금" 값은 `functions/test/calendar-findings.test.js`가 고정한다.
 > 4차 갱신(2026-11-22): 문서 정리 레인(`docs/ssot-archive`)이 `docs/archive/superseded/2026-11-22/`로 옮긴 문서와, 이 카탈로그를 가리키는 줄로 바꾼 문장을 출처로 삼던 곳을 고쳤다. 규칙의 출처는 코드·테스트로 두고, 기록으로 남길 출처는 보관 경로에 "(보관)"을 붙였다. 보관 문서의 줄 번호는 보관본 기준이다(머리말 두 줄 때문에 원래 줄 + 2). 소유자가 Q-11과 Q-12를 결정했다(SR-029, SR-097).
 > 3차 갱신(2026-11-22, 문서 단일 기준 정리): 세 문서 조사(opti·imac·andph)의 MOVE 항목을 규칙에 옮겼다. 새 규칙은 SR-007, SR-028, SR-029, SR-097이고, 새 충돌은 C-11, 새 질문은 Q-11, Q-12다. 낡은 문서 서술과 그 대체 출처는 "낡은 문서 서술 (대체 출처)" 절에 한 줄씩 있다. 줄 번호는 여전히 `77aa302c` 기준이다.
@@ -158,6 +159,8 @@
 
 - **규칙**: duration이 없으면 하루(`day`), 월 구간 `early`·`mid`·`late`는 1–10일·11–20일·21일–말일(`monthPortion`), 날짜 성분은 포함 끝 기간이며 precision은 `year` > `month` > `week`(주 성분 또는 정확히 7일) > `period` 순으로 정한다.
 - **예외**: Custom Todo의 precision은 선택 종류가 정한다(SR-030).
+- **결정 (2026-11-22, 번들 빈틈)**: `window_duration`의 날짜 성분은 `year`·`month`·`weekOfYear`·`day`뿐이다. 주 성분은 7일로 센다(`{weekOfYear: 2}` = 14일, 2027-03-01 시작이면 03-14 끝). `weekOfMonth`가 든 duration은 무효 규칙이며 번들 검증에서 거부한다. 지금 번들에는 둘 다 없다(89개 규칙의 duration은 `{day: N}`, `{month: 1}`, 월 구간, 없음).
+- **코드 확인 전**: 번들 검증이 `weekOfMonth` duration을 거부하는지는 확인하지 않았다(oracle selfcheck "SR-012/bundle-gap"이 oracle 쪽을 고정한다).
 - **출처**: `functions/src/lifecycle-dates.js:29`(`resolveMonthPortion`), `functions/src/lifecycle-dates.js:90`(`precisionForWindowDuration`), `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift:58`, `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift:194`(`derivePrecision`).
 - **TLA 모델**: no. Guide duration은 상수 `<<0, 6, 27>>`이고 Guide window에는 월 구간이 없다(월 구간은 selection pass에만 있다, SR-030).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "calendar components clamp January 31 and preserve leap-day behavior".
@@ -168,6 +171,8 @@
 
 - **규칙**: 규칙에 `target`(일·월, `weekOfMonth`)이 있으면 `anchor + distance` 당일을 포함해 그 뒤 첫 일치일을 시작으로 쓰고, 그 달에 없는 일(31일 등)은 다음 달 1일로, `weekOfMonth`는 월요일 시작 주로 해석한다.
 - **예외**: 없음.
+- **결정 (2026-11-22, 설계 검토와 번들 빈틈)**: target은 `{day: d}` 또는 `{weekOfMonth: w}` 하나다. `{month: m}` target(규칙 문장의 "월")은 무효 규칙이며 번들 검증에서 거부한다(지금 번들에는 없다). `weekOfMonth`의 주는 그 달 안으로 자른다: 1주차는 1일이 든 부분 주이므로 그 달 1일에 시작하고, 앞 달 날짜는 "일치일"이 아니다. 예: base 2029-01-28, 2월 1주차 → **2029-02-01**(2029-01-29가 아니다). 그 달에 없는 주(6주차 등)는 그 주가 있는 다음 달로 간다.
+- **코드 확인 전**: 1주차 자르기와 `{month}` target 거부는 코드에서 확인하지 않았다. base가 target 주 안일 때 한 달 건너뛰는 결함은 M-GUIDE 설계 F11의 범위다. oracle의 `weekOfMonth` 규칙 2개 행(O8)이 Node·iOS oracle 테스트(6·7단계)에서 값을 비교한다.
 - **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 5, `functions/src/lifecycle-dates.js:48`(`nextMatchingDay`), `functions/src/lifecycle-dates.js:69`(`nextWeekOfMonthStart`), `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift:43`(`alignedStart`), `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:59`(`firstWeekday = 2`).
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/guide-window-fixture.test.js` › "server window matches the iOS creation path".
@@ -233,6 +238,9 @@
 
 - **규칙**: anchor를 알고 저장된 window가 "anchor + 규칙 + 저장 offset" 재계산과 시작일이 같으면, 이동 결과 window는 저장 window + delta가 아니라 `resolveWindow(anchor, rule, 합산 offset)`이다.
 - **예외**: 재계산 시작일이 저장 시작일과 다르면(옛 base-month 정렬, civil anchor 이전 데이터) 저장 window에서 옮긴다. 저장 intent가 pinned면 늘 재계산한다(SR-051 bridge).
+- **결정 (2026-11-22, G36)**: anchor를 아는 Guide Todo를 월·연으로 옮기면 규칙과 합산 offset으로 window를 다시 계산한다. 시작은 정렬된 baseline 시작 + 합산 offset(SR-014 단일 clamp)이고, 끝은 그 시작에 규칙의 `window_duration`을 적용한 포함 끝(SR-010)이다. SR-042의 월말 늘어남은 쓰지 않으므로 하루짜리는 하루로 남는다. 예: 2027-02-28 하루짜리 + 1개월 → **2027-03-28..03-28**, 2028-02-29 + {1년, 1개월} → **2029-03-29..03-29**(G36), 2027-04-30 + 1개월 → **2027-05-30..05-30**. 1월 31일 + 1개월은 전과 같이 2월 28일 하루다.
+- **세부 (oracle의 기술 판단)**: 끝은 offset 종류와 관계없이 규칙 duration에서 다시 구한다(SR-023의 `resolveWindow(anchor, rule, 합산 offset)`). 그래서 `{month: 1}` duration 항목은 일 이동에서도 끝이 SR-042와 다를 수 있다: baseline 2027-01-30..02-27 + 1일 → **2027-01-31..02-27**(SR-042라면 02-28). 월 구간은 SR-043이 정한다.
+- **코드 미반영(추정)**: ADR 0001 §5는 서버 `resolveWindow`의 delta에도 SR-042를 쓴다고 적으므로, 서버는 위 예에서 끝을 월말까지 늘릴 것으로 본다(G36의 시작 2029-03-29만 측정됨). 끝 값은 oracle 6단계 Node 테스트(goldens G36, O8)가 처음 확인한다. iOS는 G36 시작부터 다르다(F-1, 2029-03-28).
 - **출처**: `functions/src/lifecycle-shift.js:83`(`replaysStoredWindow`), `functions/src/lifecycle-shift.js:259`, `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:217`(`applyShiftWindow`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:239`.
 - **TLA 모델**: no. 모델에는 규칙 재계산 경로가 없다.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "pin: two month shifts keep the summed offset as the source of truth", "pin: month shifts cancel back to the anchor window". `functions/test/civil-guide-anchor.test.js` › "F12: shifting a US kindergarten Todo by one day replays from the subscription anchor".
@@ -260,6 +268,8 @@
 
 - **규칙**: 입학일 anchor는 새 출생 연도와 옛 출생 연도의 차이만큼 연도를 옮기고, 사용자가 고른 입학 연도 보정은 유지한다.
 - **예외**: 연도 차이가 0이면 그대로 둔다. conflict 구독은 건너뛴다.
+- **결정 (2026-11-22, 번들 빈틈)**: 2월 29일 입학일 anchor는 단일 clamp를 쓴다. 입학일이 없는 해(평년)에서는 그 달 말일(2월 28일)로 한 번만 자르고, 옮길 때는 학제의 입학일(2월 29일)에서 다시 자른다. 예: 입학일 2/29, 출생 2020 → 2027-02-28, 출생 2021 → 2028-02-29. 2028-02-29에서 출생 연도 +1 → 2029-02-28, 다시 −1 → 2028-02-29(02-28로 굳지 않는다). 지금 문서화된 학제(3/1, 9/1, 4/1)에는 2월 29일이 없다.
+- **코드 확인 전**: 학제 입학일이 2월 29일인 경우를 코드에서 확인하지 않았다(그런 번들이 없다).
 - **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` 선택지 1, `functions/src/lifecycle-dates.js:198`, `functions/src/lifecycle-dates.js:206`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a birth-year change moves a school-entry anchor by the same years and keeps the user's adjustment".
@@ -270,6 +280,8 @@
 
 - **규칙**: Guide 업그레이드는 구독 anchor(또는 `birth_civil_date`)에서 window를 다시 만들고, anchor를 모르는 구독은 대상에서 뺀다.
 - **예외**: §2.2의 "pinned와 종료 상태는 불변"을 따른다.
+- **결정 (2026-11-22, O-2)**: 사용자가 보관(archive)했고 purge로 지워진 Guide Todo는 재구독이나 업그레이드에서 window가 아직 끝나지 않았으면 pending으로 다시 생길 수 있다. 묘비(tombstone)는 두지 않는다. window가 이미 끝난 항목은 Q-11·SR-029대로 만들지 않는다.
+- **코드 확인 전**: 이 결정은 묘비를 만들지 않는다는 것이므로 새 코드가 필요 없다고 본다. 재생성 경로는 M-GUIDE 설계의 범위에서 확인한다.
 - **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 3, `functions/src/lifecycle-dates.js:175`(`subscriptionsWithGuideAnchor`).
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a Guide upgrade regenerates school-entry windows from the subscription anchor", "a Guide upgrade leaves out subscriptions whose anchor is unknown".
@@ -391,7 +403,7 @@
 ### SR-042 포함 끝은 "끝 다음 날"을 옮긴 뒤 하루 뺀다
 
 - **규칙**: 이동한 끝은 `(end + 1일) + offset − 1일`이고, 그 값이 새 시작보다 앞서면 새 시작으로 자른다.
-- **예외**: 일 단위 offset에서는 `end + delta`와 같다.
+- **예외**: 일 단위 offset에서는 `end + delta`와 같다. anchor를 아는 Guide Todo의 재계산 경로(SR-023)에는 쓰지 않는다(G36 결정): 그 경로의 끝은 규칙 duration에서 다시 구한다. 이 규칙은 anchor를 모르는 저장 경로(SR-022), pinned window(SR-052·SR-063·SR-064), 재계산 시작이 저장 시작과 다른 저장 경로 이동에 쓴다.
 - **결정 (2026-11-22, Q-04 확인, 달력 oracle O-1)**: anchor를 모르는 Guide Todo(저장 경로)에서 월 이동이 월말의 짧은 window를 늘리는 것을 규칙대로 둔다. 예(G32): 2027-01-31..01-31 + 1개월 → 02-28..02-28, 다시 + 1개월 → 03-28..**03-31**. 코드는 이미 결정과 같다(서버와 iOS가 같은 규칙). Custom Todo는 이 규칙이 아니라 SR-075를 따른다.
 - **출처**: `docs/adr/0001-guide-window-end-inclusive.md` "영향과 구현 순서" 5, `functions/src/lifecycle-dates.js:106`(`shiftInclusiveEnd`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:180`, `functions/test/fixtures/pinned-chain-shift.json`.
 - **TLA 모델**: no(일 delta를 양끝에 더하는 것만 담는다. 일 단위에서는 같은 결과다).
@@ -1057,6 +1069,7 @@
 - **결정**: 지원 날짜 범위 1900-2100을 입력과 출력 모두에서 검사한다. 한 달 전체 Custom Todo 모양 규칙. SR-014 단일 clamp(규칙이 계약, iOS 이중 clamp가 결함). `weekOfMonth`는 SR-013 문장대로(base 당일이 target 주 안이면 그날에서 시작, 1주차는 1일이 든 부분 주). anchor를 모르는 Guide Todo의 월말 늘어남은 SR-042대로 둔다(달력 oracle O-1, 기본값으로 확정, golden G32).
 - **적용 규칙**: SR-001, SR-008, SR-014, SR-042, SR-075, Q-10.
 - **코드**: 미반영(각 규칙의 코드 미반영, CS1-CS5). SR-042는 결정과 같다. SR-013의 `weekOfMonth` 시작일 수정은 M-GUIDE 설계의 범위다.
+- **추가 결정 (2026-11-22, 달력 oracle 질문 분류 뒤)**: G36 — anchor를 아는 Guide Todo의 월·연 이동은 규칙과 합산 offset으로 다시 계산하고 하루짜리는 하루로 남는다. SR-042의 월말 늘어남은 저장 경로에만 쓴다(SR-023, SR-042). O-2 — 보관 후 purge된 Guide Todo는 끝나지 않은 window면 재구독·업그레이드에서 pending으로 다시 생길 수 있고 묘비는 없다(SR-026). 번들 빈틈 — `{month}` target은 무효(번들 검증에서 거부, SR-013), 2월 29일 입학일 anchor는 단일 clamp(SR-021·SR-025), duration의 주는 7일이고 `weekOfMonth` duration은 무효(SR-012). 질문 분류 A-3 — `weekOfMonth` 1주차는 그 달 1일부터다(SR-013).
 
 ## OPEN QUESTIONS (소유자 판단 필요)
 
