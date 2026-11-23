@@ -5,7 +5,7 @@ description: "Formally model anchor replay, recalculation and reactivation of Gu
 
 # Formal Anchor Replay
 
-Status 2026-11-23: build plan steps 6 and 7 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). The model has the invariants A1-A12 of design section 4 and a mutant for each check. No real code runs on any edge yet: no graph export, no Node replay, no Swift replay (steps 10-13). codetoday.cfg fails, as it must until the fixes S1-S5 land; step 8 lists its findings.
+Status 2026-11-23: build plan steps 6, 7, 10 and 14 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). The model has the invariants A1-A12 of design section 4 and a mutant for each check. The full state graphs of shift.cfg, recalc.cfg and shapes.cfg are exported and committed (step 10). No real code runs on any edge yet: no Node replay, no Swift replay (steps 11-13). codetoday.cfg fails, as it must until the fixes S1-S5 land; step 8 lists its findings.
 
 ## Files
 
@@ -17,6 +17,9 @@ Status 2026-11-23: build plan steps 6 and 7 of the M-ANCHOR design (`/Volumes/Bu
 - `check.sh [out-dir] [cfg ...]`: runs the cfgs (default: all five) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and codetoday.cfg is VIOLATED (XFAIL). A clean pass of codetoday.cfg fails the script: then every fix has landed and the cfg must become a must-pass.
 - `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 38 mutants. Each copies the folder, applies its from/to pairs to an action, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script.
 - `coverage.txt`: for now only the two recalculation files. Step 15 widens it.
+- `AnchorGraph.tla`, `AnchorGraph-{shift,recalc,shapes}.cfg`: the edge export (see "Anchor graph export" below). AnchorGraph extends AnchorReplay and does not change it.
+- `export-anchor-graph.sh [out-dir] [cfg ...]`, `export-anchor-graph.js`: write the graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/{shift,recalc,shapes}/`.
+- `check-anchor-graph-current.sh`: exit 0 when the committed graphs equal a fresh export, 1 when they differ or the export fails, 2 when Java, node or the pinned tla2tools.jar 2.19 is missing.
 
 ## How to run
 
@@ -24,6 +27,8 @@ Status 2026-11-23: build plan steps 6 and 7 of the M-ANCHOR design (`/Volumes/Bu
 .agents/skills/formal-anchor-replay/check.sh                      # five cfgs, about 7 minutes on the M4
 .agents/skills/formal-anchor-replay/check.sh /tmp/ar shift.cfg    # one cfg
 .agents/skills/formal-anchor-replay/mutations.sh                  # 38 mutants, about 5 minutes
+.agents/skills/formal-anchor-replay/export-anchor-graph.sh        # three graphs into the fixtures, about 8-10 minutes
+.agents/skills/formal-anchor-replay/check-anchor-graph-current.sh # the committed graphs are current
 # Regenerate the table (needs a checkout of formal/calendar-oracle):
 git worktree add /tmp/oracle origin/formal/calendar-oracle
 python3 -I .agents/skills/formal-anchor-replay/gen-anchor-table.py --oracle /tmp/oracle/scripts/tools/calendar-oracle
@@ -80,7 +85,7 @@ PendingHasNoOccurrence is not inherited: this model has no occurred_on.
 | cfg | result | distinct | generated | depth | seconds |
 |-----|--------|----------|-----------|-------|---------|
 | shift.cfg | PASS | 204,173 | 997,072 | 5 | 34 |
-| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 217 |
+| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 217 (107 at 1ef9854b, load average 5-6) |
 | shapes.cfg | PASS | 55,220 | 183,198 | 6 | 6 |
 | liveness.cfg | PASS | 23,138 | 76,573 | 11 | 156 |
 | codetoday.cfg | XFAIL | first violation at depth 3 | | | 2 |
@@ -89,7 +94,28 @@ Other lanes share the M4. Earlier the same day, one simulator app used about 950
 
 Cut applied (design section 5, cut 1): `VIEW StateView` drops the step record `last`, and the ghosts `pre`, `preMember` and `preOps` are gone because the step checks are action properties. No action reads `last`, so the VIEW loses no behaviour. TLC checks action properties on every transition, also into a state it has already seen: mutants 29 and 30 prove it. Each mislabels the conflict refusal of one solo mode only. Both modes reach the same next state, so one of the two always enters a state that the other mode reached first, in whichever order TLC tries them. Both are caught. recalc.cfg went from 5,663,824 to 1,658,630 distinct states. Cuts 2 and 3 were not applied: they cut what recalc.cfg checks.
 
-Over 3 minutes: recalc.cfg (217 s). It is kept complete. liveness.cfg is under (156 s).
+recalc.cfg is under 3 minutes on a quiet M4: 107 s at 1ef9854b with load average 5-6, the same 1,658,630 distinct and 5,668,878 generated states. The 217 s above was taken under load. Nothing was cut. liveness.cfg is under (140-156 s).
+
+## Liveness (step 14)
+
+A12 EventuallyConsistent holds in liveness.cfg with every fix flag on (PASS, 23,138 distinct states, 140 s). It fails with SuccessorOnSupersede off: mutant 34 (the supersede branch never adds the successor) is caught as "Temporal properties were violated", and so is liveness.cfg with the constant SuccessorOnSupersede = FALSE and its invariants removed (QuiescentAnchorConsistency would fire first otherwise).
+
+## Anchor graph export (step 10)
+
+The shape is the state-graph lane's (formal-date-scheduler, export-state-graph.sh), with two differences that the model forces:
+
+- **The export is an action property, not a VIEW with a pre-state.** Step 7 removed the ghosts pre, preMember and preOps. `ExportEdge == [][PrintT(EdgeTuple)]_vars` prints every transition TLC generates, with the unprimed variables as the state before and the primed ones as the state after. AnchorGraph-<cfg>.cfg is <cfg>.cfg plus ExportEdge (same CONSTANTS, VIEW StateView, invariants and properties; the export refuses to run when anything else differs), so the exported graph is the checked state space, and every check holds on it. The converter requires one printed tuple per generated transition (TLC's "states generated" minus the initial states).
+- **ExportEdge prints integer tuples, never a built string.** TLC interns every string value for the rest of the run, so a text per edge ran recalc.cfg out of a 3.6 GB heap. The tuple layout is at the top of AnchorGraph.tla; export-anchor-graph.js turns each tuple into the text format of the tables.
+
+The converter drops the duplicates (one state is reached at several depths, and onGrid is not exported: the code never sees it), checks that one step from one state has one outcome, that every source state has an edge for each action instance Next enables there (`enabledActions` mirrors the guards, reading Actions, offsets, modes, births and RecalcOnRestore from the header), that refused edges keep the state, that the month lengths are the real ones of 2030 and 2031, and that every day is in 2030-2031. A recalculation step's op is the one op it removed or rewrote (an Assert in AnchorGraph).
+
+| graph | transitions | edges | source states | states | edges.txt.deflate | states.txt.deflate | TLC + export |
+|-------|-------------|-------|---------------|--------|-------------------|--------------------|--------------|
+| shift | 997,065 | 899,517 | 25,431 | 174,748 | 3,812,849 B | 717,192 B | 53 s TLC |
+| recalc | 5,668,872 | 3,563,661 | 210,351 | 950,272 | 16,329,715 B | 3,450,949 B | 258 s TLC |
+| shapes | 183,195 | 146,689 | 10,315 | 41,160 | 665,150 B | 168,920 B | 11 s TLC |
+
+recalc is over the design's GUESS (under 2M edges and 15 MB per cfg): 3.56M edges, 19.8 MB. Nothing was cut to meet it. The whole export takes about 8-10 minutes; check-anchor-graph-current.sh is one export plus a compare.
 
 ## Where the model differs from design section 3, and why
 
