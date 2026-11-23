@@ -25,6 +25,7 @@ struct GuideCreationDrainTodayIntegrationTests {
         #expect(sent.operationState == TodoMutationState.acknowledged.rawValue)
         #expect(sent.subscriptionExists)
         #expect(sent.todoItemIds == ["item-2"])
+        #expect(sent.notice == nil)
     }
 
     @Test("a Guide whose items all ended before the send is settled with no subscription and no Todo")
@@ -35,12 +36,18 @@ struct GuideCreationDrainTodayIntegrationTests {
         #expect(sent.operationState == TodoMutationState.acknowledged.rawValue)
         #expect(!sent.subscriptionExists)
         #expect(sent.todoItemIds.isEmpty)
+        // S-6: the late send leaves a notice the next launch shows.
+        #expect(sent.notice?.familyId == sent.familyId)
+        #expect(sent.notice?.guideId == sent.guideId)
     }
 
     private struct LateSend {
         let operationState: String?
         let subscriptionExists: Bool
         let todoItemIds: [String]
+        let familyId: String
+        let guideId: String
+        let notice: GuideEndedNotice?
     }
 
     /// Queues on the anchor day (2024-01-01, both items open), then sends on `sentOn`.
@@ -53,6 +60,9 @@ struct GuideCreationDrainTodayIntegrationTests {
         let childId = try #require(fixture.childMemberIds.first)
         let guide = Self.guide(id: "guide-\(UUID().uuidString.prefix(8))")
         let repo = TodoRepository()
+        let noticeSuite = "guide-late-notice-\(UUID().uuidString)"
+        repo.guideEndedNotices = GuideEndedNoticeLog(defaults: try #require(UserDefaults(suiteName: noticeSuite)))
+        defer { UserDefaults.standard.removePersistentDomain(forName: noticeSuite) }
         repo.operationDrainClock = { Self.anchorDate }
         #expect(repo.beginOperationDrain(familyId: fixture.familyId))
         let projection = try await repo.queueGuideCreate(
@@ -78,7 +88,10 @@ struct GuideCreationDrainTodayIntegrationTests {
         return LateSend(
             operationState: operation?["state"] as? String,
             subscriptionExists: subscription.exists,
-            todoItemIds: todos.compactMap { $0.data()["source_guide_item_id"] as? String }.sorted()
+            todoItemIds: todos.compactMap { $0.data()["source_guide_item_id"] as? String }.sorted(),
+            familyId: fixture.familyId,
+            guideId: guide.id,
+            notice: repo.guideEndedNotices.pending(familyId: fixture.familyId)
         )
     }
 
