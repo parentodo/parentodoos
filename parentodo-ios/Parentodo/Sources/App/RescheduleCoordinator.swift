@@ -27,6 +27,8 @@ final class RescheduleCoordinator {
     let notificationCenter: NotificationScheduling
     /// Where a pass reads "now" when its caller passes none.
     let clock: AppClock
+    /// The debounce wait. It throws when the debounce task is cancelled.
+    private let debounceSleep: @Sendable (Duration) async throws -> Void
     private var currentFamilyId: String?
     private(set) var session: NotificationSession?
     private var briefingConfigReady = false
@@ -95,9 +97,14 @@ final class RescheduleCoordinator {
 
     // MARK: - Init
 
-    init(notificationCenter: NotificationScheduling, clock: AppClock = .device) {
+    init(
+        notificationCenter: NotificationScheduling,
+        clock: AppClock = .device,
+        debounceSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
         self.notificationCenter = notificationCenter
         self.clock = clock
+        self.debounceSleep = debounceSleep
         loadHabitStreaksFromDisk()
     }
 
@@ -158,9 +165,10 @@ final class RescheduleCoordinator {
 
     func schedulePendingReschedule() {
         debounceTask?.cancel()
+        let sleep = debounceSleep
         debounceTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: .seconds(2))
+                try await sleep(.seconds(2))
             } catch { return }
             guard let self, !Task.isCancelled else { return }
             await performReschedule()
