@@ -142,6 +142,7 @@ if phases_need_emulators; then
 
     local signing_flags=(CODE_SIGN_IDENTITY=-)
     local scheme_args=(-scheme Parentodo -testPlan Parentodo)
+    m4_destination "local-build $label pass" "platform=iOS Simulator,id=$SIMULATOR_ID" || return 1
     if [ "$label" = "ui" ]; then
       ui_test_lock_acquire "$SIMULATOR_ID" "local-build UI pass" || return 1
       if ! node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$SIMULATOR_ID"; then
