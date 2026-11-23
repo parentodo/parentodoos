@@ -32,10 +32,15 @@ Ghost state: `pre` (the Todos before the last step), `last` (the step and whethe
 
 - A solo shift of a custom Todo always pins, in relative mode too. Node pins a single row with no `guide_id` and no `subscription_id`. Swift has `shiftCustomTodo`, which pins.
 - A solo relative shift over a pinned intent drops the pin and starts `relativeOffset(delta)` when no anchor is known. Node: `soloRelative` passes `existing = null`. Swift: `shiftSoloIntent` falls through to `.relativeOffset(offset)`. With an anchor, both re-measure the offset from the anchor baseline (the pinned bridge); the model does not cover that case.
-- Not modelled because the codes disagree, and not in any exported trace:
-  - a chain shift of a custom Todo: Node pins it alone, Swift returns `[]`.
-  - a shift of a done target (a known code divergence, product code unchanged): Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftSolo` does not check and moves it. Swift's `shiftWithChain` drops the done target through its `isActive` filter but still moves its pending successors.
-  - a zero delta: Swift returns `[]`.
+- Not modelled, and not in any exported trace:
+  - a chain shift of a custom Todo is modelled by neither action; Node and Swift `shiftWithChain` both pin it alone (owner decision 2026-11-22).
+  - a shift of a done target: Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftWithChain` refuses it too (`targetNotPending`, owner decision 2026-11-22). Swift's `shiftSolo` does not check and moves it; the owner decided to refuse it, so that is an iOS defect still open.
+  - a zero delta: Swift returns `[]`. 17cc7ba3 made a zero solo relative shift a no-op on Node too (its message says the planner wrote `relativeOffset(0)` before), and 771590e6 reverted it, so the covered files carry neither change.
+
+### Known code-vs-decision differences outside the model (owner decisions 2026-11-22)
+
+- Solo shift of a done target: refuse it, as Node does. Swift `shiftSolo` still moves it.
+- Custom Todo month or year shift (Q-10 and its whole-month exception): the start moves by the month rule and the window keeps its length in days, except that a whole-calendar-month window shifted by whole months stays a whole month. Days are integers in this model, so this rule is outside it (see Modelling Boundaries). The server still differs in 9 parity vectors; a patch for it waits in `/Volumes/Build/Work/lanes/server-custom-month.patch` and changes `functions/src/lifecycle-shift.js`, so landing it needs its own re-sync. iOS `shiftCustomTodo` moves by whole days (`addDays`) and has no whole-month exception.
 
 ## Invariants Proven
 
@@ -85,7 +90,7 @@ The interval-status predicate (`IntervalStatus.swift`) and anchor resolution (`S
 .agents/skills/formal-date-scheduler/check-traces-current.sh  # exit 0 when the committed traces match a fresh export, about 20 s
 ```
 
-check-traces-current.sh exports to a temp dir and runs `diff -r` against the committed `FormalTraces/tlc/`, so a missing, extra or changed file counts. Exit 0: same. Exit 1: they differ (the first diff lines follow), or the export itself failed. Exit 2: the toolchain is missing, or `tla2tools.jar` is not the pinned 2.19, because another jar may pick other behaviours and a diff would prove nothing. Nothing in this branch calls check-traces-current.sh; that is by design, and lane formal/gate-wiring wires it into the gates after this branch lands.
+check-traces-current.sh exports to a temp dir and runs `diff -r` against the committed `FormalTraces/tlc/`, so a missing, extra or changed file counts. Exit 0: same. Exit 1: they differ (the first diff lines follow), or the export itself failed. Exit 2: the toolchain is missing, or `tla2tools.jar` is not the pinned 2.19, because another jar may pick other behaviours and a diff would prove nothing. `scripts/verify/check-formal-model.js` (`checks.d/43-formal-model.sh`) runs it in the commit and push hooks when a change touches a covered file, this folder or the trace fixtures, and on every tree in the full merge gate (`--gate`), which also runs check.sh.
 
 Toolchain: Java (`$JAVA`, else `java` on PATH, else the old Homebrew openjdk@17 path), and `tla2tools.jar` (`$TLA2TOOLS`, else `~/.local/share/tla/tla2tools.jar`, else the TLA+ Toolbox copy). The export pins tla2tools 2.19 (sha256 `936a2620…0e88`, from https://github.com/tlaplus/tlaplus/releases) and Node for the converter.
 
@@ -140,7 +145,8 @@ Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are
 ## Modelling Boundaries (do not over-claim)
 
 - Days are integers, and offsets are day counts. Month and year components, calendar clamping, inclusive-end shifting across month ends (`shiftInclusiveEnd`), time zones, and the server's UTC-12 "earliest civil today" are not modelled. The trace replays with real calendars, and step 4 of the plan (random calendar and time-zone comparison), cover those.
-- Two subscriptions and one subject member; the subject member filter is not modelled. Skipped, archived and deleted Todos, a Guide Todo with no subscription (`target_not_in_scope`), `selectShiftScope`'s legacy full-list request, stale `updated_at` conflicts, anchor conflicts, persistence, LWW merge and offline queue replay are not modelled.
+- Two subscriptions and one subject member; the subject member filter is not modelled. Skipped, archived and deleted Todos, a Guide Todo with no subscription (`target_not_in_scope`), `selectShiftScope`'s legacy full-list request, stale `updated_at` conflicts, anchor conflicts (`guide_anchor_conflict` for a subscription with `anchor_backfill: "conflict"`), persistence, LWW merge and offline queue replay are not modelled.
+- Stored data is well formed. A stored window with start after end (Node `invalid_existing_civil_date`, Swift `validateWindowOrder` before the shift) and a non-canonical date are refusals the model has no state for. A custom Todo that exists only as a queued create (`requireCommittedCustomTodo`, "still saving") refuses Complete, Revert and shifts; the model starts from committed Todos only.
 - Anchors are abstract: `base` is the created window. The anchor replay (`replaysStoredWindow`, `shiftWindowFromAnchor`, the pinned bridge) is not modelled. The traces carry no anchors, so the replays run the no-anchor path, which shifts from the stored window.
 - `today` is fixed within a behaviour. A day passing between steps is not modelled.
 - Selection dates are abstract: the month is `[monthStart, monthStart + monthLength - 1]` and `day % 7` is the weekday. Validation (`isStrictCivilDate`, the `now ± 2 days` guard, input ranges) and `resolveCustomWindow`'s pinned path are not modelled; `functions/test/lifecycle-selection.test.js` and `functions/test/lifecycle-selection-invariants.test.js` check them.
@@ -149,8 +155,10 @@ Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are
 
 - Covered files: `coverage.txt`.
 - Re-run against those files at `77aa302c` (origin/dev/build, 2026-11-22) in rounds 1 and 2, and at `564283f9` in round 3. The covered files are the same at both commits.
-- The `sync` line still reads `5421f22`. Review formal-fm-r1 (Q3) lets it move to any commit whose covered files equal `564283f9`'s, so this branch's head or dev/build's merge of it, once three things hold: the move is its own non-merge commit with an independent receipt; the coverage additions above are in; and a Swift replay of the current `tlc/` traces is green. The last one does not hold yet: formal/swift-replay has replayed only the seed traces.
-- The move also needs `scripts/verify/check-formal-sync.test.js` ("real history") to pin `5421f22` as a literal instead of reading `coverage.txt`, and the `formal-date-scheduler` entry deleted from `scripts/verify/formal-sync-baseline.json`, in the same change. `formal-scheduler` stays.
+- Re-sync audit at `31c4091f` (lane formal/resync, 2026-11-22): every one of the 44 commits after `5421f22` that `driftCommits` lists for the covered files was read and classified against this model; none changes what the model describes. Each was either absorbed by the 2026-11-22 rewrite, outside a boundary named below, or had no effect on modelled behaviour. The table is in `/Volumes/Build/Work/lanes/formal-resync.md`. The covered files at `31c4091f` equal those at `77aa302c` and `564283f9`. check.sh, mutations.sh, check-traces-current.sh and the Node replay passed there with the same state counts.
+- Round 2 of the re-sync (lane formal/resync, 2026-11-22) merged dev/build `f0e38921` into the branch as `7752f8ab`. No covered file changed between `31c4091f` and `f0e38921`. At `7752f8ab` check.sh (same state counts), mutations.sh (27 of 27), check-traces-current.sh (300 traces), the Node replay (322 tests) and the Swift replay in the iOS unit phase (318 traces: every `tlc/` trace and the seeds) passed.
+- Lane fix/ios-chain-target round 3 (2026-11-23) merged dev/build `a4d0ef25` into the lane as `2a7951d8`. The one covered-file commit after `7752f8ab` that `driftCommits` lists is `a90bb6cb` (`ScheduleShiftService.swift`): `shiftWithChain` refuses a non-pending target and moves a Custom target alone, pinned (both outside the model, see "Not modelled", and both what Node does), and the solo pinned path moved into `pinnedMove` with the same behavior. At `2a7951d8` check.sh (same state counts), mutations.sh (27 of 27), check-traces-current.sh (300 traces), the Node replay (322 tests) and the Swift replay in the iOS unit phase (318 traces) passed.
+- The `sync` line reads `2a7951d8`, set in its own non-merge commit, as review formal-fm-r1 (Q3) required. The `7752f8ab` move deleted the `formal-date-scheduler` entry from `scripts/verify/formal-sync-baseline.json`. The `formal-scheduler` entry stays. The "real history" test pins `5421f22` as a literal (a2cd4401), so it does not read the sync line. The same commit deleted the `formal-date-scheduler` entry from `scripts/verify/formal-sync-baseline.json`. The `formal-scheduler` entry stays. The "real history" test pins `5421f22` as a literal (a2cd4401), so it does not read the sync line.
 
 ## Maintenance and Updates
 

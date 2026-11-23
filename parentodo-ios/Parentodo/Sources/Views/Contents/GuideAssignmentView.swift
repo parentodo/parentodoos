@@ -16,7 +16,12 @@ struct GuideAssignmentView: View {
     let onSave: () -> Void
 
     private var isSaveEnabled: Bool {
-        selectedChild != nil && !isSaving && anchorIsReady
+        selectedChild != nil && !isSaving && anchorIsReady && hasUnendedItem
+    }
+
+    /// SR-029: a Guide whose items have all ended adds nothing, so there is nothing to save.
+    private var hasUnendedItem: Bool {
+        resolvedItems.contains { !$0.isPast }
     }
 
     private var anchorIsReady: Bool {

@@ -101,7 +101,8 @@ const resolveCustomTodoWindowCallable = onCall(logCallable("resolveCustomTodoWin
       "invalid-argument": [
         "invalid_custom_payload", "invalid_operation_id", "invalid_subject_members",
         "invalid_custom_todo_id", "invalid_due_at", "invalid_selection", "invalid_today",
-        "invalid_first_weekday", "due_at_requires_day_precision",
+        "invalid_first_weekday", "due_at_requires_day_precision", "invalid_pinned_window",
+        "window_end_before_today",
       ],
       "permission-denied": ["not_family_member", "not_active_parent"],
     });

@@ -191,6 +191,8 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
 
 
         let repo = TodoRepository()
+        // SR-029: the 2024 items must still be open on the send day.
+        repo.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
         try await familyRef.collection("members").document(parentId).updateData([
             "name": "Trusted Parent",
             "updated_at": FieldValue.serverTimestamp()
@@ -314,6 +316,8 @@ struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
         )
 
         let repo = TodoRepository()
+        // SR-029: the 2024 item must still be open on the send day.
+        repo.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
         try await repo.createFromGuide(
             familyId: familyId,
             guide: guide,
