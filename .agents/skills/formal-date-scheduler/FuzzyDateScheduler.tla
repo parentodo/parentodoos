@@ -158,6 +158,8 @@ Init ==
 \* schedule-shift-rules.md) the model states:
 \*   a chain shift of a done target is refused (not_pending), and nothing
 \*     moves (SR-045);
+\*   a solo shift of a done target is refused (not_pending), as the server
+\*     does (owner-decisions 2026-11-22; Swift shiftSolo moves it today);
 \*   a chain shift of a custom target moves that one Todo and pins it (SR-067);
 \*   a pinned chain request is refused (invalid_chain_intent, SR-065, Q-05);
 \*   a shift carries the client's civil today, the server refuses it outside
@@ -166,9 +168,7 @@ Init ==
 \*   Complete refuses an occurred_on after today (future_occurrence, SR-090, Q-06).
 \* Refusal order, derived from the server's order (request checks, then the
 \* target's status, then the floor; not an owner decision): invalid_chain_intent,
-\* today_out_of_range, not_pending, past_window.
-\* Still out of the model: a solo shift of a done target (the decision names
-\* the chain only; Node refuses it, Swift shiftSolo moves it).
+\* today_out_of_range, not_pending, past_window. Solo and chain share it.
 
 Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
 EndsBeforeToday(w) == w.end < civilToday
@@ -213,12 +213,12 @@ ShiftSolo(t, d, mode) ==
     LET w == Moved(todo[t].window, d)
         step == Step("ShiftSolo", t, d, mode, NoOcc)
         dropsPin == Kind[t] = "guide" /\ mode = "relative" /\ todo[t].intent.kind = "pinned"
-    IN  /\ todo[t].status = "pending"
-        /\ IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
-           ELSE IF EndsBeforeToday(w) THEN Refuse(step, "past_window")
-           ELSE Commit(step,
-                       [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
-                       [lostBase EXCEPT ![t] = @ \/ dropsPin])
+    IN  IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
+        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* solo
+        ELSE IF EndsBeforeToday(w) THEN Refuse(step, "past_window")
+        ELSE Commit(step,
+                    [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
+                    [lostBase EXCEPT ![t] = @ \/ dropsPin])
 
 \* Candidates: the pending Todos of the target's subscription (Node
 \* commitChainShift queries subscription_id and keeps status "pending"; Swift
@@ -250,7 +250,7 @@ ShiftChain(t, d) ==
     LET scope == IF Kind[t] = "custom" THEN {t} ELSE ChainScope(t)
         step == Step("ShiftChain", t, d, "relative", NoOcc)
     IN  IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
-        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending")
+        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* chain
         ELSE IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
         THEN Refuse(step, "past_window")
         ELSE Commit(step,
