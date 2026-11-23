@@ -45,6 +45,10 @@ const PINNED = {
     ran: { "200 ok": 810, "400 invalid-argument incomplete_chain_scope": 2708 },
     counted: { device: 304671, network: 0, txn: 6059 },
   },
+  Reorder: {
+    ran: { "200 ok": 870, "400 failed-precondition stale_updated_at": 552 },
+    counted: { device: 64286, network: 0, txn: 0 },
+  },
   MissedShift: {
     ran: { "200 ok": 519, "400 failed-precondition stale_updated_at": 1711, "400 invalid-argument incomplete_chain_scope": 4690 },
     counted: { device: 693142, network: 0, txn: 6694 },
