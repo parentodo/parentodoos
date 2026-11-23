@@ -166,6 +166,7 @@ if [ "$1" = -version ]; then
   exit 0
 fi
 printf '%s\\n' "$*" >> "$XCODEBUILD_LOG"
+printf '%s\\n' "\${TEST_RUNNER_PARENTODO_FULL_GRAPH_REPLAY:-unset}" >> "$XCODEBUILD_LOG.graph"
 mode="$1"
 derived_data=""
 result_bundle=""
@@ -805,6 +806,17 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   assert.match(result.stdout, /Coverage check passed/);
   assert.doesNotMatch(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
+});
+
+test("--gate makes the unit pass replay every graph shard; without it the test sees no flag", async (t) => {
+  const graphFlags = async (args) => {
+    const fixture = makeFixture(t);
+    const result = await runLocalBuild(fixture, { args: ["--skip-preflight", ...args, "--phase", "unit"] });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return fs.readFileSync(fixture.xcodebuildLog + ".graph", "utf8").trim().split("\n");
+  };
+  assert.deepEqual([...new Set(await graphFlags(["--gate"]))], ["1"]);
+  assert.deepEqual([...new Set(await graphFlags([]))], ["unset"]);
 });
 
 test("--phase rules,functions touches no simulator and no xcodebuild", async (t) => {
