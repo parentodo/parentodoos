@@ -10,6 +10,8 @@
 # Steps 10-12 (2026-11-23, branch formal/guide-table): the model now has the oracle table and invariants G2-G18, and
 # codetoday.cfg shows F3, F4, F4b, F5, F9 and F10 against these files as they are at 7f76cc7a. They have not changed
 # on this branch since, so the sync line stays.
+# Step 13 (2026-11-23): the graph export added two model changes (revert in the upgrade family, and a refused upgrade of an
+# unsubscribed subscription under InactiveSkip). Every cfg re-ran on them; these files are still unchanged since 7f76cc7a.
 sync 7f76cc7a
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuides.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
