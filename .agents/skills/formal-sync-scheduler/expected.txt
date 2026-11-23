@@ -25,3 +25,6 @@ MissedShift-codetoday.cfg RefusalReportedByCause F6: d2's revert lands before d1
 MissedShift-codetoday.cfg RevertTakesMissedShift Q-G: chain t1 +1 while t2 is done, then d2 reverts t2; t2 stays at 5 where 6 is owed
 MissedShift-codetoday.cfg QueuedIntentVisible D5: d1's op doc syncs and the ops listener on d2 refreshes the screen; mergedTodos drops d2's queued revert, so t2 shows done
 MissedShift-codetoday.cfg DeadEndIsQuiet F6 then D2 shape: d1's direct shift is refused for the scope mismatch and the store alerts, but its op doc stays queued with nothing to drain it
+Reorder-codetoday.cfg ReportedOutcomeMatchesServer D1/F6: d2's chain t2 -1 puts t2 first; d1's chain t1 +1 still names t1 and t2, legacyFullScope applies it to t1 alone, the reply's rows miss t2, and the store rolls back with a generic error for a shift the server applied
+Reorder-codetoday.cfg AppliedScopeEqualsRequested D1 (Q-E): d2's chain t2 -1 puts t2 first; d1's request for t1 and t2 matches every pending candidate, so legacyFullScope accepts it and moves only t1, and t2's changed revision is never compared
+Reorder-codetoday.cfg DeadEndIsQuiet D2 shape: d1's chain applies to t1 and t2; d2's chain t2 -1, sent with t2's old revision, is refused as stale and the store alerts, but the direct path writes nothing to the op doc, which syncs as queued with nothing to drain it
