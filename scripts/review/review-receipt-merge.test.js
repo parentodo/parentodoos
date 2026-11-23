@@ -425,7 +425,7 @@ test("hook: a lane may not merge a dev/build whose head merged a lane with a lan
   fs.writeFileSync(report, fs.readFileSync(report, "utf8").replace("## DONE-VERIFIED", "## Results"));
   const reported = run(repo, ["verify-report", landed]);
   assert.notEqual(reported.status, 0);
-  assert.match(reported.stderr, /no DONE-VERIFIED/);
+  assert.match(reported.stderr, /LANE-STATUS: .*no status line that reads DONE-VERIFIED/);
   assert.notEqual(mergeThroughHook(repo, "dev/build").status, 0);
 });
 
