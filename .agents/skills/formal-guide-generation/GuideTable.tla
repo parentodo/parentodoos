@@ -57,4 +57,14 @@ Table == [k \in {<<a, r, o[1], o[2]>> : a \in TableAnchors, r \in TableRules, o 
 
 \* Rules whose duration is a month portion (no exclusive-end legacy form, SR-027).
 PortionRules == {"RB"}
+
+\* The source of the graph header (GuideGraph.tla): each anchor's civil date and day number, and each rule as its
+\* schedule_rule JSON in a quote-free form (rule_text in gen-guide-table.py).
+TableAnchorDate == [B |-> "2031-01-20", S0 |-> "2031-03-01", S1 |-> "2032-03-01"]
+TableAnchorDay == [B |-> 19, S0 |-> 59, S1 |-> 425]
+TableRuleText == [RA |-> "calendar:gregorian,distance:month=1,target:day=31,duration:month=1",
+                  RB |-> "calendar:gregorian,distance:month=2,target:-,duration:late",
+                  RC |-> "calendar:gregorian,distance:day=14,target:-,duration:day=10",
+                  RA2 |-> "calendar:gregorian,distance:month=1,target:day=31,duration:day=7",
+                  RD |-> "calendar:gregorian,distance:day=3,target:-,duration:day=2"]
 =============================================================================
