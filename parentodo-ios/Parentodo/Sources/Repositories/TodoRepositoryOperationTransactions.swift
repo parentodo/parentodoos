@@ -2,6 +2,12 @@ import Foundation
 import FirebaseFirestore
 
 extension TodoRepository {
+    /// The device time a queued operation is sent at. A test pins it with `operationDrainClock`.
+    func operationDrainDate() -> Date {
+        if let operationDrainClock { return operationDrainClock() }
+        return Date()
+    }
+
     func drainCustomTodoCreate(
         _ operation: TodoMutationOperation,
         familyId: String
@@ -10,7 +16,7 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.invalidPayload
         }
         let familyRef = db.collection("family").document(familyId)
-        let now = Date()
+        let now = operationDrainDate()
         let window: CustomTodoResolvedWindow
         if let receiptWindow = try await customTodoReceiptWindow(
             operation: operation,
