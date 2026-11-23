@@ -57,9 +57,9 @@ Slow checks (the rest take under a second; measured on the M4)
 - 50-functions-tests.sh: the first run for a functions/package-lock.json installs the dependencies (npm ci
   --ignore-scripts, needs the network, about a minute). Later runs take about 2 seconds.
 - 13-doc-source-paths.sh: 2 to 5 seconds on --all.
-- 43-formal-model.sh: about 5 seconds (TLC trace export and diff), only when the change touches the formal date
-  scheduler model, its coverage.txt files or its trace fixtures. The full model check (about 22 s) runs in the merge
-  gate only.
+- 43-formal-model.sh: about 5 seconds on an idle M4 (TLC trace export and diff; 23 to 27 s measured under heavy load),
+  only when the change touches the formal date scheduler model, its coverage.txt files or its trace fixtures. The full
+  model check (about 22 s idle, 2 to 4 minutes under heavy load) runs in the merge gate only.
 - Each run also writes the temporary tree: about 0.5 seconds.
 - make setup (scripts/setup.sh) calls 11-architecture.sh and 50-functions-tests.sh with --warm, so a
   fresh clone pays these costs once, before its first commit. --warm fills the cache and exits 0; the runner never
@@ -78,7 +78,7 @@ Number ranges in use
   scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
 - 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh
 - 40-49 models, design tokens, words and project settings: scripts/verify/checks.d/40-formal-sync.sh,
-  scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/43-formal-model.sh, scripts/verify/checks.d/42-glossary.sh,
+  scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/42-glossary.sh, scripts/verify/checks.d/43-formal-model.sh,
   scripts/verify/checks.d/45-project-config.sh, scripts/verify/checks.d/46-swiftlint-ratchet.sh
 - 50-59 Cloud Functions and node scripts: scripts/verify/checks.d/50-functions-tests.sh,
   scripts/verify/checks.d/51-functions-static.sh, scripts/verify/checks.d/52-require-exports.sh,
