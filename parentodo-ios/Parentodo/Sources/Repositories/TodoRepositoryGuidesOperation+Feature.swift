@@ -1,14 +1,6 @@
 import Foundation
 import FirebaseFirestore
 
-private struct GuideTodoWriteContext {
-    let references: [DocumentReference]
-    let existingSnapshots: [DocumentSnapshot]
-    let payloads: [TodoGuideTodoCreate]
-    let actorMemberId: String
-    let guideVersion: Int
-}
-
 private struct GuideOperationTransactionContext {
     let operation: TodoMutationOperation
     let payload: TodoGuideCreatePayload
@@ -18,16 +10,19 @@ private struct GuideOperationTransactionContext {
 }
 
 extension TodoRepository {
+    /// `today` is the civil day GuideCreatePlan filters ended items with (GR-03).
     nonisolated static func makeGuideOperationTransactionBlock(
         operationRef: DocumentReference,
-        familyRef: DocumentReference
+        familyRef: DocumentReference,
+        today: String
     ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [operationRef, familyRef] transaction, errorPointer in
             do {
                 try applyGuideOperationTransaction(
                     transaction: transaction,
                     operationRef: operationRef,
-                    familyRef: familyRef
+                    familyRef: familyRef,
+                    today: today
                 )
             } catch {
                 errorPointer?.pointee = error as NSError
@@ -39,7 +34,8 @@ extension TodoRepository {
     nonisolated private static func applyGuideOperationTransaction(
         transaction: Transaction,
         operationRef: DocumentReference,
-        familyRef: DocumentReference
+        familyRef: DocumentReference,
+        today: String
     ) throws {
         guard let context = try guideOperationTransactionContext(
             transaction: transaction,
@@ -49,27 +45,62 @@ extension TodoRepository {
             return
         }
         let subscription = try transaction.getDocument(context.subscriptionRef)
-        let existingTodos = try context.todoRefs.map { try transaction.getDocument($0) }
+        let existingTodoIds = Set(try context.todoRefs.map { try transaction.getDocument($0) }
+            .filter(\.exists)
+            .map(\.documentID))
+        let decision = GuideCreatePlan.plan(
+            existing: guideSubscriptionSnapshot(subscription),
+            existingTodoIds: existingTodoIds,
+            payload: context.payload,
+            today: today
+        )
+        let todoIds = try applyGuideCreateDecision(decision, transaction: transaction, context: context)
         // A restored subscription keeps the version an upgrade gave it, and the
         // rules require every backfilled Todo to carry that same version.
         let guideVersion = subscription.data()?["guide_version"] as? Int
             ?? context.payload.guideVersion
-        applyGuideSubscription(
+        writeGuideTodos(
+            todoIds,
             transaction: transaction,
             context: context,
-            subscription: subscription
-        )
-        writeMissingGuideTodos(
-            transaction: transaction,
-            context: GuideTodoWriteContext(
-                references: context.todoRefs,
-                existingSnapshots: existingTodos,
-                payloads: context.payload.todoCreates,
-                actorMemberId: context.operation.actorMemberId,
-                guideVersion: guideVersion
-            )
+            guideVersion: guideVersion
         )
         acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
+    }
+
+    /// Writes the subscription side of the decision and returns the Todo ids to write.
+    nonisolated private static func applyGuideCreateDecision(
+        _ decision: GuideCreateDecision,
+        transaction: Transaction,
+        context: GuideOperationTransactionContext
+    ) throws -> [String] {
+        switch decision {
+        case .refuse(let refusal):
+            throw TodoLifecycleAPIError.invalidRequest(refusal.rawValue)
+        case .allEnded:
+            return []
+        case .createSubscription(let ids):
+            transaction.setData(guideSubscriptionData(context.payload), forDocument: context.subscriptionRef)
+            return ids
+        case .reactivate(let ids):
+            reactivateGuideSubscription(transaction: transaction, subscriptionRef: context.subscriptionRef)
+            return ids
+        case .writeMissing(let ids):
+            return ids
+        }
+    }
+
+    nonisolated private static func guideSubscriptionSnapshot(
+        _ subscription: DocumentSnapshot
+    ) -> GuideSubscriptionSnapshot? {
+        guard subscription.exists else { return nil }
+        let data = subscription.data()
+        return GuideSubscriptionSnapshot(
+            anchor: data?["anchor_backfill"] as? String == GuideAnchorBackfill.conflict.rawValue
+                ? nil
+                : GuideAnchor(firestoreData: data?["anchor"]),
+            isUnsubscribed: needsGuideSubscriptionResubscribe(data)
+        )
     }
 
     nonisolated private static func guideOperationTransactionContext(
@@ -116,16 +147,10 @@ extension TodoRepository {
         )
     }
 
-    nonisolated private static func applyGuideSubscription(
+    nonisolated private static func reactivateGuideSubscription(
         transaction: Transaction,
-        context: GuideOperationTransactionContext,
-        subscription: DocumentSnapshot
+        subscriptionRef: DocumentReference
     ) {
-        guard subscription.exists else {
-            transaction.setData(guideSubscriptionData(context.payload), forDocument: context.subscriptionRef)
-            return
-        }
-        guard needsGuideSubscriptionResubscribe(subscription.data()) else { return }
         // H7b: resubscribe restores the same document. The rules admit exactly these
         // keys, and the server treats `active: false` as still unsubscribed.
         transaction.updateData(
@@ -134,7 +159,7 @@ extension TodoRepository {
                 "active": true,
                 "updated_at": FieldValue.serverTimestamp()
             ],
-            forDocument: context.subscriptionRef
+            forDocument: subscriptionRef
         )
     }
 
@@ -185,17 +210,22 @@ extension TodoRepository {
         return data
     }
 
-    nonisolated private static func writeMissingGuideTodos(
+    /// F14: each write looks its payload and document up by Todo id, never by position.
+    nonisolated private static func writeGuideTodos(
+        _ todoIds: [String],
         transaction: Transaction,
-        context: GuideTodoWriteContext
+        context: GuideOperationTransactionContext,
+        guideVersion: Int
     ) {
-        for (index, reference) in context.references.enumerated()
-        where !context.existingSnapshots[index].exists {
+        let creates = Dictionary(context.payload.todoCreates.map { ($0.id, $0) }) { first, _ in first }
+        let references = Dictionary(context.todoRefs.map { ($0.documentID, $0) }) { first, _ in first }
+        for id in todoIds {
+            guard let create = creates[id], let reference = references[id] else { continue }
             transaction.setData(
                 guideTodoDocumentData(
-                    context.payloads[index],
-                    actorMemberId: context.actorMemberId,
-                    guideVersion: context.guideVersion
+                    create,
+                    actorMemberId: context.operation.actorMemberId,
+                    guideVersion: guideVersion
                 ),
                 forDocument: reference
             )
