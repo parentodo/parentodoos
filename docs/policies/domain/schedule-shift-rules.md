@@ -735,7 +735,7 @@
   - anchor를 모르면(`birth_civil_date` 없음, subscription anchor 없음, `anchor_backfill: conflict`) 저장 window를 그대로 두고 복원은 성공한다.
   - 다시 계산한 window의 끝이 오늘보다 이전이어도 거부하지 않고 그대로 쓴다(지연으로 보인다, SR-015).
   - solo relative 이동이 pin을 버린 Guide Todo는 `relativeOffset`이므로 anchor + 그 offset으로 다시 계산한다.
-  - 출생·예정일 anchor는 Member `birth_civil_date`만 쓴다. subscription `anchor`나 Member `anchors` 목록에 남은 옛 값은 쓰지 않는다(`guideAnchorCivilDate`, SR-024와 같은 anchor).
+  - 출생·예정일 anchor는 Member `birth_civil_date`만 쓴다. subscription `anchor`에 남은 옛 출생일 값은 쓰지 않는다(`guideAnchorCivilDate`, SR-024와 같은 anchor).
 - **결정 (2026-11-22, Q-07)**: 복원은 현재 anchor로 baseline을 다시 계산한다. pinned Todo는 빼고, 사용자 이동 delta(`relativeOffset`)는 유지한다(§2.2 규칙, SR-023·SR-024와 같은 계산). 원본 결정 로그 §2.2 M3와 같다(C-03 해소).
 - **코드 반영**: 저장되는 복원 쓰기는 모두 위 규칙을 따른다.
   - 서버: `restoredGuideWindow`(`functions/src/restore-window.js:25`)가 `guideAnchorCivilDate` + `resolveWindow`로 계산하고, `restoredWindowFields`(`functions/src/restore-window.js:35`)가 같은 transaction에서 anchor 주인 Member와 subscription을 읽는다. `restoreTodo`(`functions/src/todo-lifecycle.js:93`), `restoreMember` 연쇄 복원(`functions/src/members.js:177`), `cascadeMemberArchive` 복원 분기(`functions/src/member-cascade.js:98`)가 이것을 쓴다.
@@ -744,7 +744,7 @@
 - **코드 미반영 (남은 것)**: 낙관적 로컬 전이 `TodoLifecycleTransitionFactory.restore`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`)는 아직 저장 window를 그대로 둔다. 그래서 복원을 누른 뒤 transaction이 끝날 때까지(오프라인이면 다시 연결될 때까지) 화면은 옛 window를 보인다. 이 파일은 `.agents/skills/formal-date-scheduler/coverage.txt`에 있어 FORMAL_SYNC 검사가 막으므로 이번에 고치지 않았다. Member 복원의 로컬 미러(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:64`)도 같은 팩토리를 쓴다.
 - **출처**: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)", `functions/src/restore-window.js:25`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`, `parentodo-ios/firestore.rules:475`.
 - **TLA 모델**: no(두 상태가 없다).
-- **Node 테스트**: yes. `functions/test/restore-window.test.js`(공유 fixture `functions/test/fixtures/restore-window.json` 14행) › "restore window: a pending Guide Todo is recomputed from the changed birth date" 외. `functions/test/dmv2-emulator.integration.test.js` › "Q-07 restoreTodo and the restoreMember cascade recompute a pending Guide Todo from the current birth date".
+- **Node 테스트**: yes. `functions/test/restore-window.test.js`(공유 fixture `functions/test/fixtures/restore-window.json` 14행) › "restore window: a pending Guide Todo is recomputed from the changed birth date" 외, "restore window equals the anchor recalculation of a pending twin: …"(같은 anchor 변경에서 SR-024 `planMemberAnchorRecalculation`과 같은 window). `functions/test/dmv2-emulator.integration.test.js` › "Q-07 restoreTodo and the restoreMember cascade recompute a pending Guide Todo from the current birth date".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/TodoRestoreWindowTests.swift` › restorePayloadMatchesServer(같은 fixture), anchorDocumentsAreReadOnlyWhenNeeded. `parentodo-ios/ParentodoTests/Integration/TodoRepositoryLifecycleClientTransactionTests.swift` › restoreRecomputesGuideWindowThroughRules. `parentodo-ios/ParentodoTests/TodoStatusTransitionServiceTests.swift` › restoreRecoversPreviousStatus.
 - **Rules 테스트**: yes. `scripts/verify/rules-test-restore-window.js`.
 - **trace replay**: out of scope. 계약 상태에 skipped·archived가 없다.
