@@ -464,6 +464,35 @@ test("git push checks the branch it pushes: a bad branch that is not checked out
   assert.match(output(pushed), /run-checks: 2 checks passed \(--commit on commit [0-9a-f]{12}\)/);
 });
 
+// The fixtures commit their hooks and checks as symlinks (see bodyFile), so this case keeps a regular executable on the
+// path a real clone takes: its mode survives the commit, a checkout, and the snapshots run-checks.sh writes for
+// pre-commit and pre-push, where the check runs from the file and refuses to run as a symlink.
+test("a regular executable check keeps its mode through commit, checkout and the run-checks snapshot", (t) => {
+  const { wt, inWt, ok } = armedRepo(t);
+  const check = path.join(wt, "scripts/verify/checks.d/20-regular-file.sh");
+  fs.writeFileSync(check, [
+    "#!/usr/bin/env bash",
+    '[ ! -L "$0" ] || { echo "MODE: $0 is a symlink"; exit 1; }',
+    '[ -f "$0" ] && [ -x "$0" ] || { echo "MODE: $0 is not a regular executable"; exit 1; }',
+    "",
+  ].join("\n"), { mode: 0o755 });
+  inWt("add", "scripts/verify/checks.d/20-regular-file.sh");
+  const committed = inWt("commit", "-m", "chore: a regular check");
+  assert.equal(committed.status, 0, output(committed));
+  assert.match(output(committed), /run-checks: 3 checks passed \(--staged on the staged content\)/);
+  assert.match(inWt("ls-files", "-s", "scripts/verify/checks.d/20-regular-file.sh").stdout, /^100755 /);
+
+  const other = path.join(path.dirname(wt), "other");
+  ok("worktree", "add", "-q", "--detach", other, "lane");
+  const checkedOut = fs.lstatSync(path.join(other, "scripts/verify/checks.d/20-regular-file.sh"));
+  assert.ok(checkedOut.isFile(), "the checkout is not a regular file");
+  assert.equal(checkedOut.mode & 0o111, 0o111, "the checkout lost its executable bits");
+
+  const pushed = inWt("push", "origin", "lane");
+  assert.equal(pushed.status, 0, output(pushed));
+  assert.match(output(pushed), /run-checks: 3 checks passed \(--commit on commit [0-9a-f]{12}\)/);
+});
+
 test("each hook refuses with a fix when run-checks.sh is missing", (t) => {
   const { wt, inWt } = armedRepo(t);
   fs.rmSync(path.join(wt, "scripts/verify/run-checks.sh"));
