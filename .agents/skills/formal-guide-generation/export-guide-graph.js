@@ -275,6 +275,7 @@ function enabledActions(header, scen, state) {
 // every path to have at least one edge in some cfg, so a model change that loses one fails the export.
 const v2Items = (header) => Object.keys(header.items.v2);
 const isNew = (e, item) => !e.src.todos[item] && e.dst.todos[item];
+const tableEnd = (e, anchor, rule) => Number((e.header.table.find((row) => row.startsWith(anchor + " " + rule + " 0 0 ")) || fail("no Table row " + anchor + " " + rule)).split(" ")[5]);
 const PATHS = [
   ["tap.firstAdd", "GuideDetailView.saveGuide :206-221 and OnboardingFlowViewModel :219-229 -> guideCreatePayload TodoRepositoryGuides.swift:194-249 (no subscription)",
     (e) => e.act === "Tap" && e.outcome === "ok" && e.src.cache[e.dev].state === "n"],
@@ -282,6 +283,8 @@ const PATHS = [
     (e) => e.act === "Tap" && e.outcome === "ok" && e.src.cache[e.dev].state === "u"],
   ["tap.count", "GuideDetailView preview and count :85-97, :210 (an ok Tap that counts a strict subset of its bundle)",
     (e) => e.act === "Tap" && e.outcome === "ok" && e.shown !== "-" && (e.shown === "none" ? 0 : e.shown.length) < 3],
+  ["tap.onActiveCache", "a Tap on a device whose cache holds an active subscription (onboarding or a stale second device, design 0)",
+    (e) => e.act === "Tap" && e.outcome === "ok" && e.src.cache[e.dev].state === "a"],
   ["tap.bundleV2", "guideCreatePayload from an updated app bundle (v2 items)", (e) => e.act === "Tap" && e.item === "v2"],
   ["tap.refuse", "GR-05 pre-check on the cached subscription (GS1 planner)", (e) => e.act === "Tap" && e.outcome === "anchor_mismatch"],
   ["drain.notQueued", "applyGuideOperationTransaction context :80-89 (op not queued: no write)", (e) => e.act === "Drain" && e.outcome === "not_queued"],
@@ -296,12 +299,22 @@ const PATHS = [
   ["drain.writesTodos", "TodoRepositoryGuidesOperation+Feature.swift:188-203 writes the missing Todos", (e) => e.act === "Drain" && e.outcome === "ok" && ITEMS.some((i) => isNew(e, i))],
   ["drain.skipsEnded", "GR-03 drain filter: an absent bundle item whose window ended is not written",
     (e) => e.act === "Drain" && e.outcome === "ok" && Object.keys(e.header.items["v" + e.src.op[e.dev].bundle]).some((i) => !e.src.todos[i] && !e.dst.todos[i])],
+  ["drain.besideExisting", "TodoRepositoryGuidesOperation+Feature.swift:188-203 writes some bundle items while another already exists (F14 pairing by index)",
+    (e) => e.act === "Drain" && e.outcome === "ok" && ITEMS.some((i) => isNew(e, i))
+      && Object.keys(e.header.items["v" + e.src.op[e.dev].bundle]).some((i) => e.src.todos[i])],
+  ["drain.endsToday", "GR-03 boundary GG12: the drain writes an item whose window ends on the drain day",
+    (e) => e.act === "Drain" && e.outcome === "ok" && ITEMS.some((i) => isNew(e, i) && tableEnd(e, e.src.op[e.dev].anchor, e.dst.todos[i].rule) === e.src.today)],
+  ["drain.endedYesterday", "GR-03 boundary GG13: the drain leaves out an item whose window ended the day before",
+    (e) => e.act === "Drain" && e.outcome === "ok" && Object.entries(e.header.items["v" + e.src.op[e.dev].bundle])
+      .some(([i, rule]) => !e.src.todos[i] && !e.dst.todos[i] && tableEnd(e, e.src.op[e.dev].anchor, rule) === e.src.today - 1)],
   ["drain.legacyClient", "a legacy client's payload (exclusive end, pre ADR 0001)",
     (e) => e.act === "Drain" && e.outcome === "ok" && ITEMS.some((i) => isNew(e, i) && e.dst.todos[i].by === "l")],
   ["drain.refuse", "GR-05 drain refusal: op rejected anchor_mismatch, nothing written", (e) => e.act === "Drain" && e.outcome === "anchor_mismatch"],
   ["sync.listener", "Firestore listener into the device cache", (e) => e.act === "Sync"],
   ["trigger.hiddenSnapshot", "normalizeCreatedGuideTodo guide-window-end.js:53-66 on a staged hidden create snapshot (GR-09)",
     (e) => e.act === "CreateTrigger" && e.outcome === "hidden"],
+  ["trigger.stillHidden", "the create trigger on a document that is still a hidden staged add (GR-09 skip; emulator pick in design 7.2)",
+    (e) => e.act === "CreateTrigger" && e.src.todos[e.item].hidden],
   ["trigger.legacyShorten", "guide-window-end.js:53-66 legacy exclusive end, unchanged since create (GR-08a)",
     (e) => e.act === "CreateTrigger" && e.outcome === "ok" && (({ by, rev, crev, rule }) => by === "l" && rev === crev && !e.header.portionRules.includes(rule))(e.src.todos[e.item])],
   ["trigger.legacyChanged", "guide-window-end.js:56-60 lastUpdateTime precondition (legacy document changed since create)",
@@ -329,8 +342,12 @@ const PATHS = [
     (e) => e.act === "UpgradeCall" && e.outcome === "ok" && v2Items(e.header).some((i) => !e.src.todos[i] && !e.dst.todos[i])],
   ["upgrade.sparesDoneOrPinned", "activeTodoForGuideUpgrade lifecycle.js:90-92 skips a done or pinned Todo",
     (e) => e.act === "UpgradeCall" && e.outcome === "ok" && ITEMS.some((i) => e.src.todos[i] && (e.src.todos[i].status === "d" || e.src.todos[i].intent === "pin"))],
-  ["upgrade.inactive", "upgradeGuide on an unsubscribed subscription: query guide-upgrade-apply.js:29-38, guide-upgrade.js:105-120 (GS7)",
-    (e) => (e.act === "UpgradeCall" || e.act === "UpgradeResume") && e.src.sub.state === "u"],
+  ["upgrade.callInactive", "upgradeGuide on an unsubscribed subscription: query guide-upgrade-apply.js:29-38, guide-upgrade.js:105-120 (GS7)",
+    (e) => e.act === "UpgradeCall" && e.src.sub.state === "u"],
+  ["upgrade.resumeInactive", "the retried call on a subscription unsubscribed since the interruption (GS7)",
+    (e) => e.act === "UpgradeResume" && e.src.sub.state === "u"],
+  ["upgrade.resumeAfterShift", "resume over a staged upd whose Todo has a relative intent (F4b, GS6; emulator pick in design 7.2)",
+    (e) => e.act === "UpgradeResume" && e.outcome === "ok" && ITEMS.some((i) => e.src.stage[i][0] === "u" && e.src.todos[i] && e.src.todos[i].intent === "rel")],
   ["upgrade.interrupted", "staging guide-upgrade-apply.js:252-275, then a failure before the finalizer", (e) => e.act === "UpgradeInterrupted"],
   ["upgrade.resume", "the retried call: staged overlay :98-117, restore :118-141, finalizer", (e) => e.act === "UpgradeResume" && e.outcome === "ok"],
   ["upgrade.resumeTargetMissing", "guide-upgrade-apply.js:197-201 guide_target_missing", (e) => e.act === "UpgradeResume" && e.outcome === "guide_target_missing"],
@@ -350,6 +367,12 @@ const NOT_REACHED = [
   ["anchor.civilDate", "GuideDetailView.resolvedAnchorDate and baseEntryYear :59-83 (GR-01, GS9)",
     "anchors are constants of the model; covered by the GS1 planner unit test (design section 5)"],
   ["display", "window string to screen text", "in no model; a boundary named in SKILL.md (design 7.2)"],
+  ["upgrade.addEndsToday", "GR-06c boundary: an upgrade adds a v2 item whose window ends on the call's day (the 9.2 mutant '<=' for '<' after GS5)",
+    "no upgrade scenario has a v2 item ending on its start day; adding one (today 23, RD ends 23) makes upgrade.cfg fail G6 by finding F16"],
+  ["guide.weekOfMonthAndClamp", "weekOfMonth targets and the year+month double clamp (GS3, GS4, F1, F11)",
+    "no model rule has them; they are oracle rows with the real resolvers (design section 3)"],
+  ["server.anchorMissing", "member_anchor_missing (subscriptions.js:29-30) and incomplete_guide_anchor (lifecycle.js:153) (LC-G4)",
+    "every model member has a civil date; anchors are constants (design 4.1)"],
 ];
 
 // ---------------------------------------------------------------- conversion
