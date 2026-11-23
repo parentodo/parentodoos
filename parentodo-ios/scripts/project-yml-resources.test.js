@@ -11,7 +11,7 @@ const hasXcodegen = spawnSync("xcodegen", ["--version"], { encoding: "utf8" }).s
 function generateFreshCheckout(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-project-yml-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const dir of ["Parentodo/Sources", "Parentodo/Resources/Skills.skillsbundle", "ParentodoTests", "ParentodoUITests"]) {
+  for (const dir of ["Parentodo/Sources", "Parentodo/Resources/Skills.skillsbundle", "ParentodoTests", "ParentodoTests/Fixtures", "ParentodoUITests"]) {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
   }
   fs.writeFileSync(path.join(root, "Parentodo.xctestplan"), "{}\n");
