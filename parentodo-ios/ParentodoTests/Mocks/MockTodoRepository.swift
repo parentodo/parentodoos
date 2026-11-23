@@ -62,7 +62,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
 
-        let payload = try TodoRepository().guideCreatePayload(
+        let payload = try TodoRepository.guideCreatePayload(
             guide: guide,
             memberId: memberId,
             anchorDate: anchorDate
