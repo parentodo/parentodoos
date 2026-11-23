@@ -16,7 +16,10 @@
 # hook needs the sync line moved in the commit that changes lifecycle-shift.js, so it names that commit's parent here; check.sh,
 # mutations.sh, check-traces-current.sh and the Node replay passed on that commit's staged tree. The next sync move names the
 # commit re-checked as a whole.
-sync 9cb171c6
+# 2026-11-23 (lane fix/server-custom-month): moved to b4ab8294, the lane head after the code, test and doc commits. At b4ab8294 check.sh
+# (core 1,838,906 distinct, selection 1,667), mutations.sh (27/27), check-traces-current.sh (300 traces), the Node replay and parity
+# vectors (323 tests), the full functions suite (735) and the iOS unit phase (ShiftParityVectorTests and every trace replay) passed.
+sync b4ab8294
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
