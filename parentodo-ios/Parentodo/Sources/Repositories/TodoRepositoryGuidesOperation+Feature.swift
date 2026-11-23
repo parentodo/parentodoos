@@ -12,22 +12,29 @@ private struct GuideTodoWriteContext {
 private struct GuideOperationTransactionContext {
     let operation: TodoMutationOperation
     let payload: TodoGuideCreatePayload
+    /// The queued creates whose window has not ended on the send day, in payload order.
+    let todoCreates: [TodoGuideTodoCreate]
     let subscriptionRef: DocumentReference
     let todoRefs: [DocumentReference]
     let actorName: String
 }
 
 extension TodoRepository {
+    /// SR-029 (Q-11): `today` is the device today at send time. Items that ended before it
+    /// are not written; when none is left the operation is acknowledged with no write, as
+    /// `FamilyDataStore.createFromGuide` adds nothing for such a Guide.
     nonisolated static func makeGuideOperationTransactionBlock(
         operationRef: DocumentReference,
-        familyRef: DocumentReference
+        familyRef: DocumentReference,
+        today: String
     ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [operationRef, familyRef] transaction, errorPointer in
             do {
                 try applyGuideOperationTransaction(
                     transaction: transaction,
                     operationRef: operationRef,
-                    familyRef: familyRef
+                    familyRef: familyRef,
+                    today: today
                 )
             } catch {
                 errorPointer?.pointee = error as NSError
@@ -39,13 +46,19 @@ extension TodoRepository {
     nonisolated private static func applyGuideOperationTransaction(
         transaction: Transaction,
         operationRef: DocumentReference,
-        familyRef: DocumentReference
+        familyRef: DocumentReference,
+        today: String
     ) throws {
         guard let context = try guideOperationTransactionContext(
             transaction: transaction,
             operationRef: operationRef,
-            familyRef: familyRef
+            familyRef: familyRef,
+            today: today
         ) else {
+            return
+        }
+        guard !context.todoCreates.isEmpty else {
+            acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
             return
         }
         let subscription = try transaction.getDocument(context.subscriptionRef)
@@ -64,7 +77,7 @@ extension TodoRepository {
             context: GuideTodoWriteContext(
                 references: context.todoRefs,
                 existingSnapshots: existingTodos,
-                payloads: context.payload.todoCreates,
+                payloads: context.todoCreates,
                 actorMemberId: context.operation.actorMemberId,
                 guideVersion: guideVersion
             )
@@ -75,7 +88,8 @@ extension TodoRepository {
     nonisolated private static func guideOperationTransactionContext(
         transaction: Transaction,
         operationRef: DocumentReference,
-        familyRef: DocumentReference
+        familyRef: DocumentReference,
+        today: String
     ) throws -> GuideOperationTransactionContext? {
         let snapshot = try transaction.getDocument(operationRef)
         guard let operation = operationFromDocument(
@@ -88,7 +102,8 @@ extension TodoRepository {
             return nil
         }
         let subscriptionRef = familyRef.collection("guideSubscriptions").document(payload.subscriptionId)
-        let todoRefs = payload.todoCreates.map { familyRef.collection("todos").document($0.id) }
+        let todoCreates = GuideCreationItems.unended(payload.todoCreates, today: today)
+        let todoRefs = todoCreates.map { familyRef.collection("todos").document($0.id) }
         let actor = try transaction.getDocument(
             familyRef.collection("members").document(operation.actorMemberId)
         )
@@ -110,6 +125,7 @@ extension TodoRepository {
         return GuideOperationTransactionContext(
             operation: operation,
             payload: payload,
+            todoCreates: todoCreates,
             subscriptionRef: subscriptionRef,
             todoRefs: todoRefs,
             actorName: actorName
