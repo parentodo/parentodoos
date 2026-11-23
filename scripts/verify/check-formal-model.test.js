@@ -44,7 +44,7 @@ function fixture({ current = true } = {}) {
   put(root, "jar/tla2tools.jar", JAR_BYTES);
   const body = '#!/usr/bin/env bash\n' + PROBE + 'echo "$STUB_SAY"\nexit "${STUB_STATUS:-0}"\n';
   if (current) put(root, CURRENT, body.replace('"${STUB_STATUS:-0}"', '"${STUB_TRACES_STATUS:-${STUB_STATUS:-0}}"'), 0o755);
-  put(root, CHECK, body.replace('echo "$STUB_SAY"', 'mkdir -p "$1"; printf "%s" "$STUB_REPORT" > "$1/report.md"; echo "$STUB_SAY"'), 0o755);
+  put(root, CHECK, body.replace('echo "$STUB_SAY"', 'mkdir -p "$1/core"; printf "%s" "$STUB_REPORT" > "$1/report.md"; printf "%s" "${STUB_LOG:-}" > "$1/core/tlc.log"; echo "$STUB_SAY"'), 0o755);
   g(root, "add", "-A");
   g(root, "commit", "-qm", "base");
   return root;
@@ -181,11 +181,14 @@ test("resultLine names the verdict when check.sh wrote no report", () => {
 test("--gate reports a TLC that did not finish as BLOCKED with the log tail, never as an invariant to fix in the code", () => {
   const root = fixture();
   const say = "Error: Could not find or load main class tlc2.TLC";
-  const r = checkModel(root, env(root, { STUB_STATUS: "1", STUB_SAY: say, STUB_REPORT: "- Passes: core FAIL, selection FAIL\n## Invariant violated\n" }), path.join(root, "o"));
-  assert.match(r.problems[0], /Could not find or load main class tlc2\.TLC/);
+  const r = checkModel(root, env(root, { STUB_STATUS: "1", STUB_SAY: "## Invariant violated\nShortest counterexample trace", STUB_LOG: say, STUB_REPORT: "- Passes: core FAIL, selection FAIL\n## Invariant violated\n" }), path.join(root, "o"));
+  assert.match(r.problems[0], /^core\/tlc\.log:\nError: Could not find or load main class tlc2\.TLC/, "the tail of each TLC log, not check.sh's report");
+  assert.doesNotMatch(r.problems[0], /counterexample|Invariant violated/);
   assert.match(r.problems[1], /^FORMAL_MODEL: BLOCKED, core FAIL, selection FAIL/);
   assert.match(r.problems[2], /^FORMAL_MODEL: TLC did not finish \(not an invariant violation\).*Fix: read the log tail above\. The jar is the pinned one \(checked before TLC ran\)/);
-  assert.match(r.problems[2], /"Could not find or load main class tlc2\.TLC".*"\$JAVA" -version/, "a JVM error points at Java");
+  assert.match(r.problems[2], /"Could not find or load main class tlc2\.TLC" or another JVM error means a broken Java: run make setup FULL_GATE=1, which checks the Java that check\.sh uses \(JAVA if set, else java on PATH\)/, "a JVM error points at Java");
+  assert.match(r.problems[2], /A parse or evaluation error names a file and line: fix that line in the model\. If you did not change the model, restore it with git checkout dev\/build -- /);
+  assert.doesNotMatch(r.problems[2], /"\$JAVA" -version/, "JAVA is often unset, so that command would not run");
   assert.ok(!r.problems[2].includes(JAR_URL), "a jar already checked against the pin is not sent to the download");
   assert.doesNotMatch(r.problems.join("\n"), /fix the code or the model rule/);
 });
