@@ -12,6 +12,11 @@
 # on this branch since, so the sync line stays.
 # Step 13 (2026-11-23): the graph export added two model changes (revert in the upgrade family, and a refused upgrade of an
 # unsubscribed subscription under InactiveSkip). Every cfg re-ran on them; these files are still unchanged since 7f76cc7a.
+# Review fixes (2026-11-23, review of a44e7508, B1 and S1): UpgradeResume now finalizes only while the subscription
+# still carries the stage, as the claim and finalizer of functions/src/lifecycle-operations-store.js and
+# guide-upgrade-apply.js do after an Unsubscribe. lifecycle-operations-store.js joins the list: the model reads its
+# claim short-circuit (:53-57) and the finalizing flip (:94). It has not changed since 7f76cc7a (its last change,
+# 0a30f633, is an ancestor), and every cfg re-ran on the fixed model, so the sync line stays.
 sync 7f76cc7a
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuides.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
@@ -19,3 +24,4 @@ functions/src/subscriptions.js
 functions/src/guide-upgrade.js
 functions/src/guide-upgrade-apply.js
 functions/src/guide-window-end.js
+functions/src/lifecycle-operations-store.js
