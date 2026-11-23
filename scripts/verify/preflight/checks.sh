@@ -370,7 +370,7 @@ check_emulator_lock() {
 
 # 11. Long-running build detection (stale launchd / fastlane)
 check_stale_build() {
-  # find fastlane/xcodebuild that has been running > 900s
+  # find fastlane/xcodebuild that has been running > 1800s (the unit pass limit)
   local stale=""
   while read -r pid etime cmd; do
     [ -z "$pid" ] && continue
@@ -383,12 +383,12 @@ check_stale_build() {
     else
       total_sec=$(echo "$etime" | awk -F: '{ if(NF==3) print $1*3600+$2*60+$3; else print $1*60+$2 }')
     fi
-    if [ "${total_sec:-0}" -gt 900 ]; then
+    if [ "${total_sec:-0}" -gt 1800 ]; then
       stale+="pid=$pid age=${total_sec}s cmd=${cmd:0:60}\n"
     fi
   done < <(ps -axo pid=,etime=,command= | grep -E 'fastlane|xcodebuild' | grep -v grep)
   if [ -n "$stale" ]; then
-    warn "long-running build procs (>15 min):"$'\n'"$(printf "$stale")"
+    warn "long-running build procs (>30 min):"$'\n'"$(printf "$stale")"
     record stale_build warn false false "long-running build procs" manual
   else
     ok "no stale builds"

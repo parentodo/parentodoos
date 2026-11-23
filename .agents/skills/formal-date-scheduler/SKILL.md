@@ -1,6 +1,6 @@
 ---
 name: formal-date-scheduler
-description: "Formally verify the schedule shift rules (chain suffix and tie-break, intent derivation, solo relative accumulation, no past windows after a shift, occurred_on as record-only) and custom selection resolution with TLA+, and export TLC traces that the Swift and Node replay tests run against the real code."
+description: "Formally verify the schedule shift rules (chain suffix and tie-break, intent derivation, solo relative accumulation, no past windows after a shift, the refusal reasons decided 2026-11-22, occurred_on as record-only and never in the future) and custom selection resolution with the create-time past refusal, with TLA+, and export TLC traces and the full core state graph that the Swift and Node replay tests run against the real code."
 ---
 
 # Formal Date Scheduler Verification
@@ -11,20 +11,25 @@ The model is the shared formal-trace contract (lane brief 2026-11-22, "Shared co
 
 ## What is Modelled
 
-Four Todos: `t1`, `t2`, `t3` are Guide Todos, `t4` is a custom Todo. Guide subscriptions are the constant set `{s1, s2}`; every Guide Todo has one and the custom Todo has none (`subscription: null` in the traces, an `ASSUME` per SR-060). `sort_order` is t1 = 2, t2 = t3 = 1, so a shared start is ordered by `sort_order` and then by id. Four initial scenarios:
+The owner decided the open shift rules on 2026-11-22 (catalog `docs/policies/domain/schedule-shift-rules.md`, "결정됨"). The model states each decision in its scope before the code does it, so a replay fails where the code is behind; the Node replay lists those steps in `KNOWN_DIFFERENCES` with the rule id and decision.
+
+Four Todos: `t1`, `t2`, `t3` are Guide Todos, `t4` is a custom Todo. Guide subscriptions are the constant set `{s1, s2}`; every Guide Todo has one and the custom Todo has none (`subscription: null` in the traces, an `ASSUME` per SR-060). `sort_order` is t1 = 2, t2 = t3 = 1, so a shared start is ordered by `sort_order` and then by id. Seven initial scenarios:
 
 - `tie`: t1..t3 share start 0 and subscription s1, so the tie-break decides every chain scope. t4 starts first (-1..0), so no chain order puts it after a Guide target.
 - `split`: the `tie` windows with t1 in s2. A chain from t2 or t3 leaves t1 behind, and a chain from t3 by -7 is accepted although t1 would end before today (in `tie` the same step is refused).
 - `spread`: a past Guide Todo and a past custom Todo, today = 2. t2 is in s2, so a chain from t1 skips t2 and the custom t4.
 - `edge`: windows that end on today, so a 1-day shift lands on the floor (accepted) or one day past it (refused).
+- `serverAhead`, `serverBehind`, `serverFar`: the `edge` windows with a server date one day after, one day before, and two days after the client's civil today (Q-03). The floor uses the client today; `serverFar` is outside the accepted 1 day, so every shift there is refused.
 
 Actions, every interleaving up to `MaxSteps = 4`:
 
-- **Complete(t, occurredOn)**: pending -> done, occurredOn null, 0 or 5.
+- **Complete(t, occurredOn)**: pending -> done, occurredOn null, 0 or 5. An occurredOn after today is refused (`future_occurrence`, Q-06, SR-090); today and past days are accepted.
 - **Revert(t)**: done -> pending, occurredOn cleared.
 - **ShiftSolo(t, delta, relative | pinned)**, delta in {-7, -1, 1, 7}, pending target only.
-- **ShiftChain(t, delta)**, pending Guide target only. The scope is the corrected contract: the target and the pending Todos of the same Guide subscription after it in (window.start ASC, sort_order ASC, id ASC). Done Todos, custom Todos and other subscriptions stay put. This is what both codes do: Node `commitChainShift` queries the target's `subscription_id` and keeps `status === "pending"`; Swift `shiftWithChain` keeps `status.isActive` (pending only) with the target's `guideId` and `subscriptionId`.
-- **Refusal**: a shift where any Todo it would move ends before today is recorded as refused (`ok: false`, `past_window`), and nothing changes. A Todo the chain does not move never causes a refusal.
+- **ShiftChain(t, delta)**, any target. A done target is refused (`not_pending`, decision 2026-11-22, SR-045) and nothing moves. A custom target moves alone and pins its new window (decision 2026-11-22, SR-067). For a pending Guide target the scope is the corrected contract: the target and the pending Todos of the same Guide subscription after it in (window.start ASC, sort_order ASC, id ASC). Done Todos, custom Todos and other subscriptions stay put. This is what both codes do: Node `commitChainShift` queries the target's `subscription_id` and keeps `status === "pending"`; Swift `shiftWithChain` keeps `status.isActive` (pending only) with the target's `guideId` and `subscriptionId`.
+- **ShiftChain pinned**: a chain request with a pinned chainIntent (the target's window moved by delta) is refused (`invalid_chain_intent`, Q-05, SR-065). The refusal does not depend on the target or the delta, so one instance (t2, +7) stands for all and does not crowd the traces.
+- **Today range (Q-03, SR-006)**: a shift carries the client's civil today; when it is more than one day from the server date the shift is refused (`today_out_of_range`). Otherwise the floor uses the client today.
+- **Refusal**: a refused step is recorded with its reason (`ok: false`, `error`), and nothing changes. A shift where any Todo it would move ends before the client today is refused with `past_window` (Q-02, SR-080). A Todo the chain does not move never causes a refusal. When several reasons apply, the first in this order wins: `invalid_chain_intent`, `today_out_of_range`, `not_pending`, `past_window`. The order is derived from the server (request checks, then the target's status, then the floor), not decided by the owner; a code lane that picks another order changes the error of the overlapping steps.
 
 Ghost state: `pre` (the Todos before the last step), `last` (the step and whether it was accepted), `base` (the window each Todo was created with) `lostBase` (a solo relative shift dropped a pinned intent without an anchor) and `preLostBase` (`lostBase` before the last step).
 
@@ -32,17 +37,13 @@ Ghost state: `pre` (the Todos before the last step), `last` (the step and whethe
 
 - A solo shift of a custom Todo always pins, in relative mode too. Node pins a single row with no `guide_id` and no `subscription_id`. Swift has `shiftCustomTodo`, which pins.
 - A solo relative shift over a pinned intent drops the pin and starts `relativeOffset(delta)` when no anchor is known. Node: `soloRelative` passes `existing = null`. Swift: `shiftSoloIntent` falls through to `.relativeOffset(offset)`. With an anchor, both re-measure the offset from the anchor baseline (the pinned bridge); the model does not cover that case.
-- Not modelled because the codes disagree, and not in any exported trace:
-  - a chain shift of a custom Todo: Node pins it alone, Swift returns `[]`.
-  - a shift of a done target: Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftSolo` does not check and moves it. Swift's `shiftWithChain` drops the done target through its `isActive` filter but still moves its pending successors.
+- Decided 2026-11-22 and now modelled (Swift still differs; its replay lists them): a chain shift of a custom Todo moves it alone, pinned (Node does this; Swift returns `[]`), and a chain shift of a done target is refused (Node does this; Swift's `shiftWithChain` drops the done target through its `isActive` filter but still moves its pending successors).
+- Not modelled, and not in any exported trace:
+  - a solo shift of a done target: Node refuses it with `target_not_pending`; Swift's `shiftSolo` moves it. The owner decided 2026-11-22 to refuse it (Swift is the defect).
   - a zero delta: Swift returns `[]`. 17cc7ba3 made a zero solo relative shift a no-op on Node too (its message says the planner wrote `relativeOffset(0)` before), and 771590e6 reverted it, so the covered files carry neither change.
 
-### Known code-vs-decision differences (owner decisions 2026-11-22)
+### Known code-vs-decision differences outside the model (owner decisions 2026-11-22)
 
-The owner decided the first two cases above. The model's actions still never generate them, so no trace and no invariant covers them, and the model was not changed. They are code defects in iOS, and another lane fixes them. When that lands, add the cases to the model and the traces.
-
-- Chain shift with a done target: refuse it, as Node does (`target_not_pending`). Swift must stop moving the pending successors.
-- Chain shift with a custom target: move that one Todo as a pinned solo move, as Node does. Swift must stop returning `[]`.
 - Custom Todo month or year shift (Q-10 and its whole-month exception): the start moves by the month rule and the window keeps its length in days, except that a whole-calendar-month window shifted by whole months stays a whole month. Days are integers in this model, so this rule is outside it (see Modelling Boundaries). The server still differs in 9 parity vectors; a patch for it waits in `/Volumes/Build/Work/lanes/server-custom-month.patch` and changes `functions/src/lifecycle-shift.js`, so landing it needs its own re-sync. iOS `shiftCustomTodo` moves by whole days (`addDays`) and has no whole-month exception.
 
 ## Invariants Proven
@@ -53,17 +54,19 @@ Core pass (`FuzzyDateScheduler.cfg`):
 
 1. **WindowWellFormed**: every window has `start <= end`.
 2. **PendingHasNoOccurrence**: a pending Todo has no occurredOn.
-3. **StatusWriteKeepsSchedule**: complete and revert are always accepted. They write only the target's status and occurredOn, and never move a window or an intent.
+3. **StatusWriteKeepsSchedule**: complete and revert write only the target's status and occurredOn, and never move a window or an intent. The one refusal is a Complete whose occurredOn is after today (`future_occurrence`); every revert is accepted.
 4. **RefusedStepKeepsState**: a refused step changes nothing.
 5. **ShiftKeepsStatus**: a shift never writes status or occurredOn.
 6. **NoPastWindowAfterShift**: after an accepted shift, no window that moved ends before today, chain successors included. An untouched past Todo is legal.
-7. **RefusalOnlyWhenPast**: a shift is refused only when a Todo it would move would end before today. With 6, this pins the rule in both directions.
-8. **ChainMovesExactSuffix**: an accepted chain shift moves exactly the contract suffix (the pending Todos of the target's subscription from the target on), each member once by delta, and leaves every other Todo untouched: done Todos, custom Todos and other subscriptions included.
+7. **RefusalOnlyWhenPast**: a `past_window` refusal happens only when a Todo the shift would move would end before today. With 6, this pins the rule in both directions.
+8. **ChainMovesExactSuffix**: an accepted chain shift moves exactly the contract suffix (the pending Todos of the target's subscription from the target on), each member once by delta, and leaves every other Todo untouched: done Todos, custom Todos and other subscriptions included. A custom target moves alone.
 9. **SoloMovesOnlyTarget**: an accepted solo shift moves the target by delta and nothing else.
-10. **ChainIntentRule**: none -> relativeOffset(delta), relativeOffset(x) -> relativeOffset(x + delta), pinned(s, e) -> pinned(s + delta, e + delta), stated as differences against the pre-state.
+10. **ChainIntentRule**: none -> relativeOffset(delta), relativeOffset(x) -> relativeOffset(x + delta), pinned(s, e) -> pinned(s + delta, e + delta), stated as differences against the pre-state. A custom Todo pins its new window.
 11. **SoloIntentRule**: pinned mode and every custom Todo pin the new window. Relative mode on a Guide Todo adds delta to an existing relativeOffset (d0cd4a28) and otherwise starts at delta.
 12. **IntentExplainsWindow**: a state invariant that holds in every state, whatever the history. A pinned intent is the window. relativeOffset(x) is the created window moved by x. No intent is the created window. A Todo with `lostBase` is exempt from the relativeOffset case only.
 13. **LostBaseOnlyOnPinDrop**: `lostBase` is never cleared, and it is set only by an accepted relative solo shift of a Guide Todo whose intent was pinned before the step. Before round 3 the action could set it on any step and switch invariant 12 off for that Todo (review formal-fm-r1, should-fix 3).
+21. **ShiftRefusalReason**: every shift outcome has exactly one reason, read from the pre-state and the recorded request in the order above: pinned chain -> `invalid_chain_intent`; client today more than one day from the server date -> `today_out_of_range`; target not pending -> `not_pending`; a moved Todo would end before the client today -> `past_window`; otherwise accepted. "Accept anyway" and "refuse anyway" both fail it.
+22. **OccurrenceNotInFuture**: no Todo records an occurredOn after today (Q-06). Past days are allowed.
 
 Selection pass (`SelectionResolver.cfg`): every today anchor `0..6`, every first weekday `1..7`, every real month length `28..31`, one step each. These invariants predate the rewrite and mostly restate the resolver's formulas (`SelectionMonthPortionBoundaries` repeats `SelectionWindow`, `SelectionPrecisionAgrees` reorders `SelectionPrecisionOf`), so they prove the formulas agree with each other, not with the code. The link to the code is `functions/test/lifecycle-selection.test.js` and `functions/test/lifecycle-selection-invariants.test.js`; no trace covers selection.
 
@@ -74,6 +77,12 @@ Selection pass (`SelectionResolver.cfg`): every today anchor `0..6`, every first
 18. **SelectionSingleDayAnchored**: today and tomorrow resolve to that single day.
 19. **SelectionMonthPortionBoundaries**: early = 1-10, mid = 11-20, late = 21..month end, all = 1..month end, date = the chosen day.
 20. **SelectionMonthLengthRange**: a month selection uses a real month length (28..31).
+23. **SelectionNoPastWindow**: a create, a window edit or a late drain is accepted only when its window ends on or after the day the server checks it (Q-01, SR-074; Q-08, SR-073). The window is always resolved against the day the user chose the selection, so a late-drained week keeps the chosen week's preview window (17 catches a week recomputed from the drain day).
+24. **SelectionRefusalOnlyWhenPast**: such a create is refused only when its window ends before that day; a window that ends on it is accepted.
+25. **GuideAddSkipsEnded**: adding a Guide makes exactly the items that do not end before today (Q-11, SR-029). Items: ended yesterday (not made), ends today (made), started before today and ends later (made), all future (made).
+26. **GuideAddCountMatches**: the saved count the screen shows equals the number of Todos made. The action computes the two in two places, as `TodoRepositoryGuides.swift` and `GuideDetailView.swift` do.
+
+The selection pass now also covers today 15 and 25 (so this month's early portion and a chosen day can be past) and drain lags 0, 1, 2 and 8 days. Like 14 to 20, 23 to 26 have no trace: the replays do not drive create, edit, drain or Guide add.
 
 ### What the old model got wrong (fixed 2026-11-22)
 
@@ -88,9 +97,12 @@ The interval-status predicate (`IntervalStatus.swift`) and anchor resolution (`S
 
 ```bash
 .agents/skills/formal-date-scheduler/check.sh            # both passes, about 80 s
-.agents/skills/formal-date-scheduler/mutations.sh        # 27 mutants
+.agents/skills/formal-date-scheduler/mutations.sh        # 41 mutants
 .agents/skills/formal-date-scheduler/export-traces.sh    # rewrites FormalTraces/tlc/, about 20 s
 .agents/skills/formal-date-scheduler/check-traces-current.sh  # exit 0 when the committed traces match a fresh export, about 20 s
+.agents/skills/formal-date-scheduler/export-state-graph.sh    # rewrites Fixtures/FormalStateGraph/, about 2 min
+.agents/skills/formal-date-scheduler/check-state-graph-current.sh  # exit 0 when the committed graph matches a fresh export, about 2.5 min
+.agents/skills/formal-date-scheduler/mutations-state-graph.sh node   # 3 Node mutants against the graph replay, about 5 min
 ```
 
 check-traces-current.sh exports to a temp dir and runs `diff -r` against the committed `FormalTraces/tlc/`, so a missing, extra or changed file counts. Exit 0: same. Exit 1: they differ (the first diff lines follow), or the export itself failed. Exit 2: the toolchain is missing, or `tla2tools.jar` is not the pinned 2.19, because another jar may pick other behaviours and a diff would prove nothing. `scripts/verify/check-formal-model.js` (`checks.d/43-formal-model.sh`) runs it in the commit and push hooks when a change touches a covered file, this folder or the trace fixtures, and on every tree in the full merge gate (`--gate`), which also runs check.sh.
@@ -103,11 +115,12 @@ check.sh exit codes:
 - **Exit 1**: an invariant is violated. `/tmp/formal-date-scheduler-out/report.md` names the failing pass and carries the shortest counterexample trace.
 - **Exit 2**: the toolchain is missing. Report the check as blocked, and do not claim verification.
 
+State counts with the 2026-11-22 owner decisions (lane formal-md): core 2,347,232 distinct (10,946,777 generated, depth 5), selection 8,578 distinct (depth 2). Round 3 (564283f9): core 1,838,906, selection 1,667.
 State counts at 564283f9 (round 3): core 1,838,906 distinct (6,796,052 generated, depth 5), selection 1,667 distinct (depth 2). The same after the ShiftCore extraction (lane formal/anchor-model-tla, 2026-11-23), with mutations.sh 27 of 27 and check-traces-current.sh 300 files unchanged.
 
 ## Proving the Check Can Fail
 
-Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir under /tmp and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result at round 3 (27 mutants), every row exit 1 and named:
+Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir under /tmp and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result with the 2026-11-22 owner decisions (41 mutants), every row exit 1 and named:
 
 | Invariant | Mutation |
 |-----------|----------|
@@ -138,12 +151,39 @@ Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.
 | SelectionSingleDayAnchored | today resolves to tomorrow |
 | SelectionMonthPortionBoundaries | early portion ends on day 9 |
 | SelectionMonthLengthRange | a 27-day month enters the input domain (SelectionResolver.cfg) |
+| ShiftRefusalReason | a chain shift of a done target moves its pending successors (Swift today; decision: refuse, SR-045) |
+| ShiftRefusalReason | the server accepts a pinned chain request and moves the target alone (server today; Q-05, SR-065) |
+| ShiftRefusalReason | the floor uses the server date instead of the client today (server today; Q-03) |
+| ShiftRefusalReason | the server takes a client today of any distance (Q-03) |
+| ChainMovesExactSuffix | a chain shift of a custom target moves nothing (Swift returns `[]`; SR-067) |
+| ChainIntentRule | a chain shift of a custom target writes a relativeOffset instead of pinning (SR-067, SR-070) |
+| StatusWriteKeepsSchedule | complete refuses an occurredOn of today (`>=` for `>`; Q-06) |
+| OccurrenceNotInFuture | complete records an occurredOn after today (firestore.rules today; Q-06) |
+| SelectionNoPastWindow | create does not check the window end (resolveCustomWindow and the form today; Q-01) |
+| SelectionRefusalOnlyWhenPast | create refuses a window that ends on the day it is checked (`<=` for `<`) |
+| SelectionWeekStartNormalised | a late drain recomputes the week from the drain day (Q-08, rejected option 3) |
+| GuideAddSkipsEnded | Guide add makes every item, ended ones too (`TodoRepositoryGuides.swift:211` today; Q-11) |
+| GuideAddSkipsEnded | Guide add skips by window_start < today (Q-11, rejected option 3) |
+| GuideAddCountMatches | the saved count uses window_start < today (`GuideDetailView.swift:90` today; Q-11) |
 
 ## Trace Export
 
-`export-traces.sh` runs TLC `-simulate` over `TraceExport.cfg`: 300 behaviours, seed 20310106, one worker, `MaxSteps = 4`. Every core invariant is checked on every simulated state. At depth 4 the `ExportTrace` operator prints the trace as one JSON line in the contract shape; the JSON is built in TLA+ (`TraceJson`), so no TLA value parser is involved. TLC evaluates the operator on every successor of the last state, so the converter groups lines that share the first three steps and keeps the one with the smallest sha256. It then checks the shape (version 1, contract actions only, a full Todo state after every accepted step, `past_window` on every refusal). It requires at least 200 traces and at least one refusal. It names each file `tlc-` plus the first 16 hex digits of its sha256, writes one compact line per file, and replaces the earlier exported files. A rerun with the same jar writes the same bytes.
+`export-traces.sh` runs TLC `-simulate` over `TraceExport.cfg`: 300 behaviours, seed 20310106, one worker, `MaxSteps = 4`. Every core invariant is checked on every simulated state. At depth 4 the `ExportTrace` operator prints the trace as one JSON line in the contract shape; the JSON is built in TLA+ (`TraceJson`), so no TLA value parser is involved. TLC evaluates the operator on every successor of the last state, so the converter groups lines that share the first three steps and keeps the one with the smallest sha256. It then checks the shape (version 1, an integer `serverToday`, contract actions only, a full Todo state after every accepted step, a known reason on every refusal, and `invalid_chain_intent` on every pinned chain step and only there). It requires at least 200 traces and at least one refusal. It names each file `tlc-` plus the first 16 hex digits of its sha256, writes one compact line per file, and replaces the earlier exported files. A rerun with the same jar writes the same bytes.
 
-Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are inclusive. `intent` null is "no intent". Every Todo, in `todos` and in each `expect.todos`, carries `"subscription": "s1" | "s2"` for a Guide Todo and `null` for a custom Todo; the converter rejects any other value. A refused step's `expect` is `{"ok": false, "error": "past_window"}` (Node: `window_end_before_today`). No trace shifts a done target or chain-shifts a custom target, because the codes disagree there (see "Rules beyond the contract"): a replay that meets one must not pick a side. Current export: 300 traces, 253 refused steps.
+Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. `today` is the client's civil today; `serverToday` (added 2026-11-22, Q-03) is the server date, and a replay without it uses `today`. A pinned chain step carries `"mode": "pinned"`; a relative chain step has no mode. Windows are inclusive. `intent` null is "no intent". Every Todo, in `todos` and in each `expect.todos`, carries `"subscription": "s1" | "s2"` for a Guide Todo and `null` for a custom Todo; the converter rejects any other value. A refused step's `expect` is `{"ok": false, "error": <reason>}`. Reasons: `past_window` (Node `window_end_before_today`), `not_pending` (Node `target_not_pending`), `invalid_chain_intent` (Node `invalid_chain_intent`), `today_out_of_range` (no server code yet), `future_occurrence` (Complete; no server path, firestore.rules). No trace shifts a done target solo (not decided). Current export: 300 traces, 489 refused steps (232 past_window, 120 today_out_of_range, 93 future_occurrence, 27 invalid_chain_intent, 17 not_pending).
+
+## State Graph Replay
+
+The traces are a sample. The state graph is every edge the core pass has: every state FuzzyDateScheduler reaches within `FuzzyDateScheduler.cfg`'s bounds and every action it enables there, with the model's successor or refusal. `StateGraph.tla` extends the model without changing it. `StateGraph.cfg` has the core CONSTANTS (`export-state-graph.sh` refuses to run when they differ) and a VIEW of `<<pre, last, todo, today, serverToday, subscriptions, steps>>`, so each distinct view is one edge and the ghosts the code never sees (`lostBase`, `preLostBase`) drop out. `ExportEdge` prints each edge as one line and a header with the Todos' id, kind and sort_order. `export-state-graph.js` drops the duplicates that `steps` causes, checks that every state holds an edge for each action `CoreNext` enables there and that a refused edge changes nothing, and writes `graph.json` (counts and the sha256 of both tables), `states.txt.deflate` and `edges.txt.deflate` (raw DEFLATE, line format in the converter's header), both tables sorted by text.
+
+Size at the 2026-11-22 model: 358,253 states, 38,876 source states (reached within 3 steps), 2,129,216 edges (2,129,223 views minus the 7 initial states). By outcome: ok 1,486,366, past_window 374,508, future_occurrence 131,282, not_pending 96,280, invalid_chain_intent 38,876, today_out_of_range 1,904. About 9.9 MB compressed.
+
+Replays, each edge from its own model state:
+
+- Node, `functions/test/formal-state-graph-replay.test.js`: every shift edge (1,711,148) through `commitChainShift` with the in-memory Firestore of `formal-replay-harness.js`, about 100 s. Complete and Revert edges (418,068) have no server path and are counted, not run. A difference under a `KNOWN_DIFFERENCES` rule (SR-065, SR-006) must be an outcome or error difference, and the edges of each signature must be the pinned set (count and sha256 of the edge numbers).
+- Swift, `FormalStateGraphReplayTests` (with `FormalStateGraph`, `FormalGraphSwiftPlan`, `FormalGraphSwiftDriver`): `ScheduleEditViewModel` -> `FamilyDataStore` -> `ScheduleShiftService` for a shift and `toggleTodo` for Complete and Revert, in 256 shards of equal driven-edge count. Swift has no server date, so edges with the same client input run once (1,758,600 driven; 329,836 share an input with an in-range edge that expects the same). A pinned chain request has no iOS form (38,876, SR-065) and a today_out_of_range refusal is the server's (1,904, SR-006); neither is driven. An edge a rule (SR-045, SR-067, SR-090) matches must differ in one of the rule's signatures; every other driven edge must match.
+
+`mutations-state-graph.sh` breaks a copy of the real code (never the model or the fixtures): chain suffix off by one, tie-break inverted, past floor off by one, for Node and for Swift. A mutant counts as caught only when an edge outside every known-difference rule fails.
 
 ## Modelling Boundaries (do not over-claim)
 
@@ -151,7 +191,8 @@ Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are
 - Two subscriptions and one subject member; the subject member filter is not modelled. Skipped, archived and deleted Todos, a Guide Todo with no subscription (`target_not_in_scope`), `selectShiftScope`'s legacy full-list request, stale `updated_at` conflicts, anchor conflicts (`guide_anchor_conflict` for a subscription with `anchor_backfill: "conflict"`), persistence, LWW merge and offline queue replay are not modelled.
 - Stored data is well formed. A stored window with start after end (Node `invalid_existing_civil_date`, Swift `validateWindowOrder` before the shift) and a non-canonical date are refusals the model has no state for. A custom Todo that exists only as a queued create (`requireCommittedCustomTodo`, "still saving") refuses Complete, Revert and shifts; the model starts from committed Todos only.
 - Anchors are abstract: `base` is the created window. The anchor replay (`replaysStoredWindow`, `shiftWindowFromAnchor`, the pinned bridge) is not modelled. The traces carry no anchors, so the replays run the no-anchor path, which shifts from the stored window.
-- `today` is fixed within a behaviour. A day passing between steps is not modelled.
+- `today` and `serverToday` are fixed within a behaviour. A day passing between steps is not modelled.
+- Not modelled from the 2026-11-22 decisions: Q-07 (restore recomputes from the current anchor; the model has no archived status and no anchor, and the decision leaves open a restore to done and a recomputed window that is past), Q-12 (a dialog), Q-04 and Q-10 (calendar months; the parity vectors cover them), and the iOS message of Q-09.
 - Selection dates are abstract: the month is `[monthStart, monthStart + monthLength - 1]` and `day % 7` is the weekday. Validation (`isStrictCivilDate`, the `now ± 2 days` guard, input ranges) and `resolveCustomWindow`'s pinned path are not modelled; `functions/test/lifecycle-selection.test.js` and `functions/test/lifecycle-selection-invariants.test.js` check them.
 
 ## Verified Code & Commit Sync
@@ -168,5 +209,5 @@ If the shift or selection behaviour changes:
 
 1. Update `FuzzyDateScheduler.tla` and the cfgs to the new rule.
 2. Run `check.sh`, then `mutations.sh`. Add a mutant for every new invariant.
-3. Run `export-traces.sh` and commit the regenerated traces with the model. `check-traces-current.sh` must then exit 0.
+3. Run `export-traces.sh` and `export-state-graph.sh` and commit the regenerated traces and graph with the model. `check-traces-current.sh` and `check-state-graph-current.sh` must then exit 0, and the pinned counts in both state-graph replays must be updated from their failure messages.
 4. Update the state counts above and the `sync` line in `coverage.txt`.
