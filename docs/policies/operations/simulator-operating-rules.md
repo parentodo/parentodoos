@@ -33,7 +33,7 @@
 7. 슬롯 lease가 끝나면(`build-slot.sh run` 종료, `release`) 그 슬롯의 시뮬레이터를 Shutdown한다. 살아 있는 xcodebuild가 쓰는 기기는 유지하고 `kept <udid> booted: in use by <pid>`를 남긴다.
 
 8. **M4(LocalHostName `Jasons-MacBook-Air`)는 iPhone Duo 시뮬레이터만 쓴다.** `local-build.sh`와 `build-slot.sh`(`acquire`, `run`)는 `scripts/build/lib/m4-simulator.sh`로 이 Mac을 알아본다. `PARENTODO_SIMULATOR_ID`가 비어 있으면 Duo를 고르고, 다른 기기는 종료 코드 2로 거절하며 Duo UDID를 넣은 Fix를 출력한다. M4에서 iPhone 12가 부팅된 일이 있어서다. imac(`Jasons-MacBook-Pro`)과 opti(`Jasons-Mac-Pro`)는 제한이 없다.
-9. `build-slot.sh`는 지정한 기기를 빌드 슬롯 없는 살아 있는 xcodebuild가 쓰고 있으면 종료 코드 2로 거절한다(두 에이전트가 build-slot 밖에서 Duo를 함께 쓴 일이 있다). `run`은 다른 살아 있는 레인이 그 기기를 임대 중이면 누가 쥐고 있는지 출력하며 기다린다(`BUILD_SLOT_WAIT_SECONDS` 기본 3600초, `BUILD_SLOT_WAIT_POLL_SECONDS` 기본 15초). 시간이 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. `--no-wait`는 예전처럼 바로 거절한다. 주인 PID가 죽은 임대는 기다리지 않고 회수한다. `acquire`는 기다리지 않는다.
+9. `build-slot.sh run`은 다른 살아 있는 레인이 그 기기를 임대 중이거나, 슬롯 없는 살아 있는 xcodebuild(예: `~/.local/bin/buildslot` 아래 유닛 실행)가 그 기기를 쓰는 중이면 누가 쥐고 있는지 출력하며 기다린다(두 에이전트가 build-slot 밖에서 Duo를 함께 쓴 일이 있다). M4에서는 기기를 지정하지 않아도 Duo를 기다린다(`BUILD_SLOT_WAIT_SECONDS` 기본 3600초, `BUILD_SLOT_WAIT_POLL_SECONDS` 기본 15초). 시간이 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. `--no-wait`는 예전처럼 바로 거절한다. 주인 PID가 죽은 임대는 기다리지 않고 회수한다. `acquire`는 기다리지 않고 같은 경우 바로 거절한다. `run --ui`는 UI 실행 표를 쥔 채로 이 기기를 기다린다.
 
 ## 명령
 
