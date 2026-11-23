@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Sourced by review-receipt.sh: who may review, and what a report has to say before a receipt counts.
-# Each rule returns 1 and sets RULE_REASON. Uses is_ancestor from the caller.
+# Each rule returns 1 and sets RULE_REASON. Uses is_ancestor, field and is_self_receipt from the caller.
 
 # Receipts whose head landed on dev/build before these rules existed keep verifying as they were recorded. The pin is
-# a commit, not a missing field, so a new receipt cannot opt out by leaving a field empty.
+# a commit, not a missing field, so a receipt after it cannot skip the reviewer and report rules by leaving a field out.
 HARDENED_SINCE=62706b85d4ac6b3f98f628bec67bd05cb2ce1f7e
+
+# record writes this as the receipt's "format". The verdict line rule and the lane status line rule apply to receipts
+# that have the field. A receipt without it was recorded by the tool before them and keeps its loose greps, which is
+# all that tool checked: a commit pin cannot mark it, because dev/build moves on before the rules land. Leaving the
+# field out of a hand-made receipt therefore skips only those two line rules, never the reviewer and report rules.
+RECEIPT_FORMAT=2
 landed_before_hardening() {
   git cat-file -e "$HARDENED_SINCE^{commit}" 2>/dev/null && is_ancestor "$1" "$HARDENED_SINCE"
 }
@@ -103,26 +109,36 @@ REPORT_LINE_AWK='
   function bare(s) { gsub(/[*_`]/, "", s); sub(/^[ \t>#|+-]*/, "", s); sub(/^[0-9]+[.)][ \t]*/, "", s); return s }
 '
 
-# A lane report's status: a line that reads DONE-VERIFIED and nothing else, apart from Markdown marks, list numbering,
-# table bars and a status label. The label is "Status" or "상태", optionally after "Lane"/"레인" and before a note in
-# parentheses, followed by ":", "—", "–" or "|". A line that only contains the word ("Status: NOT DONE-VERIFIED — not
-# pushed", "DONE-VERIFIED: no", a table cell, prose) is not that line, and the word has to be written whole (marks inside
-# it do not count). Every labelled line outside a fence is the lane's status, so one that says anything else refuses the
-# report even when a DONE-VERIFIED line is elsewhere. Prints "<line>: <text>" of the refusing line, or "1: " if none;
-# fails when the file cannot be read.
+# A lane report's status line: a status label, then DONE-VERIFIED, apart from Markdown marks, list numbering and table
+# bars. The label is "Status" or "상태", optionally after "Lane"/"레인" and before a note in parentheses, followed by
+# ":", "—", "–" or "|". After the word a labelled line may go on with ". " and a note, such as "Status: DONE-VERIFIED.
+# Head 522cd415.", unless the note negates or conditions it (not, but, except, until, failing, ...). The word has to be
+# written whole (marks inside it do not count). A report appends a round at a time, so the last labelled line outside a
+# fence is the lane's status and earlier ones are history. An indented labelled line never accepts but still refuses
+# when nothing comes after it. Only a report with no labelled line at all may be accepted by a bare DONE-VERIFIED line
+# ("## DONE-VERIFIED", "**DONE-VERIFIED**"). Prints "<line>: <text>" of the refusing line, or "1: " if none; fails when
+# the file cannot be read.
 lane_status_problem() {
   LC_ALL=C awk "$REPORT_LINE_AWK"'
+    function plain_note(v,   n) {
+      if (substr(v, 1, 15) != "DONE-VERIFIED. ") return 0
+      n = tolower(substr(v, 16))
+      if (index(n, "n" sprintf("%c", 39) "t") || index(n, "n’t") || n ~ /(아님|아니|않|미완|실패|보류)/) return 0
+      gsub(/[^a-z0-9]+/, " ", n); n = " " n " "
+      return n !~ / (not|no|never|but|except|unless|until|pending|once|after|if|fail|fails|failed|failing|failure|failures|red|blocked|blocker|blockers|partial|partially|incomplete|unverified|skipped|todo|tbd|wip) /
+    }
     {
       if (!read_line()) next
       v = bare(line); sub(/[ \t.|]+$/, "", v); labelled = 0
       if (match(tolower(v), /^((lane|레인)[ \t]+)?(status|상태)[ \t]*(\([^)]*\))?[ \t]*(:|—|–|\|)/)) {
         labelled = 1; v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v)
       }
-      good = v == "DONE-VERIFIED" && index(line, "DONE-VERIFIED") > 0
-      if (good && !quoted) ok = 1
-      else if (labelled && !good && !bad) bad = NR ": " line
+      good = index(line, "DONE-VERIFIED") > 0 && (v == "DONE-VERIFIED" || (labelled && plain_note(v)))
+      if (labelled && !quoted) { seen = 1; status = good ? "" : NR ": " line }
+      else if (labelled && !good) { seen = 1; status = NR ": " line }
+      else if (!labelled && good && !quoted) bare_ok = 1
     }
-    END { if (bad) print bad; else if (!ok) print "1: " }' "$1"
+    END { if (seen) { if (status != "") print status } else if (!bare_ok) print "1: " }' "$1"
 }
 
 lane_status_rule() {
@@ -133,9 +149,9 @@ lane_status_rule() {
   fi
   [ -n "$hit" ] || return 0
   if [ -n "${hit#*: }" ]; then
-    RULE_REASON="LANE-STATUS: the lane report's status is not DONE-VERIFIED (${hit#*: }) at $lane:${hit%%:*}. Fix: finish the lane until every test passes and write the line \"Status: DONE-VERIFIED\" with nothing else on it; until then the lane is not done and cannot be approved. If that line is not the lane's status, reword it so it does not start with a status label."
+    RULE_REASON="LANE-STATUS: the lane report's last status line is not DONE-VERIFIED (${hit#*: }) at $lane:${hit%%:*}. Fix: finish the lane until every test passes and write the line \"Status: DONE-VERIFIED\" below every other status line (a plain note may follow after \". \", as in \"Status: DONE-VERIFIED. Head <sha>.\"; a note that says not, but, except, until or failing does not count); until then the lane is not done and cannot be approved. If that line is not the lane's status, reword it so it does not start with a status label."
   else
-    RULE_REASON="LANE-STATUS: the lane report has no status line that reads DONE-VERIFIED at $lane:1. Fix: when every test passed, write the line \"Status: DONE-VERIFIED\" with nothing else on it (a word inside a sentence, a table cell, a code block or \"NOT DONE-VERIFIED\" does not count)."
+    RULE_REASON="LANE-STATUS: the lane report has no status line that reads DONE-VERIFIED at $lane:1. Fix: when every test passed, write the line \"Status: DONE-VERIFIED\" below every other status line (a word inside a sentence, a table cell, a code block or \"NOT DONE-VERIFIED\" does not count)."
   fi
   return 1
 }
@@ -173,7 +189,8 @@ verdict_rule() {
   return 1
 }
 
-# report_rule <report> <head sha> <verdict> [<reviewer id>]
+# report_rule <report> <head sha> <verdict> [<reviewer id>]: the head, reviewer, placeholder and Unproven rules. The
+# verdict line rule is the caller's, because a receipt without a format predates it.
 report_rule() {
   local report="$1" head_sha="$2" verdict="$3" reviewer="${4:-}" hit problems
   if ! names_commit "$report" "$head_sha"; then
@@ -190,7 +207,6 @@ report_rule() {
     RULE_REASON="REPORT-PLACEHOLDER: the verdict in the report is a template placeholder, not a decision, at $report:${hit%%:*}. Fix: the reviewer replaces that line with the real verdict."
     return 1
   fi
-  verdict_rule "$report" || return 1
   problems="$(report_list_problems "$report")"
   hit="$(printf '%s\n' "$problems" | sed -n 's/^unproven //p')"
   if [ -n "$hit" ]; then
@@ -203,4 +219,36 @@ report_rule() {
     return 1
   fi
   return 0
+}
+
+# receipt_tier <receipt> <rev sha>: the rules of the tool that recorded the receipt. "legacy" when its head landed
+# before HARDENED_SINCE, "report" when it has no format (the reviewer and report rules, without the line rules),
+# "lines" otherwise. Uses field from the caller.
+receipt_tier() {
+  if landed_before_hardening "$2"; then echo legacy
+  elif [ -z "$(field format "$1")" ]; then echo report
+  else echo lines; fi
+}
+
+# receipt_report_rule <receipt> <rev sha> <report> <tier>: the review report checks verify-report makes for an APPROVE
+# receipt under its tier. Uses field and is_self_receipt from the caller.
+receipt_report_rule() {
+  local receipt="$1" rev_sha="$2" report="$3" tier="$4"
+  if [ "$tier" != lines ] && ! grep -qaE 'APPROVE|approve|APPROVED' "$report"; then
+    RULE_REASON="$report carries no approval line; the receipt says APPROVE but the report does not"
+    return 1
+  fi
+  [ "$tier" != legacy ] || return 0
+  if is_self_receipt "$receipt"; then
+    report_rule "$report" "$rev_sha" APPROVE || return 1
+    [ "$tier" = lines ] || return 0
+    verdict_rule "$report" && lane_status_rule "$report"
+    return
+  fi
+  if ! identity_rule "$(field reviewer "$receipt")" "$(field author "$receipt")"; then
+    RULE_REASON="$RULE_REASON (receipt $receipt; record it again)"
+    return 1
+  fi
+  report_rule "$report" "$rev_sha" APPROVE "$(field reviewer "$receipt")" || return 1
+  [ "$tier" != lines ] || verdict_rule "$report"
 }
