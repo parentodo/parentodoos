@@ -234,12 +234,7 @@ extension FamilyDataStore {
             return switch operation.lastErrorCode {
             case .stale:
                 ("store.todo.error.stale", "The Todo was not saved because the family data changed.")
-            case .scheduleInPast:
-                (
-                    "store.todo.error.schedule_in_past",
-                    "The Todo was not moved because its new dates are already in the past."
-                )
-            case .invalidRequest, .schema:
+            case .invalidRequest, .schema, .scheduleInPast:
                 ("store.todo.error.invalid_request", "The Todo could not be saved.")
             case .permissionDenied:
                 ("store.todo.error.permission_denied", "The Todo was not saved because permission was denied.")
@@ -254,6 +249,8 @@ extension FamilyDataStore {
     }
 
     nonisolated static func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
+        // SR-083 (Q-09): the same words as the live refusal, so a late-drained shift reads as past, not stale.
+        if operation.lastErrorCode == .scheduleInPast { return ErrorText.lifecycleScheduleInPast }
         let entry = terminalOperationKey(for: operation)
         return AppStrings.family(entry.key, defaultValue: entry.defaultValue)
     }
