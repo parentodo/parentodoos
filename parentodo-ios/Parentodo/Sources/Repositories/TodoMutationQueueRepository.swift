@@ -256,20 +256,21 @@ extension TodoRepository {
         let familyRef = db.collection("family").document(familyId)
         let operationRef = familyRef.collection("operations").document(operation.id)
         let today = operationDrainDate().isoDateString
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        let addedNothing: Bool = try await withCheckedThrowingContinuation { continuation in
             db.runTransaction(
                 Self.makeGuideOperationTransactionBlock(
                     operationRef: operationRef, familyRef: familyRef, today: today
                 ),
-                completion: { _, error in
+                completion: { result, error in
                     if let error {
                         continuation.resume(throwing: error)
                     } else {
-                        continuation.resume(returning: ())
+                        continuation.resume(returning: result as? Bool == true)
                     }
                 }
             )
         }
+        if addedNothing { recordGuideEndedNotice(for: operation, familyId: familyId) }
     }
 
     private func drainServerOperation(
