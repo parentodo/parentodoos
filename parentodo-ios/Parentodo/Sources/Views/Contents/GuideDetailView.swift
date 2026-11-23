@@ -87,7 +87,7 @@ struct GuideDetailView: View {
         let today = Date.now.isoDateString
         return guide.items.map { item in
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
-            let isPast = window.windowStart < today
+            let isPast = GuideCreationItems.hasEnded(window, today: today)
             return ResolvedGuideEntry(item: item, window: window, isPast: isPast)
         }.sorted { $0.item.sortOrder < $1.item.sortOrder }
     }
