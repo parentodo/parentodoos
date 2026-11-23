@@ -1,0 +1,214 @@
+# Model mutants for mutations.sh (plan step 11, design 9.1): one block per mutant, blocks separated by a blank line.
+# Keys: invariant (the invariant that must catch it), cfg (the decided cfg that kills it), why, file (a model file or
+# a cfg of this folder), then one or more from/to pairs applied in order (each "from" must match exactly once;
+# <NL> is a newline). mutations.sh copies this folder, applies the pairs, keeps only that invariant in that cfg, runs
+# check.sh on it, and requires exit 1 naming the invariant. A mutant changes behaviour (an action, a guard, a fix
+# flag), never an invariant, the Table or AnchorShared.
+# Mutants marked "the code" set one fix flag to FALSE in a decided cfg: the code as it is must be caught.
+# Not killable here (equivalent): "the trigger writes a hidden staged document" (design 9.1, G8). A staged add is
+# created from the Table at offset zero and cannot be shifted while hidden, so re-resolving it writes the same window.
+
+invariant: WindowWellFormed
+cfg: upgrade.cfg
+why: a shift takes the start of its offset row and the end of the offset-zero row (wrong Table row for the end)
+file: GuideGeneration.tla
+from: [t EXCEPT !.s = w[1], !.e = w[2], !.intent = [NoIntent EXCEPT !.k = "rel", !.m = o2[1], !.d = o2[2]],
+to: [t EXCEPT !.s = w[1], !.e = Win(sub.anchor, t.rule, Zero)[2], !.intent = [NoIntent EXCEPT !.k = "rel", !.m = o2[1], !.d = o2[2]],
+
+invariant: GridAtQuiescence
+cfg: create.cfg
+why: the create trigger re-resolves from offset zero instead of the current offset
+file: GuideGeneration.tla
+from: w == IF re THEN Win(sub.anchor, r, Offset(t1)) ELSE <<t1.s, t1.e>>
+to: w == IF re THEN Win(sub.anchor, r, Zero) ELSE <<t1.s, t1.e>>
+
+invariant: GridAtQuiescence
+cfg: upgrade.cfg
+why: an upgrade add writes its window one day late (the Timestamp fallback shape, F12/F13); the trigger skips a staged add
+file: GuideGeneration.tla
+from:     THEN NewTodo(sub.anchor, RuleOf(2, i), 2, "server", FALSE, staging)
+to:     THEN [NewTodo(sub.anchor, RuleOf(2, i), 2, "server", FALSE, staging) EXCEPT !.s = @ + 1, !.e = @ + 1]
+from:     ELSE [t EXCEPT !.hidden = FALSE, !.pg = FALSE, !.rule = RuleOf(2, i), !.ver = 2, !.rev = @ + 1]
+to:     ELSE [t EXCEPT !.hidden = FALSE, !.pg = FALSE, !.rule = RuleOf(2, i), !.ver = 2, !.rev = @ + 1, !.s = @ + 1, !.e = @ + 1]
+
+invariant: UpgradeWritesTable
+cfg: upgrade.cfg
+why: the resume restores the staged window and the finalizer writes the plan-time payload (the code, F4/F4b: FinalizerRereads off)
+file: upgrade.cfg
+from: FinalizerRereads = TRUE
+to: FinalizerRereads = FALSE
+
+invariant: UpgradeWritesTable
+cfg: upgrade.cfg
+why: the upgrade plan resolves the v2 rule at offset zero instead of the Todo offset
+file: GuideGeneration.tla
+from: IN [NoEntry EXCEPT !.k = "upd", !.s = w[1], !.e = w[2], !.r = RuleOf(2, i)]
+to: IN [NoEntry EXCEPT !.k = "upd", !.s = Win(sub.anchor, RuleOf(2, i), Zero)[1], !.e = Win(sub.anchor, RuleOf(2, i), Zero)[2], !.r = RuleOf(2, i)]
+
+invariant: DrainCreatesExactlyUnended
+cfg: create.cfg
+why: the drain creates every absent item (the code, F5: Q11Filter off)
+file: create.cfg
+from: Q11Filter = TRUE
+to: Q11Filter = FALSE
+
+invariant: DrainCreatesExactlyUnended
+cfg: create.cfg
+why: the drain filter drops the item ending today (end > today, GG12)
+file: GuideGeneration.tla
+from: todo[i] = NoTodo /\ (Q11Filter => TableEnd(o.anchor, o.bundle, i) >= today)}
+to: todo[i] = NoTodo /\ (Q11Filter => TableEnd(o.anchor, o.bundle, i) > today)}
+
+invariant: DrainCreatesExactlyUnended
+cfg: create.cfg
+why: the drain filters by start (start >= today) instead of end
+file: GuideGeneration.tla
+from: todo[i] = NoTodo /\ (Q11Filter => TableEnd(o.anchor, o.bundle, i) >= today)}
+to: todo[i] = NoTodo /\ (Q11Filter => TableStart(o.anchor, o.bundle, i) >= today)}
+
+invariant: DrainCreatesExactlyUnended
+cfg: create.cfg
+why: the drain filters with the tap day instead of the drain day (DC-Q11TODAY)
+file: GuideGeneration.tla
+from: todo[i] = NoTodo /\ (Q11Filter => TableEnd(o.anchor, o.bundle, i) >= today)}
+to: todo[i] = NoTodo /\ (Q11Filter => TableEnd(o.anchor, o.bundle, i) >= o.tapToday)}
+
+invariant: UpgradeAddsExactlyUnended
+cfg: upgrade.cfg
+why: an upgrade adds every v2 item with no document (the code, F9: UpgradeSkipsEnded off)
+file: upgrade.cfg
+from: UpgradeSkipsEnded = TRUE
+to: UpgradeSkipsEnded = FALSE
+
+invariant: UpgradeAddsExactlyUnended
+cfg: upgrade.cfg
+why: an upgrade never adds a new v2 item
+file: GuideGeneration.tla
+from: THEN IF i \in ItemsOf(2) /\ (UpgradeSkipsEnded => TableEnd(sub.anchor, 2, i) >= today)
+to: THEN IF i \in ItemsOf(2) /\ i # "i4" /\ (UpgradeSkipsEnded => TableEnd(sub.anchor, 2, i) >= today)
+
+invariant: CountMatchesCreated
+cfg: create.cfg
+why: the count uses start >= today (the code, GuideDetailView.swift:90)
+file: GuideGeneration.tla
+from: IF Q11Filter THEN {i \in ItemsOf(b) \ cache[d].ids : TableEnd(a, b, i) >= today}
+to: IF Q11Filter THEN {i \in ItemsOf(b) \ cache[d].ids : TableStart(a, b, i) >= today}
+
+invariant: CountMatchesCreated
+cfg: create.cfg
+why: the count does not leave out the cached Todos
+file: GuideGeneration.tla
+from: IF Q11Filter THEN {i \in ItemsOf(b) \ cache[d].ids : TableEnd(a, b, i) >= today}
+to: IF Q11Filter THEN {i \in ItemsOf(b) : TableEnd(a, b, i) >= today}
+
+invariant: TriggerWritesEarned
+cfg: create.cfg
+why: the legacy end fix ignores the update time (no lastUpdateTime precondition)
+file: GuideGeneration.tla
+from: t1 == IF t.by = "legacy" /\ t.rev = t.crev /\ r \notin PortionRules
+to: t1 == IF t.by = "legacy" /\ r \notin PortionRules
+
+invariant: TriggerWritesEarned
+cfg: create.cfg
+why: the trigger re-resolves a pinned Todo
+file: GuideGeneration.tla
+from: re == ReanchorOnCreate /\ t1.status = "pending" /\ t1.intent.k # "pin" /\ sub.anchor # "none"
+to: re == ReanchorOnCreate /\ t1.status = "pending" /\ sub.anchor # "none"
+
+invariant: TriggerWritesEarned
+cfg: create.cfg
+why: the trigger resets the intent
+file: GuideGeneration.tla
+from: t2 == [t1 EXCEPT !.s = w[1], !.e = w[2], !.trig = FALSE]
+to: t2 == [t1 EXCEPT !.s = w[1], !.e = w[2], !.trig = FALSE, !.intent = NoIntent]
+
+invariant: UpgradeSparesTerminalAndPinned
+cfg: upgrade.cfg
+why: the finalizer writes the plan-time payload over a Todo completed during the call (the code, F4: FinalizerRereads off)
+file: upgrade.cfg
+from: FinalizerRereads = TRUE
+to: FinalizerRereads = FALSE
+
+invariant: UpgradeSparesTerminalAndPinned
+cfg: upgrade.cfg
+why: the finalizer keeps the plan-time removals, so it archives a Todo completed during the call
+file: GuideGeneration.tla
+from: THEN [i \in Items |-> IF p0[i].k = "add" THEN p0[i] ELSE PlanEntry(i, ts[i])]
+to: THEN [i \in Items |-> IF p0[i].k \in {"add", "rem"} THEN p0[i] ELSE PlanEntry(i, ts[i])]
+
+invariant: UpgradeSparesTerminalAndPinned
+cfg: upgrade.cfg
+why: the upgrade plan includes pinned Todos (activeTodoForGuideUpgrade without its pinned check)
+file: GuideGeneration.tla
+from: Active(t) == t.status = "pending" /\ t.intent.k # "pin"
+to: Active(t) == t.status = "pending"
+
+invariant: GenerationKeepsIntent
+cfg: upgrade.cfg
+why: the finalize write resets the intent to none
+file: GuideGeneration.tla
+from: WriteUpd(t, e) == [t EXCEPT !.s = e.s, !.e = e.e, !.rule = e.r, !.ver = 2, !.pg = FALSE, !.rev = @ + 1]
+to: WriteUpd(t, e) == [t EXCEPT !.s = e.s, !.e = e.e, !.rule = e.r, !.ver = 2, !.pg = FALSE, !.rev = @ + 1, !.intent = NoIntent]
+
+invariant: AnchorMismatchRefused
+cfg: resub.cfg
+why: a drain or tap with another anchor goes ahead and writes the missing Todos from it (the code, F3: ResubRefuse off)
+file: resub.cfg
+from: ResubRefuse = TRUE
+to: ResubRefuse = FALSE
+
+invariant: AnchorMismatchRefused
+cfg: resub.cfg
+why: a refused drain rewrites sub.anchor
+file: GuideGeneration.tla
+from:                THEN /\ op' = [op EXCEPT ![d].state = "rejected", ![d].code = "anchor_mismatch"]<NL>                    /\ alerts' = [alerts EXCEPT ![d] = @ \cup {"anchor_mismatch"}]<NL>                    /\ UNCHANGED <<sub, todo, cache, staged, today, shown>>
+to:                THEN /\ op' = [op EXCEPT ![d].state = "rejected", ![d].code = "anchor_mismatch"]<NL>                    /\ alerts' = [alerts EXCEPT ![d] = @ \cup {"anchor_mismatch"}]<NL>                    /\ sub' = [sub EXCEPT !.anchor = o.anchor]<NL>                    /\ UNCHANGED <<todo, cache, staged, today, shown>>
+
+invariant: AnchorMismatchRefused
+cfg: resub.cfg
+why: the drain compares the anchor kind only (S0 and S1 are both school entry)
+file: GuideGeneration.tla
+from: mismatch == sub.state # "none" /\ sub.anchor # o.anchor
+to: mismatch == sub.state # "none" /\ (sub.anchor = "B") # (o.anchor = "B")
+
+invariant: OneTodoPerItem
+cfg: resub.cfg
+why: a reactivation rewrites every item of the bundle, not only the missing ones
+file: GuideGeneration.tla
+from: /\ todo' = [i \in Items |-> IF i \in created
+to: /\ todo' = [i \in Items |-> IF i \in created \/ (sub.state = "unsubscribed" /\ i \in ItemsOf(o.bundle))
+
+invariant: GhostWritesEarned
+cfg: resub.cfg
+why: a tap rewrites the count of the other device too
+file: GuideGeneration.tla
+from: /\ shown' = [shown EXCEPT ![d] =
+to: /\ shown' = [dd \in Devices |->
+
+invariant: GhostWritesEarned
+cfg: create.cfg
+why: completing a Todo starts a create event (trig) on an existing document
+file: GuideGeneration.tla
+from: CASE k = "complete" -> [t EXCEPT !.status = "done", !.rev = @ + 1]
+to: CASE k = "complete" -> [t EXCEPT !.status = "done", !.rev = @ + 1, !.trig = TRUE]
+
+invariant: InactiveNeverStaged
+cfg: upgrade.cfg
+why: an upgrade stages an unsubscribed subscription (the code, F10: InactiveSkip off)
+file: upgrade.cfg
+from: InactiveSkip = TRUE
+to: InactiveSkip = FALSE
+
+invariant: RefusalAlerted
+cfg: resub.cfg
+why: a refused tap raises no alert
+file: GuideGeneration.tla
+from:           THEN /\ alerts' = [alerts EXCEPT ![d] = @ \cup {"anchor_mismatch"}]<NL>               /\ UNCHANGED <<sub, todo, op, cache, staged, today, shown>>
+to:           THEN /\ alerts' = alerts<NL>               /\ UNCHANGED <<sub, todo, op, cache, staged, today, shown>>
+
+invariant: DrainOnce
+cfg: resub.cfg
+why: a drain of an acknowledged op writes the missing Todos again
+file: GuideGeneration.tla
+from:     /\ IF op[d].state # "queued"<NL>
+to:     /\ IF op[d].state = "rejected"<NL>
