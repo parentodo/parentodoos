@@ -346,6 +346,52 @@
         }
       }
     },
+    "home.alert.guide_items_ended.title": {
+      "comment": "Title of the notice shown when adding a Guide created no Todo because every item had already ended.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Todos Added"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加されたTodoなし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가된 할 일 없음"
+          }
+        }
+      }
+    },
+    "home.alert.guide_items_ended.message": {
+      "comment": "Notice shown when adding a Guide created no Todo because every item had already ended. It can appear at the next launch when the add was sent late. %@ is the Guide title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All items in “%@” have already ended, so no Todos were added."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の項目はすべて期間が終わっているため、Todoは追加されませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 가이드의 항목이 모두 이미 끝나서 추가된 할 일이 없어요."
+          }
+        }
+      }
+    },
     "home.alert.permanent_delete.message": {
       "comment": "Permanent delete confirmation body.",
       "localizations": {
