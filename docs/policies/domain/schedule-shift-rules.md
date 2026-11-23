@@ -227,7 +227,7 @@
 ### SR-022 anchor를 모르는 Guide Todo는 저장된 window에서 이동한다
 
 - **규칙**: 구독 anchor나 `birth_civil_date`가 없는 Guide Todo는 이동을 거부하지 않고 저장된 window를 요청한 만큼 옮기며 offset은 `relativeOffset`에 더하고, `anchor_backfill: "conflict"` 구독의 Todo만 이동을 거부한다.
-- **예외**: 서버 거부 코드는 `guide_anchor_conflict`, iOS는 `ErrorText.shiftAnchorNeedsReview`다. 서버 callable 오류 매핑에 이 코드가 없어 클라이언트에는 `internal`로 간다(SR-083).
+- **예외**: 서버 거부 코드는 `guide_anchor_conflict`(`failed-precondition`, `functions/src/index-todos.js:83`)이고, iOS는 이를 `.stale`로 분류한다(SR-083).
 - **결정 (2026-11-22, 리드)**: conflict 구독 때문에 거부하는 범위는 Node와 Swift가 같아야 한다(어느 Todo가 거부 대상인지, 연쇄 범위의 한 줄만 conflict여도 전체를 거부하는지).
 - **코드 미반영(확인 필요)**: Node는 `anchorConflictTodoIds`(`functions/src/lifecycle-shift.js:92`)로 범위 안 Todo 가운데 conflict 구독의 Todo를 모으고, iOS는 `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:262`에서 거른다. 이 레인은 두 범위를 같은 입력으로 비교하지 않았다. 구현 레인이 parity 테스트로 같은지 확인하고 다르면 맞춘다.
 - **낡은 서술**: 다섯 문서가 "anchor를 해석하지 못하면 이동을 거부한다"고 적는다. 대체 출처는 ADR 0002:76과 이 규칙이다(S-01).
@@ -284,7 +284,7 @@
 
 - **규칙**: Guide 업그레이드는 구독 anchor(또는 `birth_civil_date`)에서 window를 다시 만들고, anchor를 모르는 구독은 대상에서 뺀다.
 - **예외**: §2.2의 "pinned와 종료 상태는 불변"을 따른다.
-- **결정 (2026-11-22, 설계 검토)**: Guide 업그레이드는 이미 끝난 window(`window_end < today`)의 Todo를 새로 만들지 않는다(SR-029, Q-11과 같다). 모든 항목이 끝났으면 SR-029의 안내(S-6)를 보인다. 다시 계산한 기존 pending Todo의 window가 끝났으면 그대로 둔다(SR-024).
+- **결정 (2026-11-22, 설계 검토)**: Guide 업그레이드는 이미 끝난 window(`window_end < today`)의 Todo를 새로 만들지 않는다(SR-029, Q-11과 같다). 다시 계산한 기존 pending Todo의 window가 끝났으면 그대로 둔다(SR-024).
 - **코드**: `planCriticalGuideUpgrade`(`functions/src/lifecycle.js:94`)는 기존 활성 Todo의 window를 today 검사 없이 다시 계산하므로, 끝난 window를 그대로 두는 부분은 결정과 같다. 업그레이드가 새 항목의 Todo를 만드는 경로는 이 planner에 없고, 이 레인은 그 경로(`functions/src/guide-upgrade.js` 쪽)를 읽지 않았다. 새 항목의 지난 항목 제외는 코드 미반영으로 두고 구현 레인이 확인한다.
 - **관련 결정**: 보관 후 purge로 지워진 Guide Todo의 부활(SR-111), 업그레이드 경로의 검증 대상(SR-112).
 - **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 3, `functions/src/lifecycle-dates.js:175`(`subscriptionsWithGuideAnchor`).
@@ -321,9 +321,10 @@
 - **코드 미반영**:
   - 생성: `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuides.swift:211`(`guide.items.map`)이 항목 전부를 Todo로 만든다. `window_end < today`인 항목을 빼야 한다. MI-09가 적은 `GuideTodoCreationFilter`는 Sources에 없다.
   - 화면: `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:90`은 "지난 항목"을 `windowStart < today`로 정하고, 저장 개수(`futureItemCount`, :95, :210)도 그 값을 쓴다. 기준을 `windowEnd < today`로 바꿔 실제로 만드는 개수와 맞춰야 한다.
-- **결정 (2026-11-22, 설계 검토)**: 여기서 today는 Guide 추가 작업을 배출할(서버로 보낼) 때의 기기 today다. 큐에 넣을 때의 today가 아니다. Guide 업그레이드도 같은 기준을 쓴다(SR-026).
+- **결정 (2026-11-22, 설계 검토)**: 여기서 today는 Guide 추가 작업을 배출할(서버로 보낼) 때의 기기 today다. 큐에 넣을 때의 today가 아니다.
 - **결정 (2026-11-22, S-6)**: 모든 항목이 이미 끝나서 Todo를 하나도 만들지 않으면(추가할 때든 늦은 배출 때든) "이 Guide의 항목이 모두 이미 지나서 Todo를 추가하지 않았다"는 안내를 ko·en·ja로 보인다. 늦은 배출이면 다음 실행 때 한 번 보인다(SR-107, Q-H와 같다).
-- **결정 (2026-11-22, 리드)**: 새 Guide Todo는 서버가 생성 시점의 현재 civil date로 다시 계산한다(배출 시점 today 기준의 window와 지난 항목 판정).
+- **결정 (2026-11-22, 리드)**: 새 Guide Todo의 window는 서버가 생성 시점의 현재 civil date로 다시 계산한다. 지난 항목 판정의 today는 위 결정(배출 시점의 기기 today)을 따른다.
+- **결정 (리드)** (LC-G1, Guide 설계): Guide 업그레이드(SR-026)는 서버 작업(`functions/src/guide-upgrade.js`)이라 배출 시점의 기기 today가 없다. 업그레이드의 today는 helper 하나 `requestCivilToday(request, now)`로 정한다. 요청에 클라이언트 civil today가 있고 Q-03의 ±1일 안(SR-006)이면 그 값이고, 아니면 서버의 가장 이른 civil today(`earliestCivilToday(now)`, `functions/src/lifecycle-shift.js:152`, UTC−12)다. 코드 미반영: 이 helper는 아직 없다.
 - **코드 미반영(추가)**: 배출 시점 today, S-6 안내 문구(Resources의 `content.assignment.past_items_skipped` 옆에 새 키), 서버 재계산은 아직 없다. 이 레인은 Guide 추가의 배출 경로(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift`)를 생성 필터 관점으로만 보았다.
 - **현재 코드**: Guide를 추가하면 지난 항목까지 모두 만들고, 그 항목은 기한 지남(SR-015)으로 Rescheduling 패널에 모인다.
 - **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuides.swift:211`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:90`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:206`(`saveGuide`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift:6`.
@@ -412,7 +413,7 @@
 ### SR-042 포함 끝은 "끝 다음 날"을 옮긴 뒤 하루 뺀다
 
 - **규칙**: 이동한 끝은 `(end + 1일) + offset − 1일`이고, 그 값이 새 시작보다 앞서면 새 시작으로 자른다.
-- **예외**: 일 단위 offset에서는 `end + delta`와 같다. 결정(2026-11-22, G36)으로 이 말일 늘림은 저장 window 경로(anchor를 모르는 Guide Todo, SR-022)에만 쓴다. anchor를 아는 Guide Todo의 relative 월·연 이동은 규칙에서 다시 계산하므로 하루짜리 항목은 하루로 남는다(2027-02-28 + 1개월 → 2027-03-28, SR-023).
+- **예외**: 일 단위 offset에서는 `end + delta`와 같다. 결정(2026-11-22, G36)으로 이 말일 늘림은 저장 window 경로(anchor를 모르는 Guide Todo(SR-022)와 SR-023 예외의 저장 window 경로)에 쓴다. anchor를 아는 Guide Todo의 relative 월·연 이동은 규칙에서 다시 계산하므로 하루짜리 항목은 하루로 남는다(2027-02-28 + 1개월 → 2027-03-28, SR-023). 결과 intent가 pinned인 이동에 이 예외가 닿는지는 리드 판단 대기다(SR-023).
 - **출처**: `docs/adr/0001-guide-window-end-inclusive.md` "영향과 구현 순서" 5, `functions/src/lifecycle-dates.js:106`(`shiftInclusiveEnd`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:180`, `functions/test/fixtures/pinned-chain-shift.json`.
 - **TLA 모델**: no(일 delta를 양끝에 더하는 것만 담는다. 일 단위에서는 같은 결과다).
 - **Node 테스트**: yes. `functions/test/window-inclusive-end.test.js` › "a whole-month window shifted back a month into February ends on February's last day".
@@ -731,11 +732,11 @@
 
 ### SR-083 서버 거부 이유가 클라이언트에 정확히 전달되지 않는다
 
-- **규칙**: 서버는 `window_end_before_today`·`target_not_pending`·`target_not_in_scope`를 `failed-precondition`으로, 매핑 목록에 없는 `guide_anchor_conflict`는 `internal`로 돌려주고, iOS는 모든 `FAILED_PRECONDITION`을 `.stale`(다른 기기의 수정)로 분류한다.
+- **규칙**: 서버는 `window_end_before_today`·`target_not_pending`·`target_not_in_scope`·`guide_anchor_conflict`를 `failed-precondition`으로 돌려주고, iOS는 모든 `FAILED_PRECONDITION`을 `.stale`(다른 기기의 수정)로 분류한다.
 - **예외**: 시트 경로에서는 iOS가 과거 일정과 conflict 구독을 먼저 걸러 서버까지 가지 않는다. 큐에 있다 늦게 배출된 이동은 서버에서 거부되고 stale로 처리된다.
 - **갱신(`a4d0ef25`)**: `guide_anchor_conflict`는 이제 `failed-precondition` 목록에 있다(`functions/src/index-todos.js:83`). 그래서 `internal`이 아니라 `failed-precondition`으로 가고, iOS는 이것도 `.stale`로 분류한다. 발견 B-3의 "internal" 부분은 고쳐졌고 분류 문제는 남는다.
 - **결정 (2026-11-22, Q-09)**: `window_end_before_today` 거부는 "다른 기기의 수정"이 아니라 "과거 일정이라 옮기지 않았다"로 알린다.
-- **코드 미반영**: 서버는 이미 이유를 메시지로 보낸다(`callableError`가 `HttpsError(code, reason)`, `functions/src/index-shared.js:15`). iOS `TodoLifecycleAPIErrorMapping.isStale`(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`)이 그 메시지를 보기 전에 모든 `FAILED_PRECONDITION`을 `.stale`로 바꾼다. `window_end_before_today`를 따로 분류하는 오류(재시도 없음)를 `isStale`보다 먼저 두고, 큐 실패 매핑(`parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift:88`)과 문구(`parentodo-ios/Parentodo/Sources/Models/ErrorText+Lifecycle.swift:190` 근처)를 더해야 한다. `guide_anchor_conflict`가 `internal`로 가는 문제(발견 B-3)는 이 결정과 별개로 남는다.
+- **코드 미반영**: 서버는 이미 이유를 메시지로 보낸다(`callableError`가 `HttpsError(code, reason)`, `functions/src/index-shared.js:15`). iOS `TodoLifecycleAPIErrorMapping.isStale`(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`)이 그 메시지를 보기 전에 모든 `FAILED_PRECONDITION`을 `.stale`로 바꾼다. `window_end_before_today`를 따로 분류하는 오류(재시도 없음)를 `isStale`보다 먼저 두고, 큐 실패 매핑(`parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift:88`)과 문구(`parentodo-ios/Parentodo/Sources/Models/ErrorText+Lifecycle.swift:190` 근처)를 더해야 한다. `guide_anchor_conflict`도 `.stale`로 분류되는 문제(발견 B-3의 남은 부분)는 이 결정과 별개로 남는다.
 - **출처**: `functions/src/index-todos.js:81`, `functions/src/index-shared.js:15`(`callableError`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`(`isStale`).
 - **TLA 모델**: no.
 - **Node 테스트**: no.
@@ -840,9 +841,9 @@
 - **Swift 테스트**: no(아직 구현 전).
 - **trace replay**: out of scope.
 
-### SR-098 되돌리기와 un-skip은 현재 anchor로 window를 다시 계산한다 (결정, 코드 미반영)
+### SR-098 anchor가 바뀐 뒤의 되돌리기와 un-skip은 현재 anchor로 window를 다시 계산한다 (결정, 코드 미반영)
 
-- **규칙**: done → pending 되돌리기와 skipped → pending(un-skip)은, anchor를 아는 규칙 기반 비pinned Guide Todo의 window를 현재 anchor + 규칙 + 사용자 offset(`relativeOffset`)으로 다시 계산한다. 그사이 anchor가 바뀌지 않았으면 결과는 저장 window와 같다.
+- **규칙**: anchor가 바뀐 뒤 done → pending 되돌리기나 skipped → pending(un-skip)을 하면, anchor를 아는 규칙 기반 비pinned Guide Todo의 window를 현재 anchor + 규칙 + 사용자 offset(`relativeOffset`)으로 다시 계산한다. anchor가 그대로면 window를 그대로 둔다(SR-091).
 - **예외**: pinned Todo, Custom Todo, anchor를 모르는 Guide Todo는 window를 그대로 둔다. 다시 계산한 window가 이미 끝났으면 그대로 둔다(기한 지남, SR-015). 복원은 SR-095다.
 - **결정 (2026-11-22, 설계 검토)**: anchor가 바뀐 뒤 되돌리면 현재 anchor로 다시 계산하고 사용자 offset은 지킨다. un-skip도 같다.
 - **코드 미반영**: 되돌리기는 window를 쓰지 않는다(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:89`, SR-091). 완료·되돌리기는 서버 함수 없이 클라이언트 쓰기와 Rules(`parentodo-ios/firestore.rules:491`)로 처리하므로, 다시 계산을 클라이언트에서 할지 서버로 옮길지는 구현 레인이 정한다. un-skip 경로는 이 레인에서 읽지 않았다.
@@ -940,7 +941,8 @@
 
 ### SR-107 앱이 닫힌 동안 생긴 거부는 다음 실행 때 한 번 보인다 (결정, 코드 미반영)
 
-- **규칙**: 큐 배출이 앱이 닫혀 있거나 백그라운드일 때 거부되면, 다음 실행 때 그 거부를 한 번 보인다. 보인 뒤에는 다시 보이지 않는다.
+- **규칙**: 앱이 닫혀 있는 동안 큐 배출이 거부되면, 다음 실행 때 그 거부를 한 번 보인다. 보인 뒤에는 다시 보이지 않는다.
+- **미결 (owner 질문)**: 앱이 살아 있는 채 백그라운드에 있는 동안 배출이 거부되면 어떻게 보이는가? 결정(Q-H)은 "닫혀 있는 동안"만 말하고, 백그라운드 거부에는 "다음 실행"이 오지 않을 수 있다. 읽기 (가): Q-H는 닫힌 앱에만 해당한다. 백그라운드 거부는 따로 모으지 않고 보통의 거부 알림 경로(SR-083)를 따른다. 읽기 (나): 백그라운드도 Q-H에 들어간다. 그 거부도 한 번 보이며, 프로세스가 살아 있으면 다음 실행이 아니라 앱이 앞으로 돌아올 때 보인다. 소유자가 정할 때까지 이 문서는 어느 쪽도 규칙으로 두지 않는다.
 - **예외**: 없음. Guide 추가가 늦게 배출되어 Todo를 하나도 만들지 않은 경우의 안내(S-6, SR-029)도 이 방식이다.
 - **결정 (2026-11-22, Q-H)**: 위 규칙.
 - **코드 미반영(확인 필요)**: 이 레인은 실행 때의 거부 알림 코드를 읽지 않았다. 문구 분류는 SR-083이다.
@@ -955,7 +957,8 @@
 ### SR-110 다른 anchor로 다시 구독하면 거부하고 알린다 (결정, 코드 미반영)
 
 - **규칙**: 해지한 Guide를 다시 구독할 때 고른 anchor(입학일 등)가 저장된 구독 `anchor`와 다르면 다시 구독을 거부하고 사용자에게 그 이유를 알린다.
-- **예외**: anchor가 같거나 Member 출생일에서 오는 anchor(SR-020)면 지금처럼 같은 구독 문서를 되살린다.
+- **예외**: anchor가 같으면 지금처럼 같은 구독 문서를 되살린다.
+- **미결 (owner 질문)**: Member 출생일에서 오는 anchor(SR-020)는 어떻게 다루는가? 해지와 다시 구독 사이에 출생일이 바뀌면 anchor가 달라진다. 읽기 (가): 결정대로 다른 anchor이므로 다시 구독을 거부하고 알린다. 읽기 (나): 출생일 anchor는 다시 구독할 때 사용자가 고르는 값이 아니므로 예외로 두고 지금처럼 같은 구독 문서를 되살린다. 소유자가 정할 때까지 이 문서는 어느 쪽도 규칙으로 두지 않는다.
 - **결정 (2026-11-22, 설계 검토)**: 위 규칙.
 - **코드 미반영**: iOS 다시 구독은 `unsubscribed_at`·`active`·`updated_at`만 쓴다(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift:128`~`138`). 새 anchor는 쓰지 않고 비교하지도 않으므로, 다른 anchor를 골라도 옛 anchor로 조용히 되살아난다. 비교와 거부 안내를 넣어야 한다.
 - **출처**: 소유자 결정 2026-11-22, `docs/data-model-decisions.md` §2.6 "재구독 정책 (Round 2)"(:1426).
@@ -1233,6 +1236,7 @@
 - **리드 결정**:
   - anchor F1 고침: 대체될 때 뒤따르는 작업, Member 복원 때 civil 확인. 미반영(SR-024).
   - 새 Guide Todo는 서버가 생성 시점의 civil date로 다시 계산. 미반영(SR-029).
+  - LC-G1: 업그레이드의 today는 `requestCivilToday(request, now)`(Q-03 ±1일 안의 클라이언트 today, 아니면 서버의 가장 이른 civil today). 미반영(SR-026, SR-029).
   - 쓰이지 않는 Member `anchors[]`를 더 쓰지 않는다. 미반영(SR-024).
   - conflict 거부 범위는 Node·Swift가 같아야 한다. 확인 필요(SR-022).
   - pass L 경계 파일은 스킬 폴더에 커밋한다. 검증 운영 결정이라 규칙이 없다.
@@ -1247,4 +1251,9 @@
 
 ## OPEN QUESTIONS (소유자 판단 필요)
 
-Q-01..Q-12와 뒤이은 결정은 모두 위 "결정됨 (2026-11-22)"에 있다. 지금 열린 소유자 질문은 없다. 리드에게 남긴 기술 판단은 하나다: G36이 결과 intent가 pinned인 월·연 이동(soloPinned, 연쇄 안의 pinned 구성원)까지 덮는지(SR-023). 구현 레인이 정할 세부(구형 클라이언트의 today 없는 요청, Rules의 today 기준)는 각 규칙의 코드 미반영에 적었다.
+Q-01..Q-12와 뒤이은 결정은 모두 위 "결정됨 (2026-11-22)"에 있다. 열린 소유자 질문은 둘이다("미결 (owner 질문)"):
+
+- **SR-110 출생일 anchor로 다시 구독**: 해지 뒤 출생일이 바뀌어 anchor가 달라졌을 때 (가) 거부하고 알릴지, (나) 예외로 두고 되살릴지.
+- **SR-107 백그라운드 거부**: 앱이 백그라운드에 살아 있는 동안의 거부를 (가) Q-H 밖으로 두고 보통 거부 알림을 따를지, (나) Q-H에 넣어 한 번 보일지(앞으로 돌아올 때).
+
+ 리드에게 남긴 기술 판단은 하나다: G36이 결과 intent가 pinned인 월·연 이동(soloPinned, 연쇄 안의 pinned 구성원)까지 덮는지(SR-023). 구현 레인이 정할 세부(구형 클라이언트의 today 없는 요청, Rules의 today 기준)는 각 규칙의 코드 미반영에 적었다.
