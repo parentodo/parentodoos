@@ -152,6 +152,13 @@ test("a refused step that changes more than its op and alerts fails the export",
   await assert.rejects(convert(logOf([tuple(S0, ["UpgradeCall", "-", "-", "-", "-"], "subscription_inactive", -1, S2)])), /a refused step changed the state/);
 });
 
+test("a superseded resume that writes fails the export, a superseded call that stages does not trip the refusal check", async () => {
+  const resume = ["UpgradeResume", "-", "-", "-", "-"];
+  await assert.rejects(convert(logOf([tuple(S0, resume, "guide_upgrade_superseded", -1, S2)])), /a refused step changed the state/);
+  await assert.rejects(convert(logOf([tuple(S0, ["UpgradeCall", "-", "-", "-", "-"], "guide_upgrade_superseded", -1, S2)])),
+    (error) => !/a refused step changed the state/.test(error.message));
+});
+
 test("an outcome or a shown value outside the contract fails the export", async () => {
   await assert.rejects(convert(logOf([tuple(S0, STEP_TAP, "accepted", 7, S1)])), /outcome out of contract/);
   await assert.rejects(convert(logOf([tuple(S0, STEP_DAY, "ok", 7, S2)])), /shown out of contract/);
