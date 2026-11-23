@@ -2231,6 +2231,29 @@
         }
       }
     },
+    "todo.lifecycle_api.error.schedule_in_past": {
+      "comment": "Error shown when the server does not move a Todo because its new dates are already in the past.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo was not moved because its new dates are already in the past."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい日程がすでに過ぎているため、Todoを移動しませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 일정이 이미 지나서 할 일을 옮기지 않았습니다."
+          }
+        }
+      }
+    },
     "todo.lifecycle_api.error.permission_denied": {
       "comment": "Error shown when a Todo change is refused by the server.",
       "extractionState": "manual",
