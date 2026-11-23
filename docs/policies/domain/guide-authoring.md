@@ -263,6 +263,9 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 > **주의**: target은 distance가 가리키는 달 안에서 forward search로 찾는다.
 > distance가 이미 올바른 달을 가리키도록 설정해야 한다.
 
+> **결정 2026-11-22**: `month`만 있는 target(`{ "month": 5 }`)은 잘못된 규칙이다. 번들 검증에서 거부한다. `weekOfMonth`의 1주차는 1일이 든 주이고, base 날이 이미 목표 주 안이면 base 날부터 시작한다([[policies/domain/schedule-shift-rules]] SR-013, SR-016).
+> 코드 미반영: 번들 검증에 `{month}` 거부가 없고, 서버 `nextWeekOfMonthStart`(`functions/src/lifecycle-dates.js:69`)는 base 날이 목표 주 중간이면 다음 달로 넘어간다.
+
 ### 4. window_duration — 표시 구간 (선택)
 
 이벤트가 표시될 **시간 범위의 길이**를 정의한다. `null`이면 정확한 하루(exact day).
@@ -297,6 +300,8 @@ distance로 이동한 달 안에서 **정확한 위치**를 지정한다. `null`
 | `{ "year": 1 }` | `year` | `2029년` |
 
 > **Precision 결정 규칙**: day=7 또는 weekOfMonth/weekOfYear 키가 있으면 `week`, month 키가 있으면 `month`, year 키가 있으면 `year`, 그 외 day 값이 있으면 `period`.
+
+> **결정 2026-11-22**: `window_duration`의 주(`weekOfYear`) 성분은 7일로 계산한다. `window_duration`에 `weekOfMonth`를 쓰면 번들 검증에서 거부한다. 2월 29일 입학일 anchor에 연·월 거리를 더할 때는 연·월을 함께 더한 뒤 말일 자르기를 한 번만 한다([[policies/domain/schedule-shift-rules]] SR-014, SR-016). 코드 미반영: 이 거부를 하는 번들 검증이 아직 없다.
 
 ### 5. min_interval_from_previous — 이전 규칙과의 최소 간격 (선택)
 
@@ -530,6 +535,8 @@ Guide JSON에 현재 enum에 없는 `task_type` 문자열을 추가하지 않는
 - [ ] 각 item의 `id`가 가이드 내에서 고유한지 확인
 - [ ] `sort_order`가 시간순으로 정렬되어 있는지 확인
 - [ ] 각 item의 `schedule_rule.calendar`가 `"gregorian"`인지 확인 (현재 Guide Todo 생성 검증은 비그레고리안 calendar를 거부)
+- [ ] `target`이 `month`만 갖지 않는지, `window_duration`에 `weekOfMonth`가 없는지 확인 (결정 2026-11-22, SR-016)
+- [ ] 계산되는 날짜가 1900–2100년 안인지 확인 (결정 2026-11-22, SR-008)
 
 ### 2. 코드 등록
 
