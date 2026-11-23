@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SyncScheduler (M-SYNC) model check on the split cfgs (SKILL.md, "Split cfgs").
-#   .agents/skills/formal-sync-scheduler/check.sh [--long] [out-dir]
+#   .agents/skills/formal-sync-scheduler/check.sh [out-dir]
 # 1. Each decided cfg (FIX = every switch) runs exhaustively and must find no error. Its probe run must then reach a
 #    quiet state after the whole script with an op applied (ProbeQuietAfterAll violated); otherwise the quiescence
 #    invariants could hold because no run gets there.
@@ -8,8 +8,7 @@
 # 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (FIX = {}) and must stop on it. The
 #    other invariants and properties of each codetoday cfg then run together and must hold, so a codetoday cfg
 #    fails exactly its listed set.
-# --long adds MissedShiftFaults-decided.cfg (about 12 minutes here). TwoParents.cfg and TwoParents-decided.cfg run
-# in no mode (SKILL.md, "What only the full TwoParents run adds").
+# TwoParents.cfg and TwoParents-decided.cfg are not run (SKILL.md, "What only the full TwoParents run adds").
 # Exit codes: 0 every check passed, 1 a check failed, 2 toolchain missing.
 set -euo pipefail
 
@@ -17,12 +16,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "${SCRIPT_DIR}/lib.sh"
 
-LONG=0
-if [[ "${1:-}" == --long ]]; then LONG=1; shift; fi
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
 
-DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift ScopeChangeFaults)
-[[ $LONG -eq 1 ]] && DECIDED+=(MissedShiftFaults)
+DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift ScopeChangeFaults MissedShiftFaults)
 LIVE=(ShiftOnly ToggleOnly)
 
 find_toolchain
