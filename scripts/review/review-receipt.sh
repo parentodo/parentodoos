@@ -410,7 +410,8 @@ cmd_verify_report_one() {
   fi
   local lane_path tier
   lane_path="$(field laneReportPath "$covering")"
-  tier="$(receipt_tier "$covering" "$rev_sha")"
+  receipt_tier "$covering" "$rev_sha" || fail "$RULE_REASON"
+  tier="$RECEIPT_TIER"
   receipt_report_rule "$covering" "$rev_sha" "$report_path" "$tier" || fail "$RULE_REASON"
   if is_self_receipt "$covering"; then
     [ -z "$lane_path" ] || [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
@@ -429,7 +430,7 @@ cmd_verify_report_one() {
     grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
       || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
     local lane_count
-    lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | head -n 1)"
+    lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | tail -n 1)"
     printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
   fi
   printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
