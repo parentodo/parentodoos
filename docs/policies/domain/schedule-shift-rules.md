@@ -739,13 +739,13 @@
 - **결정 (2026-11-22, Q-07)**: 복원은 현재 anchor로 baseline을 다시 계산한다. pinned Todo는 빼고, 사용자 이동 delta(`relativeOffset`)는 유지한다(§2.2 규칙, SR-023·SR-024와 같은 계산). 원본 결정 로그 §2.2 M3와 같다(C-03 해소).
 - **코드 반영**: 저장되는 복원 쓰기는 모두 위 규칙을 따른다.
   - 서버: `restoredGuideWindow`(`functions/src/restore-window.js:25`)가 `guideAnchorCivilDate` + `resolveWindow`로 계산하고, `restoredWindowFields`(`functions/src/restore-window.js:35`)가 같은 transaction에서 anchor 주인 Member와 subscription을 읽는다. `restoreTodo`(`functions/src/todo-lifecycle.js:93`), `restoreMember` 연쇄 복원(`functions/src/members.js:177`), `cascadeMemberArchive` 복원 분기(`functions/src/member-cascade.js:98`)가 이것을 쓴다.
-  - iOS: 복원 client transaction이 Member와 subscription을 읽고(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:123`), `TodoRestoreWindow.fields`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`)가 `ScheduleShiftReplay.window`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:40`)로 서버와 같은 window를 만든다. `undoDeleteTodo`도 같은 `.restore` 경로라서 같이 다시 계산한다.
+  - iOS: 복원 client transaction이 Member와 subscription을 읽고(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:123`), `TodoRestoreWindow.fields`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`)가 `ScheduleShiftReplay.restoredWindow`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:81`)로 서버와 같은 window를 만든다. 이 함수는 `ScheduleShiftReplay.window`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:39`)를 부른다. `undoDeleteTodo`도 같은 `.restore` 경로라서 같이 다시 계산한다.
+  - iOS 화면(낙관적 로컬 전이): `TodoLifecycleTransitionFactory.restore`·`undoDelete`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:51`, `:128`)도 같은 `restoredWindow`로 window를 바로 바꾼다. 그래서 복원을 누르면 서버 응답 전에(오프라인이어도) 새 window가 보인다. anchor는 store가 Member와 Guide subscription 모델에서 `GuideAnchorResolution.restoreAnchor`(`parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:85`)로 찾는다(`restoreAnchorDates`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleAnchor.swift:9`). Member 복원의 로컬 미러(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:67`)도 같다.
   - Rules: `restoredWindowRecompute`(`parentodo-ios/firestore.rules:475`)는 pending 복원, `schedule_rule`·`anchor_ref`가 있고 pinned가 아닌 Todo, 엄격한 civil date, 시작 ≤ 끝일 때만 복원 쓰기의 window 변경을 받는다(`validClientRestoreUpdate`, `parentodo-ios/firestore.rules:485`). window 필드가 없는 예전 복원 쓰기도 그대로 받는다.
-- **코드 미반영 (남은 것)**: 낙관적 로컬 전이 `TodoLifecycleTransitionFactory.restore`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`)는 아직 저장 window를 그대로 둔다. 그래서 복원을 누른 뒤 transaction이 끝날 때까지(오프라인이면 다시 연결될 때까지) 화면은 옛 window를 보인다. 이 파일은 `.agents/skills/formal-date-scheduler/coverage.txt`에 있어 FORMAL_SYNC 검사가 막으므로 이번에 고치지 않았다. Member 복원의 로컬 미러(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:64`)도 같은 팩토리를 쓴다.
 - **출처**: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)", `functions/src/restore-window.js:25`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`, `parentodo-ios/firestore.rules:475`.
 - **TLA 모델**: no(두 상태가 없다).
 - **Node 테스트**: yes. `functions/test/restore-window.test.js`(공유 fixture `functions/test/fixtures/restore-window.json` 14행) › "restore window: a pending Guide Todo is recomputed from the changed birth date" 외, "restore window equals the anchor recalculation of a pending twin: …"(같은 anchor 변경에서 SR-024 `planMemberAnchorRecalculation`과 같은 window). `functions/test/dmv2-emulator.integration.test.js` › "Q-07 restoreTodo and the restoreMember cascade recompute a pending Guide Todo from the current birth date".
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/TodoRestoreWindowTests.swift` › restorePayloadMatchesServer(같은 fixture), anchorDocumentsAreReadOnlyWhenNeeded. `parentodo-ios/ParentodoTests/Integration/TodoRepositoryLifecycleClientTransactionTests.swift` › restoreRecomputesGuideWindowThroughRules. `parentodo-ios/ParentodoTests/TodoStatusTransitionServiceTests.swift` › restoreRecoversPreviousStatus.
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/TodoRestoreWindowTests.swift` › restorePayloadMatchesServer(같은 fixture), anchorDocumentsAreReadOnlyWhenNeeded. `parentodo-ios/ParentodoTests/Integration/TodoRepositoryLifecycleClientTransactionTests.swift` › restoreRecomputesGuideWindowThroughRules. `parentodo-ios/ParentodoTests/TodoStatusTransitionServiceTests.swift` › restoreRecoversPreviousStatus. `parentodo-ios/ParentodoTests/TodoOptimisticRestoreWindowTests.swift` › restoreTransitionMatchesServer, undoDeleteTransitionMatchesServer(같은 fixture), storeRestoreShowsRecomputedWindowAtOnce, memberRestoreMirrorsRecomputedWindow.
 - **Rules 테스트**: yes. `scripts/verify/rules-test-restore-window.js`.
 - **trace replay**: out of scope. 계약 상태에 skipped·archived가 없다.
 
@@ -826,7 +826,7 @@
 
 - 문서: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)"는 archived → 복원할 때 현재 anchor로 baseline을 다시 계산한다고 한다.
 - 코드: 2026-11-22 Q-07 전에는 서버 `restoreTodo`와 iOS 복원이 상태와 보존 필드만 되돌렸다. 지금은 pending 복원이 window를 다시 계산한다(SR-095).
-- 판정: 원본 결정 로그이므로 기본은 코드가 이긴다. 다만 보관 중에 출생일이 바뀌면 복원된 Todo가 옛 anchor의 window를 가지므로 Q-07로 올렸다. 소유자는 §2.2처럼 다시 계산하기로 결정했다(2026-11-22). 저장되는 복원 쓰기는 이제 결정과 같다(SR-095 코드 반영). 낙관적 로컬 전이만 남았다(SR-095 코드 미반영).
+- 판정: 원본 결정 로그이므로 기본은 코드가 이긴다. 다만 보관 중에 출생일이 바뀌면 복원된 Todo가 옛 anchor의 window를 가지므로 Q-07로 올렸다. 소유자는 §2.2처럼 다시 계산하기로 결정했다(2026-11-22). 저장되는 복원 쓰기와 낙관적 로컬 전이 모두 이제 결정과 같다(SR-095 코드 반영).
 
 ### C-04 today의 시간대
 
@@ -899,7 +899,7 @@
 - **S-16**: `docs/archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-adversary.md`(보관) :113(`resolveWindow`가 끝에 offset을 그대로 더한다). 지금 코드는 포함 끝 규칙을 쓴다(`parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift:111`, SR-042, 코드 읽기로 확인).
 - **S-17**: `docs/research/schedule/shift-bugs-vs-formal-2026-11-22.md` :6("이슈 #97 아직 열림"). 대체: Q-01, SR-074. 이 줄은 `docs/ssot-archive` `f954e071`에서 고쳐졌다.
 - **S-18**: `docs/policies/domain/fuzzy-date-algorithm.md` :41(`createCustomTodos` 배포 중). 대체: C-05. 이 문장은 `docs/ssot-archive` `bd66e34c`에서 지워졌다.
-- **문서가 맞는 곳**: `docs/data-model-decisions.md` :325(복원 때 baseline 재계산)는 Q-07과 같다. 저장 쓰기는 반영됐고 낙관적 로컬 전이만 늦다(SR-095). `docs/data-model-decisions.md` :543(되돌리기 확인 dialog)은 Q-12와 같다(SR-097 코드 미반영). `docs/data-model-implementation-gap-report.md` MI-09(지난 Guide 항목 제외)는 Q-11과 같다(SR-029 코드 미반영).
+- **문서가 맞는 곳**: `docs/data-model-decisions.md` :325(복원 때 baseline 재계산)는 Q-07과 같다. 저장 쓰기와 낙관적 로컬 전이 모두 반영됐다(SR-095). `docs/data-model-decisions.md` :543(되돌리기 확인 dialog)은 Q-12와 같다(SR-097 코드 미반영). `docs/data-model-implementation-gap-report.md` MI-09(지난 Guide 항목 제외)는 Q-11과 같다(SR-029 코드 미반영).
 
 ## 모델 오류 (FuzzyDateScheduler.tla, FM 레인용)
 
@@ -981,7 +981,7 @@
 - **결정**: 2. §2.2 규칙으로 다시 계산한다(pinned 제외, 사용자 이동 delta 유지).
 - **기각**: 1(상태만 되돌린다), 3(복원 뒤 Rescheduling 패널로 보낸다).
 - **적용 규칙**: SR-095, C-03.
-- **코드**: 저장 쓰기는 반영. `functions/src/restore-window.js:25`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`, `parentodo-ios/firestore.rules:475`. 낙관적 로컬 전이(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`)는 미반영(SR-095).
+- **코드**: 반영. 저장 쓰기는 `functions/src/restore-window.js:25`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`, `parentodo-ios/firestore.rules:475`. 낙관적 로컬 전이는 `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:51`(SR-095).
 
 ### Q-08 늦게 배출된 week Custom Todo는 고른 주의 window로 고정한다
 
