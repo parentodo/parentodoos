@@ -29,24 +29,24 @@
   "counts": {
     "states": 358253,
     "sources": 38876,
-    "edges": 2129216,
+    "edges": 2322992,
     "actions": {
       "Complete": 393846,
       "Revert": 24222,
       "ShiftChain": 660892,
-      "ShiftSolo": 1050256
+      "ShiftSolo": 1244032
     },
     "outcomes": {
       "ok": 1486366,
       "future_occurrence": 131282,
-      "not_pending": 96280,
+      "not_pending": 288840,
       "past_window": 374508,
       "invalid_chain_intent": 38876,
-      "today_out_of_range": 1904
+      "today_out_of_range": 3120
     }
   },
   "sha256": {
     "states": "6691afc63f0776078a49f6a5d26284b4141cfad7cfe5a62094439f34d49ebb7d",
-    "edges": "5890a0cd5dd904bdac1677da7cadad4e67cd0bac1be0fa9b317e234afda463d3"
+    "edges": "436a1951078a69e49f61e946bb91368476797389285e5bdd7dfe0ee58de20eea"
   }
 }
