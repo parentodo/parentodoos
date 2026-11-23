@@ -41,7 +41,6 @@ final class RescheduleCoordinator {
     /// identifiers added by a prior instance (previously `private var` on each instance, which
     /// caused every new coordinator to see an empty set and fail to remove stale entries).
     @MainActor static var scheduledIdentifiers: Set<String> = []
-    @MainActor static var scheduledSignatures: [String: String] = [:]
 
     /// Flips to true after the first reschedule of the process wipes the OS pending queue.
     /// **Process-wide** — `@State` identity churn would otherwise recreate a fresh
@@ -55,7 +54,7 @@ final class RescheduleCoordinator {
     static func resetProcessLaunchCleanupForTesting() {
         processLaunchCleanupDone = false
         scheduledIdentifiers = []
-        scheduledSignatures = [:]
+        resetRequestIdentitiesForTesting()
         do {
             try FileManager.default.removeItem(at: habitStreaksFileURL)
         } catch CocoaError.fileNoSuchFile {
@@ -129,7 +128,6 @@ final class RescheduleCoordinator {
         members = []
         habitStreaks = [:]
         Self.scheduledIdentifiers = []
-        Self.scheduledSignatures = [:]
         notificationCenter.removeAllPendingNotifications()
         notificationCenter.removeAllDeliveredNotifications()
     }
@@ -231,7 +229,6 @@ final class RescheduleCoordinator {
     func dropScheduledClaims() {
         notificationCenter.removePendingNotifications(withIdentifiers: Array(Self.scheduledIdentifiers))
         Self.scheduledIdentifiers = []
-        Self.scheduledSignatures = [:]
     }
 
     // MARK: - HabitStreak Persistence

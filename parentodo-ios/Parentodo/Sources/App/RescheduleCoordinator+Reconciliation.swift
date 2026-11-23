@@ -27,6 +27,16 @@ private enum ScheduledNotificationRequestIdentities {
     static var values: [String: NotificationRequestIdentity] = [:]
 }
 
+#if DEBUG
+extension RescheduleCoordinator {
+    /// Clears the identity cache of committed requests. For test isolation only.
+    @MainActor
+    static func resetRequestIdentitiesForTesting() {
+        ScheduledNotificationRequestIdentities.values = [:]
+    }
+}
+#endif
+
 private struct RescheduleReconciliationPlan {
     let stableIdentifiers: Set<String>
     let requestIdentities: [String: NotificationRequestIdentity]
