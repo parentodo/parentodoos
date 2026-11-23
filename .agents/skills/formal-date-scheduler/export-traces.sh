@@ -45,8 +45,9 @@ fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/fds-export.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+mkdir -p "${work}/tmp"
 set +e
-"$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
+"$JAVA" -XX:+UseParallelGC -Djava.io.tmpdir="${work}/tmp" -cp "$TLA2TOOLS" tlc2.TLC \
   -simulate "num=${BEHAVIOURS}" -depth 10 -seed "$SEED" -workers 1 \
   -config "$CFG" -metadir "${work}/meta" "$SPEC" > "${work}/tlc.log" 2>&1
 code=$?
