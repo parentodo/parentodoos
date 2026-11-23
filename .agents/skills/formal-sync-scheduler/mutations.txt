@@ -1,8 +1,8 @@
 # Mutations for mutations.sh: one block per mutant, blocks separated by a blank line.
 # Each mutant copies this folder to a temp dir, replaces `from` (exactly one match) with `to` in `file`
 # (SyncScheduler.tla, or the cfg itself to drop a FIX switch), keeps only `invariant` checked in `cfg`, runs TLC
-# on that decided cfg, and must stop on `invariant`. Mutate the behaviour, never the invariant.
-# Every invariant and property of the decided cfgs needs at least one mutant here.
+# on that cfg (decided or liveness), and must stop on `invariant`. Mutate the behaviour, never the invariant.
+# Every invariant and property of the decided and liveness cfgs needs at least one mutant here.
 
 invariant: ApplyAtMostOnce
 cfg: ToggleOnly-decided.cfg
@@ -108,3 +108,24 @@ why: the drain sends the newest listed op first
 file: SyncScheduler.tla
 from: LET m == CHOOSE i \in L : \A j \in L : i <= j
 to: LET m == CHOOSE i \in L : \A j \in L : i >= j
+
+invariant: QueuedIntentVisible
+cfg: ToggleOnly-decided.cfg
+why: decided without LC6: mergedTodos does not show queued status ops
+file: ToggleOnly-decided.cfg
+from: "LC6"
+to: "QA"
+
+invariant: DeadEndIsQuiet
+cfg: ScopeChange-decided.cfg
+why: a drain stop arms no retry
+file: SyncScheduler.tla
+from: /\ retry' = [retry EXCEPT ![d] = TRUE]
+to: /\ retry' = retry
+
+invariant: QueueDrains
+cfg: ShiftOnly-live.cfg
+why: a drain stop arms no retry
+file: SyncScheduler.tla
+from: /\ retry' = [retry EXCEPT ![d] = TRUE]
+to: /\ retry' = retry
