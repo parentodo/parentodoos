@@ -184,8 +184,9 @@ test("--gate reports a TLC that did not finish as BLOCKED with the log tail, nev
   const r = checkModel(root, env(root, { STUB_STATUS: "1", STUB_SAY: say, STUB_REPORT: "- Passes: core FAIL, selection FAIL\n## Invariant violated\n" }), path.join(root, "o"));
   assert.match(r.problems[0], /Could not find or load main class tlc2\.TLC/);
   assert.match(r.problems[1], /^FORMAL_MODEL: BLOCKED, core FAIL, selection FAIL/);
-  assert.match(r.problems[2], /^FORMAL_MODEL: TLC did not finish \(not an invariant violation\).*Fix: read the log tail above/);
-  assert.ok(r.problems[2].includes(JAR_URL), "a missing main class points at the jar download");
+  assert.match(r.problems[2], /^FORMAL_MODEL: TLC did not finish \(not an invariant violation\).*Fix: read the log tail above\. The jar is the pinned one \(checked before TLC ran\)/);
+  assert.match(r.problems[2], /"Could not find or load main class tlc2\.TLC".*"\$JAVA" -version/, "a JVM error points at Java");
+  assert.ok(!r.problems[2].includes(JAR_URL), "a jar already checked against the pin is not sent to the download");
   assert.doesNotMatch(r.problems.join("\n"), /fix the code or the model rule/);
 });
 
