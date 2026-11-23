@@ -50,6 +50,8 @@ acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, 
 
 `--phase <이름>[,<이름>]`은 지정한 단계만 돌린다. 단계는 `rules`(Firestore Rules suite), `functions`(Cloud Functions 테스트), `unit`, `integration`, `ui`(세 xcodebuild pass), `app`(시뮬레이터 또는 `--device` 빌드·설치·실행·접근성 검사)이다. 지정하지 않으면 전부 돈다. `--skip-tests`는 `--phase app`과 같고, 둘을 함께 주면 거절한다. 모르는 이름은 슬롯을 잡기 전에 exit 1로 거절한다. `unit`과 `integration`을 둘 다 고르지 않은 실행은 커버리지 게이트를 건너뛰었다고 출력한다. 여섯 단계를 모두 고르지 않은 실행(`--skip-tests`, `--phase app`, `--phase rules,functions` 포함)은 단계 선택 직후 이전 실행이 남긴 `coverage-summary.json`을 지우고, 게이트를 통과해도 새 파일을 남기지 않는다. `scripts/release/run-release-verification.rb`가 `status: passed`인 이 파일을 로컬 빌드 전체의 증거로 받기 때문이다.
 
+`--gate`는 full 머지 게이트(`scripts/verify/diff-risk.js` 의 full 단계)용이다. 테스트 프로세스에 `PARENTODO_FULL_GRAPH_REPLAY=1`(`TEST_RUNNER_` 접두로 전달)을 넘겨, 샤딩된 그래프 리플레이(`FormalAnchorGraphReplayTests`)가 모든 샤드를 돌게 한다. 이 플래그가 없는 unit pass는 그래프마다 16번째 샤드만 돈다(오너 계층 규칙, reminder 그래프 리플레이와 같음).
+
 ```
 ./scripts/local-build.sh --phase ui                 # UI pass만 다시
 ./scripts/local-build.sh --phase unit,integration   # 커버리지 두 pass와 게이트
