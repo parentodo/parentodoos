@@ -162,7 +162,7 @@ function checkModel(root, env = process.env, outDir) {
       problems: [
         tail(output, 30),
         line,
-        `FORMAL_MODEL: TLC did not finish (not an invariant violation), so nothing was verified (logs ${out}/core/tlc.log and ${out}/selection/tlc.log) at ${CHECK}:1. Fix: read the log tail above. "Could not find or load main class tlc2.TLC" or "invalid or corrupt jarfile" means a broken tla2tools.jar: ${jarFix(root, env)}. A parse error means a broken model file: git checkout dev/build -- ${SKILL}. "OutOfMemoryError" or a killed JVM means too little free memory: close other apps and run bash ${CHECK} again.`,
+        `FORMAL_MODEL: TLC did not finish (not an invariant violation), so nothing was verified (logs ${out}/core/tlc.log and ${out}/selection/tlc.log) at ${CHECK}:1. Fix: read the log tail above. The jar is the pinned one (checked before TLC ran). "Could not find or load main class tlc2.TLC" or another JVM error means a broken Java: "$JAVA" -version must print 17 or later (make setup FULL_GATE=1 checks it). A parse error means a broken model file: git checkout dev/build -- ${SKILL}. "OutOfMemoryError" or a killed JVM means too little free memory: close other apps and run bash ${CHECK} again.`,
       ],
     };
   }
