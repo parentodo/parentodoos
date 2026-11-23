@@ -31,18 +31,25 @@ extension TodoRepository {
     ) -> TodoSyncTransactionBody {
         { [operationRef, familyId, mapping] transaction in
             let snapshot = try transaction.getDocument(operationRef)
-            guard let current = operationFromDocument(
+            let current = operationFromDocument(
                 id: snapshot.documentID,
                 familyId: familyId,
                 data: snapshot.data()
-            ), current.state == .queued else {
-                return
-            }
-            transaction.updateData(
-                operationFailureUpdate(mapping: mapping, current: current),
-                forDocument: operationRef
             )
+            if case .write(let fields) = operationFailureDecision(current: current, mapping: mapping) {
+                transaction.updateData(fields, forDocument: operationRef)
+            }
         }
+    }
+
+    /// The failure guard: only a queued op doc records the failure.
+    nonisolated static func operationFailureDecision(
+        current: TodoMutationOperation?,
+        mapping: TodoMutationTerminalMapping
+    ) -> TodoOperationDocumentDecision {
+        guard let current else { return .missing }
+        guard current.state == .queued else { return .noop(current.state) }
+        return .write(operationFailureUpdate(mapping: mapping, current: current))
     }
 
     nonisolated private static func operationFailureUpdate(

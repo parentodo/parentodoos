@@ -262,18 +262,37 @@ extension TodoRepository {
     ) -> TodoSyncTransactionBody {
         { [operationRef, familyId] transaction in
             let snapshot = try transaction.getDocument(operationRef)
-            guard let current = operationFromDocument(
+            let current = operationFromDocument(
                 id: snapshot.documentID,
                 familyId: familyId,
                 data: snapshot.data()
-            ), current.state == .queued else {
-                return
+            )
+            if case .write(let fields) = operationAcknowledgementDecision(current: current) {
+                transaction.updateData(fields, forDocument: operationRef)
             }
-            transaction.updateData([
-                "state": TodoMutationState.acknowledged.rawValue,
-                "last_error_code": NSNull(),
-                "updated_at": FieldValue.serverTimestamp()
-            ], forDocument: operationRef)
         }
     }
+
+    /// The ack guard: only a queued op doc is acknowledged.
+    nonisolated static func operationAcknowledgementDecision(
+        current: TodoMutationOperation?
+    ) -> TodoOperationDocumentDecision {
+        guard let current else { return .missing }
+        guard current.state == .queued else { return .noop(current.state) }
+        return .write([
+            "state": TodoMutationState.acknowledged.rawValue,
+            "last_error_code": NSNull(),
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+    }
+}
+
+/// What the ack or failure transaction does with the op doc it read.
+enum TodoOperationDocumentDecision {
+    /// The op doc is queued: write these fields to it.
+    case write([String: Any])
+    /// The op doc is already in this state: write nothing.
+    case noop(TodoMutationState)
+    /// There is no op doc, or it does not decode: write nothing.
+    case missing
 }
