@@ -662,9 +662,10 @@
     },
     "outcomes": {
       "guide_target_missing": 42,
+      "guide_upgrade_superseded": 6,
       "hidden": 30487,
       "not_queued": 2393,
-      "ok": 808758,
+      "ok": 808752,
       "subscription_inactive": 2765
     }
   },
@@ -712,7 +713,8 @@
     "upgrade.resumeInactive": 854,
     "upgrade.resumeAfterShift": 4024,
     "upgrade.interrupted": 8323,
-    "upgrade.resume": 6869,
+    "upgrade.resume": 6863,
+    "upgrade.resumeSuperseded": 6,
     "upgrade.resumeTargetMissing": 42,
     "upgrade.resumeReaddsPurged": 74,
     "upgrade.racing.complete": 15552,
@@ -721,6 +723,6 @@
   },
   "sha256": {
     "states": "7ccfd26887f4da24a0a485fc6d087a185c3e69e4742e6a72bdffe44fe1cc4014",
-    "edges": "c928ced562927862a03cedec4fff5fb237c72572953cb71db26c8ce2e42d058d"
+    "edges": "4d93c86e3133d5ad3151b34d3ccb068d247f8b23b38b1133751b6d866159240e"
   }
 }
