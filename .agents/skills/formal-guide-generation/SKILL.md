@@ -1,26 +1,106 @@
 ---
 name: formal-guide-generation
-description: "M-GUIDE pass L: a TLA+ model of Guide schedule generation (tap, drain, create trigger, user writes, purge, unsubscribe, upgrade call, interrupt, resume and race) with one flag per decided fix. SKELETON: actions and cfgs only, no invariants yet. Use it to re-measure the state space after a model change."
+description: "M-GUIDE pass L: a TLA+ model of Guide schedule generation (tap, drain, create trigger, user writes, purge, unsubscribe, upgrade call, interrupt, resume and race) with one flag per decided fix, an oracle-generated window table, invariants G2-G18, 29 model mutants, and codetoday.cfg showing findings F3, F4, F4b, F5, F9 and F10. Use it to check a change to Guide creation, the create trigger or the Guide upgrade against the decided rules."
 ---
 
 # Formal Guide Generation (M-GUIDE pass L)
 
-Status: **skeleton (plan step 9 of the M-GUIDE design v2), round 2 (2026-11-23) after the independent review**. The model has state, actions, the six fix flags and the four cfgs. It has **no invariants**, no edge export and no replay, so it proves nothing about the code yet. It exists to measure the state space before invariants are written. Step 10 replaces the placeholder Table with the oracle's, step 11 adds the invariants and mutants, step 12 makes `codetoday.cfg` fail with named counterexamples, and step 13 adds the edge export.
+Status: **plan steps 9-12 of the M-GUIDE design v2** (2026-11-23). The window table is generated from the calendar oracle (step 10). The three decided cfgs hold invariants G2-G18, and every invariant has at least one mutant that it catches (step 11). `codetoday.cfg` fails, and each of F3, F4, F4b, F5, F9 and F10 shows up as its own counterexample (step 12). There is no edge export and no replay yet (steps 13-15). So the model checks the decided rules and names where the code differs from them. It does not yet run any production code.
 
 ## Files
 
-- `GuideGeneration.tla`: the model.
-- `GuideTable.tla`: the literal window table. **Placeholder**: worked by hand from the rule text (single clamp, a missing day 31 goes to the next 1st, inclusive end, a late portion is days 21 to the end of the month), not by the calendar oracle. The actions only look windows up here; no action computes a date.
-- `create.cfg`, `resub.cfg`, `upgrade.cfg`: the decided rules, every flag TRUE.
-- `codetoday.cfg`: every scenario of the three families, every flag FALSE, so each action does what the code does as the design read it.
-- `check.sh`: runs TLC on the four cfgs and prints the size table below. `--edges` adds a second run per cfg that counts edges.
-- `coverage.txt`: the FORMAL_SYNC list (the M-GUIDE-only files that exist today).
+- `GuideGeneration.tla`: the model, its invariants, the ASSUMEs on the table, and the findings F3-F10.
+- `GuideTable.tla`: **generated** by `gen-guide-table.py`. Do not edit by hand.
+- `AnchorShared.tla`: **generated**. The rows this model shares with M-ANCHOR's AnchorTable (see Table below).
+- `gen-guide-table.py`: writes both tables from the calendar oracle. `--check` compares them with the oracle. `--anchor-table` compares the shared rows with a committed AnchorTable.tla.
+- `create.cfg`, `resub.cfg`, `upgrade.cfg`: the decided rules (every flag TRUE). All 15 invariants are on, and each cfg must PASS.
+- `codetoday.cfg`: every scenario with every flag FALSE, so each action does what the code does. It must FAIL (XFAIL).
+- `check.sh`: runs the four cfgs and prints PASS, XFAIL or FAIL with the violated invariant and the sizes. `--edges` also counts edges.
+- `mutations.txt`, `mutations.sh`: the model mutants, plus the guard that every invariant of the decided cfgs has one.
+- `findings.sh`: runs each finding on codetoday narrowed to its family. The finding must be violated by name, its trace must end in the finding's step, and it must hold on the decided cfg.
+- `coverage.txt`: the FORMAL_SYNC list.
+
+## Table (plan step 10)
+
+`gen-guide-table.py --oracle <dir>` imports the oracle by path (the calendar-oracle folder under scripts/tools on branch `formal/calendar-oracle`; never merge or copy it). It uses `guide_rules.guide_baseline` for the offset-zero window and `rules.anchored_window` for a relative offset ⟨⟨months, days⟩⟩. The script does no date arithmetic of its own: it only converts the oracle's dates to day numbers with `primitives.to_days`. The committed tables come from oracle ee2607f6.
+
+- Rows: 3 anchors (B, S0, S1) × 5 rules × 28 offsets (months, days ≥ 0 and months + days ≤ 6), which is 420 rows. The bound 6 is the largest of MaxCreate, MaxResub and MaxUpgrade, read from the cfgs. A shift adds one month or one day per step, and no step lowers an offset, so these are all the offsets a cfg can reach.
+- Loud lookups. The skeleton's InTable guard is gone. `Win` asserts when a key is missing, so a shift beyond the table stops TLC instead of being disabled without notice. Raise a step bound in a cfg without generating again, and both `--check` and TLC fail. Both were tried with MaxUpgrade = 7: `--check` exits 1, and TLC stops on `<<"GuideTable has no row", "B", "RA", <<1, 6>>>>`.
+- The 315 placeholder rows of step 9 all equal the oracle rows. The placeholder had no errors.
+- Rows are nested by anchor, rule and month. One flat `@@` chain of 420 rows overflows the TLC parser stack (StackOverflowError at the default -Xss).
+- `ASSUME TableGoldens`: 12 rows worked by hand from the rule text (the comments give each step).
+- `ASSUME SharedWithAnchor`: `AnchorShared.tla` holds M-ANCHOR's pairs B1/R2 (= this model's B/RA) and S/R3 (= S0/RC). They are generated from **M-ANCHOR's own anchor and rule definitions**, copied in the script under M-ANCHOR's names, with the same oracle functions. AnchorTable.tla is not on this branch: it is on `formal/anchor-model-tla`. So the shared part is generated the same way, and the ASSUME checks that this model's anchors and rules still equal M-ANCHOR's. `--anchor-table` compared the 56 shared rows with the committed AnchorTable.tla of `formal/anchor-model-tla` (1ef9854b, built from oracle 22827811): 0 differ.
+
+## Invariants (plan step 11, design section 5)
+
+Each invariant reads only the state, the ghosts and the Table. None of them calls an action helper (PlanEntry, Finalize, ResumeCode, Stage, NewTodo, UserApply). Step invariants compare the state with `pre`.
+
+| Design | Invariant | Rules | Mutants |
+|---|---|---|---|
+| G2 | WindowWellFormed | SR-011 | 1 |
+| G5 | GridAtQuiescence | GR-01, GR-02, GR-06a, GR-08 | 2 |
+| G5b | UpgradeWritesTable | GR-06a, LC-G2 | 2 |
+| G6 (drain) | DrainCreatesExactlyUnended | GR-03, DC-Q11TODAY | 4 |
+| G6 (upgrade) | UpgradeAddsExactlyUnended | GR-06c | 2 |
+| G7 | CountMatchesCreated | GR-04, LC-G3 | 2 |
+| G8 | TriggerWritesEarned | GR-08, GR-09 | 3 |
+| G9 | UpgradeSparesTerminalAndPinned | GR-06b | 3 |
+| G10 | GenerationKeepsIntent | GR-06a, GR-08c | 1 |
+| G11 | AnchorMismatchRefused | GR-05, LC-G6 | 3 |
+| G12 | OneTodoPerItem | GR-11 | 1 |
+| G14 | GhostWritesEarned | guards G7, G8, G5b, G9 | 2 |
+| G16 | InactiveNeverStaged | GR-07 | 1 |
+| G17 | RefusalAlerted | GR-05, GR-10 | 1 |
+| G18 | DrainOnce | GR-12 | 1 |
+
+All 15 invariants are on in all four cfgs. G6 is split in two, so that the violated name tells a drain finding (F5) from an upgrade finding (F9).
+
+Ghosts added for the invariants. `last.fin` holds the Todos as the finalizer found them. That is the state before the step, except in UpgradeRacing, where the user write lands between the call's read and the finalizer page. G5b and G9 read `fin`, so a G9 written against `pre` cannot miss F4. `op.seen` holds the device's cache at the tap, which G7 needs to tell a drain on the tap's inputs from a later one. `pre.shown` is there for G14. G14 checks that `fin` differs from `pre.todo` only in UpgradeRacing, and only on its item.
+
+Mutants (`mutations.txt`, 29). Six of them set one fix flag to FALSE in a decided cfg (the code: F3, F4 twice, F5, F9, F10). The rest edit an action, a guard or the plan. None edits an invariant, the Table or AnchorShared. Each run keeps only the named invariant, and that invariant must be the one violated. The design's 9.1 list maps as follows:
+
+- "Drain writes the Table row for anchor + 1 day" becomes an upgrade add one day late. In create.cfg the decided create trigger (GR-08b) puts a one-day-late drain window back on the grid, so G5 cannot see a late drain there. A staged upgrade add is skipped by the trigger, so G5 does see a late add.
+- "Tap rewrites shown of the other device" and "a user write starts a create event" are the two G14 mutants.
+- **Not killable (equivalent): "the trigger writes a hidden staged document" (G8).** A staged add is created from Table(anchor, v2 rule, offset zero) and cannot be shifted while hidden, so re-resolving it writes the same window. The trigger's hidden skip (GR-09) is therefore not proved by a mutant in this model. Replay of the trigger in step 14 has to cover it.
+
+## codetoday (plan step 12)
+
+`check.sh` reports codetoday.cfg as XFAIL. TLC stops at its first violation, and which invariant fails first depends on the worker timing: CountMatchesCreated and DrainCreatesExactlyUnended were each seen. `findings.sh` runs each finding alone. Each finding is one invariant restricted to the step that shows it (F3..F10 in the model):
+
+| Finding | Invariant restricted to | Last step | Counterexample (scenario) |
+|---|---|---|---|
+| F3 | AnchorMismatchRefused on a drain that creates a Todo | Drain | resub-school: Tap(d1, S0), Tap(d2, S1), Drain(d1), archive, Purge, Drain(d2) writes i1 from S1 (486..516) while sub keeps S0 |
+| F4 | G9 and G5b on UpgradeRacing | UpgradeRacing | upgrade-birth-fresh-donePinned: complete i1 during the call; the done Todo gets the v2 rule RA2 and window 59..65 |
+| F4b | G5b on UpgradeResume | UpgradeResume | Interrupted, a relative shift, Resume: the staged offset-zero window comes back under the new offset |
+| F5 | G6 (drain) and G7 on a drain | Drain | create-birth-endsToday-current: Tap, Drain; the count leaves out i3 (start 33 < today 42), and the drain writes it |
+| F9 | G6 (upgrade) on a finalize step | UpgradeCall | upgrade-birth-straddle: the upgrade adds i4 (RD, ends day 23) on day 50 |
+| F10 | G16 on an upgrade step | UpgradeCall | Unsubscribe, then UpgradeCall stages the unsubscribed subscription (gen staged) |
+
+F5's drain half is true of `dev/build`. The SR-029 drain filter (9f6ca84e) is only on `origin/fix/decided-uncovered`, and `TodoRepositoryGuidesOperation+Feature.swift` on `dev/build` still writes every absent item. When that branch lands, F5's drain half becomes a decided behaviour, and Q11Filter splits into a drain flag (fixed) and a count flag (still open).
+
+Agreement with the pins:
+
+- Node pins (guide-findings.test.js in the functions tests of `formal/guide-node-pins`, run read-only from a detached worktree: 4 of 4 pass on today's code). F9 pins that an upgrade stages an added item whose window ended (2020-02-29), and the oracle gives that item the same window, 2020-02-01..2020-02-29. The model's F9 trace has the same shape (an ended v2 item added). F10 pins that the trigger stages an unsubscribed subscription and its Todo, which is the model's F10 trace. F11 (weekOfMonth) is outside pass L: no model rule has a weekOfMonth target. The oracle gives GG03 = 2027-05-05 and GG06 = 2027-05-02, where the pins record Node's 2027-06-07 and 2027-06-01.
+- F1 Swift pin (`GuideFirstWindowClampPinTests.swift`, not run here: no iOS build in this lane). It is outside pass L too, because the Table is the oracle's single clamp. The oracle gives GG01 = 2025-04-29..2025-05-28, equal to the pin's baseline value. The pin's ScheduleResolver.resolve value (2025-04-28..05-27) is the double clamp.
+
+## Size (plan steps 10-12, 2026-11-23)
+
+Machine: imac (x86_64, 16 cores, macOS 26.7.3), TLC 2.19 (pinned jar sha256 936a2620...), Temurin Java 25.0.5, 8 workers (`TLC_WORKERS=8`). Edges: one worker, `VIEW EdgeView`.
+
+| cfg | result | distinct | generated | depth | seconds | edges | edge seconds |
+|---|---|---|---|---|---|---|---|
+| create | PASS | 87,390 | 202,004 | 7 | 4 | 71,494 | 9 |
+| resub | PASS | 26,567 | 64,860 | 7 | 3 | 21,589 | 4 |
+| upgrade | PASS | 752,574 | 1,850,371 | 6 | 17 | 691,727 | 91 |
+| codetoday | XFAIL | 88 | 105 | 3 | 2 | - | - |
+
+The generated counts equal round 2's (202,004 / 64,860 / 1,850,371), so the new table and ghosts changed no behaviour. Distinct states grew by 8 (create) and 5 (resub), from `op.seen`. Edges grew in create and resub for the same reason. mutations.sh takes about 45 s and findings.sh about 95 s.
 
 ## Model
 
 Days count from 2031-01-01 (day 0). Items: version 1 has i1 (RA), i2 (RB), i3 (RC). Version 2 has i1 (RA2), i3 (RC), i4 (RD): i2 is removed and i4 is new. Anchors: B (birth, 2031-01-20), S0 (school, 2031-03-01), S1 (school, 2032-03-01).
 
-Windows at offset zero (from the placeholder Table):
+Windows at offset zero (from the oracle Table; the placeholder rows were equal):
 
 | Anchor | i1 RA | i2 RB | i3 RC | RA2 (v2 i1) | RD (v2 i4) |
 |---|---|---|---|---|---|
@@ -33,7 +113,7 @@ Scenarios (one family per cfg):
 - resub (MaxResub = 6): school, today 59. d1 taps S0. d2 taps S0 or S1 (a second device with another anchor).
 - upgrade (MaxUpgrade = 5): a subscribed version-1 Guide with three Todos on B. Today 19 (fresh) or 50 (straddle). A third scenario has i2 done and i3 pinned.
 
-The design's straddle wording ("after i1's end, inside i2's window, before i3") does not fit these placeholder windows. The scenarios above keep its purpose: some items have ended and some have not, and under S0 RD ends before today.
+The design's straddle wording ("after i1's end, inside i2's window, before i3") does not fit these windows (the oracle gives the same windows as the placeholder). The scenarios above keep its purpose: some items have ended and some have not, and under S0 RD ends before today.
 
 Actions: Tap(d, a, b), Drain(d), Sync(d), CreateTrigger(i), UserWrite(i, k), Purge(i), Unsubscribe, UpgradeCall, UpgradeInterrupted, UpgradeResume, UpgradeRacing(i, k), DayPasses (at most once). Each cfg family enables only the actions in the design's section 6 table. UserWrite kinds: create {complete, shift1d, pin1d}, resub {archive}, upgrade {complete, shift1d, shift1m, archive}. The design's "shiftRel ±" in upgrade is +1 day and +1 month here. UpgradeRacing kinds: {complete, shift1m, pin1d}. Purge has no archived Todo to act on in create, because create has no archive write.
 
@@ -53,10 +133,8 @@ Fix flags (TRUE = the decided rule, FALSE = the code today): Q11Filter (GR-03, G
 
 Ghosts: `pre` (the state before the last step), `last` (the step and its outcome), `steps`, `shown` (the item set of the last tap).
 
-Deviations from the design text (round 1, completed in round 2):
+Deviations from the design text (rounds 1 and 2):
 
-- Table: 21 offsets per (anchor, rule), 315 rows, where design 4.1 has 6 offsets (about 90 rows). The extra rows add no state.
-- Table edge: upgrade.cfg reaches m + d = 5, the table's edge, exactly. A larger MaxSteps without more rows would disable shifts silently through InTable; step 10 must generate the rows from the cfg bounds.
 - Item version: decided by the code (see Drain version above), not by the design.
 
 Modelling limits (round 2):
@@ -67,7 +145,7 @@ Modelling limits (round 2):
 
 Not modelled yet: GR-10 (out of range; every anchor here is in range), GR-01 (anchors are constants), and the alerts that need M-SYNC's Q-H.
 
-## Size (round 2, 2026-11-23)
+## Size (round 2, 2026-11-23, before the invariants)
 
 Machine: M4 (arm64, 10 cores, macOS 27.2.1), TLC 2.19 (pinned jar sha256 936a2620...), Homebrew OpenJDK 21.0.9. Same method as below.
 
@@ -98,12 +176,16 @@ Every cfg is under the design's cut thresholds (3 minutes on the M4 and 2M edges
 ## How to run
 
 ```bash
-.agents/skills/formal-guide-generation/check.sh            # all four cfgs; exit 0 when TLC explores each without an error
-.agents/skills/formal-guide-generation/check.sh --edges    # also counts edges (about 3 more minutes on the imac)
+D=.agents/skills/formal-guide-generation
+TLC_WORKERS=8 CALENDAR_ORACLE=<calendar-oracle dir> $D/check.sh   # PASS x3 and codetoday XFAIL, plus the table check
+$D/check.sh --edges                                                 # also counts edges
+TLC_WORKERS=8 $D/mutations.sh                                       # every mutant caught by its named invariant
+TLC_WORKERS=8 $D/findings.sh                                        # F3, F4, F4b, F5, F9, F10 in codetoday
+python3 -I $D/gen-guide-table.py --oracle <calendar-oracle dir> [--check] [--anchor-table <AnchorTable.tla>]
 ```
 
-The output directory defaults to the system temp folder; pass a path as the last argument to choose it. Exit 2 means the toolchain is missing or the jar is not the pinned 2.19: report that as blocked, never as green.
+For `<calendar-oracle dir>`, use the calendar-oracle folder under scripts/tools in a detached worktree of `origin/formal/calendar-oracle`. Exit 2 from any script means the toolchain or the oracle is missing, or the jar is not the pinned 2.19. Report that as blocked, never as green. Keep TLC_WORKERS at 8 or fewer.
 
 ## Deliberate blind spots (design section 6)
 
-More than one Guide or member; multi-page staging and finalize; the family-wide trigger path beyond one family; the guideCreate queue's retries and order (M-SYNC); an anchor change (M-ANCHOR); a client that ignores GR-03 (an old build).
+More than one Guide or member; multi-page staging and finalize; the family-wide trigger path beyond one family; the guideCreate queue's retries and order (M-SYNC); an anchor change (M-ANCHOR); a client that ignores GR-03 (an old build). Also: F1 and F11 (they live in the oracle and the real-code tests, not in pass L); GR-10 and GR-01 (anchors are constants and in range); a resume after DayPasses whose staged add ended in between (no upgrade scenario has an item ending on its start day, so G6's "the step's today" is not exercised on that path).
