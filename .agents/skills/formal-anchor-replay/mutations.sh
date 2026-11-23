@@ -53,7 +53,7 @@ flush
 [[ $n -gt 0 ]] || { echo "mutations.txt holds no mutants" >&2; exit 1; }
 
 # The checks a cfg lists under INVARIANTS and PROPERTIES.
-checks_of() { sed -n '/^\(INVARIANTS\|PROPERTIES\)/,/^[A-Z_]*$/p' "$1" | grep -E '^[[:space:]]+[A-Za-z][A-Za-z0-9_]*$' | sed 's/^[[:space:]]*//'; }
+checks_of() { awk '/^(INVARIANTS|PROPERTIES)/{on=1; next} /^[^ \t]/{on=0} on && NF == 1 {print $1}' "$1"; }
 
 # Every check of the four decided cfgs needs at least one mutant.
 missing=()
