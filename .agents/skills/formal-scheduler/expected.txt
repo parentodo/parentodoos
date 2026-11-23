@@ -1,0 +1,38 @@
+# RescheduleCoordinator.tla verdicts, read by check.sh.
+# cfg  expected  workers  set
+#   expected: pass, or the invariant TLC must name. A cfg whose expected value is an invariant pins a defect of
+#             today's code (FIX = {} or REFRESH = "none"); check.sh fails when it passes or names another invariant.
+#   workers:  1 for every expected failure, so the trace is the shortest one; auto otherwise.
+#   set:      fast (check.sh, the default) or deep (check.sh --deep; --all runs both).
+# When a fix lands, move its codetoday row to pass in the fix commit.
+CodeTodayRace          QuiescentExactMatch      1     fast
+CodeTodayActivation    QuiescentExactMatch      1     fast
+CodeTodayDrop          QuiescentExactMatch      1     fast
+CodeTodayDay           NoLostDay                1     fast
+CodeTodayWide          QuiescentExactMatch      1     fast
+DropRaceCtxFixOnly     QuiescentExactMatch      1     fast
+ActivationCtxFix       pass                     auto  fast
+DayRefresh             pass                     auto  fast
+DropRaceBothFixes      pass                     auto  fast
+K_Core                 pass                     auto  fast
+K_Core_noI4            pass                     auto  deep
+K_CoreFg               pass                     auto  deep
+K_Perm                 pass                     auto  fast
+K_Fail                 pass                     auto  fast
+K_M12                  pass                     auto  deep
+K_L4                   pass                     auto  fast
+GraphRefresh           pass                     auto  fast
+GraphRefreshLanded     pass                     auto  fast
+GraphRaceFixed         pass                     auto  fast
+GraphSessionFixed      pass                     auto  fast
+GraphPermissionFixed   pass                     auto  fast
+GraphRace              pass                     auto  fast
+GraphSession           pass                     auto  fast
+GraphPermission        pass                     auto  fast
+GraphPermissionI2      QuiescentClaimsMatchOS   1     deep
+GraphRaceNoPrio        pass                     auto  deep
+GraphSessionNoPrio     pass                     auto  deep
+GraphPermissionNoPrio  pass                     auto  deep
+Decided                pass                     auto  deep
+Decided3               pass                     auto  deep
+DecidedLife            pass                     auto  deep
