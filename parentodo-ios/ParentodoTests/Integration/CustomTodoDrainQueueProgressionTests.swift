@@ -21,7 +21,8 @@ struct CustomTodoDrainQueueProgressionTests {
         let fixture = try ProjectionFixtureSupport(familyId: familyId)
         try await fixture.patch("todos", "todo-1", pendingTodoFields())
 
-        let repo = TodoRepository()
+        // A late week drain is sent as the picked week (SR-073); the emulated server refuses it as past.
+        let repo = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
         repo.operationActorUIDProvider = { family.uid }
 
         let weekPayload = TodoCustomTodoCreatePayload(
