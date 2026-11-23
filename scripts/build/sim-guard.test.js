@@ -51,6 +51,12 @@ shift
 exec "$(dirname "$0")/simctl" "$@"
 `;
 
+// The guard reads the clock only through `date +%s`; this pins it so ages do not depend on machine load.
+const DATE_SHIM = `#!/bin/bash
+if [ "$#" = 1 ] && [ "$1" = +%s ] && [ -n "\${SIM_GUARD_TEST_NOW:-}" ]; then echo "$SIM_GUARD_TEST_NOW"; exit 0; fi
+PATH="\${PATH#*:}" exec date "$@"
+`;
+
 const PGREP_SHIM = `#!/bin/bash
 if [ "\${SIM_GUARD_TEST_BUILD:-0}" = "1" ]; then printf '%s\\n' '999 xcodebuild'; exit 0; fi
 exit 1
@@ -64,7 +70,7 @@ function makeFixture(t) {
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(tmp, { recursive: true });
   fs.mkdirSync(slotState, { recursive: true });
-  for (const [name, body] of [["simctl", SIMCTL_SHIM], ["xcrun", XCRUN_SHIM], ["pgrep", PGREP_SHIM]]) {
+  for (const [name, body] of [["simctl", SIMCTL_SHIM], ["xcrun", XCRUN_SHIM], ["pgrep", PGREP_SHIM], ["date", DATE_SHIM]]) {
     fs.writeFileSync(path.join(bin, name), body, { mode: 0o755 });
   }
   const fixture = {
@@ -74,6 +80,7 @@ function makeFixture(t) {
     slotState,
     devices: path.join(root, "devices.txt"),
     log: path.join(root, "simctl.log"),
+    now: Math.floor(Date.now() / 1000),
   };
   fs.writeFileSync(fixture.log, "");
   fixture.setDevices = (rows) => fs.writeFileSync(fixture.devices, rows.join("\n") + "\n");
@@ -92,6 +99,7 @@ function run(fixture, args, env = {}) {
       PARENTODO_BUILD_SLOT_STATE_DIR: fixture.slotState,
       SIM_GUARD_TEST_DEVICES: fixture.devices,
       SIM_GUARD_TEST_LOG: fixture.log,
+      SIM_GUARD_TEST_NOW: String(fixture.now),
       ...env,
     },
   });
@@ -110,7 +118,7 @@ function boot(fixture, udid, { ageSeconds = 300, ownerPid = process.pid, ownerSt
   const start = ownerStart === undefined ? processStart(process.pid) : ownerStart;
   fs.writeFileSync(
     path.join(dir, `${udid}.stamp`),
-    `booted_at=${Math.floor(Date.now() / 1000) - ageSeconds}\nowner_pid=${ownerPid}\nowner_start=${start}\n`,
+    `booted_at=${fixture.now - ageSeconds}\nowner_pid=${ownerPid}\nowner_start=${start}\n`,
   );
 }
 
@@ -216,7 +224,7 @@ test("status reports booted count, age, stamp and holder", (t) => {
   const result = run(fixture, ["status"]);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^booted=2$/m);
-  assert.match(result.stdout, new RegExp(`device=${UDID_A} .*age=30[0-9] stamp=yes held=slot-1`));
+  assert.match(result.stdout, new RegExp(`device=${UDID_A} .*age=300 stamp=yes held=slot-1`));
   assert.match(result.stdout, new RegExp(`device=${UDID_B} .*stamp=no held=-`));
 });
 

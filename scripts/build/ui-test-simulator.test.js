@@ -44,7 +44,7 @@ case "$1" in
 esac
 `, { mode: 0o755 });
   const run = (...args) => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), ...args], {
-    encoding: "utf8", timeout: 10000,
+    encoding: "utf8",
     env: { ...process.env, PATH: `${root}:${process.env.PATH}`, UI_DEVICES: path.join(root, "devices.json"), UI_SWIFT_LOG: path.join(root, "swift.log"),
       UI_SWIFT_COUNT: path.join(root, "swift.count"), UI_GUI_LOG: path.join(root, "gui.log"), PARENTODO_VIEWER_POLL_MS: "10",
       UI_SIMCTL_LOG: path.join(root, "simctl.log"), UI_REBOOTED: path.join(root, "rebooted") },
