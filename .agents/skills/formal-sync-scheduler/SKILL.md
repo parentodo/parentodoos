@@ -59,7 +59,7 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 | ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 14,571, 2 | I1, I6, N3, N7, N4, N2, dead end |
 | ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 559,216, 47 | N3, I12, N4, dead end |
 | MissedShift | t2 starts done; d1: chain t1 +1; d2: revert t2 | ack 1 | 528,519, 30 | N3, I12, I15, N4, dead end |
-| Reorder (codetoday and landed only) | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | - | N3, N6, dead end |
+| Reorder | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | 333,993, 49 | N3, N6, dead end |
 | ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 1,981,928, 175 | - |
 | MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,989,384, 223 | - |
 
@@ -78,7 +78,7 @@ Each codetoday run stops at the first violation. `check.sh` runs each expected i
 - An op that is refused and later becomes acceptable. One mutant survives every split: receipts written for successes only (LC-S1 dropped). In TwoParents, d1's chain is refused while t2 is done and is acceptable after d2's revert, which is the path that would catch it.
 - Offline on a two-device script.
 
-The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE; Reorder reaches the legacy branch in codetoday and its graph, but has no decided cfg), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
+The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE; Reorder covers the legacy branch: its codetoday cfg fails N6, and its decided cfg kills the scope mutants), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
 
 ## Invariants
 
@@ -95,7 +95,7 @@ Each decided cfg checks all of these:
 - **DeadEndIsQuiet**: a state with no step left is quiet.
 - Properties: **I5 OpStateMonotoneStep** and **N2 NoApplyAfterFailureReport**.
 
-`mutations.txt` holds 18 mutants, at least one for each of these and for N1, each run on the cfg it names. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
+`mutations.txt` holds 21 mutants, at least one for each of these and for N1, each run on the cfg it names. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
 
 ## State graph export
 
