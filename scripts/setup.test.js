@@ -51,6 +51,45 @@ function noRuby() {
   }
   return noRubyDir;
 }
+// macOS checks every newly written executable the first time it runs, and remembers the answer for that file: the first
+// run waits about 40 ms on an M4 and 0.3 to 4 s on the Intel imac (more when the Mac is busy), while a later run of the
+// same file, or of a symlink to it, takes under 10 ms, in any process. Running a file with "sh file" is not checked.
+// Each test used to write and run its own copy of every stub and hook script, about 500 checked runs, so the file took
+// 164 s on the imac and failed the preflight's 120 s per-file limit. Each distinct body is now one file, named by its
+// sha256, in a folder kept across runs, and every test gets symlinks to it: a Mac waits once per body, not once per test.
+// A stub that varies by test (the node and java versions) reads a file next to its link, so it stays one body.
+// Execute nothing a test wrote with put(); link it with libLink().
+let stubLib;
+function libFile(body) {
+  if (!stubLib) {
+    stubLib = path.join(os.tmpdir(), `setup-test-stub-bodies-${process.getuid()}`);
+    fs.mkdirSync(stubLib, { recursive: true, mode: 0o700 });
+    const st = fs.lstatSync(stubLib);
+    // Another user's folder could hold other bodies under these names: use a folder of this run's own instead.
+    if (!st.isDirectory() || st.uid !== process.getuid() || (st.mode & 0o022) !== 0) {
+      stubLib = fs.mkdtempSync(path.join(os.tmpdir(), "setup-stubs-"));
+      const own = stubLib;
+      process.on("exit", () => fs.rmSync(own, { recursive: true, force: true }));
+    }
+    stubLib = fs.realpathSync(stubLib);
+  }
+  const file = path.join(stubLib, require("node:crypto").createHash("sha256").update(body).digest("hex"));
+  let same = false;
+  try { same = fs.readFileSync(file, "utf8") === body && (fs.statSync(file).mode & 0o777) === 0o755; } catch {}
+  if (!same) {
+    // Write then rename, so a parallel run never executes a half-written file.
+    const part = `${file}.${process.pid}.part`;
+    fs.writeFileSync(part, body, { mode: 0o755 });
+    fs.chmodSync(part, 0o755);
+    fs.renameSync(part, file);
+  }
+  return file;
+}
+// An executable at file whose body is body, shared with every other test that runs the same body.
+function libLink(file, body) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.symlinkSync(libFile(body), file);
+}
 function sh(cmd, args, { limitMs = CHILD_LIMIT_MS, ...opts } = {}) {
   const r = spawnSync(cmd, args, { encoding: "utf8", env: ownEnv(), stdio: ["ignore", "pipe", "pipe"], timeout: limitMs, killSignal: "SIGKILL", ...opts });
   if (r.error?.code === "ETIMEDOUT") throw stuck(cmd, args, limitMs);
@@ -82,8 +121,10 @@ const V174_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tl
 function makeClone(t, nodePin = "22") {
   const root = tmp(t);
   sh("git", ["init", "-q"], { cwd: root });
-  for (const f of ["scripts/setup.sh", "scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh"]) {
-    put(path.join(root, f), fs.readFileSync(path.join(repo, f), "utf8"));
+  // setup.sh is run with bash, not executed, so a plain copy is fine; the hook scripts are executed and so are links.
+  put(path.join(root, "scripts/setup.sh"), fs.readFileSync(path.join(repo, "scripts/setup.sh"), "utf8"));
+  for (const f of ["scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh"]) {
+    libLink(path.join(root, f), fs.readFileSync(path.join(repo, f), "utf8"));
   }
   for (const hook of ["pre-commit", "commit-msg", "pre-merge-commit", "pre-push", "post-merge"]) {
     put(path.join(root, "scripts/build/git-hooks", hook), "#!/bin/sh\nexit 0\n");
@@ -92,8 +133,9 @@ function makeClone(t, nodePin = "22") {
   // The pin is the sha256 of the stub jar that makeTools writes, so a stub jar counts as the pinned one.
   put(path.join(root, EXPORT), `PINNED_JAR_SHA256=${STUB_JAR_SHA} # stub\n`, 0o644);
   const log = path.join(root, "warm.log");
+  // setup.sh runs each check with PARENTODO_CHECK_ROOT set to the clone, so one shared stub logs to this clone's log.
   for (const check of ["11-architecture.sh", "50-functions-tests.sh"]) {
-    put(path.join(root, "scripts/verify/checks.d", check), `#!/bin/sh\necho "\$(basename "\$0") \$1" >> "${log}"\n`);
+    libLink(path.join(root, "scripts/verify/checks.d", check), '#!/bin/sh\necho "$(basename "$0") $1" >> "$PARENTODO_CHECK_ROOT/warm.log"\n');
   }
   return { root, log };
 }
@@ -103,21 +145,24 @@ function makeClone(t, nodePin = "22") {
 // own jar or JDK.
 function makeTools(t, { without = [], node = "v22.3.0", xcode = true, ruby = false, xcodeDir = null, java = "17.0.17" } = {}) {
   const dir = tmp(t);
-  const stub = (name, body) => !without.includes(name) && put(path.join(dir, name), `#!/bin/sh\n${body}\n`);
+  const stub = (name, body) => !without.includes(name) && libLink(path.join(dir, name), `#!/bin/sh\n${body}\n`);
   for (const name of ["swiftlint", "yq", "xcodegen"]) stub(name, "exit 0");
-  stub("node", `echo ${node}`);
-  stub("java", `echo 'openjdk version "${java}" 2025-10-21' >&2`);
+  put(path.join(dir, "node.version"), `${node}\n`, 0o644);
+  stub("node", 'cat "$(dirname "$0")/node.version"');
+  put(path.join(dir, "java.version"), `${java}\n`, 0o644);
+  stub("java", 'printf \'openjdk version "%s" 2025-10-21\\n\' "$(cat "$(dirname "$0")/java.version")" >&2');
   put(path.join(dir, "jar", "tla2tools.jar"), "stub\n", 0o644);
   if (ruby) stub("ruby", "exit 0");
-  stub("brew", 'echo "$@" >> "$BREW_LOG"; for p in "$@"; do [ "$p" = install ] || printf "#!/bin/sh\\nexit 0\\n" > "$STUB_DIR/$p" && chmod +x "$STUB_DIR/$p"; done');
-  put(path.join(dir, "xcode-select"), xcode ? `#!/bin/sh\necho ${xcodeDir || dir}\n` : "#!/bin/sh\nexit 2\n");
-  put(path.join(dir, "xcrun"), xcode ? "#!/bin/sh\nexit 0\n" : "#!/bin/sh\nexit 1\n");
+  stub("brew", 'echo "$@" >> "$BREW_LOG"; for p in "$@"; do [ "$p" = install ] || ln -s "$STUB_OK" "$STUB_DIR/$p"; done');
+  // With no xcodeDir the selected Xcode is this tools folder: the folder of the link, not of the shared file.
+  libLink(path.join(dir, "xcode-select"), xcode ? `#!/bin/sh\n${xcodeDir ? `echo ${xcodeDir}` : 'dirname "$0"'}\n` : "#!/bin/sh\nexit 2\n");
+  libLink(path.join(dir, "xcrun"), xcode ? "#!/bin/sh\nexit 0\n" : "#!/bin/sh\nexit 1\n");
   return dir;
 }
 
 // extraEnv entries set to undefined are removed, so a test can drop TLA2TOOLS and let setup look in HOME.
 function setup(clone, tools, args = [], extraEnv = {}) {
-  const env = { PATH: `${tools}:${noRuby()}`, HOME: clone.root, STUB_DIR: tools, BREW_LOG: path.join(clone.root, "brew.log"), TLA2TOOLS: path.join(tools, "jar", "tla2tools.jar"), ...extraEnv };
+  const env = { PATH: `${tools}:${noRuby()}`, HOME: clone.root, STUB_DIR: tools, STUB_OK: libFile("#!/bin/sh\nexit 0\n"), BREW_LOG: path.join(clone.root, "brew.log"), TLA2TOOLS: path.join(tools, "jar", "tla2tools.jar"), ...extraEnv };
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
   return shAsync("bash", [path.join(clone.root, "scripts/setup.sh"), ...args], { cwd: clone.root, env });
 }
@@ -364,12 +409,12 @@ test("50-functions-tests.sh --warm fills the shared cache once, links nothing an
   const bin = tmp(t);
   sh("git", ["init", "-q"], { cwd: root });
   put(path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), fs.readFileSync(path.join(repo, "scripts/verify/checks.d/50-functions-tests.sh"), "utf8"));
-  put(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
+  libLink(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
   put(path.join(root, "scripts/build/lib/functions-deps.sh"), fs.readFileSync(path.join(repo, "scripts/build/lib/functions-deps.sh"), "utf8"), 0o644);
   put(path.join(root, "functions/package.json"), "{}\n", 0o644);
   put(path.join(root, "functions/package-lock.json"), "{}\n", 0o644);
   const npmLog = path.join(root, "npm.log");
-  put(path.join(bin, "npm"), `#!/bin/sh\necho run >> "${npmLog}"\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && echo '{}' > node_modules/.package-lock.json\n`);
+  libLink(path.join(bin, "npm"), `#!/bin/sh\necho run >> "$PARENTODO_CHECK_ROOT/npm.log"\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && echo '{}' > node_modules/.package-lock.json\n`);
   const env = { PATH: `${bin}:${path.dirname(process.execPath)}:${SYSTEM_PATH}`, PARENTODO_BUILD_VOLUME_ROOT: volume, PARENTODO_CHECK_ROOT: root };
   const run = () => shAsync("bash", [path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), "--warm"], { cwd: root, env });
   const first = await run();
@@ -388,12 +433,12 @@ test("11-architecture.sh --warm builds the cached checker, then stops before che
   const bin = tmp(t);
   sh("git", ["init", "-q"], { cwd: root });
   put(path.join(root, "scripts/verify/checks.d/11-architecture.sh"), fs.readFileSync(path.join(repo, "scripts/verify/checks.d/11-architecture.sh"), "utf8"));
-  put(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
+  libLink(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
   put(path.join(root, "parentodo-ios/ArchitectureRules/Package.swift"), "// stub\n", 0o644);
   sh("git", ["add", "-A"], { cwd: root });
   const swiftLog = path.join(root, "swift.log");
-  put(path.join(bin, "xcrun"), "#!/bin/sh\necho /sdk\n");
-  put(path.join(bin, "swift"), `#!/bin/sh\necho build >> "${swiftLog}"\nwhile [ $# -gt 0 ]; do [ "$1" = --scratch-path ] && s="$2"; shift; done\nmkdir -p "$s/release"\nprintf '#!/bin/sh\\necho CHECKER-RAN\\nexit 1\\n' > "$s/release/architecture-check"\nchmod +x "$s/release/architecture-check"\n`);
+  libLink(path.join(bin, "xcrun"), "#!/bin/sh\necho /sdk\n");
+  libLink(path.join(bin, "swift"), `#!/bin/sh\necho build >> "$PARENTODO_CHECK_ROOT/swift.log"\nwhile [ $# -gt 0 ]; do [ "$1" = --scratch-path ] && s="$2"; shift; done\nmkdir -p "$s/release"\nprintf '#!/bin/sh\\necho CHECKER-RAN\\nexit 1\\n' > "$s/release/architecture-check"\nchmod +x "$s/release/architecture-check"\n`);
   const env = { PATH: `${bin}:${SYSTEM_PATH}`, PARENTODO_BUILD_VOLUME_ROOT: volume, PARENTODO_CHECK_ROOT: root };
   const run = () => shAsync("bash", [path.join(root, "scripts/verify/checks.d/11-architecture.sh"), "--warm"], { cwd: root, env });
   const first = await run();
