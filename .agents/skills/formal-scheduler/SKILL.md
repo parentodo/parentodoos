@@ -1,60 +1,118 @@
 ---
 name: formal-scheduler
-description: "Formally verify RescheduleCoordinator invariants (quiescent consistency, no duplicate notifications, promoted individual reservation, aborted-reconcile ordering) using TLA+ model checking."
+description: "Formally verify RescheduleCoordinator notification rescheduling with TLA+: interleaved passes, the reconciliation chain, permission refusals, session activation, relaunch, the day change and the background refresh. Pins today's defects F1, H1, F2 and H2 as expected failures."
 ---
 
 # Formal Scheduler Verification
 
-Use this skill whenever changes are made to `RescheduleCoordinator`, `SlotAllocator`, `PromotedTodoScheduler`, or notification scheduling logic, or when validating an Ultimateinterview Build Contract involving notification state transitions before implementation.
+Use this skill when you change `RescheduleCoordinator` (its `+Scheduling` and `+Reconciliation` files), `BackgroundTaskRegistrar`, `NotificationScheduling`, `SlotAllocator` or `PromotedTodoScheduler`, or anything that starts, orders or cancels a notification pass. `coverage.txt` lists the covered files. `scripts/verify/check-formal-sync.js` fails when one of them changes without moving its `sync` line.
 
-## What is Verified
+## What the model is
 
-The TLA+ model checks all interleavings of:
-- Todo lifecycle: `pending` -> `done` -> `deleted`
-- Track promotion: Track 2 (Briefing) -> Track 1 (Individual Promoted)
-- Reconciliation and slot allocation: Re-scheduling after mutations
-- **Aborted reconciliation** (session-generation change): removals complete first, then the add loop stops after an arbitrary subset, leaving `rescheduleNeeded = TRUE`
+`RescheduleCoordinator.tla` is a code-level model of `performReschedule`. Passes interleave only where the code awaits: the permission query, each OS add, the `reconciliationTail` chain and the denied path's tail await. Each action comments the code lines it stands for, at origin/dev/build 0075bc54. The covered files are unchanged at the sync commit.
 
-### Core Invariants Proven:
-1. **QuiescentInactiveConsistency**: Once reschedule settles, no completed or deleted Todo has scheduled notifications.
-2. **QuiescentPromotedHasIndividual**: Once reschedule settles, every active promoted Todo has an individual notification request reserved.
-3. **NoDuplicatePromotedNotifications**: A promoted Todo NEVER has both individual and briefing notifications simultaneously (no ghost duplicates). Checked in every reachable state, including partially applied reconciles — this is what pins the "removals strictly precede additions" ordering contract in `reconcileSerially`.
-4. **MaxSlotsInvariant**: Total active notifications never exceed the iOS 64-slot hard ceiling.
-5. **QuiescentExactMatch**: When settle is declared, the live set equals the desired set exactly. An aborted reconcile may leave a strict subset applied, but only while unsettled.
+- **Environment steps:** ActivateSession (signed out to loading), SessionReady (loading to ready: snapshot copied, debounce armed), Change, Reset (sign-out or nil session), FlipPerm, Midnight (one-shots fire), Relaunch (the statics reset, the OS queue survives), EnterForeground, RefreshFire.
+- **Pass steps:** Start (debounce or foreground), PermReturn, ReconcileStart, AddReturn, PostPerm, and the denied path (Drop today, LinkedDrop with S7).
+- **Switches:** `FIX` ⊆ {"ctxInTail", "dropInTail"} turns on fix S6 (plan inside the chain) and fix S7 (always link the denied drop). `REFRESH` is "none" (today: the refresh is never registered) or "gated" (S8). `PRIO = TRUE` runs a ready internal continuation before any external step. Only the replay graphs use it.
 
-## Verified Code & Commit Sync
+### Invariants
 
-- **Covered Files**:
-  - `parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift`
-  - `parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift`
-  - `parentodo-ios/Parentodo/Sources/Models/PromotedTodoScheduler.swift`
-  - `parentodo-ios/Parentodo/Sources/Models/SlotAllocator.swift`
-- **Sync Commit**: `6c271eb` — last commit touching the covered files. If `git log <sync>..HEAD -- <covered files>` is non-empty, the sync is stale: re-run the check before claiming verification.
+| # | Invariant | Holds |
+|---|---|---|
+| I1 | NoDuplicateChannel | every state: no Todo is in a live briefing body and in its own live request |
+| I2 | QuiescentClaimsMatchOS | at rest, in a session, day seen: claims = OS ids |
+| I3 | QuiescentSessionIsolation | at rest: only the current generation is queued, or (no session) only what the launch found |
+| I4 | QuiescentExactMatch | at rest, fresh, allowed, last commit clean, not loading: OS = desired |
+| I5 | QuiescentDeniedEmpty | at rest after a refusal a pass saw: nothing claimed or queued |
+| I6 | LaunchCleanupOnce | the launch wipe runs at most once per process |
+| I7 | NoLostChange | at rest: no change or readiness went without a pass after it |
+| I8 | NoLostDay | at rest in a ready session with the day unseen: a refresh is armed and none ran without a pass |
+| I9 | NoBlindWipe | a background launch with no session keeps the queue it found |
 
-## How to Run
+## How to run
 
 ```bash
-.agents/skills/formal-scheduler/check.sh
+.agents/skills/formal-scheduler/check.sh            # fast set (the default; local-build.sh runs this)
+.agents/skills/formal-scheduler/check.sh --deep     # deep set
+.agents/skills/formal-scheduler/check.sh --all      # both
+.agents/skills/formal-scheduler/check.sh --cfg K_Core --cfg CodeTodayDrop
+.agents/skills/formal-scheduler/mutations.sh        # every block of mutations.txt, 4 at a time
 ```
 
-- **Exit 0**: All invariants hold across all 261 explored state combinations.
-- **Exit 1**: An invariant is violated. `/tmp/formal-scheduler-out/report.md` carries the shortest counterexample trace; full TLC output is in `/tmp/formal-scheduler-out/tlc.log`.
-- **Exit 2**: Toolchain missing (`tla2tools.jar` or Java). Report as blocked — do not claim verification.
+- **check.sh** runs each selected cfg of `expected.txt` and compares TLC's verdict with the row. A row expects "pass", or the invariant TLC must name.
+  - **Exit 0:** every verdict is as expected.
+  - **Exit 1:** a verdict differs: a defect cfg passed or named another invariant, a pass cfg failed, or TLC stopped on an error or the timeout (`FSCHED_TLC_TIMEOUT`, 900 s per cfg).
+  - **Exit 2:** the toolchain is missing, or the jar is not the pinned build. Report this as blocked, and do not claim verification.
+  - **Output:** `/tmp/formal-scheduler-out/report.md` has one line per cfg, and "expected failure seen: <invariant>" on each defect row. Each cfg's TLC log is next to it.
+- **mutations.sh** patches a copy of the spec per block and runs the block's cfg with `-workers 1`. Each block must be killed by the invariant it names; a "NONE" control must survive. A patch that does not apply, a parse error, another invariant, or an invariant that no block names fails the run. Exit codes are as for check.sh. The table is in `/tmp/formal-scheduler-mutations/mutations.md`.
+- **Toolchain:**
+  - **Jar:** `$TLA2TOOLS`, else `~/.local/share/tla/tla2tools.jar`, else the TLA+ Toolbox copy.
+  - **Java:** `$JAVA`, else `java` on PATH, else `~/.local/bin/java`, else Homebrew openjdk@17.
+  - **Pin:** check.sh refuses any jar whose sha256 is not `PINNED_JAR_SHA256`, which equals the one in `formal-date-scheduler/export-traces.sh`. That copy goes away when the shared toolchain script in `scripts/verify/lib/` lands (plan step 2).
+  - **Temp dirs:** each TLC run gets its own metadir and `java.io.tmpdir`. Parallel runs that shared one failed to parse the spec once.
 
-The script runs TLC directly and is fully self-contained. It requires no external pstack/statechart tooling.
+## Results (2026-11-23, imac, at sync 312da21b)
 
-## Modelling Boundaries (do not over-claim)
+Bounds are Passes, Changes, Resets, Flips, AddFail, Days, Relaunch, with 2 Todos. The wall times are from one `check.sh --all` run (600 s in all, load average 2-5).
 
-This model proves ordering/lifecycle invariants. It intentionally abstracts away:
+| cfg | Set | FIX, REFRESH, PRIO | Expected | Distinct | Wall |
+|---|---|---|---|---|---|
+| CodeTodayRace (+OnlyReadyStarts) | fast | {}, none, F | I4: **F1**, 13-state trace | 6,350 | 2 s |
+| CodeTodayActivation | fast | {}, none, F | I4: **H1**, 12 | 2,510 | 1 s |
+| CodeTodayDrop (+OnlyReadyStarts) | fast | {}, none, F | I4: **F2**, 17 | 28,756 | 3 s |
+| CodeTodayDay | fast | {}, none, F | I8: **H2**, 8 | 837 | 1 s |
+| CodeTodayWide | fast | {}, none, F | I4 (H1 shape), 12 | 293,437 | 7 s |
+| DropRaceCtxFixOnly | fast | ctx, none, F | I4 (F2 with S6 alone), 17 | 301,037 | 9 s |
+| ActivationCtxFix | fast | ctx, none, F | pass | 3,109 | 1 s |
+| DayRefresh | fast | both, gated, F | pass | 2,086 | 1 s |
+| DropRaceBothFixes | fast | both, none, F | pass | 366,867 | 5 s |
+| K_Core / K_Perm / K_Fail / K_L4 | fast | both, gated (K_L4: none), F | pass | 761,360 / 74,492 / 15,659 / 52,115 | 2-7 s |
+| GraphRace / GraphSession / GraphPermission | fast | {}, none, T | pass (I1-I3, I5-I7; GraphPermission without I2) | 153,209 / 174,347 / 210,628 | 3-5 s |
+| GraphRaceFixed / GraphSessionFixed / GraphPermissionFixed | fast | both, none, T | pass (all nine) | 317,887 / 308,159 / 355,451 | 5-6 s |
+| GraphRefreshLanded / GraphRefresh | fast | {} none / both gated, T | pass | 4,080 / 10,732 | 2 s |
+| GraphPermissionI2 | deep | {}, none, T | I2: F2 on the landed graph, 19 | 200,649 | 11 s |
+| GraphRaceNoPrio / GraphSessionNoPrio / GraphPermissionNoPrio | deep | {}, none, F | pass | 184,099 / 184,697 / 435,678 | 4-6 s |
+| K_Core_noI4 / K_CoreFg | deep | both, gated / none, F | pass (mutant baselines) | 761,360 / 318,509 | 4-7 s |
+| K_M12 | deep | both, none, F | pass | 5,636,839 | 38 s |
+| Decided | deep | both, gated, F | pass | 14,504,677 | 75 s |
+| Decided3 | deep | both, gated, F | pass | 32,278,011 | 220 s |
+| DecidedLife | deep | both, gated, F | pass | 26,914,589 | 156 s |
 
-- **Delivered notifications**: the abort path also calls `removeAllDeliveredNotifications()`; only pending requests are modelled.
-- **Trigger dates**: `Date`/`cadence`/`triggerDateComponents(now:)` filtering is not modelled — a descriptor that is dropped as past-dated is invisible here.
-- **Slot pressure**: with 2 Todos against `MaxSlots = 64`, `MaxSlotsInvariant` is non-binding. `SlotAllocator` truncation under real 64-slot pressure is covered by its unit tests, not this model. Raise `Todos` in the `.cfg` to make it bite.
-- **In-flight identifier removal**: the single-identifier remove on abort is folded into the generic removal step.
+The four defects of today's code:
 
-## Maintenance and Updates
+| Id | Defect | Swift pin | Fixed by | When the fix lands |
+|---|---|---|---|---|
+| F1 | a pass plans from Todos captured before its permission await | ReconcilerDefectPinTests F1 | S6 | CodeTodayRace and CodeTodayWide move to pass |
+| H1 | a pass started while the session loads empties the queue after the real pass | ReconcilerDefectPinTests H1 | S6 | CodeTodayActivation moves to pass |
+| F2 | the denied drop is not linked into the chain | ReconcilerDefectPinTests F2 | S7 | CodeTodayDrop, DropRaceCtxFixOnly and GraphPermissionI2 move to pass |
+| H2 | the background refresh is never registered | none (step 12) | S8 | CodeTodayDay moves to pass |
 
-If the notification lifecycle changes:
-1. Update `RescheduleCoordinator.tla` to reflect the new state transitions or properties.
-2. Confirm that the model fails on a broken implementation (Able to fail) — mutate the spec in a scratch copy under `/tmp`, never edit the checked-in spec to prove it can fail.
-3. Run `.agents/skills/formal-scheduler/check.sh` and update the sync commit and state count above.
+## Mutants
+
+`mutations.txt` has 25 blocks: 23 must be killed by the invariant they name, and 2 controls must survive (2026-11-23: 23 killed, 2 survived as required, 76 s with four in parallel).
+
+- **I4 alone:** M15 (S6 undone) is killed by I4. M15x is the same mutant on K_Core_noI4, and it survives, so I4 alone kills M15.
+- **Both denied sites:** M12 (S7 undone at both denied sites) is killed on K_M12. M12x is the same mutant without a Todo change, and it survives because there is no stable claim to lose.
+- **Triggers:** M13 (a change does not arm the debounce) and M14 (readiness does not arm it) are killed by NoLostChange.
+- **Refresh:** R1 (no readiness gate) is killed by NoBlindWipe. R2 (no next submit) and R3 (no pass) are killed by NoLostDay.
+- **Every invariant is needed:** each of I1-I9 kills at least one block, and mutations.sh fails when one does not.
+
+## Boundaries (do not over-claim)
+
+- **Executor order:** the replay graphs (PRIO = TRUE) do not contain an OS reply that was enqueued before its task ended and runs before that task's waiter. Only TLC with PRIO = FALSE covers that order, and every check cfg uses PRIO = FALSE.
+- **notDetermined:** it counts as authorized (requests queued before the first prompt answer are never shown).
+- **Provisional and ephemeral:** they count as authorized. Time-sensitive delivery and Focus are not modelled.
+- **Notification categories:** not modelled. They are registered once and do not change delivery.
+- **The 64-slot cap and OS-side drops:** `SlotAllocator` is a pure function, and its unit tests keep it.
+- **The OS's order of remove and add:** the model assumes that removePendingNotificationRequests applies before a later add.
+- **Delivered notifications:** cleared only at sign-out or reset (owner decision Q-F2).
+- **Process suspension:** suspension between activation and the first ready pass is not modelled (N1, measured in plan step 12).
+- **The day or time zone changes while the app is open:** no pass runs for it (Q-F4).
+- **Refresh timing:** the OS decides when the refresh runs. The model lets it run in any state.
+
+## Maintenance
+
+1. **Edit the spec:** change `RescheduleCoordinator.tla` together with the code. Cite the new code lines in the action comments.
+2. **Rerun everything:** run `check.sh --all` and `mutations.sh`. When a fix lands, move its defect rows to pass in `expected.txt` in the fix commit.
+3. **Mutants:** a new invariant needs a mutant in `mutations.txt`. Mutate behaviour, never the invariant.
+4. **Sync:** in the commit that changes a covered file, set the `sync` line of `coverage.txt` to the commit you re-ran against, and update the counts above.
