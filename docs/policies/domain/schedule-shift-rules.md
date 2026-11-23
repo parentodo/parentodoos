@@ -322,7 +322,7 @@
 ### SR-033 Custom Todo의 확정 window는 서버가 정한다
 
 - **규칙**: 서버 `resolveCustomTodoWindow`가 `selection`·`today`·`firstWeekday`로 window를 계산해 7일짜리 영수증(`customTodoReceipts/{todoId}`)에 남기고, 클라이언트는 영수증과 같은 window로만 Todo를 쓴다.
-- **예외**: `selection`이 없으면 `invalid_selection`(재시도 없음, Todo는 만들어지지 않음). 클라이언트 미리보기를 같이 보내면 서버 결과와 같아야 한다(`invalid_selection_window`). `dueAt`은 `day` precision에서만 허용한다. 결정(Q-08)으로 늦게 배출된 This Week·Next Week 생성은 서버가 다시 계산하지 않고 고른 주의 미리보기 window를 받는다(SR-073, 코드 미반영).
+- **예외**: `selection`이 없으면 `invalid_selection`(재시도 없음, Todo는 만들어지지 않음). 단 selection 없이 7일 `week` window가 오면 SR-073의 pinned 주로 받는다. 클라이언트 미리보기를 같이 보내면 서버 결과와 같아야 한다(`invalid_selection_window`). `dueAt`은 `day` precision에서만 허용한다. 결정(Q-08)으로 늦게 배출된 This Week·Next Week 생성은 서버가 다시 계산하지 않고 고른 주의 미리보기 window를 받는다(SR-073). 그 요청에는 selection이 없고 window·precision(`week`)·today가 있다.
 - **출처**: `docs/policies/domain/fuzzy-date-algorithm.md` "Custom Todo의 서버 window 계산", `docs/policies/domain/firestore-data-model-contract.md` "Custom Todo", `functions/src/custom-todos.js:44`, `functions/src/custom-todos.js:7`(`RECEIPT_TTL_MS`), `functions/src/lifecycle-selection.js:64`.
 - **TLA 모델**: no. selection pass는 유효한 입력만 탐색한다.
 - **Node 테스트**: yes. `functions/test/custom-todos.test.js` › "selection is required for a custom Todo window". `functions/test/lifecycle-selection.test.js` › "an explicit window that disagrees with the selection is rejected", "a due time is only allowed on a single-day window".
@@ -593,15 +593,16 @@
 - **규칙**: 배출할 때 유효한 영수증이 있으면 그대로 쓰고, 없으면 month 선택은 오늘로 다시 고정하고(같은 window), today·tomorrow·날짜 선택은 저장된 그날을 month date 선택으로 바꾸며, week 선택은 하루 차이까지만 원래 today를 쓰고 그보다 늦으면 거부한다.
 - **예외**: 거부된 week 생성은 큐를 막지 않고 거부 상태가 되며, Todo는 생기지 않는다.
 - **결정 (2026-11-22, Q-08)**: 늦게 배출된 This Week·Next Week Custom Todo는 사용자가 고른 주의 미리보기 window를 pinned window로 그대로 만든다. 그 window가 이미 과거면 SR-074(Q-01)로 거부한다.
-- **코드 미반영**:
-  - iOS: `stabilizedCustomTodoPayload`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:149`)는 하루를 넘는 week 배출을 `nil`(거부)로 돌린다(같은 파일 154줄 `guard`). 거부하지 말고 저장된 `windowStart`·`windowEnd`·`precision`을 그대로 쓰는 생성으로 바꿔야 한다.
-  - 서버: `planCustomTodoResolution`(`functions/src/custom-todos.js:44`)은 `selection` 없는 요청을 `invalid_selection`으로 거부한다. 명시 window를 받는 경로(`resolveCustomWindow`의 selection 없는 분기, `functions/src/lifecycle-selection.js:64`)를 이 생성에 열어야 한다.
-  - 과거 판정: 배출 시점 today로 SR-074를 적용하고, 거부는 지금처럼 큐를 막지 않는 거부 상태로 둔다.
-  - 같은 함수가 today·tomorrow·날짜 선택을 저장된 그날로 다시 고정할 때도, 그날이 오늘 이전이면 SR-074로 거부해야 한다.
+- **코드 반영 (2026-11-22, 레인 decided-uncovered)**: week 부분은 코드가 결정과 같다.
+  - iOS: `stabilizedCustomTodoPayload`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`)는 하루를 넘겨 배출된 This Week·Next Week 생성을 거부하지 않고, selection 없이 저장된 `windowStart`·`windowEnd`·`precision`과 배출하는 날의 today로 보낸다. 요청(`TodoLifecycleAPIRequests.resolveCustomTodoWindow`)은 selection이 없을 때 `windowStart`·`windowEnd`·`precision`을 싣는다.
+  - 서버: `planCustomTodoResolution`(`functions/src/custom-todos.js`)은 selection 없이 window가 온 요청을 `assertPinnedWeek`로 검사한다. precision `week`, 7일 window, today는 서버 날짜 ±2일이어야 하고(아니면 `invalid_pinned_window`·`invalid_today`), `window_end < today`이면 `window_end_before_today`로 거부한다. 통과하면 `resolveCustomWindow`의 selection 없는 분기(`functions/src/lifecycle-selection.js`, 바꾸지 않음)로 그 window를 그대로 쓴다. 두 거부 이유는 `invalid-argument`로 매핑되어(`functions/src/index-todos.js`) iOS가 재시도 없이 거부 상태로 두므로 큐를 막지 않는다.
+  - 배포 순서: 새 앱이 옛 서버에 selection 없는 요청을 보내면 지금처럼 `invalid_selection`(재시도 없음)으로 거부된다. 순서 제약은 없다.
+  - **남은 것(SR-074, Q-01 범위)**: 같은 함수가 today·tomorrow·날짜 선택을 저장된 그날로 다시 고정할 때 그날이 오늘 이전이면 거부하는 일은 하지 않았다(SR-074의 다른 경로와 함께 할 일).
+  - **검증하지 못한 것**: `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue(에뮬레이터 필요)는 돌리지 않았다. 그 테스트의 week(2026-07-06~12)는 지금 배출하면 과거라 `window_end_before_today`로 거부되므로 기대(거부되고 다음 operation이 배출됨)는 그대로일 것으로 보지만 확인하지 않았다.
 - **출처**: `~/fuzzy-date-thermo-review-2026-11-15.md` F4, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:137`(`stabilizedCustomTodoPayload`), `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:170`.
 - **TLA 모델**: no.
-- **Node 테스트**: yes. `functions/test/lifecycle-selection.test.js` › "invalid today is rejected".
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/CustomTodoWeekDrainTests.swift` › weekDrainAfterMidnightKeepsPickedDay, weekDrainTwoDaysLateIsRejected. `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue.
+- **Node 테스트**: yes. `functions/test/lifecycle-selection.test.js` › "invalid today is rejected". `functions/test/custom-todos.test.js` › "a late-drained week create keeps the picked week as a pinned window", "a pinned week that has already ended is refused", "a pinned window must be one week with a current today".
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/CustomTodoWeekDrainTests.swift` › weekDrainAfterMidnightKeepsPickedDay, weekDrainTwoDaysLateIsRejected(이름은 결정 전 동작이다. 본문은 이제 pinned 주로 보내는지 본다. 이름을 바꾸지 않는 규칙 때문에 그대로 두었다). `parentodo-ios/ParentodoTests/CustomTodoPinnedWeekRequestTests.swift` › pinnedWeekRequestSendsTheWindow. `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue(미실행).
 - **trace replay**: out of scope.
 
 ### SR-074 Custom Todo 생성·편집은 오늘 이전에 끝나는 window를 거부한다 (결정, 코드 미반영)
@@ -737,6 +738,7 @@
 - **예외**: 원본 결정 로그 §2.2 M3는 복원 때 baseline을 다시 계산한다고 적었다. 코드는 하지 않는다(CONFLICT C-03).
 - **결정 (2026-11-22, Q-07)**: 복원은 현재 anchor로 baseline을 다시 계산한다. pinned Todo는 빼고, 사용자 이동 delta(`relativeOffset`)는 유지한다(§2.2 규칙, SR-023·SR-024와 같은 계산).
 - **코드 미반영**: 서버 `restoreTodo`(`functions/src/todo-lifecycle.js:64`)와 iOS `TodoLifecycleTransitionFactory.restore`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`)는 상태와 보존 필드만 쓴다. anchor를 아는 규칙 기반 비pinned Guide Todo는 복원할 때 `window_start`·`window_end`를 현재 anchor + 규칙 + 기존 offset으로 다시 써야 한다(서버는 `replayGuideWindow`, `functions/src/lifecycle-shift.js:72`와 같은 계산). Rules의 복원 전이(`parentodo-ios/firestore.rules:374`)가 그 window 변경을 받는지도 확인해야 한다. 그래서 아래 규칙 문장의 "window는 그대로 둔다"는 복원에는 더 이상 맞지 않는다.
+  - 레인 decided-uncovered(2026-11-22) 확인: iOS 복원은 서버 `restoreTodo` callable을 쓰지 않는다. 큐 배출이 Firestore 클라이언트 transaction(`TodoRepositoryClientLifecycle.restoreFields`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:175`)으로 상태 필드를 쓰고, Rules 복원 전이가 그것을 검사한다. 그래서 서버만 고치면 사용자에게 보이는 동작은 바뀌지 않는다. 고치려면 클라이언트 transaction(anchor 문서 읽기 + window 재계산), Rules 복원 전이, 낙관적 factory(형식 모델 coverage 파일)를 함께 바꿔야 하고 Rules는 에뮬레이터로 확인해야 한다. 이 레인에서는 하지 않았다.
 - **출처**: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)", `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`(`restore`), `functions/src/todo-lifecycle.js:64`(`restoreTodo`).
 - **TLA 모델**: no(두 상태가 없다).
 - **Node 테스트**: no(복원 window를 고정한 테스트를 찾지 못했다).
@@ -982,7 +984,7 @@
 - **결정**: 2. 사용자가 고른 주의 미리보기 window를 pinned window로 만든다. 그 window가 과거면 Q-01(SR-074)을 적용한다.
 - **기각**: 1(지금처럼 거부하고 알림), 3(배출하는 날의 이번 주·다음 주로 다시 계산).
 - **적용 규칙**: SR-073, SR-074.
-- **코드**: 미반영. `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:149`, `functions/src/custom-todos.js:44`.
+- **코드**: 반영(SR-073 week 경로, `functions/test/custom-todos.test.js`, `parentodo-ios/ParentodoTests/CustomTodoWeekDrainTests.swift`, `parentodo-ios/ParentodoTests/CustomTodoPinnedWeekRequestTests.swift`). 그날로 다시 고정하는 day 선택의 과거 거부는 SR-074와 함께 남는다.
 
 ### Q-09 늦게 배출되어 과거가 된 이동은 거부하고, 이유를 정확히 알린다
 
