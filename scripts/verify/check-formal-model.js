@@ -91,6 +91,12 @@ const run = (root, rel, args, env) => {
   return { status: r.status, output: (r.stdout || "") + (r.stderr || "") };
 };
 const tail = (text, n) => text.trimEnd().split("\n").slice(-n).join("\n");
+// A TLC log from its first error line (a SANY parse error names its line and column there), else its last lines.
+function excerpt(text) {
+  const lines = text.trimEnd().split("\n");
+  const at = lines.findIndex((l) => /\*\*\*Parse Error\*\*\*|^\*\*\* Errors?:|^Error:|Exception|OutOfMemoryError/.test(l));
+  return at < 0 ? tail(text, 15) : lines.slice(at, at + 25).join("\n");
+}
 
 function checkTraces(mode, root, env = process.env) {
   const files = changedFiles(mode, root);
@@ -161,9 +167,9 @@ function checkModel(root, env = process.env, outDir) {
     const logs = ["core", "selection"].map((p) => path.join(out, p, "tlc.log")).filter((f) => fs.existsSync(f));
     return {
       problems: [
-        logs.map((f) => `${path.relative(out, f)}:\n${tail(fs.readFileSync(f, "utf8"), 15)}`).join("\n") || tail(output, 30),
+        logs.map((f) => `${path.relative(out, f)}:\n${excerpt(fs.readFileSync(f, "utf8"))}`).join("\n") || tail(output, 30),
         line,
-        `FORMAL_MODEL: TLC did not finish (not an invariant violation), so nothing was verified (logs ${out}/core/tlc.log and ${out}/selection/tlc.log) at ${CHECK}:1. Fix: read the log tail above. The jar is the pinned one (checked before TLC ran). "Could not find or load main class tlc2.TLC" or another JVM error means a broken Java: run make setup FULL_GATE=1, which checks the Java that check.sh uses (JAVA if set, else java on PATH). A parse or evaluation error names a file and line: fix that line in the model. If you did not change the model, restore it with git checkout dev/build -- ${SKILL}. "OutOfMemoryError" or a killed JVM means too little free memory: close other apps and run bash ${CHECK} again.`,
+        `FORMAL_MODEL: TLC did not finish (not an invariant violation), so nothing was verified (logs ${out}/core/tlc.log and ${out}/selection/tlc.log) at ${CHECK}:1. Fix: read the log lines above. The jar is the pinned one (checked before TLC ran). "Could not find or load main class tlc2.TLC" or another JVM error means a broken Java: run make setup FULL_GATE=1, which checks the Java that check.sh uses (JAVA if set, else java on PATH). A parse or evaluation error names a file and line: fix that line in the model. If you did not change the model, restore it with git checkout dev/build -- ${SKILL}. "OutOfMemoryError" or a killed JVM means too little free memory: close other apps and run bash ${CHECK} again.`,
       ],
     };
   }
