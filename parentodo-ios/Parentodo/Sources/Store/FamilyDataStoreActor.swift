@@ -234,6 +234,11 @@ extension FamilyDataStore {
             return switch operation.lastErrorCode {
             case .stale:
                 ("store.todo.error.stale", "The Todo was not saved because the family data changed.")
+            case .scheduleInPast:
+                (
+                    "store.todo.error.schedule_in_past",
+                    "The Todo was not moved because its new dates are already in the past."
+                )
             case .invalidRequest, .schema:
                 ("store.todo.error.invalid_request", "The Todo could not be saved.")
             case .permissionDenied:
