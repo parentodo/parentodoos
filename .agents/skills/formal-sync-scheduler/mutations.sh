@@ -47,9 +47,9 @@ find_toolchain
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 
-# Every invariant and property of every decided cfg needs a mutant.
+# Every invariant and property of every decided and liveness cfg needs a mutant.
 missing=()
-for cfg in "${SCRIPT_DIR}"/*-decided.cfg; do
+for cfg in "${SCRIPT_DIR}"/*-decided.cfg "${SCRIPT_DIR}"/*-live.cfg; do
   [[ "$(basename "$cfg")" == TwoParents-decided.cfg ]] && continue
   while read -r _ name; do
     found=0
@@ -79,7 +79,8 @@ for ((i = 0; i < n; i++)); do
   keep_only "${copy}/${CFG[i]}" "$one_cfg" "${INV[i]}"
   run_tlc "${copy}/SyncScheduler.tla" "$one_cfg" "${OUT_DIR}/$((i + 1))-${INV[i]}"
   caught=no
-  [[ "$TLC_VIOLATED" == "${INV[i]}" ]] && caught=yes
+  # The run checks one name only, so a liveness counterexample ("temporal") is that property's.
+  [[ "$TLC_VIOLATED" == "${INV[i]}" || "$TLC_VIOLATED" == temporal ]] && caught=yes
   [[ $caught == yes ]] || failures=$((failures + 1))
   echo "| $((i + 1)) | ${INV[i]} | ${CFG[i]} | ${WHY[i]} | ${TLC_VIOLATED:-nothing} | ${caught} |" >> "$SUMMARY"
   echo "mutant $((i + 1))/${n}: ${INV[i]} on ${CFG[i]} -> stopped on ${TLC_VIOLATED:-nothing} (${TLC_SECS} s), caught ${caught}"
