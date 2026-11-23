@@ -105,7 +105,7 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.operationUnavailable
         }
 
-        let guidePayload = try guideCreatePayload(guide: guide, memberId: memberId, anchorDate: anchorDate)
+        let guidePayload = try Self.guideCreatePayload(guide: guide, memberId: memberId, anchorDate: anchorDate)
         let operation = TodoMutationOperation.guideCreate(
             familyId: familyId,
             actorUID: actorUID,
@@ -257,7 +257,12 @@ extension TodoRepository {
         let operationRef = familyRef.collection("operations").document(operation.id)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             db.runTransaction(
-                Self.makeGuideOperationTransactionBlock(operationRef: operationRef, familyRef: familyRef),
+                // The drain-time today (SR-029) arrives with fix/decided-uncovered; until then no item is filtered.
+                Self.makeGuideOperationTransactionBlock(
+                    operationRef: operationRef,
+                    familyRef: familyRef,
+                    today: GuideCreatePlan.earliestCivilDate
+                ),
                 completion: { _, error in
                     if let error {
                         continuation.resume(throwing: error)
