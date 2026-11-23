@@ -19,6 +19,9 @@ const UNGUARDED_AT_MISTAKE = {
   "scripts/dev/local-dev.sh": "local-dev-c353ebbb.sh.fixture",
   "scripts/release/figma-compare.sh": "figma-compare-c353ebbb.sh.fixture",
 };
+// Round-2 review, finding 4: open-simulator-gui.sh took any UDID and opened (so booted) it, and its -CurrentDeviceUDID was not
+// a pick the check knew. The fixture is the file as commit c031f007 had it.
+const UNGUARDED_AT_C031F007 = { "scripts/build/open-simulator-gui.sh": "open-simulator-gui-c031f007.sh.fixture" };
 
 function sandbox(t, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "simulator-guard-"));
@@ -40,6 +43,15 @@ test("each entry point the review named fails the check as commit c353ebbb had i
   }
 });
 
+test("open-simulator-gui.sh as commit c031f007 had it fails the check at its -CurrentDeviceUDID line", (t) => {
+  const dir = sandbox(t, Object.fromEntries(Object.entries(UNGUARDED_AT_C031F007).map(([rel, name]) => [rel, fs.readFileSync(path.join(FIXTURES, name), "utf8")])));
+  const findings = check(dir);
+  assert.equal(findings.length, 1, findings.join("\n"));
+  assert.match(findings[0], /^SIMULATOR-GUARD: scripts\/build\/open-simulator-gui\.sh picks a simulator without the M4 guard, .* at scripts\/build\/open-simulator-gui\.sh:\d+\. Fix: /);
+  const line = Number(/open-simulator-gui\.sh:(\d+)\./.exec(findings[0])[1]);
+  assert.match(fs.readFileSync(path.join(FIXTURES, UNGUARDED_AT_C031F007["scripts/build/open-simulator-gui.sh"]), "utf8").split("\n")[line - 1], /-CurrentDeviceUDID/);
+});
+
 test("today's tree passes, through the checks.d runner as the hooks call it", () => {
   const result = spawnSync("bash", [path.join(REPO, "scripts/verify/checks.d/75-simulator-guard.sh"), "--all"], { cwd: REPO, encoding: "utf8", env: { ...process.env, PARENTODO_CHECK_ROOT: REPO } });
   assert.equal(result.status, 0, result.stderr);
@@ -50,6 +62,9 @@ test("a picker counts in shell and node; advice in quotes, comments and generic 
   assert.ok(scan("a.sh", 'xcodebuild test -destination "platform=iOS Simulator,name=iPhone 16"\n').pick);
   assert.ok(scan("a.js", 'spawnSync("xcrun", ["simctl", "install", udid, app]);\n').pick);
   assert.ok(scan("a.py", 'subprocess.run(["xcodebuild", "-destination", dest])\n').pick);
+  assert.ok(scan("a.sh", 'xcrun simctl bootstatus "$udid" -b\n').pick);
+  assert.ok(scan("a.sh", 'open -a Simulator --args -CurrentDeviceUDID "$udid"\n').pick);
+  assert.ok(scan("a.js", 'spawnSync("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", udid]);\n').pick);
   assert.equal(scan("a.sh", 'echo "boot one: xcrun simctl boot <udid>"\n').pick, 0);
   assert.equal(scan("a.sh", "# xcrun simctl boot X\n").pick, 0);
   assert.equal(scan("a.sh", "xcodebuild build -destination 'generic/platform=iOS Simulator'\n").pick, 0);
