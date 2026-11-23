@@ -218,6 +218,13 @@ file: AnchorReplay.tla
 from:         /\ IF conflict THEN Refuse(step, "guide_anchor_conflict")
 to:         /\ IF conflict THEN Refuse(step, IF mode = "relative" THEN "past_window" ELSE "guide_anchor_conflict")
 
+invariant: RefusalOnlyWhenPastOrConflict
+cfg: shift.cfg
+why: VIEW proof, mirror of the previous mutant: only the pinned-mode conflict refusal says past_window, so one of the two always enters a seen state, whatever order TLC tries the modes in
+file: AnchorReplay.tla
+from:         /\ IF conflict THEN Refuse(step, "guide_anchor_conflict")
+to:         /\ IF conflict THEN Refuse(step, IF mode = "pinned" THEN "past_window" ELSE "guide_anchor_conflict")
+
 invariant: OnGridWritesEarned
 cfg: shift.cfg
 why: every accepted relative shift sets onGrid, the stored path too
