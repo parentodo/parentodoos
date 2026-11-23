@@ -84,7 +84,7 @@ extension FamilyDataStore {
         authoritativeTodos: [Todo],
         operations: [TodoMutationOperation]
     ) -> [Todo] {
-        let now = Date()
+        let now = clock()
         let projections = guideOperationProjections(
             from: operations,
             actorUID: currentUserId,
@@ -273,10 +273,11 @@ extension FamilyDataStore {
             }
             .compactMap { operation in
                 guard let payload = operation.guideCreatePayload else { return nil }
+                // SR-029: the send leaves out items that ended before it, so they are not shown.
                 return GuideOperationProjection(
                     operationID: operation.id,
                     subscriptionID: payload.subscriptionId,
-                    todos: payload.todos
+                    todos: GuideCreationItems.unended(payload.todoCreates, today: now.isoDateString).map(\.todo)
                 )
             }
     }
