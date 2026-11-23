@@ -88,6 +88,36 @@ report_list_problems() {
     }' "$1"
 }
 
+# A lane report's status: a line that reads DONE-VERIFIED and nothing else, apart from Markdown marks and a "Status:"
+# label ("상태:" too). A line that only contains the word ("Status: NOT DONE-VERIFIED — not pushed", "DONE-VERIFIED: no", a table
+# cell, prose) is not that line. Every "Status:" line is the lane's status, so one that says anything else refuses the
+# report even when a DONE-VERIFIED line is elsewhere. Prints "<line>: <text>" of the refusing line, or "1: " if none.
+lane_status_problem() {
+  LC_ALL=C awk '
+    function bare(s) { sub(/\r$/, "", s); gsub(/[*_`]/, "", s); sub(/^[ \t>#-]*/, "", s); sub(/[ \t.]+$/, "", s); return s }
+    {
+      v = bare($0)
+      if (tolower(v) ~ /^(status|상태)[ \t]*:/) {
+        sub(/^[^:]*:[ \t]*/, "", v)
+        if (v != "DONE-VERIFIED" && !bad) bad = NR ": " $0
+      }
+      if (v == "DONE-VERIFIED") ok = 1
+    }
+    END { if (bad) print bad; else if (!ok) print "1: " }' "$1"
+}
+
+lane_status_rule() {
+  local lane="$1" hit
+  hit="$(lane_status_problem "$lane")"
+  [ -n "$hit" ] || return 0
+  if [ -n "${hit#*: }" ]; then
+    RULE_REASON="LANE-STATUS: the lane report's status is not DONE-VERIFIED (${hit#*: }) at $lane:${hit%%:*}. Fix: finish the lane until every test passes and write the line \"Status: DONE-VERIFIED\" with nothing else on it; until then the lane is not done and cannot be approved."
+  else
+    RULE_REASON="LANE-STATUS: the lane report has no status line that reads DONE-VERIFIED at $lane:1. Fix: when every test passed, write the line \"Status: DONE-VERIFIED\" with nothing else on it (a word inside a sentence, a table cell or \"NOT DONE-VERIFIED\" does not count)."
+  fi
+  return 1
+}
+
 # report_rule <report> <head sha> <verdict> [<reviewer id>]
 report_rule() {
   local report="$1" head_sha="$2" verdict="$3" reviewer="${4:-}" hit problems
@@ -103,6 +133,10 @@ report_rule() {
   hit="$(grep -naiE '\(filled\)|<(verdict|APPROVE ?\| ?REQUEST_CHANGES)>|^[ #*>_-]*(verdict|recommendation|판정)[ *_]*:[ *_]*(TBD|TODO|\?+|\.\.\.)?[ *_]*$' "$report" | head -n 1 || true)"
   if [ -n "$hit" ]; then
     RULE_REASON="REPORT-PLACEHOLDER: the verdict in the report is a template placeholder, not a decision, at $report:${hit%%:*}. Fix: the reviewer replaces that line with the real verdict."
+    return 1
+  fi
+  if [ -n "$reviewer" ] && ! grep -qaiE '^[ #*>_-]*(verdict|recommendation|판정)[ *_]*:[ *_]*APPROVED?([^A-Za-z_]|$)' "$report"; then
+    RULE_REASON="REPORT-VERDICT: the report has no verdict line that approves, so the receipt says APPROVE but the reviewer did not, at $report:1. Fix: the reviewer writes the decision on a line of its own, as \"Verdict: APPROVE\" (or records the verdict REQUEST_CHANGES); \"approve\" inside a sentence or after another verdict does not count."
     return 1
   fi
   problems="$(report_list_problems "$report")"
