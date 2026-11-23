@@ -32,13 +32,14 @@ struct CalendarOracleWireTests {
         defer { restore() }
         // Both device-zone readers the sheet uses must see the simulated zone, or a row moves by a day for the
         // harness's sake (NSTimeZone.default alone moves Calendar(identifier:) but not the system zone that
-        // isoDateString reads). Probe: the app's civil date of a fixed instant equals that date in the zone.
-        let probe = Date(timeIntervalSince1970: 43_200)
+        // isoDateString reads). Probe: 00:30 and 23:30 on 2027-06-15 in the zone both read as 2027-06-15, which
+        // fails for any process zone 30 minutes or more away from it.
         var explicit = Calendar(identifier: .gregorian)
         explicit.timeZone = zone
-        let parts = explicit.dateComponents([.year, .month, .day], from: probe)
-        let expected = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-        #expect(probe.isoDateString == expected, "the simulated device zone \(zoneName) did not reach isoDateString")
+        for (hour, minute) in [(0, 30), (23, 30)] {
+            let probe = try #require(explicit.date(from: DateComponents(year: 2027, month: 6, day: 15, hour: hour, minute: minute)))
+            #expect(probe.isoDateString == "2027-06-15", "the simulated device zone \(zoneName) did not reach isoDateString")
+        }
         #expect(ScheduleResolver.gregorianCalendar.timeZone.identifier == zone.identifier)
         let rows = try CalendarOracle.json("wire-expect.json")["custom"] as? [[String: String]] ?? []
         #expect(rows.count == 1_026)
