@@ -4,11 +4,14 @@
   python3 -I scripts/tools/calendar-oracle/calendar-oracle.py            write the fixtures
   python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --check    regenerate to a temp dir and compare
   python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --rows OP CHUNK   print one chunk's expected rows
+                                                     (OP may be TICK: --rows TICK O2|m1|28)
   python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --table SPEC.json [OUT.json]   anchored table for TLA+
 
 Exit codes: 0 same / written; 1 the fixtures differ from the rules (each differing chunk is
-named) or a self-check failed (nothing is written); 2 usage error, or the tz database release
-differs from the one the fixtures were built with.
+named) or a self-check failed (nothing is written); 2 usage error, or this host's tz database
+gives the O7 zones other offsets or transitions over the guard range than the fixtures were built
+with (the zone and the first differing instant are named). The tz release name itself is recorded
+but not compared: machines with different releases check alike when the zones the rows use agree.
 
 Before writing, the generator refuses unless: the integer days_from_civil/civil_from_days
 cross-check passes over 1600-01-01..2400-12-31; the 28-year periodicity self-check passes for
@@ -26,6 +29,7 @@ import sys
 import tempfile
 import time
 import zoneinfo
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -71,16 +75,104 @@ def tz_release():
     return "unknown"
 
 
+# ---------------------------------------------------------------- tz guard
+# O7 (and the zone goldens, whose zones are O7's) are the only rows that read the tz database, and
+# only at instants inside 2026-2030 (ops._transitions scans that span). So what the fixtures depend
+# on is each zone's UTC offset over that span: the offset at its start and every transition in it.
+TZ_ZONES = tuple(ops.O7_ZONES)
+TZ_YEARS = (2026, 2030)
+TZ_RANGE = "%d-01-01T00:00:00Z..%d-01-01T00:00:00Z" % (TZ_YEARS[0], TZ_YEARS[1] + 1)
+
+
+def iso_instant(epoch):
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _fmt_offset(seconds):
+    sign = "-" if seconds < 0 else "+"
+    h, rest = divmod(abs(seconds), 3600)
+    m, s = divmod(rest, 60)
+    return "%s%02d:%02d%s" % (sign, h, m, ":%02d" % s if s else "")
+
+
+def zone_offsets(zone):
+    """(offset in seconds at the range start, [(transition epoch, offset after)]) on this host."""
+    z = zoneinfo.ZoneInfo(zone)
+    off = lambda t: int(datetime.fromtimestamp(t, tz=z).utcoffset().total_seconds())  # noqa: E731
+    start = int(datetime(TZ_YEARS[0], 1, 1, tzinfo=timezone.utc).timestamp())
+    return off(start), [(t, off(t)) for t in ops._transitions(zone, *TZ_YEARS)]
+
+
+def _zone_lines(zone):
+    start_offset, transitions = zone_offsets(zone)
+    lines, before = ["start %s" % _fmt_offset(start_offset)], start_offset
+    for t, after in transitions:
+        lines.append("%s %s>%s" % (iso_instant(t), _fmt_offset(before), _fmt_offset(after)))
+        before = after
+    return lines
+
+
+def tz_table(zones=TZ_ZONES):
+    return {"range": TZ_RANGE, "zones": {z: _zone_lines(z) for z in zones}}
+
+
+def tz_guard(committed_header):
+    """None when this host's tz database gives the fixtures' zones the recorded offsets over the
+    guard range; otherwise the message that blocks --check."""
+    want = committed_header.get("tz_offsets")
+    release = "this host's tz database %s (fixtures built with %s)" % (tz_release(), committed_header.get("tzdata"))
+    if not want or "zones" not in want:
+        return "%s: the fixtures record no tz_offsets table; regenerate them with this generator" % release
+    if want.get("range") != TZ_RANGE:
+        return "%s: the fixtures' tz_offsets range %s is not this generator's %s" % (release, want.get("range"), TZ_RANGE)
+    for zone, lines in sorted(want["zones"].items()):
+        try:
+            have = _zone_lines(zone)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError) as e:
+            return "%s has no usable zone %s (%s), which the O7 rows use" % (release, zone, type(e).__name__)
+        if have != lines:
+            i = next((k for k, (a, b) in enumerate(zip(lines, have)) if a != b), min(len(lines), len(have)))
+            exp = lines[i] if i < len(lines) else "(no more transitions)"
+            got = have[i] if i < len(have) else "(no more transitions)"
+            return ("%s: %s differs over %s, first at entry %d: fixtures \"%s\", this host \"%s\". The O7 rows depend"
+                    " on these offsets; fix this host's tz database, or regenerate the fixtures on purpose"
+                    % (release, zone, TZ_RANGE, i, exp, got))
+    return None
+
+
 def sha256_file(path):
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
 
 
 def header(rules_list):
-    return {"generator": GENERATOR, "python": platform.python_version(), "tzdata": tz_release(),
+    return {"generator": GENERATOR, "python": platform.python_version(), "tzdata": tz_release(), "tz_offsets": tz_table(),
             "schedule_shift_rules_sha256": sha256_file(os.path.join(ROOT, DOC_REL)),
             "bundle_rules_sha256": hashlib.sha256(json.dumps(rules_list, sort_keys=True).encode()).hexdigest(),
             "cr_ids": CR_IDS}
+
+
+# ---------------------------------------------------------------- TICK digests (tier A)
+# The decade chunks are too large for a pre-commit tier. TICK digests cover the same rows of O1-O3 for
+# the TICK days only (design section 5: 2027-01-01..2028-12-31 plus January-March of 1900, 2000 and
+# 2100) and, for O2/O3, only the lengths in LENGTHS_TICK. Key: TICK|<chunk key without its decade>,
+# rows in input order; a refused row keeps its O10 prefix (TICK|O10|O2|m1|28).
+TICK_DAYS = frozenset(s for s in ops.FULL if "2027-01-01" <= s <= "2028-12-31"
+                      or (s[:4] in ("1900", "2000", "2100") and s[5:7] in ("01", "02", "03")))
+LENGTHS_TICK = (0, 1, 27, 28, 29, 30)
+
+
+def _tick_key(chunk_key):
+    return "TICK|" + chunk_key.rsplit("|", 1)[0]
+
+
+def tick_digests(name, args, chunks):
+    if name not in ("o1", "o2", "o3") or (name != "o1" and args[1] not in LENGTHS_TICK):
+        return {}
+    rows = {}
+    for key, chunk_rows in chunks.items():   # decade chunks come in date order
+        rows.setdefault(_tick_key(key), []).extend(r for r in chunk_rows if r[:10] in TICK_DAYS)
+    return {k: ops.digest(v) for k, v in rows.items() if v}
 
 
 # ---------------------------------------------------------------- tasks
@@ -96,7 +188,9 @@ def task_list(rules_list):
 def run_task(task):
     name, args = task
     chunks, problems = getattr(ops, "task_" + name)(*args)
-    return {k: ops.digest(v) for k, v in chunks.items()}, problems, sum(len(v) for v in chunks.values())
+    digests = {k: ops.digest(v) for k, v in chunks.items()}
+    digests.update(tick_digests(name, args, chunks))
+    return digests, problems, sum(len(v) for v in chunks.values())
 
 
 def compute(rules_list, log):
@@ -164,7 +258,10 @@ def build(rules_list, log):
         "digests.json": {"header": h, "row_formats": ROW_FORMATS,
                          "deltas": {"all": [ops.label(d) for d in ops.DELTA_ALL], "window": [ops.label(d) for d in ops.DELTA_WIN]},
                          "lengths": list(ops.LENGTHS),
-                         "chunks": pick("O1|", "O2|", "O3|", "O6|", "O10|O1|", "O10|O2|", "O10|O3|")},
+                         "tick": {"days": "2027-01-01..2028-12-31, 1900-01-01..1900-03-31, 2000-01-01..2000-03-31,"
+                                          " 2100-01-01..2100-03-31 (%d days)" % len(TICK_DAYS),
+                                  "lengths": list(LENGTHS_TICK)},
+                         "chunks": pick("O1|", "O2|", "O3|", "O6|", "O10|O1|", "O10|O2|", "O10|O3|", "TICK|")},
         "anchored.json": {"header": h, "rules": rules_list, "offsets": [ops.label(d) for d in ops.O8_OFFSETS],
                           "anchors": [ops.CORE_CYCLE[0], ops.CORE_CYCLE[-1]],
                           "chunks": pick("O8|", "O10|O8|")},
@@ -191,6 +288,7 @@ def write_files(files, out_dir):
 def _comparable(obj):
     o = json.loads(json.dumps(obj))
     o.get("header", {}).pop("python", None)
+    o.get("header", {}).pop("tzdata", None)   # the release name; tz_offsets carries what the rows depend on
     return o
 
 
@@ -231,9 +329,8 @@ def load_dir(d):
 
 
 # ---------------------------------------------------------------- --rows
-def rows_for(op, chunk, rules_list):
-    key = "%s|%s" % (op, chunk)
-    inner = chunk if op == "O10" else key
+def _task_chunks(inner, rules_list):
+    """The chunks of the task that owns chunk key `inner` (O1, O2, O3, O6, O8, O9; no O10 prefix)."""
     parts = inner.split("|")
     kind = parts[0]
     by_label = lambda ds, lab: next(d for d in ds if ops.label(d) == lab)  # noqa: E731
@@ -251,8 +348,18 @@ def rows_for(op, chunk, rules_list):
         pi = ["%s+%s" % (ops.label(a), ops.label(b)) for a, b in ops.O9_PAIRS].index(parts[2])
         chunks, _p = ops.task_o9(i, rules_list[i], pi)
     else:
-        raise KeyError(op)
-    return key, chunks.get(key, [])
+        raise KeyError(inner)
+    return chunks
+
+
+def rows_for(op, chunk, rules_list):
+    key = "%s|%s" % (op, chunk)
+    if op == "TICK":
+        inner = chunk[4:] if chunk.startswith("O10|") else chunk
+        chunks = _task_chunks(inner + "|1900s", rules_list)
+        return key, [r for k, rows in chunks.items() if _tick_key(k) == key for r in rows if r[:10] in TICK_DAYS]
+    inner = chunk if op == "O10" else key
+    return key, _task_chunks(inner, rules_list).get(key, [])
 
 
 def main(argv):
@@ -286,9 +393,9 @@ def main(argv):
         return 0
     if args == ["--check"]:
         committed = load_dir(out_dir)
-        tz = (committed.get("digests.json") or {}).get("header", {}).get("tzdata")
-        if tz and tz != tz_release():
-            log("tz database %s differs from the fixtures' %s: blocked, not checked" % (tz_release(), tz))
+        blocked = tz_guard((committed.get("small.json") or {}).get("header", {}))
+        if blocked:
+            log("TZ: %s: blocked, not checked" % blocked)
             return 2
         files, problems = build(rules_list, log)
         if problems:
