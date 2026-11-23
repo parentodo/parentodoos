@@ -193,6 +193,14 @@ extension ErrorText {
         )
     }
 
+    static var lifecycleScheduleInPast: String {
+        String(
+            localized: "todo.lifecycle_api.error.schedule_in_past",
+            defaultValue: "The Todo was not moved because its new dates are already in the past.",
+            table: "Todos"
+        )
+    }
+
     static func lifecycleSchema(_ message: String) -> String {
         String(
             localized: "todo.lifecycle_api.error.schema",
