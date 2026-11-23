@@ -95,95 +95,127 @@ report_list_problems() {
     }' "$1"
 }
 
-# Shared by the line rules below: a report line without its CR and a leading BOM. A fenced block (``` or ~~~) is quoted
-# text, such as a sample line or an example, so read_line skips it: it can neither accept a report nor refuse one. A
-# line indented by four spaces or a tab that is not a list item may be a code block or a list continuation, so it sets
-# quoted: it cannot accept a report, but a line there that says something else still refuses it.
+# Shared by the line rules below: a report line without its CR and a leading BOM, and the label grammar. A fenced
+# block (``` or ~~~) and a line indented by four spaces or a tab that is not a list item set quoted: such a line may be
+# a sample, a code block or a list continuation, so it cannot accept a report, but a line there that says something
+# else still refuses it. A fence that is never closed refuses the report at the line that opened it, because it would
+# hide every line after it. A label may follow up to three words ("Final status:", "Round 2 status:") and a note in
+# parentheses, and ends with ":", "—", "–", "|" or " - ".
 REPORT_LINE_AWK='
+  BEGIN {
+    WORD = "[a-z0-9][a-z0-9-]*"
+    SEP = "[ \t]*(\\([^)]*\\))?[ \t]*(:|—|–|\\||[ \t]-[ \t])"
+    LEAD = "^((" WORD "|레인|최종|현재|전체)[ \t]+){0,3}"
+    STATUS_LEAD = LEAD "([a-z0-9]+-)?(status|상태)"
+    VERDICT_LABEL = LEAD "(verdict|판정)" SEP
+    DECISION_LABEL = LEAD "(verdict|decision|recommendation|판정|결정)([ \t]+" WORD "){0,2}" SEP
+  }
   function read_line() {
     line = $0; sub(/\r$/, "", line); if (NR == 1) sub(/^\357\273\277/, "", line)
-    if (line ~ /^[ \t]*(```|~~~)/) { fence = !fence; return 0 }
-    if (fence) return 0
-    quoted = line ~ /^(    |\t)/ && line !~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/
+    if (line ~ /^[ \t]*(```|~~~)/) { if (!fence) fence_at = NR ": " line; fence = !fence; return 0 }
+    quoted = fence || (line ~ /^(    |\t)/ && line !~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/)
     return 1
   }
   function bare(s) { gsub(/[*_`]/, "", s); sub(/^[ \t>#|+-]*/, "", s); sub(/^[0-9]+[.)][ \t]*/, "", s); return s }
 '
 
-# A lane report's status line: a status label, then DONE-VERIFIED, apart from Markdown marks, list numbering and table
-# bars. The label is "Status" or "상태", optionally after "Lane"/"레인" and before a note in parentheses, followed by
-# ":", "—", "–" or "|". After the word a labelled line may go on with ". " and one plain note: "Head <sha>", "헤드 <sha>",
-# "Executed N tests" or a date (YYYY-MM-DD), as in "Status: DONE-VERIFIED. Head 522cd415.". Any other note is refused,
-# because a free note can say the opposite of the word in any language. The word has to be
-# written whole (marks inside it do not count). A report appends a round at a time, so the last labelled line outside a
-# fence is the lane's status and earlier ones are history. An indented labelled line never accepts but still refuses
-# when nothing comes after it. Only a report with no labelled line at all may be accepted by a bare DONE-VERIFIED line
-# ("## DONE-VERIFIED", "**DONE-VERIFIED**"). Prints "<line>: <text>" of the refusing line, or "1: " if none; fails when
-# the file cannot be read.
+# A lane report's status. A status line is a status label (see REPORT_LINE_AWK: "Status", "상태", "Lane status",
+# "Final status", "Status (lane)" and so on), or "Status" directly followed by NOT, then the value. It reads done when
+# the value is DONE-VERIFIED, apart from Markdown marks, list numbering and table bars, optionally followed by ". " and
+# one plain note: "Head <sha>", "헤드 <sha>", "Executed N tests" or a date (YYYY-MM-DD). Any other note is refused,
+# because a free note can say the opposite of the word in any language. The word has to be written whole.
+# The status that counts is the last round: the section under the last "# Round N" or "## Round N" heading outside a
+# fence, or the whole report when it has no such heading. Every status line in that section must read done, and one
+# that is not quoted must; a bare DONE-VERIFIED line ("## DONE-VERIFIED") counts only in a section with no status line.
+# Earlier rounds are history. Above the first round heading (the report's top summary) a status line whose value does
+# not start with DONE-VERIFIED refuses, so a top "Status: BLOCKED" cannot be outvoted by an appended round. Prints
+# "<kind> <line>: <text>" for the refusal (kind: fence, top, line, missing; missing has no text); prints nothing when
+# the report is done; fails when the file cannot be read.
 lane_status_problem() {
   LC_ALL=C awk "$REPORT_LINE_AWK"'
     function plain_note(v) {
       return v ~ /^DONE-VERIFIED\. ((Head|헤드) [0-9a-f]{7,40}|Executed [1-9][0-9]* tests?|[0-9]{4}-[0-9]{2}-[0-9]{2})$/
     }
+    function open_section(at) { section_at = at; section_bad = ""; section_ok = 0; section_labelled = 0; section_bare = 0 }
+    BEGIN { open_section(1) }
     {
       if (!read_line()) next
-      v = bare(line); sub(/[ \t.|]+$/, "", v); labelled = 0
-      if (match(tolower(v), /^((lane|레인)[ \t]+)?(status|상태)[ \t]*(\([^)]*\))?[ \t]*(:|—|–|\|)/)) {
-        labelled = 1; v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v)
-      }
-      good = index(line, "DONE-VERIFIED") > 0 && (v == "DONE-VERIFIED" || (labelled && plain_note(v)))
-      if (labelled && !quoted) { seen = 1; status = good ? "" : NR ": " line }
-      else if (labelled && !good) { seen = 1; status = NR ": " line }
-      else if (!labelled && good && !quoted) bare_ok = 1
+      if (!quoted && line ~ /^#{1,2}[ \t]+[Rr][Oo][Uu][Nn][Dd][ \t]+[0-9]+([^0-9A-Za-z]|$)/) { rounds++; open_section(NR); next }
+      v = bare(line); sub(/[ \t.|]+$/, "", v); low = tolower(v); labelled = 0
+      if (match(low, STATUS_LEAD SEP)) { labelled = 1; v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v) }
+      else if (low ~ (STATUS_LEAD "[ \t]+not([^a-z]|$)")) { labelled = 1; match(low, STATUS_LEAD "[ \t]+"); v = substr(v, RLENGTH + 1) }
+      word = index(line, "DONE-VERIFIED") > 0
+      good = word && (v == "DONE-VERIFIED" || (labelled && plain_note(v)))
+      if (labelled) {
+        section_labelled = 1
+        if (!good) { if (section_bad == "") section_bad = NR ": " line }
+        else if (!quoted) section_ok = 1
+        if (!rounds && top_bad == "" && !(word && v ~ /^DONE-VERIFIED([^A-Za-z0-9-]|$)/)) top_bad = NR ": " line
+      } else if (good && !quoted) section_bare = 1
     }
-    END { if (seen) { if (status != "") print status } else if (!bare_ok) print "1: " }' "$1"
+    END {
+      if (fence) print "fence " fence_at
+      else if (rounds && top_bad != "") print "top " top_bad
+      else if (section_bad != "") print "line " section_bad
+      else if (!section_ok && (section_labelled || !section_bare)) print "missing " section_at ": "
+    }' "$1"
 }
 
 lane_status_rule() {
-  local lane="$1" hit
+  local lane="$1" hit kind at text
   if ! hit="$(lane_status_problem "$lane" 2>/dev/null)"; then
     RULE_REASON="LANE-STATUS: cannot read the lane report $lane, so nothing shows the lane is DONE-VERIFIED, at $lane:1. Fix: make the file readable (or point the receipt at the right file) and run the command again."
     return 1
   fi
   [ -n "$hit" ] || return 0
-  if [ -n "${hit#*: }" ]; then
-    RULE_REASON="LANE-STATUS: the lane report's last status line is not DONE-VERIFIED (${hit#*: }) at $lane:${hit%%:*}. Fix: finish the lane until every test passes and write the line \"Status: DONE-VERIFIED\" below every other status line (only \"Head <sha>\", \"Executed N tests\" or a date may follow after \". \", as in \"Status: DONE-VERIFIED. Head <sha>.\"; put any other note on a line of its own); until then the lane is not done and cannot be approved. If that line is not the lane's status, reword it so it does not start with a status label."
-  else
-    RULE_REASON="LANE-STATUS: the lane report has no status line that reads DONE-VERIFIED at $lane:1. Fix: when every test passed, write the line \"Status: DONE-VERIFIED\" below every other status line (a word inside a sentence, a table cell, a code block or \"NOT DONE-VERIFIED\" does not count)."
-  fi
+  kind="${hit%% *}"; hit="${hit#* }"; at="${hit%%:*}"; text="${hit#*: }"
+  case "$kind" in
+    fence) RULE_REASON="LANE-STATUS: a code fence opened here is never closed ($text), so the lines after it cannot be read, at $lane:$at. Fix: close the fence with a matching line." ;;
+    top) RULE_REASON="LANE-STATUS: the status line above the first round heading is not DONE-VERIFIED ($text) at $lane:$at. The report has rounds, so an appended round cannot outvote its top status. Fix: when the last round is done, change that line to \"Status: DONE-VERIFIED\" or delete it; until then the lane is not done." ;;
+    line) RULE_REASON="LANE-STATUS: a status line in the lane report's last round is not DONE-VERIFIED ($text) at $lane:$at. Fix: finish the lane until every test passes; every status line under the last \"# Round N\" or \"## Round N\" heading (the whole report when it has none) must read \"Status: DONE-VERIFIED\" (only \"Head <sha>\", \"Executed N tests\" or a date may follow after \". \", as in \"Status: DONE-VERIFIED. Head <sha>.\"; put any other note on a line of its own). Status lines of earlier rounds stay under their own round headings. If that line is not the lane's status, reword it so it does not start with a status label." ;;
+    *) RULE_REASON="LANE-STATUS: the lane report has no status line that reads DONE-VERIFIED in its last round (the whole report when it has no round heading), at $lane:$at. Fix: when every test passed, write the line \"Status: DONE-VERIFIED\" under the last \"# Round N\" or \"## Round N\" heading (in the report itself when it has no round heading); a status in an earlier round, a word inside a sentence, a code block or \"NOT DONE-VERIFIED\" does not count." ;;
+  esac
   return 1
 }
 
-# A report's verdict: every line outside a fence labelled "Verdict", "Recommendation" or "판정" (after Markdown marks and
-# list numbering) must approve, and at least one must. Approving is APPROVE or APPROVED, upper case, alone or followed by
-# a note in parentheses or after " — ", " – " or " - ". Prints "<line>: <text>" of the first line that does not approve,
-# or "1: " if no line approves; fails when the file cannot be read.
+# A report's verdict: every line labelled as a verdict ("Verdict", "판정", with up to three words before it, as in
+# "Final verdict:" or "Verdict (round 1) —") or "Recommendation" must approve, and at least
+# one that is not quoted must. Approving is APPROVE or APPROVED, upper case, with nothing after it: a note can make the
+# word conditional ("APPROVE (once B1 is fixed)"). A line labelled as a decision or recommendation with words before it
+# refuses when it says REQUEST_CHANGES. Prints "<kind> <line>: <text>" (kind: fence, line, missing) or nothing; fails
+# when the file cannot be read.
 verdict_problem() {
   LC_ALL=C awk "$REPORT_LINE_AWK"'
     {
       if (!read_line()) next
-      v = bare(line)
-      if (!match(tolower(v), /^(verdict|recommendation|판정)[ \t]*:/)) next
-      v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v); sub(/[ \t.]+$/, "", v)
-      approving = v ~ /^APPROVED?$/ || v ~ /^APPROVED?([ \t]*\(|[ \t]+(—|–|-)[ \t])/
-      if (approving && !quoted) ok = 1
-      else if (!approving && !bad) bad = NR ": " line
+      v = bare(line); low = tolower(v)
+      if (match(low, VERDICT_LABEL) || match(low, "^recommendation" SEP)) {
+        v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v); sub(/[ \t.]+$/, "", v)
+        approving = v ~ /^APPROVED?$/
+        if (approving && !quoted) ok = 1
+        else if (!approving && !bad) bad = NR ": " line
+      } else if (match(low, DECISION_LABEL) && substr(low, RLENGTH + 1) ~ /request[ ]?changes/ && !bad) bad = NR ": " line
     }
-    END { if (bad) print bad; else if (!ok) print "1: " }' "$1"
+    END {
+      if (fence) print "fence " fence_at
+      else if (bad) print "line " bad
+      else if (!ok) print "missing 1: "
+    }' "$1"
 }
 
 verdict_rule() {
-  local report="$1" hit
+  local report="$1" hit kind at text
   if ! hit="$(verdict_problem "$report" 2>/dev/null)"; then
     RULE_REASON="REPORT-VERDICT: cannot read the report $report, at $report:1. Fix: make the file readable and run the command again."
     return 1
   fi
   [ -n "$hit" ] || return 0
-  if [ -n "${hit#*: }" ]; then
-    RULE_REASON="REPORT-VERDICT: the receipt says APPROVE but a verdict line in the report does not (${hit#*: }) at $report:${hit%%:*}. Fix: every \"Verdict:\", \"Recommendation:\" or \"판정:\" line has to read APPROVE (a note may follow in parentheses or after \" — \"); write advice for one finding without that label, or record the verdict REQUEST_CHANGES."
-  else
-    RULE_REASON="REPORT-VERDICT: the report has no verdict line that approves, so the receipt says APPROVE but the report did not, at $report:1. Fix: write the decision on a line of its own, as \"Verdict: APPROVE\" (or record the verdict REQUEST_CHANGES); \"approve\" inside a sentence or a code block does not count."
-  fi
+  kind="${hit%% *}"; hit="${hit#* }"; at="${hit%%:*}"; text="${hit#*: }"
+  case "$kind" in
+    fence) RULE_REASON="REPORT-VERDICT: a code fence opened here is never closed ($text), so the lines after it cannot be read, at $report:$at. Fix: close the fence with a matching line." ;;
+    line) RULE_REASON="REPORT-VERDICT: the receipt says APPROVE but a verdict line in the report does not ($text) at $report:$at. Fix: every verdict line (\"Verdict:\", \"Final verdict:\", \"Recommendation:\", \"판정:\" and the like) has to read exactly APPROVE, with no note after it; write advice for one finding without that label, or record the verdict REQUEST_CHANGES." ;;
+    *) RULE_REASON="REPORT-VERDICT: the report has no verdict line that approves, so the receipt says APPROVE but the report did not, at $report:1. Fix: write the decision on a line of its own, as \"Verdict: APPROVE\" (or record the verdict REQUEST_CHANGES); \"approve\" inside a sentence or a code block does not count." ;;
+  esac
   return 1
 }
 
