@@ -167,13 +167,31 @@ lane_status_problem() {
     }' "$1"
 }
 
+# The text above the first round heading is not read (see lane_status_problem), so a summary there that still says NOT
+# DONE or BLOCKED passes silently. Prints "<line>: <text>" for its first status line that does not read done, so the
+# person merging sees it; nothing for a report without round headings or with a done or no summary.
+lane_preamble_problem() {
+  local lane="$1" first hit
+  first="$(LC_ALL=C awk "$REPORT_LINE_AWK"'
+    { if (!read_line()) next
+      if (!quoted && line ~ /^#{1,2}[ \t]+[Rr][Oo][Uu][Nn][Dd][ \t]+[0-9]+([^0-9A-Za-z]|$)/) { print NR; exit } }' "$lane")" || return 0
+  [ -n "$first" ] && [ "$first" -gt 1 ] || return 0
+  hit="$(head -n "$((first - 1))" "$lane" | lane_status_problem /dev/stdin 2>/dev/null)" || return 0
+  case "$hit" in "line "*) printf '%s\n' "${hit#line }" ;; esac
+}
+
 lane_status_rule() {
   local lane="$1" hit kind at text
   if ! hit="$(lane_status_problem "$lane" 2>/dev/null)"; then
     RULE_REASON="LANE-STATUS: cannot read the lane report $lane, so nothing shows the lane is DONE-VERIFIED, at $lane:1. Fix: make the file readable (or point the receipt at the right file) and run the command again."
     return 1
   fi
-  [ -n "$hit" ] || return 0
+  if [ -z "$hit" ]; then
+    hit="$(lane_preamble_problem "$lane")"
+    [ -z "$hit" ] || printf 'review-receipt: warning: the summary above the first round heading is not done (%s) at %s:%s. Only the last round counts, so this report passes; check that the summary is history and not the lane'"'"'s current state.\n' \
+      "${hit#*: }" "$lane" "${hit%%:*}" >&2
+    return 0
+  fi
   kind="${hit%% *}"; hit="${hit#* }"; at="${hit%%:*}"; text="${hit#*: }"
   case "$kind" in
     fence) RULE_REASON="LANE-STATUS: a code fence opened here is never closed ($text), so the lines after it cannot be read, at $lane:$at. Fix: close the fence with a matching line." ;;
@@ -298,4 +316,57 @@ receipt_report_rule() {
   fi
   report_rule "$report" "$rev_sha" APPROVE "$(field reviewer "$receipt")" || return 1
   [ "$tier" != lines ] || verdict_rule "$report"
+}
+
+# receipt_evidence_rule <receipt>: the receipt's format, its review report and its lane report, as every gate that lets
+# a landing through on that receipt judges them (verify-report for a merge commit, verify --reports for each landing
+# check-review-receipts.sh sees). Returns 1 with RULE_REASON. The head is the receipt's own, which its reports name.
+# Uses field, is_self_receipt and PROG from the caller.
+receipt_evidence_rule() {
+  local covering="$1" head_sha report_path lane_path tier lane_count
+  head_sha="$(field headSha "$covering")"
+  report_path="$(field reportPath "$covering")"
+  if [ ! -f "$report_path" ]; then
+    RULE_REASON="the receipt $covering names $report_path but that file does not exist; the review evidence is gone"
+    return 1
+  fi
+  if [ "$(wc -l <"$report_path")" -lt 5 ]; then
+    RULE_REASON="$report_path is under five lines; a review that short cannot name what it read"
+    return 1
+  fi
+  lane_path="$(field laneReportPath "$covering")"
+  receipt_tier "$covering" "$head_sha" || return 1
+  tier="$RECEIPT_TIER"
+  receipt_report_rule "$covering" "$head_sha" "$report_path" "$tier" || return 1
+  if is_self_receipt "$covering"; then
+    if [ -n "$lane_path" ] && [ ! -f "$lane_path" ]; then
+      RULE_REASON="the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
+      return 1
+    fi
+  elif [ -z "$lane_path" ] && [ "$tier" = legacy ]; then
+    printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
+      "$PROG" "$covering" >&2
+  elif [ -z "$lane_path" ]; then
+    RULE_REASON="LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
+    return 1
+  else
+    if [ ! -f "$lane_path" ]; then
+      RULE_REASON="the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
+      return 1
+    fi
+    if [ "$tier" != lines ]; then
+      if ! grep -qa 'DONE-VERIFIED' "$lane_path"; then
+        RULE_REASON="$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
+        return 1
+      fi
+    else
+      lane_status_rule "$lane_path" || return 1
+    fi
+    if ! lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | tail -n 1)" || [ -z "$lane_count" ]; then
+      RULE_REASON="$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
+      return 1
+    fi
+    printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
+  fi
+  printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$head_sha"
 }
