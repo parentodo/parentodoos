@@ -100,15 +100,20 @@ report_list_problems() {
 # a sample, a code block or a list continuation, so it cannot accept a report, but a line there that says something
 # else still refuses it. A fence that is never closed refuses the report at the line that opened it, because it would
 # hide every line after it. A label may follow up to three words ("Final status:", "Round 2 status:") and a note in
-# parentheses, and ends with ":", "—", "–", "|" or " - ".
+# parentheses, and ends with ":", "—", "–", "|" or " - ". Only the plain forms accept: "Status"/"상태" (optionally after
+# "Lane"/"레인", with a note in parentheses) before ":", "—", "–" or "|", and "Verdict:", "Recommendation:" or "판정:".
+# Words in front can negate a label as a note after it can ("Previous status:", "Draft verdict:"), so the wider forms
+# only refuse.
 REPORT_LINE_AWK='
   BEGIN {
-    WORD = "[a-z0-9][a-z0-9-]*"
+    WORD = "[^ \t\"|]+"
     SEP = "[ \t]*(\\([^)]*\\))?[ \t]*(:|—|–|\\||[ \t]-[ \t])"
-    LEAD = "^((" WORD "|레인|최종|현재|전체)[ \t]+){0,3}"
+    LEAD = "^(" WORD "[ \t]+){0,3}"
     STATUS_LEAD = LEAD "([a-z0-9]+-)?(status|상태)"
+    ACCEPTING_STATUS = "^((lane|레인)[ \t]+)?(status|상태)[ \t]*(\\([^)]*\\))?[ \t]*(:|—|–|\\|)"
+    ACCEPTING_VERDICT = "^(verdict|recommendation|판정)[ \t]*:"
     VERDICT_LABEL = LEAD "(verdict|판정)" SEP
-    DECISION_LABEL = LEAD "(verdict|decision|recommendation|판정|결정)([ \t]+" WORD "){0,2}" SEP
+    DECISION_LABEL = LEAD "(verdict|decision|recommendation|판정|결정)" SEP
   }
   function read_line() {
     line = $0; sub(/\r$/, "", line); if (NR == 1) sub(/^\357\273\277/, "", line)
@@ -126,7 +131,7 @@ REPORT_LINE_AWK='
 # because a free note can say the opposite of the word in any language. The word has to be written whole.
 # The status that counts is the last round: the section under the last "# Round N" or "## Round N" heading outside a
 # fence, or the whole report when it has no such heading. Every status line in that section must read done, and one
-# that is not quoted must; a bare DONE-VERIFIED line ("## DONE-VERIFIED") counts only in a section with no status line.
+# that is not quoted and has a plain label must; a bare DONE-VERIFIED line ("## DONE-VERIFIED") counts only in a section with no status line.
 # Earlier rounds are history. Above the first round heading (the report's top summary) a status line whose value does
 # not start with DONE-VERIFIED refuses, so a top "Status: BLOCKED" cannot be outvoted by an appended round. Prints
 # "<kind> <line>: <text>" for the refusal (kind: fence, top, line, missing; missing has no text); prints nothing when
@@ -142,6 +147,7 @@ lane_status_problem() {
       if (!read_line()) next
       if (!quoted && line ~ /^#{1,2}[ \t]+[Rr][Oo][Uu][Nn][Dd][ \t]+[0-9]+([^0-9A-Za-z]|$)/) { rounds++; open_section(NR); next }
       v = bare(line); sub(/[ \t.|]+$/, "", v); low = tolower(v); labelled = 0
+      accepting = low ~ ACCEPTING_STATUS
       if (match(low, STATUS_LEAD SEP)) { labelled = 1; v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v) }
       else if (low ~ (STATUS_LEAD "[ \t]+not([^a-z]|$)")) { labelled = 1; match(low, STATUS_LEAD "[ \t]+"); v = substr(v, RLENGTH + 1) }
       word = index(line, "DONE-VERIFIED") > 0
@@ -149,7 +155,7 @@ lane_status_problem() {
       if (labelled) {
         section_labelled = 1
         if (!good) { if (section_bad == "") section_bad = NR ": " line }
-        else if (!quoted) section_ok = 1
+        else if (!quoted && accepting) section_ok = 1
         if (!rounds && top_bad == "" && !(word && v ~ /^DONE-VERIFIED([^A-Za-z0-9-]|$)/)) top_bad = NR ": " line
       } else if (good && !quoted) section_bare = 1
     }
@@ -180,7 +186,7 @@ lane_status_rule() {
 
 # A report's verdict: every line labelled as a verdict ("Verdict", "판정", with up to three words before it, as in
 # "Final verdict:" or "Verdict (round 1) —") or "Recommendation" must approve, and at least
-# one that is not quoted must. Approving is APPROVE or APPROVED, upper case, with nothing after it: a note can make the
+# one that is not quoted and has a plain label ("Verdict:", "Recommendation:", "판정:") must. Approving is APPROVE or APPROVED, upper case, with nothing after it: a note can make the
 # word conditional ("APPROVE (once B1 is fixed)"). A line labelled as a decision or recommendation with words before it
 # refuses when it says REQUEST_CHANGES. Prints "<kind> <line>: <text>" (kind: fence, line, missing) or nothing; fails
 # when the file cannot be read.
@@ -192,7 +198,7 @@ verdict_problem() {
       if (match(low, VERDICT_LABEL) || match(low, "^recommendation" SEP)) {
         v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v); sub(/[ \t.]+$/, "", v)
         approving = v ~ /^APPROVED?$/
-        if (approving && !quoted) ok = 1
+        if (approving && !quoted && low ~ ACCEPTING_VERDICT) ok = 1
         else if (!approving && !bad) bad = NR ": " line
       } else if (match(low, DECISION_LABEL) && substr(low, RLENGTH + 1) ~ /request[ ]?changes/ && !bad) bad = NR ": " line
     }
