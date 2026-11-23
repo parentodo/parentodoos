@@ -7,6 +7,9 @@
 # Deferred by name until step 19: functions/src/lifecycle.js (planCriticalGuideUpgrade and activeTodoForGuideUpgrade,
 # which PlanEntry, WriteUpd and ResumeCode model). Until then a change to the upgrade planner forces no re-sync here.
 # Round 2 (2026-11-23) re-ran every cfg on the round-2 model; these files did not change, so the sync line stays.
+# Steps 10-12 (2026-11-23, branch formal/guide-table): the model now has the oracle table and invariants G2-G18, and
+# codetoday.cfg shows F3, F4, F4b, F5, F9 and F10 against these files as they are at 7f76cc7a. They have not changed
+# on this branch since, so the sync line stays.
 sync 7f76cc7a
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuides.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
