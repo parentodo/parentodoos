@@ -560,7 +560,7 @@
 ### SR-067 서버에서 Guide가 아닌 한 줄 범위는 pinned가 된다
 
 - **규칙**: 서버 planner의 범위가 한 줄이고 그 Todo에 `guide_id`와 `subscription_id`가 없으면(Custom Todo), mode와 관계없이 결과 intent는 `pinned(새 window)`다.
-- **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따라야 한다(코드 미반영).
+- **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따른다(서버 반영, iOS 미반영).
 - **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:154`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
 - **TLA 모델**: no(Custom Todo 없음).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative on a custom Todo keeps the pinned intent", "solo pinned shift of a custom Todo writes a null anchor_offset".
@@ -634,18 +634,18 @@
 - **Swift 테스트**: no(아직 구현 전).
 - **trace replay**: out of scope. 계약에 생성·편집 동작이 없다.
 
-### SR-075 Custom Todo의 월·연 이동은 시작일을 월 규칙으로 옮기고 window 길이(일수)를 지킨다 (결정, 코드 미반영)
+### SR-075 Custom Todo의 월·연 이동은 시작일을 월 규칙으로 옮기고 window 길이(일수)를 지킨다 (결정)
 
-- **규칙**: Custom Todo에 월·연 offset을 주면 시작일은 월 덧셈 규칙(SR-014, 말일에서 잘림)으로 옮기고, 끝은 새 시작일에 원래 window의 일수(끝 − 시작)를 더한 날로 정한다.
-- **예외**: 일·주 offset은 시작과 끝을 같은 일수만큼 옮기므로 두 방식의 결과가 같다. Guide Todo는 이 규칙이 아니라 SR-042·SR-043을 따른다.
-- **결정 (2026-11-22, Q-10)**: iOS 방식으로 정한다. 서버를 고친다.
-- **코드 미반영**: 서버 `planChainShiftCommit`(`functions/src/lifecycle-shift.js:213`~`215`)은 Custom Todo에도 `shiftInclusiveEnd(currentEnd, offset, start)`로 끝에 월 규칙을 따로 적용한다. 범위가 한 줄이고 `guide_id`·`subscription_id`가 없는 Todo(SR-067 조건)는 끝을 `start + (currentEnd − currentStart)일`로 정해야 한다. iOS `ScheduleShiftService.shiftCustomTodo`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:245`)는 이미 결정과 같다.
+- **규칙**: Custom Todo에 월·연 offset을 주면 시작일은 월 덧셈 규칙(SR-014, 말일에서 잘림)으로 옮기고, 끝은 새 시작일에 원래 window의 일수(끝 − 시작)를 더한 날로 정한다. 단, 원래 window가 한 달 전체(1일~그 달 말일)이고 새 시작일이 1일이면 새 window는 새 시작일이 든 달 전체다(2월 1–28일 + 1개월 = 3월 1–31일). offset 형태(월·연, 일·주, 스테퍼·날짜 선택·연 이동)와 관계없이 같다(OD-2). 그래서 iOS가 보내는 일 offset(`{day: 28}`)도 한 달 전체를 지킨다. 두 달 이상 window나 새 시작일이 1일이 아닌 이동은 일수를 지킨다(G22b, G22e).
+- **예외**: 한 달 전체 예외 밖에서는 일·주 offset이 시작과 끝을 같은 일수만큼 옮기므로 두 방식의 결과가 같다. Guide Todo는 이 규칙이 아니라 SR-042·SR-043을 따른다.
+- **결정 (2026-11-22, Q-10)**: iOS 방식으로 정한다. 서버를 고친다. 같은 날 추가 결정(Q-10 예외, OD-2): 한 달 전체 window를 새 시작일이 1일인 곳으로 옮기면 한 달 전체를 유지하고, wire 형식은 바꾸지 않는다. 서버 코드는 결정과 같다(fix/server-custom-month): `planChainShiftCommit`(`functions/src/lifecycle-shift.js`, `isCustomTodo`·`isWholeCalendarMonth`)은 범위가 한 줄이고 `guide_id`·`subscription_id`가 없는 Todo(SR-067 조건)의 끝을 `currentEnd + (start − currentStart)일`로 정하고, 원래 window가 한 달 전체이고 새 시작일이 1일이면 새 시작일이 든 달의 말일로 정한다. Guide Todo는 그대로 `shiftInclusiveEnd`(SR-042)를 쓴다.
+- **코드 미반영**: iOS `ScheduleShiftService.shiftCustomTodo`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:245`)는 한 달 전체 window도 일수로 옮긴다. 한 달 전체 예외를 더해야 한다. iOS가 보내는 일 offset 요청은 서버가 이제 한 달 전체로 쓰므로(G19·G20·G21·G22a wire), iOS 낙관적 값(예: 03-01..03-28)과 서버 값(03-01..03-31)이 다르다. iOS를 고칠 때까지 이 차이가 남는다. 지금 parity vector 2000개에는 한 달 전체 Custom window가 없어서 이 차이는 vector로 드러나지 않는다.
 - **영향**: iOS 앱은 Custom Todo 이동을 일수로 보낸다(`applyCustomShift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:127`). 그래서 사용자 앱에서는 차이가 생기지 않고, 월·연 offset을 직접 보낸 callable 호출과 두 planner의 비교에서만 차이가 난다.
 - **관련 기록**: `docs/research/schedule/shift-bugs-vs-formal-2026-11-22.md`(origin/fix/functions-deps-callers) :6은 `{year:1}` 이동에서 iOS와 서버가 다른 22개 경우를 적지만 세부가 없다. origin/formal/swift-replay의 parity vector 2000개 중 연 offset은 416개(Guide 340, Custom 76)이고, 알려진 차이 목록에 든 연 offset은 Custom `v0496` 하나(이 규칙)다. vector에는 anchor가 없어서 anchor 재계산 경로의 연 이동은 확인하지 못했다.
 - **출처**: 소유자 결정 2026-11-22, origin/formal/swift-replay의 `ShiftParityVectorTests+KnownDifferences.swift` `custom-month-end` 분류.
 - **TLA 모델**: no(Custom Todo, 월 산술 없음).
-- **Node 테스트**: no(아직 구현 전). 서버를 고칠 때 같이 넣는다.
-- **Swift 테스트**: yes(parity). `ShiftParityVectorTests`가 지금은 `custom-month-end` 9개 vector(v0086, v0279, v0496, v0499, v0683, v1020, v1211, v1303, v1722)를 알려진 차이로 둔다. 서버를 고치면 이 9개가 같아져야 하고, 알려진 차이 목록에서 함께 지운다(그 suite는 같아진 vector를 실패로 본다).
+- **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative month shift of a custom Todo moves the start by the month rule and keeps the length in days", "soloPinned month shift of a custom Todo moves the start by the month rule and keeps the length in days", "a whole-month custom Todo shifted back by a month into February stays a whole month", "a whole-month custom Todo shifted by a year stays a whole month", "a custom Todo window that is not a whole month keeps its length in days on a month shift", "a whole-month custom Todo shifted by a month and a day keeps its length in days", "a month shift of a guide Todo still applies the month rule to the end", 달력 oracle golden G18–G22e와 OD-2 행("G19 wire: custom 2027-02-01..2027-02-28 + {"day":28} -> 2027-03-01..2027-03-31" 등, wire 형식 포함), "G22b as two moves: +1 month keeps the whole month, then +1 day keeps its day count", "a guide Todo with a whole-month window moved to a 1st by days keeps the guide end rule, not the whole-month rule". `functions/test/window-inclusive-end.test.js` › "a month shift of a stored whole-month window keeps the month's last day". `functions/test/shift-parity-vectors.test.js` › "ShiftParity/vectors.json is what the server shift code gives now"(다시 만든 vector에서 `custom-month-end` 9개 vector(v0086, v0279, v0496, v0499, v0683, v1020, v1211, v1303, v1722)만 바뀌었고, 모두 iOS 값인 원래 일수를 지킨다).
+- **Swift 테스트**: yes(parity). `parentodo-ios/ParentodoTests/ShiftParityVectorTests.swift`: 9개 vector가 이제 iOS와 같다. `ShiftParityVectorTests+KnownDifferences.swift`에서 `custom-month-end` 분류와 9개 항목을 지웠다(그 suite는 같아진 vector를 실패로 본다). 한 달 전체 예외는 vector에 없어서 iOS 차이는 여기서 드러나지 않는다.
 - **trace replay**: planned(parity vector).
 
 ## I. today와 과거 일정 금지
@@ -1013,7 +1013,7 @@
 - **결정**: iOS 방식. 시작일은 월 규칙으로 옮기고 window 길이는 일수로 지킨다. 서버를 고친다.
 - **기각**: 서버 방식(끝에도 월 규칙을 따로 적용).
 - **적용 규칙**: SR-075, SR-071, SR-067.
-- **코드**: 서버 미반영(`functions/src/lifecycle-shift.js:213`). parity `custom-month-end` 9개 vector가 지금 다르다.
+- **코드**: 서버는 결정과 같다(`functions/src/lifecycle-shift.js` `planChainShiftCommit`, fix/server-custom-month). parity `custom-month-end` 9개 vector가 이제 iOS 값이다. 한 달 전체 예외는 iOS 미반영(SR-075).
 
 ### Q-11 Guide 추가 때 오늘 이전에 끝난 항목은 만들지 않는다
 
