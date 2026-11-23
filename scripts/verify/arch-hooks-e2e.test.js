@@ -2,7 +2,7 @@
 // Each test makes a real "git commit" in a scratch worktree of HEAD. core.hooksPath is relative, so the worktree
 // runs scripts/build/git-hooks, which call scripts/verify/run-checks.sh. A refused commit leaves HEAD where it was.
 // Checks 31 and 32 run the architecture checker (31's commit stages the baseline, so check 32 runs 11-architecture.sh).
-// Preflight runs every scripts/**/*.test.js under a 600 s limit and no script test may lease a real build
+// Preflight runs every scripts/**/*.test.js under a 600 s limit (1200 s on Intel) and no script test may lease a real build
 // (scripts/verify/preflight/checks-scripts.sh), so those tests run only when the checker for exactly this version of
 // the rules is already cached, and are skipped with the command that builds it otherwise. They run on every machine
 // that has committed a Swift file or run "make setup" (both build the cache), and after any rules change once the
