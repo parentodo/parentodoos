@@ -28,8 +28,8 @@ invariant: RefusedStepKeepsState
 pass: core
 why: a refused shift still moves the target
 file: FuzzyDateScheduler.tla
-from: Refuse(step) == Commit([step EXCEPT !.ok = FALSE], todo, lostBase)
-to: Refuse(step) == Commit([step EXCEPT !.ok = FALSE], [todo EXCEPT ![step.target].window = Moved(@, step.delta)], lostBase)
+from: Refuse(step, why) == Commit([step EXCEPT !.ok = FALSE, !.error = why], todo, lostBase)
+to: Refuse(step, why) == Commit([step EXCEPT !.ok = FALSE, !.error = why], [todo EXCEPT ![step.target].window = Moved(@, step.delta)], lostBase)
 
 invariant: ShiftKeepsStatus
 pass: core
@@ -42,15 +42,15 @@ invariant: NoPastWindowAfterShift
 pass: core
 why: chain checks the past floor on the target only
 file: FuzzyDateScheduler.tla
-from: /\ IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
-to: /\ IF EndsBeforeToday(Moved(todo[t].window, d))
+from: ELSE IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
+to: ELSE IF EndsBeforeToday(Moved(todo[t].window, d))
 
 invariant: NoPastWindowAfterShift
 pass: core
 why: solo never refuses a past window
 file: FuzzyDateScheduler.tla
-from: /\ IF EndsBeforeToday(w) THEN Refuse(step)
-to: /\ IF FALSE THEN Refuse(step)
+from: ELSE IF EndsBeforeToday(w) THEN Refuse(step, "past_window")
+to: ELSE IF FALSE THEN Refuse(step, "past_window")
 
 invariant: RefusalOnlyWhenPast
 pass: core
@@ -63,8 +63,8 @@ invariant: RefusalOnlyWhenPast
 pass: core
 why: the past floor also checks Todos after the target that the chain does not move
 file: FuzzyDateScheduler.tla
-from: /\ IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
-to: /\ IF \E c \in Todos : ~SortsBefore(c, t) /\ EndsBeforeToday(Moved(todo[c].window, d))
+from: ELSE IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
+to: ELSE IF \E c \in Todos : ~SortsBefore(c, t) /\ EndsBeforeToday(Moved(todo[c].window, d))
 
 invariant: ChainMovesExactSuffix
 pass: core
@@ -191,3 +191,80 @@ why: a 27-day month enters the input domain (SelectionResolver.cfg)
 file: SelectionResolver.cfg
 from: SelMonthLengths = {28, 29, 30, 31}
 to: SelMonthLengths = {27, 28, 29, 30, 31}
+
+invariant: ShiftRefusalReason
+pass: core
+why: a chain shift of a done target moves its pending successors (Swift shiftWithChain today; decision: refuse, SR-045)
+file: FuzzyDateScheduler.tla
+from: ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending")
+to: ELSE IF FALSE THEN Refuse(step, "not_pending")
+
+invariant: ShiftRefusalReason
+pass: core
+why: the server accepts a pinned chain request and moves the target alone (server today; Q-05, SR-065)
+file: FuzzyDateScheduler.tla
+from:     Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "invalid_chain_intent")
+to:     IF todo[t].status = "pending" THEN Commit(Step("ShiftChain", t, d, "pinned", NoOcc), [todo EXCEPT ![t].window = Moved(@, d), ![t].intent = Pinned(Moved(todo[t].window, d))], lostBase) ELSE Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "not_pending")
+
+invariant: ShiftRefusalReason
+pass: core
+why: the floor uses the server date instead of the client today (server today; Q-03, SR-006)
+file: FuzzyDateScheduler.tla
+from: EndsBeforeToday(w) == w.end < civilToday
+to: EndsBeforeToday(w) == w.end < serverToday
+
+invariant: ShiftRefusalReason
+pass: core
+why: the server takes a client today of any distance (no +-1 day check; Q-03, SR-006)
+file: FuzzyDateScheduler.tla
+from: TodayInRange == civilToday - serverToday \in {-1, 0, 1}
+to: TodayInRange == TRUE
+
+invariant: ChainMovesExactSuffix
+pass: core
+why: a chain shift of a custom target moves nothing (Swift returns []; decision: pinned move of that Todo, SR-067)
+file: FuzzyDateScheduler.tla
+from: LET scope == IF Kind[t] = "custom" THEN {t} ELSE ChainScope(t)
+to: LET scope == IF Kind[t] = "custom" THEN {} ELSE ChainScope(t)
+
+invariant: ChainIntentRule
+pass: core
+why: a chain shift of a custom target writes a relativeOffset instead of pinning (SR-067, SR-070)
+file: FuzzyDateScheduler.tla
+from: !.intent = IF Kind[c] = "custom" THEN Pinned(Moved(todo[c].window, d)) ELSE ChainIntent(@, d)]
+to: !.intent = ChainIntent(@, d)]
+
+invariant: StatusWriteKeepsSchedule
+pass: core
+why: complete refuses an occurred_on of today (>= for >; Q-06 allows today)
+file: FuzzyDateScheduler.tla
+from: IF occ.has /\ occ.day > civilToday THEN Refuse(step, "future_occurrence")
+to: IF occ.has /\ occ.day >= civilToday THEN Refuse(step, "future_occurrence")
+
+invariant: OccurrenceNotInFuture
+pass: core
+why: complete records an occurred_on after today (firestore.rules today; Q-06, SR-090)
+file: FuzzyDateScheduler.tla
+from: IF occ.has /\ occ.day > civilToday THEN Refuse(step, "future_occurrence")
+to: IF FALSE THEN Refuse(step, "future_occurrence")
+
+invariant: SelectionNoPastWindow
+pass: selection
+why: create does not check the window end (resolveCustomWindow and the form today; Q-01, SR-074)
+file: FuzzyDateScheduler.tla
+from: /\ selAccepted' = ~(w.end < drain)
+to: /\ selAccepted' = TRUE
+
+invariant: SelectionRefusalOnlyWhenPast
+pass: selection
+why: create refuses a window that ends on the day it is checked (<= for <)
+file: FuzzyDateScheduler.tla
+from: /\ selAccepted' = ~(w.end < drain)
+to: /\ selAccepted' = ~(w.end <= drain)
+
+invariant: SelectionWeekStartNormalised
+pass: selection
+why: a late drain recomputes the week from the drain day (Q-08 rejected option 3)
+file: FuzzyDateScheduler.tla
+from:     LET w == SelectionWindow(kind, portion, firstWeekday, today, monthStart, monthLength, day)
+to:     LET w == SelectionWindow(kind, portion, firstWeekday, drain, monthStart, monthLength, day)
