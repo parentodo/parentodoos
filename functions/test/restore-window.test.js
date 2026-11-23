@@ -2,11 +2,28 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fixture = require("./fixtures/restore-window.json");
 const { restoreAnchorDocumentIds, restoredGuideWindow } = require("../src/restore-window");
+const { planMemberAnchorRecalculation } = require("../src/lifecycle");
 
 for (const row of fixture.cases) {
   test(`restore window: ${row.name}`, () => {
     const window = restoredGuideWindow({ todo: row.todo, member: row.member, subscription: row.subscription });
     assert.deepEqual(window, row.expected);
+  });
+}
+
+// SR-024: a pending twin recalculated for the same anchor gets the same window, so restoring later and
+// recalculating while pending cannot disagree.
+for (const row of fixture.cases.filter((candidate) => candidate.expected)) {
+  test(`restore window equals the anchor recalculation of a pending twin: ${row.name}`, () => {
+    const twin = { ...row.todo, id: "twin", status: "pending", previous_status: null };
+    const subscriptions = row.subscription ? [{ id: twin.subscription_id, ...row.subscription }] : [];
+    const [planned] = planMemberAnchorRecalculation(
+      { todos: [twin], subscriptions }, twin.anchor_ref.owner_member_id, row.member, new Date("2026-11-22T00:00:00Z"),
+    );
+    assert.deepEqual(
+      { window_start: planned.fields.window_start, window_end: planned.fields.window_end },
+      row.expected,
+    );
   });
 }
 
