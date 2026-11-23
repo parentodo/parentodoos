@@ -18,6 +18,7 @@
 - `dev/emulator-lib.sh`: emulator 시작·재사용(`start_or_reuse_emulators`). Rules가 로드됐는지(비인증 쓰기 403) 확인하고 아니면 거절한다. `firebase emulators:start`를 `firebase.json`으로 직접 띄우지 않는다 → [[policies/operations/firebase-emulator-testing]].
 - `build/build-slot.sh`, `build/build-paths.sh`: 병렬 빌드 슬롯과 스크래치 경로의 단일 출처 → [[policies/operations/local-build-deploy]]. `run`은 다른 레인이 쥔 시뮬레이터를 도착 순서대로 최대 `BUILD_SLOT_WAIT_SECONDS`(기본 3600초) 기다린다. 기다리지 않으려면 `run --no-wait`(바로 종료 코드 2).
 - `build/lib/m4-simulator.sh`·`.js`: M4(`Jasons-MacBook-Air`)는 iPhone Duo 시뮬레이터만 쓴다. 시뮬레이터를 고르거나 부팅하거나 `-destination`으로 삼는 스크립트는 셸에서 `m4_simulator <label> <udid>`(빈 UDID는 M4에서 Duo가 된다)나 `m4_destination <label> <destination>`, node에서 `m4Simulator`·`m4Destination`을 직접 부른다. 빠뜨리면 `verify/checks.d/75-simulator-guard.sh`가 커밋을 막는다 → [[policies/operations/simulator-operating-rules]] 규칙 8.
+- `build/lib/proc-start.sh`: 임대·잠금·대기 표·UI 실행 기록·부팅 스탬프의 주인 시작 시각을 `proc_start`(`LC_ALL=C TZ=UTC0 ps -o lstart=`)로 기록하고 `proc_same_start`로 비교한다. `ps -o lstart=`를 직접 비교하지 않는다. 로케일이나 시간대가 다른 셸이 살아 있는 주인을 죽은 것으로 본다 → [[policies/operations/simulator-operating-rules]] 규칙 9.
 - `tools/validate-*.js`, `tools/extract-*.js`: 문서/데이터 모델 검증용 Node 스크립트. 같은 이름의 `*.test.js`와 함께 유지한다.
 - `tools/generate-tokens.js`: `tokens/tokens.json`에서 `DSColor`/`DSFont`/`DSDimension`을 생성한다. 생성 파일을 손으로 고치지 않는다(preflight가 `--check`로 거부).
 - `verify/check-split-equivalence.js`: base에 있던 테스트 이름이 head에서 사라지면 실패한다(이름 기준, 파일 간 이동은 허용). 루트에서 실행한다.
@@ -68,7 +69,7 @@
   ~/.local/bin/buildslot ~/.local/bin/simpool scripts/build/xcodebuild-test.sh test -derivedDataPath <dd> -destination 'platform=iOS Simulator,id={SIM}' -only-testing:ParentodoTests/<Suite>
   ```
 - 두 스킴(`Parentodo`, `ParentodoUITests`)을 번갈아 테스트하려면 스킴마다 `<dd>`를 따로 쓴다. 같은 `<dd>`면 나중 `build`가 앞 스킴의 기록을 지워 그 스킴의 `test`가 exit 6이 된다.
-- M4에서는 `-destination`이 iPhone Duo의 `id=`이거나 `generic/platform=...`이어야 한다. 다른 기기나 `name=` 목적지는 종료 코드 2로 거절되고 Fix에 Duo UDID가 나온다.
+- M4에서는 `-destination`이 iPhone Duo의 `id=`이거나 `generic/platform=...`이어야 한다(`build-slot.sh run -- xcodebuild ...`의 인자도 같다). 다른 기기나 `name=` 목적지는 종료 코드 2로 거절되고 Fix에 Duo UDID가 나온다.
 - 빌드 설정(`-- KEY=VALUE`)은 `build`에 준다. UI 테스트 기기·동시 실행 수·대기열 → [[policies/operations/simulator-operating-rules]]의 "UI 실행 절차".
 
 ## 스크립트 테스트
