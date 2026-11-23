@@ -9,6 +9,10 @@
       "parentodo-ios/ParentodoTests/RenderTests/OnboardingScreenCaptureTests.swift": {
         "count": 1,
         "reason": "Screen-capture suite: runs only when PARENTODO screen capture is requested (ScreenCapture.isRequested) so it never shares a process with the normal tests; see RenderTests/ScreenCapture.swift"
+      },
+      "parentodo-ios/ParentodoTests/CalendarOracleTierBTests.swift": {
+        "count": 1,
+        "reason": "Calendar oracle tier B (design-calendar-v2 section 11.2): FULL and CORE exhaustive rows cost about 53 min on M4, so the suite runs only with TEST_RUNNER_CALENDAR_ORACLE_TIER=B; tier A (CalendarOracleTests) runs on every build"
       }
     }
   }
