@@ -105,14 +105,14 @@ The Node and Swift replays (design plan steps 8 and 10, not written yet) will ru
 - **export-sync-graph.js** checks that every state was explored, is reachable, and has exactly one edge for each action instance that the model's guards enable there (`enabledActions` mirrors them, including the loss and ack-fault choices). It also checks that one step from one state has one outcome, and that a refused or offline `Send` changes only its slot and the loss counter. It then writes `graph.json` (constants, counts, sha256 of each table), `states.txt.deflate` (canonical JSON, one state per line), `edges.txt.deflate` (`src|step|outcome|dst`) and `witness.txt.deflate` (per state: depth, parent, step of its shortest path from the initial state; ties go to the smallest parent, then step). Each table is sorted by code unit. `scripts/tools/export-sync-graph.test.js` tests it on a hand-made 5-state graph.
 - **Outcome** of a `Send` edge is the server's reply, lost or not: `200 ok <id>,<start>,<status>,<rev> ...` or `<HTTP> <callable status> <message>` for a shift (commitChainShift through callableError), `txn ok|stale|permission` for a status op (the client transaction), `network` when the device is offline.
 
-Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker. The whole export took 540 s alone and 849 s while another TLC run shared the machine. Two exports gave the same bytes.
+Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other TLC run on the machine (an iOS lane shared it, load average about 5): the whole export (TLC and converter, four scenarios) took 427 s. Four exports gave the same bytes.
 
 | Scenario | States | Edges | Depth | TLC s | Fixture bytes |
 |---|---|---|---|---|---|
-| ShiftOnly | 7,716 | 25,346 | 27 | 5 | 224,674 |
-| ToggleOnly | 251,075 | 707,519 | 61 | 107 | 6,551,007 |
-| ScopeChange | 76,217 | 314,248 | 25 | 42 | 2,936,664 |
-| MissedShift | 153,501 | 706,756 | 26 | 100 | 5,990,258 |
+| ShiftOnly | 7,716 | 25,346 | 27 | 3 | 224,674 |
+| ToggleOnly | 251,075 | 707,519 | 61 | 96 | 6,551,007 |
+| ScopeChange | 76,217 | 314,248 | 25 | 36 | 2,936,664 |
+| MissedShift | 153,501 | 706,756 | 26 | 74 | 5,990,258 |
 
 With no VIEW, TLC finds the state counts of SyncScheduler itself (9,947 for ShiftOnly, 76,809 for ScopeChange), and the converter writes the same tables. That shows GraphNext is Next and that leaving out the ghosts loses no edge. TwoParents has no graph: its codetoday space is over 49.2M states.
 
