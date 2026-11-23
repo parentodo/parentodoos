@@ -864,14 +864,14 @@ test("on another Mac an explicit iPhone 12 is still accepted", (t) => {
 });
 
 // Two agents once drove the Duo at the same time: one through a direct xcodebuild, outside any slot.
-test("acquire refuses a named simulator that a live xcodebuild outside any slot is using", (t) => {
+test("acquire refuses at once a named simulator that a live xcodebuild outside any slot is using", (t) => {
   const fixture = makeFixture(t);
   const result = run(fixture, ["acquire", "--simulator", UDID], {
     FAKE_SIMCTL_JSON: fixture.simctl,
     FAKE_PS_OUTPUT: `4242 xcodebuild test -destination platform=iOS Simulator,id=${UDID}`,
   });
   assert.equal(result.status, 2, result.stdout + result.stderr);
-  assert.match(result.stderr, new RegExp(`build-slot: simulator ${UDID} is in use by xcodebuild pid 4242, which holds no build slot\\. Fix: wait for that run to end`));
+  assert.match(result.stderr, new RegExp(`build-slot: simulator ${UDID} is already in use by xcodebuild pid 4242, which holds no build slot\\. Fix: `));
   assert.ok(slotStates(fixture).every((slot) => slot.state === "free"));
 });
 
@@ -914,7 +914,7 @@ test("run gives up after BUILD_SLOT_WAIT_SECONDS, and --no-wait refuses at once 
   assert.equal(timed.stdout, "");
   const refused = run(fixture, ["run", "--no-wait", "--", "echo", "RAN"], env);
   assert.equal(refused.status, 2, refused.stderr);
-  assert.match(refused.stderr, new RegExp(`build-slot: simulator ${sim} is already leased`));
+  assert.match(refused.stderr, new RegExp(`build-slot: simulator ${sim} is already leased by slot 1`));
   assert.doesNotMatch(refused.stderr, /waiting for simulator/);
   assert.equal(refused.stdout, "");
 });
@@ -926,4 +926,33 @@ test("run takes a simulator whose leasing lane died, without waiting", (t) => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "RAN\n");
   assert.doesNotMatch(result.stderr, /waiting for simulator/);
+});
+
+// A unit run under ~/.local/bin/buildslot holds no lease, so run waits for its xcodebuild instead of refusing.
+test("run waits for a simulator a live xcodebuild outside any slot is using, and gives up naming its pid", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["run", "--", "echo", "RAN"], {
+    FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_WAIT_SECONDS: "1", BUILD_SLOT_WAIT_POLL_SECONDS: "0.2",
+    FAKE_PS_OUTPUT: `4242 xcodebuild test -destination platform=iOS Simulator,id=${UDID}`,
+  });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, new RegExp(`build-slot: simulator ${UDID} is in use by xcodebuild pid 4242, which holds no build slot; waiting for simulator`));
+  assert.match(result.stderr, new RegExp(`build-slot: gave up after \\d+s waiting for simulator ${UDID}, in use by xcodebuild pid 4242`));
+  assert.equal(result.stdout, "");
+});
+
+test("on the M4, run with no simulator set waits for the Duo another lane leases, then runs on it", async (t) => {
+  const { fixture, env } = m4Fixture(t);
+  const lane = startLane(fixture, 30, env);
+  t.after(() => stopLane(lane));
+  await lane.ready;
+  assert.equal(readField(fixture, 1, "simulator"), DUO);
+  const waiter = startWaiter(fixture, ["run", "--", "printenv", "PARENTODO_SIMULATOR_ID"], { ...env, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
+  t.after(() => { try { waiter.child.kill("SIGKILL"); } catch {} });
+  await until(() => /waiting for simulator/.test(waiter.stderr), `run to wait: ${waiter.stderr}`);
+  assert.match(waiter.stderr, new RegExp(`build-slot: simulator ${DUO} is leased by slot 1`));
+  stopLane(lane);
+  const [code] = await waiter.exited;
+  assert.equal(code, 0, waiter.stderr);
+  assert.equal(waiter.stdout, `${DUO}\n`);
 });
