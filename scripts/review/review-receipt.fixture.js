@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 
 const scriptPath = path.join(__dirname, "review-receipt.sh");
@@ -166,10 +167,33 @@ function sh(repo, ...args) {
 const checkRange = (repo, range) => spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 const outputOf = (result) => `${result.stdout}${result.stderr}`;
 
+// A copy of scripts/ whose grandfathered receipt list starts empty, for a receipt without a format that has to count.
+// grandfather(file) lists the receipt as it is now; run and merge use the copy's script and hooks.
+function grandfatheredScripts(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-review-scripts-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, "scripts");
+  fs.cpSync(path.join(__dirname, ".."), root, { recursive: true, filter: (src) => path.basename(src) !== "node_modules" });
+  const list = path.join(root, "review", "grandfathered-receipts.txt");
+  fs.writeFileSync(list, "");
+  const script = path.join(root, "review", "review-receipt.sh");
+  return {
+    grandfather(file) {
+      const digest = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+      fs.appendFileSync(list, `${path.basename(file, ".json")} ${digest}\n`);
+    },
+    run: (cwd, args) => spawnSync("bash", [script, ...args], { cwd, encoding: "utf8", env: gitEnv() }),
+    merge(repo, branch) {
+      git(repo, "config", "core.hooksPath", path.join(root, "build", "git-hooks"));
+      return spawnSync("git", ["merge", "--no-ff", "-m", `merge ${branch}`, branch], { cwd: repo, encoding: "utf8", env: gitEnv() });
+    },
+  };
+}
+
 function integrationRepo(t, integration) {
   const repo = makeRepo(t);
   if (integration !== "main") git(repo, "checkout", "-q", "-b", integration);
   return repo;
 }
 
-module.exports = { REVIEWER, AUTHOR, stampReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+module.exports = { REVIEWER, AUTHOR, stampReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, grandfatheredScripts };
