@@ -1,0 +1,9 @@
+# Files the AnchorReplay model describes. Read by scripts/verify/check-formal-sync.js.
+# sync = the last commit at which the model was re-run and found true to these files.
+# 2026-11-23 (lane formal/anchor-model-tla, build plan step 5): the skeleton has actions and no invariant. Its op
+# phases (gen0, gen1, running, supersede on a stale fingerprint or a terminal member) are transcribed from the two
+# files below, read at this sync commit. The check needs a coverage.txt for every formal-* folder, so this file
+# starts small; build plan step 15 widens it to the list in design-manchor-v2 section 8.3.
+sync 4cd3da47
+functions/src/anchor-recalculation.js
+functions/src/anchor-recalculation-writes.js
