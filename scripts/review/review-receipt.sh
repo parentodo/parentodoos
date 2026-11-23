@@ -143,13 +143,17 @@ cmd_record() {
     if [ "$verdict" = "APPROVE" ]; then self_eligible "$base_sha" "$head_sha" || fail "$SELF_REASON"; fi
     report_rule "$report" "$head_sha" "$verdict" || fail "$RULE_REASON"
     # No second party reads a self report, so it is the lane report and has to say the lane is done.
-    if [ "$verdict" = "APPROVE" ]; then lane_status_rule "$report" || fail "$RULE_REASON"; fi
+    if [ "$verdict" = "APPROVE" ]; then
+      verdict_rule "$report" || fail "$RULE_REASON"
+      lane_status_rule "$report" || fail "$RULE_REASON"
+    fi
   else
     identity_rule "$reviewer" "$author" || fail "$RULE_REASON"
     case "$reviewer" in human:*)
       ! recorder_is_agent || fail "REVIEWER-ID: an agent session cannot record a review by a person ($reviewer). Fix: the person runs this command in their own terminal, or an agent reviewer is recorded with its own agent:<runtime>:<id>." ;;
     esac
     report_rule "$report" "$head_sha" "$verdict" "$reviewer" || fail "$RULE_REASON"
+    if [ "$verdict" = "APPROVE" ]; then verdict_rule "$report" || fail "$RULE_REASON"; fi
     if [ "$verdict" = "APPROVE" ] && [ -z "$evidence" ]; then
       fail "LANE-REPORT: an APPROVE receipt needs the lane report that shows the tests ran. Fix: add --evidence <lane report> (it has the line \"Status: DONE-VERIFIED\" and an \"Executed N tests\" line with N above 0)."
     fi
@@ -167,6 +171,7 @@ cmd_record() {
   tmp="$out.tmp.$$"
   {
     printf '{\n'
+    printf '  "format": "%s",\n' "$RECEIPT_FORMAT"
     printf '  "baseSha": "%s",\n' "$base_sha"
     printf '  "headSha": "%s",\n' "$head_sha"
     printf '  "range": "%s..%s",\n' "$base_sha" "$head_sha"
@@ -403,32 +408,20 @@ cmd_verify_report_one() {
   if [ "$(wc -l <"$report_path")" -lt 5 ]; then
     fail "$report_path is under five lines; a review that short cannot name what it read"
   fi
-  local lane_path legacy=0
+  local lane_path tier
   lane_path="$(field laneReportPath "$covering")"
-  ! landed_before_hardening "$rev_sha" || legacy=1
-  # A legacy receipt verifies as it was recorded: the verdict line and lane status rules came after it.
-  if [ "$legacy" -eq 1 ]; then
-    grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
-      || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
-  else
-    if is_self_receipt "$covering"; then
-      report_rule "$report_path" "$rev_sha" APPROVE || fail "$RULE_REASON"
-      lane_status_rule "$report_path" || fail "$RULE_REASON"
-    else
-      identity_rule "$(field reviewer "$covering")" "$(field author "$covering")" || fail "$RULE_REASON (receipt $covering; record it again)"
-      report_rule "$report_path" "$rev_sha" APPROVE "$(field reviewer "$covering")" || fail "$RULE_REASON"
-    fi
-  fi
+  tier="$(receipt_tier "$covering" "$rev_sha")"
+  receipt_report_rule "$covering" "$rev_sha" "$report_path" "$tier" || fail "$RULE_REASON"
   if is_self_receipt "$covering"; then
     [ -z "$lane_path" ] || [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-  elif [ -z "$lane_path" ] && [ "$legacy" -eq 1 ]; then
+  elif [ -z "$lane_path" ] && [ "$tier" = legacy ]; then
     printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
       "$PROG" "$covering" >&2
   elif [ -z "$lane_path" ]; then
     fail "LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
   else
     [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-    if [ "$legacy" -eq 1 ]; then
+    if [ "$tier" != lines ]; then
       grep -qa 'DONE-VERIFIED' "$lane_path" || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
     else
       lane_status_rule "$lane_path" || fail "$RULE_REASON"
