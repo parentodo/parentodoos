@@ -32,8 +32,12 @@
 6. 소유자도 살아 있는 슬롯 lease(`held_by`)도 없는 부팅 기기는 `shutdown --stale`로 정리한다. 살아 있는 lease나 스탬프 소유자가 있으면 건드리지 않는다.
 7. 슬롯 lease가 끝나면(`build-slot.sh run` 종료, `release`) 그 슬롯의 시뮬레이터를 Shutdown한다. 살아 있는 xcodebuild가 쓰는 기기는 유지하고 `kept <udid> booted: in use by <pid>`를 남긴다.
 
-8. **M4(LocalHostName `Jasons-MacBook-Air`)는 iPhone Duo 시뮬레이터만 쓴다.** `local-build.sh`와 `build-slot.sh`(`acquire`, `run`)는 `scripts/build/lib/m4-simulator.sh`로 이 Mac을 알아본다. `PARENTODO_SIMULATOR_ID`가 비어 있으면 Duo를 고르고, 다른 기기는 종료 코드 2로 거절하며 Duo UDID를 넣은 Fix를 출력한다. M4에서 iPhone 12가 부팅된 일이 있어서다. imac(`Jasons-MacBook-Pro`)과 opti(`Jasons-Mac-Pro`)는 제한이 없다.
-9. `build-slot.sh run`은 다른 살아 있는 레인이 그 기기를 임대 중이거나, 슬롯 없는 살아 있는 xcodebuild(예: `~/.local/bin/buildslot` 아래 유닛 실행)가 그 기기를 쓰는 중이면 누가 쥐고 있는지 출력하며 기다린다(두 에이전트가 build-slot 밖에서 Duo를 함께 쓴 일이 있다). M4에서는 기기를 지정하지 않아도 Duo를 기다린다(`BUILD_SLOT_WAIT_SECONDS` 기본 3600초, `BUILD_SLOT_WAIT_POLL_SECONDS` 기본 15초). 시간이 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. `--no-wait`는 예전처럼 바로 거절한다. 주인 PID가 죽은 임대는 기다리지 않고 회수한다. `acquire`는 기다리지 않고 같은 경우 바로 거절한다. `run --ui`는 UI 실행 표를 쥔 채로 이 기기를 기다린다.
+8. **M4(LocalHostName `Jasons-MacBook-Air`)는 iPhone Duo 시뮬레이터만 쓴다.** M4에서 iPhone 12가 부팅된 일이 있어서다. 판정과 Fix 문구는 한 곳(`scripts/build/lib/m4-simulator.js`, 셸에서는 `lib/m4-simulator.sh`의 `m4_simulator`·`m4_destination`)에 있고, 시뮬레이터를 고르거나 부팅하거나 목적지로 삼는 스크립트는 모두 이것을 직접 부른다: `local-build.sh`, `build-slot.sh`(`acquire`, `run`, `run --ui`), `xcodebuild-test.sh`(모든 `-destination`), `lib/test-passes.sh`, `ui-test-simulator.js`(`select`·`destination`·`viewer`·`prepare`), `sim-guard.sh`(`boot`·`prepare`·`capture`), `verify-onboarding.sh`, `scripts/dev/local-dev.sh`, `scripts/dev/record-proof.sh`, `scripts/release/figma-compare.sh`, `scripts/tools/validate-ios-simulator-results.js`. `PARENTODO_SIMULATOR_ID`가 비어 있으면 Duo를 고르고, 다른 기기나 이름으로 지정한 목적지(`name=...`)는 종료 코드 2로 거절하며 Duo UDID를 넣은 Fix를 출력한다. 기기 없는 목적지(`generic/platform=...`)는 통과한다. 새 스크립트가 이 호출을 빠뜨리면 git 훅 검사 `SIMULATOR-GUARD`(`scripts/verify/checks.d/75-simulator-guard.sh`)가 커밋을 막는다. 아직 막지 못하는 것: `.vscode/tasks.json`의 build·run 작업(이름 `iPhone 17 Pro`로 부팅·빌드), 에이전트가 셸에서 직접 치는 `xcrun simctl boot`나 raw `xcodebuild`. imac(`Jasons-MacBook-Pro`)과 opti(`Jasons-Mac-Pro`)는 제한이 없다.
+9. `build-slot.sh run`은 다른 살아 있는 레인이 그 기기를 임대 중이거나, 슬롯 없는 살아 있는 xcodebuild(예: `~/.local/bin/buildslot` 아래 유닛 실행)가 그 기기를 쓰는 중이면 누가 쥐고 있는지(임대라면 쥔 지 몇 초인지도) 출력하며 기다린다(두 에이전트가 build-slot 밖에서 Duo를 함께 쓴 일이 있다). M4에서는 기기를 지정하지 않아도 Duo를 기다린다(`BUILD_SLOT_WAIT_SECONDS` 기본 3600초, `BUILD_SLOT_WAIT_POLL_SECONDS` 기본 15초). 시간이 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. `--no-wait`는 예전처럼 바로 거절한다. `acquire`는 기다리지 않고 같은 경우 바로 거절한다. `run --ui`는 UI 실행 표를 쥔 채로 이 기기를 기다린다.
+   - 같은 기기를 기다리는 run은 도착한 순서대로 받는다(`/tmp/parentodo-build-slots/queue`의 번호표). 늦게 온 run은 `promised to pid <P>, which has waited for it longer`를 출력하며 기다린다.
+   - xcodebuild로 치는 것은 실행 파일이 xcodebuild인 프로세스뿐이고, 자기 조상 프로세스는 빼고 센다. 그래서 `PARENTODO_SIMULATOR_ID=<U> build-slot.sh run -- xcodebuild ... id=<U>`처럼 명령줄에 xcodebuild와 UDID가 든 run이 자기 자신을 기다리지 않는다.
+   - `run`의 임대 주인은 그 run의 build-slot 프로세스(pid와 시작 시각)다. run이 죽으면 호출한 셸이 살아 있어도 임대가 풀리고, 호출한 셸이 먼저 끝나도 run이 도는 동안 임대가 유지된다. 손으로 한 `acquire`는 예전처럼 호출한 셸이 주인이다. PID가 재사용되어 시작 시각이 다르면 주인이 아니다.
+   - 슬롯 기록을 바꾸는 짧은 잠금(`/tmp/parentodo-build-slots/lock`)도 주인의 pid와 시작 시각으로 판정한다. 잠금을 `BUILD_SLOT_LOCK_TIMEOUT_SECONDS`(기본 120초) 넘게 쥔 살아 있는 주인은 pid와 명령줄로 보고된다(`acquire`는 종료 코드 2). 기다리는 `run`은 그것도 기다릴 이유로 치고 자기 대기 시간까지 계속 기다린다.
 
 ## 명령
 
@@ -102,8 +106,8 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 
 ### UI 실행 절차 (상한이 2인 Mac에서는 두 개를 동시에)
 
-1. UI 스킴을 한 번 빌드한다: `~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<아무 iPhone 12 UDID>' -scheme ParentodoUITests`
-2. 먼저 선택자를 확인한다: `scripts/build/xcodebuild-test.sh check "${sel[@]}"`. 기기나 슬롯을 기다리기 전에 잘못된 선택자를 거절한다. 그다음 실행마다 아래 명령을 띄운다. `run --ui`는 먼저 UI 실행 대기열에 서고(상한을 넘으면 아무것도 쥐지 않고 기다림), 차례가 오면 슬롯과 iPhone 12 타입 기기를 임대한다. 다른 슬롯이 잡지 않았고 살아 있는 xcodebuild의 목적지도 아닌 기기 중 부팅된 것을 먼저 고른다. 특정 기기가 필요하면 `PARENTODO_SIMULATOR_ID=<udid>`를 앞에 붙인다. `simpool`·`simlock` 래퍼는 쓰지 않는다.
+1. UI 스킴을 한 번 빌드한다: `~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<아무 iPhone 12 UDID, M4에서는 iPhone Duo UDID>' -scheme ParentodoUITests`
+2. 먼저 선택자를 확인한다: `scripts/build/xcodebuild-test.sh check "${sel[@]}"`. 기기나 슬롯을 기다리기 전에 잘못된 선택자를 거절한다. 그다음 실행마다 아래 명령을 띄운다. `run --ui`는 먼저 UI 실행 대기열에 서고(상한을 넘으면 아무것도 쥐지 않고 기다림), 차례가 오면 슬롯과 iPhone 12 타입 기기(M4에서는 iPhone Duo)를 임대한다. 다른 슬롯이 잡지 않았고 살아 있는 xcodebuild의 목적지도 아닌 기기 중 부팅된 것을 먼저 고른다. 특정 기기가 필요하면 `PARENTODO_SIMULATOR_ID=<udid>`를 앞에 붙인다. `simpool`·`simlock` 래퍼는 쓰지 않는다.
 
    ```
    scripts/build/build-slot.sh run --ui --keep-derived-data -- bash -c '
