@@ -102,7 +102,7 @@ ActionsOf(f) ==
 UserKindsOf(f) ==
     CASE f = "create"  -> {"complete", "shift1d", "pin1d"}
       [] f = "resub"   -> {"archive"}
-      [] f = "upgrade" -> {"complete", "shift1d", "shift1m", "archive"}
+      [] f = "upgrade" -> {"complete", "revert", "shift1d", "shift1m", "archive"}
 RacingKinds == {"complete", "shift1m", "pin1d"}
 MaxStepsOf(f) == CASE f = "create" -> MaxCreate [] f = "resub" -> MaxResub [] f = "upgrade" -> MaxUpgrade
 DevicesOf(f) == IF f = "resub" THEN {"d1", "d2"} ELSE {"d1"}
@@ -382,20 +382,27 @@ Unsubscribe ==
     /\ UNCHANGED <<todo, op, cache, staged, today, alerts, shown>>
     /\ Step(Rec("Unsubscribe", "-", "-", "-", "-", "ok"))
 
-\* One whole call. On an unsubscribed subscription (InactiveSkip FALSE) the code stages, then throws (F10).
+\* One whole call. On an unsubscribed subscription the code stages, then throws (F10); with InactiveSkip (GS7) the
+\* call is refused with subscription_inactive before it reads a Todo, and nothing is written. The refusal is a step,
+\* not a disabled action, so the graph export has the upgrade-on-inactive edges the replay pins (design 7.2, 7.3).
 UpgradeCall ==
     /\ Can("UpgradeCall")
-    /\ UpgradeGuard
-    /\ LET p == PlanOf(todo)
-       IN IF sub.state = "active"
-          THEN /\ todo' = Finalize(p, todo, TRUE)
-               /\ sub' = [sub EXCEPT !.version = 2, !.gen = "none"]
-               /\ UNCHANGED staged
-               /\ Step(Rec("UpgradeCall", "-", "-", "-", "-", "ok"))
-          ELSE /\ todo' = Stage(p)
-               /\ sub' = [sub EXCEPT !.gen = "staged"]
-               /\ staged' = [on |-> TRUE, plan |-> p]
-               /\ Step(Rec("UpgradeCall", "-", "-", "-", "-", "guide_upgrade_superseded"))
+    /\ ~staged.on
+    /\ sub.version = 1
+    /\ sub.state \in {"active", "unsubscribed"}
+    /\ IF sub.state = "unsubscribed" /\ InactiveSkip
+       THEN /\ UNCHANGED <<sub, todo, staged>>
+            /\ Step(Rec("UpgradeCall", "-", "-", "-", "-", "subscription_inactive"))
+       ELSE LET p == PlanOf(todo)
+            IN IF sub.state = "active"
+               THEN /\ todo' = Finalize(p, todo, TRUE)
+                    /\ sub' = [sub EXCEPT !.version = 2, !.gen = "none"]
+                    /\ UNCHANGED staged
+                    /\ Step(Rec("UpgradeCall", "-", "-", "-", "-", "ok"))
+               ELSE /\ todo' = Stage(p)
+                    /\ sub' = [sub EXCEPT !.gen = "staged"]
+                    /\ staged' = [on |-> TRUE, plan |-> p]
+                    /\ Step(Rec("UpgradeCall", "-", "-", "-", "-", "guide_upgrade_superseded"))
     /\ UNCHANGED <<op, cache, today, alerts, shown>>
 
 UpgradeInterrupted ==
@@ -408,13 +415,16 @@ UpgradeInterrupted ==
     /\ UNCHANGED <<op, cache, today, alerts, shown>>
     /\ Step(Rec("UpgradeInterrupted", "-", "-", "-", "-", "ok"))
 
+\* With InactiveSkip a resume on a subscription unsubscribed since the interruption is refused like UpgradeCall.
 UpgradeResume ==
     /\ Can("UpgradeResume")
     /\ staged.on
     /\ sub.version = 1
-    /\ \/ sub.state = "active"
-       \/ sub.state = "unsubscribed" /\ ~InactiveSkip
-    /\ IF sub.state = "active" /\ ResumeBlocked
+    /\ sub.state \in {"active", "unsubscribed"}
+    /\ IF sub.state = "unsubscribed" /\ InactiveSkip
+       THEN /\ UNCHANGED <<sub, todo, staged>>
+            /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "subscription_inactive"))
+       ELSE IF sub.state = "active" /\ ResumeBlocked
        THEN /\ UNCHANGED <<sub, todo, staged>>
             /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "guide_target_missing"))
        ELSE IF sub.state = "active"
