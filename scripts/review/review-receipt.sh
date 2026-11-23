@@ -5,7 +5,7 @@
 #          --report <path> --evidence <lane report> [--allow-non-head]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
-#   verify [--base <sha>] [<rev>]   # default rev: HEAD
+#   verify [--base <sha>] [--reports] [<rev>]  # default rev: HEAD; --reports also judges the covering receipt's reports
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
@@ -49,6 +49,9 @@ source "$SCRIPT_DIR/lib/report-rules.sh"
 source "$SCRIPT_DIR/lib/direct-exempt.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
+
+# verify --reports: a covering receipt also has to pass receipt_evidence_rule, the checks verify-report makes.
+CHECK_REPORTS=0
 
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$2" | head -n 1; }
 
@@ -196,6 +199,7 @@ cmd_verify() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || fail "--base needs a value"; base_hint="$2"; shift 2 ;;
+      --reports) CHECK_REPORTS=1; shift ;;
       -*) fail "unknown argument: $1" ;;
       *) rev="$1"; shift ;;
     esac
@@ -235,7 +239,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" report_fail=""
   # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
   # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
@@ -270,6 +274,10 @@ verify_with() {
             # lane base would also count dev/build's own commits, and merge-base..merged misses a merge that takes the
             # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
             self_eligible "$first_parent" "$rev_sha" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
+          fi
+          if [ "$CHECK_REPORTS" -eq 1 ] && ! receipt_evidence_rule "$file" >/dev/null; then
+            report_fail="${report_fail:-$RULE_REASON}"
+            continue
           fi
           printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
             "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
@@ -313,10 +321,17 @@ verify_with() {
         continue
       fi
     fi
+    if [ "$CHECK_REPORTS" -eq 1 ] && ! receipt_evidence_rule "$file" >/dev/null; then
+      report_fail="${report_fail:-$RULE_REASON}"
+      continue
+    fi
     printf '%s: APPROVE receipt %s covers %s..%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha"
     return 0
   done
 
+  if [ -n "$report_fail" ]; then
+    fail "$report_fail"
+  fi
   if [ -n "$verdict_fail" ]; then
     fail "verdict is $(field verdict "$verdict_fail") for $rev_sha, not APPROVE ($verdict_fail)"
   fi
@@ -403,37 +418,7 @@ cmd_verify_report_one() {
     fi
   fi
   [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
-  report_path="$(field reportPath "$covering")"
-  [ -f "$report_path" ] || fail "the receipt names $report_path but that file does not exist; the review evidence is gone"
-  if [ "$(wc -l <"$report_path")" -lt 5 ]; then
-    fail "$report_path is under five lines; a review that short cannot name what it read"
-  fi
-  local lane_path tier
-  lane_path="$(field laneReportPath "$covering")"
-  receipt_tier "$covering" "$rev_sha" || fail "$RULE_REASON"
-  tier="$RECEIPT_TIER"
-  receipt_report_rule "$covering" "$rev_sha" "$report_path" "$tier" || fail "$RULE_REASON"
-  if is_self_receipt "$covering"; then
-    [ -z "$lane_path" ] || [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-  elif [ -z "$lane_path" ] && [ "$tier" = legacy ]; then
-    printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
-      "$PROG" "$covering" >&2
-  elif [ -z "$lane_path" ]; then
-    fail "LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
-  else
-    [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-    if [ "$tier" != lines ]; then
-      grep -qa 'DONE-VERIFIED' "$lane_path" || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
-    else
-      lane_status_rule "$lane_path" || fail "$RULE_REASON"
-    fi
-    grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
-      || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
-    local lane_count
-    lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | tail -n 1)"
-    printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
-  fi
-  printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
+  receipt_evidence_rule "$covering" || fail "$RULE_REASON"
 }
 
 cmd_verify_merge() {
