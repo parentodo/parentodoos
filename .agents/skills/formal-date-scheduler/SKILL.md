@@ -32,9 +32,9 @@ Ghost state: `pre` (the Todos before the last step), `last` (the step and whethe
 
 - A solo shift of a custom Todo always pins, in relative mode too. Node pins a single row with no `guide_id` and no `subscription_id`. Swift has `shiftCustomTodo`, which pins.
 - A solo relative shift over a pinned intent drops the pin and starts `relativeOffset(delta)` when no anchor is known. Node: `soloRelative` passes `existing = null`. Swift: `shiftSoloIntent` falls through to `.relativeOffset(offset)`. With an anchor, both re-measure the offset from the anchor baseline (the pinned bridge); the model does not cover that case.
-- Not modelled because the codes disagree, and not in any exported trace:
-  - a chain shift of a custom Todo: Node pins it alone, Swift returns `[]`.
-  - a shift of a done target (a known code divergence, product code unchanged): Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftSolo` does not check and moves it. Swift's `shiftWithChain` drops the done target through its `isActive` filter but still moves its pending successors.
+- Not modelled, and not in any exported trace:
+  - a chain shift of a custom Todo is modelled by neither action; Node and Swift `shiftWithChain` both pin it alone.
+  - a shift of a done target (a known code divergence in the solo shift): Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftWithChain` refuses it too (`targetNotPending`). Swift's `shiftSolo` does not check and moves it.
   - a zero delta: Swift returns `[]`.
 
 ## Invariants Proven
