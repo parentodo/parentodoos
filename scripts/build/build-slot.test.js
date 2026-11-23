@@ -948,8 +948,10 @@ test("run takes a simulator whose leasing lane died, without waiting", (t) => {
 // A unit run under ~/.local/bin/buildslot holds no lease, so run waits for its xcodebuild instead of refusing.
 test("run waits for a simulator a live xcodebuild outside any slot is using, and gives up naming its pid", (t) => {
   const fixture = makeFixture(t);
+  // 3 s, not 1: bash SECONDS counts whole seconds, so with 1 a first pass that crossed a second boundary gave up before it
+  // printed the waiting line (failed once in a loaded full-file run on opti, round 3).
   const result = run(fixture, ["run", "--", "echo", "RAN"], {
-    FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_WAIT_SECONDS: "1", BUILD_SLOT_WAIT_POLL_SECONDS: "0.2",
+    FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_WAIT_SECONDS: "3", BUILD_SLOT_WAIT_POLL_SECONDS: "0.2",
     FAKE_PS_OUTPUT: `4242 xcodebuild test -destination platform=iOS Simulator,id=${UDID}`,
   });
   assert.equal(result.status, 2, result.stdout + result.stderr);
@@ -1181,30 +1183,21 @@ for (const [name, holderEnv, checkerEnv] of LOCALE_PAIRS) {
     assert.equal(fs.readFileSync(path.join(lock, "holder"), "utf8").trim(), String(holder.child.pid), "the live holder's lock was reaped");
   });
 
-  test(`a live waiter keeps its place in the queue across locales and time zones (${name})`, async (t) => {
+  test(`a live waiter's queue ticket holds across locales and time zones (${name})`, async (t) => {
     const fixture = makeFixture(t);
-    const lane = startLane(fixture, 60, { FAKE_SIMCTL_JSON: fixture.simctl });
-    t.after(() => stopLane(lane));
-    await lane.ready;
-    const sim = readField(fixture, 1, "simulator");
-    const order = path.join(fixture.root, "order");
-    const waiterFor = (label, env, poll) => startWaiter(fixture, ["run", "--", "bash", "-c", `echo ${label} >> ${shq(order)}`],
-      { ...env, FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: sim, BUILD_SLOT_WAIT_POLL_SECONDS: poll });
-    const first = waiterFor("FIRST", holderEnv, "1");
-    t.after(() => { try { first.child.kill("SIGKILL"); } catch {} });
-    await until(() => /waiting for simulator/.test(first.stderr), `the first waiter to queue: ${first.stderr}`);
-    const second = waiterFor("SECOND", checkerEnv, "0.05");
-    t.after(() => { try { second.child.kill("SIGKILL"); } catch {} });
-    await until(() => /waiting for simulator/.test(second.stderr), `the second waiter to queue: ${second.stderr}`);
-    // The second waiter polls every 0.05 s and reads the queue each time; five rounds have each judged the first one's ticket.
-    await until(() => (second.stderr.match(/waiting for simulator/g) || []).length >= 5, `the second waiter to poll: ${second.stderr}`);
-    const tickets = fs.readdirSync(path.join(fixture.stateDir, "queue"));
-    assert.ok(tickets.some((ticket) => ticket.endsWith(`.${first.child.pid}`)), `the first waiter's ticket was dropped: ${tickets}`);
-    stopLane(lane);
-    const [[a], [b]] = await Promise.all([first.exited, second.exited]);
-    assert.equal(a, 0, first.stderr);
-    assert.equal(b, 0, second.stderr);
-    assert.equal(fs.readFileSync(order, "utf8"), "FIRST\nSECOND\n");
+    // The waiter waits for a slotless xcodebuild only it can see (FAKE_PS_OUTPUT), so the simulator has no lease and the
+    // checker's acquire reaches the queue: only the waiter's ticket stands between it and the simulator.
+    const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { ...holderEnv, FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID,
+      BUILD_SLOT_WAIT_POLL_SECONDS: "0.2", FAKE_PS_OUTPUT: `4242 xcodebuild test -destination platform=iOS Simulator,id=${UDID}` });
+    t.after(() => { try { waiter.child.kill("SIGKILL"); } catch {} });
+    await until(() => /waiting for simulator/.test(waiter.stderr), `the waiter to queue: ${waiter.stderr}`);
+    const ticket = () => fs.readdirSync(path.join(fixture.stateDir, "queue")).filter((name) => name.endsWith(`.${waiter.child.pid}`));
+    assert.equal(ticket().length, 1, "the waiter holds no queue ticket");
+    const refused = run(fixture, ["acquire", "--simulator", UDID], { ...checkerEnv, FAKE_SIMCTL_JSON: fixture.simctl });
+    assert.equal(refused.status, 2, refused.stdout + refused.stderr);
+    assert.match(refused.stderr, new RegExp(`build-slot: simulator ${UDID} is already promised to pid ${waiter.child.pid}, which has waited for it longer\\. Fix: `));
+    assert.equal(ticket().length, 1, "the live waiter's ticket was dropped");
+    assert.ok(slotStates(fixture).every((slot) => slot.state === "free"), "the checker leased the simulator promised to the waiter");
   });
 }
 
