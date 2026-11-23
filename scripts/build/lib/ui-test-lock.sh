@@ -1,7 +1,8 @@
 #!/bin/bash
 # One UI execution mutex shared by every runner that launches ParentodoUITests.
 # Lock: ${TMPDIR:-/tmp}/parentodo-ui-test-<udid>, owned by the calling shell's
-# pid and start time. Any foreign record (live, stale, or incomplete) is
+# pid and start time (start_utc, from proc_start; start, in the writer's own
+# locale and zone, is kept for older copies of this file). Any foreign record (live, stale, or incomplete) is
 # refused. Nothing renames, removes, or recovers it automatically. The short admission mutex
 # is a kernel flock (see ui_test_admit_take), released by the kernel when its holder dies.
 
@@ -9,8 +10,15 @@ ui_test_lock_dir() {
   printf '%s/parentodo-ui-test-%s' "${TMPDIR:-/tmp}" "$1"
 }
 
-ui_test_lock_start() {
-  ps -o lstart= -p "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
+source "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/proc-start.sh"
+
+# Writes this shell's owner record into directory $1.
+ui_test_write_owner() {
+  printf '%s\n' "$$" > "$1/pid"
+  local start
+  start="$(proc_start_local "$$")"
+  printf '%s\n' "${start:-$_ui_start}" > "$1/start"
+  printf '%s\n' "$_ui_start" > "$1/start_utc"
 }
 
 ui_test_lock_owner() {
@@ -39,7 +47,8 @@ ui_test_record_live() {
   local owner pid
   owner="$(ui_test_lock_owner "$1")" || return 1
   pid="$(printf '%s\n' "$owner" | sed -n '1p')"
-  [ "$(ui_test_lock_start "$pid")" = "$(printf '%s\n' "$owner" | sed -n '2p')" ]
+  kill -0 "$pid" 2>/dev/null || return 1
+  proc_same_start "$pid" "$(cat "$1/start_utc" 2>/dev/null || true)" "$(printf '%s\n' "$owner" | sed -n '2p')"
 }
 
 # A UI run is a live run ticket (taken by `build-slot.sh run --ui` before anything else), or a live device lock
@@ -108,15 +117,14 @@ _ui_run_take_ticket() {
   [ "$UI_TEST_ACTIVE" -lt "$UI_TEST_CAP" ] || return 1
   rm -rf "$_ui_ticket"
   mkdir "$_ui_ticket" || return 2
-  printf '%s\n' "$$" > "$_ui_ticket/pid"
-  printf '%s\n' "$_ui_start" > "$_ui_ticket/start"
+  ui_test_write_owner "$_ui_ticket"
 }
 
 # Queue for a machine UI-run slot, then hold it as this shell's ticket (exported as PARENTODO_UI_RUN_TICKET).
 ui_run_enter() {
   local label="${1:-UI run}" _ui_ticket _ui_start
   _ui_ticket="$(ui_run_ticket_dir "$$")"
-  _ui_start="$(ui_test_lock_start "$$")"
+  _ui_start="$(proc_start "$$")"
   [ -n "$_ui_start" ] || { echo "[ui-tests] $label: cannot read the owner start time" >&2; return 2; }
   ui_test_admit_loop "$label" _ui_run_take_ticket || return $?
   export PARENTODO_UI_RUN_TICKET="$_ui_ticket"
@@ -135,8 +143,7 @@ _ui_test_take_device() {
     UI_TEST_ACTIVE="$(ui_test_live_runs "$_ui_dir")"
     if [ "$UI_TEST_ACTIVE" -ge "$UI_TEST_CAP" ]; then rm -rf "$_ui_dir"; return 1; fi
   fi
-  printf '%s\n' "$$" > "$_ui_dir/pid"
-  printf '%s\n' "$_ui_start" > "$_ui_dir/start"
+  ui_test_write_owner "$_ui_dir"
   [ -z "$_ui_held" ] || printf '%s\n' "$_ui_held" > "$_ui_dir/ticket"
 }
 
@@ -144,7 +151,7 @@ ui_test_lock_acquire() {
   local udid="${1:-}" label="${2:-UI run}" _ui_dir _ui_start _ui_held="" owner owner_pid rc=0
   [ -n "$udid" ] || { echo "[ui-tests] $label: missing simulator UDID" >&2; return 2; }
   _ui_dir="$(ui_test_lock_dir "$udid")"
-  _ui_start="$(ui_test_lock_start "$$")"
+  _ui_start="$(proc_start "$$")"
   [ -n "$_ui_start" ] || { echo "[ui-tests] $label: cannot read the owner start time" >&2; return 2; }
   # Inside an admitted `run --ui` the cap was already applied; the device lock is the same run.
   if [ -n "${PARENTODO_UI_RUN_TICKET:-}" ] && ui_test_record_live "$PARENTODO_UI_RUN_TICKET"; then
@@ -162,13 +169,12 @@ ui_test_lock_acquire() {
 }
 
 ui_test_lock_release() {
-  local udid="${1:-}" dir owner owner_pid owner_start
+  local udid="${1:-}" dir owner owner_pid
   [ -n "$udid" ] || return 0
   dir="$(ui_test_lock_dir "$udid")"
   owner="$(ui_test_lock_owner "$dir")" || return 0
   owner_pid="$(printf '%s\n' "$owner" | sed -n '1p')"
-  owner_start="$(printf '%s\n' "$owner" | sed -n '2p')"
   [ "$owner_pid" = "$$" ] || return 0
-  [ "$owner_start" = "$(ui_test_lock_start "$$")" ] || return 0
+  proc_same_start "$$" "$(cat "$dir/start_utc" 2>/dev/null || true)" "$(printf '%s\n' "$owner" | sed -n '2p')" || return 0
   rm -rf "$dir"
 }
