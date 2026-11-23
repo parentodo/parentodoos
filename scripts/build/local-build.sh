@@ -10,6 +10,7 @@
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 #   ./scripts/local-build.sh --phase ui     # only these steps: rules,functions,unit,integration,ui,app
 #   ./scripts/local-build.sh --no-skip      # run the render suites even when their inputs are unchanged (felt scroll test stays off unless PARENTODO_FELT_SCROLL=1)
+#   ./scripts/local-build.sh --gate         # full merge gate: every shard of the sharded graph replays (the unit pass alone runs every 16th)
 
 set -euo pipefail
 
@@ -63,6 +64,11 @@ while [[ $# -gt 0 ]]; do
       RENDER_NO_SKIP=true
       shift
       ;;
+    --gate)
+      # xcodebuild hands TEST_RUNNER_<NAME> to the test process as <NAME>.
+      export TEST_RUNNER_PARENTODO_FULL_GRAPH_REPLAY=1
+      shift
+      ;;
     --phase)
       PHASE_LIST="${2:?--phase needs names, e.g. --phase ui or --phase unit,integration}"
       shift 2
@@ -86,6 +92,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --clean-only       Just clean stale data, no build"
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
       echo "  --phase a,b        Run only these steps: rules,functions,unit,integration,ui,app"
+      echo "  --gate             Full merge gate: every shard of the graph replays (default: every 16th)"
       echo "  --no-skip          Run the render suites although their inputs match the last pass"
       echo "                     (same as PARENTODO_RENDER_NO_SKIP=1). The felt scroll test is OFF by"
       echo "                     owner decision (2026-11-22); PARENTODO_FELT_SCROLL=1 turns it on"
