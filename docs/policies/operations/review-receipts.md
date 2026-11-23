@@ -16,11 +16,22 @@
 
 - **테스트 제거 검사**: 변경 경로에 테스트 경로가 있으면 `verify/check-split-equivalence.js <from> <to>` 도 통과해야 한다. 테스트 삭제·이름 변경은 거부된다. 이 검사보다 먼저, 테스트 경로 패턴에 맞는 파일 자체를 삭제하거나 이름을 바꾸면(`git mv` 포함, `--no-renames` 라 삭제+추가로 보인다) `test()` 제목이 없는 plain assert 파일이나 헬퍼라도 내용과 무관하게 독립 영수증이 필요하다(#96). 추가·수정은 그대로 적격이다. 비활성화도 삭제로 센다: 블록 주석(`/* */`, Swift 는 중첩 포함)과 Swift `#if false` 영역은 제거한 뒤 이름을 뽑고, JS 의 `test.skip`/`it.skip`/`*.todo`, 옵션 객체의 `skip`/`todo`, `describe.skip`/`suite.skip`/`*.todo` 호출 범위 안의 제목, Swift 의 `@Test(... .disabled ...)`(같은 줄의 `@Test func name()` 형태와 중첩 타입 안의 테스트 포함), `.disabled` 트레잇이 붙은 `@Suite` 안의 모든 테스트, 본문이 `throw XCTSkip(`/`try XCTSkipIf(true`/`try XCTSkipUnless(false` 로 시작하는 함수는 테스트로 세지 않는다. 이미 skip 인 테스트가 양쪽에 그대로 있으면 문제 없고, 제목 글자에 "skip" 이 들어간 테스트는 영향이 없다. 본문을 비우는 것, `@Test(.enabled(if: false))`, `#if false` 가 아닌 거짓 조건(`#if NEVER` 등), JS 의 `if (false) { test(...) }` 는 잡지 못한다(self 리뷰의 남은 위험으로 수용).
 
-- `record --self` 는 적격하지 않은 범위를 기록 시점에 거부하며(파일을 쓰지 않는다), 오류 메시지에 문제 경로나 사라진 테스트가 나온다. `verify`/`verify-report` 도 같은 판정을 다시 한다. `verify-report` 는 self 영수증에도 보고서 존재·5줄 이상·APPROVE 를 보지만 테스트 개수는 요구하지 않는다(`--evidence` 가 있으면 파일 존재만 본다).
+- `record --self` 는 적격하지 않은 범위를 기록 시점에 거부하며(파일을 쓰지 않는다), 오류 메시지에 문제 경로나 사라진 테스트가 나온다. `verify`/`verify-report` 도 같은 판정을 다시 한다. `verify-report` 는 self 영수증에도 보고서 존재·5줄 이상을 보고, `record --self` 와 같은 보고서 규칙(head SHA, 판정 줄, 레인 상태 줄)을 다시 본다. 테스트 개수는 요구하지 않는다(`--evidence` 가 있으면 파일 존재만 본다).
+- **self 보고서**: self 영수증에는 보고서를 읽는 두 번째 사람이 없으므로, `--report` 의 레인 보고서가 유일한 증거다. 그래서 독립 APPROVE 보고서와 같은 판정 줄 규칙(아래 "보고서 내용")과, 독립 영수증의 `--evidence` 와 같은 레인 상태 줄 규칙(아래 "레인 상태 줄")을 모두 통과해야 한다. 곧 `Verdict: APPROVE` 줄과 `Status: DONE-VERIFIED` 줄이 있어야 한다. `Status: NOT DONE-VERIFIED` 인 보고서, 상태 줄이 없는 보고서, 문장 속에만 "approve" 가 있는 보고서는 `record --self` 가 기록하지 않고(`LANE-STATUS`, `REPORT-VERDICT`), 기록 뒤에 보고서를 바꾸면 `verify-report` 가 거부한다.
 
 ## Docs Bot 커밋
 
 - **Docs Bot 절차**: Docs Bot 이 origin 에 직접 push 한 커밋(예: `docs/newsletter/`)은 영수증이 없으므로, pull 하는 쪽이 `record --self --allow-non-head --range <merge-base>..<bot head> --reviewer <lane> --report <레인 보고서>` 로 self 영수증을 남긴 뒤 머지한다. 영수증 없이 통과시키지 않고, 봇 커밋 밑에 리뷰 안 된 코드 커밋이 있으면 범위에 코드가 들어가므로 거부된다. `fix/receipt-newsletter-exempt`(`ea99c70`, newsletter 전용 면제)는 이 규칙으로 대체되어 머지하지 않는다.
+- **Docs Bot pull 보고서**: 이 self 영수증의 `--report` 도 self 보고서 규칙을 따른다. pull 하는 쪽은 봇 커밋의 diff 를 읽고 모든 파일이 `docs/**` 인지 확인한 뒤, 아래 형식으로 보고서를 쓴다(6줄이므로 `verify-report` 의 5줄 하한도 넘는다). `<...>` 를 실제 값으로 바꾸며, 마지막 두 줄은 그대로 쓴다. `scripts/review/review-receipt-range.test.js` 가 이 블록을 이 문서에서 그대로 읽어 기록·`verify-report`·범위 검사를 통과하는지, 상태 줄을 빼면 거부되는지 확인한다.
+
+```
+# Docs Bot pull: <bot head SHA>
+Reviewed head: <bot head SHA>
+Range: <merge-base SHA>..<bot head SHA>
+Changed: <봇 커밋이 바꾼 docs 경로>
+Verdict: APPROVE
+Status: DONE-VERIFIED
+```
 
 ## 훅
 
@@ -42,7 +53,7 @@
 ## 레인 보고서 증거
 
 - `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 상태 줄과 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만). 독립 APPROVE 의 `record` 도 `--evidence` 로 받은 레인 보고서를 같은 규칙으로 검사한다.
-- **레인 상태 줄**: Markdown 표시(`#`, `>`, `*`, `-`)와 `Status:`·`상태:` 이름표를 빼면 `DONE-VERIFIED` 만 남는 줄이 있어야 한다. 통과하는 예: `Status: DONE-VERIFIED`, `## DONE-VERIFIED`, `**DONE-VERIFIED**`, `> 상태: DONE-VERIFIED`. 단어가 줄 안에 들어 있을 뿐인 줄은 상태 줄이 아니다. 거부되는 예: `Status: NOT DONE-VERIFIED — not pushed`, `not DONE-VERIFIED`, `DONE-VERIFIED: no`, 표 칸 `| DONE-VERIFIED (unit) |`, 문장 속 "is not DONE-VERIFIED". `Status:`·`상태:` 줄은 모두 레인의 상태로 읽으므로, 그중 하나라도 `DONE-VERIFIED` 만이 아니면(예: `Status: NOT DONE.`) 다른 곳에 `DONE-VERIFIED` 줄이 있어도 `LANE-STATUS` 로 거부된다.
+- **레인 상태 줄**: Markdown 표시(`#`, `>`, `*`, `_`, `-`, `|`, 백틱), 목록 번호(`1.`), 상태 이름표를 빼면 `DONE-VERIFIED` 만 남는 줄이 있어야 한다. 이름표는 `Status`·`상태` 이고, 앞에 `Lane`·`레인`, 뒤에 괄호 메모(`Status (lane)`)가 올 수 있으며, 그 뒤에 `:`, `—`, `–`, `|` 가 온다. 통과하는 예: `Status: DONE-VERIFIED`, `## DONE-VERIFIED`, `**DONE-VERIFIED**`, `> 상태: DONE-VERIFIED`, `1. Status: DONE-VERIFIED`, 표 행 `| Status | DONE-VERIFIED |`. 단어가 줄 안에 들어 있을 뿐인 줄은 상태 줄이 아니고, 단어 안에 표시를 끼운 것(`D*ONE-VERIFIE*D`)도 아니다. 거부되는 예: `Status: NOT DONE-VERIFIED — not pushed`, `not DONE-VERIFIED`, `DONE-VERIFIED: no`, 표 칸 `| DONE-VERIFIED (unit) |`, 문장 속 "is not DONE-VERIFIED". 이름표가 붙은 줄은 모두 레인의 상태로 읽으므로, 그중 하나라도 `DONE-VERIFIED` 만이 아니면(예: `Status: NOT DONE.`, `Lane status: NOT DONE-VERIFIED`, `Status — NOT DONE-VERIFIED`, `| Status | NOT DONE-VERIFIED |`) 다른 곳에 `DONE-VERIFIED` 줄이 있어도 `LANE-STATUS` 로 거부된다. 다른 낱말이 앞에 붙은 이름표(`Test status:`)는 상태 줄로 읽지 않는다. 코드 블록(백틱 세 개나 `~~~` 로 둘러싼 블록, 목록 항목이 아니면서 공백 네 칸이나 탭으로 들여 쓴 줄)은 예시로 보아 통과에도 거부에도 쓰지 않는다. 줄 끝 CR 과 파일 첫머리 BOM 은 무시한다. 파일을 읽을 수 없으면 거부한다.
 
 ## 순서 규칙의 배경
 
@@ -51,10 +62,10 @@
 ## 영수증 강화 규칙 (2026-11-21)
 
 - **리뷰어 신원**: 독립 영수증의 `--reviewer` 와 `--author` 는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>` 형식이어야 한다. 자유 문자열은 거부되고, 둘이 같으면 거부된다. 에이전트 환경 변수(`AI_AGENT`, `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` 등)가 있는 세션은 `human:` 리뷰를 기록할 수 없다. 영수증에는 `author` 와 기록한 세션(`recordedBy`)이 남는다. 이 규칙은 위조를 불가능하게 만들지 못한다. 위조하려면 형식에 맞는 거짓 id 를 보고서와 영수증 양쪽에 적어야 하므로 흔적이 남게 할 뿐이다.
-- **보고서 내용**: 리뷰 보고서(self 는 레인 보고서)에 head SHA(앞 7자 이상)가 있어야 하고, 독립 보고서에는 리뷰어 id 가 있어야 한다. 독립 APPROVE 보고서에는 판정 값이 APPROVE 로 시작하는 판정 줄(`Verdict: APPROVE`, `- recommendation: **APPROVE** (...)`, `판정: **APPROVE**`)이 있어야 하며, 없으면 `REPORT-VERDICT` 로 거부된다(`Verdict: NOT APPROVED`, `Verdict: REQUEST_CHANGES, would APPROVE ...`, 문장 속 "approve" 는 판정이 아니다. self 영수증의 레인 보고서에는 이 규칙을 적용하지 않는다). APPROVE 보고서에 `(filled)` 같은 템플릿 판정 줄이 남았거나 "Unproven" 목록에 항목이 있으면 거부된다(`Unproven: none`, `없음` 은 빈 목록이다). "Unproven" 은 리뷰가 기대지만 증명하지 못한 주장이고, 이 변경 밖이거나 신뢰에 필요 없는 항목은 글머리표가 아닌 `Out of scope:` 줄 아래 목록에 `- <항목> — <이유>` 한 줄로 적는다(`- Out of scope: ...` 처럼 글머리표로 쓰면 목록이 열리지 않는다). 이유가 있는 Out of scope 항목은 APPROVE 를 막지 않고, 이유가 없으면 `REPORT-OUT-OF-SCOPE` 로 거부된다. "Unproven" 줄이 없는 보고서는 지금처럼 빈 목록으로 본다.
+- **보고서 내용**: 리뷰 보고서(self 는 레인 보고서)에 head SHA(앞 7자 이상)가 있어야 하고, 독립 보고서에는 리뷰어 id 가 있어야 한다. APPROVE 보고서(독립 리뷰 보고서와 self 보고서)에는 승인하는 판정 줄이 있어야 하고, 코드 블록 밖의 판정 줄(`Verdict:`, `Recommendation:`, `판정:` 이름표가 붙은 줄, 대소문자 무관)은 모두 승인해야 한다. 승인은 대문자 `APPROVE`·`APPROVED` 하나이거나, 그 뒤에 괄호 메모나 ` — `, ` – `, ` - ` 뒤의 메모가 오는 것이다. 통과하는 예: `Verdict: APPROVE`, `- recommendation: **APPROVE** (...)`, `판정: **APPROVE**`, `Verdict: APPROVE — no blockers`. 하나라도 승인하지 않거나 승인하는 줄이 없으면 `REPORT-VERDICT` 로 거부된다. 거부되는 예: `Verdict: NOT APPROVED`, `Verdict: REQUEST_CHANGES, would APPROVE ...`, `Verdict: APPROVE-pending ...`, `Verdict: approve? No.`, `Verdict: APPROVED WITH CHANGES REQUESTED`, `Verdict: REQUEST_CHANGES` 와 `Verdict: APPROVE` 가 함께 있는 보고서, `Verdict: REQUEST_CHANGES` 아래 지적 항목의 `- recommendation: approve once ...`, 코드 블록 안의 템플릿 `Verdict: APPROVE` 만 있는 보고서, 문장 속 "approve". 지적 하나에 대한 조언은 판정 이름표 없이 쓰고, 여러 차례 리뷰한 보고서는 차례마다 새 파일에 쓴다. APPROVE 보고서에 `(filled)` 같은 템플릿 판정 줄이 남았거나 "Unproven" 목록에 항목이 있으면 거부된다(`Unproven: none`, `없음` 은 빈 목록이다). "Unproven" 은 리뷰가 기대지만 증명하지 못한 주장이고, 이 변경 밖이거나 신뢰에 필요 없는 항목은 글머리표가 아닌 `Out of scope:` 줄 아래 목록에 `- <항목> — <이유>` 한 줄로 적는다(`- Out of scope: ...` 처럼 글머리표로 쓰면 목록이 열리지 않는다). 이유가 있는 Out of scope 항목은 APPROVE 를 막지 않고, 이유가 없으면 `REPORT-OUT-OF-SCOPE` 로 거부된다. "Unproven" 줄이 없는 보고서는 지금처럼 빈 목록으로 본다.
 - **레인 보고서**: 독립 APPROVE 는 `--evidence <lane report>` 가 필수다. 없으면 `record` 와 `verify-report` 가 거부한다.
 - **깨끗한 worktree**: `record` 는 미커밋·untracked 파일이 있으면 거부한다(`--allow-non-head` 는 다른 head 를 기록하므로 제외).
-- **이전 영수증**: head 가 `scripts/review/lib/report-rules.sh` 의 `HARDENED_SINCE`(지금은 `62706b85`, 이 규칙이 머지되는 dev/build head)의 조상인 영수증은 기록된 그대로 `verify-report` 를 통과한다. 판별 기준은 영수증 필드가 아니라 커밋 조상 관계다. 그 뒤의 영수증은 새 규칙으로 다시 기록해야 한다.
+- **이전 영수증**: head 가 `scripts/review/lib/report-rules.sh` 의 `HARDENED_SINCE`(지금은 `62706b85`, 이 규칙이 머지되는 dev/build head)의 조상인 영수증은 기록된 그대로 `verify-report` 를 통과한다. 보고서 규칙, 판정 줄 규칙, 레인 상태 줄 규칙을 보지 않고, 기록 당시처럼 리뷰 보고서에 "approve" 가 있는지와 레인 보고서에 `DONE-VERIFIED` 가 있는지만 본다(`Executed N` 검사는 그대로). 판별 기준은 영수증 필드가 아니라 커밋 조상 관계다. 그 뒤의 영수증은 새 규칙으로 다시 기록해야 한다.
 - **범위 출력**: `review-receipt.sh range [<base>]` 가 `<merge-base>..<HEAD>` 를 고정 SHA 로 출력한다.
 - **pre-push**: 원격 `dev/build`·`main`·`prod/build` 로 가는 push 는 `check-review-receipts.sh <원격 sha>..<push sha>` 를 통과해야 한다. `main`·`prod/build` 는 이미 원격 `dev/build` 에 있는 커밋도 받는다(그 커밋은 dev/build 로 갈 때 이 검사를 통과했고, 두 브랜치의 예전 history 에는 영수증이 없다). fast-forward 머지는 pre-merge-commit 을 거치지 않으므로 이 훅이 잡는다. 삭제와 history 재작성은 거부된다. `post-merge` 는 보호 브랜치에 방금 들어온 범위를 같은 방법으로 검사해 되돌리는 명령을 출력한다(git 이 종료 코드를 무시하므로 막지는 못한다).
 - **직접 커밋**: `pre-commit` 은 메인 체크아웃과 보호 브랜치에서 `direct-exempt --staged` 로 판정한다. `check-review-receipts.sh` 의 직접 커밋 면제와 같은 규칙이므로 `docs/agents/**` 같은 경로는 커밋 시점에 거부된다.
