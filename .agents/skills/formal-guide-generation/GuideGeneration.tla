@@ -259,6 +259,7 @@ Finalize(p0, ts, staging) ==
 \*   rem: archived with previous_status = the current status (planner before = the current Todo, or :202-216).
 \*   add: the staged hidden document gets the canonical payload.
 \* A rem target whose document was purged makes the whole call throw guide_target_missing (:201): see ResumeBlocked.
+\* A stage whose subscription lost its pending_generation (an Unsubscribe since) is never finalized: see UpgradeResume.
 ResumeCode(p, ts) ==
     [i \in Items |->
         CASE p[i].k = "upd" /\ ts[i] # NoTodo /\ Active(ts[i]) -> WriteUpd(ts[i], p[i])
@@ -415,7 +416,16 @@ UpgradeInterrupted ==
     /\ UNCHANGED <<op, cache, today, alerts, shown>>
     /\ Step(Rec("UpgradeInterrupted", "-", "-", "-", "-", "ok"))
 
-\* With InactiveSkip a resume on a subscription unsubscribed since the interruption is refused like UpgradeCall.
+\* The resume (the same call, same client operation id) finalizes only while the subscription still carries the stage:
+\* sub.gen = "staged" is the subscription's pending_generation with this operation id. Unsubscribe nulls it and marks
+\* the operation superseded (subscriptions.js:92-111), and a reactivating drain does not restore it
+\* (TodoRepositoryGuidesOperation+Feature.swift:131-138). The claim then finds the cursor at the end, stages nothing
+\* and flips the operation to finalizing (lifecycle-operations-store.js:53-57, :94), and the finalizer throws
+\* guide_upgrade_superseded on the subscription entry before any write lands (guide-upgrade-apply.js:306-310). So the
+\* stage stays: the Todos keep pg and a staged add stays hidden (finding F17). The edge stands for a retry with a
+\* re-read subscription timestamp; a verbatim retry fails earlier with stale_subscription_updated_at
+\* (guide-upgrade.js:97-101) and writes nothing either. A purged rem target throws guide_target_missing first (:197-201),
+\* whatever the subscription state. With InactiveSkip a resume on an unsubscribed subscription is refused first.
 UpgradeResume ==
     /\ Can("UpgradeResume")
     /\ staged.on
@@ -424,16 +434,15 @@ UpgradeResume ==
     /\ IF sub.state = "unsubscribed" /\ InactiveSkip
        THEN /\ UNCHANGED <<sub, todo, staged>>
             /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "subscription_inactive"))
-       ELSE IF sub.state = "active" /\ ResumeBlocked
+       ELSE IF ResumeBlocked
        THEN /\ UNCHANGED <<sub, todo, staged>>
             /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "guide_target_missing"))
-       ELSE IF sub.state = "active"
+       ELSE IF sub.state = "active" /\ sub.gen = "staged"
        THEN /\ todo' = IF FinalizerRereads THEN Finalize(staged.plan, todo, FALSE) ELSE ResumeCode(staged.plan, todo)
             /\ sub' = [sub EXCEPT !.version = 2, !.gen = "none"]
             /\ staged' = NoStage
             /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "ok"))
-       ELSE /\ sub' = [sub EXCEPT !.gen = "staged"]
-            /\ UNCHANGED <<todo, staged>>
+       ELSE /\ UNCHANGED <<sub, todo, staged>>
             /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "guide_upgrade_superseded"))
     /\ UNCHANGED <<op, cache, today, alerts, shown>>
 
