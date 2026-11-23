@@ -134,14 +134,6 @@ extension ErrorText {
         )
     }
 
-    static var guideItemsAllEnded: String {
-        String(
-            localized: "todo.error.guide_items_all_ended",
-            defaultValue: "Every Todo in this Guide has already passed, so nothing was added.",
-            table: "Todos"
-        )
-    }
-
     static var inactiveMember: String {
         String(
             localized: "newedit.error.inactive_member",
