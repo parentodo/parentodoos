@@ -41,9 +41,9 @@ Todos t1 (s1, R1), t2 (s1, R2), t3 (s2, R3, school anchor 2031-03-01). Member m1
 | codetoday.cfg | 5,403,855 | 18,380,587 | 7 | 241 |
 | liveness.cfg | 20,760,352 | 166,659,442 | 28 | 977 |
 
-The same run with Java "Homebrew 21.0.9 x86_64" (TLC's own log line) ran under Rosetta on the arm64 M4. shift.cfg took 43 s when it ran alone, and 60 s and 105 s in the two full runs. Read the seconds as an upper bound.
+The JVM is native arm64 (`os.arch = aarch64`; the "x86_64" in TLC's banner is TLC's own label). shift.cfg took 43 s, 60 s and 105 s in three runs. The M4 had a 15-minute load average near 17 during these runs, so the seconds are noisy upper bounds. The cause of the spread was not measured.
 
-recalc.cfg and codetoday.cfg are over the 3-minute line of design section 5, so its cuts apply in step 7, in order: (1) a TLC VIEW without pre, preMember, preOps, last and steps; (2) EditBirthInterrupted only in a small cfg; (3) MaxSteps 5 for recalc.cfg. liveness.cfg takes 16 minutes before any temporal property. If A12 makes it much slower, use the design's fallback: drop it, and let A5 carry F1 and N1.
+recalc.cfg and codetoday.cfg are over the 3-minute line of design section 5, so its cuts apply in step 7, in order: (1) a TLC VIEW without pre, preMember, preOps, last and steps; (2) EditBirthInterrupted only in a small cfg; (3) MaxSteps 5 for recalc.cfg. Action coverage (TLC `-coverage` on a copy with named disjuncts, MaxSteps 4): in recalc.cfg and codetoday.cfg each of the 18 actions makes new states. In shapes.cfg, Reanchor never fires: no action in that cfg queues a trigger (no Revert, RestoreTodo, RestoreMember or SubscribeStale). Step 7 must add one of them, or remove Reanchor from that cfg. liveness.cfg takes 16 minutes before any temporal property. If A12 makes it much slower, use the design's fallback: drop it, and let A5 carry F1 and N1.
 
 ## How to Run
 
