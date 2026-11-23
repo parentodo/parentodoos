@@ -8,6 +8,7 @@ REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/sim-pool.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
+source "$SCRIPT_DIR/lib/proc-start.sh"
 source "$SCRIPT_DIR/../dev/emulator-ports.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
@@ -62,14 +63,12 @@ usage_error() {
   exit 4
 }
 
-proc_start() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
-
-# pid_alive <pid> [start]: the process lives and, when a start time was recorded, is the same incarnation (a recycled pid
-# has another start time).
+# pid_alive <pid> [start]: the process lives and, when a start time was recorded (proc_start), is the same incarnation (a
+# recycled pid has another start time). Leases, the lock and queue tickets all go through it.
 pid_alive() {
   case "${1:-}" in ''|*[!0-9]*) return 1 ;; esac
   kill -0 "$1" 2>/dev/null || return 1
-  [ -z "${2:-}" ] || [ "$(proc_start "$1")" = "$2" ]
+  proc_same_start "$1" "${2:-}"
 }
 
 slot_field() {
@@ -86,6 +85,8 @@ slot_is_live() {
   parent="$(slot_field "$n" owner_parent)"
   [ -n "$parent" ] && pid_alive "$parent" "$(slot_field "$n" owner_parent_start)" || return 1
   name="$(ps -o command= -p "$parent" 2>/dev/null | awk '{ print $1 }' || true)"
+  # ps read nothing for a parent kill -0 found alive: unknown, so the lease stays (see proc_same_start).
+  [ -n "$name" ] || return 0
   name="${name##*/}"
   name="${name#-}"
   case "$name" in bash|zsh|sh|dash|ksh|fish) return 0 ;; esac
@@ -602,6 +603,19 @@ run_release() {
   ( cmd_release --slot "$slot" $keep >/dev/null ) || true
 }
 
+# On the M4 a -destination in the command must name the Duo too, or the command builds on another device than the one
+# leased. Only a direct argument is read: a destination inside a bash -c string is the command's own business.
+run_check_destinations() {
+  local prev="" arg
+  machine_is_m4 || return 0
+  for arg in "$@"; do
+    if [ "$prev" = -destination ]; then
+      m4_destination "build-slot run" "$arg" "pass -destination 'platform=iOS Simulator,id={udid}' (the iPhone Duo) to the command" || exit 2
+    fi
+    prev="$arg"
+  done
+}
+
 cmd_run() {
   local lease keep=false wait=--wait sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
   while :; do
@@ -614,6 +628,7 @@ cmd_run() {
   done
   [ $# -ge 2 ] && [ "$1" = "--" ] || usage_error "run needs -- and a command"
   shift
+  run_check_destinations "$@"
   if [ "${UI_RUN:-false}" = true ]; then
     # The UI-run queue comes first: a run waiting here holds no slot, no simulator and no emulator suite.
     source "$SCRIPT_DIR/lib/ui-test-lock.sh"
