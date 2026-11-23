@@ -1,6 +1,6 @@
 ---
 name: formal-date-scheduler
-description: "Formally verify the schedule shift rules (chain suffix and tie-break, intent derivation, solo relative accumulation, no past windows after a shift, the refusal reasons decided 2026-11-22, occurred_on as record-only and never in the future) and custom selection resolution with the create-time past refusal, with TLA+, and export TLC traces that the Swift and Node replay tests run against the real code."
+description: "Formally verify the schedule shift rules (chain suffix and tie-break, intent derivation, solo relative accumulation, no past windows after a shift, the refusal reasons decided 2026-11-22, occurred_on as record-only and never in the future) and custom selection resolution with the create-time past refusal, with TLA+, and export TLC traces and the full core state graph that the Swift and Node replay tests run against the real code."
 ---
 
 # Formal Date Scheduler Verification
@@ -96,6 +96,9 @@ The interval-status predicate (`IntervalStatus.swift`) and anchor resolution (`S
 .agents/skills/formal-date-scheduler/mutations.sh        # 41 mutants
 .agents/skills/formal-date-scheduler/export-traces.sh    # rewrites FormalTraces/tlc/, about 20 s
 .agents/skills/formal-date-scheduler/check-traces-current.sh  # exit 0 when the committed traces match a fresh export, about 20 s
+.agents/skills/formal-date-scheduler/export-state-graph.sh    # rewrites Fixtures/FormalStateGraph/, about 2 min
+.agents/skills/formal-date-scheduler/check-state-graph-current.sh  # exit 0 when the committed graph matches a fresh export, about 2.5 min
+.agents/skills/formal-date-scheduler/mutations-state-graph.sh node   # 3 Node mutants against the graph replay, about 5 min
 ```
 
 check-traces-current.sh exports to a temp dir and runs `diff -r` against the committed `FormalTraces/tlc/`, so a missing, extra or changed file counts. Exit 0: same. Exit 1: they differ (the first diff lines follow), or the export itself failed. Exit 2: the toolchain is missing, or `tla2tools.jar` is not the pinned 2.19, because another jar may pick other behaviours and a diff would prove nothing. Nothing in this branch calls check-traces-current.sh; that is by design, and lane formal/gate-wiring wires it into the gates after this branch lands.
@@ -164,6 +167,19 @@ Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.
 
 Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. `today` is the client's civil today; `serverToday` (added 2026-11-22, Q-03) is the server date, and a replay without it uses `today`. A pinned chain step carries `"mode": "pinned"`; a relative chain step has no mode. Windows are inclusive. `intent` null is "no intent". Every Todo, in `todos` and in each `expect.todos`, carries `"subscription": "s1" | "s2"` for a Guide Todo and `null` for a custom Todo; the converter rejects any other value. A refused step's `expect` is `{"ok": false, "error": <reason>}`. Reasons: `past_window` (Node `window_end_before_today`), `not_pending` (Node `target_not_pending`), `invalid_chain_intent` (Node `invalid_chain_intent`), `today_out_of_range` (no server code yet), `future_occurrence` (Complete; no server path, firestore.rules). No trace shifts a done target solo (not decided). Current export: 300 traces, 489 refused steps (232 past_window, 120 today_out_of_range, 93 future_occurrence, 27 invalid_chain_intent, 17 not_pending).
 
+## State Graph Replay
+
+The traces are a sample. The state graph is every edge the core pass has: every state FuzzyDateScheduler reaches within `FuzzyDateScheduler.cfg`'s bounds and every action it enables there, with the model's successor or refusal. `StateGraph.tla` extends the model without changing it. `StateGraph.cfg` has the core CONSTANTS (`export-state-graph.sh` refuses to run when they differ) and a VIEW of `<<pre, last, todo, today, serverToday, subscriptions, steps>>`, so each distinct view is one edge and the ghosts the code never sees (`lostBase`, `preLostBase`) drop out. `ExportEdge` prints each edge as one line and a header with the Todos' id, kind and sort_order. `export-state-graph.js` drops the duplicates that `steps` causes, checks that every state holds an edge for each action `CoreNext` enables there and that a refused edge changes nothing, and writes `graph.json` (counts and the sha256 of both tables), `states.txt.deflate` and `edges.txt.deflate` (raw DEFLATE, line format in the converter's header), both tables sorted by text.
+
+Size at the 2026-11-22 model: 358,253 states, 38,876 source states (reached within 3 steps), 2,129,216 edges (2,129,223 views minus the 7 initial states). By outcome: ok 1,486,366, past_window 374,508, future_occurrence 131,282, not_pending 96,280, invalid_chain_intent 38,876, today_out_of_range 1,904. About 9.9 MB compressed.
+
+Replays, each edge from its own model state:
+
+- Node, `functions/test/formal-state-graph-replay.test.js`: every shift edge (1,711,148) through `commitChainShift` with the in-memory Firestore of `formal-replay-harness.js`, about 100 s. Complete and Revert edges (418,068) have no server path and are counted, not run. A difference under a `KNOWN_DIFFERENCES` rule (SR-065, SR-006) must be an outcome or error difference, and the edges of each signature must be the pinned set (count and sha256 of the edge numbers).
+- Swift, `FormalStateGraphReplayTests` (with `FormalStateGraph`, `FormalGraphSwiftPlan`, `FormalGraphSwiftDriver`): `ScheduleEditViewModel` -> `FamilyDataStore` -> `ScheduleShiftService` for a shift and `toggleTodo` for Complete and Revert, in 256 shards of equal driven-edge count. Swift has no server date, so edges with the same client input run once (1,758,600 driven; 329,836 share an input with an in-range edge that expects the same). A pinned chain request has no iOS form (38,876, SR-065) and a today_out_of_range refusal is the server's (1,904, SR-006); neither is driven. An edge a rule (SR-045, SR-067, SR-090) matches must differ in one of the rule's signatures; every other driven edge must match.
+
+`mutations-state-graph.sh` breaks a copy of the real code (never the model or the fixtures): chain suffix off by one, tie-break inverted, past floor off by one, for Node and for Swift. A mutant counts as caught only when an edge outside every known-difference rule fails.
+
 ## Modelling Boundaries (do not over-claim)
 
 - Days are integers, and offsets are day counts. Month and year components, calendar clamping, inclusive-end shifting across month ends (`shiftInclusiveEnd`), time zones, and the server's UTC-12 "earliest civil today" are not modelled. The trace replays with real calendars, and step 4 of the plan (random calendar and time-zone comparison), cover those.
@@ -186,5 +202,5 @@ If the shift or selection behaviour changes:
 
 1. Update `FuzzyDateScheduler.tla` and the cfgs to the new rule.
 2. Run `check.sh`, then `mutations.sh`. Add a mutant for every new invariant.
-3. Run `export-traces.sh` and commit the regenerated traces with the model. `check-traces-current.sh` must then exit 0.
+3. Run `export-traces.sh` and `export-state-graph.sh` and commit the regenerated traces and graph with the model. `check-traces-current.sh` and `check-state-graph-current.sh` must then exit 0, and the pinned counts in both state-graph replays must be updated from their failure messages.
 4. Update the state counts above and the `sync` line in `coverage.txt`.
