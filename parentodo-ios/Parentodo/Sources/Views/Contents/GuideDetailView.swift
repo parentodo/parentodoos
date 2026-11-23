@@ -84,10 +84,11 @@ struct GuideDetailView: View {
 
     private var resolvedItems: [ResolvedGuideEntry] {
         guard let anchorDate = resolvedAnchorDate else { return [] }
-        let today = Date.now.isoDateString
+        // SR-029: the same clock createFromGuide filters with, so the marker matches what is saved.
+        let today = store.clock().isoDateString
         return guide.items.map { item in
             let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
-            let isPast = window.windowStart < today
+            let isPast = GuideCreationItems.hasEnded(window, today: today)
             return ResolvedGuideEntry(item: item, window: window, isPast: isPast)
         }.sorted { $0.item.sortOrder < $1.item.sortOrder }
     }

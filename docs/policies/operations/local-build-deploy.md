@@ -44,6 +44,7 @@ eval "$(./scripts/build-slot.sh acquire)"   # 수동 모드: 슬롯 임대, 아�
 
 acquire가 설정하는 변수: `BUILD_SLOT`, `PARENTODO_EMULATOR_PORT_OFFSET`, `PARENTODO_SIMULATOR_ID`, `XCODEBUILD_DERIVED_DATA_PATH`. 슬롯 상태는 `/tmp/parentodo-build-slots`에 기록되고 소유자 pid가 죽으면 다음 acquire가 회수하지만, 수동 모드는 반드시 `release`로 끝낸다. 시작한 셸이 살아 있는 동안 슬롯은 임대 상태로 남는다. DerivedData 루트(`build-paths.sh derived-data-root`)의 여유가 `PARENTODO_BUILD_SLOT_MIN_FREE_GB`(기본 12)GB 미만이면 acquire가 실패한다.
 
+- `run`은 쓰려는 시뮬레이터를 다른 레인이 쥐고 있으면 누가 쥐었는지 출력하며 최대 `BUILD_SLOT_WAIT_SECONDS`(기본 3600초) 동안 기다린다. 기다리는 동안 명령은 시작하지 않는다. 기다리지 않으려면 `run --no-wait`(바로 종료 코드 2)를 쓴다. 대기 순서·임대 주인·잠금 시간 → [[simulator-operating-rules]] 규칙 9.
 - lease가 끝나도(`run` 종료 포함) 시뮬레이터는 부팅된 채로 둔다. acquire는 다른 슬롯이 잡지 않았고 살아 있는 xcodebuild의 목적지도 아닌 iPhone 중 부팅된 기기를 먼저 고른다. 포트 표는 `scripts/dev/emulator-ports.sh`에 있다.
 
 ### 단계 선택과 빠른 거절 (2026-11-16)

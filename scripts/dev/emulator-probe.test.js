@@ -12,7 +12,8 @@ const libSource = path.join(__dirname, "emulator-lib.sh");
 function probe(t, { suite = null, listener = null, lockAge = null, offset = "10" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-probe-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const repo = path.join(root, "repo");
+  // The state dir name comes from the repo basename and offset only, so the basename must be unique per fixture.
+  const repo = path.join(root, path.basename(root));
   const binDir = path.join(root, "bin");
   fs.mkdirSync(repo);
   fs.mkdirSync(binDir);
@@ -118,7 +119,8 @@ test("emulator probe refuses a lock a live process has held past the start's 90s
 function probeAndStart(t, { suite = null, listener = null, offset = "10" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-parity-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const repo = path.join(root, "repo");
+  // The state dir name comes from the repo basename and offset only, so the basename must be unique per fixture.
+  const repo = path.join(root, path.basename(root));
   const binDir = path.join(root, "bin");
   fs.mkdirSync(repo);
   fs.mkdirSync(binDir);

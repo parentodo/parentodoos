@@ -171,13 +171,7 @@ struct CustomTodoTwoChildEmulatorTests {
                 data: acknowledgement
             )
         )
-        let replay = decoded.withServerState(
-            state: .queued,
-            attemptCount: 0,
-            lastErrorCode: nil,
-            updatedAt: Date()
-        )
-        try context.repository.enqueue(replay)
+        try await requeueOnServer(decoded, context: context)
         try await waitUntil("the replayed operation reaches the server as queued") {
             let data = try await context.familyRef.collection("operations").document(operation.id)
                 .getDocument(source: .server).data()
@@ -231,14 +225,8 @@ struct CustomTodoTwoChildEmulatorTests {
             return data?["status"] as? String == TodoStatus.done.rawValue
         }
 
-        let firstAfter = try #require(
-            try await context.familyRef.collection("todos").document(firstId)
-                .getDocument(source: .server).data()
-        )
-        let secondAfter = try #require(
-            try await context.familyRef.collection("todos").document(secondId)
-                .getDocument(source: .server).data()
-        )
+        let firstAfter = try await requireServerTodo(firstId, context: context, operationId: operationId)
+        let secondAfter = try await requireServerTodo(secondId, context: context, operationId: operationId)
         #expect(firstAfter["status"] as? String == TodoStatus.done.rawValue)
         #expect(firstAfter["occurred_on"] as? String == occurredOn)
         #expect(secondAfter["status"] as? String == TodoStatus.pending.rawValue)
@@ -291,7 +279,7 @@ struct CustomTodoTwoChildEmulatorTests {
     }
 
     @MainActor
-    private func serverTodos(familyRef: DocumentReference) async throws -> [String: [String: Any]] {
+    func serverTodos(familyRef: DocumentReference) async throws -> [String: [String: Any]] {
         let snapshot = try await familyRef.collection("todos").getDocuments(source: .server)
         return Dictionary(uniqueKeysWithValues: snapshot.documents.map { ($0.documentID, $0.data()) })
     }
@@ -357,7 +345,7 @@ struct CustomTodoTwoChildEmulatorTests {
 }
 
 @MainActor
-private struct TwoChildContext {
+struct TwoChildContext {
     let identity: AuthenticatedFamilyFixture
     let familyId: String
     let childIds: [String]

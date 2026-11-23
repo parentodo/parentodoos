@@ -48,7 +48,7 @@ Track 라우팅:
 
 일정 이동:
 
-- 이동 대상과 방식(Custom Todo 제외 여부, 같은 일수 이동, 연쇄 후보 조건)은 [[policies/domain/schedule-shift-rules]] SR-060, SR-067, SR-070, SR-071을 따른다. iOS `shiftWithChain`·`shiftSolo`는 `guideId == nil`이면 빈 배열을 돌려주지만 서버는 받는다(C-09).
+- 이동 대상과 방식(Custom Todo 제외 여부, 같은 일수 이동, 연쇄 후보 조건)은 [[policies/domain/schedule-shift-rules]] SR-060, SR-067, SR-070, SR-071을 따른다. iOS `shiftSolo`는 `guideId == nil`이면 빈 배열을 돌려주지만 서버는 받는다. iOS `shiftWithChain`은 서버처럼 그 Custom Todo 하나를 pinned로 옮긴다(C-09).
 - 일정 이동 화면에서 Custom Todo 날짜를 바꿀 때는 `ScheduleShiftService.shiftCustomTodo`를 쓴다.
 - Guide Todo의 anchor 재생은 `scheduleRule`을 읽는다(`parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift`의 `ScheduleShiftService` extension).
 

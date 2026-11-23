@@ -6,7 +6,12 @@
 # Every commit after 5421f22 that touched these files was classified (/Volumes/Build/Work/lanes/formal-resync.md),
 # and at this commit check.sh, mutations.sh, check-traces-current.sh, the Node replay and the Swift replay of every
 # tlc/ trace passed.
-sync 7752f8ab
+# 2026-11-23 (lane fix/ios-chain-target, round 3): moved from 7752f8ab to 2a7951d8, the merge of dev/build a4d0ef25 into the lane.
+# The only covered-file commit after 7752f8ab is a90bb6cb (ScheduleShiftService.swift): shiftWithChain refuses a non-pending
+# target and moves a Custom target alone, pinned (both outside the model, both match Node), and the solo pinned path moved into
+# pinnedMove with the same behavior. At 2a7951d8 check.sh, mutations.sh (27/27), check-traces-current.sh (300 traces), the Node
+# replay (322 tests) and the Swift replay of every tlc/ trace and seed (318) passed.
+sync 2a7951d8
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
