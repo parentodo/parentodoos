@@ -260,35 +260,35 @@ cmd_acquire() {
   [ -z "$simulator" ] || valid_udid "$simulator" ||
     usage_error "--simulator is not a simulator UDID: $simulator"
   max="$(resolve_max_slots "$slots_arg")" || usage_error "--slots must be a positive integer"
+  # The M4 leases only the iPhone Duo, named or not, so a run there waits for the Duo below like any named simulator.
   if machine_is_m4; then
-    BUILD_SLOT_DEVICE_TYPE=iPhone-Duo
-    [ -z "$simulator" ] || simulator="$(m4_simulator build-slot "$simulator")" || exit 2
-  fi
-  # A live xcodebuild on the named simulator with no slot of its own is a lane that skipped build-slot.
-  if [ -n "$simulator" ] && [ -z "$(simulator_holder "$max" "$simulator")" ]; then
-    busy="$(simulator_xcodebuild_pid "$simulator")"
-    if [ -n "$busy" ]; then
-      echo "build-slot: simulator $simulator is in use by xcodebuild pid $busy, which holds no build slot. Fix: wait for that run to end, then run the same command again (every build and test goes through build-slot.sh run)" >&2
-      exit 2
-    fi
+    simulator="$(m4_simulator build-slot "$simulator")" || exit 2
   fi
   check_disk || exit 3
   began=$SECONDS
   while :; do
     acquire_lock || exit 2
     reclaim_dead_slots "$max"
-    holder=""
-    [ -z "$simulator" ] || holder="$(simulator_holder "$max" "$simulator")"
-    [ -n "$holder" ] || break
-    who="slot $holder (pid $(slot_field "$holder" owner), repo $(slot_field "$holder" repo))"
+    who=""
+    if [ -n "$simulator" ]; then
+      holder="$(simulator_holder "$max" "$simulator")"
+      if [ -n "$holder" ]; then
+        who="leased by slot $holder (pid $(slot_field "$holder" owner), repo $(slot_field "$holder" repo))"
+      else
+        # A unit run under ~/.local/bin/buildslot holds no lease; its live xcodebuild still owns the device.
+        busy="$(simulator_xcodebuild_pid "$simulator")"
+        [ -z "$busy" ] || who="in use by xcodebuild pid $busy, which holds no build slot"
+      fi
+    fi
+    [ -n "$who" ] || break
     if [ "$wait" = false ]; then
-      echo "build-slot: simulator $simulator is already leased by $who" >&2; exit 2
+      echo "build-slot: simulator $simulator is already $who. Fix: run the same command again when it ends (build-slot.sh run without --no-wait waits for it)" >&2; exit 2
     fi
     if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
-      echo "build-slot: gave up after $((SECONDS - began))s waiting for simulator $simulator, leased by $who. Fix: run the same command again when that lane ends, or raise BUILD_SLOT_WAIT_SECONDS" >&2
+      echo "build-slot: gave up after $((SECONDS - began))s waiting for simulator $simulator, $who. Fix: run the same command again when that run ends, or raise BUILD_SLOT_WAIT_SECONDS" >&2
       exit 2
     fi
-    echo "build-slot: simulator $simulator is leased by $who; waiting for simulator, $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
+    echo "build-slot: simulator $simulator is $who; waiting for simulator, $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
     release_lock
     sleep "$WAIT_POLL_SECONDS"
   done
@@ -303,7 +303,7 @@ cmd_acquire() {
   }
   sim="${simulator:-$(choose_simulator "$(slot_field_list "$max" simulator)" || true)}"
   if [ -z "$sim" ]; then
-    echo "build-slot: no free iPhone simulator available$(! machine_is_m4 || printf ' (this Mac is the M4: only the iPhone Duo is leased, and another lane or a live xcodebuild holds it)')" >&2
+    echo "build-slot: no free iPhone simulator available" >&2
     exit 2
   fi
 
