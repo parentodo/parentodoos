@@ -44,7 +44,16 @@ const FORMAL_SG = "\nStatus: DONE-VERIFIED\n\nStatus: DONE-VERIFIED. All tests p
 const FORMAL_FM = "# Lane FM report\n\n## Acceptance\nall green\n\nDONE-VERIFIED\n\n## Round 2 (2026-11-22)\n\n### Round 2 acceptance\nall green\n\n" +
   "DONE-VERIFIED\n\n# Round 3 (M4, 2026-11-22)\n\n### Per item\nfixed\n\nDONE-VERIFIED\n";
 
+// A copy of the real decided-uncovered lane report: a handoff "Status: NOT DONE." above its first round heading, a
+// round that was not verified, a superseded round, and a done last round.
+const REAL_DECIDED_UNCOVERED = fs.readFileSync(path.join(__dirname, "fixtures", "decided-uncovered-lane.md"), "utf8");
+
 const STATUS_ACCEPTED = {
+  // Round 6: with round headings, only the last round counts; the handoff summary above them is history.
+  "the real decided-uncovered report": REAL_DECIDED_UNCOVERED,
+  "the decided-uncovered shape as handed off": DECIDED_UNCOVERED("Status: NOT DONE. No commits, nothing pushed."),
+  "a top summary blocked above a done round": "Status: BLOCKED — 3 failing\n\n# Round 2\n\n" + DONE,
+  "a top summary with a prefixed negation above a done round": "Overall status: FAILED\n\n## Round 2\n\n" + DONE,
   "the decided-uncovered shape once its top line is edited": DECIDED_UNCOVERED(DONE),
   "the decided-uncovered shape with no top status line": DECIDED_UNCOVERED("Handed off before any commit."),
   "the formal-sg shape": FORMAL_SG,
@@ -57,9 +66,7 @@ const STATUS_REFUSED = {
   // B3: an appended section without a round heading cannot outvote the report's status.
   "the test-clock shape with a done item appended": ["line 2:", TEST_CLOCK + "\n## Q-11\nStatus: DONE-VERIFIED\n"],
   "a negated status and a later done section": ["line 1:", "Status: NOT DONE-VERIFIED — 20 failures\n\n## Section\n" + DONE],
-  "the decided-uncovered shape as handed off": ["top 4:", DECIDED_UNCOVERED("Status: NOT DONE. No commits, nothing pushed.")],
-  "a top summary blocked above a done round": ["top 1:", "Status: BLOCKED — 3 failing\n\n# Round 2\n\n" + DONE],
-  "a top summary with a prefixed negation": ["top 1:", "Overall status: FAILED\n\n## Round 2\n\n" + DONE],
+  "a blocked last round under a done top summary": ["line 5:", DONE + "\n# Round 2\n\nStatus: BLOCKED — 3 failing\n"],
   "a done round followed by a blocked round": ["line 7:", "## Round 1\n\n" + DONE + "\n## Round 2\n\nStatus: BLOCKED — the gate is red\n"],
   "a done and a blocked line in the last round": ["line 4:", "## Round 2\n" + DONE + "\nStatus: BLOCKED\n"],
   "a blocked last round with a prefixed label": ["line 4:", "## Round 1\n" + DONE + "## Round 2\nRound 2 status: BLOCKED — 3 failing\n"],
@@ -161,11 +168,12 @@ test("record refuses the test-clock shape with a done item appended", (t) => {
   assert.match(recorded.stderr, /LANE-STATUS: a status line in the lane report's last round is not DONE-VERIFIED .* at .*lane\.md:3\. Fix: /);
 });
 
-test("record refuses a handed-off top status above a done round", (t) => {
-  const { repo, range, lane } = landing(t, DECIDED_UNCOVERED("Status: NOT DONE. No commits, nothing pushed."));
+test("record and verify-report accept the real decided-uncovered report, handoff line and all", (t) => {
+  const { repo, range, head, lane } = landing(t, REAL_DECIDED_UNCOVERED);
   const recorded = record(repo, range, "APPROVE", ["--evidence", lane]);
-  assert.notEqual(recorded.status, 0);
-  assert.match(recorded.stderr, /LANE-STATUS: the status line above the first round heading is not DONE-VERIFIED .* at .*lane\.md:5\. .*Fix: /);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const reported = run(repo, ["verify-report", head]);
+  assert.equal(reported.status, 0, reported.stderr);
 });
 
 test("record and verify-report accept a multi-round report whose last round is done", (t) => {
