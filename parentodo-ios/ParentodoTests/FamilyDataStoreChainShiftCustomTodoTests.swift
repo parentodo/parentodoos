@@ -7,8 +7,22 @@ import Foundation
 struct FamilyDataStoreChainShiftCustomTodoTests {
     @Test("the store sends a chain request for the Custom Todo alone and shows its pinned window")
     func chainShiftOfSavedCustomTodoSendsOnlyThatTodo() async throws {
-        var custom = makeScheduleEditTodo(guideId: nil, id: "custom", windowStart: "2027-01-31", windowEnd: "2027-02-02")
-        custom.updatedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        let custom = Todo(
+            id: "custom",
+            title: "custom",
+            shiftIntent: .pinned(start: "2027-01-31", end: "2027-02-02", precision: .day),
+            sortOrder: 1,
+            windowStart: "2027-01-31",
+            windowEnd: "2027-02-02",
+            precision: .day,
+            dueAt: nil,
+            memo: nil,
+            status: .pending,
+            updatedAt: Date(timeIntervalSince1970: 1_800_000_000),
+            completedAt: nil,
+            taskType: nil,
+            createdAt: nil
+        )
         let other = makeScheduleEditTodo(guideId: nil, id: "other-custom", windowStart: "2027-02-10", windowEnd: "2027-02-10")
         var committed = custom
         committed.windowStart = "2027-02-28"
