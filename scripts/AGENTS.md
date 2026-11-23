@@ -31,7 +31,7 @@
 ## 리뷰 영수증 (`review/review-receipt.sh`)
 
 - 독립: `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`. `<id>`는 `agent:<runtime>:<세션·에이전트 id>` 또는 `human:<이름>`이고 자유 문자열은 거부된다. 리뷰어와 저자는 달라야 하고, 에이전트 세션은 `human:` 리뷰를 기록할 수 없다. 리뷰 보고서에는 리뷰어 id와 head SHA가 적혀 있어야 한다. `--range` 값은 `review-receipt.sh range`가 고정 SHA로 출력한다.
-- 리뷰어가 **다른 Claude Code 세션**일 때의 예. 세션 id는 각 세션에서 `echo "$CLAUDE_CODE_SESSION_ID"`로 본다(저자는 자기 id를 리뷰어에게 알려 준다). 같은 세션의 서브에이전트가 리뷰하면 Agent 도구 결과의 agentId를 쓴다. 리뷰어는 보고서 첫머리에 아래 다섯 줄을 적고, 레인 worktree에서 기록한다. 레인 보고서의 마지막 차례(마지막 `# Round N`·`## Round N` 제목 아래, 제목이 없으면 보고서 전체)의 상태 줄은 모두 `Status: DONE-VERIFIED` 여야 한다(`. Head <sha>.`, `. Executed N tests.`, `. YYYY-MM-DD.` 메모만 이어 쓸 수 있고, 그 밖의 메모와 `NOT DONE-VERIFIED` 는 거부. 지난 차례의 상태 줄은 자기 차례 제목 아래에 남겨도 되지만, 첫 차례 제목 위의 상태 줄이 완료가 아니면 거부된다. 판정 줄은 `Verdict: APPROVE` 뒤에 메모 없이 쓴다. 영수증은 손으로 쓰지 않는다: `"format": "2"` 가 없는 영수증은 `scripts/review/grandfathered-receipts.txt` 에 있을 때만 센다):
+- 리뷰어가 **다른 Claude Code 세션**일 때의 예. 세션 id는 각 세션에서 `echo "$CLAUDE_CODE_SESSION_ID"`로 본다(저자는 자기 id를 리뷰어에게 알려 준다). 같은 세션의 서브에이전트가 리뷰하면 Agent 도구 결과의 agentId를 쓴다. 리뷰어는 보고서 첫머리에 아래 다섯 줄을 적고, 레인 worktree에서 기록한다. 레인 보고서의 마지막 차례(마지막 `# Round N`·`## Round N` 제목 아래, 제목이 없으면 보고서 전체)의 상태 줄은 모두 `Status: DONE-VERIFIED` 여야 한다(`. Head <sha>.`, `. Executed N tests.`, `. YYYY-MM-DD.` 메모만 이어 쓸 수 있고, 그 밖의 메모와 `NOT DONE-VERIFIED` 는 거부. 지난 차례의 상태 줄과 첫 차례 제목 위의 인계 요약은 기록이므로 보지 않는다. 판정 줄은 `Verdict: APPROVE` 뒤에 메모 없이 쓴다. 영수증은 손으로 쓰지 않는다: `"format": "2"` 가 없는 영수증은 `scripts/review/grandfathered-receipts.txt` 에 있을 때만 센다):
   ```
   Verdict: APPROVE
   Reviewed head: <레인 head의 40자 SHA>
