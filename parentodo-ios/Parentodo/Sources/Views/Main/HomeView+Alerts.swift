@@ -94,6 +94,7 @@ extension HomeView {
         if let message = lifecycleViewModel.errorMessage { return .lifecycleError(message) }
         if lifecycleViewModel.isPermanentDeleteConfirmationPresented { return .permanentDelete }
         if lifecycleViewModel.isArchiveConfirmationPresented { return .archive }
+        if revertConfirmationTodo != nil { return .revertIntervalViolation }
         return nil
     }
 
@@ -103,6 +104,7 @@ extension HomeView {
         case .permanentDelete: lifecycleViewModel.cancelPermanentDeleteConfirmation()
         case .archive: lifecycleViewModel.cancelArchiveConfirmation()
         case .guideUpdate: store.dismissGuideUpgradeNotice()
+        case .revertIntervalViolation: revertConfirmationTodo = nil
         }
     }
 
@@ -115,6 +117,11 @@ extension HomeView {
             case .archive:
                 expandedTodoId = nil
                 lifecycleViewModel.confirmArchive(store: store)
+            case .revertIntervalViolation:
+                if let id = revertConfirmationTodo?.id, store.todos.first(where: { $0.id == id })?.status == .done {
+                    store.toggleTodo(id)
+                }
+                revertConfirmationTodo = nil
             case .lifecycleError, .guideUpdate:
                 break
             }
@@ -123,12 +130,14 @@ extension HomeView {
 }
 
 /// The Home dialogs, in the order a system alert showed their title, message and buttons.
-/// `dismiss` is the cancel or acknowledge button; `confirm` is the archive or delete button.
+/// `dismiss` is the cancel or acknowledge button; `confirm` is the archive, delete or undo button.
 enum HomeDialog: Equatable {
     case lifecycleError(String)
     case permanentDelete
     case archive
     case guideUpdate(String)
+    /// SR-097: undoing a completion would leave the Todo inside its minimum interval.
+    case revertIntervalViolation
 
     @MainActor
     func modal(
@@ -144,6 +153,8 @@ enum HomeDialog: Equatable {
         case .permanentDelete: AppStrings.home("home.alert.permanent_delete.title", defaultValue: "Permanent Delete")
         case .archive: AppStrings.home("home.alert.archive.title", defaultValue: "Archive Todo")
         case .guideUpdate: AppStrings.home("home.alert.guide_update.title", defaultValue: "Guide Update")
+        case .revertIntervalViolation:
+            AppStrings.home("home.alert.revert_interval.title", defaultValue: "Undo Completion?")
         }
     }
 
@@ -160,6 +171,11 @@ enum HomeDialog: Equatable {
             AppStrings.home(
                 "home.alert.archive.message",
                 defaultValue: "Archived todos leave this list. You can restore them from the archive."
+            )
+        case .revertIntervalViolation:
+            AppStrings.home(
+                "home.alert.revert_interval.message",
+                defaultValue: "This breaks the minimum interval from the previous todo. The todo will be marked."
             )
         }
     }
@@ -193,6 +209,16 @@ enum HomeDialog: Equatable {
                     .primary,
                     AppStrings.home("home.lifecycle.archive", defaultValue: "Archive"),
                     id: "home-dialog-archive-confirm",
+                    confirm
+                )
+            ]
+        case .revertIntervalViolation:
+            return [
+                Self.action(.cancel, cancelTitle, id: "home-dialog-revert-interval-cancel", dismiss),
+                Self.action(
+                    .primary,
+                    AppStrings.home("home.alert.revert_interval.confirm", defaultValue: "Undo"),
+                    id: "home-dialog-revert-interval-confirm",
                     confirm
                 )
             ]
