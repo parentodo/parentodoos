@@ -5,11 +5,15 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { main, checkTraces, checkModel, checkGate, resultLine, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
+const { main, checkTraces, checkModel, checkGate, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
 const { parseCoverage } = require("./check-formal-sync");
 const { GATES, tierOf } = require("./diff-risk");
 
 const REPO = path.resolve(__dirname, "../..");
+// The sha256 of the GitHub release v1.7.4 tla2tools.jar (TLC "2.19 of 08 August 2024"); the latest release (v1.8.0) has other bytes.
+const V174_SHA = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+const JAR_BYTES = "jar stub\n";
+const sha256 = (text) => require("node:crypto").createHash("sha256").update(text).digest("hex");
 const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
 const put = (root, rel, text, mode) => {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -36,6 +40,8 @@ function fixture({ current = true } = {}) {
   put(root, SKILL + "/coverage.txt", "# covered\nsync abc1234\nsrc/planner.js\n");
   put(root, SKILL + "/FuzzyDateScheduler.tla", "model v1\n");
   put(root, TRACES + "tlc/tlc-0001.json", "{}\n");
+  put(root, SKILL + "/export-traces.sh", `PINNED_JAR_SHA256=${sha256(JAR_BYTES)} # the stub jar\n`);
+  put(root, "jar/tla2tools.jar", JAR_BYTES);
   const body = '#!/usr/bin/env bash\n' + PROBE + 'echo "$STUB_SAY"\nexit "${STUB_STATUS:-0}"\n';
   if (current) put(root, CURRENT, body.replace('"${STUB_STATUS:-0}"', '"${STUB_TRACES_STATUS:-${STUB_STATUS:-0}}"'), 0o755);
   put(root, CHECK, body.replace('echo "$STUB_SAY"', 'mkdir -p "$1"; printf "%s" "$STUB_REPORT" > "$1/report.md"; echo "$STUB_SAY"'), 0o755);
@@ -43,7 +49,12 @@ function fixture({ current = true } = {}) {
   g(root, "commit", "-qm", "base");
   return root;
 }
-const env = (root, extra = {}) => ({ ...process.env, JAVA: stubJava(root, true), STUB_STATUS: "0", STUB_SAY: "", STUB_REPORT: "", ...extra });
+// An extra entry set to undefined is removed, so a test can leave TLA2TOOLS unset.
+const env = (root, extra = {}) => {
+  const e = { ...process.env, JAVA: stubJava(root, true), TLA2TOOLS: path.join(root, "jar/tla2tools.jar"), STUB_STATUS: "0", STUB_SAY: "", STUB_REPORT: "", ...extra };
+  for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
+  return e;
+};
 const stage = (root, rel, text) => {
   put(root, rel, text);
   g(root, "add", "--", rel);
@@ -79,9 +90,34 @@ test("a missing toolchain refuses with the install fix, whether java is a broken
   const noJava = checkTraces("staged", root, env(root, { JAVA: stubJava(root, false) }));
   assert.equal(noJava.problems.length, 1);
   assert.match(noJava.problems[0], /^FORMAL_TRACES: .*check-traces-current\.sh could not run \(ERROR: no working java \(set JAVA\)\), so nothing was verified/);
-  assert.match(noJava.problems[0], /Fix: install what the error names: Java 17 or later \(brew install openjdk@17, then export JAVA="\$\(brew --prefix openjdk@17\)\/bin\/java".*\), tla2tools\.jar 2\.19 .* or set JAVA, TLA2TOOLS or NODE.*make setup FULL_GATE=1/);
-  const noJar = checkTraces("staged", root, env(root, { STUB_STATUS: "2", STUB_SAY: "ERROR: tla2tools.jar not found (set TLA2TOOLS)" }));
+  assert.match(noJava.problems[0], /Fix: install Java 17 or later: brew install openjdk@17, then export JAVA="\$\(brew --prefix openjdk@17\)\/bin\/java".*or set JAVA to any JDK 17 or later.*make setup FULL_GATE=1/);
+  assert.doesNotMatch(noJava.problems[0], /tla2tools/, "a Java error does not send the user to the jar");
+  const noJar = checkTraces("staged", root, env(root, { TLA2TOOLS: undefined, STUB_STATUS: "2", STUB_SAY: "ERROR: tla2tools.jar not found (set TLA2TOOLS)" }));
   assert.match(noJar.problems[0], /could not run \(ERROR: tla2tools\.jar not found \(set TLA2TOOLS\)\)/);
+  assert.ok(noJar.problems[0].includes(`curl -fL -o ~/.local/share/tla/tla2tools.jar ${JAR_URL} && shasum -a 256 ~/.local/share/tla/tla2tools.jar (it must print ${sha256(JAR_BYTES)})`), noJar.problems[0]);
+  const noNode = checkTraces("staged", root, env(root, { STUB_STATUS: "2", STUB_SAY: "ERROR: node not found (set NODE)" }));
+  assert.match(noNode.problems[0], /Fix: install node \(brew install node\) or set NODE/);
+});
+
+// Review r1 Blocker 1: the Fix said "tla2tools.jar 2.19 (https://github.com/tlaplus/tlaplus/releases)", whose latest jar is refused again.
+test("a found jar that is not the pinned one names the v1.7.4 download, its sha256, and how to stop TLA2TOOLS winning", () => {
+  const root = fixture();
+  stage(root, "src/planner.js", "v2\n");
+  const say = "ERROR: /x/tla2tools.jar is not the pinned tla2tools.jar 2.19 (sha256 936a); traces from another jar cannot be compared";
+  const viaEnv = checkTraces("staged", root, env(root, { TLA2TOOLS: "/x/tla2tools.jar", STUB_STATUS: "2", STUB_SAY: say }));
+  assert.match(viaEnv.problems[0], /The jar it found is the wrong build, not a missing one\. Fix: .*GitHub release v1\.7\.4, not the latest release/);
+  assert.ok(viaEnv.problems[0].includes(JAR_URL), viaEnv.problems[0]);
+  assert.match(viaEnv.problems[0], /then unset TLA2TOOLS \(it points at \/x\/tla2tools\.jar, which is found first\)/);
+  const viaToolbox = checkTraces("staged", root, env(root, { TLA2TOOLS: undefined, STUB_STATUS: "2", STUB_SAY: say }));
+  assert.doesNotMatch(viaToolbox.problems[0], /unset TLA2TOOLS/, "with TLA2TOOLS unset, ~/.local/share/tla is found before the Toolbox copy");
+  assert.match(viaToolbox.problems[0], /it must print [0-9a-f]{64}\), then run the same command again/);
+});
+
+test("the download in the Fix text is the release whose bytes export-traces.sh pins, and setup.sh names the same one", () => {
+  assert.equal(JAR_URL, "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar");
+  const pin = /^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.readFileSync(path.join(REPO, SKILL, "export-traces.sh"), "utf8"))[1];
+  assert.equal(pin, V174_SHA, "a new pin needs a new JAR_URL here and in scripts/setup.sh");
+  assert.ok(fs.readFileSync(path.join(REPO, "scripts/setup.sh"), "utf8").includes(JAR_URL), "scripts/setup.sh names JAR_URL");
 });
 
 test("a tree whose model changed but that has no check-traces-current.sh refuses", () => {
@@ -132,13 +168,35 @@ test("--gate refuses a violated invariant with the report, a missing toolchain, 
   assert.match(fail.problems[2], /Fix: read the last state of the trace/);
   const blocked = checkModel(root, env(root, { JAVA: stubJava(root, false) }), path.join(root, "o2"));
   assert.match(blocked.problems[0], /^FORMAL_MODEL: BLOCKED, no report/);
-  assert.match(blocked.problems[1], /check\.sh could not run \(ERROR: no working java .*Fix: install what the error names: Java 17 or later/);
+  assert.match(blocked.problems[1], /check\.sh could not run \(ERROR: no working java .*Fix: install Java 17 or later: brew install openjdk@17/);
   fs.rmSync(path.join(root, CHECK));
   assert.match(checkModel(root, env(root)).problems[0], /^FORMAL_MODEL: this tree has no .*check\.sh/);
 });
 
 test("resultLine names the verdict when check.sh wrote no report", () => {
-  assert.equal(resultLine("", 2, "0.1"), "FORMAL_MODEL: BLOCKED, no report, distinct states ?, 0.1 s");
+  assert.equal(resultLine("", "BLOCKED", "0.1"), "FORMAL_MODEL: BLOCKED, no report, distinct states ?, 0.1 s");
+});
+
+// Review r1 Should-fix 3: a cut jar printed "Could not find or load main class tlc2.TLC", and the gate said an invariant was violated.
+test("--gate reports a TLC that did not finish as BLOCKED with the log tail, never as an invariant to fix in the code", () => {
+  const root = fixture();
+  const say = "Error: Could not find or load main class tlc2.TLC";
+  const r = checkModel(root, env(root, { STUB_STATUS: "1", STUB_SAY: say, STUB_REPORT: "- Passes: core FAIL, selection FAIL\n## Invariant violated\n" }), path.join(root, "o"));
+  assert.match(r.problems[0], /Could not find or load main class tlc2\.TLC/);
+  assert.match(r.problems[1], /^FORMAL_MODEL: BLOCKED, core FAIL, selection FAIL/);
+  assert.match(r.problems[2], /^FORMAL_MODEL: TLC did not finish \(not an invariant violation\).*Fix: read the log tail above/);
+  assert.ok(r.problems[2].includes(JAR_URL), "a missing main class points at the jar download");
+  assert.doesNotMatch(r.problems.join("\n"), /fix the code or the model rule/);
+});
+
+// Review r1 Should-fix 4: check.sh only tests -f on the jar, so the model step checks the pin itself.
+test("--gate refuses a jar that is not the pinned one before TLC runs, so the model step is pinned on its own", () => {
+  const root = fixture();
+  put(root, "jar/other.jar", "other bytes\n");
+  const r = checkModel(root, env(root, { TLA2TOOLS: path.join(root, "jar/other.jar"), STUB_REPORT: REPORT }), path.join(root, "o"));
+  assert.equal(r.problems.length, 1, r.problems.join("\n"));
+  assert.match(r.problems[0], /^FORMAL_MODEL: .*other\.jar is not the pinned tla2tools\.jar \(sha256 [0-9a-f]{64}, pinned [0-9a-f]{64}\).*Fix: .*v1\.7\.4.*unset TLA2TOOLS/);
+  assert.ok(!fs.existsSync(path.join(root, "o/report.md")), "check.sh did not run");
 });
 
 test("only the full merge gate runs the model check, so a design-gate Mac needs no Java", () => {
