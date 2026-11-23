@@ -11,7 +11,12 @@
 # target and moves a Custom target alone, pinned (both outside the model, both match Node), and the solo pinned path moved into
 # pinnedMove with the same behavior. At 2a7951d8 check.sh, mutations.sh (27/27), check-traces-current.sh (300 traces), the Node
 # replay (322 tests) and the Swift replay of every tlc/ trace and seed (318) passed.
-sync 2a7951d8
+# 2026-11-23 (lane fix/server-custom-month): planChainShiftCommit gives a Custom Todo the day-count end, or the whole-month end
+# (SR-075, Q-10, OD-2). Month arithmetic is outside the model (integer days), so no state, action or invariant changes. The FORMAL_SYNC
+# hook needs the sync line moved in the commit that changes lifecycle-shift.js, so it names that commit's parent here; check.sh,
+# mutations.sh, check-traces-current.sh and the Node replay passed on that commit's staged tree. The next sync move names the
+# commit re-checked as a whole.
+sync 9cb171c6
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
