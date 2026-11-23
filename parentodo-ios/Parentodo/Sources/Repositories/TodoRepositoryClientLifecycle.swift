@@ -65,26 +65,18 @@ extension TodoRepository {
         _ request: TodoClientLifecycleRequest,
         familyId: String
     ) async throws -> TodoMutationResult {
-        let todoRef = db.collection("family").document(familyId)
+        let todoRef = TodoSyncDocumentPath.family(familyId)
             .collection("todos").document(request.todoId)
         let now = Date()
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                db.runTransaction(
-                    Self.makeClientLifecycleTransactionBlock(
-                        todoRef: todoRef,
-                        request: request,
-                        now: now
-                    ),
-                    completion: { _, error in
-                        if let error {
-                            continuation.resume(throwing: error)
-                        } else {
-                            continuation.resume(returning: ())
-                        }
-                    }
-                )
-            }
+            try await syncStorage.runTransaction(
+                Self.makeClientLifecycleTransactionBlock(
+                    todoRef: todoRef,
+                    request: request,
+                    now: now
+                ),
+                kind: .clientLifecycle
+            )
         } catch {
             throw Self.clientLifecycleError(error, target: request.target)
         }
@@ -93,26 +85,21 @@ extension TodoRepository {
     }
 
     nonisolated static func makeClientLifecycleTransactionBlock(
-        todoRef: DocumentReference,
+        todoRef: TodoSyncDocumentPath,
         request: TodoClientLifecycleRequest,
         now: Date
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [todoRef, request, now] transaction, errorPointer in
-            do {
-                let snapshot = try transaction.getDocument(todoRef)
-                guard let todoData = snapshot.data() else {
-                    throw TodoClientLifecycleTransactionError.notFound
-                }
-                let fields = try clientLifecycleFields(
-                    request: request,
-                    todoData: todoData,
-                    now: now
-                )
-                transaction.updateData(fields, forDocument: todoRef)
-            } catch {
-                errorPointer?.pointee = error as NSError
+    ) -> TodoSyncTransactionBody {
+        { [todoRef, request, now] transaction in
+            let snapshot = try transaction.getDocument(todoRef)
+            guard let todoData = snapshot.data() else {
+                throw TodoClientLifecycleTransactionError.notFound
             }
-            return nil
+            let fields = try clientLifecycleFields(
+                request: request,
+                todoData: todoData,
+                now: now
+            )
+            transaction.updateData(fields, forDocument: todoRef)
         }
     }
 

@@ -2,8 +2,8 @@ import Foundation
 import FirebaseFirestore
 
 private struct GuideTodoWriteContext {
-    let references: [DocumentReference]
-    let existingSnapshots: [DocumentSnapshot]
+    let references: [TodoSyncDocumentPath]
+    let existingSnapshots: [TodoSyncDocumentSnapshot]
     let payloads: [TodoGuideTodoCreate]
     let actorMemberId: String
     let guideVersion: Int
@@ -12,34 +12,29 @@ private struct GuideTodoWriteContext {
 private struct GuideOperationTransactionContext {
     let operation: TodoMutationOperation
     let payload: TodoGuideCreatePayload
-    let subscriptionRef: DocumentReference
-    let todoRefs: [DocumentReference]
+    let subscriptionRef: TodoSyncDocumentPath
+    let todoRefs: [TodoSyncDocumentPath]
     let actorName: String
 }
 
 extension TodoRepository {
     nonisolated static func makeGuideOperationTransactionBlock(
-        operationRef: DocumentReference,
-        familyRef: DocumentReference
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [operationRef, familyRef] transaction, errorPointer in
-            do {
-                try applyGuideOperationTransaction(
-                    transaction: transaction,
-                    operationRef: operationRef,
-                    familyRef: familyRef
-                )
-            } catch {
-                errorPointer?.pointee = error as NSError
-            }
-            return nil
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath
+    ) -> TodoSyncTransactionBody {
+        { [operationRef, familyRef] transaction in
+            try applyGuideOperationTransaction(
+                transaction: transaction,
+                operationRef: operationRef,
+                familyRef: familyRef
+            )
         }
     }
 
     nonisolated private static func applyGuideOperationTransaction(
-        transaction: Transaction,
-        operationRef: DocumentReference,
-        familyRef: DocumentReference
+        transaction: any TodoSyncTransaction,
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath
     ) throws {
         guard let context = try guideOperationTransactionContext(
             transaction: transaction,
@@ -73,9 +68,9 @@ extension TodoRepository {
     }
 
     nonisolated private static func guideOperationTransactionContext(
-        transaction: Transaction,
-        operationRef: DocumentReference,
-        familyRef: DocumentReference
+        transaction: any TodoSyncTransaction,
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath
     ) throws -> GuideOperationTransactionContext? {
         let snapshot = try transaction.getDocument(operationRef)
         guard let operation = operationFromDocument(
@@ -117,9 +112,9 @@ extension TodoRepository {
     }
 
     nonisolated private static func applyGuideSubscription(
-        transaction: Transaction,
+        transaction: any TodoSyncTransaction,
         context: GuideOperationTransactionContext,
-        subscription: DocumentSnapshot
+        subscription: TodoSyncDocumentSnapshot
     ) {
         guard subscription.exists else {
             transaction.setData(guideSubscriptionData(context.payload), forDocument: context.subscriptionRef)
@@ -146,8 +141,8 @@ extension TodoRepository {
     }
 
     nonisolated private static func acknowledgeGuideOperation(
-        transaction: Transaction,
-        operationRef: DocumentReference
+        transaction: any TodoSyncTransaction,
+        operationRef: TodoSyncDocumentPath
     ) {
         transaction.updateData(Self.mutationAcknowledgementUpdate(), forDocument: operationRef)
     }
@@ -186,7 +181,7 @@ extension TodoRepository {
     }
 
     nonisolated private static func writeMissingGuideTodos(
-        transaction: Transaction,
+        transaction: any TodoSyncTransaction,
         context: GuideTodoWriteContext
     ) {
         for (index, reference) in context.references.enumerated()

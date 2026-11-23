@@ -80,25 +80,34 @@ struct SyncDefectPinIntegrationTests {
         // Pin for D4 (lead call LC-S2). The ack transaction finds no op doc, writes nothing and returns nil, which
         // counts as confirmed: the call returns the committed rows, no retry is armed, and the op doc never exists.
         // Fails when a missing op doc is retryable (TodoMutationQueuedForRetry, or with Q-F a kept optimistic row
-        // and an armed retry). The enqueue override stands in for an op-doc write that has not reached the server.
-        let fixture = try await AuthenticatedFamilyFixture.make(prefix: "sync-pin-d4")
-        defer { fixture.signOut() }
+        // and an armed retry). The sync storage fake keeps the op-doc write in the device's pending-write queue, so
+        // the server has no op doc when the real ack transaction body runs.
+        let familyId = "sync-pin-d4-family"
         let api = PinServerMutationAPI()
-        let repo = pinRepository(api, fixture)
-        var operationID: String?
-        repo.operationEnqueueOverride = { operationID = $0.id }
+        let storage = FakeTodoSyncStorage()
+        let repo = TodoRepository(serverMutationAPI: api)
+        repo.operationActorUIDProvider = { "sync-pin-d4-uid" }
+        repo.operationDrainRetryWait = { _ in throw CancellationError() }
+        repo.syncStorage = storage
 
         let committed = try await repo.shiftTodosWithChainCommitted(
-            familyId: fixture.familyId, payload: shiftPayload(fixture, "d4-target")
+            familyId: familyId,
+            payload: TodoScheduleShiftPayload(
+                targetTodoId: "d4-target", offset: DateComponents(day: 1), affectedTodoIds: ["d4-target"],
+                actorMemberId: "sync-pin-d4-parent",
+                expectedUpdatedAtByTodoId: ["d4-target": Date(timeIntervalSince1970: 1_700_000_000)]
+            )
         )
 
-        let id = try #require(operationID)
+        let operationPath = try #require(storage.pendingWritePaths.first)
+        let id = operationPath.documentID
         #expect(committed.map(\.id) == ["d4-target"])
         #expect(api.appliedOperationIDs == [id])
-        #expect(repo.operationDrainRetries[fixture.familyId] == nil, "no retry is armed")
-        #expect(!repo.operationDrainFamilies.contains(repo.pendingOperationDrainKey(familyId: fixture.familyId)))
-        let document = try await operationsCollection(fixture).document(id).getDocument(source: .server)
-        #expect(!document.exists, "the op doc was never written, yet the op counted as confirmed")
+        #expect(storage.transactions == [.acknowledgement])
+        #expect(repo.operationDrainRetries[familyId] == nil, "no retry is armed")
+        #expect(!repo.operationDrainFamilies.contains(repo.pendingOperationDrainKey(familyId: familyId)))
+        #expect(storage.server.documents[operationPath.path] == nil,
+                "the op doc never reached the server, yet the op counted as confirmed")
     }
 
     @Test("D6 a Complete re-drained after a deferred ack completes again")

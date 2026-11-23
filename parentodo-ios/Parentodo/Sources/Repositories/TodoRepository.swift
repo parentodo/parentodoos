@@ -16,6 +16,7 @@ final class TodoRepository: TodoRepositoryProtocol {
     }
 
     lazy var db = Firestore.firestore(database: UserRepository.databaseName)
+    lazy var syncStorage: any TodoSyncStorage = FirestoreTodoSyncStorage(db: db)
     var operationActorUIDProvider: @MainActor @Sendable () -> String? = {
         Auth.auth().currentUser?.uid
     }
@@ -130,7 +131,10 @@ extension TodoRepository {
             occurredOn: occurredOn
         )
         let actorUID = try operationActorUID()
-        let expectedUpdatedAt = try await cachedTodoUpdatedAt(for: request)
+        let expectedUpdatedAt = try await syncStorage.cachedTodoUpdatedAt(
+            familyId: request.familyID,
+            todoId: request.todoID
+        )
         try enqueue(request.operation(expectedUpdatedAt: expectedUpdatedAt, actorUID: actorUID))
         Task { @MainActor [weak self] in
             await self?.drainOperations(familyId: request.familyID)
@@ -144,25 +148,6 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.operationUnavailable
         }
         return actorUID
-    }
-
-    private func cachedTodoUpdatedAt(
-        for request: TodoStatusToggleRequest
-    ) async throws -> Date {
-        let reference = db.collection("family").document(request.familyID)
-            .collection("todos").document(request.todoID)
-        let snapshot: DocumentSnapshot
-        do {
-            snapshot = try await reference.getDocument(source: .cache)
-        } catch {
-            snapshot = try await reference.getDocument()
-        }
-        guard let timestamp = snapshot.data()?["updated_at"] as? Timestamp else {
-            throw TodoLifecycleAPIError.schema(
-                "Todo updated_at is unavailable in the local revision cache"
-            )
-        }
-        return TodoMutationTimestampRepository.revisionDate(timestamp)
     }
 
     func undoTodoStatus(familyId: String, todoId: String, actorMemberId: String) async throws {

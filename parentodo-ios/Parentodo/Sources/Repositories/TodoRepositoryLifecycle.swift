@@ -112,7 +112,7 @@ extension TodoRepository {
         payload: (TodoLifecyclePayload) -> TodoMutationPayload
     ) async throws {
         try validateActorMemberId(actorMemberId)
-        let expectedUpdatedAt = try await lifecycleUpdatedAt(familyId: familyId, todoId: todoId)
+        let expectedUpdatedAt = try await syncStorage.cachedTodoUpdatedAt(familyId: familyId, todoId: todoId)
         let operation = TodoMutationOperation(
             familyId: familyId,
             actorUID: try requiredOperationActorUID(),
@@ -125,20 +125,5 @@ extension TodoRepository {
             )
         )
         _ = try await enqueueAndReplay(operation)
-    }
-
-    private func lifecycleUpdatedAt(familyId: String, todoId: String) async throws -> Date {
-        let reference = db.collection("family").document(familyId)
-            .collection("todos").document(todoId)
-        let snapshot: DocumentSnapshot
-        do {
-            snapshot = try await reference.getDocument(source: .cache)
-        } catch {
-            snapshot = try await reference.getDocument()
-        }
-        guard let timestamp = snapshot.data()?["updated_at"] as? Timestamp else {
-            throw TodoLifecycleAPIError.schema("Todo updated_at is unavailable in the local revision cache")
-        }
-        return TodoMutationTimestampRepository.revisionDate(timestamp)
     }
 }

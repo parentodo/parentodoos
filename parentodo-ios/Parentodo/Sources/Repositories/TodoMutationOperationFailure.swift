@@ -11,50 +11,37 @@ extension TodoRepository {
         // Signing out mid-drain must not burn the write; keep it for the next session.
         guard code != .unauthenticated else { return .remainQueued(code) }
         let mapping = TodoMutationTerminalMapper.map(code)
-        let operationRef = db.collection("family").document(familyId)
+        let operationRef = TodoSyncDocumentPath.family(familyId)
             .collection("operations").document(operation.id)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            db.runTransaction(
-                Self.makeOperationFailureTransactionBlock(
-                    operationRef: operationRef,
-                    familyId: familyId,
-                    mapping: mapping
-                ),
-                completion: { _, transactionError in
-                    if let transactionError {
-                        continuation.resume(throwing: transactionError)
-                    } else {
-                        continuation.resume(returning: ())
-                    }
-                }
-            )
-        }
+        try await syncStorage.runTransaction(
+            Self.makeOperationFailureTransactionBlock(
+                operationRef: operationRef,
+                familyId: familyId,
+                mapping: mapping
+            ),
+            kind: .failure
+        )
         return mapping
     }
 
     nonisolated private static func makeOperationFailureTransactionBlock(
-        operationRef: DocumentReference,
+        operationRef: TodoSyncDocumentPath,
         familyId: String,
         mapping: TodoMutationTerminalMapping
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [operationRef, familyId, mapping] transaction, errorPointer in
-            do {
-                let snapshot = try transaction.getDocument(operationRef)
-                guard let current = operationFromDocument(
-                    id: snapshot.documentID,
-                    familyId: familyId,
-                    data: snapshot.data()
-                ), current.state == .queued else {
-                    return nil
-                }
-                transaction.updateData(
-                    operationFailureUpdate(mapping: mapping, current: current),
-                    forDocument: operationRef
-                )
-            } catch {
-                errorPointer?.pointee = error as NSError
+    ) -> TodoSyncTransactionBody {
+        { [operationRef, familyId, mapping] transaction in
+            let snapshot = try transaction.getDocument(operationRef)
+            guard let current = operationFromDocument(
+                id: snapshot.documentID,
+                familyId: familyId,
+                data: snapshot.data()
+            ), current.state == .queued else {
+                return
             }
-            return nil
+            transaction.updateData(
+                operationFailureUpdate(mapping: mapping, current: current),
+                forDocument: operationRef
+            )
         }
     }
 
