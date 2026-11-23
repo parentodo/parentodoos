@@ -27,8 +27,10 @@ if phases_need_emulators; then
   if [ "${EMU_PORT_OFFSET:-0}" -ne 0 ]; then
     log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
-  # Per-pass limit in seconds. Default: 1800 for the unit pass (the full state graph replay, owner
-  # decision 2026-11-22), 900 for the others. TEST_TIMEOUT overrides every pass.
+  # Per-pass limit in seconds. Default: the unit pass limit from lib/unit-timeout.sh (1800 on Apple
+  # silicon, 3600 on Intel; the full state graph replay, owner decision 2026-11-22), 900 for the others.
+  # TEST_TIMEOUT overrides every pass.
+  source "$SCRIPT_DIR/lib/unit-timeout.sh"
 
   # Tests are split into three separate xcodebuild invocations:
   #   1. Unit pass        — ParentodoTests minus Integration/ — fast, hermetic, coverage gate
@@ -138,7 +140,7 @@ if phases_need_emulators; then
 
     local pass_timeout="${TEST_TIMEOUT:-}"
     if [ -z "$pass_timeout" ]; then
-      if [ "$label" = "unit" ]; then pass_timeout=1800; else pass_timeout=900; fi
+      if [ "$label" = "unit" ]; then pass_timeout=$(unit_pass_timeout_seconds); else pass_timeout=900; fi
     fi
     log "Running $label tests (timeout: ${pass_timeout}s)..."
     local pass_start pass_log_offset
