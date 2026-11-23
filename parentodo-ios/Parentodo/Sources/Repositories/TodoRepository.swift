@@ -22,9 +22,6 @@ final class TodoRepository: TodoRepositoryProtocol {
     }
     var operationActorMemberIDProvider:
         (@MainActor @Sendable (_ familyId: String, _ actorUID: String) async throws -> String)?
-    var operationEnqueueOverride: (@MainActor @Sendable (TodoMutationOperation) throws -> Void)?
-    var operationAcknowledgementOverride:
-        (@MainActor @Sendable (TodoMutationOperation) async throws -> Void)?
     var operationDrainFamilies: Set<String> = []
     var operationDrainRetryAttempts: [String: Int] = [:]
     var operationDrainRetries: [String: Task<Void, Never>] = [:]

@@ -39,9 +39,6 @@ extension TodoRepository {
             )
         )
         try enqueue(operation)
-        // Tests that capture the operation through `operationEnqueueOverride` own delivery; the
-        // queue they describe was never written, so draining it would read an empty cache.
-        guard operationEnqueueOverride == nil else { return }
         Task { [weak self] in await self?.drainOperations(familyId: familyId) }
     }
 }

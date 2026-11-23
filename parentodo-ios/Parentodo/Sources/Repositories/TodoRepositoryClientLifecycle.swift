@@ -25,7 +25,7 @@ extension TodoRepository {
         familyId: String
     ) async throws -> TodoMutationResult? {
         guard let request = Self.clientLifecycleRequest(operation) else { return nil }
-        return try await runClientLifecycleMutation(request, familyId: familyId)
+        return try await runClientLifecycleMutation(request, familyId: familyId, operationId: operation.id)
     }
 
     nonisolated static func clientLifecycleRequest(
@@ -63,7 +63,8 @@ extension TodoRepository {
 
     private func runClientLifecycleMutation(
         _ request: TodoClientLifecycleRequest,
-        familyId: String
+        familyId: String,
+        operationId: String
     ) async throws -> TodoMutationResult {
         let todoRef = TodoSyncDocumentPath.family(familyId)
             .collection("todos").document(request.todoId)
@@ -75,7 +76,7 @@ extension TodoRepository {
                     request: request,
                     now: now
                 ),
-                kind: .clientLifecycle
+                kind: .clientLifecycle(operationId: operationId)
             )
         } catch {
             throw Self.clientLifecycleError(error, target: request.target)

@@ -25,13 +25,14 @@ protocol TodoSyncStorage: AnyObject {
     ) -> ListenerHandle?
 }
 
-/// Which sync step a transaction is, so a test storage can hold or fail one step and let the others run.
+/// Which sync step a transaction is and the op it runs for, so a test storage can hold or fail one step of one op
+/// and let the others run.
 enum TodoSyncTransactionKind: Sendable, Equatable {
-    case clientLifecycle
-    case acknowledgement
-    case failure
-    case guideCreate
-    case customTodoCreate
+    case clientLifecycle(operationId: String)
+    case acknowledgement(operationId: String)
+    case failure(operationId: String)
+    case guideCreate(operationId: String)
+    case customTodoCreate(operationId: String)
 }
 
 /// A transaction body. It is built by a `nonisolated static` factory from captured values only, because the

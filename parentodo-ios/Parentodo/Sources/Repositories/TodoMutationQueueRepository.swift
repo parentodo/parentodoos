@@ -164,10 +164,6 @@ extension TodoRepository {
         guard operation.isValidForPersistence else {
             throw TodoRepositoryMutationError.invalidPayload
         }
-        if let operationEnqueueOverride {
-            try operationEnqueueOverride(operation)
-            return
-        }
         syncStorage.writeOperation(operation)
     }
 
@@ -232,7 +228,7 @@ extension TodoRepository {
         let operationRef = familyRef.collection("operations").document(operation.id)
         try await syncStorage.runTransaction(
             Self.makeGuideOperationTransactionBlock(operationRef: operationRef, familyRef: familyRef),
-            kind: .guideCreate
+            kind: .guideCreate(operationId: operation.id)
         )
     }
 
@@ -261,19 +257,15 @@ extension TodoRepository {
             result = try await serverMutationAPI.apply(operation)
         }
         do {
-            if let operationAcknowledgementOverride {
-                try await operationAcknowledgementOverride(operation)
-            } else {
-                let operationRef = TodoSyncDocumentPath.family(familyId)
-                    .collection("operations").document(operation.id)
-                try await syncStorage.runTransaction(
-                    Self.makeOperationAcknowledgementTransactionBlock(
-                        operationRef: operationRef,
-                        familyId: familyId
-                    ),
-                    kind: .acknowledgement
-                )
-            }
+            let operationRef = TodoSyncDocumentPath.family(familyId)
+                .collection("operations").document(operation.id)
+            try await syncStorage.runTransaction(
+                Self.makeOperationAcknowledgementTransactionBlock(
+                    operationRef: operationRef,
+                    familyId: familyId
+                ),
+                kind: .acknowledgement(operationId: operation.id)
+            )
             return TodoMutationReplayReceipt(result: result, acknowledgement: .confirmed)
         } catch {
             // The server has committed. Keep the operation queued for idempotent

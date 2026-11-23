@@ -19,7 +19,7 @@ extension TodoRepository {
                 familyId: familyId,
                 mapping: mapping
             ),
-            kind: .failure
+            kind: .failure(operationId: operation.id)
         )
         return mapping
     }

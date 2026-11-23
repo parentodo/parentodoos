@@ -96,7 +96,7 @@ extension TodoRepository {
                 familyRef: familyRef,
                 window: window
             ),
-            kind: .customTodoCreate
+            kind: .customTodoCreate(operationId: operation.id)
         )
     }
 

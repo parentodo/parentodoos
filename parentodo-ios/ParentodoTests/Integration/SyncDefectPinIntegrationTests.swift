@@ -103,7 +103,7 @@ struct SyncDefectPinIntegrationTests {
         let id = operationPath.documentID
         #expect(committed.map(\.id) == ["d4-target"])
         #expect(api.appliedOperationIDs == [id])
-        #expect(storage.transactions == [.acknowledgement])
+        #expect(storage.transactions == [.acknowledgement(operationId: id)])
         #expect(repo.operationDrainRetries[familyId] == nil, "no retry is armed")
         #expect(!repo.operationDrainFamilies.contains(repo.pendingOperationDrainKey(familyId: familyId)))
         #expect(storage.server.documents[operationPath.path] == nil,
@@ -124,7 +124,7 @@ struct SyncDefectPinIntegrationTests {
         )
         let repo = TodoRepository()
         repo.operationActorUIDProvider = { fixture.uid }
-        repo.operationAcknowledgementOverride = { _ in
+        repo.syncStorageProbe.onAcknowledgement = { _ in
             throw TodoLifecycleAPIError.network("acknowledgement interrupted")
         }
         let retry = PinGate()
@@ -149,7 +149,7 @@ struct SyncDefectPinIntegrationTests {
         #expect(try await support.read("todos", "t2")["status"] as? String == TodoStatus.pending.rawValue)
 
         // The ack works again: the retry drain uses the real ack transaction.
-        repo.operationAcknowledgementOverride = nil
+        repo.syncStorageProbe.onAcknowledgement = nil
         let recovery = try #require(repo.operationDrainRetries[fixture.familyId])
         retry.finish()
         await recovery.value
