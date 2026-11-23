@@ -29,15 +29,14 @@ struct GuideCreationEndedItemsTests {
         #expect(windows.filter { GuideCreationItems.hasEnded($0.1, today: Self.today) }.map(\.0) == ["ended"])
     }
 
-    @Test("a Guide whose items have all ended is not sent")
-    func allEndedGuideIsNotSent() async {
+    @Test("a Guide whose items have all ended is not sent, and adding it does not fail")
+    func allEndedGuideIsNotSent() async throws {
         let repo = MockTodoRepository()
         let store = makeStore(repo: repo)
         let guide = makeGuide(items: [item(id: "ended", startDay: -10, lengthDays: 3)])
 
-        await #expect(throws: (any Error).self) {
-            try await store.createFromGuide(guide: guide, memberId: "child-1", anchorDate: Self.anchor)
-        }
+        try await store.createFromGuide(guide: guide, memberId: "child-1", anchorDate: Self.anchor)
+
         #expect(repo.createTodosCalled == false)
     }
 
