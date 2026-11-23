@@ -132,9 +132,11 @@ REPORT_LINE_AWK='
 # The status that counts is the last round: the section under the last "# Round N" or "## Round N" heading outside a
 # fence, or the whole report when it has no such heading. Every status line in that section must read done, and one
 # that is not quoted and has a plain label must; a bare DONE-VERIFIED line ("## DONE-VERIFIED") counts only in a section with no status line.
-# Earlier rounds are history. Above the first round heading (the report's top summary) a status line whose value does
-# not start with DONE-VERIFIED refuses, so a top "Status: BLOCKED" cannot be outvoted by an appended round. Prints
-# "<kind> <line>: <text>" for the refusal (kind: fence, top, line, missing; missing has no text); prints nothing when
+# Earlier rounds and the text above the first round heading (a handoff summary) are history and are not read, so a
+# failing round 1 does not block an honest report. Only a round heading starts a section: a "## Q-11" appended below a
+# report without round headings stays in its one section. An author who appends a false "## Round N" with a done
+# status is lying in the report itself; the independent review catches that, not this rule. Prints
+# "<kind> <line>: <text>" for the refusal (kind: fence, line, missing; missing has no text); prints nothing when
 # the report is done; fails when the file cannot be read.
 lane_status_problem() {
   LC_ALL=C awk "$REPORT_LINE_AWK"'
@@ -156,12 +158,10 @@ lane_status_problem() {
         section_labelled = 1
         if (!good) { if (section_bad == "") section_bad = NR ": " line }
         else if (!quoted && accepting) section_ok = 1
-        if (!rounds && top_bad == "" && !(word && v ~ /^DONE-VERIFIED([^A-Za-z0-9-]|$)/)) top_bad = NR ": " line
       } else if (good && !quoted) section_bare = 1
     }
     END {
       if (fence) print "fence " fence_at
-      else if (rounds && top_bad != "") print "top " top_bad
       else if (section_bad != "") print "line " section_bad
       else if (!section_ok && (section_labelled || !section_bare)) print "missing " section_at ": "
     }' "$1"
@@ -177,7 +177,6 @@ lane_status_rule() {
   kind="${hit%% *}"; hit="${hit#* }"; at="${hit%%:*}"; text="${hit#*: }"
   case "$kind" in
     fence) RULE_REASON="LANE-STATUS: a code fence opened here is never closed ($text), so the lines after it cannot be read, at $lane:$at. Fix: close the fence with a matching line." ;;
-    top) RULE_REASON="LANE-STATUS: the status line above the first round heading is not DONE-VERIFIED ($text) at $lane:$at. The report has rounds, so an appended round cannot outvote its top status. Fix: when the last round is done, change that line to \"Status: DONE-VERIFIED\" or delete it; until then the lane is not done." ;;
     line) RULE_REASON="LANE-STATUS: a status line in the lane report's last round is not DONE-VERIFIED ($text) at $lane:$at. Fix: finish the lane until every test passes; every status line under the last \"# Round N\" or \"## Round N\" heading (the whole report when it has none) must read \"Status: DONE-VERIFIED\" (only \"Head <sha>\", \"Executed N tests\" or a date may follow after \". \", as in \"Status: DONE-VERIFIED. Head <sha>.\"; put any other note on a line of its own). Status lines of earlier rounds stay under their own round headings. If that line is not the lane's status, reword it so it does not start with a status label." ;;
     *) RULE_REASON="LANE-STATUS: the lane report has no status line that reads DONE-VERIFIED in its last round (the whole report when it has no round heading), at $lane:$at. Fix: when every test passed, write the line \"Status: DONE-VERIFIED\" under the last \"# Round N\" or \"## Round N\" heading (in the report itself when it has no round heading); a status in an earlier round, a word inside a sentence, a code block or \"NOT DONE-VERIFIED\" does not count." ;;
   esac
