@@ -35,6 +35,8 @@ const REFUSED = {
   "an example inside a fence": `${COUNT}Result: 3 tests FAILING\n\n\`\`\`\nStatus: DONE-VERIFIED\n\`\`\`\n`,
   "an example in an indented code block": `${COUNT}Result: 3 tests FAILING\n\n    Status: DONE-VERIFIED\n`,
   "marks inside the word": `${COUNT}Status: D*ONE-VERIFIE*D\n`,
+  "an indented negation beside a heading": `${COUNT}\n## DONE-VERIFIED\n\n    Status: NOT DONE-VERIFIED\n`,
+  "a tab-indented negation beside a heading": `${COUNT}\n## DONE-VERIFIED\n\n\tStatus: NOT DONE-VERIFIED\n`,
 };
 
 for (const [name, text] of Object.entries(REFUSED)) {
@@ -101,6 +103,8 @@ const VERDICT_REFUSED = {
   "approve with a hyphenated condition": "Verdict: APPROVE-pending the blocker fix",
   "a lower-case question": "Verdict: approve? No.",
   "approved with changes requested": "Verdict: APPROVED WITH CHANGES REQUESTED",
+  "an indented verdict that disagrees": "Verdict: APPROVE\n\n    Verdict: REQUEST_CHANGES",
+  "a tab-indented verdict alone": "\tVerdict: APPROVE",
 };
 
 for (const [name, text] of Object.entries(VERDICT_REFUSED)) {
