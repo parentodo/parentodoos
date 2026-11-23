@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { REVIEWER, git, run, makeRepo, commit, commitFiles, record, receiptDir, stampReport } = require("./review-receipt.fixture.js");
+const { REVIEWER, git, run, makeRepo, commit, commitFiles, record, receiptDir, stampReport, grandfatheredScripts } = require("./review-receipt.fixture.js");
 
 // A lane report proves its tests ran with a status line that reads DONE-VERIFIED and nothing else. A line that only
 // contains the word, such as "Status: NOT DONE-VERIFIED — not pushed", is a lane saying it is not done.
@@ -227,15 +227,19 @@ test("verify-report keeps the loose lane status and approval checks for a legacy
   const lane = path.join(repo, "lane.md");
   fs.writeFileSync(lane, `> 상태: 1차 종료 기록(역사), 결과는 DONE-VERIFIED\n\n${COUNT}`);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
-  fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
+  const receipt = path.join(receiptDir(repo), `${head}.json`);
+  fs.writeFileSync(receipt, JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", verdict: "APPROVE",
     reportPath: report, laneReportPath: lane, recordedAt: new Date().toISOString(),
   }, null, 2));
-  const result = run(repo, ["verify-report", head]);
+  assert.match(run(repo, ["verify-report", head]).stderr, /RECEIPT-FORMAT: /, "a legacy receipt counts only when grandfathered");
+  const copy = grandfatheredScripts(t);
+  copy.grandfather(receipt);
+  const result = copy.run(repo, ["verify-report", head]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /carries DONE-VERIFIED: Executed 12 tests/);
 
   fs.writeFileSync(lane, `${COUNT}Status: in progress\n`);
-  const refused = run(repo, ["verify-report", head]);
+  const refused = copy.run(repo, ["verify-report", head]);
   assert.notEqual(refused.status, 0, "a legacy lane report with no DONE-VERIFIED at all still fails");
 });
