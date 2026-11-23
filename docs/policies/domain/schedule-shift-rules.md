@@ -415,7 +415,7 @@
 ### SR-047 최소 간격 위반은 이동을 막지 않는다
 
 - **규칙**: `min_interval_from_previous` 위반은 어떤 쓰기도 거부하지 않고 읽을 때 파생 배지로만 보인다.
-- **예외**: `stale_updated_at` 거부는 유지한다(SR-046). 결정(Q-12)으로 되돌리기는 위반이 생기면 쓰기 전에 확인 dialog를 띄운다. 쓰기를 거부하지는 않는다(SR-097, 코드 미반영).
+- **예외**: `stale_updated_at` 거부는 유지한다(SR-046). 결정(Q-12)으로 되돌리기는 위반이 생기면 쓰기 전에 확인 dialog를 띄운다. 쓰기를 거부하지는 않는다(SR-097).
 - **출처**: `docs/data-model-decisions.md` §2.3 "Min-interval 검증 모델 (Round 5)", `docs/policies/domain/firestore-data-model-contract.md` "Rules / Swift 검증 분리".
 - **TLA 모델**: yes(`ViolatedNotBlocked`).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "chain shift commit permits a min-interval violation while preserving window validation".
@@ -750,17 +750,17 @@
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleResolverDateTests.swift` › missingAnchorUsesCachedWindow, malformedCachedWindowUsesSafeFallback.
 - **trace replay**: out of scope.
 
-### SR-097 되돌리기로 최소 간격 위반이 생기면 먼저 확인 dialog를 띄운다 (결정, 코드 미반영)
+### SR-097 되돌리기로 최소 간격 위반이 생기면 먼저 확인 dialog를 띄운다 (결정)
 
 - **규칙**: done → pending 되돌리기 뒤 그 Todo의 최소 간격 상태가 `violated`이면 쓰기 전에 확인 dialog를 띄우고, 사용자가 확인하면 되돌린 뒤 위반을 행 배지(SR-094)로 보인다. 위반은 쓰기를 거부하지 않는다(SR-047).
 - **예외**: 위반이 아니면(`satisfied`·`unknown`) dialog 없이 되돌린다. `docs/data-model-implementation-gap-report.md` MI-03은 이 확인 상태를 범위 밖으로 남겼다.
 - **결정 (2026-11-22, Q-12)**: `docs/data-model-decisions.md` §2.3 "Done → Pending revert 처리 (M8 보강)"(:543)대로 확인 dialog를 더한다.
-- **코드 미반영**: `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:89`는 간격 상태를 보지 않고 바로 쓴다. 되돌리기 전에 되돌린 뒤의 `intervalStatus`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift:144`)를 구해 위반이면 확인 단계를 거쳐야 하고, 완료 행 UI에 dialog가 필요하다. 지금 Sources에는 `confirmationDialog`가 없다.
-- **현재 코드**: dialog 없이 되돌리고, 위반은 행 배지로만 보인다.
-- **출처**: 소유자 결정 2026-11-22(Q-12), `docs/data-model-decisions.md` :543, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:89`(간격 참조 없음), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift:144`(간격 상태의 유일한 store 진입점).
+- **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다. Home의 두 되돌리기 경로(완료 행 다시 누르기 `HomeView.completeTodo`, 완료 토스트의 되돌리기 `undoCompletedTodo`)가 `HomeView.revertCompletedTodo`를 거친다. 이 함수는 `FamilyDataStore.intervalStatusAfterRevert(of:)`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`, 되돌린 사본에 `ScheduleIntervalEvaluator.status`)가 `violated`이면 `HomeDialog.revertIntervalViolation`(`parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`, 취소·되돌리기)을 띄우고, 아니면 바로 되돌린다. 확인하면 그때도 done이면 `toggleTodo`로 되돌린다. `FamilyDataStore+TodoToggle.swift`(형식 모델 coverage 파일)는 바꾸지 않았다. 다른 done → pending 경로는 Sources에 없다(일괄 완료 `completeSelectedTodos`, 알림 완료는 pending만 다룬다).
+- **현재 코드**: 위와 같다. 위반이면 dialog, 확인 뒤 되돌리고 위반은 행 배지로 보인다.
+- **출처**: 소유자 결정 2026-11-22(Q-12), `docs/data-model-decisions.md` :543, `parentodo-ios/Parentodo/Sources/Views/Main/HomeView.swift`(`revertCompletedTodo`), `parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`(`revertIntervalViolation`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`(`intervalStatusAfterRevert`).
 - **TLA 모델**: no.
 - **Node 테스트**: n/a(서버 함수 없음).
-- **Swift 테스트**: no(아직 구현 전).
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/RevertIntervalConfirmationTests.swift` › revertIntoViolationIsViolated, revertKeepingIntervalIsSatisfied, revertDialogLayout. View 연결(행·토스트에서 dialog가 뜨는 것)은 UI 테스트가 없다.
 - **trace replay**: out of scope.
 
 ## K. 동시성과 오프라인 큐
@@ -889,7 +889,7 @@
 - **S-16**: `docs/archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-adversary.md`(보관) :113(`resolveWindow`가 끝에 offset을 그대로 더한다). 지금 코드는 포함 끝 규칙을 쓴다(`parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift:111`, SR-042, 코드 읽기로 확인).
 - **S-17**: `docs/research/schedule/shift-bugs-vs-formal-2026-11-22.md` :6("이슈 #97 아직 열림"). 대체: Q-01, SR-074. 이 줄은 `docs/ssot-archive` `f954e071`에서 고쳐졌다.
 - **S-18**: `docs/policies/domain/fuzzy-date-algorithm.md` :41(`createCustomTodos` 배포 중). 대체: C-05. 이 문장은 `docs/ssot-archive` `bd66e34c`에서 지워졌다.
-- **문서가 맞는 곳**: `docs/data-model-decisions.md` :325(복원 때 baseline 재계산)는 Q-07과 같다. 코드가 늦다(SR-095 코드 미반영). `docs/data-model-decisions.md` :543(되돌리기 확인 dialog)은 Q-12와 같다(SR-097 코드 미반영). `docs/data-model-implementation-gap-report.md` MI-09(지난 Guide 항목 제외)는 Q-11과 같다(SR-029, 코드 반영).
+- **문서가 맞는 곳**: `docs/data-model-decisions.md` :325(복원 때 baseline 재계산)는 Q-07과 같다. 코드가 늦다(SR-095 코드 미반영). `docs/data-model-decisions.md` :543(되돌리기 확인 dialog)은 Q-12와 같다(SR-097, 코드 반영). `docs/data-model-implementation-gap-report.md` MI-09(지난 Guide 항목 제외)는 Q-11과 같다(SR-029, 코드 반영).
 
 ## 모델 오류 (FuzzyDateScheduler.tla, FM 레인용)
 
@@ -1006,7 +1006,7 @@
 - **결정**: 2. 결정 로그(`docs/data-model-decisions.md` :543)대로 확인 dialog를 더한다.
 - **기각**: 1(지금처럼 배지만 보인다).
 - **적용 규칙**: SR-097, SR-047.
-- **코드**: 미반영. `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:89`, 완료 행 UI.
+- **코드**: 반영(SR-097, `parentodo-ios/ParentodoTests/RevertIntervalConfirmationTests.swift`).
 
 ## OPEN QUESTIONS (소유자 판단 필요)
 
