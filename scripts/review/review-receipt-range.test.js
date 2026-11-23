@@ -64,6 +64,35 @@ test("range mode refuses a Docs Bot commit without a receipt and passes it with 
   assert.equal(checked.status, 0, outputOf(checked));
 });
 
+// The puller's self receipt takes the report format written in review-receipts.md; the test reads it from there, so
+// the documented format is the one that passes.
+test("a Docs Bot pull report in the documented format records, passes verify-report and range mode", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  const bot = docsBotCommit(repo, { "docs/newsletter/weekly.md": "# weekly\n" });
+  const doc = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "policies", "operations", "review-receipts.md"), "utf8");
+  const block = doc.match(/^```\n(# Docs Bot pull: [\s\S]*?)^```$/m);
+  assert.ok(block, "review-receipts.md has no Docs Bot pull report block");
+  const filled = block[1].replaceAll("<bot head SHA>", bot).replaceAll("<merge-base SHA>", start)
+    .replaceAll("<봇 커밋이 바꾼 docs 경로>", "docs/newsletter/weekly.md");
+  assert.doesNotMatch(filled, /<[^>]*>/, "every placeholder of the documented format is filled");
+  const report = path.join(repo, "report.md");
+  const args = ["record", "--self", "--allow-non-head", "--range", `${start}..${bot}`, "--reviewer", "docs-pull", "--verdict", "APPROVE", "--report", report];
+
+  fs.writeFileSync(report, filled.replace(/^Status: DONE-VERIFIED\n/m, ""));
+  const refused = run(repo, args);
+  assert.notEqual(refused.status, 0, "a pull report without the status line must not be recorded");
+  assert.match(refused.stderr, /LANE-STATUS: the lane report has no status line/);
+
+  fs.writeFileSync(report, filled);
+  const recorded = run(repo, args);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const reported = run(repo, ["verify-report", bot]);
+  assert.equal(reported.status, 0, reported.stderr);
+  const checked = checkRange(repo, `${start}..HEAD`);
+  assert.equal(checked.status, 0, outputOf(checked));
+});
+
 // --- the covering-receipt fast path never accepts what the full scan refuses ---
 
 test("verify refuses when a corrupt receipt sits next to a covering one", (t) => {
