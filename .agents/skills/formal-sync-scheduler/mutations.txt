@@ -123,6 +123,27 @@ file: SyncScheduler.tla
 from: /\ retry' = [retry EXCEPT ![d] = TRUE]
 to: /\ retry' = retry
 
+invariant: AppliedScopeEqualsRequested
+cfg: Reorder-decided.cfg
+why: decided without QE: legacyFullScope accepts a request for every pending Todo after the other parent's reorder (D1)
+file: Reorder-decided.cfg
+from: "QE", 
+to: 
+
+invariant: AppliedScopeEqualsRequested
+cfg: Reorder-decided.cfg
+why: the server ignores the requested ids
+file: SyncScheduler.tla
+from: scopeOk == IF o.kind = "chain" THEN o.ids = suffix \/ (~Fixed("QE") /\ o.ids = cand) ELSE o.ids = {t}
+to: scopeOk == TRUE
+
+invariant: RefusalReportedByCause
+cfg: Reorder-decided.cfg
+why: scope_changed mapped to invalid-argument
+file: SyncScheduler.tla
+from: [out |-> IF Fixed("QC") THEN "scope" ELSE "invalid", cause |-> "scopeChanged"
+to: [out |-> "invalid", cause |-> "scopeChanged"
+
 invariant: QueueDrains
 cfg: ShiftOnly-live.cfg
 why: a drain stop arms no retry
