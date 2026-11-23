@@ -2,7 +2,7 @@
 
 > 문서 분류: 현재 동작 규칙 목록(정책 수집). 기준 코드 `77aa302c`(origin/dev/build, 2026-11-22). 줄 번호는 이 커밋 기준이다. 코드가 바뀌면 줄 번호부터 다시 확인한다.
 > 작성: 레인 RC(formal 규칙 카탈로그, 5단계 계획의 1단계). 이 문서는 규칙을 모으기만 한다. 코드·테스트·모델은 바꾸지 않았다.
-> 5차 갱신(2026-11-22, 레인 `fix/ios-chain-target`): 소유자 결정 두 가지(연쇄 이동의 시작 Todo가 pending이 아니면 거부한다, Custom Todo가 시작 Todo면 그 하나만 pinned로 옮긴다)를 iOS `shiftWithChain`에 반영했다. SR-045, SR-060, SR-062, SR-067, C-09, M-4, M-7, D-5를 고쳤다. 새로 적은 출처는 줄 번호 대신 함수 이름을 쓴다. 다른 줄 번호는 여전히 `77aa302c` 기준이다.
+> 5차 갱신(2026-11-22, 레인 `fix/ios-chain-target`): 소유자 결정 두 가지(연쇄 이동의 시작 Todo가 pending이 아니면 거부한다, Custom Todo가 시작 Todo면 그 하나만 pinned로 옮긴다)를 iOS `shiftWithChain`에 반영했다. SR-045, SR-060, SR-062, SR-067, C-09, D-5를 고쳤다. 새로 적은 출처는 줄 번호 대신 함수 이름을 쓴다. 다른 줄 번호는 여전히 `77aa302c` 기준이다.
 > 4차 갱신(2026-11-22): 문서 정리 레인(`docs/ssot-archive`)이 `docs/archive/superseded/2026-11-22/`로 옮긴 문서와, 이 카탈로그를 가리키는 줄로 바꾼 문장을 출처로 삼던 곳을 고쳤다. 규칙의 출처는 코드·테스트로 두고, 기록으로 남길 출처는 보관 경로에 "(보관)"을 붙였다. 보관 문서의 줄 번호는 보관본 기준이다(머리말 두 줄 때문에 원래 줄 + 2). 소유자가 Q-11과 Q-12를 결정했다(SR-029, SR-097).
 > 3차 갱신(2026-11-22, 문서 단일 기준 정리): 세 문서 조사(opti·imac·andph)의 MOVE 항목을 규칙에 옮겼다. 새 규칙은 SR-007, SR-028, SR-029, SR-097이고, 새 충돌은 C-11, 새 질문은 Q-11, Q-12다. 낡은 문서 서술과 그 대체 출처는 "낡은 문서 서술 (대체 출처)" 절에 한 줄씩 있다. 줄 번호는 여전히 `77aa302c` 기준이다.
 > 2차 갱신(2026-11-22): 소유자가 OPEN QUESTIONS Q-01..Q-09와 Custom Todo 월·연 이동(Q-10)을 결정했다. 결정은 "결정됨 (2026-11-22)" 절과 해당 규칙에 있다. 코드가 결정과 아직 다른 규칙에는 "코드 미반영: <바꿀 것, 코드 경로>"를 단다. 줄 번호는 여전히 `77aa302c` 기준이다.
@@ -397,7 +397,7 @@
 - **규칙**: 이동의 시작 Todo는 pending이어야 하며, 서버는 아니면 `target_not_pending`으로 거부한다.
 - **예외**: Swift `shiftSolo`에는 이 검사가 없어 done Todo도 옮긴다(코드 읽기로 확인, 실행하지 않음. 발견 B-1의 단독 쪽). `shiftWithChain`은 서버와 같이 거부한다(`targetNotPending`, 화면 문구 `schedule.shift.error.target_not_pending`).
 - **출처**: `functions/src/chain-shift.js:152`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:111`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`.
-- **TLA 모델**: wrong. `ShiftChain`은 pending 대상만 받지만 `ShiftSolo`에는 상태 조건이 없어 done Todo도 옮긴다(M-7).
+- **TLA 모델**: wrong. `ShiftSolo`·`ShiftChain`에 상태 조건이 없어 done Todo도 옮긴다. (`formal/model-traces`로 다시 쓴 모델은 두 이동 모두 pending 대상만 받고 done 대상은 모델 밖에 둔다. 이 줄은 그 모델 기준으로 다시 확인하지 않았다.)
 - **Node 테스트**: no(`target_not_pending`을 고정한 테스트가 없다).
 - **Swift 테스트**: yes(연쇄만). `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftFromDoneTargetIsRefusedAndMovesNoSuccessor, test_chainShiftFromSkippedTargetIsRefused, test_chainShiftOfDoneCustomTodoIsRefused. `parentodo-ios/ParentodoTests/ScheduleEditChainDoneTargetTests.swift` › doneTargetDisablesChainModeAndApplyExplains. 단독은 no.
 - **trace replay**: planned. seed: done Todo를 대상으로 ShiftSolo·ShiftChain → `ok: false`.
@@ -898,10 +898,10 @@
 - **M-1**: 연쇄 tie-break가 반대다. `AtOrAfter`가 같은 시작일에서 `sort_order`가 더 작은 Todo를 넣는다(SR-061, SR-062).
 - **M-2**: 단독 relative가 offset을 Δ로 바꿔 쓴다. 코드는 더한다(SR-051).
 - **M-3**: `ChainScopeExact`, `ChainIntentRule`, `SoloScopeExact`가 동작 식을 그대로 다시 쓴다. 동작이 틀려도 함께 틀리므로 아무것도 잡지 못한다(SR-050, SR-062, SR-063).
-- **M-4**: SKILL.md의 sync는 `5421f22`(2026-11-06)이다. `coverage.txt`는 레인 `fix/ios-chain-target`에서 `ShiftChain`의 pending 조건을 더하고 TLC를 다시 돌린 뒤 옮겼다. SKILL.md의 sync 줄과 상태 수는 고치지 않았다.
+- **M-4**: SKILL.md와 `coverage.txt`의 sync는 `5421f22`(2026-11-06)이다. 그 뒤 대상 파일에 커밋이 여럿 들어왔다.
 - **M-5**: anchor가 상수이고 `AnchorContained`가 실제 규칙과 맞지 않는다(SR-020). 규칙 재계산 경로가 없다(SR-023).
 - **M-6**: today와 과거 일정 금지가 없다(SR-080).
-- **M-7**: `ShiftSolo`는 상태를 보지 않아 done Todo를 대상으로 옮긴다(SR-045). `Scope`도 상태를 보지 않아 done Todo를 연쇄 범위에 넣는다(SR-060). `ShiftChain`의 시작 Todo는 pending만 받는다(레인 `fix/ios-chain-target`, 코드와 같다).
+- **M-7**: 이동이 상태를 보지 않는다. done Todo를 대상으로 옮기고 연쇄 범위에 넣는다(SR-045, SR-060).
 - **M-8**: `Resolve`가 intent를 `none`으로 되돌리고 done Todo에도 일어난다. §2.2와 다르다(SR-024).
 - **M-9**: `EffectiveDate`에 `window_start` 대체가 없다(SR-094).
 - **M-10**: delta가 `{1, 7}`뿐이라 0, 음수(앞당김), 큰 delta를 탐색하지 않는다. Custom Todo, skipped, archived가 없다.
