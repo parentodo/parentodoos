@@ -4,6 +4,9 @@
 # sync line says only that TLC explored every cfg at that commit, not that a rule was checked. The list is the
 # M-GUIDE-only part of design section 10.1 that exists today; the shared files (GuideAnchor.swift, lifecycle.js, the
 # create trigger module) and the create planner join at plan step 19, when the invariants and the replay exist.
+# Deferred by name until step 19: functions/src/lifecycle.js (planCriticalGuideUpgrade and activeTodoForGuideUpgrade,
+# which PlanEntry, WriteUpd and ResumeCode model). Until then a change to the upgrade planner forces no re-sync here.
+# Round 2 (2026-11-23) re-ran every cfg on the round-2 model; these files did not change, so the sync line stays.
 sync 7f76cc7a
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuides.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
