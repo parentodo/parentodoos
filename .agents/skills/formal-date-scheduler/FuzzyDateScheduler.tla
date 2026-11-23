@@ -20,12 +20,13 @@
 \*     (Complete and Revert; Node has no server path for them)
 \*
 \* Civil dates are integer day numbers. A window is [start, end], both ends
-\* inclusive. Calendars are not modelled.
+\* inclusive. Calendars are not modelled. The chain order and scope live in
+\* ShiftCore.tla, which AnchorReplay (formal-anchor-replay) extends too.
 \*
 \* Mode "core" model-checks the Todo actions, "selection" the resolver, and
 \* "export" runs the Todo actions under -simulate and prints each behaviour as
 \* one contract-shaped JSON trace (export-traces.sh).
-EXTENDS Integers, FiniteSets, Sequences, TLC
+EXTENDS Integers, FiniteSets, Sequences, TLC, ShiftCore
 
 CONSTANTS Scenarios,      \* initial Todo sets, names from ScenarioWindows
           Deltas,         \* shift sizes in days, never 0
@@ -41,6 +42,7 @@ CONSTANTS Scenarios,      \* initial Todo sets, names from ScenarioWindows
 IdOrder == <<"t1", "t2", "t3", "t4">>     \* ids in codepoint order
 Todos == {IdOrder[i] : i \in 1..Len(IdOrder)}
 IdRank(t) == CHOOSE i \in 1..Len(IdOrder) : IdOrder[i] = t
+IdRankOf == [t \in Todos |-> IdRank(t)]
 Kind == [t \in Todos |-> IF t = "t4" THEN "custom" ELSE "guide"]
 \* t1 sorts after t2 and t3 on a shared start; t2 and t3 tie on sort_order,
 \* so the id decides between them.
@@ -198,16 +200,9 @@ ShiftSolo(t, d, mode) ==
 \* subscriptionId). Done Todos and custom Todos never move with a chain.
 \* sortChainCandidates: (window_start, sort_order, id); the scope is the slice
 \* from the target's index in the sorted list.
-SortsBefore(a, b) ==
-    IF todo[a].window.start # todo[b].window.start
-    THEN todo[a].window.start < todo[b].window.start
-    ELSE IF SortOrder[a] # SortOrder[b]
-    THEN SortOrder[a] < SortOrder[b]
-    ELSE IdRank(a) < IdRank(b)
-
-ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
-SortIndex(t, c) == Cardinality({d \in ChainCandidates(t) : SortsBefore(d, c)})
-ChainScope(t) == {c \in ChainCandidates(t) : SortIndex(t, c) >= SortIndex(t, t)}
+\* The order and the slice are ShiftCore's (shared with AnchorReplay).
+SortsBefore(a, b) == ChainSortsBefore(todo, SortOrder, IdRankOf, a, b)
+ChainScope(t) == ChainScopeOf(todo, sub, SortOrder, IdRankOf, t)
 
 \* shiftedIntentForExisting / shiftChainIntent
 ChainIntent(i, d) ==
@@ -246,9 +241,9 @@ CoreNext ==
 \* that 12 reads; 13 checks every lostBase write against the pre-state and the
 \* recorded step. mutations.sh breaks the action under each one in turn.
 
-\* The contract's chain order, as a lexicographic comparison of keys.
-Key(st, c) == <<st[c].window.start, SortOrder[c], IdRank(c)>>
-KeyLess(a, b) == \E i \in 1..3 : a[i] < b[i] /\ \A j \in 1..(i - 1) : a[j] = b[j]
+\* The contract's chain order, as a lexicographic comparison of keys
+\* (ShiftCore's KeyLess).
+Key(st, c) == ChainKey(st, SortOrder, IdRankOf, c)
 
 \* "Chain suffix = pending Todos of the same Guide subscription after the
 \* target in (window.start, sortOrder, id) order; done and custom Todos stay
