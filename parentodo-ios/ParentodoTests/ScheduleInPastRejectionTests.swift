@@ -14,6 +14,13 @@ struct ScheduleInPastRejectionTests {
         #expect(error == .scheduleInPast)
     }
 
+    @Test("a create refused because its picked week already ended is a past-schedule error")
+    func createRefusedAsPastIsNotInvalidRequest() {
+        let body = Data(#"{"error":{"status":"INVALID_ARGUMENT","message":"window_end_before_today"}}"#.utf8)
+
+        #expect(TodoLifecycleErrorClassifier.classify(data: body, status: 400) == .scheduleInPast)
+    }
+
     @Test("other failed preconditions stay stale")
     func otherFailedPreconditionsStayStale() {
         let error = TodoLifecycleErrorClassifier.classify(data: Self.body("target_not_pending"), status: 400)
@@ -61,6 +68,48 @@ struct ScheduleInPastRejectionTests {
             let languageBundle = Bundle.main.path(forResource: language, ofType: "lproj").flatMap { Bundle(path: $0) }
             let bundle = try #require(language == "en" ? languageBundle ?? .main : languageBundle)
             let value = bundle.localizedString(forKey: key, value: missing, table: "Todos")
+            #expect(value != missing, "\(key) missing in \(language)")
+        }
+    }
+
+    @Test("a rejected custom create says it was not added because its dates passed, not that it was not moved")
+    func rejectedCreateHasItsOwnWording() throws {
+        let operation = TodoMutationOperation(
+            familyId: "family-1",
+            actorUID: "user-1",
+            payload: .customTodoCreate(
+                TodoCustomTodoCreatePayload(
+                    title: "Week duty",
+                    memberIds: [],
+                    subjectKind: .family,
+                    guideId: nil,
+                    windowStart: "2026-07-05",
+                    windowEnd: "2026-07-11",
+                    precision: .week,
+                    dueAt: nil,
+                    actorMemberId: "parent-1",
+                    selection: nil,
+                    today: "2026-07-05",
+                    firstWeekday: 1
+                )
+            )
+        ).withServerState(
+            state: .rejected,
+            attemptCount: 1,
+            lastErrorCode: .scheduleInPast,
+            updatedAt: Date(timeIntervalSince1970: 1_704_067_300)
+        )
+
+        let message = FamilyDataStore.terminalOperationMessage(for: operation)
+
+        #expect(message == "The Todo was not added because its dates have already passed.")
+        #expect(message != ErrorText.lifecycleScheduleInPast)
+        let key = "store.custom_todo.error.schedule_in_past"
+        let missing = "__missing__"
+        for language in ["en", "ja", "ko"] {
+            let languageBundle = Bundle.main.path(forResource: language, ofType: "lproj").flatMap { Bundle(path: $0) }
+            let bundle = try #require(language == "en" ? languageBundle ?? .main : languageBundle)
+            let value = bundle.localizedString(forKey: key, value: missing, table: "Family")
             #expect(value != missing, "\(key) missing in \(language)")
         }
     }
