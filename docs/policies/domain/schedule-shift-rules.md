@@ -2,6 +2,7 @@
 
 > 문서 분류: 현재 동작 규칙 목록(정책 수집). 기준 코드 `77aa302c`(origin/dev/build, 2026-11-22). 줄 번호는 이 커밋 기준이다. 코드가 바뀌면 줄 번호부터 다시 확인한다.
 > 작성: 레인 RC(formal 규칙 카탈로그, 5단계 계획의 1단계). 이 문서는 규칙을 모으기만 한다. 코드·테스트·모델은 바꾸지 않았다.
+> 5차 갱신(2026-11-22, 레인 `fix/ios-chain-target`): 소유자 결정 두 가지(연쇄 이동의 시작 Todo가 pending이 아니면 거부한다, Custom Todo가 시작 Todo면 그 하나만 pinned로 옮긴다)를 iOS `shiftWithChain`에 반영했다. SR-045, SR-060, SR-062, SR-067, C-09, M-4, M-7, D-5를 고쳤다. 새로 적은 출처는 줄 번호 대신 함수 이름을 쓴다. 다른 줄 번호는 여전히 `77aa302c` 기준이다.
 > 4차 갱신(2026-11-22): 문서 정리 레인(`docs/ssot-archive`)이 `docs/archive/superseded/2026-11-22/`로 옮긴 문서와, 이 카탈로그를 가리키는 줄로 바꾼 문장을 출처로 삼던 곳을 고쳤다. 규칙의 출처는 코드·테스트로 두고, 기록으로 남길 출처는 보관 경로에 "(보관)"을 붙였다. 보관 문서의 줄 번호는 보관본 기준이다(머리말 두 줄 때문에 원래 줄 + 2). 소유자가 Q-11과 Q-12를 결정했다(SR-029, SR-097).
 > 3차 갱신(2026-11-22, 문서 단일 기준 정리): 세 문서 조사(opti·imac·andph)의 MOVE 항목을 규칙에 옮겼다. 새 규칙은 SR-007, SR-028, SR-029, SR-097이고, 새 충돌은 C-11, 새 질문은 Q-11, Q-12다. 낡은 문서 서술과 그 대체 출처는 "낡은 문서 서술 (대체 출처)" 절에 한 줄씩 있다. 줄 번호는 여전히 `77aa302c` 기준이다.
 > 2차 갱신(2026-11-22): 소유자가 OPEN QUESTIONS Q-01..Q-09와 Custom Todo 월·연 이동(Q-10)을 결정했다. 결정은 "결정됨 (2026-11-22)" 절과 해당 규칙에 있다. 코드가 결정과 아직 다른 규칙에는 "코드 미반영: <바꿀 것, 코드 경로>"를 단다. 줄 번호는 여전히 `77aa302c` 기준이다.
@@ -394,11 +395,11 @@
 ### SR-045 이동 대상은 pending이어야 한다
 
 - **규칙**: 이동의 시작 Todo는 pending이어야 하며, 서버는 아니면 `target_not_pending`으로 거부한다.
-- **예외**: Swift `ScheduleShiftService`에는 이 검사가 없다. `shiftSolo`는 done Todo도 옮기고, `shiftWithChain`은 done 시작 Todo를 빼고 그 뒤의 pending Todo를 옮긴다(코드 읽기로 확인, 실행하지 않음. 발견 B-1).
+- **예외**: Swift `shiftSolo`에는 이 검사가 없어 done Todo도 옮긴다(코드 읽기로 확인, 실행하지 않음. 발견 B-1의 단독 쪽). `shiftWithChain`은 서버와 같이 거부한다(`targetNotPending`, 화면 문구 `schedule.shift.error.target_not_pending`).
 - **출처**: `functions/src/chain-shift.js:152`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:111`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`.
-- **TLA 모델**: wrong. `ShiftSolo`·`ShiftChain`에 상태 조건이 없어 done Todo도 옮긴다.
+- **TLA 모델**: wrong. `ShiftChain`은 pending 대상만 받지만 `ShiftSolo`에는 상태 조건이 없어 done Todo도 옮긴다(M-7).
 - **Node 테스트**: no(`target_not_pending`을 고정한 테스트가 없다).
-- **Swift 테스트**: no.
+- **Swift 테스트**: yes(연쇄만). `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftFromDoneTargetIsRefusedAndMovesNoSuccessor, test_chainShiftFromSkippedTargetIsRefused, test_chainShiftOfDoneCustomTodoIsRefused. `parentodo-ios/ParentodoTests/ScheduleEditChainDoneTargetTests.swift` › doneTargetDisablesChainModeAndApplyExplains. 단독은 no.
 - **trace replay**: planned. seed: done Todo를 대상으로 ShiftSolo·ShiftChain → `ok: false`.
 
 ### SR-046 이동은 대상 전체의 `updated_at` 전제 조건을 건다
@@ -468,7 +469,7 @@
 ### SR-060 연쇄 후보는 같은 구독, 같은 Member의 pending Todo다
 
 - **규칙**: 연쇄 후보는 시작 Todo와 `subscription_id`와 `subject_member_id`가 같은 pending Todo이며(iOS는 `guide_id`도 같아야 한다), done·skipped·archived는 옮기지도 않고 연쇄를 끊지도 않는다.
-- **예외**: 구독이 없는 Guide Todo는 서버가 `target_not_in_scope`, iOS가 `missingSubscriptionScope`로 거부한다. Custom Todo는 서버에서 자기 하나가 범위가 되고(SR-067), iOS `shiftWithChain`은 빈 배열을 돌려준다.
+- **예외**: 구독이 없는 Guide Todo는 서버가 `target_not_in_scope`, iOS가 `missingSubscriptionScope`로 거부한다. Custom Todo는 서버와 iOS `shiftWithChain` 모두에서 자기 하나가 범위가 된다(SR-067).
 - **출처**: `docs/data-model-decisions.md` §2.3 "Chain shift 중 done Todo 처리 (M8)", `functions/src/chain-shift.js:154`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:103`.
 - **TLA 모델**: wrong. `Scope`가 상태를 보지 않아 done Todo도 옮긴다.
 - **Node 테스트**: no. 후보 필터는 `commitChainShift`(Firestore 트랜잭션) 안에 있고, planner 테스트는 이미 거른 목록을 쓴다.
@@ -496,10 +497,11 @@
   - 이 규칙으로 trace 계약의 "그 뒤 모든 todo"는 pending만 뜻한다(D-2).
 - **예외**: 요청의 revision 목록이 suffix와 정확히 같아야 한다(부분 범위는 `incomplete_chain_scope`). 시작 Todo가 첫 번째가 아니면 예전 "전체 목록" 요청도 받지만 쓰는 것은 suffix뿐이다.
 - **출처**: `docs/data-model-decisions.md` §2.3 "chain 대상 판정", `functions/src/lifecycle-shift.js:115`(`selectShiftScope`), `functions/src/lifecycle-shift.js:179`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:108`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:162`(`isAtOrAfterTarget`).
-- **코드 미반영**: Swift `shiftWithChain`은 시작 Todo가 done이어도 거부하지 않고 그 뒤 pending Todo를 옮긴다(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:111`, SR-045, 발견 B-1). 시작 Todo가 pending이 아니면 아무것도 옮기지 않아야 한다. 서버(`functions/src/chain-shift.js:152`)는 이미 거부한다.
+- **결정 (2026-11-22)**: 시작 Todo가 pending이 아니면 서버처럼(`target_not_pending`) 거부하고 아무것도 옮기지 않는다. 시작 Todo가 Custom Todo면 서버처럼 그 하나만 pinned 단독 이동으로 옮긴다(SR-067). 원문: `/Volumes/Build/Work/formal-plan-2026-11-22/owner-decisions.txt` 마지막 두 줄.
+- **코드**: 결정과 같다(발견 B-1의 연쇄 쪽 해결). `ScheduleShiftService.shiftWithChain`은 offset 검사 뒤 서버(`functions/src/chain-shift.js:152`, :154)와 같은 순서로 pending 검사, Custom Todo 분기를 둔다. pending이 아닌 시작 Todo는 `ShiftValidationError.targetNotPending`으로 거부한다. 화면에서는 "이후 일정도 같이 밀기"가 꺼지고, 적용하면 그 문구를 보여 주며 쓰기는 없다. Custom Todo는 `shiftSolo` pinned와 같은 산술(포함 끝, SR-042)로 옮긴다. 화면의 Custom Todo 이동은 이동 방식 단계를 건너뛰고 지금처럼 `shiftCustomTodo`(SR-071)를 쓴다. 그래서 이 분기는 화면에서 닿지 않고, store `applyShiftWithChain`을 직접 부를 때만 쓰인다. 그 경로에는 `applyCustomShift`의 저장 전 Custom Todo 검사(`requireCommittedCustomTodo`)가 없다.
 - **TLA 모델**: wrong(SR-061 tie-break, done Todo도 범위에 넣는다 M-7). `ChainScopeExact`는 동작의 범위 식을 그대로 다시 쓴다(M-3).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "selectShiftScope rejects a partial chain scope", "selectShiftScope accepts the full chronological suffix".
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftServiceTests.swift` › test_shiftWithChain_usesChronologicalScopeWithinSubscriptionAndPreservesSortOrder. `parentodo-ios/ParentodoTests/ScheduleShiftPastTargetTests.swift` › test_chainShiftFromPastTargetKeepsTargetAndLaterSameSubscriptionRows.
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftServiceTests.swift` › test_shiftWithChain_usesChronologicalScopeWithinSubscriptionAndPreservesSortOrder. `parentodo-ios/ParentodoTests/ScheduleShiftPastTargetTests.swift` › test_chainShiftFromPastTargetKeepsTargetAndLaterSameSubscriptionRows. `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftFromDoneTargetIsRefusedAndMovesNoSuccessor, test_chainShiftFromSkippedTargetIsRefused, test_chainShiftOfCustomTodoMovesOnlyThatTodoAsPinned, test_chainShiftOfDoneCustomTodoIsRefused. `parentodo-ios/ParentodoTests/ScheduleEditChainDoneTargetTests.swift` › doneTargetDisablesChainModeAndApplyExplains.
 - **trace replay**: planned.
 
 ### SR-063 연쇄 구성원의 intent는 세 경우로 정한다
@@ -547,11 +549,11 @@
 ### SR-067 서버에서 Guide가 아닌 한 줄 범위는 pinned가 된다
 
 - **규칙**: 서버 planner의 범위가 한 줄이고 그 Todo에 `guide_id`와 `subscription_id`가 없으면(Custom Todo), mode와 관계없이 결과 intent는 `pinned(새 window)`다.
-- **예외**: 없음. iOS `shiftSolo`·`shiftWithChain`은 Custom Todo에 빈 배열을 돌려주고 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따라야 한다(코드 미반영).
+- **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따라야 한다(코드 미반영).
 - **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:154`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
 - **TLA 모델**: no(Custom Todo 없음).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative on a custom Todo keeps the pinned intent", "solo pinned shift of a custom Todo writes a null anchor_offset".
-- **Swift 테스트**: n/a(iOS는 이 경로를 쓰지 않는다).
+- **Swift 테스트**: yes(연쇄). `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftOfCustomTodoMovesOnlyThatTodoAsPinned(기대값은 같은 행으로 돌린 Node `planChainShiftCommit` 결과: 2027-01-31..02-02 + 1개월 → 2027-02-28..03-02, pinned). 단독은 n/a(iOS 화면은 이 경로를 쓰지 않는다).
 - **trace replay**: planned. 계약의 `kind: "custom"` Todo에 ShiftSolo relative를 주면 Node는 pinned를 쓴다. 계약 규칙(relative에 더한다)과 다르다(D-1).
 
 ## H. Custom Todo
@@ -853,6 +855,7 @@
 - 문서: `docs/policies/domain/firestore-data-model-contract.md` "일정 이동"은 Custom Todo가 연동·단독 이동에 들어가지 않는다고 했다(iOS 기준). `docs/ssot-archive` `8a1ded95` 뒤로는 iOS는 빈 배열을 돌려주고 서버는 받는다고 적고 이 항목을 가리킨다.
 - 코드: 서버 `commitChainShift`는 Custom Todo를 한 줄 범위로 받아 어떤 mode든 pinned로 쓴다(SR-067).
 - 판정: iOS는 문서와 같다. 서버는 더 넓게 받지만 결과는 Custom Todo 계약(SR-070)과 맞다. 코드가 이긴다. 기록만 한다.
+- 갱신(2026-11-22): 소유자 결정으로 iOS `shiftWithChain`도 서버처럼 Custom Todo 하나를 pinned로 옮긴다(SR-062, SR-067). iOS `shiftSolo`는 여전히 빈 배열이다.
 
 ### C-10 ADR 0001이 가리키는 테스트 줄
 
@@ -895,10 +898,10 @@
 - **M-1**: 연쇄 tie-break가 반대다. `AtOrAfter`가 같은 시작일에서 `sort_order`가 더 작은 Todo를 넣는다(SR-061, SR-062).
 - **M-2**: 단독 relative가 offset을 Δ로 바꿔 쓴다. 코드는 더한다(SR-051).
 - **M-3**: `ChainScopeExact`, `ChainIntentRule`, `SoloScopeExact`가 동작 식을 그대로 다시 쓴다. 동작이 틀려도 함께 틀리므로 아무것도 잡지 못한다(SR-050, SR-062, SR-063).
-- **M-4**: SKILL.md와 `coverage.txt`의 sync는 `5421f22`(2026-11-06)이다. 그 뒤 대상 파일에 커밋이 여럿 들어왔다.
+- **M-4**: SKILL.md의 sync는 `5421f22`(2026-11-06)이다. `coverage.txt`는 레인 `fix/ios-chain-target`에서 `ShiftChain`의 pending 조건을 더하고 TLC를 다시 돌린 뒤 옮겼다. SKILL.md의 sync 줄과 상태 수는 고치지 않았다.
 - **M-5**: anchor가 상수이고 `AnchorContained`가 실제 규칙과 맞지 않는다(SR-020). 규칙 재계산 경로가 없다(SR-023).
 - **M-6**: today와 과거 일정 금지가 없다(SR-080).
-- **M-7**: 이동이 상태를 보지 않는다. done Todo를 대상으로 옮기고 연쇄 범위에 넣는다(SR-045, SR-060).
+- **M-7**: `ShiftSolo`는 상태를 보지 않아 done Todo를 대상으로 옮긴다(SR-045). `Scope`도 상태를 보지 않아 done Todo를 연쇄 범위에 넣는다(SR-060). `ShiftChain`의 시작 Todo는 pending만 받는다(레인 `fix/ios-chain-target`, 코드와 같다).
 - **M-8**: `Resolve`가 intent를 `none`으로 되돌리고 done Todo에도 일어난다. §2.2와 다르다(SR-024).
 - **M-9**: `EffectiveDate`에 `window_start` 대체가 없다(SR-094).
 - **M-10**: delta가 `{1, 7}`뿐이라 0, 음수(앞당김), 큰 delta를 탐색하지 않는다. Custom Todo, skipped, archived가 없다.
@@ -913,7 +916,7 @@
 - **D-2 연쇄 범위의 상태**: 계약은 순서상 뒤의 "모든 todo"를 옮긴다고 한다. 두 코드는 pending만 옮기고 done은 건너뛴다(SR-060). 리드가 정정한 규칙(SR-062)으로 "모든"은 같은 Guide 구독의 pending Todo를 뜻한다. done과 Custom Todo는 그대로 둔다.
 - **D-3 Swift의 과거 일정 거부**: `ScheduleShiftService`는 `today`를 쓰지 않는다(SR-080). Swift 어댑터가 서비스만 구동하면 `expect.ok: false` 단계가 통과하지 않는다. 거부는 `ScheduleEditViewModel`의 `canApply`에 있다.
 - **D-4 Node의 today**: 서버 callable은 UTC−12 날짜를 쓴다(SR-006). Node 어댑터는 planner의 `today` 인자에 trace today를 넘기면 된다. `commitChainShift`를 거치면 `now`로 today를 맞춰야 한다.
-- **D-5 done 대상**: Node는 done 대상 이동을 `target_not_pending`으로 거부한다. Swift 서비스는 거부하지 않는다(SR-045, 발견 B-1).
+- **D-5 done 대상**: Node는 done 대상 이동을 `target_not_pending`으로 거부한다. Swift `shiftWithChain`도 거부한다(`targetNotPending`). Swift `shiftSolo`는 거부하지 않는다(SR-045, 발견 B-1).
 - **D-6 0일 이동**: Swift 단독은 빈 결과, Node는 intent를 쓴다(SR-053).
 - **D-7 anchor 재계산**: trace에 anchor·규칙이 없으므로 replay는 저장 window 경로만 검증한다. anchor 재계산 경로(SR-023)는 trace 형식을 넓히기 전까지 검증되지 않는다.
 - **D-8 Complete·Revert의 Node 구동**: 서버 함수가 없다(SR-090). Node 어댑터는 이 둘을 허용 목록에 넣거나 Rules 에뮬레이터로 구동해야 한다.
