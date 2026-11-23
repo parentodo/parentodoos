@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "model": "FuzzyDateScheduler",
+  "source": "seed",
+  "epoch": "2031-01-06",
+  "today": 10,
+  "todos": [
+    {
+      "id": "t1",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 10,
+        "end": 40
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    },
+    {
+      "id": "t2",
+      "sortOrder": 2,
+      "kind": "guide",
+      "window": {
+        "start": 12,
+        "end": 15
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    }
+  ],
+  "steps": [
+    {
+      "action": "ShiftChain",
+      "target": "t1",
+      "delta": -6,
+      "expect": {
+        "ok": false,
+        "error": "past_window"
+      }
+    },
+    {
+      "action": "ShiftChain",
+      "target": "t1",
+      "delta": -5,
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": 5,
+              "end": 35
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": -5
+            }
+          },
+          {
+            "id": "t2",
+            "sortOrder": 2,
+            "kind": "guide",
+            "window": {
+              "start": 7,
+              "end": 10
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "relativeOffset",
+              "days": -5
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
