@@ -247,6 +247,11 @@ def run_sharded(tasks, n):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _wire_guide():
+    cases = ops.wire_guide_cases()
+    return {"today": ops.WIRE_TODAY, "rules": ops.WIRE_RULES, "cases": cases, "rows": ops.wire_guide_rows(cases)}
+
+
 def build(rules_list, log):
     digests, problems = compute(rules_list, log)
     if problems:
@@ -269,7 +274,7 @@ def build(rules_list, log):
                            "pairs": ["%s+%s" % (ops.label(a), ops.label(b)) for a, b in ops.O9_PAIRS],
                            "anchors": "days 28-31 and Feb 29 of 2020-01-01..2047-12-31", "chunks": pick("O9|")},
         "small.json": {"header": h, "O4": ops.o4_rows(), "O5": ops.o5_rows(), "O7": ops.o7_rows(), "O10": ops.o10_extra_rows()},
-        "wire-expect.json": {"header": h, "custom": ops.wire_custom_rows()},
+        "wire-expect.json": {"header": h, "custom": ops.wire_custom_rows(), "guide": _wire_guide()},
     }
     return files, []
 
