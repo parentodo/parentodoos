@@ -117,7 +117,7 @@ extension TodoRepository {
         }
 
         syncStorage.writeOperation(operation)
-        Task { [weak self] in await self?.drainOperations(familyId: familyId) }
+        scheduleDrain(familyId: familyId)
         return TodoGuideCreateProjection(operation: operation, guideCreate: guidePayload)
     }
 

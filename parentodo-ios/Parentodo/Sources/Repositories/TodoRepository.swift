@@ -28,6 +28,19 @@ final class TodoRepository: TodoRepositoryProtocol {
     var operationDrainRetryWait: @MainActor @Sendable (Duration) async throws -> Void = { delay in
         try await Task.sleep(for: delay)
     }
+    /// Starts the drain that a write schedules. Nil starts it in a new Task; a test sets it to decide when it runs.
+    var drainLauncher: (@MainActor @Sendable (_ familyId: String) -> Void)?
+
+    /// Starts a drain behind the caller.
+    func scheduleDrain(familyId: String) {
+        if let drainLauncher {
+            drainLauncher(familyId)
+            return
+        }
+        Task { @MainActor [weak self] in
+            await self?.drainOperations(familyId: familyId)
+        }
+    }
 
     func validateActorMemberId(_ actorMemberId: String) throws {
         guard !actorMemberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -133,9 +146,7 @@ extension TodoRepository {
             todoId: request.todoID
         )
         try enqueue(request.operation(expectedUpdatedAt: expectedUpdatedAt, actorUID: actorUID))
-        Task { @MainActor [weak self] in
-            await self?.drainOperations(familyId: request.familyID)
-        }
+        scheduleDrain(familyId: request.familyID)
     }
 
     private func operationActorUID() throws -> String {

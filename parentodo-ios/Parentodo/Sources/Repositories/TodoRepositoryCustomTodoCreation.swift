@@ -39,6 +39,6 @@ extension TodoRepository {
             )
         )
         try enqueue(operation)
-        Task { [weak self] in await self?.drainOperations(familyId: familyId) }
+        scheduleDrain(familyId: familyId)
     }
 }
