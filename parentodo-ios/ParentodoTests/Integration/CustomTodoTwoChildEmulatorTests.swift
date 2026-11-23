@@ -231,14 +231,8 @@ struct CustomTodoTwoChildEmulatorTests {
             return data?["status"] as? String == TodoStatus.done.rawValue
         }
 
-        let firstAfter = try #require(
-            try await context.familyRef.collection("todos").document(firstId)
-                .getDocument(source: .server).data()
-        )
-        let secondAfter = try #require(
-            try await context.familyRef.collection("todos").document(secondId)
-                .getDocument(source: .server).data()
-        )
+        let firstAfter = try await requireServerTodo(firstId, context: context, operationId: operationId)
+        let secondAfter = try await requireServerTodo(secondId, context: context, operationId: operationId)
         #expect(firstAfter["status"] as? String == TodoStatus.done.rawValue)
         #expect(firstAfter["occurred_on"] as? String == occurredOn)
         #expect(secondAfter["status"] as? String == TodoStatus.pending.rawValue)
@@ -277,6 +271,34 @@ struct CustomTodoTwoChildEmulatorTests {
             #expect(data["anchor_ref"] is NSNull)
             #expect(data["schedule_rule"] is NSNull)
         }
+    }
+
+    /// Reads one Todo from the server; when it is missing, the failure names every server
+    /// Todo, every operation and the Store's IDs, so a one-off failure can be diagnosed from the log.
+    @MainActor
+    private func requireServerTodo(
+        _ todoId: String,
+        context: TwoChildContext,
+        operationId: String
+    ) async throws -> [String: Any] {
+        let snapshot = try await context.familyRef.collection("todos").document(todoId)
+            .getDocument(source: .server)
+        if let data = snapshot.data() { return data }
+        let todos = try await serverTodos(familyRef: context.familyRef)
+            .map { "\($0.key)=\($0.value["status"] as? String ?? "?")" }
+            .sorted()
+        let operations = try await context.familyRef.collection("operations").getDocuments(source: .server)
+            .documents
+            .map { document -> String in
+                let data = document.data()
+                return "\(document.documentID)=\(data["type"] as? String ?? "?")/\(data["state"] as? String ?? "?")"
+            }
+            .sorted()
+        let storeIds = context.store.authoritativeTodos.map(\.id).sorted()
+        throw TwoChildMissingServerTodo(
+            description: "server Todo \(todoId) is missing (operation \(operationId)); server todos \(todos); "
+                + "operations \(operations); store \(storeIds)"
+        )
     }
 
     private func occurrenceState(_ data: [String: Any]?) -> String {
@@ -367,6 +389,10 @@ private struct TwoChildContext {
 }
 
 private struct TwoChildWaitTimeout: Error, CustomStringConvertible {
+    let description: String
+}
+
+private struct TwoChildMissingServerTodo: Error, CustomStringConvertible {
     let description: String
 }
 
