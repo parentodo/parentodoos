@@ -88,15 +88,16 @@ report_list_problems() {
     }' "$1"
 }
 
-# Shared by the line rules below: a report line without its CR and a leading BOM, and whether it is code. Code is a
-# fenced block (``` or ~~~) or a line indented by four spaces or a tab that is not a list item. Code is quoted text, such
-# as a sample line or an example, so it can neither accept a report nor refuse one.
+# Shared by the line rules below: a report line without its CR and a leading BOM. A fenced block (``` or ~~~) is quoted
+# text, such as a sample line or an example, so read_line skips it: it can neither accept a report nor refuse one. A
+# line indented by four spaces or a tab that is not a list item may be a code block or a list continuation, so it sets
+# quoted: it cannot accept a report, but a line there that says something else still refuses it.
 REPORT_LINE_AWK='
   function read_line() {
     line = $0; sub(/\r$/, "", line); if (NR == 1) sub(/^\357\273\277/, "", line)
     if (line ~ /^[ \t]*(```|~~~)/) { fence = !fence; return 0 }
     if (fence) return 0
-    if (line ~ /^(    |\t)/ && line !~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) return 0
+    quoted = line ~ /^(    |\t)/ && line !~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/
     return 1
   }
   function bare(s) { gsub(/[*_`]/, "", s); sub(/^[ \t>#|+-]*/, "", s); sub(/^[0-9]+[.)][ \t]*/, "", s); return s }
@@ -106,7 +107,7 @@ REPORT_LINE_AWK='
 # table bars and a status label. The label is "Status" or "상태", optionally after "Lane"/"레인" and before a note in
 # parentheses, followed by ":", "—", "–" or "|". A line that only contains the word ("Status: NOT DONE-VERIFIED — not
 # pushed", "DONE-VERIFIED: no", a table cell, prose) is not that line, and the word has to be written whole (marks inside
-# it do not count). Every labelled line outside code is the lane's status, so one that says anything else refuses the
+# it do not count). Every labelled line outside a fence is the lane's status, so one that says anything else refuses the
 # report even when a DONE-VERIFIED line is elsewhere. Prints "<line>: <text>" of the refusing line, or "1: " if none;
 # fails when the file cannot be read.
 lane_status_problem() {
@@ -117,8 +118,9 @@ lane_status_problem() {
       if (match(tolower(v), /^((lane|레인)[ \t]+)?(status|상태)[ \t]*(\([^)]*\))?[ \t]*(:|—|–|\|)/)) {
         labelled = 1; v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v)
       }
-      if (v == "DONE-VERIFIED" && index(line, "DONE-VERIFIED") > 0) ok = 1
-      else if (labelled && !bad) bad = NR ": " line
+      good = v == "DONE-VERIFIED" && index(line, "DONE-VERIFIED") > 0
+      if (good && !quoted) ok = 1
+      else if (labelled && !good && !bad) bad = NR ": " line
     }
     END { if (bad) print bad; else if (!ok) print "1: " }' "$1"
 }
@@ -138,7 +140,7 @@ lane_status_rule() {
   return 1
 }
 
-# A report's verdict: every line outside code labelled "Verdict", "Recommendation" or "판정" (after Markdown marks and
+# A report's verdict: every line outside a fence labelled "Verdict", "Recommendation" or "판정" (after Markdown marks and
 # list numbering) must approve, and at least one must. Approving is APPROVE or APPROVED, upper case, alone or followed by
 # a note in parentheses or after " — ", " – " or " - ". Prints "<line>: <text>" of the first line that does not approve,
 # or "1: " if no line approves; fails when the file cannot be read.
@@ -149,8 +151,9 @@ verdict_problem() {
       v = bare(line)
       if (!match(tolower(v), /^(verdict|recommendation|판정)[ \t]*:/)) next
       v = substr(v, RLENGTH + 1); sub(/^[ \t]*/, "", v); sub(/[ \t.]+$/, "", v)
-      if (v ~ /^APPROVED?$/ || v ~ /^APPROVED?([ \t]*\(|[ \t]+(—|–|-)[ \t])/) ok = 1
-      else if (!bad) bad = NR ": " line
+      approving = v ~ /^APPROVED?$/ || v ~ /^APPROVED?([ \t]*\(|[ \t]+(—|–|-)[ \t])/
+      if (approving && !quoted) ok = 1
+      else if (!approving && !bad) bad = NR ": " line
     }
     END { if (bad) print bad; else if (!ok) print "1: " }' "$1"
 }
