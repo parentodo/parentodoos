@@ -1,6 +1,6 @@
 ---
 name: formal-anchor-replay
-description: "Formally model anchor replay, recalculation and reactivation of Guide Todos (member birth edits, the recalculation op, restore and revert, create re-resolve) with TLA+, against a clean-room AnchorTable from the calendar oracle. Invariants A1-A12, 37 mutants."
+description: "Formally model anchor replay, recalculation and reactivation of Guide Todos (member birth edits, the recalculation op, restore and revert, create re-resolve) with TLA+, against a clean-room AnchorTable from the calendar oracle. Invariants A1-A12, 38 mutants."
 ---
 
 # Formal Anchor Replay
@@ -15,15 +15,15 @@ Status 2026-11-23: build plan steps 6 and 7 of the M-ANCHOR design (`/Volumes/Bu
 - `shift.cfg`, `recalc.cfg`, `shapes.cfg`, `liveness.cfg`: the four decided cfgs (fix flags TRUE). Each must pass.
 - `codetoday.cfg`: `recalc.cfg` with every fix flag FALSE, the code as it is. It must fail.
 - `check.sh [out-dir] [cfg ...]`: runs the cfgs (default: all five) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and codetoday.cfg is VIOLATED (XFAIL). A clean pass of codetoday.cfg fails the script: then every fix has landed and the cfg must become a must-pass.
-- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 37 mutants. Each copies the folder, applies its from/to pairs to an action, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script.
+- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 38 mutants. Each copies the folder, applies its from/to pairs to an action, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script.
 - `coverage.txt`: for now only the two recalculation files. Step 15 widens it.
 
 ## How to run
 
 ```bash
-.agents/skills/formal-anchor-replay/check.sh                      # five cfgs, about 9 minutes on the M4
+.agents/skills/formal-anchor-replay/check.sh                      # five cfgs, about 7 minutes on the M4
 .agents/skills/formal-anchor-replay/check.sh /tmp/ar shift.cfg    # one cfg
-.agents/skills/formal-anchor-replay/mutations.sh                  # 37 mutants, about 6 minutes
+.agents/skills/formal-anchor-replay/mutations.sh                  # 38 mutants, about 5 minutes
 # Regenerate the table (needs a checkout of formal/calendar-oracle):
 git worktree add /tmp/oracle origin/formal/calendar-oracle
 python3 -I .agents/skills/formal-anchor-replay/gen-anchor-table.py --oracle /tmp/oracle/scripts/tools/calendar-oracle
@@ -35,7 +35,7 @@ The Table comes from the calendar oracle (clean room, design-calendar v2), not f
 
 Two ASSUMEs run at parse time:
 
-- `ActionMatchesTable`: the action formula `Resolve` equals the Table on every row inside 2030-2031. A wrong transcription stops TLC before the first state.
+- `ActionMatchesTable`: the action formula `Resolve` equals the Table on every row inside 2030-2031 (24,908 rows). A wrong transcription stops TLC before the first state: with the code's end formula put back, TLC stops with "Assumption ... is false".
 - `Goldens`: 12 rows written by hand as civil dates, for the owner to read (anchors B1 2031-01-20, B2 2031-02-03, school 2031-03-01):
   - G-1 B1, R1 (30 days after, 7 days): 02-19..02-25
   - G-2 B2, R1: 03-05..03-11
@@ -75,21 +75,21 @@ The invariants read the Table, the pre-state and the step record, never an actio
 
 PendingHasNoOccurrence is not inherited: this model has no occurred_on.
 
-## State counts and time (2026-11-23, M4, tla2tools 2.19, 4 workers)
+## State counts and time (2026-11-23 at 029eb9c5, M4, tla2tools 2.19, 4 workers, load average 3-10)
 
 | cfg | result | distinct | generated | depth | seconds |
 |-----|--------|----------|-----------|-------|---------|
-| shift.cfg | PASS | 204,173 | 997,072 | 5 | 133 |
-| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 234 |
-| shapes.cfg | PASS | 55,220 | 183,198 | 6 | 7 |
-| liveness.cfg | PASS | 23,138 | 76,573 | 11 | 181 |
+| shift.cfg | PASS | 204,173 | 997,072 | 5 | 34 |
+| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 217 |
+| shapes.cfg | PASS | 55,220 | 183,198 | 6 | 6 |
+| liveness.cfg | PASS | 23,138 | 76,573 | 11 | 156 |
 | codetoday.cfg | XFAIL | first violation at depth 3 | | | 2 |
 
-The load average of the M4 was 19-23 during this run (other lanes; one simulator app used about 950% CPU for a period). The same skeleton shapes.cfg took 4 s on 2026-11-23 morning and 212 s under the peak load, so the seconds are upper bounds. recalc.cfg took 80 s in a mutant run at a lower load.
+Other lanes share the M4. Earlier the same day, one simulator app used about 950% CPU, and the skeleton shapes.cfg took 212 s against 4 s at an idle time. So the seconds are upper bounds. One mutant run of the full recalc.cfg took 80 s.
 
-Cut applied (design section 5, cut 1): `VIEW StateView` drops the step record `last`, and the ghosts `pre`, `preMember` and `preOps` are gone because the step checks are action properties. No action reads `last`, so the VIEW loses no behaviour. TLC checks action properties on every transition, also into a state it has already seen: mutant 29 proves it (its bad transition always enters a state that the pinned-mode refusal reached first, and it is caught). recalc.cfg went from 5,663,824 to 1,658,630 distinct states. Cuts 2 and 3 were not applied: they cut what recalc.cfg checks.
+Cut applied (design section 5, cut 1): `VIEW StateView` drops the step record `last`, and the ghosts `pre`, `preMember` and `preOps` are gone because the step checks are action properties. No action reads `last`, so the VIEW loses no behaviour. TLC checks action properties on every transition, also into a state it has already seen: mutants 29 and 30 prove it. Each mislabels the conflict refusal of one solo mode only. Both modes reach the same next state, so one of the two always enters a state that the other mode reached first, in whichever order TLC tries them. Both are caught. recalc.cfg went from 5,663,824 to 1,658,630 distinct states. Cuts 2 and 3 were not applied: they cut what recalc.cfg checks.
 
-Over 3 minutes: recalc.cfg (234 s) and liveness.cfg (181 s) in this run, at a high load. Both are kept complete.
+Over 3 minutes: recalc.cfg (217 s). It is kept complete. liveness.cfg is under (156 s).
 
 ## Where the model differs from design section 3, and why
 
