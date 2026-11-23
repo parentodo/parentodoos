@@ -590,8 +590,8 @@
 
 ### SR-073 큐에 있던 Custom Todo 생성은 배출하는 날에 맞춰 다시 고정한다
 
-- **규칙**: 배출할 때 유효한 영수증이 있으면 그대로 쓰고, 없으면 month 선택은 오늘로 다시 고정하고(같은 window), today·tomorrow·날짜 선택은 저장된 그날을 month date 선택으로 바꾸며, week 선택은 하루 차이까지만 원래 today를 쓰고 그보다 늦으면 거부한다.
-- **예외**: 거부된 week 생성은 큐를 막지 않고 거부 상태가 되며, Todo는 생기지 않는다.
+- **규칙**: 배출할 때 유효한 영수증이 있으면 그대로 쓰고, 없으면 month 선택은 오늘로 다시 고정하고(같은 window), today·tomorrow·날짜 선택은 저장된 그날을 month date 선택으로 바꾸며, week 선택은 하루 차이까지만 원래 today를 쓰고, 그보다 늦으면 selection 없이 고른 주의 window를 pinned window로 보낸다(Q-08).
+- **예외**: 그 주가 배출하는 날 이미 끝났으면(`window_end_before_today`) 서버가 거부하고, 생성은 큐를 막지 않는 거부 상태가 되며 Todo는 생기지 않는다.
 - **결정 (2026-11-22, Q-08)**: 늦게 배출된 This Week·Next Week Custom Todo는 사용자가 고른 주의 미리보기 window를 pinned window로 그대로 만든다. 그 window가 이미 과거면 SR-074(Q-01)로 거부한다.
 - **코드 반영 (2026-11-22, 레인 decided-uncovered)**: week 부분은 코드가 결정과 같다.
   - iOS: `stabilizedCustomTodoPayload`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`)는 하루를 넘겨 배출된 This Week·Next Week 생성을 거부하지 않고, selection 없이 저장된 `windowStart`·`windowEnd`·`precision`과 배출하는 날의 today로 보낸다. 요청(`TodoLifecycleAPIRequests.resolveCustomTodoWindow`)은 selection이 없을 때 `windowStart`·`windowEnd`·`precision`을 싣는다.
