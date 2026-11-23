@@ -16,7 +16,10 @@
 \* Offset placeholder rule: the start moves by the months (one clamp), then by the days; a component duration is
 \* measured again from the new start; a late portion takes the portion of the month the months land in, then moves
 \* by the days. The oracle rows of step 10 decide this; a row that differs there is a placeholder error, not a finding.
-\* Offsets: every <<m, d>> with m + d <= 5 (more than the cfgs reach).
+\* Offsets: every <<m, d>> with m + d <= 5: 21 offsets, 315 rows (design 4.1 has 6 offsets, about 90 rows). This is
+\* exactly what the cfgs reach, not more: upgrade.cfg can take five shifts in MaxUpgrade = 5 steps, so it reaches
+\* m + d = 5. A larger MaxSteps without more rows silently disables a shift through the InTable guard
+\* (GuideGeneration.tla UserEnabled, CreateTrigger). Step 10 must generate the rows from the cfg bounds.
 \*
 \* Rows at offset <<0, 0>>:
 \*   B RA 2031-03-01..2031-03-31 [59,89]
