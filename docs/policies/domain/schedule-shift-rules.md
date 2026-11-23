@@ -281,12 +281,17 @@
   - **투영**: Home이 큐에 있거나 승인된 Guide 추가의 Todo를 미리 보이는 투영(`FamilyDataStoreActor.mergedTodos`)도 store 시계의 today로 같은 필터를 쓴다. 그래서 배출에서 빠진 항목이 Home에 유령으로 남지 않는다. 남은 경계: 기기 시계가 하루 넘게 뒤로 가면 빠진 항목이 그날이 지날 때까지 다시 보일 수 있다(코드 읽기로 추정, 테스트 없음).
   - **Rules 확인**: Guide 추가 operation의 create 규칙은 `todo_creates[0]`만 본다(`parentodo-ios/firestore.rules`). 배출 commit이 `todo_creates[0]`을 빼고 나머지만 쓰는 경우와, 구독 없이 승인만 하는 경우가 모두 허용되는 것을 에뮬레이터로 확인했다(`scripts/verify/rules-test-operation-drains.js`). 그래서 이 수정에는 배포 순서 제약이 없다.
 - **관련 기록 (결정됨, 코드 미반영)**: Q-11 결정은 끝난 항목을 Todo로 만들지 않는 것이고, Guide 업그레이드도 이 결정의 범위다. 지금 Guide 업그레이드(`functions/src/guide-upgrade-apply.js:142`~`:149`)는 구독에 없는 항목을 모두 새 Todo로 만든다. 그래서 Guide 추가 때 뺀 끝난 항목이 업그레이드에서 다시 생길 수 있다. 코드를 읽어 확인했고 테스트로 재현하지는 않았다. 이 레인은 고치지 않았다.
-- **열린 질문 (소유자 확인 필요)**: 모든 항목이 끝난 Guide를 추가하면 지금은 아무것도 보내지 않고 오류 없이 끝난다. 배출 시점 필터 때문에, 큐에 있던 Guide 추가가 늦게 배출되어 모든 항목이 끝났으면 구독도 생기지 않는다(사용자에게 알림 없음). 이 동작이 맞는지 소유자 확인이 필요하다.
+- **결정 (2026-11-22, S-6)**: 모든 항목이 끝난 Guide 추가(추가할 때든, 늦은 배출 때든)는 Todo도 구독도 만들지 않고 "이 Guide의 항목이 모두 이미 끝나서 추가된 할 일이 없다"는 알림을 ko/en/ja로 보여 준다. 늦은 배출이면 다음 실행 때 보여 준다(Q-H와 같은 방식).
+- **코드 반영 (2026-11-23, 레인 decided-uncovered 5차)**: 코드가 S-6 결정과 같다.
+  - 기록: 추가할 때는 `FamilyDataStore.createFromGuide`가, 늦은 배출 때는 `TodoMutationQueueRepository.drainGuideCreate`가 트랜잭션 commit 뒤에(`makeGuideOperationTransactionBlock`이 "아무것도 쓰지 않음"을 돌려줄 때만) `GuideEndedNoticeLog`(`parentodo-ios/Parentodo/Sources/Store/GuideEndedNoticeLog.swift`)에 알림을 남긴다. queued가 아닌 operation(재전송)은 트랜잭션이 아무것도 하지 않으므로 알림도 없다.
+  - 보관: 알림은 기기의 UserDefaults에 가족·Guide별로 하나씩 남는다(두 아이에게 같은 Guide를 추가해도 하나). 사용자가 닫을 때까지 남으므로 앱을 다시 열어도 한 번 보인다.
+  - 화면: Home dialog(`HomeDialog.guideItemsEnded`, 제목 "No Todos Added" / "追加されたTodoなし" / "추가된 할 일 없음")가 Guide 제목을 넣은 문구(`home.alert.guide_items_ended.message`)를 보여 준다. Guide 제목을 넣은 것은 다음 실행 때 보이는 알림이 어느 Guide인지 알게 하려는 구현 판단이다.
+  - Q-H(앱이 닫혀 있는 동안의 거부를 다음 실행 때 한 번 보여 줌)는 이 브랜치에 코드가 없다. operation 리스너는 첫 snapshot의 거부를 기준선으로 보고 알리지 않는다(`FamilyDataStore+Listeners.swift`). 그래서 S-6은 Q-H 코드를 쓰지 않고 위 기기 보관으로 같은 동작을 만든다.
 - **현재 코드**: Guide를 추가하면 끝나지 않은 항목만 만든다. 오늘 끝나는 항목은 만든다.
 - **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:90`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
 - **TLA 모델**: no.
 - **Node 테스트**: no.
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift` › addingAGuideSendsOnlyUnendedItems, pastMarkerUsesWindowEnd, allEndedGuideIsNotSent. `parentodo-ios/ParentodoTests/GuideCreationDrainTodayTests.swift`(투영, 큐에 넣은 날과 보내는 날이 다른 시계). `parentodo-ios/ParentodoTests/Integration/GuideCreationDrainTodayIntegrationTests.swift`(에뮬레이터: 큐에 넣은 뒤 시계를 옮겨 배출하면 끝난 항목은 쓰지 않고, 모두 끝났으면 승인만 한다).
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift` › addingAGuideSendsOnlyUnendedItems, pastMarkerUsesWindowEnd, allEndedGuideIsNotSent. `parentodo-ios/ParentodoTests/GuideEndedNoticeTests.swift`(S-6: 다시 실행해도 남고 닫으면 사라짐, 같은 Guide는 하나, 문구 3개 언어, 추가할 때 알림). `parentodo-ios/ParentodoTests/GuideCreationDrainTodayTests.swift`(투영, 큐에 넣은 날과 보내는 날이 다른 시계). `parentodo-ios/ParentodoTests/Integration/GuideCreationDrainTodayIntegrationTests.swift`(에뮬레이터: 큐에 넣은 뒤 시계를 옮겨 배출하면 끝난 항목은 쓰지 않고, 모두 끝났으면 승인만 하고 S-6 알림을 남긴다).
 - **Rules 테스트**: yes. `scripts/verify/rules-test-operation-drains.js`(`todo_creates[0]` 없는 배출, 승인만 하는 배출).
 
 
@@ -603,11 +608,12 @@
   - 서버: `planCustomTodoResolution`(`functions/src/custom-todos.js`)은 selection 없이 window가 온 요청을 `assertPinnedWeek`로 검사한다. precision `week`, 7일 window, 시작 요일이 요청의 `firstWeekday`(Calendar 기준 1=일요일)와 같고, 시작이 today+7일 이후가 아니며(Next Week 칩이 고를 수 있는 주만, SR-033), today는 서버 날짜 ±2일이어야 하고(아니면 `invalid_pinned_window`·`invalid_today`), `window_end < today`이면 `window_end_before_today`로 거부한다. 통과하면 `resolveCustomWindow`의 selection 없는 분기(`functions/src/lifecycle-selection.js`, 바꾸지 않음)로 그 window를 그대로 쓴다. 두 거부 이유는 `invalid-argument`로 매핑되어(`functions/src/index-todos.js`) iOS가 재시도 없이 거부 상태로 두므로 큐를 막지 않는다.
   - 배포 순서: 새 앱이 옛 서버에 selection 없는 요청을 보내면 지금처럼 `invalid_selection`(재시도 없음)으로 거부된다. 순서 제약은 없다.
   - **남은 것(SR-074, Q-01 범위)**: 같은 함수가 today·tomorrow·날짜 선택을 저장된 그날로 다시 고정할 때 그날이 오늘 이전이면 거부하는 일은 하지 않았다(SR-074의 다른 경로와 함께 할 일).
-  - **검증하지 못한 것**: `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue(에뮬레이터 필요)는 돌리지 않았다. 그 테스트의 week(2026-07-06~12)는 지금 배출하면 과거라 `window_end_before_today`로 거부되므로 기대(거부되고 다음 operation이 배출됨)는 그대로일 것으로 보지만 확인하지 않았다.
+  - **에뮬레이터 확인**: `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue는 거부되고 다음 operation이 배출된다. 그 테스트의 week(2026-07-06, 월요일 시작)는 `firstWeekday` 1(일요일)과 맞지 않아 `invalid_pinned_window`로 거부된다(에뮬레이터 로그). `window_end_before_today` 경로는 endedPickedWeekIsRejectedAsPast(2026-07-05 일요일 시작)가 본다.
+  - **거부 문구 (2026-11-23, 리뷰 N-4)**: `window_end_before_today`는 `invalid-argument`로 와도 iOS가 `scheduleInPast`로 분류한다(`TodoLifecycleAPIErrorMapping.swift`). 그 operation은 `schedule_in_past`로 거부되고, Custom Todo 생성의 거부 문구는 "옮기지 않았다"가 아니라 "일정이 이미 지나서 할 일을 추가하지 않았다"(`store.custom_todo.error.schedule_in_past`, `FamilyDataStore.terminalOperationKey`)다.
 - **출처**: `~/fuzzy-date-thermo-review-2026-11-15.md` F4, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:137`(`stabilizedCustomTodoPayload`), `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift:170`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle-selection.test.js` › "invalid today is rejected". `functions/test/custom-todos.test.js` › "a late-drained week create keeps the picked week as a pinned window", "a pinned week that has already ended is refused", "a pinned window must be one week with a current today".
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/CustomTodoWeekDrainTests.swift` › weekDrainAfterMidnightKeepsPickedDay, weekDrainTwoDaysLateIsRejected(이름은 결정 전 동작이다. 본문은 이제 pinned 주로 보내는지 본다. 이름을 바꾸지 않는 규칙 때문에 그대로 두었다). `parentodo-ios/ParentodoTests/CustomTodoPinnedWeekRequestTests.swift` › pinnedWeekRequestSendsTheWindow. `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue(미실행).
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/CustomTodoWeekDrainTests.swift` › weekDrainAfterMidnightKeepsPickedDay, weekDrainTwoDaysLateIsRejected(이름은 결정 전 동작이다. 본문은 이제 pinned 주로 보내는지 본다. 이름을 바꾸지 않는 규칙 때문에 그대로 두었다). `parentodo-ios/ParentodoTests/CustomTodoPinnedWeekRequestTests.swift` › pinnedWeekRequestSendsTheWindow. `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue, endedPickedWeekIsRejectedAsPast. `parentodo-ios/ParentodoTests/ScheduleInPastRejectionTests.swift` › createRefusedAsPastIsNotInvalidRequest, rejectedCreateHasItsOwnWording.
 - **trace replay**: out of scope.
 
 ### SR-074 Custom Todo 생성·편집은 오늘 이전에 끝나는 window를 거부한다 (결정, 코드 미반영)
@@ -1022,4 +1028,4 @@
 
 ## OPEN QUESTIONS (소유자 판단 필요)
 
-Q-01..Q-12는 모두 위 "결정됨 (2026-11-22)"에 있다. 소유자 확인이 남은 세부는 SR-029의 "모든 항목이 끝난 Guide 추가" 하나다. 구현 레인이 정할 세부(구형 클라이언트의 today 없는 요청, Rules의 today 기준)는 각 규칙의 코드 미반영에 적었다.
+Q-01..Q-12는 모두 위 "결정됨 (2026-11-22)"에 있다. SR-029의 "모든 항목이 끝난 Guide 추가"는 소유자가 S-6으로 결정했고 코드에 반영했다. 구현 레인이 정할 세부(구형 클라이언트의 today 없는 요청, Rules의 today 기준)는 각 규칙의 코드 미반영에 적었다.
