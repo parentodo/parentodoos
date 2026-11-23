@@ -115,12 +115,14 @@ VARIABLES todo,      \* [Todos -> [window, status, occ, intent]]
           steps,
           hist,      \* export only: the steps with their after-state
           selInputs, selWindow, selPrecision, selLast,
-          selAccepted \* the create (or the late drain) was accepted
+          selAccepted, \* the create (or the late drain) was accepted
+          guideCreated, \* Guide add: the item indices made into Todos
+          guideSaved     \* Guide add: the saved count the screen shows
 
 vars == <<todo, civilToday, serverToday, sub, base, lostBase, preLostBase, pre, last, steps, hist,
-          selInputs, selWindow, selPrecision, selLast, selAccepted>>
+          selInputs, selWindow, selPrecision, selLast, selAccepted, guideCreated, guideSaved>>
 coreVars == <<todo, civilToday, serverToday, sub, base, lostBase, preLostBase, pre, last, hist>>
-selVars == <<selInputs, selWindow, selPrecision, selLast, selAccepted>>
+selVars == <<selInputs, selWindow, selPrecision, selLast, selAccepted, guideCreated, guideSaved>>
 
 Step(action, t, d, mode, occ) ==
     [action |-> action, target |-> t, delta |-> d, mode |-> mode, occ |-> occ, ok |-> TRUE, error |-> "none"]
@@ -148,6 +150,8 @@ Init ==
     /\ selPrecision = "day"
     /\ selLast = [kind |-> "none"]
     /\ selAccepted = TRUE
+    /\ guideCreated = {}
+    /\ guideSaved = 0
 
 \* ---------------------------------------------------------------------------
 \* Actions. Owner decisions 2026-11-22 (catalog docs/policies/domain/
@@ -597,12 +601,32 @@ Select(kind, portion, firstWeekday, today, monthStart, monthLength, day, drain) 
     /\ selAccepted' = ~(w.end < drain)
     /\ selPrecision' = SelectionPrecisionOf(kind, portion)
     /\ selLast' = [kind |-> "select"]
+    /\ UNCHANGED <<guideCreated, guideSaved>>
     /\ UNCHANGED coreVars
     /\ steps' = steps + 1
 
+\* Guide add (Q-11, SR-029): the Guide's items, as windows around the day it
+\* is added: ended yesterday, ends today, started before today and ends
+\* later, all future. An item that ends before today is not made into a Todo
+\* (TodoRepositoryGuides.swift), and the saved count the screen shows
+\* (GuideDetailView.swift) counts the same items. The two are computed in two
+\* places, as in the code.
+GuideItems(today) ==
+    <<W(today - 5, today - 1), W(today - 3, today), W(today - 2, today + 4), W(today + 1, today + 7)>>
+AddGuide(today) ==
+    LET items == GuideItems(today)
+    IN  /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].end}
+        /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].end < today)})
+        /\ selInputs' = [NoSelection EXCEPT !.today = today]
+        /\ selLast' = [kind |-> "guide"]
+        /\ UNCHANGED <<selWindow, selPrecision, selAccepted>>
+        /\ UNCHANGED coreVars
+        /\ steps' = steps + 1
+
 SelectionNext ==
     /\ steps < MaxSteps
-    /\ \/ \E today \in SelTodays, fw \in SelFirstWeekdays, lag \in SelDrainLags :
+    /\ \/ \E today \in SelTodays : AddGuide(today)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays, lag \in SelDrainLags :
               Select("today", "all", fw, today, 0, 31, 1, today + lag)
        \/ \E today \in SelTodays, fw \in SelFirstWeekdays, lag \in SelDrainLags :
               Select("tomorrow", "all", fw, today, 0, 31, 1, today + lag)
@@ -705,6 +729,20 @@ SelectionNoPastWindow ==
 \*     window ending on it is accepted.
 SelectionRefusalOnlyWhenPast ==
     selLast.kind = "select" /\ ~selAccepted => selWindow.end < selInputs.drain
+
+\* 25. Guide add makes exactly the items that do not end before today: an
+\*     item ending today is made, one that ended yesterday is not, and one
+\*     that started before today but ends later is made (Q-11 rejected the
+\*     window_start rule).
+GuideAddSkipsEnded ==
+    selLast.kind = "guide" =>
+        \A i \in 1..4 :
+            LET w == GuideItems(selInputs.today)[i]
+            IN  (i \in guideCreated) <=> ~(w.end < selInputs.today)
+
+\* 26. The saved count shown equals the number of Todos made.
+GuideAddCountMatches ==
+    selLast.kind = "guide" => guideSaved = Cardinality(guideCreated)
 
 \* 20. A month selection is expressed against a real month length.
 SelectionMonthLengthRange ==
