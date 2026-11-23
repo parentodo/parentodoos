@@ -255,9 +255,12 @@ extension TodoRepository {
     ) async throws {
         let familyRef = db.collection("family").document(familyId)
         let operationRef = familyRef.collection("operations").document(operation.id)
+        let today = operationDrainDate().isoDateString
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             db.runTransaction(
-                Self.makeGuideOperationTransactionBlock(operationRef: operationRef, familyRef: familyRef),
+                Self.makeGuideOperationTransactionBlock(
+                    operationRef: operationRef, familyRef: familyRef, today: today
+                ),
                 completion: { _, error in
                     if let error {
                         continuation.resume(throwing: error)
