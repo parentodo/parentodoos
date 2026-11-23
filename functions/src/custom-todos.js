@@ -46,9 +46,14 @@ const DAY_MS = 86400000;
 
 // SR-073 (Q-08): a This/Next Week create that drains too late to re-resolve its selection
 // sends the picked week instead. It is kept as a pinned window unless it has already ended.
-function assertPinnedWeek({ windowStart, windowEnd, precision, today }, now) {
+// SR-033: only a week such a chip can have picked is accepted. It starts on the client's first
+// weekday (Calendar.firstWeekday, 1 = Sunday, as in lifecycle-selection.js) and at most seven days
+// after today (Next Week, picked on the drain day).
+function assertPinnedWeek({ windowStart, windowEnd, precision, today, firstWeekday }, now) {
   if (precision !== "week" || !isStrictCivilDate(windowStart) || !isStrictCivilDate(windowEnd)
-    || civilNoon(windowEnd).getTime() - civilNoon(windowStart).getTime() !== 6 * DAY_MS) {
+    || civilNoon(windowEnd).getTime() - civilNoon(windowStart).getTime() !== 6 * DAY_MS
+    || !Number.isInteger(firstWeekday) || firstWeekday < 1 || firstWeekday > 7
+    || civilNoon(windowStart).getUTCDay() !== firstWeekday - 1) {
     throw new Error("invalid_pinned_window");
   }
   if (!isStrictCivilDate(today)
@@ -56,6 +61,9 @@ function assertPinnedWeek({ windowStart, windowEnd, precision, today }, now) {
     throw new Error("invalid_today");
   }
   if (windowEnd < today) throw new Error("window_end_before_today");
+  if (civilNoon(windowStart).getTime() - civilNoon(today).getTime() > 7 * DAY_MS) {
+    throw new Error("invalid_pinned_window");
+  }
 }
 
 function planCustomTodoResolution(payload, now = new Date()) {
@@ -68,7 +76,7 @@ function planCustomTodoResolution(payload, now = new Date()) {
   const parsedDueAt = dueAt == null ? null : normalizeDate(dueAt);
   if (dueAt != null && !parsedDueAt) throw new Error("invalid_due_at");
   const subjects = customTodoSubjects({ operationId, subjects: payload.subjects });
-  if (pinned) assertPinnedWeek({ windowStart, windowEnd, precision, today }, now);
+  if (pinned) assertPinnedWeek({ windowStart, windowEnd, precision, today, firstWeekday }, now);
   const window = resolveCustomWindow(pinned
     ? { selection: null, windowStart, windowEnd, precision, hasDueAt: parsedDueAt != null, now }
     : {
