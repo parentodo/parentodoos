@@ -33,6 +33,9 @@ function fixture(t, { devices, menu, hang = false }) {
   for (const file of ["open-simulator-gui.sh", "ui-test-simulator.js", "sim-pool.sh"]) {
     fs.copyFileSync(path.join(__dirname, file), path.join(root, file));
   }
+  fs.mkdirSync(path.join(root, "lib"));
+  for (const lib of ["m4-simulator.js", "m4-simulator.sh"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(root, "lib", lib));
+  fs.writeFileSync(path.join(root, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, "sim-guard.sh"), "#!/bin/bash\nMAX_BOOTED=2\nexit 0\n");
   fs.writeFileSync(path.join(root, "devices.json"), JSON.stringify({ devices }));
   fs.writeFileSync(path.join(root, "menu.tsv"), menu.map((line) => `${line}\n`).join(""));
