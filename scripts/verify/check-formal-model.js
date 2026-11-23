@@ -158,11 +158,12 @@ function checkModel(root, env = process.env, outDir) {
   }
   if (status === 2) return { problems: [line, toolsMissing("FORMAL_MODEL", CHECK, output, root, env)] };
   if (status === 1 && !violated) {
+    const logs = ["core", "selection"].map((p) => path.join(out, p, "tlc.log")).filter((f) => fs.existsSync(f));
     return {
       problems: [
-        tail(output, 30),
+        logs.map((f) => `${path.relative(out, f)}:\n${tail(fs.readFileSync(f, "utf8"), 15)}`).join("\n") || tail(output, 30),
         line,
-        `FORMAL_MODEL: TLC did not finish (not an invariant violation), so nothing was verified (logs ${out}/core/tlc.log and ${out}/selection/tlc.log) at ${CHECK}:1. Fix: read the log tail above. The jar is the pinned one (checked before TLC ran). "Could not find or load main class tlc2.TLC" or another JVM error means a broken Java: "$JAVA" -version must print 17 or later (make setup FULL_GATE=1 checks it). A parse error means a broken model file: git checkout dev/build -- ${SKILL}. "OutOfMemoryError" or a killed JVM means too little free memory: close other apps and run bash ${CHECK} again.`,
+        `FORMAL_MODEL: TLC did not finish (not an invariant violation), so nothing was verified (logs ${out}/core/tlc.log and ${out}/selection/tlc.log) at ${CHECK}:1. Fix: read the log tail above. The jar is the pinned one (checked before TLC ran). "Could not find or load main class tlc2.TLC" or another JVM error means a broken Java: run make setup FULL_GATE=1, which checks the Java that check.sh uses (JAVA if set, else java on PATH). A parse or evaluation error names a file and line: fix that line in the model. If you did not change the model, restore it with git checkout dev/build -- ${SKILL}. "OutOfMemoryError" or a killed JVM means too little free memory: close other apps and run bash ${CHECK} again.`,
       ],
     };
   }
