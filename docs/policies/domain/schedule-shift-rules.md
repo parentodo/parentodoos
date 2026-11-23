@@ -275,7 +275,7 @@
 - **예외**: 없음. 화면 문구 `content.assignment.past_items_skipped`("Todos whose dates have already passed will not be added.", `parentodo-ios/Parentodo/Sources/Views/Contents/GuideChildSelectionView.swift:189`), Figma 흐름(`docs/figma-sync/baseline-2026-11-15.md` :195), `docs/data-model-implementation-gap-report.md` MI-09(:338-344)는 이 규칙과 같다.
 - **결정 (2026-11-22, Q-11)**: 지난 항목은 만들지 않는다. 기준은 `window_end < today`다. 저장 개수 표시도 이 기준에 맞춘다.
 - **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다.
-  - 생성: `FamilyDataStore.createFromGuide`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`)가 `GuideCreationItems.unended`(`parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`)로 `window_end < today`인 항목을 빼고 저장소에 넘긴다. 남는 항목이 없으면 아무것도 보내지 않고 `ErrorText.guideItemsAllEnded`로 실패한다.
+  - 생성: `FamilyDataStore.createFromGuide`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`)가 `GuideCreationItems.unended`(`parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`)로 `window_end < today`인 항목을 빼고 저장소에 넘긴다. 남는 항목이 없으면 아무것도 보내지 않고 오류 없이 끝난다(온보딩 `OnboardingFlowViewModel`도 이 함수를 부르므로, 모든 항목이 끝난 Guide 때문에 온보딩이 멈추지 않는다). 두 호출자(`GuideDetailView.saveGuide`, 온보딩)는 모두 이 store 함수를 거친다. 저장소 payload(`guideCreatePayload`)와 배출은 넘겨받은 항목만 쓰고, Rules(`parentodo-ios/firestore.rules:771`)는 `todo_creates`가 비지 않았는지와 첫 항목만 본다.
   - 화면: `GuideDetailView`의 "지난 항목"과 저장 개수(`futureItemCount`)가 같은 `GuideCreationItems.hasEnded`(window 끝 기준)를 쓴다. `GuideAssignmentView`는 모든 항목이 끝났으면 저장을 막는다.
 - **관련 기록**: Guide 업그레이드(`functions/src/guide-upgrade-apply.js:142`~`:149`)는 구독에 없는 항목을 모두 새 Todo로 만든다. 그래서 Guide 추가 때 뺀 끝난 항목이 업그레이드에서 다시 생길 수 있다. 코드를 읽어 확인했고 테스트로 재현하지는 않았다. SR-029 결정은 "Guide 추가"에 대한 것이라 이 경로는 고치지 않았다.
 - **현재 코드**: Guide를 추가하면 끝나지 않은 항목만 만든다. 오늘 끝나는 항목은 만든다.
@@ -755,12 +755,12 @@
 - **규칙**: done → pending 되돌리기 뒤 그 Todo의 최소 간격 상태가 `violated`이면 쓰기 전에 확인 dialog를 띄우고, 사용자가 확인하면 되돌린 뒤 위반을 행 배지(SR-094)로 보인다. 위반은 쓰기를 거부하지 않는다(SR-047).
 - **예외**: 위반이 아니면(`satisfied`·`unknown`) dialog 없이 되돌린다. `docs/data-model-implementation-gap-report.md` MI-03은 이 확인 상태를 범위 밖으로 남겼다.
 - **결정 (2026-11-22, Q-12)**: `docs/data-model-decisions.md` §2.3 "Done → Pending revert 처리 (M8 보강)"(:543)대로 확인 dialog를 더한다.
-- **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다. Home의 두 되돌리기 경로(완료 행 다시 누르기 `HomeView.completeTodo`, 완료 토스트의 되돌리기 `undoCompletedTodo`)가 `HomeView.revertCompletedTodo`를 거친다. 이 함수는 `FamilyDataStore.intervalStatusAfterRevert(of:)`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`, 되돌린 사본에 `ScheduleIntervalEvaluator.status`)가 `violated`이면 `HomeDialog.revertIntervalViolation`(`parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`, 취소·되돌리기)을 띄우고, 아니면 바로 되돌린다. 확인하면 그때도 done이면 `toggleTodo`로 되돌린다. `FamilyDataStore+TodoToggle.swift`(형식 모델 coverage 파일)는 바꾸지 않았다. 다른 done → pending 경로는 Sources에 없다(일괄 완료 `completeSelectedTodos`, 알림 완료는 pending만 다룬다).
+- **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다. Home의 두 되돌리기 경로(완료 행 다시 누르기 `HomeView.completeTodo`, 완료 토스트의 되돌리기 `undoCompletedTodo`)가 `HomeView.revertCompletedTodo`를 거친다. 이 함수는 `FamilyDataStore.intervalStatusAfterRevert(of:)`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`, 되돌린 사본에 `ScheduleIntervalEvaluator.status`)가 `violated`이면 `HomeDialog.revertIntervalViolation`(`parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`, 취소·되돌리기)을 띄우고, 아니면 바로 되돌린다. 확인하면 그때도 done이면 `toggleTodo`로 되돌린다. `FamilyDataStore+TodoToggle.swift`(형식 모델 coverage 파일)는 바꾸지 않았다. 다른 done → pending 경로는 Sources에 없다(`toggleTodo(`·`toggleTodoStatus(` 호출자 검색: 일괄 완료 `completeSelectedTodos`, 알림 완료, 완료 날짜 시트는 pending만 다룬다). dialog 문구는 결정 로그(:543)처럼 두 Todo 이름과 N주를 넣지 않고 "이전 할 일과의 최소 간격을 지키지 못하게 된다"로 일반화했다.
 - **현재 코드**: 위와 같다. 위반이면 dialog, 확인 뒤 되돌리고 위반은 행 배지로 보인다.
 - **출처**: 소유자 결정 2026-11-22(Q-12), `docs/data-model-decisions.md` :543, `parentodo-ios/Parentodo/Sources/Views/Main/HomeView.swift`(`revertCompletedTodo`), `parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`(`revertIntervalViolation`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`(`intervalStatusAfterRevert`).
 - **TLA 모델**: no.
 - **Node 테스트**: n/a(서버 함수 없음).
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/RevertIntervalConfirmationTests.swift` › revertIntoViolationIsViolated, revertKeepingIntervalIsSatisfied, revertDialogLayout. View 연결(행·토스트에서 dialog가 뜨는 것)은 UI 테스트가 없다.
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/RevertIntervalConfirmationTests.swift` › revertIntoViolationIsViolated, revertKeepingIntervalIsSatisfied, revertDialogLayout. View 연결(행·토스트에서 dialog가 뜨는 것)은 UI 테스트가 없다(빌드로만 확인).
 - **trace replay**: out of scope.
 
 ## K. 동시성과 오프라인 큐
