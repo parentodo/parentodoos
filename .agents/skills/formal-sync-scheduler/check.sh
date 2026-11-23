@@ -18,7 +18,7 @@ source "${SCRIPT_DIR}/lib.sh"
 
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
 
-DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift ScopeChangeFaults MissedShiftFaults)
+DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults)
 LIVE=(ShiftOnly ToggleOnly)
 
 find_toolchain
