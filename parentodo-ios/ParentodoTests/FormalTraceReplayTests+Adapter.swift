@@ -19,7 +19,8 @@ final class FormalTraceSwiftAdapter {
             AppStrings.guides(
                 "schedule.error.invalid_target_date",
                 defaultValue: "The selected schedule date is invalid."
-            ): "past_window"
+            ): "past_window",
+            ErrorText.shiftTargetNotPending: "not_pending"
         ]
     }
 

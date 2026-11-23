@@ -864,6 +864,19 @@ test("the emulator probe is skipped when no phase starts emulators", async (t) =
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
+for (const [arch, unitLimit] of [["arm64", 1800], ["x86_64", 3600]]) {
+  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 900 s unless TEST_TIMEOUT is set`, async (t) => {
+    const fixture = makeFixture(t);
+    const result = await runLocalBuild(fixture, {
+      args: ["--skip-preflight", "--phase", "unit,integration"],
+      environment: { TEST_TIMEOUT: undefined, PARENTODO_CPU_ARCH: arch },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, new RegExp(`Running unit tests \\(timeout: ${unitLimit}s\\)`));
+    assert.match(result.stdout, /Running integration tests \(timeout: 900s\)/);
+  });
+}
+
 // run-release-verification.rb accepts any passed summary as a local_build receipt, so a subset run must not leave one.
 test("a --phase subset leaves no coverage summary, even after a full run wrote one", async (t) => {
   const fixture = makeFixture(t);
