@@ -121,8 +121,8 @@ run_with_timeout() {
 SCRIPT_TESTS_TIMEOUT_SECONDS=600
 
 # The limit for one file when the files run again one at a time. It follows the CPU architecture, the same rule as the
-# unit pass limit (unit-timeout.sh): a loaded Intel gate Mac runs the same file two to three times slower than Apple
-# silicon, so a file that passes in 60 s on the M4 must not be refused there as a timeout. PARENTODO_CPU_ARCH overrides.
+# unit pass limit (unit-timeout.sh): the loaded Intel gate Macs run the same file slower than Apple silicon (setup.test.js
+# after 24839cd5: 24-30 s on the imac, 14 s on the M4) and refused files at 120 s. PARENTODO_CPU_ARCH overrides.
 script_test_file_timeout_seconds() {
   case "$(host_cpu_arch)" in
     x86_64|i386) printf '240\n' ;;
