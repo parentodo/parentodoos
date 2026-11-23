@@ -8,7 +8,8 @@
 # tlc/ trace passed.
 # 2026-11-23 (lane fix/restore-recompute, round 2): interim move with the DataModelSchedulePolicy delegation (the
 # commit that changes a covered file must move this line). The full re-check is recorded by a later commit.
-sync 7b56d27b
+# 2026-11-23: interim move with the optimistic restore recompute (restore is not a modelled action).
+sync cd19cb6d
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
