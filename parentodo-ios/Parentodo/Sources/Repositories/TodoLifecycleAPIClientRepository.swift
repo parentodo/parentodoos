@@ -74,6 +74,8 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
     case invalidRequest(String)
     case network(String)
     case stale
+    /// SR-083: the shift's result ends before today, so the server did not move it.
+    case scheduleInPast
     case activityTooLarge
     case schema(String)
     case permissionDenied
@@ -90,6 +92,8 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
             return ErrorText.lifecycleNetwork(message)
         case .stale:
             return ErrorText.lifecycleStale
+        case .scheduleInPast:
+            return ErrorText.lifecycleScheduleInPast
         case .activityTooLarge:
             return AppStrings.guides(
                 "schedule.error.activity_too_large",
