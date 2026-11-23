@@ -18,7 +18,7 @@ struct HomeView: View {
     @State var todoEditTodo: Todo?
     @State private var completionUndoPrompt: CompletionUndoPrompt?
     @State var pendingCompletionTodo: Todo?
-    @State var revertConfirmationTodo: Todo?
+    @State var revertIntervalPrompt: RevertIntervalPrompt?
     @State var showArchivedTodos = false
     @State var isSelectionMode = false
     @State var selectedTodoIds: Set<String> = []
@@ -184,8 +184,8 @@ extension HomeView {
 
     /// SR-097 (Q-12): a revert that would break the Todo's minimum interval waits for confirmation.
     func revertCompletedTodo(_ todo: Todo) {
-        if store.intervalStatusAfterRevert(of: todo) == .violated {
-            revertConfirmationTodo = todo
+        if let prompt = store.revertIntervalPrompt(for: todo) {
+            revertIntervalPrompt = prompt
         } else {
             store.toggleTodo(todo.id)
         }
