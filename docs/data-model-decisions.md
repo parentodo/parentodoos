@@ -538,9 +538,9 @@ Chain 전파 경로에 `.done` 상태 Todo가 끼어있는 경우:
 - **필드 정리**: `status: .done → .pending`, `completed_by: nil`, `completed_at: nil`, `occurred_on: nil` (Round 5).
   - *`occurred_on`도 함께 지우는 이유* (Round 5): `occurred_on`(실제 수행일, "YYYY-MM-DD" — §2.3 "Min-interval 검증 모델 (Round 5)"로 신설된 기록 전용 필드, baseline 계산에 미입력)을 남겨두면 revert 후 문서가 "아직 안 했다"(`status == .pending`)와 "그날 했다"(`occurred_on != nil`)를 동시에 주장하는 모순 상태가 됨. Revert는 "완료했다는 사실 자체"의 취소이므로 완료 부속 기록 3종(`completed_by`/`completed_at`/`occurred_on`)을 한 세트로 정리한다. 이후 다시 완료하면 그 시점에 새로 입력.
   - *병합 경로 주의* (Round 5): write 게이트가 없으므로(enforcement = 0) 두 부모의 오프라인 편집이 LWW로 병합되면 `status == .pending && occurred_on != nil` 상태가 일시적으로 생길 수 있음. 이 상태는 **거부하지 않고** read-time에서 처리한다 — `status != .done`이면 `occurred_on`을 무시(UI 미표시, min-interval 파생 배지 계산에도 미입력). 다음 정상 write(완료 또는 revert)가 자연 치유.
-- **window/shift_intent 보존**: 현재 window, shift_intent, sort_order 등 다른 상태는 **그대로 유지**. Revert는 "완료 취소"이지 "재스케줄"이 아님. *(결정 2026-11-22로 바뀌었다: 되돌린 Todo는 anchor가 바뀌었으면 현재 anchor와 사용자 offset으로 다시 계산하고(SR-098), done이던 동안 놓친 연쇄 이동을 받는다(SR-106). dialog 문구는 "B는 A보다 최소 N 뒤여야 한다"와 "Interval conflict" 배지로 승인됐다(SR-097). 현재 기준은 [[policies/domain/schedule-shift-rules]], 코드 미반영.)*
+- **window/shift_intent 보존**: 현재 window, shift_intent, sort_order 등 다른 상태는 **그대로 유지**. Revert는 "완료 취소"이지 "재스케줄"이 아님. *(결정 2026-11-22로 바뀌었다: 되돌린 Todo는 anchor가 바뀌었으면 현재 anchor와 사용자 offset으로 다시 계산하고(SR-098), done이던 동안 놓친 연쇄 이동을 받는다(SR-106). 현재 기준은 [[policies/domain/schedule-shift-rules]], 코드 미반영.)*
 - **Min-interval 재검증 + 위반 처리** (하이브리드 B+C):
-  - Revert 후 본인(B)의 min-interval이 위반 상태이면(예: done인 동안 이전 Todo가 shift되어 B가 뒤로 밀린 A와 충돌) → **확인 dialog**: "[A]가 [B]보다 뒤에 있어 N주 간격 제약 위반 — 계속하시겠어요?"
+  - Revert 후 본인(B)의 min-interval이 위반 상태이면(예: done인 동안 이전 Todo가 shift되어 B가 뒤로 밀린 A와 충돌) → **확인 dialog**: "[A]가 [B]보다 뒤에 있어 N주 간격 제약 위반 — 계속하시겠어요?" *(결정 2026-11-22, Q-12 문구: dialog는 "B는 A보다 최소 N 뒤여야 한다", 배지 이름은 "Interval conflict"로 바뀌었다. 현재 기준은 [[policies/domain/schedule-shift-rules]] SR-097, 코드 미반영.)*
   - **확인 dialog + 배지를 사용하는 이유** (Round 5 — chain shift와 동일한 enforcement 모델로 통일):
     - Chain shift: 유저가 **의도적으로** todo를 밀고 있음 → 확인 dialog로 위반을 명시적으로 인지시키되 write는 거부하지 않음 (§2.3 "Min-interval 검증 모델 (Round 5)")
     - Revert: 유저가 **완료 취소**를 하고 있음 (위치 이동 아님) → 위반은 과거 shift의 **부수 효과**. Revert 자체는 합리적 (완료 취소는 문제없음). 유저가 인식하도록 배지로 표시하고 나중에 A/B를 조정하도록 유도.
