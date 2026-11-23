@@ -85,7 +85,7 @@ PendingHasNoOccurrence is not inherited: this model has no occurred_on.
 | cfg | result | distinct | generated | depth | seconds |
 |-----|--------|----------|-----------|-------|---------|
 | shift.cfg | PASS | 204,173 | 997,072 | 5 | 34 |
-| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 217 (107 at 1ef9854b, load average 5-6) |
+| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 217 (at 1ef9854b: 107 at load average 5-6, 252 at 16-19) |
 | shapes.cfg | PASS | 55,220 | 183,198 | 6 | 6 |
 | liveness.cfg | PASS | 23,138 | 76,573 | 11 | 156 |
 | codetoday.cfg | XFAIL | first violation at depth 3 | | | 2 |
@@ -94,7 +94,7 @@ Other lanes share the M4. Earlier the same day, one simulator app used about 950
 
 Cut applied (design section 5, cut 1): `VIEW StateView` drops the step record `last`, and the ghosts `pre`, `preMember` and `preOps` are gone because the step checks are action properties. No action reads `last`, so the VIEW loses no behaviour. TLC checks action properties on every transition, also into a state it has already seen: mutants 29 and 30 prove it. Each mislabels the conflict refusal of one solo mode only. Both modes reach the same next state, so one of the two always enters a state that the other mode reached first, in whichever order TLC tries them. Both are caught. recalc.cfg went from 5,663,824 to 1,658,630 distinct states. Cuts 2 and 3 were not applied: they cut what recalc.cfg checks.
 
-recalc.cfg is under 3 minutes on a quiet M4: 107 s at 1ef9854b with load average 5-6, the same 1,658,630 distinct and 5,668,878 generated states. The 217 s above was taken under load. Nothing was cut. liveness.cfg is under (140-156 s).
+recalc.cfg is under 3 minutes only on a quiet M4: at 1ef9854b it took 107 s at load average 5-6 and 252 s at 16-19, both with the same 1,658,630 distinct and 5,668,878 generated states. The time follows the other lanes' load, not the model. Nothing was cut. liveness.cfg is under (140-156 s).
 
 ## Liveness (step 14)
 
