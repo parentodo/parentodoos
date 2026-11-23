@@ -22,7 +22,8 @@ private struct GuideOperationTransactionContext {
 extension TodoRepository {
     /// SR-029 (Q-11): `today` is the device today at send time. Items that ended before it
     /// are not written; when none is left the operation is acknowledged with no write, as
-    /// `FamilyDataStore.createFromGuide` adds nothing for such a Guide.
+    /// `FamilyDataStore.createFromGuide` adds nothing for such a Guide. The block returns
+    /// true only then, so the caller can leave the S-6 notice once the transaction commits.
     nonisolated static func makeGuideOperationTransactionBlock(
         operationRef: DocumentReference,
         familyRef: DocumentReference,
@@ -30,7 +31,7 @@ extension TodoRepository {
     ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [operationRef, familyRef] transaction, errorPointer in
             do {
-                try applyGuideOperationTransaction(
+                return try applyGuideOperationTransaction(
                     transaction: transaction,
                     operationRef: operationRef,
                     familyRef: familyRef,
@@ -38,8 +39,8 @@ extension TodoRepository {
                 )
             } catch {
                 errorPointer?.pointee = error as NSError
+                return nil
             }
-            return nil
         }
     }
 
@@ -48,18 +49,18 @@ extension TodoRepository {
         operationRef: DocumentReference,
         familyRef: DocumentReference,
         today: String
-    ) throws {
+    ) throws -> Bool {
         guard let context = try guideOperationTransactionContext(
             transaction: transaction,
             operationRef: operationRef,
             familyRef: familyRef,
             today: today
         ) else {
-            return
+            return false
         }
         guard !context.todoCreates.isEmpty else {
             acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
-            return
+            return true
         }
         let subscription = try transaction.getDocument(context.subscriptionRef)
         let existingTodos = try context.todoRefs.map { try transaction.getDocument($0) }
@@ -83,6 +84,17 @@ extension TodoRepository {
             )
         )
         acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
+        return false
+    }
+
+    /// S-6: every item ended before this late send, so nothing was added; Home tells the user.
+    func recordGuideEndedNotice(for operation: TodoMutationOperation, familyId: String) {
+        guard let payload = operation.guideCreatePayload else { return }
+        guideEndedNotices.record(GuideEndedNotice(
+            familyId: familyId,
+            guideId: payload.guideId,
+            guideTitle: GuideLoader.load(id: payload.guideId)?.displayTitle ?? payload.guideId
+        ))
     }
 
     nonisolated private static func guideOperationTransactionContext(
