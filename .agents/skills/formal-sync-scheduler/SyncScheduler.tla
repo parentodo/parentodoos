@@ -60,6 +60,8 @@ Fixed(x) == x \in FIX
 \*   ToggleOnly  d2: complete t2, revert t2              (loss, ack fault)
 \*   ScopeChange d1: chain t1 +1; d2: complete t2        (no faults)
 \*   MissedShift t2 starts done; d1: chain t1 +1; d2: revert t2 (no faults)
+\*   Reorder     t1, t2 start on one day; d1: chain t1 +1; d2: chain t2 -1, which puts t2 first, so
+\*               d1's request can name every pending Todo while t1 is not first on the server (D1)
 Todos == IF Scenario = "TwoParents" THEN {"t1", "t2", "t3"} ELSE {"t1", "t2"}
 Rank == [t \in Todos |-> CASE t = "t1" -> 1 [] t = "t2" -> 2 [] OTHER -> 3]
 None == "none"
@@ -81,12 +83,15 @@ Script == CASE Scenario = "ScopeChange" ->
                  [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE << Act("complete", "t2", 0) >>]
           []   Scenario = "MissedShift" ->
                  [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE << Act("revert", "t2", 0) >>]
+          []   Scenario = "Reorder" ->
+                 [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE << Act("chain", "t2", -1) >>]
           []   Scenario \in {"TwoParents", "ShiftOnly", "ToggleOnly"} ->
                  [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE D2Toggles]
           []   OTHER -> [d \in Devices |-> << >>]
 StartOffline == {}
 \* t1 starts yesterday, so a +1 shift lands on today and is refused once a day passes.
-InitStart == [t \in Todos |-> CASE t = "t1" -> -1 [] t = "t2" -> 5 [] OTHER -> 10]
+\* Reorder: t1 starts on t2's day, and Rank puts it first.
+InitStart == [t \in Todos |-> CASE t = "t1" -> IF Scenario = "Reorder" THEN 5 ELSE -1 [] t = "t2" -> 5 [] OTHER -> 10]
 Today0 == 0
 InitStatus == [t \in Todos |-> IF Scenario = "MissedShift" /\ t = "t2" THEN "done" ELSE "pending"]
 
