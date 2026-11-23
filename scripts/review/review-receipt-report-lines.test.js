@@ -50,7 +50,6 @@ const STATUS_ACCEPTED = {
   "the formal-sg shape": FORMAL_SG,
   "the formal-fm shape": FORMAL_FM,
   "a blocked round followed by a done round": "## Round 1\n\nStatus: BLOCKED — the gate is red\n\n## Round 2\n\n" + DONE,
-  "a prefixed done label in the last round": "# Round 1\nStatus: BLOCKED\n# Round 2\nRound 2 status: DONE-VERIFIED\n",
   "a fenced sample in an earlier round": "## Round 1\n" + FENCE + "\nStatus: NOT DONE-VERIFIED\n" + FENCE + "\n## Round 2\n" + DONE,
 };
 
@@ -70,6 +69,11 @@ const STATUS_REFUSED = {
   "a last round with no status under a done top line": ["missing 5:", DONE + "\n# Lane build-guards\n\n# Round 2\nFixed B1.\n"],
   "a round heading inside a fence": ["line 2:", "## Round 1\nStatus: BLOCKED\n" + FENCE + "\n## Round 2\n" + DONE + FENCE + "\n"],
   "a bare token after a blocked status": ["line 1:", "Status: BLOCKED\n\n## DONE-VERIFIED\n"],
+  // Words in front can negate a label, so a wider label form refuses but never accepts.
+  "a prefixed done label in the last round": ["missing 3:", "# Round 1\nStatus: BLOCKED\n# Round 2\nRound 2 status: DONE-VERIFIED\n"],
+  "a previous status alone": ["missing 1:", "Previous status: DONE-VERIFIED\n"],
+  "a superseded round status alone": ["missing 1:", "Round 4 status (superseded by Round 5 below): DONE-VERIFIED\n"],
+  "a hyphen-separated done status alone": ["missing 1:", "Status - DONE-VERIFIED\n"],
   // Round-2 S2: a fenced line never accepts but still refuses, and an unclosed fence refuses where it opens.
   "a fenced negation after the done line": ["line 3:", DONE + FENCE + "\nStatus: NOT DONE-VERIFIED\n" + FENCE + "\n"],
   "an unclosed fence after the done line": ["fence 2:", "## DONE-VERIFIED\n" + FENCE + "\nStatus: NOT DONE-VERIFIED — 3 failing\n"],
@@ -77,7 +81,8 @@ const STATUS_REFUSED = {
   // Round-2 S3: status labels with words in front, a hyphen separator or no separator before NOT.
   ...Object.fromEntries([
     "Final status: NOT DONE-VERIFIED", "Current status: NOT DONE", "Overall status: FAILED", "Status - NOT DONE-VERIFIED",
-    "Status NOT DONE-VERIFIED", "Lane-status: NOT DONE", "최종 상태: 미완료",
+    "Status NOT DONE-VERIFIED", "Lane-status: NOT DONE", "최종 상태: 미완료", "종합 상태: 미완료", "Round #2 status: BLOCKED",
+    "Lane's status: NOT DONE",
   ].map((label) => ["the prefixed label \"" + label + "\"", ["line 3:", DONE + "\n" + label + "\n"]])),
 };
 
@@ -109,12 +114,16 @@ const VERDICT_REFUSED = {
   "a fenced verdict that disagrees": ["line 3:", "Verdict: APPROVE\n" + FENCE + "\nVerdict: REQUEST_CHANGES\n" + FENCE + "\n"],
   "an unclosed fence after the approval": ["fence 2:", "Verdict: APPROVE\n" + FENCE + "\nVerdict: REQUEST_CHANGES\n"],
   "a fenced approval alone": ["missing 1:", FENCE + "\nVerdict: APPROVE\n" + FENCE + "\n"],
+  // Words in front or a note in parentheses can make an approval tentative, so those forms never accept.
+  "a prefixed approval alone": ["missing 1:", "Final verdict: APPROVE\n"],
+  "a draft approval alone": ["missing 1:", "Draft verdict: APPROVE\n"],
+  "an approval with a note in the label alone": ["missing 1:", "Verdict (not final): APPROVE\n"],
 };
 
 const VERDICT_ACCEPTED = {
   "plain": "Verdict: APPROVE\n",
   "bold label": "**Verdict:** APPROVE\n",
-  "prefixed label": "Final verdict: APPROVE\n",
+  "a prefixed approval next to a plain one": "Final verdict: APPROVE\n\nVerdict: APPROVE\n",
   "approved with a period": "Verdict: APPROVED.\n",
   "a quoted probe in a finding": "- \"Final verdict: REQUEST_CHANGES\"\n- \"Decision: REQUEST_CHANGES\"\n\nVerdict: APPROVE\n",
   "a decision that is not a verdict": "- Owner decision needed: change the contract wording, or the code.\n\nVerdict: APPROVE\n",
