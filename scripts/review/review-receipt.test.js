@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
+const { checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, stampReport } = require("./review-receipt.fixture.js");
 
 test("verify covers a merge commit through its merged parent", (t) => {
   const repo = makeRepo(t);
@@ -200,11 +200,13 @@ test("the pre-merge-commit hook refuses a review report that does not say APPROV
     path.join(repo, "report.md"),
     "# review\n\nI looked at the diff.\n\nIt seems fine to me.\n\nNo blockers noticed.\n"
   );
+  // It names the head and the reviewer, so the merge reaches the verdict check.
+  stampReport(repo, head);
   const merged = spawnSync("git", ["merge", "--no-ff", "-m", "merge vague", "vague"], {
     cwd: repo, encoding: "utf8", env: gitEnv(),
   });
   assert.notEqual(merged.status, 0, "a receipt whose report never says APPROVE must not merge");
-  assert.match(`${merged.stdout}${merged.stderr}`, /no approval line/);
+  assert.match(`${merged.stdout}${merged.stderr}`, /REPORT-VERDICT: the report has no verdict line that approves/);
 });
 
 test("install-git-hooks.sh sets a relative hooksPath and is idempotent", (t) => {
