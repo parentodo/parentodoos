@@ -36,11 +36,11 @@ private struct RescheduleDescriptorGroups {
 
 extension RescheduleCoordinator {
 
-    func performReschedule(now: Date = Date()) async {
+    func performReschedule(now: Date? = nil) async {
         #if DEBUG
         defer { finishRescheduleForTesting() }
         #endif
-        let context = RescheduleCoordinatorContext(coordinator: self, now: now)
+        let context = RescheduleCoordinatorContext(coordinator: self, now: now ?? clock.now())
         removePreviousLaunchNotificationsIfNeeded()
         guard await permissionAllowsScheduling() else { return }
 

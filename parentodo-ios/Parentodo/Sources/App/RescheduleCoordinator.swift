@@ -25,6 +25,8 @@ final class RescheduleCoordinator {
 
     private var debounceTask: Task<Void, Never>?
     let notificationCenter: NotificationScheduling
+    /// Where a pass reads "now" when its caller passes none.
+    let clock: AppClock
     private var currentFamilyId: String?
     private(set) var session: NotificationSession?
     private var briefingConfigReady = false
@@ -93,8 +95,9 @@ final class RescheduleCoordinator {
 
     // MARK: - Init
 
-    init(notificationCenter: NotificationScheduling) {
+    init(notificationCenter: NotificationScheduling, clock: AppClock = .device) {
         self.notificationCenter = notificationCenter
+        self.clock = clock
         loadHabitStreaksFromDisk()
     }
 
