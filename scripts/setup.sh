@@ -95,7 +95,8 @@ fi
 # GATES.full), so they are required only with --full-gate. The lookup is the one in
 # .agents/skills/formal-date-scheduler/check.sh: $JAVA alone when set, else java on PATH, else the Homebrew openjdk@17
 # path, taking the first that runs "java -version"; $TLA2TOOLS when set, else ~/.local/share/tla/tla2tools.jar, else
-# the TLA+ Toolbox copy.
+# the TLA+ Toolbox copy. The jar must have the sha256 that export-traces.sh pins, because check-traces-current.sh and
+# check-formal-model.js --gate refuse any other build.
 find_java() { # sets formal_java and java_major
   local candidates candidate
   if [ -n "${JAVA:-}" ]; then
@@ -119,6 +120,16 @@ else
   formal_jar="$HOME/.local/share/tla/tla2tools.jar"
   [ -f "$formal_jar" ] || [ ! -f "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar" ] || formal_jar="/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"
 fi
+pin_file=.agents/skills/formal-date-scheduler/export-traces.sh
+pinned_sha="$(sed -n 's/^PINNED_JAR_SHA256=\([0-9a-f]\{64\}\).*/\1/p' "$pin_file" 2>/dev/null | head -n 1)"
+jar_sha=""
+[ ! -f "$formal_jar" ] || jar_sha="$(shasum -a 256 "$formal_jar" 2>/dev/null | cut -d' ' -f1)"
+# The release whose bytes are PINNED_JAR_SHA256 (scripts/verify/check-formal-model.test.js keeps this URL with the pin).
+jar_url=https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+jar_fix="the pinned tla2tools.jar is TLC 2.19 from GitHub release v1.7.4, not the latest release: mkdir -p ~/.local/share/tla && curl -fL -o ~/.local/share/tla/tla2tools.jar $jar_url && shasum -a 256 ~/.local/share/tla/tla2tools.jar (it must print ${pinned_sha:-PINNED_JAR_SHA256 in $pin_file})"
+# A TLA2TOOLS that is set wins over ~/.local/share/tla, so the fix must clear it or point it at the new file.
+[ -z "${TLA2TOOLS:-}" ] || jar_fix="$jar_fix, then unset TLA2TOOLS (it points at $TLA2TOOLS, which is found first), in your shell profile too if it is set there, or export TLA2TOOLS=\"\$HOME/.local/share/tla/tla2tools.jar\""
+jar_fix="$jar_fix, then run: make setup FULL_GATE=1"
 java_fix='brew install openjdk@17, then add export JAVA="$(brew --prefix openjdk@17)/bin/java" to ~/.zprofile (that formula does not put java on PATH) and open a new terminal; make setup FULL_GATE=1 INSTALL=1 runs the brew install'
 [ -n "$have_brew" ] || java_fix="install Homebrew from https://brew.sh, then $java_fix (or install any JDK 17 or later and set JAVA to its bin/java)"
 if [ -n "$full_gate" ] && { [ -z "$formal_java" ] || [ "${java_major:-0}" -lt 17 ]; } && [ -n "$install" ] && [ -n "$have_brew" ]; then
@@ -129,20 +140,30 @@ fi
 formal_left=()
 formal_names=()
 if [ -z "$formal_java" ] || [ "${java_major:-0}" -lt 17 ]; then formal_names+=("Java 17 or later"); fi
-[ -f "$formal_jar" ] || formal_names+=("tla2tools.jar")
+if [ -z "$pinned_sha" ]; then
+  formal_names+=("the PINNED_JAR_SHA256 in $pin_file")
+elif [ ! -f "$formal_jar" ]; then
+  formal_names+=("tla2tools.jar")
+elif [ -n "$pinned_sha" ] && [ "$jar_sha" != "$pinned_sha" ]; then
+  formal_names+=("the pinned tla2tools.jar: $formal_jar is another build")
+fi
 if [ -z "$formal_java" ]; then
   formal_left+=("no working Java 17 or later (tried ${JAVA:-java on PATH and the Homebrew openjdk@17 path}), which the full merge gate's formal model check needs. Fix: $java_fix")
 elif [ "${java_major:-0}" -lt 17 ]; then
   formal_left+=("$formal_java is Java ${java_major:-of an unknown version}, older than the Java 17 the full merge gate's formal model check needs. Fix: $java_fix")
 fi
-if [ ! -f "$formal_jar" ]; then
-  formal_left+=("tla2tools.jar is not at $formal_jar, and the full merge gate's formal model check needs it. Fix: mkdir -p ~/.local/share/tla, then download tla2tools.jar 2.19 from https://github.com/tlaplus/tlaplus/releases to ~/.local/share/tla/tla2tools.jar${TLA2TOOLS:+, or set TLA2TOOLS to the path of that file}")
+if [ -z "$pinned_sha" ]; then
+  formal_left+=("$pin_file has no PINNED_JAR_SHA256, so tla2tools.jar cannot be checked. Fix: git checkout dev/build -- $pin_file")
+elif [ ! -f "$formal_jar" ]; then
+  formal_left+=("tla2tools.jar is not at $formal_jar, and the full merge gate's formal model check needs it. Fix: $jar_fix")
+elif [ "$jar_sha" != "$pinned_sha" ]; then
+  formal_left+=("$formal_jar is not the pinned tla2tools.jar (sha256 ${jar_sha:-unreadable}, pinned $pinned_sha), the jar the full merge gate's formal checks refuse. Fix: $jar_fix")
 fi
 if [ ${#formal_left[@]} -gt 0 ]; then
   if [ -n "$full_gate" ]; then
     for item in "${formal_left[@]}"; do leave "$item"; done
-  else
-    note "the formal model tools are missing ($(IFS=,; printf '%s' "${formal_names[*]}" | sed 's/,/, /g')). Only a Mac that runs the full merge gate needs them; on that Mac run: make setup FULL_GATE=1"
+  elif [ ${#formal_names[@]} -gt 0 ]; then
+    note "the formal model tools are not ready ($(IFS=,; printf '%s' "${formal_names[*]}" | sed 's/,/, /g')). Only a Mac that runs the full merge gate needs them; on that Mac run: make setup FULL_GATE=1"
   fi
 fi
 
