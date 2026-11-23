@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, stampReport } = require("./review-receipt.fixture.js");
+const { checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, stampReport, grandfatheredScripts } = require("./review-receipt.fixture.js");
 
 test("verify covers a merge commit through its merged parent", (t) => {
   const repo = makeRepo(t);
@@ -312,12 +312,15 @@ test("verify-report warns but passes for a legacy receipt with no laneReportPath
   const head = git(repo, "rev-parse", `${pin}^`);
   const base = git(repo, "rev-parse", `${head}^`);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
-  fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
+  const receipt = path.join(receiptDir(repo), `${head}.json`);
+  fs.writeFileSync(receipt, JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", verdict: "APPROVE",
     reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
   }, null, 2));
+  const copy = grandfatheredScripts(t);
+  copy.grandfather(receipt);
 
-  const result = run(repo, ["verify-report", head]);
+  const result = copy.run(repo, ["verify-report", head]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /warning: .* no laneReportPath/);
   assert.match(result.stdout, /review report/);
