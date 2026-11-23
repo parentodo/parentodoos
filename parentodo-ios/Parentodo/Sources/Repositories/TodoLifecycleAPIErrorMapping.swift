@@ -13,6 +13,13 @@ enum TodoLifecycleErrorClassifier {
            context.message == "activity_size_exceeded" {
             return .activityTooLarge
         }
+        // SR-083 (Q-09): a shift whose result ends before today was not moved; it is
+        // not a change from another device. A custom create whose picked week already
+        // ended (SR-073) gets the same message as INVALID_ARGUMENT.
+        if context.callableStatus == "FAILED_PRECONDITION" || context.callableStatus == "INVALID_ARGUMENT",
+           context.message == "window_end_before_today" {
+            return .scheduleInPast
+        }
         if isStale(context) {
             return .stale
         }

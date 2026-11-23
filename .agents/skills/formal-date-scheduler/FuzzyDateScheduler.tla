@@ -141,9 +141,10 @@ Init ==
 \* The contract is silent on the other targets and the codes disagree, so they
 \* are left out of the model and the traces (a known code divergence):
 \*   a done target: Node refuses it (target_not_pending, solo and chain);
-\*     Swift shiftSolo moves it, and Swift shiftWithChain drops it through
-\*     its isActive filter but still moves its pending successors.
-\*   a chain shift of a custom target: Node pins it alone, Swift returns [].
+\*     Swift shiftWithChain refuses it too (targetNotPending), but Swift
+\*     shiftSolo still moves it.
+\*   a chain shift of a custom target: Node and Swift shiftWithChain both
+\*     pin it alone.
 
 Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
 EndsBeforeToday(w) == w.end < civilToday

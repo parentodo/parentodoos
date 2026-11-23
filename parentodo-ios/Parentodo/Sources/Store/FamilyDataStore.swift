@@ -111,6 +111,9 @@ final class FamilyDataStore {
     var selectedFilterGuideIds: Set<String> = []
     var includesUnguidedFilter = false
     var guideUpgradeNotice: String?
+    /// S-6: where Guide adds that created nothing are kept until Home shows them.
+    @ObservationIgnored
+    var guideEndedNotices = GuideEndedNoticeLog.shared
 
     // Computed stats
     private(set) var groupedTodos: [TimeCategory: [Todo]] = [:]

@@ -1,0 +1,9 @@
+[
+  {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: a hidden UI viewer refuses in under 2 s, before preflight and every suite, and never runs prepare",
+    "to": "js: a hidden UI viewer refuses before preflight and every suite, and never runs prepare",
+    "reason": "The 2 s wall-clock bound failed at 2193 ms under load ~100 although nothing slow ran; the body still proves exit 2, the refusal message, no prepare, no preflight.log and no xcodebuild calls.",
+    "commit": "802cbb98274ed853275f71b9eef54a13ac80c386"
+  }
+]

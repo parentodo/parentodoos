@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { m4Simulator, m4Destination } = require("./lib/m4-simulator");
 
 function refuse(message) {
   console.error(`[ui-tests] ${message}`);
@@ -59,6 +60,7 @@ function waitForViewer(name, attempts) {
 let simulator;
 switch (mode) {
   case "destination": {
+    m4Destination("[ui-tests]", requested);
     const entries = requested.split(",").map((field) => field.trim().split("="));
     const fields = new Map(entries);
     if (entries.length !== 2 || fields.size !== 2 || fields.get("platform") !== "iOS Simulator" || !fields.get("id")) {
@@ -67,19 +69,22 @@ switch (mode) {
     simulator = resolveTarget(fields.get("id"));
     break;
   }
-  case "select":
-    simulator = requested ? resolveTarget(requested) : defaultTarget();
+  case "select": {
+    // On the M4 the guard names the iPhone Duo even when nothing is requested; elsewhere the default is "iPhone 12".
+    const pick = m4Simulator("[ui-tests]", requested);
+    simulator = pick ? resolveTarget(pick) : defaultTarget();
     break;
+  }
   case "viewer": {
     if (!requested) refuse("viewer requires a UDID");
-    simulator = resolveTarget(requested);
+    simulator = resolveTarget(m4Simulator("[ui-tests]", requested, "use {udid} (the iPhone Duo) as the UI test simulator"));
     const failure = waitForViewer(simulator.name, 1);
     if (failure) refuse(`no visible viewer for ${simulator.name}: ${failure}`);
     break;
   }
   case "prepare": {
     if (!requested) refuse("prepare requires a UDID");
-    simulator = resolveTarget(requested);
+    simulator = resolveTarget(m4Simulator("[ui-tests]", requested, "use {udid} (the iPhone Duo) as the UI test simulator"));
     const others = devices.filter((device) => device.state === "Booted" && device.udid !== simulator.udid).length;
     if (others >= maxBooted()) refuse(`${others} other simulators are booted; at most ${maxBooted() - 1} others may be booted`);
     run("bash", [path.join(__dirname, "sim-guard.sh"), "prepare", simulator.udid], 120000);

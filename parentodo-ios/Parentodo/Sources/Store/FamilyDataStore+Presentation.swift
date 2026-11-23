@@ -144,6 +144,25 @@ extension FamilyDataStore {
     func intervalStatus(for todo: Todo) -> IntervalStatus {
         ScheduleIntervalEvaluator.status(for: todo, in: todos)
     }
+    /// SR-097 (Q-12): the interval a done Todo would break after a done → pending revert, or
+    /// nil when the revert keeps it. Home asks for confirmation before such a revert.
+    func intervalViolationAfterRevert(of todo: Todo) -> IntervalViolation? {
+        var reverted = todo
+        reverted.status = .pending
+        reverted.occurredOn = nil
+        return ScheduleIntervalEvaluator.violation(for: reverted, in: todos)
+    }
+
+    /// SR-097: the copy for that confirmation, naming both Todos and the interval.
+    func revertIntervalPrompt(for todo: Todo) -> RevertIntervalPrompt? {
+        guard let violation = intervalViolationAfterRevert(of: todo) else { return nil }
+        return RevertIntervalPrompt(
+            todoId: todo.id,
+            todoTitle: displayTitle(for: todo),
+            previousTitle: displayTitle(for: violation.previous),
+            interval: MinimumIntervalText.format(violation.minimumInterval, calendar: calendar())
+        )
+    }
     /// Read-time window projection. Callers provide the current anchor because
     /// cached Todo windows remain the safe presentation fallback when it is absent.
     func windowResolution(for todo: Todo, anchor: Date?) -> WindowResolution {

@@ -41,10 +41,14 @@ fi
 source "$REPO_DIR/scripts/dev/emulator-lib.sh"
 source "$REPO_DIR/scripts/build/lib/ui-test-lock.sh"
 source "$REPO_DIR/scripts/build/lib/functions-deps.sh"
+source "$REPO_DIR/scripts/build/lib/m4-simulator.sh"
 EMU_PORT_OFFSET="${EMU_PORT_OFFSET:-0}"
 
 resolve_simulator() {
-  node "$REPO_DIR/scripts/build/ui-test-simulator.js" select "${PARENTODO_SIMULATOR_ID:-}"
+  local requested
+  # On the M4 an unset PARENTODO_SIMULATOR_ID becomes the iPhone Duo; elsewhere select picks "iPhone 12".
+  requested="$(m4_simulator verify-onboarding "${PARENTODO_SIMULATOR_ID:-}")" || return 2
+  node "$REPO_DIR/scripts/build/ui-test-simulator.js" select "$requested"
 }
 
 derived_data_path() {

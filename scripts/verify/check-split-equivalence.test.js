@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-const { compare, suiteStructs, testNames } = require("./check-split-equivalence.js");
+const { compare, suiteStructs, testNames, parseRenames } = require("./check-split-equivalence.js");
 
 const swift = (...lines) => lines.join("\n");
 
@@ -240,4 +240,90 @@ test("a @Suite with .disabled disables every test it declares, and only those", 
   const body = (attr) => `${attr}\nstruct Off {\n    @Test func alpha() {\n    }\n    struct Nested {\n        @Test func beta() {\n        }\n    }\n}\nstruct On {\n    @Test func gamma() {\n    }\n}`;
   assert.deepEqual(dropped(body('@Suite("off")'), body('@Suite("off", .disabled("later"))'), SW), ["alpha", "beta"]);
   assert.deepEqual(dropped(body("@Suite"), body("@Suite(.disabled()) @MainActor"), SW), ["alpha", "beta"]);
+});
+
+const A = "scripts/a.test.js";
+const renameBase = { [A]: 'test("old name", () => {});\ntest("keep", () => {});' };
+const renameHead = { [A]: 'test("new name", () => {});\ntest("keep", () => {});' };
+const entry = (over = {}) => ({ file: A, from: "js: old name", to: "js: new name", reason: "flaky bound removed", commit: "abc1234", ...over });
+
+test("a dropped name with an exact rename entry whose target exists in the same file is accepted", () => {
+  const result = compare(renameBase, renameHead, [entry()]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.renameErrors, []);
+});
+
+test("a dropped name with no rename entry is still reported", () => {
+  const result = compare(renameBase, renameHead, []);
+  assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
+  assert.deepEqual(result.renameErrors, []);
+});
+
+test("a rename entry whose target is missing in head fails and does not excuse the drop", () => {
+  const result = compare(renameBase, { [A]: 'test("keep", () => {});' }, [entry()]);
+  assert.equal(result.missing.length, 1);
+  assert.equal(result.renameErrors.length, 1);
+  assert.match(result.renameErrors[0], /"to".*js: new name.*missing/);
+});
+
+test("a rename entry whose target exists only in another file fails", () => {
+  const head = { [A]: 'test("keep", () => {});', "scripts/b.test.js": 'test("new name", () => {});' };
+  const result = compare(renameBase, head, [entry()]);
+  assert.equal(result.missing.length, 1);
+  assert.equal(result.renameErrors.length, 1);
+});
+
+test("a stale rename entry whose from name still exists fails", () => {
+  const head = { [A]: 'test("old name", () => {});\ntest("new name", () => {});' };
+  const result = compare(renameBase, head, [entry()]);
+  assert.equal(result.renameErrors.length, 1);
+  assert.match(result.renameErrors[0], /"from".*still exists/);
+});
+
+test("a rename entry for a file other than the one that lost the name does not excuse it", () => {
+  const result = compare(renameBase, renameHead, [entry({ file: "scripts/b.test.js" })]);
+  assert.equal(result.missing.length, 1);
+});
+
+test("no wildcard: a pattern in from excuses nothing", () => {
+  const result = compare(renameBase, renameHead, [entry({ from: "js: old*" })]);
+  assert.equal(result.missing.length, 1);
+});
+
+test("parseRenames requires every field as a non-empty string and an array", () => {
+  assert.deepEqual(parseRenames("[]"), { entries: [], errors: [] });
+  assert.equal(parseRenames("{}").errors.length, 1);
+  assert.equal(parseRenames("not json").errors.length, 1);
+  assert.equal(parseRenames(JSON.stringify([entry({ reason: "" })])).errors.length, 1);
+  const { reason, ...noReason } = entry();
+  assert.equal(parseRenames(JSON.stringify([noReason])).errors.length, 1);
+  assert.deepEqual(parseRenames(JSON.stringify([entry()])).errors, []);
+});
+
+test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
+  try {
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+    const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+    const run = () => spawnSync("node", [SCRIPT, "HEAD~1", "HEAD"], { cwd: repo, encoding: "utf8", env });
+    sh("init", "-q", "-b", "main");
+    fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
+    fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\n');
+    sh("add", "-A"); sh("commit", "-q", "-m", "base");
+    fs.writeFileSync(path.join(repo, A), 'test("new name", () => {});\n');
+    sh("add", "-A"); sh("commit", "-q", "-m", "rename without entry");
+    assert.equal(run().status, 1);
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry()]));
+    sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "rename with entry");
+    const ok = run();
+    assert.equal(ok.status, 0, ok.stdout);
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ to: "js: nowhere" })]));
+    sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "bad entry");
+    const bad = run();
+    assert.equal(bad.status, 1, bad.stdout);
+    assert.match(bad.stdout, /rename entry/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
 });

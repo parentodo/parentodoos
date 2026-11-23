@@ -1053,7 +1053,8 @@ service cloud.firestore {
       return request.resource.data.state == 'rejected'
         && request.resource.data.attempt_count == resource.data.attempt_count
         && request.resource.data.last_error_code in [
-          'stale', 'invalid_request', 'permission_denied', 'not_found', 'schema', 'unauthenticated'
+          'stale', 'invalid_request', 'permission_denied', 'not_found', 'schema', 'unauthenticated',
+          'schedule_in_past'
         ]
         && request.resource.data.updated_at == request.time
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([

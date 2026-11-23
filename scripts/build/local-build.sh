@@ -100,12 +100,15 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 source "$SCRIPT_DIR/lib/phases.sh"
+source "$SCRIPT_DIR/lib/m4-simulator.sh"
 select_phases "$PHASE_LIST" "$SKIP_TESTS" || exit 1
 # run-release-verification.rb takes coverage-summary.json as proof of a whole local build. A subset
 # run deletes an older one here, because --phase app, rules or functions never reach the test passes.
 phases_all_selected || rm -f "$IOS_DIR/build/test_output/coverage-summary.json"
 
 if [ "$CLEAN_ONLY" = false ] && phases_need_simulator; then
+  # On the M4 only the iPhone Duo: an unset ID becomes the Duo, any other device is refused with a Fix.
+  SIMULATOR_ID="$(m4_simulator local-build "$SIMULATOR_ID")" || exit 2
   SIMULATOR_ID="$(node "$SCRIPT_DIR/ui-test-simulator.js" select "$SIMULATOR_ID")" || exit 2
   export PARENTODO_SIMULATOR_ID="$SIMULATOR_ID"
 fi

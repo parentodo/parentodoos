@@ -2,9 +2,13 @@ import Foundation
 import FirebaseFirestore
 @testable import Parentodo
 
+/// The fixtures anchor on 2024-01-01, so the drain is sent on that day: SR-029 drops items
+/// whose window ended before the send day.
 @MainActor
 func makeUpgradeRepository() -> TodoRepository {
-    TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+    repository.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
+    return repository
 }
 
 @MainActor
