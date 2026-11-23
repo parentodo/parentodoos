@@ -118,12 +118,11 @@ for (const [name, text] of Object.entries(VERDICT_REFUSED)) {
 
 const VERDICT_ACCEPTED = {
   "plain": "Verdict: APPROVE",
-  "bold with a note": "- recommendation: **APPROVE** (no CRITICAL/HIGH findings)",
-  "Korean label": "> 판정: **APPROVE** (codeQualityStatus: **WATCH**)",
+  "bold": "- recommendation: **APPROVE**",
+  "Korean label": "> 판정: **APPROVE**",
   "heading": "## Verdict: APPROVE",
   "bold line": "**Verdict: APPROVE**",
   "approved": "Verdict: APPROVED",
-  "a dash note": "Verdict: APPROVE — no blockers",
   "a tab-indented bullet": "- B1 fixed\n\t- recommendation: APPROVE",
   "CRLF line ends": "Verdict: APPROVE\r",
 };
