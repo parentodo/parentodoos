@@ -22,7 +22,7 @@ FINDINGS=(
   "F4b|upgrade|UpgradeResume"
   "F5|create|Drain"
   "F9|upgrade|UpgradeCall UpgradeRacing UpgradeResume"
-  "F10|upgrade|UpgradeCall UpgradeInterrupted UpgradeResume"
+  "F10|upgrade|UpgradeCall UpgradeInterrupted"
 )
 
 copy="${OUT_DIR}/model"
