@@ -161,6 +161,8 @@ Init ==
 \*   a solo shift of a done target is refused (not_pending), as the server
 \*     does (owner-decisions 2026-11-22; Swift shiftSolo moves it today);
 \*   a chain shift of a custom target moves that one Todo and pins it (SR-067);
+\*     Swift shiftWithChain does both chain rules since fix/ios-chain-target
+\*     (targetNotPending, then the custom pinned move);
 \*   a pinned chain request is refused (invalid_chain_intent, SR-065, Q-05);
 \*   a shift carries the client's civil today, the server refuses it outside
 \*     its own date +-1 day (today_out_of_range) and checks the floor with the

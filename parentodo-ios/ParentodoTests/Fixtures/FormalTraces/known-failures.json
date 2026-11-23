@@ -1,8 +1,4 @@
 {
-  "seed/seed-node-custom-past-window.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain c1: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-000325e3cddbf71c.json": {
     "divergence": "pinnedChain",
     "mismatch": "step 0 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
@@ -11,45 +7,13 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 1 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-00113ca3759a8593.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-0013bbaa657a00e8.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-001c5f657e46c974.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 2 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-00212d160dbbeb17.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-002567e16905cd17.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-002c2484a9e80de8.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-0030d342cd0e9e2c.json": {
-    "divergence": "doneTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects not_pending"
-  },
   "tlc/tlc-003203747a2702fd.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-00375f59b7be841b.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
-  "tlc/tlc-003a00c50ffa654c.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
   },
   "tlc/tlc-00465d63fd39df76.json": {
     "divergence": "pinnedChain",
@@ -63,10 +27,6 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 1 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-005254dca7d55bd4.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-00537ce2b0da2939.json": {
     "divergence": "doneTargetSolo",
     "mismatch": "step 2 ShiftSolo t3: expected a refusal (not_pending) but Swift applied the step"
@@ -79,10 +39,6 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 1 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-00671b65c9cc9909.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-006db865650520b8.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 2 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
@@ -91,21 +47,13 @@
     "divergence": "doneTargetSolo",
     "mismatch": "step 2 ShiftSolo t1: Swift refused with past_window, the trace expects not_pending"
   },
-  "tlc/tlc-007e70d456282d51.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-008c45a3ed5f3797.json": {
     "divergence": "doneTargetSolo",
     "mismatch": "step 3 ShiftSolo t2: Swift refused with past_window, the trace expects not_pending"
   },
-  "tlc/tlc-008db39045da6bfa.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-009c805956ac00c2.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
+    "divergence": "futureOccurrence",
+    "mismatch": "step 1 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-00a65e29e1805f07.json": {
     "divergence": "futureOccurrence",
@@ -135,21 +83,9 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 1 Complete t4: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-00fab89449266b18.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-010e1bb0b80e84a6.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-0112ce5154fb8e6b.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 1 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-011ade2d928adbb5.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-0132cc5d4ac35592.json": {
     "divergence": "futureOccurrence",
@@ -159,21 +95,9 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 2 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-0145806a41cf9ea9.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-014b02f6badb6855.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-015dabc77c0ab2be.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 3 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-0160c5251c646897.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-017311bcd45cfd72.json": {
     "divergence": "futureOccurrence",
@@ -183,17 +107,9 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 3 Complete t4: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-017e7f0886680f2a.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-017f5c531fa0ea8e.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-0182afd858027d63.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-01873a17c0332892.json": {
     "divergence": "futureOccurrence",
@@ -207,29 +123,13 @@
     "divergence": "doneTargetSolo",
     "mismatch": "step 2 ShiftSolo t3: expected a refusal (not_pending) but Swift applied the step"
   },
-  "tlc/tlc-01d1c745251f1349.json": {
-    "divergence": "doneTargetChain",
-    "mismatch": "step 3 ShiftChain t1: expected a refusal (not_pending) but Swift applied the step"
-  },
   "tlc/tlc-01d1ceaecbf9c175.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-01faf624c64e44b4.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
-  "tlc/tlc-01fdd057c7f17219.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-01ff271a4c5334ca.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 2 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-0208a26c7dcda7e8.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-021480d8ad623cc3.json": {
     "divergence": "doneTargetSolo",
@@ -239,33 +139,13 @@
     "divergence": "doneTargetSolo",
     "mismatch": "step 1 ShiftSolo t2: expected a refusal (not_pending) but Swift applied the step"
   },
-  "tlc/tlc-022b2e919f2d19b6.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-02308783b2f83a83.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-0243beef54d7b723.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-024c9b47bed09d25.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-024d988df4f1d125.json": {
-    "divergence": "doneTargetChain",
-    "mismatch": "step 1 ShiftChain t3: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects not_pending"
-  },
   "tlc/tlc-025e536f2bf50aec.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-0261d340a6eaae3f.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-0265b7dc0903aef5.json": {
     "divergence": "futureOccurrence",
@@ -274,10 +154,6 @@
   "tlc/tlc-026ba722afe0e88c.json": {
     "divergence": "pinnedChain",
     "mismatch": "step 2 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
-  },
-  "tlc/tlc-0280f0143deb9062.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-0293767eeb08ba96.json": {
     "divergence": "futureOccurrence",
@@ -294,10 +170,6 @@
   "tlc/tlc-02b86dfda22e1fea.json": {
     "divergence": "doneTargetSolo",
     "mismatch": "step 2 ShiftSolo t3: expected a refusal (not_pending) but Swift applied the step"
-  },
-  "tlc/tlc-02b8d2d6cf59f63e.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-02c8b2f71566775f.json": {
     "divergence": "futureOccurrence",
@@ -323,10 +195,6 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 3 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-02fe6c81f54c9243.json": {
-    "divergence": "doneTargetChain",
-    "mismatch": "step 3 ShiftChain t3: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects not_pending"
-  },
   "tlc/tlc-03006d1dda2b80a0.json": {
     "divergence": "doneTargetSolo",
     "mismatch": "step 3 ShiftSolo t2: expected a refusal (not_pending) but Swift applied the step"
@@ -339,25 +207,9 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-0338883c6bd00c00.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-03521a6ee85e9016.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
-  "tlc/tlc-03548bd860b4ac18.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-03826263f3a8dbc6.json": {
     "divergence": "pinnedChain",
     "mismatch": "step 3 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
-  },
-  "tlc/tlc-038593e0a1d642c3.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-03a5c74dfed6dcee.json": {
     "divergence": "futureOccurrence",
@@ -375,21 +227,9 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-03dd8d7a2f6cb05e.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-03fbc7a7d97bc673.json": {
     "divergence": "pinnedChain",
     "mismatch": "step 2 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
-  },
-  "tlc/tlc-040a5721a5c54cb6.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-041856c2c9367fe3.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-04268861440ce92c.json": {
     "divergence": "futureOccurrence",
@@ -407,13 +247,9 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 1 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-044f7c20867c26b6.json": {
-    "divergence": "doneTargetChain",
-    "mismatch": "step 3 ShiftChain t1: expected a refusal (not_pending) but Swift applied the step"
-  },
   "tlc/tlc-0454629b8aa6471e.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
+    "divergence": "futureOccurrence",
+    "mismatch": "step 2 Complete t1: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-0459af22f5c40f25.json": {
     "divergence": "futureOccurrence",
@@ -431,18 +267,6 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-048329ddbe4c0c32.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
-  "tlc/tlc-049a4e63a61eead8.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-04a712007c8c28fd.json": {
-    "divergence": "doneTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects not_pending"
-  },
   "tlc/tlc-04cd231dcafd0412.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 2 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
@@ -456,8 +280,8 @@
     "mismatch": "step 2 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-04f46909a4432273.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
+    "divergence": "futureOccurrence",
+    "mismatch": "step 1 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-0515b2e9b7cb71a7.json": {
     "divergence": "futureOccurrence",
@@ -467,25 +291,17 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-053c0a098d95705b.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-053c3d405a5ea11e.json": {
     "divergence": "pinnedChain",
     "mismatch": "step 0 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
   },
   "tlc/tlc-053ea0eb5115690e.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
+    "divergence": "doneTargetSolo",
+    "mismatch": "step 2 ShiftSolo t3: expected a refusal (not_pending) but Swift applied the step"
   },
   "tlc/tlc-056cff5d5b1387b8.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 1 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-05879c40e27ec1ee.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
   },
   "tlc/tlc-058e8dfc5e44311c.json": {
     "divergence": "doneTargetSolo",
@@ -504,8 +320,8 @@
     "mismatch": "step 1 ShiftSolo t2: expected a refusal (not_pending) but Swift applied the step"
   },
   "tlc/tlc-05eae40e09f4aeac.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
+    "divergence": "futureOccurrence",
+    "mismatch": "step 3 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-05eb03946895e4e0.json": {
     "divergence": "futureOccurrence",
@@ -519,25 +335,13 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 3 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-0642e16c07702f7d.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-0652130fd10310cf.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 3 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-06917c93ade6891a.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
   "tlc/tlc-06b99ddf59cf4e19.json": {
     "divergence": "doneTargetSolo",
     "mismatch": "step 1 ShiftSolo t4: Swift refused with past_window, the trace expects not_pending"
-  },
-  "tlc/tlc-06ba76bff916468a.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-06cc00bed5455d23.json": {
     "divergence": "futureOccurrence",
@@ -546,10 +350,6 @@
   "tlc/tlc-06dad8c94da726af.json": {
     "divergence": "pinnedChain",
     "mismatch": "step 0 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
-  },
-  "tlc/tlc-06e526cc77b472d3.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
   },
   "tlc/tlc-072d422c0756e968.json": {
     "divergence": "pinnedChain",
@@ -568,8 +368,8 @@
     "mismatch": "step 2 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-086c8f6ac5070e6a.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
+    "divergence": "futureOccurrence",
+    "mismatch": "step 2 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-08e9527d5ff09675.json": {
     "divergence": "pinnedChain",
@@ -583,14 +383,6 @@
     "divergence": "pinnedChain",
     "mismatch": "step 1 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
   },
-  "tlc/tlc-09696e770078d2c7.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-096a5cebba0f41ee.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-097d60f73868dc2a.json": {
     "divergence": "pinnedChain",
     "mismatch": "step 2 ShiftChain t2: expected a refusal (invalid_chain_intent) but Swift applied the step"
@@ -599,33 +391,17 @@
     "divergence": "futureOccurrence",
     "mismatch": "step 2 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-09b40a4c4b1a7bab.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
-  },
-  "tlc/tlc-09f2778ba45911db.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 2 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-0a0919874c6677d2.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 0 Complete t3: expected a refusal (future_occurrence) but Swift applied the step"
-  },
-  "tlc/tlc-0a47277f588cb515.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-0a7a35a4392e5586.json": {
     "divergence": "futureOccurrence",
     "mismatch": "step 2 Complete t2: expected a refusal (future_occurrence) but Swift applied the step"
   },
-  "tlc/tlc-0af98090347a8af4.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 3 ShiftChain t4: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects past_window"
-  },
   "tlc/tlc-0b0c212dee1fed53.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 0 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
+    "divergence": "futureOccurrence",
+    "mismatch": "step 1 Complete t4: expected a refusal (future_occurrence) but Swift applied the step"
   },
   "tlc/tlc-0b5e358caae2c3ce.json": {
     "divergence": "pinnedChain",
@@ -661,7 +437,7 @@
   },
   "tlc/tlc-0db6266f4bf843b0.json": {
     "divergence": "pinnedChain",
-    "mismatch": "step 1 ShiftChain t2: Swift refused with unmapped 'This Todo is not part of an active guide chain.', the trace expects invalid_chain_intent"
+    "mismatch": "step 1 ShiftChain t2: Swift refused with not_pending, the trace expects invalid_chain_intent"
   },
   "tlc/tlc-0e2454dc8f6b05b7.json": {
     "divergence": "futureOccurrence",
@@ -678,10 +454,6 @@
   "tlc/tlc-12524c3da03eff06.json": {
     "divergence": "doneTargetSolo",
     "mismatch": "step 2 ShiftSolo t2: expected a refusal (not_pending) but Swift applied the step"
-  },
-  "tlc/tlc-1364fed40913ef3b.json": {
-    "divergence": "customTargetChain",
-    "mismatch": "step 1 ShiftChain t4: Swift refused (This Todo is not part of an active guide chain.) but the trace expects ok"
   },
   "tlc/tlc-13e41fbe53e66896.json": {
     "divergence": "pinnedChain",

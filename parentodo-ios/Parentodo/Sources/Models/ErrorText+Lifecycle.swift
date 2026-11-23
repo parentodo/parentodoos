@@ -156,6 +156,14 @@ extension ErrorText {
             table: "ScheduleEdit"
         )
     }
+
+    static var shiftTargetNotPending: String {
+        String(
+            localized: "schedule.shift.error.target_not_pending",
+            defaultValue: "Only a Todo that is still to do can be moved. Nothing was moved.",
+            table: "ScheduleEdit"
+        )
+    }
 }
 
 // MARK: - Lifecycle API

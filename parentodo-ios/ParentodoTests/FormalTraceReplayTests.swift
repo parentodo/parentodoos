@@ -13,23 +13,15 @@ struct FormalTraceReplayTests {
     /// its own case, named FINDING. SR-006 (Q-03, today_out_of_range) has no case: it is a server check no iOS change
     /// can make, so the replay skips that step (see serverOnlyRefusal).
     enum Divergence: String, Decodable {
-        case doneTargetChain
         case doneTargetSolo
-        case customTargetChain
         case pinnedChain
         case futureOccurrence
 
         var summary: String {
             switch self {
-            case .doneTargetChain:
-                return "SR-045 chain shift with a done target: the model refuses (not_pending); "
-                    + "iOS moves the successors"
             case .doneTargetSolo:
                 return "SR-045 solo shift with a done target: the model refuses (not_pending), as the server does; "
                     + "iOS moves the done Todo"
-            case .customTargetChain:
-                return "SR-067 chain shift with a Custom target: the model moves that one Todo as a "
-                    + "pinned solo move; iOS refuses (not in a Guide chain) and moves nothing"
             case .pinnedChain:
                 return "SR-065 (Q-05) a pinned chain request is refused (invalid_chain_intent); iOS applies it"
             case .futureOccurrence:
