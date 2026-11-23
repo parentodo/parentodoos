@@ -184,8 +184,17 @@ test("--gate reports a TLC that did not finish as BLOCKED with the log tail, nev
   const r = checkModel(root, env(root, { STUB_STATUS: "1", STUB_SAY: "## Invariant violated\nShortest counterexample trace", STUB_LOG: say, STUB_REPORT: "- Passes: core FAIL, selection FAIL\n## Invariant violated\n" }), path.join(root, "o"));
   assert.match(r.problems[0], /^core\/tlc\.log:\nError: Could not find or load main class tlc2\.TLC/, "the tail of each TLC log, not check.sh's report");
   assert.doesNotMatch(r.problems[0], /counterexample|Invariant violated/);
+});
+
+// A real SANY parse error puts its line and column 20 lines above the end of the log, past a plain tail.
+test("--gate shows a TLC parse error from its first error line, so the line and column the Fix names are in view", () => {
+  const root = fixture();
+  const log = ["TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)", "Parsing file /x/FuzzyDateScheduler.tla", "***Parse Error***", 'Was expecting "Identifier"', 'Encountered "@@" at line 97, column 11 and token "VARIABLES"', ...Array(20).fill("filler"), "Error: Parsing or semantic analysis failed."].join("\n");
+  const r = checkModel(root, env(root, { STUB_STATUS: "1", STUB_LOG: log, STUB_REPORT: "- Passes: core FAIL, selection FAIL\n" }), path.join(root, "o"));
+  assert.match(r.problems[0], /^core\/tlc\.log:\n\*\*\*Parse Error\*\*\*\nWas expecting "Identifier"\nEncountered "@@" at line 97, column 11/);
+  assert.match(r.problems[1], /^FORMAL_MODEL: BLOCKED/);
   assert.match(r.problems[1], /^FORMAL_MODEL: BLOCKED, core FAIL, selection FAIL/);
-  assert.match(r.problems[2], /^FORMAL_MODEL: TLC did not finish \(not an invariant violation\).*Fix: read the log tail above\. The jar is the pinned one \(checked before TLC ran\)/);
+  assert.match(r.problems[2], /^FORMAL_MODEL: TLC did not finish \(not an invariant violation\).*Fix: read the log lines above\. The jar is the pinned one \(checked before TLC ran\)/);
   assert.match(r.problems[2], /"Could not find or load main class tlc2\.TLC" or another JVM error means a broken Java: run make setup FULL_GATE=1, which checks the Java that check\.sh uses \(JAVA if set, else java on PATH\)/, "a JVM error points at Java");
   assert.match(r.problems[2], /A parse or evaluation error names a file and line: fix that line in the model\. If you did not change the model, restore it with git checkout dev\/build -- /);
   assert.doesNotMatch(r.problems[2], /"\$JAVA" -version/, "JAVA is often unset, so that command would not run");
