@@ -107,10 +107,26 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         try await todo(familyId, id: "guide-pinned", status: .archived, overrides: guideFields.merging([
             "shift_intent": ["kind": "pinned", "start": "2026-03-10", "end": "2026-03-23", "precision": "period"]
         ]) { _, pinned in pinned })
+        // A school-entry Todo reads its anchor from the subscription document inside the transaction.
+        try await support.patch("guideSubscriptions", "sub-restore", [
+            "guide_id": "guide-restore", "subject_kind": SubjectKind.member.rawValue,
+            "subject_member_id": "child-restore",
+            "anchor_ref": ["owner_member_id": "child-restore", "kind": AnchorKind.schoolEntryDate.rawValue],
+            "anchor": ["kind": AnchorKind.schoolEntryDate.rawValue, "date": "2027-03-01"],
+            "guide_version": 1, "updated_at": Timestamp(date: Date(timeIntervalSince1970: 1_700_000_000))
+        ])
+        try await todo(familyId, id: "guide-school", status: .archived, overrides: guideFields.merging([
+            "subscription_id": "sub-restore",
+            "anchor_ref": ["owner_member_id": "child-restore", "kind": AnchorKind.schoolEntryDate.rawValue],
+            "schedule_rule": ["calendar": "gregorian", "distance": ["year": 1], "windowDuration": "early"],
+            "precision": Precision.monthPortion.rawValue,
+            "window_start": "2027-03-01", "window_end": "2027-03-10"
+        ]) { _, school in school })
         let repo = makeRepository(RecordingClientLifecycleAPI(), uid: fixture.uid)
 
         try await repo.restoreTodo(familyId: familyId, todoId: "guide-plain", actorMemberId: fixture.parentMemberId)
         try await repo.restoreTodo(familyId: familyId, todoId: "guide-pinned", actorMemberId: fixture.parentMemberId)
+        try await repo.restoreTodo(familyId: familyId, todoId: "guide-school", actorMemberId: fixture.parentMemberId)
 
         let plain = try await todoData(familyId, "guide-plain")
         #expect(plain["status"] as? String == "pending")
@@ -120,6 +136,9 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         #expect(pinned["status"] as? String == "pending")
         #expect(pinned["window_start"] as? String == "2026-03-10")
         #expect(pinned["window_end"] as? String == "2026-03-23")
+        let school = try await todoData(familyId, "guide-school")
+        #expect(school["window_start"] as? String == "2028-03-01")
+        #expect(school["window_end"] as? String == "2028-03-10")
     }
 
     @Test("an invalid queued state transition is rejected and leaves the Todo unchanged")
