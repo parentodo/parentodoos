@@ -1,9 +1,10 @@
 --------------------------- MODULE GuideGeneration ---------------------------
 \* M-GUIDE pass L: the lifecycle of Guide schedule generation (design-mguide-v2.md section 4).
-\* SKELETON (plan step 9): state and actions with the six fix flags and the four cfgs. NO INVARIANTS YET (step 11).
-\* It exists to measure the state space (distinct, generated, seconds, edges) before any invariant is written.
+\* Plan steps 9-12: state and actions with the six fix flags (step 9), the oracle Table (step 10), the invariants
+\* G2-G18 (step 11) and the findings F3-F10 that codetoday.cfg must show (step 12).
 \*
-\* Windows come only from GuideTable.tla (a literal table). No action computes a date.
+\* Windows come only from GuideTable.tla, generated from the calendar oracle by gen-guide-table.py. No action or
+\* invariant computes a date. A lookup outside the table fails loudly (Win).
 \* Round 2 (2026-11-23): finalize writes only window, rule and version (lifecycle.js:155-163); resume re-plans as the
 \* code does (guide-upgrade-apply.js:98-141, :190-219, :324-346); drain stamps the subscription version; Tap plans
 \* from the app bundle (v1 or v2 in the upgrade family); the create trigger reads the create snapshot.
@@ -17,7 +18,7 @@
 \*
 \* Scenarios: one family per cfg (create, resub, upgrade); codetoday.cfg takes all three families with every flag
 \* FALSE, so it is each decided cfg run against the code. Days count from 2031-01-01 (GuideTable.tla).
-EXTENDS Naturals, Integers, FiniteSets, TLC, GuideTable
+EXTENDS Naturals, Integers, FiniteSets, TLC, GuideTable, AnchorShared
 
 CONSTANTS Scenarios,
           Q11Filter, ResubRefuse, UpgradeSkipsEnded, FinalizerRereads, InactiveSkip, ReanchorOnCreate,
@@ -31,13 +32,49 @@ RuleOf(v, i) ==
              ELSE CASE i = "i1" -> "RA2" [] i = "i3" -> "RC" [] OTHER -> "RD"
 
 Zero == <<0, 0>>
-InTable(a, r, o) == <<a, r, o[1], o[2]>> \in DOMAIN Table
-Win(a, r, o) == Table[<<a, r, o[1], o[2]>>]
+\* A lookup outside the generated rows stops TLC (no silent guard): gen-guide-table.py covers every offset the cfgs
+\* reach, and a larger step bound makes its --check fail until the table is generated again.
+Win(a, r, o) ==
+    IF <<a, r, o[1], o[2]>> \in DOMAIN Table THEN Table[<<a, r, o[1], o[2]>>]
+    ELSE Assert(FALSE, <<"GuideTable has no row", a, r, o>>)
 TableEnd(a, v, i) == Win(a, RuleOf(v, i), Zero)[2]
 TableStart(a, v, i) == Win(a, RuleOf(v, i), Zero)[1]
 \* The Guide bundle a Tap plans from: the app's bundled JSON (KoreanTemplates.swift:202, guideCreatePayload
 \* TodoRepositoryGuides.swift:211). In the upgrade family an old build (v1) and an updated build (v2) both exist.
 TapBundles(f) == IF f = "upgrade" THEN {1, 2} ELSE {1}
+
+\* Step 10: the rows this model shares with M-ANCHOR (AnchorShared.tla, generated from M-ANCHOR's own anchor and
+\* rule definitions) are the rows of this Table. Checked at parse time in every cfg.
+ASSUME SharedWithAnchor ==
+    \A k \in DOMAIN AnchorSharedRows :
+        LET p == SharedPairs[<<k[1], k[2]>>]
+        IN  /\ <<p[1], p[2], k[3], k[4]>> \in DOMAIN Table
+            /\ Table[<<p[1], p[2], k[3], k[4]>>] = AnchorSharedRows[k]
+
+\* Step 10: rows worked by hand from the rule text (2031 is not a leap year; day 0 = 2031-01-01, 03-01 = 59,
+\* 04-01 = 90, 05-01 = 120, 2032-03-01 = 425). The generated Table must agree.
+ASSUME TableGoldens ==
+    \* B RA: 01-20 + 1 month = 02-20; February has no 31st, so the start is 03-01; end 03-01 + 1 month - 1 day.
+    /\ Table[<<"B", "RA", 0, 0>>] = <<59, 89>>
+    \* B RA + 1 month: 04-01 .. 04-30 (the duration is measured again from the moved start, G36).
+    /\ Table[<<"B", "RA", 1, 0>>] = <<90, 119>>
+    \* B RA + 1 day: 03-02 .. 04-01.
+    /\ Table[<<"B", "RA", 0, 1>>] = <<60, 90>>
+    \* B RB: 01-20 + 2 months = 03-20, late = 03-21 .. 03-31; + 1 month = April late 04-21 .. 04-30 (SR-043).
+    /\ Table[<<"B", "RB", 0, 0>>] = <<79, 89>>
+    /\ Table[<<"B", "RB", 1, 0>>] = <<110, 119>>
+    \* B RB + 1 day: both ends move one day (SR-043): 03-22 .. 04-01.
+    /\ Table[<<"B", "RB", 0, 1>>] = <<80, 90>>
+    \* B RC: 01-20 + 14 days = 02-03, 10 days inclusive = 02-03 .. 02-12.
+    /\ Table[<<"B", "RC", 0, 0>>] = <<33, 42>>
+    \* B RA2: 03-01 .. 03-07; B RD: 01-23 .. 01-24.
+    /\ Table[<<"B", "RA2", 0, 0>>] = <<59, 65>>
+    /\ Table[<<"B", "RD", 0, 0>>] = <<22, 23>>
+    \* S0 RA: 03-01 + 1 month = 04-01; April has no 31st, so 05-01 .. 05-31. S0 RD: 03-04 .. 03-05.
+    /\ Table[<<"S0", "RA", 0, 0>>] = <<120, 150>>
+    /\ Table[<<"S0", "RD", 0, 0>>] = <<62, 63>>
+    \* S1 RC: 2032-03-01 + 14 days = 03-15 .. 03-24 (2032 is a leap year: 2032-03-15 = day 439).
+    /\ Table[<<"S1", "RC", 0, 0>>] = <<439, 448>>
 
 \* ---------------------------------------------------------------- scenarios
 \* anchor: the anchor of the Guide (B birth, S0 school); today: the start day; client: the client that taps.
@@ -91,7 +128,11 @@ VARIABLES scen,     \* the scenario (constant after Init)
 
 vars == <<scen, sub, todo, op, cache, staged, today, alerts, shown, pre, last, steps>>
 
-NoOp == [state |-> "none", anchor |-> "none", client |-> "none", bundle |-> 0, tapToday |-> 0, code |-> "none"]
+\* seen (ghost): the device's cache at the tap (subscription and Todo ids), so G7 can tell a drain on the tap's
+\* inputs from a later one. The code sends none of it.
+NoSeen == [sub |-> [state |-> "none", anchor |-> "none"], ids |-> {}]
+NoOp == [state |-> "none", anchor |-> "none", client |-> "none", bundle |-> 0, tapToday |-> 0, code |-> "none",
+         seen |-> NoSeen]
 NoIntent == [k |-> "none", m |-> 0, d |-> 0, ps |-> 0, pe |-> 0]
 NoSub == [state |-> "none", anchor |-> "none", version |-> 0, gen |-> "none"]
 Family == ScenDef[scen].family
@@ -122,12 +163,15 @@ NewTodo(a, r, v, by, hidden, ch) ==
         status |-> "pending", prev |-> "none", intent |-> NoIntent, rule |-> r, ver |-> v, hidden |-> hidden,
         ch |-> ch, pg |-> hidden, by |-> by, trig |-> TRUE, rev |-> 1, crev |-> 1]
 
-Step(rec) ==
+\* fin (ghost): the Todos as the finalizer found them, which is the state before the step except in UpgradeRacing,
+\* where the user write lands between the call's read and the finalizer page (G5b, G9 read it).
+StepFin(rec, fin) ==
     /\ pre' = [sub |-> sub, todo |-> todo, op |-> op, cache |-> cache, staged |-> staged, today |-> today,
-               alerts |-> alerts]
-    /\ last' = rec
+               alerts |-> alerts, shown |-> shown]
+    /\ last' = ("fin" :> fin) @@ rec
     /\ steps' = steps + 1
     /\ scen' = scen
+Step(rec) == StepFin(rec, todo)
 
 Rec(act, dev, item, kind, anchor, outcome) ==
     [act |-> act, dev |-> dev, item |-> item, kind |-> kind, anchor |-> anchor, outcome |-> outcome]
@@ -146,7 +190,6 @@ UserEnabled(i, t, k) ==
                 LET o == Offset(t)
                     o2 == IF k = "shift1d" THEN <<o[1], o[2] + 1>> ELSE <<o[1] + 1, o[2]>>
                 IN /\ t.status = "pending" /\ t.intent.k # "pin" /\ sub.anchor # "none"
-                   /\ InTable(sub.anchor, t.rule, o2)
          [] k = "pin1d"    -> t.status = "pending"
 
 UserApply(i, t, k) ==
@@ -250,7 +293,7 @@ Tap(d, a, b) ==
                /\ UNCHANGED <<sub, todo, op, cache, staged, today, shown>>
                /\ Step(Rec("Tap", d, IF b = 1 THEN "v1" ELSE "v2", c, a, "anchor_mismatch"))
           ELSE /\ op' = [op EXCEPT ![d] = [anchor |-> a, client |-> c, bundle |-> b, tapToday |-> today,
-                                            state |-> "queued", code |-> "none"]]
+                                            state |-> "queued", code |-> "none", seen |-> cache[d]]]
                \* Code today: the count is every bundle item whose start is not before today
                \* (GuideDetailView.swift:85-97 futureItemCount, saved at :210); existing Todos are not excluded.
                /\ shown' = [shown EXCEPT ![d] =
@@ -308,7 +351,6 @@ CreateTrigger(i) ==
            r == t.rule
            t1 == IF t.by = "legacy" /\ t.rev = t.crev /\ r \notin PortionRules THEN [t EXCEPT !.e = @ - 1] ELSE t
            re == ReanchorOnCreate /\ t1.status = "pending" /\ t1.intent.k # "pin" /\ sub.anchor # "none"
-                 /\ InTable(sub.anchor, r, Offset(t1))
            w == IF re THEN Win(sub.anchor, r, Offset(t1)) ELSE <<t1.s, t1.e>>
            t2 == [t1 EXCEPT !.s = w[1], !.e = w[2], !.trig = FALSE]
        IN IF t.ch
@@ -394,10 +436,10 @@ UpgradeRacing(i, k) ==
     /\ UserEnabled(i, todo[i], k)
     /\ LET p == PlanOf(todo)
            mid == [todo EXCEPT ![i] = UserApply(i, todo[i], k)]
-       IN todo' = Finalize(p, mid, TRUE)
+       IN /\ todo' = Finalize(p, mid, TRUE)
+          /\ StepFin(Rec("UpgradeRacing", "-", i, k, "-", "ok"), mid)
     /\ sub' = [sub EXCEPT !.version = 2, !.gen = "none"]
     /\ UNCHANGED <<op, cache, staged, today, alerts, shown>>
-    /\ Step(Rec("UpgradeRacing", "-", i, k, "-", "ok"))
 
 DayPasses ==
     /\ Can("DayPasses")
@@ -430,8 +472,8 @@ Init ==
     /\ alerts = [d \in Devices |-> {}]
     /\ shown = [d \in Devices |-> {}]
     /\ pre = [sub |-> sub, todo |-> todo, op |-> op, cache |-> cache, staged |-> staged, today |-> today,
-              alerts |-> alerts]
-    /\ last = Rec("Init", "-", "-", "-", "-", "ok")
+              alerts |-> alerts, shown |-> shown]
+    /\ last = ("fin" :> todo) @@ Rec("Init", "-", "-", "-", "-", "ok")
     /\ steps = 0
 
 Next ==
@@ -445,6 +487,187 @@ Next ==
     \/ DayPasses
 
 Spec == Init /\ [][Next]_vars
+
+\* ---------------------------------------------------------------- invariants (plan step 11, design section 5)
+\* Each invariant reads only the state, the ghosts pre, last (with last.fin) and op.seen, the Guide content
+\* (ItemsOf, RuleOf) and the Table. None calls an action helper (PlanEntry, Finalize, ResumeCode, Stage, NewTodo,
+\* UserApply). Step invariants compare the state with pre; on the initial state pre is the state itself.
+Act == last.act
+Dev == last.dev
+Exists(t) == t # NoTodo
+Shown(t) == Exists(t) /\ ~t.hidden
+TblEnd(a, r) == Win(a, r, Zero)[2]
+OffsetOf(t) == IF t.intent.k = "rel" THEN <<t.intent.m, t.intent.d>> ELSE Zero
+Unpinned(t) == t.intent.k # "pin"
+WindowOf(t) == <<t.s, t.e>>
+Created(i) == ~Exists(pre.todo[i]) /\ Exists(todo[i])
+FinalizeStep == Act \in {"UpgradeCall", "UpgradeRacing", "UpgradeResume"} /\ last.outcome = "ok"
+\* An upgrade step's add: a v2 item that had no document, or only a staged hidden one, is now a visible Todo.
+UpgradeAdded(i) == (~Exists(last.fin[i]) \/ last.fin[i].hidden) /\ Shown(todo[i])
+Written(i) == todo[i] # last.fin[i]
+
+\* G2 WindowWellFormed (SR-011): every window has start <= end.
+WindowWellFormed == \A i \in Items : Exists(todo[i]) => todo[i].s <= todo[i].e
+
+\* G5 GridAtQuiescence (GR-01, GR-02, GR-06a, GR-08): with no op queued, no create event pending, no stage and no
+\* generation marker, every pending unpinned Todo with a known anchor is on Table(anchor, its rule, its offset),
+\* for intent none and relative alike.
+Quiescent ==
+    /\ \A d \in Devices : op[d].state # "queued"
+    /\ \A i \in Items : ~todo[i].trig
+    /\ ~staged.on
+    /\ sub.gen = "none"
+GridAtQuiescence ==
+    Quiescent =>
+        \A i \in Items :
+            (Shown(todo[i]) /\ todo[i].status = "pending" /\ Unpinned(todo[i]) /\ sub.anchor # "none")
+                => WindowOf(todo[i]) = Win(sub.anchor, todo[i].rule, OffsetOf(todo[i]))
+
+\* G5b UpgradeWritesTable (GR-06a, LC-G2): every Todo a finalize step writes as pending and unpinned gets
+\* Table(anchor, its v2 rule, its offset as the finalizer found it), with that v2 rule.
+UpgradeWritesTable ==
+    FinalizeStep =>
+        \A i \in Items :
+            (Written(i) /\ Shown(todo[i]) /\ todo[i].status = "pending" /\ Unpinned(todo[i]) /\ i \in ItemsOf(2))
+                => /\ todo[i].rule = RuleOf(2, i)
+                   /\ WindowOf(todo[i]) =
+                        Win(sub.anchor, RuleOf(2, i), IF Exists(last.fin[i]) THEN OffsetOf(last.fin[i]) ELSE Zero)
+
+\* G6a DrainCreatesExactlyUnended (GR-03, DC-Q11TODAY): a drain creates exactly the absent items of its bundle
+\* whose Table end is today or later (today = the drain's day; an item ending today is created).
+DrainCreatesExactlyUnended ==
+    (Act = "Drain" /\ last.outcome = "ok") =>
+        LET o == pre.op[Dev]
+        IN  {i \in Items : Created(i)} =
+            {i \in ItemsOf(o.bundle) : ~Exists(pre.todo[i]) /\ TblEnd(o.anchor, RuleOf(o.bundle, i)) >= today}
+
+\* G6b UpgradeAddsExactlyUnended (GR-06c, DC-UPGRADE): a finalize step adds exactly the v2 items with no visible
+\* document whose Table end is the step's today or later.
+UpgradeAddsExactlyUnended ==
+    FinalizeStep =>
+        {i \in Items : UpgradeAdded(i)} =
+        {i \in ItemsOf(2) : (~Exists(last.fin[i]) \/ last.fin[i].hidden) /\ TblEnd(sub.anchor, RuleOf(2, i)) >= today}
+
+\* G7 CountMatchesCreated (GR-04, LC-G3): a drain on the tap's inputs (same day, same subscription, same Todo ids)
+\* creates exactly the items the screen counted. Any other drain leaves out of the count only items that ended
+\* before the drain day or already existed.
+CountMatchesCreated ==
+    (Act = "Drain" /\ last.outcome = "ok") =>
+        LET o == pre.op[Dev]
+            made == {i \in Items : Created(i)}
+            same == /\ today = o.tapToday
+                    /\ o.seen.sub = [state |-> pre.sub.state, anchor |-> pre.sub.anchor]
+                    /\ o.seen.ids = {i \in Items : Exists(pre.todo[i])}
+        IN  /\ same => made = pre.shown[Dev]
+            /\ \A i \in pre.shown[Dev] \ made :
+                   TblEnd(o.anchor, RuleOf(o.bundle, i)) < today \/ Exists(pre.todo[i])
+
+\* G8 TriggerWritesEarned (GR-08, GR-09): the create trigger never changes intent or status, never moves a done,
+\* pinned or hidden document, and otherwise writes only the legacy end - 1 (a legacy document unchanged since its
+\* create, component duration) or the Table window of the Todo's current offset.
+TriggerWritesEarned ==
+    Act = "CreateTrigger" =>
+        LET i == last.item
+            t == pre.todo[i]
+            u == todo[i]
+            legacy == t.by = "legacy" /\ t.rev = t.crev /\ t.rule \notin PortionRules
+            earned == {WindowOf(t)}
+                      \cup (IF legacy THEN {<<t.s, t.e - 1>>} ELSE {})
+                      \cup (IF sub.anchor # "none" THEN {Win(sub.anchor, t.rule, OffsetOf(t))} ELSE {})
+        IN  /\ u.intent = t.intent /\ u.status = t.status /\ u.rule = t.rule
+            /\ (t.status # "pending" \/ ~Unpinned(t) \/ t.hidden \/ t.ch) => WindowOf(u) = WindowOf(t)
+            /\ WindowOf(u) \in earned
+
+\* G9 UpgradeSparesTerminalAndPinned (GR-06b): a finalize step leaves window, rule and intent of a Todo that was
+\* done, archived or pinned when the finalizer found it; it archives only a Todo that was pending then, with
+\* previous_status = that status.
+UpgradeSparesTerminalAndPinned ==
+    FinalizeStep =>
+        \A i \in Items :
+            LET f == last.fin[i]  u == todo[i]
+            IN  Shown(f) =>
+                    /\ (f.status \in {"done", "archived"} \/ ~Unpinned(f))
+                          => (Exists(u) /\ WindowOf(u) = WindowOf(f) /\ u.rule = f.rule /\ u.intent = f.intent)
+                    /\ (Exists(u) /\ u.status = "archived" /\ f.status # "archived")
+                          => (f.status = "pending" /\ Unpinned(f) /\ u.prev = f.status)
+
+\* G10 GenerationKeepsIntent (GR-06a, GR-08c): generation steps never change an existing Todo's intent.
+GenerationKeepsIntent ==
+    Act \in {"Drain", "Sync", "CreateTrigger", "UpgradeCall", "UpgradeInterrupted", "UpgradeResume", "UpgradeRacing"} =>
+        \A i \in Items : (Exists(last.fin[i]) /\ Exists(todo[i])) => todo[i].intent = last.fin[i].intent
+
+\* G11 AnchorMismatchRefused (GR-05, LC-G6): a tap against a cached subscription with another anchor, or a drain
+\* against a stored subscription with another anchor, is refused with anchor_mismatch and writes nothing; a
+\* same-anchor tap or drain is never refused for the anchor; no step changes sub.anchor once it is set.
+AnchorMismatchRefused ==
+    /\ (pre.sub.anchor # "none") => sub.anchor = pre.sub.anchor
+    /\ Act = "Tap" =>
+          LET cs == pre.cache[Dev].sub
+          IN  IF cs.state # "none" /\ cs.anchor # last.anchor
+              THEN last.outcome = "anchor_mismatch" /\ op = pre.op
+              ELSE last.outcome # "anchor_mismatch"
+    /\ (Act = "Drain" /\ last.outcome # "not_queued") =>
+          IF pre.sub.state # "none" /\ pre.sub.anchor # pre.op[Dev].anchor
+          THEN last.outcome = "anchor_mismatch" /\ todo = pre.todo /\ sub = pre.sub
+          ELSE last.outcome # "anchor_mismatch"
+
+\* G12 OneTodoPerItem (GR-11): a drain (create, reactivation, re-add) never changes an existing document's window,
+\* rule, intent or status.
+OneTodoPerItem ==
+    Act = "Drain" =>
+        \A i \in Items :
+            Exists(pre.todo[i]) =>
+                /\ Exists(todo[i])
+                /\ WindowOf(todo[i]) = WindowOf(pre.todo[i]) /\ todo[i].rule = pre.todo[i].rule
+                /\ todo[i].intent = pre.todo[i].intent /\ todo[i].status = pre.todo[i].status
+
+\* G14 GhostWritesEarned: shown changes only on a Tap and only for its device; a create event (trig) starts only
+\* with a new document and ends only on CreateTrigger; crev changes only with a new document; fin differs from the
+\* state before the step only in UpgradeRacing and only on its item.
+GhostWritesEarned ==
+    /\ \A d \in Devices : shown[d] # pre.shown[d] => (Act = "Tap" /\ d = Dev)
+    /\ \A i \in Items :
+          /\ (todo[i].trig /\ ~(Exists(pre.todo[i]) /\ pre.todo[i].trig)) => ~Exists(pre.todo[i])
+          /\ (Exists(pre.todo[i]) /\ pre.todo[i].trig /\ Exists(todo[i]) /\ ~todo[i].trig)
+                => (Act = "CreateTrigger" /\ last.item = i)
+          /\ (Exists(pre.todo[i]) /\ Exists(todo[i])) => todo[i].crev = pre.todo[i].crev
+          /\ (last.fin[i] # pre.todo[i]) => (Act = "UpgradeRacing" /\ last.item = i)
+
+\* G16 InactiveNeverStaged (GR-07): while the subscription is not active, no step stages it, marks a Todo with
+\* the upgrade's pending_generation, or creates a hidden staged document.
+InactiveNeverStaged ==
+    pre.sub.state # "active" =>
+        /\ ~(sub.gen = "staged" /\ pre.sub.gen # "staged")
+        /\ \A i \in Items :
+              /\ (Exists(todo[i]) /\ todo[i].pg) => (Exists(pre.todo[i]) /\ pre.todo[i].pg)
+              /\ (Exists(todo[i]) /\ todo[i].hidden) => (Exists(pre.todo[i]) /\ pre.todo[i].hidden)
+
+\* G17 RefusalAlerted (GR-05, GR-10): every refusal shows its code on the device that made the request.
+RefusalAlerted ==
+    last.outcome \in {"anchor_mismatch", "date_out_of_range"} => last.outcome \in alerts[Dev]
+
+\* G18 DrainOnce (GR-12): a drain of an op that is not queued changes nothing; a drain that writes acknowledges
+\* its op in the same step.
+DrainOnce ==
+    Act = "Drain" =>
+        /\ pre.op[Dev].state # "queued" => (sub = pre.sub /\ todo = pre.todo /\ op = pre.op)
+        /\ last.outcome = "ok" => op[Dev].state = "acknowledged"
+
+\* ---------------------------------------------------------------- findings (plan step 12, design section 2)
+\* Each finding is one invariant restricted to the step that shows it, so a violation in codetoday.cfg names the
+\* finding and its trace ends in that step. The decided cfgs hold them (each follows from the full invariant).
+\* F3: a drain with another anchor writes the missing Todos while the subscription keeps its anchor.
+F3 == (Act = "Drain" /\ \E i \in Items : Created(i)) => AnchorMismatchRefused
+\* F4: a user write during one upgrade call is overwritten, or a removal is archived with the plan-time status.
+F4 == Act = "UpgradeRacing" => (UpgradeSparesTerminalAndPinned /\ UpgradeWritesTable)
+\* F4b: a resume after a relative shift puts the staged window back under the new offset.
+F4b == Act = "UpgradeResume" => UpgradeWritesTable
+\* F5: the drain writes ended items (no filter), and the count uses start < today.
+F5 == Act = "Drain" => (DrainCreatesExactlyUnended /\ CountMatchesCreated)
+\* F9: an upgrade adds an item whose window ended.
+F9 == Act \in {"UpgradeCall", "UpgradeRacing", "UpgradeResume"} => UpgradeAddsExactlyUnended
+\* F10: an upgrade of an unsubscribed subscription stages it and its Todos.
+F10 == Act \in {"UpgradeCall", "UpgradeInterrupted", "UpgradeResume"} => InactiveNeverStaged
 
 \* Measurement only: one view per edge (state before, step, state after), without steps and the shown ghost.
 \* Run with -workers 1 (breadth first), so the shallowest copy of each edge is the one kept; distinct views minus
