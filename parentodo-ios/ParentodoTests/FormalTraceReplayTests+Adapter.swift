@@ -25,7 +25,8 @@ final class FormalTraceSwiftAdapter {
 
     private static let guideId = "formal-guide"
     private static let subscriptionId = "formal-sub"
-    private static let childId = "formal-child"
+    /// A Todo without "subject" is for this member, as in the Node replay.
+    private static let childId = "child-1"
 
     let days: FormalTraceDays
     let today: String
@@ -33,10 +34,12 @@ final class FormalTraceSwiftAdapter {
     let store: FamilyDataStore
 
     let subscriptions: [String: FormalTraceSubscription]
+    let subjects: [String: String]
 
     init(trace: FormalTrace) throws {
         days = FormalTraceDays(epoch: trace.epoch)
         subscriptions = trace.subscriptions
+        subjects = trace.subjects
         today = try days.civil(trace.today)
         store = FamilyDataStore(todoRepo: repo, familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
         seedActor(in: store)
@@ -95,14 +98,16 @@ final class FormalTraceSwiftAdapter {
         return .refused(code: nil, message: store.lastError)
     }
 
-    /// A custom Todo has one move (the custom shift); a Guide Todo takes the mode the trace names.
+    /// Each action runs the call it names, as the Node replay does. A ShiftSolo on a custom Todo is the custom
+    /// shift (the sheet's only move for it); a ShiftChain runs the chain path for any Todo, though the sheet
+    /// offers the chain mode only for Guide Todos.
     private func shift(_ live: Todo, delta: Int, mode: ScheduleEditViewModel.ShiftMode) async -> Outcome {
         repo.chainShiftTransactionCalled = false
         store.lastError = nil
         let viewModel = ScheduleEditViewModel(todo: live, store: store, now: fixedNow(today))
         viewModel.sheetStep = .shiftModeSelect
         viewModel.adjustDays(delta)
-        if live.guideId == nil {
+        if live.guideId == nil, mode != .withChain {
             await viewModel.executeCustomShift()
         } else {
             await viewModel.executeShift(mode: mode)
@@ -117,10 +122,10 @@ final class FormalTraceSwiftAdapter {
         return Todo(
             id: todo.id,
             guideId: isGuide ? Self.guideId : nil,
-            subscriptionId: subscriptionId(for: todo, isGuide: isGuide),
+            subscriptionId: try subscriptionId(for: todo, isGuide: isGuide),
             title: todo.id,
-            subjectKindOverride: isGuide ? .member : .family,
-            subjectMemberIdOverride: isGuide ? Self.childId : nil,
+            subjectKindOverride: isGuide || subjects[todo.id] != nil ? .member : .family,
+            subjectMemberIdOverride: isGuide ? subjects[todo.id] ?? Self.childId : subjects[todo.id],
             shiftIntent: try todo.intent.map(shiftIntent) ?? (isGuide ? .unchanged : nil),
             sortOrder: todo.sortOrder,
             windowStart: try days.civil(todo.window.start),
@@ -136,12 +141,17 @@ final class FormalTraceSwiftAdapter {
         )
     }
 
-    /// The trace's "subscription" when present (null: none); absent: Guide Todos share one subscription.
-    private func subscriptionId(for todo: FormalTraceTodo, isGuide: Bool) -> String? {
-        switch subscriptions[todo.id] ?? .unspecified {
-        case .unspecified: return isGuide ? Self.subscriptionId : nil
-        case .none: return nil
-        case .named(let id): return id
+    /// As the Node replay reads it: a Guide Todo is in its named "subscription", else the shared one; a custom
+    /// Todo has none, and a custom Todo that names one is a malformed trace.
+    private func subscriptionId(for todo: FormalTraceTodo, isGuide: Bool) throws -> String? {
+        switch (subscriptions[todo.id] ?? .unspecified, isGuide) {
+        case (.named(let id), true): return id
+        case (_, true): return Self.subscriptionId
+        case (.named(let id), false):
+            throw FormalTraceCatalogError.unreadable(todo.id, NSError(
+                domain: "custom trace todo has subscription \(id)", code: 0
+            ))
+        case (_, false): return nil
         }
     }
 
