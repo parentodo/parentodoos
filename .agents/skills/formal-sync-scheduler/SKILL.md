@@ -1,0 +1,96 @@
+---
+name: formal-sync-scheduler
+description: "Model-check Todo sync between devices and the server (M-SYNC) with TLA+: the drain and the direct send path, op docs, acks, receipts, the two listeners, lost replies, ack faults and a day change. Codetoday cfgs must show today's defects (D2, D3, D4, D6, F2-F6, Q-G); decided cfgs (every FIX switch) must pass every invariant exhaustively, and every invariant has a mutant that breaks it."
+---
+
+# Formal Sync Scheduler Verification
+
+Use this skill when a change touches Todo sync: the op queue and its drain (\`TodoMutationQueueRepository.swift\`, \`TodoOperationDrainState.swift\`), the ack and fail transactions (\`TodoRepositoryOperationTransactions.swift\`, \`TodoMutationOperationFailure.swift\`), the direct send path (\`TodoRepositoryLifecycle.swift\`), the store's lineage and listeners (\`FamilyDataStoreMutationOwnership.swift\`, \`FamilyDataStore+Listeners.swift\`, \`FamilyDataStoreScheduleShift.swift\`), or the chain shift server (\`functions/src/chain-shift.js\`, \`functions/src/lifecycle-shift.js\`). \`coverage.txt\` lists the files.
+
+The design is lane design-msync-v2 (2026-11-23), kept outside the repo. The model is hand-written. No replay checks it against the code yet (design plan steps 8 and 10), so a pass shows that the rules agree with each other, not that the code follows them.
+
+## Commands
+
+\`\`\`bash
+.agents/skills/formal-sync-scheduler/check.sh [--long] [out-dir]   # every decided, liveness and codetoday run; exit 0 all passed
+.agents/skills/formal-sync-scheduler/mutations.sh [out-dir]        # every mutant caught by its invariant; exit 0
+\`\`\`
+
+Exit 2 means the toolchain is missing: Java, or \`tla2tools.jar\` with sha256 \`936a2620...e88\` (TLC 2.19, set \`TLA2TOOLS\` to use another path). Both scripts use \`-workers 4 -Xmx6g\` (\`TLC_WORKERS\`, \`TLC_XMX\` override). Measured on the 8-core 16 GB Mac (Java 21), 2026-11-23: \`check.sh\` 32 runs in 431 s, \`mutations.sh\` 15 mutants in 52 s. Other sessions' TLC runs shared the machine at times, so the times are upper bounds.
+
+## FIX switches
+
+\`FIX = {}\` is the code today (codetoday). The decided cfgs set \`FIX\` to all of \`FixNames\`:
+
+| Switch | Rule | In the model |
+|---|---|---|
+| QA | SY-02, SY-03 | A shift with a receipt returns the stored result and evaluates nothing; every terminal outcome writes the receipt. The status transaction reads its op doc first: terminal returns that state, queued evaluates and acks in the same transaction. |
+| LC2 | SY-03 | A missing op doc is retryable in the status, ack and fail transactions. |
+| QC | SY-05 | A chain scope mismatch is \`scope_changed\`, shown as "changed elsewhere". |
+| QD | SY-01 | Every send goes through the drain. The store waits for its op's result from the drain. |
+| QE | SY-06 | No legacy full-scope acceptance. |
+| QF | SY-07 | A retryable outcome keeps the optimistic rows and the lineage, with no alert. |
+| QG | SY-08 | A chain shift adds \`missed_shift_days\` to the done Todos after the target. The reactivation trigger applies it when the Todo is pending again. |
+| QH | SY-09 | The store and the ops listener share one seen ledger, which survives a restart. |
+| Q09 | SY-10 | A refusal by the past floor is \`past_window\`, shown as "not moved, schedule in the past". |
+| LC5 | SY-11 | An inactive parent's refusal is permission-denied (terminal). |
+
+Not modelled: QB (SY-04, the \`status_changed_at\` token), LC6 (queued status ops shown on screen), and the base-op half of QF (LC-S4). Every script here has one status writer and one shift, so none of them can reach these rules.
+
+The decided protocol needed six choices that the design leaves open. Each is a lead call to review:
+
+1. **QD waiter.** When the drain confirms or rejects op i, it resolves the store's waiter for i. A drain stop resolves every waiter of the device as QueuedForRetry.
+2. **QF and the listener.** When the ops listener sees a rejected op of its own device, it rolls back the lineage that QF kept (\`FailAll\`). SY-07 does not say this. Without it, the kept optimistic row stays on screen after a rejection, and mutant 6 shows I9 failing.
+3. **QH.** The store records its alert in the ledger. It does not alert an op the listener already alerted, and the listener does not alert an op the store already did. This is SY-09's "a live alert records too".
+4. **QA for status ops.** On an acknowledged doc the transaction returns ok without applying anything. On a rejected doc it returns the refusal and writes nothing.
+5. **QG.** Writing \`missed_shift_days\` gives the Todo a new revision.
+6. **Ghost.** A QueuedForRetry under QF counts as the report "ok" (no error shown) only when nothing has been reported for the op yet.
+
+## Split cfgs
+
+The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert t2; t1..t3; loss, ack fault, day) has more than 49.2M distinct states in codetoday. Plan step 1 measured that, and the codetoday space was still growing. Each split keeps only the devices, script steps and Todos its target needs, and it is checked exhaustively. All splits use Todos t1 and t2. t1 starts yesterday, so a +1 shift lands on today and is refused after a day passes.
+
+| Scenario | Script | Faults (decided and codetoday) | Decided: distinct, s | Codetoday must fail (expected.txt) |
+|---|---|---|---|---|
+| ShiftOnly | d1: chain t1 +1 | offline 1, loss 1, ack 1, day 1 | 5,535, 3 | N3, N7, I12, I16, I17, N2 |
+| ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 15,734, 4 | I1, I6, N3, N7, N2 |
+| ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 601,704, 53 | N3, I12 |
+| MissedShift | t2 starts done; d1: chain t1 +1; d2: revert t2 | ack 1 | 565,959, 27 | N3, I12, I15 |
+| ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 2,138,545, 172 | - |
+| MissedShiftFaults (decided only, \`--long\`) | as MissedShift | loss 1, ack 1, day 1 | 4,233,329, 732 | - |
+
+The liveness pass (N1 \`QueueDrains\` under \`LiveSpec\`, weak fairness on each device step) runs on ShiftOnly (43 s) and ToggleOnly (7 s) and holds. On ScopeChange it reached 31,821 distinct states in 15 minutes, so the two-device liveness pass is outside the budget and is not run.
+
+Each codetoday run stops at the first violation. \`check.sh\` runs each expected invariant alone, because BFS stops at the shallowest violation and would hide the deeper ones. It then runs the cfg's other invariants together and requires them to hold. Each decided cfg also gets a probe run, which must reach a quiet state after the whole script with an op applied; otherwise the quiescence invariants could hold because no run ever gets there.
+
+### What only the full TwoParents run adds
+
+\`TwoParents.cfg\` (codetoday, the plan step 1 gate) and \`TwoParents-decided.cfg\` are in no gate. The codetoday run stops on I12 at 432 distinct states (depth 6, 4 s). The decided run was stopped after 20 minutes: 12,410,439 distinct states, depth 25, 3.8M states on the queue, and no violation found. The splits do not check:
+
+- d1's chain interleaved with both of d2's toggles. Each split has at most one d2 op next to d1, and ToggleOnly has no d1.
+- A third Todo, so no chain suffix has a done Todo in its middle.
+- An op that is refused and later becomes acceptable. One mutant survives every split: receipts written for successes only (LC-S1 dropped). In TwoParents, d1's chain is refused while t2 is done and is acceptable after d2's revert, which is the path that would catch it.
+- Offline on a two-device script, and all three faults on MissedShift in the gate (only \`--long\` runs MissedShiftFaults).
+
+The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE: here the legacy branch cannot change a result, because t1 is first), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I14 are not written either.
+
+## Invariants
+
+Each decided cfg checks all of these:
+
+- **I1 ApplyAtMostOnce**, **I6 AcknowledgedImpliesApplied**, **N6 AppliedScopeEqualsRequested**.
+- **N3 ReportedOutcomeMatchesServer** (at quiescence). Each user action has a report, at most one of them a failure, and the last report is the truth: "ok" if and only if the op was applied once with the scope the user saw, a failure if and only if it was not applied. \`told\` is a sequence, so a duplicate report counts.
+- **N7 ClientBeliefMatchesOpState** (at quiescence).
+- **I8 FifoPerDevice**: an op about to be sent has no older op of the same device that is still queued and undecided: never sent, or sent with no outcome counted (head of line).
+- **I9 QuiescentConvergence**, **I12 RefusalReportedByCause**, **I15 RevertTakesMissedShift** (at quiescence; quiet includes "the reactivation trigger has run").
+- **I16 RejectionShownOnce**: at most one alert per op, and at quiescence a rejected op has been alerted at least once. The launch half needs a restart, which no cfg has.
+- **I17 NoDoubleSendInFlight**: an op is not in flight (about to be sent, or awaiting its ack) on both the direct path and the drain.
+- Properties: **I5 OpStateMonotoneStep** and **N2 NoApplyAfterFailureReport**.
+
+\`mutations.txt\` holds 15 mutants, at least one for each of these, run on the decided cfg it names. \`mutations.sh\` fails if a decided invariant or property has no mutant. Liveness (N1) has no mutant.
+
+## Model notes
+
+- \`DrainPick\` follows \`drainOperations\`: it loads the queued ops once per pass of the repeat loop and sends each listed op in id order, even one whose state changed after the load. That path is a codetoday N7 failure in ToggleOnly.
+- One window per Todo is its start day; one revision label per server write; one global today.
+- The model changes nothing in the code. Q-S1 and Q-S2 (design section 15) take their defaults.
