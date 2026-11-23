@@ -110,7 +110,8 @@ extension TodoRepository {
             familyId: familyId,
             actorUID: actorUID,
             actorMemberId: actorMemberId,
-            payload: guidePayload
+            payload: guidePayload,
+            createdAt: clock()
         )
         guard operation.isValidForPersistence else {
             throw TodoRepositoryMutationError.invalidPayload

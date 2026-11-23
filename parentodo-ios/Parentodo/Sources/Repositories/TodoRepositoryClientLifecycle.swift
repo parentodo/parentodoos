@@ -28,6 +28,11 @@ extension TodoRepository {
         return try await runClientLifecycleMutation(request, familyId: familyId, operationId: operation.id)
     }
 
+    /// The default of `clock`: the device clock, read once per call.
+    nonisolated static func deviceNow() -> Date {
+        Date()
+    }
+
     nonisolated static func clientLifecycleRequest(
         _ operation: TodoMutationOperation
     ) -> TodoClientLifecycleRequest? {
@@ -68,7 +73,7 @@ extension TodoRepository {
     ) async throws -> TodoMutationResult {
         let todoRef = TodoSyncDocumentPath.family(familyId)
             .collection("todos").document(request.todoId)
-        let now = Date()
+        let now = clock()
         do {
             try await syncStorage.runTransaction(
                 Self.makeClientLifecycleTransactionBlock(

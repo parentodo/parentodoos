@@ -28,6 +28,8 @@ final class TodoRepository: TodoRepositoryProtocol {
     var operationDrainRetryWait: @MainActor @Sendable (Duration) async throws -> Void = { delay in
         try await Task.sleep(for: delay)
     }
+    /// Now for the sync path: an op's createdAt and the client transaction stamps. A test pins it.
+    var clock: @MainActor @Sendable () -> Date = TodoRepository.deviceNow
     /// Starts the drain that a write schedules. Nil starts it in a new Task; a test sets it to decide when it runs.
     var drainLauncher: (@MainActor @Sendable (_ familyId: String) -> Void)?
 
@@ -80,7 +82,8 @@ private struct TodoStatusToggleRequest {
 
     func operation(
         expectedUpdatedAt: Date,
-        actorUID: String
+        actorUID: String,
+        createdAt: Date
     ) -> TodoMutationOperation {
         TodoMutationOperation(
             familyId: familyID,
@@ -96,7 +99,8 @@ private struct TodoStatusToggleRequest {
                 )
             ),
             expectedUpdatedAt: expectedUpdatedAt,
-            actorUID: actorUID
+            actorUID: actorUID,
+            createdAt: createdAt
         )
     }
 }
@@ -145,7 +149,7 @@ extension TodoRepository {
             familyId: request.familyID,
             todoId: request.todoID
         )
-        try enqueue(request.operation(expectedUpdatedAt: expectedUpdatedAt, actorUID: actorUID))
+        try enqueue(request.operation(expectedUpdatedAt: expectedUpdatedAt, actorUID: actorUID, createdAt: clock()))
         scheduleDrain(familyId: request.familyID)
     }
 

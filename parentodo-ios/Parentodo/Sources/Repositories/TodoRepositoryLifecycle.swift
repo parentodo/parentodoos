@@ -122,7 +122,8 @@ extension TodoRepository {
                     actorMemberId: actorMemberId,
                     expectedUpdatedAt: expectedUpdatedAt
                 )
-            )
+            ),
+            createdAt: clock()
         )
         _ = try await enqueueAndReplay(operation)
     }

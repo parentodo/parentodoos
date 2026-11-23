@@ -36,7 +36,8 @@ extension TodoRepository {
                     today: request.today,
                     firstWeekday: request.firstWeekday
                 )
-            )
+            ),
+            createdAt: clock()
         )
         try enqueue(operation)
         scheduleDrain(familyId: familyId)

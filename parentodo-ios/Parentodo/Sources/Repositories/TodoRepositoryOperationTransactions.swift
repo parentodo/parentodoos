@@ -10,7 +10,7 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.invalidPayload
         }
         let familyRef = db.collection("family").document(familyId)
-        let now = Date()
+        let now = clock()
         let window: CustomTodoResolvedWindow
         if let receiptWindow = try await customTodoReceiptWindow(
             operation: operation,
@@ -23,7 +23,7 @@ extension TodoRepository {
             window = try await resolvedCustomTodoWindow(operation: operation, payload: payload, now: now)
         }
         try await writeCustomTodos(operation: operation, familyId: familyId, window: window)
-        let finishedAt = Date()
+        let finishedAt = clock()
         return TodoMutationResult(updatedAt: finishedAt, activityId: nil, acknowledgedAt: finishedAt)
     }
 
