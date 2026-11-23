@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# M-GUIDE pass L (GuideGeneration.tla), plan step 9 skeleton: runs TLC on each cfg and prints its size.
-#   .agents/skills/formal-guide-generation/check.sh [--edges] [out-dir]
-# No invariants exist yet, so a run passes when TLC explores the whole space without an error.
+# M-GUIDE pass L (GuideGeneration.tla): runs TLC on each cfg and records the result, the violated check, distinct
+# and generated states, depth and seconds.
+#   .agents/skills/formal-guide-generation/check.sh [--edges] [out-dir] [cfg ...]
+# Default cfgs: create, resub, upgrade (the decided rules, each must PASS) and codetoday (the code as it is, which
+# must be VIOLATED: its result is XFAIL, and a clean pass fails this script so the cfg gets flipped to a must-pass
+# when the last fix lands). findings.sh shows each finding of codetoday.cfg as its own counterexample.
 # --edges also counts edges: a second run per cfg with VIEW EdgeView and one worker (breadth first), so each edge is
-# kept once; edges = distinct views minus initial states.
-# Exit codes: 0 every cfg explored, 1 a TLC error, 2 toolchain missing or not the pinned jar.
+# kept once; edges = distinct views minus initial states. Only for cfgs that pass.
+# TLC_WORKERS sets the worker count (default 4, at most 8). CALENDAR_ORACLE, when set to the oracle directory,
+# first runs gen-guide-table.py --check, so a stale GuideTable.tla or AnchorShared.tla fails the run.
+# Exit codes: 0 every cfg met its expectation, 1 one did not, 2 toolchain missing or not the pinned jar.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,7 +18,11 @@ PINNED_JAR_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e
 EDGES=false
 if [[ "${1:-}" == --edges ]]; then EDGES=true; shift; fi
 OUT_DIR="${1:-${TMPDIR:-/tmp}/formal-guide-generation-out}"
-CFGS=(create resub upgrade codetoday)
+shift || true
+CFGS=("$@")
+[[ ${#CFGS[@]} -gt 0 ]] || CFGS=(create.cfg resub.cfg upgrade.cfg codetoday.cfg)
+WORKERS="${TLC_WORKERS:-4}"
+[[ "$WORKERS" =~ ^[0-9]+$ && "$WORKERS" -ge 1 && "$WORKERS" -le 8 ]] || { echo "ERROR: TLC_WORKERS must be 1..8" >&2; exit 2; }
 
 TLA2TOOLS="${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}"
 JAVA="${JAVA:-$(command -v java || true)}"
@@ -24,44 +33,81 @@ jar_sha="$(shasum -a 256 "$TLA2TOOLS" | cut -d' ' -f1)"
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
+SUMMARY="${OUT_DIR}/summary.md"
+failed=0
 
-run_tlc() { # name cfg workers log spec
-  local start end
+if [[ -n "${CALENDAR_ORACLE:-}" ]]; then
+  set +e
+  python3 -I "${SCRIPT_DIR}/gen-guide-table.py" --oracle "$CALENDAR_ORACLE" --check > "${OUT_DIR}/gen-check.log" 2>&1
+  gen=$?
+  set -e
+  cat "${OUT_DIR}/gen-check.log"
+  [[ $gen -eq 2 ]] && { echo "ERROR: calendar oracle not found at $CALENDAR_ORACLE" >&2; exit 2; }
+  [[ $gen -eq 0 ]] || failed=1
+fi
+
+{
+  echo "# GuideGeneration check"
+  echo
+  echo "- Checked at: $(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  echo "- Java: $("$JAVA" -version 2>&1 | head -1); workers ${WORKERS}"
+  echo
+  echo "| cfg | result | violated | distinct | generated | depth | seconds | edges | edge seconds |"
+  echo "|-----|--------|----------|----------|-----------|-------|---------|-------|--------------|"
+} > "$SUMMARY"
+
+run_tlc() { # cfg workers log spec metadir; prints seconds
+  local start
   start=$(date +%s)
   set +e
-  "$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC -config "$2" -metadir "${OUT_DIR}/$1/meta" \
-    -workers "$3" "$5" > "$4" 2>&1
+  "$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC -config "$1" -metadir "$5" -workers "$2" "$4" > "$3" 2>&1
   set -e
-  end=$(date +%s)
-  echo $((end - start))
+  echo $(( $(date +%s) - start ))
 }
 distinct() { sed -n 's/.*states generated, \([0-9]*\) distinct states found.*/\1/p' "$1" | tail -1; }
 generated() { sed -n 's/^\([0-9]*\) states generated,.*/\1/p' "$1" | tail -1; }
 initial() { sed -n 's/^Finished computing initial states: \([0-9]*\) distinct state.*/\1/p' "$1" | tail -1; }
 depth() { sed -n 's/^The depth of the complete state graph search is \([0-9]*\)\./\1/p' "$1" | tail -1; }
-ok() { grep -q "No error has been found" "$1" && ! grep -q '^Error:' "$1"; }
+violated_name() { sed -n -e 's/^Error: Invariant \([A-Za-z0-9_]*\) is violated.*/\1/p' "$1" | head -1; }
 
-EXIT=0
-printf '%-10s %10s %12s %8s %6s %10s %8s\n' cfg distinct generated seconds depth edges edge_s
-for name in "${CFGS[@]}"; do
-  mkdir -p "${OUT_DIR}/${name}"
-  log="${OUT_DIR}/${name}/tlc.log"
-  secs=$(run_tlc "$name" "${SCRIPT_DIR}/${name}.cfg" auto "$log" "$SPEC")
-  edges="-"; esecs="-"
-  if ! ok "$log"; then
-    EXIT=1
-    echo "ERROR: TLC failed on ${name}.cfg; log: $log" >&2
-    sed -n '/^Error:/,$p' "$log" | head -40 >&2
-  elif $EDGES; then
-    # TLC reads a cfg only from the spec's folder, so the edge run gets a copy of both modules.
-    edir="${OUT_DIR}/${name}-edges"
-    mkdir -p "$edir"
-    cp "$SPEC" "${SCRIPT_DIR}/GuideTable.tla" "$edir/"
-    { cat "${SCRIPT_DIR}/${name}.cfg"; echo "VIEW EdgeView"; } > "$edir/edges.cfg"
-    elog="${edir}/edges.log"
-    esecs=$(run_tlc "${name}-edges" "$edir/edges.cfg" 1 "$elog" "$edir/GuideGeneration.tla")
-    if ok "$elog"; then edges=$(( $(distinct "$elog") - $(initial "$elog") )); else EXIT=1; echo "ERROR: edge run failed: $elog" >&2; fi
+for cfg in "${CFGS[@]}"; do
+  name="${cfg%.cfg}"
+  dir="${OUT_DIR}/${name}"
+  mkdir -p "$dir"
+  log="${dir}/tlc.log"
+  echo "Running TLC ${cfg}..."
+  secs=$(run_tlc "${SCRIPT_DIR}/${cfg}" "$WORKERS" "$log" "$SPEC" "${dir}/meta")
+  violated="$(violated_name "$log")"
+  if grep -q "Model checking completed. No error has been found" "$log"; then outcome=pass
+  elif [[ -n "$violated" ]]; then outcome=violated
+  else outcome=error; fi
+  if [[ "$name" == codetoday ]]; then
+    case "$outcome" in
+      violated) result=XFAIL ;;
+      pass) result=FAIL; echo "  codetoday.cfg passed: every fix has landed, so make it a must-pass cfg" >&2 ;;
+      *) result=FAIL ;;
+    esac
+  else
+    case "$outcome" in pass) result=PASS ;; *) result=FAIL ;; esac
   fi
-  printf '%-10s %10s %12s %8s %6s %10s %8s\n' "$name" "$(distinct "$log")" "$(generated "$log")" "$secs" "$(depth "$log")" "$edges" "$esecs"
+  edges=-; esecs=-
+  if $EDGES && [[ "$outcome" == pass ]]; then
+    # TLC reads a cfg only from the spec's folder, so the edge run gets a copy of the modules.
+    edir="${dir}/edges"
+    mkdir -p "$edir"
+    cp "${SCRIPT_DIR}"/*.tla "$edir/"
+    { cat "${SCRIPT_DIR}/${cfg}"; echo; echo "VIEW EdgeView"; } > "$edir/edges.cfg"
+    esecs=$(run_tlc "$edir/edges.cfg" 1 "$edir/edges.log" "$edir/GuideGeneration.tla" "$edir/meta")
+    if grep -q "No error has been found" "$edir/edges.log"; then edges=$(( $(distinct "$edir/edges.log") - $(initial "$edir/edges.log") ))
+    else result=FAIL; echo "  edge run failed: $edir/edges.log" >&2; fi
+  fi
+  [[ "$result" == FAIL ]] && failed=1
+  echo "| ${cfg} | ${result} | ${violated:--} | $(distinct "$log") | $(generated "$log") | $(depth "$log") | ${secs} | ${edges} | ${esecs} |" >> "$SUMMARY"
+  echo "  ${result}: violated ${violated:--}, $(distinct "$log") distinct, $(generated "$log") generated, depth $(depth "$log"), ${secs} s (log ${log})"
+  if [[ "$outcome" == error ]]; then grep -E '^Error|^Warning|line [0-9]+' "$log" | head -20 >&2 || tail -20 "$log" >&2; fi
+  rm -rf "${dir}/meta" "${dir}/edges/meta"
 done
-exit "$EXIT"
+
+echo
+cat "$SUMMARY"
+exit "$failed"
