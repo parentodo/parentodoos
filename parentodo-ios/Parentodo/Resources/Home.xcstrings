@@ -1473,6 +1473,75 @@
         }
       }
     },
+    "home.alert.revert_interval.confirm": {
+      "comment": "Button that undoes a completion even though the minimum interval is then broken.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元に戻す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기"
+          }
+        }
+      }
+    },
+    "home.alert.revert_interval.message": {
+      "comment": "Message before undoing a completion that would break the minimum interval from the previous todo.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This breaks the minimum interval from the previous todo. The todo will be marked."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前のTodoとの最小間隔を守れなくなります。このTodoには印が付きます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 할 일과의 최소 간격을 지키지 못하게 돼요. 이 할 일에 표시가 붙어요."
+          }
+        }
+      }
+    },
+    "home.alert.revert_interval.title": {
+      "comment": "Title of the confirmation before undoing a completion that would break the minimum interval.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo Completion?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了を取り消しますか?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료를 되돌릴까요?"
+          }
+        }
+      }
+    },
     "home.archive.unavailable": {
       "comment": "Error when a Todo cannot be archived.",
       "localizations": {
