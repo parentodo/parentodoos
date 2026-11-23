@@ -7,13 +7,40 @@ import Testing
 @Suite("Formal trace replay through the real Swift shift code")
 @MainActor
 struct FormalTraceReplayTests {
-    /// Traces that must still fail. Each names the bug or contract difference it shows. A listed trace that
-    /// starts to pass fails the suite, so the entry is removed once the bug is fixed.
-    static let knownFailures: [String: String] = [
-        "seed/seed-node-custom-past-window.json":
-            "stale trace (lane NR): step 2 expects a custom solo shift to stay relative; the corrected contract pins it",
-        "seed/seed-node-done-successor.json":
-            "stale trace (lane NR): step 1 moves a done successor; the corrected contract leaves done Todos in place"
+    /// Why a listed trace fails. Both are owner-decided to be fixed in iOS (model-first). A Swift bug the
+    /// replay finds without a decision gets its own case, named FINDING.
+    enum Divergence {
+        case doneTargetChain
+        case customTargetChain
+
+        var summary: String {
+            switch self {
+            case .doneTargetChain:
+                return "(a) chain shift with a done target: the server refuses (target_not_pending); "
+                    + "iOS moves the successors"
+            case .customTargetChain:
+                return "(b) chain shift with a Custom target: the server moves that one Todo as a "
+                    + "pinned solo move; iOS refuses (not in a Guide chain) and moves nothing"
+            }
+        }
+    }
+
+    struct KnownFailure {
+        let divergence: Divergence
+        let decision: String
+        /// The replay's report for the failing step, exactly. Any other failure of a listed trace fails the suite.
+        let mismatch: String
+    }
+
+    /// Traces that must still fail, each in exactly the listed way. A listed trace that starts to pass fails the
+    /// suite, so the entry is removed once iOS is fixed and the list shrinks.
+    static let knownFailures: [String: KnownFailure] = [
+        "seed/seed-node-custom-past-window.json": KnownFailure(
+            divergence: .customTargetChain,
+            decision: "owner decision 2026-11-22",
+            mismatch: "step 1 ShiftChain c1: Swift refused with unmapped "
+                + "'This Todo is not part of an active guide chain.', the trace expects past_window"
+        )
     ]
 
     /// Actions the adapter may not drive, each with a reason. Empty: every contract action is driven.
@@ -46,17 +73,25 @@ struct FormalTraceReplayTests {
         }
     }
 
-    @Test("each trace replays step by step", ProcessWideStateSerialized(), arguments: FormalTraceCatalog.traceIDs())
+    // Serialized: 318 cases at once on the main actor ran past the 60 s per-test allowance.
+    @Test(
+        "each trace replays step by step", .serialized, ProcessWideStateSerialized(),
+        arguments: FormalTraceCatalog.traceIDs()
+    )
     func replay(_ id: String) async throws {
         // Runs in the process's own zone. Moving the process zone here flips ungated tests that run beside
         // this one (seen: NotificationTextLocalizationTests briefing overflow), so a zone sweep belongs in its
         // own test run with TZ set for the whole process.
         let problems = try await Self.replay(try FormalTraceCatalog.load(id))
-        if let bug = Self.knownFailures[id] {
+        if let known = Self.knownFailures[id] {
+            let label = "\(known.divergence.summary), \(known.decision)"
             if problems.isEmpty {
-                Issue.record("\(id) is listed as a known failure (\(bug)) but now passes. Remove the entry.")
+                Issue.record("\(id) is listed as a known failure (\(label)) but now passes. Remove the entry.")
+            } else if problems != [known.mismatch] {
+                let report = problems.joined(separator: "\n  ")
+                Issue.record("\(id) fails in another way than its known failure (\(label)):\n  \(report)")
             } else {
-                print("KNOWN-FAILURE \(id): \(bug)\n  " + problems.joined(separator: "\n  "))
+                print("KNOWN-FAILURE \(id): \(label)\n  \(known.mismatch)")
             }
         } else {
             for problem in problems { Issue.record("\(id): \(problem)") }
