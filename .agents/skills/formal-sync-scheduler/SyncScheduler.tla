@@ -36,8 +36,8 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
           MaxOffline     \* GoOffline steps in total (a StartOffline device needs none)
 
 \* The decided rules this model switches (design 1.2). Not modelled in this round: QB (SY-04, the
-\* status_changed_at token), LC6 (queued status ops projected on screen) and the base-op half of QF
-\* (LC-S4). No TwoParents-family script needs them: it has one status writer and one shift.
+\* status_changed_at token) and the base-op half of QF (LC-S4). No script here reaches them: each has
+\* one status writer and at most one shift.
 \*   QA  SY-02/SY-03  shift receipts for every terminal outcome; the status transaction acks its op doc
 \*   LC2 SY-03        a missing op doc is retryable (status, ack and fail transactions)
 \*   QC  SY-05        a chain scope mismatch is scope_changed ("changed elsewhere")
@@ -48,7 +48,8 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
 \*   QH  SY-09        one report per op: store and listener share the seen ledger, which persists
 \*   Q09 SY-10        a late shift refused by the past floor says "not moved, schedule in the past"
 \*   LC5 SY-11        an inactive parent's refusal is permission-denied (terminal)
-FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5"}
+\*   LC6 LC-S6        mergedTodos shows this device's queued status ops over the snapshot
+FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC6"}
 ASSUME FIX \subseteq FixNames
 Fixed(x) == x \in FIX
 
@@ -590,10 +591,20 @@ StoreResult(d) ==
 
 \* ---------------------------------------------------------------------------
 \* Listeners (two queries, each its own consistent cut, assumption A2)
+StatusTarget(k) == IF k = "complete" THEN "done" ELSE "pending"
+\* LC6: mergedTodos lays this device's queued status ops (by its own cache) over the snapshot, newest last.
+Projected(d, a, cache) ==
+  [t \in Todos |->
+     LET Q == {j \in OpIds : ops[j].dev = d /\ ops[j].kind \in StatusKinds /\ ops[j].todo = t
+                             /\ (j \in Range(pend[d]) \/ cache[j] = "queued")}
+     IN IF Fixed("LC6") /\ Q # {}
+        THEN [a[t] EXCEPT !.status = StatusTarget(ops[CHOOSE j \in Q : \A k \in Q : k <= j].kind)]
+        ELSE a[t]]
+
 DeliverTodos(d) ==
   /\ online[d] /\ auth[d] # SrvRows
   /\ auth' = [auth EXCEPT ![d] = SrvRows]
-  /\ SetSt(d, Refresh(St(d), SrvRows))
+  /\ SetSt(d, Refresh(St(d), Projected(d, SrvRows, cacheOps[d])))
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, pend, cacheOps,
                  base, reported, direct, drain, sched, retry, used, Ghosts>>
 
@@ -614,7 +625,7 @@ DeliverOps(d) ==
          S1 == IF Fixed("QF") THEN Undo(St(d), mine) ELSE St(d)
      IN /\ reported' = [reported EXCEPT ![d] = @ \cup newRej]
         /\ told' = [i \in OpIds |-> IF i \in alert THEN Append(told[i], CodeMsg(srvOps[i].code)) ELSE told[i]]
-        /\ SetSt(d, Refresh(S1, auth[d]))
+        /\ SetSt(d, Refresh(S1, Projected(d, auth[d], SrvOpStates)))
   /\ cacheOps' = [cacheOps EXCEPT ![d] = SrvOpStates]
   /\ base' = [base EXCEPT ![d] = FALSE]
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
@@ -783,6 +794,16 @@ RejectionShownOnce ==
   \A i \in Created :
      /\ Cardinality(Alerts(i)) <= 1
      /\ (Quiet /\ srvOps[i].st = "rejected") => Alerts(i) # {}
+\* N4 QueuedIntentVisible (status ops; LC-S6): while a status op of d is not terminal and d has
+\* reported no failure for it, d's view shows its target status (the newest such op per Todo).
+QueuedIntentVisible ==
+  \A d \in Devices : \A t \in Todos :
+    LET Q == {i \in Created : ops[i].dev = d /\ ops[i].kind \in StatusKinds /\ ops[i].todo = t
+                              /\ srvOps[i].st \notin Terminal /\ ~Fails(i)}
+    IN Q # {} => view[d][t].status = StatusTarget(ops[CHOOSE i \in Q : \A k \in Q : k <= i].kind)
+\* DeadEndIsQuiet: a state with no step left is quiet, so the quiescence invariants above cannot hold
+\* because a run stops short of quiet (a stranded op, a drain that never resumes).
+DeadEndIsQuiet == ~(ENABLED Next) => Quiet
 \* I17 NoDoubleSendInFlight
 NoDoubleSendInFlight ==
   \A d \in Devices : ~(InFlight(direct[d]) /\ InFlight(drain[d].slot) /\ direct[d].op = drain[d].slot.op)
