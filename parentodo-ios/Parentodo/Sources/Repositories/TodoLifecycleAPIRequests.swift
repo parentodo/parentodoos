@@ -78,6 +78,11 @@ extension TodoLifecycleAPIClientRepository {
         ]
         if let selection = payload.selection {
             values["selection"] = selection.jsonValues
+        } else {
+            // SR-073 (Q-08): a late week drain sends the picked week to keep as a pinned window.
+            values["windowStart"] = payload.windowStart
+            values["windowEnd"] = payload.windowEnd
+            values["precision"] = payload.precision.rawValue
         }
         if let today = payload.today { values["today"] = today }
         if let firstWeekday = payload.firstWeekday { values["firstWeekday"] = firstWeekday }
