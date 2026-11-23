@@ -9,7 +9,12 @@
 # 2026-11-23 (lane fix/restore-recompute, round 2): interim move with the DataModelSchedulePolicy delegation (the
 # commit that changes a covered file must move this line). The full re-check is recorded by a later commit.
 # 2026-11-23: interim move with the optimistic restore recompute (restore is not a modelled action).
-sync cd19cb6d
+# 2026-11-23 (lane fix/restore-recompute, round 2): re-checked at f6103cc8 (covered files equal c1d20cda): check.sh
+# (1,838,906 distinct core states, same as before), mutations.sh (27 of 27), check-traces-current.sh (300 traces), the
+# Node replay (323 tests) and the Swift replay in the iOS unit phase (318 traces) passed. The covered-file changes
+# (shift anchor replay delegates to ScheduleShiftReplay.window; restore/undo delete recompute the window) touch no
+# modelled action: restore and anchors are outside the model (see SKILL.md, "Verified Code & Commit Sync").
+sync f6103cc8
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
