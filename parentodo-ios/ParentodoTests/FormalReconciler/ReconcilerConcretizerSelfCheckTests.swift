@@ -17,6 +17,8 @@ struct ReconcilerConcretizerSelfCheckTests {
           .timeLimit(.minutes(1)), arguments: [0, 1])
     func desiredMatchesTheCode(day: Int) async throws {
         #expect(Self.worlds.count == 9)
+        let epochInstant = ReconcilerConcretizer.now(day: day).timeIntervalSince1970
+        print("RECONCILER-CONCRETIZER epoch=\(ReconcilerConcretizer.civilDate(0)) day=\(day) instant=\(epochInstant)")
         for world in Self.worlds {
             RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
             RescheduleCoordinator.reconciliationTail = nil
