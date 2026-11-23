@@ -42,7 +42,7 @@ function fixture(t, { devices, menu, hang = false }) {
   const stub = (name, body) => fs.writeFileSync(path.join(root, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   stub("xcrun", `case "$1" in simctl) /bin/cat "${root}/devices.json" ;; swift) exit 0 ;; *) exit 99 ;; esac`);
   stub("xcode-select", `printf '%s\\n' "${root}/Xcode/Contents/Developer"`);
-  stub("open", "exit 0");
+  stub("open", `printf '%s\\n' "$*" >> "${root}/open.log"`);
   stub("osascript", `${hang ? "exec sleep 120" : ""}
 shift
 mode="$1"; shift
@@ -61,7 +61,8 @@ esac`);
   const clicks = () => (fs.existsSync(path.join(root, "clicks.log")) ? fs.readFileSync(path.join(root, "clicks.log"), "utf8").trim().split("\n") : []);
   const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 60000, env: { ...env, ...extraEnv } });
   const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 90000, env });
-  return { open, prepare, clicks };
+  const opened = () => (fs.existsSync(path.join(root, "open.log")) ? fs.readFileSync(path.join(root, "open.log"), "utf8") : "");
+  return { open, prepare, clicks, opened };
 }
 
 test("with devices in two runtimes, the device is opened from its own runtime's submenu", { skip: skipDeviceHub }, (t) => {
@@ -121,4 +122,19 @@ test("prepare reports the window failure itself, not its own timeout, when Syste
   assert.equal(result.status, 2);
   assert.doesNotMatch(result.stderr, /ETIMEDOUT/);
   assert.match(result.stderr, /could not open the Simulator window for iPhone 12/);
+});
+
+// Review round 2, finding 4: opening Simulator with -CurrentDeviceUDID boots that device, and the script took any UDID.
+test("on the M4, a UDID other than the iPhone Duo is refused before Simulator opens", (t) => {
+  const duo = "DDDDDDDD-0000-4000-8000-00000000D0D0";
+  const root = fixture(t, {
+    devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [iphone12(udid), { ...iphone12(duo, "iPhone Duo"), deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" }] },
+    menu: FLAT_MENU,
+  });
+  const result = root.open({ FAKE_LOCAL_HOSTNAME: "Jasons-MacBook-Air" });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, new RegExp(`open-simulator-gui: this Mac is the M4, which builds and tests only on the iPhone Duo simulator, but ${udid} is iPhone 12\\. Fix: pass ${duo} \\(the iPhone Duo\\) as the UDID`));
+  assert.equal(result.stdout, "");
+  assert.deepEqual(root.clicks(), []);
+  assert.equal(root.opened(), "", "Simulator was opened");
 });
