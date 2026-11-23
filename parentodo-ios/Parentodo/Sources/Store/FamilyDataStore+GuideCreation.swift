@@ -17,14 +17,11 @@ extension FamilyDataStore {
             guide: guide,
             memberId: memberId
         )
-        // SR-029 (Q-11): items whose window already ended are not created.
+        // SR-029 (Q-11): items whose window already ended are not created. A Guide with
+        // nothing left adds nothing (onboarding passes such Guides; the assignment
+        // screen disables Save for them).
         let unendedGuide = GuideCreationItems.unended(guide, anchorDate: anchorDate, today: clock().isoDateString)
-        guard !unendedGuide.items.isEmpty else {
-            throw NSError(
-                domain: "FamilyDataStore", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: ErrorText.guideItemsAllEnded]
-            )
-        }
+        guard !unendedGuide.items.isEmpty else { return }
         try await todoRepo.createFromGuide(
             familyId: familyId,
             guide: unendedGuide,
