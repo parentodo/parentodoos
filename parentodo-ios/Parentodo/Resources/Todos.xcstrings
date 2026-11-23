@@ -1775,30 +1775,6 @@
         }
       }
     },
-    "todo.error.guide_items_all_ended": {
-      "comment": "Error shown when adding a Guide is refused because every item's dates already passed.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every Todo in this Guide has already passed, so nothing was added."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このガイドのTodoはすべて日付が過ぎているため、何も追加されませんでした。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 가이드의 할 일은 모두 날짜가 지나서 추가된 할 일이 없습니다."
-          }
-        }
-      }
-    },
     "todo.error.guide_invalid": {
       "comment": "Error shown when saving a Todo is refused.",
       "extractionState": "manual",
