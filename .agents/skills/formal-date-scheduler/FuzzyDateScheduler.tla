@@ -181,10 +181,12 @@ ShiftSolo(t, delta, mode) ==
     /\ steps' = steps + 1
 
 \* ScheduleShiftService.shiftWithChain + planChainShiftCommit: the chronological
-\* suffix moves, every member receives the documented intent derivation.
+\* suffix moves, every member receives the documented intent derivation. Both
+\* refuse a target that is not pending (target_not_pending).
 ShiftChain(t, delta) ==
     LET scope == Scope(window, t)
-    IN  /\ window' = [c \in Todos |->
+    IN  /\ status[t] = "pending"
+        /\ window' = [c \in Todos |->
                          IF c \in scope THEN ShiftedWindow(window[c], delta)
                          ELSE window[c]]
         /\ intent' = [c \in Todos |->
