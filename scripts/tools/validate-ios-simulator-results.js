@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+const { m4Destination } = require("../build/lib/m4-simulator");
 
 const DEFAULT_DESTINATION = "platform=iOS Simulator,name=iPhone 17 Pro";
 const DEFAULT_TIMEOUT_MS = 300000;
@@ -189,6 +190,7 @@ function runIosSimulatorValidation({
     return createBlockedResult({ reason: simulatorBlocker, command });
   }
 
+  m4Destination("validate-ios-simulator-results", destination, "pass --destination 'platform=iOS Simulator,id={udid}' (the iPhone Duo)");
   fs.rmSync(resultBundlePath, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(resultBundlePath), { recursive: true });
 
