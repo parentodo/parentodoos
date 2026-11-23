@@ -15,13 +15,11 @@
 
 ### 도메인·데이터
 
-- [[policies/domain/data-model-decisions.integration-test-v2]] — 코드에서 확인한 데이터 계약과 미확인 범위
-- [[policies/domain/data-model-round5-review-summary]] — 간격·이동·복구의 현재 구현 참조
-- [[policies/domain/data-model-round5-user-scenarios]] — 사용자 시나리오의 구현 범위와 제한
+- [[policies/domain/schedule-shift-rules]] — 일정 window·이동·연쇄·intent·완료·today·anchor·선택·시간대·오프라인 배출 규칙의 단일 기준
 - [[policies/domain/firestore-data-model-contract]] — Firestore Rules/Indexes/Seed/Cloud Functions 계약
 - [[policies/domain/guide-authoring]] — Guide JSON 작성 규약
 - [[policies/domain/family-invite-flow]] — 가족 초대 플로우
-- [[policies/domain/fuzzy-date-algorithm]] — 기간·정밀도·Guide 기준일과 사용자 이동 계산
+- [[policies/domain/fuzzy-date-algorithm]] — 기간·정밀도 계산의 구현 참조(규칙은 schedule-shift-rules)
 - [[policies/domain/two-track-reminder-strategy]] — 네 브리핑 범위와 알림 현행 동작·구현 공백
 - [[policies/domain/promoted-individual-reminders]] — 자동 승격 Todo의 개별 예약 기본값과 구현 한계
 
@@ -76,7 +74,6 @@
 - [[plans/design/figma-app-validation-plan]] — Figma ↔ 앱 자동 검증 구현 계획
 - [[plans/design/onboarding-ui-improvement-plan]] — 온보딩 UI 진단과 단계별 개선 계획
 - [[plans/localization/i18n-figma-handoff-and-qa]] — i18n Figma 핸드오프·QA 계획
-- [[plans/testing/review-integration-test-scenarios]] — Phase 1 통합 테스트 실행 계획
 - [[plans/testing/fuzzy-date-verification]] — fuzzy 승격 연결·달력 경계 검증 계획과 실행 상태
 - [[plans/testing/partial-user-flow-coverage-handoff-2026-11-14]] — 중요 사용자 흐름 8개의 현재 테스트 공백과 후속 작업·완료 기준
 
@@ -97,14 +94,15 @@
 - [[research/localization/i18n-figma-workflow-research-ko]] | [[research/localization/i18n-figma-workflow-executive-summary-ko]]
 - [[research/agents/managed-agents-architecture]] — Managed Agents 조사
 - [[research/analytics/bigquery-looker-semantic-agent-report]] — BigQuery/LookML 조사
-- [[research/build/xcode-cloud-platform-evidence-2026-11-14]] — Apple 문서로 확인한 Xcode Cloud 플랫폼 사실·추론·계정 확인 항목
-- [[research/build/xcode-cloud-pipeline-evidence-2026-11-14]] — 현재 로컬 빌드 파이프라인의 이관 가능 범위와 증거 계약
-- [[research/build/xcode-cloud-orca-evidence-2026-11-14]] — App Store Connect API·인증·Orca 레인 연동 근거
-- [[research/build/xcode-cloud-orca-migration-2026-11-14]] — Orca와 Xcode Cloud 이전 방안, 단계별 완료 기준과 미검증 범위
-- [[research/build/xcode-cloud-report-review-2026-11-14]] — 이전 방안 보고서의 독립 리뷰 기록 (조사 시점 스냅샷)
+- [[research/build/xcode-cloud-platform-evidence-2026-11-14]] — Apple 문서로 확인한 Xcode Cloud 플랫폼 사실·추론·계정 확인 항목 (보관(제거됨))
+- [[research/build/xcode-cloud-pipeline-evidence-2026-11-14]] — 현재 로컬 빌드 파이프라인의 이관 가능 범위와 증거 계약 (보관(제거됨))
+- [[research/build/xcode-cloud-orca-evidence-2026-11-14]] — App Store Connect API·인증·Orca 레인 연동 근거 (보관(제거됨))
+- [[research/build/xcode-cloud-orca-migration-2026-11-14]] — Orca와 Xcode Cloud 이전 방안, 단계별 완료 기준과 미검증 범위 (보관(제거됨))
+- [[research/build/xcode-cloud-report-review-2026-11-14]] — 이전 방안 보고서의 독립 리뷰 기록 (조사 시점 스냅샷) (보관(제거됨))
 - [[research/monetization/isoapp-ad-architecture]] — 광고 아키텍처 조사
 - `research/monetization/*.pdf` — 광고·ATT·퍼블리셔 전략 원문
 - `newsletter/` — 경쟁사·시장 동향 리포트
+- [[research/schedule/shift-bugs-vs-formal-2026-11-22]] — 일정 밀기·당기기 버그 15개와 형식 모델이 놓친 이유, 그림 설명(HTML, 키보드로 한 장씩)
 
 ## 🗄 보관·호환 문서
 

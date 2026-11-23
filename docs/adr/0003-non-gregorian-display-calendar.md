@@ -3,6 +3,7 @@
 - 상태: 채택 (2026-11-15, parent session 결정)
 - 날짜: 2026-11-15
 - 관련: fuzzy date thermo review F2, 브랜치 `fix/fuzzy-f2-gregorian-selection`
+- 현재 규칙: [[policies/domain/schedule-shift-rules]] SR-004(표시), SR-002(산술)
 
 ## 배경
 

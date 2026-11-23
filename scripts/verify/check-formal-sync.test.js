@@ -232,8 +232,9 @@ const HAS_HISTORY = (() => {
 })();
 
 test("real history: the drift that went unnoticed is detected", { skip: !HAS_HISTORY && "full git history needed" }, () => {
-  const { sync, files } = parseCoverage(fs.readFileSync(path.join(REPO, ".agents/skills/formal-date-scheduler/coverage.txt"), "utf8"));
-  const drift = driftCommits(REPO, sync, files);
+  // Pinned to the historical sync sha: the live coverage.txt moves on each re-sync, and this test is about the old lag.
+  const { files } = parseCoverage(fs.readFileSync(path.join(REPO, ".agents/skills/formal-date-scheduler/coverage.txt"), "utf8"));
+  const drift = driftCommits(REPO, "5421f22", files);
   assert.ok(drift.some((l) => l.startsWith("79d5d85a")), "79d5d85a must count as drift after 5421f22");
   assert.ok(!guardedCommits(REPO, drift).some((l) => l.startsWith("79d5d85a")), "79d5d85a predates the check");
 });

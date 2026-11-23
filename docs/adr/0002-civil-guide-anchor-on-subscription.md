@@ -3,6 +3,7 @@
 - 상태: 승인(코드만). 선택지 1(구독에 civil anchor), A(Member `birth_civil_date`), 공유 fixture를 채택한다. 배포와 backfill 실행은 사용자 승인 전까지 하지 않는다. ADR 0001(포함 끝) 위에서 구현한다.
 - 날짜: 2026-11-15
 - 관련: fuzzy date thermo review F1, F12 (`~/fuzzy-date-thermo-review-2026-11-15.md`)
+- 현재 규칙: [[policies/domain/schedule-shift-rules]] SR-013, SR-020~SR-026
 
 ## 맥락
 

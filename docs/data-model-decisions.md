@@ -1,4 +1,4 @@
-> **문서 분류: 원본 결정 로그 (호환 유지)** — 검증 스크립트와 과거 논의를 위해 루트 경로를 유지한다. 현재 구현 계약은 소스 코드·테스트와 `policies/domain/`의 현재 정책 문서를 우선한다.
+> **문서 분류: 원본 결정 로그 (호환 유지)** — 검증 스크립트와 과거 논의를 위해 루트 경로를 유지한다. 현재 구현 계약은 소스 코드·테스트와 `policies/domain/`의 현재 정책 문서를 우선한다. 일정·이동 규칙의 현재 기준은 [[policies/domain/schedule-shift-rules]]다.
 
 # Parentodo 데이터 모델 의사결정 로그
 
@@ -157,7 +157,7 @@ func cachedWindow(_ todo: Todo) -> Window {
 (Round 5) 이 불변식이 깨져도 `resolveWindow`는 크래시하지 않는다 — 위 total function이 캐시된 `window_start`/`window_end`로 폴백한다. 서버 경계에서는 Firestore Rules가 스케줄 소스 일관성(`schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`)을 이미 강제한다([[policies/domain/firestore-data-model-contract]] "Rules가 강제하는 항목" #4 — 종전의 "Phase 2 이중화 필요"는 이미 이행됨). 그럼에도 클라이언트 폴백이 필요한 이유: ① Rules 배포 이전에 쓰인 레거시 문서 잔존 가능, ② 오프라인 낙관적 캐시 — Rules 거부는 재접속 후에야 도착하므로 로컬 캐시에 위반 상태가 일시 존재 가능 (§3.2 Offline Sync Queue, LWW), ③ 마이그레이션 중간 상태 (§2.6 마이그레이션 원자성 — flexible 경로 transaction 실패·재시도 사이). 폴백 경로 진입 시 진단 로그를 남기고, 같은 문서에서 반복 발생하면 데이터 복구 트랙(§4.2)으로 승격한다. UI 레이어 차단(위 달성 방법 1~3)은 그대로 1차 방어선.
 
 #### Shift 연산자 시맨틱
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-002, SR-014, SR-040, SR-041, SR-042
 §2.1 결정부와 §2.3 chain 전파가 쓰는 두 연산을 고정한다. 정의 없이 구현하면 *월말 드리프트 / DST·타임존 / 달력 locale* 3가지 버그 경로가 열림.
 
 **(1) `DateComponents + DateComponents` = per-field 합산**
@@ -290,7 +290,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 ---
 
 ### 2.2. 재계산 대상 범위 [Policy #2]
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-024
 #### 결정
 
 **🅒 중간 정책**: anchor 정정/Guide 업데이트로 재계산 시,
@@ -370,7 +370,7 @@ Phase 1은 Todo-to-Todo 직접 앵커 미지원 (`anchor_ref`는 Member+AnchorKi
 ---
 
 ### 2.3. 과거 window 처리 + 3-pattern + chain [Policy #4 & #9]
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-050~SR-053, SR-060~SR-066, SR-080
 #### 결정
 
 과거로 밀려난 Todo는 **Rescheduling 패널**로 라우팅:
@@ -1992,7 +1992,7 @@ Phase 1 구현 전 **마지막 검토 라운드**. 5개 항목은 빈도는 낮�
 ---
 
 ### 2.8.1. Member.birthDate 설정 시 Anchor 재계산 Trigger
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-024
 #### 문제
 
 아이가 태어나면 `birthDate` 설정. 이 시점에 기존 pending todo (null anchor 상태)들이 window를 계산할 수 있게 되어야 함.
@@ -2073,7 +2073,7 @@ Guide v2 배포 시 기존 pending todo들의 schedule_rule을 v2로 업데이�
 ---
 
 ### 2.8.3. Chain Shift 동시성 (Concurrent Write 중 LWW)
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-046, SR-100
 #### 문제
 
 Client A가 chain shift 실행 중, Client B가 chain 대상 todo 직접 수정.
@@ -2463,7 +2463,7 @@ enum ComplianceStatus: String {
 ---
 
 ## 3.2. Offline Sync Queue with Operation Ordering [Policy #4] (Phase 1 HIGH Gap D4)
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-100, SR-101, SR-102
 ### 문제
 
 사용자가 offline 상태에서 Undo를 수행한다. 클라이언트가 timestamp를 비교하는 LWW를 사용하기 때문에, 클라이언트의 clock skew나 시간 역행으로 인해 Undo operation의 순서가 뒤바뀔 수 있다. 예: 사용자가 "편집 → Undo"를 수행했으나 network sync 시 "Undo → 편집" 순서로 적용되어 Undo가 무효화된다.
@@ -2885,7 +2885,7 @@ function isHardDelete(before, after) {
 ```
 
 #### Rule 2: Todo 스케줄 계약 불변식 (§2.1)
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-070
 **정책**: `schedule_rule == null && anchor_offset == null`이면, `shift_intent.kind == "pinned"` 강제.
 
 ```firestore
@@ -2918,7 +2918,7 @@ function validateTodoInvariants(todo) {
 ```
 
 #### Rule 3: Shift 연산 필드 제약 (§2.1)
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-040
 **정책**: `DateComponents` 필드에서 날짜 단위만 허용. 시간/분/초 거부.
 
 ```firestore
@@ -3220,7 +3220,7 @@ firebase deploy --only firestore:parentodo-dev
 ---
 
 ## 2.7. Chain Shift, Activity TTL, Subscription Lifecycle (Round 3 Critical Decisions)
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-100
 ### 결정 1: Chain Shift 구현 — Client-side + Offline Conflict Detection
 
 > **(Round 5) 부분 대체 고지**: 아래 2번 "Batch update to Firestore (transaction 단위)" — 클라이언트가 todo들을 직접 트랜잭션으로 업로드하는 실행 경로 — 는 `commitChainShift` Cloud Functions callable(서버 측 `runTransaction` + `updated_at` precondition + `operation_id` 멱등 replay)로 대체되었다 (§2.7-bis M9 Round 5 개정 참조). 1번 local compute(optimistic 반영)와 3번 offline conflict 시 `.chainShiftConflict` 기록·UI 처리 정책은 유지된다. 또한 성공 시 Activity는 **`.todoShifted` 1건 + `target_todo_ids` N개**로 기록한다 — 아래 경로 1의 "(각 todo별)" 표기는 §2.7-bis Acceptance와 상충하던 구버전 기술로, Round 5에서 1건 방식으로 확정 (Appendix A.13).
@@ -3985,7 +3985,7 @@ match /guides/{guideId} {
 ---
 
 #### 6. occurred_on 형식 검증 (Round 5, §2.3 지원)
-
+현재 규칙: [[policies/domain/schedule-shift-rules]] SR-090, SR-093
 `occurred_on`을 Todo 허용 필드에 추가한다. Rules는 **형식만** 검증하며 날짜 비교(간격 판정)는 하지 않는다 — "Rules는 `minIntervalFromPrevious` 실제 날짜 비교를 하지 않는다"는 기존 Rules/Swift 검증 분리 원칙 유지 (`firestore-data-model-contract.md`).
 
 ```javascript

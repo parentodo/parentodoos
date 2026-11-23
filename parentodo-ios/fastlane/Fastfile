@@ -197,7 +197,13 @@ lane :build_status do
 
   app = Spaceship::ConnectAPI::App.find("com.2pac.parentodo.dev")
   UI.user_error!("app not found for the bundle id") unless app
-  builds = Spaceship::ConnectAPI::Build.all(app_id: app.id, platform: "IOS", sort: "-uploadedDate", limit: 5)
+  # One page of 5, newest first. Build.all takes the same filter but reads every page (spaceship models/build.rb).
+  builds = Spaceship::ConnectAPI.get_builds(
+    filter: { app: app.id, processingState: "PROCESSING,FAILED,INVALID,VALID" },
+    includes: "preReleaseVersion",
+    sort: "-uploadedDate",
+    limit: 5
+  ).to_models.select { |build| build.pre_release_version&.platform == "IOS" }
   builds.each do |build|
     puts "build #{build.version} state=#{build.processing_state} uploaded=#{build.uploaded_date}"
   end
