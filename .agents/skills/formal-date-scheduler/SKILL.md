@@ -75,8 +75,10 @@ Selection pass (`SelectionResolver.cfg`): every today anchor `0..6`, every first
 20. **SelectionMonthLengthRange**: a month selection uses a real month length (28..31).
 23. **SelectionNoPastWindow**: a create, a window edit or a late drain is accepted only when its window ends on or after the day the server checks it (Q-01, SR-074; Q-08, SR-073). The window is always resolved against the day the user chose the selection, so a late-drained week keeps the chosen week's preview window (17 catches a week recomputed from the drain day).
 24. **SelectionRefusalOnlyWhenPast**: such a create is refused only when its window ends before that day; a window that ends on it is accepted.
+25. **GuideAddSkipsEnded**: adding a Guide makes exactly the items that do not end before today (Q-11, SR-029). Items: ended yesterday (not made), ends today (made), started before today and ends later (made), all future (made).
+26. **GuideAddCountMatches**: the saved count the screen shows equals the number of Todos made. The action computes the two in two places, as `TodoRepositoryGuides.swift` and `GuideDetailView.swift` do.
 
-The selection pass now also covers today 15 and 25 (so this month's early portion and a chosen day can be past) and drain lags 0, 1, 2 and 8 days. Like 14 to 20, 23 and 24 have no trace: the replays do not drive create, edit or drain.
+The selection pass now also covers today 15 and 25 (so this month's early portion and a chosen day can be past) and drain lags 0, 1, 2 and 8 days. Like 14 to 20, 23 to 26 have no trace: the replays do not drive create, edit, drain or Guide add.
 
 ### What the old model got wrong (fixed 2026-11-22)
 
@@ -91,7 +93,7 @@ The interval-status predicate (`IntervalStatus.swift`) and anchor resolution (`S
 
 ```bash
 .agents/skills/formal-date-scheduler/check.sh            # both passes, about 80 s
-.agents/skills/formal-date-scheduler/mutations.sh        # 38 mutants
+.agents/skills/formal-date-scheduler/mutations.sh        # 41 mutants
 .agents/skills/formal-date-scheduler/export-traces.sh    # rewrites FormalTraces/tlc/, about 20 s
 .agents/skills/formal-date-scheduler/check-traces-current.sh  # exit 0 when the committed traces match a fresh export, about 20 s
 ```
@@ -106,11 +108,11 @@ check.sh exit codes:
 - **Exit 1**: an invariant is violated. `/tmp/formal-date-scheduler-out/report.md` names the failing pass and carries the shortest counterexample trace.
 - **Exit 2**: the toolchain is missing. Report the check as blocked, and do not claim verification.
 
-State counts with the 2026-11-22 owner decisions (lane formal-md): core 2,347,232 distinct (10,946,777 generated, depth 5), selection 8,569 distinct (depth 2). Round 3 (564283f9): core 1,838,906, selection 1,667.
+State counts with the 2026-11-22 owner decisions (lane formal-md): core 2,347,232 distinct (10,946,777 generated, depth 5), selection 8,578 distinct (depth 2). Round 3 (564283f9): core 1,838,906, selection 1,667.
 
 ## Proving the Check Can Fail
 
-Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir under /tmp and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result with the 2026-11-22 owner decisions (38 mutants), every row exit 1 and named:
+Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.txt`. For each block it copies this folder to a temp dir under /tmp and applies one mutation to the behaviour (never to the invariant). It keeps only the named invariant in that pass's cfg and runs the copy's `check.sh`. It requires exit 1, and it requires TLC to name that invariant as violated. A parse error or the wrong invariant fails the proof. So does an invariant with no mutant. Result with the 2026-11-22 owner decisions (41 mutants), every row exit 1 and named:
 
 | Invariant | Mutation |
 |-----------|----------|
@@ -152,6 +154,9 @@ Never edit the checked-in spec to make it fail. `mutations.sh` reads `mutations.
 | SelectionNoPastWindow | create does not check the window end (resolveCustomWindow and the form today; Q-01) |
 | SelectionRefusalOnlyWhenPast | create refuses a window that ends on the day it is checked (`<=` for `<`) |
 | SelectionWeekStartNormalised | a late drain recomputes the week from the drain day (Q-08, rejected option 3) |
+| GuideAddSkipsEnded | Guide add makes every item, ended ones too (`TodoRepositoryGuides.swift:211` today; Q-11) |
+| GuideAddSkipsEnded | Guide add skips by window_start < today (Q-11, rejected option 3) |
+| GuideAddCountMatches | the saved count uses window_start < today (`GuideDetailView.swift:90` today; Q-11) |
 
 ## Trace Export
 
@@ -165,7 +170,7 @@ Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. `today` is 
 - Two subscriptions and one subject member; the subject member filter is not modelled. Skipped, archived and deleted Todos, a Guide Todo with no subscription (`target_not_in_scope`), `selectShiftScope`'s legacy full-list request, stale `updated_at` conflicts, anchor conflicts, persistence, LWW merge and offline queue replay are not modelled.
 - Anchors are abstract: `base` is the created window. The anchor replay (`replaysStoredWindow`, `shiftWindowFromAnchor`, the pinned bridge) is not modelled. The traces carry no anchors, so the replays run the no-anchor path, which shifts from the stored window.
 - `today` and `serverToday` are fixed within a behaviour. A day passing between steps is not modelled.
-- Not modelled from the 2026-11-22 decisions: Q-07 (restore recomputes from the current anchor; the model has no archived status and no anchor, and the decision leaves open a restore to done and a recomputed window that is past), Q-11 (Guide add skips ended items; creation is not a model action), Q-12 (a dialog), Q-04 and Q-10 (calendar months; the parity vectors cover them), and the iOS message of Q-09.
+- Not modelled from the 2026-11-22 decisions: Q-07 (restore recomputes from the current anchor; the model has no archived status and no anchor, and the decision leaves open a restore to done and a recomputed window that is past), Q-12 (a dialog), Q-04 and Q-10 (calendar months; the parity vectors cover them), and the iOS message of Q-09.
 - Selection dates are abstract: the month is `[monthStart, monthStart + monthLength - 1]` and `day % 7` is the weekday. Validation (`isStrictCivilDate`, the `now ± 2 days` guard, input ranges) and `resolveCustomWindow`'s pinned path are not modelled; `functions/test/lifecycle-selection.test.js` and `functions/test/lifecycle-selection-invariants.test.js` check them.
 
 ## Verified Code & Commit Sync
