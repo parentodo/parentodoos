@@ -50,7 +50,10 @@ const OUTCOMES = {
   UpgradeRacing: ["ok"], DayPasses: ["ok"],
 };
 // A refused step writes nothing; anchor_mismatch records itself on the op (a drain) and in the device's alerts.
+// guide_upgrade_superseded refuses a resume (the finalizer throws before any write), but a superseded UpgradeCall
+// stages first (F10), so it is a refusal only on UpgradeResume.
 const REFUSALS = new Set(["anchor_mismatch", "not_queued", "guide_target_missing", "subscription_inactive"]);
+const isRefusal = (act, outcome) => REFUSALS.has(outcome) || (act === "UpgradeResume" && outcome === "guide_upgrade_superseded");
 
 const digits = (code, radixes) => {
   const out = [];
@@ -350,6 +353,8 @@ const PATHS = [
     (e) => e.act === "UpgradeResume" && e.outcome === "ok" && ITEMS.some((i) => e.src.stage[i][0] === "u" && e.src.todos[i] && e.src.todos[i].intent === "rel")],
   ["upgrade.interrupted", "staging guide-upgrade-apply.js:252-275, then a failure before the finalizer", (e) => e.act === "UpgradeInterrupted"],
   ["upgrade.resume", "the retried call: staged overlay :98-117, restore :118-141, finalizer", (e) => e.act === "UpgradeResume" && e.outcome === "ok"],
+  ["upgrade.resumeSuperseded", "the retried call after an Unsubscribe superseded its operation (subscriptions.js:92-111) and a drain reactivated the subscription: claim lifecycle-operations-store.js:53-57, :94, finalizer guide-upgrade-apply.js:306-310 throws guide_upgrade_superseded (F17)",
+    (e) => e.act === "UpgradeResume" && e.outcome === "guide_upgrade_superseded" && e.src.sub.state === "a"],
   ["upgrade.resumeTargetMissing", "guide-upgrade-apply.js:197-201 guide_target_missing", (e) => e.act === "UpgradeResume" && e.outcome === "guide_target_missing"],
   ["upgrade.resumeReaddsPurged", "add loop :147-148 re-adds a purged upd target on resume",
     (e) => e.act === "UpgradeResume" && e.outcome === "ok" && ITEMS.some((i) => e.src.stage[i][0] === "u" && isNew(e, i))],
@@ -395,8 +400,8 @@ function edgeOf(values) {
   const shownText = okTap ? (shown ? maskItems(shown).map((i) => i.slice(1)).join("") : "none") : "-";
   return { scen, src: stateText(before), step: [act, dev, item, kind, anchor].join(" "), outcome, shown: shownText, dst: stateText(after) };
 }
-function refusalKeeps(src, dst, outcome) {
-  if (!REFUSALS.has(outcome)) return true;
+function refusalKeeps(act, src, dst, outcome) {
+  if (!isRefusal(act, outcome)) return true;
   const a = src.split(" ");
   const b = dst.split(" ");
   // fields 5, 6: op d1, op d2; field 11: alerts. anchor_mismatch may record itself there, nothing else may change.
@@ -423,7 +428,7 @@ async function convertLines(lines) {
   const addEdge = (tupleText) => {
     const edge = edgeOf(parseTuple(tupleText));
     if (!header.scenarios[edge.scen]) fail("scenario out of contract: " + edge.scen);
-    if (!refusalKeeps(edge.src, edge.dst, edge.outcome)) fail("a refused step changed the state: " + JSON.stringify(edge));
+    if (!refusalKeeps(edge.step.split(" ")[0], edge.src, edge.dst, edge.outcome)) fail("a refused step changed the state: " + JSON.stringify(edge));
     const src = intern(edge.scen + "|" + edge.src);
     const dst = intern(edge.scen + "|" + edge.dst);
     edgeKeys.add(src + " " + edge.step + " " + edge.outcome + " " + edge.shown + " " + dst);
