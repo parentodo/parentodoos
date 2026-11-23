@@ -1,0 +1,767 @@
+{
+  "version": 1,
+  "model": "GuideGeneration",
+  "cfg": "create.cfg",
+  "epoch": "2031-01-01",
+  "items": {
+    "v1": {
+      "i1": "RA",
+      "i2": "RB",
+      "i3": "RC"
+    },
+    "v2": {
+      "i1": "RA2",
+      "i3": "RC",
+      "i4": "RD"
+    }
+  },
+  "anchors": {
+    "B": {
+      "date": "2031-01-20",
+      "day": 19
+    },
+    "S0": {
+      "date": "2031-03-01",
+      "day": 59
+    },
+    "S1": {
+      "date": "2032-03-01",
+      "day": 425
+    }
+  },
+  "rules": {
+    "RA": {
+      "calendar": "gregorian",
+      "distance": {
+        "month": 1
+      },
+      "target": {
+        "day": 31
+      },
+      "window_duration": {
+        "month": 1
+      }
+    },
+    "RB": {
+      "calendar": "gregorian",
+      "distance": {
+        "month": 2
+      },
+      "target": null,
+      "window_duration": "late"
+    },
+    "RC": {
+      "calendar": "gregorian",
+      "distance": {
+        "day": 14
+      },
+      "target": null,
+      "window_duration": {
+        "day": 10
+      }
+    },
+    "RA2": {
+      "calendar": "gregorian",
+      "distance": {
+        "month": 1
+      },
+      "target": {
+        "day": 31
+      },
+      "window_duration": {
+        "day": 7
+      }
+    },
+    "RD": {
+      "calendar": "gregorian",
+      "distance": {
+        "day": 3
+      },
+      "target": null,
+      "window_duration": {
+        "day": 2
+      }
+    }
+  },
+  "portionRules": [
+    "RB"
+  ],
+  "scenarios": {
+    "create-birth-endsToday-current": {
+      "family": "create",
+      "anchor": "B",
+      "today": 42,
+      "client": "current",
+      "tapAnchors": {
+        "d1": [
+          "B"
+        ]
+      }
+    },
+    "create-birth-endsToday-legacy": {
+      "family": "create",
+      "anchor": "B",
+      "today": 42,
+      "client": "legacy",
+      "tapAnchors": {
+        "d1": [
+          "B"
+        ]
+      }
+    },
+    "create-birth-fresh-current": {
+      "family": "create",
+      "anchor": "B",
+      "today": 19,
+      "client": "current",
+      "tapAnchors": {
+        "d1": [
+          "B"
+        ]
+      }
+    },
+    "create-birth-fresh-legacy": {
+      "family": "create",
+      "anchor": "B",
+      "today": 19,
+      "client": "legacy",
+      "tapAnchors": {
+        "d1": [
+          "B"
+        ]
+      }
+    },
+    "create-birth-straddle-current": {
+      "family": "create",
+      "anchor": "B",
+      "today": 50,
+      "client": "current",
+      "tapAnchors": {
+        "d1": [
+          "B"
+        ]
+      }
+    },
+    "create-birth-straddle-legacy": {
+      "family": "create",
+      "anchor": "B",
+      "today": 50,
+      "client": "legacy",
+      "tapAnchors": {
+        "d1": [
+          "B"
+        ]
+      }
+    },
+    "create-school-straddle-current": {
+      "family": "create",
+      "anchor": "S0",
+      "today": 100,
+      "client": "current",
+      "tapAnchors": {
+        "d1": [
+          "S0"
+        ]
+      }
+    },
+    "create-school-straddle-legacy": {
+      "family": "create",
+      "anchor": "S0",
+      "today": 100,
+      "client": "legacy",
+      "tapAnchors": {
+        "d1": [
+          "S0"
+        ]
+      }
+    }
+  },
+  "families": {
+    "create": {
+      "actions": [
+        "CreateTrigger",
+        "DayPasses",
+        "Drain",
+        "Purge",
+        "Sync",
+        "Tap",
+        "Unsubscribe",
+        "UserWrite"
+      ],
+      "userKinds": [
+        "complete",
+        "pin1d",
+        "shift1d"
+      ],
+      "devices": [
+        "d1"
+      ],
+      "bundles": [
+        1
+      ],
+      "maxSteps": 6
+    },
+    "resub": {
+      "actions": [
+        "CreateTrigger",
+        "DayPasses",
+        "Drain",
+        "Purge",
+        "Sync",
+        "Tap",
+        "Unsubscribe",
+        "UserWrite"
+      ],
+      "userKinds": [
+        "archive"
+      ],
+      "devices": [
+        "d1",
+        "d2"
+      ],
+      "bundles": [
+        1
+      ],
+      "maxSteps": 6
+    },
+    "upgrade": {
+      "actions": [
+        "CreateTrigger",
+        "DayPasses",
+        "Drain",
+        "Purge",
+        "Tap",
+        "Unsubscribe",
+        "UpgradeCall",
+        "UpgradeInterrupted",
+        "UpgradeRacing",
+        "UpgradeResume",
+        "UserWrite"
+      ],
+      "userKinds": [
+        "archive",
+        "complete",
+        "revert",
+        "shift1d",
+        "shift1m"
+      ],
+      "devices": [
+        "d1"
+      ],
+      "bundles": [
+        1,
+        2
+      ],
+      "maxSteps": 5
+    }
+  },
+  "racingKinds": [
+    "complete",
+    "pin1d",
+    "shift1m"
+  ],
+  "flags": {
+    "Q11Filter": true,
+    "ResubRefuse": true,
+    "UpgradeSkipsEnded": true,
+    "FinalizerRereads": true,
+    "InactiveSkip": true,
+    "ReanchorOnCreate": true
+  },
+  "table": [
+    "B RA 0 0 59 89",
+    "B RA 0 1 60 90",
+    "B RA 0 2 61 91",
+    "B RA 0 3 62 92",
+    "B RA 0 4 63 93",
+    "B RA 0 5 64 94",
+    "B RA 0 6 65 95",
+    "B RA 1 0 90 119",
+    "B RA 1 1 91 120",
+    "B RA 1 2 92 121",
+    "B RA 1 3 93 122",
+    "B RA 1 4 94 123",
+    "B RA 1 5 95 124",
+    "B RA 2 0 120 150",
+    "B RA 2 1 121 151",
+    "B RA 2 2 122 152",
+    "B RA 2 3 123 153",
+    "B RA 2 4 124 154",
+    "B RA 3 0 151 180",
+    "B RA 3 1 152 181",
+    "B RA 3 2 153 182",
+    "B RA 3 3 154 183",
+    "B RA 4 0 181 211",
+    "B RA 4 1 182 212",
+    "B RA 4 2 183 213",
+    "B RA 5 0 212 242",
+    "B RA 5 1 213 243",
+    "B RA 6 0 243 272",
+    "B RA2 0 0 59 65",
+    "B RA2 0 1 60 66",
+    "B RA2 0 2 61 67",
+    "B RA2 0 3 62 68",
+    "B RA2 0 4 63 69",
+    "B RA2 0 5 64 70",
+    "B RA2 0 6 65 71",
+    "B RA2 1 0 90 96",
+    "B RA2 1 1 91 97",
+    "B RA2 1 2 92 98",
+    "B RA2 1 3 93 99",
+    "B RA2 1 4 94 100",
+    "B RA2 1 5 95 101",
+    "B RA2 2 0 120 126",
+    "B RA2 2 1 121 127",
+    "B RA2 2 2 122 128",
+    "B RA2 2 3 123 129",
+    "B RA2 2 4 124 130",
+    "B RA2 3 0 151 157",
+    "B RA2 3 1 152 158",
+    "B RA2 3 2 153 159",
+    "B RA2 3 3 154 160",
+    "B RA2 4 0 181 187",
+    "B RA2 4 1 182 188",
+    "B RA2 4 2 183 189",
+    "B RA2 5 0 212 218",
+    "B RA2 5 1 213 219",
+    "B RA2 6 0 243 249",
+    "B RB 0 0 79 89",
+    "B RB 0 1 80 90",
+    "B RB 0 2 81 91",
+    "B RB 0 3 82 92",
+    "B RB 0 4 83 93",
+    "B RB 0 5 84 94",
+    "B RB 0 6 85 95",
+    "B RB 1 0 110 119",
+    "B RB 1 1 111 120",
+    "B RB 1 2 112 121",
+    "B RB 1 3 113 122",
+    "B RB 1 4 114 123",
+    "B RB 1 5 115 124",
+    "B RB 2 0 140 150",
+    "B RB 2 1 141 151",
+    "B RB 2 2 142 152",
+    "B RB 2 3 143 153",
+    "B RB 2 4 144 154",
+    "B RB 3 0 171 180",
+    "B RB 3 1 172 181",
+    "B RB 3 2 173 182",
+    "B RB 3 3 174 183",
+    "B RB 4 0 201 211",
+    "B RB 4 1 202 212",
+    "B RB 4 2 203 213",
+    "B RB 5 0 232 242",
+    "B RB 5 1 233 243",
+    "B RB 6 0 263 272",
+    "B RC 0 0 33 42",
+    "B RC 0 1 34 43",
+    "B RC 0 2 35 44",
+    "B RC 0 3 36 45",
+    "B RC 0 4 37 46",
+    "B RC 0 5 38 47",
+    "B RC 0 6 39 48",
+    "B RC 1 0 61 70",
+    "B RC 1 1 62 71",
+    "B RC 1 2 63 72",
+    "B RC 1 3 64 73",
+    "B RC 1 4 65 74",
+    "B RC 1 5 66 75",
+    "B RC 2 0 92 101",
+    "B RC 2 1 93 102",
+    "B RC 2 2 94 103",
+    "B RC 2 3 95 104",
+    "B RC 2 4 96 105",
+    "B RC 3 0 122 131",
+    "B RC 3 1 123 132",
+    "B RC 3 2 124 133",
+    "B RC 3 3 125 134",
+    "B RC 4 0 153 162",
+    "B RC 4 1 154 163",
+    "B RC 4 2 155 164",
+    "B RC 5 0 183 192",
+    "B RC 5 1 184 193",
+    "B RC 6 0 214 223",
+    "B RD 0 0 22 23",
+    "B RD 0 1 23 24",
+    "B RD 0 2 24 25",
+    "B RD 0 3 25 26",
+    "B RD 0 4 26 27",
+    "B RD 0 5 27 28",
+    "B RD 0 6 28 29",
+    "B RD 1 0 53 54",
+    "B RD 1 1 54 55",
+    "B RD 1 2 55 56",
+    "B RD 1 3 56 57",
+    "B RD 1 4 57 58",
+    "B RD 1 5 58 59",
+    "B RD 2 0 81 82",
+    "B RD 2 1 82 83",
+    "B RD 2 2 83 84",
+    "B RD 2 3 84 85",
+    "B RD 2 4 85 86",
+    "B RD 3 0 112 113",
+    "B RD 3 1 113 114",
+    "B RD 3 2 114 115",
+    "B RD 3 3 115 116",
+    "B RD 4 0 142 143",
+    "B RD 4 1 143 144",
+    "B RD 4 2 144 145",
+    "B RD 5 0 173 174",
+    "B RD 5 1 174 175",
+    "B RD 6 0 203 204",
+    "S0 RA 0 0 120 150",
+    "S0 RA 0 1 121 151",
+    "S0 RA 0 2 122 152",
+    "S0 RA 0 3 123 153",
+    "S0 RA 0 4 124 154",
+    "S0 RA 0 5 125 155",
+    "S0 RA 0 6 126 156",
+    "S0 RA 1 0 151 180",
+    "S0 RA 1 1 152 181",
+    "S0 RA 1 2 153 182",
+    "S0 RA 1 3 154 183",
+    "S0 RA 1 4 155 184",
+    "S0 RA 1 5 156 185",
+    "S0 RA 2 0 181 211",
+    "S0 RA 2 1 182 212",
+    "S0 RA 2 2 183 213",
+    "S0 RA 2 3 184 214",
+    "S0 RA 2 4 185 215",
+    "S0 RA 3 0 212 242",
+    "S0 RA 3 1 213 243",
+    "S0 RA 3 2 214 244",
+    "S0 RA 3 3 215 245",
+    "S0 RA 4 0 243 272",
+    "S0 RA 4 1 244 273",
+    "S0 RA 4 2 245 274",
+    "S0 RA 5 0 273 303",
+    "S0 RA 5 1 274 304",
+    "S0 RA 6 0 304 333",
+    "S0 RA2 0 0 120 126",
+    "S0 RA2 0 1 121 127",
+    "S0 RA2 0 2 122 128",
+    "S0 RA2 0 3 123 129",
+    "S0 RA2 0 4 124 130",
+    "S0 RA2 0 5 125 131",
+    "S0 RA2 0 6 126 132",
+    "S0 RA2 1 0 151 157",
+    "S0 RA2 1 1 152 158",
+    "S0 RA2 1 2 153 159",
+    "S0 RA2 1 3 154 160",
+    "S0 RA2 1 4 155 161",
+    "S0 RA2 1 5 156 162",
+    "S0 RA2 2 0 181 187",
+    "S0 RA2 2 1 182 188",
+    "S0 RA2 2 2 183 189",
+    "S0 RA2 2 3 184 190",
+    "S0 RA2 2 4 185 191",
+    "S0 RA2 3 0 212 218",
+    "S0 RA2 3 1 213 219",
+    "S0 RA2 3 2 214 220",
+    "S0 RA2 3 3 215 221",
+    "S0 RA2 4 0 243 249",
+    "S0 RA2 4 1 244 250",
+    "S0 RA2 4 2 245 251",
+    "S0 RA2 5 0 273 279",
+    "S0 RA2 5 1 274 280",
+    "S0 RA2 6 0 304 310",
+    "S0 RB 0 0 140 150",
+    "S0 RB 0 1 141 151",
+    "S0 RB 0 2 142 152",
+    "S0 RB 0 3 143 153",
+    "S0 RB 0 4 144 154",
+    "S0 RB 0 5 145 155",
+    "S0 RB 0 6 146 156",
+    "S0 RB 1 0 171 180",
+    "S0 RB 1 1 172 181",
+    "S0 RB 1 2 173 182",
+    "S0 RB 1 3 174 183",
+    "S0 RB 1 4 175 184",
+    "S0 RB 1 5 176 185",
+    "S0 RB 2 0 201 211",
+    "S0 RB 2 1 202 212",
+    "S0 RB 2 2 203 213",
+    "S0 RB 2 3 204 214",
+    "S0 RB 2 4 205 215",
+    "S0 RB 3 0 232 242",
+    "S0 RB 3 1 233 243",
+    "S0 RB 3 2 234 244",
+    "S0 RB 3 3 235 245",
+    "S0 RB 4 0 263 272",
+    "S0 RB 4 1 264 273",
+    "S0 RB 4 2 265 274",
+    "S0 RB 5 0 293 303",
+    "S0 RB 5 1 294 304",
+    "S0 RB 6 0 324 333",
+    "S0 RC 0 0 73 82",
+    "S0 RC 0 1 74 83",
+    "S0 RC 0 2 75 84",
+    "S0 RC 0 3 76 85",
+    "S0 RC 0 4 77 86",
+    "S0 RC 0 5 78 87",
+    "S0 RC 0 6 79 88",
+    "S0 RC 1 0 104 113",
+    "S0 RC 1 1 105 114",
+    "S0 RC 1 2 106 115",
+    "S0 RC 1 3 107 116",
+    "S0 RC 1 4 108 117",
+    "S0 RC 1 5 109 118",
+    "S0 RC 2 0 134 143",
+    "S0 RC 2 1 135 144",
+    "S0 RC 2 2 136 145",
+    "S0 RC 2 3 137 146",
+    "S0 RC 2 4 138 147",
+    "S0 RC 3 0 165 174",
+    "S0 RC 3 1 166 175",
+    "S0 RC 3 2 167 176",
+    "S0 RC 3 3 168 177",
+    "S0 RC 4 0 195 204",
+    "S0 RC 4 1 196 205",
+    "S0 RC 4 2 197 206",
+    "S0 RC 5 0 226 235",
+    "S0 RC 5 1 227 236",
+    "S0 RC 6 0 257 266",
+    "S0 RD 0 0 62 63",
+    "S0 RD 0 1 63 64",
+    "S0 RD 0 2 64 65",
+    "S0 RD 0 3 65 66",
+    "S0 RD 0 4 66 67",
+    "S0 RD 0 5 67 68",
+    "S0 RD 0 6 68 69",
+    "S0 RD 1 0 93 94",
+    "S0 RD 1 1 94 95",
+    "S0 RD 1 2 95 96",
+    "S0 RD 1 3 96 97",
+    "S0 RD 1 4 97 98",
+    "S0 RD 1 5 98 99",
+    "S0 RD 2 0 123 124",
+    "S0 RD 2 1 124 125",
+    "S0 RD 2 2 125 126",
+    "S0 RD 2 3 126 127",
+    "S0 RD 2 4 127 128",
+    "S0 RD 3 0 154 155",
+    "S0 RD 3 1 155 156",
+    "S0 RD 3 2 156 157",
+    "S0 RD 3 3 157 158",
+    "S0 RD 4 0 184 185",
+    "S0 RD 4 1 185 186",
+    "S0 RD 4 2 186 187",
+    "S0 RD 5 0 215 216",
+    "S0 RD 5 1 216 217",
+    "S0 RD 6 0 246 247",
+    "S1 RA 0 0 486 516",
+    "S1 RA 0 1 487 517",
+    "S1 RA 0 2 488 518",
+    "S1 RA 0 3 489 519",
+    "S1 RA 0 4 490 520",
+    "S1 RA 0 5 491 521",
+    "S1 RA 0 6 492 522",
+    "S1 RA 1 0 517 546",
+    "S1 RA 1 1 518 547",
+    "S1 RA 1 2 519 548",
+    "S1 RA 1 3 520 549",
+    "S1 RA 1 4 521 550",
+    "S1 RA 1 5 522 551",
+    "S1 RA 2 0 547 577",
+    "S1 RA 2 1 548 578",
+    "S1 RA 2 2 549 579",
+    "S1 RA 2 3 550 580",
+    "S1 RA 2 4 551 581",
+    "S1 RA 3 0 578 608",
+    "S1 RA 3 1 579 609",
+    "S1 RA 3 2 580 610",
+    "S1 RA 3 3 581 611",
+    "S1 RA 4 0 609 638",
+    "S1 RA 4 1 610 639",
+    "S1 RA 4 2 611 640",
+    "S1 RA 5 0 639 669",
+    "S1 RA 5 1 640 670",
+    "S1 RA 6 0 670 699",
+    "S1 RA2 0 0 486 492",
+    "S1 RA2 0 1 487 493",
+    "S1 RA2 0 2 488 494",
+    "S1 RA2 0 3 489 495",
+    "S1 RA2 0 4 490 496",
+    "S1 RA2 0 5 491 497",
+    "S1 RA2 0 6 492 498",
+    "S1 RA2 1 0 517 523",
+    "S1 RA2 1 1 518 524",
+    "S1 RA2 1 2 519 525",
+    "S1 RA2 1 3 520 526",
+    "S1 RA2 1 4 521 527",
+    "S1 RA2 1 5 522 528",
+    "S1 RA2 2 0 547 553",
+    "S1 RA2 2 1 548 554",
+    "S1 RA2 2 2 549 555",
+    "S1 RA2 2 3 550 556",
+    "S1 RA2 2 4 551 557",
+    "S1 RA2 3 0 578 584",
+    "S1 RA2 3 1 579 585",
+    "S1 RA2 3 2 580 586",
+    "S1 RA2 3 3 581 587",
+    "S1 RA2 4 0 609 615",
+    "S1 RA2 4 1 610 616",
+    "S1 RA2 4 2 611 617",
+    "S1 RA2 5 0 639 645",
+    "S1 RA2 5 1 640 646",
+    "S1 RA2 6 0 670 676",
+    "S1 RB 0 0 506 516",
+    "S1 RB 0 1 507 517",
+    "S1 RB 0 2 508 518",
+    "S1 RB 0 3 509 519",
+    "S1 RB 0 4 510 520",
+    "S1 RB 0 5 511 521",
+    "S1 RB 0 6 512 522",
+    "S1 RB 1 0 537 546",
+    "S1 RB 1 1 538 547",
+    "S1 RB 1 2 539 548",
+    "S1 RB 1 3 540 549",
+    "S1 RB 1 4 541 550",
+    "S1 RB 1 5 542 551",
+    "S1 RB 2 0 567 577",
+    "S1 RB 2 1 568 578",
+    "S1 RB 2 2 569 579",
+    "S1 RB 2 3 570 580",
+    "S1 RB 2 4 571 581",
+    "S1 RB 3 0 598 608",
+    "S1 RB 3 1 599 609",
+    "S1 RB 3 2 600 610",
+    "S1 RB 3 3 601 611",
+    "S1 RB 4 0 629 638",
+    "S1 RB 4 1 630 639",
+    "S1 RB 4 2 631 640",
+    "S1 RB 5 0 659 669",
+    "S1 RB 5 1 660 670",
+    "S1 RB 6 0 690 699",
+    "S1 RC 0 0 439 448",
+    "S1 RC 0 1 440 449",
+    "S1 RC 0 2 441 450",
+    "S1 RC 0 3 442 451",
+    "S1 RC 0 4 443 452",
+    "S1 RC 0 5 444 453",
+    "S1 RC 0 6 445 454",
+    "S1 RC 1 0 470 479",
+    "S1 RC 1 1 471 480",
+    "S1 RC 1 2 472 481",
+    "S1 RC 1 3 473 482",
+    "S1 RC 1 4 474 483",
+    "S1 RC 1 5 475 484",
+    "S1 RC 2 0 500 509",
+    "S1 RC 2 1 501 510",
+    "S1 RC 2 2 502 511",
+    "S1 RC 2 3 503 512",
+    "S1 RC 2 4 504 513",
+    "S1 RC 3 0 531 540",
+    "S1 RC 3 1 532 541",
+    "S1 RC 3 2 533 542",
+    "S1 RC 3 3 534 543",
+    "S1 RC 4 0 561 570",
+    "S1 RC 4 1 562 571",
+    "S1 RC 4 2 563 572",
+    "S1 RC 5 0 592 601",
+    "S1 RC 5 1 593 602",
+    "S1 RC 6 0 623 632",
+    "S1 RD 0 0 428 429",
+    "S1 RD 0 1 429 430",
+    "S1 RD 0 2 430 431",
+    "S1 RD 0 3 431 432",
+    "S1 RD 0 4 432 433",
+    "S1 RD 0 5 433 434",
+    "S1 RD 0 6 434 435",
+    "S1 RD 1 0 459 460",
+    "S1 RD 1 1 460 461",
+    "S1 RD 1 2 461 462",
+    "S1 RD 1 3 462 463",
+    "S1 RD 1 4 463 464",
+    "S1 RD 1 5 464 465",
+    "S1 RD 2 0 489 490",
+    "S1 RD 2 1 490 491",
+    "S1 RD 2 2 491 492",
+    "S1 RD 2 3 492 493",
+    "S1 RD 2 4 493 494",
+    "S1 RD 3 0 520 521",
+    "S1 RD 3 1 521 522",
+    "S1 RD 3 2 522 523",
+    "S1 RD 3 3 523 524",
+    "S1 RD 4 0 550 551",
+    "S1 RD 4 1 551 552",
+    "S1 RD 4 2 552 553",
+    "S1 RD 5 0 581 582",
+    "S1 RD 5 1 582 583",
+    "S1 RD 6 0 612 613"
+  ],
+  "tableSha256": "c11c973d2185689f50ea026b8d4b53afa455e16804e76ee630f5037da363ff93",
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "tlc": {
+    "initial": 8,
+    "generated": 202004,
+    "distinct": 87390
+  },
+  "counts": {
+    "states": 19029,
+    "sources": 4894,
+    "edges": 61772,
+    "transitions": 201996,
+    "actions": {
+      "CreateTrigger": 10625,
+      "DayPasses": 3930,
+      "Drain": 4878,
+      "Sync": 4044,
+      "Tap": 4052,
+      "Unsubscribe": 3938,
+      "UserWrite": 30305
+    },
+    "outcomes": {
+      "not_queued": 4036,
+      "ok": 57736
+    }
+  },
+  "paths": {
+    "tap.firstAdd": 3242,
+    "tap.reAdd": 98,
+    "tap.count": 1980,
+    "tap.bundleV2": 0,
+    "tap.refuse": 0,
+    "drain.notQueued": 4036,
+    "drain.createSubscription": 16,
+    "drain.reactivate": 114,
+    "drain.onActive": 712,
+    "drain.versionFromSubscription": 0,
+    "drain.writesTodos": 16,
+    "drain.skipsEnded": 320,
+    "drain.legacyClient": 8,
+    "drain.refuse": 0,
+    "sync.listener": 4044,
+    "trigger.hiddenSnapshot": 0,
+    "trigger.legacyShorten": 1765,
+    "trigger.legacyChanged": 2699,
+    "trigger.legacyPortion": 2169,
+    "trigger.moves": 1765,
+    "trigger.keeps": 8860,
+    "user.complete": 10779,
+    "user.revert": 0,
+    "user.archive": 0,
+    "user.shift1d": 8747,
+    "user.shift1m": 0,
+    "user.pin1d": 10779,
+    "purge": 0,
+    "unsubscribe": 3938,
+    "upgrade.update": 0,
+    "upgrade.remove": 0,
+    "upgrade.add": 0,
+    "upgrade.skipsEnded": 0,
+    "upgrade.sparesDoneOrPinned": 0,
+    "upgrade.inactive": 0,
+    "upgrade.interrupted": 0,
+    "upgrade.resume": 0,
+    "upgrade.resumeTargetMissing": 0,
+    "upgrade.resumeReaddsPurged": 0,
+    "upgrade.racing.complete": 0,
+    "upgrade.racing.shift1m": 0,
+    "upgrade.racing.pin1d": 0
+  },
+  "sha256": {
+    "states": "a6dffa1e9925460384555e4ea674938c7185df20368e0700f73d4af1e3c73cc4",
+    "edges": "64f1cc8ce2867749544cd37d0d7f57d23e2b5f9b7976a00311c18d4d275eea0d"
+  }
+}
