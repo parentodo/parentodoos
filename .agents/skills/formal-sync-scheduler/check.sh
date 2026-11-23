@@ -1,58 +1,102 @@
 #!/usr/bin/env bash
-# SyncScheduler (M-SYNC) plan step 1: the measured gate on TwoParents with the code today (FIX = {}).
-#   .agents/skills/formal-sync-scheduler/check.sh [out-dir]
-# The codetoday model must stop on one of the invariants today's code is known to break in this scenario
-# (I1 ApplyAtMostOnce, N3 ReportedOutcomeMatchesServer, I12 RefusalReportedByCause, I15 RevertTakesMissedShift).
-# A run that ends with no violation fails: the model could then not see the defects.
-# Exit codes: 0 gate met, 1 gate not met (no violation, another invariant, or an error), 2 toolchain missing.
+# SyncScheduler (M-SYNC) model check on the split cfgs (SKILL.md, "Split cfgs").
+#   .agents/skills/formal-sync-scheduler/check.sh [--long] [out-dir]
+# 1. Each decided cfg (FIX = every switch) runs exhaustively and must find no error. Its probe run must then reach a
+#    quiet state after the whole script with an op applied (ProbeQuietAfterAll violated); otherwise the quiescence
+#    invariants could hold because no run gets there.
+# 2. Each liveness cfg (N1 QueueDrains under LiveSpec) must find no error.
+# 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (FIX = {}) and must stop on it. The
+#    other invariants and properties of each codetoday cfg then run together and must hold, so a codetoday cfg
+#    fails exactly its listed set.
+# --long adds MissedShiftFaults-decided.cfg (about 12 minutes here). TwoParents.cfg and TwoParents-decided.cfg run
+# in no mode (SKILL.md, "What only the full TwoParents run adds").
+# Exit codes: 0 every check passed, 1 a check failed, 2 toolchain missing.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SPEC="${SCRIPT_DIR}/SyncScheduler.tla"
-CFG="${SCRIPT_DIR}/TwoParents.cfg"
+# shellcheck source=lib.sh
+source "${SCRIPT_DIR}/lib.sh"
+
+LONG=0
+if [[ "${1:-}" == --long ]]; then LONG=1; shift; fi
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
-LOG="${OUT_DIR}/tlc.log"
-EXPECTED="ApplyAtMostOnce ReportedOutcomeMatchesServer RefusalReportedByCause RevertTakesMissedShift"
 
-if [[ -z "${TLA2TOOLS:-}" ]]; then
-  for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
-    if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
-  done
-  TLA2TOOLS="${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}"
-fi
-if [[ -z "${JAVA:-}" ]]; then
-  for candidate in "$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java; do
-    if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" -version >/dev/null 2>&1; then JAVA="$candidate"; break; fi
-  done
-fi
-JAVA="${JAVA:-}"
-if [[ ! -f "$TLA2TOOLS" ]]; then
-  echo "ERROR: tla2tools.jar not found at $TLA2TOOLS" >&2
-  exit 2
-fi
-if [[ -z "$JAVA" || ! -x "$JAVA" ]] || ! "$JAVA" -version >/dev/null 2>&1; then
-  echo "ERROR: no working Java (set JAVA)" >&2
-  exit 2
-fi
+DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift ScopeChangeFaults)
+[[ $LONG -eq 1 ]] && DECIDED+=(MissedShiftFaults)
+LIVE=(ShiftOnly ToggleOnly)
 
+find_toolchain
 rm -rf "$OUT_DIR"
-mkdir -p "${OUT_DIR}/meta"
-start=$(date +%s)
-set +e
-"$JAVA" -Xmx${TLC_XMX:-6g} -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
-  -config "$CFG" -metadir "${OUT_DIR}/meta" -workers "${TLC_WORKERS:-4}" "$SPEC" > "$LOG" 2>&1
-set -e
-secs=$(( $(date +%s) - start ))
+# TLC reads a cfg next to its spec, so the spec, the cfgs and every generated cfg sit in one work folder.
+WORK="${OUT_DIR}/work"
+mkdir -p "$WORK"
+cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "$WORK/"
+SPEC="${WORK}/SyncScheduler.tla"
+SUMMARY="${OUT_DIR}/summary.md"
+{
+  echo "| Run | Expect | Result | Distinct states | Seconds |"
+  echo "|-----|--------|--------|-----------------|---------|"
+} > "$SUMMARY"
+failures=0
+runs=0
 
-violated=$(sed -n 's/^Error: Invariant \([A-Za-z0-9_]*\) is violated\./\1/p' "$LOG" | head -1)
-distinct=$(sed -n 's/.*states generated, \([0-9]*\) distinct states found.*/\1/p' "$LOG" | tail -1)
-depth=$(grep -c '^State [0-9]*:' "$LOG" || true)
-echo "SyncScheduler TwoParents codetoday: ${secs} s, ${distinct:-?} distinct states, trace depth ${depth}, violated: ${violated:-none}"
-echo "Log: $LOG"
-if [[ -n "$violated" ]] && [[ " $EXPECTED " == *" $violated "* ]]; then
-  echo "GATE: met (stops on $violated, a defect of today's code)"
-  exit 0
+# record <run> <expect> <ok 0|1> <result>
+record() {
+  runs=$((runs + 1))
+  [[ "$3" -eq 1 ]] || failures=$((failures + 1))
+  echo "| $1 | $2 | $4 | ${TLC_DISTINCT:-?} | ${TLC_SECS:-?} |" >> "$SUMMARY"
+  echo "$1: $4 (${TLC_DISTINCT:-?} distinct, ${TLC_SECS:-?} s)"
+}
+
+for name in "${DECIDED[@]}"; do
+  cfg="${WORK}/${name}-decided.cfg"
+  run_tlc "$SPEC" "$cfg" "${OUT_DIR}/${name}-decided"
+  ok=0; [[ $TLC_DONE -eq 1 ]] && ok=1
+  record "${name}-decided" "no error" "$ok" "$([[ $ok -eq 1 ]] && echo "no error" || echo "FAIL ${TLC_VIOLATED:-error}")"
+
+  probe_cfg="${WORK}/${name}-probe.cfg"
+  keep_only "$cfg" "$probe_cfg" ProbeQuietAfterAll
+  run_tlc "$SPEC" "$probe_cfg" "${OUT_DIR}/${name}-probe"
+  ok=0; [[ "$TLC_VIOLATED" == ProbeQuietAfterAll ]] && ok=1
+  record "${name}-probe" "ProbeQuietAfterAll violated" "$ok" "$([[ $ok -eq 1 ]] && echo "reached" || echo "FAIL not reached")"
+done
+
+for name in "${LIVE[@]}"; do
+  run_tlc "$SPEC" "${WORK}/${name}-live.cfg" "${OUT_DIR}/${name}-live"
+  ok=0; [[ $TLC_DONE -eq 1 ]] && ok=1
+  record "${name}-live" "no error" "$ok" "$([[ $ok -eq 1 ]] && echo "no error" || echo "FAIL ${TLC_VIOLATED:-error}")"
+done
+
+declare -a today_cfgs=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" == \#* ]] && continue
+  read -r cfg_file inv _ <<< "$line"
+  [[ " ${today_cfgs[*]:-} " == *" $cfg_file "* ]] || today_cfgs+=("$cfg_file")
+  one_cfg="${WORK}/${cfg_file%.cfg}-${inv}.cfg"
+  keep_only "${WORK}/${cfg_file}" "$one_cfg" "$inv"
+  run_tlc "$SPEC" "$one_cfg" "${OUT_DIR}/${cfg_file%.cfg}-${inv}"
+  ok=0; [[ "$TLC_VIOLATED" == "$inv" ]] && ok=1
+  record "${cfg_file%.cfg} $inv" "violated" "$ok" "$([[ $ok -eq 1 ]] && echo "violated" || echo "FAIL ${TLC_VIOLATED:-not violated}")"
+done < "${SCRIPT_DIR}/expected.txt"
+
+for cfg_file in "${today_cfgs[@]}"; do
+  rest=()
+  while read -r _ name; do
+    grep -q "^${cfg_file} ${name} " "${SCRIPT_DIR}/expected.txt" || rest+=("$name")
+  done < <(cfg_names "${WORK}/${cfg_file}")
+  [[ ${#rest[@]} -gt 0 ]] || continue
+  rest_cfg="${WORK}/${cfg_file%.cfg}-rest.cfg"
+  keep_only "${WORK}/${cfg_file}" "$rest_cfg" "${rest[@]}"
+  run_tlc "$SPEC" "$rest_cfg" "${OUT_DIR}/${cfg_file%.cfg}-rest"
+  ok=0; [[ $TLC_DONE -eq 1 ]] && ok=1
+  record "${cfg_file%.cfg} others (${#rest[@]})" "no error" "$ok" "$([[ $ok -eq 1 ]] && echo "no error" || echo "FAIL ${TLC_VIOLATED:-error}")"
+done
+
+echo
+cat "$SUMMARY"
+if [[ $failures -gt 0 ]]; then
+  echo "CHECK: ${failures} of ${runs} runs failed; logs under ${OUT_DIR}" >&2
+  exit 1
 fi
-echo "GATE: not met (expected one of: $EXPECTED)" >&2
-sed -n '/^Error:/,$p' "$LOG" | head -40 >&2
-exit 1
+echo "CHECK: all ${runs} runs passed"
+exit 0
