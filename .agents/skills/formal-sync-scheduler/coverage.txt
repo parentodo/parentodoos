@@ -1,0 +1,20 @@
+# Files the SyncScheduler (M-SYNC) model describes. Read by scripts/verify/check-formal-sync.js.
+# sync = the last commit at which the model was run and found true to these files.
+# When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
+# then move the sync line to the new commit.
+# 2026-11-23 (lane sync-tla, plan step 1): the design puts this file at plan step 13. It lands now because
+# check-formal-sync.js requires coverage.txt with a sync line in every formal-* folder. The model at this
+# commit is the codetoday protocol (FIX = {}) run on the TwoParents scenario only; the Node and Swift graph
+# replays that check its fidelity (plan steps 8 and 10) do not exist yet.
+sync 10da8032
+functions/src/chain-shift.js
+functions/src/lifecycle-shift.js
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreMutationOwnership.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryLifecycle.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryChainShiftTransaction.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Listeners.swift
