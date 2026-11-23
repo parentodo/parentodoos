@@ -276,13 +276,18 @@
 - **결정 (2026-11-22, Q-11)**: 지난 항목은 만들지 않는다. 기준은 `window_end < today`다. 저장 개수 표시도 이 기준에 맞춘다.
 - **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다.
   - 생성: `FamilyDataStore.createFromGuide`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`)가 `GuideCreationItems.unended`(`parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`)로 `window_end < today`인 항목을 빼고 저장소에 넘긴다. 남는 항목이 없으면 아무것도 보내지 않고 오류 없이 끝난다(온보딩 `OnboardingFlowViewModel`도 이 함수를 부르므로, 모든 항목이 끝난 Guide 때문에 온보딩이 멈추지 않는다). 두 호출자(`GuideDetailView.saveGuide`, 온보딩)는 모두 이 store 함수를 거친다. 저장소 payload(`guideCreatePayload`)와 배출은 넘겨받은 항목만 쓰고, Rules(`parentodo-ios/firestore.rules:771`)는 `todo_creates`가 비지 않았는지와 첫 항목만 본다.
-  - 화면: `GuideDetailView`의 "지난 항목"과 저장 개수(`futureItemCount`)가 같은 `GuideCreationItems.hasEnded`(window 끝 기준)를 쓴다. `GuideAssignmentView`는 모든 항목이 끝났으면 저장을 막는다.
-- **관련 기록**: Guide 업그레이드(`functions/src/guide-upgrade-apply.js:142`~`:149`)는 구독에 없는 항목을 모두 새 Todo로 만든다. 그래서 Guide 추가 때 뺀 끝난 항목이 업그레이드에서 다시 생길 수 있다. 코드를 읽어 확인했고 테스트로 재현하지는 않았다. SR-029 결정은 "Guide 추가"에 대한 것이라 이 경로는 고치지 않았다.
+  - 화면: `GuideDetailView`의 "지난 항목"과 저장 개수(`futureItemCount`)가 같은 `GuideCreationItems.hasEnded`(window 끝 기준)를 쓴다. 기준 today는 store 시계(`FamilyDataStore.clock`)라서 `createFromGuide`가 거르는 기준과 같다. `GuideAssignmentView`는 모든 항목이 끝났으면 저장을 막는다.
+  - **today는 보내는 시점의 기기 today다(결정 Q-11, 3차 수정)**: 오프라인으로 큐에 있던 Guide 추가는 큐에 넣은 날이 아니라 배출(보내는) 날의 기기 today로 다시 거른다. `TodoMutationQueueRepository.drainGuideCreate`가 `operationDrainDate().isoDateString`을 `makeGuideOperationTransactionBlock(operationRef:familyRef:today:)`에 넘기고, 트랜잭션 context(`TodoRepositoryGuidesOperation+Feature.swift`)가 `GuideCreationItems.unended(payload.todoCreates, today:)`로 남은 항목만 쓴다. 남는 항목이 없으면 구독도 Todo도 쓰지 않고 operation만 승인(ack)해 큐를 막지 않는다. 배출 시계는 `TodoRepository.operationDrainClock`(nil이면 기기 시계)이다.
+  - **투영**: Home이 큐에 있거나 승인된 Guide 추가의 Todo를 미리 보이는 투영(`FamilyDataStoreActor.mergedTodos`)도 store 시계의 today로 같은 필터를 쓴다. 그래서 배출에서 빠진 항목이 Home에 유령으로 남지 않는다. 남은 경계: 기기 시계가 하루 넘게 뒤로 가면 빠진 항목이 그날이 지날 때까지 다시 보일 수 있다(코드 읽기로 추정, 테스트 없음).
+  - **Rules 확인**: Guide 추가 operation의 create 규칙은 `todo_creates[0]`만 본다(`parentodo-ios/firestore.rules`). 배출 commit이 `todo_creates[0]`을 빼고 나머지만 쓰는 경우와, 구독 없이 승인만 하는 경우가 모두 허용되는 것을 에뮬레이터로 확인했다(`scripts/verify/rules-test-operation-drains.js`). 그래서 이 수정에는 배포 순서 제약이 없다.
+- **관련 기록 (결정됨, 코드 미반영)**: Q-11 결정은 끝난 항목을 Todo로 만들지 않는 것이고, Guide 업그레이드도 이 결정의 범위다. 지금 Guide 업그레이드(`functions/src/guide-upgrade-apply.js:142`~`:149`)는 구독에 없는 항목을 모두 새 Todo로 만든다. 그래서 Guide 추가 때 뺀 끝난 항목이 업그레이드에서 다시 생길 수 있다. 코드를 읽어 확인했고 테스트로 재현하지는 않았다. 이 레인은 고치지 않았다.
+- **열린 질문 (소유자 확인 필요)**: 모든 항목이 끝난 Guide를 추가하면 지금은 아무것도 보내지 않고 오류 없이 끝난다. 배출 시점 필터 때문에, 큐에 있던 Guide 추가가 늦게 배출되어 모든 항목이 끝났으면 구독도 생기지 않는다(사용자에게 알림 없음). 이 동작이 맞는지 소유자 확인이 필요하다.
 - **현재 코드**: Guide를 추가하면 끝나지 않은 항목만 만든다. 오늘 끝나는 항목은 만든다.
 - **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:90`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
 - **TLA 모델**: no.
 - **Node 테스트**: no.
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift` › addingAGuideSendsOnlyUnendedItems, pastMarkerUsesWindowEnd, allEndedGuideIsNotSent.
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift` › addingAGuideSendsOnlyUnendedItems, pastMarkerUsesWindowEnd, allEndedGuideIsNotSent. `parentodo-ios/ParentodoTests/GuideCreationDrainTodayTests.swift`(투영, 큐에 넣은 날과 보내는 날이 다른 시계). `parentodo-ios/ParentodoTests/Integration/GuideCreationDrainTodayIntegrationTests.swift`(에뮬레이터: 큐에 넣은 뒤 시계를 옮겨 배출하면 끝난 항목은 쓰지 않고, 모두 끝났으면 승인만 한다).
+- **Rules 테스트**: yes. `scripts/verify/rules-test-operation-drains.js`(`todo_creates[0]` 없는 배출, 승인만 하는 배출).
 
 
 ## D. 날짜 선택(Custom Todo)
@@ -595,7 +600,7 @@
 - **결정 (2026-11-22, Q-08)**: 늦게 배출된 This Week·Next Week Custom Todo는 사용자가 고른 주의 미리보기 window를 pinned window로 그대로 만든다. 그 window가 이미 과거면 SR-074(Q-01)로 거부한다.
 - **코드 반영 (2026-11-22, 레인 decided-uncovered)**: week 부분은 코드가 결정과 같다.
   - iOS: `stabilizedCustomTodoPayload`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift`)는 하루를 넘겨 배출된 This Week·Next Week 생성을 거부하지 않고, selection 없이 저장된 `windowStart`·`windowEnd`·`precision`과 배출하는 날의 today로 보낸다. 요청(`TodoLifecycleAPIRequests.resolveCustomTodoWindow`)은 selection이 없을 때 `windowStart`·`windowEnd`·`precision`을 싣는다.
-  - 서버: `planCustomTodoResolution`(`functions/src/custom-todos.js`)은 selection 없이 window가 온 요청을 `assertPinnedWeek`로 검사한다. precision `week`, 7일 window, today는 서버 날짜 ±2일이어야 하고(아니면 `invalid_pinned_window`·`invalid_today`), `window_end < today`이면 `window_end_before_today`로 거부한다. 통과하면 `resolveCustomWindow`의 selection 없는 분기(`functions/src/lifecycle-selection.js`, 바꾸지 않음)로 그 window를 그대로 쓴다. 두 거부 이유는 `invalid-argument`로 매핑되어(`functions/src/index-todos.js`) iOS가 재시도 없이 거부 상태로 두므로 큐를 막지 않는다.
+  - 서버: `planCustomTodoResolution`(`functions/src/custom-todos.js`)은 selection 없이 window가 온 요청을 `assertPinnedWeek`로 검사한다. precision `week`, 7일 window, 시작 요일이 요청의 `firstWeekday`(Calendar 기준 1=일요일)와 같고, 시작이 today+7일 이후가 아니며(Next Week 칩이 고를 수 있는 주만, SR-033), today는 서버 날짜 ±2일이어야 하고(아니면 `invalid_pinned_window`·`invalid_today`), `window_end < today`이면 `window_end_before_today`로 거부한다. 통과하면 `resolveCustomWindow`의 selection 없는 분기(`functions/src/lifecycle-selection.js`, 바꾸지 않음)로 그 window를 그대로 쓴다. 두 거부 이유는 `invalid-argument`로 매핑되어(`functions/src/index-todos.js`) iOS가 재시도 없이 거부 상태로 두므로 큐를 막지 않는다.
   - 배포 순서: 새 앱이 옛 서버에 selection 없는 요청을 보내면 지금처럼 `invalid_selection`(재시도 없음)으로 거부된다. 순서 제약은 없다.
   - **남은 것(SR-074, Q-01 범위)**: 같은 함수가 today·tomorrow·날짜 선택을 저장된 그날로 다시 고정할 때 그날이 오늘 이전이면 거부하는 일은 하지 않았다(SR-074의 다른 경로와 함께 할 일).
   - **검증하지 못한 것**: `parentodo-ios/ParentodoTests/Integration/CustomTodoDrainQueueProgressionTests.swift` › unresolvableWeekCreateDoesNotBlockTheQueue(에뮬레이터 필요)는 돌리지 않았다. 그 테스트의 week(2026-07-06~12)는 지금 배출하면 과거라 `window_end_before_today`로 거부되므로 기대(거부되고 다음 operation이 배출됨)는 그대로일 것으로 보지만 확인하지 않았다.
@@ -668,9 +673,10 @@
 - **예외**: 시트 경로에서는 iOS가 과거 일정과 conflict 구독을 먼저 걸러 서버까지 가지 않는다. 큐에 있다 늦게 배출된 이동은 서버에서 거부되고 `schedule_in_past`로 끝난다.
 - **결정 (2026-11-22, Q-09)**: `window_end_before_today` 거부는 "다른 기기의 수정"이 아니라 "과거 일정이라 옮기지 않았다"로 알린다.
 - **코드 반영 (2026-11-22, 레인 decided-uncovered)**: `TodoLifecycleErrorClassifier.classify`(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift`)가 `FAILED_PRECONDITION` + `window_end_before_today`를 `isStale`보다 먼저 `.scheduleInPast`로 분류한다. 다른 `FAILED_PRECONDITION`은 그대로 `.stale`이다. 큐는 이것을 재시도 없는 `schedule_in_past`(`TodoMutationErrorCode.scheduleInPast`)로 거부하고(`TodoMutationOperationFailure.operationErrorCode`), 알림은 `FamilyDataStore.terminalOperationMessage`가 `ErrorText.lifecycleScheduleInPast`("The Todo was not moved because its new dates are already in the past.", Todos 표 en·ja·ko)를 쓴다. Rules의 거부 코드 목록(`parentodo-ios/firestore.rules` `validOperationRejection`)에 `schedule_in_past`를 더했다.
-  - **배포 순서**: Rules를 앱보다 먼저 배포해야 한다. 새 앱이 옛 Rules에 `schedule_in_past`를 쓰면 거부 쓰기가 막히고, `persistDrainFailure`가 false를 돌려 그 operation은 queued로 남아 계속 재시도된다.
+  - **배포 순서 (정확한 순서)**: 1) Firestore Rules를 모든 데이터베이스(dev, prod)에 배포한다. 2) Cloud Functions를 배포한다(SR-073의 `assertPinnedWeek`). 3) 그 다음에 앱을 배포한다. 이유: 새 앱이 옛 Rules에 `schedule_in_past` 거부를 쓰면 Rules가 그 쓰기를 막는다. `persistDrainFailure`가 false를 돌려 그 operation은 queued로 남아 계속 재시도된다. 큐는 오래된 operation부터 차례로 배출하므로, 그 기기에서 그 사용자의 뒤 operation이 모두 막힌다(완료·이동·생성 모두). Functions를 앱보다 먼저 두는 이유: 새 앱의 pinned week 요청을 옛 서버가 받으면 `invalid_selection`(재시도 없음)으로 거부되어 Todo가 생기지 않는다. 큐는 막히지 않는다. Guide 추가의 배출 시점 필터(SR-029)는 지금 Rules가 이미 허용하므로 순서 제약이 없다.
+  - **정적 검사**: 배포 순서를 저장소 안에서 검사하는 싼 방법은 없다(배포된 Rules 상태가 저장소 밖에 있다). Swift enum과 Rules 거부 코드 목록이 같은지는 `TodoMutationRulesContractTests` › terminalCodesMatchRulesRejectionList가 본다. 배포 전 배포된 Rules에 `schedule_in_past`가 있는지 보는 release-verify 단계는 후속 작업으로 남긴다.
   - **옛 앱**: 옛 앱은 모르는 `last_error_code`를 가진 operation 문서를 읽지 못해 목록에서 뺀다(`TodoMutationOperationCodec.errorCode(from:)`가 nil, `operations(from:)`가 `compactMap`). 거부된 operation이므로 배출·투영에는 영향이 없고, 그 기기에서 알림만 뜨지 않는다.
-  - **검증하지 못한 것**: Rules 에뮬레이터 테스트는 이 레인에서 돌릴 수 없다(firebase 명령 금지). `scripts/verify/rules-test-lifecycle-operations.js`는 줄 수 예산(616줄 ratchet)에 걸려 케이스를 더하지 않았다. Rules 목록은 `TodoMutationRulesContractTests` › terminalCodesMatchRulesRejectionList가 Swift enum과 같은지 본문으로 확인한다.
+  - **Rules 에뮬레이터 확인 (3차)**: `scripts/verify/rules-test-operation-drains.js`가 `schedule_in_past` 거부 쓰기는 허용되고 목록에 없는 코드(`window_end_before_today`)는 거부되는 것을 확인한다. Rules에서 `schedule_in_past`를 빼면 이 케이스가 403으로 실패하는 것도 확인했다.
   - `guide_anchor_conflict`가 `internal`로 가는 문제(발견 B-3)는 이 결정과 별개로 남는다.
 - **출처**: `functions/src/index-todos.js:81`, `functions/src/index-shared.js:15`(`callableError`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`(`isStale`).
 - **TLA 모델**: no.
@@ -761,12 +767,12 @@
 - **규칙**: done → pending 되돌리기 뒤 그 Todo의 최소 간격 상태가 `violated`이면 쓰기 전에 확인 dialog를 띄우고, 사용자가 확인하면 되돌린 뒤 위반을 행 배지(SR-094)로 보인다. 위반은 쓰기를 거부하지 않는다(SR-047).
 - **예외**: 위반이 아니면(`satisfied`·`unknown`) dialog 없이 되돌린다. `docs/data-model-implementation-gap-report.md` MI-03은 이 확인 상태를 범위 밖으로 남겼다.
 - **결정 (2026-11-22, Q-12)**: `docs/data-model-decisions.md` §2.3 "Done → Pending revert 처리 (M8 보강)"(:543)대로 확인 dialog를 더한다.
-- **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다. Home의 두 되돌리기 경로(완료 행 다시 누르기 `HomeView.completeTodo`, 완료 토스트의 되돌리기 `undoCompletedTodo`)가 `HomeView.revertCompletedTodo`를 거친다. 이 함수는 `FamilyDataStore.intervalStatusAfterRevert(of:)`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`, 되돌린 사본에 `ScheduleIntervalEvaluator.status`)가 `violated`이면 `HomeDialog.revertIntervalViolation`(`parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`, 취소·되돌리기)을 띄우고, 아니면 바로 되돌린다. 확인하면 그때도 done이면 `toggleTodo`로 되돌린다. `FamilyDataStore+TodoToggle.swift`(형식 모델 coverage 파일)는 바꾸지 않았다. 다른 done → pending 경로는 Sources에 없다(`toggleTodo(`·`toggleTodoStatus(` 호출자 검색: 일괄 완료 `completeSelectedTodos`, 알림 완료, 완료 날짜 시트는 pending만 다룬다). dialog 문구는 결정 로그(:543)처럼 두 Todo 이름과 N주를 넣지 않고 "이전 할 일과의 최소 간격을 지키지 못하게 된다"로 일반화했다.
+- **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다. Home의 두 되돌리기 경로(완료 행 다시 누르기 `HomeView.completeTodo`, 완료 토스트의 되돌리기 `undoCompletedTodo`)가 `HomeView.revertCompletedTodo`를 거친다. 이 함수는 `FamilyDataStore.revertIntervalPrompt(for:)`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`, 되돌린 사본에 `ScheduleIntervalEvaluator.violation`)가 위반을 찾으면 `HomeDialog.revertIntervalViolation`(`parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`, 취소·되돌리기)을 띄우고, 아니면 바로 되돌린다. 확인하면 그때도 done이면 `toggleTodo`로 되돌린다. `FamilyDataStore+TodoToggle.swift`(형식 모델 coverage 파일)는 바꾸지 않았다. 다른 done → pending 경로는 Sources에 없다(`toggleTodo(`·`toggleTodoStatus(` 호출자 검색: 일괄 완료 `completeSelectedTodos`, 알림 완료, 완료 날짜 시트는 pending만 다룬다). dialog 문구는 결정 로그(:543)대로 두 Todo 이름과 간격을 넣는다(3차 수정). `FamilyDataStore.revertIntervalPrompt(for:)`가 `ScheduleIntervalEvaluator.violation`의 앞 Todo와 최소 간격을 `RevertIntervalPrompt`에 담고, 간격은 `MinimumIntervalText`(`DateComponentsFormatter`, 주·일·월)로 읽기 쉽게 쓴다. ko 문구: "‘[B]’ 할 일은 ‘[A]’ 할 일보다 N 이상 뒤에 있어야 해서, 되돌리면 간격 위반이에요. 계속할까요? ‘[B]’ 할 일에 ‘간격 부족’ 배지가 붙어요."(A는 앞 Todo, B는 되돌리는 Todo). en·ja도 같은 뜻이다. 결정 로그와 다른 점: 결정 로그의 "[A]가 [B]보다 뒤에 있어"는 순서가 뒤바뀐 경우만 말한다. 순서는 맞지만 너무 가까운 경우도 위반이므로, 두 경우 모두 참인 "N 이상 뒤에 있어야 해서"로 썼다. 표시는 SR-094 행 배지 `todo.interval.violated`("간격 부족"/"Interval conflict"/"間隔不足")라고 문구에 이름을 쓴다. 제목은 다른 Home dialog처럼 명사구 "완료 되돌리기"/"Undo Completion"/"完了の取り消し"다.
 - **현재 코드**: 위와 같다. 위반이면 dialog, 확인 뒤 되돌리고 위반은 행 배지로 보인다.
-- **출처**: 소유자 결정 2026-11-22(Q-12), `docs/data-model-decisions.md` :543, `parentodo-ios/Parentodo/Sources/Views/Main/HomeView.swift`(`revertCompletedTodo`), `parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`(`revertIntervalViolation`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`(`intervalStatusAfterRevert`).
+- **출처**: 소유자 결정 2026-11-22(Q-12), `docs/data-model-decisions.md` :543, `parentodo-ios/Parentodo/Sources/Views/Main/HomeView.swift`(`revertCompletedTodo`), `parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Alerts.swift`(`revertIntervalViolation`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Presentation.swift`(`intervalViolationAfterRevert`, `revertIntervalPrompt`).
 - **TLA 모델**: no.
 - **Node 테스트**: n/a(서버 함수 없음).
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/RevertIntervalConfirmationTests.swift` › revertIntoViolationIsViolated, revertKeepingIntervalIsSatisfied, revertDialogLayout. View 연결(행·토스트에서 dialog가 뜨는 것)은 UI 테스트가 없다(빌드로만 확인).
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/RevertIntervalConfirmationTests.swift` › revertIntoViolationIsViolated, revertKeepingIntervalIsSatisfied, revertDialogLayout, revertDialogNamesBothTodosAndInterval, minimumIntervalText. View 연결(행·토스트에서 dialog가 뜨는 것)은 UI 테스트가 없다(빌드로만 확인).
 - **trace replay**: out of scope.
 
 ## K. 동시성과 오프라인 큐
@@ -991,7 +997,7 @@
 - **결정**: 1. 거부한다. iOS는 "다른 기기의 수정" 대신 "과거 일정이라 옮기지 않았다"로 알린다.
 - **기각**: 2(배출 시점에 오늘로 맞춰 옮김), 3(오프라인 이동은 서버 과거 검사를 건너뜀).
 - **적용 규칙**: SR-083, SR-102.
-- **코드**: 거부는 같다. 알림도 반영(SR-083, `parentodo-ios/ParentodoTests/ScheduleInPastRejectionTests.swift`). Rules 에뮬레이터 확인과 Rules 선배포가 남는다.
+- **코드**: 거부는 같다. 알림도 반영(SR-083, `parentodo-ios/ParentodoTests/ScheduleInPastRejectionTests.swift`). Rules 에뮬레이터 확인은 했다(`scripts/verify/rules-test-operation-drains.js`). Rules 선배포가 남는다(SR-083 배포 순서).
 
 ### Q-10 Custom Todo의 월·연 이동은 window 길이(일수)를 지킨다 (새 parity 질문)
 
@@ -1005,7 +1011,7 @@
 - **결정**: 1. `window_end < today`인 항목은 만들지 않는다. 화면 문구·Figma와 같다. 저장 개수 표시도 이 기준에 맞춘다.
 - **기각**: 2(지금처럼 모두 만들고 화면 문구를 고친다), 3(만들지 않되 기준을 화면과 같은 `window_start < today`로 한다).
 - **적용 규칙**: SR-029.
-- **코드**: 반영(SR-029, `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift`).
+- **코드**: 반영(SR-029, `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift`, 보내는 날 기준은 `GuideCreationDrainTodayTests.swift`). Guide 업그레이드 경로는 코드 미반영.
 
 ### Q-12 되돌리기로 최소 간격 위반이 생기면 확인 dialog를 먼저 띄운다
 
@@ -1016,4 +1022,4 @@
 
 ## OPEN QUESTIONS (소유자 판단 필요)
 
-Q-01..Q-12는 모두 위 "결정됨 (2026-11-22)"에 있다. 지금 열린 질문은 없다. 구현 레인이 정할 세부(구형 클라이언트의 today 없는 요청, Rules의 today 기준)는 각 규칙의 코드 미반영에 적었다.
+Q-01..Q-12는 모두 위 "결정됨 (2026-11-22)"에 있다. 소유자 확인이 남은 세부는 SR-029의 "모든 항목이 끝난 Guide 추가" 하나다. 구현 레인이 정할 세부(구형 클라이언트의 today 없는 요청, Rules의 today 기준)는 각 규칙의 코드 미반영에 적었다.
