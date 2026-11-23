@@ -32,17 +32,14 @@ Ghost state: `pre` (the Todos before the last step), `last` (the step and whethe
 
 - A solo shift of a custom Todo always pins, in relative mode too. Node pins a single row with no `guide_id` and no `subscription_id`. Swift has `shiftCustomTodo`, which pins.
 - A solo relative shift over a pinned intent drops the pin and starts `relativeOffset(delta)` when no anchor is known. Node: `soloRelative` passes `existing = null`. Swift: `shiftSoloIntent` falls through to `.relativeOffset(offset)`. With an anchor, both re-measure the offset from the anchor baseline (the pinned bridge); the model does not cover that case.
-- Not modelled because the codes disagree, and not in any exported trace:
-  - a chain shift of a custom Todo: Node pins it alone, Swift returns `[]`.
-  - a shift of a done target: Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftSolo` does not check and moves it. Swift's `shiftWithChain` drops the done target through its `isActive` filter but still moves its pending successors.
+- Not modelled, and not in any exported trace:
+  - a chain shift of a custom Todo is modelled by neither action; Node and Swift `shiftWithChain` both pin it alone (owner decision 2026-11-22).
+  - a shift of a done target: Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftWithChain` refuses it too (`targetNotPending`, owner decision 2026-11-22). Swift's `shiftSolo` does not check and moves it; the owner decided to refuse it, so that is an iOS defect still open.
   - a zero delta: Swift returns `[]`. 17cc7ba3 made a zero solo relative shift a no-op on Node too (its message says the planner wrote `relativeOffset(0)` before), and 771590e6 reverted it, so the covered files carry neither change.
 
-### Known code-vs-decision differences (owner decisions 2026-11-22)
+### Known code-vs-decision differences outside the model (owner decisions 2026-11-22)
 
-The owner decided the first two cases above. The model's actions still never generate them, so no trace and no invariant covers them, and the model was not changed. They are code defects in iOS, and another lane fixes them. When that lands, add the cases to the model and the traces.
-
-- Chain shift with a done target: refuse it, as Node does (`target_not_pending`). Swift must stop moving the pending successors.
-- Chain shift with a custom target: move that one Todo as a pinned solo move, as Node does. Swift must stop returning `[]`.
+- Solo shift of a done target: refuse it, as Node does. Swift `shiftSolo` still moves it.
 - Custom Todo month or year shift (Q-10 and its whole-month exception): the start moves by the month rule and the window keeps its length in days, except that a whole-calendar-month window shifted by whole months stays a whole month. Days are integers in this model, so this rule is outside it (see Modelling Boundaries). The server still differs in 9 parity vectors; a patch for it waits in `/Volumes/Build/Work/lanes/server-custom-month.patch` and changes `functions/src/lifecycle-shift.js`, so landing it needs its own re-sync. iOS `shiftCustomTodo` moves by whole days (`addDays`) and has no whole-month exception.
 
 ## Invariants Proven
@@ -160,7 +157,8 @@ Trace conventions: `epoch` 2031-01-06 (a Monday), day N = epoch + N. Windows are
 - Re-run against those files at `77aa302c` (origin/dev/build, 2026-11-22) in rounds 1 and 2, and at `564283f9` in round 3. The covered files are the same at both commits.
 - Re-sync audit at `31c4091f` (lane formal/resync, 2026-11-22): every one of the 44 commits after `5421f22` that `driftCommits` lists for the covered files was read and classified against this model; none changes what the model describes. Each was either absorbed by the 2026-11-22 rewrite, outside a boundary named below, or had no effect on modelled behaviour. The table is in `/Volumes/Build/Work/lanes/formal-resync.md`. The covered files at `31c4091f` equal those at `77aa302c` and `564283f9`. check.sh, mutations.sh, check-traces-current.sh and the Node replay passed there with the same state counts.
 - Round 2 of the re-sync (lane formal/resync, 2026-11-22) merged dev/build `f0e38921` into the branch as `7752f8ab`. No covered file changed between `31c4091f` and `f0e38921`. At `7752f8ab` check.sh (same state counts), mutations.sh (27 of 27), check-traces-current.sh (300 traces), the Node replay (322 tests) and the Swift replay in the iOS unit phase (318 traces: every `tlc/` trace and the seeds) passed.
-- The `sync` line reads `7752f8ab`, set in its own non-merge commit, as review formal-fm-r1 (Q3) required. The same commit deleted the `formal-date-scheduler` entry from `scripts/verify/formal-sync-baseline.json`. The `formal-scheduler` entry stays. The "real history" test pins `5421f22` as a literal (a2cd4401), so it does not read the sync line.
+- Lane fix/ios-chain-target round 3 (2026-11-23) merged dev/build `a4d0ef25` into the lane as `2a7951d8`. The one covered-file commit after `7752f8ab` that `driftCommits` lists is `a90bb6cb` (`ScheduleShiftService.swift`): `shiftWithChain` refuses a non-pending target and moves a Custom target alone, pinned (both outside the model, see "Not modelled", and both what Node does), and the solo pinned path moved into `pinnedMove` with the same behavior. At `2a7951d8` check.sh (same state counts), mutations.sh (27 of 27), check-traces-current.sh (300 traces), the Node replay (322 tests) and the Swift replay in the iOS unit phase (318 traces) passed.
+- The `sync` line reads `2a7951d8`, set in its own non-merge commit, as review formal-fm-r1 (Q3) required. The `7752f8ab` move deleted the `formal-date-scheduler` entry from `scripts/verify/formal-sync-baseline.json`. The `formal-scheduler` entry stays. The "real history" test pins `5421f22` as a literal (a2cd4401), so it does not read the sync line. The same commit deleted the `formal-date-scheduler` entry from `scripts/verify/formal-sync-baseline.json`. The `formal-scheduler` entry stays. The "real history" test pins `5421f22` as a literal (a2cd4401), so it does not read the sync line.
 
 ## Maintenance and Updates
 

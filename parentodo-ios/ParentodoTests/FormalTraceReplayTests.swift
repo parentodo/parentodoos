@@ -7,21 +7,12 @@ import Testing
 @Suite("Formal trace replay through the real Swift shift code")
 @MainActor
 struct FormalTraceReplayTests {
-    /// Why a listed trace fails. Both are owner-decided to be fixed in iOS (model-first). A Swift bug the
-    /// replay finds without a decision gets its own case, named FINDING.
+    /// Why a listed trace fails. No case now: both owner-decided divergences (a done target and a Custom target
+    /// in a chain shift) are fixed in iOS. A Swift bug the replay finds without a decision gets its own case,
+    /// named FINDING.
     enum Divergence {
-        case doneTargetChain
-        case customTargetChain
-
         var summary: String {
-            switch self {
-            case .doneTargetChain:
-                return "(a) chain shift with a done target: the server refuses (target_not_pending); "
-                    + "iOS moves the successors"
-            case .customTargetChain:
-                return "(b) chain shift with a Custom target: the server moves that one Todo as a "
-                    + "pinned solo move; iOS refuses (not in a Guide chain) and moves nothing"
-            }
+            switch self {}
         }
     }
 
@@ -34,14 +25,7 @@ struct FormalTraceReplayTests {
 
     /// Traces that must still fail, each in exactly the listed way. A listed trace that starts to pass fails the
     /// suite, so the entry is removed once iOS is fixed and the list shrinks.
-    static let knownFailures: [String: KnownFailure] = [
-        "seed/seed-node-custom-past-window.json": KnownFailure(
-            divergence: .customTargetChain,
-            decision: "owner decision 2026-11-22",
-            mismatch: "step 1 ShiftChain c1: Swift refused with unmapped "
-                + "'This Todo is not part of an active guide chain.', the trace expects past_window"
-        )
-    ]
+    static let knownFailures: [String: KnownFailure] = [:]
 
     /// Actions the adapter may not drive, each with a reason. Empty: every contract action is driven.
     static let unsupportedActions: [String: String] = [:]
