@@ -2,7 +2,7 @@
 # One command for a fresh clone: make setup (this script, no flags needed).
 #   make setup              check the tools, arm the git hooks, warm the slow caches (architecture checker, functions npm ci), print "setup OK" or what is left
 #   make setup INSTALL=1    the same, and first run "brew install" for each missing brew tool (--install)
-#   make setup FULL_GATE=1  also require Java 17+ and tla2tools.jar, which the full merge gate's formal model check needs (--full-gate)
+#   make setup FULL_GATE=1  also require Java 17+ and the pinned tla2tools.jar (sha256 checked), which the full merge gate's formal checks need (--full-gate)
 #   scripts/setup.sh --no-warm   skip the cache warm-up (the first commit and push then build them)
 # Safe to run again: a second run changes nothing and prints one line (two on a Mac without the formal model tools, see --full-gate).
 # It never uses sudo and never asks for a password. Xcode and Homebrew itself are not installed by it: it prints the
