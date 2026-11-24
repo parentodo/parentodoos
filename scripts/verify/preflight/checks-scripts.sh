@@ -10,7 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/unit-timeout.sh"
 
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
-  local root="${REPO_TOPLEVEL:-.}" out rc=0 booted offending unknown_age
+  local root="${REPO_TOPLEVEL:-.}" out rc=0 booted max_booted offending unknown_age
   local guard="$root/scripts/build/sim-guard.sh"
   if [ ! -f "$guard" ]; then
     info "skipping simulator_guard (sim-guard.sh missing)"
@@ -29,8 +29,10 @@ check_simulator_guard() {
     return
   fi
   booted="$(printf '%s\n' "$out" | sed -n 's/^booted=//p')"
-  if [ "${booted:-0}" -gt 2 ]; then
-    err "$booted simulators booted (max 2); run: scripts/build/sim-guard.sh shutdown --stale"
+  # sim-guard.sh owns the cap (MAX_BOOTED, three per Mac by owner order 2026-11-24) and prints it.
+  max_booted="$(printf '%s\n' "$out" | sed -n 's/^max_booted=//p')"
+  if [ "${booted:-0}" -gt "${max_booted:-3}" ]; then
+    err "$booted simulators booted (max ${max_booted:-3}); run: scripts/build/sim-guard.sh shutdown --stale"
     record simulator_guard refuse false false "$booted simulators booted" "scripts/build/sim-guard.sh shutdown --stale"
     return
   fi
