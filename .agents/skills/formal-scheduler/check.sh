@@ -14,38 +14,27 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SPEC="${SCRIPT_DIR}/RescheduleCoordinator.tla"
 EXPECTED="${SCRIPT_DIR}/expected.txt"
-# The same jar as formal-date-scheduler/export-traces.sh (TLC 2.19, release v1.7.4). This copy goes away when the
-# shared toolchain script in scripts/verify/lib/ lands (formal-scheduler plan step 2).
-PINNED_JAR_SHA256=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 TLC_TIMEOUT="${FSCHED_TLC_TIMEOUT:-900}"
+# The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy).
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
 
-# tla2tools.jar: $TLA2TOOLS, else ~/.local/share/tla/tla2tools.jar, else the TLA+ Toolbox copy. Only the pinned build runs.
+# Finds Java and the jar (scripts/verify/lib/tla-toolchain.sh) and runs only the pinned build.
 find_toolchain() {
-  if [[ -z "${TLA2TOOLS:-}" ]]; then
-    local candidate
-    for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
-      if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
-    done
-    TLA2TOOLS="${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}"
-  fi
+  find_jar
   if [[ ! -f "$TLA2TOOLS" ]]; then
     echo "ERROR: tla2tools.jar not found at $TLA2TOOLS" >&2
     exit 2
   fi
   local sha
-  sha="$(shasum -a 256 "$TLA2TOOLS" | cut -d' ' -f1)"
+  sha="$(jar_sha256)"
   if [[ "$sha" != "$PINNED_JAR_SHA256" ]]; then
     echo "ERROR: $TLA2TOOLS is not the pinned tla2tools.jar (sha256 $sha, expected $PINNED_JAR_SHA256)" >&2
     exit 2
   fi
-  # Java: $JAVA, else java on PATH, else ~/.local/bin/java, else the Homebrew openjdk@17 path. A candidate counts only
-  # when "java -version" runs: macOS ships a /usr/bin/java stub that exits non-zero when no JDK is installed.
-  if [[ -z "${JAVA:-}" ]]; then
-    for candidate in "$(command -v java || true)" "${HOME}/.local/bin/java" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java; do
-      if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" -version >/dev/null 2>&1; then JAVA="$candidate"; break; fi
-    done
-  fi
-  JAVA="${JAVA:-}"
+  find_java
   if [[ -z "$JAVA" || ! -x "$JAVA" ]] || ! "$JAVA" -version >/dev/null 2>&1; then
     echo "ERROR: no working Java (set JAVA); tried ${JAVA:-java on PATH, ~/.local/bin/java and the Homebrew openjdk@17 path}" >&2
     exit 2
