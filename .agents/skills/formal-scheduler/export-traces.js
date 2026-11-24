@@ -163,7 +163,7 @@ function convert(states) {
       const pc = cur.pass[step.pass - 1].pc;
       if (step.denied && deniedSeen && (pc === "deniedWait" || pc === "postDeniedWait")) return { drop: "silent" };
       deniedSeen = step.denied;
-      if (step.model === "PermReturn" && pc === "queued") links++;
+      if (["queued", "dropQueued", "postDropQueued"].includes(pc)) links++;
     }
     steps.push({ action: step.action, model: [step.model], ...projection(cur, deniedSeen, links) });
   }
