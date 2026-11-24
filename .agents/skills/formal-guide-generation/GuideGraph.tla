@@ -122,7 +122,8 @@ HeaderText ==
            "racing=" \o List(RacingKinds),
            "flags=" \o Join(<<"Q11Filter:" \o N(Bit(Q11Filter)), "ResubRefuse:" \o N(Bit(ResubRefuse)),
                               "UpgradeSkipsEnded:" \o N(Bit(UpgradeSkipsEnded)), "FinalizerRereads:" \o N(Bit(FinalizerRereads)),
-                              "InactiveSkip:" \o N(Bit(InactiveSkip)), "ReanchorOnCreate:" \o N(Bit(ReanchorOnCreate))>>, ","),
+                              "InactiveSkip:" \o N(Bit(InactiveSkip)), "ReanchorOnCreate:" \o N(Bit(ReanchorOnCreate)),
+                              "LegacyTrimOnWindow:" \o N(Bit(LegacyTrimOnWindow)), "ResumeSkipsEnded:" \o N(Bit(ResumeSkipsEnded))>>, ","),
            "table=" \o Join(Map(SeqOf(Pairs), LAMBDA p : RowsOf(p[1], p[2])), ",")>>, " ")
 ASSUME PrintT(HeaderText)
 =============================================================================
