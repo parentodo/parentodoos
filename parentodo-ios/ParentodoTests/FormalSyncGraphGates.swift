@@ -14,6 +14,7 @@ final class FormalSyncHold {
     let origin: Origin
     fileprivate var proceed: ((FormalSyncRelease) -> Void)?
     fileprivate(set) var wire: FormalSyncURLProtocol?
+    fileprivate(set) var body: [String: Any] = [:]
 
     enum Origin: String {
         case direct, drain
@@ -66,13 +67,14 @@ final class FormalSyncHolds {
         if case .fail(let error) = release { throw error }
     }
 
-    func add(request wire: FormalSyncURLProtocol, operationId: String?) {
+    func add(request wire: FormalSyncURLProtocol, body: [String: Any]) {
         if closed {
             wire.fail(.cancelled)
             return
         }
-        let hold = FormalSyncHold(kind: .request, operationId: operationId, origin: origin)
+        let hold = FormalSyncHold(kind: .request, operationId: body["operationId"] as? String, origin: origin)
         hold.wire = wire
+        hold.body = body
         holds.append(hold)
     }
 
@@ -104,6 +106,7 @@ final class FormalSyncGatedStorage: TodoSyncStorage {
     let holds: FormalSyncHolds
     /// Called with each op doc the device writes, so the driver can name it op-N.
     var onWriteOperation: ((TodoMutationOperation) -> Void)?
+    private(set) var registrations: [String: [String: Any]] = [:]
 
     init(base: FakeTodoSyncStorage, holds: FormalSyncHolds) {
         self.base = base
@@ -113,6 +116,7 @@ final class FormalSyncGatedStorage: TodoSyncStorage {
     func writeOperation(_ operation: TodoMutationOperation) {
         onWriteOperation?(operation)
         base.writeOperation(operation)
+        registrations[operation.id] = TodoRepository.operationDocumentData(operation)
     }
 
     func cachedOperations(familyId: String) async -> [TodoMutationOperation] {
@@ -160,13 +164,14 @@ final class FormalSyncGatedStorage: TodoSyncStorage {
 
 private struct FormalSyncWire: @unchecked Sendable {
     let value: FormalSyncURLProtocol
+    let body: [String: Any]
 }
 
 /// The lifecycle API's transport for a replay: every request to *.formal-sync.invalid is held until the driver
 /// answers it with the edge's wire reply or a transport error. The real client builds the request and decodes the
 /// reply (TodoLifecycleResponseDecoder, TodoLifecycleErrorClassifier).
 final class FormalSyncURLProtocol: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) private static var handlers: [String: @MainActor (FormalSyncURLProtocol, String?) -> Void] = [:]
+    nonisolated(unsafe) private static var handlers: [String: @MainActor (FormalSyncURLProtocol, [String: Any]) -> Void] = [:]
     private static let lock = NSLock()
 
     static let session: URLSession = {
@@ -175,7 +180,7 @@ final class FormalSyncURLProtocol: URLProtocol, @unchecked Sendable {
         return URLSession(configuration: configuration)
     }()
 
-    static func register(host: String, _ handler: @escaping @MainActor (FormalSyncURLProtocol, String?) -> Void) {
+    static func register(host: String, _ handler: @escaping @MainActor (FormalSyncURLProtocol, [String: Any]) -> Void) {
         lock.withLock { handlers[host] = handler }
     }
 
@@ -192,11 +197,10 @@ final class FormalSyncURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let host = request.url?.host ?? ""
         let handler = Self.lock.withLock { Self.handlers[host] }
-        let operationId = Self.operationId(in: request)
-        let wire = FormalSyncWire(value: self)
+        let wire = FormalSyncWire(value: self, body: Self.body(of: request))
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if let handler { handler(wire.value, operationId) } else { wire.value.fail(.cannotFindHost) }
+                if let handler { handler(wire.value, wire.body) } else { wire.value.fail(.cannotFindHost) }
             }
         }
     }
@@ -221,7 +225,7 @@ final class FormalSyncURLProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self, didFailWithError: URLError(code))
     }
 
-    private static func operationId(in request: URLRequest) -> String? {
+    private static func body(of request: URLRequest) -> [String: Any] {
         var body = request.httpBody ?? Data()
         if body.isEmpty, let stream = request.httpBodyStream {
             stream.open()
@@ -234,6 +238,6 @@ final class FormalSyncURLProtocol: URLProtocol, @unchecked Sendable {
             }
         }
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
-        return (json?["data"] as? [String: Any])?["operationId"] as? String
+        return json?["data"] as? [String: Any] ?? [:]
     }
 }
