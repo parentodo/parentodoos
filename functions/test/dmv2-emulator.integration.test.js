@@ -1004,6 +1004,65 @@ test("restoreMember restores member-only and cascaded Todos with revision and re
   assert.equal((await cascade.familyRef.collection("activities").get()).empty, true);
 });
 
+test("Q-07 restoreTodo and the restoreMember cascade recompute a pending Guide Todo from the current birth date", async () => {
+  const { user, familyRef, childId } = await fixture("restore-recompute");
+  const guideTodo = (overrides) => ({
+    subject_member_id: childId, member_id: childId, guide_id: id("restore-guide"), subscription_id: id("restore-sub"),
+    anchor_ref: { owner_member_id: childId, kind: "birth_date" },
+    schedule_rule: { calendar: "gregorian", distance: { month: 2 }, windowDuration: { day: 14 } },
+    shift_intent: { kind: "none" }, precision: "period",
+    // The window an older birth date (2017-12-01) produced; the child's birth_civil_date is now 2018-01-01.
+    window_start: "2018-02-01", window_end: "2018-02-14",
+    status: "archived", previous_status: "pending", archived_at: timestamp(), pending_purge_at: timestamp(),
+    ...overrides,
+  });
+  const restore = async (todoId) => {
+    const before = await read(familyRef.collection("todos").doc(todoId));
+    const result = await callable("restoreTodo", user.idToken, {
+      operationId: id(`${todoId}-op`), todoId, expectedUpdatedAt: iso(before.updated_at),
+    });
+    assert.equal(result.response.ok, true, JSON.stringify(result.body));
+    return read(familyRef.collection("todos").doc(todoId));
+  };
+  const plainId = id("restore-plain");
+  await seedTodo(familyRef, plainId, guideTodo());
+  let todo = await restore(plainId);
+  assert.deepEqual([todo.status, todo.window_start, todo.window_end], ["pending", "2018-03-01", "2018-03-14"]);
+
+  const offsetId = id("restore-offset");
+  await seedTodo(familyRef, offsetId, guideTodo({
+    shift_intent: { kind: "relativeOffset", offset: { day: 3 } }, window_start: "2018-02-04", window_end: "2018-02-17",
+  }));
+  todo = await restore(offsetId);
+  assert.deepEqual([todo.window_start, todo.window_end], ["2018-03-04", "2018-03-17"]);
+  assert.deepEqual(todo.shift_intent, { kind: "relativeOffset", offset: { day: 3 } });
+
+  const doneId = id("restore-done");
+  await seedTodo(familyRef, doneId, guideTodo({ previous_status: "done" }));
+  todo = await restore(doneId);
+  assert.deepEqual([todo.status, todo.window_start, todo.window_end], ["done", "2018-02-01", "2018-02-14"]);
+
+  const pinnedId = id("restore-pinned");
+  await seedTodo(familyRef, pinnedId, guideTodo({
+    shift_intent: { kind: "pinned", start: "2018-02-01", end: "2018-02-14", precision: "period" },
+  }));
+  todo = await restore(pinnedId);
+  assert.deepEqual([todo.status, todo.window_start, todo.window_end], ["pending", "2018-02-01", "2018-02-14"]);
+
+  const memberRef = familyRef.collection("members").doc(childId);
+  await memberRef.update({ archived_at: timestamp(), archived_by: "test", revision: 7 });
+  const cascadedId = id("restore-cascaded");
+  await seedTodo(familyRef, cascadedId, guideTodo({
+    pending_purge_at: null, member_archive_provenance: { member_id: childId, operation_id: id("archive") },
+  }));
+  const cascade = await callable("restoreMember", user.idToken, {
+    memberId: childId, restoreTodos: true, expectedMemberRevision: 7,
+  });
+  assert.equal(cascade.response.ok, true, JSON.stringify(cascade.body));
+  todo = await read(familyRef.collection("todos").doc(cascadedId));
+  assert.deepEqual([todo.status, todo.window_start, todo.window_end], ["pending", "2018-03-01", "2018-03-14"]);
+});
+
 test("REQ-003 and REQ-014 createFamilyInvite waits for callable authorization and writes both lookup fields", async () => {
   const { user, familyId, familyRef } = await fixture("invite");
   const unauthenticated = await expectError("createFamilyInvite", null, { familyId }, "UNAUTHENTICATED");

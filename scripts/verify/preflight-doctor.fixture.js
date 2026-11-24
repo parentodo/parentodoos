@@ -30,7 +30,7 @@ function makeFixture(t) {
   fs.mkdirSync(binDir, { recursive: true });
   fs.copyFileSync(sourcePath, path.join(verifyDir, "preflight-doctor.sh"));
   fs.copyFileSync(path.join(__dirname, "..", "build", "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
-  // checks-scripts.sh sources the shared skip-when-unchanged digest helper.
+  // checks-scripts.sh sources the shared skip-when-unchanged digest helper and the CPU architecture helper.
   fs.mkdirSync(path.join(buildDir, "lib"), { recursive: true });
   for (const lib of ["input-digest.sh", "functions-deps.sh", "unit-timeout.sh"]) {
     fs.copyFileSync(path.join(__dirname, "..", "build", "lib", lib), path.join(buildDir, "lib", lib));
