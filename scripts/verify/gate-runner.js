@@ -105,7 +105,8 @@ async function stopGroup(pgid, graceMs) {
 }
 
 // A row's process group outlives the runner, so each row gets a watcher in a group of its own that holds a pipe from
-// the runner. EOF on the pipe means the runner died (SIGKILL, a kill of its group, a crash): the watcher stops the row
+// the runner. The row waits on its fd 3 until the watcher exists, so a runner killed between the two spawns leaves no
+// unwatched row: EOF there ends the row before its command runs. EOF on the pipe means the runner died (SIGKILL, a kill of its group, a crash): the watcher stops the row
 // group as stopGroup does. A line on the pipe means the row ended, and the watcher exits.
 const WATCHER = 'read -r _ && exit 0; kill -TERM -- "-$1" 2>/dev/null || exit 0; end=$((SECONDS + $2)); ' +
   'while kill -0 -- "-$1" 2>/dev/null && [ "$SECONDS" -lt "$end" ]; do /bin/sleep 0.1; done; kill -KILL -- "-$1" 2>/dev/null; exit 0';
@@ -160,9 +161,11 @@ function runRows({ rows, cwd, logDir, jobs = rows.length, cache = null, say = co
           continue;
         }
         const fd = fs.openSync(row.log, "w");
-        const child = spawn("bash", ["-c", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd] });
+        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
         const dismissWatcher = watchRow(child.pid, graceMs);
+        child.stdio[3].on("error", () => {});
+        child.stdio[3].end("\n");
         Object.assign(row, { state: "running", pid: child.pid, started: Date.now() });
         say("[gate] start   " + tag(row));
         child.on("exit", (code, signal) => {
