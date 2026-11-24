@@ -132,6 +132,14 @@ test("a replay suite that executes no test fails the build and records no pass",
   assert.deepEqual(fixture.recorded(), []);
 });
 
+test("an input edited while the build runs leaves no recorded pass: the key is taken before the build", async (t) => {
+  const fixture = replayFixture(t, [A]);
+  const edited = await fixture.build({ BUILD_EDIT_FILE: path.join(fixture.root, "parentodo-ios", "Parentodo", "Sources", "Models", "Shift.swift") });
+  assert.equal(edited.status, 0, edited.stdout + edited.stderr);
+  assert.match(edited.stdout, new RegExp(`the inputs of ${A} changed during its run; no pass recorded`));
+  assert.deepEqual(fixture.recorded(), []);
+});
+
 test("an input edited while its suite runs leaves no recorded pass, so the next build runs the suite", async (t) => {
   const fixture = replayFixture(t, [A]);
   const edited = await fixture.build({
@@ -183,7 +191,8 @@ test("with fewer simulators free the runs fall back, with a printed line, down t
   const none = /Replay pass fallback: no second simulator is free, so it runs after the unit pass on 0{8}-/;
   for (const [why, environment, line, simulators, releases] of [
     ["one of two leases refused", { REFUSE_SIMS: THIRD_SIM }, /Replay pass fallback: 1 of 2 more simulators are free; the suites share them and 0{8}-/, [SECOND_SIM, PRIMARY_SIM, PRIMARY_SIM], [7]],
-    ["one of two has another model", { SIM_EXTRA_UDIDS: SECOND_SIM }, /Simulator 3{8}-\S+ has another runtime or model than 0{8}-\S+; releasing slot 8/, [SECOND_SIM, PRIMARY_SIM, PRIMARY_SIM], [7, 8]],
+    ["one of two is unknown to simctl", { SIM_EXTRA_UDIDS: SECOND_SIM }, /Simulator 3{8}-\S+ does not have the runtime and device type of 0{8}-\S+; releasing slot 8/, [SECOND_SIM, PRIMARY_SIM, PRIMARY_SIM], [7, 8]],
+    ["both are another device type", { SIM_EXTRA_MODEL: "iPhone 12" }, none, [PRIMARY_SIM, PRIMARY_SIM, PRIMARY_SIM], [7, 8]],
     ["sim-guard refused both", { SIM_PREPARE_FAIL_UDID: SECOND_SIM, REFUSE_SIMS: THIRD_SIM }, none, [PRIMARY_SIM, PRIMARY_SIM, PRIMARY_SIM], [7]],
     ["every lease refused", { REFUSE_SIMS: `${SECOND_SIM} ${THIRD_SIM}` }, none, [PRIMARY_SIM, PRIMARY_SIM, PRIMARY_SIM], []],
     ["no other simulator", { PARENTODO_REPLAY_SIMULATOR_IDS: "" }, none, [PRIMARY_SIM, PRIMARY_SIM, PRIMARY_SIM], []],
@@ -271,6 +280,17 @@ test("PARENTODO_REPLAY_ONLY=1 cannot pass a build that gates coverage", async (t
   const result = await fixture.build({ PARENTODO_REPLAY_ONLY: "1" });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /Unit and integration xcresult bundles are both required for coverage/);
+});
+
+test("a hit keeps its coverage when another lane's pass prunes the stored report before the coverage gate reads it", async (t) => {
+  const fixture = replayFixture(t, [A]);
+  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).status, 0);
+  // The integration pass is the last one before the gate; there the stored files of every recorded pass go away.
+  const result = await fixture.build({ FAKE_COVERAGE_MODE: "split", XCODEBUILD_EDIT_BUNDLE: "Parentodo-integration", XCODEBUILD_EDIT_FILE: path.join(fixture.root, "tmp", "unused"), XCODEBUILD_PRUNE_DIR: fixture.cache });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, HIT(A));
+  assert.deepEqual(fixture.recorded(), [], "the stub pruned the cache during the build");
+  assert.match(result.stdout, /Coverage: 80\.0% /);
 });
 
 test("a pass recorded in one worktree is a hit in another, and its coverage joins by path inside the repo", async (t) => {
