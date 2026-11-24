@@ -284,6 +284,68 @@ test("a second acquire takes slot 2 with another offset and derived data path", 
   assert.equal(readField(fixture, 2, "simulator"), OTHER_UDID);
 });
 
+// Lead measurement 2026-11-24: a lane that got slot 2 after building in slot 1 rebuilt cold (~12 min under load vs ~2 min
+// warm), because the DerivedData path followed the slot number.
+test("a lease keeps its worktree's warm DerivedData when another repo holds slot 1", (t) => {
+  const fixture = makeFixture(t);
+  writeSlot(fixture, 1, { owner: process.pid, offset: 10, simulator: OTHER_UDID, repo: "/elsewhere/other-repo",
+    derived_data: path.join(fixture.derivedRoot, "wt-other-repo-slot1"), acquired_at: 1 });
+  fs.mkdirSync(derivedPath(fixture, 1), { recursive: true });
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const values = parseAssignments(result.stdout);
+  assert.equal(values.BUILD_SLOT, "2");
+  assert.equal(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+});
+
+test("a lease takes a warm DerivedData path over a lower one that is not on disk", (t) => {
+  const fixture = makeFixture(t);
+  fs.mkdirSync(derivedPath(fixture, 2), { recursive: true });
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const values = parseAssignments(result.stdout);
+  assert.equal(values.BUILD_SLOT, "1");
+  assert.equal(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
+});
+
+test("two live leases of one worktree never share a DerivedData path, even a warm one", (t) => {
+  const fixture = makeFixture(t);
+  fs.mkdirSync(derivedPath(fixture, 1), { recursive: true });
+  const first = run(fixture, ["acquire", "--slots", "3", "--simulator", UDID]);
+  const second = run(fixture, ["acquire", "--slots", "3", "--simulator", OTHER_UDID]);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(parseAssignments(first.stdout).XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+  assert.equal(parseAssignments(second.stdout).XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
+});
+
+test("a dead lease's DerivedData path is free again", (t) => {
+  const fixture = makeFixture(t);
+  writeSlot(fixture, 1, { owner: deadPid(), offset: 10, simulator: OTHER_UDID, repo: fixture.repo, derived_data: derivedPath(fixture, 1), acquired_at: 1 });
+  fs.mkdirSync(derivedPath(fixture, 1), { recursive: true });
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(parseAssignments(result.stdout).XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+});
+
+test("release deletes the DerivedData path its lease holds under another slot number, and only that one", (t) => {
+  const fixture = makeFixture(t);
+  for (const slot of [1, 2]) {
+    fs.mkdirSync(derivedPath(fixture, slot), { recursive: true });
+    fs.writeFileSync(path.join(derivedPath(fixture, slot), "build.db"), "x\n");
+  }
+  writeSlot(fixture, 2, { owner: process.pid, offset: 20, simulator: UDID, repo: fixture.repo, derived_data: derivedPath(fixture, 1), acquired_at: 1 });
+  const kept = run(fixture, ["release", "--slot", "2", "--keep-derived-data"]);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.ok(fs.existsSync(derivedPath(fixture, 1)), "--keep-derived-data deleted the lease's path");
+  writeSlot(fixture, 2, { owner: process.pid, offset: 20, simulator: UDID, repo: fixture.repo, derived_data: derivedPath(fixture, 1), acquired_at: 1 });
+  const result = run(fixture, ["release", "--slot", "2"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(derivedPath(fixture, 1)), false, "the lease's own path survived a plain release");
+  assert.ok(fs.existsSync(derivedPath(fixture, 2)), "release deleted a path its lease did not hold");
+  assert.doesNotMatch(result.stderr, /not deleting/);
+});
+
 test("a third acquire at --slots 2 exits 2 and leaves both slots intact", (t) => {
   const fixture = makeFixture(t);
   assert.equal(run(fixture, ["acquire", "--simulator", UDID]).status, 0);
