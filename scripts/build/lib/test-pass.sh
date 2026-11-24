@@ -65,23 +65,25 @@ run_test_pass() {
 
   local status_file pid_file
   status_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-status.XXXXXX")
-  pid_file="${BG_JOB_PID_FILE:-}"
-  [ -n "$pid_file" ] || pid_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-pid.XXXXXX")
+  pid_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-pid.XXXXXX")
   rm -f "$status_file"
+  run_pid_dir
 
   (
     set +e
-    "${command[@]}" \
-      -destination "platform=iOS Simulator,id=$simulator" \
-      -enableCodeCoverage "$coverage" \
-      -resultBundlePath "$xcresult" \
-      "${filter_flags[@]}" \
-      ${settings[@]+"${settings[@]}"} \
-      2>&1 &
+    ( run_record_self || exit 143
+      exec "${command[@]}" \
+        -destination "platform=iOS Simulator,id=$simulator" \
+        -enableCodeCoverage "$coverage" \
+        -resultBundlePath "$xcresult" \
+        "${filter_flags[@]}" \
+        ${settings[@]+"${settings[@]}"} \
+        2>&1 ) &
     local xcodebuild_pid=$!
     echo "$xcodebuild_pid" > "$pid_file"
     wait "$xcodebuild_pid"
     echo "$?" > "$status_file"
+    rm -f "$RUN_PID_DIR/$xcodebuild_pid"
   ) | tee -a "$pass_log_path" | while IFS= read -r line; do
       case "$line" in
         *"Test Case"*"started"*)
@@ -111,6 +113,7 @@ run_test_pass() {
     # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe.
     # The TERM that ends the watchdog ends its sleep too, wherever it lands: before the sleep starts, before its pid is
     # known, or during the wait. Killed alone, the shell left the sleep running for up to an hour after the pass.
+    run_record_self || exit 0
     local sleep_pid="" stopped=""
     trap 'stopped=1; [ -z "$sleep_pid" ] || kill "$sleep_pid" 2>/dev/null' TERM
     /bin/sleep "$pass_timeout" >/dev/null 2>&1 &
@@ -140,6 +143,7 @@ run_test_pass() {
   rm -f "$status_file" "$pid_file"
 
   kill "$watchdog_pid" 2>/dev/null; wait "$watchdog_pid" 2>/dev/null || true
+  rm -f "$RUN_PID_DIR/$watchdog_pid"
 
   local pass_end
   pass_end=$(date +%s)
