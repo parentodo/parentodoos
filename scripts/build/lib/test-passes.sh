@@ -55,12 +55,11 @@ if phases_need_emulators; then
   fi
   TEST_OUTPUT_DIR="$(cd "$TEST_OUTPUT_DIR" && pwd -P)"
   XCRESULT_UNIT="$TEST_OUTPUT_DIR/Parentodo-unit.xcresult"
-  XCRESULT_UNIT_PASS="$TEST_OUTPUT_DIR/Parentodo-unit-pass.xcresult"
   XCRESULT_REPLAY="$TEST_OUTPUT_DIR/Parentodo-replay.xcresult"
   XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
   XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
   COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
-  rm -rf "$XCRESULT_UNIT" "$XCRESULT_UNIT_PASS" "$XCRESULT_REPLAY" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -rf "$XCRESULT_UNIT" "$XCRESULT_REPLAY" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
   rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"
 
@@ -175,7 +174,7 @@ if phases_need_emulators; then
           "${REPLAY_ONLY_FLAGS[@]}" "-parallel-testing-enabled" "NO"
       fi
     fi
-    if ! run_test_pass "unit" "$SIMULATOR_ID" "$XCRESULT_UNIT_PASS" YES \
+    if ! run_test_pass "unit" "$SIMULATOR_ID" "$XCRESULT_UNIT" YES \
           "${SKIP_INTEGRATION_FLAGS[@]}" \
           ${RENDER_SKIP_FLAGS[@]+"${RENDER_SKIP_FLAGS[@]}"} \
           ${REPLAY_SKIP_FLAGS[@]+"${REPLAY_SKIP_FLAGS[@]}"} \
@@ -184,7 +183,7 @@ if phases_need_emulators; then
       exit 1
     fi
     render_skip_record_pass "$REPO_DIR" "$SIMULATOR_ID"
-    UNIT_BUNDLES+=("$XCRESULT_UNIT_PASS")
+    UNIT_BUNDLES+=("$XCRESULT_UNIT")
   fi
   bg_check
 
@@ -216,7 +215,6 @@ if phases_need_emulators; then
     fi
     UNIT_BUNDLES+=("$XCRESULT_REPLAY")
   fi
-  [ "${#UNIT_BUNDLES[@]}" -eq 0 ] || merge_unit_bundles "${UNIT_BUNDLES[@]}"
   bg_check
 
   if phase_selected ui; then
@@ -280,7 +278,7 @@ if phases_need_emulators; then
     exit 1
   fi
   # ── Step 2: Check code coverage ──────────────────────────────────────────
-  coverage_gate
+  coverage_gate ${UNIT_BUNDLES[@]+"${UNIT_BUNDLES[@]}"}
 
   if ! phases_all_selected; then
     rm -f "$COVERAGE_SUMMARY_PATH"
