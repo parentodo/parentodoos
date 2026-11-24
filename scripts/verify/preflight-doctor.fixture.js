@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 
 const sourcePath = path.join(__dirname, "preflight-doctor.sh");
@@ -40,8 +41,9 @@ function makeFixture(t) {
     const preflightDir = path.dirname(checksPath);
     fs.mkdirSync(path.join(verifyDir, "preflight"), { recursive: true });
     // Copy every domain file, so a new checks-*.sh split does not silently
-    // leave the fixture without a function the doctor sources.
-    for (const file of fs.readdirSync(preflightDir)) {
+    // leave the fixture without a function the doctor sources. Not their tests: the doctor's script-test check
+    // would run them in this worktree (they passed only while NODE_TEST_CONTEXT leaked in and skipped them).
+    for (const file of fs.readdirSync(preflightDir).filter((name) => !name.endsWith(".test.js"))) {
       fs.copyFileSync(path.join(preflightDir, file), path.join(verifyDir, "preflight", file));
     }
   }
@@ -125,8 +127,7 @@ function runPreflight(fixture, handoffPath, extraEnv = {}) {
   return spawnSync("bash", [fixture.scriptPath, "--quiet"], {
     cwd: fixture.worktree,
     encoding: "utf8",
-    env: {
-      ...process.env,
+    env: sealedEnv({
       SSL_CERT_FILE: "",
       CURL_CA_BUNDLE: "",
       PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
@@ -138,7 +139,7 @@ function runPreflight(fixture, handoffPath, extraEnv = {}) {
       PREFLIGHT_EMULATOR_LOCK_DIR: path.join(fixture.root, "emulator.lock"),
       PREFLIGHT_EMULATOR_OWNER_FILE: path.join(fixture.root, "emulator.owner"),
       ...extraEnv,
-    },
+    }),
   });
 }
 
