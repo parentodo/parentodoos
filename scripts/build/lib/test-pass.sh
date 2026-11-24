@@ -39,9 +39,11 @@ run_test_pass() {
   pass_log_path="$(pass_log "$label")"
 
   case "$label" in
-    unit|replay) pass_timeout=$(unit_pass_timeout_seconds) ;;
+    unit|replay-*) pass_timeout=$(unit_pass_timeout_seconds) ;;
     *) pass_timeout="${TEST_TIMEOUT:-900}" ;;
   esac
+  # A replay row's own limit (its timeout column in build/replay-suites.txt); TEST_TIMEOUT still overrides every pass.
+  [ -n "${TEST_TIMEOUT:-}" ] || [ -z "${REPLAY_PASS_TIMEOUT:-}" ] || pass_timeout="$REPLAY_PASS_TIMEOUT"
   log "Running $label tests on $simulator (timeout: ${pass_timeout}s, log: $pass_log_path)..."
   local pass_start
   pass_start=$(date +%s)
