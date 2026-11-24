@@ -14,16 +14,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 COMMITTED="${REPO_ROOT}/parentodo-ios/ParentodoTests/Fixtures/FormalTraces/tlc"
 EXPORT="${SCRIPT_DIR}/export-traces.sh"
-PINNED_JAR_SHA256="$(sed -n 's/^PINNED_JAR_SHA256=\([0-9a-f]*\).*/\1/p' "$EXPORT")"
 
-if [[ -z "${TLA2TOOLS:-}" ]]; then
-  for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
-    if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
-  done
-fi
+# The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy).
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
+find_jar
 [[ -n "${TLA2TOOLS:-}" && -f "$TLA2TOOLS" ]] || { echo "ERROR: tla2tools.jar not found (set TLA2TOOLS)" >&2; exit 2; }
-[[ -n "$PINNED_JAR_SHA256" ]] || { echo "ERROR: no PINNED_JAR_SHA256 in $EXPORT" >&2; exit 2; }
-if [[ "$(shasum -a 256 "$TLA2TOOLS" | cut -d' ' -f1)" != "$PINNED_JAR_SHA256" ]]; then
+if [[ "$(jar_sha256)" != "$PINNED_JAR_SHA256" ]]; then
   echo "ERROR: $TLA2TOOLS is not the pinned tla2tools.jar 2.19 (sha256 $PINNED_JAR_SHA256); traces from another jar cannot be compared" >&2
   exit 2
 fi
