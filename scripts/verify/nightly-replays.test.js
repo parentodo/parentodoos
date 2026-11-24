@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
@@ -41,11 +42,11 @@ function makeRepo(t) {
   const buildslotLog = path.join(root, "buildslot.log");
   const run = (environment = {}) => spawnSync("bash", [path.join(repo, "scripts", "verify", "nightly-replays.sh")], {
     encoding: "utf8",
-    env: {
-      ...process.env, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_NIGHTLY_WORKTREE: worktree, PARENTODO_NIGHTLY_DIR: out,
+    env: sealedEnv({
+      PATH: bin + path.delimiter + process.env.PATH, PARENTODO_NIGHTLY_WORKTREE: worktree, PARENTODO_NIGHTLY_DIR: out,
       PARENTODO_NIGHTLY_BUILDSLOT: path.join(bin, "buildslot"), PARENTODO_NIGHTLY_BRANCH: "dev/build",
       BUILDSLOT_LOG: buildslotLog, BUILDSLOT_PRINTS: SUMMARY, ...environment,
-    },
+    }),
   });
   const commit = (message) => {
     fs.writeFileSync(path.join(repo, "change.txt"), message + "\n");
