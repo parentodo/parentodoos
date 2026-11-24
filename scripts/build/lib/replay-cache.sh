@@ -1,6 +1,7 @@
 # Sourced by replay-pass.sh. A replay run whose inputs match a recorded pass is not run again. The key of a run is one
 # digest (lib/input-digest.sh) over the files of its row's in= columns, the replay harness scripts, the Xcode version,
-# the simulator's runtime and model, the suite, the run's env and the caller's TEST_RUNNER_ variables. A pass is
+# the simulator's runtime and device type, the suite, the run's env and the caller's TEST_RUNNER_ variables. The key
+# is taken before the build, so a file edited while the build or the run goes on leaves no recorded pass. A pass is
 # recorded per run and digest in one folder for every worktree of the checkout, because the key is content:
 # <git common dir>/parentodo-replay-cache, beside the render stamps of lib/render-skip.sh.
 # PARENTODO_REPLAY_CACHE_DIR names another folder. PARENTODO_REPLAY_NO_CACHE=1 runs everything and still records.
@@ -11,11 +12,29 @@ source "$SCRIPT_DIR/lib/input-digest.sh"
 # What decides how a replay run is built and started. local-build.sh and test-passes.sh are left out: they pick the
 # order of the passes, not what a replay run does.
 REPLAY_HARNESS_FILES="scripts/build/lib/replay-pass.sh scripts/build/lib/replay-table.sh scripts/build/lib/replay-cache.sh
-scripts/build/lib/test-pass.sh scripts/build/lib/input-digest.sh scripts/build/lib/render-skip.sh scripts/build/replay-inputs.js"
+scripts/build/lib/test-pass.sh scripts/build/lib/input-digest.sh scripts/build/replay-inputs.js"
 # Recorded passes kept per run; lanes on different commits alternate between a few digests.
 REPLAY_CACHE_KEEP=8
 REPLAY_CACHE_DIR=""
 REPLAY_TOOLCHAIN=""
+
+# replay_toolchain <simulator id>: the Xcode version plus the simulator's runtime and device type. Its name and UDID
+# are left out: the three simulators of the M4 pool are one device type under three names (iPhone Duo, iPhone Duo 2,
+# iPhone Duo 3), and a build slot leases any of them.
+replay_toolchain() {
+  local xcode device
+  xcode="$(xcodebuild -version 2>/dev/null)" && [ -n "$xcode" ] || return 1
+  device="$(xcrun simctl list devices --json 2>/dev/null | python3 -c '
+import json, sys
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    for device in devices:
+        if device.get("udid", "").lower() == sys.argv[1].lower():
+            print(runtime, device["deviceTypeIdentifier"])
+            sys.exit(0)
+sys.exit(1)
+' "$1" 2>/dev/null)" || return 1
+  printf '%s\n%s\n' "$xcode" "$device"
+}
 
 # Prints the cache folder, or nothing outside a git checkout.
 replay_cache_dir() {
@@ -59,10 +78,12 @@ env ${REPLAY_RUN_ENVS[$i]}
 caller env $ambient"
 }
 
-# Sets REPLAY_RUN_DIGESTS (empty: no key, so the run runs and records nothing) and REPLAY_RUN_HITS (the recorded line
-# "<digest> <date> <time> <seconds>" of a pass with this key, or empty: the run runs).
+# Sets REPLAY_RUN_DIGESTS (empty: no key, so the run runs and records nothing) and REPLAY_RUN_HITS (for a run with a
+# recorded pass, this build's copy of its coverage report; else empty: the run runs). A hit copies the report at
+# once, because the pass of another lane may prune the stored one before the coverage gate reads it, and touches the
+# recorded pass, so pruning drops the passes used least recently.
 replay_cache_prepare() {
-  local i digest stamp line
+  local i digest stamp line copy
   REPLAY_RUN_DIGESTS=()
   REPLAY_RUN_HITS=()
   for i in "${!REPLAY_RUN_NAMES[@]}"; do
@@ -78,7 +99,7 @@ replay_cache_prepare() {
     log "ERROR: a replay suite reads a file its row in $REPLAY_SUITES_FILE does not list (lines above); the replay cache would miss a change to it" >&2
     exit 1
   fi
-  REPLAY_TOOLCHAIN="$(render_toolchain "$SIMULATOR_ID")" || REPLAY_TOOLCHAIN=""
+  REPLAY_TOOLCHAIN="$(replay_toolchain "$SIMULATOR_ID")" || REPLAY_TOOLCHAIN=""
   if [ -z "$REPLAY_TOOLCHAIN" ]; then
     log "replay cache off: could not read the Xcode version or simulator $SIMULATOR_ID; every replay suite runs"
     return 0
@@ -93,9 +114,11 @@ replay_cache_prepare() {
     [ "${PARENTODO_REPLAY_NO_CACHE:-0}" != 1 ] || continue
     stamp="$REPLAY_CACHE_DIR/replay-${REPLAY_RUN_NAMES[$i]}.$digest"
     line="$(cat "$stamp" 2>/dev/null || true)"
+    copy="$TEST_OUTPUT_DIR/Parentodo-replay-${REPLAY_RUN_NAMES[$i]}.coverage.json"
     # The coverage gate reads the recorded coverage in place of a result bundle, so a hit needs both files.
-    if [ "${line%% *}" = "$digest" ] && [ -s "$stamp.coverage.json" ]; then
-      REPLAY_RUN_HITS[i]="$line"
+    if [ "${line%% *}" = "$digest" ] && cp "$stamp.coverage.json" "$copy" 2>/dev/null && [ -s "$copy" ]; then
+      touch "$stamp" "$stamp.coverage.json" 2>/dev/null || true
+      REPLAY_RUN_HITS[i]="$copy"
       line="${line#* }"
       log "replay cache hit: ${REPLAY_RUN_NAMES[$i]} (digest ${digest:0:12}, passed ${line% *})"
     fi
