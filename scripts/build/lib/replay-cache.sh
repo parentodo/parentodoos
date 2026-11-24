@@ -1,6 +1,6 @@
 # Sourced by replay-pass.sh. A replay run whose inputs match a recorded pass is not run again. The key of a run is one
-# digest (lib/input-digest.sh) over the files of its row's in= columns, the replay harness scripts, the Xcode version,
-# the simulator's runtime and device type, the suite, the run's env and the caller's TEST_RUNNER_ variables. The key
+# digest (lib/input-digest.sh) over the module inputs below, the files of its row's in= columns, the replay harness
+# scripts, the Xcode version, the simulator's runtime and device type, the suite, the run's env and the caller's TEST_RUNNER_ variables. The key
 # is taken before the build, so a file edited while the build or the run goes on leaves no recorded pass. A pass is
 # recorded per run and digest in one folder for every worktree of the checkout, because the key is content:
 # <git common dir>/parentodo-replay-cache, beside the render stamps of lib/render-skip.sh.
@@ -13,6 +13,12 @@ source "$SCRIPT_DIR/lib/input-digest.sh"
 # order of the passes, not what a replay run does.
 REPLAY_HARNESS_FILES="scripts/build/lib/replay-pass.sh scripts/build/lib/replay-table.sh scripts/build/lib/replay-cache.sh
 scripts/build/lib/test-pass.sh scripts/build/lib/input-digest.sh scripts/build/replay-inputs.js"
+# Swift links every file of ParentodoTests into the test binary, and the binary holds the whole app and the resources
+# of both: every run's key covers these, whatever its row lists, so no row can leave out a file the binary is built
+# from. Package.resolved counts when the checkout has one; the rest of the Xcode project is generated from project.yml.
+# replay-inputs.js holds the same list (MODULE_INPUTS) and requires each row to list it.
+REPLAY_MODULE_INPUTS="parentodo-ios/Parentodo parentodo-ios/ParentodoTests parentodo-ios/project.yml parentodo-ios/Parentodo.xctestplan"
+REPLAY_MODULE_INPUTS_WHEN_PRESENT="parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 # Recorded passes kept per run; lanes on different commits alternate between a few digests.
 REPLAY_CACHE_KEEP=8
 REPLAY_CACHE_DIR=""
@@ -47,7 +53,8 @@ replay_cache_dir() {
   [ -z "$common" ] || printf '%s/parentodo-replay-cache\n' "$common"
 }
 
-# replay_run_files <row>: the tracked and untracked (not ignored) files of the row's in= columns and the harness.
+# replay_run_files <row>: the tracked and untracked (not ignored) files of the module inputs, the row's in= columns and
+# the harness.
 # git ls-files prints nothing for a path that matches no file, so each path is listed on its own and must match.
 replay_run_files() {
   local row="$1" spec listed specs=()
@@ -55,9 +62,9 @@ replay_run_files() {
   (
     set -o pipefail
     cd "$REPO_DIR" || exit 1
-    for spec in ${specs[@]+"${specs[@]}"} $REPLAY_HARNESS_FILES; do
+    for spec in $REPLAY_MODULE_INPUTS_WHEN_PRESENT $REPLAY_MODULE_INPUTS ${specs[@]+"${specs[@]}"} $REPLAY_HARNESS_FILES; do
       listed="$(git -c core.quotePath=false ls-files -co --exclude-standard -- "$spec")" || exit 1
-      if [ -z "$listed" ]; then
+      if [ -z "$listed" ] && [ "$spec" != "$REPLAY_MODULE_INPUTS_WHEN_PRESENT" ]; then
         echo "$LOG_PREFIX replay cache: $spec matches no file" >&2
         exit 1
       fi
