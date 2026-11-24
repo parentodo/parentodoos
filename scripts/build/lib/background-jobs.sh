@@ -79,25 +79,57 @@ _bg_live() {
   done
 }
 
-# For the EXIT trap: TERMs every job still running, with its children (xcodebuild, firebase emulators:exec), and
-# returns once they have all ended, KILLing what is left after BG_STOP_SECONDS. The caller releases the replay
-# simulator after this, so no other lane leases it while the old xcodebuild still runs on it. The default stays under
-# gate-runner.js's 15 s TERM grace, so the release and emulator cleanup run before it KILLs the build.
+# Sets RUN_PIDS to every process of this run that still runs: each child of this shell with its descendants (the
+# foreground test pass's pipeline, xcodebuild and watchdog; the background jobs) and the child each job recorded in its
+# .pid file, which a TERM of the build's process group may have orphaned. The Firebase emulators stay for
+# cleanup_emulators. Call it in this shell, not in $(...): pgrep -P $$ there would list that subshell too.
+_bg_scan() {
+  local children="${TMPDIR:-/tmp}/parentodo-local-build-children.$$" emulator="" root i
+  [ "${_EMU_I_STARTED:-}" != true ] || emulator="$(cat "${EMU_PID_FILE:-}" 2>/dev/null || true)"
+  pgrep -P "$$" > "$children" 2>/dev/null || true
+  RUN_PIDS=($(_bg_live $( {
+    while read -r root; do [ "$root" = "$emulator" ] || _bg_tree "$root"; done < "$children"
+    for i in ${BG_LOGS[@]+"${!BG_LOGS[@]}"}; do _bg_tree "$(cat "${BG_LOGS[$i]}.pid" 2>/dev/null || true)"; done
+  } | awk '/^[0-9]+$/' | sort -un)))
+  rm -f "$children"
+}
+
+# SIGSTOPs every process of this run, scanning again until no new one appears, and adds each to RUN_STOPPED. A shell
+# that a TERM of the build's process group missed (it was forked as the signal went out) forks its xcodebuild after
+# the TERM; a stopped shell cannot fork, so nothing it starts escapes the stop.
+_bg_freeze() {
+  local pid grown=1
+  while [ -n "$grown" ]; do
+    grown=""
+    _bg_scan
+    for pid in ${RUN_PIDS[@]+"${RUN_PIDS[@]}"}; do
+      case " $RUN_STOPPED " in *" $pid "*) continue ;; esac
+      kill -STOP "$pid" 2>/dev/null || true
+      RUN_STOPPED="$RUN_STOPPED $pid"
+      grown=1
+    done
+  done
+}
+
+# For the EXIT trap, on every exit path (a failure, a TERM or INT of the build or of its whole process group): stops
+# every process of this run but the emulators, the foreground test pass included, and returns once they have all
+# ended, KILLing what is left after BG_STOP_SECONDS. The caller releases the replay simulator after this, so no other
+# lane leases it while the old xcodebuild still runs on it. The default stays under gate-runner.js's 15 s TERM grace,
+# so the release and emulator cleanup run before it KILLs the build.
 bg_stop_all() {
-  local i pids=() live end
-  [ ${#BG_PIDS[@]} -gt 0 ] || return 0
-  # One TERM per process: the recorded child is also in its job's tree while that job's shell lives.
-  pids=($(for i in "${!BG_PIDS[@]}"; do
-    [ -n "${BG_PIDS[$i]}" ] || continue
-    _bg_tree "${BG_PIDS[$i]}"
-    _bg_tree "$(cat "${BG_LOGS[$i]}.pid" 2>/dev/null || true)"
-  done | awk '/^[0-9]+$/' | sort -un))
-  [ ${#pids[@]} -gt 0 ] || return 0
-  kill -TERM "${pids[@]}" 2>/dev/null || true
+  local live end i
+  RUN_STOPPED=""
+  _bg_freeze
+  [ -n "$RUN_STOPPED" ] || return 0
+  kill -TERM $RUN_STOPPED 2>/dev/null || true
+  kill -CONT $RUN_STOPPED 2>/dev/null || true
   end=$((SECONDS + BG_STOP_SECONDS))
-  while live="$(_bg_live "${pids[@]}")"; [ -n "$live" ] && [ "$SECONDS" -lt "$end" ]; do /bin/sleep 0.1; done
+  while live="$(_bg_live $RUN_STOPPED)"; [ -n "$live" ] && [ "$SECONDS" -lt "$end" ]; do /bin/sleep 0.1; done
   [ -n "$live" ] || return 0
-  log "Background jobs still running ${BG_STOP_SECONDS}s after TERM; killing $(echo $live)"
+  kill -STOP $live 2>/dev/null || true
+  _bg_freeze
+  live="$(_bg_live $RUN_STOPPED)"
+  log "Processes of this run still running ${BG_STOP_SECONDS}s after TERM; killing $(echo $live)"
   kill -KILL $live 2>/dev/null || true
   for i in $(seq 1 20); do [ -n "$(_bg_live $live)" ] || return 0; /bin/sleep 0.1; done
 }
