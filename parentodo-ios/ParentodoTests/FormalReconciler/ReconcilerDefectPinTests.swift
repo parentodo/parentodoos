@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Pins today's results for the RescheduleCoordinator defects F1, H1 and F2
-/// (formal-scheduler design v2, section 5). Each test asserts the defective result,
-/// and its fix flips it in the same commit.
+/// Pins the RescheduleCoordinator defects F1, H1 and F2 (formal-scheduler design v2, section 5).
+/// F1 and H1 are fixed by S6 and assert the fixed result. F2 asserts today's defective result
+/// until S7 flips it.
 @Suite("Reconciler defect pins", .serialized)
 @MainActor
 struct ReconcilerDefectPinTests {
@@ -28,7 +28,7 @@ struct ReconcilerDefectPinTests {
         RescheduleCoordinator.reconciliationTail = nil
     }
 
-    @Test("F1: a pass that captured its snapshot before a newer pass re-adds a removed Todo",
+    @Test("F1: a pass that started before a newer pass plans from the Todos at the head of the chain",
           ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
     func staleSnapshotPass() async throws {
         resetProcessWideState()
@@ -55,12 +55,12 @@ struct ReconcilerDefectPinTests {
 
         #expect(afterB.contains { $0.hasPrefix("f1-a") }, "afterB: \(afterB)")
         #expect(!afterB.contains { $0.hasPrefix("f1-b") }, "afterB: \(afterB)")
-        // The defect: pass A reconciles from the snapshot it took before B was removed.
-        #expect(afterA.contains { $0.hasPrefix("f1-b") }, "afterA: \(afterA)")
-        #expect(claims.contains { $0.hasPrefix("f1-b") }, "claims: \(claims)")
+        // Pass A plans when it reaches the head of the chain, after B was removed.
+        #expect(!afterA.contains { $0.hasPrefix("f1-b") }, "afterA: \(afterA)")
+        #expect(claims == afterA.sorted(), "claims: \(claims), afterA: \(afterA)")
     }
 
-    @Test("H1: a pass started while the session loads empties the queue after the debounce pass",
+    @Test("H1: a pass started while the session loads plans from the ready snapshot",
           ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
     func passStartedWhileSessionLoads() async throws {
         resetProcessWideState()
@@ -91,9 +91,9 @@ struct ReconcilerDefectPinTests {
         let afterEarly = center.pendingIdentifiers
 
         #expect(afterDebounce.contains { $0.hasPrefix("h1-a") }, "afterDebounce: \(afterDebounce)")
-        // The defect: the early pass reconciles its empty snapshot last.
-        #expect(afterEarly.isEmpty, "afterEarly: \(afterEarly)")
-        #expect(RescheduleCoordinator.scheduledIdentifiers.isEmpty)
+        // The early pass plans when it reaches the head of the chain, from the ready snapshot.
+        #expect(afterEarly == afterDebounce, "afterEarly: \(afterEarly), afterDebounce: \(afterDebounce)")
+        #expect(RescheduleCoordinator.scheduledIdentifiers.sorted() == afterEarly.sorted())
     }
 
     @Test("F2: a denied drop and a queued granted reconcile", ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
