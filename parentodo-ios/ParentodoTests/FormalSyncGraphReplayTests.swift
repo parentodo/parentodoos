@@ -252,7 +252,7 @@ struct FormalSyncGraphReplayTests {
         #expect(failing.isEmpty, "\(failing.count) edges differ, first: \(failing.sorted { $0.key < $1.key }.prefix(3).map(\.value))")
         #expect(steps > 0 || edges.allSatisfy { plan.dispositions[$0] == .modelOnly }, "the shard drove no edge")
         let rules = census.filter { $0.key.hasSuffix(" hidden") || $0.key.hasSuffix(" differs") }
-        if let folder = FormalSyncShiftRequestTests.recordDir {
+        if let folder = Self.recordDir {
             try FormalSyncRuleCensus.record(rules, shard: shard.testDescription, in: folder)
         } else if failing.isEmpty, let pinned = try FormalSyncRuleCensus.pinned()[shard.testDescription] {
             #expect(rules == pinned, "the rule edges that hide or differ moved; rerun with FORMAL_SYNC_RECORD_DIR")
