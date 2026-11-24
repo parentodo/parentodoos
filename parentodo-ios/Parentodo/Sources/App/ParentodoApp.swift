@@ -10,9 +10,7 @@ import GoogleSignIn
 struct ParentodoApp: App {
     @State private var appState = AppState()
     @State private var familyDataStore: FamilyDataStore
-    @State private var rescheduleCoordinator = RescheduleCoordinator(
-        notificationCenter: LiveNotificationCenter()
-    )
+    @State private var rescheduleCoordinator: RescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
     private let notificationInbox = NotificationResponseInbox.shared
     private let notificationDelegate = NotificationDelegate()
@@ -25,6 +23,8 @@ struct ParentodoApp: App {
     private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
 
     init() {
+        // One coordinator per process: the background refresh handler and the scene share it.
+        _rescheduleCoordinator = .init(initialValue: .init(notificationCenter: LiveNotificationCenter()))
         if Self.isTesting {
             if FirebaseApp.app() == nil {
                 AppCheck.setAppCheckProviderFactory(DeviceCheckProviderFactory())
@@ -56,6 +56,7 @@ struct ParentodoApp: App {
             todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
         ))
         FuzzyTodoCaptureRuntime.capture = _familyDataStore.wrappedValue
+        BackgroundTaskRegistrar.start(coordinator: _rescheduleCoordinator.wrappedValue)
     }
 }
 
