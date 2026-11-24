@@ -140,7 +140,7 @@ while [ "$#" -gt 0 ]; do
 done
 if [ "$mode" = test ] || [ "$mode" = test-without-building ]; then
   case "\${SKIP_XCRESULT_LABEL:-}" in
-    unit) if [[ "$result_bundle" == *Parentodo-unit-pass.xcresult ]]; then exit 0; fi ;;
+    unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
     integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
   esac
   mkdir -p "$result_bundle"
@@ -206,12 +206,6 @@ exit 0
     path.join(binDir, "xcrun"),
     `#!/bin/bash
 printf '%s\n' "$*" >> "$XCRUN_LOG"
-if [ "\${1:-} \${2:-}" = "xcresulttool merge" ]; then
-  while [ "$#" -gt 0 ]; do
-    if [ "$1" = --output-path ]; then mkdir -p "$2"; shift 2; else shift; fi
-  done
-  exit 0
-fi
 if [ "\${1:-}" = xctrace ]; then
   echo 'iPhone (3) (27.3) (00008140-001E6C6C1AEB001C)'
 fi
