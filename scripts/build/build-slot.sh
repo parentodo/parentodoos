@@ -48,6 +48,10 @@ usage: build-slot.sh <command> [options]  (--help)
       nothing, then leases an iPhone 12 unless PARENTODO_SIMULATOR_ID names one.
       On the M4 every lease is the iPhone Duo; another simulator is refused (exit 2).
 
+  hold --slot N --pid P   the lease of slot N, which this shell holds, also lives while
+      process P lives, as a run's lease lives while its command does; exit 5 when the
+      slot is not this shell's or P is not alive.
+
   release [--slot N] [--keep-derived-data]   free this shell's slot, keep its
       simulator booted, delete its DerivedData unless --keep-derived-data. A slot
       this shell did not acquire is left leased (exit 5).
@@ -676,6 +680,33 @@ run_check_destinations() {
   done
 }
 
+# local-build leases a replay simulator with a bare acquire, then starts the replay lane that drives it in a background
+# subshell. A SIGKILL of the build's shell skips every trap and leaves the lane running, so the lane is recorded as the
+# lease's command and slot_is_live keeps the lease until it ends too.
+cmd_hold() {
+  local slot="" pid=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --slot) [ $# -ge 2 ] || usage_error "--slot needs a number"; slot="$2"; shift 2 ;;
+      --pid) [ $# -ge 2 ] || usage_error "--pid needs a process id"; pid="$2"; shift 2 ;;
+      *) usage_error "unknown hold option: $1" ;;
+    esac
+  done
+  case "$slot" in ''|*[!0-9]*) usage_error "hold needs --slot <number>" ;; esac
+  case "$pid" in ''|*[!0-9]*) usage_error "hold needs --pid <process id>" ;; esac
+  slot=$((10#$slot))
+  if [ ! -d "$STATE_DIR/slot-$slot" ] || ! slot_is_ours "$slot"; then
+    echo "build-slot: slot $slot is not leased to this shell; nothing recorded" >&2
+    exit 5
+  fi
+  if ! pid_alive "$pid"; then
+    echo "build-slot: pid $pid is not alive; nothing recorded for slot $slot" >&2
+    exit 5
+  fi
+  printf '%s\n' "$(proc_start "$pid")" > "$STATE_DIR/slot-$slot/command_start"
+  printf '%s\n' "$pid" > "$STATE_DIR/slot-$slot/command"
+}
+
 cmd_run() {
   local lease keep=false wait=--wait sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
   while :; do
@@ -715,6 +746,7 @@ main() {
   case "$command" in
     acquire) cmd_acquire "$@" ;;
     run) cmd_run "$@" ;;
+    hold) cmd_hold "$@" ;;
     release) cmd_release "$@" ;;
     status) cmd_status "$@" ;;
     --help|-h|help) usage ;;
