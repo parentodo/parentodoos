@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("./lib/test-env");
 const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const { once } = require("node:events");
@@ -159,19 +160,17 @@ async function stopGroup(pgid) {
 }
 
 function envFor(fixture, extra = {}) {
-  // A caller already inside a lease (local-build's preflight runs this file) must not leak its
-  // lease into the fixture: build-slot treats an inherited BUILD_SLOT as its own and stops acquiring.
-  const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
+  const base = sealedEnv({ PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
     PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "",
     // The fixture's DerivedData sits on this Mac's TMPDIR disk; only the disk guard case may depend on its free space.
     PARENTODO_BUILD_SLOT_MIN_FREE_GB: "0", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "", FAKE_SIMCTL_BOOTED: "", FAKE_SIMCTL_LOG: "", FAKE_SIMCTL_SHUTDOWN_RC: "",
-    BUILD_SLOT: "", PARENTODO_SIMULATOR_ID: "", FAKE_LOCAL_HOSTNAME: "", BUILD_SLOT_WAIT_SECONDS: "", BUILD_SLOT_WAIT_POLL_SECONDS: "", FAKE_PS_REAL: "", FAKE_PS_LSTART_FAIL: "", FAKE_SIMCTL_HANG_MARK: "",
+    PARENTODO_SIMULATOR_ID: "", FAKE_LOCAL_HOSTNAME: "", BUILD_SLOT_WAIT_SECONDS: "", BUILD_SLOT_WAIT_POLL_SECONDS: "", FAKE_PS_REAL: "", FAKE_PS_LSTART_FAIL: "", FAKE_SIMCTL_HANG_MARK: "",
     // The lock is held for well under a second; a limit no load can reach keeps a slow Mac from failing a case (the imac
     // gate once hit 30 s). The case that proves a stuck holder is still reported sets its own limit.
     BUILD_SLOT_LOCK_TIMEOUT_SECONDS: "300", XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_EMULATOR_PORT_OFFSET: "",
     // UI-run queue state stays inside the fixture: this Mac's real UI runs must never be counted.
     TMPDIR: path.join(fixture.root, "tmp"), PARENTODO_CONFIG_DIR: path.join(fixture.root, "config"),
-    PARENTODO_UI_TEST_MAX_CONCURRENT: "", PARENTODO_UI_TEST_WAIT_SECONDS: "10", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2", PARENTODO_UI_RUN_TICKET: "" };
+    PARENTODO_UI_TEST_MAX_CONCURRENT: "", PARENTODO_UI_TEST_WAIT_SECONDS: "10", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" });
   return { ...base, ...extra };
 }
 
