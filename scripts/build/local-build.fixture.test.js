@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
+const { sealedEnv } = require("./lib/test-env");
 const { once } = require("node:events");
 const test = require("node:test");
 
@@ -47,8 +48,7 @@ for (const [name, endBy] of [
     const ready = path.join(dir, "ready.json");
     fs.writeFileSync(path.join(dir, "hang.test.js"), childTest);
     // The child is a node --test of its own, not a subtest of this file's runner.
-    const env = { ...process.env, READY_FILE: ready, END_BY: endBy };
-    delete env.NODE_TEST_CONTEXT;
+    const env = sealedEnv({ READY_FILE: ready, END_BY: endBy });
     const runner = spawn(process.execPath, ["--test", path.join(dir, "hang.test.js")], { env, stdio: "ignore" });
     const runnerExit = once(runner, "exit");
     let root = "";
