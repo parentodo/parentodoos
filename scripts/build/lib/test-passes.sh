@@ -31,6 +31,7 @@ if phases_need_emulators; then
   # silicon, 3600 on Intel; the full state graph replay, owner decision 2026-11-22), 900 for the others.
   # TEST_TIMEOUT overrides every pass.
   source "$SCRIPT_DIR/lib/unit-timeout.sh"
+  source "$SCRIPT_DIR/lib/anchor-timeout.sh"
 
   # Tests are split into three separate xcodebuild invocations:
   #   1. Unit pass        — ParentodoTests minus Integration/ — fast, hermetic, coverage gate
@@ -48,10 +49,11 @@ if phases_need_emulators; then
   fi
   TEST_OUTPUT_DIR="$(cd "$TEST_OUTPUT_DIR" && pwd -P)"
   XCRESULT_UNIT="$TEST_OUTPUT_DIR/Parentodo-unit.xcresult"
+  XCRESULT_ANCHOR="$TEST_OUTPUT_DIR/Parentodo-anchor.xcresult"
   XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
   XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
   COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
-  rm -rf "$XCRESULT_UNIT" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -rf "$XCRESULT_UNIT" "$XCRESULT_ANCHOR" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
   rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"  # truncate (all passes will append)
 
@@ -140,7 +142,11 @@ if phases_need_emulators; then
 
     local pass_timeout="${TEST_TIMEOUT:-}"
     if [ -z "$pass_timeout" ]; then
-      if [ "$label" = "unit" ]; then pass_timeout=$(unit_pass_timeout_seconds); else pass_timeout=900; fi
+      case "$label" in
+        unit) pass_timeout=$(unit_pass_timeout_seconds) ;;
+        anchor) pass_timeout=$(anchor_pass_timeout_seconds) ;;
+        *) pass_timeout=900 ;;
+      esac
     fi
     log "Running $label tests (timeout: ${pass_timeout}s)..."
     local pass_start pass_log_offset
@@ -293,6 +299,19 @@ if phases_need_emulators; then
       exit 1
     fi
     render_skip_record_pass "$REPO_DIR" "$SIMULATOR_ID"
+  fi
+
+  # Pass 1b, merge gate only (--gate): the anchor graph shards the unit pass leaves out, with their own limit
+  # (lib/anchor-timeout.sh). No coverage: the unit pass's shards drive the same code. The suite runs on the main actor
+  # (FamilyDataStore), so in-process parallel testing cannot speed it up, and the M4 allows one simulator.
+  if phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ]; then
+    export TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest
+    if ! run_test_pass "anchor" "$XCRESULT_ANCHOR" NO \
+          "-only-testing:ParentodoTests/FormalAnchorGraphReplayTests" \
+          "-parallel-testing-enabled" "NO"; then
+      exit 1
+    fi
+    unset TEST_RUNNER_PARENTODO_ANCHOR_REPLAY
   fi
 
   # Pass 2: Integration tests. Coverage=YES, measures Repository coverage.
