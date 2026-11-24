@@ -1675,4 +1675,45 @@ test("a test pass leaves no watchdog sleep behind", async (t) => {
   assert.deepEqual(sleeps(), [], "a watchdog sleep outlived its pass");
 });
 
+test("a stuck pass is stopped by its watchdog once the pass's timeout has passed", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { TEST_TIMEOUT: "2" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /TIMEOUT: unit tests stuck for 2s!/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.equal(leftovers(fixture), "", "the stuck xcodebuild outlived its pass");
+});
+
+// The EXIT trap stops every process of the run but the emulators, which cleanup_emulators stops in order afterwards.
+test("the exit stop leaves the emulators it started to cleanup_emulators", async (t) => {
+  const fixture = makeFixture(t);
+  const emulatorLog = path.join(fixture.root, "emulator.log");
+  fs.writeFileSync(path.join(fixture.root, "scripts", "dev", "emulator-lib.sh"), [
+    'start_or_reuse_emulators() { ( exec /bin/sleep 300 ) > /dev/null 2>&1 & echo "$!" > "$EMU_PID_FILE"; _EMU_I_STARTED=true; }',
+    "cleanup_emulators() {",
+    '  local pid; pid="$(cat "$EMU_PID_FILE")"',
+    '  case "$(ps -o stat= -p "$pid")" in ""|Z*) echo gone ;; *) echo running; kill "$pid" ;; esac >> "$EMULATOR_LOG"',
+    "}",
+    "emulators_running() { return 0; }",
+    "emulator_probe() { return 0; }",
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { EMU_PID_FILE: path.join(fixture.root, "emulator.pid"), EMULATOR_LOG: emulatorLog },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.readFileSync(emulatorLog, "utf8"), "running\n");
+});
+
 runCases();
