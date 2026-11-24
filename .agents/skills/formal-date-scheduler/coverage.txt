@@ -39,7 +39,7 @@
 # 2026-11-24 (lane fix/ios-shift-rules): interim moves with each covered-file commit (solo shift refuses a non-pending
 # target, SR-045; Complete refuses an occurred_on after today, SR-090; Custom whole-month end, SR-075). The full
 # re-check is recorded by a later commit.
-sync 0b59d080
+sync 4dcee96f
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
