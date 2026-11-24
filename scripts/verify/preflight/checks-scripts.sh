@@ -126,6 +126,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
   parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
+  parentodo-ios/ParentodoTests/FormalReconciler/FormalReconcilerGraphCatalog.swift
 )
 
 script_tests_digest_inputs() {
