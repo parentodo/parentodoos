@@ -4,6 +4,8 @@ import Foundation
 /// Seam S1 of the formal-scheduler replay: a notification center whose permission queries and adds park
 /// as gates until the driver releases them. With gating off it answers at once (the concretizer
 /// self-check). The pending queue replaces a request with the same identifier, as the OS does.
+/// The two awaited calls are MainActor-isolated, like the coordinator, so a released call resumes on the
+/// MainActor queue: after one Task.yield the driver knows the pass ran to its next await.
 final class GatedNotificationCenter: NotificationScheduling, NotificationPermissionStatusProviding, @unchecked Sendable {
     enum GateKind: Hashable, CustomStringConvertible {
         case permission
@@ -40,6 +42,14 @@ final class GatedNotificationCenter: NotificationScheduling, NotificationPermiss
 
     init(gating: Bool) {
         self.gating = gating
+    }
+
+    /// A new process's center over the same OS queue (a relaunch): the pending requests and the permission stay.
+    init(gating: Bool, keepingQueueOf previous: GatedNotificationCenter) {
+        self.gating = gating
+        let (queue, status) = previous.lock.withLock { (previous.storage, previous.currentStatus) }
+        storage = queue
+        currentStatus = status
     }
 
     var status: NotificationPermissionStatus {
@@ -89,6 +99,7 @@ final class GatedNotificationCenter: NotificationScheduling, NotificationPermiss
         resumed.forEach { $0.0.resume(returning: $0.1) }
     }
 
+    @MainActor
     private func park(_ kind: GateKind) async -> Outcome {
         await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
             let immediate: Outcome? = lock.withLock {
@@ -104,11 +115,13 @@ final class GatedNotificationCenter: NotificationScheduling, NotificationPermiss
         }
     }
 
+    @MainActor
     func permissionStatus() async -> NotificationPermissionStatus {
         guard case .status(let status) = await park(.permission) else { return status }
         return status
     }
 
+    @MainActor
     func addNotification(_ request: NotificationSchedulingRequest) async throws {
         guard case .added(true) = await park(.add(identifier: request.identifier)) else { throw AddRefused() }
         lock.withLock { storage[request.identifier] = request }
