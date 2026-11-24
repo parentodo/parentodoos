@@ -24,22 +24,54 @@ function writeExecutable(filePath, contents) {
   fs.linkSync(shared, filePath);
 }
 
-const REPLAY_SHARED_INPUTS = ["parentodo-ios/Parentodo/Sources", "parentodo-ios/project.yml", "parentodo-ios/Parentodo.xctestplan"];
+const REPLAY_SHARED_INPUTS = ["parentodo-ios/Parentodo", "parentodo-ios/ParentodoTests", "parentodo-ios/project.yml", "parentodo-ios/Parentodo.xctestplan"];
 const replaySuitePath = (suite) => `parentodo-ios/ParentodoTests/${suite}.swift`;
+// A file outside the module that only this suite's row lists.
+const replayDataPath = (suite) => `docs/replay/${suite}.json`;
 
 // A replay table with one row per suite; columns adds key=value columns to a suite's row.
 function replayTable(suites, columns = {}) {
   const own = (suite) => columns[suite] ?? [];
-  return suites.map((suite) => [suite, ...(own(suite).some((column) => column.startsWith("seconds=")) ? [] : ["seconds=60"]), ...own(suite), ...[...REPLAY_SHARED_INPUTS, replaySuitePath(suite)].map((input) => `in=${input}`)].join(" ") + "\n").join("");
+  return suites.map((suite) => [suite, ...(own(suite).some((column) => column.startsWith("seconds=")) ? [] : ["seconds=60"]), ...own(suite), ...[...REPLAY_SHARED_INPUTS, replayDataPath(suite)].map((input) => `in=${input}`)].join(" ") + "\n").join("");
 }
 
 function writeReplaySuite(root, suite) {
   fs.mkdirSync(path.join(root, "parentodo-ios", "ParentodoTests"), { recursive: true });
   fs.writeFileSync(path.join(root, replaySuitePath(suite)), `struct ${suite} {}\n`);
+  fs.mkdirSync(path.join(root, "docs", "replay"), { recursive: true });
+  fs.writeFileSync(path.join(root, replayDataPath(suite)), "{}\n");
+}
+
+// Every process a fixture starts runs in a process group of its own. t.after stops each group (TERM, then KILL), so a
+// test that throws or times out while a run still goes leaves nothing; it runs before the fixture's folder goes.
+// t.after does not run when the test file's process ends by a signal (node --test sends it TERM when it is itself
+// ended), so a reaper process outside the group stops the group once that process is gone. A run that outlived its
+// test was the orphan of 2026-11-24: local-build.sh and its stuck fake xcodebuild, 4 h under pid 1.
+const STOP_WAIT_MS = 2000;
+const REAPER = 'while kill -0 "$1" 2>/dev/null; do kill -0 -- "-$2" 2>/dev/null || exit 0; /bin/sleep 0.5; done; ' +
+  'kill -TERM -- "-$2" 2>/dev/null; /bin/sleep 2; kill -KILL -- "-$2" 2>/dev/null; exit 0';
+
+const groupAlive = (pgid) => { try { process.kill(-pgid, 0); return true; } catch { return false; } };
+
+async function stopGroup(pgid) {
+  if (!groupAlive(pgid)) return;
+  try { process.kill(-pgid, "SIGTERM"); } catch {}
+  for (let waited = 0; waited < STOP_WAIT_MS && groupAlive(pgid); waited += 50) await new Promise((r) => setTimeout(r, 50));
+  try { process.kill(-pgid, "SIGKILL"); } catch {}
+}
+
+function spawnInGroup(fixture, command, args, options = {}) {
+  const child = spawn(command, args, { ...options, detached: true });
+  if (child.pid === undefined) return child;
+  fixture.groups.add(child.pid);
+  spawn("/bin/bash", ["-c", REAPER, "fixture-reaper", String(process.pid), String(child.pid)], { detached: true, stdio: "ignore" }).unref();
+  return child;
 }
 
 function makeFixture(t, { preflightContents, withPlist = true, withAudit = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-local-build-"));
+  const groups = new Set();
+  t.after(() => Promise.all([...groups].map(stopGroup)));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const scriptsDir = path.join(root, "scripts");
@@ -289,6 +321,7 @@ exit 0
 
   return {
     root,
+    groups,
     iosDir,
     binDir,
     localBuild: path.join(buildDir, "local-build.sh"),
@@ -343,10 +376,11 @@ function runLocalBuild(fixture, options = {}) {
   } else {
     environment.XCODEBUILD_DERIVED_DATA_PATH = options.callerPath;
   }
-  const child = spawn(
+  const child = spawnInGroup(
+    fixture,
     "bash",
     [fixture.localBuild, ...(options.args ?? ["--skip-preflight", "--skip-tests"])],
-    { cwd: fixture.root, env: environment, detached: Boolean(options.detached) },
+    { cwd: fixture.root, env: environment },
   );
   options.onSpawn?.(child);
   child.stdin.end();
@@ -406,7 +440,7 @@ const REPLAY_BUNDLE = "replay-FormalStateGraphReplayTests";
 const callFor = (fixture, bundle) => xcodebuildCalls(fixture).find((call) => call.includes(`Parentodo-${bundle === "replay" ? REPLAY_BUNDLE : bundle}.xcresult`));
 
 module.exports = {
-  writeExecutable, makeFixture, leftovers, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
+  writeExecutable, makeFixture, spawnInGroup, leftovers, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
   SECOND_SIM, THIRD_SIM, FOURTH_SIM, PRIMARY_SIM, REPLAY_BUNDLE, stubReplaySlot, slotCalls, callFor,
   replayTable, writeReplaySuite,
 };
