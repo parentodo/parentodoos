@@ -58,7 +58,7 @@ final class TodoGenerationListenerState {
     private let onChange: @MainActor ([Todo]) -> Void
     private let onListenerEvent: @MainActor (TodoListenerEvent) -> Void
     private var rows: [(id: String, data: [String: Any])] = []
-    private var operations: [String: String] = [:]
+    private var generations: [String: ActiveGuideGeneration] = [:]
     private var inactiveSubscriptionIds: Set<String> = []
     private var todosInitialized = false
     private var subscriptionsInitialized = false
@@ -97,11 +97,11 @@ final class TodoGenerationListenerState {
     }
 
     func updateSubscriptions(
-        _ operations: [String: String],
+        _ generations: [String: ActiveGuideGeneration],
         inactiveSubscriptionIds: Set<String>
     ) {
         guard valid else { return }
-        self.operations = operations
+        self.generations = generations
         self.inactiveSubscriptionIds = inactiveSubscriptionIds
         subscriptionsInitialized = true
         if subscriptionsFailed {
@@ -121,7 +121,7 @@ final class TodoGenerationListenerState {
         guard todosInitialized, subscriptionsInitialized, let repository else { return }
         onChange(repository.projectedTodos(
             documents: rows,
-            activeOperationBySubscription: operations,
+            activeGenerationBySubscription: generations,
             inactiveSubscriptionIds: inactiveSubscriptionIds
         ))
     }
