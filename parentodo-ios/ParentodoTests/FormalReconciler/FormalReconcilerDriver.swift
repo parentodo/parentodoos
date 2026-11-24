@@ -13,6 +13,16 @@ enum SeedAction: Equatable, Sendable {
     case permissionReturns(pass: Int)
     case trailingCheckReturns(pass: Int)
     case addReturns(pass: Int, ok: Bool)
+    case midnight
+    case relaunch
+}
+
+/// The model's day, read by the coordinator's clock.
+final class DayBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var day = 0
+    var value: Int { lock.withLock { day } }
+    func advance() { lock.withLock { day += 1 } }
 }
 
 /// What the driver compares after a step: the OS queue, the claims, the parked gates, whether the debounce
@@ -75,13 +85,16 @@ struct ReplayFailure: Error, CustomStringConvertible {
 /// the clock (S2) and the concretizer (S5), and compares the projection after every step.
 @MainActor
 final class FormalReconcilerDriver {
-    let center = GatedNotificationCenter(gating: true)
-    let debounce: DebounceGate
-    let coordinator: RescheduleCoordinator
+    private(set) var center = GatedNotificationCenter(gating: true)
+    private(set) var debounce: DebounceGate
+    private(set) var coordinator: RescheduleCoordinator
+    private let day = DayBox()
     private var session: NotificationSession?
     private var labels: [Int: GatedNotificationCenter.Gate] = [:]
+    /// Passes started on the current coordinator, and those that finished on coordinators a relaunch replaced.
     private var started = 0
-    private let completedBase: Int
+    private var completedBefore = 0
+    private var completedBase: Int
     private var lastTail: Task<Void, Never>?
     private var links = 0
 
@@ -90,9 +103,10 @@ final class FormalReconcilerDriver {
         RescheduleCoordinator.reconciliationTail = nil
         let debounce = DebounceGate()
         self.debounce = debounce
+        let day = self.day
         coordinator = RescheduleCoordinator(
             notificationCenter: center,
-            clock: ReconcilerConcretizer.clock { 0 },
+            clock: ReconcilerConcretizer.clock { day.value },
             debounceSleep: { try await debounce.wait($0) }
         )
         completedBase = coordinator.rescheduleGeneration
@@ -112,7 +126,7 @@ final class FormalReconcilerDriver {
             claims: RescheduleCoordinator.scheduledIdentifiers.map(ReconcilerConcretizer.abstractId),
             gates: center.gates.map { Self.abstractKind($0.kind) },
             debounceArmed: debounce.isArmed,
-            completedPasses: coordinator.rescheduleGeneration - completedBase,
+            completedPasses: completedBefore + coordinator.rescheduleGeneration - completedBase,
             deniedSeen: coordinator.permissionDenied,
             links: links
         )
@@ -147,9 +161,51 @@ final class FormalReconcilerDriver {
             }
         case .permissionReturns(let pass), .trailingCheckReturns(let pass):
             try release(pass: pass, kind: "permission", ok: true)
+            await yieldToReleasedPass()
         case .addReturns(let pass, let ok):
             try release(pass: pass, kind: nil, ok: ok)
+            await yieldToReleasedPass()
+        case .midnight:
+            // Every one-shot of the day has fired; the claims are not re-read (model L5).
+            day.advance()
+            center.removeAllPendingNotifications()
+        case .relaunch:
+            try await relaunch()
         }
+    }
+
+    /// The process dies and launches cold: the OS queue and the permission survive, the statics reset, and every
+    /// pass of the old process ends against a discarded queue before the new coordinator exists.
+    private func relaunch() async throws {
+        completedBefore += coordinator.rescheduleGeneration - completedBase
+        let old = coordinator
+        let oldCenter = center
+        center = GatedNotificationCenter(gating: true, keepingQueueOf: oldCenter)
+        RescheduleCoordinator.sessionGeneration = UUID()
+        old.resetSession()
+        oldCenter.releaseAll()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while old.rescheduleGeneration - completedBase < started {
+            guard ContinuousClock.now < deadline else {
+                throw ReplayFailure(description: "relaunch: a pass of the old process did not end")
+            }
+            await Task.yield()
+        }
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        RescheduleCoordinator.reconciliationTail = nil
+        let debounce = DebounceGate()
+        self.debounce = debounce
+        let day = self.day
+        coordinator = RescheduleCoordinator(
+            notificationCenter: center,
+            clock: ReconcilerConcretizer.clock { day.value },
+            debounceSleep: { try await debounce.wait($0) }
+        )
+        completedBase = coordinator.rescheduleGeneration
+        started = 0
+        session = nil
+        labels = [:]
+        lastTail = nil
     }
 
     /// Waits until the projection equals one of the candidates and returns its index. Gates and passes
@@ -202,6 +258,11 @@ final class FormalReconcilerDriver {
             throw ReplayFailure(description: "pass \(pass) waits at \(gate.kind), not \(kind)")
         }
         center.release(gate, ok: ok)
+    }
+
+    /// The released call resumes on the MainActor queue ahead of this yield, so the pass has run to its next await.
+    private func yieldToReleasedPass() async {
+        await Task.yield()
     }
 
     private static func abstractKind(_ kind: GatedNotificationCenter.GateKind) -> String {
