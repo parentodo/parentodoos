@@ -5,5 +5,19 @@
     "to": "js: a hidden UI viewer refuses before preflight and every suite, and never runs prepare",
     "reason": "The 2 s wall-clock bound failed at 2193 ms under load ~100 although nothing slow ran; the body still proves exit 2, the refusal message, no prepare, no preflight.log and no xcodebuild calls.",
     "commit": "802cbb98274ed853275f71b9eef54a13ac80c386"
+  },
+  {
+    "file": "scripts/build/sim-guard.test.js",
+    "from": "js: boot refuses exit 4 when two simulators are already booted",
+    "to": "js: boot refuses exit 4 when three simulators are already booted",
+    "reason": "Owner order 2026-11-24 raised the sim-guard boot cap from 2 to 3; the test still proves exit 4 and no simctl boot, now for a fourth device.",
+    "commit": "72840adb35f45343f5abe40fb3919be7b582f6a4"
+  },
+  {
+    "file": "scripts/verify/preflight-doctor.test.js",
+    "from": "js: preflight doctor refuses more than two booted simulators and names the guard",
+    "to": "js: preflight doctor refuses more booted simulators than the sim-guard cap and names the guard",
+    "reason": "Owner order 2026-11-24 raised the cap to 3 and preflight now reads it from sim-guard status; the test still proves the refusal, its message and remediation, at booted=4.",
+    "commit": "c01982ee25f7624f1ec70e8a557bb22beec0f894"
   }
 ]
