@@ -109,7 +109,14 @@ run_test_pass() {
   (
     # Absolute path: a fixture that stubs sleep on PATH must not fire this early.
     # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe.
-    /bin/sleep "$pass_timeout" >/dev/null 2>&1
+    # The TERM that ends the watchdog ends its sleep too, wherever it lands: before the sleep starts, before its pid is
+    # known, or during the wait. Killed alone, the shell left the sleep running for up to an hour after the pass.
+    local sleep_pid="" stopped=""
+    trap 'stopped=1; [ -z "$sleep_pid" ] || kill "$sleep_pid" 2>/dev/null' TERM
+    /bin/sleep "$pass_timeout" >/dev/null 2>&1 &
+    sleep_pid=$!
+    [ -n "$stopped" ] || wait "$sleep_pid"
+    if [ -n "$stopped" ]; then kill "$sleep_pid" 2>/dev/null; exit 0; fi
     local xcode_pid=""
     xcode_pid=$(cat "$pid_file" 2>/dev/null || true)
     if kill -0 "$xcode_pid" 2>/dev/null; then
