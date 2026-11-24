@@ -191,6 +191,7 @@
       "userKinds": [
         "complete",
         "pin1d",
+        "revert",
         "shift1d"
       ],
       "devices": [
@@ -266,7 +267,9 @@
     "UpgradeSkipsEnded": true,
     "FinalizerRereads": true,
     "InactiveSkip": true,
-    "ReanchorOnCreate": true
+    "ReanchorOnCreate": true,
+    "LegacyTrimOnWindow": true,
+    "ResumeSkipsEnded": true
   },
   "table": [
     "B RA 0 0 59 89",
@@ -694,63 +697,64 @@
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "tlc": {
     "initial": 8,
-    "generated": 202004,
-    "distinct": 87390
+    "generated": 217216,
+    "distinct": 94354
   },
   "counts": {
-    "states": 19029,
-    "sources": 4894,
-    "edges": 61772,
-    "transitions": 201996,
+    "states": 21081,
+    "sources": 5135,
+    "edges": 67732,
+    "transitions": 217208,
     "actions": {
-      "CreateTrigger": 10625,
-      "DayPasses": 3930,
-      "Drain": 4878,
-      "Sync": 4044,
-      "Tap": 4052,
-      "Unsubscribe": 3938,
-      "UserWrite": 30305
+      "CreateTrigger": 11288,
+      "DayPasses": 4154,
+      "Drain": 5119,
+      "Sync": 4271,
+      "Tap": 4279,
+      "Unsubscribe": 4165,
+      "UserWrite": 34456
     },
     "outcomes": {
-      "not_queued": 4036,
-      "ok": 57736
+      "not_queued": 4263,
+      "ok": 63469
     }
   },
   "paths": {
-    "tap.firstAdd": 3242,
+    "tap.firstAdd": 3455,
     "tap.reAdd": 98,
-    "tap.count": 1980,
-    "tap.onActiveCache": 712,
+    "tap.count": 2075,
+    "tap.onActiveCache": 726,
     "tap.bundleV2": 0,
     "tap.refuse": 0,
-    "drain.notQueued": 4036,
+    "drain.notQueued": 4263,
     "drain.createSubscription": 16,
     "drain.reactivate": 114,
-    "drain.onActive": 712,
+    "drain.onActive": 726,
     "drain.versionFromSubscription": 0,
     "drain.writesTodos": 16,
-    "drain.skipsEnded": 320,
+    "drain.skipsEnded": 326,
     "drain.besideExisting": 0,
     "drain.endsToday": 2,
     "drain.endedYesterday": 24,
     "drain.legacyClient": 8,
     "drain.refuse": 0,
-    "sync.listener": 4044,
+    "sync.listener": 4271,
     "trigger.hiddenSnapshot": 0,
     "trigger.stillHidden": 0,
-    "trigger.legacyShorten": 1765,
-    "trigger.legacyChanged": 2699,
-    "trigger.legacyPortion": 2169,
-    "trigger.moves": 1765,
-    "trigger.keeps": 8860,
-    "user.complete": 10779,
-    "user.revert": 0,
+    "trigger.legacyShorten": 1852,
+    "trigger.legacyChanged": 2863,
+    "trigger.legacyTrimsChanged": 513,
+    "trigger.legacyPortion": 2250,
+    "trigger.moves": 2365,
+    "trigger.keeps": 8923,
+    "user.complete": 11442,
+    "user.revert": 2204,
     "user.archive": 0,
-    "user.shift1d": 8747,
+    "user.shift1d": 9368,
     "user.shift1m": 0,
-    "user.pin1d": 10779,
+    "user.pin1d": 11442,
     "purge": 0,
-    "unsubscribe": 3938,
+    "unsubscribe": 4165,
     "upgrade.update": 0,
     "upgrade.remove": 0,
     "upgrade.add": 0,
@@ -761,6 +765,8 @@
     "upgrade.resumeAfterShift": 0,
     "upgrade.interrupted": 0,
     "upgrade.resume": 0,
+    "upgrade.addEndsToday": 0,
+    "upgrade.resumeDropsEnded": 0,
     "upgrade.resumeSuperseded": 0,
     "upgrade.resumeTargetMissing": 0,
     "upgrade.resumeReaddsPurged": 0,
@@ -769,7 +775,7 @@
     "upgrade.racing.pin1d": 0
   },
   "sha256": {
-    "states": "a6dffa1e9925460384555e4ea674938c7185df20368e0700f73d4af1e3c73cc4",
-    "edges": "64f1cc8ce2867749544cd37d0d7f57d23e2b5f9b7976a00311c18d4d275eea0d"
+    "states": "d53456255a8fd7d63da534699a03eb6a7696152cc5b9c50188cf472d018a00ce",
+    "edges": "e4c2a008b15283814a321349c9039dd25ba927857387d25bf5d2db02eae294aa"
   }
 }
