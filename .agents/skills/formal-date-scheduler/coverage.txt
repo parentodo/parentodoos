@@ -40,7 +40,12 @@
 # Custom shift's days from the Date values (a five-digit year made the end "NaN-NaN-NaN"). Calendar years are outside the model
 # (integer days), so no state, action or invariant changes; the Node trace and state-graph replays (324 tests) passed on the
 # fixed tree. The full re-check is recorded by a later commit.
-sync 6e428b24
+# 2026-11-24 (lane formal/calendar-oracle): re-checked at addc4160 (the only covered-file change since 6e428b24 is the
+# lifecycle-shift.js day-count fix). check.sh (core 2,553,456 distinct / 12,468,089 generated, selection 8,578), mutations.sh
+# (42/42), check-traces-current.sh (300 traces), check-state-graph-current.sh (2,322,992 edges, 38,876 states),
+# mutations-state-graph.sh node (3/3), functions npm test (784, with the Node trace and state-graph replays) and the iOS unit
+# phase (1706 executed, with the Swift trace and state-graph replays) passed.
+sync addc4160
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
