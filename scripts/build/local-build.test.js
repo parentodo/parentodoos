@@ -826,7 +826,7 @@ test("--gate adds an anchor pass after the unit pass; without it there is no anc
   assert.deepEqual(xcresultPasses(gate.fixture), ["unit", "anchor"]);
   assert.deepEqual(gate.flags, ["unset", "rest"], "only the anchor pass may see the rest-of-shards flag");
   assert.match(gate.calls[1], /-only-testing:ParentodoTests\/FormalAnchorGraphReplayTests/);
-  assert.match(gate.calls[1], /-enableCodeCoverage NO/);
+  assert.match(gate.calls[1], /-enableCodeCoverage YES/, "the anchor pass must reuse the unit pass's coverage build");
   assert.match(gate.result.stdout, /anchor tests passed/);
   const plain = await run([]);
   assert.deepEqual(xcresultPasses(plain.fixture), ["unit"]);
