@@ -44,7 +44,8 @@ enum FormalReconcilerTraceCatalog {
                         return (pass, gate)
                     })
                 )
-            }
+            },
+            background: fixture.background ?? false
         )
     }
 
@@ -56,6 +57,7 @@ enum FormalReconcilerTraceCatalog {
     private struct Fixture: Decodable {
         let version: Int
         let world: [String]
+        let background: Bool?
         let steps: [Step]
     }
 
@@ -104,6 +106,8 @@ enum FormalReconcilerTraceCatalog {
             case "addReturns": return .addReturns(pass: try need(pass), ok: try need(ok))
             case "midnight": return .midnight
             case "relaunch": return .relaunch
+            case "refresh": return .refresh
+            case "enterForeground": return .enterForeground
             default: throw ReplayFailure(description: "unknown action \(kind)")
             }
         }
