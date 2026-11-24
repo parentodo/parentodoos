@@ -6,7 +6,7 @@
 # Rules: docs/policies/operations/simulator-operating-rules.md
 #
 # Exit codes:
-#   0 ok            2 usage              4 boot refused: 2 already booted
+#   0 ok            2 usage              4 boot refused: 3 already booted
 #   5 booted <90s   6 build running      7 device not booted
 #   1 simctl failure
 #
@@ -28,7 +28,7 @@ source "$(cd "$(dirname "$0")" && pwd)/lib/proc-start.sh"
 STATE_DIR="${TMPDIR:-/tmp}/parentodo-sim-guard"
 BOOT_DIR="$STATE_DIR/boots"
 SLOT_STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
-MAX_BOOTED=2
+MAX_BOOTED=3
 MIN_BOOT_AGE=90
 
 log() { echo "[sim-guard] $*" >&2; }
@@ -233,6 +233,7 @@ cmd_status() {
   local count line udid name age held stamp
   count="$(booted_count)" || die 1 "cannot list simulators"
   echo "booted=$count"
+  echo "max_booted=$MAX_BOOTED"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     udid="$(printf '%s' "$line" | sed -n 's/^.*(\([0-9A-F-]\{36\}\)) (Booted).*$/\1/p')"
