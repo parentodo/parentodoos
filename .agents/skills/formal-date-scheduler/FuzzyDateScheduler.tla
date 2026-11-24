@@ -169,16 +169,9 @@ Init ==
 \* Refusal order, derived from the server's order (request checks, then the
 \* target's status, then the floor; not an owner decision): invalid_chain_intent,
 \* today_out_of_range, not_pending, past_window.
+\* Node and Swift shiftWithChain both follow the first two decisions.
 \* Still out of the model: a solo shift of a done target (the decision names
 \* the chain only; Node refuses it, Swift shiftSolo moves it).
-\* Actions. Shifts take a pending target, and a chain shift a Guide target.
-\* The contract is silent on the other targets and the codes disagree, so they
-\* are left out of the model and the traces (a known code divergence):
-\*   a done target: Node refuses it (target_not_pending, solo and chain);
-\*     Swift shiftWithChain refuses it too (targetNotPending), but Swift
-\*     shiftSolo still moves it.
-\*   a chain shift of a custom target: Node and Swift shiftWithChain both
-\*     pin it alone.
 
 Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
 EndsBeforeToday(w) == w.end < civilToday
