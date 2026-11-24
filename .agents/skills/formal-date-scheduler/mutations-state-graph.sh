@@ -84,6 +84,10 @@ case "$MODE" in
     ;;
   swift)
     [[ -n "${DESTINATION:-}" && -n "${DERIVED_DATA:-}" ]] || { echo "usage: DESTINATION=... DERIVED_DATA=... $0 swift" >&2; exit 2; }
+    # shellcheck source=../../../scripts/build/lib/m4-simulator.sh
+    source "${REPO_ROOT}/scripts/build/lib/m4-simulator.sh"
+    m4_destination "mutations-state-graph swift" "$DESTINATION" \
+      "set DESTINATION='platform=iOS Simulator,id={udid}' (the iPhone Duo)" || exit 2
     for ((i = 0; i < ${#SWIFT_MUTANTS[@]}; i += 4)); do
       name="${SWIFT_MUTANTS[i]}" file="${SWIFT_MUTANTS[i + 1]}" anchor="${SWIFT_MUTANTS[i + 2]}" replacement="${SWIFT_MUTANTS[i + 3]}"
       trap 'git -C "$REPO_ROOT" checkout -- "$file"' EXIT
