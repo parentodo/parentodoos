@@ -8,8 +8,8 @@
 #   suite=<Type>      ParentodoTests type name; the id when left out. Two rows may run one type with different env.
 #   seconds=<n>       estimate of one run, used to spread the runs over simulators until a pass records the real time.
 #   in=<path>         a file, folder or glob, relative to the repo, that the run reads; repeat it. The run's cache key
-#                     covers these files. Every row lists the app, the whole test module, project.yml, the test plan and
-#                     Package.resolved, which the key holds whatever the row lists (lib/replay-cache.sh), and every
+#                     covers these files. Every row lists the app, the whole test module, project.yml, the test plan,
+#                     Package.resolved and the Firebase plists, which the key holds whatever the row lists (lib/replay-cache.sh), and every
 #                     file outside them that a test file names; a row that leaves one out fails the build
 #                     (replay-inputs.js check).
 #   env=TEST_RUNNER_<NAME>=<value>   handed to this run's test process alone, as <NAME>; repeat it. Part of the key.
@@ -28,6 +28,7 @@ FormalStateGraphReplayTests seconds=684 \
   in=parentodo-ios/Parentodo in=parentodo-ios/ParentodoTests in=parentodo-ios/project.yml \
   in=parentodo-ios/Parentodo.xctestplan \
   in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+  in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
   in=functions/test/fixtures/anchored-guide-shift.json \
   in=functions/test/fixtures/guide-window-fixture.json \
   in=functions/test/fixtures/restore-window.json
