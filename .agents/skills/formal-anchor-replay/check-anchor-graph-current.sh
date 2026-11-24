@@ -37,7 +37,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const [committed, fresh] = process.argv.slice(2);
-const list = (dir) => fs.readdirSync(dir, { recursive: true }).map(String).filter((name) => fs.statSync(path.join(dir, name)).isFile()).sort();
+// The graph folders only: swift-known-differences.txt beside them holds the Swift pins, not export output.
+const list = (dir) => fs.readdirSync(dir, { recursive: true }).map(String)
+  .filter((name) => /^(shift|recalc|shapes)\//.test(name) && fs.statSync(path.join(dir, name)).isFile()).sort();
 if (JSON.stringify(list(committed)) !== JSON.stringify(list(fresh))) {
   console.error("ANCHOR GRAPH: the committed folder holds " + list(committed) + ", a fresh export " + list(fresh));
   process.exit(1);
