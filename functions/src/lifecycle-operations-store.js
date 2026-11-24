@@ -50,7 +50,7 @@ async function claimLifecycleOperationChunk(
   return db.runTransaction(async (transaction) => {
     const opSnap = await transaction.get(opRef); if (!opSnap.exists) throw new Error("operation_not_found");
     const operation = opSnap.data() || {};
-    if (operation.state === "completed" || operation.state === "failedPermanent") return { state: operation.state, cursor: operation.cursor || 0, writes: 0 };
+    if (operation.state === "completed" || operation.state === "failedPermanent" || operation.state === "superseded") return { state: operation.state, cursor: operation.cursor || 0, writes: 0 };
     if (operation.lease && operation.lease.owner !== owner && !leaseAvailable(operation.lease, now)) throw new Error("operation_leased");
     const cursor = Number(operation.cursor || 0);
     const capacity = Math.floor((MAX_WRITES - 2) / 3);
