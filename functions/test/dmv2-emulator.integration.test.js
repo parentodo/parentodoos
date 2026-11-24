@@ -1522,3 +1522,78 @@ test("F17 (#100) pin: an upgrade staged, then Unsubscribe and re-add, leaves its
   assert.equal(addAfterFresh.status, undefined);
   assert.equal(addAfterFresh.title, undefined);
 });
+
+// R1 (#101) pins today's defect. A Todo completed between staging and the resume is
+// dropped by the planner (only pending, unpinned Todos are planned), and the finalizer
+// skips a persisted target it no longer plans, so the Todo keeps the stage of the very
+// operation that becomes the subscription's active_generation. iOS then projects the
+// staged payload, which has no status, and hides the completed Todo
+// (TodoRepositoryMappingTests "R1"). The rule that flips it: a finalized upgrade leaves no
+// pending_generation of its own on any Todo it targeted, planned or not.
+test("R1 (#101) pin: a Todo completed between staging and resume keeps pending_generation after the upgrade completes", async () => {
+  const { user, familyRef, parentId, childId } = await fixture("guide-r1");
+  const guideId = id("guide-r1");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  // Windows sit years after the fixture child's 2018-01-01 birth, so no item has ended.
+  const item = {
+    id: "r1-update", title: "Update v1", sort_order: 1, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: 3300 }, windowDuration: { day: 7 } },
+  };
+  const todoRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, item.id));
+  const subscribedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true, unsubscribed_at: null, revision: 1, updated_at: subscribedAt,
+  });
+  await todoRef.set({
+    guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: item.id,
+    subject_member_id: childId, subject_kind: "member",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    schedule_rule: item.schedule_rule, shift_intent: { kind: "none" }, status: "pending",
+    title: item.title, window_start: "2027-01-12", window_end: "2027-01-18", precision: "week", guide_version: 1,
+    created_at: subscribedAt, updated_at: subscribedAt,
+  });
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
+    items: [{ ...item, title: "Update v2" }],
+  });
+  const payload = {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id("guide-r1-upgrade"),
+    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
+  };
+
+  // Tap, then UpgradeInterrupted: staging completes and the finalizer's first page fails.
+  setAnchorRecalculationHooks({
+    guideFinalizerPage: async () => { throw new Error("r1_interrupt_after_staging"); },
+  });
+  try {
+    await assert.rejects(upgradeGuide(DATABASE_ID, payload), /r1_interrupt_after_staging/);
+  } finally {
+    setAnchorRecalculationHooks();
+  }
+  const stagedOperationId = (await read(subscriptionRef)).pending_generation?.operation_id;
+  assert.equal(typeof stagedOperationId, "string");
+  assert.equal((await read(todoRef)).pending_generation?.operation_id, stagedOperationId);
+
+  // UserWrite: the parent completes the Todo while the upgrade is staged.
+  const completedAt = timestamp();
+  await todoRef.update({ status: "done", completed_at: completedAt, completed_by: parentId, updated_at: completedAt });
+
+  // UpgradeResume: the same operation id finalizes the staged upgrade.
+  await upgradeGuide(DATABASE_ID, payload);
+  const upgraded = await read(subscriptionRef);
+  assert.equal(upgraded.guide_version, 2);
+  assert.equal(upgraded.pending_generation, null);
+  assert.equal(upgraded.active_generation?.operation_id, stagedOperationId);
+  assert.equal((await read(familyRef.collection("lifecycleOperations").doc(stagedOperationId))).state, "completed");
+  const completed = await read(todoRef);
+  assert.equal(completed.status, "done");
+  assert.equal(completed.title, "Update v1");
+  // Today: the completed Todo keeps the stage of the operation that is now active_generation,
+  // so iOS projects the status-less staged payload and hides it.
+  assert.equal(completed.pending_generation?.operation_id, stagedOperationId);
+  assert.equal(completed.pending_generation?.status, "hidden");
+  assert.equal(completed.pending_generation?.payload?.status, undefined);
+});
