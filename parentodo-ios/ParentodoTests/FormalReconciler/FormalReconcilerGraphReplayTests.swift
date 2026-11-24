@@ -34,6 +34,8 @@ struct FormalReconcilerGraphReplayTests {
                 _ = try await FormalReconcilerDriver.replay(branches)
             } catch {
                 problems.append(String(describing: error))
+                // A failing walk waits out the settle deadline; five name the defect without a timeout.
+                if problems.count == 5 { break }
             }
         }
         print("RECONCILER-GRAPH shard=\(shard) walks=\(walks.count) steps=\(steps) problems=\(problems.count) "
