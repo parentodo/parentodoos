@@ -1,7 +1,7 @@
 // Fails when a check the full merge gate runs disappears: a GATES.full row, a phase the local-build row selects, or the
-// line in the script that phase runs. Both the table today and the one without the two duplicate rows
-// (node --test 'scripts/**/*.test.js' and cd functions && npm test) pass, because preflight's check_script_tests and
-// local-build's functions phase, which this test asserts, run the same tests.
+// line in the script that phase runs. The table no longer carries the two rows that ran tests a second time
+// (node --test 'scripts/**/*.test.js' and cd functions && npm test): preflight's check_script_tests and local-build's
+// functions phase, which this test asserts, run the same tests.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -135,8 +135,9 @@ test("every check of the full gate is wired today", () => {
   assert.deepEqual(missingChecks(GATES.full, disk), []);
 });
 
-test("the table without the two duplicate rows keeps every check", () => {
-  assert.deepEqual(missingChecks(GATES.full.filter((r) => !DUPLICATES.includes(r)), disk), []);
+test("the table runs neither duplicate row and still keeps every check", () => {
+  assert.deepEqual(GATES.full.filter((r) => DUPLICATES.includes(r)), []);
+  assert.deepEqual(missingChecks(GATES.full, disk), []);
 });
 
 test("deleting any one check is reported by name", () => {
