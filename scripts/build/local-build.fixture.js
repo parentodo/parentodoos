@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
 const crypto = require("node:crypto");
+const { sealedEnv } = require("./lib/test-env");
 
 const sourcePath = path.join(__dirname, "local-build.sh");
 const testPassesPath = path.join(__dirname, "lib", "test-passes.sh");
@@ -366,8 +367,7 @@ function leftovers(fixture) {
 const CLOSE_AFTER_EXIT_MS = 10000;
 
 function runLocalBuild(fixture, options = {}) {
-  const environment = {
-    ...process.env,
+  const environment = sealedEnv({
     PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
     PARENTODO_BUILD_NO_SLOT: "1",
     PARENTODO_BUILD_LOG: fixture.buildLog,
@@ -388,9 +388,7 @@ function runLocalBuild(fixture, options = {}) {
     // Every replay run runs unless a case turns the cache on; a fixture that is a git checkout would skip a second one.
     PARENTODO_REPLAY_NO_CACHE: "1",
     ...options.environment,
-  };
-  // The felt scroll test is off by default; a developer's shell must not turn it on.
-  if (!("PARENTODO_FELT_SCROLL" in (options.environment ?? {}))) delete environment.PARENTODO_FELT_SCROLL;
+  });
   if (options.callerPath === undefined) {
     delete environment.XCODEBUILD_DERIVED_DATA_PATH;
   } else {
