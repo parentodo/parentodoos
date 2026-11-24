@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { runRows, gateCache, groupsOf } = require("./gate-runner");
 
@@ -163,4 +163,52 @@ test("a tree with uncommitted changes never stamps and never hits", async (t) =>
   git(work, "checkout", "--", "a.txt");
   const again = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
   assert.equal(again.rows[0].state, "passed", "a row that edited a tracked file left no stamp");
+});
+
+// The runner as run-merge-gate.sh starts it, in a process group of its own, so the test can kill that group.
+function startRunner(t, dir, rows) {
+  const script = path.join(dir, "run.js");
+  fs.writeFileSync(script, "require(" + JSON.stringify(path.join(__dirname, "gate-runner")) + ").runRows(" +
+    JSON.stringify({ rows, cwd: dir, logDir: dir, graceMs: 300 }) + ");\n");
+  const runner = spawn(process.execPath, [script], { cwd: dir, detached: true, stdio: "ignore" });
+  runner.unref();
+  const groups = [];
+  t.after(() => {
+    for (const g of [runner.pid, ...groups]) {
+      try {
+        process.kill(-g, "SIGKILL");
+      } catch {}
+    }
+  });
+  return { runner, groups };
+}
+const watchersOf = (pgid) => spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes("row-watcher " + pgid + " "));
+const until = async (f, ms) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) if (f()) return true;
+  return f();
+};
+
+for (const [how, target] of [["the runner", (pid) => pid], ["the runner's process group", (pid) => -pid]]) {
+  test("a SIGKILL of " + how + " stops every row's process group, after the grace period for a row that ignores TERM, and leaves no watcher", async (t) => {
+    const dir = tmp(t);
+    const { runner, groups } = startRunner(t, dir, [
+      "echo $$ > " + dir + "/plain.pid; sleep 300",
+      "trap '' TERM; echo $$ > " + dir + "/stubborn.pid; sleep 300",
+    ]);
+    const pids = ["plain.pid", "stubborn.pid"].map((f) => path.join(dir, f));
+    assert.ok(await until(() => pids.every((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").trim()), 30000), "the rows never started");
+    groups.push(...pids.map((f) => Number(fs.readFileSync(f, "utf8"))));
+    process.kill(target(runner.pid), "SIGKILL");
+    for (const g of groups) {
+      assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 10000), "row group " + g + " outlived its runner");
+      assert.ok(await until(() => watchersOf(g).length === 0, 5000), "a watcher outlived its row: " + watchersOf(g).join(" | "));
+    }
+  });
+}
+
+test("a row that ends leaves no watcher", async (t) => {
+  const dir = tmp(t);
+  const result = await runRows({ rows: ["true", "exit 4"], cwd: dir, logDir: dir, ...quiet() });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "failed"]);
+  for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 5000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
 });
