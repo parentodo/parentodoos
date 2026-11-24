@@ -1138,10 +1138,11 @@ test("a run's lease belongs to the run: killed, it frees the simulator although 
   const first = startWaiter(fixture, ["run", "--", "sleep", "60"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
   await until(() => fs.existsSync(path.join(fixture.stateDir, "slot-1", "owner")), "the first run to lease");
   assert.equal(readField(fixture, 1, "owner"), String(first.child.pid), "the lease names the run, not its caller");
-  const sleeper = spawnSync("/usr/bin/pgrep", ["-P", String(first.child.pid)], { encoding: "utf8" }).stdout.trim();
+  let sleeper = "";
+  await until(() => (sleeper = spawnSync("/usr/bin/pgrep", ["-x", "-P", String(first.child.pid), "sleep"], { encoding: "utf8" }).stdout.trim()) !== "", `the first run to start its command: ${first.stderr}`);
   first.child.kill("SIGKILL");
   await first.exited;
-  if (sleeper) for (const pid of sleeper.split("\n")) { try { process.kill(Number(pid), "SIGKILL"); } catch {} }
+  process.kill(Number(sleeper), "SIGKILL");
   const second = run(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_WAIT_SECONDS: "2", BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
   assert.equal(second.status, 0, second.stderr);
   assert.equal(second.stdout, "RAN\n");
