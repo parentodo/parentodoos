@@ -323,6 +323,9 @@ const PATHS = [
     (e) => e.act === "CreateTrigger" && e.outcome === "ok" && (({ by, rev, crev, rule }) => by === "l" && rev === crev && !e.header.portionRules.includes(rule))(e.src.todos[e.item])],
   ["trigger.legacyChanged", "guide-window-end.js:56-60 lastUpdateTime precondition (legacy document changed since create)",
     (e) => e.act === "CreateTrigger" && e.outcome === "ok" && e.src.todos[e.item].by === "l" && e.src.todos[e.item].rev !== e.src.todos[e.item].crev],
+  ["trigger.legacyTrimsChanged", "F15 (owner 2026-11-23): the trigger trims the legacy end of a document changed since create (completed) whose window is the created one",
+    (e) => e.act === "CreateTrigger" && e.outcome === "ok" && e.src.todos[e.item].by === "l" && e.src.todos[e.item].rev !== e.src.todos[e.item].crev
+      && e.dst.todos[e.item].e === e.src.todos[e.item].e - 1],
   ["trigger.legacyPortion", "guide-window-end.js classifier: a month-portion legacy window is not shortened",
     (e) => e.act === "CreateTrigger" && e.outcome === "ok" && e.src.todos[e.item].by === "l" && e.header.portionRules.includes(e.src.todos[e.item].rule)],
   ["trigger.moves", "create re-resolve (GR-08b, M-ANCHOR S4) moves the window",
@@ -354,6 +357,12 @@ const PATHS = [
     (e) => e.act === "UpgradeResume" && e.outcome === "ok" && ITEMS.some((i) => e.src.stage[i][0] === "u" && e.src.todos[i] && e.src.todos[i].intent === "rel")],
   ["upgrade.interrupted", "staging guide-upgrade-apply.js:252-275, then a failure before the finalizer", (e) => e.act === "UpgradeInterrupted"],
   ["upgrade.resume", "the retried call: staged overlay :98-117, restore :118-141, finalizer", (e) => e.act === "UpgradeResume" && e.outcome === "ok"],
+  ["upgrade.addEndsToday", "GR-06c boundary GS5: an upgrade adds a v2 item whose window ends on the step's day (the 9.2 mutant '<=' for '<')",
+    (e) => ["UpgradeCall", "UpgradeRacing", "UpgradeResume"].includes(e.act) && e.outcome === "ok"
+      && v2Items(e.header).some((i) => (!e.src.todos[i] || e.src.todos[i].hidden) && e.dst.todos[i] && !e.dst.todos[i].hidden
+        && tableEnd(e, e.src.sub.anchor, e.header.items.v2[i]) === e.src.today)],
+  ["upgrade.resumeDropsEnded", "F16 (owner 2026-11-23): a resume on a later day drops a staged add that ended in between and deletes its hidden staged document",
+    (e) => e.act === "UpgradeResume" && e.outcome === "ok" && ITEMS.some((i) => e.src.todos[i] && e.src.todos[i].hidden && !e.dst.todos[i])],
   ["upgrade.resumeSuperseded", "the retried call after an Unsubscribe superseded its operation (subscriptions.js:92-111) and a drain reactivated the subscription: claim lifecycle-operations-store.js:53-57, :94, finalizer guide-upgrade-apply.js:306-310 throws guide_upgrade_superseded (F17)",
     (e) => e.act === "UpgradeResume" && e.outcome === "guide_upgrade_superseded" && e.src.sub.state === "a"],
   ["upgrade.resumeTargetMissing", "guide-upgrade-apply.js:197-201 guide_target_missing", (e) => e.act === "UpgradeResume" && e.outcome === "guide_target_missing"],
@@ -373,8 +382,6 @@ const NOT_REACHED = [
   ["anchor.civilDate", "GuideDetailView.resolvedAnchorDate and baseEntryYear :59-83 (GR-01, GS9)",
     "anchors are constants of the model; covered by the GS1 planner unit test (design section 5)"],
   ["display", "window string to screen text", "in no model; a boundary named in SKILL.md (design 7.2)"],
-  ["upgrade.addEndsToday", "GR-06c boundary: an upgrade adds a v2 item whose window ends on the call's day (the 9.2 mutant '<=' for '<' after GS5)",
-    "no upgrade scenario has a v2 item ending on its start day; adding one (today 23, RD ends 23) makes upgrade.cfg fail G6 by finding F16"],
   ["guide.weekOfMonthAndClamp", "weekOfMonth targets and the year+month double clamp (GS3, GS4, F1, F11)",
     "no model rule has them; they are oracle rows with the real resolvers (design section 3)"],
   ["server.anchorMissing", "member_anchor_missing (subscriptions.js:29-30) and incomplete_guide_anchor (lifecycle.js:153) (LC-G4)",
