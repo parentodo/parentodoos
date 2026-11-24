@@ -134,3 +134,13 @@ test("other write failures still reach the trigger", async () => {
   const snapshot = fakeSnapshot(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" }), { updateError: unavailable });
   await assert.rejects(normalizeCreatedGuideTodo(snapshot), unavailable);
 });
+
+test("F15: a Todo whose status changed after create still has its legacy end trimmed", async () => {
+  const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08", status: "pending" });
+  const completed = { ...created, status: "done", completed_at: LATER };
+  const now = new Date("2027-01-03T00:00:00.000Z");
+  const snapshot = fakeSnapshot(created, { current: completed, currentUpdateTime: LATER });
+  assert.deepEqual(await normalizeCreatedGuideTodo(snapshot, now), { kind: "exclusive", fields: { window_end: "2027-03-07" } });
+  assert.deepEqual(snapshot.writes, [{ window_end: "2027-03-07", updated_at: now, updated_by: "system" }]);
+  assert.deepEqual(snapshot.preconditions, [{ lastUpdateTime: CREATED_AT }, { lastUpdateTime: LATER }]);
+});
