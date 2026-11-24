@@ -1,7 +1,7 @@
 "use strict";
 // run-rules-suite.sh used the fixed offset 300, so two lanes' merge gates that ran the rules suite at once bound the same
-// ports and one failed. Each run now leases an offset; these cases run it with a fake firebase that holds the "ports"
-// until the case releases it.
+// ports and one failed. Each run now leases an offset through lib/emulator-lease.sh, the lease the functions emulator
+// suites take; these cases run it with a fake firebase that holds the "ports" until the case releases it.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -11,6 +11,7 @@ const { spawn, spawnSync } = require("node:child_process");
 
 const REPO = path.resolve(__dirname, "../..");
 const SCRIPT = "scripts/verify/run-rules-suite.sh";
+const LEASE_LIB = "scripts/verify/lib/emulator-lease.sh";
 const read = (file) => fs.readFileSync(path.join(REPO, file), "utf8");
 
 const FAKE_FIREBASE = [
@@ -39,7 +40,8 @@ function harness(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-lease-"));
   const repo = path.join(root, "repo");
   fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, SCRIPT), path.join(repo, SCRIPT));
+  fs.mkdirSync(path.join(repo, "scripts/verify/lib"));
+  for (const file of [SCRIPT, LEASE_LIB]) fs.copyFileSync(path.join(REPO, file), path.join(repo, file));
   fs.copyFileSync(path.join(REPO, "firebase.rules-test.json"), path.join(repo, "firebase.rules-test.json"));
   const children = [];
   t.after(() => {
@@ -50,7 +52,7 @@ function harness(t) {
     const child = spawn("bash", [path.join(repo, SCRIPT), ...args], {
       detached: true,
       env: { ...process.env, PATH: BIN + ":" + process.env.PATH, RUN_TAG: tag, RULES_TEST_ROOT: root,
-        PARENTODO_RULES_LEASE_DIR: root, PARENTODO_RULES_LEASE_POLL_SECONDS: "0.2", FAKE_LISTENING: "", ...env },
+        PARENTODO_EMULATOR_LEASE_DIR: root, PARENTODO_EMULATOR_LEASE_POLL_SECONDS: "0.2", FAKE_LISTENING: "", ...env },
     });
     children.push(child);
     let stderr = "";
@@ -71,7 +73,19 @@ function harness(t) {
     return { exited, waitFor, started };
   }
   const release = (tag) => fs.writeFileSync(path.join(root, "release-" + tag), "");
-  return { run, release };
+  // Holds an offset's lease the way run-functions-emulator-suite.sh takes it, until the case ends.
+  async function holdAsFunctionsSuite(offset) {
+    const child = spawn("bash", ["-c", '. "$1"; emulator_lease_take "$2" "functions emulator suite" && echo held >&2 && exec sleep 600', "-", path.join(repo, LEASE_LIB), String(offset)], {
+      detached: true,
+      env: { ...process.env, PARENTODO_EMULATOR_LEASE_DIR: root },
+    });
+    children.push(child);
+    await new Promise((resolve, reject) => {
+      child.stderr.on("data", (chunk) => String(chunk).includes("held") && resolve());
+      child.on("close", (code) => reject(new Error("the functions suite lease holder exited " + code)));
+    });
+  }
+  return { run, release, holdAsFunctionsSuite };
 }
 
 const AUTH = 9099;
@@ -108,15 +122,37 @@ test("a run skips an offset whose ports a run without a lease already holds", as
   assert.equal((await a.exited).code, 0);
 });
 
+test("a run passes over an offset a functions emulator suite holds: one lease for every emulator suite", async (t) => {
+  const h = harness(t);
+  await h.holdAsFunctionsSuite(300);
+  const a = h.run("a");
+  assert.equal(await a.started(), AUTH + 310);
+  h.release("a");
+  assert.equal((await a.exited).code, 0);
+});
+
+test("a run waits while every offset is leased, and gives up at its limit", async (t) => {
+  const h = harness(t);
+  const offsets = read(SCRIPT).match(/^RULES_OFFSETS=\(([\d ]+)\)$/m)[1].split(" ").map(Number);
+  for (const offset of offsets) await h.holdAsFunctionsSuite(offset);
+  // Bash's SECONDS counts whole seconds, so a limit of 1 can run out before the first wait; 3 always waits once.
+  const refused = await h.run("a", [], { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "3" }).exited;
+  assert.equal(refused.code, 2, refused.stderr);
+  assert.match(refused.stderr, /every offset \([\d ]+\) is leased or in use; waited/);
+  assert.match(refused.stderr, /gave up after 3s: every rules suite offset \([\d ]+\) is leased or its ports are in use/);
+  assert.doesNotMatch(refused.stderr, /fake firebase started/);
+});
+
 test("--port-offset leases that offset alone: it waits for the holder and gives up at its limit", async (t) => {
   const h = harness(t);
   const a = h.run("a");
   assert.equal(await a.started(), AUTH + 300);
-  const refused = await h.run("b", ["--port-offset", "300"], { PARENTODO_RULES_LEASE_WAIT_SECONDS: "1" }).exited;
+  const refused = await h.run("b", ["--port-offset", "300"], { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "1" }).exited;
   assert.equal(refused.code, 2);
-  assert.match(refused.stderr, /gave up after 1s: every rules suite offset \(300\) is leased or its ports are in use/);
+  assert.match(refused.stderr, /\[firestore rules suite\] gave up after 1s waiting for the emulator lease .*parentodo-emu-offset-300\.lock/);
+  assert.doesNotMatch(refused.stderr, /fake firebase started/);
   const waiter = h.run("c", ["--port-offset", "300"]);
-  await waiter.waitFor(/every offset \(300\) is leased or in use; waited/);
+  await waiter.waitFor(/waiting for the emulator lease .*parentodo-emu-offset-300\.lock, held by pid \d+ \(firestore rules suite/);
   h.release("a");
   assert.equal(await waiter.started(), AUTH + 300);
   h.release("c");
