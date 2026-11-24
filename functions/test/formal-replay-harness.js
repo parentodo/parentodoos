@@ -2,11 +2,11 @@
 // of the core pass): the real server shift path, commitChainShift (src/chain-shift.js), with Firestore replaced by an
 // in-memory stand-in injected through adapter-core.dbFor, and the conversions between the trace contract and the
 // server's Todo documents. Only that I/O seam is replaced.
-const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
 
 const adapterCore = require("../src/adapter-core");
 const { civilNoon, isoDateString } = require("../src/lifecycle-dates");
+const { memoryDb } = require("./support/memory-db");
 
 // Actions the server cannot drive, each with the reason. Any other action the adapter does not know fails the
 // replay with "UNSUPPORTED <action>". An allowlisted step is not verified here: the replay takes the trace's
@@ -130,51 +130,6 @@ function normalizeTraceTodo(todo) {
 }
 
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
-// In-memory Firestore: the calls commitChainShift makes (doc/collection refs, transaction get/getAll/update, an
-// equality query). Writes apply when the transaction callback resolves, as a Firestore commit does.
-function memoryDb(docs) {
-  const snap = (docPath) => ({
-    id: docPath.split("/").pop(),
-    exists: docs.has(docPath),
-    data: () => (docs.has(docPath) ? structuredClone(docs.get(docPath)) : undefined),
-  });
-  const collectionRef = (collPath) => ({
-    path: collPath,
-    doc: (id) => docRef(`${collPath}/${id}`),
-    where: (field, op, value) => {
-      assert.equal(op, "==", `memoryDb supports equality queries only, got ${op}`);
-      return { query: true, collPath, field, value };
-    },
-  });
-  const docRef = (docPath) => ({ path: docPath, id: docPath.split("/").pop(), collection: (name) => collectionRef(`${docPath}/${name}`) });
-  const read = (ref) => {
-    if (!ref.query) return snap(ref.path);
-    const prefix = `${ref.collPath}/`;
-    const matches = [...docs.keys()]
-      .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/"))
-      .filter((key) => docs.get(key)[ref.field] === ref.value)
-      .sort();
-    return { docs: matches.map(snap) };
-  };
-  return {
-    collection: (name) => collectionRef(name),
-    async runTransaction(callback) {
-      const writes = [];
-      const transaction = {
-        get: async (ref) => read(ref),
-        getAll: async (...refs) => refs.map(read),
-        update: (ref, fields) => writes.push([ref.path, fields]),
-        set: (ref, fields) => writes.push([ref.path, fields, "set"]),
-      };
-      const result = await callback(transaction);
-      for (const [docPath, fields, kind] of writes) {
-        docs.set(docPath, kind === "set" ? structuredClone(fields) : { ...docs.get(docPath), ...structuredClone(fields) });
-      }
-      return result;
-    },
-  };
-}
 
 // The real chain-shift module, with only the Firestore handle replaced. chain-shift.js reads dbFor when it loads, so
 // a dispatcher to the current stand-in is installed first and the module is loaded once, fresh; runShift then points
