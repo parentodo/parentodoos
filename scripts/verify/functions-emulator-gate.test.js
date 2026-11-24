@@ -92,6 +92,8 @@ function leaseHarness() {
     'while [ ! -e "$LEASE_TEST_ROOT/release-$RUN_TAG" ]; do sleep 0.1; done',
     'echo "end $RUN_TAG" >> "$LEASE_TEST_LOG"',
   ].join("\n") + "\n", { mode: 0o755 });
+  // The rules suite passes over an offset whose ports are listening; a real suite on this Mac must not steer these cases.
+  fs.writeFileSync(path.join(bin, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
   const events = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : []);
   const step = GATES.full.find((s) => STEP.test(s));
   const groups = [];
@@ -217,7 +219,8 @@ test("the rules suite takes the same lease on its fixed offset, which two build 
     const rules = "scripts/verify/run-rules-suite.sh";
     const holder = h.run("holder", {}, rules);
     await h.until(() => h.events().includes("start holder"), "the holder to start firebase");
-    const late = await h.within(h.run("late", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" }, rules).done, "the late run to give up");
+    // A run without --port-offset would take the next free rules offset; --port-offset 300 waits for the holder's lease.
+    const late = await h.within(h.run("late", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" }, rules + " --port-offset 300").done, "the late run to give up");
     assert.equal(late.code, 2, late.stderr);
     assert.match(late.stderr, /\[firestore rules suite\] gave up after 2s waiting for the emulator lease .*parentodo-emu-offset-300\.lock/);
     assert.ok(!h.events().includes("start late"));
