@@ -72,13 +72,16 @@ private struct PlanDrainSetup {
     static func make(prefix: String) async throws -> Self {
         let fixture = try await AuthenticatedFamilyFixture.make(prefix: prefix, includeChild: true)
         let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
+        let repo = TodoRepository()
+        // The drain filters items that ended before its send day (Q-11); sending on the anchor day keeps all of them.
+        repo.operationDrainClock = { anchorDate }
         return Self(
             fixture: fixture,
             familyId: fixture.familyId,
             parentId: fixture.parentMemberId,
             childId: try #require(fixture.childMemberIds.first),
             guide: planGuide(id: "\(prefix)-\(suffix)"),
-            repo: TodoRepository()
+            repo: repo
         )
     }
 
