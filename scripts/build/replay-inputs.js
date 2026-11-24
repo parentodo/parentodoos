@@ -5,8 +5,9 @@
 //
 // The key does not depend on finding what a suite uses. Swift links every file of ParentodoTests into the test binary,
 // so the key of every run holds the whole app (parentodo-ios/Parentodo, its resources too), the whole test module
-// (parentodo-ios/ParentodoTests, its Fixtures too), project.yml, the test plan and Package.resolved: MODULE_INPUTS,
-// the same list as REPLAY_MODULE_INPUTS in lib/replay-cache.sh, which adds them to every key whatever the row lists.
+// (parentodo-ios/ParentodoTests, its Fixtures too), project.yml and the test plan (MODULE_INPUTS), and, when present,
+// Package.resolved and the Firebase plists a build phase copies into the app (MODULE_INPUTS_WHEN_PRESENT). These are
+// the lists of lib/replay-cache.sh, which adds them to every key whatever the row lists.
 // A row must still list them, so the table reads as the key it gets.
 // What the check looks for beyond them is a file outside those trees that a test file names: a string with a "/" that
 // is a path in the repo (from the repo, parentodo-ios, ParentodoTests or the Swift file's folder, as #filePath code
@@ -21,7 +22,10 @@ const IOS = "parentodo-ios";
 const TESTS = IOS + "/ParentodoTests";
 const RESOURCES = IOS + "/Parentodo/Resources";
 const MODULE_INPUTS = [IOS + "/Parentodo", TESTS, IOS + "/project.yml", IOS + "/Parentodo.xctestplan"];
-const MODULE_INPUTS_WHEN_PRESENT = [IOS + "/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"];
+const MODULE_INPUTS_WHEN_PRESENT = [
+  IOS + "/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+  IOS + "/GoogleService-Info-dev.plist", IOS + "/GoogleService-Info-prod.plist",
+];
 const KEYS = ["suite", "unit", "tier", "seconds", "timeout", "env", "in", "nightly-env", "nightly-part", "nightly-seconds", "nightly-timeout"];
 const SINGLE_KEYS = ["suite", "unit", "tier", "seconds", "timeout", "nightly-seconds", "nightly-timeout"];
 const ENV = /^TEST_RUNNER_[A-Za-z0-9_]+=[A-Za-z0-9_.\/:@%+-]*$/;
