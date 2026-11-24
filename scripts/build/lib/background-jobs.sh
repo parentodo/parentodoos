@@ -6,13 +6,17 @@ BG_LABELS=()
 BG_PIDS=()
 BG_LOGS=()
 
-# bg_start <label> <log> <command...>: the command runs in a subshell, so a shell function works too.
+BG_STOP_SECONDS="${PARENTODO_BG_STOP_SECONDS:-10}"
+
+# bg_start <label> <log> <command...>: the command runs in a subshell, so a shell function works too. The job may write
+# the pid of its long-lived child (run_test_pass: xcodebuild) to $BG_JOB_PID_FILE, so bg_stop_all still finds that
+# child once a TERM of the whole build's process group has ended the job's shell and orphaned it.
 bg_start() {
   local label="$1" job_log="$2"
   shift 2
-  rm -f "$job_log.status"
+  rm -f "$job_log.status" "$job_log.pid"
   : > "$job_log"
-  ( set +e; "$@"; echo "$?" > "$job_log.status" ) > "$job_log" 2>&1 < /dev/null &
+  ( set +e; BG_JOB_PID_FILE="$job_log.pid"; "$@"; echo "$?" > "$job_log.status" ) > "$job_log" 2>&1 < /dev/null &
   BG_LABELS+=("$label")
   BG_PIDS+=("$!")
   BG_LOGS+=("$job_log")
@@ -61,16 +65,39 @@ bg_wait_all() {
   for i in "${!BG_PIDS[@]}"; do _bg_reap "$i" wait; done
 }
 
-_bg_kill_tree() {
+_bg_tree() {
   local child
-  for child in $(pgrep -P "$1" 2>/dev/null || true); do _bg_kill_tree "$child"; done
-  kill -TERM "$1" 2>/dev/null || true
+  echo "$1"
+  for child in $(pgrep -P "$1" 2>/dev/null || true); do _bg_tree "$child"; done
 }
 
-# For the EXIT trap: stops every job still running, with its children (xcodebuild, firebase emulators:exec).
-bg_stop_all() {
+# Prints the pids that still run. An ended job this shell has not reaped is a zombie, which kill -0 counts as alive.
+_bg_live() {
   local pid
-  for pid in ${BG_PIDS[@]+"${BG_PIDS[@]}"}; do
-    [ -z "$pid" ] || _bg_kill_tree "$pid"
+  for pid in "$@"; do
+    case "$(ps -o stat= -p "$pid" 2>/dev/null)" in ""|Z*) ;; *) echo "$pid" ;; esac
   done
+}
+
+# For the EXIT trap: TERMs every job still running, with its children (xcodebuild, firebase emulators:exec), and
+# returns once they have all ended, KILLing what is left after BG_STOP_SECONDS. The caller releases the replay
+# simulator after this, so no other lane leases it while the old xcodebuild still runs on it. The default stays under
+# gate-runner.js's 15 s TERM grace, so the release and emulator cleanup run before it KILLs the build.
+bg_stop_all() {
+  local i pids=() live end
+  [ ${#BG_PIDS[@]} -gt 0 ] || return 0
+  # One TERM per process: the recorded child is also in its job's tree while that job's shell lives.
+  pids=($(for i in "${!BG_PIDS[@]}"; do
+    [ -n "${BG_PIDS[$i]}" ] || continue
+    _bg_tree "${BG_PIDS[$i]}"
+    _bg_tree "$(cat "${BG_LOGS[$i]}.pid" 2>/dev/null || true)"
+  done | awk '/^[0-9]+$/' | sort -un))
+  [ ${#pids[@]} -gt 0 ] || return 0
+  kill -TERM "${pids[@]}" 2>/dev/null || true
+  end=$((SECONDS + BG_STOP_SECONDS))
+  while live="$(_bg_live "${pids[@]}")"; [ -n "$live" ] && [ "$SECONDS" -lt "$end" ]; do /bin/sleep 0.1; done
+  [ -n "$live" ] || return 0
+  log "Background jobs still running ${BG_STOP_SECONDS}s after TERM; killing $(echo $live)"
+  kill -KILL $live 2>/dev/null || true
+  for i in $(seq 1 20); do [ -n "$(_bg_live $live)" ] || return 0; /bin/sleep 0.1; done
 }
