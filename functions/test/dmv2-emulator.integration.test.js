@@ -1593,14 +1593,12 @@ test("F17 (#100): a claim on a superseded upgrade operation stages nothing and k
   assert.equal(await read(f17.addTodoRef), null);
 });
 
-// R1 (#101) pins today's defect. A Todo completed between staging and the resume is
-// dropped by the planner (only pending, unpinned Todos are planned), and the finalizer
-// skips a persisted target it no longer plans, so the Todo keeps the stage of the very
-// operation that becomes the subscription's active_generation. iOS then projects the
-// staged payload, which has no status, and hides the completed Todo
-// (TodoRepositoryMappingTests "R1"). The rule that flips it: a finalized upgrade leaves no
-// pending_generation of its own on any Todo it targeted, planned or not.
-test("R1 (#101) pin: a Todo completed between staging and resume keeps pending_generation after the upgrade completes", async () => {
+// R1 (#101). The rule: a finalized upgrade leaves no pending_generation of its own on any
+// Todo it targeted, planned or not. A Todo completed between staging and the resume is
+// dropped by the planner (only pending, unpinned Todos are planned), so the finalizer clears
+// its stage instead of applying it, and iOS shows the done Todo as the parent left it
+// (TodoRepositoryMappingTests "R1").
+test("R1 (#101): a Todo completed between staging and resume keeps its content and loses the stage when the upgrade completes", async () => {
   const { user, familyRef, parentId, childId } = await fixture("guide-r1");
   const guideId = id("guide-r1");
   const subscriptionId = `${guideId}__${childId}`;
@@ -1661,9 +1659,7 @@ test("R1 (#101) pin: a Todo completed between staging and resume keeps pending_g
   const completed = await read(todoRef);
   assert.equal(completed.status, "done");
   assert.equal(completed.title, "Update v1");
-  // Today: the completed Todo keeps the stage of the operation that is now active_generation,
-  // so iOS projects the status-less staged payload and hides it.
-  assert.equal(completed.pending_generation?.operation_id, stagedOperationId);
-  assert.equal(completed.pending_generation?.status, "hidden");
-  assert.equal(completed.pending_generation?.payload?.status, undefined);
+  assert.equal(completed.pending_generation, null);
+  assert.equal(completed.window_start, "2027-01-12");
+  assert.ok(completed.updated_at.toMillis() > completedAt.toMillis());
 });
