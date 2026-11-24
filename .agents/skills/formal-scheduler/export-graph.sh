@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exports the state graphs of today's code (GraphRace, GraphSession, GraphPermission, GraphRefreshLanded) as the
+# Exports the state graphs of today's code (GraphRace, GraphSession, GraphPermission, GraphRefresh) as the
 # walk-cover fixtures of FormalReconcilerGraphReplayTests, to the folder
 #   parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerGraph/
 #   .agents/skills/formal-scheduler/export-graph.sh [out-dir]
@@ -15,7 +15,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 OUT="${1:-${REPO_ROOT}/parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerGraph}"
-GRAPHS=(GraphRace GraphSession GraphPermission GraphRefreshLanded)
+GRAPHS=(GraphRace GraphSession GraphPermission GraphRefresh)
 # The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy).
 TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
 [[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
