@@ -2,6 +2,7 @@ const {
   deterministicOperationId,
 } = require("./lifecycle-operations");
 const { archiveFields } = require("./lifecycle");
+const { restoredWindowFields } = require("./restore-window");
 const {
   dbFor,
   dataWithId,
@@ -94,6 +95,7 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
           if (before.status !== "archived" || provenance?.member_id !== memberId
             || !["pending", "done", "skipped"].includes(before.previous_status)) return 0;
           const fields = {
+            ...(await restoredWindowFields(transaction, familyRef, before)),
             status: before.previous_status,
             archived_at: null,
             archived_by: null,
