@@ -1,6 +1,6 @@
 ---
 name: formal-scheduler
-description: "Formally verify RescheduleCoordinator notification rescheduling with TLA+: interleaved passes, the reconciliation chain, permission refusals, session activation, relaunch, the day change and the background refresh. Pins today's defects F1, H1, F2 and H2 as expected failures."
+description: "Formally verify RescheduleCoordinator notification rescheduling with TLA+: interleaved passes, the reconciliation chain, permission refusals, session activation, relaunch, the day change and the background refresh. Pins the open defects F2 and H2 as expected failures; F1 and H1 are fixed (S6)."
 ---
 
 # Formal Scheduler Verification
@@ -51,46 +51,47 @@ Use this skill when you change `RescheduleCoordinator` (its `+Scheduling` and `+
   - **Pin:** check.sh refuses any jar whose sha256 is not `PINNED_JAR_SHA256`. The pin and the Java and jar lookup live in `scripts/verify/lib/tla-toolchain.sh`, which every formal skill script sources. A script run from a copied folder (mutations.sh) finds it through `TLA_TOOLCHAIN`.
   - **Temp dirs:** each TLC run gets its own metadir and `java.io.tmpdir`. Parallel runs that shared one failed to parse the spec once.
 
-## Results (2026-11-23, imac, at sync 312da21b)
+## Results (2026-11-24, imac, S6 landed)
 
-Bounds are Passes, Changes, Resets, Flips, AddFail, Days, Relaunch, with 2 Todos. The wall times are from one `check.sh --all` run (600 s in all, load average 2-5).
+Bounds are Passes, Changes, Resets, Flips, AddFail, Days, Relaunch, with 2 Todos. The wall times are from one `check.sh --all` run on 2026-11-23 (600 s in all, load average 2-5); the rows of the cfgs whose FIX changed with S6 have the distinct counts of the 2026-11-24 run (714 s in all, under load). "ctx" is FIX = {"ctxInTail"}, the code since S6; "both" adds S7.
 
 | cfg | Set | FIX, REFRESH, PRIO | Expected | Distinct | Wall |
 |---|---|---|---|---|---|
-| CodeTodayRace (+OnlyReadyStarts) | fast | {}, none, F | I4: **F1**, 13-state trace | 6,350 | 2 s |
-| CodeTodayActivation | fast | {}, none, F | I4: **H1**, 12 | 2,510 | 1 s |
-| CodeTodayDrop (+OnlyReadyStarts) | fast | {}, none, F | I4: **F2**, 17 | 28,756 | 3 s |
-| CodeTodayDay | fast | {}, none, F | I8: **H2**, 8 | 837 | 1 s |
-| CodeTodayWide | fast | {}, none, F | I4 (H1 shape), 12 | 293,437 | 7 s |
+| CodeTodayRace (+OnlyReadyStarts) | fast | ctx, none, F | pass (before S6: I4, **F1**, 13-state trace) | 10,110 | 2 s |
+| CodeTodayActivation | fast | ctx, none, F | pass (before S6: I4, **H1**, 12) | 3,109 | 1 s |
+| CodeTodayDrop (+OnlyReadyStarts) | fast | ctx, none, F | I4: **F2**, 17 | 28,756 | 2 s |
+| CodeTodayDay | fast | ctx, none, F | I8: **H2**, 8 | 949 | 1 s |
+| CodeTodayWide | fast | ctx, none, F | pass (before S6: I4, H1 shape, 12) | 3,130,535 | 18-60 s |
 | DropRaceCtxFixOnly | fast | ctx, none, F | I4 (F2 with S6 alone), 17 | 301,037 | 9 s |
 | ActivationCtxFix | fast | ctx, none, F | pass | 3,109 | 1 s |
 | DayRefresh | fast | both, gated, F | pass | 2,086 | 1 s |
 | DropRaceBothFixes | fast | both, none, F | pass | 366,867 | 5 s |
 | K_Core / K_Perm / K_Fail / K_L4 | fast | both, gated (K_L4: none), F | pass | 761,360 / 74,492 / 15,659 / 52,115 | 2-7 s |
-| GraphRace / GraphSession / GraphPermission | fast | {}, none, T | pass (I1-I3, I5-I7; GraphPermission without I2) | 153,209 / 174,347 / 210,628 | 3-5 s |
+| GraphRace / GraphSession / GraphPermission | fast | ctx, none, T | pass (I1-I7; GraphPermission without I2 and I4) | 317,887 / 308,159 / 367,609 | 5-7 s |
 | GraphRaceFixed / GraphSessionFixed / GraphPermissionFixed | fast | both, none, T | pass (all nine) | 317,887 / 308,159 / 355,451 | 5-6 s |
-| GraphRefreshLanded / GraphRefresh | fast | {} none / both gated, T | pass | 4,080 / 10,732 | 2 s |
-| GraphPermissionI2 | deep | {}, none, T | I2: F2 on the landed graph, 19 | 200,649 | 11 s |
-| GraphRaceNoPrio / GraphSessionNoPrio / GraphPermissionNoPrio | deep | {}, none, F | pass | 184,099 / 184,697 / 435,678 | 4-6 s |
+| GraphRefreshLanded / GraphRefresh | fast | ctx none / both gated, T | pass | 5,202 / 10,732 | 2 s |
+| GraphPermissionI2 | deep | ctx, none, T | I2: F2 on the landed graph, 19 | 345,864 | 19 s |
+| GraphRaceNoPrio / GraphSessionNoPrio / GraphPermissionNoPrio | deep | ctx, none, F | pass (RaceNoPrio and SessionNoPrio with I4) | 354,857 / 318,509 / 714,122 | 5-9 s |
 | K_Core_noI4 / K_CoreFg | deep | both, gated / none, F | pass (mutant baselines) | 761,360 / 318,509 | 4-7 s |
 | K_M12 | deep | both, none, F | pass | 5,636,839 | 38 s |
 | Decided | deep | both, gated, F | pass | 14,504,677 | 75 s |
 | Decided3 | deep | both, gated, F | pass | 32,278,011 | 220 s |
 | DecidedLife | deep | both, gated, F | pass | 26,914,589 | 156 s |
 
-The four defects of today's code:
+The four defects and where each stands:
 
 | Id | Defect | Swift pin | Fixed by | When the fix lands |
 |---|---|---|---|---|
-| F1 | a pass plans from Todos captured before its permission await | ReconcilerDefectPinTests F1 | S6 | CodeTodayRace and CodeTodayWide move to pass |
-| H1 | a pass started while the session loads empties the queue after the real pass | ReconcilerDefectPinTests H1 | S6 | CodeTodayActivation moves to pass |
+| F1 | a pass plans from Todos captured before its permission await | ReconcilerDefectPinTests F1 (asserts the fix) | S6, **landed** | CodeTodayRace and CodeTodayWide pass |
+| H1 | a pass started while the session loads empties the queue after the real pass | ReconcilerDefectPinTests H1 (asserts the fix) | S6, **landed** | CodeTodayActivation passes |
 | F2 | the denied drop is not linked into the chain | ReconcilerDefectPinTests F2 | S7 | CodeTodayDrop, DropRaceCtxFixOnly and GraphPermissionI2 move to pass |
 | H2 | the background refresh is never registered | none (step 12) | S8 | CodeTodayDay moves to pass |
 
 ## Mutants
 
-`mutations.txt` has 25 blocks: 23 must be killed by the invariant they name, and 2 controls must survive (2026-11-23: 23 killed, 2 survived as required, 76 s with four in parallel).
+`mutations.txt` has 25 blocks: 21 must be killed by the invariant they name, and 4 controls must survive (2026-11-24, S6 landed: 21 killed, 4 survived as required, 78 s with four in parallel).
 
+- **Tail guard with S6:** M5 and M5u remove the generation guard at the head of the chain. Since S6 the plan is read there and the add guard aborts a stale pass, so no invariant sees the guard: TLC finds no violation on GraphSession, GraphPermission, K_Core, K_CoreFg, K_Perm, K_Fail, Decided and DecidedLife. Both are controls that must survive. Before S6, I2 killed them.
 - **I4 alone:** M15 (S6 undone) is killed by I4. M15x is the same mutant on K_Core_noI4, and it survives, so I4 alone kills M15.
 - **Both denied sites:** M12 (S7 undone at both denied sites) is killed on K_M12. M12x is the same mutant without a Todo change, and it survives because there is no stable claim to lose.
 - **Triggers:** M13 (a change does not arm the debounce) and M14 (readiness does not arm it) are killed by NoLostChange.
@@ -99,9 +100,9 @@ The four defects of today's code:
 
 ## Trace export and Swift replay
 
-- **Export:** `export-traces.sh` runs TLC `-simulate` over `TraceExport.cfg` (Decided bounds, today's code: FIX = {}, REFRESH = "none", PRIO = TRUE; only the invariants today's code keeps), 300 behaviours, seed 20310106, one worker. `export-traces.js` classifies every step from its state diff, so a step that matches no action, or two, fails the export. It writes one JSON per trace to `parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerTraces/`, with sorted keys and sha-based names. A rerun with the pinned jar writes the same bytes.
+- **Export:** `export-traces.sh` runs TLC `-simulate` over `TraceExport.cfg` (Decided bounds, today's code: FIX = {"ctxInTail"}, REFRESH = "none", PRIO = TRUE; only the invariants today's code keeps), 300 behaviours, seed 20310106, one worker. `export-traces.js` classifies every step from its state diff, so a step that matches no action, or two, fails the export. It writes one JSON per trace to `parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerTraces/`, with sorted keys and sha-based names. A rerun with the pinned jar writes the same bytes.
 - **Dropped traces, counted:** a trace where two internal steps are enabled at once ("ambiguous": Swift may take either order, probe P-a), and one where a denied check leaves its pass waiting while the coordinator already records a refusal ("silent": nothing observable shows the pass ran). At the current bounds the export drops none of the 300; F2's counterexample is ambiguous by this rule, so the F2 seed covers that order with both branches.
-- **Replay:** `FormalReconcilerTraceReplayTests` drives each trace through the real coordinator with `FormalReconcilerDriver` (seams S1-S5) and requires the model state after every step: queue, claims, parked gates, debounce, finished passes, last refusal seen, links into the chain. `FormalReconcilerSeedReplayTests` replays the F1, H1 and F2 seeds, which end in the defect.
+- **Replay:** `FormalReconcilerTraceReplayTests` drives each trace through the real coordinator with `FormalReconcilerDriver` (seams S1-S5) and requires the model state after every step: queue, claims, parked gates, debounce, finished passes, last refusal seen, links into the chain. `FormalReconcilerSeedReplayTests` replays the F1, H1 and F2 seeds. F1 and H1 come from the model with S6 and end in OS = Desired; the F2 seeds end in the defect until S7.
 - **When the model, a cfg or the bounds change:** run `export-traces.sh` and commit the regenerated fixtures with the model.
 
 ## State-graph export and Swift replay
@@ -112,28 +113,28 @@ The four defects of today's code:
   - no edge may park two new gates of one kind whose passes are not interchangeable (same-kind check; the export fails on one);
   - closure results are sorted by state content, because TLC's fingerprint seed changes between runs.
 - **Walk cover:** walks start in an initial state and use only single-result edges until the last step. An edge with several results (ambiguous: internal steps in either order) may only end a walk, and Swift must reach one of its results. Every driver edge reachable that way is driven at least once.
-- **Counts (2026-11-24):**
+- **Counts (2026-11-24, S6 landed):**
 
   | Graph | Settled states | Driver edges | Ambiguous | Uncovered | Walks | Steps |
   |---|---|---|---|---|---|---|
-  | GraphRace | 98,724 | 240,194 | 0 | 0 | 73,082 | 813,055 |
-  | GraphSession | 123,786 | 295,400 | 0 | 0 | 101,214 | 1,093,524 |
-  | GraphPermission | 117,756 | 265,399 | 524 | 840 | 83,652 | 1,052,368 |
-  | GraphRefreshLanded | 3,413 | 5,122 | 0 | 0 | 1,667 | 11,589 |
+  | GraphRace | 218,666 | 485,480 | 0 | 0 | 143,632 | 1,659,826 |
+  | GraphSession | 235,334 | 509,366 | 0 | 0 | 169,110 | 1,913,555 |
+  | GraphPermission | 222,630 | 485,197 | 1,582 | 2,184 | 158,965 | 2,055,729 |
+  | GraphRefreshLanded | 4,485 | 6,204 | 0 | 0 | 1,962 | 14,377 |
 
-  The 840 uncovered edges of GraphPermission start in states that only an ambiguous edge reaches (F2's race). The F2 seed drives both orders of that race.
+  5,643,487 steps in all, 1.9 times the 2,970,536 before S6. The 2,184 uncovered edges of GraphPermission start in states that only an ambiguous edge reaches (F2's race). The F2 seed drives both orders of that race.
 - **Replay:** `FormalReconcilerGraphReplayTests` runs the walks in 256 shards. `FSCHED_GRAPH_SHARDS=all` runs every shard; otherwise the 16 shards whose index is `FSCHED_GRAPH_ROTATION` (default 0) modulo 16. Where the replay runs (unit pass or --gate) is decided by owner rule Q-F3 from the time on the M4.
 - **Driver:** besides the trace steps it drives Midnight (the day advances and every one-shot leaves the queue) and Relaunch (a new coordinator over the same queue, after every pass of the old process ended). The gated center's two awaited calls are MainActor-isolated, so one `Task.yield` after a release lets the released pass run to its next await.
 - **When the model, a Graph cfg or the bounds change:** run `export-graph.sh` and commit the regenerated fixtures with the model.
-- **Real-code mutants:** `swift-mutations.txt` holds mutants 1-7 of design section 3.2, each a change to the real coordinator. `mutations-replay.sh` (DESTINATION and DERIVED_DATA set) applies each, builds, runs the graph replay on the default shards and then on every shard if none failed, and restores the source. A mutant is caught when a walk fails. 2026-11-24 on the imac: all 7 caught on the default shards, 33 minutes. Mutants 8-10 (S6, S7 and S8 reverted) join with those fixes.
+- **Real-code mutants:** `swift-mutations.txt` holds mutants 1-8 of design section 3.2, each a change to the real coordinator. `mutations-replay.sh` (DESTINATION and DERIVED_DATA set) applies each, builds, runs the graph replay on the default shards and then on every shard if none failed, and restores the source. A mutant is caught when a walk fails. 2026-11-24 on the imac, S6 landed: all 8 caught on the default shards, 41 minutes (about 15 of them waiting for a simulator). SM8 (S6 reverted: the plan is read before the pass waits on the chain) fails 2 of the 16 shards. Mutants 9 and 10 (S7 and S8 reverted) join with those fixes.
 
 ## Gate wiring
 
 - **Commit and push hook** (step 43-formal-model of the git hooks: `scripts/verify/check-formal-model.js --staged` / `--all`): the `MODELS` table entry `FORMAL_RECONCILER` runs `check-traces-current.sh` (about 5 s) when a change touches a file in `coverage.txt`, this folder, or `Fixtures/FormalReconcilerTraces/` or `Fixtures/FormalReconcilerGraph/`. Otherwise it prints why it skipped.
 - **Full merge gate** (`check-formal-model.js --gate`): on every tree, `check.sh` (fast set), `check-traces-current.sh` and `check-state-graph-current.sh` (about 7 minutes on the imac), and one line `FORMAL_RECONCILER: PASS ...` or the refusal.
-- **Graph replay placement (owner rule Q-F3):** the full replay takes 1079 s on the imac, over the 3-minute bar, so:
+- **Graph replay placement (owner rule Q-F3):** the full replay takes 2001 s on the imac since S6 (1079 s before), over the 3-minute bar, so:
   - **Unit pass:** runs one shard in 16, the residue the first hex digit of HEAD picks (`test-passes.sh` forwards `TEST_RUNNER_FSCHED_GRAPH_ROTATION`).
-  - **Full gate:** its local-build step sets `FSCHED_GRAPH_SHARDS=all`, and `unit-timeout.sh` adds 1200 s to the unit limit for that run.
+  - **Full gate:** its local-build step sets `FSCHED_GRAPH_SHARDS=all`, and `unit-timeout.sh` adds 2400 s to the unit limit for that run.
 - **By hand when the model, cfgs or mutants change, and at lane end:** `check.sh --deep`, `mutations.sh` and `mutations-replay.sh`.
 
 ## Boundaries (do not over-claim)
