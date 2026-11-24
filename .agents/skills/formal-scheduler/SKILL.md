@@ -129,7 +129,7 @@ The four defects of today's code:
 
 ## Gate wiring
 
-- **Commit and push hook** (`scripts/verify/checks.d/43-formal-model.sh`, `check-formal-model.js --staged` / `--all`): the `MODELS` table entry `FORMAL_RECONCILER` runs `check-traces-current.sh` (about 5 s) when a change touches a file in `coverage.txt`, this folder, or `Fixtures/FormalReconcilerTraces/` or `Fixtures/FormalReconcilerGraph/`. Otherwise it prints why it skipped.
+- **Commit and push hook** (step 43-formal-model of the git hooks: `scripts/verify/check-formal-model.js --staged` / `--all`): the `MODELS` table entry `FORMAL_RECONCILER` runs `check-traces-current.sh` (about 5 s) when a change touches a file in `coverage.txt`, this folder, or `Fixtures/FormalReconcilerTraces/` or `Fixtures/FormalReconcilerGraph/`. Otherwise it prints why it skipped.
 - **Full merge gate** (`check-formal-model.js --gate`): on every tree, `check.sh` (fast set), `check-traces-current.sh` and `check-state-graph-current.sh` (about 7 minutes on the imac), and one line `FORMAL_RECONCILER: PASS ...` or the refusal.
 - **Graph replay placement (owner rule Q-F3):** the full replay takes 1079 s on the imac, over the 3-minute bar, so:
   - **Unit pass:** runs one shard in 16, the residue the first hex digit of HEAD picks (`test-passes.sh` forwards `TEST_RUNNER_FSCHED_GRAPH_ROTATION`).
