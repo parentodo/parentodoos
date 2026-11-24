@@ -39,6 +39,7 @@ enum OracleRows {
         case .invalidDatePayload: return "invalid_date_payload"
         case .invalidWindowOrder: return "invalid_window_order"
         case .missingSubscriptionScope: return "missing_subscription_scope"
+        case .targetNotPending: return "target_not_pending"
         }
     }
 
