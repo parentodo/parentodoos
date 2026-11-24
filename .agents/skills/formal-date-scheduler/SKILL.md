@@ -117,7 +117,6 @@ check.sh exit codes:
 - **Exit 2**: the toolchain is missing. Report the check as blocked, and do not claim verification.
 
 State counts with the 2026-11-22 owner decisions (lane formal-md): core 2,347,232 distinct (10,946,777 generated, depth 5), selection 8,578 distinct (depth 2). Round 3 (564283f9): core 1,838,906, selection 1,667.
-State counts at 564283f9 (round 3): core 1,838,906 distinct (6,796,052 generated, depth 5), selection 1,667 distinct (depth 2). The same after the ShiftCore extraction (lane formal/anchor-model-tla, 2026-11-23), with mutations.sh 27 of 27 and check-traces-current.sh 300 files unchanged.
 
 ## Proving the Check Can Fail
 
@@ -182,7 +181,7 @@ Size at the 2026-11-22 model: 358,253 states, 38,876 source states (reached with
 Replays, each edge from its own model state:
 
 - Node, `functions/test/formal-state-graph-replay.test.js`: every shift edge (1,711,148) through `commitChainShift` with the in-memory Firestore of `formal-replay-harness.js`, about 100 s. Complete and Revert edges (418,068) have no server path and are counted, not run. A difference under a `KNOWN_DIFFERENCES` rule (SR-065, SR-006) must be an outcome or error difference, and the edges of each signature must be the pinned set (count and sha256 of the edge numbers).
-- Swift, `FormalStateGraphReplayTests` (with `FormalStateGraph`, `FormalGraphSwiftPlan`, `FormalGraphSwiftDriver`): `ScheduleEditViewModel` -> `FamilyDataStore` -> `ScheduleShiftService` for a shift and `toggleTodo` for Complete and Revert, in 256 shards of equal driven-edge count. Swift has no server date, so edges with the same client input run once (1,758,600 driven; 329,836 share an input with an in-range edge that expects the same). A pinned chain request has no iOS form (38,876, SR-065) and a today_out_of_range refusal is the server's (1,904, SR-006); neither is driven. An edge a rule (SR-045, SR-067, SR-090) matches must differ in one of the rule's signatures; every other driven edge must match.
+- Swift, `FormalStateGraphReplayTests` (with `FormalStateGraph`, `FormalGraphSwiftPlan`, `FormalGraphSwiftDriver`): `ScheduleEditViewModel` -> `FamilyDataStore` -> `ScheduleShiftService` for a shift and `toggleTodo` for Complete and Revert, in 256 shards of equal driven-edge count. Swift has no server date, so edges with the same client input run once (1,758,600 driven; 329,836 share an input with an in-range edge that expects the same). A pinned chain request has no iOS form (38,876, SR-065) and a today_out_of_range refusal is the server's (1,904, SR-006); neither is driven. An edge the SR-090 rule matches must differ in one of that rule's signatures; every other driven edge must match.
 
 `mutations-state-graph.sh` breaks a copy of the real code (never the model or the fixtures): chain suffix off by one, tie-break inverted, past floor off by one, for Node and for Swift. A mutant counts as caught only when an edge outside every known-difference rule fails.
 
