@@ -162,7 +162,9 @@ function envFor(fixture, extra = {}) {
   // A caller already inside a lease (local-build's preflight runs this file) must not leak its
   // lease into the fixture: build-slot treats an inherited BUILD_SLOT as its own and stops acquiring.
   const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
-    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "", FAKE_SIMCTL_BOOTED: "", FAKE_SIMCTL_LOG: "", FAKE_SIMCTL_SHUTDOWN_RC: "",
+    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "",
+    // The fixture's DerivedData sits on this Mac's TMPDIR disk; only the disk guard case may depend on its free space.
+    PARENTODO_BUILD_SLOT_MIN_FREE_GB: "0", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "", FAKE_SIMCTL_BOOTED: "", FAKE_SIMCTL_LOG: "", FAKE_SIMCTL_SHUTDOWN_RC: "",
     BUILD_SLOT: "", PARENTODO_SIMULATOR_ID: "", FAKE_LOCAL_HOSTNAME: "", BUILD_SLOT_WAIT_SECONDS: "", BUILD_SLOT_WAIT_POLL_SECONDS: "", FAKE_PS_REAL: "", FAKE_PS_LSTART_FAIL: "", FAKE_SIMCTL_HANG_MARK: "",
     // The lock is held for well under a second; a limit no load can reach keeps a slow Mac from failing a case (the imac
     // gate once hit 30 s). The case that proves a stuck holder is still reported sets its own limit.
