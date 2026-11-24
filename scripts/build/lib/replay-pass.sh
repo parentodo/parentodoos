@@ -169,8 +169,10 @@ replay_start() {
     log "Replay layout: $simulator runs $(replay_lane_names ${REPLAY_LANES[$((s + 1))]}) now"
     REPLAY_LANE_LABELS+=("replay pass on $simulator")
     bg_start "replay pass on $simulator" "$(pass_log "replay-lane-$((s + 1))")" replay_run_lane "$simulator" ${REPLAY_LANES[$((s + 1))]}
-    "$SCRIPT_DIR/build-slot.sh" hold --slot "${REPLAY_SLOTS[$s]}" --pid "${BG_PIDS[$((${#BG_PIDS[@]} - 1))]}" >/dev/null 2>&1 ||
-      log "Replay pass: slot ${REPLAY_SLOTS[$s]} could not record its lane; a SIGKILL of this build would free $simulator while the lane runs"
+    # In the background, a child of this shell (the lease's owner), so the unit pass starts at once: a foreground call
+    # here moved its start into the moment a group INT reaches the build, and the build then hung on the half-started
+    # pass (2 of 8 double-run copies). build-slot.sh prints why when it records nothing.
+    "$SCRIPT_DIR/build-slot.sh" hold --slot "${REPLAY_SLOTS[$s]}" --pid "${BG_PIDS[$((${#BG_PIDS[@]} - 1))]}" >/dev/null &
   done
 }
 
