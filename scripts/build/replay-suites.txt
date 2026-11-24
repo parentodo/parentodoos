@@ -1,0 +1,9 @@
+# Long replay suites the unit pass skips and a separate replay pass runs, beside the unit pass on a second simulator
+# when one is free, else after it on the same simulator. Read by scripts/build/lib/replay-pass.sh. One ParentodoTests
+# type name per line: the unit pass gets -skip-testing:ParentodoTests/<name>, the replay pass -only-testing:ParentodoTests/<name>.
+# The replay pass keeps coverage on, and the coverage gate merges its result bundle into the unit one.
+#
+# FormalStateGraphReplayTests: 256 @MainActor .serialized shards, about 2.6 s each, 11-15 min of the 13-18 min unit pass
+# on the M4 (2026-11-24).
+
+FormalStateGraphReplayTests
