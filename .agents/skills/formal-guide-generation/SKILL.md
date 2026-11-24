@@ -1,13 +1,13 @@
 ---
 name: formal-guide-generation
-description: "M-GUIDE pass L: a TLA+ model of Guide schedule generation (tap, drain, create trigger, user writes, purge, unsubscribe, upgrade call, interrupt, resume and race) with one flag per decided fix, an oracle-generated window table, invariants G2-G18, 29 model mutants, codetoday.cfg showing findings F3, F4, F4b, F5, F9 and F10, and the full state graph of the three decided cfgs exported for the Node and Swift replays. Use it to check a change to Guide creation, the create trigger or the Guide upgrade against the decided rules."
+description: "M-GUIDE pass L: a TLA+ model of Guide schedule generation (tap, drain, create trigger, user writes, purge, unsubscribe, upgrade call, interrupt, resume and race) with one flag per decided fix, an oracle-generated window table, invariants G2-G18 (with G6c and G8b), 32 model mutants, codetoday.cfg showing findings F3, F4, F4b, F5, F9, F10, F15, F16 and the open F17, and the full state graph of the three decided cfgs exported for the Node and Swift replays. Use it to check a change to Guide creation, the create trigger or the Guide upgrade against the decided rules."
 ---
 
 # Formal Guide Generation (M-GUIDE pass L)
 
 Real code on each edge today: **none, on either platform.** The graphs are exported and committed (step 13), but no replay runs them yet (Node step 14, Swift step 15).
 
-Status: **plan steps 9-13 of the M-GUIDE design v2** (2026-11-23). The window table is generated from the calendar oracle (step 10). The three decided cfgs hold invariants G2-G18, and every invariant has at least one mutant that it catches (step 11). `codetoday.cfg` fails, and each of F3, F4, F4b, F5, F9 and F10 shows up as its own counterexample (step 12). The full state graph of create, resub and upgrade is exported to `parentodo-ios/ParentodoTests/Fixtures/FormalGuideGraph/`, and every code path the design names has an edge or a stated reason (step 13). So the model checks the decided rules, names where the code differs from them, and hands the replays every reachable edge. It does not yet run any production code.
+Status: **plan steps 9-13 of the M-GUIDE design v2** (2026-11-23). The window table is generated from the calendar oracle (step 10). The three decided cfgs hold invariants G2-G18, and every invariant has at least one mutant that it catches (step 11). `codetoday.cfg` fails, and each of F3, F4, F4b, F5, F9, F10, F15, F16 and F17 shows up as its own counterexample (step 12). F15 and F16 are decided rules since 2026-11-23 (owner), modelled by two more fix flags; F17 (issue #100) has no decided rule yet, so the decided cfgs show it too. The full state graph of create, resub and upgrade is exported to `parentodo-ios/ParentodoTests/Fixtures/FormalGuideGraph/`, and every code path the design names has an edge or a stated reason (step 13). So the model checks the decided rules, names where the code differs from them, and hands the replays every reachable edge. It does not yet run any production code.
 
 ## Files
 
@@ -15,11 +15,11 @@ Status: **plan steps 9-13 of the M-GUIDE design v2** (2026-11-23). The window ta
 - `GuideTable.tla`: **generated** by `gen-guide-table.py`. Do not edit by hand.
 - `AnchorShared.tla`: **generated**. The rows this model shares with M-ANCHOR's AnchorTable (see Table below).
 - `gen-guide-table.py`: writes both tables from the calendar oracle. `--check` compares them with the oracle. `--anchor-table` compares the shared rows with a committed AnchorTable.tla.
-- `create.cfg`, `resub.cfg`, `upgrade.cfg`: the decided rules (every flag TRUE). All 15 invariants are on, and each cfg must PASS.
+- `create.cfg`, `resub.cfg`, `upgrade.cfg`: the decided rules (every flag TRUE). All 17 invariants are on, and each cfg must PASS.
 - `codetoday.cfg`: every scenario with every flag FALSE, so each action does what the code does. It must FAIL (XFAIL).
 - `check.sh`: runs the four cfgs and prints PASS, XFAIL or FAIL with the violated invariant and the sizes. `--edges` also counts edges.
 - `mutations.txt`, `mutations.sh`: the model mutants, plus the guard that every invariant of the decided cfgs has one.
-- `findings.sh`: runs each finding on codetoday narrowed to its family. The finding must be violated by name, its trace must end in the finding's step, and it must hold on the decided cfg.
+- `findings.sh`: runs each finding on codetoday narrowed to its family. The finding must be violated by name, its trace must end in the finding's step, and it must hold on the decided cfg. An open finding (F17, no decided rule) must show in the decided cfg too.
 - `coverage.txt`: the FORMAL_SYNC list.
 - `GuideGraph.tla`, `GuideGraph-{create,resub,upgrade}.cfg`: the edge export (step 13). Each graph cfg is its checked cfg plus the action property `ExportEdge`.
 - `export-guide-graph.sh`, `export-guide-graph.js`: run TLC on the graph cfgs, check the edges and write the fixtures. Tests: `scripts/tools/export-guide-graph.test.js`.
@@ -47,9 +47,11 @@ Each invariant reads only the state, the ghosts and the Table. None of them call
 | G5 | GridAtQuiescence | GR-01, GR-02, GR-06a, GR-08 | 2 |
 | G5b | UpgradeWritesTable | GR-06a, LC-G2 | 2 |
 | G6 (drain) | DrainCreatesExactlyUnended | GR-03, DC-Q11TODAY | 4 |
-| G6 (upgrade) | UpgradeAddsExactlyUnended | GR-06c | 2 |
+| G6 (upgrade) | UpgradeAddsExactlyUnended | GR-06c | 3 |
+| G6c | FinalizeLeavesNoHidden | GR-06c on a resume (F16, owner) | 1 |
 | G7 | CountMatchesCreated | GR-04, LC-G3 | 2 |
-| G8 | TriggerWritesEarned | GR-08, GR-09 | 3 |
+| G8 | TriggerWritesEarned | GR-08, GR-09, F15 (owner) | 3 |
+| G8b | LegacyEndTrimmed | GR-08a as decided for F15 (owner) | 1 |
 | G9 | UpgradeSparesTerminalAndPinned | GR-06b | 3 |
 | G10 | GenerationKeepsIntent | GR-06a, GR-08c | 1 |
 | G11 | AnchorMismatchRefused | GR-05, LC-G6 | 3 |
@@ -63,7 +65,7 @@ All 15 invariants are on in all four cfgs. G6 is split in two, so that the viola
 
 Ghosts added for the invariants. `last.fin` holds the Todos as the finalizer found them. That is the state before the step, except in UpgradeRacing, where the user write lands between the call's read and the finalizer page. G5b and G9 read `fin`, so a G9 written against `pre` cannot miss F4. `op.seen` holds the device's cache at the tap, which G7 needs to tell a drain on the tap's inputs from a later one. `pre.shown` is there for G14. G14 checks that `fin` differs from `pre.todo` only in UpgradeRacing, and only on its item.
 
-Mutants (`mutations.txt`, 29). Six of them set one fix flag to FALSE in a decided cfg (the code: F3, F4 twice, F5, F9, F10). The rest edit an action, a guard or the plan. None edits an invariant, the Table or AnchorShared. Each run keeps only the named invariant, and that invariant must be the one violated. The design's 9.1 list maps as follows:
+Mutants (`mutations.txt`, 32). Eight of them set one fix flag to FALSE in a decided cfg (the code: F3, F4 twice, F5, F9, F10, F15, F16). The rest edit an action, a guard or the plan. None edits an invariant, the Table or AnchorShared. Each run keeps only the named invariant, and that invariant must be the one violated. The design's 9.1 list maps as follows:
 
 - "Drain writes the Table row for anchor + 1 day" becomes an upgrade add one day late. In create.cfg the decided create trigger (GR-08b) puts a one-day-late drain window back on the grid, so G5 cannot see a late drain there. A staged upgrade add is skipped by the trigger, so G5 does see a late add.
 - "Tap rewrites shown of the other device" and "a user write starts a create event" are the two G14 mutants.
@@ -71,7 +73,7 @@ Mutants (`mutations.txt`, 29). Six of them set one fix flag to FALSE in a decide
 
 ## codetoday (plan step 12)
 
-`check.sh` reports codetoday.cfg as XFAIL. TLC stops at its first violation, and which invariant fails first depends on the worker timing: CountMatchesCreated and DrainCreatesExactlyUnended were each seen. `findings.sh` runs each finding alone. Each finding is one invariant restricted to the step that shows it (F3..F10 in the model):
+`check.sh` reports codetoday.cfg as XFAIL. TLC stops at its first violation, and which invariant fails first depends on the worker timing: CountMatchesCreated and DrainCreatesExactlyUnended were each seen. `findings.sh` runs each finding alone. Each finding is one invariant restricted to the step that shows it (F3..F17 in the model; F17 is a state invariant whose trace ends in the re-adding Drain):
 
 | Finding | Invariant restricted to | Last step | Counterexample (scenario) |
 |---|---|---|---|
@@ -81,6 +83,9 @@ Mutants (`mutations.txt`, 29). Six of them set one fix flag to FALSE in a decide
 | F5 | G6 (drain) and G7 on a drain | Drain | create-birth-endsToday-current: Tap, Drain; the count leaves out i3 (start 33 < today 42), and the drain writes it |
 | F9 | G6 (upgrade) on a finalize step | UpgradeCall | upgrade-birth-straddle: the upgrade adds i4 (RD, ends day 23) on day 50 |
 | F10 | G16 on an upgrade step | UpgradeCall | Unsubscribe, then UpgradeCall stages the unsubscribed subscription (gen staged) |
+| F15 | G8b (LegacyEndTrimmed) on CreateTrigger | CreateTrigger | create, legacy client: Tap, Drain, complete, CreateTrigger keeps the one-day-late end (the code's lastUpdateTime precondition fails) |
+| F16 | G6b and G6c on UpgradeResume | UpgradeResume | upgrade-birth-endsDay23 with UpgradeSkipsEnded TRUE in the codetoday copy: Tap, UpgradeInterrupted (i4 staged on day 23), DayPasses, UpgradeResume adds i4 on day 24 |
+| F17 | an active subscription with a stage it can never finalize (state invariant) | Drain | Tap, UpgradeInterrupted, Unsubscribe, Drain (the re-add). Open: the decided cfg shows it too (issue #100) |
 
 F5's drain half is true of `dev/build`. The SR-029 drain filter (9f6ca84e) is only on `origin/fix/decided-uncovered`, and `TodoRepositoryGuidesOperation+Feature.swift` on `dev/build` still writes every absent item. When that branch lands, F5's drain half becomes a decided behaviour, and Q11Filter splits into a drain flag (fixed) and a count flag (still open).
 
@@ -102,7 +107,7 @@ The shape is the anchor and state-graph lanes' (`formal/anchor-model-tla` export
 Model changes in step 13, both made so that a code path the design names has an edge:
 
 - `UpgradeCall` and `UpgradeResume` on an unsubscribed subscription are **refused** with `subscription_inactive` under InactiveSkip (GS7), where before they were disabled. Design 7.2 and 7.3 expect upgrade-on-inactive edges (KNOWN_DIFFERENCES for GR-07 and an emulator pick), and a disabled action has no edge. The refusal writes nothing. With InactiveSkip FALSE the actions are as before.
-- `revert` joins the upgrade family's user writes (design 7.2: toggleTodo revert is real Swift code). Adding it to the create family instead makes create.cfg fail G5. That is finding F15 (below), so it is not done.
+- `revert` joins the upgrade family's user writes (design 7.2: toggleTodo revert is real Swift code). Adding it to the create family instead made create.cfg fail G5 (finding F15). After the owner decided F15, revert is in the create family too and create.cfg passes.
 
 Model change in the review fixes (review of a44e7508, B1). UpgradeResume finalized a stage after an Unsubscribe and a re-add, and on an unsubscribed subscription it set `sub.gen = "staged"` again. The code does neither (Resume above): it refuses with guide_upgrade_superseded and writes nothing. The resume now finalizes only when the subscription is active and still carries the stage; every other unrefused resume is guide_upgrade_superseded with no write, and guide_target_missing comes first on either subscription state. No state field was added: `sub.gen` is the subscription's pending_generation. Probes (one temporary invariant each, scratch copy): before the change the reviewer's (a) `Tap > UpgradeInterrupted > Unsubscribe > Drain > UpgradeResume` ends ok in upgrade.cfg and in codetoday, and (b) `... > Unsubscribe > UpgradeResume` stages the unsubscribed subscription in codetoday. After it both hold. Also after it, in both cfgs: a superseded resume on an active subscription is reached at depth 5; a stage whose subscription lost the marker arises only from an Unsubscribe; a superseded resume never writes; and in codetoday no UpgradeResume violates G16, so findings.sh no longer accepts UpgradeResume as an F10 end step. The converter treats guide_upgrade_superseded on UpgradeResume as a refusal (nothing may change) and requires the `upgrade.resumeSuperseded` path.
 
@@ -111,54 +116,69 @@ Model change in the review fixes (review of a44e7508, B1). UpgradeResume finaliz
 | create | 87,390 | 202,004 | 7 | 27 | 19,029 | 4,894 | 61,772 | 379,953 |
 | resub | 26,567 | 64,860 | 7 | 11 | 5,030 | 1,407 | 16,670 | 111,156 |
 | upgrade | 948,011 | 2,316,743 | 6 | 333 | 313,024 | 57,846 | 844,445 | 5,271,389 |
+| create (owner decisions) | 94,354 | 217,216 | 7 | 21 | 21,081 | 5,135 | 67,732 | 411,614 |
+| resub (owner decisions) | 26,567 | 64,860 | 7 | 7 | 5,030 | 1,407 | 16,670 | 111,595 |
+| upgrade (owner decisions) | 1,482,697 | 3,560,045 | 6 | 427 | 496,212 | 88,829 | 1,318,945 | 8,265,328 |
 
 imac, TLC_WORKERS=8. The whole export, conversions included, took 668 s (412 s in a later check-guide-graph-current.sh run). Printing the tuples makes TLC about 10 times slower than check.sh. Every cfg is under the design's 2M-edge cut.
 
-Code paths (design 4.3 and 7.2) and the edges that reach them. Counts are per cfg (create / resub / upgrade):
+Code paths (design 4.3 and 7.2) and the edges that reach them, as `export-guide-graph.sh` printed them after the owner decisions (2026-11-23). Counts are edges per cfg:
 
-| Path | Code | Edges |
-|---|---|---|
-| tap.firstAdd | GuideDetailView.saveGuide :206-221, OnboardingFlowViewModel :219-229, guideCreatePayload TodoRepositoryGuides.swift:194-249 | Tap ok, no cached subscription: 3,242 / 2,316 / 0 |
-| tap.reAdd | GuideDetailView save on an unsubscribed child | Tap ok, cached subscription unsubscribed: 98 / 60 / 0 |
-| tap.count | GuideDetailView preview and count :85-97, :210 | Tap ok that counts a strict subset: 1,980 / 439 / 88,160 |
-| tap.bundleV2 | guideCreatePayload from an updated bundle | Tap v2: 0 / 0 / 44,080 |
-| tap.refuse | GR-05 pre-check (GS1) | Tap anchor_mismatch: 0 / 365 / 0 |
-| drain.notQueued | applyGuideOperationTransaction context :80-89 | Drain not_queued: 4,036 / 1,070 / 2,393 |
-| drain.createSubscription | TodoRepositoryGuidesOperation+Feature.swift:119-139, :188-203, ack :72 | Drain ok, no subscription: 16 / 14 / 0 |
-| drain.reactivate | TodoRepositoryGuidesOperation+Feature.swift:119-139 | Drain ok on unsubscribed: 114 / 64 / 1,558 |
-| drain.onActive | TodoRepositoryGuidesOperation+Feature.swift:119-139 | Drain ok on active: 712 / 296 / 12,208 |
-| drain.versionFromSubscription | TodoRepositoryGuidesOperation+Feature.swift:55-56 | Drain ok on a version-2 subscription: 0 / 0 / 9,014 |
-| drain.writesTodos | TodoRepositoryGuidesOperation+Feature.swift:188-203 | Drain ok that creates a Todo: 16 / 29 / 1,317 |
-| drain.skipsEnded | GR-03 filter | Drain ok that leaves out an ended item: 320 / 0 / 2,232 |
-| drain.legacyClient | legacy payload (exclusive end) | 8 / 0 / 0 |
-| drain.refuse | GR-05 drain refusal | Drain anchor_mismatch: 0 / 296 / 0 |
-| sync.listener | listener into the cache | Sync: 4,044 / 2,240 / 0 |
-| trigger.hiddenSnapshot | normalizeCreatedGuideTodo guide-window-end.js:53-66, GR-09 | CreateTrigger hidden: 0 / 0 / 30,487 |
-| trigger.legacyShorten | guide-window-end.js:53-66, GR-08a | 1,765 / 0 / 0 |
-| trigger.legacyChanged | guide-window-end.js:56-60 lastUpdateTime | 2,699 / 0 / 0 |
-| trigger.legacyPortion | classifier, month portion | 2,169 / 0 / 0 |
-| trigger.moves | create re-resolve, GR-08b (M-ANCHOR S4) | 1,765 / 0 / 0 |
-| trigger.keeps | trigger that leaves the Todo | 8,860 / 3,300 / 948 |
-| user.complete, user.revert | toggleTodo FamilyDataStore+TodoToggle.swift:15 | complete 10,779 / 0 / 110,944; revert 0 / 0 / 38,935 |
-| user.archive | client archive | 0 / 3,300 / 149,879 |
-| user.shift1d, user.shift1m, user.pin1d | commitChainShift chain-shift.js:111-216 solo modes | shift1d 8,747 / 0 / 93,263; shift1m 0 / 0 / 93,263; pin1d 10,779 / 0 / 0 |
-| purge | maintenance.js:16, lifecycle-retention.js:57 | 0 / 759 / 50,094 |
-| unsubscribe | unsubscribeGuide subscriptions.js:49-120 | 3,938 / 1,066 / 50,074 |
-| upgrade.update, .remove, .add | planCriticalGuideUpgrade lifecycle.js:94-184, add loop guide-upgrade-apply.js:142-183, finalizer :277-350 | UpgradeCall ok: 5,242 / 4,767 / 4,619 (upgrade) |
-| upgrade.skipsEnded | GR-06c (GS5) | 3,404 (upgrade) |
-| upgrade.sparesDoneOrPinned | activeTodoForGuideUpgrade lifecycle.js:90-92 | 4,177 (upgrade) |
-| upgrade.callInactive, upgrade.resumeInactive | query guide-upgrade-apply.js:29-38, guide-upgrade.js:105-120 (GS7) | UpgradeCall 1,911, UpgradeResume 854 on unsubscribed (upgrade) |
-| upgrade.resumeAfterShift | resume over a staged upd whose Todo has a relative intent (F4b, GS6; an emulator pick) | 4,024 (upgrade) |
-| trigger.stillHidden | the trigger on a document that is still a hidden staged add (GR-09; an emulator pick) | 4,202 (upgrade) |
-| tap.onActiveCache | a Tap with an active cached subscription (onboarding or a stale second device) | 712 / 379 / 88,160 |
-| drain.besideExisting | TodoRepositoryGuidesOperation+Feature.swift:188-203 writes items beside an existing one (F14 index pairing) | 0 / 15 / 1,317 |
-| drain.endsToday, drain.endedYesterday | GR-03 boundaries GG12 and GG13 | 2 and 24 (create) |
-| upgrade.interrupted | staging guide-upgrade-apply.js:252-275 | 8,323 (upgrade) |
-| upgrade.resume | staged overlay :98-117, restore :118-141 | 6,863 (upgrade) |
-| upgrade.resumeSuperseded | the same-id resume after an Unsubscribe and a re-add: claim lifecycle-operations-store.js:53-57, :94; finalizer guide-upgrade-apply.js:306-310 (F17) | 6 (upgrade) |
-| upgrade.resumeTargetMissing | :197-201 guide_target_missing | 42 (upgrade) |
-| upgrade.resumeReaddsPurged | add loop :147-148 | 74 (upgrade) |
-| upgrade.racing.complete, .shift1m, .pin1d | guideFinalizerPage hook :289-295 | 15,552 / 14,739 / 15,552 (upgrade) |
+| Path | create | resub | upgrade | Code |
+|---|---|---|---|---|
+| tap.firstAdd | 3,455 | 2,316 | 0 | GuideDetailView.saveGuide :206-221 and OnboardingFlowViewModel :219-229 -> guideCreatePayload TodoRepositoryGuides.swift:194-249 (no subscription) |
+| tap.reAdd | 98 | 60 | 0 | GuideDetailView save on an unsubscribed child (cached subscription unsubscribed) |
+| tap.count | 2,075 | 439 | 136,506 | GuideDetailView preview and count :85-97, :210 (an ok Tap that counts a strict subset of its bundle) |
+| tap.onActiveCache | 726 | 379 | 136,506 | a Tap on a device whose cache holds an active subscription (onboarding or a stale second device, design 0) |
+| tap.bundleV2 | 0 | 0 | 68,253 | guideCreatePayload from an updated app bundle (v2 items) |
+| tap.refuse | 0 | 365 | 0 | GR-05 pre-check on the cached subscription (GS1 planner) |
+| drain.notQueued | 4,263 | 1,070 | 3,559 | applyGuideOperationTransaction context :80-89 (op not queued: no write) |
+| drain.createSubscription | 16 | 14 | 0 | TodoRepositoryGuidesOperation+Feature.swift:119-139 new subscription + Todos :188-203 + ack :72 |
+| drain.reactivate | 114 | 64 | 2,238 | TodoRepositoryGuidesOperation+Feature.swift:119-139 reactivation of an unsubscribed subscription |
+| drain.onActive | 726 | 296 | 18,338 | TodoRepositoryGuidesOperation+Feature.swift:119-139 on an active subscription (re-add of missing Todos) |
+| drain.versionFromSubscription | 0 | 0 | 13,798 | TodoRepositoryGuidesOperation+Feature.swift:55-56 guide_version read from a version-2 subscription |
+| drain.writesTodos | 16 | 29 | 2,062 | TodoRepositoryGuidesOperation+Feature.swift:188-203 writes the missing Todos |
+| drain.skipsEnded | 326 | 0 | 2,508 | GR-03 drain filter: an absent bundle item whose window ended is not written |
+| drain.besideExisting | 0 | 15 | 2,062 | TodoRepositoryGuidesOperation+Feature.swift:188-203 writes some bundle items while another already exists (F14 pairing by index) |
+| drain.endsToday | 2 | 0 | 544 | GR-03 boundary GG12: the drain writes an item whose window ends on the drain day |
+| drain.endedYesterday | 24 | 0 | 276 | GR-03 boundary GG13: the drain leaves out an item whose window ended the day before |
+| drain.legacyClient | 8 | 0 | 0 | a legacy client's payload (exclusive end, pre ADR 0001) |
+| drain.refuse | 0 | 296 | 0 | GR-05 drain refusal: op rejected anchor_mismatch, nothing written |
+| sync.listener | 4,271 | 2,240 | 0 | Firestore listener into the device cache |
+| trigger.hiddenSnapshot | 0 | 0 | 52,423 | normalizeCreatedGuideTodo guide-window-end.js:53-66 on a staged hidden create snapshot (GR-09) |
+| trigger.stillHidden | 0 | 0 | 7,329 | the create trigger on a document that is still a hidden staged add (GR-09 skip; emulator pick in design 7.2) |
+| trigger.legacyShorten | 1,852 | 0 | 0 | guide-window-end.js:53-66 legacy exclusive end, unchanged since create (GR-08a) |
+| trigger.legacyChanged | 2,863 | 0 | 0 | guide-window-end.js:56-60 lastUpdateTime precondition (legacy document changed since create) |
+| trigger.legacyTrimsChanged | 513 | 0 | 0 | F15 (owner 2026-11-23): the trigger trims the legacy end of a document changed since create (completed) whose window is the created one |
+| trigger.legacyPortion | 2,250 | 0 | 0 | guide-window-end.js classifier: a month-portion legacy window is not shortened |
+| trigger.moves | 2,365 | 0 | 0 | create re-resolve (GR-08b, M-ANCHOR S4) moves the window |
+| trigger.keeps | 8,923 | 3,300 | 1,524 | create trigger on a Todo it leaves as it is (done, pinned or already on the grid) |
+| user.complete | 11,442 | 0 | 175,102 | toggleTodo FamilyDataStore+TodoToggle.swift:15 |
+| user.revert | 2,204 | 0 | 57,259 | toggleTodo FamilyDataStore+TodoToggle.swift:15 (revert) |
+| user.archive | 0 | 3,300 | 232,361 | client archive (TodoRepositoryClientLifecycle) |
+| user.shift1d | 9,368 | 0 | 150,929 | commitChainShift chain-shift.js:111-216 solo relative +1 day |
+| user.shift1m | 0 | 0 | 150,929 | commitChainShift chain-shift.js:111-216 solo relative +1 month |
+| user.pin1d | 11,442 | 0 | 0 | commitChainShift solo pinned +1 day |
+| purge | 0 | 759 | 79,954 | retention purge maintenance.js:16, lifecycle-retention.js:57 |
+| unsubscribe | 4,165 | 1,066 | 77,275 | unsubscribeGuide subscriptions.js:49-120 |
+| upgrade.update | 0 | 0 | 7,515 | upgradeGuide -> planCriticalGuideUpgrade lifecycle.js:94-184 upd + finalizer guide-upgrade-apply.js:277-350 |
+| upgrade.remove | 0 | 0 | 7,041 | upgrade removal: archive with previous_status (guide-upgrade-apply.js:336-345) |
+| upgrade.add | 0 | 0 | 7,306 | upgrade add loop guide-upgrade-apply.js:142-183 (staged add, then finalize) |
+| upgrade.skipsEnded | 0 | 0 | 4,055 | GR-06c: an ended v2 item is not added (GS5) |
+| upgrade.sparesDoneOrPinned | 0 | 0 | 5,601 | activeTodoForGuideUpgrade lifecycle.js:90-92 skips a done or pinned Todo |
+| upgrade.callInactive | 0 | 0 | 2,689 | upgradeGuide on an unsubscribed subscription: query guide-upgrade-apply.js:29-38, guide-upgrade.js:105-120 (GS7) |
+| upgrade.resumeInactive | 0 | 0 | 1,237 | the retried call on a subscription unsubscribed since the interruption (GS7) |
+| upgrade.resumeAfterShift | 0 | 0 | 6,052 | resume over a staged upd whose Todo has a relative intent (F4b, GS6; emulator pick in design 7.2) |
+| upgrade.interrupted | 0 | 0 | 11,865 | staging guide-upgrade-apply.js:252-275, then a failure before the finalizer |
+| upgrade.resume | 0 | 0 | 10,265 | the retried call: staged overlay :98-117, restore :118-141, finalizer |
+| upgrade.addEndsToday | 0 | 0 | 20,164 | GR-06c boundary GS5: an upgrade adds a v2 item whose window ends on the step's day (the 9.2 mutant '<=' for '<') |
+| upgrade.resumeDropsEnded | 0 | 0 | 330 | F16 (owner 2026-11-23): a resume on a later day drops a staged add that ended in between and deletes its hidden staged document |
+| upgrade.resumeSuperseded | 0 | 0 | 8 | the retried call after an Unsubscribe superseded its operation (subscriptions.js:92-111) and a drain reactivated the subscription: claim lifecycle-operations-store.js:53-57, :94, finalizer guide-upgrade-apply.js:306-310 throws guide_upgrade_superseded (F17) |
+| upgrade.resumeTargetMissing | 0 | 0 | 64 | guide-upgrade-apply.js:197-201 guide_target_missing |
+| upgrade.resumeReaddsPurged | 0 | 0 | 118 | add loop :147-148 re-adds a purged upd target on resume |
+| upgrade.racing.complete | 0 | 0 | 22,563 | guideFinalizerPage hook guide-upgrade-apply.js:289-295 with a complete between the read and the finalizer |
+| upgrade.racing.shift1m | 0 | 0 | 21,750 | guideFinalizerPage hook guide-upgrade-apply.js:289-295 with a shift1m between the read and the finalizer |
+| upgrade.racing.pin1d | 0 | 0 | 22,563 | guideFinalizerPage hook guide-upgrade-apply.js:289-295 with a pin1d between the read and the finalizer |
 
 Not in the graph, with the reason (printed by `--coverage` too):
 
@@ -166,13 +186,12 @@ Not in the graph, with the reason (printed by `--coverage` too):
 - date_out_of_range (GR-10). Every model anchor is in range. It is covered by an oracle column and the planner unit test GG14 (design section 5).
 - GuideDetailView.resolvedAnchorDate and baseEntryYear (GR-01, GS9). Anchors are model constants. It is covered by the GS1 planner unit test (design section 5).
 - Window string to screen text: in no model (design 7.2).
-- The GR-06c boundary, an upgrade add whose window ends on the call's day (the 9.2 mutant "<=" for "<" after GS5). No upgrade scenario has a v2 item ending on its start day. Adding one makes upgrade.cfg fail G6: finding F16.
 - weekOfMonth targets and the year+month double clamp (GS3, GS4, F1, F11). No model rule has them; they are oracle rows (design section 3).
 - member_anchor_missing and incomplete_guide_anchor (LC-G4). Every model member has a civil date.
 
 The Table in the header is compared with the oracle only when `CALENDAR_ORACLE` is set. `export-guide-graph.sh` then runs `gen-guide-table.py --check`, and `check-guide-graph-current.sh` passes the variable through. Without it, the header Table is GuideTable.tla as committed.
 
-**F15 (found in step 13, open for the lead).** A legacy-client Todo that is completed before its create trigger runs keeps its exclusive end. The trigger leaves a done Todo alone (GR-08c), and the legacy fix's "unchanged since create" precondition fails. A revert then leaves a pending Todo off the Table, which G5 forbids. Trace in create-school-straddle-legacy with revert added to the create family:
+**F15 (found in step 13; decided by the owner 2026-11-23, modelled by LegacyTrimOnWindow).** Decision: the server trims the legacy one-day-late end whenever the window is unchanged since create, even if the status changed, and never moves a window the user moved. The model's trigger trims when the window equals the one the legacy client created (Table start, end one day late), whatever the status or later writes; G8 accepts that trim on a done Todo, and G8b (LegacyEndTrimmed) requires it. The code (flag FALSE) keeps the lastUpdateTime precondition, so codetoday shows F15. The migration `scripts/tools/migrate-inclusive-window-end.js` was checked first: it is a one-off batch that classifies stored Todos by content (classifyGuideWindowEnd) and rewrites an exclusive end whatever the status (pinned and unmatched rows excepted), so it fixes data stored before its run, done Todos included. It does not cover Todos that old builds create after the run, which is what the trigger rule covers. Original finding: A legacy-client Todo that is completed before its create trigger runs keeps its exclusive end. The trigger leaves a done Todo alone (GR-08c), and the legacy fix's "unchanged since create" precondition fails. A revert then leaves a pending Todo off the Table, which G5 forbids. Trace in create-school-straddle-legacy with revert added to the create family:
 
 1. Tap(d1, S0).
 2. Drain writes i1 = RA at 120..151, with the exclusive end.
@@ -183,16 +202,16 @@ The Table in the header is compared with the oracle only when `CALENDAR_ORACLE` 
 
 The decided flags violate G5 at MaxCreate 6. The code flags violate it too at MaxCreate 7 (the code also creates the ended i3, so the trace needs one more trigger). So this is a gap in the decided rules, not a missing fix. Possible rules: the trigger also fixes a done legacy Todo, a revert re-resolves, or G5 exempts a legacy end. The migration `scripts/tools/migrate-inclusive-window-end.js` may already cover stored data; that was not checked here.
 
-**F16 (found in step 13, open for the lead).** A resume on a later day adds a staged v2 item whose window ended in between. Probe: a fourth upgrade scenario, birth with today 23 (RD = i4 ends on day 23), every flag TRUE, and upgrade.cfg fails UpgradeAddsExactlyUnended (G6b) at depth 5:
+**F16 (found in step 13; decided by the owner 2026-11-23, modelled by ResumeSkipsEnded and scenario upgrade-birth-endsDay23).** Decision: a resumed upgrade uses its own day: it drops staged adds whose window ended in between and cleans up their hidden staged documents, the same as "an upgrade never creates an ended item". The model deletes the hidden document (the owner allowed delete or archive; a hidden staged document has no Todo fields to archive). G6b holds on the resume's day, and G6c (FinalizeLeavesNoHidden) requires that no hidden staged document survives a finalize step. The scenario is now in upgrade.cfg, so the GS5 boundary has edges (`upgrade.addEndsToday`). Original finding: A resume on a later day adds a staged v2 item whose window ended in between. Probe: a fourth upgrade scenario, birth with today 23 (RD = i4 ends on day 23), every flag TRUE, and upgrade.cfg fails UpgradeAddsExactlyUnended (G6b) at depth 5:
 
 1. Tap.
 2. UpgradeInterrupted on day 23 stages i4 as an add (end 23 >= 23).
 3. DayPasses.
 4. UpgradeResume on day 24 finalizes the add, although i4 ended yesterday.
 
-Under FinalizerRereads an add entry stays an add (Finalize), so GR-06c's "the server today of the call" is not checked again on a resume. The lead has to decide whether the resume re-checks the end and what happens to the staged hidden document if it does. Until then the scenario is not in upgrade.cfg, so the GS5 boundary mutant has no edge (see "Not in the graph"). This was the blind spot named below; it now has a trace.
+Under FinalizerRereads an add entry stays an add (Finalize), so GR-06c's "the server today of the call" is not checked again on a resume. The lead has to decide whether the resume re-checks the end and what happens to the staged hidden document if it does. Until the decision the scenario stayed out of upgrade.cfg; it is in now.
 
-**F17 (found in the review fixes, a product defect, not decided).** An upgrade that is interrupted after staging, then an Unsubscribe and a re-add of the Guide, leave the Todos hidden on iOS with no way back through the same call. Trace (TLC probe with one temporary invariant; the same depth-5 path in upgrade.cfg and in codetoday narrowed to the upgrade family), upgrade-birth-fresh-donePinned (i2 done, i3 pinned):
+**F17 (found in the review fixes, a product defect; issue #100, fix needed, rule not decided yet).** findings.sh shows it in codetoday (state invariant F17, trace ending in the re-adding Drain) and expects the decided cfg to show it too until the fix is decided and modelled. An upgrade that is interrupted after staging, then an Unsubscribe and a re-add of the Guide, leave the Todos hidden on iOS with no way back through the same call. Trace (TLC probe with one temporary invariant; the same depth-5 path in upgrade.cfg and in codetoday narrowed to the upgrade family), upgrade-birth-fresh-donePinned (i2 done, i3 pinned):
 
 1. Tap(d1, B) queues a re-add on the device.
 2. UpgradeInterrupted stages i1 as upd (pending_generation on the Todo) and i4 as a hidden add; i2 and i3 are spared; the subscription carries the stage.
@@ -236,11 +255,11 @@ Scenarios (one family per cfg):
 
 - create (MaxCreate = 6), device d1, the scenario's client (current or legacy): birth fresh (today 19), birth straddle (today 50: i3 and RD have ended, i1 and i2 have not), birth endsToday (today 42 = i3's end, so a DayPasses makes it end yesterday), school straddle (today 100: i3 and RD have ended).
 - resub (MaxResub = 6): school, today 59. d1 taps S0. d2 taps S0 or S1 (a second device with another anchor).
-- upgrade (MaxUpgrade = 5): a subscribed version-1 Guide with three Todos on B. Today 19 (fresh) or 50 (straddle). A third scenario has i2 done and i3 pinned.
+- upgrade (MaxUpgrade = 5): a subscribed version-1 Guide with three Todos on B. Today 19 (fresh) or 50 (straddle). A third scenario has i2 done and i3 pinned. A fourth (endsDay23, since the F16 decision) starts on day 23, the last day of RD (i4), so a DayPasses between staging and resume ends a staged add.
 
 The design's straddle wording ("after i1's end, inside i2's window, before i3") does not fit these windows (the oracle gives the same windows as the placeholder). The scenarios above keep its purpose: some items have ended and some have not, and under S0 RD ends before today.
 
-Actions: Tap(d, a, b), Drain(d), Sync(d), CreateTrigger(i), UserWrite(i, k), Purge(i), Unsubscribe, UpgradeCall, UpgradeInterrupted, UpgradeResume, UpgradeRacing(i, k), DayPasses (at most once). Each cfg family enables only the actions in the design's section 6 table. UserWrite kinds: create {complete, shift1d, pin1d}, resub {archive}, upgrade {complete, revert, shift1d, shift1m, archive} (revert since step 13). UpgradeCall and UpgradeResume on an unsubscribed subscription are refused with subscription_inactive when InactiveSkip is TRUE (step 13). The design's "shiftRel ±" in upgrade is +1 day and +1 month here. UpgradeRacing kinds: {complete, shift1m, pin1d}. Purge has no archived Todo to act on in create, because create has no archive write.
+Actions: Tap(d, a, b), Drain(d), Sync(d), CreateTrigger(i), UserWrite(i, k), Purge(i), Unsubscribe, UpgradeCall, UpgradeInterrupted, UpgradeResume, UpgradeRacing(i, k), DayPasses (at most once). Each cfg family enables only the actions in the design's section 6 table. UserWrite kinds: create {complete, revert, shift1d, pin1d}, resub {archive}, upgrade {complete, revert, shift1d, shift1m, archive} (revert in upgrade since step 13, in create since the F15 decision). UpgradeCall and UpgradeResume on an unsubscribed subscription are refused with subscription_inactive when InactiveSkip is TRUE (step 13). The design's "shiftRel ±" in upgrade is +1 day and +1 month here. UpgradeRacing kinds: {complete, shift1m, pin1d}. Purge has no archived Todo to act on in create, because create has no archive write.
 
 Todo record: window (s, e), status, prev, intent, rule (schedule_rule), ver (guide_version), hidden (a staged upgrade add with no Todo fields), ch (the create snapshot was hidden), pg (the document carries the upgrade's pending_generation), by, trig, rev, crev.
 
@@ -254,7 +273,7 @@ Round 2 decisions, each from the code (line numbers at the round 2 head):
 - iOS projection. A document with pending_generation is hidden while the subscription has no active_generation, and after finalize an upd payload has no status, so it stays hidden (TodoRepositoryMapping+Feature.swift:116-169; active operation from active_generation, TodoRepositoryTodoFetching.swift:116-124). ScreenVisible = Visible and not pg. So a Todo that a resume skipped (done during the interruption) disappears from the iOS list.
 - Create trigger. It classifies the create snapshot (guide-window-end.js:54). An upgrade add is always created by staging, as a hidden document with no schedule_rule (:262-272), so the trigger sees notComponent even after the finalize merge (ch TRUE). Only a resume's re-add of a purged item is created whole.
 
-Fix flags (TRUE = the decided rule, FALSE = the code today): Q11Filter (GR-03, GR-04), ResubRefuse (GR-05), UpgradeSkipsEnded (GR-06c), FinalizerRereads (GR-06a/b, LC-G2), InactiveSkip (GR-07), ReanchorOnCreate (GR-08b).
+Fix flags (TRUE = the decided rule, FALSE = the code today): Q11Filter (GR-03, GR-04), ResubRefuse (GR-05), UpgradeSkipsEnded (GR-06c), FinalizerRereads (GR-06a/b, LC-G2), InactiveSkip (GR-07), ReanchorOnCreate (GR-08b), LegacyTrimOnWindow (F15, owner 2026-11-23), ResumeSkipsEnded (F16, owner 2026-11-23).
 
 Ghosts: `pre` (the state before the last step), `last` (the step and its outcome), `steps`, `shown` (the item set of the last tap).
 
@@ -316,9 +335,9 @@ For `<calendar-oracle dir>`, use the calendar-oracle folder under scripts/tools 
 
 ## Deliberate blind spots (design section 6)
 
-More than one Guide or member; multi-page staging and finalize; the family-wide trigger path beyond one family; the guideCreate queue's retries and order (M-SYNC); an anchor change (M-ANCHOR); a client that ignores GR-03 (an old build). Also: F1 and F11 (they live in the oracle and the real-code tests, not in pass L); GR-10 and GR-01 (anchors are constants and in range); a resume after DayPasses whose staged add ended in between (no upgrade scenario has an item ending on its start day, so G6's "the step's today" is not exercised on that path; step 13 showed that adding one fails G6, finding F16).
+More than one Guide or member; multi-page staging and finalize; the family-wide trigger path beyond one family; the guideCreate queue's retries and order (M-SYNC); an anchor change (M-ANCHOR); a client that ignores GR-03 (an old build). Also: F1 and F11 (they live in the oracle and the real-code tests, not in pass L); GR-10 and GR-01 (anchors are constants and in range). (A resume after DayPasses whose staged add ended in between was a blind spot until the F16 decision; scenario upgrade-birth-endsDay23 now covers it.)
 
 Planned mutants with no killing run (review S2), each with its reason, owner and step:
 
 - **"The trigger writes a hidden staged document" (design 9.1, G8, GR-09).** Equivalent in this model: a staged add is created from Table(anchor, v2 rule, offset zero) and cannot be shifted while hidden, so a trigger that re-resolves it writes the same window. No model mutant can fail G8 here, and a scenario that makes it observable would need a hidden document with a window off its Table row, which no code path creates. Owner: the Node graph replay (plan step 14). It runs normalizeCreatedGuideTodo (guide-window-end.js:53-66) on the `trigger.stillHidden` and `trigger.hiddenSnapshot` edges of the upgrade graph, and design 9.2's real-code mutant that drops the GR-09 skip must fail that replay. Step 14 does not close until it does.
-- **The GR-06c boundary, "<=" for "<" after GS5 (design 9.2).** A real-code mutant, and no graph edge has a v2 item ending on the call's day, because the scenario that has one (today 23, RD ends 23) fails G6b by finding F16. Owner: the lead's F16 decision first. After it, the M-GUIDE lane adds that scenario to upgrade.cfg (with the decided resume rule), re-exports, and step 14 must kill the 9.2 mutant on the new `upgrade.addEndsToday` edge. Until then `--coverage` prints the gap under "Not in the graph".
+- **The GR-06c boundary, "<=" for "<" after GS5 (design 9.2).** A real-code mutant. Since the F16 decision the boundary has edges: `upgrade.addEndsToday` (20,164 in the upgrade graph, an upgrade adding i4 on day 23, its last day). Owner: the step-14 Node replay, which must kill the 9.2 mutant on those edges before step 14 closes.
