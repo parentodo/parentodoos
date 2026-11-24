@@ -551,7 +551,7 @@ test("guide upgrade insert, replay, and delete preserve deterministic Todo ident
     title: itemId,
     sort_order: order,
     task_type: "deadline",
-    schedule_rule: { calendar: "gregorian", distance: { day: order }, windowDuration: { day: 1 } },
+    schedule_rule: { calendar: "gregorian", distance: { year: 60, day: order }, windowDuration: { day: 1 } },
   });
   const todoIds = Object.fromEntries(["A", "B", "C", "X"].map((itemId) => [
     itemId,
@@ -648,7 +648,7 @@ test("guideUpdatedHandler applies exactly one critical version increase", async 
     title: "Trigger A",
     sort_order: 1,
     task_type: "deadline",
-    schedule_rule: { calendar: "gregorian", distance: { day: 7 }, windowDuration: { day: 1 } },
+    schedule_rule: { calendar: "gregorian", distance: { year: 30, day: 7 }, windowDuration: { day: 1 } },
   }];
   const handler = guideUpdatedHandler(DATABASE_ID);
   const event = (before, after) => ({
@@ -1434,7 +1434,7 @@ test("guide staged insert interruption replays exact operation without duplicate
   await db.collection("guides").doc(guideId).set({
     guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
     items: [{ id: "staged-item", title: "Staged item", sort_order: 1,
-      schedule_rule: { calendar: "gregorian", distance: { day: 1 } } }],
+      schedule_rule: { calendar: "gregorian", distance: { year: 30, day: 1 } } }],
   });
   const payload = {
     uid: user.uid, familyId: familyRef.id, actorMemberId: "parent", operationId: id("guide-stage-op"),
@@ -1749,4 +1749,94 @@ test("#104: a done Todo stamped by an earlier upgrade keeps that stamp after the
   const pending = await read(pendingRef);
   assert.equal(pending.generation_operation_id, active.operation_id);
   assert.equal(pending.guide_version, active.version);
+});
+
+const civilDays = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+const CHILD_BIRTH = "2018-01-01";
+
+async function f16Fixture(label, items) {
+  const { user, familyRef, parentId, childId } = await fixture(label);
+  const guideId = id(label);
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  const subscribedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true, unsubscribed_at: null, revision: 1, updated_at: subscribedAt,
+  });
+  const guide = { guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2", items };
+  await db.collection("guides").doc(guideId).set(guide);
+  const todoRef = (itemId) => familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, itemId));
+  const payload = {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-upgrade`),
+    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
+  };
+  return { familyRef, guideId, guide, subscriptionRef, todoRef, payload };
+}
+
+const f16Item = (itemId, startDate, days) => ({
+  id: itemId, title: itemId, sort_order: 1, task_type: "deadline",
+  schedule_rule: { calendar: "gregorian", distance: { day: civilDays(CHILD_BIRTH, startDate) }, windowDuration: { day: days } },
+});
+
+test("F16: an upgrade never creates an item that has already ended, and still creates one that ends today", async () => {
+  const now = new Date("2026-11-24T12:00:00Z");
+  const f16 = await f16Fixture("guide-f16-ended", [
+    f16Item("f16-ended", "2026-11-16", 7),
+    f16Item("f16-ends-today", "2026-11-18", 7),
+  ]);
+  const result = await upgradeGuide(DATABASE_ID, f16.payload, now);
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  assert.equal(await read(f16.todoRef("f16-ended")), null);
+  const endsToday = await read(f16.todoRef("f16-ends-today"));
+  assert.equal(endsToday.status, "pending");
+  assert.equal(endsToday.window_end, "2026-11-24");
+});
+
+test("F16: a resumed upgrade uses its own day, so it drops an add that ended in between and deletes its hidden staged document", async () => {
+  const stagedOn = new Date("2026-10-01T12:00:00Z");
+  const resumedOn = new Date("2026-11-24T12:00:00Z");
+  const f16 = await f16Fixture("guide-f16-resume", [
+    f16Item("f16-ends-between", "2026-10-10", 7),
+    f16Item("f16-later", "2027-03-01", 7),
+  ]);
+  await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f16.payload, stagedOn));
+  const staged = await read(f16.todoRef("f16-ends-between"));
+  assert.equal(staged.status, undefined);
+  assert.equal(staged.pending_generation?.status, "hidden");
+
+  const result = await upgradeGuide(DATABASE_ID, f16.payload, resumedOn);
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  assert.equal(await read(f16.todoRef("f16-ends-between")), null);
+  const later = await read(f16.todoRef("f16-later"));
+  assert.equal(later.status, "pending");
+  assert.equal(later.pending_generation, null);
+  const subscription = await read(f16.subscriptionRef);
+  assert.equal(subscription.guide_version, 2);
+  assert.equal(subscription.pending_generation, null);
+});
+
+test("F16: a resume whose dropped add is already gone, with its claim not yet done, still completes", async () => {
+  const stagedOn = new Date("2026-10-01T12:00:00Z");
+  const resumedOn = new Date("2026-11-24T12:00:00Z");
+  const f16 = await f16Fixture("guide-f16-gone", [
+    f16Item("f16-ends-between", "2026-10-10", 7),
+    f16Item("f16-later", "2027-03-01", 7),
+  ]);
+  await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f16.payload, stagedOn));
+  const operationId = (await read(f16.subscriptionRef)).pending_generation.operation_id;
+  const droppedRef = f16.todoRef("f16-ends-between");
+  const markers = await f16.familyRef.collection("lifecycleMarkers")
+    .where("operation_id", "==", operationId).where("target_id", "==", droppedRef.id).get();
+  assert.equal(markers.size, 1);
+  await markers.docs[0].ref.delete();
+  await droppedRef.delete();
+  await f16.familyRef.collection("lifecycleOperations").doc(operationId).update({ cursor: 0 });
+
+  const result = await upgradeGuide(DATABASE_ID, f16.payload, resumedOn);
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  assert.equal(await read(droppedRef), null);
+  assert.equal((await read(f16.todoRef("f16-later"))).status, "pending");
+  assert.equal((await read(f16.subscriptionRef)).guide_version, 2);
 });
