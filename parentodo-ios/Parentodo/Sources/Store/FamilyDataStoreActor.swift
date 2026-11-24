@@ -84,7 +84,7 @@ extension FamilyDataStore {
         authoritativeTodos: [Todo],
         operations: [TodoMutationOperation]
     ) -> [Todo] {
-        let now = Date()
+        let now = clock()
         let projections = guideOperationProjections(
             from: operations,
             actorUID: currentUserId,
@@ -234,7 +234,7 @@ extension FamilyDataStore {
             return switch operation.lastErrorCode {
             case .stale:
                 ("store.todo.error.stale", "The Todo was not saved because the family data changed.")
-            case .invalidRequest, .schema:
+            case .invalidRequest, .schema, .scheduleInPast:
                 ("store.todo.error.invalid_request", "The Todo could not be saved.")
             case .permissionDenied:
                 ("store.todo.error.permission_denied", "The Todo was not saved because permission was denied.")
@@ -249,6 +249,13 @@ extension FamilyDataStore {
     }
 
     nonisolated static func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
+        // SR-083 (Q-09): the same words as the live refusal, so a late-drained shift reads as past, not stale.
+        // A create was never moved, so it says it was not added (N-4).
+        if operation.lastErrorCode == .scheduleInPast {
+            return operation.type == .customTodoCreate
+                ? ErrorText.customTodoCreateScheduleInPast
+                : ErrorText.lifecycleScheduleInPast
+        }
         let entry = terminalOperationKey(for: operation)
         return AppStrings.family(entry.key, defaultValue: entry.defaultValue)
     }
@@ -271,10 +278,11 @@ extension FamilyDataStore {
             }
             .compactMap { operation in
                 guard let payload = operation.guideCreatePayload else { return nil }
+                // SR-029: the send leaves out items that ended before it, so they are not shown.
                 return GuideOperationProjection(
                     operationID: operation.id,
                     subscriptionID: payload.subscriptionId,
-                    todos: payload.todos
+                    todos: GuideCreationItems.unended(payload.todoCreates, today: now.isoDateString).map(\.todo)
                 )
             }
     }

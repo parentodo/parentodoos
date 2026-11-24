@@ -9,6 +9,7 @@
 #   record-proof.sh reap
 set -euo pipefail
 
+source "$(cd "$(dirname "$0")" && pwd)/../build/lib/m4-simulator.sh"
 ROOT="${PARENTODO_RECORD_ROOT:-/tmp/parentodo-record}"
 mkdir -p "$ROOT"
 
@@ -43,6 +44,8 @@ cmd_start() {
   done
   [ -n "$slot" ] || die "start needs --slot"
   [ -n "$label" ] || die "start needs --label"
+  # On the M4 only the iPhone Duo is recorded, named or not; elsewhere --udid, else the first booted simulator.
+  udid="$(m4_simulator record-proof "$udid" "pass --udid {udid} (the iPhone Duo), or leave --udid out so the Duo is picked")" || exit 2
   udid="${udid:-$(default_udid)}"
 
   local lock dir pid

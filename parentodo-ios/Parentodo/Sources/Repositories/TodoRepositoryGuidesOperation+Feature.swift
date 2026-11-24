@@ -10,7 +10,10 @@ private struct GuideOperationTransactionContext {
 }
 
 extension TodoRepository {
-    /// `today` is the civil day GuideCreatePlan filters ended items with (GR-03).
+    /// SR-029 (Q-11): `today` is the device today at send time. GuideCreatePlan alone drops the
+    /// items that ended before it (GR-03); when none is left the operation is acknowledged with
+    /// no write, as `FamilyDataStore.createFromGuide` adds nothing for such a Guide. The block
+    /// returns true only then, so the caller can leave the S-6 notice once the transaction commits.
     nonisolated static func makeGuideOperationTransactionBlock(
         operationRef: DocumentReference,
         familyRef: DocumentReference,
@@ -18,7 +21,7 @@ extension TodoRepository {
     ) -> (Transaction, NSErrorPointer) -> sending Any? {
         { [operationRef, familyRef] transaction, errorPointer in
             do {
-                try applyGuideOperationTransaction(
+                return try applyGuideOperationTransaction(
                     transaction: transaction,
                     operationRef: operationRef,
                     familyRef: familyRef,
@@ -26,8 +29,8 @@ extension TodoRepository {
                 )
             } catch {
                 errorPointer?.pointee = error as NSError
+                return nil
             }
-            return nil
         }
     }
 
@@ -36,13 +39,13 @@ extension TodoRepository {
         operationRef: DocumentReference,
         familyRef: DocumentReference,
         today: String
-    ) throws {
+    ) throws -> Bool {
         guard let context = try guideOperationTransactionContext(
             transaction: transaction,
             operationRef: operationRef,
             familyRef: familyRef
         ) else {
-            return
+            return false
         }
         let subscription = try transaction.getDocument(context.subscriptionRef)
         let existingTodoIds = Set(try context.todoRefs.map { try transaction.getDocument($0) }
@@ -54,6 +57,11 @@ extension TodoRepository {
             payload: context.payload,
             today: today
         )
+        // GR-05 is decided before GR-03, so a refusal wins over all-ended.
+        if case .allEnded = decision {
+            acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
+            return true
+        }
         let todoIds = try applyGuideCreateDecision(decision, transaction: transaction, context: context)
         // A restored subscription keeps the version an upgrade gave it, and the
         // rules require every backfilled Todo to carry that same version.
@@ -66,6 +74,17 @@ extension TodoRepository {
             guideVersion: guideVersion
         )
         acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
+        return false
+    }
+
+    /// S-6: every item ended before this late send, so nothing was added; Home tells the user.
+    func recordGuideEndedNotice(for operation: TodoMutationOperation, familyId: String) {
+        guard let payload = operation.guideCreatePayload else { return }
+        guideEndedNotices.record(GuideEndedNotice(
+            familyId: familyId,
+            guideId: payload.guideId,
+            guideTitle: GuideLoader.load(id: payload.guideId)?.displayTitle ?? payload.guideId
+        ))
     }
 
     /// Writes the subscription side of the decision and returns the Todo ids to write.

@@ -255,23 +255,22 @@ extension TodoRepository {
     ) async throws {
         let familyRef = db.collection("family").document(familyId)
         let operationRef = familyRef.collection("operations").document(operation.id)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        let today = operationDrainDate().isoDateString
+        let addedNothing: Bool = try await withCheckedThrowingContinuation { continuation in
             db.runTransaction(
-                // The drain-time today (SR-029) arrives with fix/decided-uncovered; until then no item is filtered.
                 Self.makeGuideOperationTransactionBlock(
-                    operationRef: operationRef,
-                    familyRef: familyRef,
-                    today: GuideCreatePlan.earliestCivilDate
+                    operationRef: operationRef, familyRef: familyRef, today: today
                 ),
-                completion: { _, error in
+                completion: { result, error in
                     if let error {
                         continuation.resume(throwing: error)
                     } else {
-                        continuation.resume(returning: ())
+                        continuation.resume(returning: result as? Bool == true)
                     }
                 }
             )
         }
+        if addedNothing { recordGuideEndedNotice(for: operation, familyId: familyId) }
     }
 
     private func drainServerOperation(

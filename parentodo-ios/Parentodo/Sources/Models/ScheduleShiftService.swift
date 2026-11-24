@@ -65,6 +65,7 @@ enum ScheduleShiftService {
         case invalidDatePayload(field: String, value: String)
         case invalidWindowOrder(todoId: String, windowStart: String, windowEnd: String)
         case missingSubscriptionScope(todoId: String)
+        case targetNotPending(todoId: String)
 
         var errorDescription: String? {
             switch self {
@@ -78,6 +79,8 @@ enum ScheduleShiftService {
                 return ErrorText.startAfterEnd
             case .missingSubscriptionScope:
                 return ErrorText.shiftMissingSubscriptionScope
+            case .targetNotPending:
+                return ErrorText.shiftTargetNotPending
             }
         }
     }
@@ -91,7 +94,8 @@ enum ScheduleShiftService {
     ///   - offset: 이동할 DateComponents (양수=미래, 음수=과거)
     /// - Returns: 변경된 todo 배열 (대상 + 후속 open todo들)
     /// - Note: guideId로 같은 세트 필터링 (마스터 문서의 setId = 코드의 guideId).
-    ///   active todo만 이동 대상.
+    ///   active todo만 이동 대상. 서버 `commitChainShift`와 같이 pending이 아닌 대상은
+    ///   거부하고, Custom Todo 대상은 그 하나만 pinned로 옮긴다.
     static func shiftWithChain(
         target: Todo,
         allTodos: [Todo],
@@ -100,7 +104,13 @@ enum ScheduleShiftService {
         today: String = Date().isoDateString
     ) throws -> [Todo] {
         let validatedOffset = try ScheduleValidatedShiftOffset(offset)
-        guard let guideId = target.guideId else { return [] }
+        guard target.status == .pending else {
+            throw ShiftValidationError.targetNotPending(todoId: target.id)
+        }
+        guard let guideId = target.guideId else {
+            try validateWindowOrder(target)
+            return [try pinnedMove(target, by: validatedOffset)]
+        }
         guard let scopeSubscriptionId = target.subscriptionId else {
             throw ShiftValidationError.missingSubscriptionScope(todoId: target.id)
         }
@@ -190,12 +200,7 @@ enum ScheduleShiftService {
         var shifted = target
         switch intent {
         case .pinned:
-            shifted.windowStart = try validatedOffset.applying(to: target.windowStart, field: "windowStart")
-            shifted.windowEnd = try validatedOffset.applying(
-                toWindowEnd: target.windowEnd,
-                shiftedStart: shifted.windowStart
-            )
-            shifted.shiftIntent = try pinnedIntent(for: shifted)
+            shifted = try pinnedMove(target, by: validatedOffset)
         case .relative:
             let resolvedIntent = try shiftSoloIntent(
                 for: target,
@@ -308,6 +313,17 @@ enum ScheduleShiftService {
         }
     }
 
+}
+
+extension ScheduleShiftService {
+    private static func pinnedMove(_ target: Todo, by offset: ScheduleValidatedShiftOffset) throws -> Todo {
+        var shifted = target
+        shifted.windowStart = try offset.applying(to: target.windowStart, field: "windowStart")
+        shifted.windowEnd = try offset.applying(toWindowEnd: target.windowEnd, shiftedStart: shifted.windowStart)
+        shifted.shiftIntent = try pinnedIntent(for: shifted)
+        return shifted
+    }
+
     private static func pinnedIntent(for todo: Todo) throws -> ShiftIntent {
         guard CivilDatePolicy.isCanonical(todo.windowStart),
               CivilDatePolicy.isCanonical(todo.windowEnd) else {
@@ -320,9 +336,6 @@ enum ScheduleShiftService {
         return .pinned(start: todo.windowStart, end: todo.windowEnd, precision: todo.precision)
     }
 
-}
-
-extension ScheduleShiftService {
     static func validateShiftOffset(_ offset: DateComponents) throws {
         let unsupportedFields = offset.unsupportedTodoSchedulingFields
         if !unsupportedFields.isEmpty {

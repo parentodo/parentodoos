@@ -79,13 +79,14 @@ extension TodoRepository {
         }
     }
 
-    nonisolated private static func operationErrorCode(for error: Error) -> TodoMutationErrorCode {
+    nonisolated static func operationErrorCode(for error: Error) -> TodoMutationErrorCode {
         guard let lifecycleError = error as? TodoLifecycleAPIError else { return .network }
         switch lifecycleError {
         case .unauthenticated: return .unauthenticated
         case .invalidRequest, .activityTooLarge: return .invalidRequest
         case .network: return .network
         case .stale: return .stale
+        case .scheduleInPast: return .scheduleInPast
         case .schema: return .schema
         case .permissionDenied: return .permissionDenied
         case .notFound: return .notFound

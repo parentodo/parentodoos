@@ -34,6 +34,8 @@ struct TodoMutationProjectionPolicyTests {
     @Test("the signed-in actor's fresh operation still projects")
     @MainActor func currentActorFreshOperationStillProjects() {
         let guideStore = makeStore(actorUID: "user-1")
+        // The fixture Guide window is 2026-06-01 to 2026-06-07; pin the day inside it.
+        guideStore.clock = { Date(timeIntervalSince1970: 1780488000) }
         #expect(
             guideStore.mergedTodos(
                 authoritativeTodos: [],

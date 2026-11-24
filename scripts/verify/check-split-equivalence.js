@@ -9,12 +9,19 @@
 // plus JS titles (test/it) in scripts/**/*.test.js and functions/test/**/*.js.
 // Names are keyed globally, so moving a test between files is fine.
 // Run it from inside the repo: the repo is the git toplevel of the working directory.
+//
+// A deliberate rename goes through scripts/verify/split-equivalence-renames.json (read from the head ref): a JSON
+// array of {file, from, to, reason, commit}. A dropped name is accepted only when an entry names it exactly (no
+// wildcard) in the file it was dropped from and "to" exists in the head in that same file. An entry whose "from"
+// still exists in the head, or whose "to" is missing there, fails the check.
 
 const { spawnSync } = require("node:child_process");
 
 const SWIFT_ROOTS = ["parentodo-ios/ParentodoTests", "parentodo-ios/ParentodoUITests"];
 const TEST_ROOT = SWIFT_ROOTS[0];
 const JS_ROOTS = ["scripts", "functions/test"];
+const RENAMES_FILE = "scripts/verify/split-equivalence-renames.json";
+const RENAME_FIELDS = ["file", "from", "to", "reason", "commit"];
 
 function repoRoot() {
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
@@ -275,12 +282,45 @@ function suiteStructs(files) {
   return structs;
 }
 
-function compare(baseFiles, headFiles) {
+function parseRenames(text) {
+  if (text === null) return { entries: [], errors: [] };
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (error) {
+    return { entries: [], errors: [`${RENAMES_FILE} is not valid JSON: ${error.message}`] };
+  }
+  if (!Array.isArray(data)) return { entries: [], errors: [`${RENAMES_FILE} must be a JSON array`] };
+  const entries = [];
+  const errors = [];
+  data.forEach((item, index) => {
+    const bad = RENAME_FIELDS.filter((field) => !item || typeof item[field] !== "string" || item[field].trim() === "");
+    if (bad.length) errors.push(`rename entry #${index + 1} needs a non-empty string for: ${bad.join(", ")}`);
+    else entries.push(item);
+  });
+  return { entries, errors };
+}
+
+function renameProblems(entries, headNames) {
+  const errors = [];
+  for (const entry of entries) {
+    const label = `rename entry '${entry.from}' -> '${entry.to}' (${entry.file})`;
+    if (headNames.has(entry.from)) errors.push(`${label}: "from" still exists in head, remove the stale entry`);
+    if (!(headNames.get(entry.to) || []).includes(entry.file)) errors.push(`${label}: "to" '${entry.to}' is missing in ${entry.file} in head`);
+  }
+  return errors;
+}
+
+function compare(baseFiles, headFiles, renames = []) {
   const baseNames = testNames(baseFiles);
   const headNames = testNames(headFiles);
+  const renameErrors = renameProblems(renames, headNames);
+  const valid = renames.filter((entry) => (headNames.get(entry.to) || []).includes(entry.file) && !headNames.has(entry.from));
   const missing = [];
   for (const [name, files] of baseNames) {
-    if (!headNames.has(name)) missing.push({ name, file: files[0] });
+    if (headNames.has(name)) continue;
+    if (valid.some((entry) => entry.from === name && files.includes(entry.file))) continue;
+    missing.push({ name, file: files[0] });
   }
   const duplicates = [];
   for (const [name, files] of suiteStructs(headFiles)) {
@@ -290,6 +330,7 @@ function compare(baseFiles, headFiles) {
   return {
     missing: missing.sort((a, b) => a.name.localeCompare(b.name)),
     duplicates: duplicates.sort((a, b) => a.name.localeCompare(b.name)),
+    renameErrors,
     baseCount: baseNames.size,
     headCount: headNames.size,
   };
@@ -317,8 +358,13 @@ function main(argv) {
     return 2;
   }
 
-  const { missing, duplicates, baseCount, headCount } = compare(baseFiles, headFiles);
+  const parsed = parseRenames(git(["show", `${head}:${RENAMES_FILE}`]));
+  const { missing, duplicates, renameErrors, baseCount, headCount } = compare(baseFiles, headFiles, parsed.entries);
   let failed = false;
+  for (const message of [...parsed.errors, ...renameErrors]) {
+    console.log(`[split-equivalence] ERROR ${message}`);
+    failed = true;
+  }
   for (const { name, file } of missing) {
     console.log(`[split-equivalence] ERROR test '${name}' exists in ${base} (${file}) but is gone in ${head}`);
     failed = true;
@@ -328,7 +374,7 @@ function main(argv) {
     failed = true;
   }
   if (failed) {
-    console.log(`[split-equivalence] ${missing.length} dropped test(s), ${duplicates.length} duplicated suite struct(s) between ${base} and ${head}`);
+    console.log(`[split-equivalence] ${missing.length} dropped test(s), ${duplicates.length} duplicated suite struct(s), ${parsed.errors.length + renameErrors.length} bad rename entr(ies) between ${base} and ${head}`);
     return 1;
   }
   console.log(`[split-equivalence] ${headCount} test names in ${head} cover every name in ${base} (${baseCount}); no duplicated suite structs`);
@@ -339,4 +385,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { testNames, suiteStructs, compare, filesAt };
+module.exports = { parseRenames, testNames, suiteStructs, compare, filesAt };

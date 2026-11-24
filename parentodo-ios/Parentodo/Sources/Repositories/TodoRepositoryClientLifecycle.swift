@@ -106,7 +106,10 @@ extension TodoRepository {
                 let fields = try clientLifecycleFields(
                     request: request,
                     todoData: todoData,
-                    now: now
+                    now: now,
+                    restoreAnchors: request.target == .restore
+                        ? try restoreAnchorDocuments(transaction, todoRef: todoRef, todoData: todoData)
+                        : nil
                 )
                 transaction.updateData(fields, forDocument: todoRef)
             } catch {
@@ -116,19 +119,35 @@ extension TodoRepository {
         }
     }
 
+    /// SR-095: a restore reads the anchor owner and subscription in the same transaction, as the server does.
+    nonisolated private static func restoreAnchorDocuments(
+        _ transaction: Transaction,
+        todoRef: DocumentReference,
+        todoData: [String: Any]
+    ) throws -> TodoRestoreAnchorDocuments? {
+        guard let ids = TodoRestoreWindow.anchorDocumentIds(todoId: todoRef.documentID, todoData: todoData),
+              let familyRef = todoRef.parent.parent else { return nil }
+        let member = try transaction.getDocument(familyRef.collection("members").document(ids.memberId)).data()
+        let subscription = try ids.subscriptionId.flatMap {
+            try transaction.getDocument(familyRef.collection("guideSubscriptions").document($0)).data()
+        }
+        return TodoRestoreAnchorDocuments(member: member, subscription: subscription)
+    }
+
     /// The behaviour oracle is `archiveTodo`, `restoreTodo` and `transitionTodoStatus` in
     /// `functions/src/todo-lifecycle.js`; this builder mirrors their field sets exactly.
     nonisolated static func clientLifecycleFields(
         request: TodoClientLifecycleRequest,
         todoData: [String: Any],
         now: Date,
-        archiveRetention: TimeInterval = 30 * 24 * 60 * 60
+        archiveRetention: TimeInterval = 30 * 24 * 60 * 60,
+        restoreAnchors: TodoRestoreAnchorDocuments? = nil
     ) throws -> [String: Any] {
         switch request.target {
         case .archive:
             return try archiveFields(request: request, todoData: todoData, now: now, retention: archiveRetention)
         case .restore:
-            return try restoreFields(request: request, todoData: todoData)
+            return try restoreFields(request: request, todoData: todoData, anchors: restoreAnchors)
         case .transition(let targetStatus):
             return try transitionFields(request: request, todoData: todoData, targetStatus: targetStatus)
         }
@@ -174,7 +193,8 @@ extension TodoRepository {
 
     nonisolated private static func restoreFields(
         request: TodoClientLifecycleRequest,
-        todoData: [String: Any]
+        todoData: [String: Any],
+        anchors: TodoRestoreAnchorDocuments?
     ) throws -> [String: Any] {
         guard todoData["status"] as? String == TodoStatus.archived.rawValue,
               let previousRaw = todoData["previous_status"] as? String,
@@ -189,7 +209,8 @@ extension TodoRepository {
                 provenance?["completed_by"] ?? NSNull()
             )
             : (NSNull(), NSNull())
-        return [
+        let windowFields = TodoRestoreWindow.fields(todoId: request.todoId, todoData: todoData, anchors: anchors)
+        return windowFields.merging([
             "status": previousStatus.rawValue,
             "previous_status": NSNull(),
             "pending_purge_at": NSNull(),
@@ -198,7 +219,7 @@ extension TodoRepository {
             "completion_provenance": NSNull(),
             "updated_at": FieldValue.serverTimestamp(),
             "updated_by": request.actorMemberId
-        ]
+        ]) { _, lifecycle in lifecycle }
     }
 
     nonisolated private static func transitionFields(
