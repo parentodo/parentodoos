@@ -104,6 +104,18 @@ async function stopGroup(pgid, graceMs) {
   for (let i = 0; i < 200 && groupAlive(pgid); i++) await sleep(50);
 }
 
+// A row's process group outlives the runner, so each row gets a watcher in a group of its own that holds a pipe from
+// the runner. EOF on the pipe means the runner died (SIGKILL, a kill of its group, a crash): the watcher stops the row
+// group as stopGroup does. A line on the pipe means the row ended, and the watcher exits.
+const WATCHER = 'read -r _ && exit 0; kill -TERM -- "-$1" 2>/dev/null || exit 0; end=$((SECONDS + $2)); ' +
+  'while kill -0 -- "-$1" 2>/dev/null && [ "$SECONDS" -lt "$end" ]; do /bin/sleep 0.1; done; kill -KILL -- "-$1" 2>/dev/null; exit 0';
+function watchRow(pgid, graceMs) {
+  const watcher = spawn("bash", ["-c", WATCHER, "row-watcher", String(pgid), String(Math.ceil(graceMs / 1000))], { detached: true, stdio: ["pipe", "ignore", "ignore"] });
+  watcher.stdin.on("error", () => {});
+  watcher.unref();
+  return () => watcher.stdin.end("\n");
+}
+
 const secs = (row) => (row.ended && row.started ? ((row.ended - row.started) / 1000).toFixed(1) + "s" : "-");
 
 // rows: command strings. Resolves { ok, rows } once every started row's process group has exited.
@@ -150,9 +162,11 @@ function runRows({ rows, cwd, logDir, jobs = rows.length, cache = null, say = co
         const fd = fs.openSync(row.log, "w");
         const child = spawn("bash", ["-c", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd] });
         fs.closeSync(fd);
+        const dismissWatcher = watchRow(child.pid, graceMs);
         Object.assign(row, { state: "running", pid: child.pid, started: Date.now() });
         say("[gate] start   " + tag(row));
         child.on("exit", (code, signal) => {
+          dismissWatcher();
           row.ended = Date.now();
           row.exit = code === null ? signal : code;
           if (row.stopping) row.state = "stopped";
