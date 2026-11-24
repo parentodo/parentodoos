@@ -17,8 +17,14 @@ import Testing
 /// each "rule action signature" with its edge count and the sha256 prefix of its edge numbers. A fix, or a difference
 /// of another kind, changes a pin and fails the shard. After a fix (or a change of shardCounts), rerun and copy the
 /// "ANCHOR-GRAPH-SWIFT pin" lines of the log into that file (scripts/verify has no generator; the format is one
-/// "<shard>\t<entries>" line per shard).
-@Suite("Formal anchor graph replay through the real Swift code", .serialized)
+/// "<shard>\t<entries>" line per shard). G36 owns an ok>past_window flip only when t2's end decides it: the same
+/// shift run without the floor must differ from the model in t2.end alone, with that end before today. Else the flip
+/// gets the extra signature "G36.floor", which no rule owns, so a past-floor defect fails even after a re-pin. A
+/// past_window>ok flip is owned only when the code moved t2 and every Todo it moved ends on or after today.
+///
+/// Loading a graph takes up to about 55 s on an Intel gate Mac (recalc), and a shard that follows a test-process
+/// restart loads it again, so each test gets 5 minutes instead of the test plan's 60 s default.
+@Suite("Formal anchor graph replay through the real Swift code", .serialized, .timeLimit(.minutes(5)))
 @MainActor
 struct FormalAnchorGraphReplayTests {
     struct Rule {
@@ -168,8 +174,7 @@ struct FormalAnchorGraphReplayTests {
         #expect(graph.states.count == graph.header.counts.states)
         #expect(graph.edges.count == graph.header.counts.edges)
         var members: [String: [Int]] = [:]
-        // Many edges share a source state (recalc: about 3.5M edges from 210k sources); parse each once, so the
-        // largest graph stays inside the test plan's one-minute allowance on a loaded Mac.
+        // Many edges share a source state (recalc: about 3.5M edges from 210k sources); parse each once.
         var parsed: [Int32: AnchorState] = [:]
         for group in 0..<loaded.plan.groupCount {
             for index in loaded.plan.edges(group) {
@@ -220,6 +225,7 @@ struct FormalAnchorGraphReplayTests {
             let step = graph.steps[Int(lead.step)]
             let state = try AnchorState(graph.states[Int(lead.source)])
             let result: FormalAnchorGraphDriver.Result
+            var withoutFloor: FormalAnchorGraphDriver.Result?
             do {
                 result = try await driver.run(step, from: state)
             } catch {
@@ -231,9 +237,24 @@ struct FormalAnchorGraphReplayTests {
                 compared += 1
                 let model = graph.outcomes[Int(edge.outcome)]
                 let source = edge.source == lead.source ? state : try AnchorState(graph.states[Int(edge.source)])
-                let found = Self.differences(step, result, model: model,
-                                             expected: try AnchorState(graph.states[Int(edge.destination)]))
+                let expected = try AnchorState(graph.states[Int(edge.destination)])
+                var found = Self.differences(step, result, model: model, expected: expected)
                 let rule = Self.knownDifferences.first { $0.matches(step, source) }
+                if rule?.id == "G36", found == ["outcome:ok>past_window"] {
+                    if withoutFloor == nil { withoutFloor = try await driver.shiftWithoutFloor(step, from: state) }
+                    let moved = withoutFloor!
+                    let decidedByT2 = Self.differences(step, moved, model: "ok", expected: expected) == ["t2.end"]
+                        && (moved.todos[1]?.end ?? .max) < source.today
+                    if !decidedByT2 { found.append("G36.floor") }
+                }
+                if rule?.id == "G36", found == ["outcome:past_window>ok"] {
+                    let moved = result.todos.indices.filter { index in
+                        guard let got = result.todos[index] else { return false }
+                        return got.start != source.todos[index]?.start || got.end != source.todos[index]?.end
+                    }
+                    let decidedByT2 = moved.contains(1) && moved.allSatisfy { result.todos[$0]!.end >= source.today }
+                    if !decidedByT2 { found.append("G36.floor") }
+                }
                 let label = rule.map { "\($0.id) " } ?? ""
                 for signature in found { census["\(label)\(step.action) \(signature)", default: []].append(index) }
                 let problem: String?
