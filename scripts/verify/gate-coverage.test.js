@@ -39,6 +39,7 @@ function localBuild(rows) {
   return { preflight: !/--skip-preflight\b/.test(row), phases: new Set(list ? list[1].split(",") : ["rules", "functions", "unit", "integration", "ui", "app"]) };
 }
 const EMULATOR_PHASES = ["unit", "integration", "ui"];
+const replayTable = (repo) => repo.read("scripts/build/replay-suites.txt") !== null;
 
 // phases: each entry must be selected (an array: any one of them). line: the invocation, matched on the file without
 // comment lines; after: a marker the invocation must follow.
@@ -53,14 +54,13 @@ const CHECKS = [
   { name: "functions npm test runs the unit tests", phases: ["functions"], file: "functions/package.json", line: /"test": "node tools\/unit-tests\.js"/ },
   { name: "formal-scheduler check.sh", phases: [EMULATOR_PHASES], file: LOCAL_BUILD, line: /if ! "\$FORMAL_CHECK_SCRIPT"/, after: /FORMAL_CHECK_SCRIPT="\$REPO_DIR\/\.agents\/skills\/formal-scheduler\/check\.sh"/, executable: ".agents/skills/formal-scheduler/check.sh" },
   { name: "unit pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "unit"/ },
-  {
-    name: "replay pass",
-    phases: ["unit"],
-    file: LOCAL_BUILD,
-    line: /run_test_pass "replay"/,
-    // Required once the unit pass hands the replay suites in scripts/build/replay-suites.txt to a pass of their own.
-    when: (repo) => repo.read("scripts/build/replay-suites.txt") !== null,
-  },
+  // Required once the unit pass hands the suites in scripts/build/replay-suites.txt to runs of their own: one
+  // run_test_pass per row, started by replay_prepare (leased simulators) and replay_finish (the run's own simulator,
+  // and the wait for the others). A row with a recorded pass is not run, so the check that its inputs are complete
+  // must run first.
+  { name: "replay input check", phases: ["unit"], file: LOCAL_BUILD, line: /replay-inputs\.js" check "\$REPO_DIR"/, when: replayTable },
+  { name: "replay pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "replay-\$\{REPLAY_RUN_NAMES\[\$i\]\}"/, when: replayTable },
+  { name: "replay pass on the run's own simulator", phases: ["unit"], file: LOCAL_BUILD, line: /^\s*replay_finish\s*$/, when: replayTable },
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
   { name: "Siri artifact check", phases: ["app"], file: LOCAL_BUILD, line: /validate-siri-artifact\.js" "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
@@ -161,7 +161,7 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const without = (phase) => GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, (m) => m.split(/[\s,]/).filter((p) => p !== phase).join(",").replace("--phase,", "--phase ")) : r));
   assert.deepEqual(missingChecks(without("rules"), disk), ["rules suite"]);
   assert.deepEqual(missingChecks(without("functions"), disk), ["functions npm test phase", "functions npm test runs the unit tests"]);
-  const unitChecks = disk.read("scripts/build/replay-suites.txt") === null ? ["unit pass"] : ["unit pass", "replay pass"];
+  const unitChecks = ["unit pass", ...CHECKS.filter((c) => c.when === replayTable && replayTable(disk)).map((c) => c.name)];
   assert.deepEqual(missingChecks(without("unit"), disk), [...unitChecks, "coverage gate"]);
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));
   assert.deepEqual(missingChecks(noEmulatorPhase, disk), ["formal-scheduler check.sh", ...unitChecks, "integration pass", "coverage gate"]);
