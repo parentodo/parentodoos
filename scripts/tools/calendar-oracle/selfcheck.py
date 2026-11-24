@@ -608,8 +608,10 @@ def main():
             failures += 1
             print("FAIL [%s] %s -> %r" % (rule_id, desc, res))
     print("examples: %d, passed: %d, failed: %d" % (len(EXAMPLES), len(EXAMPLES) - failures, failures))
-    import test_tz_guard   # the generator's --check tz guard (not a rule example; run here so it is not left out)
-    return 0 if failures == 0 and test_tz_guard.main() == 0 else 1
+    import test_tz_guard   # the generator's --check tz guard and comparison (not rule examples; run here so they are not left out)
+    import test_check
+    guards = [test_tz_guard.main(), test_check.main()]
+    return 0 if failures == 0 and guards == [0, 0] else 1
 
 
 if __name__ == "__main__":
