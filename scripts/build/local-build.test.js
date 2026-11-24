@@ -182,7 +182,7 @@ done
 if [ "$mode" = test ] || [ "$mode" = test-without-building ]; then
   printf 'Executed %s tests, with 0 failures\\n' "\${XCODEBUILD_STUB_EXECUTED:-3}"
   case "\${SKIP_XCRESULT_LABEL:-}" in
-    unit) if [[ "$result_bundle" == *Parentodo-unit-pass.xcresult ]]; then exit 0; fi ;;
+    unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
     integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
   esac
   mkdir -p "$result_bundle"
@@ -233,12 +233,6 @@ if [ "\${1:-} \${2:-} \${3:-}" = "simctl list devices" ]; then
     "\${SIM_RUNTIME_STUB:-iOS 26.1}" "\${SIM_MODEL_STUB:-iPhone Duo}"
   exit 0
 fi
-if [ "\${1:-} \${2:-}" = "xcresulttool merge" ]; then
-  while [ "$#" -gt 0 ]; do
-    if [ "$1" = --output-path ]; then mkdir -p "$2"; shift 2; else shift; fi
-  done
-  exit 0
-fi
 if [ "\${1:-}" = xctrace ]; then
   echo 'iPhone (3) (27.3) (00008140-001E6C6C1AEB001C)'
 fi
@@ -246,6 +240,13 @@ if [ "\${1:-}" = xccov ]; then
   case "\${FAKE_COVERAGE_MODE:-passed}" in
     below) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":79,"executableLines":100}]}]}' ;;
     nonfinite) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":NaN,"executableLines":100}]}]}' ;;
+    split|split-unmatched)
+      # The unit and replay passes each cover a different one of the file's two functions; integration covers neither.
+      a=0; b=0; total_a=50
+      case "\${5:-}" in *Parentodo-unit.xcresult) a=40 ;; *Parentodo-replay.xcresult) b=40 ;; esac
+      # split-unmatched: the functions no longer add up to the file, so the gate falls back to per-file MAX.
+      [ "$FAKE_COVERAGE_MODE" = split ] || total_a=49
+      printf '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":%s,"executableLines":100,"functions":[{"name":"a()","lineNumber":1,"coveredLines":%s,"executableLines":%s},{"name":"b()","lineNumber":9,"coveredLines":%s,"executableLines":50}]}]}]}\\n' "$((a + b))" "$a" "$total_a" "$b" ;;
     *) printf '%s\\n' '{"targets":[{"name":"Parentodo.app","files":[{"path":"/Sources/File.swift","coveredLines":85,"executableLines":100}]}]}' ;;
   esac
 fi
@@ -396,7 +397,7 @@ test("local-build selects the iPhone 18 Pro and targets only that UDID", async (
   const id = "00000000-0000-0000-0000-000000000001";
   const calls = xcodebuildCalls(fixture);
   assert.equal(calls.length, 6, calls.join("\n"));
-  for (const [pass, bundle] of [["unit", "unit-pass"], ["replay", "replay"], ["integration", "integration"], ["ui", "ui"]]) {
+  for (const [pass, bundle] of [["unit", "unit"], ["replay", "replay"], ["integration", "integration"], ["ui", "ui"]]) {
     assert.match(fs.readFileSync(passLog(fixture, pass), "utf8"), new RegExp(`test-pass:.*Parentodo-${bundle}\\.xcresult`));
   }
   assert.match(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
@@ -829,7 +830,7 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { VIEWER_STUB_RC: "2" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.deepEqual(xcresultPasses(fixture), ["unit-pass", "integration", "replay"]);
+  assert.deepEqual(xcresultPasses(fixture), ["unit", "integration", "replay"]);
   assert.match(result.stdout, /Coverage check passed/);
   assert.doesNotMatch(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
@@ -1001,7 +1002,7 @@ async function runUnitPassFeltOff(fixture, environment = {}, extraArgs = []) {
 async function runUnitPassWith(fixture, environment, extraArgs) {
   fs.rmSync(fixture.xcodebuildLog, { force: true });
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit", ...extraArgs], environment });
-  const unitCalls = xcodebuildCalls(fixture).filter((call) => call.includes("Parentodo-unit-pass.xcresult"));
+  const unitCalls = xcodebuildCalls(fixture).filter((call) => call.includes("Parentodo-unit.xcresult"));
   const unit = unitCalls.length === 1 ? unitCalls[0].split(" ") : null;
   return {
     result,
@@ -1314,7 +1315,7 @@ test("a unit pass with no stamp passes the same xcodebuild arguments as a checko
   const before = await runLocalBuild(plain, { args: ["--skip-preflight", "--phase", "unit"] });
   assert.equal(before.status, 0, before.stdout + before.stderr);
   assert.doesNotMatch(before.stdout, /render suites/, "a checkout without git printed a render decision");
-  const plainUnit = xcodebuildCalls(plain).find((call) => call.includes("Parentodo-unit-pass.xcresult"));
+  const plainUnit = xcodebuildCalls(plain).find((call) => call.includes("Parentodo-unit.xcresult"));
 
   const fixture = renderFixture(t);
   const first = await runUnitPass(fixture);
@@ -1390,7 +1391,7 @@ test("with PARENTODO_BUILD_LOG unset the logs live in this run's DerivedData, on
   const logs = path.join(fs.realpathSync(path.join(fixture.iosDir, ".derivedData")), "logs");
   assert.match(result.stdout, new RegExp(`Logs: ${logs}/local-build\\.log`));
   assert.match(fs.readFileSync(path.join(logs, "local-build.log"), "utf8"), /build-for-testing/);
-  for (const [pass, bundle] of [["unit", "unit-pass"], ["replay", "replay"], ["integration", "integration"]]) {
+  for (const [pass, bundle] of [["unit", "unit"], ["replay", "replay"], ["integration", "integration"]]) {
     const own = fs.readFileSync(path.join(logs, `local-build-${pass}.log`), "utf8");
     assert.match(own, new RegExp(`Parentodo-${bundle}\\.xcresult`), `${pass} log`);
     assert.equal((own.match(/test-pass:/g) ?? []).length, 1, `the ${pass} log holds another pass's output`);
@@ -1425,7 +1426,7 @@ test("the replay table drives the unit pass's skip flags and the replay pass's o
     "# comment line\nFormalStateGraphReplayTests\n\nSlowCensusTests  # trailing comment\n");
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  const unit = callFor(fixture, "unit-pass");
+  const unit = callFor(fixture, "unit");
   const replay = callFor(fixture, "replay");
   for (const suite of ["FormalStateGraphReplayTests", "SlowCensusTests"]) {
     assert.ok(unit.includes(`-skip-testing:ParentodoTests/${suite}`), unit);
@@ -1443,19 +1444,33 @@ test("the real replay table lists the state graph replay suite", async () => {
   assert.deepEqual(listed, ["FormalStateGraphReplayTests"]);
 });
 
-test("the coverage merge gets every unit-side bundle and the gate reads the merged one", async (t) => {
+test("the coverage gate reads every unit-side bundle and the integration bundle, with no merged bundle", async (t) => {
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const out = fs.realpathSync(path.join(fixture.iosDir, "build", "test_output"));
   const xcrun = fs.readFileSync(fixture.xcrunLog, "utf8").split("\n");
-  assert.ok(xcrun.includes(`xcresulttool merge --output-path ${out}/Parentodo-unit.xcresult ${out}/Parentodo-unit-pass.xcresult ${out}/Parentodo-replay.xcresult`),
-    xcrun.filter((line) => line.includes("merge")).join("\n"));
-  const coverageReads = xcrun.filter((line) => line.startsWith("xccov view"));
-  assert.deepEqual(coverageReads, [
-    `xccov view --report --json ${out}/Parentodo-unit.xcresult`,
+  assert.deepEqual(xcrun.filter((line) => line.includes("xcresulttool merge")), []);
+  assert.deepEqual(xcrun.filter((line) => line.startsWith("xccov view")).sort(), [
     `xccov view --report --json ${out}/Parentodo-integration.xcresult`,
+    `xccov view --report --json ${out}/Parentodo-replay.xcresult`,
+    `xccov view --report --json ${out}/Parentodo-unit.xcresult`,
   ]);
+});
+
+test("unit and replay coverage join per function, so a file whose functions the two passes split counts both", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { FAKE_COVERAGE_MODE: "split" } });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  // Per-file MAX would give 40 of 100; each function's best pass gives 40 + 40.
+  assert.match(result.stdout, /Coverage: 80\.0% /);
+});
+
+test("functions that do not add up to their file fall back to per-file MAX, which can only under-count", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit,integration"], environment: { FAKE_COVERAGE_MODE: "split-unmatched" } });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /FAILED: Coverage 40\.0% is below minimum/);
 });
 
 test("a free second simulator runs the replay pass beside the unit pass and its lease is released", async (t) => {
@@ -1468,7 +1483,7 @@ test("a free second simulator runs the replay pass beside the unit pass and its 
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, new RegExp(`Replay pass runs on a second simulator, ${SECOND_SIM} \\(build slot 7\\)`));
   assert.ok(callFor(fixture, "replay").includes(`id=${SECOND_SIM}`), callFor(fixture, "replay"));
-  assert.ok(callFor(fixture, "unit-pass").includes(`id=${PRIMARY_SIM}`));
+  assert.ok(callFor(fixture, "unit").includes(`id=${PRIMARY_SIM}`));
   assert.deepEqual(slotCalls(argvLog), [`acquire --simulator ${SECOND_SIM}`, "release --slot 7 --keep-derived-data"],
     "the run's own simulator was offered, or the lease was not released once");
 });
@@ -1487,7 +1502,7 @@ test("with no second simulator free the replay pass falls back to after the unit
     });
     assert.equal(result.status, 0, `${why}: ${result.stdout}${result.stderr}`);
     assert.match(result.stdout, /Replay pass fallback: no second simulator is free, so it runs after the unit pass on 0{8}-/, why);
-    assert.deepEqual(xcresultPasses(fixture), ["unit-pass", "integration", "replay"], why);
+    assert.deepEqual(xcresultPasses(fixture), ["unit", "integration", "replay"], why);
     assert.ok(callFor(fixture, "replay").includes(`id=${PRIMARY_SIM}`), why);
     const releases = slotCalls(argvLog).filter((call) => call.startsWith("release"));
     assert.deepEqual(releases, why === "sim-guard refused the boot" ? ["release --slot 7 --keep-derived-data"] : [], why);
