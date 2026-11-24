@@ -1692,3 +1692,60 @@ test("R1 (#101): a finalized upgrade leaves no stage of its own on a Todo it tar
   assert.equal(completed.window_start, "2027-01-12");
   assert.ok(completed.updated_at.toMillis() > completedAt.toMillis());
 });
+
+test("#104: a done Todo stamped by an earlier upgrade keeps that stamp after the next upgrade, at a guide_version no newer than the active generation", async () => {
+  const { familyRef, childId } = await fixture("guide-104");
+  const guideId = id("guide-104");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  const item = (itemId, title, day) => ({
+    id: itemId, title, sort_order: day, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day }, windowDuration: { day: 7 } },
+  });
+  const doneRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, "done-104"));
+  const pendingRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, "pending-104"));
+  const subscribedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true, unsubscribed_at: null, revision: 1, updated_at: subscribedAt,
+  });
+  for (const [ref, itemId, day] of [[doneRef, "done-104", 3300], [pendingRef, "pending-104", 3400]]) {
+    await ref.set({
+      guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: itemId,
+      subject_member_id: childId, subject_kind: "member",
+      anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+      schedule_rule: item(itemId, itemId, day).schedule_rule, shift_intent: { kind: "none" }, status: "pending",
+      title: `${itemId} v1`, window_start: "2027-01-01", window_end: "2027-01-07", precision: "week", guide_version: 1,
+      created_at: subscribedAt, updated_at: subscribedAt,
+    });
+  }
+  const guideAt = (version) => ({
+    hash: `v${version}`,
+    items: [item("done-104", `done-104 v${version}`, 3300), item("pending-104", `pending-104 v${version}`, 3400)],
+  });
+
+  const first = await applyCriticalGuideUpgrade(DATABASE_ID, guideId, guideAt(2), 2, NOW_BEFORE_2027_WINDOWS, { familyId: familyRef.id });
+  assert.equal(first.results?.[0]?.state, "completed", JSON.stringify(first));
+  const firstOperationId = first.results[0].operationId;
+  assert.equal((await read(doneRef)).generation_operation_id, firstOperationId);
+  const completedAt = timestamp();
+  await doneRef.update({ status: "done", completed_at: completedAt, completed_by: childId, updated_at: completedAt });
+
+  const second = await applyCriticalGuideUpgrade(DATABASE_ID, guideId, guideAt(3), 3, NOW_BEFORE_2027_WINDOWS, { familyId: familyRef.id });
+  assert.equal(second.results?.[0]?.state, "completed", JSON.stringify(second));
+  const active = (await read(subscriptionRef)).active_generation;
+  assert.equal(active.operation_id, second.results[0].operationId);
+  assert.equal(active.version, 3);
+  assert.notEqual(active.operation_id, firstOperationId);
+
+  const done = await read(doneRef);
+  assert.equal(done.status, "done");
+  assert.equal(done.title, "done-104 v2");
+  assert.equal(done.pending_generation, null);
+  assert.equal(done.generation_operation_id, firstOperationId);
+  assert.ok(done.guide_version <= active.version, `done guide_version ${done.guide_version} is newer than active ${active.version}`);
+  const pending = await read(pendingRef);
+  assert.equal(pending.generation_operation_id, active.operation_id);
+  assert.equal(pending.guide_version, active.version);
+});
