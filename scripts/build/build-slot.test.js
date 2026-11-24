@@ -1164,6 +1164,46 @@ test("a run's lease belongs to the run: its caller exits first, and the simulato
   assert.match(refused.stderr, new RegExp(`simulator ${UDID} is already leased by slot 1 \\(pid ${runPid}, repo .*, held for \\d+s\\)`));
 });
 
+// Review N0: local-build's replay lease came from a bare acquire, so it belonged to the build's shell alone; a SIGKILL of
+// that shell freed the simulator while the replay lane it had started still drove it.
+test("a lease held for a process outlives a SIGKILL of the leasing shell until that process ends", async (t) => {
+  const fixture = makeFixture(t);
+  const marker = path.join(fixture.root, "lane.pid");
+  const env = envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl });
+  const script = [
+    `eval "$(${shq(fixture.script)} acquire --simulator ${UDID})" || exit 9`,
+    "sleep 60 & lane=$!",
+    `${shq(fixture.script)} hold --slot "$BUILD_SLOT" --pid "$lane" || exit 8`,
+    `echo "$lane" > ${shq(marker)}`,
+    "wait",
+  ].join("\n");
+  const shell = spawn("bash", ["-c", script], { env, stdio: "ignore", detached: true });
+  fixture.adopt(shell.pid);
+  const exited = once(shell, "exit");
+  await until(() => fs.existsSync(marker) && fs.readFileSync(marker, "utf8").trim() !== "", "the shell to lease and hold for its lane");
+  const lane = Number(fs.readFileSync(marker, "utf8").trim());
+  process.kill(shell.pid, "SIGKILL");
+  await exited;
+  const refused = run(fixture, ["acquire", "--simulator", UDID], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(refused.status, 2, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, new RegExp(`simulator ${UDID} is already leased by slot 1 \\(pid \\d+, repo .*, command pid ${lane}, held for \\d+s\\)`));
+  process.kill(lane, "SIGKILL");
+  await until(() => { try { process.kill(lane, 0); return false; } catch { return true; } }, "the lane to exit");
+  const granted = run(fixture, ["acquire", "--simulator", UDID], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(granted.status, 0, granted.stderr);
+  assert.match(granted.stdout, new RegExp(`PARENTODO_SIMULATOR_ID=${UDID}`));
+});
+
+test("hold refuses a slot this shell does not lease and a pid that is not alive", (t) => {
+  const fixture = makeFixture(t);
+  const leased = spawnSync("bash", ["-c", `${shq(fixture.script)} acquire --simulator ${UDID} >/dev/null && ${shq(fixture.script)} hold --slot 1 --pid ${deadPid()}`], { encoding: "utf8", env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }) });
+  assert.equal(leased.status, 5, leased.stderr);
+  assert.match(leased.stderr, /pid \d+ is not alive; nothing recorded for slot 1/);
+  const other = spawnSync("bash", ["-c", `${shq(fixture.script)} hold --slot 1 --pid ${process.pid}; exit $?`], { encoding: "utf8", env: envFor(fixture) });
+  assert.equal(other.status, 5, other.stderr);
+  assert.match(other.stderr, /slot 1 is not leased to this shell; nothing recorded/);
+});
+
 // Review should-fix 5: waiters polled and whoever took the lock first won, so one could lose every round to later ones.
 test("waiters for one simulator take it in arrival order, even when a later one polls faster", async (t) => {
   const fixture = makeFixture(t);
