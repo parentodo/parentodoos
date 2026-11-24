@@ -5,7 +5,8 @@
 \* the denied-path tail await). Activation is split into loading and ready (H1), PRIO switches the replay-graph
 \* executor order (D2), the unseen ghost carries NoLostChange (D3), S7 always links its drop (D5), and the
 \* process relaunch with a persisted OS queue, the day change and the background refresh (H2) are modelled.
-\* FIX and REFRESH select today's code ({} and "none") or the lane's fixes (S6, S7, S8). SKILL.md has the map.
+\* FIX and REFRESH select the code's fixes: S6 (ctxInTail) has landed, S7 (dropInTail) and S8 (REFRESH = "gated") are
+\* the lane's next steps; FIX = {} is the code before S6. SKILL.md has the map.
 EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS NTodos,         \* number of Todos (1..3)
@@ -254,9 +255,10 @@ CommitNow(committed, req, clean) ==
     /\ lastCommitClean' = clean
     /\ tail' = Tail(tail)
 
-\* The serialized task starts once the previous link ended (RescheduleCoordinator+Reconciliation.swift:45-48): generation guard
-\* (:47), plan (:82-116), removals (:59). Code today plans from the context captured at Start (:43).
-\* S6 (ctxInTail): the Todos and now are read here; the generation stays the one captured at Start.
+\* The serialized task starts once the previous link ended (RescheduleCoordinator+Reconciliation.swift:50-56): generation guard
+\* (:54), plan (:55, :66), removals (:67). Without S6 the plan comes from the context captured at Start.
+\* S6 (ctxInTail, landed): the Todos and now are read here; the generation stays the one captured at Start
+\* (RescheduleCoordinator+Scheduling.swift:43).
 ReconcileStart(p) ==
     /\ tail # <<>> /\ Head(tail) = p /\ pass[p].pc = "queued"
     /\ IF pass[p].cgen # gen
