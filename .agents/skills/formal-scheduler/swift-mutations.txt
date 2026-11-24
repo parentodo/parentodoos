@@ -1,7 +1,7 @@
-# Real-code mutants for mutations-replay.sh (design section 3.2, mutants 1-8). Each block mutates the real
+# Real-code mutants for mutations-replay.sh (design section 3.2, mutants 1-9). Each block mutates the real
 # coordinator; the graph replay (FormalReconcilerGraphReplayTests) must then fail at least one walk.
 # Block: "## ID Name | file | code site", then pairs of "--- old" / "+++ new" text; each old text must occur exactly
-# once in the file. SM8 reverts S6; mutants 9 and 10 (S7 and S8 reverted) join when those fixes land.
+# once in the file. SM8 reverts S6 and SM9 reverts S7; mutant 10 (S8 reverted) joins when S8 lands.
 
 ## SM1 RemovalAfterAdds | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | the plan's removals run after the add loop
 --- old
@@ -76,3 +76,18 @@
         let task = Task { @MainActor in
             await previous?.value
             guard generation == Self.sessionGeneration else { return }
+
+## SM9 DropNotLinked | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | S7 reverted: the denied drop awaits the tail but does not link into it
+--- old
+            let previous = Self.reconciliationTail
+            let link = Task { @MainActor in
+                await previous?.value
+                self.dropScheduledClaims()
+            }
+            Self.reconciliationTail = link
+            await link.value
+            return false
++++ new
+            await Self.reconciliationTail?.value
+            dropScheduledClaims()
+            return false
