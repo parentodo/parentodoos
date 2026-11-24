@@ -25,19 +25,6 @@ struct FormalStateGraphReplayTests {
     /// rule that matches an edge owns it.
     static let knownDifferences: [Rule] = [
         Rule(
-            id: "SR-045",
-            decision: "a chain shift of a done target is refused (not_pending) and nothing moves; "
-                + "iOS shiftWithChain drops the done target and still moves its pending successors",
-            matches: { edge, state in edge.step.action == "ShiftChain" && state.todos[edge.step.target].done },
-            signatures: ["outcome:applied", "reason:past_window", "reason:not_in_guide_chain"]
-        ),
-        Rule(
-            id: "SR-067",
-            decision: "a chain shift of a custom target moves that one Todo, pinned; iOS refuses it (not in a Guide chain)",
-            matches: { edge, _ in edge.step.action == "ShiftChain" && edge.step.target == 3 },
-            signatures: ["outcome:refused:not_in_guide_chain", "reason:not_in_guide_chain"]
-        ),
-        Rule(
             id: "SR-090 (Q-06)",
             decision: "Complete refuses an occurred_on after today (future_occurrence); iOS toggleTodo records it",
             matches: { edge, state in edge.step.action == "Complete" && (edge.step.occurredOn ?? .min) > state.today },
@@ -50,7 +37,7 @@ struct FormalStateGraphReplayTests {
     static let expectedDispositions = [
         "drive": 1_758_600, "pinnedChain SR-065": 38876, "sameInput": 329_836, "serverOnly SR-006": 1904
     ]
-    static let expectedRuleEdges = ["SR-045": 80808, "SR-067": 111_332, "SR-090 (Q-06)": 110_506]
+    static let expectedRuleEdges = ["SR-090 (Q-06)": 110_506]
 
     /// Shards hold equal numbers of driven edges, each a few seconds on the M4, so a shard stays inside the test plan's
     /// 60 s allowance on a slower machine.
