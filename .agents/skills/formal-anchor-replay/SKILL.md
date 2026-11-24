@@ -5,7 +5,7 @@ description: "Formally model anchor replay, recalculation and reactivation of Gu
 
 # Formal Anchor Replay
 
-Status 2026-11-23: build plan steps 6, 7, 10 and 14 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). The model has the invariants A1-A12 of design section 4 and a mutant for each check. The full state graphs of shift.cfg, recalc.cfg and shapes.cfg are exported and committed (step 10). No real code runs on any edge yet: no Node replay, no Swift replay (steps 11-13). codetoday.cfg fails, as it must until the fixes S1-S5 land; step 8 lists its findings.
+Status 2026-11-23: build plan steps 6, 7, 10 and 14 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). The model has the invariants A1-A12 of design section 4 and a mutant for each check. The full state graphs of shift.cfg, recalc.cfg and shapes.cfg are exported and committed (step 10). Two replays run every edge of the three graphs through the real code (steps 11-12, "Graph replays" below). codetoday.cfg fails, as it must until the fixes S1-S5 land; step 8 lists its findings.
 
 ## Files
 
@@ -116,6 +116,27 @@ The converter drops the duplicates (one state is reached at several depths, and 
 | shapes | 183,195 | 146,689 | 10,315 | 41,160 | 665,150 B | 168,920 B | 11 s TLC |
 
 recalc is over the design's GUESS (under 2M edges and 15 MB per cfg): 3.56M edges, 19.8 MB. Nothing was cut to meet it. The whole export takes about 8-10 minutes; check-anchor-graph-current.sh is one export plus a compare.
+
+## Graph replays (steps 11-12)
+
+Each edge of the three graphs goes through the real code once, in Node or in Swift, or is counted as having no code yet.
+
+- **Node** (`functions/test/formal-anchor-graph-replay.test.js`, shared code in `formal-anchor-graph.js`). It seeds each edge's source state into the in-memory Firestore of `formal-replay-harness.js` and runs the server code: shifts through `commitChainShift`, member writes through the member triggers, the recalculation steps through `resumeAnchorRecalculation`. Client steps (Complete, Revert, ArchiveTodo, RestoreTodo, SubscribeStale) are NOT_RUN there. Reanchor has no handler yet (AR-09, AR-10): it is counted as noHandler, never as run. Its edge must change nothing in the model (unchanged) or differ only as AR-09/AR-10 say. It runs in `npm test` with up to 8 worker threads, about 100 s on the M4.
+- **Swift** (`parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift`, driver `FormalAnchorGraphDriver.swift`). It drives the client edges through the app code: shifts through ScheduleEditViewModel and FamilyDataStore, Complete and Revert through `toggleTodo`, archive and restore through `TodoRepository.clientLifecycleFields`, EditBirth through `FamilyRepository.memberBirthDateUpdate`, SubscribeStale through `FamilyDataStore.createFromGuide` (which drops items whose window has ended, SR-029) and `TodoRepository.guideCreatePayload`. It counts the server edges and leaves them to Node. Edges with the same Swift input run once and are compared one by one. Every step compares status, due, start, end and intent of every Todo; EditBirth also compares the member fields; archive, restore and create also compare prev and byCascade.
+- **due is partly tautological** in both: the drivers compute it from the status change by the model's own rule. Its compare proves only that the status changes agree.
+
+**Shard tiers.** The Swift graphs are cut into shards (`shardCounts`: shift 128, shapes 16, recalc 128). The unit pass runs every 16th shard (17 shards). The full merge gate (`scripts/local-build.sh --gate`) adds an anchor pass after the unit pass. It runs the other 255 shards in a test process of its own (`TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest`) with its own limit (`scripts/build/lib/anchor-timeout.sh`: 2700 s on Apple silicon, 6000 s on Intel). So the gate runs each shard once, and the unit pass keeps its limit. The shards do not run in parallel: the suite runs on the main actor (FamilyDataStore), and the M4 allows one simulator.
+
+**Known differences.** Each difference must be owned by a decided rule. A code lane that implements a rule deletes it from both lists and re-pins.
+
+- G36 (SR-023, owner decision): the end of a month-duration (R2) window. Only `t2.end` and the ok/past_window outcome flips that read it. Node and Swift allow the same set.
+- AR-07..AR-11 (Node only): the server rules of the lead and owner decisions in `/Volumes/Build/Work/formal-plan-2026-11-22/owner-decisions.txt`.
+- LC-ROW (lead call): a birth-date edit stops writing the dead `anchors[]` row; iOS still writes it.
+- LC-PROV (issue #103, lane decision, owner confirmation open): a manual restore clears the member-cascade mark; the code keeps it. `functions/test/member-archive-provenance.test.js` pins today's behaviour.
+
+**Pins.** Node pins each rule's edges (count and sha256) in `KNOWN_DIFFERENCES` of the replay test. Swift pins them per shard in `parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`, and the rule's members per graph in `expectedRuleEdges`. To refresh the Swift pins after a fix or a change of `shardCounts`: run both tiers (the unit pass and the gate's anchor pass, or the suite twice with and without `TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest`), then copy every `ANCHOR-GRAPH-SWIFT pin <shard>\t<entries>` line of the logs into the file, one line per shard.
+
+**Times (M4).** Swift (2026-11-24): the unit tier's 17 shards take about 75 s plus about 80 s to load the three graphs; the anchor pass's 255 shards take 811 s, 878 s for the suite. The shards take 3-7 s each. Node: about 100 s with 8 workers.
 
 ## Where the model differs from design section 3, and why
 
