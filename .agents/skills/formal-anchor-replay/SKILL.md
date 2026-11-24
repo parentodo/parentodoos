@@ -1,11 +1,11 @@
 ---
 name: formal-anchor-replay
-description: "Formally model anchor replay, recalculation and reactivation of Guide Todos (member birth edits, the recalculation op, restore and revert, create re-resolve) with TLA+, against a clean-room AnchorTable from the calendar oracle. Invariants A1-A12, 38 mutants."
+description: "Formally model anchor replay, recalculation and reactivation of Guide Todos (member birth edits, the recalculation op, restore and revert, create re-resolve) with TLA+, against a clean-room AnchorTable from the calendar oracle. Invariants A1-A13, 42 mutants."
 ---
 
 # Formal Anchor Replay
 
-Status 2026-11-23: build plan steps 6, 7, 10 and 14 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). The model has the invariants A1-A12 of design section 4 and a mutant for each check. The full state graphs of shift.cfg, recalc.cfg and shapes.cfg are exported and committed (step 10). Two replays run every edge of the three graphs through the real code (steps 11-12, "Graph replays" below). codetoday.cfg fails, as it must until the fixes S1-S5 land; step 8 lists its findings.
+Status 2026-11-23: build plan steps 6, 7, 10 and 14 of the M-ANCHOR design (`/Volumes/Build/Work/lanes/design-manchor-v2.md`). The model has the invariants A1-A12 of design section 4, A13 for owner decision Q-07 (member restore recomputes, 2026-11-24), and a mutant for each check. The full state graphs of shift.cfg, recalc.cfg and shapes.cfg are exported and committed (step 10). Two replays run every edge of the three graphs through the real code (steps 11-12, "Graph replays" below). codetoday.cfg fails, as it must until the fixes S1-S5 land; step 8 lists its findings.
 
 ## Files
 
@@ -15,18 +15,18 @@ Status 2026-11-23: build plan steps 6, 7, 10 and 14 of the M-ANCHOR design (`/Vo
 - `shift.cfg`, `recalc.cfg`, `shapes.cfg`, `liveness.cfg`: the four decided cfgs (fix flags TRUE). Each must pass.
 - `codetoday.cfg`: `recalc.cfg` with every fix flag FALSE, the code as it is. It must fail.
 - `check.sh [out-dir] [cfg ...]`: runs the cfgs (default: all five) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and codetoday.cfg is VIOLATED (XFAIL). A clean pass of codetoday.cfg fails the script: then every fix has landed and the cfg must become a must-pass.
-- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 38 mutants. Each copies the folder, applies its from/to pairs to an action, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script.
+- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 42 mutants. Each copies the folder, applies its from/to pairs to an action, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script.
 - `coverage.txt`: for now only the two recalculation files. Step 15 widens it.
 - `AnchorGraph.tla`, `AnchorGraph-{shift,recalc,shapes}.cfg`: the edge export (see "Anchor graph export" below). AnchorGraph extends AnchorReplay and does not change it.
 - `export-anchor-graph.sh [out-dir] [cfg ...]`, `export-anchor-graph.js`: write the graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/{shift,recalc,shapes}/`.
-- `check-anchor-graph-current.sh`: exit 0 when the committed graphs equal a fresh export, 1 when they differ or the export fails, 2 when Java, node or the pinned tla2tools.jar 2.19 is missing.
+- `check-anchor-graph-current.sh`: compares the three graph folders only (`swift-known-differences.txt` beside them is not export output). Exit 0 when the committed graphs equal a fresh export, 1 when they differ or the export fails, 2 when Java, node or the pinned tla2tools.jar 2.19 is missing.
 
 ## How to run
 
 ```bash
 .agents/skills/formal-anchor-replay/check.sh                      # five cfgs, about 7 minutes on the M4
 .agents/skills/formal-anchor-replay/check.sh /tmp/ar shift.cfg    # one cfg
-.agents/skills/formal-anchor-replay/mutations.sh                  # 38 mutants, about 5 minutes
+.agents/skills/formal-anchor-replay/mutations.sh                  # 42 mutants, about 9 minutes
 .agents/skills/formal-anchor-replay/export-anchor-graph.sh        # three graphs into the fixtures, about 8-10 minutes
 .agents/skills/formal-anchor-replay/check-anchor-graph-current.sh # the committed graphs are current
 # Regenerate the table (needs a checkout of formal/calendar-oracle):
@@ -76,19 +76,22 @@ The invariants read the Table, the pre-state and the step record, never an actio
 | A10 | OnGridWritesEarned | action | guards A5 |
 | A11 | DoneRestoreKeepsWindow | action | Q-07a |
 | A12 | EventuallyConsistent (liveness.cfg) | temporal | AR-07..AR-10 |
+| A13 | PendingRestoreRecomputes | action | Q-07 |
 | - | WindowWellFormed, StatusWriteKeepsSchedule, RefusedStepKeepsState, ShiftKeepsStatus | inherited | - |
 
 PendingHasNoOccurrence is not inherited: this model has no occurred_on.
 
-## State counts and time (2026-11-23 at 029eb9c5, M4, tla2tools 2.19, 4 workers, load average 3-10)
+## State counts and time (2026-11-24 with Q-07, at 217f6a7b, M4, tla2tools 2.19, 4 workers, load average 3-30)
 
 | cfg | result | distinct | generated | depth | seconds |
 |-----|--------|----------|-----------|-------|---------|
-| shift.cfg | PASS | 204,173 | 997,072 | 5 | 34 |
-| recalc.cfg | PASS | 1,658,630 | 5,668,878 | 7 | 217 (at 1ef9854b: 107 at load average 5-6, 252 at 16-19) |
-| shapes.cfg | PASS | 55,220 | 183,198 | 6 | 6 |
-| liveness.cfg | PASS | 23,138 | 76,573 | 11 | 156 |
-| codetoday.cfg | XFAIL | first violation at depth 3 | | | 2 |
+| shift.cfg | PASS | 204,173 | 997,072 | 5 | 32 |
+| recalc.cfg | PASS | 1,661,741 | 5,675,729 | 7 | 164 (before Q-07, at 1ef9854b: 107 at load average 5-6, 252 at 16-19) |
+| shapes.cfg | PASS | 82,507 | 224,748 | 6 | 10 |
+| liveness.cfg | PASS | 23,138 | 76,573 | 11 | 202 |
+| codetoday.cfg | XFAIL | first violation at depth 3 | | | 3 |
+
+Q-07 grew shapes.cfg (ArchiveMember and RestoreMember added, so a pinned and a bridged Todo are restored) from 55,220 to 82,507 distinct states, and recalc.cfg from 1,658,630 to 1,661,741 (the restore now sets onGrid).
 
 Other lanes share the M4. Earlier the same day, one simulator app used about 950% CPU, and the skeleton shapes.cfg took 212 s against 4 s at an idle time. So the seconds are upper bounds. One mutant run of the full recalc.cfg took 80 s.
 
@@ -112,29 +115,31 @@ The converter drops the duplicates (one state is reached at several depths, and 
 | graph | transitions | edges | source states | states | edges.txt.deflate | states.txt.deflate | TLC + export |
 |-------|-------------|-------|---------------|--------|-------------------|--------------------|--------------|
 | shift | 997,065 | 899,517 | 25,431 | 174,748 | 3,812,849 B | 717,192 B | 53 s TLC |
-| recalc | 5,668,872 | 3,563,661 | 210,351 | 950,272 | 16,329,715 B | 3,450,949 B | 258 s TLC |
-| shapes | 183,195 | 146,689 | 10,315 | 41,160 | 665,150 B | 168,920 B | 11 s TLC |
+| recalc | 5,675,723 | 3,594,106 | 211,755 | 964,214 | 16,481,722 B | 3,506,672 B | 258 s TLC (1,338 s at load average 80-137) |
+| shapes | 224,745 | 183,931 | 14,123 | 64,347 | 839,608 B | 269,055 B | 17 s TLC |
 
-recalc is over the design's GUESS (under 2M edges and 15 MB per cfg): 3.56M edges, 19.8 MB. Nothing was cut to meet it. The whole export takes about 8-10 minutes; check-anchor-graph-current.sh is one export plus a compare.
+recalc is over the design's GUESS (under 2M edges and 15 MB per cfg): 3.59M edges, 20.0 MB. Nothing was cut to meet it. The whole export takes about 8-10 minutes; check-anchor-graph-current.sh is one export plus a compare.
 
 ## Graph replays (steps 11-12)
 
 Each edge of the three graphs goes through the real code once, in Node or in Swift, or is counted as having no code yet.
 
 - **Node** (`functions/test/formal-anchor-graph-replay.test.js`, shared code in `formal-anchor-graph.js`). It seeds each edge's source state into the in-memory Firestore of `formal-replay-harness.js` and runs the server code: shifts through `commitChainShift`, member writes through the member triggers, the recalculation steps through `resumeAnchorRecalculation`. Client steps (Complete, Revert, ArchiveTodo, RestoreTodo, SubscribeStale) are NOT_RUN there. Reanchor has no handler yet (AR-09, AR-10): it is counted as noHandler, never as run. Its edge must change nothing in the model (unchanged) or differ only as AR-09/AR-10 say. It runs in `npm test` with up to 8 worker threads, about 100 s on the M4.
-- **Swift** (`parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift`, driver `FormalAnchorGraphDriver.swift`). It drives the client edges through the app code: shifts through ScheduleEditViewModel and FamilyDataStore, Complete and Revert through `toggleTodo`, archive and restore through `TodoRepository.clientLifecycleFields`, EditBirth through `FamilyRepository.memberBirthDateUpdate`, SubscribeStale through `FamilyDataStore.createFromGuide` (which drops items whose window has ended, SR-029) and `TodoRepository.guideCreatePayload`. It counts the server edges and leaves them to Node. Edges with the same Swift input run once and are compared one by one. Every step compares status, due, start, end and intent of every Todo; EditBirth also compares the member fields; archive, restore and create also compare prev and byCascade.
+- **Swift** (`parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift`, driver `FormalAnchorGraphDriver.swift`). It drives the client edges through the app code: shifts through ScheduleEditViewModel and FamilyDataStore, Complete and Revert through `toggleTodo`, archive and restore through `TodoRepository.clientLifecycleFields`, EditBirth through `FamilyRepository.memberBirthDateUpdate`, SubscribeStale through `FamilyDataStore.createFromGuide` and `TodoRepository.guideCreatePayload`. The model's SubscribeStale always creates the target, so the SR-029 drop of an item whose window has ended has no edge; the replay does not check it. The created Todo's prev, byCascade and due are the driver's literals, so their compare checks the driver only. It counts the server edges and leaves them to Node. Edges with the same Swift input run once and are compared one by one. Every step compares status, due, start, end and intent of every Todo; EditBirth also compares the member fields; archive, restore and create also compare prev and byCascade.
 - **due is partly tautological** in both: the drivers compute it from the status change by the model's own rule. Its compare proves only that the status changes agree.
 
 **Shard tiers.** The Swift graphs are cut into shards (`shardCounts`: shift 128, shapes 16, recalc 128). The unit pass runs every 16th shard (17 shards). The full merge gate (`scripts/local-build.sh --gate`) adds an anchor pass after the unit pass. It runs the other 255 shards in a test process of its own (`TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest`) with its own limit (`scripts/build/lib/anchor-timeout.sh`: 2700 s on Apple silicon, 6000 s on Intel). So the gate runs each shard once, and the unit pass keeps its limit. The shards do not run in parallel: the suite runs on the main actor (FamilyDataStore), and the M4 allows one simulator.
 
 **Known differences.** Each difference must be owned by a decided rule. A code lane that implements a rule deletes it from both lists and re-pins.
 
-- G36 (SR-023, owner decision): the end of a month-duration (R2) window. Only `t2.end` and the ok/past_window outcome flips that read it. Node and Swift allow the same set.
+- G36 (SR-023, owner decision): the end of a month-duration (R2) window. Only `t2.end` and the ok/past_window outcome flips that read it. It also owns `t2.end` on a RestoreMember edge: Q-07's recompute (`restore-window.js`) calls `resolveWindow`, so a restored R2 Todo with an offset has the code's end. Node and Swift allow the same set, except that only Node runs RestoreMember (the G36 `t2.end` of a restored R2 Todo with a non-zero offset). A flip is owned only when t2's end decides it. For ok>past_window, the same shift is run again with the clock early enough that no floor can refuse it; that run must differ from the model in `t2.end` alone, with that end before today. For past_window>ok, the code must have moved t2, and every Todo it moved must end on or after today. Else the flip gets an extra field no rule owns, so a past-floor defect fails even after a re-pin.
 - AR-07..AR-11 (Node only): the server rules of the lead and owner decisions in `/Volumes/Build/Work/formal-plan-2026-11-22/owner-decisions.txt`.
 - LC-ROW (lead call): a birth-date edit stops writing the dead `anchors[]` row; iOS still writes it.
-- LC-PROV (issue #103, lane decision, owner confirmation open): a manual restore clears the member-cascade mark; the code keeps it. `functions/test/member-archive-provenance.test.js` pins today's behaviour.
+- LC-PROV (issue #103, owner decision 2026-11-24; a code fix lane follows anchor-replay): a manual restore clears the member-cascade mark; the code keeps it. `functions/test/member-archive-provenance.test.js` pins today's behaviour.
 
-**Pins.** Node pins each rule's edges (count and sha256) in `KNOWN_DIFFERENCES` of the replay test. Swift pins them per shard in `parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`, and the rule's members per graph in `expectedRuleEdges`. To refresh the Swift pins after a fix or a change of `shardCounts`: run both tiers (the unit pass and the gate's anchor pass, or the suite twice with and without `TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest`), then copy every `ANCHOR-GRAPH-SWIFT pin <shard>\t<entries>` line of the logs into the file, one line per shard.
+**Pins.** Node pins each rule's edges (count and sha256) in `KNOWN_DIFFERENCES` of the replay test. Each difference of an edge belongs to the first matching rule that explains it, so one edge can carry two rules: a RestoreMember edge that differs in `ops` (AR-08) and `t2.end` (G36) is pinned as `G36+AR-08 t2.end,ops`. Swift pins them per shard in `parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`, and the rule's members per graph in `expectedRuleEdges`. To refresh the Swift pins after a fix or a change of `shardCounts`: run both tiers (the unit pass and the gate's anchor pass, or the suite twice with and without `TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest`), then copy every `ANCHOR-GRAPH-SWIFT pin <shard>\t<entries>` line of the logs into the file, one line per shard.
+
+**Time limit.** The Swift suite has `.timeLimit(.minutes(5))` for each test, in place of the test plan's 60 s default. On an Intel gate Mac the recalc graph takes about 55 s to load, and a shard after a test-process restart loads it again.
 
 **Times (M4).** Swift (2026-11-24): the unit tier's 17 shards take about 75 s plus about 80 s to load the three graphs; the anchor pass's 255 shards take 811 s, 878 s for the suite. The shards take 3-7 s each. Node: about 100 s with 8 workers.
 
@@ -146,7 +151,8 @@ Each edge of the three graphs goes through the real code once, in Node or in Swi
 - `byCascade` per Todo: RestoreMember restores only the Todos the member cascade archived.
 - `hasRule` per Todo and the scenario `conflictNoRule` (t3 pinned, no schedule_rule, in the conflict subscription) in shift.cfg. This makes F7 reachable (mutant 25).
 - Scenario `past`: today = 2031-03-01 and t2's end one day off its replay. This kills "the gate compares the end" (mutant 5) and "the floor checks the stored window" (F5, mutant 27).
-- shapes.cfg has Complete and Revert, so Reanchor fires there.
+- shapes.cfg has Complete and Revert, so Reanchor fires there. It also has ArchiveMember and RestoreMember, so a pinned Todo and a Todo whose pin a solo relative shift dropped are restored (A13, mutant 42).
+- RestoreMember recomputes the Todos it brings back to pending (Q-07, `restore-window.js`, the code today, so no fix flag). It keeps `due` = reactivate and the AR-08 op, which recompute the same row again unless the anchor moved in between. RestoreTodo (a client write) does not recompute; its Reanchor trigger (AR-09) does.
 - liveness.cfg bounds the client writes too (`MaxClientWrites = 2`: shifts, status writes, creates). Without a bound, a Complete/Revert loop forever keeps A12 from holding.
 - `onGrid` starts from the Table, not from `Resolve`.
 
