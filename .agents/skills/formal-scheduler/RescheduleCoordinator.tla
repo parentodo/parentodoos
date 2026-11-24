@@ -5,8 +5,8 @@
 \* the denied-path tail await). Activation is split into loading and ready (H1), PRIO switches the replay-graph
 \* executor order (D2), the unseen ghost carries NoLostChange (D3), S7 always links its drop (D5), and the
 \* process relaunch with a persisted OS queue, the day change and the background refresh (H2) are modelled.
-\* FIX and REFRESH select the code's fixes: S6 (ctxInTail) has landed, S7 (dropInTail) and S8 (REFRESH = "gated") are
-\* the lane's next steps; FIX = {} is the code before S6. SKILL.md has the map.
+\* FIX and REFRESH select the code's fixes: S6 (ctxInTail) and S7 (dropInTail) have landed, S8 (REFRESH = "gated") is
+\* the lane's next step; FIX = {} is the code before S6. SKILL.md has the map.
 EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS NTodos,         \* number of Todos (1..3)
@@ -207,11 +207,11 @@ RefreshFire ==
 DropNow == live' = {r \in live : r.id \notin claimed} /\ claimed' = {}
 
 
-\* The denied branch of permissionAllowsScheduling (RescheduleCoordinator.swift:201-206).
-\* Code today: await Self.reconciliationTail?.value, then drop. tail = <<>> means the tail is nil or has
+\* The denied branch of permissionAllowsScheduling (RescheduleCoordinator.swift:210-222).
+\* Before S7: await Self.reconciliationTail?.value, then drop. tail = <<>> means the tail is nil or has
 \* finished; awaiting a finished Task does not yield (probe P-b), so the drop runs in this step.
-\* S7 (dropInTail, always link): append a Task that awaits the previous tail and then drops; the drop is
-\* always a later internal step, even on an idle chain.
+\* S7 (dropInTail, always link, landed): append a Task that awaits the previous tail and then drops; the drop
+\* is always a later internal step, even on an idle chain.
 DeniedPath(p, waitPc, linkPc) ==
     IF "dropInTail" \in FIX
     THEN pass' = [pass EXCEPT ![p].pc = linkPc] /\ tail' = Append(tail, p) /\ UNCHANGED <<live, claimed>>
@@ -231,7 +231,7 @@ PermReturn(p) ==
                    flips, addFails, fresh, lastCommitClean, unseen, day, dayUnseen, refreshArmed, refreshSinceDay,
                    bg, left, relaunches>>
 
-\* Code today: dropScheduledClaims once the awaited tail finished (RescheduleCoordinator.swift:204-205, :220-224).
+\* Before S7: dropScheduledClaims once the awaited tail finished.
 Drop(p) ==
     /\ pass[p].pc \in {"deniedWait", "postDeniedWait"} /\ TailDone(pass[p].waitFor)
     /\ DropNow
@@ -240,7 +240,7 @@ Drop(p) ==
                    resets, flips, addFails, fresh, lastCommitClean, unseen, day, dayUnseen, refreshArmed,
                    refreshSinceDay, bg, left, relaunches>>
 
-\* S7: the drop link reaches the head of the chain.
+\* S7: the drop link reaches the head of the chain (RescheduleCoordinator.swift:216-219).
 LinkedDrop(p) ==
     /\ tail # <<>> /\ Head(tail) = p /\ pass[p].pc \in {"dropQueued", "postDropQueued"}
     /\ DropNow /\ tail' = Tail(tail) /\ pass' = [pass EXCEPT ![p].pc = "done"]
