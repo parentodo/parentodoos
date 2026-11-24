@@ -48,7 +48,7 @@ Use this skill when you change `RescheduleCoordinator` (its `+Scheduling` and `+
 - **Toolchain:**
   - **Jar:** `$TLA2TOOLS`, else `~/.local/share/tla/tla2tools.jar`, else the TLA+ Toolbox copy.
   - **Java:** `$JAVA`, else `java` on PATH, else `~/.local/bin/java`, else Homebrew openjdk@17.
-  - **Pin:** check.sh refuses any jar whose sha256 is not `PINNED_JAR_SHA256`, which equals the one in `formal-date-scheduler/export-traces.sh`. That copy goes away when the shared toolchain script in `scripts/verify/lib/` lands (plan step 2).
+  - **Pin:** check.sh refuses any jar whose sha256 is not `PINNED_JAR_SHA256`. The pin and the Java and jar lookup live in `scripts/verify/lib/tla-toolchain.sh`, which every formal skill script sources. A script run from a copied folder (mutations.sh) finds it through `TLA_TOOLCHAIN`.
   - **Temp dirs:** each TLC run gets its own metadir and `java.io.tmpdir`. Parallel runs that shared one failed to parse the spec once.
 
 ## Results (2026-11-23, imac, at sync 312da21b)
