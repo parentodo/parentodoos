@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { classify } = require("./diff-risk");
@@ -273,8 +274,7 @@ test("the full gate's script-test step runs tests two folders deep under bash -c
   put(tmp, "scripts/top.test.js", marker("top"));
   put(tmp, "scripts/a/shallow.test.js", marker("shallow"));
   put(tmp, "scripts/a/b/deep.test.js", marker("deep"));
-  const env = { ...process.env, REPO_TOPLEVEL: tmp, PARENTODO_SCRIPT_TESTS_STAMP: path.join(tmp, "stamp") };
-  delete env.NODE_TEST_CONTEXT;
+  const env = sealedEnv({ REPO_TOPLEVEL: tmp, PARENTODO_SCRIPT_TESTS_STAMP: path.join(tmp, "stamp") });
   const run = spawnSync("bash", ["-c", step], { cwd: tmp, encoding: "utf8", env });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /record: script_tests warn true false 3 script test files pass/);
