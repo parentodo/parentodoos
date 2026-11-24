@@ -6,7 +6,7 @@ struct GuideSubscriptionSnapshot: Equatable, Sendable {
     let isUnsubscribed: Bool
 }
 
-enum GuideCreateRefusal: String, Equatable, Sendable {
+enum GuideCreateRefusal: String, Codable, Equatable, Sendable {
     case anchorMismatch = "anchor_mismatch"
     case dateOutOfRange = "date_out_of_range"
 }
