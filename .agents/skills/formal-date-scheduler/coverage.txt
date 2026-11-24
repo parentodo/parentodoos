@@ -36,7 +36,10 @@
 # generated, selection 8,578), mutations.sh (42/42), check-traces-current.sh (300 traces), check-state-graph-current.sh
 # (2,322,992 edges, 38,876 states), mutations-state-graph.sh node (3/3), functions npm test (765, with the Node trace and
 # state-graph replays) and the iOS unit phase (1685 executed, with the Swift state-graph replay) passed.
-sync 12d0a1eb
+# 2026-11-24 (lane fix/ios-shift-rules): interim moves with each covered-file commit (solo shift refuses a non-pending
+# target, SR-045; Complete refuses an occurred_on after today, SR-090; Custom whole-month end, SR-075). The full
+# re-check is recorded by a later commit.
+sync 49cc53ac
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
