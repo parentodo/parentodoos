@@ -1679,7 +1679,8 @@ test("R1 (#101): a finalized upgrade leaves no stage of its own on a Todo it tar
   const completedAt = timestamp();
   await todoRef.update({ status: "done", completed_at: completedAt, completed_by: parentId, updated_at: completedAt });
 
-  await upgradeGuide(DATABASE_ID, payload);
+  const finalizedAt = new Date(completedAt.toMillis() + 1000);
+  await upgradeGuide(DATABASE_ID, payload, finalizedAt);
   const upgraded = await read(subscriptionRef);
   assert.equal(upgraded.guide_version, 2);
   assert.equal(upgraded.pending_generation, null);
@@ -1690,5 +1691,5 @@ test("R1 (#101): a finalized upgrade leaves no stage of its own on a Todo it tar
   assert.equal(completed.title, "Update v1");
   assert.equal(completed.pending_generation, null);
   assert.equal(completed.window_start, "2027-01-12");
-  assert.ok(completed.updated_at.toMillis() > completedAt.toMillis());
+  assert.equal(completed.updated_at.toMillis(), finalizedAt.getTime());
 });
