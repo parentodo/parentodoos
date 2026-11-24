@@ -90,7 +90,7 @@ const opKey = (op) => op.kind + " " + op.dev + " " + op.todo + " " + op.delta + 
 
 function shiftEntry(scenario, op) {
   const entry = SHIFT_REQUESTS[scenario]?.[opKey(op)];
-  assert.ok(entry, scenario + ": shift-requests.json has no entry for " + opKey(op) + "; run FormalSyncShiftRequestTests");
+  assert.ok(entry, scenario + ": shift-requests.json has no entry for " + opKey(op) + "; run FormalSyncGraphReplayTests with FORMAL_SYNC_RECORD_DIR");
   return structuredClone(entry);
 }
 
