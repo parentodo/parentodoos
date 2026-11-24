@@ -3,6 +3,7 @@
 # Functions emulators that enforce firestore.rules. firebase.json lists three Firestore
 # databases, and firebase-tools loads no rules for a multi-database config, so the suites
 # start their own emulators from the single-database firebase.rules-test.json instead.
+# Runs at one port offset on one Mac take turns on lib/emulator-lease.sh.
 #
 # Usage: ./scripts/verify/run-functions-emulator-suite.sh [--port-offset N] [--node-test-flag=...] [test files under functions/...]
 set -euo pipefail
@@ -79,6 +80,10 @@ NODE
 
 # shellcheck disable=SC1090
 . "$PORTS_FILE"
+
+# shellcheck source=lib/emulator-lease.sh
+. "$SCRIPT_DIR/lib/emulator-lease.sh"
+emulator_lease_take "$OFFSET" "functions emulator suite" || exit 2
 
 printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
 cd "$REPO_DIR"

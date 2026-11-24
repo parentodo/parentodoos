@@ -61,6 +61,10 @@ NODE
 # shellcheck disable=SC1090
 . "$WORK_DIR/ports.env"
 
+# shellcheck source=lib/emulator-lease.sh
+. "$SCRIPT_DIR/lib/emulator-lease.sh"
+emulator_lease_take "$OFFSET" "firestore rules suite" || exit 2
+
 cd "$REPO_DIR"
 exec env \
   FIRESTORE_EMULATOR_HOST="127.0.0.1:$FIRESTORE_PORT" \
