@@ -312,6 +312,12 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             totalEntries: entries.length,
           });
         }
+        // A target the plan dropped (the parent completed, archived or pinned it after staging)
+        // still carries this operation's stage; the finalize clears it (#101).
+        const unplannedTodoSnapshots = new Map();
+        for (const entry of page.filter((candidate) => candidate.kind === "todo" && !targetUpdatesById.has(candidate.id))) {
+          unplannedTodoSnapshots.set(entry.id, await transaction.get(familyRoot.collection("todos").doc(entry.id)));
+        }
         const subscriptionSnapshots = new Map();
         for (const entry of page.filter((candidate) => candidate.kind === "subscription")) {
           const snapshot = await transaction.get(
@@ -341,7 +347,13 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             continue;
           }
           const update = targetUpdatesById.get(entry.id);
-          if (!update) continue;
+          if (!update) {
+            const unplanned = unplannedTodoSnapshots.get(entry.id);
+            if (unplanned?.data()?.pending_generation?.operation_id === operation.operationId) {
+              transaction.update(unplanned.ref, { pending_generation: null, updated_at: now });
+            }
+            continue;
+          }
           const payload = update.fields.pending_generation?.payload;
           if (payload) {
             transaction.set(familyRoot.collection("todos").doc(update.id), {
