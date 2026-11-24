@@ -9,35 +9,8 @@ import Testing
 @MainActor
 struct FormalReconcilerSeedReplayTests {
 
-    /// Replays branches that share their actions up to a point. After each step the branches whose
-    /// expectation Swift did not reach are dropped. Returns the branch that Swift followed to its end.
     private func replay(_ branches: [SeedTrace]) async throws -> SeedTrace {
-        let driver = FormalReconcilerDriver()
-        var alive = branches
-        var index = 0
-        do {
-            while let first = alive.first, index < first.steps.count {
-                let action = first.steps[index].action
-                guard alive.allSatisfy({ index < $0.steps.count && $0.steps[index].action == action }) else {
-                    throw ReplayFailure(description: "branches disagree on step \(index + 1)")
-                }
-                let step = "\(first.name) step \(index + 1) \(action)"
-                try await driver.perform(action)
-                let candidates = alive.map { $0.steps[index].expected }
-                let reached = try await driver.settle(to: candidates, step: step)
-                alive = alive.filter { $0.steps[index].expected == candidates[reached] }
-                try driver.label(alive[0].steps[index].passGates, step: step)
-                index += 1
-            }
-        } catch {
-            await driver.tearDown()
-            throw error
-        }
-        await driver.tearDown()
-        guard let reached = alive.first, index == reached.steps.count else {
-            throw ReplayFailure(description: "no branch reached its last step")
-        }
-        return reached
+        try await FormalReconcilerDriver.replay(branches)
     }
 
     private func assertDefect(_ trace: SeedTrace) {
