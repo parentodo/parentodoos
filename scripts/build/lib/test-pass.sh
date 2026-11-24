@@ -1,0 +1,160 @@
+# Sourced by test-passes.sh. build_for_testing builds the Parentodo test plan once; run_test_pass runs one pass against
+# those products with test-without-building, on its own simulator, result bundle and log (pass_log <label>).
+
+# Sets BUILD_XCTESTRUN. Same scheme, test plan, coverage, DerivedData and destination as the old per-pass builds; the
+# emulator port offset is a build setting, so it is baked into the products here.
+build_for_testing() {
+  local start
+  start=$(date +%s)
+  m4_destination "local-build build-for-testing" "platform=iOS Simulator,id=$SIMULATOR_ID" || exit 2
+  log "Building for testing once (log: $BUILD_LOG)..."
+  if ! xcodebuild build-for-testing \
+      -project "$IOS_DIR/Parentodo.xcodeproj" \
+      -scheme Parentodo -testPlan Parentodo \
+      -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+      -derivedDataPath "$DERIVED_DATA_PATH" \
+      -enableCodeCoverage YES \
+      CODE_SIGN_IDENTITY=- \
+      "PARENTODO_EMULATOR_PORT_OFFSET=$EMU_PORT_OFFSET" \
+      >> "$BUILD_LOG" 2>&1; then
+    log "Build for testing FAILED ($(($(date +%s) - start))s); last $FAIL_TAIL lines of $BUILD_LOG:"
+    tail -"$FAIL_TAIL" "$BUILD_LOG"
+    exit 1
+  fi
+  BUILD_XCTESTRUN="$(ls -t "$DERIVED_DATA_PATH"/Build/Products/Parentodo_Parentodo_*.xctestrun 2>/dev/null | head -1)"
+  if [ -z "$BUILD_XCTESTRUN" ]; then
+    log "ERROR: build-for-testing left no Parentodo_Parentodo_*.xctestrun in $DERIVED_DATA_PATH/Build/Products"
+    exit 1
+  fi
+  log "Build for testing succeeded ($(($(date +%s) - start))s): $BUILD_XCTESTRUN"
+}
+
+# Args: <label> <simulator> <xcresult-path> <coverage YES|NO> <filter-flag>...
+run_test_pass() {
+  local label="$1" simulator="$2" xcresult="$3" coverage="$4"
+  shift 4
+  local filter_flags=("$@") pass_timeout pass_log_path
+  pass_log_path="$(pass_log "$label")"
+
+  case "$label" in
+    unit|replay) pass_timeout=$(unit_pass_timeout_seconds) ;;
+    *) pass_timeout="${TEST_TIMEOUT:-900}" ;;
+  esac
+  log "Running $label tests on $simulator (timeout: ${pass_timeout}s, log: $pass_log_path)..."
+  local pass_start
+  pass_start=$(date +%s)
+  : > "$pass_log_path"
+
+  m4_destination "local-build $label pass" "platform=iOS Simulator,id=$simulator" || return 1
+  local command=() settings=()
+  if [ "$label" = "ui" ]; then
+    ui_test_lock_acquire "$simulator" "local-build UI pass" || return 1
+    if ! node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$simulator"; then
+      ui_test_lock_release "$simulator"
+      return 1
+    fi
+    command=(xcodebuild test -project "$IOS_DIR/Parentodo.xcodeproj" -scheme ParentodoUITests -derivedDataPath "$DERIVED_DATA_PATH")
+    settings=(CODE_SIGN_IDENTITY=- "PARENTODO_EMULATOR_PORT_OFFSET=$EMU_PORT_OFFSET")
+  else
+    # -xctestrun names the products; no -derivedDataPath, so passes on two simulators never contend on its state.
+    command=(xcodebuild test-without-building -xctestrun "$BUILD_XCTESTRUN")
+  fi
+
+  local status_file pid_file
+  status_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-status.XXXXXX")
+  pid_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-pid.XXXXXX")
+  rm -f "$status_file"
+
+  (
+    set +e
+    "${command[@]}" \
+      -destination "platform=iOS Simulator,id=$simulator" \
+      -enableCodeCoverage "$coverage" \
+      -resultBundlePath "$xcresult" \
+      "${filter_flags[@]}" \
+      ${settings[@]+"${settings[@]}"} \
+      2>&1 &
+    local xcodebuild_pid=$!
+    echo "$xcodebuild_pid" > "$pid_file"
+    wait "$xcodebuild_pid"
+    echo "$?" > "$status_file"
+  ) | tee -a "$pass_log_path" | while IFS= read -r line; do
+      case "$line" in
+        *"Test Case"*"started"*)
+          TEST_NAME=$(echo "$line" | sed "s/.*'\(.*\)'.*/\1/")
+          echo "$LOG_PREFIX $(date '+%H:%M:%S')   ▶ $TEST_NAME" ;;
+        *"Test Case"*"passed"*)
+          TEST_NAME=$(echo "$line" | sed "s/.*'\(.*\)'.*/\1/")
+          DURATION=$(echo "$line" | grep -oE '\([0-9.]+ seconds\)' || echo "")
+          echo "$LOG_PREFIX $(date '+%H:%M:%S')   ✓ $TEST_NAME $DURATION" ;;
+        *"Test Case"*"failed"*)
+          TEST_NAME=$(echo "$line" | sed "s/.*'\(.*\)'.*/\1/")
+          echo "$LOG_PREFIX $(date '+%H:%M:%S')   ✗ $TEST_NAME" ;;
+        *"error:"*)
+          echo "$LOG_PREFIX $(date '+%H:%M:%S')   ⚠ $line" ;;
+        *"BUILD FAILED"*|*"BUILD SUCCEEDED"*|*"** TEST"*)
+          echo "$LOG_PREFIX $(date '+%H:%M:%S') $line" ;;
+      esac
+    done &
+  local filter_pid=$!
+
+  # Watchdog: kill xcodebuild if stuck beyond timeout. The xcodebuild
+  # status is captured explicitly instead of trusting the log-filtering
+  # pipeline status; otherwise a clean EOF from `while read` can trip
+  # `set -euo pipefail` after a successful "** TEST SUCCEEDED **".
+  (
+    # Absolute path: a fixture that stubs sleep on PATH must not fire this early.
+    # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe.
+    /bin/sleep "$pass_timeout" >/dev/null 2>&1
+    local xcode_pid=""
+    xcode_pid=$(cat "$pid_file" 2>/dev/null || true)
+    if kill -0 "$xcode_pid" 2>/dev/null; then
+      echo ""
+      echo "$LOG_PREFIX $(date '+%H:%M:%S') TIMEOUT: $label tests stuck for ${pass_timeout}s!"
+      echo "$LOG_PREFIX Last activity in $pass_log_path:"
+      tail -5 "$pass_log_path"
+      kill "$xcode_pid" 2>/dev/null
+      pkill -TERM -P "$xcode_pid" 2>/dev/null || true
+      sleep 1
+      pkill -KILL -P "$xcode_pid" 2>/dev/null || true
+    fi
+  ) &
+  local watchdog_pid=$!
+
+  wait "$filter_pid" 2>/dev/null || true
+  local pipe_exit=1
+  if [ -f "$status_file" ]; then
+    pipe_exit=$(cat "$status_file" 2>/dev/null || echo 1)
+  fi
+  rm -f "$status_file" "$pid_file"
+
+  kill "$watchdog_pid" 2>/dev/null; wait "$watchdog_pid" 2>/dev/null || true
+
+  local pass_end
+  pass_end=$(date +%s)
+  if [ "$pipe_exit" -eq 0 ]; then
+    # A renamed or unmatched suite exits 0 and prints no test count, so the
+    # exit status alone cannot prove this pass ran anything.
+    local executed
+    executed="$(grep -aoE 'Executed [0-9]+ test|Test run with [0-9]+ test' "$pass_log_path" \
+      | grep -oE '[0-9]+' | sort -n | tail -1 || true)"
+    if [ -z "$executed" ]; then
+      log "ERROR: $label tests reported no executed-test count; this pass proves nothing (log: $pass_log_path)"
+      ui_test_lock_release "$simulator"
+      return 1
+    fi
+    if [ "$executed" -eq 0 ]; then
+      log "ERROR: $label tests executed 0 tests; a renamed or deleted suite proves nothing (log: $pass_log_path)"
+      ui_test_lock_release "$simulator"
+      return 1
+    fi
+    log "$label tests passed ($((pass_end - pass_start))s, $executed executed)"
+    ui_test_lock_release "$simulator"
+    return 0
+  else
+    log "$label tests FAILED ($((pass_end - pass_start))s) — last $FAIL_TAIL lines of $pass_log_path:"
+    tail -"$FAIL_TAIL" "$pass_log_path"
+    ui_test_lock_release "$simulator"
+    return 1
+  fi
+}
