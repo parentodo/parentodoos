@@ -90,9 +90,33 @@ function makeFixture(t) {
     "exit 1",
   ].join("\n") + "\n", { mode: 0o755 });
 
-  const fixture = { root, repo, stateDir, binDir, simctl, volume, derivedRoot: path.join(volume, "DerivedData"), script: path.join(scripts, "build-slot.sh") };
-  t.after(() => { for (let slot = 1; slot <= 4; slot += 1) fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); });
+  const groups = [];
+  // adopt(pid): pid leads its own process group (spawned detached), which the cleanup below stops.
+  const fixture = { root, repo, stateDir, binDir, simctl, volume, derivedRoot: path.join(volume, "DerivedData"), script: path.join(scripts, "build-slot.sh"),
+    adopt: (pid) => { groups.push(pid); } };
+  // node:test runs after hooks in the order they were added, so this one runs before any hook the test adds itself. A
+  // process still writing into root (a waiter's poll) made rmSync fail with ENOTEMPTY, so every group is dead first.
+  t.after(async () => {
+    await Promise.all(groups.map(stopGroup));
+    for (let slot = 1; slot <= 4; slot += 1) fs.rmSync(derivedPath(fixture, slot), { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
+  });
   return fixture;
+}
+
+// Members are read from ps and killed one pid at a time: on macOS a SIGKILL to the group (kill(-pgid)) left a lane's
+// `sleep 300` running after its leader died, and kill(-pgid, 0) answers EPERM rather than ESRCH for a group of zombies.
+function groupMembers(pgid) {
+  return execFileSync("/bin/ps", ["-axo", "pid=,pgid=,stat="], { encoding: "utf8" }).split("\n").map((line) => line.trim().split(/\s+/))
+    .filter(([, group, stat]) => group === String(pgid) && !stat.startsWith("Z")).map(([pid]) => Number(pid));
+}
+
+async function stopGroup(pgid) {
+  await until(() => {
+    const members = groupMembers(pgid);
+    for (const pid of members) { try { process.kill(pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } }
+    return members.length === 0;
+  }, `process group ${pgid} to exit after SIGKILL`);
 }
 
 function envFor(fixture, extra = {}) {
@@ -138,6 +162,7 @@ function startLane(fixture, holdSeconds, extraEnv = {}) {
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
+  fixture.adopt(child.pid);
   // Recorded at spawn: a lane that exits while the test still awaits another lane's READY would
   // otherwise fire "exit" before a later once() listens, and the test would wait forever.
   const exited = once(child, "exit");
@@ -265,7 +290,6 @@ test("acquire through command substitution leases to the calling shell", (t) => 
 test("a command-substitution lease survives its shell and frees after it exits", async (t) => {
   const fixture = makeFixture(t);
   const lane = startLane(fixture, 300, { FAKE_SIMCTL_JSON: fixture.simctl });
-  t.after(() => stopLane(lane));
   await lane.ready;
 
   assert.equal(slotStates(fixture)[0].state, "leased");
@@ -285,7 +309,6 @@ test("two command-substitution lanes take different slots, offsets and derived d
   // Both lanes hold until the test has read both leases: a lane that released early (it once held 2 s) let a
   // slow second lane reuse slot 1 on a loaded Mac.
   const lanes = [startLane(fixture, 300, env), startLane(fixture, 300, env)];
-  t.after(() => lanes.forEach((lane) => stopLane(lane)));
   await Promise.all(lanes.map((lane) => lane.ready));
 
   const leases = lanes
@@ -302,7 +325,6 @@ test("a third command-substitution acquire exits 2 while two lanes hold", async 
   const fixture = makeFixture(t);
   const env = { FAKE_SIMCTL_JSON: fixture.simctl };
   const lanes = [startLane(fixture, 300, env), startLane(fixture, 300, env)];
-  t.after(() => lanes.forEach((lane) => stopLane(lane)));
   await Promise.all(lanes.map((lane) => lane.ready));
 
   const third = run(fixture, ["acquire"], { FAKE_SIMCTL_JSON: fixture.simctl });
@@ -417,7 +439,6 @@ test("release without --slot frees only the shell that acquired the slot", async
   const fixture = makeFixture(t);
   const env = { FAKE_SIMCTL_JSON: fixture.simctl };
   const first = startLane(fixture, 300, env);
-  t.after(() => stopLane(first));
   await first.ready;
   assert.equal(parseAssignments(first.stdout()).BUILD_SLOT, "1");
 
@@ -446,7 +467,8 @@ test("release without --slot frees only the shell that acquired the slot", async
 
 test("release reports 0 MB for a derived data path outside the slot pattern", (t) => {
   const fixture = makeFixture(t);
-  const unrelated = "/tmp/wt-unrelated-slot1";
+  // Named per fixture: a fixed path was shared by every copy of this file running at once (two gates on one Mac).
+  const unrelated = `/tmp/wt-unrelated-${path.basename(fixture.root)}-slot1`;
   fs.rmSync(unrelated, { recursive: true, force: true });
   t.after(() => fs.rmSync(unrelated, { recursive: true, force: true }));
   fs.mkdirSync(unrelated, { recursive: true });
@@ -465,7 +487,7 @@ test("release reports 0 MB for a derived data path outside the slot pattern", (t
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /released slot 1, 0 MB reclaimed/);
   assert.doesNotMatch(result.stdout, /1 MB reclaimed/);
-  assert.match(result.stderr, /not deleting unverified derived data path: \/tmp\/wt-unrelated-slot1/);
+  assert.ok(result.stderr.includes(`not deleting unverified derived data path: ${unrelated}\n`), result.stderr);
   assert.ok(fs.existsSync(unrelated), "unrelated derived data was deleted");
   assert.equal(fs.existsSync(path.join(fixture.stateDir, "slot-1")), false);
 });
@@ -690,7 +712,7 @@ test("status sees the slot leased while run holds it", async (t) => {
   const child = spawn("bash", [fixture.script, "run", "--", "sh", "-c", "printf 'READY\\n'; sleep 300"], {
     env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl, FAKE_SIMCTL_BOOTED: UDID, FAKE_SIMCTL_LOG: shutdownLog }), stdio: ["ignore", "pipe", "pipe"], detached: true,
   });
-  t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } });
+  fixture.adopt(child.pid);
   let stdout = "";
   let stderr = "";
   let markReady;
@@ -744,6 +766,7 @@ function startUiRun(fixture, command, extraEnv) {
   const child = spawn("bash", [fixture.script, "run", "--ui", "--", "bash", "-c", command], {
     env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl, ...extraEnv }), detached: true, stdio: ["ignore", "pipe", "pipe"],
   });
+  fixture.adopt(child.pid);
   const run = { child, stdout: "", stderr: "", exited: once(child, "exit") };
   child.stdout.on("data", (chunk) => { run.stdout += chunk; });
   child.stderr.on("data", (chunk) => { run.stderr += chunk; });
@@ -769,11 +792,9 @@ test("run --ui over the cap queues before it takes a slot, a simulator or starts
   const fifo = path.join(fixture.root, "first.fifo");
   execFileSync("mkfifo", [fifo]);
   const first = startUiRun(fixture, `echo FIRST; read -r _ < '${fifo}'`, { PARENTODO_SIMULATOR_ID: UDID });
-  t.after(() => { try { process.kill(-first.child.pid, "SIGKILL"); } catch {} });
   await until(() => first.stdout.includes("FIRST"), `first run to start: ${first.stderr}`);
 
   const second = startUiRun(fixture, "echo SECOND", { PARENTODO_SIMULATOR_ID: OTHER_UDID });
-  t.after(() => { try { process.kill(-second.child.pid, "SIGKILL"); } catch {} });
   await until(() => /waiting for a UI run slot/.test(second.stderr), `second run to queue: ${second.stderr}`);
 
   assert.equal(second.stdout, "", "the queued run started its command");
@@ -793,7 +814,6 @@ test("a queued run --ui gives up at its wait timeout without leasing anything", 
   const fifo = path.join(fixture.root, "first.fifo");
   execFileSync("mkfifo", [fifo]);
   const first = startUiRun(fixture, `echo FIRST; read -r _ < '${fifo}'`, { PARENTODO_SIMULATOR_ID: UDID });
-  t.after(() => { try { process.kill(-first.child.pid, "SIGKILL"); } catch {} });
   await until(() => first.stdout.includes("FIRST"), `first run to start: ${first.stderr}`);
 
   const second = startUiRun(fixture, "echo SECOND", { PARENTODO_SIMULATOR_ID: OTHER_UDID, PARENTODO_UI_TEST_WAIT_SECONDS: "1" });
@@ -811,7 +831,6 @@ test("the device lock taken inside an admitted run --ui does not count against t
   const lib = path.join(path.dirname(fixture.script), "lib", "ui-test-lock.sh");
   const run = startUiRun(fixture, `source '${lib}'; ui_test_lock_acquire "$PARENTODO_SIMULATOR_ID" inner && echo INNER`,
     { PARENTODO_SIMULATOR_ID: UDID, PARENTODO_UI_TEST_WAIT_SECONDS: "1" });
-  t.after(() => { try { process.kill(-run.child.pid, "SIGKILL"); } catch {} });
   const [code] = await run.exited;
   assert.equal(code, 0, run.stderr);
   assert.match(run.stdout, /INNER/);
@@ -893,7 +912,8 @@ test("acquire refuses at once a named simulator that a live xcodebuild outside a
 });
 
 function startWaiter(fixture, args, extraEnv) {
-  const child = spawn("bash", [fixture.script, ...args], { env: envFor(fixture, extraEnv), stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("bash", [fixture.script, ...args], { env: envFor(fixture, extraEnv), stdio: ["ignore", "pipe", "pipe"], detached: true });
+  fixture.adopt(child.pid);
   const waiter = { child, stdout: "", stderr: "", exited: once(child, "exit") };
   child.stdout.on("data", (chunk) => { waiter.stdout += chunk; });
   child.stderr.on("data", (chunk) => { waiter.stderr += chunk; });
@@ -904,11 +924,9 @@ function startWaiter(fixture, args, extraEnv) {
 test("run waits while another live lane leases its simulator, says who holds it, and runs once it is free", async (t) => {
   const fixture = makeFixture(t);
   const lane = startLane(fixture, 30, { FAKE_SIMCTL_JSON: fixture.simctl });
-  t.after(() => stopLane(lane));
   await lane.ready;
   const sim = readField(fixture, 1, "simulator");
   const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: sim, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
-  t.after(() => { try { waiter.child.kill("SIGKILL"); } catch {} });
   await until(() => /waiting for simulator/.test(waiter.stderr), `run to wait: ${waiter.stderr}`);
   assert.match(waiter.stderr, new RegExp(`build-slot: simulator ${sim} is leased by slot 1 \\(pid \\d+, repo .*\\); waiting for simulator`));
   assert.equal(waiter.stdout, "", "the waiting run started its command");
@@ -921,7 +939,6 @@ test("run waits while another live lane leases its simulator, says who holds it,
 test("run gives up after BUILD_SLOT_WAIT_SECONDS, and --no-wait refuses at once as before", async (t) => {
   const fixture = makeFixture(t);
   const lane = startLane(fixture, 30, { FAKE_SIMCTL_JSON: fixture.simctl });
-  t.after(() => stopLane(lane));
   await lane.ready;
   const sim = readField(fixture, 1, "simulator");
   const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: sim, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" };
@@ -963,11 +980,9 @@ test("run waits for a simulator a live xcodebuild outside any slot is using, and
 test("on the M4, run with no simulator set waits for the Duo another lane leases, then runs on it", async (t) => {
   const { fixture, env } = m4Fixture(t);
   const lane = startLane(fixture, 30, env);
-  t.after(() => stopLane(lane));
   await lane.ready;
   assert.equal(readField(fixture, 1, "simulator"), DUO);
   const waiter = startWaiter(fixture, ["run", "--", "printenv", "PARENTODO_SIMULATOR_ID"], { ...env, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
-  t.after(() => { try { waiter.child.kill("SIGKILL"); } catch {} });
   await until(() => /waiting for simulator/.test(waiter.stderr), `run to wait: ${waiter.stderr}`);
   assert.match(waiter.stderr, new RegExp(`build-slot: simulator ${DUO} is leased by slot 1`));
   stopLane(lane);
@@ -1000,12 +1015,11 @@ test("run still waits for a real xcodebuild process on its simulator, names its 
   fs.mkdirSync(fakeXcode);
   // ps names a process by the file it was started from, so bash started as .../xcodebuild is an xcodebuild to ps.
   fs.symlinkSync("/bin/bash", path.join(fakeXcode, "xcodebuild"));
-  const holder = spawn(path.join(fakeXcode, "xcodebuild"), ["-c", "sleep 60; :", "test", "-destination", `platform=iOS Simulator,id=${udid}`], { stdio: "ignore" });
+  const holder = spawn(path.join(fakeXcode, "xcodebuild"), ["-c", "sleep 60; :", "test", "-destination", `platform=iOS Simulator,id=${udid}`], { stdio: "ignore", detached: true });
+  fixture.adopt(holder.pid);
   const holderExited = once(holder, "exit");
-  t.after(() => { try { holder.kill("SIGKILL"); } catch {} });
   await until(() => spawnSync("/bin/ps", ["-o", "comm=", "-p", String(holder.pid)], { encoding: "utf8" }).stdout.trim().endsWith("/xcodebuild"), "the fake xcodebuild to start");
   const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { FAKE_PS_REAL: "1", FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: udid, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
-  t.after(() => { try { waiter.child.kill("SIGKILL"); } catch {} });
   await until(() => /waiting for simulator/.test(waiter.stderr), `run to wait: ${waiter.stderr}`);
   assert.match(waiter.stderr, new RegExp(`simulator ${udid} is in use by xcodebuild pid ${holder.pid}, which holds no build slot; waiting for simulator`));
   assert.equal(waiter.stdout, "", "the waiting run started its command");
@@ -1021,7 +1035,6 @@ test("run still waits for a real xcodebuild process on its simulator, names its 
 test("a run's lease belongs to the run: killed, it frees the simulator although its caller lives on", async (t) => {
   const fixture = makeFixture(t);
   const first = startWaiter(fixture, ["run", "--", "sleep", "60"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
-  t.after(() => { try { first.child.kill("SIGKILL"); } catch {} });
   await until(() => fs.existsSync(path.join(fixture.stateDir, "slot-1", "owner")), "the first run to lease");
   assert.equal(readField(fixture, 1, "owner"), String(first.child.pid), "the lease names the run, not its caller");
   const sleeper = spawnSync("/usr/bin/pgrep", ["-P", String(first.child.pid)], { encoding: "utf8" }).stdout.trim();
@@ -1038,10 +1051,11 @@ test("a run's lease belongs to the run: its caller exits first, and the simulato
   const fixture = makeFixture(t);
   const marker = path.join(fixture.root, "run.pid");
   const env = envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
-  const caller = spawnSync("bash", ["-c", `${shq(fixture.script)} run -- sleep 60 >/dev/null 2>&1 & echo $! > ${shq(marker)}`], { env, encoding: "utf8" });
-  assert.equal(caller.status, 0, caller.stderr);
+  // Detached, the caller leads a group that outlives it and holds the backgrounded run, so the fixture can stop the run.
+  const caller = spawn("bash", ["-c", `${shq(fixture.script)} run -- sleep 60 >/dev/null 2>&1 & echo $! > ${shq(marker)}`], { env, stdio: "ignore", detached: true });
+  fixture.adopt(caller.pid);
+  assert.equal((await once(caller, "exit"))[0], 0);
   const runPid = Number(fs.readFileSync(marker, "utf8").trim());
-  t.after(() => { for (const pid of [runPid, ...spawnSync("/usr/bin/pgrep", ["-P", String(runPid)], { encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean).map(Number)]) { try { process.kill(pid, "SIGKILL"); } catch {} } });
   await until(() => fs.existsSync(path.join(fixture.stateDir, "slot-1", "owner")), "the detached run to lease");
   const refused = run(fixture, ["acquire", "--simulator", UDID], { FAKE_SIMCTL_JSON: fixture.simctl });
   assert.equal(refused.status, 2, refused.stdout + refused.stderr);
@@ -1052,16 +1066,13 @@ test("a run's lease belongs to the run: its caller exits first, and the simulato
 test("waiters for one simulator take it in arrival order, even when a later one polls faster", async (t) => {
   const fixture = makeFixture(t);
   const lane = startLane(fixture, 60, { FAKE_SIMCTL_JSON: fixture.simctl });
-  t.after(() => stopLane(lane));
   await lane.ready;
   const sim = readField(fixture, 1, "simulator");
   const order = path.join(fixture.root, "order");
   const waiterFor = (name, poll) => startWaiter(fixture, ["run", "--", "bash", "-c", `echo ${name} >> ${shq(order)}`], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: sim, BUILD_SLOT_WAIT_POLL_SECONDS: poll });
   const first = waiterFor("FIRST", "1");
-  t.after(() => { try { first.child.kill("SIGKILL"); } catch {} });
   await until(() => /waiting for simulator/.test(first.stderr), `the first waiter to queue: ${first.stderr}`);
   const second = waiterFor("SECOND", "0.05");
-  t.after(() => { try { second.child.kill("SIGKILL"); } catch {} });
   await until(() => /waiting for simulator/.test(second.stderr), `the second waiter to queue: ${second.stderr}`);
   stopLane(lane);
   const [[a], [b]] = await Promise.all([first.exited, second.exited]);
@@ -1124,7 +1135,6 @@ test("a waiting run outlasts a slow lock holder: a lock timeout counts as waitin
   const fixture = makeFixture(t);
   holdLock(fixture, [process.pid, lockStart(process.pid)]);
   const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_LOCK_TIMEOUT_SECONDS: "1", BUILD_SLOT_WAIT_SECONDS: "60" });
-  t.after(() => { try { waiter.child.kill("SIGKILL"); } catch {} });
   await until(() => /lock .* is held by/.test(waiter.stderr), `the run to report the held lock: ${waiter.stderr}`);
   fs.rmSync(path.join(fixture.stateDir, "lock"), { recursive: true, force: true });
   const [code] = await waiter.exited;
@@ -1145,18 +1155,17 @@ test("the two locales print one process's ps start time differently, so the case
 
 function startDetached(fixture, args, extraEnv) {
   const child = spawn("bash", [fixture.script, ...args], { env: envFor(fixture, extraEnv), stdio: ["ignore", "pipe", "pipe"], detached: true });
+  fixture.adopt(child.pid);
   const proc = { child, stdout: "", stderr: "", exited: once(child, "exit") };
   child.stdout.on("data", (chunk) => { proc.stdout += chunk; });
   child.stderr.on("data", (chunk) => { proc.stderr += chunk; });
   return proc;
 }
-function killGroup(proc) { try { process.kill(-proc.child.pid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } }
 
 for (const [name, holderEnv, checkerEnv] of LOCALE_PAIRS) {
   test(`a live run's lease holds across locales and time zones (${name})`, async (t) => {
     const fixture = makeFixture(t);
     const holder = startDetached(fixture, ["run", "--", "sleep", "60"], { ...holderEnv, FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
-    t.after(() => killGroup(holder));
     await until(() => fs.existsSync(path.join(fixture.stateDir, "slot-1", "owner")), `the holder to lease: ${holder.stderr}`);
     const env = { ...checkerEnv, FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID };
     const second = run(fixture, ["run", "--no-wait", "--", "echo", "RAN"], env);
@@ -1173,7 +1182,6 @@ for (const [name, holderEnv, checkerEnv] of LOCALE_PAIRS) {
     const mark = path.join(fixture.root, "holding-lock");
     // A real acquire holds the lock while it lists simulators; the fake simctl list then hangs, so the lock stays held.
     const holder = startDetached(fixture, ["acquire"], { ...holderEnv, FAKE_SIMCTL_JSON: fixture.simctl, FAKE_SIMCTL_HANG_MARK: mark });
-    t.after(() => killGroup(holder));
     await until(() => fs.existsSync(mark), `the holder to take the lock: ${holder.stderr}`);
     const lock = path.join(fixture.stateDir, "lock");
     assert.equal(fs.readFileSync(path.join(lock, "holder"), "utf8").trim(), String(holder.child.pid));
@@ -1189,7 +1197,6 @@ for (const [name, holderEnv, checkerEnv] of LOCALE_PAIRS) {
     // checker's acquire reaches the queue: only the waiter's ticket stands between it and the simulator.
     const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { ...holderEnv, FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID,
       BUILD_SLOT_WAIT_POLL_SECONDS: "0.2", FAKE_PS_OUTPUT: `4242 xcodebuild test -destination platform=iOS Simulator,id=${UDID}` });
-    t.after(() => { try { waiter.child.kill("SIGKILL"); } catch {} });
     await until(() => /waiting for simulator/.test(waiter.stderr), `the waiter to queue: ${waiter.stderr}`);
     const ticket = () => fs.readdirSync(path.join(fixture.stateDir, "queue")).filter((name) => name.endsWith(`.${waiter.child.pid}`));
     assert.equal(ticket().length, 1, "the waiter holds no queue ticket");
@@ -1204,7 +1211,6 @@ for (const [name, holderEnv, checkerEnv] of LOCALE_PAIRS) {
 test("a lease stays held when ps cannot read its owner's start time", async (t) => {
   const fixture = makeFixture(t);
   const holder = startDetached(fixture, ["run", "--", "sleep", "60"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
-  t.after(() => killGroup(holder));
   await until(() => fs.existsSync(path.join(fixture.stateDir, "slot-1", "owner")), `the holder to lease: ${holder.stderr}`);
   const second = run(fixture, ["run", "--no-wait", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, FAKE_PS_LSTART_FAIL: "1" });
   assert.equal(second.status, 2, second.stdout + second.stderr);
