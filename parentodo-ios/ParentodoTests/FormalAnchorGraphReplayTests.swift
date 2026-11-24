@@ -159,16 +159,28 @@ struct FormalAnchorGraphReplayTests {
     @Test("each graph holds every edge graph.json counts, and its driven edges and rule sets are as pinned",
           arguments: ["shift", "shapes", "recalc"])
     func graphLoads(_ cfg: String) throws {
+        let clock = ContinuousClock()
+        let started = clock.now
         let loaded = try Self.loaded(cfg)
         let graph = loaded.graph
+        let loadTime = clock.now - started
         #expect(graph.header.model == "AnchorReplay")
         #expect(graph.states.count == graph.header.counts.states)
         #expect(graph.edges.count == graph.header.counts.edges)
         var members: [String: [Int]] = [:]
+        // Many edges share a source state (recalc: about 3.5M edges from 210k sources); parse each once, so the
+        // largest graph stays inside the test plan's one-minute allowance on a loaded Mac.
+        var parsed: [Int32: AnchorState] = [:]
         for group in 0..<loaded.plan.groupCount {
             for index in loaded.plan.edges(group) {
                 let edge = graph.edges[index]
-                let state = try AnchorState(graph.states[Int(edge.source)])
+                let state: AnchorState
+                if let known = parsed[edge.source] {
+                    state = known
+                } else {
+                    state = try AnchorState(graph.states[Int(edge.source)])
+                    parsed[edge.source] = state
+                }
                 if let rule = Self.knownDifferences.first(where: { $0.matches(graph.steps[Int(edge.step)], state) }) {
                     members[rule.id, default: []].append(index)
                 }
@@ -179,7 +191,8 @@ struct FormalAnchorGraphReplayTests {
             let digest = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
             return "\(edges.count) \(digest)"
         }
-        print("ANCHOR-GRAPH-SWIFT plan cfg=\(cfg) \(loaded.plan.dispositions.sorted { $0.key < $1.key }) "
+        print("ANCHOR-GRAPH-SWIFT plan cfg=\(cfg) load=\(loadTime) total=\(clock.now - started) "
+            + "\(loaded.plan.dispositions.sorted { $0.key < $1.key }) "
             + "rules \(rules.sorted { $0.key < $1.key })")
         #expect(loaded.plan.dispositions.values.reduce(0, +) == graph.edges.count)
         #expect(loaded.plan.dispositions == Self.expectedDispositions[cfg] ?? [:])
