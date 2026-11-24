@@ -6,7 +6,11 @@
 # check-formal-sync.js requires coverage.txt with a sync line in every formal-* folder. The model at this
 # commit is the codetoday protocol (FIX = {}) run on the TwoParents scenario only; the Node and Swift graph
 # replays that check its fidelity (plan steps 8 and 10) do not exist yet.
-sync 10da8032
+# 2026-11-24 (lane sync-resync): the M-SYNC seams S1, S1b, S2, S3, S4 (b68470d9, 86e34905, 47003feb,
+# 85aba5fa, 118ddb1d) were read against the model; none changes what it describes. S1 moved the op doc
+# write, cached queue load, transaction runner and both listeners into FirestoreTodoSyncStorage.swift, so it
+# is covered now, with the other files the model header cites that were missing here.
+sync d83a66d1769e125039a187ffd91d9b8bba34c207
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
@@ -18,3 +22,11 @@ parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreMutationOwnership.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryLifecycle.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryChainShiftTransaction.swift
 parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Listeners.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoSyncStorage.swift
+parentodo-ios/Parentodo/Sources/Repositories/FirestoreTodoSyncStorage.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoOperationDrainState.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationCodec.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift
