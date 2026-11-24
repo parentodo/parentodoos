@@ -25,9 +25,9 @@ test("an Apple-silicon Mac gets 1800 s for the unit pass", () => {
   assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64" }), "1800");
 });
 
-test("the full merge gate's all-shard reconciler replay adds 1200 s; TEST_TIMEOUT still wins", () => {
-  assert.equal(limit({ PARENTODO_CPU_ARCH: "x86_64", FSCHED_GRAPH_SHARDS: "all" }), "4800");
-  assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", FSCHED_GRAPH_SHARDS: "all" }), "3000");
+test("the full merge gate's all-shard reconciler replay adds 2400 s; TEST_TIMEOUT still wins", () => {
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "x86_64", FSCHED_GRAPH_SHARDS: "all" }), "6000");
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", FSCHED_GRAPH_SHARDS: "all" }), "4200");
   assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", FSCHED_GRAPH_SHARDS: "16" }), "1800");
   assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", FSCHED_GRAPH_SHARDS: "all", TEST_TIMEOUT: "60" }), "60");
 });
