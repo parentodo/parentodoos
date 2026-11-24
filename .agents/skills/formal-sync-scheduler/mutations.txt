@@ -48,7 +48,7 @@ to: S1 == St(d)
 
 invariant: RefusalReportedByCause
 cfg: ShiftOnly-decided.cfg
-why: past_window mapped to stale
+why: window_end_before_today (Q09, .scheduleInPast, op code schedule_in_past) mapped back to stale
 file: SyncScheduler.tla
 from: [out |-> IF Fixed("Q09") THEN "past" ELSE "stale", cause |-> "pastFloor"
 to: [out |-> "stale", cause |-> "pastFloor"
