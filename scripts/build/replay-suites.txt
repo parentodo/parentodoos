@@ -8,7 +8,10 @@
 #   suite=<Type>      ParentodoTests type name; the id when left out. Two rows may run one type with different env.
 #   seconds=<n>       estimate of one run, used to spread the runs over simulators until a pass records the real time.
 #   in=<path>         a file, folder or glob, relative to the repo, that the run reads; repeat it. The run's cache key
-#                     covers these files, so a row that leaves one out fails the build (replay-inputs.js check).
+#                     covers these files. Every row lists the app, the whole test module, project.yml, the test plan and
+#                     Package.resolved, which the key holds whatever the row lists (lib/replay-cache.sh), and every
+#                     file outside them that a test file names; a row that leaves one out fails the build
+#                     (replay-inputs.js check).
 #   env=TEST_RUNNER_<NAME>=<value>   handed to this run's test process alone, as <NAME>; repeat it. Part of the key.
 #   tier=<name>       what the gate's selection is called (a note for readers, e.g. sample).
 #   timeout=<s>[/<s>] limit for the run on Apple silicon[/Intel]; the unit pass limit when left out.
@@ -18,19 +21,13 @@
 #                     with these variables added, spread over the free simulators.
 #
 # FormalStateGraphReplayTests: 256 @MainActor .serialized shards, about 2.6 s each, 11.4 min on the M4 (2026-11-24).
-# It links the whole app, so its row lists all of parentodo-ios/Parentodo.
+# Swift links every file of ParentodoTests into its binary, so its row lists the whole app and test module, and the
+# functions fixtures that test files of the module read by path.
 
 FormalStateGraphReplayTests seconds=684 \
-  in=parentodo-ios/Parentodo in=parentodo-ios/project.yml in=parentodo-ios/Parentodo.xctestplan \
+  in=parentodo-ios/Parentodo in=parentodo-ios/ParentodoTests in=parentodo-ios/project.yml \
+  in=parentodo-ios/Parentodo.xctestplan \
   in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
-  in=parentodo-ios/ParentodoTests/FormalStateGraphReplayTests.swift \
-  in=parentodo-ios/ParentodoTests/FormalStateGraph.swift \
-  in=parentodo-ios/ParentodoTests/FormalGraphSwiftPlan.swift \
-  in=parentodo-ios/ParentodoTests/FormalGraphSwiftDriver.swift \
-  in=parentodo-ios/ParentodoTests/Mocks/MockFamilyRepository.swift \
-  in=parentodo-ios/ParentodoTests/Mocks/MockTodoRepository.swift \
-  in=parentodo-ios/ParentodoTests/Mocks/MockUserRepository.swift \
-  in=parentodo-ios/ParentodoTests/ReminderTestSupport.swift \
-  in=parentodo-ios/ParentodoTests/ScheduleEditViewModelTestSupport.swift \
-  in=parentodo-ios/ParentodoTests/Fixtures/FormalStateGraph \
-  in=parentodo-ios/ParentodoTests/Fixtures/FormalStateGraphRuleCensus.json
+  in=functions/test/fixtures/anchored-guide-shift.json \
+  in=functions/test/fixtures/guide-window-fixture.json \
+  in=functions/test/fixtures/restore-window.json
