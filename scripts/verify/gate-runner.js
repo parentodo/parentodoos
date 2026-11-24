@@ -13,15 +13,6 @@ const path = require("node:path");
 
 const KILL_GRACE_MS = 15000;
 
-// Rows that must not overlap, and why. A row joins a group when any of its patterns matches the command.
-const EXCLUSIVE = [
-  {
-    why: "local-build's preflight runs the same script tests (check_script_tests), and two runs at once fail local-build-emulator.test.js, whose fixture state dir /tmp/parentodo-emulators-repo is one path per Mac",
-    rows: [/node --test 'scripts\/\*\*\/\*\.test\.js'/, /local-build\.sh/],
-  },
-];
-const groupsOf = (cmd) => EXCLUSIVE.filter((g) => g.rows.some((re) => re.test(cmd)));
-
 function sh(cwd, cmd, args, env = process.env) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -154,12 +145,6 @@ function runRows({ rows, cwd, logDir, jobs = rows.length, cache = null, say = co
       if (stopping) return finish();
       for (const row of state) {
         if (row.state !== "queued" || running().length >= jobs) continue;
-        const busy = groupsOf(row.cmd).find((g) => running().some((r) => groupsOf(r.cmd).includes(g)));
-        if (busy) {
-          if (!row.waitSaid) say("[gate] waiting   " + tag(row) + ": not beside " + running().find((r) => groupsOf(r.cmd).includes(busy)).cmd + ", because " + busy.why);
-          row.waitSaid = true;
-          continue;
-        }
         const fd = fs.openSync(row.log, "w");
         const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
@@ -251,6 +236,6 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { parsePlan, gateCache, runRows, groupsOf };
+module.exports = { parsePlan, gateCache, runRows };
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code));
