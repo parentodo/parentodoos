@@ -288,6 +288,26 @@ choose_offset() {
   return 1
 }
 
+# The DerivedData path for a new lease: wt-<worktree>-slot<i> for the lowest i whose path no live lease records, preferring
+# one already on disk. The suffix no longer follows the slot number, so a lane that gets slot 2 after building in slot 1
+# keeps its warm DerivedData, and two live leases still never hold one path. Called under the lock.
+choose_derived_data() {
+  local base dir held="" i first=""
+  base="$(derived_data_root)/wt-$(worktree_name)-slot"
+  for dir in "$STATE_DIR"/slot-*; do
+    [ -d "$dir" ] || continue
+    slot_is_live "${dir##*/slot-}" || continue
+    held="$held$(slot_field "${dir##*/slot-}" derived_data)"$'\n'
+  done
+  for ((i = 1; i <= 64; i++)); do
+    case $'\n'"$held" in *$'\n'"$base$i"$'\n'*) continue ;; esac
+    [ -n "$first" ] || first="$base$i"
+    [ ! -d "$base$i" ] || { printf '%s' "$base$i"; return 0; }
+  done
+  [ -n "$first" ] || return 1
+  printf '%s' "$first"
+}
+
 worktree_name() {
   local toplevel
   toplevel="$(git -C "$REPO_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
@@ -412,7 +432,10 @@ cmd_acquire() {
     exit 2
   fi
 
-  derived="$(derived_data_root)/wt-$(worktree_name)-slot$n"
+  derived="$(choose_derived_data)" || {
+    echo "build-slot: every DerivedData path of this worktree is leased" >&2
+    exit 2
+  }
   write_slot "$n" "$offset" "$sim" "$derived"
   release_lock
 
@@ -469,7 +492,8 @@ reclaim_derived_data() {
   local slot="$1" path="$2" name kb allowed
   name="$(slot_field "$slot" repo)"; name="$(basename "${name:-$REPO_DIR}")"
   for allowed in /tmp "$(derived_data_root)" "${PARENTODO_BUILD_VOLUME_ROOT:+${PARENTODO_BUILD_VOLUME_ROOT%/}/DerivedData}"; do
-    if [ -n "$allowed" ] && [ "$path" = "$allowed/wt-$name-slot$slot" ]; then
+    # Any wt-<worktree>-slot<i>: the lease recorded it, and choose_derived_data gives a path to one live lease only.
+    if [ -n "$allowed" ] && [[ "$path" =~ ^"$allowed/wt-$name-slot"[0-9]+$ ]]; then
       [ -e "$path" ] || return 0
       kb="$(du -sk "$path" | awk '{ print $1 }')"; case "$kb" in ''|*[!0-9]*) kb=0 ;; esac
       rm -rf "$path"
