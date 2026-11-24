@@ -233,6 +233,7 @@ cmd_status() {
   local count line udid name age held stamp
   count="$(booted_count)" || die 1 "cannot list simulators"
   echo "booted=$count"
+  echo "max_booted=$MAX_BOOTED"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     udid="$(printf '%s' "$line" | sed -n 's/^.*(\([0-9A-F-]\{36\}\)) (Booted).*$/\1/p')"
