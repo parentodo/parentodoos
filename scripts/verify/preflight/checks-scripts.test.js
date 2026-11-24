@@ -34,3 +34,28 @@ test("the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file 
     assert.match(result.stdout, new RegExp(`record: script_tests refuse false false script tests failed: scripts/slow\\.test\\.js \\(timeout ${limit}s\\) manual`), arch);
   }
 });
+
+test("a failed combined script test run keeps its output and names the log", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-failing-log-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "scripts"));
+  fs.writeFileSync(
+    path.join(root, "scripts", "fails.test.js"),
+    'require("node:test")("kept-in-the-log", () => require("node:assert").equal(1, 2));\n',
+  );
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; err() { :; }; record() { :; }',
+    'warn() { echo "warn: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const env = { ...process.env, REPO_TOPLEVEL: root };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env });
+  assert.equal(result.status, 0, result.stderr);
+  const log = result.stdout.match(/combined run log: (\S+)\)/);
+  assert.ok(log, result.stdout);
+  t.after(() => fs.rmSync(log[1], { force: true }));
+  assert.match(fs.readFileSync(log[1], "utf8"), /kept-in-the-log/);
+});
