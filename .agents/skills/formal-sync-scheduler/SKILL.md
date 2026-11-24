@@ -99,7 +99,7 @@ Each decided cfg checks all of these:
 
 ## State graph export
 
-The Node replay (design plan step 8, `functions/test/formal-sync-graph-replay.test.js`) runs every server edge, and the Swift replay (step 10, not written yet) will run every edge of the model's state graph against the real code. `export-sync-graph.sh` writes those graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph/<scenario>/`, one per `landed/<scenario>.cfg`.
+The Node replay (design plan step 8, `functions/test/formal-sync-graph-replay.test.js`) runs every server edge, and the Swift replay (step 10, `parentodo-ios/ParentodoTests/FormalSyncGraphReplayTests.swift`) runs every edge of the model's state graph against the real store and repository. `export-sync-graph.sh` writes those graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph/<scenario>/`, one per `landed/<scenario>.cfg`.
 
 - **Landed cfgs.** `landed/<scenario>.cfg` sets `FIX` to the fixes in the code at this commit, so the replay compares the code with a model of the same code. No fix has landed: every landed cfg has `FIX = {}`. Its other constants must equal `<scenario>-codetoday.cfg`, or the export stops. A fix step adds its switch to `FIX` in the landed cfgs, extends `ShiftWire` or `StatusWire` in `SyncGraph.tla` when the switch changes a reply (`SyncGraph.tla` assumes `FIX = {}` until then), and re-exports.
 - **SyncGraph.tla** uses SyncScheduler unchanged. `GraphNext` is `Next` with each step printed: TLC prints the source state once, then each edge as its step, the server's wire reply and the variables the step changed. `VIEW View` leaves out the seven ghosts. No guard reads a ghost and no printed text reads one, so the edges do not depend on which state of a view TLC keeps. TLC runs with one worker, because an edge line belongs to the source line before it. No invariant is checked, so the codetoday violations do not cut the graph short.
@@ -117,6 +117,27 @@ Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other T
 | Reorder | 16,763 | 65,708 | 15 | 17 | 654,106 |
 
 With no VIEW, TLC finds the state counts of SyncScheduler itself (9,947 for ShiftOnly, 76,809 for ScopeChange), and the converter writes the same tables. That shows GraphNext is Next and that leaving out the ghosts loses no edge. TwoParents has no graph: its codetoday space is over 49.2M states.
+
+## Swift graph replay
+
+`FormalSyncGraphReplayTests` drives one stack per model device: the real `FamilyDataStore`, `TodoRepository` and lifecycle API client over one shared `FakeSyncServer`. The only fakes are the S1 storage fake (`FormalSyncGatedStorage` over `FakeTodoSyncStorage`, with `commitsReachCache = false` so the cache follows only DeliverTodos and DeliverOps), a URLProtocol stub for the lifecycle API, the drain launcher, the retry wait and the clocks. A state can hold a suspended call that no loader can rebuild, so each edge replays a path to its source from the initial state, then the edge, and compares every step: server Todos and op docs, and per device the view, authoritative rows, lineage, result owners, FIFO, cached op states, reported ops, scheduled drains, retry, drain flags and the holds every live task waits at. Ghosts are not in the states, so the alerts are not compared. Each edge builds a fresh driver; a canary test proves a second driver sees nothing of a first one left mid-run.
+
+- **Holds.** The code waits for the model's next step at a hold: a held request (shift Send), a held transaction (status Send, Ack, DrainFail), the drain's load (`cachedOperations`), the store's result (`FormalSyncStoreRepository` holds `shiftTodosWithChainCommitted` before it returns), and the retry wait. A step releases one hold, then the driver waits until the holds equal what the successor names.
+- **Fed server step.** A shift Send writes the successor's Todos the way `planChainShiftCommit` does and answers with the callable's reply shape. The Node replay asserts that shape on every accepted shift, so the two cannot drift apart.
+- **Not replayed.** The guideSubscriptions listener and `TodoGenerationListenerState` (they stay on Firestore), Rules, and the app's scenePhase drain (GoOnline calls `scheduleDrain`).
+- **Plan** (`FormalSyncGraphPlan`). Two model abstractions are rules, not loosened comparisons. **DRAIN-END**: the model ends a drain pass in its own DrainPick step, and the code ends it when the last listed op returns, so a DrainStart, RetryFires or deferred direct ack in between finds no running pass or a pending key already taken (ShiftOnly 464 edges, ToggleOnly 11,285). **SCHED-MERGE**: the model's `sched` is one flag, and the code's launcher starts one drain per call (ToggleOnly 9,880). A rule edge is driven and may differ only in its rule's fields. Each edge is reached by the shortest path that uses no rule edge; edges from states no such path reaches exist only in the model and are counted (ShiftOnly 448, ToggleOnly 447). The counts are pinned.
+- **Tiers.** `FORMAL_SYNC_GRAPH_REPLAY` in the test runner's environment (xcodebuild: `TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY`): unset runs every 256th shard (the unit pass); `sample` runs every 64th shard and all of ShiftOnly (the gate); `1` runs every shard.
+- **Full run across machines.** `FORMAL_SYNC_GRAPH_REPLAY=1` with `FORMAL_SYNC_REPLAY_PART=k/n` runs the shards whose place in the shard list is k-1 modulo n, so n machines (or n simulators) each run one part. For example, on two machines: `TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=1 TEST_RUNNER_FORMAL_SYNC_REPLAY_PART=1/2 scripts/build/xcodebuild-test.sh test ... -only-testing:ParentodoTests/FormalSyncGraphReplayTests` on one and `PART=2/2` on the other. Each shard prints `SYNC-GRAPH-SWIFT <shard> edges steps failing seconds`.
+
+Measured on the 8-core 16 GB Mac (x86_64 simulator), 2026-11-23, one test process, other lanes building beside it. Loading the five graphs takes 54 s and their plans 28 s per process. A store setup costs about 20 ms per device per edge once `GuideLoader` decodes the bundle once per process (it decoded every Guide twice per store before), and a step about 1 ms. The M4 figures assume it is twice as fast, which is not measured here.
+
+| Tier | Shards | Edges | Steps | Suite s here | M4, assumed 2x |
+|---|---|---|---|---|---|
+| unit (every 256th) | 29 | 8,129 | 188,348 | 289 | about 2.4 min |
+| sample (every 64th, all ShiftOnly) | 168 | 54,002 | 1,061,776 | 1,416 | about 11.8 min |
+| full | 6,564 | 1,819,577 | about 43.2M (exported witness paths) | about 44,000 (12.2 h) | about 6.1 h |
+
+The full row is extrapolated from the per-shard seconds of the sample run: ShiftOnly 9.7, ToggleOnly 6.1, ScopeChange 6.9, MissedShift 7.0, Reorder 7.4. Every shard of ShiftOnly ran (619 s), and every shard that ran in any tier differed only where a rule allows.
 
 ## Model notes
 
