@@ -6,7 +6,7 @@
 # Rules: docs/policies/operations/simulator-operating-rules.md
 #
 # Exit codes:
-#   0 ok            2 usage              4 boot refused: MAX_BOOTED already booted
+#   0 ok            2 usage              4 boot refused: 3 already booted
 #   5 booted <90s   6 build running      7 device not booted
 #   1 simctl failure
 #
@@ -28,9 +28,7 @@ source "$(cd "$(dirname "$0")" && pwd)/lib/proc-start.sh"
 STATE_DIR="${TMPDIR:-/tmp}/parentodo-sim-guard"
 BOOT_DIR="$STATE_DIR/boots"
 SLOT_STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
-# Owner order 2026-11-24: three simulators per Mac (the UDIDs in ~/.config/buildslot-sims). status prints the
-# cap as max_booted= so preflight-doctor reads this one value.
-MAX_BOOTED="${PARENTODO_MAX_BOOTED_SIMULATORS:-3}"
+MAX_BOOTED=3
 MIN_BOOT_AGE=90
 
 log() { echo "[sim-guard] $*" >&2; }

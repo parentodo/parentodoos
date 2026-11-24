@@ -29,10 +29,14 @@ check_simulator_guard() {
     return
   fi
   booted="$(printf '%s\n' "$out" | sed -n 's/^booted=//p')"
-  # sim-guard.sh owns the cap (MAX_BOOTED, three per Mac by owner order 2026-11-24) and prints it.
-  max_booted="$(printf '%s\n' "$out" | sed -n 's/^max_booted=//p')"
-  if [ "${booted:-0}" -gt "${max_booted:-3}" ]; then
-    err "$booted simulators booted (max ${max_booted:-3}); run: scripts/build/sim-guard.sh shutdown --stale"
+  max="$(printf '%s\n' "$out" | sed -n 's/^max_booted=\([0-9][0-9]*\)$/\1/p')"
+  if [ -z "$max" ]; then
+    err "sim-guard status printed no max_booted"
+    record simulator_guard refuse false false "sim-guard status printed no max_booted" "bash scripts/build/sim-guard.sh status"
+    return
+  fi
+  if [ "${booted:-0}" -gt "$max" ]; then
+    err "$booted simulators booted (max $max); run: scripts/build/sim-guard.sh shutdown --stale"
     record simulator_guard refuse false false "$booted simulators booted" "scripts/build/sim-guard.sh shutdown --stale"
     return
   fi
