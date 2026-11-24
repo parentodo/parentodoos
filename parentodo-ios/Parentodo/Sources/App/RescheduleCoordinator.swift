@@ -209,9 +209,16 @@ final class RescheduleCoordinator {
             return true
         case .denied:
             permissionDenied = true
-            // A pass that started while authorized may still be committing its adds.
-            await Self.reconciliationTail?.value
-            dropScheduledClaims()
+            // The drop joins the reconciliation chain: it runs after every pass linked before it
+            // (one that started while authorized may still be committing its adds) and before
+            // every pass linked after it.
+            let previous = Self.reconciliationTail
+            let link = Task { @MainActor in
+                await previous?.value
+                self.dropScheduledClaims()
+            }
+            Self.reconciliationTail = link
+            await link.value
             return false
         }
     }
