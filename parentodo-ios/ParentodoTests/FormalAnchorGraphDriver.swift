@@ -10,6 +10,8 @@ import Foundation
 ///   Complete, Revert          FamilyDataStore.toggleTodo
 ///   ArchiveTodo, RestoreTodo  TodoRepository.clientLifecycleFields over the Todo document
 ///   EditBirth                 FamilyRepository.memberBirthDateUpdate (the fields iOS writes)
+///   SubscribeStale            FamilyDataStore.createFromGuide (drops items whose window has ended, SR-029) ->
+///                             TodoRepository.guideCreatePayload, with the device's cached civil birth date
 /// The repository is a mock whose commit returns the rows the store itself planned, so a shift's compared state is
 /// the Swift planner's output.
 @MainActor
@@ -63,6 +65,7 @@ final class FormalAnchorGraphDriver {
         case "Complete", "Revert": return try await toggle(step, state)
         case "ArchiveTodo", "RestoreTodo": return try lifecycle(step, state)
         case "EditBirth": return try birth(step, state)
+        case "SubscribeStale": return try await subscribe(step, state)
         default: throw FormalGraphError.line(step.description)
         }
     }
@@ -71,7 +74,9 @@ final class FormalAnchorGraphDriver {
         repo.toggleCalled = false
         repo.chainShiftTransactionCalled = false
         repo.capturedChainShiftAffectedTodoIds = []
+        repo.capturedGuide = nil
         store.lastError = nil
+        store.clock = fixedNow(try day(state.today))
         store.todos = try state.todos.indices.compactMap { try makeTodo(index: $0, state: state) }
         store.members = [
             FamilyMemberInfo(id: Self.actorId, name: "Parent", role: "parent", gender: "female", isBorn: true,
@@ -157,6 +162,42 @@ final class FormalAnchorGraphDriver {
         let ts = agrees ? header.births[name]?.timestamp ?? "?" : "?"
         let row = fields["anchors"] == nil ? state.row : "written"
         return Result(outcome: "ok", todos: state.todos, member: "\(name),\(ts),\(row)")
+    }
+
+    /// A device whose cached civil birth date is the step's adds the Guide that holds the target, as GuideDetailView
+    /// does. The store keeps the items whose window has not ended and hands that Guide to the repository; the mock
+    /// captures it, and guideCreatePayload builds the Todo creates the real repository queues from it.
+    private func subscribe(_ step: AnchorStep, _ state: AnchorState) async throws -> Result {
+        try prepare(state)
+        let meta = header.todos[step.target]
+        guard meta.anchorKind == "birth", let rule = header.rules.first(where: { $0.name == meta.rule }),
+              let anchor = GuideAnchorResolution.civilNoonAnchor(
+                kind: .birthDate, birthCivilDate: try birthCivil(step.mode), subscription: nil
+              ) else { throw FormalGraphError.line(step.description) }
+        let guide = Guide(
+            id: "guide-\(meta.subscription)", anchorType: .birthDate, schoolSystem: nil, title: meta.id, subtitle: "",
+            icon: "", items: [GuideItem(id: meta.id, title: meta.id, scheduleRule: Self.scheduleRule(rule),
+                                        sortOrder: meta.sortOrder, taskType: nil)]
+        )
+        var created: Todo?
+        let outcome: String
+        do {
+            try await store.createFromGuide(guide: guide, memberId: Self.childId, anchorDate: anchor)
+            if let kept = repo.capturedGuide {
+                created = try TodoRepository().guideCreatePayload(guide: kept, memberId: Self.childId, anchorDate: anchor)
+                    .todos.first
+            }
+            outcome = "ok"
+        } catch {
+            outcome = "error \(error)"
+        }
+        var todos = state.todos
+        todos[step.target] = try created.map { row in
+            AnchorTodo(status: try code(row.status.rawValue), start: try dayNumber(row.windowStart),
+                       end: try dayNumber(row.windowEnd), prev: "-", byCascade: false,
+                       intent: try graphIntent(row.shiftIntent), due: "c")
+        }
+        return Result(outcome: outcome, todos: todos, member: nil)
     }
 
     private func refusal(_ message: String?) -> String {
