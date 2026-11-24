@@ -166,6 +166,22 @@ n=$((n + 1))
 if [ -n "$counter" ]; then printf '%s\\n' "$n" > "$counter"; fi
 if [ -n "\${AUDIT_STUB_LOG:-}" ]; then printf '%s %s\\n' "$SRCROOT" "$*" >> "$AUDIT_STUB_LOG"; fi
 case "\${AUDIT_STUB_MODE:-ok}" in
+  screen)
+    if [ "$(cat "\$FAKE_APP_SCREEN")" = start ]; then
+      echo "✅ [A11y Audit] 1/1 interactive elements have identifiers (100.0% coverage)"
+      exit 0
+    fi
+    echo "⚠️  [A11y Audit] 9/35 interactive elements MISSING identifiers (74.3% coverage)"
+    exit 7
+    ;;
+  homescreen)
+    if [ "$n" -ge "\${AUDIT_STUB_APP_DRAWS_AT:-999}" ]; then
+      echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
+      exit 0
+    fi
+    echo "⚠️  [A11y Audit] audit scanned another app (pid 94887), not com.2pac.parentodo.dev (pid 4242): the app has not drawn its first screen yet. Retry after it renders."
+    exit 8
+    ;;
   ok)
     echo "✅ [A11y Audit] 5/5 interactive elements have identifiers (100.0% coverage)"
     exit 0
@@ -275,6 +291,10 @@ printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
     path.join(binDir, "xcrun"),
     `#!/bin/bash
 printf '%s\n' "$*" >> "$XCRUN_LOG"
+if [ "\${1:-} \${2:-}" = "simctl launch" ] && [ -n "\${FAKE_APP_SESSION:-}" ]; then
+  if [[ " $* " == *" --resetAuth "* ]]; then rm -f "$FAKE_APP_SESSION"; fi
+  if [ -f "$FAKE_APP_SESSION" ]; then echo signed-in > "$FAKE_APP_SCREEN"; else echo start > "$FAKE_APP_SCREEN"; fi
+fi
 if [ -n "\${FAKE_SIMCTL_JSON:-}" ] && [[ " $* " == *" --json "* ]]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi
 # SIM_EXTRA_UDIDS: more simulators of the same runtime and device type, each under its own name, as in the M4 pool.
 if [ "\${1:-} \${2:-} \${3:-} \${4:-}" = "simctl list devices --json" ]; then

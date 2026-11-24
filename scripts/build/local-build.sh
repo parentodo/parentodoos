@@ -415,19 +415,23 @@ else
   xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
   log "Launching app..."
-  xcrun simctl launch "$SIMULATOR_ID" com.2pac.parentodo.dev
+  # --resetAuth signs the app out, so the audit always scans the start screen,
+  # whatever session an earlier test pass left on this simulator.
+  xcrun simctl launch "$SIMULATOR_ID" com.2pac.parentodo.dev --resetAuth
 
   log "App running in simulator"
 
   # Accessibility audit: check for missing identifiers on interactive elements.
-  # Exit 5 (no drawn frame) and exit 6 (no interactive element) mean the scan raced
-  # the first render. Retry once after a relaunch; a second one fails the gate.
-  # Exit 7 (missing identifiers) is deterministic, so it fails immediately.
+  # Exit 5 (no drawn frame), 6 (no interactive element) and 8 (the home screen still
+  # owns the tree) mean the app has not drawn its first screen yet: the first launch
+  # after an install took 4.5 s on the M4. Scan again until it has. Exit 7 (missing
+  # identifiers) is a verdict on the app's own tree, so it fails at once.
   AUDIT_SCRIPT="$IOS_DIR/scripts/accessibility-audit.sh"
   if [ ! -x "$AUDIT_SCRIPT" ]; then
     log "ERROR: accessibility audit did not run: $AUDIT_SCRIPT is missing or not executable. Restore it and run: chmod +x parentodo-ios/scripts/accessibility-audit.sh" >&2
     exit 1
   fi
+  AUDIT_ATTEMPTS="${PARENTODO_AUDIT_ATTEMPTS:-20}"
   AUDIT_RETRY_STATUS=0
   run_accessibility_audit() {
     local audit_status=0
@@ -435,7 +439,7 @@ else
     printf '%s\n' "$AUDIT_OUTPUT"
     case "$audit_status" in
       0) return 0 ;;
-      5|6) AUDIT_RETRY_STATUS="$audit_status"; return 1 ;;  # nothing rendered yet: retry once after a relaunch
+      5|6|8) AUDIT_RETRY_STATUS="$audit_status"; return 1 ;;
       7)
         log "ERROR: accessibility audit FAILED (exit 7): interactive elements are missing accessibilityIdentifier. Add an identifier to each control listed above." >&2
         exit 1
@@ -447,21 +451,17 @@ else
     esac
   }
 
-  sleep 3  # Wait for app to render initial screen
   log "Running accessibility audit..."
-  if ! run_accessibility_audit; then
-    log "Accessibility scan found nothing to check yet (exit $AUDIT_RETRY_STATUS); waiting for the first frame and relaunching the app"
-    sleep 5
-    xcrun simctl terminate "$SIMULATOR_ID" com.2pac.parentodo.dev >/dev/null 2>&1 || true
-    xcrun simctl launch "$SIMULATOR_ID" com.2pac.parentodo.dev >/dev/null 2>&1 \
-      || log "WARN: app relaunch for the accessibility audit failed"
-    sleep 5
-    log "Re-running accessibility audit..."
-    if ! run_accessibility_audit; then
-      log "ERROR: accessibility audit found no rendered interactive element in both scans (exit $AUDIT_RETRY_STATUS); the app did not draw its UI. Check the simulator screen and app log, then retry." >&2
+  audit_attempt=1
+  until run_accessibility_audit; do
+    if [ "$audit_attempt" -ge "$AUDIT_ATTEMPTS" ]; then
+      log "ERROR: accessibility audit never saw the app's own drawn screen in $AUDIT_ATTEMPTS scans (last exit $AUDIT_RETRY_STATUS); the app did not draw its UI. Check the simulator screen and app log, then retry." >&2
       exit 1
     fi
-  fi
+    audit_attempt=$((audit_attempt + 1))
+    log "No drawn app screen yet (exit $AUDIT_RETRY_STATUS); scanning again in 2s (scan $audit_attempt of $AUDIT_ATTEMPTS)"
+    sleep 2
+  done
 
 fi
 

@@ -167,8 +167,8 @@ test("local-build rescans after an empty accessibility tree and passes once the 
   assert.equal(auditInvocations(fixture), 2);
   assert.match(result.stdout, /interactive elements have identifiers/);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
-  assert.match(commands, /simctl terminate 00000000-0000-0000-0000-000000000001 com\.2pac\.parentodo\.dev/);
-  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+  assert.doesNotMatch(commands, /simctl terminate/);
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
 });
 
 test("local-build rescans when the first scan finds no interactive element", async (t) => {
@@ -181,7 +181,62 @@ test("local-build rescans when the first scan finds no interactive element", asy
   assert.equal(auditInvocations(fixture), 2);
   assert.match(result.stdout, /interactive elements have identifiers/);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
-  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
+});
+
+test("local-build launches the app signed out, so a session an earlier test pass left cannot change the scanned screen", async (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const session = path.join(fixture.root, "leftover-session");
+  fs.writeFileSync(session, "uid-from-integration-tests\n");
+  const result = await runLocalBuild(fixture, {
+    environment: {
+      AUDIT_STUB_COUNTER: stub.counter,
+      AUDIT_STUB_LOG: stub.log,
+      AUDIT_STUB_MODE: "screen",
+      FAKE_APP_SESSION: session,
+      FAKE_APP_SCREEN: path.join(fixture.root, "app-screen"),
+    },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /MISSING identifiers/);
+  const launches = fs.readFileSync(fixture.xcrunLog, "utf8").split("\n").filter((line) => line.startsWith("simctl launch "));
+  assert.ok(launches.length > 0);
+  for (const launch of launches) assert.match(launch, / --resetAuth\b/, launch);
+});
+
+test("local-build scans again while the home screen owns the tree and scores the app once it draws", async (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = await runLocalBuild(fixture, {
+    environment: {
+      AUDIT_STUB_COUNTER: stub.counter,
+      AUDIT_STUB_LOG: stub.log,
+      AUDIT_STUB_MODE: "homescreen",
+      AUDIT_STUB_APP_DRAWS_AT: "3",
+    },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(auditInvocations(fixture), 3);
+  assert.match(result.stdout, /interactive elements have identifiers/);
+  assert.doesNotMatch(result.stdout + result.stderr, /missing accessibilityIdentifier/);
+});
+
+test("local-build never blames the app for a home screen that stays in front", async (t) => {
+  const fixture = makeFixture(t, { withAudit: true });
+  const stub = auditStubPaths(fixture);
+  const result = await runLocalBuild(fixture, {
+    environment: {
+      AUDIT_STUB_COUNTER: stub.counter,
+      AUDIT_STUB_LOG: stub.log,
+      AUDIT_STUB_MODE: "homescreen",
+      PARENTODO_AUDIT_ATTEMPTS: "3",
+    },
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(auditInvocations(fixture), 3);
+  assert.match(result.stdout + result.stderr, /never saw the app's own drawn screen in 3 scans \(last exit 8\)/);
+  assert.doesNotMatch(result.stdout + result.stderr, /missing accessibilityIdentifier/);
 });
 
 test("local-build fails the gate when the accessibility audit tool is unavailable", async (t) => {
@@ -235,14 +290,19 @@ test("local-build fails the gate when the accessibility tree is still empty afte
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
   const result = await runLocalBuild(fixture, {
-    environment: { AUDIT_STUB_COUNTER: stub.counter, AUDIT_STUB_LOG: stub.log, AUDIT_STUB_MODE: "empty" },
+    environment: {
+      AUDIT_STUB_COUNTER: stub.counter,
+      AUDIT_STUB_LOG: stub.log,
+      AUDIT_STUB_MODE: "empty",
+      PARENTODO_AUDIT_ATTEMPTS: "3",
+    },
   });
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /found no rendered interactive element in both scans/);
+  assert.match(result.stdout + result.stderr, /never saw the app's own drawn screen in 3 scans \(last exit 5\)/);
   assert.match(result.stdout + result.stderr, /the app did not draw its UI/);
-  assert.equal(auditInvocations(fixture), 2);
+  assert.equal(auditInvocations(fixture), 3);
   const commands = fs.readFileSync(fixture.xcrunLog, "utf8");
-  assert.equal((commands.match(/simctl launch /g) ?? []).length, 2);
+  assert.equal((commands.match(/simctl launch /g) ?? []).length, 1);
 });
 
 test("missing Simulator GUI does not bypass required simctl install and launch", async (t) => {
