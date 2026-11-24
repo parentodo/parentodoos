@@ -17,7 +17,12 @@ extension FormalSyncGraphDriver {
             } else {
                 stable = 0
             }
-            if clock.now > deadline { return ["holds \(actualHolds()) want \(expected)"] }
+            if clock.now > deadline {
+                let actual = actualHolds()
+                return Set(actual.keys).union(expected.keys).sorted().compactMap { name in
+                    actual[name] == expected[name] ? nil : "\(name).holds \(actual[name] ?? []) want \(expected[name] ?? [])"
+                }
+            }
             await Task.yield()
         }
     }
@@ -83,7 +88,10 @@ extension FormalSyncGraphDriver {
             if code != (model.state, model.code) { found.append("srvOps.op\(op) \(code) want \(model)") }
         }
         for (name, model) in target.devices.sorted(by: { $0.key < $1.key }) {
-            guard let device = devices[name] else { continue }
+            guard let device = devices[name] else {
+                found.append("\(name) has no code device")
+                continue
+            }
             found += differences(device, model, target: target, ids: ids).map { "\(name).\($0)" }
         }
         return found
@@ -97,9 +105,11 @@ extension FormalSyncGraphDriver {
         func rows(_ todos: [Todo]) -> [String: FormalSyncRow] {
             Dictionary(todos.map { ($0.id, FormalSyncClock.row(of: $0)) }, uniquingKeysWith: { first, _ in first })
         }
-        if rows(store.todos) != model.view { found.append("view \(rows(store.todos)) want \(model.view)") }
-        if rows(store.authoritativeTodos) != model.auth {
-            found.append("auth \(rows(store.authoritativeTodos)) want \(model.auth)")
+        if rows(store.todos) != model.view || store.todos.count != model.view.count {
+            found.append("view \(store.todos.count) rows \(rows(store.todos)) want \(model.view)")
+        }
+        if rows(store.authoritativeTodos) != model.auth || store.authoritativeTodos.count != model.auth.count {
+            found.append("auth \(store.authoritativeTodos.count) rows \(rows(store.authoritativeTodos)) want \(model.auth)")
         }
         for todo in Set(model.lineage.keys).union(store.todoMutationOwners.keys).sorted() {
             let code = (store.todoMutationOwners[todo] ?? []).map { step in
