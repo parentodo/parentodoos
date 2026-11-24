@@ -82,7 +82,7 @@ enum FormalReconcilerTraceCatalog {
         let links: Int
     }
 
-    private struct Action: Decodable {
+    struct Action: Decodable {
         let kind: String
         let generation: Int?
         let world: [String]?
@@ -102,6 +102,8 @@ enum FormalReconcilerTraceCatalog {
             case "permissionReturns": return .permissionReturns(pass: try need(pass))
             case "trailingCheckReturns": return .trailingCheckReturns(pass: try need(pass))
             case "addReturns": return .addReturns(pass: try need(pass), ok: try need(ok))
+            case "midnight": return .midnight
+            case "relaunch": return .relaunch
             default: throw ReplayFailure(description: "unknown action \(kind)")
             }
         }
