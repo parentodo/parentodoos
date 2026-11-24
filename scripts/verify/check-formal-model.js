@@ -23,8 +23,9 @@ const SKILL = ".agents/skills/formal-date-scheduler";
 const TRACES = "parentodo-ios/ParentodoTests/Fixtures/FormalTraces/";
 const CURRENT = SKILL + "/check-traces-current.sh";
 const CHECK = SKILL + "/check.sh";
-const EXPORT = SKILL + "/export-traces.sh";
-// The release whose bytes are PINNED_JAR_SHA256 in export-traces.sh (a test keeps the two together). scripts/setup.sh names it too.
+// The pinned tla2tools.jar of every formal skill; its skill scripts source this file.
+const TOOLCHAIN = "scripts/verify/lib/tla-toolchain.sh";
+// The release whose bytes are PINNED_JAR_SHA256 in TOOLCHAIN (a test keeps the two together). scripts/setup.sh names it too.
 const JAR_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
 const HOME_JAR = "~/.local/share/tla/tla2tools.jar";
 const TOOLBOX_JAR = "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar";
@@ -32,7 +33,7 @@ const AGAIN = "then run the same command again (make setup FULL_GATE=1 checks Ja
 const JAVA_FIX = `install Java 17 or later: brew install openjdk@17, then export JAVA="$(brew --prefix openjdk@17)/bin/java" (that formula does not put java on PATH), or set JAVA to any JDK 17 or later; ${AGAIN}`;
 const NODE_FIX = `install node (brew install node) or set NODE to it; ${AGAIN}`;
 
-const pinnedSha = (root) => (/^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.existsSync(path.join(root, EXPORT)) ? fs.readFileSync(path.join(root, EXPORT), "utf8") : "") || [])[1] || null;
+const pinnedSha = (root) => (/^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.existsSync(path.join(root, TOOLCHAIN)) ? fs.readFileSync(path.join(root, TOOLCHAIN), "utf8") : "") || [])[1] || null;
 
 // The lookup of check.sh and check-traces-current.sh: $TLA2TOOLS, else ~/.local/share/tla, else the Toolbox copy.
 // A TLA2TOOLS set to a missing file is left to the skill scripts, which name it.
@@ -43,7 +44,7 @@ function findJar(env) {
 
 // A TLA2TOOLS that is set wins over ~/.local/share/tla, so the fix must clear it or point it at the new file.
 function jarFix(root, env) {
-  const sha = pinnedSha(root) || "PINNED_JAR_SHA256 in " + EXPORT;
+  const sha = pinnedSha(root) || "PINNED_JAR_SHA256 in " + TOOLCHAIN;
   const unset = env.TLA2TOOLS
     ? `then unset TLA2TOOLS (it points at ${env.TLA2TOOLS}, which is found first), in your shell profile too if it is set there, or export TLA2TOOLS="$HOME/.local/share/tla/tla2tools.jar", `
     : "";
@@ -141,12 +142,12 @@ function checkModel(root, env = process.env, outDir) {
   }
   // check.sh only tests that the jar exists. Another TLC build may check other behaviours, so the pin is checked here.
   const pin = pinnedSha(root);
-  if (!pin) return { problems: [`FORMAL_MODEL: ${EXPORT} has no PINNED_JAR_SHA256, so the tla2tools.jar cannot be checked at ${EXPORT}:1. Fix: restore it with git checkout dev/build -- ${EXPORT}.`] };
+  if (!pin) return { problems: [`FORMAL_MODEL: ${TOOLCHAIN} has no PINNED_JAR_SHA256, so the tla2tools.jar cannot be checked at ${TOOLCHAIN}:1. Fix: restore it with git checkout dev/build -- ${TOOLCHAIN}.`] };
   const jar = findJar(env);
   if (jar && fs.existsSync(jar)) {
     const have = crypto.createHash("sha256").update(fs.readFileSync(jar)).digest("hex");
     if (have !== pin) {
-      return { problems: [`FORMAL_MODEL: ${jar} is not the pinned tla2tools.jar (sha256 ${have}, pinned ${pin}), so TLC was not run and nothing was verified, at ${EXPORT}:1. Fix: ${jarFix(root, env)}.`] };
+      return { problems: [`FORMAL_MODEL: ${jar} is not the pinned tla2tools.jar (sha256 ${have}, pinned ${pin}), so TLC was not run and nothing was verified, at ${TOOLCHAIN}:1. Fix: ${jarFix(root, env)}.`] };
     }
   }
   const out = outDir || fs.mkdtempSync(path.join(os.tmpdir(), "formal-model-"));

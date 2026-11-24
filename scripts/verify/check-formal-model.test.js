@@ -40,7 +40,7 @@ function fixture({ current = true } = {}) {
   put(root, SKILL + "/coverage.txt", "# covered\nsync abc1234\nsrc/planner.js\n");
   put(root, SKILL + "/FuzzyDateScheduler.tla", "model v1\n");
   put(root, TRACES + "tlc/tlc-0001.json", "{}\n");
-  put(root, SKILL + "/export-traces.sh", `PINNED_JAR_SHA256=${sha256(JAR_BYTES)} # the stub jar\n`);
+  put(root, "scripts/verify/lib/tla-toolchain.sh", `PINNED_JAR_SHA256=${sha256(JAR_BYTES)} # the stub jar\n`);
   put(root, "jar/tla2tools.jar", JAR_BYTES);
   const body = '#!/usr/bin/env bash\n' + PROBE + 'echo "$STUB_SAY"\nexit "${STUB_STATUS:-0}"\n';
   if (current) put(root, CURRENT, body.replace('"${STUB_STATUS:-0}"', '"${STUB_TRACES_STATUS:-${STUB_STATUS:-0}}"'), 0o755);
@@ -115,9 +115,23 @@ test("a found jar that is not the pinned one names the v1.7.4 download, its sha2
 
 test("the download in the Fix text is the release whose bytes export-traces.sh pins, and setup.sh names the same one", () => {
   assert.equal(JAR_URL, "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar");
-  const pin = /^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.readFileSync(path.join(REPO, SKILL, "export-traces.sh"), "utf8"))[1];
+  const pin = /^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.readFileSync(path.join(REPO, "scripts/verify/lib/tla-toolchain.sh"), "utf8"))[1];
   assert.equal(pin, V174_SHA, "a new pin needs a new JAR_URL here and in scripts/setup.sh");
   assert.ok(fs.readFileSync(path.join(REPO, "scripts/setup.sh"), "utf8").includes(JAR_URL), "scripts/setup.sh names JAR_URL");
+});
+
+test("no formal skill keeps its own jar pin: every one takes PINNED_JAR_SHA256 from scripts/verify/lib/tla-toolchain.sh", () => {
+  const skills = fs.readdirSync(path.join(REPO, ".agents/skills")).filter((n) => n.startsWith("formal-"));
+  assert.ok(skills.length >= 2, "both formal skills are found");
+  for (const skill of skills) {
+    for (const name of fs.readdirSync(path.join(REPO, ".agents/skills", skill))) {
+      const text = fs.readFileSync(path.join(REPO, ".agents/skills", skill, name), "utf8");
+      assert.doesNotMatch(text, /PINNED_JAR_SHA256=[0-9a-f]{64}/, `.agents/skills/${skill}/${name} pins a jar of its own`);
+      if (name.endsWith(".sh") && /tlc2\.TLC|PINNED_JAR_SHA256/.test(text)) {
+        assert.match(text, /scripts\/verify\/lib\/tla-toolchain\.sh/, `.agents/skills/${skill}/${name} runs TLC without the shared toolchain`);
+      }
+    }
+  }
 });
 
 test("a tree whose model changed but that has no check-traces-current.sh refuses", () => {
