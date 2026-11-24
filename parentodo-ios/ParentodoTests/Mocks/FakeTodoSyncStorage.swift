@@ -23,6 +23,9 @@ final class FakeTodoSyncStorage: TodoSyncStorage {
     let server: FakeSyncServer
     var isOnline = true
     var transactionHook: ((TodoSyncTransactionKind) async throws -> Void)?
+    /// When false, a committed transaction changes only the server; the device cache follows at the next
+    /// `refreshCacheFromServer`, as a listener snapshot brings it.
+    var commitsReachCache = true
     private(set) var cache: [String: [String: Any]] = [:]
     private(set) var transactions: [TodoSyncTransactionKind] = []
     private var pendingWrites: [(path: TodoSyncDocumentPath, data: [String: Any])] = []
@@ -91,7 +94,7 @@ final class FakeTodoSyncStorage: TodoSyncStorage {
         let committed = try transaction.committed(serverTime: Timestamp(date: server.clock))
         for (path, data) in committed {
             server.documents[path] = data
-            cache[path] = data
+            if commitsReachCache { cache[path] = data }
         }
     }
 
@@ -114,12 +117,31 @@ final class FakeTodoSyncStorage: TodoSyncStorage {
 
     /// Delivers the device cache to every listener, as one snapshot each.
     func deliverSnapshots() async {
+        deliverTodoSnapshot()
+        await deliverOperationSnapshot()
+    }
+
+    func deliverTodoSnapshot() {
         for listener in todoListeners {
             let prefix = TodoSyncDocumentPath.family(listener.familyId).collection("todos").path + "/"
             listener.onChange(documents(in: cache, under: prefix))
         }
+    }
+
+    func deliverOperationSnapshot() async {
         for listener in operationListeners {
             listener.onChange(await cachedOperations(familyId: listener.familyId))
+        }
+    }
+
+    /// Copies one collection's server documents into the device cache, as a listener snapshot does. An op doc
+    /// write still in the FIFO keeps its cached copy (latency compensation).
+    func refreshCacheFromServer(collection: String, familyId: String) {
+        let prefix = TodoSyncDocumentPath.family(familyId).collection(collection).path + "/"
+        let pending = Set(pendingWrites.map(\.path.path))
+        for (path, data) in server.documents
+        where path.hasPrefix(prefix) && !path.dropFirst(prefix.count).contains("/") && !pending.contains(path) {
+            cache[path] = data
         }
     }
 
