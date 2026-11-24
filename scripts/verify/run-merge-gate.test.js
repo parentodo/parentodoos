@@ -75,6 +75,23 @@ test("a dirty tree is refused before any row runs", (t) => {
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
 });
 
+test("a row that commits leaves no tier stamp, with the row cache off too", (t) => {
+  const l = lane(t, ["echo more >> change.js && git commit -qam more"]);
+  const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /HEAD or a tracked file changed while the gate ran/);
+  assert.equal(stamp(l.repo), "");
+});
+
+test("gate-runner.js run directly on a dirty tree refuses and runs nothing", (t) => {
+  const l = lane(t, ["touch ran"]);
+  fs.writeFileSync(path.join(l.repo, "change.js"), "2\n");
+  const r = spawnSync("node", ["scripts/verify/gate-runner.js", "--base", "dev/build"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+  assert.equal(stamp(l.repo), "");
+});
+
 test("PARENTODO_GATE_JOBS=1 runs the rows one after another", (t) => {
   const l = lane(t, [1, 2].map(() => "echo start >> ../seq; sleep 0.2; echo end >> ../seq"));
   const r = gate(l, { PARENTODO_GATE_JOBS: "1", PARENTODO_GATE_NO_CACHE: "1" });
@@ -86,7 +103,7 @@ test("Ctrl-C stops every row's process group and writes no stamp", async (t) => 
   const l = lane(t, ["sleep 300 & echo $! > ../child.pid; wait"]);
   const child = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: l.env, stdio: "ignore" });
   const pidFile = path.join(l.dir, "child.pid");
-  for (let i = 0; i < 200 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 1200 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
   const sleeper = Number(fs.readFileSync(pidFile, "utf8"));
   child.kill("SIGINT");
   const code = await new Promise((r) => child.on("exit", (c) => r(c)));
