@@ -129,6 +129,13 @@ if phases_need_emulators; then
     exit 1
   fi
 
+  # Reconciler graph replay (owner rule Q-F3): the unit pass runs one shard in 16, the residue the first hex digit of
+  # HEAD picks, so the commits rotate through all 256; the full merge gate sets FSCHED_GRAPH_SHARDS=all. The test
+  # process reads both through xcodebuild's TEST_RUNNER_ variables (FormalReconcilerGraphCatalog.selectedShards).
+  FSCHED_GRAPH_ROTATION_DIGIT=$(git -C "$REPO_DIR" rev-parse --verify --quiet HEAD 2>/dev/null | cut -c1 || true)
+  case "$FSCHED_GRAPH_ROTATION_DIGIT" in [0-9a-f]) ;; *) FSCHED_GRAPH_ROTATION_DIGIT=0 ;; esac
+  FSCHED_GRAPH_ROTATION=$((16#$FSCHED_GRAPH_ROTATION_DIGIT))
+
   # Run a single xcodebuild test pass with filter flags.
   # Args: <label> <xcresult-path> <coverage-YES|NO> <filter-flag>...
   run_test_pass() {
@@ -166,6 +173,7 @@ if phases_need_emulators; then
 
     (
       set +e
+      TEST_RUNNER_FSCHED_GRAPH_ROTATION="$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="${FSCHED_GRAPH_SHARDS:-}" \
       xcodebuild test \
         -project "$IOS_DIR/Parentodo.xcodeproj" \
         "${scheme_args[@]}" \
