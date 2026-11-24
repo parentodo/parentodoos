@@ -59,7 +59,7 @@ if phases_need_emulators; then
   XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
   XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
   COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
-  rm -rf "$XCRESULT_UNIT" "$TEST_OUTPUT_DIR"/Parentodo-replay*.xcresult "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -rf "$XCRESULT_UNIT" "$TEST_OUTPUT_DIR"/Parentodo-replay-* "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
   rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"
 
@@ -146,6 +146,9 @@ if phases_need_emulators; then
     ONLY_INTEGRATION_FLAGS+=("-only-testing:ParentodoTests/${suite}")
   done
 
+  if phase_selected unit; then
+    replay_plan
+  fi
   if phase_selected unit || phase_selected integration; then
     build_for_testing
     bg_check
@@ -168,7 +171,7 @@ if phases_need_emulators; then
   UNIT_BUNDLES=()
   if phase_selected unit; then
     render_skip_prepare "$REPO_DIR" "$SIMULATOR_ID" "$RENDER_NO_SKIP"
-    replay_prepare
+    replay_start
     if [ "${PARENTODO_REPLAY_ONLY:-0}" = 1 ]; then
       log "Unit tests NOT run: PARENTODO_REPLAY_ONLY=1; this run proves the replay suites only"
     else
