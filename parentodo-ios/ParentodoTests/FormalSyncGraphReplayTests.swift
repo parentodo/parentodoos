@@ -39,15 +39,38 @@ struct FormalSyncGraphReplayTests {
     /// - 1 (a separate long job): every shard. FORMAL_SYNC_REPLAY_PART=k/n keeps the shards whose place in `shards`
     ///   is k-1 modulo n, so n machines split the full run; FORMAL_SYNC_REPLAY_ONLY keeps the shards whose name
     ///   contains it ("Reorder", "ShiftOnly 3/64").
-    /// A shard outside the tier returns at once.
-    nonisolated static let tier = ProcessInfo.processInfo.environment["FORMAL_SYNC_GRAPH_REPLAY"]
-    nonisolated static let only = ProcessInfo.processInfo.environment["FORMAL_SYNC_REPLAY_ONLY"].flatMap { $0.isEmpty ? nil : $0 }
+    /// A shard outside the tier returns at once. Bad values, or a selection that runs no shard, fail every shard, so a
+    /// mistyped run cannot pass having driven nothing.
+    nonisolated static let tier = setting("FORMAL_SYNC_GRAPH_REPLAY")
+    nonisolated static let only = setting("FORMAL_SYNC_REPLAY_ONLY")
+    nonisolated static let partText = setting("FORMAL_SYNC_REPLAY_PART")
     nonisolated static let part: (index: Int, count: Int)? = {
-        guard let text = ProcessInfo.processInfo.environment["FORMAL_SYNC_REPLAY_PART"] else { return nil }
-        let fields = text.split(separator: "/").compactMap { Int($0) }
-        guard fields.count == 2, fields[1] > 0, (1...fields[1]).contains(fields[0]) else { return nil }
-        return (fields[0] - 1, fields[1])
+        let fields = (partText ?? "").split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
+        guard fields.count == 2, let k = fields[0], let n = fields[1], n > 0, (1...n).contains(k) else { return nil }
+        return (k - 1, n)
     }()
+
+    nonisolated static let configurationProblems: [String] = {
+        var problems: [String] = []
+        if let tier, !["sample", "1"].contains(tier) {
+            problems.append("FORMAL_SYNC_GRAPH_REPLAY=\(tier): use sample or 1, or leave it unset for the unit tier")
+        }
+        if let partText, part == nil || tier != "1" {
+            problems.append("FORMAL_SYNC_REPLAY_PART=\(partText): use k/n with 1 <= k <= n, with FORMAL_SYNC_GRAPH_REPLAY=1")
+        }
+        if problems.isEmpty, !shards.contains(where: selected) {
+            problems.append("FORMAL_SYNC_REPLAY_ONLY=\(only ?? "") with tier \(tier ?? "unit") selects no shard")
+        }
+        return problems
+    }()
+
+    nonisolated private static func setting(_ name: String) -> String? {
+        ProcessInfo.processInfo.environment[name].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    nonisolated static func selected(_ shard: FormalSyncShard) -> Bool {
+        runs(shard) && (only.map { shard.testDescription.contains($0) } ?? true)
+    }
 
     nonisolated static func runs(_ shard: FormalSyncShard) -> Bool {
         switch tier {
@@ -55,9 +78,13 @@ struct FormalSyncGraphReplayTests {
             guard let part else { return true }
             let place = shards.firstIndex { $0.scenario == shard.scenario && $0.index == shard.index } ?? 0
             return place % part.count == part.index
-        case "sample": return shard.scenario == "ShiftOnly" || shard.index % 64 == 0
+        case "sample": return inSample(shard)
         default: return shard.index % 256 == 0
         }
+    }
+
+    nonisolated static func inSample(_ shard: FormalSyncShard) -> Bool {
+        shard.scenario == "ShiftOnly" || shard.index % 64 == 0
     }
 
     static func ranges(_ graph: FormalSyncGraph, _ plan: FormalSyncGraphPlan) -> [Range<Int>] {
@@ -146,10 +173,29 @@ struct FormalSyncGraphReplayTests {
         #expect(counts == Self.expectedDispositions[scenario])
     }
 
+    @Test("every unit and sample shard that drives a rule edge has a pinned rule census", arguments: FormalSyncGraph.scenarios)
+    func ruleCensusPinned(_ scenario: String) throws {
+        let graph = try FormalSyncGraph.shared(scenario)
+        let plan = try FormalSyncGraphPlan.shared(graph)
+        let pinned = try FormalSyncRuleCensus.pinned()
+        for (index, range) in Self.ranges(graph, plan).enumerated() {
+            let shard = FormalSyncShard(scenario: scenario, index: index, count: Self.shardCounts[scenario] ?? 1)
+            let ruleEdges = range.filter { if case .rule = plan.dispositions[$0] { true } else { false } }.count
+            guard ruleEdges > 0, Self.inSample(shard) else { continue }
+            let census = pinned[shard.testDescription] ?? [:]
+            #expect(census.values.reduce(0, +) == ruleEdges, "\(shard.testDescription) has \(ruleEdges) rule edges, pinned \(census)")
+        }
+    }
+
+    @Test("the replay's tier, part and filter select shards that exist")
+    func configurationSelectsShards() {
+        #expect(Self.configurationProblems.isEmpty, "\(Self.configurationProblems)")
+    }
+
     @Test("each shard of the sync graphs replays edge by edge", arguments: shards)
     func replayShard(_ shard: FormalSyncShard) async throws {
-        guard Self.runs(shard) else { return }
-        if let only = Self.only, !shard.testDescription.contains(only) { return }
+        try #require(Self.configurationProblems.isEmpty, "\(Self.configurationProblems)")
+        guard Self.selected(shard) else { return }
         let graph = try FormalSyncGraph.shared(shard.scenario)
         let plan = try FormalSyncGraphPlan.shared(graph)
         var states: [Int: FormalSyncState] = [:]
@@ -183,11 +229,9 @@ struct FormalSyncGraphReplayTests {
                 let found = try await driver.run(modelEdge, from: state(modelEdge.source), to: state(modelEdge.destination))
                 steps += 1
                 if case .rule(let id) = plan.dispositions[step] {
+                    let device = modelEdge.words.count > 1 ? String(modelEdge.words[1]) : ""
                     let rule = FormalSyncGraphPlan.rules.first { $0.id == id }
-                    let outside = found.filter { difference in
-                        let field = difference.split(separator: ".", maxSplits: 1).last.map(String.init) ?? difference
-                        return !(rule?.signatures.contains { field.hasPrefix($0) || difference.hasPrefix($0) } ?? false)
-                    }
+                    let outside = found.filter { !Self.ruleAllows(rule, device: device, $0) }
                     census["\(id) \(found.isEmpty ? "hidden" : "differs")", default: 0] += 1
                     if !outside.isEmpty { failing[step] = Self.describe(step, modelEdge, outside) }
                     break
@@ -206,6 +250,19 @@ struct FormalSyncGraphReplayTests {
         print("SYNC-GRAPH-SWIFT \(shard.testDescription) edges \(edges.count) steps \(steps) failing \(failing.count) "
             + "seconds \(String(format: "%.1f", seconds)) \(census.sorted { $0.key < $1.key })")
         #expect(failing.isEmpty, "\(failing.count) edges differ, first: \(failing.sorted { $0.key < $1.key }.prefix(3).map(\.value))")
+        #expect(steps > 0 || edges.allSatisfy { plan.dispositions[$0] == .modelOnly }, "the shard drove no edge")
+        let rules = census.filter { $0.key.hasSuffix(" hidden") || $0.key.hasSuffix(" differs") }
+        if let folder = FormalSyncShiftRequestTests.recordDir {
+            try FormalSyncRuleCensus.record(rules, shard: shard.testDescription, in: folder)
+        } else if failing.isEmpty, let pinned = try FormalSyncRuleCensus.pinned()[shard.testDescription] {
+            #expect(rules == pinned, "the rule edges that hide or differ moved; rerun with FORMAL_SYNC_RECORD_DIR")
+        }
+    }
+
+    nonisolated static func ruleAllows(_ rule: FormalSyncGraphPlan.Rule?, device: String, _ difference: String) -> Bool {
+        guard let rule, difference.hasPrefix("\(device).") else { return false }
+        let field = difference.dropFirst(device.count + 1)
+        return rule.signatures.contains { field.hasPrefix($0) }
     }
 
     private static func describe(_ index: Int, _ edge: FormalSyncGraph.Edge, _ found: [String]) -> String {
