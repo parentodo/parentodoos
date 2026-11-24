@@ -79,6 +79,13 @@ enum GuideAnchorResolution {
             return CivilDatePolicy.parse(anchor.date)
         }
     }
+
+    /// The anchor a restore recomputes from (SR-095), as functions/src/lifecycle-dates.js guideAnchorCivilDate reads
+    /// it: a school-entry or wedding anchor on a subscription whose anchor backfill conflicted is unknown.
+    static func restoreAnchor(kind: AnchorKind, birthCivilDate: String?, subscription: GuideSubscription?) -> Date? {
+        if kind == .schoolEntryDate || kind == .weddingDate, subscription?.anchorBackfill == .conflict { return nil }
+        return civilNoonAnchor(kind: kind, birthCivilDate: birthCivilDate, subscription: subscription)
+    }
 }
 
 enum MemberBirthDate {
