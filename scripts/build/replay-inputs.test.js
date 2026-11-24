@@ -21,6 +21,7 @@ const FILES = {
   "parentodo-ios/project.yml": "name: Parentodo\n",
   "parentodo-ios/Parentodo.xctestplan": "{}\n",
   [PACKAGES]: "{}\n",
+  "parentodo-ios/GoogleService-Info-dev.plist": "{}\n",
   "functions/src/shift.js": "// server twin\n",
   "docs/notes.md": "named by no test file\n",
   [TESTS + "/GraphReplayTests.swift"]: [
@@ -48,7 +49,7 @@ const FILES = {
 };
 const ROW_INPUTS = [
   "parentodo-ios/Parentodo", TESTS, "parentodo-ios/project.yml", "parentodo-ios/Parentodo.xctestplan",
-  PACKAGES, "functions/src/shift.js",
+  PACKAGES, "parentodo-ios/GoogleService-Info-dev.plist", "functions/src/shift.js",
 ];
 const row = (inputs) => "GraphReplayTests seconds=60 " + inputs.map((input) => "in=" + input).join(" ") + "\n";
 
