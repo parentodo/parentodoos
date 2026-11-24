@@ -19,14 +19,18 @@ emulator_lease_take() {
   perl -MFcntl=:flock -e '
     my ($lock, $label, $wait, $poll) = @ARGV;
     open(my $f, ">&=", 196) or exit 2;
-    my $began = time; my $next = $began;
+    # The first report waits a second, past the moment a new holder takes the lock but has not yet written its record.
+    my $began = time; my $next = $began + 1;
     until (flock($f, LOCK_EX | LOCK_NB)) {
       exit 1 if time - $began >= $wait;
       if (time >= $next) {
         my $holder = do { local @ARGV = ($lock); local $/; <> } // "";
         chomp $holder;
+        my ($pid) = $holder =~ /^pid (\d+)/;
+        $holder = "an unrecorded run" if $holder eq "";
+        $holder .= ", which has exited; emulators it started still hold the lease" if $pid && !kill(0, $pid);
         printf STDERR "[%s] waiting for the emulator lease %s, held by %s; waited %ds of %ds\n",
-          $label, $lock, ($holder eq "" ? "an unrecorded run" : $holder), time - $began, $wait;
+          $label, $lock, $holder, time - $began, $wait;
         $next = time + $poll;
       }
       select(undef, undef, undef, 0.1);
