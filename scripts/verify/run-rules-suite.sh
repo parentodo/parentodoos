@@ -2,7 +2,7 @@
 # Runs the Firestore rules suite on offset ports, because the app's integration lane may hold
 # 8080/9099 with its own emulator suite. Two lanes' gates run it at once, so each run leases a free
 # offset: 300 when free, else the next of RULES_OFFSETS (run-rules-suite.test.js checks that their
-# ports meet no other emulator set). --port-offset N leases N alone and waits for it.
+# ports meet no other emulator set). --port-offset N waits for the lease on N alone.
 #
 # Usage: ./scripts/verify/run-rules-suite.sh [--port-offset N]
 set -euo pipefail
@@ -10,12 +10,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 OFFSET=300
+FIXED_OFFSET=false
 RULES_OFFSETS=(300 310 330 340 360 370 380 390)
 PROJECT="${PARENTODO_RULES_PROJECT:-parentodo-4e4c6}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --port-offset) OFFSET="${2:?--port-offset needs a number}"; RULES_OFFSETS=("$OFFSET"); shift 2 ;;
+    --port-offset) OFFSET="${2:?--port-offset needs a number}"; FIXED_OFFSET=true; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -64,52 +65,53 @@ fs.writeFileSync(
 NODE
 }
 
-# The lease on an offset is a kernel flock on one machine-wide file, held on fd 197. The firebase CLI inherits that fd
-# (its emulators do not: lsof on a real run shows only the node process), so the kernel drops the lease when firebase
-# exits, after a normal exit, a failure or a SIGKILL alike. The file sits in /tmp, not $TMPDIR, which differs between
-# agent sessions. An emulator left running after its firebase was killed, or a run of an older copy of this script that
-# takes no lease, still holds ports, so a leased offset is also refused while any of its ports is listening.
-LEASE_DIR="${PARENTODO_RULES_LEASE_DIR:-/tmp}"
-lease_offset() {
-  local lock="$LEASE_DIR/parentodo-rules-suite-offset-$1.lock" port
-  exec 197>>"$lock" || return 1
-  if ! perl -MFcntl=:flock -e 'open(my $f, ">&=", 197) or exit 2; flock($f, LOCK_EX | LOCK_NB) or exit 1'; then
-    exec 197>&-
-    return 1
-  fi
+# Every emulator suite on this Mac leases its port offset through lib/emulator-lease.sh, so a rules suite never shares
+# ports with another lane's rules suite or with a functions emulator suite. An emulator left running after its firebase
+# was killed, or a run of an older copy of a suite that takes no lease, still holds ports, so a free lease whose ports
+# are listening is given back and the next offset tried.
+# shellcheck source=lib/emulator-lease.sh
+. "$SCRIPT_DIR/lib/emulator-lease.sh"
+LABEL="firestore rules suite"
+
+# load_ports <offset>: writes that offset's config and reads FIRESTORE_PORT, AUTH_PORT and ALL_PORTS.
+load_ports() {
   write_config "$1" || exit 2
   # shellcheck disable=SC1090
   . "$WORK_DIR/ports.env"
-  for port in $ALL_PORTS; do
-    if lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
-      exec 197>&-
-      return 1
-    fi
-  done
-  printf 'pid %s (%s)\n' "$$" "$PWD" > "$lock"
 }
 
-WAIT_SECONDS="${PARENTODO_RULES_LEASE_WAIT_SECONDS:-3600}"
-POLL_SECONDS="${PARENTODO_RULES_LEASE_POLL_SECONDS:-5}"
-began=$SECONDS
-leased=false
-while :; do
-  for OFFSET in "${RULES_OFFSETS[@]}"; do
-    if lease_offset "$OFFSET"; then leased=true; break; fi
+ports_free() {
+  local port
+  for port in $ALL_PORTS; do
+    if lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then return 1; fi
   done
-  [ "$leased" = false ] || break
-  if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
-    echo "[firestore rules suite] gave up after ${WAIT_SECONDS}s: every rules suite offset (${RULES_OFFSETS[*]}) is leased or its ports are in use. Retry once a run ends, or set PARENTODO_RULES_LEASE_WAIT_SECONDS." >&2
-    exit 2
-  fi
-  echo "[firestore rules suite] every offset (${RULES_OFFSETS[*]}) is leased or in use; waited $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
-  sleep "$POLL_SECONDS"
-done
-echo "[firestore rules suite] port offset $OFFSET (auth $AUTH_PORT, firestore $FIRESTORE_PORT)" >&2
+}
 
-# shellcheck source=lib/emulator-lease.sh
-. "$SCRIPT_DIR/lib/emulator-lease.sh"
-emulator_lease_take "$OFFSET" "firestore rules suite" || exit 2
+if [ "$FIXED_OFFSET" = true ]; then
+  emulator_lease_take "$OFFSET" "$LABEL" || exit 2
+  load_ports "$OFFSET"
+else
+  WAIT_SECONDS="${PARENTODO_EMULATOR_LEASE_WAIT_SECONDS:-3600}"
+  POLL_SECONDS="${PARENTODO_EMULATOR_LEASE_POLL_SECONDS:-15}"
+  began=$SECONDS
+  leased=false
+  while :; do
+    for OFFSET in "${RULES_OFFSETS[@]}"; do
+      emulator_lease_try "$OFFSET" "$LABEL" || continue
+      load_ports "$OFFSET"
+      if ports_free; then leased=true; break; fi
+      emulator_lease_drop
+    done
+    [ "$leased" = false ] || break
+    if [ $((SECONDS - began)) -ge "$WAIT_SECONDS" ]; then
+      echo "[$LABEL] gave up after ${WAIT_SECONDS}s: every rules suite offset (${RULES_OFFSETS[*]}) is leased or its ports are in use. Retry once a run ends, or set PARENTODO_EMULATOR_LEASE_WAIT_SECONDS." >&2
+      exit 2
+    fi
+    echo "[$LABEL] every offset (${RULES_OFFSETS[*]}) is leased or in use; waited $((SECONDS - began))s of ${WAIT_SECONDS}s" >&2
+    sleep "$POLL_SECONDS"
+  done
+fi
+echo "[$LABEL] port offset $OFFSET (auth $AUTH_PORT, firestore $FIRESTORE_PORT)" >&2
 
 cd "$REPO_DIR"
 exec env \
