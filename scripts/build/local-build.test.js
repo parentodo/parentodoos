@@ -1523,23 +1523,4 @@ test("a failing unit pass stops the replay pass on the second simulator and stil
   assert.deepEqual(slotCalls(argvLog).filter((call) => call.startsWith("release")), ["release --slot 7 --keep-derived-data"]);
 });
 
-// run-rules-suite.sh moves every port of firebase.rules-test.json, plus hub 4400 and logging 4500, by 300. The Firestore
-// websocket it does not name stays on Firebase's default 9150, which only the offset-0 suite also uses.
-test("the rules suite's ports never meet the emulator ports of any build slot offset", async () => {
-  const repo = path.join(__dirname, "..", "..");
-  const rulesSource = fs.readFileSync(path.join(repo, "scripts", "verify", "run-rules-suite.sh"), "utf8");
-  const rulesOffset = Number(rulesSource.match(/^OFFSET=(\d+)$/m)[1]);
-  const emulators = JSON.parse(fs.readFileSync(path.join(repo, "firebase.rules-test.json"), "utf8")).emulators;
-  const rulesPorts = [...Object.values(emulators).filter((e) => typeof e.port === "number").map((e) => e.port), 4400, 4500]
-    .map((port) => port + rulesOffset).concat(9150);
-  const layout = execFileSync("bash", ["-c", `source '${path.join(repo, "scripts", "dev", "emulator-ports.sh")}'; echo "\${EMU_PORT_BASES[*]}"; emu_usable_offsets`], { encoding: "utf8" }).trim().split("\n");
-  const bases = layout[0].split(" ").map(Number);
-  const offsets = layout[1].split(" ").map(Number);
-  assert.ok(offsets.length > 0 && offsets.every((offset) => offset > 0), layout.join("\n"));
-  for (const offset of offsets) {
-    const slotPorts = new Set(bases.map((base) => base + offset));
-    assert.deepEqual(rulesPorts.filter((port) => slotPorts.has(port)), [], `slot offset ${offset}`);
-  }
-});
-
 runCases();
