@@ -1,5 +1,5 @@
-// Shared by the three M-ANCHOR graph replays (formal-anchor-graph-replay-{shift,shapes,recalc}.test.js): every edge of
-// an anchor graph (.agents/skills/formal-anchor-replay, AnchorGraph.tla; fixtures in
+// Shared by the M-ANCHOR graph replay (formal-anchor-graph-replay.test.js): every edge of an anchor graph
+// (.agents/skills/formal-anchor-replay, AnchorGraph.tla; fixtures in
 // parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/<cfg>/) starts from its own model state, seeded into the
 // in-memory Firestore of formal-replay-harness.js, and runs the real server code for its step:
 //   ShiftSolo, ShiftChain           commitChainShift (chain-shift.js)
@@ -10,12 +10,16 @@
 //   RecalcGenerate, RecalcSeal, RecalcApplyFinalize
 //                                   resumeAnchorRecalculation, one call (anchor-recalculation.js)
 // The code's result is read back into the fixture's state text and compared field by field with the model's
-// successor. Steps with no server path are not run: Complete, Revert, ArchiveTodo, RestoreTodo and SubscribeStale
-// are client writes (NOT_RUN), and Reanchor has no handler yet (AR-09, AR-10): its edge is compared against the
-// pre-state with the trigger consumed, which is what the server does today.
+// successor. Two kinds of edge run no code here. Complete, Revert, ArchiveTodo and RestoreTodo are client status
+// writes, and SubscribeStale is a client Guide create; the Swift graph replay drives all of them (NOT_RUN).
+// Reanchor has no handler yet (AR-09, AR-10, NO_HANDLER): its edge is compared against the pre-state with the
+// trigger consumed, which is what the server does today. So a Reanchor edge either changes nothing in the model too
+// (unchanged) or differs under AR-09/AR-10. It is never counted as run or matched.
 //
-// "due" (a trigger event is pending for the Todo) is read from the writes the step made: a Todo whose status the
-// step moved from archived or done to pending has a reactivation pending; a Reanchor step consumes its Todo's.
+// "due" (a trigger event is pending for the Todo) is not in Firestore. readState computes it from the pre-state and
+// the step: a Todo whose status the step moved from archived or done to pending has a reactivation pending; a
+// Reanchor step consumes its Todo's. The model computes due by the same rule, so its compare is partly tautological.
+// It proves only that the status changes agree.
 //
 // Edges run in worker threads (replayGraph), each on its share of the edge numbers, so the result does not depend
 // on the number of workers.
@@ -59,8 +63,10 @@ const NOT_RUN = {
   Revert: "client status write (firestore.rules); the Swift graph replay drives it",
   ArchiveTodo: "client status write (firestore.rules); the Swift graph replay drives it",
   RestoreTodo: "client status write (firestore.rules); the Swift graph replay drives it",
-  SubscribeStale: "client Guide create (TodoRepositoryGuides guideCreatePayload); no server path",
+  SubscribeStale: "client Guide create; the Swift graph replay drives it (FormalAnchorGraphDriver.swift, "
+    + "FamilyDataStore.createFromGuide -> TodoRepository.guideCreatePayload)",
 };
+const NO_HANDLER = { Reanchor: "no server handler yet (AR-09, AR-10)" };
 const REFUSALS = { guide_anchor_conflict: "guide_anchor_conflict", window_end_before_today: "past_window" };
 
 // The rules the model decides and the server does not do yet. Each names the edges it may own and the difference
@@ -76,7 +82,7 @@ const RULES = [
     // Only t3 is in the conflict subscription s2, so its scope holds the no-rule Todo exactly when it targets t3.
     matches: (edge) => SHIFT_ACTIONS.has(edge.step.action) && edge.step.target === "t3"
       && !edge.src.context.hasRule[todoIndex("t3")] && edge.src.context.backfill.s2 === "c",
-    fields: /^outcome:ok$/,
+    fields: /^outcome:guide_anchor_conflict>ok$/,
   },
   {
     rule: "AR-07",
@@ -110,7 +116,7 @@ const RULES = [
     decision: "the end of a replayed or recomputed window is the rule's duration from the shifted start (SR-023); "
       + "resolveWindow moves the offset-zero end by the offset, which differs for the month-duration rule R2",
     matches: (edge) => SHIFT_ACTIONS.has(edge.step.action) || edge.step.action === "RecalcApplyFinalize",
-    fields: /^(t2\.end|outcome:[a-z_]+)$/,
+    fields: /^(t2\.end|outcome:(ok>past_window|past_window>ok))$/,
   },
 ];
 const OPEN_RULES = RULES.map((known) => known.rule).sort();
@@ -413,6 +419,8 @@ function stateDifferences(actual, expected) {
 // ---------------------------------------------------------------------------------------------------------------
 // One edge through the real code
 
+// chain-shift.js derives the scope itself (selectShiftScope, scopedRevisions) and refuses a request that does not
+// match it, so a wrong order here shows as a difference, not as a false match.
 function chainRequestIds(state, target) {
   const order = TODO_IDS.map((id, index) => ({ id, index, todo: state.todos[index] }))
     .filter(({ todo }) => todo.status === "p");
@@ -496,10 +504,11 @@ function expectedState(dst) {
   return { todoTexts: dst.todoTexts, memberText: dst.memberText, anchorsText: dst.anchorsText, opsText: dst.opsText };
 }
 
-// The differences of one edge: the outcome alone when it differs, else the differing fields of the post-state.
+// The differences of one edge: the outcome alone when it differs (model>actual), else the differing fields of the
+// post-state.
 async function edgeDifferences(ctx, edge) {
   const actual = await runEdge(ctx, edge);
-  if (actual.outcome !== edge.outcome) return ["outcome:" + actual.outcome];
+  if (actual.outcome !== edge.outcome) return ["outcome:" + edge.outcome + ">" + actual.outcome];
   return stateDifferences(actual.state, expectedState(edge.dst));
 }
 
@@ -507,14 +516,16 @@ async function replayShard(cfg, shard, shards) {
   const graph = loadGraph(cfg);
   const ctx = context(graph.header);
   quietly();
-  const result = { ran: 0, matched: 0, notRun: {}, known: {}, unexplained: [], unexplainedCount: 0 };
+  const result = { ran: 0, matched: 0, notRun: {}, noHandler: {}, unchanged: 0, known: {}, unexplained: [], unexplainedCount: 0 };
   for (let number = shard; number < graph.edgeCount; number += shards) {
     const edge = parseEdge(graph, number);
     if (NOT_RUN[edge.step.action]) {
       result.notRun[edge.step.action] = (result.notRun[edge.step.action] || 0) + 1;
       continue;
     }
-    result.ran += 1;
+    const noHandler = Boolean(NO_HANDLER[edge.step.action]);
+    if (noHandler) result.noHandler[edge.step.action] = (result.noHandler[edge.step.action] || 0) + 1;
+    else result.ran += 1;
     let differs;
     try {
       differs = await edgeDifferences(ctx, edge);
@@ -522,7 +533,8 @@ async function replayShard(cfg, shard, shards) {
       differs = ["error:" + String(error?.message || error).slice(0, 120)];
     }
     if (!differs.length) {
-      result.matched += 1;
+      if (noHandler) result.unchanged += 1;
+      else result.matched += 1;
       continue;
     }
     const rule = RULES.find((known) => known.matches(edge));
@@ -551,14 +563,16 @@ async function replayGraph(cfg, workers = Math.max(1, Math.min(8, (os.availableP
     worker.once("error", reject);
     worker.once("exit", (code) => { if (code !== 0) reject(new Error("anchor graph replay worker exited " + code)); });
   })));
-  const merged = { ran: 0, matched: 0, notRun: {}, known: {}, unexplained: [], unexplainedCount: 0, shards,
+  const merged = { ran: 0, matched: 0, notRun: {}, noHandler: {}, unchanged: 0, known: {}, unexplained: [], unexplainedCount: 0, shards,
     seconds: Math.round((performance.now() - started) / 1000) };
   for (const part of parts) {
     merged.ran += part.ran;
     merged.matched += part.matched;
+    merged.unchanged += part.unchanged;
     merged.unexplainedCount += part.unexplainedCount;
     merged.unexplained.push(...part.unexplained);
     for (const [action, count] of Object.entries(part.notRun)) merged.notRun[action] = (merged.notRun[action] || 0) + count;
+    for (const [action, count] of Object.entries(part.noHandler)) merged.noHandler[action] = (merged.noHandler[action] || 0) + count;
     for (const [key, numbers] of Object.entries(part.known)) (merged.known[key] ||= []).push(...numbers);
   }
   merged.unexplained = merged.unexplained.slice(0, 20);
@@ -581,6 +595,7 @@ module.exports = {
   OPEN_RULES,
   RULES,
   NOT_RUN,
+  NO_HANDLER,
   loadGraph,
   parseEdge,
   replayGraph,
