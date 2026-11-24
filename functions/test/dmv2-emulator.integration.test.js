@@ -1402,3 +1402,123 @@ test("guide staged insert interruption replays exact operation without duplicate
   assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 1);
   assert.equal((await familyRef.collection("activities").get()).empty, true);
 });
+
+// F17 (issue #100) pins today's defect. The rule that flips it: a stage that Unsubscribe
+// orphaned does not outlive the re-add. Once the subscription is active again, the next
+// upgrade of it, a same-id resume or a new operation id, finalizes or clears every Todo
+// whose pending_generation came from the superseded operation, the hidden staged add
+// included. When that rule lands, each "today" assertion below flips and this test is
+// rewritten to require the new end state.
+test("F17 (#100) pin: an upgrade staged, then Unsubscribe and re-add, leaves its staged Todos hidden and no retry finishes them", async () => {
+  const { user, familyRef, parentId, childId } = await fixture("guide-f17");
+  const guideId = id("guide-f17");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  // Windows sit years after the fixture child's 2018-01-01 birth, so no item has ended.
+  const updatedItem = {
+    id: "f17-update", title: "Update v1", sort_order: 1, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: 3300 }, windowDuration: { day: 7 } },
+  };
+  const addedItem = {
+    id: "f17-add", title: "Added in v2", sort_order: 2, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: 3400 }, windowDuration: { day: 7 } },
+  };
+  const updateTodoRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, updatedItem.id));
+  const addTodoRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, addedItem.id));
+  const subscribedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true, unsubscribed_at: null, revision: 1, updated_at: subscribedAt,
+  });
+  await updateTodoRef.set({
+    guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: updatedItem.id,
+    subject_member_id: childId, subject_kind: "member",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    schedule_rule: updatedItem.schedule_rule, shift_intent: { kind: "none" }, status: "pending",
+    title: updatedItem.title, window_start: "2027-01-12", window_end: "2027-01-18", guide_version: 1,
+    created_at: subscribedAt, updated_at: subscribedAt,
+  });
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
+    items: [{ ...updatedItem, title: "Update v2" }, addedItem],
+  });
+  const resumePayload = {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id("guide-f17-upgrade"),
+    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
+  };
+
+  // 1-2. Tap, then UpgradeInterrupted: staging completes and the finalizer's first page fails.
+  setAnchorRecalculationHooks({
+    guideFinalizerPage: async () => { throw new Error("f17_interrupt_after_staging"); },
+  });
+  try {
+    await assert.rejects(upgradeGuide(DATABASE_ID, resumePayload), /f17_interrupt_after_staging/);
+  } finally {
+    setAnchorRecalculationHooks();
+  }
+  const stagedSubscription = await read(subscriptionRef);
+  const stagedOperationId = stagedSubscription.pending_generation?.operation_id;
+  assert.equal(typeof stagedOperationId, "string", JSON.stringify(stagedSubscription));
+  assert.equal((await read(updateTodoRef)).pending_generation?.operation_id, stagedOperationId);
+  assert.equal((await read(addTodoRef)).pending_generation?.status, "hidden");
+  assert.equal((await read(addTodoRef)).status, undefined);
+
+  // 3. Unsubscribe clears the subscription's stage and supersedes the operation; the Todos keep theirs.
+  await unsubscribeGuide(DATABASE_ID, {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id("guide-f17-unsubscribe"),
+    guideId, subjectMemberId: childId, expectedSubscriptionUpdatedAt: stagedSubscription.updated_at,
+  });
+  const operationRef = familyRef.collection("lifecycleOperations").doc(stagedOperationId);
+  assert.equal((await read(operationRef)).state, "superseded");
+
+  // 4. Drain: the iOS re-add writes exactly these three fields
+  // (TodoRepositoryGuidesOperation+Feature.swift applyGuideSubscription) and no Todo.
+  await subscriptionRef.update({ unsubscribed_at: null, active: true, updated_at: timestamp() });
+
+  // 5. UpgradeResume: the same client operation id with the re-read updated_at is refused.
+  const reAdded = await read(subscriptionRef);
+  await assert.rejects(
+    upgradeGuide(DATABASE_ID, { ...resumePayload, expectedSubscriptionUpdatedAt: reAdded.updated_at }),
+    /guide_upgrade_superseded/,
+  );
+  // Today: the claim moved the superseded operation on to finalizing, and nothing else changed.
+  assert.equal((await read(operationRef)).state, "finalizing");
+  const afterResume = await read(subscriptionRef);
+  assert.equal(afterResume.active, true);
+  assert.equal(afterResume.unsubscribed_at, null);
+  assert.equal(afterResume.pending_generation, null);
+  assert.equal(afterResume.active_generation ?? null, null);
+  assert.equal(afterResume.guide_version, 1);
+  // Today: both Todos still carry the superseded stage. With no active_generation on the
+  // subscription, iOS drops the updated Todo (TodoRepositoryMapping+Feature.swift
+  // projectedSubscribedTodo) and the add stays hidden.
+  const updateAfterResume = await read(updateTodoRef);
+  assert.equal(updateAfterResume.pending_generation?.operation_id, stagedOperationId);
+  assert.equal(updateAfterResume.title, "Update v1");
+  const addAfterResume = await read(addTodoRef);
+  assert.equal(addAfterResume.pending_generation?.operation_id, stagedOperationId);
+  assert.equal(addAfterResume.pending_generation?.status, "hidden");
+  assert.equal(addAfterResume.status, undefined);
+
+  // A new client operation id through the upgradeGuide callable finishes the update but not the add.
+  const fresh = await callable("upgradeGuide", user.idToken, {
+    operationId: id("guide-f17-fresh"),
+    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: iso(afterResume.updated_at),
+  });
+  assert.equal(fresh.response.ok, true, JSON.stringify(fresh.body));
+  const upgraded = await read(subscriptionRef);
+  assert.equal(upgraded.guide_version, 2);
+  assert.equal(typeof upgraded.active_generation?.operation_id, "string");
+  assert.notEqual(upgraded.active_generation.operation_id, stagedOperationId);
+  const updateAfterFresh = await read(updateTodoRef);
+  assert.equal(updateAfterFresh.pending_generation, null);
+  assert.equal(updateAfterFresh.title, "Update v2");
+  // Today: the hidden add is skipped by both the planner (no status) and the add loop
+  // (its document exists), so it keeps the superseded stage and iOS never shows it.
+  const addAfterFresh = await read(addTodoRef);
+  assert.equal(addAfterFresh.pending_generation?.operation_id, stagedOperationId);
+  assert.equal(addAfterFresh.pending_generation?.status, "hidden");
+  assert.equal(addAfterFresh.status, undefined);
+  assert.equal(addAfterFresh.title, undefined);
+});
