@@ -37,12 +37,9 @@ Ghost state: `pre` (the Todos before the last step), `last` (the step and whethe
 
 - A solo shift of a custom Todo always pins, in relative mode too. Node pins a single row with no `guide_id` and no `subscription_id`. Swift has `shiftCustomTodo`, which pins.
 - A solo relative shift over a pinned intent drops the pin and starts `relativeOffset(delta)` when no anchor is known. Node: `soloRelative` passes `existing = null`. Swift: `shiftSoloIntent` falls through to `.relativeOffset(offset)`. With an anchor, both re-measure the offset from the anchor baseline (the pinned bridge); the model does not cover that case.
-- Decided 2026-11-22 and now modelled (Swift still differs; its replay lists them): a chain shift of a custom Todo moves it alone, pinned (Node does this; Swift returns `[]`), and a chain shift of a done target is refused (Node does this; Swift's `shiftWithChain` drops the done target through its `isActive` filter but still moves its pending successors).
+- Decided 2026-11-22 and now modelled: a chain shift of a custom Todo moves it alone, pinned, and a chain shift of a done target is refused (`not_pending`). Node does both, and Swift `shiftWithChain` does both since fix/ios-chain-target (it refuses a done target with `targetNotPending`), so neither replay lists them.
 - Not modelled, and not in any exported trace:
-  - a solo shift of a done target: Node refuses it with `target_not_pending`; Swift's `shiftSolo` moves it. The owner decided 2026-11-22 to refuse it (Swift is the defect).
-- Not modelled, and not in any exported trace:
-  - a chain shift of a custom Todo is modelled by neither action; Node and Swift `shiftWithChain` both pin it alone (owner decision 2026-11-22).
-  - a shift of a done target: Node refuses it with `target_not_pending`, solo and chain. Swift's `shiftWithChain` refuses it too (`targetNotPending`, owner decision 2026-11-22). Swift's `shiftSolo` does not check and moves it; the owner decided to refuse it, so that is an iOS defect still open.
+  - a solo shift of a done target: Node refuses it with `target_not_pending`; Swift's `shiftSolo` does not check and moves it. The owner decided 2026-11-22 to refuse it, so that is an iOS defect still open.
   - a zero delta: Swift returns `[]`. 17cc7ba3 made a zero solo relative shift a no-op on Node too (its message says the planner wrote `relativeOffset(0)` before), and 771590e6 reverted it, so the covered files carry neither change.
 
 ### Known code-vs-decision differences outside the model (owner decisions 2026-11-22)
