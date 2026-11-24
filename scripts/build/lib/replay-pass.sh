@@ -2,7 +2,8 @@
 # its own test-without-building call, result bundle, log and executed-test check. A run whose inputs match a recorded
 # pass is not run (lib/replay-cache.sh). The others are spread over the run's own simulator, where they follow the unit
 # and integration passes, and every other simulator build-slot.sh grants without waiting and sim-guard.sh can prepare,
-# where they run beside those passes. Each lease lasts for the life of the run.
+# where they run beside those passes. Each lease lasts for the life of the run, and of the lane that drives the simulator
+# when a SIGKILL ends the run first (build-slot.sh hold).
 # Candidates: PARENTODO_REPLAY_SIMULATOR_IDS (space-separated UDIDs; set and empty means none), else the machine pool
 # in ~/.config/buildslot-sims, the file ~/.local/bin/buildslot leases from.
 
@@ -168,6 +169,8 @@ replay_start() {
     log "Replay layout: $simulator runs $(replay_lane_names ${REPLAY_LANES[$((s + 1))]}) now"
     REPLAY_LANE_LABELS+=("replay pass on $simulator")
     bg_start "replay pass on $simulator" "$(pass_log "replay-lane-$((s + 1))")" replay_run_lane "$simulator" ${REPLAY_LANES[$((s + 1))]}
+    "$SCRIPT_DIR/build-slot.sh" hold --slot "${REPLAY_SLOTS[$s]}" --pid "${BG_PIDS[$((${#BG_PIDS[@]} - 1))]}" >/dev/null 2>&1 ||
+      log "Replay pass: slot ${REPLAY_SLOTS[$s]} could not record its lane; a SIGKILL of this build would free $simulator while the lane runs"
   done
 }
 
