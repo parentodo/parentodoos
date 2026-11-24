@@ -16,19 +16,32 @@ final class TodoRepository: TodoRepositoryProtocol {
     }
 
     lazy var db = Firestore.firestore(database: UserRepository.databaseName)
+    lazy var syncStorage: any TodoSyncStorage = FirestoreTodoSyncStorage(db: db)
     var operationActorUIDProvider: @MainActor @Sendable () -> String? = {
         Auth.auth().currentUser?.uid
     }
     var operationActorMemberIDProvider:
         (@MainActor @Sendable (_ familyId: String, _ actorUID: String) async throws -> String)?
-    var operationEnqueueOverride: (@MainActor @Sendable (TodoMutationOperation) throws -> Void)?
-    var operationAcknowledgementOverride:
-        (@MainActor @Sendable (TodoMutationOperation) async throws -> Void)?
     var operationDrainFamilies: Set<String> = []
     var operationDrainRetryAttempts: [String: Int] = [:]
     var operationDrainRetries: [String: Task<Void, Never>] = [:]
     var operationDrainRetryWait: @MainActor @Sendable (Duration) async throws -> Void = { delay in
         try await Task.sleep(for: delay)
+    }
+    /// Now for the sync path: an op's createdAt and the client transaction stamps. A test pins it.
+    var clock: @MainActor @Sendable () -> Date = TodoRepository.deviceNow
+    /// Starts the drain that a write schedules. Nil starts it in a new Task; a test sets it to decide when it runs.
+    var drainLauncher: (@MainActor @Sendable (_ familyId: String) -> Void)?
+
+    /// Starts a drain behind the caller.
+    func scheduleDrain(familyId: String) {
+        if let drainLauncher {
+            drainLauncher(familyId)
+            return
+        }
+        Task { @MainActor [weak self] in
+            await self?.drainOperations(familyId: familyId)
+        }
     }
 
     func validateActorMemberId(_ actorMemberId: String) throws {
@@ -69,7 +82,8 @@ private struct TodoStatusToggleRequest {
 
     func operation(
         expectedUpdatedAt: Date,
-        actorUID: String
+        actorUID: String,
+        createdAt: Date
     ) -> TodoMutationOperation {
         TodoMutationOperation(
             familyId: familyID,
@@ -85,7 +99,8 @@ private struct TodoStatusToggleRequest {
                 )
             ),
             expectedUpdatedAt: expectedUpdatedAt,
-            actorUID: actorUID
+            actorUID: actorUID,
+            createdAt: createdAt
         )
     }
 }
@@ -130,11 +145,12 @@ extension TodoRepository {
             occurredOn: occurredOn
         )
         let actorUID = try operationActorUID()
-        let expectedUpdatedAt = try await cachedTodoUpdatedAt(for: request)
-        try enqueue(request.operation(expectedUpdatedAt: expectedUpdatedAt, actorUID: actorUID))
-        Task { @MainActor [weak self] in
-            await self?.drainOperations(familyId: request.familyID)
-        }
+        let expectedUpdatedAt = try await syncStorage.cachedTodoUpdatedAt(
+            familyId: request.familyID,
+            todoId: request.todoID
+        )
+        try enqueue(request.operation(expectedUpdatedAt: expectedUpdatedAt, actorUID: actorUID, createdAt: clock()))
+        scheduleDrain(familyId: request.familyID)
     }
 
     private func operationActorUID() throws -> String {
@@ -144,25 +160,6 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.operationUnavailable
         }
         return actorUID
-    }
-
-    private func cachedTodoUpdatedAt(
-        for request: TodoStatusToggleRequest
-    ) async throws -> Date {
-        let reference = db.collection("family").document(request.familyID)
-            .collection("todos").document(request.todoID)
-        let snapshot: DocumentSnapshot
-        do {
-            snapshot = try await reference.getDocument(source: .cache)
-        } catch {
-            snapshot = try await reference.getDocument()
-        }
-        guard let timestamp = snapshot.data()?["updated_at"] as? Timestamp else {
-            throw TodoLifecycleAPIError.schema(
-                "Todo updated_at is unavailable in the local revision cache"
-            )
-        }
-        return TodoMutationTimestampRepository.revisionDate(timestamp)
     }
 
     func undoTodoStatus(familyId: String, todoId: String, actorMemberId: String) async throws {

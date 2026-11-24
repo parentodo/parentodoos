@@ -30,7 +30,8 @@ extension TodoRepository {
         let operation = TodoMutationOperation(
             familyId: familyId,
             actorUID: try requiredOperationActorUID(),
-            payload: .scheduleShift(normalizedPayload)
+            payload: .scheduleShift(normalizedPayload),
+            createdAt: clock()
         )
         let result = try await enqueueAndReplay(operation)
         guard Set(result.todos.map(\.id)) == Set(normalizedTodoIds) else {

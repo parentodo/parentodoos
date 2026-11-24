@@ -110,50 +110,27 @@ extension TodoRepository {
             familyId: familyId,
             actorUID: actorUID,
             actorMemberId: actorMemberId,
-            payload: guidePayload
+            payload: guidePayload,
+            createdAt: clock()
         )
         guard operation.isValidForPersistence else {
             throw TodoRepositoryMutationError.invalidPayload
         }
 
-        // `setData` queues into Firestore's persistent local cache without a
-        // server completion callback, so offline creation returns immediately.
-        operationReference(familyId: familyId, operationID: operation.id).setData(
-            Self.operationDocumentData(operation),
-            completion: nil
-        )
-        Task { [weak self] in await self?.drainOperations(familyId: familyId) }
+        syncStorage.writeOperation(operation)
+        scheduleDrain(familyId: familyId)
         return TodoGuideCreateProjection(operation: operation, guideCreate: guidePayload)
     }
 
     func loadOperations(familyId: String) async throws -> [TodoMutationOperation] {
-        let query = db.collection("family").document(familyId).collection("operations")
-        do {
-            let snapshot = try await query.getDocuments(source: .cache)
-            return Self.operations(from: snapshot, familyId: familyId)
-        } catch {
-            // No local cache is an empty local projection. The listener remains
-            // responsible for eventual server-backed refresh.
-            return []
-        }
+        await syncStorage.cachedOperations(familyId: familyId)
     }
 
     func listenToOperations(
         familyId: String,
         onChange: @MainActor @escaping ([TodoMutationOperation]) -> Void
     ) -> ListenerHandle? {
-        let delivery = OperationListenerDelivery()
-        let registration = db.collection("family").document(familyId).collection("operations")
-            .addSnapshotListener { snapshot, error in
-                if let error {
-                    CrashLogger.log("[TodoRepo] operation listener error: \(error)")
-                    return
-                }
-                guard let snapshot else { return }
-                let operations = Self.operations(from: snapshot, familyId: familyId)
-                delivery.enqueue(operations, onChange: onChange)
-            }
-        return OperationListenerHandle(registration: registration, delivery: delivery)
+        syncStorage.listenOperations(familyId: familyId, onChange: onChange)
     }
 
     func drainOperations(familyId: String) async {
@@ -188,12 +165,7 @@ extension TodoRepository {
         guard operation.isValidForPersistence else {
             throw TodoRepositoryMutationError.invalidPayload
         }
-        if let operationEnqueueOverride {
-            try operationEnqueueOverride(operation)
-            return
-        }
-        operationReference(familyId: operation.familyId, operationID: operation.id)
-            .setData(Self.operationDocumentData(operation))
+        syncStorage.writeOperation(operation)
     }
 
     func replay(_ operation: TodoMutationOperation) async throws -> TodoMutationResult {
@@ -253,20 +225,12 @@ extension TodoRepository {
         _ operation: TodoMutationOperation,
         familyId: String
     ) async throws {
-        let familyRef = db.collection("family").document(familyId)
+        let familyRef = TodoSyncDocumentPath.family(familyId)
         let operationRef = familyRef.collection("operations").document(operation.id)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            db.runTransaction(
-                Self.makeGuideOperationTransactionBlock(operationRef: operationRef, familyRef: familyRef),
-                completion: { _, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: ())
-                    }
-                }
-            )
-        }
+        try await syncStorage.runTransaction(
+            Self.makeGuideOperationTransactionBlock(operationRef: operationRef, familyRef: familyRef),
+            kind: .guideCreate(operationId: operation.id)
+        )
     }
 
     private func drainServerOperation(
@@ -294,27 +258,15 @@ extension TodoRepository {
             result = try await serverMutationAPI.apply(operation)
         }
         do {
-            if let operationAcknowledgementOverride {
-                try await operationAcknowledgementOverride(operation)
-            } else {
-                let operationRef = db.collection("family").document(familyId)
-                    .collection("operations").document(operation.id)
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    db.runTransaction(
-                        Self.makeOperationAcknowledgementTransactionBlock(
-                            operationRef: operationRef,
-                            familyId: familyId
-                        ),
-                        completion: { _, error in
-                            if let error {
-                                continuation.resume(throwing: error)
-                            } else {
-                                continuation.resume(returning: ())
-                            }
-                        }
-                    )
-                }
-            }
+            let operationRef = TodoSyncDocumentPath.family(familyId)
+                .collection("operations").document(operation.id)
+            try await syncStorage.runTransaction(
+                Self.makeOperationAcknowledgementTransactionBlock(
+                    operationRef: operationRef,
+                    familyId: familyId
+                ),
+                kind: .acknowledgement(operationId: operation.id)
+            )
             return TodoMutationReplayReceipt(result: result, acknowledgement: .confirmed)
         } catch {
             // The server has committed. Keep the operation queued for idempotent
@@ -323,8 +275,5 @@ extension TodoRepository {
             return TodoMutationReplayReceipt(result: result, acknowledgement: .deferred)
         }
     }
-
-    private func operationReference(familyId: String, operationID: String) -> DocumentReference {
-        db.collection("family").document(familyId).collection("operations").document(operationID) }
 
 }
