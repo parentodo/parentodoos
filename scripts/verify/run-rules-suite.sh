@@ -64,10 +64,11 @@ fs.writeFileSync(
 NODE
 }
 
-# The lease on an offset is a kernel flock on one machine-wide file, held on fd 197. firebase and its emulators inherit
-# that fd, so the lease lasts while anything this run started can hold the ports, and the kernel drops it when the last
-# of them exits. The file sits in /tmp, not $TMPDIR, which differs between agent sessions. A run of an older copy of
-# this script takes no lease, so a leased offset is also refused while any of its ports is listening.
+# The lease on an offset is a kernel flock on one machine-wide file, held on fd 197. The firebase CLI inherits that fd
+# (its emulators do not: lsof on a real run shows only the node process), so the kernel drops the lease when firebase
+# exits, after a normal exit, a failure or a SIGKILL alike. The file sits in /tmp, not $TMPDIR, which differs between
+# agent sessions. An emulator left running after its firebase was killed, or a run of an older copy of this script that
+# takes no lease, still holds ports, so a leased offset is also refused while any of its ports is listening.
 LEASE_DIR="${PARENTODO_RULES_LEASE_DIR:-/tmp}"
 lease_offset() {
   local lock="$LEASE_DIR/parentodo-rules-suite-offset-$1.lock" port
