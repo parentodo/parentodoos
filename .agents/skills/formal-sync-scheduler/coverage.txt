@@ -10,7 +10,16 @@
 # 85aba5fa, 118ddb1d) were read against the model; none changes what it describes. S1 moved the op doc
 # write, cached queue load, transaction runner and both listeners into FirestoreTodoSyncStorage.swift, so it
 # is covered now, with the other files the model header cites that were missing here.
-sync d83a66d1769e125039a187ffd91d9b8bba34c207
+# 2026-11-24 (lane sync-replay m4sync): Q09 is now in the code and in the model. SR-083 (12a82b16, d2f05fd5)
+# classes the server's window_end_before_today as .scheduleInPast, the drain stores it as op code schedule_in_past,
+# and the direct path and the ops listener both say "not moved, schedule in the past"; the landed and codetoday cfgs
+# now set FIX = {"Q09"}, and the Swift replay maps schedule_in_past to the model's "past". The other dev/build
+# changes merged at a32a7e2c were read against the model and do not change what it describes: custom month shift
+# SR-075, Guide create today and the S-6 notice, the SR-029 drain clock, SR-073, the SR-095 restore anchor reads,
+# and the merge that routes them through TodoSyncStorage. FamilyDataStoreActor.swift (terminalOperationMessage) and
+# Models/TodoMutationOperation.swift (the op error codes and which are retryable) hold modeled behavior, so they are
+# covered now.
+sync 636390b2da5c1e0f90a33b40c21660c64a3268ed
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
@@ -30,3 +39,5 @@ parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationCodec.swift
 parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift
 parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
 parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreActor.swift
+parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation.swift

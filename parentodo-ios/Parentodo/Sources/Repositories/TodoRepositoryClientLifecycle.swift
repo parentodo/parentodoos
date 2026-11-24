@@ -107,7 +107,9 @@ extension TodoRepository {
                 todoData: todoData,
                 now: now,
                 restoreAnchors: request.target == .restore
-                    ? try restoreAnchorDocuments(transaction, familyRef: familyRef, todoRef: todoRef, todoData: todoData)
+                    ? try restoreAnchorDocuments(
+                        transaction, familyRef: familyRef, todoRef: todoRef, todoData: todoData
+                    )
                     : nil
             )
             transaction.updateData(fields, forDocument: todoRef)
