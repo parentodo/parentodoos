@@ -305,8 +305,9 @@ function runLocalBuild(fixture, options = {}) {
   const child = spawn(
     "bash",
     [fixture.localBuild, ...(options.args ?? ["--skip-preflight", "--skip-tests"])],
-    { cwd: fixture.root, env: environment },
+    { cwd: fixture.root, env: environment, detached: Boolean(options.detached) },
   );
+  options.onSpawn?.(child);
   child.stdin.end();
   let stdout = "";
   let stderr = "";
@@ -1521,6 +1522,113 @@ test("a failing unit pass stops the replay pass on the second simulator and stil
   });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.deepEqual(slotCalls(argvLog).filter((call) => call.startsWith("release")), ["release --slot 7 --keep-derived-data"]);
+});
+
+// The replay xcodebuild records its pid, and after a TERM (one or more) takes 1 s to end, or ignores TERM with
+// REPLAY_IGNORES_TERM=1. It writes nothing to its pipe: once a group TERM ends tee, a write would end it by SIGPIPE.
+// The unit pass fails (UNIT_STUB=fail) or hangs once the replay pass is running. A release logs whether the replay
+// xcodebuild was still running at that moment.
+function stubSlowReplayStop(t, fixture) {
+  const argvLog = stubReplaySlot(fixture);
+  const replayPid = path.join(fixture.root, "replay-xcodebuild.pid");
+  let pid = 0;
+  const recordPid = () => { try { pid = Number(fs.readFileSync(replayPid, "utf8")) || pid; } catch {} };
+  t.after(() => { if (pid) try { process.kill(pid, "SIGKILL"); } catch {} });
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'role=""',
+    'for arg in "$@"; do case "$arg" in *Parentodo-replay.xcresult) role=replay ;; *Parentodo-unit.xcresult) role=unit ;; esac; done',
+    'case "$role" in',
+    "  replay)",
+    "    exec > /dev/null 2>&1",
+    "    trap 'stopping=1' TERM",
+    "    [ \"${REPLAY_IGNORES_TERM:-}\" != 1 ] || trap '' TERM",
+    '    echo "$$" > "$REPLAY_XCODEBUILD_PID"',
+    '    while [ -z "${stopping:-}" ]; do /bin/sleep 0.05; done',
+    "    trap '' TERM",
+    "    /bin/sleep 1",
+    '    echo "replay xcodebuild exited" >> "$BUILD_SLOT_ARGV_LOG"',
+    "    exit 143 ;;",
+    "  unit)",
+    '    while [ ! -s "$REPLAY_XCODEBUILD_PID" ]; do /bin/sleep 0.05; done',
+    '    [ "${UNIT_STUB:-}" != fail ] || { echo "unit stub failed"; exit 1; }',
+    "    while :; do /bin/sleep 0.05; done ;;",
+    "esac",
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  writeExecutable(path.join(fixture.root, "scripts", "build", "build-slot.sh"), [
+    "#!/bin/bash",
+    'if [ "$1" = release ]; then',
+    '  case "$(ps -o stat= -p "$(cat "$REPLAY_XCODEBUILD_PID" 2>/dev/null)" 2>/dev/null)" in ""|Z*) state=gone ;; *) state=running ;; esac',
+    '  printf "%s (replay xcodebuild %s)\\n" "$*" "$state" >> "$BUILD_SLOT_ARGV_LOG"',
+    "  exit 0",
+    "fi",
+    'printf "%s\\n" "$*" >> "$BUILD_SLOT_ARGV_LOG"',
+    '[ "$1" != acquire ] || printf "BUILD_SLOT=7\\nPARENTODO_EMULATOR_PORT_OFFSET=70\\nPARENTODO_SIMULATOR_ID=%s\\nXCODEBUILD_DERIVED_DATA_PATH=/unused\\n" "$3"',
+    "exit 0",
+    "",
+  ].join("\n"));
+  const environment = { PARENTODO_REPLAY_SIMULATOR_IDS: SECOND_SIM, BUILD_SLOT_ARGV_LOG: argvLog, REPLAY_XCODEBUILD_PID: replayPid };
+  return { argvLog, replayPid, environment, recordPid };
+}
+
+// A TERM that lands while the EXIT trap runs can run the trap a second time; build-slot.sh refuses a release of a slot
+// that is no longer this shell's, so only the order and the state at each release count here.
+function assertReleasedAfterExit(argvLog) {
+  const calls = slotCalls(argvLog);
+  const releases = calls.filter((call) => call.startsWith("release"));
+  assert.equal(calls[0], `acquire --simulator ${SECOND_SIM}`, calls.join("\n"));
+  assert.ok(calls.includes("replay xcodebuild exited") && calls.indexOf("replay xcodebuild exited") < calls.indexOf(releases[0]), calls.join("\n"));
+  assert.ok(releases.length > 0 && releases.every((call) => call === "release --slot 7 --keep-derived-data (replay xcodebuild gone)"), calls.join("\n"));
+}
+
+test("a failed run releases the second simulator only after the replay xcodebuild has exited", async (t) => {
+  const fixture = makeFixture(t);
+  const stub = stubSlowReplayStop(t, fixture);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { ...stub.environment, UNIT_STUB: "fail" },
+  });
+  stub.recordPid();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assertReleasedAfterExit(stub.argvLog);
+  assert.doesNotMatch(result.stdout, /killing/, "the wait ran to its bound although the replay pass had ended");
+});
+
+test("a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", async (t) => {
+  const fixture = makeFixture(t);
+  const stub = stubSlowReplayStop(t, fixture);
+  let child;
+  t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} });
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: stub.environment,
+    detached: true,
+    onSpawn: (spawned) => { child = spawned; },
+  });
+  const started = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== "";
+  for (let i = 0; i < 600 && !started(); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(started(), "the replay pass never started");
+  process.kill(-child.pid, "SIGTERM");
+  const result = await run;
+  stub.recordPid();
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assertReleasedAfterExit(stub.argvLog);
+});
+
+test("a replay xcodebuild that ignores TERM is killed after PARENTODO_BG_STOP_SECONDS, before the release", async (t) => {
+  const fixture = makeFixture(t);
+  const stub = stubSlowReplayStop(t, fixture);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { ...stub.environment, UNIT_STUB: "fail", REPLAY_IGNORES_TERM: "1", PARENTODO_BG_STOP_SECONDS: "1" },
+  });
+  stub.recordPid();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /still running 1s after TERM; killing/);
+  assert.deepEqual(slotCalls(stub.argvLog), [`acquire --simulator ${SECOND_SIM}`, "release --slot 7 --keep-derived-data (replay xcodebuild gone)"]);
 });
 
 runCases();
