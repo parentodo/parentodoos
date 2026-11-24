@@ -105,7 +105,7 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.operationUnavailable
         }
 
-        let guidePayload = try guideCreatePayload(guide: guide, memberId: memberId, anchorDate: anchorDate)
+        let guidePayload = try Self.guideCreatePayload(guide: guide, memberId: memberId, anchorDate: anchorDate)
         let operation = TodoMutationOperation.guideCreate(
             familyId: familyId,
             actorUID: actorUID,
