@@ -270,6 +270,22 @@ struct TodoRepositoryMappingTests {
         ).isEmpty)
     }
 
+    @Test("#104: an unstamped Todo newer than the active generation stays visible")
+    @MainActor func unstampedNewerTodoIsShown() throws {
+        let repo = TodoRepository()
+        let readded = todoData([
+            "subscription_id": "sub-1",
+            "title": "Re-added v3",
+            "guide_version": 3,
+            "pending_generation": NSNull()
+        ])
+        let rows = repo.projectedTodos(
+            documents: [("readded", readded)],
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-2", version: 2)]
+        )
+        #expect(rows.map(\.title) == ["Re-added v3"])
+    }
+
     @Test("Legacy and custom Todos pass through generation projection")
     @MainActor func legacyAndCustomProjection() {
         let repo = TodoRepository()
