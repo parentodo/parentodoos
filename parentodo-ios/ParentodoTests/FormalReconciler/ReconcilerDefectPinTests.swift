@@ -150,4 +150,138 @@ struct ReconcilerDefectPinTests {
         #expect(RescheduleCoordinator.scheduledIdentifiers.isEmpty)
         #expect(center.addedIdentifiers.isEmpty, "pending: \(center.addedIdentifiers)")
     }
+
+    // MARK: - S8: the background refresh handler
+
+    @Test("S8: the refresh handler completes the task only after its pass ends",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func refreshCompletesAfterPass() async throws {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        let coordinator = try await readyCoordinator(center: center, todoId: "s8-a")
+        let task = FakeRefreshTask { center.addHistory.count }
+
+        let work = BackgroundTaskRegistrar.handleRefresh(task: task, coordinator: coordinator, submit: {})
+        await work.value
+
+        #expect(!center.addHistory.isEmpty)
+        #expect(task.completions == [true])
+        #expect(task.addsAtCompletion == [center.addHistory.count], "completed before the pass's last add")
+        #expect(Set(RescheduleCoordinator.scheduledIdentifiers) == Set(center.addedIdentifiers))
+    }
+
+    @Test("S8: not ready by the deadline: no pass, queue untouched, success false",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func refreshGivesUpWhenNotReady() async throws {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-process"]
+        let sleeps = Counter()
+        let coordinator = RescheduleCoordinator(notificationCenter: center, debounceSleep: { _ in sleeps.increment() })
+        let task = FakeRefreshTask { center.addHistory.count }
+
+        let work = BackgroundTaskRegistrar.handleRefresh(
+            task: task, coordinator: coordinator, readinessDeadline: .seconds(1), submit: {}
+        )
+        await work.value
+
+        #expect(task.completions == [false])
+        #expect(sleeps.value == 4, "waits 4 steps of 250 ms for a 1 s deadline")
+        #expect(center.addedIdentifiers == ["left-by-the-last-process"], "the launch wipe ran")
+        #expect(center.addHistory.isEmpty)
+        #expect(coordinator.rescheduleGeneration == 0, "a pass ran")
+    }
+
+    @Test("S8: the handler submits the next request first", ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func refreshSubmitsFirst() async throws {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        let coordinator = try await readyCoordinator(center: center, todoId: "s8-b")
+        let task = FakeRefreshTask { center.addHistory.count }
+        var submittedWith: (adds: Int, passes: Int)?
+
+        let work = BackgroundTaskRegistrar.handleRefresh(task: task, coordinator: coordinator) {
+            submittedWith = (center.addHistory.count, coordinator.rescheduleGeneration)
+        }
+        await work.value
+
+        #expect(submittedWith?.adds == 0)
+        #expect(submittedWith?.passes == 0)
+        #expect(coordinator.rescheduleGeneration == 1)
+        #expect(task.completions == [true])
+    }
+
+    @Test("S8: expiry while waiting for readiness completes the task once, with no pass",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func refreshExpiresWhileWaiting() async throws {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        let waiting = Counter()
+        // Waits until its task is cancelled, then throws CancellationError.
+        let coordinator = RescheduleCoordinator(notificationCenter: center, debounceSleep: { _ in
+            waiting.increment()
+            for await _ in stream {}
+            try Task.checkCancellation()
+        })
+        let task = FakeRefreshTask { center.addHistory.count }
+
+        let work = BackgroundTaskRegistrar.handleRefresh(task: task, coordinator: coordinator, submit: {})
+        try await yieldUntil("the handler waits for readiness") { waiting.value == 1 }
+        task.expire()
+        await work.value
+        continuation.finish()
+
+        #expect(task.completions == [false])
+        #expect(center.addHistory.isEmpty)
+        #expect(coordinator.rescheduleGeneration == 0)
+    }
+
+    private func readyCoordinator(center: PermissionStatusDouble, todoId: String) async throws -> RescheduleCoordinator {
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+        let session = NotificationSession(userId: "u", familyId: "f", generation: 1)
+        coordinator.activateSession(session)
+        await coordinator.loadBriefingConfig(familyId: "f", repository: MockTodoRepository())
+        coordinator.todos = [coverageTodo(id: todoId, title: "A", taskType: .dailyRecurringHabit)]
+        return coordinator
+    }
+}
+
+/// A BGAppRefreshTask stand-in: records each completion and the OS add count at that moment.
+private final class FakeRefreshTask: RefreshTaskHandle, @unchecked Sendable {
+    private let lock = NSLock()
+    private var completed: [Bool] = []
+    private var adds: [Int] = []
+    private var expiration: (@Sendable () -> Void)?
+    private let addCount: () -> Int
+
+    init(addCount: @escaping () -> Int) {
+        self.addCount = addCount
+    }
+
+    var completions: [Bool] { lock.withLock { completed } }
+    var addsAtCompletion: [Int] { lock.withLock { adds } }
+
+    func setTaskCompleted(success: Bool) {
+        let count = addCount()
+        lock.withLock {
+            completed.append(success)
+            adds.append(count)
+        }
+    }
+
+    func setExpirationHandler(_ handler: @escaping @Sendable () -> Void) {
+        lock.withLock { expiration = handler }
+    }
+
+    func expire() {
+        lock.withLock { expiration }?()
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func increment() { lock.withLock { count += 1 } }
 }
