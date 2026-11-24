@@ -29,6 +29,11 @@ extension TodoRepository {
                 }
             )
         }
+        if case .reject = mapping, operation.type == .guideCreate {
+            recordGuideEndedNotice(
+                for: operation, familyId: familyId, outcome: Self.guideAddOutcome(rejectedBy: error)
+            )
+        }
         return mapping
     }
 
