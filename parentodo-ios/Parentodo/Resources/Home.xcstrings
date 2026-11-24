@@ -369,6 +369,75 @@
         }
       }
     },
+    "home.alert.guide_add_refused.anchor_mismatch": {
+      "comment": "Notice shown when a Guide add was refused because the Guide was already added for this child with another anchor date (GR-05). It can appear at the next launch when the add was sent late. %@ is the Guide title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not added because it was already added for this child with a different date."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は、この子にすでに別の日付で追加されたことがあるため、追加されませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 가이드는 이 아이에게 이미 다른 날짜로 추가된 적이 있어서 추가하지 않았어요."
+          }
+        }
+      }
+    },
+    "home.alert.guide_add_refused.date_out_of_range": {
+      "comment": "Notice shown when a Guide add was refused because its dates fall outside 1900-2100 (GR-10). It can appear at the next launch when the add was sent late. %@ is the Guide title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was not added because its dates fall outside 1900–2100."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は日付が1900〜2100年の範囲外のため、追加されませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 가이드는 날짜가 1900~2100년 범위를 벗어나서 추가하지 않았어요."
+          }
+        }
+      }
+    },
+    "home.alert.guide_add_refused.title": {
+      "comment": "Title of the notice shown when a Guide add was refused or rejected, so the Guide created no Todo.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guide Not Added"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ガイド未追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가이드 추가 안 됨"
+          }
+        }
+      }
+    },
     "home.alert.guide_items_ended.message": {
       "comment": "Notice shown when adding a Guide created no Todo because every item had already ended. It can appear at the next launch when the add was sent late. %@ is the Guide title.",
       "localizations": {
