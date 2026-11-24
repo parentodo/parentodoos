@@ -16,7 +16,7 @@ const KILL_GRACE_MS = 15000;
 // Rows that must not overlap, and why. A row joins a group when any of its patterns matches the command.
 const EXCLUSIVE = [
   {
-    why: "local-build's preflight runs the script tests (check_script_tests), and two copies of them in one worktree fail local-build-emulator.test.js",
+    why: "local-build's preflight runs the same script tests (check_script_tests), and two runs at once fail local-build-emulator.test.js, whose fixture state dir /tmp/parentodo-emulators-repo is one path per Mac",
     rows: [/node --test 'scripts\/\*\*\/\*\.test\.js'/, /local-build\.sh/],
   },
 ];
@@ -46,19 +46,21 @@ function toolchain(cwd, env) {
   return { node: probe("node", ["--version"]), xcode: probe("xcodebuild", ["-version"]), runtimes: probe("xcrun", ["simctl", "list", "runtimes"]) };
 }
 
-// Row stamps for HEAD's tree under the git common dir, or null when the tree has uncommitted changes or
-// PARENTODO_GATE_NO_CACHE=1. A stamp is written only while HEAD's tree is still the one the rows started on.
+// HEAD's tree at the start, and row stamps for it under the git common dir. off: why rows are neither looked up nor
+// stamped (a tree with uncommitted changes, or PARENTODO_GATE_NO_CACHE=1). unchanged(): HEAD still has that tree and
+// no tracked file differs from it; a row stamp and the tier stamp are written only then.
 function gateCache(cwd, env = process.env) {
-  if (env.PARENTODO_GATE_NO_CACHE === "1") return { off: "PARENTODO_GATE_NO_CACHE=1" };
-  if (sh(cwd, "git", ["status", "--porcelain"], env) !== "") return { off: "the tree has uncommitted changes" };
   const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
+  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && sh(cwd, "git", ["status", "--porcelain", "--untracked-files=no"], env) === "";
+  if (sh(cwd, "git", ["status", "--porcelain"], env) !== "") return { tree, unchanged, clean: false, off: "the tree has uncommitted changes" };
+  if (env.PARENTODO_GATE_NO_CACHE === "1") return { tree, unchanged, clean: true, off: "PARENTODO_GATE_NO_CACHE=1" };
   const dir = path.resolve(cwd, sh(cwd, "git", ["rev-parse", "--git-common-dir"], env), "parentodo-gate-rows");
   const tools = toolchain(cwd, env);
   const key = (cmd) => crypto.createHash("sha256").update(JSON.stringify([tree, cmd, tools.node, tools.xcode, tools.runtimes])).digest("hex");
-  const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && sh(cwd, "git", ["status", "--porcelain", "--untracked-files=no"], env) === "";
   return {
     tree,
     unchanged,
+    clean: true,
     hit(cmd) {
       try {
         const stamp = JSON.parse(fs.readFileSync(path.join(dir, key(cmd)), "utf8"));
@@ -99,7 +101,7 @@ async function stopGroup(pgid, graceMs) {
   const until = Date.now() + graceMs;
   while (groupAlive(pgid) && Date.now() < until) await sleep(100);
   if (groupAlive(pgid)) signalGroup(pgid, "SIGKILL");
-  while (groupAlive(pgid)) await sleep(50);
+  for (let i = 0; i < 200 && groupAlive(pgid); i++) await sleep(50);
 }
 
 const secs = (row) => (row.ended && row.started ? ((row.ended - row.started) / 1000).toFixed(1) + "s" : "-");
@@ -194,6 +196,10 @@ async function main(argv) {
   for (const reason of plan.reasons) console.log("run-merge-gate: full gate because " + reason);
   console.log("run-merge-gate: tier=" + plan.tier);
   const cache = gateCache(cwd);
+  if (!cache.clean) {
+    console.error("run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.");
+    return 2;
+  }
   if (cache.off) console.log("[gate] row cache off: " + cache.off);
   const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-" + (cache.tree || "").slice(0, 12) + "-"));
   console.log("[gate] logs: " + logDir);
@@ -214,7 +220,7 @@ async function main(argv) {
     console.error("run-merge-gate: row failed: " + (failed ? failed.cmd + " (log " + failed.log + ")" : "none") + ". Fix: make it pass, commit, and rerun; rows that passed on this tree are not run again, and no tier stamp was written.");
     return 1;
   }
-  if (!cache.off && !cache.unchanged()) {
+  if (!cache.unchanged()) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
