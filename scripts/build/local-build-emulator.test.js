@@ -51,6 +51,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     "",
   ].join("\n"));
   fs.copyFileSync(path.join(__dirname, "build-paths.sh"), path.join(buildDir, "build-paths.sh"));
+  fs.copyFileSync(path.join(__dirname, "replay-suites.txt"), path.join(buildDir, "replay-suites.txt"));
   fs.writeFileSync(path.join(toolsDir, "validate-siri-artifact.js"),
     'if (process.env.ARTIFACT_GATE_STUB_RC === "1") { console.error("artifact rejected"); process.exit(1); }\n');
   if (fs.existsSync(testPassesPath)) {
@@ -137,15 +138,18 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
-if [ "$mode" = test ]; then
+if [ "$mode" = test ] || [ "$mode" = test-without-building ]; then
   case "\${SKIP_XCRESULT_LABEL:-}" in
-    unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
+    unit) if [[ "$result_bundle" == *Parentodo-unit-pass.xcresult ]]; then exit 0; fi ;;
     integration) if [[ "$result_bundle" == *Parentodo-integration.xcresult ]]; then exit 0; fi ;;
   esac
   mkdir -p "$result_bundle"
   printf 'test-pass:%s\\n' "$result_bundle"
   printf 'Executed 1 test, with 0 failures (0 unexpected)\\n'
+  [ -z "$derived_data" ] || mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
+elif [ "$mode" = build-for-testing ]; then
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
+  : > "$derived_data/Build/Products/Parentodo_Parentodo_iphonesimulator26.1-arm64.xctestrun"
 else
   printf 'final-app-build\\n'
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app"
@@ -202,6 +206,12 @@ exit 0
     path.join(binDir, "xcrun"),
     `#!/bin/bash
 printf '%s\n' "$*" >> "$XCRUN_LOG"
+if [ "\${1:-} \${2:-}" = "xcresulttool merge" ]; then
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = --output-path ]; then mkdir -p "$2"; shift 2; else shift; fi
+  done
+  exit 0
+fi
 if [ "\${1:-}" = xctrace ]; then
   echo 'iPhone (3) (27.3) (00008140-001E6C6C1AEB001C)'
 fi
@@ -250,6 +260,7 @@ function runLocalBuild(fixture, options = {}) {
     PARENTODO_UI_TEST_WAIT_SECONDS: "10",
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
+    PARENTODO_REPLAY_SIMULATOR_IDS: "",
     ...options.environment,
   };
   if (options.callerPath === undefined) {
@@ -288,12 +299,12 @@ test("the UI pass runs on its own scheme at a non-zero emulator offset", (t) => 
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { EMU_PORT_OFFSET: "80" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
-  assert.match(calls[2], /-scheme ParentodoUITests/);
-  assert.doesNotMatch(calls[2], /-testPlan Parentodo/);
-  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
-  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
-  assert.match(calls[1], /-scheme Parentodo -testPlan Parentodo/);
+  assert.equal(calls.length, 6, calls.join("\n"));
+  assert.match(calls[4], /-scheme ParentodoUITests/);
+  assert.doesNotMatch(calls[4], /-testPlan Parentodo/);
+  assert.match(calls[4], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
+  assert.match(calls[0], /^build-for-testing .*-scheme Parentodo -testPlan Parentodo/);
+  assert.match(calls[0], /PARENTODO_EMULATOR_PORT_OFFSET=80/, "the test passes run products built for another offset");
 });
 
 function firestoreWipeAttempts(fixture) {
@@ -312,7 +323,7 @@ test("a Firestore wipe that the emulator cancels once is retried before the UI p
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(firestoreWipeAttempts(fixture), 2);
   assert.match(result.stdout, /Emulator wiped/);
-  assert.match(xcodebuildCalls(fixture)[2], /-scheme ParentodoUITests/);
+  assert.match(xcodebuildCalls(fixture)[4], /-scheme ParentodoUITests/);
 });
 
 test("a Firestore wipe that the emulator keeps cancelling stops the build before the UI pass", (t) => {
@@ -324,7 +335,8 @@ test("a Firestore wipe that the emulator keeps cancelling stops the build before
   assert.notEqual(result.status, 0);
   assert.equal(firestoreWipeAttempts(fixture), 3);
   assert.match(result.stdout, /Failed to wipe Firestore emulator/);
-  assert.equal(xcodebuildCalls(fixture).length, 2);
+  assert.ok(xcodebuildCalls(fixture).every((call) => !call.includes("-scheme ParentodoUITests")), "the UI pass ran after a failed wipe");
+  assert.equal(xcodebuildCalls(fixture).length, 4);
 });
 
 test("a Firestore wipe that fails with another status is not retried", (t) => {
@@ -336,7 +348,7 @@ test("a Firestore wipe that fails with another status is not retried", (t) => {
   assert.notEqual(result.status, 0);
   assert.equal(firestoreWipeAttempts(fixture), 1);
   assert.match(result.stdout, /Failed to wipe Firestore emulator/);
-  assert.equal(xcodebuildCalls(fixture).length, 2);
+  assert.equal(xcodebuildCalls(fixture).length, 4);
 });
 
 function runEmulatorLib(t, { mode = "reuse", runningOffset = 0, desiredOffset = 0, environment = {} } = {}) {
@@ -451,10 +463,10 @@ test("the UI pass keeps its own scheme and the default ports at offset zero", (t
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 4);
-  assert.match(calls[2], /-scheme ParentodoUITests/);
-  assert.match(calls[2], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
-  assert.match(calls[0], /-scheme Parentodo -testPlan Parentodo/);
+  assert.equal(calls.length, 6, calls.join("\n"));
+  assert.match(calls[4], /-scheme ParentodoUITests/);
+  assert.match(calls[4], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
+  assert.match(calls[0], /^build-for-testing .*-scheme Parentodo -testPlan Parentodo/);
 });
 
 for (const device of [false, true]) {
