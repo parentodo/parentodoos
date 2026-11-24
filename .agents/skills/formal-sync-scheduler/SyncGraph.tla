@@ -24,9 +24,11 @@
 \*   offline (no request left the device): "network"
 EXTENDS SyncScheduler
 
-\* The wire reply below is the code today's (FIX = {}). A fix step that adds a switch to FIX in the
-\* landed cfgs (QA, LC2, QC, Q09, LC5 change replies) extends ShiftWire and StatusWire in the same commit.
-ASSUME FIX = {}
+\* The wire reply below is the code today's (FIX = {"Q09"}). A fix step that adds a switch to FIX in the
+\* landed cfgs (QA, LC2, QC, LC5 change replies) extends ShiftWire and StatusWire in the same commit. Q09 changes
+\* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:81);
+\* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
+ASSUME FIX \subseteq {"Q09"}
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,
@@ -62,7 +64,8 @@ ShiftWire(i) ==
            []   ~scopeOk -> [out |-> "invalid", text |-> "400 invalid-argument incomplete_chain_scope"]
            []   \E c \in scope : srv[c].rev # o.exp[c] -> [out |-> "stale", text |-> "400 failed-precondition stale_updated_at"]
            []   \E c \in scope : srv[c].start + o.delta < today ->
-                  [out |-> "stale", text |-> "400 failed-precondition window_end_before_today"]
+                  [out |-> IF Fixed("Q09") THEN "past" ELSE "stale",
+                   text |-> "400 failed-precondition window_end_before_today"]
            []   OTHER -> LET rs == ByRank(scope) IN
                   [out |-> "ok", text |-> "200 ok " \o Words([k \in DOMAIN rs |-> RowText(rs[k])])]
   IN IF Assert(w.out = ShiftEval(i).out, <<"SyncGraph ShiftWire disagrees with ShiftEval", i, w.out>>) THEN w.text ELSE ""
