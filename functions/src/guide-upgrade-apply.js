@@ -24,10 +24,6 @@ const {
   normalizeDate,
 } = require("./adapter-core");
 
-// An Unsubscribe supersedes the upgrade it interrupts and rolls back its stage, so that
-// operation id is dead. The next upgrade with the same inputs takes the successor id: the
-// payload hash also names the superseded predecessor. The first id keeps today's hash, so an
-// operation staged before this rule still resumes under its own id.
 async function resolveGuideUpgradeOperation(readOperation, { familyId, guideId, toVersion, publicationHash, clientOperationId }) {
   let predecessorOperationId = null;
   for (;;) {
@@ -312,8 +308,6 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             totalEntries: entries.length,
           });
         }
-        // A target the plan dropped (the parent completed, archived or pinned it after staging)
-        // still carries this operation's stage; the finalize clears it (#101).
         const unplannedTodoSnapshots = new Map();
         for (const entry of page.filter((candidate) => candidate.kind === "todo" && !targetUpdatesById.has(candidate.id))) {
           unplannedTodoSnapshots.set(entry.id, await transaction.get(familyRoot.collection("todos").doc(entry.id)));
@@ -380,7 +374,6 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
         return nextCursor < entries.length ? { done: false, nextCursor } : undefined;
       }, now));
     } else {
-      // A superseded operation never runs again; the next call takes its successor id.
       results.push({ operationId: operation.operationId, state: chunk.state, retryable: chunk.state !== "superseded" });
     }
   }
