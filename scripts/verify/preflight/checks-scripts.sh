@@ -146,6 +146,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
   parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
+  parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
 )
 
 script_tests_digest_inputs() {
