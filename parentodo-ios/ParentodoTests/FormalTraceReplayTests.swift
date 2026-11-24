@@ -12,20 +12,12 @@ struct FormalTraceReplayTests {
     /// (FormalStateGraphReplayTests) owns each rule edge by edge. A Swift bug the replay finds without a decision gets
     /// its own case, named FINDING.
     enum Divergence: String, Decodable {
-        case doneTargetChain
-        case customTargetChain
         case pinnedChain
         case clientToday
         case futureOccurrence
 
         var summary: String {
             switch self {
-            case .doneTargetChain:
-                return "SR-045 chain shift with a done target: the model refuses (not_pending); "
-                    + "iOS moves the successors"
-            case .customTargetChain:
-                return "SR-067 chain shift with a Custom target: the model moves that one Todo as a "
-                    + "pinned solo move; iOS refuses (not in a Guide chain) and moves nothing"
             case .pinnedChain:
                 return "SR-065 (Q-05) a pinned chain request is refused (invalid_chain_intent); iOS applies it"
             case .clientToday:
