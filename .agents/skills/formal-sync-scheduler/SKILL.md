@@ -133,11 +133,11 @@ Measured on the 8-core 16 GB Mac (x86_64 simulator), 2026-11-23, one test proces
 
 | Tier | Shards | Edges | Steps | Suite s here | M4, assumed 2x |
 |---|---|---|---|---|---|
-| unit (every 256th) | 29 | 8,129 | 188,348 | 289 | about 2.4 min |
-| sample (every 64th, all ShiftOnly) | 168 | 54,002 | 1,061,776 | 1,416 | about 11.8 min |
+| unit (every 256th) | 29 | 8,129 | 188,348 | 301 | about 2.5 min |
+| sample (every 64th, all ShiftOnly) | 168 | 54,002 | 1,061,776 | 1,476 | about 12.3 min |
 | full | 6,564 | 1,819,577 | about 43.2M (exported witness paths) | about 44,000 (12.2 h) | about 6.1 h |
 
-The full row is extrapolated from the per-shard seconds of the sample run: ShiftOnly 9.7, ToggleOnly 6.1, ScopeChange 6.9, MissedShift 7.0, Reorder 7.4. Every shard of ShiftOnly ran (619 s), and every shard that ran in any tier differed only where a rule allows.
+One run per tier, so no spread is known. The full row is extrapolated from the per-shard seconds of the sample run: ShiftOnly 10.6, ToggleOnly 6.1, ScopeChange 6.8, MissedShift 7.0, Reorder 8.2. Every shard of ShiftOnly ran (679 s), and every shard that ran in any tier differed only where a rule allows.
 
 ## Model notes
 
