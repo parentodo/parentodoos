@@ -194,7 +194,7 @@ done
 if [ "$mode" = test ] || [ "$mode" = test-without-building ]; then
   [ -z "\${XCODEBUILD_ENV_LOG:-}" ] || printf '%s %s\\n' "\${result_bundle##*/}" "$(env | grep '^TEST_RUNNER_' | sort | tr '\\n' ' ')" >> "$XCODEBUILD_ENV_LOG"
   case "$result_bundle" in *"\${XCODEBUILD_FAIL_BUNDLE:-no such bundle}"*) echo "stub: this pass fails"; exit 65 ;; esac
-  case "$result_bundle" in *"\${XCODEBUILD_EDIT_BUNDLE:-no such bundle}"*) echo "// edited while the pass ran" >> "$XCODEBUILD_EDIT_FILE" ;; esac
+  case "$result_bundle" in *"\${XCODEBUILD_EDIT_BUNDLE:-no such bundle}"*) echo "// edited while the pass ran" >> "$XCODEBUILD_EDIT_FILE"; [ -z "\${XCODEBUILD_PRUNE_DIR:-}" ] || rm -rf "$XCODEBUILD_PRUNE_DIR" ;; esac
   printf 'Executed %s tests, with 0 failures\\n' "\${XCODEBUILD_STUB_EXECUTED:-3}"
   case "\${SKIP_XCRESULT_LABEL:-}" in
     unit) if [[ "$result_bundle" == *Parentodo-unit.xcresult ]]; then exit 0; fi ;;
@@ -206,6 +206,7 @@ if [ "$mode" = test ] || [ "$mode" = test-without-building ]; then
 elif [ "$mode" = build-for-testing ]; then
   [ "\${BUILD_FOR_TESTING_STUB_RC:-0}" = 0 ] || { echo "build-for-testing stub failed"; exit "$BUILD_FOR_TESTING_STUB_RC"; }
   printf 'build-for-testing\\n'
+  [ -z "\${BUILD_EDIT_FILE:-}" ] || echo "// edited while the build ran" >> "$BUILD_EDIT_FILE"
   mkdir -p "$derived_data/Build/Products/Debug-iphonesimulator/Parentodo.app/PlugIns/Injected.xctest"
   : > "$derived_data/Build/Products/Parentodo_Parentodo_iphonesimulator26.1-arm64.xctestrun"
 else
@@ -243,10 +244,21 @@ printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
     `#!/bin/bash
 printf '%s\n' "$*" >> "$XCRUN_LOG"
 if [ -n "\${FAKE_SIMCTL_JSON:-}" ] && [[ " $* " == *" --json "* ]]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi
+# SIM_EXTRA_UDIDS: more simulators of the same runtime and device type, each under its own name, as in the M4 pool.
+if [ "\${1:-} \${2:-} \${3:-} \${4:-}" = "simctl list devices --json" ]; then
+  printf '{"devices":{"%s":[{"udid":"00000000-0000-0000-0000-000000000001","name":"iPhone Duo","deviceTypeIdentifier":"%s"}' \\
+    "\${SIM_RUNTIME_STUB:-iOS 26.1}" "\${SIM_MODEL_STUB:-iPhone Duo}"
+  n=1
+  for extra in \${SIM_EXTRA_UDIDS:-}; do
+    n=$((n + 1))
+    printf ',{"udid":"%s","name":"iPhone Duo %s","deviceTypeIdentifier":"%s"}' "$extra" "$n" "\${SIM_EXTRA_MODEL:-\${SIM_MODEL_STUB:-iPhone Duo}}"
+  done
+  printf ']}}\\n'
+  exit 0
+fi
 if [ "\${1:-} \${2:-} \${3:-}" = "simctl list devices" ]; then
   printf '== Devices ==\\n-- %s --\\n    %s (00000000-0000-0000-0000-000000000001) (Booted)\\n' \\
     "\${SIM_RUNTIME_STUB:-iOS 26.1}" "\${SIM_MODEL_STUB:-iPhone Duo}"
-  for extra in \${SIM_EXTRA_UDIDS:-}; do printf '    %s (%s) (Shutdown)\\n' "\${SIM_EXTRA_MODEL:-iPhone Duo}" "$extra"; done
   exit 0
 fi
 if [ "\${1:-}" = xctrace ]; then
