@@ -40,7 +40,8 @@ if phases_need_emulators; then
 
   # One build-for-testing, then separate test-without-building passes:
   #   1. Unit pass        — ParentodoTests minus Integration/ and the replay suites — hermetic, coverage gate
-  #   2. Replay pass      — the suites in build/replay-suites.txt — beside the unit pass on a second simulator
+  #   2. Replay runs      — one per row of build/replay-suites.txt that has no recorded pass for its inputs — beside
+  #                         the unit pass on every other free simulator, and after the integration pass on this one
   #   3. Integration pass — ParentodoTests/Integration/ only — requires emulator, fresh process
   #   4. UI pass          — ParentodoUITests — its own scheme and build, needs Keychain/Firestore reset
   # Each pass is its own process → Firestore singleton + Firebase Auth Keychain
@@ -55,11 +56,10 @@ if phases_need_emulators; then
   fi
   TEST_OUTPUT_DIR="$(cd "$TEST_OUTPUT_DIR" && pwd -P)"
   XCRESULT_UNIT="$TEST_OUTPUT_DIR/Parentodo-unit.xcresult"
-  XCRESULT_REPLAY="$TEST_OUTPUT_DIR/Parentodo-replay.xcresult"
   XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
   XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
   COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
-  rm -rf "$XCRESULT_UNIT" "$XCRESULT_REPLAY" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -rf "$XCRESULT_UNIT" "$TEST_OUTPUT_DIR"/Parentodo-replay*.xcresult "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
   rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"
 
@@ -162,28 +162,27 @@ if phases_need_emulators; then
   # The render and felt suites in build/render-suites.txt are skipped while
   # their inputs match the last passing unit pass that ran them (render-skip.sh).
   # The felt-scroll suite is off unless PARENTODO_FELT_SCROLL=1 (owner decision 2026-11-22).
-  # The suites in build/replay-suites.txt leave this pass for the replay pass (lib/replay-pass.sh).
+  # The suites in build/replay-suites.txt leave this pass for runs of their own (lib/replay-pass.sh).
+  # PARENTODO_REPLAY_ONLY=1 (verify/nightly-replays.sh) leaves the unit pass out; the coverage gate then has no unit
+  # bundle and fails, so a merge gate cannot pass with it.
   UNIT_BUNDLES=()
   if phase_selected unit; then
     render_skip_prepare "$REPO_DIR" "$SIMULATOR_ID" "$RENDER_NO_SKIP"
-    replay_load_suites
-    if [ "${#REPLAY_ONLY_FLAGS[@]}" -gt 0 ]; then
-      replay_lease_simulator
-      if [ -n "$REPLAY_SIMULATOR" ]; then
-        bg_start "replay pass" "$(pass_log replay-progress)" run_test_pass "replay" "$REPLAY_SIMULATOR" "$XCRESULT_REPLAY" YES \
-          "${REPLAY_ONLY_FLAGS[@]}" "-parallel-testing-enabled" "NO"
+    replay_prepare
+    if [ "${PARENTODO_REPLAY_ONLY:-0}" = 1 ]; then
+      log "Unit tests NOT run: PARENTODO_REPLAY_ONLY=1; this run proves the replay suites only"
+    else
+      if ! run_test_pass "unit" "$SIMULATOR_ID" "$XCRESULT_UNIT" YES \
+            "${SKIP_INTEGRATION_FLAGS[@]}" \
+            ${RENDER_SKIP_FLAGS[@]+"${RENDER_SKIP_FLAGS[@]}"} \
+            ${REPLAY_SKIP_FLAGS[@]+"${REPLAY_SKIP_FLAGS[@]}"} \
+            "-skip-testing:ParentodoUITests" \
+            "-parallel-testing-enabled" "NO"; then
+        exit 1
       fi
+      render_skip_record_pass "$REPO_DIR" "$SIMULATOR_ID"
+      UNIT_BUNDLES+=("$XCRESULT_UNIT")
     fi
-    if ! run_test_pass "unit" "$SIMULATOR_ID" "$XCRESULT_UNIT" YES \
-          "${SKIP_INTEGRATION_FLAGS[@]}" \
-          ${RENDER_SKIP_FLAGS[@]+"${RENDER_SKIP_FLAGS[@]}"} \
-          ${REPLAY_SKIP_FLAGS[@]+"${REPLAY_SKIP_FLAGS[@]}"} \
-          "-skip-testing:ParentodoUITests" \
-          "-parallel-testing-enabled" "NO"; then
-      exit 1
-    fi
-    render_skip_record_pass "$REPO_DIR" "$SIMULATOR_ID"
-    UNIT_BUNDLES+=("$XCRESULT_UNIT")
   fi
   bg_check
 
@@ -205,15 +204,9 @@ if phases_need_emulators; then
     exit 1
   fi
 
-  if phase_selected unit && [ "${#REPLAY_ONLY_FLAGS[@]}" -gt 0 ]; then
-    if [ -n "$REPLAY_SIMULATOR" ]; then
-      bg_wait "replay pass"
-      replay_release_simulator
-    elif ! run_test_pass "replay" "$SIMULATOR_ID" "$XCRESULT_REPLAY" YES \
-          "${REPLAY_ONLY_FLAGS[@]}" "-parallel-testing-enabled" "NO"; then
-      exit 1
-    fi
-    UNIT_BUNDLES+=("$XCRESULT_REPLAY")
+  if phase_selected unit; then
+    replay_finish
+    UNIT_BUNDLES+=(${REPLAY_BUNDLES[@]+"${REPLAY_BUNDLES[@]}"})
   fi
   bg_check
 
