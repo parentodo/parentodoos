@@ -137,7 +137,8 @@ async function main([name, dotFile, outDir]) {
       const cur = nodes.get(e.to);
       const denied = step.model === "Relaunch" ? "r"
         : (step.model === "PermReturn" || step.model === "PostPerm") ? (nodes.get(s).perm === "denied" ? "t" : "f") : "k";
-      const link = step.model === "PermReturn" && cur.pass[step.action.pass - 1].pc === "queued" ? 1 : 0;
+      const link = (step.model === "PermReturn" || step.model === "PostPerm")
+        && ["queued", "dropQueued", "postDropQueued"].includes(cur.pass[step.action.pass - 1].pc) ? 1 : 0;
       list.push({ src: s, action: step.action, results, ambiguous: results.length > 1, sameKind: problem, denied, link });
       for (const r of results) if (!seen.has(r)) { seen.add(r); queue.push(r); }
     }
