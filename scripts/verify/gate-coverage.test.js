@@ -55,7 +55,7 @@ const CHECKS = [
   { name: "formal-scheduler check.sh", phases: [EMULATOR_PHASES], file: LOCAL_BUILD, line: /if ! "\$FORMAL_CHECK_SCRIPT"/, after: /FORMAL_CHECK_SCRIPT="\$REPO_DIR\/\.agents\/skills\/formal-scheduler\/check\.sh"/, executable: ".agents/skills/formal-scheduler/check.sh" },
   { name: "unit pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "unit"/ },
   // Required once the unit pass hands the suites in scripts/build/replay-suites.txt to runs of their own: one
-  // run_test_pass per row, started by replay_prepare (leased simulators) and replay_finish (the run's own simulator,
+  // run_test_pass per row, started by replay_start (leased simulators) and replay_finish (the run's own simulator,
   // and the wait for the others). A row with a recorded pass is not run, so the check that its inputs are complete
   // must run first.
   { name: "replay input check", phases: ["unit"], file: LOCAL_BUILD, line: /replay-inputs\.js" check "\$REPO_DIR"/, when: replayTable },
