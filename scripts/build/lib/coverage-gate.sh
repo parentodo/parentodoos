@@ -1,30 +1,25 @@
-# Sourced by test-passes.sh after the test passes. merge_unit_bundles joins the unit and replay result bundles into
-# XCRESULT_UNIT; coverage_gate checks merged unit + integration coverage and writes coverage-summary.json.
+# Sourced by test-passes.sh after the test passes. coverage_gate checks unit-side (unit and replay passes) plus
+# integration coverage and writes coverage-summary.json.
 
-# merge_unit_bundles <bundle>...: one bundle is moved into place, more are merged with xcresulttool, which unions the
-# line coverage. A per-file MAX across bundles would under-count a file whose lines the unit and replay suites split.
-merge_unit_bundles() {
-  rm -rf "$XCRESULT_UNIT"
-  if [ "$#" -eq 1 ]; then
-    mv "$1" "$XCRESULT_UNIT"
-    return 0
-  fi
-  log "Merging $# unit-side result bundles into $XCRESULT_UNIT..."
-  if ! xcrun xcresulttool merge --output-path "$XCRESULT_UNIT" "$@" >> "$BUILD_LOG" 2>&1; then
-    log "ERROR: xcresulttool merge failed for $*; last $FAIL_TAIL lines of $BUILD_LOG:" >&2
-    tail -"$FAIL_TAIL" "$BUILD_LOG" >&2
-    exit 1
-  fi
-}
-
+# Args: the unit-side result bundles (XCRESULT_UNIT first, then the replay bundle when that pass ran).
 coverage_gate() {
   if ! phase_selected unit || ! phase_selected integration; then
     log "Coverage gate skipped: --phase did not select both unit and integration"
   elif [ -d "$XCRESULT_UNIT" ] && [ -d "$XCRESULT_INTEGRATION" ]; then
+    local bundle
+    for bundle in "$@"; do
+      if [ ! -d "$bundle" ]; then
+        log "ERROR: unit-side result bundle missing for coverage: $bundle"
+        exit 1
+      fi
+    done
     log "Checking code coverage (minimum: ${MIN_COVERAGE}%)..."
 
-    # XCRESULT_UNIT is the unit and replay passes merged by merge_unit_bundles, so it holds the line-level union of
-    # the tests the single unit pass used to run.
+    # The unit and replay passes split one old unit pass. Their bundles are joined per function: for each function,
+    # the highest coveredLines either pass saw. Each suite drives whole functions, so this matches the single pass
+    # (measured on a real split: 4530 of 4530 functions equal). It can only under-count, never over-count.
+    # xcresulttool merge and xccov merge were measured and rejected: they changed executable line counts and
+    # dropped covered lines (ParentodoApp.swift 119 in both inputs, 47 merged).
     # Aggregate coverage across unit + integration xcresults. Different passes
     # exercise different file subsets (unit → ViewModels/Models, integration →
     # Repositories via Firestore emulator), so unit-only measurement
@@ -41,8 +36,17 @@ coverage_gate() {
     if ! COVERAGE=$(python3 -c "
 import sys, json, math, subprocess
 VIEW_DIRS = ('/Views/', '/FeltDollViews.swift', '/SharedComponents.swift', 'ParentodoApp.swift', 'ObjCExceptionCatcher.m', 'AppleSignInCoordinator.swift')
-file_coverage = {}
-for xcresult in sys.argv[1:]:
+def numbers(entry, xcresult, path):
+    try:
+        covered = float(entry.get('coveredLines', 0))
+        total = float(entry.get('executableLines', 0))
+    except (TypeError, ValueError):
+        raise RuntimeError(f'Non-numeric coverage values in {xcresult}: {path}')
+    if not math.isfinite(covered) or not math.isfinite(total) or covered < 0 or total < 0 or covered > total:
+        raise RuntimeError(f'Invalid coverage values in {xcresult}: {path}')
+    return covered, total
+
+def app_files(xcresult):
     out = subprocess.check_output(
         ['xcrun', 'xccov', 'view', '--report', '--json', xcresult],
         text=True
@@ -55,26 +59,55 @@ for xcresult in sys.argv[1:]:
             continue
         for f in t.get('files', []):
             path = f.get('path', '') or f.get('name', '')
-            if any(v in path for v in VIEW_DIRS):
-                continue
-            covered = f.get('coveredLines', 0)
-            total = f.get('executableLines', 0)
-            try:
-                covered = float(covered)
-                total = float(total)
-            except (TypeError, ValueError):
-                raise RuntimeError(f'Non-numeric coverage values in {xcresult}: {path}')
-            if not math.isfinite(covered) or not math.isfinite(total) or covered < 0 or total < 0 or covered > total:
-                raise RuntimeError(f'Invalid coverage values in {xcresult}: {path}')
-            prev = file_coverage.get(path, (0, 0))
-            file_coverage[path] = (max(prev[0], covered), max(prev[1], total))
+            if not any(v in path for v in VIEW_DIRS):
+                yield path, f
+
+def function_coverage(f, xcresult, path):
+    # {(name, line): (covered, total)} when the functions add up to the file, else None (use the file numbers).
+    functions = {}
+    for g in f.get('functions') or []:
+        key = (g.get('name'), g.get('lineNumber'))
+        if key in functions:
+            return None
+        functions[key] = numbers(g, xcresult, path)
+    covered, total = numbers(f, xcresult, path)
+    if not functions or sum(c for c, _ in functions.values()) != covered or sum(t for _, t in functions.values()) != total:
+        return None
+    return functions
+
+def unit_side(bundles):
+    # Per-function MAX across the unit-side bundles, summed per file; per-file MAX when functions are missing or disagree.
+    per_file = {}
+    for xcresult in bundles:
+        for path, f in app_files(xcresult):
+            per_file.setdefault(path, []).append((numbers(f, xcresult, path), function_coverage(f, xcresult, path)))
+    result = {}
+    for path, seen in per_file.items():
+        file_max = (max(c for (c, _), _ in seen), max(t for (_, t), _ in seen))
+        function_maps = [fns for _, fns in seen]
+        if all(fns is not None for fns in function_maps) and len({frozenset((k, v[1]) for k, v in fns.items()) for fns in function_maps}) == 1:
+            joined = {}
+            for fns in function_maps:
+                for key, (c, _) in fns.items():
+                    joined[key] = max(joined.get(key, 0), c)
+            result[path] = (max(file_max[0], sum(joined.values())), file_max[1])
+        else:
+            result[path] = file_max
+    return result
+
+integration, unit_bundles = sys.argv[1], sys.argv[2:]
+file_coverage = unit_side(unit_bundles)
+for path, f in app_files(integration):
+    covered, total = numbers(f, integration, path)
+    prev = file_coverage.get(path, (0, 0))
+    file_coverage[path] = (max(prev[0], covered), max(prev[1], total))
 total_covered = sum(c for c, _ in file_coverage.values())
 total_total = sum(t for _, t in file_coverage.values())
 if total_total > 0:
     print(f'{total_covered / total_total * 100:.1f}')
 else:
     print('0.0')
-" "$XCRESULT_UNIT" "$XCRESULT_INTEGRATION"); then
+" "$XCRESULT_INTEGRATION" "$@"); then
       log "ERROR: could not calculate finite coverage from unit and integration xcresults"
       exit 1
     fi
