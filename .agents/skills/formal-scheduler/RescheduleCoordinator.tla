@@ -5,8 +5,8 @@
 \* the denied-path tail await). Activation is split into loading and ready (H1), PRIO switches the replay-graph
 \* executor order (D2), the unseen ghost carries NoLostChange (D3), S7 always links its drop (D5), and the
 \* process relaunch with a persisted OS queue, the day change and the background refresh (H2) are modelled.
-\* FIX and REFRESH select the code's fixes: S6 (ctxInTail) and S7 (dropInTail) have landed, S8 (REFRESH = "gated") is
-\* the lane's next step; FIX = {} is the code before S6. SKILL.md has the map.
+\* FIX and REFRESH select the code's fixes: S6 (ctxInTail), S7 (dropInTail) and S8 (REFRESH = "gated") have landed;
+\* FIX = {} and REFRESH = "none" are the code before them. SKILL.md has the map.
 EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS NTodos,         \* number of Todos (1..3)
@@ -190,9 +190,10 @@ Start(kind) ==
     /\ StartPass(kind)
     /\ UNCHANGED <<refreshSinceDay, refreshArmed>>
 
-\* S8 (lane): BackgroundTaskRegistrar registered in ParentodoApp.init; the handler submits the next request
-\* first (BackgroundTaskRegistrar.swift:69), waits for the session to be ready (bounded), runs one pass and
-\* completes the BG task only after the pass ends. Not ready by the deadline: no pass, no launch wipe.
+\* S8 (landed): BackgroundTaskRegistrar.start in ParentodoApp.init registers the handler and submits a request;
+\* the handler submits the next request first (BackgroundTaskRegistrar.handleRefresh), waits for the session to be
+\* ready (bounded, RescheduleCoordinator.rescheduleWhenReady), runs one pass and completes the BG task only after the
+\* pass ends. Not ready by the deadline: no pass, no launch wipe. The model's RefreshFire takes the ready check at once.
 RefreshFire ==
     /\ Ext
     /\ refreshArmed
