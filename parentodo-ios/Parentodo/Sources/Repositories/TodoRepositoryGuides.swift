@@ -191,7 +191,7 @@ enum GuideCreationError: Error {
 }
 
 extension TodoRepository {
-    func guideCreatePayload(
+    nonisolated static func guideCreatePayload(
         guide: Guide,
         memberId: String,
         anchorDate: Date
@@ -222,7 +222,7 @@ extension TodoRepository {
         )
     }
 
-    private func guideTodoCreate(
+    nonisolated private static func guideTodoCreate(
         item: GuideItem,
         context: GuideTodoCreationContext
     ) throws -> TodoGuideTodoCreate {

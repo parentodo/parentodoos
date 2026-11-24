@@ -19,7 +19,9 @@ extension FamilyDataStore {
         )
         // SR-029 (Q-11): items whose window already ended are not created. A Guide with
         // nothing left adds nothing and leaves a notice (S-6); onboarding passes such Guides,
-        // and the assignment screen disables Save for them.
+        // and the assignment screen disables Save for them. This runs before the GR-05 anchor and
+        // GR-10 range checks, which only the drain makes, so an all-ended add with another anchor
+        // shows S-6 here, while the same add queued earlier and sent late is refused.
         let unendedGuide = GuideCreationItems.unended(guide, anchorDate: anchorDate, today: clock().isoDateString)
         guard !unendedGuide.items.isEmpty else {
             guideEndedNotices.record(
