@@ -19,25 +19,19 @@ OUT="${1:-${REPO_ROOT}/parentodo-ios/ParentodoTests/Fixtures/FormalStateGraph}"
 SPEC="${SCRIPT_DIR}/StateGraph.tla"
 CFG="${SCRIPT_DIR}/StateGraph.cfg"
 CORE_CFG="${SCRIPT_DIR}/FuzzyDateScheduler.cfg"
-PINNED_JAR_SHA256="$(sed -n 's/^PINNED_JAR_SHA256=\([0-9a-f]*\).*/\1/p' "${SCRIPT_DIR}/export-traces.sh")"
 
-if [[ -z "${TLA2TOOLS:-}" ]]; then
-  for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
-    if [[ -f "$candidate" ]]; then TLA2TOOLS="$candidate"; break; fi
-  done
-fi
-if [[ -z "${JAVA:-}" ]]; then
-  for candidate in "$(command -v java || true)" /opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home/bin/java; do
-    if [[ -n "$candidate" && -x "$candidate" ]] && "$candidate" -version >/dev/null 2>&1; then JAVA="$candidate"; break; fi
-  done
-fi
-JAVA="${JAVA:-}"
+# The pinned jar and the Java and jar lookup: scripts/verify/lib/tla-toolchain.sh (TLA_TOOLCHAIN when run from a copy).
+TLA_TOOLCHAIN="${TLA_TOOLCHAIN:-${SCRIPT_DIR}/../../../scripts/verify/lib/tla-toolchain.sh}"
+[[ -f "$TLA_TOOLCHAIN" ]] || { echo "ERROR: the TLA+ toolchain file is missing at $TLA_TOOLCHAIN (set TLA_TOOLCHAIN)" >&2; exit 2; }
+# shellcheck source=../../../scripts/verify/lib/tla-toolchain.sh
+source "$TLA_TOOLCHAIN"
+find_jar
+find_java
 NODE="${NODE:-$(command -v node || true)}"
 [[ -n "${TLA2TOOLS:-}" && -f "$TLA2TOOLS" ]] || { echo "ERROR: tla2tools.jar not found (set TLA2TOOLS)" >&2; exit 2; }
 { [[ -n "$JAVA" && -x "$JAVA" ]] && "$JAVA" -version >/dev/null 2>&1; } || { echo "ERROR: no working java (set JAVA)" >&2; exit 2; }
 [[ -n "$NODE" && -x "$NODE" ]] || { echo "ERROR: node not found (set NODE)" >&2; exit 2; }
-[[ -n "$PINNED_JAR_SHA256" ]] || { echo "ERROR: no PINNED_JAR_SHA256 in export-traces.sh" >&2; exit 2; }
-jar_sha="$(shasum -a 256 "$TLA2TOOLS" | cut -d' ' -f1)"
+jar_sha="$(jar_sha256)"
 if [[ "$jar_sha" != "$PINNED_JAR_SHA256" ]]; then
   echo "ERROR: $TLA2TOOLS is not the pinned tla2tools.jar 2.19 (sha256 $PINNED_JAR_SHA256)" >&2
   exit 2
