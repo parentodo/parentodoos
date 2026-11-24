@@ -439,19 +439,31 @@ ArchiveMember ==
 \* restoreMember(restoreTodos: true): the cascade's Todos go back first, then
 \* archived_at clears; the trigger's gate ignores it today. AR-08: an op runs
 \* without the civil gate when the member has a civil date.
+\* Q-07 (restore-window.js, the code today, so no fix flag): a Todo that goes
+\* back to pending is recomputed from the current anchor with its user offset;
+\* a pinned Todo or an unknown anchor keeps the stored window. No today check:
+\* a recomputed window that has ended is written as is (overdue, SR-015).
 RestoreMember ==
-    LET nTodo == [t \in Todos |-> IF todo[t].status = "archived" /\ todo[t].byCascade
-                                  THEN [todo[t] EXCEPT !.status = todo[t].prev, !.prev = "none", !.byCascade = FALSE,
-                                                       !.due = IF todo[t].prev = "pending" /\ @ # "create"
-                                                               THEN "reactivate" ELSE @]
-                                  ELSE todo[t]]
+    LET back(t) == todo[t].status = "archived" /\ todo[t].byCascade
+        restored == [t \in Todos |-> IF back(t)
+                                     THEN [todo[t] EXCEPT !.status = todo[t].prev, !.prev = "none", !.byCascade = FALSE,
+                                                          !.due = IF todo[t].prev = "pending" /\ @ # "create"
+                                                                  THEN "reactivate" ELSE @]
+                                     ELSE todo[t]]
+        reads(t) == back(t) /\ restored[t].status = "pending" /\ restored[t].intent.kind # "pinned"
+        hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
+        nTodo == [t \in Todos |-> IF hit(t)
+                                  THEN [restored[t] EXCEPT !.window = Recomputed(restored, member, subAnchor, t)]
+                                  ELSE restored[t]]
         after == [member EXCEPT !.archived = FALSE]
         runs == RecalcOnRestore /\ member.civil # "none"
         nOps == IF runs THEN ops \cup {NewOp(ops, "gen1", after, nTodo)} ELSE ops
     IN  /\ MemberWriteAllowed
         /\ member.archived
         /\ runs => Cardinality(ops) < 2
-        /\ Commit(Step("RestoreMember", "t1", Off0, "none"), nTodo, after, subAnchor, nOps, onGrid, 1, 0)
+        /\ Commit([Step("RestoreMember", "t1", Off0, "none") EXCEPT
+                      !.anchorUsed = [t \in Todos |-> IF reads(t) THEN Anchor(t, member, subAnchor) ELSE Unread]],
+                  nTodo, after, subAnchor, nOps, [t \in Todos |-> onGrid[t] \/ hit(t)], 1, 0)
 
 \* A device whose cached member civil date is c adds the Guide that holds t2
 \* (TodoRepositoryGuides guideCreatePayload). The cache is the action's
@@ -765,6 +777,8 @@ OnGridWritesEarnedStep ==
                \/ last'.action = "BackfillCivil" /\ todo[t].status # "absent" /\ todo[t].intent.kind # "pinned"
                   /\ ContractAnchor(t, member', subAnchor') # NoDay /\ OnTable(todo, member', subAnchor', t)
                \/ last'.action = "SubscribeStale" /\ t = "t2"
+               \/ last'.action = "RestoreMember" /\ todo[t].status = "archived"
+                  /\ Anchored(todo', member, subAnchor, t) /\ OnTable(todo', member, subAnchor, t)
         /\ onGrid[t] /\ ~onGrid'[t] =>
                IsShift(last') /\ last'.ok /\ t \in InvScope(last') /\ RelativePath(t, last'.mode)
                /\ ~ContractReplays(t)
@@ -777,6 +791,20 @@ DoneRestoreKeepsWindowStep ==
             todo[t].status = "archived" /\ todo'[t].status = "done" =>
                 todo'[t].window = todo[t].window /\ todo'[t].due = todo[t].due
 DoneRestoreKeepsWindow == [][DoneRestoreKeepsWindowStep]_vars
+
+\* --- A13 PendingRestoreRecomputes (Q-07): a member restore that brings a Todo
+\* back to pending keeps its intent and writes the Table row of the current
+\* contract anchor and its user offset, even when that row has ended (SR-015);
+\* a pinned Todo or an unknown anchor keeps the stored window.
+PendingRestoreRecomputesStep ==
+    last'.action = "RestoreMember" =>
+        \A t \in Todos :
+            todo[t].status = "archived" /\ todo'[t].status = "pending" =>
+                /\ todo'[t].intent = todo[t].intent
+                /\ IF Anchored(todo', member, subAnchor, t)
+                   THEN OnTable(todo', member, subAnchor, t)
+                   ELSE todo'[t].window = todo[t].window
+PendingRestoreRecomputes == [][PendingRestoreRecomputesStep]_vars
 
 \* --- A12 EventuallyConsistent (liveness.cfg): under weak fairness of the
 \* server steps and bounded user writes, the family settles with every anchored
