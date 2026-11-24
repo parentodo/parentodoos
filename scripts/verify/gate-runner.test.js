@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { runRows, gateCache, groupsOf } = require("./gate-runner");
+const { runRows, gateCache } = require("./gate-runner");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -67,24 +67,18 @@ test("a job limit of 1 runs one row at a time", async (t) => {
   assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "start\nend\n".repeat(3));
 });
 
-test("the script-test row never runs beside local-build, and the other rows do", () => {
-  const nodeTest = "node --test 'scripts/**/*.test.js'";
-  const localBuild = "~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app";
-  assert.equal(groupsOf(nodeTest).length, 1);
-  assert.deepEqual(groupsOf(nodeTest), groupsOf(localBuild));
-  for (const other of ["scripts/verify/verify-arch.sh", "node scripts/verify/check-formal-model.js --gate", "cd functions && npm test", "scripts/verify/run-functions-emulator-suite.sh --port-offset 450"]) {
-    assert.deepEqual(groupsOf(other), [], other);
-  }
-});
-
-test("rows in one exclusive group take turns", async (t) => {
+// The script tests once had to wait for local-build: two runs at once shared local-build-emulator.test.js's fixed
+// /tmp/parentodo-emulators-repo, which is per run since 55171c03. Waiting cost the gate 94 s.
+test("the script-test row runs beside local-build", async (t) => {
   const dir = tmp(t);
-  const rows = [": node --test 'scripts/**/*.test.js'; echo a >> " + dir + "/seq; sleep 0.3; echo a >> " + dir + "/seq", "true scripts/local-build.sh; echo b >> " + dir + "/seq; sleep 0.3; echo b >> " + dir + "/seq"];
+  const waitShort = (f) => "for i in $(seq 1 400); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
+  const rows = [
+    ": node --test 'scripts/**/*.test.js'; touch " + dir + "/a; " + waitShort(dir + "/b"),
+    "true ~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app; touch " + dir + "/b; " + waitShort(dir + "/a"),
+  ];
   const out = quiet();
   const result = await runRows({ rows, cwd: dir, logDir: dir, ...out });
-  assert.equal(result.ok, true, out.lines.join("\n"));
-  assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "a\na\nb\nb\n");
-  assert.ok(out.lines.some((l) => /waiting .*local-build\.sh.*: not beside : node --test/.test(l)), out.lines.join("\n"));
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
 });
 
 test("the first failing row stops the others, kills their process groups, and starts no queued row", async (t) => {
