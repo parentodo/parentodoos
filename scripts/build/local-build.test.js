@@ -273,6 +273,17 @@ exit 0
   };
 }
 
+// Processes of this fixture that still run: every one has the fixture's root in its command line, as a shell running
+// one of its scripts or one of its stubs.
+function leftovers(fixture) {
+  const ps = execFileSync("ps", ["-axo", "pid=,ppid=,pgid=,stat=,command="], { encoding: "utf8" });
+  return ps.split("\n").filter((line) => line.includes(fixture.root)).join("\n");
+}
+
+// After local-build.sh exits, a process it left behind can hold its stdout or stderr open, so 'close' never comes and
+// the case would hang until node:test's timeout. Fail instead, with what is left.
+const CLOSE_AFTER_EXIT_MS = 10000;
+
 function runLocalBuild(fixture, options = {}) {
   const environment = {
     ...process.env,
@@ -315,6 +326,11 @@ function runLocalBuild(fixture, options = {}) {
   child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
   return new Promise((resolve, reject) => {
     child.on("error", reject);
+    child.on("exit", () => {
+      const timer = setTimeout(() => reject(new Error(
+        `local-build.sh exited, but its output was still open ${CLOSE_AFTER_EXIT_MS / 1000}s later. Its processes still running:\n${leftovers(fixture)}`)), CLOSE_AFTER_EXIT_MS);
+      child.on("close", () => clearTimeout(timer));
+    });
     child.on("close", (status, signal) => resolve({ status, signal, stdout, stderr }));
   });
 }
@@ -1598,26 +1614,36 @@ test("a failed run releases the second simulator only after the replay xcodebuil
   assert.doesNotMatch(result.stdout, /killing/, "the wait ran to its bound although the replay pass had ended");
 });
 
-test("a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", async (t) => {
-  const fixture = makeFixture(t);
-  const stub = stubSlowReplayStop(t, fixture);
-  let child;
-  t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} });
-  const run = runLocalBuild(fixture, {
-    args: ["--skip-preflight", "--phase", "unit,integration"],
-    environment: stub.environment,
-    detached: true,
-    onSpawn: (spawned) => { child = spawned; },
+// The unit pass is in the foreground. A group TERM can miss its pipeline's first shell, forked as the signal went out
+// (about 1 run in 30 under load), and that shell then starts the unit xcodebuild; stages started with & ignore an
+// INT; a TERM of local-build.sh alone reaches none of them. Every exit path must stop the pass before the release.
+for (const [name, signal, target] of [
+  ["a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => -pid],
+  ["an INT of the whole build's process group stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGINT", (pid) => -pid],
+  ["a TERM of local-build.sh alone stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => pid],
+]) {
+  test(name, async (t) => {
+    const fixture = makeFixture(t);
+    const stub = stubSlowReplayStop(t, fixture);
+    let child;
+    t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} });
+    const run = runLocalBuild(fixture, {
+      args: ["--skip-preflight", "--phase", "unit,integration"],
+      environment: stub.environment,
+      detached: true,
+      onSpawn: (spawned) => { child = spawned; },
+    });
+    const started = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== "";
+    for (let i = 0; i < 600 && !started(); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(started(), "the replay pass never started");
+    process.kill(target(child.pid), signal);
+    const result = await run;
+    stub.recordPid();
+    assert.notEqual(result.status, 0, result.stdout + result.stderr);
+    assertReleasedAfterExit(stub.argvLog);
+    assert.equal(leftovers(fixture), "", "local-build.sh exited and left these processes running");
   });
-  const started = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== "";
-  for (let i = 0; i < 600 && !started(); i++) await new Promise((r) => setTimeout(r, 50));
-  assert.ok(started(), "the replay pass never started");
-  process.kill(-child.pid, "SIGTERM");
-  const result = await run;
-  stub.recordPid();
-  assert.notEqual(result.status, 0, result.stdout + result.stderr);
-  assertReleasedAfterExit(stub.argvLog);
-});
+}
 
 test("a replay xcodebuild that ignores TERM is killed after PARENTODO_BG_STOP_SECONDS, before the release", async (t) => {
   const fixture = makeFixture(t);
