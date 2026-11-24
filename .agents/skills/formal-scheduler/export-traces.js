@@ -10,6 +10,8 @@
 //   ambiguous: two internal steps are enabled at once, so Swift may take either order (probe P-a);
 //   silent: a denied check leaves its pass waiting on the chain while the coordinator already records a refusal,
 //           so nothing observable shows that the pass ran.
+// A trace that starts in a background launch (bg) carries "background": true, and the driver first schedules the
+// previous process's queue. RefreshFire outside a ready session changes no variable; it is exported as "refresh".
 // The rest are deduplicated and written as tlc-<first 16 hex of sha256>.json, sorted keys, so a rerun writes the same
 // bytes. Prints the counts; exits 1 when fewer than MIN_TRACES remain.
 const fs = require("node:fs");
@@ -90,9 +92,19 @@ function classify(prev, cur) {
   if (cur.resets === prev.resets + 1) found.push({ model: "Reset", action: { kind: "reset" } });
   if (cur.flips === prev.flips + 1) found.push({ model: "FlipPerm", action: { kind: "flipPermission", denied: cur.perm === "denied" } });
   if (cur.changes === prev.changes + 1) found.push({ model: "Change", action: { kind: "change", world: worldOf(cur) } });
-  if (cur.started === prev.started + 1) found.push({ model: "Start", action: { kind: "start", foreground: cur.pass[cur.started - 1].kind === "foreground" } });
+  if (cur.started === prev.started + 1) {
+    const kind = cur.pass[cur.started - 1].kind;
+    found.push(kind === "refresh"
+      ? { model: "RefreshFire", action: { kind: "refresh" } }
+      : { model: "Start", action: { kind: "start", foreground: kind === "foreground" } });
+  }
   if (cur.day === prev.day + 1) found.push({ model: "Midnight", action: { kind: "midnight" } });
   if (cur.relaunches === prev.relaunches + 1) found.push({ model: "Relaunch", action: { kind: "relaunch" } });
+  if (prev.bg && !cur.bg && found.length === 0) found.push({ model: "EnterForeground", action: { kind: "enterForeground" } });
+  // Only RefreshFire outside a ready session changes no variable (a stutter, or a self-loop in the graph).
+  if (found.length === 0 && same(prev, cur)) {
+    return { model: "RefreshFire", action: { kind: "refresh" } };
+  }
   for (const name of ["bg", "refreshArmed"]) {
     if (!same(prev[name], cur[name]) && found.length === 0) throw new Error("unsupported step: " + name + " changed");
   }
@@ -167,7 +179,8 @@ function convert(states) {
     }
     steps.push({ action: step.action, model: [step.model], ...projection(cur, deniedSeen, links) });
   }
-  return { trace: { version: 1, world: worldOf(states[0]), steps } };
+  const background = states[0].bg ? { background: true } : {};
+  return { trace: { version: 1, world: worldOf(states[0]), ...background, steps } };
 }
 
 // JSON with sorted object keys, so the bytes depend only on the content.
