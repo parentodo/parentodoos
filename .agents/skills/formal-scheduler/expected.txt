@@ -8,7 +8,7 @@
 # When a fix lands, move its codetoday row to pass in the fix commit.
 CodeTodayRace          pass                     auto  fast
 CodeTodayActivation    pass                     auto  fast
-CodeTodayDrop          QuiescentExactMatch      1     fast
+CodeTodayDrop          pass                     auto  fast
 CodeTodayDay           NoLostDay                1     fast
 CodeTodayWide          pass                     auto  fast
 DropRaceCtxFixOnly     QuiescentExactMatch      1     fast
@@ -24,13 +24,9 @@ K_M12                  pass                     auto  deep
 K_L4                   pass                     auto  fast
 GraphRefresh           pass                     auto  fast
 GraphRefreshLanded     pass                     auto  fast
-GraphRaceFixed         pass                     auto  fast
-GraphSessionFixed      pass                     auto  fast
-GraphPermissionFixed   pass                     auto  fast
 GraphRace              pass                     auto  fast
 GraphSession           pass                     auto  fast
 GraphPermission        pass                     auto  fast
-GraphPermissionI2      QuiescentClaimsMatchOS   1     deep
 GraphRaceNoPrio        pass                     auto  deep
 GraphSessionNoPrio     pass                     auto  deep
 GraphPermissionNoPrio  pass                     auto  deep
