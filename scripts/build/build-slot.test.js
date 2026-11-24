@@ -26,6 +26,45 @@ const SIMCTL_JSON = {
   },
 };
 
+// macOS checks every newly written executable the first time it runs and remembers the answer for that file: 0.3 to 4 s
+// a file on the Intel imac under load, under 10 ms for a later run of the same file or of a symlink to it. Every case
+// used to write its own ps, xcrun, scutil and lsof stubs and run them, so the file outran the preflight's 120 s
+// per-file limit there. Each stub body is now one file named by its sha256 in a per-user folder kept across runs, and
+// every fixture links to it: a Mac waits once per body, not once per case. The same scheme as scripts/setup.test.js.
+// Execute nothing a case wrote with fs.writeFileSync; link it with linkBody, which also replaces a link in place.
+let bodyDir;
+function bodyFile(body) {
+  if (!bodyDir) {
+    bodyDir = path.join(os.tmpdir(), `parentodo-test-exec-bodies-${process.getuid()}`);
+    fs.mkdirSync(bodyDir, { recursive: true, mode: 0o700 });
+    const st = fs.lstatSync(bodyDir);
+    // Another user's folder could hold other bodies under these names: use a folder of this run's own instead.
+    if (!st.isDirectory() || st.uid !== process.getuid() || (st.mode & 0o022) !== 0) {
+      bodyDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-build-slot-bodies-"));
+      const own = bodyDir;
+      process.on("exit", () => fs.rmSync(own, { recursive: true, force: true }));
+    }
+    bodyDir = fs.realpathSync(bodyDir);
+  }
+  const file = path.join(bodyDir, crypto.createHash("sha256").update(body).digest("hex"));
+  let same = false;
+  try { same = fs.readFileSync(file, "utf8") === body && (fs.statSync(file).mode & 0o777) === 0o755; } catch {}
+  if (!same) {
+    // Write then rename, so a parallel run never executes a half-written file.
+    const part = `${file}.${process.pid}.part`;
+    fs.writeFileSync(part, body, { mode: 0o755 });
+    fs.chmodSync(part, 0o755);
+    fs.renameSync(part, file);
+  }
+  return file;
+}
+// An executable at dest whose body is body. A write through an existing link would change the shared body, so the
+// old link goes first.
+function linkBody(dest, body) {
+  fs.rmSync(dest, { force: true });
+  fs.symlinkSync(bodyFile(body), dest);
+}
+
 function derivedPath(fixture, slot) { return path.join(fixture.derivedRoot, `wt-${path.basename(fixture.repo)}-slot${slot}`); }
 
 function makeFixture(t) {
@@ -55,10 +94,10 @@ function makeFixture(t) {
   const simctl = path.join(root, "simctl.json");
   fs.writeFileSync(simctl, JSON.stringify(SIMCTL_JSON));
 
-  fs.writeFileSync(path.join(binDir, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  linkBody(path.join(binDir, "lsof"), "#!/bin/bash\nexit 1\n");
   // The M4 is recognised by its LocalHostName; every case runs as another Mac unless it sets FAKE_LOCAL_HOSTNAME.
-  fs.writeFileSync(path.join(binDir, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(binDir, "ps"), [
+  linkBody(path.join(binDir, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n');
+  linkBody(path.join(binDir, "ps"), [
     "#!/bin/bash",
     // FAKE_PS_REAL=1 reads the real process table, for cases about real process trees.
     // FAKE_PS_LSTART_FAIL=1: ps cannot read a start time, as when a fork fails under load.
@@ -69,8 +108,8 @@ function makeFixture(t) {
     'case "$*" in *"comm="*) [ -z "${FAKE_PS_OUTPUT:-}" ] || printf "%s\\n" "$FAKE_PS_OUTPUT" | awk \'{ print $1, 1, $2 }\'; exit 0;; esac',
     'if [ -n "${FAKE_PS_OUTPUT:-}" ]; then printf "%s\\n" "$FAKE_PS_OUTPUT"; fi',
     "exit 0", "",
-  ].join("\n"), { mode: 0o755 });
-  fs.writeFileSync(path.join(binDir, "xcrun"), [
+  ].join("\n"));
+  linkBody(path.join(binDir, "xcrun"), [
     "#!/bin/bash",
     'if [ "$1" = simctl ]; then',
     '  case "$2" in',
@@ -88,7 +127,7 @@ function makeFixture(t) {
     "  esac",
     "fi",
     "exit 1",
-  ].join("\n") + "\n", { mode: 0o755 });
+  ].join("\n") + "\n");
 
   const groups = [];
   // adopt(pid): pid leads its own process group (spawned detached), which the cleanup below stops.
@@ -339,7 +378,7 @@ test("a third command-substitution acquire exits 2 while two lanes hold", async 
 
 test("acquire exits 2 when every emulator port set is listening", (t) => {
   const fixture = makeFixture(t);
-  fs.writeFileSync(path.join(fixture.binDir, "lsof"), '#!/bin/bash\nprintf "99\\n"\n', { mode: 0o755 });
+  linkBody(path.join(fixture.binDir, "lsof"), '#!/bin/bash\nprintf "99\\n"\n');
 
   const result = run(fixture, ["acquire", "--simulator", UDID]);
   assert.equal(result.status, 2, result.stdout + result.stderr);
@@ -997,7 +1036,7 @@ function freshUdid() { return `${crypto.randomUUID().slice(0, 24)}${String(proce
 test("run never waits for itself when its own command line names xcodebuild and the simulator (real process tree)", (t) => {
   const fixture = makeFixture(t);
   const udid = freshUdid();
-  fs.writeFileSync(path.join(fixture.root, "bin", "xcodebuild"), '#!/bin/bash\necho "XCODEBUILD RAN $*"\n', { mode: 0o755 });
+  linkBody(path.join(fixture.root, "bin", "xcodebuild"), '#!/bin/bash\necho "XCODEBUILD RAN $*"\n');
   const command = `${shq(fixture.script)} run -- xcodebuild test -scheme Parentodo -destination "platform=iOS Simulator,id=${udid}"`;
   const result = spawnSync("bash", ["-c", command], {
     env: envFor(fixture, { FAKE_PS_REAL: "1", FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: udid, BUILD_SLOT_WAIT_SECONDS: "3", BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" }),
@@ -1221,7 +1260,7 @@ test("a lease stays held when ps cannot read its owner's start time", async (t) 
 // Review round 2, should-fix 3: run checked PARENTODO_SIMULATOR_ID only, so a -destination naming another device went through.
 test("on the M4, run refuses a command whose -destination names a simulator other than the Duo, before it leases or runs", (t) => {
   const { fixture, env } = m4Fixture(t);
-  fs.writeFileSync(path.join(fixture.binDir, "xcodebuild"), '#!/bin/bash\necho "XCODEBUILD RAN $*"\n', { mode: 0o755 });
+  linkBody(path.join(fixture.binDir, "xcodebuild"), '#!/bin/bash\necho "XCODEBUILD RAN $*"\n');
   const refused = run(fixture, ["run", "--", "xcodebuild", "test", "-scheme", "Parentodo", "-destination", `platform=iOS Simulator,id=${TWELVE}`], { ...env, PARENTODO_SIMULATOR_ID: DUO });
   assert.equal(refused.status, 2, refused.stdout + refused.stderr);
   assert.match(refused.stderr, new RegExp(`build-slot run: this Mac is the M4, which builds and tests only on the iPhone Duo simulator, but ${TWELVE} is iPhone 12\\. Fix: pass -destination 'platform=iOS Simulator,id=${DUO}' \\(the iPhone Duo\\) to the command`));

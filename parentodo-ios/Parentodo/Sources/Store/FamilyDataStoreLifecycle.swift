@@ -60,7 +60,8 @@ extension FamilyDataStore {
                     todo: todo,
                     actorMemberId: actor,
                     now: now,
-                    archivedMemberProtected: protected
+                    archivedMemberProtected: protected,
+                    anchor: self.restoreAnchorDates(for: [todo])[todo.id]
                 )
             },
             persist: { repo, familyId, todoId, actor in
@@ -78,7 +79,8 @@ extension FamilyDataStore {
                     todo: todo,
                     actorMemberId: actor,
                     now: now,
-                    archivedMemberProtected: protected
+                    archivedMemberProtected: protected,
+                    anchor: self.restoreAnchorDates(for: [todo])[todo.id]
                 )
             },
             persist: { repo, familyId, todoId, actor in

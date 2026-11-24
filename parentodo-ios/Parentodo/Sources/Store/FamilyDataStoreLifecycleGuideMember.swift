@@ -64,13 +64,15 @@ extension FamilyDataStore {
         guard restoreTodos, let actorMemberId = try? currentActorMemberId() else { return }
         let restoredAt = Date()
         let service = TodoStatusTransitionService()
+        let anchors = restoreAnchorDates(for: todos)
         // The server restores the same rows; mirroring it returns the list and counts without a snapshot.
         todos = todos.map { todo in
             guard todo.subjectMemberId == memberId,
                   let restored = try? service.restore(
                       todo: todo,
                       actorMemberId: actorMemberId,
-                      now: restoredAt
+                      now: restoredAt,
+                      anchor: anchors[todo.id]
                   ).todo
             else { return todo }
             return restored
