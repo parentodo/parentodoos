@@ -101,6 +101,8 @@ while [[ $# -gt 0 ]]; do
 done
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
+source "$SCRIPT_DIR/lib/background-jobs.sh"
+source "$SCRIPT_DIR/lib/replay-pass.sh"
 select_phases "$PHASE_LIST" "$SKIP_TESTS" || exit 1
 # run-release-verification.rb takes coverage-summary.json as proof of a whole local build. A subset
 # run deletes an older one here, because --phase app, rules or functions never reach the test passes.
@@ -125,8 +127,11 @@ EMU_AUTH_PORT="${EMU_AUTH_PORT:-9099}"
 EMU_FIRESTORE_PORT="${EMU_FIRESTORE_PORT:-8080}"
 EMU_FUNCTIONS_PORT="${EMU_FUNCTIONS_PORT:-5001}"
 
-BUILD_LOG="${PARENTODO_BUILD_LOG:-/tmp/parentodo-build.log}"
+# Set once DerivedData is chosen: a slot's DerivedData belongs to this run alone. PARENTODO_BUILD_LOG overrides it.
+BUILD_LOG="${PARENTODO_BUILD_LOG:-}"
 FAIL_TAIL=30  # lines to show on failure
+# A log of its own for each suite and test pass, next to BUILD_LOG.
+pass_log() { printf '%s-%s.log\n' "${BUILD_LOG%.log}" "$1"; }
 
 cd "$IOS_DIR" || { echo "$LOG_PREFIX ERROR: parentodo-ios/ not found" >&2; exit 1; }
 IOS_DIR="$(pwd -P)"
@@ -143,6 +148,8 @@ cleanup_preflight_handoff() {
 
 cleanup_local_build() {
   local exit_status=$?
+  bg_stop_all
+  replay_release_simulator
   if [ "$EMULATORS_STARTED" = true ]; then
     cleanup_emulators || true
   fi
@@ -262,6 +269,9 @@ if [ "$CLEAN" = true ]; then
   log "Cleaning stale DerivedData before build..."
   "$SCRIPT_DIR/clean-derived-data.sh" --force
 fi
+BUILD_LOG="${BUILD_LOG:-$DERIVED_DATA_PATH/logs/local-build.log}"
+mkdir -p "$(dirname "$BUILD_LOG")"
+log "Logs: $BUILD_LOG (builds); $(pass_log '<suite>') for rules, functions, unit, replay, integration, ui"
 
 if phases_need_simulator; then
   if [[ ! "$SIMULATOR_ID" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]; then
@@ -270,43 +280,34 @@ if phases_need_simulator; then
   fi
 fi
 
-# ── Step 0b: Firestore rules suite ──────────────────────────────────────────
+# ── Step 0b: Firestore rules suite and Cloud Functions unit tests ───────────
+# Both run in the background beside the iOS work, each into its own log; bg_check fails the build
+# with the log tail at the first check after one fails, and every exit waits for them.
 # The rules suite proves each rule case directly; the integration lane only meets the
-# rules through the writes the app happens to make. It runs on its own offset ports.
-if phase_selected rules; then
-  log "Running Firestore rules suite..."
-  if "$SCRIPT_DIR/../verify/run-rules-suite.sh"; then
-    log "Firestore rules suite passed."
-  else
-    log "ERROR: Firestore rules suite FAILED. See the output above." >&2
-    exit 1
-  fi
-fi
+# rules through the writes the app happens to make. It runs on its own offset ports (300).
+# No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself.
+run_functions_tests() { cd "$REPO_DIR/functions" && npm test --silent; }
+phase_selected rules && bg_start "Firestore rules suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/run-rules-suite.sh"
+phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functions)" run_functions_tests
 
-# ── Step 0c: Cloud Functions unit tests ────────────────────────────────────────
-# No release gate runs these, so a functions regression stays invisible until the
-# deploy itself. They take about a second.
-if phase_selected functions; then
-  log "Running Cloud Functions tests..."
-  if (cd "$REPO_DIR/functions" && npm test --silent); then
-    log "Cloud Functions tests passed."
-  else
-    log "ERROR: Cloud Functions tests FAILED." >&2
-    exit 1
-  fi
-fi
+finish_build() {
+  bg_wait_all
+  log "Done."
+  exit 0
+}
 
 source "$SCRIPT_DIR/lib/xcode-project.sh"
-phases_need_emulators || phase_selected app || { log "Done."; exit 0; }
+phases_need_emulators || phase_selected app || finish_build
 require_google_service_plist
 regenerate_project_if_stale
+bg_check
 
 # ── Step 1: Run tests (sourced from scripts/build/lib/test-passes.sh) ─────────────
 if phases_need_simulator; then
   bash "$SCRIPT_DIR/sim-guard.sh" prepare "$SIMULATOR_ID"
 fi
 source "$SCRIPT_DIR/lib/test-passes.sh"
-phase_selected app || { log "Done."; exit 0; }
+phase_selected app || finish_build
 
 # ── Step 3: Build ───────────────────────────────────────────────────────────
 BUILD_START=$(date +%s)
@@ -464,4 +465,4 @@ else
 
 fi
 
-log "Done."
+finish_build
