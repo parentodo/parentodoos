@@ -64,7 +64,7 @@ const CHECKS = [
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
   { name: "Siri artifact check", phases: ["app"], file: LOCAL_BUILD, line: /validate-siri-artifact\.js" "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
-  { name: "accessibility audit", phases: ["app"], file: LOCAL_BUILD, line: /if ! run_accessibility_audit; then/, after: /Debug-iphonesimulator\/Parentodo\.app"/, executable: "parentodo-ios/scripts/accessibility-audit.sh" },
+  { name: "accessibility audit", phases: ["app"], file: LOCAL_BUILD, line: /until run_accessibility_audit; do/, after: /Debug-iphonesimulator\/Parentodo\.app"/, executable: "parentodo-ios/scripts/accessibility-audit.sh" },
   {
     name: "functions emulator suite row",
     row: new RegExp("(^|\\s)" + EMULATOR_SUITE.replace(/[.]/g, "\\.") + "(\\s|$)"),
