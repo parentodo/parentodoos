@@ -206,6 +206,16 @@ for (const [how, target] of [["the runner", (pid) => pid], ["the runner's proces
   });
 }
 
+test("a runner killed the moment a row starts still stops that row: no row runs before its watcher", async (t) => {
+  const dir = tmp(t);
+  const { groups } = startRunner(t, dir, ["kill -KILL $PPID; echo $$ > " + dir + "/row.pid; sleep 300"]);
+  const pidFile = path.join(dir, "row.pid");
+  assert.ok(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim(), 30000), "the row never started");
+  const g = Number(fs.readFileSync(pidFile, "utf8"));
+  groups.push(g);
+  assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 10000), "row group " + g + " outlived its runner");
+});
+
 test("a row that ends leaves no watcher", async (t) => {
   const dir = tmp(t);
   const result = await runRows({ rows: ["true", "exit 4"], cwd: dir, logDir: dir, ...quiet() });
