@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("./lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
@@ -240,8 +241,7 @@ exit 0
 }
 
 function runLocalBuild(fixture, options = {}) {
-  const environment = {
-    ...process.env,
+  const environment = sealedEnv({
     PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
     PARENTODO_BUILD_NO_SLOT: "1",
     PARENTODO_BUILD_LOG: fixture.buildLog,
@@ -256,7 +256,7 @@ function runLocalBuild(fixture, options = {}) {
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
     PARENTODO_REPLAY_SIMULATOR_IDS: "",
     ...options.environment,
-  };
+  });
   if (options.callerPath === undefined) {
     delete environment.XCODEBUILD_DERIVED_DATA_PATH;
   } else {
@@ -395,7 +395,7 @@ printf '%s\\n' "$REPO" > "$EMU_REPO_FILE"
 _emu_config_identity > "$EMU_CONFIG_FILE"
 start_or_reuse_emulators "$REPO"
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, ...environment };
+  const env = sealedEnv({ PATH: `${binDir}${path.delimiter}${process.env.PATH}` });
   delete env.PARENTODO_EMULATOR_PORT_OFFSET;
   Object.assign(env, environment);
   return spawnSync(
