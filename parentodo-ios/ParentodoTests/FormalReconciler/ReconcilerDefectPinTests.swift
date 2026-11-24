@@ -3,8 +3,7 @@ import Testing
 @testable import Parentodo
 
 /// Pins the RescheduleCoordinator defects F1, H1 and F2 (formal-scheduler design v2, section 5).
-/// F1 and H1 are fixed by S6 and assert the fixed result. F2 asserts today's defective result
-/// until S7 flips it.
+/// F1 and H1 are fixed by S6 and F2 by S7; each test asserts the fixed result.
 @Suite("Reconciler defect pins", .serialized)
 @MainActor
 struct ReconcilerDefectPinTests {
@@ -96,7 +95,8 @@ struct ReconcilerDefectPinTests {
         #expect(RescheduleCoordinator.scheduledIdentifiers.sorted() == afterEarly.sorted())
     }
 
-    @Test("F2: a denied drop and a queued granted reconcile", ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    @Test("F2: a denied drop links into the chain, and the granted pass linked after it queues everything",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
     func deniedDropBesideGrantedReconcile() async throws {
         resetProcessWideState()
         let center = PermissionStatusDouble()
@@ -110,13 +110,13 @@ struct ReconcilerDefectPinTests {
         center.status = .denied
         let pass2 = Task { await coordinator.performReschedule() }
         try await yieldUntil("pass 2 saw denied") { coordinator.permissionDenied }
-        for _ in 0..<10 { await Task.yield() }
-        // The defect: the denied pass waits on the chain but never links its drop into it.
-        #expect(RescheduleCoordinator.reconciliationTail == tail1, "the denied drop linked into the chain")
+        // The denied pass links its drop behind pass 1's reconcile.
+        try await yieldUntil("pass 2 linked its drop") { RescheduleCoordinator.reconciliationTail != tail1 }
+        let tail2 = RescheduleCoordinator.reconciliationTail
 
         center.status = .authorized
         let pass3 = Task { await coordinator.performReschedule() }
-        try await yieldUntil("pass 3 linked") { RescheduleCoordinator.reconciliationTail != tail1 }
+        try await yieldUntil("pass 3 linked") { RescheduleCoordinator.reconciliationTail != tail2 }
         for _ in 0..<10 { await Task.yield() }
         center.releaseHeldAdd()
         await pass1.value
@@ -127,9 +127,27 @@ struct ReconcilerDefectPinTests {
         let full = Set(center.addHistory)
         #expect(coordinator.permissionDenied == false)
         #expect(!full.isEmpty)
-        // The unchained drop may run before or after pass 3's reconcile; the resume
-        // order of MainActor awaiters is not stable, so either result is today's.
-        #expect(pending.isEmpty || pending == full, "pending: \(pending.sorted()), full: \(full.sorted())")
-        print("RECONCILER-PIN F2 pending=\(pending.isEmpty ? "empty" : "full")")
+        // The drop runs after pass 1 commits and before pass 3 plans, so pass 3 queues everything again.
+        #expect(pending == full, "pending: \(pending.sorted()), full: \(full.sorted())")
+        #expect(Set(RescheduleCoordinator.scheduledIdentifiers) == pending)
+    }
+
+    @Test("S7: a denied pass on an idle chain has dropped when permissionAllowsScheduling returns",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func deniedDropOnIdleChain() async throws {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+        coordinator.todos = [coverageTodo(id: "s7-a", title: "A", taskType: .dailyRecurringHabit)]
+        await coordinator.performReschedule()
+        #expect(!center.addedIdentifiers.isEmpty)
+        #expect(!RescheduleCoordinator.scheduledIdentifiers.isEmpty)
+
+        center.status = .denied
+        let allowed = await coordinator.permissionAllowsScheduling()
+
+        #expect(allowed == false)
+        #expect(RescheduleCoordinator.scheduledIdentifiers.isEmpty)
+        #expect(center.addedIdentifiers.isEmpty, "pending: \(center.addedIdentifiers)")
     }
 }
