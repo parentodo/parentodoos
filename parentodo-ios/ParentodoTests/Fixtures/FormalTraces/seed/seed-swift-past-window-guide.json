@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "model": "FuzzyDateScheduler",
+  "source": "seed",
+  "epoch": "2031-01-06",
+  "today": 10,
+  "todos": [
+    {
+      "id": "t1",
+      "sortOrder": 1,
+      "kind": "guide",
+      "window": {
+        "start": 8,
+        "end": 20
+      },
+      "status": "pending",
+      "occurredOn": null,
+      "intent": null
+    }
+  ],
+  "steps": [
+    {
+      "action": "ShiftSolo",
+      "target": "t1",
+      "delta": -12,
+      "mode": "relative",
+      "expect": {
+        "ok": false,
+        "error": "past_window"
+      }
+    },
+    {
+      "action": "ShiftSolo",
+      "target": "t1",
+      "delta": -10,
+      "mode": "pinned",
+      "expect": {
+        "ok": true,
+        "todos": [
+          {
+            "id": "t1",
+            "sortOrder": 1,
+            "kind": "guide",
+            "window": {
+              "start": -2,
+              "end": 10
+            },
+            "status": "pending",
+            "occurredOn": null,
+            "intent": {
+              "kind": "pinned",
+              "start": -2,
+              "end": 10
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

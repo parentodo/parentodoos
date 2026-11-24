@@ -2,13 +2,41 @@
 # sync = the last commit at which the model was re-run and found true to these files.
 # When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
 # then move the sync line to the new commit.
-# 2026-11-22 (lane FM, branch formal/model-traces): the model was rewritten and re-run against these files at
-# 77aa302c, and re-run there again in round 2 with the corrected chain scope. The sync line stays at 5421f22 only because scripts/verify/check-formal-sync.test.js
-# ("real history") reads it and expects 79d5d85a to count as drift; move it once that test pins 5421f22 itself.
-# Round 3: the Swift no-past floor (ScheduleEditViewModel+Feasibility/+Execution) and Complete/Revert
-# (FamilyDataStore+TodoToggle) joined the list; the model was re-run at 564283f9. The sync line stays until a Swift
-# replay of the tlc/ traces is green (review formal-fm-r1, Q3 condition c).
-sync 5421f22
+# 2026-11-22 (lane formal/resync, round 2): moved from 5421f22 to the merge of dev/build f0e38921 into formal/resync.
+# Every commit after 5421f22 that touched these files was classified (/Volumes/Build/Work/lanes/formal-resync.md),
+# and at this commit check.sh, mutations.sh, check-traces-current.sh, the Node replay and the Swift replay of every
+# tlc/ trace passed.
+# 2026-11-23 (lane fix/ios-chain-target, round 3): moved from 7752f8ab to 2a7951d8, the merge of dev/build a4d0ef25 into the lane.
+# The only covered-file commit after 7752f8ab is a90bb6cb (ScheduleShiftService.swift): shiftWithChain refuses a non-pending
+# target and moves a Custom target alone, pinned (both outside the model, both match Node), and the solo pinned path moved into
+# pinnedMove with the same behavior. At 2a7951d8 check.sh, mutations.sh (27/27), check-traces-current.sh (300 traces), the Node
+# replay (322 tests) and the Swift replay of every tlc/ trace and seed (318) passed.
+# 2026-11-23 (lane fix/server-custom-month): planChainShiftCommit gives a Custom Todo the day-count end, or the whole-month end
+# (SR-075, Q-10, OD-2). Month arithmetic is outside the model (integer days), so no state, action or invariant changes. The FORMAL_SYNC
+# hook needs the sync line moved in the commit that changes lifecycle-shift.js, so it names that commit's parent here; check.sh,
+# mutations.sh, check-traces-current.sh and the Node replay passed on that commit's staged tree. The next sync move names the
+# commit re-checked as a whole.
+# 2026-11-23 (lane fix/server-custom-month): moved to b4ab8294, the lane head after the code, test and doc commits. At b4ab8294 check.sh
+# (core 1,838,906 distinct, selection 1,667), mutations.sh (27/27), check-traces-current.sh (300 traces), the Node replay and parity
+# vectors (323 tests), the full functions suite (735) and the iOS unit phase (ShiftParityVectorTests and every trace replay) passed.
+# 2026-11-23 (lane fix/restore-recompute, round 2): interim move with the DataModelSchedulePolicy delegation (the
+# commit that changes a covered file must move this line). The full re-check is recorded by a later commit.
+# 2026-11-23: interim move with the optimistic restore recompute (restore is not a modelled action).
+# 2026-11-23 (lane fix/restore-recompute, round 2): re-checked at f6103cc8 (covered files equal c1d20cda): check.sh
+# (1,838,906 distinct core states, same as before), mutations.sh (27 of 27), check-traces-current.sh (300 traces), the
+# Node replay (323 tests) and the Swift replay in the iOS unit phase (318 traces) passed. The covered-file changes
+# (shift anchor replay delegates to ScheduleShiftReplay.window; restore/undo delete recompute the window) touch no
+# modelled action: restore and anchors are outside the model (see SKILL.md, "Verified Code & Commit Sync").
+# 2026-11-23 (lane fix/restore-recompute, round 3): moved to dbbcee10, the merge of dev/build f85f8871 into the lane. Both
+# sides had re-synced their own covered-file commits. At dbbcee10 check.sh (core 1,838,906 distinct, selection 1,667),
+# mutations.sh (27/27), check-traces-current.sh (300 traces), functions npm test (763, with the Node replay and parity
+# vectors) and the iOS unit phase (1683 executed, every trace replay and ShiftParityVectorTests) passed.
+# 2026-11-24 (lane fix/restore-recompute, round 4): moved to 12d0a1eb, the merge of dev/build 596ecc73 (formal/state-graph)
+# into the lane. No covered file was edited in the merge. At 12d0a1eb check.sh (core 2,553,456 distinct / 12,468,089
+# generated, selection 8,578), mutations.sh (42/42), check-traces-current.sh (300 traces), check-state-graph-current.sh
+# (2,322,992 edges, 38,876 states), mutations-state-graph.sh node (3/3), functions npm test (765, with the Node trace and
+# state-graph replays) and the iOS unit phase (1685 executed, with the Swift state-graph replay) passed.
+sync 12d0a1eb
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift

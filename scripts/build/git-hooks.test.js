@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -8,20 +9,63 @@ const test = require("node:test");
 const scriptsRoot = path.join(__dirname, "..");
 const ZERO = "0".repeat(40);
 
+// macOS checks every newly written executable the first time it runs and remembers the answer for that file: 0.3 to 4 s
+// a file on the Intel imac under load, under 10 ms for a later run of the same file or of a symlink to it. Every test
+// used to copy the hooks, the runner and the checks it executes (about 94 checked first runs, plus the copies run-checks.sh
+// writes to its snapshot), so the file outran the preflight's 120 s per-file limit there. Each executed body is now one
+// file named by its sha256 in a per-user folder kept across runs, and the fixtures hold symlinks to it, committed as
+// symlinks, so the snapshot of a commit holds them too. The same scheme as scripts/setup.test.js.
+let bodyDir;
+function bodyFile(body) {
+  if (!bodyDir) {
+    bodyDir = path.join(os.tmpdir(), `parentodo-test-exec-bodies-${process.getuid()}`);
+    fs.mkdirSync(bodyDir, { recursive: true, mode: 0o700 });
+    const st = fs.lstatSync(bodyDir);
+    // Another user's folder could hold other bodies under these names: use a folder of this run's own instead.
+    if (!st.isDirectory() || st.uid !== process.getuid() || (st.mode & 0o022) !== 0) {
+      bodyDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-bodies-"));
+      const own = bodyDir;
+      process.on("exit", () => fs.rmSync(own, { recursive: true, force: true }));
+    }
+    bodyDir = fs.realpathSync(bodyDir);
+  }
+  const file = path.join(bodyDir, crypto.createHash("sha256").update(body).digest("hex"));
+  let same = false;
+  try { same = fs.readFileSync(file, "utf8") === body && (fs.statSync(file).mode & 0o777) === 0o755; } catch {}
+  if (!same) {
+    // Write then rename, so a parallel run never executes a half-written file.
+    const part = `${file}.${process.pid}.part`;
+    fs.writeFileSync(part, body, { mode: 0o755 });
+    fs.chmodSync(part, 0o755);
+    fs.renameSync(part, file);
+  }
+  return file;
+}
+// An executable at dest whose body is body, shared with every other fixture that runs the same body.
+function linkBody(dest, body) {
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.symlinkSync(bodyFile(body), dest);
+}
+const linkScript = (dest, file) => linkBody(dest, fs.readFileSync(path.join(scriptsRoot, file), "utf8"));
+function linkHooks(dir) {
+  for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
+}
+
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
 // what each hook decides. armedRepo below runs the real runner.
 function hookTree(t) {
   const tree = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-"));
   t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
-  fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(tree, "scripts/build/git-hooks"), { recursive: true });
+  linkHooks(path.join(tree, "scripts/build/git-hooks"));
   fs.mkdirSync(path.join(tree, "scripts/review/lib"), { recursive: true });
   for (const file of ["review-receipt.sh", "check-review-receipts.sh", "lib/self-eligible.sh", "lib/covering-candidates.sh", "lib/report-rules.sh", "lib/direct-exempt.sh"]) {
     fs.copyFileSync(path.join(scriptsRoot, "review", file), path.join(tree, "scripts/review", file));
   }
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "verify/check-split-equivalence.js"), path.join(tree, "scripts/verify/check-split-equivalence.js"));
+  // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
+  linkBody(path.join(tree, "scripts/verify/run-checks.sh"), '#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../../ran.txt"\n');
   const ran = path.join(tree, "ran.txt");
-  fs.writeFileSync(path.join(tree, "scripts/verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$*" >> "${ran}"\n`, { mode: 0o755 });
   return { hooks: path.join(tree, "scripts/build/git-hooks"), ranModes: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []) };
 }
 
@@ -35,19 +79,13 @@ const env = {
   GIT_COMMITTER_EMAIL: "hook@example.test",
 };
 
-function repoWithRemote(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-repo-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const repo = path.join(dir, "clone");
-  const remote = path.join(dir, "origin.git");
+function gitIn(repo) {
   const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
   const ok = (...args) => {
     const result = git(...args);
     assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
     return result.stdout.trim();
   };
-  spawnSync("git", ["init", "-q", "--bare", remote], { encoding: "utf8", env });
-  spawnSync("git", ["init", "-q", "-b", "dev/build", repo], { encoding: "utf8", env });
   const commit = (file, content, message) => {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.writeFileSync(path.join(repo, file), content);
@@ -55,10 +93,46 @@ function repoWithRemote(t) {
     ok("commit", "-q", "-m", message);
     return ok("rev-parse", "HEAD");
   };
+  return { git, ok, commit };
+}
+
+// Each fixture is built once per run and copied for every test, which then gets a fresh clone, remote and worktree of
+// its own: building one took about 15 git commands (two inits, commits, pushes, a worktree add), most of the file's
+// time. The copy differs only in its folder, so the absolute paths git wrote (the remote URL, the worktree links) are
+// moved to it. A folder of this run's own, so parallel runs never share one.
+const originals = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-originals-")));
+process.on("exit", () => fs.rmSync(originals, { recursive: true, force: true }));
+function freshCopy(t, name, build) {
+  const original = path.join(originals, name);
+  if (!fs.existsSync(original)) {
+    fs.mkdirSync(original);
+    build(original);
+  }
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-repo-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(original, dir, { recursive: true, verbatimSymlinks: true });
+  for (const file of ["clone/.git/config", "clone/.git/worktrees/wt/gitdir", "wt/.git"]) {
+    const at = path.join(dir, file);
+    if (fs.existsSync(at)) fs.writeFileSync(at, fs.readFileSync(at, "utf8").replaceAll(original, dir));
+  }
+  return dir;
+}
+
+// A clone of dev/build with one pushed commit, in dir/clone, and its bare remote in dir/origin.git.
+function buildRepoWithRemote(dir) {
+  const repo = path.join(dir, "clone");
+  const remote = path.join(dir, "origin.git");
+  spawnSync("git", ["init", "-q", "--bare", remote], { encoding: "utf8", env });
+  spawnSync("git", ["init", "-q", "-b", "dev/build", repo], { encoding: "utf8", env });
+  const { ok, commit } = gitIn(repo);
   commit("README.md", "seed\n", "chore: seed");
   ok("remote", "add", "origin", remote);
   ok("push", "-q", "origin", "dev/build");
-  return { repo, git, ok, commit };
+}
+
+function repoWithRemote(t) {
+  const repo = path.join(freshCopy(t, "remote", buildRepoWithRemote), "clone");
+  return { repo, ...gitIn(repo) };
 }
 
 const output = (result) => `${result.stdout}${result.stderr}`;
@@ -66,34 +140,41 @@ const output = (result) => `${result.stdout}${result.stderr}`;
 // A clone that holds the real hooks, the real runner, the real commit-subject check and one content check, armed the
 // way install-git-hooks.sh arms it, plus a linked worktree on a lane branch. FORBIDDEN in data/ is the stand-in for
 // any mistake a real check finds in a file.
-function armedRepo(t) {
-  const fixture = repoWithRemote(t);
-  const { repo, ok } = fixture;
+function buildArmedRepo(dir) {
+  buildRepoWithRemote(dir);
+  const repo = path.join(dir, "clone");
+  const { ok } = gitIn(repo);
   const copy = (file) => {
     fs.mkdirSync(path.dirname(path.join(repo, "scripts", file)), { recursive: true });
     fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
   };
-  fs.cpSync(path.join(scriptsRoot, "build", "git-hooks"), path.join(repo, "scripts/build/git-hooks"), { recursive: true });
+  linkHooks(path.join(repo, "scripts/build/git-hooks"));
   for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh",
-    "verify/check-split-equivalence.js", "verify/run-checks.sh", "verify/checks.d/README", "verify/checks.d/80-commit-subject.sh"]) copy(file);
-  fs.writeFileSync(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
+    "verify/check-split-equivalence.js", "verify/checks.d/README"]) copy(file);
+  for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
+  linkBody(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
     "#!/usr/bin/env bash",
     "set -euo pipefail",
     'cd "$PARENTODO_CHECK_ROOT"',
     'hit="$(grep -rl FORBIDDEN data 2>/dev/null || true)"',
     '[ -z "$hit" ] || { echo "DEMO: forbidden text at $hit:1. Fix: remove it."; exit 1; }',
     "",
-  ].join("\n"), { mode: 0o755 });
+  ].join("\n"));
   fs.mkdirSync(path.join(repo, "data"));
   fs.writeFileSync(path.join(repo, "data/a.txt"), "clean\n");
   ok("add", "-A");
   ok("commit", "-q", "-m", "chore: scripts");
   ok("push", "-q", "origin", "dev/build");
   ok("config", "core.hooksPath", "scripts/build/git-hooks");
-  const wt = path.join(path.dirname(repo), "wt");
-  ok("worktree", "add", "-q", "-b", "lane", wt);
+  ok("worktree", "add", "-q", "-b", "lane", path.join(dir, "wt"));
+}
+
+function armedRepo(t) {
+  const dir = freshCopy(t, "armed", buildArmedRepo);
+  const repo = path.join(dir, "clone");
+  const wt = path.join(dir, "wt");
   const inWt = (...args) => spawnSync("git", args, { cwd: wt, encoding: "utf8", env });
-  return { ...fixture, wt, inWt };
+  return { repo, ...gitIn(repo), wt, inWt };
 }
 
 // --- commit-msg ---
@@ -381,6 +462,35 @@ test("git push checks the branch it pushes: a bad branch that is not checked out
   const pushed = inWt("push", "origin", "lane");
   assert.equal(pushed.status, 0, output(pushed));
   assert.match(output(pushed), /run-checks: 2 checks passed \(--commit on commit [0-9a-f]{12}\)/);
+});
+
+// The fixtures commit their hooks and checks as symlinks (see bodyFile), so this case keeps a regular executable on the
+// path a real clone takes: its mode survives the commit, a checkout, and the snapshots run-checks.sh writes for
+// pre-commit and pre-push, where the check runs from the file and refuses to run as a symlink.
+test("a regular executable check keeps its mode through commit, checkout and the run-checks snapshot", (t) => {
+  const { wt, inWt, ok } = armedRepo(t);
+  const check = path.join(wt, "scripts/verify/checks.d/20-regular-file.sh");
+  fs.writeFileSync(check, [
+    "#!/usr/bin/env bash",
+    '[ ! -L "$0" ] || { echo "MODE: $0 is a symlink"; exit 1; }',
+    '[ -f "$0" ] && [ -x "$0" ] || { echo "MODE: $0 is not a regular executable"; exit 1; }',
+    "",
+  ].join("\n"), { mode: 0o755 });
+  inWt("add", "scripts/verify/checks.d/20-regular-file.sh");
+  const committed = inWt("commit", "-m", "chore: a regular check");
+  assert.equal(committed.status, 0, output(committed));
+  assert.match(output(committed), /run-checks: 3 checks passed \(--staged on the staged content\)/);
+  assert.match(inWt("ls-files", "-s", "scripts/verify/checks.d/20-regular-file.sh").stdout, /^100755 /);
+
+  const other = path.join(path.dirname(wt), "other");
+  ok("worktree", "add", "-q", "--detach", other, "lane");
+  const checkedOut = fs.lstatSync(path.join(other, "scripts/verify/checks.d/20-regular-file.sh"));
+  assert.ok(checkedOut.isFile(), "the checkout is not a regular file");
+  assert.equal(checkedOut.mode & 0o111, 0o111, "the checkout lost its executable bits");
+
+  const pushed = inWt("push", "origin", "lane");
+  assert.equal(pushed.status, 0, output(pushed));
+  assert.match(output(pushed), /run-checks: 3 checks passed \(--commit on commit [0-9a-f]{12}\)/);
 });
 
 test("each hook refuses with a fix when run-checks.sh is missing", (t) => {

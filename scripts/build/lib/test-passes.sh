@@ -27,7 +27,10 @@ if phases_need_emulators; then
   if [ "${EMU_PORT_OFFSET:-0}" -ne 0 ]; then
     log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
-  TEST_TIMEOUT=${TEST_TIMEOUT:-900}  # 15 minutes default per pass, override with env var
+  # Per-pass limit in seconds. Default: the unit pass limit from lib/unit-timeout.sh (1800 on Apple
+  # silicon, 3600 on Intel; the full state graph replay, owner decision 2026-11-22), 900 for the others.
+  # TEST_TIMEOUT overrides every pass.
+  source "$SCRIPT_DIR/lib/unit-timeout.sh"
 
   # Tests are split into three separate xcodebuild invocations:
   #   1. Unit pass        — ParentodoTests minus Integration/ — fast, hermetic, coverage gate
@@ -135,13 +138,18 @@ if phases_need_emulators; then
     shift 3
     local filter_flags=("$@")
 
-    log "Running $label tests (timeout: ${TEST_TIMEOUT}s)..."
+    local pass_timeout="${TEST_TIMEOUT:-}"
+    if [ -z "$pass_timeout" ]; then
+      if [ "$label" = "unit" ]; then pass_timeout=$(unit_pass_timeout_seconds); else pass_timeout=900; fi
+    fi
+    log "Running $label tests (timeout: ${pass_timeout}s)..."
     local pass_start pass_log_offset
     pass_start=$(date +%s)
     pass_log_offset=$(wc -c < "$BUILD_LOG" | tr -d '[:space:]')
 
     local signing_flags=(CODE_SIGN_IDENTITY=-)
     local scheme_args=(-scheme Parentodo -testPlan Parentodo)
+    m4_destination "local-build $label pass" "platform=iOS Simulator,id=$SIMULATOR_ID" || return 1
     if [ "$label" = "ui" ]; then
       ui_test_lock_acquire "$SIMULATOR_ID" "local-build UI pass" || return 1
       if ! node "$SCRIPT_DIR/ui-test-simulator.js" prepare "$SIMULATOR_ID"; then
@@ -200,12 +208,12 @@ if phases_need_emulators; then
     (
       # Absolute path: a fixture that stubs sleep on PATH must not fire this early.
       # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe.
-      /bin/sleep "$TEST_TIMEOUT" >/dev/null 2>&1
+      /bin/sleep "$pass_timeout" >/dev/null 2>&1
       local xcode_pid=""
       xcode_pid=$(cat "$pid_file" 2>/dev/null || true)
       if kill -0 "$xcode_pid" 2>/dev/null; then
         echo ""
-        echo "$LOG_PREFIX $(date '+%H:%M:%S') TIMEOUT: $label tests stuck for ${TEST_TIMEOUT}s!"
+        echo "$LOG_PREFIX $(date '+%H:%M:%S') TIMEOUT: $label tests stuck for ${pass_timeout}s!"
         echo "$LOG_PREFIX Last activity in build log:"
         tail -5 "$BUILD_LOG"
         kill "$xcode_pid" 2>/dev/null

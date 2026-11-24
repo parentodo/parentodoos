@@ -23,11 +23,13 @@ enum TodoMutationErrorCode: String, Codable, CaseIterable, Sendable {
     case invalidRequest = "invalid_request"
     case permissionDenied = "permission_denied"
     case notFound = "not_found"
+    /// SR-083: the server refused a shift whose result ends before today.
+    case scheduleInPast = "schedule_in_past"
 
     var isRetryable: Bool {
         switch self {
         case .network, .server: true
-        case .stale, .invalidRequest, .permissionDenied, .notFound, .schema, .unauthenticated: false
+        case .stale, .scheduleInPast, .invalidRequest, .permissionDenied, .notFound, .schema, .unauthenticated: false
         }
     }
 }

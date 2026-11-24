@@ -6,7 +6,9 @@
 #   selection - custom selection resolution (lifecycle-selection.js)
 # mutations.sh proves each invariant can fail; export-traces.sh writes the TLC traces the replay tests read.
 #
-# Self-contained: runs TLC directly from tla2tools.jar. Exit codes:
+# Self-contained: runs TLC directly from tla2tools.jar. TLC_WORKERS caps the TLC workers (default auto), for a Mac other
+# lanes share. Each pass gets its own java.io.tmpdir, so a concurrent TLC run cannot delete the standard modules this
+# one extracted (review formal-sg-r2, nit 1). Exit codes:
 #   0 all invariants hold in both passes
 #   1 an invariant is violated (report.md names the failing pass and trace)
 #   2 toolchain missing (report as blocked, do not claim verification)
@@ -53,15 +55,15 @@ run_pass() {
   local name="$1" cfg="$2"
   local dir="${OUT_DIR}/${name}"
   local log="${dir}/tlc.log"
-  mkdir -p "${dir}/meta"
+  mkdir -p "${dir}/meta" "${dir}/tmp"
   echo "Running TLC ${name} pass..."
   echo "  spec:   $SPEC"
   echo "  config: $cfg"
   set +e
-  "$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
+  "$JAVA" -XX:+UseParallelGC -Djava.io.tmpdir="${dir}/tmp" -cp "$TLA2TOOLS" tlc2.TLC \
     -config "$cfg" \
     -metadir "${dir}/meta" \
-    -workers auto \
+    -workers "${TLC_WORKERS:-auto}" \
     "$SPEC" > "$log" 2>&1
   set -e
   {

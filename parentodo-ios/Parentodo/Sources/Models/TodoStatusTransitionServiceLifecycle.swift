@@ -45,11 +45,13 @@ extension TodoStatusTransitionService {
         )
     }
 
+    /// `anchor`: the Todo's current anchor, from which a pending restore recomputes the window (SR-095).
     func restore(
         todo: Todo,
         actorMemberId: String,
         now: Date,
-        archivedMemberProtected: Bool = false
+        archivedMemberProtected: Bool = false,
+        anchor: Date? = nil
     ) throws -> TodoLifecycleTransition {
         try validateTodoLifecycleActor(actorMemberId)
         try validateArchivedMemberProtection(archivedMemberProtected)
@@ -63,7 +65,8 @@ extension TodoStatusTransitionService {
             todo: todo,
             previousStatus: previousStatus,
             actorMemberId: actorMemberId,
-            now: now
+            now: now,
+            anchor: anchor
         )
     }
 }
@@ -92,7 +95,8 @@ extension TodoStatusTransitionService {
         todo: Todo,
         actorMemberId: String,
         now: Date,
-        archivedMemberProtected: Bool = false
+        archivedMemberProtected: Bool = false,
+        anchor: Date? = nil
     ) throws -> TodoLifecycleTransition {
         try validateTodoLifecycleActor(actorMemberId)
         try validateArchivedMemberProtection(archivedMemberProtected)
@@ -109,7 +113,8 @@ extension TodoStatusTransitionService {
             todo: todo,
             previousStatus: previousStatus,
             actorMemberId: actorMemberId,
-            now: now
+            now: now,
+            anchor: anchor
         )
     }
 }

@@ -4,6 +4,7 @@ const {
   isStrictCivilDate,
 } = require("./lifecycle");
 const { requireOperationId } = require("./chain-shift");
+const { restoredWindowFields } = require("./restore-window");
 const {
   dbFor,
   dataWithId,
@@ -89,7 +90,9 @@ async function restoreTodo(
       throw new Error("invalid_restore_transition");
     }
     const provenance = todo.completion_provenance;
+    const windowFields = await restoredWindowFields(transaction, familyRef, todo);
     const fields = {
+      ...windowFields,
       status: todo.previous_status,
       previous_status: null,
       pending_purge_at: null,

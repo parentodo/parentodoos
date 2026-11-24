@@ -305,6 +305,30 @@
           }
         }
       }
+    },
+    "schedule.shift.error.target_not_pending" : {
+      "comment" : "Error shown when a schedule move starts from a Todo that is no longer to do (done, skipped or removed).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only a Todo that is still to do can be moved. Nothing was moved."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ完了していないTodoだけを移動できます。何も移動していません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 하지 않은 할 일만 이동할 수 있습니다. 아무것도 이동하지 않았습니다."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

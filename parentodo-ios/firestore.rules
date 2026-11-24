@@ -470,15 +470,29 @@ service cloud.firestore {
         );
     }
 
+    // Q-07 (SR-095): a restore to pending recomputes a rule-based, unpinned Guide Todo's window from its anchor
+    // (functions/src/restore-window.js). Rules cannot recompute it, so they bound which restores may move it.
+    function restoredWindowRecompute(data, source) {
+      return data.status == 'pending'
+        && source.get('schedule_rule', null) is map
+        && source.get('anchor_ref', null) is map
+        && !(source.get('shift_intent', null) is map && source.shift_intent.get('kind', null) == 'pinned')
+        && validStrictCivilDate(data.window_start)
+        && validStrictCivilDate(data.window_end)
+        && data.window_start <= data.window_end;
+    }
+
     function validClientRestoreUpdate(familyId) {
       let data = request.resource.data;
       let source = resource.data;
+      let changed = data.diff(source).affectedKeys();
       return source.status == 'archived'
         && recoverableTodoStatus(source.previous_status)
-        && data.diff(source).affectedKeys().hasOnly([
+        && changed.hasOnly([
           'status', 'previous_status', 'pending_purge_at', 'completed_at', 'completed_by',
-          'completion_provenance', 'updated_at', 'updated_by'
+          'completion_provenance', 'updated_at', 'updated_by', 'window_start', 'window_end'
         ])
+        && (!changed.hasAny(['window_start', 'window_end']) || restoredWindowRecompute(data, source))
         && data.status == source.previous_status
         && data.previous_status == null
         && data.pending_purge_at == null
@@ -1039,7 +1053,8 @@ service cloud.firestore {
       return request.resource.data.state == 'rejected'
         && request.resource.data.attempt_count == resource.data.attempt_count
         && request.resource.data.last_error_code in [
-          'stale', 'invalid_request', 'permission_denied', 'not_found', 'schema', 'unauthenticated'
+          'stale', 'invalid_request', 'permission_denied', 'not_found', 'schema', 'unauthenticated',
+          'schedule_in_past'
         ]
         && request.resource.data.updated_at == request.time
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([

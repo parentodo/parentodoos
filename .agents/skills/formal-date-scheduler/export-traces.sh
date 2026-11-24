@@ -45,8 +45,9 @@ fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/fds-export.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
+mkdir -p "${work}/tmp"
 set +e
-"$JAVA" -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC \
+"$JAVA" -XX:+UseParallelGC -Djava.io.tmpdir="${work}/tmp" -cp "$TLA2TOOLS" tlc2.TLC \
   -simulate "num=${BEHAVIOURS}" -depth 10 -seed "$SEED" -workers 1 \
   -config "$CFG" -metadir "${work}/meta" "$SPEC" > "${work}/tlc.log" 2>&1
 code=$?
@@ -74,6 +75,10 @@ for (const line of fs.readFileSync(logPath, "utf8").split("\n")) {
   if (!best || sha(text) < sha(best)) groups.set(prefix, text);
 }
 const ACTIONS = new Set(["Complete", "Revert", "ShiftSolo", "ShiftChain"]);
+// Refusal reasons: past_window (SR-080), not_pending (SR-045), invalid_chain_intent (SR-065, Q-05),
+// today_out_of_range (SR-006, Q-03), future_occurrence (SR-090, Q-06).
+const REFUSALS = new Set(["past_window", "not_pending", "invalid_chain_intent", "today_out_of_range", "future_occurrence"]);
+const reasons = {};
 // Every todo names its Guide subscription; a custom Todo has none (null).
 const checkTodos = (todos) => {
   for (const todo of todos) {
@@ -86,15 +91,20 @@ const files = new Map();
 let refused = 0;
 for (const text of groups.values()) {
   const trace = JSON.parse(text);
-  if (trace.version !== 1 || trace.source !== "tlc" || trace.epoch !== "2031-01-06" || !trace.steps.length) {
+  if (trace.version !== 1 || trace.source !== "tlc" || trace.epoch !== "2031-01-06" || !trace.steps.length
+    || !Number.isInteger(trace.serverToday)) {
     throw new Error("trace header out of contract: " + text.slice(0, 200));
   }
   checkTodos(trace.todos);
   for (const step of trace.steps) {
     if (!ACTIONS.has(step.action)) throw new Error("action out of contract: " + step.action);
     if (step.expect.ok === false) {
-      if (step.expect.error !== "past_window") throw new Error("refusal without past_window");
+      if (!REFUSALS.has(step.expect.error)) throw new Error("refusal reason out of contract: " + step.expect.error);
+      if (step.action === "ShiftChain" && (step.mode === "pinned") !== (step.expect.error === "invalid_chain_intent")) {
+        throw new Error("a pinned chain step must be refused with invalid_chain_intent, and only it");
+      }
       refused += 1;
+      reasons[step.expect.error] = (reasons[step.expect.error] || 0) + 1;
     } else if (!Array.isArray(step.expect.todos) || step.expect.todos.length !== trace.todos.length) {
       throw new Error("accepted step without the full todo state");
     } else {
@@ -109,5 +119,5 @@ for (const name of fs.readdirSync(outDir)) {
   if (/^tlc-.*\.json$/.test(name)) fs.unlinkSync(path.join(outDir, name));
 }
 for (const name of [...files.keys()].sort()) fs.writeFileSync(path.join(outDir, name), files.get(name));
-console.log("EXPORT: " + files.size + " traces, " + refused + " refused steps -> " + outDir);
+console.log("EXPORT: " + files.size + " traces, " + refused + " refused steps " + JSON.stringify(reasons) + " -> " + outDir);
 NODE

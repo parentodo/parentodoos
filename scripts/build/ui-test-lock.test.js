@@ -355,3 +355,42 @@ test("twelve runs racing over a dead holder's leftover never run two at once", a
   for (const line of fs.readFileSync(trace, "utf8").trim().split("\n")) { inside += line === "IN" ? 1 : -1; most = Math.max(most, inside); }
   assert.equal(most, 1);
 });
+
+// Review round 2, blocker 1: the start time was ps lstart in the writer's locale and zone, so a UI run taken in a Korean
+// terminal did not count for an en_US agent shell (and the reverse), and a second UI run went past the cap.
+const KOREAN = { LANG: "ko_KR.UTF-8", LC_ALL: "ko_KR.UTF-8", TZ: "Asia/Seoul" };
+const ENGLISH = { LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8", TZ: "UTC" };
+for (const [name, holderEnv, checkerEnv] of [["Korean holder, English checker", KOREAN, ENGLISH], ["English holder, Korean checker", ENGLISH, KOREAN]]) {
+  test(`a live UI run counts against the cap across locales and time zones (${name})`, async (t) => {
+    const f = fixture(t);
+    const fifo = path.join(f.root, "hold.fifo");
+    execFileSync("mkfifo", [fifo]);
+    const holder = spawn("bash", ["-c", `source '${LIB}'; ui_test_lock_acquire '${OTHER}' holder; echo READY; read -r _ < '${fifo}'`],
+      { env: { ...lockEnv(f.root), ...holderEnv }, stdio: ["ignore", "pipe", "pipe"] });
+    t.after(() => holder.kill("SIGKILL"));
+    let out = "";
+    holder.stdout.on("data", (chunk) => { out += chunk; });
+    const end = Date.now() + 15000;
+    while (!out.includes("READY")) { assert.ok(Date.now() < end, "the holder never took its lock"); await new Promise((resolve) => setTimeout(resolve, 50)); }
+    const second = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second && echo HELD`], {
+      encoding: "utf8", timeout: 15000,
+      env: { ...lockEnv(f.root), ...checkerEnv, PARENTODO_UI_TEST_WAIT_SECONDS: "1", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" },
+    });
+    assert.equal(second.status, 2, second.stdout + second.stderr);
+    assert.match(second.stderr, /gave up after \d+s waiting for a UI run slot: 1 UI run\(s\) active/);
+    assert.equal(second.stdout, "", "a second UI run went past the cap");
+  });
+}
+
+test("a UI lock record an older copy wrote (start only, in the writer's own form) still counts while its owner lives", (t) => {
+  const f = fixture(t);
+  const other = path.join(f.root, `parentodo-ui-test-${OTHER}`);
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, "pid"), `${process.pid}\n`);
+  fs.writeFileSync(path.join(other, "start"), `${execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", env: lockEnv(f.root) }).trim()}\n`);
+  const result = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second`], {
+    encoding: "utf8", timeout: 15000, env: { ...lockEnv(f.root), PARENTODO_UI_TEST_WAIT_SECONDS: "0" },
+  });
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /1 UI run\(s\) active/);
+});

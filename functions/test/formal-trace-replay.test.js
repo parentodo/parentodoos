@@ -10,25 +10,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { isDeepStrictEqual } = require("node:util");
 
-const { civilNoon, isoDateString } = require("../src/lifecycle-dates");
-const { memoryDb, loadCommitChainShift } = require("./support/memory-db");
+const { civilNoon } = require("../src/lifecycle-dates");
+const {
+  FAMILY, UNSUPPORTED_ALLOWLIST, ERROR_CODES, normalizeTraceTodo, todoToServer, byId, seedDocs, currentState, runShift,
+  stepDifferences,
+} = require("./formal-replay-harness");
 
 const TRACE_ROOT = path.join(__dirname, "..", "..", "parentodo-ios", "ParentodoTests", "Fixtures", "FormalTraces");
 const TRACE_DIRS = ["tlc", "seed"];
 
-// Actions the server cannot drive, each with the reason. Any other action the adapter does not know fails the
-// replay with "UNSUPPORTED <action>". An allowlisted step is not verified here: the replay takes the trace's
-// expected state as the new state, and says so in the test output.
-const UNSUPPORTED_ALLOWLIST = {
-  Complete: "the server has no complete path: status and occurred_on are a client Firestore write checked by "
-    + "firestore.rules (lane SR replays it through the Swift transition factory)",
-  Revert: "the server has no revert path: the write is the client's, as for Complete",
-};
-
-// Every function functions/index.js exports, with why it is not a Complete or Revert path. The allowlist above
-// holds only while this is true, so a new export fails the replay until someone classifies it.
+// Every function functions/index.js exports, with why it is not a Complete or Revert path. UNSUPPORTED_ALLOWLIST
+// (formal-replay-harness.js) holds only while this is true, so a new export fails the replay until someone classifies it.
 const NOT_COMPLETE_OR_REVERT = {
   commitChainShift: "the shift path this replay drives",
   resolveCustomTodoWindow: "resolves a new custom Todo's window; writes no status",
@@ -65,193 +58,91 @@ const NOT_COMPLETE_OR_REVERT = {
 // code), "error:<code>" (another refusal code), or "<todo id>.<field>".
 // The replay asserts the step still differs in exactly that way (so a fix, or a different failure, shows up as a
 // failure), then stops that trace.
-const KNOWN_DIFFERENCES = {};
+// Owner decisions of 2026-11-22 the model states and the server does not do yet (catalog
+// docs/policies/domain/schedule-shift-rules.md, "코드 미반영"). A code lane that implements one deletes its entries.
+const PINNED_CHAIN = "SR-065 (Q-05): the server must refuse a pinned chain request with invalid_chain_intent; "
+  + "chainShiftRequestFields still accepts it";
+const CLIENT_TODAY = "SR-006 (Q-03): a shift carries the client's civil today; the server must refuse one more than a day "
+  + "from its date (today_out_of_range) and check the past floor with the client today; it has no today field and "
+  + "checks with its own date";
 
-// Real server error codes -> the trace's error names.
-const ERROR_CODES = {
-  window_end_before_today: "past_window",
-  target_not_pending: "not_pending",
-  incomplete_chain_scope: "incomplete_scope",
-  target_not_in_scope: "not_in_scope",
-  stale_updated_at: "stale",
+const KNOWN_DIFFERENCES = {
+  "tlc/tlc-000325e3cddbf71c.json#0": { reason: PINNED_CHAIN, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-00296090f40a8621.json#1": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
+  "tlc/tlc-003203747a2702fd.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-003898e6856cd10c.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-00465d63fd39df76.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-0048bc2657a08f51.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-009a50f98466afd2.json#3": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
+  "tlc/tlc-00a49376ebde773d.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-00b46a420eb7ce5d.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-00b8724e7cb906c9.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-00bca883950f6145.json#3": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-00e1f6a3b9b6dde8.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-00ff40e0763821e5.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-010487b80fb56823.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-0124c95014708296.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-0132cc5d4ac35592.json#1": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-013c17ca625eb3a0.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-015dabc77c0ab2be.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-016f475ec686fe68.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-017599bbf7363d5f.json#1": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-017f5c531fa0ea8e.json#2": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
+  "tlc/tlc-019fbc87cc1d2e37.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-01a54d20af1817f7.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-01e694937c05519f.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-021f742f99bcf308.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-025a364d4fa35dd9.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-026ba722afe0e88c.json#2": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-02aed168ac3a24e6.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-02b2d3e4afaed7d1.json#1": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-02d95fdd3b295f72.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-02e2250cf8caec1d.json#1": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-02ecb21b4c234286.json#1": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-02fc93541747c729.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-031231a72d507900.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-03755822eb2920d4.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-03826263f3a8dbc6.json#3": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-038998ba3fbd2d90.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-03a5c74dfed6dcee.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-03acb7c92cb11a7d.json#1": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-03fbc7a7d97bc673.json#2": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-047c656cb042df44.json#0": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
+  "tlc/tlc-048329ddbe4c0c32.json#3": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-04b621708a0bf254.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-04c0ec4518cbb431.json#2": { reason: CLIENT_TODAY, differs: ["error:target_not_pending"] },
+  "tlc/tlc-04cd231dcafd0412.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-04ce9449fa464c90.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-053c3d405a5ea11e.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-056cff5d5b1387b8.json#2": { reason: CLIENT_TODAY, differs: ["error:target_not_pending"] },
+  "tlc/tlc-058cb84b01e2b9af.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-05d15b662bc64384.json#1": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-05d2377f5db036d1.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-05dbdc128214017e.json#3": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-05f12c4476d1d7f4.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-060a0810b382e6c6.json#2": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-064900cae3947011.json#0": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
+  "tlc/tlc-06dad8c94da726af.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-072d422c0756e968.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-08e9527d5ff09675.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-095077d1b404b1eb.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-09670ffd07f4cef7.json#1": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-097d60f73868dc2a.json#2": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-09c6abc998e406f4.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-0a0116ad106b3193.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-0a0919874c6677d2.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-0a7a35a4392e5586.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-0ac022d2f0767f62.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
+  "tlc/tlc-0acbec642a393daf.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-0b5e358caae2c3ce.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-0bccadd3546b178f.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-0db6266f4bf843b0.json#1": { reason: PINNED_CHAIN, differs: ["error:target_not_pending"] },
+  "tlc/tlc-0e8d22160b098386.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-0f105f55f9a27789.json#0": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
+  "tlc/tlc-11185b7ab41ddbea.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
+  "tlc/tlc-12647ac00efab581.json#2": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
+  "tlc/tlc-13e41fbe53e66896.json#0": { reason: PINNED_CHAIN, differs: ["outcome:accepted"] },
 };
-
-const FAMILY = "family-1";
-const UID = "uid-1";
-const MEMBER = "parent-1";
-const SUBJECT = "child-1";
-const SUBSCRIPTION = "sub-1";
-const REVISION = "2030-12-01T00:00:00.000Z";
-
-function dayToCivil(epoch, day) {
-  const date = civilNoon(epoch);
-  date.setUTCDate(date.getUTCDate() + day);
-  return isoDateString(date);
-}
-
-function civilToDay(epoch, civil) {
-  return Math.round((civilNoon(civil).getTime() - civilNoon(epoch).getTime()) / 86400000);
-}
-
-function intentToServer(epoch, intent) {
-  if (intent == null) return null;
-  if (intent.kind === "relativeOffset") {
-    return { kind: "relativeOffset", offset: { year: 0, month: 0, week_of_year: 0, day: intent.days } };
-  }
-  if (intent.kind === "pinned") {
-    return { kind: "pinned", start: dayToCivil(epoch, intent.start), end: dayToCivil(epoch, intent.end), precision: "day" };
-  }
-  throw new Error(`unknown trace intent ${JSON.stringify(intent)}`);
-}
-
-// A server intent that has no day-number form (a year, month or week component) is returned raw, so it can never
-// equal a trace intent and the mismatch shows it.
-function intentFromServer(epoch, intent) {
-  if (intent == null) return null;
-  if (intent.kind === "relativeOffset") {
-    const offset = intent.offset || {};
-    const calendar = ["year", "month", "week_of_year", "weekOfYear", "weekOfMonth", "week_of_month"]
-      .some((key) => (offset[key] ?? 0) !== 0);
-    return calendar ? { kind: "relativeOffset", raw: offset } : { kind: "relativeOffset", days: offset.day ?? 0 };
-  }
-  if (intent.kind === "pinned") {
-    return { kind: "pinned", start: civilToDay(epoch, intent.start), end: civilToDay(epoch, intent.end) };
-  }
-  return { raw: intent };
-}
-
-// A Todo's optional "subject" names the member it is for; without it the Todo is for SUBJECT.
-// A Guide Todo's optional "subscription" names its Guide subscription; without it the Todo is in SUBSCRIPTION.
-// A custom Todo has no subscription.
-function traceSubscription(todo) {
-  if (todo.kind === "custom") {
-    if (todo.subscription != null) throw new Error(`custom trace todo ${todo.id} has a subscription`);
-    return null;
-  }
-  return todo.subscription ?? SUBSCRIPTION;
-}
-
-function todoToServer(epoch, todo) {
-  const doc = {
-    status: todo.status,
-    sort_order: todo.sortOrder,
-    window_start: dayToCivil(epoch, todo.window.start),
-    window_end: dayToCivil(epoch, todo.window.end),
-    precision: "day",
-    occurred_on: todo.occurredOn == null ? null : dayToCivil(epoch, todo.occurredOn),
-    shift_intent: intentToServer(epoch, todo.intent),
-    updated_at: REVISION,
-    subject_member_id: todo.subject ?? SUBJECT,
-  };
-  if (todo.kind === "guide") Object.assign(doc, { guide_id: "guide-1", subscription_id: traceSubscription(todo) });
-  else if (todo.kind !== "custom") throw new Error(`unknown trace todo kind ${todo.kind}`);
-  return doc;
-}
-
-function todoFromServer(epoch, id, doc) {
-  return {
-    id,
-    sortOrder: doc.sort_order,
-    kind: doc.guide_id || doc.subscription_id ? "guide" : "custom",
-    subject: doc.subject_member_id,
-    subscription: doc.subscription_id ?? null,
-    window: { start: civilToDay(epoch, doc.window_start), end: civilToDay(epoch, doc.window_end) },
-    status: doc.status,
-    occurredOn: doc.occurred_on == null ? null : civilToDay(epoch, doc.occurred_on),
-    intent: intentFromServer(epoch, doc.shift_intent),
-  };
-}
-
-function normalizeTraceTodo(todo) {
-  return {
-    id: todo.id,
-    sortOrder: todo.sortOrder,
-    kind: todo.kind,
-    subject: todo.subject ?? SUBJECT,
-    subscription: traceSubscription(todo),
-    window: { start: todo.window.start, end: todo.window.end },
-    status: todo.status,
-    occurredOn: todo.occurredOn ?? null,
-    intent: todo.intent ?? null,
-  };
-}
-
-const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
-function seedDocs(trace) {
-  const docs = new Map();
-  docs.set(`users/${UID}`, { family_id: FAMILY, member_id: MEMBER });
-  docs.set(`family/${FAMILY}`, { user_ids: [UID], active_parent_user_ids: [UID], deleted_at: null });
-  docs.set(`family/${FAMILY}/members/${MEMBER}`, { role: "parent", user_id: UID, archived_at: null, deleted_at: null });
-  for (const todo of trace.todos) docs.set(`family/${FAMILY}/todos/${todo.id}`, todoToServer(trace.epoch, todo));
-  return docs;
-}
-
-function currentState(trace, docs) {
-  const prefix = `family/${FAMILY}/todos/`;
-  return [...docs.keys()].filter((key) => key.startsWith(prefix))
-    .map((key) => todoFromServer(trace.epoch, key.slice(prefix.length), docs.get(key)))
-    .sort(byId);
-}
-
-// The trace's chain order, (window.start, sortOrder, id). The client sends the revisions of the suffix it shows:
-// pending Guide rows of the target's subscription and subject, the target alone for a custom Todo. Which rows the
-// server then moves is what the replay compares.
-function requestedIds(state, step) {
-  const target = state.find((todo) => todo.id === step.target);
-  if (!target) throw new Error(`trace step targets unknown todo ${step.target}`);
-  if (step.action === "ShiftSolo" || target.kind === "custom") return [target.id];
-  const order = [...state].sort((a, b) => a.window.start - b.window.start || a.sortOrder - b.sortOrder || byId(a, b));
-  return order.slice(order.indexOf(target))
-    .filter((todo) => todo.status === "pending" && todo.kind === "guide" && todo.subscription === target.subscription
-      && todo.subject === target.subject)
-    .map((todo) => todo.id);
-}
-
-function shiftMode(step) {
-  if (step.action === "ShiftChain") return "chain";
-  if (step.mode === "relative") return "soloRelative";
-  if (step.mode === "pinned") return "soloPinned";
-  throw new Error(`ShiftSolo step has unknown mode ${step.mode}`);
-}
-
-let operationCounter = 0;
-
-async function runShift(trace, docs, step) {
-  const db = memoryDb(docs);
-  const commitChainShift = loadCommitChainShift(db);
-  const state = currentState(trace, docs);
-  const revisions = Object.fromEntries(requestedIds(state, step).map((id) => [id, docs.get(`family/${FAMILY}/todos/${id}`).updated_at]));
-  // The server's today is the earliest civil date current anywhere (UTC-12): at noon UTC on day D it is D.
-  const now = civilNoon(dayToCivil(trace.epoch, trace.today));
-  operationCounter += 1;
-  try {
-    const result = await commitChainShift("parentodo-dev", UID, step.target,
-      { kind: "relativeOffset", offset: { day: step.delta } }, revisions, `replay-${operationCounter}`, shiftMode(step), now);
-    return result.ok ? { ok: true } : { ok: false, code: result.reason };
-  } catch (error) {
-    return { ok: false, code: error.message };
-  }
-}
-
-function stateDifferences(actual, expected) {
-  const ids = [...new Set([...actual, ...expected].map((todo) => todo.id))].sort();
-  return ids.flatMap((id) => {
-    const a = actual.find((todo) => todo.id === id);
-    const e = expected.find((todo) => todo.id === id);
-    if (!a || !e) return [id];
-    return Object.keys(e).filter((key) => !isDeepStrictEqual(a[key], e[key])).map((key) => `${id}.${key}`);
-  });
-}
-
-function stepDifferences(trace, docs, step, outcome, before) {
-  if (outcome.ok !== (step.expect.ok !== false)) return [`outcome:${outcome.ok ? "accepted" : outcome.code}`];
-  if (!outcome.ok) {
-    if (step.expect.error && ERROR_CODES[outcome.code] !== step.expect.error) return [`error:${outcome.code}`];
-    return stateDifferences(currentState(trace, docs), before);
-  }
-  return stateDifferences(currentState(trace, docs), step.expect.todos.map(normalizeTraceTodo).sort(byId));
-}
 
 function checkStep(trace, docs, step, outcome, before) {
   const label = `${step.action} ${step.target}${step.delta === undefined ? "" : ` delta ${step.delta}`}`;
@@ -274,7 +165,11 @@ async function replay(t, relativeName, trace, knownDifferences = KNOWN_DIFFERENC
     const before = currentState(trace, docs);
     if (!["ShiftSolo", "ShiftChain"].includes(step.action)) {
       if (!UNSUPPORTED_ALLOWLIST[step.action]) assert.fail(`UNSUPPORTED ${step.action} at ${key}`);
-      assert.ok(step.expect.ok !== false, `UNSUPPORTED ${step.action} at ${key}: an allowlisted step must not expect a refusal`);
+      if (step.expect.ok === false) {
+        t.diagnostic(`${key} ${step.action} refused by the contract (${step.expect.error}), not verified on the server `
+          + `(${UNSUPPORTED_ALLOWLIST[step.action]}); state kept`);
+        continue;
+      }
       t.diagnostic(`${key} ${step.action} not verified on the server (${UNSUPPORTED_ALLOWLIST[step.action]}); expected state adopted`);
       for (const todo of step.expect.todos) docs.set(`family/${FAMILY}/todos/${todo.id}`, todoToServer(trace.epoch, todo));
       continue;
