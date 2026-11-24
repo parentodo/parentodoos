@@ -18,6 +18,7 @@ final class FormalSyncGraphDriver {
     private(set) var opNumbers: [String: Int] = [:]
     private var nextOpNumber = 1
     var problems: [String] = []
+    var recorded: [String: [String: Any]] = [:]
 
     init(graph: FormalSyncGraph) {
         self.graph = graph
@@ -79,7 +80,7 @@ final class FormalSyncGraphDriver {
             device.storage.flushPendingWrites(count: 1)
         case ("DrainStart", let device?):
             device.holds.origin = .drain
-            if device.launches == 0 { problems.append("DrainStart with no drain launched") }
+            if device.launches == 0 { problems.append("\(device.name).sched DrainStart with no drain launched") }
             device.launches -= 1
             let repo = device.repo
             Task { await repo.drainOperations(familyId: Self.familyId) }
@@ -167,7 +168,7 @@ final class FormalSyncGraphDriver {
     ) throws {
         let slot = try slot(of: device, path, in: source)
         let op = source.ops[slot.op - 1]
-        guard op.kind == "chain" || op.kind == "solo" else {
+        guard op.isShift else {
             server.clock = FormalSyncClock.label(source.rev + 1)
             repoNow = server.clock
             release(device, .clientTxn, op: slot.op, origin: FormalSyncHold.Origin(rawValue: path),
@@ -180,6 +181,9 @@ final class FormalSyncGraphDriver {
             problems.append("no held request for op\(slot.op) \(path)")
             return
         }
+        let shift = shiftSend(device, op: op, number: slot.op, request: hold.body)
+        problems += shift.differences
+        recorded[op.requestKey] = shift.entry
         guard edge.outcome != "network" else {
             wire.fail(.notConnectedToInternet)
             return
