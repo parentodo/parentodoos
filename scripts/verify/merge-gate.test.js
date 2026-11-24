@@ -258,18 +258,26 @@ test("a dev/build that does not carry the gate (another repo's hooks) is not jud
   assert.deepEqual(checkPush(repo), []);
 });
 
+// The full gate's script tests run in local-build's preflight, check_script_tests, not in a GATES.full row of their own
+// (gate-coverage.test.js checks that the gate runs it).
 test("the full gate's script-test step runs tests two folders deep under bash -c (review r1 nit 6)", () => {
-  const { GATES } = require("./diff-risk");
-  const step = GATES.full.find((s) => s.startsWith("node --test"));
+  const step = [
+    "set -euo pipefail",
+    "info() { :; }; ok() { :; }; warn() { :; }; err() { :; }",
+    'record() { echo "record: $*"; }',
+    "source " + JSON.stringify(here("preflight", "checks-scripts.sh")),
+    "check_script_tests",
+  ].join("\n");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gate-glob-"));
   const marker = (name) => "require('node:fs').writeFileSync(require('node:path').join(" + JSON.stringify(tmp) + ", " + JSON.stringify(name) + "), 'ran');\n";
   put(tmp, "scripts/top.test.js", marker("top"));
   put(tmp, "scripts/a/shallow.test.js", marker("shallow"));
   put(tmp, "scripts/a/b/deep.test.js", marker("deep"));
-  const env = { ...process.env };
+  const env = { ...process.env, REPO_TOPLEVEL: tmp, PARENTODO_SCRIPT_TESTS_STAMP: path.join(tmp, "stamp") };
   delete env.NODE_TEST_CONTEXT;
   const run = spawnSync("bash", ["-c", step], { cwd: tmp, encoding: "utf8", env });
   assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /record: script_tests warn true false 3 script test files pass/);
   for (const name of ["top", "shallow", "deep"]) assert.ok(fs.existsSync(path.join(tmp, name)), name + " test did not run: " + step);
 });
 
