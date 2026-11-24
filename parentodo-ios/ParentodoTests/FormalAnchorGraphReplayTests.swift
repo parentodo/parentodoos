@@ -1,0 +1,360 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import Parentodo
+
+/// Replays every client edge of the three M-ANCHOR graphs (Fixtures/FormalAnchorGraph/{shift,shapes,recalc}) through
+/// the real Swift code (FormalAnchorGraphDriver). Server actions (Recalc*, Reanchor, member writes other than
+/// EditBirth, SubscribeStale) are counted here and replayed by functions/test/formal-anchor-graph-replay.test.js.
+/// Edges whose Swift input is the same (the source state without the server's ops, and the step) run once and are
+/// compared with each edge's own expectation.
+///
+/// Every difference must be owned by the first knownDifferences rule that matches its edge, in one of that rule's
+/// signatures. G36 cannot be predicted per edge without a second implementation of the window rules, so the differing
+/// edges are pinned per shard instead: Fixtures/FormalAnchorGraph/swift-known-differences.txt holds, for each shard,
+/// each "rule action signature" with its edge count and the sha256 prefix of its edge numbers. A fix, or a difference
+/// of another kind, changes a pin and fails the shard. After a fix (or a change of shardCounts), rerun and copy the
+/// "ANCHOR-GRAPH-SWIFT pin" lines of the log into that file (scripts/verify has no generator; the format is one
+/// "<shard>\t<entries>" line per shard).
+@Suite("Formal anchor graph replay through the real Swift code", .serialized)
+@MainActor
+struct FormalAnchorGraphReplayTests {
+    struct Rule {
+        let id: String
+        let decision: String
+        let matches: (AnchorStep, AnchorState) -> Bool
+        /// Every way a matched edge may differ.
+        let signatures: Set<String>
+    }
+
+    /// Decisions the model states and iOS does not do yet. A code lane that implements one deletes its rule. The
+    /// first rule that matches an edge owns it.
+    static let knownDifferences: [Rule] = [
+        Rule(
+            id: "G36",
+            decision: "SR-023: an R2 (month-duration) window ends where the contract's resolveWindow says; the code's "
+                + "end differs, and so can the past-window refusal that reads it (Node pins the same rule)",
+            matches: { step, state in step.action.hasPrefix("Shift") && state.todos[1] != nil },
+            signatures: ["t2.window", "outcome:ok>past_window", "outcome:past_window>ok"]
+        ),
+        Rule(
+            id: "LC-ROW",
+            decision: "a birth-date edit writes birth_date and birth_civil_date only; iOS memberBirthDateUpdate still "
+                + "writes anchors[]",
+            matches: { step, _ in step.action == "EditBirth" },
+            signatures: ["member.row"]
+        ),
+        Rule(
+            id: "LC-PROV",
+            decision: "a manual restore of a Todo the member cascade archived clears that cascade mark; "
+                + "clientLifecycleFields (and functions todo-lifecycle.js) keep member_archive_provenance, so a later "
+                + "member restore can revive a Todo the user archived by hand",
+            matches: { step, state in step.action == "RestoreTodo" && state.todos[step.target]?.byCascade == true },
+            signatures: ["t1.byCascade", "t2.byCascade", "t3.byCascade"]
+        )
+    ]
+
+    /// How FormalAnchorGraphPlan sorts each graph's edges; this follows from the fixtures alone.
+    static let expectedDispositions: [String: [String: Int]] = [
+        "shift": [
+            "drive Complete": 68_553,
+            "drive Revert": 7740,
+            "drive ShiftChain": 274_212,
+            "drive ShiftSolo": 548_424,
+            "server Reanchor": 588,
+        ],
+        "shapes": [
+            "drive Complete": 22_964,
+            "drive EditBirth": 9397,
+            "drive Revert": 5380,
+            "drive ShiftSolo": 91_856,
+            "sameInput Complete": 2321,
+            "sameInput EditBirth": 387,
+            "sameInput Revert": 280,
+            "sameInput ShiftSolo": 9284,
+            "server Reanchor": 1146,
+            "server RecalcApplyFinalize": 481,
+            "server RecalcGenerate": 49,
+            "server RecalcSeal": 3144,
+        ],
+        "recalc": [
+            "drive ArchiveTodo": 229_872,
+            "drive Complete": 172_838,
+            "drive EditBirth": 147_120,
+            "drive RestoreTodo": 138_443,
+            "drive Revert": 57_034,
+            "drive ShiftChain": 345_676,
+            "drive ShiftSolo": 345_676,
+            "sameInput ArchiveTodo": 163_047,
+            "sameInput Complete": 132_336,
+            "sameInput EditBirth": 56_316,
+            "sameInput RestoreTodo": 88_963,
+            "sameInput Revert": 30_711,
+            "sameInput ShiftChain": 264_672,
+            "sameInput ShiftSolo": 264_672,
+            "server ArchiveMember": 148_890,
+            "server BackfillCivil": 46_368,
+            "server EditBirthInterrupted": 203_436,
+            "server Reanchor": 123_001,
+            "server RecalcApplyFinalize": 11_514,
+            "server RecalcGenerate": 57_083,
+            "server RecalcSeal": 76_256,
+            "server RestoreMember": 55_506,
+            "server SubscribeStale": 21_456,
+            "server WriteAnchorsRow": 210_351,
+            "server WriteTimestampOnly": 172_424,
+        ],
+    ]
+    /// Per graph and rule: the driven edges the rule owns, as "count sha256(edge numbers joined by newline)".
+    static let expectedRuleEdges: [String: [String: String]] = [
+        "shift": [
+            "G36": "822636 4facbbb04d67cc02d638201bf9b3062283311de85483029d52d34529366d67b8",
+        ],
+        "shapes": [
+            "G36": "101140 b5d1d24e12bef2c9e33a8cff5e81c72f53116fb4c063f2f170dd0d0839d12a58",
+            "LC-ROW": "9784 789b272e02d6181109a7d0b94fef9e0d553ecb257a16f18ef4373bbfd6be993a",
+        ],
+        "recalc": [
+            "G36": "1183732 3bd2b811dc303c4776323490866743fef19bdcce355f3571f3cbb74af053a246",
+            "LC-PROV": "106172 268645f60d1ee94e785c9678430fad8bf977d9ae91a771f99f77988f7143a380",
+            "LC-ROW": "203436 8ffb1872695a4f2c66208c46349f6ae4119041fd2ab67be2281ef156243c15a6",
+        ],
+    ]
+
+    nonisolated static let shardCounts = ["shift": 128, "shapes": 16, "recalc": 128]
+    /// Owner tier rule (as for the reminder graph replay): the unit pass replays every 16th shard of each graph, the
+    /// full merge gate (scripts/local-build.sh --gate, which sets TEST_RUNNER_PARENTODO_FULL_GRAPH_REPLAY=1) all of them.
+    nonisolated static let fullReplay = ProcessInfo.processInfo.environment["PARENTODO_FULL_GRAPH_REPLAY"] == "1"
+    nonisolated static let shards: [String] = ["shift", "shapes", "recalc"].flatMap { cfg in
+        (0..<shardCounts[cfg]!).filter { fullReplay || $0 % 16 == 0 }.map { String(format: "%@-%03d", cfg, $0) }
+    }
+
+    static let shift = Result { try Loaded("shift") }
+    static let shapes = Result { try Loaded("shapes") }
+    static let recalc = Result { try Loaded("recalc") }
+
+    static func loaded(_ cfg: String) throws -> Loaded {
+        switch cfg {
+        case "shift": return try shift.get()
+        case "shapes": return try shapes.get()
+        case "recalc": return try recalc.get()
+        default: throw FormalGraphError.line(cfg)
+        }
+    }
+
+    struct Loaded {
+        let graph: FormalAnchorGraph
+        let plan: FormalAnchorGraphPlan
+
+        init(_ cfg: String) throws {
+            graph = try FormalAnchorGraph.load(cfg)
+            plan = FormalAnchorGraphPlan(graph: graph)
+        }
+    }
+
+    @Test("each graph holds every edge graph.json counts, and its driven edges and rule sets are as pinned",
+          arguments: ["shift", "shapes", "recalc"])
+    func graphLoads(_ cfg: String) throws {
+        let loaded = try Self.loaded(cfg)
+        let graph = loaded.graph
+        #expect(graph.header.model == "AnchorReplay")
+        #expect(graph.states.count == graph.header.counts.states)
+        #expect(graph.edges.count == graph.header.counts.edges)
+        var members: [String: [Int]] = [:]
+        for group in 0..<loaded.plan.groupCount {
+            for index in loaded.plan.edges(group) {
+                let edge = graph.edges[index]
+                let state = try AnchorState(graph.states[Int(edge.source)])
+                if let rule = Self.knownDifferences.first(where: { $0.matches(graph.steps[Int(edge.step)], state) }) {
+                    members[rule.id, default: []].append(index)
+                }
+            }
+        }
+        let rules = members.mapValues { edges -> String in
+            let text = edges.sorted().map(String.init).joined(separator: "\n")
+            let digest = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+            return "\(edges.count) \(digest)"
+        }
+        print("ANCHOR-GRAPH-SWIFT plan cfg=\(cfg) \(loaded.plan.dispositions.sorted { $0.key < $1.key }) "
+            + "rules \(rules.sorted { $0.key < $1.key })")
+        #expect(loaded.plan.dispositions.values.reduce(0, +) == graph.edges.count)
+        #expect(loaded.plan.dispositions == Self.expectedDispositions[cfg] ?? [:])
+        #expect(rules == Self.expectedRuleEdges[cfg] ?? [:])
+    }
+
+    @Test("each shard of the anchor graphs replays edge by edge", arguments: shards)
+    func replayShard(_ name: String) async throws {
+        let cfg = String(name.prefix { $0 != "-" })
+        guard let shard = Int(name.suffix(3)), let count = Self.shardCounts[cfg] else { throw FormalGraphError.line(name) }
+        let loaded = try Self.loaded(cfg)
+        let graph = loaded.graph
+        let plan = loaded.plan
+        let driver = try FormalAnchorGraphDriver(header: graph.header)
+        let first = shard * plan.groupCount / count
+        let last = (shard + 1) * plan.groupCount / count
+        var census: [String: [Int]] = [:]
+        var problems: [String] = []
+        var compared = 0
+        let clock = ContinuousClock()
+        let started = clock.now
+        for group in first..<last {
+            let edges = plan.edges(group)
+            let lead = graph.edges[edges[0]]
+            let step = graph.steps[Int(lead.step)]
+            let state = try AnchorState(graph.states[Int(lead.source)])
+            let result: FormalAnchorGraphDriver.Result
+            do {
+                result = try await driver.run(step, from: state)
+            } catch {
+                problems.append("edge \(edges[0]) \(step) from \(graph.states[Int(lead.source)]): driver threw \(error)")
+                continue
+            }
+            for index in edges {
+                let edge = graph.edges[index]
+                compared += 1
+                let model = graph.outcomes[Int(edge.outcome)]
+                let source = edge.source == lead.source ? state : try AnchorState(graph.states[Int(edge.source)])
+                let found = Self.differences(step, result, model: model,
+                                             expected: try AnchorState(graph.states[Int(edge.destination)]))
+                let rule = Self.knownDifferences.first { $0.matches(step, source) }
+                let label = rule.map { "\($0.id) " } ?? ""
+                for signature in found { census["\(label)\(step.action) \(signature)", default: []].append(index) }
+                let problem: String?
+                switch rule {
+                case _ where found.isEmpty: problem = nil
+                case nil: problem = "differs from the model with no rule: \(found)"
+                case let rule?:
+                    problem = Set(found).isSubset(of: rule.signatures) ? nil
+                        : "\(rule.id) differs in another way than the rule says: \(found)"
+                }
+                if let problem {
+                    problems.append("edge \(index) \(step) model=\(model) from \(graph.states[Int(edge.source)]) "
+                        + "to \(graph.states[Int(edge.destination)]): \(problem); Swift gave \(result)")
+                }
+            }
+        }
+        let pin = Self.pin(census)
+        print("ANCHOR-GRAPH-SWIFT shard=\(name) inputs=\(last - first) edges=\(compared) problems=\(problems.count) "
+            + "elapsed=\(clock.now - started)")
+        print("ANCHOR-GRAPH-SWIFT pin \(name)\t\(pin)")
+        for problem in problems.prefix(10) { Issue.record("\(problem)") }
+        #expect(problems.isEmpty, "shard \(name): \(problems.count) edges fail")
+        let pinned = try Self.pinned.get()[name]
+        #expect(pinned == pin, "shard \(name): the differing edges changed. A fix? Update swift-known-differences.txt")
+    }
+
+    /// "<rule> <action> <signature>=<count>:<sha256 prefix of the sorted edge numbers>" joined by "; ", or "-".
+    static func pin(_ census: [String: [Int]]) -> String {
+        guard !census.isEmpty else { return "-" }
+        return census.sorted { $0.key < $1.key }.map { key, edges in
+            let text = edges.sorted().map(String.init).joined(separator: "\n")
+            let digest = SHA256.hash(data: Data(text.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+            return "\(key)=\(edges.count):\(digest)"
+        }.joined(separator: "; ")
+    }
+
+    static let pinned = Result { () throws -> [String: String] in
+        guard let root = FormalGraphBundle.fixtures else { throw FormalGraphError.missingFixtures }
+        let text = try String(contentsOf: root.appendingPathComponent("FormalAnchorGraph/swift-known-differences.txt"),
+                              encoding: .utf8)
+        var pins: [String: String] = [:]
+        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            guard parts.count == 2 else { throw FormalGraphError.line(String(line)) }
+            pins[String(parts[0])] = String(parts[1])
+        }
+        return pins
+    }
+
+    /// The fields a step owns. A refusal of the same reason compares the Todos too (they must not move).
+    static func differences(
+        _ step: AnchorStep, _ result: FormalAnchorGraphDriver.Result, model: String, expected: AnchorState
+    ) -> [String] {
+        if result.outcome != model { return ["outcome:\(model)>\(result.outcome)"] }
+        if step.action == "EditBirth" {
+            let want = "\(expected.civil ?? "-"),\(expected.ts),\(expected.row)"
+            guard let got = result.member, got != want else { return [] }
+            let gotParts = got.split(separator: ",", omittingEmptySubsequences: false)
+            let wantParts = want.split(separator: ",", omittingEmptySubsequences: false)
+            return zip(["member.civil", "member.ts", "member.row"], zip(gotParts, wantParts))
+                .compactMap { $0.1.0 == $0.1.1 ? nil : $0.0 }
+        }
+        return zip(result.todos, expected.todos).enumerated().flatMap { index, pair -> [String] in
+            let id = "t\(index + 1)"
+            guard let got = pair.0, let want = pair.1 else { return pair.0 == pair.1 ? [] : ["\(id).presence"] }
+            var fields: [String] = []
+            if got.status != want.status { fields.append("\(id).status") }
+            if got.due != want.due { fields.append("\(id).due") }
+            switch step.action {
+            case "ShiftSolo", "ShiftChain":
+                if got.start != want.start || got.end != want.end { fields.append("\(id).window") }
+                if got.intent != want.intent { fields.append("\(id).intent") }
+            case "ArchiveTodo", "RestoreTodo":
+                if got.prev != want.prev { fields.append("\(id).prev") }
+                if got.byCascade != want.byCascade { fields.append("\(id).byCascade") }
+            default:
+                break
+            }
+            return fields
+        }
+    }
+}
+
+/// Which edges run in Swift. Driven edges with the same Swift input (source state without its ops, and the step)
+/// form one group: the first runs, all are compared.
+struct FormalAnchorGraphPlan {
+    static let driven: Set<String> = ["ShiftSolo", "ShiftChain", "Complete", "Revert", "ArchiveTodo", "RestoreTodo", "EditBirth"]
+
+    private struct Key: Hashable {
+        let state: Substring
+        let step: Int32
+    }
+
+    let dispositions: [String: Int]
+    let groupCount: Int
+    private let starts: [Int32]
+    private let members: [Int32]
+
+    init(graph: FormalAnchorGraph) {
+        var ids: [Key: Int32] = [:]
+        var groupOf = [Int32](repeating: -1, count: graph.edges.count)
+        var sizes: [Int32] = []
+        var dispositions: [String: Int] = [:]
+        for (index, edge) in graph.edges.enumerated() {
+            let action = graph.steps[Int(edge.step)].action
+            guard Self.driven.contains(action) else {
+                dispositions["server \(action)", default: 0] += 1
+                continue
+            }
+            let line = graph.states[Int(edge.source)]
+            let key = Key(state: line[..<(line.lastIndex(of: " ") ?? line.endIndex)], step: edge.step)
+            if let group = ids[key] {
+                groupOf[index] = group
+                sizes[Int(group)] += 1
+                dispositions["sameInput \(action)", default: 0] += 1
+            } else {
+                let group = Int32(sizes.count)
+                ids[key] = group
+                groupOf[index] = group
+                sizes.append(1)
+                dispositions["drive \(action)", default: 0] += 1
+            }
+        }
+        var starts = [Int32](repeating: 0, count: sizes.count + 1)
+        for (group, size) in sizes.enumerated() { starts[group + 1] = starts[group] + size }
+        var next = Array(starts.dropLast())
+        var members = [Int32](repeating: 0, count: Int(starts.last ?? 0))
+        for (index, group) in groupOf.enumerated() where group >= 0 {
+            members[Int(next[Int(group)])] = Int32(index)
+            next[Int(group)] += 1
+        }
+        self.dispositions = dispositions
+        groupCount = sizes.count
+        self.starts = starts
+        self.members = members
+    }
+
+    func edges(_ group: Int) -> [Int] {
+        members[Int(starts[group])..<Int(starts[group + 1])].map(Int.init)
+    }
+}
