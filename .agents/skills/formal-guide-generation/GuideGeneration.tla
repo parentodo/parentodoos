@@ -15,6 +15,10 @@
 \*   FinalizerRereads  GR-06a/b     the finalizer plans against each Todo as it is at finalize (LC-G2)
 \*   InactiveSkip      GR-07        no upgrade of an unsubscribed subscription
 \*   ReanchorOnCreate  GR-08b       the create trigger puts a pending unpinned Todo on Table(anchor, rule, offset)
+\*   LegacyTrimOnWindow F15 (owner 2026-11-23)  the create trigger trims a legacy one-day-late end whenever the window
+\*                                  is unchanged since create, whatever the status; code: only an unchanged document
+\*   ResumeSkipsEnded  F16 (owner 2026-11-23)  a resume uses its own day: it drops staged adds whose window ended and
+\*                                  deletes their hidden staged documents; code: it adds them
 \*
 \* Scenarios: one family per cfg (create, resub, upgrade); codetoday.cfg takes all three families with every flag
 \* FALSE, so it is each decided cfg run against the code. Days count from 2031-01-01 (GuideTable.tla).
@@ -22,6 +26,7 @@ EXTENDS Naturals, Integers, FiniteSets, TLC, GuideTable, AnchorShared
 
 CONSTANTS Scenarios,
           Q11Filter, ResubRefuse, UpgradeSkipsEnded, FinalizerRereads, InactiveSkip, ReanchorOnCreate,
+          LegacyTrimOnWindow, ResumeSkipsEnded,
           MaxCreate, MaxResub, MaxUpgrade
 
 Items   == {"i1", "i2", "i3", "i4"}
@@ -91,6 +96,8 @@ ScenDef ==
     @@ ("upgrade-birth-fresh"             :> [family |-> "upgrade", anchor |-> "B", today |-> 19,  client |-> "current"])
     @@ ("upgrade-birth-straddle"          :> [family |-> "upgrade", anchor |-> "B", today |-> 50,  client |-> "current"])
     @@ ("upgrade-birth-fresh-donePinned"  :> [family |-> "upgrade", anchor |-> "B", today |-> 19,  client |-> "current"])
+    \* F16: i4 (RD) ends on day 23, the start day, so a DayPasses between staging and resume ends it.
+    @@ ("upgrade-birth-endsDay23"         :> [family |-> "upgrade", anchor |-> "B", today |-> 23,  client |-> "current"])
 
 ASSUME Scenarios \subseteq DOMAIN ScenDef
 
@@ -100,7 +107,7 @@ ActionsOf(f) ==
       [] f = "upgrade" -> {"UpgradeCall", "UpgradeInterrupted", "UpgradeResume", "UpgradeRacing", "UserWrite",
                            "Purge", "Unsubscribe", "Tap", "Drain", "CreateTrigger", "DayPasses"}
 UserKindsOf(f) ==
-    CASE f = "create"  -> {"complete", "shift1d", "pin1d"}
+    CASE f = "create"  -> {"complete", "revert", "shift1d", "pin1d"}
       [] f = "resub"   -> {"archive"}
       [] f = "upgrade" -> {"complete", "revert", "shift1d", "shift1m", "archive"}
 RacingKinds == {"complete", "shift1m", "pin1d"}
@@ -178,6 +185,10 @@ Rec(act, dev, item, kind, anchor, outcome) ==
 
 Can(a) == /\ a \in ActionsOf(Family)
           /\ steps < MaxStepsOf(Family)
+
+\* A legacy client's window as it created it: the Table start and the end one day late (pre ADR 0001).
+LegacyWindowAtCreate(t, a) ==
+    a # "none" /\ <<t.s, t.e>> = <<Win(a, t.rule, Zero)[1], Win(a, t.rule, Zero)[2] + 1>>
 
 \* ---------------------------------------------------------------- user writes (shared with UpgradeRacing)
 UserEnabled(i, t, k) ==
@@ -350,7 +361,11 @@ CreateTrigger(i) ==
     /\ todo[i] # NoTodo /\ todo[i].trig
     /\ LET t == todo[i]
            r == t.rule
-           t1 == IF t.by = "legacy" /\ t.rev = t.crev /\ r \notin PortionRules THEN [t EXCEPT !.e = @ - 1] ELSE t
+           \* Code: the update's lastUpdateTime precondition (any later write fails it). F15 decided: the window
+           \* equals the one the legacy client created, whatever else changed (status, rev).
+           legacy == /\ t.by = "legacy" /\ r \notin PortionRules
+                     /\ IF LegacyTrimOnWindow THEN LegacyWindowAtCreate(t, sub.anchor) ELSE t.rev = t.crev
+           t1 == IF legacy THEN [t EXCEPT !.e = @ - 1] ELSE t
            re == ReanchorOnCreate /\ t1.status = "pending" /\ t1.intent.k # "pin" /\ sub.anchor # "none"
            w == IF re THEN Win(sub.anchor, r, Offset(t1)) ELSE <<t1.s, t1.e>>
            t2 == [t1 EXCEPT !.s = w[1], !.e = w[2], !.trig = FALSE]
@@ -438,7 +453,12 @@ UpgradeResume ==
        THEN /\ UNCHANGED <<sub, todo, staged>>
             /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "guide_target_missing"))
        ELSE IF sub.state = "active" /\ sub.gen = "staged"
-       THEN /\ todo' = IF FinalizerRereads THEN Finalize(staged.plan, todo, FALSE) ELSE ResumeCode(staged.plan, todo)
+       THEN /\ LET \* F16 decided (ResumeSkipsEnded): the resume's own day drops a staged add whose window ended,
+                   \* and its hidden staged document is deleted. Code: the staged add is finalized.
+                   ended == {i \in Items : ResumeSkipsEnded /\ staged.plan[i].k = "add" /\ TableEnd(sub.anchor, 2, i) < today}
+                   p == [i \in Items |-> IF i \in ended THEN NoEntry ELSE staged.plan[i]]
+                   ts == [i \in Items |-> IF i \in ended /\ todo[i] # NoTodo /\ todo[i].hidden THEN NoTodo ELSE todo[i]]
+               IN todo' = IF FinalizerRereads THEN Finalize(p, ts, FALSE) ELSE ResumeCode(p, ts)
             /\ sub' = [sub EXCEPT !.version = 2, !.gen = "none"]
             /\ staged' = NoStage
             /\ Step(Rec("UpgradeResume", "-", "-", "-", "-", "ok"))
@@ -516,9 +536,14 @@ Dev == last.dev
 Exists(t) == t # NoTodo
 Shown(t) == Exists(t) /\ ~t.hidden
 TblEnd(a, r) == Win(a, r, Zero)[2]
+TblStart(a, r) == Win(a, r, Zero)[1]
 OffsetOf(t) == IF t.intent.k = "rel" THEN <<t.intent.m, t.intent.d>> ELSE Zero
 Unpinned(t) == t.intent.k # "pin"
 WindowOf(t) == <<t.s, t.e>>
+\* F15 (owner): a legacy component window still as its client created it (Table start, end one day late).
+LegacyAtCreate(t) ==
+    /\ t.by = "legacy" /\ t.rule \notin PortionRules /\ sub.anchor # "none"
+    /\ WindowOf(t) = <<TblStart(sub.anchor, t.rule), TblEnd(sub.anchor, t.rule) + 1>>
 Created(i) == ~Exists(pre.todo[i]) /\ Exists(todo[i])
 FinalizeStep == Act \in {"UpgradeCall", "UpgradeRacing", "UpgradeResume"} /\ last.outcome = "ok"
 \* An upgrade step's add: a v2 item that had no document, or only a staged hidden one, is now a visible Todo.
@@ -589,13 +614,24 @@ TriggerWritesEarned ==
         LET i == last.item
             t == pre.todo[i]
             u == todo[i]
-            legacy == t.by = "legacy" /\ t.rev = t.crev /\ t.rule \notin PortionRules
-            earned == {WindowOf(t)}
-                      \cup (IF legacy THEN {<<t.s, t.e - 1>>} ELSE {})
+            legacy == LegacyAtCreate(t)
+            trim == IF legacy THEN {<<t.s, t.e - 1>>} ELSE {}
+            earned == {WindowOf(t)} \cup trim
                       \cup (IF sub.anchor # "none" THEN {Win(sub.anchor, t.rule, OffsetOf(t))} ELSE {})
         IN  /\ u.intent = t.intent /\ u.status = t.status /\ u.rule = t.rule
-            /\ (t.status # "pending" \/ ~Unpinned(t) \/ t.hidden \/ t.ch) => WindowOf(u) = WindowOf(t)
+            /\ (t.status # "pending" \/ ~Unpinned(t) \/ t.hidden \/ t.ch) => WindowOf(u) \in {WindowOf(t)} \cup trim
             /\ WindowOf(u) \in earned
+
+\* G8b LegacyEndTrimmed (F15, owner 2026-11-23): the create trigger trims a legacy one-day-late end whenever the
+\* window is still the one its client created, whatever the status.
+LegacyEndTrimmed ==
+    (Act = "CreateTrigger" /\ LegacyAtCreate(pre.todo[last.item]) /\ ~pre.todo[last.item].ch)
+        => todo[last.item].e = pre.todo[last.item].e - 1
+
+\* G6c FinalizeLeavesNoHidden (GR-06c on a resume, F16 owner 2026-11-23): after a finalize step no hidden staged
+\* document is left: every staged add is either a Todo or, when it ended before the step's day, deleted.
+FinalizeLeavesNoHidden ==
+    FinalizeStep => \A i \in Items : ~(Exists(todo[i]) /\ todo[i].hidden)
 
 \* G9 UpgradeSparesTerminalAndPinned (GR-06b): a finalize step leaves window, rule and intent of a Todo that was
 \* done, archived or pinned when the finalizer found it; it archives only a Todo that was pending then, with
@@ -687,6 +723,15 @@ F5 == Act = "Drain" => (DrainCreatesExactlyUnended /\ CountMatchesCreated)
 F9 == Act \in {"UpgradeCall", "UpgradeRacing", "UpgradeResume"} => UpgradeAddsExactlyUnended
 \* F10: an upgrade of an unsubscribed subscription stages it and its Todos.
 F10 == Act \in {"UpgradeCall", "UpgradeInterrupted", "UpgradeResume"} => InactiveNeverStaged
+\* F15: a legacy Todo changed (for example completed) before its create trigger keeps the one-day-late end.
+F15 == LegacyEndTrimmed
+\* F16: a resume on a later day finalizes a staged add whose window ended in between, or leaves its hidden document.
+F16 == Act = "UpgradeResume" => (UpgradeAddsExactlyUnended /\ FinalizeLeavesNoHidden)
+\* F17 (issue #100, no decided rule yet): an interrupted upgrade, an Unsubscribe and a re-add leave an active
+\* subscription with a stage it can never finalize (its Todos keep pending_generation, a staged add stays hidden).
+\* Not in any cfg's INVARIANTS: findings.sh shows it in codetoday and expects the decided cfg to show it too until
+\* the owner decides the fix.
+F17 == ~(staged.on /\ sub.state = "active" /\ sub.gen = "none")
 
 \* Measurement only: one view per edge (state before, step, state after), without steps and the shown ghost.
 \* Run with -workers 1 (breadth first), so the shallowest copy of each edge is the one kept; distinct views minus
