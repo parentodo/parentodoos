@@ -149,7 +149,7 @@ cleanup_preflight_handoff() {
 cleanup_local_build() {
   local exit_status=$?
   bg_stop_all
-  replay_release_simulator
+  replay_release_simulators
   if [ "$EMULATORS_STARTED" = true ]; then
     cleanup_emulators || true
   fi
@@ -271,7 +271,7 @@ if [ "$CLEAN" = true ]; then
 fi
 BUILD_LOG="${BUILD_LOG:-$DERIVED_DATA_PATH/logs/local-build.log}"
 mkdir -p "$(dirname "$BUILD_LOG")"
-log "Logs: $BUILD_LOG (builds); $(pass_log '<suite>') for rules, functions, unit, replay, integration, ui"
+log "Logs: $BUILD_LOG (builds); $(pass_log '<suite>') for rules, functions, unit, replay-<row>, integration, ui"
 
 if phases_need_simulator; then
   if [[ ! "$SIMULATOR_ID" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]; then
