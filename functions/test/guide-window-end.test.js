@@ -7,18 +7,24 @@ const weekRule = { calendar: "gregorian", distance: {}, window_duration: { day: 
 const guideTodo = (fields) => ({ guide_id: "g", schedule_rule: weekRule, shift_intent: { kind: "none" }, ...fields });
 
 const CREATED_AT = "2027-01-01T00:00:00.000000Z";
+const LATER = "2027-01-02T00:00:00.000000Z";
+const FAILED_PRECONDITION = 9;
 
-function fakeSnapshot(data, updateError = null) {
+function fakeSnapshot(created, { current = created, currentUpdateTime = CREATED_AT, updateError = null } = {}) {
   const writes = [];
   const preconditions = [];
   const ref = {
     update: async (fields, precondition) => {
       preconditions.push(precondition);
       if (updateError) throw updateError;
+      if (precondition?.lastUpdateTime !== currentUpdateTime) {
+        throw Object.assign(new Error("FAILED_PRECONDITION"), { code: FAILED_PRECONDITION });
+      }
       writes.push(fields);
     },
+    get: async () => ({ exists: current != null, data: () => current, updateTime: currentUpdateTime, ref }),
   };
-  return { writes, preconditions, updateTime: CREATED_AT, data: () => data, ref };
+  return { writes, preconditions, updateTime: CREATED_AT, data: () => created, ref };
 }
 
 test("an old client's 8-day Guide week is classified exclusive and fixed to 7 days", () => {
@@ -107,15 +113,24 @@ test("normalizing on create only writes over the snapshot it read", async () => 
   assert.deepEqual(snapshot.preconditions, [{ lastUpdateTime: CREATED_AT }]);
 });
 
-test("a Todo changed after its create is left alone by a late trigger", async () => {
-  const changed = Object.assign(new Error("FAILED_PRECONDITION"), { code: 9 });
-  const snapshot = fakeSnapshot(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" }), changed);
+test("F15: a window the user moved after create is left alone by a late trigger", async () => {
+  const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" });
+  const moved = { ...created, window_start: "2027-03-08", window_end: "2027-03-15", shift_intent: { kind: "relativeOffset", offset: { day: 7 } } };
+  const snapshot = fakeSnapshot(created, { current: moved, currentUpdateTime: LATER });
+  assert.deepEqual(await normalizeCreatedGuideTodo(snapshot), { kind: "changedSinceCreate" });
+  assert.deepEqual(snapshot.writes, []);
+});
+
+test("F15: a window the user pinned in place after create is left alone by a late trigger", async () => {
+  const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" });
+  const pinned = { ...created, shift_intent: { kind: "pinned", start: "2027-03-01", end: "2027-03-08", precision: "week" } };
+  const snapshot = fakeSnapshot(created, { current: pinned, currentUpdateTime: LATER });
   assert.deepEqual(await normalizeCreatedGuideTodo(snapshot), { kind: "changedSinceCreate" });
   assert.deepEqual(snapshot.writes, []);
 });
 
 test("other write failures still reach the trigger", async () => {
   const unavailable = Object.assign(new Error("UNAVAILABLE"), { code: 14 });
-  const snapshot = fakeSnapshot(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" }), unavailable);
+  const snapshot = fakeSnapshot(guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" }), { updateError: unavailable });
   await assert.rejects(normalizeCreatedGuideTodo(snapshot), unavailable);
 });
