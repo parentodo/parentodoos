@@ -280,3 +280,31 @@ why: an accepted shift marks the scope done
 file: AnchorReplay.tla
 from:                                   THEN [todo[c] EXCEPT !.window = res[c].window, !.intent = res[c].intent]
 to:                                   THEN [todo[c] EXCEPT !.window = res[c].window, !.intent = res[c].intent, !.status = "done"]
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreMember keeps the stored window of a Todo it brings back to pending
+file: AnchorReplay.tla
+from:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
+to:         hit(t) == FALSE
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreMember recomputes without the user shift offset
+file: AnchorReplay.tla
+from: THEN [restored[t] EXCEPT !.window = Recomputed(restored, member, subAnchor, t)]
+to: THEN [restored[t] EXCEPT !.window = Resolve(Anchor(t, member, subAnchor), RuleOf[t], Off0)]
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreMember keeps the stored window when the recomputed one has ended
+file: AnchorReplay.tla
+from:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
+to:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t) /\ Recomputed(restored, member, subAnchor, t).end >= today
+
+invariant: PendingRestoreRecomputes
+cfg: shapes.cfg
+why: restoreMember recomputes a pinned Todo too
+file: AnchorReplay.tla
+from:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
+to:         hit(t) == back(t) /\ restored[t].status = "pending" /\ Anchor(t, member, subAnchor) # NoDay
