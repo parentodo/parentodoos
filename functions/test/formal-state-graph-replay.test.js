@@ -31,9 +31,9 @@ const KNOWN_DIFFERENCES = [
     decision: "the server must refuse a pinned chain request with invalid_chain_intent; chainShiftRequestFields still accepts it",
     matches: (edge) => edge.step.action === "ShiftChain" && edge.step.mode === "pinned",
     signatures: {
-      "error:target_not_pending": { edges: 6130, sha256: "b044ef6cc2dac8b7b93b04c4717bf914daad2acc4545488150ee9eb9546b9d34" },
-      "error:window_end_before_today": { edges: 237, sha256: "4fa4c0768d09e6e17283e76f9c0839057a596f603afdff6eb58bdc6e7deb0580" },
-      "outcome:accepted": { edges: 32509, sha256: "2fee11e2a1c81ab319f3a3e8b68ed2190fea25ca4387f6c9d8d7313ce58df620" },
+      "error:target_not_pending": { edges: 6130, sha256: "c62ac06df60dc96c420974ea4fde5b5c1e6c21f04015df253b121f112673edec" },
+      "error:window_end_before_today": { edges: 237, sha256: "c28ee3fc10362e28e3b7ceb63b62be457646a190d5878a5250f8280c405c6be3" },
+      "outcome:accepted": { edges: 32509, sha256: "f834354288e6d5de08ede27be0537ea6a3440d0ac9b0ed136b0b7389fa4359cb" },
     },
   },
   {
@@ -42,10 +42,10 @@ const KNOWN_DIFFERENCES = [
       + "(today_out_of_range) and check the past floor with the client today; it has no today field and checks with its own date",
     matches: (edge) => edge.trace.serverToday !== edge.trace.today,
     signatures: {
-      "error:target_not_pending": { edges: 608, sha256: "4345bc176ec1d96d7896139beacfa08f6bca1ee7fcb7dc0b5f9cd853fa87576f" },
-      "error:window_end_before_today": { edges: 729, sha256: "809242ca355e54347111b299b11e78d99c0ecc50c7cb5218913fdb1c14237d93" },
-      "outcome:accepted": { edges: 14957, sha256: "ff873d7cc1e55cfab5efefd4fcc093e016d6653b5cc875017356d47900a252b7" },
-      "outcome:window_end_before_today": { edges: 16673, sha256: "baf5927499c986aafea0923be8c60bdcad6b06fdf4be3806c052dc09748e72b2" },
+      "error:target_not_pending": { edges: 1824, sha256: "556471ca29fbe0660ca0a8b1612cf323f95f5609ca4cc56059ecfe267192cbee" },
+      "error:window_end_before_today": { edges: 729, sha256: "5098b8cdb796f4510bac7f07a2dce34a21f7bd1c21594da241112fe290e3a009" },
+      "outcome:accepted": { edges: 14957, sha256: "03d3320ffa82d62d9a39fe882ebfa03dad4f6b5413dfa1de678d545cbd95fc6f" },
+      "outcome:window_end_before_today": { edges: 16673, sha256: "94988e3be37aa5a513b09b24b4e2667707247d30de2f07cbc61d7eaa61a55e55" },
     },
   },
 ];

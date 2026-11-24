@@ -38,6 +38,10 @@ const GATES = {
     "~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app",
     "node --test 'scripts/**/*.test.js'",
     "cd functions && npm test",
+    // Offset 450 keeps the emulator suites off the build-slot offsets local-build leases, the default suite and the
+    // rules (300) and lifecycle (420) suites; functions-emulator-gate.test.js checks every fixed port (firebase-tools
+    // picks a free Firestore websocket port). Two runs at 450 on one Mac take turns on its emulator lease.
+    "scripts/verify/run-functions-emulator-suite.sh --port-offset 450",
   ],
 };
 

@@ -25,6 +25,13 @@ struct FormalStateGraphReplayTests {
     /// rule that matches an edge owns it.
     static let knownDifferences: [Rule] = [
         Rule(
+            id: "SR-045 solo",
+            decision: "a solo shift of a done target is refused (not_pending), as the server does; "
+                + "iOS shiftSolo moves the done Todo",
+            matches: { edge, state in edge.step.action == "ShiftSolo" && state.todos[edge.step.target].done },
+            signatures: ["outcome:applied", "reason:past_window"]
+        ),
+        Rule(
             id: "SR-090 (Q-06)",
             decision: "Complete refuses an occurred_on after today (future_occurrence); iOS toggleTodo records it",
             matches: { edge, state in edge.step.action == "Complete" && (edge.step.occurredOn ?? .min) > state.today },
@@ -35,9 +42,23 @@ struct FormalStateGraphReplayTests {
     /// How FormalGraphSwiftPlan sorts the edges, and how many driven edges each rule owns; both follow from the
     /// fixtures alone. A change here means the plan or a rule now covers other edges.
     static let expectedDispositions = [
-        "drive": 1_758_600, "pinnedChain SR-065": 38876, "sameInput": 329_836, "serverOnly SR-006": 1904
+        "drive": 1_920_216, "pinnedChain SR-065": 38876, "sameInput": 360_780, "serverOnly SR-006": 3120
     ]
-    static let expectedRuleEdges = ["SR-090 (Q-06)": 110_506]
+    static let expectedRuleEdges = [
+        "SR-045 solo": 161_616, "SR-090 (Q-06)": 110_506
+    ]
+
+    /// Per shard, how many driven edges each rule owns per signature (Fixtures/FormalStateGraphRuleCensus.json). The
+    /// rule totals above follow from the fixtures; this pin follows from the Swift run, so an edge that turns from one
+    /// listed signature into another (a refusal into an applied move, say) fails its shard. A shard with no rule edge
+    /// is absent. Rebuild the file from the STATE-GRAPH-SWIFT-RULES lines of a unit run after the graph changes.
+    nonisolated static let ruleCensus: [String: [String: Int]]? = {
+        guard let url = FormalGraphBundle.folder?.deletingLastPathComponent()
+                .appendingPathComponent("FormalStateGraphRuleCensus.json"),
+              let data = try? Data(contentsOf: url),
+              let file = try? JSONDecoder().decode([String: [String: [String: Int]]].self, from: data) else { return nil }
+        return file["shards"]
+    }()
 
     /// Shards hold equal numbers of driven edges, each a few seconds on the M4, so a shard stays inside the test plan's
     /// 60 s allowance on a slower machine.
@@ -111,6 +132,13 @@ struct FormalStateGraphReplayTests {
             + "census=\(census.sorted { $0.key < $1.key })")
         for problem in problems.prefix(10) { Issue.record("\(problem)") }
         #expect(problems.isEmpty, "shard \(shard): \(problems.count) edges fail")
+        let rules = census.filter { key, _ in Self.knownDifferences.contains { key.hasPrefix($0.id + " ") } }
+        let encoded = try JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys])
+        print("STATE-GRAPH-SWIFT-RULES shard=\(shard) \(String(decoding: encoded, as: UTF8.self))")
+        let pinned = try #require(Self.ruleCensus, "Fixtures/FormalStateGraphRuleCensus.json is missing or unreadable")
+        let why = "shard \(shard): the rule edges per signature are not the pinned ones. A fix moves edges out of a rule "
+            + "(shrink or delete it); another difference moves edges between signatures"
+        #expect(rules == pinned[String(shard)] ?? [:], Comment(rawValue: why))
     }
 
     static func name(_ disposition: FormalGraphSwiftPlan.Disposition) -> String {

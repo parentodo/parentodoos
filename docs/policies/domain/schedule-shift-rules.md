@@ -124,7 +124,7 @@
 
 - **규칙**: 모든 window는 `start ≤ end`이고, 저장된 window가 start > end이면 이동은 고치지 않고 거부한다.
 - **예외**: 표시 경로(`ScheduleResolver.resolveWindow`)는 거부하지 않고 캐시 window나 `1970-01-01` fallback과 진단을 돌려준다(SR-096).
-- **출처**: `functions/src/lifecycle-shift.js:204`(`invalid_existing_civil_date`), `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:340`(`validateWindowOrder`), Rules `parentodo-ios/firestore.rules:616`(Custom Todo `start <= end`).
+- **출처**: `functions/src/lifecycle-shift.js:204`(`invalid_existing_civil_date`), `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:340`(`validateWindowOrder`), Rules `parentodo-ios/firestore.rules:630`(Custom Todo `start <= end`).
 - **TLA 모델**: yes(`WindowWellFormed`). 다만 초기 상태가 늘 올바르므로 저장 window가 어긋난 경우는 탐색하지 않는다.
 - **Node 테스트**: yes. `functions/test/window-inclusive-end.test.js` › "a stored start-after-end window is rejected by a".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftServiceTests.swift` › test_soloShiftRejectsStartAfterEndWindowBeforeMutation. `parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift` › chainShiftRejectsStartAfterEndBeforeRepositoryTransaction.
@@ -144,7 +144,7 @@
 
 - **규칙**: 규칙에 `target`(일·월, `weekOfMonth`)이 있으면 `anchor + distance` 당일을 포함해 그 뒤 첫 일치일을 시작으로 쓰고, 그 달에 없는 일(31일 등)은 다음 달 1일로, `weekOfMonth`는 월요일 시작 주로 해석한다.
 - **예외**: 없음.
-- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 5, `functions/src/lifecycle-dates.js:48`(`nextMatchingDay`), `functions/src/lifecycle-dates.js:69`(`nextWeekOfMonthStart`), `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift:43`(`alignedStart`), `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:59`(`firstWeekday = 2`).
+- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 5, `functions/src/lifecycle-dates.js:48`(`nextMatchingDay`), `functions/src/lifecycle-dates.js:69`(`nextWeekOfMonthStart`), `parentodo-ios/Parentodo/Sources/Models/ScheduleResolver+Resolution.swift:43`(`alignedStart`), `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:100`(`firstWeekday = 2`).
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/guide-window-fixture.test.js` › "server window matches the iOS creation path".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftReplayPinTests.swift` › test_targetRuleBaselineMatchesTheServer. `parentodo-ios/ParentodoTests/ScheduleResolverResolveTests.swift` › targetWithWeekOfMonth.
@@ -154,7 +154,7 @@
 
 - **규칙**: 연·월 성분을 먼저 더하고 일이 그 달에 없으면 말일로 자른 뒤 주(×7)와 일을 더한다(1월 31일 + 1개월 = 2월 28일 또는 29일).
 - **예외**: 없음. 같은 offset을 두 번 적용하면 한 번에 두 달을 더한 결과와 다를 수 있다(SR-041).
-- **출처**: `docs/data-model-decisions.md` §2.1 "Shift 연산자 시맨틱", `functions/src/lifecycle-dates.js:249`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:37`(`addCalendar`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:172`.
+- **출처**: `docs/data-model-decisions.md` §2.1 "Shift 연산자 시맨틱", `functions/src/lifecycle-dates.js:249`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:78`(`addCalendar`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:172`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "calendar components clamp January 31 and preserve leap-day behavior".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/DataModelSchedulePolicyTests.swift` › dateComponentsClampMonthAndYearBoundaries.
@@ -503,7 +503,7 @@
 - **세부**:
   - 앞의 후보(같은 시작일에 `sort_order`가 더 작은 것 포함)는 그대로 둔다.
   - 과거 window라고 suffix에서 빼지 않는다(SR-066).
-  - 구독 ID는 `guide_id + "__" + subject_member_id`라서(`parentodo-ios/firestore.rules:595`) "같은 구독"은 같은 Guide, 같은 Member를 뜻한다. 코드가 `subject_member_id`(`functions/src/chain-shift.js:161`)와 iOS `guide_id`를 따로 보는 것은 같은 조건을 다시 확인하는 것이다.
+  - 구독 ID는 `guide_id + "__" + subject_member_id`라서(`parentodo-ios/firestore.rules:609`) "같은 구독"은 같은 Guide, 같은 Member를 뜻한다. 코드가 `subject_member_id`(`functions/src/chain-shift.js:161`)와 iOS `guide_id`를 따로 보는 것은 같은 조건을 다시 확인하는 것이다.
   - skipped·archived도 옮기지 않는다(SR-060, SR-095).
   - 이 규칙으로 trace 계약의 "그 뒤 모든 todo"는 pending만 뜻한다(D-2).
 - **예외**: 요청의 revision 목록이 suffix와 정확히 같아야 한다(부분 범위는 `incomplete_chain_scope`). 시작 Todo가 첫 번째가 아니면 예전 "전체 목록" 요청도 받지만 쓰는 것은 suffix뿐이다.
@@ -560,7 +560,7 @@
 ### SR-067 서버에서 Guide가 아닌 한 줄 범위는 pinned가 된다
 
 - **규칙**: 서버 planner의 범위가 한 줄이고 그 Todo에 `guide_id`와 `subscription_id`가 없으면(Custom Todo), mode와 관계없이 결과 intent는 `pinned(새 window)`다.
-- **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따라야 한다(코드 미반영).
+- **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따른다(서버 반영, iOS 미반영).
 - **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:154`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
 - **TLA 모델**: no(Custom Todo 없음).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative on a custom Todo keeps the pinned intent", "solo pinned shift of a custom Todo writes a null anchor_offset".
@@ -573,7 +573,7 @@
 
 - **규칙**: Custom Todo는 `guide_id`·`subscription_id`·`schedule_rule`·`anchor_ref`·`anchor_offset`가 `null`이고, `shift_intent`는 `kind == pinned`이며 `start`·`end`·`precision`이 저장 window와 같다.
 - **예외**: 없음. Rules가 강제한다.
-- **출처**: `docs/policies/domain/firestore-data-model-contract.md` "Rules가 강제하는 항목" 4, `parentodo-ios/firestore.rules:616`(`validCustomTodoScheduleFields`).
+- **출처**: `docs/policies/domain/firestore-data-model-contract.md` "Rules가 강제하는 항목" 4, `parentodo-ios/firestore.rules:630`(`validCustomTodoScheduleFields`).
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "solo pinned shift of a custom Todo writes a null anchor_offset".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftServiceTests.swift` › test_shiftCustomTodoPinsManualTodoAndPreservesSortOrder. `parentodo-ios/ParentodoTests/CustomTodoDocumentReadBackTests.swift` › builtDocumentDecodesThroughRepository.
@@ -593,7 +593,7 @@
 
 - **규칙**: 편집 화면에서 window를 바꾸면 `shift_intent`를 같은 window의 pinned로 다시 쓰고, precision이 `day`가 아니면 `due_at`을 `null`로 비운다.
 - **예외**: 편집에는 "과거 일정 금지" 검사가 아직 없다. 결정(Q-01)으로 편집도 SR-074를 따른다.
-- **코드 미반영**: `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:110`과 Rules(`parentodo-ios/firestore.rules:616`)가 끝이 오늘 이전인 window로 바꾸는 편집을 거부해야 한다(SR-074).
+- **코드 미반영**: `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:110`과 Rules(`parentodo-ios/firestore.rules:630`)가 끝이 오늘 이전인 window로 바꾸는 편집을 거부해야 한다(SR-074).
 - **출처**: `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:110`.
 - **TLA 모델**: no.
 - **Node 테스트**: no(클라이언트 트랜잭션).
@@ -626,7 +626,7 @@
 - **코드 미반영**:
   - 클라이언트 폼: `NewEditViewModel.save`(`parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift:125`)는 window를 검사하지 않는다. 끝이 오늘 이전이면 저장을 막고, 월 칩의 지난 구간(SR-032)을 고를 수 없게 한다.
   - 서버 resolver: `resolveCustomWindow`(`functions/src/lifecycle-selection.js:64`)와 `planCustomTodoResolution`(`functions/src/custom-todos.js:44`)은 계산한 window의 끝을 검사하지 않는다. 요청 `today`보다 먼저 끝나면 거부해야 한다(새 오류 코드를 `functions/src/index-todos.js:102` 근처 매핑에 넣는다).
-  - Rules: `validCustomTodoScheduleFields`(`parentodo-ios/firestore.rules:616`)는 `start <= end`만 본다. 생성과 window를 바꾸는 수정에서 끝이 오늘 이전이면 거부해야 한다. Rules에는 `request.time`뿐이므로 기기 today를 막지 않도록 가장 이른 civil date(UTC−12) 기준으로 비교한다.
+  - Rules: `validCustomTodoScheduleFields`(`parentodo-ios/firestore.rules:630`)는 `start <= end`만 본다. 생성과 window를 바꾸는 수정에서 끝이 오늘 이전이면 거부해야 한다. Rules에는 `request.time`뿐이므로 기기 today를 막지 않도록 가장 이른 civil date(UTC−12) 기준으로 비교한다.
   - 편집: SR-072. 배출: SR-073.
 - **출처**: 소유자 결정 2026-11-22(Q-01), GitHub issue #97, 위 코드 경로.
 - **TLA 모델**: no(Custom Todo, today 없음).
@@ -634,18 +634,18 @@
 - **Swift 테스트**: no(아직 구현 전).
 - **trace replay**: out of scope. 계약에 생성·편집 동작이 없다.
 
-### SR-075 Custom Todo의 월·연 이동은 시작일을 월 규칙으로 옮기고 window 길이(일수)를 지킨다 (결정, 코드 미반영)
+### SR-075 Custom Todo의 월·연 이동은 시작일을 월 규칙으로 옮기고 window 길이(일수)를 지킨다 (결정)
 
-- **규칙**: Custom Todo에 월·연 offset을 주면 시작일은 월 덧셈 규칙(SR-014, 말일에서 잘림)으로 옮기고, 끝은 새 시작일에 원래 window의 일수(끝 − 시작)를 더한 날로 정한다.
-- **예외**: 일·주 offset은 시작과 끝을 같은 일수만큼 옮기므로 두 방식의 결과가 같다. Guide Todo는 이 규칙이 아니라 SR-042·SR-043을 따른다.
-- **결정 (2026-11-22, Q-10)**: iOS 방식으로 정한다. 서버를 고친다.
-- **코드 미반영**: 서버 `planChainShiftCommit`(`functions/src/lifecycle-shift.js:213`~`215`)은 Custom Todo에도 `shiftInclusiveEnd(currentEnd, offset, start)`로 끝에 월 규칙을 따로 적용한다. 범위가 한 줄이고 `guide_id`·`subscription_id`가 없는 Todo(SR-067 조건)는 끝을 `start + (currentEnd − currentStart)일`로 정해야 한다. iOS `ScheduleShiftService.shiftCustomTodo`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:245`)는 이미 결정과 같다.
+- **규칙**: Custom Todo에 월·연 offset을 주면 시작일은 월 덧셈 규칙(SR-014, 말일에서 잘림)으로 옮기고, 끝은 새 시작일에 원래 window의 일수(끝 − 시작)를 더한 날로 정한다. 단, 원래 window가 한 달 전체(1일~그 달 말일)이고 새 시작일이 1일이면 새 window는 새 시작일이 든 달 전체다(2월 1–28일 + 1개월 = 3월 1–31일). offset 형태(월·연, 일·주, 스테퍼·날짜 선택·연 이동)와 관계없이 같다(OD-2). 그래서 iOS가 보내는 일 offset(`{day: 28}`)도 한 달 전체를 지킨다. 두 달 이상 window나 새 시작일이 1일이 아닌 이동은 일수를 지킨다(G22b, G22e).
+- **예외**: 한 달 전체 예외 밖에서는 일·주 offset이 시작과 끝을 같은 일수만큼 옮기므로 두 방식의 결과가 같다. Guide Todo는 이 규칙이 아니라 SR-042·SR-043을 따른다.
+- **결정 (2026-11-22, Q-10)**: iOS 방식으로 정한다. 서버를 고친다. 같은 날 추가 결정(Q-10 예외, OD-2): 한 달 전체 window를 새 시작일이 1일인 곳으로 옮기면 한 달 전체를 유지하고, wire 형식은 바꾸지 않는다. 서버 코드는 결정과 같다(fix/server-custom-month): `planChainShiftCommit`(`functions/src/lifecycle-shift.js`, `isCustomTodo`·`isWholeCalendarMonth`)은 범위가 한 줄이고 `guide_id`·`subscription_id`가 없는 Todo(SR-067 조건)의 끝을 `currentEnd + (start − currentStart)일`로 정하고, 원래 window가 한 달 전체이고 새 시작일이 1일이면 새 시작일이 든 달의 말일로 정한다. Guide Todo는 그대로 `shiftInclusiveEnd`(SR-042)를 쓴다.
+- **코드 미반영**: iOS `ScheduleShiftService.shiftCustomTodo`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:245`)는 한 달 전체 window도 일수로 옮긴다. 한 달 전체 예외를 더해야 한다. iOS가 보내는 일 offset 요청은 서버가 이제 한 달 전체로 쓰므로(G19·G20·G21·G22a wire), iOS 낙관적 값(예: 03-01..03-28)과 서버 값(03-01..03-31)이 다르다. iOS를 고칠 때까지 이 차이가 남는다. 지금 parity vector 2000개에는 한 달 전체 Custom window가 없어서 이 차이는 vector로 드러나지 않는다.
 - **영향**: iOS 앱은 Custom Todo 이동을 일수로 보낸다(`applyCustomShift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:127`). 그래서 사용자 앱에서는 차이가 생기지 않고, 월·연 offset을 직접 보낸 callable 호출과 두 planner의 비교에서만 차이가 난다.
 - **관련 기록**: `docs/research/schedule/shift-bugs-vs-formal-2026-11-22.md`(origin/fix/functions-deps-callers) :6은 `{year:1}` 이동에서 iOS와 서버가 다른 22개 경우를 적지만 세부가 없다. origin/formal/swift-replay의 parity vector 2000개 중 연 offset은 416개(Guide 340, Custom 76)이고, 알려진 차이 목록에 든 연 offset은 Custom `v0496` 하나(이 규칙)다. vector에는 anchor가 없어서 anchor 재계산 경로의 연 이동은 확인하지 못했다.
 - **출처**: 소유자 결정 2026-11-22, origin/formal/swift-replay의 `ShiftParityVectorTests+KnownDifferences.swift` `custom-month-end` 분류.
 - **TLA 모델**: no(Custom Todo, 월 산술 없음).
-- **Node 테스트**: no(아직 구현 전). 서버를 고칠 때 같이 넣는다.
-- **Swift 테스트**: yes(parity). `ShiftParityVectorTests`가 지금은 `custom-month-end` 9개 vector(v0086, v0279, v0496, v0499, v0683, v1020, v1211, v1303, v1722)를 알려진 차이로 둔다. 서버를 고치면 이 9개가 같아져야 하고, 알려진 차이 목록에서 함께 지운다(그 suite는 같아진 vector를 실패로 본다).
+- **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative month shift of a custom Todo moves the start by the month rule and keeps the length in days", "soloPinned month shift of a custom Todo moves the start by the month rule and keeps the length in days", "a whole-month custom Todo shifted back by a month into February stays a whole month", "a whole-month custom Todo shifted by a year stays a whole month", "a custom Todo window that is not a whole month keeps its length in days on a month shift", "a whole-month custom Todo shifted by a month and a day keeps its length in days", "a month shift of a guide Todo still applies the month rule to the end", 달력 oracle golden G18–G22e와 OD-2 행("G19 wire: custom 2027-02-01..2027-02-28 + {"day":28} -> 2027-03-01..2027-03-31" 등, wire 형식 포함), "G22b as two moves: +1 month keeps the whole month, then +1 day keeps its day count", "a guide Todo with a whole-month window moved to a 1st by days keeps the guide end rule, not the whole-month rule". `functions/test/window-inclusive-end.test.js` › "a month shift of a stored whole-month window keeps the month's last day". `functions/test/shift-parity-vectors.test.js` › "ShiftParity/vectors.json is what the server shift code gives now"(다시 만든 vector에서 `custom-month-end` 9개 vector(v0086, v0279, v0496, v0499, v0683, v1020, v1211, v1303, v1722)만 바뀌었고, 모두 iOS 값인 원래 일수를 지킨다).
+- **Swift 테스트**: yes(parity). `parentodo-ios/ParentodoTests/ShiftParityVectorTests.swift`: 9개 vector가 이제 iOS와 같다. `ShiftParityVectorTests+KnownDifferences.swift`에서 `custom-month-end` 분류와 9개 항목을 지웠다(그 suite는 같아진 vector를 실패로 본다). 한 달 전체 예외는 vector에 없어서 iOS 차이는 여기서 드러나지 않는다.
 - **trace replay**: planned(parity vector).
 
 ## I. today와 과거 일정 금지
@@ -699,8 +699,8 @@
 - **규칙**: 완료는 pending → done으로 바꾸고 `completed_at`(서버 시각), `completed_by`(행위자), 선택 입력 `occurred_on`(civil date, 화면 기본값은 오늘)만 쓰며 window·intent·`sort_order`는 바꾸지 않는다.
 - **예외**: 완료·되돌리기는 서버 함수 없이 클라이언트 Firestore 쓰기와 Rules로 처리한다.
 - **결정 (2026-11-22, Q-06)**: `occurred_on`은 미래일 수 없다(오늘까지). 과거 날짜는 window보다 한참 이전이어도 허용한다.
-- **코드 미반영**: iOS 화면은 이미 오늘까지만 고르게 한다(`parentodo-ios/Parentodo/Sources/Views/Main/TodoCompletionDateSheet.swift:42`, `in: ...Date()`). Rules는 형식만 본다(`validOptionalCivilDate`, `parentodo-ios/firestore.rules:505` 완료 전이, `:270`·`:312` 문서 형식). 완료 전이에서 `occurred_on`이 오늘 이후면 거부해야 한다. Rules에는 `request.time`뿐이므로 기기 today를 막지 않도록 가장 늦은 civil date(UTC+14) 기준으로 비교한다.
-- **출처**: `docs/data-model-decisions.md` §2.3 "occurred_on (기록 전용 필드)", `parentodo-ios/firestore.rules:491`(`validClientStatusTransition`), `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:222`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:79`.
+- **코드 미반영**: iOS 화면은 이미 오늘까지만 고르게 한다(`parentodo-ios/Parentodo/Sources/Views/Main/TodoCompletionDateSheet.swift:42`, `in: ...Date()`). Rules는 형식만 본다(`validOptionalCivilDate`, `parentodo-ios/firestore.rules:519` 완료 전이, `:270`·`:312` 문서 형식). 완료 전이에서 `occurred_on`이 오늘 이후면 거부해야 한다. Rules에는 `request.time`뿐이므로 기기 today를 막지 않도록 가장 늦은 civil date(UTC+14) 기준으로 비교한다.
+- **출처**: `docs/data-model-decisions.md` §2.3 "occurred_on (기록 전용 필드)", `parentodo-ios/firestore.rules:505`(`validClientStatusTransition`), `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:243`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:79`.
 - **TLA 모델**: yes(`OccurrenceWriteKeepsSchedule`). 상태 조건(pending에서만)도 담는다.
 - **Node 테스트**: n/a(서버 함수 없음). Rules 테스트는 에뮬레이터 스위트 몫이다.
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/TodoLifecycleClientMutationTests.swift` › transitionMatchesServerFields. `parentodo-ios/ParentodoTests/FamilyDataStoreTodoMutationTests.swift` › toggleTodoOptimistic.
@@ -710,7 +710,7 @@
 
 - **규칙**: done → pending은 `completed_at`·`completed_by`·`occurred_on`을 모두 `null`로 지우고, window·intent·`sort_order`는 그대로 둔다.
 - **예외**: 없음.
-- **출처**: `docs/data-model-decisions.md` §2.3 "Done → Pending revert 처리 (M8 보강)", `parentodo-ios/firestore.rules:491`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:231`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:89`.
+- **출처**: `docs/data-model-decisions.md` §2.3 "Done → Pending revert 처리 (M8 보강)", `parentodo-ios/firestore.rules:505`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:252`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift:89`.
 - **TLA 모델**: yes(`PendingHasNoOccurrence`, `OccurrenceWriteKeepsSchedule`).
 - **Node 테스트**: n/a.
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/TodoLifecycleClientMutationTests.swift` › transitionMatchesServerFields. `parentodo-ios/ParentodoTests/FamilyDataStoreTodoMutationTests.swift` › toggleTodoOptimistic.
@@ -746,17 +746,27 @@
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleIntervalValidatorTests.swift` › test_returnsSatisfiedWhenIntervalDoesNotApply, test_returnsUnknownWithoutPredecessor, test_returnsViolatedUsingDoneOccurrenceDate, test_usesIDToOrderEqualSortOrders, test_excludesCustomSkippedAndArchivedTodos.
 - **trace replay**: out of scope(파생 읽기 값).
 
-### SR-095 skipped와 archived는 이동하지 않고, 복원은 window를 다시 계산하지 않는다
+### SR-095 skipped와 archived는 이동하지 않고, pending 복원은 window를 현재 anchor로 다시 계산한다
 
-- **규칙**: skipped·archived Todo는 이동 후보가 아니고(SR-060), 보관·복원은 상태와 보존 필드만 바꾸며 window는 그대로 둔다.
-- **예외**: 원본 결정 로그 §2.2 M3는 복원 때 baseline을 다시 계산한다고 적었다. 코드는 하지 않는다(CONFLICT C-03).
-- **결정 (2026-11-22, Q-07)**: 복원은 현재 anchor로 baseline을 다시 계산한다. pinned Todo는 빼고, 사용자 이동 delta(`relativeOffset`)는 유지한다(§2.2 규칙, SR-023·SR-024와 같은 계산).
-- **코드 미반영**: 서버 `restoreTodo`(`functions/src/todo-lifecycle.js:64`)와 iOS `TodoLifecycleTransitionFactory.restore`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`)는 상태와 보존 필드만 쓴다. anchor를 아는 규칙 기반 비pinned Guide Todo는 복원할 때 `window_start`·`window_end`를 현재 anchor + 규칙 + 기존 offset으로 다시 써야 한다(서버는 `replayGuideWindow`, `functions/src/lifecycle-shift.js:72`와 같은 계산). Rules의 복원 전이(`parentodo-ios/firestore.rules:374`)가 그 window 변경을 받는지도 확인해야 한다. 그래서 아래 규칙 문장의 "window는 그대로 둔다"는 복원에는 더 이상 맞지 않는다.
-  - 레인 decided-uncovered(2026-11-22) 확인: iOS 복원은 서버 `restoreTodo` callable을 쓰지 않는다. 큐 배출이 Firestore 클라이언트 transaction(`TodoRepositoryClientLifecycle.restoreFields`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:175`)으로 상태 필드를 쓰고, Rules 복원 전이가 그것을 검사한다. 그래서 서버만 고치면 사용자에게 보이는 동작은 바뀌지 않는다. 고치려면 클라이언트 transaction(anchor 문서 읽기 + window 재계산), Rules 복원 전이, 낙관적 factory(형식 모델 coverage 파일)를 함께 바꿔야 하고 Rules는 에뮬레이터로 확인해야 한다. 이 레인에서는 하지 않았다.
-- **출처**: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)", `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`(`restore`), `functions/src/todo-lifecycle.js:64`(`restoreTodo`).
+- **규칙**: skipped·archived Todo는 이동 후보가 아니고(SR-060), 보관은 상태와 보존 필드만 바꾸며 window는 그대로 둔다. pending으로 복원하는 규칙 기반 비pinned Guide Todo는 `window_start`·`window_end`를 현재 anchor + 규칙 + 저장 offset으로 다시 쓴다(Q-07).
+- **예외**:
+  - done·skipped로 복원하면 window를 그대로 둔다.
+  - pinned Todo와 Custom Todo는 window를 그대로 둔다.
+  - anchor를 모르면(`birth_civil_date` 없음, subscription anchor 없음, `anchor_backfill: conflict`) 저장 window를 그대로 두고 복원은 성공한다.
+  - 다시 계산한 window의 끝이 오늘보다 이전이어도 거부하지 않고 그대로 쓴다(지연으로 보인다, SR-015).
+  - solo relative 이동이 pin을 버린 Guide Todo는 `relativeOffset`이므로 anchor + 그 offset으로 다시 계산한다.
+  - 출생·예정일 anchor는 Member `birth_civil_date`만 쓴다. subscription `anchor`에 남은 옛 출생일 값은 쓰지 않는다(`guideAnchorCivilDate`, SR-024와 같은 anchor).
+- **결정 (2026-11-22, Q-07)**: 복원은 현재 anchor로 baseline을 다시 계산한다. pinned Todo는 빼고, 사용자 이동 delta(`relativeOffset`)는 유지한다(§2.2 규칙, SR-023·SR-024와 같은 계산). 원본 결정 로그 §2.2 M3와 같다(C-03 해소).
+- **코드 반영**: 저장되는 복원 쓰기는 모두 위 규칙을 따른다.
+  - 서버: `restoredGuideWindow`(`functions/src/restore-window.js:25`)가 `guideAnchorCivilDate` + `resolveWindow`로 계산하고, `restoredWindowFields`(`functions/src/restore-window.js:35`)가 같은 transaction에서 anchor 주인 Member와 subscription을 읽는다. `restoreTodo`(`functions/src/todo-lifecycle.js:93`), `restoreMember` 연쇄 복원(`functions/src/members.js:177`), `cascadeMemberArchive` 복원 분기(`functions/src/member-cascade.js:98`)가 이것을 쓴다.
+  - iOS: 복원 client transaction이 Member와 subscription을 읽고(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift:123`), `TodoRestoreWindow.fields`(`parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`)가 `ScheduleShiftReplay.restoredWindow`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:81`)로 서버와 같은 window를 만든다. 이 함수는 `ScheduleShiftReplay.window`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift:39`)를 부른다. `undoDeleteTodo`도 같은 `.restore` 경로라서 같이 다시 계산한다.
+  - iOS 화면(낙관적 로컬 전이): `TodoLifecycleTransitionFactory.restore`·`undoDelete`(`parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:51`, `:128`)도 같은 `restoredWindow`로 window를 바로 바꾼다. 그래서 복원을 누르면 서버 응답 전에(오프라인이어도) 새 window가 보인다. anchor는 store가 Member와 Guide subscription 모델에서 `GuideAnchorResolution.restoreAnchor`(`parentodo-ios/Parentodo/Sources/Models/GuideAnchor.swift:85`)로 찾는다(`restoreAnchorDates`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleAnchor.swift:9`). Member 복원의 로컬 미러(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:67`)도 같다.
+  - Rules: `restoredWindowRecompute`(`parentodo-ios/firestore.rules:475`)는 pending 복원, `schedule_rule`·`anchor_ref`가 있고 pinned가 아닌 Todo, 엄격한 civil date, 시작 ≤ 끝일 때만 복원 쓰기의 window 변경을 받는다(`validClientRestoreUpdate`, `parentodo-ios/firestore.rules:485`). window 필드가 없는 예전 복원 쓰기도 그대로 받는다.
+- **출처**: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)", `functions/src/restore-window.js:25`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`, `parentodo-ios/firestore.rules:475`.
 - **TLA 모델**: no(두 상태가 없다).
-- **Node 테스트**: no(복원 window를 고정한 테스트를 찾지 못했다).
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/TodoStatusTransitionServiceTests.swift` › restoreRecoversPreviousStatus.
+- **Node 테스트**: yes. `functions/test/restore-window.test.js`(공유 fixture `functions/test/fixtures/restore-window.json` 14행) › "restore window: a pending Guide Todo is recomputed from the changed birth date" 외, "restore window equals the anchor recalculation of a pending twin: …"(같은 anchor 변경에서 SR-024 `planMemberAnchorRecalculation`과 같은 window). `functions/test/dmv2-emulator.integration.test.js` › "Q-07 restoreTodo and the restoreMember cascade recompute a pending Guide Todo from the current birth date".
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/TodoRestoreWindowTests.swift` › restorePayloadMatchesServer(같은 fixture), anchorDocumentsAreReadOnlyWhenNeeded. `parentodo-ios/ParentodoTests/Integration/TodoRepositoryLifecycleClientTransactionTests.swift` › restoreRecomputesGuideWindowThroughRules. `parentodo-ios/ParentodoTests/TodoStatusTransitionServiceTests.swift` › restoreRecoversPreviousStatus. `parentodo-ios/ParentodoTests/TodoOptimisticRestoreWindowTests.swift` › restoreTransitionMatchesServer, undoDeleteTransitionMatchesServer(같은 fixture), storeRestoreShowsRecomputedWindowAtOnce, memberRestoreMirrorsRecomputedWindow.
+- **Rules 테스트**: yes. `scripts/verify/rules-test-restore-window.js`.
 - **trace replay**: out of scope. 계약 상태에 skipped·archived가 없다.
 
 ### SR-096 표시용 window 계산은 실패하지 않는다
@@ -835,8 +845,8 @@
 ### C-03 복원 시 baseline 재계산
 
 - 문서: `docs/data-model-decisions.md` §2.2 "Acceptance (M3)"는 archived → 복원할 때 현재 anchor로 baseline을 다시 계산한다고 한다.
-- 코드: 서버 `restoreTodo`와 iOS `TodoLifecycleTransitionFactory.restore`는 상태와 보존 필드만 되돌린다(SR-095).
-- 판정: 원본 결정 로그이므로 기본은 코드가 이긴다. 다만 보관 중에 출생일이 바뀌면 복원된 Todo가 옛 anchor의 window를 가지므로 Q-07로 올렸다. 소유자는 §2.2처럼 다시 계산하기로 결정했다(2026-11-22). 이제 결정 문서 쪽이 이기고, 코드가 바뀌어야 한다(SR-095 코드 미반영).
+- 코드: 2026-11-22 Q-07 전에는 서버 `restoreTodo`와 iOS 복원이 상태와 보존 필드만 되돌렸다. 지금은 pending 복원이 window를 다시 계산한다(SR-095).
+- 판정: 원본 결정 로그이므로 기본은 코드가 이긴다. 다만 보관 중에 출생일이 바뀌면 복원된 Todo가 옛 anchor의 window를 가지므로 Q-07로 올렸다. 소유자는 §2.2처럼 다시 계산하기로 결정했다(2026-11-22). 저장되는 복원 쓰기와 낙관적 로컬 전이 모두 이제 결정과 같다(SR-095 코드 반영).
 
 ### C-04 today의 시간대
 
@@ -910,7 +920,7 @@
 - **S-16**: `docs/archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-adversary.md`(보관) :113(`resolveWindow`가 끝에 offset을 그대로 더한다). 지금 코드는 포함 끝 규칙을 쓴다(`parentodo-ios/Parentodo/Sources/Models/ScheduleResolver.swift:111`, SR-042, 코드 읽기로 확인).
 - **S-17**: `docs/research/schedule/shift-bugs-vs-formal-2026-11-22.md` :6("이슈 #97 아직 열림"). 대체: Q-01, SR-074. 이 줄은 `docs/ssot-archive` `f954e071`에서 고쳐졌다.
 - **S-18**: `docs/policies/domain/fuzzy-date-algorithm.md` :41(`createCustomTodos` 배포 중). 대체: C-05. 이 문장은 `docs/ssot-archive` `bd66e34c`에서 지워졌다.
-- **문서가 맞는 곳**: `docs/data-model-decisions.md` :325(복원 때 baseline 재계산)는 Q-07과 같다. 코드가 늦다(SR-095 코드 미반영). `docs/data-model-decisions.md` :543(되돌리기 확인 dialog)은 Q-12와 같다(SR-097, 코드 반영). `docs/data-model-implementation-gap-report.md` MI-09(지난 Guide 항목 제외)는 Q-11과 같다(SR-029, 코드 반영).
+- **문서가 맞는 곳**: `docs/data-model-decisions.md` :325(복원 때 baseline 재계산)는 Q-07과 같다. 저장 쓰기와 낙관적 로컬 전이 모두 반영됐다(SR-095). `docs/data-model-decisions.md` :543(되돌리기 확인 dialog)은 Q-12와 같다(SR-097, 코드 반영). `docs/data-model-implementation-gap-report.md` MI-09(지난 Guide 항목 제외)는 Q-11과 같다(SR-029, 코드 반영).
 
 ## 모델 오류 (FuzzyDateScheduler.tla, FM 레인용)
 
@@ -950,7 +960,7 @@
 - **결정**: 1. 생성·편집 모두 오늘 이전에 끝나는 window를 막는다(클라이언트 폼, 서버 resolver, Rules).
 - **기각**: 2(과거 Custom Todo를 기록용으로 허용), 3(완료 상태로 만들 때만 과거 허용).
 - **적용 규칙**: SR-074(새 규칙), SR-032, SR-072, SR-073, SR-080.
-- **코드**: 미반영. `parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift:125`, `functions/src/lifecycle-selection.js:64`, `functions/src/custom-todos.js:44`, `parentodo-ios/firestore.rules:616`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:110`, `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift:108`.
+- **코드**: 미반영. `parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift:125`, `functions/src/lifecycle-selection.js:64`, `functions/src/custom-todos.js:44`, `parentodo-ios/firestore.rules:630`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:110`, `parentodo-ios/Parentodo/Sources/Models/DateSelection.swift:108`.
 
 ### Q-02 기한 지난 Todo를 조금만 미는 이동은 거부한다
 
@@ -985,14 +995,14 @@
 - **결정**: 2. 미래 날짜를 막는다. 과거 날짜는 허용한다.
 - **기각**: 1(제한 없음), 3(미래는 막고, window에서 크게 벗어나면 확인).
 - **적용 규칙**: SR-090.
-- **코드**: iOS 화면은 같다(`parentodo-ios/Parentodo/Sources/Views/Main/TodoCompletionDateSheet.swift:42`). Rules는 미반영(`parentodo-ios/firestore.rules:505`).
+- **코드**: iOS 화면은 같다(`parentodo-ios/Parentodo/Sources/Views/Main/TodoCompletionDateSheet.swift:42`). Rules는 미반영(`parentodo-ios/firestore.rules:519`).
 
 ### Q-07 복원은 현재 anchor로 baseline을 다시 계산한다
 
 - **결정**: 2. §2.2 규칙으로 다시 계산한다(pinned 제외, 사용자 이동 delta 유지).
 - **기각**: 1(상태만 되돌린다), 3(복원 뒤 Rescheduling 패널로 보낸다).
 - **적용 규칙**: SR-095, C-03.
-- **코드**: 미반영. `functions/src/todo-lifecycle.js:64`, `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:49`, `parentodo-ios/firestore.rules:374`.
+- **코드**: 반영. 저장 쓰기는 `functions/src/restore-window.js:25`, `parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift:25`, `parentodo-ios/firestore.rules:475`. 낙관적 로컬 전이는 `parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift:51`(SR-095).
 
 ### Q-08 늦게 배출된 week Custom Todo는 고른 주의 window로 고정한다
 
@@ -1013,7 +1023,7 @@
 - **결정**: iOS 방식. 시작일은 월 규칙으로 옮기고 window 길이는 일수로 지킨다. 서버를 고친다.
 - **기각**: 서버 방식(끝에도 월 규칙을 따로 적용).
 - **적용 규칙**: SR-075, SR-071, SR-067.
-- **코드**: 서버 미반영(`functions/src/lifecycle-shift.js:213`). parity `custom-month-end` 9개 vector가 지금 다르다.
+- **코드**: 서버는 결정과 같다(`functions/src/lifecycle-shift.js` `planChainShiftCommit`, fix/server-custom-month). parity `custom-month-end` 9개 vector가 이제 iOS 값이다. 한 달 전체 예외는 iOS 미반영(SR-075).
 
 ### Q-11 Guide 추가 때 오늘 이전에 끝난 항목은 만들지 않는다
 

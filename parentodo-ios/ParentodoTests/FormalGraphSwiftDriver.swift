@@ -131,6 +131,8 @@ final class FormalGraphSwiftDriver {
             sortOrder: meta.sortOrder,
             windowStart: try day(todo.start),
             windowEnd: try day(todo.end),
+            // The model has no precision. No shift rule in its range reads it (shifts move by whole days), so the
+            // Node replay's "day" and this .week give the same result.
             precision: .week,
             dueAt: nil,
             memo: nil,

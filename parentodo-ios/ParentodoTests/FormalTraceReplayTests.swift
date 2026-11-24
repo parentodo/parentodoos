@@ -10,19 +10,20 @@ struct FormalTraceReplayTests {
     /// Why a listed trace fails. Each is an owner decision of 2026-11-22 the model states and iOS does not do yet
     /// (catalog docs/policies/domain/schedule-shift-rules.md), to be fixed in iOS (model-first). The state graph replay
     /// (FormalStateGraphReplayTests) owns each rule edge by edge. A Swift bug the replay finds without a decision gets
-    /// its own case, named FINDING.
+    /// its own case, named FINDING. SR-006 (Q-03, today_out_of_range) has no case: it is a server check no iOS change
+    /// can make, so the replay skips that step (see serverOnlyRefusal).
     enum Divergence: String, Decodable {
+        case doneTargetSolo
         case pinnedChain
-        case clientToday
         case futureOccurrence
 
         var summary: String {
             switch self {
+            case .doneTargetSolo:
+                return "SR-045 solo shift with a done target: the model refuses (not_pending), as the server does; "
+                    + "iOS moves the done Todo"
             case .pinnedChain:
                 return "SR-065 (Q-05) a pinned chain request is refused (invalid_chain_intent); iOS applies it"
-            case .clientToday:
-                return "SR-006 (Q-03) a shift carries the client's civil today and is refused when it is more than "
-                    + "a day from the server's (today_out_of_range); iOS has no such check"
             case .futureOccurrence:
                 return "SR-090 (Q-06) Complete refuses an occurred_on after today (future_occurrence); "
                     + "iOS toggleTodo records it"
@@ -52,6 +53,11 @@ struct FormalTraceReplayTests {
     static let unsupportedActions: [String: String] = [:]
 
     static let minimumSeedTraces = 6
+
+    /// The refusal only the server makes: SR-006 (Q-03), a client today more than a day from the server date. Swift
+    /// has no server date, so the replay skips such a step and keeps the state, as FormalGraphSwiftPlan does
+    /// (serverOnly). The model refuses it before any other check, so the state is the same either way.
+    static let serverOnlyRefusal = "today_out_of_range"
 
     @Test("the seed folder holds the Swift seed traces and every trace file decodes")
     func catalogLoads() throws {
@@ -88,7 +94,12 @@ struct FormalTraceReplayTests {
         // Runs in the process's own zone. Moving the process zone here flips ungated tests that run beside
         // this one (seen: NotificationTextLocalizationTests briefing overflow), so a zone sweep belongs in its
         // own test run with TZ set for the whole process.
-        let problems = try await Self.replay(try FormalTraceCatalog.load(id))
+        let trace = try FormalTraceCatalog.load(id)
+        for (index, step) in trace.steps.enumerated() where step.expect.error == Self.serverOnlyRefusal {
+            print("SERVER-ONLY \(id) step \(index) \(step.action) \(step.target): \(Self.serverOnlyRefusal) is a server check "
+                + "(SR-006); skipped when reached, state kept")
+        }
+        let problems = try await Self.replay(trace)
         if let known = Self.knownFailures[id] {
             let label = "\(known.divergence.summary), \(KnownFailure.decision)"
             if problems.isEmpty {
@@ -109,6 +120,7 @@ struct FormalTraceReplayTests {
         let adapter = try FormalTraceSwiftAdapter(trace: trace)
         var expected = trace.todos.sorted { $0.id < $1.id }
         for (index, step) in trace.steps.enumerated() {
+            if !step.expect.ok, step.expect.error == serverOnlyRefusal { continue }
             let outcome = try await adapter.perform(step)
             if let problem = try check(step, outcome: outcome, adapter: adapter, expected: &expected) {
                 return ["step \(index) \(step.action) \(step.target): \(problem)"]

@@ -196,8 +196,15 @@ invariant: ShiftRefusalReason
 pass: core
 why: a chain shift of a done target moves its pending successors (Swift shiftWithChain today; decision: refuse, SR-045)
 file: FuzzyDateScheduler.tla
-from: ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending")
-to: ELSE IF FALSE THEN Refuse(step, "not_pending")
+from: ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* chain
+to: ELSE IF FALSE THEN Refuse(step, "not_pending") \* chain
+
+invariant: ShiftRefusalReason
+pass: core
+why: a solo shift of a done target moves it (Swift shiftSolo today; decision: refuse as the server, not_pending)
+file: FuzzyDateScheduler.tla
+from: ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* solo
+to: ELSE IF FALSE THEN Refuse(step, "not_pending") \* solo
 
 invariant: ShiftRefusalReason
 pass: core

@@ -20,13 +20,12 @@
 \*     (Complete and Revert; Node has no server path for them)
 \*
 \* Civil dates are integer day numbers. A window is [start, end], both ends
-\* inclusive. Calendars are not modelled. The chain order and scope live in
-\* ShiftCore.tla, which AnchorReplay (formal-anchor-replay) extends too.
+\* inclusive. Calendars are not modelled.
 \*
 \* Mode "core" model-checks the Todo actions, "selection" the resolver, and
 \* "export" runs the Todo actions under -simulate and prints each behaviour as
 \* one contract-shaped JSON trace (export-traces.sh).
-EXTENDS Integers, FiniteSets, Sequences, TLC, ShiftCore
+EXTENDS Integers, FiniteSets, Sequences, TLC
 
 CONSTANTS Scenarios,      \* initial Todo sets, names from ScenarioWindows
           Deltas,         \* shift sizes in days, never 0
@@ -43,7 +42,6 @@ CONSTANTS Scenarios,      \* initial Todo sets, names from ScenarioWindows
 IdOrder == <<"t1", "t2", "t3", "t4">>     \* ids in codepoint order
 Todos == {IdOrder[i] : i \in 1..Len(IdOrder)}
 IdRank(t) == CHOOSE i \in 1..Len(IdOrder) : IdOrder[i] = t
-IdRankOf == [t \in Todos |-> IdRank(t)]
 Kind == [t \in Todos |-> IF t = "t4" THEN "custom" ELSE "guide"]
 \* t1 sorts after t2 and t3 on a shared start; t2 and t3 tie on sort_order,
 \* so the id decides between them.
@@ -160,7 +158,11 @@ Init ==
 \* schedule-shift-rules.md) the model states:
 \*   a chain shift of a done target is refused (not_pending), and nothing
 \*     moves (SR-045);
+\*   a solo shift of a done target is refused (not_pending), as the server
+\*     does (owner-decisions 2026-11-22; Swift shiftSolo moves it today);
 \*   a chain shift of a custom target moves that one Todo and pins it (SR-067);
+\*     Swift shiftWithChain does both chain rules since fix/ios-chain-target
+\*     (targetNotPending, then the custom pinned move);
 \*   a pinned chain request is refused (invalid_chain_intent, SR-065, Q-05);
 \*   a shift carries the client's civil today, the server refuses it outside
 \*     its own date +-1 day (today_out_of_range) and checks the floor with the
@@ -168,10 +170,7 @@ Init ==
 \*   Complete refuses an occurred_on after today (future_occurrence, SR-090, Q-06).
 \* Refusal order, derived from the server's order (request checks, then the
 \* target's status, then the floor; not an owner decision): invalid_chain_intent,
-\* today_out_of_range, not_pending, past_window.
-\* Node and Swift shiftWithChain both follow the first two decisions.
-\* Still out of the model: a solo shift of a done target (the decision names
-\* the chain only; Node refuses it, Swift shiftSolo moves it).
+\* today_out_of_range, not_pending, past_window. Solo and chain share it.
 
 Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
 EndsBeforeToday(w) == w.end < civilToday
@@ -216,12 +215,12 @@ ShiftSolo(t, d, mode) ==
     LET w == Moved(todo[t].window, d)
         step == Step("ShiftSolo", t, d, mode, NoOcc)
         dropsPin == Kind[t] = "guide" /\ mode = "relative" /\ todo[t].intent.kind = "pinned"
-    IN  /\ todo[t].status = "pending"
-        /\ IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
-           ELSE IF EndsBeforeToday(w) THEN Refuse(step, "past_window")
-           ELSE Commit(step,
-                       [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
-                       [lostBase EXCEPT ![t] = @ \/ dropsPin])
+    IN  IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
+        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* solo
+        ELSE IF EndsBeforeToday(w) THEN Refuse(step, "past_window")
+        ELSE Commit(step,
+                    [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
+                    [lostBase EXCEPT ![t] = @ \/ dropsPin])
 
 \* Candidates: the pending Todos of the target's subscription (Node
 \* commitChainShift queries subscription_id and keeps status "pending"; Swift
@@ -229,9 +228,16 @@ ShiftSolo(t, d, mode) ==
 \* subscriptionId). Done Todos and custom Todos never move with a chain.
 \* sortChainCandidates: (window_start, sort_order, id); the scope is the slice
 \* from the target's index in the sorted list.
-\* The order and the slice are ShiftCore's (shared with AnchorReplay).
-SortsBefore(a, b) == ChainSortsBefore(todo, SortOrder, IdRankOf, a, b)
-ChainScope(t) == ChainScopeOf(todo, sub, SortOrder, IdRankOf, t)
+SortsBefore(a, b) ==
+    IF todo[a].window.start # todo[b].window.start
+    THEN todo[a].window.start < todo[b].window.start
+    ELSE IF SortOrder[a] # SortOrder[b]
+    THEN SortOrder[a] < SortOrder[b]
+    ELSE IdRank(a) < IdRank(b)
+
+ChainCandidates(t) == {c \in Todos : sub[c] = sub[t] /\ todo[c].status = "pending"}
+SortIndex(t, c) == Cardinality({d \in ChainCandidates(t) : SortsBefore(d, c)})
+ChainScope(t) == {c \in ChainCandidates(t) : SortIndex(t, c) >= SortIndex(t, t)}
 
 \* shiftedIntentForExisting / shiftChainIntent
 ChainIntent(i, d) ==
@@ -246,7 +252,7 @@ ShiftChain(t, d) ==
     LET scope == IF Kind[t] = "custom" THEN {t} ELSE ChainScope(t)
         step == Step("ShiftChain", t, d, "relative", NoOcc)
     IN  IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
-        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending")
+        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* chain
         ELSE IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
         THEN Refuse(step, "past_window")
         ELSE Commit(step,
@@ -282,9 +288,9 @@ CoreNext ==
 \* that 12 reads; 13 checks every lostBase write against the pre-state and the
 \* recorded step. mutations.sh breaks the action under each one in turn.
 
-\* The contract's chain order, as a lexicographic comparison of keys
-\* (ShiftCore's KeyLess).
-Key(st, c) == ChainKey(st, SortOrder, IdRankOf, c)
+\* The contract's chain order, as a lexicographic comparison of keys.
+Key(st, c) == <<st[c].window.start, SortOrder[c], IdRank(c)>>
+KeyLess(a, b) == \E i \in 1..3 : a[i] < b[i] /\ \A j \in 1..(i - 1) : a[j] = b[j]
 
 \* "Chain suffix = pending Todos of the same Guide subscription after the
 \* target in (window.start, sortOrder, id) order; done and custom Todos stay
