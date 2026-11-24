@@ -262,6 +262,28 @@ function rowsOf(header, docs, clock) {
   }));
 }
 
+// The 200 reply FormalSyncGraphDriver.reply (parentodo-ios/ParentodoTests/FormalSyncGraphDriver+Compare.swift) feeds the
+// real Swift client, and the fields its writeServerShift writes on each moved Todo. A change here changes that stub.
+const SWIFT_REPLY_KEYS = ["acknowledgedAt", "ok", "updatedAt", "updatedTodoIds", "updatedTodos"];
+const SWIFT_SHIFT_FIELDS = ["anchor_offset", "precision", "shift_intent", "updated_at", "updated_by", "window_end", "window_start"];
+
+function replyShapeDiffers(result) {
+  const differs = [];
+  if (JSON.stringify(Object.keys(result).sort()) !== JSON.stringify(SWIFT_REPLY_KEYS)) differs.push("reply keys:" + Object.keys(result).sort());
+  if (result.updatedAt !== result.acknowledgedAt) differs.push("reply updatedAt differs from acknowledgedAt");
+  for (const snapshot of result.updatedTodos) {
+    if (typeof snapshot.id !== "string") differs.push("reply snapshot without id");
+    const missing = SWIFT_SHIFT_FIELDS.filter((field) => !(field in snapshot));
+    if (missing.length) differs.push("reply snapshot " + snapshot.id + " lacks " + missing);
+    if (snapshot.updated_at !== result.updatedAt) differs.push("reply snapshot " + snapshot.id + " updated_at is not updatedAt");
+    if (JSON.stringify(snapshot.shift_intent?.offset) !== JSON.stringify(snapshot.anchor_offset)
+      || JSON.stringify(Object.keys(snapshot.anchor_offset || {})) !== JSON.stringify(["year", "month", "week_of_year", "day"])) {
+      differs.push("reply snapshot " + snapshot.id + " offset " + JSON.stringify(snapshot.anchor_offset));
+    }
+  }
+  return differs;
+}
+
 function wireOf(header, result, error, rows) {
   if (error) {
     const status = error.httpErrorCode?.status;
@@ -292,6 +314,7 @@ async function replayEdge(runner, graph, edge, mockTimers) {
   const differs = [];
   const wire = wireOf(header, result, error, rows);
   if (wire !== edge.outcome) differs.push("wire:" + wire);
+  if (result) differs.push(...replyShapeDiffers(result));
   for (const [id, row] of Object.entries(rows)) {
     const want = to.srv[id];
     if (want.missed !== 0 || want.tok !== 0) differs.push("model:" + id + " missed/tok set, the code has no such field");
