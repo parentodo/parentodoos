@@ -5,8 +5,8 @@
 // .agents/skills/formal-sync-scheduler/export-sync-graph.sh; check-sync-graph-current.sh proves they are current.
 //
 // A server edge is a Send of a shift op from an online device. Each one starts from its own model state: the
-// state's Todos, family, members and op docs are seeded into an in-memory Firestore, the request is built from the
-// slot's op, and the callable runs with the clock at the model's today (index-todos.js, so callableError's mapping
+// state's Todos, family, members and op docs are seeded into an in-memory Firestore, the request and op docs are the
+// ones the real iOS client sent (shift-requests.json), and the callable runs with the clock at the model's today (index-todos.js, so callableError's mapping
 // is real). The wire reply must equal the edge's outcome and the Todos after must equal the successor's srv, whether
 // the model keeps or loses the reply (a lost reply changes only the device). Status ops (txn ...) run a client
 // transaction with no server path and offline Sends never leave the device; those edges and every device and
@@ -29,6 +29,9 @@ const GRAPH_ROOT = path.join(__dirname, "..", "..", "parentodo-ios", "ParentodoT
 const FAMILY = "family-1";
 const DAY0 = Date.UTC(2031, 0, 10);
 const DAY_MS = 86400000;
+// Swift's FormalSyncClock.label(0).
+const SWIFT_LABEL0_MS = 1924000000 * 1000;
+const SHIFT_REQUESTS = JSON.parse(fs.readFileSync(path.join(GRAPH_ROOT, "shift-requests.json"), "utf8"));
 
 // Per scenario: the server edges this file runs, by wire reply, and the edges it only counts, by class. A change in
 // the model, the bounds or the export moves these numbers; re-export (check-sync-graph-current.sh) and update them.
@@ -80,6 +83,28 @@ async function readTable(dir, name, expectedSha, onLine) {
   assert.equal(hash.digest("hex"), expectedSha, name + ".txt does not match the sha256 in graph.json (" + dir + ")");
   return number;
 }
+
+// FormalSyncOp.requestKey in the Swift replay.
+const opKey = (op) => op.kind + " " + op.dev + " " + op.todo + " " + op.delta + " ids=" + op.ids.join(",")
+  + " exp=" + Object.keys(op.exp).sort().map((id) => id + ":" + op.exp[id]).join(",");
+
+function shiftEntry(scenario, op) {
+  const entry = SHIFT_REQUESTS[scenario]?.[opKey(op)];
+  assert.ok(entry, scenario + ": shift-requests.json has no entry for " + opKey(op) + "; run FormalSyncShiftRequestTests");
+  return structuredClone(entry);
+}
+
+// Throws on any instant that is not an exact Swift label, so a misread revision is never sent.
+function swiftLabel(iso) {
+  const ms = Date.parse(iso);
+  const k = (ms - SWIFT_LABEL0_MS) / 1000;
+  if (!Number.isInteger(k) || k < 0 || k >= 10000 || new Date(ms).toISOString() !== iso) {
+    throw new Error("not a Swift revision label: " + iso);
+  }
+  return k;
+}
+
+const relabel = (byTodo, toLabel) => Object.fromEntries(Object.entries(byTodo).map(([id, iso]) => [id, toLabel(swiftLabel(iso))]));
 
 // The slot a step names: the store's direct call or the drain's in-flight call.
 function slotOf(state, device, pathName) {
@@ -147,20 +172,13 @@ function seedDocs(header, state, clock) {
       updated_at: clock.label(row.rev),
     });
   }
-  // An op doc on the server is the registration the device wrote (TodoMutationOperationPayloadEncoder), so the
-  // callable's assertChainShiftRegistration runs on it.
   state.srvOps.forEach((doc, index) => {
     const op = state.ops[index];
     if (doc.st === "absent" || !["chain", "solo"].includes(op.kind)) return;
-    const uid = header.constants.devices[op.dev];
-    docs.set("family/" + FAMILY + "/operations/op-" + (index + 1), {
-      schema_version: 1, type: "scheduleShift", actor_uid: uid, actor_member_id: memberOf(uid), status: doc.st,
-      payload: {
-        target_todo_id: op.todo, affected_todo_ids: [...op.ids], offset: { day: op.delta },
-        actor_member_id: memberOf(uid), mode: "chain",
-        expected_updated_at_by_todo_id: Object.fromEntries(op.ids.map((c) => [c, clock.label(op.exp[c])])),
-      },
-    });
+    const { registration } = shiftEntry(header.scenario, op);
+    registration.state = doc.st;
+    registration.payload.expected_updated_at_by_todo_id = relabel(registration.payload.expected_updated_at_by_todo_id, clock.label);
+    docs.set("family/" + FAMILY + "/operations/op-" + (index + 1), registration);
   });
   return docs;
 }
@@ -235,24 +253,16 @@ function loadCallable() {
   }
 }
 
-function requestFor(header, state, edge, clock) {
+function requestFor(header, state, edge, clock, used) {
   const slot = slotOf(state, edge.step.arg, edge.step.path);
   assert.ok(slot.op > 0 && slot.ph === "call", "edge " + edge.number + ": the Send's slot holds no call");
   const op = state.ops[slot.op - 1];
   assert.equal(op.dev, edge.step.arg, "edge " + edge.number + ": the slot's op belongs to another device");
-  // No scenario scripts a solo shift; one would need the solo mode mapping before it can run here.
-  assert.equal(op.kind, "chain", "edge " + edge.number + ": unsupported shift kind " + op.kind);
-  return {
-    auth: { uid: header.constants.devices[op.dev] },
-    data: {
-      databaseId: "parentodo-dev",
-      operationId: "op-" + slot.op,
-      targetTodoId: op.todo,
-      chainIntent: { kind: "relativeOffset", offset: { day: op.delta } },
-      expectedUpdatedAtByTodoId: Object.fromEntries(op.ids.map((c) => [c, clock.label(op.exp[c]).toISOString()])),
-      mode: "chain",
-    },
-  };
+  used.add(opKey(op));
+  const { request } = shiftEntry(header.scenario, op);
+  request.operationId = "op-" + slot.op;
+  request.expectedUpdatedAtByTodoId = relabel(request.expectedUpdatedAtByTodoId, (k) => clock.label(k).toISOString());
+  return { auth: { uid: header.constants.devices[op.dev] }, data: request };
 }
 
 function rowsOf(header, docs, clock) {
@@ -294,7 +304,7 @@ function wireOf(header, result, error, rows) {
 }
 
 // Runs one server edge from its own source state and lists how the code differs from the model.
-async function replayEdge(runner, graph, edge, mockTimers) {
+async function replayEdge(runner, graph, edge, mockTimers, used) {
   const { header } = graph;
   const from = graph.states.get(edge.src);
   const to = graph.states.get(edge.dst);
@@ -306,7 +316,7 @@ async function replayEdge(runner, graph, edge, mockTimers) {
   let result = null;
   let error = null;
   try {
-    result = await runner.callable.run(requestFor(header, from, edge, clock));
+    result = await runner.callable.run(requestFor(header, from, edge, clock, used));
   } catch (caught) {
     error = caught;
   }
@@ -332,9 +342,9 @@ async function replayEdge(runner, graph, edge, mockTimers) {
 }
 
 async function replayScenario(runner, graph, mockTimers) {
-  const result = { ran: {}, matched: 0, known: new Map(), unexplained: [] };
+  const result = { ran: {}, matched: 0, known: new Map(), unexplained: [], used: new Set() };
   for (const edge of graph.server) {
-    const differs = await replayEdge(runner, graph, edge, mockTimers);
+    const differs = await replayEdge(runner, graph, edge, mockTimers, result.used);
     result.ran[edge.outcome.startsWith("200 ok") ? "200 ok" : edge.outcome] =
       (result.ran[edge.outcome.startsWith("200 ok") ? "200 ok" : edge.outcome] || 0) + 1;
     const rule = KNOWN_DIFFERENCES.find((known) => known.matches(graph, edge));
@@ -387,6 +397,8 @@ for (const scenario of Object.keys(PINNED)) {
       + "model with no KNOWN_DIFFERENCES rule (first 20 shown)");
     assert.deepEqual(known, pinnedKnown(scenario), "the edges that differ under a KNOWN_DIFFERENCES rule are not the pinned set");
     assert.deepEqual(result.ran, PINNED[scenario].ran);
+    assert.deepEqual([...result.used].sort(), Object.keys(SHIFT_REQUESTS[scenario] || {}).sort(),
+      "shift-requests.json must hold exactly the shift ops this graph's server edges send");
     assert.equal(result.matched + result.unexplained.length
       + [...result.known.values()].reduce((sum, numbers) => sum + numbers.length, 0), graph.server.length);
   });
