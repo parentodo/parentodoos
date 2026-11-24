@@ -2,11 +2,10 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// To rewrite the file after a re-export, run this suite with FORMAL_SYNC_RECORD_DIR (xcodebuild:
+/// In the replay suite, not beside it, so it never loads graphs on the main actor while a replay waits for its holds.
+/// To rewrite shift-requests.json after a re-export, run it with FORMAL_SYNC_RECORD_DIR (xcodebuild:
 /// TEST_RUNNER_FORMAL_SYNC_RECORD_DIR) set to the Fixtures/FormalSyncGraph folder of the checkout.
-@Suite("Formal sync shift requests match what the real client sends", .serialized)
-@MainActor
-struct FormalSyncShiftRequestTests {
+extension FormalSyncGraphReplayTests {
     nonisolated static let recordDir = ProcessInfo.processInfo.environment["FORMAL_SYNC_RECORD_DIR"].flatMap { $0.isEmpty ? nil : $0 }
 
     @Test("each graph's shift ops send the requests shift-requests.json holds", arguments: FormalSyncGraph.scenarios)
