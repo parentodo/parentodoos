@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawn } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const { once } = require("node:events");
 const nodeTest = require("node:test");
@@ -17,7 +17,7 @@ const fullSource = [source, testPasses, ...["test-pass.sh", "coverage-gate.sh", 
   .map((name) => fs.readFileSync(path.join(__dirname, "lib", name), "utf8"))].join("\n");
 
 const {
-  writeExecutable, makeFixture, leftovers, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
+  writeExecutable, makeFixture, spawnInGroup, leftovers, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
   SECOND_SIM, PRIMARY_SIM, REPLAY_BUNDLE, stubReplaySlot, slotCalls, callFor,
 } = require("./local-build.fixture");
 
@@ -294,10 +294,9 @@ test("local-build refuses the UI pass while another UI run owns the device", asy
   const fifo = path.join(fixture.root, "hold.fifo");
   execFileSync("mkfifo", [fifo]);
   const lib = path.join(fixture.root, "scripts", "build", "lib", "ui-test-lock.sh");
-  const holder = spawn("bash", ["-c",
+  const holder = spawnInGroup(fixture, "bash", ["-c",
     `source '${lib}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
   ], { env: { ...process.env, TMPDIR: fixture.tmpDir }, stdio: ["ignore", "pipe", "pipe"] });
-  t.after(() => holder.kill("SIGKILL"));
   let stderr = "";
   holder.stderr.on("data", (chunk) => { stderr += chunk; });
   const ready = new Promise((resolve, reject) => {
@@ -1164,8 +1163,8 @@ test("a free second simulator runs the replay pass beside the unit pass and its 
   assert.match(result.stdout, new RegExp(`Replay pass leased simulator ${SECOND_SIM} \\(build slot 7\\)`));
   assert.ok(callFor(fixture, "replay").includes(`id=${SECOND_SIM}`), callFor(fixture, "replay"));
   assert.ok(callFor(fixture, "unit").includes(`id=${PRIMARY_SIM}`));
-  assert.deepEqual(slotCalls(argvLog), [`acquire --simulator ${SECOND_SIM}`, "release --slot 7 --keep-derived-data"],
-    "the run's own simulator was offered, or the lease was not released once");
+  assert.deepEqual(slotCalls(argvLog).map(laneHold), [`acquire --simulator ${SECOND_SIM}`, "hold --slot 7 --pid <lane>", "release --slot 7 --keep-derived-data"],
+    "the run's own simulator was offered, the lease was not held for its lane, or it was not released once");
 });
 
 test("with no second simulator free the replay pass falls back to after the unit pass on the run's simulator", async (t) => {
@@ -1204,12 +1203,9 @@ test("a failing unit pass stops the replay pass on the second simulator and stil
 // REPLAY_IGNORES_TERM=1. It writes nothing to its pipe: once a group TERM ends tee, a write would end it by SIGPIPE.
 // The unit pass fails (UNIT_STUB=fail) or hangs once the replay pass is running. A release logs whether the replay
 // xcodebuild was still running at that moment.
-function stubSlowReplayStop(t, fixture) {
+function stubSlowReplayStop(fixture) {
   const argvLog = stubReplaySlot(fixture);
   const replayPid = path.join(fixture.root, "replay-xcodebuild.pid");
-  let pid = 0;
-  const recordPid = () => { try { pid = Number(fs.readFileSync(replayPid, "utf8")) || pid; } catch {} };
-  t.after(() => { if (pid) try { process.kill(pid, "SIGKILL"); } catch {} });
   writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
   writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
     "#!/bin/bash",
@@ -1248,12 +1244,15 @@ function stubSlowReplayStop(t, fixture) {
     "",
   ].join("\n"));
   const environment = { PARENTODO_REPLAY_SIMULATOR_IDS: SECOND_SIM, BUILD_SLOT_ARGV_LOG: argvLog, REPLAY_XCODEBUILD_PID: replayPid };
-  return { argvLog, replayPid, environment, recordPid };
+  return { argvLog, replayPid, environment };
 }
 
 // Under a group TERM a forked child of local-build.sh sometimes runs the inherited EXIT trap too (seen in about 1 run of
 // 18), so a second release can appear. build-slot.sh refuses that one, because the child is not the shell that holds
 // the lease. Only the order and the replay xcodebuild's state at each release count here.
+// The replay lane's pid in a "build-slot.sh hold" call, which differs per run.
+const laneHold = (call) => call.replace(/^(hold --slot \d+ --pid) [1-9][0-9]*$/, "$1 <lane>");
+
 function assertReleasedAfterExit(argvLog) {
   const calls = slotCalls(argvLog);
   const releases = calls.filter((call) => call.startsWith("release"));
@@ -1264,12 +1263,11 @@ function assertReleasedAfterExit(argvLog) {
 
 test("a failed run releases the second simulator only after the replay xcodebuild has exited", async (t) => {
   const fixture = makeFixture(t);
-  const stub = stubSlowReplayStop(t, fixture);
+  const stub = stubSlowReplayStop(fixture);
   const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight", "--phase", "unit,integration"],
     environment: { ...stub.environment, UNIT_STUB: "fail" },
   });
-  stub.recordPid();
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assertReleasedAfterExit(stub.argvLog);
   assert.doesNotMatch(result.stdout, /killing/, "the wait ran to its bound although the replay pass had ended");
@@ -1287,13 +1285,11 @@ for (const [name, signal, target, unitStub] of [
 ]) {
   test(name, async (t) => {
     const fixture = makeFixture(t);
-    const stub = stubSlowReplayStop(t, fixture);
+    const stub = stubSlowReplayStop(fixture);
     let child;
-    t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} });
     const run = runLocalBuild(fixture, {
       args: ["--skip-preflight", "--phase", "unit,integration"],
       environment: { ...stub.environment, UNIT_STUB: unitStub ?? "" },
-      detached: true,
       onSpawn: (spawned) => { child = spawned; },
     });
     const started = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== "";
@@ -1303,8 +1299,7 @@ for (const [name, signal, target, unitStub] of [
     const exitBound = 30000;
     const result = await Promise.race([run, new Promise((resolve, reject) => setTimeout(() => reject(new Error(
       `local-build.sh still ran ${exitBound / 1000}s after the ${signal}. Its processes:\n${leftovers(fixture)}`)), exitBound).unref())]);
-    stub.recordPid();
-    assert.notEqual(result.status, 0, result.stdout + result.stderr);
+      assert.notEqual(result.status, 0, result.stdout + result.stderr);
     assertReleasedAfterExit(stub.argvLog);
     assert.equal(leftovers(fixture), "", "local-build.sh exited and left these processes running");
   });
@@ -1312,15 +1307,14 @@ for (const [name, signal, target, unitStub] of [
 
 test("a replay xcodebuild that ignores TERM is killed after PARENTODO_BG_STOP_SECONDS, before the release", async (t) => {
   const fixture = makeFixture(t);
-  const stub = stubSlowReplayStop(t, fixture);
+  const stub = stubSlowReplayStop(fixture);
   const result = await runLocalBuild(fixture, {
     args: ["--skip-preflight", "--phase", "unit,integration"],
     environment: { ...stub.environment, UNIT_STUB: "fail", REPLAY_IGNORES_TERM: "1", PARENTODO_BG_STOP_SECONDS: "1" },
   });
-  stub.recordPid();
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /still running 1s after TERM; killing/);
-  assert.deepEqual(slotCalls(stub.argvLog), [`acquire --simulator ${SECOND_SIM}`, "release --slot 7 --keep-derived-data (replay xcodebuild gone)"]);
+  assert.deepEqual(slotCalls(stub.argvLog).map(laneHold), [`acquire --simulator ${SECOND_SIM}`, "hold --slot 7 --pid <lane>", "release --slot 7 --keep-derived-data (replay xcodebuild gone)"]);
 });
 
 // The watchdog of each pass sleeps for the pass's timeout. Killing only the watchdog's shell left that sleep running
