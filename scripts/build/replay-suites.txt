@@ -1,9 +1,36 @@
-# Long replay suites the unit pass skips and a separate replay pass runs, beside the unit pass on a second simulator
-# when one is free, else after it on the same simulator. Read by scripts/build/lib/replay-pass.sh. One ParentodoTests
-# type name per line: the unit pass gets -skip-testing:ParentodoTests/<name>, the replay pass -only-testing:ParentodoTests/<name>.
-# The replay pass keeps coverage on, and the coverage gate joins its result bundle with the unit one per function.
+# Replay suites: long suites the unit pass skips. Each row is a run of its own (lib/replay-pass.sh): its own
+# test-without-building call, result bundle, log and executed-test check, with coverage on; the coverage gate joins it
+# with the unit bundle per function. A run whose inputs match a recorded pass is not run again (lib/replay-cache.sh);
+# verify/nightly-replays.sh runs every row with the cache off. Adding a replay suite is adding one row.
 #
-# FormalStateGraphReplayTests: 256 @MainActor .serialized shards, about 2.6 s each, 11-15 min of the 13-18 min unit pass
-# on the M4 (2026-11-24).
+# A row is "<id> key=value ...", on one line or continued with a trailing "\". Read by lib/replay-table.sh (bash) and
+# replay-inputs.js (node). Columns:
+#   suite=<Type>      ParentodoTests type name; the id when left out. Two rows may run one type with different env.
+#   seconds=<n>       estimate of one run, used to spread the runs over simulators until a pass records the real time.
+#   in=<path>         a file, folder or glob, relative to the repo, that the run reads; repeat it. The run's cache key
+#                     covers these files, so a row that leaves one out fails the build (replay-inputs.js check).
+#   env=TEST_RUNNER_<NAME>=<value>   handed to this run's test process alone, as <NAME>; repeat it. Part of the key.
+#   tier=<name>       what the gate's selection is called (a note for readers, e.g. sample).
+#   timeout=<s>[/<s>] limit for the run on Apple silicon[/Intel]; the unit pass limit when left out.
+#   unit=keep         the unit pass runs the type too; left out, the unit pass skips it.
+#   nightly-env=...   replaces env in the nightly run (the full tier); nightly-seconds and nightly-timeout likewise.
+#   nightly-part=TEST_RUNNER_<NAME>=<value>[,...]   the nightly run is split: one run per nightly-part column, each
+#                     with these variables added, spread over the free simulators.
+#
+# FormalStateGraphReplayTests: 256 @MainActor .serialized shards, about 2.6 s each, 11.4 min on the M4 (2026-11-24).
+# It links the whole app, so its row lists all of parentodo-ios/Parentodo.
 
-FormalStateGraphReplayTests
+FormalStateGraphReplayTests seconds=684 \
+  in=parentodo-ios/Parentodo in=parentodo-ios/project.yml in=parentodo-ios/Parentodo.xctestplan \
+  in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+  in=parentodo-ios/ParentodoTests/FormalStateGraphReplayTests.swift \
+  in=parentodo-ios/ParentodoTests/FormalStateGraph.swift \
+  in=parentodo-ios/ParentodoTests/FormalGraphSwiftPlan.swift \
+  in=parentodo-ios/ParentodoTests/FormalGraphSwiftDriver.swift \
+  in=parentodo-ios/ParentodoTests/Mocks/MockFamilyRepository.swift \
+  in=parentodo-ios/ParentodoTests/Mocks/MockTodoRepository.swift \
+  in=parentodo-ios/ParentodoTests/Mocks/MockUserRepository.swift \
+  in=parentodo-ios/ParentodoTests/ReminderTestSupport.swift \
+  in=parentodo-ios/ParentodoTests/ScheduleEditViewModelTestSupport.swift \
+  in=parentodo-ios/ParentodoTests/Fixtures/FormalStateGraph \
+  in=parentodo-ios/ParentodoTests/Fixtures/FormalStateGraphRuleCensus.json
