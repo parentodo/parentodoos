@@ -1,0 +1,64 @@
+# Real-code mutants for mutations-replay.sh (design section 3.2, mutants 1-7). Each block mutates the real
+# coordinator; the graph replay (FormalReconcilerGraphReplayTests) must then fail at least one walk.
+# Block: "## ID Name | file | code site", then pairs of "--- old" / "+++ new" text; each old text must occur exactly
+# once in the file. Mutants 8-10 (S6, S7 and S8 reverted) join when those fixes land.
+
+## SM1 RemovalAfterAdds | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | the plan's removals run after the add loop
+--- old
+        removePendingNotifications(with: plan.identifiersToRemove)
+
+        var committedIdentifiers = plan.stableIdentifiers
++++ new
+        var committedIdentifiers = plan.stableIdentifiers
+--- old
+        Self.scheduledIdentifiers = committedIdentifiers
+        ScheduledNotificationRequestIdentities.values = plan.requestIdentities.filter {
++++ new
+        removePendingNotifications(with: plan.identifiersToRemove)
+        Self.scheduledIdentifiers = committedIdentifiers
+        ScheduledNotificationRequestIdentities.values = plan.requestIdentities.filter {
+
+## SM2 NoTrailingCheck | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift | the trailing permission check is deleted
+--- old
+        // A refusal that lands during the pass must not leave its adds claimed.
+        _ = await permissionAllowsScheduling()
++++ new
+
+
+## SM3 NoAddGenGuard | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | no generation guard after an add
+--- old
+            guard context.sessionGeneration == Self.sessionGeneration else {
+                // New reconciliation waits for these removal calls to return, not for OS queue completion.
++++ new
+            guard !context.sessionGeneration.uuidString.isEmpty else {
+                // New reconciliation waits for these removal calls to return, not for OS queue completion.
+
+## SM4 FailedAddClaimed | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | a failed add is claimed
+--- old
+            if added {
+                committedIdentifiers.insert(request.identifier)
+            }
++++ new
+            _ = added
+            committedIdentifiers.insert(request.identifier)
+
+## SM5 IdentityByIdOnly | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | a claimed identifier counts as stable whatever its content
+--- old
+            scheduledIdentifiers.contains(identifier)
+                && ScheduledNotificationRequestIdentities.values[identifier]
+                    == requestIdentities[identifier]
++++ new
+            scheduledIdentifiers.contains(identifier)
+
+## SM6 WipeEveryPass | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift | the launch wipe runs on every pass
+--- old
+        guard !Self.processLaunchCleanupDone else { return }
++++ new
+
+
+## SM7 ChangeNoArm | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | a store change does not arm the debounce
+--- old
+        self.members = members
+        schedulePendingReschedule()
++++ new
+        self.members = members
