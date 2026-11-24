@@ -4,16 +4,21 @@
 \* (codetoday); each FIX element switches on one decided rule (design section 1). The decided
 \* cfgs set FIX = FixNames.
 \*
-\* Code this model describes (cites at 10da8032):
+\* Code this model describes (cites at 3bb89bd8; the M-SYNC seams S1 to S4 moved code, not behavior):
 \*   functions/src/chain-shift.js commitChainShift (:111-217)
 \*   functions/src/lifecycle-shift.js selectShiftScope (:103-126), planChainShiftCommit (:156-292)
 \*   TodoRepositoryLifecycle.swift enqueueAndReplay (:78-94): enqueue, then replay directly
-\*   TodoMutationQueueRepository.swift drainOperations (:159-185), replay (:199-206), ack (:282-317)
-\*   TodoRepositoryOperationTransactions.swift ack transaction (:271-295): a missing doc is a no-op
-\*   TodoMutationOperationFailure.swift FailTxn (:5-80): drain only, same missing-doc no-op
+\*   TodoMutationQueueRepository.swift drainOperations (:136-162), replay (:171-178), ack (:236-277)
+\*   TodoRepositoryOperationTransactions.swift ack transaction and operationAcknowledgementDecision
+\*     (:259-298): a missing doc is a no-op
+\*   TodoMutationOperationFailure.swift FailTxn and operationFailureDecision (:5-89): drain only,
+\*     same missing-doc no-op
 \*   TodoOperationDrainState.swift begin/finish/retry (:5-44)
-\*   TodoRepository.swift toggleTodoStatus (:112-138): enqueue, then spawn a drain
-\*   TodoRepositoryClientLifecycle.swift transitionFields (:204-238): status gate only
+\*   TodoRepository.swift toggleTodoStatus (:127-154): enqueue, then scheduleDrain (:37-45) spawns a drain
+\*   TodoRepositoryClientLifecycle.swift transitionFields (:197-232): status gate only
+\*   FirestoreTodoSyncStorage.swift (TodoSyncStorage.swift): op doc write, the cached queue the drain
+\*     loads, the transaction runner, the Todo and ops listeners
+\*   TodoMutationOperationCodec.swift operationPrecedes (:104-109): the drain's (createdAt, id) order
 \*   FamilyDataStoreMutationOwnership.swift lineage (:39-123), FamilyDataStore.swift didSet (:95-96)
 \*   FamilyDataStoreScheduleShift.swift persistChainShift / applyCommitted (:190-251)
 \*   FamilyDataStore+TodoToggle.swift (:15-110): the toggle lineage finishes at enqueue
