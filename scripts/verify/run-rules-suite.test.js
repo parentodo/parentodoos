@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 
 const REPO = path.resolve(__dirname, "../..");
@@ -51,8 +52,8 @@ function harness(t) {
   function run(tag, args = [], env = {}) {
     const child = spawn("bash", [path.join(repo, SCRIPT), ...args], {
       detached: true,
-      env: { ...process.env, PATH: BIN + ":" + process.env.PATH, RUN_TAG: tag, RULES_TEST_ROOT: root,
-        PARENTODO_EMULATOR_LEASE_DIR: root, PARENTODO_EMULATOR_LEASE_POLL_SECONDS: "0.2", FAKE_LISTENING: "", ...env },
+      env: sealedEnv({ PATH: BIN + ":" + process.env.PATH, RUN_TAG: tag, RULES_TEST_ROOT: root,
+        PARENTODO_EMULATOR_LEASE_DIR: root, PARENTODO_EMULATOR_LEASE_POLL_SECONDS: "0.2", FAKE_LISTENING: "", ...env }),
     });
     children.push(child);
     let stderr = "";
@@ -77,7 +78,7 @@ function harness(t) {
   async function holdAsFunctionsSuite(offset) {
     const child = spawn("bash", ["-c", '. "$1"; emulator_lease_take "$2" "functions emulator suite" && echo held >&2 && exec sleep 600', "-", path.join(repo, LEASE_LIB), String(offset)], {
       detached: true,
-      env: { ...process.env, PARENTODO_EMULATOR_LEASE_DIR: root },
+      env: sealedEnv({ PARENTODO_EMULATOR_LEASE_DIR: root }),
     });
     children.push(child);
     await new Promise((resolve, reject) => {
