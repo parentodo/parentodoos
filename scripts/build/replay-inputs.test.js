@@ -8,13 +8,13 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { parseTable, covers, problems } = require("./replay-inputs");
+const { parseTable, covers, problems, MODULE_INPUTS, MODULE_INPUTS_WHEN_PRESENT } = require("./replay-inputs");
 
 const SCRIPT = path.join(__dirname, "replay-inputs.js");
 const TESTS = "parentodo-ios/ParentodoTests";
 const PACKAGES = "parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved";
 
-// What the made-up suite reads, each file with the line of Swift that makes the suite read it.
+// A made-up app and test module. The row lists the module inputs and the one file outside them that a test file names.
 const FILES = {
   "parentodo-ios/Parentodo/Sources/Models/Shift.swift": "struct Shift {}\n",
   "parentodo-ios/Parentodo/Resources/Guides/Table.json": "{}\n",
@@ -22,6 +22,7 @@ const FILES = {
   "parentodo-ios/Parentodo.xctestplan": "{}\n",
   [PACKAGES]: "{}\n",
   "functions/src/shift.js": "// server twin\n",
+  "docs/notes.md": "named by no test file\n",
   [TESTS + "/GraphReplayTests.swift"]: [
     "import Testing",
     "/// Replays Fixtures/Graph through the app.",
@@ -29,47 +30,25 @@ const FILES = {
     "@MainActor",
     "struct GraphReplayTests {",
     "    let driver = GraphDriver()",
-    '    static let census = GraphBundle.folder?.deletingLastPathComponent().appendingPathComponent("GraphCensus.json")',
     "}",
     "",
   ].join("\n"),
   [TESTS + "/GraphDriver.swift"]: [
     "final class GraphDriver {",
-    "    let repository = MockRepository()",
-    "    let now = fixedNow()",
-    "    let state = Shift.replayStart",
     '    let table = Bundle.main.url(forResource: "Table", withExtension: "json")',
+    '    let graph = Bundle(for: GraphDriver.self).url(forResource: "Fixtures", withExtension: nil)?.appendingPathComponent("Graph")',
+    '    let ja = Bundle.main.path(forResource: "Guides", ofType: nil)',
     '    let twin = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../functions/src/shift.js")',
     "}",
     "",
   ].join("\n"),
-  [TESTS + "/GraphDriver+Steps.swift"]: "extension GraphDriver {\n    func step() {}\n}\n",
-  [TESTS + "/GraphBundle.swift"]: [
-    "private final class GraphBundleToken {}",
-    "enum GraphBundle {",
-    "    static var folder: URL? {",
-    '        Bundle(for: GraphBundleToken.self).url(forResource: "Fixtures", withExtension: nil)?',
-    '            .appendingPathComponent("Graph", isDirectory: true)',
-    "    }",
-    "}",
-    "",
-  ].join("\n"),
   [TESTS + "/Mocks/MockRepository.swift"]: "final class MockRepository {}\n",
-  [TESTS + "/TimeSupport.swift"]: "func fixedNow() -> Int { 0 }\n",
-  [TESTS + "/Shift+Replay.swift"]: "extension Shift {\n    static var replayStart: Shift { Shift() }\n}\n",
   [TESTS + "/Fixtures/Graph/graph.json"]: "{}\n",
-  [TESTS + "/Fixtures/Graph/edges.txt"]: "\n",
-  [TESTS + "/Fixtures/GraphCensus.json"]: "{}\n",
-  // In the tree, and read by no replay suite.
-  [TESTS + "/Fixtures/Traces/seed.json"]: "{}\n",
-  [TESTS + "/OtherTests.swift"]: "struct OtherTests {\n    private func fixedNow() {}\n}\nprivate func helper() {}\n",
+  [TESTS + "/OtherTests.swift"]: "struct OtherTests {\n    private func fixedNow() {}\n}\n",
 };
 const ROW_INPUTS = [
-  "parentodo-ios/Parentodo/Sources", "parentodo-ios/Parentodo/Resources/Guides/Table.json", "parentodo-ios/project.yml",
-  "parentodo-ios/Parentodo.xctestplan", PACKAGES, "functions/src/shift.js", TESTS + "/GraphReplayTests.swift",
-  TESTS + "/GraphDriver.swift", TESTS + "/GraphDriver+Steps.swift", TESTS + "/GraphBundle.swift",
-  TESTS + "/Mocks/MockRepository.swift", TESTS + "/TimeSupport.swift", TESTS + "/Shift+Replay.swift",
-  TESTS + "/Fixtures/Graph", TESTS + "/Fixtures/GraphCensus.json",
+  "parentodo-ios/Parentodo", TESTS, "parentodo-ios/project.yml", "parentodo-ios/Parentodo.xctestplan",
+  PACKAGES, "functions/src/shift.js",
 ];
 const row = (inputs) => "GraphReplayTests seconds=60 " + inputs.map((input) => "in=" + input).join(" ") + "\n";
 
@@ -98,26 +77,18 @@ test("each input removed from the row is reported by name", (t) => {
 });
 
 test("a suite that starts reading a file outside its row is reported, however it names the file", (t) => {
-  const suite = TESTS + "/GraphReplayTests.swift";
   const driver = TESTS + "/GraphDriver.swift";
+  const other = TESTS + "/OtherTests.swift";
   const fresh = (file) => ({ [file]: "new\n" });
   for (const [why, extra, wanted] of [
-    ['a "Fixtures/..." path in a string', { ...fresh(TESTS + "/Fixtures/Anchors/graph.json"), [suite]: FILES[suite] + 'let anchors = "Fixtures/Anchors/graph.json"\n' }, TESTS + "/Fixtures/Anchors/graph.json"],
-    ['a "Fixtures/..." path in a comment', { ...fresh(TESTS + "/Fixtures/Anchors/graph.json"), [suite]: "// Also replays Fixtures/Anchors.\n" + FILES[suite] }, TESTS + "/Fixtures/Anchors"],
-    ["a folder appended to the Fixtures resource", { ...fresh(TESTS + "/Fixtures/Anchors/graph.json"), [driver]: FILES[driver] + 'let anchors = Bundle.main.url(forResource: "Fixtures", withExtension: nil)?.appendingPathComponent("Anchors")\n' }, TESTS + "/Fixtures/Anchors"],
-    ["the whole Fixtures resource", { [driver]: FILES[driver] + 'let all = Bundle.main.url(forResource: "Fixtures", withExtension: nil)\n' }, TESTS + "/Fixtures"],
-    ["the name of a fixture file", { ...fresh(TESTS + "/Fixtures/AnchorCensus.json"), [driver]: FILES[driver] + 'let census = folder.appendingPathComponent("AnchorCensus.json")\n' }, TESTS + "/Fixtures/AnchorCensus.json"],
-    ["a resource of the app bundle", { ...fresh("parentodo-ios/Parentodo/Resources/Guides/Extra.json"), [driver]: FILES[driver] + 'let extra = Bundle.main.url(forResource: "Extra", withExtension: "json")\n' }, "parentodo-ios/Parentodo/Resources/Guides/Extra.json"],
     ["a path relative to the Swift file", { ...fresh("functions/src/anchors.js"), [driver]: FILES[driver] + 'let other = URL(fileURLWithPath: #filePath).appendingPathComponent("../../functions/src/anchors.js")\n' }, "functions/src/anchors.js"],
     ["a path relative to the repo", { ...fresh("docs/policies/shift.md"), [driver]: FILES[driver] + 'let rules = "docs/policies/shift.md"\n' }, "docs/policies/shift.md"],
-    ["a new helper type", { [TESTS + "/AnchorSupport.swift"]: "struct AnchorSupport {}\n", [driver]: FILES[driver] + "let support = AnchorSupport()\n" }, TESTS + "/AnchorSupport.swift"],
-    ["a helper type reached through another helper", { [TESTS + "/AnchorSupport.swift"]: "struct AnchorSupport {}\n", [TESTS + "/Mocks/MockRepository.swift"]: "final class MockRepository {\n    let support = AnchorSupport()\n}\n" }, TESTS + "/AnchorSupport.swift"],
-    ["a new top-level function", { [TESTS + "/AnchorSupport.swift"]: "@MainActor\nfunc makeAnchor() {}\n", [driver]: FILES[driver] + "let anchor = makeAnchor()\n" }, TESTS + "/AnchorSupport.swift"],
-    ["a new extension of a helper type", { [TESTS + "/GraphDriver+Anchors.swift"]: "extension GraphDriver {\n    func anchors() {}\n}\n" }, TESTS + "/GraphDriver+Anchors.swift"],
-    ["a member a test file adds to an app type", { [TESTS + "/Shift+Anchors.swift"]: "extension Shift {\n    func anchored() -> Shift { self }\n}\n", [driver]: FILES[driver] + "let moved = Shift().anchored()\n" }, TESTS + "/Shift+Anchors.swift"],
+    ["a path relative to parentodo-ios", { ...fresh("parentodo-ios/fastlane/Fastfile"), [driver]: FILES[driver] + 'let lane = "fastlane/Fastfile"\n' }, "parentodo-ios/fastlane/Fastfile"],
+    // The suite does not run OtherTests, but Swift links it into the same binary: the key covers what the module names.
+    ["a path in another file of the test module", { ...fresh("docs/policies/shift.md"), [other]: FILES[other] + 'let rules = "docs/policies/shift.md"\n' }, "docs/policies/shift.md"],
   ]) {
     const found = problems(makeRepo(t, { extra }));
-    assert.ok(found.some((line) => line.includes(" " + wanted + " ") || line.includes(" " + wanted + ",")), `${why}: ${found.join("\n") || "no fault"}`);
+    assert.ok(found.some((line) => line.includes(" " + wanted + " ")), `${why}: ${found.join("\n") || "no fault"}`);
   }
 });
 
@@ -131,7 +102,7 @@ test("a resource name the checker cannot find, a row path that matches nothing a
 });
 
 test("a glob covers the files it matches, like the git pathspec the digest uses", (t) => {
-  const globbed = ROW_INPUTS.filter((input) => !/Graph(Driver|Bundle|ReplayTests)/.test(input)).concat(TESTS + "/Graph*.swift");
+  const globbed = ROW_INPUTS.filter((input) => input !== TESTS).concat(TESTS + "/*.swift", TESTS + "/Fixtures");
   assert.deepEqual(problems(makeRepo(t, { inputs: globbed })), []);
   assert.ok(covers("a/b", "a/b/c.swift") && covers("a/b/", "a/b/c.swift") && covers("a/*.swift", "a/b/c.swift"));
   assert.ok(!covers("a/b", "a/bc.swift") && !covers("a/*.json", "a/c.swift"));
@@ -142,7 +113,7 @@ test("check prints one line per fault and exits 1; a complete table exits 0", (t
   assert.equal(good.status, 0, good.stderr);
   const bad = spawnSync("node", [SCRIPT, "check", makeRepo(t, { inputs: ROW_INPUTS.slice(0, -1) })], { encoding: "utf8" });
   assert.equal(bad.status, 1);
-  assert.match(bad.stderr, /^\[replay-inputs\] GraphReplayTests: .*GraphCensus\.json.*Add an in=<path> column to its row in scripts\/build\/replay-suites\.txt$/m);
+  assert.match(bad.stderr, /^\[replay-inputs\] GraphReplayTests: .*functions\/src\/shift\.js.*Add an in=<path> column to its row in scripts\/build\/replay-suites\.txt$/m);
   assert.equal(spawnSync("node", [SCRIPT], { encoding: "utf8" }).status, 2);
 });
 
@@ -210,4 +181,45 @@ test("the bash reader and the node reader agree on a table, its continuation lin
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// lib/replay-cache.sh's replay_digest for a one-row table in repo, run on the real libraries.
+function replayDigest(repo, inputs) {
+  const script = [
+    'set -euo pipefail; SCRIPT_DIR="$1"; REPO_DIR="$2"; LOG_PREFIX=test; log() { echo "$1" >&2; }',
+    'source "$SCRIPT_DIR/lib/replay-table.sh"; source "$SCRIPT_DIR/lib/replay-cache.sh"',
+    'REPLAY_HARNESS_FILES=scripts/build/replay-suites.txt; REPLAY_TOOLCHAIN="Xcode test"',
+    'REPLAY_RUN_ROWS=("$3"); REPLAY_RUN_SUITES=(GraphReplayTests); REPLAY_RUN_ENVS=("")',
+    'replay_digest 0',
+  ].join("\n");
+  const result = spawnSync("/bin/bash", ["-c", script, "_", __dirname, repo, row(inputs).trim()], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+// Review B1: the key held the test module files that a name lookup found, and these three forms got past the lookup, so
+// an edit to them left the digest, and the recorded pass, in place. Each mutant file is used from the driver, as in the
+// review. The row lists one file outside the module: the module is in the key whatever the row lists.
+test("an edit to any file of the test module changes every run's key, whatever its row lists (review B1: M1-M3)", (t) => {
+  const driver = TESTS + "/GraphDriver.swift";
+  const unchanged = [];
+  for (const [why, before, after, use] of [
+    ["M1 a nonisolated(unsafe) top-level var", "nonisolated(unsafe) var zzReplaySeed = 7\n", "nonisolated(unsafe) var zzReplaySeed = 8\n", "let seed = zzReplaySeed"],
+    ["M2 an init that an extension adds to a system type", "extension Calendar {\n    init(zzMutant: Int) { self.init(identifier: .gregorian) }\n}\n",
+      "extension Calendar {\n    init(zzMutant: Int) { self.init(identifier: .buddhist) }\n}\n", "let calendar = Calendar(zzMutant: 1)"],
+    ["M3 an indented declaration under #if DEBUG", "#if DEBUG\n    func zzHelper() -> Int { 1 }\n#endif\n", "#if DEBUG\n    func zzHelper() -> Int { 2 }\n#endif\n", "let helper = zzHelper()"],
+  ]) {
+    const repo = makeRepo(t, { inputs: ["functions/src/shift.js"], extra: { [TESTS + "/ZZMutant.swift"]: before, [driver]: FILES[driver].replace("}\n", "    " + use + "\n}\n") } });
+    const first = replayDigest(repo, ["functions/src/shift.js"]);
+    fs.writeFileSync(path.join(repo, TESTS, "ZZMutant.swift"), after);
+    if (replayDigest(repo, ["functions/src/shift.js"]) === first) unchanged.push(why);
+  }
+  assert.deepEqual(unchanged, [], "an edit left the replay digest unchanged");
+});
+
+test("replay-inputs.js requires the module inputs that lib/replay-cache.sh puts in every key", () => {
+  const script = 'SCRIPT_DIR="$1"; source "$SCRIPT_DIR/lib/replay-cache.sh"; echo $REPLAY_MODULE_INPUTS; echo $REPLAY_MODULE_INPUTS_WHEN_PRESENT';
+  const result = spawnSync("/bin/bash", ["-c", script, "_", __dirname], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split("\n").map((line) => line.split(" ")), [MODULE_INPUTS, MODULE_INPUTS_WHEN_PRESENT]);
 });
