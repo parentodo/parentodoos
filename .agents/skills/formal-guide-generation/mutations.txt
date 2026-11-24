@@ -103,10 +103,10 @@ to: IF Q11Filter THEN {i \in ItemsOf(b) : TableEnd(a, b, i) >= today}
 
 invariant: TriggerWritesEarned
 cfg: create.cfg
-why: the legacy end fix ignores the update time (no lastUpdateTime precondition)
+why: the legacy end fix trims a legacy end the user moved (it ignores whether the window is still the created one, F15)
 file: GuideGeneration.tla
-from: t1 == IF t.by = "legacy" /\ t.rev = t.crev /\ r \notin PortionRules
-to: t1 == IF t.by = "legacy" /\ r \notin PortionRules
+from:                      /\ IF LegacyTrimOnWindow THEN LegacyWindowAtCreate(t, sub.anchor) ELSE t.rev = t.crev
+to:                      /\ TRUE
 
 invariant: TriggerWritesEarned
 cfg: create.cfg
@@ -212,3 +212,24 @@ why: a drain of an acknowledged op writes the missing Todos again
 file: GuideGeneration.tla
 from:     /\ IF op[d].state # "queued"<NL>
 to:     /\ IF op[d].state = "rejected"<NL>
+
+invariant: LegacyEndTrimmed
+cfg: create.cfg
+why: the trigger trims a legacy end only on a document unchanged since create (the code, F15: LegacyTrimOnWindow off)
+file: create.cfg
+from: LegacyTrimOnWindow = TRUE
+to: LegacyTrimOnWindow = FALSE
+
+invariant: UpgradeAddsExactlyUnended
+cfg: upgrade.cfg
+why: a resume finalizes a staged add that ended before the resume's day (the code, F16: ResumeSkipsEnded off)
+file: upgrade.cfg
+from: ResumeSkipsEnded = TRUE
+to: ResumeSkipsEnded = FALSE
+
+invariant: FinalizeLeavesNoHidden
+cfg: upgrade.cfg
+why: a resume drops an ended staged add but leaves its hidden staged document (F16 without the cleanup)
+file: GuideGeneration.tla
+from:                    ts == [i \in Items |-> IF i \in ended /\ todo[i] # NoTodo /\ todo[i].hidden THEN NoTodo ELSE todo[i]]
+to:                    ts == todo
