@@ -1569,6 +1569,7 @@ function stubSlowReplayStop(t, fixture) {
     "  unit)",
     '    while [ ! -s "$REPLAY_XCODEBUILD_PID" ]; do /bin/sleep 0.05; done',
     '    [ "${UNIT_STUB:-}" != fail ] || { echo "unit stub failed"; exit 1; }',
+    '    [ "${UNIT_STUB:-}" != orphan ] || kill -KILL "$PPID"',
     "    while :; do /bin/sleep 0.05; done ;;",
     "esac",
     'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
@@ -1614,13 +1615,15 @@ test("a failed run releases the second simulator only after the replay xcodebuil
   assert.doesNotMatch(result.stdout, /killing/, "the wait ran to its bound although the replay pass had ended");
 });
 
-// The unit pass is in the foreground. A group TERM can miss its pipeline's first shell, forked as the signal went out
-// (about 1 run in 30 under load), and that shell then starts the unit xcodebuild; stages started with & ignore an
-// INT; a TERM of local-build.sh alone reaches none of them. Every exit path must stop the pass before the release.
-for (const [name, signal, target] of [
+// The unit pass is in the foreground. A group TERM can miss a process forked as the signal went out (about 1 run in 25
+// under load): the pass's shell, which then starts the unit xcodebuild, or an xcodebuild or watchdog whose parent the
+// TERM did end, so it lives on as an orphan. Stages started with & ignore an INT; a TERM of local-build.sh alone
+// reaches none of them. Every exit path must stop the pass before the release.
+for (const [name, signal, target, unitStub] of [
   ["a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => -pid],
   ["an INT of the whole build's process group stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGINT", (pid) => -pid],
   ["a TERM of local-build.sh alone stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => pid],
+  ["a TERM of local-build.sh alone stops a unit xcodebuild whose pass shell has died, and releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => pid, "orphan"],
 ]) {
   test(name, async (t) => {
     const fixture = makeFixture(t);
@@ -1629,7 +1632,7 @@ for (const [name, signal, target] of [
     t.after(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} });
     const run = runLocalBuild(fixture, {
       args: ["--skip-preflight", "--phase", "unit,integration"],
-      environment: stub.environment,
+      environment: { ...stub.environment, UNIT_STUB: unitStub ?? "" },
       detached: true,
       onSpawn: (spawned) => { child = spawned; },
     });
@@ -1637,7 +1640,9 @@ for (const [name, signal, target] of [
     for (let i = 0; i < 600 && !started(); i++) await new Promise((r) => setTimeout(r, 50));
     assert.ok(started(), "the replay pass never started");
     process.kill(target(child.pid), signal);
-    const result = await run;
+    const exitBound = 30000;
+    const result = await Promise.race([run, new Promise((resolve, reject) => setTimeout(() => reject(new Error(
+      `local-build.sh still ran ${exitBound / 1000}s after the ${signal}. Its processes:\n${leftovers(fixture)}`)), exitBound).unref())]);
     stub.recordPid();
     assert.notEqual(result.status, 0, result.stdout + result.stderr);
     assertReleasedAfterExit(stub.argvLog);
