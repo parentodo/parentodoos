@@ -270,3 +270,30 @@ final class RescheduleCoordinator {
     }
 
 }
+
+// MARK: - Background refresh (S8)
+
+extension RescheduleCoordinator {
+    /// One pass for the background refresh, once the session is ready. While it is not, waits in
+    /// 250 ms steps of the debounce sleeper up to `deadline`; when the session is still not ready, or
+    /// the wait is cancelled, returns false without a pass, so the launch wipe never runs before the
+    /// session is known. A ready pass replaces an armed debounce, as `rescheduleOnForeground` does.
+    func rescheduleWhenReady(deadline: Duration) async -> Bool {
+        let step = Duration.milliseconds(250)
+        var waited = Duration.zero
+        while !(session != nil && briefingConfigReady) {
+            guard waited < deadline else { return false }
+            do {
+                try await debounceSleep(step)
+            } catch {
+                return false
+            }
+            waited += step
+        }
+        guard !Task.isCancelled else { return false }
+        debounceTask?.cancel()
+        debounceTask = nil
+        await performReschedule()
+        return true
+    }
+}
