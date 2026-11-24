@@ -104,6 +104,28 @@ The four defects of today's code:
 - **Replay:** `FormalReconcilerTraceReplayTests` drives each trace through the real coordinator with `FormalReconcilerDriver` (seams S1-S5) and requires the model state after every step: queue, claims, parked gates, debounce, finished passes, last refusal seen, links into the chain. `FormalReconcilerSeedReplayTests` replays the F1, H1 and F2 seeds, which end in the defect.
 - **When the model, a cfg or the bounds change:** run `export-traces.sh` and commit the regenerated fixtures with the model.
 
+## State-graph export and Swift replay
+
+- **Export:** `export-graph.sh` model-checks GraphRace, GraphSession, GraphPermission and GraphRefreshLanded (today's code, PRIO = TRUE) with `VIEW GraphView` and `-dump dot,actionlabels`. `export-graph.js` turns each dot into driver edges: an external step from a settled state, with its internal closure, the set of settled states its internal steps can reach.
+- **Checks in the export:**
+  - every edge's action is classified from its state diff, and the name must equal TLC's label;
+  - no edge may park two new gates of one kind whose passes are not interchangeable (same-kind check; the export fails on one);
+  - closure results are sorted by state content, because TLC's fingerprint seed changes between runs.
+- **Walk cover:** walks start in an initial state and use only single-result edges until the last step. An edge with several results (ambiguous: internal steps in either order) may only end a walk, and Swift must reach one of its results. Every driver edge reachable that way is driven at least once.
+- **Counts (2026-11-24):**
+
+  | Graph | Settled states | Driver edges | Ambiguous | Uncovered | Walks | Steps |
+  |---|---|---|---|---|---|---|
+  | GraphRace | 98,724 | 240,194 | 0 | 0 | 73,082 | 813,055 |
+  | GraphSession | 123,786 | 295,400 | 0 | 0 | 101,214 | 1,093,524 |
+  | GraphPermission | 117,756 | 265,399 | 524 | 840 | 83,652 | 1,052,368 |
+  | GraphRefreshLanded | 3,413 | 5,122 | 0 | 0 | 1,667 | 11,589 |
+
+  The 840 uncovered edges of GraphPermission start in states that only an ambiguous edge reaches (F2's race). The F2 seed drives both orders of that race.
+- **Replay:** `FormalReconcilerGraphReplayTests` runs the walks in 256 shards. `FSCHED_GRAPH_SHARDS=all` runs every shard; otherwise the 16 shards whose index is `FSCHED_GRAPH_ROTATION` (default 0) modulo 16. Where the replay runs (unit pass or --gate) is decided by owner rule Q-F3 from the time on the M4.
+- **Driver:** besides the trace steps it drives Midnight (the day advances and every one-shot leaves the queue) and Relaunch (a new coordinator over the same queue, after every pass of the old process ended). The gated center's two awaited calls are MainActor-isolated, so one `Task.yield` after a release lets the released pass run to its next await.
+- **When the model, a Graph cfg or the bounds change:** run `export-graph.sh` and commit the regenerated fixtures with the model.
+
 ## Boundaries (do not over-claim)
 
 - **Executor order:** the replay graphs (PRIO = TRUE) do not contain an OS reply that was enqueued before its task ended and runs before that task's waiter. Only TLC with PRIO = FALSE covers that order, and every check cfg uses PRIO = FALSE.
