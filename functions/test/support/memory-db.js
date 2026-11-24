@@ -1,4 +1,4 @@
-// The Firestore seam the server shift tests replace, shared by formal-trace-replay.test.js and
+// The Firestore seam the server shift tests replace, shared by formal-replay-harness.js and
 // calendar-oracle-wire.test.js. Only adapter-core.dbFor is swapped; every other module is the real one.
 const assert = require("node:assert/strict");
 
