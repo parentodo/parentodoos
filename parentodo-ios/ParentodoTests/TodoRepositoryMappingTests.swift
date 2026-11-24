@@ -198,6 +198,33 @@ struct TodoRepositoryMappingTests {
         #expect(flipped.map(\.title) == ["New", "Old replacement"])
     }
 
+    // R1 (#101): the document the server leaves today when a Todo is completed between
+    // staging and the resume (dmv2-emulator "R1 (#101) pin"). Its pending_generation belongs
+    // to the subscription's active operation and its payload carries no status, so the
+    // projection drops the completed Todo from the screen.
+    @Test("R1 pin: a completed Todo that keeps the active operation's stage is hidden")
+    @MainActor func completedTodoWithActiveOperationStageIsHidden() {
+        let repo = TodoRepository()
+        let residue = todoData([
+            "subscription_id": "sub-1",
+            "title": "Update v1",
+            "status": TodoStatus.done.rawValue,
+            "pending_generation": [
+                "operation_id": "op-r1", "version": 2, "status": "hidden",
+                "payload": [
+                    "title": "Update v2", "task_type": "deadline", "sort_order": 1,
+                    "window_start": "2027-01-14", "window_end": "2027-01-20",
+                    "precision": Precision.week.rawValue, "guide_version": 2, "guide_hash": "v2"
+                ]
+            ]
+        ])
+        let rows = repo.projectedTodos(
+            documents: [("completed", residue)],
+            activeOperationBySubscription: ["sub-1": "op-r1"]
+        )
+        #expect(rows.isEmpty)
+    }
+
     @Test("Legacy and custom Todos pass through generation projection")
     @MainActor func legacyAndCustomProjection() {
         let repo = TodoRepository()
