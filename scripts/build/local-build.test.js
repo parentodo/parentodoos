@@ -65,6 +65,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     'const fs = require("node:fs");',
     'const [mode, arg] = process.argv.slice(2);',
     'const id = "00000000-0000-0000-0000-000000000001";',
+    'if (mode === "select" && process.env.SELECT_ARG_LOG) fs.appendFileSync(process.env.SELECT_ARG_LOG, `select ${arg || "-"}\\n`);',
     'if (process.env.SIM_SELECT_STUB_RC === "1" || (arg && arg !== id)) process.exit(2);',
     'if (mode === "viewer" && process.env.UI_GATE_LOG) fs.appendFileSync(process.env.UI_GATE_LOG, `viewer ${arg}\\n`);',
     'if (mode === "viewer" && process.env.VIEWER_STUB_RC) { console.error("[ui-tests] no visible viewer for iPhone Duo"); process.exit(Number(process.env.VIEWER_STUB_RC)); }',
@@ -213,10 +214,13 @@ printf '%s\n' 'GoogleService-Info.plist' > Parentodo.xcodeproj/project.pbxproj
     path.join(binDir, "open"),
     '#!/bin/bash\nexit "${FAIL_SIMULATOR_GUI:-0}"\n',
   );
+  // The M4 is recognised by its LocalHostName; every case runs as another Mac unless it sets FAKE_LOCAL_HOSTNAME.
+  writeExecutable(path.join(binDir, "scutil"), '#!/bin/bash\n[ "$*" = "--get LocalHostName" ] && echo "${FAKE_LOCAL_HOSTNAME:-Test-Mac}"\n');
   writeExecutable(
     path.join(binDir, "xcrun"),
     `#!/bin/bash
 printf '%s\n' "$*" >> "$XCRUN_LOG"
+if [ -n "\${FAKE_SIMCTL_JSON:-}" ] && [[ " $* " == *" --json "* ]]; then cat "$FAKE_SIMCTL_JSON"; exit 0; fi
 if [ "\${1:-} \${2:-} \${3:-}" = "simctl list devices" ]; then
   printf '== Devices ==\\n-- %s --\\n    %s (00000000-0000-0000-0000-000000000001) (Booted)\\n' \\
     "\${SIM_RUNTIME_STUB:-iOS 26.1}" "\${SIM_MODEL_STUB:-iPhone Duo}"
@@ -271,6 +275,8 @@ function runLocalBuild(fixture, options = {}) {
     DEVELOPMENT_TEAM: "TESTTEAM",
     PARENTODO_SIMULATOR_ID: "00000000-0000-0000-0000-000000000001",
     UI_GATE_LOG: fixture.uiGateLog,
+    FAKE_LOCAL_HOSTNAME: "",
+    FAKE_SIMCTL_JSON: "",
     ...options.environment,
   };
   // The felt scroll test is off by default; a developer's shell must not turn it on.
@@ -827,19 +833,18 @@ test("--phase app builds and launches like --skip-tests", async (t) => {
   assert.match(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
 });
 
-test("a hidden UI viewer refuses in under 2 s, before preflight and every suite, and never runs prepare", async (t) => {
+// The speed of the refusal is proven by what did not run (preflight, every suite, xcodebuild), not by a wall clock: a
+// 2 s bound failed at 2193 ms with load average ~100 although nothing slow ran.
+test("a hidden UI viewer refuses before preflight and every suite, and never runs prepare", async (t) => {
   const fixture = makeFixture(t);
   writeExecutable(path.join(fixture.root, "scripts", "verify", "preflight-doctor.sh"), preflightLogging(fixture.root));
   const id = "00000000-0000-0000-0000-000000000001";
-  const started = Date.now();
   const result = await runLocalBuild(fixture, { args: [], environment: { VIEWER_STUB_RC: "2", PARENTODO_RULES_SUITE_STUB_RC: "1" } });
-  const elapsed = Date.now() - started;
   assert.equal(result.status, 2, result.stdout + result.stderr);
   assert.match(result.stdout + result.stderr, new RegExp(`refused before any suite ran \\(\\d+s\\).*no visible viewer for ${id}\\. Open the iPhone Duo window in DeviceHub or Simulator on the current desktop.*then rerun`));
   assert.deepEqual(gateLog(fixture), [`viewer ${id}`], "the probe ran prepare, which can reboot the Duo");
   assert.equal(fs.existsSync(path.join(fixture.root, "preflight.log")), false, "preflight ran before the refusal");
   assert.deepEqual(xcodebuildCalls(fixture), []);
-  assert.ok(elapsed < 2000, `refusal took ${elapsed} ms`);
 });
 
 test("an emulator probe refusal stops the build before preflight and every suite", async (t) => {
@@ -858,6 +863,19 @@ test("the emulator probe is skipped when no phase starts emulators", async (t) =
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,app"], environment: { EMULATOR_PROBE_STUB_RC: "1" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+
+for (const [arch, unitLimit] of [["arm64", 1800], ["x86_64", 3600]]) {
+  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 900 s unless TEST_TIMEOUT is set`, async (t) => {
+    const fixture = makeFixture(t);
+    const result = await runLocalBuild(fixture, {
+      args: ["--skip-preflight", "--phase", "unit,integration"],
+      environment: { TEST_TIMEOUT: undefined, PARENTODO_CPU_ARCH: arch },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, new RegExp(`Running unit tests \\(timeout: ${unitLimit}s\\)`));
+    assert.match(result.stdout, /Running integration tests \(timeout: 900s\)/);
+  });
+}
 
 // run-release-verification.rb accepts any passed summary as a local_build receipt, so a subset run must not leave one.
 test("a --phase subset leaves no coverage summary, even after a full run wrote one", async (t) => {
@@ -1279,6 +1297,41 @@ test("a unit pass with no stamp passes the same xcodebuild arguments as a checko
   const first = await runUnitPass(fixture);
   assertFullRun(first, "first run");
   assert.equal(first.unit.join(" ").split(fixture.root).join("<root>"), plainUnit.split(plain.root).join("<root>"));
+});
+
+// The M4 (LocalHostName Jasons-MacBook-Air) tests only on the iPhone Duo: an M4 agent once booted an iPhone 12 there.
+const M4_DUO = "00000000-0000-0000-0000-000000000001";
+const M4_TWELVE = "cccccccc-1212-1212-1212-121212121212";
+function m4Environment(fixture, extra = {}) {
+  const listing = path.join(fixture.root, "m4-simctl.json");
+  fs.writeFileSync(listing, JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-26-1": [
+    { udid: M4_TWELVE, isAvailable: true, state: "Booted", name: "iPhone 12", deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-12" },
+    { udid: M4_DUO, isAvailable: true, state: "Shutdown", name: "iPhone Duo", deviceTypeIdentifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo" },
+  ] } }));
+  return { FAKE_LOCAL_HOSTNAME: "Jasons-MacBook-Air", FAKE_SIMCTL_JSON: listing, ...extra };
+}
+
+test("on the M4, local-build refuses an iPhone 12 before any build and names the Duo in the Fix", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { environment: m4Environment(fixture, { PARENTODO_SIMULATOR_ID: M4_TWELVE }) });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, new RegExp(`local-build: this Mac is the M4, which builds and tests only on the iPhone Duo simulator, but ${M4_TWELVE} is iPhone 12\\. Fix: set PARENTODO_SIMULATOR_ID=${M4_DUO}`));
+  assert.deepEqual(xcodebuildCalls(fixture), []);
+});
+
+test("on the M4, local-build with no simulator set builds on the iPhone Duo", async (t) => {
+  const fixture = makeFixture(t);
+  const selectLog = path.join(fixture.root, "select.log");
+  const result = await runLocalBuild(fixture, { environment: m4Environment(fixture, { PARENTODO_SIMULATOR_ID: "", SELECT_ARG_LOG: selectLog }) });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.readFileSync(selectLog, "utf8"), `select ${M4_DUO}\n`, "the simulator selector was not handed the Duo");
+  assert.ok(xcodebuildCalls(fixture).some((call) => call.includes(`id=${M4_DUO}`)), xcodebuildCalls(fixture).join("\n"));
+});
+
+test("on another Mac, local-build keeps an explicit iPhone 12-type simulator", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { environment: m4Environment(fixture, { FAKE_LOCAL_HOSTNAME: "Jasons-Mac-Pro" }) });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
 runCases();

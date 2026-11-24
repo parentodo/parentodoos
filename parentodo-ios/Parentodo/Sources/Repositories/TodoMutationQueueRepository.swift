@@ -1,4 +1,5 @@
 import Foundation
+import os
 @preconcurrency import FirebaseFirestore
 
 enum TodoRepositoryMutationError: Error, Sendable {
@@ -105,7 +106,7 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.operationUnavailable
         }
 
-        let guidePayload = try guideCreatePayload(guide: guide, memberId: memberId, anchorDate: anchorDate)
+        let guidePayload = try Self.guideCreatePayload(guide: guide, memberId: memberId, anchorDate: anchorDate)
         let operation = TodoMutationOperation.guideCreate(
             familyId: familyId,
             actorUID: actorUID,
@@ -227,10 +228,15 @@ extension TodoRepository {
     ) async throws {
         let familyRef = TodoSyncDocumentPath.family(familyId)
         let operationRef = familyRef.collection("operations").document(operation.id)
+        let today = operationDrainDate().isoDateString
+        let addedNothing = OSAllocatedUnfairLock(initialState: false)
         try await syncStorage.runTransaction(
-            Self.makeGuideOperationTransactionBlock(operationRef: operationRef, familyRef: familyRef),
+            Self.makeGuideOperationTransactionBlock(
+                operationRef: operationRef, familyRef: familyRef, today: today, addedNothing: addedNothing
+            ),
             kind: .guideCreate(operationId: operation.id)
         )
+        if addedNothing.withLock({ $0 }) { recordGuideEndedNotice(for: operation, familyId: familyId) }
     }
 
     private func drainServerOperation(

@@ -36,7 +36,8 @@ CONSTANTS Scenarios,      \* initial Todo sets, names from ScenarioWindows
           SelFirstWeekdays, \* Calendar.firstWeekday, 1=Sunday..7=Saturday
           SelMonthStarts, \* first day index of the selected month
           SelMonthLengths, \* real month lengths, 28..31
-          SelDays         \* day-of-month candidates for portion "date"
+          SelDays,        \* day-of-month candidates for portion "date"
+          SelDrainLags    \* days between choosing a selection and the server seeing it
 
 IdOrder == <<"t1", "t2", "t3", "t4">>     \* ids in codepoint order
 Todos == {IdOrder[i] : i \in 1..Len(IdOrder)}
@@ -62,7 +63,15 @@ NoSub == "none"
 \*         in s2, so a chain from t1 skips it.
 \* edge:   windows that end on today, so a 1-day shift lands on the floor or one day past it.
 \* Every scenario has t1..t3 in a subscription and t4 in none.
-ScenarioToday(sc) == IF sc = "spread" THEN 2 ELSE 0
+\* serverAhead, serverBehind, serverFar: the edge windows with a server date one
+\*         day after, one day before, and two days after the client's civil
+\*         today (Q-03). The past floor uses the client today; serverFar is
+\*         outside the accepted +-1 day, so every shift there is refused.
+EdgeLike == {"edge", "serverAhead", "serverBehind", "serverFar"}
+AllScenarios == {"tie", "split", "spread"} \union EdgeLike
+ScenarioToday(sc) == CASE sc = "spread" -> 2 [] sc = "serverBehind" -> 1 [] OTHER -> 0
+ScenarioServerToday(sc) ==
+    CASE sc = "serverAhead" -> 1 [] sc = "serverBehind" -> 0 [] sc = "serverFar" -> 2 [] OTHER -> ScenarioToday(sc)
 ScenarioSubs(sc) ==
     LET s1 == ("t1" :> "s1" @@ "t2" :> "s1" @@ "t3" :> "s1" @@ "t4" :> NoSub)
     IN  CASE sc = "split"  -> [s1 EXCEPT !["t1"] = "s2"]
@@ -79,9 +88,9 @@ ScenarioWindows(sc) ==
 \* The cfg file grammar has no negative numbers, so the cfgs bind Deltas to this.
 ShiftDeltas == {-7, -1, 1, 7}
 
-ASSUME Scenarios \subseteq {"tie", "split", "spread", "edge"} /\ Scenarios # {}
+ASSUME Scenarios \subseteq AllScenarios /\ Scenarios # {}
 \* SR-060: a Guide Todo always has a subscription, a custom Todo never has one.
-ASSUME \A sc \in {"tie", "split", "spread", "edge"}, t \in Todos :
+ASSUME \A sc \in AllScenarios, t \in Todos :
            IF Kind[t] = "guide" THEN ScenarioSubs(sc)[t] \in Subscriptions
            ELSE ScenarioSubs(sc)[t] = NoSub
 ASSUME 0 \notin Deltas
@@ -95,7 +104,8 @@ Relative(x) == [kind |-> "relative", offset |-> x, start |-> 0, end |-> 0]
 Pinned(w) == [kind |-> "pinned", offset |-> 0, start |-> w.start, end |-> w.end]
 
 VARIABLES todo,      \* [Todos -> [window, status, occ, intent]]
-          civilToday, \* civil today; fixed for a behaviour
+          civilToday, \* the client's civil today; fixed for a behaviour
+          serverToday, \* the server's date (UTC); fixed for a behaviour
           sub,       \* [Todos -> Subscriptions \cup {NoSub}]; fixed for a behaviour
           base,      \* ghost: the window each Todo was created with (anchor resolution)
           lostBase,  \* ghost: a solo relative shift dropped a pinned intent without an anchor
@@ -104,23 +114,27 @@ VARIABLES todo,      \* [Todos -> [window, status, occ, intent]]
           last,      \* ghost: the last step and whether it was accepted
           steps,
           hist,      \* export only: the steps with their after-state
-          selInputs, selWindow, selPrecision, selLast
+          selInputs, selWindow, selPrecision, selLast,
+          selAccepted, \* the create (or the late drain) was accepted
+          guideCreated, \* Guide add: the item indices made into Todos
+          guideSaved     \* Guide add: the saved count the screen shows
 
-vars == <<todo, civilToday, sub, base, lostBase, preLostBase, pre, last, steps, hist,
-          selInputs, selWindow, selPrecision, selLast>>
-coreVars == <<todo, civilToday, sub, base, lostBase, preLostBase, pre, last, hist>>
-selVars == <<selInputs, selWindow, selPrecision, selLast>>
+vars == <<todo, civilToday, serverToday, sub, base, lostBase, preLostBase, pre, last, steps, hist,
+          selInputs, selWindow, selPrecision, selLast, selAccepted, guideCreated, guideSaved>>
+coreVars == <<todo, civilToday, serverToday, sub, base, lostBase, preLostBase, pre, last, hist>>
+selVars == <<selInputs, selWindow, selPrecision, selLast, selAccepted, guideCreated, guideSaved>>
 
 Step(action, t, d, mode, occ) ==
-    [action |-> action, target |-> t, delta |-> d, mode |-> mode, occ |-> occ, ok |-> TRUE]
+    [action |-> action, target |-> t, delta |-> d, mode |-> mode, occ |-> occ, ok |-> TRUE, error |-> "none"]
 NoStep == Step("Init", "t1", 0, "none", NoOcc)
 
 NoSelection == [kind |-> "today", portion |-> "all", firstWeekday |-> 1,
-                today |-> 0, monthStart |-> 0, monthLength |-> 31, day |-> 1]
+                today |-> 0, monthStart |-> 0, monthLength |-> 31, day |-> 1, drain |-> 0]
 
 Init ==
     /\ \E sc \in Scenarios :
            /\ civilToday = ScenarioToday(sc)
+           /\ serverToday = ScenarioServerToday(sc)
            /\ sub = ScenarioSubs(sc)
            /\ base = ScenarioWindows(sc)
     /\ todo = [t \in Todos |-> [window |-> base[t], status |-> "pending",
@@ -135,18 +149,32 @@ Init ==
     /\ selWindow = [start |-> 0, end |-> 0]
     /\ selPrecision = "day"
     /\ selLast = [kind |-> "none"]
+    /\ selAccepted = TRUE
+    /\ guideCreated = {}
+    /\ guideSaved = 0
 
 \* ---------------------------------------------------------------------------
-\* Actions. Shifts take a pending target, and a chain shift a Guide target.
-\* The contract is silent on the other targets and the codes disagree, so they
-\* are left out of the model and the traces (a known code divergence):
-\*   a done target: Node refuses it (target_not_pending, solo and chain);
-\*     Swift shiftSolo moves it, and Swift shiftWithChain drops it through
-\*     its isActive filter but still moves its pending successors.
-\*   a chain shift of a custom target: Node pins it alone, Swift returns [].
+\* Actions. Owner decisions 2026-11-22 (catalog docs/policies/domain/
+\* schedule-shift-rules.md) the model states:
+\*   a chain shift of a done target is refused (not_pending), and nothing
+\*     moves (SR-045);
+\*   a solo shift of a done target is refused (not_pending), as the server
+\*     does (owner-decisions 2026-11-22; Swift shiftSolo moves it today);
+\*   a chain shift of a custom target moves that one Todo and pins it (SR-067);
+\*     Swift shiftWithChain does both chain rules since fix/ios-chain-target
+\*     (targetNotPending, then the custom pinned move);
+\*   a pinned chain request is refused (invalid_chain_intent, SR-065, Q-05);
+\*   a shift carries the client's civil today, the server refuses it outside
+\*     its own date +-1 day (today_out_of_range) and checks the floor with the
+\*     client today (SR-006, Q-03);
+\*   Complete refuses an occurred_on after today (future_occurrence, SR-090, Q-06).
+\* Refusal order, derived from the server's order (request checks, then the
+\* target's status, then the floor; not an owner decision): invalid_chain_intent,
+\* today_out_of_range, not_pending, past_window. Solo and chain share it.
 
 Moved(w, d) == [start |-> w.start + d, end |-> w.end + d]
 EndsBeforeToday(w) == w.end < civilToday
+TodayInRange == civilToday - serverToday \in {-1, 0, 1}
 
 Commit(step, next, nextLost) ==
     /\ pre' = todo
@@ -156,17 +184,18 @@ Commit(step, next, nextLost) ==
     /\ last' = step
     /\ steps' = steps + 1
     /\ hist' = IF Mode = "export" THEN Append(hist, [step |-> step, after |-> next]) ELSE hist
-    /\ UNCHANGED <<civilToday, sub, base>>
+    /\ UNCHANGED <<civilToday, serverToday, sub, base>>
     /\ UNCHANGED selVars
 
-\* A refused step is recorded and changes nothing (planChainShiftCommit throws
-\* window_end_before_today before any write).
-Refuse(step) == Commit([step EXCEPT !.ok = FALSE], todo, lostBase)
+\* A refused step is recorded with its reason and changes nothing
+\* (planChainShiftCommit throws window_end_before_today before any write).
+Refuse(step, why) == Commit([step EXCEPT !.ok = FALSE, !.error = why], todo, lostBase)
 
 Complete(t, occ) ==
-    /\ todo[t].status = "pending"
-    /\ Commit(Step("Complete", t, 0, "none", occ),
-              [todo EXCEPT ![t].status = "done", ![t].occ = occ], lostBase)
+    LET step == Step("Complete", t, 0, "none", occ)
+    IN  /\ todo[t].status = "pending"
+        /\ IF occ.has /\ occ.day > civilToday THEN Refuse(step, "future_occurrence")
+           ELSE Commit(step, [todo EXCEPT ![t].status = "done", ![t].occ = occ], lostBase)
 
 Revert(t) ==
     /\ todo[t].status = "done"
@@ -186,11 +215,12 @@ ShiftSolo(t, d, mode) ==
     LET w == Moved(todo[t].window, d)
         step == Step("ShiftSolo", t, d, mode, NoOcc)
         dropsPin == Kind[t] = "guide" /\ mode = "relative" /\ todo[t].intent.kind = "pinned"
-    IN  /\ todo[t].status = "pending"
-        /\ IF EndsBeforeToday(w) THEN Refuse(step)
-           ELSE Commit(step,
-                       [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
-                       [lostBase EXCEPT ![t] = @ \/ dropsPin])
+    IN  IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
+        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* solo
+        ELSE IF EndsBeforeToday(w) THEN Refuse(step, "past_window")
+        ELSE Commit(step,
+                    [todo EXCEPT ![t].window = w, ![t].intent = SoloIntent(t, d, mode, w)],
+                    [lostBase EXCEPT ![t] = @ \/ dropsPin])
 
 \* Candidates: the pending Todos of the target's subscription (Node
 \* commitChainShift queries subscription_id and keeps status "pending"; Swift
@@ -215,19 +245,30 @@ ChainIntent(i, d) ==
       [] i.kind = "relative" -> Relative(i.offset + d)
       [] OTHER               -> [i EXCEPT !.start = @ + d, !.end = @ + d]
 
+\* A custom target has no subscription: the scope is the target alone, pinned
+\* to its new window (Node: a single row with no guide_id and no
+\* subscription_id pins).
 ShiftChain(t, d) ==
-    LET scope == ChainScope(t)
-        step == Step("ShiftChain", t, d, "chain", NoOcc)
-    IN  /\ Kind[t] = "guide"
-        /\ todo[t].status = "pending"
-        /\ IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
-           THEN Refuse(step)
-           ELSE Commit(step,
-                       [c \in Todos |->
-                           IF c \in scope
-                           THEN [todo[c] EXCEPT !.window = Moved(@, d), !.intent = ChainIntent(@, d)]
-                           ELSE todo[c]],
-                       lostBase)
+    LET scope == IF Kind[t] = "custom" THEN {t} ELSE ChainScope(t)
+        step == Step("ShiftChain", t, d, "relative", NoOcc)
+    IN  IF ~TodayInRange THEN Refuse(step, "today_out_of_range")
+        ELSE IF todo[t].status # "pending" THEN Refuse(step, "not_pending") \* chain
+        ELSE IF \E c \in scope : EndsBeforeToday(Moved(todo[c].window, d))
+        THEN Refuse(step, "past_window")
+        ELSE Commit(step,
+                    [c \in Todos |->
+                        IF c \in scope
+                        THEN [todo[c] EXCEPT !.window = Moved(@, d),
+                                             !.intent = IF Kind[c] = "custom" THEN Pinned(Moved(todo[c].window, d)) ELSE ChainIntent(@, d)]
+                        ELSE todo[c]],
+                    lostBase)
+
+\* "This one pinned + move the later ones too" is not a request (Q-05): the
+\* server refuses mode chain with a pinned chainIntent before it reads a Todo.
+\* The refusal does not depend on the target or the delta, so one instance
+\* stands for all (more would only crowd the exported traces).
+ShiftChainPinned(t, d) ==
+    Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "invalid_chain_intent")
 
 CoreNext ==
     /\ steps < MaxSteps
@@ -235,6 +276,7 @@ CoreNext ==
        \/ \E t \in Todos : Revert(t)
        \/ \E t \in Todos, d \in Deltas, m \in {"relative", "pinned"} : ShiftSolo(t, d, m)
        \/ \E t \in Todos, d \in Deltas : ShiftChain(t, d)
+       \/ ShiftChainPinned("t2", 7)
 
 -----------------------------------------------------------------------------
 \* INVARIANTS
@@ -288,10 +330,16 @@ ASSUME /\ Suffix("tie", "t1") = {"t1"}
        /\ ContractSuffix([StateOf("tie") EXCEPT !["t1"].status = "done"],
                          ScenarioSubs("tie"), "t2") = {"t2", "t3"}
 
+\* What an accepted chain shift moves: a Guide target's suffix, or a custom
+\* target alone (owner decision 2026-11-22, SR-067).
+ChainMoves(st, subs, t) == IF subs[t] = NoSub THEN {t} ELSE ContractSuffix(st, subs, t)
+ASSUME /\ ChainMoves(StateOf("edge"), ScenarioSubs("edge"), "t4") = {"t4"}
+       /\ ChainMoves(StateOf("tie"), ScenarioSubs("tie"), "t3") = {"t3", "t1"}
+
 Shifted == last.action \in {"ShiftSolo", "ShiftChain"}
 Accepted(a) == last.action = a /\ last.ok
 ExpectedMoved ==
-    IF last.action = "ShiftSolo" THEN {last.target} ELSE ContractSuffix(pre, sub, last.target)
+    IF last.action = "ShiftSolo" THEN {last.target} ELSE ChainMoves(pre, sub, last.target)
 OffsetOf(i) == IF i.kind = "relative" THEN i.offset ELSE 0
 MovedBy(c, d) ==
     /\ todo[c].window.start - pre[c].window.start = d
@@ -305,17 +353,21 @@ WindowWellFormed ==
 PendingHasNoOccurrence ==
     \A t \in Todos : todo[t].status = "pending" => ~todo[t].occ.has
 
-\* 3. Complete and revert are always accepted, write only the target's status
-\*    and occurred_on, and never move a window or an intent (occurred_on is
-\*    record-only).
+\* 3. Complete and revert write only the target's status and occurred_on, and
+\*    never move a window or an intent (occurred_on is record-only). The one
+\*    refusal is a Complete whose occurred_on is after today (Q-06); a past or
+\*    today occurred_on and every revert are accepted.
 StatusWriteKeepsSchedule ==
     last.action \in {"Complete", "Revert"} =>
-        /\ last.ok
-        /\ \A c \in Todos \ {last.target} : todo[c] = pre[c]
-        /\ todo[last.target].window = pre[last.target].window
-        /\ todo[last.target].intent = pre[last.target].intent
-        /\ todo[last.target].status = IF last.action = "Complete" THEN "done" ELSE "pending"
-        /\ last.action = "Complete" => todo[last.target].occ = last.occ
+        IF ~last.ok
+        THEN /\ last.action = "Complete"
+             /\ last.occ.has /\ civilToday < last.occ.day
+             /\ last.error = "future_occurrence"
+        ELSE /\ \A c \in Todos \ {last.target} : todo[c] = pre[c]
+             /\ todo[last.target].window = pre[last.target].window
+             /\ todo[last.target].intent = pre[last.target].intent
+             /\ todo[last.target].status = IF last.action = "Complete" THEN "done" ELSE "pending"
+             /\ last.action = "Complete" => todo[last.target].occ = last.occ
 
 \* 4. A refused step changes nothing.
 RefusedStepKeepsState ==
@@ -331,22 +383,22 @@ NoPastWindowAfterShift ==
     Shifted /\ last.ok =>
         \A c \in Todos : todo[c].window # pre[c].window => civilToday <= todo[c].window.end
 
-\* 7. A shift is refused only when a Todo it would move would end before today
+\* 7. A past_window refusal happens only when a Todo it would move would end before today
 \*    (a done, custom or other-subscription Todo after the target never refuses a chain).
 \*    With 6 this pins the rule in both directions; "refuse everything" and
 \*    "refuse at end = today" both fail here.
 RefusalOnlyWhenPast ==
-    Shifted /\ ~last.ok =>
+    Shifted /\ ~last.ok /\ last.error = "past_window" =>
         \E c \in ExpectedMoved : pre[c].window.end + last.delta < civilToday
 
 \* 8. An accepted chain shift moves exactly the contract suffix (pending Todos
 \*    of the target's subscription from the target on), each member once by
 \*    delta, and leaves every other Todo untouched: done Todos, custom Todos
-\*    and other subscriptions included.
+\*    and other subscriptions included. A custom target moves alone.
 ChainMovesExactSuffix ==
     Accepted("ShiftChain") =>
         \A c \in Todos :
-            IF c \in ContractSuffix(pre, sub, last.target)
+            IF c \in ChainMoves(pre, sub, last.target)
             THEN MovedBy(c, last.delta)
             ELSE todo[c] = pre[c]
 
@@ -358,11 +410,16 @@ SoloMovesOnlyTarget ==
 
 \* 10. Chain intent: none -> relativeOffset(delta), relativeOffset(x) ->
 \*     relativeOffset(x + delta), pinned(s, e) -> pinned(s + delta, e + delta),
-\*     stated as differences against the pre-state.
+\*     stated as differences against the pre-state. A custom Todo pins its new
+\*     window (SR-067, SR-070).
 ChainIntentRule ==
     Accepted("ShiftChain") =>
-        \A c \in ContractSuffix(pre, sub, last.target) :
-            IF pre[c].intent.kind = "pinned"
+        \A c \in ChainMoves(pre, sub, last.target) :
+            IF sub[c] = NoSub
+            THEN /\ todo[c].intent.kind = "pinned"
+                 /\ todo[c].intent.start = todo[c].window.start
+                 /\ todo[c].intent.end = todo[c].window.end
+            ELSE IF pre[c].intent.kind = "pinned"
             THEN /\ todo[c].intent.kind = "pinned"
                  /\ todo[c].intent.start - pre[c].intent.start = last.delta
                  /\ todo[c].intent.end - pre[c].intent.end = last.delta
@@ -411,6 +468,28 @@ LostBaseOnlyOnPinDrop ==
                /\ last.mode = "relative" /\ Kind[t] = "guide"
                /\ pre[t].intent.kind = "pinned"
 
+\* 21. Every shift outcome has exactly one reason, in the derived order:
+\*     a pinned chain request -> invalid_chain_intent (Q-05); a client today
+\*     more than one day from the server date -> today_out_of_range (Q-03);
+\*     a target that is not pending -> not_pending (SR-045); a moved Todo
+\*     that would end before the client today -> past_window (Q-02, SR-080);
+\*     otherwise accepted. Each condition is read from the pre-state and the
+\*     recorded request, so "accept anyway" and "refuse anyway" both fail.
+ShiftRefusalReason ==
+    Shifted =>
+        LET reason ==
+                CASE last.action = "ShiftChain" /\ last.mode = "pinned" -> "invalid_chain_intent"
+                  [] civilToday > serverToday + 1 \/ civilToday < serverToday - 1 -> "today_out_of_range"
+                  [] pre[last.target].status # "pending" -> "not_pending"
+                  [] \E c \in ExpectedMoved : pre[c].window.end + last.delta < civilToday -> "past_window"
+                  [] OTHER -> "none"
+        IN  IF reason = "none" THEN last.ok ELSE ~last.ok /\ last.error = reason
+
+\* 22. No done Todo records an occurred_on after today (Q-06; past days are
+\*     allowed).
+OccurrenceNotInFuture ==
+    \A t \in Todos : todo[t].occ.has => todo[t].occ.day <= civilToday
+
 -----------------------------------------------------------------------------
 \* TRACE EXPORT (Mode = "export")
 \*
@@ -443,16 +522,18 @@ StepJson(h) ==
     LET s == h.step
         extra == CASE s.action = "Complete"   -> <<KV("occurredOn", OccJson(s.occ))>>
                    [] s.action = "ShiftSolo"  -> <<KV("delta", Num(s.delta)), KV("mode", Q(s.mode))>>
+                   [] s.action = "ShiftChain" /\ s.mode = "pinned" -> <<KV("delta", Num(s.delta)), KV("mode", Q("pinned"))>>
                    [] s.action = "ShiftChain" -> <<KV("delta", Num(s.delta))>>
                    [] OTHER                   -> <<>>
         expect == IF s.ok
                   THEN Obj(<<KV("ok", "true"), KV("todos", StateJson(h.after))>>)
-                  ELSE Obj(<<KV("ok", "false"), KV("error", Q("past_window"))>>)
+                  ELSE Obj(<<KV("ok", "false"), KV("error", Q(s.error))>>)
     IN  Obj(<<KV("action", Q(s.action)), KV("target", Q(s.target))>> \o extra \o <<KV("expect", expect)>>)
 
 TraceJson ==
     Obj(<<KV("version", "1"), KV("model", Q("FuzzyDateScheduler")), KV("source", Q("tlc")),
-          KV("epoch", Q(Epoch)), KV("today", Num(civilToday)), KV("todos", StateJson(InitialState)),
+          KV("epoch", Q(Epoch)), KV("today", Num(civilToday)), KV("serverToday", Num(serverToday)),
+          KV("todos", StateJson(InitialState)),
           KV("steps", Arr([i \in 1..Len(hist) |-> StepJson(hist[i])]))>>)
 
 \* Not a property: prints the finished behaviour. Listed last in TraceExport.cfg.
@@ -504,36 +585,65 @@ SelectionPrecisionOf(kind, portion) ==
       [] portion = "date" -> "day"
       [] OTHER -> "monthPortion"
 
-Select(kind, portion, firstWeekday, today, monthStart, monthLength, day) ==
+\* A create or a window edit resolves the selection against the day the user
+\* chose it (today) and is checked on the day it reaches the server (drain;
+\* drain = today when it is not queued). Q-01 (SR-074): a window that ends
+\* before that day is refused. Q-08 (SR-073): a late-drained week selection
+\* keeps the chosen week's preview window, pinned; the other kinds already
+\* keep their stored day or month (SR-073). So the window never depends on
+\* the drain day; only the refusal does.
+Select(kind, portion, firstWeekday, today, monthStart, monthLength, day, drain) ==
+    LET w == SelectionWindow(kind, portion, firstWeekday, today, monthStart, monthLength, day)
+    IN
     /\ selInputs' = [kind |-> kind, portion |-> portion,
                      firstWeekday |-> firstWeekday, today |-> today,
                      monthStart |-> monthStart, monthLength |-> monthLength,
-                     day |-> day]
-    /\ selWindow' = SelectionWindow(kind, portion, firstWeekday, today,
-                                    monthStart, monthLength, day)
+                     day |-> day, drain |-> drain]
+    /\ selWindow' = w
+    /\ selAccepted' = ~(w.end < drain)
     /\ selPrecision' = SelectionPrecisionOf(kind, portion)
     /\ selLast' = [kind |-> "select"]
+    /\ UNCHANGED <<guideCreated, guideSaved>>
     /\ UNCHANGED coreVars
     /\ steps' = steps + 1
 
+\* Guide add (Q-11, SR-029): the Guide's items, as windows around the day it
+\* is added: ended yesterday, ends today, started before today and ends
+\* later, all future. An item that ends before today is not made into a Todo
+\* (TodoRepositoryGuides.swift), and the saved count the screen shows
+\* (GuideDetailView.swift) counts the same items. The two are computed in two
+\* places, as in the code.
+GuideItems(today) ==
+    <<W(today - 5, today - 1), W(today - 3, today), W(today - 2, today + 4), W(today + 1, today + 7)>>
+AddGuide(today) ==
+    LET items == GuideItems(today)
+    IN  /\ guideCreated' = {i \in 1..Len(items) : today <= items[i].end}
+        /\ guideSaved' = Cardinality({i \in 1..Len(items) : ~(items[i].end < today)})
+        /\ selInputs' = [NoSelection EXCEPT !.today = today]
+        /\ selLast' = [kind |-> "guide"]
+        /\ UNCHANGED <<selWindow, selPrecision, selAccepted>>
+        /\ UNCHANGED coreVars
+        /\ steps' = steps + 1
+
 SelectionNext ==
     /\ steps < MaxSteps
-    /\ \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
-              Select("today", "all", fw, today, 0, 31, 1)
-       \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
-              Select("tomorrow", "all", fw, today, 0, 31, 1)
-       \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
-              Select("thisWeek", "all", fw, today, 0, 31, 1)
-       \/ \E today \in SelTodays, fw \in SelFirstWeekdays :
-              Select("nextWeek", "all", fw, today, 0, 31, 1)
+    /\ \/ \E today \in SelTodays : AddGuide(today)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays, lag \in SelDrainLags :
+              Select("today", "all", fw, today, 0, 31, 1, today + lag)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays, lag \in SelDrainLags :
+              Select("tomorrow", "all", fw, today, 0, 31, 1, today + lag)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays, lag \in SelDrainLags :
+              Select("thisWeek", "all", fw, today, 0, 31, 1, today + lag)
+       \/ \E today \in SelTodays, fw \in SelFirstWeekdays, lag \in SelDrainLags :
+              Select("nextWeek", "all", fw, today, 0, 31, 1, today + lag)
        \/ \E today \in SelTodays, fw \in SelFirstWeekdays,
               ms \in SelMonthStarts, ml \in SelMonthLengths,
-              p \in MonthPortions :
-              Select("month", p, fw, today, ms, ml, 1)
+              p \in MonthPortions, lag \in SelDrainLags :
+              Select("month", p, fw, today, ms, ml, 1, today + lag)
        \/ \E today \in SelTodays, fw \in SelFirstWeekdays,
-              ms \in SelMonthStarts, ml \in SelMonthLengths, d \in SelDays :
+              ms \in SelMonthStarts, ml \in SelMonthLengths, d \in SelDays, lag \in SelDrainLags :
               /\ d <= ml
-              /\ Select("month", "date", fw, today, ms, ml, d)
+              /\ Select("month", "date", fw, today, ms, ml, d, today + lag)
 
 
 Next == IF Mode = "selection" THEN SelectionNext ELSE CoreNext
@@ -611,6 +721,30 @@ SelectionMonthPortionBoundaries ==
                  /\ 1 <= selInputs.day
                  /\ selInputs.day <= selInputs.monthLength
              [] OTHER -> FALSE
+
+\* 23. No past schedules on create, edit or a late drain (Q-01, Q-08): an
+\*     accepted window ends on or after the day the server checks it.
+SelectionNoPastWindow ==
+    selLast.kind = "select" /\ selAccepted => selInputs.drain <= selWindow.end
+
+\* 24. A create is refused only when its window ends before that day; a
+\*     window ending on it is accepted.
+SelectionRefusalOnlyWhenPast ==
+    selLast.kind = "select" /\ ~selAccepted => selWindow.end < selInputs.drain
+
+\* 25. Guide add makes exactly the items that do not end before today: an
+\*     item ending today is made, one that ended yesterday is not, and one
+\*     that started before today but ends later is made (Q-11 rejected the
+\*     window_start rule).
+GuideAddSkipsEnded ==
+    selLast.kind = "guide" =>
+        \A i \in 1..4 :
+            LET w == GuideItems(selInputs.today)[i]
+            IN  (i \in guideCreated) <=> ~(w.end < selInputs.today)
+
+\* 26. The saved count shown equals the number of Todos made.
+GuideAddCountMatches ==
+    selLast.kind = "guide" => guideSaved = Cardinality(guideCreated)
 
 \* 20. A month selection is expressed against a real month length.
 SelectionMonthLengthRange ==

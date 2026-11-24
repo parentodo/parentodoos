@@ -2,6 +2,12 @@ import Foundation
 import FirebaseFirestore
 
 extension TodoRepository {
+    /// The device time a queued operation is sent at. A test pins it with `operationDrainClock`, else `clock`.
+    func operationDrainDate() -> Date {
+        if let operationDrainClock { return operationDrainClock() }
+        return clock()
+    }
+
     func drainCustomTodoCreate(
         _ operation: TodoMutationOperation,
         familyId: String
@@ -10,7 +16,7 @@ extension TodoRepository {
             throw TodoRepositoryMutationError.invalidPayload
         }
         let familyRef = db.collection("family").document(familyId)
-        let now = clock()
+        let now = operationDrainDate()
         let window: CustomTodoResolvedWindow
         if let receiptWindow = try await customTodoReceiptWindow(
             operation: operation,
@@ -125,8 +131,8 @@ extension TodoRepository {
     /// they exist; without one, the resolver rejects an anchor older than two days, so a month
     /// selection refreshes the anchor (same window) and a single-day selection re-anchors to its
     /// saved civil day. A week selection keeps its anchor while the resolver still accepts it; later
-    /// it is rejected, because a retryable failure here would block every later operation in the
-    /// family's queue.
+    /// (SR-073, Q-08) it is sent as the picked week without a selection, so the server keeps it as a
+    /// pinned window or refuses it once that week has ended. Either way the queue is not blocked.
     nonisolated static func stabilizedCustomTodoPayload(
         _ payload: TodoCustomTodoCreatePayload,
         now: Date
@@ -139,10 +145,11 @@ extension TodoRepository {
         if selection.kind == .month {
             return reanchored(payload, selection: selection, today: now.isoDateString)
         }
-        if selection.kind == .thisWeek || selection.kind == .nextWeek,
-           let drift = try? ScheduleShiftService.daysBetween(today, now.isoDateString),
-           abs(drift) <= maxWeekAnchorLocalDriftDays {
-            return payload
+        if selection.kind == .thisWeek || selection.kind == .nextWeek {
+            let drift = (try? ScheduleShiftService.daysBetween(today, now.isoDateString)).map(abs) ?? .max
+            return drift <= maxWeekAnchorLocalDriftDays
+                ? payload
+                : reanchored(payload, selection: nil, today: now.isoDateString)
         }
         guard payload.precision == .day, payload.windowStart == payload.windowEnd else { return nil }
         let parts = payload.windowStart.split(separator: "-")
@@ -164,7 +171,7 @@ extension TodoRepository {
 
     nonisolated private static func reanchored(
         _ payload: TodoCustomTodoCreatePayload,
-        selection: TodoDateSelection,
+        selection: TodoDateSelection?,
         today: String
     ) -> TodoCustomTodoCreatePayload {
         TodoCustomTodoCreatePayload(

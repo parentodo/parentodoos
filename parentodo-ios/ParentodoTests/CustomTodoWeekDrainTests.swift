@@ -30,11 +30,19 @@ struct CustomTodoWeekDrainTests {
         #expect(sent.selection?.kind == kind)
     }
 
+    // SR-073 (Q-08): the name predates the decision. A late week drain is no longer rejected on
+    // the device: it is sent as the picked week, pinned, and the server refuses it only once that
+    // week has ended.
     @Test("a week selection drained two local days later is still rejected")
     func weekDrainTwoDaysLateIsRejected() throws {
         let drainedAt = try #require(Self.localInstant(day: 17, hour: 0, minute: 1))
-        #expect(TodoRepository.stabilizedCustomTodoPayload(
+        let sent = try #require(TodoRepository.stabilizedCustomTodoPayload(
             Self.payload(.thisWeek, today: "2026-11-15"), now: drainedAt
-        ) == nil)
+        ))
+        #expect(sent.selection == nil)
+        #expect(sent.windowStart == "2026-11-15")
+        #expect(sent.windowEnd == "2026-11-21")
+        #expect(sent.precision == .week)
+        #expect(sent.today == "2026-11-17")
     }
 }

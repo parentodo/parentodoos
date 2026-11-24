@@ -23,6 +23,8 @@ final class TodoRepository: TodoRepositoryProtocol {
     var operationActorMemberIDProvider:
         (@MainActor @Sendable (_ familyId: String, _ actorUID: String) async throws -> String)?
     var operationDrainFamilies: Set<String> = []
+    /// S-6: a queued Guide add sent after all its items ended leaves a notice here.
+    var guideEndedNotices = GuideEndedNoticeLog.shared
     var operationDrainRetryAttempts: [String: Int] = [:]
     var operationDrainRetries: [String: Task<Void, Never>] = [:]
     var operationDrainRetryWait: @MainActor @Sendable (Duration) async throws -> Void = { delay in
@@ -43,6 +45,9 @@ final class TodoRepository: TodoRepositoryProtocol {
             await self?.drainOperations(familyId: familyId)
         }
     }
+    /// Clock read when a queued operation is sent (SR-029 drain-time today); nil is the device
+    /// clock. See `operationDrainDate()`.
+    var operationDrainClock: (@MainActor @Sendable () -> Date)?
 
     func validateActorMemberId(_ actorMemberId: String) throws {
         guard !actorMemberId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

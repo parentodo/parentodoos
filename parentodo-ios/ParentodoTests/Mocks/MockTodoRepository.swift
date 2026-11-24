@@ -33,6 +33,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
     var capturedToggleTodoId: String?
     var capturedLifecycleTodoId: String?
     var capturedActorMemberId: String?
+    var capturedGuide: Guide?
     var capturedOccurredOn: String?
 
     func createFromGuide(
@@ -45,6 +46,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         createTodosCalled = true
         capturedFamilyId = familyId
         capturedGuideId = guide.id
+        capturedGuide = guide
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
     }
@@ -62,7 +64,7 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
 
-        let payload = try TodoRepository().guideCreatePayload(
+        let payload = try TodoRepository.guideCreatePayload(
             guide: guide,
             memberId: memberId,
             anchorDate: anchorDate

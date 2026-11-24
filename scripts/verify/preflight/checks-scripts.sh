@@ -5,6 +5,8 @@
 
 # shellcheck source=scripts/build/lib/input-digest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/input-digest.sh"
+# shellcheck source=scripts/build/lib/unit-timeout.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/unit-timeout.sh"
 
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
@@ -102,6 +104,25 @@ run_with_timeout() {
   ' "$secs" "$@"
 }
 
+# Both limits follow the CPU architecture, the same rule as the unit pass limit (unit-timeout.sh): the loaded Intel
+# gate Macs run the same file slower than Apple silicon (setup.test.js after 24839cd5: 24-30 s on the imac, 14 s on the
+# M4) and refused files at 120 s. PARENTODO_CPU_ARCH overrides.
+# The limit for the one concurrent run of every file: 600 s on Apple silicon, 1200 s on Intel.
+script_tests_timeout_seconds() {
+  case "$(host_cpu_arch)" in
+    x86_64|i386) printf '1200\n' ;;
+    *) printf '600\n' ;;
+  esac
+}
+
+# The limit for one file when the files run again one at a time: 120 s on Apple silicon, 240 s on Intel.
+script_test_file_timeout_seconds() {
+  case "$(host_cpu_arch)" in
+    x86_64|i386) printf '240\n' ;;
+    *) printf '120\n' ;;
+  esac
+}
+
 # 6e. Script tests. Every scripts/**/*.test.js runs, not a hand-kept list that
 # drifts, in one concurrent node --test call under one timeout. When that call
 # fails, the files run again one at a time so the refusal names each failing
@@ -116,7 +137,6 @@ run_with_timeout() {
 # script tests build their own fixtures; the files below are the exceptions a
 # test reads from the real checkout. preflight-doctor.test.js fails when a
 # test names one that is missing here.
-SCRIPT_TESTS_TIMEOUT_SECONDS=600
 SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/Models/DailyHabitScheduler.swift
   parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
@@ -165,8 +185,8 @@ script_tests_stamp_path() {
 }
 
 # 프리플라이트의 스크립트 테스트 검사(`check_script_tests`)는 `scripts/**/*.test.js`와
-# `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 600초 제한이 있다. 호출이
-# 실패하면 파일을 하나씩(파일마다 120초 제한) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
+# `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 Apple silicon 600초, Intel 1200초 제한(`script_tests_timeout_seconds`)이 있다. 호출이
+# 실패하면 파일을 하나씩(파일마다 Apple silicon 120초, Intel 240초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
 # worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에
 # 남기고, 다음 실행은 digest가 같으면 건너뛴다. digest는 node 버전과, iOS 앱 소스와 테스트
@@ -177,7 +197,7 @@ script_tests_stamp_path() {
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f dir listing files="" rc digest="" stamp=""
+  local f dir listing files="" rc digest="" stamp="" per_file
   local list=() failed=()
   for dir in scripts parentodo-ios/scripts; do
     [ -d "$root/$dir" ] || continue
@@ -213,7 +233,7 @@ check_script_tests() {
   fi
 
   rc=0
-  (cd "$root" && run_with_timeout "$SCRIPT_TESTS_TIMEOUT_SECONDS" node --test "${list[@]}" >/dev/null 2>&1) || rc=$?
+  (cd "$root" && run_with_timeout "$(script_tests_timeout_seconds)" node --test "${list[@]}" >/dev/null 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
     # A tree edited while the tests ran gets no stamp, so the next run covers the edit.
     if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then
@@ -224,14 +244,15 @@ check_script_tests() {
     return
   fi
 
+  per_file="$(script_test_file_timeout_seconds)"
   for f in "${list[@]}"; do
     rc=0
-    (cd "$root" && run_with_timeout 120 node --test "$f" >/dev/null 2>&1) || rc=$?
+    (cd "$root" && run_with_timeout "$per_file" node --test "$f" >/dev/null 2>&1) || rc=$?
     if [ "$rc" -eq 0 ]; then
       continue
     fi
     if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 142 ]; then
-      failed+=("$f (timeout 120s)")
+      failed+=("$f (timeout ${per_file}s)")
     else
       failed+=("$f")
     fi

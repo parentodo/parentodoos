@@ -307,7 +307,7 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Store/FamilyDataStoreActor.swift": {
-        "count": 2,
+        "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Store/FamilyDataStoreLifecycle.swift": {
@@ -339,7 +339,7 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Views/Contents/GuideDetailView.swift": {
-        "count": 2,
+        "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
       "Views/Main/ScheduleEditComponents.swift": {

@@ -24,6 +24,29 @@
         }
       }
     },
+    "store.custom_todo.error.schedule_in_past": {
+      "comment": "Error shown when a queued Todo is not added because its dates had already passed when it was sent.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Todo was not added because its dates have already passed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日程がすでに過ぎているため、Todoは追加されませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정이 이미 지나서 할 일을 추가하지 않았습니다."
+          }
+        }
+      }
+    },
     "store.error.actor_user_missing": {
       "comment": "Store error when the signed-in user is missing.",
       "localizations": {
@@ -105,13 +128,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "追加できませんでした。"
+            "value": "ガイドを追加できませんでした。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가하지 못했습니다."
+            "value": "가이드를 추가하지 못했습니다."
           }
         }
       }

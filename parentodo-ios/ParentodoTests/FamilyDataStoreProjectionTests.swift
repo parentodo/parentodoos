@@ -2,6 +2,10 @@ import Testing
 import Foundation
 @testable import Parentodo
 
+/// `makeGuideOperation` queues a Todo for 2026-06-01..07. SR-029 hides a queued item once its
+/// window has ended, so a projection test runs on a day inside that week.
+private let guideOperationDay = Date.fromISODateString("2026-06-03") ?? .distantPast
+
 @Suite("FamilyDataStore projection")
 struct FamilyDataStoreProjectionTests {
     @Test("family context replacement installs fresh listeners and discards previous state")
@@ -41,7 +45,7 @@ struct FamilyDataStoreProjectionTests {
     @MainActor func req008Req009ProjectionReconcilesInEitherListenerOrder() async throws {
         let queued = makeGuideOperation()
         let authoritative = try #require(queued.guideCreatePayload?.todos.first)
-        let pureProjectionStore = FamilyDataStore(todoRepo: MockTodoRepository())
+        let pureProjectionStore = FamilyDataStore(todoRepo: MockTodoRepository(), clock: { guideOperationDay })
         pureProjectionStore.currentUserId = "user-1"
         #expect(
             pureProjectionStore.mergedTodos(
@@ -54,7 +58,8 @@ struct FamilyDataStoreProjectionTests {
         let operationsFirstStore = FamilyDataStore(
             todoRepo: operationsFirstRepository,
             familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
+            userRepo: MockUserRepository(),
+            clock: { guideOperationDay }
         )
         try await operationsFirstStore.prepareFamilyContext(familyId: "test-fam", uid: "user-1")
         operationsFirstRepository.emitOperations([queued])
@@ -66,7 +71,8 @@ struct FamilyDataStoreProjectionTests {
         let authoritativeFirstStore = FamilyDataStore(
             todoRepo: authoritativeFirstRepository,
             familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
+            userRepo: MockUserRepository(),
+            clock: { guideOperationDay }
         )
         try await authoritativeFirstStore.prepareFamilyContext(familyId: "test-fam", uid: "user-1")
         authoritativeFirstRepository.emitTodos([authoritative])
@@ -81,7 +87,8 @@ struct FamilyDataStoreProjectionTests {
         let store = FamilyDataStore(
             todoRepo: repository,
             familyRepo: MockFamilyRepository(),
-            userRepo: MockUserRepository()
+            userRepo: MockUserRepository(),
+            clock: { guideOperationDay }
         )
         let queued = makeGuideOperation()
         let rejected = makeGuideOperation(state: .rejected, errorCode: .stale)
