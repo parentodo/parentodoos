@@ -1,15 +1,16 @@
 # RescheduleCoordinator.tla verdicts, read by check.sh.
 # cfg  expected  workers  set
-#   expected: pass, or the invariant TLC must name. A cfg whose expected value is an invariant pins a defect of
-#             today's code (FIX = {} or REFRESH = "none"); check.sh fails when it passes or names another invariant.
+#   expected: pass, or the invariant TLC must name. A cfg whose expected value is an invariant pins a defect the
+#             landed code still has (a fix missing from FIX, or REFRESH = "none"); check.sh fails when it passes or names
+#             another invariant.
 #   workers:  1 for every expected failure, so the trace is the shortest one; auto otherwise.
 #   set:      fast (check.sh, the default) or deep (check.sh --deep; --all runs both).
 # When a fix lands, move its codetoday row to pass in the fix commit.
-CodeTodayRace          QuiescentExactMatch      1     fast
-CodeTodayActivation    QuiescentExactMatch      1     fast
+CodeTodayRace          pass                     auto  fast
+CodeTodayActivation    pass                     auto  fast
 CodeTodayDrop          QuiescentExactMatch      1     fast
 CodeTodayDay           NoLostDay                1     fast
-CodeTodayWide          QuiescentExactMatch      1     fast
+CodeTodayWide          pass                     auto  fast
 DropRaceCtxFixOnly     QuiescentExactMatch      1     fast
 ActivationCtxFix       pass                     auto  fast
 DayRefresh             pass                     auto  fast
