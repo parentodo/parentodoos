@@ -8,15 +8,30 @@ BG_LOGS=()
 
 BG_STOP_SECONDS="${PARENTODO_BG_STOP_SECONDS:-10}"
 
-# bg_start <label> <log> <command...>: the command runs in a subshell, so a shell function works too. The job may write
-# the pid of its long-lived child (run_test_pass: xcodebuild) to $BG_JOB_PID_FILE, so bg_stop_all still finds that
-# child once a TERM of the whole build's process group has ended the job's shell and orphaned it.
+# A run's long-lived processes (each pass's xcodebuild and watchdog) record their own pid in RUN_PID_DIR, so bg_stop_all
+# finds them after the shell that started them has died: a TERM of the build's process group can miss a process that
+# is being forked as it goes out, and that process then lives on as an orphan. bg_stop_all writes RUN_PID_DIR/stop
+# before it reads the records, and run_record_self checks it after writing one, so a process that records itself too
+# late for the stop sees the marker and exits.
+RUN_PID_DIR=""
+run_pid_dir() { [ -n "$RUN_PID_DIR" ] || RUN_PID_DIR="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-local-build-pids.XXXXXX")"; }
+
+# Runs in the process itself, after run_pid_dir in the main shell. False when the run is stopping: the caller exits.
+run_record_self() {
+  local pid
+  pid="$(exec sh -c 'echo $PPID')"
+  : > "$RUN_PID_DIR/$pid"
+  [ ! -e "$RUN_PID_DIR/stop" ]
+}
+
+# bg_start <label> <log> <command...>: the command runs in a subshell, so a shell function works too.
 bg_start() {
   local label="$1" job_log="$2"
   shift 2
-  rm -f "$job_log.status" "$job_log.pid"
+  run_pid_dir
+  rm -f "$job_log.status"
   : > "$job_log"
-  ( set +e; BG_JOB_PID_FILE="$job_log.pid"; "$@"; echo "$?" > "$job_log.status" ) > "$job_log" 2>&1 < /dev/null &
+  ( set +e; "$@"; echo "$?" > "$job_log.status" ) > "$job_log" 2>&1 < /dev/null &
   BG_LABELS+=("$label")
   BG_PIDS+=("$!")
   BG_LOGS+=("$job_log")
@@ -79,36 +94,18 @@ _bg_live() {
   done
 }
 
-# Sets RUN_PIDS to every process of this run that still runs: each child of this shell with its descendants (the
-# foreground test pass's pipeline, xcodebuild and watchdog; the background jobs) and the child each job recorded in its
-# .pid file, which a TERM of the build's process group may have orphaned. The Firebase emulators stay for
-# cleanup_emulators. Call it in this shell, not in $(...): pgrep -P $$ there would list that subshell too.
+# Sets RUN_PIDS to every process of this run that still runs: each child of this shell and each process recorded in
+# RUN_PID_DIR, with their descendants. The Firebase emulators stay for cleanup_emulators. Call it in this shell, not in
+# $(...): pgrep -P $$ there would list that subshell too.
 _bg_scan() {
-  local children="${TMPDIR:-/tmp}/parentodo-local-build-children.$$" emulator="" root i
+  local children="${TMPDIR:-/tmp}/parentodo-local-build-children.$$" emulator="" root record
   [ "${_EMU_I_STARTED:-}" != true ] || emulator="$(cat "${EMU_PID_FILE:-}" 2>/dev/null || true)"
   pgrep -P "$$" > "$children" 2>/dev/null || true
   RUN_PIDS=($(_bg_live $( {
     while read -r root; do [ "$root" = "$emulator" ] || _bg_tree "$root"; done < "$children"
-    for i in ${BG_LOGS[@]+"${!BG_LOGS[@]}"}; do _bg_tree "$(cat "${BG_LOGS[$i]}.pid" 2>/dev/null || true)"; done
+    for record in ${RUN_PID_DIR:+"$RUN_PID_DIR"/[0-9]*}; do [ ! -e "$record" ] || _bg_tree "${record##*/}"; done
   } | awk '/^[0-9]+$/' | sort -un)))
   rm -f "$children"
-}
-
-# SIGSTOPs every process of this run, scanning again until no new one appears, and adds each to RUN_STOPPED. A shell
-# that a TERM of the build's process group missed (it was forked as the signal went out) forks its xcodebuild after
-# the TERM; a stopped shell cannot fork, so nothing it starts escapes the stop.
-_bg_freeze() {
-  local pid grown=1
-  while [ -n "$grown" ]; do
-    grown=""
-    _bg_scan
-    for pid in ${RUN_PIDS[@]+"${RUN_PIDS[@]}"}; do
-      case " $RUN_STOPPED " in *" $pid "*) continue ;; esac
-      kill -STOP "$pid" 2>/dev/null || true
-      RUN_STOPPED="$RUN_STOPPED $pid"
-      grown=1
-    done
-  done
 }
 
 # For the EXIT trap, on every exit path (a failure, a TERM or INT of the build or of its whole process group): stops
@@ -118,18 +115,17 @@ _bg_freeze() {
 # so the release and emulator cleanup run before it KILLs the build.
 bg_stop_all() {
   local live end i
-  RUN_STOPPED=""
-  _bg_freeze
-  [ -n "$RUN_STOPPED" ] || return 0
-  kill -TERM $RUN_STOPPED 2>/dev/null || true
-  kill -CONT $RUN_STOPPED 2>/dev/null || true
-  end=$((SECONDS + BG_STOP_SECONDS))
-  while live="$(_bg_live $RUN_STOPPED)"; [ -n "$live" ] && [ "$SECONDS" -lt "$end" ]; do /bin/sleep 0.1; done
-  [ -n "$live" ] || return 0
-  kill -STOP $live 2>/dev/null || true
-  _bg_freeze
-  live="$(_bg_live $RUN_STOPPED)"
-  log "Processes of this run still running ${BG_STOP_SECONDS}s after TERM; killing $(echo $live)"
-  kill -KILL $live 2>/dev/null || true
-  for i in $(seq 1 20); do [ -n "$(_bg_live $live)" ] || return 0; /bin/sleep 0.1; done
+  [ -z "$RUN_PID_DIR" ] || : > "$RUN_PID_DIR/stop"
+  _bg_scan
+  if [ ${#RUN_PIDS[@]} -gt 0 ]; then
+    kill -TERM "${RUN_PIDS[@]}" 2>/dev/null || true
+    end=$((SECONDS + BG_STOP_SECONDS))
+    while live="$(_bg_live "${RUN_PIDS[@]}")"; [ -n "$live" ] && [ "$SECONDS" -lt "$end" ]; do /bin/sleep 0.1; done
+    if [ -n "$live" ]; then
+      log "Processes of this run still running ${BG_STOP_SECONDS}s after TERM; killing $(echo $live)"
+      kill -KILL $live 2>/dev/null || true
+      for i in $(seq 1 20); do [ -n "$(_bg_live $live)" ] || break; /bin/sleep 0.1; done
+    fi
+  fi
+  [ -z "$RUN_PID_DIR" ] || rm -rf "$RUN_PID_DIR"
 }
