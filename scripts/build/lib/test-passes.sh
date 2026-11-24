@@ -3,6 +3,7 @@
 
 source "$SCRIPT_DIR/lib/ui-test-lock.sh"
 source "$SCRIPT_DIR/lib/render-skip.sh"
+source "$SCRIPT_DIR/lib/anchor-timeout.sh"
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if phases_need_emulators; then
@@ -31,7 +32,6 @@ if phases_need_emulators; then
   # silicon, 3600 on Intel; the full state graph replay, owner decision 2026-11-22), 900 for the others.
   # TEST_TIMEOUT overrides every pass.
   source "$SCRIPT_DIR/lib/unit-timeout.sh"
-  source "$SCRIPT_DIR/lib/anchor-timeout.sh"
 
   # Tests are split into three separate xcodebuild invocations:
   #   1. Unit pass        — ParentodoTests minus Integration/ — fast, hermetic, coverage gate
@@ -142,12 +142,9 @@ if phases_need_emulators; then
 
     local pass_timeout="${TEST_TIMEOUT:-}"
     if [ -z "$pass_timeout" ]; then
-      case "$label" in
-        unit) pass_timeout=$(unit_pass_timeout_seconds) ;;
-        anchor) pass_timeout=$(anchor_pass_timeout_seconds) ;;
-        *) pass_timeout=900 ;;
-      esac
+      if [ "$label" = "unit" ]; then pass_timeout=$(unit_pass_timeout_seconds); else pass_timeout=900; fi
     fi
+    if [ -z "${TEST_TIMEOUT:-}" ] && [ "$label" = anchor ]; then pass_timeout=$(anchor_pass_timeout_seconds); fi
     log "Running $label tests (timeout: ${pass_timeout}s)..."
     local pass_start pass_log_offset
     pass_start=$(date +%s)
@@ -302,11 +299,13 @@ if phases_need_emulators; then
   fi
 
   # Pass 1b, merge gate only (--gate): the anchor graph shards the unit pass leaves out, with their own limit
-  # (lib/anchor-timeout.sh). No coverage: the unit pass's shards drive the same code. The suite runs on the main actor
-  # (FamilyDataStore), so in-process parallel testing cannot speed it up, and the M4 allows one simulator.
+  # (lib/anchor-timeout.sh). Coverage YES only to reuse the unit pass's build: with NO, xcodebuild rebuilt every
+  # target (1642 compile steps), and the integration pass after it would rebuild again. The coverage gate does not
+  # read this result. The suite runs on the main actor (FamilyDataStore), so in-process parallel testing cannot speed
+  # it up, and the M4 allows one simulator.
   if phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ]; then
     export TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest
-    if ! run_test_pass "anchor" "$XCRESULT_ANCHOR" NO \
+    if ! run_test_pass "anchor" "$XCRESULT_ANCHOR" YES \
           "-only-testing:ParentodoTests/FormalAnchorGraphReplayTests" \
           "-parallel-testing-enabled" "NO"; then
       exit 1
