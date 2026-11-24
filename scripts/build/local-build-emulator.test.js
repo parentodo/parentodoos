@@ -347,8 +347,16 @@ test("a Firestore wipe that fails with another status is not retried", (t) => {
 
 function runEmulatorLib(t, { mode = "reuse", runningOffset = 0, desiredOffset = 0, environment = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-reuse-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const repo = path.join(root, "repo");
+  // emulator-lib.sh keeps its state in /tmp/parentodo-emulators-<repo dir name>, so a fixed name let two concurrent
+  // runs of this file (two lanes' preflights) overwrite each other's pid and offset files.
+  const repoName = `repo-${path.basename(root)}`;
+  t.after(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+    for (const name of fs.readdirSync("/tmp")) {
+      if (name.startsWith(`parentodo-emulators-${repoName}`)) fs.rmSync(path.join("/tmp", name), { recursive: true, force: true });
+    }
+  });
+  const repo = path.join(root, repoName);
   const binDir = path.join(root, "bin");
   fs.mkdirSync(repo);
   fs.mkdirSync(binDir);
