@@ -1,0 +1,166 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { runRows, gateCache, groupsOf } = require("./gate-runner");
+
+for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
+
+const tmp = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate-runner-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+const quiet = () => {
+  const lines = [];
+  return { say: (l) => lines.push(l), lines };
+};
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== "ESRCH";
+  }
+};
+const waitFor = (f) => "for i in $(seq 1 100); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
+
+function git(cwd, ...args) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  assert.equal(r.status, 0, "git " + args.join(" ") + "\n" + r.stderr);
+  return r.stdout.trim();
+}
+
+// A repo with one commit, and xcodebuild/xcrun stubs whose output is the toolchain the cache key reads.
+function repo(t) {
+  const dir = tmp(t);
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  for (const tool of ["xcodebuild", "xcrun"]) {
+    fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\ncat \"" + path.join(dir, tool + ".out") + "\"\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, tool + ".out"), tool + " 1\n");
+  }
+  const work = path.join(dir, "repo");
+  git(dir, "init", "-q", work);
+  git(work, "config", "user.email", "t@example.com");
+  git(work, "config", "user.name", "T");
+  fs.writeFileSync(path.join(work, "a.txt"), "a\n");
+  git(work, "add", ".");
+  git(work, "commit", "-qm", "base");
+  return { dir, work, env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH } };
+}
+
+test("rows run at the same time: each row waits for a file the other writes", async (t) => {
+  const dir = tmp(t);
+  const rows = ["touch " + dir + "/a; " + waitFor(dir + "/b"), "touch " + dir + "/b; " + waitFor(dir + "/a")];
+  const result = await runRows({ rows, cwd: dir, logDir: dir, ...quiet() });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"]);
+});
+
+test("a job limit of 1 runs one row at a time", async (t) => {
+  const dir = tmp(t);
+  const rows = [1, 2, 3].map((n) => "echo start >> " + dir + "/seq; sleep 0.2; echo end >> " + dir + "/seq");
+  const result = await runRows({ rows, cwd: dir, logDir: dir, jobs: 1, ...quiet() });
+  assert.equal(result.ok, true);
+  assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "start\nend\n".repeat(3));
+});
+
+test("the script-test row never runs beside local-build, and the other rows do", () => {
+  const nodeTest = "node --test 'scripts/**/*.test.js'";
+  const localBuild = "~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app";
+  assert.equal(groupsOf(nodeTest).length, 1);
+  assert.deepEqual(groupsOf(nodeTest), groupsOf(localBuild));
+  for (const other of ["scripts/verify/verify-arch.sh", "node scripts/verify/check-formal-model.js --gate", "cd functions && npm test", "scripts/verify/run-functions-emulator-suite.sh --port-offset 450"]) {
+    assert.deepEqual(groupsOf(other), [], other);
+  }
+});
+
+test("rows in one exclusive group take turns", async (t) => {
+  const dir = tmp(t);
+  const rows = [": node --test 'scripts/**/*.test.js'; echo a >> " + dir + "/seq; sleep 0.3; echo a >> " + dir + "/seq", "true scripts/local-build.sh; echo b >> " + dir + "/seq; sleep 0.3; echo b >> " + dir + "/seq"];
+  const out = quiet();
+  const result = await runRows({ rows, cwd: dir, logDir: dir, ...out });
+  assert.equal(result.ok, true, out.lines.join("\n"));
+  assert.equal(fs.readFileSync(dir + "/seq", "utf8"), "a\na\nb\nb\n");
+  assert.ok(out.lines.some((l) => /waiting .*local-build\.sh.*: not beside : node --test/.test(l)), out.lines.join("\n"));
+});
+
+test("the first failing row stops the others, kills their process groups, and starts no queued row", async (t) => {
+  const dir = tmp(t);
+  const rows = [
+    "sleep 300 & echo $! > " + dir + "/term.pid; wait",
+    "trap '' TERM; sleep 300 & echo $! > " + dir + "/stubborn.pid; wait",
+    waitFor(dir + "/term.pid") + " && " + waitFor(dir + "/stubborn.pid") + " && echo broken && exit 3",
+    "touch " + dir + "/queued-ran",
+  ];
+  const out = quiet();
+  const result = await runRows({ rows, cwd: dir, logDir: dir, jobs: 3, graceMs: 300, ...out });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.rows.map((r) => r.state), ["stopped", "stopped", "failed", "queued"]);
+  assert.equal(result.rows[2].exit, 3);
+  assert.equal(fs.readFileSync(result.rows[2].log, "utf8"), "broken\n");
+  assert.ok(out.lines.some((l) => l.includes("failed") && l.includes("log " + result.rows[2].log)), out.lines.join("\n"));
+  for (const f of ["term.pid", "stubborn.pid"]) {
+    const pid = Number(fs.readFileSync(path.join(dir, f), "utf8"));
+    assert.equal(alive(pid), false, f + " child " + pid + " outlived the gate");
+  }
+  for (const row of result.rows.slice(0, 3)) assert.throws(() => process.kill(-row.pid, 0), { code: "ESRCH" });
+  assert.equal(fs.existsSync(dir + "/queued-ran"), false);
+});
+
+test("a row that passed on this tree is not run again; a rerun after a failure runs only what did not pass", async (t) => {
+  const { dir, work, env } = repo(t);
+  const count = path.join(dir, "count");
+  const flaky = path.join(dir, "flaky");
+  const rows = ["echo x >> " + count, waitFor(count) + " && { [ -f " + flaky + " ] || { touch " + flaky + "; exit 1; }; }"];
+  const run = async () => {
+    const out = quiet();
+    const result = await runRows({ rows, cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...out });
+    return { result, out: out.lines.join("\n") };
+  };
+  const first = await run();
+  assert.deepEqual(first.result.rows.map((r) => r.state), ["passed", "failed"]);
+  const second = await run();
+  assert.deepEqual(second.result.rows.map((r) => r.state), ["hit", "passed"], second.out);
+  assert.match(second.out, /cache hit: echo x >> \S+ \(digest [0-9a-f]{12}, passed \d{4}-\d\d-\d\dT/);
+  const third = await run();
+  assert.deepEqual(third.result.rows.map((r) => r.state), ["hit", "hit"]);
+  assert.equal(third.result.ok, true);
+  assert.equal(fs.readFileSync(count, "utf8"), "x\n");
+});
+
+test("the row stamp key covers the tree, the command and the toolchain", async (t) => {
+  const { dir, work, env } = repo(t);
+  const once = async (rows, e = env) => (await runRows({ rows, cwd: work, logDir: tmp(t), cache: gateCache(work, e), ...quiet() })).rows.map((r) => r.state);
+  assert.deepEqual(await once(["true"]), ["passed"]);
+  assert.deepEqual(await once(["true"]), ["hit"]);
+  assert.deepEqual(await once(["true "]), ["passed"], "another command string");
+  fs.writeFileSync(path.join(dir, "xcrun.out"), "a new simulator runtime\n");
+  assert.deepEqual(await once(["true"]), ["passed"], "another runtime list");
+  fs.writeFileSync(path.join(dir, "xcodebuild.out"), "Xcode 99\n");
+  assert.deepEqual(await once(["true"]), ["passed"], "another Xcode");
+  fs.writeFileSync(path.join(work, "a.txt"), "b\n");
+  git(work, "commit", "-qam", "next");
+  assert.deepEqual(await once(["true"]), ["passed"], "another tree");
+  assert.deepEqual(await once(["true"]), ["hit"]);
+  assert.deepEqual(await once(["true"], { ...env, PARENTODO_GATE_NO_CACHE: "1" }), ["passed"], "PARENTODO_GATE_NO_CACHE=1");
+});
+
+test("a tree with uncommitted changes never stamps and never hits", async (t) => {
+  const { work, env } = repo(t);
+  const once = async () => (await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env).off ? null : gateCache(work, env), ...quiet() })).rows[0].state;
+  assert.deepEqual(gateCache(work, env).off, undefined);
+  fs.writeFileSync(path.join(work, "a.txt"), "dirty\n");
+  assert.equal(gateCache(work, env).off, "the tree has uncommitted changes");
+  assert.equal(await once(), "passed");
+  git(work, "checkout", "--", "a.txt");
+  assert.equal(await once(), "passed", "the dirty run left no stamp");
+  assert.equal(await once(), "hit");
+  const rowEdits = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
+  assert.equal(rowEdits.rows[0].state, "passed");
+  git(work, "checkout", "--", "a.txt");
+  const again = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
+  assert.equal(again.rows[0].state, "passed", "a row that edited a tracked file left no stamp");
+});
