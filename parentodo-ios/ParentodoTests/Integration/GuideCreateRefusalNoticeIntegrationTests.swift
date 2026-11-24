@@ -28,6 +28,7 @@ struct GuideCreateRefusalNoticeIntegrationTests {
         #expect(try await setup.operationErrorCodes() == ["invalid_request"])
         let notice = try #require(setup.notices.pending(familyId: setup.familyId))
         #expect(notice.guideId == setup.guide.id)
+        #expect(notice.outcome == .refused(.anchorMismatch))
     }
 
     @Test("an all-ended re-add with another anchor sent late is refused, not settled as all-ended")
@@ -44,6 +45,7 @@ struct GuideCreateRefusalNoticeIntegrationTests {
         #expect(setup.notices.notices.count == 1)
         let notice = try #require(setup.notices.pending(familyId: setup.familyId))
         #expect(notice.guideId == setup.guide.id)
+        #expect(notice.outcome == .refused(.anchorMismatch))
     }
 }
 
