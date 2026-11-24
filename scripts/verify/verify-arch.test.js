@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 
 const REPO = path.resolve(__dirname, "../..");
@@ -63,8 +64,8 @@ function makeWorktree(t, volume) {
     fs.rmSync(log, { force: true });
     const result = spawnSync("bash", [path.join(root, "scripts/verify/verify-arch.sh")], {
       encoding: "utf8",
-      env: { ...process.env, PATH: BIN + ":" + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: volume, FAKE_LOG: log,
-        FAKE_CHECKER: path.join(BIN, "architecture-check"), ...env },
+      env: sealedEnv({ PATH: BIN + ":" + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: volume, FAKE_LOG: log,
+        FAKE_CHECKER: path.join(BIN, "architecture-check"), ...env }),
     });
     const calls = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
     return { ...result, calls: calls.filter((line) => line !== "swift --version") };
