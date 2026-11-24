@@ -10,6 +10,7 @@
 // model check (check.sh, about 22 s on the M4) is over the hook budget, so only --gate runs it, and --gate also runs
 // check-traces-current.sh on every tree, so a --no-verify commit with stale traces cannot pass the gate.
 // A missing toolchain (exit 2 of the skill scripts) refuses: a check that did not run proves nothing.
+// MODELS lists the other formal models; each gets its hook check and its gate line the same way.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -98,6 +99,62 @@ function excerpt(text) {
   const at = lines.findIndex((l) => /\*\*\*Parse Error\*\*\*|^\*\*\* Errors?:|^Error:|Exception|OutOfMemoryError/.test(l));
   return at < 0 ? tail(text, 15) : lines.slice(at, at + 25).join("\n");
 }
+
+// Formal models besides the schedule shift one above, as data: the commit hook runs a model's hook scripts when a
+// change touches a file its coverage.txt lists, its skill folder or its fixtures; the merge gate runs its gate scripts
+// on every tree and prints one line per model. Each script exits 0 (current), 1 (refused) or 2 (toolchain missing).
+const MODELS = [
+  {
+    id: "FORMAL_RECONCILER",
+    skill: ".agents/skills/formal-scheduler",
+    fixtures: ["parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerTraces/", "parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerGraph/"],
+    hook: ["check-traces-current.sh"],
+    gate: ["check.sh", "check-traces-current.sh", "check-state-graph-current.sh"],
+    fix: "run the script named above; after a model, cfg or coordinator change, rerun export-traces.sh and export-graph.sh in the skill folder and commit the regenerated fixtures with the change",
+  },
+];
+
+function modelTriggers(model, files, root) {
+  const cov = path.join(root, model.skill, "coverage.txt");
+  const covered = new Set(fs.existsSync(cov) ? parseCoverage(fs.readFileSync(cov, "utf8")).files : []);
+  return files.filter((f) => covered.has(f) || f.startsWith(model.skill + "/") || model.fixtures.some((d) => f.startsWith(d)));
+}
+
+// Runs a model's scripts in order and stops at the first refusal; the note is the model's one line.
+function runModelScripts(model, scripts, root, env, why) {
+  const started = Date.now();
+  for (const name of scripts) {
+    const rel = model.skill + "/" + name;
+    if (!fs.existsSync(path.join(root, rel))) {
+      return { problems: [`${model.id}: ${why}, but this tree has no ${rel}, so nothing was verified at ${rel}:1. Fix: restore it with git checkout dev/build -- ${model.skill}.`] };
+    }
+    const { status, output } = run(root, rel, [], env);
+    if (status === 2) return { problems: [toolsMissing(model.id, rel, output, root, env)] };
+    if (status !== 0) {
+      return { problems: [tail(output, 20), `${model.id}: ${rel} refused with exit ${status} (${why}) at ${rel}:1. Fix: ${model.fix}.`] };
+    }
+  }
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  return { problems: [], note: `${model.id}: PASS ${scripts.join(", ")} (${why}), ${seconds} s` };
+}
+
+function checkModelHooks(mode, root, env = process.env) {
+  const files = changedFiles(mode, root);
+  return MODELS.map((model) => {
+    const hits = files === null ? ["(first commit)"] : modelTriggers(model, files, root);
+    if (!hits.length) return { problems: [], note: `${model.id}: skipped, the change touches no file in ${model.skill}/coverage.txt, ${model.skill}/ or its fixtures` };
+    return runModelScripts(model, model.hook, root, env, `${hits[0]} changed`);
+  });
+}
+
+function checkModelGates(root, env = process.env) {
+  return MODELS.map((model) => runModelScripts(model, model.gate, root, env, "the merge gate ran"));
+}
+
+const merge = (results) => ({
+  problems: results.flatMap((r) => r.problems),
+  note: results.map((r) => r.note).filter(Boolean).join("\n"),
+});
 
 function checkTraces(mode, root, env = process.env) {
   const files = changedFiles(mode, root);
@@ -197,8 +254,8 @@ function checkGate(root, env = process.env, outDir) {
 function main(argv, root = REPO_ROOT, env = process.env) {
   const [mode] = argv;
   let result;
-  if (mode === "--gate") result = checkGate(root, env);
-  else if (mode === "--staged" || mode === "--all") result = checkTraces(mode.slice(2), root, env);
+  if (mode === "--gate") result = merge([checkGate(root, env), ...checkModelGates(root, env)]);
+  else if (mode === "--staged" || mode === "--all") result = merge([checkTraces(mode.slice(2), root, env), ...checkModelHooks(mode.slice(2), root, env)]);
   else {
     console.error("usage: check-formal-model.js --staged | --all | --gate");
     return 2;
@@ -209,4 +266,4 @@ function main(argv, root = REPO_ROOT, env = process.env) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { main, changedFiles, triggers, checkTraces, checkModel, checkGate, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };
+module.exports = { main, changedFiles, triggers, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };

@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { main, checkTraces, checkModel, checkGate, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
+const { main, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
 const { parseCoverage } = require("./check-formal-sync");
 const { GATES, tierOf } = require("./diff-risk");
 
@@ -280,4 +280,75 @@ test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the s
   assert.match(stale.stderr, /FORMAL_TRACES: the committed TLC traces/);
   const current = runHook();
   assert.equal(current.status, 0, current.stderr);
+});
+
+// A tree with a stub reconciler skill: coverage.txt names src/coordinator.swift, and each script echoes and exits STUB_<NAME>.
+function reconcilerFixture() {
+  const root = fixture();
+  const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
+  put(root, "src/coordinator.swift", "v1\n");
+  put(root, model.skill + "/coverage.txt", "sync abc1234\nsrc/coordinator.swift\n");
+  for (const name of new Set([...model.hook, ...model.gate])) {
+    const key = "STUB_" + name.replace(/\W/g, "_").toUpperCase();
+    put(root, model.skill + "/" + name, `#!/usr/bin/env bash\necho "${name} ran"\nexit "\${${key}:-0}"\n`, 0o755);
+  }
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "reconciler stub");
+  return { root, model };
+}
+
+test("a staged change to a file the reconciler model covers runs its hook check; another change skips it", () => {
+  const { root, model } = reconcilerFixture();
+  stage(root, "src/screen.js", "v2\n");
+  const [skip] = checkModelHooks("staged", root, env(root));
+  assert.deepEqual(skip.problems, []);
+  assert.match(skip.note, /^FORMAL_RECONCILER: skipped, the change touches no file in \.agents\/skills\/formal-scheduler\/coverage\.txt/);
+  stage(root, "src/coordinator.swift", "v2\n");
+  const [ran] = checkModelHooks("staged", root, env(root));
+  assert.deepEqual(ran.problems, []);
+  assert.equal(ran.note.split(" (")[0], "FORMAL_RECONCILER: PASS " + model.hook.join(", "));
+  assert.match(ran.note, /src\/coordinator\.swift changed/);
+  const [stale] = checkModelHooks("staged", root, env(root, { STUB_CHECK_TRACES_CURRENT_SH: "1" }));
+  assert.match(stale.problems.at(-1), /^FORMAL_RECONCILER: \.agents\/skills\/formal-scheduler\/check-traces-current\.sh refused with exit 1 \(src\/coordinator\.swift changed\)/);
+  const [noTools] = checkModelHooks("staged", root, env(root, { STUB_CHECK_TRACES_CURRENT_SH: "2" }));
+  assert.match(noTools.problems[0], /^FORMAL_RECONCILER: .*check-traces-current\.sh could not run/);
+});
+
+test("--gate prints one line per model, and a refused reconciler script fails the gate", () => {
+  const { root } = reconcilerFixture();
+  const quiet = { log: console.log, error: console.error };
+  const lines = [];
+  console.log = (s) => lines.push(String(s));
+  console.error = () => {};
+  try {
+    assert.equal(main(["--gate"], root, env(root, { STUB_REPORT: REPORT })), 0);
+    assert.equal(main(["--gate"], root, env(root, { STUB_REPORT: REPORT, STUB_CHECK_STATE_GRAPH_CURRENT_SH: "1" })), 1);
+  } finally {
+    Object.assign(console, quiet);
+  }
+  const out = lines.join("\n");
+  assert.match(out, /^FORMAL_MODEL: PASS/m);
+  assert.match(out, /^FORMAL_RECONCILER: PASS check\.sh, check-traces-current\.sh, check-state-graph-current\.sh \(the merge gate ran\)/m);
+  const [missing] = checkModelGates(fixture(), env(fixture()));
+  assert.match(missing.problems[0], /^FORMAL_RECONCILER: the merge gate ran, but this tree has no \.agents\/skills\/formal-scheduler\/check\.sh/);
+});
+
+test("Q-F3 wiring: the full gate replays every reconciler graph shard, and the unit pass forwards the shard choice", () => {
+  assert.ok(GATES.full.some((s) => /^FSCHED_GRAPH_SHARDS=all .*local-build\.sh --phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
+  assert.ok(!GATES.design.some((s) => s.includes("FSCHED_GRAPH_SHARDS")), "the design gate keeps the rotating sixteenth");
+  const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
+  assert.match(passes, /TEST_RUNNER_FSCHED_GRAPH_ROTATION="\$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="\$\{FSCHED_GRAPH_SHARDS:-\}"/);
+  const catalog = fs.readFileSync(path.join(REPO, "parentodo-ios/ParentodoTests/FormalReconciler/FormalReconcilerGraphCatalog.swift"), "utf8");
+  assert.match(catalog, /env\["FSCHED_GRAPH_SHARDS"\] == "all"/);
+  assert.match(catalog, /env\["FSCHED_GRAPH_ROTATION"\]/);
+});
+
+test("every MODELS entry names a skill folder, its fixtures and scripts that exist in this repository", () => {
+  for (const model of MODELS) {
+    assert.ok(fs.existsSync(path.join(REPO, model.skill, "coverage.txt")), model.skill + "/coverage.txt");
+    for (const dir of model.fixtures) assert.ok(fs.existsSync(path.join(REPO, dir)), dir);
+    for (const name of new Set([...model.hook, ...model.gate])) {
+      assert.ok(fs.statSync(path.join(REPO, model.skill, name)).mode & 0o111, model.skill + "/" + name + " is executable");
+    }
+  }
 });
