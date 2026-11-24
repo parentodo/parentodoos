@@ -481,9 +481,9 @@ SIM_GUARD_STATUS
   );
 }
 
-function runGuardPreflight(t, output) {
+function runGuardPreflight(t, output, { withCap = true } = {}) {
   const fixture = makeFixture(t);
-  writeSimGuardStub(fixture, output);
+  writeSimGuardStub(fixture, withCap ? `max_booted=3\n${output}` : output);
   const handoff = path.join(fixture.root, "handoff");
   fs.writeFileSync(handoff, "\n", { mode: 0o600 });
   const result = runPreflight(fixture, handoff);
@@ -492,12 +492,23 @@ function runGuardPreflight(t, output) {
   return { result, check, payload };
 }
 
-test("preflight doctor refuses more than two booted simulators and names the guard", (t) => {
-  const { result, check } = runGuardPreflight(t, "booted=3");
+test("preflight doctor refuses more booted simulators than the sim-guard cap and names the guard", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=4");
   assert.match(source, /check_simulator_guard/);
   assert.equal(check.passed, false, result.stderr);
-  assert.match(check.message, /3 simulators booted/);
+  assert.match(check.message, /4 simulators booted/);
   assert.equal(check.remediation, "scripts/build/sim-guard.sh shutdown --stale");
+});
+
+test("preflight doctor passes as many booted simulators as the sim-guard cap", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=3");
+  assert.equal(check.passed, true, result.stderr);
+});
+
+test("preflight doctor refuses when sim-guard status prints no cap", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=1", { withCap: false });
+  assert.equal(check.passed, false, result.stderr);
+  assert.match(check.message, /no max_booted/);
 });
 
 test("preflight doctor refuses a simulator booted over 10 minutes with no boot stamp", (t) => {

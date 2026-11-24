@@ -18,13 +18,13 @@
 |---|---|
 | 실기기 연결됨, 일반 화면 | 실기기 1대 |
 | 실기기 연결됨, Duo 확인 | 실기기 + Duo 시뮬레이터 1대 |
-| 실기기 없음 | 시뮬레이터 최대 2대 |
+| 실기기 없음 | 시뮬레이터 최대 2대 (2026-11-24부터 3대: 아래 규칙 1) |
 
 근거: 실기기 캡처 5회 4.8초(장당 0.95초, 실패 0) vs 시뮬레이터 부하 중 21초·생성 실패 사례. 빌드 비용은 양쪽 동일하지만 유휴 시뮬레이터의 219% 고정비가 사라진다.
 
 ## 규칙
 
-1. 동시에 부팅된 시뮬레이터는 최대 2대. 이미 2대가 부팅돼 있으면 세 번째 `boot`는 거절한다.
+1. 동시에 부팅된 시뮬레이터는 최대 3대(2026-11-24 소유자 결정, 2대에서 올림). 이미 3대가 부팅돼 있으면 네 번째 `boot`는 거절한다.
 2. 부팅 후 90초 안에는 캡처/녹화하지 않는다. icon-cache storm 구간이다.
 3. `xcodebuild` 또는 `xcodebuild-test.sh`가 살아 있는 동안 캡처/녹화하지 않는다.
 4. 녹화는 `scripts/dev/record-proof.sh`가 맡는다. 가드에는 `record` 명령이 없고, `sim-guard.sh record`는 그 스크립트를 안내하며 exit 2로 거절한다. `simctl io ... recordVideo`를 직접 부르지 않는다(→ [[screen-proof-recording]]).
@@ -92,7 +92,7 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 - **동시 UI 실행 수는 Mac마다 정한다. 기본값은 1이다.** UI 실행은 **맨 먼저** 대기열에 선다. `scripts/build/build-slot.sh run --ui`는 슬롯 임대·기기 선택·명령 실행(에뮬레이터 기동 포함) 전에 `ui_run_enter`(`scripts/build/lib/ui-test-lock.sh`)로 Mac 전체 UI 실행 표(`$TMPDIR/parentodo-ui-run-<pid>`)를 받는다. 살아 있는 UI 실행 수가 상한 이상이면 슬롯도 기기도 에뮬레이터도 쥐지 않은 채 기다린다(`waiting for a UI run slot`). 표를 받은 실행 안에서 `xcodebuild-test.sh`가 잡는 기기 잠금은 같은 실행이므로 다시 세지 않는다. `run --ui` 밖에서 시작한 UI 실행(`local-build.sh`의 UI pass 등)은 기존처럼 `ui_test_lock_acquire`에서 같은 상한으로 기다린다. 15초마다(`PARENTODO_UI_TEST_WAIT_POLL_SECONDS`) 다시 확인하고, 3600초(`PARENTODO_UI_TEST_WAIT_SECONDS`)가 지나면 `gave up after ...`와 함께 종료 코드 2로 끝난다. 세기와 잠금 잡기는 짧은 Mac 전체 뮤텍스 안에서 하므로, 동시에 시작한 두 실행이 상한을 함께 넘지 않고, 둘 다 결국 차례로 돈다. 이 뮤텍스는 `$TMPDIR/parentodo-ui-admit.lock`에 거는 커널 flock이다. 쥔 프로세스만 풀 수 있고, 그 프로세스가 죽으면 커널이 풀므로 남은 잠금을 치울 일이 없다. 상한은 `PARENTODO_UI_TEST_MAX_CONCURRENT` 환경 변수, 없으면 `~/.config/parentodo/ui-test-max-concurrent` 파일의 첫 줄, 둘 다 없으면 1이다. 주인 프로세스가 죽은 잠금은 세지 않는다. 주인은 pid와 `start_utc`(규칙 9의 `proc_start`)로 판정하고, `start_utc`가 없는 예전 기록은 `start`로 판정한다.
   - 2로 올리는 것은 그 Mac에서 두 UI 실행을 동시에 돌려 둘 다 통과한 기록이 있을 때만이다.
   - opti(4코어 i7)는 1이다. 2026-11-15~16에 테스트까지 간 동시 실행 세 번이 모두 실패했다(부하 50~84). 실패는 매번 다른 단계의 짧은 대기에서 났다(생일 시트 Done 3초, Home 행 활성화 30초, 자녀 수 5초, 초대 화면 10초). 393초까지 간 한 실행만 다른 이유(알림 버튼 단언)로 실패했다. 같은 시각 두 에뮬레이터 스위트의 연결은 정상이었다. 두 스위트를 함께 띄운 상태에서 각자의 HTTP 함수와 Firestore 트리거가 자기 스위트에서만 실행된 것을 확인했다.
-  - 상한과 별개로 부팅 기기 수는 `sim-guard.sh`의 `MAX_BOOTED=2`가 막는다. `prepare <udid>`는 대상 외에 부팅된 기기가 `MAX_BOOTED` 미만이면 통과하므로, 유닛 테스트용으로 부팅된 다른 기기는 UI 준비를 막지 않는다.
+  - 상한과 별개로 부팅 기기 수는 `sim-guard.sh`의 `MAX_BOOTED=3`가 막는다. `prepare <udid>`는 대상 외에 부팅된 기기가 `MAX_BOOTED` 미만이면 통과하므로, 유닛 테스트용으로 부팅된 다른 기기는 UI 준비를 막지 않는다.
 - 동시 UI 실행마다 자기 빌드 슬롯 오프셋을 가진다. 에뮬레이터 스위트도 오프셋별로 따로 띄운다.
   UI 테스트가 시작할 때 Auth·Firestore 데이터를 모두 지우기 때문이다. 상태 디렉터리는 `PARENTODO_EMULATOR_PORT_OFFSET`이 있으면 `/tmp/parentodo-emulators-<slug>-o<offset>`이다.
 - 오프셋은 `scripts/build/build-slot.sh run`이 임대한 값만 쓴다. 손으로 정한 값(예: 370)은 `emulator-lib.sh`의 `require_live_lease`가 거절한다. `~/.local/bin/buildslot`은 mkdir 잠금일 뿐 오프셋을 임대하지 않는다.
@@ -103,7 +103,7 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 - 보이는 화면 검사(`check-ui-simulator-viewer.swift`)는 하드코딩된 이름이 아니라 대상 기기 이름(예: `Pool iPhone 12 A`)을 받는다.
 - Simulator.app을 활성화하는 것만으로는 두 번째 부팅 기기에 창이 생기지 않는다(2026-11-15 확인: `Pool iPhone 12 A`가 부팅돼 있어도 창이 없어 검사가 거절). 그래서 `open-simulator-gui.sh <udid>`가 Simulator의 File > Open Simulator > <기기 이름> 메뉴로 그 기기의 창을 연다. `open --args -CurrentDeviceUDID`는 앱을 새로 띄울 때만 적용되므로 이미 떠 있는 Simulator에는 효과가 없다. 기기가 두 개 이상의 런타임에 있으면 이 메뉴는 런타임별 하위 메뉴(`iOS 26.3`, `iOS 26.5`)로 나뉜다(2026-11-16 imac 확인). 그래서 스크립트는 메뉴 최상위 항목에 기기 이름이 있으면 바로 누르고, 없으면 simctl 이 알려 준 그 기기의 런타임 하위 메뉴에서 누른다. osascript 호출 하나는 5초, 전체 재시도는 기본 30초(`PARENTODO_SIMULATOR_WINDOW_SECONDS`)로 끊는다. 그래서 `ui-test-simulator.js prepare` 가 이 단계에 주는 60초 안에, 메뉴가 내놓은 항목을 적은 오류로 끝난다.
 - Simulator.app은 자기가 실행 중일 때 부팅된 기기에만 창을 만든다. Simulator.app보다 먼저(예: `simctl boot`로) 부팅된 기기는 메뉴로 열어도 창이 생기지 않는다(imac에서 확인). 그래서 `ui-test-simulator.js prepare`는 창을 연 뒤 보이는 화면 검사를 2초 간격으로 10번 확인하고, 그래도 실패하면 대상 기기만 `simctl shutdown` + `simctl boot`으로 다시 부팅하고(`[ui-tests] <기기> has no visible window; rebooting it` 출력) 창을 다시 연 뒤 최대 30번 더 확인한다. 다른 기기는 건드리지 않는다. UI 잠금은 유닛 실행을 막지 않으므로, 다시 부팅하기 전에 그 UDID를 쓰는 살아 있는 xcodebuild가 있는지 `sim-pool.sh`의 `simulator_xcodebuild_pid`로 확인하고, 있으면 다시 부팅하지 않고 종료 코드 2로 거절한다.
-- **부팅된 시뮬레이터는 유지한다.** 빌드 슬롯 해제(`build-slot.sh run`이 끝날 때, `release`)는 기기를 내리지 않는다(`build-slot: kept <udid> booted`). 실행마다 다시 부팅하면 인텔 Mac에서 약 90초의 부팅과 아이콘 캐시 부하가 생긴다. `acquire`는 다른 슬롯이 잡지 않은 부팅된 iPhone을 먼저 고른다. 부팅 기기 수는 여전히 `sim-guard.sh`의 `MAX_BOOTED=2`가 막는다.
+- **부팅된 시뮬레이터는 유지한다.** 빌드 슬롯 해제(`build-slot.sh run`이 끝날 때, `release`)는 기기를 내리지 않는다(`build-slot: kept <udid> booted`). 실행마다 다시 부팅하면 인텔 Mac에서 약 90초의 부팅과 아이콘 캐시 부하가 생긴다. `acquire`는 다른 슬롯이 잡지 않은 부팅된 iPhone을 먼저 고른다. 부팅 기기 수는 여전히 `sim-guard.sh`의 `MAX_BOOTED=3`가 막는다.
 
 ### UI 실행 절차 (상한이 2인 Mac에서는 두 개를 동시에)
 
@@ -130,7 +130,7 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 |------|------|
 | 0 | 성공 |
 | 2 | 사용법 오류 |
-| 4 | 부팅 거절: 이미 2대 부팅됨 |
+| 4 | 부팅 거절: 이미 3대 부팅됨 |
 | 5 | 캡처/녹화 거절: 부팅 후 90초 미만 |
 | 6 | 캡처/녹화 거절: 빌드 프로세스가 살아 있음 |
 | 7 | 기기가 부팅 상태가 아님 |
@@ -138,7 +138,7 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 
 ## preflight
 
-`check_simulator_guard`가 부팅 3대 이상을 REFUSE로 실패시킨다. 스탬프가 없고 슬롯에도 잡히지 않은 기기는 측정된 부팅 나이가 10분을 넘을 때만 REFUSE이고, 나이를 읽을 수 없으면 WARN이다. 살아 있는 슬롯 lease(`held=`)가 있는 기기는 세션으로 보고 통과시킨다. 해결 명령은 `scripts/build/sim-guard.sh shutdown --stale`이고, 이 명령도 살아 있는 lease와 소유자는 건드리지 않는다. `xcrun`이 없는 환경에서는 검사를 건너뛴다.
+`check_simulator_guard`는 `sim-guard.sh status`가 출력하는 `max_booted=`(지금 3)보다 많이 부팅돼 있으면 REFUSE로 실패시킨다. `max_booted=`가 없으면 그것도 REFUSE다. 스탬프가 없고 슬롯에도 잡히지 않은 기기는 측정된 부팅 나이가 10분을 넘을 때만 REFUSE이고, 나이를 읽을 수 없으면 WARN이다. 살아 있는 슬롯 lease(`held=`)가 있는 기기는 세션으로 보고 통과시킨다. 해결 명령은 `scripts/build/sim-guard.sh shutdown --stale`이고, 이 명령도 살아 있는 lease와 소유자는 건드리지 않는다. `xcrun`이 없는 환경에서는 검사를 건너뛴다.
 
 ## UI 세션에 전달할 한 줄
 
