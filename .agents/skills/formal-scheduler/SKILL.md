@@ -97,6 +97,13 @@ The four defects of today's code:
 - **Refresh:** R1 (no readiness gate) is killed by NoBlindWipe. R2 (no next submit) and R3 (no pass) are killed by NoLostDay.
 - **Every invariant is needed:** each of I1-I9 kills at least one block, and mutations.sh fails when one does not.
 
+## Trace export and Swift replay
+
+- **Export:** `export-traces.sh` runs TLC `-simulate` over `TraceExport.cfg` (Decided bounds, today's code: FIX = {}, REFRESH = "none", PRIO = TRUE; only the invariants today's code keeps), 300 behaviours, seed 20310106, one worker. `export-traces.js` classifies every step from its state diff, so a step that matches no action, or two, fails the export. It writes one JSON per trace to `parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerTraces/`, with sorted keys and sha-based names. A rerun with the pinned jar writes the same bytes.
+- **Dropped traces, counted:** a trace where two internal steps are enabled at once ("ambiguous": Swift may take either order, probe P-a), and one where a denied check leaves its pass waiting while the coordinator already records a refusal ("silent": nothing observable shows the pass ran). At the current bounds the export drops none of the 300; F2's counterexample is ambiguous by this rule, so the F2 seed covers that order with both branches.
+- **Replay:** `FormalReconcilerTraceReplayTests` drives each trace through the real coordinator with `FormalReconcilerDriver` (seams S1-S5) and requires the model state after every step: queue, claims, parked gates, debounce, finished passes, last refusal seen, links into the chain. `FormalReconcilerSeedReplayTests` replays the F1, H1 and F2 seeds, which end in the defect.
+- **When the model, a cfg or the bounds change:** run `export-traces.sh` and commit the regenerated fixtures with the model.
+
 ## Boundaries (do not over-claim)
 
 - **Executor order:** the replay graphs (PRIO = TRUE) do not contain an OS reply that was enqueued before its task ended and runs before that task's waiter. Only TLC with PRIO = FALSE covers that order, and every check cfg uses PRIO = FALSE.
