@@ -150,6 +150,7 @@ extension FormalSyncGraphDriver {
         case nil: ""
         case "invalid_request": "invalid"
         case "permission_denied": "permission"
+        case "schedule_in_past": "past"
         case let code?: code
         }
     }
