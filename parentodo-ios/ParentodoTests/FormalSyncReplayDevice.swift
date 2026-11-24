@@ -26,7 +26,7 @@ final class FormalSyncReplayDevice {
             session: FormalSyncURLProtocol.session,
             bearerTokenProvider: { "formal-sync" },
             baseURL: URL(string: "https://\(host)") ?? URL(fileURLWithPath: "/"),
-            databaseID: "(default)"
+            databaseID: UserRepository.databaseName
         )
         let repo = TodoRepository(lifecycleAPI: api)
         repo.syncStorage = gated
@@ -50,8 +50,8 @@ final class FormalSyncReplayDevice {
             calendar: { FormalSyncClock.calendar }
         )
         repo.drainLauncher = { [weak self] _ in self?.launches += 1 }
-        FormalSyncURLProtocol.register(host: host) { wire, operationId in
-            holds.add(request: wire, operationId: operationId)
+        FormalSyncURLProtocol.register(host: host) { wire, body in
+            holds.add(request: wire, body: body)
         }
     }
 
