@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("./lib/test-env");
 const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const { once } = require("node:events");
@@ -356,7 +357,7 @@ test("local-build refuses the UI pass while another UI run owns the device", asy
   const lib = path.join(fixture.root, "scripts", "build", "lib", "ui-test-lock.sh");
   const holder = spawnInGroup(fixture, "bash", ["-c",
     `source '${lib}'; ui_test_lock_acquire '${udid}' holder; echo READY; read -r _ < '${fifo}'; ui_test_lock_release '${udid}'`,
-  ], { env: { ...process.env, TMPDIR: fixture.tmpDir }, stdio: ["ignore", "pipe", "pipe"] });
+  ], { env: sealedEnv({ TMPDIR: fixture.tmpDir }), stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
   holder.stderr.on("data", (chunk) => { stderr += chunk; });
   const ready = new Promise((resolve, reject) => {
