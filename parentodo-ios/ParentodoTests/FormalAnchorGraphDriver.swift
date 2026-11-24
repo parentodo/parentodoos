@@ -10,7 +10,7 @@ import Foundation
 ///   Complete, Revert          FamilyDataStore.toggleTodo
 ///   ArchiveTodo, RestoreTodo  TodoRepository.clientLifecycleFields over the Todo document
 ///   EditBirth                 FamilyRepository.memberBirthDateUpdate (the fields iOS writes)
-///   SubscribeStale            FamilyDataStore.createFromGuide (drops items whose window has ended, SR-029) ->
+///   SubscribeStale            FamilyDataStore.createFromGuide (its SR-029 drop of ended items has no edge) ->
 ///                             TodoRepository.guideCreatePayload, with the device's cached civil birth date
 /// The repository is a mock whose commit returns the rows the store itself planned, so a shift's compared state is
 /// the Swift planner's output.
@@ -36,7 +36,7 @@ final class FormalAnchorGraphDriver {
 
     init(header: FormalAnchorGraph.Header) throws {
         self.header = header
-        for day in -400...400 {
+        for day in Self.earliestDay...400 {
             let text = try ScheduleShiftService.addDays(day, to: header.epoch)
             civil[day] = text
             dayOf[text] = day
@@ -70,13 +70,13 @@ final class FormalAnchorGraphDriver {
         }
     }
 
-    private func prepare(_ state: AnchorState) throws {
+    private func prepare(_ state: AnchorState, today: Int? = nil) throws {
         repo.toggleCalled = false
         repo.chainShiftTransactionCalled = false
         repo.capturedChainShiftAffectedTodoIds = []
         repo.capturedGuide = nil
         store.lastError = nil
-        store.clock = fixedNow(try day(state.today))
+        store.clock = fixedNow(try day(today ?? state.today))
         store.todos = try state.todos.indices.compactMap { try makeTodo(index: $0, state: state) }
         store.members = [
             FamilyMemberInfo(id: Self.actorId, name: "Parent", role: "parent", gender: "female", isBorn: true,
@@ -88,11 +88,19 @@ final class FormalAnchorGraphDriver {
         store.activeGuides = try guides(state)
     }
 
-    private func shift(_ step: AnchorStep, _ state: AnchorState) async throws -> Result {
-        try prepare(state)
+    /// The same shift with the clock on the earliest day the driver knows, so no past-window floor can refuse it. The
+    /// replay reads the code's moved windows from it when G36 claims an ok>past_window flip.
+    func shiftWithoutFloor(_ step: AnchorStep, from state: AnchorState) async throws -> Result {
+        try await shift(step, state, today: Self.earliestDay)
+    }
+
+    private static let earliestDay = -400
+
+    private func shift(_ step: AnchorStep, _ state: AnchorState, today: Int? = nil) async throws -> Result {
+        try prepare(state, today: today)
         let id = header.todos[step.target].id
         guard let live = store.todos.first(where: { $0.id == id }) else { throw FormalGraphError.line(step.description) }
-        let viewModel = ScheduleEditViewModel(todo: live, store: store, now: fixedNow(try day(state.today)))
+        let viewModel = ScheduleEditViewModel(todo: live, store: store, now: fixedNow(try day(today ?? state.today)))
         viewModel.sheetStep = .shiftModeSelect
         if step.months != 0 { viewModel.adjustMonths(step.months) }
         if step.days != 0 { viewModel.adjustDays(step.days) }
@@ -166,7 +174,10 @@ final class FormalAnchorGraphDriver {
 
     /// A device whose cached civil birth date is the step's adds the Guide that holds the target, as GuideDetailView
     /// does. The store keeps the items whose window has not ended and hands that Guide to the repository; the mock
-    /// captures it, and guideCreatePayload builds the Todo creates the real repository queues from it.
+    /// captures it, and guideCreatePayload builds the Todo creates the real repository queues from it. prev, byCascade
+    /// and due of the created Todo are the driver's literals, so comparing them checks the driver, not app code. The
+    /// model's SubscribeStale always creates the target, so the SR-029 drop of an item whose window has ended has no
+    /// edge here.
     private func subscribe(_ step: AnchorStep, _ state: AnchorState) async throws -> Result {
         try prepare(state)
         let meta = header.todos[step.target]
@@ -184,7 +195,7 @@ final class FormalAnchorGraphDriver {
         do {
             try await store.createFromGuide(guide: guide, memberId: Self.childId, anchorDate: anchor)
             if let kept = repo.capturedGuide {
-                created = try TodoRepository().guideCreatePayload(guide: kept, memberId: Self.childId, anchorDate: anchor)
+                created = try TodoRepository.guideCreatePayload(guide: kept, memberId: Self.childId, anchorDate: anchor)
                     .todos.first
             }
             outcome = "ok"
