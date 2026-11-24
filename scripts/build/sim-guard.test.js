@@ -140,7 +140,7 @@ test("boot allows a third simulator: the cap is three per Mac", (t) => {
   assert.match(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_C}`));
 });
 
-test("boot refuses exit 4 when the cap of booted simulators is reached", (t) => {
+test("boot refuses exit 4 when two simulators are already booted", (t) => {
   const fixture = makeFixture(t);
   boot(fixture, UDID_A);
   boot(fixture, UDID_B);
