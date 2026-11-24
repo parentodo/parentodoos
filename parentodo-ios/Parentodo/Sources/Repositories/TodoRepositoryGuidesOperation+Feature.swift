@@ -57,7 +57,9 @@ extension TodoRepository {
             payload: context.payload,
             today: today
         )
-        // GR-05 is decided before GR-03, so a refusal wins over all-ended.
+        // At the drain GR-10 and GR-05 are decided before GR-03, so a refusal wins over all-ended.
+        // FamilyDataStore.createFromGuide checks all-ended first and makes no anchor or range check,
+        // so the same Guide added when every item has already ended shows S-6 there and is never queued.
         if case .allEnded = decision {
             acknowledgeGuideOperation(transaction: transaction, operationRef: operationRef)
             return true
@@ -77,14 +79,29 @@ extension TodoRepository {
         return false
     }
 
-    /// S-6: every item ended before this late send, so nothing was added; Home tells the user.
-    func recordGuideEndedNotice(for operation: TodoMutationOperation, familyId: String) {
+    /// A queued Guide add created no Todo: every item ended before this late send (S-6), or the add
+    /// was refused or rejected. Home tells the parent who added it, now or at the next launch.
+    func recordGuideEndedNotice(
+        for operation: TodoMutationOperation,
+        familyId: String,
+        outcome: GuideAddOutcome = .itemsEnded
+    ) {
         guard let payload = operation.guideCreatePayload else { return }
         guideEndedNotices.record(GuideEndedNotice(
             familyId: familyId,
             guideId: payload.guideId,
-            guideTitle: GuideLoader.load(id: payload.guideId)?.displayTitle ?? payload.guideId
+            guideTitle: GuideLoader.load(id: payload.guideId)?.displayTitle ?? payload.guideId,
+            outcome: outcome
         ))
+    }
+
+    /// GR-05 and GR-10 refusals reach the drain as `invalidRequest` carrying the refusal's raw value.
+    nonisolated static func guideAddOutcome(rejectedBy error: Error) -> GuideAddOutcome {
+        if case .invalidRequest(let reason)? = error as? TodoLifecycleAPIError,
+           let refusal = GuideCreateRefusal(rawValue: reason) {
+            return .refused(refusal)
+        }
+        return .rejected(operationErrorCode(for: error))
     }
 
     /// Writes the subscription side of the decision and returns the Todo ids to write.
@@ -239,7 +256,9 @@ extension TodoRepository {
         let creates = Dictionary(context.payload.todoCreates.map { ($0.id, $0) }) { first, _ in first }
         let references = Dictionary(context.todoRefs.map { ($0.documentID, $0) }) { first, _ in first }
         for id in todoIds {
-            guard let create = creates[id], let reference = references[id] else { continue }
+            guard let create = creates[id], let reference = references[id] else {
+                preconditionFailure("Guide create plan named Todo \(id), which its payload does not hold")
+            }
             transaction.setData(
                 guideTodoDocumentData(
                     create,
