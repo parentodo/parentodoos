@@ -195,7 +195,15 @@ final class FormalReconcilerDriver {
             if ran {
                 started += 1
             } else {
-                await work.value
+                // Outside a ready session the handler gives up at once; a pass would park at a gate here.
+                _ = work
+                let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+                while task.completions.isEmpty {
+                    guard ContinuousClock.now < deadline else {
+                        throw ReplayFailure(description: "a refresh outside a ready session did not complete at once")
+                    }
+                    await Task.yield()
+                }
             }
         case .enterForeground:
             break
