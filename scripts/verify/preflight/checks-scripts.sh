@@ -29,8 +29,14 @@ check_simulator_guard() {
     return
   fi
   booted="$(printf '%s\n' "$out" | sed -n 's/^booted=//p')"
-  if [ "${booted:-0}" -gt 2 ]; then
-    err "$booted simulators booted (max 2); run: scripts/build/sim-guard.sh shutdown --stale"
+  max="$(printf '%s\n' "$out" | sed -n 's/^max_booted=\([0-9][0-9]*\)$/\1/p')"
+  if [ -z "$max" ]; then
+    err "sim-guard status printed no max_booted"
+    record simulator_guard refuse false false "sim-guard status printed no max_booted" "bash scripts/build/sim-guard.sh status"
+    return
+  fi
+  if [ "${booted:-0}" -gt "$max" ]; then
+    err "$booted simulators booted (max $max); run: scripts/build/sim-guard.sh shutdown --stale"
     record simulator_guard refuse false false "$booted simulators booted" "scripts/build/sim-guard.sh shutdown --stale"
     return
   fi
