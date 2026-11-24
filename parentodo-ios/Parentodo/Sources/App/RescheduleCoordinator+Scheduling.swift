@@ -40,18 +40,25 @@ extension RescheduleCoordinator {
         #if DEBUG
         defer { finishRescheduleForTesting() }
         #endif
-        let context = RescheduleCoordinatorContext(coordinator: self, now: now ?? clock.now())
+        let generation = Self.sessionGeneration
         removePreviousLaunchNotificationsIfNeeded()
         guard await permissionAllowsScheduling() else { return }
 
+        await reconcile(startedIn: generation, now: now)
+        // A refusal that lands during the pass must not leave its adds claimed.
+        _ = await permissionAllowsScheduling()
+    }
+
+    /// The pass's plan, read when the pass reaches the head of the reconciliation chain, so it
+    /// sees the Todos and the time of that moment and not those of the pass's start.
+    func allocatedNotifications(now: Date?) -> (RescheduleCoordinatorContext, [NotificationDescriptor]) {
+        let context = RescheduleCoordinatorContext(coordinator: self, now: now ?? clock.now())
         let descriptorGroups = notificationDescriptors(for: context)
         let allocated = SlotAllocator.allocate(
             fixed: descriptorGroups.fixed,
             dynamic: descriptorGroups.dynamic
         )
-        await reconcile(allocated, using: context)
-        // A refusal that lands during the pass must not leave its adds claimed.
-        _ = await permissionAllowsScheduling()
+        return (context, allocated)
     }
 
     private func removePreviousLaunchNotificationsIfNeeded() {
