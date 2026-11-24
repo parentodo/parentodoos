@@ -4,12 +4,10 @@ const {
   MAX_WRITES,
 } = require("./lifecycle-operations");
 const { planCriticalGuideUpgrade, subscriptionsWithGuideAnchor } = require("./lifecycle");
-const { requireOperationId } = require("./chain-shift");
 const anchorHooks = require("./anchor-hooks");
+const { earliestCivilToday } = require("./lifecycle-shift");
 const {
-  deterministicSubscriptionId,
   deterministicTodoId,
-  approvedGuideVersion,
   canonicalGuideTodo,
 } = require("./subscriptions");
 const {
@@ -20,8 +18,6 @@ const {
 const {
   dbFor,
   dataWithId,
-  assertTransactionAuthority,
-  normalizeDate,
 } = require("./adapter-core");
 
 async function resolveGuideUpgradeOperation(readOperation, { familyId, guideId, toVersion, publicationHash, clientOperationId }) {
@@ -131,7 +127,10 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       toVersion,
       now,
     });
-    const targetUpdates = plan.todoUpdates.map((update) => {
+    const today = earliestCivilToday(now);
+    const endedBeforeToday = (payload) => typeof payload?.window_end === "string" && payload.window_end < today;
+    const droppedTodoIds = new Set();
+    const plannedUpdates = plan.todoUpdates.map((update) => {
       const raw = rawTodosById.get(update.id);
       const subscription = subscriptionsById.get(raw?.subscription_id);
       const stagedIsCurrent = raw?.pending_generation?.payload
@@ -155,6 +154,13 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
         },
       };
     });
+    // F16: an upgrade, resumed ones included, judges "ended" on its own day and never adds an ended item.
+    const targetUpdates = plannedUpdates.filter((update) => {
+      const hiddenAdd = rawTodosById.get(update.id)?.status == null;
+      if (!hiddenAdd || !endedBeforeToday(update.fields.pending_generation?.payload)) return true;
+      droppedTodoIds.add(update.id);
+      return false;
+    });
     for (const subscription of subscriptions) {
       const memberId = subscription.subject_member_id;
       const member = membersById.get(memberId);
@@ -174,6 +180,10 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           now,
           actorMemberId: "system",
         });
+        if (endedBeforeToday(payload)) {
+          droppedTodoIds.add(id);
+          continue;
+        }
         const payloadHash = digest(payload);
         targetUpdates.push({
           id,
@@ -208,7 +218,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
     if (persistedTargetHashes) {
       const knownIds = new Set(targetUpdates.map((row) => row.id));
       const missingTodoIds = Object.keys(persistedTargetHashes)
-        .filter((targetId) => !targetId.startsWith("subscription:") && !knownIds.has(targetId));
+        .filter((targetId) => !targetId.startsWith("subscription:") && !knownIds.has(targetId) && !droppedTodoIds.has(targetId));
       const missingSnaps = await Promise.all(
         missingTodoIds.map((targetId) => familyRef.collection("todos").doc(targetId).get())
       );
@@ -273,6 +283,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           return 1;
         }
         const update = targetUpdatesById.get(target.targetId);
+        if (!update && droppedTodoIds.has(target.targetId)) return 0;
         if (!update) throw new Error("guide_target_missing");
         transaction.set(
           familyRoot.collection("todos").doc(update.id),
@@ -342,9 +353,12 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           }
           const update = targetUpdatesById.get(entry.id);
           if (!update) {
-            const unplanned = unplannedTodoSnapshots.get(entry.id);
-            if (unplanned?.data()?.pending_generation?.operation_id === operation.operationId) {
-              transaction.update(unplanned.ref, { pending_generation: null, updated_at: now });
+            const unplanned = unplannedTodoSnapshots.get(entry.id)?.data();
+            if (unplanned?.pending_generation?.operation_id === operation.operationId) {
+              const ref = familyRoot.collection("todos").doc(entry.id);
+              const hiddenStagedAdd = unplanned.status == null;
+              if (hiddenStagedAdd) transaction.delete(ref);
+              else transaction.update(ref, { pending_generation: null, updated_at: now });
             }
             continue;
           }
