@@ -2,7 +2,10 @@
 """Calendar oracle generator (design-calendar-v2 sections 4-5).
 
   python3 -I scripts/tools/calendar-oracle/calendar-oracle.py            write the fixtures
-  python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --check    regenerate to a temp dir and compare
+  python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --check    regenerate to a temp dir and compare the
+                                                     parsed JSON of the GENERATED files (content, not formatting)
+  python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --check-quick  the same for goldens.json, small.json and
+                                                     wire-expect.json only (seconds; no chunk enumeration)
   python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --rows OP CHUNK   print one chunk's expected rows
                                                      (OP may be TICK: --rows TICK O2|m1|28)
   python3 -I scripts/tools/calendar-oracle/calendar-oracle.py --table SPEC.json [OUT.json]   anchored table for TLA+
@@ -252,6 +255,21 @@ def _wire_guide():
     return {"today": ops.WIRE_TODAY, "rules": ops.WIRE_RULES, "cases": cases, "rows": ops.wire_guide_rows(cases)}
 
 
+# The fixture files this generator owns. The fixture folder also holds files other tools write
+# (ios-known.json, wire-requests.json); --check compares and tz-checks only these.
+GENERATED = ("anchored.json", "digests.json", "goldens.json", "sequences.json", "small.json", "wire-expect.json")
+# The generated files that need no chunk enumeration: --check-quick rebuilds and compares these in seconds.
+QUICK = ("goldens.json", "small.json", "wire-expect.json")
+
+
+def quick_files(h):
+    return {
+        "goldens.json": {"header": h, "today": goldens.TODAY, "goldens": goldens.GOLDENS},
+        "small.json": {"header": h, "O4": ops.o4_rows(), "O5": ops.o5_rows(), "O7": ops.o7_rows(), "O10": ops.o10_extra_rows()},
+        "wire-expect.json": {"header": h, "custom": ops.wire_custom_rows(), "guide": _wire_guide()},
+    }
+
+
 def build(rules_list, log):
     digests, problems = compute(rules_list, log)
     if problems:
@@ -259,7 +277,7 @@ def build(rules_list, log):
     h = header(rules_list)
     pick = lambda *pre: {k: v for k, v in sorted(digests.items()) if k.startswith(pre)}  # noqa: E731
     files = {
-        "goldens.json": {"header": h, "today": goldens.TODAY, "goldens": goldens.GOLDENS},
+        **quick_files(h),
         "digests.json": {"header": h, "row_formats": ROW_FORMATS,
                          "deltas": {"all": [ops.label(d) for d in ops.DELTA_ALL], "window": [ops.label(d) for d in ops.DELTA_WIN]},
                          "lengths": list(ops.LENGTHS),
@@ -273,9 +291,9 @@ def build(rules_list, log):
         "sequences.json": {"header": h, "rules": rules_list,
                            "pairs": ["%s+%s" % (ops.label(a), ops.label(b)) for a, b in ops.O9_PAIRS],
                            "anchors": "days 28-31 and Feb 29 of 2020-01-01..2047-12-31", "chunks": pick("O9|")},
-        "small.json": {"header": h, "O4": ops.o4_rows(), "O5": ops.o5_rows(), "O7": ops.o7_rows(), "O10": ops.o10_extra_rows()},
-        "wire-expect.json": {"header": h, "custom": ops.wire_custom_rows(), "guide": _wire_guide()},
     }
+    if sorted(files) != sorted(GENERATED):
+        raise RuntimeError("build() writes %s but GENERATED names %s" % (sorted(files), sorted(GENERATED)))
     return files, []
 
 
@@ -323,13 +341,14 @@ def diff_files(old, new):
     return out
 
 
-def load_dir(d):
+def load_dir(d, names=GENERATED):
+    """The files of `names` that exist in d, parsed."""
     out = {}
-    if os.path.isdir(d):
-        for name in os.listdir(d):
-            if name.endswith(".json"):
-                with open(os.path.join(d, name), encoding="utf-8") as fh:
-                    out[name] = json.load(fh)
+    for name in names:
+        path = os.path.join(d, name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                out[name] = json.load(fh)
     return out
 
 
@@ -396,13 +415,20 @@ def main(argv):
         mark = "same as" if committed.get(key) == ops.digest(rows) else "DIFFERS from"
         log("%s: %d rows, digest %s, %s the committed %s" % (key, len(rows), ops.digest(rows), mark, committed.get(key)))
         return 0
-    if args == ["--check"]:
-        committed = load_dir(out_dir)
+    if args in (["--check"], ["--check-quick"]):
+        quick = args == ["--check-quick"]
+        committed = load_dir(out_dir, QUICK if quick else GENERATED)
         blocked = tz_guard((committed.get("small.json") or {}).get("header", {}))
         if blocked:
             log("TZ: %s: blocked, not checked" % blocked)
             return 2
-        files, problems = build(rules_list, log)
+        if quick:
+            problems = ["golden %s: expected %s, rules give %s" % f for f in goldens.failures()]
+            files = None if problems else quick_files(header(rules_list))
+            log("quick: %s only; the chunk files %s need the full --check"
+                % (", ".join(QUICK), ", ".join(n for n in GENERATED if n not in QUICK)))
+        else:
+            files, problems = build(rules_list, log)
         if problems:
             for p in problems:
                 log("SELF-CHECK: " + p)
