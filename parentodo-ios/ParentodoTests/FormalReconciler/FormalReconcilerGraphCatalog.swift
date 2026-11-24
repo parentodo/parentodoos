@@ -8,7 +8,7 @@ import Foundation
 ///   walks:  "<id>\t<initial state>\t<world json>\t<edge ids>"
 /// A walk starts in an initial state; every edge but its last has exactly one result.
 enum FormalReconcilerGraphCatalog {
-    static let graphs = ["GraphRace", "GraphSession", "GraphPermission", "GraphRefreshLanded"]
+    static let graphs = ["GraphRace", "GraphSession", "GraphPermission", "GraphRefresh"]
     static let shardCount = 256
 
     /// Every shard when FSCHED_GRAPH_SHARDS=all; otherwise one in 16, the residue FSCHED_GRAPH_ROTATION (default 0).
@@ -24,6 +24,8 @@ enum FormalReconcilerGraphCatalog {
         let id: Int
         let world: [AbstractValue]
         let edges: [Int]
+        /// The initial state is a background launch: its OS queue holds the previous process's requests.
+        let background: Bool
     }
 
     struct Graph {
@@ -69,11 +71,16 @@ enum FormalReconcilerGraphCatalog {
             for line in try table("\(name).walks") {
                 let fields = line.split(separator: "\t")
                 let world = try JSONDecoder().decode([String].self, from: Data(fields[2].utf8))
+                guard let initial = Int(fields[1]), states.indices.contains(initial) else {
+                    throw ReplayFailure(description: "\(name) walk \(fields[0]): no initial state \(fields[1])")
+                }
+                let initialRecord = try JSONDecoder().decode(StateRecord.self, from: Data(states[initial].utf8))
                 walks.append(Walk(
                     graph: index,
                     id: Int(fields[0]) ?? -1,
                     world: try world.map(FormalReconcilerTraceCatalog.value),
-                    edges: fields[3].split(separator: ",").compactMap { Int($0) }
+                    edges: fields[3].split(separator: ",").compactMap { Int($0) },
+                    background: !initialRecord.live.isEmpty
                 ))
             }
         }
@@ -113,7 +120,9 @@ enum FormalReconcilerGraphCatalog {
                 steps.append(made[0])
             }
         }
-        return finals.map { SeedTrace(name: "\(graph.name) walk \(walk.id)", world: walk.world, steps: steps + [$0]) }
+        return finals.map {
+            SeedTrace(name: "\(graph.name) walk \(walk.id)", world: walk.world, steps: steps + [$0], background: walk.background)
+        }
     }
 
     private static func step(_ action: SeedAction, state: Substring, deniedSeen: Bool, links: Int) throws -> SeedStep {
