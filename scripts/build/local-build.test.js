@@ -576,7 +576,10 @@ test("every xcodebuild build uses the canonical DerivedData and every test pass 
   for (const call of calls) {
     if (call.startsWith("test-without-building ")) {
       assert.ok(call.includes(`-xctestrun ${derived}/Build/Products/Parentodo_Parentodo_`), call);
-      assert.doesNotMatch(call, /-derivedDataPath/, "a test pass with -derivedDataPath contends with the other simulator's pass");
+      // Each pass has its own DerivedData for logs and profile data; without one xcodebuild writes to the root disk.
+      const label = call.match(/-resultBundlePath \S*Parentodo-([\w-]+)\.xcresult/)[1];
+      assert.equal((call.match(/-derivedDataPath /g) ?? []).length, 1, call);
+      assert.ok(call.includes(`-derivedDataPath ${derived}/TestRuns/${label} `), call);
     } else {
       assert.ok(call.includes(`-derivedDataPath ${derived}`), call);
     }
