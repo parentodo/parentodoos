@@ -2,10 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-
-for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
 const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js"];
 
@@ -35,7 +34,7 @@ function lane(t, rows) {
   fs.writeFileSync(path.join(repo, "change.js"), "1\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "change");
-  return { dir, repo, env: { ...process.env, TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH } };
+  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH }) };
 }
 
 const gate = ({ repo, env }, extra = {}) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
