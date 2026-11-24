@@ -41,7 +41,7 @@ enum GuideCreatePlan {
            stored.kind != requested.kind || stored.date != requested.date {
             return .refuse(.anchorMismatch)
         }
-        let openIds = payload.todoCreates.filter { $0.windowEnd >= today }.map(\.id)
+        let openIds = GuideCreationItems.unended(payload.todoCreates, today: today).map(\.id)
         guard !openIds.isEmpty else { return .allEnded }
         let missingIds = openIds.filter { !existingTodoIds.contains($0) }
         guard let existing else { return .createSubscription(todoIds: missingIds) }
