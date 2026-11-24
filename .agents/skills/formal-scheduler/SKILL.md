@@ -127,6 +127,15 @@ The four defects of today's code:
 - **When the model, a Graph cfg or the bounds change:** run `export-graph.sh` and commit the regenerated fixtures with the model.
 - **Real-code mutants:** `swift-mutations.txt` holds mutants 1-7 of design section 3.2, each a change to the real coordinator. `mutations-replay.sh` (DESTINATION and DERIVED_DATA set) applies each, builds, runs the graph replay on the default shards and then on every shard if none failed, and restores the source. A mutant is caught when a walk fails. 2026-11-24 on the imac: all 7 caught on the default shards, 33 minutes. Mutants 8-10 (S6, S7 and S8 reverted) join with those fixes.
 
+## Gate wiring
+
+- **Commit and push hook** (`scripts/verify/checks.d/43-formal-model.sh`, `check-formal-model.js --staged` / `--all`): the `MODELS` table entry `FORMAL_RECONCILER` runs `check-traces-current.sh` (about 5 s) when a change touches a file in `coverage.txt`, this folder, or `Fixtures/FormalReconcilerTraces/` or `Fixtures/FormalReconcilerGraph/`. Otherwise it prints why it skipped.
+- **Full merge gate** (`check-formal-model.js --gate`): on every tree, `check.sh` (fast set), `check-traces-current.sh` and `check-state-graph-current.sh` (about 7 minutes on the imac), and one line `FORMAL_RECONCILER: PASS ...` or the refusal.
+- **Graph replay placement (owner rule Q-F3):** the full replay takes 1079 s on the imac, over the 3-minute bar, so:
+  - **Unit pass:** runs one shard in 16, the residue the first hex digit of HEAD picks (`test-passes.sh` forwards `TEST_RUNNER_FSCHED_GRAPH_ROTATION`).
+  - **Full gate:** its local-build step sets `FSCHED_GRAPH_SHARDS=all`, and `unit-timeout.sh` adds 1200 s to the unit limit for that run.
+- **By hand when the model, cfgs or mutants change, and at lane end:** `check.sh --deep`, `mutations.sh` and `mutations-replay.sh`.
+
 ## Boundaries (do not over-claim)
 
 - **Executor order:** the replay graphs (PRIO = TRUE) do not contain an OS reply that was enqueued before its task ended and runs before that task's waiter. Only TLC with PRIO = FALSE covers that order, and every check cfg uses PRIO = FALSE.
