@@ -152,7 +152,7 @@ def _():
 @case("the committed fixtures' tz table equals this host's (the check is not blocked here)")
 def _():
     committed = CLI.load_dir(os.path.join(CLI.ROOT, CLI.OUT_REL))
-    return all(CLI.tz_guard(f.get("header", {})) is None for f in committed.values()) or \
+    return sorted(committed) == sorted(CLI.GENERATED) and all(CLI.tz_guard(f.get("header", {})) is None for f in committed.values()) or \
         [CLI.tz_guard(f.get("header", {})) for f in committed.values()][:1]
 
 
