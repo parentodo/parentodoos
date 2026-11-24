@@ -7,16 +7,27 @@ const test = require("node:test");
 
 const scriptPath = path.join(__dirname, "accessibility-audit.sh");
 const UDID = "00000000-0000-0000-0000-000000000001";
+const APP_PID = 4242;
 
-function makeFixture(t, axeBody) {
+function makeFixture(t, axeBody, { appPid = APP_PID } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-a11y-audit-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const binDir = path.join(root, "bin");
   fs.mkdirSync(binDir);
   fs.writeFileSync(path.join(binDir, "axe"), `#!/bin/bash\n${axeBody}\n`, { mode: 0o755 });
+  const launchctlPid = appPid === null ? "-" : String(appPid);
   fs.writeFileSync(
     path.join(binDir, "xcrun"),
-    '#!/bin/bash\nif [ "$1" = simctl ] && [ "$2" = get_app_container ]; then exit 0; fi\nexit 1\n',
+    [
+      "#!/bin/bash",
+      'if [ "$1" = simctl ] && [ "$2" = get_app_container ]; then exit 0; fi',
+      'if [ "$1" = simctl ] && [ "$2" = spawn ] && [ "$4 $5" = "launchctl list" ]; then',
+      `  printf '%s\\t0\\t%s\\n' "${launchctlPid}" "UIKitApplication:com.2pac.parentodo.dev[084d][rb-legacy]"`,
+      "  exit 0",
+      "fi",
+      "exit 1",
+      "",
+    ].join("\n"),
     { mode: 0o755 },
   );
   return { root, binDir };
@@ -52,7 +63,8 @@ test("reports audit unavailable when axe cannot load SimulatorKit", (t) => {
 const ONE_ELEMENT_TREE = JSON.stringify([
   {
     type: "Application",
-    AXLabel: " ",
+    AXLabel: "ParenTodo",
+    pid: APP_PID,
     frame: { x: 0, y: 0, width: 402, height: 874 },
     children: [
       {
@@ -69,7 +81,8 @@ const ONE_ELEMENT_TREE = JSON.stringify([
 const ZERO_FRAME_TREE = JSON.stringify([
   {
     type: "Application",
-    AXLabel: " ",
+    AXLabel: "ParenTodo",
+    pid: APP_PID,
     frame: { x: 0, y: 0, width: 0, height: 0 },
     children: [
       {
@@ -86,7 +99,8 @@ const ZERO_FRAME_TREE = JSON.stringify([
 const NO_INTERACTIVE_TREE = JSON.stringify([
   {
     type: "Application",
-    AXLabel: " ",
+    AXLabel: "ParenTodo",
+    pid: APP_PID,
     frame: { x: 0, y: 0, width: 402, height: 874 },
     children: [
       {
@@ -102,7 +116,8 @@ const NO_INTERACTIVE_TREE = JSON.stringify([
 const MIXED_TREE = JSON.stringify([
   {
     type: "Application",
-    AXLabel: " ",
+    AXLabel: "ParenTodo",
+    pid: APP_PID,
     frame: { x: 0, y: 0, width: 402, height: 874 },
     children: [
       {
@@ -121,6 +136,47 @@ const MIXED_TREE = JSON.stringify([
     ],
   },
 ]);
+
+// The home screen the f17 gate scored on 2026-11-24: the app had launched but not drawn yet.
+const HOME_SCREEN_TREE = JSON.stringify([
+  {
+    type: "Application",
+    AXLabel: " ",
+    pid: 94887,
+    frame: { x: 0, y: 0, width: 466, height: 678 },
+    children: [
+      { type: "Button", AXLabel: "", frame: { x: 0, y: 0, width: 0, height: 0 }, children: [] },
+      { type: "Button", AXUniqueId: "Maps", AXLabel: "Maps", frame: { x: 52, y: 326, width: 185, height: 162 }, children: [] },
+      { type: "Slider", AXLabel: "", frame: { x: 121, y: 313, width: 28, height: 17 }, children: [] },
+      { type: "Slider", AXLabel: "Horizontal scroll bar, 1 page", frame: { x: 179, y: 328, width: 30, height: 158 }, children: [] },
+      { type: "Slider", AXLabel: "Horizontal scroll bar, 1 page", frame: { x: 179, y: 328, width: 30, height: 158 }, children: [] },
+      { type: "Button", AXUniqueId: "Calendar", AXLabel: "Calendar", frame: { x: 52, y: 150, width: 185, height: 162 }, children: [] },
+      { type: "Slider", AXLabel: "", frame: { x: 109, y: 137, width: 51, height: 17 }, children: [] },
+      { type: "Slider", AXLabel: "Horizontal scroll bar, 1 page", frame: { x: 179, y: 152, width: 30, height: 158 }, children: [] },
+      { type: "Slider", AXLabel: "Horizontal scroll bar, 1 page", frame: { x: 179, y: 152, width: 30, height: 158 }, children: [] },
+      { type: "Button", AXLabel: "", frame: { x: 0, y: 0, width: 0, height: 0 }, children: [] },
+      { type: "Button", AXUniqueId: "ParenTodo", AXLabel: "ParenTodo", frame: { x: 280, y: 151, width: 81, height: 87 }, children: [] },
+      { type: "Slider", AXLabel: "", frame: { x: 163, y: 640, width: 55, height: 35 }, children: [] },
+    ],
+  },
+]);
+
+test("refuses to score the home screen when the app has not drawn yet", (t) => {
+  const fixture = makeFixture(t, `printf '%s\\n' '${HOME_SCREEN_TREE}'`);
+  const result = runAudit(fixture);
+  assert.equal(result.status, 8, result.stdout + result.stderr);
+  assert.match(result.stdout, /scanned another app \(pid 94887\), not com\.2pac\.parentodo\.dev \(pid 4242\)/);
+  assert.doesNotMatch(result.stdout, /MISSING identifiers/);
+  assert.equal(fs.existsSync(path.join(fixture.root, ".accessibility-audit-report.json")), false);
+});
+
+test("refuses to score any tree while the app is not running", (t) => {
+  const fixture = makeFixture(t, `printf '%s\\n' '${ONE_ELEMENT_TREE}'`, { appPid: null });
+  const result = runAudit(fixture);
+  assert.equal(result.status, 8, result.stdout + result.stderr);
+  assert.match(result.stdout, /com\.2pac\.parentodo\.dev is not running/);
+  assert.doesNotMatch(result.stdout, /interactive elements have identifiers/);
+});
 
 test("fails the audit when an interactive element has no identifier", (t) => {
   const fixture = makeFixture(t, `printf '%s\\n' '${MIXED_TREE}'`);
