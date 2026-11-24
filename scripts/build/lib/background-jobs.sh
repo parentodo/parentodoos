@@ -16,11 +16,12 @@ BG_STOP_SECONDS="${PARENTODO_BG_STOP_SECONDS:-10}"
 RUN_PID_DIR=""
 run_pid_dir() { [ -n "$RUN_PID_DIR" ] || RUN_PID_DIR="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-local-build-pids.XXXXXX")"; }
 
-# Runs in the process itself, after run_pid_dir in the main shell. False when the run is stopping: the caller exits.
+# Runs in the process itself, after run_pid_dir in the main shell. False when the run is stopping, or has already
+# removed RUN_PID_DIR: the caller exits.
 run_record_self() {
   local pid
   pid="$(exec sh -c 'echo $PPID')"
-  : > "$RUN_PID_DIR/$pid"
+  : > "$RUN_PID_DIR/$pid" || return 1
   [ ! -e "$RUN_PID_DIR/stop" ]
 }
 
