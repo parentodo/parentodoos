@@ -1658,4 +1658,21 @@ test("a replay xcodebuild that ignores TERM is killed after PARENTODO_BG_STOP_SE
   assert.deepEqual(slotCalls(stub.argvLog), [`acquire --simulator ${SECOND_SIM}`, "release --slot 7 --keep-derived-data (replay xcodebuild gone)"]);
 });
 
+// The watchdog of each pass sleeps for the pass's timeout. Killing only the watchdog's shell left that sleep running
+// for up to an hour after every pass. A timeout no other run uses names this run's sleeps.
+test("a test pass leaves no watchdog sleep behind", async (t) => {
+  const fixture = makeFixture(t);
+  const timeout = String(100000 + crypto.randomInt(900000));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { TEST_TIMEOUT: timeout },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(xcresultPasses(fixture), ["unit", "integration", "replay"]);
+  const sleeps = () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
+    .split("\n").filter((line) => line.trim().endsWith(`/bin/sleep ${timeout}`));
+  for (let i = 0; i < 50 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(sleeps(), [], "a watchdog sleep outlived its pass");
+});
+
 runCases();
