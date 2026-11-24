@@ -595,7 +595,7 @@ test("local-build fails the gate when the accessibility audit script is missing 
   }
 });
 
-test("local-build fails the gate when the accessibility tree stays empty", async (t) => {
+test("local-build fails the gate when the accessibility tree is still empty after relaunch", async (t) => {
   const fixture = makeFixture(t, { withAudit: true });
   const stub = auditStubPaths(fixture);
   const result = await runLocalBuild(fixture, {
