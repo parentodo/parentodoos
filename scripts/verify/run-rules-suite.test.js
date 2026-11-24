@@ -29,16 +29,18 @@ const FAKE_LSOF = [
   "",
 ].join("\n");
 
+// Written once per file run: macOS checks each new executable the first time it runs (see build-slot.test.js).
+const BIN = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-lease-bin-"));
+process.on("exit", () => fs.rmSync(BIN, { recursive: true, force: true }));
+fs.writeFileSync(path.join(BIN, "firebase"), FAKE_FIREBASE, { mode: 0o755 });
+fs.writeFileSync(path.join(BIN, "lsof"), FAKE_LSOF, { mode: 0o755 });
+
 function harness(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-rules-lease-"));
   const repo = path.join(root, "repo");
-  const bin = path.join(root, "bin");
   fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
-  fs.mkdirSync(bin);
   fs.copyFileSync(path.join(REPO, SCRIPT), path.join(repo, SCRIPT));
   fs.copyFileSync(path.join(REPO, "firebase.rules-test.json"), path.join(repo, "firebase.rules-test.json"));
-  fs.writeFileSync(path.join(bin, "firebase"), FAKE_FIREBASE, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, "lsof"), FAKE_LSOF, { mode: 0o755 });
   const children = [];
   t.after(() => {
     for (const child of children) { try { process.kill(-child.pid, "SIGKILL"); } catch {} }
@@ -47,7 +49,7 @@ function harness(t) {
   function run(tag, args = [], env = {}) {
     const child = spawn("bash", [path.join(repo, SCRIPT), ...args], {
       detached: true,
-      env: { ...process.env, PATH: bin + ":" + process.env.PATH, RUN_TAG: tag, RULES_TEST_ROOT: root,
+      env: { ...process.env, PATH: BIN + ":" + process.env.PATH, RUN_TAG: tag, RULES_TEST_ROOT: root,
         PARENTODO_RULES_LEASE_DIR: root, PARENTODO_RULES_LEASE_POLL_SECONDS: "0.2", FAKE_LISTENING: "", ...env },
     });
     children.push(child);
