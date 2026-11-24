@@ -15,6 +15,10 @@ enum SeedAction: Equatable, Sendable {
     case addReturns(pass: Int, ok: Bool)
     case midnight
     case relaunch
+    /// RefreshFire: the background refresh handler runs; a pass starts only in a ready session.
+    case refresh
+    /// EnterForeground: a background launch's app comes to the screen. Model-only: nothing to drive.
+    case enterForeground
 }
 
 /// The model's day, read by the coordinator's clock.
@@ -75,6 +79,8 @@ struct SeedTrace: Sendable {
     let name: String
     let world: [AbstractValue]
     let steps: [SeedStep]
+    /// A background launch: the OS queue starts with what the previous process scheduled (model Init with bg).
+    var background = false
 }
 
 struct ReplayFailure: Error, CustomStringConvertible {
@@ -97,6 +103,11 @@ final class FormalReconcilerDriver {
     private var completedBase: Int
     private var lastTail: Task<Void, Never>?
     private var links = 0
+    /// Every refresh the driver ran, and whether the model starts a pass for it.
+    private var refreshes: [(task: DriverRefreshTask, ran: Bool)] = []
+    private var submits = 0
+    /// Set by tearDown when a refresh task was not completed exactly once with its pass's outcome.
+    private(set) var refreshProblem: String?
 
     init() {
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
@@ -171,7 +182,57 @@ final class FormalReconcilerDriver {
             center.removeAllPendingNotifications()
         case .relaunch:
             try await relaunch()
+        case .refresh:
+            let ran = session.map { coordinator.isReady(for: $0) } ?? false
+            let task = DriverRefreshTask()
+            refreshes.append((task, ran))
+            let work = BackgroundTaskRegistrar.handleRefresh(
+                task: task, coordinator: coordinator, readinessDeadline: .zero
+            ) { submits += 1 }
+            guard submits == refreshes.count else {
+                throw ReplayFailure(description: "the refresh handler did not submit the next request")
+            }
+            if ran {
+                started += 1
+            } else {
+                await work.value
+            }
+        case .enterForeground:
+            break
         }
+    }
+
+    /// A background launch (model Init with bg) finds the queue the previous process left: what a ready pass
+    /// of session 0 scheduled for the initial world on day 0. A throwaway coordinator on an ungated center
+    /// schedules it; the statics then reset as at a relaunch, and the driver's coordinator runs over a center
+    /// that keeps that queue.
+    func seedPreviousProcess(world: [AbstractValue]) async {
+        let previousCenter = GatedNotificationCenter(gating: false)
+        let previous = RescheduleCoordinator(
+            notificationCenter: previousCenter, clock: ReconcilerConcretizer.clock { 0 }
+        )
+        let session = ReconcilerConcretizer.session(0)
+        previous.activateSession(session)
+        await previous.loadBriefingConfig(familyId: session.familyId, repository: MockTodoRepository())
+        previous.todos = ReconcilerConcretizer.todos(world)
+        await previous.performReschedule()
+        center = GatedNotificationCenter(gating: true, keepingQueueOf: previousCenter)
+        RescheduleCoordinator.sessionGeneration = UUID()
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        RescheduleCoordinator.reconciliationTail = nil
+        startProcess()
+    }
+
+    private func startProcess() {
+        let debounce = DebounceGate()
+        self.debounce = debounce
+        let day = self.day
+        coordinator = RescheduleCoordinator(
+            notificationCenter: center,
+            clock: ReconcilerConcretizer.clock { day.value },
+            debounceSleep: { try await debounce.wait($0) }
+        )
+        completedBase = coordinator.rescheduleGeneration
     }
 
     /// The process dies and launches cold: the OS queue and the permission survive, the statics reset, and every
@@ -193,15 +254,7 @@ final class FormalReconcilerDriver {
         }
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         RescheduleCoordinator.reconciliationTail = nil
-        let debounce = DebounceGate()
-        self.debounce = debounce
-        let day = self.day
-        coordinator = RescheduleCoordinator(
-            notificationCenter: center,
-            clock: ReconcilerConcretizer.clock { day.value },
-            debounceSleep: { try await debounce.wait($0) }
-        )
-        completedBase = coordinator.rescheduleGeneration
+        startProcess()
         started = 0
         session = nil
         labels = [:]
@@ -246,6 +299,12 @@ final class FormalReconcilerDriver {
         while coordinator.rescheduleGeneration - completedBase < started, ContinuousClock.now < deadline {
             await Task.yield()
         }
+        while refreshes.contains(where: { $0.task.completions.isEmpty }), ContinuousClock.now < deadline {
+            await Task.yield()
+        }
+        refreshProblem = refreshes.enumerated().first { $0.element.task.completions != [$0.element.ran] }.map {
+            "refresh \($0.offset + 1): task completions \($0.element.task.completions), expected [\($0.element.ran)]"
+        }
         RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
         RescheduleCoordinator.reconciliationTail = nil
     }
@@ -281,6 +340,9 @@ extension FormalReconcilerDriver {
         var alive = branches
         var index = 0
         do {
+            if let first = alive.first, first.background {
+                await driver.seedPreviousProcess(world: first.world)
+            }
             while let first = alive.first, index < first.steps.count {
                 let action = first.steps[index].action
                 guard alive.allSatisfy({ index < $0.steps.count && $0.steps[index].action == action }) else {
@@ -299,9 +361,24 @@ extension FormalReconcilerDriver {
             throw error
         }
         await driver.tearDown()
+        if let problem = driver.refreshProblem { throw ReplayFailure(description: problem) }
         guard let reached = alive.first, index == reached.steps.count else {
             throw ReplayFailure(description: "no branch reached its last step")
         }
         return reached
     }
+}
+
+/// The driver's BGAppRefreshTask stand-in: records each completion.
+final class DriverRefreshTask: RefreshTaskHandle, @unchecked Sendable {
+    private let lock = NSLock()
+    private var completed: [Bool] = []
+
+    var completions: [Bool] { lock.withLock { completed } }
+
+    func setTaskCompleted(success: Bool) {
+        lock.withLock { completed.append(success) }
+    }
+
+    func setExpirationHandler(_ handler: @escaping @Sendable () -> Void) {}
 }
