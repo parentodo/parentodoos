@@ -42,6 +42,16 @@ struct FormalSyncOp: Sendable {
     let device: String
     let todo: String
     let delta: Int
+    let ids: [String]
+    let expected: [String: Int]
+
+    var isShift: Bool { kind == "chain" || kind == "solo" }
+
+    /// Must match opKey in functions/test/formal-sync-graph-replay.test.js.
+    var requestKey: String {
+        let labels = expected.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: ",")
+        return "\(kind) \(device) \(todo) \(delta) ids=\(ids.joined(separator: ",")) exp=\(labels)"
+    }
 }
 
 struct FormalSyncDeviceState: Sendable {
@@ -86,7 +96,9 @@ struct FormalSyncState: Sendable {
             let fields = try parse.object(op)
             return FormalSyncOp(
                 kind: try parse.string(fields["kind"]), device: try parse.string(fields["dev"]),
-                todo: try parse.string(fields["todo"]), delta: try parse.int(fields["delta"])
+                todo: try parse.string(fields["todo"]), delta: try parse.int(fields["delta"]),
+                ids: try parse.list(fields["ids"]).map { try parse.string($0) },
+                expected: try parse.object(fields["exp"]).mapValues { try parse.int($0) }
             )
         }
         rev = try parse.int(json["rev"])
