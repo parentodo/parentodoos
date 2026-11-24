@@ -1,21 +1,22 @@
 ---------------------------- MODULE SyncScheduler ----------------------------
 \* M-SYNC: Todo persistence and sync between devices and the server.
-\* Design: lane design-msync-v2 (2026-11-23). FIX = {} is the protocol the code runs today
-\* (codetoday); each FIX element switches on one decided rule (design section 1). The decided
-\* cfgs set FIX = FixNames.
+\* Design: lane design-msync-v2 (2026-11-23). FIX = {"Q09"} is the protocol the code runs today
+\* (codetoday; Q09 landed in SR-083, 12a82b16 and d2f05fd5); each FIX element switches on one decided rule
+\* (design section 1). The decided cfgs set FIX = FixNames.
 \*
-\* Code this model describes (cites at 3bb89bd8; the M-SYNC seams S1 to S4 moved code, not behavior):
+\* Code this model describes (cites at a32a7e2c, TodoRepositoryClientLifecycle.swift with its staged line
+\* wrap; the M-SYNC seams S1 to S4 moved code, not behavior):
 \*   functions/src/chain-shift.js commitChainShift (:111-217)
-\*   functions/src/lifecycle-shift.js selectShiftScope (:103-126), planChainShiftCommit (:156-292)
+\*   functions/src/lifecycle-shift.js selectShiftScope (:108-131), planChainShiftCommit (:161-305)
 \*   TodoRepositoryLifecycle.swift enqueueAndReplay (:78-94): enqueue, then replay directly
-\*   TodoMutationQueueRepository.swift drainOperations (:136-162), replay (:171-178), ack (:236-277)
+\*   TodoMutationQueueRepository.swift drainOperations (:137-163), replay (:172-179), ack (:242-283)
 \*   TodoRepositoryOperationTransactions.swift ack transaction and operationAcknowledgementDecision
-\*     (:259-298): a missing doc is a no-op
-\*   TodoMutationOperationFailure.swift FailTxn and operationFailureDecision (:5-89): drain only,
+\*     (:266-305): a missing doc is a no-op
+\*   TodoMutationOperationFailure.swift FailTxn and operationFailureDecision (:5-95): drain only,
 \*     same missing-doc no-op
 \*   TodoOperationDrainState.swift begin/finish/retry (:5-44)
-\*   TodoRepository.swift toggleTodoStatus (:127-154): enqueue, then scheduleDrain (:37-45) spawns a drain
-\*   TodoRepositoryClientLifecycle.swift transitionFields (:197-232): status gate only
+\*   TodoRepository.swift toggleTodoStatus (:132-159): enqueue, then scheduleDrain (:39-47) spawns a drain
+\*   TodoRepositoryClientLifecycle.swift transitionFields (:224-259): status gate only
 \*   FirestoreTodoSyncStorage.swift (TodoSyncStorage.swift): op doc write, the cached queue the drain
 \*     loads, the transaction runner, the Todo and ops listeners
 \*   TodoMutationOperationCodec.swift operationPrecedes (:104-109): the drain's (createdAt, id) order
@@ -31,7 +32,7 @@
 EXTENDS Integers, FiniteSets, Sequences, TLC
 
 CONSTANTS Scenario,      \* names a row of the scenario table below
-          FIX,           \* subset of FixNames switched on: {} = the code today
+          FIX,           \* subset of FixNames switched on: {"Q09"} = the code today
           MaxLoss,       \* responses lost after the server step
           MaxAckFail,    \* ack transactions that fail
           MaxRestart,    \* app kills (process dies and relaunches)
@@ -157,9 +158,13 @@ Range(s) == {s[k] : k \in DOMAIN s}
 CacheOp(d, i) == IF i \in Range(pend[d]) THEN "queued" ELSE cacheOps[d][i]
 Terminal == {"acknowledged", "rejected"}
 
-\* What iOS shows for a client outcome. Today every FAILED_PRECONDITION is .stale
-\* (TodoLifecycleAPIErrorMapping.swift:54-61) and QueuedForRetry has its own text. "scope" (QC) and
-\* "past" (Q09) are the decided codes; "notSynced" (LC2) is retryable.
+\* What iOS shows for a client outcome. Every other FAILED_PRECONDITION is .stale
+\* (TodoLifecycleAPIErrorMapping.swift:61-68). Q09 (SR-083): the server's window_end_before_today
+\* (lifecycle-shift.js:293-295) is .scheduleInPast (TodoLifecycleAPIErrorMapping.swift:16-22); the drain stores it
+\* as last_error_code schedule_in_past (TodoMutationOperationFailure.swift:88, TodoMutationOperation.swift:27), and
+\* the direct path and the listener both show ErrorText.lifecycleScheduleInPast (TodoLifecycleAPIClientRepository.swift:95-96,
+\* FamilyDataStoreActor.swift:251-258). The model calls that outcome and op code "past".
+\* QueuedForRetry has its own text. "scope" (QC) and "past" (Q09) are the decided codes; "notSynced" (LC2) is retryable.
 OutMsg(o) == CASE o \in {"stale", "scope"} -> "changed" [] o = "invalid" -> "generic"
              []   o = "permission" -> "notAllowed" [] o = "past" -> "past"
              []   OTHER -> "retry"
