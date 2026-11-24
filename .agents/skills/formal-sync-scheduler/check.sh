@@ -5,7 +5,7 @@
 #    quiet state after the whole script with an op applied (ProbeQuietAfterAll violated); otherwise the quiescence
 #    invariants could hold because no run gets there.
 # 2. Each liveness cfg (N1 QueueDrains under LiveSpec) must find no error.
-# 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (FIX = {}) and must stop on it. The
+# 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (FIX = {"Q09"}) and must stop on it. The
 #    other invariants and properties of each codetoday cfg then run together and must hold, so a codetoday cfg
 #    fails exactly its listed set.
 # TwoParents.cfg and TwoParents-decided.cfg are not run (SKILL.md, "What only the full TwoParents run adds").
