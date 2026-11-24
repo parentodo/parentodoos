@@ -61,7 +61,7 @@ test("an edit to a file of one row runs that row alone, an edit to the app runs 
   const fixture = replayFixture(t, [A, B]);
   assert.equal((await fixture.build()).status, 0);
 
-  fs.appendFileSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", B + ".swift"), "// edit\n");
+  fs.appendFileSync(path.join(fixture.root, "docs", "replay", B + ".json"), "\n");
   const afterSuiteEdit = await fixture.build();
   assert.equal(afterSuiteEdit.status, 0, afterSuiteEdit.stdout + afterSuiteEdit.stderr);
   assert.deepEqual(replayed(fixture), [B]);
@@ -69,13 +69,17 @@ test("an edit to a file of one row runs that row alone, an edit to the app runs 
 
   fs.mkdirSync(path.join(fixture.root, "scripts", "tools"), { recursive: true });
   fs.writeFileSync(path.join(fixture.root, "scripts", "tools", "unrelated.js"), "// in no row\n");
-  fs.writeFileSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", "OtherTests.swift"), "struct OtherTests {}\n");
   assert.equal((await fixture.build()).status, 0);
   assert.deepEqual(replayed(fixture), []);
 
   fs.appendFileSync(path.join(fixture.root, "parentodo-ios", "Parentodo", "Sources", "Models", "Shift.swift"), "// edit\n");
   assert.equal((await fixture.build()).status, 0);
   assert.deepEqual(replayed(fixture), [A, B]);
+
+  // Swift links every file of the test module into each replay binary (review B1).
+  fs.writeFileSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", "OtherTests.swift"), "struct OtherTests {}\n");
+  assert.equal((await fixture.build()).status, 0);
+  assert.deepEqual(replayed(fixture), [A, B], "a new file of the test module");
 });
 
 test("a change of Xcode, of the simulator runtime or of a harness script runs every row", async (t) => {
@@ -161,10 +165,14 @@ test("four runs spread over three leased simulators and the run's own: longest f
   // The run's own simulator starts 300 s behind (unit and integration): A, B and C take the three empty ones, and D
   // goes to the own simulator (300 s) before the least-loaded leased one (350 s).
   assert.deepEqual([A, B, C, D].map((suite) => simulatorOf(fixture, suite)), [SECOND_SIM, THIRD_SIM, FOURTH_SIM, PRIMARY_SIM]);
-  assert.deepEqual(slotCalls(fixture.argvLog).sort(), [
+  const calls = slotCalls(fixture.argvLog);
+  assert.deepEqual(calls.filter((call) => !call.startsWith("hold ")).sort(), [
     ...leased.map((udid) => `acquire --simulator ${udid}`),
     ...[7, 8, 9].map((slot) => `release --slot ${slot} --keep-derived-data`),
   ].sort());
+  // Each lease is held for the lane that drives its simulator, so a SIGKILL of the build does not free it (review N0).
+  assert.deepEqual(calls.filter((call) => call.startsWith("hold ")).map((call) => call.replace(/--pid [1-9][0-9]*$/, "--pid <lane>")).sort(),
+    [7, 8, 9].map((slot) => `hold --slot ${slot} --pid <lane>`));
   assert.deepEqual(fixture.recorded(), [A, B, C, D]);
   for (const suite of [A, B, C, D]) {
     const own = fs.readFileSync(fixture.buildLog.replace(/\.log$/, `-replay-${suite}.log`), "utf8");
@@ -308,12 +316,12 @@ test("a pass recorded in one worktree is a hit in another, and its coverage join
 
 test("a row that leaves out a file its suite reads fails the build before any test pass", async (t) => {
   const fixture = replayFixture(t, [A]);
-  fs.mkdirSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", "Fixtures"), { recursive: true });
-  fs.writeFileSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", "Fixtures", "Graph.json"), "{}\n");
-  fs.appendFileSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", A + ".swift"), 'let graph = "Fixtures/Graph.json"\n');
+  fs.mkdirSync(path.join(fixture.root, "docs", "policies"), { recursive: true });
+  fs.writeFileSync(path.join(fixture.root, "docs", "policies", "shift.md"), "rules\n");
+  fs.appendFileSync(path.join(fixture.root, "parentodo-ios", "ParentodoTests", A + ".swift"), 'let rules = "docs/policies/shift.md"\n');
   const result = await fixture.build();
   assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stderr, new RegExp(`${A}: parentodo-ios/ParentodoTests/${A}\\.swift names parentodo-ios/ParentodoTests/Fixtures/Graph\\.json`));
+  assert.match(result.stderr, new RegExp(`${A}: parentodo-ios/ParentodoTests/${A}\\.swift names docs/policies/shift\\.md`));
   assert.match(result.stderr, /ERROR: a replay suite reads a file its row in \S+replay-suites\.txt does not list/);
   assert.deepEqual(xcodebuildCalls(fixture).filter((call) => call.startsWith("test-without-building")), []);
 });
