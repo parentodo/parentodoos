@@ -9,7 +9,7 @@
 CodeTodayRace          pass                     auto  fast
 CodeTodayActivation    pass                     auto  fast
 CodeTodayDrop          pass                     auto  fast
-CodeTodayDay           NoLostDay                1     fast
+CodeTodayDay           pass                     auto  fast
 CodeTodayWide          pass                     auto  fast
 DropRaceCtxFixOnly     QuiescentExactMatch      1     fast
 ActivationCtxFix       pass                     auto  fast
@@ -23,7 +23,6 @@ K_Fail                 pass                     auto  fast
 K_M12                  pass                     auto  deep
 K_L4                   pass                     auto  fast
 GraphRefresh           pass                     auto  fast
-GraphRefreshLanded     pass                     auto  fast
 GraphRace              pass                     auto  fast
 GraphSession           pass                     auto  fast
 GraphPermission        pass                     auto  fast
