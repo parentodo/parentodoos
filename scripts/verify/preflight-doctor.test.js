@@ -523,11 +523,11 @@ function runGuardPreflight(t, output) {
   return { result, check, payload };
 }
 
-test("preflight doctor refuses more booted simulators than sim-guard's cap and names the guard", (t) => {
-  const { result, check } = runGuardPreflight(t, "booted=4\nmax_booted=3");
+test("preflight doctor refuses more than two booted simulators and names the guard", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=3\nmax_booted=2");
   assert.match(source, /check_simulator_guard/);
   assert.equal(check.passed, false, result.stderr);
-  assert.match(check.message, /4 simulators booted/);
+  assert.match(check.message, /3 simulators booted/);
   assert.equal(check.remediation, "scripts/build/sim-guard.sh shutdown --stale");
 });
 
@@ -536,10 +536,10 @@ test("preflight doctor accepts three booted simulators, the cap sim-guard prints
   assert.equal(check.passed, true, result.stderr);
 });
 
-test("preflight doctor follows a lower cap from sim-guard", (t) => {
-  const { result, check } = runGuardPreflight(t, "booted=3\nmax_booted=2");
+test("preflight doctor refuses more booted simulators than sim-guard's cap of three", (t) => {
+  const { result, check } = runGuardPreflight(t, "booted=4\nmax_booted=3");
   assert.equal(check.passed, false, result.stderr);
-  assert.match(check.message, /3 simulators booted/);
+  assert.match(check.message, /4 simulators booted/);
 });
 
 test("preflight doctor refuses a simulator booted over 10 minutes with no boot stamp", (t) => {
