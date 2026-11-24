@@ -37,8 +37,8 @@ replay_release_slot() {
 
 # replay_lease_simulators <count>: fills REPLAY_SIMULATORS and REPLAY_SLOTS with up to <count> more simulators. Runs in
 # the build's own shell: a lease belongs to the shell that acquires it. acquire without --wait refuses at once a
-# simulator another lane leases, uses or is queued for. With the cache on, a simulator of another runtime or model is
-# not used: a pass on it would be recorded under this simulator's key.
+# simulator another lane leases, uses or is queued for. With the cache on, a simulator of another runtime or device
+# type is not used: a pass on it would be recorded under this simulator's key.
 replay_lease_simulators() {
   local wanted="$1" candidate lease slot found=0
   for candidate in $(replay_candidates); do
@@ -50,8 +50,8 @@ replay_lease_simulators() {
     REPLAY_PENDING_SLOT="$slot"
     if ! bash "$SCRIPT_DIR/sim-guard.sh" prepare "$candidate"; then
       log "Simulator $candidate could not be prepared (sim-guard refused it); releasing slot $slot"
-    elif [ -n "$REPLAY_TOOLCHAIN" ] && [ "$(render_toolchain "$candidate" || true)" != "$REPLAY_TOOLCHAIN" ]; then
-      log "Simulator $candidate has another runtime or model than $SIMULATOR_ID; releasing slot $slot"
+    elif [ -n "$REPLAY_TOOLCHAIN" ] && [ "$(replay_toolchain "$candidate" || true)" != "$REPLAY_TOOLCHAIN" ]; then
+      log "Simulator $candidate does not have the runtime and device type of $SIMULATOR_ID; releasing slot $slot"
     else
       REPLAY_SIMULATORS+=("$candidate")
       REPLAY_SLOTS+=("$slot")
@@ -136,17 +136,20 @@ replay_lane_names() {
   printf '%s\n' "${names# }"
 }
 
-# Before the unit pass: reads the table and the cache, leases simulators for the runs that must run and starts the
-# runs of the leased ones in the background.
-replay_prepare() {
-  local i s wanted=0 simulator
+# Before the build: reads the table and takes each run's key, so the key describes the files the build compiles.
+replay_plan() {
   replay_load_runs "${PARENTODO_REPLAY_TIER:-gate}"
-  [ "${#REPLAY_RUN_NAMES[@]}" -gt 0 ] || return 0
-  replay_cache_prepare
-  for i in "${!REPLAY_RUN_NAMES[@]}"; do
-    rm -rf "$(replay_xcresult "$i")"
+  [ "${#REPLAY_RUN_NAMES[@]}" -eq 0 ] || replay_cache_prepare
+}
+
+# Before the unit pass: leases simulators for the runs that must run and starts the runs of the leased ones in the
+# background.
+replay_start() {
+  local i s wanted=0 simulator
+  for i in ${REPLAY_RUN_NAMES[@]+"${!REPLAY_RUN_NAMES[@]}"}; do
     [ -n "${REPLAY_RUN_HITS[$i]}" ] || wanted=$((wanted + 1))
   done
+  [ "${#REPLAY_RUN_NAMES[@]}" -gt 0 ] || return 0
   if [ "$wanted" -eq 0 ]; then
     log "Replay pass: every replay suite has a recorded pass for these inputs; none runs"
     return 0
@@ -169,7 +172,7 @@ replay_prepare() {
 }
 
 # After the integration pass: runs the own simulator's runs, waits for the others, releases the leases and sets
-# REPLAY_BUNDLES for the coverage gate: the result bundle of each run that ran, the recorded coverage of each hit.
+# REPLAY_BUNDLES for the coverage gate: the result bundle of each run that ran, the copied coverage report of each hit.
 replay_finish() {
   local i label ran=0
   [ "${#REPLAY_RUN_NAMES[@]}" -gt 0 ] || return 0
@@ -182,7 +185,7 @@ replay_finish() {
   REPLAY_BUNDLES=()
   for i in "${!REPLAY_RUN_NAMES[@]}"; do
     if [ -n "${REPLAY_RUN_HITS[$i]}" ]; then
-      REPLAY_BUNDLES+=("$REPLAY_CACHE_DIR/replay-${REPLAY_RUN_NAMES[$i]}.${REPLAY_RUN_DIGESTS[$i]}.coverage.json")
+      REPLAY_BUNDLES+=("${REPLAY_RUN_HITS[$i]}")
     else
       REPLAY_BUNDLES+=("$(replay_xcresult "$i")")
       ran=$((ran + 1))
