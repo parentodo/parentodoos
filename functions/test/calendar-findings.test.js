@@ -48,20 +48,20 @@ test("the pins run against the client today 2026-11-22", () => {
   assert.equal(today, "2026-11-22");
 });
 
-test("G19 CR-075: Feb 1-28 stepper +1 month (wire {day: 28}) writes 03-01..03-28 today; decided 03-01..03-31", () => {
-  assert.deepEqual(written(customTodo("2027-02-01", "2027-02-28"), wireIntent(28)), ["2027-03-01", "2027-03-28"]);
+test("G19 CR-075: Feb 1-28 stepper +1 month (wire {day: 28}) writes the decided 03-01..03-31", () => {
+  assert.deepEqual(written(customTodo("2027-02-01", "2027-02-28"), wireIntent(28)), ["2027-03-01", "2027-03-31"]);
 });
 
-test("G20 CR-075: 2028 Mar 1-31 stepper -1 month (wire {day: -29}) writes 02-01..03-02 today; decided 02-01..02-29", () => {
-  assert.deepEqual(written(customTodo("2028-03-01", "2028-03-31"), wireIntent(-29)), ["2028-02-01", "2028-03-02"]);
+test("G20 CR-075: 2028 Mar 1-31 stepper -1 month (wire {day: -29}) writes the decided 02-01..02-29", () => {
+  assert.deepEqual(written(customTodo("2028-03-01", "2028-03-31"), wireIntent(-29)), ["2028-02-01", "2028-02-29"]);
 });
 
-test("G21 CR-075: 2028 Feb 1-29 stepper +12 months (wire {day: 366}) writes 2029-02-01..03-01 today; decided 2029-02-01..02-28", () => {
-  assert.deepEqual(written(customTodo("2028-02-01", "2028-02-29"), wireIntent(366)), ["2029-02-01", "2029-03-01"]);
+test("G21 CR-075: 2028 Feb 1-29 stepper +12 months (wire {day: 366}) writes the decided 2029-02-01..02-28", () => {
+  assert.deepEqual(written(customTodo("2028-02-01", "2028-02-29"), wireIntent(366)), ["2029-02-01", "2029-02-28"]);
 });
 
-test("G22a CR-075: Feb 1-28 date picker to May 1 (wire {day: 89}) writes 05-01..05-28 today; decided 05-01..05-31", () => {
-  assert.deepEqual(written(customTodo("2027-02-01", "2027-02-28"), wireIntent(89)), ["2027-05-01", "2027-05-28"]);
+test("G22a CR-075: Feb 1-28 date picker to May 1 (wire {day: 89}) writes the decided 05-01..05-31", () => {
+  assert.deepEqual(written(customTodo("2027-02-01", "2027-02-28"), wireIntent(89)), ["2027-05-01", "2027-05-31"]);
 });
 
 test("G40 CR-RANGE: 2100-12-20..25 stepper +1 month (wire {day: 31}) writes 2101-01-20..25 today; decided date_out_of_range", () => {
