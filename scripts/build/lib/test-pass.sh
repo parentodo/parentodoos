@@ -65,7 +65,8 @@ run_test_pass() {
 
   local status_file pid_file
   status_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-status.XXXXXX")
-  pid_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-pid.XXXXXX")
+  pid_file="${BG_JOB_PID_FILE:-}"
+  [ -n "$pid_file" ] || pid_file=$(mktemp "/tmp/parentodo-${label}-xcodebuild-pid.XXXXXX")
   rm -f "$status_file"
 
   (
