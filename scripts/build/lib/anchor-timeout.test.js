@@ -31,6 +31,6 @@ test("TEST_TIMEOUT overrides the anchor pass limit", () => {
 test("test-passes.sh gives the anchor pass its limit from this helper, with no literal limit", () => {
   const source = fs.readFileSync(path.join(lib, "test-passes.sh"), "utf8");
   assert.match(source, /source "\$SCRIPT_DIR\/lib\/anchor-timeout\.sh"/);
-  assert.match(source, /anchor\) pass_timeout=\$\(anchor_pass_timeout_seconds\) ;;/);
+  assert.match(source, /"\$label" = anchor \]; then pass_timeout=\$\(anchor_pass_timeout_seconds\); fi/);
   assert.doesNotMatch(source, /\b2700\b/);
 });
