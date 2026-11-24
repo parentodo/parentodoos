@@ -53,6 +53,14 @@ const CHECKS = [
   { name: "functions npm test runs the unit tests", phases: ["functions"], file: "functions/package.json", line: /"test": "node tools\/unit-tests\.js"/ },
   { name: "formal-scheduler check.sh", phases: [EMULATOR_PHASES], file: LOCAL_BUILD, line: /if ! "\$FORMAL_CHECK_SCRIPT"/, after: /FORMAL_CHECK_SCRIPT="\$REPO_DIR\/\.agents\/skills\/formal-scheduler\/check\.sh"/, executable: ".agents/skills/formal-scheduler/check.sh" },
   { name: "unit pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "unit"/ },
+  {
+    name: "replay pass",
+    phases: ["unit"],
+    file: LOCAL_BUILD,
+    line: /run_test_pass "replay"/,
+    // Required once the unit pass hands the replay suites in scripts/build/replay-suites.txt to a pass of their own.
+    when: (repo) => repo.read("scripts/build/replay-suites.txt") !== null,
+  },
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
   { name: "Siri artifact check", phases: ["app"], file: LOCAL_BUILD, line: /validate-siri-artifact\.js" "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
@@ -140,7 +148,8 @@ test("deleting any one check is reported by name", () => {
       assert.deepEqual(missingChecks(rows.filter((r) => !check.row.test(r)), repo), [check.name], check.name);
       continue;
     }
-    const cut = { ...disk, read: (rel) => disk.read(rel) && disk.read(rel).split("\n").filter((l) => !check.line.test(l)).join("\n") };
+    const forced = (rel) => (check.when && rel === "scripts/build/replay-suites.txt" ? disk.read(rel) || "" : disk.read(rel));
+    const cut = { ...disk, read: (rel) => forced(rel) && forced(rel).split("\n").filter((l) => !check.line.test(l)).join("\n") };
     assert.deepEqual(missingChecks(GATES.full, cut), [check.name], check.name);
     if (check.executable) assert.deepEqual(missingChecks(GATES.full, { ...disk, executable: (rel) => rel !== check.executable && disk.executable(rel) }), [check.name], check.name + " not executable");
   }
@@ -151,13 +160,14 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const without = (phase) => GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, (m) => m.split(/[\s,]/).filter((p) => p !== phase).join(",").replace("--phase,", "--phase ")) : r));
   assert.deepEqual(missingChecks(without("rules"), disk), ["rules suite"]);
   assert.deepEqual(missingChecks(without("functions"), disk), ["functions npm test phase", "functions npm test runs the unit tests"]);
-  assert.deepEqual(missingChecks(without("unit"), disk), ["unit pass", "coverage gate"]);
+  const unitChecks = disk.read("scripts/build/replay-suites.txt") === null ? ["unit pass"] : ["unit pass", "replay pass"];
+  assert.deepEqual(missingChecks(without("unit"), disk), [...unitChecks, "coverage gate"]);
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));
-  assert.deepEqual(missingChecks(noEmulatorPhase, disk), ["formal-scheduler check.sh", "unit pass", "integration pass", "coverage gate"]);
+  assert.deepEqual(missingChecks(noEmulatorPhase, disk), ["formal-scheduler check.sh", ...unitChecks, "integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("integration"), disk), ["integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("app"), disk), ["Siri artifact check", "accessibility audit"]);
   assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r + " --skip-preflight" : r)), disk), CHECKS.filter((c) => c.preflight).map((c) => c.name));
-  assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row).map((c) => c.name));
+  assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && (!c.when || c.when(disk))).map((c) => c.name));
 });
 
 // The --phase list is read by phases.sh, not by this test's parser: run it on the row's list.
