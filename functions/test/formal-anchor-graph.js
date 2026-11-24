@@ -70,8 +70,8 @@ const NO_HANDLER = { Reanchor: "no server handler yet (AR-09, AR-10)" };
 const REFUSALS = { guide_anchor_conflict: "guide_anchor_conflict", window_end_before_today: "past_window" };
 
 // The rules the model decides and the server does not do yet. Each names the edges it may own and the difference
-// fields it may explain; an edge whose differences fall outside its rule's fields is unexplained. The first rule
-// that matches an edge owns it. A code lane that lands a fix deletes its rule's pins (and the rule when no cfg
+// fields it may explain. Each difference of an edge belongs to the first matching rule that explains it (ownerKey);
+// an edge with a difference no matching rule explains is unexplained. A code lane that lands a fix deletes its rule's pins (and the rule when no cfg
 // pins it), so OPEN_RULES is the list of AR rules still not fixed, plus G36, the contract end of a month-duration
 // window that the server does not compute yet (calendar oracle CR-022/CR-043).
 const RULES = [
@@ -114,12 +114,20 @@ const RULES = [
   {
     rule: "G36",
     decision: "the end of a replayed or recomputed window is the rule's duration from the shifted start (SR-023); "
-      + "resolveWindow moves the offset-zero end by the offset, which differs for the month-duration rule R2",
-    matches: (edge) => SHIFT_ACTIONS.has(edge.step.action) || edge.step.action === "RecalcApplyFinalize",
+      + "resolveWindow moves the offset-zero end by the offset, which differs for the month-duration rule R2. "
+      + "It owns a past_window flip only when R2's end decides it (floorEvidence), and the end of a window a member "
+      + "restore recomputes (Q-07, restore-window.js)",
+    matches: (edge) => SHIFT_ACTIONS.has(edge.step.action) || edge.step.action === "RecalcApplyFinalize"
+      || (edge.step.action === "RestoreMember" && restoresWithOffset(edge.src.todos[todoIndex("t2")])),
     fields: /^(t2\.end|outcome:(ok>past_window|past_window>ok))$/,
   },
 ];
 const OPEN_RULES = RULES.map((known) => known.rule).sort();
+
+// The code's end differs from G36's only when the restored R2 Todo has a non-zero relative offset.
+function restoresWithOffset(todo) {
+  return todo.status === "a" && todo.prev === "p" && /^r/.test(todo.intent) && todo.intent !== "r0:0";
+}
 
 const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
 const todoIndex = (id) => TODO_IDS.indexOf(id);
@@ -443,7 +451,8 @@ function quietly(modules) {
   return modules;
 }
 
-async function runEdge(ctx, edge) {
+// shiftNow, when given, is the now of commitChainShift alone; the seed documents keep the model's today.
+async function runEdge(ctx, edge, shiftNow) {
   const { step } = edge;
   const src = edge.src;
   if (step.action === "Reanchor") {
@@ -460,7 +469,7 @@ async function runEdge(ctx, edge) {
     const intent = { kind: "relativeOffset", offset: { month: step.months, day: step.days } };
     try {
       const result = await modules["chain-shift"].commitChainShift(DATABASE, UID, step.target, intent, revisions,
-        "replay-" + edge.number, SHIFT_MODE[step.mode], now);
+        "replay-" + edge.number, SHIFT_MODE[step.mode], shiftNow || now);
       outcome = result.ok ? "ok" : (REFUSALS[result.reason] || result.reason);
     } catch (error) {
       outcome = REFUSALS[error.message] || error.message;
@@ -504,12 +513,56 @@ function expectedState(dst) {
   return { todoTexts: dst.todoTexts, memberText: dst.memberText, anchorsText: dst.anchorsText, opsText: dst.opsText };
 }
 
-// The differences of one edge: the outcome alone when it differs (model>actual), else the differing fields of the
-// post-state.
+// The differences of one edge: the outcome when it differs (model>actual), with floorEvidence on a shift, else the
+// differing fields of the post-state.
 async function edgeDifferences(ctx, edge) {
   const actual = await runEdge(ctx, edge);
-  if (actual.outcome !== edge.outcome) return ["outcome:" + edge.outcome + ">" + actual.outcome];
-  return stateDifferences(actual.state, expectedState(edge.dst));
+  if (actual.outcome === edge.outcome) return stateDifferences(actual.state, expectedState(edge.dst));
+  const flip = "outcome:" + edge.outcome + ">" + actual.outcome;
+  return SHIFT_ACTIONS.has(edge.step.action) ? [flip, ...await floorEvidence(ctx, edge, actual)] : [flip];
+}
+
+// A now before every graph day, so the past-window floor (window_end_before_today) cannot refuse.
+const FLOORLESS_NOW = new Date("2000-01-01T12:00:00.000Z");
+
+// Why a past_window flip is not G36's: empty when R2's end decides it, else fields the G36 regex rejects.
+//   ok>past_window (the code refused): rerun without the floor; the code must then differ from the model in t2.end
+//     alone, and its t2 end must be before today.
+//   past_window>ok (the code applied): the code moved t2, and no Todo it moved ends before today.
+async function floorEvidence(ctx, edge, actual) {
+  const today = edge.src.context.today;
+  const todosOf = (state) => state.todoTexts.map(parseTodo);
+  if (edge.outcome === "ok" && actual.outcome === "past_window") {
+    const floorless = await runEdge(ctx, edge, FLOORLESS_NOW);
+    if (floorless.outcome !== "ok") return ["floor:outcome>" + floorless.outcome];
+    const differs = stateDifferences(floorless.state, expectedState(edge.dst));
+    if (differs.join(",") !== "t2.end") return differs.length ? differs.map((field) => "floor:" + field) : ["floor:matches"];
+    return todosOf(floorless.state)[todoIndex("t2")].end < today ? [] : ["floor:t2.end>=today"];
+  }
+  if (edge.outcome === "past_window" && actual.outcome === "ok") {
+    const before = edge.src.todos;
+    const moved = todosOf(actual.state).map((todo, index) => ({ id: TODO_IDS[index], todo }))
+      .filter(({ todo, id }) => todo.status !== "x"
+        && (todo.start !== before[todoIndex(id)].start || todo.end !== before[todoIndex(id)].end));
+    const evidence = moved.filter(({ todo }) => todo.end < today).map(({ id }) => "floor:" + id + ".end<today");
+    if (!moved.some(({ id }) => id === "t2")) evidence.push("floor:t2.unmoved");
+    return evidence;
+  }
+  return [];
+}
+
+// The pin key of an edge's differences: each field goes to the first matching rule whose fields explain it, so a
+// member restore can differ under AR-08 (ops) and G36 (t2.end) at once ("AR-08+G36 ops,t2.end"). Null when a field
+// has no owner.
+function ownerKey(edge, differs) {
+  const matching = RULES.filter((known) => known.matches(edge));
+  const owners = [];
+  for (const field of differs) {
+    const rule = matching.find((known) => known.fields.test(field));
+    if (!rule) return null;
+    if (!owners.includes(rule.rule)) owners.push(rule.rule);
+  }
+  return owners.join("+") + " " + differs.join(",");
 }
 
 async function replayShard(cfg, shard, shards) {
@@ -537,9 +590,8 @@ async function replayShard(cfg, shard, shards) {
       else result.matched += 1;
       continue;
     }
-    const rule = RULES.find((known) => known.matches(edge));
-    if (rule && differs.every((field) => rule.fields.test(field))) {
-      const key = rule.rule + " " + differs.join(",");
+    const key = ownerKey(edge, differs);
+    if (key) {
       (result.known[key] ||= []).push(number);
     } else {
       result.unexplainedCount += 1;

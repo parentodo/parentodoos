@@ -6,12 +6,11 @@
 // the edge-to-code mapping and the rules. check-anchor-graph-current.sh (.agents/skills/formal-anchor-replay) proves
 // the fixtures are current.
 //
-// Every run or no-handler edge must give the model's outcome and post-state, unless a rule of formal-anchor-graph.js
-// owns it:
-// then its differences must be fields that rule explains, and the edges of each rule and difference signature must
-// be exactly the pinned set below (count and sha256 of the edge numbers). So a fix, a new kind of difference, or one
-// more or one fewer differing edge fails. A lane that lands a fix deletes its pins here and, when no cfg pins it any
-// more, its rule there.
+// Every run or no-handler edge must give the model's outcome and post-state, unless rules of formal-anchor-graph.js
+// own it: then each difference must be a field that a matching rule explains (one edge may carry two rules, as in
+// "G36+AR-08 t2.end,ops"), and the edges of each rule and difference signature must be exactly the pinned set below
+// (count and sha256 of the edge numbers). So a fix, a new kind of difference, or one more or one fewer differing edge
+// fails. A lane that lands a fix deletes its pins here and, when no cfg pins it any more, its rule there.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -27,23 +26,27 @@ const KNOWN_DIFFERENCES = {
     "G36 t2.end": { edges: 33690, sha256: "f1053da119b91b0b6b1e75b67f71cd5363348362c7efef1fe22376cec1ae3d0e" },
   },
   shapes: {
-    "AR-07 ops": { edges: 482, sha256: "770b81029422b78e374a25d67b66ed35f7e966c697bf40357bccfe6c09e5afb4" },
-    "AR-09 t1.start,t1.end": { edges: 26, sha256: "34ccf44572849872e935e0ede494dc385c72383b664bc66d6b3b4ffd10138ef3" },
-    "AR-09 t2.start,t2.end": { edges: 125, sha256: "4216b94174b47170a0fa487d489ecd37bb0f2990056820571c5ce07549e6f012" },
-    "G36 outcome:ok>past_window": { edges: 117, sha256: "26c95dc1fbf5983dac73140c36b7fb64f0f1a6a4d76824bae71c9535ed2aaf3e" },
-    "G36 t2.end": { edges: 2509, sha256: "339370f52cebfe1f12ce6adcbc5660b7e5092d8ecb6f4d146c8c1fb8e1733a3f" },
+    "AR-07 ops": { edges: 565, sha256: "0785cd4ef4c310c73763a0d5654ea7c9ce993288b640105ca425289df1131cc7" },
+    "AR-08 anchors": { edges: 2848, sha256: "79a4b557068f4889ef545c0154a6a79e61f0764d1c16e28b7053f9d8a5a5c49b" },
+    "AR-08 ops": { edges: 2688, sha256: "c71e2d0d138c7f7aa5abb5af7d0764c5a82a5ad0544d76bd49e28beeaee7b770" },
+    "AR-09 t1.start,t1.end": { edges: 74, sha256: "cd74c4e52642a94d7f6e5418740435b66c25d21c8cfbdb630f5db481450b8553" },
+    "AR-09 t2.start,t2.end": { edges: 208, sha256: "a82c7e9c9f2315691fda5b3e36e397d117137ca2bc701f7d161a564fd43703e8" },
+    "G36 outcome:ok>past_window": { edges: 120, sha256: "8d7876921693a5ce42dbec8f4c0b14ff1f9695e9de7df4df93f2e6756b5bff31" },
+    "G36 t2.end": { edges: 2714, sha256: "aabe3fa9ea954dc943b64967f3d0dcbb080227a3ef043ca8f6d2d38c0bfe4cf5" },
+    "G36+AR-08 t2.end,ops": { edges: 96, sha256: "64ca13c75e7bf94848aef3f9738dddca2bacebc1d0209366eb9de06d36dc5717" },
   },
   recalc: {
-    "AR-07 ops": { edges: 37902, sha256: "2c56e31a7e8cee631379f7aeb9ddf5174a7bd104badfd573a18d925f59de8934" },
-    "AR-08 anchors": { edges: 89276, sha256: "7902b7bc08cbf5cdc9d51245d2f9857bd68ccea68a3355386147cbe16ae21369" },
-    "AR-08 ops": { edges: 48111, sha256: "5e3f31c380c78b1017fd1c61fbd629cfc5055fd191d10cd42104ca3d562cc2a1" },
-    "AR-09 t1.start,t1.end": { edges: 9281, sha256: "d103b5bf8a691eda680362ea635f5841547ac551ffdeef00861f816cae0baeab" },
-    "AR-09 t2.end": { edges: 1456, sha256: "4a88b9c573dd0d72c7d1f30789defc7dba74c59c26487873f8c31440d007b1ac" },
-    "AR-09 t2.start,t2.end": { edges: 8172, sha256: "7117961b41a89e87e66c58b93172c28db269b416ffdccf288c4dc0bb9632370d" },
-    "AR-10 t2.end": { edges: 109, sha256: "84287d84152dbfa0ee882fe8c7cb168a887b1e574fab80a61bb8710b2a674669" },
-    "AR-10 t2.start": { edges: 78, sha256: "f5902247f2b0419889f9156e64b63fb09f38b1fb47c97ab56812ec2fe8a737e8" },
-    "AR-10 t2.start,t2.end": { edges: 7971, sha256: "6b25f530ad29c07f759a5090d6752abb65a3881ad2854c52721b0bd4c0d6d91d" },
-    "G36 t2.end": { edges: 5108, sha256: "7ef94953d15f52d85a3639562598d16298d77e9266f544fd3e0d1477b7b07976" },
+    "AR-07 ops": { edges: 38127, sha256: "df03534dde7556bc38ef75df79f039f48ad7567829a8f1df8316a494382ba3b6" },
+    "AR-08 anchors": { edges: 89344, sha256: "76c90eec70b7b1a4a6d02bc721048f6be9ad35f56f90a47d99736ba05b140e16" },
+    "AR-08 ops": { edges: 47481, sha256: "bab297daf11d30666754447b57904ecb84f7b69ab2848a53654c72c3e137393d" },
+    "AR-09 t1.start,t1.end": { edges: 6917, sha256: "961d1daee46eafb131ba752e28b0c6aeb1c2009f2c7a8b6ac6b51049337ff1ed" },
+    "AR-09 t2.end": { edges: 814, sha256: "db309fbe15a3a212dca64ff3ae1d9dc46fc903f88a883d711bc9d3b048d3216a" },
+    "AR-09 t2.start,t2.end": { edges: 5885, sha256: "3e8a4f02ef2d04fa5068be9d17900c5665c5b159d74688875ccfc34a98f48bd4" },
+    "AR-10 t2.end": { edges: 109, sha256: "f5a744d4e2ad02964f6504a15eda43537f103b2c8b97a374ede92c7b512bd55d" },
+    "AR-10 t2.start": { edges: 78, sha256: "34ef283fd5de6fe360d55b5b9fce17671835a397f90fef8c60c130a887f00f4c" },
+    "AR-10 t2.start,t2.end": { edges: 7957, sha256: "a01e9d27515376b48c45bb351a4c26754e44396a2a4276ed9a0b4ff9f8c64052" },
+    "G36 t2.end": { edges: 7800, sha256: "48e7050f7231b2546768b1a955a6a5025ee1b47e817e8e28ea20c81afea497ab" },
+    "G36+AR-08 t2.end,ops": { edges: 700, sha256: "df4d533576713dcf1be06fa25094481ffa57fec22d8b4f2a59d64b02e929c500" },
   },
 };
 
@@ -75,6 +78,6 @@ for (const cfg of ["shift", "shapes", "recalc"]) {
 }
 
 test("the pinned differences name exactly the rules still open", () => {
-  const pinned = new Set(Object.values(KNOWN_DIFFERENCES).flatMap((pins) => Object.keys(pins).map((key) => key.split(" ")[0])));
+  const pinned = new Set(Object.values(KNOWN_DIFFERENCES).flatMap((pins) => Object.keys(pins).flatMap((key) => key.split(" ")[0].split("+"))));
   assert.deepEqual([...pinned].sort(), OPEN_RULES, "a rule no cfg pins is fixed: delete it from formal-anchor-graph.js");
 });
