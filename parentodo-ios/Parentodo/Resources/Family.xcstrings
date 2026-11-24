@@ -128,13 +128,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "追加できませんでした。"
+            "value": "ガイドを追加できませんでした。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가하지 못했습니다."
+            "value": "가이드를 추가하지 못했습니다."
           }
         }
       }
