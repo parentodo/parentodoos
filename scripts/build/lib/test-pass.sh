@@ -1,6 +1,8 @@
 # Sourced by test-passes.sh. build_for_testing builds the Parentodo test plan once; run_test_pass runs one pass against
 # those products with test-without-building, on its own simulator, result bundle and log (pass_log <label>).
 
+source "$SCRIPT_DIR/lib/ui-test-lock.sh"
+
 # Sets BUILD_XCTESTRUN. Same scheme, test plan, coverage, DerivedData and destination as the old per-pass builds; the
 # emulator port offset is a build setting, so it is baked into the products here.
 build_for_testing() {
