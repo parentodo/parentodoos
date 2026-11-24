@@ -167,7 +167,7 @@ if [ "$1" = -version ]; then
   exit 0
 fi
 printf '%s\\n' "$*" >> "$XCODEBUILD_LOG"
-printf '%s\\n' "\${TEST_RUNNER_PARENTODO_FULL_GRAPH_REPLAY:-unset}" >> "$XCODEBUILD_LOG.graph"
+printf '%s\\n' "\${TEST_RUNNER_PARENTODO_ANCHOR_REPLAY:-unset}" >> "$XCODEBUILD_LOG.graph"
 mode="$1"
 derived_data=""
 result_bundle=""
@@ -814,15 +814,23 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
 });
 
-test("--gate makes the unit pass replay every graph shard; without it the test sees no flag", async (t) => {
-  const graphFlags = async (args) => {
+test("--gate adds an anchor pass after the unit pass; without it there is no anchor pass", async (t) => {
+  const run = async (args) => {
     const fixture = makeFixture(t);
     const result = await runLocalBuild(fixture, { args: ["--skip-preflight", ...args, "--phase", "unit"] });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    return fs.readFileSync(fixture.xcodebuildLog + ".graph", "utf8").trim().split("\n");
+    const flags = fs.readFileSync(fixture.xcodebuildLog + ".graph", "utf8").trim().split("\n");
+    return { result, fixture, flags, calls: xcodebuildCalls(fixture).filter((call) => call.startsWith("test ")) };
   };
-  assert.deepEqual([...new Set(await graphFlags(["--gate"]))], ["1"]);
-  assert.deepEqual([...new Set(await graphFlags([]))], ["unset"]);
+  const gate = await run(["--gate"]);
+  assert.deepEqual(xcresultPasses(gate.fixture), ["unit", "anchor"]);
+  assert.deepEqual(gate.flags, ["unset", "rest"], "only the anchor pass may see the rest-of-shards flag");
+  assert.match(gate.calls[1], /-only-testing:ParentodoTests\/FormalAnchorGraphReplayTests/);
+  assert.match(gate.calls[1], /-enableCodeCoverage NO/);
+  assert.match(gate.result.stdout, /anchor tests passed/);
+  const plain = await run([]);
+  assert.deepEqual(xcresultPasses(plain.fixture), ["unit"]);
+  assert.deepEqual(plain.flags, ["unset"]);
 });
 
 test("--phase rules,functions touches no simulator and no xcodebuild", async (t) => {
