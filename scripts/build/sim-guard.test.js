@@ -131,14 +131,30 @@ test("usage errors exit 2", (t) => {
   assert.equal(run(fixture, ["capture", UDID_A]).status, 2);
 });
 
-test("boot refuses exit 4 when two simulators are already booted", (t) => {
+test("boot allows a third simulator: the cap is three per Mac", (t) => {
   const fixture = makeFixture(t);
   boot(fixture, UDID_A);
   boot(fixture, UDID_B);
   const result = run(fixture, ["boot", UDID_C]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_C}`));
+});
+
+test("boot refuses exit 4 when the cap of booted simulators is reached", (t) => {
+  const fixture = makeFixture(t);
+  boot(fixture, UDID_A);
+  boot(fixture, UDID_B);
+  const result = run(fixture, ["boot", UDID_C], { PARENTODO_MAX_BOOTED_SIMULATORS: "2" });
   assert.equal(result.status, 4);
   assert.match(result.stderr, /already booted/);
   assert.doesNotMatch(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_C}`));
+});
+
+test("status prints the cap for preflight-doctor", (t) => {
+  const fixture = makeFixture(t);
+  const result = run(fixture, ["status"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^max_booted=3$/m);
 });
 
 test("boot stamps the device and exits 0", (t) => {
