@@ -4,8 +4,10 @@ import Testing
 @testable import Parentodo
 
 /// Replays every client edge of the three M-ANCHOR graphs (Fixtures/FormalAnchorGraph/{shift,shapes,recalc}) through
-/// the real Swift code (FormalAnchorGraphDriver). Server actions (Recalc*, Reanchor, member writes other than
-/// EditBirth, SubscribeStale) are counted here and replayed by functions/test/formal-anchor-graph-replay.test.js.
+/// the real Swift code (FormalAnchorGraphDriver), SubscribeStale (a stale device's Guide create) included. Server
+/// actions (Recalc*, member writes other than EditBirth) are counted here and replayed by
+/// functions/test/formal-anchor-graph-replay.test.js. Reanchor is counted here too; it has no handler on either side
+/// yet (AR-09, AR-10), and Node counts it apart.
 /// Edges whose Swift input is the same (the source state without the server's ops, and the step) run once and are
 /// compared with each edge's own expectation.
 ///
@@ -35,7 +37,7 @@ struct FormalAnchorGraphReplayTests {
             decision: "SR-023: an R2 (month-duration) window ends where the contract's resolveWindow says; the code's "
                 + "end differs, and so can the past-window refusal that reads it (Node pins the same rule)",
             matches: { step, state in step.action.hasPrefix("Shift") && state.todos[1] != nil },
-            signatures: ["t2.window", "outcome:ok>past_window", "outcome:past_window>ok"]
+            signatures: ["t2.end", "outcome:ok>past_window", "outcome:past_window>ok"]
         ),
         Rule(
             id: "LC-ROW",
@@ -48,7 +50,7 @@ struct FormalAnchorGraphReplayTests {
             id: "LC-PROV",
             decision: "a manual restore of a Todo the member cascade archived clears that cascade mark; "
                 + "clientLifecycleFields (and functions todo-lifecycle.js) keep member_archive_provenance, so a later "
-                + "member restore can revive a Todo the user archived by hand",
+                + "member restore can revive a Todo the user archived by hand (issue #103)",
             matches: { step, state in step.action == "RestoreTodo" && state.todos[step.target]?.byCascade == true },
             signatures: ["t1.byCascade", "t2.byCascade", "t3.byCascade"]
         )
@@ -85,6 +87,7 @@ struct FormalAnchorGraphReplayTests {
             "drive Revert": 57_034,
             "drive ShiftChain": 345_676,
             "drive ShiftSolo": 345_676,
+            "drive SubscribeStale": 9602,
             "sameInput ArchiveTodo": 163_047,
             "sameInput Complete": 132_336,
             "sameInput EditBirth": 56_316,
@@ -92,6 +95,7 @@ struct FormalAnchorGraphReplayTests {
             "sameInput Revert": 30_711,
             "sameInput ShiftChain": 264_672,
             "sameInput ShiftSolo": 264_672,
+            "sameInput SubscribeStale": 11_854,
             "server ArchiveMember": 148_890,
             "server BackfillCivil": 46_368,
             "server EditBirthInterrupted": 203_436,
@@ -100,7 +104,6 @@ struct FormalAnchorGraphReplayTests {
             "server RecalcGenerate": 57_083,
             "server RecalcSeal": 76_256,
             "server RestoreMember": 55_506,
-            "server SubscribeStale": 21_456,
             "server WriteAnchorsRow": 210_351,
             "server WriteTimestampOnly": 172_424,
         ],
@@ -122,11 +125,12 @@ struct FormalAnchorGraphReplayTests {
     ]
 
     nonisolated static let shardCounts = ["shift": 128, "shapes": 16, "recalc": 128]
-    /// Owner tier rule (as for the reminder graph replay): the unit pass replays every 16th shard of each graph, the
-    /// full merge gate (scripts/local-build.sh --gate, which sets TEST_RUNNER_PARENTODO_FULL_GRAPH_REPLAY=1) all of them.
-    nonisolated static let fullReplay = ProcessInfo.processInfo.environment["PARENTODO_FULL_GRAPH_REPLAY"] == "1"
+    /// Owner tier rule (as for the reminder graph replay): the unit pass replays every 16th shard of each graph. The
+    /// full merge gate (scripts/local-build.sh --gate) adds an anchor pass of its own that sets
+    /// TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest and replays the other shards, so the gate runs each shard once.
+    nonisolated static let restOfShards = ProcessInfo.processInfo.environment["PARENTODO_ANCHOR_REPLAY"] == "rest"
     nonisolated static let shards: [String] = ["shift", "shapes", "recalc"].flatMap { cfg in
-        (0..<shardCounts[cfg]!).filter { fullReplay || $0 % 16 == 0 }.map { String(format: "%@-%03d", cfg, $0) }
+        (0..<shardCounts[cfg]!).filter { ($0 % 16 == 0) != restOfShards }.map { String(format: "%@-%03d", cfg, $0) }
     }
 
     static let shift = Result { try Loaded("shift") }
@@ -266,35 +270,35 @@ struct FormalAnchorGraphReplayTests {
         return pins
     }
 
-    /// The fields a step owns. A refusal of the same reason compares the Todos too (they must not move).
+    /// Every step compares status, due, window and intent of every Todo, and an EditBirth the member fields too. A
+    /// refusal of the same reason compares the Todos as well (they must not move). prev and byCascade are compared
+    /// where the driver writes them (archive, restore, create); a store step keeps the model's (the store does not
+    /// hold them).
     static func differences(
         _ step: AnchorStep, _ result: FormalAnchorGraphDriver.Result, model: String, expected: AnchorState
     ) -> [String] {
         if result.outcome != model { return ["outcome:\(model)>\(result.outcome)"] }
+        var member: [String] = []
         if step.action == "EditBirth" {
             let want = "\(expected.civil ?? "-"),\(expected.ts),\(expected.row)"
-            guard let got = result.member, got != want else { return [] }
+            let got = result.member ?? "-,-,-"
             let gotParts = got.split(separator: ",", omittingEmptySubsequences: false)
             let wantParts = want.split(separator: ",", omittingEmptySubsequences: false)
-            return zip(["member.civil", "member.ts", "member.row"], zip(gotParts, wantParts))
+            member = zip(["member.civil", "member.ts", "member.row"], zip(gotParts, wantParts))
                 .compactMap { $0.1.0 == $0.1.1 ? nil : $0.0 }
         }
-        return zip(result.todos, expected.todos).enumerated().flatMap { index, pair -> [String] in
+        let ownsHistory = ["ArchiveTodo", "RestoreTodo", "SubscribeStale"].contains(step.action)
+        return member + zip(result.todos, expected.todos).enumerated().flatMap { index, pair -> [String] in
             let id = "t\(index + 1)"
             guard let got = pair.0, let want = pair.1 else { return pair.0 == pair.1 ? [] : ["\(id).presence"] }
             var fields: [String] = []
             if got.status != want.status { fields.append("\(id).status") }
             if got.due != want.due { fields.append("\(id).due") }
-            switch step.action {
-            case "ShiftSolo", "ShiftChain":
-                if got.start != want.start || got.end != want.end { fields.append("\(id).window") }
-                if got.intent != want.intent { fields.append("\(id).intent") }
-            case "ArchiveTodo", "RestoreTodo":
-                if got.prev != want.prev { fields.append("\(id).prev") }
-                if got.byCascade != want.byCascade { fields.append("\(id).byCascade") }
-            default:
-                break
-            }
+            if got.start != want.start { fields.append("\(id).start") }
+            if got.end != want.end { fields.append("\(id).end") }
+            if got.intent != want.intent { fields.append("\(id).intent") }
+            if ownsHistory && got.prev != want.prev { fields.append("\(id).prev") }
+            if ownsHistory && got.byCascade != want.byCascade { fields.append("\(id).byCascade") }
             return fields
         }
     }
@@ -303,7 +307,9 @@ struct FormalAnchorGraphReplayTests {
 /// Which edges run in Swift. Driven edges with the same Swift input (source state without its ops, and the step)
 /// form one group: the first runs, all are compared.
 struct FormalAnchorGraphPlan {
-    static let driven: Set<String> = ["ShiftSolo", "ShiftChain", "Complete", "Revert", "ArchiveTodo", "RestoreTodo", "EditBirth"]
+    static let driven: Set<String> = [
+        "ShiftSolo", "ShiftChain", "Complete", "Revert", "ArchiveTodo", "RestoreTodo", "EditBirth", "SubscribeStale"
+    ]
 
     private struct Key: Hashable {
         let state: Substring
