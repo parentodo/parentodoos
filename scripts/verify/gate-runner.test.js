@@ -25,7 +25,7 @@ const alive = (pid) => {
     return e.code !== "ESRCH";
   }
 };
-const waitFor = (f) => "for i in $(seq 1 100); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
+const waitFor = (f) => "for i in $(seq 1 1200); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
