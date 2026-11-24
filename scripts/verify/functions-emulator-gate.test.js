@@ -7,6 +7,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const { GATES } = require("./diff-risk");
@@ -102,8 +103,7 @@ function leaseHarness() {
     const child = spawn("bash", ["-c", command], {
       cwd: REPO,
       detached: true,
-      env: {
-        ...process.env,
+      env: sealedEnv({
         PATH: bin + ":" + process.env.PATH,
         RUN_TAG: tag,
         LEASE_TEST_LOG: log,
@@ -111,7 +111,7 @@ function leaseHarness() {
         PARENTODO_EMULATOR_LEASE_DIR: root,
         PARENTODO_EMULATOR_LEASE_POLL_SECONDS: "1",
         ...env,
-      },
+      }),
     });
     groups.push(child.pid);
     let stderr = "";
