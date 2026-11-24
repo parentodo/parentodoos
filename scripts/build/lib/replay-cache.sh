@@ -15,10 +15,12 @@ REPLAY_HARNESS_FILES="scripts/build/lib/replay-pass.sh scripts/build/lib/replay-
 scripts/build/lib/test-pass.sh scripts/build/lib/input-digest.sh scripts/build/replay-inputs.js"
 # Swift links every file of ParentodoTests into the test binary, and the binary holds the whole app and the resources
 # of both: every run's key covers these, whatever its row lists, so no row can leave out a file the binary is built
-# from. Package.resolved counts when the checkout has one; the rest of the Xcode project is generated from project.yml.
+# from. Package.resolved and the Firebase plists, which a build phase copies into the app bundle, count when the
+# checkout has them; the rest of the Xcode project is generated from project.yml.
 # replay-inputs.js holds the same list (MODULE_INPUTS) and requires each row to list it.
 REPLAY_MODULE_INPUTS="parentodo-ios/Parentodo parentodo-ios/ParentodoTests parentodo-ios/project.yml parentodo-ios/Parentodo.xctestplan"
-REPLAY_MODULE_INPUTS_WHEN_PRESENT="parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+REPLAY_MODULE_INPUTS_WHEN_PRESENT="parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+parentodo-ios/GoogleService-Info-dev.plist parentodo-ios/GoogleService-Info-prod.plist"
 # Recorded passes kept per run; lanes on different commits alternate between a few digests.
 REPLAY_CACHE_KEEP=8
 REPLAY_CACHE_DIR=""
@@ -64,7 +66,7 @@ replay_run_files() {
     cd "$REPO_DIR" || exit 1
     for spec in $REPLAY_MODULE_INPUTS_WHEN_PRESENT $REPLAY_MODULE_INPUTS ${specs[@]+"${specs[@]}"} $REPLAY_HARNESS_FILES; do
       listed="$(git -c core.quotePath=false ls-files -co --exclude-standard -- "$spec")" || exit 1
-      if [ -z "$listed" ] && [ "$spec" != "$REPLAY_MODULE_INPUTS_WHEN_PRESENT" ]; then
+      if [ -z "$listed" ] && ! printf '%s\n' $REPLAY_MODULE_INPUTS_WHEN_PRESENT | grep -qxF -- "$spec"; then
         echo "$LOG_PREFIX replay cache: $spec matches no file" >&2
         exit 1
       fi
