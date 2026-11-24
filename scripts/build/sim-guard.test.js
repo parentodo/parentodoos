@@ -9,6 +9,7 @@ const GUARD = path.join(__dirname, "sim-guard.sh");
 const UDID_A = "AAAAAAAA-1111-2222-3333-444444444444";
 const UDID_B = "BBBBBBBB-1111-2222-3333-444444444444";
 const UDID_C = "CCCCCCCC-1111-2222-3333-444444444444";
+const UDID_D = "DDDDDDDD-1111-2222-3333-444444444444";
 
 const SIMCTL_SHIM = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -131,14 +132,26 @@ test("usage errors exit 2", (t) => {
   assert.equal(run(fixture, ["capture", UDID_A]).status, 2);
 });
 
-test("boot refuses exit 4 when two simulators are already booted", (t) => {
+test("boot refuses exit 4 when three simulators are already booted", (t) => {
   const fixture = makeFixture(t);
+  fixture.setDevices([UDID_A, UDID_B, UDID_C, UDID_D].map((u) => `    iPhone 17 Pro (${u}) (Shutdown) `));
+  boot(fixture, UDID_A);
+  boot(fixture, UDID_B);
+  boot(fixture, UDID_C);
+  const result = run(fixture, ["boot", UDID_D]);
+  assert.equal(result.status, 4);
+  assert.match(result.stderr, /already booted/);
+  assert.doesNotMatch(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_D}`));
+});
+
+test("boot allows a third simulator when two are booted", (t) => {
+  const fixture = makeFixture(t);
+  fixture.setDevices([UDID_A, UDID_B, UDID_C, UDID_D].map((u) => `    iPhone 17 Pro (${u}) (Shutdown) `));
   boot(fixture, UDID_A);
   boot(fixture, UDID_B);
   const result = run(fixture, ["boot", UDID_C]);
-  assert.equal(result.status, 4);
-  assert.match(result.stderr, /already booted/);
-  assert.doesNotMatch(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_C}`));
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(fixture.log, "utf8"), new RegExp(`simctl boot ${UDID_C}`));
 });
 
 test("boot stamps the device and exits 0", (t) => {
