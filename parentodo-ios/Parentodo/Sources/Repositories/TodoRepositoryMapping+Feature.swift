@@ -160,8 +160,11 @@ extension TodoRepository {
     ) -> Todo? {
         guard hasTodoProjectionFields(data) else { return nil }
         // generation_operation_id names the last upgrade that wrote the Todo, so an older stamp is normal (#104).
-        // Only a Todo an unflipped finalize already wrote carries a version newer than the active generation.
-        if let version = data["guide_version"] as? Int, version > generation.version {
+        // Only a Todo an unflipped finalize already wrote carries another stamp and a newer version.
+        if let stamp = data["generation_operation_id"] as? String,
+           stamp != generation.operationId,
+           let version = data["guide_version"] as? Int,
+           version > generation.version {
             return nil
         }
         return todoFromData(id: id, data: data)
