@@ -1574,8 +1574,9 @@ function stubSlowReplayStop(t, fixture) {
   return { argvLog, replayPid, environment, recordPid };
 }
 
-// A TERM that lands while the EXIT trap runs can run the trap a second time; build-slot.sh refuses a release of a slot
-// that is no longer this shell's, so only the order and the state at each release count here.
+// Under a group TERM a forked child of local-build.sh sometimes runs the inherited EXIT trap too (seen in about 1 run of
+// 18), so a second release can appear. build-slot.sh refuses that one, because the child is not the shell that holds
+// the lease. Only the order and the replay xcodebuild's state at each release count here.
 function assertReleasedAfterExit(argvLog) {
   const calls = slotCalls(argvLog);
   const releases = calls.filter((call) => call.startsWith("release"));
