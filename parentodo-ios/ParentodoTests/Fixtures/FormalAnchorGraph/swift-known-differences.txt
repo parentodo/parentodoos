@@ -1,0 +1,273 @@
+# Swift anchor graph replay: differing edges per shard (see FormalAnchorGraphReplayTests). One "<shard>\t<entries>" line per shard.
+shift-000	G36 ShiftChain outcome:ok>past_window=1:4e58abd48761; G36 ShiftChain t2.window=143:b22cb867f6c1; G36 ShiftSolo outcome:ok>past_window=1:8acd25a355a2; G36 ShiftSolo t2.window=295:c669b4ca784a
+shift-001	G36 ShiftChain t2.window=142:f47a836d2ebb; G36 ShiftSolo t2.window=218:295a833a555f
+shift-002	G36 ShiftChain outcome:ok>past_window=1:ebe462ea3faf; G36 ShiftChain t2.window=226:b9fa203d24d2; G36 ShiftSolo outcome:ok>past_window=4:a968c3fcc1b8; G36 ShiftSolo t2.window=263:fc5eabdd3e5a
+shift-003	G36 ShiftChain outcome:ok>past_window=1:733b4340ed06; G36 ShiftChain t2.window=186:56e6df8d033c; G36 ShiftSolo outcome:ok>past_window=1:4ff1b2f43ce1; G36 ShiftSolo t2.window=242:5727bbaf8d0b
+shift-004	G36 ShiftChain outcome:ok>past_window=5:aa5cb509db67; G36 ShiftChain t2.window=177:7ddf9e1d8441; G36 ShiftSolo outcome:ok>past_window=5:e32ddf6433fb; G36 ShiftSolo t2.window=236:f68d57fef5ce
+shift-005	G36 ShiftChain outcome:ok>past_window=1:28f4c1cad027; G36 ShiftChain t2.window=286:30d101d98640; G36 ShiftSolo outcome:ok>past_window=1:c37129261623; G36 ShiftSolo t2.window=336:9f74f74f9da4
+shift-006	G36 ShiftChain outcome:ok>past_window=2:8742e7ec3276; G36 ShiftChain t2.window=165:d15136107008; G36 ShiftSolo outcome:ok>past_window=2:041dd582f7f4; G36 ShiftSolo t2.window=262:e5ab74bab85f
+shift-007	G36 ShiftChain t2.window=147:5d44c23c2cc7; G36 ShiftSolo t2.window=248:f489257dbac9
+shift-008	G36 ShiftChain outcome:ok>past_window=2:b458e14db457; G36 ShiftChain t2.window=198:faaf2770cd0d; G36 ShiftSolo outcome:ok>past_window=2:2cb472da97cd; G36 ShiftSolo t2.window=274:2b61c7b384fd
+shift-009	G36 ShiftChain outcome:ok>past_window=1:fca747949778; G36 ShiftChain t2.window=117:869151218236; G36 ShiftSolo outcome:ok>past_window=1:65bca7769d5b; G36 ShiftSolo t2.window=272:fe23b656b374
+shift-010	G36 ShiftChain t2.window=130:ff7e1c1b0e1f; G36 ShiftSolo t2.window=209:53626f98a689
+shift-011	G36 ShiftChain outcome:ok>past_window=1:62d7c41bf159; G36 ShiftChain t2.window=169:7b997e6a0aaa; G36 ShiftSolo outcome:ok>past_window=4:a3a1606fdc29; G36 ShiftSolo t2.window=241:ad691214f36c
+shift-012	G36 ShiftChain t2.window=211:4724a86e735d; G36 ShiftSolo t2.window=245:f789b9537f39
+shift-013	G36 ShiftChain outcome:ok>past_window=3:772853f160f9; G36 ShiftChain t2.window=219:580c8dce0380; G36 ShiftSolo outcome:ok>past_window=3:bb456eff482a; G36 ShiftSolo t2.window=291:22d4ec90249d
+shift-014	G36 ShiftChain outcome:ok>past_window=4:6bc7dd231f31; G36 ShiftChain t2.window=218:d7531876bb4f; G36 ShiftSolo outcome:ok>past_window=4:a393f5e5d5df; G36 ShiftSolo t2.window=274:bf85315b3c5a
+shift-015	G36 ShiftChain outcome:ok>past_window=1:e93c7fa68cee; G36 ShiftChain t2.window=210:f4acf900221b; G36 ShiftSolo outcome:ok>past_window=1:3c6ddd4f090e; G36 ShiftSolo t2.window=282:bcd91f7ecda2
+shift-016	G36 ShiftChain outcome:ok>past_window=1:d66b4a6568fd; G36 ShiftChain t2.window=173:1d17da7b6c03; G36 ShiftSolo outcome:ok>past_window=1:14621549940d; G36 ShiftSolo t2.window=238:c52f3fdeb086
+shift-017	G36 ShiftChain outcome:ok>past_window=2:796cfc757c50; G36 ShiftChain t2.window=147:5cb80f81e533; G36 ShiftSolo outcome:ok>past_window=2:036bc8916ed7; G36 ShiftSolo t2.window=251:4b2cc8680e1a
+shift-018	G36 ShiftChain t2.window=146:40df424113b1; G36 ShiftSolo t2.window=241:fd2e5f4dc578
+shift-019	G36 ShiftChain t2.window=59:ff2e9fe84488; G36 ShiftSolo t2.window=115:2ba241e402f6
+shift-020	G36 ShiftChain outcome:ok>past_window=1:8dbbfbbdeef1; G36 ShiftChain t2.window=74:8f49ec77cba6; G36 ShiftSolo outcome:ok>past_window=1:335ec64a298c; G36 ShiftSolo t2.window=140:1c12a98d066c
+shift-021	G36 ShiftChain t2.window=80:97bba62ad3dd; G36 ShiftSolo t2.window=174:a7313b0acba8
+shift-022	G36 ShiftChain t2.window=35:886449d80af5; G36 ShiftSolo t2.window=144:fb1693bac631
+shift-023	G36 ShiftChain outcome:ok>past_window=1:949ddc62c7bf; G36 ShiftChain t2.window=120:5870ac630642; G36 ShiftSolo outcome:ok>past_window=1:da71488268c0; G36 ShiftSolo t2.window=221:81d3112cd5b0
+shift-024	G36 ShiftChain t2.window=91:3d322f0264d8; G36 ShiftSolo t2.window=198:1f15a10090e8
+shift-025	G36 ShiftChain t2.window=93:a10feb4df3c6; G36 ShiftSolo t2.window=131:f8a217135d07
+shift-026	G36 ShiftChain t2.window=121:0061f844dfe4; G36 ShiftSolo t2.window=111:cb332255b3b6
+shift-027	G36 ShiftChain t2.window=35:5efc1df4058e; G36 ShiftSolo t2.window=77:5b7622e3b7d9
+shift-028	G36 ShiftChain t2.window=41:b4004146b1f6; G36 ShiftSolo t2.window=67:e1a6e926efe8
+shift-029	G36 ShiftChain t2.window=110:880296ed0eef; G36 ShiftSolo t2.window=151:d2652f664def
+shift-030	G36 ShiftChain t2.window=80:cc6845d3b864; G36 ShiftSolo t2.window=76:56ed6c0705de
+shift-031	G36 ShiftChain t2.window=58:f68843aa8bf2; G36 ShiftSolo t2.window=71:c291b6caacf2
+shift-032	G36 ShiftChain t2.window=98:605375800182; G36 ShiftSolo t2.window=90:28d5c0ecf644
+shift-033	G36 ShiftChain t2.window=53:07d3c626f40b; G36 ShiftSolo outcome:ok>past_window=1:98312ae5e96e; G36 ShiftSolo t2.window=93:b207ef15a304
+shift-034	G36 ShiftChain t2.window=131:3ca2cb013a9c; G36 ShiftSolo t2.window=122:a5eb132da530
+shift-035	G36 ShiftChain t2.window=24:b0f7654e71f7; G36 ShiftSolo t2.window=103:5fafc0a043d2
+shift-036	G36 ShiftChain outcome:ok>past_window=2:8d9b5ed26669; G36 ShiftChain t2.window=24:eb19fb4556b8; G36 ShiftSolo outcome:ok>past_window=4:0047cf92d3cd; G36 ShiftSolo t2.window=48:de699da2137b
+shift-037	G36 ShiftChain t2.window=78:4c8a8bc515f7; G36 ShiftSolo t2.window=126:a28b776dbf13
+shift-038	G36 ShiftChain t2.window=63:1b1752f72d8c; G36 ShiftSolo t2.window=85:dc5e42a3960f
+shift-039	G36 ShiftChain t2.window=108:3fd5dd83223e; G36 ShiftSolo t2.window=97:b251054dd1fc
+shift-040	G36 ShiftChain t2.window=52:ed6b09d87059; G36 ShiftSolo t2.window=119:7944bd8d57f3
+shift-041	G36 ShiftChain t2.window=49:ea1188fe7c64; G36 ShiftSolo t2.window=52:668fed8273d9
+shift-042	G36 ShiftChain t2.window=28:949aca0d9624; G36 ShiftSolo t2.window=42:d64dcfedc7a2
+shift-043	G36 ShiftChain t2.window=106:521d7529fc19; G36 ShiftSolo t2.window=82:4509038abc6f
+shift-044	G36 ShiftChain t2.window=202:d9a86f17d89f; G36 ShiftSolo t2.window=194:62c786250986
+shift-045	G36 ShiftChain outcome:ok>past_window=1:4b77a4eaebf4; G36 ShiftChain t2.window=173:68b4c254fa31; G36 ShiftSolo outcome:ok>past_window=1:49aa330eeb68; G36 ShiftSolo t2.window=189:faf3422c14bf
+shift-046	G36 ShiftChain outcome:ok>past_window=3:b0d1d4a7c12c; G36 ShiftChain t2.window=148:038370fab699; G36 ShiftSolo outcome:ok>past_window=3:8b51d52dd904; G36 ShiftSolo t2.window=210:266ea5b29d78
+shift-047	G36 ShiftChain t2.window=208:cd76108293c8; G36 ShiftSolo t2.window=218:f266682d0040
+shift-048	G36 ShiftChain t2.window=88:334c1871a6f0; G36 ShiftSolo t2.window=108:d7ba66293fba
+shift-049	G36 ShiftChain t2.window=132:0568bf42c8c7; G36 ShiftSolo t2.window=114:3b1a2e15da1a
+shift-050	G36 ShiftChain t2.window=142:e487f45d0847; G36 ShiftSolo t2.window=115:c39d89141921
+shift-051	G36 ShiftChain outcome:ok>past_window=1:7aeb5b62653d; G36 ShiftChain t2.window=40:3e94e988b1a9; G36 ShiftSolo outcome:ok>past_window=1:c6b3c58cc449; G36 ShiftSolo t2.window=100:763c7d6a81da
+shift-052	G36 ShiftChain t2.window=126:fe791702eae3; G36 ShiftSolo t2.window=116:4ea495778fcf
+shift-053	G36 ShiftChain t2.window=38:ca16ae0342e7; G36 ShiftSolo t2.window=110:d949c2b89fe7
+shift-054	G36 ShiftChain outcome:ok>past_window=2:89c32677a173; G36 ShiftChain t2.window=41:a0b1c03e2d7f; G36 ShiftSolo outcome:ok>past_window=2:6ea8e7b6cf85; G36 ShiftSolo t2.window=76:27b5dd277c21
+shift-055	G36 ShiftChain t2.window=128:5e0fc68f0977; G36 ShiftSolo t2.window=194:d6a642005b9d
+shift-056	G36 ShiftChain t2.window=138:11f013e11dc0; G36 ShiftSolo t2.window=111:0259b705a276
+shift-057	G36 ShiftChain t2.window=54:6da83464aafc; G36 ShiftSolo t2.window=79:8cba1d612a01
+shift-058	G36 ShiftChain t2.window=86:c47997135f0f; G36 ShiftSolo t2.window=150:3be4634c43ef
+shift-059	G36 ShiftChain t2.window=20:b89646d079a5; G36 ShiftSolo t2.window=32:4c7dae8a87a0
+shift-060	-
+shift-061	G36 ShiftChain outcome:ok>past_window=13:f99544fc8697; G36 ShiftChain t2.window=71:a16d66d4a1dc; G36 ShiftSolo outcome:ok>past_window=13:a8865a31bb51; G36 ShiftSolo t2.window=110:d5b0c64a666c
+shift-062	G36 ShiftChain t2.window=157:13563e7adc83; G36 ShiftSolo t2.window=174:310dbdffd2c2
+shift-063	G36 ShiftChain t2.window=60:7d64eaff8ae5; G36 ShiftSolo t2.window=165:d64120002812
+shift-064	G36 ShiftChain t2.window=42:11fe20278bcc; G36 ShiftSolo t2.window=130:97ea003b6b10
+shift-065	G36 ShiftChain t2.window=274:7dd410a9cf3a; G36 ShiftSolo t2.window=250:62bb1d4a488b
+shift-066	G36 ShiftChain t2.window=36:bead799d784d; G36 ShiftSolo t2.window=93:a26bf87850b2
+shift-067	G36 ShiftChain t2.window=190:f3e7d8fb67f2; G36 ShiftSolo t2.window=95:34fa0e5d5165
+shift-068	G36 ShiftChain t2.window=54:e5f154e3db7d; G36 ShiftSolo t2.window=159:f911fa183707
+shift-069	G36 ShiftSolo t2.window=64:e5558271c4cc
+shift-070	G36 ShiftChain t2.window=8:70466a037e46; G36 ShiftSolo t2.window=118:687b1abeccee
+shift-071	G36 ShiftChain t2.window=56:766fb52c85b4; G36 ShiftSolo t2.window=96:5eaac0c6d3e6
+shift-072	G36 ShiftChain t2.window=212:79582bb3e3ed; G36 ShiftSolo t2.window=233:575796791fee
+shift-073	G36 ShiftChain t2.window=80:fd27b4212265; G36 ShiftSolo t2.window=128:0ce0aa9d052a
+shift-074	G36 ShiftChain t2.window=122:8ad1d282d085; G36 ShiftSolo t2.window=114:dfdfb4574d49
+shift-075	G36 ShiftChain t2.window=56:071d47694e3d; G36 ShiftSolo t2.window=60:58eb5022e102
+shift-076	G36 ShiftChain t2.window=52:f55368d16d12; G36 ShiftSolo t2.window=62:cc8172694c70
+shift-077	G36 ShiftChain t2.window=26:f3d58f883cea; G36 ShiftSolo t2.window=36:ed221caf9770
+shift-078	G36 ShiftChain outcome:ok>past_window=1:9cd423aa95cf; G36 ShiftChain t2.window=80:9438d88dfc9e; G36 ShiftSolo outcome:ok>past_window=1:3a69e1ddd533; G36 ShiftSolo t2.window=123:9c3710178e99
+shift-079	G36 ShiftChain t2.window=70:350997b19f1b; G36 ShiftSolo t2.window=95:71620c7ccf12
+shift-080	G36 ShiftChain t2.window=38:3f4533a8afcb; G36 ShiftSolo t2.window=80:91c0170d9db0
+shift-081	G36 ShiftChain outcome:ok>past_window=1:3b9b776319b9; G36 ShiftChain t2.window=40:1cd300abe9fd; G36 ShiftSolo outcome:ok>past_window=1:8e0d48a7719e; G36 ShiftSolo t2.window=113:ecba01297b20
+shift-082	G36 ShiftChain t2.window=137:6db2093325fd; G36 ShiftSolo t2.window=118:c9f59fd5e81b
+shift-083	G36 ShiftChain t2.window=2:510cee36bd24; G36 ShiftSolo t2.window=38:286dedb8c39c
+shift-084	G36 ShiftChain t2.window=30:1ea582e5798c; G36 ShiftSolo t2.window=94:8083429b7a22
+shift-085	G36 ShiftChain t2.window=42:a1eb57fdf6d7; G36 ShiftSolo t2.window=65:0b99a66ac4b5
+shift-086	G36 ShiftChain t2.window=28:6eb08b148965; G36 ShiftSolo t2.window=42:fa2b8d2787a9
+shift-087	G36 ShiftChain t2.window=292:182c849fa658; G36 ShiftSolo t2.window=240:bc747126b20f
+shift-088	G36 ShiftChain outcome:ok>past_window=2:0fc6f3503f07; G36 ShiftChain t2.window=211:92f485e9eb93; G36 ShiftSolo outcome:ok>past_window=2:53e9a5fa7149; G36 ShiftSolo t2.window=284:0d630a39b3e1
+shift-089	G36 ShiftChain t2.window=252:d4697c068e9f; G36 ShiftSolo t2.window=289:05b66b8a6081
+shift-090	G36 ShiftChain outcome:ok>past_window=1:63c82e1bb7aa; G36 ShiftChain t2.window=170:0ddb23440805; G36 ShiftSolo outcome:ok>past_window=1:823ad8946448; G36 ShiftSolo t2.window=212:f6fd36fc771f
+shift-091	G36 ShiftChain outcome:ok>past_window=12:9ee54a5faebb; G36 ShiftChain t2.window=65:1f03fbcfa41b; G36 ShiftSolo outcome:ok>past_window=12:dd7487c3fa3a; G36 ShiftSolo t2.window=69:d43fadbd781e
+shift-092	G36 ShiftChain t2.window=194:ebd5c1865c68; G36 ShiftSolo t2.window=331:3234234922bd
+shift-093	G36 ShiftChain t2.window=239:6246d2e05a2c; G36 ShiftSolo t2.window=308:c240b453ae9f
+shift-094	G36 ShiftChain t2.window=226:755a3c27cac6; G36 ShiftSolo t2.window=234:8942e214e309
+shift-095	G36 ShiftChain t2.window=172:801c9bfe03e4; G36 ShiftSolo t2.window=281:48ec156844c0
+shift-096	G36 ShiftChain t2.window=176:9562ede630df; G36 ShiftSolo t2.window=159:b8cf61bb03ec
+shift-097	G36 ShiftChain outcome:ok>past_window=1:1bc2276cc72a; G36 ShiftChain t2.window=157:3616451119c1; G36 ShiftSolo outcome:ok>past_window=1:5ee4efed4ba8; G36 ShiftSolo t2.window=225:3ed515398fd3
+shift-098	G36 ShiftChain outcome:ok>past_window=1:3b47bb9e904f; G36 ShiftChain t2.window=96:9b88d73509de; G36 ShiftSolo outcome:ok>past_window=1:ff109293ee02; G36 ShiftSolo t2.window=184:5917e6c1a287
+shift-099	G36 ShiftChain t2.window=119:0bce58476264; G36 ShiftSolo t2.window=165:2b6558ab3465
+shift-100	G36 ShiftChain t2.window=68:0347ce553fe7; G36 ShiftSolo t2.window=93:b623e55afa58
+shift-101	G36 ShiftChain t2.window=41:997623465c93; G36 ShiftSolo t2.window=89:3905b56115bd
+shift-102	G36 ShiftChain t2.window=67:03b7214caeaa; G36 ShiftSolo t2.window=63:49bb629cb437
+shift-103	G36 ShiftChain outcome:ok>past_window=1:7e1716c42fb3; G36 ShiftChain t2.window=66:e17e55b05d4e; G36 ShiftSolo outcome:ok>past_window=1:1b7a7ba0a69e; G36 ShiftSolo t2.window=133:27e4027838be
+shift-104	G36 ShiftChain t2.window=25:a12d6d53f298; G36 ShiftSolo t2.window=97:45cb6ef045f8
+shift-105	G36 ShiftChain t2.window=40:0111dfd6cd3d; G36 ShiftSolo t2.window=71:64500c1ee70c
+shift-106	G36 ShiftChain outcome:ok>past_window=1:42f9a9507655; G36 ShiftChain t2.window=106:9e2998729e37; G36 ShiftSolo outcome:ok>past_window=1:1e7bd6c8a455; G36 ShiftSolo t2.window=161:57af8d5531fb
+shift-107	G36 ShiftChain t2.window=70:579cc8d85bec; G36 ShiftSolo t2.window=125:eba977ed5719
+shift-108	G36 ShiftChain t2.window=26:c8bd61912d90; G36 ShiftSolo t2.window=90:9931d59593f3
+shift-109	G36 ShiftChain t2.window=86:4cf4f5f917d7; G36 ShiftSolo t2.window=112:aa58da929f82
+shift-110	G36 ShiftChain t2.window=35:f3aba24a0546; G36 ShiftSolo t2.window=76:f9e87ed1258e
+shift-111	G36 ShiftChain t2.window=21:b96689239b3b; G36 ShiftSolo t2.window=54:dfe01df43543
+shift-112	G36 ShiftChain t2.window=20:130bac69f5b2; G36 ShiftSolo t2.window=52:290c662edbf0
+shift-113	G36 ShiftChain t2.window=111:6445231365e1; G36 ShiftSolo t2.window=152:3ea337e9661e
+shift-114	G36 ShiftChain outcome:ok>past_window=1:8d9a3731d72a; G36 ShiftChain t2.window=161:34c2fd0929b6; G36 ShiftSolo outcome:ok>past_window=1:48bf31783581; G36 ShiftSolo t2.window=223:039ed4f62c4f
+shift-115	G36 ShiftChain outcome:ok>past_window=1:8e136c149674; G36 ShiftChain t2.window=137:bd49e3143461; G36 ShiftSolo outcome:ok>past_window=1:8a501cab6c0a; G36 ShiftSolo t2.window=216:e5630d47c687
+shift-116	G36 ShiftChain t2.window=164:50fc6f2419a4; G36 ShiftSolo t2.window=275:1ab14593cbe7
+shift-117	G36 ShiftChain t2.window=82:8d0b1772d739; G36 ShiftSolo t2.window=153:03d3d319ffbb
+shift-118	G36 ShiftChain t2.window=54:a1d7678ca8ea; G36 ShiftSolo t2.window=105:2ae394da43b5
+shift-119	G36 ShiftChain outcome:past_window>ok=1:264e9569455e; G36 ShiftChain t2.window=131:48c68f404d41; G36 ShiftSolo outcome:past_window>ok=21:66df35ddc894; G36 ShiftSolo t2.window=262:15e7c802a1f8
+shift-120	G36 ShiftChain t2.window=61:0d7e129c9be8; G36 ShiftSolo outcome:past_window>ok=4:03116c766a67; G36 ShiftSolo t2.window=104:342555ef0058
+shift-121	G36 ShiftChain t2.window=116:d1fd19c24ea5; G36 ShiftSolo outcome:past_window>ok=55:73f99fefa8fb; G36 ShiftSolo t2.window=278:fef9c6997b77
+shift-122	G36 ShiftChain t2.window=95:6e1d8a028a98; G36 ShiftSolo outcome:past_window>ok=24:4e62bf8f3dd9; G36 ShiftSolo t2.window=213:59ea74200915
+shift-123	G36 ShiftChain outcome:past_window>ok=1:233e2960502c; G36 ShiftChain t2.window=130:5073d02b0c74; G36 ShiftSolo outcome:past_window>ok=1:60d7d8c167a1; G36 ShiftSolo t2.window=325:62fd2fb52dde
+shift-124	G36 ShiftChain t2.window=148:3d9bf9cd2457; G36 ShiftSolo outcome:past_window>ok=10:1407c005de3f; G36 ShiftSolo t2.window=234:d8b2a21f8ecd
+shift-125	G36 ShiftChain outcome:past_window>ok=1:9dd109c15116; G36 ShiftChain t2.window=108:21d095e315d4; G36 ShiftSolo outcome:past_window>ok=14:8ef0ad092822; G36 ShiftSolo t2.window=224:97a175806128
+shift-126	G36 ShiftChain outcome:past_window>ok=1:ef4fb7f67a59; G36 ShiftChain t2.window=130:82308d78499e; G36 ShiftSolo outcome:past_window>ok=28:32a74e21f330; G36 ShiftSolo t2.window=245:6a499a9f6cbe
+shift-127	G36 ShiftChain t2.window=61:8900a8889ec3; G36 ShiftSolo outcome:past_window>ok=11:43cedab5aded; G36 ShiftSolo t2.window=183:33d6bf10c8a3
+shapes-000	G36 ShiftSolo outcome:ok>past_window=13:692b21d0ed9d; G36 ShiftSolo t2.window=189:dac83ce80195; LC-ROW EditBirth member.row=677:c22fb8a7e789
+shapes-001	G36 ShiftSolo outcome:ok>past_window=12:97c9ca680d64; G36 ShiftSolo t2.window=239:053eae4fdad7; LC-ROW EditBirth member.row=624:13f43bcd02f3
+shapes-002	G36 ShiftSolo outcome:ok>past_window=4:c95307107dee; G36 ShiftSolo t2.window=125:27344d6879cd; LC-ROW EditBirth member.row=758:1c3cea05dd0a
+shapes-003	G36 ShiftSolo outcome:ok>past_window=8:484553bc4c9f; G36 ShiftSolo t2.window=144:46976aaeafdf; LC-ROW EditBirth member.row=771:04f3150c11d2
+shapes-004	G36 ShiftSolo outcome:ok>past_window=4:83d7a0259eac; G36 ShiftSolo t2.window=93:98f67e6140a0; LC-ROW EditBirth member.row=559:39070d91840d
+shapes-005	G36 ShiftSolo outcome:ok>past_window=4:c3462d420e00; G36 ShiftSolo t2.window=60:7e0995ba5197; LC-ROW EditBirth member.row=540:a95f0bb6454b
+shapes-006	G36 ShiftSolo outcome:ok>past_window=4:5ea1bccb55e5; G36 ShiftSolo t2.window=149:ae1af9fa3a13; LC-ROW EditBirth member.row=587:ea6a157fe1a1
+shapes-007	G36 ShiftSolo outcome:ok>past_window=6:bac64f46987c; G36 ShiftSolo t2.window=137:aa022ea4a2dc; LC-ROW EditBirth member.row=563:aa073096a84f
+shapes-008	G36 ShiftSolo outcome:ok>past_window=7:6182bae9a388; G36 ShiftSolo t2.window=98:183f028184fd; LC-ROW EditBirth member.row=638:bdf726c1ac7b
+shapes-009	G36 ShiftSolo outcome:ok>past_window=13:326ba8f2c2a1; G36 ShiftSolo t2.window=288:99cbee113f06; LC-ROW EditBirth member.row=579:c5c99bf07d1e
+shapes-010	G36 ShiftSolo outcome:ok>past_window=1:434bbb9233a7; G36 ShiftSolo t2.window=135:2377444b84db; LC-ROW EditBirth member.row=564:300250db1fd2
+shapes-011	G36 ShiftSolo outcome:ok>past_window=23:fc4691b599de; G36 ShiftSolo t2.window=167:ffb6d55c8674; LC-ROW EditBirth member.row=616:33c0dba52c1a
+shapes-012	G36 ShiftSolo t2.window=226:c1d79a4ba887; LC-ROW EditBirth member.row=595:7d15e989ef2d
+shapes-013	G36 ShiftSolo outcome:ok>past_window=4:08754fcb0129; G36 ShiftSolo t2.window=136:8c4742dd4c40; LC-ROW EditBirth member.row=566:8a24b9116a9a
+shapes-014	G36 ShiftSolo outcome:ok>past_window=8:e31bce1b30d6; G36 ShiftSolo t2.window=155:6a99c97ab842; LC-ROW EditBirth member.row=577:8555c6720e01
+shapes-015	G36 ShiftSolo outcome:ok>past_window=6:4726defff9d7; G36 ShiftSolo t2.window=125:1aeedb307c74; LC-ROW EditBirth member.row=570:d2f9f9444e4e
+recalc-000	G36 ShiftChain t2.window=3:2a2d8f8c3be1; G36 ShiftSolo t2.window=3:d5695ecc4491; LC-PROV RestoreTodo t1.byCascade=674:1ce3ad449329; LC-PROV RestoreTodo t2.byCascade=676:1534cbef186f; LC-PROV RestoreTodo t3.byCascade=563:0a3544cc0aba; LC-ROW EditBirth member.row=2015:439481363a4e
+recalc-001	LC-PROV RestoreTodo t1.byCascade=812:fb97e9a3bbc9; LC-PROV RestoreTodo t2.byCascade=554:e51299e1b90b; LC-PROV RestoreTodo t3.byCascade=897:9d7f24d3bbcd; LC-ROW EditBirth member.row=2286:14e55eaf5c54
+recalc-002	LC-PROV RestoreTodo t2.byCascade=1960:f563f327d2c8; LC-PROV RestoreTodo t3.byCascade=1203:4a51bc86f219; LC-ROW EditBirth member.row=3589:665bd899bb41
+recalc-003	G36 ShiftChain t2.window=21:c7c56ea5f5d3; G36 ShiftSolo t2.window=21:3e41bc786bba; LC-PROV RestoreTodo t3.byCascade=335:1f7a904949b9; LC-ROW EditBirth member.row=2154:5b6bd3edba0c
+recalc-004	LC-PROV RestoreTodo t3.byCascade=179:9246308e3c85; LC-ROW EditBirth member.row=1826:32e8e9c1c2ed
+recalc-005	G36 ShiftChain t2.window=21:217e3de9a956; G36 ShiftSolo t2.window=21:5a4d15394b8a; LC-PROV RestoreTodo t3.byCascade=135:36186e8535b0; LC-ROW EditBirth member.row=1463:9b18c3fe9dd0
+recalc-006	LC-PROV RestoreTodo t2.byCascade=1090:b9ce3d1ea3a1; LC-PROV RestoreTodo t3.byCascade=997:0a991edc61b8; LC-ROW EditBirth member.row=3420:edae71020d6e
+recalc-007	LC-PROV RestoreTodo t2.byCascade=1662:13c6535fa51e; LC-PROV RestoreTodo t3.byCascade=1033:c414ec9e50df; LC-ROW EditBirth member.row=3164:57d1fbbd45ae
+recalc-008	G36 ShiftChain t2.window=51:ec65603401e2; G36 ShiftSolo t2.window=51:dceed6b4f2de; LC-PROV RestoreTodo t3.byCascade=385:ad7d569a5ec9; LC-ROW EditBirth member.row=2400:808456982e0f
+recalc-009	LC-PROV RestoreTodo t3.byCascade=47:cac61e53f458; LC-ROW EditBirth member.row=1658:7094b2402357
+recalc-010	LC-PROV RestoreTodo t3.byCascade=281:d25c595bed53; LC-ROW EditBirth member.row=1891:afa756c5a61d
+recalc-011	G36 ShiftChain t2.window=45:3e9e66173448; G36 ShiftSolo t2.window=45:ef7cb53bb714; LC-PROV RestoreTodo t3.byCascade=111:a5a7beefdac6; LC-ROW EditBirth member.row=1568:d9f1f3bd217a
+recalc-012	G36 ShiftChain t2.window=4:b78e361b14a5; G36 ShiftSolo t2.window=4:264ea371647c; LC-PROV RestoreTodo t2.byCascade=278:85509177e81c; LC-PROV RestoreTodo t3.byCascade=438:6b12f138d370; LC-ROW EditBirth member.row=2243:6f7203e14fd3
+recalc-013	LC-PROV RestoreTodo t1.byCascade=2594:734505e0e413; LC-PROV RestoreTodo t2.byCascade=1537:d8373cbc8ec5; LC-PROV RestoreTodo t3.byCascade=1635:167fd68213e1; LC-ROW EditBirth member.row=3739:3f4e7f8b8bcc
+recalc-014	LC-PROV RestoreTodo t1.byCascade=3990:f8d4ca7396fd; LC-PROV RestoreTodo t2.byCascade=3413:c05c541254f5; LC-PROV RestoreTodo t3.byCascade=1830:a363d27c34c6; LC-ROW EditBirth member.row=4466:5d6bb1a4f0e1
+recalc-015	G36 ShiftChain t2.window=38:d71b586a32af; G36 ShiftSolo t2.window=38:76b01bcc665e; LC-PROV RestoreTodo t1.byCascade=2569:0ea835c927a9; LC-PROV RestoreTodo t2.byCascade=200:b928fba3ba32; LC-PROV RestoreTodo t3.byCascade=1526:349205933cb8; LC-ROW EditBirth member.row=2952:41e1cb554014
+recalc-016	G36 ShiftChain t2.window=37:2e9274ec1b74; G36 ShiftSolo t2.window=37:0218cf66f485; LC-PROV RestoreTodo t1.byCascade=3065:7100cf1b186d; LC-PROV RestoreTodo t2.byCascade=833:fb2483b280a2; LC-PROV RestoreTodo t3.byCascade=1556:083240acc38f; LC-ROW EditBirth member.row=3326:ab1c68604236
+recalc-017	G36 ShiftChain t2.window=3:ae75b9c31dee; G36 ShiftSolo t2.window=3:d7604eea246e; LC-PROV RestoreTodo t1.byCascade=996:1fee57260463; LC-PROV RestoreTodo t2.byCascade=541:4485a8e8523a; LC-PROV RestoreTodo t3.byCascade=912:6ad428a2ff8e; LC-ROW EditBirth member.row=2415:cff45363499a
+recalc-018	G36 ShiftChain t2.window=8:fe24d1505ae1; G36 ShiftSolo t2.window=8:a0815aaef94c; LC-PROV RestoreTodo t2.byCascade=267:bc89276fd7cc; LC-PROV RestoreTodo t3.byCascade=270:e0673ec013ea; LC-ROW EditBirth member.row=1857:b99211d799dc
+recalc-019	G36 ShiftChain t2.window=31:c360f7bc0b75; G36 ShiftSolo t2.window=31:0e6624038e00; LC-PROV RestoreTodo t1.byCascade=40:d4427fc41e57; LC-PROV RestoreTodo t2.byCascade=97:7471af1ff6b4; LC-PROV RestoreTodo t3.byCascade=180:6dfc0225c367; LC-ROW EditBirth member.row=1588:923ef02343c7
+recalc-020	G36 ShiftChain t2.window=3:5f4d02ad0a6e; G36 ShiftSolo t2.window=3:1e129d973922; LC-PROV RestoreTodo t1.byCascade=3255:c78d889deaf8; LC-PROV RestoreTodo t2.byCascade=2200:40cff6e0bebb; LC-PROV RestoreTodo t3.byCascade=1905:1fb58e9e7edc; LC-ROW EditBirth member.row=3847:1da5b9a2a3f0
+recalc-021	G36 ShiftChain t2.window=11:5cfb8025dce4; G36 ShiftSolo t2.window=11:ad3d0478aa43; LC-PROV RestoreTodo t1.byCascade=1282:fdc1d08cc089; LC-PROV RestoreTodo t2.byCascade=390:edca74c62480; LC-PROV RestoreTodo t3.byCascade=901:88c823d16229; LC-ROW EditBirth member.row=2165:bfb6565f8a02
+recalc-022	G36 ShiftChain t2.window=8:f8153c51a2eb; G36 ShiftSolo t2.window=8:8679d9ce880e; LC-PROV RestoreTodo t1.byCascade=1223:6b779a970419; LC-PROV RestoreTodo t2.byCascade=829:62079d77ee74; LC-PROV RestoreTodo t3.byCascade=909:e3e4eafaee17; LC-ROW EditBirth member.row=2225:aad60dd8dc12
+recalc-023	G36 ShiftChain t2.window=7:627887ed6f3c; G36 ShiftSolo t2.window=7:d167721bdff6; LC-PROV RestoreTodo t1.byCascade=116:c35ad7f7a67c; LC-PROV RestoreTodo t2.byCascade=576:afab02d1e302; LC-PROV RestoreTodo t3.byCascade=533:2f23c3a970c6; LC-ROW EditBirth member.row=2131:6e6c40c8303f
+recalc-024	G36 ShiftChain t2.window=36:6b0206ace346; G36 ShiftSolo t2.window=36:ea922d55ed6c; LC-PROV RestoreTodo t3.byCascade=74:e42deb4036a6; LC-ROW EditBirth member.row=1546:71fc3328340e
+recalc-025	LC-PROV RestoreTodo t1.byCascade=913:2a755e8e7506; LC-PROV RestoreTodo t2.byCascade=717:29118462bf52; LC-PROV RestoreTodo t3.byCascade=741:a9863e0cce30; LC-ROW EditBirth member.row=2302:fe2c989b00be
+recalc-026	G36 ShiftChain t2.window=14:b4dd0461fbc1; G36 ShiftSolo t2.window=14:d9972af7265c; LC-PROV RestoreTodo t1.byCascade=2759:4e3ea7031b7d; LC-PROV RestoreTodo t2.byCascade=1582:3ad3598e8f5c; LC-PROV RestoreTodo t3.byCascade=1568:5f7b0bf09161; LC-ROW EditBirth member.row=3253:017382139541
+recalc-027	G36 ShiftChain t2.window=8:eadd6dcdc967; G36 ShiftSolo t2.window=8:9fad42d5cbfa; LC-PROV RestoreTodo t1.byCascade=907:84b39c835058; LC-PROV RestoreTodo t2.byCascade=419:8d23dc808f3d; LC-PROV RestoreTodo t3.byCascade=695:90deba13e1a9; LC-ROW EditBirth member.row=2066:30f99f91b33e
+recalc-028	G36 ShiftChain t2.window=3:d5751bbbce10; G36 ShiftSolo t2.window=3:059ea8047fd4; LC-PROV RestoreTodo t1.byCascade=1346:ee630b6282ca; LC-PROV RestoreTodo t2.byCascade=897:2703f63bab51; LC-PROV RestoreTodo t3.byCascade=962:e561c2843266; LC-ROW EditBirth member.row=2311:8ec6c75a5ec7
+recalc-029	G36 ShiftChain t2.window=5:d7bd9e0a90f5; G36 ShiftSolo t2.window=5:71143a8e00ed; LC-PROV RestoreTodo t1.byCascade=257:2e39e64ed7c6; LC-PROV RestoreTodo t2.byCascade=310:7f4b5f7b798b; LC-PROV RestoreTodo t3.byCascade=334:e55b54c5e657; LC-ROW EditBirth member.row=1596:ab4ffb00f218
+recalc-030	LC-PROV RestoreTodo t2.byCascade=790:5439065677cb; LC-PROV RestoreTodo t3.byCascade=564:f9f1b553052d; LC-ROW EditBirth member.row=2276:502527c155c0
+recalc-031	LC-PROV RestoreTodo t2.byCascade=488:970230ab1964; LC-PROV RestoreTodo t3.byCascade=525:6792701c8c17; LC-ROW EditBirth member.row=2270:88199fe95c2e
+recalc-032	G36 ShiftChain t2.window=36:7fdfe905d672; G36 ShiftSolo t2.window=36:b0b53f69d91e; LC-PROV RestoreTodo t3.byCascade=80:07e43702c8ae; LC-ROW EditBirth member.row=1543:10651f879e3e
+recalc-033	LC-PROV RestoreTodo t3.byCascade=161:cac8ff9172b0; LC-ROW EditBirth member.row=1545:60dba44b163b
+recalc-034	G36 ShiftChain t2.window=34:47fcb6e212e1; G36 ShiftSolo t2.window=34:2496a0e8acb9; LC-PROV RestoreTodo t2.byCascade=278:526f046587a1; LC-PROV RestoreTodo t3.byCascade=397:d8f75d993066; LC-ROW EditBirth member.row=2055:4709035060d6
+recalc-035	LC-PROV RestoreTodo t2.byCascade=168:304c23cf748f; LC-PROV RestoreTodo t3.byCascade=271:8806e76488c1; LC-ROW EditBirth member.row=1772:fb2b89de1c13
+recalc-036	G36 ShiftChain t2.window=8:4d06c5650689; G36 ShiftSolo t2.window=8:1398fd89f543; LC-PROV RestoreTodo t2.byCascade=267:f229598a66c9; LC-PROV RestoreTodo t3.byCascade=269:cb38affa4c15; LC-ROW EditBirth member.row=1725:6ff03569c7f8
+recalc-037	G36 ShiftChain t2.window=31:ba8845bc22ee; G36 ShiftSolo t2.window=31:016441c7229d; LC-PROV RestoreTodo t2.byCascade=62:d94f96dd90a4; LC-PROV RestoreTodo t3.byCascade=132:18c24dbe8a2f; LC-ROW EditBirth member.row=1485:0b7351ab3e3b
+recalc-038	G36 ShiftChain t2.window=6:bc252223cd70; G36 ShiftSolo t2.window=6:f89786ccfa75; LC-PROV RestoreTodo t2.byCascade=100:4b47353f88da; LC-PROV RestoreTodo t3.byCascade=128:250d426881fd; LC-ROW EditBirth member.row=1381:5471c7e601c5
+recalc-039	G36 ShiftChain t2.window=39:f8d4493d8b5f; G36 ShiftSolo t2.window=39:f5de6dc90ebb; LC-PROV RestoreTodo t2.byCascade=444:9e2d89efe2bc; LC-PROV RestoreTodo t3.byCascade=399:2b81a9329d1d; LC-ROW EditBirth member.row=1908:448089a3308a
+recalc-040	G36 ShiftChain t2.window=3:03fb297dcfe2; G36 ShiftSolo t2.window=3:946e7f38e98f; LC-PROV RestoreTodo t3.byCascade=44:8bbc21a5baf1; LC-ROW EditBirth member.row=1354:d276f6b8fd9d
+recalc-041	G36 ShiftChain t2.window=8:0bc1b22f10b3; G36 ShiftSolo t2.window=8:69c5a4b5a1c5; LC-PROV RestoreTodo t2.byCascade=175:54eeef53a026; LC-PROV RestoreTodo t3.byCascade=238:442766788d5b; LC-ROW EditBirth member.row=1582:7dd36034c0dc
+recalc-042	G36 ShiftChain t2.window=5:1b667d322494; G36 ShiftSolo t2.window=5:f710fb4c9c44; LC-PROV RestoreTodo t2.byCascade=22:ceff27b9e2ec; LC-PROV RestoreTodo t3.byCascade=42:69a8eb946fa8; LC-ROW EditBirth member.row=1247:d0e4abe206dc
+recalc-043	G36 ShiftChain t2.window=62:c227a6bd4e2a; G36 ShiftSolo t2.window=31:081051bc200d; LC-PROV RestoreTodo t2.byCascade=4:fb10f8711935; LC-PROV RestoreTodo t3.byCascade=4:56b212dd40c5; LC-ROW EditBirth member.row=1217:40478160beb9
+recalc-044	G36 ShiftChain t2.window=22:9117e8e9700b; G36 ShiftSolo t2.window=11:857455bbc6ee; LC-ROW EditBirth member.row=1008:163d5dd6f2ab
+recalc-045	G36 ShiftChain t2.window=3:d2cc4dc840a3; G36 ShiftSolo t2.window=3:02025bd62dd2; LC-ROW EditBirth member.row=1026:72693dfba28a
+recalc-046	LC-PROV RestoreTodo t2.byCascade=86:0902c1895478; LC-PROV RestoreTodo t3.byCascade=101:75c44e255151; LC-ROW EditBirth member.row=1097:636061b27ac0
+recalc-047	G36 ShiftChain t2.window=29:f569721a31f6; G36 ShiftSolo t2.window=16:be55fdd77f5d; LC-ROW EditBirth member.row=960:b873510dbab1
+recalc-048	G36 ShiftChain t2.window=2:19ffc6fc85b0; G36 ShiftSolo t2.window=2:723413c695d2; LC-PROV RestoreTodo t2.byCascade=12:d6f5b2e7adc2; LC-PROV RestoreTodo t3.byCascade=13:ecfa456c894d; LC-ROW EditBirth member.row=936:58439dfb02ff
+recalc-049	G36 ShiftChain t2.window=15:01b419381102; G36 ShiftSolo t2.window=9:38bff672c744; LC-ROW EditBirth member.row=983:f07b1ea52ff7
+recalc-050	LC-PROV RestoreTodo t2.byCascade=11:f0eeb13b5914; LC-PROV RestoreTodo t3.byCascade=12:197d2f2ff618; LC-ROW EditBirth member.row=971:fcbc06e14d17
+recalc-051	LC-PROV RestoreTodo t3.byCascade=17:5bf7c2ec6c11; LC-ROW EditBirth member.row=1643:c3dd23fc6050
+recalc-052	LC-PROV RestoreTodo t2.byCascade=157:4c80ca010d97; LC-PROV RestoreTodo t3.byCascade=100:24d1b7579215; LC-ROW EditBirth member.row=1468:bfb86075bfcb
+recalc-053	LC-PROV RestoreTodo t2.byCascade=24:115f84ee441c; LC-PROV RestoreTodo t3.byCascade=34:2c71e4cddbf6; LC-ROW EditBirth member.row=1432:d290bd5aa43d
+recalc-054	LC-PROV RestoreTodo t3.byCascade=5:6fc1d311adee; LC-ROW EditBirth member.row=1466:2642b6efb771
+recalc-055	G36 ShiftChain t2.window=314:bdea6d2729d6; G36 ShiftSolo t2.window=157:e7ddc6695b56; LC-PROV RestoreTodo t3.byCascade=4:f8adebf4045e; LC-ROW EditBirth member.row=1278:44c99e02fa6d
+recalc-056	G36 ShiftChain t2.window=32:94b06418fa69; G36 ShiftSolo t2.window=16:c1a50ac8ad04; LC-ROW EditBirth member.row=1023:eeedb26b304c
+recalc-057	LC-PROV RestoreTodo t3.byCascade=2:cf168a958cd9; LC-ROW EditBirth member.row=1337:1695c91460aa
+recalc-058	LC-PROV RestoreTodo t3.byCascade=20:1ed1ab9cac10; LC-ROW EditBirth member.row=1308:61aa04808feb
+recalc-059	LC-PROV RestoreTodo t3.byCascade=3:19527aacd99f; LC-ROW EditBirth member.row=1189:026f83396286
+recalc-060	LC-PROV RestoreTodo t3.byCascade=6:769c84cb34b0; LC-ROW EditBirth member.row=1181:01aa3b99e4f7
+recalc-061	G36 ShiftChain t2.window=232:e364ad0cb0fe; G36 ShiftSolo t2.window=116:08907ebb76ea; LC-PROV RestoreTodo t3.byCascade=2:58133f111b32; LC-ROW EditBirth member.row=1217:090a143a20b3
+recalc-062	G36 ShiftChain t2.window=58:b8f6fd4d6d29; G36 ShiftSolo t2.window=29:5b32f7ae2318; LC-PROV RestoreTodo t3.byCascade=28:1e2ec9b15edd; LC-ROW EditBirth member.row=1250:1e3f8946dec1
+recalc-063	LC-PROV RestoreTodo t2.byCascade=494:4bd7e293e254; LC-PROV RestoreTodo t3.byCascade=458:b4fd076474c3; LC-ROW EditBirth member.row=1910:db9f0c662e03
+recalc-064	LC-PROV RestoreTodo t2.byCascade=775:050eb2993fde; LC-PROV RestoreTodo t3.byCascade=548:090a3a940286; LC-ROW EditBirth member.row=1722:5900cede9e59
+recalc-065	G36 ShiftChain t2.window=60:eb7955124c2a; G36 ShiftSolo t2.window=30:ffefd7597da3; LC-PROV RestoreTodo t3.byCascade=102:50af50193d30; LC-ROW EditBirth member.row=1318:c26e9bee233f
+recalc-066	LC-PROV RestoreTodo t3.byCascade=134:79b3027be31b; LC-ROW EditBirth member.row=1435:c62d8ca37b58
+recalc-067	LC-PROV RestoreTodo t3.byCascade=77:3a83f16e4253; LC-ROW EditBirth member.row=1245:81fc388e1361
+recalc-068	G36 ShiftChain t2.window=60:091aa5409de7; G36 ShiftSolo t2.window=30:1315ff31a987; LC-PROV RestoreTodo t3.byCascade=175:e2002ea0d716; LC-ROW EditBirth member.row=1503:7fb2b4fd1f09
+recalc-069	LC-PROV RestoreTodo t2.byCascade=42:acc7455a5f62; LC-PROV RestoreTodo t3.byCascade=34:18a4e3bb32a2; LC-ROW EditBirth member.row=1445:3ac0d929bc43
+recalc-070	LC-PROV RestoreTodo t2.byCascade=8:aa0f9a918be5; LC-PROV RestoreTodo t3.byCascade=12:b2583a67191c; LC-ROW EditBirth member.row=1347:ea973c67bff9
+recalc-071	G36 ShiftChain t2.window=138:cd25d95fc805; G36 ShiftSolo t2.window=69:3148c1615703; LC-ROW EditBirth member.row=1160:afc86b5749b8
+recalc-072	G36 ShiftChain t2.window=16:dc0c1415fd1c; G36 ShiftSolo t2.window=8:e0982dd800d4; LC-ROW EditBirth member.row=1128:278a39759008
+recalc-073	LC-PROV RestoreTodo t3.byCascade=3:77fb64b80c47; LC-ROW EditBirth member.row=1187:ef8d645190a8
+recalc-074	LC-PROV RestoreTodo t3.byCascade=4:0c7c230e0300; LC-ROW EditBirth member.row=1074:a1f0b4707325
+recalc-075	G36 ShiftChain t2.window=284:d3103fe066c8; G36 ShiftSolo t2.window=142:1b36f93c932e; LC-PROV RestoreTodo t3.byCascade=1:286961cf17ca; LC-ROW EditBirth member.row=1114:3d0e395c1563
+recalc-076	G36 ShiftChain t2.window=6:819d4493d1a9; G36 ShiftSolo t2.window=3:940bbbbe30b2; LC-PROV RestoreTodo t2.byCascade=355:57c4f1cef86b; LC-PROV RestoreTodo t3.byCascade=273:6b3d93a67b8d; LC-ROW EditBirth member.row=1431:5baef55ee9ce
+recalc-077	LC-PROV RestoreTodo t2.byCascade=80:24cf4d1b683e; LC-PROV RestoreTodo t3.byCascade=151:8d8cfd649376; LC-ROW EditBirth member.row=1207:b4c589c2afbd
+recalc-078	G36 ShiftChain t2.window=60:99f7cbdabb78; G36 ShiftSolo t2.window=30:c0b9f01ecba4; LC-PROV RestoreTodo t3.byCascade=89:0b9170648d73; LC-ROW EditBirth member.row=1144:83d37f5603c9
+recalc-079	G36 ShiftChain t2.window=10:b236e9c0ed36; G36 ShiftSolo t2.window=5:27504f336733; LC-PROV RestoreTodo t2.byCascade=6:97ad4cf3608e; LC-PROV RestoreTodo t3.byCascade=6:3dd6e6adf9db; LC-ROW EditBirth member.row=1241:5eeac3659009
+recalc-080	G36 ShiftChain t2.window=16:62315648290b; G36 ShiftSolo t2.window=8:8c6a9b44c40b; LC-ROW EditBirth member.row=1040:156da008b318
+recalc-081	G36 ShiftChain t2.window=104:72420d1b2800; G36 ShiftSolo t2.window=52:7ec782847c87; LC-ROW EditBirth member.row=1020:c207f0a9d16f
+recalc-082	G36 ShiftChain t2.window=6:692ba47632b0; G36 ShiftSolo t2.window=3:5fe91b44a9c2; LC-PROV RestoreTodo t2.byCascade=86:99fa8b3971a5; LC-PROV RestoreTodo t3.byCascade=101:16c9b2c8a7a6; LC-ROW EditBirth member.row=1078:9b4598d5ba4f
+recalc-083	G36 ShiftChain t2.window=18:97fe05556497; G36 ShiftSolo t2.window=9:1911cfa0832e; LC-PROV RestoreTodo t2.byCascade=8:f5dd5534b766; LC-PROV RestoreTodo t3.byCascade=8:608bbf2e5877; LC-ROW EditBirth member.row=981:8558272aafdc
+recalc-084	G36 ShiftChain t2.window=80:8fad816ac48b; G36 ShiftSolo t2.window=40:1504094cce88; LC-PROV RestoreTodo t2.byCascade=103:eb9be54dd0b3; LC-PROV RestoreTodo t3.byCascade=130:14a4d1a8d256; LC-ROW EditBirth member.row=1121:22bfd6a440ca
+recalc-085	G36 ShiftChain t2.window=44:a1a9797817bd; G36 ShiftSolo t2.window=22:987dd30241e0; LC-PROV RestoreTodo t2.byCascade=26:1a4648eb0c06; LC-PROV RestoreTodo t3.byCascade=25:e67a2f16b7f7; LC-ROW EditBirth member.row=1315:b2a2048ae082
+recalc-086	LC-PROV RestoreTodo t2.byCascade=24:14a75a144935; LC-PROV RestoreTodo t3.byCascade=22:a7e09499786b; LC-ROW EditBirth member.row=1381:0e46314125df
+recalc-087	G36 ShiftChain t2.window=258:c325c18a0aa7; G36 ShiftSolo t2.window=129:dcd486b61160; LC-PROV RestoreTodo t3.byCascade=3:ede004bd71df; LC-ROW EditBirth member.row=1283:66220ff71fb4
+recalc-088	G36 ShiftChain t2.window=88:b4cfa8d18d7b; G36 ShiftSolo t2.window=44:f64d3e79a773; LC-ROW EditBirth member.row=993:726c30d4b910
+recalc-089	LC-PROV RestoreTodo t3.byCascade=3:8326b8d0d3c2; LC-ROW EditBirth member.row=1189:29fcce43e5d5
+recalc-090	G36 ShiftChain t2.window=52:fbe43d45b4a2; G36 ShiftSolo t2.window=26:ca9d4789b570; LC-PROV RestoreTodo t3.byCascade=1:348167817b2d; LC-ROW EditBirth member.row=1126:0c20bf805edf
+recalc-091	G36 ShiftChain t2.window=6:d3aac979a81e; G36 ShiftSolo t2.window=3:a685314da778; LC-PROV RestoreTodo t3.byCascade=3:07fc3a857532; LC-ROW EditBirth member.row=1146:7a430325496c
+recalc-092	LC-PROV RestoreTodo t2.byCascade=246:d51f189c1386; LC-PROV RestoreTodo t3.byCascade=218:6b64a68b190c; LC-ROW EditBirth member.row=1345:1932c5355618
+recalc-093	G36 ShiftChain t2.window=60:359f8bf7c8cc; G36 ShiftSolo t2.window=30:ecfa9cb7c18b; LC-PROV RestoreTodo t2.byCascade=189:8d4b98d62840; LC-PROV RestoreTodo t3.byCascade=197:fe3423eacdd6; LC-ROW EditBirth member.row=1241:edeeb8e412d8
+recalc-094	LC-PROV RestoreTodo t3.byCascade=61:c0e78043d65d; LC-ROW EditBirth member.row=1125:b515dd50a974
+recalc-095	LC-PROV RestoreTodo t2.byCascade=8:7f7fb74eaa30; LC-PROV RestoreTodo t3.byCascade=45:c330333bcf08; LC-ROW EditBirth member.row=1319:0a1c880c67ec
+recalc-096	G36 ShiftChain t2.window=154:ac361f44b17a; G36 ShiftSolo t2.window=77:e96cf13848f2; LC-ROW EditBirth member.row=1028:624270b520d4
+recalc-097	LC-ROW EditBirth member.row=1058:7ecd79513bd5
+recalc-098	G36 ShiftChain t2.window=58:54aa6e1aabb5; G36 ShiftSolo t2.window=29:c3444d913da7; LC-ROW EditBirth member.row=1064:d5c8a3d0efef
+recalc-099	LC-PROV RestoreTodo t2.byCascade=113:df84bf944b95; LC-PROV RestoreTodo t3.byCascade=123:7b8ef66f4177; LC-ROW EditBirth member.row=1063:b80fc1ab6c9c
+recalc-100	G36 ShiftChain t2.window=26:17bd9f8a8228; G36 ShiftSolo t2.window=13:c36d0beebfed; LC-PROV RestoreTodo t3.byCascade=8:6e83dcf5c486; LC-ROW EditBirth member.row=1019:15ecabdd7704
+recalc-101	G36 ShiftChain t2.window=12:0be1872fdad1; G36 ShiftSolo t2.window=6:4c9896621b39; LC-PROV RestoreTodo t2.byCascade=12:dd33eba3e7a1; LC-PROV RestoreTodo t3.byCascade=13:202bd6548c5f; LC-ROW EditBirth member.row=932:59c9d4afb42b
+recalc-102	G36 ShiftChain t2.window=48:691ae7363643; G36 ShiftSolo t2.window=26:f388df4b6247; LC-PROV RestoreTodo t1.byCascade=540:c8076cac7fe2; LC-PROV RestoreTodo t2.byCascade=454:302036b1a4f2; LC-PROV RestoreTodo t3.byCascade=457:11502d8d1511; LC-ROW EditBirth member.row=1460:20cc7bf5fc66
+recalc-103	LC-PROV RestoreTodo t1.byCascade=89:0358db37398d; LC-PROV RestoreTodo t2.byCascade=707:9aeb85b834d6; LC-PROV RestoreTodo t3.byCascade=623:dd07f792a045; LC-ROW EditBirth member.row=2101:69ccbf9ab504
+recalc-104	G36 ShiftChain t2.window=2:b6e64b695538; G36 ShiftSolo t2.window=2:b6c158e01271; LC-PROV RestoreTodo t2.byCascade=118:91fb29ea7bf5; LC-PROV RestoreTodo t3.byCascade=191:b63a3d60dd4a; LC-ROW EditBirth member.row=1527:1ff482cc5f4c
+recalc-105	G36 ShiftChain t2.window=3:42b767fafd7c; G36 ShiftSolo t2.window=3:f9b8b9a251e5; LC-PROV RestoreTodo t1.byCascade=3457:306571638df7; LC-PROV RestoreTodo t2.byCascade=2080:f1b4c0d71f03; LC-PROV RestoreTodo t3.byCascade=1856:60a286426c08; LC-ROW EditBirth member.row=3686:8c9e2b13cd77
+recalc-106	G36 ShiftChain t2.window=7:5cd7283777c1; G36 ShiftSolo t2.window=7:6813dd3301ac; LC-PROV RestoreTodo t1.byCascade=1055:4573186ad698; LC-PROV RestoreTodo t2.byCascade=618:36964d579c3c; LC-PROV RestoreTodo t3.byCascade=885:f03614195811; LC-ROW EditBirth member.row=2104:b17cbff6c382
+recalc-107	G36 ShiftChain t2.window=3:5dae377f43e8; G36 ShiftSolo t2.window=3:a698b432293a; LC-PROV RestoreTodo t1.byCascade=1806:beb75102581f; LC-PROV RestoreTodo t2.byCascade=1179:0120d5e992aa; LC-PROV RestoreTodo t3.byCascade=1189:acb5f6c5c33f; LC-ROW EditBirth member.row=2447:81edc3346fb8
+recalc-108	G36 ShiftChain t2.window=1:95208979a340; G36 ShiftSolo t2.window=1:4bc50a4eb209; LC-PROV RestoreTodo t1.byCascade=684:cd6704959865; LC-PROV RestoreTodo t2.byCascade=552:07fed9607e87; LC-PROV RestoreTodo t3.byCascade=558:0626e4c82ca8; LC-ROW EditBirth member.row=1568:37f081559162
+recalc-109	G36 ShiftChain t2.window=1:fb98fbb9da2f; G36 ShiftSolo t2.window=1:9c2a2abe18af; LC-PROV RestoreTodo t2.byCascade=517:b340d0dd1b5e; LC-PROV RestoreTodo t3.byCascade=463:2b43ea6d8cee; LC-ROW EditBirth member.row=1892:6434592d6423
+recalc-110	G36 ShiftChain t2.window=4:e9dc8e8c63e7; G36 ShiftSolo t2.window=4:1dfce7b450fe; LC-PROV RestoreTodo t2.byCascade=217:804195c8ac17; LC-PROV RestoreTodo t3.byCascade=255:9ebc0554114e; LC-ROW EditBirth member.row=1416:88676d15e396
+recalc-111	G36 ShiftChain t2.window=1:edf4fc7cf6e9; G36 ShiftSolo t2.window=1:20829e3fb6f6; LC-PROV RestoreTodo t2.byCascade=187:d3dd8c917765; LC-PROV RestoreTodo t3.byCascade=206:12a4f5caf28a; LC-ROW EditBirth member.row=1354:587a2fcf3393
+recalc-112	G36 ShiftChain t2.window=1:3a98cb1b8ad8; G36 ShiftSolo t2.window=1:228b28f50451; LC-PROV RestoreTodo t2.byCascade=13:99073759574f; LC-PROV RestoreTodo t3.byCascade=15:b0b4f1e31ce6; LC-ROW EditBirth member.row=1022:23a36c3288e4
+recalc-113	LC-PROV RestoreTodo t2.byCascade=41:f9f28043130c; LC-PROV RestoreTodo t3.byCascade=41:a5c8efa7d5b0; LC-ROW EditBirth member.row=903:5828ba8a482f
+recalc-114	G36 ShiftChain t2.window=1:db0dd9eac435; G36 ShiftSolo t2.window=1:4bb94bee3610; LC-PROV RestoreTodo t2.byCascade=10:a26cb6306db7; LC-PROV RestoreTodo t3.byCascade=10:a1ab1e29e888; LC-ROW EditBirth member.row=823:918b28d3de51
+recalc-115	LC-PROV RestoreTodo t2.byCascade=60:a28d4718f046; LC-PROV RestoreTodo t3.byCascade=44:1065c6dede17; LC-ROW EditBirth member.row=1191:c73681b1e777
+recalc-116	LC-PROV RestoreTodo t2.byCascade=10:cecd55ec3f1c; LC-PROV RestoreTodo t3.byCascade=17:2ea1f3d53938; LC-ROW EditBirth member.row=1276:93968e3b2195
+recalc-117	G36 ShiftChain t2.window=2:b9796a61d653; G36 ShiftSolo t2.window=2:708775b00309; LC-PROV RestoreTodo t3.byCascade=7:c7a44854a131; LC-ROW EditBirth member.row=1042:2326ab3fcd8f
+recalc-118	G36 ShiftChain t2.window=4:50ba9f0120ac; G36 ShiftSolo t2.window=2:63c7bb195e82; LC-PROV RestoreTodo t3.byCascade=1:d709a439a373; LC-ROW EditBirth member.row=1033:4fde1b059ef5
+recalc-119	LC-PROV RestoreTodo t2.byCascade=273:ae2067b9c4a1; LC-PROV RestoreTodo t3.byCascade=194:c7b99892bfae; LC-ROW EditBirth member.row=1262:030d3be099bf
+recalc-120	G36 ShiftChain t2.window=5:c4df8a76c341; G36 ShiftSolo t2.window=5:2d15b41b66ef; LC-PROV RestoreTodo t2.byCascade=243:6991b72747ab; LC-PROV RestoreTodo t3.byCascade=299:5e0192fd8597; LC-ROW EditBirth member.row=1229:7dc2650a48dd
+recalc-121	G36 ShiftChain t2.window=66:5d0bba43ff16; G36 ShiftSolo t2.window=33:05f2017e0d0f; LC-PROV RestoreTodo t2.byCascade=43:1ecb53750b94; LC-PROV RestoreTodo t3.byCascade=73:de94af5f8892; LC-ROW EditBirth member.row=1020:50ef1c5d3210
+recalc-122	G36 ShiftChain t2.window=4:e7e46c22d481; G36 ShiftSolo t2.window=2:463c02b713a8; LC-PROV RestoreTodo t2.byCascade=20:4dcbbd55a404; LC-PROV RestoreTodo t3.byCascade=17:04602879b898; LC-ROW EditBirth member.row=1171:a378ca766377
+recalc-123	LC-PROV RestoreTodo t3.byCascade=1:9eba76f172ec; LC-ROW EditBirth member.row=964:e5ab6cb1767f
+recalc-124	G36 ShiftChain t2.window=10:f2a214e39498; G36 ShiftSolo t2.window=5:ac86017586a5; LC-PROV RestoreTodo t2.byCascade=199:4b926e524392; LC-PROV RestoreTodo t3.byCascade=179:98368c2237d9; LC-ROW EditBirth member.row=1085:cedc574786f9
+recalc-125	LC-PROV RestoreTodo t2.byCascade=4:9e708075d347; LC-PROV RestoreTodo t3.byCascade=26:96879aedde7a; LC-ROW EditBirth member.row=1009:573ba7ddb0e1
+recalc-126	LC-PROV RestoreTodo t2.byCascade=54:26593edc119c; LC-PROV RestoreTodo t3.byCascade=50:b700540f63a5; LC-ROW EditBirth member.row=952:d9ac58c89142
+recalc-127	G36 ShiftChain t2.window=22:42780732f2ab; G36 ShiftSolo t2.window=12:117a39fb8970; LC-PROV RestoreTodo t2.byCascade=14:53a37d58c0bd; LC-PROV RestoreTodo t3.byCascade=18:717d28653cca; LC-ROW EditBirth member.row=826:1dab326613c3
