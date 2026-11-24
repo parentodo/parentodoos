@@ -160,3 +160,25 @@ test("a pinned week may start at most seven days after today", () => {
   assert.throws(() => plan({ ...week, windowStart: "2026-11-21", windowEnd: "2026-11-27" }), /invalid_pinned_window/);
   assert.throws(() => plan({ ...week, windowStart: "2031-11-15", windowEnd: "2031-11-21" }), /invalid_pinned_window/);
 });
+
+// SR-074 (Q-01): a Custom Todo create refuses a window that ends before the client's today,
+// whatever selection picked it. A window that ends today is allowed.
+test("a selected window that ends before today is refused", () => {
+  const month = (fields) => ({ kind: "month", ...fields });
+  for (const selection of [
+    month({ year: 2026, month: 10 }),
+    month({ year: 2025, month: 11 }),
+    month({ year: 2026, month: 10, portion: "late" }),
+    month({ year: 2026, month: 11, portion: "date", day: 6 }),
+  ]) {
+    assert.throws(() => plan({ selection }), /window_end_before_today/, JSON.stringify(selection));
+  }
+  assert.equal(plan({ selection: month({ year: 2026, month: 11, portion: "date", day: 7 }) }).window.window_end, "2026-11-07");
+  assert.equal(plan({ selection: month({ year: 2026, month: 11 }) }).window.window_end, "2026-11-30");
+});
+
+test("the past check uses the client's today, not the server date", () => {
+  const day = (value) => ({ kind: "month", year: 2026, month: 11, portion: "date", day: value });
+  assert.throws(() => plan({ selection: day(7), today: "2026-11-08" }), /window_end_before_today/);
+  assert.equal(plan({ selection: day(6), today: "2026-11-06" }).window.window_end, "2026-11-06");
+});
