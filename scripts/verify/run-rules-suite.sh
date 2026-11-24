@@ -107,6 +107,10 @@ while :; do
 done
 echo "[firestore rules suite] port offset $OFFSET (auth $AUTH_PORT, firestore $FIRESTORE_PORT)" >&2
 
+# shellcheck source=lib/emulator-lease.sh
+. "$SCRIPT_DIR/lib/emulator-lease.sh"
+emulator_lease_take "$OFFSET" "firestore rules suite" || exit 2
+
 cd "$REPO_DIR"
 exec env \
   FIRESTORE_EMULATOR_HOST="127.0.0.1:$FIRESTORE_PORT" \
