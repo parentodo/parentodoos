@@ -21,11 +21,23 @@ const FAKE_SWIFT = [
   '    [ "${FAKE_BUILD_RC:-0}" = 0 ] || exit "$FAKE_BUILD_RC"',
   '    while [ $# -gt 0 ]; do [ "$1" = --scratch-path ] && scratch="$2"; shift; done',
   '    mkdir -p "$scratch/release"',
-  "    printf '#!/bin/bash\\necho \"checker $*\" >> \"$FAKE_LOG\"\\nexit \"${FAKE_CHECK_RC:-0}\"\\n' > \"$scratch/release/architecture-check\"",
-  '    chmod +x "$scratch/release/architecture-check" ;;',
+  '    ln -sf "$FAKE_CHECKER" "$scratch/release/architecture-check" ;;',
   "esac",
   "",
 ].join("\n");
+
+// macOS checks each newly written executable the first time it runs (up to 4 s a file on the loaded Intel imac; see
+// build-slot.test.js), so the stubs are written once per file run and every fixture links to them.
+const BIN = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-verify-arch-bin-"));
+process.on("exit", () => fs.rmSync(BIN, { recursive: true, force: true }));
+const STUBS = {
+  swift: FAKE_SWIFT,
+  swiftlint: "#!/bin/bash\nexit 0\n",
+  "xcode-select": "#!/bin/bash\necho /Applications/Xcode.app/Contents/Developer\n",
+  "check-ds-catalog.sh": "#!/bin/bash\nexit 0\n",
+  "architecture-check": '#!/bin/bash\necho "checker $*" >> "$FAKE_LOG"\nexit "${FAKE_CHECK_RC:-0}"\n',
+};
+for (const [name, body] of Object.entries(STUBS)) fs.writeFileSync(path.join(BIN, name), body, { mode: 0o755 });
 
 function makeWorktree(t, volume) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-verify-arch-"));
@@ -37,7 +49,7 @@ function makeWorktree(t, volume) {
   for (const file of ["scripts/verify/verify-arch.sh", "scripts/build/build-paths.sh", "scripts/build/lib/input-digest.sh"]) {
     put(file, fs.readFileSync(path.join(REPO, file), "utf8"), 0o755);
   }
-  put("scripts/verify/check-ds-catalog.sh", "#!/bin/bash\nexit 0\n", 0o755);
+  fs.symlinkSync(path.join(BIN, "check-ds-catalog.sh"), path.join(root, "scripts/verify/check-ds-catalog.sh"));
   put("scripts/verify/check-arch-ratchet-raise.js", "process.exit(0);\n");
   put("scripts/verify/arch-ratchet-baseline.json", '{"rules": {}}\n');
   const rules = "parentodo-ios/ArchitectureRules";
@@ -46,15 +58,13 @@ function makeWorktree(t, volume) {
   put(rules + "/Sources/architecture-check/main.swift", "print(1)\n");
   put(rules + "/Tests/ArchitectureRulesTests/RuleTests.swift", "import XCTest\n");
   put("parentodo-ios/Parentodo/Sources/App.swift", "struct App {}\n");
-  put("bin/swift", FAKE_SWIFT, 0o755);
-  put("bin/swiftlint", "#!/bin/bash\nexit 0\n", 0o755);
-  put("bin/xcode-select", "#!/bin/bash\necho /Applications/Xcode.app/Contents/Developer\n", 0o755);
   const log = path.join(root, "calls.log");
   const run = (env = {}) => {
     fs.rmSync(log, { force: true });
     const result = spawnSync("bash", [path.join(root, "scripts/verify/verify-arch.sh")], {
       encoding: "utf8",
-      env: { ...process.env, PATH: path.join(root, "bin") + ":" + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: volume, FAKE_LOG: log, ...env },
+      env: { ...process.env, PATH: BIN + ":" + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: volume, FAKE_LOG: log,
+        FAKE_CHECKER: path.join(BIN, "architecture-check"), ...env },
     });
     const calls = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
     return { ...result, calls: calls.filter((line) => line !== "swift --version") };
