@@ -118,6 +118,7 @@
       "userKinds": [
         "complete",
         "pin1d",
+        "revert",
         "shift1d"
       ],
       "devices": [
@@ -193,7 +194,9 @@
     "UpgradeSkipsEnded": true,
     "FinalizerRereads": true,
     "InactiveSkip": true,
-    "ReanchorOnCreate": true
+    "ReanchorOnCreate": true,
+    "LegacyTrimOnWindow": true,
+    "ResumeSkipsEnded": true
   },
   "table": [
     "B RA 0 0 59 89",
@@ -669,6 +672,7 @@
     "trigger.stillHidden": 0,
     "trigger.legacyShorten": 0,
     "trigger.legacyChanged": 0,
+    "trigger.legacyTrimsChanged": 0,
     "trigger.legacyPortion": 0,
     "trigger.moves": 0,
     "trigger.keeps": 3300,
@@ -690,6 +694,8 @@
     "upgrade.resumeAfterShift": 0,
     "upgrade.interrupted": 0,
     "upgrade.resume": 0,
+    "upgrade.addEndsToday": 0,
+    "upgrade.resumeDropsEnded": 0,
     "upgrade.resumeSuperseded": 0,
     "upgrade.resumeTargetMissing": 0,
     "upgrade.resumeReaddsPurged": 0,
