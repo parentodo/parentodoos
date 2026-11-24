@@ -58,8 +58,9 @@ run_test_pass() {
     command=(xcodebuild test -project "$IOS_DIR/Parentodo.xcodeproj" -scheme ParentodoUITests -derivedDataPath "$DERIVED_DATA_PATH")
     settings=(CODE_SIGN_IDENTITY=- "PARENTODO_EMULATOR_PORT_OFFSET=$EMU_PORT_OFFSET")
   else
-    # -xctestrun names the products; no -derivedDataPath, so passes on two simulators never contend on its state.
-    command=(xcodebuild test-without-building -xctestrun "$BUILD_XCTESTRUN")
+    # -xctestrun names the products. Each pass gets its own -derivedDataPath for its logs and profile data, so passes on
+    # two simulators never share one, and nothing lands in ~/Library/Developer/Xcode/DerivedData on the root disk.
+    command=(xcodebuild test-without-building -xctestrun "$BUILD_XCTESTRUN" -derivedDataPath "$DERIVED_DATA_PATH/TestRuns/$label")
   fi
 
   local status_file pid_file
