@@ -1393,7 +1393,7 @@ test("a run whose slot another run now holds leaves that lease and its DerivedDa
   assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "the ending run deleted the lease another run holds");
   assert.equal(readField(fixture, 1, "owner"), String(other.pid));
   assert.ok(fs.existsSync(derived), "the ending run deleted the DerivedData of another run's lease");
-  assert.match(first.stderr, /left slot 1 leased/);
+  assert.match(first.stderr, new RegExp(`left slot 1 leased: it belongs to pid ${other.pid} \\(repo .*\\), not to this run`));
 });
 
 test("release --slot from a shell that does not hold the lease leaves it and says why (exit 5)", async (t) => {
@@ -1402,7 +1402,7 @@ test("release --slot from a shell that does not hold the lease leaves it and say
   await lane.ready;
   const refused = run(fixture, ["release", "--slot", "1"]);
   assert.equal(refused.status, 5, refused.stdout + refused.stderr);
-  assert.match(refused.stderr, /left slot 1 leased: it belongs to pid \d+ \(repo /);
+  assert.match(refused.stderr, /left slot 1 leased: it belongs to pid \d+ \(repo .*\), not to this shell/);
   assert.equal(slotStates(fixture)[0].state, "leased", "release --slot freed a lease another shell holds");
 });
 
