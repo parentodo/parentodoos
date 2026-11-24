@@ -45,7 +45,8 @@ final class FormalGraphSwiftDriver {
             "schedule.error.invalid_target_date",
             defaultValue: "The selected schedule date is invalid."
         ): "past_window",
-        ErrorText.shiftNotInGuideChain: "not_in_guide_chain"
+        ErrorText.shiftNotInGuideChain: "not_in_guide_chain",
+        ErrorText.shiftTargetNotPending: "not_pending"
     ]
 
     func run(_ step: FormalGraphStep, from state: FormalGraphState) async throws -> (Outcome, [FormalGraphTodo]) {
