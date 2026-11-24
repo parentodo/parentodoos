@@ -566,7 +566,7 @@ test("local-build captures and validates canonical DerivedData precedence", asyn
   assert.match(source, /could not create \$source DerivedData path/);
 });
 
-test("every xcodebuild build uses the canonical DerivedData and every test pass reads its products", async (t) => {
+test("local-build passes the canonical path to every xcodebuild command", async (t) => {
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -1404,7 +1404,7 @@ test("with PARENTODO_BUILD_LOG unset the logs live in this run's DerivedData, on
   assert.doesNotMatch(fullSource, /\/tmp\/parentodo-build\.log/);
 });
 
-test("a failing Firestore rules suite fails the build with its log tail, while the iOS work went on beside it", async (t) => {
+test("local-build refuses to build when the Firestore rules suite fails", async (t) => {
   const fixture = makeFixture(t);
   const xctestrun = path.join(fixture.iosDir, ".derivedData", "Build", "Products", "Parentodo_Parentodo_iphonesimulator26.1-arm64.xctestrun");
   writeExecutable(path.join(fixture.root, "scripts", "verify", "run-rules-suite.sh"),
