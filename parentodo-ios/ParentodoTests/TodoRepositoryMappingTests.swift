@@ -237,6 +237,39 @@ struct TodoRepositoryMappingTests {
         ).isEmpty)
     }
 
+    @Test("#104: a done Todo an earlier upgrade stamped stays visible after the next upgrade")
+    @MainActor func doneTodoStampedByEarlierUpgradeIsShown() throws {
+        let repo = TodoRepository()
+        let done = r1DoneTodo().merging([
+            "generation_operation_id": "op-1",
+            "guide_version": 2
+        ]) { _, new in new }
+        let rows = repo.projectedTodos(
+            documents: [("done", done)],
+            activeOperationBySubscription: ["sub-1": "op-2"]
+        )
+        let shown = try #require(rows.first)
+        #expect(rows.count == 1)
+        #expect(shown.status == .done)
+        #expect(shown.title == "Update v1")
+    }
+
+    @Test("#104: a Todo a not yet active upgrade already committed stays hidden")
+    @MainActor func todoCommittedByNewerOperationIsHidden() {
+        let repo = TodoRepository()
+        let committedAhead = todoData([
+            "subscription_id": "sub-1",
+            "title": "Update v3",
+            "generation_operation_id": "op-3",
+            "guide_version": 3,
+            "pending_generation": NSNull()
+        ])
+        #expect(repo.projectedTodos(
+            documents: [("ahead", committedAhead)],
+            activeOperationBySubscription: ["sub-1": "op-2"]
+        ).isEmpty)
+    }
+
     @Test("Legacy and custom Todos pass through generation projection")
     @MainActor func legacyAndCustomProjection() {
         let repo = TodoRepository()
