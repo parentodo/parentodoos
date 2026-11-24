@@ -1,14 +1,15 @@
 # Sourced by test-passes.sh after the test passes. coverage_gate checks unit-side (unit and replay passes) plus
 # integration coverage and writes coverage-summary.json.
 
-# Args: the unit-side result bundles (XCRESULT_UNIT first, then the replay bundle when that pass ran).
+# Args: the unit-side coverage sources: XCRESULT_UNIT first, then per replay run its result bundle, or the
+# <run>.coverage.json that lib/replay-cache.sh stored when the run was a cache hit.
 coverage_gate() {
   if ! phase_selected unit || ! phase_selected integration; then
     log "Coverage gate skipped: --phase did not select both unit and integration"
   elif [ -d "$XCRESULT_UNIT" ] && [ -d "$XCRESULT_INTEGRATION" ]; then
     local bundle
     for bundle in "$@"; do
-      if [ ! -d "$bundle" ]; then
+      if [ ! -d "$bundle" ] && { [ ! -f "$bundle" ] || [ "${bundle%.coverage.json}" = "$bundle" ]; }; then
         log "ERROR: unit-side result bundle missing for coverage: $bundle"
         exit 1
       fi
@@ -18,6 +19,10 @@ coverage_gate() {
     # The unit and replay passes split one old unit pass. Their bundles are joined per function: for each function,
     # the highest coveredLines either pass saw. Each suite drives whole functions, so this matches the single pass
     # (measured on a real split: 4530 of 4530 functions equal). It can only under-count, never over-count.
+    # A replay run that was a cache hit gives the coverage report stored when it last passed. Its key covers every
+    # app source file, so the report describes the same functions; it joins like a bundle, by path inside the repo,
+    # because the pass may come from another worktree. A function it no longer matches falls back to per-file MAX.
+    # So a hit, too, can only under-count.
     # xcresulttool merge and xccov merge were measured and rejected: they changed executable line counts and
     # dropped covered lines (ParentodoApp.swift 119 in both inputs, 47 merged).
     # Aggregate coverage across unit + integration xcresults. Different passes
@@ -34,7 +39,7 @@ coverage_gate() {
     # little unit-test value. UI pass is excluded too (same reason — mostly
     # View coverage that we already filter out).
     if ! COVERAGE=$(python3 -c "
-import sys, json, math, subprocess
+import sys, json, math, os, subprocess
 VIEW_DIRS = ('/Views/', '/FeltDollViews.swift', '/SharedComponents.swift', 'ParentodoApp.swift', 'ObjCExceptionCatcher.m', 'AppleSignInCoordinator.swift')
 def numbers(entry, xcresult, path):
     try:
@@ -46,19 +51,34 @@ def numbers(entry, xcresult, path):
         raise RuntimeError(f'Invalid coverage values in {xcresult}: {path}')
     return covered, total
 
-def app_files(xcresult):
+ROOTS = sorted({sys.argv[1], os.path.realpath(sys.argv[1])})
+
+def report(source):
+    if source.endswith('.coverage.json'):
+        with open(source) as stored:
+            recorded = json.load(stored)
+        return recorded['report'], recorded['roots']
     out = subprocess.check_output(
-        ['xcrun', 'xccov', 'view', '--report', '--json', xcresult],
+        ['xcrun', 'xccov', 'view', '--report', '--json', source],
         text=True
     )
-    data = json.loads(out)
+    return json.loads(out), ROOTS
+
+def inside_repo(path, roots):
+    for root in sorted(roots, key=len, reverse=True):
+        if path.startswith(root + '/'):
+            return path[len(root) + 1:]
+    return path
+
+def app_files(xcresult):
+    data, roots = report(xcresult)
     if not any(t.get('name') == 'Parentodo.app' for t in data.get('targets', [])):
         raise RuntimeError(f'Parentodo.app coverage target missing from {xcresult}')
     for t in data.get('targets', []):
         if t['name'] != 'Parentodo.app':
             continue
         for f in t.get('files', []):
-            path = f.get('path', '') or f.get('name', '')
+            path = inside_repo(f.get('path', '') or f.get('name', ''), roots)
             if not any(v in path for v in VIEW_DIRS):
                 yield path, f
 
@@ -95,7 +115,7 @@ def unit_side(bundles):
             result[path] = file_max
     return result
 
-integration, unit_bundles = sys.argv[1], sys.argv[2:]
+integration, unit_bundles = sys.argv[2], sys.argv[3:]
 file_coverage = unit_side(unit_bundles)
 for path, f in app_files(integration):
     covered, total = numbers(f, integration, path)
@@ -107,7 +127,7 @@ if total_total > 0:
     print(f'{total_covered / total_total * 100:.1f}')
 else:
     print('0.0')
-" "$XCRESULT_INTEGRATION" "$@"); then
+" "$REPO_DIR" "$XCRESULT_INTEGRATION" "$@"); then
       log "ERROR: could not calculate finite coverage from unit and integration xcresults"
       exit 1
     fi
