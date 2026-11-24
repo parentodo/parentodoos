@@ -14,6 +14,7 @@ const {
   deterministicTodoId,
   upgradeGuide,
   unsubscribeGuide,
+  claimLifecycleOperationChunk,
 } = require("../src/firestore-adapter");
 const { guideUpdatedHandler } = require("../src/guide-upgrade-trigger");
 const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
@@ -1403,15 +1404,16 @@ test("guide staged insert interruption replays exact operation without duplicate
   assert.equal((await familyRef.collection("activities").get()).empty, true);
 });
 
-// F17 (issue #100) pins today's defect. The rule that flips it: a stage that Unsubscribe
-// orphaned does not outlive the re-add. Once the subscription is active again, the next
-// upgrade of it, a same-id resume or a new operation id, finalizes or clears every Todo
-// whose pending_generation came from the superseded operation, the hidden staged add
-// included. When that rule lands, each "today" assertion below flips and this test is
-// rewritten to require the new end state.
-test("F17 (#100) pin: an upgrade staged, then Unsubscribe and re-add, leaves its staged Todos hidden and no retry finishes them", async () => {
-  const { user, familyRef, parentId, childId } = await fixture("guide-f17");
-  const guideId = id("guide-f17");
+// F17 (#100). The rule: nothing an upgrade staged outlives an Unsubscribe. Unsubscribe deletes
+// the hidden staged add, clears pending_generation on every other Todo of the subscription,
+// and supersedes the operation; a superseded operation is never claimed again, and the next
+// upgrade with the same inputs takes its successor id. So the re-added subscription shows its
+// v1 Todos, and a later upgrade runs from scratch to v2.
+// The trigger path takes now as a parameter; the windows sit in 2027, after this instant.
+const F17_TRIGGER_NOW = new Date("2026-11-24T00:00:00Z");
+async function stageGuideF17(label, { viaTrigger = false } = {}) {
+  const { user, familyRef, parentId, childId } = await fixture(label);
+  const guideId = id(label);
   const subscriptionId = `${guideId}__${childId}`;
   const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
   // Windows sit years after the fixture child's 2018-01-01 birth, so no item has ended.
@@ -1439,21 +1441,27 @@ test("F17 (#100) pin: an upgrade staged, then Unsubscribe and re-add, leaves its
     title: updatedItem.title, window_start: "2027-01-12", window_end: "2027-01-18", guide_version: 1,
     created_at: subscribedAt, updated_at: subscribedAt,
   });
-  await db.collection("guides").doc(guideId).set({
+  const guide = {
     guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
     items: [{ ...updatedItem, title: "Update v2" }, addedItem],
-  });
+  };
+  await db.collection("guides").doc(guideId).set(guide);
   const resumePayload = {
-    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id("guide-f17-upgrade"),
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-upgrade`),
     guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
   };
 
-  // 1-2. Tap, then UpgradeInterrupted: staging completes and the finalizer's first page fails.
+  // Tap, then UpgradeInterrupted: staging completes and the finalizer's first page fails.
   setAnchorRecalculationHooks({
     guideFinalizerPage: async () => { throw new Error("f17_interrupt_after_staging"); },
   });
   try {
-    await assert.rejects(upgradeGuide(DATABASE_ID, resumePayload), /f17_interrupt_after_staging/);
+    await assert.rejects(
+      viaTrigger
+        ? applyCriticalGuideUpgrade(DATABASE_ID, guideId, guide, 2, F17_TRIGGER_NOW, { familyId: familyRef.id })
+        : upgradeGuide(DATABASE_ID, resumePayload),
+      /f17_interrupt_after_staging/,
+    );
   } finally {
     setAnchorRecalculationHooks();
   }
@@ -1464,63 +1472,125 @@ test("F17 (#100) pin: an upgrade staged, then Unsubscribe and re-add, leaves its
   assert.equal((await read(addTodoRef)).pending_generation?.status, "hidden");
   assert.equal((await read(addTodoRef)).status, undefined);
 
-  // 3. Unsubscribe clears the subscription's stage and supersedes the operation; the Todos keep theirs.
-  await unsubscribeGuide(DATABASE_ID, {
-    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id("guide-f17-unsubscribe"),
+  const unsubscribePayload = {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-unsubscribe`),
     guideId, subjectMemberId: childId, expectedSubscriptionUpdatedAt: stagedSubscription.updated_at,
-  });
+  };
+  await unsubscribeGuide(DATABASE_ID, unsubscribePayload);
   const operationRef = familyRef.collection("lifecycleOperations").doc(stagedOperationId);
-  assert.equal((await read(operationRef)).state, "superseded");
+  return {
+    user, familyRef, guideId, guide, subscriptionRef, updateTodoRef, addTodoRef,
+    resumePayload, unsubscribePayload, stagedOperationId, operationRef,
+  };
+}
 
-  // 4. Drain: the iOS re-add writes exactly these three fields
+async function reAddF17(subscriptionRef) {
+  // Drain: the iOS re-add writes exactly these three fields
   // (TodoRepositoryGuidesOperation+Feature.swift applyGuideSubscription) and no Todo.
   await subscriptionRef.update({ unsubscribed_at: null, active: true, updated_at: timestamp() });
+  return read(subscriptionRef);
+}
 
-  // 5. UpgradeResume: the same client operation id with the re-read updated_at is refused.
-  const reAdded = await read(subscriptionRef);
-  await assert.rejects(
-    upgradeGuide(DATABASE_ID, { ...resumePayload, expectedSubscriptionUpdatedAt: reAdded.updated_at }),
-    /guide_upgrade_superseded/,
-  );
-  // Today: the claim moved the superseded operation on to finalizing, and nothing else changed.
-  assert.equal((await read(operationRef)).state, "finalizing");
-  const afterResume = await read(subscriptionRef);
-  assert.equal(afterResume.active, true);
-  assert.equal(afterResume.unsubscribed_at, null);
-  assert.equal(afterResume.pending_generation, null);
-  assert.equal(afterResume.active_generation ?? null, null);
-  assert.equal(afterResume.guide_version, 1);
-  // Today: both Todos still carry the superseded stage. With no active_generation on the
-  // subscription, iOS drops the updated Todo (TodoRepositoryMapping+Feature.swift
-  // projectedSubscribedTodo) and the add stays hidden.
-  const updateAfterResume = await read(updateTodoRef);
-  assert.equal(updateAfterResume.pending_generation?.operation_id, stagedOperationId);
-  assert.equal(updateAfterResume.title, "Update v1");
-  const addAfterResume = await read(addTodoRef);
-  assert.equal(addAfterResume.pending_generation?.operation_id, stagedOperationId);
-  assert.equal(addAfterResume.pending_generation?.status, "hidden");
-  assert.equal(addAfterResume.status, undefined);
+async function assertUpgradedToV2(f17) {
+  const upgraded = await read(f17.subscriptionRef);
+  assert.equal(upgraded.guide_version, 2);
+  assert.equal(upgraded.pending_generation, null);
+  assert.equal(typeof upgraded.active_generation?.operation_id, "string");
+  assert.notEqual(upgraded.active_generation.operation_id, f17.stagedOperationId);
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  const update = await read(f17.updateTodoRef);
+  assert.equal(update.pending_generation, null);
+  assert.equal(update.title, "Update v2");
+  assert.equal(update.generation_operation_id, upgraded.active_generation.operation_id);
+  const add = await read(f17.addTodoRef);
+  assert.equal(add.pending_generation, null);
+  assert.equal(add.status, "pending");
+  assert.equal(add.title, "Added in v2");
+  assert.equal(add.generation_operation_id, upgraded.active_generation.operation_id);
+  return upgraded;
+}
 
-  // A new client operation id through the upgradeGuide callable finishes the update but not the add.
-  const fresh = await callable("upgradeGuide", user.idToken, {
-    operationId: id("guide-f17-fresh"),
-    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: iso(afterResume.updated_at),
+test("F17 (#100): Unsubscribe rolls back a staged upgrade, the re-add shows v1, and a same-id retry upgrades through the successor operation", async () => {
+  const f17 = await stageGuideF17("guide-f17");
+
+  // Unsubscribe: the stage is gone from every Todo, the hidden add is deleted, the operation is superseded.
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  const rolledBack = await read(f17.updateTodoRef);
+  assert.equal(rolledBack.pending_generation, null);
+  assert.equal(rolledBack.title, "Update v1");
+  assert.equal(rolledBack.status, "pending");
+  assert.equal(await read(f17.addTodoRef), null);
+
+  // Re-add: the subscription is active at v1 with no stage, so iOS shows the v1 Todo
+  // (TodoRepositoryMapping+Feature.swift projectedSubscribedTodo: no active_generation, no pending_generation).
+  const reAdded = await reAddF17(f17.subscriptionRef);
+  assert.equal(reAdded.guide_version, 1);
+  assert.equal(reAdded.pending_generation, null);
+  assert.equal(reAdded.pending_upgrade_to, null);
+  assert.equal((await read(f17.updateTodoRef)).pending_generation, null);
+
+  // The same client operation id with the re-read updated_at runs the successor operation to v2.
+  const retried = await upgradeGuide(DATABASE_ID, { ...f17.resumePayload, expectedSubscriptionUpdatedAt: reAdded.updated_at });
+  assert.equal(retried.results?.[0]?.state, "completed", JSON.stringify(retried));
+  const upgraded = await assertUpgradedToV2(f17);
+  assert.equal(retried.results[0].operationId, upgraded.active_generation.operation_id);
+
+  // A verbatim retry of that call replays the successor's receipt.
+  const replay = await upgradeGuide(DATABASE_ID, { ...f17.resumePayload, expectedSubscriptionUpdatedAt: reAdded.updated_at });
+  assert.equal(replay.idempotent, true);
+  assert.equal(replay.operationId, upgraded.active_generation.operation_id);
+});
+
+test("F17 (#100): after the rollback and re-add, a new client operation id upgrades the subscription to v2", async () => {
+  const f17 = await stageGuideF17("guide-f17-fresh");
+  const reAdded = await reAddF17(f17.subscriptionRef);
+  const fresh = await callable("upgradeGuide", f17.user.idToken, {
+    operationId: id("guide-f17-fresh-call"),
+    guideId: f17.guideId, subjectMemberId: f17.resumePayload.subjectMemberId, toVersion: 2,
+    expectedSubscriptionUpdatedAt: iso(reAdded.updated_at),
   });
   assert.equal(fresh.response.ok, true, JSON.stringify(fresh.body));
-  const upgraded = await read(subscriptionRef);
-  assert.equal(upgraded.guide_version, 2);
-  assert.equal(typeof upgraded.active_generation?.operation_id, "string");
-  assert.notEqual(upgraded.active_generation.operation_id, stagedOperationId);
-  const updateAfterFresh = await read(updateTodoRef);
-  assert.equal(updateAfterFresh.pending_generation, null);
-  assert.equal(updateAfterFresh.title, "Update v2");
-  // Today: the hidden add is skipped by both the planner (no status) and the add loop
-  // (its document exists), so it keeps the superseded stage and iOS never shows it.
-  const addAfterFresh = await read(addTodoRef);
-  assert.equal(addAfterFresh.pending_generation?.operation_id, stagedOperationId);
-  assert.equal(addAfterFresh.pending_generation?.status, "hidden");
-  assert.equal(addAfterFresh.status, undefined);
-  assert.equal(addAfterFresh.title, undefined);
+  await assertUpgradedToV2(f17);
+});
+
+test("F17 (#100): the trigger path takes the successor of the operation an Unsubscribe superseded", async () => {
+  const f17 = await stageGuideF17("guide-f17-trigger", { viaTrigger: true });
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  assert.equal(await read(f17.addTodoRef), null);
+  await reAddF17(f17.subscriptionRef);
+  const result = await applyCriticalGuideUpgrade(DATABASE_ID, f17.guideId, f17.guide, 2, F17_TRIGGER_NOW, { familyId: f17.familyRef.id });
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  assert.notEqual(result.results[0].operationId, f17.stagedOperationId);
+  await assertUpgradedToV2(f17);
+});
+
+test("F17 (#100): an Unsubscribe retry after a lost response is idempotent and leaves the rollback as it is", async () => {
+  const f17 = await stageGuideF17("guide-f17-unsub-retry");
+  const before = await read(f17.updateTodoRef);
+  const retried = await unsubscribeGuide(DATABASE_ID, f17.unsubscribePayload);
+  assert.equal(retried.idempotent, true);
+  const after = await read(f17.updateTodoRef);
+  assert.equal(after.pending_generation, null);
+  assert.equal(iso(after.updated_at), iso(before.updated_at));
+  assert.equal(await read(f17.addTodoRef), null);
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+});
+
+test("F17 (#100): a claim on a superseded upgrade operation stages nothing and keeps it superseded", async () => {
+  const f17 = await stageGuideF17("guide-f17-claim");
+  // Rewind the operation as if a resume's claim had raced the Unsubscribe: targets unclaimed.
+  await f17.operationRef.update({ cursor: 0 });
+  const before = (await f17.familyRef.collection("lifecycleMarkers").get()).size;
+  const claim = await claimLifecycleOperationChunk(
+    DATABASE_ID, f17.familyRef.id, f17.stagedOperationId, "guide-upgrade",
+    async () => { throw new Error("f17_claim_ran_an_effect"); },
+  );
+  assert.equal(claim.state, "superseded");
+  assert.equal(claim.writes, 0);
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  assert.equal((await f17.familyRef.collection("lifecycleMarkers").get()).size, before);
+  assert.equal((await read(f17.subscriptionRef)).pending_generation, null);
+  assert.equal(await read(f17.addTodoRef), null);
 });
 
 // R1 (#101) pins today's defect. A Todo completed between staging and the resume is
