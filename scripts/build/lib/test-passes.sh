@@ -1,7 +1,6 @@
 # Sourced by scripts/local-build.sh at Step 1. Builds for testing once, runs the test passes and the coverage gate in
 # the caller's shell, so its variables and traps apply.
 
-source "$SCRIPT_DIR/lib/ui-test-lock.sh"
 source "$SCRIPT_DIR/lib/render-skip.sh"
 source "$SCRIPT_DIR/lib/test-pass.sh"
 source "$SCRIPT_DIR/lib/coverage-gate.sh"
