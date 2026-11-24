@@ -91,8 +91,10 @@ function classify(prev, cur) {
   if (cur.flips === prev.flips + 1) found.push({ model: "FlipPerm", action: { kind: "flipPermission", denied: cur.perm === "denied" } });
   if (cur.changes === prev.changes + 1) found.push({ model: "Change", action: { kind: "change", world: worldOf(cur) } });
   if (cur.started === prev.started + 1) found.push({ model: "Start", action: { kind: "start", foreground: cur.pass[cur.started - 1].kind === "foreground" } });
-  for (const name of ["day", "relaunches", "bg", "refreshArmed"]) {
-    if (!same(prev[name], cur[name])) throw new Error("unsupported step: " + name + " changed");
+  if (cur.day === prev.day + 1) found.push({ model: "Midnight", action: { kind: "midnight" } });
+  if (cur.relaunches === prev.relaunches + 1) found.push({ model: "Relaunch", action: { kind: "relaunch" } });
+  for (const name of ["bg", "refreshArmed"]) {
+    if (!same(prev[name], cur[name]) && found.length === 0) throw new Error("unsupported step: " + name + " changed");
   }
   if (found.length === 0) {
     prev.pass.forEach((p, j) => {
