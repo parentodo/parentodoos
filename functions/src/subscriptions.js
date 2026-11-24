@@ -87,9 +87,6 @@ async function unsubscribeGuide(
     const pendingOperationSnap = pendingOperationRef
       ? await transaction.get(pendingOperationRef)
       : null;
-    // Nothing staged outlives an Unsubscribe (#100): a hidden staged add is deleted and every
-    // other Todo of the subscription drops its pending_generation, a leftover of a finished
-    // operation included. A re-add then shows the Todos as they were before the upgrade.
     const todoSnap = await transaction.get(familyRef.collection("todos").where("subscription_id", "==", id));
     const currentRevision = Number(current.revision || 0);
     const revision = currentRevision + 1;
@@ -106,7 +103,8 @@ async function unsubscribeGuide(
     for (const todo of todoSnap.docs) {
       const data = todo.data() || {};
       if (data.pending_generation == null) continue;
-      if (data.status == null) transaction.delete(todo.ref);
+      const hiddenStagedAdd = data.status == null;
+      if (hiddenStagedAdd) transaction.delete(todo.ref);
       else transaction.update(todo.ref, { pending_generation: null, updated_at: now });
     }
     if (pendingOperationRef && pendingOperationSnap?.exists
