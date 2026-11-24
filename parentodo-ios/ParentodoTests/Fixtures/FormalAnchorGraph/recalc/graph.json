@@ -132,40 +132,40 @@
   },
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 950272,
-    "sources": 210351,
-    "edges": 3563661,
-    "transitions": 5668872,
+    "states": 964214,
+    "sources": 211755,
+    "edges": 3594106,
+    "transitions": 5675723,
     "actions": {
-      "ArchiveMember": 148890,
-      "ArchiveTodo": 392919,
+      "ArchiveMember": 150222,
+      "ArchiveTodo": 396242,
       "BackfillCivil": 46368,
-      "Complete": 305174,
-      "EditBirth": 203436,
-      "EditBirthInterrupted": 203436,
-      "Reanchor": 123001,
-      "RecalcApplyFinalize": 11514,
-      "RecalcGenerate": 57083,
-      "RecalcSeal": 76256,
-      "RestoreMember": 55506,
-      "RestoreTodo": 227406,
-      "Revert": 87745,
-      "ShiftChain": 610348,
-      "ShiftSolo": 610348,
-      "SubscribeStale": 21456,
-      "WriteAnchorsRow": 210351,
-      "WriteTimestampOnly": 172424
+      "Complete": 308096,
+      "EditBirth": 204345,
+      "EditBirthInterrupted": 204345,
+      "Reanchor": 126324,
+      "RecalcApplyFinalize": 11610,
+      "RecalcGenerate": 57317,
+      "RecalcSeal": 77820,
+      "RestoreMember": 55576,
+      "RestoreTodo": 228187,
+      "Revert": 88146,
+      "ShiftChain": 616192,
+      "ShiftSolo": 616192,
+      "SubscribeStale": 21672,
+      "WriteAnchorsRow": 211755,
+      "WriteTimestampOnly": 173697
     },
     "outcomes": {
-      "advanced": 69423,
-      "completed": 6895,
-      "ok": 3397736,
-      "past_window": 21072,
-      "superseded": 68535
+      "advanced": 70937,
+      "completed": 6985,
+      "ok": 3427267,
+      "past_window": 20092,
+      "superseded": 68825
     }
   },
   "sha256": {
-    "states": "c588a6801323dbca78ee26305953ddfd5940837b5cac74eb29f9d59453b2bd66",
-    "edges": "13bee4560eb8c645ddc505d067002652b257d3d7d20bac24357b81c9cedee6de"
+    "states": "6726b0813f007ede4ad9972f2afcc7211f4f2681f553344be60f842d4d3cf592",
+    "edges": "bedc7a012b39b5182ecec1149352d40c30b6758d81685aba027adebc334e5b17"
   }
 }
