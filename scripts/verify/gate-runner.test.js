@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { runRows, gateCache } = require("./gate-runner");
@@ -49,7 +50,7 @@ function repo(t) {
   fs.writeFileSync(path.join(work, "a.txt"), "a\n");
   git(work, "add", ".");
   git(work, "commit", "-qm", "base");
-  return { dir, work, env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH } };
+  return { dir, work, env: sealedEnv({ PATH: bin + path.delimiter + process.env.PATH }) };
 }
 
 test("rows run at the same time: each row waits for a file the other writes", async (t) => {
