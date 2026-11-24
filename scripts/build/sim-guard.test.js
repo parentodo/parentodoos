@@ -239,6 +239,7 @@ test("status reports booted count, age, stamp and holder", (t) => {
   const result = run(fixture, ["status"]);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^booted=2$/m);
+  assert.match(result.stdout, /^max_booted=3$/m);
   assert.match(result.stdout, new RegExp(`device=${UDID_A} .*age=300 stamp=yes held=slot-1`));
   assert.match(result.stdout, new RegExp(`device=${UDID_B} .*stamp=no held=-`));
 });
