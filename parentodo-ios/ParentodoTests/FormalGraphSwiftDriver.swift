@@ -46,7 +46,8 @@ final class FormalGraphSwiftDriver {
             defaultValue: "The selected schedule date is invalid."
         ): "past_window",
         ErrorText.shiftNotInGuideChain: "not_in_guide_chain",
-        ErrorText.shiftTargetNotPending: "not_pending"
+        ErrorText.shiftTargetNotPending: "not_pending",
+        ErrorText.occurredOnInFuture: "future_occurrence"
     ]
 
     func run(_ step: FormalGraphStep, from state: FormalGraphState) async throws -> (Outcome, [FormalGraphTodo]) {
@@ -54,6 +55,7 @@ final class FormalGraphSwiftDriver {
         repo.chainShiftTransactionCalled = false
         repo.capturedChainShiftAffectedTodoIds = []
         store.lastError = nil
+        store.clock = fixedNow(try day(state.today))
         store.todos = try state.todos.indices.map { try makeTodo(index: $0, state: state) }
         let id = header.todos[step.target].id
         guard let live = store.todos.first(where: { $0.id == id }) else { throw FormalGraphError.line(step.description) }
