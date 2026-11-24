@@ -38,17 +38,20 @@ const path = require("node:path");
 const zlib = require("node:zlib");
 const [committed, fresh] = process.argv.slice(2);
 const names = (dir) => fs.readdirSync(dir).sort();
+// The root also holds the Swift replay's own fixtures (shift-requests.json, rule-census.json), which the export does
+// not write; only the scenario folders are compared.
+const scenarios = (dir) => names(dir).filter((name) => fs.statSync(path.join(dir, name)).isDirectory());
 const read = (dir, name) => {
   const bytes = fs.readFileSync(path.join(dir, name));
   return name.endsWith(".deflate") ? zlib.inflateRawSync(bytes) : bytes;
 };
-if (JSON.stringify(names(committed)) !== JSON.stringify(names(fresh))) {
-  console.error("SYNC GRAPH: the committed folder holds scenarios " + names(committed) + ", a fresh export " + names(fresh)
+if (JSON.stringify(scenarios(committed)) !== JSON.stringify(scenarios(fresh))) {
+  console.error("SYNC GRAPH: the committed folder holds scenarios " + scenarios(committed) + ", a fresh export " + scenarios(fresh)
     + ". Fix: run export-sync-graph.sh and commit the folder");
   process.exit(1);
 }
 const summary = [];
-for (const scenario of names(fresh)) {
+for (const scenario of scenarios(fresh)) {
   const [a, b] = [path.join(committed, scenario), path.join(fresh, scenario)];
   if (JSON.stringify(names(a)) !== JSON.stringify(names(b))) {
     console.error("SYNC GRAPH: " + scenario + " holds " + names(a) + ", a fresh export " + names(b));
