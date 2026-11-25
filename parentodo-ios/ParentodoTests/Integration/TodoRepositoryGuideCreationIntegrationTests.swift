@@ -74,8 +74,8 @@ struct TodoRepositoryGuideCreationIntegrationTests {
     private func configureActor(on repository: TodoRepository) {
         repository.operationActorUIDProvider = { "test-uid" }
         repository.operationActorMemberIDProvider = { _, _ in "parent-1" }
-        repository.operationEnqueueOverride = { _ in }
-        repository.operationAcknowledgementOverride = { _ in }
+        repository.syncStorageProbe.onWriteOperation = { _ in }
+        repository.syncStorageProbe.onAcknowledgement = { _ in }
     }
     private func makeGuideRecord(memberIDs: [String]) -> GuideRecord {
         GuideRecord(id: "record-1", sourceGuideId: "guide-1", anchorType: .birthDate, subscriptions: memberIDs.map { memberID in
