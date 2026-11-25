@@ -27,7 +27,8 @@ extension FamilyDataStore {
             familyId: familyId,
             todoId: id,
             currentStatus: currentStatus,
-            actorMemberId: actorMemberId
+            actorMemberId: actorMemberId,
+            occurredOn: occurredOn
         ) else { return nil }
 
         let optimistic = toggledTodo(
@@ -60,7 +61,8 @@ extension FamilyDataStore {
         familyId: String,
         todoId: String,
         currentStatus: TodoStatus,
-        actorMemberId: String
+        actorMemberId: String,
+        occurredOn: String?
     ) -> Bool {
         do {
             try TodoUpdateMutationValidator.validateStatusToggle(
@@ -69,6 +71,9 @@ extension FamilyDataStore {
                 currentStatus: currentStatus,
                 actorMemberId: actorMemberId
             )
+            if currentStatus == .pending {
+                try TodoUpdateMutationValidator.validateOccurredOn(occurredOn, today: clock().isoDateString)
+            }
             return true
         } catch {
             publishMutationFailure(error)

@@ -43,7 +43,9 @@ test("every PARENTODO_ variable a script reads is either sealed from test childr
   const files = execFileSync("git", ["ls-files", "scripts", "parentodo-ios/scripts"], { cwd: REPO, encoding: "utf8" }).split("\n")
     .filter((file) => file && !/\.(test|fixture)\.js$/.test(file) && !file.includes("/fixtures/") && fs.existsSync(path.join(REPO, file)));
   const read = new Set(files.flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").match(/PARENTODO_[A-Z0-9_]*[A-Z0-9]/g) ?? []));
-  const unclassified = [...read].filter((name) => !SEALED.includes(name) && !CONTEXT.includes(name)).sort();
+  // A TEST_RUNNER_<NAME> switch is sealed under its full name; the scan also sees <NAME> inside it.
+  const sealed = (name) => SEALED.includes(name) || SEALED.includes("TEST_RUNNER_" + name);
+  const unclassified = [...read].filter((name) => !sealed(name) && !CONTEXT.includes(name)).sort();
   assert.deepEqual(unclassified, [], "add each to SEALED in scripts/build/lib/test-env.js when it changes what a run skips, caches or owns, else to CONTEXT here");
   assert.deepEqual(CONTEXT.filter((name) => !read.has(name)), [], "CONTEXT names a variable no script reads any more; delete it");
 });

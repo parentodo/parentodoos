@@ -31,17 +31,18 @@ function localBuildCode(repo, rel = LOCAL_BUILD, seen = new Set()) {
     .join("\n");
 }
 
-// What the local-build row runs: preflight, and its --phase list or every phase without one. null: no such row.
+// What the local-build row runs: preflight, --gate, and its --phase list or every phase without one. null: no such row.
 function localBuild(rows) {
   const row = rows.find((r) => LOCAL_BUILD_ROW.test(r));
   if (!row || /--(skip-tests|device)\b/.test(row)) return null;
   const list = /--phase\s+(\S+)/.exec(row);
-  return { preflight: !/--skip-preflight\b/.test(row), phases: new Set(list ? list[1].split(",") : ["rules", "functions", "unit", "integration", "ui", "app"]) };
+  return { preflight: !/--skip-preflight\b/.test(row), gate: /(^|\s)--gate(\s|$)/.test(row), phases: new Set(list ? list[1].split(",") : ["rules", "functions", "unit", "integration", "ui", "app"]) };
 }
 const EMULATOR_PHASES = ["unit", "integration", "ui"];
 const replayTable = (repo) => repo.read("scripts/build/replay-suites.txt") !== null;
+const anchorSuite = (repo) => repo.read("parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift") !== null;
 
-// phases: each entry must be selected (an array: any one of them). line: the invocation, matched on the file without
+// phases: each entry must be selected (an array: any one of them). gate: the row must pass --gate. line: the invocation, matched on the file without
 // comment lines; after: a marker the invocation must follow.
 const CHECKS = [
   { name: "verify-arch row", row: /(^|\s)scripts\/verify\/verify-arch\.sh(\s|$)/ },
@@ -61,6 +62,9 @@ const CHECKS = [
   { name: "replay input check", phases: ["unit"], file: LOCAL_BUILD, line: /replay-inputs\.js" check "\$REPO_DIR"/, when: replayTable },
   { name: "replay pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "replay-\$\{REPLAY_RUN_NAMES\[\$i\]\}"/, when: replayTable },
   { name: "replay pass on the run's own simulator", phases: ["unit"], file: LOCAL_BUILD, line: /^\s*replay_finish\s*$/, when: replayTable },
+  // Required once FormalAnchorGraphReplayTests exists: the unit pass replays every 16th anchor shard, and only the
+  // --gate anchor pass replays the rest.
+  { name: "anchor pass", phases: ["unit"], gate: true, file: LOCAL_BUILD, line: /run_test_pass "anchor"/, when: anchorSuite },
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
   { name: "Siri artifact check", phases: ["app"], file: LOCAL_BUILD, line: /validate-siri-artifact\.js" "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
@@ -79,7 +83,7 @@ function holds(check, rows, repo) {
   if (check.when && !check.when(repo)) return true;
   if (check.row) return rows.some((r) => check.row.test(r));
   const run = localBuild(rows);
-  if (!run || (check.preflight && !run.preflight)) return false;
+  if (!run || (check.preflight && !run.preflight) || (check.gate && !run.gate)) return false;
   if (!check.phases.every((p) => [].concat(p).some((one) => run.phases.has(one)))) return false;
   if (check.executable && !repo.executable(check.executable)) return false;
   if (check.file === LOCAL_BUILD && !expanded.has(repo)) {
@@ -161,7 +165,7 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const without = (phase) => GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, (m) => m.split(/[\s,]/).filter((p) => p !== phase).join(",").replace("--phase,", "--phase ")) : r));
   assert.deepEqual(missingChecks(without("rules"), disk), ["rules suite"]);
   assert.deepEqual(missingChecks(without("functions"), disk), ["functions npm test phase", "functions npm test runs the unit tests"]);
-  const unitChecks = ["unit pass", ...CHECKS.filter((c) => c.when === replayTable && replayTable(disk)).map((c) => c.name)];
+  const unitChecks = ["unit pass", ...CHECKS.filter((c) => (c.when === replayTable || c.when === anchorSuite) && c.when(disk)).map((c) => c.name)];
   assert.deepEqual(missingChecks(without("unit"), disk), [...unitChecks, "coverage gate"]);
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));
   assert.deepEqual(missingChecks(noEmulatorPhase, disk), ["formal-scheduler check.sh", ...unitChecks, "integration pass", "coverage gate"]);
@@ -169,6 +173,12 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   assert.deepEqual(missingChecks(without("app"), disk), ["Siri artifact check", "accessibility audit"]);
   assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r + " --skip-preflight" : r)), disk), CHECKS.filter((c) => c.preflight).map((c) => c.name));
   assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && (!c.when || c.when(disk))).map((c) => c.name));
+});
+
+test("dropping --gate from the local-build row reports the anchor pass alone", () => {
+  const row = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));
+  assert.match(row, /(^|\s)--gate(\s|$)/);
+  assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r.replace(/\s--gate(?=\s|$)/, "") : r)), disk), ["anchor pass"]);
 });
 
 // The --phase list is read by phases.sh, not by this test's parser: run it on the row's list.

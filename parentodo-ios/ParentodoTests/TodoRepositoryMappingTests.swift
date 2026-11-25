@@ -168,16 +168,16 @@ struct TodoRepositoryMappingTests {
         ]
         let staged = repo.projectedTodos(
             documents: [("old", old), ("addition", addition)],
-            activeOperationBySubscription: ["sub-1": "op-1"]
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-1", version: 1)]
         )
         #expect(staged.map(\.id) == ["old"])
         #expect(repo.projectedTodos(
             documents: [("addition", addition)],
-            activeOperationBySubscription: [:]
+            activeGenerationBySubscription: [:]
         ).isEmpty)
         #expect(repo.projectedTodos(
             documents: [("old", old)],
-            activeOperationBySubscription: ["sub-1": "op-1"],
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-1", version: 1)],
             inactiveSubscriptionIds: ["sub-1"]
         ).isEmpty)
 
@@ -192,7 +192,7 @@ struct TodoRepositoryMappingTests {
                     "payload": todoData(["title": "New", "window_start": "2026-05-01"])
                 ]]) { _, new in new })
             ],
-            activeOperationBySubscription: ["sub-1": "op-2"]
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-2", version: 2)]
         )
         #expect(flipped.map(\.id) == ["candidate", "old"])
         #expect(flipped.map(\.title) == ["New", "Old replacement"])
@@ -212,7 +212,7 @@ struct TodoRepositoryMappingTests {
         let repo = TodoRepository()
         let rows = repo.projectedTodos(
             documents: [("done", r1DoneTodo())],
-            activeOperationBySubscription: ["sub-1": "op-r1"]
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-r1", version: 2)]
         )
         let done = try #require(rows.first)
         #expect(rows.count == 1)
@@ -233,8 +233,57 @@ struct TodoRepositoryMappingTests {
         ]
         #expect(repo.projectedTodos(
             documents: [("done", r1DoneTodo().merging(["pending_generation": stage]) { _, new in new })],
-            activeOperationBySubscription: ["sub-1": "op-r1"]
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-r1", version: 2)]
         ).isEmpty)
+    }
+
+    @Test("#104: a done Todo an earlier upgrade stamped stays visible after the next upgrade")
+    @MainActor func doneTodoStampedByEarlierUpgradeIsShown() throws {
+        let repo = TodoRepository()
+        let done = r1DoneTodo().merging([
+            "generation_operation_id": "op-1",
+            "guide_version": 2
+        ]) { _, new in new }
+        let rows = repo.projectedTodos(
+            documents: [("done", done)],
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-2", version: 3)]
+        )
+        let shown = try #require(rows.first)
+        #expect(rows.count == 1)
+        #expect(shown.status == .done)
+        #expect(shown.title == "Update v1")
+    }
+
+    @Test("#104: a Todo a not yet active upgrade already committed stays hidden")
+    @MainActor func todoCommittedByNewerOperationIsHidden() {
+        let repo = TodoRepository()
+        let committedAhead = todoData([
+            "subscription_id": "sub-1",
+            "title": "Update v3",
+            "generation_operation_id": "op-3",
+            "guide_version": 3,
+            "pending_generation": NSNull()
+        ])
+        #expect(repo.projectedTodos(
+            documents: [("ahead", committedAhead)],
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-2", version: 2)]
+        ).isEmpty)
+    }
+
+    @Test("#104: an unstamped Todo newer than the active generation stays visible")
+    @MainActor func unstampedNewerTodoIsShown() throws {
+        let repo = TodoRepository()
+        let readded = todoData([
+            "subscription_id": "sub-1",
+            "title": "Re-added v3",
+            "guide_version": 3,
+            "pending_generation": NSNull()
+        ])
+        let rows = repo.projectedTodos(
+            documents: [("readded", readded)],
+            activeGenerationBySubscription: ["sub-1": ActiveGuideGeneration(operationId: "op-2", version: 2)]
+        )
+        #expect(rows.map(\.title) == ["Re-added v3"])
     }
 
     @Test("Legacy and custom Todos pass through generation projection")
@@ -245,7 +294,7 @@ struct TodoRepositoryMappingTests {
                 ("legacy", todoData()),
                 ("custom", todoData(["title": "Custom"]))
             ],
-            activeOperationBySubscription: [:]
+            activeGenerationBySubscription: [:]
         )
         #expect(rows.map(\.id) == ["custom", "legacy"])
     }

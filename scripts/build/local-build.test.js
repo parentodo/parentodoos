@@ -599,6 +599,38 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
 });
 
+test("--gate adds an anchor pass after the unit pass; without it there is no anchor pass", async (t) => {
+  const run = async (args) => {
+    const fixture = makeFixture(t);
+    const envLog = path.join(fixture.root, "xcodebuild-env.log");
+    const result = await runLocalBuild(fixture, {
+      args: ["--skip-preflight", ...args, "--phase", "unit"],
+      environment: { XCODEBUILD_ENV_LOG: envLog, TEST_TIMEOUT: undefined, PARENTODO_CPU_ARCH: "arm64" },
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const flags = Object.fromEntries(fs.readFileSync(envLog, "utf8").trim().split("\n")
+      .map((line) => [line.split(" ")[0].replace(/^Parentodo-|\.xcresult$/g, ""), /TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=(\S+)/.exec(line)?.[1] ?? "unset"]));
+    return { result, fixture, flags };
+  };
+  const gate = await run(["--gate"]);
+  const passes = xcresultPasses(gate.fixture);
+  assert.deepEqual(passes.filter((p) => !p.startsWith("replay-")), ["unit", "anchor"]);
+  assert.ok(passes.includes(REPLAY_BUNDLE), "--gate must not drop the replay runs");
+  assert.deepEqual(Object.entries(gate.flags).filter(([, v]) => v !== "unset"), [["anchor", "rest"]], "only the anchor pass may see the rest-of-shards flag");
+  const anchor = callFor(gate.fixture, "anchor");
+  assert.match(anchor, /^test-without-building -xctestrun \S+ -derivedDataPath \S+\/TestRuns\/anchor /);
+  assert.match(anchor, new RegExp(`-destination platform=iOS Simulator,id=${PRIMARY_SIM} `));
+  assert.match(anchor, /-only-testing:ParentodoTests\/FormalAnchorGraphReplayTests/);
+  assert.match(anchor, /-parallel-testing-enabled NO/);
+  assert.match(anchor, /-enableCodeCoverage YES/, "the anchor pass must reuse the unit pass's coverage build");
+  assert.doesNotMatch(callFor(gate.fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
+  assert.match(gate.result.stdout, /Running anchor tests on \S+ \(timeout: 2700s,/);
+  assert.match(gate.result.stdout, /anchor tests passed/);
+  const plain = await run([]);
+  assert.deepEqual(xcresultPasses(plain.fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
+  assert.deepEqual(Object.values(plain.flags).filter((v) => v !== "unset"), []);
+});
+
 test("--phase rules,functions touches no simulator and no xcodebuild", async (t) => {
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "rules,functions"] });

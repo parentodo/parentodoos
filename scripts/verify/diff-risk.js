@@ -23,7 +23,8 @@ const DESIGN = [
 const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
 const RANK = { docs: 0, design: 1, full: 2 };
 
-const FULL_LOCAL_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app";
+// --gate adds the anchor pass (local-build.sh): the anchor graph shards the unit pass leaves out.
+const FULL_LOCAL_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app";
 // Offset 450 keeps the emulator suites off the build-slot offsets local-build leases, the default suite and the
 // rules (300) and lifecycle (420) suites; functions-emulator-gate.test.js checks every fixed port (firebase-tools
 // picks a free Firestore websocket port). Two runs at 450 on one Mac take turns on its emulator lease.

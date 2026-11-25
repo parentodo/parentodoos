@@ -83,7 +83,8 @@ struct TodoLifecycleErrorContractTests {
             session: session,
             bearerTokenProvider: { "test-bearer-token" },
             baseURL: baseURL,
-            databaseID: databaseID
+            databaseID: databaseID,
+            clock: lifecycleTestClock
         )
         return (client, session)
     }
