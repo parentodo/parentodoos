@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once (diff-risk.js GATES stays the one
-// table). Each row writes its own log; the first failing row stops the rest. A row that passed on this exact tree and
-// toolchain is not run again, so a rerun after one flaky row runs only the rows that did not pass.
+// Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
+// orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
+// failing row stops the rest. A row that passed on this exact tree and toolchain is not run again, so a rerun after one
+// flaky row runs only the rows that did not pass.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
 // PARENTODO_GATE_JOBS: rows at once (default: all). PARENTODO_GATE_NO_CACHE=1: run every row.
 "use strict";
@@ -21,11 +22,15 @@ function sh(cwd, cmd, args, env = process.env) {
 }
 
 function parsePlan(text) {
-  const plan = { tier: null, reasons: [], steps: [] };
+  const plan = { tier: null, reasons: [], steps: [], after: {} };
   for (const line of text.split("\n")) {
     if (line.startsWith("TIER=")) plan.tier = line.slice(5);
     else if (line.startsWith("REASON=")) plan.reasons.push(line.slice(7));
     else if (line.startsWith("STEP=")) plan.steps.push(line.slice(5));
+    else if (line.startsWith("AFTER=")) {
+      if (!plan.steps.length) throw new Error("merge-gate.js --plan printed an AFTER line before any STEP line");
+      plan.after[plan.steps[plan.steps.length - 1]] = line.slice(6);
+    }
   }
   return plan;
 }
@@ -110,10 +115,25 @@ function watchRow(pgid, graceMs) {
   return () => watcher.stdin.end("\n");
 }
 
+// after: a waiting row's command to the command of the row it waits for. A name that is not a row, or a wait that
+// comes back to its own row, would leave a row queued for good, so either throws before any row starts.
+function checkOrder(rows, after) {
+  for (const [row, awaited] of Object.entries(after)) {
+    for (const name of [row, awaited]) {
+      if (!rows.includes(name)) throw new Error("gate-runner: the row order names '" + name + "', which is not a row of this gate. Fix: in diff-risk.js AFTER, name a GATES row exactly.");
+    }
+    for (let at = awaited, seen = new Set([row]); at !== undefined; at = after[at]) {
+      if (seen.has(at)) throw new Error("gate-runner: '" + row + "' waits for itself through diff-risk.js AFTER. Fix: remove an entry of that cycle.");
+      seen.add(at);
+    }
+  }
+}
+
 const secs = (row) => (row.ended && row.started ? ((row.ended - row.started) / 1000).toFixed(1) + "s" : "-");
 
 // rows: command strings. Resolves { ok, rows } once every started row's process group has exited.
-function runRows({ rows, cwd, logDir, jobs = rows.length, cache = null, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {} }) {
+function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, cache = null, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {} }) {
+  checkOrder(rows, after);
   const state = rows.map((cmd, i) => ({ cmd, n: i + 1, state: "queued", log: path.join(logDir, String(i + 1) + "-" + cmd.replace(/[^A-Za-z0-9.]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) + ".log") }));
   const tag = (row) => row.n + "/" + rows.length + " " + row.cmd;
   for (const row of state) {
@@ -146,7 +166,14 @@ function runRows({ rows, cwd, logDir, jobs = rows.length, cache = null, say = co
     const start = () => {
       if (stopping) return finish();
       for (const row of state) {
-        if (row.state !== "queued" || running().length >= jobs) continue;
+        if (row.state !== "queued") continue;
+        const awaited = row.cmd in after ? state.find((r) => r.cmd === after[row.cmd]) : null;
+        if (awaited && awaited.state !== "passed" && awaited.state !== "hit") {
+          if (!row.waiting) say("[gate] " + row.n + " waits for row " + awaited.n);
+          row.waiting = true;
+          continue;
+        }
+        if (running().length >= jobs) continue;
         const fd = fs.openSync(row.log, "w");
         const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
@@ -196,7 +223,14 @@ async function main(argv) {
     console.error("run-merge-gate: merge-gate.js --plan " + base + " failed (see above), at scripts/verify/merge-gate.js:1. Fix: check that " + base + " exists here (git fetch), then rerun.");
     return 2;
   }
-  const plan = parsePlan(planText);
+  let plan;
+  try {
+    plan = parsePlan(planText);
+    checkOrder(plan.steps, plan.after);
+  } catch (e) {
+    console.error("run-merge-gate: " + e.message);
+    return 2;
+  }
   for (const reason of plan.reasons) console.log("run-merge-gate: full gate because " + reason);
   console.log("run-merge-gate: tier=" + plan.tier);
   const cache = gateCache(cwd);
@@ -216,7 +250,7 @@ async function main(argv) {
     if (!stop) process.exit(code);
     stop("run-merge-gate got " + sig);
   });
-  const result = await runRows({ rows: plan.steps, cwd, logDir, jobs: Math.max(jobs, 1), cache: cache.off ? null : cache, onStop: (fn) => (stop = fn) });
+  const result = await runRows({ rows: plan.steps, after: plan.after, cwd, logDir, jobs: Math.max(jobs, 1), cache: cache.off ? null : cache, onStop: (fn) => (stop = fn) });
   console.log(table(result.rows));
   if (interrupted) return interrupted;
   if (!result.ok) {
