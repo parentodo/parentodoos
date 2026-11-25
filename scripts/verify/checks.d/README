@@ -3,11 +3,14 @@ Git-hook checks. scripts/verify/run-checks.sh runs every file in this folder exc
 Who calls it, and on what content
 - pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold.
 - commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below).
-- pre-push runs "run-checks.sh --commit <sha>" for each commit it pushes: the content of that commit.
+- pre-push runs the checks once per pushed ref, on the commit that ref gets, however many commits the push holds.
+  A lane ref: "run-checks.sh --range <base> <sha>", where <base> is the merge base of <sha> with what the remote ref
+  has now, or with the remote dev/build for a new ref. dev/build, main, prod/build and a ref with no such base:
+  "run-checks.sh --commit <sha>".
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 
 The tree under check
-- For --staged, --commit-msg and --commit the runner writes the content to a temporary git worktree and runs the
+- For --staged, --commit-msg, --commit and --range the runner writes the content to a temporary git worktree and runs the
   checks that this content holds, from there. An unstaged edit, an untracked file or another checked-out branch
   cannot change the result, and a commit is judged by the checks it contains.
 - PARENTODO_CHECK_ROOT is the top of the tree under check. It is also the working directory of the check, the
@@ -16,6 +19,9 @@ The tree under check
 - The tree is a real git checkout. For --staged its index holds the staged content and its HEAD is the HEAD of the
   commit in progress, so "git diff --cached --name-only" lists the staged files. For --commit its HEAD is that commit
   and nothing is staged. Branches and remote refs are those of the clone.
+- For --range a check gets one of two trees. By default: --all, HEAD is the pushed commit and nothing is staged, the
+  same as --commit. With "# run-checks: push-range" (see below): --staged, HEAD is <base> and the content of the
+  pushed commit is staged, so "git diff --cached --name-only" lists every file the push changes.
 - The tree holds tracked files only. It has no node_modules, no build output and no ignored file. A check that needs
   installed dependencies installs them once into a cache outside the tree, keyed by the lockfile, and links them in
   (see 50-functions-tests.sh).
@@ -29,6 +35,11 @@ Contract for one check
     --staged   look only at staged files. List them with: git diff --cached --name-only -z --diff-filter=d
     --all      look at the whole tree.
   The runner passes --all for a pushed commit.
+- A check that is slow with --all puts the line "# run-checks: push-range" in its first 10 lines. A lane push then
+  calls it with --staged over the whole pushed range instead of --all. Only declare it when --staged finds, for any
+  set of changed files, everything --all finds: a deleted file, a changed rule file or baseline, and a change to the
+  checker itself must all make --staged do the work. Today: 10, 11, 32, 43, 46, 50. Every other check runs --all on
+  every push, as before, so a new check loses nothing by default.
 - A check that reads the commit message puts the line "# run-checks: commit-msg" in its first 10 lines. The
   commit-msg hook then calls it with two arguments, "--commit-msg <file>", and the staged content as the tree. It
   still gets --staged and --all like every check, and exits 0 there when it has nothing to say. Checks without that
@@ -55,12 +66,31 @@ Slow checks (the rest take under a second; measured on the M4)
 - 11-architecture.sh: the first run for a version of parentodo-ios/ArchitectureRules builds the checker, about 5
   minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second.
 - 50-functions-tests.sh: the first run for a functions/package-lock.json installs the dependencies (npm ci
-  --ignore-scripts, needs the network, about a minute). Later runs take about 2 seconds.
+  --ignore-scripts, needs the network, about a minute).
+  --staged (a commit, and a lane push over its range) runs only the unit test files that the change can affect and
+  prints one line that names them and the reason. scripts/verify/functions-test-deps.txt lists, per test file, every
+  repo path it loads or reads; scripts/verify/functions-test-deps.js --select picks the tests with a changed path in
+  their lines (or under a folder they list), every staged test file, and every test file without lines. A change no
+  test reads runs none. A change to the harness (functions/package.json, package-lock.json, functions/tools/, the
+  selector, the tracer, the list, this check, scripts/build/lib/functions-deps.sh) runs the full set, and so does any
+  selector error. The full set (25 files with the graph and trace replays) takes minutes; a selection without the
+  replays takes seconds.
+  The list is recorded, never written by hand: node scripts/verify/functions-test-deps.js --record [<test>...] runs
+  the tests under scripts/verify/functions-test-trace.js (a --require preload that reaches every test process, worker
+  thread and node child) and writes what they read. The selected tests of a commit run under the same tracer, and a
+  read that the list lacks fails the commit with that command as the fix. --all, and the merge gate
+  (scripts/build/local-build.sh), run every test under the tracer (--check) and fail when the list is incomplete or
+  names a test that is gone, so a stale list cannot pass the gate.
+  What the tracer cannot see: the reads of a command that is not node (the test is then listed with "*" and always
+  selected), a dynamic import() of an ES module, a test that replaces an fs function, and a child process that clears
+  NODE_OPTIONS. functions-test-deps.test.js fails when functions/ gains one of the middle two; a run with no trace
+  for a test fails as FUNCTIONS:DEPS_UNTRACED.
 - 13-doc-source-paths.sh: 2 to 5 seconds on --all.
 - 43-formal-model.sh: about 5 seconds on an idle M4 (TLC trace export and diff; 23 to 27 s measured under heavy load),
   only when the change touches the formal date scheduler model, its coverage.txt files or its trace fixtures. The full
   model check (about 22 s idle, 2 to 4 minutes under heavy load) runs in the merge gate only.
 - Each run also writes the temporary tree: about 0.5 seconds.
+- PARENTODO_CHECKS_TIMING=1 makes the runner print "<check> <seconds>s" for every check, to find a slow one.
 - make setup (scripts/setup.sh) calls 11-architecture.sh and 50-functions-tests.sh with --warm, so a
   fresh clone pays these costs once, before its first commit. --warm fills the cache and exits 0; the runner never
   passes it. 10-swiftlint.sh has no --warm: SwiftLint keys its cache by file path and time, and a hook lints a fresh

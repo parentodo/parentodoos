@@ -86,6 +86,14 @@ test("an excluded list edited by hand, without the JSON, fails", () => {
   assert.ok(problems.some((p) => /excluded list of \w+ in parentodo-ios\/\.swiftlint\.yml does not match/.test(p)), problems.join("\n"));
 });
 
+// A lane push calls the check with --staged over the pushed range, so a change to the checker itself has to run it.
+test("--staged runs for a Swift source, the config, the ratchet file and the checker, and for nothing else", () => {
+  for (const file of ["parentodo-ios/Parentodo/Sources/Views/Main/HomeView.swift", "parentodo-ios/.swiftlint.yml", "scripts/verify/swiftlint-ratchet.json", "scripts/verify/check-swiftlint-ratchet.js"]) {
+    assert.ok(r.relevant(["docs/a.md", file]), file);
+  }
+  assert.ok(!r.relevant(["docs/a.md", "parentodo-ios/ParentodoTests/A.swift", "scripts/verify/run-checks.sh"]));
+});
+
 test("rewriting the config from today's JSON changes nothing", () => {
   const ratchet = JSON.parse(fs.readFileSync(RATCHET, "utf8"));
   assert.equal(r.rewriteConfig(yml, ratchet), yml);

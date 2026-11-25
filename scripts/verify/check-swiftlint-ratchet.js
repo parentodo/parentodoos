@@ -227,7 +227,7 @@ function stagedPaths() {
 
 function relevant(paths) {
   return paths.some(
-    (p) => (p.startsWith("parentodo-ios/Parentodo/Sources/") && p.endsWith(".swift")) || p === CONFIG_REL || p === RATCHET_REL,
+    (p) => (p.startsWith("parentodo-ios/Parentodo/Sources/") && p.endsWith(".swift")) || p === CONFIG_REL || p === RATCHET_REL || p === "scripts/verify/check-swiftlint-ratchet.js",
   );
 }
 
@@ -257,7 +257,7 @@ function main(argv) {
   return 0;
 }
 
-module.exports = { parseCustomRules, messageOf, fixTextOf, excludedBlock, currentExcluded, probeConfig, lintCounts, compare, rewriteConfig, update, EXCLUDED_MARKER };
+module.exports = { relevant, parseCustomRules, messageOf, fixTextOf, excludedBlock, currentExcluded, probeConfig, lintCounts, compare, rewriteConfig, update, EXCLUDED_MARKER };
 
 if (require.main === module) {
   try {

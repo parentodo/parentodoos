@@ -278,15 +278,24 @@ test("pre-push refuses a lane branch pushed straight onto the remote dev/build",
   assert.match(output(result), /PUSH-RECEIPT/);
 });
 
-test("pre-push lets a lane branch go to its own remote branch and runs the checks on the whole tree", (t) => {
-  const { result, ranModes, ok } = push(t, ({ ok, commit }) => {
+// A lane push ran every check with --all, the functions suite among them, whatever it changed (owner order of 2026-11-25).
+test("pre-push checks a lane branch once, as the range since its base, however many commits it pushes", (t) => {
+  const { result, ranModes, ok, commit, git } = push(t, ({ ok, commit }) => {
     ok("checkout", "-q", "-b", "lane");
-    commit("functions/src/a.js", "module.exports = 1;\n", "feat(functions): a");
+    for (const name of ["a", "b", "c"]) commit(`functions/src/${name}.js`, "module.exports = 1;\n", `feat(functions): ${name}`);
+    ok("checkout", "-q", "--orphan", "solo");
+    ok("rm", "-rqf", ".");
+    commit("docs/b.md", "b\n", "docs: b");
+    ok("checkout", "-q", "lane");
     return ["lane"];
   });
   assert.equal(result.status, 0, output(result));
-  assert.deepEqual(ranModes(), [`--commit ${ok("rev-parse", "lane")}`]);
-  assert.match(output(result), /pre-push: checking refs\/heads\/lane at [0-9a-f]{12}, the commit you push/);
+  assert.deepEqual(ranModes(), [`--range ${ok("rev-parse", "dev/build")} ${ok("rev-parse", "lane")}`]);
+  assert.match(output(result), /pre-push: checking refs\/heads\/lane at [0-9a-f]{12}, the commit you push .*, once for the range since [0-9a-f]{12}: 3 changed files/);
+  const second = commit("docs/a.md", "a\n", "docs: a");
+  ok("push", "-q", "origin", "lane");
+  assert.match(output(git("push", "origin", "solo")), /every check on the whole tree, because it shares no history with origin\/dev\/build/);
+  assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--range ${ok("rev-parse", "lane~1")} ${second}`, `--commit ${ok("rev-parse", "solo")}`]);
 });
 
 test("pre-push lets direct docs commits reach dev/build: they need no receipt", (t) => {
@@ -461,7 +470,7 @@ test("git push checks the branch it pushes: a bad branch that is not checked out
   fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
   const pushed = inWt("push", "origin", "lane");
   assert.equal(pushed.status, 0, output(pushed));
-  assert.match(output(pushed), /run-checks: 2 checks passed \(--commit on commit [0-9a-f]{12}\)/);
+  assert.match(output(pushed), /run-checks: 2 checks passed \(--range on range [0-9a-f]{12}\.\.[0-9a-f]{12}\)/);
 });
 
 // The fixtures commit their hooks and checks as symlinks (see bodyFile), so this case keeps a regular executable on the
@@ -490,7 +499,7 @@ test("a regular executable check keeps its mode through commit, checkout and the
 
   const pushed = inWt("push", "origin", "lane");
   assert.equal(pushed.status, 0, output(pushed));
-  assert.match(output(pushed), /run-checks: 3 checks passed \(--commit on commit [0-9a-f]{12}\)/);
+  assert.match(output(pushed), /run-checks: 3 checks passed \(--range on range [0-9a-f]{12}\.\.[0-9a-f]{12}\)/);
 });
 
 test("each hook refuses with a fix when run-checks.sh is missing", (t) => {

@@ -3,7 +3,7 @@
 // FORMAL_TRACES and FORMAL_MODEL: the TLA+ model of the schedule shift rules (.agents/skills/formal-date-scheduler) and
 // the TLC traces that the Swift and Node replay tests run against the real code must agree with each other.
 //   node scripts/verify/check-formal-model.js --staged   pre-commit (checks.d/43-formal-model.sh)
-//   node scripts/verify/check-formal-model.js --all      pre-push for each pushed commit, by hand, CI
+//   node scripts/verify/check-formal-model.js --all      by hand, CI, and pre-push to dev/build, main or prod/build (a lane push passes --staged over its range)
 //   node scripts/verify/check-formal-model.js --gate     full merge gate step (diff-risk.js GATES.full), no path filter
 // --staged and --all run check-traces-current.sh only when the change touches a file in coverage.txt, the skill folder
 // or the trace fixtures: the staged files, or for --all the files that differ from HEAD's first parent. The full
