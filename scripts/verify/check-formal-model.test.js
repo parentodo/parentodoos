@@ -72,6 +72,10 @@ for (const [what, rel] of [
   ["a covered code file", "src/planner.js"],
   ["the model (f077c9b4 changed FuzzyDateScheduler.tla alone and left 256 traces stale until e8e37e6c)", SKILL + "/FuzzyDateScheduler.tla"],
   ["a trace fixture", TRACES + "tlc/tlc-0001.json"],
+  // Review r3 of hooks-targeted: a lane push runs --staged, and a change to the checker itself did not run it.
+  ["the checker", "scripts/verify/check-formal-model.js"],
+  ["its coverage parser", "scripts/verify/check-formal-sync.js"],
+  ["its hook wrapper", "scripts/verify/checks.d/43-formal-model.sh"],
 ]) {
   test(`staging ${what} runs check-traces-current.sh: stale traces refuse, current traces pass`, () => {
     const root = fixture();
