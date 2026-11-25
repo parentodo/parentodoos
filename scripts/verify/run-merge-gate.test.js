@@ -112,6 +112,15 @@ test("Ctrl-C stops every row's process group and writes no stamp", async (t) => 
   assert.equal(stamp(l.repo), "");
 });
 
+test("a plan whose order names a missing row is refused before any row runs", (t) => {
+  const l = lane(t, ["touch ran"], { "touch ran": "no-such-row" });
+  const r = gate(l);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /'no-such-row', which is not a row of this gate/);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+  assert.equal(stamp(l.repo), "");
+});
+
 test("a row the plan orders after another starts only once that row has passed", (t) => {
   const rows = ["sleep 0.3; touch ../build.done", "[ -f ../build.done ] || exit 9", "echo beside"];
   const l = lane(t, rows, { [rows[1]]: rows[0] });
