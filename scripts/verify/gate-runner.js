@@ -2,15 +2,16 @@
 // Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
 // orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
 // failing row stops the rest. A row that passed on this exact tree and toolchain is not run again, so a rerun after one
-// flaky row runs only the rows that did not pass.
+// flaky row runs only the rows that did not pass. The passes live in the store of the git-hook checks
+// (check-stamps.js), one entry "gate: <row>" per row.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
 // PARENTODO_GATE_JOBS: rows at once (default: all). PARENTODO_GATE_NO_CACHE=1: run every row.
 "use strict";
 const { spawn, spawnSync } = require("node:child_process");
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const stamps = require("./check-stamps");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
@@ -35,46 +36,25 @@ function parsePlan(text) {
   return plan;
 }
 
-// The row stamp key: what a row's result depends on beyond its command.
-function toolchain(cwd, env) {
-  const probe = (cmd, args) => {
-    const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8" });
-    return r.status === 0 ? r.stdout.trim() : "unavailable (" + (r.error ? r.error.code : "exit " + r.status) + ")";
-  };
-  return { node: probe("node", ["--version"]), xcode: probe("xcodebuild", ["-version"]), runtimes: probe("xcrun", ["simctl", "list", "runtimes"]) };
-}
+// What a row's result depends on beyond the tree and its command.
+const ROW_TOOLCHAIN = ["xcodebuild -version", "xcrun simctl list runtimes"];
 
-// HEAD's tree at the start, and row stamps for it under the git common dir. off: why rows are neither looked up nor
-// stamped (a tree with uncommitted changes, or PARENTODO_GATE_NO_CACHE=1). unchanged(): HEAD still has that tree and
-// no tracked file differs from it; a row stamp and the tier stamp are written only then.
+// HEAD's tree at the start, and the row passes recorded for it. off: why rows are neither looked up nor recorded (a
+// tree with uncommitted changes, or PARENTODO_GATE_NO_CACHE=1). unchanged(): HEAD still has that tree and no tracked
+// file differs from it; a row pass and the tier stamp are written only then.
 function gateCache(cwd, env = process.env) {
   const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
   const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && sh(cwd, "git", ["status", "--porcelain", "--untracked-files=no"], env) === "";
   if (sh(cwd, "git", ["status", "--porcelain"], env) !== "") return { tree, unchanged, clean: false, off: "the tree has uncommitted changes" };
   if (env.PARENTODO_GATE_NO_CACHE === "1") return { tree, unchanged, clean: true, off: "PARENTODO_GATE_NO_CACHE=1" };
-  const dir = path.resolve(cwd, sh(cwd, "git", ["rev-parse", "--git-common-dir"], env), "parentodo-gate-rows");
-  const tools = toolchain(cwd, env);
-  const key = (cmd) => crypto.createHash("sha256").update(JSON.stringify([tree, cmd, tools.node, tools.xcode, tools.runtimes])).digest("hex");
+  const slot = stamps.slotOf("all", tree, "-");
+  const hash = stamps.toolchainHash(cwd, ROW_TOOLCHAIN, env);
   return {
     tree,
     unchanged,
     clean: true,
-    hit(cmd) {
-      try {
-        const stamp = JSON.parse(fs.readFileSync(path.join(dir, key(cmd)), "utf8"));
-        return stamp.row === cmd && stamp.tree === tree ? { digest: key(cmd), passed: stamp.passed } : null;
-      } catch {
-        return null;
-      }
-    },
-    record(cmd) {
-      if (!unchanged()) return false;
-      fs.mkdirSync(dir, { recursive: true });
-      const tmp = path.join(dir, key(cmd) + ".tmp." + process.pid);
-      fs.writeFileSync(tmp, JSON.stringify({ row: cmd, tree, passed: new Date().toISOString() }) + "\n");
-      fs.renameSync(tmp, path.join(dir, key(cmd)));
-      return true;
-    },
+    hit: (cmd) => stamps.lookup(cwd, slot, "gate: " + cmd, hash),
+    record: (cmd) => unchanged() && stamps.record(cwd, slot, [{ id: "gate: " + cmd, hash }]),
   };
 }
 
@@ -137,10 +117,9 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, cache = nu
   const state = rows.map((cmd, i) => ({ cmd, n: i + 1, state: "queued", log: path.join(logDir, String(i + 1) + "-" + cmd.replace(/[^A-Za-z0-9.]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) + ".log") }));
   const tag = (row) => row.n + "/" + rows.length + " " + row.cmd;
   for (const row of state) {
-    const hit = cache && cache.hit ? cache.hit(row.cmd) : null;
-    if (hit) {
+    if (cache && cache.hit && cache.hit(row.cmd)) {
       row.state = "hit";
-      say("[gate] cache hit: " + row.cmd + " (digest " + hit.digest.slice(0, 12) + ", passed " + hit.passed + ")");
+      say("already passed on tree " + cache.tree.slice(0, 12) + ": " + row.cmd);
     }
   }
   return new Promise((resolve) => {

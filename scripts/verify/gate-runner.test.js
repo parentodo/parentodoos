@@ -119,7 +119,7 @@ test("a row that passed on this tree is not run again; a rerun after a failure r
   assert.deepEqual(first.result.rows.map((r) => r.state), ["passed", "failed"]);
   const second = await run();
   assert.deepEqual(second.result.rows.map((r) => r.state), ["hit", "passed"], second.out);
-  assert.match(second.out, /cache hit: echo x >> \S+ \(digest [0-9a-f]{12}, passed \d{4}-\d\d-\d\dT/);
+  assert.match(second.out, new RegExp("^already passed on tree " + git(work, "rev-parse", "HEAD^{tree}").slice(0, 12) + ": echo x >> \\S+$", "m"));
   const third = await run();
   assert.deepEqual(third.result.rows.map((r) => r.state), ["hit", "hit"]);
   assert.equal(third.result.ok, true);
