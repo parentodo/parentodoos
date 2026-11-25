@@ -176,7 +176,7 @@ toRem  == (claimed \ IdsOf(req))
 +++ new
     /\ IF signedOut THEN ResetQueue(TRUE) ELSE live' = {} /\ left' = (IF seen THEN {} ELSE left)
 
-## M21 SignOutKeeps | K_Core.cfg | QuiescentSessionIsolation | a sign-out reset before any session keeps the queue: owner Q2/Q10 undone, a launch that lands on start, login or onboarding keeps the last user's reminders (RescheduleCoordinator.swift, flowChanged and resetSession). The queue stays; left keeps its meaning (a sign-out ends what the last process left), so the kept queue shows
+## M21 SignOutKeeps | K_Core.cfg | QuiescentSessionIsolation | a sign-out reset before any session keeps the queue: owner Q2/Q10 undone, a launch whose session check finds no valid session keeps the last user's reminders (RescheduleCoordinator.swift, launchSessionChecked and resetSession). The queue stays; left keeps its meaning (a sign-out ends what the last process left), so the kept queue shows
 --- old
     IF KeepsQueue(signedOut) THEN UNCHANGED <<live, left>>
 +++ new

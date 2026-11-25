@@ -306,13 +306,26 @@ extension RescheduleCoordinator {
         resetSession(signedOut: previousUserId != nil, caller: caller, line: line)
     }
 
-    /// The app flow changed. Start, login and onboarding have no valid session: leaving main for them is a sign-out,
-    /// and a launch that lands on them clears the queue the last process left (owner Q2/Q10, 2026-11-25).
+    /// The app flow changed. Leaving main for login or onboarding is a sign-out. Any other change, including a
+    /// launch that shows start before its session check returns, decides nothing: a screen is not a session state.
     func flowChanged(
         from old: AppState.AppFlow, to new: AppState.AppFlow, caller: String = #fileID, line: Int = #line
     ) {
-        guard old != new, [.start, .login, .onboarding].contains(new) else { return }
+        guard old == .main, new == .login || new == .onboarding else { return }
         resetSession(signedOut: true, caller: caller, line: line)
+    }
+
+    /// How the launch's session check ended (RootView's checkExistingSession).
+    enum LaunchSessionCheck { case validSession, noValidSession }
+
+    /// Owner Q2/Q10 (2026-11-25): only an explicit "no valid session" result clears the pending queue the last process
+    /// left; the delivered notifications stay (Q9). A valid session, or a check that has not returned, clears nothing
+    /// (S8b keeps the queue until the session is ready).
+    func launchSessionChecked(_ result: LaunchSessionCheck) {
+        Self.logger.debug("launch session check: \(String(describing: result), privacy: .public)")
+        guard result == .noValidSession, session == nil else { return }
+        Self.scheduledIdentifiers = []
+        notificationCenter.removeAllPendingNotifications()
     }
 
     /// A reset with no new session: a sign-out, or a session that is gone or not loaded yet. Before this process had

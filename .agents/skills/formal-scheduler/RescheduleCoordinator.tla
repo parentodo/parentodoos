@@ -127,10 +127,11 @@ Change(t, v) ==
                    resets, flips, addFails, lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg,
                    left, relaunches, seen>>
 
-\* resetSession with no new session: a sign-out (signedOut: the user id changing from a user, or the app flow
-\* becoming start, login or onboarding, which is also how a launch with no valid session lands; owner Q2/Q10,
-\* 2026-11-25: that launch clears the queue) or a nil session (configureNotificationSession, and the user id
-\* arriving at launch), which also runs at every launch before the store loads.
+\* resetSession with no new session: a sign-out (signedOut: the user id changing from a user, or the main flow
+\* leaving for login or onboarding; owner Q2/Q10, 2026-11-25: also the launch's session check finding no valid
+\* session, launchSessionChecked, which clears the queue and keeps the tray) or a nil session
+\* (configureNotificationSession, and the user id arriving at launch), which also runs at every launch before the
+\* store loads. A screen alone (start shown before the session check returns) is not a Reset.
 Reset(signedOut) ==
     /\ Ext
     /\ resets < MaxResets

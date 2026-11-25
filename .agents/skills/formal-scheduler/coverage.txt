@@ -8,7 +8,10 @@
 # 2026-11-25 (owner Q2/Q10, Q9): the app's flow change calls flowChanged(from:to:), which resets as a sign-out when the flow
 # becomes start, login or onboarding (leaving main, or a launch with no valid session). That is the model's Reset(TRUE),
 # already modelled; only the comments changed, and mutant M21 pins the clear.
-sync 3107158d7f66e33e601eb5d40c95e5e2ddc36332
+# 2026-11-25 (review r3 finding 1): the no-session clear moved from the flow value to RootView's session-check result
+# (launchSessionChecked(.noValidSession), the queue only); flowChanged is a sign-out again only when leaving main. Still the
+# model's Reset(TRUE); comments only.
+sync e52f2a4abaf6d2cfbda76294594058ee8a7d6623
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift

@@ -111,20 +111,40 @@ struct ReconcilerSessionPinTests {
         #expect(center.addedIdentifiers.isEmpty)
     }
 
-    // Owner Q2/Q10 (2026-11-25): a launch that lands with no valid session (start, login, onboarding) clears the queue
-    // the last process left; a launch with a valid session (main, or att on the way to it) keeps it.
-    @Test("Q2/Q10: a launch that lands on start, login or onboarding clears the queue",
-          ProcessWideStateSerialized(), .timeLimit(.minutes(1)),
-          arguments: [AppState.AppFlow.start, .login, .onboarding])
-    func launchWithoutSessionClearsQueue(landingOn flow: AppState.AppFlow) {
+    // Owner Q2/Q10 (2026-11-25), review fsched-pins r3: only the launch's explicit "no valid session" result clears the
+    // pending queue. The screen decides nothing: a valid-session launch can show start first, because SplashView's 2 s
+    // timer can fire before RootView's session check returns. The tray stays at first activation (Q9).
+    @Test("Q2/Q10: a valid-session launch that shows start before its session check returns keeps the queue and tray",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func validSessionLaunchThroughStartKeepsQueueAndTray() {
         resetProcessWideState()
         let center = PermissionStatusDouble()
         center.addedIdentifiers = ["left-by-the-last-process"]
         let coordinator = RescheduleCoordinator(notificationCenter: center)
 
-        coordinator.flowChanged(from: .splash, to: flow)
+        coordinator.flowChanged(from: .splash, to: .start)
+        coordinator.launchSessionChecked(.validSession)
+        coordinator.flowChanged(from: .start, to: .main)
+        coordinator.userChanged(from: nil)
+        coordinator.activateSession(NotificationSession(userId: "u", familyId: "f", generation: 1))
+
+        #expect(center.addedIdentifiers == ["left-by-the-last-process"])
+        #expect(center.deliveredClears == 0)
+    }
+
+    @Test("Q2/Q10: a launch whose session check finds no valid session clears the queue and keeps the tray",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func noValidSessionLaunchClearsQueueKeepsTray() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-user"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+
+        coordinator.flowChanged(from: .splash, to: .start)
+        coordinator.launchSessionChecked(.noValidSession)
 
         #expect(center.addedIdentifiers.isEmpty)
+        #expect(center.deliveredClears == 0)
     }
 
     @Test("Q2/Q10: a launch that lands on main or att keeps the queue until its session is ready",
