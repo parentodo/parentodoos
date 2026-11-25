@@ -68,10 +68,36 @@ test("a cfg file that cfgs.txt does not describe is refused", () => {
   refused(dir, /MANIFEST: K_Extra\.cfg is not described in cfgs\.txt/);
 });
 
-test("a substitution in cfgs.txt without a reason is refused", () => {
+test("a substitute line is refused: substitutions are not in the cfg schema", () => {
   const dir = copySkill();
-  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\b.*\n)/m, "$1    substitute NoLostChange <- NoDuplicateChannel\n"));
-  refused(dir, /MANIFEST: cfgs\.txt:\d+: substitute needs a reason/);
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\b.*\n)/m, "$1    substitute NoLostChange <- NoDuplicateChannel   # a reason\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: "substitute" is not a key of the cfg schema/);
+});
+
+// Review fsched-pins r3 finding 2: TLC's cfg parser is token based, so a constant value that carries "A <- B" is a
+// substitution. Every value must have its constant's shape, and no rendered token may hold <-, (*, \* or a newline.
+test("a constant value that carries a substitution is refused (the r3 probe)", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg LaunchWipeNoKeep\b[\s\S]*?\n\s+PRIO = )FALSE/m, "$1FALSE NoBlindWipe <- NoDuplicateChannel"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: PRIO = FALSE NoBlindWipe <- NoDuplicateChannel is not a boolean/);
+});
+
+test("a key the cfg schema does not name is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\b.*\n)/m, "$1    MaxSomething = 1\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: "MaxSomething" is not a key of the cfg schema/);
+});
+
+test("a constraint operand that is not a plain identifier is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/constraint OnlyReadyStarts /, "constraint OnlyReadyStarts\\* "));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: constraint OnlyReadyStarts\\\* is not a plain identifier/);
+});
+
+test("a note that could open a TLC comment or a substitution is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\b.*\n)/m, "$1    note see (* here\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: a note may not hold <-, \(\*, \*\) or \\\*/);
 });
 
 test("a cfg in cfgs.txt with no expected.txt row is refused", () => {
