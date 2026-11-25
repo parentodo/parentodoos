@@ -185,6 +185,9 @@ final class FormalReconcilerDriver {
             center.removeAllPendingNotifications()
             // Q-F4: the coordinator hears the day change; in a ready session it arms the debounce.
             systemEvents.post(name: .NSCalendarDayChanged, object: nil)
+            // The observer hops to the MainActor in a Task; let it run before the next step, which may cancel
+            // the debounce it arms (settle cannot wait for it when the debounce was already armed).
+            await Task.yield()
         case .relaunch:
             try await relaunch()
         case .refresh:
