@@ -5,13 +5,17 @@ import Foundation
 /// What a replay compares after each step, and how the fed server step is written. Ghost variables (applied, told,
 /// sent, cause, belief) are not in the exported states, so the alerts a step raises are not compared here.
 extension FormalSyncGraphDriver {
+    /// Waits until every device's code is parked at the holds the target names and no released drain pass or retry
+    /// wait is still on its way to its next hold or its end. Matching holds alone are not enough: an ack or a load
+    /// that ends a pass removes the device's last hold before the pass commits and finishes, and on a loaded host the
+    /// pass's own awaits can let any number of this loop's yields run first. The deadline bounds a failure.
     func settle(_ target: FormalSyncState) async -> [String] {
         let expected = expectedHolds(target)
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(2)
         var stable = 0
         while true {
-            if actualHolds() == expected {
+            if actualHolds() == expected, !devices.values.contains(where: { isWorking($0) }) {
                 stable += 1
                 if stable >= 4 { return [] }
             } else {
@@ -19,12 +23,24 @@ extension FormalSyncGraphDriver {
             }
             if clock.now > deadline {
                 let actual = actualHolds()
-                return Set(actual.keys).union(expected.keys).sorted().compactMap { name in
+                let working = devices.filter { isWorking($0.value) }.keys.sorted().map { "\($0) never parked" }
+                return working + Set(actual.keys).union(expected.keys).sorted().compactMap { name in
                     actual[name] == expected[name] ? nil : "\(name).holds \(actual[name] ?? []) want \(expected[name] ?? [])"
                 }
             }
             await Task.yield()
         }
+    }
+
+    /// A drain pass that runs and waits at no drain hold, or a retry task that is scheduled and waits at no retry hold,
+    /// is between two holds: the code still has work to do before the step's state is final.
+    func isWorking(_ device: FormalSyncReplayDevice) -> Bool {
+        let holds = device.holds.holds
+        let draining = device.repo.operationDrainFamilies.contains(Self.familyId)
+            && !holds.contains(where: { $0.origin == .drain })
+        let retrying = device.repo.operationDrainRetries[Self.familyId] != nil
+            && !holds.contains(where: { $0.kind == .retry })
+        return draining || retrying
     }
 
     func actualHolds() -> [String: [String]] {
