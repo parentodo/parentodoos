@@ -184,6 +184,7 @@ struct NewEditPastWindowTests {
 
         #expect(vm.todayCivil == "2026-11-20")
         #expect(repo.createCustomTodosCalled)
+        #expect(repo.capturedCustomTodoToday == "2026-11-20")
     }
 
     @Test func editMayMoveTheWindowToEndToday() async {
