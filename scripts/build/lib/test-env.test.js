@@ -9,7 +9,7 @@ const REPO = path.join(__dirname, "..", "..", "..");
 
 // Variables a script reads that are machine or slot context, not a skip or cache switch: a test child keeps them.
 const CONTEXT = [
-  "PARENTODO_BG_STOP_SECONDS", "PARENTODO_BUILD_SLOT_MIN_FREE_GB", "PARENTODO_BUILD_SLOT_STATE_DIR", "PARENTODO_BUILD_SLOTS",
+  "PARENTODO_BG_STOP_SECONDS", "PARENTODO_BUILD_SLOT_MIN_FREE_GB", "PARENTODO_CHECK_ROOT", "PARENTODO_RATCHET_BASE", "PARENTODO_BUILD_SLOT_STATE_DIR", "PARENTODO_BUILD_SLOTS",
   "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CONFIG_DIR", "PARENTODO_EMULATOR_LEASE_DIR", "PARENTODO_EMULATOR_LEASE_POLL_SECONDS",
   "PARENTODO_EMULATOR_LEASE_WAIT_SECONDS", "PARENTODO_EMULATOR_PORT_OFFSET", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
   "PARENTODO_NIGHTLY_DIR", "PARENTODO_NIGHTLY_WORKTREE", "PARENTODO_RECORD_ROOT", "PARENTODO_REPLAY_SIMULATOR_IDS",
@@ -21,7 +21,7 @@ const CONTEXT = [
 // Each sealed switch at the value that turns a skip or a cache off (or points somewhere a test does not own).
 const switchedOn = () => Object.fromEntries(SEALED.filter((name) => name !== "NODE_TEST_CONTEXT").map((name) => [name,
   { PARENTODO_REPLAY_TIER: "nightly", PARENTODO_SCRIPT_TESTS_STAMP: "/nonexistent/stamp", PARENTODO_BUILD_LOG: "/nonexistent/build.log",
-    PARENTODO_CHECK_ROOT: "/nonexistent", PARENTODO_REPLAY_CACHE_DIR: "/nonexistent/cache", BUILD_SLOT: "caller-slot" }[name] ?? "1"]));
+    PARENTODO_REPLAY_CACHE_DIR: "/nonexistent/cache", BUILD_SLOT: "caller-slot" }[name] ?? "1"]));
 
 test("sealedEnv drops every sealed switch, keeps context, lets extra set any of them, and leaves process.env alone", (t) => {
   const saved = { ...process.env };
