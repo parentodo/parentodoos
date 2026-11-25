@@ -124,13 +124,6 @@ const RULES = [
       || (edge.step.action === "RestoreTodo" && edge.step.target === "t2" && restoresWithOffset(edge.src.todos[todoIndex("t2")])),
     fields: /^(t2\.end|outcome:(ok>past_window|past_window>ok))$/,
   },
-  {
-    rule: "LC-PROV",
-    decision: "a manual restore of a Todo the member cascade archived clears that cascade mark; restoreTodo keeps "
-      + "member_archive_provenance (owner decision 2026-11-24, issue #103; a code fix lane follows)",
-    matches: (edge) => edge.step.action === "RestoreTodo" && edge.src.todos[todoIndex(edge.step.target)].byCascade === "1",
-    fields: /^t[123]\.byCascade$/,
-  },
 ];
 const OPEN_RULES = RULES.map((known) => known.rule).sort();
 
