@@ -11,7 +11,7 @@
 #    commit the remote ref has now (from stdin), or the remote dev/build for a new ref, and only when its tree is in
 #    <git-common-dir>/parentodo-checked-trees; never a merge base, which can be a commit no check ever saw (a
 #    cherry-pick runs no pre-commit). Otherwise the whole tree is checked. Each passing run adds its tree to that list.
-#    A commit pushed to several refs gets the strongest run any of them needs, once. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
+#    A commit pushed to several refs gets the strongest run any of them needs, once, judged by the remote refs. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
 #    Each run gets the remote ref it goes to (PARENTODO_PUSH_REF) and, for dev/build, the remote commit it replaces
 #    (PARENTODO_PUSH_BASE), so MERGE-GATE judges "git push origin HEAD:dev/build" from any worktree or a detached HEAD.
 # Install once per clone: scripts/install-git-hooks.sh
@@ -54,9 +54,10 @@ record_tree() {
 # MERGE-GATE), then every check on the whole tree (main, prod/build, a lane without a trusted base), then a range.
 entries=()
 strength() {
-  local range
-  case "$1" in *:refs/heads/dev/build:*) echo 3; return ;; esac
-  IFS=: read -r _ _ _ _ range _ <<<"$1"
+  local target range
+  # The remote ref (2nd field), never the local ref (4th): a local dev/build pushed to a lane is a lane push.
+  IFS=: read -r _ target _ _ range _ <<<"$1"
+  [ "$target" != refs/heads/dev/build ] || { echo 3; return; }
   if [ -z "$range" ] || [ "$range" = - ]; then echo 2; else echo 1; fi
 }
 add_entry() {

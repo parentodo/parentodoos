@@ -168,6 +168,31 @@ test("pre-push trusts a remote tip as the base only when a push of this clone ch
   assert.notEqual(unchecked, y);
 });
 
+// Review r4 of hooks-targeted: "git push origin dev/build:refs/heads/chore/x dev/build" sends the chore/x line first, and
+// the strength of an entry read the local ref dev/build: one --range ran for the lane and dev/build got no MERGE-GATE.
+test("pre-push decides the run of a commit by the remote refs it goes to, never by the local ref name", (t) => {
+  const { hooks } = hookTree(t);
+  // A runner of this test's own that also writes the remote ref it was told: MERGE-GATE judges dev/build by it.
+  const ran = path.join(hooks, "../../../ran-ref.txt");
+  fs.rmSync(path.join(hooks, "../../verify/run-checks.sh"));
+  fs.writeFileSync(path.join(hooks, "../../verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$* $PARENTODO_PUSH_REF" >> ${JSON.stringify(ran)}\n`, { mode: 0o755 });
+  const ranModes = () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []);
+  const { repo, ok, commit } = repoWithRemote(t);
+  const remoteTip = ok("rev-parse", "dev/build");
+  fs.appendFileSync(path.join(repo, ".git/parentodo-checked-trees"), ok("rev-parse", "dev/build^{tree}") + "\n");
+  const head = commit("docs/a.md", "a\n", "docs: a");
+  const run = (input) => spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], { cwd: repo, encoding: "utf8", env, input });
+  const toLane = (sha) => `refs/heads/dev/build ${sha} refs/heads/chore/x ${remoteTip}\n`;
+  for (const [sha, other, target] of [[head, `refs/heads/dev/build ${head} refs/heads/dev/build ${remoteTip}\n`, "refs/heads/dev/build"], [remoteTip, `refs/heads/dev/build ${remoteTip} refs/heads/main ${ZERO}\n`, "refs/heads/main"]]) {
+    for (const input of [toLane(sha) + other, other + toLane(sha)]) {
+      const before = ranModes().length;
+      const result = run(input);
+      assert.equal(result.status, 0, output(result));
+      assert.deepEqual(ranModes().slice(before), [`--commit ${sha} ${target}`], input);
+    }
+  }
+});
+
 // Review r3 of hooks-targeted: "git push origin lane main" with lane listed first ran only the lane's range.
 test("pre-push gives a commit pushed to a lane and to main or prod/build every check on the whole tree, in either order", (t) => {
   const { hooks, ranModes } = hookTree(t);

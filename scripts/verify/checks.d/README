@@ -10,7 +10,9 @@ Who calls it, and on what content
   tree is not listed there is not trusted. A remote tip can come from the GitHub editor, "Update branch", a clone
   without hooks or --no-verify, and then no check saw it. Never a merge base either: that can be a commit no check saw
   (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
-  "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. A commit pushed to several refs at
+  "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
+  toolchain: a tree recorded under one swiftlint or node version stays trusted after an upgrade that would fail
+  unchanged files, so such a failure shows at the merge gate, which runs everything, not at the push. A commit pushed to several refs at
   once gets the strongest run any of them needs, once: dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 
