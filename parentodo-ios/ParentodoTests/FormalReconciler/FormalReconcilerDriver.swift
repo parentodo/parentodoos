@@ -7,7 +7,7 @@ enum SeedAction: Equatable, Sendable {
     case activate(generation: Int)
     case ready(world: [AbstractValue])
     case change(world: [AbstractValue])
-    case reset
+    case reset(signedOut: Bool)
     case flipPermission(denied: Bool)
     case start(foreground: Bool)
     case permissionReturns(pass: Int)
@@ -158,9 +158,9 @@ final class FormalReconcilerDriver {
             if let session {
                 coordinator.updateSnapshot(todos: ReconcilerConcretizer.todos(world), members: [], for: session)
             }
-        case .reset:
+        case .reset(let signedOut):
             session = nil
-            coordinator.resetSession()
+            coordinator.resetSession(signedOut: signedOut)
         case .flipPermission(let denied):
             center.status = denied ? .denied : .authorized
         case .start(let foreground):
