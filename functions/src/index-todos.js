@@ -38,6 +38,7 @@ const {
   lifecycleHandler,
 } = require("./index-shared");
 const { logCallable } = require("./callable-logging");
+const { acceptedClientCivilToday } = require("./client-civil-today");
 
 const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
@@ -124,6 +125,7 @@ const upgradeGuideCallable = onCall(logCallable("upgradeGuide", async (request) 
     subjectMemberId,
     toVersion,
     expectedSubscriptionUpdatedAt,
+    today,
   } = request.data || {};
   if (
     !CALLABLE_DATABASES.includes(databaseId)
@@ -138,6 +140,7 @@ const upgradeGuideCallable = onCall(logCallable("upgradeGuide", async (request) 
     );
   }
   try {
+    const clientToday = acceptedClientCivilToday(today, new Date());
     const context = await resolveAuthContext(databaseId, request.auth.uid);
     return await upgradeGuide(databaseId, {
       uid: request.auth.uid,
@@ -148,6 +151,7 @@ const upgradeGuideCallable = onCall(logCallable("upgradeGuide", async (request) 
       toVersion,
       expectedSubscriptionUpdatedAt,
       operationId,
+      today: clientToday,
     });
   } catch (error) {
     throw callableError(error, "upgradeGuide", {
@@ -159,7 +163,7 @@ const upgradeGuideCallable = onCall(logCallable("upgradeGuide", async (request) 
     }, {
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch"],
       "not-found": ["family_not_found", "member_not_found", "guide_not_found", "subscription_not_found"],
-      "invalid-argument": ["invalid_operation_id"],
+      "invalid-argument": ["invalid_operation_id", "invalid_client_today"],
       "failed-precondition": [
         "stale_subscription_updated_at",
         "guide_version_not_approved",

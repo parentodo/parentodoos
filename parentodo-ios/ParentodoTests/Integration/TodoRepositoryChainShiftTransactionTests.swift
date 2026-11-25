@@ -215,7 +215,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             "precision": Precision.monthPortion.rawValue
         ])
 
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let repo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
         let store = FamilyDataStore(
             todoRepo: repo,
@@ -263,7 +263,7 @@ struct TodoRepositoryChainShiftTransactionTests {
             "window_start": "\(futureYear)-04-13", "window_end": "\(futureYear)-04-13"
         ])
 
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let repo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
         let committed = try await repo.shiftTodosWithChainCommitted(
             familyId: fixture.familyId,

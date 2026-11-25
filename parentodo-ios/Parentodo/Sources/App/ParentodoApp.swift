@@ -64,7 +64,7 @@ extension ParentodoApp {
         let auth = AuthRepository()
         let user = UserRepository()
         let family = FamilyRepository()
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let todo = TodoRepository(
             lifecycleAPI: api,
             serverMutationAPI: api
@@ -157,7 +157,7 @@ extension ParentodoApp {
             auth = AuthRepository()
             user = UserRepository()
             family = FamilyRepository()
-            let api = TodoLifecycleAPIClientRepository()
+            let api = TodoLifecycleAPIClientRepository(clock: .device)
             todo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
             geo = GeoRepository()
         }) {

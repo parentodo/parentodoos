@@ -5,14 +5,15 @@
 //   node scripts/verify/merge-gate.js --staged       a merge being committed on dev/build
 //   node scripts/verify/merge-gate.js --all          the commits a push adds to dev/build (pre-push sets
 //                                                    PARENTODO_PUSH_REF and PARENTODO_PUSH_BASE for each pushed ref)
-//   node scripts/verify/merge-gate.js --plan [base]  print the tier and gate for HEAD vs base
+//   node scripts/verify/merge-gate.js --plan [base]  print the tier and gate for HEAD vs base, each STEP line
+//                                                    followed by AFTER=<row> when it waits for that row
 //   node scripts/verify/merge-gate.js --record <tier>
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { classify, GATES, RANK } = require("./diff-risk");
+const { classify, afterFor, GATES, RANK } = require("./diff-risk");
 
 const INTEGRATION = "dev/build";
 
@@ -190,7 +191,11 @@ if (require.main === module) {
     const { tier, reasons } = classify(paths(cwd, base, "HEAD"));
     console.log("TIER=" + tier);
     for (const reason of reasons.slice(0, 5)) console.log("REASON=" + reason);
-    for (const step of GATES[tier]) console.log("STEP=" + step);
+    const after = afterFor(tier);
+    for (const step of GATES[tier]) {
+      console.log("STEP=" + step);
+      if (step in after) console.log("AFTER=" + after[step]);
+    }
   } else if (mode === "--record" && RANK[arg] !== undefined) {
     const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
     git(cwd, ["update-ref", "refs/gates/" + arg + "/" + tree, "HEAD"]);

@@ -1,0 +1,44 @@
+// The environment of every child a script test starts. A test is sealed from the caller's skip and cache switches:
+// a gate run with PARENTODO_RENDER_NO_SKIP=1 once reached the local-build.sh children of local-build.test.js, and its
+// render-stamp cases saw "render suites run: --no-skip" (2026-11-24). A case that wants a switch sets it in extra.
+// Machine and slot context (simulator, ports, lease and config folders, the checked root and ratchet base) passes
+// through: only these switches go.
+const SEALED = [
+  // A nested node --test with it skips its files and exits 0.
+  "NODE_TEST_CONTEXT",
+  // An inherited lease: build-slot.sh treats it as its own and stops acquiring.
+  "BUILD_SLOT",
+  "PARENTODO_AUDIT_ATTEMPTS",
+  "PARENTODO_AXIOM_GATE",
+  "PARENTODO_BUILD_LOG",
+  "PARENTODO_BUILD_NO_SLOT",
+  "PARENTODO_CPU_ARCH",
+  "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
+  "PARENTODO_FELT_SCROLL",
+  "PARENTODO_FIGMA_NODE",
+  "PARENTODO_GATE_JOBS",
+  "PARENTODO_GATE_NO_CACHE",
+  "PARENTODO_PUSH_BASE",
+  "PARENTODO_PUSH_REF",
+  "PARENTODO_RENDER_NO_SKIP",
+  "PARENTODO_REPLAY_CACHE_DIR",
+  "PARENTODO_REPLAY_NO_CACHE",
+  "PARENTODO_REPLAY_ONLY",
+  "PARENTODO_REPLAY_OWN_HEAD_SECONDS",
+  "PARENTODO_REPLAY_TIER",
+  "PARENTODO_SCRIPT_TESTS_STAMP",
+  "PARENTODO_SKIP_KEYCHAIN_RESET",
+  "PARENTODO_TEST_PASS_DERIVED_DATA_PATH",
+  "PARENTODO_UI_RUN_TICKET",
+  // xcodebuild hands it to the test process as PARENTODO_ANCHOR_REPLAY; set in a caller, the unit pass would replay the
+  // anchor shards the --gate anchor pass owns and skip its own.
+  "TEST_RUNNER_PARENTODO_ANCHOR_REPLAY",
+];
+
+function sealedEnv(extra = {}) {
+  const env = { ...process.env };
+  for (const name of SEALED) delete env[name];
+  return { ...env, ...extra };
+}
+
+module.exports = { SEALED, sealedEnv };

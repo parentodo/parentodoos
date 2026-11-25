@@ -2,7 +2,6 @@
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
-const { normalizeCreatedGuideTodo } = require("./guide-window-end");
 const logger = require("firebase-functions/logger");
 const {
   purgeExpiredArchivedTodos,
@@ -13,10 +12,8 @@ const {
   createFamilyInvite,
   lookupFamilyInvite,
   consumeInviteLookupQuota,
-  recalculateMemberAnchors,
   resumeAnchorRecalculation,
   cascadeMemberHardDelete,
-  cascadeMemberArchive,
   applyCriticalGuideUpgrade,
   upgradeGuide,
   commitChainShift,
@@ -35,6 +32,8 @@ const {
   GUIDE_DOCUMENT,
 } = require("./index-shared");
 const { guideUpdatedHandler } = require("./guide-upgrade-trigger");
+const { memberUpdatedHandler } = require("./member-triggers");
+const { todoCreatedHandler } = require("./todo-triggers");
 
 const purgeExpiredArchivedTodosCallable = onSchedule("every 24 hours", async () => {
   const results = [];
@@ -76,27 +75,6 @@ const purgeExpiredAnchorRecalculationsCallable = onSchedule("every 24 hours", as
   return results;
 });
 
-function memberUpdatedHandler(databaseId) {
-  return async (event) => {
-    const before = event.data?.before?.data() || {};
-    const after = event.data?.after?.data() || {};
-    const { familyId, memberId } = event.params;
-    const recalc = await recalculateMemberAnchors(databaseId, familyId, memberId, before, after, event.id);
-    if (before.deleted_at == null && after.deleted_at != null) {
-      const cascade = await cascadeMemberHardDelete(databaseId, familyId, memberId);
-      logger.info("Member deletion cascade complete", { databaseId, familyId, memberId, recalc, cascade });
-      return { recalc, cascade };
-    }
-    if (before.archived_at == null && after.archived_at != null) {
-      const cascade = await cascadeMemberArchive(databaseId, familyId, memberId);
-      logger.info("Member archive cascade complete", { databaseId, familyId, memberId, recalc, cascade });
-      return { recalc, cascade };
-    }
-    logger.info("Member anchor recalculation complete", { databaseId, familyId, memberId, recalc });
-    return { recalc };
-  };
-}
-
 function memberDeletedHandler(databaseId) {
   return async (event) => {
     const { familyId, memberId } = event.params;
@@ -107,17 +85,6 @@ function memberDeletedHandler(databaseId) {
 }
 
 const TODO_DOCUMENT = "family/{familyId}/todos/{todoId}";
-
-function todoCreatedHandler(databaseId) {
-  return async (event) => {
-    if (!event.data) return null;
-    const result = await normalizeCreatedGuideTodo(event.data);
-    if (["exclusive", "unmatched", "changedSinceCreate"].includes(result.kind)) {
-      logger.info("Guide Todo window end on create", { databaseId, ...event.params, kind: result.kind });
-    }
-    return result;
-  };
-}
 
 const onTodoCreatedParentodoDevCallable = onDocumentCreated(
   { database: "parentodo-dev", document: TODO_DOCUMENT },

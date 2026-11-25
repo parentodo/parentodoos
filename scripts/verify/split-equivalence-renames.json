@@ -19,5 +19,12 @@
     "to": "js: preflight doctor refuses more booted simulators than the sim-guard cap and names the guard",
     "reason": "Owner order 2026-11-24 raised the cap to 3 and preflight now reads it from sim-guard status; the test still proves the refusal, its message and remediation, at booted=4.",
     "commit": "c01982ee25f7624f1ec70e8a557bb22beec0f894"
+  },
+  {
+    "file": "functions/test/guide-window-end.test.js",
+    "from": "js: a Todo changed after its create is left alone by a late trigger",
+    "to": "js: F15: a window the user moved after create is left alone by a late trigger",
+    "reason": "Owner decision F15 (2026-11-23): a write after create no longer stops the trim, only a moved window does. The test still proves changedSinceCreate and no write, now for a window the user moved.",
+    "commit": "718c87a316440d66c11fdeefac4ea692ff48e8c4"
   }
 ]

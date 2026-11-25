@@ -75,7 +75,7 @@ struct CustomTodoTwoChildEmulatorTests {
                 )
             ]
         )
-        let api = TodoLifecycleAPIClientRepository()
+        let api = TodoLifecycleAPIClientRepository(clock: .device)
         let repository = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
         let store = FamilyDataStore(
             todoRepo: repository,

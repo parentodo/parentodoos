@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { sealedEnv } = require("./test-env");
 
 // Runs a generated test file in its own node process and returns how node:test judged it.
 function runCases(t, body, { callRun = true } = {}) {
@@ -16,9 +17,7 @@ const { test, run } = parallelCases(nodeTest, "suite", 4);
 ${body}
 ${callRun ? "run();" : ""}
 `);
-  // NODE_TEST_CONTEXT makes a nested node --test skip its files, so the child must not inherit it.
-  const { NODE_TEST_CONTEXT, ...env } = process.env;
-  const run = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env });
+  const run = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env: sealedEnv() });
   return { status: run.status, output: run.stdout + run.stderr };
 }
 
