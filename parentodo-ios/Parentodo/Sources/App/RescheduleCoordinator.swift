@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// Coordinates notification rescheduling across the 2-track reminder system.
 ///
@@ -23,6 +24,7 @@ final class RescheduleCoordinator {
 
     // MARK: - Private
 
+    static let logger = Logger(subsystem: "com.parentodo.app", category: "RescheduleCoordinator")
     private var debounceTask: Task<Void, Never>?
     let notificationCenter: NotificationScheduling
     /// Where a pass reads "now" when its caller passes none.
@@ -116,7 +118,8 @@ final class RescheduleCoordinator {
         currentFamilyId = session.familyId
     }
 
-    func resetSession() {
+    func resetSession(caller: String = #fileID, line: Int = #line) {
+        Self.logger.debug("resetSession from \(caller, privacy: .public):\(line) clears the pending queue")
         debounceTask?.cancel()
         debounceTask = nil
         Self.sessionGeneration = UUID()
@@ -157,6 +160,7 @@ final class RescheduleCoordinator {
               !Task.isCancelled else { return }
         briefingConfig = config
         briefingConfigReady = true
+        Self.logger.debug("session ready")
     }
 
     // MARK: - AC16: Debounced Reschedule
