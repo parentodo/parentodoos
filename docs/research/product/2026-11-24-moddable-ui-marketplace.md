@@ -9,6 +9,7 @@
 - 개방 범위: 사용자 마켓까지(번들 → 우리가 올린 원격 모드 → 사용자 제출). 누적 약 10~14주 추정 + 법률 검토. 배치 슬롯(T2)과 JS 플러그인(T3)은 이번 범위 밖.
 - 기능 확장(pi 식): 범위 축소를 수용. 기능 확장 수요는 App Intents·Shortcuts 로 받는다. 모드는 외형·디자인 언어·(나중의) 배치만.
 - Figma 규칙: Figma 는 기본 모드(펠트)와 공통 화면 구조의 기준이다. 다른 모드는 모드 API 계약과 적합성 테스트로 판정한다. 정책 문서 3개 수정은 별도 작업이며 독립 리뷰 영수증이 필요하다.
+- 화면 배치·흐름(L4): 오너가 "조사하고 보고서만 갱신" 을 지시했다(2026-11-24). 범위 결정은 아직이다. 12장.
 - 아직 열린 결정: 10장의 결정 2(돈), 3(제출 개방 폭), 4(선택 단위), 6(다크), 7(탭바), 8(말로 만드는 디자인), 9(글꼴), 10(기본 모드 지위), 11(기본 모드 대비), 12(공급), 13(용어), 14(Apple 문의 시점).
 - 이 문서는 연구 문서다. 제품 동작 계약이 아니다. 근거 산출물(후보 4개, 판정, 종합 메모)은 /Volumes/Build/Work/arena-moddable-ui/ 에 있다.
 
@@ -24,7 +25,7 @@
 - 가장 큰 Apple 위험은 두 줄이다. 2.5.2 의 "기능을 바꾸는 코드 다운로드 금지"와 3.2.2(i) 의 "App Store 같은 플러그인 진열 금지". T0~T2 는 "창작자 콘텐츠"(1.2.1)로 설명 가능한 범위에 둔다.
 - Phase 0 은 4~6일짜리다(추정). 첫날은 화면 하나만 두 번째 테마로 그리는 스파이크다 [접목 c4]. 그다음 번들 JSON 두 개(펠트, 플레인)를 디버그 화면에서 바꾸고, 기존 테스트가 그대로 통과하며, 대비 미달 모드가 거부되는 것을 보인다.
 - 함정 하나를 먼저 풀어야 한다 [접목 c1]: 지금의 기본 디자인(펠트) 자체가 대비 기준을 다 넘지 못한다. scripts/tools/token-contrast-baseline.json 에 미달 쌍 28개(라이트 10, 다크 14, 고대비 4)가 래칫으로 남아 있다. 검증기를 엄격하게 만들면 기본 모드를 복사한 모드도 거부된다. 결정 11.
-- pi 식 "기능을 통째로 붙이는 확장"은 iOS 에서 가장 어렵다. 4.7.2 가 네이티브 API 노출을 막고 2.5.2 가 기능을 바꾸는 코드 다운로드를 막는다. 기능 확장 수요는 먼저 App Intents·Shortcuts(이미 App/ 에 Intent 5개가 있다)로 받고, 스크립트 계층(T3)은 Apple 사전 문의 뒤에만 연다 [접목 c4].
+- pi 식 "기능을 통째로 붙이는 확장"은 iOS 에서 가장 어렵다. 4.7.2 가 네이티브 API 노출을 막고 2.5.2 가 기능을 바꾸는 코드 다운로드를 막는다. 기능 확장 수요는 먼저 App Intents·Shortcuts(이미 App/ 에 AppIntent 4개와 AppShortcutsProvider 1개가 있다)로 받고, 스크립트 계층(T3)은 Apple 사전 문의 뒤에만 연다 [접목 c4].
 - 천장은 정직하게 말한다: 사용자는 앱에 든 페인터를 "조합하고 조절"한다. 완전히 새로운 렌더링 방식은 앱 업데이트로만 들어온다.
 - 가장 큰 제품 위험은 기술이 아니라 공급과 수요다. 갤러리가 비어 있으면 아무도 안 쓴다. 처음 10~20개 모드는 우리가 에이전트로 만든다(결정 12) [접목 c3]. 번들 디자인 언어를 낸 뒤 채택률 관문을 둔다.
 - "Figma 가 기준" 규칙은 "Figma 는 기본 모드와 화면 구조의 기준"으로 좁힌다. 다른 모드의 생김새는 모드 API 계약과 적합성 테스트가 기준이 된다.
@@ -547,3 +548,90 @@ Phase 5: 결정 관문 — T3 와 유료화
   - 고정 구조 화면, 공급 전략, 용어 결정(candidate-3). 첫날 스파이크, Apple 문의 시점, 기능 확장은 App Intents 로(candidate-4).
   - "말로 만드는 디자인"에 기기 안 생성(FoundationModels) 선택지를 더했다. 5.1.2 의 제3자 AI 동의를 피한다(candidate-1).
 - 조회 실패 목록(재현용): Obsidian 도움말(plugin-security, snippets), WeChat 미니프로그램 문서(본문 키워드 없음), Lynx, Airbnb 기술 블로그, KWGT 문서(404), Widgy, Nova, Material You, Home Assistant 카드(목차만), Scriptable(목차만), VS Code 확장 호스트(본문 추출 실패), FTC COPPA 페이지, herdr.dev/gallery 와 /mods(본문 없음).
+
+## 12. 화면 배치와 흐름까지 바꾸는 모드 (L4 조사, 2026-11-24)
+
+오너 지시: 조사하고 보고서만 갱신한다. 범위 결정은 아직이다. 근거 파일: /Volumes/Build/Work/arena-moddable-ui/l4/research.txt (선행 사례·Apple), /Volumes/Build/Work/arena-moddable-ui/l4/code-map.txt (우리 코드, file:line 근거). 두 조사가 같은 구조에 닿았다.
+
+### 12.1 요약
+- 결론: "도메인 커널 + 데이터 셸"로 나눈다. 커널(코드, 모드가 못 닿음) = Models, Store, Repositories, Functions, 닫힌 명령(AppCommand), 읽기 전용 표시 모델, 고정 화면, 라우터, 그래프 검증기. 셸(데이터, 모드가 고름) = 흐름 그래프(앱에 든 화면 노드를 어떤 순서로 어떻게 잇는가), 탭 구성, 슬롯 배치(5번 T2).
+- 모드는 새 화면 종류, 새 명령, 새 데이터 필드를 만들지 못한다. 앱에 든 노드를 고르고 잇기만 한다.
+- 데이터와 코드의 선은 "JSON 이냐 JS 냐"가 아니라 "모드가 쓴 계산(식, 변수, 반복)이 있느냐"다. 모드는 앱이 정한 이름 있는 조건(isOverdue 같은)만 고른다. 식 언어를 넣으면 DPLA 3.3.1(B) 의 해석형 코드 쪽으로 넘어간다고 보는 것이 안전하다.
+- JS 미니앱이 자기 화면과 흐름을 그리는 방식(WeChat 형)은 권하지 않는다. 4.7 의무 전체가 붙고, 4.7.3 때문에 Todo 제목이나 Member 이름을 받을 때마다 동의가 필요하다. 데이터 그래프 방식에서는 모드가 필드 이름만 참조하고 값은 네이티브 렌더러가 채우므로, 모드에 값을 받을 실행 주체가 없다(우리 해석. 조건: 식 없음, URL·웹훅·외부 공유 행동 없음, 모드가 렌더 결과를 못 읽음).
+- 1.2.1 "must not change the core features and functionality of the native app" 이 흐름 모드에 가장 아프다. 선: 숨기기·순서·연결·기본 탭 선택은 허용, 기능 화면 제거와 필수 단계 생략은 금지. 검증기가 필수 노드 도달성을 기계로 강제한다.
+- 먼저 할 일은 모드가 아니라 커널을 단단히 하는 일이다. 지금 일부 규칙(사용자 시간대 기준 과거 일정 금지, 모든 확인 대화상자, SR-097 경고, 다음 화면 결정)이 View·ViewModel 에만 있다. 흐름을 바꿀 수 있게 되면 이 규칙들이 우회된다.
+- 전제 검사: 탭 순서·숨김은 Todoist, TickTick 이 앱 설정으로 이미 준다. 노드와 이동을 자유롭게 잇는 도구는 OS(Shortcuts), 프로슈머(Home Assistant), 업무 도구(Notion, Airtable, Power Apps), 개발자 플랫폼(WeChat)에만 있다. 생활 앱의 제3자 흐름 모드 마켓은 찾지 못했다(검색 범위 좁음). 흐름 모드의 수요 근거는 겉모습 모드보다 약하다.
+
+### 12.2 흐름을 적는 방식 (선행 사례)
+- P1 닫힌 앱 행동 + OS 가 조합: App Intents + Shortcuts. 앱 밖 흐름은 강하지만 앱 안 화면은 못 바꾼다. Apple 공식 경로라 위험이 낮다(해석). DPLA 3.3.11(C)(iii) 이 App Intents 로 얻은 정보의 반출을 제한한다.
+- P2 선언형 슬롯 + 닫힌 행동: Home Assistant 내장 카드("It is not possible to use templates for actions."), Airtable 인터페이스, DivKit 표준 행동, 우리 T2. 데이터는 호스트가 채운다.
+- P3 흐름 그래프 데이터: XState·SCXML 에서 스크립트를 뺀 부분집합. 도달성·막다른 곳 검사가 그래프 알고리즘으로 결정된다. XState 그래프 도구 원문: "Validation - verify all states are reachable and all transitions are exercised". 흐름 모드에 맞는 유일한 형식이다.
+- P4 식·수식 언어: Power Fx 의 Navigate, DivKit 식. 표현력은 크지만 검증이 어렵고 해석형 코드에 가깝다. 쓰지 않는다.
+- P5 JS 미니앱: WeChat(iOS 에서 논리 층은 JavaScriptCore, 화면 층은 WKWebView. 원문 "JavaScriptCore cannot enable JIT compilation"), Home Assistant 커스텀 카드(상태가 바뀔 때마다 hass 객체를 통째로 받음). 데이터 전체가 모드에 간다.
+- P6 LLM 이 닫힌 DSL 을 씀: OpenUI. 별도 런타임이 아니라 P2·P3 의 작성 도구다.
+- 교훈 둘. (1) 닫힌 행동 목록에 URL·웹훅이 하나라도 들어가면 누출 통로가 된다(Home Assistant url 행동, Notion "Send webhook"). (2) 숨김은 보안이 아니다. Airtable 원문: "Visibility should not be equated with security in this case." 흐름 모드가 화면을 숨겨도 권한 검사는 Repository 와 Firestore Rules 에 그대로 있다.
+- UNVERIFIED: Airbnb·Lyft·DoorDash SDUI 원문(HTTP 403), Power Apps 호스트의 실행 방식과 심사 근거, DivKit 의 SwiftUI 지원.
+
+### 12.3 지금 코드의 흐름 (code-map 측정, 일부는 종합 시 다시 확인)
+- 흐름은 데이터가 아니라 코드다. 최상위 AppFlow 7개(App/AppState.swift:12-20)를 RootView 가 switch 로 그린다. currentFlow 대입 16곳이 View 8곳, ViewModel 5곳, RootView 3곳에 흩어져 있다.
+- 온보딩 단계 5개(OnboardingStep), 메인 탭 4개 고정(MainTabView.swift:31-60), .sheet 12곳, 대화상자 19개(DSModal 14 + 시스템 alert 5), 일반 딥링크 라우터 없음.
+- 이미 있는 재료 셋: AnalyticsScreen(화면 25종 목록, 노드 ID 의 출발점), NotificationDestination(알림 경로 3종), TodoMutationOperation(서버로 가는 명령 큐, payload 11종).
+- 바깥 입구: 알림 3종, 초대 링크, 매직 링크, 앱 열기 = 화면을 정하는 입구 6종. 화면 없이 쓰는 입구 3종(Siri 캡처 의도).
+- 규칙이 사는 곳:
+  - 커널에 있음: 폼 핵심 검증(TodoCreateMutationValidator), 체인 범위(ScheduleShiftService), 상태 전이, 완료일 상한, 서버의 느슨한 하한.
+  - View·ViewModel 에만 있음: 사용자 시간대 기준 과거 일정 금지(ScheduleEditViewModel+Feasibility.swift 등. ScheduleShiftService 는 today 를 받지만 읽지 않는다), 모든 확인 대화상자, SR-097 되돌리기 간격 경고, 다음 화면 결정.
+  - Store 를 건너뛰는 쓰기: SettingViewModel(departParent, updateMemberBirthDate, createInvite), OnboardingFlowViewModel(joinFamily, createFamily), ATTPromptView(updateATTStatus, View 에서 직접).
+- 보정: 1번의 "App/ 에 Intent 5개"는 AppIntent 구조체 4개 + AppShortcutsProvider 1개다.
+
+### 12.4 제안 구조 (스케치, 구현 전 architect 단계에서 다시 검토)
+- AppCommand: 사용자 의도 수준의 닫힌 enum(completeTodo, revertTodo, createCustomTodo, editTodo, archiveTodos, shiftSchedule, addGuide, removeGuide, archiveMember, updateBirthDate, createInvite, leaveFamily 등). 하나의 AppCommand 가 0개 이상의 TodoMutationOperation 을 낳는다. 기존 큐·멱등성·서버 판정은 그대로다.
+  - 파괴적 명령은 Confirmation 값을 인자로 받는다. Confirmation 은 fileprivate init 이라 확인 화면 파일 밖에서 못 만든다. "확인 없는 파괴적 명령"을 컴파일 단계에서 없앤다(DSTheme 을 ValidatedMod 로만 만드는 것과 같은 수).
+  - 과거 일정 금지와 SR-097 은 handle(_:) 안에서 먼저 검사한다. ViewModel 의 같은 검사는 미리보기용으로만 남는다.
+  - 인증, 로그아웃, 계정 삭제, 동의, 가족 생성은 AppCommand 에 넣지 않는다. 고정 화면만 부르는 별도 커널 API 로 둔다.
+- 표시 모델: TodoRowDisplay, HomeDisplay, MemberDisplay. Date, window 필드, 생일, Member 원본 필드가 없다. availableCommands 는 커널이 계산한다. 모드는 버튼을 숨길 수 있어도 없는 명령을 만들 수 없다.
+- 흐름: ScreenKind(모드가 배치할 수 있는 화면, AnalyticsScreen 에서 출발), FixedScreen(고정), FlowGraph(root, tabs, nodes, edges, presentation = tab/push/sheet), ValidatedFlowGraph(검증기만 만듦), AppRouter(@MainActor @Observable, send(trigger), open(deepLink)). currentFlow 대입 16곳과 시트 바인딩 12곳이 라우터 이벤트로 바뀐다.
+- 봉인된 하위 흐름: 일정 편집 시트(stepperSelect → datePicker → shiftModeSelect, schedule-edit-confirm)와 온보딩은 각각 불투명 노드 하나다. 모드는 입구로 잇는 간선만 만들고 안의 단계는 못 바꾼다. 일정 편집 시트의 단계 순서 자체가 일정 이동 무결성의 일부이기 때문이다. 온보딩은 초대 질문 같은 선택 단계의 위치만 열지 여부를 따로 정한다.
+- 고정 화면: splash·start·login·매직 링크, 동의(ATT, 앞으로의 개인정보·모드 데이터 동의), 결제, 계정 삭제, 일정 이동 확인, 파괴적 확인(보관, 영구 삭제, 되돌리기 간격 경고, 로그아웃, 가족 나가기), 초대 수락과 가족 가입, 온보딩 저장 중, 모드 관리, 안전 모드. 아이 데이터 입력 화면(아이 프로필, 생일 편집)은 노드 위치만 바뀌고 안의 구조는 고정이다.
+
+### 12.5 흐름 그래프 검증 규칙
+- 필수 기능 도달: root 에서 Todo 목록, 완료, 추가, 일정 편집, 설정, 계정 삭제(5.1.1(v)), 모드 관리, 안전 모드에 닿는다. 탭 수 기준 깊이 한도(기본 흐름 값 이하). 3.3.1(B)(a) "primary purpose" 와 1.2.1 "core features" 를 기계로 지키는 장치다.
+- 막다른 곳 없음: 모든 sheet·push 노드에 닫기 간선이 있다. 모든 노드에서 안전 모드로 가는 길이 있다. 순환은 허용하되 탈출 간선이 있어야 한다.
+- 딥링크 덮기: 알림(.home, .todo open, .todo done), 초대, 매직 링크, 앱 열기의 대상 노드가 모든 모드에 있다. 모드가 노드를 숨겨도 알림 탭은 그 화면에 닿아야 한다.
+- 확인 지배: 파괴적 명령을 낳는 간선은 고정 확인 노드가 지배(dominate)해야 한다. Confirmation 타입이 실행 시점에 같은 것을 다시 강제한다(이중 방어).
+- 고정 노드 불변: 고정 노드에서 나가는 간선은 기본값과 같다.
+- 숨은 기능 금지(2.5.19): 모든 노드와 행동은 바이너리 안에 있고 기본 흐름에서도 닿아야 한다. 심사 뒤 원격 흐름이 새 경로를 여는 일이 없다.
+- 한도: 노드 64, 간선 256(추정).
+- 구현: Swift(기기)와 Node(제출 검수) 두 벌, 공유 픽스처. 그래프 검사 자체는 BFS·지배 계산이라 TLC 가 필요 없다. TLA+ 가 맞는 곳은 라우터 의미론이다(시트·대화상자 중 딥링크 도착, RootDialogHost 큐, 세션 교체, 알림 전달 차단 12조건). FlowRouter.tla 를 formal-scheduler 와 같은 형식으로 둘 수 있다.
+- 테스트: 기본 FlowGraph 가 지금과 같은 노드·순서·식별자를 내면 UserFlowUITests 와 verify 스킬은 바뀌지 않는다. 모드 흐름은 그래프에서 경로를 뽑는 모델 기반 테스트와 노드별 렌더·식별자 테스트로 덮는다.
+
+### 12.6 App Intents 넓히기 (가장 싼 "흐름 커스터마이징")
+- Todo 를 AppEntity + EntityQuery 로, Todo 상세·Guide 상세 열기를 OpenIntent 로, 완료를 의도로 낸다. 사용자가 흐름을 짜는 일은 Shortcuts 가 맡는다. 지금 AppEntity·AppEnum 은 0개다.
+- AppCommand 를 먼저 만들면 App Intents 는 그 위의 얇은 어댑터가 된다(FuzzyTodoCapturing 이 본보기). 반대 순서는 맞지 않는다. 확인 대화상자·시트 단계를 AppIntent 가 표현하지 못한다.
+- 결정 필요: Member 를 엔티티로 내면 아이 이름이 Siri·Spotlight·Shortcuts 에 보이고, 사용자 단축어가 그 이름을 밖으로 보낼 수 있다(UNVERIFIED: Shortcuts 의 네트워크 행동). 선택지 (가) Todo 만, (나) Member 는 "첫째" 같은 표시 라벨로만, (다) 이름까지. 조사 권고는 (가).
+
+### 12.7 단계와 비용 (모두 추정, 1인, 리뷰·영수증 시간 제외)
+- L4-0 커널 단단히 (모드 없음, 지금 앱에 이득): 4~6일. 과거 일정 금지를 Store 의 shift·편집 진입점으로 내린다(ScheduleShiftService 가 today 를 실제로 읽게, formal-date-scheduler 재검사). Confirmation 토큰 도입. Repository 직접 쓰기를 Store 로 모은다(departParent 중복 제거). 확인 없는 보관 세 길을 제품 결정으로 정한다.
+- L4-1 AppCommand + 표시 모델: 6~10일. ViewModel 이 handle(_:) 만 부른다. App Intents 를 그 위로 옮긴다.
+- L4-2 AppRouter + 기본 FlowGraph: 8~12일. 합격 조건: UI 테스트와 verify 스킬 무변경 통과, accessibilityIdentifier 138곳 유지.
+- L4-3 FlowGraphValidator(Swift + Node + 공유 픽스처) + 노드별 렌더 테스트: 5~8일.
+- L4-4 모드가 주는 흐름(탭 순서·구성, 선택 화면 생략, Home 진입 화면) + 안전 모드: 6~10일.
+- L4-5 (선택) FlowRouter.tla: 3~5일.
+- App Intents 넓히기: 1~2주. L4-1 뒤가 싸다.
+- 합계 L4-0~4 약 29~46일. 5번의 T0~T2 마켓 일정과 별도다.
+- 권장 순서: L4-0 은 모드와 무관하게 가치가 있다. 그다음 탭 순서·숨김 같은 "고르는 변형"을 번들로 내고 채택률을 본 뒤에 자유 흐름 그래프를 연다. JS 미니앱은 T3 와 같은 관문(Apple 사전 문의) 뒤다.
+
+### 12.8 조사 중 찾은 결함 (모드와 무관, 종합 시 확인)
+- 계정 삭제가 없다. Sources 와 functions/src 에 deleteAccount·deleteUser·currentUser.delete 가 0건이다. App Review 5.1.1(v) 원문(2026-11-24 확인): "If your app supports account creation, you must also offer account deletion within the app." 출시 심사에서 거부될 수 있다. 비용 3~5일(추정, 화면 + Functions).
+- 삭제 UI 에 닿을 길이 없다. requestSoftDeleteConfirmation(ViewModels/TodoLifecycleViewModel.swift:113), requestPermanentDeleteConfirmation(ViewModels/TodoLifecycleViewModel+PermanentDelete.swift:20)을 부르는 곳이 0건이다. .agents/skills/verify-todo-lifecycle/features/archive-and-delete.md:24, 28 은 todo-delete-button 을 적지만 Sources 에 그 식별자가 없다. 문서와 코드가 어긋난다.
+- Todo 편집 경로에 과거 하한이 없다. TodoUpdateMutationValidator 는 창 순서만 보고, firestore.rules 의 validTodoDetailsUpdate·validCustomTodoScheduleFields(630-651행)에 request.time 비교가 없다. 버그 장부의 Q-01 잔여 항목과 같다.
+- 서버의 일정 이동 하한은 UTC-12 날짜다(lifecycle-shift.js:155-159, chain-shift.js:200). 버그 장부의 Q-03 항목과 같다.
+- 확인 없이 지나는 보관 세 길: 선택 모드 일괄 보관(HomeView+Selection.swift:58-62), 구성원 보관(SettingSections.swift:113-118), Guide 제거(SettingSections.swift:203-210). 보관은 되돌릴 수 있지만, 흐름 모드에서 "파괴적 명령 앞 확인"을 강제하려면 무엇이 확인 대상인지 먼저 정해야 한다.
+
+### 12.9 L4 에 남은 오너 결정
+- 흐름 범위: (가) 탭 순서·숨김만 (나) + Home 진입 화면·선택 화면 생략 (다) + 온보딩 선택 단계 위치 (라) 자유 흐름 그래프.
+- 1.2.1 선: "숨김·순서·연결은 콘텐츠, 기능 제거는 금지"에 동의하는지.
+- Member 엔티티 노출 (12.6 의 가·나·다).
+- 삭제 UI 를 되살릴지, 확인 없는 보관 세 길을 유지할지.
+- 계정 삭제를 모드 작업보다 먼저 할지(권장: 먼저. 출시 조건).
+- Figma: 흐름에 대해서도 "Figma 는 기본 흐름의 기준"으로 좁힐지.
+- 흐름 모드 수요를 무엇으로 확인할지(채택률 기준).
