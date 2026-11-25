@@ -41,7 +41,7 @@
 
 ## 레인 보고서 증거
 
-- `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 상태와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만). 상태는 마지막 상태 줄이다. 상태 줄은 `Status:` 라벨이 붙은 줄(대소문자 무관, `**Status**:`, `Status :` 포함)이거나 `DONE-<단어>` 표시만 있는 줄(`## DONE-VERIFIED`, `**DONE-UNVERIFIED**`)이다. 마지막 상태 줄이 `Status: DONE-VERIFIED` 단독(`` `DONE-VERIFIED` `` 처럼 백틱으로 감싸도 된다)이거나 그 뒤에 ` (...)` 나 `.` 이 올 때만 통과한다. 그래서 뒤 라운드의 상태가 앞 라운드를 대신하고, `Status: DONE-UNVERIFIED (not DONE-VERIFIED)` 처럼 단어만 들어 있는 줄은 실패한다. 코드 블록(``` ``` ```, `~~~`), 인용(`>`), 들여쓴 블록(공백 4칸·탭) 안의 줄도 상태 줄로 읽는다. 그래야 그 안에 쓴 뒤 라운드가 숨지 않는다. 다만 마지막 상태 줄이 그 안에 있으면 예시나 인용이지 레인의 상태가 아니므로 실패한다(`LANE-STATUS`, `review/lib/report-rules.sh` 의 `lane_status_rule`).
+- `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. 독립 APPROVE 를 기록할 때 레인 보고서의 **비어 있지 않은 마지막 줄 하나만** 읽으며, 그 줄은 정확히 `Lane-Status: DONE-VERIFIED head=<40자 head SHA> executed=<N>` 이어야 한다(N>0, `head` 는 기록하는 head 와 같아야 한다, CRLF 줄 끝은 허용). 다른 마지막 줄은 모두 거부한다. 코드 블록·인용·HTML 주석·들여쓰기·뒤 라운드 같은 마크다운은 해석하지 않는다. 그래서 뒤 라운드가 이 줄로 끝나지 않으면 앞 라운드의 줄이 있어도 실패하고, 테스트 수도 이 줄의 `executed` 에서만 읽는다. 통과하면 영수증에 그 줄을 `laneStatus` 로 저장하고, `verify-report` 는 머지 때 레인 보고서의 마지막 줄을 같은 규칙과 영수증의 `headSha` 로 다시 본다(`LANE-STATUS`, `review/lib/report-rules.sh` 의 `lane_status_line_rule`). 실패 메시지의 Fix 줄이 정확한 형식을 보여 준다. 마크다운에서 상태를 찾는 규칙은 두 번의 리뷰에서 모두 우회되어(2026-11-25, `fix/receipt-status-line` 1·2 라운드) 이 고정된 줄로 바꿨다. `laneStatus` 가 없는 영수증(이 규칙 전에 기록된 것)은 기록 당시 검사(`DONE-VERIFIED` 포함, `Executed N>0`)를 그대로 받는다. 필드가 없는 레거시 영수증은 경고만 한다.
 
 ## 순서 규칙의 배경
 
