@@ -6,7 +6,7 @@ import FirebaseFirestore
 /// whose window ended before the send day.
 @MainActor
 func makeUpgradeRepository() -> TodoRepository {
-    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
     repository.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
     return repository
 }

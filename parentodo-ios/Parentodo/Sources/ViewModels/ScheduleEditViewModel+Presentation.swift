@@ -16,7 +16,10 @@ extension ScheduleEditViewModel {
     var shiftedEndDate: Date? {
         guard let currentEndDate, let shiftedStartDate else { return nil }
         guard isGuideTodo else {
-            return calendar.date(byAdding: .day, value: totalDeltaDays, to: currentEndDate)
+            let end = try? ScheduleShiftService.customWindowEnd(
+                start: todo.windowStart, end: todo.windowEnd, newStart: shiftedStartDate.isoDateString
+            )
+            return end.flatMap(Date.fromISODateString)
         }
         return stepperShiftOffset.applyingAsSingleTodoOffset(
             toWindowEnd: currentEndDate,

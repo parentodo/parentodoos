@@ -37,7 +37,7 @@
     {
       "action": "Complete",
       "target": "t1",
-      "occurredOn": 3,
+      "occurredOn": -3,
       "expect": {
         "ok": true,
         "todos": [
@@ -50,7 +50,7 @@
               "end": 6
             },
             "status": "done",
-            "occurredOn": 3,
+            "occurredOn": -3,
             "intent": {
               "kind": "relativeOffset",
               "days": 2

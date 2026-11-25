@@ -20,7 +20,8 @@ final class FormalTraceSwiftAdapter {
                 "schedule.error.invalid_target_date",
                 defaultValue: "The selected schedule date is invalid."
             ): "past_window",
-            ErrorText.shiftTargetNotPending: "not_pending"
+            ErrorText.shiftTargetNotPending: "not_pending",
+            ErrorText.occurredOnInFuture: "future_occurrence"
         ]
     }
 
@@ -42,7 +43,9 @@ final class FormalTraceSwiftAdapter {
         subscriptions = trace.subscriptions
         subjects = trace.subjects
         today = try days.civil(trace.today)
-        store = FamilyDataStore(todoRepo: repo, familyRepo: MockFamilyRepository(), userRepo: MockUserRepository())
+        store = FamilyDataStore(
+            todoRepo: repo, familyRepo: MockFamilyRepository(), userRepo: MockUserRepository(), clock: fixedNow(today)
+        )
         seedActor(in: store)
         store.todos = try trace.todos.map(makeTodo)
         repo.chainShiftHandler = { [weak repo, weak store] in
@@ -84,7 +87,7 @@ final class FormalTraceSwiftAdapter {
 
     private static func shiftMode(action: String, mode: String?) -> ScheduleEditViewModel.ShiftMode? {
         switch (action, mode) {
-        case ("ShiftChain", _): return .withChain
+        case ("ShiftChain", nil): return .withChain
         case ("ShiftSolo", "relative"): return .soloRelative
         case ("ShiftSolo", "pinned"): return .soloPinned
         default: return nil
@@ -96,7 +99,7 @@ final class FormalTraceSwiftAdapter {
         store.lastError = nil
         await store.toggleTodo(id, occurredOn: occurredOn)?.value
         if repo.toggleCalled, store.lastError == nil { return .applied }
-        return .refused(code: nil, message: store.lastError)
+        return .refused(code: store.lastError.flatMap { Self.errorCodes[$0] }, message: store.lastError)
     }
 
     /// Each action runs the call it names, as the Node replay does. A ShiftSolo on a custom Todo is the custom

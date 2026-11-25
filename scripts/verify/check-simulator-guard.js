@@ -22,7 +22,7 @@ const GUARD = /\bm4_simulator\s|\bm4_destination\s|\bm4Simulator\(|\bm4Destinati
 
 function inScope(rel) {
   if (!SHELL.test(rel) && !CODE.test(rel)) return false;
-  if (/\.test\.[a-z]+$/.test(rel) || rel.includes("/node_modules/") || rel.startsWith("scripts/verify/fixtures/")) return false;
+  if (/\.(test|fixture)\.[a-z]+$/.test(rel) || rel.includes("/node_modules/") || rel.startsWith("scripts/verify/fixtures/")) return false;
   if (rel.startsWith("docs/") || rel.startsWith(".ouroboros/")) return false;
   return !/^scripts\/build\/lib\/m4-simulator\.(sh|js)$/.test(rel);
 }
