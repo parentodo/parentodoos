@@ -27,7 +27,13 @@
 # shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
-sync 29126e6a90867220cfeccd566f7f7217a16e1556
+# 2026-11-25 (lane fix/server-pinned-chain-105, merge of dev/build ccd663a0): c2c2f0a0 makes chainShiftRequestFields
+# refuse mode "chain" with a pinned chainIntent (SR-065, Q-05). No effect on this model: its shift ops are chain or solo
+# with an integer offset (relativeOffset), and Fixtures/FormalSyncGraph/shift-requests.json holds 9 relativeOffset intents
+# and no pinned one, so no model step reaches the new refusal. At f68508aa check.sh (46 runs), mutations.sh (21/21),
+# check-sync-graph-current.sh and functions/test/formal-sync-graph-replay.test.js (5/5) passed. With the new line widened
+# to refuse every chain request, the Node replay fails 4 of 5, so the replay reaches it. The model was not changed.
+sync f68508aa46d07a268ae9e65fccf3a2c9de1e152f
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
