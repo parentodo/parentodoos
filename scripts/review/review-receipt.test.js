@@ -398,6 +398,7 @@ test("every receipt in the frozen legacy list names a head already in dev/build 
   assert.deepEqual(late, [], "these heads were not in dev/build at the freeze; their receipts must be recorded again");
 });
 
+// Review r4 finding 2: awk takes an operand like x=y.md as an assignment and then reads stdin.
 test("record and verify-report read a lane report named like an awk assignment from the file, not from stdin", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
