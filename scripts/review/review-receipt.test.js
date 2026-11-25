@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
 
 test("verify covers a merge commit through its merged parent", (t) => {
   const repo = makeRepo(t);
@@ -264,39 +264,54 @@ test("record refuses an evidence file that does not exist", (t) => {
   assert.equal(fs.existsSync(receiptDir(repo)), false, "no receipt may be written for missing lane evidence");
 });
 
-test("verify-report passes when the lane report has DONE-VERIFIED and 'Test run with 12 tests'", (t) => {
+test("record and verify-report pass a lane report that ends with the lane status line", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
   const head = commit(repo, "work");
-  const laneReport = path.join(repo, "lane.md");
-  fs.writeFileSync(
-    laneReport,
-    "# lane\n\n## DONE-VERIFIED\n\n✔ Test run with 12 tests in 3 suites passed after 0.400 seconds.\n"
-  );
+  const lane = laneReport(repo, head, 12);
 
-  const recorded = record(repo, `${base}..${head}`, "APPROVE", ["--evidence", laneReport]);
+  stampReport(repo, head);
+  const recorded = run(repo, ["record", "--range", `${base}..${head}`, "--reviewer", REVIEWER, "--author", AUTHOR, "--verdict", "APPROVE",
+    "--report", path.join(repo, "report.md"), "--evidence", lane]);
   assert.equal(recorded.status, 0, recorded.stderr);
   const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
-  assert.equal(receipt.laneReportPath, laneReport);
+  assert.equal(receipt.laneReportPath, lane);
+  assert.equal(receipt.laneStatus, `Lane-Status: DONE-VERIFIED head=${head} executed=12`);
 
   const result = run(repo, ["verify-report", head]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /lane report/);
-  assert.match(result.stdout, /Test run with 12 tests/);
+  assert.match(result.stdout, /lane report .* carries DONE-VERIFIED: executed=12/);
 });
 
-test("verify-report fails when the lane report only claims 'Executed 0 tests'", (t) => {
+test("verify-report refuses a lane report whose status line changed after the receipt was recorded", (t) => {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
   const head = commit(repo, "work");
-  const laneReport = path.join(repo, "lane.md");
-  fs.writeFileSync(laneReport, "# lane\n\n## DONE-VERIFIED\n\n✔ Executed 0 tests in 0.100 seconds.\n");
-
-  assert.equal(record(repo, `${base}..${head}`, "APPROVE", ["--evidence", laneReport]).status, 0);
+  assert.equal(record(repo, `${base}..${head}`).status, 0);
+  const lane = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8")).laneReportPath;
+  fs.appendFileSync(lane, "\n## Round 2\n\nStatus: FAILED\n");
 
   const result = run(repo, ["verify-report", head]);
-  assert.notEqual(result.status, 0, "a zero-test lane report must not pass");
-  assert.match(result.stderr, /N>0/);
+  assert.notEqual(result.status, 0, "a later round that does not end with the lane status line must not pass");
+  assert.match(result.stderr, /LANE-STATUS: the last line of .* is "Status: FAILED", not the lane status line, at .*:\d+\. Fix: /);
+});
+
+test("a receipt recorded before the lane status line keeps the old lane report check", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+  assert.equal(record(repo, `${base}..${head}`).status, 0);
+  const file = path.join(receiptDir(repo), `${head}.json`);
+  const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
+  delete receipt.laneStatus;
+  fs.writeFileSync(file, JSON.stringify(receipt, null, 2));
+  fs.writeFileSync(receipt.laneReportPath, "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n");
+  const result = run(repo, ["verify-report", head]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /carries DONE-VERIFIED: Executed 12 tests/);
+
+  fs.writeFileSync(receipt.laneReportPath, "# lane\n\n## DONE-VERIFIED\n\nExecuted 0 tests\n");
+  assert.match(run(repo, ["verify-report", head]).stderr, /N>0/);
 });
 
 test("verify-report warns but passes for a legacy receipt with no laneReportPath", (t) => {
@@ -337,60 +352,82 @@ test("verify-report refuses an independent receipt with no laneReportPath", (t) 
   assert.match(result.stderr, /LANE-REPORT: .* names no lane report.*Fix: record the receipt again with --evidence/);
 });
 
-function verifyLaneReport(t, text) {
+// Records an APPROVE receipt with a lane report built from text(head, base).
+function recordLaneReport(t, text) {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
   const head = commit(repo, "work");
-  const laneReport = path.join(repo, "lane.md");
-  fs.writeFileSync(laneReport, text);
-  const recorded = record(repo, `${base}..${head}`, "APPROVE", ["--evidence", laneReport]);
-  assert.equal(recorded.status, 0, recorded.stderr);
-  return run(repo, ["verify-report", head]);
+  const lane = path.join(repo, "lane.md");
+  fs.writeFileSync(lane, text(head, base));
+  stampReport(repo, head);
+  const recorded = run(repo, ["record", "--range", `${base}..${head}`, "--reviewer", REVIEWER, "--author", AUTHOR, "--verdict", "APPROVE",
+    "--report", path.join(repo, "report.md"), "--evidence", lane]);
+  return { repo, head, recorded };
 }
 
-const REFUSED_STATUSES = {
-  "an unverified status that names DONE-VERIFIED": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-UNVERIFIED (not DONE-VERIFIED). The unit phase failed.\n",
-  "a NOT DONE-VERIFIED status": "# lane\n\nExecuted 12 tests\n\nStatus: NOT DONE-VERIFIED. Not pushed.\n",
-  "a later round that is not verified": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nStatus: SYNCED, ready for gate (not DONE-VERIFIED: the gate is not run).\n",
-  "a later round with a bold status label": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n**Status**: DONE-UNVERIFIED\n",
-  "a later round with a lowercase status label": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nstatus: DONE-UNVERIFIED (gate failed)\n",
-  "a later round with a space before the colon": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nStatus : FAILED\n",
-  "a later round with a DONE-UNVERIFIED heading": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n## DONE-UNVERIFIED\n",
-  "a later round with CRLF line ends": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nstatus: FAILED\n".replace(/\n/g, "\r\n"),
-  "a later round inside a code block": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n```\nStatus: FAILED\n```\n",
-  "a later round inside a quote": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n> Status: FAILED\n",
-  "a later round indented with a tab": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n\tStatus: FAILED\n",
-  "a later round inside an unclosed code block": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n```\nStatus: FAILED\n",
-  "a verified status only inside a code block": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n```\nStatus: DONE-VERIFIED\n```\n",
-  "a verified status only inside a quote": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n> Status: DONE-VERIFIED\n",
-  "a verified status only in an indented block": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n    Status: DONE-VERIFIED\n",
-  "a DONE-VERIFIED marker only inside a code block": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n~~~\nDONE-VERIFIED\n~~~\n",
-  "DONE-VERIFIED only inside a sentence": "# lane\n\nExecuted 12 tests\n\nRound 4 status (superseded by Round 5 below): DONE-VERIFIED\n",
+const L = (head) => `Lane-Status: DONE-VERIFIED head=${head} executed=12`;
+// Every bypass the two reviews of the markdown status rule found (review-receipt-status-line.md and -r2.md), plus the
+// format edges. The receipt reads only the last non-empty line, so each of these is refused.
+const REFUSED_LANE_REPORTS = {
+  "the incident status": () => "# lane\n\nExecuted 12 tests\n\nStatus: DONE-UNVERIFIED (not DONE-VERIFIED). The unit phase failed.\n",
+  "an old status line with a count": () => "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
+  "a legacy DONE-VERIFIED heading": () => "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n",
+  "a later round with no status line": (h) => `# lane\n\n${L(h)}\n\n## Round 2\n\nExecuted 3 tests\n`,
+  "a later round with a bold status label": (h) => `${L(h)}\n\n## Round 2\n\n**Status**: DONE-UNVERIFIED\n`,
+  "a later round with a lowercase status label": (h) => `${L(h)}\n\nstatus: DONE-UNVERIFIED (gate failed)\n`,
+  "a later round with a space before the colon": (h) => `${L(h)}\n\nStatus : FAILED\n`,
+  "a later round with a DONE-UNVERIFIED heading and a note": (h) => `${L(h)}\n\n## DONE-UNVERIFIED (gate failed)\n`,
+  "a later round with a DONE-NOT-VERIFIED marker": (h) => `${L(h)}\n\n**DONE-NOT-VERIFIED**\n`,
+  "a later round with an underscore status label": (h) => `${L(h)}\n\n_Status_: FAILED\n`,
+  "a later round with a plus bullet": (h) => `${L(h)}\n\n+ Status: FAILED\n`,
+  "a later round with a numbered status": (h) => `${L(h)}\n\n1. Status: FAILED\n`,
+  "a later round with a parenthesised status label": (h) => `${L(h)}\n\nStatus (round 2): FAILED\n`,
+  "a later round with CRLF line ends": (h) => `${L(h)}\n\nstatus: FAILED\n`.replace(/\n/g, "\r\n"),
+  "the line inside a backtick fence": (h) => `Status: FAILED\n\n\`\`\`\n${L(h)}\n\`\`\`\n`,
+  "the line behind a tilde line inside a backtick fence": (h) => `Status: FAILED\n\n\`\`\`\n~~~\n${L(h)}\n\`\`\`\n`,
+  "the line behind an info-string line inside a fence": (h) => `Status: FAILED\n\n\`\`\`\n\`\`\`bash\n${L(h)}\n\`\`\`\n`,
+  "the line inside a four-backtick fence": (h) => `Status: FAILED\n\n\`\`\`\`\n\`\`\`\n${L(h)}\n\`\`\`\`\n`,
+  "a later round inside an unclosed fence": (h) => `${L(h)}\n\n~~~\nStatus: FAILED\n`,
+  "the line inside a multi-line HTML comment": (h) => `Status: DONE-UNVERIFIED (gate failed)\n\n<!--\n${L(h)}\n-->\n`,
+  "the line inside a one-line HTML comment": (h) => `Status: FAILED\n\n<!-- ${L(h)} -->\n`,
+  "the line in a quote": (h) => `Status: FAILED\n\n> ${L(h)}\n`,
+  "the line indented by four spaces": (h) => `Status: FAILED\n\n    ${L(h)}\n`,
+  "the line indented by a tab": (h) => `Status: FAILED\n\n\t${L(h)}\n`,
+  "the line as a list item": (h) => `- ${L(h)}\n`,
+  "the line in bold": (h) => `**${L(h)}**\n`,
+  "a note after the line": (h) => `${L(h)} (see notes)\n`,
+  "a trailing space": (h) => `${L(h)} \n`,
+  "a lowercase label": (h) => `${L(h).replace("Lane-Status", "lane-status")}\n`,
+  "an unverified status in the line": (h) => `Lane-Status: DONE-UNVERIFIED head=${h} executed=12\n`,
+  "a count of zero, the count of an earlier round above it": (h) => `Executed 12 tests\n\nLane-Status: DONE-VERIFIED head=${h} executed=0\n`,
+  "no count": (h) => `Lane-Status: DONE-VERIFIED head=${h}\n`,
+  "a short head": (h) => `Lane-Status: DONE-VERIFIED head=${h.slice(0, 12)} executed=12\n`,
+  "an uppercase head": (h) => `Lane-Status: DONE-VERIFIED head=${h.toUpperCase()} executed=12\n`,
+  "the head of another commit": (h, base) => `Lane-Status: DONE-VERIFIED head=${base} executed=12\n`,
+  "an empty file": () => "",
 };
-for (const [name, text] of Object.entries(REFUSED_STATUSES)) {
-  test(`verify-report refuses a lane report with ${name}`, (t) => {
-    const result = verifyLaneReport(t, text);
-    assert.notEqual(result.status, 0, "only a DONE-VERIFIED last status line proves the lane");
-    assert.match(result.stderr, /LANE-STATUS: .* at .*lane\.md:\d+\. Fix: /);
+for (const [name, text] of Object.entries(REFUSED_LANE_REPORTS)) {
+  test(`record refuses a lane report with ${name}`, (t) => {
+    const { repo, recorded } = recordLaneReport(t, text);
+    assert.notEqual(recorded.status, 0, "only an exact lane status line for this head proves the lane");
+    assert.match(recorded.stderr, /LANE-STATUS: .* at .*lane\.md:\d+\. Fix: .*"Lane-Status: DONE-VERIFIED head=[0-9a-f]{40} executed=<N>"/);
+    assert.equal(fs.existsSync(receiptDir(repo)), false, "no receipt may be written");
   });
 }
 
-const ACCEPTED_STATUSES = {
-  "a bare status line": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
-  "a status line with a note": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED (see Skipped for the checks scoped out)\n",
-  "a status line ending in a sentence": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED. Head 522cd415.\n",
-  "an unverified round followed by a verified round": "# lane\n\n## Round 1\n\nStatus: DONE-UNVERIFIED (gate not run)\n\n## Round 2\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
-  "a legacy DONE-VERIFIED heading": "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n",
-  "a bold status label": "# lane\n\nExecuted 12 tests\n\n**Status:** DONE-VERIFIED\n",
-  "a bold status word with the colon outside": "# lane\n\nExecuted 12 tests\n\n**Status**: DONE-VERIFIED\n",
-  "a lowercase status label": "# lane\n\nExecuted 12 tests\n\n- status: DONE-VERIFIED\n",
-  "the marker in backticks": "# lane\n\nExecuted 12 tests\n\nStatus: `DONE-VERIFIED`\n",
-  "CRLF line ends": "# lane\r\n\r\nExecuted 12 tests\r\n\r\nStatus: DONE-VERIFIED\r\n",
-  "an example status line in a code block before the verified round": "# lane\n\nWrite this line:\n\n```\nStatus: FAILED\n```\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
+const ACCEPTED_LANE_REPORTS = {
+  "only the line": (h) => `${L(h)}\n`,
+  "earlier rounds of any status above the line": (h) => `# lane\n\n## Round 1\n\nStatus: FAILED\n\n## Round 2\n\n${L(h)}\n`,
+  "blank lines after the line": (h) => `# lane\n\n${L(h)}\n\n  \n`,
+  "CRLF line ends": (h) => `# lane\r\n\r\n${L(h)}\r\n`,
+  "no newline at the end": (h) => `# lane\n\n${L(h)}`,
 };
-for (const [name, text] of Object.entries(ACCEPTED_STATUSES)) {
-  test(`verify-report accepts a lane report with ${name}`, (t) => {
-    const result = verifyLaneReport(t, text);
+for (const [name, text] of Object.entries(ACCEPTED_LANE_REPORTS)) {
+  test(`record and verify-report accept a lane report with ${name}`, (t) => {
+    const { repo, head, recorded } = recordLaneReport(t, text);
+    assert.equal(recorded.status, 0, recorded.stderr);
+    const result = run(repo, ["verify-report", head]);
     assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /carries DONE-VERIFIED: executed=12/);
   });
 }

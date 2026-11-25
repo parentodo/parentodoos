@@ -119,34 +119,29 @@ report_rule() {
   return 0
 }
 
-# A lane's status is its last status line: a line labelled "Status:" (any case, "**Status**:" and "Status :" too), or a
-# line that holds only a DONE-<WORD> marker (older reports: "DONE-VERIFIED", "## DONE-VERIFIED", "**DONE-UNVERIFIED**").
-# A later round replaces an earlier one, and "Status: DONE-UNVERIFIED (not DONE-VERIFIED)" names the word without
-# claiming it. Lines inside a code block, a quote or an indented block are still read, so they can hide no later round,
-# but a last status line there is an example or a quotation, not the lane's status, and is refused.
-LANE_STATUS_PASS='^[[:space:]*#-]*([Ss][Tt][Aa][Tt][Uu][Ss][*[:space:]]*:[*[:space:]]*)?`?DONE-VERIFIED`?([*[:space:]]*$|\.([[:space:]]|$)|[[:space:]]+\()'
-lane_status_rule() {
-  local path="$1" last hidden line text
-  last="$(awk '
-    { sub(/\r$/, "") }
-    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
-    tolower($0) ~ /^[[:space:]>*#-]*status[*[:space:]]*:/ || /^[[:space:]>*#-]*DONE-[A-Z]+[*[:space:]]*$/ {
-      n = NR; s = $0; hidden = fence || /^[[:space:]]*>/ || /^(    |\t)/
-    }
-    END { if (n) print hidden ":" n ":" s }' "$path")"
+# The lane report proves the lane through its last non-empty line, and only that line. It must be exactly
+#   Lane-Status: DONE-VERIFIED head=<the 40-character head sha> executed=<N>
+# with N > 0 (a CRLF line end is allowed). No markdown is parsed: a fence, a quote, a comment, a later round or any other
+# last line is refused. On success LANE_EXECUTED holds N.
+LANE_STATUS_LINE='^Lane-Status: DONE-VERIFIED head=([0-9a-f]{40}) executed=([1-9][0-9]*)$'
+lane_status_line_rule() {
+  local path="$1" head="$2" last line text fix
+  LANE_EXECUTED=""
+  fix="Fix: when every check passed, end the lane report with this line and nothing after it: \"Lane-Status: DONE-VERIFIED head=$head executed=<N>\" (N: the tests this round ran, above 0)."
+  last="$(awk '{ sub(/\r$/, "") } /[^[:space:]]/ { n = NR; s = $0 } END { if (n) print n ":" s }' "$path")"
   if [ -z "$last" ]; then
-    RULE_REASON="LANE-STATUS: $path has no DONE-VERIFIED status line, so the lane has not reported its proof, at $path:1. Fix: when every check passed, end the latest round of the lane report with the line \"Status: DONE-VERIFIED\"."
+    RULE_REASON="LANE-STATUS: $path has no lines, so the lane has not reported its proof, at $path:1. $fix"
     return 1
   fi
-  hidden="${last%%:*}"
-  last="${last#*:}"
   line="${last%%:*}"
   text="${last#*:}"
-  if [ "$hidden" != 0 ]; then
-    RULE_REASON="LANE-STATUS: the last status line of $path, \"${text:0:160}\", sits inside a code block, a quote or an indented block, so it is not the lane's status, at $path:$line. Fix: end the latest round with a plain \"Status: DONE-VERIFIED\" line outside any code block, quote or indent."
+  if ! [[ "$text" =~ $LANE_STATUS_LINE ]]; then
+    RULE_REASON="LANE-STATUS: the last line of $path is \"${text:0:160}\", not the lane status line, at $path:$line. $fix"
     return 1
   fi
-  [[ "$text" =~ $LANE_STATUS_PASS ]] && return 0
-  RULE_REASON="LANE-STATUS: the last status line of $path is \"${text:0:160}\", not DONE-VERIFIED, at $path:$line. Fix: finish the proof and append a round that ends with \"Status: DONE-VERIFIED\"; until then the lane does not merge."
-  return 1
+  if [ "${BASH_REMATCH[1]}" != "$head" ]; then
+    RULE_REASON="LANE-STATUS: the lane status line of $path names head ${BASH_REMATCH[1]}, not the reviewed head $head, at $path:$line. $fix"
+    return 1
+  fi
+  LANE_EXECUTED="${BASH_REMATCH[2]}"
 }

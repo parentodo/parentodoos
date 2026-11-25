@@ -136,7 +136,7 @@ cmd_record() {
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
   fi
 
-  local kind=independent suffix=""
+  local kind=independent suffix="" lane_status=""
   if [ "$self" -eq 1 ]; then
     kind=self
     suffix=".self"
@@ -149,7 +149,11 @@ cmd_record() {
     esac
     report_rule "$report" "$head_sha" "$verdict" "$reviewer" || fail "$RULE_REASON"
     if [ "$verdict" = "APPROVE" ] && [ -z "$evidence" ]; then
-      fail "LANE-REPORT: an APPROVE receipt needs the lane report that shows the tests ran. Fix: add --evidence <lane report> (its last status line is \"Status: DONE-VERIFIED\" and it has an \"Executed N tests\" line with N above 0)."
+      fail "LANE-REPORT: an APPROVE receipt needs the lane report that shows the tests ran. Fix: add --evidence <lane report> (its last line is \"Lane-Status: DONE-VERIFIED head=$head_sha executed=<N>\", N above 0)."
+    fi
+    if [ "$verdict" = "APPROVE" ]; then
+      lane_status_line_rule "$evidence" "$head_sha" || fail "$RULE_REASON"
+      lane_status="Lane-Status: DONE-VERIFIED head=$head_sha executed=$LANE_EXECUTED"
     fi
   fi
 
@@ -174,6 +178,7 @@ cmd_record() {
     printf '  "verdict": "%s",\n' "$verdict"
     printf '  "reportPath": "%s",\n' "$(json_escape "$report")"
     [ -z "$evidence" ] || printf '  "laneReportPath": "%s",\n' "$(json_escape "$evidence")"
+    [ -z "$lane_status" ] || printf '  "laneStatus": "%s",\n' "$lane_status"
     printf '  "recordedAt": "%s"\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf '}\n'
   } >"$tmp"
@@ -402,7 +407,7 @@ cmd_verify_report_one() {
   fi
   grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
     || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
-  local lane_path legacy=0
+  local lane_path legacy=0 lane_count
   lane_path="$(field laneReportPath "$covering")"
   ! landed_before_hardening "$rev_sha" || legacy=1
   if [ "$legacy" -eq 0 ]; then
@@ -422,12 +427,18 @@ cmd_verify_report_one() {
     fail "LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
   else
     [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-    lane_status_rule "$lane_path" || fail "$RULE_REASON"
-    grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
-      || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
-    local lane_count
-    lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | head -n 1)"
-    printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
+    if [ -n "$(field laneStatus "$covering")" ]; then
+      lane_status_line_rule "$lane_path" "$(field headSha "$covering")" || fail "$RULE_REASON"
+      printf '%s: lane report %s carries DONE-VERIFIED: executed=%s\n' "$PROG" "$lane_path" "$LANE_EXECUTED"
+    else
+      # A receipt recorded before the lane status line keeps the check it was recorded under.
+      grep -qa 'DONE-VERIFIED' "$lane_path" \
+        || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
+      grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
+        || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
+      lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | head -n 1)"
+      printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
+    fi
   fi
   printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
 }
