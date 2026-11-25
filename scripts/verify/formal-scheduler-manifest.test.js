@@ -89,9 +89,10 @@ test("a key the cfg schema does not name is refused", () => {
 });
 
 test("a constraint operand that is not a plain identifier is refused", () => {
+  // Since review r5 the operand lives in gen-cfgs.js's CONSTRAINTS schema, not in cfgs.txt.
   const dir = copySkill();
-  edit(dir, "cfgs.txt", (t) => t.replace(/constraint OnlyReadyStarts /, "constraint OnlyReadyStarts\\* "));
-  refused(dir, /MANIFEST: cfgs\.txt:\d+: constraint OnlyReadyStarts\\\* is not a plain identifier/);
+  edit(dir, "gen-cfgs.js", (t) => t.replace('CodeTodayRace: ["OnlyReadyStarts"', 'CodeTodayRace: ["OnlyReadyStarts \\\\*"'));
+  refused(dir, /MANIFEST: gen-cfgs\.js CONSTRAINTS gives CodeTodayRace OnlyReadyStarts \\\*, which is not a state constraint/);
 });
 
 test("a note that could open a TLC comment or a substitution is refused", () => {
@@ -153,9 +154,16 @@ test("notes never reach a cfg: a cfg holds only a fixed comment with the notes' 
 });
 
 test("a repeated omitset or invariants line is refused", () => {
+  // Since review r5 omit sets live in gen-cfgs.js's OMITS schema; cfgs.txt keeps only the invariants line.
   const dir = copySkill();
-  edit(dir, "cfgs.txt", (t) => t.replace(/^(omitset noday .*\n)/m, "$1omitset noday NoStaleDayWhileReady NoLostChange   # r\n"));
-  refused(dir, /MANIFEST: cfgs\.txt:\d+: omitset noday is defined twice/);
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(invariants .*\n)/m, "$1invariants NoDuplicateChannel\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: the invariants line is given twice/);
+});
+
+test("an omit set that a cfg's constants contradict is refused (r5: noday on a cfg that has days and dayArm)", () => {
+  const dir = copySkill();
+  edit(dir, "gen-cfgs.js", (t) => t.replace('cfgs: ["ActivationCtxFix"', 'cfgs: ["DayRefresh", "ActivationCtxFix"'));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: DayRefresh omits NoStaleDayWhileReady \(omit set noday\), but its constants break the set's reason/);
 });
 
 test("check.sh refuses a cfg that holds a keyword outside the allowed set, as a second line on the output", () => {
@@ -164,4 +172,39 @@ test("check.sh refuses a cfg that holds a keyword outside the allowed set, as a 
   const r = manifest(dir);
   assert.equal(r.status, 1, r.output);
   assert.match(r.output, /CFG-OUTPUT: K_Core\.cfg holds VIEW/);
+});
+
+// Review fsched-pins r5: a weakening knob may exist only where the schema names it. Omit sets and CONSTRAINT lines
+// are fixed in gen-cfgs.js by cfg name, each with its reason; cfgs.txt cannot add one. Every pass cfg names a mutant
+// it must fail (check.sh runs it), so a knob that empties a cfg shows as a red run.
+test("r5 probe: constraint Init on DayRefresh is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg DayRefresh\b.*\n)/m, "$1    constraint Init   # same bounds as before\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: "constraint" is not a key of the cfg schema/);
+});
+
+test("r5 probe: omit=noday on DayRefresh is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^cfg DayRefresh\b.*$/m, "cfg DayRefresh omit=noday"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: "cfg DayRefresh omit=noday" is not "cfg <Name> \[export\]"/);
+});
+
+test("a CONSTRAINT in any cfg but CodeTodayRace and CodeTodayDrop is refused on the output", () => {
+  const dir = copySkill();
+  edit(dir, "K_Core.cfg", (t) => t.replace(/^CHECK_DEADLOCK/m, "CONSTRAINT\n    OnlyReadyStarts\nCHECK_DEADLOCK"));
+  const r = manifest(dir);
+  assert.equal(r.status, 1, r.output);
+  assert.match(r.output, /CFG-OUTPUT: K_Core\.cfg holds CONSTRAINT, which only CodeTodayRace and CodeTodayDrop may hold/);
+});
+
+test("a pass cfg that names no mutant is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\n(?:    .*\n)*?)    mutant \S+\n/m, "$1"));
+  refused(dir, /MANIFEST: K_Core passes in expected\.txt but names no mutant/);
+});
+
+test("a mutant that mutations.txt does not hold, or a control block, is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\n(?:    .*\n)*?    mutant )\S+/m, "$1M5"));
+  refused(dir, /MANIFEST: K_Core's mutant M5 is a control block/);
 });

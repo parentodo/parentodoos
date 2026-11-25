@@ -2,11 +2,9 @@
 # them before TLC and refuses any difference, so a cfg is never edited by hand (review fsched-pins r2 finding A).
 # Format: see gen-cfgs.js. After an edit here, run: node .agents/skills/formal-scheduler/gen-cfgs.js
 invariants NoDuplicateChannel QuiescentClaimsMatchOS QuiescentSessionIsolation QuiescentExactMatch QuiescentDeniedEmpty LaunchCleanupOnce NoLostChange NoLostDay NoBlindWipe NoStaleDayWhileReady
-omitset noday  NoStaleDayWhileReady   # MaxDays = 0 (or no dayArm for a suspended app): no day passes that I10 could check
-omitset noprio NoLostDay NoBlindWipe NoStaleDayWhileReady   # the PRIO-off variants check I1-I7 only (SKILL.md:76)
-omitset noI4   QuiescentExactMatch NoStaleDayWhileReady   # the M15x baseline without I4 (SKILL.md:101), MaxDays = 0
 
-cfg ActivationCtxFix omit=noday
+cfg ActivationCtxFix
+    mutant M10
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0
@@ -19,7 +17,8 @@ cfg ActivationCtxFix omit=noday
     REFRESH = "none"
     PRIO = FALSE
 
-cfg CodeTodayActivation omit=noday
+cfg CodeTodayActivation
+    mutant M10
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0
@@ -33,6 +32,7 @@ cfg CodeTodayActivation omit=noday
     PRIO = FALSE
 
 cfg CodeTodayDay
+    mutant M20
     NTodos = 2
     MaxPasses = 1
     MaxChanges = 0
@@ -45,7 +45,8 @@ cfg CodeTodayDay
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg CodeTodayDrop omit=noday
+cfg CodeTodayDrop
+    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -57,9 +58,9 @@ cfg CodeTodayDrop omit=noday
     FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
     REFRESH = "gated"
     PRIO = FALSE
-    constraint OnlyReadyStarts   # the seed shape of F1 and F2: a pass starts only in a ready session (SKILL.md:63, :65)
 
-cfg CodeTodayRace omit=noday
+cfg CodeTodayRace
+    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -71,9 +72,9 @@ cfg CodeTodayRace omit=noday
     FIX = {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}
     REFRESH = "gated"
     PRIO = FALSE
-    constraint OnlyReadyStarts   # the seed shape of F1 and F2: a pass starts only in a ready session (SKILL.md:63, :65)
 
-cfg CodeTodayWide omit=noday
+cfg CodeTodayWide
+    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -102,6 +103,7 @@ cfg DayOpenNoArm
     PRIO = FALSE
 
 cfg DayRefresh
+    mutant M20
     NTodos = 2
     MaxPasses = 1
     MaxChanges = 0
@@ -114,7 +116,8 @@ cfg DayRefresh
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg DayRefreshSuspended omit=noday
+cfg DayRefreshSuspended
+    mutant R2
     note DayRefresh's bounds for a suspended process: the day observer (Q-F4, dayArm) does not run, so the background
     note refresh alone must carry the day change (NoLostDay). Kill cfg of R2 and R3.
     NTodos = 2
@@ -129,7 +132,8 @@ cfg DayRefreshSuspended omit=noday
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg Decided omit=noday
+cfg Decided
+    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -142,7 +146,8 @@ cfg Decided omit=noday
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg Decided3 omit=noday
+cfg Decided3
+    mutant M1
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -156,6 +161,7 @@ cfg Decided3 omit=noday
     PRIO = FALSE
 
 cfg DecidedLife
+    mutant M20
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -168,7 +174,8 @@ cfg DecidedLife
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg DropRaceBothFixes omit=noday
+cfg DropRaceBothFixes
+    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -181,7 +188,7 @@ cfg DropRaceBothFixes omit=noday
     REFRESH = "none"
     PRIO = FALSE
 
-cfg DropRaceCtxFixOnly omit=noday
+cfg DropRaceCtxFixOnly
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -194,7 +201,8 @@ cfg DropRaceCtxFixOnly omit=noday
     REFRESH = "none"
     PRIO = FALSE
 
-cfg GraphPermission omit=noday
+cfg GraphPermission
+    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -207,7 +215,8 @@ cfg GraphPermission omit=noday
     REFRESH = "none"
     PRIO = TRUE
 
-cfg GraphPermissionNoPrio omit=noprio
+cfg GraphPermissionNoPrio
+    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -220,7 +229,8 @@ cfg GraphPermissionNoPrio omit=noprio
     REFRESH = "none"
     PRIO = FALSE
 
-cfg GraphRace omit=noday
+cfg GraphRace
+    mutant M1
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -233,7 +243,8 @@ cfg GraphRace omit=noday
     REFRESH = "none"
     PRIO = TRUE
 
-cfg GraphRaceNoPrio omit=noprio
+cfg GraphRaceNoPrio
+    mutant M1
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -247,6 +258,7 @@ cfg GraphRaceNoPrio omit=noprio
     PRIO = FALSE
 
 cfg GraphRefresh
+    mutant M20
     NTodos = 2
     MaxPasses = 1
     MaxChanges = 0
@@ -259,7 +271,8 @@ cfg GraphRefresh
     REFRESH = "gated"
     PRIO = TRUE
 
-cfg GraphSession omit=noday
+cfg GraphSession
+    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -272,7 +285,8 @@ cfg GraphSession omit=noday
     REFRESH = "none"
     PRIO = TRUE
 
-cfg GraphSessionNoPrio omit=noprio
+cfg GraphSessionNoPrio
+    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -285,7 +299,8 @@ cfg GraphSessionNoPrio omit=noprio
     REFRESH = "none"
     PRIO = FALSE
 
-cfg K_Core_noI4 omit=noI4
+cfg K_Core_noI4
+    mutant M16
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -298,7 +313,8 @@ cfg K_Core_noI4 omit=noI4
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg K_Core omit=noday
+cfg K_Core
+    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -311,7 +327,8 @@ cfg K_Core omit=noday
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg K_CoreFg omit=noday
+cfg K_CoreFg
+    mutant M4f
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -324,7 +341,8 @@ cfg K_CoreFg omit=noday
     REFRESH = "none"
     PRIO = FALSE
 
-cfg K_Fail omit=noday
+cfg K_Fail
+    mutant M7
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0
@@ -337,7 +355,8 @@ cfg K_Fail omit=noday
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg K_L4 omit=noday
+cfg K_L4
+    mutant L4
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -350,7 +369,8 @@ cfg K_L4 omit=noday
     REFRESH = "none"
     PRIO = FALSE
 
-cfg K_M12 omit=noday
+cfg K_M12
+    mutant M12
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -363,7 +383,8 @@ cfg K_M12 omit=noday
     REFRESH = "none"
     PRIO = FALSE
 
-cfg K_Perm omit=noday
+cfg K_Perm
+    mutant M2
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0
@@ -376,7 +397,7 @@ cfg K_Perm omit=noday
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg LaunchWipeNoKeep omit=noday
+cfg LaunchWipeNoKeep
     note S6, S7 and S8 without S8b (keepAtLaunch) on K_Core's bounds: a background launch's activation or nil-session
     note reset clears the queue the last process left before the session is ready (N1). Must fail NoBlindWipe.
     NTodos = 2
@@ -391,7 +412,7 @@ cfg LaunchWipeNoKeep omit=noday
     REFRESH = "gated"
     PRIO = FALSE
 
-cfg TraceExport omit=noday export   # export-traces.sh's cfg, not a verdict
+cfg TraceExport export   # export-traces.sh's cfg, not a verdict
     note Trace export: export-traces.sh runs this under TLC -simulate with a fixed seed and one worker, and writes every
     note behaviour with -simulate file=. The bounds are Decided's; FIX and REFRESH are today's code
     note ({"ctxInTail", "dropInTail"} and "gated") and PRIO = TRUE, the order the Swift driver can produce. Every

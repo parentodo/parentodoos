@@ -42,15 +42,22 @@ find_toolchain() {
   fi
 }
 
-# run_tlc CFG WORKERS LOG: one TLC run with its own metadir, stopped after TLC_TIMEOUT seconds.
+# run_tlc CFG WORKERS LOG [SPEC_DIR]: one TLC run with its own metadir, stopped after TLC_TIMEOUT seconds. SPEC_DIR
+# (a folder holding a mutated RescheduleCoordinator.tla) replaces this folder's spec for the vacuity run.
 run_tlc() {
-  local cfg="$1" workers="$2" log="$3" meta code
+  local cfg="$1" workers="$2" log="$3" spec="$SPEC" config="${SCRIPT_DIR}/$1" meta code
+  if [[ -n "${4:-}" ]]; then
+    # TLC reads a cfg next to the spec it checks, so the mutant folder gets a copy of this cfg.
+    cp "${SCRIPT_DIR}/${cfg}" "$4/${cfg}"
+    spec="$4/RescheduleCoordinator.tla"
+    config="$4/${cfg}"
+  fi
   meta="$(mktemp -d "${TMPDIR:-/tmp}/formal-scheduler-meta.XXXXXX")"
   # Its own java.io.tmpdir too: parallel TLC runs (mutations.sh) that share one can fail to parse the spec.
   mkdir -p "${meta}/tmp"
   set +e
   perl -e 'alarm shift; exec @ARGV' "$TLC_TIMEOUT" "$JAVA" -XX:+UseParallelGC "-Djava.io.tmpdir=${meta}/tmp" -cp "$TLA2TOOLS" tlc2.TLC \
-    -config "${SCRIPT_DIR}/${cfg}" -metadir "$meta" -workers "$workers" -deadlock "$SPEC" > "$log" 2>&1
+    -config "$config" -metadir "$meta" -workers "$workers" -deadlock "$spec" > "$log" 2>&1
   code=$?
   set -e
   rm -rf "$meta"
@@ -86,6 +93,10 @@ check_cfg_output() {
     hit="$(grep -nE '<-|\(\*|\*\)' "$cfg" | head -1 | cut -d: -f1)"
     if [[ -n "$hit" ]]; then
       echo "CFG-OUTPUT: ${name} holds a substitution or a block comment at ${name}:${hit}. Fix: change cfgs.txt, never the cfg."
+      bad=1
+    fi
+    if [[ "$name" != CodeTodayRace.cfg && "$name" != CodeTodayDrop.cfg ]] && grep -qE '(^|[^A-Za-z0-9_])CONSTRAINT([^A-Za-z0-9_]|$)' "$cfg"; then
+      echo "CFG-OUTPUT: ${name} holds CONSTRAINT, which only CodeTodayRace and CodeTodayDrop may hold (gen-cfgs.js CONSTRAINTS). Fix: change gen-cfgs.js's schema in a reviewed commit, never the cfg."
       bad=1
     fi
     while IFS=: read -r hit kw; do
@@ -176,6 +187,34 @@ while read -r name expected workers set _; do
   [[ "$ok" == OK && "$expected" != pass ]] && line="$line | expected failure seen: $expected"
   echo "$line" >> "$ROWS"
   echo "  $line"
+  # Vacuity (review r5): a pass cfg must fail on its named mutant, or a weakening knob (an omit, a constraint, a
+  # bound) could leave it green on a broken model.
+  if [[ "$expected" == pass ]]; then
+    mutant="$(node "${SCRIPT_DIR}/gen-cfgs.js" --mutant-of "$name")"
+    vlog="${OUT_DIR}/${name}.vacuity.log"
+    vdir="${OUT_DIR}/vacuity-${name}"
+    if [[ -z "$mutant" ]]; then
+      vline="BAD | $name | vacuity | no mutant named in cfgs.txt"
+      bad=$((bad + 1))
+    elif ! node "${SCRIPT_DIR}/gen-cfgs.js" --apply-mutant "$mutant" "$vdir" > "$vlog" 2>&1; then
+      vline="BAD | $name | vacuity | mutant $mutant does not apply (see $vlog)"
+      bad=$((bad + 1))
+    else
+      run_tlc "${name}.cfg" "$workers" "$vlog" "$vdir"
+      vkill="$(sed -n 's/.*Invariant \([A-Za-z0-9_]*\) is violated.*/\1/p' "$vlog" | head -1)"
+      if [[ -n "$vkill" ]]; then
+        vline="OK | $name | vacuity | mutant $mutant fails on $vkill"
+      elif ! grep -q "No error has been found" "$vlog"; then
+        vline="BAD | $name | vacuity | mutant $mutant: TLC stopped with an error, not a verdict (see $vlog)"
+        bad=$((bad + 1))
+      else
+        vline="BAD | $name | vacuity | mutant $mutant passes: the cfg checks nothing that mutant breaks (see $vlog)"
+        bad=$((bad + 1))
+      fi
+    fi
+    echo "$vline" >> "$ROWS"
+    echo "  $vline"
+  fi
 done < "$EXPECTED"
 
 if [[ $selected -eq 0 ]]; then
