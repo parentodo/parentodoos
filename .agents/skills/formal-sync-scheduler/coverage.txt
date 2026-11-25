@@ -23,7 +23,11 @@
 # refuse a Complete whose occurred_on is after the device today, before the optimistic write. The model has no
 # occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
 # the code; the TodoToggle cite moved to :15-115.
-sync 009d386c22925252a5dc7ef1221fde685a0e01a6
+# 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
+# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
+# sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
+# sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
+sync 29126e6a90867220cfeccd566f7f7217a16e1556
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
@@ -45,3 +49,5 @@ parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
 parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift
 parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreActor.swift
 parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift
+functions/src/index-todos.js
