@@ -92,13 +92,14 @@ enum FormalReconcilerTraceCatalog {
         let foreground: Bool?
         let pass: Int?
         let ok: Bool?
+        let signedOut: Bool?
 
         func seedAction() throws -> SeedAction {
             switch kind {
             case "activate": return .activate(generation: try need(generation))
             case "ready": return .ready(world: try need(world).map(FormalReconcilerTraceCatalog.value))
             case "change": return .change(world: try need(world).map(FormalReconcilerTraceCatalog.value))
-            case "reset": return .reset
+            case "reset": return .reset(signedOut: signedOut ?? false)
             case "flipPermission": return .flipPermission(denied: try need(denied))
             case "start": return .start(foreground: try need(foreground))
             case "permissionReturns": return .permissionReturns(pass: try need(pass))
