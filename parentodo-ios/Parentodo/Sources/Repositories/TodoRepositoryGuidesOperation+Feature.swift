@@ -1,11 +1,12 @@
 import Foundation
+import os
 import FirebaseFirestore
 
 private struct GuideOperationTransactionContext {
     let operation: TodoMutationOperation
     let payload: TodoGuideCreatePayload
-    let subscriptionRef: DocumentReference
-    let todoRefs: [DocumentReference]
+    let subscriptionRef: TodoSyncDocumentPath
+    let todoRefs: [TodoSyncDocumentPath]
     let actorName: String
 }
 
@@ -13,31 +14,28 @@ extension TodoRepository {
     /// SR-029 (Q-11): `today` is the device today at send time. GuideCreatePlan alone drops the
     /// items that ended before it (GR-03); when none is left the operation is acknowledged with
     /// no write, as `FamilyDataStore.createFromGuide` adds nothing for such a Guide. The block
-    /// returns true only then, so the caller can leave the S-6 notice once the transaction commits.
+    /// sets `addedNothing` only then, so the caller can leave the S-6 notice once the transaction commits.
     nonisolated static func makeGuideOperationTransactionBlock(
-        operationRef: DocumentReference,
-        familyRef: DocumentReference,
-        today: String
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [operationRef, familyRef] transaction, errorPointer in
-            do {
-                return try applyGuideOperationTransaction(
-                    transaction: transaction,
-                    operationRef: operationRef,
-                    familyRef: familyRef,
-                    today: today
-                )
-            } catch {
-                errorPointer?.pointee = error as NSError
-                return nil
-            }
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath,
+        today: String,
+        addedNothing: OSAllocatedUnfairLock<Bool>
+    ) -> TodoSyncTransactionBody {
+        { [operationRef, familyRef, addedNothing] transaction in
+            let result = try applyGuideOperationTransaction(
+                transaction: transaction,
+                operationRef: operationRef,
+                familyRef: familyRef,
+                today: today
+            )
+            addedNothing.withLock { $0 = result }
         }
     }
 
     nonisolated private static func applyGuideOperationTransaction(
-        transaction: Transaction,
-        operationRef: DocumentReference,
-        familyRef: DocumentReference,
+        transaction: any TodoSyncTransaction,
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath,
         today: String
     ) throws -> Bool {
         guard let context = try guideOperationTransactionContext(
@@ -107,7 +105,7 @@ extension TodoRepository {
     /// Writes the subscription side of the decision and returns the Todo ids to write.
     nonisolated private static func applyGuideCreateDecision(
         _ decision: GuideCreateDecision,
-        transaction: Transaction,
+        transaction: any TodoSyncTransaction,
         context: GuideOperationTransactionContext
     ) throws -> [String] {
         switch decision {
@@ -127,7 +125,7 @@ extension TodoRepository {
     }
 
     nonisolated private static func guideSubscriptionSnapshot(
-        _ subscription: DocumentSnapshot
+        _ subscription: TodoSyncDocumentSnapshot
     ) -> GuideSubscriptionSnapshot? {
         guard subscription.exists else { return nil }
         let data = subscription.data()
@@ -140,9 +138,9 @@ extension TodoRepository {
     }
 
     nonisolated private static func guideOperationTransactionContext(
-        transaction: Transaction,
-        operationRef: DocumentReference,
-        familyRef: DocumentReference
+        transaction: any TodoSyncTransaction,
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath
     ) throws -> GuideOperationTransactionContext? {
         let snapshot = try transaction.getDocument(operationRef)
         guard let operation = operationFromDocument(
@@ -184,8 +182,8 @@ extension TodoRepository {
     }
 
     nonisolated private static func reactivateGuideSubscription(
-        transaction: Transaction,
-        subscriptionRef: DocumentReference
+        transaction: any TodoSyncTransaction,
+        subscriptionRef: TodoSyncDocumentPath
     ) {
         // H7b: resubscribe restores the same document. The rules admit exactly these
         // keys, and the server treats `active: false` as still unsubscribed.
@@ -207,8 +205,8 @@ extension TodoRepository {
     }
 
     nonisolated private static func acknowledgeGuideOperation(
-        transaction: Transaction,
-        operationRef: DocumentReference
+        transaction: any TodoSyncTransaction,
+        operationRef: TodoSyncDocumentPath
     ) {
         transaction.updateData(Self.mutationAcknowledgementUpdate(), forDocument: operationRef)
     }
@@ -249,7 +247,7 @@ extension TodoRepository {
     /// F14: each write looks its payload and document up by Todo id, never by position.
     nonisolated private static func writeGuideTodos(
         _ todoIds: [String],
-        transaction: Transaction,
+        transaction: any TodoSyncTransaction,
         context: GuideOperationTransactionContext,
         guideVersion: Int
     ) {

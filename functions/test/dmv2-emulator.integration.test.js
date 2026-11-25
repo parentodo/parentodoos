@@ -18,6 +18,7 @@ const {
 } = require("../src/firestore-adapter");
 const { guideUpdatedHandler } = require("../src/guide-upgrade-trigger");
 const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
+const { earliestCivilToday } = require("../src/lifecycle-shift");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -1773,7 +1774,7 @@ async function f16Fixture(label, items) {
     uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-upgrade`),
     guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
   };
-  return { familyRef, guideId, guide, subscriptionRef, todoRef, payload };
+  return { user, familyRef, guideId, guide, subscriptionRef, todoRef, payload };
 }
 
 const f16Item = (itemId, startDate, days) => ({
@@ -1868,6 +1869,25 @@ test("F16 (Q-03): the critical-upgrade trigger has no client day and keeps the e
   assert.equal(endsToday?.status, "pending", "an item still current at UTC-12 is added by the trigger");
   assert.equal(endsToday.window_end, "2026-11-24");
   assert.equal(await read(f16.todoRef("f16-ended-everywhere")), null);
+});
+
+test("Q-03 transition: an upgradeGuide call with no today, from an older app, judges ended on the earliest civil today (UTC-12)", async () => {
+  const f16 = await f16Fixture("guide-f16-no-today", []);
+  const serverDay = earliestCivilToday(f16.payload.expectedSubscriptionUpdatedAt.toDate());
+  const startOf = (daysBack) => new Date(Date.parse(`${serverDay}T00:00:00Z`) - daysBack * 86400000).toISOString().slice(0, 10);
+  await db.collection("guides").doc(f16.guideId).update({ items: [
+    f16Item("f16-no-today-ended", startOf(7), 7),
+    f16Item("f16-no-today-ends-today", startOf(6), 7),
+  ] });
+  const { uid, familyId, actorMemberId, ...data } = f16.payload;
+  const upgraded = await callable("upgradeGuide", f16.user.idToken, {
+    ...data, expectedSubscriptionUpdatedAt: iso(data.expectedSubscriptionUpdatedAt),
+  });
+  assert.equal(upgraded.response.ok, true, JSON.stringify(upgraded.body));
+  assert.equal(await read(f16.todoRef("f16-no-today-ended")), null);
+  const endsToday = await read(f16.todoRef("f16-no-today-ends-today"));
+  assert.equal(endsToday?.status, "pending", "an item still current at UTC-12 is added");
+  assert.equal(endsToday.window_end, serverDay);
 });
 
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {

@@ -37,7 +37,7 @@ extension FamilyDataStore {
                 allTodos: todos,
                 offset: offset,
                 anchorDates: anchorDates,
-                today: Date().isoDateString
+                today: clock().isoDateString
             )
         } catch {
             lastError = error.localizedDescription
@@ -102,7 +102,7 @@ extension FamilyDataStore {
                 offset: offset,
                 intent: intent,
                 anchorDates: anchorDates,
-                today: Date().isoDateString
+                today: clock().isoDateString
             )
         } catch {
             lastError = error.localizedDescription
