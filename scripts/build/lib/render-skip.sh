@@ -95,7 +95,7 @@ render_digest() {
   for suite in $suites; do
     declared="$(cd "$repo" && grep -rlE \
       "^[[:space:]]*(@MainActor[[:space:]]+)?(final[[:space:]]+)?(class|struct)[[:space:]]+${suite}([^A-Za-z0-9_]|\$)" \
-      parentodo-ios/ParentodoTests 2>/dev/null)" || {
+      parentodo-ios/ParentodoTests 2>/dev/null)" || {  # early-exit-ok: grep -l reads files; the regex | is not a pipe
       echo "$LOG_PREFIX render suites: $suite is not declared in parentodo-ios/ParentodoTests" >&2
       return 1
     }

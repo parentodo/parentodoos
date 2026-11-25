@@ -8,7 +8,7 @@ check_functions_telemetry() {
     record functions_telemetry refuse true false "every exported function is instrumented" none
     return
   fi
-  printf '%s\n' "$out" | grep -E '^\[functions-telemetry\]' | head -3 | sed 's/^\[functions-telemetry\]/[preflight]/'
+  printf '%s\n' "$out" | grep -E '^\[functions-telemetry\]' | sed -n '1,3p' | sed 's/^\[functions-telemetry\]/[preflight]/'
   warn "a Cloud Function bypasses the instrumented entry point; run node scripts/verify/check-functions-telemetry.js"
   record functions_telemetry refuse false false "function bypasses the instrumented entry point" manual
 }

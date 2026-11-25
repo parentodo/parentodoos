@@ -75,7 +75,7 @@ if [ -s "$marker" ] && [ "$(jq -r '.read | length' "$marker" 2>/dev/null)" != "0
   exit 0
 fi
 
-candidates=$(ls -d "$cwd"/.agents/skills/axiom-*/SKILL.md 2>/dev/null | head -40 | sed "s|$cwd/||" | paste -sd ', ' -)
+candidates=$(ls -d "$cwd"/.agents/skills/axiom-*/SKILL.md 2>/dev/null | sed -n '1,40p' | sed "s|$cwd/||" | paste -sd ', ' -)
 relative=${path#"$cwd/"}
 {
   echo "AXIOM ROUTING GATE: refusing this edit to $relative."

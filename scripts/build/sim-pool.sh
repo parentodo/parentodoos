@@ -49,7 +49,7 @@ xcodebuild_processes() {
 }
 
 simulator_xcodebuild_pid() {
-  xcodebuild_processes | awk -v u="$1" 'index($0, u) { print $1; exit }'
+  xcodebuild_processes | awk -v u="$1" 'index($0, u) && !found { print $1; found = 1 }'
 }
 
 # Releasing a slot never shuts its simulator down: the user keeps simulators booted, because a reboot per run costs

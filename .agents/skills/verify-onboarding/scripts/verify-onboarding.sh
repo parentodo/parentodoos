@@ -120,7 +120,7 @@ doctor() {
   else
     local held=false
     for port in 9099 8080 5001; do
-      holder=$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)
+      holder=$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sed -n 1p || true)
       if [ -n "$holder" ]; then
         held=true
         refuse "port $port held by pid $holder, a suite this worktree does not own; stop it first"
@@ -131,7 +131,7 @@ doctor() {
 
   local dd holder_pid
   dd="$(derived_data_path)"
-  holder_pid="$(dd_holder "$dd" | head -1)"
+  holder_pid="$(dd_holder "$dd" | sed -n 1p)"
   if [ -n "$holder_pid" ]; then
     refuse "a live xcodebuild (pid $holder_pid) already holds $dd"
   else

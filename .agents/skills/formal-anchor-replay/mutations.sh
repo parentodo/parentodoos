@@ -121,7 +121,7 @@ for ((i = 0; i < n; i++)); do
   fi
   log="${mut_out}/${CFG[i]%.cfg}/tlc.log"
   named=no
-  if grep -q -E "^Error: (Invariant|Action property) ${INV[i]} is violated" "$log" 2>/dev/null; then named=yes; fi
+  if grep -E "^Error: (Invariant|Action property) ${INV[i]} is violated" "$log" >/dev/null 2>&1; then named=yes; fi
   if [[ "$section" == PROPERTIES ]] && grep -q '^Error: Temporal properties were violated' "$log" 2>/dev/null; then named=yes; fi
   if [[ $code -ne 1 || $named != yes ]]; then failures=$((failures + 1)); fi
   echo "| $num | ${INV[i]} | ${CFG[i]} | ${WHY[i]} | ${code} | ${named} |" >> "$SUMMARY"

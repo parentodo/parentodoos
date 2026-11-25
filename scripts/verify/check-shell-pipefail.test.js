@@ -97,73 +97,107 @@ test("the premise: under pipefail a producer piped into grep -q reads false alth
 });
 
 test("the gate wait of 2026-11-25 is refused, with its line and a fix that names gate-running.sh", () => {
-  assert.deepEqual(earlyExits(GATE_WAIT_20261125), [{ line: 3, reader: "grep -q" }]);
-  assert.match(earlyExitMessage("scripts/x.sh", 3, "grep -q"), /^SHELL-EARLY-EXIT: "\| grep -q" .* at scripts\/x\.sh:3\. Fix: .*scripts\/build\/gate-running\.sh\.$/);
+  assert.deepEqual(earlyExits(GATE_WAIT_20261125), [{ line: 3, reader: "grep" }]);
+  assert.match(earlyExitMessage("scripts/x.sh", 3, "grep"), /^SHELL-EARLY-EXIT: "\| grep" .* at scripts\/x\.sh:3\. Fix: .*scripts\/build\/gate-running\.sh; .*# early-exit-ok: <reason>"\.$/);
 });
 
-test("every grep or rg that stops early after a pipe is refused, a continued line too", () => {
-  for (const reader of ["grep -qxF p", "grep -Eq p", "egrep -q p", "grep -m1 p", "grep -m 1 p", "grep --quiet p", "grep --max-count=1 p", "rg -q p", "rg --quiet p"]) {
-    assert.equal(earlyExits(`#!/bin/bash\nif ! cmd | ${reader}; then exit 1; fi\n`).length, 1, reader);
-  }
-  assert.deepEqual(earlyExits("#!/bin/bash\nif ps ax |\n  grep -q x; then :; fi\n"), [{ line: 3, reader: "grep -q" }]);
-});
-
-// Review r1 of fix/gate-running-helper: each of these gave [] and exits 141 under pipefail.
-test("a reader behind an env word, command or a path, an option after a value, and grep -l are refused", () => {
-  const forms = {
-    "LC_ALL=C grep -q x": "grep -q",
-    "command grep -q x": "grep -q",
-    "/usr/bin/grep -q x": "grep -q",
-    "env grep -q x": "grep -q",
-    "grep -e run-merge-gate -q": "grep -q",
-    "grep -f pats -q": "grep -q",
-    "grep -A 2 -q x": "grep -q",
-    "grep x -q": "grep -q",
-    "grep -l x": "grep -l",
-    "grep -L x": "grep -L",
-    "grep --files-with-matches x": "grep --files-with-matches",
-    "rg -l x": "rg -l",
-  };
-  for (const [reader, name] of Object.entries(forms)) {
-    assert.deepEqual(earlyExits(`#!/bin/bash\nwhile ps ax | ${reader}; do sleep 120; done\n`), [{ line: 2, reader: name }], reader);
+test("the premise holds for head, sed q and awk exit too: each reads false under pipefail", () => {
+  for (const reader of ["head -1", "sed 1q", "awk '{ print; exit }'"]) {
+    const r = spawnSync("bash", ["-c", `set -o pipefail; yes | ${reader} >/dev/null; echo $?`], { encoding: "utf8" });
+    assert.equal(r.stdout.trim(), "141", reader);
   }
 });
 
-test("a reader that reads everything, a file operand, an or-branch and the fixed forms pass", () => {
+// Review rounds 1 and 2 of fix/gate-running-helper: each line passed a shell-syntax rule and exits 141 (or takes the
+// else branch) under pipefail. The token rule refuses each one, at the line of its reader.
+const BYPASSES = {
+  "if ps ax | LC_ALL=C grep -q x; then :; fi": "grep",
+  "if ps ax | command grep -q x; then :; fi": "grep",
+  "if ps ax | /usr/bin/grep -q x; then :; fi": "grep",
+  "if ps ax | env grep -q x; then :; fi": "grep",
+  "while ps ax | grep -e run-merge-gate -q; do sleep 1; done": "grep",
+  "while ps ax | grep -f pats -q; do sleep 1; done": "grep",
+  "if ps ax | grep -A 2 -q x; then :; fi": "grep",
+  "if ps ax | grep x -q; then :; fi": "grep",
+  "if ps ax | grep -l x; then :; fi": "grep",
+  "if ps ax | grep -L x; then :; fi": "grep",
+  "if ps ax | grep --files-with-matches x; then :; fi": "grep",
+  "if ps ax | rg -l x; then :; fi": "grep",
+  'while ps ax | grep -e "run-merge-gate" -q; do sleep 1; done': "grep",
+  "while ps ax | grep -e 'run-merge-gate' -q; do sleep 1; done": "grep",
+  'while ps ax | grep -f "$pats" -q; do sleep 1; done': "grep",
+  'if ps ax | grep -A"$n" -q x; then :; fi': "grep",
+  "while ps ax | grep --color -q x; do sleep 1; done": "grep",
+  "while ps ax | grep $(whoami) -q; do sleep 1; done": "grep",
+  'while ps ax | grep "$(whoami)" -q; do sleep 1; done': "grep",
+  "while ps ax | \\grep -q x; do sleep 1; done": "grep",
+  "if ps ax | nice grep -q x; then :; fi": "grep",
+  "if ps ax | timeout 5 grep -q x; then :; fi": "grep",
+  "if ps ax | sudo grep -q x; then :; fi": "grep",
+  "if ps ax | grep -Eq x; then :; fi": "grep",
+  "if ps ax | grep -qE x; then :; fi": "grep",
+  "if ps ax | grep -m1 x; then :; fi": "grep",
+  "if ps ax | grep --max-count=1 x; then :; fi": "grep",
+  "if ps ax | grep --quiet x; then :; fi": "grep",
+  "if ps ax | grep --silent x; then :; fi": "grep",
+  "if git log | LC_ALL=C head -1 >/dev/null; then :; fi": "head",
+  "if git log | command head -1 >/dev/null; then :; fi": "head",
+  "if git log | /usr/bin/head -1 >/dev/null; then :; fi": "head",
+  "if git log | \\head -1 >/dev/null; then :; fi": "head",
+  'if out="$(git log | head -1)"; then :; fi': "head",
+  "if out=$(git log | head -1); then :; fi": "head",
+  "f() { git log | head -1; }; if f; then :; fi": "head",
+  "{ git log | head -1; } >/dev/null && echo y": "head",
+  "if ( git log | head -1 ); then :; fi": "head",
+  "if git log | sed 1q >/dev/null; then :; fi": "sed q",
+  "if git log | sed '/x/q' >/dev/null; then :; fi": "sed q",
+  "if git log | sed -n '1{p;q}' >/dev/null; then :; fi": "sed q",
+  "if ps ax | awk '/x/ { print; exit }' >/dev/null; then :; fi": "awk exit",
+};
+
+test("every bypass of review rounds 1 and 2, and each reader the token rule names, is refused", () => {
+  for (const [line, reader] of Object.entries(BYPASSES)) {
+    assert.deepEqual(earlyExits(`#!/bin/bash\nset -euo pipefail\n${line}\n`), [{ line: 3, reader }], line);
+  }
+});
+
+test("a reader on a continued line is refused at the reader's line", () => {
+  assert.deepEqual(earlyExits("#!/bin/bash\nif ps ax |\n  grep -q x; then :; fi\n"), [{ line: 3, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nif git log \\\n  | head -1 >/dev/null; then :; fi\n"), [{ line: 3, reader: "head" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nif git log &&\n  git log | head -1; then :; fi\n"), [{ line: 3, reader: "head" }]);
+});
+
+test("a reader that reads everything, a line with no pipe, and an or-branch pass", () => {
   const quiet = [
     "#!/bin/bash",
     "set -euo pipefail",
     'out="$(ps ax)"; grep -q x <<<"$out"',
     '[ -n "$(ps ax | grep x)" ]',
-    "while scripts/build/gate-running.sh >/dev/null; do sleep 120; done",
+    "until scripts/build/gate-running.sh >/dev/null; [ $? -eq 1 ]; do sleep 120; done",
     'grep -q x "$log" || grep -q y "$log"',
     "cmd | grep -c x",
-    "cmd | grep -E x | wc -l",
-    'echo "a | grep -q b"',
-    'first="$(git log | head -1)"',
-    "cmd | head -20 >&2 || true",
-    "if ready; then cmd | head -3; fi",
-    "cmd | grep -eq",
-    "cmd | grep -e q -c",
-    'x() { cmd | head -1; }',
-    '[ -n "$code" ] || head="$(git rev-parse HEAD)"',
-    "[[ $code -ne 0 ]] || grep -q x \"$log\"",
-    "(cd x && find . -print0 \\",
-    "  | while read -r f; do grep -qF a \"$f\" || printf '%s\\n' \"$f\"; done | head -1)",
+    "cmd | grep -E x >/dev/null",
+    "cmd | sed -n 1p",
+    "cmd | sed -n '1,5p'",
+    "cmd | sed 's/q/x/'",
+    "cmd | awk 'NR == 1'",
+    "cmd | awk '{ print $1 }'",
+    "git rev-parse HEAD | cut -c1-8",
+    'head="$(git rev-parse HEAD)"',
   ].join("\n");
   assert.deepEqual(earlyExits(quiet), []);
 });
 
-test("a head whose pipeline status is read is refused", () => {
-  assert.deepEqual(earlyExits("#!/bin/bash\nif git log | head -1 >/dev/null; then :; fi\n"), [{ line: 2, reader: "head" }]);
-  assert.deepEqual(earlyExits('#!/bin/bash\ngrep -E x "$log" | head -20 >&2 || tail -20 "$log"\n'), [{ line: 2, reader: "head" }]);
+test("the escape comment lets one line through only with a reason", () => {
+  assert.deepEqual(earlyExits("#!/bin/bash\ncmd | head -1  # early-exit-ok: set -e makes a 141 loud here\n"), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\ncmd | head -1  # early-exit-ok:\n"), [{ line: 2, reader: "head" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\ncmd | head -1  # early exit ok\n"), [{ line: 2, reader: "head" }]);
 });
 
-test("a head on a continued line or at the end of a group whose status is read is refused", () => {
-  assert.deepEqual(earlyExits("#!/bin/bash\nif git log |\n  head -1 >/dev/null; then :; fi\n"), [{ line: 3, reader: "head" }]);
-  assert.deepEqual(earlyExits("#!/bin/bash\nif git log \\\n  | head -1 >/dev/null; then :; fi\n"), [{ line: 3, reader: "head" }]);
-  assert.deepEqual(earlyExits("#!/bin/bash\n{ git log | head -1; } >/dev/null && echo y\n"), [{ line: 2, reader: "head" }]);
-  assert.deepEqual(earlyExits("#!/bin/bash\nif ( git log | head -1 ); then :; fi\n"), [{ line: 2, reader: "head" }]);
+test("quoting is ignored, so a false positive is refused and gets rewritten", () => {
+  assert.deepEqual(earlyExits('#!/bin/bash\necho "a | grep -q b"\n'), [{ line: 2, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nls -l | grep x >/dev/null\n"), [{ line: 2, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\ngrep -Eq '^(a|b)' <<<\"$x\"\n"), [{ line: 2, reader: "grep" }]);
 });
 
 test("each file on the pending list has exactly its listed hits, so the count shrinks when the owner fixes one", () => {

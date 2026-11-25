@@ -73,11 +73,11 @@ report_list_problems() {
       if (list == "o" && !o && !reasoned(s)) { print "no-reason " NR ": " line; o = 1 }
     }
     {
-      line = $0; low = tolower(line); head = ""; bullet = line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/
-      if (low ~ /^[ \t>#*_-]*unproven/ && low !~ /^[ \t>#*_-]*unproven[a-z]/) head = "u"
-      if (!bullet && low ~ /^[ \t>#*_-]*out[ -]of[ -]scope/ && low !~ /^[ \t>#*_-]*out[ -]of[ -]scope[a-z]/) head = "o"
-      if (head != "") {
-        list = head; rest = line
+      line = $0; low = tolower(line); section = ""; bullet = line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/
+      if (low ~ /^[ \t>#*_-]*unproven/ && low !~ /^[ \t>#*_-]*unproven[a-z]/) section = "u"
+      if (!bullet && low ~ /^[ \t>#*_-]*out[ -]of[ -]scope/ && low !~ /^[ \t>#*_-]*out[ -]of[ -]scope[a-z]/) section = "o"
+      if (section != "") {
+        list = section; rest = line
         if (index(rest, ":") > 0) { sub(/^[^:]*:/, "", rest) } else { rest = "" }
         entry(rest); next
       }
@@ -100,7 +100,7 @@ report_rule() {
     return 1
   fi
   [ "$verdict" = "APPROVE" ] || return 0
-  hit="$(grep -naiE '\(filled\)|<(verdict|APPROVE ?\| ?REQUEST_CHANGES)>|^[ #*>_-]*(verdict|recommendation|판정)[ *_]*:[ *_]*(TBD|TODO|\?+|\.\.\.)?[ *_]*$' "$report" | head -n 1 || true)"
+  hit="$(grep -naiE '\(filled\)|<(verdict|APPROVE ?\| ?REQUEST_CHANGES)>|^[ #*>_-]*(verdict|recommendation|판정)[ *_]*:[ *_]*(TBD|TODO|\?+|\.\.\.)?[ *_]*$' "$report" | sed -n 1p || true)"
   if [ -n "$hit" ]; then
     RULE_REASON="REPORT-PLACEHOLDER: the verdict in the report is a template placeholder, not a decision, at $report:${hit%%:*}. Fix: the reviewer replaces that line with the real verdict."
     return 1

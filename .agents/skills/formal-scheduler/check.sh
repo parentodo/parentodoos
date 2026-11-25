@@ -70,7 +70,7 @@ fi
     echo
     echo "Shortest counterexample trace (the last state before the violation is the root cause):"
     echo '```'
-    sed -n '/Error: Invariant .* is violated/,$p' "$LOG" | head -80
+    sed -n '/Error: Invariant .* is violated/,$p' "$LOG" | sed -n '1,80p'
     echo '```'
   fi
   echo
