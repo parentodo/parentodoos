@@ -324,6 +324,42 @@ test("two rename entries into the same name both fail and excuse neither drop", 
   for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is also the "to" of another entry/);
 });
 
+// pre-commit runs scripts/verify/run-checks.sh --staged. This builds a repo with the real runner, the real checker and
+// every check in checks.d that reads test renames, and stages a rename.
+test("pre-commit refuses a staged test rename with no rename entry and accepts it with one", (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-hook-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  const verify = path.dirname(SCRIPT);
+  const copy = (from, to) => {
+    fs.mkdirSync(path.dirname(path.join(repo, to)), { recursive: true });
+    fs.copyFileSync(from, path.join(repo, to));
+  };
+  copy(path.join(verify, "run-checks.sh"), "scripts/verify/run-checks.sh");
+  copy(SCRIPT, "scripts/verify/check-split-equivalence.js");
+  copy(path.join(verify, "checks.d", "README"), "scripts/verify/checks.d/README");
+  for (const name of fs.readdirSync(path.join(verify, "checks.d")).filter((n) => /rename|split/.test(n))) {
+    copy(path.join(verify, "checks.d", name), `scripts/verify/checks.d/${name}`);
+  }
+  sh("init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\ntest("keep", () => {});\n');
+  sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "base");
+  const runChecks = () => spawnSync("bash", ["scripts/verify/run-checks.sh", "--staged"], { cwd: repo, encoding: "utf8", env });
+
+  fs.writeFileSync(path.join(repo, A), 'test("new name", () => {});\ntest("keep", () => {});\n');
+  sh("add", A);
+  const refused = runChecks();
+  assert.equal(refused.status, 1, `a staged rename with no entry must fail pre-commit: ${refused.stdout}${refused.stderr}`);
+  assert.match(refused.stdout + refused.stderr, /TEST_RENAME: test 'js: old name' is in HEAD but gone from the staged change at scripts\/a\.test\.js:1\. Fix: /);
+
+  fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry()], null, 2));
+  sh("add", "-A");
+  const accepted = runChecks();
+  assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+});
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {
