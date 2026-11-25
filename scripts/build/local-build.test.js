@@ -1338,6 +1338,12 @@ test("a failed run releases the second simulator only after the replay xcodebuil
 // under load): the pass's shell, which then starts the unit xcodebuild, or an xcodebuild or watchdog whose parent the
 // TERM did end, so it lives on as an orphan. Stages started with & ignore an INT; a TERM of local-build.sh alone
 // reaches none of them. Every exit path must stop the pass before the release.
+// No fixed bound on the stop: under two whole script suites at once the scan alone took up to 17 s, and a 30 s bound
+// failed. The case waits on local-build's exit and then asserts what is left. Each pass's watchdog sleeps past the case,
+// so only the stop can end the stubs, and a stop that misses one leaves it to the leftovers check (or to runLocalBuild's
+// close-after-exit check). HANG_MS only catches a run that never ends.
+const PASS_TIMEOUT_NEVER = "3600";
+const HANG_MS = 300000;
 for (const [name, signal, target, unitStub] of [
   ["a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => -pid],
   ["an INT of the whole build's process group stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGINT", (pid) => -pid],
@@ -1350,17 +1356,20 @@ for (const [name, signal, target, unitStub] of [
     let child;
     const run = runLocalBuild(fixture, {
       args: ["--skip-preflight", "--phase", "unit,integration"],
-      environment: { ...stub.environment, UNIT_STUB: unitStub ?? "" },
+      environment: { ...stub.environment, UNIT_STUB: unitStub ?? "", TEST_TIMEOUT: PASS_TIMEOUT_NEVER },
       onSpawn: (spawned) => { child = spawned; },
     });
+    const hang = new Promise((resolve, reject) => setTimeout(() => reject(new Error(
+      `local-build.sh still ran ${HANG_MS / 1000}s after it started. Its processes:\n${leftovers(fixture)}`)), HANG_MS).unref());
+    const ended = run.then(() => true, () => true);
     const started = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== "";
-    for (let i = 0; i < 600 && !started(); i++) await new Promise((r) => setTimeout(r, 50));
-    assert.ok(started(), "the replay pass never started");
+    while (!started()) {
+      assert.equal(await Promise.race([ended, hang, new Promise((r) => setTimeout(r, 50))]), undefined, "local-build.sh ended before the replay pass started");
+    }
     process.kill(target(child.pid), signal);
-    const exitBound = 30000;
-    const result = await Promise.race([run, new Promise((resolve, reject) => setTimeout(() => reject(new Error(
-      `local-build.sh still ran ${exitBound / 1000}s after the ${signal}. Its processes:\n${leftovers(fixture)}`)), exitBound).unref())]);
-      assert.notEqual(result.status, 0, result.stdout + result.stderr);
+    const result = await Promise.race([run, hang]);
+    assert.notEqual(result.status, 0, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout, /TIMEOUT:/, "a watchdog, not the stop, ended a pass");
     assertReleasedAfterExit(stub.argvLog);
     assert.equal(leftovers(fixture), "", "local-build.sh exited and left these processes running");
   });
