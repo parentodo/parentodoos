@@ -50,11 +50,16 @@ final class RescheduleCoordinator {
     /// notifications the previous instance just scheduled.
     @MainActor static var processLaunchCleanupDone = false
 
+    /// Whether this process has had a session (S8b). Until it has, the pending queue is the last process's and a
+    /// reset that is not a sign-out keeps it; the first ready pass's launch wipe replaces it.
+    @MainActor static var sessionSeenInProcess = false
+
     #if DEBUG
     /// Resets process-wide static state. For test isolation only.
     @MainActor
     static func resetProcessLaunchCleanupForTesting() {
         processLaunchCleanupDone = false
+        sessionSeenInProcess = false
         scheduledIdentifiers = []
         resetRequestIdentitiesForTesting()
         do {
@@ -113,26 +118,13 @@ final class RescheduleCoordinator {
 
     func activateSession(_ session: NotificationSession) {
         guard self.session != session else { return }
-        resetSession()
+        // S8b: the first activation of a process keeps the last process's queue.
+        let clearsQueue = Self.sessionSeenInProcess
+        Self.logger.debug("activateSession clears: \(clearsQueue)")
+        clearSession(clearingQueue: clearsQueue)
+        Self.sessionSeenInProcess = true
         self.session = session
         currentFamilyId = session.familyId
-    }
-
-    func resetSession(caller: String = #fileID, line: Int = #line) {
-        Self.logger.debug("resetSession from \(caller, privacy: .public):\(line) clears the pending queue")
-        debounceTask?.cancel()
-        debounceTask = nil
-        Self.sessionGeneration = UUID()
-        session = nil
-        currentFamilyId = nil
-        briefingConfigReady = false
-        briefingConfig = .systemDefault
-        todos = []
-        members = []
-        habitStreaks = [:]
-        Self.scheduledIdentifiers = []
-        notificationCenter.removeAllPendingNotifications()
-        notificationCenter.removeAllDeliveredNotifications()
     }
 
     func isReady(for session: NotificationSession) -> Bool {
@@ -299,5 +291,36 @@ extension RescheduleCoordinator {
         debounceTask = nil
         await performReschedule()
         return true
+    }
+}
+
+// MARK: - Session reset (S8b)
+
+extension RescheduleCoordinator {
+    /// A reset with no new session: a sign-out, or a session that is gone or not loaded yet. Before this process had
+    /// a session, a reset that is not a sign-out keeps the pending queue (S8b).
+    func resetSession(signedOut: Bool = false, caller: String = #fileID, line: Int = #line) {
+        let clearsQueue = signedOut || Self.sessionSeenInProcess
+        Self.logger.debug(
+            "resetSession from \(caller, privacy: .public):\(line), signed out: \(signedOut), clears: \(clearsQueue)"
+        )
+        clearSession(clearingQueue: clearsQueue)
+    }
+
+    private func clearSession(clearingQueue: Bool) {
+        debounceTask?.cancel()
+        debounceTask = nil
+        Self.sessionGeneration = UUID()
+        session = nil
+        currentFamilyId = nil
+        briefingConfigReady = false
+        briefingConfig = .systemDefault
+        todos = []
+        members = []
+        habitStreaks = [:]
+        Self.scheduledIdentifiers = []
+        guard clearingQueue else { return }
+        notificationCenter.removeAllPendingNotifications()
+        notificationCenter.removeAllDeliveredNotifications()
     }
 }
