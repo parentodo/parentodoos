@@ -279,12 +279,11 @@ test("pre-push refuses a lane branch pushed straight onto the remote dev/build",
 });
 
 // A lane push ran every check with --all, the functions suite among them, whatever it changed (owner order of 2026-11-25).
-test("pre-push checks a lane branch once, as the range since its base, however many commits it pushes", (t) => {
+test("pre-push checks a lane branch once, as the range since its base, however many commits it pushes, and since dev/build when the push moves it back", (t) => {
   const { result, ranModes, ok, commit, git } = push(t, ({ ok, commit }) => {
     ok("checkout", "-q", "-b", "lane");
     for (const name of ["a", "b", "c"]) commit(`functions/src/${name}.js`, "module.exports = 1;\n", `feat(functions): ${name}`);
-    ok("checkout", "-q", "--orphan", "solo");
-    ok("rm", "-rqf", ".");
+    ok("checkout", "-q", "--orphan", "solo"), ok("rm", "-rqf", ".");
     commit("docs/b.md", "b\n", "docs: b");
     ok("checkout", "-q", "lane");
     return ["lane"];
@@ -295,7 +294,8 @@ test("pre-push checks a lane branch once, as the range since its base, however m
   const second = commit("docs/a.md", "a\n", "docs: a");
   ok("push", "-q", "origin", "lane");
   assert.match(output(git("push", "origin", "solo")), /every check on the whole tree, because it shares no history with origin\/dev\/build/);
-  assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--range ${ok("rev-parse", "lane~1")} ${second}`, `--commit ${ok("rev-parse", "solo")}`]);
+  ok("push", "-q", "-f", "origin", "lane~1:refs/heads/lane");
+  assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--range ${ok("rev-parse", "lane~1")} ${second}`, `--commit ${ok("rev-parse", "solo")}`, `--range ${ok("rev-parse", "dev/build")} ${ok("rev-parse", "lane~1")}`]);
 });
 
 test("pre-push lets direct docs commits reach dev/build: they need no receipt", (t) => {

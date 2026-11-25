@@ -59,6 +59,8 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   range=""
   if [ -z "$branch" ] && [ -n "$commit" ]; then
     [[ "$remote_sha" =~ ^0+$ ]] || range="$(git merge-base "$commit" "$remote_sha" 2>/dev/null || true)"
+    # A push back to an older commit: the tip itself is no base, its tree may never have been checked.
+    [ "$range" != "$commit" ] || range=""
     [ -n "$range" ] || range="$(git merge-base "$commit" "refs/remotes/$remote/dev/build" 2>/dev/null || true)"
   fi
   [ "$branch" = dev/build ] || add_entry "$commit" "$remote_ref" "" "$local_ref" "$range"
