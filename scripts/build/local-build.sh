@@ -329,7 +329,7 @@ if [ "$DEVICE" = true ]; then
     log "ERROR: No USB device connected. Connect an iPhone and try again."
     exit 1
   fi
-  DEVICE_NAME=$(echo "$DEVICE_LIST" | grep "$DEVICE_ID" | sed "s/ (.*//")
+  DEVICE_NAME=$(echo "$DEVICE_LIST" | grep -e "$DEVICE_ID" | sed "s/ (.*//")
   log "Found device: $DEVICE_NAME ($DEVICE_ID)"
 
   # Load DEVELOPMENT_TEAM from .env

@@ -6,6 +6,7 @@ const test = require("node:test");
 const fs = require("node:fs");
 const os = require("node:os");
 const { violation, firstPipeLine, message, earlyExits, earlyExitMessage, EARLY_EXIT_PENDING } = require("./check-shell-pipefail.js");
+const LINT = path.join(__dirname, "check-shell-pipefail.js");
 
 // scripts/build/git-hooks/pre-commit as 56169d03 added it: an executable /bin/sh hook that pipes into grep with no
 // pipefail. The audit's own events (W1-12, "TEST SUCCEEDED, Executed 0 tests") were the same shape typed in sessions.
@@ -194,12 +195,11 @@ test("the escape comment lets one line through only with a reason", () => {
   assert.deepEqual(earlyExits("#!/bin/bash\ncmd | head -1  # early exit ok\n"), [{ line: 2, reader: "head" }]);
 });
 
-test("quoting is ignored, so a false positive is refused and gets rewritten", () => {
-  assert.deepEqual(earlyExits('#!/bin/bash\necho "a | grep -q b"\n'), [{ line: 2, reader: "grep" }]);
-  // An option of grep follows the word grep, so ls -l before it is not one.
-  assert.deepEqual(earlyExits("#!/bin/bash\nls -l | grep x >/dev/null\n"), []);
-  assert.deepEqual(earlyExits("#!/bin/bash\nls | grep x >/dev/null && [ \"$n\" -eq 1 ]\n"), [{ line: 2, reader: "grep" }]);
-  assert.deepEqual(earlyExits("#!/bin/bash\ngrep -Eq '^(a|b)' <<<\"$x\"\n"), [{ line: 2, reader: "grep" }]);
+test("the parser reads quoting, so text that only names a pipe or a reader is not one", () => {
+  assert.deepEqual(earlyExits('#!/bin/bash\necho "a | grep -q b"\n'), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\n# ps ax | grep -q x\nls -l | grep x >/dev/null && [ \"$n\" -eq 1 ]\n"), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\ngrep -Eq '^(a|b)' <<<\"$x\"\n"), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\ncmd | sed 's/q/x/; /quit/d' >/dev/null\n"), []);
 });
 
 test("the premise holds for awk exit and nextfile, sed $((n))q and grep long-option prefixes, and not for tail", () => {
@@ -271,8 +271,81 @@ test("a here-document body and a group that closes on its line are not part of t
 test("the escape counts only as a trailing comment on the reader's own line, outside quotes", () => {
   assert.deepEqual(earlyExits('#!/bin/bash\nwhile ps ax | grep -q "run-merge-gate # early-exit-ok: x"; do sleep 1; done\n'), [{ line: 2, reader: "grep" }]);
   assert.deepEqual(earlyExits("#!/bin/bash\nps ax |  # early-exit-ok: a reason\n  grep -q x\n"), [{ line: 3, reader: "grep" }]);
-  assert.deepEqual(earlyExits("#!/bin/bash\nps ax | grep -q x  # early-exit-ok: it's fine\n"), [{ line: 2, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nps ax | grep -q x | cat  # early-exit-ok: a reason\n"), [{ line: 2, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\ngit grep -l x | grep -v y |  # early-exit-ok: grep -l reads files\n  grep -q z\n"), [{ line: 3, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nif ps ax | grep -q x; then  # early-exit-ok: it's a reason\n  :\nfi\n"), []);
   assert.deepEqual(earlyExits("#!/bin/bash\nps ax |\n  grep -q x  # early-exit-ok: a reason\n"), []);
+});
+
+// Review round 4 of fix/gate-running-helper: each passed the 8ecca87d text rule and exits 141 under pipefail. The
+// first five are the layouts the lead named; the rest are the review's other forms.
+const R4_BYPASSES = [
+  ["if git log | sed 's/a/b/' | sed 1q >/dev/null; then :; fi", 2, "sed q"],
+  ["sed -i '' s/x/y/ f && git log | sed 1q >/dev/null", 2, "sed q"],
+  ["if git log | sed 1q>/dev/null; then :; fi", 2, "sed q"],
+  ["git log | sed 1q&& echo y", 2, "sed q"],
+  ["x=`git log | sed 1q`", 2, "sed q"],
+  ["if git log | sed 1q|cat >/dev/null; then :; fi", 2, "sed q"],
+  ["if ps ax |&\n  grep -q x; then :; fi", 3, "grep"],
+  ["git grep -l x | grep -v y |  # early-exit-ok: grep -l reads files\n  grep -q z", 3, "grep"],
+  ["if ps ax | grep $(\n  echo pat\n) -q; then :; fi", 2, "grep"],
+  ["(( mask = 1 << bit ))\nwhile ps ax | grep -q run-merge-gate; do sleep 1; done", 3, "grep"],
+  ["x=$(( 1 << n ))\nwhile ps ax | grep -q run-merge-gate; do sleep 1; done", 3, "grep"],
+  ["cat <<END-USAGE\nhi\nEND-USAGE\nwhile ps ax | grep -q run-merge-gate; do sleep 1; done", 5, "grep"],
+  ["if ps ax | zgrep -q x; then :; fi", 2, "grep"],
+  ["if ps ax | zegrep -q x; then :; fi", 2, "grep"],
+  ["if ps ax | gegrep -q x; then :; fi", 2, "grep"],
+  ["if ps ax | gfgrep -q x; then :; fi", 2, "grep"],
+  ["a | ( cat ) && ps ax | {\n  grep -q x\n}", 3, "grep"],
+  ["ps ax | { printf '%s\\n' \"}\"\n  grep -q x; }", 3, "grep"],
+  ["if ps ax | gr''ep -q x; then :; fi", 2, "grep"],
+  ["if ps ax | grep \\-q x; then :; fi", 2, "grep"],
+];
+
+test("every bypass of review round 4 is refused", () => {
+  for (const [code, line, reader] of R4_BYPASSES) {
+    assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [{ line, reader }], code);
+  }
+});
+
+test("a reader with an expansion where an option or a program could be is refused; as an option value or after -- it is not", () => {
+  const refused = [
+    ['if ps ax | grep "$pat"; then :; fi', "grep"],
+    ["if ps ax | grep $flags x; then :; fi", "grep"],
+    ['if ps ax | xargs -0 grep -q x; then :; fi', "grep"],
+    ['if ps ax | sed -e "$script" >/dev/null; then :; fi', "sed q"],
+    ['if ps ax | sed "s/$a/b/" >/dev/null; then :; fi', "sed q"],
+    ["if ps ax | sed -f prog.sed >/dev/null; then :; fi", "sed q"],
+    ['if ps ax | awk "$prog"; then :; fi', "awk exit"],
+    ["if ps ax | awk -f prog.awk; then :; fi", "awk exit"],
+  ];
+  for (const [code, reader] of refused) assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [{ line: 2, reader }], code);
+  const read = [
+    'ps ax | grep -e "$pat" >/dev/null',
+    'ps ax | grep -v -e "^$ " -- "$file" >/dev/null',
+    "ps ax | awk -v a=\"$x\" '$1 == a { n++ } END { print n + 0 }' \"$file\"",
+    "ps ax | sed -n -e '1,3p' -- \"$file\"",
+    "ps ax | grep -c x | tail -n 1",
+  ];
+  for (const code of read) assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [], code);
+});
+
+test("a file the parser cannot read is refused with the parser's error", () => {
+  const [hit] = earlyExits("#!/bin/bash\nif true; then\n  echo (\nfi\n");
+  assert.equal(hit.reader, "unparsable");
+  assert.ok(hit.line >= 2 && hit.error.length > 0, JSON.stringify(hit));
+  assert.match(earlyExitMessage("scripts/x.sh", hit.line, hit.reader, hit.error), /^SHELL-EARLY-EXIT: the shell parser cannot read this file \(.+\), .* at scripts\/x\.sh:\d+\. Fix: /);
+});
+
+test("a .sh file whose #! line names another interpreter is not read as shell", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "shell-early-exit-python-"));
+  const run = (args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  run(["init", "-q"]);
+  fs.writeFileSync(path.join(root, "tool.sh"), "#!/usr/bin/env python3\nx = f(1) if a else 2\n", { mode: 0o755 });
+  run(["add", "tool.sh"]);
+  const r = spawnSync("node", [LINT, "--all"], { cwd: root, encoding: "utf8", env: { ...process.env, PARENTODO_CHECK_ROOT: root } });
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
 test("each file on the pending list has exactly its listed hits, so the count shrinks when the owner fixes one", () => {

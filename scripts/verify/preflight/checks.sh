@@ -264,7 +264,7 @@ check_dd_lock() {
   # Gather active xcodebuild processes (excluding our own pgroup)
   local our_ppid=$$
   local active_count
-  active_count=$(pgrep -fl xcodebuild 2>/dev/null | grep -v "^$our_ppid " | awk 'END { print NR }' | tr -d ' ')
+  active_count=$(pgrep -fl xcodebuild 2>/dev/null | grep -v -e "^$our_ppid " | awk 'END { print NR }' | tr -d ' ')
   if [ "$active_count" -eq 0 ]; then
     ok "no concurrent xcodebuild"
     record dd_lock refuse true false "no concurrent xcodebuild" none
@@ -429,7 +429,7 @@ check_uncommitted_overlap() {
   fi
   # Check for other active claude/tmux/fastlane sessions touching this repo
   local other_sessions
-  other_sessions=$(pgrep -fl "claude|fastlane|xcodebuild" 2>/dev/null | grep -v grep | grep -v "^$$ " | awk 'END { print NR }' | tr -d ' ')
+  other_sessions=$(pgrep -fl "claude|fastlane|xcodebuild" 2>/dev/null | grep -v grep | grep -v -e "^$$ " | awk 'END { print NR }' | tr -d ' ')
   if [ "$other_sessions" -gt 1 ]; then
     warn "$dirty_count uncommitted file(s) AND $other_sessions other dev procs — confirm you're not overwriting a parallel session (\`git status\`)"
     record uncommitted_overlap warn false false "uncommitted + parallel procs" manual

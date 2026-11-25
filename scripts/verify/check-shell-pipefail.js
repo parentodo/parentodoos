@@ -6,8 +6,8 @@
 // SHELL-EARLY-EXIT. Under pipefail the other way round fails: a reader that stops early (grep -q, head, sed q, awk exit)
 // closes the pipe, the producer dies of SIGPIPE (exit 141), and the pipeline is false although the text was there. On
 // 2026-11-25 a lane waited with "while ps ax | grep -q run-merge-gate" and pushed beside a running gate. Every tracked
-// shell file, libraries included (their callers set pipefail), is checked line by line; the rule is above
-// earlyExits.
+// shell file, libraries included (their callers set pipefail), is read with a shell parser; the rule is above
+// loadShellParser.
 //
 //   --staged   the staged executable scripts, read from the index
 //   --all      every tracked executable script, read from the files of PARENTODO_CHECK_ROOT
@@ -93,110 +93,77 @@ function violation(source) {
   return { line };
 }
 
-// SHELL-EARLY-EXIT is a token rule on pipelines, not a shell parser (lead call 2026-11-25: review rounds found
-// quoting, escapes and prefixes that a parser missed, and each miss fails open). The readers ignore quoting and accept
-// false positives; rewrite one so it reads all input ("cmd | grep x >/dev/null", "cmd | sed -n 1p", "awk '!f && /x/ {
-// print; f = 1 }'", or capture the output first), or end the reader's own line with "# early-exit-ok: <reason>" (a
-// comment outside quotes, with no quote in the reason).
-// 1. A pipeline is one unit: a line goes on after a trailing \, |, && or || (trailing comment removed), before a line
-//    that starts with | or &&, inside an open quote, across blank lines, comment lines and here-document bodies, and
-//    through a { } ( ) group or a while, until, for, select, if or case that a pipe feeds, to its close. Quotes and
-//    comments are read only to find where a unit ends and which lines are here-document bodies.
-// 2. A unit with a pipe ("|" or "|&", not "||") is refused when it has
-//    - grep in any spelling (\grep, /usr/bin/grep, ggrep, egrep, fgrep, rg, behind any prefix word) followed, in its
-//      own command, by an option token that can stop at the first match: a short cluster holding q, l, L or m in any
-//      form (-q, -Eq, -m1, -m$n, -qe^x), or a long option grep reads as --quiet, --silent, --max-count,
-//      --files-with-matches or --files-without-match (grep takes any unique prefix: --q, --ma=1);
-//    - head or ghead as a word, with any value;
-//    - sed or gsed with a q or Q command anywhere in its script (up to the next pipe);
-//    - awk, gawk, mawk or nawk with exit or nextfile anywhere after it.
-// tail is not a reader that stops early: it reads to the end of its input (pinned in the test).
-// Not caught, because a token rule cannot see them: a reader in a function defined elsewhere ("f() { grep -q x; }",
-// then "ps ax | f"), a reader or option held in a variable ("ps ax | $reader"), and "| while read ...; do ...; break;
-// done".
-const PIPE = /(?:^|[^|])\|(?!\|)/;
-// A reader word: after the start, a space, a pipe, ;, &, (, {, a quote, a backquote, a backslash (\grep) or a path.
-const BEFORE = "(?:^|[\\s|;&({`'\"\\\\/])";
-const AFTER = "(?=$|[\\s;&|)}`'\"])";
-const word = (names) => new RegExp(BEFORE + "(?:" + names + ")" + AFTER);
-const prefixes = (name) => Array.from({ length: name.length - 1 }, (_, k) => name.slice(0, k + 1));
-const LONG_EARLY = [...new Set(["quiet", "silent", "max-count", "files-with-matches", "files-without-match"].flatMap(prefixes))]
-  .sort((a, b) => b.length - a.length).map((p) => p.replace(/-/g, "\\-")).join("|");
-// A short cluster holding q, l, L or m, whatever follows it (-q, -Eq, -m1, -m$n), or a long option grep reads as one
-// of the five (grep takes any unique prefix: --q, --ma=1).
-const EARLY_OPTION = new RegExp("(?:^|[\\s'\"=(])(?:-[A-Za-z0-9]*[qlLm]|--(?:quiet|silent|max-count|files-with-matches|files-without-match|" + LONG_EARLY + ")(?=$|[=\\s;&|)'\"]))");
-const NEXT_PIPE = /(?:^|[^|])\|(?!\|)/;
-const SED_QUIT = /(?<![A-Za-z])[qQ][0-9]*(?=$|[\s'";})])/;
-const after = (text, re) => { const m = text.match(re); return m === null ? null : text.slice(m.index + m[0].length); };
-// Each reader names the physical line it is on (at) and tests a unit: its code and its segments (see logicalLines).
-const READERS = [
-  { name: "grep", at: word("g?grep|egrep|fgrep|rg"),
-    test(unit) { return unit.segments.some((text) => { const rest = after(text, this.at); return rest !== null && EARLY_OPTION.test(" " + rest); }); } },
-  { name: "head", at: word("g?head"), test(unit) { return this.at.test(unit.code); } },
-  { name: "sed q", at: word("g?sed"),
-    test(unit) { const rest = after(unit.code, this.at); return rest !== null && SED_QUIT.test(rest.split(NEXT_PIPE)[0]); } },
-  { name: "awk exit", at: word("g?awk|mawk|nawk"),
-    test(unit) { const rest = after(unit.code, this.at); return rest !== null && /exit|nextfile/.test(rest); } },
-];
-// The escape: a trailing comment on the reader's own line, with a reason and no quote after it.
-const ESCAPE = /(?:^|\s)#\s*early-exit-ok:\s*[^\s'"][^'"]*$/;
-// One line read from the quote state its start is in: the line without its trailing comment, and the quote still open
-// at its end. It decides only where a unit ends and which lines are here-document bodies; the readers ignore quoting.
-function scanLine(text, quote) {
-  for (let i = 0; i < text.length; i += 1) {
-    const c = text[i];
-    if (quote === "'") { if (c === "'") quote = null; continue; }
-    if (c === "\\") { i += 1; continue; }
-    if (quote === '"') { if (c === '"') quote = null; continue; }
-    if (c === "'" || c === '"') quote = c;
-    else if (c === "#" && (i === 0 || /\s/.test(text[i - 1]))) return { code: text.slice(0, i), quote };
+// SHELL-EARLY-EXIT reads each script with a real shell parser, sh-syntax (mvdan/sh built as wasm), not with text rules
+// (lead call 2026-11-25, after four review rounds found layouts that every text join missed). It walks the syntax tree:
+// for every pipe ("|" or "|&", in any layout, inside $( ), groups, loops and conditions) each command that reads the
+// pipe (the command after it, or every command inside the group, loop or condition after it) is read by its resolved
+// name (path and backslash removed, after command, builtin, exec, env, nice, nohup, timeout, sudo, xargs, stdbuf or
+// time) and its words. It is refused when it is
+//   - grep (egrep, fgrep, the g/z/ze/zf names, rg) with a short option cluster holding q, l, L or m, or a long option
+//     that is a prefix of --quiet, --silent, --max-count, --files-with-matches or --files-without-match;
+//   - head or ghead, in any form;
+//   - sed or gsed with a q or Q command in a script (its -e values, or its first operand), after s///, y/// and /re/
+//     bodies are dropped;
+//   - awk, gawk, mawk or nawk with exit or nextfile anywhere in its program;
+//   - one of these readers with a word the parser cannot read as text (an expansion) where it could be an option or
+//     a program: allowed only as an option's value (grep -e "$p", awk -v a="$x") or after "--", or as an awk operand
+//     after the program. A program read from a file (sed -f, awk -f) is refused too.
+// A file the parser cannot read is refused with the parser's error. A file whose first line names another
+// interpreter (#!/usr/bin/env python3) is not shell and is not read.
+// Fix a refusal so the reader reads all input ("cmd | grep x >/dev/null", "cmd | sed -n 1p", "grep -e \"$p\"",
+// "awk '!f && /x/ { print; f = 1 }'", or capture the output first). The one escape is a comment that the parser reads
+// as a comment, "# early-exit-ok: <reason>", on the line where the reader ends, after it, with no other command
+// starting between the reader and the comment. (mvdan/sh attaches a trailing comment to the enclosing statement, not
+// to the command inside a pipeline, so the escape is matched by position, not by attachment.)
+// tail is not refused: it reads to the end of its input (pinned in the test).
+// Not caught: a reader inside a function that a pipe calls by name ("f() { grep -q x; }", then "ps ax | f"), a command
+// held in a variable ("ps ax | $reader"), "| read" and "| while read ...; do ...; break; done", dd count= and xxd -l,
+// a pipeline inside text that another shell runs (bash -c '...', eval, a here-document fed to bash), and a wrapper not
+// in the list above.
+const PARSER_DIR = path.join(__dirname, "shell-parser");
+const PARSER_VERSION = "0.8.7";
+let shellParser = null;
+
+// True when a folder holds a finished install of the pinned parser.
+function parserInstalled(modules) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(modules, "sh-syntax", "package.json"), "utf8")).version === PARSER_VERSION
+      && fs.existsSync(path.join(modules, "sh-syntax", "main.wasm"));
+  } catch {
+    return false;
   }
-  return { code: text, quote };
 }
 
-const HEREDOC = /<<(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/g;
-
-// Per line: code (no comment), the quote open at its end, and skip (blank, comment-only or a here-document body).
-function readLines(lines) {
-  const info = [];
-  let quote = null;
-  const bodies = [];
-  for (const text of lines) {
-    if (bodies.length > 0) {
-      const { dash, name } = bodies[0];
-      if ((dash ? text.replace(/^\t+/, "") : text) === name) bodies.shift();
-      info.push({ code: "", quote: null, skip: true });
-      continue;
+// sh-syntax, installed once per shell-parser/package-lock.json under <derived-data-root>/shell-parser-node-modules, so
+// worktrees and snapshot roots share one copy. npm ci (the lock pins the bytes) is the only step that needs the network.
+function loadShellParser() {
+  if (shellParser !== null) return shellParser;
+  const lock = path.join(PARSER_DIR, "package-lock.json");
+  const key = require("node:crypto").createHash("sha256")
+    .update(fs.readFileSync(path.join(PARSER_DIR, "package.json"))).update(fs.readFileSync(lock)).digest("hex").slice(0, 16);
+  const derived = execFileSync(path.join(__dirname, "..", "build", "build-paths.sh"), ["derived-data-root"], { encoding: "utf8" }).trim();
+  const cache = path.join(derived, "shell-parser-node-modules", key);
+  if (!parserInstalled(path.join(cache, "node_modules"))) {
+    const stage = cache + ".tmp." + process.pid;
+    fs.rmSync(stage, { recursive: true, force: true });
+    fs.mkdirSync(stage, { recursive: true });
+    fs.copyFileSync(path.join(PARSER_DIR, "package.json"), path.join(stage, "package.json"));
+    fs.copyFileSync(lock, path.join(stage, "package-lock.json"));
+    process.stderr.write("SHELL-EARLY-EXIT: installing the pinned shell parser once for this package-lock.json (npm ci).\n");
+    try {
+      execFileSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: stage, stdio: ["ignore", "ignore", "pipe"] });
+    } catch (error) {
+      fs.rmSync(stage, { recursive: true, force: true });
+      throw new Error("SHELL-EARLY-EXIT:PARSER_MISSING: npm ci could not install the pinned shell parser sh-syntax " + PARSER_VERSION
+        + " (" + String(error.stderr || error.message).trim().split("\n").slice(-2).join(" ") + "), at scripts/verify/shell-parser/package-lock.json:1. "
+        + "Fix: connect to the network once and run the same command again.");
     }
-    const start = quote;
-    const read = scanLine(text, start);
-    quote = read.quote;
-    for (const m of read.code.matchAll(HEREDOC)) {
-      if (read.code[m.index + 2] === "<" || (m.index > 0 && read.code[m.index - 1] === "<")) continue;
-      if (scanLine(read.code.slice(0, m.index), start).quote === null) bodies.push({ dash: m[1] === "-", name: m[3] });
-    }
-    info.push({ code: read.code, quote, skip: start === null && read.code.trim() === "" });
+    fs.rmSync(cache, { recursive: true, force: true });
+    try { fs.renameSync(stage, cache); } catch { fs.rmSync(stage, { recursive: true, force: true }); }
+    if (!parserInstalled(path.join(cache, "node_modules"))) throw new Error("SHELL-EARLY-EXIT:PARSER_MISSING: " + cache + " has no finished install of sh-syntax " + PARSER_VERSION + ". Fix: delete that folder and run the same command again.");
   }
-  return info;
-}
-
-// True when the code has a pipe into a { } or ( ) group or a compound command that does not close in it. Keywords
-// count only where a command starts, so "wait for it" in a string opens nothing.
-const COMMAND_START = "(?:^|[;&|({]|\\bdo|\\bthen|\\belse)\\s*";
-const keyword = (names) => new RegExp(COMMAND_START + "(?:" + names + ")(?=$|[\\s;&|)])", "gm");
-const GROUPS = {
-  "{": [/\{/g, /\}/g],
-  "(": [/\(/g, /\)/g],
-  if: [keyword("if"), keyword("fi")],
-  case: [keyword("case"), keyword("esac")],
-  loop: [keyword("while|until|for|select"), keyword("done")],
-};
-function groupOpen(code) {
-  const m = code.match(/(?:^|[^|])\|&?\s*(\{|\(|while|until|for|select|if|case)(?=$|[\s;&|(){}])/);
-  if (m === null) return false;
-  const [open, close] = GROUPS[m[1]] ?? GROUPS.loop;
-  const rest = code.slice(m.index + m[0].length - m[1].length);
-  return (rest.match(open) ?? []).length > (rest.match(close) ?? []).length;
+  shellParser = require(path.join(cache, "node_modules", "sh-syntax", "lib", "sync", "index.cjs"));
+  return shellParser;
 }
 
 // Files the gate-speed lane owns until it lands, with the number of hits each has today. More hits fail the check; the
@@ -206,59 +173,178 @@ const EARLY_EXIT_PENDING = new Map([
   ["scripts/verify/checks.d/80-commit-subject.sh", 1],
 ]);
 
-// The source as pipeline units (rule 1): [{code, segments, lines: [{n, text}]}]. code joins the unit's lines that are
-// not skipped, without the escape comment; a segment is one command's lines, joined after a trailing \ or in a quote.
-function logicalLines(source) {
-  const lines = source.split("\n");
-  const info = readLines(lines);
-  const units = [];
-  for (let i = 0; i < lines.length;) {
-    const unit = { lines: [{ n: i + 1, text: lines[i] }] };
-    let k = i;
-    if (!info[i].skip) {
-      for (;;) {
-        const code = unit.lines.filter((line) => !info[line.n - 1].skip).map((line) => info[line.n - 1].code).join("\n");
-        let next = k + 1;
-        while (next < lines.length && info[next].skip) next += 1;
-        if (next >= lines.length) break;
-        const goesOn = info[k].quote !== null || /(?:\\|\||&&)\s*$/.test(code) || /^\s*(?:\||&&)/.test(lines[next]) || groupOpen(code);
-        if (!goesOn) break;
-        for (let m = k + 1; m <= next; m += 1) unit.lines.push({ n: m + 1, text: lines[m] });
-        k = next;
-      }
-    }
-    const kept = unit.lines.filter((line) => !info[line.n - 1].skip);
-    unit.code = kept.map((line) => line.text.replace(ESCAPE, "")).join(" ");
-    unit.segments = [];
-    let joins = false;
-    for (const line of kept) {
-      const text = line.text.replace(ESCAPE, "");
-      if (joins) unit.segments[unit.segments.length - 1] += " " + text; else unit.segments.push(text);
-      joins = info[line.n - 1].quote !== null || /\\\s*$/.test(info[line.n - 1].code);
-    }
-    units.push(unit);
-    i = k + 1;
+const WRAPPERS = new Set(["command", "builtin", "exec", "env", "nice", "nohup", "timeout", "sudo", "xargs", "stdbuf", "time"]);
+const GREP = /^(?:g|z|ze|zf)?[ef]?grep$|^rg$/;
+const HEAD = /^g?head$/;
+const SED = /^g?sed$/;
+const AWK = /^(?:g|m|n)?awk$/;
+const kindOf = (name) => (GREP.test(name) ? "grep" : HEAD.test(name) ? "head" : SED.test(name) ? "sed" : AWK.test(name) ? "awk" : null);
+const REASON = { grep: "grep", head: "head", sed: "sed q", awk: "awk exit" };
+const LONG_EARLY = ["quiet", "silent", "max-count", "files-with-matches", "files-without-match"];
+// Per reader: the short options that take a value (the rest of the cluster or the next word), the long options that
+// take one, and which of them hold a program (script) or name a program file (file).
+const OPTIONS = {
+  grep: { short: "efABCDdm", long: ["regexp", "file", "after-context", "before-context", "context", "max-count", "include", "exclude", "exclude-dir", "exclude-from", "include-dir", "label", "binary-files", "devices", "directories"], script: [], file: [] },
+  sed: { short: "efl", long: ["expression", "file", "line-length"], script: ["e", "expression"], file: ["f", "file"] },
+  awk: { short: "Fvf", long: ["field-separator", "assign", "file"], script: [], file: ["f", "file"] },
+};
+
+// The text of a word that holds no expansion, quotes removed; null for a word with an expansion.
+function literal(word) {
+  let text = "";
+  for (const part of word.parts) {
+    if (part.type === "Lit") text += part.value.replace(/\\\n/g, "").replace(/\\(.)/gs, "$1");
+    else if (part.type === "SglQuoted" && !part.dollar) text += part.value;
+    else if (part.type === "DblQuoted" && part.parts.every((inner) => inner.type === "Lit")) {
+      text += part.parts.map((inner) => inner.value.replace(/\\([$`"\\\n])/g, "$1")).join("");
+    } else return null;
   }
-  return units;
+  return text;
+}
+const baseName = (text) => text.replace(/^.*\//, "");
+
+// The reader a command runs, past any wrapper and its options: {kind, args} or null.
+function readerOf(call) {
+  const words = call.args;
+  for (let i = 0; i < words.length;) {
+    const text = literal(words[i]);
+    if (text === null) return null;
+    const name = baseName(text);
+    if (!WRAPPERS.has(name)) return kindOf(name) === null ? null : { kind: kindOf(name), args: words.slice(i + 1) };
+    i += 1;
+    while (i < words.length) {
+      const next = literal(words[i]);
+      if (next !== null && (WRAPPERS.has(baseName(next)) || kindOf(baseName(next)) !== null)) break;
+      i += 1;
+    }
+  }
+  return null;
 }
 
-// [{line, reader}] for each pipeline unit with a pipe into a reader that stops early, at the line of the reader. The
-// escape on that line lets the reader through.
-function earlyExits(source) {
-  const found = [];
-  for (const unit of logicalLines(source)) {
-    if (!PIPE.test(unit.code)) continue;
-    for (const reader of READERS) {
-      if (!reader.test(unit)) continue;
-      const at = unit.lines.find((line) => reader.at.test(line.text.replace(ESCAPE, ""))) ?? unit.lines[0];
-      if (!ESCAPE.test(at.text)) found.push({ line: at.n, reader: reader.name });
+// True when a sed script has a q or Q command. The bodies of s and y commands and of /re/ and \cREc addresses are
+// dropped first, so a q in a pattern or a replacement is not one; a q in a label, a file name or a/i/c text still is.
+function sedQuits(script) {
+  let commands = "";
+  let i = 0;
+  while (i < script.length) {
+    const c = script[i];
+    let fields = 0;
+    let delimiter = null;
+    if ((c === "s" || c === "y") && i + 1 < script.length && /[^\w\s\\;{}]/.test(script[i + 1])) { fields = 2; delimiter = script[i + 1]; i += 2; }
+    else if (c === "/") { fields = 1; delimiter = "/"; i += 1; }
+    else if (c === "\\" && i + 1 < script.length) { fields = 1; delimiter = script[i + 1]; i += 2; }
+    else { commands += c; i += 1; continue; }
+    while (fields > 0) {
+      if (i >= script.length) return true;
+      if (script[i] === "\\") i += 2;
+      else { if (script[i] === delimiter) fields -= 1; i += 1; }
     }
+    commands += " ";
+  }
+  return /[qQ]/.test(commands);
+}
+
+// True when a reader can stop before its input ends.
+function stopsEarly({ kind, args }) {
+  if (kind === "head") return true;
+  const options = OPTIONS[kind];
+  const programs = [];
+  let operands = 0;
+  let optionsDone = false;
+  let expects = null;
+  for (const word of args) {
+    const text = literal(word);
+    if (expects !== null) {
+      if (expects === "file") return true;
+      if (expects === "script") { if (text === null) return true; programs.push(text); }
+      expects = null;
+      continue;
+    }
+    if (!optionsDone && text === "--") { optionsDone = true; continue; }
+    if (text === null) {
+      if ((optionsDone && kind !== "awk") || (kind === "awk" && (operands > 0 || programs.length > 0))) continue;
+      return true;
+    }
+    if (!optionsDone && text.startsWith("--")) {
+      const [long, value] = text.slice(2).split(/=(.*)/s);
+      if (kind === "grep" && LONG_EARLY.some((full) => full.startsWith(long))) return true;
+      const takes = options.long.find((full) => full.startsWith(long));
+      if (takes === undefined) continue;
+      if (options.file.includes(takes)) return true;
+      const role = options.script.includes(takes) ? "script" : "value";
+      if (value === undefined) expects = role; else if (role === "script") programs.push(value);
+      continue;
+    }
+    if (!optionsDone && /^-./.test(text)) {
+      for (let k = 1; k < text.length; k += 1) {
+        const c = text[k];
+        if (kind === "grep" && "qlLm".includes(c)) return true;
+        if (!options.short.includes(c)) continue;
+        if (options.file.includes(c)) return true;
+        const role = options.script.includes(c) ? "script" : "value";
+        const rest = text.slice(k + 1);
+        if (rest === "") expects = role; else if (role === "script") programs.push(rest);
+        break;
+      }
+      continue;
+    }
+    operands += 1;
+    if (operands === 1 && kind === "awk" && programs.length === 0) programs.push(text);
+    if (operands === 1 && kind === "sed" && programs.length === 0) programs.push(text);
+  }
+  if (expects === "file") return true;
+  if (kind === "sed") return programs.some(sedQuits);
+  if (kind === "awk") return programs.some((program) => /exit|nextfile/.test(program));
+  return false;
+}
+
+function visit(node, onNode) {
+  if (Array.isArray(node)) { for (const item of node) visit(item, onNode); return; }
+  if (node === null || typeof node !== "object") return;
+  if (typeof node.type === "string") onNode(node);
+  for (const key of Object.keys(node)) if (key !== "type") visit(node[key], onNode);
+}
+
+// [{line, reader}] for each command that reads a pipe and can stop early, at the line where it starts. A file the parser
+// cannot read is one hit, {line, reader: "unparsable", error}.
+function earlyExits(source) {
+  const { parse, LangVariant, BinCmdOperator } = loadShellParser();
+  let tree;
+  try {
+    tree = parse(source, { keepComments: true, variant: LangVariant.LangBash });
+  } catch (error) {
+    return [{ line: error.pos?.line || 1, reader: "unparsable", error: error.text || error.message }];
+  }
+  const bytes = Buffer.from(source);
+  const lineAt = (offset) => bytes.subarray(0, offset).toString().split("\n").length;
+  const pipes = new Set([BinCmdOperator.Pipe, BinCmdOperator.PipeAll]);
+  const calls = [];
+  const escapes = [];
+  const readers = new Set();
+  visit(tree, (node) => {
+    if (node.type === "CallExpr" && node.args.length > 0) calls.push(node);
+    if (node.type === "Comment" && /^\s*early-exit-ok:\s*\S/.test(node.text)) escapes.push(node);
+    if (node.type === "BinaryCmd" && pipes.has(node.op)) {
+      visit(node.y, (inner) => { if (inner.type === "CallExpr" && inner.args.length > 0) readers.add(inner); });
+    }
+  });
+  const found = [];
+  for (const call of [...readers].sort((a, b) => a.start - b.start)) {
+    const reader = readerOf(call);
+    if (reader === null || !stopsEarly(reader)) continue;
+    const endLine = lineAt(call.end);
+    const escaped = escapes.some((comment) => comment.hash.offset >= call.end && lineAt(comment.hash.offset) === endLine
+      && !calls.some((other) => other.start > call.end && other.start < comment.hash.offset));
+    if (!escaped) found.push({ line: lineAt(call.start), reader: REASON[reader.kind] });
   }
   return found;
 }
 
-function earlyExitMessage(file, line, reader) {
-  return `SHELL-EARLY-EXIT: "| ${reader}" stops reading early, so under pipefail the command before it can die of SIGPIPE and the pipeline reads false even when the text is there, at ${file}:${line}. Fix: read everything, as in cmd | grep x >/dev/null, cmd | sed -n 1p, or out="$(cmd)"; grep -q x <<<"$out"; for a running merge gate use scripts/build/gate-running.sh; when the line is safe (a false positive), end the reader's own line with "# early-exit-ok: <reason>".`;
+function earlyExitMessage(file, line, reader, error) {
+  if (reader === "unparsable") {
+    return `SHELL-EARLY-EXIT: the shell parser cannot read this file (${error}), so its pipes cannot be checked, at ${file}:${line}. Fix: correct the syntax there (bash -n ${file} shows bash's reading), or give a file that is not shell a #! line that names its interpreter.`;
+  }
+  return `SHELL-EARLY-EXIT: "| ${reader}" stops reading early, so under pipefail the command before it can die of SIGPIPE and the pipeline reads false even when the text is there, at ${file}:${line}. Fix: read everything, as in cmd | grep x >/dev/null, cmd | sed -n 1p, or out="$(cmd)"; grep -q x <<<"$out"; put a variable pattern after -e (grep -e "$p"); for a running merge gate use scripts/build/gate-running.sh; when the reader is safe (a false positive), end the line where it ends with "# early-exit-ok: <reason>".`;
 }
 
 function git(args) {
@@ -300,11 +386,12 @@ function main(argv) {
       console.log(message(file, found.line));
       failed += 1;
     }
-    if (!(library || SHELL_SHEBANG.test(source.split("\n", 1)[0]))) continue;
+    const firstLine = source.split("\n", 1)[0];
+    if (firstLine.startsWith("#!") ? !SHELL_SHEBANG.test(firstLine) : !library) continue;
     const hits = earlyExits(source);
     if (hits.length <= (EARLY_EXIT_PENDING.get(file) ?? 0)) continue;
     for (const hit of hits) {
-      console.log(earlyExitMessage(file, hit.line, hit.reader));
+      console.log(earlyExitMessage(file, hit.line, hit.reader, hit.error));
       failed += 1;
     }
   }
