@@ -7,13 +7,20 @@
 # started from a terminal soon has no process that names run-merge-gate.sh, and "ps ax | grep run-merge-gate.sh" misses
 # it. A "sh -c" wrapper, an editor, a test runner whose arguments name these files, and this script are not gates. The
 # fixture gates that run-merge-gate.test.js starts run the real files, so they count for the seconds they live.
-# When ps fails the answer is unknown, and an unknown answer must not read as "no gate": exit 0 with a note on stderr.
+# Exit 1 ("no gate") comes only from a complete answer. When the answer is unknown (ps or awk fails, or the listing is
+# empty or lacks this script's own process) the script exits 0 like a running gate, with a "gate-running:" note on
+# stderr and no pid, so the wait loop above keeps waiting and says why.
 set -euo pipefail
 
-if ! listing="$(ps -axww -o pid= -o args=)"; then
-  echo "gate-running: ps failed, so assume a gate runs, at scripts/build/gate-running.sh:13. Fix: check that ps works here." >&2
+unknown() {
+  echo "gate-running: $1, so assume a gate runs, at scripts/build/gate-running.sh:${2}. Fix: check that ps and awk work here." >&2
   exit 0
-fi
+}
+trap 'unknown "a command failed" "$LINENO"' ERR
+
+listing="$(ps -axww -o pid= -o args=)" || unknown "ps failed" "$LINENO"
+grep -qE "^[[:space:]]*$$[[:space:]]" <<<"$listing" \
+  || unknown "the ps listing lacks this script's own process $$" "$LINENO"
 
 gates="$(awk '
   function base(p) { sub(/.*\//, "", p); return p }
@@ -37,5 +44,6 @@ gates="$(awk '
   }
 ' <<<"$listing")"
 
+trap - ERR
 [ -n "$gates" ] || exit 1
 printf '%s\n' "$gates"

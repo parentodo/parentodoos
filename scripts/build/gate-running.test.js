@@ -7,12 +7,16 @@ const test = require("node:test");
 
 const HELPER = path.join(__dirname, "gate-running.sh");
 
-// Runs the helper with a ps on PATH that prints the given "pid args" lines, or fails.
-function withPs(lines, { fail = false } = {}) {
+// Runs the helper with a ps on PATH that prints the given "pid args" lines, or fails. Like the real ps, the fake lists
+// the helper itself (its parent and that one's parent, since $( ) may fork), unless self is false. awkFails puts an awk
+// that exits 2 first on PATH.
+function withPs(lines, { fail = false, self = true, awkFails = false } = {}) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "gate-running-ps-"));
   const listing = path.join(bin, "listing.txt");
-  fs.writeFileSync(listing, lines.join("\n") + "\n");
-  fs.writeFileSync(path.join(bin, "ps"), fail ? "#!/bin/bash\nexit 1\n" : `#!/bin/bash\ncat ${JSON.stringify(listing)}\n`, { mode: 0o755 });
+  fs.writeFileSync(listing, lines.map((line) => line + "\n").join(""));
+  const selfLines = self ? 'echo "$PPID bash scripts/build/gate-running.sh"; echo "$(/bin/ps -o ppid= -p "$PPID" | tr -d " ") bash scripts/build/gate-running.sh"\n' : "";
+  fs.writeFileSync(path.join(bin, "ps"), fail ? "#!/bin/bash\nexit 1\n" : `#!/bin/bash\ncat ${JSON.stringify(listing)}\n${selfLines}`, { mode: 0o755 });
+  if (awkFails) fs.writeFileSync(path.join(bin, "awk"), "#!/bin/bash\nexit 2\n", { mode: 0o755 });
   const r = spawnSync("bash", [HELPER], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
   fs.rmSync(bin, { recursive: true, force: true });
   return r;
@@ -53,10 +57,22 @@ test("wrappers, editors, test runners and this script that only name the gate fi
   assert.equal(r.stdout, "");
 });
 
-test("when ps fails the helper says a gate may run, never that none runs", () => {
-  const r = withPs([], { fail: true });
-  assert.equal(r.status, 0);
-  assert.match(r.stderr, /^gate-running: ps failed, so assume a gate runs, at scripts\/build\/gate-running\.sh:\d+\. Fix: /);
+// Exit 1 means "no gate" only after a complete answer. Each unknown state exits 0 with a note and no pid, so the
+// documented wait loop keeps waiting (review r1 of fix/gate-running-helper: an awk failure exited 2, an empty listing 1).
+test("when the answer is unknown the helper says a gate may run, never that none runs", () => {
+  const cases = {
+    "ps fails": [[], { fail: true }, /ps failed/],
+    "awk fails beside a gate": [[GATES[2]], { awkFails: true }, /a command failed/],
+    "ps prints nothing": [[], { self: false }, /lacks this script's own process/],
+    "the listing lacks this script": [NOT_GATES, { self: false }, /lacks this script's own process/],
+  };
+  for (const [name, [lines, options, why]] of Object.entries(cases)) {
+    const r = withPs(lines, options);
+    assert.equal(r.status, 0, name + "\n" + r.stderr);
+    assert.equal(r.stdout, "", name);
+    assert.match(r.stderr, /^gate-running: .*, so assume a gate runs, at scripts\/build\/gate-running\.sh:\d+\. Fix: /, name);
+    assert.match(r.stderr, why, name);
+  }
 });
 
 // The trap of 2026-11-25: run-merge-gate.sh execs gate-runner.js, so a gate started without a wrapper that names the
