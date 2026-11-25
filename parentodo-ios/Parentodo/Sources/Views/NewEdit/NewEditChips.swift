@@ -24,6 +24,7 @@ struct PortionChip: View {
     let portion: MonthPortionSelection
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -39,6 +40,7 @@ struct PortionChip: View {
             .padding(.horizontal, DSSpacing.space20)
             .frame(minWidth: DSComponentWidth.optionChipMin, minHeight: DSControlHeight.field)
             .dsSurface(.optionChip(isSelected: isSelected))
+            .opacity(isEnabled ? 1 : DSOpacity.disabled)
         }
         .buttonStyle(DSFlatButtonStyle())
         .accessibilityLabel(portion.rawValue)
