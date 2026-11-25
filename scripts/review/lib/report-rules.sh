@@ -119,19 +119,33 @@ report_rule() {
   return 0
 }
 
-# A lane's status is its last status line: a "Status:" line, or a line that holds only the DONE-VERIFIED marker (older
-# reports: "DONE-VERIFIED", "## DONE-VERIFIED", "**DONE-VERIFIED**"). A later round replaces an earlier one, and
-# "Status: DONE-UNVERIFIED (not DONE-VERIFIED)" names the word without claiming it.
-LANE_STATUS_PASS='^[[:space:]>*#-]*(Status:[*[:space:]]*)?DONE-VERIFIED([*[:space:]]*$|\.([[:space:]]|$)|[[:space:]]+\()'
+# A lane's status is its last status line: a line labelled "Status:" (any case, "**Status**:" and "Status :" too), or a
+# line that holds only a DONE-<WORD> marker (older reports: "DONE-VERIFIED", "## DONE-VERIFIED", "**DONE-UNVERIFIED**").
+# A later round replaces an earlier one, and "Status: DONE-UNVERIFIED (not DONE-VERIFIED)" names the word without
+# claiming it. Lines inside a code block, a quote or an indented block are still read, so they can hide no later round,
+# but a last status line there is an example or a quotation, not the lane's status, and is refused.
+LANE_STATUS_PASS='^[[:space:]*#-]*([Ss][Tt][Aa][Tt][Uu][Ss][*[:space:]]*:[*[:space:]]*)?`?DONE-VERIFIED`?([*[:space:]]*$|\.([[:space:]]|$)|[[:space:]]+\()'
 lane_status_rule() {
-  local path="$1" last line text
-  last="$(awk '{ sub(/\r$/, "") } /^[[:space:]>*#-]*Status:/ || /^[[:space:]>*#-]*DONE-VERIFIED[*[:space:]]*$/ { n = NR; s = $0 } END { if (n) print n ":" s }' "$path")"
+  local path="$1" last hidden line text
+  last="$(awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*(```|~~~)/ { fence = !fence; next }
+    tolower($0) ~ /^[[:space:]>*#-]*status[*[:space:]]*:/ || /^[[:space:]>*#-]*DONE-[A-Z]+[*[:space:]]*$/ {
+      n = NR; s = $0; hidden = fence || /^[[:space:]]*>/ || /^(    |\t)/
+    }
+    END { if (n) print hidden ":" n ":" s }' "$path")"
   if [ -z "$last" ]; then
     RULE_REASON="LANE-STATUS: $path has no DONE-VERIFIED status line, so the lane has not reported its proof, at $path:1. Fix: when every check passed, end the latest round of the lane report with the line \"Status: DONE-VERIFIED\"."
     return 1
   fi
+  hidden="${last%%:*}"
+  last="${last#*:}"
   line="${last%%:*}"
   text="${last#*:}"
+  if [ "$hidden" != 0 ]; then
+    RULE_REASON="LANE-STATUS: the last status line of $path, \"${text:0:160}\", sits inside a code block, a quote or an indented block, so it is not the lane's status, at $path:$line. Fix: end the latest round with a plain \"Status: DONE-VERIFIED\" line outside any code block, quote or indent."
+    return 1
+  fi
   [[ "$text" =~ $LANE_STATUS_PASS ]] && return 0
   RULE_REASON="LANE-STATUS: the last status line of $path is \"${text:0:160}\", not DONE-VERIFIED, at $path:$line. Fix: finish the proof and append a round that ends with \"Status: DONE-VERIFIED\"; until then the lane does not merge."
   return 1

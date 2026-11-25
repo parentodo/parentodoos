@@ -352,6 +352,19 @@ const REFUSED_STATUSES = {
   "an unverified status that names DONE-VERIFIED": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-UNVERIFIED (not DONE-VERIFIED). The unit phase failed.\n",
   "a NOT DONE-VERIFIED status": "# lane\n\nExecuted 12 tests\n\nStatus: NOT DONE-VERIFIED. Not pushed.\n",
   "a later round that is not verified": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nStatus: SYNCED, ready for gate (not DONE-VERIFIED: the gate is not run).\n",
+  "a later round with a bold status label": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n**Status**: DONE-UNVERIFIED\n",
+  "a later round with a lowercase status label": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nstatus: DONE-UNVERIFIED (gate failed)\n",
+  "a later round with a space before the colon": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nStatus : FAILED\n",
+  "a later round with a DONE-UNVERIFIED heading": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n## DONE-UNVERIFIED\n",
+  "a later round with CRLF line ends": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nstatus: FAILED\n".replace(/\n/g, "\r\n"),
+  "a later round inside a code block": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n```\nStatus: FAILED\n```\n",
+  "a later round inside a quote": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n> Status: FAILED\n",
+  "a later round indented with a tab": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n\tStatus: FAILED\n",
+  "a later round inside an unclosed code block": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\n```\nStatus: FAILED\n",
+  "a verified status only inside a code block": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n```\nStatus: DONE-VERIFIED\n```\n",
+  "a verified status only inside a quote": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n> Status: DONE-VERIFIED\n",
+  "a verified status only in an indented block": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n    Status: DONE-VERIFIED\n",
+  "a DONE-VERIFIED marker only inside a code block": "# lane\n\nExecuted 12 tests\n\nStatus: FAILED\n\n~~~\nDONE-VERIFIED\n~~~\n",
   "DONE-VERIFIED only inside a sentence": "# lane\n\nExecuted 12 tests\n\nRound 4 status (superseded by Round 5 below): DONE-VERIFIED\n",
 };
 for (const [name, text] of Object.entries(REFUSED_STATUSES)) {
@@ -368,6 +381,12 @@ const ACCEPTED_STATUSES = {
   "a status line ending in a sentence": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED. Head 522cd415.\n",
   "an unverified round followed by a verified round": "# lane\n\n## Round 1\n\nStatus: DONE-UNVERIFIED (gate not run)\n\n## Round 2\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
   "a legacy DONE-VERIFIED heading": "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n",
+  "a bold status label": "# lane\n\nExecuted 12 tests\n\n**Status:** DONE-VERIFIED\n",
+  "a bold status word with the colon outside": "# lane\n\nExecuted 12 tests\n\n**Status**: DONE-VERIFIED\n",
+  "a lowercase status label": "# lane\n\nExecuted 12 tests\n\n- status: DONE-VERIFIED\n",
+  "the marker in backticks": "# lane\n\nExecuted 12 tests\n\nStatus: `DONE-VERIFIED`\n",
+  "CRLF line ends": "# lane\r\n\r\nExecuted 12 tests\r\n\r\nStatus: DONE-VERIFIED\r\n",
+  "an example status line in a code block before the verified round": "# lane\n\nWrite this line:\n\n```\nStatus: FAILED\n```\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
 };
 for (const [name, text] of Object.entries(ACCEPTED_STATUSES)) {
   test(`verify-report accepts a lane report with ${name}`, (t) => {
