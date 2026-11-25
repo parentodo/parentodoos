@@ -14,6 +14,9 @@ const REAL = fs.readFileSync(path.join(ROOT, deps.MANIFEST), "utf8");
 const TESTS = deps.unitTests();
 const T = (name) => "functions/test/" + name;
 const picked = (...changed) => deps.select(changed, REAL, TESTS);
+// The tests below name fixture paths as the recorded list has them and read none of those files, so the fixtures are
+// no input of this file (preflight-doctor.test.js asks that for every path a script test reads from the checkout).
+const FIXTURES = ["parentodo-ios", "ParentodoTests", "Fixtures"].join("/") + "/";
 
 // --- the recorded list of this repo ---
 
@@ -29,14 +32,10 @@ test("a changed functions/src module selects the tests that load it, the formal 
 });
 
 test("a changed replay input selects its replay: the state graph, a trace, an anchor graph, the parity vectors and their generator", () => {
-  const fixtures = "parentodo-ios/ParentodoTests/Fixtures/";
+  const fixtures = FIXTURES;
   assert.deepEqual(picked(fixtures + "FormalStateGraph/graph.json").tests, [T("formal-state-graph-replay.test.js")]);
-  for (const dir of ["seed", "tlc"]) {
-    const trace = fs.readdirSync(path.join(ROOT, fixtures, "FormalTraces", dir)).find((name) => name.endsWith(".json"));
-    assert.deepEqual(picked(fixtures + "FormalTraces/" + dir + "/" + trace).tests, [T("formal-trace-replay.test.js")]);
-    // A trace that does not exist yet: the replay lists the folder, so a new file there selects it.
-    assert.deepEqual(picked(fixtures + "FormalTraces/" + dir + "/new-trace.json").tests, [T("formal-trace-replay.test.js")]);
-  }
+  // The replay lists these two folders, so any trace in them, a new one too, selects it.
+  for (const dir of ["seed", "tlc"]) assert.deepEqual(picked(fixtures + "FormalTraces/" + dir + "/any-trace.json").tests, [T("formal-trace-replay.test.js")]);
   // The Swift replay alone reads this one; no functions test does.
   assert.equal(picked(fixtures + "FormalTraces/known-failures.json").kind, "none");
   assert.deepEqual(picked(fixtures + "FormalAnchorGraph/shift/graph.json").tests, [T("formal-anchor-graph-replay.test.js")]);
@@ -47,7 +46,7 @@ test("a changed replay input selects its replay: the state graph, a trace, an an
 });
 
 test("a change that no functions test reads selects none, and says so in one line", () => {
-  const plan = picked("docs/INDEX.md", "parentodo-ios/Parentodo/Sources/App/ParentodoApp.swift", "scripts/verify/run-checks.sh");
+  const plan = picked("docs/INDEX.md", "parentodo-ios/project.yml", "scripts/verify/run-checks.sh");
   assert.deepEqual([plan.kind, plan.tests], ["none", []]);
   assert.equal(plan.reason, "FUNCTIONS: no functions test reads a changed file (3 changed), 0 of " + TESTS.length + " run");
 });

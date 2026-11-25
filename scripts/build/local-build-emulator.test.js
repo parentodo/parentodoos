@@ -76,6 +76,7 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     path.join(binDir, "npm"),
     "#!/bin/bash\nexit \"${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}\"\n",
   );
+  fs.writeFileSync(path.join(verifyDir, "functions-test-deps.js"), "process.exit(Number(process.env.PARENTODO_FUNCTIONS_TEST_STUB_RC || 0));\n");
   writeExecutable(
     path.join(verifyDir, "run-rules-suite.sh"),
     "#!/bin/bash\nexit \"${PARENTODO_RULES_SUITE_STUB_RC:-0}\"\n",

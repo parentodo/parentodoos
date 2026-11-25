@@ -10,7 +10,7 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    git diff --cached --quiet -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' && exit 0 ;;
+    git diff --cached --quiet -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' scripts/verify/checks.d/11-architecture.sh && exit 0 ;;
   --all|--warm) ;;
   *) echo "usage: 11-architecture.sh --staged|--all|--warm" >&2; exit 2 ;;
 esac

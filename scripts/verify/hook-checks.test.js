@@ -80,7 +80,7 @@ test("10-swiftlint passes the wrapped line of 499e84f9 and ignores a Swift file 
 
 // A lane push calls this check with --staged over the pushed range. A changed .swiftlint.yml can break a file that
 // the push does not touch, which only --all saw.
-test("10-swiftlint --staged lints every tracked file when .swiftlint.yml is staged", (t) => {
+test("10-swiftlint --staged lints every tracked file when .swiftlint.yml or the check itself is staged", (t) => {
   const { run, repo, git } = sandbox(t, "10-swiftlint.sh", { [SWIFT]: LONG_LINE_E9375C42 }, ["parentodo-ios/.swiftlint.yml"]);
   git("commit", "-qm", "base");
   fs.writeFileSync(path.join(repo, "docs.md"), "x\n");
@@ -91,6 +91,10 @@ test("10-swiftlint --staged lints every tracked file when .swiftlint.yml is stag
   const result = run("--staged");
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /SWIFTLINT: Line Length Violation: .* at parentodo-ios\/Parentodo\/Sources\/Models\/LongLine\.swift:5\. Fix: /);
+  git("reset", "-q", "--hard");
+  fs.appendFileSync(path.join(repo, "scripts/verify/checks.d/10-swiftlint.sh"), "# an edit\n");
+  git("add", "-A");
+  assert.equal(run("--staged").status, 1, "a staged copy of the check");
 });
 
 // Review misc-r2 blocker 1: .swiftlint.yml excludes the generated DSColor.swift, so a token commit, whose only staged
@@ -323,7 +327,7 @@ function stagedSandbox(t) {
     "functions/src/a.js": "module.exports = 1;\n",
     "functions/test/a.test.js": MARKING_TEST("a"),
     "functions/test/b.test.js": MARKING_TEST("b"),
-    [DEPS_LIST]: ["functions/test/a.test.js\tfunctions/src/a.js", "functions/test/a.test.js\tfunctions/test/a.test.js", "functions/test/b.test.js\tfunctions/test/b.test.js", "functions/test/b.test.js\tparentodo-ios/ParentodoTests/Fixtures/ShiftParity/", ""].join("\n"),
+    [DEPS_LIST]: ["functions/test/a.test.js\tfunctions/src/a.js", "functions/test/a.test.js\tfunctions/test/a.test.js", "functions/test/b.test.js\tfunctions/test/b.test.js", "functions/test/b.test.js\tdata/list/", "functions/test/b.test.js\tparentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json", ""].join("\n"),
   }, [...FUNCTIONS_COPIES, "scripts/verify/run-checks.sh"]);
   made.git("commit", "-qm", "base");
   const mark = path.join(made.repo, "ran.txt");
@@ -362,6 +366,7 @@ test("50-functions-tests --staged runs the tests that read a staged path: a chan
   assert.deepEqual(staged("functions/src/a.js", null).ran, ["a"], "a deleted module");
   // Staging only vectors.json skipped the test that regenerates and compares the vectors (review of formal/node-replay, nit 8).
   assert.deepEqual(staged("parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json").ran, ["b"]);
+  assert.deepEqual(staged("data/list/new.json").ran, ["b"], "a new file in a folder the test lists");
   assert.deepEqual(staged("functions/test/b.test.js", MARKING_TEST("b") + "// edited\n").ran, ["b"]);
   assert.deepEqual(staged("functions/test/c.test.js", MARKING_TEST("c")).ran, ["c"], "a new test file has no entry yet");
   // A deleted test file is not handed to node --test (it would fail as a missing file).
