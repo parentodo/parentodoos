@@ -53,7 +53,13 @@
 # 2026-11-24 (lane fix/cal-tierb): interim move with the DataModelSchedulePolicy.swift fix that clamps an SR-014 month move
 # itself (Foundation on iOS 26.3.1 and macOS 26.7.3 adds -24 months to Feb 29 as Mar 1). Calendar months are outside the model
 # (integer days), so no state, action or invariant changes. The full re-check is recorded by a later commit.
-sync 7a085b8b
+# 2026-11-25 (lane formal/calendar-oracle, round 7): moved to 6f23ae49, after the merges of dev/build aeabffbf (073e2e1f;
+# brings fix/ios-shift-rules and ShiftCore.tla from 301f9372) and fix/cal-tierb (456d22b2). No covered file was edited by
+# hand in either merge. At 6f23ae49 the iOS unit phase passed (1752 executed, with the Swift trace replay of 318 traces,
+# the parity vectors and the sample Swift state-graph replay); the Node trace, state-graph and anchor-graph replays passed
+# in the pre-commit hook of e4af8945, and no covered functions file changed after it. check.sh and mutations.sh were not
+# rerun in this lane: the model files are dev/build's as its lane checked them.
+sync 6f23ae49
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
