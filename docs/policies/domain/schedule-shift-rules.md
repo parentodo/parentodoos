@@ -208,10 +208,11 @@
 
 - **규칙**: anchor를 알고 저장된 window가 "anchor + 규칙 + 저장 offset" 재계산과 시작일이 같으면, 이동 결과 window는 저장 window + delta가 아니라 `resolveWindow(anchor, rule, 합산 offset)`이다.
 - **예외**: 재계산 시작일이 저장 시작일과 다르면(옛 base-month 정렬, civil anchor 이전 데이터) 저장 window에서 옮긴다. 저장 intent가 pinned면 늘 재계산한다(SR-051 bridge).
+- **끝 날짜**: 규칙에 `window_duration`이 없으면 재계산 window는 새 시작일 하루(start..start)다. 서버 `resolveWindow`와 iOS `ScheduleShiftReplay.window`가 같다(달력 oracle F-6의 duration 없는 부분, 2026-11-25, `fix/ios-custom-month-shift`). duration이 있는 규칙의 끝은 아직 `(baseline 끝 + 1일) + offset − 1일`이다. 서버와 iOS는 같고, 소유자 결정 G36(새 시작일 + 규칙 duration)과는 다르다. 서버와 iOS를 함께 바꾸는 레인으로 원장에 남아 있다.
 - **출처**: `functions/src/lifecycle-shift.js:83`(`replaysStoredWindow`), `functions/src/lifecycle-shift.js:259`, `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:217`(`applyShiftWindow`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:239`.
 - **TLA 모델**: no. 모델에는 규칙 재계산 경로가 없다.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "pin: two month shifts keep the summed offset as the source of truth", "pin: month shifts cancel back to the anchor window". `functions/test/civil-guide-anchor.test.js` › "F12: shifting a US kindergarten Todo by one day replays from the subscription anchor".
-- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftReplayPinTests.swift` › test_twoMonthShiftsReplayTheSummedOffset, test_monthShiftsCancelBackToTheAnchorWindow. `parentodo-ios/ParentodoTests/GuideCivilAnchorTests.swift` › kindergartenShift.
+- **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftReplayPinTests.swift` › test_twoMonthShiftsReplayTheSummedOffset, test_monthShiftsCancelBackToTheAnchorWindow. `parentodo-ios/ParentodoTests/GuideCivilAnchorTests.swift` › kindergartenShift. `parentodo-ios/ParentodoTests/CivilMonthVectorTests.swift` › anchoredRows(서버 `resolveWindow`에서 만든 120행).
 - **trace replay**: out of scope. trace 형식에 anchor·규칙이 없다. 필요하면 FM·NR·SR이 trace에 `anchor`·`rule` 필드를 추가하는 안을 리드에게 올린다.
 
 ### SR-024 출생일 변경 재계산은 pending, 규칙 기반, 비pinned Todo만 다룬다
@@ -566,7 +567,7 @@
 ### SR-067 서버에서 Guide가 아닌 한 줄 범위는 pinned가 된다
 
 - **규칙**: 서버 planner의 범위가 한 줄이고 그 Todo에 `guide_id`와 `subscription_id`가 없으면(Custom Todo), mode와 관계없이 결과 intent는 `pinned(새 window)`다.
-- **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따른다(서버 반영, iOS 미반영).
+- **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따른다(서버와 iOS 모두 반영, iOS는 `ScheduleShiftService.customWindowEnd`, `fix/ios-shift-rules`).
 - **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:154`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
 - **TLA 모델**: no(Custom Todo 없음).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative on a custom Todo keeps the pinned intent", "solo pinned shift of a custom Todo writes a null anchor_offset".
@@ -588,7 +589,7 @@
 ### SR-071 Custom Todo 이동은 시작일을 고르고 같은 일수만큼 끝을 옮긴다
 
 - **규칙**: Custom Todo 이동은 새 시작일을 받아 끝을 같은 일수만큼 옮기고 intent를 새 window의 pinned로 쓰며, 서버에는 그 일수를 `soloPinned`로 보낸다.
-- **예외**: 화면의 월·주 단계는 시작일에만 달력 산술을 쓰고 끝은 일수로 옮긴다(SR-075). 저장 전 Custom Todo(아직 큐에 있는 생성)는 옮길 수 없다.
+- **예외**: 화면의 월·주 단계는 시작일에만 달력 산술을 쓰고 끝은 일수로 옮긴다(SR-075). 한 달 전체 window를 1일로 옮기면 한 달 전체를 유지한다(SR-075 예외, `ScheduleShiftService.customWindowEnd`). 저장 전 Custom Todo(아직 큐에 있는 생성)는 옮길 수 없다.
 - **출처**: `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:245`(`shiftCustomTodo`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:127`, `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:56`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "solo pinned shift of a custom Todo writes a null anchor_offset".

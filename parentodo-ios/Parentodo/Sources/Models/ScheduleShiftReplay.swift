@@ -64,7 +64,9 @@ enum ScheduleShiftReplay {
         guard let startBase = CivilDatePolicy.parse(baseline.windowStart),
               let endBase = CivilDatePolicy.parse(baseline.windowEnd),
               let start = offset.applyingAsSingleTodoOffset(to: startBase, calendar: calendar),
-              let end = offset.applyingAsSingleTodoOffset(toWindowEnd: endBase, shiftedStart: start, calendar: calendar)
+              let end = rule.windowDuration == nil
+                ? start
+                : offset.applyingAsSingleTodoOffset(toWindowEnd: endBase, shiftedStart: start, calendar: calendar)
         else { return nil }
         return ResolvedWindow(
             windowStart: CivilDatePolicy.format(start),
