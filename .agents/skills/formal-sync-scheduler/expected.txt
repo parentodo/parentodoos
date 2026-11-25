@@ -2,10 +2,9 @@
 # violation, so each invariant runs alone). check.sh also runs every other invariant and property of the
 # cfg together and requires them to hold: a codetoday cfg must fail exactly this set.
 # Format: <cfg> <invariant or property> <the defect TLC shows, as the counterexample tells it>
-ShiftOnly-codetoday.cfg ReportedOutcomeMatchesServer F2/F5: an offline shift fails on the direct path, the store rolls back and says "will retry"; a day passes, the drain re-sends it, the past floor refuses it and the listener alerts "changed elsewhere": two failure reports for one action
+ShiftOnly-codetoday.cfg ReportedOutcomeMatchesServer D3/F3: an offline shift waits; back online, the GoOnline drain and the direct call both send it; the direct send applies but its reply is lost, so the store says "will retry"; the drain's send is refused as its own commit, FailTxn rejects the op, and the listener alerts "changed elsewhere" for a shift the server applied
 ShiftOnly-codetoday.cfg ClientBeliefMatchesOpState D3: back online, the direct call and the GoOnline drain both send the shift; the direct send applies and acks, the drain's send is refused as its own commit, FailTxn writes nothing on the acknowledged doc, and the drain counts the op rejected
 ShiftOnly-codetoday.cfg DeadEndIsQuiet D2 shape: a day passes before the direct send, the past floor refuses it and the store alerts, but the direct path writes nothing to the op doc; the doc syncs as queued and no drain is scheduled, so it stays queued until some later launch or reconnect drains it
-ShiftOnly-codetoday.cfg RefusalReportedByCause F5 (Q-09): an offline shift waits past midnight, the direct send is refused by the past floor, and iOS says "changed elsewhere"
 ShiftOnly-codetoday.cfg RejectionShownOnce D3: the direct call and the drain both send the shift and both are refused; the store alerts and the listener alerts again
 ShiftOnly-codetoday.cfg NoDoubleSendInFlight D3: GoOnline schedules a drain while the direct call is in flight, and the drain picks the same op
 ShiftOnly-codetoday.cfg NoApplyAfterFailureReport D2: an offline direct send fails, the store rolls back and says "will retry", then the drain applies the op
