@@ -2,15 +2,15 @@
 # Runs every git-hook check in scripts/verify/checks.d, in name order. Contract: scripts/verify/checks.d/README
 #   scripts/verify/run-checks.sh --staged             # pre-commit: the content of the index, which is what the commit will hold
 #   scripts/verify/run-checks.sh --commit <rev>       # pre-push to dev/build, main, prod/build: the content of that commit, every check with --all
-#   scripts/verify/run-checks.sh --range <base> <head> # pre-push of a lane: the content of <head>, each check limited to what base..head changes
+#   scripts/verify/run-checks.sh --range <base> <head> # pre-push of a lane: the content of <head>, each check limited to what differs from the tree of <base>
 #   scripts/verify/run-checks.sh --commit-msg <file>  # commit-msg: the checks that read the message, on the content of the index
 #   scripts/verify/run-checks.sh --all                # by hand and CI: the files on disk in this checkout
 # All but --all write that content to a temporary git worktree and run the checks it holds there, so an unstaged
 # edit or another checked-out branch cannot change the result.
 # --range: every check still runs. A check gets --all on the pushed commit, exactly as with --commit, unless it
 # declares "# run-checks: push-range" in its first 10 lines. Those checks run first, with --staged, in a tree that has
-# HEAD at <base> and the content of <head> staged, so they see the whole pushed range as one staged change and do
-# only the work it can affect. A check may declare it only when its --staged finds everything its --all finds for
+# HEAD at <base> and the content of <head> staged, so they see every difference between the two trees as one staged
+# change and do only the work it can affect. <base> need not be an ancestor of <head>. A check may declare it only when its --staged finds everything its --all finds for
 # such a change (scripts/verify/checks.d/README, "Slow checks").
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other

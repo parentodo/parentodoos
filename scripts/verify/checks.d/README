@@ -4,8 +4,10 @@ Who calls it, and on what content
 - pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold.
 - commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below).
 - pre-push runs the checks once per pushed ref, on the commit that ref gets, however many commits the push holds.
-  A lane ref: "run-checks.sh --range <base> <sha>", where <base> is the merge base of <sha> with what the remote ref
-  has now, or with the remote dev/build for a new ref. dev/build, main, prod/build and a ref with no such base:
+  A lane ref: "run-checks.sh --range <base> <sha>", where <base> is a tree a push already checked: the commit the
+  remote ref has now (the remote sha git gives the hook), or the remote dev/build for a new ref. Never a merge base:
+  that can be a commit no check saw (a cherry-pick runs no pre-commit), and a force push could bring back what the
+  remote tip had fixed. dev/build, main, prod/build, and a lane whose <base> is not in this clone:
   "run-checks.sh --commit <sha>".
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 

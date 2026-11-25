@@ -226,6 +226,12 @@ test("--range: a check that declares push-range sees the pushed range as one sta
   assert.equal(result.stdout, `run-checks: 2 checks passed (--range on range ${base.slice(0, 12)}..${tip.slice(0, 12)})\n`);
   assert.deepEqual(lines(), [`--staged head=${base} staged=data.txt,docs/a.md, data=third`, `--all head=${tip} staged= data=third`]);
 
+  // The pre-push base is the tree the remote ref had, which need not be an ancestor: a commit of the same tree with no
+  // parent gives the same staged change.
+  const unrelated = git("commit-tree", base + "^{tree}", "-m", "other history");
+  assert.equal(run("--range", unrelated, tip).status, 0);
+  assert.deepEqual(lines().slice(2), [`--staged head=${unrelated} staged=data.txt,docs/a.md, data=third`, `--all head=${tip} staged= data=third`]);
+
   const unknown = run("--range", "no-such-base", tip);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /RUN-CHECKS: the base no-such-base is not a commit in this clone.*Fix: git fetch/);
