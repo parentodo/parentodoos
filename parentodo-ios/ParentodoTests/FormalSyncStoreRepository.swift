@@ -41,7 +41,7 @@ final class FormalSyncStoreRepository: TodoRepositoryProtocol {
         let base = base
         return base.syncStorage.listenTodos(
             familyId: familyId,
-            onChange: { rows in onChange(base.projectedTodos(documents: rows, activeOperationBySubscription: [:])) },
+            onChange: { rows in onChange(base.projectedTodos(documents: rows, activeGenerationBySubscription: [:])) },
             onError: { _ in }
         )
     }
