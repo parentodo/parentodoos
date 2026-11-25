@@ -2163,6 +2163,24 @@ const gtStrip = (doc) => {
   return rest;
 };
 
+// An add slot that an upgrade staged and did not write must stay a slot for the next upgrade: archived by the system,
+// unlinked (subscription_id null), no stage, still at its old version.
+async function gtAssertSlot(ref) {
+  const doc = await read(ref);
+  assert.equal(doc?.status, "archived", JSON.stringify(doc));
+  assert.equal(doc.archived_by, "system");
+  assert.equal(doc.subscription_id, null);
+  assert.equal(doc.guide_version, 1);
+  assert.equal(doc.pending_generation ?? null, null);
+}
+
+const gtTrigger = async (f, version, items, at = GT_RESUMED) => {
+  const guide = { guide_id: f.guideId, guide_version: version, hash: `v${version}`, items };
+  const result = await applyCriticalGuideUpgrade(DATABASE_ID, f.guideId, guide, version, at, { familyId: f.familyRef.id });
+  assert.deepEqual(result.results.map((r) => r.state), ["completed"], JSON.stringify(result));
+};
+const GT_LATER = gtItem("2030-07-01");
+
 async function runGtRow(row) {
   const v2 = row.v2 || [row.item === "remove" ? gtOther : gtItem(row.start || GT_KEEP_START)];
   const f = await f16Fixture(`gt-${row.id}`, v2);
@@ -2174,7 +2192,9 @@ async function runGtRow(row) {
     snapshot = await read(ref);
   };
   if (row.when === "before") await mutate();
-  if (row.sameVersion) {
+  if (row.run) {
+    await row.run(f);
+  } else if (row.sameVersion) {
     const app = () => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED);
     const trigger = (at) => applyCriticalGuideUpgrade(DATABASE_ID, f.guideId, f.guide, 2, at, { familyId: f.familyRef.id });
     if (row.sameVersion === "appThenTrigger") {
@@ -2214,7 +2234,7 @@ async function runGtRow(row) {
     }
   }
   const doc = await read(ref);
-  const version = row.v3 ? 3 : 2;
+  const version = row.version || (row.v3 ? 3 : 2);
   switch (row.expect) {
     case "upgraded":
       assert.equal(doc?.status, "pending", JSON.stringify(doc));
@@ -2238,10 +2258,7 @@ async function runGtRow(row) {
       assert.deepEqual(doc, snapshot);
       break;
     case "slotKept":
-      assert.equal(doc?.status, "archived", JSON.stringify(doc));
-      assert.equal(doc.archived_by, "system");
-      assert.equal(doc.guide_version, 1);
-      assert.equal(doc.pending_generation ?? null, null);
+      await gtAssertSlot(ref);
       break;
     case "absent":
       assert.equal(doc, null, JSON.stringify(doc));
@@ -2322,10 +2339,35 @@ const GT_ROWS = [
   { id: "Y01", item: "add", seed: "none", sameVersion: "appThenTrigger", expect: "upgraded" },
   { id: "Y02", item: "keep", seed: "pending", sameVersion: "triggerThenApp", expect: "upgraded" },
   { id: "Y03", item: "add", seed: "upgradeArchived", sameVersion: "appThenTrigger", expect: "upgraded" },
+  // review r3: a re-add whose add this call does not write must give the slot back, so the next version re-adds it.
+  { id: "N01", item: "add", seed: "upgradeArchived", version: 4, expect: "upgraded", expectStart: "2030-07-01",
+    run: async (f) => {
+      await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
+      await gtTrigger(f, 3, [gtOther]);
+      await gtAssertSlot(f.todoRef("t"));
+      await gtTrigger(f, 4, [GT_LATER]);
+    } },
+  { id: "N02", item: "add", seed: "upgradeArchived", start: "2026-11-10", version: 3, expect: "upgraded", expectStart: "2030-07-01",
+    run: async (f) => {
+      await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, new Date("2026-11-01T12:00:00Z")));
+      const resumed = await upgradeGuide(DATABASE_ID, f.payload, GT_RESUMED);
+      assert.equal(resumed.results?.[0]?.state, "completed", JSON.stringify(resumed));
+      await gtAssertSlot(f.todoRef("t"));
+      await gtTrigger(f, 3, [GT_LATER]);
+    } },
+  { id: "N03", item: "add", seed: "upgradeArchived", version: 3, expect: "upgraded", expectStart: "2030-07-01",
+    run: async (f) => {
+      await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
+      const { uid, familyId, actorMemberId, guideId, subjectMemberId } = f.payload;
+      await unsubscribeGuide(DATABASE_ID, { uid, familyId, actorMemberId, guideId, subjectMemberId, operationId: id(`gt-N03-unsubscribe`) });
+      await gtAssertSlot(f.todoRef("t"));
+      await f.subscriptionRef.update({ unsubscribed_at: null, active: true, updated_at: timestamp() });
+      await gtTrigger(f, 3, [GT_LATER]);
+    } },
 ];
 
 for (const row of GT_ROWS) {
-  test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""}${row.sameVersion ? `, ${row.sameVersion}` : ""} -> ${row.expect}`, () => runGtRow(row));
+  test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""}${row.sameVersion ? `, ${row.sameVersion}` : ""}${row.run ? ", then a later version" : ""} -> ${row.expect}`, () => runGtRow(row));
 }
 
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {

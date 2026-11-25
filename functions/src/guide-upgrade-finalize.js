@@ -8,13 +8,20 @@ function isAddSlot(todo) {
       && (todo.subscription_id == null || todo.pending_generation != null));
 }
 
+// The fields that drop a Todo's stage. An archived add slot was linked to the subscription only by its add stage, so
+// dropping that stage also unlinks it: a slot that an upgrade staged and did not write stays a slot for the next one.
+function releasedStageFields(todo) {
+  const linkedSlot = todo.status === "archived" && isAddSlot(todo) && todo.subscription_id != null;
+  return { pending_generation: null, ...(linkedSlot ? { subscription_id: null } : {}) };
+}
+
 // One Todo entry of a Guide upgrade's finalize page (Round 4 case table, lane-guide-codetoday.md). The outcome depends
 // only on the Todo as it is inside the finalize transaction and on the target version, never on a stage:
 // - pending: planned again now (SR-026: the target rule and anchor under its current offset; archived when the item
 //   is gone). A pinned Todo gets no plan (§2.2).
 // - an add slot with an add planned by this call: the add is written (GR-06c already dropped an ended one).
-// - anything else (done, skipped, archived by a parent or the cascade, deleted): only its stage goes. A hidden
-//   document that is not added is deleted.
+// - anything else (done, skipped, archived by a parent or the cascade, deleted): only its stage goes, and an add
+//   slot it held is given back (releasedStageFields). A hidden document that is not added is deleted.
 function finalizeGuideUpgradeTodo(transaction, ref, { update, current, operationId, now, planNow }) {
   let planned = null;
   if (current?.status === "pending") planned = planNow(current);
@@ -22,7 +29,7 @@ function finalizeGuideUpgradeTodo(transaction, ref, { update, current, operation
   if (!planned) {
     if (current == null) return;
     if (current.status == null) transaction.delete(ref);
-    else if (current.pending_generation != null) transaction.update(ref, { pending_generation: null, updated_at: now });
+    else if (current.pending_generation != null) transaction.update(ref, { ...releasedStageFields(current), updated_at: now });
     return;
   }
   const payload = planned.fields.pending_generation?.payload;
@@ -48,4 +55,4 @@ function finalizeGuideUpgradeTodo(transaction, ref, { update, current, operation
   }
 }
 
-module.exports = { finalizeGuideUpgradeTodo, isAddSlot };
+module.exports = { finalizeGuideUpgradeTodo, isAddSlot, releasedStageFields };
