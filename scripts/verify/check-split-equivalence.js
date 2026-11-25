@@ -42,15 +42,27 @@ function git(args, input) {
   return result.stdout;
 }
 
+// Every test file at ref, read in one git process: ls-tree names the blobs, cat-file --batch prints them.
 function filesAt(ref) {
-  const listing = git(["ls-tree", "-r", "-z", "--name-only", ref, "--", ...SWIFT_ROOTS, ...JS_ROOTS]);
+  const listing = git(["ls-tree", "-r", "-z", ref, "--", ...SWIFT_ROOTS, ...JS_ROOTS]);
   if (listing === null) return null;
+  const blobs = [];
+  for (const entry of listing.split("\0")) {
+    const match = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(entry);
+    if (match && isTestFile(match[2])) blobs.push({ sha: match[1], file: match[2] });
+  }
+  const result = spawnSync("git", ["cat-file", "--batch"], {
+    cwd: REPO_ROOT, input: blobs.map(({ sha }) => `${sha}\n`).join(""), maxBuffer: 512 * 1024 * 1024,
+  });
+  if (result.status !== 0) return null;
+  const out = result.stdout;
   const files = {};
-  for (const file of listing.split("\0")) {
-    if (!isTestFile(file)) continue;
-    const text = git(["show", `${ref}:${file}`]);
-    if (text === null) continue;
-    files[file] = text;
+  let at = 0;
+  for (const { file } of blobs) {
+    const headerEnd = out.indexOf(10, at);
+    const size = Number(out.toString("utf8", at, headerEnd).split(" ")[2]);
+    files[file] = out.toString("utf8", headerEnd + 1, headerEnd + 1 + size);
+    at = headerEnd + 1 + size + 1;
   }
   return files;
 }
@@ -301,21 +313,36 @@ function parseRenames(text) {
   return { entries, errors };
 }
 
-function renameProblems(entries, headNames) {
-  const errors = [];
+// Each problem is { entry, text, fix }. An entry with a problem excuses nothing.
+// A rename into a name that base already has would hide the loss of "from", and two entries into one name collapse two
+// tests into one; both apply only to an entry whose "from" is in base, so the entries of earlier renames stay valid.
+function renameProblems(entries, headNames, baseNames = new Map()) {
+  const problems = [];
+  const intoCount = new Map();
+  for (const entry of entries) intoCount.set(entry.to, (intoCount.get(entry.to) || 0) + 1);
   for (const entry of entries) {
     const label = `rename entry '${entry.from}' -> '${entry.to}' (${entry.file})`;
-    if (headNames.has(entry.from)) errors.push(`${label}: "from" still exists in head, remove the stale entry`);
-    if (!(headNames.get(entry.to) || []).includes(entry.file)) errors.push(`${label}: "to" '${entry.to}' is missing in ${entry.file} in head`);
+    const add = (text, fix) => problems.push({ entry, text: `${label}: ${text}`, fix });
+    if (headNames.has(entry.from)) add('"from" still exists in head, remove the stale entry', "delete this entry, the test still has its old name");
+    if (!(headNames.get(entry.to) || []).includes(entry.file)) {
+      add(`"to" '${entry.to}' is missing in ${entry.file} in head`, `set "to" to the name the test has now in ${entry.file}`);
+    }
+    if (baseNames.has(entry.from) && baseNames.has(entry.to)) {
+      add(`"to" '${entry.to}' already exists in base, so the rename would hide the loss of '${entry.from}'`, "rename the test to a name no test has yet, or restore the dropped test");
+    }
+    if (intoCount.get(entry.to) > 1) {
+      add(`"to" '${entry.to}' is also the "to" of another entry, so two tests would collapse into one`, "give each renamed test its own new name");
+    }
   }
-  return errors;
+  return problems;
 }
 
 function compare(baseFiles, headFiles, renames = []) {
   const baseNames = testNames(baseFiles);
   const headNames = testNames(headFiles);
-  const renameErrors = renameProblems(renames, headNames);
-  const valid = renames.filter((entry) => (headNames.get(entry.to) || []).includes(entry.file) && !headNames.has(entry.from));
+  const problems = renameProblems(renames, headNames, baseNames);
+  const renameErrors = problems.map((problem) => problem.text);
+  const valid = renames.filter((entry) => !problems.some((problem) => problem.entry === entry));
   const missing = [];
   for (const [name, files] of baseNames) {
     if (headNames.has(name)) continue;
@@ -331,12 +358,72 @@ function compare(baseFiles, headFiles, renames = []) {
     missing: missing.sort((a, b) => a.name.localeCompare(b.name)),
     duplicates: duplicates.sort((a, b) => a.name.localeCompare(b.name)),
     renameErrors,
+    renameProblems: problems,
     baseCount: baseNames.size,
     headCount: headNames.size,
   };
 }
 
+const HOOK_ID = "TEST_RENAME";
+
+// The 1-based line of the first line in text that holds needle, or 1.
+function lineOf(text, needle) {
+  const at = (text || "").indexOf(needle);
+  return at === -1 ? 1 : text.slice(0, at).split("\n").length;
+}
+
+// Git-hook check (scripts/verify/checks.d/63-test-renames.sh). --staged: when the index changes a test file or the
+// rename list, the staged tree against HEAD. --all: HEAD against its merge base with dev/build, the range a landing
+// checks. One line per finding in the checks.d form.
+function hookMain(mode) {
+  let base;
+  let head;
+  let headLabel;
+  if (mode === "--staged") {
+    const staged = git(["diff", "--cached", "--name-only", "-z"]);
+    if (staged === null) return fail("git diff --cached failed");
+    if (!staged.split("\0").some((file) => isTestFile(file) || file === RENAMES_FILE)) return 0;
+    if (git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) === null) return 0;
+    const tree = git(["write-tree"]);
+    if (tree === null) return fail("git write-tree failed");
+    [base, head, headLabel] = ["HEAD", tree.trim(), "the staged change"];
+  } else {
+    if (git(["rev-parse", "--verify", "--quiet", "dev/build^{commit}"]) === null) return 0;
+    const mergeBase = git(["merge-base", "HEAD", "dev/build"]);
+    if (mergeBase === null) return 0;
+    [base, head, headLabel] = [mergeBase.trim(), "HEAD", "HEAD"];
+  }
+  const baseFiles = filesAt(base);
+  const headFiles = filesAt(head);
+  if (!baseFiles || !headFiles) return fail(`cannot read the test files of ${!baseFiles ? base : head}`);
+  const renamesText = git(["show", `${head}:${RENAMES_FILE}`]);
+  const parsed = parseRenames(renamesText);
+  const result = compare(baseFiles, headFiles, parsed.entries);
+  const lines = [];
+  for (const error of parsed.errors) lines.push(`${error} at ${RENAMES_FILE}:1. Fix: make the file a JSON array of {file, from, to, reason, commit}`);
+  for (const { entry, text, fix } of result.renameProblems) {
+    lines.push(`${text} at ${RENAMES_FILE}:${lineOf(renamesText, JSON.stringify(entry.from))}. Fix: ${fix}`);
+  }
+  const shown = base === "HEAD" ? "HEAD" : base.slice(0, 12);
+  for (const { name, file } of result.missing) {
+    const bare = name.startsWith("js: ") ? name.slice(4) : `func ${name}`;
+    lines.push(`test '${name}' is in ${shown} but gone from ${headLabel} at ${file}:${lineOf(baseFiles[file], bare)}. Fix: restore the test, or for a `
+      + `deliberate rename add {"file": "${file}", "from": "${name}", "to": "<new name>", "reason": "<why>", "commit": "<sha>"} to ${RENAMES_FILE} and stage it`);
+  }
+  for (const { name, files } of result.duplicates) {
+    lines.push(`suite struct '${name}' is declared in ${files.length} files (${files.join(", ")}) at ${files[0]}:1. Fix: give each suite struct its own name`);
+  }
+  for (const line of lines) console.log(`${HOOK_ID}: ${line}.`);
+  return lines.length ? 1 : 0;
+}
+
+function fail(message) {
+  console.log(`${HOOK_ID}: ${message}, so the test names cannot be compared, at scripts/verify/check-split-equivalence.js:1. Fix: run the same git command again inside the repo.`);
+  return 2;
+}
+
 function main(argv) {
+  if (argv[0] === "--staged" || argv[0] === "--all") return hookMain(argv[0]);
   const listIndex = argv.indexOf("--list");
   if (listIndex !== -1) {
     const ref = argv[listIndex + 1];

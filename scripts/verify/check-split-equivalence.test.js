@@ -300,6 +300,30 @@ test("parseRenames requires every field as a non-empty string and an array", () 
   assert.deepEqual(parseRenames(JSON.stringify([entry()])).errors, []);
 });
 
+// Pins from the reviews of fix/guide-today-fallback and fix/ios-shift-today (2026-11-25).
+test("a rename entry whose target already existed in base fails and does not excuse the drop", () => {
+  const base = { [A]: 'test("old name", () => {});\ntest("new name", () => {});' };
+  const head = { [A]: 'test("new name", () => {});' };
+  const result = compare(base, head, [entry()]);
+  assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
+  assert.equal(result.renameErrors.length, 1);
+  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' already exists in base/);
+});
+
+test("an old rename entry whose from is not in base stays valid", () => {
+  const result = compare(renameHead, renameHead, [entry()]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.renameErrors, []);
+});
+
+test("two rename entries into the same name both fail and excuse neither drop", () => {
+  const base = { [A]: 'test("old name", () => {});\ntest("other name", () => {});' };
+  const result = compare(base, renameHead, [entry(), entry({ from: "js: other name" })]);
+  assert.deepEqual(result.missing.map((m) => m.name), ["js: old name", "js: other name"]);
+  assert.equal(result.renameErrors.length, 2);
+  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is also the "to" of another entry/);
+});
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {
