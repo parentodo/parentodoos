@@ -380,7 +380,7 @@ function hookMain(mode) {
   let head;
   let headLabel;
   if (mode === "--staged") {
-    const staged = git(["diff", "--cached", "--name-only", "-z"]);
+    const staged = git(["diff", "--cached", "--name-only", "--no-renames", "-z"]);
     if (staged === null) return fail("git diff --cached failed");
     if (!staged.split("\0").some((file) => isTestFile(file) || file === RENAMES_FILE)) return 0;
     if (git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) === null) return 0;
