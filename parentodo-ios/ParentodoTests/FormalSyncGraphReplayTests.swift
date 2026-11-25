@@ -143,6 +143,37 @@ struct FormalSyncGraphReplayTests {
         await second.tearDown()
     }
 
+    @Test("settle waits for the ack that ends a drain pass to commit, however many yields its awaits take")
+    func settleWaitsForTheAckCommit() async throws {
+        let graph = try FormalSyncGraph.shared("ShiftOnly")
+        let plan = try FormalSyncGraphPlan.shared(graph)
+        guard let ack = try graph.edges.indices.first(where: { index in
+            let edge = graph.edges[index]
+            guard plan.dispositions[index] == .drive, edge.action.hasPrefix("Ack"),
+                  edge.action.hasSuffix("drain ok") else { return false }
+            let target = try FormalSyncState(line: graph.states[edge.destination])
+            guard let model = target.devices[String(edge.words[1])] else { return false }
+            return !FormalSyncGraphDriver.drainView(model.drain, state: target).run
+        }) else { throw FormalSyncGraphError.line("no driven drain ack that ends the pass in ShiftOnly") }
+        let driver = FormalSyncGraphDriver(graph: graph)
+        try await driver.setUp(try FormalSyncState(line: graph.states[graph.header.initialState]))
+        for step in plan.path(to: graph.edges[ack].source, in: graph) + [ack] {
+            let edge = graph.edges[step]
+            if step == ack {
+                driver.devices[String(edge.words[1])]?.storage.transactionHook = { @MainActor kind in
+                    guard case .acknowledgement = kind else { return }
+                    for _ in 0..<16 { await Task.yield() }
+                }
+            }
+            let found = try await driver.run(
+                edge, from: try FormalSyncState(line: graph.states[edge.source]),
+                to: try FormalSyncState(line: graph.states[edge.destination])
+            )
+            #expect(found.isEmpty, "edge \(step) \(edge.action): \(found)")
+        }
+        await driver.tearDown()
+    }
+
     @Test("each sync graph loads with the counts its graph.json gives", arguments: FormalSyncGraph.scenarios)
     func graphLoads(_ scenario: String) throws {
         let graph = try FormalSyncGraph.shared(scenario)
