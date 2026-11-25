@@ -318,13 +318,15 @@ test("a reader with an expansion where an option or a program could be is refuse
     ["if ps ax | sed -f prog.sed >/dev/null; then :; fi", "sed q"],
     ['if ps ax | awk "$prog"; then :; fi', "awk exit"],
     ["if ps ax | awk -f prog.awk; then :; fi", "awk exit"],
+    ['if ps ax | awk -v a="$x" \'$1 == a\'; then :; fi', "awk exit"],
+    ['ps ax | sed -n -e \'1,3p\' -- "$file"', "sed q"],
   ];
   for (const [code, reader] of refused) assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [{ line: 2, reader }], code);
   const read = [
     'ps ax | grep -e "$pat" >/dev/null',
     'ps ax | grep -v -e "^$ " -- "$file" >/dev/null',
-    "ps ax | awk -v a=\"$x\" '$1 == a { n++ } END { print n + 0 }' \"$file\"",
-    "ps ax | sed -n -e '1,3p' -- \"$file\"",
+    "ps ax | a=\"$x\" awk 'BEGIN { a = ENVIRON[\"a\"] } $1 == a { n++ } END { print n + 0 }'",
+    "ps ax | sed -n -e '1,3p'",
     "ps ax | grep -c x | tail -n 1",
   ];
   for (const code of read) assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [], code);
@@ -346,6 +348,85 @@ test("a .sh file whose #! line names another interpreter is not read as shell", 
   const r = spawnSync("node", [LINT, "--all"], { cwd: root, encoding: "utf8", env: { ...process.env, PARENTODO_CHECK_ROOT: root } });
   fs.rmSync(root, { recursive: true, force: true });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+// Review round 5 of fix/gate-running-helper: each passed the 11236b84 rule. sed and awk are no longer modelled: every word
+// after them is read (lead call 2026-11-25).
+const R5_BYPASSES = [
+  ["if ps ax | sed -l 1q >/dev/null; then :; fi", "sed q"],
+  ["if ps ax | sed -l1q >/dev/null; then :; fi", "sed q"],
+  ["tail -f log | mawk -W interactive '/ready/{print; exit}'", "awk exit"],
+  ["if ps ax | gawk -i inplace '/x/{exit}'; then :; fi", "awk exit"],
+  ["if ps ax | gawk -l ordchr '/x/{exit}'; then :; fi", "awk exit"],
+  ["if ps ax | gawk --source='/x/{exit}'; then :; fi", "awk exit"],
+  ["if ps ax | gawk -E prog.awk; then :; fi", "awk exit"],
+  ["if git log | Head -1 >/dev/null; then :; fi", "head"],
+  ["if ps ax | caffeinate grep -q x; then :; fi", "grep"],
+  ["if ps ax | gtimeout 5 grep -q x; then :; fi", "grep"],
+  ["if ps ax | env -S 'grep -q' x; then :; fi", "grep"],
+  ["if ps ax | sed -n '$q' >/dev/null; then :; fi", "sed q"],
+  ["if ps ax | sed -n '/x/q5' >/dev/null; then :; fi", "sed q"],
+];
+
+test("every bypass of review round 5 is refused", () => {
+  for (const [code, reader] of R5_BYPASSES) {
+    assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [{ line: 2, reader }], code);
+  }
+});
+
+// A sandbox repo with one tracked file, checked by --all.
+function lintOne(name, content, mode, env = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "shell-early-exit-file-"));
+  const run = (args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  run(["init", "-q"]);
+  fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+  fs.writeFileSync(path.join(root, name), content, { mode });
+  run(["add", name]);
+  const r = spawnSync("node", [LINT, "--all"], { cwd: root, encoding: "utf8", env: { ...process.env, PARENTODO_CHECK_ROOT: root, ...env } });
+  fs.rmSync(root, { recursive: true, force: true });
+  return r;
+}
+
+test("every file bash can run or source is read: odd #! lines, no #! line, .zsh, a BOM", () => {
+  const wait = "while ps ax | grep -q run-merge-gate; do sleep 1; done\n";
+  const files = [
+    ["wait-env-s", "#!/usr/bin/env -S bash -euo pipefail\n" + wait, 0o755],
+    ["wait-no-shebang", wait, 0o755],
+    ["wait-dash", "#!/bin/dash\n" + wait, 0o755],
+    ["wait-ksh", "#!/bin/ksh\n" + wait, 0o755],
+    ["lib/wait.zsh", wait, 0o644],
+    ["wait-bom", "﻿#!/bin/bash\n" + wait, 0o755],
+    ["lib/false.sh", "#!/bin/false\n" + wait, 0o644],
+    ["tools/runner", "#!/usr/local/bin/bash\n" + wait, 0o644],
+  ];
+  for (const [name, content, mode] of files) {
+    const r = lintOne(name, content, mode);
+    assert.equal(r.status, 1, name + ": " + r.stdout + r.stderr);
+    assert.match(r.stdout, /SHELL-EARLY-EXIT: "\| grep"/, name);
+  }
+  for (const [name, first] of [["tool.py", "#!/usr/bin/env python3"], ["tool", "#!/usr/bin/env node"], ["tool.rb", "#!/usr/bin/ruby"]]) {
+    assert.equal(lintOne(name, first + "\nx = f(1) if a else 2\n", 0o755).status, 0, name);
+  }
+});
+
+test("the parser is loaded only when every file it loads has the sha256 of shell-parser/manifest.sha256", () => {
+  const volume = fs.mkdtempSync(path.join(os.tmpdir(), "shell-early-exit-volume-"));
+  const env = { PARENTODO_BUILD_VOLUME_ROOT: volume };
+  const clean = "#!/bin/bash\nset -euo pipefail\nps ax | grep x >/dev/null\n";
+  try {
+    const first = lintOne("ok.sh", clean, 0o755, env);
+    assert.equal(first.status, 0, "a fresh install loads: " + first.stdout + first.stderr);
+    const [install] = fs.readdirSync(path.join(volume, "DerivedData", "shell-parser-node-modules"));
+    const index = path.join(volume, "DerivedData", "shell-parser-node-modules", install, "node_modules", "sh-syntax", "lib", "sync", "index.cjs");
+    fs.writeFileSync(index, "exports.parse = () => ({ type: 'File', stmts: [] });\nexports.LangVariant = {};\nexports.BinCmdOperator = {};\n");
+    const swapped = lintOne("ok.sh", clean, 0o755, env);
+    assert.equal(swapped.status, 1, "a replaced index.cjs is loaded");
+    assert.match(swapped.stderr + swapped.stdout, /SHELL-EARLY-EXIT:PARSER_UNTRUSTED: lib\/sync\/index\.cjs .* Fix: re-run npm ci for the shell parser/);
+    fs.rmSync(path.join(path.dirname(index), "..", "..", "main.wasm"));
+    assert.match(lintOne("ok.sh", clean, 0o755, env).stderr, /PARSER_UNTRUSTED: lib\/sync\/index\.cjs, main\.wasm /);
+  } finally {
+    fs.rmSync(volume, { recursive: true, force: true });
+  }
 });
 
 test("each file on the pending list has exactly its listed hits, so the count shrinks when the owner fixes one", () => {

@@ -18,7 +18,7 @@ const path = require("node:path");
 
 // run-checks.sh names the tree under check; by hand it is the checkout that holds this file.
 const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
-const SHELL_SHEBANG = /^#!\s*(?:\/usr\/bin\/env\s+)?(?:\S*\/)?(?:ba|z)?sh\b/;
+const SHELL_SHEBANG = /^#!\s*(?:\/usr\/bin\/env\s+(?:-\S+\s+)*)?(?:\S*\/)?(?:ba|z|k|da)?sh\b/;
 const SETS_PIPEFAIL = /(?:^|[;&(\s])set\s+(?:-[A-Za-z]*o|-[A-Za-z]+\s+-o|[^\n;]*\s-o)\s+pipefail\b/m;
 const CASE_PATTERN = /(^|;;|\bin\b)\s*\(?[^\s()|;]*(?:\s*\|\s*[^\s()|;]*)+\)/g;
 
@@ -94,48 +94,58 @@ function violation(source) {
 }
 
 // SHELL-EARLY-EXIT reads each script with a real shell parser, sh-syntax (mvdan/sh built as wasm), not with text rules
-// (lead call 2026-11-25, after four review rounds found layouts that every text join missed). It walks the syntax tree:
-// for every pipe ("|" or "|&", in any layout, inside $( ), groups, loops and conditions) each command that reads the
-// pipe (the command after it, or every command inside the group, loop or condition after it) is read by its resolved
-// name (path and backslash removed, after command, builtin, exec, env, nice, nohup, timeout, sudo, xargs, stdbuf or
-// time) and its words. It is refused when it is
+// (lead call 2026-11-25, after four review rounds found layouts that every text join missed). Files: see isShell. Each
+// file the lint loads from the parser install must have the sha256 in shell-parser/manifest.sha256, or nothing is
+// parsed. The walk: for every pipe ("|" or "|&", in any layout, inside $( ), groups, loops and conditions) each command
+// that reads the pipe (the command after it, or every command inside the group, loop or condition after it) is read by
+// its resolved name (path and backslash removed, lower case, after command, builtin, exec, env (-S split), nice, nohup,
+// timeout, gtimeout, sudo, xargs, stdbuf, gstdbuf, time, caffeinate, ionice or unbuffer) and its words. It is refused
+// when it is
 //   - grep (egrep, fgrep, the g/z/ze/zf names, rg) with a short option cluster holding q, l, L or m, or a long option
-//     that is a prefix of --quiet, --silent, --max-count, --files-with-matches or --files-without-match;
+//     that is a prefix of --quiet, --silent, --max-count, --files-with-matches or --files-without-match, or with an
+//     expansion where an option could be (allowed as an option's value, grep -e "$p", or after "--");
 //   - head or ghead, in any form;
-//   - sed or gsed with a q or Q command in a script (its -e values, or its first operand), after s///, y/// and /re/
-//     bodies are dropped;
-//   - awk, gawk, mawk or nawk with exit or nextfile anywhere in its program;
-//   - one of these readers with a word the parser cannot read as text (an expansion) where it could be an option or
-//     a program: allowed only as an option's value (grep -e "$p", awk -v a="$x") or after "--", or as an awk operand
-//     after the program. A program read from a file (sed -f, awk -f) is refused too.
-// A file the parser cannot read is refused with the parser's error. A file whose first line names another
-// interpreter (#!/usr/bin/env python3) is not shell and is not read.
+//   - sed or gsed with any word holding a q or Q command (after s///, y/// and /re/ bodies are dropped), any expansion,
+//     or a script file (-f, --file);
+//   - awk, gawk, mawk or nawk with any word holding exit or nextfile, any expansion (pass values as name="$x" awk
+//     'BEGIN { name = ENVIRON["name"] } ...'), or a program file (-f, -E, -i, --file, --exec, --include, --load).
+// sed and awk options are not modelled: every word after them is read (review r5).
+// A file the parser cannot read is refused with the parser's error.
 // Fix a refusal so the reader reads all input ("cmd | grep x >/dev/null", "cmd | sed -n 1p", "grep -e \"$p\"",
 // "awk '!f && /x/ { print; f = 1 }'", or capture the output first). The one escape is a comment that the parser reads
 // as a comment, "# early-exit-ok: <reason>", on the line where the reader ends, after it, with no other command
 // starting between the reader and the comment. (mvdan/sh attaches a trailing comment to the enclosing statement, not
 // to the command inside a pipeline, so the escape is matched by position, not by attachment.)
 // tail is not refused: it reads to the end of its input (pinned in the test).
-// Not caught: a reader inside a function that a pipe calls by name ("f() { grep -q x; }", then "ps ax | f"), a command
-// held in a variable ("ps ax | $reader"), "| read" and "| while read ...; do ...; break; done", dd count= and xxd -l,
-// a pipeline inside text that another shell runs (bash -c '...', eval, a here-document fed to bash), and a wrapper not
-// in the list above.
+// Not caught: a reader the pipe reaches by name (a function defined elsewhere, "f() { grep -q x; }" then "ps ax | f",
+// another script "ps ax | ./helper.sh", or an alias), a command held in a variable ("ps ax | $reader"), "| read" and
+// "| while read ...; do ...; break; done", other readers (dd count=, xxd -l, perl -ne '...exit', python, ugrep,
+// xzgrep), a pipeline inside text that another shell runs (bash -c '...', eval, a here-document fed to bash), a
+// wrapper not in the list above, a sourced file with no shell extension, no #! line and no executable bit, a sed label
+// that holds "s/" before a q, and a reader nested in another reader's arguments on a line whose escape covers both.
 const PARSER_DIR = path.join(__dirname, "shell-parser");
 const PARSER_VERSION = "0.8.7";
 let shellParser = null;
 
-// True when a folder holds a finished install of the pinned parser.
-function parserInstalled(modules) {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(modules, "sh-syntax", "package.json"), "utf8")).version === PARSER_VERSION
-      && fs.existsSync(path.join(modules, "sh-syntax", "main.wasm"));
-  } catch {
-    return false;
-  }
+// The files the lint loads from the install, with their sha256, from shell-parser/manifest.sha256.
+function parserManifest() {
+  return fs.readFileSync(path.join(PARSER_DIR, "manifest.sha256"), "utf8").split("\n")
+    .filter((line) => /^[0-9a-f]{64}\s/.test(line)).map((line) => ({ sha: line.slice(0, 64), file: line.slice(64).trim() }));
 }
 
+// The manifest files whose bytes differ from the manifest, or are missing, in an install.
+function untrustedFiles(modules) {
+  return parserManifest().filter(({ sha, file }) => {
+    const full = path.join(modules, "sh-syntax", file);
+    return !fs.existsSync(full) || require("node:crypto").createHash("sha256").update(fs.readFileSync(full)).digest("hex") !== sha;
+  }).map(({ file }) => file);
+}
+
+const parserFix = (cache) => "Fix: re-run npm ci for the shell parser: delete " + cache + " and run the same command again (the lint installs it once, which needs the network).";
+
 // sh-syntax, installed once per shell-parser/package-lock.json under <derived-data-root>/shell-parser-node-modules, so
-// worktrees and snapshot roots share one copy. npm ci (the lock pins the bytes) is the only step that needs the network.
+// worktrees and snapshot roots share one copy. npm ci (the lock pins the tarball) is the only step that needs the
+// network. Before it loads anything, the lint checks each file it loads against shell-parser/manifest.sha256.
 function loadShellParser() {
   if (shellParser !== null) return shellParser;
   const lock = path.join(PARSER_DIR, "package-lock.json");
@@ -143,7 +153,8 @@ function loadShellParser() {
     .update(fs.readFileSync(path.join(PARSER_DIR, "package.json"))).update(fs.readFileSync(lock)).digest("hex").slice(0, 16);
   const derived = execFileSync(path.join(__dirname, "..", "build", "build-paths.sh"), ["derived-data-root"], { encoding: "utf8" }).trim();
   const cache = path.join(derived, "shell-parser-node-modules", key);
-  if (!parserInstalled(path.join(cache, "node_modules"))) {
+  const modules = path.join(cache, "node_modules");
+  if (!fs.existsSync(path.join(modules, "sh-syntax", "package.json"))) {
     const stage = cache + ".tmp." + process.pid;
     fs.rmSync(stage, { recursive: true, force: true });
     fs.mkdirSync(stage, { recursive: true });
@@ -154,26 +165,44 @@ function loadShellParser() {
       execFileSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: stage, stdio: ["ignore", "ignore", "pipe"] });
     } catch (error) {
       fs.rmSync(stage, { recursive: true, force: true });
+      const fix = error.code === "ENOENT" ? "Fix: install node and npm (brew install node, or make setup INSTALL=1), then run the same command again."
+        : "Fix: connect to the network once and run the same command again.";
       throw new Error("SHELL-EARLY-EXIT:PARSER_MISSING: npm ci could not install the pinned shell parser sh-syntax " + PARSER_VERSION
-        + " (" + String(error.stderr || error.message).trim().split("\n").slice(-2).join(" ") + "), at scripts/verify/shell-parser/package-lock.json:1. "
-        + "Fix: connect to the network once and run the same command again.");
+        + " (" + String(error.stderr || error.message).trim().split("\n").slice(-2).join(" ") + "), at scripts/verify/shell-parser/package-lock.json:1. " + fix);
     }
     fs.rmSync(cache, { recursive: true, force: true });
     try { fs.renameSync(stage, cache); } catch { fs.rmSync(stage, { recursive: true, force: true }); }
-    if (!parserInstalled(path.join(cache, "node_modules"))) throw new Error("SHELL-EARLY-EXIT:PARSER_MISSING: " + cache + " has no finished install of sh-syntax " + PARSER_VERSION + ". Fix: delete that folder and run the same command again.");
   }
-  shellParser = require(path.join(cache, "node_modules", "sh-syntax", "lib", "sync", "index.cjs"));
+  const differ = untrustedFiles(modules);
+  if (differ.length > 0) {
+    throw new Error("SHELL-EARLY-EXIT:PARSER_UNTRUSTED: " + differ.join(", ") + " under " + path.join(modules, "sh-syntax")
+      + " missing or not the bytes in scripts/verify/shell-parser/manifest.sha256, so the parser is not loaded, at scripts/verify/shell-parser/manifest.sha256:1. " + parserFix(cache));
+  }
+  try {
+    shellParser = require(path.join(modules, "sh-syntax", "lib", "sync", "index.cjs"));
+    shellParser.parse("true\n", { variant: shellParser.LangVariant.LangBash });
+  } catch (error) {
+    throw new Error("SHELL-EARLY-EXIT:PARSER_MISSING: the shell parser in " + cache + " does not load (" + String(error.message).split("\n")[0] + "), at scripts/verify/shell-parser/manifest.sha256:1. " + parserFix(cache));
+  }
   return shellParser;
 }
 
 // Files the gate-speed lane owns until it lands, with the number of hits each has today. More hits fail the check; the
 // test fails when a file has fewer, so the count shrinks when the owner fixes one.
+// The scripts/verify/fixtures/*.sh.fixture files are copies of old scripts at the commit in their name; other checks' tests
+// read them as data and never run them, so their hits stay, pinned by count.
 const EARLY_EXIT_PENDING = new Map([
   ["scripts/verify/run-checks.sh", 1],
   ["scripts/verify/checks.d/80-commit-subject.sh", 1],
+  ["scripts/verify/fixtures/agentguard/axiom-routing-gate-4151e0b4.sh.fixture", 3],
+  ["scripts/verify/fixtures/agentguard/verify-onboarding-531a63e8.sh.fixture", 3],
+  ["scripts/verify/fixtures/simulator-guard/figma-compare-c353ebbb.sh.fixture", 2],
+  ["scripts/verify/fixtures/simulator-guard/local-dev-c353ebbb.sh.fixture", 1],
+  ["scripts/verify/fixtures/simulator-guard/verify-onboarding-c353ebbb.sh.fixture", 3],
+  ["scripts/verify/fixtures/simulator-guard/xcodebuild-test-c353ebbb.sh.fixture", 5],
 ]);
 
-const WRAPPERS = new Set(["command", "builtin", "exec", "env", "nice", "nohup", "timeout", "sudo", "xargs", "stdbuf", "time"]);
+const WRAPPERS = new Set(["command", "builtin", "exec", "env", "nice", "nohup", "timeout", "gtimeout", "sudo", "xargs", "stdbuf", "gstdbuf", "time", "caffeinate", "ionice", "unbuffer"]);
 const GREP = /^(?:g|z|ze|zf)?[ef]?grep$|^rg$/;
 const HEAD = /^g?head$/;
 const SED = /^g?sed$/;
@@ -181,12 +210,9 @@ const AWK = /^(?:g|m|n)?awk$/;
 const kindOf = (name) => (GREP.test(name) ? "grep" : HEAD.test(name) ? "head" : SED.test(name) ? "sed" : AWK.test(name) ? "awk" : null);
 const REASON = { grep: "grep", head: "head", sed: "sed q", awk: "awk exit" };
 const LONG_EARLY = ["quiet", "silent", "max-count", "files-with-matches", "files-without-match"];
-// Per reader: the short options that take a value (the rest of the cluster or the next word), the long options that
-// take one, and which of them hold a program (script) or name a program file (file).
+// The grep options that take a value (the rest of the cluster or the next word), so their value is not read as options.
 const OPTIONS = {
-  grep: { short: "efABCDdm", long: ["regexp", "file", "after-context", "before-context", "context", "max-count", "include", "exclude", "exclude-dir", "exclude-from", "include-dir", "label", "binary-files", "devices", "directories"], script: [], file: [] },
-  sed: { short: "efl", long: ["expression", "file", "line-length"], script: ["e", "expression"], file: ["f", "file"] },
-  awk: { short: "Fvf", long: ["field-separator", "assign", "file"], script: [], file: ["f", "file"] },
+  grep: { short: "efABCDdm", long: ["regexp", "file", "after-context", "before-context", "context", "max-count", "include", "exclude", "exclude-dir", "exclude-from", "include-dir", "label", "binary-files", "devices", "directories"] },
 };
 
 // The text of a word that holds no expansion, quotes removed; null for a word with an expansion.
@@ -203,18 +229,26 @@ function literal(word) {
 }
 const baseName = (text) => text.replace(/^.*\//, "");
 
-// The reader a command runs, past any wrapper and its options: {kind, args} or null.
+// The reader a command runs, past any wrapper and its options: {kind, args} with args as texts (null for a word with an
+// expansion), or null. Names compare in lower case (APFS runs Head as head); env -S splits its string into words.
 function readerOf(call) {
-  const words = call.args;
+  let words = call.args.map(literal);
   for (let i = 0; i < words.length;) {
-    const text = literal(words[i]);
-    if (text === null) return null;
-    const name = baseName(text);
+    if (words[i] === null) return null;
+    const name = baseName(words[i]).toLowerCase();
     if (!WRAPPERS.has(name)) return kindOf(name) === null ? null : { kind: kindOf(name), args: words.slice(i + 1) };
+    if (name === "env") {
+      const at = words.findIndex((text, k) => k > i && text !== null && /^-[^-]*S/.test(text));
+      if (at > 0) {
+        const rest = words[at].replace(/^-[^-]*S/, "");
+        const split = (rest !== "" ? rest : (words[at + 1] ?? "")).trim().split(/\s+/).filter(Boolean);
+        words = [...words.slice(0, at), ...split, ...words.slice(rest !== "" ? at + 1 : at + 2)];
+      }
+    }
     i += 1;
     while (i < words.length) {
-      const next = literal(words[i]);
-      if (next !== null && (WRAPPERS.has(baseName(next)) || kindOf(baseName(next)) !== null)) break;
+      const next = words[i];
+      if (next !== null && (WRAPPERS.has(baseName(next).toLowerCase()) || kindOf(baseName(next).toLowerCase()) !== null)) break;
       i += 1;
     }
   }
@@ -244,57 +278,38 @@ function sedQuits(script) {
   return /[qQ]/.test(commands);
 }
 
-// True when a reader can stop before its input ends.
+// True when a reader can stop before its input ends. grep reads its options (an option's value is not an option); sed
+// and awk are not modelled: every word after them is read (lead call 2026-11-25, review r5).
 function stopsEarly({ kind, args }) {
   if (kind === "head") return true;
-  const options = OPTIONS[kind];
-  const programs = [];
-  let operands = 0;
-  let optionsDone = false;
-  let expects = null;
-  for (const word of args) {
-    const text = literal(word);
-    if (expects !== null) {
-      if (expects === "file") return true;
-      if (expects === "script") { if (text === null) return true; programs.push(text); }
-      expects = null;
-      continue;
-    }
-    if (!optionsDone && text === "--") { optionsDone = true; continue; }
-    if (text === null) {
-      if ((optionsDone && kind !== "awk") || (kind === "awk" && (operands > 0 || programs.length > 0))) continue;
-      return true;
-    }
-    if (!optionsDone && text.startsWith("--")) {
-      const [long, value] = text.slice(2).split(/=(.*)/s);
-      if (kind === "grep" && LONG_EARLY.some((full) => full.startsWith(long))) return true;
-      const takes = options.long.find((full) => full.startsWith(long));
-      if (takes === undefined) continue;
-      if (options.file.includes(takes)) return true;
-      const role = options.script.includes(takes) ? "script" : "value";
-      if (value === undefined) expects = role; else if (role === "script") programs.push(value);
-      continue;
-    }
-    if (!optionsDone && /^-./.test(text)) {
-      for (let k = 1; k < text.length; k += 1) {
-        const c = text[k];
-        if (kind === "grep" && "qlLm".includes(c)) return true;
-        if (!options.short.includes(c)) continue;
-        if (options.file.includes(c)) return true;
-        const role = options.script.includes(c) ? "script" : "value";
-        const rest = text.slice(k + 1);
-        if (rest === "") expects = role; else if (role === "script") programs.push(rest);
-        break;
-      }
-      continue;
-    }
-    operands += 1;
-    if (operands === 1 && kind === "awk" && programs.length === 0) programs.push(text);
-    if (operands === 1 && kind === "sed" && programs.length === 0) programs.push(text);
+  if (kind === "sed") {
+    return args.some((text) => text === null || /^-[^-]*f/.test(text) || (/^--./.test(text) ? "file".startsWith(text.slice(2).split("=")[0]) : sedQuits(text)));
   }
-  if (expects === "file") return true;
-  if (kind === "sed") return programs.some(sedQuits);
-  if (kind === "awk") return programs.some((program) => /exit|nextfile/.test(program));
+  if (kind === "awk") {
+    return args.some((text) => text === null || /exit|nextfile/.test(text) || /^-[^-]*[fEi]/.test(text)
+      || (/^--./.test(text) && ["file", "exec", "include", "load"].some((full) => full.startsWith(text.slice(2).split("=")[0]))));
+  }
+  const options = OPTIONS.grep;
+  let optionsDone = false;
+  let expects = false;
+  for (const text of args) {
+    if (expects) { expects = false; continue; }
+    if (!optionsDone && text === "--") { optionsDone = true; continue; }
+    if (text === null) { if (optionsDone) continue; return true; }
+    if (optionsDone) continue;
+    if (text.startsWith("--")) {
+      const [long, value] = text.slice(2).split(/=(.*)/s);
+      if (LONG_EARLY.some((full) => full.startsWith(long))) return true;
+      if (value === undefined && options.long.some((full) => full.startsWith(long))) expects = true;
+      continue;
+    }
+    if (/^-./.test(text)) {
+      for (let k = 1; k < text.length; k += 1) {
+        if ("qlLm".includes(text[k])) return true;
+        if (options.short.includes(text[k])) { if (k === text.length - 1) expects = true; break; }
+      }
+    }
+  }
   return false;
 }
 
@@ -360,6 +375,34 @@ function trackedFiles(mode) {
   return tracked.filter((entry) => staged.has(entry.file));
 }
 
+// Which tracked files are shell (lead call 2026-11-25, review r5): a .sh, .bash or .zsh file; a file whose #! line names
+// sh, bash, zsh, ksh or dash anywhere (env -S bash too); an executable file with no #! line, which bash runs as a script.
+// A #! that names another interpreter (python, node, ruby, perl, osascript, swift) wins over the extension. A file with a
+// NUL byte in its first bytes is not text.
+const NON_SHELL = /\b(?:python[0-9.]*|node|ruby|perl|osascript|swift)\b/;
+const SHELL_WORD = /\b(?:sh|bash|zsh|ksh|dash)\b/;
+const SHELL_EXTENSION = /\.(?:sh|bash|zsh)$/;
+function isShell(file, executable, start) {
+  if (start.includes("\0")) return false;
+  const first = start.replace(/^﻿/, "").split(/\r?\n/, 1)[0];
+  if (first.startsWith("#!")) return !NON_SHELL.test(first) && (SHELL_EXTENSION.test(file) || SHELL_WORD.test(first));
+  return SHELL_EXTENSION.test(file) || executable;
+}
+
+// The first bytes of a file, enough for its #! line.
+function head(mode, file) {
+  if (mode === "--staged") return read(mode, file).slice(0, 512);
+  const full = path.join(ROOT, file);
+  if (!fs.existsSync(full)) return "";
+  const fd = fs.openSync(full, "r");
+  try {
+    const buffer = Buffer.alloc(512);
+    return buffer.subarray(0, fs.readSync(fd, buffer, 0, 512, 0)).toString("utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function read(mode, file) {
   if (mode === "--staged") return git(["show", `:${file}`]);
   const full = path.join(ROOT, file);
@@ -378,16 +421,13 @@ function main(argv) {
   }
   let failed = 0;
   for (const { executable, file } of trackedFiles(mode)) {
-    const library = /\.(?:sh|bash)$/.test(file);
-    if (!executable && !library) continue;
+    if (!isShell(file, executable, head(mode, file))) continue;
     const source = read(mode, file);
     const found = executable ? violation(source) : null;
     if (found) {
       console.log(message(file, found.line));
       failed += 1;
     }
-    const firstLine = source.split("\n", 1)[0];
-    if (firstLine.startsWith("#!") ? !SHELL_SHEBANG.test(firstLine) : !library) continue;
     const hits = earlyExits(source);
     if (hits.length <= (EARLY_EXIT_PENDING.get(file) ?? 0)) continue;
     for (const hit of hits) {
