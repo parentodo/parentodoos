@@ -8,9 +8,10 @@ const guideTodo = (fields) => ({ guide_id: "g", schedule_rule: weekRule, shift_i
 
 const CREATED_AT = "2027-01-01T00:00:00.000000Z";
 const LATER = "2027-01-02T00:00:00.000000Z";
+const LATER_READ = new Date("2027-01-02T00:00:05.000Z");
 const FAILED_PRECONDITION = 9;
 
-function fakeSnapshot(created, { current = created, currentUpdateTime = CREATED_AT, updateError = null } = {}) {
+function fakeSnapshot(created, { current = created, currentUpdateTime = CREATED_AT, currentReadTime = LATER_READ, updateError = null } = {}) {
   const writes = [];
   const preconditions = [];
   const ref = {
@@ -22,7 +23,9 @@ function fakeSnapshot(created, { current = created, currentUpdateTime = CREATED_
       }
       writes.push(fields);
     },
-    get: async () => ({ exists: current != null, data: () => current, updateTime: currentUpdateTime, ref }),
+    get: async () => ({
+      exists: current != null, data: () => current, updateTime: currentUpdateTime, readTime: { toDate: () => currentReadTime }, ref,
+    }),
   };
   return { writes, preconditions, updateTime: CREATED_AT, data: () => created, ref };
 }
