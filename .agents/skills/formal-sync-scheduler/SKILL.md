@@ -1,6 +1,6 @@
 ---
 name: formal-sync-scheduler
-description: "Model-check Todo sync between devices and the server (M-SYNC) with TLA+: the drain and the direct send path, op docs, acks, receipts, the two listeners, lost replies, ack faults and a day change. Codetoday cfgs must show today's defects (D2 to D6, F2 to F6, Q-G); decided cfgs (every FIX switch) must pass every invariant exhaustively, and every invariant has a mutant that breaks it."
+description: "Model-check Todo sync between devices and the server (M-SYNC) with TLA+: the drain and the direct send path, op docs, acks, receipts, the two listeners, lost replies, ack faults and a day change. Codetoday cfgs must show today's defects (D2 to D6, F2, F3, F6, Q-G; F5 is fixed by Q09); decided cfgs (every FIX switch) must pass every invariant exhaustively, and every invariant has a mutant that breaks it."
 ---
 
 # Formal Sync Scheduler Verification
@@ -55,7 +55,7 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 
 | Scenario | Script | Faults (decided and codetoday) | Decided: distinct, s | Codetoday must fail (expected.txt) |
 |---|---|---|---|---|
-| ShiftOnly | d1: chain t1 +1 | offline 1, loss 1, ack 1, day 1 | 5,535, 2 | N3, N7, I12, I16, I17, N2, dead end |
+| ShiftOnly | d1: chain t1 +1 | offline 1, loss 1, ack 1, day 1 | 5,535, 2 | N3, N7, I16, I17, N2, dead end (I12 holds since Q09 landed) |
 | ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 14,571, 2 | I1, I6, N3, N7, N4, N2, dead end |
 | ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 559,216, 47 | N3, I12, N4, dead end |
 | MissedShift | t2 starts done; d1: chain t1 +1; d2: revert t2 | ack 1 | 528,519, 30 | N3, I12, I15, N4, dead end |
