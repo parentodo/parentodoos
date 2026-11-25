@@ -1,7 +1,8 @@
 // The environment of every child a script test starts. A test is sealed from the caller's skip and cache switches:
 // a gate run with PARENTODO_RENDER_NO_SKIP=1 once reached the local-build.sh children of local-build.test.js, and its
 // render-stamp cases saw "render suites run: --no-skip" (2026-11-24). A case that wants a switch sets it in extra.
-// Machine and slot context (simulator, ports, lease and config folders) passes through: only these switches go.
+// Machine and slot context (simulator, ports, lease and config folders, the checked root and ratchet base) passes
+// through: only these switches go.
 const SEALED = [
   // A nested node --test with it skips its files and exits 0.
   "NODE_TEST_CONTEXT",
@@ -11,7 +12,6 @@ const SEALED = [
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",
   "PARENTODO_BUILD_NO_SLOT",
-  "PARENTODO_CHECK_ROOT",
   "PARENTODO_CPU_ARCH",
   "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
   "PARENTODO_FELT_SCROLL",
@@ -20,7 +20,6 @@ const SEALED = [
   "PARENTODO_GATE_NO_CACHE",
   "PARENTODO_PUSH_BASE",
   "PARENTODO_PUSH_REF",
-  "PARENTODO_RATCHET_BASE",
   "PARENTODO_RENDER_NO_SKIP",
   "PARENTODO_REPLAY_CACHE_DIR",
   "PARENTODO_REPLAY_NO_CACHE",
