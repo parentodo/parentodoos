@@ -101,6 +101,34 @@ enum DateSelection {
     }
 }
 
+// MARK: - Past Window Rule (SR-074, Q-01)
+
+extension DateSelection {
+    /// A Custom Todo window may end today but not before it. Both values are civil "YYYY-MM-DD" strings.
+    static func endsBeforeToday(windowEnd: String, today: String) -> Bool {
+        windowEnd < today
+    }
+
+    /// SR-032: a month portion is offered only while its window still ends today or later.
+    /// Date stays offered while the month has a day left; the picker then starts at today.
+    static func isSelectable(
+        year: Int,
+        month: Int,
+        portion: MonthPortionSelection,
+        calendar: Calendar,
+        today: Date
+    ) -> Bool {
+        let window = resolveMonth(
+            year: year,
+            month: month,
+            portion: portion == .specificDate ? .whole : portion,
+            selectedDate: nil,
+            calendar: calendar
+        )
+        return !endsBeforeToday(windowEnd: window.windowEnd, today: today.isoDateString(in: calendar.timeZone))
+    }
+}
+
 // MARK: - Month Chip Generation
 
 extension DateSelection {
