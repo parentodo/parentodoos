@@ -2084,6 +2084,204 @@ test("F10 (GR-07, owner 2026-11-25): an upgradeGuide call for an unsubscribed su
   await assertF10Untouched(removed, guideId, before);
 });
 
+// Round 4 (review r2, 2026-11-25): every case of a Guide upgrade's Todo step, one row each. A row is the Todo's state
+// when the upgrade stages it, what changes before finalize (inside the call, or between an interrupted call and its
+// resume), the item's kind in the target version, and whether a newer version supersedes the staged one. The owner
+// rule of each row is in the report's case table (lane-guide-codetoday.md, Round 4).
+const GT_STAGED = new Date("2026-11-24T12:00:00Z");
+const GT_RESUMED = new Date("2026-11-24T13:00:00Z");
+const GT_KEEP_START = "2030-03-01";
+const GT_V3_START = "2030-06-01";
+const gtItem = (start) => f16Item("t", start, 7);
+const gtOther = f16Item("other", "2030-04-01", 7);
+const GT_FAR = () => Timestamp.fromDate(new Date("2027-01-01T00:00:00Z"));
+
+const GT_MUTATIONS = {
+  done: (ref) => ref.update({ status: "done", completed_at: timestamp(), completed_by: "parent" }),
+  skipped: (ref) => ref.update({ status: "skipped" }),
+  pinned: (ref) => ref.update({ shift_intent: { kind: "pinned" } }),
+  shifted: (ref) => ref.update({
+    shift_intent: { kind: "relativeOffset", offset: { day: 1 } }, window_start: "2029-03-02", window_end: "2029-03-08",
+  }),
+  parentArchived: (ref) => ref.update({
+    status: "archived", previous_status: "pending", archived_by: "parent", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+  }),
+  deleted: (ref) => ref.delete(),
+  restored: (ref) => ref.update({ status: "pending", previous_status: null, pending_purge_at: null }),
+  restoredThenParentArchived: async (ref) => {
+    await ref.update({ status: "pending", previous_status: null, pending_purge_at: null });
+    await ref.update({
+      status: "archived", previous_status: "pending", archived_by: "parent", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+    });
+  },
+};
+
+async function gtSeed(f, seed) {
+  if (seed === "none") return;
+  const subscription = await read(f.subscriptionRef);
+  const common = {
+    guide_id: f.guideId, source_guide_item_id: "t", subject_member_id: subscription.subject_member_id,
+    subject_kind: "member", anchor_ref: subscription.anchor_ref, schedule_rule: F4_V1_RULE, shift_intent: { kind: "none" },
+    title: "t", window_start: "2029-03-01", window_end: "2029-03-07", guide_version: 1, guide_hash: "v1",
+    created_at: timestamp(), updated_at: timestamp(),
+  };
+  if (seed === "pending") {
+    await f.todoRef("t").set({ ...common, subscription_id: f.subscriptionRef.id, status: "pending" });
+  } else if (seed === "upgradeArchived") {
+    // As a previous upgrade's removal left it (guide-upgrade-finalize.js).
+    await f.todoRef("t").set({
+      ...common, subscription_id: null, status: "archived", previous_status: "pending",
+      archived_by: "system", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+    });
+  } else throw new Error("unknown seed " + seed);
+}
+
+const gtStrip = (doc) => {
+  if (!doc) return doc;
+  const { pending_generation: _stage, updated_at: _at, ...rest } = doc;
+  return rest;
+};
+
+async function runGtRow(row) {
+  const v2 = row.v2 || [row.item === "remove" ? gtOther : gtItem(row.start || GT_KEEP_START)];
+  const f = await f16Fixture(`gt-${row.id}`, v2);
+  await gtSeed(f, row.seed);
+  const ref = f.todoRef("t");
+  let snapshot = await read(ref);
+  const mutate = async () => {
+    await GT_MUTATIONS[row.mutate](ref);
+    snapshot = await read(ref);
+  };
+  if (row.when === "before") await mutate();
+  if (row.v3) {
+    await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
+    if (row.when === "between") await mutate();
+    const v3 = { guide_id: f.guideId, active_version: 3, active_hash: "v3", hash: "v3", items: row.v3 };
+    await db.collection("guides").doc(f.guideId).set(v3);
+    const result = await applyCriticalGuideUpgrade(DATABASE_ID, f.guideId, v3, 3, GT_RESUMED, { familyId: f.familyRef.id });
+    assert.deepEqual(result.results.map((r) => r.state), ["completed"], JSON.stringify(result));
+  } else if (row.resumed || row.when === "between") {
+    await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, row.stagedOn || GT_STAGED));
+    if (row.when === "between") await mutate();
+    const result = await upgradeGuide(DATABASE_ID, f.payload, GT_RESUMED);
+    assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  } else {
+    let raced = false;
+    if (row.when === "inCall") {
+      setAnchorRecalculationHooks({ guideFinalizerPage: async () => { if (!raced) { raced = true; await mutate(); } } });
+    }
+    try {
+      const result = await upgradeGuide(DATABASE_ID, f.payload, GT_STAGED);
+      assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+    } finally {
+      setAnchorRecalculationHooks();
+    }
+  }
+  const doc = await read(ref);
+  const version = row.v3 ? 3 : 2;
+  switch (row.expect) {
+    case "upgraded":
+      assert.equal(doc?.status, "pending", JSON.stringify(doc));
+      assert.equal(doc.window_start, row.expectStart || GT_KEEP_START);
+      assert.equal(doc.guide_version, version);
+      assert.equal(doc.subscription_id, f.subscriptionRef.id);
+      assert.equal(doc.pending_generation ?? null, null);
+      break;
+    case "archived":
+      assert.equal(doc?.status, "archived", JSON.stringify(doc));
+      assert.equal(doc.archived_by, "system");
+      assert.equal(doc.previous_status, "pending");
+      assert.equal(doc.subscription_id, null);
+      assert.equal(doc.pending_generation ?? null, null);
+      break;
+    case "unchanged":
+      assert.deepEqual(gtStrip(doc), gtStrip(snapshot), "only the stage may go");
+      assert.equal(doc?.pending_generation ?? null, null);
+      break;
+    case "untouched":
+      assert.deepEqual(doc, snapshot);
+      break;
+    case "slotKept":
+      assert.equal(doc?.status, "archived", JSON.stringify(doc));
+      assert.equal(doc.archived_by, "system");
+      assert.equal(doc.guide_version, 1);
+      assert.equal(doc.pending_generation ?? null, null);
+      break;
+    case "absent":
+      assert.equal(doc, null, JSON.stringify(doc));
+      break;
+    case "invisible":
+      assert.ok(doc == null || doc.status == null, JSON.stringify(doc));
+      break;
+    default: throw new Error("unknown expectation " + row.expect);
+  }
+}
+
+const GT_ROWS = [
+  // keep: the item is in the target version; the Todo was pending and unpinned when staged.
+  { id: "K01", item: "keep", seed: "pending", expect: "upgraded" },
+  { id: "K02", item: "keep", seed: "pending", mutate: "shifted", when: "inCall", expect: "upgraded", expectStart: "2030-03-02" },
+  { id: "K03", item: "keep", seed: "pending", mutate: "shifted", when: "between", expect: "upgraded", expectStart: "2030-03-02" },
+  { id: "K04", item: "keep", seed: "pending", mutate: "done", when: "inCall", expect: "unchanged" },
+  { id: "K05", item: "keep", seed: "pending", mutate: "done", when: "between", expect: "unchanged" },
+  { id: "K06", item: "keep", seed: "pending", mutate: "skipped", when: "inCall", expect: "unchanged" },
+  { id: "K07", item: "keep", seed: "pending", mutate: "skipped", when: "between", expect: "unchanged" },
+  { id: "K08", item: "keep", seed: "pending", mutate: "pinned", when: "inCall", expect: "unchanged" },
+  { id: "K09", item: "keep", seed: "pending", mutate: "pinned", when: "between", expect: "unchanged" },
+  { id: "K10", item: "keep", seed: "pending", mutate: "parentArchived", when: "inCall", expect: "unchanged" },
+  { id: "K11", item: "keep", seed: "pending", mutate: "parentArchived", when: "between", expect: "unchanged" },
+  { id: "K12", item: "keep", seed: "pending", mutate: "deleted", when: "inCall", expect: "absent" },
+  { id: "K13", item: "keep", seed: "pending", mutate: "deleted", when: "between", expect: "upgraded" },
+  { id: "K14", item: "keep", seed: "pending", resumed: true, expect: "upgraded" },
+  // keep, not a target: terminal, pinned or archived before the upgrade.
+  { id: "K15", item: "keep", seed: "pending", mutate: "done", when: "before", expect: "untouched" },
+  { id: "K16", item: "keep", seed: "pending", mutate: "pinned", when: "before", expect: "untouched" },
+  { id: "K17", item: "keep", seed: "pending", mutate: "parentArchived", when: "before", expect: "untouched" },
+  // remove: the item is gone from the target version.
+  { id: "R01", item: "remove", seed: "pending", expect: "archived" },
+  { id: "R02", item: "remove", seed: "pending", mutate: "shifted", when: "inCall", expect: "archived" },
+  { id: "R03", item: "remove", seed: "pending", mutate: "shifted", when: "between", expect: "archived" },
+  { id: "R04", item: "remove", seed: "pending", mutate: "done", when: "inCall", expect: "unchanged" },
+  { id: "R05", item: "remove", seed: "pending", mutate: "done", when: "between", expect: "unchanged" },
+  { id: "R06", item: "remove", seed: "pending", mutate: "skipped", when: "inCall", expect: "unchanged" },
+  { id: "R07", item: "remove", seed: "pending", mutate: "skipped", when: "between", expect: "unchanged" },
+  { id: "R08", item: "remove", seed: "pending", mutate: "pinned", when: "inCall", expect: "unchanged" },
+  { id: "R09", item: "remove", seed: "pending", mutate: "pinned", when: "between", expect: "unchanged" },
+  { id: "R10", item: "remove", seed: "pending", mutate: "parentArchived", when: "inCall", expect: "unchanged" },
+  { id: "R11", item: "remove", seed: "pending", mutate: "parentArchived", when: "between", expect: "unchanged" },
+  { id: "R12", item: "remove", seed: "pending", mutate: "deleted", when: "inCall", expect: "absent" },
+  { id: "R13", item: "remove", seed: "pending", mutate: "deleted", when: "between", expect: "absent" },
+  { id: "R14", item: "remove", seed: "pending", resumed: true, expect: "archived" },
+  { id: "R15", item: "remove", seed: "pending", mutate: "done", when: "before", expect: "untouched" },
+  { id: "R16", item: "remove", seed: "pending", mutate: "parentArchived", when: "before", expect: "untouched" },
+  // add: the item is new in the target version and has no document.
+  { id: "A01", item: "add", seed: "none", expect: "upgraded" },
+  { id: "A02", item: "add", seed: "none", resumed: true, expect: "upgraded" },
+  { id: "A03", item: "add", seed: "none", start: "2026-11-10", expect: "absent" },
+  { id: "A04", item: "add", seed: "none", start: "2026-11-10", resumed: true, stagedOn: new Date("2026-11-01T12:00:00Z"), expect: "absent" },
+  // re-add: the item returns over the document a previous upgrade's removal archived.
+  { id: "S01", item: "add", seed: "upgradeArchived", expect: "upgraded" },
+  { id: "S02", item: "add", seed: "upgradeArchived", resumed: true, expect: "upgraded" },
+  { id: "S03", item: "add", seed: "upgradeArchived", mutate: "restored", when: "inCall", expect: "upgraded" },
+  { id: "S04", item: "add", seed: "upgradeArchived", mutate: "restored", when: "between", expect: "upgraded" },
+  { id: "S05", item: "add", seed: "upgradeArchived", mutate: "restoredThenParentArchived", when: "inCall", expect: "unchanged" },
+  { id: "S06", item: "add", seed: "upgradeArchived", mutate: "restoredThenParentArchived", when: "between", expect: "unchanged" },
+  { id: "S07", item: "add", seed: "upgradeArchived", start: "2026-11-10", expect: "untouched" },
+  { id: "S08", item: "add", seed: "upgradeArchived", start: "2026-11-10", resumed: true, stagedOn: new Date("2026-11-01T12:00:00Z"), expect: "slotKept" },
+  { id: "S09", item: "remove", seed: "upgradeArchived", expect: "untouched" },
+  // superseded: a v2 call is interrupted after staging, then v3 is published and runs as a new operation.
+  { id: "V01", item: "keep", seed: "pending", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V02", item: "add", seed: "none", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V03", item: "add", seed: "upgradeArchived", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V04", item: "remove", seed: "pending", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V05", item: "add", seed: "none", v3: [gtOther], expect: "invisible" },
+  { id: "V06", item: "keep", seed: "pending", mutate: "done", when: "between", v3: [gtItem(GT_V3_START)], expect: "unchanged" },
+];
+
+for (const row of GT_ROWS) {
+  test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""} -> ${row.expect}`, () => runGtRow(row));
+}
+
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {
   const f16 = await f16Fixture("guide-104-same-version", [f16Item("same-version-item", "2027-03-01", 7)]);
   const before = await read(f16.subscriptionRef);

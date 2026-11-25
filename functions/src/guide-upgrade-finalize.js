@@ -1,19 +1,25 @@
-// One Todo entry of a Guide upgrade's finalize page. A Todo that was live (pending) when this call planned it is
-// planned again as it is inside the finalize transaction (LC-G2), so a write since the plan is not overwritten by the
-// staged payload: a Todo completed or pinned during the call keeps its fields (§2.2, F4), and a shift between an
-// interrupted call and its resume gets the new window under its current offset (SR-026, F4b). Adds, hidden or over a
-// system-archived document, keep their staged payload.
-function finalizeGuideUpgradeTodo(transaction, ref, { update, current, live, operationId, now, planNow }) {
-  if (!update) {
-    if (current?.pending_generation?.operation_id === operationId) {
-      if (current.status == null) transaction.delete(ref);
-      else transaction.update(ref, { pending_generation: null, updated_at: now });
-    }
-    return;
-  }
-  const planned = live && current?.status != null ? planNow(current) : update;
+// A document an upgrade may write an add over: none, a hidden staged add (no status), or a Todo an earlier upgrade's
+// removal archived (archived by the system, not by the member cascade). A parent's archive is never a slot.
+function isAddSlot(todo) {
+  return todo == null || todo.status == null
+    || (todo.status === "archived" && todo.archived_by === "system" && todo.member_archive_provenance == null);
+}
+
+// One Todo entry of a Guide upgrade's finalize page (Round 4 case table, lane-guide-codetoday.md). The outcome depends
+// only on the Todo as it is inside the finalize transaction and on the target version, never on a stage:
+// - pending: planned again now (SR-026: the target rule and anchor under its current offset; archived when the item
+//   is gone). A pinned Todo gets no plan (§2.2).
+// - an add slot with an add planned by this call: the add is written (GR-06c already dropped an ended one).
+// - anything else (done, skipped, archived by a parent or the cascade, deleted): only its stage goes. A hidden
+//   document that is not added is deleted.
+function finalizeGuideUpgradeTodo(transaction, ref, { update, current, operationId, now, planNow }) {
+  let planned = null;
+  if (current?.status === "pending") planned = planNow(current);
+  else if (update?.before === null && isAddSlot(current)) planned = update;
   if (!planned) {
-    transaction.update(ref, { pending_generation: null, updated_at: now });
+    if (current == null) return;
+    if (current.status == null) transaction.delete(ref);
+    else if (current.pending_generation != null) transaction.update(ref, { pending_generation: null, updated_at: now });
     return;
   }
   const payload = planned.fields.pending_generation?.payload;
@@ -28,7 +34,7 @@ function finalizeGuideUpgradeTodo(transaction, ref, { update, current, live, ope
   if (planned.fields.pending_generation?.removed) {
     transaction.update(ref, {
       status: "archived",
-      previous_status: current?.status || "pending",
+      previous_status: current.status,
       subscription_id: null,
       archived_at: now,
       archived_by: "system",
@@ -39,4 +45,4 @@ function finalizeGuideUpgradeTodo(transaction, ref, { update, current, live, ope
   }
 }
 
-module.exports = { finalizeGuideUpgradeTodo };
+module.exports = { finalizeGuideUpgradeTodo, isAddSlot };
