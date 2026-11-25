@@ -100,10 +100,12 @@ test("normalizing on create writes once, and a second pass is a no-op", async ()
   const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" });
   const now = new Date("2027-01-01T00:00:00.000Z");
   const first = fakeSnapshot(created);
-  await normalizeCreatedGuideTodo(first, now);
-  assert.deepEqual(first.writes, [{ window_end: "2027-03-07", updated_at: now, updated_by: "system" }]);
+  await normalizeCreatedGuideTodo(first);
+  const [{ updated_at: writtenAt, ...written }] = first.writes;
+  assert.ok(writtenAt instanceof Date);
+  assert.deepEqual(written, { window_end: "2027-03-07", updated_by: "system" });
   const second = fakeSnapshot({ ...created, ...first.writes[0] });
-  assert.equal((await normalizeCreatedGuideTodo(second, now)).kind, "inclusive");
+  assert.equal((await normalizeCreatedGuideTodo(second)).kind, "inclusive");
   assert.deepEqual(second.writes, []);
 });
 
@@ -138,9 +140,10 @@ test("other write failures still reach the trigger", async () => {
 test("F15: a Todo whose status changed after create still has its legacy end trimmed", async () => {
   const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08", status: "pending" });
   const completed = { ...created, status: "done", completed_at: LATER };
-  const now = new Date("2027-01-03T00:00:00.000Z");
   const snapshot = fakeSnapshot(created, { current: completed, currentUpdateTime: LATER });
-  assert.deepEqual(await normalizeCreatedGuideTodo(snapshot, now), { kind: "exclusive", fields: { window_end: "2027-03-07" } });
-  assert.deepEqual(snapshot.writes, [{ window_end: "2027-03-07", updated_at: now, updated_by: "system" }]);
+  assert.deepEqual(await normalizeCreatedGuideTodo(snapshot), { kind: "exclusive", fields: { window_end: "2027-03-07" } });
+  const [{ updated_at: writtenAt, ...written }] = snapshot.writes;
+  assert.ok(writtenAt instanceof Date);
+  assert.deepEqual(written, { window_end: "2027-03-07", updated_by: "system" });
   assert.deepEqual(snapshot.preconditions, [{ lastUpdateTime: CREATED_AT }, { lastUpdateTime: LATER }]);
 });
