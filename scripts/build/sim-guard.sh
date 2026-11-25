@@ -99,11 +99,11 @@ resolve_udid() {
     [0-9A-Fa-f]*-[0-9A-Fa-f]*-*) printf '%s\n' "$target"; return 0 ;;
   esac
   simctl list devices 2>/dev/null | awk -v name="$target" '
-    index($0, name " (") && /\(Booted\)/ {
+    !found && index($0, name " (") && /\(Booted\)/ {
       rest = substr($0, index($0, name " (") + length(name) + 2)
       sub(/\).*$/, "", rest)
       print rest
-      exit
+      found = 1
     }' || true
 }
 

@@ -64,7 +64,7 @@ dd_holder() {
         if ($i == "-derivedDataPath") {
           v = $(i + 1)
           gsub(/"/, "", v)
-          if (v == a || v == b) { print $1; exit }
+          if (!found && (v == a || v == b)) { print $1; found = 1 }
         }
       }
     }'

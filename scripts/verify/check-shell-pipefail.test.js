@@ -196,8 +196,83 @@ test("the escape comment lets one line through only with a reason", () => {
 
 test("quoting is ignored, so a false positive is refused and gets rewritten", () => {
   assert.deepEqual(earlyExits('#!/bin/bash\necho "a | grep -q b"\n'), [{ line: 2, reader: "grep" }]);
-  assert.deepEqual(earlyExits("#!/bin/bash\nls -l | grep x >/dev/null\n"), [{ line: 2, reader: "grep" }]);
+  // An option of grep follows the word grep, so ls -l before it is not one.
+  assert.deepEqual(earlyExits("#!/bin/bash\nls -l | grep x >/dev/null\n"), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\nls | grep x >/dev/null && [ \"$n\" -eq 1 ]\n"), [{ line: 2, reader: "grep" }]);
   assert.deepEqual(earlyExits("#!/bin/bash\ngrep -Eq '^(a|b)' <<<\"$x\"\n"), [{ line: 2, reader: "grep" }]);
+});
+
+test("the premise holds for awk exit and nextfile, sed $((n))q and grep long-option prefixes, and not for tail", () => {
+  const status = (pipeline) => spawnSync("bash", ["-c", "set -o pipefail; n=1; " + pipeline + " >/dev/null; echo $?"], { encoding: "utf8" }).stdout.trim();
+  for (const pipeline of ["yes | awk '{exit}'", "yes | awk '/y/{nextfile}'", 'yes | sed "$((n))q"', "yes | grep --q y", "yes | grep --ma=1 y", "yes | grep -m$n y"]) {
+    assert.equal(status(pipeline), "141", pipeline);
+  }
+  assert.equal(status("seq 1 3000000 | tail -n 1"), "0", "tail reads to the end of its input");
+});
+
+// Review round 3 of fix/gate-running-helper: each passed the e8723da4 rule and exits 141 under pipefail.
+const R3_BYPASSES = {
+  "while ps ax | awk '/run-merge-gate/{f=1;exit} END{exit !f}'; do sleep 120; done": "awk exit",
+  "if ps ax | awk 'NR==1{print;exit}' >/dev/null; then :; fi": "awk exit",
+  "if ps ax | awk '/x/{f=1; nextfile} END{exit !f}'; then :; fi": "awk exit",
+  "if ps ax | awk '/y/{print; nextfile}' >/dev/null; then :; fi": "awk exit",
+  "main_repo=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')": "awk exit",
+  'if git log | sed "$((n))q" >/dev/null; then :; fi': "sed q",
+  "while ps ax | grep --q run-merge-gate; do sleep 1; done": "grep",
+  "while ps ax | grep --qui run-merge-gate; do sleep 1; done": "grep",
+  "while ps ax | grep --s run-merge-gate; do sleep 1; done": "grep",
+  "if ps ax | grep --ma=1 x >/dev/null; then :; fi": "grep",
+  "if ps ax | grep --max=1 x >/dev/null; then :; fi": "grep",
+  "if ps ax | grep --files-with x; then :; fi": "grep",
+  "if ps ax | grep -m$n x >/dev/null; then :; fi": "grep",
+  "if ps ax | grep -m${n} x >/dev/null; then :; fi": "grep",
+  "if ps ax | grep -qe^x; then :; fi": "grep",
+  "if ps ax | ggrep -q x; then :; fi": "grep",
+  "if git log | ghead -1 >/dev/null; then :; fi": "head",
+  "if git log | gsed 1q >/dev/null; then :; fi": "sed q",
+  "if ps ax | gawk '/x/{exit}'; then :; fi": "awk exit",
+  "if ps ax | mawk '/x/{exit}'; then :; fi": "awk exit",
+  "if ps ax | nawk '/x/{exit}'; then :; fi": "awk exit",
+};
+
+test("every bypass of review round 3 is refused", () => {
+  for (const [line, reader] of Object.entries(R3_BYPASSES)) {
+    assert.deepEqual(earlyExits(`#!/bin/bash\nset -euo pipefail\n${line}\n`), [{ line: 3, reader }], line);
+  }
+});
+
+// A pipeline that goes on across a blank line, a comment, a group, an open quote or a here-document body is one unit.
+const LAYOUTS = [
+  ["while ps ax |\n\n  grep -q run-merge-gate; do sleep 120; done", 4, "grep"],
+  ["while ps ax |\n  # filter\n  grep -q run-merge-gate; do sleep 120; done", 4, "grep"],
+  ["while ps ax | # list\n  grep -q run-merge-gate; do sleep 120; done", 3, "grep"],
+  ["if ps ax | {\n  grep -q run-merge-gate\n}; then :; fi", 3, "grep"],
+  ["if ps ax | (\n  grep -q run-merge-gate\n); then :; fi", 3, "grep"],
+  ["if ps ax |\n{\n  grep -q x\n}; then :; fi", 4, "grep"],
+  ["if ps ax | while read -r l; do\n  echo \"$l\"\ndone | head -1 >/dev/null; then :; fi", 4, "head"],
+  ["if ps ax | awk '\n  /x/ { exit }\n'; then :; fi", 2, "awk exit"],
+  ["if ps ax | grep -e 'a\nb' -q; then :; fi", 2, "grep"],
+  ["if cat <<EOF |\nbody\nEOF\ngrep -q x; then :; fi", 5, "grep"],
+];
+
+test("a pipeline is one unit across blank and comment lines, groups, open quotes and here-document bodies", () => {
+  for (const [code, line, reader] of LAYOUTS) {
+    assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [{ line, reader }], code);
+  }
+});
+
+test("a here-document body and a group that closes on its line are not part of the next pipeline", () => {
+  assert.deepEqual(earlyExits("#!/bin/bash\ncat <<'EOF'\nps ax | grep -q x\nEOF\necho done\n"), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\nps ax | { cat; }\ngrep -q x file\n"), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\necho \"wait for it\" | cat\ngrep -q x file\n"), []);
+  assert.deepEqual(earlyExits("#!/bin/bash\nseq 1 9 | tail -n 1\ncmd | awk '{ n++ } END { print n + 0 }'\n"), []);
+});
+
+test("the escape counts only as a trailing comment on the reader's own line, outside quotes", () => {
+  assert.deepEqual(earlyExits('#!/bin/bash\nwhile ps ax | grep -q "run-merge-gate # early-exit-ok: x"; do sleep 1; done\n'), [{ line: 2, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nps ax |  # early-exit-ok: a reason\n  grep -q x\n"), [{ line: 3, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nps ax | grep -q x  # early-exit-ok: it's fine\n"), [{ line: 2, reader: "grep" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nps ax |\n  grep -q x  # early-exit-ok: a reason\n"), []);
 });
 
 test("each file on the pending list has exactly its listed hits, so the count shrinks when the owner fixes one", () => {

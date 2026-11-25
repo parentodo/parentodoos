@@ -48,8 +48,7 @@ else
   fi
 fi
 
-offenders=$(grep -rln 'simctl io .*recordVideo' "$REPO_DIR/scripts" 2>/dev/null \
-  | grep -v 'record-proof.sh' | grep -v 'record-proof-frame.swift' | grep -v 'check-recorder-hygiene.sh' || true)  # early-exit-ok: grep -l stops reading each file, not the pipe
+offenders=$(grep -rln 'simctl io .*recordVideo' "$REPO_DIR/scripts" 2>/dev/null | grep -v 'record-proof.sh' | grep -v 'record-proof-frame.swift' | grep -v 'check-recorder-hygiene.sh' || true)  # early-exit-ok: grep -l reads files and stops per file, not on the pipe
 if [ -n "$offenders" ]; then
   printf '%s\n' "$offenders" | while IFS= read -r file; do
     [ -n "$file" ] || continue

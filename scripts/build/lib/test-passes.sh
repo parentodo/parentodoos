@@ -128,9 +128,7 @@ if phases_need_emulators; then
   while IFS= read -r file; do
     VIOLATIONS+=("B: $file — references emulator helpers from outside Integration/")
   done < <(
-    grep -rlE --include='*.swift' '(EmulatorSetup|\.useEmulator\()' \
-      "$IOS_DIR/ParentodoTests" 2>/dev/null \
-      | grep -v "^${INTEGRATION_DIR}/" || true  # early-exit-ok: grep -l stops reading each file, not the pipe
+    grep -rlE --include='*.swift' '(EmulatorSetup|\.useEmulator\()' "$IOS_DIR/ParentodoTests" 2>/dev/null | grep -v "^${INTEGRATION_DIR}/" || true  # early-exit-ok: grep -l reads files and stops per file, not on the pipe
   )
   if [ "${#VIOLATIONS[@]}" -gt 0 ]; then
     log "ERROR: Integration test convention violations — would leak into unit pass and trigger MainActor/Firestore deadlock:"

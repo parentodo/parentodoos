@@ -99,7 +99,7 @@ for ((i = 0; i < n; i++)); do
     continue
   fi
   cfgfile="${copy}/${CFG[i]}"
-  section=$(awk -v name="${INV[i]}" '/^(INVARIANTS|PROPERTIES)/{s=$1} $1==name && s{print s; exit}' "$cfgfile")
+  section=$(awk -v name="${INV[i]}" '/^(INVARIANTS|PROPERTIES)/{s=$1} $1==name && s{print s; exit}' "$cfgfile")  # early-exit-ok: awk reads a file, and the | is in its regex
   if [[ -z "$section" ]]; then
     echo "| $num | ${INV[i]} | ${CFG[i]} | ${WHY[i]} | - | not in that cfg |" >> "$SUMMARY"
     echo "mutant $num/$n: ${INV[i]} -> not listed in ${CFG[i]}"

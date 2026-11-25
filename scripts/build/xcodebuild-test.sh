@@ -154,11 +154,13 @@ fi
 
 # True when a live xcodebuild runs on $1. $2=1 ignores test-without-building runs, which only read the products.
 dd_is_busy() {
-  ps -axww -o command= | awk -v dd="$1" -v skip="$2" '
+  local busy
+  busy="$(ps -axww -o command= | awk -v dd="$1" -v skip="$2" '
     $1 !~ /(^|\/)xcodebuild$/ { next }
     skip == "1" && / test-without-building( |$)/ { next }
     { for (i = 2; i < NF; i++) if ($i == "-derivedDataPath" && $(i + 1) == dd) found = 1 }
-    END { exit found ? 0 : 1 }'
+    END { print found + 0 }')"
+  [ "$busy" = 1 ]
 }
 
 cleanup_files=()
