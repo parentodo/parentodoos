@@ -247,7 +247,8 @@
 - **예외**: §2.2의 "pinned와 종료 상태는 불변"을 따른다.
 - **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 3, `functions/src/lifecycle-dates.js:175`(`subscriptionsWithGuideAnchor`).
 - **TLA 모델**: no.
-- **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a Guide upgrade regenerates school-entry windows from the subscription anchor", "a Guide upgrade leaves out subscriptions whose anchor is unknown".
+- **코드 반영 (2026-11-25, 레인 fix/guide-codetoday, formal 발견 F4·F4b)**: 업그레이드의 마지막 단계(finalize)는 각 Todo를 그 트랜잭션 안에서 다시 읽고, 계획 때가 아니라 그때의 Todo로 판단한다(`functions/src/guide-upgrade-finalize.js` `finalizeGuideUpgradeTodo`가 계획 함수 `planCriticalGuideUpgrade`를 지금의 Todo로 다시 부른다). 호출 도중 완료·보관·고정된 Todo는 window·규칙·버전을 그대로 두고 단계 표시(`pending_generation`)만 지운다(§2.2). 없어진 항목의 Todo는 그때도 pending이고 고정되지 않았을 때만 보관한다. 끊긴 업그레이드를 다시 실행하기 전에 사용자가 상대 이동을 했으면, 새 규칙의 window를 지금의 상대 이동 offset으로 다시 만든다. 업그레이드가 다시 추가하는 항목(보관된 문서 포함)은 바뀌지 않는다.
+- **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a Guide upgrade regenerates school-entry windows from the subscription anchor", "a Guide upgrade leaves out subscriptions whose anchor is unknown". `functions/test/dmv2-emulator.integration.test.js` › "F4 (SR-026, §2.2)"(호출 도중 완료·고정·없어진 항목 완료), "F4b (SR-026)"(재실행 전 상대 이동).
 - **Swift 테스트**: no.
 - **trace replay**: out of scope.
 

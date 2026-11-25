@@ -5,6 +5,7 @@ const {
 } = require("./lifecycle-operations");
 const { planCriticalGuideUpgrade, subscriptionsWithGuideAnchor } = require("./lifecycle");
 const anchorHooks = require("./anchor-hooks");
+const { finalizeGuideUpgradeTodo } = require("./guide-upgrade-finalize");
 const { earliestCivilToday } = require("./lifecycle-shift");
 const {
   deterministicTodoId,
@@ -320,9 +321,9 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             totalEntries: entries.length,
           });
         }
-        const unplannedTodoSnapshots = new Map();
-        for (const entry of page.filter((candidate) => candidate.kind === "todo" && !targetUpdatesById.has(candidate.id))) {
-          unplannedTodoSnapshots.set(entry.id, await transaction.get(familyRoot.collection("todos").doc(entry.id)));
+        const todoSnapshots = new Map();
+        for (const entry of page.filter((candidate) => candidate.kind === "todo")) {
+          todoSnapshots.set(entry.id, await transaction.get(familyRoot.collection("todos").doc(entry.id)));
         }
         const subscriptionSnapshots = new Map();
         for (const entry of page.filter((candidate) => candidate.kind === "subscription")) {
@@ -352,38 +353,20 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             });
             continue;
           }
-          const update = targetUpdatesById.get(entry.id);
-          if (!update) {
-            const unplanned = unplannedTodoSnapshots.get(entry.id)?.data();
-            if (unplanned?.pending_generation?.operation_id === operation.operationId) {
-              const ref = familyRoot.collection("todos").doc(entry.id);
-              const hiddenStagedAdd = unplanned.status == null;
-              if (hiddenStagedAdd) transaction.delete(ref);
-              else transaction.update(ref, { pending_generation: null, updated_at: now });
-            }
-            continue;
-          }
-          const payload = update.fields.pending_generation?.payload;
-          if (payload) {
-            transaction.set(familyRoot.collection("todos").doc(update.id), {
-              ...payload,
-              generation_operation_id: operation.operationId,
-              pending_generation: null,
-              updated_at: now,
-            }, { merge: true });
-          }
-          if (update.fields.pending_generation?.removed) {
-            transaction.update(familyRoot.collection("todos").doc(update.id), {
-              status: "archived",
-              previous_status: update.before?.status || "pending",
-              subscription_id: null,
-              archived_at: now,
-              archived_by: "system",
-              pending_generation: null,
-              updated_at: now,
-              updated_by: "system",
-            });
-          }
+          finalizeGuideUpgradeTodo(transaction, familyRoot.collection("todos").doc(entry.id), {
+            update: targetUpdatesById.get(entry.id),
+            current: todoSnapshots.get(entry.id)?.data(),
+            operationId: operation.operationId,
+            now,
+            planNow: (todo) => planCriticalGuideUpgrade({
+              subscriptions,
+              todos: [{ ...todo, id: entry.id }],
+              members,
+              guide: { id: guideId, ...guideData, hash: publicationHash },
+              toVersion,
+              now,
+            }).todoUpdates[0] ?? null,
+          });
         }
         const nextCursor = cursor + page.length;
         return nextCursor < entries.length ? { done: false, nextCursor } : undefined;

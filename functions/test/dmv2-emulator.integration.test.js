@@ -1889,6 +1889,89 @@ test("Q-03 transition: an upgradeGuide call with no today, from an older app, ju
   assert.equal(endsToday.window_end, serverDay);
 });
 
+const F4_V1_RULE = { calendar: "gregorian", distance: { day: 1 }, windowDuration: { day: 7 } };
+
+async function f4Fixture(label, items, v1Todos) {
+  const f16 = await f16Fixture(label, items);
+  const subscription = await read(f16.subscriptionRef);
+  for (const [itemId, window] of Object.entries(v1Todos)) {
+    await f16.todoRef(itemId).set({
+      guide_id: f16.guideId, subscription_id: f16.subscriptionRef.id, source_guide_item_id: itemId,
+      subject_member_id: subscription.subject_member_id, subject_kind: "member", anchor_ref: subscription.anchor_ref,
+      schedule_rule: F4_V1_RULE, shift_intent: { kind: "none" }, status: "pending", title: itemId,
+      window_start: window[0], window_end: window[1], guide_version: 1, guide_hash: "v1",
+      created_at: timestamp(), updated_at: timestamp(),
+    });
+  }
+  return f16;
+}
+
+test("F4 (SR-026, §2.2): a Todo completed or pinned while an upgrade call runs keeps its window and rule, and a removed item completed meanwhile is not archived", async () => {
+  const now = new Date("2026-11-24T12:00:00Z");
+  const f4 = await f4Fixture("guide-f4-racing", [
+    f16Item("f4-kept", "2030-03-01", 7),
+    f16Item("f4-done", "2030-04-01", 7),
+    f16Item("f4-pinned", "2030-05-01", 7),
+  ], {
+    "f4-kept": ["2029-03-01", "2029-03-07"],
+    "f4-done": ["2029-04-01", "2029-04-07"],
+    "f4-pinned": ["2029-05-01", "2029-05-07"],
+    "f4-removed": ["2029-06-01", "2029-06-07"],
+  });
+  let raced = false;
+  setAnchorRecalculationHooks({
+    guideFinalizerPage: async () => {
+      if (raced) return;
+      raced = true;
+      await f4.todoRef("f4-done").update({ status: "done", completed_at: timestamp() });
+      await f4.todoRef("f4-pinned").update({ shift_intent: { kind: "pinned" } });
+      await f4.todoRef("f4-removed").update({ status: "done", completed_at: timestamp() });
+    },
+  });
+  let result;
+  try {
+    result = await upgradeGuide(DATABASE_ID, f4.payload, now);
+  } finally {
+    setAnchorRecalculationHooks();
+  }
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  const kept = await read(f4.todoRef("f4-kept"));
+  assert.deepEqual([kept.window_start, kept.window_end, kept.guide_version], ["2030-03-01", "2030-03-07", 2], "the upgrade ran");
+  for (const [itemId, status, window] of [
+    ["f4-done", "done", ["2029-04-01", "2029-04-07"]],
+    ["f4-pinned", "pending", ["2029-05-01", "2029-05-07"]],
+    ["f4-removed", "done", ["2029-06-01", "2029-06-07"]],
+  ]) {
+    const todo = await read(f4.todoRef(itemId));
+    assert.equal(todo.status, status, itemId);
+    assert.deepEqual([todo.window_start, todo.window_end], window, `${itemId} keeps its window`);
+    assert.deepEqual(todo.schedule_rule, F4_V1_RULE, `${itemId} keeps its rule`);
+    assert.equal(todo.guide_version, 1, itemId);
+    assert.equal(todo.pending_generation, null, `${itemId} has no stage left`);
+  }
+  assert.equal((await read(f4.todoRef("f4-removed"))).subscription_id, f4.subscriptionRef.id);
+  assert.equal((await read(f4.subscriptionRef)).guide_version, 2);
+});
+
+test("F4b (SR-026): a resume after a relative shift writes the v2 window under the Todo's current offset", async () => {
+  const stagedOn = new Date("2026-11-24T12:00:00Z");
+  const resumedOn = new Date("2026-11-24T13:00:00Z");
+  const f4b = await f4Fixture("guide-f4b-resume", [f16Item("f4b-shifted", "2030-05-01", 7)], {
+    "f4b-shifted": ["2029-05-01", "2029-05-07"],
+  });
+  await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f4b.payload, stagedOn));
+  await f4b.todoRef("f4b-shifted").update({
+    shift_intent: { kind: "relativeOffset", offset: { day: 1 } }, window_start: "2029-05-02", window_end: "2029-05-08",
+  });
+  const result = await upgradeGuide(DATABASE_ID, f4b.payload, resumedOn);
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  const shifted = await read(f4b.todoRef("f4b-shifted"));
+  assert.deepEqual([shifted.window_start, shifted.window_end], ["2030-05-02", "2030-05-08"]);
+  assert.deepEqual(shifted.shift_intent, { kind: "relativeOffset", offset: { day: 1 } });
+  assert.equal(shifted.guide_version, 2);
+  assert.equal(shifted.pending_generation, null);
+});
+
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {
   const f16 = await f16Fixture("guide-104-same-version", [f16Item("same-version-item", "2027-03-01", 7)]);
   const before = await read(f16.subscriptionRef);
