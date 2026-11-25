@@ -139,7 +139,11 @@ async function main([name, dotFile, outDir]) {
         : (step.model === "PermReturn" || step.model === "PostPerm") ? (nodes.get(s).perm === "denied" ? "t" : "f") : "k";
       const link = (step.model === "PermReturn" || step.model === "PostPerm")
         && ["queued", "dropQueued", "postDropQueued"].includes(cur.pass[step.action.pass - 1].pc) ? 1 : 0;
-      list.push({ src: s, action: step.action, results, ambiguous: results.length > 1, sameKind: problem, denied, link });
+      // Two model actions can drive the same step to the same results (a Reset that keeps no queue, signed out
+      // or not); the driver replays it once.
+      const key = stable(step.action) + "|" + results.join(",");
+      if (list.some((x) => x.key === key)) continue;
+      list.push({ src: s, action: step.action, results, ambiguous: results.length > 1, sameKind: problem, denied, link, key });
       for (const r of results) if (!seen.has(r)) { seen.add(r); queue.push(r); }
     }
     list.sort((a, b) => (stable(a.action) + a.results.map(keyOf).join()).localeCompare(stable(b.action) + b.results.map(keyOf).join()));
