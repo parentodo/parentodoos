@@ -103,12 +103,10 @@ test("normalizing on create writes once, and a second pass is a no-op", async ()
   const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" });
   const now = new Date("2027-01-01T00:00:00.000Z");
   const first = fakeSnapshot(created);
-  await normalizeCreatedGuideTodo(first);
-  const [{ updated_at: writtenAt, ...written }] = first.writes;
-  assert.ok(writtenAt instanceof Date);
-  assert.deepEqual(written, { window_end: "2027-03-07", updated_by: "system" });
+  await normalizeCreatedGuideTodo(first, now);
+  assert.deepEqual(first.writes, [{ window_end: "2027-03-07", updated_at: now, updated_by: "system" }]);
   const second = fakeSnapshot({ ...created, ...first.writes[0] });
-  assert.equal((await normalizeCreatedGuideTodo(second)).kind, "inclusive");
+  assert.equal((await normalizeCreatedGuideTodo(second, now)).kind, "inclusive");
   assert.deepEqual(second.writes, []);
 });
 
@@ -143,10 +141,22 @@ test("other write failures still reach the trigger", async () => {
 test("F15: a Todo whose status changed after create still has its legacy end trimmed", async () => {
   const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08", status: "pending" });
   const completed = { ...created, status: "done", completed_at: LATER };
+  const now = new Date("2027-01-03T00:00:00.000Z");
   const snapshot = fakeSnapshot(created, { current: completed, currentUpdateTime: LATER });
-  assert.deepEqual(await normalizeCreatedGuideTodo(snapshot), { kind: "exclusive", fields: { window_end: "2027-03-07" } });
-  const [{ updated_at: writtenAt, ...written }] = snapshot.writes;
-  assert.ok(writtenAt instanceof Date);
-  assert.deepEqual(written, { window_end: "2027-03-07", updated_by: "system" });
+  assert.deepEqual(await normalizeCreatedGuideTodo(snapshot, now), { kind: "exclusive", fields: { window_end: "2027-03-07" } });
+  assert.deepEqual(snapshot.writes, [{ window_end: "2027-03-07", updated_at: LATER_READ, updated_by: "system" }]);
   assert.deepEqual(snapshot.preconditions, [{ lastUpdateTime: CREATED_AT }, { lastUpdateTime: LATER }]);
+});
+test("F15: a retried trim is dated at its re-read, so it is not dated before the write it retried over", async () => {
+  const created = guideTodo({ window_start: "2027-03-01", window_end: "2027-03-08" });
+  const completedAt = new Date("2027-01-02T00:00:00.000Z");
+  const triggerStart = new Date("2027-01-01T00:00:00.000Z");
+  const snapshot = fakeSnapshot(created, {
+    current: { ...created, status: "done", completed_at: completedAt, updated_at: completedAt },
+    currentUpdateTime: LATER,
+  });
+  await normalizeCreatedGuideTodo(snapshot, triggerStart);
+  const [{ updated_at: trimmedAt }] = snapshot.writes;
+  assert.ok(trimmedAt > completedAt, `trimmed at ${trimmedAt.toISOString()}, completed at ${completedAt.toISOString()}`);
+  assert.deepEqual(trimmedAt, LATER_READ);
 });
