@@ -17,7 +17,9 @@
     "devices": {
       "d1": "u1"
     },
-    "fix": [],
+    "fix": [
+      "Q09"
+    ],
     "initStart": {
       "t1": -1,
       "t2": 5
@@ -72,8 +74,8 @@
     }
   },
   "sha256": {
-    "states": "7015a967c14c09817e1c5d8b5ea8df2a69ea1ee55ac669e49b858e761a08311e",
-    "edges": "a6d8ca2e743d5e1b0653aaf6336e1cdb392ef1e631bd4fe64ffe865ec76c3608",
-    "witness": "799f410e3d108a9d4721d065634ce73457a0f9b3b254c512858b719970b5b6fb"
+    "states": "9e4b0bb8735f327b545e1bf1a62e4b218f1b4ad3394803c5ae091fb97a637db1",
+    "edges": "84f647a0db473a737f314df284e35c09088963b935f12fbc0a19ed82dd7b9d8f",
+    "witness": "e700e40d1535e0829bab13c6adf00c41cb1102ea94bd3077acf54d9cdd815429"
   }
 }
