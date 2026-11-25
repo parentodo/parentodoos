@@ -59,6 +59,8 @@
 - 느린 검사: `11-architecture.sh`는 ArchitectureRules 버전마다 첫 실행에서 검사기를 빌드한다(M4 약 5분, 이후 1초 미만). `50-functions-tests.sh`는 `functions/package-lock.json`마다 첫 실행에서 의존성을 설치한다(`npm ci --ignore-scripts`, 약 1분). 둘 다 시작할 때 터미널에 한 줄을 찍는다. 검사는 경고하지 않고 막으며, 메시지는 `<CHECK-ID>: <문제> at <file:line>. Fix: <고치는 법>.` 형식이다.
 - 메인 체크아웃과 dev/build·main·prod/build 브랜치의 직접 커밋은 docs·테스트만 통과한다(`review-receipt.sh direct-exempt --staged`와 같은 판정). 그 밖의 작업은 worktree에서 커밋한다.
 - 실행 권한이 있는 쉘 스크립트가 파이프를 쓰면 `pipefail`이 필요하다(`verify/check-shell-pipefail.js`).
+- pipefail 아래에서 `| grep -q`, `| grep -m`, 조건에 쓰인 `| head`처럼 일찍 읽기를 멈추는 리더는 앞 명령을 SIGPIPE(141)로 죽여 글이 있어도 파이프라인을 거짓으로 만든다. 같은 검사가 `SHELL-EARLY-EXIT`로 막는다(라이브러리 `.sh` 포함). 출력을 먼저 변수에 담고 `grep -q 패턴 <<<"$out"`으로 본다.
+- 머지 게이트가 도는지는 `build/gate-running.sh`로만 확인한다(돌면 exit 0과 pid, 아니면 1, ps가 실패하면 0). `run-merge-gate.sh`는 곧바로 `gate-runner.js`로 exec하므로 `ps ax | grep run-merge-gate.sh`는 터미널에서 시작한 게이트를 놓친다. 기다릴 때: `while scripts/build/gate-running.sh >/dev/null; do sleep 120; done`.
 
 ## 지정 테스트 실행 (`build/xcodebuild-test.sh`)
 
