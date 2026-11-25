@@ -1,6 +1,7 @@
 import Foundation
 import BackgroundTasks
 import OSLog
+import UserNotifications
 
 /// What the refresh handler needs from a `BGAppRefreshTask`, so tests can drive the handler with a fake.
 protocol RefreshTaskHandle: AnyObject, Sendable {
@@ -59,9 +60,13 @@ enum BackgroundTaskRegistrar {
     }
 
     /// Registers the handler and submits the first request. Call once, from `ParentodoApp.init()`.
+    @MainActor
     static func start(coordinator: RescheduleCoordinator) {
         register(coordinator: coordinator)
         scheduleNext()
+        #if DEBUG
+        observeDebugTrigger(coordinator: coordinator)
+        #endif
     }
 
     /// Schedule the next background refresh execution.
@@ -103,8 +108,62 @@ enum BackgroundTaskRegistrar {
             let ran = await coordinator.rescheduleWhenReady(deadline: readinessDeadline)
             task.setTaskCompleted(success: ran)
             logger.debug("BGAppRefreshTask completed, pass ran: \(ran)")
+            #if DEBUG
+            let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
+            let pending = requests.map(\.identifier).sorted()
+            logger.debug("pending after the refresh: \(pending, privacy: .public)")
+            #endif
         }
         task.setExpirationHandler { work.cancel() }
         return work
     }
 }
+
+#if DEBUG
+extension BackgroundTaskRegistrar {
+    /// DEBUG only. The simulator answers `submit` with `BGTaskScheduler.Error.unavailable`, so the simulator
+    /// check runs the handler through this Darwin notification (`notifyutil -p`) with a task that only logs.
+    static let debugTriggerName = "com.parentodo.debug.reminderRefill"
+    @MainActor private static var debugCoordinator: RescheduleCoordinator?
+
+    @MainActor
+    static func observeDebugTrigger(coordinator: RescheduleCoordinator) {
+        debugCoordinator = coordinator
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            nil,
+            debugRefreshTriggerFired,
+            debugTriggerName as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    @MainActor
+    fileprivate static func fireDebugTrigger() {
+        guard let coordinator = debugCoordinator else { return }
+        logger.debug("debug refresh trigger")
+        handleRefresh(task: LoggingRefreshTask(), coordinator: coordinator)
+    }
+}
+
+private func debugRefreshTriggerFired(
+    _: CFNotificationCenter?,
+    _: UnsafeMutableRawPointer?,
+    _: CFNotificationName?,
+    _: UnsafeRawPointer?,
+    _: CFDictionary?
+) {
+    Task { @MainActor in BackgroundTaskRegistrar.fireDebugTrigger() }
+}
+
+private final class LoggingRefreshTask: RefreshTaskHandle, Sendable {
+    private let logger = Logger(subsystem: "com.parentodo.app", category: "BackgroundTaskRegistrar")
+
+    func setTaskCompleted(success: Bool) {
+        logger.debug("debug refresh task completed, success: \(success)")
+    }
+
+    func setExpirationHandler(_ handler: @escaping @Sendable () -> Void) {}
+}
+#endif
