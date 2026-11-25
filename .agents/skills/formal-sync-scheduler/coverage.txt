@@ -19,7 +19,7 @@
 # and the merge that routes them through TodoSyncStorage. FamilyDataStoreActor.swift (terminalOperationMessage) and
 # Models/TodoMutationOperation.swift (the op error codes and which are retryable) hold modeled behavior, so they are
 # covered now.
-sync 636390b2da5c1e0f90a33b40c21660c64a3268ed
+sync a2ed99bac049e7d029d52814acbdb04598df21f2
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
