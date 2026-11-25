@@ -45,7 +45,8 @@
 # now adds years and months through Calendar.civilDate(byAdding:to:) (Models/CivilMonthMath.swift), the server's
 # addCalendarComponents rule. Month arithmetic is outside the model (integer days), and with no year or month the helper
 # adds the same days as before, so no state, action or invariant changes and the model files are unchanged. The lane
-# report (~/lane-app-civil-month.md) names the trace replays run on this change.
+# report of fix/app-civil-month-math names the trace replays run on this change (trace and anchor-graph replays and
+# the state-graph replay passed at 5ee691af).
 sync 71e001f69b759d71d4ee585b5222dbd82f32e807
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
