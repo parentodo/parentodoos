@@ -26,5 +26,12 @@
     "to": "js: F15: a window the user moved after create is left alone by a late trigger",
     "reason": "Owner decision F15 (2026-11-23): a write after create no longer stops the trim, only a moved window does. The test still proves changedSinceCreate and no write, now for a window the user moved.",
     "commit": "718c87a316440d66c11fdeefac4ea692ff48e8c4"
+  },
+  {
+    "file": "scripts/tools/generate-shift-parity-vectors.test.js",
+    "from": "js: every accepted vector keeps every window at or after the server today and refusals name a reason",
+    "to": "js: every accepted vector keeps every window at or after the client today and refusals name a reason",
+    "reason": "The shift parity model now judges the past floor on the client's civil today (SR-006, Q-03), so the test asserts windows against localToday instead of serverToday. The test still proves every accepted vector ends on or after the floor and every refusal names a reason.",
+    "commit": "42f5d395a043c4955234fe5c26f26c1a616f53f6"
   }
 ]
