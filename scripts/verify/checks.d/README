@@ -24,11 +24,11 @@ The tree under check
   answer of "git rev-parse --show-toplevel", and "$(dirname "$0")/../../.." (in node: __dirname of a file in it).
 - Read files only under PARENTODO_CHECK_ROOT. Never read the checkout the user works in.
 - The tree is a real git checkout. For --staged its index holds the staged content and its HEAD is the HEAD of the
-  commit in progress, so "git diff --cached --name-only" lists the staged files. For --commit its HEAD is that commit
+  commit in progress, so "node scripts/verify/lib/changed-paths.js --staged" lists the staged files. For --commit its HEAD is that commit
   and nothing is staged. Branches and remote refs are those of the clone.
 - For --range a check gets one of two trees. By default: --all, HEAD is the pushed commit and nothing is staged, the
   same as --commit. With "# run-checks: push-range" (see below): --staged, HEAD is <base> and the content of the
-  pushed commit is staged, so "git diff --cached --name-only" lists every file the push changes.
+  pushed commit is staged, so "node scripts/verify/lib/changed-paths.js --staged" lists every file the push changes.
 - The tree holds tracked files only. It has no node_modules, no build output and no ignored file. A check that needs
   installed dependencies installs them once into a cache outside the tree, keyed by the lockfile, and links them in
   (see 50-functions-tests.sh).
@@ -39,7 +39,11 @@ Contract for one check
   The logic can live in a node script that the .sh calls. Keep helpers, fixtures and tests outside this folder: every
   file here except README has to be a check.
 - Argument: exactly one of
-    --staged   look only at staged files. List them with: git diff --cached --name-only -z --diff-filter=d
+    --staged   look only at staged files. List them with scripts/verify/lib/changed-paths.js, never with your own
+               git diff: node scripts/verify/lib/changed-paths.js --staged [--present] [-- <pathspec>], or
+               changedPaths({ root, staged: true }) in node. A rename counts as its old and its new path, so a file
+               moved out of what the check watches still triggers it. The CHANGED_PATHS guard (55-repo-guards.sh)
+               fails a check that runs git diff --name-only or --name-status itself.
     --all      look at the whole tree.
   The runner passes --all for a pushed commit.
 - A check that is slow with --all puts the line "# run-checks: push-range" in its first 10 lines. A lane push then

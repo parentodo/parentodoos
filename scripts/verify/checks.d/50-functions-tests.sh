@@ -32,7 +32,7 @@ if [ "$mode" = "--staged" ]; then
   trap 'rm -rf "$work"' EXIT
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
-  git -C "$root" diff --cached --name-only -z --no-renames > "$work/changed"
+  (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
   [ -s "$work/changed" ] || exit 0
 fi
 if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then

@@ -261,7 +261,7 @@ test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the s
   }
   const hook = "scripts/verify/checks.d/43-formal-model.sh";
   assert.ok(fs.statSync(path.join(REPO, hook)).mode & 0o111, "43-formal-model.sh is executable");
-  for (const rel of [hook, "scripts/verify/check-formal-model.js", "scripts/verify/check-formal-sync.js", "scripts/verify/lib/repo-files.js"]) {
+  for (const rel of [hook, "scripts/verify/check-formal-model.js", "scripts/verify/check-formal-sync.js", "scripts/verify/lib/repo-files.js", "scripts/verify/lib/changed-paths.js"]) {
     put(root, rel, fs.readFileSync(path.join(REPO, rel), "utf8"), 0o755);
   }
   const runHook = (extra) => spawnSync("bash", [path.join(root, hook), "--staged"], { cwd: root, env: { ...env(root, extra), PARENTODO_CHECK_ROOT: root }, encoding: "utf8" });

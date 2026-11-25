@@ -14,6 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { REPO_ROOT, git } = require("./lib/repo-files");
+const { changedPaths } = require("./lib/changed-paths");
 const { parseCoverage } = require("./check-formal-sync");
 
 const crypto = require("node:crypto");
@@ -60,13 +61,13 @@ const TOOL_ERRORS = [
 
 // Files the change touches, or null when there is no parent to compare with (every file counts).
 function changedFiles(mode, root) {
-  if (mode === "staged") return git(["diff", "--cached", "--name-only", "-z", "--no-renames"], root).split("\0").filter(Boolean);
+  if (mode === "staged") return changedPaths({ root, staged: true });
   try {
     git(["rev-parse", "--verify", "--quiet", "HEAD^"], root);
   } catch {
     return null;
   }
-  return git(["diff", "--name-only", "-z", "--no-renames", "HEAD^"], root).split("\0").filter(Boolean);
+  return changedPaths({ root, from: "HEAD^" });
 }
 
 function coveredFiles(root) {

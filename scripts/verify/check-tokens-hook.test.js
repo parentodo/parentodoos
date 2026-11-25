@@ -18,6 +18,7 @@ const FILES = [
   "scripts/tools/token-contrast-pairs.json",
   "scripts/tools/token-contrast-baseline.json",
   "scripts/verify/checks.d/41-tokens.sh",
+  "scripts/verify/lib/changed-paths.js",
 ];
 const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" });
 

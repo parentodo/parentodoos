@@ -10,9 +10,9 @@ paths=('parentodo-ios/Parentodo/Sources/*.swift')
 # The list goes through a variable so that a git failure stops the check instead of reading as "no files".
 case "${1:-}" in
   --staged)
-    rules="$(git diff --cached --name-only -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh)"
+    rules="$(node scripts/verify/lib/changed-paths.js --staged -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh)"
     if [ -n "$rules" ]; then list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")"
-    else list="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=d -- "${paths[@]}")"; fi ;;
+    else list="$(node scripts/verify/lib/changed-paths.js --staged --present -- "${paths[@]}")"; fi ;;
   --all) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
   *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
 esac

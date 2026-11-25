@@ -87,11 +87,11 @@ case "$MODE" in
     if [ -n "${XCODE_VERSION_ACTUAL:-}" ]; then check_build_settings; fi
     ;;
   --staged)
-    while IFS= read -r -d '' rel; do
-      case "$rel" in
-        parentodo-ios/project*.yml) check_text "$rel" "$(git -C "$ROOT" show ":$rel")" ;;
-      esac
-    done < <(git -C "$ROOT" diff --cached --name-only --diff-filter=d -z)
+    # Through a variable, so a failure to list stops the check instead of reading as "nothing staged".
+    staged="$(cd "$ROOT" && node "$(dirname "${BASH_SOURCE[0]}")/lib/changed-paths.js" --staged --present -- 'parentodo-ios/project*.yml')"
+    while IFS= read -r rel; do
+      [ -z "$rel" ] || check_text "$rel" "$(git -C "$ROOT" show ":$rel")"
+    done <<<"$staged"
     ;;
   *)
     echo "usage: check-project-config.sh --all | --staged" >&2

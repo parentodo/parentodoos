@@ -5,6 +5,7 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { changedPaths } = require("./changed-paths");
 
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 
@@ -20,11 +21,8 @@ function parseMode(argv) {
 }
 
 function listFiles(mode, root = REPO_ROOT) {
-  const out =
-    mode === "staged"
-      ? git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"], root)
-      : git(["ls-files", "-z"], root);
-  return out.split("\0").filter(Boolean);
+  if (mode === "staged") return changedPaths({ root, staged: true, side: "present" });
+  return git(["ls-files", "-z"], root).split("\0").filter(Boolean);
 }
 
 // The index of root: the paths it holds, and those whose file on disk is not the indexed content. Two git calls for

@@ -134,7 +134,7 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     *) what="$remote/dev/build, for a new ref" ;;
   esac
   if [ -n "$range" ] && [ "$range" != - ]; then
-    changed="$(git diff --name-only --no-renames "$range" "$commit")"
+    changed="$(node "$hooks_dir/../../verify/lib/changed-paths.js" --from "$range" --to "$commit")"
     printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy), once against the tree of %s (%s): %s changed files, and each check looks only at what they can affect.\n' \
       "$local_ref" "${commit:0:12}" "${range:0:12}" "$what" "$(printf '%s' "$changed" | grep -c . || true)" >&2
     PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --range "$range" "$commit" || exit 1

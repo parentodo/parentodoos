@@ -272,7 +272,7 @@ function main(argv) {
     return 0;
   }
 
-  // --only-stdin: a NUL-separated list of paths on stdin (git diff --cached --name-only -z).
+  // --only-stdin: a NUL-separated list of paths on stdin (lib/changed-paths.js --staged -z).
   const only = argv.includes("--only-stdin")
     ? new Set(fs.readFileSync(0, "utf8").split("\0").filter(Boolean))
     : null;

@@ -14,6 +14,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { classify, afterFor, GATES, RANK } = require("./diff-risk");
+const { changedPaths } = require("./lib/changed-paths");
 
 const INTEGRATION = "dev/build";
 
@@ -26,7 +27,7 @@ function git(cwd, args, allowFail = false, env = process.env) {
   return result.stdout.trim();
 }
 
-const paths = (cwd, a, b) => (git(cwd, ["diff", "--name-only", "-z", "--no-renames", a + "..." + b]) || "").split("\0").filter(Boolean);
+const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
 
 function stamped(cwd, tier, tree) {
   return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["rev-parse", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true));
