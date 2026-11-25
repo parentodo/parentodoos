@@ -705,7 +705,7 @@ test("upgradeGuide receipt replays before stale subscription OCC; an unsubscribe
 
   const upgradePayload = {
     operationId: id("guide-callable-upgrade"), guideId, subjectMemberId: childId, toVersion: 2,
-    expectedSubscriptionUpdatedAt: iso(initialUpdatedAt),
+    expectedSubscriptionUpdatedAt: iso(initialUpdatedAt), today: iso(initialUpdatedAt).slice(0, 10),
   };
   const upgraded = await callable("upgradeGuide", user.idToken, upgradePayload);
   assert.equal(upgraded.response.ok, true, JSON.stringify(upgraded.body));
@@ -1593,7 +1593,7 @@ test("F17 (#100): after the rollback and re-add, a new client operation id upgra
   const fresh = await callable("upgradeGuide", f17.user.idToken, {
     operationId: id("guide-f17-fresh-call"),
     guideId: f17.guideId, subjectMemberId: f17.resumePayload.subjectMemberId, toVersion: 2,
-    expectedSubscriptionUpdatedAt: iso(reAdded.updated_at),
+    expectedSubscriptionUpdatedAt: iso(reAdded.updated_at), today: iso(reAdded.updated_at).slice(0, 10),
   });
   assert.equal(fresh.response.ok, true, JSON.stringify(fresh.body));
   await assertUpgradedToV2(f17);
