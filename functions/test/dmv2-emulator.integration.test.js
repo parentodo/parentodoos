@@ -14,6 +14,7 @@ const {
   deterministicTodoId,
   upgradeGuide,
   unsubscribeGuide,
+  claimLifecycleOperationChunk,
 } = require("../src/firestore-adapter");
 const { guideUpdatedHandler } = require("../src/guide-upgrade-trigger");
 const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
@@ -1460,4 +1461,235 @@ test("guide staged insert interruption replays exact operation without duplicate
   assert.equal(inserted.deleted_at ?? null, null);
   assert.equal((await familyRef.collection("todos").where("subscription_id", "==", subscriptionId).get()).size, 1);
   assert.equal((await familyRef.collection("activities").get()).empty, true);
+});
+
+const NOW_BEFORE_2027_WINDOWS = new Date("2026-11-24T00:00:00Z");
+
+async function interruptAfterStaging(run) {
+  setAnchorRecalculationHooks({
+    guideFinalizerPage: async () => { throw new Error("interrupt_after_staging"); },
+  });
+  try {
+    await assert.rejects(run(), /interrupt_after_staging/);
+  } finally {
+    setAnchorRecalculationHooks();
+  }
+}
+
+async function stageGuideF17(label, { viaTrigger = false } = {}) {
+  const { user, familyRef, parentId, childId } = await fixture(label);
+  const guideId = id(label);
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  const updatedItem = {
+    id: "f17-update", title: "Update v1", sort_order: 1, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: 3300 }, windowDuration: { day: 7 } },
+  };
+  const addedItem = {
+    id: "f17-add", title: "Added in v2", sort_order: 2, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: 3400 }, windowDuration: { day: 7 } },
+  };
+  const updateTodoRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, updatedItem.id));
+  const addTodoRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, addedItem.id));
+  const subscribedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true, unsubscribed_at: null, revision: 1, updated_at: subscribedAt,
+  });
+  await updateTodoRef.set({
+    guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: updatedItem.id,
+    subject_member_id: childId, subject_kind: "member",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    schedule_rule: updatedItem.schedule_rule, shift_intent: { kind: "none" }, status: "pending",
+    title: updatedItem.title, window_start: "2027-01-12", window_end: "2027-01-18", guide_version: 1,
+    created_at: subscribedAt, updated_at: subscribedAt,
+  });
+  const guide = {
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
+    items: [{ ...updatedItem, title: "Update v2" }, addedItem],
+  };
+  await db.collection("guides").doc(guideId).set(guide);
+  const resumePayload = {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-upgrade`),
+    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
+  };
+
+  await interruptAfterStaging(() => (viaTrigger
+    ? applyCriticalGuideUpgrade(DATABASE_ID, guideId, guide, 2, NOW_BEFORE_2027_WINDOWS, { familyId: familyRef.id })
+    : upgradeGuide(DATABASE_ID, resumePayload)));
+  const stagedSubscription = await read(subscriptionRef);
+  const stagedOperationId = stagedSubscription.pending_generation?.operation_id;
+  assert.equal(typeof stagedOperationId, "string", JSON.stringify(stagedSubscription));
+  assert.equal((await read(updateTodoRef)).pending_generation?.operation_id, stagedOperationId);
+  assert.equal((await read(addTodoRef)).pending_generation?.status, "hidden");
+  assert.equal((await read(addTodoRef)).status, undefined);
+
+  const unsubscribePayload = {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-unsubscribe`),
+    guideId, subjectMemberId: childId, expectedSubscriptionUpdatedAt: stagedSubscription.updated_at,
+  };
+  await unsubscribeGuide(DATABASE_ID, unsubscribePayload);
+  const operationRef = familyRef.collection("lifecycleOperations").doc(stagedOperationId);
+  return {
+    user, familyRef, guideId, guide, subscriptionRef, updateTodoRef, addTodoRef,
+    resumePayload, unsubscribePayload, stagedOperationId, operationRef,
+  };
+}
+
+async function reAddAsIosApplyGuideSubscription(subscriptionRef) {
+  await subscriptionRef.update({ unsubscribed_at: null, active: true, updated_at: timestamp() });
+  return read(subscriptionRef);
+}
+
+async function assertUpgradedToV2(f17) {
+  const upgraded = await read(f17.subscriptionRef);
+  assert.equal(upgraded.guide_version, 2);
+  assert.equal(upgraded.pending_generation, null);
+  assert.equal(typeof upgraded.active_generation?.operation_id, "string");
+  assert.notEqual(upgraded.active_generation.operation_id, f17.stagedOperationId);
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  const update = await read(f17.updateTodoRef);
+  assert.equal(update.pending_generation, null);
+  assert.equal(update.title, "Update v2");
+  assert.equal(update.generation_operation_id, upgraded.active_generation.operation_id);
+  const add = await read(f17.addTodoRef);
+  assert.equal(add.pending_generation, null);
+  assert.equal(add.status, "pending");
+  assert.equal(add.title, "Added in v2");
+  assert.equal(add.generation_operation_id, upgraded.active_generation.operation_id);
+  return upgraded;
+}
+
+test("F17 (#100): nothing staged outlives Unsubscribe, so the re-add shows v1 and a same-id retry upgrades through the successor operation", async () => {
+  const f17 = await stageGuideF17("guide-f17");
+
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  const rolledBack = await read(f17.updateTodoRef);
+  assert.equal(rolledBack.pending_generation, null);
+  assert.equal(rolledBack.title, "Update v1");
+  assert.equal(rolledBack.status, "pending");
+  assert.equal(await read(f17.addTodoRef), null);
+
+  const reAdded = await reAddAsIosApplyGuideSubscription(f17.subscriptionRef);
+  assert.equal(reAdded.guide_version, 1);
+  assert.equal(reAdded.pending_generation, null);
+  assert.equal(reAdded.pending_upgrade_to, null);
+  assert.equal((await read(f17.updateTodoRef)).pending_generation, null);
+
+  const retried = await upgradeGuide(DATABASE_ID, { ...f17.resumePayload, expectedSubscriptionUpdatedAt: reAdded.updated_at });
+  assert.equal(retried.results?.[0]?.state, "completed", JSON.stringify(retried));
+  const upgraded = await assertUpgradedToV2(f17);
+  assert.equal(retried.results[0].operationId, upgraded.active_generation.operation_id);
+
+  const replay = await upgradeGuide(DATABASE_ID, { ...f17.resumePayload, expectedSubscriptionUpdatedAt: reAdded.updated_at });
+  assert.equal(replay.idempotent, true);
+  assert.equal(replay.operationId, upgraded.active_generation.operation_id);
+});
+
+test("F17 (#100): after the rollback and re-add, a new client operation id upgrades the subscription to v2", async () => {
+  const f17 = await stageGuideF17("guide-f17-fresh");
+  const reAdded = await reAddAsIosApplyGuideSubscription(f17.subscriptionRef);
+  const fresh = await callable("upgradeGuide", f17.user.idToken, {
+    operationId: id("guide-f17-fresh-call"),
+    guideId: f17.guideId, subjectMemberId: f17.resumePayload.subjectMemberId, toVersion: 2,
+    expectedSubscriptionUpdatedAt: iso(reAdded.updated_at),
+  });
+  assert.equal(fresh.response.ok, true, JSON.stringify(fresh.body));
+  await assertUpgradedToV2(f17);
+});
+
+test("F17 (#100): the trigger path takes the successor of the operation an Unsubscribe superseded", async () => {
+  const f17 = await stageGuideF17("guide-f17-trigger", { viaTrigger: true });
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  assert.equal(await read(f17.addTodoRef), null);
+  await reAddAsIosApplyGuideSubscription(f17.subscriptionRef);
+  const result = await applyCriticalGuideUpgrade(DATABASE_ID, f17.guideId, f17.guide, 2, NOW_BEFORE_2027_WINDOWS, { familyId: f17.familyRef.id });
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  assert.notEqual(result.results[0].operationId, f17.stagedOperationId);
+  await assertUpgradedToV2(f17);
+});
+
+test("F17 (#100): an Unsubscribe retry after a lost response is idempotent and leaves the rollback as it is", async () => {
+  const f17 = await stageGuideF17("guide-f17-unsub-retry");
+  const before = await read(f17.updateTodoRef);
+  const retried = await unsubscribeGuide(DATABASE_ID, f17.unsubscribePayload);
+  assert.equal(retried.idempotent, true);
+  const after = await read(f17.updateTodoRef);
+  assert.equal(after.pending_generation, null);
+  assert.equal(iso(after.updated_at), iso(before.updated_at));
+  assert.equal(await read(f17.addTodoRef), null);
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+});
+
+test("F17 (#100): a claim on a superseded upgrade operation stages nothing and keeps it superseded", async () => {
+  const f17 = await stageGuideF17("guide-f17-claim");
+  await f17.operationRef.update({ cursor: 0 });
+  const before = (await f17.familyRef.collection("lifecycleMarkers").get()).size;
+  const claim = await claimLifecycleOperationChunk(
+    DATABASE_ID, f17.familyRef.id, f17.stagedOperationId, "guide-upgrade",
+    async () => { throw new Error("f17_claim_ran_an_effect"); },
+  );
+  assert.equal(claim.state, "superseded");
+  assert.equal(claim.writes, 0);
+  assert.equal((await read(f17.operationRef)).state, "superseded");
+  assert.equal((await f17.familyRef.collection("lifecycleMarkers").get()).size, before);
+  assert.equal((await read(f17.subscriptionRef)).pending_generation, null);
+  assert.equal(await read(f17.addTodoRef), null);
+});
+
+test("R1 (#101): a finalized upgrade leaves no stage of its own on a Todo it targeted, so a Todo completed mid-upgrade keeps its content and loses the stage", async () => {
+  const { user, familyRef, parentId, childId } = await fixture("guide-r1");
+  const guideId = id("guide-r1");
+  const subscriptionId = `${guideId}__${childId}`;
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(subscriptionId);
+  const item = {
+    id: "r1-update", title: "Update v1", sort_order: 1, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { day: 3300 }, windowDuration: { day: 7 } },
+  };
+  const todoRef = familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, item.id));
+  const subscribedAt = timestamp();
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    active: true, unsubscribed_at: null, revision: 1, updated_at: subscribedAt,
+  });
+  await todoRef.set({
+    guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: item.id,
+    subject_member_id: childId, subject_kind: "member",
+    anchor_ref: { member_id: childId, owner_member_id: childId, kind: "birth_date" },
+    schedule_rule: item.schedule_rule, shift_intent: { kind: "none" }, status: "pending",
+    title: item.title, window_start: "2027-01-12", window_end: "2027-01-18", precision: "week", guide_version: 1,
+    created_at: subscribedAt, updated_at: subscribedAt,
+  });
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2",
+    items: [{ ...item, title: "Update v2" }],
+  });
+  const payload = {
+    uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id("guide-r1-upgrade"),
+    guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
+  };
+
+  await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, payload));
+  const stagedOperationId = (await read(subscriptionRef)).pending_generation?.operation_id;
+  assert.equal(typeof stagedOperationId, "string");
+  assert.equal((await read(todoRef)).pending_generation?.operation_id, stagedOperationId);
+
+  const completedAt = timestamp();
+  await todoRef.update({ status: "done", completed_at: completedAt, completed_by: parentId, updated_at: completedAt });
+
+  const finalizedAt = new Date(completedAt.toMillis() + 1000);
+  await upgradeGuide(DATABASE_ID, payload, finalizedAt);
+  const upgraded = await read(subscriptionRef);
+  assert.equal(upgraded.guide_version, 2);
+  assert.equal(upgraded.pending_generation, null);
+  assert.equal(upgraded.active_generation?.operation_id, stagedOperationId);
+  assert.equal((await read(familyRef.collection("lifecycleOperations").doc(stagedOperationId))).state, "completed");
+  const completed = await read(todoRef);
+  assert.equal(completed.status, "done");
+  assert.equal(completed.title, "Update v1");
+  assert.equal(completed.pending_generation, null);
+  assert.equal(completed.window_start, "2027-01-12");
+  assert.equal(completed.updated_at.toMillis(), finalizedAt.getTime());
 });

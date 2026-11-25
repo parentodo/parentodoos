@@ -53,13 +53,11 @@ extension ScheduleEditViewModel {
         }
     }
 
-    /// Custom Todos move by whole days, so their written end is exactly this end.
-    func customWindowEndsOnOrAfterToday(live: Todo, targetStart: Date) -> Bool {
-        guard let duration = try? ScheduleShiftService.daysBetween(live.windowStart, live.windowEnd),
-              let targetEnd = try? ScheduleShiftService.addDays(duration, to: targetStart.isoDateString) else {
-            return false
-        }
-        return targetEnd >= today
+    /// Reads the end the Custom move writes (a whole month can stay a whole month, SR-075). Throws the move's own
+    /// refusal, such as a Todo that is no longer pending (SR-045), so it is reported before the floor.
+    func customWindowEndsOnOrAfterToday(live: Todo, targetStart: Date) throws -> Bool {
+        let row = try ScheduleShiftService.shiftCustomTodo(target: live, newStartDate: targetStart.isoDateString)
+        return row.windowEnd >= today
     }
 
     var today: String {
@@ -78,7 +76,7 @@ extension ScheduleEditViewModel {
                   let targetStart = offset.applyingAsSingleTodoOffset(to: start, calendar: calendar) else {
                 return false
             }
-            return customWindowEndsOnOrAfterToday(live: live, targetStart: targetStart)
+            return (try? customWindowEndsOnOrAfterToday(live: live, targetStart: targetStart)) ?? false
         }
         guard let rows = try? shiftedRows(target: live, offset: offset, mode: .soloRelative) else { return false }
         return rows.allSatisfy { $0.windowEnd >= today }

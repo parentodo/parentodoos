@@ -43,9 +43,15 @@ struct ScheduleEditStepAvailabilityTests {
 
     @Test("custom month step back moves whole days: 3/1 to 2/1 is 28 days, so the end lands on 3/3")
     func customMonthCrossing() {
-        let onEnd = makeVM(guideId: nil, windowStart: "2026-03-01", windowEnd: "2026-03-31", today: "2026-03-03")
+        // SR-075 (OD-2): a whole month moved to a 1st stays a whole month, so 3/1-3/31 lands on 2/1-2/28.
+        let fullOnEnd = makeVM(guideId: nil, windowStart: "2026-03-01", windowEnd: "2026-03-31", today: "2026-02-28")
+        #expect(fullOnEnd.canStep(.month, by: -1))
+        let fullAfter = makeVM(guideId: nil, windowStart: "2026-03-01", windowEnd: "2026-03-31", today: "2026-03-01")
+        #expect(!fullAfter.canStep(.month, by: -1))
+        // Any other window keeps its days: 3/1-3/30 moved 28 days back ends on 3/2.
+        let onEnd = makeVM(guideId: nil, windowStart: "2026-03-01", windowEnd: "2026-03-30", today: "2026-03-02")
         #expect(onEnd.canStep(.month, by: -1))
-        let dayAfter = makeVM(guideId: nil, windowStart: "2026-03-01", windowEnd: "2026-03-31", today: "2026-03-04")
+        let dayAfter = makeVM(guideId: nil, windowStart: "2026-03-01", windowEnd: "2026-03-30", today: "2026-03-03")
         #expect(!dayAfter.canStep(.month, by: -1))
     }
 
