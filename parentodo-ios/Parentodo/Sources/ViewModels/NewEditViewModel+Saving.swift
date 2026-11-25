@@ -114,16 +114,17 @@ extension NewEditViewModel {
         }
     }
 
-    /// SR-074 (Q-01): a new or changed window must not end before today. An unchanged window is
-    /// left alone, so an overdue Todo still takes a title or memo fix.
+    /// SR-074 (Q-01): a new or changed window must not end before today (`DateSelection.refusesWindow`).
     private func pastWindowError(_ window: ResolvedWindow) -> String? {
-        guard DateSelection.endsBeforeToday(windowEnd: window.windowEnd, today: todayCivil) else { return nil }
-        guard let editingTodo else { return ErrorText.customTodoCreateScheduleInPast }
-        let unchanged = scheduleLocked
-            || (window.windowStart == editingTodo.windowStart
-                && window.windowEnd == editingTodo.windowEnd
-                && window.precision == editingTodo.precision)
-        return unchanged ? nil : ErrorText.lifecycleScheduleInPast
+        if editingTodo != nil, scheduleLocked { return nil }
+        let stored = editingTodo.map {
+            DateSelection.WindowKey(start: $0.windowStart, end: $0.windowEnd, precision: $0.precision.rawValue)
+        }
+        let key = DateSelection.WindowKey(
+            start: window.windowStart, end: window.windowEnd, precision: window.precision.rawValue
+        )
+        guard DateSelection.refusesWindow(key, stored: stored, today: todayCivil) else { return nil }
+        return editingTodo == nil ? ErrorText.customTodoCreateScheduleInPast : ErrorText.lifecycleScheduleInPast
     }
 
     private func blockPendingExtendedMemberLabelIfNeeded() -> Bool {
