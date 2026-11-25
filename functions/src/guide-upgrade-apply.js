@@ -24,6 +24,30 @@ const {
   normalizeDate,
 } = require("./adapter-core");
 
+async function resolveGuideUpgradeOperation(readOperation, { familyId, guideId, toVersion, publicationHash, clientOperationId }) {
+  let predecessorOperationId = null;
+  for (;;) {
+    const payloadHash = digest({
+      guideId,
+      toVersion,
+      publicationHash,
+      clientOperationId,
+      ...(predecessorOperationId ? { predecessorOperationId } : {}),
+    });
+    const operationId = deterministicOperationId(
+      `guide-upgrade-${guideId}-${toVersion}`,
+      familyId,
+      guideId,
+      toVersion,
+      publicationHash,
+      payloadHash,
+    );
+    const snapshot = await readOperation(operationId);
+    if (snapshot.data()?.state !== "superseded") return { operationId, payloadHash, snapshot };
+    predecessorOperationId = operationId;
+  }
+}
+
 async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersion, now = new Date(), scope = null) {
   const db = dbFor(databaseId);
   let subscriptionQuery = scope?.familyId
@@ -79,21 +103,15 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       todoItemIdsBySubscription.get(todo.subscription_id).add(todo.source_guide_item_id);
     }
     const operationType = `guide-upgrade-${guideId}-${toVersion}`;
-    const payloadHash = digest({
-      guideId,
-      toVersion,
-      publicationHash: guideData.hash || guideData.guide_hash ||
-        digest({ guideId, version: toVersion, items: guideData.items || [] }),
-      clientOperationId: scope?.operationId || null,
-    });
-    const expectedOperationId = deterministicOperationId(
-      operationType,
-      familyRef.id,
-      guideId,
-      toVersion,
-      guideData.hash || guideData.guide_hash ||
-        digest({ guideId, version: toVersion, items: guideData.items || [] }),
-      payloadHash
+    const publicationHash = guideData.hash || guideData.guide_hash ||
+      digest({ guideId, version: toVersion, items: guideData.items || [] });
+    const {
+      operationId: expectedOperationId,
+      payloadHash,
+      snapshot: existingOperation,
+    } = await resolveGuideUpgradeOperation(
+      (operationId) => familyRef.collection("lifecycleOperations").doc(operationId).get(),
+      { familyId: familyRef.id, guideId, toVersion, publicationHash, clientOperationId: scope?.operationId || null },
     );
     const todos = rawTodos.map((todo) => {
       const subscription = subscriptionsById.get(todo.subscription_id);
@@ -105,8 +123,6 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           || staged.operation_id === subscription?.pending_generation?.operation_id);
       return stagedIsCurrent && staged?.payload ? { ...todo, ...staged.payload } : todo;
     });
-    const publicationHash = guideData.hash || guideData.guide_hash ||
-      digest({ guideId, version: toVersion, items: guideData.items || [] });
     const plan = planCriticalGuideUpgrade({
       subscriptions,
       todos,
@@ -187,7 +203,6 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       pending_upgrade_to: toVersion,
       pending_upgrade_hash: publicationHash,
     }]));
-    const existingOperation = await familyRef.collection("lifecycleOperations").doc(expectedOperationId).get();
     const persistedTargetHashes = existingOperation.data()?.target_hashes || null;
     const currentGuideItemIds = new Set((guideData.items || []).map((item) => item.id));
     if (persistedTargetHashes) {
@@ -272,7 +287,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
         );
         return 1;
       }, now);
-    } while (chunk.state !== "finalizing" && chunk.state !== "completed" && chunk.state !== "failedPermanent" && chunk.reason !== "marker_mismatch");
+    } while (chunk.state !== "finalizing" && chunk.state !== "completed" && chunk.state !== "failedPermanent" && chunk.state !== "superseded" && chunk.reason !== "marker_mismatch");
 
     if (chunk.state === "finalizing") {
       results.push(await finalizeLifecycleOperation(databaseId, familyRef.id, operation.operationId, async (transaction, familyRoot, op) => {
@@ -292,6 +307,10 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             pageSize: page.length,
             totalEntries: entries.length,
           });
+        }
+        const unplannedTodoSnapshots = new Map();
+        for (const entry of page.filter((candidate) => candidate.kind === "todo" && !targetUpdatesById.has(candidate.id))) {
+          unplannedTodoSnapshots.set(entry.id, await transaction.get(familyRoot.collection("todos").doc(entry.id)));
         }
         const subscriptionSnapshots = new Map();
         for (const entry of page.filter((candidate) => candidate.kind === "subscription")) {
@@ -322,7 +341,13 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             continue;
           }
           const update = targetUpdatesById.get(entry.id);
-          if (!update) continue;
+          if (!update) {
+            const unplanned = unplannedTodoSnapshots.get(entry.id);
+            if (unplanned?.data()?.pending_generation?.operation_id === operation.operationId) {
+              transaction.update(unplanned.ref, { pending_generation: null, updated_at: now });
+            }
+            continue;
+          }
           const payload = update.fields.pending_generation?.payload;
           if (payload) {
             transaction.set(familyRoot.collection("todos").doc(update.id), {
@@ -349,10 +374,10 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
         return nextCursor < entries.length ? { done: false, nextCursor } : undefined;
       }, now));
     } else {
-      results.push({ operationId: operation.operationId, state: chunk.state, retryable: true });
+      results.push({ operationId: operation.operationId, state: chunk.state, retryable: chunk.state !== "superseded" });
     }
   }
   return { ok: true, results, updatedAt: now.toISOString(), acknowledgedAt: now.toISOString() };
 }
 
-module.exports = { applyCriticalGuideUpgrade };
+module.exports = { applyCriticalGuideUpgrade, resolveGuideUpgradeOperation };
