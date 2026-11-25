@@ -124,24 +124,28 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
     let bearerTokenProvider: () async throws -> String
     let baseURL: URL
     let databaseID: String
+    let clock: AppClock
 
     init(
         session: URLSession,
         bearerTokenProvider: @escaping () async throws -> String,
         baseURL: URL,
-        databaseID: String
+        databaseID: String,
+        clock: AppClock
     ) {
         self.session = session
         self.bearerTokenProvider = bearerTokenProvider
         self.baseURL = baseURL
         self.databaseID = databaseID
+        self.clock = clock
     }
 
     convenience init(
         session: URLSession = .shared,
         auth: Auth = Auth.auth(),
         projectID: String? = nil,
-        databaseID: String = UserRepository.databaseName
+        databaseID: String = UserRepository.databaseName,
+        clock: AppClock
     ) {
         let resolvedProjectID = projectID ?? FirebaseApp.app()?.options.projectID ?? "parentodo-4e4c6"
         let baseURL = Self.lifecycleBaseURL(
@@ -167,7 +171,8 @@ final class TodoLifecycleAPIClientRepository: TodoLifecycleAPIClient, @unchecked
                 }
             },
             baseURL: baseURL,
-            databaseID: databaseID
+            databaseID: databaseID,
+            clock: clock
         )
     }
 
