@@ -62,7 +62,7 @@ Rules가 강제하는 항목:
 
 1. 가족 membership 기반 접근 제어.
    - Family membership 배열과 Member destructive lifecycle 필드는 일반 클라이언트가 직접 변경할 수 없다. 본인 Parent 탈퇴를 제외한 membership/lifecycle 전이는 callable 또는 서버 트리거 경계를 사용한다.
-2. `Todo.status` enum: `pending | done | skipped | archived`. Swift `TodoStatus`에는 `deleted` case가 정의되어 있으나, 현재 쓰기 검증에서 `"Deleted Todo status is superseded; archive with pending_purge_at instead."` 오류로 거부되며 Rules `allowedStatus`에도 포함되지 않는다.
+2. `Todo.status` enum: `pending | done | skipped | archived`. Swift `TodoStatus`에는 `deleted` case가 정의되어 있으나, 현재 쓰기 검증에서 `"Deleted Todo status is superseded; archive with pending_purge_at instead."` 오류로 거부된다. Rules도 생성은 `pending`만, 상태 전이는 `pending | done | skipped | archived` 사이만 허용하므로 `deleted`를 쓸 수 없다.
 3. Subject 일관성: `member`는 `subject_member_id` 필수, `family/undetermined`는 null.
 4. 스케줄 source 일관성: `schedule_rule == null && anchor_offset == null`이면 `shift_intent.kind == pinned`.
 5. DateComponents 허용 필드:
