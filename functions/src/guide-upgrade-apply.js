@@ -353,6 +353,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           finalizeGuideUpgradeTodo(transaction, familyRoot.collection("todos").doc(entry.id), {
             update: targetUpdatesById.get(entry.id),
             current: todoSnapshots.get(entry.id)?.data(),
+            live: rawTodosById.get(entry.id)?.status === "pending",
             operationId: operation.operationId,
             now,
             planNow: (todo) => planCriticalGuideUpgrade({

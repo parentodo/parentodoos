@@ -626,6 +626,43 @@ test("guide upgrade insert, replay, and delete preserve deterministic Todo ident
   assert.equal(reintroduced.previous_status, null);
 });
 
+test("F4 resume (review 2026-11-25): a resumed upgrade that re-adds an item over its system-archived Todo makes that Todo pending again", async () => {
+  const { familyRef, parentId } = await fixture("guide-readd-resume");
+  const guideId = id("guide-readd-resume");
+  const subscriptionId = `${guideId}__${parentId}`;
+  const anchorRef = { member_id: parentId, owner_member_id: parentId, kind: "birth_date" };
+  await familyRef.collection("guideSubscriptions").doc(subscriptionId).set({
+    guide_id: guideId, subject_member_id: parentId, guide_version: 1, guide_hash: "v1",
+    anchor_ref: anchorRef, active: true, updated_at: timestamp(),
+  });
+  const item = (itemId, order) => ({
+    id: itemId, title: itemId, sort_order: order, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { year: 60, day: order }, windowDuration: { day: 1 } },
+  });
+  const todoRef = (itemId) => familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, itemId));
+  for (const [order, itemId] of ["A", "B"].entries()) {
+    await seedTodo(familyRef, todoRef(itemId).id, {
+      guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: itemId, subject_member_id: parentId,
+      anchor_ref: anchorRef, schedule_rule: item(itemId, order + 1).schedule_rule, shift_intent: { kind: "none" }, guide_version: 1,
+    });
+  }
+  const upgrade = (hash, items, version, at) => applyCriticalGuideUpgrade(
+    DATABASE_ID, guideId, { hash, items }, version, new Date(at), { familyId: familyRef.id },
+  );
+  await upgrade("v2", [item("A", 1)], 2, "2026-08-06T12:00:00Z");
+  assert.equal((await read(todoRef("B"))).status, "archived");
+
+  await interruptAfterStaging(() => upgrade("v3", [item("A", 1), item("B", 2)], 3, "2026-08-06T12:01:00Z"));
+  const resumed = await upgrade("v3", [item("A", 1), item("B", 2)], 3, "2026-08-06T12:02:00Z");
+  assert.deepEqual(resumed.results.map((row) => row.state), ["completed"], JSON.stringify(resumed));
+  const reintroduced = await read(todoRef("B"));
+  assert.equal(reintroduced.status, "pending");
+  assert.equal(reintroduced.archived_at, null);
+  assert.equal(reintroduced.subscription_id, subscriptionId);
+  assert.equal(reintroduced.guide_version, 3);
+  assert.equal(reintroduced.pending_generation, null);
+});
+
 test("guideUpdatedHandler applies exactly one critical version increase", async () => {
   const { familyRef, childId } = await fixture("guide-trigger");
   const guideId = id("guide-trigger");
