@@ -107,7 +107,7 @@ struct FormalSyncGraphReplayTests {
         #expect(reply.problems.isEmpty)
         let data = try JSONSerialization.data(withJSONObject: reply.json)
         let receipts = try TodoLifecycleResponseDecoder.committedReceipts(from: data, snapshotKey: "updatedTodos")
-        let listened = TodoRepository().projectedTodos(documents: [("t1", document)], activeOperationBySubscription: [:])
+        let listened = TodoRepository().projectedTodos(documents: [("t1", document)], activeGenerationBySubscription: [:])
         #expect(receipts.first?.todos == listened, "applyCommitted and the reapply compare whole Todos")
         #expect(listened.map(FormalSyncClock.row) == [row])
     }
