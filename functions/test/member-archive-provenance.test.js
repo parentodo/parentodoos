@@ -8,7 +8,8 @@
 //
 // This test runs the steps on the real code and expects today's wrong result. When the fix lands, it fails:
 // then flip the expectations to the decided ones (provenance cleared on restore, the hand-archived Todo stays
-// archived) and delete LC-PROV from FormalAnchorGraphReplayTests.knownDifferences.
+// archived) and delete LC-PROV from FormalAnchorGraphReplayTests.knownDifferences and from RULES in
+// formal-anchor-graph.js.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
