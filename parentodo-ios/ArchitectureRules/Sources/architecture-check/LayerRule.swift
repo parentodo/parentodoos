@@ -199,6 +199,10 @@ enum LayerRule {
 
     /// The literal parts of `.accessibilityIdentifier("...")` must be lowercase kebab-case.
     case requireKebabCaseAccessibilityIdentifier(text: RuleText)
+
+    /// Year and month arithmetic with Foundation outside the named helper functions of `helperFile`
+    /// (Rules/CivilMonthRules.swift lists the forms and what the check cannot see).
+    case forbidFoundationMonthMath(helperFile: String, helperFunctions: [String], text: RuleText)
 }
 
 /// The id, message and fix of one rule; the newer rule cases carry one of these.

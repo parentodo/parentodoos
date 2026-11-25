@@ -4,7 +4,8 @@ import Foundation
 /// (functions/src/lifecycle-dates.js addCalendarComponents): year * 12 + month in one step from day 1, one clamp of
 /// the day, then weeks and days. Foundation clamps after the year and again after the month, so Feb 29 + 1 year
 /// 1 month lands a day early there (F-1), and on iOS 26.3.1 it moves Feb 29 by -24 months to Mar 1.
-/// scripts/verify/check-civil-month-math.js refuses every other month or year addition in Sources.
+/// The architecture rule CIVIL_MONTH_MATH (ArchitectureRules, Rules/CivilMonthRules.swift) refuses Foundation month and
+/// year arithmetic everywhere else in Sources, and in any other function of this file.
 extension Calendar {
     func civilDate(byAdding components: DateComponents, to date: Date) -> Date? {
         let months = (components.year ?? 0) * 12 + (components.month ?? 0)
