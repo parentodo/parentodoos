@@ -8,8 +8,9 @@
 //   node scripts/tools/generate-shift-parity-vectors.js --check    # exit 1 when the file is not what the code gives
 //
 // Each vector runs the server's path for one request: candidates in sortChainCandidates order (a custom Todo is
-// its own only candidate, as in commitChainShift), selectShiftScope, then planChainShiftCommit with the server's
-// today (earliestCivilToday(now)). localToday is the civil date of now in the vector's zone, the client's today.
+// its own only candidate, as in commitChainShift), selectShiftScope, then planChainShiftCommit with the client's
+// today. localToday is the civil date of now in the vector's zone, which the app sends as today (SR-006).
+// serverToday is earliestCivilToday(now), the day the server falls back to when a request has no today.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -123,7 +124,7 @@ function serverTodo(todo) {
   return row;
 }
 
-function runServer({ todos, kind, mode, target, delta, now }) {
+function runServer({ todos, kind, mode, target, delta, now, today }) {
   const rows = todos.map(serverTodo);
   const targetRow = rows.find((row) => row.id === target);
   const candidates = kind === "custom" ? [targetRow] : sortChainCandidates(rows);
@@ -140,7 +141,7 @@ function runServer({ todos, kind, mode, target, delta, now }) {
       expectedUpdatedAtByTodoId: Object.fromEntries(scope.beforeTodos.map((row) => [row.id, REVISION])),
       mode,
       now,
-      today: earliestCivilToday(now),
+      today,
     });
     if (!plan.ok) return { ok: false, error: plan.reason };
     const moved = new Map(plan.todoUpdates.map((update) => [update.id, update.fields]));
@@ -183,7 +184,7 @@ function generateVectors({ seed = SEED, count = COUNT } = {}) {
       target,
       delta,
       todos,
-      result: runServer({ todos, kind, mode, target, delta, now }),
+      result: runServer({ todos, kind, mode, target, delta, now, today: localCivilDate(now, zone) }),
     });
   }
   return vectors;
