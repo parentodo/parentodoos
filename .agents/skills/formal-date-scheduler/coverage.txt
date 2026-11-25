@@ -50,7 +50,10 @@
 # check.sh passed (core 2,553,456 distinct, selection 8,578), mutations.sh caught 42/42, check-traces-current.sh
 # (300 files) and check-state-graph-current.sh (2,322,992 edges) were current, and the Swift trace and state-graph
 # replays passed with no known failures. The model was not changed.
-sync cf406037
+# 2026-11-24 (lane fix/cal-tierb): interim move with the DataModelSchedulePolicy.swift fix that clamps an SR-014 month move
+# itself (Foundation on iOS 26.3.1 and macOS 26.7.3 adds -24 months to Feb 29 as Mar 1). Calendar months are outside the model
+# (integer days), so no state, action or invariant changes. The full re-check is recorded by a later commit.
+sync 7a085b8b
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
