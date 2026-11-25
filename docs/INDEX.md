@@ -91,6 +91,7 @@
 - [[research/domain/firestore-region-strategy]] — Firestore 글로벌 리전 조사
 - [[research/product/growth-stack-research]] — 그로스 스택 조사
 - [[research/product/research_branding_todosets_20260404]] — Guide 브랜딩 조사
+- [[research/2026-11-25-account-deletion]] — 앱 안 계정 삭제(App Review 5.1.1(v)) 조사, 공유 가족 처리 선택지와 오너 질문
 - [[research/product/2026-11-24-moddable-ui-marketplace]] — 모딩 가능한 UI·디자인 언어 마켓 조사와 변경안 (arena, 오너 결정 포함)
 - [[research/localization/i18n-figma-workflow-research-ko]] | [[research/localization/i18n-figma-workflow-executive-summary-ko]]
 - [[research/agents/managed-agents-architecture]] — Managed Agents 조사
