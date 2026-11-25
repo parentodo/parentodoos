@@ -131,7 +131,7 @@ fi
 for id in ${only//,/ }; do
   [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --only names $id, but $what has no scripts/verify/checks.d/$id.sh, so it would never run, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or bring it in with git merge dev/build."
 done
-declares() { sed -n '1,10p' "$1" | grep -qx "# run-checks: $2"; }
+declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
 
 # Lines "<slot> hit <id>" (a recorded pass) and "<slot> tree <id>" (a tree check without one), where slot is "all" or
 # "staged". node missing or failing leaves them out, and every check runs.
