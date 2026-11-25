@@ -225,8 +225,12 @@ enum OracleGoldens {
         let model = ScheduleEditViewModel(todo: todo, store: store, now: fixedNow(today))
         return (input["ends"] as? [String] ?? []).map { end in
             guard let target = Date.fromISODateString(end) else { return "refused:invalid" }
-            return model.customWindowEndsOnOrAfterToday(live: todo, targetStart: target)
-                ? "accepted" : "refused:window_end_before_today"
+            do {
+                return try model.customWindowEndsOnOrAfterToday(live: todo, targetStart: target)
+                    ? "accepted" : "refused:window_end_before_today"
+            } catch {
+                return "threw:\(error)"
+            }
         }.joined(separator: " / ")
     }
 

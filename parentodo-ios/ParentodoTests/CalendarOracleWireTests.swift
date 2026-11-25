@@ -202,7 +202,8 @@ struct CalendarOracleWireTests {
     static func callable(_ repo: MockTodoRepository) -> [String: Any]? {
         guard let payload = capturedPayload(repo) else { return nil }
         let client = TodoLifecycleAPIClientRepository(
-            session: .shared, bearerTokenProvider: { "" }, baseURL: URL(fileURLWithPath: "/"), databaseID: "parentodo-dev"
+            session: .shared, bearerTokenProvider: { "" }, baseURL: URL(fileURLWithPath: "/"), databaseID: "parentodo-dev",
+            clock: lifecycleTestClock
         )
         let request = TodoLifecycleChainShiftRequest(payload: payload)
         return ["targetTodoId": request.targetTodoID, "chainIntent": client.shiftIntent(for: request.offset),
