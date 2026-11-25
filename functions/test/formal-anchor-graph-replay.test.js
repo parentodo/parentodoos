@@ -1,7 +1,7 @@
 // Replays every server edge of the three M-ANCHOR graphs (AnchorGraph.tla over shift.cfg, shapes.cfg and recalc.cfg,
 // fixtures in parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/) through the real server code: shifts through
-// commitChainShift, member writes through memberUpdatedHandler (and restoreMember), recalculation steps through
-// resumeAnchorRecalculation. Client edges (NOT_RUN) are counted, not run. Reanchor edges (NO_HANDLER) run no code:
+// commitChainShift, member writes through memberUpdatedHandler (and restoreMember), Todo restores through restoreTodo,
+// recalculation steps through resumeAnchorRecalculation. The other client edges (NOT_RUN) are counted, not run. Reanchor edges (NO_HANDLER) run no code:
 // each must change nothing in the model either (unchanged) or differ under AR-09/AR-10. formal-anchor-graph.js has
 // the edge-to-code mapping and the rules. check-anchor-graph-current.sh (.agents/skills/formal-anchor-replay) proves
 // the fixtures are current.
@@ -36,17 +36,21 @@ const KNOWN_DIFFERENCES = {
     "G36+AR-08 t2.end,ops": { edges: 96, sha256: "64ca13c75e7bf94848aef3f9738dddca2bacebc1d0209366eb9de06d36dc5717" },
   },
   recalc: {
-    "AR-07 ops": { edges: 38127, sha256: "df03534dde7556bc38ef75df79f039f48ad7567829a8f1df8316a494382ba3b6" },
-    "AR-08 anchors": { edges: 89344, sha256: "76c90eec70b7b1a4a6d02bc721048f6be9ad35f56f90a47d99736ba05b140e16" },
-    "AR-08 ops": { edges: 47481, sha256: "bab297daf11d30666754447b57904ecb84f7b69ab2848a53654c72c3e137393d" },
-    "AR-09 t1.start,t1.end": { edges: 6917, sha256: "961d1daee46eafb131ba752e28b0c6aeb1c2009f2c7a8b6ac6b51049337ff1ed" },
-    "AR-09 t2.end": { edges: 814, sha256: "db309fbe15a3a212dca64ff3ae1d9dc46fc903f88a883d711bc9d3b048d3216a" },
-    "AR-09 t2.start,t2.end": { edges: 5885, sha256: "3e8a4f02ef2d04fa5068be9d17900c5665c5b159d74688875ccfc34a98f48bd4" },
-    "AR-10 t2.end": { edges: 109, sha256: "f5a744d4e2ad02964f6504a15eda43537f103b2c8b97a374ede92c7b512bd55d" },
-    "AR-10 t2.start": { edges: 78, sha256: "34ef283fd5de6fe360d55b5b9fce17671835a397f90fef8c60c130a887f00f4c" },
-    "AR-10 t2.start,t2.end": { edges: 7957, sha256: "a01e9d27515376b48c45bb351a4c26754e44396a2a4276ed9a0b4ff9f8c64052" },
-    "G36 t2.end": { edges: 7800, sha256: "48e7050f7231b2546768b1a955a6a5025ee1b47e817e8e28ea20c81afea497ab" },
-    "G36+AR-08 t2.end,ops": { edges: 700, sha256: "df4d533576713dcf1be06fa25094481ffa57fec22d8b4f2a59d64b02e929c500" },
+    "AR-07 ops": { edges: 39946, sha256: "8e1daed357314c2d528e6576b3107e2add997693221a2d3e6f3b1e994ce5968d" },
+    "AR-08 anchors": { edges: 94182, sha256: "46f9db9d42c913d4bdce76db0303992027c1d30cc219c26468135a1905ed2cf5" },
+    "AR-08 ops": { edges: 50812, sha256: "3e6b875f7f35ad8b0451fcd81f3404ec0f293ecef2d2768bf0149f47ee424c18" },
+    "AR-09 t1.start,t1.end": { edges: 6694, sha256: "049ad972fcaaba53d3eeda4e53a4ec3ffa025012d7cdef7566deac3426a20cf2" },
+    "AR-09 t2.end": { edges: 349, sha256: "f72f668f8ee45ae0425b1ae198fab6cf41881a9a382a42a0c50ee18140ae2100" },
+    "AR-09 t2.start,t2.end": { edges: 5355, sha256: "ca3a64a82a3dcf7e187577e0fc6c6343c8961554cc02b22aa021fb2476ca1b3f" },
+    "AR-10 t2.end": { edges: 109, sha256: "23c425f97ca9617f105f53ed6e921eb14192afcded799d082764426f8cb2df93" },
+    "AR-10 t2.start": { edges: 78, sha256: "072ac8a795187db0618e41d158ccb5e9054e28334313dfcb4fa75dd2a43c586b" },
+    "AR-10 t2.start,t2.end": { edges: 8001, sha256: "0ee21a53aa22c0dd020cb89c3e5b45510cdbae003caeca9ea7e99f59bad44e43" },
+    "G36 t2.end": { edges: 10734, sha256: "9a073d0b640061101b6c151f3145fbb9cf4aec32e5ad5f26fd561722b9af183f" },
+    "G36+AR-08 t2.end,ops": { edges: 723, sha256: "eceef4537232f8072c5effea676676e49a535eb5412212927795ac4c4fa080a9" },
+    "G36+LC-PROV t2.end,t2.byCascade": { edges: 723, sha256: "8cdd9038e838005096ff54349163b6544aee8f12f9fdd213a5f80a9d026da44a" },
+    "LC-PROV t1.byCascade": { edges: 35907, sha256: "7740bad3711d8d4d208b6034289751564c2b7881b37247b7ecdd202dd9199429" },
+    "LC-PROV t2.byCascade": { edges: 35233, sha256: "5675e3cac7ba869195bdb700619c39c3b9940481ead21e3ff31e86d6e48f5fbf" },
+    "LC-PROV t3.byCascade": { edges: 40103, sha256: "378186f474da2d37299421e46c8463fed6f3a01aa1adbadc40e69451fdcef1ff" },
   },
 };
 

@@ -7,11 +7,13 @@
 //                                   the member document write, then memberUpdatedHandler (member-triggers.js) with
 //                                   the trigger event; EditBirthInterrupted makes the generation hook throw
 //   RestoreMember                   restoreMember(restoreTodos: true) (members.js), then memberUpdatedHandler
+//   RestoreTodo                     restoreTodo (todo-lifecycle.js), the callable whose field set the iOS client
+//                                   restore writes; both recompute a pending Todo's window (Q-07)
 //   RecalcGenerate, RecalcSeal, RecalcApplyFinalize
 //                                   resumeAnchorRecalculation, one call (anchor-recalculation.js)
 // The code's result is read back into the fixture's state text and compared field by field with the model's
-// successor. Two kinds of edge run no code here. Complete, Revert, ArchiveTodo and RestoreTodo are client status
-// writes, and SubscribeStale is a client Guide create; the Swift graph replay drives all of them (NOT_RUN).
+// successor. Two kinds of edge run no code here. Complete, Revert and ArchiveTodo are client status writes that
+// change no window, and SubscribeStale is a client Guide create; the Swift graph replay drives all of them (NOT_RUN).
 // Reanchor has no handler yet (AR-09, AR-10, NO_HANDLER): its edge is compared against the pre-state with the
 // trigger consumed, which is what the server does today. So a Reanchor edge either changes nothing in the model too
 // (unchanged) or differs under AR-09/AR-10. It is never counted as run or matched.
@@ -50,7 +52,7 @@ const SUBSCRIPTIONS = ["s1", "s2"];
 const REVISION = "2030-12-01T00:00:00.000Z";
 const ARCHIVED_AT = Timestamp.fromDate(new Date("2030-12-15T00:00:00.000Z"));
 const MEMBER_REVISION = 3;
-const MODULES = ["member-triggers", "members", "anchor-recalculation", "anchor-hooks", "chain-shift"];
+const MODULES = ["member-triggers", "members", "anchor-recalculation", "anchor-hooks", "chain-shift", "todo-lifecycle"];
 const STATUS = { p: "pending", d: "done", a: "archived" };
 const STATUS_CODE = { pending: "p", done: "d", archived: "a" };
 const RECALC_ACTIONS = new Set(["RecalcGenerate", "RecalcSeal", "RecalcApplyFinalize"]);
@@ -62,7 +64,6 @@ const NOT_RUN = {
   Complete: "client status write (firestore.rules); the Swift graph replay drives it",
   Revert: "client status write (firestore.rules); the Swift graph replay drives it",
   ArchiveTodo: "client status write (firestore.rules); the Swift graph replay drives it",
-  RestoreTodo: "client status write (firestore.rules); the Swift graph replay drives it",
   SubscribeStale: "client Guide create; the Swift graph replay drives it (FormalAnchorGraphDriver.swift, "
     + "FamilyDataStore.createFromGuide -> TodoRepository.guideCreatePayload)",
 };
@@ -101,7 +102,8 @@ const RULES = [
   },
   {
     rule: "AR-09",
-    decision: "a Todo that returns to pending is re-resolved from its anchor; no server trigger exists",
+    decision: "a Todo that a Revert returns to pending is re-resolved from its anchor by a trigger; no server trigger "
+      + "exists (a restore recomputes in its own transaction, Q-07, and is run as RestoreTodo)",
     matches: (edge) => edge.step.action === "Reanchor" && edge.src.todos[todoIndex(edge.step.target)].due === "r",
     fields: /^t[123]\.(start|end)$/,
   },
@@ -116,10 +118,18 @@ const RULES = [
     decision: "the end of a replayed or recomputed window is the rule's duration from the shifted start (SR-023); "
       + "resolveWindow moves the offset-zero end by the offset, which differs for the month-duration rule R2. "
       + "It owns a past_window flip only when R2's end decides it (floorEvidence), and the end of a window a member "
-      + "restore recomputes (Q-07, restore-window.js)",
+      + "or Todo restore recomputes (Q-07, restore-window.js)",
     matches: (edge) => SHIFT_ACTIONS.has(edge.step.action) || edge.step.action === "RecalcApplyFinalize"
-      || (edge.step.action === "RestoreMember" && restoresWithOffset(edge.src.todos[todoIndex("t2")])),
+      || (edge.step.action === "RestoreMember" && restoresWithOffset(edge.src.todos[todoIndex("t2")]))
+      || (edge.step.action === "RestoreTodo" && edge.step.target === "t2" && restoresWithOffset(edge.src.todos[todoIndex("t2")])),
     fields: /^(t2\.end|outcome:(ok>past_window|past_window>ok))$/,
+  },
+  {
+    rule: "LC-PROV",
+    decision: "a manual restore of a Todo the member cascade archived clears that cascade mark; restoreTodo keeps "
+      + "member_archive_provenance (owner decision 2026-11-24, issue #103; a code fix lane follows)",
+    matches: (edge) => edge.step.action === "RestoreTodo" && edge.src.todos[todoIndex(edge.step.target)].byCascade === "1",
+    fields: /^t[123]\.byCascade$/,
   },
 ];
 const OPEN_RULES = RULES.map((known) => known.rule).sort();
@@ -499,6 +509,12 @@ async function runEdge(ctx, edge, shiftNow) {
       await modules["member-triggers"].memberUpdatedHandler(DATABASE)(event);
     } finally {
       modules["anchor-hooks"].set({});
+    }
+  } else if (step.action === "RestoreTodo") {
+    try {
+      await modules["todo-lifecycle"].restoreTodo(DATABASE, UID, FAMILY, PARENT, step.target, REVISION, "replay-" + edge.number, now);
+    } catch (error) {
+      outcome = error.message;
     }
   } else if (RECALC_ACTIONS.has(step.action)) {
     const result = await modules["anchor-recalculation"].resumeAnchorRecalculation(DATABASE, FAMILY, opDocId(step.op), now);
