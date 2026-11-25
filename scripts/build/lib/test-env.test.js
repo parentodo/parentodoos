@@ -21,6 +21,8 @@ const CONTEXT = [
 // Each sealed switch at the value that turns a skip or a cache off (or points somewhere a test does not own).
 const switchedOn = () => Object.fromEntries(SEALED.filter((name) => name !== "NODE_TEST_CONTEXT").map((name) => [name,
   { PARENTODO_REPLAY_TIER: "nightly", PARENTODO_SCRIPT_TESTS_STAMP: "/nonexistent/stamp", PARENTODO_BUILD_LOG: "/nonexistent/build.log",
+    PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: "0000000000000000000000000000000000000000",
+    PARENTODO_FIGMA_NODE: "1:2", PARENTODO_CPU_ARCH: "x86_64", PARENTODO_AXIOM_GATE: "off",
     PARENTODO_REPLAY_CACHE_DIR: "/nonexistent/cache", BUILD_SLOT: "caller-slot" }[name] ?? "1"]));
 
 test("sealedEnv drops every sealed switch, keeps context, lets extra set any of them, and leaves process.env alone", (t) => {
