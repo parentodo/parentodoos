@@ -373,6 +373,35 @@ test("pre-commit refuses a test file moved to a path outside the test roots", (t
   assert.match(refused.stdout + refused.stderr, /TEST_RENAME: test 'js: old name' is in HEAD but gone from the staged change at scripts\/a\.test\.js:1\./);
 });
 
+// Review r1 of fix/split-equivalence-early: --all passed silently in a clone without a local dev/build.
+function pushedDrop(t, refs) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-all-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  sh("init", "-q", "-b", "lane");
+  fs.mkdirSync(path.join(repo, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\ntest("keep", () => {});\n');
+  sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "base");
+  for (const ref of refs) sh("update-ref", ref, "HEAD");
+  fs.writeFileSync(path.join(repo, A), 'test("keep", () => {});\n');
+  sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "drop");
+  return spawnSync("node", [SCRIPT, "--all"], { cwd: repo, encoding: "utf8", env });
+}
+
+test("--all compares with origin/dev/build when there is no local dev/build", (t) => {
+  const result = pushedDrop(t, ["refs/remotes/origin/dev/build"]);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /TEST_RENAME: test 'js: old name' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:1\./);
+});
+
+test("--all fails, and says how to fix it, when neither dev/build nor origin/dev/build exists", (t) => {
+  const result = pushedDrop(t, []);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /TEST_RENAME: neither dev\/build nor origin\/dev\/build is in this clone, so the tests of HEAD cannot be compared with the landing base, at scripts\/verify\/check-split-equivalence\.js:1\. Fix: git fetch origin dev\/build/);
+});
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {

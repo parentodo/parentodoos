@@ -314,8 +314,9 @@ function parseRenames(text) {
 }
 
 // Each problem is { entry, text, fix }. An entry with a problem excuses nothing.
-// A rename into a name that base already has would hide the loss of "from", and two entries into one name collapse two
-// tests into one; both apply only to an entry whose "from" is in base, so the entries of earlier renames stay valid.
+// A rename into a name that base already has would hide the loss of "from"; that rule applies only to an entry whose
+// "from" is in base, so the entries of earlier renames stay valid. Two entries into one name would collapse two tests
+// into one; that rule applies to every entry in the file.
 function renameProblems(entries, headNames, baseNames = new Map()) {
   const problems = [];
   const intoCount = new Map();
@@ -373,8 +374,8 @@ function lineOf(text, needle) {
 }
 
 // Git-hook check (scripts/verify/checks.d/63-test-renames.sh). --staged: when the index changes a test file or the
-// rename list, the staged tree against HEAD. --all: HEAD against its merge base with dev/build, the range a landing
-// checks. One line per finding in the checks.d form.
+// rename list, the staged tree against HEAD. --all: HEAD against its merge base with dev/build (else origin/dev/build;
+// with neither it fails), the range a landing checks. One line per finding in the checks.d form.
 function hookMain(mode) {
   let base;
   let head;
@@ -388,9 +389,17 @@ function hookMain(mode) {
     if (tree === null) return fail("git write-tree failed");
     [base, head, headLabel] = ["HEAD", tree.trim(), "the staged change"];
   } else {
-    if (git(["rev-parse", "--verify", "--quiet", "dev/build^{commit}"]) === null) return 0;
-    const mergeBase = git(["merge-base", "HEAD", "dev/build"]);
-    if (mergeBase === null) return 0;
+    // The landing base: the local dev/build, else origin/dev/build. An unknown base fails: passing would check nothing.
+    const ref = ["dev/build", "origin/dev/build"].find((name) => git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]) !== null);
+    if (!ref) {
+      console.log(`${HOOK_ID}: neither dev/build nor origin/dev/build is in this clone, so the tests of HEAD cannot be compared with the landing base, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch origin dev/build, then run the same git command again.`);
+      return 1;
+    }
+    const mergeBase = git(["merge-base", "HEAD", ref]);
+    if (mergeBase === null) {
+      console.log(`${HOOK_ID}: HEAD and ${ref} share no commit here (a shallow or unrelated clone), so the tests of HEAD cannot be compared with the landing base, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch --unshallow origin, or git fetch origin dev/build, then run the same git command again.`);
+      return 1;
+    }
     [base, head, headLabel] = [mergeBase.trim(), "HEAD", "HEAD"];
   }
   const baseFiles = filesAt(base);
