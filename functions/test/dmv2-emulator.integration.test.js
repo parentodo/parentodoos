@@ -1840,3 +1840,56 @@ test("F16: a resume whose dropped add is already gone, with its claim not yet do
   assert.equal((await read(f16.todoRef("f16-later"))).status, "pending");
   assert.equal((await read(f16.subscriptionRef)).guide_version, 2);
 });
+
+test("F16 (Q-03): an upgrade judges ended on the app's civil today, so an item that ended yesterday in KST is not added at 08:00 KST", async () => {
+  const at0800Kst = new Date("2026-11-24T23:00:00Z");
+  const f16 = await f16Fixture("guide-f16-kst", [
+    f16Item("f16-ended-yesterday-kst", "2026-11-18", 7),
+    f16Item("f16-ends-today-kst", "2026-11-19", 7),
+  ]);
+  const result = await upgradeGuide(DATABASE_ID, { ...f16.payload, today: "2026-11-25" }, at0800Kst);
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  assert.equal(await read(f16.todoRef("f16-ended-yesterday-kst")), null);
+  const endsToday = await read(f16.todoRef("f16-ends-today-kst"));
+  assert.equal(endsToday.status, "pending");
+  assert.equal(endsToday.window_end, "2026-11-25");
+});
+
+test("F16 (Q-03): the critical-upgrade trigger has no client day and keeps the earliest civil today", async () => {
+  const at0800Kst = new Date("2026-11-24T23:00:00Z");
+  const f16 = await f16Fixture("guide-f16-trigger-day", [
+    f16Item("f16-ends-utc-minus-12-today", "2026-11-18", 7),
+    f16Item("f16-ended-everywhere", "2026-11-17", 7),
+  ]);
+  const result = await applyCriticalGuideUpgrade(DATABASE_ID, f16.guideId, f16.guide, 2, at0800Kst, { familyId: f16.familyRef.id });
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  const endsToday = await read(f16.todoRef("f16-ends-utc-minus-12-today"));
+  assert.equal(endsToday?.status, "pending", "an item still current at UTC-12 is added by the trigger");
+  assert.equal(endsToday.window_end, "2026-11-24");
+  assert.equal(await read(f16.todoRef("f16-ended-everywhere")), null);
+});
+
+test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {
+  const f16 = await f16Fixture("guide-104-same-version", [f16Item("same-version-item", "2027-03-01", 7)]);
+  const before = await read(f16.subscriptionRef);
+  await f16.subscriptionRef.update({ guide_version: 2, guide_hash: "v2-earlier" });
+  const subscription = await read(f16.subscriptionRef);
+  const todoRef = f16.todoRef("same-version-item");
+  await todoRef.set({
+    guide_id: f16.guideId, subscription_id: f16.subscriptionRef.id, source_guide_item_id: "same-version-item",
+    subject_member_id: before.subject_member_id, subject_kind: "member", anchor_ref: before.anchor_ref,
+    schedule_rule: f16Item("same-version-item", "2027-03-01", 7).schedule_rule, shift_intent: { kind: "none" },
+    status: "pending", title: "same-version-item earlier", window_start: "2027-03-01", window_end: "2027-03-07",
+    precision: "week", guide_version: 2, generation_operation_id: "earlier-operation",
+    created_at: before.updated_at, updated_at: before.updated_at,
+  });
+  const todo = await read(todoRef);
+
+  const result = await upgradeGuide(DATABASE_ID, {
+    ...f16.payload, today: "2026-11-24", expectedSubscriptionUpdatedAt: subscription.updated_at,
+  }, new Date("2026-11-24T12:00:00Z"));
+  assert.deepEqual(result.results, [], JSON.stringify(result));
+  assert.deepEqual(await read(todoRef), todo);
+  assert.deepEqual(await read(f16.subscriptionRef), subscription);
+  assert.equal((await f16.familyRef.collection("lifecycleOperations").get()).size, 0);
+});
