@@ -4,7 +4,6 @@
 invariants NoDuplicateChannel QuiescentClaimsMatchOS QuiescentSessionIsolation QuiescentExactMatch QuiescentDeniedEmpty LaunchCleanupOnce NoLostChange NoLostDay NoBlindWipe NoStaleDayWhileReady
 
 cfg ActivationCtxFix
-    mutant M10
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0
@@ -18,7 +17,6 @@ cfg ActivationCtxFix
     PRIO = FALSE
 
 cfg CodeTodayActivation
-    mutant M10
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0
@@ -32,7 +30,6 @@ cfg CodeTodayActivation
     PRIO = FALSE
 
 cfg CodeTodayDay
-    mutant M20
     NTodos = 2
     MaxPasses = 1
     MaxChanges = 0
@@ -46,7 +43,6 @@ cfg CodeTodayDay
     PRIO = FALSE
 
 cfg CodeTodayDrop
-    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -60,7 +56,6 @@ cfg CodeTodayDrop
     PRIO = FALSE
 
 cfg CodeTodayRace
-    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -74,7 +69,6 @@ cfg CodeTodayRace
     PRIO = FALSE
 
 cfg CodeTodayWide
-    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -103,7 +97,6 @@ cfg DayOpenNoArm
     PRIO = FALSE
 
 cfg DayRefresh
-    mutant M20
     NTodos = 2
     MaxPasses = 1
     MaxChanges = 0
@@ -117,7 +110,6 @@ cfg DayRefresh
     PRIO = FALSE
 
 cfg DayRefreshSuspended
-    mutant R2
     note DayRefresh's bounds for a suspended process: the day observer (Q-F4, dayArm) does not run, so the background
     note refresh alone must carry the day change (NoLostDay). Kill cfg of R2 and R3.
     NTodos = 2
@@ -133,7 +125,6 @@ cfg DayRefreshSuspended
     PRIO = FALSE
 
 cfg Decided
-    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -147,7 +138,6 @@ cfg Decided
     PRIO = FALSE
 
 cfg Decided3
-    mutant M1
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -161,7 +151,6 @@ cfg Decided3
     PRIO = FALSE
 
 cfg DecidedLife
-    mutant M20
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -175,7 +164,6 @@ cfg DecidedLife
     PRIO = FALSE
 
 cfg DropRaceBothFixes
-    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -202,7 +190,6 @@ cfg DropRaceCtxFixOnly
     PRIO = FALSE
 
 cfg GraphPermission
-    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -216,7 +203,6 @@ cfg GraphPermission
     PRIO = TRUE
 
 cfg GraphPermissionNoPrio
-    mutant M2
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 0
@@ -230,7 +216,6 @@ cfg GraphPermissionNoPrio
     PRIO = FALSE
 
 cfg GraphRace
-    mutant M1
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -244,7 +229,6 @@ cfg GraphRace
     PRIO = TRUE
 
 cfg GraphRaceNoPrio
-    mutant M1
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -258,7 +242,6 @@ cfg GraphRaceNoPrio
     PRIO = FALSE
 
 cfg GraphRefresh
-    mutant M20
     NTodos = 2
     MaxPasses = 1
     MaxChanges = 0
@@ -272,7 +255,6 @@ cfg GraphRefresh
     PRIO = TRUE
 
 cfg GraphSession
-    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -286,7 +268,6 @@ cfg GraphSession
     PRIO = TRUE
 
 cfg GraphSessionNoPrio
-    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -300,7 +281,6 @@ cfg GraphSessionNoPrio
     PRIO = FALSE
 
 cfg K_Core_noI4
-    mutant M16
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -314,7 +294,6 @@ cfg K_Core_noI4
     PRIO = FALSE
 
 cfg K_Core
-    mutant M1
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -328,7 +307,6 @@ cfg K_Core
     PRIO = FALSE
 
 cfg K_CoreFg
-    mutant M4f
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -342,7 +320,6 @@ cfg K_CoreFg
     PRIO = FALSE
 
 cfg K_Fail
-    mutant M7
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0
@@ -356,7 +333,6 @@ cfg K_Fail
     PRIO = FALSE
 
 cfg K_L4
-    mutant L4
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 1
@@ -370,7 +346,6 @@ cfg K_L4
     PRIO = FALSE
 
 cfg K_M12
-    mutant M12
     NTodos = 2
     MaxPasses = 3
     MaxChanges = 1
@@ -384,7 +359,6 @@ cfg K_M12
     PRIO = FALSE
 
 cfg K_Perm
-    mutant M2
     NTodos = 2
     MaxPasses = 2
     MaxChanges = 0

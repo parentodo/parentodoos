@@ -190,30 +190,36 @@ while read -r name expected workers set _; do
   # Vacuity (review r5): a pass cfg must fail on its named mutant, or a weakening knob (an omit, a constraint, a
   # bound) could leave it green on a broken model.
   if [[ "$expected" == pass ]]; then
-    mutant="$(node "${SCRIPT_DIR}/gen-cfgs.js" --mutant-of "$name")"
-    vlog="${OUT_DIR}/${name}.vacuity.log"
-    vdir="${OUT_DIR}/vacuity-${name}"
-    if [[ -z "$mutant" ]]; then
-      vline="BAD | $name | vacuity | no mutant named in cfgs.txt"
-      bad=$((bad + 1))
-    elif ! node "${SCRIPT_DIR}/gen-cfgs.js" --apply-mutant "$mutant" "$vdir" > "$vlog" 2>&1; then
-      vline="BAD | $name | vacuity | mutant $mutant does not apply (see $vlog)"
-      bad=$((bad + 1))
-    else
-      run_tlc "${name}.cfg" "$workers" "$vlog" "$vdir"
-      vkill="$(sed -n 's/.*Invariant \([A-Za-z0-9_]*\) is violated.*/\1/p' "$vlog" | head -1)"
-      if [[ -n "$vkill" ]]; then
-        vline="OK | $name | vacuity | mutant $mutant fails on $vkill"
-      elif ! grep -q "No error has been found" "$vlog"; then
-        vline="BAD | $name | vacuity | mutant $mutant: TLC stopped with an error, not a verdict (see $vlog)"
-        bad=$((bad + 1))
-      else
-        vline="BAD | $name | vacuity | mutant $mutant passes: the cfg checks nothing that mutant breaks (see $vlog)"
-        bad=$((bad + 1))
-      fi
+    pairs="$(node "${SCRIPT_DIR}/gen-cfgs.js" --mutant-of "$name")"
+    if [[ -z "$pairs" ]]; then
+      vline="BAD | $name | vacuity | gen-cfgs.js MUTANTS names no mutant"
+      echo "$vline" >> "$ROWS"; echo "  $vline"; bad=$((bad + 1))
     fi
-    echo "$vline" >> "$ROWS"
-    echo "  $vline"
+    while read -r mutant want; do
+      [[ -n "$mutant" ]] || continue
+      vlog="${OUT_DIR}/${name}.vacuity-${mutant}.log"
+      vdir="${OUT_DIR}/vacuity-${name}-${mutant}"
+      if ! node "${SCRIPT_DIR}/gen-cfgs.js" --apply-mutant "$mutant" "$vdir" > "$vlog" 2>&1; then
+        vline="BAD | $name | vacuity | mutant $mutant does not apply (see $vlog)"
+      else
+        run_tlc "${name}.cfg" "$workers" "$vlog" "$vdir" < /dev/null
+        vkill="$(sed -n 's/.*Invariant \([A-Za-z0-9_]*\) is violated.*/\1/p' "$vlog" | head -1)"
+        if grep -q "is violated by the initial state" "$vlog"; then
+          vline="BAD | $name | vacuity | mutant $mutant breaks $vkill in the initial state, which proves nothing (see $vlog)"
+        elif [[ "$vkill" == "$want" ]]; then
+          vline="OK | $name | vacuity | mutant $mutant fails on $want"
+        elif [[ -n "$vkill" ]]; then
+          vline="BAD | $name | vacuity | mutant $mutant fails on $vkill, not on $want (see $vlog)"
+        elif grep -q "No error has been found" "$vlog"; then
+          vline="BAD | $name | vacuity | mutant $mutant passes: the cfg no longer fails on $want (see $vlog)"
+        else
+          vline="BAD | $name | vacuity | mutant $mutant: TLC stopped with an error, not a verdict (see $vlog)"
+        fi
+      fi
+      [[ "$vline" == OK* ]] || bad=$((bad + 1))
+      echo "$vline" >> "$ROWS"
+      echo "  $vline"
+    done <<< "$pairs"
   fi
 done < "$EXPECTED"
 

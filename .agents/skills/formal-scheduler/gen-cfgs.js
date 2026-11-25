@@ -12,8 +12,6 @@
 //                                            it by name; "export" marks a cfg an export script reads (no row)
 //       note <text>                          a comment line at the top of the cfg
 //       <Constant> = <value>                 one per constant of SCHEMA below, in any order, each with its shape
-//       mutant <ID>                          a mutations.txt block this cfg must fail on; required for every pass
-//                                            row, and check.sh runs it after the cfg passes (review r5)
 // Nothing else is a key (review fsched-pins r3 finding 2): no substitution can get into a cfg, and no value, note
 // or operand may hold <-, (*, *) or \*, because TLC's cfg parser is token based.
 
@@ -55,11 +53,80 @@ const CONSTRAINTS = {
   CodeTodayRace: ["OnlyReadyStarts", "the F1 seed shape: a pass starts only in a ready session (SKILL.md:63)"],
   CodeTodayDrop: ["OnlyReadyStarts", "the F2 seed shape: a pass starts only in a ready session (SKILL.md:65)"],
 };
+
+// Review fsched-pins r6. Each pass cfg's vacuity mutants, by cfg name: [block id, the invariant that block names in
+// mutations.txt]. check.sh requires each to fail the cfg on exactly that invariant, not by the initial state.
+const MUTANTS = {
+  CodeTodayRace: [["M1", "NoDuplicateChannel"]],
+  CodeTodayActivation: [["M10", "LaunchCleanupOnce"]],
+  CodeTodayDrop: [["M2", "QuiescentDeniedEmpty"]],
+  CodeTodayDay: [["M20", "NoStaleDayWhileReady"]],
+  CodeTodayWide: [["M1", "NoDuplicateChannel"]],
+  ActivationCtxFix: [["M10", "LaunchCleanupOnce"]],
+  DayRefresh: [["M20", "NoStaleDayWhileReady"]],
+  DayRefreshSuspended: [["R2", "NoLostDay"]],
+  DropRaceBothFixes: [["M2", "QuiescentDeniedEmpty"]],
+  K_Core: [["M1", "NoDuplicateChannel"], ["M21", "QuiescentSessionIsolation"], ["M15", "QuiescentExactMatch"], ["M13", "NoLostChange"], ["M19", "NoBlindWipe"]],
+  K_Core_noI4: [["M16", "QuiescentClaimsMatchOS"]],
+  K_CoreFg: [["M4f", "QuiescentSessionIsolation"]],
+  K_Perm: [["M2", "QuiescentDeniedEmpty"]],
+  K_Fail: [["M7", "QuiescentClaimsMatchOS"]],
+  K_M12: [["M12", "QuiescentClaimsMatchOS"]],
+  K_L4: [["L4", "NoDuplicateChannel"]],
+  GraphRefresh: [["M20", "NoStaleDayWhileReady"]],
+  GraphRace: [["M1", "NoDuplicateChannel"]],
+  GraphSession: [["M1", "NoDuplicateChannel"]],
+  GraphPermission: [["M2", "QuiescentDeniedEmpty"]],
+  GraphRaceNoPrio: [["M1", "NoDuplicateChannel"]],
+  GraphSessionNoPrio: [["M1", "NoDuplicateChannel"]],
+  GraphPermissionNoPrio: [["M2", "QuiescentDeniedEmpty"]],
+  Decided: [["M1", "NoDuplicateChannel"]],
+  Decided3: [["M1", "NoDuplicateChannel"]],
+  DecidedLife: [["M20", "NoStaleDayWhileReady"]],
+};
+// The fast set (the gate), fixed by name: removing a cfg from it in expected.txt is refused. It holds every cfg whose
+// mutant is the only fast one for an invariant, the three day cfgs, and the defect rows.
+const FAST = ["CodeTodayRace", "CodeTodayActivation", "CodeTodayDrop", "CodeTodayDay", "CodeTodayWide", "DropRaceCtxFixOnly", "LaunchWipeNoKeep", "DayOpenNoArm", "ActivationCtxFix", "DayRefresh", "DayRefreshSuspended", "DropRaceBothFixes", "K_Core", "K_Perm", "K_Fail", "K_L4", "GraphRefresh", "GraphRace", "GraphSession", "GraphPermission"];
+// Per-cfg floors of the integer bounds: a value below its floor is refused (a lowered bound shrinks what TLC explores).
+const FLOORS = {
+  ActivationCtxFix: { NTodos: 2, MaxPasses: 2, MaxChanges: 0, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  CodeTodayActivation: { NTodos: 2, MaxPasses: 2, MaxChanges: 0, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  CodeTodayDay: { NTodos: 2, MaxPasses: 1, MaxChanges: 0, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 1, MaxRelaunch: 0 },
+  CodeTodayDrop: { NTodos: 2, MaxPasses: 3, MaxChanges: 0, MaxResets: 0, MaxFlips: 2, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  CodeTodayRace: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  CodeTodayWide: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 1, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
+  DayOpenNoArm: { NTodos: 2, MaxPasses: 1, MaxChanges: 0, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 1, MaxRelaunch: 0 },
+  DayRefresh: { NTodos: 2, MaxPasses: 1, MaxChanges: 0, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 1, MaxRelaunch: 0 },
+  DayRefreshSuspended: { NTodos: 2, MaxPasses: 1, MaxChanges: 0, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 1, MaxRelaunch: 0 },
+  Decided: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 2, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
+  Decided3: { NTodos: 2, MaxPasses: 3, MaxChanges: 1, MaxResets: 0, MaxFlips: 2, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  DecidedLife: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 1, MaxRelaunch: 1 },
+  DropRaceBothFixes: { NTodos: 2, MaxPasses: 3, MaxChanges: 0, MaxResets: 0, MaxFlips: 2, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  DropRaceCtxFixOnly: { NTodos: 2, MaxPasses: 3, MaxChanges: 0, MaxResets: 0, MaxFlips: 2, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  GraphPermission: { NTodos: 2, MaxPasses: 3, MaxChanges: 0, MaxResets: 0, MaxFlips: 2, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
+  GraphPermissionNoPrio: { NTodos: 2, MaxPasses: 3, MaxChanges: 0, MaxResets: 0, MaxFlips: 2, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
+  GraphRace: { NTodos: 2, MaxPasses: 3, MaxChanges: 1, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  GraphRaceNoPrio: { NTodos: 2, MaxPasses: 3, MaxChanges: 1, MaxResets: 0, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  GraphRefresh: { NTodos: 2, MaxPasses: 1, MaxChanges: 0, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 1, MaxRelaunch: 1 },
+  GraphSession: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  GraphSessionNoPrio: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  K_Core_noI4: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  K_Core: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  K_CoreFg: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  K_Fail: { NTodos: 2, MaxPasses: 2, MaxChanges: 0, MaxResets: 0, MaxFlips: 0, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
+  K_L4: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 0, MaxFlips: 0, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
+  K_M12: { NTodos: 2, MaxPasses: 3, MaxChanges: 1, MaxResets: 0, MaxFlips: 2, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  K_Perm: { NTodos: 2, MaxPasses: 2, MaxChanges: 0, MaxResets: 0, MaxFlips: 2, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  LaunchWipeNoKeep: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
+  TraceExport: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 2, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
+};
 const omitOf = (name) => Object.entries(OMITS).find(([, set]) => set.cfgs.includes(name)) || null;
 const IDENT = /^[A-Za-z][A-Za-z0-9_]*$/;
 const UNSAFE = /<-|\(\*|\*\)|\\\*/;
 
 const crypto = require("node:crypto");
+const { execFileSync } = require("node:child_process");
+const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -89,7 +156,7 @@ function parse(text) {
         const known = words.length <= 3 && (words.length < 3 || words[2] === "export");
         if (!IDENT.test(words[1] || "") || !known) bad(n, `"${body}" is not "cfg <Name> [export]"`);
         if (spec.cfgs.has(words[1])) bad(n, `cfg ${words[1]} is described twice`);
-        cfg = { name: words[1], export: words.includes("export"), line: n, notes: [], values: new Map(), mutant: null };
+        cfg = { name: words[1], export: words.includes("export"), line: n, notes: [], values: new Map() };
         spec.cfgs.set(words[1], cfg);
       } else bad(n, `unknown line "${body}"`);
       return;
@@ -99,17 +166,17 @@ function parse(text) {
       const note = raw.trim().slice(5);
       if (UNSAFE.test(note)) bad(n, "a note may not hold <-, (*, *) or \\*");
       cfg.notes.push(note);
-    } else if (words[0] === "mutant") {
-      if (words.length !== 2 || !/^[A-Za-z0-9]+$/.test(words[1])) bad(n, `mutant ${words.slice(1).join(" ")} is not a block id`);
-      if (cfg.mutant) bad(n, `${cfg.name} names two mutants`);
-      cfg.mutant = words[1];
     } else if (shapeOf.has(words[0]) && words[1] === "=") {
       const value = body.slice(body.indexOf("=") + 1).trim();
       const shape = shapeOf.get(words[0]);
       if (!SHAPES[shape].test(value)) bad(n, `${words[0]} = ${value} is not a${shape === "integer" ? "n" : ""} ${shape}`);
       if (cfg.values.has(words[0])) bad(n, `${cfg.name} sets ${words[0]} twice`);
       cfg.values.set(words[0], value);
-    } else bad(n, `"${words[0]}" is not a key of the cfg schema (${[...shapeOf.keys(), "note", "mutant"].join(", ")})`);
+      const floor = FLOORS[cfg.name] && FLOORS[cfg.name][words[0]];
+      if (floor !== undefined && SHAPES.integer.test(value) && Number(value) < floor) {
+        bad(n, `${cfg.name} ${words[0]} = ${value} is below its floor ${floor} (gen-cfgs.js FLOORS)`);
+      }
+    } else bad(n, `"${words[0]}" is not a key of the cfg schema (${[...shapeOf.keys(), "note"].join(", ")})`);
   });
   return spec;
 }
@@ -160,12 +227,17 @@ function manifestProblems(spec, rendered) {
     for (const inv of invariants) if (!spec.invariants.includes(inv)) problems.push(`gen-cfgs.js OMITS ${set} omits ${inv}, which cfgs.txt does not list at gen-cfgs.js:1`);
   }
   const blocks = mutantBlocks();
-  for (const cfg of spec.cfgs.values()) {
-    if (!cfg.mutant) continue;
-    const block = blocks.get(cfg.mutant);
-    if (!block) problems.push(`${cfg.name}'s mutant ${cfg.mutant} is not a block of mutations.txt at cfgs.txt:${cfg.line}`);
-    else if (block.control) problems.push(`${cfg.name}'s mutant ${cfg.mutant} is a control block (NONE), which no cfg may fail on at cfgs.txt:${cfg.line}. Fix: name a mutant the cfg fails on`);
+  for (const [name, pairs] of Object.entries(MUTANTS)) {
+    if (!spec.cfgs.has(name)) problems.push(`gen-cfgs.js MUTANTS names ${name}, which cfgs.txt does not describe at gen-cfgs.js:1`);
+    for (const [id, inv] of pairs) {
+      const block = blocks.get(id);
+      if (!block) problems.push(`${name}'s mutant ${id} is not a block of mutations.txt at gen-cfgs.js:1`);
+      else if (block.control) problems.push(`${name}'s mutant ${id} is a control block (NONE), which no cfg may fail on at gen-cfgs.js:1. Fix: name a mutant the cfg fails on`);
+      else if (block.invariant !== inv) problems.push(`${name}'s mutant ${id} names ${block.invariant} in mutations.txt, not ${inv} at gen-cfgs.js:1`);
+    }
   }
+  for (const name of Object.keys(FLOORS)) if (!spec.cfgs.has(name)) problems.push(`gen-cfgs.js FLOORS names ${name}, which cfgs.txt does not describe at gen-cfgs.js:1`);
+  for (const name of spec.cfgs.keys()) if (!FLOORS[name]) problems.push(`${name} has no floors in gen-cfgs.js FLOORS at gen-cfgs.js:1`);
   for (const name of spec.invariants) {
     if (!defined.has(name)) problems.push(`cfgs.txt lists ${name}, which RescheduleCoordinator.tla does not define at cfgs.txt:1. Fix: restore the definition, or remove the invariant from cfgs.txt and mutations.txt together`);
   }
@@ -178,10 +250,14 @@ function manifestProblems(spec, rendered) {
   }
   const rows = readRows();
   const fastChecks = new Set();
+  const fastTargets = new Set();
   for (const [name, row] of rows) {
-    if (row.expected === "pass" && spec.cfgs.has(name) && !spec.cfgs.get(name).mutant) {
-      problems.push(`${name} passes in expected.txt but names no mutant at cfgs.txt:${spec.cfgs.get(name).line}. Fix: add "mutant <ID>", a mutations.txt block it fails on, so check.sh can show the cfg is not vacuous`);
+    if (row.expected === "pass" && !(MUTANTS[name] || []).length) {
+      problems.push(`${name} passes in expected.txt but MUTANTS names no mutant for it at gen-cfgs.js:1. Fix: add a pair [block, invariant] it fails on`);
     }
+    if (FAST.includes(name) && row.set !== "fast") problems.push(`${name} must stay in the fast set (gen-cfgs.js FAST) at expected.txt:1`);
+    if (row.set === "fast" && !FAST.includes(name)) problems.push(`${name} is fast in expected.txt but not in gen-cfgs.js FAST at expected.txt:1. Fix: name it in FAST`);
+    if (row.set === "fast" && row.expected === "pass") for (const [, inv] of MUTANTS[name] || []) fastTargets.add(inv);
     if (spec.cfgs.get(name)?.export) problems.push(`${name} is marked export in cfgs.txt but has an expected.txt row at expected.txt:1. Fix: keep one`);
     if (!spec.cfgs.has(name)) { problems.push(`expected.txt names ${name}, which cfgs.txt does not describe at expected.txt:1. Fix: describe the cfg in cfgs.txt or remove its row`); continue; }
     if (row.expected !== "pass") {
@@ -193,6 +269,7 @@ function manifestProblems(spec, rendered) {
   for (const name of spec.cfgs.keys()) {
     if (!rows.has(name) && !spec.cfgs.get(name).export) problems.push(`${name} has no row in expected.txt at expected.txt:1. Fix: add its row (cfg, expected, workers, set)`);
   }
+  for (const inv of spec.invariants) if (!fastTargets.has(inv)) problems.push(`no fast pass cfg's mutant targets ${inv} at gen-cfgs.js:1. Fix: give a fast pass cfg a MUTANTS pair for it`);
   for (const inv of spec.invariants) if (!fastChecks.has(inv)) problems.push(`no fast cfg checks ${inv} at expected.txt:1. Fix: keep at least one fast cfg that checks it`);
   return problems;
 }
@@ -225,7 +302,7 @@ function mutantBlocks() {
     const [idName, , invariant] = head.split(" | ");
     const id = idName.split(" ")[0];
     const pairs = [...rest.join("\n").matchAll(/--- old\n([\s\S]*?)\n\+\+\+ new\n([\s\S]*?)(?=\n--- old\n|\n*$)/g)].map((m) => [m[1], m[2]]);
-    blocks.set(id, { control: (invariant || "").startsWith("NONE"), pairs });
+    blocks.set(id, { control: (invariant || "").startsWith("NONE"), invariant: (invariant || "").trim(), pairs });
   }
   return blocks;
 }
@@ -243,15 +320,91 @@ function applyMutant(id, out) {
   fs.writeFileSync(path.join(out, "RescheduleCoordinator.tla"), spec);
 }
 
+
+// Policy summary (review r6): cfgs.txt, gen-cfgs.js's schema, expected.txt and mutations.txt are policy. --check
+// compares them with the committed HEAD and prints one POLICY line per change, saying whether it is weaker, so the
+// hook output and the lane report show what a commit relaxed. It never refuses; the reviewer judges.
+function cfgFacts(text) {
+  const facts = { invariants: new Set(), values: new Map(), constraint: /^CONSTRAINT$/m.test(text) };
+  let block = "";
+  for (const line of text.split("\n")) {
+    if (/^[A-Z_]+/.test(line)) { block = line.split(/\s/)[0]; continue; }
+    const m = line.match(/^    (\S+)(?: = (.*))?$/);
+    if (!m) continue;
+    if (block === "INVARIANTS") facts.invariants.add(m[1]);
+    if (block === "CONSTANTS" && m[2] !== undefined) facts.values.set(m[1], m[2]);
+  }
+  return facts;
+}
+
+function policySummary(rendered) {
+  const git = (...args) => execFileSync("git", ["-C", DIR, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  let prefix;
+  try { prefix = git("rev-parse", "--show-prefix").trim(); git("rev-parse", "--verify", "HEAD"); } catch { return ["no committed base to compare"]; }
+  const old = (file) => { try { return git("show", `HEAD:${prefix}${file}`); } catch { return null; } };
+  const lines = [];
+  // Generated cfgs: the effect of cfgs.txt and the OMITS, CONSTRAINTS and FLOORS schema.
+  for (const [name, out] of rendered) {
+    const before = old(`${name}.cfg`);
+    if (before === null) { lines.push(`${name} is a new cfg`); continue; }
+    if (before === out.text) continue;
+    const a = cfgFacts(before), b = cfgFacts(out.text);
+    for (const inv of a.invariants) if (!b.invariants.has(inv)) lines.push(`${name} no longer checks ${inv} (weaker)`);
+    for (const inv of b.invariants) if (!a.invariants.has(inv)) lines.push(`${name} now checks ${inv} (stronger)`);
+    for (const [k, v] of b.values) {
+      const w = a.values.get(k);
+      if (w === undefined || w === v) continue;
+      const kind = /^\d+$/.test(v) && /^\d+$/.test(w) ? (Number(v) < Number(w) ? "weaker" : "stronger") : "changed";
+      lines.push(`${name} ${k} ${w} -> ${v} (${kind})`);
+    }
+    if (b.constraint && !a.constraint) lines.push(`${name} gains a CONSTRAINT (weaker)`);
+    if (a.constraint && !b.constraint) lines.push(`${name} loses its CONSTRAINT (stronger)`);
+  }
+  // The mutant map and the fast set.
+  const oldGen = old("gen-cfgs.js");
+  let before = {};
+  if (oldGen !== null) {
+    const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gen-cfgs-base-")), "gen-cfgs.js");
+    fs.writeFileSync(tmp, oldGen);
+    try { before = require(tmp); } catch { before = {}; }
+  }
+  if (before.MUTANTS) {
+    const key = ([id, inv]) => `${id} (${inv})`;
+    for (const name of new Set([...Object.keys(before.MUTANTS), ...Object.keys(MUTANTS)])) {
+      const a = new Set((before.MUTANTS[name] || []).map(key)), b = new Set((MUTANTS[name] || []).map(key));
+      for (const k of a) if (!b.has(k)) lines.push(`${name} loses mutant ${k} (weaker)`);
+      for (const k of b) if (!a.has(k)) lines.push(`${name} gains mutant ${k}`);
+    }
+  }
+  if (before.FAST) for (const name of before.FAST) if (!FAST.includes(name)) lines.push(`${name} leaves the fast set (weaker)`);
+  const oldRows = old("expected.txt");
+  if (oldRows !== null) {
+    const rowsOf = (t) => new Map(t.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => { const w = l.trim().split(/\s+/); return [w[0], w]; }));
+    const a = rowsOf(oldRows), b = rowsOf(fs.readFileSync(path.join(DIR, "expected.txt"), "utf8"));
+    for (const [name, w] of a) {
+      const v = b.get(name);
+      if (!v) lines.push(`expected.txt drops ${name} (weaker)`);
+      else if (w[1] !== v[1]) lines.push(`${name} expects ${v[1]} instead of ${w[1]}`);
+      else if (w[3] === "fast" && v[3] !== "fast") lines.push(`${name} moves to ${v[3]} (weaker)`);
+    }
+  }
+  const oldMut = old("mutations.txt");
+  if (oldMut !== null) {
+    const ids = (t) => new Set([...t.matchAll(/^## (\S+)/gm)].map((m) => m[1]));
+    const a = ids(oldMut), b = ids(fs.readFileSync(path.join(DIR, "mutations.txt"), "utf8"));
+    for (const id of a) if (!b.has(id)) lines.push(`mutations.txt drops block ${id} (weaker)`);
+    for (const id of b) if (!a.has(id)) lines.push(`mutations.txt adds block ${id}`);
+  }
+  return lines.length ? lines : ["no change to cfgs.txt, the schema, expected.txt or mutations.txt against HEAD"];
+}
+
 function main(argv) {
   if (argv[0] === "--apply-mutant") {
     applyMutant(argv[1], argv[2]);
     return 0;
   }
   if (argv[0] === "--mutant-of") {
-    const spec = parse(fs.readFileSync(path.join(DIR, "cfgs.txt"), "utf8"));
-    const cfg = spec.cfgs.get(argv[1]);
-    if (cfg && cfg.mutant) console.log(cfg.mutant);
+    for (const [id, inv] of MUTANTS[argv[1]] || []) console.log(`${id} ${inv}`);
     return 0;
   }
   const check = argv.includes("--check");
@@ -283,6 +436,7 @@ function main(argv) {
   for (const file of fs.readdirSync(DIR).filter((f) => f.endsWith(".cfg"))) {
     if (!rendered.has(file.slice(0, -4))) problems.push(`${file} is not described in cfgs.txt at ${file}:1. Fix: describe it in cfgs.txt and generate it, or delete it`);
   }
+  for (const line of policySummary(rendered)) console.log(`POLICY: ${line}`);
   problems.push(...manifestProblems(spec, rendered));
   if (problems.length) { for (const p of problems.sort()) console.log(`MANIFEST: ${p}`); return 1; }
   console.log(`MANIFEST: OK (${rendered.size} cfgs are what cfgs.txt generates; expected.txt, mutations.txt and the spec agree)`);
@@ -290,4 +444,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { parse, render };
+module.exports = { parse, render, OMITS, CONSTRAINTS, MUTANTS, FAST, FLOORS };

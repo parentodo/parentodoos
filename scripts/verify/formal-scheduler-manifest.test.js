@@ -198,13 +198,58 @@ test("a CONSTRAINT in any cfg but CodeTodayRace and CodeTodayDrop is refused on 
 });
 
 test("a pass cfg that names no mutant is refused", () => {
+  // Since review r6 the cfg-to-mutant pairs live in gen-cfgs.js's MUTANTS schema.
   const dir = copySkill();
-  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\n(?:    .*\n)*?)    mutant \S+\n/m, "$1"));
-  refused(dir, /MANIFEST: K_Core passes in expected\.txt but names no mutant/);
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/^  K_Perm: \[.*\],\n/m, ""));
+  refused(dir, /MANIFEST: K_Perm passes in expected\.txt but MUTANTS names no mutant for it/);
 });
 
 test("a mutant that mutations.txt does not hold, or a control block, is refused", () => {
   const dir = copySkill();
-  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg K_Core\n(?:    .*\n)*?    mutant )\S+/m, "$1M5"));
-  refused(dir, /MANIFEST: K_Core's mutant M5 is a control block/);
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/^  K_Perm: \[\["M2", "QuiescentDeniedEmpty"\]\],$/m, '  K_Perm: [["M5", "QuiescentDeniedEmpty"]],'));
+  refused(dir, /MANIFEST: K_Perm's mutant M5 is a control block/);
+});
+
+// Review fsched-pins r6: the vacuity run must fail on the exact invariant its block names, the cfg-to-mutant pairs
+// and the fast set are fixed in the schema, constants have per-cfg floors, and a policy change prints a summary.
+test("r6 probe: lowering a bound below its floor is refused (DayRefresh MaxDays 1 -> 0)", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/(cfg DayRefresh\n(?:    .*\n)*?    MaxDays = )1/, "$10"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: DayRefresh MaxDays = 0 is below its floor 1/);
+});
+
+test("r6 probe: a mutant named in cfgs.txt is refused (the pairs are in the schema)", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg DayRefresh\n)/m, "$1    mutant M18\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: "mutant" is not a key of the cfg schema/);
+});
+
+test("a MUTANTS pair whose invariant is not the one its block names is refused", () => {
+  const dir = copySkill();
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/^  DayRefresh: \[\["M20", "NoStaleDayWhileReady"\]\],$/m, '  DayRefresh: [["M18", "NoStaleDayWhileReady"]],'));
+  refused(dir, /MANIFEST: DayRefresh's mutant M18 names NoBlindWipe in mutations\.txt, not NoStaleDayWhileReady/);
+});
+
+test("every invariant must be the target of a fast pass cfg's mutant", () => {
+  const dir = copySkill();
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/, \["M13", "NoLostChange"\]/, ""));
+  refused(dir, /MANIFEST: no fast pass cfg's mutant targets NoLostChange/);
+});
+
+test("r6 probe: a fixed fast cfg moved to deep is refused", () => {
+  const dir = copySkill();
+  edit(dir, "expected.txt", (t) => t.replace(/^(DayRefresh\s+pass\s+auto\s+)fast/m, "$1deep"));
+  refused(dir, /MANIFEST: DayRefresh must stay in the fast set \(gen-cfgs\.js FAST\)/);
+});
+
+test("a policy change prints a one-line summary of what got weaker", () => {
+  const dir = copySkill();
+  const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  git("init", "-q"); git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "base");
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/cfgs: \["ActivationCtxFix"/, 'cfgs: ["DayRefreshSuspendedCopy", "ActivationCtxFix"').replace(/, \["M15", "QuiescentExactMatch"\]/, ", [\"M15\", \"QuiescentExactMatch\"], [\"M11\", \"QuiescentClaimsMatchOS\"]"));
+  edit(dir, "cfgs.txt", (t) => t.replace(/(cfg K_Fail\n(?:    .*\n)*?    MaxPasses = )(\d+)/, (m, a, b) => a + (Number(b) + 1)));
+  const r = manifest(dir);
+  assert.match(r.output, /POLICY: K_Fail MaxPasses \d+ -> \d+ \(stronger\)/, r.output);
+  assert.match(r.output, /POLICY: K_Core gains mutant M11 \(QuiescentClaimsMatchOS\)/, r.output);
 });
