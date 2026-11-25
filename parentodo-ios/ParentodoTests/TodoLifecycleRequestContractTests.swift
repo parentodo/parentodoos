@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import FirebaseFirestore
+import os
 @testable import Parentodo
 
 /// 2026-11-24 23:00 UTC, which is 2026-11-25 08:00 in Seoul.
@@ -174,6 +175,7 @@ struct TodoLifecycleRequestContractTests {
         let expectedDates = try #require(shiftData["expectedUpdatedAtByTodoId"] as? [String: String])
         #expect(expectedDates["todo-1"] == "2023-11-14T22:13:20.000Z")
         #expect(Set(expectedDates.keys) == Set(["todo-1", "todo-2"]))
+        #expect(shiftData["today"] as? String == "2026-11-25", "a shift sends the device civil today, not the UTC date")
     }
     @Test("hard delete keeps the callable envelope")
     @MainActor
@@ -253,6 +255,46 @@ struct TodoLifecycleRequestContractTests {
         #expect(data["targetTodoId"] as? String == "todo-1")
         #expect(data["expectedUpdatedAtByTodoId"] as? [String: String] == ["todo-1": fractionalISO(expected)])
         #expect((data["chainIntent"] as? [String: Any])?["kind"] as? String == "relativeOffset")
+        #expect(data["today"] as? String == "2026-11-25", "a queued shift sends the device civil today, not the UTC date")
+    }
+    @Test("a queued solo shift sends the civil day it is drained on, not the day it was queued (SR-006)")
+    @MainActor
+    func queuedShiftSendsDrainDay() async throws {
+        let requestBox = LockedRequestBox()
+        let shiftData = Data(#"{"result":{"updatedAt":"2026-07-10T00:00:00Z","acknowledgedAt":"2026-07-10T00:00:01Z","updatedTodos":[{"id":"todo-1","title":"Shifted","window_start":"2026-07-10","window_end":"2026-07-11","precision":"day","status":"pending","sort_order":1}]}}"#.utf8)
+        RecordingURLProtocol.handler = { request in
+            requestBox.append(request)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, shiftData)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RecordingURLProtocol.self]
+        // 2026-11-23 23:00 UTC, which is 2026-11-24 08:00 in Seoul.
+        let instant = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_795_474_800))
+        let clock = AppClock(now: { instant.withLock { $0 } }, calendar: lifecycleTestClock.calendar)
+        let client = TodoLifecycleAPIClientRepository(session: URLSession(configuration: configuration), bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID, clock: clock)
+        let expected = Date(timeIntervalSince1970: 1_752_000_000)
+        let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected], mode: .soloPinned)), expectedUpdatedAt: expected)
+        #expect(TodoMutationOperationPayloadEncoder.data(from: shift.payload)["today"] == nil, "today is the send day, so the queued payload does not keep one")
+        _ = try await client.apply(shift)
+        instant.withLock { $0 = Date(timeIntervalSince1970: 1_795_561_200) }
+        _ = try await client.apply(shift)
+        let bodies = try requestBox.requests.map { try #require($0.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["data"] as? [String: Any]) }
+        #expect(bodies.map { $0["mode"] as? String } == ["soloPinned", "soloPinned"])
+        #expect(bodies.map { $0["today"] as? String } == ["2026-11-24", "2026-11-25"], "the same queued shift sent a day later carries the later day")
+    }
+    @Test("a shift refused with invalid_client_today is a terminal invalid request, as upgradeGuide's is")
+    @MainActor
+    func invalidClientTodayIsTerminal() async throws {
+        let (client, _) = try makeClient(responseStatus: 400, responseBody: ["error": ["status": "INVALID_ARGUMENT", "message": "invalid_client_today"]])
+        let expected = Date(timeIntervalSince1970: 1_752_000_000)
+        let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected])), expectedUpdatedAt: expected)
+        do {
+            _ = try await client.apply(shift)
+            Issue.record("Expected invalid_client_today to fail the shift")
+        } catch let error as TodoLifecycleAPIError {
+            #expect(error == .invalidRequest("invalid_client_today"))
+            #expect(TodoMutationTerminalMapper.map(TodoRepository.operationErrorCode(for: error)) == .reject(.invalidRequest))
+        }
     }
     @Test("custom todo window resolution sends subjects and decodes the server window")
     @MainActor

@@ -58,10 +58,14 @@ extension TodoLifecycleAPIClientRepository {
         context: TodoLifecycleOperationContext
     ) async throws -> [TodoLifecycleMutationReceipt] {
         try validateChainShift(request)
+        // SR-006 (Q-03): the server checks the past window on the device civil today at send time, so a
+        // queued shift drained a day later carries the later day. The queued payload keeps no today.
+        let today = clock.now().isoDateString(in: clock.calendar().timeZone)
         return try await committedCall(
             "commitChainShift",
             [
                 "operationId": context.operationID,
+                "today": today,
                 "targetTodoId": request.targetTodoID,
                 "chainIntent": shiftIntent(for: request.offset),
                 "mode": request.mode.rawValue,
