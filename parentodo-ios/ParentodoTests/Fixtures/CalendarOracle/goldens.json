@@ -718,6 +718,35 @@
    "kind": "guide_sequence"
   },
   {
+   "cr": "CR-022",
+   "expected": "2027-01-31..2027-02-28",
+   "id": "G47",
+   "input": {
+    "baseline": {
+     "duration": {
+      "month": 1
+     },
+     "end": "2027-02-27",
+     "portion": null,
+     "start": "2027-01-30"
+    },
+    "deltas": [
+     {
+      "day": 1
+     }
+    ],
+    "window": {
+     "duration": {
+      "month": 1
+     },
+     "end": "2027-02-27",
+     "portion": null,
+     "start": "2027-01-30"
+    }
+   },
+   "kind": "guide_sequence"
+  },
+  {
    "cr": "CR-001",
    "expected": "valid / invalid / invalid / invalid / invalid",
    "id": "G37",
@@ -901,7 +930,7 @@
   ],
   "generator": "calendar-oracle 1",
   "python": "3.14.7",
-  "schedule_shift_rules_sha256": "74454804959838e77af4fb522eb550dc3599e16d884da087a4a4161b2a29729b",
+  "schedule_shift_rules_sha256": "e9e0a92ba1cccf57c9d1387e28fff57a2d74893587b359489e626444391a9331",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
    "zones": {

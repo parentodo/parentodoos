@@ -329,6 +329,16 @@ def _():
     return b["end"] == "2027-02-27" and R.anchored_window(b, {"month": 1}) == W("2027-02-28", "2027-03-27")
 
 
+@ex("G36/owner 2026-11-25", "anchored day/week moves keep the day count: {month: 1} rule 2027-01-30..02-27 + 1 day -> 01-31..02-28, + 1 week -> 02-06..03-06; {month: 1, day: 1} -> 02-28..03-27 + 1 day")
+def _():
+    b = G.guide_baseline("2027-01-30", {"distance": {"day": 0}, "target": None, "window_duration": {"month": 1}})
+    return (b == {**b, "start": "2027-01-30", "end": "2027-02-27"}
+            and R.anchored_window(b, {"day": 1}) == W("2027-01-31", "2027-02-28")
+            and R.anchored_window(b, {"week_of_year": 1}) == W("2027-02-06", "2027-03-06")
+            and R.anchored_window(b, {"month": 1, "day": 1}) == W("2027-03-01", "2027-03-28")
+            and R.anchored_window(b, {"day": 1})["start"] == R.add_offset(b["start"], {"day": 1}))
+
+
 @ex("SR-013/A-3", "weekOfMonth week 1 is clipped to the month: base 2029-01-28, week 1 of Feb 2029 -> 2029-02-01")
 def _():
     return (R.align_to_target("2029-01-28", {"weekOfMonth": 1}) == "2029-02-01"

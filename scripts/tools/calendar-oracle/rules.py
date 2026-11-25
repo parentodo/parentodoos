@@ -256,8 +256,12 @@ def shift_stored_window(window, offset):
 #          re-resolved from the rule with the summed offset; a one-day item stays one day
 #          (2027-02-28 + 1 month -> 2027-03-28 only). SR-042's month-end stretch applies only on
 #          the stored path (anchor unknown)."
-#   So the start is the aligned baseline start + summed offset (SR-014, triage A-4) and the end
-#   comes from the rule's window_duration on that start (SR-010), never from SR-042.
+# Owner 2026-11-25 (next to G36): "a day or week move of an anchored Guide Todo keeps the day
+#          count: both ends move by the same days (2027-01-30..02-27 + 1 day -> 01-31..02-28)."
+#   So the year and month components re-resolve: start = aligned baseline start + those components
+#   (SR-014, triage A-4), end = the rule's window_duration on that start (SR-010), never SR-042.
+#   The week (x7) and day components then move both ends, as SR-043 does for month portions. A
+#   summed offset with days (a day move, the pinned bridge, a recompute) keeps the day count.
 #   baseline["duration"] is the rule's window_duration (None = one day), as guide_rules gives it.
 # ---------------------------------------------------------------------------
 def anchored_window(baseline, offset):
@@ -268,8 +272,10 @@ def anchored_window(baseline, offset):
         w = month_portion_window(ny, nm, baseline["portion"])
         days = 7 * o["week_of_year"] + o["day"]
         return {"start": P.add_days(w["start"], days), "end": P.add_days(w["end"], days)}
-    s = add_offset(baseline["start"], o)
-    return {"start": s, "end": inclusive_end(s, baseline["duration"])}
+    s = add_offset(baseline["start"], {"year": o["year"], "month": o["month"]})
+    e = inclusive_end(s, baseline["duration"])
+    days = 7 * o["week_of_year"] + o["day"]
+    return {"start": P.add_days(s, days), "end": P.add_days(e, days)}
 
 
 def _replays_stored(baseline, stored_offset, stored_window):

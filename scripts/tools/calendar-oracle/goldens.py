@@ -1,7 +1,9 @@
-"""Goldens G01-G46 of the calendar oracle design (v2 section 7), each tied to its CR id.
+"""Goldens G01-G47 of the calendar oracle design (v2 section 7), each tied to its CR id.
 
 Expected values are the design's "expected" column, completed where the owner ruled:
-G36 states the whole window (owner 2026-11-22: a one-day anchored item stays one day), and the
+G36 states the whole window (owner 2026-11-22: a one-day anchored item stays one day); G47 is the
+owner decision of 2026-11-25 next to it (an anchored day or week move keeps the day count), added
+after the clean room; and the
 refusal codes the design leaves as "refused" are the documented codes (SR-008 date_out_of_range,
 SR-080 window_end_before_today). The clean-room authors A (rules.py) and B (hand goldens) agree
 on all 52 rows (compare.py, lane report).
@@ -126,6 +128,7 @@ def _month(y, m, part):
 
 ONE_DAY_0131 = {"start": "2027-01-31", "end": "2027-01-31", "portion": None, "duration": None}
 ONE_DAY_0229 = {"start": "2028-02-29", "end": "2028-02-29", "portion": None, "duration": None}
+MONTH_0130 = {"start": "2027-01-30", "end": "2027-02-27", "portion": None, "duration": {"month": 1}}
 G26_WEEKS = "2026-12-28..2027-01-03 ; 2027-01-04..2027-01-10"
 _INSTANTS = [P.days_from_civil(2026, 11, 22) * 86400 + 11 * 3600 + 30 * 60, P.days_from_civil(2026, 11, 22) * 86400 + 12 * 3600]
 GUIDE = {"guide_id": "g1", "subscription_id": "s1"}
@@ -184,6 +187,8 @@ GOLDENS = [
                                    "pinned_delta": {"month": 1}, "relative_delta": {"day": 1}}, "2027-03-01..2027-03-02"),
     _g("G36", "CR-022", "guide_sequence", {"baseline": ONE_DAY_0229, "window": ONE_DAY_0229, "deltas": [{"year": 1, "month": 1}]},
        "2029-03-29..2029-03-29"),
+    _g("G47", "CR-022", "guide_sequence", {"baseline": MONTH_0130, "window": MONTH_0130, "deltas": [{"day": 1}]},
+       "2027-01-31..2027-02-28"),
     _g("G37", "CR-001", "strict", {"strings": ["2000-02-29", "1900-02-29", "2100-02-29", "2027-04-31", "2027-13-01"]},
        "valid / invalid / invalid / invalid / invalid"),
     _g("G38", "CR-080", "past_check", {"today": TODAY, "ends": ["2026-11-21", "2026-11-22"]}, "refused:window_end_before_today / accepted"),

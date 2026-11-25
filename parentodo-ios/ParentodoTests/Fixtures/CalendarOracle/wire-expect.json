@@ -7179,7 +7179,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-24,2029-02-23",
+    "expected": "todo-2=2029-01-24,2029-02-20",
     "gesture": "stepper:w-1",
     "mode": "soloRelative"
    },
@@ -7191,7 +7191,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-24,2029-02-23;todo-3=2029-02-21,2029-02-27",
+    "expected": "todo-2=2029-01-24,2029-02-20;todo-3=2029-02-21,2029-02-27",
     "gesture": "stepper:w-1",
     "mode": "chain"
    },
@@ -7215,7 +7215,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-30,2029-02-27",
+    "expected": "todo-2=2029-01-30,2029-02-26",
     "gesture": "stepper:d-1",
     "mode": "soloRelative"
    },
@@ -7227,13 +7227,13 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-30,2029-02-27;todo-3=2029-02-27,2029-03-05",
+    "expected": "todo-2=2029-01-30,2029-02-26;todo-3=2029-02-27,2029-03-05",
     "gesture": "stepper:d-1",
     "mode": "chain"
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-03-03,2029-04-02",
+    "expected": "todo-2=2029-03-03,2029-03-30",
     "gesture": "stepper:d31",
     "mode": "soloRelative"
    },
@@ -7245,13 +7245,13 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-03-03,2029-04-02;todo-3=2029-03-31,2029-04-06",
+    "expected": "todo-2=2029-03-03,2029-03-30;todo-3=2029-03-31,2029-04-06",
     "gesture": "stepper:d31",
     "mode": "chain"
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2028-12-31,2029-01-30",
+    "expected": "todo-2=2028-12-31,2029-01-27",
     "gesture": "stepper:d-31",
     "mode": "soloRelative"
    },
@@ -7263,7 +7263,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2028-12-31,2029-01-30;todo-3=2029-01-28,2029-02-03",
+    "expected": "todo-2=2028-12-31,2029-01-27;todo-3=2029-01-28,2029-02-03",
     "gesture": "stepper:d-31",
     "mode": "chain"
    },
@@ -7287,7 +7287,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-01,2029-01-31",
+    "expected": "todo-2=2029-01-01,2029-01-28",
     "gesture": "picker:prev1st",
     "mode": "soloRelative"
    },
@@ -7299,7 +7299,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-01,2029-01-31;todo-3=2029-01-29,2029-02-04",
+    "expected": "todo-2=2029-01-01,2029-01-28;todo-3=2029-01-29,2029-02-04",
     "gesture": "picker:prev1st",
     "mode": "chain"
    },
@@ -7323,7 +7323,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-15,2029-02-14",
+    "expected": "todo-2=2029-01-15,2029-02-11",
     "gesture": "picker:the15th",
     "mode": "soloRelative"
    },
@@ -7335,7 +7335,7 @@
    },
    {
     "case": "anchored|month1@2029-01-31",
-    "expected": "todo-2=2029-01-15,2029-02-14;todo-3=2029-02-12,2029-02-18",
+    "expected": "todo-2=2029-01-15,2029-02-11;todo-3=2029-02-12,2029-02-18",
     "gesture": "picker:the15th",
     "mode": "chain"
    },
@@ -7503,7 +7503,7 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-02-22,2029-03-21",
+    "expected": "todo-2=2029-02-22,2029-03-24",
     "gesture": "stepper:w-1",
     "mode": "soloRelative"
    },
@@ -7515,7 +7515,7 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-02-22,2029-03-21;todo-3=2029-03-25,2029-03-31",
+    "expected": "todo-2=2029-02-22,2029-03-24;todo-3=2029-03-25,2029-03-31",
     "gesture": "stepper:w-1",
     "mode": "chain"
    },
@@ -7539,7 +7539,7 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-02-28,2029-03-27",
+    "expected": "todo-2=2029-02-28,2029-03-30",
     "gesture": "stepper:d-1",
     "mode": "soloRelative"
    },
@@ -7551,13 +7551,13 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-02-28,2029-03-27;todo-3=2029-03-31,2029-04-06",
+    "expected": "todo-2=2029-02-28,2029-03-30;todo-3=2029-03-31,2029-04-06",
     "gesture": "stepper:d-1",
     "mode": "chain"
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-04-01,2029-04-30",
+    "expected": "todo-2=2029-04-01,2029-05-01",
     "gesture": "stepper:d31",
     "mode": "soloRelative"
    },
@@ -7569,13 +7569,13 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-04-01,2029-04-30;todo-3=2029-05-02,2029-05-08",
+    "expected": "todo-2=2029-04-01,2029-05-01;todo-3=2029-05-02,2029-05-08",
     "gesture": "stepper:d31",
     "mode": "chain"
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-01-29,2029-02-27",
+    "expected": "todo-2=2029-01-29,2029-02-28",
     "gesture": "stepper:d-31",
     "mode": "soloRelative"
    },
@@ -7587,13 +7587,13 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-01-29,2029-02-27;todo-3=2029-03-01,2029-03-07",
+    "expected": "todo-2=2029-01-29,2029-02-28;todo-3=2029-03-01,2029-03-07",
     "gesture": "stepper:d-31",
     "mode": "chain"
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-04-01,2029-04-30",
+    "expected": "todo-2=2029-04-01,2029-05-01",
     "gesture": "picker:next1st",
     "mode": "soloRelative"
    },
@@ -7605,13 +7605,13 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-04-01,2029-04-30;todo-3=2029-05-02,2029-05-08",
+    "expected": "todo-2=2029-04-01,2029-05-01;todo-3=2029-05-02,2029-05-08",
     "gesture": "picker:next1st",
     "mode": "chain"
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-02-01,2029-02-28",
+    "expected": "todo-2=2029-02-01,2029-03-03",
     "gesture": "picker:prev1st",
     "mode": "soloRelative"
    },
@@ -7623,7 +7623,7 @@
    },
    {
     "case": "anchored|month1@2029-03-01",
-    "expected": "todo-2=2029-02-01,2029-02-28;todo-3=2029-03-04,2029-03-10",
+    "expected": "todo-2=2029-02-01,2029-03-03;todo-3=2029-03-04,2029-03-10",
     "gesture": "picker:prev1st",
     "mode": "chain"
    },
@@ -17448,7 +17448,7 @@
   ],
   "generator": "calendar-oracle 1",
   "python": "3.14.7",
-  "schedule_shift_rules_sha256": "74454804959838e77af4fb522eb550dc3599e16d884da087a4a4161b2a29729b",
+  "schedule_shift_rules_sha256": "e9e0a92ba1cccf57c9d1387e28fff57a2d74893587b359489e626444391a9331",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
    "zones": {
