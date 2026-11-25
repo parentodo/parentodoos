@@ -47,6 +47,7 @@ extension RescheduleCoordinator {
         await reconcile(startedIn: generation, now: now)
         // A refusal that lands during the pass must not leave its adds claimed.
         _ = await permissionAllowsScheduling()
+        Self.logger.debug("pass done, claims: \(Self.scheduledIdentifiers.sorted(), privacy: .public)")
     }
 
     /// The pass's plan, read when the pass reaches the head of the reconciliation chain, so it
@@ -63,6 +64,7 @@ extension RescheduleCoordinator {
 
     private func removePreviousLaunchNotificationsIfNeeded() {
         guard !Self.processLaunchCleanupDone else { return }
+        Self.logger.debug("launch wipe clears the pending queue")
         notificationCenter.removeAllPendingNotifications()
         Self.processLaunchCleanupDone = true
     }
