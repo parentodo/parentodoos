@@ -221,7 +221,7 @@ extension TodoRepository {
         return data["kind"] as? String == "pinned"
     }
 
-    nonisolated private static func decodeAnchorRefForTransaction(_ value: Any?) -> AnchorRef? {
+    nonisolated static func decodeAnchorRefForTransaction(_ value: Any?) -> AnchorRef? {
         guard let data = value as? [String: Any],
               data["member_id"] == nil,
               let ownerMemberId = data["owner_member_id"] as? String,

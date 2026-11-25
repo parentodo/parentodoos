@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("./lib/test-env");
 const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const { once } = require("node:events");
@@ -159,17 +160,17 @@ async function stopGroup(pgid) {
 }
 
 function envFor(fixture, extra = {}) {
-  // A caller already inside a lease (local-build's preflight runs this file) must not leak its
-  // lease into the fixture: build-slot treats an inherited BUILD_SLOT as its own and stops acquiring.
-  const base = { ...process.env, PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
-    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "", PARENTODO_BUILD_SLOT_MIN_FREE_GB: "", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "", FAKE_SIMCTL_BOOTED: "", FAKE_SIMCTL_LOG: "", FAKE_SIMCTL_SHUTDOWN_RC: "",
-    BUILD_SLOT: "", PARENTODO_SIMULATOR_ID: "", FAKE_LOCAL_HOSTNAME: "", BUILD_SLOT_WAIT_SECONDS: "", BUILD_SLOT_WAIT_POLL_SECONDS: "", FAKE_PS_REAL: "", FAKE_PS_LSTART_FAIL: "", FAKE_SIMCTL_HANG_MARK: "",
+  const base = sealedEnv({ PATH: `${fixture.binDir}:${process.env.PATH}`, PARENTODO_BUILD_SLOT_STATE_DIR: fixture.stateDir,
+    PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PARENTODO_BUILD_SLOTS: "",
+    // The fixture's DerivedData sits on this Mac's TMPDIR disk; only the disk guard case may depend on its free space.
+    PARENTODO_BUILD_SLOT_MIN_FREE_GB: "0", FAKE_PS_OUTPUT: "", FAKE_SIMCTL_JSON: "", FAKE_SIMCTL_BOOTED: "", FAKE_SIMCTL_LOG: "", FAKE_SIMCTL_SHUTDOWN_RC: "",
+    PARENTODO_SIMULATOR_ID: "", FAKE_LOCAL_HOSTNAME: "", BUILD_SLOT_WAIT_SECONDS: "", BUILD_SLOT_WAIT_POLL_SECONDS: "", FAKE_PS_REAL: "", FAKE_PS_LSTART_FAIL: "", FAKE_SIMCTL_HANG_MARK: "",
     // The lock is held for well under a second; a limit no load can reach keeps a slow Mac from failing a case (the imac
     // gate once hit 30 s). The case that proves a stuck holder is still reported sets its own limit.
     BUILD_SLOT_LOCK_TIMEOUT_SECONDS: "300", XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_EMULATOR_PORT_OFFSET: "",
     // UI-run queue state stays inside the fixture: this Mac's real UI runs must never be counted.
     TMPDIR: path.join(fixture.root, "tmp"), PARENTODO_CONFIG_DIR: path.join(fixture.root, "config"),
-    PARENTODO_UI_TEST_MAX_CONCURRENT: "", PARENTODO_UI_TEST_WAIT_SECONDS: "10", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2", PARENTODO_UI_RUN_TICKET: "" };
+    PARENTODO_UI_TEST_MAX_CONCURRENT: "", PARENTODO_UI_TEST_WAIT_SECONDS: "10", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" });
   return { ...base, ...extra };
 }
 
@@ -282,6 +283,68 @@ test("a second acquire takes slot 2 with another offset and derived data path", 
   assert.notEqual(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
   assert.equal(readField(fixture, 2, "offset"), "20");
   assert.equal(readField(fixture, 2, "simulator"), OTHER_UDID);
+});
+
+// Lead measurement 2026-11-24: a lane that got slot 2 after building in slot 1 rebuilt cold (~12 min under load vs ~2 min
+// warm), because the DerivedData path followed the slot number.
+test("a lease keeps its worktree's warm DerivedData when another repo holds slot 1", (t) => {
+  const fixture = makeFixture(t);
+  writeSlot(fixture, 1, { owner: process.pid, offset: 10, simulator: OTHER_UDID, repo: "/elsewhere/other-repo",
+    derived_data: path.join(fixture.derivedRoot, "wt-other-repo-slot1"), acquired_at: 1 });
+  fs.mkdirSync(derivedPath(fixture, 1), { recursive: true });
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const values = parseAssignments(result.stdout);
+  assert.equal(values.BUILD_SLOT, "2");
+  assert.equal(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+});
+
+test("a lease takes a warm DerivedData path over a lower one that is not on disk", (t) => {
+  const fixture = makeFixture(t);
+  fs.mkdirSync(derivedPath(fixture, 2), { recursive: true });
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  const values = parseAssignments(result.stdout);
+  assert.equal(values.BUILD_SLOT, "1");
+  assert.equal(values.XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
+});
+
+test("two live leases of one worktree never share a DerivedData path, even a warm one", (t) => {
+  const fixture = makeFixture(t);
+  fs.mkdirSync(derivedPath(fixture, 1), { recursive: true });
+  const first = run(fixture, ["acquire", "--slots", "3", "--simulator", UDID]);
+  const second = run(fixture, ["acquire", "--slots", "3", "--simulator", OTHER_UDID]);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(parseAssignments(first.stdout).XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+  assert.equal(parseAssignments(second.stdout).XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 2));
+});
+
+test("a dead lease's DerivedData path is free again", (t) => {
+  const fixture = makeFixture(t);
+  writeSlot(fixture, 1, { owner: deadPid(), offset: 10, simulator: OTHER_UDID, repo: fixture.repo, derived_data: derivedPath(fixture, 1), acquired_at: 1 });
+  fs.mkdirSync(derivedPath(fixture, 1), { recursive: true });
+  const result = run(fixture, ["acquire", "--simulator", UDID]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(parseAssignments(result.stdout).XCODEBUILD_DERIVED_DATA_PATH, derivedPath(fixture, 1));
+});
+
+test("release deletes the DerivedData path its lease holds under another slot number, and only that one", (t) => {
+  const fixture = makeFixture(t);
+  for (const slot of [1, 2]) {
+    fs.mkdirSync(derivedPath(fixture, slot), { recursive: true });
+    fs.writeFileSync(path.join(derivedPath(fixture, slot), "build.db"), "x\n");
+  }
+  writeSlot(fixture, 2, { owner: process.pid, offset: 20, simulator: UDID, repo: fixture.repo, derived_data: derivedPath(fixture, 1), acquired_at: 1 });
+  const kept = run(fixture, ["release", "--slot", "2", "--keep-derived-data"]);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.ok(fs.existsSync(derivedPath(fixture, 1)), "--keep-derived-data deleted the lease's path");
+  writeSlot(fixture, 2, { owner: process.pid, offset: 20, simulator: UDID, repo: fixture.repo, derived_data: derivedPath(fixture, 1), acquired_at: 1 });
+  const result = run(fixture, ["release", "--slot", "2"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.existsSync(derivedPath(fixture, 1)), false, "the lease's own path survived a plain release");
+  assert.ok(fs.existsSync(derivedPath(fixture, 2)), "release deleted a path its lease did not hold");
+  assert.doesNotMatch(result.stderr, /not deleting/);
 });
 
 test("a third acquire at --slots 2 exits 2 and leaves both slots intact", (t) => {
@@ -1076,10 +1139,11 @@ test("a run's lease belongs to the run: killed, it frees the simulator although 
   const first = startWaiter(fixture, ["run", "--", "sleep", "60"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
   await until(() => fs.existsSync(path.join(fixture.stateDir, "slot-1", "owner")), "the first run to lease");
   assert.equal(readField(fixture, 1, "owner"), String(first.child.pid), "the lease names the run, not its caller");
-  const sleeper = spawnSync("/usr/bin/pgrep", ["-P", String(first.child.pid)], { encoding: "utf8" }).stdout.trim();
+  let sleeper = "";
+  await until(() => (sleeper = spawnSync("/usr/bin/pgrep", ["-x", "-P", String(first.child.pid), "sleep"], { encoding: "utf8" }).stdout.trim()) !== "", `the first run to start its command: ${first.stderr}`);
   first.child.kill("SIGKILL");
   await first.exited;
-  if (sleeper) for (const pid of sleeper.split("\n")) { try { process.kill(Number(pid), "SIGKILL"); } catch {} }
+  process.kill(Number(sleeper), "SIGKILL");
   const second = run(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_WAIT_SECONDS: "2", BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
   assert.equal(second.status, 0, second.stderr);
   assert.equal(second.stdout, "RAN\n");
@@ -1099,6 +1163,46 @@ test("a run's lease belongs to the run: its caller exits first, and the simulato
   const refused = run(fixture, ["acquire", "--simulator", UDID], { FAKE_SIMCTL_JSON: fixture.simctl });
   assert.equal(refused.status, 2, refused.stdout + refused.stderr);
   assert.match(refused.stderr, new RegExp(`simulator ${UDID} is already leased by slot 1 \\(pid ${runPid}, repo .*, held for \\d+s\\)`));
+});
+
+// Review N0: local-build's replay lease came from a bare acquire, so it belonged to the build's shell alone; a SIGKILL of
+// that shell freed the simulator while the replay lane it had started still drove it.
+test("a lease held for a process outlives a SIGKILL of the leasing shell until that process ends", async (t) => {
+  const fixture = makeFixture(t);
+  const marker = path.join(fixture.root, "lane.pid");
+  const env = envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl });
+  const script = [
+    `eval "$(${shq(fixture.script)} acquire --simulator ${UDID})" || exit 9`,
+    "sleep 60 & lane=$!",
+    `${shq(fixture.script)} hold --slot "$BUILD_SLOT" --pid "$lane" || exit 8`,
+    `echo "$lane" > ${shq(marker)}`,
+    "wait",
+  ].join("\n");
+  const shell = spawn("bash", ["-c", script], { env, stdio: "ignore", detached: true });
+  fixture.adopt(shell.pid);
+  const exited = once(shell, "exit");
+  await until(() => fs.existsSync(marker) && fs.readFileSync(marker, "utf8").trim() !== "", "the shell to lease and hold for its lane");
+  const lane = Number(fs.readFileSync(marker, "utf8").trim());
+  process.kill(shell.pid, "SIGKILL");
+  await exited;
+  const refused = run(fixture, ["acquire", "--simulator", UDID], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(refused.status, 2, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, new RegExp(`simulator ${UDID} is already leased by slot 1 \\(pid \\d+, repo .*, command pid ${lane}, held for \\d+s\\)`));
+  process.kill(lane, "SIGKILL");
+  await until(() => { try { process.kill(lane, 0); return false; } catch { return true; } }, "the lane to exit");
+  const granted = run(fixture, ["acquire", "--simulator", UDID], { FAKE_SIMCTL_JSON: fixture.simctl });
+  assert.equal(granted.status, 0, granted.stderr);
+  assert.match(granted.stdout, new RegExp(`PARENTODO_SIMULATOR_ID=${UDID}`));
+});
+
+test("hold refuses a slot this shell does not lease and a pid that is not alive", (t) => {
+  const fixture = makeFixture(t);
+  const leased = spawnSync("bash", ["-c", `${shq(fixture.script)} acquire --simulator ${UDID} >/dev/null && ${shq(fixture.script)} hold --slot 1 --pid ${deadPid()}`], { encoding: "utf8", env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }) });
+  assert.equal(leased.status, 5, leased.stderr);
+  assert.match(leased.stderr, /pid \d+ is not alive; nothing recorded for slot 1/);
+  const other = spawnSync("bash", ["-c", `${shq(fixture.script)} hold --slot 1 --pid ${process.pid}; exit $?`], { encoding: "utf8", env: envFor(fixture) });
+  assert.equal(other.status, 5, other.stderr);
+  assert.match(other.stderr, /slot 1 is not leased to this shell; nothing recorded/);
 });
 
 // Review should-fix 5: waiters polled and whoever took the lock first won, so one could lose every round to later ones.
@@ -1269,4 +1373,99 @@ test("on the M4, run refuses a command whose -destination names a simulator othe
   const allowed = run(fixture, ["run", "--", "xcodebuild", "test", "-destination", `platform=iOS Simulator,id=${DUO}`], { ...env, PARENTODO_SIMULATOR_ID: DUO });
   assert.equal(allowed.status, 0, allowed.stderr);
   assert.match(allowed.stdout, /XCODEBUILD RAN test -destination/);
+});
+
+
+// Double lease, cause A: a lease in a slot above the caller's slot count was invisible, so a caller with a smaller count
+// (a list edit under ~/.local/bin/buildslot, or local-build.sh run directly) leased a simulator slot 3 held.
+test("a live lease in a slot above the caller's slot count still holds its simulator and offset", (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_BUILD_SLOTS: "3" };
+  const held = parseAssignments(run(fixture, ["acquire"], env).stdout);
+  fs.renameSync(path.join(fixture.stateDir, "slot-1"), path.join(fixture.stateDir, "slot-3"));
+  const two = { ...env, PARENTODO_BUILD_SLOTS: "2" };
+  const named = run(fixture, ["acquire", "--simulator", held.PARENTODO_SIMULATOR_ID], two);
+  assert.equal(named.status, 2, named.stdout + named.stderr);
+  assert.match(named.stderr, new RegExp(`simulator ${held.PARENTODO_SIMULATOR_ID} is already leased by slot 3 \\(pid ${process.pid}`));
+  const other = run(fixture, ["acquire"], two);
+  assert.equal(other.status, 0, other.stderr);
+  const lease = parseAssignments(other.stdout);
+  assert.notEqual(lease.PARENTODO_SIMULATOR_ID, held.PARENTODO_SIMULATOR_ID, "a second lease took the simulator slot 3 holds");
+  assert.notEqual(lease.PARENTODO_EMULATOR_PORT_OFFSET, held.PARENTODO_EMULATOR_PORT_OFFSET, "a second lease took the port offset slot 3 holds");
+  assert.deepEqual(slotStates(fixture).filter((slot) => slot.state === "leased").map((slot) => slot.index), [1, 3]);
+});
+
+// Double lease, cause B: the lease named only the build-slot process, so a SIGKILL to it alone (which skips every trap)
+// freed the simulator while the command it started still used it.
+test("a run killed alone keeps its simulator leased until its command ends", async (t) => {
+  const fixture = makeFixture(t);
+  const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID };
+  const first = startDetached(fixture, ["run", "--", "sleep", "60"], env);
+  let command = "";
+  await until(() => (command = spawnSync("/usr/bin/pgrep", ["-x", "-P", String(first.child.pid), "sleep"], { encoding: "utf8" }).stdout.trim()) !== "", `the first run to start its command: ${first.stderr}`);
+  first.child.kill("SIGKILL");
+  await first.exited;
+  assertAlivePid(command);
+  const refused = run(fixture, ["run", "--no-wait", "--", "echo", "RAN"], env);
+  assert.equal(refused.status, 2, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, new RegExp(`simulator ${UDID} is already leased by slot 1 \\(pid \\d+, repo .*, command pid ${command}, held for`));
+  assert.equal(refused.stdout, "", "a second run drove the simulator the orphaned command still uses");
+  process.kill(Number(command), "SIGKILL");
+  await until(() => { try { process.kill(Number(command), 0); return false; } catch { return true; } }, "the orphaned command to exit");
+  const after = run(fixture, ["run", "--no-wait", "--", "echo", "RAN"], env);
+  assert.equal(after.status, 0, after.stderr);
+  assert.equal(after.stdout, "RAN\n");
+});
+
+// Double lease, cause R: a run released its slot number at exit even when another run held that slot by then.
+test("a run whose slot another run now holds leaves that lease and its DerivedData when it ends", async (t) => {
+  const fixture = makeFixture(t);
+  const first = startDetached(fixture, ["run", "--", "sleep", "60"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
+  let command = "";
+  await until(() => (command = spawnSync("/usr/bin/pgrep", ["-x", "-P", String(first.child.pid), "sleep"], { encoding: "utf8" }).stdout.trim()) !== "", `the first run to start its command: ${first.stderr}`);
+  const other = spawn("sleep", ["60"], { stdio: "ignore", detached: true });
+  fixture.adopt(other.pid);
+  const derived = derivedPath(fixture, 2);
+  fs.mkdirSync(derived, { recursive: true });
+  fs.rmSync(path.join(fixture.stateDir, "slot-1"), { recursive: true });
+  writeSlot(fixture, 1, { owner: other.pid, owner_start: lockStart(other.pid), owner_parent: "", owner_parent_start: "", repo: fixture.repo,
+    offset: 10, simulator: UDID, derived_data: derived, acquired_at: Math.floor(Date.now() / 1000) });
+  process.kill(Number(command), "SIGTERM");
+  await first.exited;
+  assert.ok(fs.existsSync(path.join(fixture.stateDir, "slot-1")), "the ending run deleted the lease another run holds");
+  assert.equal(readField(fixture, 1, "owner"), String(other.pid));
+  assert.ok(fs.existsSync(derived), "the ending run deleted the DerivedData of another run's lease");
+  assert.match(first.stderr, new RegExp(`left slot 1 leased: it belongs to pid ${other.pid} \\(repo .*\\), not to this run`));
+});
+
+test("release --slot from a shell that does not hold the lease leaves it and says why (exit 5)", async (t) => {
+  const fixture = makeFixture(t);
+  const lane = startLane(fixture, 60, { FAKE_SIMCTL_JSON: fixture.simctl });
+  await lane.ready;
+  const refused = run(fixture, ["release", "--slot", "1"]);
+  assert.equal(refused.status, 5, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /left slot 1 leased: it belongs to pid \d+ \(repo .*\), not to this shell/);
+  assert.equal(slotStates(fixture)[0].state, "leased", "release --slot freed a lease another shell holds");
+});
+
+// The replay pass (lib/replay-pass.sh) leases its second simulator from the local-build shell in a command substitution
+// and releases it with --slot from that shell.
+test("a shell that acquired in a command substitution releases its lease with --slot", (t) => {
+  const fixture = makeFixture(t);
+  const script = shq(fixture.script);
+  const lease = `lease_it() { lease="$(${script} acquire --simulator ${UDID} 2>/dev/null)"; slot="$(printf '%s\\n' "$lease" | sed -n 's/^BUILD_SLOT=//p')"; }`;
+  const result = spawnSync("bash", ["-c", `${lease}; lease_it; [ -n "$slot" ] || exit 3; ${script} release --slot "$slot" --keep-derived-data >/dev/null || exit 4; [ ! -d ${shq(fixture.stateDir)}/slot-$slot ] || exit 5`],
+    { encoding: "utf8", env: envFor(fixture, { FAKE_SIMCTL_JSON: fixture.simctl }) });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+// Double lease, H2: cmd_acquire runs in a command substitution, where set -e is off, so a failed lease write went on to
+// run the command with no lease on disk.
+test("run exits 2 without running its command when the lease cannot be written", (t) => {
+  const fixture = makeFixture(t);
+  linkBody(path.join(fixture.binDir, "mv"), '#!/bin/bash\ncase "$*" in *"/.slot-"*) exit 1 ;; esac\nexec /bin/mv "$@"\n');
+  const result = run(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.equal(result.stdout, "", "the command ran with no lease on disk");
+  assert.match(result.stderr, /could not write the lease for slot 1/);
 });

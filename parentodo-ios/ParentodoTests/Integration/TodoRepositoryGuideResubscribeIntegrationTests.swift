@@ -219,7 +219,7 @@ struct TodoRepositoryGuideResubscribeEmulatorIntegrationTests {
 /// whose window ended before the send day.
 @MainActor
 private func makeGuideLifecycleRepository() -> TodoRepository {
-    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository())
+    let repository = TodoRepository(lifecycleAPI: TodoLifecycleAPIClientRepository(clock: .device))
     repository.operationDrainClock = { Date(timeIntervalSince1970: 1_704_067_200) }
     return repository
 }

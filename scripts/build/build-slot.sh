@@ -42,18 +42,25 @@ usage: build-slot.sh <command> [options]  (--help)
       A simulator another live lane leases is waited for ($BUILD_SLOT_WAIT_SECONDS,
       default 3600 s, polled every $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing
       who holds it; --no-wait refuses at once (exit 2). Waiters take a simulator
-      in arrival order. A run's lease lives as long as its build-slot process; a dead one is reclaimed.
+      in arrival order. A run's lease lives while its build-slot process or its command lives;
+      a dead one is reclaimed.
       --ui first waits for a machine UI-run slot (ui-test-max-concurrent) holding
       nothing, then leases an iPhone 12 unless PARENTODO_SIMULATOR_ID names one.
       On the M4 every lease is the iPhone Duo; another simulator is refused (exit 2).
 
-  release [--slot N] [--keep-derived-data]   free this shell's slot, keep its
-      simulator booted, delete its DerivedData unless --keep-derived-data.
+  hold --slot N --pid P   the lease of slot N, which this shell holds, also lives while
+      process P lives, as a run's lease lives while its command does; exit 5 when the
+      slot is not this shell's or P is not alive.
 
-  status [--json]   show every slot as free or leased.
+  release [--slot N] [--keep-derived-data]   free this shell's slot, keep its
+      simulator booted, delete its DerivedData unless --keep-derived-data. A slot
+      this shell did not acquire is left leased (exit 5).
+
+  status [--json]   show every slot as free or leased, and every lease above the count.
 
 Exit codes: 2 no free slot/offset/simulator/lock; 3 low DerivedData disk
-(default 12 GB); 4 usage; 5 release refused while a live xcodebuild uses DerivedData.
+(default 12 GB); 4 usage; 5 release refused (a live xcodebuild uses DerivedData, or
+the slot is not this shell's).
 EOF
 }
 
@@ -80,6 +87,10 @@ slot_is_live() {
   local n="$1" parent name
   [ -d "$STATE_DIR/slot-$n" ] || return 1
   if pid_alive "$(slot_field "$n" owner)" "$(slot_field "$n" owner_start)"; then
+    return 0
+  fi
+  # A run's command outlives a build-slot killed alone (SIGKILL skips every trap) and still drives the simulator.
+  if pid_alive "$(slot_field "$n" command)" "$(slot_field "$n" command_start)"; then
     return 0
   fi
   parent="$(slot_field "$n" owner_parent)"
@@ -213,10 +224,21 @@ check_disk() {
   fi
 }
 
+# Every slot number with a lease dir on disk. Callers disagree on the slot count (a list edit under ~/.local/bin/buildslot,
+# local-build.sh run directly), so every scan of existing leases reads these; the count only caps a new slot number.
+leased_slots() {
+  local dir n
+  for dir in "$STATE_DIR"/slot-*; do
+    n="${dir##*/slot-}"
+    case "$n" in ''|*[!0-9]*) continue ;; esac
+    [ ! -d "$dir" ] || printf '%s\n' "$n"
+  done
+}
+
 reclaim_dead_slots() {
-  local max="$1" n
-  for ((n = 1; n <= max; n++)); do
-    [ ! -d "$STATE_DIR/slot-$n" ] || slot_is_live "$n" || rm -rf "$STATE_DIR/slot-$n"
+  local n
+  for n in $(leased_slots); do
+    slot_is_live "$n" || rm -rf "$STATE_DIR/slot-$n"
   done
 }
 
@@ -232,8 +254,8 @@ lowest_free_slot() {
 }
 
 slot_field_list() {
-  local max="$1" field="$2" n value out=""
-  for ((n = 1; n <= max; n++)); do
+  local field="$1" n value out=""
+  for n in $(leased_slots); do
     slot_is_live "$n" || continue
     value="$(slot_field "$n" "$field")"
     if [ -n "$value" ]; then
@@ -249,12 +271,12 @@ slot_age() {
   case "$at" in ''|*[!0-9]*) printf '?' ;; *) printf '%s' "$(($(date +%s) - at))" ;; esac
 }
 
-# The slot number whose live lease holds simulator $2, or nothing.
+# The slot number whose live lease holds simulator $1, or nothing.
 simulator_holder() {
-  local max="$1" n
-  for ((n = 1; n <= max; n++)); do
+  local n
+  for n in $(leased_slots); do
     slot_is_live "$n" || continue
-    [ "$(slot_field "$n" simulator)" != "$2" ] || { printf '%s' "$n"; return 0; }
+    [ "$(slot_field "$n" simulator)" != "$1" ] || { printf '%s' "$n"; return 0; }
   done
 }
 
@@ -288,6 +310,25 @@ choose_offset() {
   return 1
 }
 
+# The DerivedData path for a new lease: wt-<worktree>-slot<i> for the lowest i whose path no live lease records, preferring
+# one already on disk. The suffix no longer follows the slot number, so a lane that gets slot 2 after building in slot 1
+# keeps its warm DerivedData, and two live leases still never hold one path. Called under the lock.
+choose_derived_data() {
+  local base n held="" i first=""
+  base="$(derived_data_root)/wt-$(worktree_name)-slot"
+  for n in $(leased_slots); do
+    slot_is_live "$n" || continue
+    held="$held$(slot_field "$n" derived_data)"$'\n'
+  done
+  for ((i = 1; i <= 64; i++)); do
+    case $'\n'"$held" in *$'\n'"$base$i"$'\n'*) continue ;; esac
+    [ -n "$first" ] || first="$base$i"
+    [ ! -d "$base$i" ] || { printf '%s' "$base$i"; return 0; }
+  done
+  [ -n "$first" ] || return 1
+  printf '%s' "$first"
+}
+
 worktree_name() {
   local toplevel
   toplevel="$(git -C "$REPO_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
@@ -302,7 +343,7 @@ write_slot() {
   local owner parent=""
   TMP_SLOT_DIR="$STATE_DIR/.slot-$n.$$"
   mkdir -p "$TMP_SLOT_DIR"
-  # A run's lease lives exactly as long as this build-slot process, which runs the command and then releases. A bare
+  # A run's lease lives while this build-slot process (which runs the command and then releases) or its command lives. A bare
   # acquire exits at once, so its lease belongs to the calling shell (or, from a command substitution, that shell's parent).
   if [ "${LEASE_BY_RUN:-false}" = true ]; then
     owner=$$
@@ -370,12 +411,12 @@ cmd_acquire() {
       [ "$wait" = true ] && [ $((SECONDS - began)) -lt "$WAIT_SECONDS" ] || exit 2
       continue
     fi
-    reclaim_dead_slots "$max"
+    reclaim_dead_slots
     who=""
     if [ -n "$simulator" ]; then
-      holder="$(simulator_holder "$max" "$simulator")"
+      holder="$(simulator_holder "$simulator")"
       if [ -n "$holder" ]; then
-        who="leased by slot $holder (pid $(slot_field "$holder" owner), repo $(slot_field "$holder" repo), held for $(slot_age "$holder")s)"
+        who="leased by slot $holder (pid $(slot_field "$holder" owner), repo $(slot_field "$holder" repo)$(cmd="$(slot_field "$holder" command)"; [ -z "$cmd" ] || printf ', command pid %s' "$cmd"), held for $(slot_age "$holder")s)"
       elif [ -n "$busy" ]; then
         who="in use by xcodebuild pid $busy, which holds no build slot"
       else
@@ -401,19 +442,26 @@ cmd_acquire() {
     echo "build-slot: no free build slot, all $max are leased" >&2
     exit 2
   }
-  claimed="$(slot_field_list "$max" offset)"
+  claimed="$(slot_field_list offset)"
   offset="$(choose_offset "$claimed")" || {
     echo "build-slot: no free emulator port offset in $OFFSET_MIN..$OFFSET_MAX" >&2
     exit 2
   }
-  sim="${simulator:-$(choose_simulator "$(slot_field_list "$max" simulator)" || true)}"
+  sim="${simulator:-$(choose_simulator "$(slot_field_list simulator)" || true)}"
   if [ -z "$sim" ]; then
     echo "build-slot: no free iPhone simulator available" >&2
     exit 2
   fi
 
-  derived="$(derived_data_root)/wt-$(worktree_name)-slot$n"
-  write_slot "$n" "$offset" "$sim" "$derived"
+  derived="$(choose_derived_data)" || {
+    echo "build-slot: every DerivedData path of this worktree is leased" >&2
+    exit 2
+  }
+  # A run calls this in a command substitution, where set -e is off: without the exit, a failed write ran the command unleased.
+  write_slot "$n" "$offset" "$sim" "$derived" || {
+    echo "build-slot: could not write the lease for slot $n in $STATE_DIR" >&2
+    exit 2
+  }
   release_lock
 
   if [ "$json" = true ]; then
@@ -425,6 +473,15 @@ cmd_acquire() {
   printf 'PARENTODO_EMULATOR_PORT_OFFSET=%s\n' "$offset"
   printf 'PARENTODO_SIMULATOR_ID=%s\n' "$sim"
   printf 'XCODEBUILD_DERIVED_DATA_PATH=%s\n' "$derived"
+}
+
+# Slot $1's lease is this release's to free: a run frees the lease it holds (owner $$, from run_release), and a shell frees
+# what it acquired (owner or owner_parent is the caller). A slot another run has taken since is not.
+slot_is_ours() {
+  local me=$PPID
+  [ "${LEASE_BY_RUN:-false}" != true ] || me=$$
+  { [ "$(slot_field "$1" owner)" = "$me" ] && proc_same_start "$me" "$(slot_field "$1" owner_start)"; } ||
+    { [ "$(slot_field "$1" owner_parent)" = "$me" ] && proc_same_start "$me" "$(slot_field "$1" owner_parent_start)"; }
 }
 
 slot_owned_by() {
@@ -469,7 +526,8 @@ reclaim_derived_data() {
   local slot="$1" path="$2" name kb allowed
   name="$(slot_field "$slot" repo)"; name="$(basename "${name:-$REPO_DIR}")"
   for allowed in /tmp "$(derived_data_root)" "${PARENTODO_BUILD_VOLUME_ROOT:+${PARENTODO_BUILD_VOLUME_ROOT%/}/DerivedData}"; do
-    if [ -n "$allowed" ] && [ "$path" = "$allowed/wt-$name-slot$slot" ]; then
+    # Any wt-<worktree>-slot<i>: the lease recorded it, and choose_derived_data gives a path to one live lease only.
+    if [ -n "$allowed" ] && [[ "$path" =~ ^"$allowed/wt-$name-slot"[0-9]+$ ]]; then
       [ -e "$path" ] || return 0
       kb="$(du -sk "$path" | awk '{ print $1 }')"; case "$kb" in ''|*[!0-9]*) kb=0 ;; esac
       rm -rf "$path"
@@ -514,6 +572,10 @@ cmd_release() {
 
   dir="$STATE_DIR/slot-$slot"
   [ -d "$dir" ] || return 0
+  if ! slot_is_ours "$slot"; then
+    echo "build-slot: left slot $slot leased: it belongs to pid $(slot_field "$slot" owner) (repo $(slot_field "$slot" repo)), not to this $([ "${LEASE_BY_RUN:-false}" = true ] && echo run || echo shell); its holder frees it, or the next acquire reclaims it once that holder and its command have exited" >&2
+    exit 5
+  fi
   derived="$(slot_field "$slot" derived_data)"
   if [ -n "$derived" ] && [ -n "$(live_xcodebuild_users "$derived")" ]; then
     echo "build-slot: refusing to release slot $slot, a live xcodebuild uses $derived" >&2
@@ -558,7 +620,7 @@ cmd_status() {
   max="$(resolve_max_slots)" || usage_error "PARENTODO_BUILD_SLOTS must be a positive integer"
   now="$(date +%s)"
 
-  for ((n = 1; n <= max; n++)); do
+  for n in $({ seq 1 "$max"; leased_slots; } | sort -nu); do
     if slot_is_live "$n"; then
       owner="$(slot_field "$n" owner)"
       parent="$(slot_field "$n" owner_parent)"
@@ -583,6 +645,8 @@ cmd_status() {
           "$n" "$owner" "${parent:+ (parent $parent)}" "$(slot_field "$n" offset)" \
           "$(slot_field "$n" simulator)" "$(slot_field "$n" derived_data)" "$age"
       fi
+    elif [ "$n" -gt "$max" ]; then
+      continue
     elif [ "$json" = true ]; then
       out="$out$sep{\"index\":$n,\"state\":\"free\"}"
       sep=","
@@ -616,6 +680,33 @@ run_check_destinations() {
   done
 }
 
+# local-build leases a replay simulator with a bare acquire, then starts the replay lane that drives it in a background
+# subshell. A SIGKILL of the build's shell skips every trap and leaves the lane running, so the lane is recorded as the
+# lease's command and slot_is_live keeps the lease until it ends too.
+cmd_hold() {
+  local slot="" pid=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --slot) [ $# -ge 2 ] || usage_error "--slot needs a number"; slot="$2"; shift 2 ;;
+      --pid) [ $# -ge 2 ] || usage_error "--pid needs a process id"; pid="$2"; shift 2 ;;
+      *) usage_error "unknown hold option: $1" ;;
+    esac
+  done
+  case "$slot" in ''|*[!0-9]*) usage_error "hold needs --slot <number>" ;; esac
+  case "$pid" in ''|*[!0-9]*) usage_error "hold needs --pid <process id>" ;; esac
+  slot=$((10#$slot))
+  if [ ! -d "$STATE_DIR/slot-$slot" ] || ! slot_is_ours "$slot"; then
+    echo "build-slot: slot $slot is not leased to this shell; nothing recorded" >&2
+    exit 5
+  fi
+  if ! pid_alive "$pid"; then
+    echo "build-slot: pid $pid is not alive; nothing recorded for slot $slot" >&2
+    exit 5
+  fi
+  printf '%s\n' "$(proc_start "$pid")" > "$STATE_DIR/slot-$slot/command_start"
+  printf '%s\n' "$pid" > "$STATE_DIR/slot-$slot/command"
+}
+
 cmd_run() {
   local lease keep=false wait=--wait sim="${PARENTODO_SIMULATOR_ID:-}" derived="${XCODEBUILD_DERIVED_DATA_PATH:-}"
   while :; do
@@ -641,7 +732,11 @@ cmd_run() {
   export BUILD_SLOT PARENTODO_EMULATOR_PORT_OFFSET
   export PARENTODO_SIMULATOR_ID="${sim:-$PARENTODO_SIMULATOR_ID}" XCODEBUILD_DERIVED_DATA_PATH="${derived:-$XCODEBUILD_DERIVED_DATA_PATH}"
   RUN_SLOT="$BUILD_SLOT" KEEP_DERIVED_DATA="$keep"
-  "$@"
+  # The lease names the command too: the child records its own pid and start, then execs the command in that pid. It stays
+  # a foreground child, so it keeps stdin, SIGINT and the exit status as before.
+  bash -c 'source "$1" && printf "%s\n" "$(proc_start $$)" > "$2/command_start" && printf "%s\n" $$ > "$2/command" || {
+      echo "build-slot: could not record the command in the lease $2" >&2; exit 2; }
+    shift 2; exec "$@"' build-slot-command "$SCRIPT_DIR/lib/proc-start.sh" "$STATE_DIR/slot-$BUILD_SLOT" "$@"
 }
 
 main() {
@@ -651,6 +746,7 @@ main() {
   case "$command" in
     acquire) cmd_acquire "$@" ;;
     run) cmd_run "$@" ;;
+    hold) cmd_hold "$@" ;;
     release) cmd_release "$@" ;;
     status) cmd_status "$@" ;;
     --help|-h|help) usage ;;

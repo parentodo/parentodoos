@@ -34,7 +34,7 @@
     {
       "action": "Complete",
       "target": "t2",
-      "occurredOn": 3,
+      "occurredOn": -3,
       "expect": {
         "ok": true,
         "todos": [
@@ -59,7 +59,7 @@
               "end": 4
             },
             "status": "done",
-            "occurredOn": 3,
+            "occurredOn": -3,
             "intent": null
           }
         ]
@@ -96,7 +96,7 @@
               "end": 4
             },
             "status": "done",
-            "occurredOn": 3,
+            "occurredOn": -3,
             "intent": null
           }
         ]

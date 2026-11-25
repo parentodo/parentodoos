@@ -1,7 +1,7 @@
 @preconcurrency import FirebaseFirestore
 
 private struct TodoSubscriptionProjection {
-    let activeOperationBySubscription: [String: String]
+    let activeGenerationBySubscription: [String: ActiveGuideGeneration]
     let inactiveSubscriptionIDs: Set<String>
 }
 
@@ -18,7 +18,7 @@ extension TodoRepository {
         let projection = subscriptionProjection(from: subscriptions.documents)
         let result = projectedTodos(
             documents: todos.documents.map { ($0.documentID, $0.data()) },
-            activeOperationBySubscription: projection.activeOperationBySubscription,
+            activeGenerationBySubscription: projection.activeGenerationBySubscription,
             inactiveSubscriptionIds: projection.inactiveSubscriptionIDs
         )
         CrashLogger.debugLog(
@@ -56,25 +56,13 @@ extension TodoRepository {
         state: TodoGenerationListenerState
     ) -> [ListenerHandle] {
         [
-            FirestoreListenerHandle(todoListener(for: family, state: state)),
+            syncStorage.listenTodos(
+                familyId: family.documentID,
+                onChange: { rows in state.updateTodos(rows) },
+                onError: { message in state.updateTodosFailure(message) }
+            ),
             FirestoreListenerHandle(subscriptionListener(for: family, state: state))
         ]
-    }
-
-    private func todoListener(
-        for family: DocumentReference,
-        state: TodoGenerationListenerState
-    ) -> ListenerRegistration {
-        family.collection("todos").addSnapshotListener { snapshot, error in
-            if let error {
-                CrashLogger.log("[TodoRepo] listener error: \(error)")
-                Task { @MainActor in state.updateTodosFailure(error.localizedDescription) }
-                return
-            }
-            guard let snapshot else { return }
-            let rows = snapshot.documents.map { ($0.documentID, $0.data()) }
-            Task { @MainActor in state.updateTodos(rows) }
-        }
     }
 
     private func subscriptionListener(
@@ -91,7 +79,7 @@ extension TodoRepository {
             let projection = self.subscriptionProjection(from: snapshot.documents)
             Task { @MainActor in
                 state.updateSubscriptions(
-                    projection.activeOperationBySubscription,
+                    projection.activeGenerationBySubscription,
                     inactiveSubscriptionIds: projection.inactiveSubscriptionIDs
                 )
             }
@@ -102,9 +90,9 @@ extension TodoRepository {
         from documents: [QueryDocumentSnapshot]
     ) -> TodoSubscriptionProjection {
         TodoSubscriptionProjection(
-            activeOperationBySubscription: Dictionary(
+            activeGenerationBySubscription: Dictionary(
                 uniqueKeysWithValues: documents.compactMap {
-                    activeOperation(from: $0)
+                    activeGeneration(from: $0)
                 }
             ),
             inactiveSubscriptionIDs: Set(documents.compactMap {
@@ -113,14 +101,15 @@ extension TodoRepository {
         )
     }
 
-    private func activeOperation(
+    private func activeGeneration(
         from document: QueryDocumentSnapshot
-    ) -> (String, String)? {
+    ) -> (String, ActiveGuideGeneration)? {
         let generation = document.data()["active_generation"] as? [String: Any]
-        guard let operationID = generation?["operation_id"] as? String else {
+        guard let operationID = generation?["operation_id"] as? String,
+              let version = generation?["version"] as? Int else {
             return nil
         }
-        return (document.documentID, operationID)
+        return (document.documentID, ActiveGuideGeneration(operationId: operationID, version: version))
     }
 
     private func inactiveSubscriptionID(

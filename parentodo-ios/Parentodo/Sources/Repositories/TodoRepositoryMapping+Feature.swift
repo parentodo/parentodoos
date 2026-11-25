@@ -1,8 +1,13 @@
 import Foundation
 import FirebaseFirestore
 
+struct ActiveGuideGeneration: Equatable, Sendable {
+    let operationId: String
+    let version: Int
+}
+
 private struct TodoProjectionContext {
-    let activeOperationBySubscription: [String: String]
+    let activeGenerationBySubscription: [String: ActiveGuideGeneration]
     let inactiveSubscriptionIds: Set<String>
 }
 
@@ -82,11 +87,11 @@ extension TodoRepository {
 
     nonisolated func projectedTodos(
         documents: [(id: String, data: [String: Any])],
-        activeOperationBySubscription: [String: String],
+        activeGenerationBySubscription: [String: ActiveGuideGeneration],
         inactiveSubscriptionIds: Set<String> = []
     ) -> [Todo] {
         let context = TodoProjectionContext(
-            activeOperationBySubscription: activeOperationBySubscription,
+            activeGenerationBySubscription: activeGenerationBySubscription,
             inactiveSubscriptionIds: inactiveSubscriptionIds
         )
         return documents.compactMap {
@@ -123,13 +128,13 @@ extension TodoRepository {
         let pending = data["pending_generation"] as? [String: Any]
         let pendingOperation = pending?["operation_id"] as? String
         let payload = pending?["payload"] as? [String: Any]
-        guard let operation = context.activeOperationBySubscription[subscription] else {
+        guard let generation = context.activeGenerationBySubscription[subscription] else {
             return pending == nil ? todoFromData(id: id, data: data) : nil
         }
-        if pendingOperation == operation {
+        if pendingOperation == generation.operationId {
             return projectedActiveOperationTodo(id: id, data: data, pending: pending, payload: payload)
         }
-        return projectedCommittedTodo(id: id, data: data, operation: operation)
+        return projectedCommittedTodo(id: id, data: data, generation: generation)
     }
 
     nonisolated private func projectedActiveOperationTodo(
@@ -151,11 +156,15 @@ extension TodoRepository {
     nonisolated private func projectedCommittedTodo(
         id: String,
         data: [String: Any],
-        operation: String
+        generation: ActiveGuideGeneration
     ) -> Todo? {
         guard hasTodoProjectionFields(data) else { return nil }
-        if let generation = data["generation_operation_id"] as? String,
-           generation != operation {
+        // generation_operation_id names the last upgrade that wrote the Todo, so an older stamp is normal (#104).
+        // Only a Todo an unflipped finalize already wrote carries another stamp and a newer version.
+        if let stamp = data["generation_operation_id"] as? String,
+           stamp != generation.operationId,
+           let version = data["guide_version"] as? Int,
+           version > generation.version {
             return nil
         }
         return todoFromData(id: id, data: data)
