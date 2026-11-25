@@ -109,6 +109,21 @@ extension DateSelection {
         windowEnd < today
     }
 
+    /// A window as a Todo document stores it: "YYYY-MM-DD" strings and the precision's raw value.
+    struct WindowKey: Equatable, Sendable {
+        let start: String?
+        let end: String?
+        let precision: String?
+    }
+
+    /// SR-074: a new window (`stored` nil) or a changed one must not end before today. The stored
+    /// window passes unchanged, so an overdue Todo still takes a title or memo edit. The form and
+    /// the edit transaction both call this, so the two cannot disagree on what counts as a change.
+    static func refusesWindow(_ window: WindowKey, stored: WindowKey?, today: String) -> Bool {
+        guard let end = window.end, endsBeforeToday(windowEnd: end, today: today) else { return false }
+        return window != stored
+    }
+
     /// SR-032: a month portion is offered only while its window still ends today or later.
     /// Date stays offered while the month has a day left; the picker then starts at today.
     static func isSelectable(
