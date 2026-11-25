@@ -198,6 +198,45 @@ struct TodoRepositoryMappingTests {
         #expect(flipped.map(\.title) == ["New", "Old replacement"])
     }
 
+    private func r1DoneTodo() -> [String: Any] {
+        todoData([
+            "subscription_id": "sub-1",
+            "title": "Update v1",
+            "status": TodoStatus.done.rawValue,
+            "pending_generation": NSNull()
+        ])
+    }
+
+    @Test("R1: a done Todo the upgrade skipped is shown under the new active operation")
+    @MainActor func doneTodoSkippedByUpgradeIsShown() throws {
+        let repo = TodoRepository()
+        let rows = repo.projectedTodos(
+            documents: [("done", r1DoneTodo())],
+            activeOperationBySubscription: ["sub-1": "op-r1"]
+        )
+        let done = try #require(rows.first)
+        #expect(rows.count == 1)
+        #expect(done.title == "Update v1")
+        #expect(done.status == .done)
+    }
+
+    @Test("R1: a stage of the active operation with a status-less payload hides the Todo")
+    @MainActor func activeOperationStageWithoutStatusHidesTodo() {
+        let repo = TodoRepository()
+        let stage: [String: Any] = [
+            "operation_id": "op-r1", "version": 2, "status": "hidden",
+            "payload": [
+                "title": "Update v2", "task_type": "deadline", "sort_order": 1,
+                "window_start": "2027-01-14", "window_end": "2027-01-20",
+                "precision": Precision.week.rawValue, "guide_version": 2, "guide_hash": "v2"
+            ]
+        ]
+        #expect(repo.projectedTodos(
+            documents: [("done", r1DoneTodo().merging(["pending_generation": stage]) { _, new in new })],
+            activeOperationBySubscription: ["sub-1": "op-r1"]
+        ).isEmpty)
+    }
+
     @Test("Legacy and custom Todos pass through generation projection")
     @MainActor func legacyAndCustomProjection() {
         let repo = TodoRepository()
