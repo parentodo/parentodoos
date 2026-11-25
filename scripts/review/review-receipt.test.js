@@ -332,11 +332,38 @@ function scriptCopy(t) {
   return path.join(root, "scripts", "review", "review-receipt.sh");
 }
 
+const sha256 = (file) => require("node:crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+
+// Rewrites the legacy list of a script copy: its entries, then "freeze-pin <pin>" (the dev/build tip at the freeze; null
+// leaves the line out) and the extra entry.
+function freezeAt(script, pin, entry) {
+  const list = path.join(path.dirname(script), "legacy-receipts.txt");
+  const kept = fs.readFileSync(list, "utf8").split("\n").filter((line) => line && !line.startsWith("freeze-pin "));
+  fs.writeFileSync(list, `${[...kept, ...(pin ? [`freeze-pin ${pin}`] : []), ...(entry ? [entry] : [])].join("\n")}\n`);
+}
+
+// Review r4 finding 1: the list froze b6d16cb2, the unlanded head of the incident, so its report kept the substring
+// check. Only a head already in dev/build at the freeze keeps it.
+test("a frozen receipt whose head was not in dev/build at the freeze is refused", (t) => {
+  const { repo, head, file, lane } = recordWithoutLaneStatus(t);
+  const base = git(repo, "rev-parse", `${head}^`);
+  const script = scriptCopy(t);
+  const verify = () => spawnSync("bash", [script, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  fs.writeFileSync(lane, "Status: DONE-UNVERIFIED (not DONE-VERIFIED). --phase unit failed 12 of 1790 tests\nExecuted 1790 tests\n## Round 2\nStatus: FAILED\n");
+
+  freezeAt(script, base, `${path.basename(file)} ${sha256(file)}`);
+  const result = verify();
+  assert.notEqual(result.status, 0, "an unlanded head must not keep the substring check");
+  assert.match(result.stderr, /RECEIPT-LEGACY: .*\.json names head [0-9a-f]{40}, which was not in dev\/build at the freeze \(freeze-pin [0-9a-f]{40} in .*legacy-receipts\.txt\), .* at .*\.json:1\. Fix: record again with the current script/);
+
+  freezeAt(script, null, null);
+  assert.match(verify().stderr, /RECEIPT-LEGACY: .*freeze-pin missing/, "a list without its freeze-pin line freezes nothing");
+});
+
 test("a receipt frozen in the legacy list keeps the old lane report check, and only with its recorded bytes", (t) => {
   const { repo, head, file, lane } = recordWithoutLaneStatus(t);
   const script = scriptCopy(t);
-  const sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex");
-  fs.appendFileSync(path.join(path.dirname(script), "legacy-receipts.txt"), `${path.basename(file)} ${sha}\n`);
+  freezeAt(script, head, `${path.basename(file)} ${sha256(file)}`);
   const verify = () => spawnSync("bash", [script, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
   fs.writeFileSync(lane, "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n");
@@ -352,11 +379,46 @@ test("a receipt frozen in the legacy list keeps the old lane report check, and o
   assert.match(verify().stderr, /RECEIPT-LEGACY: /, "a frozen receipt whose bytes changed is no longer the frozen one");
 });
 
-test("the frozen legacy list holds only well-formed lines", () => {
-  const list = fs.readFileSync(path.join(path.dirname(checkerPath), "legacy-receipts.txt"), "utf8");
-  const lines = list.split("\n").filter((line) => line && !line.startsWith("#"));
-  assert.ok(lines.length > 0);
-  for (const line of lines) assert.match(line, /^[0-9a-f]{40}\.json [0-9a-f]{64}$/);
+const LEGACY_LIST = path.join(path.dirname(checkerPath), "legacy-receipts.txt");
+const legacyLines = () => fs.readFileSync(LEGACY_LIST, "utf8").split("\n").filter((line) => line && !line.startsWith("#"));
+
+test("the frozen legacy list holds one freeze-pin line and well-formed entries", () => {
+  const lines = legacyLines();
+  assert.equal(lines.filter((line) => /^freeze-pin [0-9a-f]{40}$/.test(line)).length, 1);
+  const entries = lines.filter((line) => !line.startsWith("freeze-pin "));
+  assert.ok(entries.length > 0);
+  for (const line of entries) assert.match(line, /^[0-9a-f]{40}\.json [0-9a-f]{64}$/);
+});
+
+test("every receipt in the frozen legacy list names a head already in dev/build at the freeze-pin", () => {
+  const pin = legacyLines().find((line) => line.startsWith("freeze-pin "))?.slice("freeze-pin ".length);
+  assert.ok(pin, "the list has no freeze-pin line");
+  const landed = new Set(git(__dirname, "rev-list", pin).split("\n"));
+  const late = legacyLines().filter((line) => !line.startsWith("freeze-pin ")).map((line) => line.slice(0, 40)).filter((sha) => !landed.has(sha));
+  assert.deepEqual(late, [], "these heads were not in dev/build at the freeze; their receipts must be recorded again");
+});
+
+test("record and verify-report read a lane report named like an awk assignment from the file, not from stdin", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "/x=y.md\n");
+  fs.writeFileSync(path.join(repo, "x=y.md"), `Lane-Status: DONE-VERIFIED head=${head} executed=4\nRound 2: FAILED\n`);
+  const stdin = `Lane-Status: DONE-VERIFIED head=${head} executed=4\n`;
+  const receiptSh = path.join(__dirname, "review-receipt.sh");
+  const refused = /LANE-STATUS: the last line of x=y\.md is "Round 2: FAILED", not the lane status line/;
+  stampReport(repo, head);
+  const recorded = spawnSync("bash", [receiptSh, "record", "--range", `${base}..${head}`, "--reviewer", REVIEWER, "--author", AUTHOR,
+    "--evidence", "x=y.md", "--verdict", "APPROVE", "--report", path.join(repo, "report.md")], { cwd: repo, encoding: "utf8", env: gitEnv(), input: stdin });
+  assert.notEqual(recorded.status, 0, "the line on stdin must not stand in for the file");
+  assert.match(recorded.stderr, refused);
+
+  assert.equal(record(repo, `${base}..${head}`).status, 0);
+  const file = path.join(receiptDir(repo), `${head}.json`);
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), laneReportPath: "x=y.md" }, null, 2));
+  const verified = spawnSync("bash", [receiptSh, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv(), input: stdin });
+  assert.notEqual(verified.status, 0);
+  assert.match(verified.stderr, refused);
 });
 
 test("verify-report warns but passes for a frozen legacy receipt with no laneReportPath", (t) => {
