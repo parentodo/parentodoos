@@ -51,7 +51,8 @@ struct DataModelSchedulePolicyTests {
         #expect(CivilDatePolicy.format(nextYear) == "2025-02-28")
     }
 
-    // Foundation on iOS 26 and macOS 26 adds -24 months to 2024-02-29 as 2022-03-01 and -48 as 2020-02-28.
+    // Foundation on iOS 26.3.1 and macOS 26.7.3 adds -24 months to 2024-02-29 as 2022-03-01, -48 as 2020-02-28, and
+    // gets other negative moves into February from days 29-31 wrong too (2024-01-31 - 23 months = 2022-03-01).
     @Test("A month move from Feb 29 clamps to the target month's last day (SR-014)", arguments: [
         ("2024-02-29", -24, "2022-02-28"),
         ("2024-02-29", -48, "2020-02-29"),
@@ -60,6 +61,8 @@ struct DataModelSchedulePolicyTests {
         ("2024-02-29", -12, "2023-02-28"),
         ("2024-02-29", 24, "2026-02-28"),
         ("2024-02-29", 48, "2028-02-29"),
+        ("2024-01-31", -23, "2022-02-28"),
+        ("2024-03-31", -25, "2022-02-28"),
     ])
     func monthMoveFromLeapDayClampsOnce(_ start: String, _ months: Int, _ expected: String) throws {
         let offset = DateComponents(month: months)
