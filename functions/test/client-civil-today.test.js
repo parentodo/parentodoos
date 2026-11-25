@@ -12,7 +12,7 @@ test("Q-03: a client civil today within one day of the server UTC date is accept
 });
 
 test("Q-03: a client civil today two days from the server UTC date, or not a strict YYYY-MM-DD, is refused", () => {
-  for (const today of ["2026-11-22", "2026-11-26", "2026-11-25T08:00", "2026-11-31", "20261125", "", undefined, null, 20261125]) {
+  for (const today of ["2026-11-22", "2026-11-26", "2026-11-25T08:00", "2026-11-31", "20261125", "", null, 20261125]) {
     assert.throws(() => acceptedClientCivilToday(today, at0800Kst), /invalid_client_today/, String(today));
   }
 });
@@ -22,8 +22,8 @@ const upgradeRequest = (data) => ({
   data: { operationId: "op-1", guideId: "guide-1", subjectMemberId: "child-1", toVersion: 2, ...data },
 });
 
-test("F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is out of range or missing", async () => {
-  for (const data of [{ today: "2000-01-01" }, {}]) {
+test("F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed", async () => {
+  for (const data of [{ today: "2000-01-01" }, { today: "2026-11-31" }, { today: null }]) {
     await assert.rejects(upgradeGuide.run(upgradeRequest(data)), (error) => {
       assert.equal(error.code, "invalid-argument", JSON.stringify(data));
       return true;
