@@ -95,6 +95,8 @@ final class FormalReconcilerDriver {
     private(set) var debounce: DebounceGate
     private(set) var coordinator: RescheduleCoordinator
     private let day = DayBox()
+    /// The driver's own NotificationCenter for the day change, so no other test's coordinator hears it.
+    private let systemEvents = NotificationCenter()
     private var session: NotificationSession?
     private var labels: [Int: GatedNotificationCenter.Gate] = [:]
     /// Passes started on the current coordinator, and those that finished on coordinators a relaunch replaced.
@@ -118,7 +120,8 @@ final class FormalReconcilerDriver {
         coordinator = RescheduleCoordinator(
             notificationCenter: center,
             clock: ReconcilerConcretizer.clock { day.value },
-            debounceSleep: { try await debounce.wait($0) }
+            debounceSleep: { try await debounce.wait($0) },
+            systemEvents: systemEvents
         )
         completedBase = coordinator.rescheduleGeneration
     }
@@ -180,6 +183,8 @@ final class FormalReconcilerDriver {
             // Every one-shot of the day has fired; the claims are not re-read (model L5).
             day.advance()
             center.removeAllPendingNotifications()
+            // Q-F4: the coordinator hears the day change; in a ready session it arms the debounce.
+            systemEvents.post(name: .NSCalendarDayChanged, object: nil)
         case .relaunch:
             try await relaunch()
         case .refresh:
@@ -217,7 +222,7 @@ final class FormalReconcilerDriver {
     func seedPreviousProcess(world: [AbstractValue]) async {
         let previousCenter = GatedNotificationCenter(gating: false)
         let previous = RescheduleCoordinator(
-            notificationCenter: previousCenter, clock: ReconcilerConcretizer.clock { 0 }
+            notificationCenter: previousCenter, clock: ReconcilerConcretizer.clock { 0 }, systemEvents: NotificationCenter()
         )
         let session = ReconcilerConcretizer.session(0)
         previous.activateSession(session)
@@ -238,7 +243,8 @@ final class FormalReconcilerDriver {
         coordinator = RescheduleCoordinator(
             notificationCenter: center,
             clock: ReconcilerConcretizer.clock { day.value },
-            debounceSleep: { try await debounce.wait($0) }
+            debounceSleep: { try await debounce.wait($0) },
+            systemEvents: systemEvents
         )
         completedBase = coordinator.rescheduleGeneration
     }

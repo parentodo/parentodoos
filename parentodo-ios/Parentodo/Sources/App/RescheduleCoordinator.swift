@@ -26,6 +26,7 @@ final class RescheduleCoordinator {
 
     static let logger = Logger(subsystem: "com.parentodo.app", category: "RescheduleCoordinator")
     private var debounceTask: Task<Void, Never>?
+    private var dayObservers: [NSObjectProtocol] = []
     let notificationCenter: NotificationScheduling
     /// Where a pass reads "now" when its caller passes none.
     let clock: AppClock
@@ -106,12 +107,14 @@ final class RescheduleCoordinator {
     init(
         notificationCenter: NotificationScheduling,
         clock: AppClock = .device,
-        debounceSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        debounceSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        systemEvents: NotificationCenter = .default
     ) {
         self.notificationCenter = notificationCenter
         self.clock = clock
         self.debounceSleep = debounceSleep
         loadHabitStreaksFromDisk()
+        dayObservers = observeDayAndZoneChanges(on: systemEvents)
     }
 
     // MARK: - Configuration
@@ -322,5 +325,26 @@ extension RescheduleCoordinator {
         guard clearingQueue else { return }
         notificationCenter.removeAllPendingNotifications()
         notificationCenter.removeAllDeliveredNotifications()
+    }
+}
+
+// MARK: - Day and time-zone changes (Q-F4)
+
+extension RescheduleCoordinator {
+    /// Re-plans on a day or time-zone change, as a Todo change does: a Todo can become promoted at midnight, and
+    /// every one-shot moves with the day. A suspended app gets these notifications when it resumes; the
+    /// background refresh covers a day it never resumes on.
+    func observeDayAndZoneChanges(on center: NotificationCenter) -> [NSObjectProtocol] {
+        [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange].map { name in
+            center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                Task { @MainActor in self?.dayOrZoneChanged() }
+            }
+        }
+    }
+
+    func dayOrZoneChanged() {
+        guard session != nil, briefingConfigReady else { return }
+        Self.logger.debug("day or time zone changed: debounce armed")
+        schedulePendingReschedule()
     }
 }

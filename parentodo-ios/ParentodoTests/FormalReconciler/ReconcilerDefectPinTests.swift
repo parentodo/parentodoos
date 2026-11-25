@@ -293,6 +293,36 @@ struct ReconcilerDefectPinTests {
         #expect(center.addedIdentifiers.isEmpty)
     }
 
+    // MARK: - Q-F4: a day or time-zone change re-plans
+
+    @Test("Q-F4: a day or time-zone change arms the debounce in a ready session, and nothing before it is ready",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func dayAndZoneChangesArmTheDebounce() async throws {
+        resetProcessWideState()
+        let events = NotificationCenter()
+        let debounce = DebounceGate()
+        let coordinator = RescheduleCoordinator(
+            notificationCenter: PermissionStatusDouble(),
+            debounceSleep: { try await debounce.wait($0) },
+            systemEvents: events
+        )
+        let session = NotificationSession(userId: "u", familyId: "f", generation: 1)
+        coordinator.activateSession(session)
+        defer { coordinator.resetSession() }
+
+        events.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        events.post(name: .NSCalendarDayChanged, object: nil)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(!debounce.isArmed, "armed before the session was ready")
+
+        await coordinator.loadBriefingConfig(familyId: "f", repository: MockTodoRepository())
+        events.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        try await yieldUntil("the time-zone change arms the debounce") { debounce.isArmed }
+        #expect(debounce.fire())
+        events.post(name: .NSCalendarDayChanged, object: nil)
+        try await yieldUntil("the day change arms the debounce") { debounce.isArmed }
+    }
+
     private func readyCoordinator(center: PermissionStatusDouble, todoId: String) async throws -> RescheduleCoordinator {
         let coordinator = RescheduleCoordinator(notificationCenter: center)
         let session = NotificationSession(userId: "u", familyId: "f", generation: 1)
