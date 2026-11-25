@@ -8,6 +8,7 @@ enum TodoClientLifecycleTransactionError: Error, CustomNSError, Equatable {
     case invalidStatusTransition
     case invalidOccurredOn
     case malformedTodo
+    case windowEndsBeforeToday
 
     static var errorDomain: String { "TodoClientLifecycleTransaction" }
 
@@ -19,6 +20,7 @@ enum TodoClientLifecycleTransactionError: Error, CustomNSError, Equatable {
         case .invalidStatusTransition: 5
         case .invalidOccurredOn: 6
         case .malformedTodo: 7
+        case .windowEndsBeforeToday: 8
         }
     }
 }
@@ -42,6 +44,8 @@ extension TodoRepository {
                 return TodoLifecycleAPIError.invalidRequest("invalid_occurred_on")
             case TodoClientLifecycleTransactionError.malformedTodo.errorCode:
                 return TodoLifecycleAPIError.schema("Malformed Todo document")
+            case TodoClientLifecycleTransactionError.windowEndsBeforeToday.errorCode:
+                return TodoLifecycleAPIError.scheduleInPast
             default:
                 // `lifecycleError` maps invalid transitions to FAILED_PRECONDITION, which the
                 // callable error classifier surfaces as `.stale`.
