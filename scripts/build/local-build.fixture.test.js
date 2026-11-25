@@ -30,6 +30,8 @@ test("a run that hangs in its unit pass", async (t) => {
   runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { UNIT_RUNNING: running } }).catch(() => {});
   while (!fs.existsSync(running)) await new Promise((resolve) => setTimeout(resolve, 50));
   fs.writeFileSync(process.env.READY_FILE, JSON.stringify({ root: fixture.root, pid: process.pid }));
+  // The parent checks the run is going before this test ends; the go file says it has looked.
+  while (!fs.existsSync(process.env.GO_FILE)) await new Promise((resolve) => setTimeout(resolve, 50));
   if (process.env.END_BY === "throw") throw new Error("an assertion failed while local-build.sh still ran");
   await new Promise(() => {});
 });
@@ -46,9 +48,10 @@ for (const [name, endBy] of [
   test(`${name} leaves no process of the fixture behind`, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fixture-leak-"));
     const ready = path.join(dir, "ready.json");
+    const go = path.join(dir, "go");
     fs.writeFileSync(path.join(dir, "hang.test.js"), childTest);
     // The child is a node --test of its own, not a subtest of this file's runner.
-    const env = sealedEnv({ READY_FILE: ready, END_BY: endBy });
+    const env = sealedEnv({ READY_FILE: ready, GO_FILE: go, END_BY: endBy });
     const runner = spawn(process.execPath, ["--test", path.join(dir, "hang.test.js")], { env, stdio: "ignore" });
     const runnerExit = once(runner, "exit");
     let root = "";
@@ -63,6 +66,7 @@ for (const [name, endBy] of [
     const started = JSON.parse(fs.readFileSync(ready, "utf8"));
     root = started.root;
     assert.notEqual(processesOf(root), "", "the run was not running when the child test ended");
+    fs.writeFileSync(go, "");
     if (endBy === "runner-term") runner.kill("SIGTERM");
     if (endBy === "file-kill") process.kill(started.pid, "SIGKILL");
     for (let i = 0; i < 150 && processesOf(root) !== ""; i++) await new Promise((resolve) => setTimeout(resolve, 100));
