@@ -43,6 +43,24 @@ const NOT_GATES = [
   "8009 /bin/zsh -c ps ax | grep -q run-merge-gate",
 ];
 
+// Review r2 finding 6: the documented wait loop must end only on exit 1, so a helper that is not found (127) or
+// fails waits on instead of reading as "no gate". The loop is taken from the header as written, with no sleep.
+test("the documented wait loop ends only on exit 1", () => {
+  const loop = fs.readFileSync(HELPER, "utf8").split("\n").find((line) => line.startsWith("#   until "));
+  assert.ok(loop, "the header has no until loop");
+  const command = loop.slice(4).replace(/\s+#.*$/, "").replace("sleep 120", ":");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "gate-running-loop-"));
+  fs.mkdirSync(path.join(repo, "scripts", "build"), { recursive: true });
+  const calls = path.join(repo, "calls");
+  fs.writeFileSync(path.join(repo, "scripts", "build", "gate-running.sh"),
+    `#!/bin/bash\necho x >> ${JSON.stringify(calls)}\nn=$(grep -c . ${JSON.stringify(calls)})\ncase $n in 1) exit 127 ;; 2) exit 2 ;; 3) exit 0 ;; *) exit 1 ;; esac\n`, { mode: 0o755 });
+  const r = spawnSync("bash", ["-c", "set -euo pipefail; " + command], { cwd: repo, encoding: "utf8" });
+  const count = fs.readFileSync(calls, "utf8").split("\n").filter(Boolean).length;
+  fs.rmSync(repo, { recursive: true, force: true });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(count, 4, "the loop ended before the helper said 1");
+});
+
 test("each process that executes the gate is a gate, and its pid is printed", () => {
   for (const line of GATES) {
     const r = withPs([...NOT_GATES, line]);

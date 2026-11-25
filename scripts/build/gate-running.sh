@@ -1,7 +1,7 @@
 #!/bin/bash
 # Is a merge gate running on this Mac? Exit 0 and print the pid of each gate process when one runs, exit 1 when none.
 #   scripts/build/gate-running.sh
-#   while scripts/build/gate-running.sh >/dev/null; do sleep 120; done     # wait for the gate to end
+#   until scripts/build/gate-running.sh >/dev/null; [ $? -eq 1 ]; do sleep 120; done   # wait; only exit 1 ends it
 # A gate process is one that executes the gate, not one whose arguments name it: run-merge-gate.sh run as a program or
 # by a shell, or node running scripts/verify/gate-runner.js. run-merge-gate.sh execs gate-runner.js at once, so a gate
 # started from a terminal soon has no process that names run-merge-gate.sh, and "ps ax | grep run-merge-gate.sh" misses
