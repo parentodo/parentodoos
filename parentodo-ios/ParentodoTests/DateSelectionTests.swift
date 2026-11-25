@@ -22,6 +22,17 @@ import Foundation
         #expect(DateSelection.endsBeforeToday(windowEnd: "2025-12-31", today: "2026-01-01"))
     }
 
+    @Test func onlyANewOrChangedPastWindowIsRefused() {
+        let stored = DateSelection.WindowKey(start: "2026-11-01", end: "2026-11-10", precision: "monthPortion")
+        let dayInside = DateSelection.WindowKey(start: "2026-11-05", end: "2026-11-05", precision: "day")
+        let later = DateSelection.WindowKey(start: "2026-11-21", end: "2026-11-30", precision: "monthPortion")
+
+        #expect(DateSelection.refusesWindow(stored, stored: nil, today: "2026-11-20"))
+        #expect(DateSelection.refusesWindow(stored, stored: stored, today: "2026-11-20") == false)
+        #expect(DateSelection.refusesWindow(dayInside, stored: stored, today: "2026-11-20"))
+        #expect(DateSelection.refusesWindow(later, stored: stored, today: "2026-11-20") == false)
+    }
+
     @Test func anEndedPortionOfThisMonthIsNotSelectable() {
         let today = calendar.date(from: DateComponents(year: 2026, month: 11, day: 21, hour: 12))!
         func selectable(_ month: Int, _ portion: MonthPortionSelection) -> Bool {
