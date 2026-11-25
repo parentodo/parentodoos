@@ -108,7 +108,7 @@ const MODELS = [
     id: "FORMAL_RECONCILER",
     skill: ".agents/skills/formal-scheduler",
     fixtures: ["parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerTraces/", "parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerGraph/"],
-    hook: ["check-traces-current.sh"],
+    hook: ["check-manifest.sh", "check-traces-current.sh"],
     gate: ["check.sh", "check-traces-current.sh", "check-state-graph-current.sh"],
     fix: "run the script named above; after a model, cfg or coordinator change, rerun export-traces.sh and export-graph.sh in the skill folder and commit the regenerated fixtures with the change",
   },
@@ -123,19 +123,22 @@ function modelTriggers(model, files, root) {
 // Runs a model's scripts in order and stops at the first refusal; the note is the model's one line.
 function runModelScripts(model, scripts, root, env, why) {
   const started = Date.now();
+  const policy = [];
   for (const name of scripts) {
     const rel = model.skill + "/" + name;
     if (!fs.existsSync(path.join(root, rel))) {
       return { problems: [`${model.id}: ${why}, but this tree has no ${rel}, so nothing was verified at ${rel}:1. Fix: restore it with git checkout dev/build -- ${model.skill}.`] };
     }
     const { status, output } = run(root, rel, [], env);
+    // A script's POLICY lines (formal-scheduler's gen-cfgs.js, review r6) reach the hook and gate output even on a pass.
+    policy.push(...output.split("\n").filter((l) => l.startsWith("POLICY: ")).map((l) => `${model.id} ${l}`));
     if (status === 2) return { problems: [toolsMissing(model.id, rel, output, root, env)] };
     if (status !== 0) {
       return { problems: [tail(output, 20), `${model.id}: ${rel} refused with exit ${status} (${why}) at ${rel}:1. Fix: ${model.fix}.`] };
     }
   }
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  return { problems: [], note: `${model.id}: PASS ${scripts.join(", ")} (${why}), ${seconds} s` };
+  return { problems: [], note: [`${model.id}: PASS ${scripts.join(", ")} (${why}), ${seconds} s`, ...policy].join("\n") };
 }
 
 function checkModelHooks(mode, root, env = process.env) {

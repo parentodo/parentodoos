@@ -290,7 +290,7 @@ function reconcilerFixture() {
   put(root, model.skill + "/coverage.txt", "sync abc1234\nsrc/coordinator.swift\n");
   for (const name of new Set([...model.hook, ...model.gate])) {
     const key = "STUB_" + name.replace(/\W/g, "_").toUpperCase();
-    put(root, model.skill + "/" + name, `#!/usr/bin/env bash\necho "${name} ran"\nexit "\${${key}:-0}"\n`, 0o755);
+    put(root, model.skill + "/" + name, `#!/usr/bin/env bash\necho "${name} ran"\nif [ -n "\${STUB_POLICY:-}" ]; then echo "POLICY: \$STUB_POLICY"; fi\nexit "\${${key}:-0}"\n`, 0o755);
   }
   g(root, "add", "-A");
   g(root, "commit", "-qm", "reconciler stub");
@@ -351,4 +351,15 @@ test("every MODELS entry names a skill folder, its fixtures and scripts that exi
       assert.ok(fs.statSync(path.join(REPO, model.skill, name)).mode & 0o111, model.skill + "/" + name + " is executable");
     }
   }
+});
+
+// Review fsched-pins r6: a policy change (cfgs.txt, the gen-cfgs.js schema, expected.txt, mutations.txt) must show in
+// the hook output even when every check passes, so the hook runs check-manifest.sh and the note carries its POLICY lines.
+test("the reconciler hook runs the manifest check and its POLICY lines reach the note on a pass", () => {
+  const { root, model } = reconcilerFixture();
+  assert.ok(model.hook.includes("check-manifest.sh"), "the hook runs check-manifest.sh");
+  stage(root, "src/coordinator.swift", "v2\n");
+  const [ran] = checkModelHooks("staged", root, env(root, { STUB_POLICY: "K_Core MaxDays 1 -> 0 (weaker)" }));
+  assert.deepEqual(ran.problems, []);
+  assert.match(ran.note, /^FORMAL_RECONCILER POLICY: K_Core MaxDays 1 -> 0 \(weaker\)$/m);
 });
