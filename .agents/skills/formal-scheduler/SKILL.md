@@ -13,21 +13,21 @@ Use this skill when you change `RescheduleCoordinator` (its `+Scheduling` and `+
 
 - **Environment steps:** ActivateSession (signed out to loading), SessionReady (loading to ready: snapshot copied, debounce armed), Change, Reset (sign-out or nil session), FlipPerm, Midnight (one-shots fire), Relaunch (the statics reset, the OS queue survives), EnterForeground, RefreshFire.
 - **Pass steps:** Start (debounce or foreground), PermReturn, ReconcileStart, AddReturn, PostPerm, and the denied path (LinkedDrop since S7; Drop before it).
-- **Switches:** `FIX` ⊆ {"ctxInTail", "dropInTail"} turns on fix S6 (plan inside the chain) and fix S7 (always link the denied drop). `REFRESH` is "gated" (S8: the refresh is registered and waits for a ready session) or "none" (the code before S8, which never registered it). `PRIO = TRUE` runs a ready internal continuation before any external step. Only the replay graphs use it.
+- **Switches:** `FIX` ⊆ {"ctxInTail", "dropInTail", "keepAtLaunch"} turns on fix S6 (plan inside the chain), fix S7 (always link the denied drop) and fix S8b (before this process had a session, activation and a reset that is not a sign-out keep the queue; the variable `seen` records a session in this process, and Relaunch clears it). `REFRESH` is "gated" (S8: the refresh is registered and waits for a ready session) or "none" (the code before S8, which never registered it). `PRIO = TRUE` runs a ready internal continuation before any external step. Only the replay graphs use it.
 
 ### Invariants
 
 | # | Invariant | Holds |
 |---|---|---|
 | I1 | NoDuplicateChannel | every state: no Todo is in a live briefing body and in its own live request |
-| I2 | QuiescentClaimsMatchOS | at rest, in a session, day seen: claims = OS ids |
-| I3 | QuiescentSessionIsolation | at rest: only the current generation is queued, or (no session) only what the launch found |
+| I2 | QuiescentClaimsMatchOS | at rest, in a ready session, day seen: claims = OS ids |
+| I3 | QuiescentSessionIsolation | at rest: only the current generation is queued, or (no session or loading) only what the launch found |
 | I4 | QuiescentExactMatch | at rest, fresh, allowed, last commit clean, not loading: OS = desired |
 | I5 | QuiescentDeniedEmpty | at rest after a refusal a pass saw: nothing claimed or queued |
 | I6 | LaunchCleanupOnce | the launch wipe runs at most once per process |
 | I7 | NoLostChange | at rest: no change or readiness went without a pass after it |
 | I8 | NoLostDay | at rest in a ready session with the day unseen: a refresh is armed and none ran without a pass |
-| I9 | NoBlindWipe | a background launch with no session keeps the queue it found |
+| I9 | NoBlindWipe | a background launch keeps the queue it found until its session is ready (out or loading) |
 
 ## How to run
 
@@ -68,7 +68,8 @@ Bounds are Passes, Changes, Resets, Flips, AddFail, Days, Relaunch, with 2 Todos
 | DropRaceBothFixes | fast | both, none, F | pass | 366,867 | 5 s |
 | K_Core / K_Perm / K_Fail / K_L4 | fast | both, gated (K_L4: none), F | pass | 761,360 / 74,492 / 15,659 / 52,115 | 2-7 s |
 | GraphRace / GraphSession / GraphPermission | fast | both, none, T | pass (all nine) | 317,887 / 308,159 / 355,451 | 6-7 s |
-| GraphRefresh | fast | both, gated, T | pass | 10,732 | 2 s |
+| GraphRefresh (+1 reset since S8b) | fast | both, gated, T | pass | 65,914 | 2 s |
+| LaunchWipeNoKeep (K_Core bounds) | fast | both without keepAtLaunch, gated, F | I9: **N1**, 2-state trace | 26 | 1 s |
 | GraphRaceNoPrio / GraphSessionNoPrio / GraphPermissionNoPrio | deep | both, none, F | pass (I1-I7) | 354,857 / 318,509 / 732,451 | 5-9 s |
 | K_Core_noI4 / K_CoreFg | deep | both, gated / none, F | pass (mutant baselines) | 761,360 / 318,509 | 4-7 s |
 | K_M12 | deep | both, none, F | pass | 5,636,839 | 38 s |
@@ -87,7 +88,9 @@ The four defects and where each stands:
 
 ## Mutants
 
-`mutations.txt` has 25 blocks: 21 must be killed by the invariant they name, and 4 controls must survive (2026-11-24, S7 landed: 21 killed, 4 survived as required, 143 s with four in parallel, beside the trace export).
+`mutations.txt` has 27 blocks: 23 must be killed by the invariant they name, and 4 controls must survive (2026-11-25, S8b landed: 23 killed, 4 survived as required).
+
+- **S8b keeps:** M18 (the first activation clears) and M19 (a nil-session reset before any session clears) are killed by NoBlindWipe in 2 states. M9 (resetSession never clears the queue) is now killed first by QuiescentSessionIsolation.
 
 - **Tail guard with S6:** M5 and M5u remove the generation guard at the head of the chain. Since S6 the plan is read there and the add guard aborts a stale pass, so no invariant sees the guard: TLC finds no violation on GraphSession, GraphPermission, K_Core, K_CoreFg, K_Perm, K_Fail, Decided and DecidedLife. Both are controls that must survive. Before S6, I2 killed them.
 - **I4 alone:** M15 (S6 undone) is killed by I4. M15x is the same mutant on K_Core_noI4, and it survives, so I4 alone kills M15.
@@ -120,19 +123,19 @@ The four defects and where each stands:
   | GraphRace | 218,666 | 485,480 | 0 | 0 | 143,632 | 1,659,826 |
   | GraphSession | 235,334 | 509,366 | 0 | 0 | 169,110 | 1,913,555 |
   | GraphPermission | 171,886 | 413,799 | 0 | 0 | 133,830 | 1,692,133 |
-  | GraphRefresh | 8,756 | 19,764 | 0 | 0 | 8,029 | 62,334 |
+  | GraphRefresh | 59,142 | 158,108 | 0 | 0 | 57,438 | 564,698 |
 
   5,279,891 steps in all (2,970,536 before S6, 5,643,487 with S6 alone). With S7 the chain orders the denied drop, so no edge is ambiguous and every edge is covered.
 - **Replay:** `FormalReconcilerGraphReplayTests` runs the walks in 256 shards. `FSCHED_GRAPH_SHARDS=all` runs every shard; otherwise the 16 shards whose index is `FSCHED_GRAPH_ROTATION` (default 0) modulo 16. Where the replay runs (unit pass or --gate) is decided by owner rule Q-F3 from the time on the M4.
 - **Driver:** besides the trace steps it drives Midnight (the day advances and every one-shot leaves the queue) and Relaunch (a new coordinator over the same queue, after every pass of the old process ended). The gated center's two awaited calls are MainActor-isolated, so one `Task.yield` after a release lets the released pass run to its next await.
 - **When the model, a Graph cfg or the bounds change:** run `export-graph.sh` and commit the regenerated fixtures with the model.
-- **Real-code mutants:** `swift-mutations.txt` holds mutants 1-10 of design section 3.2 (10 as SM10a and SM10b), each a change to the real coordinator. `mutations-replay.sh` (DESTINATION and DERIVED_DATA set) applies each, builds, runs the graph replay on the default shards and then on every shard if none failed, and restores the source. A mutant is caught when a walk fails. 2026-11-24 on the imac, S7 landed: all 9 caught on the default shards, 46 minutes. SM8 (S6 reverted: the plan is read before the pass waits on the chain) fails 1 of the 16 shards and SM9 (S7 reverted: the drop awaits the tail without linking) fails 4. SM10a (S8 without the readiness gate) and SM10b (without the next submit) each fail 5 shards on the full run, all in GraphRefresh: the default shards hold no GraphRefresh walk, so both reach the all-shard run. SM10a first passed every shard, because the driver awaited the refresh work and hung at the 5-minute shard limit, which the runner does not count; the driver now fails a not-ready refresh that does not complete at once.
+- **Real-code mutants:** `swift-mutations.txt` holds mutants 1-10 of design section 3.2 (10 as SM10a and SM10b), each a change to the real coordinator. `mutations-replay.sh` (DESTINATION and DERIVED_DATA set) applies each, builds, runs the graph replay on the default shards and then on every shard if none failed, and restores the source. A mutant is caught when a walk fails. 2026-11-24 on the imac, S7 landed: all 9 caught on the default shards, 46 minutes. SM8 (S6 reverted: the plan is read before the pass waits on the chain) fails 1 of the 16 shards and SM9 (S7 reverted: the drop awaits the tail without linking) fails 4. SM10a (S8 without the readiness gate) and SM10b (without the next submit) each fail 5 shards on the full run, all in GraphRefresh: the default shards hold no GraphRefresh walk, so both reach the all-shard run. SM10a first passed every shard, because the driver awaited the refresh work and hung at the 5-minute shard limit, which the runner does not count; the driver now fails a not-ready refresh that does not complete at once. SM11a (S8b without the keep at activation) and SM11b (without the keep at a nil-session reset) are each caught on 1 default shard, in GraphRefresh walk 26134.
 
 ## Gate wiring
 
 - **Commit and push hook** (step 43-formal-model of the git hooks: `scripts/verify/check-formal-model.js --staged` / `--all`): the `MODELS` table entry `FORMAL_RECONCILER` runs `check-traces-current.sh` (about 5 s) when a change touches a file in `coverage.txt`, this folder, or `Fixtures/FormalReconcilerTraces/` or `Fixtures/FormalReconcilerGraph/`. Otherwise it prints why it skipped.
 - **Full merge gate** (`check-formal-model.js --gate`): on every tree, `check.sh` (fast set), `check-traces-current.sh` and `check-state-graph-current.sh` (about 7 minutes on the imac), and one line `FORMAL_RECONCILER: PASS ...` or the refusal.
-- **Graph replay placement (owner rule Q-F3):** the full replay takes 1655 s on the imac since S8 (1079 s before S6, 2001 s with S6 alone, 1697 s with S7), over the 3-minute bar, so:
+- **Graph replay placement (owner rule Q-F3):** the full replay takes 2003 s on the imac since S8b (1079 s before S6, 2001 s with S6 alone, 1697 s with S7, 1655 s with S8), over the 3-minute bar, so:
   - **Unit pass:** runs one shard in 16, the residue the first hex digit of HEAD picks (`test-passes.sh` forwards `TEST_RUNNER_FSCHED_GRAPH_ROTATION`).
   - **Full gate:** its local-build step sets `FSCHED_GRAPH_SHARDS=all`, and `unit-timeout.sh` adds 2400 s to the unit limit for that run.
 - **By hand when the model, cfgs or mutants change, and at lane end:** `check.sh --deep`, `mutations.sh` and `mutations-replay.sh`.
@@ -142,6 +145,7 @@ The four defects and where each stands:
 - **Submit:** the simulator answers `BGTaskScheduler.submit` with `BGTaskSchedulerErrorDomain Code=1` (unavailable) at every launch, so the real scheduler cannot be checked here. LLDB's private `_simulateLaunchForTaskWithIdentifier` hung on the stopped main thread for an hour and was killed. The real-scheduler path (submit, OS launch, handler) needs one device check (design Q-F6).
 - **Handler, ready session, through the DEBUG trigger:** a temporary UI test signed in and onboarded on the emulators and stayed on Home; the host ran `notifyutil -p com.parentodo.debug.reminderRefill`. The app ran exactly one pass, completed the task with success true after the pass, and the OS pending queue (12 identifiers) equaled that pass's claims and the claims of the pass before it.
 - **Cold launch with a signed-in session (N1):** `resetSession` clears the queue three times before the session is ready: ParentodoApp.swift:304 (no session yet, +0.33 s), :210 (the user id arrives, +0.56 s) and RescheduleCoordinator.swift:116 (activateSession, +1.30 s). The session is ready at +1.32 s; the debounce pass runs the launch wipe at +3.32 s and refills the same 12 requests at +3.55 s. Signed out, one clear (:304).
+- **The same launch after S8b (2026-11-25):** the three resets log `clears: false` (ParentodoApp.swift:304 and :210, then activateSession), the session is ready at +1.32 s, and the only clear is the first pass's launch wipe at +3.32 s, which refills the same 12 requests 0.24 s later. The refresh probe again ran one pass and left a queue equal to its claims.
 - **Not covered:** a cold background launch cannot be produced on the simulator from the command line (submit is unavailable and Xcode's "Launch due to a background fetch event" is a GUI option), so whether a background launch's scene task reaches ready is unmeasured.
 
 ## Boundaries (do not over-claim)
@@ -153,7 +157,7 @@ The four defects and where each stands:
 - **The 64-slot cap and OS-side drops:** `SlotAllocator` is a pure function, and its unit tests keep it.
 - **The OS's order of remove and add:** the model assumes that removePendingNotificationRequests applies before a later add.
 - **Delivered notifications:** cleared only at sign-out or reset (owner decision Q-F2).
-- **Process suspension:** suspension between activation and the first ready pass is not modelled (N1, measured in plan step 12).
+- **Process suspension:** suspension between activation and the first ready pass is not modelled. S8b keeps the last process's queue through it: NoBlindWipe holds while the session is loading.
 - **The day or time zone changes while the app is open:** no pass runs for it (Q-F4).
 - **Refresh timing:** the OS decides when the refresh runs. The model lets it run in any state.
 
