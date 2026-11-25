@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09"})
+/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09", "LC5"})
 /// through the real FamilyDataStore, TodoRepository and lifecycle API client (FormalSyncGraphDriver). A state can
 /// hold a suspended call, which no loader can rebuild from data, so each edge replays a path to its source from the
 /// initial state through the code, then the edge, and every step on the way is compared (design-msync-v2 section
@@ -178,7 +178,7 @@ struct FormalSyncGraphReplayTests {
     func graphLoads(_ scenario: String) throws {
         let graph = try FormalSyncGraph.shared(scenario)
         #expect(graph.header.scenario == scenario)
-        #expect(graph.header.constants.fix == ["Q09"], "the replay drives the code of FIX = {Q09}; a landed fix extends it")
+        #expect(graph.header.constants.fix == ["Q09", "LC5"], "the replay drives the code of FIX = {Q09, LC5}; a landed fix extends it")
         #expect(graph.states.count == graph.header.counts.states)
         #expect(graph.edges.count == graph.header.counts.edges)
         #expect(graph.depth.max() == graph.header.counts.maxDepth)

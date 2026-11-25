@@ -90,16 +90,17 @@ function callableThrowing(reason) {
 }
 
 for (const reason of ["not_active_parent", "not_family_member", "actor_member_mismatch"]) {
-  test(`D7 ${reason} leaves the callable as internal`, async () => {
-    // Pin for D7 (SY-11, lead call LC-S5). Today the reason is unmapped, so the device sees internal, classifies it
-    // as a retryable server error and blocks the queue forever. Fails when the reason maps to permission-denied.
+  test(`D7 ${reason} reaches the device as permission-denied`, async () => {
+    // D7 fixed (SY-11, lead call LC-S5). commitChainShift's membership refusals map to permission-denied, which the
+    // device classes as .permissionDenied, a terminal op code, so the drain rejects the op instead of retrying it
+    // forever. Before the fix the reason was unmapped and left the callable as a retryable internal error.
     const request = {
       auth: { uid: UID },
       data: { operationId: "op-d7", targetTodoId: "t1", chainIntent: PLUS_ONE_DAY, expectedUpdatedAtByTodoId: { t1: R0 } },
     };
     await assert.rejects(callableThrowing(reason).run(request), (error) => {
-      assert.equal(error.code, "internal");
-      assert.equal(error.message, "The operation could not be completed.");
+      assert.equal(error.code, "permission-denied");
+      assert.equal(error.message, reason);
       return true;
     });
   });

@@ -27,7 +27,11 @@
 # shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
-sync 29126e6a90867220cfeccd566f7f7217a16e1556
+# 2026-11-25 (lane sync-defects, D7): commitChainShift maps not_family_member, not_active_parent and actor_member_mismatch to
+# permission-denied (functions/src/index-todos.js), the model's LC5. The landed and codetoday cfgs now set FIX = {"Q09", "LC5"},
+# and SyncGraph's ShiftWire gives an inactive parent's send "403 permission-denied not_active_parent". No scenario has a
+# Deactivate step, so the graph tables are unchanged; only graph.json's FIX header moved.
+sync 4e85b2558291cb05ae758502b93088de52e5f4bb
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

@@ -83,6 +83,8 @@ const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (r
         "invalid_idempotency_receipt", "idempotency_request_mismatch", "operation_request_mismatch",
         "guide_anchor_conflict",
       ],
+      // SY-11 (lead call LC-S5): a membership refusal is terminal, so the device rejects the op instead of retrying.
+      "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch"],
       "not-found": ["family_not_found"],
     });
   }

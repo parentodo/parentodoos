@@ -24,11 +24,12 @@
 \*   offline (no request left the device): "network"
 EXTENDS SyncScheduler
 
-\* The wire reply below is the code today's (FIX = {"Q09"}). A fix step that adds a switch to FIX in the
-\* landed cfgs (QA, LC2, QC, LC5 change replies) extends ShiftWire and StatusWire in the same commit. Q09 changes
+\* The wire reply below is the code today's (FIX = {"Q09", "LC5"}). A fix step that adds a switch to FIX in the
+\* landed cfgs (QA, LC2, QC change replies) extends ShiftWire and StatusWire in the same commit. LC5 maps an inactive
+\* parent's not_active_parent to permission-denied (index-todos.js commitChainShift mapping). Q09 changes
 \* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:81);
 \* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
-ASSUME FIX \subseteq {"Q09"}
+ASSUME FIX \subseteq {"Q09", "LC5"}
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,
@@ -51,7 +52,7 @@ ASSUME PrintT("H" \o Sep \o ToString(Header))
 
 \* commitChainShift's reply, by the first ShiftEval branch that holds (no ghost is read). Callable
 \* statuses as HTTP: failed-precondition and invalid-argument 400, internal 500 (callableError,
-\* index-shared.js:15-27: an unmapped reason such as not_active_parent becomes internal).
+\* index-shared.js:15-27: an unmapped reason becomes internal; with LC5, not_active_parent is permission-denied, 403).
 RowText(c) == c \o "," \o N(srv'[c].start) \o "," \o srv'[c].status \o "," \o N(srv'[c].rev)
 ShiftWire(i) ==
   LET o == ops[i]
@@ -59,7 +60,9 @@ ShiftWire(i) ==
       suffix == SuffixOf(SrvRows, t)
       scopeOk == IF o.kind = "chain" THEN o.ids = suffix \/ o.ids = PendingOf(SrvRows) ELSE o.ids = {t}
       scope == IF o.kind = "chain" THEN suffix ELSE {t}
-      w == CASE Uid[o.dev] \notin active -> [out |-> "internal", text |-> "500 internal The operation could not be completed."]
+      w == CASE Uid[o.dev] \notin active ->
+                  IF Fixed("LC5") THEN [out |-> "permission", text |-> "403 permission-denied not_active_parent"]
+                  ELSE [out |-> "internal", text |-> "500 internal The operation could not be completed."]
            []   srv[t].status # "pending" -> [out |-> "stale", text |-> "400 failed-precondition target_not_pending"]
            []   ~scopeOk -> [out |-> "invalid", text |-> "400 invalid-argument incomplete_chain_scope"]
            []   \E c \in scope : srv[c].rev # o.exp[c] -> [out |-> "stale", text |-> "400 failed-precondition stale_updated_at"]
