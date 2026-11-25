@@ -244,20 +244,22 @@
 ### SR-026 Guide 업그레이드는 구독 anchor에서 window를 다시 만든다
 
 - **규칙**: Guide 업그레이드는 구독 anchor(또는 `birth_civil_date`)에서 window를 다시 만들고, anchor를 모르는 구독은 대상에서 뺀다.
+- **규칙 (owner 2026-11-25, formal 발견 F10, GR-07)**: 구독 해제된 구독(`active: false` 또는 `unsubscribed_at`이 있음)도 대상에서 뺀다. 업그레이드는 그 구독과 Todo에 아무것도 쓰지 않고, 구독은 이전 버전에 남는다. 다시 추가하면 다음 버전이 배포될 때까지 이전 버전이다(Q-F17a와 같다). 앱의 업그레이드 요청도 오류 없이 할 일 없음으로 끝나고, 새 오류 코드는 없다. 구독 해제된 구독 하나가 다른 가족의 업그레이드를 막지 않는다.
 - **예외**: §2.2의 "pinned와 종료 상태는 불변"을 따른다.
 - **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 3, `functions/src/lifecycle-dates.js:175`(`subscriptionsWithGuideAnchor`).
 - **TLA 모델**: no.
-- **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a Guide upgrade regenerates school-entry windows from the subscription anchor", "a Guide upgrade leaves out subscriptions whose anchor is unknown".
+- **코드 반영 (2026-11-25, 레인 fix/guide-codetoday, formal 발견 F4·F4b, 리뷰 r2 Round 4)**: 업그레이드의 마지막 단계(finalize)는 각 Todo를 그 트랜잭션 안에서 다시 읽고, 단계 표시(`pending_generation`)나 계획 때의 상태가 아니라 그때의 Todo와 대상 버전만으로 정한다(`functions/src/guide-upgrade-finalize.js` `finalizeGuideUpgradeTodo`). 규칙은 하나다. (1) 그때 pending인 Todo는 계획 함수 `planCriticalGuideUpgrade`로 다시 계획한다: 항목이 있으면 새 규칙과 anchor로 지금의 상대 이동 offset을 지켜 window를 다시 만들고, 항목이 없으면 시스템이 보관한다. 고정된 Todo는 계획이 없다(§2.2). (2) 추가 자리(문서 없음, 숨은 단계 문서, 앞선 업그레이드가 없앤 항목으로 시스템이 보관해 구독 연결이 끊긴 Todo)에는 이 호출이 계획한 추가를 쓴다. 연결이 끊긴 Todo를 부모가 되살렸으면(pending) (1)로 다시 계획하고, 완료·건너뜀·부모 보관이면 건드리지 않는다. 이미 끝난 항목은 계획에서 빠진다(GR-06c). (3) 그 밖의 Todo(완료·건너뜀·부모나 멤버 cascade가 보관·삭제됨)는 단계 표시만 지우고, 추가되지 않은 숨은 문서는 지운다. 추가 단계 표시만으로 구독에 다시 연결된 보관 Todo에서 그 표시를 지울 때는(이 호출이 추가를 쓰지 않음: 더 새 버전, 끝난 항목, 구독 해제) 연결도 끊어, 다음 업그레이드가 그 항목을 다시 추가할 수 있게 한다(리뷰 r3). 다른 operation(더 낮은 버전의 끊긴 호출)의 단계 표시가 남은 Todo도 대상이 되어 같은 규칙으로 정리된다. 사례표와 각 행의 테스트는 `functions/test/dmv2-emulator.integration.test.js` "guide upgrade case table"에 있다. F10: 업그레이드는 대상 구독을 고를 때 구독 해제된 구독을 뺀다(`functions/src/guide-upgrade-apply.js` `applyCriticalGuideUpgrade`).
+- **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a Guide upgrade regenerates school-entry windows from the subscription anchor", "a Guide upgrade leaves out subscriptions whose anchor is unknown". `functions/test/dmv2-emulator.integration.test.js` › "F4 (SR-026, §2.2)"(호출 도중 완료·고정·없어진 항목 완료), "F4b (SR-026)"(재실행 전 상대 이동), "F4 resume (review 2026-11-25)"(재실행이 보관된 Todo를 다시 추가), "guide upgrade case table"(66행), "F10 (GR-07, owner 2026-11-25)"(가족 전체 트리거, 앱 업그레이드 요청).
 - **Swift 테스트**: no.
 - **trace replay**: out of scope.
 
 ### SR-027 배타 끝으로 만든 Guide Todo는 생성 시 하루 당긴다
 
 - **규칙**: 이동 없는 Guide Todo가 배타 끝(`end == start + duration`)으로 만들어지면 `onTodoCreated` 트리거가 생성 스냅샷의 `updateTime`을 전제 조건으로 걸고 끝을 하루 당긴다.
-- **예외**: pinned, 월 구간, 하루짜리, Custom Todo, 이동된 window는 건드리지 않는다. 스냅샷 뒤에 바뀐 문서는 건너뛴다.
+- **예외**: pinned, 월 구간, 하루짜리, Custom Todo, 이동된 window는 건드리지 않는다. 스냅샷 뒤에 다른 쓰기가 있어 전제 조건이 실패하면 문서를 다시 읽고, window가 생성 때와 같고 여전히 배타 끝이면 상태가 바뀌었더라도(완료 등) 끝을 당긴다. 그 쓰기 시각은 다시 읽은 시각이다. 사용자가 옮기거나 고정한 window는 건드리지 않는다(F15, 소유자 결정 2026-11-23).
 - **출처**: `docs/adr/0001-guide-window-end-inclusive.md` "과도기", `functions/src/guide-window-end.js:36`, `functions/src/guide-window-end.js:54`.
 - **TLA 모델**: no.
-- **Node 테스트**: yes. `functions/test/guide-window-end.test.js` › "an old client's 8-day Guide week is classified exclusive and fixed to 7 days", "a pinned Guide window is reported and never rewritten, whatever its end".
+- **Node 테스트**: yes. `functions/test/guide-window-end.test.js` › "an old client's 8-day Guide week is classified exclusive and fixed to 7 days", "a pinned Guide window is reported and never rewritten, whatever its end", "F15" 네 개(옮긴 window, 고정한 window, 상태가 바뀐 Todo, 다시 읽은 시각).
 - **Swift 테스트**: no(서버 트리거).
 - **trace replay**: out of scope.
 
