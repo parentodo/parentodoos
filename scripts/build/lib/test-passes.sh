@@ -3,6 +3,7 @@
 
 source "$SCRIPT_DIR/lib/ui-test-lock.sh"
 source "$SCRIPT_DIR/lib/render-skip.sh"
+source "$SCRIPT_DIR/lib/anchor-timeout.sh"
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if phases_need_emulators; then
@@ -48,10 +49,11 @@ if phases_need_emulators; then
   fi
   TEST_OUTPUT_DIR="$(cd "$TEST_OUTPUT_DIR" && pwd -P)"
   XCRESULT_UNIT="$TEST_OUTPUT_DIR/Parentodo-unit.xcresult"
+  XCRESULT_ANCHOR="$TEST_OUTPUT_DIR/Parentodo-anchor.xcresult"
   XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
   XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
   COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
-  rm -rf "$XCRESULT_UNIT" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -rf "$XCRESULT_UNIT" "$XCRESULT_ANCHOR" "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
   rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"  # truncate (all passes will append)
 
@@ -142,6 +144,7 @@ if phases_need_emulators; then
     if [ -z "$pass_timeout" ]; then
       if [ "$label" = "unit" ]; then pass_timeout=$(unit_pass_timeout_seconds); else pass_timeout=900; fi
     fi
+    if [ -z "${TEST_TIMEOUT:-}" ] && [ "$label" = anchor ]; then pass_timeout=$(anchor_pass_timeout_seconds); fi
     log "Running $label tests (timeout: ${pass_timeout}s)..."
     local pass_start pass_log_offset
     pass_start=$(date +%s)
@@ -293,6 +296,21 @@ if phases_need_emulators; then
       exit 1
     fi
     render_skip_record_pass "$REPO_DIR" "$SIMULATOR_ID"
+  fi
+
+  # Pass 1b, merge gate only (--gate): the anchor graph shards the unit pass leaves out, with their own limit
+  # (lib/anchor-timeout.sh). Coverage YES only to reuse the unit pass's build: with NO, xcodebuild rebuilt every
+  # target (1642 compile steps), and the integration pass after it would rebuild again. The coverage gate does not
+  # read this result. The suite runs on the main actor (FamilyDataStore), so in-process parallel testing cannot speed
+  # it up, and the M4 allows one simulator.
+  if phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ]; then
+    export TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest
+    if ! run_test_pass "anchor" "$XCRESULT_ANCHOR" YES \
+          "-only-testing:ParentodoTests/FormalAnchorGraphReplayTests" \
+          "-parallel-testing-enabled" "NO"; then
+      exit 1
+    fi
+    unset TEST_RUNNER_PARENTODO_ANCHOR_REPLAY
   fi
 
   # Pass 2: Integration tests. Coverage=YES, measures Repository coverage.
