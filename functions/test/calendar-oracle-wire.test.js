@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { civilNoon } = require("../src/lifecycle-dates");
-const { memoryDb, loadCommitChainShift } = require("./support/memory-db");
+const { memoryDb, realModulesOn } = require("./formal-replay-harness");
 const L = require("./calendar-oracle/oracle");
 
 // Calendar oracle P1, server half (design-calendar-v2 section 6): every request the app sends for a wire-table row,
@@ -12,7 +12,7 @@ const L = require("./calendar-oracle/oracle");
 // (src/chain-shift.js: actor check, transaction, candidate query, selectShiftScope, anchor lookup from the Member and
 // subscription documents, planChainShiftCommit, the writes) over the row's pre-state from wire-expect.json. The
 // stored windows must equal the oracle's, or the "wire" ledger pin in calendar-oracle-known.json.
-// Only Firestore is replaced (test/support/memory-db.js). The callable wrapper (index-todos.js) is not run: it takes
+// Only Firestore is replaced (the memoryDb stand-in of formal-replay-harness.js). The callable wrapper (index-todos.js) is not run: it takes
 // the clock's now, and this table needs a fixed one. What the test supplies instead of the app: the uid, the
 // operation id, and expectedUpdatedAtByTodoId (the stored revision of each id the app named in affected_todo_ids;
 // the app sends the same ids with its snapshot's revisions). targetTodoId, chainIntent and mode are the recorded
@@ -31,7 +31,7 @@ const recorded = L.readFixture("wire-requests.json");
 const ledger = L.ledgerIndex(L.readLedger()).wire || {};
 
 const docs = new Map();
-const commitChainShift = loadCommitChainShift(memoryDb(docs));
+const commitChainShift = realModulesOn(memoryDb(docs), ["chain-shift"])["chain-shift"].commitChainShift;
 const todoPath = (id) => `family/${FAMILY}/todos/${id}`;
 
 function seed(todos, birth) {
