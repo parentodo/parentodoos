@@ -174,7 +174,7 @@ extension DateComponents {
         calendar: Calendar = CivilDatePolicy.calendar
     ) -> Date? {
         guard usesOnlyTodoSchedulingFields else { return nil }
-        return calendar.date(byAdding: self, to: date)
+        return calendar.civilDate(byAdding: self, to: date)
     }
 
     func applyingAsSingleTodoOffset(

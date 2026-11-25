@@ -25,7 +25,7 @@ enum ScheduleResolver {
         let context = ScheduleResolutionContext(request: request)
         let civilAnchor = context.calendar.civilNoon(of: context.request.anchor)
 
-        guard let baseDate = context.calendar.date(
+        guard let baseDate = context.calendar.civilDate(
             byAdding: context.request.rule.distance,
             to: civilAnchor
         ) else {
