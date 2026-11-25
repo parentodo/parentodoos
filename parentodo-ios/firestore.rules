@@ -121,6 +121,20 @@ service cloud.firestore {
     function nonEmptyString(value) {
       return value is string && value.size() > 0;
     }
+    // Q-06 (SR-090): occurred_on is never after today. Rules do not know the device zone, so the
+    // bound is the latest civil date on Earth, today in UTC+14.
+    function validOccurredOn(data) {
+      return validOptionalCivilDate(data, 'occurred_on')
+        && (data.get('occurred_on', null) == null || civilDateNotAfterLatestToday(data.occurred_on));
+    }
+
+    function civilDateNotAfterLatestToday(value) {
+      let latest = request.time + duration.value(14, 'h');
+      let parts = value.split('-');
+      return int(parts[0]) * 10000 + int(parts[1]) * 100 + int(parts[2])
+        <= latest.year() * 10000 + latest.month() * 100 + latest.day();
+    }
+
     function validOptionalCivilDate(data, key) {
       return !(key in data)
         || data[key] == null
@@ -267,7 +281,7 @@ service cloud.firestore {
         && data.updated_at is timestamp
         && nonEmptyString(data.updated_by)
         && validTodoLifecycleFields(data)
-        && validOptionalCivilDate(data, 'occurred_on')
+        && validOccurredOn(data)
         && (!(data.status == 'done') || (
           data.completed_at is timestamp
           && nonEmptyString(data.completed_by)
@@ -299,7 +313,7 @@ service cloud.firestore {
           'subscription_id', 'guide_version', 'subject_kind', 'subject_member_id',
           'anchor_ref', 'anchor_offset', 'schedule_rule', 'shift_intent',
           'sort_order', 'window_start', 'window_end', 'precision', 'status',
-          'memo', 'completed_at', 'completed_by', 'occurred_on', 'archived_at', 'archived_by',
+          'memo', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
           'deleted_at', 'pending_purge_at', 'previous_status', 'task_type',
           'created_at', 'updated_at', 'updated_by'
         ])
@@ -309,7 +323,6 @@ service cloud.firestore {
           'anchor_ref', 'schedule_rule', 'shift_intent', 'window_start',
           'window_end', 'precision', 'status', 'updated_at', 'updated_by'
         ])
-        && validOptionalCivilDate(data, 'occurred_on')
         && data.title is string
         && data.guide_id is string
         && data.source_guide_id is string
@@ -516,7 +529,7 @@ service cloud.firestore {
             && data.status == 'done'
             && data.completed_at == request.time
             && data.completed_by == data.updated_by
-            && validOptionalCivilDate(data, 'occurred_on')
+            && validOccurredOn(data)
           )
           || (
             source.status == 'done'
@@ -812,7 +825,7 @@ service cloud.firestore {
         && payload.from != payload.to
         && payload.actor_member_id == actorMemberId
         && payload.expected_updated_at is timestamp
-        && validOptionalCivilDate(payload, 'occurred_on');
+        && validOccurredOn(payload);
     }
 
     function validOperationOffset(value) {
