@@ -102,18 +102,17 @@ struct CalendarOracleTierBTests {
         try Self.check(String(format: "B-O9-r%02d", ruleIndex), chunks, oracle: sequences.chunks.filter { $0.key.hasPrefix(prefix) })
     }
 
-    @Test("O6 FULL under minimumDaysInFirstWeek 1-7: the week does not depend on it", arguments: 1...7)
+    /// One case per (minimumDays, firstWeekday): one minimumDays over all seven first weekdays took 66 s on an Intel Mac.
+    @Test("O6 FULL under minimumDaysInFirstWeek 1-7: the week does not depend on it", arguments: 1...7, 1...7)
     @MainActor
-    func weeksByMinimumDays(_ minimumDays: Int) throws {
+    func weeksByMinimumDays(_ minimumDays: Int, _ firstWeekday: Int) throws {
         let digests = try #require(Self.digests)
-        var chunks = CalendarOracle.Chunks()
-        var oracle: [String: String] = [:]
-        CalendarOracle.timedSync("tierB.O6.min\(minimumDays)", rows: 14 * CalendarOracle.full.count) {
-            for firstWeekday in 1...7 {
-                chunks.merge(OracleWeeks.column(firstWeekday: firstWeekday, minimumDays: minimumDays, suffix: "@min\(minimumDays)"))
-            }
+        let suffix = "@min\(minimumDays)"
+        let chunks = CalendarOracle.timedSync("tierB.O6.min\(minimumDays).fw\(firstWeekday)", rows: 2 * CalendarOracle.full.count) {
+            OracleWeeks.column(firstWeekday: firstWeekday, minimumDays: minimumDays, suffix: suffix)
         }
-        for (key, value) in digests.chunks where key.hasPrefix("O6|") { oracle[key + "@min\(minimumDays)"] = value }
-        try Self.check("B-O6-min\(minimumDays)", chunks, oracle: oracle)
+        var oracle: [String: String] = [:]
+        for (key, value) in digests.chunks where key.hasPrefix("O6|fw\(firstWeekday)|") { oracle[key + suffix] = value }
+        try Self.check("B-O6-min\(minimumDays)-fw\(firstWeekday)", chunks, oracle: oracle)
     }
 }
