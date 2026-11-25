@@ -8,7 +8,8 @@ import Foundation
 /// scheduleAnchorDates and anchorConflictTodoIds run on every shift. Then:
 ///   ShiftSolo, ShiftChain     ScheduleEditViewModel (the past floor) -> FamilyDataStore -> ScheduleShiftService
 ///   Complete, Revert          FamilyDataStore.toggleTodo
-///   ArchiveTodo, RestoreTodo  TodoRepository.clientLifecycleFields over the Todo document
+///   ArchiveTodo, RestoreTodo  TodoRepository.clientLifecycleFields over the Todo document; a restore reads the anchor
+///                             Member and subscription documents as the restore transaction does (Q-07)
 ///   EditBirth                 FamilyRepository.memberBirthDateUpdate (the fields iOS writes)
 ///   SubscribeStale            FamilyDataStore.createFromGuide (its SR-029 drop of ended items has no edge) ->
 ///                             TodoRepository.guideCreatePayload, with the device's cached civil birth date
@@ -119,21 +120,38 @@ final class FormalAnchorGraphDriver {
         return Result(outcome: outcome, todos: try after(state), member: nil)
     }
 
-    /// The Todo document after the client's archive or restore write. A trigger is pending when the write moves the
-    /// Todo back to pending (the server's reactivation trigger, AR-09).
+    /// The Todo document after the client's archive or restore write. A restore reads the documents
+    /// TodoRestoreWindow.anchorDocumentIds names, as the restore transaction does, so the Q-07 recompute runs, and the
+    /// compared window is the one the write leaves. A trigger is pending when the write moves the Todo back to pending
+    /// (the server's reactivation trigger, AR-09).
     private func lifecycle(_ step: AnchorStep, _ state: AnchorState) throws -> Result {
         guard let todo = state.todos[step.target] else { throw FormalGraphError.line(step.description) }
-        var data: [String: Any] = ["status": try status(todo.status).rawValue]
-        if todo.prev != "-" { data["previous_status"] = try status(todo.prev).rawValue }
-        if todo.byCascade { data["member_archive_provenance"] = ["member_id": Self.childId] }
+        let id = header.todos[step.target].id
+        var data = try todoDocument(index: step.target, state: state)
+        guard TodoRepository.todoFromTransactionData(id: id, data: data) != nil else {
+            throw FormalGraphError.line("\(id) document does not decode")
+        }
+        let restore = step.action == "RestoreTodo"
         let request = TodoClientLifecycleRequest(
-            todoId: header.todos[step.target].id, actorMemberId: Self.actorId,
-            target: step.action == "ArchiveTodo" ? .archive : .restore, occurredOn: nil
+            todoId: id, actorMemberId: Self.actorId, target: restore ? .restore : .archive, occurredOn: nil
         )
+        let anchors = try TodoRestoreWindow.anchorDocumentIds(todoId: id, todoData: data).map { ids in
+            TodoRestoreAnchorDocuments(
+                member: ids.memberId == Self.childId ? try memberDocument(state) : nil,
+                subscription: try ids.subscriptionId.flatMap { name in
+                    try ["s1", "s2"].firstIndex(of: name).map { try subscriptionDocument(index: $0, state: state) }
+                }
+            )
+        }
+        let unpinned: Bool = { if case .pinned = todo.intent { return false } else { return true } }()
+        if restore, todo.prev == "p", state.hasRule[step.target], unpinned, anchors == nil {
+            throw FormalGraphError.line("\(id) restore reads no anchor documents")
+        }
         let outcome: String
         do {
             let fields = try TodoRepository.clientLifecycleFields(
-                request: request, todoData: data, now: Date(timeIntervalSince1970: 1_924_000_000)
+                request: request, todoData: data, now: Date(timeIntervalSince1970: 1_924_000_000),
+                restoreAnchors: restore ? anchors : nil
             )
             for (key, value) in fields {
                 if value is NSNull { data.removeValue(forKey: key) } else { data[key] = value }
@@ -145,12 +163,49 @@ final class FormalAnchorGraphDriver {
         var todos = state.todos
         let written = try code(data["status"] as? String)
         todos[step.target] = AnchorTodo(
-            status: written, start: todo.start, end: todo.end,
+            status: written, start: try dayNumber(data["window_start"] as? String ?? ""),
+            end: try dayNumber(data["window_end"] as? String ?? ""),
             prev: try (data["previous_status"] as? String).map(code) ?? "-",
             byCascade: data["member_archive_provenance"] != nil, intent: todo.intent,
             due: Self.due(before: todo, status: written)
         )
         return Result(outcome: outcome, todos: todos, member: nil)
+    }
+
+    /// The Todo's Firestore document in the field shapes TodoRepository writes and decodes.
+    private func todoDocument(index: Int, state: AnchorState) throws -> [String: Any] {
+        guard let todo = state.todos[index], let row = try makeTodo(index: index, state: state) else {
+            throw FormalGraphError.line(header.todos[index].id)
+        }
+        let meta = header.todos[index]
+        var data: [String: Any] = [
+            "title": meta.id,
+            "status": row.status.rawValue,
+            "precision": row.precision.rawValue,
+            "guide_id": "guide-\(meta.subscription)",
+            "subscription_id": meta.subscription,
+            "subject_kind": "member",
+            "subject_member_id": Self.childId,
+            "anchor_ref": ["owner_member_id": Self.childId,
+                           "kind": meta.anchorKind == "birth" ? "birth_date" : "school_entry_date"],
+            "shift_intent": TodoRepository.encodeShiftIntentForTransaction(row.shiftIntent ?? .unchanged),
+            "window_start": row.windowStart,
+            "window_end": row.windowEnd,
+            "sort_order": meta.sortOrder
+        ]
+        if let rule = row.scheduleRule { data["schedule_rule"] = TodoRepository.encodeScheduleRuleForGuideCreation(rule) }
+        if let previous = row.previousStatus { data["previous_status"] = previous.rawValue }
+        if todo.byCascade {
+            data["member_archive_provenance"] = ["member_id": Self.childId, "operation_id": "seed-archive"]
+        }
+        return data
+    }
+
+    /// The child Member's document fields a restore reads (TodoRestoreWindow: birth_civil_date only).
+    private func memberDocument(_ state: AnchorState) throws -> [String: Any] {
+        var data: [String: Any] = ["role": "child"]
+        if let name = state.civil { data["birth_civil_date"] = try birthCivil(name) }
+        return data
     }
 
     /// The member fields iOS writes for a birth date picked as the edge's civil date. ts is the model's Timestamp
@@ -283,31 +338,38 @@ final class FormalAnchorGraphDriver {
         if let cached = guideCache[key] { return cached }
         let records = try ["s1", "s2"].enumerated().map { index, name -> GuideRecord in
             let kind: AnchorType = index == 0 ? .birthDate : .schoolEntryDate
-            var document: [String: Any] = [
-                "guide_id": "guide-\(name)",
-                "subject_kind": "member",
-                "subject_member_id": Self.childId,
-                "anchor_ref": ["owner_member_id": Self.childId, "kind": kind.rawValue],
-                "guide_version": 1,
-                "subscribed_at": Timestamp(seconds: 1_900_000_000, nanoseconds: 0)
-            ]
-            if let anchor = state.anchors[index] {
-                let date = try day(anchor)
-                var fields: [String: Any] = ["kind": kind.rawValue, "date": date]
-                if kind == .schoolEntryDate {
-                    // A school anchor decodes only with the school system that produced it (GuideAnchor.swift).
-                    let parts = date.split(separator: "-").compactMap { Int($0) }
-                    fields["entry_year"] = parts[0]
-                    fields["school_system"] = ["entry_month": parts[1], "entry_day": parts[2], "birth_year_offset": 6]
-                }
-                document["anchor"] = fields
-            }
-            if state.conflict[index] { document["anchor_backfill"] = "conflict" }
-            let subscription = try GuideSubscription(id: name, firestoreData: document)
+            let subscription = try GuideSubscription(id: name, firestoreData: try subscriptionDocument(index: index, state: state))
             return GuideRecord(id: "guide-\(name)", sourceGuideId: "guide-\(name)", anchorType: kind, subscriptions: [subscription])
         }
         guideCache[key] = records
         return records
+    }
+
+    /// The Firestore document of subscription s1 (birth) or s2 (school entry).
+    private func subscriptionDocument(index: Int, state: AnchorState) throws -> [String: Any] {
+        let name = index == 0 ? "s1" : "s2"
+        let kind: AnchorType = index == 0 ? .birthDate : .schoolEntryDate
+        var document: [String: Any] = [
+            "guide_id": "guide-\(name)",
+            "subject_kind": "member",
+            "subject_member_id": Self.childId,
+            "anchor_ref": ["owner_member_id": Self.childId, "kind": kind.rawValue],
+            "guide_version": 1,
+            "subscribed_at": Timestamp(seconds: 1_900_000_000, nanoseconds: 0)
+        ]
+        if let anchor = state.anchors[index] {
+            let date = try day(anchor)
+            var fields: [String: Any] = ["kind": kind.rawValue, "date": date]
+            if kind == .schoolEntryDate {
+                // A school anchor decodes only with the school system that produced it (GuideAnchor.swift).
+                let parts = date.split(separator: "-").compactMap { Int($0) }
+                fields["entry_year"] = parts[0]
+                fields["school_system"] = ["entry_month": parts[1], "entry_day": parts[2], "birth_year_offset": 6]
+            }
+            document["anchor"] = fields
+        }
+        if state.conflict[index] { document["anchor_backfill"] = "conflict" }
+        return document
     }
 
     private func birthCivil(_ name: String) throws -> String {
