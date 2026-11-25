@@ -373,7 +373,7 @@ for (const scenario of Object.keys(PINNED)) {
     const graph = await loadScenario(scenario);
     const { counts } = graph.header;
     assert.equal(graph.header.scenario, scenario);
-    assert.deepEqual(graph.header.constants.fix, [], "the replay maps the wire of FIX = {}; a landed fix extends it");
+    assert.deepEqual(graph.header.constants.fix, ["Q09"], "the replay maps the wire of FIX = {Q09}; a landed fix extends it");
     assert.equal(graph.edges, counts.edges);
     assert.equal(graph.stateCount, counts.states);
     assert.deepEqual(graph.actions, counts.actions);
