@@ -52,15 +52,11 @@ stable == {r \in req : r.id \in claimed /\ r \in ident0}
 +++ new
 stable == {r \in req : r.id \in claimed}
 
-## M9 ResetKeepsOS | K_Core.cfg | QuiescentClaimsMatchOS | resetSession keeps the OS queue (RescheduleCoordinator.swift:123), both callers
+## M9 ResetKeepsOS | K_Core.cfg | QuiescentSessionIsolation | resetSession never clears the OS queue (RescheduleCoordinator.resetSession), every caller
 --- old
-    /\ claimed' = {} /\ live' = {} /\ left' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    ELSE live' = {} /\ left' = (IF seen \/ signedOut THEN {} ELSE left)
 +++ new
-    /\ claimed' = {} /\ live' = live /\ left' = {} /\ fresh' = FALSE /\ unseen' = FALSE
---- old
-    /\ live' = {} /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE
-+++ new
-    /\ live' = live /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    ELSE live' = live /\ left' = (IF seen \/ signedOut THEN {} ELSE left)
 
 ## M10 WipeEveryPass | K_Core.cfg | LaunchCleanupOnce | the launch wipe runs on every pass (RescheduleCoordinator+Scheduling.swift:58)
 --- old
@@ -68,15 +64,17 @@ stable == {r \in req : r.id \in claimed}
 +++ new
     /\ IF TRUE THEN live' = {}
 
-## M11 ResetKeepsClaims | K_Core.cfg | QuiescentClaimsMatchOS | resetSession keeps the claims (RescheduleCoordinator.swift:121), both callers
+## M11 ResetKeepsClaims | K_Core.cfg | QuiescentClaimsMatchOS | resetSession keeps the claims (RescheduleCoordinator.resetSession), both callers
 --- old
-    /\ claimed' = {} /\ live' = {} /\ left' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE /\ seen' = TRUE
 +++ new
-    /\ claimed' = claimed /\ live' = {} /\ left' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ claimed' = claimed /\ fresh' = FALSE /\ unseen' = FALSE /\ seen' = TRUE
 --- old
-    /\ live' = {} /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ ResetQueue(signedOut)
 +++ new
-    /\ live' = {} /\ claimed' = claimed /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ claimed' = claimed /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ ResetQueue(signedOut)
 
 ## M12 DropNotLinked | K_M12.cfg | QuiescentClaimsMatchOS | S7 undone at both denied sites: the drop runs at once instead of as a tail link
 --- old
@@ -165,3 +163,15 @@ toRem  == (claimed \ IdsOf(req))
     THEN pass' = [pass EXCEPT ![p].pc = linkPc] /\ tail' = Append(tail, p) /\ UNCHANGED <<live, claimed>>
 +++ new
     THEN pass' = [pass EXCEPT ![p].pc = "done"] /\ DropNow /\ UNCHANGED tail
+
+## M18 ActivationClears | DayRefresh.cfg | NoBlindWipe | S8b undone at activation: the first activation of a process clears the queue (RescheduleCoordinator.swift, activateSession)
+--- old
+    /\ ResetQueue(FALSE)
++++ new
+    /\ live' = {} /\ left' = (IF seen THEN {} ELSE left)
+
+## M19 NilResetClears | K_Core.cfg | NoBlindWipe | S8b undone at the nil-session reset: a reset before any session clears the queue (RescheduleCoordinator.swift, resetSession)
+--- old
+    /\ ResetQueue(signedOut)
++++ new
+    /\ IF signedOut THEN ResetQueue(TRUE) ELSE live' = {} /\ left' = (IF seen THEN {} ELSE left)
