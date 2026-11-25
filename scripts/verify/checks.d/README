@@ -72,18 +72,20 @@ Slow checks (the rest take under a second; measured on the M4)
   repo path it loads or reads; scripts/verify/functions-test-deps.js --select picks the tests with a changed path in
   their lines (or under a folder they list), every staged test file, and every test file without lines. A change no
   test reads runs none. A change to the harness (functions/package.json, package-lock.json, functions/tools/, the
-  selector, the tracer, the list, this check, scripts/build/lib/functions-deps.sh) runs the full set, and so does any
-  selector error. The full set (25 files with the graph and trace replays) takes minutes; a selection without the
+  selector, the tracer, the list, this check, scripts/build/lib/functions-deps.sh) runs the full set, and so does a
+  file that changes how node finds or reads a module (any package.json under functions/, an .npmrc, .nvmrc or
+  .node-version, any node_modules path) and any selector error. The full set (25 files with the graph and trace replays) takes minutes; a selection without the
   replays takes seconds.
   The list is recorded, never written by hand: node scripts/verify/functions-test-deps.js --record [<test>...] runs
   the tests under scripts/verify/functions-test-trace.js (a --require preload that reaches every test process, worker
-  thread and node child) and writes what they read. The selected tests of a commit run under the same tracer, and a
+  thread and node child) and writes what they load, read, and the names a relative require tried before the file it
+  found (a file added there would take its place). The selected tests of a commit run under the same tracer, and a
   read that the list lacks fails the commit with that command as the fix. --all, and the merge gate
   (scripts/build/local-build.sh), run every test under the tracer (--check) and fail when the list is incomplete or
   names a test that is gone, so a stale list cannot pass the gate.
   What the tracer cannot see: the reads of a command that is not node (the test is then listed with "*" and always
-  selected), a dynamic import() of an ES module, a test that replaces an fs function, and a child process that clears
-  NODE_OPTIONS. functions-test-deps.test.js fails when functions/ gains one of the middle two; a run with no trace
+  selected), a dynamic import() of an ES module, a test that replaces an fs function, a child process that clears
+  NODE_OPTIONS, and node's own reads of package.json, .npmrc and node_modules (those files select the full set). functions-test-deps.test.js fails when functions/ gains one of the middle two; a run with no trace
   for a test fails as FUNCTIONS:DEPS_UNTRACED.
 - 13-doc-source-paths.sh: 2 to 5 seconds on --all.
 - 43-formal-model.sh: about 5 seconds on an idle M4 (TLC trace export and diff; 23 to 27 s measured under heavy load),

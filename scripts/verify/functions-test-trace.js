@@ -9,10 +9,12 @@
 // How it sees: Module._extensions (every require of .js, .json and .node, at load time, because
 // functions/test/formal-replay-harness.js deletes modules from require.cache), the public fs read, list and probe
 // calls, and child_process (a child started with an env of its own gets the tracer's variables added).
+// Module._resolveFilename: the names a relative require tried before the file it found (a file added there wins).
 // Blind spots, each one named in scripts/verify/checks.d/README: a command that is not node (recorded as "blind", the
 // test is then always selected), dynamic import() of an ES module, a test that replaces an fs function, and reads made
 // through a file descriptor that this file did not see opened. functions-test-deps.test.js proves the last three are
-// absent from functions/ today.
+// absent from functions/ today. Node's own reads of package.json, .npmrc and node_modules are not seen either; any
+// change to such a file selects the full set (RESOLUTION in functions-test-deps.js).
 (() => {
   const dir = process.env.PARENTODO_TRACE_DIR;
   const rootArg = process.env.PARENTODO_TRACE_ROOT;
@@ -123,6 +125,32 @@
         return Reflect.apply(load, this, arguments);
       };
     }
+  }
+
+  // The resolver tries require("./x") as x, x.js, x.json, x.node, x/package.json, x/index.js, ... and takes the first
+  // that exists, through its own stat calls. The names it tried before the one it took are inputs too: a file added
+  // there takes its place.
+  const resolveFilename = Module._resolveFilename;
+  if (typeof resolveFilename !== "function") {
+    emit("error", "this node (" + process.version + ") has no Module._resolveFilename to wrap, so the names a require tried cannot be recorded");
+  } else {
+    Module._resolveFilename = function (request, parent) {
+      const resolved = Reflect.apply(resolveFilename, this, arguments);
+      try {
+        if (typeof request === "string" && typeof resolved === "string" && (path.isAbsolute(request) || /^\.\.?(\/|$)/.test(request))) {
+          const base = path.resolve(parent && parent.filename ? path.dirname(parent.filename) : process.cwd(), request);
+          const exts = Object.keys(Module._extensions);
+          const target = repoPath(resolved);
+          for (const candidate of [base, ...exts.map((ext) => base + ext), path.join(base, "package.json"), ...exts.map((ext) => path.join(base, "index" + ext))]) {
+            if (repoPath(candidate) === target) break;
+            note(candidate, false);
+          }
+        }
+      } catch (error) {
+        emit("error", "resolve " + String(request) + ": " + (error && error.message));
+      }
+      return resolved;
+    };
   }
 
   const preload = "--require " + JSON.stringify(__filename);
