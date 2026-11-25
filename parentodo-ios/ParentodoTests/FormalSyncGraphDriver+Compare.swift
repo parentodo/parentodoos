@@ -64,17 +64,15 @@ extension FormalSyncGraphDriver {
         }
     }
 
-    /// The model splits the drain loop into DrainPick steps the code takes without a suspension: after a load the
-    /// code has already picked the first listed op, and at the end of the list it has already reloaded (again) or
-    /// finished. Compare the model's drain in the code's terms.
+    /// The model picks each listed op in its own DrainPick step, which the code takes without a suspension: after a load
+    /// or after an op returns, the code has already picked the next listed op. Compare the model's drain in the code's
+    /// terms. The model ends a pass in the step where the code does (S2b), so a running model drain is never past its list.
     static func drainView(_ drain: FormalSyncDrain, state: FormalSyncState) -> (run: Bool, again: Bool, hold: String?) {
         guard drain.run else { return (false, drain.again, nil) }
         if !drain.slot.isEmpty { return (true, drain.again, slotHold(drain.slot, origin: "drain", state: state)) }
         if !drain.loaded { return (true, drain.again, "load") }
-        if let next = drain.list.subtracting(drain.confirmed).min() {
-            return (true, drain.again, "\(callKind(next, state)) op\(next) drain")
-        }
-        return drain.again ? (true, false, "load") : (false, false, nil)
+        let next = drain.list.subtracting(drain.confirmed).min()
+        return (true, drain.again, next.map { "\(callKind($0, state)) op\($0) drain" })
     }
 
     private static func slotHold(_ slot: FormalSyncSlot, origin: String, state: FormalSyncState) -> String? {
@@ -148,7 +146,7 @@ extension FormalSyncGraphDriver {
         }
         let reported = Set(store.reportedTerminalOperationIDs.map { opNumber($0) })
         if reported != model.reported { found.append("reported \(reported.sorted()) want \(model.reported.sorted())") }
-        if device.launches != (model.scheduled ? 1 : 0) { found.append("sched \(device.launches) want \(model.scheduled)") }
+        if device.launches != model.scheduled { found.append("sched \(device.launches) want \(model.scheduled)") }
         let retry = device.repo.operationDrainRetries[Self.familyId] != nil
         if retry != model.retry { found.append("retry \(retry) want \(model.retry)") }
         let drain = Self.drainView(model.drain, state: target)

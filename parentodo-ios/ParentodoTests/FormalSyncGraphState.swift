@@ -65,7 +65,7 @@ struct FormalSyncDeviceState: Sendable {
     let drain: FormalSyncDrain
     let reported: Set<Int>
     let retry: Bool
-    let scheduled: Bool
+    let scheduled: Int
     let online: Bool
     let base: Bool
     let pc: Int
@@ -143,7 +143,7 @@ private struct FormalSyncStateParser {
             ),
             reported: Set(try list(try field("reported")).map { try int($0) }),
             retry: try bool(try field("retry")),
-            scheduled: try bool(try field("sched")),
+            scheduled: try int(try field("sched")),
             online: try bool(try field("online")),
             base: try bool(try field("base")),
             pc: try int(try field("pc"))

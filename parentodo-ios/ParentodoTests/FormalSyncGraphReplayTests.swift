@@ -25,10 +25,10 @@ struct FormalSyncGraphReplayTests {
     /// Per scenario: edges by disposition. They follow from the fixtures alone, so a change means the graph or a rule
     /// now covers other edges.
     static let expectedDispositions: [String: [String: Int]] = [
-        "ShiftOnly": ["drive": 24434, "DRAIN-END": 464, "modelOnly": 448],
-        "ToggleOnly": ["drive": 685_907, "DRAIN-END": 11285, "SCHED-MERGE": 9880, "modelOnly": 447],
-        "ScopeChange": ["drive": 314_248],
-        "MissedShift": ["drive": 706_756],
+        "ShiftOnly": ["drive": 19031],
+        "ToggleOnly": ["drive": 702_052],
+        "ScopeChange": ["drive": 214_009],
+        "MissedShift": ["drive": 319_616],
         "Reorder": ["drive": 65708]
     ]
 
