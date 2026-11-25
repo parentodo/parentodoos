@@ -7,7 +7,8 @@ import Testing
 /// the real Swift code (FormalAnchorGraphDriver), SubscribeStale (a stale device's Guide create) included. Server
 /// actions (Recalc*, member writes other than EditBirth) are counted here and replayed by
 /// functions/test/formal-anchor-graph-replay.test.js. Reanchor is counted here too; it has no handler on either side
-/// yet (AR-09, AR-10), and Node counts it apart.
+/// yet (AR-09, AR-10), and Node counts it apart. RestoreTodo runs on both sides: here through clientLifecycleFields
+/// with the anchor documents the restore transaction reads (Q-07), in Node through the restoreTodo callable.
 /// Edges whose Swift input is the same (the source state without the server's ops, and the step) run once and are
 /// compared with each edge's own expectation.
 ///
@@ -22,7 +23,7 @@ import Testing
 /// gets the extra signature "G36.floor", which no rule owns, so a past-floor defect fails even after a re-pin. A
 /// past_window>ok flip is owned only when the code moved t2 and every Todo it moved ends on or after today.
 ///
-/// Loading a graph takes up to about 55 s on an Intel gate Mac (recalc), and a shard that follows a test-process
+/// Loading a graph takes about 57 s on an Intel gate Mac at a clean time and about 126 s under load (recalc), and a shard that follows a test-process
 /// restart loads it again, so each test gets 5 minutes instead of the test plan's 60 s default.
 @Suite("Formal anchor graph replay through the real Swift code", .serialized, .timeLimit(.minutes(5)))
 @MainActor
@@ -39,10 +40,23 @@ struct FormalAnchorGraphReplayTests {
     /// first rule that matches an edge owns it.
     static let knownDifferences: [Rule] = [
         Rule(
+            id: "G36+LC-PROV",
+            decision: "both rules below on one edge: the restore of a cascade-archived R2 Todo with a user offset",
+            matches: { step, state in
+                step.action == "RestoreTodo" && step.target == 1 && restoresWithOffset(state.todos[1])
+                    && state.todos[1]?.byCascade == true
+            },
+            signatures: ["t2.end", "t2.byCascade"]
+        ),
+        Rule(
             id: "G36",
             decision: "SR-023: an R2 (month-duration) window ends where the contract's resolveWindow says; the code's "
-                + "end differs, and so can the past-window refusal that reads it (Node pins the same rule)",
-            matches: { step, state in step.action.hasPrefix("Shift") && state.todos[1] != nil },
+                + "end differs, and so can the past-window refusal that reads it, and the end a restore recomputes "
+                + "with a user offset (Q-07; Node pins the same rule)",
+            matches: { step, state in
+                (step.action.hasPrefix("Shift") && state.todos[1] != nil)
+                    || (step.action == "RestoreTodo" && step.target == 1 && restoresWithOffset(state.todos[1]))
+            },
             signatures: ["t2.end", "outcome:ok>past_window", "outcome:past_window>ok"]
         ),
         Rule(
@@ -62,6 +76,14 @@ struct FormalAnchorGraphReplayTests {
             signatures: ["t1.byCascade", "t2.byCascade", "t3.byCascade"]
         )
     ]
+
+    /// The code's recomputed end differs from G36's only when the restored R2 Todo has a non-zero relative offset.
+    static func restoresWithOffset(_ todo: AnchorTodo?) -> Bool {
+        guard let todo, todo.status == "a", todo.prev == "p", case let .relative(months, days) = todo.intent else {
+            return false
+        }
+        return months != 0 || days != 0
+    }
 
     /// How FormalAnchorGraphPlan sorts each graph's edges; this follows from the fixtures alone.
     static let expectedDispositions: [String: [String: Int]] = [
@@ -89,32 +111,32 @@ struct FormalAnchorGraphReplayTests {
             "server RestoreMember": 2784,
         ],
         "recalc": [
-            "drive ArchiveTodo": 234_525,
-            "drive Complete": 176_701,
-            "drive EditBirth": 148_400,
-            "drive RestoreTodo": 139_967,
-            "drive Revert": 57_824,
-            "drive ShiftChain": 353_402,
-            "drive ShiftSolo": 353_402,
-            "drive SubscribeStale": 9836,
-            "sameInput ArchiveTodo": 161_717,
-            "sameInput Complete": 131_395,
-            "sameInput EditBirth": 55_945,
-            "sameInput RestoreTodo": 88_220,
-            "sameInput Revert": 30_322,
-            "sameInput ShiftChain": 262_790,
-            "sameInput ShiftSolo": 262_790,
-            "sameInput SubscribeStale": 11_836,
-            "server ArchiveMember": 150_222,
+            "drive ArchiveTodo": 243_015,
+            "drive Complete": 183_865,
+            "drive EditBirth": 152_791,
+            "drive RestoreTodo": 145_036,
+            "drive Revert": 59_150,
+            "drive ShiftChain": 367_730,
+            "drive ShiftSolo": 367_730,
+            "drive SubscribeStale": 10_096,
+            "sameInput ArchiveTodo": 170_663,
+            "sameInput Complete": 139_153,
+            "sameInput EditBirth": 59_473,
+            "sameInput RestoreTodo": 92_063,
+            "sameInput Revert": 31_510,
+            "sameInput ShiftChain": 278_306,
+            "sameInput ShiftSolo": 278_306,
+            "sameInput SubscribeStale": 12_160,
+            "server ArchiveMember": 155_619,
             "server BackfillCivil": 46_368,
-            "server EditBirthInterrupted": 204_345,
-            "server Reanchor": 126_324,
-            "server RecalcApplyFinalize": 11_610,
-            "server RecalcGenerate": 57_317,
-            "server RecalcSeal": 77_820,
-            "server RestoreMember": 55_576,
-            "server WriteAnchorsRow": 211_755,
-            "server WriteTimestampOnly": 173_697,
+            "server EditBirthInterrupted": 212_264,
+            "server Reanchor": 135_468,
+            "server RecalcApplyFinalize": 11_995,
+            "server RecalcGenerate": 61_175,
+            "server RecalcSeal": 80_872,
+            "server RestoreMember": 58_930,
+            "server WriteAnchorsRow": 220_635,
+            "server WriteTimestampOnly": 181_616,
         ],
     ]
     /// Per graph and rule: the driven edges the rule owns, as "count sha256(edge numbers joined by newline)".
@@ -127,9 +149,10 @@ struct FormalAnchorGraphReplayTests {
             "LC-ROW": "13423 4320d8c8aa73af30ca2c86e04e7b8f242533a2689d4f7c96531af251580e39c6",
         ],
         "recalc": [
-            "G36": "1194824 39720bce0f493322f7c57fc2095ee6b99f40b28ed64fbcec893c9cf4ec7add0f",
-            "LC-PROV": "106329 5cf6a1172c632f99b1aaa51a11cac1787b0811183b42c4a983798b8d466e0805",
-            "LC-ROW": "204345 a43f89026ae5615f29f6307767ca18e86e97a251ea3fac7e0c2873be1c1cdab4",
+            "G36": "1268371 d2d41a622c5563d5a847cba4384505d462d53cc022a943360861c3396fe1e743",
+            "G36+LC-PROV": "18473 5782e4bf0ba8b697d8d9849bdbc7fdaffecfcad2eadb66f7d98a03f00c42778a",
+            "LC-PROV": "93493 f4e74f5f15b89df16505cc2b70598e6bb0ce381989b5c7f7b6e1d629445531ec",
+            "LC-ROW": "212264 2c8ad68645c3cbc5343587226bafe2def2b583602145bf7b753bd962ce4209f7",
         ],
     ]
 
@@ -307,7 +330,7 @@ struct FormalAnchorGraphReplayTests {
         return pins
     }
 
-    /// Every step compares status, due, window and intent of every Todo, and an EditBirth the member fields too. A
+    /// Every step compares status, due, window and intent of every Todo (a restore: the window its write leaves), and an EditBirth the member fields too. A
     /// refusal of the same reason compares the Todos as well (they must not move). prev and byCascade are compared
     /// where the driver writes them (archive, restore, create); a store step keeps the model's (the store does not
     /// hold them).
