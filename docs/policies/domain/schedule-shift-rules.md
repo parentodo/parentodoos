@@ -244,11 +244,12 @@
 ### SR-026 Guide 업그레이드는 구독 anchor에서 window를 다시 만든다
 
 - **규칙**: Guide 업그레이드는 구독 anchor(또는 `birth_civil_date`)에서 window를 다시 만들고, anchor를 모르는 구독은 대상에서 뺀다.
+- **규칙 (owner 2026-11-25, formal 발견 F10, GR-07)**: 구독 해제된 구독(`active: false` 또는 `unsubscribed_at`이 있음)도 대상에서 뺀다. 업그레이드는 그 구독과 Todo에 아무것도 쓰지 않고, 구독은 이전 버전에 남는다. 다시 추가하면 다음 버전이 배포될 때까지 이전 버전이다(Q-F17a와 같다). 앱의 업그레이드 요청도 오류 없이 할 일 없음으로 끝나고, 새 오류 코드는 없다. 구독 해제된 구독 하나가 다른 가족의 업그레이드를 막지 않는다.
 - **예외**: §2.2의 "pinned와 종료 상태는 불변"을 따른다.
 - **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "영향과 구현 순서" 3, `functions/src/lifecycle-dates.js:175`(`subscriptionsWithGuideAnchor`).
 - **TLA 모델**: no.
-- **코드 반영 (2026-11-25, 레인 fix/guide-codetoday, formal 발견 F4·F4b)**: 업그레이드의 마지막 단계(finalize)는 각 Todo를 그 트랜잭션 안에서 다시 읽고, 계획 때가 아니라 그때의 Todo로 판단한다(`functions/src/guide-upgrade-finalize.js` `finalizeGuideUpgradeTodo`가 계획 함수 `planCriticalGuideUpgrade`를 지금의 Todo로 다시 부른다). 호출 도중 완료·보관·고정된 Todo는 window·규칙·버전을 그대로 두고 단계 표시(`pending_generation`)만 지운다(§2.2). 없어진 항목의 Todo는 그때도 pending이고 고정되지 않았을 때만 보관한다. 끊긴 업그레이드를 다시 실행하기 전에 사용자가 상대 이동을 했으면, 새 규칙의 window를 지금의 상대 이동 offset으로 다시 만든다. 업그레이드가 다시 추가하는 항목(보관된 문서 포함)은 바뀌지 않는다.
-- **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a Guide upgrade regenerates school-entry windows from the subscription anchor", "a Guide upgrade leaves out subscriptions whose anchor is unknown". `functions/test/dmv2-emulator.integration.test.js` › "F4 (SR-026, §2.2)"(호출 도중 완료·고정·없어진 항목 완료), "F4b (SR-026)"(재실행 전 상대 이동).
+- **코드 반영 (2026-11-25, 레인 fix/guide-codetoday, formal 발견 F4·F4b)**: 업그레이드의 마지막 단계(finalize)는 각 Todo를 그 트랜잭션 안에서 다시 읽고, 계획 때가 아니라 그때의 Todo로 판단한다(`functions/src/guide-upgrade-finalize.js` `finalizeGuideUpgradeTodo`가 계획 함수 `planCriticalGuideUpgrade`를 지금의 Todo로 다시 부른다). 호출 도중 완료·보관·고정된 Todo는 window·규칙·버전을 그대로 두고 단계 표시(`pending_generation`)만 지운다(§2.2). 없어진 항목의 Todo는 그때도 pending이고 고정되지 않았을 때만 보관한다. 끊긴 업그레이드를 다시 실행하기 전에 사용자가 상대 이동을 했으면, 새 규칙의 window를 지금의 상대 이동 offset으로 다시 만든다. 업그레이드가 다시 추가하는 항목(보관된 문서 포함)은 바뀌지 않는다. F10: 업그레이드는 대상 구독을 고를 때 구독 해제된 구독을 뺀다(`functions/src/guide-upgrade-apply.js` `applyCriticalGuideUpgrade`).
+- **Node 테스트**: yes. `functions/test/civil-guide-anchor.test.js` › "a Guide upgrade regenerates school-entry windows from the subscription anchor", "a Guide upgrade leaves out subscriptions whose anchor is unknown". `functions/test/dmv2-emulator.integration.test.js` › "F4 (SR-026, §2.2)"(호출 도중 완료·고정·없어진 항목 완료), "F4b (SR-026)"(재실행 전 상대 이동), "F10 (GR-07, owner 2026-11-25)"(가족 전체 트리거, 앱 업그레이드 요청).
 - **Swift 테스트**: no.
 - **trace replay**: out of scope.
 

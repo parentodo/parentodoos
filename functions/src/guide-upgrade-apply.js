@@ -54,9 +54,10 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
     .where("guide_id", "==", guideId)
     .where("guide_version", "<", toVersion);
   const subscriptionSnapshot = await subscriptionQuery.get();
-  const scopedSubscriptions = scope?.subjectMemberId
-    ? subscriptionSnapshot.docs.filter((doc) => doc.data()?.subject_member_id === scope.subjectMemberId)
-    : subscriptionSnapshot.docs;
+  // F10 (owner 2026-11-25): an unsubscribed subscription is skipped and nothing is written to it; it stays on its version.
+  const scopedSubscriptions = subscriptionSnapshot.docs.filter((doc) => doc.data()?.active !== false
+    && doc.data()?.unsubscribed_at == null
+    && (!scope?.subjectMemberId || doc.data()?.subject_member_id === scope.subjectMemberId));
   const familyGroups = new Map();
   for (const subscriptionSnap of scopedSubscriptions) {
     const familyRef = subscriptionSnap.ref.parent.parent;
@@ -113,9 +114,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
     const todos = rawTodos.map((todo) => {
       const subscription = subscriptionsById.get(todo.subscription_id);
       const staged = todo.pending_generation;
-      const stagedIsCurrent = subscription?.active !== false
-        && subscription?.unsubscribed_at == null
-        && staged?.operation_id != null
+      const stagedIsCurrent = staged?.operation_id != null
         && (staged.operation_id === expectedOperationId
           || staged.operation_id === subscription?.pending_generation?.operation_id);
       return stagedIsCurrent && staged?.payload ? { ...todo, ...staged.payload } : todo;
@@ -135,8 +134,6 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       const raw = rawTodosById.get(update.id);
       const subscription = subscriptionsById.get(raw?.subscription_id);
       const stagedIsCurrent = raw?.pending_generation?.payload
-        && subscription?.active !== false
-        && subscription?.unsubscribed_at == null
         && raw.pending_generation.operation_id != null
         && (raw.pending_generation.operation_id === expectedOperationId
           || raw.pending_generation.operation_id === subscription?.pending_generation?.operation_id);

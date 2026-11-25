@@ -1972,6 +1972,81 @@ test("F4b (SR-026): a resume after a relative shift writes the v2 window under t
   assert.equal(shifted.pending_generation, null);
 });
 
+const F10_ITEMS = [f16Item("f10-kept", "2030-03-01", 7), f16Item("f10-added", "2030-04-01", 7)];
+
+async function f10Family(label, guideId, { unsubscribed }) {
+  const { user, familyRef, parentId, childId } = await fixture(label);
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(`${guideId}__${childId}`);
+  const anchorRef = { member_id: childId, owner_member_id: childId, kind: "birth_date" };
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: anchorRef, active: true, unsubscribed_at: null, revision: 1, updated_at: timestamp(),
+  });
+  const todoRef = (itemId) => familyRef.collection("todos").doc(deterministicTodoId(subscriptionRef.id, itemId));
+  await todoRef("f10-kept").set({
+    guide_id: guideId, subscription_id: subscriptionRef.id, source_guide_item_id: "f10-kept",
+    subject_member_id: childId, subject_kind: "member", anchor_ref: anchorRef,
+    schedule_rule: F4_V1_RULE, shift_intent: { kind: "none" }, status: "pending", title: "f10-kept",
+    window_start: "2029-03-01", window_end: "2029-03-07", guide_version: 1, guide_hash: "v1",
+    created_at: timestamp(), updated_at: timestamp(),
+  });
+  if (unsubscribed) {
+    await unsubscribeGuide(DATABASE_ID, {
+      uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-unsubscribe`),
+      guideId, subjectMemberId: childId,
+    });
+  }
+  return { user, familyRef, childId, subscriptionRef, todoRef };
+}
+
+const f10Docs = async (family) => ({
+  subscription: await read(family.subscriptionRef),
+  kept: await read(family.todoRef("f10-kept")),
+});
+
+async function assertF10Untouched(family, guideId, before) {
+  assert.deepEqual(await f10Docs(family), before);
+  assert.equal(await read(family.todoRef("f10-added")), null);
+  const operations = await family.familyRef.collection("lifecycleOperations")
+    .where("type", "==", `guide-upgrade-${guideId}-2`).get();
+  assert.equal(operations.size, 0);
+}
+
+test("F10 (GR-07, owner 2026-11-25): the critical-upgrade trigger skips an unsubscribed subscription, writes nothing to it, and still upgrades the families after it", async () => {
+  const guideId = id("guide-f10-wide");
+  const removed = await f10Family("guide-f10-wide-a", guideId, { unsubscribed: true });
+  const kept = await f10Family("guide-f10-wide-b", guideId, { unsubscribed: false });
+  // The family-wide query returns families in path order, so the unsubscribed one is processed first.
+  assert.ok(removed.familyRef.id < kept.familyRef.id);
+  const before = await f10Docs(removed);
+  const guide = { guide_id: guideId, guide_version: 2, update_policy: "critical", hash: "v2", items: F10_ITEMS };
+  const result = await guideUpdatedHandler(DATABASE_ID)({
+    data: { before: { data: () => ({ guide_version: 1 }) }, after: { data: () => guide } },
+    params: { guideId },
+  });
+  assert.deepEqual(result.results.map((row) => row.state), ["completed"], JSON.stringify(result));
+  await assertF10Untouched(removed, guideId, before);
+  assert.equal((await read(kept.subscriptionRef)).guide_version, 2);
+  assert.equal((await read(kept.todoRef("f10-kept"))).window_start, "2030-03-01");
+  assert.equal((await read(kept.todoRef("f10-added"))).status, "pending");
+});
+
+test("F10 (GR-07, owner 2026-11-25): an upgradeGuide call for an unsubscribed subscription succeeds with nothing to do and writes nothing", async () => {
+  const guideId = id("guide-f10-call");
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2", items: F10_ITEMS,
+  });
+  const removed = await f10Family("guide-f10-call", guideId, { unsubscribed: true });
+  const before = await f10Docs(removed);
+  const call = await callable("upgradeGuide", removed.user.idToken, {
+    operationId: id("guide-f10-call-upgrade"), guideId, subjectMemberId: removed.childId, toVersion: 2,
+    expectedSubscriptionUpdatedAt: iso(before.subscription.updated_at), today: iso(before.subscription.updated_at).slice(0, 10),
+  });
+  assert.equal(call.response.ok, true, JSON.stringify(call.body));
+  assert.deepEqual(call.body.data.results, []);
+  await assertF10Untouched(removed, guideId, before);
+});
+
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {
   const f16 = await f16Fixture("guide-104-same-version", [f16Item("same-version-item", "2027-03-01", 7)]);
   const before = await read(f16.subscriptionRef);
