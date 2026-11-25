@@ -14,8 +14,9 @@ function git(cwd, ...args) {
   return r.stdout.trim();
 }
 
-// A lane one commit ahead of dev/build whose diff-risk.js puts every change in the full tier with the given rows.
-function lane(t, rows) {
+// A lane one commit ahead of dev/build whose diff-risk.js puts every change in the full tier with the given rows,
+// and orders them by after (a waiting row to the row it waits for).
+function lane(t, rows, after = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-merge-gate-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
@@ -27,7 +28,7 @@ function lane(t, rows) {
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
-  fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "const RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nmodule.exports = { RANK, GATES, classify: (paths) => ({ tier: 'full', reasons: paths.map((p) => p + ': logic'), gate: GATES.full }) };\n");
+  fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "const RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (tier) => (tier === 'full' ? AFTER : {}), classify: (paths) => ({ tier: 'full', reasons: paths.map((p) => p + ': logic'), gate: GATES.full }) };\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
   git(repo, "checkout", "-qb", "lane");
