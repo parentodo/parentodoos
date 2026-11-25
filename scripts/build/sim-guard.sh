@@ -98,7 +98,7 @@ resolve_udid() {
   case "$target" in
     [0-9A-Fa-f]*-[0-9A-Fa-f]*-*) printf '%s\n' "$target"; return 0 ;;
   esac
-  simctl list devices 2>/dev/null | awk -v name="$target" '
+  simctl list devices 2>/dev/null | name="$target" awk 'BEGIN { name = ENVIRON["name"] }
     !found && index($0, name " (") && /\(Booted\)/ {
       rest = substr($0, index($0, name " (") + length(name) + 2)
       sub(/\).*$/, "", rest)
@@ -244,7 +244,7 @@ cmd_status() {
     [ -f "$(stamp_path "$udid")" ] && stamp=yes
     if [ -z "$age" ]; then
       local pid
-      pid="$(ps -eo pid=,command= 2>/dev/null | awk -v u="$udid" '/[l]aunchd_sim/ && index($0, u) && !found { print $1; found = 1 }' || true)"
+      pid="$(ps -eo pid=,command= 2>/dev/null | u="$udid" awk 'BEGIN { u = ENVIRON["u"] } /[l]aunchd_sim/ && index($0, u) && !found { print $1; found = 1 }' || true)"
       if [ -n "$pid" ]; then
         age="$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ' | awk -F'[-:]' '
           NF == 4 { print $1 * 86400 + $2 * 3600 + $3 * 60 + $4; next }

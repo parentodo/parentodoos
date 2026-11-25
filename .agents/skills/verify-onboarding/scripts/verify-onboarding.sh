@@ -58,7 +58,7 @@ derived_data_path() {
 dd_holder() {
   local dd="$1" canonical
   canonical="$(cd "$dd" 2>/dev/null && pwd -P || printf '%s' "$dd")"
-  ps -ww -axo pid=,command= | awk -v a="$dd" -v b="$canonical" '
+  ps -ww -axo pid=,command= | a="$dd" b="$canonical" awk 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"] }
     $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ {
       for (i = 1; i < NF; i++) {
         if ($i == "-derivedDataPath") {
