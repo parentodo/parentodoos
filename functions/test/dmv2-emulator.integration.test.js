@@ -179,8 +179,9 @@ test("auth, scope, schema, stale revision rejection leaves seeded Todo unchanged
   const before = await read(ref);
   await expectError("commitChainShift", null, {}, "UNAUTHENTICATED");
   await expectError("commitChainShift", user.idToken, { targetTodoId: todoId, chainIntent: {}, expectedUpdatedAtByTodoId: {} }, "INVALID_ARGUMENT");
-  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [id("outside")]: iso(seeded.updated_at) } }, "FAILED_PRECONDITION");
-  await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [id("outside")]: iso(seeded.updated_at) } }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("pinned-chain-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) } }, "INVALID_ARGUMENT");
+  await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
   assert.deepEqual(await read(ref), before);
   assert.equal(seeded.status, "pending");
 });
@@ -191,7 +192,7 @@ test("authenticated chain shift persists canonical dates and writes no Activity"
   const seeded = await seedTodo(familyRef, todoId, { subscription_id: id("sub") });
   const result = await callable("commitChainShift", user.idToken, {
     operationId: id("chain-op"),
-    targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
+    targetTodoId: todoId, mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
     expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) },
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
@@ -1261,7 +1262,7 @@ test("explicit default database callable is accepted by the emulator harness", a
   const result = await callable("commitChainShift", user.idToken, {
     operationId: id("default-chain-op"),
     databaseId: "(default)", targetTodoId: todoId,
-    chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
+    mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
     expectedUpdatedAtByTodoId: { [todoId]: iso(todo.updated_at) },
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
