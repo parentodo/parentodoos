@@ -1,7 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences } = require("./check-repo-guards");
+const { run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences, latestToday } = require("./check-repo-guards");
+const { REPO_ROOT } = require("./lib/repo-files");
 
 function ctx(files) {
   return { files: Object.keys(files), read: (rel) => (rel in files ? files[rel] : null) };
@@ -88,6 +89,43 @@ test("TEST_REFERENCE: a dead UI test name in docs (531a63e8) fails; a live one p
   assert.match(problems[0], /^TEST_REFERENCE: LoginUITest is not a test type in ParentodoUITests at docs\/policies\/operations\/simulator-debugging\.md:1\. Fix:/);
   files["parentodo-ios/ParentodoUITests/UserFlowUITests.swift"] = "final class UserFlowUITests {\n  func testOther() {}\n}\n";
   assert.match(testReferences(ctx(files))[1], /UserFlowUITests\/testFlow does not exist/);
+});
+
+// Shape of civilDateNotAfterLatestToday at 33872c40 (parentodo-ios/firestore.rules:131). Before that commit (391c23b6)
+// the rules had no bound at all. Review rules-106 blocker (b): a bound of request.time with no offset keeps the rules
+// suite green before 10:00 UTC, so only this check catches it at every hour.
+const latestTodayRules = (bound) => [
+  "    function validOccurredOn(data) {",
+  "      return civilDateNotAfterLatestToday(data.occurred_on);",
+  "    }",
+  "",
+  "    function civilDateNotAfterLatestToday(value) {",
+  `      let latest = ${bound};`,
+  "      let parts = value.split('-');",
+  "      return int(parts[0]) * 10000 + int(parts[1]) * 100 + int(parts[2])",
+  "        <= latest.year() * 10000 + latest.month() * 100 + latest.day();",
+  "    }",
+  "",
+].join("\n");
+
+test("RULES_LATEST_TODAY: the UTC+14 bound passes; no offset, another offset, or a missing function fails", () => {
+  const rules = (text) => ctx({ "parentodo-ios/firestore.rules": text });
+  assert.deepEqual(latestToday(rules(latestTodayRules("request.time + duration.value(14, 'h')"))), []);
+  assert.deepEqual(latestToday(rules(latestTodayRules("request.time+duration.value( 14,'h' )"))), []);
+  for (const bound of ["request.time", "request.time + duration.value(13, 'h')", "request.time + duration.value(14, 'm')", "request.time + duration.value(14, 'h') + duration.value(1, 'h')", "request.time + duration.value(14, 'h') + duration.value(1, 'h') - request.time + request.time"]) {
+    const problems = latestToday(rules(latestTodayRules(bound)));
+    assert.equal(problems.length, 1, bound);
+    assert.match(problems[0], /^RULES_LATEST_TODAY: civilDateNotAfterLatestToday does not bound the date at exactly request\.time \+ duration\.value\(14, 'h'\) at parentodo-ios\/firestore\.rules:5\. Fix:/);
+  }
+  const missing = latestToday(rules("    function validOccurredOn(data) {\n      return true;\n    }\n"));
+  assert.equal(missing.length, 1);
+  assert.match(missing[0], /^RULES_LATEST_TODAY: civilDateNotAfterLatestToday is missing at parentodo-ios\/firestore\.rules:1\. Fix:/);
+});
+
+test("RULES_LATEST_TODAY: the real rules file passes", () => {
+  const rel = "parentodo-ios/firestore.rules";
+  const text = require("node:fs").readFileSync(require("node:path").join(REPO_ROOT, rel), "utf8");
+  assert.deepEqual(latestToday(ctx({ [rel]: text })), []);
 });
 
 test("run applies every rule to an empty tree without throwing", () => {
