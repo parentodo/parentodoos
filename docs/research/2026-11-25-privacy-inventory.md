@@ -6,7 +6,7 @@
 
 ## 0. 요약
 
-- 저장소에는 개인정보처리방침 본문도, 앱 안의 처리방침 링크도, App Store Connect "App Privacy" 답변 기록도 없다. `parentodo-web/public/`에는 초대 링크 페이지(`index.html`, `invite.html`, `dev-invite.html`)만 있다. 비교할 수 있는 선언은 `parentodo-ios/Parentodo/Resources/PrivacyInfo.xcprivacy` 하나다. 처리방침이 저장소 밖에 있는지, ASC에 무엇을 답했는지는 오너가 확인해야 한다(Q1).
+- 저장소에는 개인정보처리방침 본문도, 앱 안의 처리방침 링크도, 현재 App Store Connect "App Privacy" 답변 기록도 없다. 라벨을 다룬 문서는 둘뿐이고 둘 다 낡았다. `docs/archive/superseded/2026-11-02/policies/privacy/ip-geolocation-privacy-guide.md:22-40`은 freeipapi 시절의 Coarse Location 선언과 처리방침 문구 초안이다(역사 자료). `docs/research/product/growth-stack-research.md:125-128`은 후보 스택 기준의 Privacy Label 표다. `parentodo-web/public/`에는 초대 링크 페이지(`index.html`, `invite.html`, `dev-invite.html`)만 있다. 비교할 수 있는 선언은 `parentodo-ios/Parentodo/Resources/PrivacyInfo.xcprivacy` 하나다. 처리방침이 저장소 밖에 있는지, ASC에 무엇을 답했는지는 오너가 확인해야 한다(Q1).
 - 매니페스트와 실제 수집이 다른 지점 가운데 큰 것은 넷이다.
   1. 앱은 ATT 권한을 요청하고 결과를 서버에 저장한다. 그런데 매니페스트는 `NSPrivacyTracking=false`이고, 앱에는 IDFA를 쓰는 경로가 없다.
   2. Crash Data는 `Linked=false`로 선언했지만 Crashlytics에 Firebase uid를 붙인다.
@@ -45,17 +45,17 @@
 
 - Apple, Google, 이메일·비밀번호, 이메일 링크로 로그인한다(`Sources/Repositories/AuthRepository.swift`). Auth는 이메일과 제공자 식별자를 저장한다. `AuthResult`는 `displayName`과 `photoURL`도 매핑하지만(`Sources/Models/AuthResult.swift`), Firestore나 로그에 쓰는 코드는 찾지 못했다.
 - Firebase 문서: "Collects users' email addresses as provided by the developer when using email password or email link authentication, or as contained in the response from a federated provider". 출처: https://firebase.google.com/docs/ios/app-store-data-collection
-- 보관: Firebase 문서 기준으로 사용자 삭제 뒤 180일 안에 운영·백업 시스템에서 지운다(계정 삭제 문서 1절에서 인용한 https://firebase.google.com/support/privacy ). 이 수치는 이번에 재확인하지 않았다.
+- 보관: "Firebase Authentication keeps logged IP addresses for a few weeks. It retains other authentication information until the Firebase customer initiates deletion of the associated user, after which data is removed from live and backup systems within 180 days." 출처: https://firebase.google.com/support/privacy
 - Google Sign-In SDK가 Google에 보내는 데이터는 GoogleSignIn 자체 매니페스트가 선언한다(3절).
 
 ### 2.3 Firebase Analytics (FirebaseAnalyticsCore)
 
 - 수집 경로: 화면 조회 이벤트 `screen_view`(`AnalyticsParameterScreenName`)뿐이다(`Sources/Repositories/AnalyticsRepository.swift:39-43`). 자동 화면 보고는 꺼져 있다(`Info.plist` `FirebaseAutomaticScreenReportingEnabled=false`). 기본 이벤트 파라미터는 `environment`(debug/prod)다.
 - 사용자 속성: `family_id`(가족 문서 id). `setUserID`는 쓰지 않는다(`AnalyticsRepository.swift:45-47`).
-- 그 밖에 SDK가 자동 수집하는 것: 앱 인스턴스 id, 세션·first_open 같은 자동 이벤트, 기기·OS 정보. 이 항목은 Firebase Analytics 문서에서 원문을 확인하지 못했다(미확인). IDFA는 Core 변형이라 수집하지 않는다고 본다(1절).
+- 그 밖에 SDK가 자동 수집하는 것: Google 문서 "An app instance id is automatically assigned to each instance of an app, for purposes of computing user metrics throughout Analytics. By default, this identifier is not associated with a user identifier, like screen name or account ID, or with a device's advertising identifier." 출처: https://support.google.com/analytics/answer/10285841 (Firebase 공개 문서가 Analytics 항목을 이 글로 넘긴다). 세션·first_open 같은 자동 이벤트와 기기 정보의 세부 목록은 이 글에서 뽑지 못했다(미확인). IDFA는 Core 변형이라 수집하지 않는다고 본다(1절).
 - 연결 여부: `family_id`가 Firestore 가족과 바로 이어지므로 **연결됨**으로 보는 것이 안전하다. 매니페스트도 Product Interaction을 `Linked=true`로 선언했다.
 - 추적: 아니다. 광고 연동이나 제3자 데이터와 결합하는 코드가 없다. 다만 GA 속성에서 Google Signals나 광고 연결을 켰는지는 콘솔 설정이라 저장소로 확인할 수 없다(Q4).
-- 보관: GA4 속성의 데이터 보관 설정(2개월 또는 14개월)을 따른다. 현재 값은 미확인이다(Q4).
+- 보관: "you can set the retention period of user-level data to: 2 months 14 months". 출처: https://support.google.com/analytics/answer/7667196 . 현재 속성의 값은 미확인이다(Q4).
 
 ### 2.4 Firebase Crashlytics
 
@@ -67,22 +67,28 @@
   - breadcrumb 로그(`CrashLogger.log`). 로그인 단계, Firestore 리스너 오류 문자열, operation id, ATT 상태 같은 내용이다(`UserRepository.swift:54, 107`, `FirestoreTodoSyncStorage.swift:84, 104` 등).
 - Firebase 문서: "Usage dependent: Collects any custom keys, logs, and free-text user IDs that developers attach to crash reports." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
 - 연결 여부: uid가 붙으므로 **연결됨**이다. Apple 기준으로 계정 식별자를 통해 사용자와 이어지는 데이터는 linked다(4절 인용).
-- 보관: "Crashlytics retains crash stack traces, extracted minidump data, and associated identifiers (including Crashlytics Installation UUIDs and Firebase installation IDs) for 90 days". 출처: https://firebase.google.com/support/privacy
+- 보관: "Firebase Crashlytics keeps crash stack traces, extracted minidump data, and associated identifiers (including Crashlytics Installation UUIDs and Firebase installation IDs) for 90 days before starting the process of removing it". 출처: https://firebase.google.com/support/privacy
+
+### 2.4a FirebaseSessions (Crashlytics가 끌어오는 의존성)
+
+- firebase-ios-sdk 13.1.1의 `FirebaseCrashlytics` 타깃은 `FirebaseSessions`, `FirebaseInstallations`, `GoogleDataTransport`에 의존한다(`Package.swift`). 그래서 Crashlytics를 링크하면 Sessions도 들어온다.
+- Firebase 문서: "FirebaseSessions Always collected: Collects metadata about app performance, such as the bundle ID, OS information, SDK version, and network connection type to monitor app quality. Collects usage data such as the time an app was backgrounded to group performance metrics into user sessions". 출처: https://firebase.google.com/docs/ios/app-store-data-collection
+- Apple 분류 후보: Diagnostics > Performance Data 또는 Other Diagnostic Data. 매니페스트에 없다.
 
 ### 2.5 Firebase App Check
 
 - `DeviceCheckProviderFactory`를 쓴다(`Sources/App/ParentodoApp.swift:30, 80`). Firebase 문서: "If the DeviceCheck provider is installed, collects the DCDevice token from DeviceCheck." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
-- 초대 조회(`lookupFamilyInvite`)에만 App Check를 강제한다(`functions/src/index-invites.js:66-67`). DeviceCheck 토큰은 기기 정품 확인용이고 사용자 계정에 저장하지 않는다. Apple 분류에서는 Device ID 후보로 검토할 수 있지만, 사기 방지(App Functionality)용 단기 토큰이라 별도 선언하지 않는 쪽이 일반적이다(판단, Q3에 포함).
+- 초대 조회(`lookupFamilyInvite`)에만 App Check를 강제한다(`functions/src/index-invites.js:67`. `functions/` 전체에서 `enforceAppCheck`는 이 1건이다). DeviceCheck 토큰은 기기 정품 확인용이고 사용자 계정에 저장하지 않는다. Apple 분류에서는 Device ID 후보로 검토할 수 있지만, 사기 방지(App Functionality)용 단기 토큰이라 별도 선언하지 않는 쪽이 일반적이다(판단, Q3에 포함).
 
 ### 2.6 ATT (App Tracking Transparency)
 
 - 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:121`).
 - `Info.plist` 문구: "We use this to show you relevant parenting content and offers." 화면 문구: "Used to deliver personalized content and recommendations for your child."
-- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 동의 결과를 쓰는 소비자는 Firestore 필드 하나뿐이다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
+- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104`), Rules 값 검증(`firestore.rules:1227-1228, 1288-1289`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
 
 ### 2.7 Siri, App Intents, Foundation Models
 
-- `CaptureFuzzyTodoIntent`, `CaptureExactTodoToolIntent`, `OpenParentodoIntent`, `ParentodoAppShortcuts`가 있다. 자연어 해석은 `SystemLanguageModel`(Apple Foundation Models, 기기 안 모델)로 한다(`Sources/App/FuzzyTodoModelReader.swift`). 서버로 보내지 않는다.
+- `CaptureFuzzyTodoIntent`, `CaptureExactTodoToolIntent`, `OpenParentodoIntent`, `ParentodoAppShortcuts`가 있다. 자연어 해석은 `SystemLanguageModel.default`와 `LanguageModelSession`으로 한다(`Sources/App/FuzzyTodoModelReader.swift`). 이 API는 Apple의 기기 안 모델이므로 앱 서버로 보내지 않는다고 본다(사용한 API에서 추론).
 - `IntentDonationManager`나 `INInteraction` donation 호출은 없다. grep 결과 0건이다.
 - `SiriDialog.record`는 DEBUG 빌드에서만 기기 파일에 기록한다(`Sources/App/SiriDialog.swift:18-30`).
 - 만들어진 Todo는 다른 Todo와 같이 Firestore에 저장된다(2.1).
@@ -93,7 +99,7 @@
   - 가리는 키는 `token`, `inviteToken`, `shortCode`, `password` 등이다. `children`은 개수로 줄인다.
   - 그 밖의 입력은 그대로 남는다. 확인한 입력에는 family id, member id, todo id, 날짜, 보관(archive) 사유가 있다. 사용자 정의 Todo callable(`resolveCustomTodoWindow`)의 입력에는 제목이 없다(`Sources/Repositories/TodoLifecycleAPIRequests.swift:78-98`). 모든 callable의 출력을 전수 확인하지는 않았다.
 - 오류 로그(`functions/src/index-shared.js:21, 38`)와 트리거 로그(`member-triggers.js`, `index-notifications.js`)는 family id, member id, uid를 남긴다.
-- Firebase 문서(FirebaseFunctions): "Collects function invocation metadata, including the function name and IP address of the function caller." 출처: https://firebase.google.com/docs/ios/app-store-data-collection
+- 앱은 FirebaseFunctions SDK를 링크하지 않는다(`project.yml`). callable은 `Endpoint.swift`를 거쳐 HTTP로 부른다. Cloud Run 요청 로그에 호출자 IP가 남는지는 확인하지 않았다(미확인).
 - Cloud Trace: `functions/src/telemetry.js`가 OpenTelemetry로 HTTP·gRPC span을 보낸다. 샘플 비율 기본값은 1이다.
 - 보관: Cloud Logging `_Default` 버킷의 프로젝트 기본값은 30일이고 설정할 수 있다. 출처: https://cloud.google.com/logging/quotas (표 "_Default project 30 days Configurable"). 실제 버킷 설정과 Trace 보관 기간은 미확인이다(Q5).
 - 성격: 서버 운영 로그다. Apple 라벨에서는 앱이 수집한 User ID, Other Diagnostic Data에 포함된다. 처리방침에는 "서버 로그" 항목과 보관 기간으로 적는다.
@@ -119,10 +125,10 @@
 
 ### 3.2 SDK별 매니페스트
 
-- firebase-ios-sdk 13.1.1의 `Package.swift`가 `Resources/PrivacyInfo.xcprivacy`를 리소스로 묶는 타깃: FirebaseCore, FirebaseCoreExtension, FirebaseCoreInternal, FirebaseAuth, FirebaseInstallations, FirebaseCrashlytics, FirebaseFirestore, gRPC-C++(그 밖에 앱이 쓰지 않는 ABTesting, Messaging, RemoteConfig).
+- firebase-ios-sdk 13.1.1의 `Package.swift`가 `Resources/PrivacyInfo.xcprivacy`를 리소스로 묶는 타깃: FirebaseCore, FirebaseCoreExtension, FirebaseCoreInternal, FirebaseAuth, FirebaseInstallations, FirebaseCrashlytics, FirebaseFirestore, FirebaseFirestoreInternalWrapper(그 밖에 앱이 쓰지 않는 ABTesting, Messaging, RemoteConfig). FirebaseSessions와 Crashlytics가 끌어오는 GoogleDataTransport는 이 목록에 없다(미확인).
   - 예: Crashlytics 매니페스트는 CrashData를 `Linked=false`로 선언한다(https://raw.githubusercontent.com/firebase/firebase-ios-sdk/13.1.1/Crashlytics/Resources/PrivacyInfo.xcprivacy ). 이 값은 SDK 기본 동작 기준이다. 앱이 uid를 붙이면 앱 쪽 선언은 linked가 된다.
 - GoogleSignIn 10.1.0: `Package.swift`에 `.copy("Resources/PrivacyInfo.xcprivacy")`가 있다(https://raw.githubusercontent.com/google/GoogleSignIn-iOS/10.1.0/Package.swift ).
-- 미확인: FirebaseAppCheck, FirebaseAnalytics(바이너리 xcframework GoogleAppMeasurement), app-check(AppCheckCore), GoogleUtilities, GoogleDataTransport, GTMSessionFetcher, AppAuth, GTMAppAuth, Promises, nanopb, leveldb, grpc-binary, abseil. 바이너리 타깃은 zip 안을 열어야 하고, 나머지는 각 저장소의 `Package.swift`를 따로 읽어야 한다. Xcode의 "Generate Privacy Report"(Archive 기준)로 한 번에 확인하는 것이 가장 싸다(빌드가 필요하므로 이 기기에서는 하지 않았다).
+- 미확인: FirebaseSessions, FirebaseAppCheck, FirebaseAnalytics(바이너리 xcframework GoogleAppMeasurement), app-check(AppCheckCore), GoogleUtilities, GoogleDataTransport, GTMSessionFetcher, AppAuth, GTMAppAuth, Promises, nanopb, leveldb, grpc-binary, abseil. 바이너리 타깃은 zip 안을 열어야 하고, 나머지는 각 저장소의 `Package.swift`를 따로 읽어야 한다. Xcode의 "Generate Privacy Report"(Archive 기준)로 한 번에 확인하는 것이 가장 싸다(빌드가 필요하므로 이 기기에서는 하지 않았다).
 
 ## 4. Apple 정의 (인용)
 
@@ -145,7 +151,8 @@
 3. **출산 예정일, 임신 상태(`is_born=false`)** (Sensitive Info 후보, linked, App Functionality). Apple 정의가 "pregnancy or childbirth information"을 명시한다.
 4. **Todo 제목, 메모** (User Content > Other User Content, linked, App Functionality).
 5. **Firebase 앱 인스턴스 id, DeviceCheck 토큰** (Identifiers > Device ID 후보). 분류는 Q3.
-6. **서버 로그의 uid, IP 주소** (Functions 호출 메타데이터). Apple 라벨에서는 User ID(이미 선언됨)와 Other Diagnostic Data로 덮을 수 있다. 처리방침에는 별도 항목이 필요하다.
+6. **서버 로그의 uid와 id들**(그리고 IP 주소일 수 있음, 미확인). Apple 라벨에서는 User ID(이미 선언됨)와 Other Diagnostic Data로 덮을 수 있다. 처리방침에는 별도 항목이 필요하다.
+6a. **FirebaseSessions의 성능·세션 메타데이터** (Performance Data 또는 Other Diagnostic Data, 2.4a).
 7. **기존 사용자 문서의 `lastLoginCity`·`lastLoginCountry`** (Coarse Location). 값이 남아 있다면 해당한다(미확인, Q6).
 
 ### 5.2 선언이 실제와 다름
@@ -163,7 +170,7 @@
 처리방침이 없으므로 아래 기간이 모두 미기재다.
 
 - Crashlytics 90일(오너 결정 Q7이 처리방침 기재를 요구한다).
-- GA4 보관 설정(값 미확인).
+- GA4 사용자 수준 데이터 보관 2개월 또는 14개월(현재 값 미확인).
 - Cloud Logging 기본 30일(설정 미확인).
 - Auth 삭제 뒤 180일.
 - 보관(archive)된 Todo 30일, 끝난 operation 7일.
@@ -171,7 +178,7 @@
 
 ### 5.5 문서 쪽 낡은 기술
 
-- `docs/policies/privacy/ip-geolocation-privacy-guide.md`는 아직 freeipapi 호출을 현재 구현으로 적는다. 2026-11-10 제거와 맞지 않는다. 같은 문서의 매니페스트 목록에는 Product Interaction이 빠져 있다. 이 문서는 이번 범위에서 고치지 않았다.
+- `docs/policies/privacy/ip-geolocation-privacy-guide.md`는 아직 freeipapi 호출을 현재 구현으로 적는다. 2026-11-10 제거와 맞지 않는다. 같은 문서의 매니페스트 목록에는 Product Interaction이 빠져 있다. `docs/research/product/growth-stack-research.md:31`은 "현재 iOS 소스에는 `FirebaseAnalytics` 의존성이나 이벤트 로깅 호출이 없"다고 적지만, 지금은 FirebaseAnalyticsCore와 `screen_view`가 있다. 두 문서 모두 이번 범위에서 고치지 않았다.
 
 ## 6. 오너 질문
 
@@ -191,7 +198,7 @@
 - (a) Name, Other User Content, Other Data, Sensitive Info(출산 예정일)를 모두 linked·App Functionality로 선언한다. Device ID는 선언하지 않는다.
 - (b) (a)에 더해 Device ID(앱 인스턴스 id)를 Analytics 목적으로 선언한다.
 - (c) Sensitive Info는 빼고 Other Data로만 둔다.
-- 추천 (b). 과소 선언은 심사 거절과 신뢰 문제가 되지만, 과대 선언은 라벨이 조금 길어질 뿐이다. 출산 예정일은 Apple 정의 문구에 그대로 들어맞으므로 (c)는 권하지 않는다.
+- 추천 (b). GA는 앱 인스턴스 id를 자동으로 붙이고, 이 앱은 그 기록에 `family_id` 속성을 함께 단다(2.3). 그래서 Device ID를 linked로 보는 편이 안전하다. 과소 선언은 심사 거절과 신뢰 문제가 되지만, 과대 선언은 라벨이 조금 길어질 뿐이다. 출산 예정일은 Apple 정의 문구에 그대로 들어맞으므로 (c)는 권하지 않는다.
 
 **Q4. GA4 속성 설정을 확인해 줄 수 있나?**
 - 확인할 것: 데이터 보관 기간(2개월 또는 14개월), Google Signals, 광고 링크(Google Ads 등).
