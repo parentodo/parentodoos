@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { acceptedClientCivilToday } = require("../src/client-civil-today");
+const { earliestCivilToday } = require("../src/lifecycle-shift");
 const { upgradeGuide } = require("../src/index-todos");
 
 const at0800Kst = new Date("2026-11-24T23:00:00Z");
@@ -20,6 +21,11 @@ test("Q-03: a client civil today two days from the server UTC date, or not a str
 const upgradeRequest = (data) => ({
   auth: { uid: "parent-uid" },
   data: { operationId: "op-1", guideId: "guide-1", subjectMemberId: "child-1", toVersion: 2, ...data },
+});
+
+test("Q-03 transition: a request with no civil today, from an app build older than the field, gets the earliest civil today (UTC-12)", () => {
+  assert.equal(acceptedClientCivilToday(undefined, at0800Kst), "2026-11-24");
+  assert.equal(acceptedClientCivilToday(undefined, at0800Kst), earliestCivilToday(at0800Kst));
 });
 
 test("F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed", async () => {
