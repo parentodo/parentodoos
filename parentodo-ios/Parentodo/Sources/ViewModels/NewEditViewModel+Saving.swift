@@ -47,16 +47,15 @@ extension NewEditViewModel {
         if blockPendingExtendedMemberLabelIfNeeded() {
             return (nil, .saveFailed)
         }
-        if let subjectSelectionError {
-            saveError = subjectSelectionError
-            return (nil, .saveFailed)
-        }
-
         guard let selection = saveSelection() else {
             saveError = AppStrings.todos(
                 "newedit.error.specific_date_missing",
                 defaultValue: "Pick a day in the selected month before saving."
             )
+            return (nil, .saveFailed)
+        }
+        if let blockingError = subjectSelectionError ?? pastWindowError(window) {
+            saveError = blockingError
             return (nil, .saveFailed)
         }
 
@@ -115,6 +114,18 @@ extension NewEditViewModel {
         }
     }
 
+    /// SR-074 (Q-01): a new or changed window must not end before today. An unchanged window is
+    /// left alone, so an overdue Todo still takes a title or memo fix.
+    private func pastWindowError(_ window: ResolvedWindow) -> String? {
+        guard DateSelection.endsBeforeToday(windowEnd: window.windowEnd, today: todayCivil) else { return nil }
+        guard let editingTodo else { return ErrorText.customTodoCreateScheduleInPast }
+        let unchanged = scheduleLocked
+            || (window.windowStart == editingTodo.windowStart
+                && window.windowEnd == editingTodo.windowEnd
+                && window.precision == editingTodo.precision)
+        return unchanged ? nil : ErrorText.lifecycleScheduleInPast
+    }
+
     private func blockPendingExtendedMemberLabelIfNeeded() -> Bool {
         guard let extendedMemberLabelSaveError else { return false }
         extendedMemberError = extendedMemberLabelSaveError
@@ -137,7 +148,7 @@ extension NewEditViewModel {
                 precision: input.window.precision,
                 dueAt: input.window.dueAt,
                 selection: input.selection,
-                today: today.isoDateString,
+                today: todayCivil,
                 firstWeekday: calendar.firstWeekday
             )
             try await store.createCustomTodos(request: request)
@@ -156,7 +167,8 @@ extension NewEditViewModel {
                 start: input.window.windowStart,
                 end: input.window.windowEnd,
                 precision: input.window.precision,
-                dueAt: input.window.dueAt
+                dueAt: input.window.dueAt,
+                today: todayCivil
             )
         guard let mutation = store.updateTodoDetails(
             todo.id,
