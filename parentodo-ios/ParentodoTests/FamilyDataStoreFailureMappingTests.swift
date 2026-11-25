@@ -67,7 +67,8 @@ struct FamilyDataStoreFailureMappingTests {
                 )
             },
             baseURL: URL(string: "https://example.invalid")!,
-            databaseID: "test-database"
+            databaseID: "test-database",
+            clock: lifecycleTestClock
         )
 
         do {
