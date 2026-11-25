@@ -12,6 +12,7 @@ CodeTodayDrop          pass                     auto  fast
 CodeTodayDay           pass                     auto  fast
 CodeTodayWide          pass                     auto  fast
 DropRaceCtxFixOnly     QuiescentExactMatch      1     fast
+LaunchWipeNoKeep       NoBlindWipe              1     fast
 ActivationCtxFix       pass                     auto  fast
 DayRefresh             pass                     auto  fast
 DropRaceBothFixes      pass                     auto  fast
