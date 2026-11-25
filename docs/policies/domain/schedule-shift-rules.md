@@ -594,7 +594,7 @@
 
 - **규칙**: 편집 화면에서 window를 바꾸면 `shift_intent`를 같은 window의 pinned로 다시 쓰고, precision이 `day`가 아니면 `due_at`을 `null`로 비운다.
 - **예외**: 결정(Q-01)으로 편집도 SR-074를 따른다. 저장된 window를 그대로 다시 쓰는 편집(제목·메모만 바꾼 편집)은 검사하지 않으므로, 이미 지난 Todo도 제목을 고칠 수 있다.
-- **코드 반영 (2026-11-25, 레인 fix/q01-client)**: 폼(`NewEditViewModel.pastWindowError`)은 바뀐 window의 끝이 오늘 이전이면 저장하지 않고 `todo.lifecycle_api.error.schedule_in_past`("옮기지 않았다") 문구를 보인다. 저장소(`TodoRepository.refusesPastWindow`, `TodoRepositoryCustomTodoEdit.swift`)는 트랜잭션에서 읽은 저장 window와 다를 때만 같은 규칙으로 검사해 `windowEndsBeforeToday` → `TodoLifecycleAPIError.scheduleInPast`로 거부한다. 비교하는 today는 폼이 검사한 civil date(`TodoDetailsWindow.today`)다.
+- **코드 반영 (2026-11-25, 레인 fix/q01-client)**: 폼(`NewEditViewModel.pastWindowError`)은 바뀐 window의 끝이 오늘 이전이면 저장하지 않고 `todo.lifecycle_api.error.schedule_in_past`("옮기지 않았다") 문구를 보인다. 저장소(`TodoRepository.refusesPastWindow`, `TodoRepositoryCustomTodoEdit.swift`)는 트랜잭션에서 읽은 저장 window와 다를 때만 같은 규칙으로 검사해 `windowEndsBeforeToday` → `TodoLifecycleAPIError.scheduleInPast`로 거부한다. 비교하는 today는 폼이 검사한 civil date(`TodoDetailsWindow.today`)다. 편집 화면은 prefill이 저장 window와 맞도록 연 날의 today를 유지하지만, 과거 검사·구간 칩·날짜 선택기는 store 시계(`NewEditViewModel.pastCheckDay`)를 쓰므로 자정을 넘겨 열어 둔 화면도 어제 끝난 window를 쓰지 않는다.
 - **코드 미반영**: Rules(`parentodo-ios/firestore.rules:630`)는 아직 끝이 오늘 이전인 window로 바꾸는 편집을 거부하지 않는다(SR-074).
 - **출처**: `parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoEdit.swift`(`todoDetailsFields`, `refusesPastWindow`).
 - **TLA 모델**: no.
