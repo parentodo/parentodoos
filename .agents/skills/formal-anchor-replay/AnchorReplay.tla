@@ -546,13 +546,21 @@ ArchiveTodo(t) ==
               [todo EXCEPT ![t].status = "archived", ![t].prev = todo[t].status, ![t].byCascade = FALSE],
               member, subAnchor, ops, onGrid, 0, 1)
 
+\* Q-07 (TodoRestoreWindow.fields on iOS, todo-lifecycle.js restoreTodo on the
+\* server): the restore transaction reads the anchor and recomputes a Todo that
+\* goes back to pending, as RestoreMember does. The Reanchor trigger it queues
+\* (AR-09) then writes the same row unless the anchor moved in between.
 RestoreTodo(t) ==
-    /\ ClientWriteAllowed
-    /\ todo[t].status = "archived"
-    /\ Commit(Step("RestoreTodo", t, Off0, "none"),
-              [todo EXCEPT ![t].status = todo[t].prev, ![t].prev = "none", ![t].byCascade = FALSE,
-                           ![t].due = IF todo[t].prev = "pending" /\ @ # "create" THEN "reactivate" ELSE @],
-              member, subAnchor, ops, onGrid, 0, 1)
+    LET restored == [todo EXCEPT ![t].status = todo[t].prev, ![t].prev = "none", ![t].byCascade = FALSE,
+                                 ![t].due = IF todo[t].prev = "pending" /\ @ # "create" THEN "reactivate" ELSE @]
+        reads == restored[t].status = "pending" /\ restored[t].intent.kind # "pinned"
+        hit == Eligible(restored, member, subAnchor, t)
+    IN  /\ ClientWriteAllowed
+        /\ todo[t].status = "archived"
+        /\ Commit([Step("RestoreTodo", t, Off0, "none") EXCEPT
+                      !.anchorUsed = [c \in Todos |-> IF reads /\ c = t THEN Anchor(t, member, subAnchor) ELSE Unread]],
+                  IF hit THEN [restored EXCEPT ![t].window = Recomputed(restored, member, subAnchor, t)] ELSE restored,
+                  member, subAnchor, ops, [onGrid EXCEPT ![t] = @ \/ hit], 0, 1)
 
 \* The trigger queued by a reactivation or a create. With its fix flag on, a
 \* pending, unpinned Todo with a known anchor is recomputed; otherwise the
@@ -777,7 +785,7 @@ OnGridWritesEarnedStep ==
                \/ last'.action = "BackfillCivil" /\ todo[t].status # "absent" /\ todo[t].intent.kind # "pinned"
                   /\ ContractAnchor(t, member', subAnchor') # NoDay /\ OnTable(todo, member', subAnchor', t)
                \/ last'.action = "SubscribeStale" /\ t = "t2"
-               \/ last'.action = "RestoreMember" /\ todo[t].status = "archived"
+               \/ last'.action \in {"RestoreTodo", "RestoreMember"} /\ todo[t].status = "archived"
                   /\ Anchored(todo', member, subAnchor, t) /\ OnTable(todo', member, subAnchor, t)
         /\ onGrid[t] /\ ~onGrid'[t] =>
                IsShift(last') /\ last'.ok /\ t \in InvScope(last') /\ RelativePath(t, last'.mode)
@@ -792,12 +800,12 @@ DoneRestoreKeepsWindowStep ==
                 todo'[t].window = todo[t].window /\ todo'[t].due = todo[t].due
 DoneRestoreKeepsWindow == [][DoneRestoreKeepsWindowStep]_vars
 
-\* --- A13 PendingRestoreRecomputes (Q-07): a member restore that brings a Todo
+\* --- A13 PendingRestoreRecomputes (Q-07): a Todo or member restore that brings a Todo
 \* back to pending keeps its intent and writes the Table row of the current
 \* contract anchor and its user offset, even when that row has ended (SR-015);
 \* a pinned Todo or an unknown anchor keeps the stored window.
 PendingRestoreRecomputesStep ==
-    last'.action = "RestoreMember" =>
+    last'.action \in {"RestoreTodo", "RestoreMember"} =>
         \A t \in Todos :
             todo[t].status = "archived" /\ todo'[t].status = "pending" =>
                 /\ todo'[t].intent = todo[t].intent
@@ -813,9 +821,12 @@ EventuallyConsistent == <>[](Quiescent /\ (~member.archived => Consistent))
 
 \* --- Inherited from FuzzyDateScheduler.
 WindowWellFormed == \A t \in Todos : todo[t].status # "absent" => todo[t].window.start <= todo[t].window.end
+\* A restore to pending recomputes the window (A13 checks it).
 StatusWriteKeepsScheduleStep ==
     last'.action \in StatusActions =>
-        \A t \in Todos : todo'[t].window = todo[t].window /\ todo'[t].intent = todo[t].intent
+        \A t \in Todos : /\ todo'[t].intent = todo[t].intent
+                        /\ \/ todo'[t].window = todo[t].window
+                           \/ last'.action = "RestoreTodo" /\ todo[t].status = "archived" /\ todo'[t].status = "pending"
 StatusWriteKeepsSchedule == [][StatusWriteKeepsScheduleStep]_vars
 RefusedStepKeepsStateStep ==
     ~last'.ok => UNCHANGED <<todo, member, subAnchor, ops, onGrid>>
