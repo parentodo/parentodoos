@@ -138,6 +138,16 @@ function repoWithRemote(t) {
   return { repo, ...gitIn(repo) };
 }
 
+// The line pre-push records after a passing run of rev: its tree, then the trees of scripts/verify and
+// scripts/build/git-hooks in it ("-" for one it does not have), which hold the checks that judged it.
+function checkedLine(git, rev) {
+  const id = (spec) => git("rev-parse", "--verify", "--quiet", spec).stdout.trim() || "-";
+  return `${id(`${rev}^{tree}`)} ${id(`${rev}:scripts/verify`)} ${id(`${rev}:scripts/build/git-hooks`)}`;
+}
+function markChecked(repo, git, rev) {
+  fs.appendFileSync(path.join(repo, ".git/parentodo-checked-trees"), checkedLine(git, rev) + "\n");
+}
+
 const output = (result) => `${result.stdout}${result.stderr}`;
 
 // A clone that holds the real hooks, the real runner, the real commit-subject check and one content check, armed the
@@ -189,4 +199,4 @@ function push(t, setup) {
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 
-module.exports = { scriptsRoot, ZERO, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, output, buildArmedRepo, armedRepo, push };
+module.exports = { scriptsRoot, ZERO, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
