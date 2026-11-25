@@ -19,7 +19,11 @@
 # and the merge that routes them through TodoSyncStorage. FamilyDataStoreActor.swift (terminalOperationMessage) and
 # Models/TodoMutationOperation.swift (the op error codes and which are retryable) hold modeled behavior, so they are
 # covered now.
-sync a2ed99bac049e7d029d52814acbdb04598df21f2
+# 2026-11-25 (lane sync-replay m4sync, merge of dev/build aeabffbf): 2fe7e530 (SR-090, Q-06) makes toggleTodo
+# refuse a Complete whose occurred_on is after the device today, before the optimistic write. The model has no
+# occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
+# the code; the TodoToggle cite moved to :15-115.
+sync 009d386c22925252a5dc7ef1221fde685a0e01a6
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
