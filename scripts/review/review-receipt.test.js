@@ -422,6 +422,32 @@ test("record and verify-report read a lane report named like an awk assignment f
   assert.match(verified.stderr, refused);
 });
 
+// Review r5 finding 1: grep took a review report named -v as its invert option and read stdin.
+test("verify-report reads a review report named like an option from the file, not from stdin", (t) => {
+  const receiptSh = path.join(__dirname, "review-receipt.sh");
+  const recordWith = (name, body) => {
+    const repo = makeRepo(t);
+    const base = git(repo, "rev-parse", "HEAD");
+    const head = commit(repo, `work ${name}`);
+    fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), `/${name}\n`);
+    fs.writeFileSync(path.join(repo, name), body);
+    stampReport(repo, head, path.join(repo, name));
+    const recorded = spawnSync("bash", [receiptSh, "record", "--range", `${base}..${head}`, "--reviewer", REVIEWER, "--author", AUTHOR,
+      "--evidence", laneReport(repo, head), "--verdict", "APPROVE", "--report", name], { cwd: repo, encoding: "utf8", env: gitEnv() });
+    assert.equal(recorded.status, 0, recorded.stderr);
+    return (input) => spawnSync("bash", [receiptSh, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv(), input });
+  };
+  const noApproval = recordWith("-v", "# review\n\nplain line one\nplain line two\nplain line three\n");
+  const refused = noApproval("hello\n");
+  assert.notEqual(refused.status, 0, "a line on stdin must not stand in for the approval in the report");
+  assert.match(refused.stderr, /-v carries no approval line/);
+
+  const valid = recordWith("-e.md", "# independent review\n\n- recommendation: APPROVE\n\nline four\nline five\n");
+  const passed = valid("");
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, /review report -e\.md covers/);
+});
+
 test("verify-report warns but passes for a frozen legacy receipt with no laneReportPath", (t) => {
   // Legacy means the receipt head landed on dev/build before HARDENED_SINCE. Only real history has such a head, so
   // the fixture borrows this checkout's objects and points a receipt at the parent of the pin.

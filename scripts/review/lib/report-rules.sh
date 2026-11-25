@@ -155,7 +155,7 @@ legacy_lane_report_rule() {
   pin="$(sed -n 's/^freeze-pin \([0-9a-f]\{40\}\)$/\1/p' < "$list" | head -n 1)"
   head="$(sed -n 's/.*"headSha": *"\([0-9a-f]*\)".*/\1/p' < "$receipt" | head -n 1)"
   if [ -z "$pin" ] || [ -z "$head" ] || ! git cat-file -e "$pin^{commit}" 2>/dev/null || ! is_ancestor "$head" "$pin"; then
-    RULE_REASON="RECEIPT-LEGACY: $receipt names head ${head:-none}, which was not in dev/build at the freeze (freeze-pin ${pin:-missing} in $list), so it keeps no old lane report check, at $receipt:1. Fix: record again with the current script; the lane report must end with \"Lane-Status: DONE-VERIFIED head=<sha> executed=<N>\" (when the freeze-pin commit is missing here, run git fetch origin dev/build first)."
+    RULE_REASON="RECEIPT-LEGACY: $receipt names head ${head:-none}, which was not in dev/build at the freeze (freeze-pin ${pin:-missing} in $list), so it keeps no old lane report check, at $receipt:1. Fix: record again with the current script; the lane report must end with \"Lane-Status: DONE-VERIFIED head=<sha> executed=<N>\" (when the freeze-pin commit is missing in this clone, fetch it from the clone that froze the list)."
     return 1
   fi
   [ -z "$lane" ] && return 0

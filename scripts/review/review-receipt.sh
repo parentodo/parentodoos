@@ -92,7 +92,7 @@ independent_rejection() {
 is_self_receipt() { [ "$(field kind "$1")" = "self" ]; }
 
 usage() {
-  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,24p' < "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -405,7 +405,7 @@ cmd_verify_report_one() {
   if [ "$(wc -l <"$report_path")" -lt 5 ]; then
     fail "$report_path is under five lines; a review that short cannot name what it read"
   fi
-  grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
+  grep -qaE 'APPROVE|approve|APPROVED' < "$report_path" \
     || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
   local lane_path legacy=0
   lane_path="$(field laneReportPath "$covering")"
