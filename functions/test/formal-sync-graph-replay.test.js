@@ -260,6 +260,8 @@ function requestFor(header, state, edge, clock, used) {
   assert.equal(op.dev, edge.step.arg, "edge " + edge.number + ": the slot's op belongs to another device");
   used.add(opKey(op));
   const { request } = shiftEntry(header.scenario, op);
+  assert.equal(request.today, undefined, "shift-requests.json holds no today: the client sends the model's day of the Send, which the replay sets");
+  request.today = dayText(state.today);
   request.operationId = "op-" + slot.op;
   request.expectedUpdatedAtByTodoId = relabel(request.expectedUpdatedAtByTodoId, (k) => clock.label(k).toISOString());
   return { auth: { uid: header.constants.devices[op.dev] }, data: request };
@@ -403,3 +405,15 @@ for (const scenario of Object.keys(PINNED)) {
       + [...result.known.values()].reduce((sum, numbers) => sum + numbers.length, 0), graph.server.length);
   });
 }
+
+test("a shift Send carries the model's day as today, whatever day the replay runs on", async (t) => {
+  const graph = await loadScenario("ShiftOnly");
+  const later = graph.server.find((edge) => graph.states.get(edge.src).today > graph.header.constants.today0);
+  assert.ok(later, "ShiftOnly has a server edge after a day change");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2040, 5, 1) });
+  const state = graph.states.get(later.src);
+  const clock = revisionClock(state);
+  const { data } = requestFor(graph.header, state, later, clock, new Set());
+  assert.equal(data.today, new Date(clock.now).toISOString().slice(0, 10), "today is the server clock's UTC date at that edge");
+  assert.notEqual(data.today, dayText(graph.header.constants.today0), "a Send after the day change carries the later day");
+});

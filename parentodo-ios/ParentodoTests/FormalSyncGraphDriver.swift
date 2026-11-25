@@ -1,5 +1,6 @@
 import FirebaseFirestore
 import Foundation
+import os
 @testable import Parentodo
 
 /// Runs one device stack per model device over one shared fake server: the real FamilyDataStore, the real
@@ -13,7 +14,14 @@ final class FormalSyncGraphDriver {
     let graph: FormalSyncGraph
     let server = FakeSyncServer(clock: FormalSyncClock.label(0))
     private(set) var devices: [String: FormalSyncReplayDevice] = [:]
-    var today: Int
+    var today: Int {
+        didSet {
+            let value = today
+            day.withLock { $0 = value }
+        }
+    }
+    /// The lifecycle API client reads today off the main actor, so a shift it sends carries the model's day.
+    let day = OSAllocatedUnfairLock(initialState: 0)
     var repoNow = FormalSyncClock.label(0)
     private(set) var opNumbers: [String: Int] = [:]
     private var nextOpNumber = 1
@@ -23,6 +31,8 @@ final class FormalSyncGraphDriver {
     init(graph: FormalSyncGraph) {
         self.graph = graph
         today = graph.header.constants.today0
+        let today0 = today
+        day.withLock { $0 = today0 }
         let tag = UUID().uuidString.prefix(8).lowercased()
         let uids = graph.header.constants.devices
         let members = uids.values.sorted().map(FormalSyncClock.parent) + [FormalSyncClock.child]
@@ -181,7 +191,7 @@ final class FormalSyncGraphDriver {
             problems.append("no held request for op\(slot.op) \(path)")
             return
         }
-        let shift = shiftSend(device, op: op, number: slot.op, request: hold.body)
+        let shift = shiftSend(device, op: op, number: slot.op, request: hold.body, day: hold.day)
         problems += shift.differences
         recorded[op.requestKey] = shift.entry
         guard edge.outcome != "network" else {

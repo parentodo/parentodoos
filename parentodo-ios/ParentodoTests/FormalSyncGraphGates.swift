@@ -15,6 +15,8 @@ final class FormalSyncHold {
     fileprivate var proceed: ((FormalSyncRelease) -> Void)?
     fileprivate(set) var wire: FormalSyncURLProtocol?
     fileprivate(set) var body: [String: Any] = [:]
+    /// The model's day when the client handed the request to the network: its today.
+    fileprivate(set) var day = 0
 
     enum Origin: String {
         case direct, drain
@@ -67,7 +69,7 @@ final class FormalSyncHolds {
         if case .fail(let error) = release { throw error }
     }
 
-    func add(request wire: FormalSyncURLProtocol, body: [String: Any]) {
+    func add(request wire: FormalSyncURLProtocol, body: [String: Any], day: Int) {
         if closed {
             wire.fail(.cancelled)
             return
@@ -75,6 +77,7 @@ final class FormalSyncHolds {
         let hold = FormalSyncHold(kind: .request, operationId: body["operationId"] as? String, origin: origin)
         hold.wire = wire
         hold.body = body
+        hold.day = day
         holds.append(hold)
     }
 

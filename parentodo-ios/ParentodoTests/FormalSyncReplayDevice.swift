@@ -1,5 +1,6 @@
 import FirebaseFirestore
 import Foundation
+import os
 @testable import Parentodo
 
 @MainActor
@@ -27,7 +28,7 @@ final class FormalSyncReplayDevice {
             bearerTokenProvider: { "formal-sync" },
             baseURL: URL(string: "https://\(host)") ?? URL(fileURLWithPath: "/"),
             databaseID: UserRepository.databaseName,
-            clock: AppClock(now: { Date(timeIntervalSince1970: 0) }, calendar: { FormalSyncClock.calendar })
+            clock: AppClock(now: { [day = driver.day] in FormalSyncClock.noon(day.withLock { $0 }) }, calendar: { FormalSyncClock.calendar })
         )
         let repo = TodoRepository(lifecycleAPI: api)
         repo.syncStorage = gated
@@ -51,8 +52,8 @@ final class FormalSyncReplayDevice {
             calendar: { FormalSyncClock.calendar }
         )
         repo.drainLauncher = { [weak self] _ in self?.launches += 1 }
-        FormalSyncURLProtocol.register(host: host) { wire, body in
-            holds.add(request: wire, body: body)
+        FormalSyncURLProtocol.register(host: host) { [day = driver.day] wire, body in
+            holds.add(request: wire, body: body, day: day.withLock { $0 })
         }
     }
 
