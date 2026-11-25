@@ -296,7 +296,12 @@ test("verify-report refuses a lane report whose status line changed after the re
   assert.match(result.stderr, /LANE-STATUS: the last line of .* is "Status: FAILED", not the lane status line, at .*:\d+\. Fix: /);
 });
 
-test("a receipt recorded before the lane status line keeps the old lane report check", (t) => {
+// A receipt without laneStatus can come from before the Lane-Status line or from an old copy of the script, and
+// the receipt cannot tell which. Only the receipts frozen in scripts/review/legacy-receipts.txt (file name and sha256)
+// keep the old check; any other one is refused.
+const DOWNGRADED_LANE_REPORT = "# lane\n```\nDONE-VERIFIED\nExecuted 3 tests\n```\nRound 2: FAILED, 0 tests ran\n";
+
+function recordWithoutLaneStatus(t) {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
   const head = commit(repo, "work");
@@ -305,16 +310,56 @@ test("a receipt recorded before the lane status line keeps the old lane report c
   const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
   delete receipt.laneStatus;
   fs.writeFileSync(file, JSON.stringify(receipt, null, 2));
-  fs.writeFileSync(receipt.laneReportPath, "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n");
+  return { repo, head, file, lane: receipt.laneReportPath };
+}
+
+test("verify-report refuses a receipt without laneStatus that is not in the frozen legacy list", (t) => {
+  const { repo, head, lane } = recordWithoutLaneStatus(t);
+  fs.writeFileSync(lane, DOWNGRADED_LANE_REPORT);
   const result = run(repo, ["verify-report", head]);
+  assert.notEqual(result.status, 0, "an old script's receipt must not fall back to the substring check");
+  assert.match(result.stderr, /RECEIPT-LEGACY: .* has no laneStatus and is not in .*legacy-receipts\.txt.* at .*\.json:1\. Fix: record again with the current script/);
+});
+
+// A copy of scripts/review (and the one verify file it reads) whose legacy list the test may extend.
+function scriptCopy(t) {
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "parentodo-review-script-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scripts = path.join(path.dirname(checkerPath), "..");
+  fs.cpSync(path.join(scripts, "review"), path.join(root, "scripts", "review"), { recursive: true });
+  fs.mkdirSync(path.join(root, "scripts", "verify"), { recursive: true });
+  fs.copyFileSync(path.join(scripts, "verify", "check-split-equivalence.js"), path.join(root, "scripts", "verify", "check-split-equivalence.js"));
+  return path.join(root, "scripts", "review", "review-receipt.sh");
+}
+
+test("a receipt frozen in the legacy list keeps the old lane report check, and only with its recorded bytes", (t) => {
+  const { repo, head, file, lane } = recordWithoutLaneStatus(t);
+  const script = scriptCopy(t);
+  const sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  fs.appendFileSync(path.join(path.dirname(script), "legacy-receipts.txt"), `${path.basename(file)} ${sha}\n`);
+  const verify = () => spawnSync("bash", [script, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv() });
+
+  fs.writeFileSync(lane, "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n");
+  const result = verify();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /carries DONE-VERIFIED: Executed 12 tests/);
 
-  fs.writeFileSync(receipt.laneReportPath, "# lane\n\n## DONE-VERIFIED\n\nExecuted 0 tests\n");
-  assert.match(run(repo, ["verify-report", head]).stderr, /N>0/);
+  fs.writeFileSync(lane, "# lane\n\n## DONE-VERIFIED\n\nExecuted 0 tests\n");
+  assert.match(verify().stderr, /N>0/);
+
+  fs.writeFileSync(lane, "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n");
+  fs.appendFileSync(file, "\n");
+  assert.match(verify().stderr, /RECEIPT-LEGACY: /, "a frozen receipt whose bytes changed is no longer the frozen one");
 });
 
-test("verify-report warns but passes for a legacy receipt with no laneReportPath", (t) => {
+test("the frozen legacy list holds only well-formed lines", () => {
+  const list = fs.readFileSync(path.join(path.dirname(checkerPath), "legacy-receipts.txt"), "utf8");
+  const lines = list.split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.ok(lines.length > 0);
+  for (const line of lines) assert.match(line, /^[0-9a-f]{40}\.json [0-9a-f]{64}$/);
+});
+
+test("verify-report warns but passes for a frozen legacy receipt with no laneReportPath", (t) => {
   // Legacy means the receipt head landed on dev/build before HARDENED_SINCE. Only real history has such a head, so
   // the fixture borrows this checkout's objects and points a receipt at the parent of the pin.
   const repo = makeRepo(t);
@@ -329,8 +374,13 @@ test("verify-report warns but passes for a legacy receipt with no laneReportPath
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", verdict: "APPROVE",
     reportPath: path.join(repo, "report.md"), recordedAt: new Date().toISOString(),
   }, null, 2));
+  assert.match(run(repo, ["verify-report", head]).stderr, /RECEIPT-LEGACY: /, "only a frozen legacy receipt may skip the lane report");
 
-  const result = run(repo, ["verify-report", head]);
+  const file = path.join(receiptDir(repo), `${head}.json`);
+  const script = scriptCopy(t);
+  const sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  fs.appendFileSync(path.join(path.dirname(script), "legacy-receipts.txt"), `${path.basename(file)} ${sha}\n`);
+  const result = spawnSync("bash", [script, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv() });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /warning: .* no laneReportPath/);
   assert.match(result.stdout, /review report/);
@@ -405,6 +455,19 @@ const REFUSED_LANE_REPORTS = {
   "an uppercase head": (h) => `Lane-Status: DONE-VERIFIED head=${h.toUpperCase()} executed=12\n`,
   "the head of another commit": (h, base) => `Lane-Status: DONE-VERIFIED head=${base} executed=12\n`,
   "an empty file": () => "",
+  "CRLF line ends": (h) => `# lane\r\n\r\n${L(h)}\r\n`,
+  "a CR inside the line": (h) => `${L(h).replace(" executed", "\r executed")}\n`,
+  "CR-only line ends": (h) => `# lane\r${L(h)}\r`,
+  "a NUL that starts a later round": (h) => `${L(h)}\n\x00Round 2: FAILED\n`,
+  "a NUL inside the last line": (h) => `${L(h)}\x00 FAILED\n`,
+  "a vertical tab line after the line": (h) => `${L(h)}\n\x0b\n`,
+  "a form feed line after the line": (h) => `${L(h)}\n\f\n`,
+  "an escape byte above the line": (h) => `\x1b[31m red\n${L(h)}\n`,
+  "a DEL byte above the line": (h) => `x\x7f\n${L(h)}\n`,
+  "a lone 0xFF byte": (h) => Buffer.concat([Buffer.from([0xff, 0x0a]), Buffer.from(`${L(h)}\n`)]),
+  "a truncated three-byte sequence": (h) => Buffer.concat([Buffer.from([0xe2, 0x82, 0x0a]), Buffer.from(`${L(h)}\n`)]),
+  "an overlong encoding": (h) => Buffer.concat([Buffer.from([0xc0, 0xaf, 0x0a]), Buffer.from(`${L(h)}\n`)]),
+  "an encoded surrogate": (h) => Buffer.concat([Buffer.from([0xed, 0xa0, 0x80, 0x0a]), Buffer.from(`${L(h)}\n`)]),
 };
 for (const [name, text] of Object.entries(REFUSED_LANE_REPORTS)) {
   test(`record refuses a lane report with ${name}`, (t) => {
@@ -419,7 +482,7 @@ const ACCEPTED_LANE_REPORTS = {
   "only the line": (h) => `${L(h)}\n`,
   "earlier rounds of any status above the line": (h) => `# lane\n\n## Round 1\n\nStatus: FAILED\n\n## Round 2\n\n${L(h)}\n`,
   "blank lines after the line": (h) => `# lane\n\n${L(h)}\n\n  \n`,
-  "CRLF line ends": (h) => `# lane\r\n\r\n${L(h)}\r\n`,
+  "Korean text, a tab and a four-byte character above the line": (h) => `# 레인\tok 🚀\n\n${L(h)}\n`,
   "no newline at the end": (h) => `# lane\n\n${L(h)}`,
 };
 for (const [name, text] of Object.entries(ACCEPTED_LANE_REPORTS)) {

@@ -407,7 +407,7 @@ cmd_verify_report_one() {
   fi
   grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
     || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
-  local lane_path legacy=0 lane_count
+  local lane_path legacy=0
   lane_path="$(field laneReportPath "$covering")"
   ! landed_before_hardening "$rev_sha" || legacy=1
   if [ "$legacy" -eq 0 ]; then
@@ -421,6 +421,7 @@ cmd_verify_report_one() {
   if is_self_receipt "$covering"; then
     [ -z "$lane_path" ] || [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
   elif [ -z "$lane_path" ] && [ "$legacy" -eq 1 ]; then
+    legacy_lane_report_rule "$covering" "" || fail "$RULE_REASON"
     printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
       "$PROG" "$covering" >&2
   elif [ -z "$lane_path" ]; then
@@ -431,13 +432,8 @@ cmd_verify_report_one() {
       lane_status_line_rule "$lane_path" "$(field headSha "$covering")" || fail "$RULE_REASON"
       printf '%s: lane report %s carries DONE-VERIFIED: executed=%s\n' "$PROG" "$lane_path" "$LANE_EXECUTED"
     else
-      # A receipt recorded before the lane status line keeps the check it was recorded under.
-      grep -qa 'DONE-VERIFIED' "$lane_path" \
-        || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
-      grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
-        || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
-      lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | head -n 1)"
-      printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
+      legacy_lane_report_rule "$covering" "$lane_path" || fail "$RULE_REASON"
+      printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$LANE_COUNT"
     fi
   fi
   printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
