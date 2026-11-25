@@ -1342,7 +1342,15 @@ test("a failed run releases the second simulator only after the replay xcodebuil
 // failed. The case waits on local-build's exit and then asserts what is left. Each pass's watchdog sleeps past the case,
 // so only the stop can end the stubs, and a stop that misses one leaves it to the leftovers check (or to runLocalBuild's
 // close-after-exit check). HANG_MS only catches a run that never ends.
-const PASS_TIMEOUT_NEVER = "3600";
+// A pass timeout no other run uses: it outlasts the case, and it names this run's watchdog sleeps in ps, whose command
+// line holds no fixture path for leftovers() to match.
+const neverTimeout = () => String(100000 + crypto.randomInt(900000));
+async function assertNoWatchdogSleep(timeout) {
+  const sleeps = () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
+    .split("\n").filter((line) => line.trim().endsWith(`/bin/sleep ${timeout}`));
+  for (let i = 0; i < 50 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(sleeps(), [], "a watchdog sleep outlived the stop");
+}
 const HANG_MS = 300000;
 for (const [name, signal, target, unitStub] of [
   ["a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => -pid],
@@ -1353,10 +1361,11 @@ for (const [name, signal, target, unitStub] of [
   test(name, async (t) => {
     const fixture = makeFixture(t);
     const stub = stubSlowReplayStop(fixture);
+    const timeout = neverTimeout();
     let child;
     const run = runLocalBuild(fixture, {
       args: ["--skip-preflight", "--phase", "unit,integration"],
-      environment: { ...stub.environment, UNIT_STUB: unitStub ?? "", TEST_TIMEOUT: PASS_TIMEOUT_NEVER },
+      environment: { ...stub.environment, UNIT_STUB: unitStub ?? "", TEST_TIMEOUT: timeout },
       onSpawn: (spawned) => { child = spawned; },
     });
     const hang = new Promise((resolve, reject) => setTimeout(() => reject(new Error(
@@ -1372,6 +1381,7 @@ for (const [name, signal, target, unitStub] of [
     assert.doesNotMatch(result.stdout, /TIMEOUT:/, "a watchdog, not the stop, ended a pass");
     assertReleasedAfterExit(stub.argvLog);
     assert.equal(leftovers(fixture), "", "local-build.sh exited and left these processes running");
+    await assertNoWatchdogSleep(timeout);
   });
 }
 
@@ -1381,10 +1391,11 @@ for (const [name, signal, target, unitStub] of [
 test("a KILL of the whole build's process group ends the replay lane that build-slot.sh hold keeps the lease for", async (t) => {
   const fixture = makeFixture(t);
   const stub = stubSlowReplayStop(fixture);
+  const timeout = neverTimeout();
   let child;
   const run = runLocalBuild(fixture, {
     args: ["--skip-preflight", "--phase", "unit,integration"],
-    environment: { ...stub.environment, TEST_TIMEOUT: PASS_TIMEOUT_NEVER },
+    environment: { ...stub.environment, TEST_TIMEOUT: timeout },
     onSpawn: (spawned) => { child = spawned; },
   });
   const hang = new Promise((resolve, reject) => setTimeout(() => reject(new Error(
@@ -1403,6 +1414,7 @@ test("a KILL of the whole build's process group ends the replay lane that build-
   for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(alive(), false, `the replay lane ${lane} outlived the KILL of the build's process group`);
   assert.equal(leftovers(fixture), "", "the KILL of the build's process group left these processes running");
+  await assertNoWatchdogSleep(timeout);
 });
 
 test("a replay xcodebuild that ignores TERM is killed after PARENTODO_BG_STOP_SECONDS, before the release", async (t) => {
