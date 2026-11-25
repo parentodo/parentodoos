@@ -160,7 +160,7 @@ enum ServerParitySwiftRunner {
               let targetStart = offset.applyingAsSingleTodoOffset(to: start, calendar: viewModel.calendar) else {
             throw ServerParityError.unsupported("custom start \(target.windowStart) + \(offset)")
         }
-        let allowed = viewModel.customWindowEndsOnOrAfterToday(live: target, targetStart: targetStart)
+        let allowed = try viewModel.customWindowEndsOnOrAfterToday(live: target, targetStart: targetStart)
         let shifted = try ScheduleShiftService.shiftCustomTodo(target: target, newStartDate: targetStart.isoDateString)
         return ([shifted], allowed)
     }
