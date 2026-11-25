@@ -122,7 +122,7 @@ req    == IF FALSE THEN
     /\ IF TRUE
        THEN StartPass("refresh")
 
-## R2 RefreshNoRearm | DayRefresh.cfg | NoLostDay | the handler does not submit the next request (BackgroundTaskRegistrar.swift:69)
+## R2 RefreshNoRearm | DayRefreshSuspended.cfg | NoLostDay | the handler does not submit the next request (BackgroundTaskRegistrar.swift:69)
 --- old
     /\ refreshArmed' = TRUE
 
@@ -130,7 +130,7 @@ req    == IF FALSE THEN
     /\ refreshArmed' = FALSE
 
 
-## R3 RefreshNoPass | DayRefresh.cfg | NoLostDay | the handler runs while ready but starts no pass
+## R3 RefreshNoPass | DayRefreshSuspended.cfg | NoLostDay | the handler runs while ready but starts no pass
 --- old
        THEN StartPass("refresh")
 +++ new
@@ -175,3 +175,9 @@ toRem  == (claimed \ IdsOf(req))
     /\ ResetQueue(signedOut)
 +++ new
     /\ IF signedOut THEN ResetQueue(TRUE) ELSE live' = {} /\ left' = (IF seen THEN {} ELSE left)
+
+## M20 DayNoArm | DayRefresh.cfg | NoStaleDayWhileReady | Q-F4 undone: the day change does not arm the debounce (RescheduleCoordinator day observer)
+--- old
+    /\ debounce' = (debounce \/ ("dayArm" \in FIX /\ sess = "ready"))
++++ new
+    /\ debounce' = debounce

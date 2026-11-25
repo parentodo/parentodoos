@@ -2,7 +2,7 @@
 # coordinator; the graph replay (FormalReconcilerGraphReplayTests) must then fail at least one walk.
 # Block: "## ID Name | file | code site", then pairs of "--- old" / "+++ new" text; each old text must occur exactly
 # once in the file. SM8 reverts S6, SM9 reverts S7, SM10a and SM10b take the readiness gate and the next submit out of S8, and
-# SM11a and SM11b drop S8b's keep at the first activation and at a nil-session reset.
+# SM11a and SM11b drop S8b's keep at the first activation and at a nil-session reset, and SM12 undoes Q-F4.
 
 ## SM1 RemovalAfterAdds | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift | the plan's removals run after the add loop
 --- old
@@ -119,3 +119,10 @@
         let clearsQueue = signedOut || Self.sessionSeenInProcess
 +++ new
         let clearsQueue = true
+
+## SM12 DayNoArm | parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift | Q-F4 undone: a day or time-zone change does not re-plan (model M20)
+--- old
+        Self.logger.debug("day or time zone changed: debounce armed")
+        schedulePendingReschedule()
++++ new
+        Self.logger.debug("day or time zone changed: debounce armed")

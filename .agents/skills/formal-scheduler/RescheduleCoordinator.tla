@@ -5,8 +5,8 @@
 \* the denied-path tail await). Activation is split into loading and ready (H1), PRIO switches the replay-graph
 \* executor order (D2), the unseen ghost carries NoLostChange (D3), S7 always links its drop (D5), and the
 \* process relaunch with a persisted OS queue, the day change and the background refresh (H2) are modelled.
-\* FIX and REFRESH select the code's fixes: S6 (ctxInTail), S7 (dropInTail) and S8 (REFRESH = "gated") have landed;
-\* FIX = {} and REFRESH = "none" are the code before them. SKILL.md has the map.
+\* FIX and REFRESH select the code's fixes: S6 (ctxInTail), S7 (dropInTail), S8 (REFRESH = "gated"), S8b
+\* (keepAtLaunch) and Q-F4 (dayArm) have landed; FIX = {} and REFRESH = "none" are the code before them. SKILL.md has the map.
 EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS NTodos,         \* number of Todos (1..3)
@@ -17,7 +17,7 @@ CONSTANTS NTodos,         \* number of Todos (1..3)
           MaxAddFail,     \* addNotification throws
           MaxDays,        \* day changes (one-shots fire, every request's trigger moves)
           MaxRelaunch,    \* process deaths followed by a cold launch (the OS queue survives)
-          FIX,            \* subset of {"ctxInTail", "dropInTail"}: S6 and S7
+          FIX,            \* subset of {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"}: S6, S7, S8b, Q-F4
           REFRESH,        \* "none" (code today: never registered) or "gated" (lane: S8)
           PRIO            \* TRUE: a ready internal continuation runs before any external step (replay graphs)
 
@@ -155,7 +155,11 @@ Midnight ==
     /\ Ext
     /\ day < MaxDays
     /\ day' = day + 1 /\ live' = {} /\ left' = {} /\ dayUnseen' = TRUE /\ refreshSinceDay' = FALSE /\ fresh' = FALSE
-    /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, claimed, ident, cleanupDone, cleanups, pass, tail,
+    \* Q-F4 (dayArm): the coordinator observes the day change and arms the debounce in a ready session. A running
+    \* process, background-launched or not, gets the notification; a suspended one gets it only when it resumes,
+    \* which the model does not have: DayRefreshSuspended (no dayArm) checks that the refresh carries the day then.
+    /\ debounce' = (debounce \/ ("dayArm" \in FIX /\ sess = "ready"))
+    /\ UNCHANGED <<world, snap, sess, gen, perm, claimed, ident, cleanupDone, cleanups, pass, tail,
                    started, changes, resets, flips, addFails, lastCommitClean, unseen, refreshArmed, bg, relaunches, seen>>
 
 \* The process dies; a cold launch follows. Statics reset (claims, identity cache, launch-wipe flag, the
@@ -372,6 +376,8 @@ NoLostChange == Quiescent => ~unseen
 NoLostDay == (Quiescent /\ sess = "ready" /\ dayUnseen) => (refreshArmed /\ ~refreshSinceDay)
 \* I9 a background launch keeps the previous queue until its session is ready: nothing wipes it blind (H2, N1).
 NoBlindWipe == (bg /\ sess \in {"out", "loading"}) => live = left
+\* I10 a ready session in a running process never rests on a day it has not planned for (Q-F4).
+NoStaleDayWhileReady == (Quiescent /\ sess = "ready") => ~dayUnseen
 
 \* VIEW for the state-graph export: the state without ghosts.
 GraphView == <<world, snap, sess, gen, debounce, perm, live, claimed, ident, cleanupDone, cleanups, pass, tail,
