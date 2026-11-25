@@ -89,7 +89,10 @@ function classify(prev, cur) {
   const found = [];
   if (prev.sess === "out" && cur.sess === "loading") found.push({ model: "ActivateSession", action: { kind: "activate", generation: cur.gen } });
   if (prev.sess === "loading" && cur.sess === "ready") found.push({ model: "SessionReady", action: { kind: "ready", world: worldOf(cur) } });
-  if (cur.resets === prev.resets + 1) found.push({ model: "Reset", action: { kind: "reset" } });
+  // S8b: before this process had a session only a sign-out clears the queue, so a clear then is a sign-out.
+  if (cur.resets === prev.resets + 1) {
+    found.push({ model: "Reset", action: { kind: "reset", signedOut: !prev.seen && !same(prev.live, cur.live) } });
+  }
   if (cur.flips === prev.flips + 1) found.push({ model: "FlipPerm", action: { kind: "flipPermission", denied: cur.perm === "denied" } });
   if (cur.changes === prev.changes + 1) found.push({ model: "Change", action: { kind: "change", world: worldOf(cur) } });
   if (cur.started === prev.started + 1) {

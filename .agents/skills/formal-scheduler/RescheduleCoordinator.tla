@@ -30,11 +30,11 @@ Running == {"perm", "deniedWait", "queued", "adding", "post", "postDeniedWait", 
 
 VARIABLES world, snap, sess, gen, debounce, perm, live, claimed, ident, cleanupDone, cleanups,
           pass, tail, started, changes, resets, flips, addFails, fresh, lastCommitClean, unseen,
-          day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches
+          day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches, seen
 
 vars == <<world, snap, sess, gen, debounce, perm, live, claimed, ident, cleanupDone, cleanups,
           pass, tail, started, changes, resets, flips, addFails, fresh, lastCommitClean, unseen,
-          day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches>>
+          day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches, seen>>
 ghosts == <<fresh, lastCommitClean, unseen, dayUnseen, refreshSinceDay, left>>
 
 \* Requests the code derives from (open Todos, now): one briefing request whose body lists its Todos, one
@@ -68,6 +68,7 @@ Init ==
     /\ fresh = FALSE /\ lastCommitClean = TRUE /\ unseen = FALSE
     /\ day = 0 /\ dayUnseen = FALSE
     /\ refreshArmed = (REFRESH # "none") /\ refreshSinceDay = FALSE
+    /\ seen = FALSE
 
 TailDone(q) == IF q = 0 THEN TRUE ELSE pass[q].pc \in {"post", "postDeniedWait", "postDropQueued", "done", "dead"}
 
@@ -81,17 +82,27 @@ InternalReady ==
 Ext == PRIO => ~InternalReady
 
 \* ---- environment ----
-\* activateSession (RescheduleCoordinator.swift:103-108) runs resetSession (:110-125): new generation,
-\* claims cleared, OS queue wiped, debounce cancelled. The session is set but not ready: isReady needs
+\* resetSession's queue (RescheduleCoordinator.resetSession). S8b (keepAtLaunch): before any session existed in
+\* this process, a reset that is not a sign-out keeps the queue the last process left; the first ready pass's
+\* launch wipe clears it before it adds. Otherwise the queue and the delivered notifications are cleared. left
+\* tracks the queue a background launch found until this process had a session or a sign-out.
+KeepsQueue(signedOut) == "keepAtLaunch" \in FIX /\ ~seen /\ ~signedOut
+ResetQueue(signedOut) ==
+    IF KeepsQueue(signedOut) THEN UNCHANGED <<live, left>>
+    ELSE live' = {} /\ left' = (IF seen \/ signedOut THEN {} ELSE left)
+
+\* activateSession runs clearSession: new generation, claims cleared, debounce cancelled; the OS queue is
+\* cleared unless this is the process's first session (S8b, ResetQueue). The session is set but not ready: isReady needs
 \* briefingConfigReady (:127-129), which loadBriefingConfig sets after its await (:139-152).
 \* ParentodoApp.swift:306-309: activate, await requestPermissionIfNeeded, await loadBriefingConfig.
 ActivateSession ==
     /\ Ext
     /\ sess = "out"
     /\ sess' = "loading" /\ gen' = gen + 1 /\ snap' = Off /\ debounce' = FALSE
-    /\ live' = {} /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE /\ seen' = TRUE
+    /\ ResetQueue(FALSE)
     /\ UNCHANGED <<world, perm, ident, cleanupDone, cleanups, pass, tail, started, changes, resets, flips,
-                   addFails, lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches>>
+                   addFails, lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg, relaunches>>
 
 \* ParentodoApp.swift:311 updateNotificationSnapshot -> updateSnapshot (RescheduleCoordinator.swift:131-136):
 \* ready now, the store's Todos copied, the debounce armed. The generation does not change.
@@ -101,7 +112,7 @@ SessionReady ==
     /\ sess' = "ready" /\ snap' = world /\ debounce' = TRUE /\ unseen' = TRUE /\ fresh' = FALSE
     /\ UNCHANGED <<world, gen, perm, live, claimed, ident, cleanupDone, cleanups, pass, tail, started, changes,
                    resets, flips, addFails, lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg,
-                   left, relaunches>>
+                   left, relaunches, seen>>
 
 \* FamilyDataStore publishes a change (todosRevision, ParentodoApp.swift:219-221); updateSnapshot copies it
 \* only when ready and re-arms the debounce (:132-135).
@@ -113,17 +124,19 @@ Change(t, v) ==
                          ELSE UNCHANGED <<snap, debounce, unseen>>
     /\ UNCHANGED <<sess, gen, perm, live, claimed, ident, cleanupDone, cleanups, pass, tail, started,
                    resets, flips, addFails, lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg,
-                   left, relaunches>>
+                   left, relaunches, seen>>
 
-\* resetSession with no new session: sign-out (ParentodoApp.swift:207-218) or a nil session
-\* (configureNotificationSession, :302-304, which also runs at every launch before the store loads).
-Reset ==
+\* resetSession with no new session: a sign-out (signedOut; ParentodoApp.swift, the user id changing from a user,
+\* or the main flow leaving for login) or a nil session (configureNotificationSession, and the user id arriving
+\* at launch), which also runs at every launch before the store loads.
+Reset(signedOut) ==
     /\ Ext
     /\ resets < MaxResets
     /\ resets' = resets + 1 /\ gen' = gen + 1 /\ sess' = "out" /\ snap' = Off /\ debounce' = FALSE
-    /\ claimed' = {} /\ live' = {} /\ left' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ claimed' = {} /\ fresh' = FALSE /\ unseen' = FALSE
+    /\ ResetQueue(signedOut)
     /\ UNCHANGED <<world, perm, ident, cleanupDone, cleanups, pass, tail, started, changes, flips, addFails,
-                   lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg, relaunches>>
+                   lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg, relaunches, seen>>
 
 FlipPerm ==
     /\ Ext
@@ -134,7 +147,7 @@ FlipPerm ==
     /\ fresh' = (perm' = "denied" /\ \E p \in 1..MaxPasses : pass[p].pc \in Running)
     /\ UNCHANGED <<world, snap, sess, gen, debounce, live, claimed, ident, cleanupDone, cleanups, pass, tail,
                    started, changes, resets, addFails, lastCommitClean, unseen, day, dayUnseen, refreshArmed,
-                   refreshSinceDay, bg, left, relaunches>>
+                   refreshSinceDay, bg, left, relaunches, seen>>
 
 \* Midnight: every one-shot of the day has fired and left the OS queue; claims are not re-read (L5). Nothing
 \* in the code starts a pass for it (FamilyDataStore.swift:211-226 recomputes, todosRevision does not move).
@@ -143,7 +156,7 @@ Midnight ==
     /\ day < MaxDays
     /\ day' = day + 1 /\ live' = {} /\ left' = {} /\ dayUnseen' = TRUE /\ refreshSinceDay' = FALSE /\ fresh' = FALSE
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, claimed, ident, cleanupDone, cleanups, pass, tail,
-                   started, changes, resets, flips, addFails, lastCommitClean, unseen, refreshArmed, bg, relaunches>>
+                   started, changes, resets, flips, addFails, lastCommitClean, unseen, refreshArmed, bg, relaunches, seen>>
 
 \* The process dies; a cold launch follows. Statics reset (claims, identity cache, launch-wipe flag, the
 \* tail), passes die, the OS queue and the submitted refresh request survive. With the refresh registered,
@@ -158,7 +171,7 @@ Relaunch ==
     /\ tail' = <<>> /\ claimed' = {} /\ ident' = {} /\ cleanupDone' = FALSE /\ cleanups' = 0
     /\ sess' = "out" /\ snap' = Off /\ debounce' = FALSE /\ gen' = gen + 1
     /\ fresh' = FALSE /\ unseen' = FALSE /\ lastCommitClean' = TRUE
-    /\ refreshArmed' = (refreshArmed \/ REFRESH # "none")
+    /\ refreshArmed' = (refreshArmed \/ REFRESH # "none") /\ seen' = FALSE
     /\ UNCHANGED <<world, perm, live, started, changes, resets, flips, addFails, day, dayUnseen, refreshSinceDay>>
 
 \* The user opens the app (scenePhase .active).
@@ -167,7 +180,7 @@ EnterForeground ==
     /\ bg /\ bg' = FALSE
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, live, claimed, ident, cleanupDone, cleanups, pass, tail,
                    started, changes, resets, flips, addFails, fresh, lastCommitClean, unseen, day, dayUnseen,
-                   refreshArmed, refreshSinceDay, left, relaunches>>
+                   refreshArmed, refreshSinceDay, left, relaunches, seen>>
 
 \* ---- a pass: performReschedule ----
 \* Debounce fire (RescheduleCoordinator.swift:156-165), rescheduleOnForeground (:169-175, MainTabView.swift:77-80)
@@ -181,14 +194,14 @@ StartPass(kind) ==
     /\ IF ~cleanupDone THEN live' = {} /\ cleanupDone' = TRUE /\ cleanups' = cleanups + 1
                        ELSE UNCHANGED <<live, cleanupDone, cleanups>>
     /\ UNCHANGED <<world, snap, sess, gen, perm, claimed, ident, tail, changes, resets, flips, addFails,
-                   lastCommitClean, day, bg, left, relaunches>>
+                   lastCommitClean, day, bg, left, relaunches, seen>>
 
 Start(kind) ==
     /\ Ext
     /\ kind = "debounce" => debounce
     /\ kind = "foreground" => ~bg
     /\ StartPass(kind)
-    /\ UNCHANGED <<refreshSinceDay, refreshArmed>>
+    /\ UNCHANGED <<refreshSinceDay, refreshArmed, seen>>
 
 \* S8 (landed): BackgroundTaskRegistrar.start in ParentodoApp.init registers the handler and submits a request;
 \* the handler submits the next request first (BackgroundTaskRegistrar.handleRefresh), waits for the session to be
@@ -203,7 +216,7 @@ RefreshFire ==
        THEN StartPass("refresh")
        ELSE UNCHANGED <<pass, started, debounce, fresh, unseen, dayUnseen, live, cleanupDone, cleanups>>
     /\ UNCHANGED <<world, snap, sess, gen, perm, claimed, ident, tail, changes, resets, flips, addFails,
-                   lastCommitClean, day, bg, left, relaunches>>
+                   lastCommitClean, day, bg, left, relaunches, seen>>
 
 DropNow == live' = {r \in live : r.id \notin claimed} /\ claimed' = {}
 
@@ -230,7 +243,7 @@ PermReturn(p) ==
        ELSE pass' = [pass EXCEPT ![p].pc = "queued"] /\ tail' = Append(tail, p) /\ UNCHANGED <<live, claimed>>
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, ident, cleanupDone, cleanups, started, changes, resets,
                    flips, addFails, fresh, lastCommitClean, unseen, day, dayUnseen, refreshArmed, refreshSinceDay,
-                   bg, left, relaunches>>
+                   bg, left, relaunches, seen>>
 
 \* Before S7: dropScheduledClaims once the awaited tail finished.
 Drop(p) ==
@@ -239,7 +252,7 @@ Drop(p) ==
     /\ pass' = [pass EXCEPT ![p].pc = "done"]
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, ident, cleanupDone, cleanups, tail, started, changes,
                    resets, flips, addFails, fresh, lastCommitClean, unseen, day, dayUnseen, refreshArmed,
-                   refreshSinceDay, bg, left, relaunches>>
+                   refreshSinceDay, bg, left, relaunches, seen>>
 
 \* S7: the drop link reaches the head of the chain (RescheduleCoordinator.swift:216-219).
 LinkedDrop(p) ==
@@ -247,7 +260,7 @@ LinkedDrop(p) ==
     /\ DropNow /\ tail' = Tail(tail) /\ pass' = [pass EXCEPT ![p].pc = "done"]
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, ident, cleanupDone, cleanups, started, changes, resets,
                    flips, addFails, fresh, lastCommitClean, unseen, day, dayUnseen, refreshArmed, refreshSinceDay,
-                   bg, left, relaunches>>
+                   bg, left, relaunches, seen>>
 
 \* The claim commit runs in the same MainActor job as the last add's guard (RescheduleCoordinator+Reconciliation.swift:64-78).
 CommitNow(committed, req, clean) ==
@@ -281,7 +294,7 @@ ReconcileStart(p) ==
                                                 ![p].req = req]
                         /\ UNCHANGED <<tail, claimed, lastCommitClean>>
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, cleanupDone, cleanups, started, changes, resets, flips,
-                   addFails, fresh, unseen, day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches>>
+                   addFails, fresh, unseen, day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches, seen>>
 
 \* One addNotification returns or throws (RescheduleCoordinator+Reconciliation.swift:63, :147-158), then the generation guard
 \* (:64-69: remove the in-flight identifier and return). The OS replaces a request with the same identifier.
@@ -307,7 +320,7 @@ AddReturn(p, ok) ==
                             /\ UNCHANGED <<tail, claimed, ident, lastCommitClean>>
     /\ addFails' = IF ok THEN addFails ELSE addFails + 1
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, cleanupDone, cleanups, started, changes, resets, flips,
-                   fresh, unseen, day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches>>
+                   fresh, unseen, day, dayUnseen, refreshArmed, refreshSinceDay, bg, left, relaunches, seen>>
 
 \* The trailing permissionAllowsScheduling (RescheduleCoordinator+Scheduling.swift:54).
 PostPerm(p) ==
@@ -318,12 +331,12 @@ PostPerm(p) ==
        ELSE pass' = [pass EXCEPT ![p].pc = "done"] /\ UNCHANGED <<live, claimed, tail>>
     /\ UNCHANGED <<world, snap, sess, gen, debounce, perm, ident, cleanupDone, cleanups, started, changes, resets,
                    flips, addFails, fresh, lastCommitClean, unseen, day, dayUnseen, refreshArmed, refreshSinceDay,
-                   bg, left, relaunches>>
+                   bg, left, relaunches, seen>>
 
 Internal == \E p \in 1..MaxPasses : Drop(p) \/ ReconcileStart(p) \/ LinkedDrop(p)
 \* Every external action starts with Ext, so TLC names each step in a trace.
 External ==
-    \/ ActivateSession \/ SessionReady \/ Reset \/ FlipPerm \/ Midnight \/ Relaunch \/ EnterForeground
+    \/ ActivateSession \/ SessionReady \/ (\E so \in BOOLEAN : Reset(so)) \/ FlipPerm \/ Midnight \/ Relaunch \/ EnterForeground
     \/ \E t \in Todos, v \in Vals : Change(t, v)
     \/ \E k \in {"debounce", "foreground"} : Start(k)
     \/ RefreshFire
@@ -340,10 +353,10 @@ NoDuplicateChannel ==
     \A t \in Todos : ~( (\E r \in live : r.id = t) /\ (\E r \in live : r.id = "B" /\ t \in r.body) )
 \* I2 at rest in a session, once the day is seen: the claims are exactly the OS queue. Before a session
 \* exists after a launch, the OS still holds the previous process's queue and the claims are empty.
-QuiescentClaimsMatchOS == (Quiescent /\ sess # "out" /\ ~dayUnseen) => claimed = IdsOf(live)
+QuiescentClaimsMatchOS == (Quiescent /\ sess = "ready" /\ ~dayUnseen) => claimed = IdsOf(live)
 \* I3 at rest: nothing of an earlier session is queued. Without a session only the queue the previous process
 \* left may remain (a launch); a reset (sign-out) leaves nothing.
-QuiescentSessionIsolation == Quiescent => (live = LiveNow \/ (sess = "out" /\ live = left))
+QuiescentSessionIsolation == Quiescent => (live = LiveNow \/ (sess \in {"out", "loading"} /\ live = left))
 \* I4 at rest after a pass that saw the last change, allowed, no failed add: OS queue = desired.
 QuiescentExactMatch ==
     (Quiescent /\ fresh /\ perm = "auth" /\ lastCommitClean /\ sess # "loading")
@@ -357,12 +370,12 @@ NoLostChange == Quiescent => ~unseen
 \* I8 at rest in a ready session, a day change no pass has seen still has a refresh coming, and no refresh
 \* has run in this state of the session without starting a pass (H2).
 NoLostDay == (Quiescent /\ sess = "ready" /\ dayUnseen) => (refreshArmed /\ ~refreshSinceDay)
-\* I9 a background launch keeps the previous queue until a session exists: no pass wipes it blind (H2).
-NoBlindWipe == (bg /\ sess = "out") => live = left
+\* I9 a background launch keeps the previous queue until its session is ready: nothing wipes it blind (H2, N1).
+NoBlindWipe == (bg /\ sess \in {"out", "loading"}) => live = left
 
 \* VIEW for the state-graph export: the state without ghosts.
 GraphView == <<world, snap, sess, gen, debounce, perm, live, claimed, ident, cleanupDone, cleanups, pass, tail,
-               started, changes, resets, flips, addFails, day, refreshArmed, bg, relaunches>>
+               started, changes, resets, flips, addFails, day, refreshArmed, bg, relaunches, seen>>
 
 \* cfg CONSTRAINT for CodeTodayRace: only passes started in a ready session, so F1 shows apart from H1.
 OnlyReadyStarts == \A p \in 1..MaxPasses : pass[p].pc = "idle" \/ pass[p].csess = "ready"
