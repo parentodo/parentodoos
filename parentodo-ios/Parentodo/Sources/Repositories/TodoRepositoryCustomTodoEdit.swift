@@ -131,14 +131,19 @@ extension TodoRepository {
         return fields
     }
 
-    /// SR-072/SR-074 (Q-01): an edit that changes the window must not end it before today. The
-    /// stored window passes unchanged, so an overdue Todo still takes a title or memo edit.
+    /// SR-072/SR-074 (Q-01): the stored document decides what counts as a change, so an edit from
+    /// a stale form is checked against the window it would replace (`DateSelection.refusesWindow`).
     nonisolated static func refusesPastWindow(_ window: TodoDetailsWindow?, stored: [String: Any]) -> Bool {
         guard let window else { return false }
-        let unchanged = stored["window_start"] as? String == window.start
-            && stored["window_end"] as? String == window.end
-            && stored["precision"] as? String == window.precision.rawValue
-        return !unchanged && DateSelection.endsBeforeToday(windowEnd: window.end, today: window.today)
+        return DateSelection.refusesWindow(
+            DateSelection.WindowKey(start: window.start, end: window.end, precision: window.precision.rawValue),
+            stored: DateSelection.WindowKey(
+                start: stored["window_start"] as? String,
+                end: stored["window_end"] as? String,
+                precision: stored["precision"] as? String
+            ),
+            today: window.today
+        )
     }
 
     nonisolated static func makeTodoDetailsTransactionBlock(
