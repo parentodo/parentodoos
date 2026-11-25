@@ -300,9 +300,21 @@ extension RescheduleCoordinator {
 // MARK: - Session reset (S8b)
 
 extension RescheduleCoordinator {
+    /// The signed-in user changed. A change away from a user is a sign-out and clears the queue; a change from no
+    /// user (launch, sign-in) is not, so before this process had a session it keeps the queue (S8b).
+    func userChanged(from previousUserId: String?, caller: String = #fileID, line: Int = #line) {
+        resetSession(signedOut: previousUserId != nil, caller: caller, line: line)
+    }
+
+    /// The app left the main flow for login or onboarding: a sign-out, so the queue is cleared.
+    func leftMainFlow(caller: String = #fileID, line: Int = #line) {
+        resetSession(signedOut: true, caller: caller, line: line)
+    }
+
     /// A reset with no new session: a sign-out, or a session that is gone or not loaded yet. Before this process had
-    /// a session, a reset that is not a sign-out keeps the pending queue (S8b).
-    func resetSession(signedOut: Bool = false, caller: String = #fileID, line: Int = #line) {
+    /// a session, a reset that is not a sign-out keeps the pending queue (S8b). signedOut has no default: a caller
+    /// that forgot it would keep the last user's reminders.
+    func resetSession(signedOut: Bool, caller: String = #fileID, line: Int = #line) {
         let clearsQueue = signedOut || Self.sessionSeenInProcess
         Self.logger.debug(
             "resetSession from \(caller, privacy: .public):\(line), signed out: \(signedOut), clears: \(clearsQueue)"

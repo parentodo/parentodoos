@@ -68,7 +68,7 @@ struct ReconcilerDefectPinTests {
         let coordinator = RescheduleCoordinator(notificationCenter: center)
         let session = NotificationSession(userId: "u", familyId: "f", generation: 1)
         coordinator.activateSession(session)
-        defer { coordinator.resetSession() }
+        defer { coordinator.resetSession(signedOut: false) }
 
         // A foreground pass while the session loads: current generation, no Todos yet.
         let early = Task { await coordinator.performReschedule() }
@@ -261,7 +261,7 @@ struct ReconcilerDefectPinTests {
         center.addedIdentifiers = ["left-by-the-last-process"]
         let coordinator = RescheduleCoordinator(notificationCenter: center)
 
-        coordinator.resetSession()
+        coordinator.resetSession(signedOut: false)
 
         #expect(center.addedIdentifiers == ["left-by-the-last-process"])
     }
@@ -275,7 +275,7 @@ struct ReconcilerDefectPinTests {
         coordinator.activateSession(NotificationSession(userId: "u", familyId: "f", generation: 1))
         center.addedIdentifiers = ["scheduled-for-this-session"]
 
-        coordinator.resetSession()
+        coordinator.resetSession(signedOut: false)
 
         #expect(center.addedIdentifiers.isEmpty)
     }
@@ -289,6 +289,47 @@ struct ReconcilerDefectPinTests {
         let coordinator = RescheduleCoordinator(notificationCenter: center)
 
         coordinator.resetSession(signedOut: true)
+
+        #expect(center.addedIdentifiers.isEmpty)
+    }
+
+    // The app's two sign-out events (ParentodoApp's user and flow changes) call these, so a sign-out that keeps the
+    // last user's queue fails here, not only in a direct resetSession call (review fsched-pins finding 1).
+    @Test("S8b: a user change away from a signed-in user clears the queue even before any session",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func userChangeFromUserClearsQueue() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-user"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+
+        coordinator.userChanged(from: "previous-user")
+
+        #expect(center.addedIdentifiers.isEmpty)
+    }
+
+    @Test("S8b: a user change from no user (launch or sign-in) keeps the queue before any session",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func userChangeFromNoUserKeepsQueue() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-process"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+
+        coordinator.userChanged(from: nil)
+
+        #expect(center.addedIdentifiers == ["left-by-the-last-process"])
+    }
+
+    @Test("S8b: leaving the main flow for login or onboarding clears the queue even before any session",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func leavingMainFlowClearsQueue() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-user"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+
+        coordinator.leftMainFlow()
 
         #expect(center.addedIdentifiers.isEmpty)
     }
@@ -308,7 +349,7 @@ struct ReconcilerDefectPinTests {
         )
         let session = NotificationSession(userId: "u", familyId: "f", generation: 1)
         coordinator.activateSession(session)
-        defer { coordinator.resetSession() }
+        defer { coordinator.resetSession(signedOut: false) }
 
         events.post(name: .NSSystemTimeZoneDidChange, object: nil)
         events.post(name: .NSCalendarDayChanged, object: nil)

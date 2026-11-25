@@ -260,7 +260,7 @@ final class FormalReconcilerDriver {
         let oldCenter = center
         center = GatedNotificationCenter(gating: true, keepingQueueOf: oldCenter)
         RescheduleCoordinator.sessionGeneration = UUID()
-        old.resetSession()
+        old.resetSession(signedOut: false)
         oldCenter.releaseAll()
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while old.rescheduleGeneration - completedBase < started {
@@ -311,7 +311,7 @@ final class FormalReconcilerDriver {
     /// holding the process-wide statics.
     func tearDown() async {
         center.releaseAll()
-        coordinator.resetSession()
+        coordinator.resetSession(signedOut: false)
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while coordinator.rescheduleGeneration - completedBase < started, ContinuousClock.now < deadline {
             await Task.yield()

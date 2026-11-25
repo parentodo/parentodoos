@@ -40,7 +40,7 @@ struct ReconcilerConcretizerSelfCheckTests {
             #expect(live == desired, "world \(world) day \(day): OS \(live.sorted { $0.description < $1.description })")
             let claims = Set(RescheduleCoordinator.scheduledIdentifiers.map(ReconcilerConcretizer.abstractId))
             #expect(claims == Set(desired.map(\.id)), "world \(world) day \(day): claims \(claims.sorted())")
-            coordinator.resetSession()
+            coordinator.resetSession(signedOut: false)
         }
     }
 }

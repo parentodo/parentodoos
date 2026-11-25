@@ -82,11 +82,11 @@ extension FuzzyNotificationVerificationTests {
         let coordinator = RescheduleCoordinator(notificationCenter: center)
         let session = NotificationSession(userId: "A", familyId: "familyA", generation: 1)
         coordinator.activateSession(session)
-        defer { coordinator.resetSession() }
+        defer { coordinator.resetSession(signedOut: false) }
         coordinator.todos = [notificationSessionTodo()]
         let reschedule = Task { await coordinator.performReschedule() }
         await gate.waitUntilStarted()
-        coordinator.resetSession()
+        coordinator.resetSession(signedOut: false)
         #expect(center.requests.isEmpty)
         #expect(center.removedDelivered)
         await gate.resume()
@@ -106,7 +106,7 @@ extension FuzzyNotificationVerificationTests {
         let coordinator = RescheduleCoordinator(notificationCenter: center)
         let old = NotificationSession(userId: "A", familyId: "familyA", generation: 1)
         coordinator.activateSession(old)
-        defer { coordinator.resetSession() }
+        defer { coordinator.resetSession(signedOut: false) }
         coordinator.todos = [notificationSessionTodo()]
         let first = Task { await coordinator.performReschedule() }
         await gate.waitUntilStarted()
@@ -129,7 +129,7 @@ extension FuzzyNotificationVerificationTests {
         let coordinator = RescheduleCoordinator(notificationCenter: center)
         let session = NotificationSession(userId: "A", familyId: "familyA", generation: 1)
         coordinator.activateSession(session)
-        defer { coordinator.resetSession() }
+        defer { coordinator.resetSession(signedOut: false) }
         coordinator.updateSnapshot(todos: [notificationSessionTodo()], members: [], for: session)
         #expect(coordinator.todos.isEmpty)
         await coordinator.loadBriefingConfig(familyId: session.familyId, repository: MockTodoRepository())
@@ -146,8 +146,8 @@ extension FuzzyNotificationVerificationTests {
     func failedAddRetries() async {
         let center = NotificationAuditCenter()
         let coordinator = RescheduleCoordinator(notificationCenter: center)
-        coordinator.resetSession()
-        defer { coordinator.resetSession() }
+        coordinator.resetSession(signedOut: false)
+        defer { coordinator.resetSession(signedOut: false) }
         coordinator.todos = [notificationSessionTodo()]
         center.failNextAdd()
         await coordinator.performReschedule()
