@@ -243,8 +243,8 @@ invariant: DoneRestoreKeepsWindow
 cfg: recalc.cfg
 why: a restore to done queues the reanchor trigger
 file: AnchorReplay.tla
-from:                            ![t].due = IF todo[t].prev = "pending" /\ @ # "create" THEN "reactivate" ELSE @],
-to:                            ![t].due = IF @ # "create" THEN "reactivate" ELSE @],
+from:                                  ![t].due = IF todo[t].prev = "pending" /\ @ # "create" THEN "reactivate" ELSE @]
+to:                                  ![t].due = IF @ # "create" THEN "reactivate" ELSE @]
 
 invariant: EventuallyConsistent
 cfg: liveness.cfg
@@ -308,3 +308,17 @@ why: restoreMember recomputes a pinned Todo too
 file: AnchorReplay.tla
 from:         hit(t) == back(t) /\ Eligible(restored, member, subAnchor, t)
 to:         hit(t) == back(t) /\ restored[t].status = "pending" /\ Anchor(t, member, subAnchor) # NoDay
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreTodo keeps the stored window of a Todo it brings back to pending (the Reanchor trigger recomputes it later)
+file: AnchorReplay.tla
+from:         hit == Eligible(restored, member, subAnchor, t)
+to:         hit == FALSE
+
+invariant: PendingRestoreRecomputes
+cfg: recalc.cfg
+why: restoreTodo recomputes without the user shift offset
+file: AnchorReplay.tla
+from:                   IF hit THEN [restored EXCEPT ![t].window = Recomputed(restored, member, subAnchor, t)] ELSE restored,
+to:                   IF hit THEN [restored EXCEPT ![t].window = Resolve(Anchor(t, member, subAnchor), RuleOf[t], Off0)] ELSE restored,
