@@ -1,0 +1,36 @@
+# The invariants of RescheduleCoordinator.tla and what each cfg leaves out, read by check.sh --manifest. check.sh runs
+# the manifest check before TLC on every set, so the gate (fast set) refuses a silent loss of coverage:
+#   - every *.cfg has exactly one expected.txt row, or an export line here; every row and export line has its cfg;
+#   - every invariant below is defined in RescheduleCoordinator.tla, and every invariant mutations.txt kills with is
+#     listed below;
+#   - each cfg checks exactly the invariants below minus its omit line (an extra name or a missing one fails);
+#   - a row that expects an invariant names one listed below and is in the fast set;
+#   - every invariant below is checked by at least one fast cfg.
+# Removing an invariant or a cfg therefore takes an edit here, in expected.txt and in mutations.txt, which a reviewer sees.
+invariants NoDuplicateChannel QuiescentClaimsMatchOS QuiescentSessionIsolation QuiescentExactMatch QuiescentDeniedEmpty LaunchCleanupOnce NoLostChange NoLostDay NoBlindWipe NoStaleDayWhileReady
+omit ActivationCtxFix       NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit CodeTodayActivation    NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit CodeTodayDrop          NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit CodeTodayRace          NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit CodeTodayWide          NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit DayRefreshSuspended    NoStaleDayWhileReady   # no dayArm: the suspended app, which I10 does not describe; NoLostDay carries the day here (R2, R3)
+omit Decided                NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit Decided3               NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit DropRaceBothFixes      NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit DropRaceCtxFixOnly     NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit GraphPermission        NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit GraphPermissionNoPrio  NoLostDay NoBlindWipe NoStaleDayWhileReady   # the PRIO-off variant checks I1-I7 only (SKILL.md:76)
+omit GraphRace              NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit GraphRaceNoPrio        NoLostDay NoBlindWipe NoStaleDayWhileReady   # the PRIO-off variant checks I1-I7 only (SKILL.md:76)
+omit GraphSession           NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit GraphSessionNoPrio     NoLostDay NoBlindWipe NoStaleDayWhileReady   # the PRIO-off variant checks I1-I7 only (SKILL.md:76)
+omit K_Core_noI4            QuiescentExactMatch NoStaleDayWhileReady   # the M15x baseline without I4 (SKILL.md:101); MaxDays = 0, so I10 has no day to check
+omit K_Core                 NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit K_CoreFg               NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit K_Fail                 NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit K_L4                   NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit K_M12                  NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit K_Perm                 NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+omit LaunchWipeNoKeep       NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check
+export TraceExport   # export-traces.sh's cfg, not a verdict; it checks every invariant but I10 (MaxDays = 0)
+omit TraceExport               NoStaleDayWhileReady   # MaxDays = 0: no day passes, so I10 has nothing to check

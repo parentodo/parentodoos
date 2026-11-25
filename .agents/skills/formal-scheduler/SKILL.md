@@ -37,10 +37,12 @@ Use this skill when you change `RescheduleCoordinator` (its `+Scheduling` and `+
 .agents/skills/formal-scheduler/check.sh --deep     # deep set
 .agents/skills/formal-scheduler/check.sh --all      # both
 .agents/skills/formal-scheduler/check.sh --cfg K_Core --cfg CodeTodayDrop
+.agents/skills/formal-scheduler/check.sh --manifest # only the manifest check, no Java needed
 .agents/skills/formal-scheduler/mutations.sh        # every block of mutations.txt, 4 at a time
 ```
 
-- **check.sh** runs each selected cfg of `expected.txt` and compares TLC's verdict with the row. A row expects "pass", or the invariant TLC must name.
+- **check.sh** runs each selected cfg of `expected.txt` and compares TLC's verdict with the row. A row expects "pass", or the invariant TLC must name. A pass needs TLC's exit 0 as well as its "No error" line.
+- **Manifest** (`invariants.txt`, run by check.sh before TLC on every set, so also in the gate): every cfg has one `expected.txt` row or an export line; each cfg checks exactly the listed invariants minus its omit line; every listed invariant is defined in the spec and checked by a fast cfg; every invariant `mutations.txt` kills with is listed; a row that expects an invariant stays fast. Dropping a cfg, an invariant or a defect row therefore needs a visible edit in `invariants.txt` too. `scripts/verify/formal-scheduler-manifest.test.js` tests each refusal.
   - **Exit 0:** every verdict is as expected.
   - **Exit 1:** a verdict differs: a defect cfg passed or named another invariant, a pass cfg failed, or TLC stopped on an error or the timeout (`FSCHED_TLC_TIMEOUT`, 900 s per cfg).
   - **Exit 2:** the toolchain is missing, or the jar is not the pinned build. Report this as blocked, and do not claim verification.

@@ -7,6 +7,7 @@
 #   check.sh [--fast | --deep | --all] [--cfg NAME]... [OUT_DIR]   default --fast, OUT_DIR /tmp/formal-scheduler-out
 #   check.sh --run CFG WORKERS LOG                                   one TLC run of this folder's spec (mutations.sh)
 #   check.sh --toolchain                                             only find Java and the pinned jar
+#   check.sh --manifest                                              only the manifest check (invariants.txt), no TLC
 # Exit codes: 0 every verdict as expected.txt, 1 a verdict differs, 2 toolchain missing or not the pinned jar
 # (report as blocked, do not claim verification).
 set -euo pipefail
@@ -56,7 +57,87 @@ run_tlc() {
   echo "tlc-exit=$code" >> "$log"
 }
 
+# check_manifest: refuses a cfg, an invariant or an expected.txt row that drifted apart (invariants.txt says how).
+# Prints one MANIFEST line per problem; returns 1 when there is any.
+check_manifest() {
+  local manifest="${SCRIPT_DIR}/invariants.txt"
+  if [[ ! -f "$manifest" ]]; then
+    echo "MANIFEST: ${manifest##*/} is missing at ${manifest}:1. Fix: restore it with git checkout -- .agents/skills/formal-scheduler/invariants.txt."
+    return 1
+  fi
+  local problems
+  local cfglist
+  cfglist="$(cd "$SCRIPT_DIR" && ls -- *.cfg | sed 's/\.cfg$//' | tr '\n' ' ')"
+  problems="$(cd "$SCRIPT_DIR" && awk -v cfglist="$cfglist" '
+    BEGIN { n = split(cfglist, cl, " "); for (i = 1; i <= n; i++) if (cl[i] != "") cfgs[cl[i]] = 1 }
+    function cfginv(file,   line, blk, n, parts) {
+      delete has; blk = 0
+      while ((getline line < file) > 0) {
+        if (line ~ /^INVARIANTS?([[:space:]]|$)/) {
+          blk = 1; sub(/^INVARIANTS?[[:space:]]*/, "", line)
+          n = split(line, parts, /[[:space:]]+/); for (i = 1; i <= n; i++) if (parts[i] != "") has[parts[i]] = 1
+          continue
+        }
+        if (line ~ /^[^[:space:]]/) blk = 0
+        else if (blk) { n = split(line, parts, /[[:space:]]+/); for (i = 1; i <= n; i++) if (parts[i] != "") { has[parts[i]] = 1; break } }
+      }
+      close(file)
+    }
+    FILENAME == "invariants.txt" {
+      sub(/#.*/, "")
+      if ($1 == "invariants") { for (i = 2; i <= NF; i++) { inv[$i] = 1; order[++ninv] = $i } }
+      else if ($1 == "omit") { for (i = 3; i <= NF; i++) omit[$2, $i] = 1; omitted[$2] = 1 }
+      else if ($1 == "export") { exported[$2] = 1 }
+      next
+    }
+    FILENAME == "expected.txt" {
+      if ($0 ~ /^#/ || NF == 0) next
+      rows[$1] = 1; want[$1] = $2; set[$1] = $4
+      next
+    }
+    FILENAME == "RescheduleCoordinator.tla" { if (match($0, /^[A-Za-z0-9_]+ ==/)) defined[substr($0, 1, RLENGTH - 3)] = 1; next }
+    FILENAME == "mutations.txt" {
+      if ($0 ~ /^## /) { split($0, f, /[[:space:]]*\|[[:space:]]*/); k = f[3]; if (k !~ /^NONE/ && k != "") killed[k] = 1 }
+      next
+    }
+    END {
+      for (k in inv) if (!(k in defined)) print "MANIFEST: invariants.txt lists " k ", which RescheduleCoordinator.tla does not define at invariants.txt:1. Fix: restore the definition or remove the invariant from invariants.txt, the cfgs and mutations.txt together."
+      for (k in killed) if (!(k in inv)) print "MANIFEST: mutations.txt kills with " k ", which invariants.txt does not list at invariants.txt:1. Fix: list it, or remove its mutant blocks with it."
+      for (c in cfgs) {
+        if (!(c in rows) && !(c in exported)) print "MANIFEST: " c ".cfg has no row in expected.txt at expected.txt:1. Fix: add its row (cfg, expected, workers, set), or an export line in invariants.txt if no verdict reads it."
+        if ((c in rows) && (c in exported)) print "MANIFEST: " c ".cfg has an expected.txt row and an export line at invariants.txt:1. Fix: keep one."
+        cfginv(c ".cfg")
+        for (k in has) {
+          if (!(k in inv)) print "MANIFEST: " c ".cfg checks " k ", which invariants.txt does not list at invariants.txt:1. Fix: list it, with a mutant in mutations.txt."
+          else if ((c, k) in omit) print "MANIFEST: " c ".cfg checks " k ", which invariants.txt omits for it at invariants.txt:1. Fix: drop " k " from its omit line."
+        }
+        for (i = 1; i <= ninv; i++) { k = order[i]; if (!(k in has) && !((c, k) in omit)) print "MANIFEST: " c ".cfg does not check " k " at " c ".cfg:1. Fix: add it to INVARIANTS, or add it to the cfg omit line in invariants.txt with the reason."
+          if ((k in has) && (c in rows) && set[c] == "fast") fastcheck[k] = 1 }
+      }
+      for (c in rows) {
+        if (!(c in cfgs)) print "MANIFEST: expected.txt names " c ", which has no " c ".cfg at expected.txt:1. Fix: restore the cfg or remove its row."
+        if (want[c] != "pass") {
+          if (!(want[c] in inv)) print "MANIFEST: " c " expects " want[c] ", which invariants.txt does not list at expected.txt:1. Fix: list it."
+          if (set[c] != "fast") print "MANIFEST: " c " expects " want[c] " but is not in the fast set at expected.txt:1. Fix: a pinned defect stays in the gate: set it to fast."
+        }
+      }
+      for (c in exported) if (!(c in cfgs)) print "MANIFEST: invariants.txt exports " c ", which has no " c ".cfg at invariants.txt:1. Fix: restore the cfg or drop the line."
+      for (c in omitted) if (!(c in cfgs)) print "MANIFEST: invariants.txt has an omit line for " c ", which has no " c ".cfg at invariants.txt:1. Fix: drop the line."
+      for (i = 1; i <= ninv; i++) if (!(order[i] in fastcheck)) print "MANIFEST: no fast cfg checks " order[i] " at expected.txt:1. Fix: keep at least one fast cfg that checks it."
+    }
+  ' invariants.txt expected.txt RescheduleCoordinator.tla mutations.txt 2>&1 | sort)"
+  if [[ -n "$problems" ]]; then
+    echo "$problems"
+    return 1
+  fi
+  echo "MANIFEST: OK ($(ls "$SCRIPT_DIR"/*.cfg | wc -l | tr -d ' ') cfgs, invariants.txt, expected.txt and mutations.txt agree)"
+}
+
 case "${1:-}" in
+  --manifest)
+    check_manifest
+    exit $?
+    ;;
   --toolchain)
     find_toolchain
     echo "java: $JAVA"
@@ -86,6 +167,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+check_manifest || exit 1
 find_toolchain
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
@@ -113,7 +195,8 @@ while read -r name expected workers set _; do
   run_tlc "${name}.cfg" "$workers" "$log"
   secs=$(( $(date +%s) - start ))
   violated="$(sed -n 's/.*Invariant \([A-Za-z0-9_]*\) is violated.*/\1/p' "$log" | head -1)"
-  if grep -q "No error has been found" "$log"; then got=pass
+  # A pass needs TLC's own exit 0 too (review fsched-pins finding 6): the text alone could precede a crash.
+  if grep -q "No error has been found" "$log" && grep -q '^tlc-exit=0$' "$log"; then got=pass
   elif [[ -n "$violated" ]]; then got="$violated"
   elif grep -q '^tlc-exit=142$' "$log"; then got="timeout after ${TLC_TIMEOUT} s"
   else got=error
