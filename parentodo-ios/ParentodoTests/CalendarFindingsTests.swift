@@ -44,7 +44,7 @@ struct CalendarFindingsTests {
 
     // MARK: - G19: Custom whole month, stepper +1 month (CR-075 shape rule, F-2, F-3)
 
-    @Test("G19 CR-075: Custom Feb 1-28 stepper +1 month sends {day: 28} soloPinned and shows 03-01..03-28 today; decided 03-01..03-31",
+    @Test("G19 CR-075: Custom Feb 1-28 stepper +1 month sends {day: 28} soloPinned and previews and writes the decided 03-01..03-31",
           ProcessWideStateSerialized())
     func g19CustomWholeMonthStepper() async throws {
         let target = makeScheduleEditTodo(guideId: nil, windowStart: "2027-02-01", windowEnd: "2027-02-28")
@@ -60,13 +60,13 @@ struct CalendarFindingsTests {
         let preview = Self.preview(vm)
         await vm.executeCustomShift()
 
-        #expect(preview == ["2027-03-01", "2027-03-28"])
+        #expect(preview == ["2027-03-01", "2027-03-31"])
         #expect(vm.errorMessage == nil)
         #expect(repo.chainShiftTransactionCalled)
         #expect(repo.capturedChainShiftOffset == DateComponents(day: 28))
         #expect(repo.capturedChainShiftMode == .soloPinned)
-        #expect(optimistic == [["2027-03-01", "2027-03-28"]])
-        #expect(store.todos.map { [$0.windowStart, $0.windowEnd] } == [["2027-03-01", "2027-03-28"]])
+        #expect(optimistic == [["2027-03-01", "2027-03-31"]])
+        #expect(store.todos.map { [$0.windowStart, $0.windowEnd] } == [["2027-03-01", "2027-03-31"]])
     }
 
     // MARK: - G35: pinned anchored Guide Todo, +1 day soloRelative (CR-022 bridge, P2, F-5)
