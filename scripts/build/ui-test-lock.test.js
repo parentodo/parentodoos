@@ -144,7 +144,7 @@ test("two callers facing a stale foreign record both refuse and leave it in plac
 test("every UI execution entry point sources and uses the shared lock", () => {
   const entries = [
     path.join(__dirname, "xcodebuild-test.sh"),
-    path.join(__dirname, "lib", "test-passes.sh"),
+    path.join(__dirname, "lib", "test-pass.sh"),
     path.join(__dirname, "..", "..", ".agents", "skills", "verify-onboarding", "scripts", "verify-onboarding.sh"),
   ];
   for (const entry of entries) {

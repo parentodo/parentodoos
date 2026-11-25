@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, checksPath } = require("./preflight-doctor.fixture");
@@ -225,10 +226,7 @@ function runScriptTests(root, extraEnv = {}) {
     'echo "SURVIVED refused=$refused"',
     '[ "$refused" = 1 ] && exit 2 || exit 0',
   ].join("\n");
-  const env = { ...process.env, REPO_TOPLEVEL: root, ...extraEnv };
-  // A test-runner child would otherwise make the nested node --test exit without running.
-  delete env.NODE_TEST_CONTEXT;
-  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env });
+  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
 }
 
 test("script test timeout kills the runner and its spawned descendants", (t) => {

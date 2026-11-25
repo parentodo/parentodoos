@@ -33,7 +33,9 @@ BASE_CONFIG="$REPO_DIR/firebase.rules-test.json"
 # and rules paths resolve the same way they do for firebase.json.
 CONFIG="$REPO_DIR/.firebase-emulators.functions-suite.$$.json"
 PORTS_FILE="$(mktemp /tmp/parentodo-functions-suite.XXXXXX)"
-trap 'rm -f "$CONFIG" "$PORTS_FILE"' EXIT
+# warm-emulator-triggers.js reads the emulator's "Finished" lines from this copy of firebase's output.
+EMULATOR_LOG="$(mktemp /tmp/parentodo-functions-suite-log.XXXXXX)"
+trap 'rm -f "$CONFIG" "$PORTS_FILE" "$EMULATOR_LOG"' EXIT
 
 node - "$BASE_CONFIG" "$CONFIG" "$PORTS_FILE" "$OFFSET" <<'NODE'
 const fs = require("fs");
@@ -86,9 +88,11 @@ NODE
 emulator_lease_take "$OFFSET" "functions emulator suite" || exit 2
 
 printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
+printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG" "$PROJECT"
+EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT"
 cd "$REPO_DIR"
 FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-90}" firebase emulators:exec \
   --config "$CONFIG" \
   --only auth,firestore,functions \
   --project "$PROJECT" \
-  "cd functions && env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT node --test$TEST_ARGS"
+  "cd functions && $EMULATOR_ENV node$WARM_ARGS && $EMULATOR_ENV node --test$TEST_ARGS" | tee "$EMULATOR_LOG"
