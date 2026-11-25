@@ -111,3 +111,12 @@ test("Ctrl-C stops every row's process group and writes no stamp", async (t) => 
   assert.throws(() => process.kill(sleeper, 0), { code: "ESRCH" });
   assert.equal(stamp(l.repo), "");
 });
+
+test("a row the plan orders after another starts only once that row has passed", (t) => {
+  const rows = ["sleep 0.3; touch ../build.done", "[ -f ../build.done ] || exit 9", "echo beside"];
+  const l = lane(t, rows, { [rows[1]]: rows[0] });
+  const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^\[gate\] 2 waits for row 1$/m);
+  assert.ok(r.stdout.indexOf("[gate] start   3/3") < r.stdout.indexOf("[gate] passed  1/3"), "row 3 waited too:\n" + r.stdout);
+});
