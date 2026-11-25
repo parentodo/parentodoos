@@ -35,7 +35,7 @@ struct FormalSyncGraphReplayTests {
     /// Tiers. FORMAL_SYNC_GRAPH_REPLAY in the test runner's environment (xcodebuild:
     /// TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY) picks the shards:
     /// - unset (the unit pass): every 256th shard of each graph;
-    /// - sample (the gate): every 64th shard of each graph and every 4th of ShiftOnly;
+    /// - sample (its own run, not in run-merge-gate): every 64th shard of each graph and every 4th of ShiftOnly;
     /// - 1 (a separate long job): every shard. FORMAL_SYNC_REPLAY_PART=k/n keeps the shards whose place in `shards`
     ///   is k-1 modulo n, so n machines split the full run; FORMAL_SYNC_REPLAY_ONLY keeps the shards whose name
     ///   contains it ("Reorder", "ShiftOnly 3/64").
