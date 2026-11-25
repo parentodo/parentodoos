@@ -96,7 +96,7 @@ enum TodoCaptureSpecMapping {
         var components = calendar.dateComponents([.year, .month], from: today)
         components.day = 1
         guard let base = calendar.date(from: components),
-              let shifted = calendar.date(byAdding: .month, value: offset, to: base) else {
+              let shifted = calendar.addingCivilMonths(offset, to: base) else {
             return nil
         }
         let parts = calendar.dateComponents([.year, .month], from: shifted)

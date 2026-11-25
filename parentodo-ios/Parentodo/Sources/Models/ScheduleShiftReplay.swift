@@ -42,8 +42,8 @@ enum ScheduleShiftReplay {
         let calendar = CivilDatePolicy.calendar
         if let portion = rule.windowDuration?.monthPortion {
             guard let baselineStart = CivilDatePolicy.parse(baseline.windowStart),
-                  let shiftedMonth = calendar.date(
-                    byAdding: DateComponents(year: offset.year, month: offset.month),
+                  let shiftedMonth = calendar.addingCivilMonths(
+                    (offset.year ?? 0) * 12 + (offset.month ?? 0),
                     to: baselineStart
                   ) else { return nil }
             let (portionStart, portionEnd) = ScheduleResolver.resolveMonthPortion(
@@ -51,9 +51,9 @@ enum ScheduleShiftReplay {
                 baseDate: shiftedMonth,
                 calendar: calendar
             )
-            let dayShift = DateComponents(day: (offset.day ?? 0) + (offset.weekOfYear ?? 0) * 7)
-            guard let start = calendar.date(byAdding: dayShift, to: portionStart),
-                  let end = calendar.date(byAdding: dayShift, to: portionEnd) else { return nil }
+            let dayShift = (offset.day ?? 0) + (offset.weekOfYear ?? 0) * 7
+            guard let start = calendar.date(byAdding: .day, value: dayShift, to: portionStart),
+                  let end = calendar.date(byAdding: .day, value: dayShift, to: portionEnd) else { return nil }
             return ResolvedWindow(
                 windowStart: CivilDatePolicy.format(start),
                 windowEnd: CivilDatePolicy.format(end),

@@ -155,11 +155,7 @@ extension DateSelection {
             from: startDate
         )
         guard let monthStart = request.calendar.date(from: monthComponents),
-              let nextMonth = request.calendar.date(
-                  byAdding: .month,
-                  value: 1,
-                  to: monthStart
-              ),
+              let nextMonth = request.calendar.addingCivilMonths(1, to: monthStart),
               let lastDay = request.calendar.date(
                   byAdding: .day,
                   value: -1,
