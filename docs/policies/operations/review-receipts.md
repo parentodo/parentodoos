@@ -41,7 +41,7 @@
 
 ## 레인 보고서 증거
 
-- `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 상태와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만). 상태는 마지막 상태 줄이다. 상태 줄은 `Status:` 로 시작하는 줄이거나 `DONE-VERIFIED` 표시만 있는 줄(`## DONE-VERIFIED`, `**DONE-VERIFIED**`)이다. 마지막 상태 줄이 `Status: DONE-VERIFIED` 단독이거나 그 뒤에 ` (...)` 나 `.` 이 올 때만 통과한다. 그래서 뒤 라운드의 상태가 앞 라운드를 대신하고, `Status: DONE-UNVERIFIED (not DONE-VERIFIED)` 처럼 단어만 들어 있는 줄은 실패한다(`LANE-STATUS`, `review/lib/report-rules.sh` 의 `lane_status_rule`).
+- `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 상태와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만). 상태는 마지막 상태 줄이다. 상태 줄은 `Status:` 라벨이 붙은 줄(대소문자 무관, `**Status**:`, `Status :` 포함)이거나 `DONE-<단어>` 표시만 있는 줄(`## DONE-VERIFIED`, `**DONE-UNVERIFIED**`)이다. 마지막 상태 줄이 `Status: DONE-VERIFIED` 단독(`` `DONE-VERIFIED` `` 처럼 백틱으로 감싸도 된다)이거나 그 뒤에 ` (...)` 나 `.` 이 올 때만 통과한다. 그래서 뒤 라운드의 상태가 앞 라운드를 대신하고, `Status: DONE-UNVERIFIED (not DONE-VERIFIED)` 처럼 단어만 들어 있는 줄은 실패한다. 코드 블록(``` ``` ```, `~~~`), 인용(`>`), 들여쓴 블록(공백 4칸·탭) 안의 줄도 상태 줄로 읽는다. 그래야 그 안에 쓴 뒤 라운드가 숨지 않는다. 다만 마지막 상태 줄이 그 안에 있으면 예시나 인용이지 레인의 상태가 아니므로 실패한다(`LANE-STATUS`, `review/lib/report-rules.sh` 의 `lane_status_rule`).
 
 ## 순서 규칙의 배경
 
