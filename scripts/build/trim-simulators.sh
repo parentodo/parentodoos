@@ -83,7 +83,7 @@ while IFS=$'\t' read -r udid name state availability; do
     log "keep  $name ($udid): booted"
     continue
   fi
-  if printf '%s\n' "$leased" | grep -qx "$udid"; then
+  if grep -qx -- "$udid" <<<"$leased"; then
     log "keep  $name ($udid): leased by a live build"
     continue
   fi

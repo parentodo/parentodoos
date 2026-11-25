@@ -92,7 +92,10 @@ for cfg in "${CFGS[@]}"; do
   if [[ "$result" == FAIL ]]; then failed=1; fi
   echo "| ${cfg} | ${result} | ${violated:--} | ${distinct:-?} | ${generated:-?} | ${depth:-?} | ${secs} |" >> "$SUMMARY"
   echo "  ${result}: violated ${violated:--}, ${distinct:-?} distinct, ${generated:-?} generated, depth ${depth:-?}, ${secs} s (log ${log})"
-  if [[ "$outcome" == error ]]; then grep -E '^Error|^Warning|line [0-9]+' "$log" | head -20 >&2 || tail -20 "$log" >&2; fi
+  if [[ "$outcome" == error ]]; then
+    error_lines="$(grep -E '^Error|^Warning|line [0-9]+' "$log" || true)"
+    if [[ -n "$error_lines" ]]; then sed -n 1,20p <<<"$error_lines" >&2; else tail -20 "$log" >&2; fi
+  fi
 done
 
 echo

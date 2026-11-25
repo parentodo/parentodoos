@@ -29,7 +29,9 @@ check_worktree_consistency() {
     record worktree_consistency refuse false false "worktree toplevel missing" none
     return
   fi
-  if ! git worktree list 2>/dev/null | grep -qF "$REPO_TOPLEVEL"; then
+  local worktrees
+  worktrees="$(git worktree list 2>/dev/null || true)"
+  if ! grep -qF -- "$REPO_TOPLEVEL" <<<"$worktrees"; then
     warn "current dir not in 'git worktree list' — detached or orphaned"
     record worktree_consistency warn false false "not registered in git worktree list" none
     return

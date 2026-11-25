@@ -76,7 +76,7 @@ failures=0
 
 for ((i = 0; i < n; i++)); do
   num=$((i + 1))
-  if [[ ${#ONLY[@]} -gt 0 ]] && ! printf '%s\n' "${ONLY[@]}" | grep -qx "$num"; then continue; fi
+  if [[ ${#ONLY[@]} -gt 0 ]] && ! grep -qx -- "$num" <<<"$(printf '%s\n' "${ONLY[@]}")"; then continue; fi
   copy="$(mktemp -d "${TMPDIR:-/tmp}/anchor-mutant.XXXXXX")"
   cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "${SCRIPT_DIR}/check.sh" "$copy/"
   target="${copy}/${FILE[i]}"

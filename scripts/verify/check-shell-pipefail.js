@@ -3,6 +3,12 @@
 // sets pipefail, so "xcodebuild test | tail" is green when the tests failed. Every tracked executable sh/bash
 // script that runs a pipeline must set pipefail. Sourced libraries (no executable bit) follow their caller.
 //
+// SHELL-EARLY-EXIT. Under pipefail the other way round fails: a reader that stops early (grep -q, grep -m, head) closes
+// the pipe, the producer dies of SIGPIPE (exit 141), and the pipeline is false although the text was there. On
+// 2026-11-25 a lane waited with "while ps ax | grep -q run-merge-gate" and pushed beside a running gate. Every tracked
+// shell file, libraries included (their callers set pipefail), is refused a grep/rg that stops early after a "|", and
+// a "| head" at the top of a command whose status is read (if, while, until, !, && or ||; "|| true" reads nothing).
+//
 //   --staged   the staged executable scripts, read from the index
 //   --all      every tracked executable script, read from the files of PARENTODO_CHECK_ROOT
 
@@ -87,18 +93,70 @@ function violation(source) {
   return { line };
 }
 
+const EARLY_GREP = /\|&?\s*(?:grep|egrep|fgrep|rg)\b([^|;&)]*)/g;
+const QUIET_OPTION = /^(?:-[A-Za-z0-9]*[qm][A-Za-z0-9]*|--quiet|--silent|--max-count(?:=\S*)?)$/;
+const STATUS_READ = /^\s*(?:if|elif|while|until|!)\s|&&|\|\|(?!\s*(?:true|:)\s*(?:$|[;)&|]))/;
+const OR = "\x00\x00";
+
+// Files the gate-speed lane owns until it lands; each hit there is listed in the report of fix/gate-running-helper.
+const EARLY_EXIT_PENDING = new Set([
+  "scripts/verify/run-checks.sh",
+  "scripts/verify/checks.d/80-commit-subject.sh",
+]);
+
+function stopsEarly(args) {
+  for (const word of args.trim().split(/\s+/)) {
+    if (word === "--" || !word.startsWith("-")) return false;
+    if (QUIET_OPTION.test(word)) return true;
+  }
+  return false;
+}
+
+// Parentheses open before index i of a code line, so a "| head" inside $( ) is not at the top of its command.
+function depthAt(line, i) {
+  let depth = 0;
+  for (let k = 0; k < i; k += 1) {
+    if (line[k] === "(") depth += 1;
+    if (line[k] === ")" && depth > 0) depth -= 1;
+  }
+  return depth;
+}
+
+// [{line, reader}] for each pipe into a reader that stops early whose status the script reads.
+function earlyExits(source) {
+  const found = [];
+  const lines = codeOnly(source).split("\n");
+  let continued = false;
+  for (let n = 0; n < lines.length; n += 1) {
+    const line = (continued ? "| " : "") + lines[n].replace(CASE_PATTERN, "$1").split("||").join(OR);
+    continued = /\|\s*$/.test(line.split(OR).join("  "));
+    for (const match of line.matchAll(EARLY_GREP)) {
+      if (stopsEarly(match[1])) found.push({ line: n + 1, reader: match[0].replace(/^\|&?\s*/, "").trim().split(/\s+/).slice(0, 2).join(" ") });
+    }
+    for (const command of line.split(/;|\bthen\b|\bdo\b|\belse\b/)) {
+      const at = command.search(/\|&?\s*head\b/);
+      if (at < 0 || depthAt(command, at) > 0) continue;
+      if (STATUS_READ.test(command.split(OR).join("||"))) found.push({ line: n + 1, reader: "head" });
+    }
+  }
+  return found;
+}
+
+function earlyExitMessage(file, line, reader) {
+  return `SHELL-EARLY-EXIT: "| ${reader}" stops reading early, so under pipefail the command before it can die of SIGPIPE and the pipeline reads false even when the text is there, at ${file}:${line}. Fix: capture the output first and test that, as in out="$(ps ax)"; grep -q pattern <<<"$out", or [ -n "$(cmd | grep pattern)" ]; for a running merge gate use scripts/build/gate-running.sh.`;
+}
+
 function git(args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
-function executableFiles(mode) {
+function trackedFiles(mode) {
   const tracked = git(["ls-files", "-s", "-z"]).split("\0").filter(Boolean)
-    .map((entry) => ({ executable: entry.startsWith("100755 "), file: entry.slice(entry.indexOf("\t") + 1) }))
-    .filter((entry) => entry.executable)
-    .map((entry) => entry.file);
+    .filter((entry) => entry.startsWith("100"))
+    .map((entry) => ({ executable: entry.startsWith("100755 "), file: entry.slice(entry.indexOf("\t") + 1) }));
   if (mode === "--all") return tracked;
   const staged = new Set(git(["diff", "--cached", "--name-only", "-z", "--diff-filter=d"]).split("\0").filter(Boolean));
-  return tracked.filter((file) => staged.has(file));
+  return tracked.filter((entry) => staged.has(entry.file));
 }
 
 function read(mode, file) {
@@ -118,10 +176,18 @@ function main(argv) {
     return 2;
   }
   let failed = 0;
-  for (const file of executableFiles(mode)) {
-    const found = violation(read(mode, file));
+  for (const { executable, file } of trackedFiles(mode)) {
+    const library = /\.(?:sh|bash)$/.test(file);
+    if (!executable && !library) continue;
+    const source = read(mode, file);
+    const found = executable ? violation(source) : null;
     if (found) {
       console.log(message(file, found.line));
+      failed += 1;
+    }
+    if (!(library || SHELL_SHEBANG.test(source.split("\n", 1)[0])) || EARLY_EXIT_PENDING.has(file)) continue;
+    for (const hit of earlyExits(source)) {
+      console.log(earlyExitMessage(file, hit.line, hit.reader));
       failed += 1;
     }
   }
@@ -130,4 +196,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { codeOnly, firstPipeLine, violation, message };
+module.exports = { codeOnly, firstPipeLine, violation, message, earlyExits, earlyExitMessage, EARLY_EXIT_PENDING };

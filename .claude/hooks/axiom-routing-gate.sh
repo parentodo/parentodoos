@@ -45,7 +45,7 @@ case "$event" in
       */.agents/skills/axiom-*/SKILL.md|*/.claude/skills/axiom-*/SKILL.md)
         mkdir -p "$state_root" || cannot_run "cannot create $state_root" "make $HOME/.omo writable"
         read_now=$(cat "$marker" 2>/dev/null | jq -r '.read // [] | .[]' 2>/dev/null)
-        if ! printf '%s\n' "$read_now" | grep -qxF "$path"; then
+        if ! grep -qxF -- "$path" <<<"$read_now"; then
           { printf '%s\n' "$read_now" | grep -F . ; printf '%s\n' "$path"; } \
             | jq -R . | jq -s '{read: .}' > "$marker"
         fi
