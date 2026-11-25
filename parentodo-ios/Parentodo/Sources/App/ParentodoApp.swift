@@ -207,14 +207,14 @@ extension ParentodoApp {
                 .environment(\.analytics, analytics)
                 .onChange(of: appState.currentUserUID) { old, _ in
                     if old != nil { notificationInbox.reset() }
-                    rescheduleCoordinator.resetSession()
+                    rescheduleCoordinator.resetSession(signedOut: old != nil)
                     familyDataStore.resetSession()
                 }
                 .onChange(of: appState.currentFlow) { old, new in
                     if new == .main { prepareNotificationIntent() }
                     guard old == .main, new == .login || new == .onboarding else { return }
                     notificationInbox.reset()
-                    rescheduleCoordinator.resetSession()
+                    rescheduleCoordinator.resetSession(signedOut: true)
                     familyDataStore.resetSession()
                 }
                 .onChange(of: familyDataStore.todosRevision) { _, _ in
