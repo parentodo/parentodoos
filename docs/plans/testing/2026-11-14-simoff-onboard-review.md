@@ -58,9 +58,9 @@ refuse만 함)도 확인했다. 실행은 하지 않았다(정적 검토).
 
 ### LOW
 
-1. **prepare 내부 실패 시 기기가 Booted로 남음** — `verify-onboarding.sh:307`.
-   `cmd_prepare`는 `cmd_boot` 성공 후 `simctl bootstatus -b`(sim-guard.sh:170)
-   와 `launchctl disable/bootout`(sim-guard.sh:172-179)을 돌리고, 이 중 하나가
+1. **prepare 내부 실패 시 기기가 Booted로 남음** — `verify-onboarding.sh:306`.
+   `cmd_prepare`는 `cmd_boot` 성공 후 `simctl bootstatus -b`(sim-guard.sh:173)
+   와 `launchctl disable/bootout`(sim-guard.sh:175-182)을 돌리고, 이 중 하나가
    실패하면 die 1로 `exit 3`된다. 이 시점에는 기기가 이미 부팅됐는데도
    `PREPARED_SIMULATOR`가 아직 설정되지 않아 trap이 shutdown하지 않는다.
    드문 실패 경로이고, `cmd_boot`이 쓴 stamp 소유자가 스크립트 종료 후
