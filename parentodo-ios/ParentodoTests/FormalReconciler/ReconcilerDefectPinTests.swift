@@ -237,6 +237,62 @@ struct ReconcilerDefectPinTests {
         #expect(coordinator.rescheduleGeneration == 0)
     }
 
+    // MARK: - S8b: the launch keeps the last process's queue until this process had a session
+
+    @Test("S8b: the first activation of a process keeps the pending queue",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func firstActivationKeepsQueue() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-process"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+
+        coordinator.activateSession(NotificationSession(userId: "u", familyId: "f", generation: 1))
+
+        #expect(center.addedIdentifiers == ["left-by-the-last-process"])
+        #expect(center.removedIdentifiers.isEmpty)
+    }
+
+    @Test("S8b: a nil-session reset before any session keeps the pending queue",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func nilResetBeforeSessionKeepsQueue() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-process"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+
+        coordinator.resetSession()
+
+        #expect(center.addedIdentifiers == ["left-by-the-last-process"])
+    }
+
+    @Test("S8b: a reset after a session existed in this process clears the pending queue",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func resetAfterSessionClearsQueue() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+        coordinator.activateSession(NotificationSession(userId: "u", familyId: "f", generation: 1))
+        center.addedIdentifiers = ["scheduled-for-this-session"]
+
+        coordinator.resetSession()
+
+        #expect(center.addedIdentifiers.isEmpty)
+    }
+
+    @Test("S8b: a sign-out reset clears the pending queue even before any session",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(1)))
+    func signedOutResetClearsQueue() {
+        resetProcessWideState()
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-process"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+
+        coordinator.resetSession(signedOut: true)
+
+        #expect(center.addedIdentifiers.isEmpty)
+    }
+
     private func readyCoordinator(center: PermissionStatusDouble, todoId: String) async throws -> RescheduleCoordinator {
         let coordinator = RescheduleCoordinator(notificationCenter: center)
         let session = NotificationSession(userId: "u", familyId: "f", generation: 1)
