@@ -56,9 +56,10 @@ async function normalizeCreatedGuideTodo(snapshot, now = new Date()) {
   const result = classifyGuideWindowEnd(created);
   if (result.kind !== "exclusive") return result;
   let updateTime = snapshot.updateTime;
+  let attemptAt = now;
   for (;;) {
     try {
-      await snapshot.ref.update({ ...result.fields, updated_at: now, updated_by: "system" }, { lastUpdateTime: updateTime });
+      await snapshot.ref.update({ ...result.fields, updated_at: attemptAt, updated_by: "system" }, { lastUpdateTime: updateTime });
       return result;
     } catch (error) {
       if (error?.code !== FAILED_PRECONDITION) throw error;
@@ -72,6 +73,8 @@ async function normalizeCreatedGuideTodo(snapshot, now = new Date()) {
       return { kind: "changedSinceCreate" };
     }
     updateTime = current.updateTime;
+    // A retry is dated at its re-read, never before the write it retries over.
+    attemptAt = current.readTime.toDate();
   }
 }
 
