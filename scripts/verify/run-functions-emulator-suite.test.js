@@ -7,10 +7,10 @@ const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "run-functions-emulator-suite.sh");
 
-function runWithFakeFirebase(args) {
+function runWithFakeFirebase(args, firebaseExit = 0) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "functions-suite-test-"));
   const calls = path.join(bin, "calls.log");
-  fs.writeFileSync(path.join(bin, "firebase"), `#!/bin/bash\necho "$@" >> "${calls}"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "firebase"), `#!/bin/bash\necho "$@" >> "${calls}"\nexit ${firebaseExit}\n`, { mode: 0o755 });
   const result = spawnSync("bash", [SCRIPT, ...args], {
     encoding: "utf8",
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
@@ -32,4 +32,18 @@ test("a usable offset starts the emulators from the offset single-database confi
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.invoked, /emulators:exec --config \S+\.firebase-emulators\.functions-suite\.\d+\.json --only auth,firestore,functions/);
   assert.match(result.invoked, /FUNCTIONS_EMULATOR_HOST=127\.0\.0\.1:5071/);
+});
+
+test("every Firestore trigger is warmed before node --test, and a failed warm-up stops the suites", () => {
+  const result = runWithFakeFirebase(["--port-offset", "70"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.invoked,
+    /env FIRESTORE_EMULATOR_HOST=127\.0\.0\.1:8150 \S+ \S+ node \S+\/warm-emulator-triggers\.js \S+parentodo-functions-suite-log\.\S+ parentodo-4e4c6 && env FIRESTORE_EMULATOR_HOST=127\.0\.0\.1:8150 \S+ \S+ node --test /,
+  );
+});
+
+test("a failing emulator run fails the script through the output copy the warm-up reads", () => {
+  const result = runWithFakeFirebase(["--port-offset", "70"], 3);
+  assert.equal(result.status, 3, result.stderr);
 });

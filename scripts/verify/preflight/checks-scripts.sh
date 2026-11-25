@@ -10,7 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/unit-timeout.sh"
 
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
-  local root="${REPO_TOPLEVEL:-.}" out rc=0 booted offending unknown_age
+  local root="${REPO_TOPLEVEL:-.}" out rc=0 booted max_booted offending unknown_age
   local guard="$root/scripts/build/sim-guard.sh"
   if [ ! -f "$guard" ]; then
     info "skipping simulator_guard (sim-guard.sh missing)"
@@ -153,6 +153,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
   parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
   parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
+  parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
 )
 
 script_tests_digest_inputs() {
@@ -204,7 +205,7 @@ script_tests_stamp_path() {
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f dir listing files="" rc digest="" stamp="" per_file
+  local f dir listing files="" rc digest="" stamp="" per_file combined_log
   local list=() failed=()
   for dir in scripts parentodo-ios/scripts; do
     [ -d "$root/$dir" ] || continue
@@ -239,13 +240,16 @@ check_script_tests() {
     return
   fi
 
+  # The combined run's output is kept when it fails, so a failure that only shows with every file at once names its test.
+  combined_log="$(mktemp "${TMPDIR:-/tmp}/parentodo-script-tests.XXXXXX")" || combined_log=/dev/null
   rc=0
-  (cd "$root" && run_with_timeout "$(script_tests_timeout_seconds)" node --test "${list[@]}" >/dev/null 2>&1) || rc=$?
+  (cd "$root" && run_with_timeout "$(script_tests_timeout_seconds)" node --test "${list[@]}" >"$combined_log" 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
     # A tree edited while the tests ran gets no stamp, so the next run covers the edit.
     if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then
       printf '%s\n' "$digest" > "$stamp" || true
     fi
+    [ "$combined_log" = /dev/null ] || rm -f "$combined_log"
     ok "script tests pass (${#list[@]} files)"
     record script_tests warn true false "${#list[@]} script test files pass" none
     return
@@ -265,7 +269,7 @@ check_script_tests() {
     fi
   done
   [ ${#failed[@]} -gt 0 ] || failed=("only when run together; each file passes alone")
-  warn "script tests failed: ${failed[*]}"
+  warn "script tests failed: ${failed[*]} (combined run log: $combined_log)"
   record script_tests refuse false false "script tests failed: ${failed[*]}" manual
 }
 

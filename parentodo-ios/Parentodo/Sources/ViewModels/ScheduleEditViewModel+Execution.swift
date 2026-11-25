@@ -18,11 +18,9 @@ extension ScheduleEditViewModel {
         ) else {
             return abandonApply()
         }
-        guard shiftedRowsEndOnOrAfterToday(
-            target: shift.live,
-            offset: offset,
-            mode: mode
-        ) else {
+        guard plannedRowsEndOnOrAfterToday({
+            try shiftedRows(target: shift.live, offset: offset, mode: mode)
+        }) else {
             return abandonApply()
         }
 
@@ -41,8 +39,9 @@ extension ScheduleEditViewModel {
 
         isLoading = true
         errorMessage = nil
-        guard customWindowEndsOnOrAfterToday(live: shift.live, targetStart: shift.targetDate) else {
-            setInvalidTargetErrorIfNeeded(invalidTargetGuidance)
+        guard plannedRowsEndOnOrAfterToday({
+            [try ScheduleShiftService.shiftCustomTodo(target: shift.live, newStartDate: shift.targetDate.isoDateString)]
+        }) else {
             return abandonApply()
         }
         await store.applyCustomShift(
@@ -88,14 +87,11 @@ extension ScheduleEditViewModel {
     }
 
     /// The planner decides where every moved row lands; recomputing the target end
-    /// by day span disagrees with month clamping and ignores chain successors.
-    private func shiftedRowsEndOnOrAfterToday(
-        target: Todo,
-        offset: DateComponents,
-        mode: ShiftMode
-    ) -> Bool {
+    /// by day span disagrees with month clamping, a Custom whole month (SR-075) and chain
+    /// successors. A planner refusal (such as a Todo no longer pending) is shown before the floor.
+    private func plannedRowsEndOnOrAfterToday(_ plan: () throws -> [Todo]) -> Bool {
         do {
-            let rows = try shiftedRows(target: target, offset: offset, mode: mode)
+            let rows = try plan()
             guard rows.allSatisfy({ $0.windowEnd >= today }) else {
                 setInvalidTargetErrorIfNeeded(invalidTargetGuidance)
                 return false

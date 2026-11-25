@@ -20,33 +20,17 @@ struct FormalStateGraphReplayTests {
         let signatures: Set<String>
     }
 
-    /// Owner decisions of 2026-11-22 the model states and iOS does not do yet (catalog
-    /// docs/policies/domain/schedule-shift-rules.md). A code lane that implements one deletes its rule. The first
-    /// rule that matches an edge owns it.
-    static let knownDifferences: [Rule] = [
-        Rule(
-            id: "SR-045 solo",
-            decision: "a solo shift of a done target is refused (not_pending), as the server does; "
-                + "iOS shiftSolo moves the done Todo",
-            matches: { edge, state in edge.step.action == "ShiftSolo" && state.todos[edge.step.target].done },
-            signatures: ["outcome:applied", "reason:past_window"]
-        ),
-        Rule(
-            id: "SR-090 (Q-06)",
-            decision: "Complete refuses an occurred_on after today (future_occurrence); iOS toggleTodo records it",
-            matches: { edge, state in edge.step.action == "Complete" && (edge.step.occurredOn ?? .min) > state.today },
-            signatures: ["outcome:applied"]
-        )
-    ]
+    /// Owner decisions the model states and iOS does not do yet (catalog docs/policies/domain/schedule-shift-rules.md).
+    /// A code lane that implements one deletes its rule. The first rule that matches an edge owns it. Empty: iOS does
+    /// every decision of 2026-11-22 the graph drives.
+    static let knownDifferences: [Rule] = []
 
     /// How FormalGraphSwiftPlan sorts the edges, and how many driven edges each rule owns; both follow from the
     /// fixtures alone. A change here means the plan or a rule now covers other edges.
     static let expectedDispositions = [
         "drive": 1_920_216, "pinnedChain SR-065": 38876, "sameInput": 360_780, "serverOnly SR-006": 3120
     ]
-    static let expectedRuleEdges = [
-        "SR-045 solo": 161_616, "SR-090 (Q-06)": 110_506
-    ]
+    static let expectedRuleEdges: [String: Int] = [:]
 
     /// Per shard, how many driven edges each rule owns per signature (Fixtures/FormalStateGraphRuleCensus.json). The
     /// rule totals above follow from the fixtures; this pin follows from the Swift run, so an edge that turns from one

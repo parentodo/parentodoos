@@ -45,7 +45,7 @@ function buildCustomTodoReceipt({ actorMemberId, subjectMemberId, window, dueAt,
 const DAY_MS = 86400000;
 
 // SR-073 (Q-08): a This/Next Week create that drains too late to re-resolve its selection
-// sends the picked week instead. It is kept as a pinned window unless it has already ended.
+// sends the picked week instead. It is kept as a pinned window.
 // SR-033: only a week such a chip can have picked is accepted. It starts on the client's first
 // weekday (Calendar.firstWeekday, 1 = Sunday, as in lifecycle-selection.js) and at most seven days
 // after today (Next Week, picked on the drain day).
@@ -60,7 +60,6 @@ function assertPinnedWeek({ windowStart, windowEnd, precision, today, firstWeekd
     || Math.abs(civilNoon(today).getTime() - civilNoon(isoDateString(now)).getTime()) > 2 * DAY_MS) {
     throw new Error("invalid_today");
   }
-  if (windowEnd < today) throw new Error("window_end_before_today");
   if (civilNoon(windowStart).getTime() - civilNoon(today).getTime() > 7 * DAY_MS) {
     throw new Error("invalid_pinned_window");
   }
@@ -83,6 +82,7 @@ function planCustomTodoResolution(payload, now = new Date()) {
       selection, today, firstWeekday, windowStart: null, windowEnd: null, precision: null,
       hasDueAt: parsedDueAt != null, now,
     });
+  if (window.window_end < today) throw new Error("window_end_before_today");
   return { operationId, subjects, window, dueAt: parsedDueAt, now };
 }
 

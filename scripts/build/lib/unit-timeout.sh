@@ -1,6 +1,6 @@
 #!/bin/bash
-# Time limit, in seconds, for the unit test pass. Sourced by test-passes.sh (the real limit) and by
-# preflight checks.sh (the stale-build threshold), so the two cannot drift apart.
+# Time limit, in seconds, for the unit test pass. Sourced by test-passes.sh. Preflight checks.sh does not
+# source it: its stale-build warning still hard-codes 1800 s.
 #
 # The full state-graph replay runs in the unit pass (owner decision 2026-11-22). It takes about 13 min
 # on the Apple-silicon M4 but over 30 min on the loaded Intel gate Macs, so the limit follows the CPU

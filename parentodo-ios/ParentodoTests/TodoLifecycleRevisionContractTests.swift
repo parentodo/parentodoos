@@ -83,7 +83,8 @@ struct TodoLifecycleRevisionContractTests {
             session: session,
             bearerTokenProvider: { "test-bearer-token" },
             baseURL: baseURL,
-            databaseID: databaseID
+            databaseID: databaseID,
+            clock: lifecycleTestClock
         )
         return (client, session)
     }
@@ -114,7 +115,8 @@ struct TodoLifecycleRevisionContractTests {
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         let client = TodoLifecycleAPIClientRepository(
-            session: session, bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID
+            session: session, bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID,
+            clock: lifecycleTestClock
         )
         let revision = Date(timeIntervalSince1970: 1_782_864_000 + input.0)
         let operation = TodoMutationOperation(
@@ -162,7 +164,8 @@ struct TodoLifecycleRevisionContractTests {
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         let client = TodoLifecycleAPIClientRepository(
-            session: session, bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID
+            session: session, bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID,
+            clock: lifecycleTestClock
         )
         let payload = TodoMutationPayload.scheduleShift(TodoScheduleShiftPayload(
             targetTodoId: "todo-1", offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"],
