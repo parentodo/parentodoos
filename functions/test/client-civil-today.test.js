@@ -26,6 +26,8 @@ const upgradeRequest = (data) => ({
 test("Q-03 transition: a request with no civil today, from an app build older than the field, gets the earliest civil today (UTC-12)", () => {
   assert.equal(acceptedClientCivilToday(undefined, at0800Kst), "2026-11-24");
   assert.equal(acceptedClientCivilToday(undefined, at0800Kst), earliestCivilToday(at0800Kst));
+  const at0900Utc = new Date("2026-11-25T09:00:00Z");
+  assert.equal(acceptedClientCivilToday(undefined, at0900Utc), "2026-11-24", "the UTC-12 day, not the UTC date");
 });
 
 test("F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed", async () => {
