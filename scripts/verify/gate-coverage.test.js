@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { GATES } = require("./diff-risk");
+const { GATES, afterFor } = require("./diff-risk");
 
 const ROOT = path.resolve(__dirname, "../..");
 const LOCAL_BUILD = "scripts/build/local-build.sh";
@@ -178,4 +178,19 @@ test("local-build's phase parser selects the phases the row names, and unit and 
   const r = spawnSync("bash", ["-c", script, "phases", list], { cwd: ROOT, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split("\n"), ["rules", "functions", "unit", "integration", "app", "emulators"]);
+});
+
+test("the full gate starts the functions emulator suite row only once the local-build row has passed", () => {
+  const emulator = GATES.full.find((r) => r.startsWith(EMULATOR_SUITE));
+  assert.ok(emulator, "no emulator suite row in GATES.full");
+  assert.equal(afterFor("full")[emulator], GATES.full.find((r) => LOCAL_BUILD_ROW.test(r)));
+});
+
+test("an order entry whose row is in no tier, or whose awaited row is missing from the waiting row's tier, is refused", () => {
+  const gates = { docs: [], design: ["a"], full: ["a", "b"] };
+  assert.deepEqual(afterFor("full", gates, { b: "a" }), { b: "a" });
+  assert.deepEqual(afterFor("design", gates, { b: "a" }), {});
+  assert.throws(() => afterFor("full", gates, { c: "a" }), /'c' is not a GATES row/);
+  assert.throws(() => afterFor("full", gates, { b: "c" }), /'b' waits for 'c', which GATES\.full lacks/);
+  assert.throws(() => afterFor("full", gates, { a: "b" }), /'a' waits for 'b', which GATES\.design lacks/);
 });
