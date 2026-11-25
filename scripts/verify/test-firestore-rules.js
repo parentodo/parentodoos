@@ -56,10 +56,12 @@ const lifecycleOperations = require("./rules-test-lifecycle-operations");
 const invites = require("./rules-test-invites");
 const legacyDeparture = require("./rules-test-legacy-departure");
 const operationDrains = require("./rules-test-operation-drains");
+const occurredOn = require("./rules-test-occurred-on");
 
 async function main() {
   const ctx = await families.run();
   await todos.run(ctx);
+  await occurredOn.run(ctx);
   await todoLifecycle.runLifecycleUpdateMatrix(ctx);
   await restoreWindow.run(ctx);
   await customTodos.run(ctx);
