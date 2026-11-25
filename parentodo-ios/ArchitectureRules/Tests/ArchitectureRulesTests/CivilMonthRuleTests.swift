@@ -93,6 +93,37 @@ final class CivilMonthRuleTests: XCTestCase {
         """), 2)
     }
 
+    // Review round 2 of 1e617f9e (review-app-civil-month-r2.md): each form compiled and reported nothing.
+    func testBaseLessInitSetValueAndRecurrenceRuleAreRefused() throws {
+        XCTAssertEqual(try found("""
+        func moves(_ cal: Calendar, _ d: Date, _ y: Int, _ m: Int) {
+            _ = cal.date(from: .init(year: y, month: m + 1, day: 31))
+            let k: DateComponents = .init(year: y, month: m + 1, day: 31)
+            _ = cal.date(from: k)
+            var j = cal.dateComponents([.year, .month, .day], from: d)
+            j.setValue(j.month! + 1, for: .month)
+            _ = Calendar.RecurrenceRule(calendar: cal, frequency: .monthly).recurrences(of: d)
+            _ = Calendar.RecurrenceRule.yearly(calendar: cal).recurrences(of: d)
+        }
+        """), 7)
+    }
+
+    func testTheOtherRoundTwoFormsAreRefused() throws {
+        XCTAssertEqual(try found("""
+        extension DateComponents { init(dayShadow: Int) { self.init(month: dayShadow) } }
+        func moves(_ cal: Calendar, _ ns: NSCalendar, _ d: Date, _ y: Int, _ m: Int) {
+            let g: (Foundation.Calendar.Component, Int, Date, Bool) -> Date? = cal.date
+            let h: (_, Date, Bool) -> Date? = cal.date
+            _ = ns.date(era: 1, year: y, month: m + 1, day: 31, hour: 0, minute: 0, second: 0, nanosecond: 0)
+            var k = cal.dateComponents([.year, .month, .day], from: d)
+            k.month = k.month!.advanced(by: 1)
+            (k.year, k.month) = (k.year, k.month! + 1)
+            k[keyPath: \\.month] = k.month! + 1
+            _ = cal.dates(byMatching: DateComponents(month: 2, day: 29), startingAt: d)
+        }
+        """), 9)
+    }
+
     func testANewFunctionInTheHelperFileIsRefused() throws {
         XCTAssertEqual(try found("""
         extension Calendar {
