@@ -41,7 +41,7 @@
 
 ## 레인 보고서 증거
 
-- `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 `DONE-VERIFIED` 와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만).
+- `review/review-receipt.sh record --evidence <lane report>`: 영수증에 레인 보고서 경로(`laneReportPath`)를 함께 저장한다. `verify-report` 는 리뷰 보고서에 APPROVE 가 있는지 보는 데 더해, `laneReportPath` 가 있으면 그 보고서의 상태와 `Executed N>0` 까지 확인한다(필드가 없는 레거시 영수증은 경고만). 상태는 마지막 상태 줄이다. 상태 줄은 `Status:` 로 시작하는 줄이거나 `DONE-VERIFIED` 표시만 있는 줄(`## DONE-VERIFIED`, `**DONE-VERIFIED**`)이다. 마지막 상태 줄이 `Status: DONE-VERIFIED` 단독이거나 그 뒤에 ` (...)` 나 `.` 이 올 때만 통과한다. 그래서 뒤 라운드의 상태가 앞 라운드를 대신하고, `Status: DONE-UNVERIFIED (not DONE-VERIFIED)` 처럼 단어만 들어 있는 줄은 실패한다(`LANE-STATUS`, `review/lib/report-rules.sh` 의 `lane_status_rule`).
 
 ## 순서 규칙의 배경
 
