@@ -8,6 +8,8 @@
 // FONT_REGISTERED        every bundled font file is in Info.plist UIAppFonts, and every UIAppFonts entry exists
 // TOOL_WORDS             orca/omo/omx/omc (agent-tool names) do not leak into scripts or AGENTS/CLAUDE docs
 // TEST_REFERENCE         "-only-testing:Target/Class/method" in docs and skills names a test that exists
+// RULES_LATEST_TODAY     firestore.rules bounds occurred_on at today in UTC+14 (request.time + 14 h); the rules suite
+//                        can prove the accept side only from 10:00 to 24:00 UTC, so this pins it at every hour
 const fs = require("node:fs");
 const path = require("node:path");
 const { REPO_ROOT, parseMode, listFiles, readFile } = require("./lib/repo-files");
@@ -17,6 +19,9 @@ const ENDPOINTS = "parentodo-ios/Parentodo/Sources/Models/EmulatorEndpoints.swif
 const PROJECT_YML = "parentodo-ios/project.yml";
 const INFO_PLIST = "parentodo-ios/Parentodo/Resources/Info.plist";
 const FONT_DIR = "parentodo-ios/Parentodo/Resources/Fonts/";
+const RULES_FILE = "parentodo-ios/firestore.rules";
+const LATEST_TODAY_FUNCTION = "civilDateNotAfterLatestToday";
+const LATEST_TODAY_BOUND = "request.time + duration.value(14, 'h')";
 
 const TOOL_WORDS = /\b(orca|omo|omx|omc)\b|\.omos?\//i;
 // A line that names a tool directory because a walker must skip it, not because the repo depends on the tool.
@@ -128,7 +133,31 @@ function testReferences(ctx) {
   return out;
 }
 
-const RULES = [otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences];
+function functionBody(text, name) {
+  const start = new RegExp(`\\bfunction\\s+${name}\\s*\\(`).exec(text);
+  if (!start) return null;
+  const open = text.indexOf("{", start.index);
+  let depth = 0;
+  for (let i = open; open >= 0 && i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return { at: start.index, body: text.slice(open + 1, i) };
+  }
+  return null;
+}
+
+function latestToday(ctx) {
+  const text = ctx.read(RULES_FILE);
+  if (text === null) return [];
+  const found = functionBody(text, LATEST_TODAY_FUNCTION);
+  const fix = `Fix: bound occurred_on with "let latest = ${LATEST_TODAY_BOUND};" inside ${LATEST_TODAY_FUNCTION} and compare against latest only. Rules do not know the device zone, so today in UTC+14 is the latest legal date; +0 h refuses a morning completion in Korea, and more than +14 h lets a future date through (Q-06, SR-090)`;
+  if (!found) return [`RULES_LATEST_TODAY: ${LATEST_TODAY_FUNCTION} is missing at ${RULES_FILE}:1. ${fix}`];
+  const flat = found.body.replace(/\s+/g, "");
+  const timeReads = flat.split("request.time").length - 1;
+  if (flat.includes(`letlatest=${LATEST_TODAY_BOUND.replace(/\s+/g, "")};`) && timeReads === 1) return [];
+  return [`RULES_LATEST_TODAY: ${LATEST_TODAY_FUNCTION} does not bound the date at exactly ${LATEST_TODAY_BOUND} at ${RULES_FILE}:${lineOf(text, found.at)}. ${fix}`];
+}
+
+const RULES = [otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences, latestToday];
 
 function run(ctx) {
   return RULES.flatMap((rule) => rule(ctx));
@@ -146,4 +175,4 @@ function main(argv, root = REPO_ROOT) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { main, run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences };
+module.exports = { main, run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences, latestToday };
