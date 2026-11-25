@@ -18,7 +18,6 @@ const path = require("node:path");
 
 // run-checks.sh names the tree under check; by hand it is the checkout that holds this file.
 const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
-const SHELL_SHEBANG = /^#!\s*(?:\/usr\/bin\/env\s+(?:-\S+\s+)*)?(?:\S*\/)?(?:ba|z|k|da)?sh\b/;
 const SETS_PIPEFAIL = /(?:^|[;&(\s])set\s+(?:-[A-Za-z]*o|-[A-Za-z]+\s+-o|[^\n;]*\s-o)\s+pipefail\b/m;
 const CASE_PATTERN = /(^|;;|\bin\b)\s*\(?[^\s()|;]*(?:\s*\|\s*[^\s()|;]*)+\)/g;
 
@@ -85,9 +84,9 @@ function firstPipeLine(source) {
 }
 
 // {line} when the script needs pipefail and lacks it, else null.
+// An executable file is selected by isShell, the same function SHELL-EARLY-EXIT uses (no #! line, a BOM).
 function violation(source) {
-  const firstLine = source.split("\n", 1)[0];
-  if (!SHELL_SHEBANG.test(firstLine)) return null;
+  if (!isShell("", true, source.slice(0, 512))) return null;
   const line = firstPipeLine(source);
   if (line === 0 || SETS_PIPEFAIL.test(codeOnly(source))) return null;
   return { line };
@@ -101,15 +100,17 @@ function violation(source) {
 // its resolved name (path and backslash removed, lower case, after command, builtin, exec, env (-S split), nice, nohup,
 // timeout, gtimeout, sudo, xargs, stdbuf, gstdbuf, time, caffeinate, ionice or unbuffer) and its words. It is refused
 // when it is
-//   - grep (egrep, fgrep, the g/z/ze/zf names, rg) with a short option cluster holding q, l, L or m, or a long option
-//     that is a prefix of --quiet, --silent, --max-count, --files-with-matches or --files-without-match, or with an
-//     expansion where an option could be (allowed as an option's value, grep -e "$p", or after "--");
+//   - grep (egrep, fgrep, the g/z/ze/zf names, rg) with any literal word that is a short cluster holding q, l, L or m,
+//     or a prefix of --quiet, --silent, --max-count, --files-with-matches or --files-without-match (with or without
+//     =value), even where an option before it could take it as its value; or with an expansion where an option could
+//     be (allowed as an option's value, grep -e "$p", or after "--");
 //   - head or ghead, in any form;
-//   - sed or gsed with any word holding a q or Q command (after s///, y/// and /re/ bodies are dropped), any expansion,
-//     or a script file (-f, --file);
-//   - awk, gawk, mawk or nawk with any word holding exit or nextfile, any expansion (pass values as name="$x" awk
-//     'BEGIN { name = ENVIRON["name"] } ...'), or a program file (-f, -E, -i, --file, --exec, --include, --load).
-// sed and awk options are not modelled: every word after them is read (review r5).
+//   - sed or gsed with any word holding a q or Q command (after s///, y/// and /re/ bodies are dropped; -e1q and
+//     --expression=1q too), any expansion, or a script file (-f, --file);
+//   - awk, gawk, mawk or nawk with any word holding exit, nextfile, getline (a BEGIN getline reads one line and stops)
+//     or @include, any expansion (pass values as name="$x" awk 'BEGIN { name = ENVIRON["name"] } ...'), or a program
+//     file (-f, -E, -i, -W, --file, --exec, --include, --load).
+// Option arguments are not modelled for literal words (reviews r5 and r6): every word after the reader is read.
 // A file the parser cannot read is refused with the parser's error.
 // Fix a refusal so the reader reads all input ("cmd | grep x >/dev/null", "cmd | sed -n 1p", "grep -e \"$p\"",
 // "awk '!f && /x/ { print; f = 1 }'", or capture the output first). The one escape is a comment that the parser reads
@@ -210,9 +211,10 @@ const AWK = /^(?:g|m|n)?awk$/;
 const kindOf = (name) => (GREP.test(name) ? "grep" : HEAD.test(name) ? "head" : SED.test(name) ? "sed" : AWK.test(name) ? "awk" : null);
 const REASON = { grep: "grep", head: "head", sed: "sed q", awk: "awk exit" };
 const LONG_EARLY = ["quiet", "silent", "max-count", "files-with-matches", "files-without-match"];
-// The grep options that take a value (the rest of the cluster or the next word), so their value is not read as options.
+// The grep options that take a value (the rest of the cluster or the next word). Only an expansion uses this table: an
+// expansion as such a value (grep -e "$p") is allowed. --context is not listed: macOS grep takes its value only attached.
 const OPTIONS = {
-  grep: { short: "efABCDdm", long: ["regexp", "file", "after-context", "before-context", "context", "max-count", "include", "exclude", "exclude-dir", "exclude-from", "include-dir", "label", "binary-files", "devices", "directories"] },
+  grep: { short: "efABCDdm", long: ["regexp", "file", "after-context", "before-context", "max-count", "include", "exclude", "exclude-dir", "exclude-from", "include-dir", "label", "binary-files", "devices", "directories"] },
 };
 
 // The text of a word that holds no expansion, quotes removed; null for a word with an expansion.
@@ -278,17 +280,24 @@ function sedQuits(script) {
   return /[qQ]/.test(commands);
 }
 
-// True when a reader can stop before its input ends. grep reads its options (an option's value is not an option); sed
-// and awk are not modelled: every word after them is read (lead call 2026-11-25, review r5).
+// True when a reader can stop before its input ends. Option arguments are not modelled for literal words (lead call
+// 2026-11-25, review r6): every literal word after the reader's name is read on its own, even one an option before it
+// could take as its value (grep --context -q, grep -e -q).
+//   grep: a short cluster holding q, l, L or m, or a prefix of a LONG_EARLY option (with or without =value); an
+//         expansion where an option could be (allowed as an option's value or after "--").
+//   sed:  a word holding a q or Q command (--expression=1q and -e1q too), an expansion, or a script file (-f, --file).
+//   awk:  a word holding exit, nextfile, getline or @include, an expansion, or a program file (-f, -E, -i, -W, --file,
+//         --exec, --include, --load).
 function stopsEarly({ kind, args }) {
   if (kind === "head") return true;
   if (kind === "sed") {
-    return args.some((text) => text === null || /^-[^-]*f/.test(text) || (/^--./.test(text) ? "file".startsWith(text.slice(2).split("=")[0]) : sedQuits(text)));
+    return args.some((text) => text === null || /^-[^-]*f/.test(text) || /^--fi?l?e?(?:=|$)/.test(text) || sedQuits(text) || sedQuits(text.replace(/^-(?:-[\w-]*=|[^-]*e)/, "")));
   }
   if (kind === "awk") {
-    return args.some((text) => text === null || /exit|nextfile/.test(text) || /^-[^-]*[fEi]/.test(text)
+    return args.some((text) => text === null || /exit|nextfile|getline|@include/.test(text) || /^-[^-]*[fEiW]/.test(text)
       || (/^--./.test(text) && ["file", "exec", "include", "load"].some((full) => full.startsWith(text.slice(2).split("=")[0]))));
   }
+  if (args.some((text) => text !== null && (/^-[^-]*[qlLm]/.test(text) || (/^--[^=]/.test(text) && LONG_EARLY.some((full) => full.startsWith(text.slice(2).split("=")[0])))))) return true;
   const options = OPTIONS.grep;
   let optionsDone = false;
   let expects = false;
@@ -298,14 +307,11 @@ function stopsEarly({ kind, args }) {
     if (text === null) { if (optionsDone) continue; return true; }
     if (optionsDone) continue;
     if (text.startsWith("--")) {
-      const [long, value] = text.slice(2).split(/=(.*)/s);
-      if (LONG_EARLY.some((full) => full.startsWith(long))) return true;
-      if (value === undefined && options.long.some((full) => full.startsWith(long))) expects = true;
+      if (!text.includes("=") && options.long.some((full) => full.startsWith(text.slice(2)))) expects = true;
       continue;
     }
     if (/^-./.test(text)) {
       for (let k = 1; k < text.length; k += 1) {
-        if ("qlLm".includes(text[k])) return true;
         if (options.short.includes(text[k])) { if (k === text.length - 1) expects = true; break; }
       }
     }
@@ -379,13 +385,21 @@ function trackedFiles(mode) {
 // sh, bash, zsh, ksh or dash anywhere (env -S bash too); an executable file with no #! line, which bash runs as a script.
 // A #! that names another interpreter (python, node, ruby, perl, osascript, swift) wins over the extension. A file with a
 // NUL byte in its first bytes is not text.
-const NON_SHELL = /\b(?:python[0-9.]*|node|ruby|perl|osascript|swift)\b/;
+const NON_SHELL = /^(?:python[0-9.]*|node|ruby|perl|osascript|swift)$/;
 const SHELL_WORD = /\b(?:sh|bash|zsh|ksh|dash)\b/;
 const SHELL_EXTENSION = /\.(?:sh|bash|zsh)$/;
+// The base name of the program a #! line runs; for env, its first word that is not an option or an assignment.
+function interpreter(first) {
+  const words = first.slice(2).trim().split(/\s+/);
+  const base = (word) => (word ?? "").split("/").pop();
+  if (base(words[0]) !== "env") return base(words[0]);
+  return base(words.slice(1).map((word) => word.replace(/^-[^-]*S/, "")).find((word) => word !== "" && !word.startsWith("-") && !word.includes("=")));
+}
+
 function isShell(file, executable, start) {
   if (start.includes("\0")) return false;
   const first = start.replace(/^﻿/, "").split(/\r?\n/, 1)[0];
-  if (first.startsWith("#!")) return !NON_SHELL.test(first) && (SHELL_EXTENSION.test(file) || SHELL_WORD.test(first));
+  if (first.startsWith("#!")) return !NON_SHELL.test(interpreter(first)) && (SHELL_EXTENSION.test(file) || SHELL_WORD.test(first));
   return SHELL_EXTENSION.test(file) || executable;
 }
 

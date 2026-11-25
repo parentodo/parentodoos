@@ -429,6 +429,38 @@ test("the parser is loaded only when every file it loads has the sha256 of shell
   }
 });
 
+// Review round 6 of fix/gate-running-helper: each passed the 9baa3d79 rule. Literal words are read without modelling
+// option arguments (lead call 2026-11-25).
+const R6_BYPASSES = [
+  ["if ps ax | grep --context -q run-merge-gate; then :; fi", "grep"],
+  ["if ps ax | grep -e -q x; then :; fi", "grep"],
+  ["if ps ax | grep --regexp -q x; then :; fi", "grep"],
+  ["if ps ax | grep --max-count=1 x >/dev/null; then :; fi", "grep"],
+  ["if ps ax | gsed --expression=1q >/dev/null; then :; fi", "sed q"],
+  ["if ps ax | sed --expression=1q >/dev/null; then :; fi", "sed q"],
+  ["if ps ax | sed -e1q >/dev/null; then :; fi", "sed q"],
+  ["first=$(yes | awk 'BEGIN { getline; print }')", "awk exit"],
+  ["if ps ax | mawk -W exec stop.awk; then :; fi", "awk exit"],
+  ["if ps ax | mawk -Wexec=stop.awk; then :; fi", "awk exit"],
+  ["if ps ax | gawk '@include \"stop.awk\"'; then :; fi", "awk exit"],
+];
+
+test("every bypass of review round 6 is refused", () => {
+  for (const [code, reader] of R6_BYPASSES) {
+    assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [{ line: 2, reader }], code);
+  }
+});
+
+test("SHELL-PIPEFAIL reads the files SHELL-EARLY-EXIT reads: an executable with no #! line, a BOM before #!", () => {
+  const body = "xcodebuild test | tail -5\n";
+  for (const [name, content] of [["bin/run", body], ["bin/run.sh", "﻿#!/bin/bash\n" + body], ["bin/odd", "#!/opt/homebrew/opt/node/../bash\n" + body]]) {
+    const r = lintOne(name, content, 0o755);
+    assert.equal(r.status, 1, name + ": " + r.stdout + r.stderr);
+    assert.match(r.stdout, /SHELL-PIPEFAIL/, name);
+  }
+  assert.equal(lintOne("tool", "#!/usr/bin/env -S python3 -u\nx = f(1) if a else 2\n", 0o755).status, 0, "env -S python3");
+});
+
 test("each file on the pending list has exactly its listed hits, so the count shrinks when the owner fixes one", () => {
   for (const [file, count] of EARLY_EXIT_PENDING) {
     const source = fs.readFileSync(path.join(__dirname, "..", "..", file), "utf8");
