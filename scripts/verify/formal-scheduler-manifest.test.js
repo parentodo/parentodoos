@@ -129,3 +129,39 @@ test("an expected failure moved out of the fast set is refused", () => {
   edit(dir, "expected.txt", (t) => t.replace(/^(LaunchWipeNoKeep\s+NoBlindWipe\s+1\s+)fast/m, "$1deep"));
   refused(dir, /MANIFEST: LaunchWipeNoKeep expects NoBlindWipe but is not in the fast set/);
 });
+
+// Review fsched-pins r4 finding 1: TLC's tokenizer ends a \* comment at a CR, so a CR inside a note injected any
+// directive ("CONSTRAINT Init") with the manifest OK. cfgs.txt must be UTF-8 with no control byte but tab and LF,
+// and notes never reach a cfg.
+test("a CR inside a cfgs.txt note is refused (the r4 probe)", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(cfg DayRefresh\b.*\n)/m, "$1    note same bounds as before\rCONSTRAINT Init\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: byte 0x0d is a control character/);
+});
+
+test("a cfgs.txt that is not UTF-8 is refused", () => {
+  const dir = copySkill();
+  const bytes = fs.readFileSync(path.join(dir, "cfgs.txt"));
+  fs.writeFileSync(path.join(dir, "cfgs.txt"), Buffer.concat([bytes, Buffer.from([0x23, 0x20, 0xff, 0x0a])]));
+  refused(dir, /MANIFEST: cfgs\.txt is not valid UTF-8/);
+});
+
+test("notes never reach a cfg: a cfg holds only a fixed comment with the notes' hash", () => {
+  const text = fs.readFileSync(path.join(SKILL, "LaunchWipeNoKeep.cfg"), "utf8");
+  assert.doesNotMatch(text, /S6, S7 and S8 without S8b/);
+  assert.match(text, /^\\\* notes: in cfgs\.txt, sha256 [0-9a-f]{12}$/m);
+});
+
+test("a repeated omitset or invariants line is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^(omitset noday .*\n)/m, "$1omitset noday NoStaleDayWhileReady NoLostChange   # r\n"));
+  refused(dir, /MANIFEST: cfgs\.txt:\d+: omitset noday is defined twice/);
+});
+
+test("check.sh refuses a cfg that holds a keyword outside the allowed set, as a second line on the output", () => {
+  const dir = copySkill();
+  edit(dir, "K_Core.cfg", (t) => t + "VIEW GraphView\n");
+  const r = manifest(dir);
+  assert.equal(r.status, 1, r.output);
+  assert.match(r.output, /CFG-OUTPUT: K_Core\.cfg holds VIEW/);
+});

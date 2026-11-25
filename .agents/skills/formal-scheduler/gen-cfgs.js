@@ -32,6 +32,7 @@ const SCHEMA = [
 const IDENT = /^[A-Za-z][A-Za-z0-9_]*$/;
 const UNSAFE = /<-|\(\*|\*\)|\\\*/;
 
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -54,11 +55,13 @@ function parse(text) {
     if (!indented) {
       cfg = null;
       if (words[0] === "invariants") {
+        if (spec.invariants.length) bad(n, "the invariants line is given twice");
         spec.invariants = words.slice(1);
         for (const w of spec.invariants) if (!IDENT.test(w)) bad(n, `invariant ${w} is not a plain identifier`);
       } else if (words[0] === "omitset") {
         if (!IDENT.test(words[1] || "")) bad(n, `omit set ${words[1]} is not a plain identifier`);
         if (!reason) bad(n, `omitset ${words[1]} needs a reason`);
+        if (spec.omitsets.has(words[1])) bad(n, `omitset ${words[1]} is defined twice`);
         spec.omitsets.set(words[1], words.slice(2));
       } else if (words[0] === "cfg") {
         const omit = (words.find((w) => w.startsWith("omit=")) || "").slice(5) || null;
@@ -96,7 +99,12 @@ function render(spec, cfg) {
   const omitted = cfg.omit ? spec.omitsets.get(cfg.omit) : [];
   if (!omitted) problems.push(`cfgs.txt:${cfg.line}: ${cfg.name} names omit set ${cfg.omit}, which no omitset line defines`);
   const invariants = spec.invariants.filter((name) => !(omitted || []).includes(name));
-  const lines = [HEADER, ...cfg.notes.map((note) => `\\* ${note}`), "INIT Init", "NEXT Next", "CONSTANTS"];
+  // Notes never reach a cfg (review r4 finding 1): only a fixed comment with their hash, so no note byte can become
+  // a cfg token.
+  const notes = cfg.notes.length
+    ? [`\\* notes: in cfgs.txt, sha256 ${crypto.createHash("sha256").update(cfg.notes.join("\n")).digest("hex").slice(0, 12)}`]
+    : [];
+  const lines = [HEADER, ...notes, "INIT Init", "NEXT Next", "CONSTANTS"];
   for (const name of spec.constants) if (cfg.values.has(name)) lines.push(`    ${name} = ${cfg.values.get(name)}`);
   lines.push("INVARIANTS", ...invariants.map((name) => `    ${name}`));
   if (cfg.constraints.length) lines.push("CONSTRAINT", ...cfg.constraints.map((name) => `    ${name}`));
@@ -149,9 +157,33 @@ function manifestProblems(spec, rendered) {
   return problems;
 }
 
+// cfgs.txt must be UTF-8 with no control byte but tab and LF (review r4 finding 1: TLC ends a \\* comment at a CR).
+function byteProblems(bytes) {
+  const problems = [];
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    problems.push("cfgs.txt is not valid UTF-8 at cfgs.txt:1. Fix: save it as UTF-8");
+  }
+  let line = 1;
+  for (const byte of bytes) {
+    if (byte === 0x0a) { line += 1; continue; }
+    if ((byte < 0x20 && byte !== 0x09) || byte === 0x7f) {
+      problems.push(`cfgs.txt:${line}: byte 0x${byte.toString(16).padStart(2, "0")} is a control character; cfgs.txt allows only tab and LF`);
+    }
+  }
+  return problems;
+}
+
 function main(argv) {
   const check = argv.includes("--check");
-  const spec = parse(fs.readFileSync(path.join(DIR, "cfgs.txt"), "utf8"));
+  const bytes = fs.readFileSync(path.join(DIR, "cfgs.txt"));
+  const early = byteProblems(bytes);
+  if (early.length) {
+    for (const p of early) (check ? console.log : console.error)(`MANIFEST: ${p}`);
+    return 1;
+  }
+  const spec = parse(bytes.toString("utf8"));
   const problems = [...spec.problems];
   const rendered = new Map();
   for (const cfg of spec.cfgs.values()) {

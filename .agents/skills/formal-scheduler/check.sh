@@ -64,7 +64,37 @@ check_manifest() {
     echo "ERROR: node not found; check.sh needs it to regenerate the cfgs (gen-cfgs.js)" >&2
     return 2
   fi
-  node "${SCRIPT_DIR}/gen-cfgs.js" --check
+  local code=0
+  node "${SCRIPT_DIR}/gen-cfgs.js" --check || code=$?
+  check_cfg_output || code=1
+  return "$code"
+}
+
+# check_cfg_output: a second line on the output (review r4): every cfg may hold only LF and printable bytes, no "<-",
+# "(*" or "*)", and no TLC keyword outside INIT, NEXT, CONSTANTS, INVARIANTS, CHECK_DEADLOCK and CONSTRAINT
+# (CodeTodayRace and CodeTodayDrop need CONSTRAINT OnlyReadyStarts; gen-cfgs.js checks its operand).
+check_cfg_output() {
+  local bad=0 cfg name hit
+  local keywords='SPECIFICATION|CONSTANT|INVARIANT|PROPERTY|PROPERTIES|CONSTRAINTS|ACTION_CONSTRAINT|ACTION_CONSTRAINTS|SYMMETRY|VIEW|POSTCONDITION|ALIAS'
+  for cfg in "${SCRIPT_DIR}"/*.cfg; do
+    name="${cfg##*/}"
+    if LC_ALL=C grep -n '[^[:print:]]' "$cfg" >/dev/null; then
+      hit="$(LC_ALL=C grep -n '[^[:print:]]' "$cfg" | head -1 | cut -d: -f1)"
+      echo "CFG-OUTPUT: ${name} holds a control or non-ASCII byte at ${name}:${hit}. Fix: change cfgs.txt, never the cfg, and run gen-cfgs.js."
+      bad=1
+    fi
+    hit="$(grep -nE '<-|\(\*|\*\)' "$cfg" | head -1 | cut -d: -f1)"
+    if [[ -n "$hit" ]]; then
+      echo "CFG-OUTPUT: ${name} holds a substitution or a block comment at ${name}:${hit}. Fix: change cfgs.txt, never the cfg."
+      bad=1
+    fi
+    while IFS=: read -r hit kw; do
+      [[ -n "$kw" ]] || continue
+      echo "CFG-OUTPUT: ${name} holds ${kw}, a TLC keyword the cfgs may not use, at ${name}:${hit}. Fix: change cfgs.txt, never the cfg."
+      bad=1
+    done < <(grep -noE "(^|[^A-Za-z0-9_])(${keywords})([^A-Za-z0-9_]|$)" "$cfg" | sed -E 's/^([0-9]+):[^A-Z]*([A-Z_]+).*/\1:\2/')
+  done
+  return "$bad"
 }
 
 case "${1:-}" in
