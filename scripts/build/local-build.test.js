@@ -1375,6 +1375,36 @@ for (const [name, signal, target, unitStub] of [
   });
 }
 
+// gate-runner.js KILLs a row's process group once its grace has passed. No trap runs then, so the replay lease outlives
+// the build's shell: build-slot.sh hold keeps it for the replay lane, and the next acquire frees it once that lane has
+// ended (build-slot.test.js). The group KILL must end the lane and every process under it.
+test("a KILL of the whole build's process group ends the replay lane that build-slot.sh hold keeps the lease for", async (t) => {
+  const fixture = makeFixture(t);
+  const stub = stubSlowReplayStop(fixture);
+  let child;
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { ...stub.environment, TEST_TIMEOUT: PASS_TIMEOUT_NEVER },
+    onSpawn: (spawned) => { child = spawned; },
+  });
+  const hang = new Promise((resolve, reject) => setTimeout(() => reject(new Error(
+    `local-build.sh still ran ${HANG_MS / 1000}s after it started. Its processes:\n${leftovers(fixture)}`)), HANG_MS).unref());
+  const ended = run.then(() => true, () => true);
+  const held = () => fs.existsSync(stub.replayPid) && fs.readFileSync(stub.replayPid, "utf8").trim() !== ""
+    && slotCalls(stub.argvLog).some((call) => call.startsWith("hold "));
+  while (!held()) {
+    assert.equal(await Promise.race([ended, hang, new Promise((r) => setTimeout(r, 50))]), undefined, "local-build.sh ended before the replay lane was held");
+  }
+  const lane = Number(slotCalls(stub.argvLog).find((call) => call.startsWith("hold ")).split(" ").pop());
+  process.kill(-child.pid, "SIGKILL");
+  const result = await Promise.race([run, hang]);
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  const alive = () => { try { process.kill(lane, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(alive(), false, `the replay lane ${lane} outlived the KILL of the build's process group`);
+  assert.equal(leftovers(fixture), "", "the KILL of the build's process group left these processes running");
+});
+
 test("a replay xcodebuild that ignores TERM is killed after PARENTODO_BG_STOP_SECONDS, before the release", async (t) => {
   const fixture = makeFixture(t);
   const stub = stubSlowReplayStop(fixture);
