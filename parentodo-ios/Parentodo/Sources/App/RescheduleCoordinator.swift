@@ -306,8 +306,12 @@ extension RescheduleCoordinator {
         resetSession(signedOut: previousUserId != nil, caller: caller, line: line)
     }
 
-    /// The app left the main flow for login or onboarding: a sign-out, so the queue is cleared.
-    func leftMainFlow(caller: String = #fileID, line: Int = #line) {
+    /// The app flow changed. Start, login and onboarding have no valid session: leaving main for them is a sign-out,
+    /// and a launch that lands on them clears the queue the last process left (owner Q2/Q10, 2026-11-25).
+    func flowChanged(
+        from old: AppState.AppFlow, to new: AppState.AppFlow, caller: String = #fileID, line: Int = #line
+    ) {
+        guard old != new, [.start, .login, .onboarding].contains(new) else { return }
         resetSession(signedOut: true, caller: caller, line: line)
     }
 

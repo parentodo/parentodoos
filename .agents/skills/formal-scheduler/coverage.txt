@@ -5,7 +5,10 @@
 # 2026-11-25 (review fsched-pins finding 1): resetSession(signedOut:) has no default now, and the app's sign-outs call
 # userChanged(from:) and leftMainFlow(); each maps to the model's Reset(signedOut) exactly as the app's literals did, so the
 # model is unchanged.
-sync baa601ba77a1400459abeff2a7c086af3ce5bb2b
+# 2026-11-25 (owner Q2/Q10, Q9): the app's flow change calls flowChanged(from:to:), which resets as a sign-out when the flow
+# becomes start, login or onboarding (leaving main, or a launch with no valid session). That is the model's Reset(TRUE),
+# already modelled; only the comments changed, and mutant M21 pins the clear.
+sync 3107158d7f66e33e601eb5d40c95e5e2ddc36332
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift

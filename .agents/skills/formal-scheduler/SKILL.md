@@ -13,7 +13,7 @@ Use this skill when you change `RescheduleCoordinator` (its `+Scheduling` and `+
 
 - **Environment steps:** ActivateSession (signed out to loading), SessionReady (loading to ready: snapshot copied, debounce armed), Change, Reset (sign-out or nil session), FlipPerm, Midnight (one-shots fire), Relaunch (the statics reset, the OS queue survives), EnterForeground, RefreshFire.
 - **Pass steps:** Start (debounce or foreground), PermReturn, ReconcileStart, AddReturn, PostPerm, and the denied path (LinkedDrop since S7; Drop before it).
-- **Switches:** `FIX` ⊆ {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"} turns on fix S6 (plan inside the chain), fix S7 (always link the denied drop), Q-F4 (dayArm: Midnight arms the debounce in a ready session) and fix S8b (before this process had a session, activation and a reset that is not a sign-out keep the queue; the variable `seen` records a session in this process, and Relaunch clears it). `REFRESH` is "gated" (S8: the refresh is registered and waits for a ready session) or "none" (the code before S8, which never registered it). `PRIO = TRUE` runs a ready internal continuation before any external step. Only the replay graphs use it.
+- **Switches:** `FIX` ⊆ {"ctxInTail", "dropInTail", "keepAtLaunch", "dayArm"} turns on fix S6 (plan inside the chain), fix S7 (always link the denied drop), Q-F4 (dayArm: Midnight arms the debounce in a ready session) and fix S8b (before this process had a session, activation and a reset that is not a sign-out keep the queue; the variable `seen` records a session in this process, and Relaunch clears it). A keep also keeps the delivered notifications (owner Q9, 2026-11-25). `Reset(TRUE)` is a sign-out and also a launch that lands on start, login or onboarding with no valid session, which clears the queue (owner Q2/Q10, 2026-11-25; `RescheduleCoordinator.flowChanged`). `REFRESH` is "gated" (S8: the refresh is registered and waits for a ready session) or "none" (the code before S8, which never registered it). `PRIO = TRUE` runs a ready internal continuation before any external step. Only the replay graphs use it.
 
 ### Invariants
 
@@ -98,7 +98,7 @@ The four defects and where each stands:
 
 - **Q-F4:** M20 (the day change does not arm) is killed by I10 on DayRefresh. R2 and R3 now use DayRefreshSuspended: with dayArm every running process re-plans on the day, so only a suspended one shows that the refresh is still needed.
 
-- **S8b keeps:** M18 (the first activation clears) and M19 (a nil-session reset before any session clears) are killed by NoBlindWipe in 2 states. M9 (resetSession never clears the queue) is now killed first by QuiescentSessionIsolation.
+- **S8b keeps:** M18 (the first activation clears) and M19 (a nil-session reset before any session clears) are killed by NoBlindWipe in 2 states. M21 (a sign-out reset before any session keeps the queue, owner Q2/Q10 undone) is killed by QuiescentSessionIsolation on K_Core in 2 states. M9 (resetSession never clears the queue) is now killed first by QuiescentSessionIsolation.
 
 - **Tail guard with S6:** M5 and M5u remove the generation guard at the head of the chain. Since S6 the plan is read there and the add guard aborts a stale pass, so no invariant sees the guard: TLC finds no violation on GraphSession, GraphPermission, K_Core, K_CoreFg, K_Perm, K_Fail, Decided and DecidedLife. Both are controls that must survive. Before S6, I2 killed them.
 - **I4 alone:** M15 (S6 undone) is killed by I4. M15x is the same mutant on K_Core_noI4, and it survives, so I4 alone kills M15.

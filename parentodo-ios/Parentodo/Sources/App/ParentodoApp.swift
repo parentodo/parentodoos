@@ -212,9 +212,9 @@ extension ParentodoApp {
                 }
                 .onChange(of: appState.currentFlow) { old, new in
                     if new == .main { prepareNotificationIntent() }
+                    rescheduleCoordinator.flowChanged(from: old, to: new)
                     guard old == .main, new == .login || new == .onboarding else { return }
                     notificationInbox.reset()
-                    rescheduleCoordinator.leftMainFlow()
                     familyDataStore.resetSession()
                 }
                 .onChange(of: familyDataStore.todosRevision) { _, _ in

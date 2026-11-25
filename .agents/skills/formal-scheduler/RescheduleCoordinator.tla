@@ -84,7 +84,8 @@ Ext == PRIO => ~InternalReady
 \* ---- environment ----
 \* resetSession's queue (RescheduleCoordinator.resetSession). S8b (keepAtLaunch): before any session existed in
 \* this process, a reset that is not a sign-out keeps the queue the last process left; the first ready pass's
-\* launch wipe clears it before it adds. Otherwise the queue and the delivered notifications are cleared. left
+\* launch wipe clears it before it adds; the delivered notifications stay too (owner Q9, 2026-11-25: keep the tray).
+\* Otherwise the queue and the delivered notifications are cleared. left
 \* tracks the queue a background launch found until this process had a session or a sign-out.
 KeepsQueue(signedOut) == "keepAtLaunch" \in FIX /\ ~seen /\ ~signedOut
 ResetQueue(signedOut) ==
@@ -126,9 +127,10 @@ Change(t, v) ==
                    resets, flips, addFails, lastCommitClean, day, dayUnseen, refreshArmed, refreshSinceDay, bg,
                    left, relaunches, seen>>
 
-\* resetSession with no new session: a sign-out (signedOut; ParentodoApp.swift, the user id changing from a user,
-\* or the main flow leaving for login) or a nil session (configureNotificationSession, and the user id arriving
-\* at launch), which also runs at every launch before the store loads.
+\* resetSession with no new session: a sign-out (signedOut: the user id changing from a user, or the app flow
+\* becoming start, login or onboarding, which is also how a launch with no valid session lands; owner Q2/Q10,
+\* 2026-11-25: that launch clears the queue) or a nil session (configureNotificationSession, and the user id
+\* arriving at launch), which also runs at every launch before the store loads.
 Reset(signedOut) ==
     /\ Ext
     /\ resets < MaxResets
@@ -374,7 +376,9 @@ NoLostChange == Quiescent => ~unseen
 \* I8 at rest in a ready session, a day change no pass has seen still has a refresh coming, and no refresh
 \* has run in this state of the session without starting a pass (H2).
 NoLostDay == (Quiescent /\ sess = "ready" /\ dayUnseen) => (refreshArmed /\ ~refreshSinceDay)
-\* I9 a background launch keeps the previous queue until its session is ready: nothing wipes it blind (H2, N1).
+\* I9 while a background launch has no ready session, the queue is exactly what is left of the last process's
+\* queue: no pass adds to it or removes from it blind (H2, N1). A sign-out, or a reset after this process had a
+\* session, may still clear it; left records that clear, so the invariant allows it (review fsched-pins finding 3).
 NoBlindWipe == (bg /\ sess \in {"out", "loading"}) => live = left
 \* I10 a ready session in a running process never rests on a day it has not planned for (Q-F4).
 NoStaleDayWhileReady == (Quiescent /\ sess = "ready") => ~dayUnseen
