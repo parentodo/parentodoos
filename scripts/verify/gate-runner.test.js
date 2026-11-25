@@ -5,7 +5,7 @@ const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { runRows, gateCache } = require("./gate-runner");
+const { runRows, gateCache, parsePlan } = require("./gate-runner");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -158,6 +158,69 @@ test("a tree with uncommitted changes never stamps and never hits", async (t) =>
   git(work, "checkout", "--", "a.txt");
   const again = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
   assert.equal(again.rows[0].state, "passed", "a row that edited a tracked file left no stamp");
+});
+
+// The functions emulator suite's fixed waits fail beside local-build's unit pass, so diff-risk.js AFTER makes it wait.
+const ORDER_ROWS = (dir) => [
+  "touch " + dir + "/other.started; " + waitFor(dir + "/build.started"),
+  "touch " + dir + "/build.started; " + waitFor(dir + "/other.started") + " && sleep 0.3 && touch " + dir + "/build.done",
+  "[ -f " + dir + "/build.done ] || exit 9; touch " + dir + "/emulator.ran",
+];
+
+test("a row in the order waits for its awaited row to pass, while the other rows run beside that row", { timeout: 60000 }, async (t) => {
+  const dir = tmp(t);
+  const rows = ORDER_ROWS(dir);
+  const out = quiet();
+  const result = await runRows({ rows, after: { [rows[2]]: rows[1] }, cwd: dir, logDir: dir, ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed"], out.lines.join("\n"));
+  assert.ok(result.rows[2].started >= result.rows[1].ended, "row 3 started before row 2 ended");
+  assert.equal(out.lines.filter((l) => l === "[gate] 3 waits for row 2").length, 1, out.lines.join("\n"));
+});
+
+test("a waiting row ahead of its awaited row in the table does not hold the only job slot", { timeout: 60000 }, async (t) => {
+  const dir = tmp(t);
+  const rows = ["[ -f " + dir + "/build.done ] || exit 9", "sleep 0.2; touch " + dir + "/build.done"];
+  const out = quiet();
+  const result = await runRows({ rows, after: { [rows[0]]: rows[1] }, jobs: 1, cwd: dir, logDir: dir, ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
+});
+
+test("when the awaited row fails, the waiting row never starts and is reported as not run", { timeout: 60000 }, async (t) => {
+  const dir = tmp(t);
+  const rows = ["sleep 0.3; exit 5", "touch " + dir + "/emulator.ran"];
+  const result = await runRows({ rows, after: { [rows[1]]: rows[0] }, cwd: dir, logDir: dir, ...quiet() });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.rows.map((r) => r.state), ["failed", "queued"]);
+  assert.equal(fs.existsSync(dir + "/emulator.ran"), false);
+});
+
+// Not red on the runner without the order: there the waiting row starts at once and passes. It guards against a
+// waiting row that never starts because its awaited row never "passed" in this run.
+test("a cache hit on the awaited row lets the waiting row start at once", { timeout: 60000 }, async (t) => {
+  const { dir, work, env } = repo(t);
+  await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
+  const rows = ["true", "echo ran >> " + dir + "/ran"];
+  const result = await runRows({ rows, after: { [rows[1]]: rows[0] }, cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
+  assert.deepEqual(result.rows.map((r) => r.state), ["hit", "passed"]);
+  assert.equal(fs.readFileSync(dir + "/ran", "utf8"), "ran\n");
+});
+
+test("an order that names a missing row, or waits in a cycle, is refused before any row starts", (t) => {
+  const dir = tmp(t);
+  const rows = ["touch " + dir + "/a", "touch " + dir + "/b"];
+  const run = (after) => () => runRows({ rows, after, cwd: dir, logDir: dir, ...quiet() });
+  assert.throws(run({ [rows[0]]: "scripts/verify/no-such-row.sh" }), /no-such-row\.sh.*not a row of this gate/);
+  assert.throws(run({ "scripts/verify/no-such-row.sh": rows[0] }), /no-such-row\.sh.*not a row of this gate/);
+  assert.throws(run({ [rows[0]]: rows[0] }), /waits for itself/);
+  assert.throws(run({ [rows[0]]: rows[1], [rows[1]]: rows[0] }), /waits for itself/);
+  assert.equal(fs.existsSync(dir + "/a") || fs.existsSync(dir + "/b"), false);
+});
+
+test("parsePlan reads an AFTER line as the order of the STEP line above it", () => {
+  const plan = parsePlan("TIER=full\nSTEP=a\nSTEP=b\nAFTER=a\nSTEP=c\n");
+  assert.deepEqual(plan.steps, ["a", "b", "c"]);
+  assert.deepEqual(plan.after, { b: "a" });
+  assert.throws(() => parsePlan("AFTER=a\nSTEP=a\n"), /AFTER line before any STEP/);
 });
 
 // The runner as run-merge-gate.sh starts it, in a process group of its own, so the test can kill that group.
