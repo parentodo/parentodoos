@@ -41,6 +41,34 @@ struct CivilMonthVectorTests {
         #expect(differing.isEmpty, "\(differing.count) of \(file.distance.count) rows differ:\n\(differing.joined(separator: "\n"))")
     }
 
+    @Test("the shift path's baseline (ScheduleShiftReplay.baselineWindow) gives the server's distance and duration windows")
+    func baselineRows() throws {
+        let file = try CivilMonthVectorFile.load()
+        var differing: [String] = []
+        for row in file.distance {
+            let anchor = try #require(CivilDatePolicy.parse(row.anchor))
+            let rule = ScheduleRule(distance: DateComponents(year: row.year, month: row.month))
+            let swift = ScheduleShiftReplay.baselineWindow(anchor: anchor, rule: rule).windowStart
+            if swift != row.expect {
+                differing.append("distance \(row.anchor) +\(row.year)y\(row.month)m server \(row.expect) swift \(swift)")
+            }
+        }
+        for row in file.duration {
+            let anchor = try #require(CivilDatePolicy.parse(row.anchor))
+            let rule = ScheduleRule(
+                distance: DateComponents(),
+                windowDuration: .components(DateComponents(year: row.year, month: row.month))
+            )
+            let window = ScheduleShiftReplay.baselineWindow(anchor: anchor, rule: rule)
+            let swift = "\(window.windowStart)..\(window.windowEnd)"
+            let server = "\(row.expectStart)..\(row.expectEnd)"
+            if swift != server {
+                differing.append("duration \(row.anchor) for \(row.year)y\(row.month)m server \(server) swift \(swift)")
+            }
+        }
+        #expect(differing.isEmpty, "\(differing.count) rows differ:\n\(differing.joined(separator: "\n"))")
+    }
+
     @Test("a window duration (ScheduleResolver.resolve with a components duration) gives the server's window")
     func durationRows() throws {
         let file = try CivilMonthVectorFile.load()
