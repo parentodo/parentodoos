@@ -56,25 +56,13 @@ extension TodoRepository {
         state: TodoGenerationListenerState
     ) -> [ListenerHandle] {
         [
-            FirestoreListenerHandle(todoListener(for: family, state: state)),
+            syncStorage.listenTodos(
+                familyId: family.documentID,
+                onChange: { rows in state.updateTodos(rows) },
+                onError: { message in state.updateTodosFailure(message) }
+            ),
             FirestoreListenerHandle(subscriptionListener(for: family, state: state))
         ]
-    }
-
-    private func todoListener(
-        for family: DocumentReference,
-        state: TodoGenerationListenerState
-    ) -> ListenerRegistration {
-        family.collection("todos").addSnapshotListener { snapshot, error in
-            if let error {
-                CrashLogger.log("[TodoRepo] listener error: \(error)")
-                Task { @MainActor in state.updateTodosFailure(error.localizedDescription) }
-                return
-            }
-            guard let snapshot else { return }
-            let rows = snapshot.documents.map { ($0.documentID, $0.data()) }
-            Task { @MainActor in state.updateTodos(rows) }
-        }
     }
 
     private func subscriptionListener(
