@@ -32,8 +32,10 @@ extension TodoLifecycleAPIClientRepository {
         toVersion: Int,
         context: TodoLifecycleOperationContext
     ) async throws -> TodoMutationResult {
+        // F16 (Q-03): the server judges ended Guide items on the device civil today at send time.
+        let today = clock.now().isoDateString(in: clock.calendar().timeZone)
         let values = guideValues(request, context: context).merging(
-            ["toVersion": toVersion]
+            ["toVersion": toVersion, "today": today]
         ) { _, replacement in
             replacement
         }

@@ -282,7 +282,12 @@
   - **today는 보내는 시점의 기기 today다(결정 Q-11, 3차 수정)**: 오프라인으로 큐에 있던 Guide 추가는 큐에 넣은 날이 아니라 배출(보내는) 날의 기기 today로 다시 거른다. `TodoMutationQueueRepository.drainGuideCreate`가 `operationDrainDate().isoDateString`을 `makeGuideOperationTransactionBlock(operationRef:familyRef:today:)`에 넘기고, 트랜잭션 context(`TodoRepositoryGuidesOperation+Feature.swift`)가 `GuideCreationItems.unended(payload.todoCreates, today:)`로 남은 항목만 쓴다. 남는 항목이 없으면 구독도 Todo도 쓰지 않고 operation만 승인(ack)해 큐를 막지 않는다. 배출 시계는 `TodoRepository.operationDrainClock`(nil이면 기기 시계)이다.
   - **투영**: Home이 큐에 있거나 승인된 Guide 추가의 Todo를 미리 보이는 투영(`FamilyDataStoreActor.mergedTodos`)도 store 시계의 today로 같은 필터를 쓴다. 그래서 배출에서 빠진 항목이 Home에 유령으로 남지 않는다. 남은 경계: 기기 시계가 하루 넘게 뒤로 가면 빠진 항목이 그날이 지날 때까지 다시 보일 수 있다(코드 읽기로 추정, 테스트 없음).
   - **Rules 확인**: Guide 추가 operation의 create 규칙은 `todo_creates[0]`만 본다(`parentodo-ios/firestore.rules`). 배출 commit이 `todo_creates[0]`을 빼고 나머지만 쓰는 경우와, 구독 없이 승인만 하는 경우가 모두 허용되는 것을 에뮬레이터로 확인했다(`scripts/verify/rules-test-operation-drains.js`). 그래서 이 수정에는 배포 순서 제약이 없다.
-- **관련 기록 (결정됨, 코드 미반영)**: Q-11 결정은 끝난 항목을 Todo로 만들지 않는 것이고, Guide 업그레이드도 이 결정의 범위다. 지금 Guide 업그레이드(`functions/src/guide-upgrade-apply.js:142`~`:149`)는 구독에 없는 항목을 모두 새 Todo로 만든다. 그래서 Guide 추가 때 뺀 끝난 항목이 업그레이드에서 다시 생길 수 있다. 코드를 읽어 확인했고 테스트로 재현하지는 않았다. 이 레인은 고치지 않았다.
+- **Guide 업그레이드 (코드 반영, 2026-11-24, 레인 fix/guide-upgrade-104 F16)**: Q-11 결정은 Guide 업그레이드에도 적용된다. 업그레이드는 `window_end < today`인 새 항목을 Todo로 만들지 않는다(오늘 끝나는 항목은 만든다).
+  - 코드: `functions/src/guide-upgrade-apply.js` `applyCriticalGuideUpgrade`가 새 항목을 만들기 전에 끝난 항목을 뺀다. 이어서 하는 업그레이드도 그 실행의 today로 다시 판단한다. 숨긴 채 준비해 둔 항목이 그 사이에 끝났으면 빼고, 이 업그레이드가 만든 숨긴 문서는 지운다.
+  - **today는 앱의 civil today다(소유자 결정 2026-11-24, Q-03 규칙)**: `upgradeGuide` 요청은 보내는 시점의 기기 civil today(`today`, `YYYY-MM-DD`)를 싣는다(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIRequests.swift` `upgradeGuideResult`). 서버는 그 값이 서버 UTC 날짜 ±1일 안일 때만 받고, 아니면 요청을 `invalid-argument`로 거부한다(`functions/src/client-civil-today.js` `acceptedClientCivilToday`). 값이 없어도 거부한다. 이동(Q-03)도 같은 함수를 쓸 수 있다.
+  - 서버의 critical-upgrade trigger(`functions/src/guide-upgrade-trigger.js`)에는 클라이언트 today가 없다. 그래서 trigger는 지금처럼 UTC−12 기준 `earliestCivilToday`로 판단한다. trigger는 UTC+ 가족에게 끝난 항목을 하루까지 더 만들 수 있다.
+  - 테스트: `functions/test/dmv2-emulator.integration.test.js`의 "F16 (Q-03)" 두 개(KST 08:00에 어제 끝난 항목은 만들지 않는다, trigger는 바뀌지 않았다)와 "F16" 세 개, `functions/test/client-civil-today.test.js`(±1일 경계, 거부, callable 거부), `parentodo-ios/ParentodoTests/TodoLifecycleRequestContractTests.swift`(기기 today를 싣는다).
+  - 배포 순서: 새 서버는 `today`가 없는 요청을 거부한다. `today`를 보내지 않는 이전 앱의 Guide 업그레이드는 앱을 업데이트할 때까지 실패한다.
 - **결정 (2026-11-22, S-6)**: 모든 항목이 끝난 Guide 추가(추가할 때든, 늦은 배출 때든)는 Todo도 구독도 만들지 않고 "이 Guide의 항목이 모두 이미 끝나서 추가된 할 일이 없다"는 알림을 ko/en/ja로 보여 준다. 늦은 배출이면 다음 실행 때 보여 준다(Q-H와 같은 방식).
 - **코드 반영 (2026-11-23, 레인 decided-uncovered 5차)**: 코드가 S-6 결정과 같다.
   - 기록: 추가할 때는 `FamilyDataStore.createFromGuide`가, 늦은 배출 때는 `TodoMutationQueueRepository.drainGuideCreate`가 트랜잭션 commit 뒤에(`makeGuideOperationTransactionBlock`이 "아무것도 쓰지 않음"을 돌려줄 때만) `GuideEndedNoticeLog`(`parentodo-ios/Parentodo/Sources/Store/GuideEndedNoticeLog.swift`)에 알림을 남긴다. queued가 아닌 operation(재전송)은 트랜잭션이 아무것도 하지 않으므로 알림도 없다.
@@ -1032,7 +1037,7 @@
 - **결정**: 1. `window_end < today`인 항목은 만들지 않는다. 화면 문구·Figma와 같다. 저장 개수 표시도 이 기준에 맞춘다.
 - **기각**: 2(지금처럼 모두 만들고 화면 문구를 고친다), 3(만들지 않되 기준을 화면과 같은 `window_start < today`로 한다).
 - **적용 규칙**: SR-029.
-- **코드**: 반영(SR-029, `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift`, 보내는 날 기준은 `GuideCreationDrainTodayTests.swift`). Guide 업그레이드 경로는 코드 미반영.
+- **코드**: 반영(SR-029, `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift`, 보내는 날 기준은 `GuideCreationDrainTodayTests.swift`). Guide 업그레이드 경로도 반영(SR-029 "Guide 업그레이드", F16). 업그레이드 요청은 앱의 civil today로 판단하고, critical-upgrade trigger는 UTC−12 기준 today로 판단한다.
 
 ### Q-12 되돌리기로 최소 간격 위반이 생기면 확인 dialog를 먼저 띄운다
 

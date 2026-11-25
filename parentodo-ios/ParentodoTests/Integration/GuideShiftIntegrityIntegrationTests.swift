@@ -268,7 +268,7 @@ private func makeShiftFamily(prefix: String) async throws -> ShiftFamilyFixture 
         status: .done, completedAt: stamp, actorMemberId: auth.parentMemberId
     ))
 
-    let api = TodoLifecycleAPIClientRepository()
+    let api = TodoLifecycleAPIClientRepository(clock: .device)
     let repo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
     let store = FamilyDataStore(
         todoRepo: repo,
