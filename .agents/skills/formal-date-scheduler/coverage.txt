@@ -50,7 +50,13 @@
 # 2026-11-25 (lane fix/server-q03-shift-today): the merge of dev/build ccd663a0 joins the two lines above. Both sides re-synced
 # their own covered-file commits (c2c2f0a0 on this side, cf406037 on the other), so the sync line names cf406037 and
 # c2c2f0a0 counts as a re-sync.
-sync cf406037
+# 2026-11-25 (lane fix/server-q03-shift-today, Q-03, SR-006): commitChainShift takes the request's civil today through
+# acceptedClientCivilToday: a day within one day of the server UTC date is the past-window floor, a malformed or farther day
+# is refused (invalid_client_today), and a request with none keeps earliestCivilToday (UTC-12). The model already carries the
+# client today and refuses today_out_of_range, so no state, action or invariant changes. The Node trace replay (322) and the
+# state-graph replay lose their SR-006 known differences (57 trace steps, one graph rule) and pass with none left. The sync
+# line names 6cd0634e, the parent of the commit that changes chain-shift.js.
+sync 6cd0634e
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift

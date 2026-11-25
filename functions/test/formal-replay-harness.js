@@ -29,6 +29,7 @@ const ERROR_CODES = {
   incomplete_chain_scope: "incomplete_scope",
   target_not_in_scope: "not_in_scope",
   stale_updated_at: "stale",
+  invalid_client_today: "today_out_of_range",
 };
 
 const FAMILY = "family-1";
@@ -639,14 +640,13 @@ async function runShift(trace, docs, step) {
   const commitChainShift = commitChainShiftOn(memoryDb(docs));
   const state = currentState(trace, docs);
   const revisions = Object.fromEntries(requestedIds(state, step).map((id) => [id, docs.get(`family/${FAMILY}/todos/${id}`).updated_at]));
-  // The server's clock is the trace's serverToday (default: today) at noon UTC, where the UTC date and the earliest
-  // civil date current anywhere (UTC-12) are both that day. The trace's today is the client's civil today, which the
-  // contract checks the floor with (Q-03); the server has no request field for it yet, so the replay cannot send it.
+  // The server's clock is the trace's serverToday (default: today) at noon UTC. The trace's today is the client's civil
+  // today, which the request carries (Q-03).
   const now = civilNoon(dayToCivil(trace.epoch, trace.serverToday ?? trace.today));
   operationCounter += 1;
   try {
     const result = await commitChainShift("parentodo-dev", UID, step.target, chainIntent(trace, state, step), revisions,
-      `replay-${operationCounter}`, shiftMode(step), now);
+      `replay-${operationCounter}`, shiftMode(step), now, dayToCivil(trace.epoch, trace.today));
     return result.ok ? { ok: true } : { ok: false, code: result.reason };
   } catch (error) {
     return { ok: false, code: error.message };
@@ -677,6 +677,9 @@ module.exports = {
   memoryDb,
   realModulesOn,
   FAMILY,
+  UID,
+  memoryDb,
+  commitChainShiftOn,
   UNSUPPORTED_ALLOWLIST,
   ERROR_CODES,
   SUBJECT,
