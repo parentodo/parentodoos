@@ -26,5 +26,12 @@
     "to": "js: F15: a window the user moved after create is left alone by a late trigger",
     "reason": "Owner decision F15 (2026-11-23): a write after create no longer stops the trim, only a moved window does. The test still proves changedSinceCreate and no write, now for a window the user moved.",
     "commit": "718c87a316440d66c11fdeefac4ea692ff48e8c4"
+  },
+  {
+    "file": "functions/test/client-civil-today.test.js",
+    "from": "js: F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is out of range or missing",
+    "to": "js: F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed",
+    "reason": "Owner Q-03 transition (2026-11-25): a missing today is now accepted (the earliest civil today, UTC-12). The remaining refusal cases (present but out of range, malformed, null) keep their own test under the new name.",
+    "commit": "1b30f1071ed96a21372f2e540924de709adcd7f8"
   }
 ]

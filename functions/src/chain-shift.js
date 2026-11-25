@@ -48,6 +48,8 @@ function chainShiftRequestFields(targetTodoId, chainIntent, revisions, mode = "c
   }
   validateChainIntent(chainIntent);
   validateShiftMode(mode);
+  // SR-065 (Q-05): a pinned Todo is not moved together with the Todos after it.
+  if (mode === "chain" && chainIntent.kind === "pinned") throw new Error("invalid_chain_intent");
   const intentKeys = chainIntent.kind === "pinned" ? ["kind", "window_start", "window_end"] : ["kind", "offset"];
   if (Object.keys(chainIntent).some((key) => !intentKeys.includes(key))
     || (chainIntent.kind === "relativeOffset" && (Array.isArray(chainIntent.offset)

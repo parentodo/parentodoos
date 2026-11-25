@@ -1,0 +1,147 @@
+---
+name: formal-sync-scheduler
+description: "Model-check Todo sync between devices and the server (M-SYNC) with TLA+: the drain and the direct send path, op docs, acks, receipts, the two listeners, lost replies, ack faults and a day change. Codetoday cfgs must show today's defects (D2 to D6, F2, F3, F6, Q-G; F5 is fixed by Q09); decided cfgs (every FIX switch) must pass every invariant exhaustively, and every invariant has a mutant that breaks it."
+---
+
+# Formal Sync Scheduler Verification
+
+Use this skill when a change touches Todo sync: the op queue and its drain (`TodoMutationQueueRepository.swift`, `TodoOperationDrainState.swift`), the ack and fail transactions (`TodoRepositoryOperationTransactions.swift`, `TodoMutationOperationFailure.swift`), the sync storage seam that writes op docs, loads the cached queue, runs the transactions and holds the listeners (`TodoSyncStorage.swift`, `FirestoreTodoSyncStorage.swift`), the status toggle and its drain launcher (`TodoRepository.swift`), the direct send path (`TodoRepositoryLifecycle.swift`), the store's lineage and listeners (`FamilyDataStoreMutationOwnership.swift`, `FamilyDataStore+Listeners.swift`, `FamilyDataStoreScheduleShift.swift`), or the chain shift server (`functions/src/chain-shift.js`, `functions/src/lifecycle-shift.js`). `coverage.txt` lists the files.
+
+The design is lane design-msync-v2 (2026-11-23), kept outside the repo. The model is hand-written. No replay checks it against the code yet (design plan steps 8 and 10), so a pass shows that the rules agree with each other, not that the code follows them.
+
+## Commands
+
+```bash
+.agents/skills/formal-sync-scheduler/check.sh [out-dir]             # every decided, liveness and codetoday run; exit 0 all passed
+.agents/skills/formal-sync-scheduler/mutations.sh [out-dir]        # every mutant caught by its invariant; exit 0
+.agents/skills/formal-sync-scheduler/export-sync-graph.sh [out-dir] [scenario...]   # write the landed state graphs
+.agents/skills/formal-sync-scheduler/check-sync-graph-current.sh    # exit 0 when the committed graphs match a fresh export
+```
+
+Exit 2 means the toolchain is missing: Java, or `tla2tools.jar` with sha256 `936a2620...e88` (TLC 2.19, set `TLA2TOOLS` to use another path). Both scripts use `-workers 4 -Xmx6g` (`TLC_WORKERS`, `TLC_XMX` override). Measured on the 8-core 16 GB Mac (Java 21), 2026-11-23: `check.sh` 41 runs in about 630 s, `mutations.sh` 18 mutants in 40 s. Another session's TLC run shared the machine at times, which can triple a run's time (MissedShiftFaults took 732 s once and 223 s alone).
+
+## FIX switches
+
+`FIX = {"Q09"}` is the code today (codetoday): Q09 landed in SR-083 (12a82b16, d2f05fd5). The decided cfgs set `FIX` to all of `FixNames`:
+
+| Switch | Rule | In the model |
+|---|---|---|
+| QA | SY-02, SY-03 | A shift with a receipt returns the stored result and evaluates nothing; every terminal outcome writes the receipt. The status transaction reads its op doc first: terminal returns that state, queued evaluates and acks in the same transaction. |
+| LC2 | SY-03 | A missing op doc is retryable in the status, ack and fail transactions. |
+| QC | SY-05 | A chain scope mismatch is `scope_changed`, shown as "changed elsewhere". |
+| QD | SY-01 | Every send goes through the drain. The store waits for its op's result from the drain. |
+| QE | SY-06 | No legacy full-scope acceptance. |
+| QF | SY-07 | A retryable outcome keeps the optimistic rows and the lineage, with no alert. |
+| QG | SY-08 | A chain shift adds `missed_shift_days` to the done Todos after the target. The reactivation trigger applies it when the Todo is pending again. |
+| QH | SY-09 | The store and the ops listener share one seen ledger, which survives a restart. |
+| Q09 | SY-10 | A refusal by the past floor is its own outcome, not stale: "past" in the model, shown as "not moved, schedule in the past". The design's contract name is `past_window`; the wire value is the server's `failed-precondition window_end_before_today` (`lifecycle-shift.js:293-295`, `index-todos.js:81`; the same pair in `docs/policies/domain/schedule-shift-rules.md:666`). iOS classes it `.scheduleInPast` (`TodoLifecycleAPIErrorMapping.swift:16-22`), the drain stores op code `schedule_in_past` (`TodoMutationOperationFailure.swift:88`, `Models/TodoMutationOperation.swift:27`), and the direct path and the ops listener both show `ErrorText.lifecycleScheduleInPast` (`TodoLifecycleAPIClientRepository.swift:95-96`, `FamilyDataStoreActor.swift:251-258`). In code since SR-083. |
+| LC5 | SY-11 | An inactive parent's refusal is permission-denied (terminal). |
+| LC6 | LC-S6 | mergedTodos shows the device's queued status ops (by its own cache) over each snapshot. |
+
+Not modelled: QB (SY-04, the `status_changed_at` token) and the base-op half of QF (LC-S4). Every script here has one status writer and at most one shift, so none of them can reach these rules.
+
+The decided protocol needed six choices that the design leaves open. Each is a lead call to review:
+
+1. **QD waiter.** When the drain confirms or rejects op i, it resolves the store's waiter for i. A drain stop resolves every waiter of the device as QueuedForRetry.
+2. **QF and the listener.** When the ops listener sees a rejected op of its own device, it rolls back the lineage that QF kept (`FailAll`). SY-07 does not say this. Without it, the kept optimistic row stays on screen after a rejection, and mutant 6 shows I9 failing.
+3. **QH.** The store records its alert in the ledger. It does not alert an op the listener already alerted, and the listener does not alert an op the store already did. This is SY-09's "a live alert records too".
+4. **QA for status ops.** On an acknowledged doc the transaction returns ok without applying anything. On a rejected doc it returns the refusal and writes nothing.
+5. **QG.** Writing `missed_shift_days` gives the Todo a new revision.
+6. **Ghost.** A QueuedForRetry under QF counts as the report "ok" (no error shown) only when nothing has been reported for the op yet.
+
+## Split cfgs
+
+The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert t2; t1..t3; loss, ack fault, day) has more than 49.2M distinct states in codetoday. Plan step 1 measured that, and the codetoday space was still growing. Each split keeps only the devices, script steps and Todos its target needs, and it is checked exhaustively. All splits use Todos t1 and t2. t1 starts yesterday, so a +1 shift lands on today and is refused after a day passes. Reorder is the exception: t1 and t2 both start on day 5, so d2's chain t2 -1 puts t2 first while d1 still shows t1 first.
+
+| Scenario | Script | Faults (decided and codetoday) | Decided: distinct, s | Codetoday must fail (expected.txt) |
+|---|---|---|---|---|
+| ShiftOnly | d1: chain t1 +1 | offline 1, loss 1, ack 1, day 1 | 5,535, 2 | N3, N7, I16, I17, N2, dead end (I12 holds since Q09 landed) |
+| ToggleOnly | d2: complete t2, revert t2 | offline 1, loss 1, ack 1 | 14,571, 2 | I1, I6, N3, N7, N4, N2, dead end |
+| ScopeChange | d1: chain t1 +1; d2: complete t2 | loss 1 | 559,216, 47 | N3, I12, N4, dead end |
+| MissedShift | t2 starts done; d1: chain t1 +1; d2: revert t2 | ack 1 | 528,519, 30 | N3, I12, I15, N4, dead end |
+| Reorder | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | 333,993, 49 | N3, N6, dead end |
+| ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 1,981,928, 175 | - |
+| MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,989,384, 223 | - |
+
+"Dead end" is `DeadEndIsQuiet`: today an op doc can stay queued with nothing left to drain it (D2 and D4 shapes) until some later launch or reconnect schedules a drain.
+
+The liveness pass (N1 `QueueDrains` under `LiveSpec`, weak fairness on each device step) runs on ShiftOnly (26 s) and ToggleOnly (8 s) and holds. On ScopeChange it reached 31,821 distinct states in 15 minutes, so the two-device liveness pass is outside the budget and is not run.
+
+Each codetoday run stops at the first violation. `check.sh` runs each expected invariant alone, because BFS stops at the shallowest violation and would hide the deeper ones. It then runs the cfg's other invariants together and requires them to hold. Each decided cfg also gets a probe run, which must reach a quiet state after the whole script with an op applied. `DeadEndIsQuiet` covers the other side: no run may stop short of quiet. Together they keep the quiescence invariants from holding only because no run gets there.
+
+### What only the full TwoParents run adds
+
+`TwoParents.cfg` (codetoday, the plan step 1 gate) and `TwoParents-decided.cfg` are in no gate. The codetoday run stops on I12 at 432 distinct states (depth 6, 4 s). The decided run was stopped after 20 minutes: 12,410,439 distinct states, depth 25, 3.8M states on the queue, and no violation found. That run predates LC6, N4 and `DeadEndIsQuiet`. The splits do not check:
+
+- d1's chain interleaved with both of d2's toggles. Each split has at most one d2 op next to d1, and ToggleOnly has no d1.
+- A third Todo, so no chain suffix has a done Todo in its middle.
+- An op that is refused and later becomes acceptable. One mutant survives every split: receipts written for successes only (LC-S1 dropped). In TwoParents, d1's chain is refused while t2 is done and is acceptable after d2's revert, which is the path that would catch it.
+- Offline on a two-device script.
+
+The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE; Reorder covers the legacy branch: its codetoday cfg fails N6, and its decided cfg kills the scope mutants), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
+
+## Invariants
+
+Each decided cfg checks all of these:
+
+- **I1 ApplyAtMostOnce**, **I6 AcknowledgedImpliesApplied**, **N6 AppliedScopeEqualsRequested**.
+- **N3 ReportedOutcomeMatchesServer** (at quiescence). Each user action has a report, at most one of them a failure, and the last report is the truth: "ok" if and only if the op was applied once with the scope the user saw, a failure if and only if it was not applied. `told` is a sequence, so a duplicate report counts.
+- **N7 ClientBeliefMatchesOpState** (at quiescence).
+- **I8 FifoPerDevice**: an op about to be sent has no older op of the same device that is still queued and undecided: never sent, or sent with no outcome counted (head of line).
+- **I9 QuiescentConvergence**, **I12 RefusalReportedByCause**, **I15 RevertTakesMissedShift** (at quiescence; quiet includes "the reactivation trigger has run").
+- **I16 RejectionShownOnce**: at most one alert per op, and at quiescence a rejected op has been alerted at least once. The launch half needs a restart, which no cfg has.
+- **I17 NoDoubleSendInFlight**: an op is not in flight (about to be sent, or awaiting its ack) on both the direct path and the drain.
+- **N4 QueuedIntentVisible**, for status ops only: while a status op of the device is not terminal and no failure was reported for it, the device's view shows its target status. Shifts are covered by I9 and N3 only.
+- **DeadEndIsQuiet**: a state with no step left is quiet.
+- Properties: **I5 OpStateMonotoneStep** and **N2 NoApplyAfterFailureReport**.
+
+`mutations.txt` holds 21 mutants, at least one for each of these and for N1, each run on the cfg it names. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
+
+## State graph export
+
+The Node replay (design plan step 8, `functions/test/formal-sync-graph-replay.test.js`) runs every server edge, and the Swift replay (step 10, `parentodo-ios/ParentodoTests/FormalSyncGraphReplayTests.swift`) runs every edge of the model's state graph against the real store and repository. `export-sync-graph.sh` writes those graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph/<scenario>/`, one per `landed/<scenario>.cfg`.
+
+- **Landed cfgs.** `landed/<scenario>.cfg` sets `FIX` to the fixes in the code at this commit, so the replay compares the code with a model of the same code. One fix has landed: every landed cfg has `FIX = {"Q09"}`, the same as the codetoday cfgs. Its other constants must equal `<scenario>-codetoday.cfg`, or the export stops. A fix step adds its switch to `FIX` in the landed cfgs, extends `ShiftWire` or `StatusWire` in `SyncGraph.tla` when the switch changes a reply (`SyncGraph.tla` assumes `FIX \subseteq {"Q09"}` until then; Q09 keeps the wire text and changes only the outcome class), and re-exports. The Swift replay maps the op code `schedule_in_past` to the model's "past" (`FormalSyncGraphDriver+Compare.swift`, `modelCode`).
+- **SyncGraph.tla** uses SyncScheduler unchanged. `GraphNext` is `Next` with each step printed: TLC prints the source state once, then each edge as its step, the server's wire reply and the variables the step changed. `VIEW View` leaves out the seven ghosts. No guard reads a ghost and no printed text reads one, so the edges do not depend on which state of a view TLC keeps. TLC runs with one worker, because an edge line belongs to the source line before it. No invariant is checked, so the codetoday violations do not cut the graph short.
+- **export-sync-graph.js** checks that every state was explored, is reachable, and has exactly one edge for each action instance that the model's guards enable there (`enabledActions` mirrors them, including the loss and ack-fault choices). It also checks that one step from one state has one outcome, and that a refused or offline `Send` changes only its slot and the loss counter. It then writes `graph.json` (constants, counts, sha256 of each table), `states.txt.deflate` (canonical JSON, one state per line), `edges.txt.deflate` (`src|step|outcome|dst`) and `witness.txt.deflate` (per state: depth, parent, step of its shortest path from the initial state; ties go to the smallest parent, then step). Each table is sorted by code unit. `scripts/tools/export-sync-graph.test.js` tests it on a hand-made 5-state graph.
+- **Outcome** of a `Send` edge is the server's reply, lost or not: `200 ok <id>,<start>,<status>,<rev> ...` or `<HTTP> <callable status> <message>` for a shift (commitChainShift through callableError), `txn ok|stale|permission` for a status op (the client transaction), `network` when the device is offline.
+
+Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other TLC run on the machine (an iOS lane shared it, load average about 5): the whole export (TLC and converter, four scenarios) took 427 s. Four exports gave the same bytes. Reorder, added later, exports in 35 to 44 s (TLC 17 to 22 s), and two exports gave the same bytes.
+
+| Scenario | States | Edges | Depth | TLC s | Fixture bytes |
+|---|---|---|---|---|---|
+| ShiftOnly | 7,716 | 25,346 | 27 | 3 | 224,674 |
+| ToggleOnly | 251,075 | 707,519 | 61 | 96 | 6,551,007 |
+| ScopeChange | 76,217 | 314,248 | 25 | 36 | 2,936,664 |
+| MissedShift | 153,501 | 706,756 | 26 | 74 | 5,990,258 |
+| Reorder | 16,763 | 65,708 | 15 | 17 | 654,106 |
+
+With no VIEW, TLC finds the state counts of SyncScheduler itself (9,947 for ShiftOnly, 76,809 for ScopeChange), and the converter writes the same tables. That shows GraphNext is Next and that leaving out the ghosts loses no edge. TwoParents has no graph: its codetoday space is over 49.2M states.
+
+## Swift graph replay
+
+`FormalSyncGraphReplayTests` drives one stack per model device: the real `FamilyDataStore`, `TodoRepository` and lifecycle API client over one shared `FakeSyncServer`. The only fakes are the S1 storage fake (`FormalSyncGatedStorage` over `FakeTodoSyncStorage`, with `commitsReachCache = false` so the cache follows only DeliverTodos and DeliverOps), a URLProtocol stub for the lifecycle API, the drain launcher, the retry wait and the clocks. A state can hold a suspended call that no loader can rebuild, so each edge replays a path to its source from the initial state, then the edge, and compares every step: server Todos and op docs, and per device the view, authoritative rows, lineage, result owners, FIFO, cached op states, reported ops, scheduled drains, retry, drain flags and the holds every live task waits at. Ghosts are not in the states, so the alerts are not compared. Each edge builds a fresh driver; a canary test proves a second driver sees nothing of a first one left mid-run.
+
+- **Holds.** The code waits for the model's next step at a hold: a held request (shift Send), a held transaction (status Send, Ack, DrainFail), the drain's load (`cachedOperations`), the store's result (`FormalSyncStoreRepository` holds `shiftTodosWithChainCommitted` before it returns), and the retry wait. A step releases one hold, then the driver waits until the holds equal what the successor names.
+- **Fed server step.** A shift Send writes the successor's Todos the way `planChainShiftCommit` does and answers with the callable's reply shape. The Node replay asserts that shape on every accepted shift, so the two cannot drift apart.
+- **Shift requests.** Every shift Send compares the request the real client sent (target, chainIntent, mode, and the revision it expects for each Todo) and the op doc it registered (target, affected ids, offset, mode, expected revisions, actor) with the model op, then with the op's entry in `Fixtures/FormalSyncGraph/shift-requests.json`. The Node replay sends that entry to the real callable, so the server half runs what the iOS client sent. `FormalSyncGraphReplayTests.requestsMatchFixture` drives the shallowest Send of each entry's op in the unit pass. The Node replay fails on a server edge whose op has no entry and on an entry no server edge sends. After a re-export, rewrite the file: run `FormalSyncGraphReplayTests` with `TEST_RUNNER_FORMAL_SYNC_RECORD_DIR` set to the absolute path of `Fixtures/FormalSyncGraph`.
+- **Not replayed.** The guideSubscriptions listener and `TodoGenerationListenerState` (they stay on Firestore), Rules, and the app's scenePhase drain (GoOnline calls `scheduleDrain`).
+- **Plan** (`FormalSyncGraphPlan`). Two model abstractions are rules, not loosened comparisons. **DRAIN-END**: the model ends a drain pass in its own DrainPick step, and the code ends it when the last listed op returns, so a DrainStart, RetryFires or deferred direct ack in between finds no running pass or a pending key already taken (ShiftOnly 464 edges, ToggleOnly 11,285). **SCHED-MERGE**: the model's `sched` is one flag, and the code's launcher starts one drain per call (ToggleOnly 9,880). A rule edge is driven and may differ only in its rule's fields, and only on the device that takes the step. Each edge is reached by the shortest path that uses no rule edge; edges from states no such path reaches exist only in the model and are counted (ShiftOnly 448, ToggleOnly 447). The counts are pinned. `Fixtures/FormalSyncGraph/rule-census.json` pins, per shard, how many rule edges match the model (hidden) and how many differ in their rule's fields, for every shard the unit and sample tiers run. A shard that runs only in the full tier prints its census and is not pinned. To rewrite the file, run the sample tier with `TEST_RUNNER_FORMAL_SYNC_RECORD_DIR`.
+- **Tiers.** `FORMAL_SYNC_GRAPH_REPLAY` in the test runner's environment (xcodebuild: `TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY`): unset runs every 256th shard (the unit pass); `sample` runs every 64th shard and every 4th of ShiftOnly (the gate, lead call 2026-11-24); `1` runs every shard. Any other value, a malformed `FORMAL_SYNC_REPLAY_PART`, a part without `1`, or a `FORMAL_SYNC_REPLAY_ONLY` that selects no shard fails every shard. A shard that drives no edge fails. `local-build.sh` does not forward these variables, so set the `TEST_RUNNER_` form when you call `xcodebuild-test.sh`.
+- **Full run across machines.** `FORMAL_SYNC_GRAPH_REPLAY=1` with `FORMAL_SYNC_REPLAY_PART=k/n` runs the shards whose place in the shard list is k-1 modulo n, so n machines (or n simulators) each run one part. For example, on two machines: `TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=1 TEST_RUNNER_FORMAL_SYNC_REPLAY_PART=1/2 scripts/build/xcodebuild-test.sh test ... -only-testing:ParentodoTests/FormalSyncGraphReplayTests` on one and `PART=2/2` on the other. Each shard prints `SYNC-GRAPH-SWIFT <shard> edges steps failing seconds`.
+
+Measured on the 8-core 16 GB Mac (x86_64 simulator), 2026-11-23, one test process, other lanes building beside it. Loading the five graphs takes 54 s and their plans 28 s per process. A store setup costs about 20 ms per device per edge once `GuideLoader` decodes the bundle once per process (it decoded every Guide twice per store before), and a step about 1 ms. The M4 figures assume it is twice as fast, which is not measured here.
+
+| Tier | Shards | Edges | Steps | Suite s here | M4, assumed 2x |
+|---|---|---|---|---|---|
+| unit (every 256th) | 29 | 8,129 | 188,348 | 301 | about 2.5 min |
+| sample (every 64th, every 4th ShiftOnly) | 120 | 34,989 | 777,126 | 1,056 (2026-11-24, iMac) | about 8.8 min |
+| full | 6,564 | 1,819,577 | about 43.2M (exported witness paths) | about 44,000 (12.2 h) | about 6.1 h |
+
+One run per tier, so no spread is known. The full row is extrapolated from the per-shard seconds of the sample run: ShiftOnly 10.6, ToggleOnly 6.1, ScopeChange 6.8, MissedShift 7.0, Reorder 8.2. Every shard of ShiftOnly ran (679 s), and every shard that ran in any tier differed only where a rule allows.
+
+## Model notes
+
+- `DrainPick` follows `drainOperations`: it loads the queued ops once per pass of the repeat loop and sends each listed op in id order, even one whose state changed after the load. That path is a codetoday N7 failure in ToggleOnly.
+- One window per Todo is its start day; one revision label per server write; one global today.
+- The model changes nothing in the code. Q-S1 and Q-S2 (design section 15) take their defaults.

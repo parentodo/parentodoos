@@ -69,5 +69,5 @@
   3. dev에서 실행한다.
   4. iOS 빌드를 배포한다. 새 표시 계산은 저장된 배타 끝을 잘못 읽으므로(3월 전체 window 03-01..04-01이 "3월~4월"로 보인다), 이 빌드는 이전이 끝난 뒤에만 배포한다.
   5. prod는 dev 검증 후 같은 순서로 진행한다.
-- **과도기:** 구형 iOS는 계속 배타 끝으로 Guide Todo를 만든다. Rules로 거절하지 않고, `onTodoCreated` 트리거(`functions/src/guide-window-end.js`)가 이동 없는 window의 내용 판별로 배타 끝을 하루 당긴다. 생성 경로는 모두 이동 없이 쓴다. 트리거는 생성 스냅샷의 `updateTime`을 전제 조건으로 걸어, 재시도된 트리거가 그 뒤의 클라이언트 수정을 덮어쓰지 않는다. 구형 클라이언트도 계속 동작한다. 구형 iOS는 자기 화면에서는 계속 배타 끝으로 다시 계산해 보여 준다.
+- **과도기:** 구형 iOS는 계속 배타 끝으로 Guide Todo를 만든다. Rules로 거절하지 않고, `onTodoCreated` 트리거(`functions/src/guide-window-end.js`)가 이동 없는 window의 내용 판별로 배타 끝을 하루 당긴다. 생성 경로는 모두 이동 없이 쓴다. 트리거는 생성 스냅샷의 `updateTime`을 전제 조건으로 걸고 쓴다. 그 사이 다른 쓰기가 있어 전제 조건이 실패하면 문서를 다시 읽는다. window(`window_start`, `window_end`)가 생성 때와 같고 여전히 배타 끝이면, 상태가 바뀌었더라도(완료 등) 끝을 하루 당기고 그 쓰기 시각은 다시 읽은 시각(`readTime`)으로 둔다. 사용자가 window를 옮기거나 고정했으면 건드리지 않는다(F15, 소유자 결정 2026-11-23, `normalizeCreatedGuideTodo`, `functions/test/guide-window-end.test.js`의 "F15" 네 개). 구형 클라이언트도 계속 동작한다. 구형 iOS는 자기 화면에서는 계속 배타 끝으로 다시 계산해 보여 준다.
 - **되돌리기:** 내용 판별을 반대로 적용하지 않는다. 실행 기록의 `writes`에 있는 문서만, 현재 `window_end`가 기록된 새 값과 같을 때 이전 값으로 되돌린다. 이 경우 Functions도 이전 버전으로 함께 되돌린다.
