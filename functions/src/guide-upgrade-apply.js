@@ -127,7 +127,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       toVersion,
       now,
     });
-    const today = earliestCivilToday(now);
+    const today = scope?.today ?? earliestCivilToday(now);
     const endedBeforeToday = (payload) => typeof payload?.window_end === "string" && payload.window_end < today;
     const droppedTodoIds = new Set();
     const plannedUpdates = plan.todoUpdates.map((update) => {
@@ -154,7 +154,8 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
         },
       };
     });
-    // F16: an upgrade, resumed ones included, judges "ended" on its own day and never adds an ended item.
+    // F16: an upgrade, resumed ones included, judges "ended" on its own day and never adds an ended item. That day is
+    // the app's civil today the callable accepted (Q-03), or the earliest civil today for the trigger, which has none.
     const targetUpdates = plannedUpdates.filter((update) => {
       const hiddenAdd = rawTodosById.get(update.id)?.status == null;
       if (!hiddenAdd || !endedBeforeToday(update.fields.pending_generation?.payload)) return true;
