@@ -4,11 +4,14 @@ Who calls it, and on what content
 - pre-commit runs "run-checks.sh --staged": the content of the index, which is what the commit will hold.
 - commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below).
 - pre-push runs the checks once per pushed ref, on the commit that ref gets, however many commits the push holds.
-  A lane ref: "run-checks.sh --range <base> <sha>", where <base> is a tree a push already checked: the commit the
-  remote ref has now (the remote sha git gives the hook), or the remote dev/build for a new ref. Never a merge base:
-  that can be a commit no check saw (a cherry-pick runs no pre-commit), and a force push could bring back what the
-  remote tip had fixed. dev/build, main, prod/build, and a lane whose <base> is not in this clone:
-  "run-checks.sh --commit <sha>".
+  A lane ref: "run-checks.sh --range <base> <sha>", where <base> is the commit the remote ref has now (the remote sha
+  git gives the hook), or the remote dev/build for a new ref, and only when a push of this clone checked its tree:
+  each passing pre-push run adds the tree it checked to <git-common-dir>/parentodo-checked-trees, and a base whose
+  tree is not listed there is not trusted. A remote tip can come from the GitHub editor, "Update branch", a clone
+  without hooks or --no-verify, and then no check saw it. Never a merge base either: that can be a commit no check saw
+  (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
+  "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. A commit pushed to several refs at
+  once gets the strongest run any of them needs, once: dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 
 The tree under check

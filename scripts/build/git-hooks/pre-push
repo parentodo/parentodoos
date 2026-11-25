@@ -6,10 +6,12 @@
 #    of those branches is refused.
 # 2. The checks in scripts/verify/checks.d, once per pushed ref, on the commit that ref gets, not on the checked-out
 #    files: "git push origin other-branch" checks other-branch, and an uncommitted edit changes nothing.
-#    A lane ref is checked against a tree a push already checked (run-checks.sh --range <base> <tip>): each check looks
-#    only at what differs between the two trees, however many commits the push holds. <base> is the commit the remote
-#    ref has now (from stdin), or the remote dev/build for a new ref; never a merge base, which can be a commit no check
-#    ever saw (a cherry-pick runs no pre-commit). When this clone does not have <base>, the whole tree is checked. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
+#    A lane ref is checked against a tree a push of this clone already checked (run-checks.sh --range <base> <tip>):
+#    each check looks only at what differs between the two trees, however many commits the push holds. <base> is the
+#    commit the remote ref has now (from stdin), or the remote dev/build for a new ref, and only when its tree is in
+#    <git-common-dir>/parentodo-checked-trees; never a merge base, which can be a commit no check ever saw (a
+#    cherry-pick runs no pre-commit). Otherwise the whole tree is checked. Each passing run adds its tree to that list.
+#    A commit pushed to several refs gets the strongest run any of them needs, once. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
 #    Each run gets the remote ref it goes to (PARENTODO_PUSH_REF) and, for dev/build, the remote commit it replaces
 #    (PARENTODO_PUSH_BASE), so MERGE-GATE judges "git push origin HEAD:dev/build" from any worktree or a detached HEAD.
 # Install once per clone: scripts/install-git-hooks.sh
@@ -28,24 +30,46 @@ refuse() {
   exit 1
 }
 
+# Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
+# Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
+# without hooks or --no-verify, and then no check saw it. One tree id per line, appended after a passing run.
+checked_file="$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-checked-trees"
+checked_tree() {
+  local tree
+  tree="$(git rev-parse --verify --quiet "$1^{tree}")" || return 1
+  [ -f "$checked_file" ] && grep -qxF "$tree" "$checked_file"
+}
+record_tree() {
+  git rev-parse --verify --quiet "$1^{tree}" >>"$checked_file" || return 0
+  if [ "$(wc -l <"$checked_file")" -gt 4000 ]; then
+    tail -n 2000 "$checked_file" >"$checked_file.$$" && mv "$checked_file.$$" "$checked_file"
+  fi
+}
+
 # One entry per pushed commit, "<commit>:<remote ref>:<base>:<local ref>:<range base>:<compared>" (a ref name cannot hold ":").
-# <range base> is "-" for a lane ref whose tree to compare with is not in this clone; <compared> says whose tree it is
-# ("tip": the commit the remote ref has now, "new": the remote dev/build).
-# A commit pushed both to a lane and to dev/build is checked once, as the dev/build push, which runs every check plus
-# MERGE-GATE. <range base> is set for a lane ref only.
+# <range base> is set for a lane ref only, and is "-" when its tree cannot be trusted: not in this clone, or not in
+# parentodo-checked-trees. <compared> says whose tree it is ("tip": the commit the remote ref has now, "new": the remote
+# dev/build), with "-missing" or "-unchecked" when <range base> is "-".
+# A commit pushed to several refs is checked once, by the strongest run any of them needs: dev/build (every check plus
+# MERGE-GATE), then every check on the whole tree (main, prod/build, a lane without a trusted base), then a range.
 entries=()
+strength() {
+  local range
+  case "$1" in *:refs/heads/dev/build:*) echo 3; return ;; esac
+  IFS=: read -r _ _ _ _ range _ <<<"$1"
+  if [ -z "$range" ] || [ "$range" = - ]; then echo 2; else echo 1; fi
+}
 add_entry() {
-  local entry kept=()
+  local entry kept=() new="$1:$2:$3:$4:${5:-}:${6:-}"
   [ -n "$1" ] || return 0
   for entry in ${entries[@]+"${entries[@]}"}; do
     if [ "${entry%%:*}" = "$1" ]; then
-      [ "$2" = refs/heads/dev/build ] || return 0
-      case "$entry" in "$1:refs/heads/dev/build:"*) return 0 ;; esac
+      [ "$(strength "$new")" -gt "$(strength "$entry")" ] || return 0
       continue
     fi
     kept+=("$entry")
   done
-  entries=(${kept[@]+"${kept[@]}"} "$1:$2:$3:$4:${5:-}:${6:-}")
+  entries=(${kept[@]+"${kept[@]}"} "$new")
 }
 
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -65,7 +89,11 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     whose=tip
     [[ ! "$remote_sha" =~ ^0+$ ]] || { compared="refs/remotes/$remote/dev/build"; whose=new; }
     range="$(git rev-parse --verify --quiet "$compared^{commit}" || true)"
-    [ -n "$range" ] || range=-
+    if [ -z "$range" ]; then
+      range=-; whose="$whose-missing"
+    elif ! checked_tree "$range"; then
+      range=-; whose="$whose-unchecked"
+    fi
   fi
   [ "$branch" = dev/build ] || add_entry "$commit" "$remote_ref" "" "$local_ref" "$range" "${whose:-}"
   [ -n "$branch" ] || continue
@@ -109,13 +137,19 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy), once against the tree of %s (%s): %s changed files, and each check looks only at what they can affect.\n' \
       "$local_ref" "${commit:0:12}" "${range:0:12}" "$what" "$(printf '%s' "$changed" | grep -c . || true)" >&2
     PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --range "$range" "$commit" || exit 1
+    record_tree "$commit"
     continue
   fi
   case "$target" in
     refs/heads/dev/build|refs/heads/main|refs/heads/prod/build) why="every check on the whole tree" ;;
-    *) [ "$whose" = tip ] && why="every check on the whole tree, because this clone does not have the commit $target has on $remote now" \
-        || why="every check on the whole tree, because this clone does not have $remote/dev/build" ;;
+    *) case "$whose" in
+         tip-missing) why="every check on the whole tree, because this clone does not have the commit $target has on $remote now" ;;
+         new-missing) why="every check on the whole tree, because this clone does not have $remote/dev/build" ;;
+         tip-unchecked) why="every check on the whole tree, because no push of this clone checked the tree of the commit $target has on $remote now (the GitHub editor, \"Update branch\", a clone without hooks or --no-verify can put a commit there)" ;;
+         *) why="every check on the whole tree, because no push of this clone checked the tree of $remote/dev/build" ;;
+       esac ;;
   esac
   printf 'pre-push: checking %s at %s, the commit you push (not the files in your working copy): %s.\n' "$local_ref" "${commit:0:12}" "$why" >&2
   PARENTODO_PUSH_REF="$target" PARENTODO_PUSH_BASE="$base" "$runner" --commit "$commit" || exit 1
+  record_tree "$commit"
 done
