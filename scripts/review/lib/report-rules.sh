@@ -118,3 +118,21 @@ report_rule() {
   fi
   return 0
 }
+
+# A lane's status is its last status line: a "Status:" line, or a line that holds only the DONE-VERIFIED marker (older
+# reports: "DONE-VERIFIED", "## DONE-VERIFIED", "**DONE-VERIFIED**"). A later round replaces an earlier one, and
+# "Status: DONE-UNVERIFIED (not DONE-VERIFIED)" names the word without claiming it.
+LANE_STATUS_PASS='^[[:space:]>*#-]*(Status:[*[:space:]]*)?DONE-VERIFIED([*[:space:]]*$|\.([[:space:]]|$)|[[:space:]]+\()'
+lane_status_rule() {
+  local path="$1" last line text
+  last="$(awk '{ sub(/\r$/, "") } /^[[:space:]>*#-]*Status:/ || /^[[:space:]>*#-]*DONE-VERIFIED[*[:space:]]*$/ { n = NR; s = $0 } END { if (n) print n ":" s }' "$path")"
+  if [ -z "$last" ]; then
+    RULE_REASON="LANE-STATUS: $path has no DONE-VERIFIED status line, so the lane has not reported its proof, at $path:1. Fix: when every check passed, end the latest round of the lane report with the line \"Status: DONE-VERIFIED\"."
+    return 1
+  fi
+  line="${last%%:*}"
+  text="${last#*:}"
+  [[ "$text" =~ $LANE_STATUS_PASS ]] && return 0
+  RULE_REASON="LANE-STATUS: the last status line of $path is \"${text:0:160}\", not DONE-VERIFIED, at $path:$line. Fix: finish the proof and append a round that ends with \"Status: DONE-VERIFIED\"; until then the lane does not merge."
+  return 1
+}

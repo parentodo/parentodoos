@@ -336,3 +336,42 @@ test("verify-report refuses an independent receipt with no laneReportPath", (t) 
   assert.notEqual(result.status, 0, "a receipt without lane evidence must not pass");
   assert.match(result.stderr, /LANE-REPORT: .* names no lane report.*Fix: record the receipt again with --evidence/);
 });
+
+function verifyLaneReport(t, text) {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "work");
+  const laneReport = path.join(repo, "lane.md");
+  fs.writeFileSync(laneReport, text);
+  const recorded = record(repo, `${base}..${head}`, "APPROVE", ["--evidence", laneReport]);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  return run(repo, ["verify-report", head]);
+}
+
+const REFUSED_STATUSES = {
+  "an unverified status that names DONE-VERIFIED": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-UNVERIFIED (not DONE-VERIFIED). The unit phase failed.\n",
+  "a NOT DONE-VERIFIED status": "# lane\n\nExecuted 12 tests\n\nStatus: NOT DONE-VERIFIED. Not pushed.\n",
+  "a later round that is not verified": "# lane\n\n## Round 1\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n\n## Round 2\n\nExecuted 3 tests\n\nStatus: SYNCED, ready for gate (not DONE-VERIFIED: the gate is not run).\n",
+  "DONE-VERIFIED only inside a sentence": "# lane\n\nExecuted 12 tests\n\nRound 4 status (superseded by Round 5 below): DONE-VERIFIED\n",
+};
+for (const [name, text] of Object.entries(REFUSED_STATUSES)) {
+  test(`verify-report refuses a lane report with ${name}`, (t) => {
+    const result = verifyLaneReport(t, text);
+    assert.notEqual(result.status, 0, "only a DONE-VERIFIED last status line proves the lane");
+    assert.match(result.stderr, /LANE-STATUS: .* at .*lane\.md:\d+\. Fix: /);
+  });
+}
+
+const ACCEPTED_STATUSES = {
+  "a bare status line": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
+  "a status line with a note": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED (see Skipped for the checks scoped out)\n",
+  "a status line ending in a sentence": "# lane\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED. Head 522cd415.\n",
+  "an unverified round followed by a verified round": "# lane\n\n## Round 1\n\nStatus: DONE-UNVERIFIED (gate not run)\n\n## Round 2\n\nExecuted 12 tests\n\nStatus: DONE-VERIFIED\n",
+  "a legacy DONE-VERIFIED heading": "# lane\n\n## DONE-VERIFIED\n\nExecuted 12 tests\n",
+};
+for (const [name, text] of Object.entries(ACCEPTED_STATUSES)) {
+  test(`verify-report accepts a lane report with ${name}`, (t) => {
+    const result = verifyLaneReport(t, text);
+    assert.equal(result.status, 0, result.stderr);
+  });
+}

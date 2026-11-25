@@ -149,7 +149,7 @@ cmd_record() {
     esac
     report_rule "$report" "$head_sha" "$verdict" "$reviewer" || fail "$RULE_REASON"
     if [ "$verdict" = "APPROVE" ] && [ -z "$evidence" ]; then
-      fail "LANE-REPORT: an APPROVE receipt needs the lane report that shows the tests ran. Fix: add --evidence <lane report> (it has a DONE-VERIFIED line and an \"Executed N tests\" line with N above 0)."
+      fail "LANE-REPORT: an APPROVE receipt needs the lane report that shows the tests ran. Fix: add --evidence <lane report> (its last status line is \"Status: DONE-VERIFIED\" and it has an \"Executed N tests\" line with N above 0)."
     fi
   fi
 
@@ -422,8 +422,7 @@ cmd_verify_report_one() {
     fail "LANE-REPORT: $covering names no lane report, so nothing shows the tests ran. Fix: record the receipt again with --evidence <lane report>."
   else
     [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
-    grep -qa 'DONE-VERIFIED' "$lane_path" \
-      || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
+    lane_status_rule "$lane_path" || fail "$RULE_REASON"
     grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
       || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
     local lane_count
