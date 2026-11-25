@@ -106,15 +106,15 @@ The Node replay (design plan step 8, `functions/test/formal-sync-graph-replay.te
 - **export-sync-graph.js** checks that every state was explored, is reachable, and has exactly one edge for each action instance that the model's guards enable there (`enabledActions` mirrors them, including the loss and ack-fault choices). It also checks that one step from one state has one outcome, and that a refused or offline `Send` changes only its slot and the loss counter. It then writes `graph.json` (constants, counts, sha256 of each table), `states.txt.deflate` (canonical JSON, one state per line), `edges.txt.deflate` (`src|step|outcome|dst`) and `witness.txt.deflate` (per state: depth, parent, step of its shortest path from the initial state; ties go to the smallest parent, then step). Each table is sorted by code unit. `scripts/tools/export-sync-graph.test.js` tests it on a hand-made 5-state graph.
 - **Outcome** of a `Send` edge is the server's reply, lost or not: `200 ok <id>,<start>,<status>,<rev> ...` or `<HTTP> <callable status> <message>` for a shift (commitChainShift through callableError), `txn ok|stale|permission` for a status op (the client transaction), `network` when the device is offline.
 
-Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other TLC run on the machine (an iOS lane shared it, load average about 5): the whole export (TLC and converter, four scenarios) took 427 s. Four exports gave the same bytes. Reorder, added later, exports in 35 to 44 s (TLC 17 to 22 s), and two exports gave the same bytes.
+Measured on the 8-core 16 GB Mac, 2026-11-23, TLC with one worker and no other TLC run on the machine (an iOS lane shared it, load average about 5): the whole export (TLC and converter, four scenarios) took 427 s. Four exports gave the same bytes. Reorder, added later, exports in 35 to 44 s (TLC 17 to 22 s), and two exports gave the same bytes. The table is the S2b export (2026-11-25, the M4 with other lanes building, one export): the model now ends a drain pass when its last op returns and counts launches, which removed 499,161 of the 1,819,577 edges across the five graphs.
 
 | Scenario | States | Edges | Depth | TLC s | Fixture bytes |
 |---|---|---|---|---|---|
-| ShiftOnly | 7,716 | 25,346 | 27 | 3 | 224,674 |
-| ToggleOnly | 251,075 | 707,519 | 61 | 96 | 6,551,007 |
-| ScopeChange | 76,217 | 314,248 | 25 | 36 | 2,936,664 |
-| MissedShift | 153,501 | 706,756 | 26 | 74 | 5,990,258 |
-| Reorder | 16,763 | 65,708 | 15 | 17 | 654,106 |
+| ShiftOnly | 5,903 | 19,031 | 25 | 3 | 172,544 |
+| ToggleOnly | 244,121 | 702,052 | 57 | 180 | 6,384,185 |
+| ScopeChange | 53,509 | 214,009 | 23 | 20 | 2,066,626 |
+| MissedShift | 74,851 | 319,616 | 23 | 94 | 2,869,059 |
+| Reorder | 16,763 | 65,708 | 15 | 9 | 653,196 |
 
 With no VIEW, TLC finds the state counts of SyncScheduler itself (9,947 for ShiftOnly, 76,809 for ScopeChange), and the converter writes the same tables. That shows GraphNext is Next and that leaving out the ghosts loses no edge. TwoParents has no graph: its codetoday space is over 49.2M states.
 
@@ -126,22 +126,23 @@ With no VIEW, TLC finds the state counts of SyncScheduler itself (9,947 for Shif
 - **Fed server step.** A shift Send writes the successor's Todos the way `planChainShiftCommit` does and answers with the callable's reply shape. The Node replay asserts that shape on every accepted shift, so the two cannot drift apart.
 - **Shift requests.** Every shift Send compares the request the real client sent (target, chainIntent, mode, and the revision it expects for each Todo) and the op doc it registered (target, affected ids, offset, mode, expected revisions, actor) with the model op, then with the op's entry in `Fixtures/FormalSyncGraph/shift-requests.json`. The Node replay sends that entry to the real callable, so the server half runs what the iOS client sent. `FormalSyncGraphReplayTests.requestsMatchFixture` drives the shallowest Send of each entry's op in the unit pass. The Node replay fails on a server edge whose op has no entry and on an entry no server edge sends. After a re-export, rewrite the file: run `FormalSyncGraphReplayTests` with `TEST_RUNNER_FORMAL_SYNC_RECORD_DIR` set to the absolute path of `Fixtures/FormalSyncGraph`.
 - **Not replayed.** The guideSubscriptions listener and `TodoGenerationListenerState` (they stay on Firestore), Rules, and the app's scenePhase drain (GoOnline calls `scheduleDrain`).
-- **Plan** (`FormalSyncGraphPlan`). Two model abstractions are rules, not loosened comparisons. **DRAIN-END**: the model ends a drain pass in its own DrainPick step, and the code ends it when the last listed op returns, so a DrainStart, RetryFires or deferred direct ack in between finds no running pass or a pending key already taken (ShiftOnly 464 edges, ToggleOnly 11,285). **SCHED-MERGE**: the model's `sched` is one flag, and the code's launcher starts one drain per call (ToggleOnly 9,880). A rule edge is driven and may differ only in its rule's fields, and only on the device that takes the step. Each edge is reached by the shortest path that uses no rule edge; edges from states no such path reaches exist only in the model and are counted (ShiftOnly 448, ToggleOnly 447). The counts are pinned. `Fixtures/FormalSyncGraph/rule-census.json` pins, per shard, how many rule edges match the model (hidden) and how many differ in their rule's fields, for every shard the unit and sample tiers run. A shard that runs only in the full tier prints its census and is not pinned. To rewrite the file, run the sample tier with `TEST_RUNNER_FORMAL_SYNC_RECORD_DIR`.
+- **Plan** (`FormalSyncGraphPlan`). Every edge is compared in full: no model abstraction is excused. Two were, until S2b (2026-11-25) changed the model to match the code. A drain pass now ends in the step where its last listed op returns, or in the load that lists nothing (`PassDone`, `EndPass`), as `drainOperations` does with no suspension (was DRAIN-END). `sched` counts the launches not yet started, because `drainLauncher` starts one drain per `scheduleDrain` call; a second `DrainStart` while a pass runs sets the pending key (was SCHED-MERGE). The rule machinery stays for a future abstraction: a rule edge would be driven and may differ only in its rule's fields, only on the device that takes the step, and `Fixtures/FormalSyncGraph/rule-census.json` (empty now) would pin per shard how many rule edges match the model and how many differ. Each edge is reached by the shortest path from the initial state; edges from states no path reaches exist only in the model and are counted (none today).
 - **Tiers.** `FORMAL_SYNC_GRAPH_REPLAY` in the test runner's environment (xcodebuild: `TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY`): unset runs every 256th shard (the unit pass); `sample` runs every 64th shard and every 4th of ShiftOnly (the gate, lead call 2026-11-24); `1` runs every shard. Any other value, a malformed `FORMAL_SYNC_REPLAY_PART`, a part without `1`, or a `FORMAL_SYNC_REPLAY_ONLY` that selects no shard fails every shard. A shard that drives no edge fails. `local-build.sh` does not forward these variables, so set the `TEST_RUNNER_` form when you call `xcodebuild-test.sh`.
 - **Full run across machines.** `FORMAL_SYNC_GRAPH_REPLAY=1` with `FORMAL_SYNC_REPLAY_PART=k/n` runs the shards whose place in the shard list is k-1 modulo n, so n machines (or n simulators) each run one part. For example, on two machines: `TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=1 TEST_RUNNER_FORMAL_SYNC_REPLAY_PART=1/2 scripts/build/xcodebuild-test.sh test ... -only-testing:ParentodoTests/FormalSyncGraphReplayTests` on one and `PART=2/2` on the other. Each shard prints `SYNC-GRAPH-SWIFT <shard> edges steps failing seconds`.
 
-Measured on the 8-core 16 GB Mac (x86_64 simulator), 2026-11-23, one test process, other lanes building beside it. Loading the five graphs takes 54 s and their plans 28 s per process. A store setup costs about 20 ms per device per edge once `GuideLoader` decodes the bundle once per process (it decoded every Guide twice per store before), and a step about 1 ms. The M4 figures assume it is twice as fast, which is not measured here.
+Measured on the M4 (16 GB, arm64 simulator), 2026-11-25, after S2b, one test process, other lanes building beside it and a merge gate running for part of the time. The 8-core Mac figures (2026-11-23, before S2b) were about twice these.
 
-| Tier | Shards | Edges | Steps | Suite s here | M4, assumed 2x |
-|---|---|---|---|---|---|
-| unit (every 256th) | 29 | 8,129 | 188,348 | 301 | about 2.5 min |
-| sample (every 64th, every 4th ShiftOnly) | 120 | 34,989 | 777,126 | 1,056 (2026-11-24, iMac) | about 8.8 min |
-| full | 6,564 | 1,819,577 | about 43.2M (exported witness paths) | about 44,000 (12.2 h) | about 6.1 h |
+| Tier | Shards | Edges | Steps | Suite s on the M4 |
+|---|---|---|---|---|
+| unit (every 256th) | 29 | 6,083 | 135,777 | 149 |
+| sample (every 64th, every 4th ShiftOnly) | 120 | 25,787 | 567,089 | 476 |
+| full | 6,564 | 1,320,416 | about 31.5M (extrapolated) | about 22,200 (6.2 h, extrapolated) |
 
-One run per tier, so no spread is known. The full row is extrapolated from the per-shard seconds of the sample run: ShiftOnly 10.6, ToggleOnly 6.1, ScopeChange 6.8, MissedShift 7.0, Reorder 8.2. Every shard of ShiftOnly ran (679 s), and every shard that ran in any tier differed only where a rule allows.
+One run per tier, so no spread is known. The full row is extrapolated from the per-shard seconds of the sample run: ShiftOnly 5.3, ToggleOnly 3.7, ScopeChange 4.1, MissedShift 2.5, Reorder 6.2; its steps from the sample's steps per edge. Every shard of ShiftOnly ran (403 s), and ToggleOnly shards 641, 1300, 1950 and 2600 of 2600 ran. Every edge that ran in any tier matched the model: failing 0.
 
 ## Model notes
 
-- `DrainPick` follows `drainOperations`: it loads the queued ops once per pass of the repeat loop and sends each listed op in id order, even one whose state changed after the load. That path is a codetoday N7 failure in ToggleOnly.
+- `DrainPick` follows `drainOperations`: it loads the queued ops once per pass of the repeat loop and sends each listed op in id order, even one whose state changed after the load. That path is a codetoday N7 failure in ToggleOnly. The pass ends in the step where the last listed op returns (the Ack or DrainFail that confirms it) or where a load lists nothing; with the pending key set (`again`) that step starts the next pass.
+- `sched` counts drain launches: `UserToggle`, `GoOnline` and a QD `UserShift` add one, `DrainStart` takes one, a `Restart` leaves one (the app's launch drain).
 - One window per Todo is its start day; one revision label per server write; one global today.
 - The model changes nothing in the code. Q-S1 and Q-S2 (design section 15) take their defaults.
