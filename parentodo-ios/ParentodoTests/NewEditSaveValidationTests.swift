@@ -10,6 +10,10 @@ struct NewEditSaveValidationTests {
 
     // MARK: - Helpers
 
+    /// The May 2026 cases below save a window that must still lie ahead of the form's today (SR-074).
+    /// 2026-05-01 12:00 UTC is May 1 in every zone from UTC-11 to UTC+11.
+    private let mayFirst = Date(timeIntervalSince1970: 1_777_636_800)
+
     private func makeStore(
         mockRepo: MockTodoRepository = MockTodoRepository(),
         mockFamilyRepo: MockFamilyRepository = MockFamilyRepository()
@@ -144,7 +148,7 @@ struct NewEditSaveValidationTests {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
         store.familyId = "test-family"
-        let vm = NewEditViewModel(store: store)
+        let vm = NewEditViewModel(store: store, today: mayFirst)
         vm.title = "Late Month"
         vm.selectChip(.month(year: 2026, month: 5))
         vm.selectPortion(.late)
@@ -171,7 +175,7 @@ struct NewEditSaveValidationTests {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
         store.familyId = "test-family"
-        let vm = NewEditViewModel(store: store)
+        let vm = NewEditViewModel(store: store, today: mayFirst)
         vm.title = "Specific Day"
         vm.selectChip(.month(year: 2026, month: 5))
         vm.selectPortion(.specificDate)
@@ -216,7 +220,7 @@ struct NewEditSaveValidationTests {
         let mockRepo = MockTodoRepository()
         let store = makeStore(mockRepo: mockRepo)
         store.familyId = "test-family"
-        let vm = NewEditViewModel(store: store)
+        let vm = NewEditViewModel(store: store, today: mayFirst)
         vm.title = "Out Of Month"
         vm.selectChip(.month(year: 2026, month: 5))
         vm.selectPortion(.specificDate)
@@ -242,7 +246,7 @@ struct NewEditSaveValidationTests {
             let mockRepo = MockTodoRepository()
             let store = makeStore(mockRepo: mockRepo)
             store.familyId = "test-family"
-            let vm = NewEditViewModel(store: store)
+            let vm = NewEditViewModel(store: store, today: mayFirst)
             vm.title = "Chip \(chip.id)"
             vm.selectChip(chip)
             if let portion {
