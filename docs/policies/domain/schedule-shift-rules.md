@@ -255,10 +255,10 @@
 ### SR-027 배타 끝으로 만든 Guide Todo는 생성 시 하루 당긴다
 
 - **규칙**: 이동 없는 Guide Todo가 배타 끝(`end == start + duration`)으로 만들어지면 `onTodoCreated` 트리거가 생성 스냅샷의 `updateTime`을 전제 조건으로 걸고 끝을 하루 당긴다.
-- **예외**: pinned, 월 구간, 하루짜리, Custom Todo, 이동된 window는 건드리지 않는다. 스냅샷 뒤에 바뀐 문서는 건너뛴다.
+- **예외**: pinned, 월 구간, 하루짜리, Custom Todo, 이동된 window는 건드리지 않는다. 스냅샷 뒤에 다른 쓰기가 있어 전제 조건이 실패하면 문서를 다시 읽고, window가 생성 때와 같고 여전히 배타 끝이면 상태가 바뀌었더라도(완료 등) 끝을 당긴다. 그 쓰기 시각은 다시 읽은 시각이다. 사용자가 옮기거나 고정한 window는 건드리지 않는다(F15, 소유자 결정 2026-11-23).
 - **출처**: `docs/adr/0001-guide-window-end-inclusive.md` "과도기", `functions/src/guide-window-end.js:36`, `functions/src/guide-window-end.js:53`.
 - **TLA 모델**: no.
-- **Node 테스트**: yes. `functions/test/guide-window-end.test.js` › "an old client's 8-day Guide week is classified exclusive and fixed to 7 days", "a pinned Guide window is reported and never rewritten, whatever its end".
+- **Node 테스트**: yes. `functions/test/guide-window-end.test.js` › "an old client's 8-day Guide week is classified exclusive and fixed to 7 days", "a pinned Guide window is reported and never rewritten, whatever its end", "F15" 네 개(옮긴 window, 고정한 window, 상태가 바뀐 Todo, 다시 읽은 시각).
 - **Swift 테스트**: no(서버 트리거).
 - **trace replay**: out of scope.
 
