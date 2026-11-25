@@ -91,26 +91,10 @@ enum ScheduleShiftReplay {
         return window(anchor: anchor, rule: rule, offset: offset)
     }
 
+    /// functions/src/lifecycle-dates.js addCalendarComponents from civil noon, as the server computes the baseline.
     static func addCalendar(_ date: Date, _ components: DateComponents) -> Date {
         let calendar = CivilDatePolicy.calendar
-        let year = calendar.component(.year, from: date) + (components.year ?? 0)
-        let monthIndex = calendar.component(.month, from: date) - 1 + (components.month ?? 0)
-        let day = calendar.component(.day, from: date)
-        guard let first = calendar.date(from: DateComponents(
-            year: year,
-            month: monthIndex + 1,
-            day: 1,
-            hour: 12
-        )) else { return date }
-        let lastDay = calendar.range(of: .day, in: .month, for: first)?.count ?? 28
-        let clamped = min(day, lastDay)
-        guard let clampedDate = calendar.date(byAdding: .day, value: clamped - 1, to: first) else {
-            return first
-        }
-        let extra = (components.weekOfYear ?? 0) * 7
-            + (components.weekOfMonth ?? 0) * 7
-            + (components.day ?? 0)
-        return calendar.date(byAdding: .day, value: extra, to: clampedDate) ?? clampedDate
+        return calendar.civilDate(byAdding: components, to: calendar.civilNoon(of: date)) ?? date
     }
 
     private static let alignmentCalendar: Calendar = {
