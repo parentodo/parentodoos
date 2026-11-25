@@ -55,7 +55,13 @@ function formatManifest(entries) {
 
 // A changed path counts for an entry when it is that path or lies under it: a test that probed a missing folder is
 // affected by the first file added there.
-const affects = (entry, changed) => entry === "*" || changed === entry || changed.startsWith(entry.endsWith("/") ? entry : entry + "/");
+// Compared without case: on a case-insensitive disk (macOS) a new FOO.js is what require("./foo") finds. The selection
+// can only grow by it.
+const affects = (entry, changed) => {
+  if (entry === "*") return true;
+  const [lowEntry, lowChanged] = [entry.toLowerCase(), changed.toLowerCase()];
+  return lowChanged === lowEntry || lowChanged.startsWith(lowEntry.endsWith("/") ? lowEntry : lowEntry + "/");
+};
 // A recorded read is covered by its own line, by a listed folder above it, or by "*".
 const covered = (paths, read) => paths.has(read) || paths.has("*") || [...paths].some((entry) => entry.endsWith("/") && read.startsWith(entry));
 
@@ -63,17 +69,18 @@ const covered = (paths, read) => paths.has(read) || paths.has("*") || [...paths]
 function select(changed, manifestText, tests) {
   const all = tests.length;
   for (const file of changed) {
-    if (HARNESS.includes(file) || HARNESS_DIRS.some((dir) => file.startsWith(dir))) {
+    const low = file.toLowerCase();
+    if (HARNESS.includes(low) || HARNESS_DIRS.some((dir) => low.startsWith(dir))) {
       return { kind: "full", tests, reason: "FUNCTIONS: full set (" + all + "): " + file + " changed, and it can change what every test does" };
     }
-    if (RESOLUTION(file)) return { kind: "full", tests, reason: "FUNCTIONS: full set (" + all + "): " + file + " changed, and it can change how node finds or reads every module" };
+    if (RESOLUTION(low)) return { kind: "full", tests, reason: "FUNCTIONS: full set (" + all + "): " + file + " changed, and it can change how node finds or reads every module" };
   }
   const entries = parseManifest(manifestText);
   const picked = [];
   for (const test of tests) {
     const paths = entries.get(test);
     let why = null;
-    if (changed.includes(test)) why = "is changed";
+    if (changed.some((file) => file.toLowerCase() === test.toLowerCase())) why = "is changed";
     else if (!paths) why = "has no entry in " + path.basename(MANIFEST);
     else {
       const hit = changed.find((file) => [...paths].some((entry) => affects(entry, file)));

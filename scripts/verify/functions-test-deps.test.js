@@ -73,6 +73,14 @@ test("a file that changes how node finds or reads a module selects the full set:
   }
 });
 
+// On a case-insensitive disk (macOS) require("./lifecycle-dates") finds a new LIFECYCLE-DATES first: review r2, finding 2.
+test("a changed path selects as every case variant of it would", () => {
+  assert.deepEqual(picked("functions/src/LIFECYCLE-DATES").tests, picked("functions/src/lifecycle-dates").tests);
+  assert.ok(picked("functions/src/LIFECYCLE-DATES").tests.length > 20);
+  assert.equal(picked("functions/src/Package.json").kind, "full");
+  assert.equal(picked("Functions/Package-Lock.json").kind, "full");
+});
+
 test("a change to the test harness selects the full set", () => {
   for (const file of [...deps.HARNESS, "functions/tools/unit-tests.js", "functions/tools/check-functions.js"]) {
     const plan = picked("docs/a.md", file);
