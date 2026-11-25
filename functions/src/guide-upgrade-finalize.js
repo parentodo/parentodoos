@@ -1,8 +1,11 @@
 // A document an upgrade may write an add over: none, a hidden staged add (no status), or a Todo an earlier upgrade's
-// removal archived (archived by the system, not by the member cascade). A parent's archive is never a slot.
+// removal archived. That removal unlinks it (subscription_id null), and only a later add stage links it again, so a
+// linked system archive without a stage (the member cascade before it marked its Todos) is not a slot. A parent's or
+// the member cascade's archive is never a slot.
 function isAddSlot(todo) {
   return todo == null || todo.status == null
-    || (todo.status === "archived" && todo.archived_by === "system" && todo.member_archive_provenance == null);
+    || (todo.status === "archived" && todo.archived_by === "system" && todo.member_archive_provenance == null
+      && (todo.subscription_id == null || todo.pending_generation != null));
 }
 
 // One Todo entry of a Guide upgrade's finalize page (Round 4 case table, lane-guide-codetoday.md). The outcome depends

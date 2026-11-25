@@ -131,6 +131,10 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
       for (const item of guideData.items || []) {
         if (existingItemIds.has(item.id)) continue;
         const id = deterministicTodoId(subscription.id, item.id);
+        // An unlinked document at the add's id: a slot, or a Todo the parent restored after an upgrade removed its
+        // item (pending, so finalize plans it again). A done, skipped or parent-archived one is left alone.
+        const existing = (await familyRef.collection("todos").doc(id).get()).data();
+        if (!isAddSlot(existing) && existing.status !== "pending") continue;
         const payload = canonicalGuideTodo({
           item,
           guideId,

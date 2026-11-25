@@ -2096,6 +2096,12 @@ const gtItem = (start) => f16Item("t", start, 7);
 const gtOther = f16Item("other", "2030-04-01", 7);
 const GT_FAR = () => Timestamp.fromDate(new Date("2027-01-01T00:00:00Z"));
 
+// As member-cascade.js archives a member's pending Todo.
+const GT_CASCADE = () => ({
+  status: "archived", previous_status: "pending", archived_by: "system", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+  member_archive_provenance: { member_id: "child", operation_id: "member-archive-op" },
+});
+
 const GT_MUTATIONS = {
   done: (ref) => ref.update({ status: "done", completed_at: timestamp(), completed_by: "parent" }),
   skipped: (ref) => ref.update({ status: "skipped" }),
@@ -2108,6 +2114,15 @@ const GT_MUTATIONS = {
   }),
   deleted: (ref) => ref.delete(),
   restored: (ref) => ref.update({ status: "pending", previous_status: null, pending_purge_at: null }),
+  cascadeArchived: (ref) => ref.update(GT_CASCADE()),
+  restoredThenCascadeArchived: async (ref) => {
+    await ref.update({ status: "pending", previous_status: null, pending_purge_at: null });
+    await ref.update(GT_CASCADE());
+  },
+  restoredThenDone: async (ref) => {
+    await ref.update({ status: "pending", previous_status: null, pending_purge_at: null });
+    await ref.update({ status: "done", completed_at: timestamp(), completed_by: "parent" });
+  },
   restoredThenParentArchived: async (ref) => {
     await ref.update({ status: "pending", previous_status: null, pending_purge_at: null });
     await ref.update({
@@ -2133,6 +2148,12 @@ async function gtSeed(f, seed) {
       ...common, subscription_id: null, status: "archived", previous_status: "pending",
       archived_by: "system", archived_at: timestamp(), pending_purge_at: GT_FAR(),
     });
+  } else if (seed === "linkedSystemArchived") {
+    // A system archive that kept its link and has no mark: the member cascade before it marked its Todos.
+    await f.todoRef("t").set({
+      ...common, subscription_id: f.subscriptionRef.id, status: "archived", previous_status: "pending",
+      archived_by: "system", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+    });
   } else throw new Error("unknown seed " + seed);
 }
 
@@ -2153,7 +2174,22 @@ async function runGtRow(row) {
     snapshot = await read(ref);
   };
   if (row.when === "before") await mutate();
-  if (row.v3) {
+  if (row.sameVersion) {
+    const app = () => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED);
+    const trigger = (at) => applyCriticalGuideUpgrade(DATABASE_ID, f.guideId, f.guide, 2, at, { familyId: f.familyRef.id });
+    if (row.sameVersion === "appThenTrigger") {
+      await interruptAfterStaging(app);
+      const result = await trigger(GT_RESUMED);
+      assert.deepEqual(result.results.map((r) => r.state), ["completed"], JSON.stringify(result));
+    } else {
+      await interruptAfterStaging(() => trigger(GT_STAGED));
+      const subscription = await read(f.subscriptionRef);
+      const result = await upgradeGuide(DATABASE_ID, {
+        ...f.payload, operationId: id(`gt-${row.id}-app`), expectedSubscriptionUpdatedAt: subscription.updated_at,
+      }, GT_RESUMED);
+      assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+    }
+  } else if (row.v3) {
     await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
     if (row.when === "between") await mutate();
     const v3 = { guide_id: f.guideId, active_version: 3, active_hash: "v3", hash: "v3", items: row.v3 };
@@ -2209,9 +2245,6 @@ async function runGtRow(row) {
       break;
     case "absent":
       assert.equal(doc, null, JSON.stringify(doc));
-      break;
-    case "invisible":
-      assert.ok(doc == null || doc.status == null, JSON.stringify(doc));
       break;
     default: throw new Error("unknown expectation " + row.expect);
   }
@@ -2274,12 +2307,25 @@ const GT_ROWS = [
   { id: "V02", item: "add", seed: "none", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
   { id: "V03", item: "add", seed: "upgradeArchived", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
   { id: "V04", item: "remove", seed: "pending", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
-  { id: "V05", item: "add", seed: "none", v3: [gtOther], expect: "invisible" },
+  { id: "V05", item: "add", seed: "none", v3: [gtOther], expect: "absent" },
   { id: "V06", item: "keep", seed: "pending", mutate: "done", when: "between", v3: [gtItem(GT_V3_START)], expect: "unchanged" },
+  // review of the table (advisor): a linked system archive, the member cascade, a slot the parent changed before the
+  // call, and two operations of the same version.
+  { id: "X01", item: "keep", seed: "linkedSystemArchived", expect: "untouched" },
+  { id: "C01", item: "keep", seed: "pending", mutate: "cascadeArchived", when: "inCall", expect: "unchanged" },
+  { id: "C02", item: "keep", seed: "pending", mutate: "cascadeArchived", when: "between", expect: "unchanged" },
+  { id: "C03", item: "remove", seed: "pending", mutate: "cascadeArchived", when: "between", expect: "unchanged" },
+  { id: "C04", item: "add", seed: "upgradeArchived", mutate: "restoredThenCascadeArchived", when: "between", expect: "unchanged" },
+  { id: "B01", item: "add", seed: "upgradeArchived", mutate: "restored", when: "before", expect: "upgraded" },
+  { id: "B02", item: "add", seed: "upgradeArchived", mutate: "restoredThenDone", when: "before", expect: "untouched" },
+  { id: "B03", item: "add", seed: "upgradeArchived", mutate: "restoredThenParentArchived", when: "before", expect: "untouched" },
+  { id: "Y01", item: "add", seed: "none", sameVersion: "appThenTrigger", expect: "upgraded" },
+  { id: "Y02", item: "keep", seed: "pending", sameVersion: "triggerThenApp", expect: "upgraded" },
+  { id: "Y03", item: "add", seed: "upgradeArchived", sameVersion: "appThenTrigger", expect: "upgraded" },
 ];
 
 for (const row of GT_ROWS) {
-  test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""} -> ${row.expect}`, () => runGtRow(row));
+  test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""}${row.sameVersion ? `, ${row.sameVersion}` : ""} -> ${row.expect}`, () => runGtRow(row));
 }
 
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {
