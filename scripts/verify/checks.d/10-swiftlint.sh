@@ -44,5 +44,5 @@ printf '%s\n' "$output" | LC_ALL=C awk -v root="$root" '
     found = 1; next
   }
   { print }
-  END { if (!found) print "SWIFTLINT: swiftlint failed without naming a line at parentodo-ios/.swiftlint.yml:1. Fix: run (cd parentodo-ios && swiftlint lint --strict) and read its output." }'
+  END { if (!found) print "SWIFTLINT: swiftlint failed without naming a line at parentodo-ios/.swiftlint.yml:1. Fix: run swiftlint lint in parentodo-ios with the flags of this check and read its output." }'
 exit 1
