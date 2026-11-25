@@ -129,7 +129,7 @@ VARIABLES
   reported,   \* reportedTerminalOperationIDs (memory); with QH the persistent seen ledger
   direct,     \* the store's slot: enqueueAndReplay's direct call, or with QD the waiter on the drain
   drain,      \* [run, again, conf, loaded, list, slot]
-  sched,      \* a drain Task is scheduled
+  sched,      \* drain launches not yet started: drainLauncher starts one drain per scheduleDrain call
   retry,      \* a drain retry timer is armed
   used,       \* fault counters
   applied,    \* ghost: times the server applied op i
@@ -282,7 +282,7 @@ Init ==
   /\ drain = [d \in Devices |-> Idle]
   \* The launch drain (ParentodoApp.swift:313) and the first ops snapshot ran before the script, on an
   \* empty queue; a Restart schedules both again.
-  /\ sched = [d \in Devices |-> FALSE]
+  /\ sched = [d \in Devices |-> 0]
   /\ retry = [d \in Devices |-> FALSE]
   /\ used = [loss |-> 0, ackFail |-> 0, restart |-> 0, day |-> 0, rewrite |-> 0, deact |-> 0, offline |-> 0]
   /\ applied = [i \in OpIds |-> 0]
@@ -329,7 +329,7 @@ UserShift(d) ==
                 /\ direct' = [direct EXCEPT ![d] = [op |-> i, ph |-> IF Fixed("QD") THEN "wait" ELSE "call",
                                                    out |-> None, rows |-> EmptyFn, ack |-> None,
                                                    tok |-> [c \in ids |-> [prev |-> view[d][c], opt |-> S1.view[c]]]]]
-                /\ sched' = IF Fixed("QD") THEN [sched EXCEPT ![d] = TRUE] ELSE sched
+                /\ sched' = IF Fixed("QD") THEN [sched EXCEPT ![d] = @ + 1] ELSE sched
                 /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
                                reported, drain, retry, used, Ghosts>>
 
@@ -354,7 +354,7 @@ UserToggle(d) ==
              /\ pend' = [pend EXCEPT ![d] = Append(@, i)]
              /\ SetSt(d, Finish(ApplyOpt(St(d), t, [view[d][t] EXCEPT !.status = to], i), t, i))
              /\ told' = Tell(i, "ok")
-             /\ sched' = [sched EXCEPT ![d] = TRUE]
+             /\ sched' = [sched EXCEPT ![d] = @ + 1]
              /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
                             reported, direct, drain, retry, used, applied, appliedIds, sent, cause,
                             belief, ideal>>
@@ -375,9 +375,10 @@ SyncOpWrite(d) ==
 BeginDrain(dr) == IF dr.run THEN [dr EXCEPT !.again = TRUE]
                   ELSE [dr EXCEPT !.run = TRUE, !.conf = {}, !.loaded = FALSE, !.list = {}]
 
+\* One launched drainOperations call starts: a second one while a pass runs only sets the pending key.
 DrainStart(d) ==
-  /\ sched[d]
-  /\ sched' = [sched EXCEPT ![d] = FALSE]
+  /\ sched[d] > 0
+  /\ sched' = [sched EXCEPT ![d] = @ - 1]
   /\ retry' = [retry EXCEPT ![d] = FALSE]   \* beginOperationDrain cancels an armed retry
   /\ drain' = [drain EXCEPT ![d] = BeginDrain(@)]
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
@@ -395,20 +396,25 @@ DrainCandidates(d) ==
   {i \in OpIds : ops[i].kind # None /\ CacheOp(d, i) = "queued" /\ Uid[ops[i].dev] = Uid[d]
                  /\ i \notin drain[d].conf}
 
+\* The end of a pass, in the same step as the code reaches it with no suspension: after the last
+\* listed op returns, or after a load that lists nothing. Another pass when a drain was asked for
+\* meanwhile (consumePendingOperationDrain), else finish (finishOperationDrain).
+PassDone(dr) == dr.loaded /\ dr.list \ dr.conf = {}
+EndPass(dr) == IF dr.again THEN [dr EXCEPT !.again = FALSE, !.loaded = FALSE, !.list = {}] ELSE Idle
+AfterStep(dr) == IF PassDone(dr) THEN EndPass(dr) ELSE dr
+
 \* One step of the loop: load the list once per pass, then send each listed op in (createdAt, id)
 \* order, skipping the ids confirmed in this drain. A listed op is sent even if its state changed after
-\* the load (the loop filters on the loaded state). With the list done: another pass when a drain
-\* was asked for meanwhile (consumePendingOperationDrain), else finish.
+\* the load (the loop filters on the loaded state).
 DrainPick(d) ==
   /\ drain[d].run /\ ~Has(drain[d].slot)
   /\ LET dr == drain[d]
          L == dr.list \ dr.conf
      IN drain' = [drain EXCEPT ![d] =
-          CASE ~dr.loaded -> [dr EXCEPT !.loaded = TRUE, !.list = DrainCandidates(d)]
+          CASE ~dr.loaded -> AfterStep([dr EXCEPT !.loaded = TRUE, !.list = DrainCandidates(d)])
           []   L # {} -> LET m == CHOOSE i \in L : \A j \in L : i <= j
                          IN [dr EXCEPT !.list = @ \ {m}, !.slot = [NoSlot EXCEPT !.op = m, !.ph = "call"]]
-          []   dr.again -> [dr EXCEPT !.again = FALSE, !.loaded = FALSE, !.list = {}]
-          []   OTHER -> Idle]
+          []   OTHER -> EndPass(dr)]
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
                  own, pend, cacheOps, base, reported, direct, sched, retry, used, Ghosts>>
 
@@ -422,7 +428,7 @@ DrainStop(d) ==
   /\ retry' = [retry EXCEPT ![d] = TRUE]
   /\ direct' = IF Waiting(d) THEN [direct EXCEPT ![d].ph = "store", ![d].out = "network"] ELSE direct
 DrainNext(d, i, s) ==
-  /\ drain' = [drain EXCEPT ![d].conf = @ \cup {i}, ![d].slot = NoSlot]
+  /\ drain' = [drain EXCEPT ![d] = AfterStep([@ EXCEPT !.conf = @ \cup {i}, !.slot = NoSlot])]
   /\ UNCHANGED retry
   /\ direct' = IF Waiting(d) /\ direct[d].op = i
                THEN [direct EXCEPT ![d].ph = "store", ![d].out = s.out, ![d].rows = s.rows] ELSE direct
@@ -659,7 +665,7 @@ GoOffline(d) ==
 GoOnline(d) ==
   /\ ~online[d]
   /\ online' = [online EXCEPT ![d] = TRUE]
-  /\ sched' = [sched EXCEPT ![d] = TRUE]
+  /\ sched' = [sched EXCEPT ![d] = @ + 1]
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, pc, auth, view, lin, own,
                  pend, cacheOps, base, reported, direct, drain, retry, used, Ghosts>>
 
@@ -673,7 +679,7 @@ Restart(d) ==
   /\ own' = [own EXCEPT ![d] = [t \in Todos |-> 0]]
   /\ direct' = [direct EXCEPT ![d] = NoSlot]
   /\ drain' = [drain EXCEPT ![d] = Idle]
-  /\ sched' = [sched EXCEPT ![d] = TRUE]
+  /\ sched' = [sched EXCEPT ![d] = 1]
   /\ retry' = [retry EXCEPT ![d] = FALSE]
   /\ reported' = IF Fixed("QH") THEN reported ELSE [reported EXCEPT ![d] = {}]
   /\ base' = [base EXCEPT ![d] = TRUE]
@@ -751,7 +757,7 @@ Slots(d) == {s \in {direct[d], drain[d].slot} : InFlight(s)}
 Quiet ==
   /\ \A d \in Devices :
        /\ online[d] /\ ~HasStep(d) /\ pend[d] = << >> /\ ~Has(direct[d])
-       /\ ~drain[d].run /\ ~sched[d] /\ ~retry[d]
+       /\ ~drain[d].run /\ sched[d] = 0 /\ ~retry[d]
        /\ auth[d] = SrvRows /\ cacheOps[d] = SrvOpStates /\ ~base[d]
   /\ \A i \in Created : srvOps[i].st \in Terminal
   /\ \A t \in Todos : srv[t].status = "pending" => srv[t].missed = 0

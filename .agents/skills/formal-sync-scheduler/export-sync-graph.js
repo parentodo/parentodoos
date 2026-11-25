@@ -114,7 +114,7 @@ function enabledActions(header, s) {
       if (kind === "complete" || kind === "revert") steps.push("UserToggle " + d + " - -");
     }
     if (online && s.pend[d].length) steps.push("SyncOpWrite " + d + " - -");
-    if (s.sched[d]) steps.push("DrainStart " + d + " - -");
+    if (s.sched[d] > 0) steps.push("DrainStart " + d + " - -");
     if (s.retry[d]) steps.push("RetryFires " + d + " - -");
     if (s.drain[d].run && s.drain[d].slot.ph === "none") steps.push("DrainPick " + d + " - -");
     for (const [p, slot] of [["direct", s.direct[d]], ["drain", s.drain[d].slot]]) {

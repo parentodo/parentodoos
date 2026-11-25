@@ -27,7 +27,15 @@
 # shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
-sync 29126e6a90867220cfeccd566f7f7217a16e1556
+# 2026-11-25 (lane sync-s2b): the two replay excuses are gone, because the model now does what the code does. A drain
+# pass ends in the step where its last listed op returns, or in a load that lists nothing, as drainOperations does
+# (TodoMutationQueueRepository.swift:137-161: send each listed op, then "while consumePendingOperationDrain"); it
+# used to end in the model's own DrainPick step (DRAIN-END). sched counts launches: scheduleDrain runs drainLauncher
+# once per call (TodoRepository.swift:39-41), and a launch while a pass runs sets the pending key
+# (TodoOperationDrainState.swift:13); it used to be one flag (SCHED-MERGE). check.sh (46 runs), the 21 mutants, the
+# five exports and the Swift and Node replays were rerun against the code at 1876e336; no covered file changed since
+# 29126e6a.
+sync 1876e33610b7662d661038a4b127c6954390dfd2
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

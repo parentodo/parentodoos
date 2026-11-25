@@ -48,7 +48,7 @@ const S0 = {
   cacheOps: { d1: ["queued"] }, base: { d1: false }, reported: { d1: [] },
   direct: { d1: { ...NO_SLOT, op: 1, ph: "call" } },
   drain: { d1: { slot: NO_SLOT, run: false, again: false, conf: [], loaded: false, list: [] } },
-  sched: { d1: false }, retry: { d1: false },
+  sched: { d1: 0 }, retry: { d1: false },
   used: { loss: 0, ackFail: 0, restart: 0, day: 0, rewrite: 0, deact: 0, offline: 0 },
 };
 const STALE = "400 failed-precondition stale_updated_at";
