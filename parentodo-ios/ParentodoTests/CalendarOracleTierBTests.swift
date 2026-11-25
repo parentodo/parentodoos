@@ -6,13 +6,15 @@ import Testing
 // over every day 1900-2100 (FULL), O6 under minimumDaysInFirstWeek 1-7, and O8/O9 over the CORE 28-year cycle,
 // against digests.json, anchored.json and sequences.json. Off by default; run with
 // TEST_RUNNER_CALENDAR_ORACLE_TIER=B on the xcodebuild command line. Each case fans its columns out over the cores
-// and stays well under the test plan's 60 s allowance per test.
+// and must stay under the test plan's 60 s allowance per test on an Intel Mac too. One O3 case per delta (every length)
+// took 54-59 s there and m11 ran out, so O2 and O3 take one case per (delta, length).
 
 @Suite("Calendar oracle on iOS, tier B", .serialized, .enabled(if: CalendarOracle.tierB))
 struct CalendarOracleTierBTests {
     static let digests = try? CalendarOracle.decode(CalendarOracle.Digests.self, "digests.json")
     static let allLabels = digests?.deltas.all ?? []
     static let windowLabels = digests?.deltas.window ?? []
+    static let lengths = digests?.lengths ?? []
     static let anchored = try? CalendarOracle.decode(CalendarOracle.Anchored.self, "anchored.json")
     static let sequences = try? CalendarOracle.decode(CalendarOracle.Sequences.self, "sequences.json")
     /// FULL split by decade: a chunk never spans two decades, so the jobs' chunks merge without overlap.
@@ -47,35 +49,31 @@ struct CalendarOracleTierBTests {
         })
     }
 
-    /// One (form, delta) over every day and length.
-    static func windows(_ form: OracleRows.Form, _ label: String) async throws {
+    /// One (form, delta, length) over every day.
+    static func windows(_ form: OracleRows.Form, _ label: String, _ length: Int) async throws {
         let digests = try #require(Self.digests)
-        var jobs: [@Sendable () -> CalendarOracle.Chunks] = []
-        for length in digests.lengths {
-            for days in Self.decades {
-                jobs.append {
-                    OracleRows.windowColumn(form, label: label, length: length, days: days) { op, start in
-                        "\(op)|\(label)|\(length)|\(CalendarOracle.decade(start))"
-                    }
+        let jobs: [@Sendable () -> CalendarOracle.Chunks] = Self.decades.map { days in
+            {
+                OracleRows.windowColumn(form, label: label, length: length, days: days) { op, start in
+                    "\(op)|\(label)|\(length)|\(CalendarOracle.decade(start))"
                 }
             }
         }
-        let chunks = await Self.gather("tierB.\(form.rawValue).\(label)", rows: digests.lengths.count * CalendarOracle.full.count, jobs)
-        let oracle = digests.chunks.filter { key, _ in
-            [form.op + "|", "O10|" + form.op + "|"].contains { key.hasPrefix($0 + label + "|") }
-        }
-        try Self.check("B-\(form.op)-" + label, chunks, oracle: oracle)
+        let chunks = await Self.gather("tierB.\(form.rawValue).\(label).\(length)", rows: CalendarOracle.full.count, jobs)
+        let prefix = "\(form.op)|\(label)|\(length)|"
+        let oracle = digests.chunks.filter { key, _ in key.hasPrefix(prefix) || key.hasPrefix("O10|" + prefix) }
+        try Self.check("B-\(form.op)-\(label)-\(length)", chunks, oracle: oracle)
     }
 
-    @Test("O2 soloRelative FULL: one window delta over every day and length", arguments: windowLabels)
-    func guideWindows(_ label: String) async throws {
-        try await Self.windows(.guideSolo, label)
+    @Test("O2 soloRelative FULL: one window delta and length over every day", arguments: windowLabels, lengths)
+    func guideWindows(_ label: String, _ length: Int) async throws {
+        try await Self.windows(.guideSolo, label, length)
     }
 
     /// The Custom new start reads the device zone, so these cases hold the process-wide gate.
-    @Test("O3 FULL: one Custom stepper delta over every day and length", ProcessWideStateSerialized(), arguments: windowLabels)
-    func customWindows(_ label: String) async throws {
-        try await Self.windows(.custom, label)
+    @Test("O3 FULL: one Custom stepper delta and length over every day", ProcessWideStateSerialized(), arguments: windowLabels, lengths)
+    func customWindows(_ label: String, _ length: Int) async throws {
+        try await Self.windows(.custom, label, length)
     }
 
     @Test("O8 CORE: anchored moves of one bundle rule over the 28-year cycle", arguments: 0..<89)
