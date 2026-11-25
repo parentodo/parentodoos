@@ -22,7 +22,7 @@
 \*   TodoMutationOperationCodec.swift operationPrecedes (:104-109): the drain's (createdAt, id) order
 \*   FamilyDataStoreMutationOwnership.swift lineage (:39-123), FamilyDataStore.swift didSet (:95-96)
 \*   FamilyDataStoreScheduleShift.swift persistChainShift / applyCommitted (:190-251)
-\*   FamilyDataStore+TodoToggle.swift (:15-110): the toggle lineage finishes at enqueue
+\*   FamilyDataStore+TodoToggle.swift (:15-115): the toggle lineage finishes at enqueue
 \*   FamilyDataStore+Listeners.swift (:52-145): two listeners, a silent first ops snapshot
 \*
 \* Abstractions (design section 3.1): one subscription and subject, Todos t1..t3 (t1, t2 in the
