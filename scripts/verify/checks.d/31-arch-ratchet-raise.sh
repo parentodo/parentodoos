@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# run-checks: outside
 # ARCH_RATCHET_RAISED: the ArchitectureRules ratchet baseline may only shrink.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"

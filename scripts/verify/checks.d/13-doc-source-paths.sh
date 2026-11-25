@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# run-checks: tree
 # A Markdown file may only name Swift source paths that exist (check-doc-source-paths.sh).
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"

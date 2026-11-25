@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # run-checks: push-range
+# run-checks: tree
+# run-checks: toolchain swiftlint version
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
 # A staged parentodo-ios/.swiftlint.yml or a staged copy of this check changes the result for every file, so --staged
 # then lints every tracked one too.

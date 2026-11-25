@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# run-checks: tree
 # VERIFY_ARCH_PARITY: verify-arch.sh runs SwiftLint with the Xcode build's flags and builds the checker before running it.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"

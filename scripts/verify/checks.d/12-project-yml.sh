@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# run-checks: tree
+# run-checks: toolchain yq --version || ruby --version
 # XcodeGen config sanity for parentodo-ios/project.yml.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"

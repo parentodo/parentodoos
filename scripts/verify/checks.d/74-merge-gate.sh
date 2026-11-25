@@ -1,4 +1,5 @@
 #!/bin/bash
+# run-checks: outside
 # MERGE-GATE: merges reaching dev/build need a passing gate for their tree, sized by diff-risk (design or full).
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail
