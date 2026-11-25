@@ -4,6 +4,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const fs = require("node:fs");
+const os = require("node:os");
 const { violation, firstPipeLine, message, earlyExits, earlyExitMessage, EARLY_EXIT_PENDING } = require("./check-shell-pipefail.js");
 
 // scripts/build/git-hooks/pre-commit as 56169d03 added it: an executable /bin/sh hook that pipes into grep with no
@@ -107,6 +108,27 @@ test("every grep or rg that stops early after a pipe is refused, a continued lin
   assert.deepEqual(earlyExits("#!/bin/bash\nif ps ax |\n  grep -q x; then :; fi\n"), [{ line: 3, reader: "grep -q" }]);
 });
 
+// Review r1 of fix/gate-running-helper: each of these gave [] and exits 141 under pipefail.
+test("a reader behind an env word, command or a path, an option after a value, and grep -l are refused", () => {
+  const forms = {
+    "LC_ALL=C grep -q x": "grep -q",
+    "command grep -q x": "grep -q",
+    "/usr/bin/grep -q x": "grep -q",
+    "env grep -q x": "grep -q",
+    "grep -e run-merge-gate -q": "grep -q",
+    "grep -f pats -q": "grep -q",
+    "grep -A 2 -q x": "grep -q",
+    "grep x -q": "grep -q",
+    "grep -l x": "grep -l",
+    "grep -L x": "grep -L",
+    "grep --files-with-matches x": "grep --files-with-matches",
+    "rg -l x": "rg -l",
+  };
+  for (const [reader, name] of Object.entries(forms)) {
+    assert.deepEqual(earlyExits(`#!/bin/bash\nwhile ps ax | ${reader}; do sleep 120; done\n`), [{ line: 2, reader: name }], reader);
+  }
+});
+
 test("a reader that reads everything, a file operand, an or-branch and the fixed forms pass", () => {
   const quiet = [
     "#!/bin/bash",
@@ -121,6 +143,13 @@ test("a reader that reads everything, a file operand, an or-branch and the fixed
     'first="$(git log | head -1)"',
     "cmd | head -20 >&2 || true",
     "if ready; then cmd | head -3; fi",
+    "cmd | grep -eq",
+    "cmd | grep -e q -c",
+    'x() { cmd | head -1; }',
+    '[ -n "$code" ] || head="$(git rev-parse HEAD)"',
+    "[[ $code -ne 0 ]] || grep -q x \"$log\"",
+    "(cd x && find . -print0 \\",
+    "  | while read -r f; do grep -qF a \"$f\" || printf '%s\\n' \"$f\"; done | head -1)",
   ].join("\n");
   assert.deepEqual(earlyExits(quiet), []);
 });
@@ -130,11 +159,33 @@ test("a head whose pipeline status is read is refused", () => {
   assert.deepEqual(earlyExits('#!/bin/bash\ngrep -E x "$log" | head -20 >&2 || tail -20 "$log"\n'), [{ line: 2, reader: "head" }]);
 });
 
-test("each file on the pending list still has a hit, so the list shrinks when the owner fixes one", () => {
-  for (const file of EARLY_EXIT_PENDING) {
+test("a head on a continued line or at the end of a group whose status is read is refused", () => {
+  assert.deepEqual(earlyExits("#!/bin/bash\nif git log |\n  head -1 >/dev/null; then :; fi\n"), [{ line: 3, reader: "head" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nif git log \\\n  | head -1 >/dev/null; then :; fi\n"), [{ line: 3, reader: "head" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\n{ git log | head -1; } >/dev/null && echo y\n"), [{ line: 2, reader: "head" }]);
+  assert.deepEqual(earlyExits("#!/bin/bash\nif ( git log | head -1 ); then :; fi\n"), [{ line: 2, reader: "head" }]);
+});
+
+test("each file on the pending list has exactly its listed hits, so the count shrinks when the owner fixes one", () => {
+  for (const [file, count] of EARLY_EXIT_PENDING) {
     const source = fs.readFileSync(path.join(__dirname, "..", "..", file), "utf8");
-    assert.notDeepEqual(earlyExits(source), [], `${file} has no SHELL-EARLY-EXIT hit now: remove it from EARLY_EXIT_PENDING`);
+    assert.equal(earlyExits(source).length, count, `${file}: set its EARLY_EXIT_PENDING count to the hits it has now, or remove it at 0`);
   }
+});
+
+test("a new hit in a file on the pending list fails --all", () => {
+  const [file, count] = [...EARLY_EXIT_PENDING][0];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "early-exit-pending-"));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  const target = path.join(root, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const hits = Array.from({ length: count + 1 }, () => "if ps ax | grep -q x; then :; fi").join("\n");
+  fs.writeFileSync(target, `#!/bin/bash\nset -euo pipefail\n${hits}\n`, { mode: 0o755 });
+  spawnSync("git", ["add", "."], { cwd: root });
+  const result = spawnSync("node", [path.join(__dirname, "check-shell-pipefail.js"), "--all"], { cwd: root, encoding: "utf8", env: { ...process.env, PARENTODO_CHECK_ROOT: root } });
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, new RegExp(`SHELL-EARLY-EXIT: .* at ${file.replace(/[.]/g, "\\.")}:3\\.`));
 });
 
 test("today's tree passes --all", () => {
