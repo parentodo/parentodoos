@@ -117,5 +117,12 @@
     "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
     "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
     "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
+  },
+  {
+    "file": "functions/test/formal-sync-graph-replay.test.js",
+    "from": "js: a shift Send carries the model's day as today, whatever day the replay runs on",
+    "to": "js: a shift Send sends the iOS client's request: the fixture entry plus only the fields the Swift fixture drops",
+    "reason": "Review of e99e8748 (finding 1): the old test pinned a today field the replay injected but the iOS client never sends and the shift callable never reads, so it guarded nothing. The new test drives the same Send (ShiftOnly, after the day change) and fails when the replay adds any field the client does not send; it failed on the old injection. Renamed in the commit that adds this entry, on fix/ios-shift-zone. Not a test in dev/build 64a6c31c (added in this lane at c11c8fd4).",
+    "commit": "e99e8748c9e9c8cd7b5a4bb1f97113adb002bbc2"
   }
 ]

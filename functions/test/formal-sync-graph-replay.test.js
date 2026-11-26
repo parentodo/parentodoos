@@ -260,8 +260,6 @@ function requestFor(header, state, edge, clock, used) {
   assert.equal(op.dev, edge.step.arg, "edge " + edge.number + ": the slot's op belongs to another device");
   used.add(opKey(op));
   const { request } = shiftEntry(header.scenario, op);
-  assert.equal(request.today, undefined, "shift-requests.json holds no today: the client sends the model's day of the Send, which the replay sets");
-  request.today = dayText(state.today);
   request.operationId = "op-" + slot.op;
   request.expectedUpdatedAtByTodoId = relabel(request.expectedUpdatedAtByTodoId, (k) => clock.label(k).toISOString());
   return { auth: { uid: header.constants.devices[op.dev] }, data: request };
@@ -406,14 +404,15 @@ for (const scenario of Object.keys(PINNED)) {
   });
 }
 
-test("a shift Send carries the model's day as today, whatever day the replay runs on", async (t) => {
+test("a shift Send sends the iOS client's request: the fixture entry plus only the fields the Swift fixture drops", async () => {
   const graph = await loadScenario("ShiftOnly");
   const later = graph.server.find((edge) => graph.states.get(edge.src).today > graph.header.constants.today0);
   assert.ok(later, "ShiftOnly has a server edge after a day change");
-  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2040, 5, 1) });
   const state = graph.states.get(later.src);
-  const clock = revisionClock(state);
-  const { data } = requestFor(graph.header, state, later, clock, new Set());
-  assert.equal(data.today, new Date(clock.now).toISOString().slice(0, 10), "today is the server clock's UTC date at that edge");
-  assert.notEqual(data.today, dayText(graph.header.constants.today0), "a Send after the day change carries the later day");
+  const op = state.ops[slotOf(state, later.step.arg, later.step.path).op - 1];
+  const { data } = requestFor(graph.header, state, later, revisionClock(state), new Set());
+  // FormalSyncShiftRequests.swift drops the random operationId and the time_zone that follows the replay calendar.
+  const added = Object.keys(data).filter((key) => !(key in shiftEntry(graph.header.scenario, op).request));
+  assert.deepEqual(added.filter((key) => key !== "operationId" && key !== "time_zone"), [],
+    "the replay sends a field the iOS client does not (today was one: the app sends none)");
 });
