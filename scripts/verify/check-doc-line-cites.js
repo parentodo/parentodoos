@@ -30,14 +30,17 @@
 //   parent lacks, so its drift is not read; DOC_LINE_PATH does not fire either, because the name still resolves.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
+// - In --all the push is judged from the landing base, plus the tip commit from HEAD^. A cite that one commit of the
+//   push writes and a later non-tip commit moves passes (so does a move before a merge tip); only pre-commit sees it.
 // - Notes on descriptor 3 (vanished text, text in several places) do not fail and are not in the gate log.
 // - Forms not read: #L99, :L99, "path: 99", an en dash range, a cite split by backticks, files with no extension,
 //   non-ASCII paths, and cites outside docs/** and .agents/**/coverage.txt.
 //
 // Usage (scripts/verify/checks.d/14-doc-line-cites.sh):
 //   check-doc-line-cites.js --staged          the staged change against HEAD (pre-commit)
-//   check-doc-line-cites.js --all             every cite on disk; drift of every commit of the push: HEAD against each
-//                                             landing base (lib/landing-base.js) and against HEAD^ (pre-push, CI)
+//   check-doc-line-cites.js --all             every cite on disk; drift of the push: HEAD against each landing base
+//                                             (lib/landing-base.js), plus the tip commit from HEAD^ for cites written
+//                                             inside the push (pre-push, CI)
 //   check-doc-line-cites.js --commit <sha>    drift of <sha> against its parent, from git objects (replay)
 //   check-doc-line-cites.js --policy <base>   the DOC_LINE_POLICY lines of HEAD against its merge base with <base>
 "use strict";
@@ -252,7 +255,8 @@ function occurrences(text, block) {
 // when its doc is edited in this change and the doc's parent has no cite of that file with those numbers (compared as
 // numbers, so :07 and :7-7 are :7): the change wrote that number, so it is the author's fix (DOC_LINE_EOF still
 // checks it).
-function driftFindings(base, head, changed, cites) {
+// only(cite, item), when given, picks the items this base judges.
+function driftFindings(base, head, changed, cites, only = null) {
   const touched = new Set(changed.filter((file) => base.has(file) && !isCiteDoc(file)));
   const relevant = cites.filter((cite) => cite.file && !cite.pin && touched.has(cite.file));
   if (!relevant.length) return { failures: [], notes: [] };
@@ -276,6 +280,7 @@ function driftFindings(base, head, changed, cites) {
     const after = head.has(cite.file) ? head.read(cite.file) : null;
     const old = lines(before);
     for (const item of cite.items) {
+      if (only && !only(cite, item)) continue;
       if (editedDocs.has(cite.doc) && !keysOf(cite.doc).has(`${cite.file}:${item.a}-${item.b}`)) continue;
       if (item.a < 1 || item.b < item.a || item.b > old.length) continue;
       const block = old.slice(item.a - 1, item.b);
@@ -347,10 +352,17 @@ function run(root, mode, rev) {
     if (found.why) note(`DOC_LINE_DRIFT note: no landing base (${found.why}), so drift is read for HEAD's own commit only; run git fetch origin dev/build to check the whole push.`);
     const pushed = process.env.PARENTODO_PUSH_BASE;
     policyBase = isCommit(root, pushed) ? openTree(root, pushed) : found.commits.length ? openTree(root, found.commits[0]) : null;
-    // Every landing base, plus HEAD^: a cite that an earlier commit of the push writes is new against the landing base
-    // (so not judged there), but HEAD^ has it.
-    const from = [...new Set([...found.commits, ...(parents.length === 1 ? [parents[0]] : [])])];
-    bases = from.map((commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit, "HEAD"]) }));
+    // Every landing base judges every cite. HEAD^ judges only the cites no landing base has (written inside the push:
+    // new against the landing base, so not judged there); a cite a landing base judges would get a second, stale answer.
+    bases = found.commits.map((commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit, "HEAD"]) }));
+    if (parents.length === 1 && !found.commits.includes(parents[0])) {
+      const landingKeys = bases.map(({ tree }) => { const resolve = resolver(tree.paths); const memo = new Map(); return (doc) => {
+        if (!memo.has(doc)) { tree.load([doc]); memo.set(doc, new Set(parseCites(doc, tree.has(doc) ? tree.read(doc) || "" : "", resolve).flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`)))); }
+        return memo.get(doc);
+      }; });
+      bases.push({ tree: openTree(root, parents[0]), changed: changedPaths(root, [parents[0], "HEAD"]),
+        only: (cite, item) => landingKeys.every((keysAt) => !keysAt(cite.doc).has(`${cite.file}:${item.a}-${item.b}`)) });
+    }
     base = bases.length ? bases[0].tree : null;
   } else {
     head = openTree(root, rev);
@@ -363,7 +375,7 @@ function run(root, mode, rev) {
   const problems = mode === "--commit" ? [] : eofFindings(head, cites, base);
   const drift = { failures: [], notes: [] };
   for (const at of bases || (base ? [{ tree: base, changed }] : [])) {
-    const found = driftFindings(at.tree, head, at.changed, cites);
+    const found = driftFindings(at.tree, head, at.changed, cites, at.only || null);
     drift.failures.push(...found.failures);
     drift.notes.push(...found.notes);
   }

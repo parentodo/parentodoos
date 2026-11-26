@@ -352,3 +352,36 @@ test("DOC_LINE_DRIFT in --all still compares with HEAD^: a cite written earlier 
   assert.equal(push.status, 1, push.stdout + push.stderr);
   assert.match(push.stdout, /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:7 to line 8 of src\/a\.js/);
 });
+
+// Review r5: HEAD^ judged cites the landing base already judges, so a cite moved twice in one push got two Fix lines
+// (one wrong), and a revert at the tip got a false red.
+function landedCite(t) {
+  const r = repo(t);
+  r.put("src/a.js", code(10));
+  r.put("docs/a.md", "see src/a.js:7\n");
+  r.commit("base");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("src/a.js", insertAt(code(10), 1, ["// one"]));
+  r.commit("moves the cited line (no pre-commit hook ran)");
+  return r;
+}
+
+test("DOC_LINE_DRIFT in --all: a cite the push moves twice gets one Fix, the right one", (t) => {
+  const r = landedCite(t);
+  r.put("src/a.js", insertAt(code(10), 1, ["// one", "// two"]));
+  r.commit("the tip moves it again");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  const lines = push.stdout.split("\n").filter((line) => line.startsWith("DOC_LINE_DRIFT:"));
+  assert.equal(lines.length, 1, push.stdout);
+  assert.match(lines[0], /change "src\/a\.js:7" to "src\/a\.js:9"/);
+});
+
+test("DOC_LINE_DRIFT in --all: a tip that reverts the move passes", (t) => {
+  const r = landedCite(t);
+  r.put("src/a.js", code(10));
+  r.commit("the tip reverts it");
+  const push = r.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+});
