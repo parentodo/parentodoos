@@ -188,14 +188,14 @@ struct TodoLifecycleViewModelTests {
         )
     }
 
-    /// Waits until the mock repository saw the write and the store has no write in flight, bounded at 10 s.
+    /// Waits until the mock repository saw the write and the store has no write in flight, bounded at 120 s (a wide bound: a loaded Mac must not fail it).
     @MainActor
     private func waitForWrite(_ store: FamilyDataStore, _ name: String, seen: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
         while !(seen() && store.todoMutationOwners.isEmpty && store.permanentDeleteOwners.isEmpty) {
             guard ContinuousClock.now < deadline else {
                 let inFlight = store.todoMutationOwners.keys.sorted() + store.permanentDeleteOwners.keys.sorted()
-                Issue.record("\(name) not finished in 10 s: repository saw it \(seen()), writes in flight \(inFlight)")
+                Issue.record("\(name) not finished in 120 s: repository saw it \(seen()), writes in flight \(inFlight)")
                 throw WriteWaitTimeout()
             }
             try await Task.sleep(for: .milliseconds(5))

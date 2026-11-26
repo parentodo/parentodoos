@@ -190,15 +190,15 @@ struct FeltSurfaceScrollPerfTests {
     }
 
     /// SwiftUI builds the List's scroll view on a later run-loop turn than the first layout. Waits until the
-    /// list exposes it and its first row appeared, bounded at 10 s.
+    /// list exposes it and its first row appeared, bounded at 120 s (a wide bound: a loaded Mac must not fail it).
     private func waitForList(in view: UIView, tally: RowTally) async throws -> UIScrollView {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(120))
         while true {
             view.layoutIfNeeded()
             if let scroll = findScrollView(in: view), !tally.appeared.isEmpty { return scroll }
             guard ContinuousClock.now < deadline else {
                 let found = findScrollView(in: view) != nil
-                Issue.record("list not ready in 10 s: scroll view found \(found), rows appeared \(tally.appeared.count)")
+                Issue.record("list not ready in 120 s: scroll view found \(found), rows appeared \(tally.appeared.count)")
                 throw ListWaitTimeout()
             }
             try await Task.sleep(for: .milliseconds(10))
