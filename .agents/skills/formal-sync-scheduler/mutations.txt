@@ -150,3 +150,10 @@ why: a drain stop arms no retry
 file: SyncScheduler.tla
 from: /\ retry' = [retry EXCEPT ![d] = TRUE]
 to: /\ retry' = retry
+
+invariant: QueueDrains
+cfg: Deactivate-live.cfg
+why: LC5e undone: a terminal result whose rejection write the Rules deny does not end the op on the device, so the drain re-sends it forever (review sync-d-d7)
+file: SyncScheduler.tla
+from: endHere == Fixed("LC5e") /\ denied /\ ~keep
+to: endHere == FALSE

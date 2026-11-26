@@ -24,12 +24,13 @@
 \*   offline (no request left the device): "network"
 EXTENDS SyncScheduler
 
-\* The wire reply below is the code today's (FIX = {"Q09", "LC5"}). A fix step that adds a switch to FIX in the
+\* The wire reply below is the code today's (FIX = {"Q09", "LC5", "LC5e"}; LC5e changes no reply, only what the device does
+\* when the Rules deny its rejection write, which no landed scenario reaches: MaxDeactivate = 0). A fix step that adds a switch to FIX in the
 \* landed cfgs (QA, LC2, QC change replies) extends ShiftWire and StatusWire in the same commit. LC5 maps an inactive
 \* parent's not_active_parent to permission-denied (index-todos.js commitChainShift mapping). Q09 changes
 \* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:81);
 \* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
-ASSUME FIX \subseteq {"Q09", "LC5"}
+ASSUME FIX \subseteq {"Q09", "LC5", "LC5e"}
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,

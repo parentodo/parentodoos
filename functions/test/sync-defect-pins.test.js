@@ -91,8 +91,9 @@ function callableThrowing(reason) {
 
 for (const reason of ["not_active_parent", "not_family_member", "actor_member_mismatch"]) {
   test(`D7 ${reason} reaches the device as permission-denied`, async () => {
-    // D7 fixed (SY-11, lead call LC-S5). commitChainShift's membership refusals map to permission-denied, which the
-    // device classes as .permissionDenied, a terminal op code, so the drain rejects the op instead of retrying it
+    // D7 (SY-11, lead call LC-S5), the server half. commitChainShift's membership refusals map to permission-denied,
+    // which the device classes as .permissionDenied, a terminal op code. The Rules then deny the inactive parent the
+    // rejection write, so the device ends the op itself (LC5e, SyncDefectD7DrainTests) instead of retrying it
     // forever. Before the fix the reason was unmapped and left the callable as a retryable internal error.
     const request = {
       auth: { uid: UID },

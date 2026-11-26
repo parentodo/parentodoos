@@ -31,7 +31,7 @@ struct SyncDefectPinTests {
         #expect(status(store, "t2") == .pending, "the queued Complete flipped back to pending on screen")
     }
 
-    @Test("D7 Swift half: a membership refusal is permission-denied, and the drain rejects the op")
+    @Test("D7 Swift half: a membership refusal classifies as permission-denied, a terminal code")
     func d7MembershipRefusalIsRejected() {
         // Swift half of D7 (SY-11, lead call LC-S5), fixed on the server: commitChainShift now answers
         // not_active_parent, not_family_member and actor_member_mismatch as permission-denied (the Node half,

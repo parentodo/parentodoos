@@ -31,7 +31,12 @@
 # permission-denied (functions/src/index-todos.js), the model's LC5. The landed and codetoday cfgs now set FIX = {"Q09", "LC5"},
 # and SyncGraph's ShiftWire gives an inactive parent's send "403 permission-denied not_active_parent". No scenario has a
 # Deactivate step, so the graph tables are unchanged; only graph.json's FIX header moved.
-sync 4e85b2558291cb05ae758502b93088de52e5f4bb
+# 2026-11-25 (review sync-d-d7, LC5e): the drain ends an op on the device when its rejection write is denied by the Rules
+# (TodoMutationQueueRepository persistDrainFailure, TodoMutationOperationFailure endOperationLocally, LocallyEndedOperationLog),
+# the direct path ends a permission-denied op too (TodoRepositoryLifecycle), and Home shows the ended op's alert once
+# (FamilyDataStore+TerminalOperationCopy). The model's DrainFail now applies the Rules' membership rule, LC5e is landed,
+# and Deactivate-decided and Deactivate-live check the path.
+sync 51f9b7116a4abe8a26b3bad3348a9cf6058936a8
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

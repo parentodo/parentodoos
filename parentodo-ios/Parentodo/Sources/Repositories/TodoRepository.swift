@@ -25,6 +25,7 @@ final class TodoRepository: TodoRepositoryProtocol {
     var operationDrainFamilies: Set<String> = []
     /// S-6: a queued Guide add sent after all its items ended leaves a notice here.
     var guideEndedNotices = GuideEndedNoticeLog.shared
+    var locallyEndedOperations = LocallyEndedOperationLog.shared
     var operationDrainRetryAttempts: [String: Int] = [:]
     var operationDrainRetries: [String: Task<Void, Never>] = [:]
     var operationDrainRetryWait: @MainActor @Sendable (Duration) async throws -> Void = { delay in

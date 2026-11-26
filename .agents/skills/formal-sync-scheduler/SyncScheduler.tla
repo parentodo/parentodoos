@@ -54,8 +54,11 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
 \*   QH  SY-09        one report per op: store and listener share the seen ledger, which persists
 \*   Q09 SY-10        a late shift refused by the past floor says "not moved, schedule in the past"
 \*   LC5 SY-11        an inactive parent's refusal is permission-denied (terminal)
+\*   LC5e SY-11       a permission-denied result ends the op on the device (review sync-d-d7): the Rules deny an
+\*                    inactive parent's write of the rejection to its op doc, so the device records the op ended
+\*                    in a local ledger (cacheOps "ended"), alerts once and the drain moves on
 \*   LC6 LC-S6        mergedTodos shows this device's queued status ops over the snapshot
-FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC6"}
+FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC5e", "LC6"}
 ASSUME FIX \subseteq FixNames
 Fixed(x) == x \in FIX
 
@@ -157,6 +160,9 @@ SuffixOf(rows, t) == {c \in PendingOf(rows) : c = t \/ Before(rows, t, c)}
 Range(s) == {s[k] : k \in DOMAIN s}
 CacheOp(d, i) == IF i \in Range(pend[d]) THEN "queued" ELSE cacheOps[d][i]
 Terminal == {"acknowledged", "rejected"}
+\* An op is settled when its doc is terminal, or when its device ended it (LC5e: no one may write the doc).
+EndedOn(i) == ops[i].kind # None /\ cacheOps[ops[i].dev][i] = "ended"
+Settled(i) == srvOps[i].st \in Terminal \/ EndedOn(i)
 
 \* What iOS shows for a client outcome. Every other FAILED_PRECONDITION is .stale
 \* (TodoLifecycleAPIErrorMapping.swift:61-68). Q09 (SR-083): the server's window_end_before_today
@@ -553,22 +559,39 @@ Ack(d, p) ==
 \* FailTxn: the drain only. network and server stay queued (attempt + 1), the rest are rejected.
 \* Code today the transaction is a no-op on a missing or terminal doc (LC2: missing is retryable);
 \* offline it throws and the drain stops.
+\* The Rules let only an active parent update its op doc (firestore.rules isActiveOperationActor), so an inactive
+\* actor's failure write is denied: persistDrainFailure catches it and the drain stops, and the retry re-sends the
+\* op forever (review sync-d-d7). LC5e: a permission-denied result whose write is denied ends the op on the device.
 DrainFail(d) ==
   /\ Has(drain[d].slot) /\ drain[d].slot.ph = "replied" /\ drain[d].slot.out # "ok"
   /\ LET s == drain[d].slot
          i == s.op
          keep == Retryable(s.out)
          missing == Fixed("LC2") /\ srvOps[i].st = "absent"
-     IN IF ~online[d] \/ missing
-        THEN /\ DrainStop(d) /\ UNCHANGED <<srvOps, belief>>
+         \* Only a write is denied: on a terminal doc the transaction writes nothing.
+         denied == Uid[d] \notin active /\ srvOps[i].st = "queued"
+         \* LC5e: a terminal result (permission-denied, or a stored refusal the receipt replays) whose rejection
+         \* write is denied ends here: ledger, rollback of the kept lineage, and one alert with that result's text.
+         endHere == Fixed("LC5e") /\ denied /\ ~keep
+         storeTells == Waiting(d) /\ direct[d].op = i
+     IN IF ~online[d] \/ missing \/ (denied /\ ~endHere)
+        THEN /\ DrainStop(d) /\ UNCHANGED <<srvOps, belief, cacheOps, told, view, lin, own>>
+        ELSE IF endHere
+        THEN /\ DrainNext(d, i, s) /\ belief' = [belief EXCEPT ![i] = "rejected"]
+             /\ cacheOps' = [cacheOps EXCEPT ![d][i] = "ended"]
+             /\ told' = IF storeTells THEN told ELSE [told EXCEPT ![i] = Append(@, OutMsg(s.out))]
+             \* A store waiting on this op (QD) rolls back and reports itself (StoreResult).
+             /\ IF storeTells THEN UNCHANGED <<view, lin, own>> ELSE SetSt(d, FailAll(St(d), ops[i].ids, i))
+             /\ UNCHANGED srvOps
         ELSE /\ srvOps' = IF srvOps[i].st = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> IF keep THEN "queued" ELSE "rejected",
                                                       code |-> OutCode(s.out)]]
                           ELSE srvOps
              /\ IF keep THEN /\ DrainStop(d) /\ UNCHANGED belief
                 ELSE /\ DrainNext(d, i, s) /\ belief' = [belief EXCEPT ![i] = "rejected"]
-  /\ UNCHANGED <<srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
-                 cacheOps, base, reported, sched, used, applied, appliedIds, told, sent, cause, ideal>>
+             /\ UNCHANGED <<cacheOps, told, view, lin, own>>
+  /\ UNCHANGED <<srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, pend,
+                 base, reported, sched, used, applied, appliedIds, sent, cause, ideal>>
 
 \* The direct path has no FailTxn: an error goes straight back to the store (Send sets ph = store).
 
@@ -600,8 +623,11 @@ StoreResult(d) ==
              /\ reported' = IF Fixed("QH") /\ ~Retryable(s.out) THEN [reported EXCEPT ![d] = @ \cup {i}]
                             ELSE reported
   /\ direct' = [direct EXCEPT ![d] = NoSlot]
+  \* LC5e: the store's permission-denied result ends the op on the device too (its alert is the one report).
+  /\ cacheOps' = IF Fixed("LC5e") /\ direct[d].out = "permission" /\ Uid[d] \notin active
+                 THEN [cacheOps EXCEPT ![d][direct[d].op] = "ended"] ELSE cacheOps
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
-                 cacheOps, base, drain, sched, retry, used, applied, appliedIds, sent, cause,
+                 base, drain, sched, retry, used, applied, appliedIds, sent, cause,
                  belief, ideal>>
 
 \* ---------------------------------------------------------------------------
@@ -630,7 +656,7 @@ CodeMsg(c) == OutMsg(IF c = "server" THEN "internal" ELSE c)
 \* unless this is the session's first snapshot (QH: the first snapshot alerts what the ledger has not
 \* seen). QF: a rejected op of this device rolls back the lineage it kept. Then refreshTodos.
 DeliverOps(d) ==
-  /\ online[d] /\ (base[d] \/ \E i \in OpIds : cacheOps[d][i] # srvOps[i].st)
+  /\ online[d] /\ (base[d] \/ \E i \in OpIds : cacheOps[d][i] \notin {srvOps[i].st, "ended"})
   /\ LET newRej == {i \in OpIds : srvOps[i].st = "rejected" /\ i \notin reported[d]}
          mine == {i \in newRej : ops[i].dev = d}
          alert == IF base[d] /\ ~Fixed("QH") THEN {} ELSE mine
@@ -641,7 +667,8 @@ DeliverOps(d) ==
      IN /\ reported' = [reported EXCEPT ![d] = @ \cup newRej]
         /\ told' = [i \in OpIds |-> IF i \in alert THEN Append(told[i], CodeMsg(srvOps[i].code)) ELSE told[i]]
         /\ SetSt(d, Refresh(S1, Projected(d, auth[d], SrvOpStates)))
-  /\ cacheOps' = [cacheOps EXCEPT ![d] = SrvOpStates]
+  \* An op the device ended (LC5e) stays ended: the local ledger outlives every snapshot.
+  /\ cacheOps' = [cacheOps EXCEPT ![d] = [i \in OpIds |-> IF @[i] = "ended" THEN "ended" ELSE srvOps[i].st]]
   /\ base' = [base EXCEPT ![d] = FALSE]
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
                  direct, drain, sched, retry, used, applied, appliedIds, sent, cause, belief, ideal>>
@@ -752,8 +779,8 @@ Quiet ==
   /\ \A d \in Devices :
        /\ online[d] /\ ~HasStep(d) /\ pend[d] = << >> /\ ~Has(direct[d])
        /\ ~drain[d].run /\ ~sched[d] /\ ~retry[d]
-       /\ auth[d] = SrvRows /\ cacheOps[d] = SrvOpStates /\ ~base[d]
-  /\ \A i \in Created : srvOps[i].st \in Terminal
+       /\ auth[d] = SrvRows /\ (\A i \in OpIds : cacheOps[d][i] \in {srvOps[i].st, "ended"}) /\ ~base[d]
+  /\ \A i \in Created : Settled(i)
   /\ \A t \in Todos : srv[t].status = "pending" => srv[t].missed = 0
 
 \* A failure report: any report but "ok". Alerts: the failure reports that are not QueuedForRetry.
@@ -786,7 +813,7 @@ AppliedScopeEqualsRequested ==
 ClientBeliefMatchesOpState ==
   Quiet => \A i \in Created :
              /\ belief[i] = "confirmed" => srvOps[i].st = "acknowledged"
-             /\ belief[i] = "rejected" => srvOps[i].st = "rejected"
+             /\ belief[i] = "rejected" => (srvOps[i].st = "rejected" \/ EndedOn(i))
 \* I8 FifoPerDevice (SY-01): an op about to be sent has no older op of the same device that is still
 \* queued and undecided there: never sent, or sent with no final outcome counted (head of line).
 FifoPerDevice ==
@@ -808,7 +835,7 @@ RevertTakesMissedShift ==
 RejectionShownOnce ==
   \A i \in Created :
      /\ Cardinality(Alerts(i)) <= 1
-     /\ (Quiet /\ srvOps[i].st = "rejected") => Alerts(i) # {}
+     /\ (Quiet /\ (srvOps[i].st = "rejected" \/ EndedOn(i))) => Alerts(i) # {}
 \* N4 QueuedIntentVisible (status ops; LC-S6): while a status op of d is not terminal and d has
 \* reported no failure for it, d's view shows its target status (the newest such op per Todo).
 QueuedIntentVisible ==
@@ -824,7 +851,7 @@ NoDoubleSendInFlight ==
   \A d \in Devices : ~(InFlight(direct[d]) /\ InFlight(drain[d].slot) /\ direct[d].op = drain[d].slot.op)
 
 \* N1 QueueDrains (liveness, under LiveSpec): every op a user created reaches acknowledged or rejected.
-QueueDrains == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal))
+QueueDrains == \A i \in OpIds : [](ops[i].kind # None => <>Settled(i))
 
 \* Probes: each must be violated, or the invariants above could hold vacuously.
 \* ProbeQuietAfterAll: some run ends quiet with every script step taken and an op applied.

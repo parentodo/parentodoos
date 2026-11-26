@@ -151,7 +151,8 @@ extension TodoRepository {
             let actorUID = operationActorUIDProvider()?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             for operation in operations where operation.state == .queued
-                && operation.actorUID == actorUID && !confirmedOperationIDs.contains(operation.id) {
+                && operation.actorUID == actorUID && !confirmedOperationIDs.contains(operation.id)
+                && !locallyEndedOperations.contains(familyId: familyId, operationId: operation.id) {
                 guard await drainQueuedOperation(operation, familyId: familyId) else {
                     operationDrainFamilies.insert(pendingOperationDrainKey(familyId: familyId))
                     return
@@ -216,8 +217,15 @@ extension TodoRepository {
             )
             if case .remainQueued = mapping { return false }
             return true
-        } catch {
-            CrashLogger.log("[TodoRepo] operation drain deferred: \(error)")
+        } catch let writeError {
+            // LC5e (review sync-d-d7): a terminal result whose rejection write the Rules deny (an inactive parent)
+            // ends here, on the device; otherwise the drain would re-send the op forever.
+            let code = Self.operationErrorCode(for: error)
+            if !code.isRetryable, code != .unauthenticated, Self.isPermissionDenied(writeError) {
+                endOperationLocally(operation, familyId: familyId, code: code, alerted: false)
+                return true
+            }
+            CrashLogger.log("[TodoRepo] operation drain deferred: \(writeError)")
             return false
         }
     }

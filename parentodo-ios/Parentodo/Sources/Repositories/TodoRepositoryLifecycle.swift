@@ -87,6 +87,10 @@ extension TodoRepository {
         do {
             return try await replay(operation)
         } catch {
+            // LC5e: a permission-denied reply ends the op on this device; the caller shows its alert.
+            if case TodoLifecycleAPIError.permissionDenied = error {
+                endOperationLocally(operation, familyId: operation.familyId, code: .permissionDenied, alerted: true)
+            }
             guard let code = Self.retryCode(for: error) else { throw error }
             CrashLogger.log("[TodoRepo] operation queued for retry: \(operation.id) \(code.rawValue) \(error)")
             throw TodoMutationQueuedForRetry()

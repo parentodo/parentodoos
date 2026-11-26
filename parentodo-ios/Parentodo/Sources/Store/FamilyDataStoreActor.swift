@@ -220,44 +220,11 @@ extension FamilyDataStore {
     nonisolated static func terminalOperationKey(
         for operation: TodoMutationOperation
     ) -> (key: String, defaultValue: String) {
-        switch operation.type {
-        case .customTodoCreate:
-            return ("store.custom_todo.error.save_failed", "The Todo could not be saved.")
-        case .guideCreate:
-            return GuideFailureCopy.create.entry(for: operation.lastErrorCode)
-        case .guideUnsubscribe:
-            return GuideFailureCopy.remove.entry(for: operation.lastErrorCode)
-        case .guideUpgrade:
-            return GuideFailureCopy.upgrade.entry(for: operation.lastErrorCode)
-        case .statusTransition, .scheduleShift, .softDeleteTodo, .archiveTodo, .restoreTodo,
-             .undoDeleteTodo, .permanentlyDeleteTodo:
-            return switch operation.lastErrorCode {
-            case .stale:
-                ("store.todo.error.stale", "The Todo was not saved because the family data changed.")
-            case .invalidRequest, .schema, .scheduleInPast:
-                ("store.todo.error.invalid_request", "The Todo could not be saved.")
-            case .permissionDenied:
-                ("store.todo.error.permission_denied", "The Todo was not saved because permission was denied.")
-            case .notFound:
-                ("store.todo.error.not_found", "The Todo could not be saved because it is no longer available.")
-            case .unauthenticated:
-                ("store.todo.error.unauthenticated", "The Todo was not saved because you are signed out.")
-            case .network, .server, .none:
-                ("store.todo.error.invalid_request", "The Todo could not be saved.")
-            }
-        }
+        terminalOperationKey(kind: operation.type, code: operation.lastErrorCode)
     }
 
     nonisolated static func terminalOperationMessage(for operation: TodoMutationOperation) -> String {
-        // SR-083 (Q-09): the same words as the live refusal, so a late-drained shift reads as past, not stale.
-        // A create was never moved, so it says it was not added (N-4).
-        if operation.lastErrorCode == .scheduleInPast {
-            return operation.type == .customTodoCreate
-                ? ErrorText.customTodoCreateScheduleInPast
-                : ErrorText.lifecycleScheduleInPast
-        }
-        let entry = terminalOperationKey(for: operation)
-        return AppStrings.family(entry.key, defaultValue: entry.defaultValue)
+        terminalOperationMessage(kind: operation.type, code: operation.lastErrorCode)
     }
 
     private func guideOperationProjections(
