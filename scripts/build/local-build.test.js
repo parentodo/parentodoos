@@ -1520,6 +1520,78 @@ test("a pass whose log stops growing is stopped by the stall check long before i
   assert.equal(leftovers(fixture), "", "the stalled xcodebuild outlived its pass");
 });
 
+function hungUnitPass(t, { exitOnTerm = false } = {}) {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    exitOnTerm ? "trap 'exit 0' TERM" : "",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) echo "Executed 5 tests"; while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  return fixture;
+}
+
+// Review r1 of test-pass-stall: bash read 08 as octal and the watchdog died, so neither STALL nor TIMEOUT ended the pass.
+test("a stall setting with a leading zero is read as base-10 seconds: 08 stalls after 8 s, 0900 means 900 s", async (t) => {
+  const fixture = hungUnitPass(t);
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "08", PARENTODO_TEST_STALL_POLL_SECONDS: "01" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 8s/);
+  assert.equal(leftovers(fixture), "", "the stalled xcodebuild outlived its pass");
+  const plain = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "unit"], environment: { PARENTODO_TEST_STALL_SECONDS: "0900" } });
+  assert.equal(plain.status, 0, plain.stdout + plain.stderr);
+  assert.match(plain.stdout, /unit stall check: the pass fails after 900s with no new output/);
+});
+
+test("a stall setting that is not whole seconds of 1 or more fails the pass before any test runs", async (t) => {
+  for (const [name, value] of [["PARENTODO_TEST_STALL_SECONDS", "abc"], ["PARENTODO_TEST_STALL_SECONDS", "00"], ["PARENTODO_TEST_STALL_SECONDS", "-5"], ["PARENTODO_TEST_STALL_POLL_SECONDS", "1.5"]]) {
+    const fixture = makeFixture(t);
+    const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { [name]: value } });
+    assert.notEqual(result.status, 0, `${name}=${value}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout + result.stderr, new RegExp(`ERROR: ${name}=${value.replace(".", "\\.")} is not a whole number of seconds of 1 or more`));
+    assert.doesNotMatch(result.stdout, /unit tests passed/);
+  }
+});
+
+test("a stall watchdog that breaks stops the pass red instead of leaving it to hang", async (t) => {
+  const fixture = hungUnitPass(t);
+  const broken = path.join(fixture.root, "date-broken");
+  // date +%s answers junk once the unit pass hangs, so the stall loop's arithmetic fails.
+  writeExecutable(path.join(fixture.binDir, "date"), [
+    "#!/bin/bash",
+    `if [ "$1" = +%s ] && [ -f ${JSON.stringify(broken)} ]; then echo "not-a-number"; exit 0; fi`,
+    'exec /bin/date "$@"',
+    "",
+  ].join("\n"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8")
+    .replace('echo "Executed 5 tests";', `echo "Executed 5 tests"; : > ${JSON.stringify(broken)};`));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /ERROR: the unit stall watchdog failed \(exit \d+\); the pass is stopped so it cannot hang!/);
+  assert.doesNotMatch(result.stdout, /unit tests passed/);
+  assert.equal(leftovers(fixture), "", "the xcodebuild of the broken watchdog outlived its pass");
+});
+
+test("a pass a watchdog stopped fails even when xcodebuild exits 0 on the TERM", async (t) => {
+  const fixture = hungUnitPass(t, { exitOnTerm: true });
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 3s/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.doesNotMatch(result.stdout, /unit tests passed/);
+});
+
 test("a pass that keeps writing output runs past the stall time and passes", async (t) => {
   const fixture = makeFixture(t);
   writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
