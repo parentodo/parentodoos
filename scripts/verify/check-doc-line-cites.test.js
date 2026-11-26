@@ -150,22 +150,34 @@ test("DOC_LINE_DRIFT: --all checks the pushed commit against its parent and skip
   assert.doesNotMatch(merged.stdout, /DOC_LINE_DRIFT:/, "a merge is not checked for drift");
 });
 
-test("the baseline lets a listed doc keep its counted cites past EOF, and only that many", (t) => {
+// Lead decision 2026-11-25: a snapshot doc declares its revision once; its cites are judged at that revision.
+test("a doc pinned with cites-at is judged at its revision: past EOF there fails, past EOF only today passes", (t) => {
   const r = repo(t);
+  r.put("src/a.js", code(10));
+  r.put("docs/a.md", "x\n");
+  const rev = r.commit("base");
+  r.put("src/a.js", code(20));
+  r.put("docs/snap.md", `# snapshot\n<!-- cites-at: ${rev.slice(0, 8)} -->\nsee src/a.js:15\n`);
+  const refused = r.staged();
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stdout + refused.stderr, new RegExp(`DOC_LINE_EOF: docs/snap\\.md cites src/a\\.js:15, but src/a\\.js has 10 lines at ${rev.slice(0, 8)} \\(the doc's cites-at\\), at docs/snap\\.md:3\\.`));
   r.put("src/a.js", code(5));
-  r.put("docs/old.md", "src/a.js:8 and src/a.js:9\n");
-  r.put("scripts/verify/doc-line-cites-baseline.json", JSON.stringify({ docs: { "docs/old.md": { count: 2, reason: "dated snapshot" } } }));
-  r.commit("base");
-  assert.equal(r.all().status, 0, r.all().stdout);
-  r.put("docs/old.md", "src/a.js:8 and src/a.js:9 and src/a.js:10\n");
-  const grown = r.staged();
-  assert.equal(grown.status, 1);
-  assert.match(grown.stdout + grown.stderr, /docs\/old\.md has 3 cites past the end of their file, but scripts\/verify\/doc-line-cites-baseline\.json allows 2/);
-  r.put("docs/old.md", "src/a.js:8 and src/a.js:5\n");
-  const shrunk = r.staged();
-  assert.equal(shrunk.status, 1);
-  assert.match(shrunk.stdout + shrunk.stderr, /has 1 cites past the end of their file but .* says 2.*--update/);
-  const updated = spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--update"], { cwd: r.dir, encoding: "utf8", env });
-  assert.equal(updated.status, 0, updated.stderr);
-  assert.equal(r.staged().status, 0);
+  r.put("docs/snap.md", `# snapshot\n<!-- cites-at: ${rev.slice(0, 8)} -->\nsee src/a.js:9\n`);
+  const passed = r.staged();
+  assert.equal(passed.status, 0, passed.stdout + passed.stderr);
+});
+
+test("a pinned doc is not checked for drift, and a pin that is not a commit fails", (t) => {
+  const r = repo(t);
+  r.put("src/a.js", code(10));
+  const rev = r.commit("base");
+  r.put("docs/snap.md", `<!-- cites-at: ${rev} -->\nsee src/a.js:7\n`);
+  r.commit("snapshot");
+  r.put("src/a.js", insertAt(code(10), 1, ["// one"]));
+  const moved = r.staged();
+  assert.equal(moved.status, 0, moved.stdout + moved.stderr);
+  r.put("docs/snap.md", "<!-- cites-at: 0123abcd -->\nsee src/a.js:7\n");
+  const bad = r.staged();
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout + bad.stderr, /DOC_LINE_EOF: docs\/snap\.md pins its cites to 0123abcd, which is not a commit in this clone, at docs\/snap\.md:1\. Fix: /);
 });
