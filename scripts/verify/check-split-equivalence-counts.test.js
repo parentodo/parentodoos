@@ -169,3 +169,31 @@ test("two entries for the two copies one file loses are accepted; a third copy l
   assert.deepEqual(lost.missing.map((m) => m.name), ["js: x"]);
   assert.match(lost.renameErrors.join("\n"), /but that file loses only 1 of its 2 cop\(ies\)/);
 });
+
+// Review r2 of split-eq-v2: a rename entry that landed earlier excused a later drop of another same-named copy.
+test("an old rename entry does not excuse a later drop of another copy in its file", (t) => {
+  const r = gitRepo(t);
+  r.put(A, 'test("x", () => {});\ntest("x", () => {});\n');
+  r.commit("two tests named x in one file");
+  r.put(A, 'test("y", () => {});\ntest("x", () => {});\n');
+  r.put(RENAMES, JSON.stringify([{ file: A, from: "js: x", to: "js: y", reason: "renamed one copy", commit: "abc1234" }]));
+  const renamed = r.commit("rename one copy with an entry");
+  r.put(A, 'test("y", () => {});\n');
+  r.put("scripts/c.test.js", 'test("y", () => {});\n');
+  r.commit("drop the other x, add an unrelated y");
+  const result = r.run(renamed, "HEAD");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /test 'js: x'/);
+  assert.match(result.stdout, /gains 'js: y' 0 time\(s\) in this range/);
+});
+
+test("two removed entries for two same-named copies one file loses are accepted when they differ", () => {
+  const base = { [A]: 'test("x", () => {});\ntest("x", () => {});' };
+  const head = { [A]: "" };
+  const one = { file: A, from: "js: x", removed: true, reason: "feature gone (first copy)", commit: "abc1234" };
+  const ok = compare(base, head, [one, { ...one, reason: "feature gone (second copy)" }], { commitInRange: () => true });
+  assert.deepEqual(ok.missing, []);
+  assert.deepEqual(ok.renameErrors, []);
+  const twice = compare(base, head, [one, one], { commitInRange: () => true });
+  assert.match(twice.renameErrors.join("\n"), /the same entry is in the list more than once/);
+});

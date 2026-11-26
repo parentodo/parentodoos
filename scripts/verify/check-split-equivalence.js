@@ -20,6 +20,8 @@
 //   self receipt never covers a range that uses one (--self, from scripts/review/lib/self-eligible.sh).
 // An entry is active when base has "from" in its "file". Each active entry excuses one copy, in its own file only: a
 // (file, from) may have at most as many active entries as that file loses copies, and an identical entry twice fails.
+// A rename entry also needs its own file to gain "to" in this range once per active rename into it there, so an
+// entry that landed earlier cannot excuse a later drop of another copy.
 // The head must have each base name at least (base count - active entries out of it) times. Names are exact (no wildcard). An entry whose
 // "from" is still in the head in that file is stale and fails, and an entry with a problem excuses nothing.
 
@@ -343,12 +345,12 @@ function renameProblems(entries, headNames, baseNames = new Map(), opts = {}) {
   const active = (entry) => countOf(baseNames, entry.from, entry.file) > 0;
   const into = new Map();
   for (const entry of entries) if (!entry.removed && active(entry)) into.set(entry.to, (into.get(entry.to) || 0) + 1);
-  // Each entry excuses one copy in its own file, so a (file, from) may have at most as many active entries as that file
-  // loses copies of "from" (base count there - head count there); else the extra entries would excuse a copy lost from
-  // another file.
+  // Per-file limits (see the header): entries per (file, from) and renames into (file, to).
   const perFile = new Map();
   for (const entry of entries) if (active(entry)) perFile.set(`${entry.file}\n${entry.from}`, (perFile.get(`${entry.file}\n${entry.from}`) || 0) + 1);
-  const identity = (entry) => JSON.stringify([entry.file, entry.from, entry.removed ? null : entry.to]);
+  const identity = (entry) => JSON.stringify([entry.file, entry.from, entry.removed ? null : entry.to, entry.reason, entry.commit]);
+  const intoFile = new Map();
+  for (const entry of entries) if (!entry.removed && active(entry)) intoFile.set(`${entry.file}\n${entry.to}`, (intoFile.get(`${entry.file}\n${entry.to}`) || 0) + 1);
   const seen = new Map();
   for (const entry of entries) seen.set(identity(entry), (seen.get(identity(entry)) || 0) + 1);
   for (const entry of entries) {
@@ -375,6 +377,13 @@ function renameProblems(entries, headNames, baseNames = new Map(), opts = {}) {
         if (have < need) {
           add(`"to" '${entry.to}' is in head ${have} time(s), but base has it ${had} time(s) and ${into.get(entry.to)} entr(ies) rename into it, so head needs ${need}; the rename would hide a lost test`,
             "rename the test to a name no other test has, or restore the dropped test");
+        } else {
+          const gained = countOf(headNames, entry.to, entry.file) - countOf(baseNames, entry.to, entry.file);
+          const renamesHere = intoFile.get(`${entry.file}\n${entry.to}`);
+          if (gained < renamesHere) {
+            add(`${entry.file} gains '${entry.to}' ${Math.max(0, gained)} time(s) in this range, but ${renamesHere} active rename entr(ies) rename into it there; an entry from an earlier range cannot excuse a new loss`,
+              "restore the dropped test; an old rename entry does not cover a later drop");
+          }
         }
       }
     } else if (inBase) {
