@@ -132,14 +132,21 @@ final class LoginViewModel {
         let existing: AuthResult?
         do {
             existing = try await authRepository.validateCurrentSession()
-        } catch {
-            CrashLogger.record(DiagnosticEvent(error: error, context: [
+        } catch is SessionEnded {
+            CrashLogger.record(DiagnosticEvent(error: SessionEnded(), context: [
                 "flow": "checkExistingSession",
                 "action": "validateCurrentSession"
             ]))
             try? await session.signOut(reason: .sessionInvalid)
             authResult = nil
             return nil
+        } catch {
+            // Offline or transient (r1 B1): signing out here would erase the device and its unsynced writes.
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
+                "flow": "checkExistingSession",
+                "action": "validateCurrentSessionDeferred"
+            ]))
+            existing = authRepository.currentAuthResult()
         }
 
         guard let existing else {

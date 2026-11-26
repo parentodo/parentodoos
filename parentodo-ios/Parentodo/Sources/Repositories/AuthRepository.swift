@@ -58,6 +58,11 @@ protocol AuthRepositoryProtocol: AccountReauthenticating {
 
 // MARK: - Implementation
 
+/// The launch check's definitive answer that the persisted session is over: the account is gone or
+/// disabled, or its refresh token was revoked (review r1 B1). Any other failure, a network error included,
+/// is not an answer, and the launch keeps the session and the offline queue.
+struct SessionEnded: Error {}
+
 @MainActor
 final class AuthRepository: AuthRepositoryProtocol {
 
@@ -71,8 +76,23 @@ final class AuthRepository: AuthRepositoryProtocol {
 
     func validateCurrentSession() async throws -> AuthResult? {
         guard let user = Auth.auth().currentUser else { return nil }
-        _ = try await user.getIDTokenResult(forcingRefresh: true)
+        do {
+            _ = try await user.getIDTokenResult(forcingRefresh: true)
+        } catch where Self.endsSession(error) {
+            throw SessionEnded()
+        }
         return mapUser(user, providerID: user.providerData.first?.providerID ?? "unknown")
+    }
+
+    nonisolated static func endsSession(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        guard nsError.domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: nsError.code) else { return false }
+        switch code {
+        case .userNotFound, .userDisabled, .invalidUserToken, .userTokenExpired:
+            return true
+        default:
+            return false
+        }
     }
 
     func signInWithGoogle(presenting window: Any) async throws -> AuthResult {

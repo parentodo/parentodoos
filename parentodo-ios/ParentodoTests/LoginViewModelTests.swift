@@ -125,7 +125,8 @@ struct LoginViewModelTests {
     @MainActor func invalidPersistedSessionSignsOut() async {
         let (vm, auth, _) = Self.makeSUT()
         auth.stubbedCurrentAuthResult = Self.testResult
-        auth.stubbedSessionValidationError = AuthError.missingGoogleToken
+        // r1 B1: only a definitive Auth answer (SessionEnded) means the persisted session is invalid.
+        auth.stubbedSessionValidationError = SessionEnded()
 
         let result = await vm.checkExistingSession()
 
