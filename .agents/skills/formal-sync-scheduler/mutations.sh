@@ -4,7 +4,10 @@
 # run TLC on it, and require TLC to stop on that name. An invariant or property of a decided cfg that no mutant
 # breaks, an anchor that does not match exactly once, or a mutant that stops for another reason fails this script.
 #   .agents/skills/formal-sync-scheduler/mutations.sh [out-dir]
-# Exit codes: 0 every mutant was caught by its invariant, 1 at least one was not, 2 toolchain missing.
+# MUTATIONS_PARSE_ONLY=1 stops before TLC: it applies each mutant, checks that its invariant is listed in its cfg, and
+# runs SANY (the parser) on the mutated model. That proves the anchors and the syntax, not that a mutant is caught.
+# Exit codes: 0 every mutant was caught by its invariant (or parsed, in parse-only mode), 1 at least one was not,
+# 2 toolchain missing.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -76,6 +79,22 @@ for ((i = 0; i < n; i++)); do
     continue
   fi
   one_cfg="${copy}/mutant.cfg"
+  if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then
+    parsed=yes
+    listed="$(cfg_names "${copy}/${CFG[i]}")"
+    grep -q -E -e "^(INVARIANTS|PROPERTIES) ${INV[i]}\$" <<<"$listed" || parsed="no (not in that cfg)"
+    sany="${OUT_DIR}/$((i + 1))-${INV[i]}.sany"
+    set +e
+    (cd "$copy" && "$JAVA" -cp "$TLA2TOOLS" tla2sany.SANY SyncScheduler.tla SyncGraph.tla) > "$sany" 2>&1
+    code=$?
+    set -e
+    if [[ $code -ne 0 ]] || grep -q -E '^(\*\*\* Errors|Fatal errors|Parse Error|Semantic errors)' "$sany"; then parsed="no (SANY)"; fi
+    [[ $parsed == yes ]] || failures=$((failures + 1))
+    echo "| $((i + 1)) | ${INV[i]} | ${CFG[i]} | ${WHY[i]} | parse-only | parsed ${parsed} |" >> "$SUMMARY"
+    echo "mutant $((i + 1))/${n}: ${INV[i]} on ${CFG[i]} -> parsed ${parsed}"
+    rm -rf "$copy"
+    continue
+  fi
   keep_only "${copy}/${CFG[i]}" "$one_cfg" "${INV[i]}"
   run_tlc "${copy}/SyncScheduler.tla" "$one_cfg" "${OUT_DIR}/$((i + 1))-${INV[i]}"
   caught=no
@@ -98,5 +117,6 @@ if [[ $failures -gt 0 ]]; then
   echo "MUTATIONS: ${failures} problem(s); see ${SUMMARY}" >&2
   exit 1
 fi
+if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then echo "MUTATIONS: all ${n} mutants apply and parse (parse-only: TLC did not run)"; exit 0; fi
 echo "MUTATIONS: all ${n} mutants caught by their invariant"
 exit 0

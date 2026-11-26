@@ -132,8 +132,9 @@ function enabledActions(header, s) {
     }
     if (s.drain[d].slot.ph === "replied" && s.drain[d].slot.out !== "ok") steps.push("DrainFail " + d + " - -");
     if (s.direct[d].ph === "store") steps.push("StoreResult " + d + " - -");
-    if (online && canonical(s.auth[d]) !== canonical(srvRows)) steps.push("DeliverTodos " + d + " - -");
-    if (online && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st))) steps.push("DeliverOps " + d + " - -");
+    const reads = online && s.active.includes(header.devices[d]);
+    if (reads && canonical(s.auth[d]) !== canonical(srvRows)) steps.push("DeliverTodos " + d + " - -");
+    if (reads && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st))) steps.push("DeliverOps " + d + " - -");
     if (online && s.used.offline < budgets.offline) steps.push("GoOffline " + d + " - -");
     if (!online) steps.push("GoOnline " + d + " - -");
     if (s.used.restart < budgets.restart) steps.push("Restart " + d + " - -");
@@ -146,6 +147,8 @@ function enabledActions(header, s) {
   }
   for (const u of [...new Set(Object.values(header.devices))].sort(byCodeUnit)) {
     if (s.used.deact < budgets.deact && s.active.includes(u)) steps.push("Deactivate " + u + " - -");
+    const queued = s.ops.some((op, k) => header.devices[op.dev] === u && s.srvOps[k].st === "queued");
+    if (header.fix.includes("LC5s") && !s.active.includes(u) && queued) steps.push("Sweep " + u + " - -");
   }
   return steps.sort(byCodeUnit);
 }

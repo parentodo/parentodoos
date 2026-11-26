@@ -112,5 +112,6 @@ GraphNext ==
      \/ DayPasses /\ Emit(Step("DayPasses", "-", "-", "-"), "-")
      \/ \E t \in Todos : \/ ServerRewrite(t) /\ Emit(Step("ServerRewrite", t, "-", "-"), "-")
                          \/ Reactivate(t) /\ Emit(Step("Reactivate", t, "-", "-"), "-")
-     \/ \E u \in Uids : Deactivate(u) /\ Emit(Step("Deactivate", u, "-", "-"), "-")
+     \/ \E u \in Uids : \/ Deactivate(u) /\ Emit(Step("Deactivate", u, "-", "-"), "-")
+                        \/ Sweep(u) /\ Emit(Step("Sweep", u, "-", "-"), "-")
 =============================================================================

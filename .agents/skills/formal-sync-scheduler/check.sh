@@ -4,7 +4,7 @@
 # 1. Each decided cfg (FIX = every switch) runs exhaustively and must find no error. Its probe run must then reach a
 #    quiet state after the whole script with an op applied (ProbeQuietAfterAll violated); otherwise the quiescence
 #    invariants could hold because no run gets there.
-# 2. Each liveness cfg (N1 QueueDrains under LiveSpec) must find no error.
+# 2. Each liveness cfg (N1 QueueDrains under LiveSpec; Deactivate-live also N8 RetriesSettle) must find no error.
 # 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (FIX = {"Q09"}) and must stop on it. The
 #    other invariants and properties of each codetoday cfg then run together and must hold, so a codetoday cfg
 #    fails exactly its listed set.
@@ -18,8 +18,10 @@ source "${SCRIPT_DIR}/lib.sh"
 
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
 
-DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults)
-LIVE=(ShiftOnly ToggleOnly)
+# Deactivate-decided lists only the checks that do not read Quiet (see the cfg); its probe is reached on the runs
+# where no parent leaves.
+DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults Deactivate)
+LIVE=(ShiftOnly ToggleOnly Deactivate)
 
 find_toolchain
 rm -rf "$OUT_DIR"

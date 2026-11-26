@@ -33,6 +33,13 @@
 # and no pinned one, so no model step reaches the new refusal. At f68508aa check.sh (46 runs), mutations.sh (21/21),
 # check-sync-graph-current.sh and functions/test/formal-sync-graph-replay.test.js (5/5) passed. With the new line widened
 # to refuse every chain request, the Node replay fails 4 of 5, so the replay reaches it. The model was not changed.
+# 2026-11-26 (lane fix/lc5-deactivation): the model gains the departure path (Gone, Sweep, LC5s, LC5g, N8, the Deactivate
+# cfgs). It describes functions/src/departed-operations.js (the sweep) and the operations get rule in firestore.rules.
+# Neither is listed below and the sync line did not move: the lane's machine may not run TLC, so the model was parsed (SANY)
+# and not run. Rules are pinned by scripts/verify/rules-test-departed-operations.js (14 cases) and the sweep by
+# functions/test/departed-operations.integration.test.js, as review msync-create r2 chose for firestore.rules. After
+# check.sh, mutations.sh and check-sync-graph-current.sh pass, add functions/src/departed-operations.js and
+# functions/src/member-triggers.js below and move the sync line in that commit.
 sync f68508aa46d07a268ae9e65fccf3a2c9de1e152f
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
