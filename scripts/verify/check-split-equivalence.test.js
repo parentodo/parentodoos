@@ -307,7 +307,7 @@ test("a rename entry whose target already existed in base fails and does not exc
   const result = compare(base, head, [entry()]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
   assert.equal(result.renameErrors.length, 1);
-  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' already exists in base/);
+  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\) and 1 entr\(ies\) rename into it, so head needs 2/);
 });
 
 // Pin from the train-1 review (2026-11-26): a per-file rule let a drop pass as a rename into a test moved from b.
@@ -317,7 +317,7 @@ test("a rename into a name another file has in base fails, even when that file's
   const result = compare(base, head, [entry()]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
   assert.equal(result.renameErrors.length, 1);
-  assert.match(result.renameErrors[0], /"to" 'js: new name' already exists in base/);
+  assert.match(result.renameErrors[0], /"to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\)/);
 });
 
 test("an old rename entry whose from is not in base stays valid", () => {
@@ -331,7 +331,7 @@ test("two rename entries into the same name both fail and excuse neither drop", 
   const result = compare(base, renameHead, [entry(), entry({ from: "js: other name" })]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name", "js: other name"]);
   assert.equal(result.renameErrors.length, 2);
-  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is also the "to" of another entry/);
+  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is in head 1 time\(s\), but base has it 0 time\(s\) and 2 entr\(ies\) rename into it, so head needs 2/);
 });
 
 // pre-commit runs scripts/verify/run-checks.sh --staged. This builds a repo with the real runner, the real checker and
@@ -369,7 +369,7 @@ test("pre-commit refuses a staged test rename with no rename entry and accepts i
   assert.equal(refused.status, 1, `a staged rename with no entry must fail pre-commit: ${refused.stdout}${refused.stderr}`);
   assert.match(refused.stdout + refused.stderr, /TEST_RENAME: test 'js: old name' is in HEAD but gone from the staged change at scripts\/a\.test\.js:1\. Fix: /);
 
-  fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry()], null, 2));
+  fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: "0000000" })], null, 2));
   sh("add", "-A");
   const accepted = runChecks();
   assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
@@ -508,7 +508,7 @@ test("the CLI accepts a committed rename and fails once the entry goes stale", (
     const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
       GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
     const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
-    const run = () => spawnSync("node", [SCRIPT, "HEAD~1", "HEAD"], { cwd: repo, encoding: "utf8", env });
+    const run = (base = "HEAD~1") => spawnSync("node", [SCRIPT, base, "HEAD"], { cwd: repo, encoding: "utf8", env });
     sh("init", "-q", "-b", "main");
     fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
     fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\n');
@@ -516,13 +516,16 @@ test("the CLI accepts a committed rename and fails once the entry goes stale", (
     fs.writeFileSync(path.join(repo, A), 'test("new name", () => {});\n');
     sh("add", "-A"); sh("commit", "-q", "-m", "rename without entry");
     assert.equal(run().status, 1);
-    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry()]));
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: "0000000" })]));
     sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "rename with entry");
-    const ok = run();
+    const renaming = sh("rev-parse", "HEAD").stdout.trim();
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: renaming })]));
+    sh("add", "-A"); sh("commit", "-q", "-m", "set the sha");
+    const ok = run("HEAD~2");
     assert.equal(ok.status, 0, ok.stdout);
-    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ to: "js: nowhere" })]));
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ to: "js: nowhere", commit: renaming })]));
     sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "bad entry");
-    const bad = run();
+    const bad = run("HEAD~2");
     assert.equal(bad.status, 1, bad.stdout);
     assert.match(bad.stdout, /rename entry/);
   } finally {
