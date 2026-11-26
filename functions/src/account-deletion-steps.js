@@ -82,7 +82,7 @@ async function detachFamilies(ctx) {
 async function archiveCascade(ctx) {
   for (const { familyId, member_ids: memberIds = [] } of fenceFamilies(await readFence(ctx), ["shared", "formerMember"])) {
     for (const memberId of memberIds) {
-      await tolerateGoneFamily(ctx, familyId, () => ensureMemberArchiveCascade(ctx.databaseId, familyId, memberId, ctx.now));
+      await tolerateGoneFamily(ctx, familyId, () => ensureMemberArchiveCascade(ctx.databaseId, familyId, memberId, ctx.clock()));
     }
   }
 }

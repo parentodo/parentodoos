@@ -211,6 +211,24 @@ test("a child Member the deleting parent archived loses archived_by = uid (autho
   await assertCompleted(uid, { cases: ["shared"], memberIdIsUid: false });
 });
 
+test("step 1b reads the S0 guard at the step, not at the run's start (r1 B1)", async () => {
+  const clock = manualClock(NOW);
+  const [a, b] = [await newUser("guard-a"), await newUser("guard-b")];
+  const { familyRef, members } = await seedFamily({ label: "guard", parents: [a, b] });
+  // Due a second after b's run starts (inside the inline run's deadline). The emulator's own archive trigger reads the real clock, so it always
+  // finds the family due and skips; only step 1b can write the cascade.
+  await familyRef.update({ scheduled_hard_delete_at: ts(new Date(NOW.getTime() + 1000)) });
+  let chunks = 0;
+  deletionHooks.set({
+    async afterStep(name, context = {}) {
+      if (name === "detachFamilies" && context.uid === b) clock.advance(1000);
+      if (name === "archiveCascadeChunk" && context.familyId === familyRef.id && context.memberId === members[b]) chunks += 1;
+    },
+  });
+  await request(b, clock);
+  assert.equal(chunks, 0, "S0: step 1b writes no cascade into a family that is due for purge when the step runs");
+});
+
 test("a sole parent who left earlier: the family in its 30-day wait is purged now", async () => {
   const clock = manualClock(NOW);
   const uid = await newUser("left");
