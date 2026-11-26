@@ -299,3 +299,38 @@ test("the blobs of a pinned doc are read with one git cat-file process", (t) => 
   const batches = fs.readFileSync(trace, "utf8").split("\n").filter((line) => /trace: built-in: git cat-file '?--batch'?$/.test(line));
   assert.equal(batches.length, 1, batches.join("\n"));
 });
+
+// Review r3 of doc-line-cite-checks: the last two cheap silent greens.
+for (const spelled of ["src/a.js:07", "src/a.js:7-7"]) {
+  test(`DOC_LINE_DRIFT: respelling the number as ${spelled.slice(9)} does not turn the drift check off`, (t) => {
+    const r = repo(t);
+    r.put("src/a.js", code(10));
+    r.put("docs/a.md", "see src/a.js:7\n");
+    r.commit("base");
+    r.put("src/a.js", insertAt(code(10), 1, ["// one"]));
+    r.put("docs/a.md", `see ${spelled}\n`);
+    const result = r.staged();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:0?7(-7)? to line 8 of src\/a\.js/);
+  });
+}
+
+test("DOC_LINE_DRIFT in --all covers every commit since the landing base, not only the tip", (t) => {
+  const r = repo(t);
+  r.put("src/a.js", code(10));
+  r.put("docs/a.md", "see src/a.js:7\n");
+  r.commit("base");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("src/a.js", insertAt(code(10), 1, ["// one"]));
+  r.commit("moves the cited line (no pre-commit hook ran)");
+  r.put("notes.txt", "unrelated\n");
+  r.commit("an unrelated tip");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:7 to line 8 of src\/a\.js/);
+  r.put("docs/a.md", "see src/a.js:8\n");
+  r.commit("a later commit fixes the cite");
+  const fixed = r.all();
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+});
