@@ -8,7 +8,7 @@ private struct TodoLifecycleRequestContext {
     let baseURL: URL
 
     func urlRequest() throws -> URLRequest {
-        var request = URLRequest(url: baseURL.appendingPathComponent(endpoint))
+        var request = Endpoint.request(for: baseURL.appendingPathComponent(endpoint))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
