@@ -200,6 +200,17 @@ for (const variant of ["creator", "invited"]) {
   });
 }
 
+test("a child Member the deleting parent archived loses archived_by = uid (author link cut, Q1/OQ4)", async () => {
+  const clock = manualClock(NOW);
+  const [uid, other] = [await newUser("archiver"), await newUser("other")];
+  const { familyRef } = await seedFamily({ label: "archiver", parents: [uid, other], creator: other });
+  await familyRef.collection("members").doc("archived-child").set({ ...childMember({ now: NOW }), archived_at: ts(NOW), archived_by: uid });
+  const result = await request(uid, clock);
+  assert.deepEqual(result, { state: "completed", family_cases: ["shared"] });
+  assert.equal((await familyRef.collection("members").doc("archived-child").get()).data().archived_by, "system");
+  await assertCompleted(uid, { cases: ["shared"], memberIdIsUid: false });
+});
+
 test("a sole parent who left earlier: the family in its 30-day wait is purged now", async () => {
   const clock = manualClock(NOW);
   const uid = await newUser("left");

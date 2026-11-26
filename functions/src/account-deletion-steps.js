@@ -105,6 +105,21 @@ async function deleteOperations(ctx) {
   }
 }
 
+// Step 2b (Q1/OQ4, author link cut): a Member the uid archived (archiveMember writes archived_by = uid, members.js)
+// keeps its archive, now attributed to the system, like the uid's own anonymized Member.
+async function scrubArchivedBy(ctx) {
+  for (const { familyId } of fenceFamilies(await readFence(ctx), ["shared", "formerMember"])) {
+    const members = ctx.db.collection("family").doc(familyId).collection("members").where("archived_by", "==", ctx.uid);
+    await tolerateGoneFamily(ctx, familyId, async () => {
+      const snapshot = await members.get();
+      if (snapshot.empty) return;
+      const batch = ctx.db.batch();
+      snapshot.docs.forEach((doc) => batch.update(doc.ref, { archived_by: "system", updated_at: ctx.now }));
+      await batch.commit();
+    });
+  }
+}
+
 // Step 3 (S7): invites the uid created or used, short code first.
 async function deleteInvites(ctx) {
   for (const { familyId } of fenceFamilies(await readFence(ctx), ["shared", "formerMember", "lastParent"])) {
@@ -167,6 +182,7 @@ const STEPS = [
   ["detachFamilies", detachFamilies],
   ["archiveCascade", archiveCascade],
   ["deleteOperations", deleteOperations],
+  ["scrubArchivedBy", scrubArchivedBy],
   ["deleteInvites", deleteInvites],
   ["sharedContent", sharedContent],
   ["purgeLastParentFamilies", purgeLastParentFamilies],
