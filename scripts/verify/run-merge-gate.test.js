@@ -6,7 +6,7 @@ const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js"];
+const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "lib/changed-paths.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -23,7 +23,7 @@ function lane(t, rows, after = {}) {
   fs.mkdirSync(bin);
   for (const tool of ["xcodebuild", "xcrun"]) fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\necho " + tool + "\n", { mode: 0o755 });
   const repo = path.join(dir, "repo");
-  fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "scripts/verify/lib"), { recursive: true });
   git(dir, "init", "-q", "-b", "dev/build", repo);
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");

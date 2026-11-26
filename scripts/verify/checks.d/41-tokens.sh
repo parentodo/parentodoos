@@ -10,7 +10,7 @@ root="."
 TOKEN_DIR=parentodo-ios/Parentodo/Sources/DesignSystem/Tokens
 if [ "$mode" = "--staged" ]; then
   # The list goes through a variable: in a pipe, grep -q exits at the first match and pipefail reads the writer's SIGPIPE as "no match".
-  staged="$(git -c core.quotePath=false diff --cached --name-only)"
+  staged="$(node scripts/verify/lib/changed-paths.js --staged)"
   grep -E '^(tokens/|parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/|scripts/tools/(generate-tokens|check-token-contrast|token-contrast))' <<<"$staged" >/dev/null || exit 0
   root="$(mktemp -d)"
   trap 'rm -rf "$root"' EXIT

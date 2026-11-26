@@ -7,8 +7,8 @@ case "${1:-}" in
   --staged)
     # A doc edit can add a dangling path, and a deleted or renamed source file can leave one behind.
     # Each list goes through a variable so that a git failure stops the check instead of reading as "nothing staged".
-    docs="$(git diff --cached --name-only -- '*.md')"
-    gone="$(git diff --cached --name-only --diff-filter=DR -- 'parentodo-ios/Parentodo/Sources/*.swift')"
+    docs="$(node scripts/verify/lib/changed-paths.js --staged -- '*.md')"
+    gone="$(node scripts/verify/lib/changed-paths.js --staged --deleted -- 'parentodo-ios/Parentodo/Sources/*.swift')"
     [ -n "$docs$gone" ] || exit 0 ;;
   --all) ;;
   *) echo "usage: 13-doc-source-paths.sh --staged|--all" >&2; exit 2 ;;

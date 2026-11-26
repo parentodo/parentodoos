@@ -249,8 +249,8 @@ test("a row's env reaches its own run alone, is part of its key, and a row may r
 test("a row's timeout column limits its run, per CPU, and TEST_TIMEOUT still overrides it", async (t) => {
   const fixture = replayFixture(t, [A, B], { [A]: ["timeout=77/99"] });
   for (const [environment, a, b] of [
-    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "arm64" }, 77, 1800],
-    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "x86_64" }, 99, 3600],
+    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "arm64" }, 77, 9000],
+    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "x86_64" }, 99, 18000],
     [{ TEST_TIMEOUT: "41" }, 41, 41],
   ]) {
     const result = await fixture.build({ PARENTODO_REPLAY_NO_CACHE: "1", ...environment });

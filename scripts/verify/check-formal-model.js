@@ -3,10 +3,10 @@
 // FORMAL_TRACES and FORMAL_MODEL: the TLA+ model of the schedule shift rules (.agents/skills/formal-date-scheduler) and
 // the TLC traces that the Swift and Node replay tests run against the real code must agree with each other.
 //   node scripts/verify/check-formal-model.js --staged   pre-commit (checks.d/43-formal-model.sh)
-//   node scripts/verify/check-formal-model.js --all      pre-push for each pushed commit, by hand, CI
+//   node scripts/verify/check-formal-model.js --all      by hand, CI, and pre-push to dev/build, main or prod/build (a lane push passes --staged over its range)
 //   node scripts/verify/check-formal-model.js --gate     full merge gate step (diff-risk.js GATES.full), no path filter
-// --staged and --all run check-traces-current.sh only when the change touches a file in coverage.txt, the skill folder
-// or the trace fixtures: the staged files, or for --all the files that differ from HEAD's first parent. The full
+// --staged and --all run check-traces-current.sh only when the change touches a file in coverage.txt, the skill folder,
+// the trace fixtures, or this checker, its parser or its hook wrapper: the staged files, or for --all the files that differ from HEAD's first parent. The full
 // model check (check.sh, about 22 s on the M4) is over the hook budget, so only --gate runs it, and --gate also runs
 // check-traces-current.sh on every tree, so a --no-verify commit with stale traces cannot pass the gate.
 // A missing toolchain (exit 2 of the skill scripts) refuses: a check that did not run proves nothing.
@@ -14,6 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { REPO_ROOT, git } = require("./lib/repo-files");
+const { changedPaths } = require("./lib/changed-paths");
 const { parseCoverage } = require("./check-formal-sync");
 
 const crypto = require("node:crypto");
@@ -60,13 +61,13 @@ const TOOL_ERRORS = [
 
 // Files the change touches, or null when there is no parent to compare with (every file counts).
 function changedFiles(mode, root) {
-  if (mode === "staged") return git(["diff", "--cached", "--name-only", "-z", "--no-renames"], root).split("\0").filter(Boolean);
+  if (mode === "staged") return changedPaths({ root, staged: true });
   try {
     git(["rev-parse", "--verify", "--quiet", "HEAD^"], root);
   } catch {
     return null;
   }
-  return git(["diff", "--name-only", "-z", "--no-renames", "HEAD^"], root).split("\0").filter(Boolean);
+  return changedPaths({ root, from: "HEAD^" });
 }
 
 function coveredFiles(root) {
@@ -75,8 +76,10 @@ function coveredFiles(root) {
 }
 
 // The changed files that the model or its traces depend on.
+// The checker, its parser and its hook wrapper count too: a lane push runs only --staged (checks.d/README, "Slow checks").
+const OWN = ["scripts/verify/check-formal-model.js", "scripts/verify/check-formal-sync.js", "scripts/verify/checks.d/43-formal-model.sh"];
 function triggers(files, covered) {
-  const set = new Set(covered);
+  const set = new Set([...covered, ...OWN]);
   return files.filter((f) => set.has(f) || f.startsWith(SKILL + "/") || f.startsWith(TRACES));
 }
 

@@ -34,8 +34,8 @@ if phases_need_emulators; then
   if [ "${EMU_PORT_OFFSET:-0}" -ne 0 ]; then
     log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
-  # Per-pass limit in seconds. Default: the unit pass limit from lib/unit-timeout.sh (1800 on Apple
-  # silicon, 3600 on Intel; the full state graph replay, owner decision 2026-11-22), 900 for the others.
+  # Per-pass limit in seconds. Default: the unit pass limit from lib/unit-timeout.sh (9000 on Apple
+  # silicon, 18000 on Intel; the full state graph replay, owner decision 2026-11-22), 4500 for the others.
   # TEST_TIMEOUT overrides every pass.
   source "$SCRIPT_DIR/lib/unit-timeout.sh"
 

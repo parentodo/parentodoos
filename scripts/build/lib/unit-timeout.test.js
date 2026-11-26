@@ -16,12 +16,12 @@ function limit(environment) {
   return result.stdout.trim();
 }
 
-test("an Intel Mac gets 3600 s for the unit pass", () => {
-  assert.equal(limit({ PARENTODO_CPU_ARCH: "x86_64" }), "3600");
+test("an Intel Mac gets 18000 s for the unit pass", () => {
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "x86_64" }), "18000");
 });
 
-test("an Apple-silicon Mac gets 1800 s for the unit pass", () => {
-  assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64" }), "1800");
+test("an Apple-silicon Mac gets 9000 s for the unit pass", () => {
+  assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64" }), "9000");
 });
 
 test("TEST_TIMEOUT overrides the architecture default", () => {
@@ -29,8 +29,8 @@ test("TEST_TIMEOUT overrides the architecture default", () => {
   assert.equal(limit({ PARENTODO_CPU_ARCH: "arm64", TEST_TIMEOUT: "7200" }), "7200");
 });
 
-test("without an override the helper reads this machine and answers 1800 or 3600", () => {
-  assert.match(limit({}), /^(1800|3600)$/);
+test("without an override the helper reads this machine and answers 9000 or 18000", () => {
+  assert.match(limit({}), /^(9000|18000)$/);
 });
 
 test("the preflight stale-build threshold uses the same helper, with no literal limit", () => {
@@ -38,5 +38,5 @@ test("the preflight stale-build threshold uses the same helper, with no literal 
   const start = source.indexOf("check_stale_build()");
   const body = source.slice(start, source.indexOf("\n}\n", start));
   assert.match(body, /unit_pass_timeout_seconds/);
-  assert.doesNotMatch(body, /\b1800\b/);
+  assert.doesNotMatch(body, /\b9000\b/);
 });

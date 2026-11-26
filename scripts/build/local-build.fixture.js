@@ -145,6 +145,8 @@ function makeFixture(t, { preflightContents, withPlist = true, withAudit = true 
     path.join(binDir, "npm"),
     "#!/bin/bash\nexit \"${PARENTODO_FUNCTIONS_TEST_STUB_RC:-0}\"\n",
   );
+  // The functions phase: local-build.sh runs "node scripts/verify/functions-test-deps.js --check".
+  fs.writeFileSync(path.join(verifyDir, "functions-test-deps.js"), 'process.exit(process.argv[2] === "--check" ? Number(process.env.PARENTODO_FUNCTIONS_TEST_STUB_RC || 0) : 64);\n');
   writeExecutable(
     path.join(verifyDir, "run-rules-suite.sh"),
     "#!/bin/bash\nexit \"${PARENTODO_RULES_SUITE_STUB_RC:-0}\"\n",
