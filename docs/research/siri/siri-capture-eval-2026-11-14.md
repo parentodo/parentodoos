@@ -11,7 +11,7 @@
 |---|---|---|
 | "파서가 발화를 못 읽음" 실패 분류 | 발화 해석은 온디바이스 Foundation Models가 한다. 문자열 파서 경로가 없다 | `parentodo-ios/Parentodo/Sources/App/FuzzyTodoModelReader.swift:44` |
 | 고정 기대 날짜 `2026-12-11 ~ 2026-12-20` | 실행일 기준으로 계산해야 한다. 표를 쓴 날의 다음 달이 아니다 | `parentodo-ios/Parentodo/Sources/Models/FuzzyTodoCaptureSpec.swift:79` |
-| "스킬이 발화를 해석한다"는 기대 | 스킬은 도구 선택과 값 수집·대화 상태를 맡는다. 발화 해석은 앱의 온디바이스 모델이 한다. 스킬 번들은 현행 코드에 있다 | `parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:14-32`, `parentodo-ios/project.yml:35` |
+| "스킬이 발화를 해석한다"는 기대 | 스킬은 도구 선택과 값 수집·대화 상태를 맡는다. 발화 해석은 앱의 온디바이스 모델이 한다. 스킬 번들은 현행 코드에 있다 | `parentodo-ios/Parentodo/Resources/Skills.skillsbundle/Skills/fuzzy-period-capture/SKILL.md:14-32`, `parentodo-ios/project.yml:38` |
 | "저장 인텐트도 `openAppWhenRun = true`" | 지금은 `false`다. 앱이 열리는 것을 성공 신호로 쓰지 않는다 | `parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:264` |
 | "앱만 열리고 질문이 없음"을 목표 증상으로 둠 | 앱을 열지 않으므로 이 증상 자체가 재현되지 않는다. 판정은 로그와 저장 문서로 한다 | 같은 줄 |
 

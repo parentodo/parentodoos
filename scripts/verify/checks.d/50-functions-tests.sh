@@ -113,7 +113,7 @@ case "$plan" in
   *) out="$(node "$deps" --check 2>&1)" || status=$? ;;
 esac
 [ "$status" -ne 0 ] || exit 0
-printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | head -20 >&2 || true
+printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
 if ! printf '%s\n' "$out" | grep -E '^FUNCTIONS:' >&2; then
   echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
 fi

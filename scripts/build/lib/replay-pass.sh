@@ -29,7 +29,7 @@ replay_candidates() {
     pool="$(sed 's/#.*//' "$HOME/.config/buildslot-sims")"
   fi
   printf '%s\n' $pool | grep -Ex '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}' \
-    | grep -vix "$SIMULATOR_ID" || true
+    | grep -vix -e "$SIMULATOR_ID" || true
 }
 
 replay_release_slot() {

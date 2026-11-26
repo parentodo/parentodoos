@@ -55,7 +55,7 @@ check_simulator_guard() {
       if (stamp == "no" && age != "unknown" && age + 0 > 600) print
     }')"
   if [ -n "$offending" ]; then
-    err "simulator booted over 10 minutes with no boot stamp: $(printf '%s' "$offending" | head -1)"
+    err "simulator booted over 10 minutes with no boot stamp: $(printf '%s' "$offending" | sed -n 1p)"
     record simulator_guard refuse false false "unstamped simulator over 10 minutes" "scripts/build/sim-guard.sh shutdown --stale"
     return
   fi
@@ -71,7 +71,7 @@ check_simulator_guard() {
       if (stamp == "no" && age == "unknown") print
     }')"
   if [ -n "$unknown_age" ]; then
-    warn "simulator booted with no stamp and no readable boot age: $(printf '%s' "$unknown_age" | head -1)"
+    warn "simulator booted with no stamp and no readable boot age: $(printf '%s' "$unknown_age" | sed -n 1p)"
     record simulator_guard warn false false "unstamped simulator, no readable boot age" "scripts/build/sim-guard.sh status"
     return
   fi
@@ -87,7 +87,7 @@ check_script_references() {
   else
     warn "a script has no caller: $(echo "$out" | grep -c '^  scripts/') file(s)"
     record script_references warn false false "$(echo "$out" | grep '^  scripts/' | tr '\n' ' ')" "scripts/verify/script-references-allowlist.json"
-    echo "$out" | sed 's/^/    /' | head -8
+    echo "$out" | sed 's/^/    /' | sed -n '1,8p'
   fi
 }
 

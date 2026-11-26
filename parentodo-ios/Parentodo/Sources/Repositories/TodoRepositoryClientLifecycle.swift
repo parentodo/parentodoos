@@ -25,7 +25,12 @@ extension TodoRepository {
         familyId: String
     ) async throws -> TodoMutationResult? {
         guard let request = Self.clientLifecycleRequest(operation) else { return nil }
-        return try await runClientLifecycleMutation(request, familyId: familyId)
+        return try await runClientLifecycleMutation(request, familyId: familyId, operationId: operation.id)
+    }
+
+    /// The default of `clock`: the device clock, read once per call.
+    nonisolated static func deviceNow() -> Date {
+        Date()
     }
 
     nonisolated static func clientLifecycleRequest(
@@ -63,28 +68,22 @@ extension TodoRepository {
 
     private func runClientLifecycleMutation(
         _ request: TodoClientLifecycleRequest,
-        familyId: String
+        familyId: String,
+        operationId: String
     ) async throws -> TodoMutationResult {
-        let todoRef = db.collection("family").document(familyId)
-            .collection("todos").document(request.todoId)
-        let now = Date()
+        let familyRef = TodoSyncDocumentPath.family(familyId)
+        let todoRef = familyRef.collection("todos").document(request.todoId)
+        let now = clock()
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                db.runTransaction(
-                    Self.makeClientLifecycleTransactionBlock(
-                        todoRef: todoRef,
-                        request: request,
-                        now: now
-                    ),
-                    completion: { _, error in
-                        if let error {
-                            continuation.resume(throwing: error)
-                        } else {
-                            continuation.resume(returning: ())
-                        }
-                    }
-                )
-            }
+            try await syncStorage.runTransaction(
+                Self.makeClientLifecycleTransactionBlock(
+                    familyRef: familyRef,
+                    todoRef: todoRef,
+                    request: request,
+                    now: now
+                ),
+                kind: .clientLifecycle(operationId: operationId)
+            )
         } catch {
             throw Self.clientLifecycleError(error, target: request.target)
         }
@@ -93,40 +92,40 @@ extension TodoRepository {
     }
 
     nonisolated static func makeClientLifecycleTransactionBlock(
-        todoRef: DocumentReference,
+        familyRef: TodoSyncDocumentPath,
+        todoRef: TodoSyncDocumentPath,
         request: TodoClientLifecycleRequest,
         now: Date
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [todoRef, request, now] transaction, errorPointer in
-            do {
-                let snapshot = try transaction.getDocument(todoRef)
-                guard let todoData = snapshot.data() else {
-                    throw TodoClientLifecycleTransactionError.notFound
-                }
-                let fields = try clientLifecycleFields(
-                    request: request,
-                    todoData: todoData,
-                    now: now,
-                    restoreAnchors: request.target == .restore
-                        ? try restoreAnchorDocuments(transaction, todoRef: todoRef, todoData: todoData)
-                        : nil
-                )
-                transaction.updateData(fields, forDocument: todoRef)
-            } catch {
-                errorPointer?.pointee = error as NSError
+    ) -> TodoSyncTransactionBody {
+        { [familyRef, todoRef, request, now] transaction in
+            let snapshot = try transaction.getDocument(todoRef)
+            guard let todoData = snapshot.data() else {
+                throw TodoClientLifecycleTransactionError.notFound
             }
-            return nil
+            let fields = try clientLifecycleFields(
+                request: request,
+                todoData: todoData,
+                now: now,
+                restoreAnchors: request.target == .restore
+                    ? try restoreAnchorDocuments(
+                        transaction, familyRef: familyRef, todoRef: todoRef, todoData: todoData
+                    )
+                    : nil
+            )
+            transaction.updateData(fields, forDocument: todoRef)
         }
     }
 
     /// SR-095: a restore reads the anchor owner and subscription in the same transaction, as the server does.
     nonisolated private static func restoreAnchorDocuments(
-        _ transaction: Transaction,
-        todoRef: DocumentReference,
+        _ transaction: any TodoSyncTransaction,
+        familyRef: TodoSyncDocumentPath,
+        todoRef: TodoSyncDocumentPath,
         todoData: [String: Any]
     ) throws -> TodoRestoreAnchorDocuments? {
-        guard let ids = TodoRestoreWindow.anchorDocumentIds(todoId: todoRef.documentID, todoData: todoData),
-              let familyRef = todoRef.parent.parent else { return nil }
+        guard let ids = TodoRestoreWindow.anchorDocumentIds(todoId: todoRef.documentID, todoData: todoData) else {
+            return nil
+        }
         let member = try transaction.getDocument(familyRef.collection("members").document(ids.memberId)).data()
         let subscription = try ids.subscriptionId.flatMap {
             try transaction.getDocument(familyRef.collection("guideSubscriptions").document($0)).data()

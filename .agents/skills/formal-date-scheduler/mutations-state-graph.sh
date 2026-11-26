@@ -74,7 +74,7 @@ case "$MODE" in
       (cd "${work}/functions" && node --test test/formal-state-graph-replay.test.js) > "${work}.log" 2>&1
       code=$?
       set -e
-      unexplained="$(grep -oE '[0-9]+ edges differ from the model with no KNOWN_DIFFERENCES rule' "${work}.log" | head -1 | cut -d' ' -f1)"
+      unexplained="$(grep -oE '[0-9]+ edges differ from the model with no KNOWN_DIFFERENCES rule' "${work}.log" | sed -n 1p | cut -d' ' -f1)"
       if [[ $code -ne 0 && -n "$unexplained" ]]; then
         echo "CAUGHT node: ${name} (${unexplained} unexplained edges; log ${work}.log)"
       else

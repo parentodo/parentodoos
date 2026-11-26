@@ -326,7 +326,7 @@ RESULT mode=baseline failures=0
 - `lookupFamilyInvite`의 20회/10분 쿼터 자체는 호출해 보지 않았다. 이번 발견은 그 쿼터를 우회하는 색인 직접 읽기다.
 - 9999년 timestamp는 Firestore API가 400으로 거부해 Rules 평가를 보지 못했다. 2100년으로 대체했다.
 - 1라운드 claim의 초대 관련 두 블록을 그대로 썼다. 1라운드 probe의 다른 변경(가이드 버전, 커스텀 Todo receipt)은 초대와 무관해 넣지 않았다. `activeParentMemberWriter` 한 줄도 넣지 않았다. strict는 이번 라운드의 수정안이며 1라운드 코드가 아니다.
-- `scripts/verify/rules-test-invites.js`의 REQ-015는 클라이언트 Invite create/read가 거부된다고 단정한다. 이동하면 이 테스트와 `docs/policies/domain/firestore-data-model-contract.md:18,68`도 함께 바뀌어야 한다. 프로덕션 코드 읽기 전용 규칙 때문에 수정하지 않았다.
+- `scripts/verify/rules-test-invites.js`의 REQ-015는 클라이언트 Invite create/read가 거부된다고 단정한다. 이동하면 이 테스트와 `docs/policies/domain/firestore-data-model-contract.md:18,100`도 함께 바뀌어야 한다. 프로덕션 코드 읽기 전용 규칙 때문에 수정하지 않았다.
 - 예약 공격의 102개는 한 번의 실행이다. 100만 개 채우기의 비용과 시간은 측정하지 않았다.
 
 ## 12. 결론

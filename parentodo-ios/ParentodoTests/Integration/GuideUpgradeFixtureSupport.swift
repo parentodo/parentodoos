@@ -15,8 +15,8 @@ func makeUpgradeRepository() -> TodoRepository {
 func configureUpgradeActor(on repository: TodoRepository) {
     repository.operationActorUIDProvider = { "test-uid" }
     repository.operationActorMemberIDProvider = { _, _ in "parent-1" }
-    repository.operationEnqueueOverride = { _ in }
-    repository.operationAcknowledgementOverride = { _ in }
+    repository.syncStorageProbe.onWriteOperation = { _ in }
+    repository.syncStorageProbe.onAcknowledgement = { _ in }
 }
 
 func makeUpgradeGuideRecord(memberIDs: [String]) -> GuideRecord {
