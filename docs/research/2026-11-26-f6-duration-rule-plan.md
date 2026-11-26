@@ -56,7 +56,7 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 
 ### 2.2 예시 6개
 
-값은 oracle `anchored_window`와 서버 `resolveWindow`를 이 기준 커밋에서 직접 돌려 얻었다(순수 함수, 시험 묶음 아님). iOS 값은 코드 읽기로 낸 것이다.
+값은 oracle `anchored_window`(`origin/formal/calendar-oracle`)와 서버 `resolveWindow`(이 기준 커밋)를 직접 돌려 얻었다(순수 함수, 시험 묶음 아님). **iOS 값은 실행하지 않고 코드 읽기로 낸 것이다**(이 기기에 Swift가 없다).
 
 | # | 규칙 duration, baseline | offset | 결정(oracle) | 서버 지금 | iOS 지금 |
 |---|------|--------|-------------|----------|---------|
@@ -76,8 +76,13 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 
 ### 3.1 서버가 먼저 나가야 하는 이유
 
-- 이동은 서버가 계산한다. 이동 요청은 offset과 `expected_updated_at_by_todo_id`만 보낸다(`chain-shift.js:45` `chainShiftRequestFields`, 수정 번호 확인 `lifecycle-shift.js:180`). window 값을 보내지 않으므로 서버가 바뀌어도 옛 앱의 요청은 거부되지 않는다.
+- Guide Todo의 이동은 늘 서버가 쓴다. 앱이 클라이언트 트랜잭션으로 처리하는 작업은 보관, 삭제, 복원, 상태 전이뿐이다(`TodoRepositoryClientLifecycle.swift:36-66` `clientLifecycleRequest`). Rules가 앱의 window 직접 수정을 허용하는 것은 `custom-` id의 Todo뿐이다(`firestore.rules:717-735` `validTodoDetailsUpdate`).
+- 이동 요청은 offset과 `expected_updated_at_by_todo_id`만 보낸다(`chain-shift.js:45` `chainShiftRequestFields`, 수정 번호 확인 `lifecycle-shift.js:180`). window 값을 보내지 않으므로 서버가 바뀌어도 옛 앱의 요청은 거부되지 않는다.
 - 옛 앱이 보는 것: 화면은 저장된 window를 쓴다(1.2의 마지막 줄). 이동 시트의 미리보기와 낙관적 반영은 옛 공식(`applyShiftWindow`)이라 잠깐 옛 끝을 보였다가, 서버 쓰기가 리스너로 오면 새 끝으로 바뀐다. 차이는 한 달 duration에서 하루에서 사흘이다(예시 1·6). 데이터는 서버 값이 이긴다.
+- **거부 판정이 뒤집힐 수 있다.** 새 끝은 옛 끝보다 늦기도 하고(예시 1·4·6) 이르기도 하다(예시 2). 옛 앱은 "이동 결과가 오늘보다 앞에서 끝나는가"를 옛 공식으로 판단해 버튼을 켜고 끈다(`ScheduleEditViewModel+Feasibility.swift:30-38` `canApply`, :40-53 `shiftedRows`).
+  - 옛 앱이 허용했는데 새 서버가 `past_window`로 거부하면, 앱은 서버 거부를 오류로 보인다. 데이터는 바뀌지 않는다.
+  - 옛 앱이 막았는데 새 서버라면 허용했을 이동은, 옛 앱에서 할 수 없다. 끝이 오늘 근처인 Todo에서만 생긴다.
+  - 둘 다 끝이 오늘과 하루에서 사흘 차이일 때만 생긴다. formal-anchor-replay의 "G36 outcome:ok>past_window"와 "past_window>ok" 고정(4.3)이 이 간선을 센다.
 - iOS만 먼저 나가면 거꾸로 된다. 미리보기는 새 끝인데 서버가 옛 끝을 쓴다. 그래서 서버를 먼저, 같은 레인의 iOS를 다음 앱 빌드로 낸다.
 
 ### 3.2 옛 앱의 복원은 옛 공식을 쓴다 (Q2)
@@ -131,6 +136,7 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
   - Swift `ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`: 273줄 중 257줄이 G36을 담는다. `FormalAnchorGraphReplayTests.swift:52-60`, :145.
 - 수정 뒤에는 G36 고정이 모두 비어야 한다. 규칙과 그 고정을 지우고, 다른 간선이 하나도 바뀌지 않는지 본다. `G36+AR-08`, `G36+LC-PROV` 고정은 AR-08·LC-PROV 고정으로 다시 세운다.
 - `formal-date-scheduler`의 Node·Swift 상태 그래프 replay는 회귀 확인으로만 돌린다. 변화가 없어야 한다.
+- 옛 앱과 새 서버의 거부 뒤집힘(3.1)은 위 "G36 outcome" 고정이 증명한다. 수정 전 고정의 간선이 "옛 앱(Swift 수정 전) 판정 ≠ 새 서버 판정"인 간선이다. 레인 보고서에 그 수를 적는다.
 
 ## 5. 오너 질문
 
@@ -138,7 +144,8 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 - 예: `{month: 1}` 규칙, baseline 2027-01-31..02-27, offset {1개월, 1일}.
 - (a) 연·월로 G36 재계산(02-28..03-27) 뒤 양끝에 1일을 더한다 → **03-01..03-28**. oracle과 월 구간 SR-043이 이 순서다.
 - (b) 시작을 offset 전체로 먼저 정하고(03-01) 그 시작에서 duration을 잰다 → **03-01..03-31**.
-- 서버 지금: 03-01..03-28로 (a)와 같다(직접 실행). 2.2의 섞인 예(01-30 시작)에서는 (a)와 (b)가 같다. 시작이 월말 clamp될 때만 갈린다.
+- 서버 지금: 03-01..03-28로 (a)와 같다(직접 실행).
+- 2.2의 섞인 예(01-30 시작, +{2개월, 1일})에서도 갈린다. (a) 03-31..04-30, (b) 03-31..04-29(둘 다 직접 실행). 서버 지금은 03-31..04-28이다.
 - 추천 (a). 섞인 offset은 pinned bridge 뒤 월 이동에서 생긴다(SR-051, SR-024).
 
 **Q2. 옛 앱의 복원이 옛 끝을 쓰는 것을 받아들일까?** 3.2. 추천 (a) 받아들인다.
@@ -149,7 +156,11 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 
 ```
 # F-6 duration rule end (server + iOS, one lane)
-Base: dev/build. Read docs/research/2026-11-26-f6-duration-rule-plan.md in full first. The owner answers to Q1-Q3 come with this brief.
+Base: dev/build AFTER formal/calendar-oracle has landed (its goldens, both ledger JSON files and the 2026-11-25 SR-023
+text exist only on origin/formal/calendar-oracle, 7435bedf, not in dev/build ad0508e4). If it has not landed, base on
+it and say so. Land after fix/ios-custom-month-shift (it also changes ScheduleShiftReplay.window); merge it first and
+rebase the iOS commit on it. Read docs/research/2026-11-26-f6-duration-rule-plan.md in full first. The owner answers
+to Q1-Q3 come with this brief.
 Goal: for an anchored Guide Todo whose rule has an object window_duration, a replay/restore/recompute with offset o
 writes start = baseline start + (o.year, o.month) with one clamp, end = start + duration - 1 day, then adds
 7*o.week_of_year + o.day to both ends (SR-023, G36; G47). Day and week offsets stay as they are.
