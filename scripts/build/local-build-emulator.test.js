@@ -378,6 +378,21 @@ fi
 EMU_PORT_OFFSET="$DESIRED_OFFSET"
 _emu_apply_ports
 mkdir -p "$EMU_STATE_DIR"
+if [ "$MODE" = "start" ]; then
+  # A fresh start: the fake firebase writes the env it got, and that file is the "running" signal.
+  emulators_running() { [ -s "$FAKE_FIREBASE_ENV_OUT" ]; }
+  emulator_pid_is_owned() { return 0; }
+  emulator_rules_enforced() { return 0; }
+  clean_stale_emulator_state() { :; }
+  _emu_write_config() { return 0; }
+  _emu_ensure_function_deps() { :; }
+  acquire_emulator_lock() { return 0; }
+  release_emulator_lock() { :; }
+  _emu_config_identity() { printf 'test-config'; }
+  start_or_reuse_emulators "$REPO"
+  kill "$(cat "$EMU_PID_FILE")" 2>/dev/null || true
+  exit 0
+fi
 if [ "$MODE" = "partial" ]; then
   emulators_running() { return 1; }
   stop_emulator_pid() { printf 'STOP %s\n' "$1"; }
@@ -405,6 +420,38 @@ start_or_reuse_emulators "$REPO"
     { encoding: "utf8", env },
   );
 }
+
+function startedEmulatorEnv(t, environment) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-env-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const out = path.join(root, "firebase-env");
+  const binDir = path.join(root, "bin");
+  fs.mkdirSync(binDir);
+  writeExecutable(path.join(binDir, "firebase"), [
+    "#!/bin/bash",
+    'printf "FUNCTIONS_DISCOVERY_TIMEOUT=%s\\n" "${FUNCTIONS_DISCOVERY_TIMEOUT-unset}" > "$FAKE_FIREBASE_ENV_OUT.tmp"',
+    'mv "$FAKE_FIREBASE_ENV_OUT.tmp" "$FAKE_FIREBASE_ENV_OUT"',
+    "while :; do /bin/sleep 1; done",
+    "",
+  ].join("\n"));
+  const result = runEmulatorLib(t, {
+    mode: "start",
+    environment: { ...environment, FAKE_FIREBASE_ENV_OUT: out, PATH: `${binDir}${path.delimiter}${process.env.PATH}` },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  return fs.readFileSync(out, "utf8").trim();
+}
+
+// firebase-tools gives a new function worker FUNCTIONS_DISCOVERY_TIMEOUT s (default 30) to load and then leaves the
+// request with no response; train 1 and the iOS integration pass hung on "Failed to load function." under load.
+test("every emulator start gives a cold function worker 450 s to load", (t) => {
+  assert.equal(startedEmulatorEnv(t, {}), "FUNCTIONS_DISCOVERY_TIMEOUT=450");
+  assert.equal(startedEmulatorEnv(t, { FUNCTIONS_DISCOVERY_TIMEOUT: "100" }), "FUNCTIONS_DISCOVERY_TIMEOUT=450");
+});
+
+test("a caller's larger function load limit reaches the emulator unchanged", (t) => {
+  assert.equal(startedEmulatorEnv(t, { FUNCTIONS_DISCOVERY_TIMEOUT: "900" }), "FUNCTIONS_DISCOVERY_TIMEOUT=900");
+});
 
 test("emulator reuse accepts a running suite at the run's port offset", (t) => {
   const result = runEmulatorLib(t, { runningOffset: 10, desiredOffset: 10 });
