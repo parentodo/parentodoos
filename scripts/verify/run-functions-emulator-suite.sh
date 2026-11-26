@@ -22,8 +22,13 @@ while [[ $# -gt 0 ]]; do
     *) TESTS+=("$1"); shift ;;
   esac
 done
+# The default run is two node --test runs, one after the other. The account deletion files write Members and
+# purge families, and the triggers those writes fire run on in the Functions emulator after their test ends;
+# in the same run they delayed the trigger waits of the first group (birth-date-correction, member cascade).
+LATER_TESTS=()
 if [[ ${#TESTS[@]} -eq 0 ]]; then
-  TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js test/family-purge.integration.test.js test/account-deletion.integration.test.js test/formal-account-deletion-replay.integration.test.js)
+  TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js)
+  LATER_TESTS=(test/family-purge.integration.test.js test/account-deletion.integration.test.js test/formal-account-deletion-replay.integration.test.js)
 fi
 
 BASE_CONFIG="$REPO_DIR/firebase.rules-test.json"
@@ -90,9 +95,15 @@ emulator_lease_take "$OFFSET" "functions emulator suite" || exit 2
 printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
 printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG" "$PROJECT"
 EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT"
+LATER_RUN=""
+if [[ ${#LATER_TESTS[@]} -gt 0 ]]; then
+  printf -v LATER_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${LATER_TESTS[@]}"
+  # Both groups run even when the first fails; the exit status fails when either did.
+  LATER_RUN="; first=\$?; $EMULATOR_ENV node --test$LATER_ARGS && exit \$first"
+fi
 cd "$REPO_DIR"
 FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-90}" firebase emulators:exec \
   --config "$CONFIG" \
   --only auth,firestore,functions \
   --project "$PROJECT" \
-  "cd functions && $EMULATOR_ENV node$WARM_ARGS && $EMULATOR_ENV node --test$TEST_ARGS" | tee "$EMULATOR_LOG"
+  "cd functions && $EMULATOR_ENV node$WARM_ARGS && $EMULATOR_ENV node --test$TEST_ARGS$LATER_RUN" | tee "$EMULATOR_LOG"
