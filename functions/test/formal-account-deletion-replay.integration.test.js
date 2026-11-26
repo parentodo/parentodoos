@@ -22,6 +22,10 @@ for (const name of ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST"]) {
 }
 admin.initializeApp({ projectId: PROJECT_ID });
 const db = getFirestore();
+// The prod record lives in its own emulator database here: sweepAccountDeletions reads every due record, and
+// account-deletion.integration.test.js sweeps the "(default)" one from another process at the same time.
+const recordDb = getFirestore("replay-records");
+const replayDbFor = (databaseId) => (databaseId === "parentodo-prod" ? recordDb : db);
 const auth = admin.auth();
 const NOW = new Date("2026-01-05T09:00:00Z");
 const DATABASE = "(default)";
@@ -107,7 +111,7 @@ async function project(world, clock) {
     const fence = (await db.collection("accountDeletions").doc(uid).get()).data();
     state[role + "Fence"] = !fence ? "none" : (fence.database_done ? "done:" : "open:") + "{"
       + Object.values(fence.families).map((entry) => "f1=" + (entry.purged ? "purged" : entry.case)).join(",") + "}";
-    const record = (await db.collection("accountDeletionRequests").doc(uid).get()).data();
+    const record = (await recordDb.collection("accountDeletionRequests").doc(uid).get()).data();
     if (!record) {
       state[role + "Rec"] = "none";
     } else {
@@ -164,7 +168,7 @@ async function replay({ roles, steps, drive }) {
       if (role && !UNMODELLED_HOOKS.has(name)) await checkpoint(role + ":" + name);
     },
   });
-  const deps = (extra = {}) => ({ clock: clock.read, auth, databases: [DATABASE], sleep: async () => {}, ...extra });
+  const deps = (extra = {}) => ({ clock: clock.read, auth, databases: [DATABASE], dbFor: replayDbFor, sleep: async () => {}, ...extra });
   const tools = {
     world, clock, checkpoint, interleave,
     request: (role, extra) => requestAccountDeletion({
@@ -355,7 +359,7 @@ test("step 5 order (race.cfg, WaitBeforeFlag): a failed final_pass_after write m
   const failingRecordDatabase = {
     collection: (name) => ({
       doc: (id) => {
-        const ref = db.collection(name).doc(id);
+        const ref = recordDb.collection(name).doc(id);
         const update = ref.update.bind(ref);
         ref.update = async (fields, ...rest) => {
           if (!failed && fields && "final_pass_after" in fields) {
@@ -394,7 +398,7 @@ test("step 5 order (race.cfg, WaitBeforeFlag): a failed final_pass_after write m
       ["sweep:returns", "StepComplete(a)", { aRec: "completed/elapsed" }],
     ],
     async drive({ clock, checkpoint, request, sweep, lateCascadeWrite }) {
-      const recordDatabase = (databaseId) => (databaseId === "parentodo-prod" ? failingRecordDatabase : db);
+      const recordDatabase = (databaseId) => (databaseId === "parentodo-prod" ? failingRecordDatabase : replayDbFor(databaseId));
       assert.deepEqual(await request("a", { dbFor: recordDatabase }), { state: "inProgress", family_cases: ["lastParent"] });
       assert.equal(failed, true, "the final_pass_after write failed once");
       await checkpoint("a:returns");

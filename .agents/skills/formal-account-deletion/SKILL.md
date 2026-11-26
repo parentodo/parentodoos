@@ -1,11 +1,11 @@
 ---
 name: formal-account-deletion
-description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 6 invariants, 1 action property, 1 liveness property, 13 mutants. TLC has not run on it yet."
+description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 6 invariants, 1 action property, 1 liveness property, 13 mutants. TLC-checked on opti."
 ---
 
 # Formal Account Deletion
 
-Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC has not run on this model.** The owner's order is that TLC runs on opti, which this lane could not reach. What ran here: SANY (the parser) on the model and on every mutant (13 of 13 apply and parse), and the replay test on the emulator (4 of 4 pass). Every "must pass" and "must be violated" below is an expectation until `check.sh` and `mutations.sh` run on opti.
+Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 6b1b40a8**: the four decided cfgs pass, the three reach cfgs are violated as expected, and 13 of 13 mutants are caught (see "TLC results").
 
 ## Files
 
@@ -126,9 +126,8 @@ The code now writes `final_pass_after` first. A run that dies between the two wr
 - **stray**: the S0 window. The code has no seam between the guard read and the cascade's first write, so the late write is `createLifecycleOperation` called directly (the first write of `cascadeMemberArchive` after its guard).
 - **step 5 order**: the finding, fixed. A failed `final_pass_after` write, a repeat call one minute later that purges again and waits, a late cascade write during the wait, and a final pass that removes it.
 
-## Left for opti
+## TLC results (opti, 6b1b40a8)
 
-1. `check.sh`: the four decided cfgs pass; the three `reach-*.cfg` are violated on their named invariant. Write the states, depth and seconds here.
-2. `mutations.sh`: 13 of 13 caught by the named check.
-3. If a decided cfg fails, read the trace before touching the model: it is either a transcription error here or a defect in the code. Report a defect with its trace; do not weaken the invariant.
-4. Replace the hand-written seeds with exported TLC traces if the lead wants the replay tied to TLC output.
+`check.sh` exit 0: single PASS (63884 distinct, depth 35, 5 s), race PASS (1187823, 59, 24 s), twodb PASS (1108472, 53, 25 s), liveness PASS (17541, 33, 5 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 13 of 13 mutants caught by their named check.
+
+Next steps: if a decided cfg fails after a change, read the trace before touching the model (a transcription error or a defect in the code; report a defect with its trace, do not weaken the invariant). Replace the hand-written replay seeds with exported TLC traces if the lead wants the replay tied to TLC output.
