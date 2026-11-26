@@ -307,7 +307,7 @@ test("a rename entry whose target already existed in base fails and does not exc
   const result = compare(base, head, [entry()]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
   assert.equal(result.renameErrors.length, 1);
-  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' already exists in base/);
+  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\) and 1 entr\(ies\) rename into it, so head needs 2/);
 });
 
 // Pin from the train-1 review (2026-11-26): a per-file rule let a drop pass as a rename into a test moved from b.
@@ -317,7 +317,7 @@ test("a rename into a name another file has in base fails, even when that file's
   const result = compare(base, head, [entry()]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
   assert.equal(result.renameErrors.length, 1);
-  assert.match(result.renameErrors[0], /"to" 'js: new name' already exists in base/);
+  assert.match(result.renameErrors[0], /"to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\)/);
 });
 
 test("an old rename entry whose from is not in base stays valid", () => {
@@ -331,7 +331,7 @@ test("two rename entries into the same name both fail and excuse neither drop", 
   const result = compare(base, renameHead, [entry(), entry({ from: "js: other name" })]);
   assert.deepEqual(result.missing.map((m) => m.name), ["js: old name", "js: other name"]);
   assert.equal(result.renameErrors.length, 2);
-  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is also the "to" of another entry/);
+  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is in head 1 time\(s\), but base has it 0 time\(s\) and 2 entr\(ies\) rename into it, so head needs 2/);
 });
 
 // pre-commit runs scripts/verify/run-checks.sh --staged. This builds a repo with the real runner, the real checker and

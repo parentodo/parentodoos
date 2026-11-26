@@ -50,7 +50,7 @@ self_eligible() {
   fi
   if [ "$touches_tests" -eq 1 ]; then
     command -v node >/dev/null 2>&1 || { SELF_REASON="independent receipt is required: node is missing, so removed tests cannot be ruled out"; return 1; }
-    if ! out="$(node "$SPLIT_CHECK" "$from" "$to" 2>&1)"; then
+    if ! out="$(node "$SPLIT_CHECK" --self "$from" "$to" 2>&1)"; then
       SELF_REASON="independent receipt is required: $from..$to removes or renames tests:"$'\n'"$out"
       return 1
     fi
