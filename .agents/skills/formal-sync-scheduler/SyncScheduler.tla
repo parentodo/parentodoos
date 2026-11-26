@@ -368,7 +368,7 @@ UserToggle(d) ==
                             reported, direct, drain, retry, used, applied, appliedIds, sent, cause,
                             belief, ideal>>
 
-\* queueGuideCreate: write the op doc, then scheduleDrain (TodoMutationQueueRepository.swift:120-121); the store
+\* queueGuideCreate: write the op doc, then scheduleDrain (TodoMutationQueueRepository.swift:121-122); the store
 \* awaits only that, so the user saw no error (createCustomTodos the same: TodoRepositoryCustomTodoCreation.swift:42-43).
 UserCreate(d) ==
   /\ HasStep(d) /\ Cur(d).kind \in CreateKinds
@@ -892,4 +892,9 @@ QueueDrainsBut108 == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \
 \* ProbeQuietAfterAll: some run ends quiet with every script step taken and an op applied.
 ProbeQuietAfterAll == ~(Quiet /\ (\A d \in Devices : ~HasStep(d)) /\ \E i \in OpIds : applied[i] = 1)
 ProbeNeverApplied == \A i \in OpIds : applied[i] = 0
+\* CreateEval does not look at the actor. The code also refuses a create whose actor is no longer an active parent
+\* (guideOperationTransactionContext throws NSError 16, TodoRepositoryGuidesOperation+Feature.swift:160-169, mapped to
+\* network; validGuideTodoCreate needs isActiveParent, firestore.rules:604-605), so a cfg with creates may not deactivate
+\* a parent until the model covers that path.
+ASSUME HasCreates => MaxDeactivate = 0
 =============================================================================
