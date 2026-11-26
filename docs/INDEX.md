@@ -46,6 +46,7 @@
 - [[policies/design/visual-testing-guide-for-designer]] — 디자이너용 시각 테스트 규칙
 - [[policies/localization/i18n-implementation-adr]] — i18n 구현 결정
 - [[policies/privacy/ip-geolocation-privacy-guide]] — IP Geolocation 개인정보·심사 대응
+- [[policies/privacy/2026-11-26-siwa-revoke-setup]] — Sign in with Apple 토큰 폐기를 위한 Apple 개발자 콘솔·Firebase 설정 안내(오너용)
 
 ### 운영
 
