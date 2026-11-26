@@ -22,6 +22,8 @@ function sandbox(t, checks, { commit = true } = {}) {
   const verify = path.join(repo, "scripts", "verify");
   fs.mkdirSync(path.join(verify, "checks.d"), { recursive: true });
   fs.copyFileSync(path.join(__dirname, "run-checks.sh"), path.join(verify, "run-checks.sh"));
+  fs.mkdirSync(path.join(verify, "lib"));
+  fs.copyFileSync(path.join(__dirname, "lib", "changed-paths.js"), path.join(verify, "lib", "changed-paths.js"));
   fs.writeFileSync(path.join(verify, "checks.d", "README"), "contract\n");
   fs.writeFileSync(path.join(repo, "data.txt"), "clean\n");
   for (const [name, { body, mode = 0o755 }] of Object.entries(checks)) {
@@ -238,6 +240,26 @@ test("--range: a check that declares push-range sees the pushed range as one sta
   assert.match(run("--range", base, "no-such-tip").stderr, /RUN-CHECKS: no-such-tip is not a commit in this clone/);
 });
 
+// Review r6 of hooks-targeted: a broken scripts/build/build-paths.sh passed the targeted run, because no push-range
+// check named it. A range that changes the check harness runs every check --all on the pushed commit.
+test("--range: a range that changes the check harness runs every check with --all on the pushed commit", (t) => {
+  const { repo, run, git, lines } = sandbox(t, {
+    "10-whole.sh": { body: "# name: whole\n" + RECORD },
+    "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD },
+  });
+  const base = git("rev-parse", "HEAD");
+  fs.mkdirSync(path.join(repo, "scripts/build"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "scripts/build/build-paths.sh"), 'echo "build-paths: broken" >&2; exit 1\n');
+  git("add", "-A");
+  git("commit", "-q", "-m", "fix(build): break build-paths");
+  const tip = git("rev-parse", "HEAD");
+  const result = run("--range", base, tip);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /run-checks: scripts\/build\/build-paths\.sh is part of the check harness, so every check runs --all on the pushed commit/);
+  assert.equal(result.stdout, `run-checks: 2 checks passed (--commit on commit ${tip.slice(0, 12)})\n`);
+  assert.deepEqual(lines(), [`--all head=${tip} staged= data=clean`, `--all head=${tip} staged= data=clean`]);
+});
+
 test("--range: a finding of either kind of check blocks, and the run names the range", (t) => {
   for (const name of ["10-content.sh", "50-content.sh"]) {
     const { repo, run, git } = sandbox(t, { [name]: { body: (name.startsWith("50") ? "# run-checks: push-range\n" : "") + CONTENT_CHECK } });
@@ -302,7 +324,7 @@ test("--staged works for the first commit of a repo, where every file is staged 
   const { run, lines } = sandbox(t, { "10-staged.sh": { body: 'git diff --cached --name-only >> "$RAN"' } }, { commit: false });
   const result = run("--staged");
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(lines(), ["data.txt", "scripts/verify/checks.d/10-staged.sh", "scripts/verify/checks.d/README", "scripts/verify/run-checks.sh"]);
+  assert.deepEqual(lines(), ["data.txt", "scripts/verify/checks.d/10-staged.sh", "scripts/verify/checks.d/README", "scripts/verify/lib/changed-paths.js", "scripts/verify/run-checks.sh"]);
 });
 
 test("--commit-msg runs only the checks that declare it, hands them the message file, and fails when none declares it", (t) => {

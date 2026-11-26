@@ -163,7 +163,7 @@ test("pre-push trusts a remote tip as the base only when a push of this clone ch
   const y = commit("docs/b.md", "b\n", "docs: b");
   const pushed = git("push", "origin", "lane");
   assert.equal(pushed.status, 0, output(pushed));
-  assert.match(output(pushed), /every check on the whole tree, because no push of this clone checked the tree of the commit refs\/heads\/lane has on origin now with the checks this commit holds \(the GitHub editor/);
+  assert.match(output(pushed), /every check on the whole tree, because no push of this clone checked the tree of the commit refs\/heads\/lane has on origin now \(the GitHub editor/);
   assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--commit ${y}`]);
   assert.notEqual(unchecked, y);
 });
@@ -193,23 +193,42 @@ test("pre-push decides the run of a commit by the remote refs it goes to, never 
   }
 });
 
+// Review r6 of hooks-targeted: a commit that broke scripts/build/build-paths.sh (checks 11 and 50 run it) got the range
+// run from a trusted base, passed, and was recorded. A change to the check harness gets every check on the whole tree.
+test("pre-push gives a lane push that changes the check harness every check on the whole tree, from a trusted base too", (t) => {
+  const { hooks, ranModes } = hookTree(t);
+  const { repo, git, ok, commit } = repoWithRemote(t);
+  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
+  ok("checkout", "-q", "-b", "lane");
+  markChecked(repo, git, "dev/build");
+  const broken = commit("scripts/build/build-paths.sh", '#!/usr/bin/env bash\necho "build-paths: broken" >&2; exit 1\n', "fix(build): break build-paths");
+  const result = pushLane();
+  assert.equal(result.status, 0, output(result));
+  assert.match(output(result), /every check on the whole tree, because scripts\/build\/build-paths\.sh is part of the check harness/);
+  const docs = commit("docs/a.md", "a\n", "docs: a");
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
+  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--commit ${broken}`, `--range ${broken} ${docs}`]);
+});
+
 // Review r5 of hooks-targeted: a tree stayed trusted after the checks changed, so a range run of new checks rested on a
-// tree only the old ones had judged (check 46 missed a rename, and that pass was recorded). The record names the checks.
-test("pre-push trusts a checked tree only under the checks that judged it", (t) => {
+// tree only the old ones had judged. A change to a check, or to the agent settings, is a harness change.
+test("pre-push records the tree alone, and a lane commit that changes a check or the agent settings gets every check", (t) => {
   const { hooks, ranModes } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
   const record = path.join(repo, ".git/parentodo-checked-trees");
   const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
   ok("checkout", "-q", "-b", "lane");
-  fs.writeFileSync(record, ok("rev-parse", "dev/build^{tree}") + "\n");
+  markChecked(repo, git, "dev/build");
   const docs = commit("docs/a.md", "a\n", "docs: a");
-  assert.match(output(pushLane()), /every check on the whole tree, because no push of this clone checked the tree of origin\/dev\/build/);
-  assert.equal(fs.readFileSync(record, "utf8").split("\n")[1], checkedLine(git, "lane"));
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(origin\/dev\/build, for a new ref\)/);
+  assert.equal(fs.readFileSync(record, "utf8").split("\n")[1], ok("rev-parse", "lane^{tree}"));
   const tool = commit("scripts/verify/check-new.js", "module.exports = 1;\n", "feat(verify): a new check");
-  assert.match(output(pushLane()), /every check on the whole tree, because no push of this clone checked the tree of the commit refs\/heads\/lane has on origin now/);
+  assert.match(output(pushLane()), /every check on the whole tree, because scripts\/verify\/check-new\.js is part of the check harness/);
+  const settings = commit(".claude/settings.json", "{}\n", "chore(claude): settings");
+  assert.match(output(pushLane()), /every check on the whole tree, because \.claude\/settings\.json is part of the check harness/);
   const after = commit("docs/b.md", "b\n", "docs: b");
   assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
-  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--commit ${docs}`, `--commit ${tool}`, `--range ${tool} ${after}`]);
+  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--range ${ok("rev-parse", "dev/build")} ${docs}`, `--commit ${tool}`, `--commit ${settings}`, `--range ${settings} ${after}`]);
 });
 
 // The runner and the hooks run from the working copy; the checks come from the pushed commit. When the two differ, the

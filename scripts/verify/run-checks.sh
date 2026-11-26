@@ -11,7 +11,8 @@
 # declares "# run-checks: push-range" in its first 10 lines. Those checks run first, with --staged, in a tree that has
 # HEAD at <base> and the content of <head> staged, so they see every difference between the two trees as one staged
 # change and do only the work it can affect. <base> need not be an ancestor of <head>. A check may declare it only when its --staged finds everything its --all finds for
-# such a change (scripts/verify/checks.d/README, "Slow checks").
+# such a change (scripts/verify/checks.d/README, "Slow checks"). A range that changes the check harness (isHarness in
+# scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
@@ -70,6 +71,17 @@ if [ "$mode" != --all ]; then
     tree="$pushed^{tree}"
     what="range ${head:0:12}..${pushed:0:12}"
     args=(--staged)
+    # A range that changes the check harness (isHarness in scripts/verify/lib/changed-paths.js) is judged by the checks
+    # it changes, so every check runs --all on the pushed commit, as with --commit (review r6 of hooks-targeted).
+    harness="$(node "$home/scripts/verify/lib/changed-paths.js" --from "$head" --to "$pushed" --harness)" ||
+      refuse "RUN-CHECKS: the files the range ${head:0:12}..${pushed:0:12} changes could not be listed (the line above says why), at scripts/verify/lib/changed-paths.js:1. Fix: restore it with git checkout dev/build -- scripts/verify/lib/changed-paths.js, then run the same git command again."
+    if [ -n "$harness" ]; then
+      printf 'run-checks: %s is part of the check harness, so every check runs --all on the pushed commit.\n' "${harness%%$'\n'*}" >&2
+      mode=--commit
+      head="$pushed"
+      what="commit ${pushed:0:12}"
+      args=(--all)
+    fi
   else
     # The index of the commit in progress: "git commit -a" and "git commit <path>" use a temporary one (GIT_INDEX_FILE).
     # The tree is written from a copy, because git write-tree locks the index it reads and git may hold that lock.

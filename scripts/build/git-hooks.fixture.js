@@ -138,11 +138,9 @@ function repoWithRemote(t) {
   return { repo, ...gitIn(repo) };
 }
 
-// The line pre-push records after a passing run of rev: its tree, then the trees of scripts/verify and
-// scripts/build/git-hooks in it ("-" for one it does not have), which hold the checks that judged it.
+// The line pre-push records after a passing run of rev: its tree.
 function checkedLine(git, rev) {
-  const id = (spec) => git("rev-parse", "--verify", "--quiet", spec).stdout.trim() || "-";
-  return `${id(`${rev}^{tree}`)} ${id(`${rev}:scripts/verify`)} ${id(`${rev}:scripts/build/git-hooks`)}`;
+  return git("rev-parse", "--verify", "--quiet", `${rev}^{tree}`).stdout.trim();
 }
 function markChecked(repo, git, rev) {
   fs.appendFileSync(path.join(repo, ".git/parentodo-checked-trees"), checkedLine(git, rev) + "\n");

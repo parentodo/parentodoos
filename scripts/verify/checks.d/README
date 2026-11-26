@@ -5,20 +5,21 @@ Who calls it, and on what content
 - commit-msg runs "run-checks.sh --commit-msg <file>": only the checks that read commit messages (see below).
 - pre-push runs the checks once per pushed ref, on the commit that ref gets, however many commits the push holds.
   A lane ref: "run-checks.sh --range <base> <sha>", where <base> is the commit the remote ref has now (the remote sha
-  git gives the hook), or the remote dev/build for a new ref, and only when a push of this clone checked its tree with
-  the same checks: each passing pre-push run adds "<tree> <checks>" to <git-common-dir>/parentodo-checked-trees, where
-  <checks> names the trees of scripts/verify and scripts/build/git-hooks in the pushed commit, and a base is trusted
-  only when its tree is listed with the checks the pushed commit holds. So a commit that changes a check, the runner
-  or a hook gets every check on the whole tree, and so does a push whose working copy holds other scripts/verify or
-  scripts/build/git-hooks files than the pushed commit (the runner and the hooks run from the working copy); such a
-  push records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
+  git gives the hook), or the remote dev/build for a new ref, and only when a push of this clone checked its tree:
+  each passing pre-push run adds the tree to <git-common-dir>/parentodo-checked-trees, and a base whose tree is not
+  listed there is not trusted. A range that changes any file of the check harness gets every check on the whole tree
+  instead: isHarness in scripts/verify/lib/changed-paths.js, which takes everything under scripts/ but the *.test.js
+  files (the hooks, the runner, the checks and every helper they run or load, scripts/build and scripts/tools
+  included), .githooks, the root and scripts package.json and lockfiles, .claude/settings*.json and functions/tools.
+  changed-paths.test.js walks every file a check runs, sources or requires and fails when one is outside it. So a
+  targeted run only ever judges a change with the checks that judged its base, and the record keys on the tree alone.
+  A push whose working copy holds other scripts/verify or scripts/build/git-hooks files than the pushed commit (the
+  runner and the hooks run from the working copy) also gets every check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
   without hooks or --no-verify, and then no check saw it. Never a merge base either: that can be a commit no check saw
   (a cherry-pick runs no pre-commit). dev/build, main, prod/build, and a lane whose <base> is missing or not trusted:
   "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
   toolchain: a tree recorded under one swiftlint or node version stays trusted after an upgrade that would fail
-  unchanged files, so such a failure shows at the merge gate, which runs everything, not at the push. Nor does it key
-  on scripts/build/lib, scripts/build/build-paths.sh or scripts/tools, which some checks load: a change there alone
-  keeps old trees trusted. A commit pushed to several refs at once gets the strongest run any of them needs, once:
+  unchanged files, so such a failure shows at the merge gate, which runs everything, not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
   dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 

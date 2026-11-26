@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { changedPaths } = require("./changed-paths");
+const { changedPaths, isHarness } = require("./changed-paths");
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.test" };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete env[name];
@@ -66,4 +66,51 @@ test("the command line prints the same list, one per line or NUL-separated, and 
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /^CHANGED_PATHS: changed-paths\.js: unknown argument --cached/);
   assert.equal(cli("--from", "NOT-A-REV").status, 2, "a git failure is an error, never an empty list");
+});
+
+// Review r6 of hooks-targeted: a change to scripts/build/build-paths.sh, which checks 11 and 50 run, passed a lane push
+// because no trigger list named it. Everything a check can load is harness, and a harness change runs every check.
+test("isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling", () => {
+  for (const rel of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/tools/generate-tokens.js", "scripts/verify/checks.d/10-swiftlint.sh",
+    "scripts/build/git-hooks/pre-push", "scripts/build/git-hooks.fixture.js", ".githooks/pre-commit", "package.json", "package-lock.json", "scripts/package.json",
+    ".claude/settings.json", ".claude/settings.local.json", "functions/tools/unit-tests.js"]) assert.ok(isHarness(rel), rel);
+  for (const rel of ["scripts/verify/run-checks.test.js", "functions/src/index.js", "functions/test/a.test.js", "functions/package.json", "docs/a.md", "parentodo-ios/project.yml", ".claude/skills/x/SKILL.md", "README.md"]) {
+    assert.ok(!isHarness(rel), rel);
+  }
+});
+
+// Every file reachable from a check by a path it names (a node or shell script it runs or sources, a module it
+// requires, "$(dirname "$0")/.." or "$root/" forms included) is harness. The reach stops at files the checks judge.
+const SUBJECTS = [
+  { re: /^functions\/(src|test)\//, why: "the functions code that check 50 tests and its tracer names" },
+  { re: /^\.claude\/hooks\//, why: "the agent hooks that check 72 reads as data" },
+];
+test("every file a check runs, sources or requires is in the harness", () => {
+  const repo = path.resolve(__dirname, "../../..");
+  const LITERAL = /((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]+?\.(?:sh|cjs|mjs|js))(?![\w.\/-])/g;
+  const RELATIVE = /\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)\/([A-Za-z0-9_.\/-]+\.(?:sh|js))/g;
+  const REQUIRE = /require\((["'])(\.{1,2}\/[^"']+)\1\)/g;
+  const resolve = (from, spec) => {
+    const base = path.relative(repo, path.resolve(repo, path.dirname(from), spec));
+    return [base, base + ".js", base + ".json", base + "/index.js"].find((c) => fs.existsSync(path.join(repo, c)) && fs.statSync(path.join(repo, c)).isFile()) || base;
+  };
+  const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
+  const from = new Map(checks.map((c) => [c, "a check"]));
+  const queue = [...checks];
+  while (queue.length) {
+    const file = queue.shift();
+    if (SUBJECTS.some((s) => s.re.test(file)) || !fs.existsSync(path.join(repo, file))) continue;
+    const text = fs.readFileSync(path.join(repo, file), "utf8");
+    const named = [...[...text.matchAll(LITERAL)].map((m) => m[1]), ...[...text.matchAll(RELATIVE)].map((m) => resolve(file, m[1])), ...[...text.matchAll(REQUIRE)].map((m) => resolve(file, m[2]))];
+    for (const rel of named) {
+      if (/node_modules|\.test\.js$/.test(rel) || from.has(rel)) continue;
+      from.set(rel, file);
+      queue.push(rel);
+    }
+  }
+  const outside = [...from].filter(([rel]) => !isHarness(rel) && !SUBJECTS.some((s) => s.re.test(rel))).map(([rel, by]) => rel + " (named by " + by + ")");
+  assert.deepEqual(outside, [], "add these to HARNESS in scripts/verify/lib/changed-paths.js");
+  for (const needed of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js", "functions/tools/check-functions.js"]) {
+    assert.ok(from.has(needed), "the walk reaches " + needed);
+  }
 });
