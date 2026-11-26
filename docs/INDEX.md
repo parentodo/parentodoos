@@ -46,6 +46,7 @@
 - [[policies/design/visual-testing-guide-for-designer]] — 디자이너용 시각 테스트 규칙
 - [[policies/localization/i18n-implementation-adr]] — i18n 구현 결정
 - [[policies/privacy/ip-geolocation-privacy-guide]] — IP Geolocation 개인정보·심사 대응
+- [[policies/privacy/2026-11-26-app-privacy-answers]] — App Store Connect App Privacy 답변 초안(데이터 종류별 답, 매니페스트 변경 제안)
 
 ### 운영
 
