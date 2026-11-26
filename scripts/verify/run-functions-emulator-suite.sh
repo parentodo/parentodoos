@@ -70,7 +70,7 @@ for (const [name, value] of Object.entries(config.emulators)) {
   // Node's fetch rejects the Fetch spec's blocked ports without connecting.
   const blocked = [];
   for (const [name, port] of Object.entries(ports)) {
-    const error = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) }).then(() => null, (e) => e);
+    const error = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(10000) }).then(() => null, (e) => e);
     if (error?.cause?.message === "bad port") blocked.push(`${name}=${port}`);
   }
   if (blocked.length) {

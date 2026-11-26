@@ -114,7 +114,7 @@ extension UserFlowUITests {
         )
         close.tap()
         XCTAssertTrue(
-            close.waitForNonExistence(timeout: 30),
+            close.waitForNonExistence(timeout: 150),
             "Close must dismiss the Guide assignment step"
         )
     }
@@ -125,7 +125,7 @@ extension UserFlowUITests {
         let card = require(
             app.buttons["contents-guide-card-us_ca_back_to_school"],
             id: "contents-guide-card-us_ca_back_to_school",
-            timeout: 5
+            timeout: 60
         )
         capture("width-guides")
         if !card.isHittable {
@@ -151,7 +151,7 @@ extension UserFlowUITests {
         // Selection and the birth date picker render in the same pass, so once the
         // child reads as selected a missing birth date would already show the picker.
         let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: child)
-        wait(for: [selected], timeout: 10)
+        wait(for: [selected], timeout: 60)
         XCTAssertFalse(
             app.descendants(matching: .any)["contents-birthdate-picker"].exists,
             "The fixture child must already have the birth date this Guide anchors on"
@@ -168,7 +168,7 @@ extension UserFlowUITests {
         let confirmation = requireSaveConfirmation()
         confirmation.tap()
         XCTAssertTrue(
-            save.waitForNonExistence(timeout: 30),
+            save.waitForNonExistence(timeout: 150),
             "Confirming the save must close the Guide assignment step"
         )
 
@@ -177,7 +177,7 @@ extension UserFlowUITests {
 
     /// The success alert mirrors one action into a button that contains a copy of
     /// itself, so the inner node is the only tappable owner of the identifier.
-    func requireSaveConfirmation(timeout: TimeInterval = 30) -> XCUIElement {
+    func requireSaveConfirmation(timeout: TimeInterval = 150) -> XCUIElement {
         let identifier = "contents-guide-save-confirm"
         let inner = app.alerts.buttons
             .matching(identifier: identifier)
@@ -200,7 +200,7 @@ extension UserFlowUITests {
         return inner.element
     }
 
-    func waitUntilEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) {
+    func waitUntilEnabled(_ element: XCUIElement, timeout: TimeInterval = 60) {
         let ready = expectation(
             for: NSPredicate(format: "isEnabled == true"),
             evaluatedWith: element
@@ -216,7 +216,7 @@ extension UserFlowUITests {
 
         let row = homeRow(withRowIdentifier: "todo-row-\(guide.firstTodoId)")
         XCTAssertTrue(
-            row.waitForExistence(timeout: 60),
+            row.waitForExistence(timeout: 300),
             "The saved Guide Todo \(guide.firstTodoId) must appear on Home"
         )
         XCTAssertTrue(
@@ -228,7 +228,7 @@ extension UserFlowUITests {
         for todoId in previousTodoIds {
             let previous = homeRow(withRowIdentifier: "todo-row-\(todoId)")
             XCTAssertTrue(
-                previous.waitForExistence(timeout: 30),
+                previous.waitForExistence(timeout: 150),
                 "The existing Todo \(todoId) must survive the Guide save"
             )
         }
@@ -242,7 +242,7 @@ extension UserFlowUITests {
             for: NSPredicate(format: "label == %@", expected),
             evaluatedWith: element
         )
-        guard XCTWaiter.wait(for: [settled], timeout: 30) == .completed else {
+        guard XCTWaiter.wait(for: [settled], timeout: 150) == .completed else {
             attachCurrentUIState(named: "guide-window")
             XCTFail("The saved Guide window '\(element.label)' must equal '\(expected)'")
             return
@@ -288,7 +288,7 @@ extension UserFlowUITests {
         )
         let rowId = "todo-row-\(todoId)"
         let row = homeRow(withRowIdentifier: rowId)
-        XCTAssertTrue(row.waitForExistence(timeout: 60), "\(todoId) must still be on Home")
+        XCTAssertTrue(row.waitForExistence(timeout: 300), "\(todoId) must still be on Home")
         let homeCopies = app.descendants(matching: .any).matching(identifier: rowId).count
         XCTAssertEqual(
             [homeCopies, serverCopies],
@@ -302,7 +302,7 @@ extension UserFlowUITests {
     }
 
     /// Waits until the server has acknowledged `expected` guideCreate operations and none is queued.
-    func waitForGuideCreates(acknowledged expected: Int, context: String, timeout: TimeInterval = 60) {
+    func waitForGuideCreates(acknowledged expected: Int, context: String, timeout: TimeInterval = 300) {
         let deadline = Date().addingTimeInterval(timeout)
         var states: [String] = []
         repeat {

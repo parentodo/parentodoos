@@ -28,7 +28,7 @@ test("the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file
   for (const [arch, whole, limit] of [["x86_64", "6000", "1200"], ["arm64", "3000", "600"]]) {
     const limits = path.join(root, `limits-${arch}`);
     const env = sealedEnv({ REPO_TOPLEVEL: root, PARENTODO_CPU_ARCH: arch, LIMITS: limits });
-    const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env });
+    const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.readFileSync(limits, "utf8"), `limit: ${whole}\nlimit: ${limit}\n`, arch);
     assert.match(result.stdout, new RegExp(`record: script_tests refuse false false script tests failed: scripts/slow\\.test\\.js \\(timeout ${limit}s\\) manual`), arch);
@@ -51,7 +51,7 @@ test("a failed combined script test run keeps its output and names the log", (t)
     "check_script_tests",
   ].join("\n");
   const env = sealedEnv({ REPO_TOPLEVEL: root });
-  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env });
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env });
   assert.equal(result.status, 0, result.stderr);
   const log = result.stdout.match(/combined run log: (\S+)\)/);
   assert.ok(log, result.stdout);

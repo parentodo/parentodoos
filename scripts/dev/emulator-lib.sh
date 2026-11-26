@@ -237,7 +237,7 @@ stop_emulator_pid() {
   emulator_pid_is_owned "$pid" "$expected_repo" || return 1
 
   kill "$pid" 2>/dev/null || true
-  for waited in $(seq 1 10); do
+  for waited in $(seq 1 50); do
     if ! kill -0 "$pid" 2>/dev/null; then
       wait "$pid" 2>/dev/null || true
       return 0

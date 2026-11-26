@@ -43,7 +43,7 @@ extension UserFlowUITests {
                 object: app.buttons[$0]
             )
         }
-        if XCTWaiter().wait(for: hidden, timeout: 10) != .completed {
+        if XCTWaiter().wait(for: hidden, timeout: 60) != .completed {
             attachCurrentUIState(named: "tab-bar-over-dialog")
             XCTFail("The tab bar must hide while a root dialog is up")
         }
@@ -53,11 +53,11 @@ extension UserFlowUITests {
         XCTAssertTrue(cancel.isHittable, "A tap where the Guides tab was must leave the dialog up")
 
         cancel.tap()
-        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "Cancel must close the dialog")
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 60), "Cancel must close the dialog")
         let shown = Self.tabIds.map {
             XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons[$0])
         }
-        if XCTWaiter().wait(for: shown, timeout: 10) != .completed {
+        if XCTWaiter().wait(for: shown, timeout: 60) != .completed {
             attachCurrentUIState(named: "tab-bar-missing-after-dialog")
             XCTFail("The tab bar must come back after the dialog closes")
         }

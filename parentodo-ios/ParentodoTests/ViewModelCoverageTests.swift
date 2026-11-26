@@ -191,7 +191,7 @@ struct FamilyDataStoreTests {
 
 @MainActor
 private func waitUntil(
-    timeoutNanoseconds: UInt64 = 500_000_000,
+    timeoutNanoseconds: UInt64 = 60_000_000_000,
     _ predicate: @MainActor @escaping () -> Bool
 ) async {
     let step: UInt64 = 10_000_000

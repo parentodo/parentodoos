@@ -52,7 +52,7 @@ if (args[0] === "list") {
   return {
     state: () => JSON.parse(fs.readFileSync(statePath, "utf8")),
     run: () => spawnSync("bash", [script, "prepare", udid], {
-      encoding: "utf8", timeout: 15000,
+      encoding: "utf8", timeout: 300000,
       env: {
         ...process.env, PATH: `${root}:${process.env.PATH}`, TMPDIR: root,
         SIMCTL_BIN: "xcrun simctl", PREPARE_STATE: statePath, PREPARE_FAIL: fail,

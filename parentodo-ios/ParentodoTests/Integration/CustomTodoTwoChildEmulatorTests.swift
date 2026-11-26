@@ -133,7 +133,7 @@ struct CustomTodoTwoChildEmulatorTests {
         let acknowledgement = try await waitForAcknowledgement(
             familyRef: context.familyRef,
             operationId: operation.id,
-            timeout: .seconds(60)
+            timeout: .seconds(300)
         )
         #expect(acknowledgement["state"] as? String == TodoMutationState.acknowledged.rawValue)
         let encodedPayload = try #require(acknowledgement["payload"] as? [String: Any])
@@ -181,7 +181,7 @@ struct CustomTodoTwoChildEmulatorTests {
         _ = try await waitForAcknowledgement(
             familyRef: context.familyRef,
             operationId: operation.id,
-            timeout: .seconds(60)
+            timeout: .seconds(300)
         )
 
         let replayed = try await serverTodos(familyRef: context.familyRef)
@@ -304,7 +304,7 @@ struct CustomTodoTwoChildEmulatorTests {
     private func waitForAcknowledgement(
         familyRef: DocumentReference,
         operationId: String,
-        timeout: Duration = .seconds(30)
+        timeout: Duration = .seconds(150)
     ) async throws -> [String: Any] {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         var lastState = "unread"
@@ -332,7 +332,7 @@ struct CustomTodoTwoChildEmulatorTests {
     @MainActor
     private func waitUntil(
         _ description: String,
-        timeout: Duration = .seconds(30),
+        timeout: Duration = .seconds(150),
         _ condition: @MainActor () async throws -> Bool
     ) async throws {
         let deadline = ContinuousClock.now.advanced(by: timeout)

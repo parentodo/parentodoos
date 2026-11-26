@@ -163,6 +163,10 @@ struct TodoLifecycleRequestContractTests {
         try await client.shiftChain(familyId: "family-1", targetTodoId: "todo-1", affectedTodoIds: ["todo-1", "todo-2"], offset: DateComponents(year: 3, month: 2, day: 1), expectedUpdatedAtByTodoId: ["todo-1": date, "todo-2": date])
         let requests = requestBox.requests
         #expect(requests.count == 1)
+        // The unit-test host leaves the emulator switch off, so the lifecycle call keeps URLRequest's 60 s default;
+        // EndpointContractTests proves the 300 s emulator side of Endpoint.request(for:), which this request is built by.
+        #expect(!UserRepository.useEmulators)
+        #expect(requests.first?.timeoutInterval == 60)
         let shift = try #require(requests.first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         let shiftData = try #require(shift["data"] as? [String: Any])
         #expect(shiftData["databaseId"] as? String == databaseID)

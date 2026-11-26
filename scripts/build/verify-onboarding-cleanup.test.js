@@ -23,7 +23,7 @@ cleanup_emulators() { :; }
 ui_test_lock_release() { :; }
 REPO_DIR='${root}' PREPARED_SIMULATOR='${UDID}' UI_LOCK_UDID='' KEEP_EMULATORS=false
 cleanup_on_exit`;
-  const result = spawnSync("bash", ["-c", command], { encoding: "utf8", timeout: 15000 });
+  const result = spawnSync("bash", ["-c", command], { encoding: "utf8", timeout: 300000 });
   const calls = fs.existsSync(guardLog) ? fs.readFileSync(guardLog, "utf8") : "";
   return { result, calls };
 }

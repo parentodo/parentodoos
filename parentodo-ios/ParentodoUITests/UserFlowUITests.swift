@@ -22,7 +22,7 @@ final class UserFlowUITests: LoginUITestBase {
             for: NSPredicate(format: "isEnabled == true"),
             evaluatedWith: complete
         )
-        wait(for: [completeReady], timeout: 60)
+        wait(for: [completeReady], timeout: 300)
         let expanded = settledFrame(of: row)
         XCTAssertEqual(expanded.minY, resting.minY, accuracy: 2, "Expanding must not move the row")
 
@@ -36,11 +36,11 @@ final class UserFlowUITests: LoginUITestBase {
         let save = require(
             app.buttons["todo-completion-date-save"],
             id: "todo-completion-date-save",
-            timeout: 10
+            timeout: 60
         )
         save.tap()
         XCTAssertTrue(
-            complete.waitForNonExistence(timeout: 30),
+            complete.waitForNonExistence(timeout: 150),
             "Completing must remove the row from the pending list and close the action panel"
         )
 
@@ -51,7 +51,7 @@ final class UserFlowUITests: LoginUITestBase {
         createNextWeekTodo(title: Self.customTodoTitle)
         let createdRow = homeRow(containingTitle: Self.customTodoTitle)
         XCTAssertTrue(
-            createdRow.waitForExistence(timeout: 60),
+            createdRow.waitForExistence(timeout: 300),
             "The custom Todo must appear in the Home pending list"
         )
         capture("flow-custom-todo-created")
@@ -62,7 +62,7 @@ final class UserFlowUITests: LoginUITestBase {
         // Stage B: edit that Todo, then push its date by a day, a week and a month at once.
         editCustomTodo(createdRow, storedTitle: Self.customTodoTitle, newTitle: Self.editedTodoTitle)
         let editedRow = homeRow(containingTitle: Self.editedTodoTitle)
-        XCTAssertTrue(editedRow.waitForExistence(timeout: 60), "The edited title must be visible on Home")
+        XCTAssertTrue(editedRow.waitForExistence(timeout: 300), "The edited title must be visible on Home")
         XCTAssertFalse(
             editedRow.label.contains(Self.customTodoTitle),
             "The row must show only the new title, got: \(editedRow.label)"
@@ -86,7 +86,7 @@ final class UserFlowUITests: LoginUITestBase {
         returnToHomeIfNeeded()
         let guideRow = firstGuideGeneratedRow()
         XCTAssertTrue(
-            guideRow.waitForExistence(timeout: 10),
+            guideRow.waitForExistence(timeout: 60),
             "A guide-generated Todo row must be addressable by its todo-row identifier"
         )
         let guideTodoId = todoIdentifier(of: guideRow)
@@ -100,7 +100,7 @@ final class UserFlowUITests: LoginUITestBase {
 
         let shiftedGuideRow = homeRow(withRowIdentifier: "todo-row-\(guideTodoId)")
         XCTAssertTrue(
-            shiftedGuideRow.waitForExistence(timeout: 60),
+            shiftedGuideRow.waitForExistence(timeout: 300),
             "The shifted guide Todo must stay on Home"
         )
         XCTAssertEqual(

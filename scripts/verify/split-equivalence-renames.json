@@ -116,42 +116,42 @@
     "from": "js: an Apple-silicon Mac gets 1800 s for the unit pass",
     "to": "js: an Apple-silicon Mac gets 9000 s for the unit pass",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/unit-timeout.test.js",
     "from": "js: an Intel Mac gets 3600 s for the unit pass",
     "to": "js: an Intel Mac gets 18000 s for the unit pass",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/unit-timeout.test.js",
     "from": "js: without an override the helper reads this machine and answers 1800 or 3600",
     "to": "js: without an override the helper reads this machine and answers 9000 or 18000",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: the anchor pass gets 2700 s on Apple silicon and 6000 s on Intel",
     "to": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: the anchor pass limit is its own: the unit pass keeps 1800 s on Apple silicon",
     "to": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
-    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+    "commit": "dbc5aef977a813c463ff8958e1cd50af903f785d"
   },
   {
     "file": "scripts/verify/preflight/checks-scripts.test.js",
     "from": "js: the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file that times out alone 240 s and 120 s",
     "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
     "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
-    "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
+    "commit": "2dc1ec941d57ae7109e8372eafa776d894d89ba9"
   },
   {
     "file": "functions/test/formal-sync-graph-replay.test.js",
@@ -173,5 +173,12 @@
     "to": "js: the suite gives a cold function worker at least 450 s to load, and a caller can only raise it",
     "reason": "Ledger nit (gate-test-allow2 r4): the suite passed a smaller or non-numeric caller value through; it now uses the 450 s floor of emulator-lib.sh (scripts/dev/emulator-discovery-timeout.sh). The test still proves the unset case, and adds 90 and abc (both 450) beside 900 (kept). Renamed in the commit after this one.",
     "commit": "64a6c31ca24286218216f1b7da3aaa0057d08497"
+  },
+  {
+    "file": "scripts/verify/check-tight-bounds.test.js",
+    "from": "js: checks.d/63-tight-bounds.sh is the only 63 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "to": "js: checks.d/64-tight-bounds.sh is the only 64 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "reason": "Train 1 (merged in this commit's parent) added checks.d/63-test-renames.sh, so the tight-bounds hook moved to 64; the title names the hook file, so it follows. The test still proves the hook is alone at its number, executable, and runs the check.",
+    "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
   }
 ]

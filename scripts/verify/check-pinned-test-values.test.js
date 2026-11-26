@@ -205,7 +205,7 @@ test("a changed tolerance literal does not hide a changed pinned value", () => {
 test("a name that merely contains timeout is still a design value", () => {
   const diff = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-let timeoutPadding: CGFloat = 16", "+let timeoutPadding: CGFloat = 24"].join("\n");
   assert.equal(pinnedChanges(diff).length, 1);
-  const real = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-wait(timeout: 5)", "+wait(timeout: 9)"].join("\n");
+  const real = ["diff --git a/" + PINNED + " b/" + PINNED, "+++ b/" + PINNED, "@@ -1 +1 @@", "-wait(timeout: 5)", "+wait(timeout: 9)"].join("\n"); // bound-ok: fixture diff text
   assert.deepEqual(pinnedChanges(real), []);
 });
 

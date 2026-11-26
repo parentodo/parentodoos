@@ -161,13 +161,13 @@ const BAD_PORTS = new Set([1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 
 const DEFAULT_SUITE_PORTS = { auth: 9099, firestore: 8080, functions: 5001, ui: 4000, ...FIREBASE_DEFAULT_PORTS };
 
 function usableOffsets(lib) {
-  const result = spawnSync("bash", ["-c", `source ${JSON.stringify(lib)}; emu_usable_offsets`], { encoding: "utf8", timeout: 10000 });
+  const result = spawnSync("bash", ["-c", `source ${JSON.stringify(lib)}; emu_usable_offsets`], { encoding: "utf8", timeout: 300000 });
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim().split(/\s+/).map(Number);
 }
 
 // Review L4: offsets 200 and 400 put auth on 9299/9499 and ui on 4400, the default suite's eventarc, tasks and hub.
-test("no usable offset shares a port with another offset or the default suite, or lands on a bad port", { timeout: 30000 }, (t) => {
+test("no usable offset shares a port with another offset or the default suite, or lands on a bad port", { timeout: 900000 }, (t) => {
   const lib = makeFixture(t, bothFree);
   const repo = path.dirname(path.dirname(path.dirname(lib)));
   fs.writeFileSync(path.join(repo, "firebase.json"), JSON.stringify({ firestore: MULTI_DATABASE_FIRESTORE, emulators: { auth: { port: 9099 }, ui: { enabled: true } } }));
@@ -201,10 +201,10 @@ done`;
   assert.equal(owner.size, (offsets.length + 1) * 9);
 });
 
-test("the per-worktree fallback offset is always a usable one", { timeout: 30000 }, (t) => {
+test("the per-worktree fallback offset is always a usable one", { timeout: 900000 }, (t) => {
   const lib = makeFixture(t, bothFree);
   const usable = new Set(usableOffsets(lib));
-  const result = spawnSync("bash", ["-c", `source ${JSON.stringify(lib)}; for i in $(seq 1 300); do _emu_port_offset "wt-lane-$i"; echo; done`], { encoding: "utf8", timeout: 20000 });
+  const result = spawnSync("bash", ["-c", `source ${JSON.stringify(lib)}; for i in $(seq 1 300); do _emu_port_offset "wt-lane-$i"; echo; done`], { encoding: "utf8", timeout: 300000 });
   assert.equal(result.status, 0, result.stderr);
   for (const offset of result.stdout.trim().split("\n").map(Number)) assert.ok(usable.has(offset), `fallback offset ${offset} is not usable`);
 });

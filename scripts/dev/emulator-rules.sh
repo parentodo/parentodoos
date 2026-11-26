@@ -41,12 +41,12 @@ NODE
 emulator_rules_enforced() {
   local url status
   url="http://127.0.0.1:$EMU_FIRESTORE_PORT/v1/projects/parentodo-4e4c6/databases/(default)/documents/rulesProbe/probe-$$"
-  status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X PATCH \
+  status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 50 -X PATCH \
     -H 'Content-Type: application/json' -d '{"fields":{}}' "$url") || status="${status:-000}"
   case "$status" in
     403) return 0 ;;
     200)
-      curl -s -o /dev/null --max-time 10 -X DELETE -H 'Authorization: Bearer owner' "$url" || true
+      curl -s -o /dev/null --max-time 50 -X DELETE -H 'Authorization: Bearer owner' "$url" || true
       _emu_log "ERROR: The Firestore emulator on port $EMU_FIRESTORE_PORT accepted an unauthenticated write: firestore.rules is not loaded. A multi-database config (firebase.json) loads no rules; start the suite through start_or_reuse_emulators."
       return 1
       ;;

@@ -132,9 +132,9 @@ for (const bad of ["10m", "0", "010"]) {
   });
 }
 
-// The default stall window (600 s) is far longer than the case's own limit, so a start that waited instead of
-// failing at once would fail the case.
-test("a start whose emulator process exits fails at once and names the last log line", { timeout: 300000 }, async (t) => {
+// A start that waited for the default stall window (600 s) instead of failing at once would end with the stalled
+// error, which the case refutes; the case's own limit (1500 s) only catches a start that never ends.
+test("a start whose emulator process exits fails at once and names the last log line", { timeout: 1500000 }, async (t) => {
   const result = await startSuite(t, { mode: "exits" });
   assert.equal(result.start, "refused", result.output);
   assert.match(result.output, /ERROR: Emulator process died before it was ready\. Its last log line: Error: the functions emulator could not load its code\. Check /, result.output);

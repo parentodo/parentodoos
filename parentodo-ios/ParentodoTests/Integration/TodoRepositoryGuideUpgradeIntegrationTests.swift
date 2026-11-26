@@ -205,7 +205,7 @@ private func waitForSnapshot(
     _ box: TodoSnapshotBox,
     matching predicate: ([Todo]) -> Bool
 ) async throws {
-    let deadline = Date().addingTimeInterval(15)
+    let deadline = Date().addingTimeInterval(75)
     while Date() < deadline {
         if predicate(box.latest) { return }
         try await Task.sleep(for: .milliseconds(100))
