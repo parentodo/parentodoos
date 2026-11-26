@@ -23,7 +23,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 if [[ ${#TESTS[@]} -eq 0 ]]; then
-  TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js test/family-purge.integration.test.js test/account-deletion.integration.test.js)
+  TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js test/family-purge.integration.test.js test/account-deletion.integration.test.js test/formal-account-deletion-replay.integration.test.js)
 fi
 
 BASE_CONFIG="$REPO_DIR/firebase.rules-test.json"
