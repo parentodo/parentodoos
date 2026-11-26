@@ -33,5 +33,40 @@
     "to": "js: F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed",
     "reason": "Owner Q-03 transition (2026-11-25): a missing today is now accepted (the earliest civil today, UTC-12). The remaining refusal cases (present but out of range, malformed, null) keep their own test under the new name.",
     "commit": "1b30f1071ed96a21372f2e540924de709adcd7f8"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: an Apple-silicon Mac gets 1800 s for the unit pass",
+    "to": "js: an Apple-silicon Mac gets 9000 s for the unit pass",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: an Intel Mac gets 3600 s for the unit pass",
+    "to": "js: an Intel Mac gets 18000 s for the unit pass",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: without an override the helper reads this machine and answers 1800 or 3600",
+    "to": "js: without an override the helper reads this machine and answers 9000 or 18000",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass gets 2700 s on Apple silicon and 6000 s on Intel",
+    "to": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass limit is its own: the unit pass keeps 1800 s on Apple silicon",
+    "to": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
   }
 ]
