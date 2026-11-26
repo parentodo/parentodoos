@@ -48,7 +48,10 @@
 # 27/27, check-sync-graph-current.sh current), so the files the departure and re-join cases describe are listed now:
 # the sweep (departed-operations.js), its trigger host (member-triggers.js), the permanent delete the re-join case reads
 # (todo-lifecycle.js) and the re-join (invites.js). The sync line moves to 890c46de.
-sync 890c46de54b2e36ec39f6edd2915f7347b23c5c3
+# 2026-11-26 (review lc5-deact F1): the sweep's skip now matches the model's Gone and the Rules' isActiveOperationActor
+# (Member active AND users/{actor_uid} still points at this family and Member); before, a Member a peer restored after the
+# parent left made the sweep skip. The model is unchanged: its sweep already ends every op of an actor that is gone.
+sync b5d707509866761ef6beabc01f1e296a166fb2b0
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

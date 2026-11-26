@@ -181,3 +181,23 @@ test("LC5: the sweep leaves the queued op docs of a parent whose Member is activ
   assert.deepEqual(await endDepartedParentOperations(DATABASE_ID, familyId, "leaver"), { acknowledged: 0, rejected: 0 });
   assert.deepEqual(await states(ops), before);
 });
+
+test("LC5 F1: the sweep ends the op docs of a parent who left even when a peer restored its Member first", async () => {
+  const family = await fixture("restored");
+  const { stayer, leaver, familyId, familyRef, ops } = family;
+  // departParent without the Member archive: the race in which restoreMember cleared archived_at before the
+  // sweep ran. Rules still deny this actor (isActiveOperationActor needs it to be an active parent).
+  const now = Timestamp.now();
+  const batch = db.batch();
+  batch.update(familyRef, {
+    user_ids: [stayer.uid], active_parent_user_ids: [stayer.uid], archived_parent_user_ids: [leaver.uid], updated_at: now,
+  });
+  batch.update(db.collection("users").doc(leaver.uid), { family_id: null, member_id: null, updated_at: now });
+  await batch.commit();
+
+  assert.deepEqual(await endDepartedParentOperations(DATABASE_ID, familyId, "leaver"), { acknowledged: 1, rejected: 2 });
+  const after = await states(ops);
+  assert.equal(after.shift.state, "rejected");
+  assert.equal(after["delete-applied"].state, "acknowledged");
+  assert.equal(after["stayer-shift"].state, "queued");
+});

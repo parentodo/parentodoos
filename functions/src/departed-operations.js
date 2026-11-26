@@ -23,6 +23,16 @@ function receiptSaysOk(operation, receipt) {
     && normalizeDate(receipt.acknowledged_at) != null;
 }
 
+// F1 (review lc5-deact): skip only when Rules would still let the actor write its op doc
+// (isActiveOperationActor): the Member is active AND the actor's users doc still points at this family and Member.
+// A Member a peer restored after the parent left (restoreMember has no role check) is not enough.
+function actorCanStillWrite(memberSnap, userSnap, familyId, memberId) {
+  const member = memberSnap.data() || {};
+  const user = userSnap.data() || {};
+  return memberSnap.exists && member.archived_at == null && member.deleted_at == null
+    && userSnap.exists && user.family_id === familyId && user.member_id === memberId;
+}
+
 async function endDepartedParentOperations(databaseId, familyId, memberId, now = new Date()) {
   const db = dbFor(databaseId);
   const familyRef = db.collection("family").doc(familyId);
@@ -37,10 +47,10 @@ async function endDepartedParentOperations(databaseId, familyId, memberId, now =
         transaction.get(candidate.ref),
         transaction.get(familyRef.collection("operationReceipts").doc(candidate.id)),
       ]);
-      const member = memberSnap.data() || {};
-      if (memberSnap.exists && member.archived_at == null && member.deleted_at == null) return null;
       const operation = operationSnap.data();
       if (!operationSnap.exists || operation.state !== "queued") return null;
+      const userSnap = await transaction.get(db.collection("users").doc(operation.actor_uid));
+      if (actorCanStillWrite(memberSnap, userSnap, familyId, memberId)) return null;
       const ok = receiptSaysOk(operation, receiptSnap.exists ? receiptSnap.data() : null);
       transaction.update(candidate.ref, {
         state: ok ? "acknowledged" : "rejected",
