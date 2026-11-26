@@ -406,7 +406,7 @@ function writerOf(root, landing) {
     for (const sha of commitsOf.get(doc)) {
       const at = `${sha}:${doc}`;
       if (!keysAt.has(at)) {
-        const shown = gitOk(root, ["show", at]);
+        const shown = spawnSync("git", ["show", at], { cwd: root, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
         const keys = new Set();
         if (shown.status === 0) for (const found of parseCites(doc, shown.stdout, (cited) => ({ file: cited }))) for (const it of found.items) keys.add(`${found.cited}:${it.a}-${it.b}`);
         keysAt.set(at, keys);
