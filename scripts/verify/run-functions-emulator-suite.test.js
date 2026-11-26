@@ -38,7 +38,7 @@ test("a usable offset starts the emulators from the offset single-database confi
 // firebase-tools drops a request whose new function worker does not load within FUNCTIONS_DISCOVERY_TIMEOUT s; the
 // gate's functions suite gets the same 450 s as every emulator-lib.sh start.
 test("the suite gives a cold function worker at least 450 s to load, and a caller can only raise it", () => {
-  for (const [caller, limit] of [[undefined, "450"], ["", "450"], ["90", "450"], ["abc", "450"], ["900", "900"]]) {
+  for (const [caller, limit] of [[undefined, "450"], ["", "450"], ["90", "450"], ["abc", "450"], ["900", "900"], ["2147483", "2147483"], ["3000000", "2147483"], ["99999999999", "2147483"]]) {
     const result = runWithFakeFirebase(["--port-offset", "70"], 0, caller === undefined ? {} : { FUNCTIONS_DISCOVERY_TIMEOUT: caller });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.invoked, new RegExp(`^FUNCTIONS_DISCOVERY_TIMEOUT=${limit} emulators:exec `), String(caller));
