@@ -3,7 +3,7 @@ import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-@Suite("Custom todo drain queue progression", .serialized, .tags(.integration))
+@Suite("Custom todo drain queue progression", .serialized, .tags(.integration), .todoCreatorScan)
 struct CustomTodoDrainQueueProgressionTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else {

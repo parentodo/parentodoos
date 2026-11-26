@@ -4,7 +4,7 @@ import FirebaseAuth
 import FirebaseFirestore
 @testable import Parentodo
 
-@Suite("Siri fuzzy capture integration", .serialized, .tags(.integration))
+@Suite("Siri fuzzy capture integration", .serialized, .tags(.integration), .todoCreatorScan)
 struct SiriFuzzyCaptureIntegrationTests {
 
     init() async throws {

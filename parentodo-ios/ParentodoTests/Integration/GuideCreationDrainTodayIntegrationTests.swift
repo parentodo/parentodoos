@@ -5,7 +5,7 @@ import Testing
 
 /// SR-029 (Q-11): the send of a queued Guide create filters its items again with the
 /// device today at send time, under the real Rules.
-@Suite("Guide creation drain-time today (emulator)", .serialized, .tags(.integration))
+@Suite("Guide creation drain-time today (emulator)", .serialized, .tags(.integration), .todoCreatorScan)
 struct GuideCreationDrainTodayIntegrationTests {
     private static let anchorDate = Date(timeIntervalSince1970: 1_704_067_200)
 

@@ -39,6 +39,7 @@ struct AuthenticatedFamilyFixture {
                 ChildInput(name: "Child", gender: "unspecified", birthDate: childBirthDate, isBorn: true)
             ] : []
         )
+        TodoCreatorScanRegistry.register(familyId: family.familyId)
         guard let parentMemberId = try await UserRepository.firestoreDB
             .collection("users").document(auth.uid).getDocument().data()?["member_id"] as? String else {
             throw FixtureError.missingParent

@@ -3,7 +3,7 @@ import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-@Suite("Custom Todo two-child emulator flow", .serialized, .tags(.integration))
+@Suite("Custom Todo two-child emulator flow", .serialized, .tags(.integration), .todoCreatorScan)
 struct CustomTodoTwoChildEmulatorTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else {

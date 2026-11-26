@@ -7,7 +7,7 @@ import Testing
 // asserts what the code does TODAY and names the defect and the decided rule that will change it. The fix commit for
 // that rule replaces the pin with the decided assertion; until then a failing pin means the behavior changed without
 // that fix. The unit pins (D5, D7 Swift half, D8) are in SyncDefectPinTests.swift; one basename per target.
-@Suite("Sync defect pins (emulator)", .serialized, .tags(.integration))
+@Suite("Sync defect pins (emulator)", .serialized, .tags(.integration), .todoCreatorScan)
 struct SyncDefectPinIntegrationTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else { throw SyncDefectPinEmulatorSkip() }

@@ -3,7 +3,7 @@ import Testing
 import FirebaseFirestore
 @testable import Parentodo
 
-@Suite("TodoRepository Chain Shift Transactions", .serialized, .tags(.integration))
+@Suite("TodoRepository Chain Shift Transactions", .serialized, .tags(.integration), .todoCreatorScan)
 struct TodoRepositoryChainShiftTransactionTests {
     init() async {
         await EmulatorSetup.configure()

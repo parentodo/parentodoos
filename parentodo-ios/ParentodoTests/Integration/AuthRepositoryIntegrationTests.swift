@@ -5,7 +5,7 @@ import FirebaseAuth
 
 // MARK: - AuthRepository Integration Tests (Firebase Emulator)
 
-@Suite("AuthRepository Integration", .serialized, .tags(.integration))
+@Suite("AuthRepository Integration", .serialized, .tags(.integration), .todoCreatorScan)
 struct AuthRepositoryIntegrationTests {
 
     init() async throws {

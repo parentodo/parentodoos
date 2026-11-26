@@ -22,6 +22,22 @@ extension LayerConfig {
         name: "Sources",
         subdirectory: "",
         rules: [
+            .forbidMemberReference(
+                baseName: nil,
+                memberName: "setData",
+                allowedPathPrefixes: [
+                    "Repositories/FamilyCreation.swift",                          // the family, its Members, the users link
+                    "Repositories/FirestoreTodoSyncStorage.swift",                // the TodoSyncTransaction adapter
+                    "Repositories/TodoRepositoryGuidesOperation+Feature.swift",   // Guide add: subscription and Todos
+                    "Repositories/TodoRepositoryOperationTransactions.swift",     // custom Todo drain
+                    "Repositories/UserRepository.swift"                           // users/{uid}
+                ],
+                text: RuleText(
+                    ruleID: "FIRESTORE_SET_DATA_ONLY_IN_WRITERS",
+                    message: "writes a whole Firestore document outside the named writer files. A Todo create here would skip the created_by_member_id builders (account deletion OQ2).",
+                    fix: "Write through the owning repository. If this is a new document writer, add the file to this list with what it writes; a new Todo create must use CustomTodoDocumentPlan.values or TodoRepository.guideTodoDocumentData."
+                )
+            ),
             .requireDictionaryKey(
                 whenKeys: ["window_start", "created_at"],
                 requiredKey: "created_by_member_id",
