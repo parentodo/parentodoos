@@ -52,6 +52,8 @@ struct CustomTodoDocumentPlan: Sendable, Equatable {
             "previous_status": NSNull(),
             "task_type": NSNull(),
             "created_at": createdAt,
+            // OQ2 (account deletion, owner 2026-11-25): the parent who created it. The drain runs as that parent.
+            "created_by_member_id": actorMemberId,
             "updated_at": updatedAt,
             "updated_by": actorMemberId
         ]

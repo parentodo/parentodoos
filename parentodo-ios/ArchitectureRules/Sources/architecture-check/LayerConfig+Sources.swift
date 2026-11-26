@@ -22,6 +22,15 @@ extension LayerConfig {
         name: "Sources",
         subdirectory: "",
         rules: [
+            .requireDictionaryKey(
+                whenKeys: ["window_start", "created_at"],
+                requiredKey: "created_by_member_id",
+                text: RuleText(
+                    ruleID: "TODO_CREATE_RECORDS_CREATOR",
+                    message: "A new Todo document must record the Member that created it (account deletion OQ2, owner 2026-11-25), so a later step can find the Todos a parent made.",
+                    fix: "Add \"created_by_member_id\": the acting parent's Member id (the operation's actorMemberId), or NSNull() with a comment when no parent acts. See CustomTodoDocumentPlan.values and TodoRepository.guideTodoDocumentData."
+                )
+            ),
             .forbidSwiftLintSuppression(
                 ruleID: "SOURCE_NO_SWIFTLINT_SUPPRESSION",
                 message: "SwiftLint suppression directives are forbidden in app Sources.",

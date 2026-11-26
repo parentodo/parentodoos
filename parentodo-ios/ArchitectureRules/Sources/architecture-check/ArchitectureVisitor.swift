@@ -137,6 +137,11 @@ final class ArchitectureVisitor: SyntaxVisitor {
         ConfirmationRules.endClosure(node, context: context)
     }
 
+    override func visit(_ node: DictionaryExprSyntax) -> SyntaxVisitorContinueKind {
+        DocumentShapeRules.checkDictionary(node, context: context)
+        return .visitChildren
+    }
+
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
         ConfirmationRules.checkIntentAssignment(node, context: context)
         LayerBoundaryRules.checkSequenceDowncasts(node, context: context)
