@@ -75,5 +75,12 @@
     "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
     "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
     "commit": "2dc1ec941d57ae7109e8372eafa776d894d89ba9"
+  },
+  {
+    "file": "scripts/verify/check-test-hygiene.test.js",
+    "from": "js: today's tree passes with the committed baseline (--all) in under 5 seconds",
+    "to": "js: today's tree passes with the committed baseline (--all)",
+    "reason": "Owner order 2026-11-26: no wall-clock bounds in gated tests. Part 1 (f97c94d1) dropped the 5 s assert, which failed the gate under load; the test still proves check-test-hygiene --all exits 0 on today's tree with the committed baseline.",
+    "commit": "b8f7ee9c2b2fd9f50e643123dc185e18603a8025"
   }
 ]
