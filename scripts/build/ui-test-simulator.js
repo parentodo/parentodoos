@@ -45,7 +45,7 @@ function defaultTarget() {
 // Simulator.app draws a device window a moment after it is asked to, so the check is polled.
 // Returns the last failure, or "" once the viewer is visible.
 function waitForViewer(name, attempts) {
-  const pollMs = Number(process.env.PARENTODO_VIEWER_POLL_MS || 2000);
+  const pollMs = Number(process.env.PARENTODO_VIEWER_POLL_MS || 2000); // bound-ok: poll interval of the viewer wait, limits no work
   const check = ["swift", path.join(__dirname, "check-ui-simulator-viewer.swift"), name];
   let failure = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {

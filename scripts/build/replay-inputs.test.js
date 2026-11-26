@@ -127,7 +127,7 @@ test("the bash reader and the node reader agree on a table, its continuation lin
     "beta-rest suite=Alpha unit=keep tier=sample seconds=90 timeout=100/200 \\",
     "  env=TEST_RUNNER_MODE=rest env=TEST_RUNNER_SEED=7 nightly-env=TEST_RUNNER_MODE=full \\",
     "  nightly-part=TEST_RUNNER_PART=1,TEST_RUNNER_OF=2 nightly-part=TEST_RUNNER_PART=2,TEST_RUNNER_OF=2 \\",
-    "  nightly-seconds=3000 nightly-timeout=9000 in=a in=b/*.swift",
+    "  nightly-seconds=3000 nightly-timeout=9000 in=a in=b/*.swift", // bound-ok: fixture text of a replay-suites row
     "",
   ].join("\n");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-replay-table-"));

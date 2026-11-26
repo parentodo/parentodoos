@@ -264,7 +264,7 @@ test("the nightly tier runs each row's full tier, one run per part, without the 
   const part = "TEST_RUNNER_FORMAL_SYNC_REPLAY_PART";
   const fixture = replayFixture(t, [A, B], { [A]: [
     "tier=sample", "env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample", "nightly-env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=full",
-    `nightly-part=${part}=1of2`, `nightly-part=${part}=2of2`, "nightly-seconds=21600", "nightly-timeout=50000",
+    `nightly-part=${part}=1of2`, `nightly-part=${part}=2of2`, "nightly-seconds=21600", "nightly-timeout=50000", // bound-ok: fixture text of a replay-suites row
   ] });
   const envLog = path.join(fixture.root, "xcodebuild-env.log");
   const result = await fixture.build({

@@ -7,32 +7,76 @@
 //   node scripts/verify/check-tight-bounds.js --staged | --all
 //
 // Files: test files (scripts/verify/test-hygiene-lib.js isTestFile: Swift tests, *.test.js, functions/test, the
-// xctestplan) and the scripts under scripts/ (*.sh, *.js), fixtures excepted. The check sees these forms only:
-//   SWIFT_TIMEOUT   Swift test "timeout: N" or "timeout: TimeInterval = N" (seconds)        floor 60 s
-//   SWIFT_TIMELIMIT Swift Testing .timeLimit(.minutes(N))                                   floor 10 min
-//   PLAN_ALLOWANCE  xctestplan "defaultTestExecutionTimeAllowance" / "maximum..." (seconds) floor 300 s
-//   JS_TIMEOUT      JavaScript "timeout: N" or "timeoutMs = N" (milliseconds)                floor 300000 ms
-//   ENV_SECONDS     a default in ${NAME:-N} (shell) or process.env.NAME || N (JavaScript), where NAME holds
-//                   TIMEOUT or SECONDS (seconds)                                             floor 300 s
+// xctestplan) and the scripts under scripts/ (*.sh, *.js, *.mjs, *.cjs), fixtures excepted.
+// The check reads deadline sites (the SITES table below), not every number: a parameter or argument named timeout...,
+// a variable named ...deadline..., a clock's now plus a Duration, DispatchTime .now() + N, Date.now() + N (JavaScript),
+// SECONDS + N (shell), .timeLimit, the test plan allowance, and the default of an environment variable whose name holds
+// TIMEOUT, SECONDS or _MS. The unit comes from the Duration wrapper or the name (...Ms / _MS / Milliseconds = ms,
+// ...Nanoseconds = ns, ...Seconds = s); a plain JavaScript timeout is ms, a plain Swift one s. A product of literals
+// (30 * 60) is multiplied out. Floors: Swift waits and deadlines 60 s, .timeLimit 10 min, everything else 300 s.
 // A line that must stay below its floor says why in a comment on that line: "bound-ok: <reason>". Use it for a
 // negative wait (success means absence, so it always runs to its end), a value that drives the timeout path of the
-// test itself, and a poll interval, grace or minimum age that limits no work.
+// test itself, fixture text, and a poll interval, grace or minimum age that limits no work.
+//
+// Limits (the check passes these; write a bound as a literal at a deadline site so it is seen):
+// - a named constant or variable (const TIMEOUT_MS = 5000 ... { timeout: TIMEOUT_MS }; timeout: kShort), shorthand
+//   ({ timeout }), arithmetic other than a product of literals;
+// - a deadline whose variable is not named ...deadline... (let end = Date().addingTimeInterval(5)), a run-loop spin
+//   (RunLoop.main.run(until: Date().addingTimeInterval(1))), Task.sleep;
+// - shell timeout N, curl --max-time N, seq/until loop counts, printf limits, positional limits (run(cmd, 1500000));
+// - an environment variable whose name holds none of TIMEOUT, SECONDS, _MS (${FOO_WAIT:-15});
+// - loop counts that stand for time (0..<600 with a sleep inside).
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const lib = require("./test-hygiene-lib.js");
 
 const ROOT = lib.REPO_ROOT;
-const SCRIPT_PATH = /^scripts\/(?:.*\/)?[^/]+\.(?:sh|js)$/;
+const SCRIPT_PATH = /^scripts\/(?:.*\/)?[^/]+\.(?:sh|[mc]?js)$/;
 const MARK = /bound-ok:\s*\S/;
 const git = (args) => execFileSync("git", ["-c", "core.quotePath=false", ...args], { cwd: ROOT, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
-const FORMS = [
-  { id: "SWIFT_TIMEOUT", files: /\.swift$/, re: /\btimeout:\s*(?:TimeInterval\s*=\s*)?(\d+(?:\.\d+)?)(?![\w.])/g, floor: 60, unit: "s" },
-  { id: "SWIFT_TIMELIMIT", files: /\.swift$/, re: /\.timeLimit\(\s*\.minutes\(\s*(\d+)\s*\)/g, floor: 10, unit: " min" },
-  { id: "PLAN_ALLOWANCE", files: /\.xctestplan$/, re: /"(?:default|maximum)TestExecutionTimeAllowance"\s*:\s*(\d+)/g, floor: 300, unit: "s" },
-  { id: "JS_TIMEOUT", files: /\.js$/, re: /\b(?:timeout:|timeoutMs\s*=)\s*([\d_]+)(?![\w.])/g, floor: 300000, unit: " ms" },
-  { id: "ENV_SECONDS", files: /\.(?:sh|js)$/, re: /\$\{[A-Z_]*(?:TIMEOUT|SECONDS)[A-Z_]*:-(\d+)\}|process\.env\.[A-Z_]*(?:TIMEOUT|SECONDS)[A-Z_]*\s*\|\|\s*(\d+)/g, floor: 300, unit: "s" },
+// A literal: digits with _ separators, an optional fraction or exponent, and an optional product (30 * 60).
+// Swift adds a Duration wrapper: .seconds(N), .milliseconds(N), .minutes(N), .nanoseconds(N).
+const SWIFT_SCALE = { seconds: 1, milliseconds: 1e-3, minutes: 60, nanoseconds: 1e-9 };
+const num = (s) => String(s).split("*").reduce((p, f) => p * Number(f.trim().replace(/_/g, "")), 1);
+// The unit a name states: ...Ms / ..._MS / ...Milliseconds -> ms, ...Nanoseconds -> ns, ...Seconds -> s.
+function nameScale(name, fallback) {
+  if (/(?:Ms|_MS|Milliseconds)$/.test(name || "")) return 1e-3;
+  if (/Nanoseconds$/.test(name || "")) return 1e-9;
+  if (/(?:Seconds|_SECONDS|Secs?)$/.test(name || "")) return 1;
+  return fallback;
+}
+const swiftSeconds = (unit, lit, fallback) => (unit ? SWIFT_SCALE[unit] : fallback) * num(lit);
+
+// A deadline site is a place where a literal is a time bound: a parameter or argument named timeout..., a variable
+// named ...deadline..., a deadline built from a clock's now, a Swift Testing time limit, the test plan allowance, a
+// default of a TIMEOUT / SECONDS / _MS environment variable. One table; each row names its files, its floor in seconds
+// and how its match turns into seconds.
+const SITES = [
+  { id: "SWIFT_TIMEOUT", files: /\.swift$/, floor: 60,
+    re: /\b(timeout\w*)\s*:\s*(?:[\w.]+\s*=\s*)?(?:\.(seconds|milliseconds|minutes|nanoseconds)\(\s*)?(-?[\d_]+(?:\.\d+)?(?:e\d+)?(?:\s*\*\s*[\d_]+(?:\.\d+)?)*)(?![\w.])/g,
+    seconds: (m) => swiftSeconds(m[2], m[3], nameScale(m[1], 1)) },
+  { id: "SWIFT_DEADLINE", files: /\.swift$/, floor: 60,
+    re: /\b(?:\w*[dD]eadline\w*)\s*(?::\s*[\w.]+\s*)?=\s*[^=\n]*?(?:advanced\(by:\s*|\+\s*|addingTimeInterval\(\s*)(?:\.(seconds|milliseconds|minutes|nanoseconds)\(\s*)?(-?[\d_]+(?:\.\d+)?(?:e\d+)?(?:\s*\*\s*[\d_]+(?:\.\d+)?)*)(?![\w.])/g,
+    seconds: (m) => swiftSeconds(m[1], m[2], 1) },
+  { id: "SWIFT_CLOCK_NOW", files: /\.swift$/, floor: 60,
+    re: /\bnow(?:\(\))?(?:\s*\+\s*|\.advanced\(by:\s*)\.(seconds|milliseconds|minutes|nanoseconds)\(\s*(-?[\d_]+(?:\.\d+)?(?:\s*\*\s*[\d_]+)*)|\.now\(\)\s*\+\s*(?:\.(seconds|milliseconds)\(\s*)?(-?[\d_]+(?:\.\d+)?(?:\s*\*\s*[\d_]+)*)/g,
+    seconds: (m) => (m[2] !== undefined ? swiftSeconds(m[1], m[2], 1) : swiftSeconds(m[3], m[4], 1)) },
+  { id: "SWIFT_TIMELIMIT", files: /\.swift$/, floor: 600,
+    re: /\.timeLimit\(\s*\.minutes\(\s*(\d+)\s*\)/g, seconds: (m) => 60 * num(m[1]) },
+  { id: "PLAN_ALLOWANCE", files: /\.xctestplan$/, floor: 300,
+    re: /"(?:default|maximum)TestExecutionTimeAllowance"\s*:\s*(\d+)/g, seconds: (m) => num(m[1]) },
+  { id: "JS_TIMEOUT", files: /\.[mc]?js$/, floor: 300, skipZero: true,
+    re: /\b(\w*[tT]imeout\w*)\s*(?::|=(?!=))\s*(-?[\d_]+(?:\.\d+)?(?:e\d+)?(?:\s*\*\s*[\d_]+(?:\.\d+)?)*)(?![\w.\/])|\.timeout\(\s*([\d_]+(?:e\d+)?(?:\s*\*\s*[\d_]+)*)/g,
+    seconds: (m) => (m[3] !== undefined ? num(m[3]) / 1000 : nameScale(m[1], 1e-3) * num(m[2])) },
+  { id: "JS_DEADLINE", files: /\.[mc]?js$/, floor: 300,
+    re: /\bDate\.now\(\)\s*\+\s*([\d_]+(?:e\d+)?(?:\s*\*\s*[\d_]+)*)(?![\w.])/g, seconds: (m) => num(m[1]) / 1000 },
+  { id: "ENV_DEFAULT", files: /\.(?:sh|[mc]?js)$/, floor: 300,
+    re: /\$\{([A-Z_]*(?:TIMEOUT|SECONDS|_MS)[A-Z_]*):[-=]([\d_]+)\}|process\.env\.([A-Z_]*(?:TIMEOUT|SECONDS|_MS)[A-Z_]*)\s*(?:\|\||\?\?)\s*([\d_]+(?:e\d+)?(?:\s*\*\s*[\d_]+)*)/g,
+    seconds: (m) => (m[1] ? nameScale(m[1], 1) * num(m[2]) : nameScale(m[3], 1) * num(m[4])) },
+  { id: "SHELL_DEADLINE", files: /\.sh$/, floor: 300,
+    re: /\bSECONDS\s*\+\s*(\d+)(?![\w.])/g, seconds: (m) => num(m[1]) },
 ];
 
 function inScope(file) {
@@ -45,13 +89,14 @@ function scan(file, text) {
   const raw = text.split("\n");
   const code = file.endsWith(".xctestplan") ? raw : lib.stripComments(text).split("\n");
   const out = [];
-  for (const form of FORMS) {
-    if (!form.files.test(file)) continue;
+  for (const site of SITES) {
+    if (!site.files.test(file)) continue;
     code.forEach((line, i) => {
       if (MARK.test(raw[i] || "")) return;
-      for (const m of line.matchAll(form.re)) {
-        const value = Number(String(m[1] ?? m[2]).replace(/_/g, ""));
-        if (value < form.floor) out.push({ file, line: i + 1, form: form.id, value, floor: form.floor, unit: form.unit });
+      for (const m of line.matchAll(site.re)) {
+        const seconds = site.seconds(m);
+        if (site.skipZero && seconds === 0) continue;
+        if (Math.abs(seconds) < site.floor) out.push({ file, line: i + 1, form: site.id, text: m[0].trim(), seconds, floor: site.floor });
       }
     });
   }
@@ -68,15 +113,16 @@ function listFiles(mode) {
   })).filter((f) => mode === "staged" || fs.existsSync(path.join(ROOT, f.file)));
 }
 
+const say = (s) => (s >= 60 && s % 60 === 0 ? s / 60 + " min" : +s.toPrecision(6) + " s");
 function message(f) {
-  return "TIGHT_BOUND: " + f.form + " is " + f.value + f.unit + ", below the floor of " + f.floor + f.unit
+  return "TIGHT_BOUND: " + f.form + " " + JSON.stringify(f.text) + " is " + say(f.seconds) + ", below the floor of " + say(f.floor)
     + " (owner order 2026-11-26: the build Macs are shared and slow is normal), at " + f.file + ":" + f.line
-    + ". Fix: raise it to at least " + f.floor + f.unit + " (5 times the old value is the usual step), or wait by a stall"
+    + ". Fix: raise it to at least " + say(f.floor) + " (5 times the old value is the usual step), or wait by a stall"
     + " check that fails only when output stops. If the number is a negative wait, drives the timeout path of the test,"
     + " or is a poll interval, grace or minimum age, end the line with a comment \"bound-ok: <reason>\".";
 }
 
-module.exports = { scan, inScope, FORMS, message };
+module.exports = { scan, inScope, SITES, message };
 
 if (require.main === module) {
   const mode = process.argv[2];
