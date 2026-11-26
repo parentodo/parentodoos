@@ -10,8 +10,7 @@
 
 - App Store 심사 지침 5.1.1(v): 계정을 만들 수 있는 앱은 앱 안에서 계정 삭제를 시작할 수 있어야 한다(https://developer.apple.com/app-store/review/guidelines/).
 - Sign in with Apple 앱은 삭제할 때 Apple의 REST API로 사용자 토큰을 폐기해야 한다(https://developer.apple.com/support/offering-account-deletion-in-your-app/).
-- 이 앱은 Apple 로그인 때 `identityToken`만 쓰고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:128-139`). Apple 토큰도 저장하지 않는다. 그래서 삭제할 때 사용자가 Apple로 다시 로그인해 새 `authorizationCode`를 받아야 한다. 어느 경로를 고르든 마찬가지다.
-
+- 이 앱은 Apple 로그인 때 `identityToken`만 쓰고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:128-139`). Apple 토큰도 저장하지 않는다. 그래서 삭제할 때 사용자가 Apple로 다시 로그인해 새 `authorizationCode`를 받아야 한다.
 ## 1. 코드가 필요로 하는 것
 
 결정(2026-11-26, 계정 삭제 설계 v2): **Firebase가 폐기한다.** 우리 서버가 Apple JWT를 만드는 방식(경로 B)은 지금 필요 없다. 기록으로만 부록 A에 둔다.
@@ -26,7 +25,7 @@
 
 필요한 역할: Apple 개발자 계정의 Account Holder 또는 Admin(https://developer.apple.com/help/account/keys/create-a-private-key, "Required role"). Firebase 프로젝트 `parentodo-4e4c6`의 소유자 또는 편집자 권한도 필요하다.
 
-### 2.0 Firebase Apple 제공자 읽기만 (공통, 먼저)
+### 2.0 Firebase Apple 제공자 읽기만 (먼저)
 
 1. https://console.firebase.google.com 에서 프로젝트 `parentodo-4e4c6`를 연다. **Security > Authentication**(콘솔에 따라 **Build > Authentication**)으로 간다. **Sign-in method** 탭에서 **Apple**을 누른다.
 2. 아무것도 바꾸지 않는다. **Save**를 누르지 않는다. 이 설정은 dev 앱과 prod 앱의 Apple 로그인이 함께 쓴다(4절).
@@ -36,7 +35,7 @@
    - private key 칸이 채워져 있는가(예/아니오만).
 4. Key ID가 채워져 있으면, 그 키의 `.p8`를 내가 갖고 있는지 본다. 갖고 있으면 2.2에서 새 키를 만들지 않는다.
 
-### 2.1 두 App ID의 Sign in with Apple과 묶음 확인 (공통)
+### 2.1 두 App ID의 Sign in with Apple과 묶음 확인
 
 1. https://developer.apple.com/account 에 들어간다. **Certificates, Identifiers & Profiles**를 열고 사이드바에서 **Identifiers**를 누른다.
 2. `com.2pac.parentodo.prod`를 연다. **Capabilities**에서 **Sign in with Apple**이 켜져 있는지 본다(앱 entitlement에 이미 있다: `parentodo-ios/Parentodo/Parentodo.entitlements:5`의 `com.apple.developer.applesignin`).
@@ -47,7 +46,7 @@
    - 둘 다 primary이면 키를 앱마다 따로 두어야 할 수 있다(미확인). 3절의 확인 결과를 리드에게 보낸다.
    - 묶음을 바꾸지 않는다. 바꾸면 기존 로그인 사용자의 동의 범위가 달라질 수 있다. 이번 일은 확인만 한다.
 
-### 2.2 Sign in with Apple 키 확인 또는 만들기 (공통)
+### 2.2 Sign in with Apple 키 확인 또는 만들기
 
 **먼저 기존 키를 확인한다.** 2.0에서 Firebase에 Key ID가 있었고 그 키의 `.p8`를 갖고 있으면 새로 만들지 않는다. Keys 목록에서 그 Key ID의 키가 Sign in with Apple을 켰는지만 본다.
 
@@ -61,7 +60,7 @@
    - 파일은 비밀번호 관리자 같은 안전한 곳에 둔다. 저장소 폴더, 메신저, 메일, 이슈에 두지 않는다.
 6. 키 상세 화면의 **Key ID**(10자)를 적어 둔다.
 
-### 2.3 Team ID 확인 (공통)
+### 2.3 Team ID 확인
 
 - https://developer.apple.com/account 의 **Membership details**에서 **Team ID**(10자)를 본다. 앱 서명 팀과 같아야 한다(`.env`의 `DEVELOPMENT_TEAM`과 같은 값, [[policies/operations/env-setup-guide]]).
 
