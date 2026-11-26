@@ -75,6 +75,27 @@ struct LaunchSessionCheckTests {
         #expect(sut.session.preparedUIDs == [Self.result.uid])
     }
 
+    @Test("r4 N6: a launch names the data's owner before its token refresh can sign the user out")
+    func launchNamesTheOwnerFirst() async {
+        let sut = SUT(validationError: SessionEnded(accountGone: false))
+
+        _ = await sut.viewModel.checkExistingSession()
+
+        #expect(sut.session.preparedUIDs == [Self.result.uid])
+    }
+
+    @Test("r4 N7: a sign-in whose old data cannot be erased is refused and signed out, keeping the data")
+    func failedRetainedEraseRefusesSignIn() async {
+        let sut = SUT(validationError: URLError(.notConnectedToInternet))
+        sut.session.prepareError = RetainedDataEraseFailed()
+
+        await #expect(throws: RetainedDataEraseFailed.self) {
+            try await sut.viewModel.finalizeUser(Self.result)
+        }
+        #expect(sut.session.reasons == [.sessionInvalid])
+        #expect(!sut.viewModel.isAuthenticated)
+    }
+
     @Test("a definitive end of the session at launch signs out")
     func endedSessionSignsOut() async {
         let sut = SUT(validationError: SessionEnded())

@@ -52,19 +52,23 @@ final class DeviceDataEraser {
     }
 
     /// The user-data steps alone, for data a previous sign-out kept when a different uid signs in.
-    func eraseRetainedData(store: FamilyDataStore) async {
-        guard !isErasing else { return }
+    /// Returns false when any of them failed (r4 N7): then the old data may still be on the device.
+    func eraseRetainedData(store: FamilyDataStore) async -> Bool {
+        guard !isErasing else { return false }
         isErasing = true
         defer { isErasing = false }
+        var erased = true
         for step in steps where step.erasesUserData {
             do {
                 try await step.run(.userRequested, store)
             } catch {
+                erased = false
                 CrashLogger.record(DiagnosticEvent(
                     error: error, context: ["action": "eraseRetainedData", "step": step.name]
                 ))
             }
         }
+        return erased
     }
 }
 

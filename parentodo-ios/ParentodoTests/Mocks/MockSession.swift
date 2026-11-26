@@ -20,8 +20,10 @@ final class MockSession: SessionSigningOut {
     }
 
     private(set) var preparedUIDs: [String] = []
+    var prepareError: Error?
 
-    func prepareForSignIn(uid: String) async {
+    func prepareForSignIn(uid: String) async throws {
         preparedUIDs.append(uid)
+        if let prepareError { throw prepareError }
     }
 }

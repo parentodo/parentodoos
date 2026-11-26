@@ -16,6 +16,7 @@ struct SessionRetainedDataTests {
         let auth = MockAuthRepository()
         let appState = AppState()
         var steps: [String] = []
+        var firestoreFails = false
         private let captureBefore = FuzzyTodoCaptureRuntime.capture
 
         init() {
@@ -37,6 +38,7 @@ struct SessionRetainedDataTests {
                 DeviceDataEraser.Step(name: "listeners", isRequired: false) { [self] _, _ in steps.append("listeners") },
                 DeviceDataEraser.Step(name: "firestore", isRequired: false, erasesUserData: true) { [self] _, _ in
                     steps.append("firestore")
+                    if firestoreFails { throw RetainedDataEraseFailed() }
                 },
                 DeviceDataEraser.Step(name: "preferences", isRequired: false, erasesUserData: true) { [self] _, _ in
                     steps.append("preferences")
@@ -82,7 +84,7 @@ struct SessionRetainedDataTests {
         let harness = Harness()
         defer { harness.tearDown() }
         let session = harness.make()
-        await session.prepareForSignIn(uid: Self.uid)
+        try await session.prepareForSignIn(uid: Self.uid)
 
         try await session.signOut(reason: .sessionInvalid)
 
@@ -97,7 +99,7 @@ struct SessionRetainedDataTests {
         harness.auth.stubbedCurrentAuthResult = nil
         harness.appState.currentUserUID = Self.uid
         let session = harness.make()
-        await session.prepareForSignIn(uid: Self.uid)
+        try await session.prepareForSignIn(uid: Self.uid)
 
         try await session.signOut(reason: .signedOutBySDK)
 
@@ -110,11 +112,11 @@ struct SessionRetainedDataTests {
         let harness = Harness()
         defer { harness.tearDown() }
         let session = harness.make()
-        await session.prepareForSignIn(uid: Self.uid)
+        try await session.prepareForSignIn(uid: Self.uid)
         try await session.signOut(reason: .sessionInvalid)
         harness.steps = []
 
-        await session.prepareForSignIn(uid: Self.uid)
+        try await session.prepareForSignIn(uid: Self.uid)
 
         #expect(harness.steps.isEmpty)
         #expect(PreferenceStore.dataOwnerUID() == Self.uid)
@@ -125,23 +127,43 @@ struct SessionRetainedDataTests {
         let harness = Harness()
         defer { harness.tearDown() }
         let session = harness.make()
-        await session.prepareForSignIn(uid: Self.uid)
+        try await session.prepareForSignIn(uid: Self.uid)
         try await session.signOut(reason: .sessionInvalid)
         harness.steps = []
 
-        await session.prepareForSignIn(uid: "another-uid")
+        try await session.prepareForSignIn(uid: "another-uid")
 
         #expect(harness.steps == ["firestore", "preferences"])
         #expect(PreferenceStore.dataOwnerUID() == "another-uid")
     }
 
+    @Test("r4 N7: a failed erase keeps the old owner, refuses the new uid, and is retried at the next sign-in", ProcessWideStateSerialized())
+    func failedEraseKeepsOldOwnerAndRetries() async throws {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        let session = harness.make()
+        try await session.prepareForSignIn(uid: Self.uid)
+        harness.firestoreFails = true
+
+        await #expect(throws: RetainedDataEraseFailed.self) {
+            try await session.prepareForSignIn(uid: "another-uid")
+        }
+        #expect(PreferenceStore.dataOwnerUID() == Self.uid, "the old data is still the old owner's")
+
+        harness.firestoreFails = false
+        harness.steps = []
+        try await session.prepareForSignIn(uid: "another-uid")
+        #expect(harness.steps == ["firestore", "preferences"])
+        #expect(PreferenceStore.dataOwnerUID() == "another-uid")
+    }
+
     @Test("no recorded owner never erases on its own; the signing-in uid becomes the owner", ProcessWideStateSerialized())
-    func unknownOwnerNeverErases() async {
+    func unknownOwnerNeverErases() async throws {
         let harness = Harness()
         defer { harness.tearDown() }
         let session = harness.make()
 
-        await session.prepareForSignIn(uid: "first-uid")
+        try await session.prepareForSignIn(uid: "first-uid")
 
         #expect(harness.steps.isEmpty)
         #expect(PreferenceStore.dataOwnerUID() == "first-uid")

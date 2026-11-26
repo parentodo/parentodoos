@@ -104,7 +104,7 @@ final class LoginViewModel {
     // MARK: - Finalize
 
     func finalizeUser(_ result: AuthResult) async throws {
-        await session.prepareForSignIn(uid: result.uid)
+        try await prepareSession(for: result.uid)
         try await refuseDeletedAccount(uid: result.uid)
         let geo = await geoRepository.fetchLoginCity()
         try await userRepository.createOrUpdateUser(
@@ -113,6 +113,19 @@ final class LoginViewModel {
         authResult = result
         CrashLogger.setUserID(result.uid)
         CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
+    }
+
+    /// r4 N7: another owner's data that cannot be erased keeps this uid out. The sign-out keeps that data
+    /// and its owner, and the next sign-in tries the erase again.
+    private func prepareSession(for uid: String) async throws {
+        do {
+            try await session.prepareForSignIn(uid: uid)
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["flow": "prepareSession"]))
+            try? await session.signOut(reason: .sessionInvalid)
+            authResult = nil
+            throw error
+        }
     }
 
     /// The deleted account's token stays valid for up to an hour, so the fence decides, not Auth.
@@ -155,7 +168,7 @@ final class LoginViewModel {
         // r3 B4: name the data's owner while Firebase still has a current user; a refresh that ends the
         // session signs the user out before it throws.
         if let current = authRepository.currentAuthResult() {
-            await session.prepareForSignIn(uid: current.uid)
+            do { try await prepareSession(for: current.uid) } catch { return nil }
         }
         do {
             return try await authRepository.validateCurrentSession()

@@ -94,10 +94,12 @@ final class Session: SessionSigningOut {
 
     /// The graph built at sign-out has not used Firestore yet (its repositories open it lazily), so the
     /// erase here ends the old instances before anything of the new uid reads the cache.
-    /// No recorded owner never erases on its own (r3 B4): the data then becomes this uid's.
-    func prepareForSignIn(uid: String) async {
+    /// No recorded owner never erases on its own (r3 B4): the data then becomes this uid's. When the old
+    /// owner's data cannot be erased, the old owner stays recorded and the new uid is refused (r4 N7); the
+    /// erase runs again at the next launch or sign-in.
+    func prepareForSignIn(uid: String) async throws {
         if let owner = PreferenceStore.dataOwnerUID(), owner != uid {
-            await eraser.eraseRetainedData(store: graph.store)
+            guard await eraser.eraseRetainedData(store: graph.store) else { throw RetainedDataEraseFailed() }
         }
         PreferenceStore.saveDataOwnerUID(uid)
     }

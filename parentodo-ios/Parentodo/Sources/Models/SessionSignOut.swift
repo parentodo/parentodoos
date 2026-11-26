@@ -29,5 +29,8 @@ protocol SessionSigningOut: AnyObject {
     func signOut(reason: SignOutReason) async throws
     /// Called with the uid that signed in, or that a launch finds signed in, before its first Firestore use.
     /// It records that uid as the owner of the device's data; data of a different recorded owner is erased first.
-    func prepareForSignIn(uid: String) async
+    func prepareForSignIn(uid: String) async throws
 }
+
+/// r4 N7: data of a different owner could not be erased, so the new uid must not sign in on top of it.
+struct RetainedDataEraseFailed: Error {}
