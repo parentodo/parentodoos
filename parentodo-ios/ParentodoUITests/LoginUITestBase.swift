@@ -90,7 +90,11 @@ class LoginUITestBase: XCTestCase {
         let startNext = app.buttons["start-next-button"]
         XCTAssertTrue(startNext.waitForExistence(timeout: 15), "Start screen Next button not found")
         startNext.tap()
+        signInFromLoginScreen()
+    }
 
+    /// The email and password steps of the login screen, for a flow that is already on it.
+    func signInFromLoginScreen() {
         // Type email
         let emailField = app.textFields["login-email-field"]
         XCTAssertTrue(emailField.waitForExistence(timeout: 3), "Email field not found")
