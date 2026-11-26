@@ -3,7 +3,7 @@ import Foundation
 import FirebaseFirestore
 @testable import Parentodo
 
-@Suite("TodoRepository Integration", .serialized, .tags(.integration))
+@Suite("TodoRepository Integration", .serialized, .tags(.integration), .todoCreatorScan)
 struct TodoRepositoryIntegrationTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else { throw EmulatorSkip() }

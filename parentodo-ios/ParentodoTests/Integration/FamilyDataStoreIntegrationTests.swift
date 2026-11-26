@@ -5,7 +5,7 @@ import FirebaseFirestore
 
 // MARK: - FamilyDataStore Integration Tests (Firebase Emulator)
 
-@Suite("FamilyDataStore Integration", .serialized, .tags(.integration))
+@Suite("FamilyDataStore Integration", .serialized, .tags(.integration), .todoCreatorScan)
 struct FamilyDataStoreIntegrationTests {
 
     init() async throws {

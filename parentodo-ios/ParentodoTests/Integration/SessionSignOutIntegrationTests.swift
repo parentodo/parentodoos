@@ -6,7 +6,7 @@ import Testing
 
 /// The sign-out terminates Firestore, so these run the real eraser and the real repositories in one
 /// process: a fake Firestore cannot show that the next session gets a working, emulator-bound instance.
-@Suite("Session sign-out Integration", .serialized, .tags(.integration))
+@Suite("Session sign-out Integration", .serialized, .tags(.integration), .todoCreatorScan)
 struct SessionSignOutIntegrationTests {
 
     init() async throws {

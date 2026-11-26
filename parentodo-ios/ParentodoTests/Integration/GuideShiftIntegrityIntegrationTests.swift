@@ -7,7 +7,7 @@ import Testing
 /// (window_start, sort_order, id), matching `ScheduleShiftService.shiftWithChain`
 /// and the lifecycle callable. Fixtures seed only the pre-shift family; post-shift
 /// assertions read the Store listener's authoritative snapshot.
-@Suite("Guide Shift Integrity", .serialized, .tags(.integration))
+@Suite("Guide Shift Integrity", .serialized, .tags(.integration), .todoCreatorScan)
 struct GuideShiftIntegrityIntegrationTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else {

@@ -4,7 +4,7 @@ import Testing
 @testable import Parentodo
 
 /// A Guide add the drain refuses tells the parent who added it, at once or at the next launch.
-@Suite("Guide create refusal notice (emulator)", .serialized, .tags(.integration), .timeLimit(.minutes(10)))
+@Suite("Guide create refusal notice (emulator)", .serialized, .tags(.integration), .todoCreatorScan, .timeLimit(.minutes(10)))
 struct GuideCreateRefusalNoticeIntegrationTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else {

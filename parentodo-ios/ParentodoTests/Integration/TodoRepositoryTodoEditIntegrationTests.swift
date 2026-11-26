@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-@Suite("TodoRepository custom Todo edit", .serialized, .tags(.integration))
+@Suite("TodoRepository custom Todo edit", .serialized, .tags(.integration), .todoCreatorScan)
 struct TodoRepositoryTodoEditIntegrationTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else { throw TodoEditEmulatorSkip() }

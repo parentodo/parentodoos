@@ -4,7 +4,7 @@ import FirebaseAuth
 import FirebaseFirestore
 @testable import Parentodo
 
-@Suite("Siri capture server write", .serialized, .tags(.integration))
+@Suite("Siri capture server write", .serialized, .tags(.integration), .todoCreatorScan)
 struct SiriCaptureServerWriteTests {
 
     init() async throws {

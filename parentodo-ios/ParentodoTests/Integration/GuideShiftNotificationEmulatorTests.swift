@@ -13,7 +13,7 @@ import FirebaseFirestore
 /// 5. RescheduleCoordinator with Firestore-roundtripped todos → MockNotificationCenter
 ///
 /// Requires Firebase emulator running: `firebase emulators:start --only auth,firestore --project parentodo-4e4c6`
-@Suite("Guide Shift → Notification (Emulator)", .serialized, .tags(.integration))
+@Suite("Guide Shift → Notification (Emulator)", .serialized, .tags(.integration), .todoCreatorScan)
 struct GuideShiftNotificationEmulatorTests {
 
     init() async throws {

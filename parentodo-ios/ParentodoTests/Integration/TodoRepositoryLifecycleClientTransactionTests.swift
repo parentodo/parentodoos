@@ -3,7 +3,7 @@ import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-@Suite("TodoRepository client lifecycle transactions", .serialized, .tags(.integration))
+@Suite("TodoRepository client lifecycle transactions", .serialized, .tags(.integration), .todoCreatorScan)
 struct TodoRepositoryLifecycleClientTransactionTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else { throw ClientLifecycleSkip() }

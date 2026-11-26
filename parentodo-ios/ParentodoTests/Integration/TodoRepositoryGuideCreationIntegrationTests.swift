@@ -3,7 +3,7 @@ import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-@Suite("TodoRepository Guide Creation Integration", .serialized, .tags(.integration))
+@Suite("TodoRepository Guide Creation Integration", .serialized, .tags(.integration), .todoCreatorScan)
 struct TodoRepositoryGuideCreationIntegrationTests {
 
     @Test("unsubscribeGuide rejects a memberless group before any API call")
@@ -136,7 +136,7 @@ private final class RecordingGuideLifecycleAPI: TodoLifecycleAPIClient, @uncheck
         return TodoMutationResult(updatedAt: now, activityId: nil, acknowledgedAt: now)
     }
 }
-@Suite("TodoRepository Guide Creation Emulator Integration", .serialized, .tags(.integration))
+@Suite("TodoRepository Guide Creation Emulator Integration", .serialized, .tags(.integration), .todoCreatorScan)
 struct TodoRepositoryGuideCreationEmulatorIntegrationTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else {

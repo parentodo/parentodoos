@@ -1,7 +1,7 @@
 import Testing
 @testable import Parentodo
 
-@Suite("ScheduleShiftService Cross-Scenario Policy", .serialized, .tags(.integration))
+@Suite("ScheduleShiftService Cross-Scenario Policy", .serialized, .tags(.integration), .todoCreatorScan)
 struct ScheduleShiftCrossScenarioTests {
     @Test("sortOrder/windowStart invariant suite retired")
     func retiredSortOrderWindowInvariantSuite() {

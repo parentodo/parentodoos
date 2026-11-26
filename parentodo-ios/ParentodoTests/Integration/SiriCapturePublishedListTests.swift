@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import Parentodo
 
-@Suite("Siri capture published list", .serialized, .tags(.integration))
+@Suite("Siri capture published list", .serialized, .tags(.integration), .todoCreatorScan)
 struct SiriCapturePublishedListTests {
 
     init() async throws {
