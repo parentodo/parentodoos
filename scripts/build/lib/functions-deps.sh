@@ -27,44 +27,60 @@ functions_deps_stale() {
   functions_deps_installed "$1" && [ -f "$2" ] && ! functions_deps_match_lock "$1" "$2"
 }
 
-# One install at a time per cache: a symlink named <lock> whose target is "<pid> <start>" of the holder is made
-# atomically. A holder that died (SIGKILL skips its EXIT trap) leaves it behind; so does a holder whose pid a new
-# process took, which the start time tells apart. Such a lock is renamed away, which only one waiter can do, and a
-# live lock a rename took by mistake goes back. A live holder is waited for with no time limit: npm ci ends or fails
-# by itself, and the wait ends with it. The caller removes the lock; EXIT removes it too, only while this run holds it.
+# One install at a time per cache. The lock is a directory <lock> whose file "owner" holds "<pid> <start>" (proc_start).
+# It is made whole in a temp directory and renamed into place, which fails while a lock exists, so no one sees a lock
+# without its owner. A holder that died (SIGKILL skips its EXIT trap), or whose pid a new process took, is taken over:
+# the first waiter to make <lock>.reap.<owner> checks that the lock still names that owner, which no one else can
+# change while the holder is dead, renames it to a unique grave and deletes it. Nothing is ever moved back. A live
+# holder is waited for with no time limit: npm ci ends or fails by itself, and the wait ends with it.
+# Known limit: a waiter killed inside a takeover (between its reap mkdir and rmdir) leaves <lock>.reap.<owner>, and the
+# dead lock then stays; the wait message names both paths to delete.
 functions_holder_alive() {
-  local pid="${1%% *}" start="" now
+  local pid="${1%% *}" start=""
   [ "$pid" = "$1" ] || start="${1#* }"
-  kill -0 "$pid" 2>/dev/null || return 1
-  [ -n "$start" ] || return 0
-  now="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$pid" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-  [ -z "$now" ] || [ "$now" = "$start" ]
+  kill -0 "$pid" 2>/dev/null && proc_same_start "$pid" "$start"
 }
 
+# The owner of <lock>: its owner file, or for a lock from 2e8c8d06..95c8d351 (a symlink to "<pid>[ <start>]") the link.
+_functions_lock_owner() { cat "$1/owner" 2>/dev/null || readlink "$1" 2>/dev/null; }
+
+_functions_rename() { node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$1" "$2" 2>/dev/null; }
+
 functions_install_turn() {
-  local lock="$1" me holder said="" moved="$1.dead.$$"
-  me="$$ $(LC_ALL=C TZ=UTC0 ps -o lstart= -p $$ 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  local lock="$1" me owner reap said="" tmp="$1.new.$$"
+  command -v proc_start >/dev/null 2>&1 || source "${BASH_SOURCE[0]%/*}/proc-start.sh"
+  me="$$ $(proc_start $$)"
   mkdir -p "$(dirname "$lock")"
-  until ln -s "$me" "$lock" 2>/dev/null; do
-    holder="$(readlink "$lock" 2>/dev/null)" || continue
-    if ! functions_holder_alive "$holder"; then
-      if mv "$lock" "$moved" 2>/dev/null; then
-        [ "$(readlink "$moved" 2>/dev/null)" = "$holder" ] || mv -n "$moved" "$lock" 2>/dev/null || true
-        rm -f "$moved"
+  while :; do
+    rm -rf "$tmp"
+    mkdir "$tmp" && printf '%s\n' "$me" >"$tmp/owner"
+    _functions_rename "$tmp" "$lock" && break
+    rm -rf "$tmp"
+    owner="$(_functions_lock_owner "$lock")" || continue
+    if ! functions_holder_alive "$owner"; then
+      [ -z "${FUNCTIONS_LOCK_TEST_PAUSE:-}" ] || sleep "$FUNCTIONS_LOCK_TEST_PAUSE"
+      reap="$lock.reap.$(printf '%s' "$owner" | tr -c 'A-Za-z0-9' _)"
+      if mkdir "$reap" 2>/dev/null; then
+        [ "$(_functions_lock_owner "$lock")" != "$owner" ] || { _functions_rename "$lock" "$lock.grave.$$" && rm -rf "$lock.grave.$$"; }
+        rmdir "$reap"
+        continue
       fi
-      continue
+      [ -d "$reap" ] || continue
+      [ -n "$said" ] || echo "FUNCTIONS: another run takes over $lock from '${owner}', which is dead. If this wait does not end, a run was killed during the takeover: delete $lock and $lock.reap.*." >&2
+    else
+      [ -n "$said" ] || echo "FUNCTIONS: waiting for '${owner}', which holds $lock to install the functions dependencies for this package-lock.json." >&2
     fi
-    [ -n "$said" ] || echo "FUNCTIONS: waiting for pid ${holder%% *}, which installs the functions dependencies for this package-lock.json." >&2
     said=1
     sleep 1
   done
   FUNCTIONS_INSTALL_TURN="$me"
-  trap '[ "$(readlink "'"$lock"'" 2>/dev/null)" != "$FUNCTIONS_INSTALL_TURN" ] || rm -f "'"$lock"'"' EXIT
+  trap 'functions_install_turn_end "'"$lock"'"' EXIT
 }
 
 # Removes the lock only while this run holds it.
 functions_install_turn_end() {
-  [ "$(readlink "$1" 2>/dev/null)" != "${FUNCTIONS_INSTALL_TURN:-}" ] || rm -f "$1"
+  [ -n "${FUNCTIONS_INSTALL_TURN:-}" ] && [ "$(cat "$1/owner" 2>/dev/null)" = "$FUNCTIONS_INSTALL_TURN" ] || return 0
+  _functions_rename "$1" "$1.grave.$$" && rm -rf "$1.grave.$$"
 }
 
 FUNCTIONS_DEPS_FIX="rm -rf functions/node_modules, then run scripts/verify/checks.d/50-functions-tests.sh --link (it links the copy installed once per package-lock.json on the build volume; a folder that npm ci made in functions/ goes stale at the next lock change)"

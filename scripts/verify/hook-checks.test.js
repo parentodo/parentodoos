@@ -246,7 +246,7 @@ test("50-functions-tests installs the functions dependencies itself, once per pa
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
     "functions/tools/unit-tests.js": 'require("dep");\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const calls = path.join(bin, "calls.txt");
@@ -271,7 +271,7 @@ test("50-functions-tests names the network when npm ci fails, and a failing test
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
     "functions/tools/unit-tests.js": 'console.log("not ok 1 - a test"); process.exit(1);\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   fs.writeFileSync(path.join(bin, "npm"), "#!/usr/bin/env bash\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
@@ -298,7 +298,7 @@ test("50-functions-tests --staged runs for a staged shift parity vectors file or
     "functions/tools/unit-tests.js": 'console.log("not ok 1 - the vectors are stale"); process.exit(1);\n',
     "functions/node_modules/firebase-admin/package.json": "{}\n",
     "functions/node_modules/.package-lock.json": "{}\n",
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]);
   git("commit", "-qm", "base");
   const stageOnly = (file) => {
     git("reset", "-q");
@@ -323,7 +323,7 @@ test("50-functions-tests installs when functions/node_modules or its cache has n
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
     "functions/tools/unit-tests.js": 'require("dep");\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const calls = path.join(bin, "calls.txt");
@@ -361,7 +361,7 @@ test("50-functions-tests does not count firebase-admin without npm's .package-lo
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
     "functions/tools/unit-tests.js": 'require("dep");\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const calls = path.join(bin, "calls.txt");

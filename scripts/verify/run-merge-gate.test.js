@@ -30,7 +30,7 @@ function lane(t, rows, after = {}, { functions } = {}) {
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
   if (functions !== undefined) {
-    for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]) {
+    for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
       fs.copyFileSync(path.join(__dirname, "../..", f), path.join(repo, f));
     }
@@ -200,7 +200,7 @@ test("the install key tells apart two trees whose package.json and package-lock.
 
 // A holder killed with SIGKILL leaves its lock. Two waiters both saw the dead pid and both removed the lock, so one
 // removed the other's fresh lock and both installed (review of 2e8c8d06, 4 of 15 loops).
-// Locks are symlinks to "<pid> <start>", so existsSync (which follows them) cannot see one.
+// Any lock, reap or grave entry next to the cache.
 const lockFiles = (lock) => fs.readdirSync(path.dirname(lock)).filter((f) => f.includes(".lock"));
 async function deadLockLanes(t) {
   const lanes = [lane(t, [], {}, { functions: true }), lane(t, [], {}, { functions: true }), lane(t, [], {}, { functions: true })];
@@ -221,7 +221,8 @@ test("waiters that find a dead holder's lock install once between them", async (
   const dead = spawnSync("true").pid;
   for (let loop = 0; loop < 10; loop += 1) {
     fs.rmSync(cache, { recursive: true, force: true });
-    fs.symlinkSync(`${dead} Thu Jan  1 00:00:00 1970`, lock);
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, "owner"), `${dead} Thu Jan  1 00:00:00 1970\n`);
     const runs = await Promise.all(lanes.map((l) => link(l, volume)));
     for (const r of runs) assert.equal(r.code, 0, r.stderr);
     assert.equal(lanes.reduce((sum, l) => sum + npmCalls(l), 0), loop + 1, `loop ${loop}: more than one run installed`);
@@ -236,7 +237,8 @@ test("a lock whose pid now names another process is taken over, not waited for",
   const other = spawn("sleep", ["600"], { stdio: "ignore" });
   t.after(() => other.kill("SIGKILL"));
   fs.rmSync(cache, { recursive: true, force: true });
-  fs.symlinkSync(`${other.pid} Thu Jan  1 00:00:00 1970`, lock);
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, "owner"), `${other.pid} Thu Jan  1 00:00:00 1970\n`);
   const r = await link(lanes[1], volume, t.signal);
   assert.equal(r.code, 0, r.stderr);
   assert.equal(npmCalls(lanes[1]), 1);
