@@ -28,10 +28,11 @@ const HOOKS_PATH_KEY = /^core\.hookspath$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
-// The check pass stores: refs/parentodo-checks (check-stamps.js), and the files <git dir>/parentodo-gate-rows and
-// <git dir>/parentodo-checked-trees. run-checks.sh and gate-runner.js write them from their own processes after a
-// check ran green; a shell command that writes them forges a pass.
-const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees)(?![A-Za-z0-9_-])/;
+// The pass stores: refs/parentodo-checks (check-stamps.js), and in <git dir> the files parentodo-gate-rows,
+// parentodo-checked-trees, parentodo-replay-cache (lib/replay-cache.sh) and the parentodo-render-suites.<group>.stamp
+// files (lib/render-skip.sh). The runners write them from their own processes after a check or suite passed; a shell
+// command that writes them forges a pass.
+const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees|replay-cache)(?![A-Za-z0-9_-])|parentodo-render-suites\.[^/\s]*stamp/;
 const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
 const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
 const REDIRECT = /^(\d*|&)>{1,2}\|?/;
