@@ -35,7 +35,9 @@ struct FormalSyncGraphReplayTests {
     /// Tiers. FORMAL_SYNC_GRAPH_REPLAY in the test runner's environment (xcodebuild:
     /// TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY) picks the shards:
     /// - unset (the unit pass): every 256th shard of each graph;
-    /// - sample (its own run, not in run-merge-gate): every 64th shard of each graph and every 4th of ShiftOnly;
+    /// - sample (the gate's replay row, scripts/build/replay-suites.txt): every 64th shard of each graph and every 4th
+    ///   of ShiftOnly, at the offset FORMAL_SYNC_REPLAY_SEED picks (sampleOffset; 0 with no seed). The gate passes the
+    ///   run's input digest, so a tree with other inputs samples other shards;
     /// - 1 (a separate long job): every shard. FORMAL_SYNC_REPLAY_PART=k/n keeps the shards whose place in `shards`
     ///   is k-1 modulo n, so n machines split the full run; FORMAL_SYNC_REPLAY_ONLY keeps the shards whose name
     ///   contains it ("Reorder", "ShiftOnly 3/64").
@@ -44,6 +46,7 @@ struct FormalSyncGraphReplayTests {
     nonisolated static let tier = setting("FORMAL_SYNC_GRAPH_REPLAY")
     nonisolated static let only = setting("FORMAL_SYNC_REPLAY_ONLY")
     nonisolated static let partText = setting("FORMAL_SYNC_REPLAY_PART")
+    nonisolated static let seed = setting("FORMAL_SYNC_REPLAY_SEED")
     nonisolated static let part: (index: Int, count: Int)? = {
         let fields = (partText ?? "").split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
         guard fields.count == 2, let k = fields[0], let n = fields[1], n > 0, (1...n).contains(k) else { return nil }
@@ -57,6 +60,9 @@ struct FormalSyncGraphReplayTests {
         }
         if let partText, part == nil || tier != "1" {
             problems.append("FORMAL_SYNC_REPLAY_PART=\(partText): use k/n with 1 <= k <= n, with FORMAL_SYNC_GRAPH_REPLAY=1")
+        }
+        if let seed, tier != "sample" {
+            problems.append("FORMAL_SYNC_REPLAY_SEED=\(seed): a seed picks the sample's shards, so use it with FORMAL_SYNC_GRAPH_REPLAY=sample")
         }
         if problems.isEmpty, !shards.contains(where: selected) {
             problems.append("FORMAL_SYNC_REPLAY_ONLY=\(only ?? "") with tier \(tier ?? "unit") selects no shard")
@@ -84,7 +90,23 @@ struct FormalSyncGraphReplayTests {
     }
 
     nonisolated static func inSample(_ shard: FormalSyncShard) -> Bool {
-        shard.index % (shard.scenario == "ShiftOnly" ? 4 : 64) == 0
+        inSample(shard, seed: seed)
+    }
+
+    nonisolated static func inSample(_ shard: FormalSyncShard, seed: String?) -> Bool {
+        shard.index % sampleStride(shard.scenario) == sampleOffset(shard.scenario, seed: seed)
+    }
+
+    nonisolated static func sampleStride(_ scenario: String) -> Int {
+        scenario == "ShiftOnly" ? 4 : 64
+    }
+
+    /// FNV-1a of "<seed> <scenario>" modulo the graph's stride; 0 with no seed.
+    nonisolated static func sampleOffset(_ scenario: String, seed: String?) -> Int {
+        guard let seed else { return 0 }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in "\(seed) \(scenario)".utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+        return Int(hash % UInt64(sampleStride(scenario)))
     }
 
     static func ranges(_ graph: FormalSyncGraph, _ plan: FormalSyncGraphPlan) -> [Range<Int>] {
@@ -221,6 +243,26 @@ struct FormalSyncGraphReplayTests {
     @Test("the replay's tier, part and filter select shards that exist")
     func configurationSelectsShards() {
         #expect(Self.configurationProblems.isEmpty, "\(Self.configurationProblems)")
+        if Self.tier == "sample" {
+            let offsets = FormalSyncGraph.scenarios.map { "\($0) \(Self.sampleOffset($0, seed: Self.seed))/\(Self.sampleStride($0))" }
+            let picked = Self.shards.filter(Self.selected).map { "\($0.scenario) \($0.index + 1)/\($0.count)" }
+            print("SYNC-GRAPH-SWIFT-SAMPLE seed \(Self.seed ?? "none") offsets \(offsets.joined(separator: ", ")) shards \(picked.joined(separator: ", "))")
+        }
+    }
+
+    @Test("a sample seed rotates the sample: no seed is offset 0, every offset of every graph is some seed's, and the size holds")
+    func sampleSeedRotates() {
+        for scenario in FormalSyncGraph.scenarios {
+            let stride = Self.sampleStride(scenario)
+            let count = Self.shardCounts[scenario] ?? 1
+            #expect(Self.sampleOffset(scenario, seed: nil) == 0)
+            let offsets = Set((0..<4096).map { Self.sampleOffset(scenario, seed: String($0, radix: 16)) })
+            #expect(offsets == Set(0..<stride), "\(scenario): \(offsets.count) of \(stride) offsets")
+            for seed in ["a1", "ffff", "0123456789abcdef0123456789abcdef01234567"] {
+                let picked = (0..<count).filter { Self.inSample(FormalSyncShard(scenario: scenario, index: $0, count: count), seed: seed) }
+                #expect(picked.count == count / stride || picked.count == count / stride + 1, "\(scenario) \(seed): \(picked.count)")
+            }
+        }
     }
 
     @Test("each shard of the sync graphs replays edge by edge", arguments: shards)
