@@ -25,6 +25,8 @@
 //   (RunLoop.main.run(until: Date().addingTimeInterval(1))), Task.sleep;
 // - shell timeout N, curl --max-time N, seq/until loop counts, printf limits, positional limits (run(cmd, 1500000));
 // - an environment variable whose name holds none of TIMEOUT, SECONDS, _MS (${FOO_WAIT:-15});
+// - an environment value set as a string or a shell prefix, not as a default (a test's env object
+//   { BUILD_SLOT_WAIT_SECONDS: "10" }, FOO_TIMEOUT=5 bash x.sh; review r2 found one at build-slot.test.js:1280);
 // - loop counts that stand for time (0..<600 with a sleep inside).
 const fs = require("node:fs");
 const path = require("node:path");
