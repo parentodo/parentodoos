@@ -288,23 +288,26 @@ function sedQuits(script) {
 //   sed:  a word holding a q or Q command (--expression=1q and -e1q too), an expansion, or a script file (-f, --file).
 //   awk:  a word holding exit, nextfile, getline or @include, an expansion, or a program file (-f, -E, -i, -W, --file,
 //         --exec, --include, --load).
+// "stop" when a literal word makes the reader stop early, "expansion" when no literal word does but an expansion sits
+// where it could, else null.
 function stopsEarly({ kind, args }) {
-  if (kind === "head") return true;
+  const unseen = (stop) => (stop ? "stop" : args.includes(null) ? "expansion" : null);
+  if (kind === "head") return "stop";
   if (kind === "sed") {
-    return args.some((text) => text === null || /^-[^-]*f/.test(text) || /^--fi?l?e?(?:=|$)/.test(text) || sedQuits(text) || sedQuits(text.replace(/^-(?:-[\w-]*=|[^-]*e)/, "")));
+    return unseen(args.some((text) => text !== null && (/^-[^-]*f/.test(text) || /^--fi?l?e?(?:=|$)/.test(text) || sedQuits(text) || sedQuits(text.replace(/^-(?:-[\w-]*=|[^-]*e)/, "")))));
   }
   if (kind === "awk") {
-    return args.some((text) => text === null || /exit|nextfile|getline|@include/.test(text) || /^-[^-]*[fEiW]/.test(text)
-      || (/^--./.test(text) && ["file", "exec", "include", "load"].some((full) => full.startsWith(text.slice(2).split("=")[0]))));
+    return unseen(args.some((text) => text !== null && (/exit|nextfile|getline|@include/.test(text) || /^-[^-]*[fEiW]/.test(text)
+      || (/^--./.test(text) && ["file", "exec", "include", "load"].some((full) => full.startsWith(text.slice(2).split("=")[0]))))));
   }
-  if (args.some((text) => text !== null && (/^-[^-]*[qlLm]/.test(text) || (/^--[^=]/.test(text) && LONG_EARLY.some((full) => full.startsWith(text.slice(2).split("=")[0])))))) return true;
+  if (args.some((text) => text !== null && (/^-[^-]*[qlLm]/.test(text) || (/^--[^=]/.test(text) && LONG_EARLY.some((full) => full.startsWith(text.slice(2).split("=")[0])))))) return "stop";
   const options = OPTIONS.grep;
   let optionsDone = false;
   let expects = false;
   for (const text of args) {
     if (expects) { expects = false; continue; }
     if (!optionsDone && text === "--") { optionsDone = true; continue; }
-    if (text === null) { if (optionsDone) continue; return true; }
+    if (text === null) { if (optionsDone) continue; return "expansion"; }
     if (optionsDone) continue;
     if (text.startsWith("--")) {
       if (!text.includes("=") && options.long.some((full) => full.startsWith(text.slice(2)))) expects = true;
@@ -316,7 +319,7 @@ function stopsEarly({ kind, args }) {
       }
     }
   }
-  return false;
+  return null;
 }
 
 function visit(node, onNode) {
@@ -352,11 +355,12 @@ function earlyExits(source) {
   const found = [];
   for (const call of [...readers].sort((a, b) => a.start - b.start)) {
     const reader = readerOf(call);
-    if (reader === null || !stopsEarly(reader)) continue;
+    const cause = reader === null ? null : stopsEarly(reader);
+    if (cause === null) continue;
     const endLine = lineAt(call.end);
     const escaped = escapes.some((comment) => comment.hash.offset >= call.end && lineAt(comment.hash.offset) === endLine
       && !calls.some((other) => other.start > call.end && other.start < comment.hash.offset));
-    if (!escaped) found.push({ line: lineAt(call.start), reader: REASON[reader.kind] });
+    if (!escaped) found.push({ line: lineAt(call.start), reader: cause === "expansion" ? reader.kind + " with an expansion" : REASON[reader.kind] });
   }
   return found;
 }
@@ -364,6 +368,10 @@ function earlyExits(source) {
 function earlyExitMessage(file, line, reader, error) {
   if (reader === "unparsable") {
     return `SHELL-EARLY-EXIT: the shell parser cannot read this file (${error}), so its pipes cannot be checked, at ${file}:${line}. Fix: correct the syntax there (bash -n ${file} shows bash's reading), or give a file that is not shell a #! line that names its interpreter.`;
+  }
+  if (reader.endsWith(" with an expansion")) {
+    const kind = reader.split(" ")[0];
+    return `SHELL-EARLY-EXIT: "| ${kind}" holds an expansion where an option or a program could be, so the lint cannot see whether it stops reading early (under pipefail that kills the command before it with SIGPIPE), at ${file}:${line}. Fix: ${kind === "awk" ? "pass the value through the environment, as in name=\"$x\" awk 'BEGIN { name = ENVIRON[\"name\"] } ...'" : kind === "grep" ? "put a variable pattern after -e or after -- (grep -e \"$p\")" : "write the script as a literal; pass a value through the environment"}; when the reader is safe (a false positive), end the line where it ends with "# early-exit-ok: <reason>".`;
   }
   return `SHELL-EARLY-EXIT: "| ${reader}" stops reading early, so under pipefail the command before it can die of SIGPIPE and the pipeline reads false even when the text is there, at ${file}:${line}. Fix: read everything, as in cmd | grep x >/dev/null, cmd | sed -n 1p, or out="$(cmd)"; grep -q x <<<"$out"; put a variable pattern after -e (grep -e "$p"); for a running merge gate use scripts/build/gate-running.sh; when the reader is safe (a false positive), end the line where it ends with "# early-exit-ok: <reason>".`;
 }

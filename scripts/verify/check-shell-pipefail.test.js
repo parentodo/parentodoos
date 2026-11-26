@@ -217,15 +217,15 @@ const R3_BYPASSES = {
   "if ps ax | awk '/x/{f=1; nextfile} END{exit !f}'; then :; fi": "awk exit",
   "if ps ax | awk '/y/{print; nextfile}' >/dev/null; then :; fi": "awk exit",
   "main_repo=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')": "awk exit",
-  'if git log | sed "$((n))q" >/dev/null; then :; fi': "sed q",
+  'if git log | sed "$((n))q" >/dev/null; then :; fi': "sed with an expansion",
   "while ps ax | grep --q run-merge-gate; do sleep 1; done": "grep",
   "while ps ax | grep --qui run-merge-gate; do sleep 1; done": "grep",
   "while ps ax | grep --s run-merge-gate; do sleep 1; done": "grep",
   "if ps ax | grep --ma=1 x >/dev/null; then :; fi": "grep",
   "if ps ax | grep --max=1 x >/dev/null; then :; fi": "grep",
   "if ps ax | grep --files-with x; then :; fi": "grep",
-  "if ps ax | grep -m$n x >/dev/null; then :; fi": "grep",
-  "if ps ax | grep -m${n} x >/dev/null; then :; fi": "grep",
+  "if ps ax | grep -m$n x >/dev/null; then :; fi": "grep with an expansion",
+  "if ps ax | grep -m${n} x >/dev/null; then :; fi": "grep with an expansion",
   "if ps ax | grep -qe^x; then :; fi": "grep",
   "if ps ax | ggrep -q x; then :; fi": "grep",
   "if git log | ghead -1 >/dev/null; then :; fi": "head",
@@ -310,16 +310,16 @@ test("every bypass of review round 4 is refused", () => {
 
 test("a reader with an expansion where an option or a program could be is refused; as an option value or after -- it is not", () => {
   const refused = [
-    ['if ps ax | grep "$pat"; then :; fi', "grep"],
-    ["if ps ax | grep $flags x; then :; fi", "grep"],
+    ['if ps ax | grep "$pat"; then :; fi', "grep with an expansion"],
+    ["if ps ax | grep $flags x; then :; fi", "grep with an expansion"],
     ['if ps ax | xargs -0 grep -q x; then :; fi', "grep"],
-    ['if ps ax | sed -e "$script" >/dev/null; then :; fi', "sed q"],
-    ['if ps ax | sed "s/$a/b/" >/dev/null; then :; fi', "sed q"],
+    ['if ps ax | sed -e "$script" >/dev/null; then :; fi', "sed with an expansion"],
+    ['if ps ax | sed "s/$a/b/" >/dev/null; then :; fi', "sed with an expansion"],
     ["if ps ax | sed -f prog.sed >/dev/null; then :; fi", "sed q"],
-    ['if ps ax | awk "$prog"; then :; fi', "awk exit"],
+    ['if ps ax | awk "$prog"; then :; fi', "awk with an expansion"],
     ["if ps ax | awk -f prog.awk; then :; fi", "awk exit"],
-    ['if ps ax | awk -v a="$x" \'$1 == a\'; then :; fi', "awk exit"],
-    ['ps ax | sed -n -e \'1,3p\' -- "$file"', "sed q"],
+    ['if ps ax | awk -v a="$x" \'$1 == a\'; then :; fi', "awk with an expansion"],
+    ['ps ax | sed -n -e \'1,3p\' -- "$file"', "sed with an expansion"],
   ];
   for (const [code, reader] of refused) assert.deepEqual(earlyExits("#!/bin/bash\n" + code + "\n"), [{ line: 2, reader }], code);
   const read = [
@@ -459,6 +459,19 @@ test("SHELL-PIPEFAIL reads the files SHELL-EARLY-EXIT reads: an executable with 
     assert.match(r.stdout, /SHELL-PIPEFAIL/, name);
   }
   assert.equal(lintOne("tool", "#!/usr/bin/env -S python3 -u\nx = f(1) if a else 2\n", 0o755).status, 0, "env -S python3");
+});
+
+// Gate run 2 of fix/gate-running-helper (2026-11-26), .agents/skills/formal-sync-scheduler/lib.sh: the hit on the
+// piped awk came from its -v "$name" value, and the message said "awk exit". The exit in the unpiped awk on the next
+// line is not part of it.
+test("an expansion is named as the cause of a hit, and an unpiped reader on the next line is not bound to it", () => {
+  const keepOnly = "#!/bin/bash\n"
+    + "kind=\"$(cfg_names \"$cfg\" | awk -v n=\"$name\" '$2 == n { print $1 }')\"\n"
+    + "awk '/^(INVARIANTS|PROPERTIES)/ { exit } { print }' \"$cfg\" > \"$out\"\n";
+  assert.deepEqual(earlyExits(keepOnly), [{ line: 2, reader: "awk with an expansion" }]);
+  assert.deepEqual(earlyExits(keepOnly.replace("awk -v n=\"$name\" '", "n=\"$name\" awk 'BEGIN { n = ENVIRON[\"n\"] } ")), []);
+  assert.match(earlyExitMessage("lib.sh", 2, "awk with an expansion"), /holds an expansion.*ENVIRON/);
+  assert.deepEqual(earlyExits("#!/bin/bash\nv=\"$(sed -n -E 's/^x (y)/\\1/p' \"$f\" | head -1)\"\n"), [{ line: 2, reader: "head" }]);
 });
 
 test("each file on the pending list has exactly its listed hits, so the count shrinks when the owner fixes one", () => {
