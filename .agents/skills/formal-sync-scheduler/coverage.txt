@@ -40,6 +40,10 @@
 # functions/test/departed-operations.integration.test.js, as review msync-create r2 chose for firestore.rules. After
 # check.sh, mutations.sh and check-sync-graph-current.sh pass, add functions/src/departed-operations.js and
 # functions/src/member-triggers.js below and move the sync line in that commit.
+# 2026-11-26 (lane fix/lc5-deactivation, second round): the model gains a re-join (Rejoin, MaxRejoin, the Rejoined Member
+# token in active) and the PurgeOnly scenario, which describes hardDeleteExpiredTodo in functions/src/todo-lifecycle.js and
+# the acceptJoinFamily re-join in functions/src/invites.js. Neither file is listed below and the sync line did not move, for
+# the reason above: SANY only, no TLC. Add them with the two files named above once check.sh and mutations.sh pass.
 sync f68508aa46d07a268ae9e65fccf3a2c9de1e152f
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js

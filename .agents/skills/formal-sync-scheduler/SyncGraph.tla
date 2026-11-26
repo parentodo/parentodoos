@@ -29,6 +29,9 @@ EXTENDS SyncScheduler
 \* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:81);
 \* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
 ASSUME FIX \subseteq {"Q09"}
+\* No landed scenario has a purge or a re-join: GraphNext, Wire, the Header budgets and the converter's enabledActions
+\* leave out UserPurge and Rejoin. Add them there with the first such graph.
+ASSUME MaxRejoin = 0 /\ Scenario # "PurgeOnly"
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,

@@ -29,7 +29,7 @@ invariant: ClientBeliefMatchesOpState
 cfg: ToggleOnly-decided.cfg
 why: the status transaction does not read its op doc first
 file: SyncScheduler.tla
-from: stDone == ~isShift /\ Fixed("QA") /\ doc \in Terminal
+from: stDone == isStatus /\ Fixed("QA") /\ doc \in Terminal
 to: stDone == FALSE
 
 invariant: FifoPerDevice
@@ -185,3 +185,10 @@ why: the server skips the membership check, so a departed parent's re-send appli
 file: SyncScheduler.tla
 from: IN CASE Uid[o.dev] \notin active ->
 to: IN CASE FALSE ->
+
+invariant: NoApplyAfterRejection
+cfg: Rejoin-decided.cfg
+why: decided without QA: the hard delete does not read its op doc, so after a re-join by the same uid a re-send from the stale cache applies an op the sweep rejected
+file: Rejoin-decided.cfg
+from: "QA", 
+to: 
