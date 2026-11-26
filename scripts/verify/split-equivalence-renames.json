@@ -44,8 +44,8 @@
   {
     "file": "scripts/build/git-hooks.test.js",
     "from": "js: pre-push lets a lane branch go to its own remote branch and runs the checks on the whole tree",
-    "to": "js: pre-push checks a lane branch once, as the range since its base, however many commits it pushes",
-    "reason": "hooks-targeted (gate speed): a lane push from a checked base runs the checks once on the range since that base, not on the whole tree. The test still proves a lane branch may push to its own remote branch and that the push is checked; a push with no checked base still gets the whole tree (pinned in the same file).",
+    "to": "js: pre-push checks a lane branch once, against the tree its remote ref or the remote dev/build has, when a push here checked that tree",
+    "reason": "hooks-targeted (gate speed): a lane push runs the checks once, against the tree its remote ref or the remote dev/build has when a push of this clone checked that tree, not on the whole tree. The test still proves a lane branch may push to its own remote branch and that the push is checked; a push with no checked base still gets the whole tree (pinned in the same file).",
     "commit": "b10651029c9a8562bba65ea333ab79dde9cd81d1"
   }
 ]
