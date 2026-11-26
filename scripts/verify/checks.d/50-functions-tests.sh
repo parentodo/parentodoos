@@ -39,7 +39,7 @@ fi
 # only when npm's record of it lists the versions of functions/package-lock.json (review of 4f47cdc9, finding 2).
 if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
    || { [ -L "$modules" ] && [ "$(readlink "$modules")" != "$cache/node_modules" ]; } \
-   || { [ ! -L "$modules" ] && [ -f "$lock" ] && ! functions_deps_match_lock "$modules" "$lock"; }; then
+   || { [ ! -L "$modules" ] && functions_deps_stale "$modules" "$lock"; }; then
   # Only a link or an empty folder is replaced; a folder with files is someone's install and is refused, not deleted.
   if [ "$mode" != --warm ] && [ -e "$modules" ] && [ ! -L "$modules" ] && ! rmdir "$modules" 2>/dev/null; then
     if functions_deps_installed "$modules"; then
@@ -84,7 +84,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
     # would move the second copy inside the first.
     node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
   fi
-  [ "$(readlink "$cache.lock" 2>/dev/null)" != "$$" ] || rm -f "$cache.lock"
+  functions_install_turn_end "$cache.lock"
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
 case "$mode" in --warm|--link) exit 0 ;; esac

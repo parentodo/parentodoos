@@ -297,7 +297,15 @@ fi
 # The rules suite proves each rule case directly; the integration lane only meets the
 # rules through the writes the app happens to make. It runs on its own offset ports (300).
 # No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself.
-run_functions_tests() { cd "$REPO_DIR/functions" && npm test --silent; }
+source "$SCRIPT_DIR/lib/functions-deps.sh"
+# An install for another package-lock.json ran these tests on its old deps, while the gate refuses it (review of 2e8c8d06).
+run_functions_tests() {
+  if functions_deps_stale "$REPO_DIR/functions/node_modules" "$REPO_DIR/functions/package-lock.json"; then
+    echo "ERROR: $FUNCTIONS_DEPS_STALE" >&2
+    return 1
+  fi
+  cd "$REPO_DIR/functions" && npm test --silent
+}
 phase_selected rules && bg_start "Firestore rules suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/run-rules-suite.sh"
 phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functions)" run_functions_tests
 
