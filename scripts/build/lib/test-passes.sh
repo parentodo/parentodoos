@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib/formal-step.sh"
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if phases_need_emulators; then
   # Formal verification gate (TLA+ model checking), when its inputs changed (lib/formal-step.sh)
-  run_formal_scheduler_step || exit 1
+  if [ "$FORMAL_CHECKED_BY_GATE" = true ]; then run_formal_scheduler_step gate; else run_formal_scheduler_step || exit 1; fi
 
   # Start emulators for integration tests
   if ! start_or_reuse_emulators "$REPO_DIR"; then

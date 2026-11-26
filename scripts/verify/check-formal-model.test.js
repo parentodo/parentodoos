@@ -334,7 +334,7 @@ test("--gate prints one line per model, and a refused reconciler script fails th
 });
 
 test("Q-F3 wiring: the full gate replays every reconciler graph shard, and the unit pass forwards the shard choice", () => {
-  assert.ok(GATES.full.some((s) => /^([A-Z_]+=\S+ )*FSCHED_GRAPH_SHARDS=all .*local-build\.sh --phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
+  assert.ok(GATES.full.some((s) => /^FSCHED_GRAPH_SHARDS=all .*local-build\.sh --phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
   assert.ok(!GATES.design.some((s) => s.includes("FSCHED_GRAPH_SHARDS")), "the design gate keeps the rotating sixteenth");
   const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
   assert.match(passes, /TEST_RUNNER_FSCHED_GRAPH_ROTATION="\$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="\$\{FSCHED_GRAPH_SHARDS:-\}"/);
@@ -379,11 +379,15 @@ function formalStepFixture() {
   put(root, ".gitignore", "ran.txt\n");
   g(root, "add", "-A");
   g(root, "commit", "-qm", "base");
+  g(root, "branch", "dev/build");
   return { root, base: g(root, "rev-parse", "HEAD") };
 }
-function runFormalStep(root, extra = {}) {
-  const script = 'log() { echo "LOG $1"; }; source "$SCRIPT_DIR/lib/formal-step.sh"; run_formal_scheduler_step';
-  const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, REPO_DIR: root, SCRIPT_DIR: path.join(REPO, "scripts/build"), FORMAL_RECONCILER_GATE_RAN: "", ...extra } });
+// arg: "gate" is what test-passes.sh passes when local-build had --formal-checked-by-gate.
+function runFormalStep(root, extra = {}, arg = "") {
+  const script = 'log() { echo "LOG $1"; }; source "$SCRIPT_DIR/lib/formal-step.sh"; run_formal_scheduler_step ' + arg;
+  const env = { ...process.env, REPO_DIR: root, SCRIPT_DIR: path.join(REPO, "scripts/build"), ...extra };
+  for (const k of ["FORMAL_POLICY_BASE", "FORMAL_RECONCILER_GATE_RAN", "FORMAL_CHECKED_BY_GATE"]) if (!(k in extra)) delete env[k];
+  const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env });
   const ran = fs.existsSync(path.join(root, "ran.txt"));
   fs.rmSync(path.join(root, "ran.txt"), { force: true });
   return { status: r.status, out: r.stdout + r.stderr, ran };
@@ -391,7 +395,7 @@ function runFormalStep(root, extra = {}) {
 
 test("local-build's formal step skips check.sh after an unrelated change and runs it after a model change", () => {
   const { root, base } = formalStepFixture();
-  const e = { FORMAL_POLICY_BASE: base };
+  const e = {};
   put(root, "src/screen.swift", "v2\n");
   g(root, "commit", "-qam", "unrelated");
   let r = runFormalStep(root, e);
@@ -417,17 +421,35 @@ test("local-build's formal step skips check.sh after an unrelated change and run
 
 test("local-build's formal step runs check.sh when it cannot find the landing base, and not again in the full gate", () => {
   const { root } = formalStepFixture();
-  let r = runFormalStep(root, { FORMAL_POLICY_BASE: "no-such-ref" });
+  g(root, "branch", "-D", "dev/build");
+  let r = runFormalStep(root);
   assert.equal(r.ran, true, r.out);
   assert.match(r.out, /no merge base/);
 
   put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
-  r = runFormalStep(root, { FORMAL_RECONCILER_GATE_RAN: "1" });
+  r = runFormalStep(root, {}, "gate");
   assert.equal(r.ran, false, r.out);
   const full = GATES.full;
   const gateStep = full.indexOf("node scripts/verify/check-formal-model.js --gate");
   const build = full.findIndex((s) => /scripts\/local-build\.sh/.test(s));
   assert.ok(gateStep >= 0 && gateStep < build, "the full gate runs check.sh in its own step before local-build");
-  assert.match(full[build], /^FORMAL_RECONCILER_GATE_RAN=1 /);
-  assert.ok(!GATES.design.some((s) => /FORMAL_RECONCILER_GATE_RAN/.test(s)), "the design gate has no formal step, so its local-build keeps the input check");
+  assert.match(full[build], / scripts\/local-build\.sh .* --formal-checked-by-gate$/);
+  assert.ok(!GATES.design.some((s) => /formal-checked-by-gate/.test(s)), "the design gate has no formal step, so its local-build keeps the input check");
+});
+
+test("r9b F1: an exported FORMAL_RECONCILER_GATE_RAN or FORMAL_POLICY_BASE does not make local-build's formal step skip check.sh", () => {
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  g(root, "commit", "-qam", "model change");
+  const head = g(root, "rev-parse", "HEAD");
+  let r = runFormalStep(root, { FORMAL_RECONCILER_GATE_RAN: "1" });
+  assert.equal(r.ran, true, "a gate flag exported in the shell is ignored: " + r.out);
+  r = runFormalStep(root, { FORMAL_POLICY_BASE: head });
+  assert.equal(r.ran, true, "a base exported in the shell is ignored: " + r.out);
+  r = runFormalStep(root, { FORMAL_CHECKED_BY_GATE: "true" });
+  assert.equal(r.ran, true, "the gate's own variable exported in the shell is ignored: " + r.out);
+  const lb = fs.readFileSync(path.join(REPO, "scripts/build/local-build.sh"), "utf8");
+  const loop = lb.indexOf("while [[ $# -gt 0 ]]");
+  assert.ok(lb.lastIndexOf("FORMAL_CHECKED_BY_GATE=false", loop) > 0, "local-build sets FORMAL_CHECKED_BY_GATE=false before it reads its flags, so the environment cannot set it");
+  assert.match(lb, /--formal-checked-by-gate\)\n\s*FORMAL_CHECKED_BY_GATE=true/);
 });
