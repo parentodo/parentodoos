@@ -10,7 +10,7 @@
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 #   ./scripts/local-build.sh --phase ui     # only these steps: rules,functions,unit,integration,ui,app
 #   ./scripts/local-build.sh --no-skip      # run the render suites even when their inputs are unchanged (felt scroll test stays off unless PARENTODO_FELT_SCROLL=1)
-#   ./scripts/local-build.sh --gate         # full merge gate: an anchor pass after the unit pass replays the anchor graph shards the unit pass leaves out (it runs every 16th)
+#   ./scripts/local-build.sh --gate         # full merge gate: also runs the merge-gate=only replay rows (the anchor graph shards the unit pass leaves out; it runs every 16th)
 
 set -euo pipefail
 
@@ -28,7 +28,7 @@ EMULATORS_STARTED=false
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
-GATE_ANCHOR_PASS=false
+MERGE_GATE=false
 SKIP_TESTS=false
 MIN_COVERAGE=80  # Merged unit + integration coverage
 CLEAN=false
@@ -66,7 +66,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --gate)
-      GATE_ANCHOR_PASS=true
+      MERGE_GATE=true
       shift
       ;;
     --phase)
@@ -92,8 +92,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --clean-only       Just clean stale data, no build"
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
       echo "  --phase a,b        Run only these steps: rules,functions,unit,integration,ui,app"
-      echo "  --gate             Full merge gate: an anchor pass replays the anchor graph shards the unit"
-      echo "                     pass leaves out (the unit pass runs every 16th)"
+      echo "  --gate             Full merge gate: also runs the merge-gate=only rows of build/replay-suites.txt"
+      echo "                     (the anchor graph shards the unit pass leaves out; it runs every 16th)"
       echo "  --no-skip          Run the render suites although their inputs match the last pass"
       echo "                     (same as PARENTODO_RENDER_NO_SKIP=1). The felt scroll test is OFF by"
       echo "                     owner decision (2026-11-22); PARENTODO_FELT_SCROLL=1 turns it on"

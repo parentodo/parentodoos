@@ -59,7 +59,7 @@
 
 ## 6. 기존 요구사항 재확인
 
-- **단일 공유 mutex**: 진입점 3개 모두 `ui-test-lock.sh` source + acquire/release (xcodebuild-test.sh:103-104 EXIT trap, lib/test-passes.sh:145·147·238·243·247·252 모든 반환 경로, verify-onboarding.sh:262·287·320·338 cleanup_on_exit trap 내 release). `ui-test-lock.test.js`의 진입점 소스 검사 테스트도 112에 포함.
+- **단일 공유 mutex**: 진입점 3개 모두 `ui-test-lock.sh` source + acquire/release (xcodebuild-test.sh:103-104 EXIT trap, lib/test-passes.sh:144·147·238·243·247·252 모든 반환 경로, verify-onboarding.sh:262·287·320·338 cleanup_on_exit trap 내 release). `ui-test-lock.test.js`의 진입점 소스 검사 테스트도 112에 포함.
 - **불완전 기록 = 사망 아님, 거부**: 프로브 2와 스위트로 확인.
 - **release는 자기 기록만**: pid+start 대조 후 rm (lib:93-98), 스위트 "release from another shell leaves the owner's lock in place".
 - **비-UI 동작 / 앱 소스 불변**: 통합 범위에서 `parentodo-ios/Parentodo/` 변경 없음(diff 비어 있음). `parentodo-ios/scripts/test.sh`는 자체 xcodebuild 중복 구현을 지우고 `local-build.sh`로 위임하는 변경(bbe8cfd, 이전 승인 범위)으로 UI 게이트 목적에 부합.
