@@ -56,6 +56,23 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.match(again.stdout, /cache hit: echo two \(digest [0-9a-f]{12}, passed /);
 });
 
+// Review r2 of doc-line-cite-checks: a lane that adds a cites-at marker takes its doc out of the drift check, so the
+// gate log names it.
+test("the gate log prints a DOC_LINE_POLICY line for a cites-at marker the lane adds", (t) => {
+  const l = lane(t, ["echo one"]);
+  fs.mkdirSync(path.join(l.repo, "scripts/verify/lib"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "check-doc-line-cites.js"), path.join(l.repo, "scripts/verify/check-doc-line-cites.js"));
+  fs.copyFileSync(path.join(__dirname, "lib", "landing-base.js"), path.join(l.repo, "scripts/verify/lib/landing-base.js"));
+  const base = git(l.repo, "rev-parse", "dev/build");
+  fs.mkdirSync(path.join(l.repo, "docs/research"), { recursive: true });
+  fs.writeFileSync(path.join(l.repo, "docs/research/2026-01-01-snap.md"), "<!-- cites-at: " + base + " -->\nsee change.js\n");
+  git(l.repo, "add", ".");
+  git(l.repo, "commit", "-qm", "pin a snapshot");
+  const r = gate(l);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^run-merge-gate: DOC_LINE_POLICY: docs\/research\/2026-01-01-snap\.md adds cites-at [0-9a-f]{40}, /m);
+});
+
 test("a failing row writes no stamp and names the row and its log", (t) => {
   const l = lane(t, ["echo fine", "echo nope; exit 4"]);
   const r = gate(l);

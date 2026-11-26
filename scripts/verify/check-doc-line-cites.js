@@ -1,14 +1,23 @@
 #!/usr/bin/env node
 // Line cites in the docs: "path:12", "path:12-20" and "path:12,40-45" in docs/**/*.md and .agents/**/coverage.txt.
 // Historical records (docs/archive/**, docs/data-model-decisions.md, docs/data-model-implementation-gap-report.md)
-// describe past state and are not read. A cite counts only when its path names exactly one tracked file (the full
-// path, or a path suffix such as chain-shift.js), so a ratio like 4.5:1 or a file name in two folders is never read.
+// describe past state and are not read. A cite is "<path>:<items>" whose extension has a letter and whose path does
+// not start with "/" (so a ratio like 4.5:1, a host like 127.0.0.1:8080 or a file outside the repo is not one). A
+// leading ./ or ../ is dropped. The path is the full path of a tracked file, or a suffix such as chain-shift.js that
+// ends exactly one tracked file.
 //
 // DOC_LINE_EOF: a cited line or range must end within the file.
-// A doc that records the code of one revision (a snapshot) declares it once, in its first 10 lines, in exactly this
-// form on a line of its own:
-//   <!-- cites-at: <7-40 hex commit> -->
-// Its cites are then resolved and counted in that commit (git show <commit>:<path>), and DOC_LINE_DRIFT skips it.
+// DOC_LINE_PATH: the cited path must name a tracked file (a file this change deletes or renames is named in the Fix).
+// DOC_LINE_AMBIGUOUS: a suffix that ends two or more tracked files fails; the Fix lists their full paths.
+// DOC_LINE_PIN: a dated snapshot doc may declare the revision it describes, once, in its first 10 lines, in exactly
+//   this form on a line of its own:
+//     <!-- cites-at: <7-40 hex commit> -->
+//   Only the docs PIN_DOCS matches may: a file name with a date (YYYY-MM-DD) under docs/research/**, or
+//   docs/figma-sync/baseline-<YYYY-MM-DD>*.md. The commit must exist and be an ancestor of HEAD. The doc's cites are
+//   then resolved and counted in that commit (git show <commit>:<path>), and DOC_LINE_DRIFT skips it.
+// DOC_LINE_POLICY (a note, never a failure): a change that adds or changes a cites-at marker prints a line on
+//   descriptor 3 in the hook (--staged) and the push (--all), and on stdout for the gate (--policy <base>), so a
+//   reviewer sees that the doc left the drift check.
 // DOC_LINE_DRIFT: when a change edits a cited file, the text of each cite into it is read in the parent. When that
 //   text sits at exactly one place in the parent and at exactly one other place after the change, the check fails and
 //   gives the new number. A cite whose text is gone is reported on descriptor 3 (the terminal), not failed: it needs a
@@ -18,6 +27,7 @@
 //   check-doc-line-cites.js --staged          the staged change against HEAD (pre-commit)
 //   check-doc-line-cites.js --all             every cite on disk; drift of HEAD against HEAD^ (pre-push, CI)
 //   check-doc-line-cites.js --commit <sha>    drift of <sha> against its parent, from git objects (replay)
+//   check-doc-line-cites.js --policy <base>   the DOC_LINE_POLICY lines of HEAD against its merge base with <base>
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -25,6 +35,7 @@ const path = require("node:path");
 
 const HISTORICAL = /^docs\/archive\/|^docs\/data-model-decisions\.md$|^docs\/data-model-implementation-gap-report\.md$/;
 const PIN = /^<!-- cites-at: ([0-9a-f]{7,40}) -->$/;
+const PIN_DOCS = /^docs\/research\/(?:.+\/)?[^/]*\d{4}-\d{2}-\d{2}[^/]*\.md$|^docs\/figma-sync\/baseline-\d{4}-\d{2}-\d{2}[^/]*\.md$/;
 const isCiteDoc = (file) => (/^docs\/.+\.md$/.test(file) && !HISTORICAL.test(file)) || /^\.agents\/.+\/coverage\.txt$/.test(file);
 
 // One line number or range, not followed by a letter, a digit or a decimal part ("2026년", "1.5" are not cites).
@@ -75,7 +86,8 @@ function openTree(root, rev) {
   return tree;
 }
 
-// The one tracked file a cited path names: the path itself, or the only tracked file that ends with "/<path>".
+// What a cited path names: { file } (the path itself, or the only tracked file that ends with "/<path>"),
+// { candidates } (two or more such files), or { candidates: [] } (none).
 function resolver(paths) {
   const byBase = new Map();
   for (const file of paths.keys()) {
@@ -84,82 +96,128 @@ function resolver(paths) {
     byBase.get(base).push(file);
   }
   return (cited) => {
-    if (paths.has(cited)) return cited;
+    if (paths.has(cited)) return { file: cited };
     const found = (byBase.get(cited.slice(cited.lastIndexOf("/") + 1)) || []).filter((file) => file.endsWith(`/${cited}`));
-    return found.length === 1 ? found[0] : null;
+    return found.length === 1 ? { file: found[0] } : { candidates: found.sort() };
   };
 }
 
-// Every cite in a doc: { doc, line, text (the doc line), cited (as written), file, items: [{ a, b, raw, column }] }.
+// Every cite in a doc: { doc, line, text (the doc line), cited (as written), file (null when it names no one file),
+// candidates, items: [{ a, b, raw, column }] }.
 function parseCites(doc, source, resolve) {
   const cites = [];
   lines(source).forEach((text, index) => {
     for (const match of text.matchAll(CITE)) {
-      const file = resolve(match[1]);
-      if (!file) continue;
+      const cited = match[1].replace(/^(?:\.\.?\/)+/, "");
+      if (cited.startsWith("/") || !/[A-Za-z]/.test(cited.slice(cited.lastIndexOf(".") + 1))) continue;
+      const { file = null, candidates = [] } = resolve(cited);
       const items = [];
       const listAt = match.index + match[1].length + 1;
       for (const item of match[2].matchAll(/\d+(?:-\d+)?/g)) {
         const [a, b = a] = item[0].split("-").map(Number);
         items.push({ a, b, raw: item[0], column: listAt + item.index });
       }
-      cites.push({ doc, line: index + 1, text, cited: match[1], file, items });
+      cites.push({ doc, line: index + 1, text, cited, file, candidates, items });
     }
   });
   return cites;
 }
 
-// The commit a doc pins its cites to (PIN in its first 10 lines), or null: { sha, line } or { bad, line }.
-function pinOf(source, root) {
+// The cites-at marker of a doc (PIN in its first 10 lines): { pin: "<as written>", line } or null.
+function markerOf(source) {
   const head = lines(source).slice(0, 10);
   for (let i = 0; i < head.length; i += 1) {
     const match = PIN.exec(head[i]);
-    if (!match) continue;
-    const found = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${match[1]}^{commit}`], { encoding: "utf8", cwd: root });
-    return found.status === 0 ? { sha: found.stdout.trim(), line: i + 1 } : { bad: match[1], line: i + 1 };
+    if (match) return { pin: match[1], line: i + 1 };
   }
   return null;
 }
 
-// Every cite of every doc. A cite of a pinned doc carries pin (the commit) and tree (that commit's files).
+const gitOk = (root, args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+
+// Every cite of every doc. A cite of a pinned doc carries pin (the commit) and tree (that commit's files). A marker
+// that may not pin becomes a DOC_LINE_PIN problem, and the doc's cites are then judged on the head tree.
 function allCites(tree) {
   const docs = [...tree.paths.keys()].filter(isCiteDoc);
   tree.load(docs);
   const resolve = resolver(tree.paths);
   const pinned = new Map();
   const cites = [];
-  const badPins = [];
+  const pinProblems = [];
   for (const doc of docs) {
     const source = tree.read(doc) || "";
-    const pin = pinOf(source, tree.root);
-    if (pin && pin.bad) { badPins.push({ doc, ...pin }); continue; }
-    if (!pin) { cites.push(...parseCites(doc, source, resolve)); continue; }
-    if (!pinned.has(pin.sha)) { const at = openTree(tree.root, pin.sha); pinned.set(pin.sha, { tree: at, resolve: resolver(at.paths) }); }
-    const { tree: at, resolve: resolveAt } = pinned.get(pin.sha);
-    cites.push(...parseCites(doc, source, resolveAt).map((cite) => ({ ...cite, pin: pin.sha, tree: at })));
+    const marker = markerOf(source);
+    let sha = null;
+    if (marker) {
+      const where = `at ${doc}:${marker.line}`;
+      const found = gitOk(tree.root, ["rev-parse", "--verify", "--quiet", `${marker.pin}^{commit}`]);
+      if (!PIN_DOCS.test(doc)) {
+        pinProblems.push(`DOC_LINE_PIN: ${doc} pins its cites to ${marker.pin}, but only a dated snapshot doc may (a file name with YYYY-MM-DD under docs/research/, or docs/figma-sync/baseline-<date>), ${where}. Fix: delete the cites-at line and fix the cites against today's files; a doc that records the past moves to docs/archive/.`);
+      } else if (found.status !== 0) {
+        pinProblems.push(`DOC_LINE_PIN: ${doc} pins its cites to ${marker.pin}, which is not a commit in this clone, ${where}. Fix: git fetch origin dev/build, or write the full sha of the revision the doc describes.`);
+      } else if (gitOk(tree.root, ["merge-base", "--is-ancestor", found.stdout.trim(), "HEAD"]).status !== 0) {
+        pinProblems.push(`DOC_LINE_PIN: ${doc} pins its cites to ${marker.pin}, which is not an ancestor of HEAD, so its files are not the history this branch describes, ${where}. Fix: write the dev/build commit the doc describes.`);
+      } else {
+        sha = found.stdout.trim();
+      }
+    }
+    if (!sha) { cites.push(...parseCites(doc, source, resolve)); continue; }
+    if (!pinned.has(sha)) { const at = openTree(tree.root, sha); pinned.set(sha, { tree: at, resolve: resolver(at.paths) }); }
+    const { tree: at, resolve: resolveAt } = pinned.get(sha);
+    cites.push(...parseCites(doc, source, resolveAt).map((cite) => ({ ...cite, pin: sha, tree: at })));
   }
-  cites.badPins = badPins;
+  cites.pinProblems = pinProblems;
   return cites;
+}
+
+// DOC_LINE_POLICY lines: every doc whose cites-at marker in head differs from base (added or changed).
+function policyNotes(base, head) {
+  const docs = [...head.paths.keys()].filter(isCiteDoc);
+  head.load(docs);
+  if (base) base.load(docs.filter((doc) => base.has(doc)));
+  const notes = [];
+  for (const doc of docs) {
+    const now = markerOf(head.read(doc) || "");
+    if (!now) continue;
+    const was = base && base.has(doc) ? markerOf(base.read(doc) || "") : null;
+    if (was && was.pin === now.pin) continue;
+    notes.push(`DOC_LINE_POLICY: ${doc} ${was ? `changes its cites-at from ${was.pin} to` : "adds cites-at"} ${now.pin}, so its cites are judged at that commit and DOC_LINE_DRIFT no longer reads it, at ${doc}:${now.line}. Review: confirm the doc is a dated record of that revision.`);
+  }
+  return notes;
 }
 
 const spec = (a, b) => (a === b ? `${a}` : `${a}-${b}`);
 
-// Cites that end past the end of their file, grouped per doc.
-function eofFindings(tree, cites) {
-  tree.load(cites.filter((cite) => !cite.pin).map((cite) => cite.file));
-  for (const cite of cites) if (cite.pin) cite.tree.load([cite.file]);
-  const findings = (cites.badPins || []).map(({ doc, bad, line }) => ({ doc, line,
-    message: `DOC_LINE_EOF: ${doc} pins its cites to ${bad}, which is not a commit in this clone, at ${doc}:${line}. Fix: git fetch origin dev/build, or write the full sha of the revision the doc describes.` }));
+// The problems of each cite in its own tree: no such file, an ambiguous name, or a line past the end. base (or null)
+// names a file this change deleted or renamed.
+function eofFindings(tree, cites, base = null) {
+  const byTree = new Map([[tree, []]]);
+  for (const cite of cites) if (cite.file) { const at = cite.tree || tree; if (!byTree.has(at)) byTree.set(at, []); byTree.get(at).push(cite.file); }
+  for (const [at, files] of byTree) at.load(files);
+  const baseResolve = base ? resolver(base.paths) : null;
+  const findings = [...(cites.pinProblems || [])];
   for (const cite of cites) {
-    const text = (cite.pin ? cite.tree : tree).read(cite.file);
+    const at = cite.pin ? ` at ${cite.pin.slice(0, 8)} (the doc's cites-at)` : "";
+    const where = `at ${cite.doc}:${cite.line}`;
+    const raw = cite.items.map((item) => item.raw).join(",");
+    if (!cite.file && cite.candidates.length) {
+      findings.push(`DOC_LINE_AMBIGUOUS: ${cite.doc} cites ${cite.cited}:${raw}, but ${cite.candidates.length} tracked files end with that name${at} (${cite.candidates.join(", ")}), ${where}. Fix: write the full path of the one it means.`);
+      continue;
+    }
+    if (!cite.file) {
+      const gone = !cite.pin && baseResolve ? baseResolve(cite.cited).file : null;
+      findings.push(gone
+        ? `DOC_LINE_PATH: ${cite.doc} cites ${cite.cited}:${raw}, but this change deletes or renames ${gone}, ${where}. Fix: point the cite at the file that now holds the text, or write it as \`${gone}\` at <sha>, line N for a dated record.`
+        : `DOC_LINE_PATH: ${cite.doc} cites ${cite.cited}:${raw}, but no tracked file is ${cite.cited}${at}, ${where}. Fix: write the path of a tracked file (git log --all --name-only -- '*${cite.cited.slice(cite.cited.lastIndexOf("/") + 1)}' shows where it went), or write it as \`${cite.cited}\` at <sha>, line N for a dated record.`);
+      continue;
+    }
+    const text = (cite.tree || tree).read(cite.file);
     if (text === null) continue;
     const size = lines(text).length;
-    const at = cite.pin ? ` at ${cite.pin.slice(0, 8)} (the doc's cites-at)` : "";
     for (const item of cite.items) {
       if (item.a >= 1 && item.a <= item.b && item.b <= size) continue;
-      findings.push({ doc: cite.doc, line: cite.line, file: cite.file, raw: item.raw,
-        message: `DOC_LINE_EOF: ${cite.doc} cites ${cite.cited}:${item.raw}, but ${cite.file} has ${size} lines${at}, at ${cite.doc}:${cite.line}. `
-          + `Fix: point the cite at the line it means (git log -L or git blame on ${cite.file} shows where the text went); for a dated record of code that is gone, write it as \`${cite.cited}\` at <sha>, line N (no colon), or drop the line number.` });
+      findings.push(`DOC_LINE_EOF: ${cite.doc} cites ${cite.cited}:${item.raw}, but ${cite.file} has ${size} lines${at}, ${where}. `
+        + `Fix: point the cite at the line it means (git log -L or git blame on ${cite.file} shows where the text went); for a dated record of code that is gone, write it as \`${cite.cited}\` at <sha>, line N (no colon), or drop the line number.`);
     }
   }
   return findings;
@@ -178,35 +236,46 @@ function occurrences(text, block) {
   return found;
 }
 
-// Drift of the cites into the changed files between two trees. cites come from the head tree; a cite counts only
-// when its doc line is the same in base (else the change edited the cite itself).
+// Drift of the cites into the changed files between two trees. cites come from the head tree. An item is not judged
+// when its doc is edited in this change and the doc's parent has no cite of that file with that number: the change
+// wrote that number, so it is the author's fix (DOC_LINE_EOF still checks it).
 function driftFindings(base, head, changed, cites) {
   const touched = new Set(changed.filter((file) => base.has(file) && !isCiteDoc(file)));
-  const relevant = cites.filter((cite) => !cite.pin && touched.has(cite.file));
+  const relevant = cites.filter((cite) => cite.file && !cite.pin && touched.has(cite.file));
   if (!relevant.length) return { failures: [], notes: [] };
   const editedDocs = new Set(changed.filter(isCiteDoc));
   base.load([...touched, ...[...editedDocs].filter((doc) => base.has(doc))]);
   head.load([...touched]);
-  const baseDocLines = new Map();
+  const baseResolve = resolver(base.paths);
+  const baseKeys = new Map();
+  const keysOf = (doc) => {
+    if (!baseKeys.has(doc)) {
+      const keys = new Set();
+      for (const cite of parseCites(doc, base.has(doc) ? base.read(doc) || "" : "", baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.raw}`);
+      baseKeys.set(doc, keys);
+    }
+    return baseKeys.get(doc);
+  };
   const failures = [];
   const notes = [];
   for (const cite of relevant) {
-    if (editedDocs.has(cite.doc)) {
-      if (!baseDocLines.has(cite.doc)) baseDocLines.set(cite.doc, new Set(lines(base.read(cite.doc) || "")));
-      if (!baseDocLines.get(cite.doc).has(cite.text)) continue;
-    }
     const before = base.read(cite.file);
     const after = head.has(cite.file) ? head.read(cite.file) : null;
     const old = lines(before);
     for (const item of cite.items) {
+      if (editedDocs.has(cite.doc) && !keysOf(cite.doc).has(`${cite.file}:${item.raw}`)) continue;
       if (item.a < 1 || item.b < item.a || item.b > old.length) continue;
       const block = old.slice(item.a - 1, item.b);
-      if (occurrences(before, block).length !== 1) continue;
-      const now = after === null ? [] : occurrences(after, block);
       const where = `${cite.doc}:${cite.line}`;
-      if (now.length === 0) {
+      const was = occurrences(before, block).length;
+      const now = after === null ? [] : occurrences(after, block);
+      if (was !== 1) {
+        if (!now.includes(item.a)) notes.push(`DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is in ${was} places in the parent and is no longer at that line, so the check cannot tell where it went; read the cite and update it by hand.`);
+      } else if (now.length === 0) {
         notes.push(`DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is gone from ${cite.file} in this change; read the cite and update it by hand.`);
-      } else if (now.length === 1 && now[0] !== item.a) {
+      } else if (now.length > 1) {
+        if (!now.includes(item.a)) notes.push(`DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is now in ${now.length} places (lines ${now.join(", ")}) and no longer at that line; read the cite and update it by hand.`);
+      } else if (now[0] !== item.a) {
         const moved = spec(now[0], now[0] + item.b - item.a);
         failures.push(`DOC_LINE_DRIFT: this change moves the text that ${cite.doc} cites as ${cite.cited}:${item.raw} to line ${moved} of ${cite.file}, at ${where}. `
           + `Fix: in ${cite.doc} line ${cite.line}, change "${cite.cited}:${item.raw}" to "${cite.cited}:${moved}"${cite.items.length > 1 ? ` (the item "${item.raw}" of that list)` : ""}.`);
@@ -228,19 +297,41 @@ function parentsOf(root, rev) {
   return git(root, ["rev-list", "--parents", "-n", "1", rev]).toString("utf8").trim().split(" ").slice(1);
 }
 
+const isCommit = (root, rev) => Boolean(rev) && !/^0+$/.test(rev) && gitOk(root, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).status === 0;
+
+// The tree a push's DOC_LINE_POLICY lines compare with: the remote tip the push replaces, else the landing base,
+// else null (every marker is then reported).
+function pushBase(root, parents) {
+  const pushed = process.env.PARENTODO_PUSH_BASE;
+  if (isCommit(root, pushed)) return openTree(root, pushed);
+  const { landingBase } = require("./lib/landing-base.js");
+  const landing = landingBase(root);
+  if (landing.commit) return openTree(root, landing.commit);
+  return parents.length ? openTree(root, parents[0]) : null;
+}
+
 function run(root, mode, rev) {
   let head;
   let base = null;
+  let policyBase = null;
   let changed = [];
+  const hasHead = isCommit(root, "HEAD");
+  if (mode === "--policy") {
+    const merge = gitOk(root, ["merge-base", "HEAD", rev]);
+    if (merge.status !== 0) { console.log(`DOC_LINE_POLICY: HEAD and ${rev} share no commit, so every cites-at marker is listed.`); }
+    for (const line of policyNotes(merge.status === 0 ? openTree(root, merge.stdout.trim()) : null, openTree(root, "HEAD"))) console.log(line);
+    return 0;
+  }
   if (mode === "--staged") {
     changed = changedPaths(root, ["--cached"]);
     if (!changed.length) return 0;
     head = openTree(root, "disk");
-    if (spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { cwd: root }).status === 0) base = openTree(root, "HEAD");
+    if (hasHead) base = policyBase = openTree(root, "HEAD");
   } else if (mode === "--all") {
     head = openTree(root, "disk");
-    const parents = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { cwd: root }).status === 0 ? parentsOf(root, "HEAD") : [];
+    const parents = hasHead ? parentsOf(root, "HEAD") : [];
     if (parents.length === 1) { base = openTree(root, parents[0]); changed = changedPaths(root, [parents[0], "HEAD"]); }
+    policyBase = hasHead ? pushBase(root, parents) : null;
   } else {
     head = openTree(root, rev);
     const parents = parentsOf(root, rev);
@@ -249,18 +340,19 @@ function run(root, mode, rev) {
     changed = changedPaths(root, [parents[0], rev]);
   }
   const cites = allCites(head);
-  const problems = mode === "--commit" ? [] : eofFindings(head, cites).map((finding) => finding.message);
+  const problems = mode === "--commit" ? [] : eofFindings(head, cites, base);
   const drift = base ? driftFindings(base, head, changed, cites) : { failures: [], notes: [] };
-  for (const message of drift.notes) note(message);
+  const policy = mode === "--commit" ? [] : policyNotes(policyBase, head);
+  for (const message of [...policy, ...drift.notes]) note(message);
   for (const message of [...problems, ...drift.failures]) console.log(message);
   return problems.length || drift.failures.length ? 1 : 0;
 }
 
 function main(argv) {
   const root = process.env.PARENTODO_CHECK_ROOT || git(process.cwd(), ["rev-parse", "--show-toplevel"]).toString("utf8").trim();
-  if (argv[0] === "--commit" && argv[1]) return run(root, "--commit", argv[1]);
+  if ((argv[0] === "--commit" || argv[0] === "--policy") && argv[1]) return run(root, argv[0], argv[1]);
   if (argv[0] === "--staged" || argv[0] === "--all") return run(root, argv[0]);
-  console.error("usage: check-doc-line-cites.js --staged | --all | --commit <sha>");
+  console.error("usage: check-doc-line-cites.js --staged | --all | --commit <sha> | --policy <base>");
   return 2;
 }
 
@@ -268,4 +360,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(`DOC_LINE: ${error.message}`); process.exitCode = 2; }
 }
 
-module.exports = { parseCites, resolver, occurrences, eofFindings, driftFindings, openTree, allCites, isCiteDoc, lines, pinOf };
+module.exports = { parseCites, resolver, occurrences, eofFindings, driftFindings, openTree, allCites, isCiteDoc, lines, markerOf, policyNotes, PIN_DOCS };
