@@ -214,7 +214,7 @@ _emu_ensure_function_deps() {
   local repo_dir="$1" main_repo modules="$1/functions/node_modules"
   [ -d "$repo_dir/functions" ] || return 0
   functions_deps_installed "$modules" && return 0
-  main_repo=$(git -C "$repo_dir" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print $2; exit}')
+  main_repo=$(git -C "$repo_dir" worktree list --porcelain 2>/dev/null | awk '/^worktree / && !found { print $2; found = 1 }')
   # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
   if [ -n "$main_repo" ] && functions_deps_installed "$main_repo/functions/node_modules" \
      && { [ -L "$modules" ] || [ ! -e "$modules" ] || rmdir "$modules" 2>/dev/null; }; then

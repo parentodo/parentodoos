@@ -23,7 +23,7 @@ build_for_testing() {
     tail -"$FAIL_TAIL" "$BUILD_LOG"
     exit 1
   fi
-  BUILD_XCTESTRUN="$(ls -t "$DERIVED_DATA_PATH"/Build/Products/Parentodo_Parentodo_*.xctestrun 2>/dev/null | head -1)"
+  BUILD_XCTESTRUN="$(ls -t "$DERIVED_DATA_PATH"/Build/Products/Parentodo_Parentodo_*.xctestrun 2>/dev/null | sed -n 1p)"
   if [ -z "$BUILD_XCTESTRUN" ]; then
     log "ERROR: build-for-testing left no Parentodo_Parentodo_*.xctestrun in $DERIVED_DATA_PATH/Build/Products"
     exit 1

@@ -71,7 +71,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
 fi
 [ "$mode" != --warm ] || exit 0
 if ! out="$(cd "$root/functions" && node tools/unit-tests.js 2>&1)"; then
-  printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | head -20 >&2 || true
+  printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
   echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
   exit 1
 fi

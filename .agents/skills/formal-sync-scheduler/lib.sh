@@ -45,7 +45,7 @@ keep_only() {
   shift 2
   local -a inv=() prop=()
   for name in "$@"; do
-    kind="$(cfg_names "$cfg" | awk -v n="$name" '$2 == n { print $1 }')"
+    kind="$(cfg_names "$cfg" | n="$name" awk 'BEGIN { n = ENVIRON["n"] } $2 == n { print $1 }')"
     if [[ "$kind" == PROPERTIES ]]; then prop+=("$name"); else inv+=("$name"); fi
   done
   awk '/^(INVARIANTS|PROPERTIES|CHECK_DEADLOCK)/ { exit } { print }' "$cfg" > "$out"
@@ -74,7 +74,7 @@ run_tlc() {
   set -e
   TLC_SECS=$(( $(date +%s) - start ))
   TLC_DISTINCT="$(sed -n 's/.* \([0-9,]*\) distinct states found.*/\1/p' "${out}/tlc.log" | tail -1 | tr -d ,)"
-  TLC_VIOLATED="$(sed -n -E 's/^Error: (Invariant|Action property) ([A-Za-z0-9_]+) is violated.*/\2/p' "${out}/tlc.log" | head -1)"
+  TLC_VIOLATED="$(sed -n -E 's/^Error: (Invariant|Action property) ([A-Za-z0-9_]+) is violated.*/\2/p' "${out}/tlc.log" | sed -n 1p)"
   if [[ -z "$TLC_VIOLATED" ]] && grep -q '^Error: Temporal properties were violated' "${out}/tlc.log"; then
     TLC_VIOLATED=temporal
   fi

@@ -76,7 +76,7 @@ failures=0
 
 for ((i = 0; i < n; i++)); do
   num=$((i + 1))
-  if [[ ${#ONLY[@]} -gt 0 ]] && ! printf '%s\n' "${ONLY[@]}" | grep -qx "$num"; then continue; fi
+  if [[ ${#ONLY[@]} -gt 0 ]] && ! grep -qx -- "$num" <<<"$(printf '%s\n' "${ONLY[@]}")"; then continue; fi
   copy="$(mktemp -d "${TMPDIR:-/tmp}/anchor-mutant.XXXXXX")"
   cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "${SCRIPT_DIR}/check.sh" "$copy/"
   target="${copy}/${FILE[i]}"
@@ -121,7 +121,7 @@ for ((i = 0; i < n; i++)); do
   fi
   log="${mut_out}/${CFG[i]%.cfg}/tlc.log"
   named=no
-  if grep -q -E "^Error: (Invariant|Action property) ${INV[i]} is violated" "$log" 2>/dev/null; then named=yes; fi
+  if grep -E "^Error: (Invariant|Action property) ${INV[i]} is violated" "$log" >/dev/null 2>&1; then named=yes; fi
   if [[ "$section" == PROPERTIES ]] && grep -q '^Error: Temporal properties were violated' "$log" 2>/dev/null; then named=yes; fi
   if [[ $code -ne 1 || $named != yes ]]; then failures=$((failures + 1)); fi
   echo "| $num | ${INV[i]} | ${CFG[i]} | ${WHY[i]} | ${code} | ${named} |" >> "$SUMMARY"

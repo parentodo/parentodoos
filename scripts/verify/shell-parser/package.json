@@ -1,0 +1,8 @@
+{
+  "name": "parentodo-shell-parser",
+  "private": true,
+  "description": "The shell parser that check-shell-pipefail.js reads scripts with (mvdan/sh as wasm). Exact version; the lock pins its bytes.",
+  "dependencies": {
+    "sh-syntax": "0.8.7"
+  }
+}

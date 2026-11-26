@@ -105,7 +105,7 @@ fi
 
 # ── Step 5: Install and launch with --useEmulators flag ──────────────────────
 # Pick the most recently modified .app to avoid stale DerivedData copies
-APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | head -1)
+APP_PATH=$(ls -td ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app 2>/dev/null | sed -n 1p)
 
 if [ -z "$APP_PATH" ]; then
   log "ERROR: Could not find Parentodo.app in DerivedData"

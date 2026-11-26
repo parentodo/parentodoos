@@ -26,7 +26,7 @@ output="$(swiftlint lint --config .swiftlint.yml --strict --quiet --force-exclud
 # git named at least one file, so this means .swiftlint.yml excludes every one of them (the generated DSColor.swift).
 case "$output" in "Error: No lintable files found at paths: "*) [ "$(printf '%s\n' "$output" | wc -l)" -eq 1 ] && exit 0 ;; esac
 root="$(pwd -P)/"
-printf '%s\n' "$output" | LC_ALL=C awk -v root="$root" '
+printf '%s\n' "$output" | LC_ALL=C root="$root" awk 'BEGIN { root = ENVIRON["root"] }
   /: (error|warning): / {
     split($0, head, ": (error|warning): ")
     where = head[1]; sub(/:[0-9]+$/, "", where)

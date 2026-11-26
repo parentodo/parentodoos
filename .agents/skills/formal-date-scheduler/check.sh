@@ -134,7 +134,7 @@ fi
     echo "Shortest counterexample trace (the last state before the violation is the root cause):"
     echo '```'
     if grep -q 'Error: Invariant .* is violated' "$FAILING_LOG"; then
-      sed -n '/Error: Invariant .* is violated/,$p' "$FAILING_LOG" | head -80
+      sed -n '/Error: Invariant .* is violated/,$p' "$FAILING_LOG" | sed -n '1,80p'
     else
       tail -40 "$FAILING_LOG"
     fi
