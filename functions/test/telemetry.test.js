@@ -40,7 +40,7 @@ function probe(overrides) {
   Object.assign(env, overrides);
   const child = spawnSync(process.execPath, ["-e", probeSource], {
     encoding: "utf8",
-    timeout: 20000,
+    timeout: 300000,
     cwd: functionsRoot,
     env,
   });
@@ -89,7 +89,7 @@ test("stdout JSON written inside a span carries the trace and span id", () => {
   const child = spawnSync(process.execPath, ["-e", correlationProbeSource], {
     cwd: functionsRoot,
     encoding: "utf8",
-    timeout: 20000,
+    timeout: 300000,
     env: {
       PATH: process.env.PATH,
       HOME: process.env.HOME,

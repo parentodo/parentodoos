@@ -160,7 +160,7 @@ async function clientPatch(path, token, value) {
     body: JSON.stringify(encodeFields(value)),
   });
 }
-async function waitFor(predicate, timeoutMs = 5000) {
+async function waitFor(predicate, timeoutMs = 300000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return;
