@@ -87,7 +87,7 @@ from the task prompt instead:
 2. **No behavior change without anchors / for non-guide todos** —
    `shiftWindowFromAnchor` returns `nil` when `anchorDates[todo.id]` or
    `scheduleRule` is missing and `applyShiftWindow` then falls back to
-   `addOffset` step arithmetic (`DataModelSchedulePolicy.swift:233-247,272`);
+   `addOffset` step arithmetic (`DataModelSchedulePolicy.swift:233-247`, and the `== todo.windowStart` comparison in `replaysStoredWindow` of the same file);
    `.pinned` solo shifts ignore anchors entirely; non-guide todos exit early
    (`guard target.guideId != nil` / `guard let guideId`) before any window
    math. The store's `missingAnchorTodoIds` precondition still refuses
