@@ -130,6 +130,11 @@ final class ArchitectureVisitor: SyntaxVisitor {
         return .visitChildren
     }
 
+    override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkExtension(node, context: context)
+        return .visitChildren
+    }
+
     override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
         CivilMonthRules.checkInitializer(node, context: context)
         return .visitChildren

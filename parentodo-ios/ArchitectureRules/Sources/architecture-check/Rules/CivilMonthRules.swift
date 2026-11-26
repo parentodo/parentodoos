@@ -18,14 +18,24 @@ import SwiftSyntax
 //  - a write to a member with one of those names whose value has arithmetic or steps, or a compound assignment
 //    (k.month = k.month! + 1, k.year += 1, (k.year, k.month) = (..., k.month! + 1)), an inout (&k.month), and a
 //    write through a key path naming one (k[keyPath: \.month] = ...);
-//  - an initializer declared in an extension of DateComponents (it could rename a label, as init(day:) calling
+//  - an extension of DateComponents, Calendar, NSCalendar or NSDateComponents (or a type nested in one) outside the
+//    helper file, except the members the rule's config allows by file, type and name, each with a reason
+//    (LayerConfig+Sources.swift); a new member there is refused too. The body checks above still apply inside them.
+//    Inside a DateComponents or NSDateComponents extension a bare month or year is self.month, so a bare write or inout
+//    is refused; a local with that name there is refused too;
+//  - an initializer in a DateComponents extension of the helper file (it could rename a label, as init(day:) calling
 //    self.init(month:)).
+// Type names are compared after one normalizer (normalizedType): a leading Foundation. or Swift., one pair of
+// parentheses, a trailing ? or !, and Optional<X> are removed, for parameters, results, extended types and callees.
 // App identifiers named month or year stay legal: enum cases (.month(year:month:)), stored properties, labels of app
 // functions, and plain assignments without arithmetic.
 // Not seen (syntax has no types), and why each is still caught or listed in the lane report:
 //  - arithmetic done in a local before it reaches a label (let m = month + 1; DateComponents(month: m)) or a write;
 //  - a DateComponents variable passed to date(from:), nextDate(matching:) or enumerateDates(matching:);
-//  - a typealias of Calendar.Component or DateComponents in a function type;
+//  - a typealias of a date type, in a function type or as an extended type (typealias DC = DateComponents; extension DC);
+//  - an extension of a generic type or protocol constrained to a date type (extension Optional where Wrapped == ...);
+//  - a key path held in a variable or passed to a generic setter (let kp = \DateComponents.month; k[keyPath: kp] = v);
+//  - a value computed by a prefix operator or a function (k.month = -(~k.month!), m.addingReportingOverflow(1));
 //  - a generic higher-order call that passes cal.date with no type or label (apply(cal.date, .month, 13, d, false));
 //  - date(bySetting:) with a month unit, which sets a field and searches forward instead of adding.
 //  The backstop for these is the calendar oracle parity on each schedule path (lane report, "Backstop").
@@ -34,10 +44,12 @@ enum CivilMonthRules {
     private static let addableUnits: Set<String> = [
         "day", "weekOfYear", "weekOfMonth", "weekday", "weekdayOrdinal", "hour", "minute", "second", "nanosecond",
     ]
-    private static let unitBases: Set<String> = [
-        "Calendar.Component", "Foundation.Calendar.Component", "NSCalendar.Unit", "Foundation.NSCalendar.Unit", "Component",
-    ]
-    private static let unitTypes: Set<String> = ["Calendar.Component", "NSCalendar.Unit", "DateComponents"]
+    private static let unitBases: Set<String> = ["Calendar.Component", "NSCalendar.Unit", "Component"]
+    private static let unitTypes: Set<String> = ["Calendar.Component", "NSCalendar.Unit", "DateComponents", "NSDateComponents"]
+    private static let dateTypes: Set<String> = ["DateComponents", "Calendar", "NSCalendar", "NSDateComponents"]
+    private static let componentsTypes: Set<String> = ["DateComponents", "NSDateComponents"]
+    private static let componentsCallees: Set<String> = ["DateComponents", "DateComponents.init", ".init"]
+    private static let setValueLabels: Set<String> = ["for", "forComponent"]
     private static let addingNames: Set<String> = ["date", "dates"]
     private static let matchingLabels: Set<String> = ["matching", "byMatching"]
     private static let arithmetic: Set<String> = ["+", "-", "*", "/", "%", "&+", "&-", "&*"]
@@ -55,8 +67,8 @@ enum CivilMonthRules {
                 context.record(text, subject: "'\(name)(byAdding: \(value.trimmedDescription))'", at: argument)
             } else if let label, matchingLabels.contains(label), setsMonthField(value) {
                 context.record(text, subject: "'\(label): \(value.trimmedDescription)'", at: argument)
-            } else if name == "setValue", label == "for", !isAddableUnit(value) {
-                context.record(text, subject: "'setValue(_:for: \(value.trimmedDescription))'", at: argument)
+            } else if name == "setValue", let label, setValueLabels.contains(label), !isAddableUnit(value) {
+                context.record(text, subject: "'setValue(_:\(label): \(value.trimmedDescription))'", at: argument)
             } else if let label, monthFields.contains(label), movesValue(value) {
                 context.record(text, subject: "'\(label): \(value.trimmedDescription)'", at: argument)
             }
@@ -65,9 +77,16 @@ enum CivilMonthRules {
 
     static func checkMember(_ node: MemberAccessExprSyntax, context: TraversalContext) {
         let name = unescaped(node.declName.baseName.text)
-        if name == "RecurrenceRule" || recurrenceFrequencies.contains(name) {
+        if name == "RecurrenceRule" {
             guard let text = ruleText(for: node, context: context) else { return }
             context.record(text, subject: "'\(node.trimmedDescription)' (Calendar.RecurrenceRule)", at: node)
+        } else if recurrenceFrequencies.contains(name) {
+            guard let text = ruleText(for: node, context: context) else { return }
+            context.record(
+                text,
+                subject: "'\(node.trimmedDescription)' (a Calendar.RecurrenceRule frequency; an app enum case with this name needs another name)",
+                at: node
+            )
         } else {
             checkByAddingReference(node.declName, at: node, context: context)
         }
@@ -89,10 +108,9 @@ enum CivilMonthRules {
 
     static func checkFunctionType(_ node: FunctionTypeSyntax, context: TraversalContext) {
         guard let text = ruleText(for: node, context: context) else { return }
-        let returnsDate = node.returnClause.type.trimmedDescription.hasPrefix("Date")
+        let returnsDate = normalizedType(node.returnClause.type.trimmedDescription).hasPrefix("Date")
         for parameter in node.parameters {
-            var type = parameter.type.trimmedDescription.trimmingCharacters(in: ["?", "!"])
-            if type.hasPrefix("Foundation.") { type.removeFirst("Foundation.".count) }
+            let type = normalizedType(parameter.type.trimmedDescription)
             if unitTypes.contains(type) {
                 context.record(text, subject: "a function type taking '\(type)'", at: parameter)
             } else if type == "_", returnsDate {
@@ -101,10 +119,27 @@ enum CivilMonthRules {
         }
     }
 
+    /// Outside the helper file an extension of a date type is refused; in it, an initializer of DateComponents is.
     static func checkInitializer(_ node: InitializerDeclSyntax, context: TraversalContext) {
-        guard let extended = enclosingExtension(of: node), ["DateComponents", "Foundation.DateComponents"].contains(extended),
-              let text = ruleText(for: node, context: context) else { return }
-        context.record(text, subject: "an initializer in an extension of DateComponents", at: node)
+        guard let rule = rule(in: context), context.relativePath == rule.helperFile,
+              let extended = enclosingExtension(of: node), componentsTypes.contains(extended) else { return }
+        context.record(rule.text, subject: "an initializer in an extension of \(extended)", at: node)
+    }
+
+    static func checkExtension(_ node: ExtensionDeclSyntax, context: TraversalContext) {
+        let extended = normalizedType(node.extendedType.trimmedDescription)
+        guard isDateType(extended), let rule = rule(in: context), context.relativePath != rule.helperFile else { return }
+        guard let allowed = rule.allowedExtensions.first(where: {
+            $0.file == context.relativePath && $0.type == extended
+        }) else {
+            context.record(rule.text, subject: "an extension of \(extended) outside \(rule.helperFile) (write a function that takes the value; the allowed extensions are in LayerConfig+Sources.swift)", at: node.extendedType)
+            return
+        }
+        for member in node.memberBlock.members {
+            for name in memberNames(member.decl) where !allowed.members.contains(name) {
+                context.record(rule.text, subject: "a new member '\(name)' in the allowed extension of \(extended) (write a function that takes the value)", at: member)
+            }
+        }
     }
 
     static func checkAssignment(_ node: SequenceExprSyntax, context: TraversalContext) {
@@ -125,9 +160,7 @@ enum CivilMonthRules {
     }
 
     static func checkInOut(_ node: InOutExprSyntax, context: TraversalContext) {
-        guard let member = stripped(node.expression).as(MemberAccessExprSyntax.self), member.base != nil,
-              monthFields.contains(unescaped(member.declName.baseName.text)),
-              let text = ruleText(for: node, context: context) else { return }
+        guard namesMonthMember(stripped(node.expression)), let text = ruleText(for: node, context: context) else { return }
         context.record(text, subject: "'\(node.trimmedDescription)' (inout)", at: node)
     }
 
@@ -142,14 +175,30 @@ enum CivilMonthRules {
         context.record(text, subject: "'\(name.trimmedDescription)'", at: node)
     }
 
-    private static func ruleText(for node: some SyntaxProtocol, context: TraversalContext) -> RuleText? {
+    private struct Config {
+        let helperFile: String
+        let helperFunctions: [String]
+        let allowedExtensions: [AllowedDateExtension]
+        let text: RuleText
+    }
+
+    private static func rule(in context: TraversalContext) -> Config? {
         for rule in context.rules {
-            guard case let .forbidFoundationMonthMath(helperFile, helperFunctions, text) = rule else { continue }
-            if context.relativePath == helperFile, let function = enclosingFunction(of: node),
-               helperFunctions.contains(function) { return nil }
-            return text
+            guard case let .forbidFoundationMonthMath(helperFile, helperFunctions, allowedExtensions, text) = rule else {
+                continue
+            }
+            return Config(
+                helperFile: helperFile, helperFunctions: helperFunctions, allowedExtensions: allowedExtensions, text: text
+            )
         }
         return nil
+    }
+
+    private static func ruleText(for node: some SyntaxProtocol, context: TraversalContext) -> RuleText? {
+        guard let rule = rule(in: context) else { return nil }
+        if context.relativePath == rule.helperFile, let function = enclosingFunction(of: node),
+           rule.helperFunctions.contains(function) { return nil }
+        return rule.text
     }
 
     private static func enclosingFunction(of node: some SyntaxProtocol) -> String? {
@@ -164,7 +213,7 @@ enum CivilMonthRules {
     private static func enclosingExtension(of node: some SyntaxProtocol) -> String? {
         var current = node.parent
         while let parent = current {
-            if let ext = parent.as(ExtensionDeclSyntax.self) { return ext.extendedType.trimmedDescription }
+            if let ext = parent.as(ExtensionDeclSyntax.self) { return normalizedType(ext.extendedType.trimmedDescription) }
             current = parent.parent
         }
         return nil
@@ -179,16 +228,14 @@ enum CivilMonthRules {
     /// DateComponents(...), DateComponents.init(...), Foundation.DateComponents(...) or a base-less .init(...).
     private static func isComponentsLiteral(_ value: ExprSyntax) -> FunctionCallExprSyntax? {
         guard let call = value.as(FunctionCallExprSyntax.self) else { return nil }
-        let callee = call.calledExpression.trimmedDescription
-        if ["DateComponents", "Foundation.DateComponents", "DateComponents.init", ".init"].contains(callee) { return call }
-        return nil
+        return componentsCallees.contains(normalizedType(call.calledExpression.trimmedDescription)) ? call : nil
     }
 
     private static func isAddableUnit(_ value: ExprSyntax) -> Bool {
         if let member = value.as(MemberAccessExprSyntax.self) {
             let base = member.base?.trimmedDescription
             return addableUnits.contains(unescaped(member.declName.baseName.text))
-                && (base == nil || unitBases.contains(base ?? ""))
+                && (base.map { unitBases.contains(normalizedType($0)) } ?? true)
         }
         guard let call = isComponentsLiteral(value) else { return false }
         return call.arguments.allSatisfy { argument in
@@ -220,10 +267,7 @@ enum CivilMonthRules {
         if let tuple = expression.as(TupleExprSyntax.self) {
             return tuple.elements.flatMap { writtenMonthMembers($0.expression) }
         }
-        if let member = expression.as(MemberAccessExprSyntax.self), member.base != nil,
-           monthFields.contains(unescaped(member.declName.baseName.text)) {
-            return [ExprSyntax(member)]
-        }
+        if namesMonthMember(expression) { return [expression] }
         if let subscriptCall = expression.as(SubscriptCallExprSyntax.self),
            subscriptCall.arguments.contains(where: { argument in
                argument.label?.text == "keyPath" && namesMonthField(argument.expression)
@@ -231,6 +275,62 @@ enum CivilMonthRules {
             return [ExprSyntax(subscriptCall)]
         }
         return []
+    }
+
+    /// k.month, or a bare month inside an extension of DateComponents or NSDateComponents, where it is self.month.
+    private static func namesMonthMember(_ expression: ExprSyntax) -> Bool {
+        if let member = expression.as(MemberAccessExprSyntax.self), member.base != nil {
+            return monthFields.contains(unescaped(member.declName.baseName.text))
+        }
+        guard let reference = expression.as(DeclReferenceExprSyntax.self),
+              monthFields.contains(unescaped(reference.baseName.text)),
+              let extended = enclosingExtension(of: reference) else { return false }
+        return componentsTypes.contains(extended)
+    }
+
+    private static func isDateType(_ type: String) -> Bool {
+        dateTypes.contains(type) || dateTypes.contains { type.hasPrefix($0 + ".") }
+    }
+
+    /// The names a member declaration adds; a declaration with no name (an #if block, say) counts under its kind.
+    private static func memberNames(_ decl: DeclSyntax) -> [String] {
+        if let function = decl.as(FunctionDeclSyntax.self) { return [unescaped(function.name.text)] }
+        if let variable = decl.as(VariableDeclSyntax.self) {
+            return variable.bindings.map { unescaped($0.pattern.trimmedDescription) }
+        }
+        if decl.is(InitializerDeclSyntax.self) { return ["init"] }
+        if decl.is(SubscriptDeclSyntax.self) { return ["subscript"] }
+        if let named = decl.asProtocol(NamedDeclSyntax.self) { return [unescaped(named.name.text)] }
+        return ["\(decl.kind)"]
+    }
+
+    /// One spelling per type: drops a leading Foundation. or Swift., one pair of parentheses around one type, a
+    /// trailing ? or !, and Optional<X>, until nothing changes. (Foundation.Date)? and Optional<Date> are Date.
+    static func normalizedType(_ text: String) -> String {
+        var type = text.filter { !$0.isWhitespace }
+        while true {
+            let before = type
+            for prefix in ["Foundation.", "Swift."] where type.hasPrefix(prefix) { type.removeFirst(prefix.count) }
+            if type.hasSuffix("?") || type.hasSuffix("!") { type.removeLast() }
+            if type.hasPrefix("Optional<"), type.hasSuffix(">") {
+                type = String(type.dropFirst("Optional<".count).dropLast())
+            }
+            if isOneParenthesizedType(type) { type = String(type.dropFirst().dropLast()) }
+            if type == before { return type }
+        }
+    }
+
+    /// "(X)" where the first parenthesis closes at the end and holds no top-level comma (a tuple).
+    private static func isOneParenthesizedType(_ type: String) -> Bool {
+        guard type.hasPrefix("("), type.hasSuffix(")") else { return false }
+        var depth = 0
+        for (offset, character) in type.enumerated() {
+            if "(<[".contains(character) { depth += 1 }
+            if ")>]".contains(character) { depth -= 1 }
+            if depth == 0, offset < type.count - 1 { return false }
+            if depth == 1, character == "," { return false }
+        }
+        return true
     }
 
     private static func namesMonthField(_ value: ExprSyntax) -> Bool {
