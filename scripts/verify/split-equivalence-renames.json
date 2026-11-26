@@ -68,5 +68,12 @@
     "to": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
     "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
     "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file that times out alone 240 s and 120 s",
+    "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
+    "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
+    "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
   }
 ]
