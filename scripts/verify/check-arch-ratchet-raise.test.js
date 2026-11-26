@@ -148,11 +148,47 @@ for (const [stale, newer] of [["refs/heads/dev/build", "refs/remotes/origin/dev/
     repo.git("commit", "-qam", "the site is fixed");
     repo.git("update-ref", newer, "HEAD");
     repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
+    repo.git("commit", "-qam", "the lane adds the entry back"); // HEAD at a ref's tip never vouches for itself (review r3)
     const result = runCheck(repo.root, "--all");
     assert.strictEqual(result.status, 1, result.out);
     assert.match(result.out, /adds a new entry for Models\/A\.swift \(1\)/);
   });
 }
+
+// Review r3 of split-equivalence-early: every merge base is judged, and a push of dev/build is judged against the
+// remote side of the push, never against HEAD.
+test("--all judges every merge base: an entry the origin side removed cannot come back in a lane that holds both tips", (t) => {
+  const repo = scratchRepo(t, "base");
+  const base = repo.git("rev-parse", "HEAD").trim();
+  repo.git("checkout", "-q", "-b", "fixed");
+  repo.put(BASELINE, doc({}));
+  repo.git("commit", "-qam", "the site is fixed on origin");
+  repo.git("update-ref", "refs/remotes/origin/dev/build", "HEAD");
+  repo.git("checkout", "-q", "-b", "lane", base);
+  repo.put("notes.txt", "local\n");
+  repo.git("add", "-A");
+  repo.git("commit", "-qm", "local dev/build moves");
+  repo.git("update-ref", "refs/heads/dev/build", "HEAD");
+  repo.git("merge", "-q", "--no-edit", "fixed");
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
+  const result = runCheck(repo.root, "--all");
+  assert.strictEqual(result.status, 1, result.out);
+  assert.match(result.out, /adds a new entry for Models\/A\.swift \(1\)/);
+});
+
+test("--all on a push of dev/build compares with the remote side of the push", (t) => {
+  const repo = scratchRepo(t, "dev/build");
+  const remote = repo.git("rev-parse", "HEAD").trim();
+  repo.git("update-ref", "refs/remotes/origin/dev/build", remote);
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }));
+  repo.git("commit", "-qam", "a local merge raises the count");
+  const pushed = runCheck(repo.root, "--all", { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: remote });
+  assert.strictEqual(pushed.status, 1, pushed.out);
+  assert.match(pushed.out, /raises Models\/A\.swift from 1 to 2/);
+  const plain = runCheck(repo.root, "--all");
+  assert.strictEqual(plain.status, 1, plain.out);
+  assert.match(plain.out, /raises Models\/A\.swift from 1 to 2/);
+});
 
 test("--all passes when the base has no baseline yet", (t) => {
   const repo = scratchRepo(t, "dev/build");
@@ -160,6 +196,8 @@ test("--all passes when the base has no baseline yet", (t) => {
   repo.git("commit", "-q", "-m", "no baseline");
   repo.git("checkout", "-q", "-b", "lane");
   repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
+  repo.git("add", "-A");
+  repo.git("commit", "-qm", "the lane adds a baseline"); // HEAD at the dev/build tip would leave no base (review r3)
   const result = runCheck(repo.root, "--all");
   assert.strictEqual(result.status, 0, result.out);
 });

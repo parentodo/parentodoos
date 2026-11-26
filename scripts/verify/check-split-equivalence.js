@@ -374,10 +374,11 @@ function lineOf(text, needle) {
 }
 
 // Git-hook check (scripts/verify/checks.d/63-test-renames.sh). --staged: when the index changes a test file or the
-// rename list, the staged tree against HEAD. --all: HEAD against the newest commit it shares with dev/build and
-// origin/dev/build (lib/landing-base.js; with neither, or no shared commit, it fails), the range a landing checks. One line per finding in the checks.d form.
+// rename list, the staged tree against HEAD. --all: HEAD against every merge base it has with dev/build and
+// origin/dev/build (lib/landing-base.js: the remote side of a push to dev/build, never HEAD itself; with no base it
+// fails), the range a landing checks; a finding against any base fails. One line per finding in the checks.d form.
 function hookMain(mode) {
-  let base;
+  let bases;
   let head;
   let headLabel;
   if (mode === "--staged") {
@@ -387,7 +388,7 @@ function hookMain(mode) {
     if (git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) === null) return 0;
     const tree = git(["write-tree"]);
     if (tree === null) return fail("git write-tree failed");
-    [base, head, headLabel] = ["HEAD", tree.trim(), "the staged change"];
+    [bases, head, headLabel] = [["HEAD"], tree.trim(), "the staged change"];
   } else {
     // The landing base (lib/landing-base.js). An unknown base fails: passing would check nothing. Required here, not at
     // the top, so a copy of this file that only compares two refs needs no lib.
@@ -397,15 +398,33 @@ function hookMain(mode) {
       console.log(`${HOOK_ID}: neither dev/build nor origin/dev/build is in this clone, so the tests of HEAD cannot be compared with the landing base, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch origin dev/build, then run the same git command again.`);
       return 1;
     }
+    if (landing.error === "head-is-ref") {
+      console.log(`${HOOK_ID}: HEAD is the tip of ${landing.refs.join(" and ")} and no remote side of the push is known, so its tests cannot be compared with what landed before, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch origin dev/build, then run the same git command again.`);
+      return 1;
+    }
     if (landing.error) {
       console.log(`${HOOK_ID}: HEAD and ${landing.refs.join(" and ")} share no commit here (a shallow or unrelated clone), so the tests of HEAD cannot be compared with the landing base, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch --unshallow origin, or git fetch origin dev/build, then run the same git command again.`);
       return 1;
     }
-    [base, head, headLabel] = [landing.commit, "HEAD", "HEAD"];
+    bases = landing.commits;
+    [head, headLabel] = ["HEAD", "HEAD"];
   }
+  const lines = [];
+  for (const base of bases) {
+    const found = compareAt(base, head, headLabel);
+    if (found.unreadable) return fail(`cannot read the test files of ${found.unreadable}`);
+    lines.push(...found);
+  }
+  const unique = [...new Set(lines)];
+  for (const line of unique) console.log(`${HOOK_ID}: ${line}.`);
+  return unique.length ? 1 : 0;
+}
+
+// The violation lines of head against one base (without the HOOK_ID prefix), or throws a fail line.
+function compareAt(base, head, headLabel) {
   const baseFiles = filesAt(base);
   const headFiles = filesAt(head);
-  if (!baseFiles || !headFiles) return fail(`cannot read the test files of ${!baseFiles ? base : head}`);
+  if (!baseFiles || !headFiles) return { unreadable: !baseFiles ? base : head };
   const renamesText = git(["show", `${head}:${RENAMES_FILE}`]);
   const parsed = parseRenames(renamesText);
   const result = compare(baseFiles, headFiles, parsed.entries);
@@ -423,8 +442,7 @@ function hookMain(mode) {
   for (const { name, files } of result.duplicates) {
     lines.push(`suite struct '${name}' is declared in ${files.length} files (${files.join(", ")}) at ${files[0]}:1. Fix: give each suite struct its own name`);
   }
-  for (const line of lines) console.log(`${HOOK_ID}: ${line}.`);
-  return lines.length ? 1 : 0;
+  return lines;
 }
 
 function fail(message) {

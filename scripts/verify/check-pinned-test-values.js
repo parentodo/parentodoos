@@ -153,12 +153,17 @@ function checkRange(range) {
   return { violations, total };
 }
 
-// The landing base (lib/landing-base.js), else the base with main. Required here so a copy of this file that runs
-// only --staged needs no lib.
-function allRange() {
-  const { landingBase } = require("./lib/landing-base.js");
-  const base = landingBase(ROOT).commit || landingBase(ROOT, ["origin/main", "main"]).commit;
-  return base ? base + "..HEAD" : null;
+// The commits of HEAD that no landing base holds (lib/landing-base.js: every merge base, the remote side of a push to
+// dev/build, never HEAD itself), else the commits since the base with main, as rev-list arguments. { why } when
+// there is no base: passing would check nothing. Required here so a copy of this file that runs only --staged needs
+// no lib.
+function allRange(env) {
+  const { landingBase, LANDING_REFS } = require("./lib/landing-base.js");
+  let landing = landingBase(ROOT, LANDING_REFS, env);
+  if (landing.error === "no-ref") landing = landingBase(ROOT, ["origin/main", "main"], env);
+  if (landing.error === "head-is-ref") return { why: "HEAD is the tip of " + landing.refs.join(" and ") + " and no remote side of the push is known" };
+  if (landing.error) return { why: "no dev/build or main to compare with" };
+  return { range: [...landing.commits.map((commit) => "^" + commit), "HEAD"].join(" ") };
 }
 
 function stagedChanges() {
@@ -183,13 +188,19 @@ function main(argv, env = process.env, out = console.log) {
     const changes = stagedChanges();
     if (changes.length && !hasFigmaNode(msg)) violations.push(violationFor(changes));
   } else if (argv.includes("--range") || argv.includes("--all")) {
-    const range = argv.includes("--range") ? argv[argv.indexOf("--range") + 1] : allRange();
     const unusable = (why) => {
       out("TEST_PINNED_VALUE: cannot compute the commit range (" + why + "), so no commit was checked. Fix: run 'git fetch origin dev/build' (a shallow clone has no base), then run this check again.");
       return 1;
     };
-    if (!range) return unusable("no dev/build or main to compare with");
-    if (!/^[\w][\w./^~@{}-]*(?:\.\.\.?[\w][\w./^~@{}-]*)?$/.test(range)) return unusable("'" + range + "' is not a BASE..HEAD range");
+    let range;
+    if (argv.includes("--range")) {
+      range = argv[argv.indexOf("--range") + 1];
+      if (!/^[\w][\w./^~@{}-]*(?:\.\.\.?[\w][\w./^~@{}-]*)?$/.test(range || "")) return unusable("'" + range + "' is not a BASE..HEAD range");
+    } else {
+      const found = allRange(env);
+      if (found.why) return unusable(found.why);
+      range = found.range;
+    }
     let result;
     try {
       result = checkRange(range);

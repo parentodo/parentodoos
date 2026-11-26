@@ -432,6 +432,65 @@ for (const [stale, newer] of [["refs/heads/dev/build", "refs/remotes/origin/dev/
   });
 }
 
+// Review r3: (1) with diverged local and origin dev/build and a lane that holds both tips, git merge-base without
+// --all printed one of the two bases, so a test only the other tip had could be dropped; (2) a push of dev/build
+// compared HEAD with itself.
+function scratch(t) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-r3-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  for (const name of ["PARENTODO_PUSH_REF", "PARENTODO_PUSH_BASE"]) delete env[name];
+  const sh = (...args) => { const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8", env }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const commit = (file, text, msg) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), text);
+    sh("add", "-A"); sh("commit", "-q", "-m", msg);
+    return sh("rev-parse", "HEAD");
+  };
+  const all = (extra = {}) => spawnSync("node", [SCRIPT, "--all"], { cwd: repo, encoding: "utf8", env: { ...env, ...extra } });
+  sh("init", "-q", "-b", "base");
+  const base = commit(A, 'test("keep", () => {});\n', "base");
+  return { repo, sh, commit, all, base };
+}
+
+for (const side of ["origin/dev/build", "dev/build"]) {
+  test(`--all judges every merge base: a lane that holds both diverged tips cannot drop a test only ${side} has`, (t) => {
+    const r = scratch(t);
+    const [withTest, other] = side === "dev/build" ? ["refs/heads/dev/build", "refs/remotes/origin/dev/build"] : ["refs/remotes/origin/dev/build", "refs/heads/dev/build"];
+    r.sh("checkout", "-q", "-b", "with-test", r.base);
+    r.commit(A, 'test("keep", () => {});\ntest("only one side", () => {});\n', "a test lands on one side");
+    r.sh("update-ref", withTest, "HEAD");
+    r.sh("checkout", "-q", "-b", "lane", r.base);
+    r.commit("notes.txt", "other side\n", "the other side moves");
+    r.sh("update-ref", other, "HEAD");
+    r.sh("merge", "-q", "--no-edit", "with-test");
+    r.commit(A, 'test("keep", () => {});\n', "lane drops it");
+    assert.equal(r.sh("merge-base", "--all", "HEAD", "dev/build", "origin/dev/build").split("\n").length, 2);
+    const result = r.all();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /TEST_RENAME: test 'js: only one side' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:2\./);
+  });
+}
+
+test("--all on a push of dev/build compares with the remote side of the push, never with HEAD itself", (t) => {
+  const r = scratch(t);
+  r.commit(A, 'test("keep", () => {});\ntest("landed", () => {});\n', "landed");
+  const remote = r.sh("rev-parse", "HEAD");
+  r.sh("update-ref", "refs/remotes/origin/dev/build", remote);
+  r.sh("checkout", "-q", "-b", "dev/build");
+  r.commit(A, 'test("keep", () => {});\n', "a local merge drops a test");
+  const pushed = r.all({ PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: remote });
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: landed' is in [0-9a-f]{12} but gone from HEAD/);
+  const plain = r.all();
+  assert.equal(plain.status, 1, "HEAD at the dev/build tip uses origin/dev/build: " + plain.stdout);
+  r.sh("update-ref", "-d", "refs/remotes/origin/dev/build");
+  const alone = r.all();
+  assert.equal(alone.status, 1, alone.stdout);
+  assert.match(alone.stdout, /TEST_RENAME: HEAD is the tip of dev\/build and no remote side of the push is known/);
+});
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {
