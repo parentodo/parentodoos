@@ -93,6 +93,25 @@
 # 2026-11-26 (integ/2026-11-26 fixup): the sync line moves to 138c2281, the train-2 head before this fixup. The covered files
 # are byte-identical at 6e7928b3 (the app-civil merge, notes above) and 138c2281: the later merges of fix/churn-test-wait and
 # fix/ios-custom-month-shift touch no covered file. No covered file is edited by the fixup.
+# 2026-11-25 (lane fix/server-q03-shift-today): the merge of dev/build ccd663a0 joins the two lines above. Both sides re-synced
+# their own covered-file commits (c2c2f0a0 on this side, cf406037 on the other), so the sync line names cf406037 and
+# c2c2f0a0 counts as a re-sync.
+# 2026-11-25 (lane fix/server-q03-shift-today, Q-03, SR-006): commitChainShift takes the request's civil today through
+# acceptedClientCivilToday: a day within one day of the server UTC date is the past-window floor, a malformed or farther day
+# is refused (invalid_client_today), and a request with none keeps earliestCivilToday (UTC-12). The model already carries the
+# client today and refuses today_out_of_range, so no state, action or invariant changes. The Node trace replay (322) and the
+# state-graph replay lose their SR-006 known differences (57 trace steps, one graph rule) and pass with none left. The sync
+# line names 6cd0634e, the parent of the commit that changes chain-shift.js.
+# 2026-11-25 (lane fix/server-q03-zone, Q-03, SR-006): commitChainShift takes the civil today from the request's time zone
+# at evaluation (shiftCivilToday) instead of a client-stamped today; a request with none keeps earliestCivilToday (UTC-12),
+# and an unreadable zone is refused (invalid_client_time_zone) where invalid_client_today was. The model's request today is
+# that derived day, so no state, action or invariant changes. No real zone is more than a day from the server UTC date, so
+# the Node replays send an unreadable zone for the model's today_out_of_range, and otherwise pick a server clock and zone
+# whose civil date is the trace's today (formal-replay-harness.js clockFor). The trace replay (322) passed with no known
+# difference. The sync line names 448967ff, the parent of the commit that changes chain-shift.js.
+# Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
+# the train-2 block (sync 138c2281) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
+# integ fixup commit moves the sync line to this merge commit once its covered files are compared with both sides (below).
 sync 138c228184e36e811b0c6ce78397bb5afd5c442a
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
