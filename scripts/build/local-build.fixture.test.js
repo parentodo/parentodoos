@@ -27,7 +27,8 @@ test("a run that hangs in its unit pass", async (t) => {
     'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
     "",
   ].join("\\n"));
-  runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { UNIT_RUNNING: running } }).catch(() => {});
+  // The unit pass watchdog must not end the hung run while the parent waits for the reaper (up to 300 s).
+  runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { UNIT_RUNNING: running, TEST_TIMEOUT: "3600" } }).catch(() => {});
   while (!fs.existsSync(running)) await new Promise((resolve) => setTimeout(resolve, 50));
   fs.writeFileSync(process.env.READY_FILE + ".tmp", JSON.stringify({ root: fixture.root, pid: process.pid }));
   fs.renameSync(process.env.READY_FILE + ".tmp", process.env.READY_FILE);
@@ -37,6 +38,13 @@ test("a run that hangs in its unit pass", async (t) => {
   await new Promise(() => {});
 });
 `;
+
+// Waits by the clock, not by a count of rounds: each round also runs ps, so a count of rounds ran about twice its time.
+async function waitUntil(done, seconds) {
+  const end = Date.now() + seconds * 1000;
+  while (!done() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 100));
+  return done();
+}
 
 const processesOf = (root) => execFileSync("ps", ["-axo", "pid=,ppid=,pgid=,command="], { encoding: "utf8" })
   .split("\n").filter((line) => line.includes(root)).join("\n");
@@ -51,30 +59,32 @@ for (const [name, endBy] of [
     const ready = path.join(dir, "ready.json");
     const go = path.join(dir, "go");
     fs.writeFileSync(path.join(dir, "hang.test.js"), childTest);
-    // The child is a node --test of its own, not a subtest of this file's runner.
-    const env = sealedEnv({ READY_FILE: ready, GO_FILE: go, END_BY: endBy });
-    const runner = spawn(process.execPath, ["--test", path.join(dir, "hang.test.js")], { env, stdio: "ignore" });
-    const runnerExit = once(runner, "exit");
-    let root = "";
+    // The child is a node --test of its own, not a subtest of this file's runner. Its fixture lives under dir (TMPDIR), so
+    // the cleanup below can find every process of the case by dir, also when the case fails before the ready file.
+    const env = sealedEnv({ READY_FILE: ready, GO_FILE: go, END_BY: endBy, TMPDIR: dir });
+    // The cleanup is in place before the child starts, so no failure of this case can leave it running.
+    let runner = null;
     t.after(() => {
-      try { runner.kill("SIGKILL"); } catch {}
-      if (root) try { execFileSync("pkill", ["-KILL", "-f", root]); } catch {}
+      try { runner?.kill("SIGKILL"); } catch {}
+      try { execFileSync("pkill", ["-KILL", "-f", dir]); } catch {}
       fs.rmSync(dir, { recursive: true, force: true });
-      if (root) fs.rmSync(root, { recursive: true, force: true });
     });
+    runner = spawn(process.execPath, ["--test", path.join(dir, "hang.test.js")], { env, stdio: "ignore" });
+    const runnerExit = once(runner, "exit");
     // The child writes the ready file by rename, so it appears whole; a read that still fails to parse is retried
     // (train 1 preflight read it half-written: "Unexpected end of JSON input"). The bound only ends a child that never gets there.
     let started = null;
-    for (let i = 0; i < 6000 && !started; i++) {
-      try { started = JSON.parse(fs.readFileSync(ready, "utf8")); } catch { await new Promise((resolve) => setTimeout(resolve, 50)); }
-    }
+    await waitUntil(() => {
+      try { started = JSON.parse(fs.readFileSync(ready, "utf8")); } catch {}
+      return started !== null;
+    }, 300);
     assert.ok(started, "the child test never reached its unit pass");
-    root = started.root;
+    const root = started.root;
     assert.notEqual(processesOf(root), "", "the run was not running when the child test ended");
     fs.writeFileSync(go, "");
     if (endBy === "runner-term") runner.kill("SIGTERM");
     if (endBy === "file-kill") process.kill(started.pid, "SIGKILL");
-    for (let i = 0; i < 3000 && processesOf(root) !== ""; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    await waitUntil(() => processesOf(root) === "", 300);
     assert.equal(processesOf(root), "", "processes of the fixture outlived the test that started them");
     if (endBy !== "file-kill") await runnerExit;
   });
