@@ -38,7 +38,8 @@ import SwiftSyntax
 //  - a value computed by a prefix operator or a function (k.month = -(~k.month!), m.addingReportingOverflow(1));
 //  - a generic higher-order call that passes cal.date with no type or label (apply(cal.date, .month, 13, d, false));
 //  - date(bySetting:) with a month unit, which sets a field and searches forward instead of adding.
-//  The backstop for these is the calendar oracle parity on each schedule path (lane report, "Backstop").
+//  The lane report ("Backstop") lists which schedule paths have a calendar oracle parity suite behind them and which
+//  do not.
 enum CivilMonthRules {
     private static let monthFields: Set<String> = ["month", "year", "era", "yearForWeekOfYear", "quarter"]
     private static let addableUnits: Set<String> = [
