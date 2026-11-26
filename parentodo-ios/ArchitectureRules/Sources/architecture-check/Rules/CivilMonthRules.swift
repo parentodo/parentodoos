@@ -20,7 +20,8 @@ import SwiftSyntax
 //    write through a key path naming one (k[keyPath: \.month] = ...);
 //  - an extension of DateComponents, Calendar, NSCalendar or NSDateComponents (or a type nested in one) outside the
 //    helper file, except the members the rule's config allows by file, type and name, each with a reason
-//    (LayerConfig+Sources.swift); a new member there is refused too. The body checks above still apply inside them.
+//    (LayerConfig+Sources.swift); a new member or a conformance there is refused too. The body checks above still
+//    apply inside them.
 //    Inside a DateComponents or NSDateComponents extension a bare month or year is self.month, so a bare write or inout
 //    is refused; a local with that name there is refused too;
 //  - an initializer in a DateComponents extension of the helper file (it could rename a label, as init(day:) calling
@@ -37,6 +38,13 @@ import SwiftSyntax
 //  - an extension of a generic type or protocol constrained to a date type (extension Optional where Wrapped == ...);
 //  - a key path held in a variable or passed to a generic setter (let kp = \DateComponents.month; k[keyPath: kp] = v);
 //  - a value computed by a prefix operator or a function (k.month = -(~k.month!), m.addingReportingOverflow(1));
+//  - an overload or nested type that reuses an allowed member name in an allowed extension (members are allowed by
+//    name); the body checks still apply inside it;
+//  - a placeholder function type whose result is not spelled Date or _ ((_, Date, Bool) -> Any? = cal.date);
+//  - a subclass of NSDateComponents or NSCalendar with a bare month write (bare names are self.month only inside an
+//    extension);
+//  - a protocol extension with a bare month write; a date type can conform to it only in the helper file, because a
+//    conformance on any other date-type extension is refused;
 //  - a generic higher-order call that passes cal.date with no type or label (apply(cal.date, .month, 13, d, false));
 //  - date(bySetting:) with a month unit, which sets a field and searches forward instead of adding.
 //  The lane report ("Backstop") lists which schedule paths have a calendar oracle parity suite behind them and which
@@ -137,6 +145,13 @@ enum CivilMonthRules {
         }) else {
             context.record(rule.text, subject: "an extension of \(extended) outside \(rule.helperFile) (write a function that takes the value; the allowed extensions are in LayerConfig+Sources.swift)", at: node.extendedType)
             return
+        }
+        if let inheritance = node.inheritanceClause {
+            context.record(
+                rule.text,
+                subject: "a conformance in the allowed extension of \(extended) (a protocol extension can write month there)",
+                at: inheritance
+            )
         }
         for member in node.memberBlock.members {
             for name in memberNames(member.decl) where !allowed.members.contains(name) {
@@ -310,8 +325,10 @@ enum CivilMonthRules {
     /// One spelling per type: drops a leading Foundation. or Swift., one pair of parentheses around one type, a
     /// trailing ? or !, and Optional<X>, until nothing changes. (Foundation.Date)? and Optional<Date> are Date.
     /// The node's tokens without trivia (comments, spaces) or backticks, normalized.
+    /// An attributed type (inout, borrowing, consuming, __shared, __owned, sending, @attributes) is its base type.
     static func normalizedType(_ node: some SyntaxProtocol) -> String {
-        normalizedType(node.tokens(viewMode: .sourceAccurate).map { unescaped($0.text) }.joined())
+        if let attributed = Syntax(node).as(AttributedTypeSyntax.self) { return normalizedType(attributed.baseType) }
+        return normalizedType(node.tokens(viewMode: .sourceAccurate).map { unescaped($0.text) }.joined())
     }
 
     static func normalizedType(_ text: String) -> String {

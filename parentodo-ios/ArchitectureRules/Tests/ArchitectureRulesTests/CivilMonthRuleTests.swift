@@ -237,6 +237,22 @@ final class CivilMonthRuleTests: XCTestCase {
         """), 7)
     }
 
+    // Review round 4: an ownership specifier on a function-type parameter (B-1), and a conformance added to an allowed
+    // extension (B-2).
+    func testOwnershipSpecifiersAndAConformanceOnAnAllowedExtensionAreRefused() throws {
+        XCTAssertEqual(try found("""
+        func moves(_ cal: Calendar) {
+            let a: (sending DateComponents, Date, Bool) -> Date? = cal.date
+            let b: (__shared DateComponents, Date, Bool) -> Date? = cal.date
+            let c: (borrowing Calendar.Component, Int, Date, Bool) -> Date? = cal.date
+            let d: (__owned Calendar.Component, Int, Date, Bool) -> Date? = cal.date
+        }
+        """), 4)
+        XCTAssertEqual(try found("""
+        extension DateComponents: MonthBumpable {}
+        """, at: "Models/DataModelSchedulePolicy.swift"), 1)
+    }
+
     func testDaysWeeksReadsConstructionAndTheHelperPass() throws {
         XCTAssertEqual(try found("""
         // cal.date(byAdding: .month, value: 1, to: d) in a comment
