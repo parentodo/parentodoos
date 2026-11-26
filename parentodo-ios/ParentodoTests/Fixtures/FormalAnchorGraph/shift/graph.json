@@ -124,25 +124,25 @@
   },
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 174748,
-    "sources": 25431,
-    "edges": 899517,
-    "transitions": 997065,
+    "states": 172644,
+    "sources": 25095,
+    "edges": 887133,
+    "transitions": 984291,
     "actions": {
-      "Complete": 68553,
+      "Complete": 67605,
       "Reanchor": 588,
-      "Revert": 7740,
-      "ShiftChain": 274212,
-      "ShiftSolo": 548424
+      "Revert": 7680,
+      "ShiftChain": 270420,
+      "ShiftSolo": 540840
     },
     "outcomes": {
-      "guide_anchor_conflict": 40344,
-      "ok": 831513,
-      "past_window": 27660
+      "guide_anchor_conflict": 38784,
+      "ok": 820705,
+      "past_window": 27644
     }
   },
   "sha256": {
-    "states": "d15c04b6ef50728ed4c496459082b918a33efadd2d47a4f05b701f41fe6d4496",
-    "edges": "14a39899843f95707bea5786c216212448854a5923b8aaf6dff68ce30ca96359"
+    "states": "102d3eec4cbb0fbc02198ffcedb7e57bde78ba14217c49251123c85bbdbe18af",
+    "edges": "44933b25a3ba098275cd1f223b1e9a1ca734559e14c61112e9a6e4c9d8da3379"
   }
 }
