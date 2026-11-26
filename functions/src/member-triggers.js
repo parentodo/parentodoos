@@ -6,12 +6,14 @@ const {
   cascadeMemberHardDelete,
   cascadeMemberArchive,
 } = require("./firestore-adapter");
+const { sweepDepartedParentOperations } = require("./departed-operations");
 
 function memberUpdatedHandler(databaseId) {
   return async (event) => {
     const before = event.data?.before?.data() || {};
     const after = event.data?.after?.data() || {};
     const { familyId, memberId } = event.params;
+    await sweepDepartedParentOperations(databaseId, familyId, memberId, before, after);
     const recalc = await recalculateMemberAnchors(databaseId, familyId, memberId, before, after, event.id);
     if (before.deleted_at == null && after.deleted_at != null) {
       const cascade = await cascadeMemberHardDelete(databaseId, familyId, memberId);
