@@ -26,7 +26,8 @@ function sandbox(t) {
   return { root, lib: path.join(lib, "functions-deps.sh"), lock: path.join(cache, "key.lock"), inside: path.join(root, "inside"), counts: path.join(root, "counts") };
 }
 
-function waiters(box, count, signal, extra = {}) {
+// onStderr: called with each chunk a waiter prints, so a test can act on what it says.
+function waiters(box, count, signal, extra = {}, onStderr = () => {}) {
   fs.rmSync(box.inside, { recursive: true, force: true });
   fs.mkdirSync(box.inside);
   fs.writeFileSync(box.counts, "");
@@ -34,7 +35,7 @@ function waiters(box, count, signal, extra = {}) {
   return Promise.all(Array.from({ length: count }, () => new Promise((resolve) => {
     const child = spawn("bash", ["-c", WAITER], { env, signal, stdio: ["ignore", "ignore", "pipe"] });
     let stderr = "";
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; onStderr(String(chunk)); });
     child.on("error", () => {});
     child.on("close", (code) => resolve({ code, stderr }));
   })));
@@ -90,6 +91,25 @@ test("a dead holder's lock in the old symlink form is taken over", { timeout: 60
   const box = sandbox(t);
   fs.symlinkSync(String(deadPid()), box.lock);
   assertOneAtATime(box, await waiters(box, 3, t.signal), "symlink lock");
+});
+
+// The lane test's cleanup deleted the cache folder while a waiter waited, and the waiter spun for 3 h 20 min: with the
+// lock's parent gone, every attempt and every owner read failed, and the retry had no sleep (pid 53683, 2026-11-26).
+test("a waiter whose cache folder is deleted while it waits makes the folder again and takes the turn", { timeout: 600000 }, async (t) => {
+  const box = sandbox(t);
+  const live = spawn("sleep", ["600"], { stdio: "ignore" });
+  t.after(() => live.kill("SIGKILL"));
+  const start = spawnSync("bash", ["-c", 'source "$1"; proc_start "$2"', "bash", path.join(path.dirname(box.lib), "proc-start.sh"), String(live.pid)], { encoding: "utf8" }).stdout.trim();
+  deadLock(box.lock, `${live.pid} ${start}`);
+  let waiting;
+  const isWaiting = new Promise((resolve) => { waiting = resolve; });
+  const run = waiters(box, 1, t.signal, {}, (text) => { if (text.includes("FUNCTIONS: waiting for")) waiting(); });
+  await isWaiting;
+  fs.rmSync(path.dirname(box.lock), { recursive: true, force: true });
+  const runs = await run;
+  assert.equal(runs[0].code, 0, runs[0].stderr);
+  assert.equal(fs.readFileSync(box.counts, "utf8").trim(), "1", "the waiter did not take the turn");
+  assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
 });
 
 test("a live holder is waited for, and the waiter takes the turn when it ends", { timeout: 600000 }, async (t) => {

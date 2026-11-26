@@ -50,8 +50,13 @@ functions_install_turn() {
   local lock="$1" me owner reap said="" tmp="$1.new.$$"
   command -v proc_start >/dev/null 2>&1 || source "${BASH_SOURCE[0]%/*}/proc-start.sh"
   me="$$ $(proc_start $$)"
-  mkdir -p "$(dirname "$lock")"
   while :; do
+    # Every pass, not once: a waiter whose cache folder was deleted while it waited (a test's cleanup) found no lock
+    # and could make none, and retried for 3 h 20 min with no sleep.
+    if ! mkdir -p "$(dirname "$lock")"; then
+      echo "FUNCTIONS: cannot create $(dirname "$lock") for the install lock." >&2
+      return 1
+    fi
     rm -rf "$tmp"
     mkdir "$tmp" && printf '%s\n' "$me" >"$tmp/owner"
     _functions_rename "$tmp" "$lock" && break
