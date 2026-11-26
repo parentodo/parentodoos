@@ -13,7 +13,7 @@ final class CivilMonthRuleTests: XCTestCase {
     func testTheF1SitesAreRefused() throws {
         XCTAssertEqual(try found("""
         extension DateComponents {
-            func applying(to date: Date, calendar: Calendar) -> Date? { calendar.date(byAdding: self, to: date) }
+            func applyingAsSingleTodoOffset(to date: Date, calendar: Calendar) -> Date? { calendar.date(byAdding: self, to: date) }
         }
         func base(_ calendar: Calendar, _ rule: ScheduleRule, _ anchor: Date) -> Date? {
             calendar.date(
@@ -24,7 +24,7 @@ final class CivilMonthRuleTests: XCTestCase {
         func pastEnd(_ calendar: Calendar, _ duration: DateComponents, _ start: Date) -> Date {
             calendar.date(byAdding: duration, to: start) ?? start
         }
-        """), 3)
+        """, at: "Models/DataModelSchedulePolicy.swift"), 3)
     }
 
     func testMonthAndYearUnitsAreRefusedInEverySpelling() throws {
@@ -55,9 +55,9 @@ final class CivilMonthRuleTests: XCTestCase {
     func testACallWithNoReceiverInsideACalendarExtensionIsRefused() throws {
         XCTAssertEqual(try found("""
         extension Calendar {
-            func nextMonth(_ d: Date) -> Date? { date(byAdding: .month, value: 1, to: d) }
+            func civilNoon(of d: Date) -> Date? { date(byAdding: .month, value: 1, to: d) }
         }
-        """), 1)
+        """, at: "Models/ScheduleResolver.swift"), 1)
     }
 
     func testUnappliedReferencesAreRefused() throws {
@@ -131,6 +131,96 @@ final class CivilMonthRuleTests: XCTestCase {
             func wrapper(_ d: Date) -> Date? { date(byAdding: .month, value: 1, to: d) }
         }
         """, at: "Models/CivilMonthMath.swift"), 1)
+    }
+
+    // Review round 3 B-1, and the lead's class fix: a date type is extended only in the helper file and in the members
+    // the rule allows. A bare month or year inside a DateComponents extension is self.month.
+    func testADateTypeExtensionOutsideTheHelperFileIsRefused() throws {
+        XCTAssertEqual(try found("""
+        extension DateComponents { mutating func bumpMonth() { month = (month ?? 0) + 1 } }
+        extension Foundation.Calendar { func noon(_ d: Date) -> Date { d } }
+        extension NSCalendar {}
+        extension NSDateComponents {}
+        extension Calendar.Component { var isMonth: Bool { self == .month } }
+        """), 6)
+    }
+
+    func testANewMemberInAnAllowedExtensionIsRefused() throws {
+        XCTAssertEqual(try found("""
+        extension DateComponents {
+            var usesOnlyTodoSchedulingFields: Bool { true }
+            mutating func bumpMonth() { month = (month ?? 0) + 1 }
+            mutating func bumpYear() { year! += 1 }
+        }
+        extension Calendar { func civilNoon(of d: Date) -> Date { d } }
+        """, at: "Models/DataModelSchedulePolicy.swift"), 5)
+        XCTAssertEqual(try found("""
+        extension Calendar {
+            static func gregorian(matching device: Calendar) -> Calendar { device }
+            var tomorrow: Int { 1 }
+            struct Helper {}
+        }
+        """, at: "Models/Calendar+Gregorian.swift"), 2)
+    }
+
+    func testBareWritesInADateComponentsExtensionOfTheHelperFileAreRefused() throws {
+        XCTAssertEqual(try found("""
+        extension DateComponents {
+            mutating func bumpMonth() { month = (month ?? 0) + 1 }
+            mutating func bumpYear() { year! += 1 }
+            mutating func bumpEra() { bump(&era) }
+            init(dayShadow: Int) { self.init(month: dayShadow) }
+            func reads() -> Int? { combined(year, month) ?? era }
+        }
+        """, at: "Models/CivilMonthMath.swift"), 4)
+    }
+
+    // Review round 3 B-2: one type-name normalizer for parameters and results.
+    func testPlaceholderAndUnitFunctionTypesAreRefusedInEverySpelling() throws {
+        XCTAssertEqual(try found("""
+        func moves(_ cal: Calendar) {
+            let a: (_, Date, Bool) -> Foundation.Date? = cal.date
+            let b: (_, Int, Date, Bool) -> Optional<Date> = cal.date
+            let c: ((Calendar.Component), Int, Date, Bool) -> Date? = cal.date
+            let d: (Swift.Optional<Foundation.DateComponents>, Date, Bool) -> Date? = cal.date
+            let e: (_, Date, Bool) -> (Date)? = cal.date
+        }
+        """), 5)
+    }
+
+    // Review round 3 N-3 and N-4.
+    func testForComponentAndAQualifiedInitAreRefused() throws {
+        XCTAssertEqual(try found("""
+        func moves(_ cal: Calendar, _ n: NSDateComponents, _ d: Date) {
+            n.setValue(n.month + 1, forComponent: .month)
+            _ = cal.nextDate(after: d, matching: Foundation.DateComponents.init(month: 2, day: 29), matchingPolicy: .nextTime)
+        }
+        """), 2)
+    }
+
+    // Review round 3 N-7: the app identifiers the lead kept legal, and reads in an allowed extension.
+    func testAppIdentifiersAndAllowedMembersPass() throws {
+        XCTAssertEqual(try found("""
+        enum Period { case month(year: Int, month: Int) }
+        struct Pick { var month: Int; var year: Int }
+        func ok(_ y: Int, _ m: Int) -> Period {
+            var p = Pick(month: m, year: y)
+            p.month = m
+            p.year = y
+            return .month(year: y, month: m)
+        }
+        """), 0)
+        XCTAssertEqual(try found("""
+        extension DateComponents {
+            func addingTodoSchedulingFields(_ other: DateComponents) -> DateComponents {
+                var result = DateComponents()
+                result.month = combined(month, other.month)
+                result.year = combined(year, other.year)
+                return result
+            }
+            private func combined(_ lhs: Int?, _ rhs: Int?) -> Int? { lhs }
+        }
+        """, at: "Models/DataModelSchedulePolicy.swift"), 0)
     }
 
     func testDaysWeeksReadsConstructionAndTheHelperPass() throws {
