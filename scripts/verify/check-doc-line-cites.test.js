@@ -385,3 +385,15 @@ test("DOC_LINE_DRIFT in --all: a tip that reverts the move passes", (t) => {
   const push = r.all();
   assert.equal(push.status, 0, push.stdout + push.stderr);
 });
+
+// Train 2026-11-26: --all diffed each base against the HEAD commit while it read the docs from disk, so a correct cite
+// fix not committed yet was judged as the old cite and reported as drifting again.
+test("DOC_LINE_DRIFT in --all: a correct cite fix on disk, not committed yet, passes", (t) => {
+  const r = landedCite(t);
+  const stale = r.all();
+  assert.equal(stale.status, 1, stale.stdout + stale.stderr);
+  assert.match(stale.stdout, /change "src\/a\.js:7" to "src\/a\.js:8"/);
+  r.put("docs/a.md", "see src/a.js:8\n");
+  const fixed = r.all();
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+});
