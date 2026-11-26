@@ -210,7 +210,7 @@ App Review Guidelines(https://developer.apple.com/app-store/review/guidelines/) 
 
 **Q4. 차단 화면에서 무엇을 허용할까?**
 - (a) App Store 버튼만. (b) App Store 버튼, 로그아웃, 계정 삭제. (c) 읽기 전용으로 앱을 쓰되 쓰기만 막기.
-- 추천 (b). 계정 삭제(5.1.1(v))를 막지 않는 편이 안전하다. 계정 삭제는 서버 callable이라 쓰기 모양과 무관하다. (c)는 화면마다 쓰기 입구를 막아야 해서 실수 여지가 크다.
+- 추천 (b). 계정 삭제(5.1.1(v))를 막지 않는 편이 안전하다. (2026-11-26 정정: 이 기준 커밋에는 앱 안 계정 삭제 흐름이 없다. iOS Sources와 `functions/src`에서 grep 0건이다. 설계는 [[plans/data-model/2026-11-26-min-version-gate-design]] 6절 Q1.) (c)는 화면마다 쓰기 입구를 막아야 해서 실수 여지가 크다.
 
 **Q5. 6단계(필수화)로 넘어가는 기준은?**
 - (a) 예전 수준 쓰기 0건, 14일 연속. (b) 예전 버전 활성 사용자 1% 미만. (c) 날짜로 정함.
