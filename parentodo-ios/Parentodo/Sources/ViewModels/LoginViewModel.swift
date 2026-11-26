@@ -104,6 +104,7 @@ final class LoginViewModel {
     // MARK: - Finalize
 
     func finalizeUser(_ result: AuthResult) async throws {
+        await session.prepareForSignIn(uid: result.uid)
         try await refuseDeletedAccount(uid: result.uid)
         let geo = await geoRepository.fetchLoginCity()
         try await userRepository.createOrUpdateUser(
@@ -132,12 +133,12 @@ final class LoginViewModel {
         let existing: AuthResult?
         do {
             existing = try await authRepository.validateCurrentSession()
-        } catch is SessionEnded {
-            CrashLogger.record(DiagnosticEvent(error: SessionEnded(), context: [
+        } catch let ended as SessionEnded {
+            CrashLogger.record(DiagnosticEvent(error: ended, context: [
                 "flow": "checkExistingSession",
                 "action": "validateCurrentSession"
             ]))
-            try? await session.signOut(reason: .sessionInvalid)
+            try? await session.signOut(reason: ended.accountGone ? .accountGone : .sessionInvalid)
             authResult = nil
             return nil
         } catch {

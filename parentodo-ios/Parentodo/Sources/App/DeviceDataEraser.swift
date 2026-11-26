@@ -2,15 +2,31 @@ import Foundation
 import Intents
 import UserNotifications
 
-/// Removes the signed-in user's data from this device. Every sign-out runs it, so a second device
-/// that Firebase signs out after an account deletion keeps nothing either.
+/// Ends the signed-in session on this device. Every sign-out runs it; the user-data steps run only for a
+/// reason that erases device data (SignOutReason.erasesDeviceData), so a live account's unsynced writes
+/// survive a sign-out the user did not choose.
 @MainActor
 final class DeviceDataEraser {
     struct Step {
         let name: String
         /// A required step that fails stops the erase; the steps after it have not run.
         let isRequired: Bool
+        /// The step deletes the user's data (Firestore cache, preferences, Siri). It runs only for a reason
+        /// that erases device data, and again when a different uid signs in after a sign-out that kept it.
+        let erasesUserData: Bool
         let run: @MainActor (SignOutReason, FamilyDataStore) async throws -> Void
+
+        init(
+            name: String,
+            isRequired: Bool,
+            erasesUserData: Bool = false,
+            run: @escaping @MainActor (SignOutReason, FamilyDataStore) async throws -> Void
+        ) {
+            self.name = name
+            self.isRequired = isRequired
+            self.erasesUserData = erasesUserData
+            self.run = run
+        }
     }
 
     private let steps: [Step]
@@ -26,11 +42,27 @@ final class DeviceDataEraser {
         guard !isErasing else { return }
         isErasing = true
         defer { isErasing = false }
-        for step in steps {
+        for step in steps where reason.erasesDeviceData || !step.erasesUserData {
             do {
                 try await step.run(reason, store)
             } catch where !step.isRequired {
                 CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "eraseDevice", "step": step.name]))
+            }
+        }
+    }
+
+    /// The user-data steps alone, for data a previous sign-out kept when a different uid signs in.
+    func eraseRetainedData(store: FamilyDataStore) async {
+        guard !isErasing else { return }
+        isErasing = true
+        defer { isErasing = false }
+        for step in steps where step.erasesUserData {
+            do {
+                try await step.run(.userRequested, store)
+            } catch {
+                CrashLogger.record(DiagnosticEvent(
+                    error: error, context: ["action": "eraseRetainedData", "step": step.name]
+                ))
             }
         }
     }
@@ -53,13 +85,13 @@ extension DeviceDataEraser {
                 store.resetSession()
                 rescheduleCoordinator.resetSession()
             },
-            Step(name: "firestore", isRequired: false) { _, _ in
+            Step(name: "firestore", isRequired: false, erasesUserData: true) { _, _ in
                 await FirestoreFactory.terminateAndClearAll()
             },
             Step(name: "badge", isRequired: false) { _, _ in
                 try await UNUserNotificationCenter.current().setBadgeCount(0)
             },
-            Step(name: "preferences", isRequired: false) { _, _ in
+            Step(name: "preferences", isRequired: false, erasesUserData: true) { _, _ in
                 PreferenceStore.eraseUserData()
                 GuideEndedNoticeLog.shared.eraseAll()
                 RescheduleCoordinator.eraseHabitStreaksFile()
@@ -68,7 +100,7 @@ extension DeviceDataEraser {
                 CrashLogger.setUserID(nil)
                 analytics.eraseIdentity()
             },
-            Step(name: "siri", isRequired: false) { _, _ in
+            Step(name: "siri", isRequired: false, erasesUserData: true) { _, _ in
                 try await INInteraction.deleteAll()
             }
         ])

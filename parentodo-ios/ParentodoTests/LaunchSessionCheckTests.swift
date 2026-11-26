@@ -49,6 +49,32 @@ struct LaunchSessionCheckTests {
         #expect(sut.session.reasons.isEmpty)
     }
 
+    @Test("a gone account at launch signs out with the erasing reason")
+    func goneAccountSignsOutErasing() async {
+        let sut = SUT(validationError: SessionEnded(accountGone: true))
+
+        let resumed = await sut.viewModel.checkExistingSession()
+
+        #expect(resumed == nil)
+        #expect(sut.session.reasons == [.accountGone])
+    }
+
+    @Test("only Auth userNotFound says the account is gone", arguments: [
+        (17011, true), (17005, false), (17017, false), (17021, false), (17020, false)
+    ])
+    func accountGoneCodes(code: Int, gone: Bool) {
+        #expect(AuthRepository.isAccountGone(NSError(domain: "FIRAuthErrorDomain", code: code)) == gone)
+    }
+
+    @Test("sign-in hands the uid to the session before its first Firestore use")
+    func finalizePreparesTheSession() async throws {
+        let sut = SUT(validationError: URLError(.notConnectedToInternet))
+
+        try await sut.viewModel.finalizeUser(Self.result)
+
+        #expect(sut.session.preparedUIDs == [Self.result.uid])
+    }
+
     @Test("a definitive end of the session at launch signs out")
     func endedSessionSignsOut() async {
         let sut = SUT(validationError: SessionEnded())

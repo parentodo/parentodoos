@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Everything that holds a Firestore instance for one signed-in session. Firestore is terminated
-/// on sign-out, so none of these may outlive it.
+/// Everything that holds a Firestore instance for one signed-in session. Firestore is terminated by a
+/// sign-out that erases device data, so none of these may outlive it.
 @MainActor
 final class SessionGraph {
     let userRepository: UserRepositoryProtocol
@@ -53,6 +53,7 @@ final class Session: SessionSigningOut {
     private(set) var isSigningOut = false
     private var current: SessionGraph?
     @ObservationIgnored private let appState: AppState
+    @ObservationIgnored private let authRepository: AuthRepositoryProtocol
     @ObservationIgnored private let eraser: DeviceDataEraser
     @ObservationIgnored private let makeGraph: @MainActor (SessionSigningOut) -> SessionGraph
 
@@ -68,6 +69,7 @@ final class Session: SessionSigningOut {
         makeGraph: @escaping @MainActor (SessionSigningOut) -> SessionGraph
     ) {
         self.appState = appState
+        self.authRepository = authRepository
         self.eraser = eraser
         self.makeGraph = makeGraph
         install(makeGraph(self))
@@ -80,11 +82,28 @@ final class Session: SessionSigningOut {
         guard !isSigningOut else { return }
         isSigningOut = true
         defer { isSigningOut = false }
+        let owner = authRepository.currentAuthResult()?.uid ?? appState.currentUserUID
         try await eraser.erase(reason: reason, store: graph.store)
+        if reason.erasesDeviceData {
+            PreferenceStore.clearRetainedDataUID()
+        } else {
+            // An unknown owner still makes every next sign-in a different uid, which erases first.
+            PreferenceStore.saveRetainedDataUID(owner ?? "unknown")
+        }
         install(makeGraph(self))
         if case .accountDeleted(let notice) = reason {
             appState.accountDeletionNotice = notice
         }
+    }
+
+    /// The graph built at sign-out has not used Firestore yet (its repositories open it lazily), so the
+    /// erase here ends the old instances before anything of the new uid reads the cache.
+    func prepareForSignIn(uid: String) async {
+        guard let retained = PreferenceStore.retainedDataUID() else { return }
+        if retained != uid {
+            await eraser.eraseRetainedData(store: graph.store)
+        }
+        PreferenceStore.clearRetainedDataUID()
     }
 
     /// Nobody asked for this sign-out, so nobody else moves the app to the login screen.

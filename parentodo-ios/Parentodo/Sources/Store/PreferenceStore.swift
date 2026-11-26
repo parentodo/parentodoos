@@ -24,6 +24,24 @@ enum PreferenceStore {
         for key in userDataKeys { defaults.removeObject(forKey: key) }
     }
 
+    // MARK: - Data kept after a sign-out
+
+    /// The uid whose data a sign-out kept on the device (r2 B3). Not in userDataKeys: it describes the data,
+    /// so it outlives the user-data erase and is cleared explicitly.
+    static let retainedDataUIDKey = "session.retainedDataUID"
+
+    static func retainedDataUID(in defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: retainedDataUIDKey)
+    }
+
+    static func saveRetainedDataUID(_ uid: String, in defaults: UserDefaults = .standard) {
+        defaults.set(uid, forKey: retainedDataUIDKey)
+    }
+
+    static func clearRetainedDataUID(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: retainedDataUIDKey)
+    }
+
     // MARK: - Account deletion re-login
 
     /// Set while an emailed sign-in link is out for the re-login before an account deletion, so the

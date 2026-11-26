@@ -18,4 +18,10 @@ final class MockSession: SessionSigningOut {
         if let signOutError { throw signOutError }
         try auth.signOut()
     }
+
+    private(set) var preparedUIDs: [String] = []
+
+    func prepareForSignIn(uid: String) async {
+        preparedUIDs.append(uid)
+    }
 }

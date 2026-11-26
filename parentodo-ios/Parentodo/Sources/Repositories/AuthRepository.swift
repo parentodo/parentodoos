@@ -61,7 +61,11 @@ protocol AuthRepositoryProtocol: AccountReauthenticating {
 /// The launch check's definitive answer that the persisted session is over: the account is gone or
 /// disabled, or its refresh token was revoked (review r1 B1). Any other failure, a network error included,
 /// is not an answer, and the launch keeps the session and the offline queue.
-struct SessionEnded: Error {}
+struct SessionEnded: Error, Equatable {
+    /// The server said the account no longer exists (userNotFound), as opposed to a session that ended on an
+    /// account that may be live (revoked, expired or disabled). Only a gone account erases the device (r2 B3).
+    var accountGone = false
+}
 
 @MainActor
 final class AuthRepository: AuthRepositoryProtocol {
@@ -79,9 +83,14 @@ final class AuthRepository: AuthRepositoryProtocol {
         do {
             _ = try await user.getIDTokenResult(forcingRefresh: true)
         } catch where Self.endsSession(error) {
-            throw SessionEnded()
+            throw SessionEnded(accountGone: Self.isAccountGone(error))
         }
         return mapUser(user, providerID: user.providerData.first?.providerID ?? "unknown")
+    }
+
+    nonisolated static func isAccountGone(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == AuthErrorDomain && AuthErrorCode(rawValue: nsError.code) == .userNotFound
     }
 
     nonisolated static func endsSession(_ error: Error) -> Bool {
