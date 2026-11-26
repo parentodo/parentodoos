@@ -1,0 +1,99 @@
+// nightly-replays-job.sh: waits while a gate runs, stops its run when a gate starts, and writes one result line.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { sealedEnv } = require("./lib/test-env");
+
+const LINE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d (PASS|FAIL|SKIPPED) [0-9a-f]{40} \d+s .+ log=\S+$/;
+
+// gates: the exit codes the fake gate-running.sh returns, one per call; the last one repeats.
+// nightly: the body of the fake nightly-replays.sh.
+function job(t, { gates, nightly, env = {} }) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-job-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "repo");
+  fs.mkdirSync(path.join(repo, "scripts", "build"), { recursive: true });
+  for (const f of ["nightly-replays-job.sh", "build-paths.sh"]) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts", "build", f));
+  execFileSync("git", ["init", "-q", "-b", "dev/build", repo]);
+  execFileSync("git", ["-C", repo, "add", "-A"]);
+  execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "first"]);
+  const sha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const state = path.join(root, "gate-state");
+  fs.writeFileSync(state, gates.join("\n") + "\n");
+  const gate = path.join(root, "gate-running.sh");
+  fs.writeFileSync(gate, [
+    "#!/bin/bash",
+    'f="' + state + '"',
+    'rc="$(sed -n 1p "$f")"',
+    '[ "$(wc -l < "$f")" -le 1 ] || { tail -n +2 "$f" > "$f.n"; mv "$f.n" "$f"; }',
+    'exit "$rc"', "",
+  ].join("\n"), { mode: 0o755 });
+  const out = path.join(root, "out");
+  const latestDir = path.join(root, "lanes", "nightly-replays");
+  const fakeNightly = path.join(root, "nightly.sh");
+  fs.writeFileSync(fakeNightly, "#!/bin/bash\nset -e\n" + nightly.replace(/OUT/g, out) + "\n", { mode: 0o755 });
+  const r = spawnSync("bash", [path.join(repo, "scripts", "build", "nightly-replays-job.sh")], {
+    encoding: "utf8",
+    env: sealedEnv({
+      PARENTODO_NIGHTLY_GATE_CMD: gate, PARENTODO_NIGHTLY_CMD: fakeNightly, PARENTODO_NIGHTLY_DIR: out,
+      PARENTODO_NIGHTLY_LATEST_DIR: latestDir, PARENTODO_NIGHTLY_POLL_SECONDS: "0.1", PARENTODO_NIGHTLY_WATCH_SECONDS: "0.1",
+      PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "60", ...env,
+    }),
+  });
+  const latestFile = path.join(latestDir, "latest.txt");
+  const latest = fs.existsSync(latestFile) ? fs.readFileSync(latestFile, "utf8") : null;
+  return { ...r, latest, sha, root, out };
+}
+const PASSING = 'mkdir -p OUT; touch "$0.ran"; echo "x PASS y 1s Replay runs passed: 3 run, 0 not run log=/tmp/n.log" > OUT/last-result.txt';
+
+test("PASS: waits through a gate, then runs, and writes the PASS line with the head", (t) => {
+  const r = job(t, { gates: [0, 0, 1], nightly: PASSING });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest.trim(), LINE);
+  const [, status, sha, , what] = r.latest.trim().match(/^\S+ (\S+) (\S+) (\S+) (.*) log=/);
+  assert.equal(status, "PASS");
+  assert.equal(sha, r.sha);
+  assert.equal(what, "Replay runs passed: 3 run, 0 not run");
+  assert.ok(r.latest.trim().endsWith("log=/tmp/n.log"));
+  assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.ran")));
+});
+
+test("exit 127 from gate-running.sh means unknown: it keeps waiting and never starts early", (t) => {
+  const r = job(t, { gates: [127, 127, 1], nightly: PASSING });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / PASS /);
+});
+
+test("FAIL: a failing nightly gives a FAIL line and exit 1", (t) => {
+  const r = job(t, { gates: [1], nightly: 'mkdir -p OUT; echo "x FAIL y 1s local-build exit 65 log=/tmp/f.log" > OUT/last-result.txt; exit 1' });
+  assert.equal(r.status, 1);
+  assert.match(r.latest.trim(), LINE);
+  assert.match(r.latest.trim(), / FAIL [0-9a-f]{40} \d+s local-build exit 65 log=\/tmp\/f\.log$/);
+});
+
+test("FAIL: a nightly that wrote no result still gives a FAIL line", (t) => {
+  const r = job(t, { gates: [1], nightly: "exit 2" });
+  assert.equal(r.status, 1);
+  assert.match(r.latest.trim(), LINE);
+  assert.match(r.latest, / FAIL .*nightly-replays exit 2/);
+});
+
+test("a gate that starts mid-run stops the run (process group) and gives SKIPPED, not FAIL", (t) => {
+  const r = job(t, { gates: [1, 1, 0], nightly: 'sleep 30; touch "$0.finished"' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest.trim(), LINE);
+  assert.match(r.latest, / SKIPPED [0-9a-f]{40} \d+s gate started/);
+  const sleeping = spawnSync("pgrep", ["-f", r.root + "/nightly.sh"], { encoding: "utf8" });
+  assert.notEqual(sleeping.status, 0, "the nightly process is gone");
+});
+
+test("a gate that lasts the whole wait gives SKIPPED", (t) => {
+  const r = job(t, { gates: [0], nightly: PASSING, env: { PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "1" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest.trim(), LINE);
+  assert.match(r.latest, / SKIPPED /);
+  assert.ok(!fs.existsSync(path.join(r.root, "nightly.sh.ran")), "the nightly never started");
+});

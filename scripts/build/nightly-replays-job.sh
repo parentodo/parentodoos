@@ -1,0 +1,103 @@
+#!/bin/bash
+# The scheduled nightly replay run (launchd: scripts/build/nightly-replays.plist, installed by install-nightly-replays.sh).
+# It waits while a merge gate runs, runs scripts/verify/nightly-replays.sh, and stops that run when a gate starts.
+# Writes one line to <build volume>/Work/lanes/nightly-replays/latest.txt (and appends it to history.txt):
+#   <ISO date> PASS|FAIL|SKIPPED <dev/build head> <seconds>s <what> log=<path>
+# FAIL is loud: scripts/verify/nightly-status.sh prints it in the next hook and the next gate.
+# A gate is only absent when scripts/build/gate-running.sh exits 1; any other code means a gate runs or is unknown.
+# Exit: 0 PASS or SKIPPED, 1 FAIL.
+#   PARENTODO_NIGHTLY_LATEST_DIR        where latest.txt goes
+#   PARENTODO_NIGHTLY_POLL_SECONDS      gate wait poll (120)         PARENTODO_NIGHTLY_MAX_WAIT_SECONDS  give up waiting (21600)
+#   PARENTODO_NIGHTLY_WATCH_SECONDS     gate poll during the run (30)  PARENTODO_NIGHTLY_KILL_GRACE_SECONDS  TERM to KILL (60)
+#   PARENTODO_NIGHTLY_GATE_CMD, PARENTODO_NIGHTLY_CMD, PARENTODO_NIGHTLY_BRANCH, PARENTODO_NIGHTLY_DIR  (tests)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
+source "$SCRIPT_DIR/build-paths.sh"
+
+BRANCH="${PARENTODO_NIGHTLY_BRANCH:-dev/build}"
+GATE_CMD="${PARENTODO_NIGHTLY_GATE_CMD:-$SCRIPT_DIR/gate-running.sh}"
+NIGHTLY_CMD="${PARENTODO_NIGHTLY_CMD:-$REPO_DIR/scripts/verify/nightly-replays.sh}"
+POLL="${PARENTODO_NIGHTLY_POLL_SECONDS:-120}"
+MAX_WAIT="${PARENTODO_NIGHTLY_MAX_WAIT_SECONDS:-21600}"
+WATCH="${PARENTODO_NIGHTLY_WATCH_SECONDS:-30}"
+GRACE="${PARENTODO_NIGHTLY_KILL_GRACE_SECONDS:-60}"
+LATEST_DIR="${PARENTODO_NIGHTLY_LATEST_DIR:-$(build_scratch_root Work/lanes/nightly-replays "$HOME/parentodo-nightly-replays/lanes")}"
+OUT_DIR="${PARENTODO_NIGHTLY_DIR:-$(build_scratch_root Work/nightly-replays "$HOME/parentodo-nightly-replays")}"
+STARTED=$(date +%s)
+MARK="$(mktemp "${TMPDIR:-/tmp}/nightly-job.XXXXXX")"
+trap 'rm -f "$MARK"' EXIT
+
+# record <PASS|FAIL|SKIPPED> <what> <log>: write latest.txt (atomically) and history.txt.
+record() {
+  local head line
+  head="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}" || true)"
+  [ -n "$head" ] || head="0000000000000000000000000000000000000000"
+  line="$(date '+%Y-%m-%dT%H:%M:%S') $1 $head $(($(date +%s) - STARTED))s $2 log=$3"
+  mkdir -p "$LATEST_DIR"
+  printf '%s\n' "$line" > "$LATEST_DIR/latest.txt.$$" && mv -f "$LATEST_DIR/latest.txt.$$" "$LATEST_DIR/latest.txt"
+  printf '%s\n' "$line" >> "$LATEST_DIR/history.txt"
+  echo "[nightly-job] $line"
+}
+
+# 0 when a gate runs or the answer is unknown, 1 only when no gate runs.
+gate_code() {
+  local rc=0
+  "$GATE_CMD" >/dev/null 2>&1 || rc=$?
+  return "$rc"
+}
+
+while :; do
+  rc=0
+  gate_code || rc=$?
+  [ "$rc" -ne 1 ] || break
+  if [ $(($(date +%s) - STARTED)) -ge "$MAX_WAIT" ]; then
+    record SKIPPED "a gate ran or its state was unknown (gate-running exit $rc) for the whole wait of ${MAX_WAIT}s" "$OUT_DIR"
+    exit 0
+  fi
+  sleep "$POLL"
+done
+
+# Its own process group (set -m), so a stop reaches the build and its children.
+mkdir -p "$OUT_DIR"
+set -m
+"$NIGHTLY_CMD" >> "$OUT_DIR/job.log" 2>&1 &
+pid=$!
+set +m
+trap 'kill -TERM -- "-$pid" 2>/dev/null || true; rm -f "$MARK"' EXIT
+
+while kill -0 "$pid" 2>/dev/null; do
+  sleep "$WATCH"
+  rc=0
+  gate_code || rc=$?
+  if [ "$rc" -eq 0 ] && kill -0 "$pid" 2>/dev/null; then
+    kill -TERM -- "-$pid" 2>/dev/null || true
+    for _ in $(seq 1 $((GRACE * 10))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL -- "-$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    record SKIPPED "gate started, so the nightly run was stopped" "$OUT_DIR/job.log"
+    exit 0
+  fi
+done
+rc=0
+wait "$pid" || rc=$?
+
+what="nightly-replays exit $rc"
+log="$OUT_DIR/job.log"
+result="$OUT_DIR/last-result.txt"
+if [ -f "$result" ] && [ ! "$MARK" -nt "$result" ]; then
+  line=""
+  read -r line < "$result" || true
+  rest="${line#* * * * }"
+  if [ "$rest" != "$line" ] && [ "${rest##* log=}" != "$rest" ]; then
+    what="${rest% log=*}"
+    log="${rest##* log=}"
+  fi
+fi
+if [ "$rc" -eq 0 ]; then
+  record PASS "$what" "$log"
+  exit 0
+fi
+record FAIL "$what" "$log"
+exit 1
