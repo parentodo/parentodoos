@@ -157,3 +157,47 @@ test("--all: a merge resolution that rewords a written cite line and keeps its n
   assert.equal(push.status, 1, push.stdout + push.stderr);
   assert.match(push.stdout, staleAt(1));
 });
+
+// Train 3 B1 (review-train3.md): 13 cites right at 99c89a97 and wrong at 34e2cd3c passed, each only a terminal note:
+// the cited text was gone (a function rewritten or grown, a line inserted inside) or now in several places.
+function landed(t, source, doc) {
+  const r = repo(t);
+  r.put("src/b.js", source);
+  r.put("docs/a.md", doc);
+  r.commit("a right cite lands");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  return r;
+}
+const fn = (name, body) => [`function ${name}() {`, ...body, "}"];
+const B = ["// head", ...fn("quota", ["  const a = 1;", "  return a;"]), ...fn("other", ["  return 2;"])].join("\n") + "\n";
+
+test("--all: an old cite whose text left its line with no one new place fails (train 3 B1)", (t) => {
+  for (const [label, after, cite, why] of [
+    ["a range rewritten and moved", ["// head", "// new", ...fn("quota", ["  const a = 2;", "  return a;"]), ...fn("other", ["  return 2;"])], "src/b.js:2-5", /changed in this change; its first line is now line 3/],
+    ["a line inserted inside, first line moved", ["// head", "// new", ...fn("quota", ["  const a = 1;", "  const b = 0;", "  return a;"]), ...fn("other", ["  return 2;"])], "src/b.js:2-5", /changed in this change; its first line is now line 3/],
+    ["a line now in two places", ["// head", "// new", ...fn("quota", ["  const a = 1;", "  return a;"]), ...fn("other", ["  return 2;"]), "  return a;"], "src/b.js:4", /is now in 2 places \(lines 5, 10\)/],
+    ["a line gone", ["// head", ...fn("quota", ["  const a = 1;"]), ...fn("other", ["  return 2;"])], "src/b.js:4", /is gone from src\/b\.js in this change/],
+  ]) {
+    const r = landed(t, B, `see ${cite}\n`);
+    r.put("src/b.js", after.join("\n") + "\n");
+    r.commit(label);
+    const push = r.all();
+    assert.equal(push.status, 1, `${label}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, why, label);
+    assert.match(push.stdout, /No safe automatic fix: read the cite/, label);
+  }
+});
+
+test("--all: an edit inside a cited range whose first line stays passes", (t) => {
+  const r = landed(t, B, "see src/b.js:2-5\n");
+  r.put("src/b.js", ["// head", ...fn("quota", ["  const a = 3;", "  const b = 4;", "  return a + b;"]), ...fn("other", ["  return 2;"])].join("\n") + "\n");
+  r.commit("the function body changes, its start stays");
+  const push = r.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+  const one = landed(t, B, "see src/b.js:3\n");
+  one.put("src/b.js", B.replace("  const a = 1;", "  const a = 10;"));
+  one.commit("the cited line is edited in place");
+  const inPlace = one.all();
+  assert.equal(inPlace.status, 0, inPlace.stdout + inPlace.stderr);
+});

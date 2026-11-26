@@ -138,5 +138,19 @@
     "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
     "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
     "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: a vanished line passes and is reported on the terminal",
+    "to": "js: DOC_LINE_DRIFT: a vanished line fails with the by-hand message",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: text that is not unique in the parent is not judged",
+    "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "0000000"
   }
 ]

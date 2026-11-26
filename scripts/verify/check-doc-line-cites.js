@@ -20,8 +20,9 @@
 //   reviewer sees that the doc left the drift check.
 // DOC_LINE_DRIFT: when a change edits a cited file, the text of each cite into it is read in the parent. When that
 //   text sits at exactly one place in the parent and at exactly one other place after the change, the check fails and
-//   gives the new number. A cite whose text is gone is reported on descriptor 3 (the terminal), not failed: it needs a
-//   person. --commit (a replay) does not check a merge commit for drift. The Fix is one edit of the doc line. It is
+//   gives the new number. When the text has left the cited line and has no one new place (gone, changed, or in several
+//   places), the check fails with the by-hand message; a range whose first line stays at the cited line, or one line
+//   edited in place (the lines above and below it stay), is an edit inside the cited code and passes. --commit (a replay) does not check a merge commit for drift. The Fix is one edit of the doc line. It is
 //   printed only for a doc line the change did not edit, only when the text it quotes occurs once on that line, and
 //   only when the line, fixed in memory, is judged again with nothing left to report and no item twice; otherwise the failure says "No safe automatic fix: check this cite by
 //   hand" and stays red.
@@ -47,7 +48,6 @@
 //   a range instead of a line number.
 // - Rewording a doc line, moving it or deleting a neighbour line while keeping a stale number stays red (it is judged
 //   as the old cite), with the by-hand message instead of a Fix.
-// - Notes on descriptor 3 (vanished text, text in several places) do not fail and are not in the gate log.
 // - Forms not read: #L99, :L99, "path: 99", an en dash range, a cite split by backticks, files with no extension,
 //   non-ASCII paths, and cites outside docs/** and .agents/**/coverage.txt.
 //
@@ -316,16 +316,22 @@ function driftFindings(base, head, changed, cites, only = null, writer = null) {
     const where = `${cite.doc}:${cite.line}`;
     const was = occurrences(before, block).length;
     const now = after === null ? [] : occurrences(after, block);
-    if (was !== 1) {
-      if (!now.includes(item.a)) return { note: `DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is in ${was} places in the parent and is no longer at that line, so the check cannot tell where it went; read the cite and update it by hand.` };
-    } else if (now.length === 0) {
-      return { note: `DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is gone from ${cite.file} in this change; read the cite and update it by hand.` };
-    } else if (now.length > 1) {
-      if (!now.includes(item.a)) return { note: `DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is now in ${now.length} places (lines ${now.join(", ")}) and no longer at that line; read the cite and update it by hand.` };
-    } else if (now[0] !== item.a) {
-      return { moved: spec(now[0], now[0] + item.b - item.a) };
-    }
-    return null;
+    if (now.includes(item.a)) return null;
+    if (was === 1 && now.length === 1) return { moved: spec(now[0], now[0] + item.b - item.a) };
+    // The cited text left the cited line and has no one new place. A range whose first line stays is an edit inside the
+    // cited code: still right. Anything else fails, by hand (train 3 B1: these were notes, and 13 stale cites passed).
+    const first = after === null ? [] : occurrences(after, [old[item.a - 1]]);
+    if (item.b > item.a && first.includes(item.a)) return null;
+    // A line edited in place (its neighbours above and below stay at their lines) is still the cited line.
+    const now0 = after === null ? [] : lines(after);
+    const same = (n) => n >= 1 && n <= old.length && now0[n - 1] !== undefined && now0[n - 1].trimEnd() === old[n - 1].trimEnd();
+    if (item.a === item.b && same(item.a - 1) && same(item.a + 1)) return null;
+    const why = now.length > 1 ? `is now in ${now.length} places (lines ${now.join(", ")}) and no longer at that line`
+      : was !== 1 ? `is in ${was} places in the parent and is no longer at that line`
+        : after === null ? `is gone with ${cite.file}`
+          : first.length === 1 && occurrences(before, [old[item.a - 1]]).length === 1 ? `changed in this change; its first line is now line ${first[0]}`
+            : `is gone from ${cite.file} in this change`;
+    return { fail: `DOC_LINE_DRIFT: the text that ${where} cites as ${cite.cited}:${item.raw} ${why}, at ${where}. No safe automatic fix: read the cite and point it at the text it means (by symbol if you can).` };
   };
   const failures = [];
   const notes = [];
