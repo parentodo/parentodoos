@@ -235,3 +235,15 @@ App Review Guidelines(https://developer.apple.com/app-store/review/guidelines/) 
 | 빌드 번호가 마케팅 버전마다 다시 센다 | App Store Connect의 빌드 목록 확인 |
 | Todo 생성 Rules의 `get()` 여유 | `validCustomTodoCreate`, `validGuideTodoCreate`의 `get`/`exists` 수를 센다 |
 | phase 2의 정확한 필드 목록 | phase 2 계획 문서 |
+
+## 7. 결정 (2026-11-26)
+
+오너 답변(리드 전달). 2026-11-26 기준이다.
+
+- **Q1.** 공개 App Store 빌드는 없다. TestFlight만 있다. 그래서 게이트를 첫 공개 빌드에 넣으면 이후는 (a)만으로 충분하다. 게이트 이전 빌드는 TestFlight 빌드뿐이다.
+- **Q2.** (a) Firestore 설정 문서(`appConfig/ios`)로 한다.
+- **Q3.** (a) `client_write_level`을 싣는다. 측정에만 쓰고 거부에는 쓰지 않는다.
+- **Q4.** (b) 차단 화면은 App Store 버튼, 로그아웃, 계정 삭제를 허용한다.
+- **Q5.** (a) 예전 모양 쓰기가 14일 연속 0건이면 6단계(필수화)로 간다.
+- **Q6.** 둘 다 한다. 앱 drain이 채우고, 서버 트리거가 보정한다(리드 결정).
+- **Q7.** (a) 지금 동작(거부된 Todo 생성은 `queued`로 남아 재시도)을 유지하고 이슈로 기록한다. 에뮬레이터 시험으로 확인한다(6절 첫 줄). 다른 세션(t5h)이 코드 읽기로 같은 결론을 확인했다(`TodoMutationOperationFailure.swift:82`).
