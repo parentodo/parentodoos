@@ -91,11 +91,23 @@ functions_install_turn() {
     elif ! functions_holder_alive "$owner"; then
       # Test-only: a waiter that has read a dead owner marks <gate>.at.<pid> and waits while <gate> exists, so a test
       # can let other waiters take over (and take a new lock) before this one goes on. Production can reach it through
-      # an exported variable, so it says so and fails after FUNCTIONS_LOCK_TEST_GATE_SECONDS (120) instead of waiting
-      # forever.
+      # an exported variable, so it says so and fails after FUNCTIONS_LOCK_TEST_GATE_SECONDS (120, at most 600)
+      # instead of waiting forever.
       if [ -n "${FUNCTIONS_LOCK_TEST_GATE:-}" ]; then
-        local gate_limit="${FUNCTIONS_LOCK_TEST_GATE_SECONDS:-120}" gate_start="$SECONDS"
-        echo "FUNCTIONS: FUNCTIONS_LOCK_TEST_GATE=$FUNCTIONS_LOCK_TEST_GATE is set (a test-only hook): waiting up to $gate_limit s while that path exists." >&2
+        # Read once; only a whole number of seconds from 0 to 600. A value test(1) cannot compare (abc, 1.5, 1e9, an
+        # overflow) never tripped the limit, and a huge one waited for decades.
+        local gate_limit="${FUNCTIONS_LOCK_TEST_GATE_SECONDS:-120}" gate_start="$SECONDS" gate_note
+        case "$gate_limit" in
+          *[!0-9]* | ????*) gate_limit="" ;;
+          *) gate_limit=$((10#$gate_limit)); [ "$gate_limit" -le 600 ] || gate_limit="" ;;
+        esac
+        if [ -z "$gate_limit" ]; then
+          echo "FUNCTIONS: FUNCTIONS_LOCK_TEST_GATE_SECONDS='${FUNCTIONS_LOCK_TEST_GATE_SECONDS}' is not a whole number of seconds from 0 to 600, so the test-only gate cannot be bounded. Fix: unset FUNCTIONS_LOCK_TEST_GATE and FUNCTIONS_LOCK_TEST_GATE_SECONDS (they are only for scripts/build/lib/functions-deps.test.js), then run again." >&2
+          return 1
+        fi
+        # fd 3 reaches the terminal under run-checks.sh, which holds stderr until the check ends.
+        gate_note="FUNCTIONS: FUNCTIONS_LOCK_TEST_GATE=$FUNCTIONS_LOCK_TEST_GATE is set (a test-only hook): waiting up to $gate_limit s while that path exists."
+        { printf '%s\n' "$gate_note" >&3; } 2>/dev/null || printf '%s\n' "$gate_note" >&2
         : >"$FUNCTIONS_LOCK_TEST_GATE.at.$$"
         while [ -e "$FUNCTIONS_LOCK_TEST_GATE" ]; do
           if [ $((SECONDS - gate_start)) -ge "$gate_limit" ]; then

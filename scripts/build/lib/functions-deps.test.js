@@ -80,7 +80,7 @@ test("waiters forced to race for one dead lock still take the turn one at a time
     const gate = path.join(box.root, `gate${loop}`);
     fs.writeFileSync(gate, "");
     deadLock(box.lock, `${deadPid()} ${EPOCH}`);
-    const run = waiters(box, 6, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: "1800" });
+    const run = waiters(box, 6, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: "600" });
     await untilFiles(box.root, `gate${loop}.at.`, 6);
     fs.rmSync(gate);
     assertOneAtATime(box, await run, `loop ${loop}`);
@@ -100,7 +100,7 @@ test("a waiter that read a dead owner does not take over the live lock made afte
   deadLock(box.lock, `${deadPid()} ${EPOCH}`);
   const free = () => fs.rmSync(release, { force: true });
   // A ends its wait (prints "waiting for") or enters; either way B may then let go.
-  const a = waiters(box, 1, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: "1800" }, (text) => { if (text.includes("FUNCTIONS: waiting for")) free(); });
+  const a = waiters(box, 1, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: "600" }, (text) => { if (text.includes("FUNCTIONS: waiting for")) free(); });
   await untilFiles(box.root, "gate.at.", 1);
   const b = new Promise((resolve) => {
     const child = spawn("bash", ["-c", [
@@ -132,6 +132,21 @@ test("a test gate that nobody releases ends in a loud failure that names it, not
   assert.match(run.stderr, /FUNCTIONS: FUNCTIONS_LOCK_TEST_GATE=.*gate still exists after 1 s, and nothing released it\. Fix: unset FUNCTIONS_LOCK_TEST_GATE/);
   assert.equal(fs.readFileSync(box.counts, "utf8"), "", "the run took the turn");
 });
+
+// A limit test(1) cannot compare never tripped, and a huge one waited for decades; under run-checks.sh both were also
+// silent (review of 855d8e27). Each is refused at once.
+for (const seconds of ["abc", "1.5", "1e9", "99999999999999999999", "601", "1000000000"]) {
+  test(`a test gate limit of ${seconds} seconds is refused at once with the fix, not waited on`, { timeout: 600000 }, async (t) => {
+    const box = sandbox(t);
+    const gate = path.join(box.root, "gate");
+    fs.writeFileSync(gate, "");
+    deadLock(box.lock, `${deadPid()} ${EPOCH}`);
+    const [run] = await waiters(box, 1, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: seconds });
+    assert.equal(run.code, 1, run.stderr);
+    assert.match(run.stderr, /FUNCTIONS: FUNCTIONS_LOCK_TEST_GATE_SECONDS='.*' is not a whole number of seconds from 0 to 600.*Fix: unset FUNCTIONS_LOCK_TEST_GATE and FUNCTIONS_LOCK_TEST_GATE_SECONDS/);
+    assert.equal(fs.readFileSync(box.counts, "utf8"), "", "the run took the turn");
+  });
+}
 
 // A run killed between its takeover rename and rm -rf leaves <lock>.grave.<pid>. A later run with that pid met a dead
 // lock, the rename onto the full grave failed (ENOTEMPTY), and it retried with no sleep, forever (review of 1baa276d).
