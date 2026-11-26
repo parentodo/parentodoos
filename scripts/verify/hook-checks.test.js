@@ -479,7 +479,7 @@ test("50-functions-tests installs when functions/node_modules or its cache has n
   fs.mkdirSync(path.join(modules, "dep"), { recursive: true });
   const broken = run("--all", env);
   assert.equal(broken.status, 1);
-  assert.match(broken.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: \(cd functions && npm ci\)/);
+  assert.match(broken.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   assert.ok(fs.existsSync(path.join(modules, "dep")), "a folder with files is left as it is");
 });
 
@@ -505,7 +505,7 @@ test("50-functions-tests does not count firebase-admin without npm's .package-lo
   fs.writeFileSync(path.join(modules, "firebase-admin/package.json"), "{}\n");
   const partial = run("--all", env);
   assert.equal(partial.status, 1);
-  assert.match(partial.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: \(cd functions && npm ci\)/);
+  assert.match(partial.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   assert.equal(installs(), 0);
 
   fs.rmSync(modules, { recursive: true });
