@@ -17,8 +17,7 @@ struct LoginViewModelTests {
         auth.stubbedError = authError
         let user = MockUserRepository()
         user.stubbedOnboarded = onboarded
-        let geo = MockGeoRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo, session: MockSession(auth: auth))
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, session: MockSession(auth: auth))
         return (vm, auth, user)
     }
 
@@ -250,32 +249,20 @@ struct LoginViewModelTests {
         #expect(vm.errorMessage != nil)
     }
 
-    // MARK: - Post-Login Routing with ATT injection
+    // MARK: - Post-Login Routing
 
-    @Test("onLogin routes to main when onboarded and ATT authorized")
+    @Test("onLogin routes to main when onboarded")
     @MainActor func routeToMainWhenOnboarded() async {
         let (vm, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: true)
-        vm.attStatusProvider = { "authorized" }
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
         let appState = AppState()
         await vm.onLogin(appState: appState)
         #expect(appState.currentFlow == .main)
     }
 
-    @Test("onLogin routes to ATT when onboarded but ATT not determined")
-    @MainActor func routeToATTWhenNotDetermined() async {
-        let (vm, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: true)
-        vm.attStatusProvider = { "notDetermined" }
-        await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
-        let appState = AppState()
-        await vm.onLogin(appState: appState)
-        #expect(appState.currentFlow == .att)
-    }
-
     @Test("onLogin routes to onboarding when not onboarded")
     @MainActor func routeToOnboardingNotOnboarded() async {
         let (vm, _, _) = Self.makeSUT(authResult: Self.testResult, onboarded: false)
-        vm.attStatusProvider = { "authorized" }
         await vm.signInWithEmail(email: "a@b.com", password: "pass", isNewAccount: false)
         let appState = AppState()
         await vm.onLogin(appState: appState)
@@ -333,19 +320,5 @@ struct LoginViewModelTests {
         vm.isLoading = true
         await vm.passwordFallbackSignIn(email: "a@b.com", password: "pass")
         #expect(vm.authResult == nil)
-    }
-
-    // MARK: - completeAuth no longer passes ATT status (single-writer: updateATTStatus only)
-
-    @Test("completeAuth does not write attConsentStatus to user repository")
-    @MainActor func completeAuthDoesNotWriteATT() async {
-        let (vm, auth, user) = Self.makeSUT(authResult: Self.testResult)
-        auth.stubbedError = nil
-        await vm.sendMagicLink(email: "test@example.com")
-        auth.stubbedError = nil
-        await vm.handleMagicLink(url: URL(string: "https://example.com")!)
-        // createOrUpdateUser should have been called but without attConsentStatus
-        #expect(user.createOrUpdateUserCalled == true)
-        #expect(user.lastATTStatus == nil)
     }
 }

@@ -37,7 +37,6 @@ struct SessionTests {
                     familyRepository: MockFamilyRepository(),
                     todoRepository: MockTodoRepository(),
                     authRepository: auth,
-                    geoRepository: MockGeoRepository(),
                     session: session
                 )
             }

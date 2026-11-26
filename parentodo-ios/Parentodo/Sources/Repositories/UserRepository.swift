@@ -5,8 +5,7 @@ import FirebaseFirestore
 
 @MainActor
 protocol UserRepositoryProtocol: Sendable {
-    func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws
-    func updateATTStatus(uid: String, status: String) async throws
+    func createOrUpdateUser(from authResult: AuthResult) async throws
     func checkOnboarded(uid: String) async -> Bool
     func setOnboarded(uid: String) async throws
     func fetchFamilyId(uid: String) async throws -> String?
@@ -41,18 +40,15 @@ final class UserRepository: UserRepositoryProtocol {
         try await db.collection("accountDeletions").document(uid).getDocument().exists
     }
 
-    func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
+    func createOrUpdateUser(from authResult: AuthResult) async throws {
         let uid = authResult.uid
         let docRef = db.collection(collectionName).document(uid)
         do {
             let snapshot = try await docRef.getDocument()
             if snapshot.exists {
-                try await updateExistingUser(docRef: docRef, loginCity: loginCity, loginCountry: loginCountry)
+                try await updateExistingUser(docRef: docRef)
             } else {
-                try await createNewUser(
-                    docRef: docRef, authResult: authResult,
-                    loginCity: loginCity, loginCountry: loginCountry
-                )
+                try await createNewUser(docRef: docRef, authResult: authResult)
             }
             CrashLogger.log("User: createOrUpdateUser succeeded for \(uid.prefix(8))...")
         } catch {
@@ -64,27 +60,18 @@ final class UserRepository: UserRepositoryProtocol {
     }
 
     /// UPDATE: only mutable fields — preserve signUpDate (AC5)
-    /// NOTE: attConsentStatus intentionally excluded — dedicated writer only (updateATTStatus)
-    private func updateExistingUser(
-        docRef: DocumentReference, loginCity: String?, loginCountry: String?
-    ) async throws {
-        var updates: [String: Any] = [
+    private func updateExistingUser(docRef: DocumentReference) async throws {
+        let updates: [String: Any] = [
             "lastLoginDate": FieldValue.serverTimestamp(),
             "locale": Locale.current.identifier,
             "updated_at": FieldValue.serverTimestamp()
         ]
-        if let city = loginCity { updates["lastLoginCity"] = city }
-        if let country = loginCountry { updates["lastLoginCountry"] = country }
         try await docRef.updateData(updates)
     }
 
     /// CREATE: core fields + family/member placeholders
-    /// attConsentStatus intentionally excluded — sole writer is updateATTStatus()
-    private func createNewUser(
-        docRef: DocumentReference, authResult: AuthResult,
-        loginCity: String?, loginCountry: String?
-    ) async throws {
-        var fields: [String: Any] = [
+    private func createNewUser(docRef: DocumentReference, authResult: AuthResult) async throws {
+        let fields: [String: Any] = [
             "uid": authResult.uid,
             "email": authResult.email ?? "",
             "signUpDate": FieldValue.serverTimestamp(),
@@ -96,24 +83,7 @@ final class UserRepository: UserRepositoryProtocol {
             "created_at": FieldValue.serverTimestamp(),
             "updated_at": FieldValue.serverTimestamp()
         ]
-        if let city = loginCity { fields["lastLoginCity"] = city }
-        if let country = loginCountry { fields["lastLoginCountry"] = country }
         try await docRef.setData(fields)
-    }
-
-    func updateATTStatus(uid: String, status: String) async throws {
-        do {
-            try await db.collection(collectionName).document(uid).updateData([
-                "attConsentStatus": status,
-                "updated_at": FieldValue.serverTimestamp()
-            ])
-            CrashLogger.log("User: ATT status updated to \(status)")
-        } catch {
-            CrashLogger.record(DiagnosticEvent(error: error, context: [
-                "action": "updateATTStatus", "uid": String(uid.prefix(8))
-            ]))
-            throw error
-        }
     }
 
     func checkOnboarded(uid: String) async -> Bool {

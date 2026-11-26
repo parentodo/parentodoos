@@ -459,11 +459,6 @@
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Use Calendar.gregorian(matching:) or a named factory in Models/Calendar+Gregorian.swift, then lower this count."
       }
     },
-    "VIEW_NO_SWALLOWED_ASYNC_ERROR": {
-      "Views/Auth/ATTPromptView.swift": {
-        "count": 1,
-        "reason": "ATT status upload is best effort: the flow must move on to main whether the write lands or not. Move it into a ViewModel that records the failure, then delete this entry."
-      }
-    }
+    "VIEW_NO_SWALLOWED_ASYNC_ERROR": {}
   }
 }

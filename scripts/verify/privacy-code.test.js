@@ -37,3 +37,22 @@ test("PrivacyInfo.xcprivacy states exactly the checked-in data types, purposes a
   assert.deepEqual(manifestSummary(), expected,
     "PrivacyInfo.xcprivacy and fixtures/privacy-manifest-expected.json differ. Change both together, and the App Store Connect answers with them");
 });
+
+test("the app does no App Tracking Transparency", () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(IOS, "project.yml"), "utf8"), /AppTrackingTransparency/);
+  assert.doesNotMatch(fs.readFileSync(path.join(IOS, "Parentodo/Resources/Info.plist"), "utf8"), /NSUserTrackingUsageDescription/);
+});
+
+test("app Sources write no ATT consent, no login location and call no IP geolocation", () => {
+  const forbidden = /AppTrackingTransparency|ATTrackingManager|attConsentStatus|lastLoginCity|lastLoginCountry|freeipapi/;
+  const hits = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".swift") && forbidden.test(fs.readFileSync(full, "utf8"))) hits.push(path.relative(IOS, full));
+    }
+  };
+  walk(path.join(IOS, "Parentodo/Sources"));
+  assert.deepEqual(hits, [], "remove the ATT or login-location code from these files");
+});

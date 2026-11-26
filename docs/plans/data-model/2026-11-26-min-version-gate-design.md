@@ -40,8 +40,8 @@ enum ClientCompat {
 
 ### 1.2 설정 문서
 
-- 경로: 데이터베이스마다 최상위 `appConfig/ios` 하나. dev 빌드는 `parentodo-dev`, prod 빌드는 `parentodo-prod`, 에뮬레이터는 `(default)`(`Sources/Repositories/UserRepository.swift:30-32`). 세 데이터베이스가 같은 Rules 파일을 쓴다(`firebase.json:2-18`).
-- **어느 Firestore 인스턴스로 읽는가(S5).** 앱은 `Firestore.firestore()`와 `Firestore.firestore(database: UserRepository.databaseName)` 두 인스턴스를 만든다(`Sources/Repositories/FirestoreFactory.swift:28-31`; 2026-11-26 이후 fix/account-deletion-ios는 인스턴스를 데이터베이스마다 하나만 만든다). 큐는 이름 있는 쪽을 쓴다(`Sources/Repositories/TodoRepository.swift:18`). 운영의 `(default)` 데이터베이스에는 설정 문서가 없으므로, 모니터가 기본 인스턴스를 읽으면 "문서 없음"으로 게이트가 조용히 영원히 열린다. 에뮬레이터에서는 둘이 같아서(`UserRepository.swift:30`) 시험이 잡지 못한다. 그래서 모니터는 `TodoRepository`와 같은 `UserRepository.databaseName` 인스턴스만 주입받는다. 단위 시험이 둘의 데이터베이스 이름이 같음을 고정한다.
+- 경로: 데이터베이스마다 최상위 `appConfig/ios` 하나. dev 빌드는 `parentodo-dev`, prod 빌드는 `parentodo-prod`, 에뮬레이터는 `(default)`(`Sources/Repositories/UserRepository.swift`). 세 데이터베이스가 같은 Rules 파일을 쓴다(`firebase.json:2-18`).
+- **어느 Firestore 인스턴스로 읽는가(S5).** 앱은 `Firestore.firestore()`와 `Firestore.firestore(database: UserRepository.databaseName)` 두 인스턴스를 만든다(`Sources/Repositories/FirestoreFactory.swift:28-31`; 2026-11-26 이후 fix/account-deletion-ios는 인스턴스를 데이터베이스마다 하나만 만든다). 큐는 이름 있는 쪽을 쓴다(`Sources/Repositories/TodoRepository.swift:18`). 운영의 `(default)` 데이터베이스에는 설정 문서가 없으므로, 모니터가 기본 인스턴스를 읽으면 "문서 없음"으로 게이트가 조용히 영원히 열린다. 에뮬레이터에서는 둘이 같아서(`UserRepository.swift`) 시험이 잡지 못한다. 그래서 모니터는 `TodoRepository`와 같은 `UserRepository.databaseName` 인스턴스만 주입받는다. 단위 시험이 둘의 데이터베이스 이름이 같음을 고정한다.
 - 모양:
 
 | 필드 | 타입 | 필수 | 뜻 |
@@ -62,7 +62,7 @@ match /appConfig/{platform} {
 }
 ```
 
-- 마지막 `match /{document=**}`(`firestore.rules:1543`) 앞에 둔다.
+- 마지막 `match /{document=**}`(`firestore.rules`) 앞에 둔다.
 - 로그아웃 사용자도 읽는다(오너 결정 Q2). 로그인과 가족 생성도 쓰기이기 때문이다. 문서에는 비밀이 없다.
 
 ### 1.4 저장소 원본과 쓰는 스크립트
@@ -137,7 +137,7 @@ protocol AppConfigServerReader: Sendable {
 ### 2.2 모니터의 시작 위치 (S1)
 
 - `ClientCompatMonitor`(제안, `@MainActor @Observable`)는 마지막 `AppConfig?` 하나를 갖는다.
-- **`ParentodoApp.init`에서 시작한다.** `RootView`의 `.task`가 아니다. Siri 캡처는 화면 없이 돈다(`CaptureFuzzyTodoIntent.swift:264` `openAppWhenRun: false`). 캡처 대상은 `ParentodoApp.init`에서 정한다(`Session.swift:122` `FuzzyTodoCaptureRuntime.capture = ...`). 장면이 없는 실행에서도 모니터가 있어야 한다.
+- **`ParentodoApp.init`에서 시작한다.** `RootView`의 `.task`가 아니다. Siri 캡처는 화면 없이 돈다(`CaptureFuzzyTodoIntent.swift:264` `openAppWhenRun: false`). 캡처 대상은 `ParentodoApp.init`에서 정한다(`Session.swift` `FuzzyTodoCaptureRuntime.capture = ...`). 장면이 없는 실행에서도 모니터가 있어야 한다.
 - 리스너는 `appConfig/ios`에 건다(이름 있는 데이터베이스, 1.2). 옵션은 기본값이다. 화면 판정에는 캐시 값이든 서버 값이든 마지막 값이면 충분하다. 서버 신선도가 필요한 drain은 2.1의 서버 읽기가 맡는다. 그래서 `includeMetadataChanges`가 필요 없다.
 - 모니터 값이 "차단"에서 "허용"으로 바뀌면 `drainOperations`를 한 번 부른다(수준을 되돌렸을 때).
 
@@ -314,7 +314,7 @@ v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 | B1 리스너 메타데이터로 drain이 안 열림 | 채택 (b) | 2.1: drain 직전 `getDocument(source: .server)`. 기존 사례 `TodoRepositoryOperationTransactions.swift:54-55`. 시험 2.5 "따뜻한 캐시" |
 | B2 SDK 쓰기 큐는 게이트와 무관 | 채택 | 0절, 2.3, 4.2: 작업 문서와 큐 밖 쓰기의 필수화는 무조건 실패. 근거 `TodoMutationQueueRepository.swift:121`, `FirestoreTodoSyncStorage.swift:13-18`(`completion: nil`). 시험 2.5 에뮬레이터 통합 |
 | B3 K 자기 선언, 가드 없는 참조, 키 식별 | 채택(가장 단순한 설계 3) | 4절: 고정값 말뭉치와 Rules 시험. `requires-write-level`과 기준 파일을 없앰 |
-| S1 첫 읽기 실패와 화면 없는 Siri | 채택 | 2.1: 값 없음·오류는 허용, `firstReading()` 삭제. 2.2: `ParentodoApp.init`에서 시작(`Session.swift:122`, `CaptureFuzzyTodoIntent.swift:264`) |
+| S1 첫 읽기 실패와 화면 없는 Siri | 채택 | 2.1: 값 없음·오류는 허용, `firstReading()` 삭제. 2.2: `ParentodoApp.init`에서 시작(`Session.swift`, `CaptureFuzzyTodoIntent.swift:264`) |
 | S2 측정 대상과 7일 보존 | 채택 | 3.1 `drain_write_level`, 3.3 `--days <= 7`과 날짜별 커밋. 근거 `lifecycle-retention.js:2`, `maintenance.js:27-42`, `TodoMutationQueueRepository.swift:153-154` |
 | S3 K 빌드 전 수준 올리기 | 채택(최소안) | 1.4 `released_build` 변경 필수. ASC 확인은 선택 |
 | S4 14일·90일이 배포 검사에 없음, 우회 | 채택 | 1.4 `gate_build_shipped_on`·`tightenings`, 4.3. predeploy 훅은 미확인 |

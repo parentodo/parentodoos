@@ -27,7 +27,7 @@ struct SessionSignOutIntegrationTests {
             rescheduleCoordinator: RescheduleCoordinator(notificationCenter: MockNotificationCenter())
         )
         return Session(appState: appState, authRepository: auth, eraser: eraser) { session in
-            SessionGraph.live(authRepository: auth, geoRepository: MockGeoRepository(), session: session)
+            SessionGraph.live(authRepository: auth, session: session)
         }
     }
 
