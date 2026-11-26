@@ -7,7 +7,7 @@ enum SignOutReason: Equatable, Sendable {
     case sessionInvalid
     /// Firebase Auth dropped the user by itself, for example after the account was deleted on another device.
     case signedOutBySDK
-    case accountDeleted
+    case accountDeleted(AccountDeletionNotice)
 }
 
 /// The single sign-out path. It erases the device, then replaces the session's repositories and store.

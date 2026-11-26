@@ -10,6 +10,8 @@ protocol UserRepositoryProtocol: Sendable {
     func checkOnboarded(uid: String) async -> Bool
     func setOnboarded(uid: String) async throws
     func fetchFamilyId(uid: String) async throws -> String?
+    /// True when this database holds the account deletion fence `accountDeletions/{uid}`.
+    func isAccountDeletionRequested(uid: String) async throws -> Bool
 }
 
 // MARK: - Implementation
@@ -32,6 +34,10 @@ final class UserRepository: UserRepositoryProtocol {
 
     private lazy var db = Self.firestoreDB
     private let collectionName = "users"
+
+    func isAccountDeletionRequested(uid: String) async throws -> Bool {
+        try await db.collection("accountDeletions").document(uid).getDocument().exists
+    }
 
     func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
         let uid = authResult.uid

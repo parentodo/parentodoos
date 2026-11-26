@@ -117,6 +117,27 @@ struct SessionTests {
         #expect(harness.appState.currentFlow == .main, "the caller, not the listener, owns the navigation")
     }
 
+    @Test("a sign-out for a deleted account leaves its notice for the login screen", ProcessWideStateSerialized())
+    func accountDeletedLeavesNotice() async throws {
+        let harness = Harness()
+        let session = harness.make()
+        let notice = AccountDeletionNotice(state: .finishingSoon)
+
+        try await session.signOut(reason: .accountDeleted(notice))
+
+        #expect(harness.appState.accountDeletionNotice == notice)
+    }
+
+    @Test("an ordinary sign-out leaves no notice", ProcessWideStateSerialized())
+    func ordinarySignOutLeavesNoNotice() async throws {
+        let harness = Harness()
+        let session = harness.make()
+
+        try await session.signOut(reason: .userRequested)
+
+        #expect(harness.appState.accountDeletionNotice == nil)
+    }
+
     @Test("the Auth listener does nothing when nobody was signed in", ProcessWideStateSerialized())
     func sdkSignOutWithoutUserIsIgnored() async throws {
         let harness = Harness()

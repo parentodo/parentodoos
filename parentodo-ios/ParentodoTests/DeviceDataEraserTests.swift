@@ -86,8 +86,9 @@ struct DeviceDataEraserTests {
             DeviceDataEraser.Step(name: "auth", isRequired: true) { reason, _ in seen.append(reason) }
         ])
 
-        try await eraser.erase(reason: .accountDeleted, store: store)
+        let reason = SignOutReason.accountDeleted(AccountDeletionNotice(state: .deleted))
+        try await eraser.erase(reason: reason, store: store)
 
-        #expect(seen == [.accountDeleted])
+        #expect(seen == [reason])
     }
 }

@@ -104,6 +104,7 @@ final class LoginViewModel {
     // MARK: - Finalize
 
     func finalizeUser(_ result: AuthResult) async throws {
+        try await refuseDeletedAccount(uid: result.uid)
         let geo = await geoRepository.fetchLoginCity()
         try await userRepository.createOrUpdateUser(
             from: result, loginCity: geo?.city, loginCountry: geo?.country
@@ -111,6 +112,18 @@ final class LoginViewModel {
         authResult = result
         CrashLogger.setUserID(result.uid)
         CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
+    }
+
+    /// The deleted account's token stays valid for up to an hour, so the fence decides, not Auth.
+    private func refuseDeletedAccount(uid: String) async throws {
+        guard try await userRepository.isAccountDeletionRequested(uid: uid) else { return }
+        do {
+            try await session.signOut(reason: .accountDeleted(AccountDeletionNotice(state: .alreadyRequested)))
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["flow": "refuseDeletedAccount"]))
+        }
+        authResult = nil
+        throw AccountDeletionRequested()
     }
 
     // MARK: - Session
@@ -134,6 +147,8 @@ final class LoginViewModel {
         }
         do {
             try await finalizeUser(existing)
+        } catch is AccountDeletionRequested {
+            return nil
         } catch {
             CrashLogger.record(DiagnosticEvent(error: error, context: [
                 "flow": "checkExistingSession",

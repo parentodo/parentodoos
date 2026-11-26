@@ -36,6 +36,14 @@ final class MockUserRepository: UserRepositoryProtocol {
         if let error = stubbedError { throw error }
     }
 
+    var stubbedAccountDeletionRequested = false
+    var stubbedAccountDeletionCheckError: Error?
+
+    func isAccountDeletionRequested(uid: String) async throws -> Bool {
+        if let error = stubbedAccountDeletionCheckError { throw error }
+        return stubbedAccountDeletionRequested
+    }
+
     var stubbedFamilyId: String? = "mock-family-id"
     var fetchFamilyIdCallCount = 0
     var fetchFamilyIdGate: (@MainActor () async -> Void)?

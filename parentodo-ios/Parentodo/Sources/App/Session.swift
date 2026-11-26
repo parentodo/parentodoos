@@ -82,6 +82,9 @@ final class Session: SessionSigningOut {
         defer { isSigningOut = false }
         try await eraser.erase(reason: reason, store: graph.store)
         install(makeGraph(self))
+        if case .accountDeleted(let notice) = reason {
+            appState.accountDeletionNotice = notice
+        }
     }
 
     /// Nobody asked for this sign-out, so nobody else moves the app to the login screen.

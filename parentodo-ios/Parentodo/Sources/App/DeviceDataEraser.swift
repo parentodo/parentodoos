@@ -46,7 +46,7 @@ extension DeviceDataEraser {
     ) -> DeviceDataEraser {
         DeviceDataEraser(steps: [
             Step(name: "auth", isRequired: true) { reason, _ in
-                if reason == .accountDeleted { await authRepository.disconnectProvider() }
+                if case .accountDeleted = reason { await authRepository.disconnectProvider() }
                 try authRepository.signOut()
             },
             Step(name: "listeners", isRequired: false) { _, store in

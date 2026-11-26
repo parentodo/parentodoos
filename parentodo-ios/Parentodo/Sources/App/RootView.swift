@@ -128,6 +128,13 @@ struct RootView: View {
         }
         .dsModal(presentedInviteErrorModal)
         .dsModal(presentedInviteNoticeModal)
+        .dsModal(presentedAccountDeletionNoticeModal)
+    }
+
+    private var presentedAccountDeletionNoticeModal: DSModal<EmptyView>? {
+        appState.accountDeletionNotice.map { notice in
+            Self.accountDeletionNoticeModal(message: notice.message) { appState.accountDeletionNotice = nil }
+        }
     }
 
     private var presentedInviteErrorModal: DSModal<EmptyView>? {
@@ -195,6 +202,18 @@ extension RootView {
             title: AppStrings.common("app.invite.notice.title", defaultValue: "Invite"),
             message: message,
             identifier: "root-invite-notice-ok",
+            dismiss: dismiss
+        )
+    }
+
+    static func accountDeletionNoticeModal(
+        message: String,
+        dismiss: @escaping @MainActor () -> Void
+    ) -> DSModal<EmptyView> {
+        modal(
+            title: AppStrings.settings("settings.account_deletion.notice.title", defaultValue: "Account deletion"),
+            message: message,
+            identifier: "root-account-deletion-notice-ok",
             dismiss: dismiss
         )
     }

@@ -1,6 +1,98 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "settings.account_deletion.notice.already_requested": {
+      "comment": "Login screen notice: a sign-in was refused because this account was deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account was deleted, so you can't sign in to it."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントは削除されたため、サインインできません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정은 삭제되어 로그인할 수 없습니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.notice.deleted": {
+      "comment": "Login screen notice: the account deletion finished.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account and your sign-in were deleted."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントとサインイン情報を削除しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정과 로그인 정보가 삭제되었습니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.notice.finishing": {
+      "comment": "Login screen notice: the account deletion is recorded and the server finishes it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account is being deleted. Final cleanup finishes on our servers within an hour."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを削除しています。最終的な整理は1時間以内にサーバーで完了します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정을 삭제하고 있습니다. 마지막 정리는 1시간 안에 서버에서 끝납니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.notice.title": {
+      "comment": "Title of the notice shown on the login screen after an account deletion.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account deletion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントの削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 삭제"
+          }
+        }
+      }
+    },
     "settings.active_guides.title": {
       "comment": "Active Guides settings section title.",
       "localizations": {
