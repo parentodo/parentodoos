@@ -91,7 +91,9 @@ printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
 printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG" "$PROJECT"
 EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT"
 cd "$REPO_DIR"
-FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-90}" firebase emulators:exec \
+# firebase-tools 14.27.0 lib/emulator/functionsRuntimeWorker.js:186-191 drops a request whose new function worker does not
+# answer within FUNCTIONS_DISCOVERY_TIMEOUT s (30 when unset); 450 s, as every scripts/dev/emulator-lib.sh start.
+FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-450}" firebase emulators:exec \
   --config "$CONFIG" \
   --only auth,firestore,functions \
   --project "$PROJECT" \

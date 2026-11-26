@@ -15,6 +15,7 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { changedPaths } = require("./lib/changed-paths");
 
 // run-checks.sh names the tree under check; by hand it is the checkout that holds this file.
 const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
@@ -385,7 +386,7 @@ function trackedFiles(mode) {
     .filter((entry) => entry.startsWith("100"))
     .map((entry) => ({ executable: entry.startsWith("100755 "), file: entry.slice(entry.indexOf("\t") + 1) }));
   if (mode === "--all") return tracked;
-  const staged = new Set(git(["diff", "--cached", "--name-only", "-z", "--diff-filter=d"]).split("\0").filter(Boolean));
+  const staged = new Set(changedPaths({ root: ROOT, staged: true, side: "present" }));
   return tracked.filter((entry) => staged.has(entry.file));
 }
 

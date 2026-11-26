@@ -8,7 +8,7 @@ mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "SKILL-REFS: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
   # Deletions count: removing a file a skill, a link or a hook needs is a finding.
-  staged="$(git diff --cached --name-only -z | tr '\0' '\n')"
+  staged="$(node scripts/verify/lib/changed-paths.js --staged)"
   grep -E '^(\.agents/skills/|parentodo-ios/Parentodo(UI)?Tests/|scripts/|parentodo-ios/[^/]+\.swift$)' <<<"$staged" >/dev/null || exit 0
 fi
 exec node scripts/verify/check-skill-references.js --root "$root"

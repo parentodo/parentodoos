@@ -113,19 +113,20 @@ run_with_timeout() {
 # Both limits follow the CPU architecture, the same rule as the unit pass limit (unit-timeout.sh): the loaded Intel
 # gate Macs run the same file slower than Apple silicon (setup.test.js after 24839cd5: 24-30 s on the imac, 14 s on the
 # M4) and refused files at 120 s. PARENTODO_CPU_ARCH overrides.
-# The limit for the one concurrent run of every file: 600 s on Apple silicon, 1200 s on Intel.
+# The limit for the one concurrent run of every file: 3000 s on Apple silicon, 6000 s on Intel (owner order 2026-11-26:
+# 5 times the old 600/1200 s, slow is normal on the shared build Macs).
 script_tests_timeout_seconds() {
   case "$(host_cpu_arch)" in
-    x86_64|i386) printf '1200\n' ;;
-    *) printf '600\n' ;;
+    x86_64|i386) printf '6000\n' ;;
+    *) printf '3000\n' ;;
   esac
 }
 
-# The limit for one file when the files run again one at a time: 120 s on Apple silicon, 240 s on Intel.
+# The limit for one file when the files run again one at a time: 600 s on Apple silicon, 1200 s on Intel.
 script_test_file_timeout_seconds() {
   case "$(host_cpu_arch)" in
-    x86_64|i386) printf '240\n' ;;
-    *) printf '120\n' ;;
+    x86_64|i386) printf '1200\n' ;;
+    *) printf '600\n' ;;
   esac
 }
 
@@ -193,8 +194,8 @@ script_tests_stamp_path() {
 }
 
 # 프리플라이트의 스크립트 테스트 검사(`check_script_tests`)는 `scripts/**/*.test.js`와
-# `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 Apple silicon 600초, Intel 1200초 제한(`script_tests_timeout_seconds`)이 있다. 호출이
-# 실패하면 파일을 하나씩(파일마다 Apple silicon 120초, Intel 240초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
+# `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 Apple silicon 3000초, Intel 6000초 제한(`script_tests_timeout_seconds`)이 있다. 호출이
+# 실패하면 파일을 하나씩(파일마다 Apple silicon 600초, Intel 1200초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
 # worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에
 # 남기고, 다음 실행은 digest가 같으면 건너뛴다. digest는 node 버전과, iOS 앱 소스와 테스트

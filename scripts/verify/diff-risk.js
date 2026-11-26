@@ -8,7 +8,7 @@
 //   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
 //   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
 "use strict";
-const { spawnSync } = require("node:child_process");
+const lister = require("./lib/changed-paths");
 
 const DESIGN = [
   [/^parentodo-ios\/Parentodo\/Sources\/Views\//, "screen code (Views)"],
@@ -89,9 +89,7 @@ function classify(paths) {
 }
 
 function changedPaths(range, cwd) {
-  const result = spawnSync("git", ["diff", "--name-only", "-z", "--no-renames", range], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (result.status !== 0) throw new Error("git diff " + range + " failed: " + result.stderr.trim());
-  return result.stdout.split("\0").filter(Boolean);
+  return lister.changedPaths({ root: cwd, from: range });
 }
 
 module.exports = { classify, tierOf, changedPaths, afterFor, GATES, RANK };

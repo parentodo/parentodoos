@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
+# run-checks: push-range
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
+# A staged parentodo-ios/.swiftlint.yml or a staged copy of this check changes the result for every file, so --staged
+# then lints every tracked one too.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 paths=('parentodo-ios/Parentodo/Sources/*.swift')
 # The list goes through a variable so that a git failure stops the check instead of reading as "no files".
 case "${1:-}" in
-  --staged) list="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=d -- "${paths[@]}")" ;;
+  --staged)
+    rules="$(node scripts/verify/lib/changed-paths.js --staged -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh)"
+    if [ -n "$rules" ]; then list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")"
+    else list="$(node scripts/verify/lib/changed-paths.js --staged --present -- "${paths[@]}")"; fi ;;
   --all) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
   *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
 esac

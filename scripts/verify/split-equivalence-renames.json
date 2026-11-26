@@ -68,5 +68,75 @@
     "to": "js: verify-report warns but passes for a frozen legacy receipt with no laneReportPath",
     "reason": "receipt-status-line: only receipts frozen in legacy-receipts.txt keep the legacy path, so the test names the frozen case.",
     "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
+  },
+  {
+    "file": "scripts/verify/hook-checks.test.js",
+    "from": "js: 50-functions-tests --staged runs for a staged shift parity vectors file or its generator, not for other files",
+    "to": "js: 50-functions-tests --staged runs the tests that read a staged path: a changed or deleted module, a new file in a listed folder, a staged test",
+    "reason": "hooks-targeted (gate speed): check 50 --staged no longer triggers on a fixed path list (functions/, the shift parity vectors and their generator); it runs the tests that read a staged path per functions-test-deps.txt. The test still proves a staged input runs the tests that read it and an unrelated file runs none, now for any read path, the shift parity vectors among them.",
+    "commit": "b10651029c9a8562bba65ea333ab79dde9cd81d1"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: pre-push lets a lane branch go to its own remote branch and runs the checks on the whole tree",
+    "to": "js: pre-push checks a lane branch once, against the tree its remote ref or the remote dev/build has, when a push here checked that tree",
+    "reason": "hooks-targeted (gate speed): a lane push runs the checks once, against the tree its remote ref or the remote dev/build has when a push of this clone checked that tree, not on the whole tree. The test still proves a lane branch may push to its own remote branch and that the push is checked; a push with no checked base still gets the whole tree (pinned in the same file).",
+    "commit": "b10651029c9a8562bba65ea333ab79dde9cd81d1"
+  },
+  {
+    "file": "scripts/verify/check-test-hygiene.test.js",
+    "from": "js: today's tree passes with the committed baseline (--all) in under 5 seconds",
+    "to": "js: today's tree passes check-test-hygiene with the committed baseline (--all)",
+    "reason": "Owner order 2026-11-26: no wall-clock bounds in gated tests. Part 1 (f97c94d1) dropped the 5 s assert, which failed the gate under load; part 2 (b8f7ee9c) dropped the words from the title, and the train-1 merge named the check in it, because check-test-no-skip.test.js already has the plain title. The test still proves check-test-hygiene --all exits 0 on today's tree with the committed baseline.",
+    "commit": "b8f7ee9c2b2fd9f50e643123dc185e18603a8025"
+  },
+  {
+    "file": "scripts/verify/check-split-equivalence.test.js",
+    "from": "js: a rename into a name only another file has in base is valid and excuses the drop",
+    "to": "js: a rename into a name another file has in base fails, even when that file's test moved into the renamed file",
+    "reason": "train-1 review (2026-11-26) REQUEST_CHANGES: ce50d16f judged a rename target per file, which let a test be dropped and \"renamed\" into a test moved from another file. The rule is back to the 122e1265 form, and this test now pins the reviewer's case red instead of the per-file case green.",
+    "commit": "ce50d16ff43a83193b84039df2827748e025fb6f"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: an Apple-silicon Mac gets 1800 s for the unit pass",
+    "to": "js: an Apple-silicon Mac gets 9000 s for the unit pass",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: an Intel Mac gets 3600 s for the unit pass",
+    "to": "js: an Intel Mac gets 18000 s for the unit pass",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/unit-timeout.test.js",
+    "from": "js: without an override the helper reads this machine and answers 1800 or 3600",
+    "to": "js: without an override the helper reads this machine and answers 9000 or 18000",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass gets 2700 s on Apple silicon and 6000 s on Intel",
+    "to": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass limit is its own: the unit pass keeps 1800 s on Apple silicon",
+    "to": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "reason": "Owner order 2026-11-26 widened the pass limits 5 times (unit 1800/3600 -> 9000/18000, anchor 2700/6000 -> 13500/30000); the title states the limit, so it follows the value; the body still proves the same per-arch limit.",
+    "commit": "407ffab06a78811ca191d029f9e4a02b83f8fafa"
+  },
+  {
+    "file": "scripts/verify/preflight/checks-scripts.test.js",
+    "from": "js: the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file that times out alone 240 s and 120 s",
+    "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
+    "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
+    "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
   }
 ]

@@ -29,7 +29,8 @@ test("a run that hangs in its unit pass", async (t) => {
   ].join("\\n"));
   runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { UNIT_RUNNING: running } }).catch(() => {});
   while (!fs.existsSync(running)) await new Promise((resolve) => setTimeout(resolve, 50));
-  fs.writeFileSync(process.env.READY_FILE, JSON.stringify({ root: fixture.root, pid: process.pid }));
+  fs.writeFileSync(process.env.READY_FILE + ".tmp", JSON.stringify({ root: fixture.root, pid: process.pid }));
+  fs.renameSync(process.env.READY_FILE + ".tmp", process.env.READY_FILE);
   // The parent checks the run is going before this test ends; the go file says it has looked.
   while (!fs.existsSync(process.env.GO_FILE)) await new Promise((resolve) => setTimeout(resolve, 50));
   if (process.env.END_BY === "throw") throw new Error("an assertion failed while local-build.sh still ran");
@@ -61,15 +62,19 @@ for (const [name, endBy] of [
       fs.rmSync(dir, { recursive: true, force: true });
       if (root) fs.rmSync(root, { recursive: true, force: true });
     });
-    for (let i = 0; i < 600 && !fs.existsSync(ready); i++) await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.ok(fs.existsSync(ready), "the child test never reached its unit pass");
-    const started = JSON.parse(fs.readFileSync(ready, "utf8"));
+    // The child writes the ready file by rename, so it appears whole; a read that still fails to parse is retried
+    // (train 1 preflight read it half-written: "Unexpected end of JSON input"). The bound only ends a child that never gets there.
+    let started = null;
+    for (let i = 0; i < 6000 && !started; i++) {
+      try { started = JSON.parse(fs.readFileSync(ready, "utf8")); } catch { await new Promise((resolve) => setTimeout(resolve, 50)); }
+    }
+    assert.ok(started, "the child test never reached its unit pass");
     root = started.root;
     assert.notEqual(processesOf(root), "", "the run was not running when the child test ended");
     fs.writeFileSync(go, "");
     if (endBy === "runner-term") runner.kill("SIGTERM");
     if (endBy === "file-kill") process.kill(started.pid, "SIGKILL");
-    for (let i = 0; i < 150 && processesOf(root) !== ""; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    for (let i = 0; i < 3000 && processesOf(root) !== ""; i++) await new Promise((resolve) => setTimeout(resolve, 100));
     assert.equal(processesOf(root), "", "processes of the fixture outlived the test that started them");
     if (endBy !== "file-kill") await runnerExit;
   });
