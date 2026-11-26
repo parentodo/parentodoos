@@ -36,6 +36,8 @@ function finalizeGuideUpgradeTodo(transaction, ref, { update, current, operation
   if (payload) {
     transaction.set(ref, {
       ...payload,
+      // An add over a Todo that already exists (an earlier upgrade's removal) keeps the Member that created it.
+      ...(current?.created_by_member_id != null ? { created_by_member_id: current.created_by_member_id } : {}),
       generation_operation_id: operationId,
       pending_generation: null,
       updated_at: now,

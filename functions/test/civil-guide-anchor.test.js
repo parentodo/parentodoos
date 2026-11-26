@@ -217,6 +217,7 @@ test("a Guide Todo added by an upgrade starts from the subscription's anchor kin
     subscription,
     approved: { version: 2 },
     now,
+    createdByMemberId: null,
   });
   assert.deepEqual(todo.anchor_ref, { kind: "school_entry_date", owner_member_id: memberId });
   assert.equal(todo.window_start, row.window_start);
