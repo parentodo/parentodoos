@@ -15,11 +15,12 @@
 // - a rename {file, from, to, reason, commit}: "to" must exist in the head in that file, and the head must have "to"
 //   at least as often as the base plus the renames into it (so a rename cannot hide the loss of another test);
 // - a test of a removed feature {file, from, removed: true, reason, commit}: "commit" must be a commit of the range
-//   (after base, an ancestor of head) whose own change deletes "from" from "file". The commit cannot name itself, so
-//   write the entry with the deletion and set "commit" in a follow-up commit; --staged does not check "commit". A
+//   (after base, an ancestor of head) whose own change deletes "from" from "file", written as a 7-40 digit hex sha.
+//   The commit cannot name itself, so write "0000000" with the deletion and the real sha in a follow-up commit; --staged does not check "commit". A
 //   self receipt never covers a range that uses one (--self, from scripts/review/lib/self-eligible.sh).
-// An entry is active when base has "from" in its "file". Each active entry excuses one copy: the head must have each
-// base name at least (base count - active entries out of it) times. Names are exact (no wildcard). An entry whose
+// An entry is active when base has "from" in its "file". Each active entry excuses one copy, in its own file only: a
+// (file, from) may have at most as many active entries as that file loses copies, and an identical entry twice fails.
+// The head must have each base name at least (base count - active entries out of it) times. Names are exact (no wildcard). An entry whose
 // "from" is still in the head in that file is stale and fails, and an entry with a problem excuses nothing.
 
 const { spawnSync } = require("node:child_process");
@@ -322,7 +323,9 @@ function parseRenames(text) {
     }
     const bad = (removed ? REMOVED_FIELDS : RENAME_FIELDS).filter((field) => !item || typeof item[field] !== "string" || item[field].trim() === "");
     if (bad.length) errors.push(`${removed ? "removed-feature" : "rename"} entry #${index + 1} needs a non-empty string for: ${bad.join(", ")}`);
-    else entries.push(item);
+    else if (removed && !/^[0-9a-f]{7,40}$/.test(item.commit)) {
+      errors.push(`removed-feature entry #${index + 1} needs "commit" as a 7-40 digit hex sha, not '${item.commit}' (write 0000000 in the deleting commit and the real sha in a follow-up commit)`);
+    } else entries.push(item);
   });
   return { entries, errors };
 }
@@ -340,10 +343,25 @@ function renameProblems(entries, headNames, baseNames = new Map(), opts = {}) {
   const active = (entry) => countOf(baseNames, entry.from, entry.file) > 0;
   const into = new Map();
   for (const entry of entries) if (!entry.removed && active(entry)) into.set(entry.to, (into.get(entry.to) || 0) + 1);
+  // Each entry excuses one copy in its own file, so a (file, from) may have at most as many active entries as that file
+  // loses copies of "from" (base count there - head count there); else the extra entries would excuse a copy lost from
+  // another file.
+  const perFile = new Map();
+  for (const entry of entries) if (active(entry)) perFile.set(`${entry.file}\n${entry.from}`, (perFile.get(`${entry.file}\n${entry.from}`) || 0) + 1);
+  const identity = (entry) => JSON.stringify([entry.file, entry.from, entry.removed ? null : entry.to]);
+  const seen = new Map();
+  for (const entry of entries) seen.set(identity(entry), (seen.get(identity(entry)) || 0) + 1);
   for (const entry of entries) {
     const label = entry.removed ? `removed-feature entry '${entry.from}' (${entry.file})` : `rename entry '${entry.from}' -> '${entry.to}' (${entry.file})`;
     const add = (text, fix) => problems.push({ entry, text: `${label}: ${text}`, fix });
     const inBase = countOf(baseNames, entry.from, entry.file);
+    if (seen.get(identity(entry)) > 1) add("the same entry is in the list more than once", "keep one copy of this entry");
+    const naming = perFile.get(`${entry.file}\n${entry.from}`) || 0;
+    const lost = inBase - countOf(headNames, entry.from, entry.file);
+    if (lost > 0 && naming > lost) {
+      add(`${naming} entries name '${entry.from}' in ${entry.file}, but that file loses only ${lost} of its ${inBase} cop(ies); an entry excuses one copy in its own file only`,
+        "keep one entry per copy the change removes from that file");
+    }
     if (countOf(headNames, entry.from, entry.file) >= Math.max(1, inBase)) {
       add(`"from" still exists in head in ${entry.file}, remove the stale entry`, "delete this entry, the test is still there");
     }
@@ -502,7 +520,7 @@ function compareAt(base, head, headLabel) {
     const lost = have === 0 ? `is in ${shown} but gone from ${headLabel}` : `is in ${shown} ${had} times but in ${headLabel} only ${have} time(s)`;
     lines.push(`test '${name}' ${lost} at ${file}:${lineOf(baseFiles[file], bare)}. Fix: restore the test, or for a `
       + `deliberate rename add {"file": "${file}", "from": "${name}", "to": "<new name>", "reason": "<why>", "commit": "<sha>"} to ${RENAMES_FILE} and stage it; `
-      + `for a test of a feature this change removes add {"file": "${file}", "from": "${name}", "removed": true, "reason": "<why>", "commit": "<sha of the deleting commit>"} (an independent receipt is then required)`);
+      + `for a test of a feature this change removes add {"file": "${file}", "from": "${name}", "removed": true, "reason": "<why>", "commit": "0000000"} and set the deleting commit's sha in a follow-up commit (an independent receipt is then required)`);
   }
   for (const { name, files } of result.duplicates) {
     lines.push(`suite struct '${name}' is declared in ${files.length} files (${files.join(", ")}) at ${files[0]}:1. Fix: give each suite struct its own name`);

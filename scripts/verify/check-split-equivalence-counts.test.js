@@ -68,6 +68,7 @@ test("parseRenames: a removed-feature entry needs removed: true, file, from, rea
   assert.equal(parseRenames(JSON.stringify([removedEntry({ reason: " " })])).errors.length, 1);
   assert.equal(parseRenames(JSON.stringify([removedEntry({ removed: "yes" })])).errors.length, 1);
   assert.equal(parseRenames(JSON.stringify([removedEntry({ to: "js: new name" })])).errors.length, 1);
+  assert.equal(parseRenames(JSON.stringify([removedEntry({ commit: "HEAD~1" })])).errors.length, 1);
 });
 
 test("the CLI accepts a removed-feature entry whose commit deletes the test, and refuses it with --self or a wrong commit", () => {
@@ -84,7 +85,7 @@ test("the CLI accepts a removed-feature entry whose commit deletes the test, and
     sh("add", "-A"); sh("commit", "-q", "-m", "base");
     const base = sh("rev-parse", "HEAD");
     fs.writeFileSync(path.join(repo, A), 'test("keep", () => {});\n');
-    fs.writeFileSync(renames, JSON.stringify([removedEntry({ commit: "set in the next commit" })]));
+    fs.writeFileSync(renames, JSON.stringify([removedEntry({ commit: "0000000" })]));
     sh("add", "-A"); sh("commit", "-q", "-m", "delete the feature and its test");
     const deleting = sh("rev-parse", "HEAD");
     assert.equal(run(base, "HEAD").status, 1, "a commit that is not a sha excuses nothing");
@@ -104,4 +105,67 @@ test("the CLI accepts a removed-feature entry whose commit deletes the test, and
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
+});
+
+// Review r1 of split-eq-v2: a second entry on file a excused a copy dropped from file b (P2, P3), and "commit" took
+// any revision, so an entry could name its own commit as "HEAD" (P5).
+function gitRepo(t) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-probe-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env }).stdout.trim();
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }); fs.writeFileSync(path.join(repo, file), text); };
+  const commit = (message) => { sh("add", "-A"); sh("commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
+  const run = (...args) => spawnSync("node", [SCRIPT, ...args], { cwd: repo, encoding: "utf8", env });
+  sh("init", "-q", "-b", "main");
+  return { put, commit, run };
+}
+const RENAMES = "scripts/verify/split-equivalence-renames.json";
+const B2 = "scripts/b.test.js";
+
+test("two entries on file a do not excuse a copy dropped from file b (duplicate removed entry, rename plus removal)", (t) => {
+  const removedX = (commit) => ({ file: A, from: "js: x", removed: true, reason: "feature gone", commit });
+  const renameX = (commit) => ({ file: A, from: "js: x", to: "js: y", reason: "renamed", commit });
+  for (const [label, a, entries] of [
+    ["duplicate removed entry", 'test("keep a", () => {});\n', (c) => [removedX(c), removedX(c)]],
+    ["rename plus removal", 'test("y", () => {});\n', (c) => [renameX(c), removedX(c)]],
+  ]) {
+    const r = gitRepo(t);
+    r.put(A, 'test("x", () => {});\ntest("keep a", () => {});\n');
+    r.put(B2, 'test("x", () => {});\ntest("keep b", () => {});\n');
+    const base = r.commit("base");
+    r.put(A, a);
+    r.put(RENAMES, "[]");
+    const changed = r.commit("change a");
+    r.put(B2, 'test("keep b", () => {});\n');
+    r.put(RENAMES, JSON.stringify(entries(changed)));
+    r.commit("drop b's copy");
+    const result = r.run(base, "HEAD");
+    assert.equal(result.status, 1, `${label}: ${result.stdout}`);
+    assert.match(result.stdout, /test 'js: x'/, label);
+  }
+});
+
+test("a removed-feature entry needs a hex sha: HEAD cannot name the deleting commit itself", (t) => {
+  const r = gitRepo(t);
+  r.put(A, 'test("x", () => {});\ntest("keep", () => {});\n');
+  const base = r.commit("base");
+  r.put(A, 'test("keep", () => {});\n');
+  r.put(RENAMES, JSON.stringify([{ file: A, from: "js: x", removed: true, reason: "feature gone", commit: "HEAD" }]));
+  r.commit("delete x and name HEAD");
+  const result = r.run(base, "HEAD");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /needs "commit" as a 7-40 digit hex sha, not 'HEAD'/);
+});
+
+test("two entries for the two copies one file loses are accepted; a third copy lost elsewhere stays red", () => {
+  const base = { [A]: 'test("x", () => {});\ntest("x", () => {});', [B2]: 'test("x", () => {});' };
+  const twoOut = [{ file: A, from: "js: x", removed: true, reason: "gone", commit: "abc1234" }, { file: A, from: "js: x", to: "js: z", reason: "renamed", commit: "abc1234" }];
+  const ok = compare(base, { [A]: 'test("z", () => {});', [B2]: 'test("x", () => {});' }, twoOut, { commitInRange: () => true });
+  assert.deepEqual(ok.missing, []);
+  assert.deepEqual(ok.renameErrors, []);
+  const lost = compare(base, { [A]: 'test("z", () => {});\ntest("x", () => {});', [B2]: "" }, twoOut, { commitInRange: () => true });
+  assert.deepEqual(lost.missing.map((m) => m.name), ["js: x"]);
+  assert.match(lost.renameErrors.join("\n"), /but that file loses only 1 of its 2 cop\(ies\)/);
 });
