@@ -253,7 +253,7 @@ service cloud.firestore {
         'archived_at', 'archived_by',
         'deleted_at', 'pending_purge_at', 'previous_status',
         'task_type',
-        'created_at', 'updated_at', 'updated_by'
+        'created_at', 'created_by_member_id', 'updated_at', 'updated_by'
       ]);
     }
 
@@ -306,7 +306,7 @@ service cloud.firestore {
           'sort_order', 'window_start', 'window_end', 'precision', 'status',
           'memo', 'completed_at', 'completed_by', 'occurred_on', 'archived_at', 'archived_by',
           'deleted_at', 'pending_purge_at', 'previous_status', 'task_type',
-          'created_at', 'updated_at', 'updated_by'
+          'created_at', 'created_by_member_id', 'updated_at', 'updated_by'
         ])
         && data.keys().hasAll([
           'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
@@ -619,18 +619,26 @@ service cloud.firestore {
     }
 
     function validGuideTodoCreate(familyId, todoId) {
+      let data = request.resource.data;
+      let subscription = subscriptionAfterData(familyId, data.subscription_id);
       return isActiveParent(familyId)
-        && validGuideTodoFields(request.resource.data)
-        && request.resource.data.source_guide_id == request.resource.data.guide_id
-        && request.resource.data.subscription_id == request.resource.data.guide_id + '__' + request.resource.data.subject_member_id
-        && todoId == request.resource.data.subscription_id + '__' + request.resource.data.source_guide_item_id
-        && activeChildMember(familyId, request.resource.data.subject_member_id)
-        && request.resource.data.anchor_ref.owner_member_id == request.resource.data.subject_member_id
-        && request.resource.data.updated_by == currentUserMemberId()
-        && existsAfter(/databases/$(database)/documents/family/$(familyId)/guideSubscriptions/$(request.resource.data.subscription_id))
-        && subscriptionAfterData(familyId, request.resource.data.subscription_id).guide_id == request.resource.data.guide_id
-        && subscriptionAfterData(familyId, request.resource.data.subscription_id).guide_version == request.resource.data.guide_version;
+        && validGuideTodoFields(data)
+        && data.source_guide_id == data.guide_id
+        && data.subscription_id == data.guide_id + '__' + data.subject_member_id
+        && todoId == data.subscription_id + '__' + data.source_guide_item_id
+        && activeChildMember(familyId, data.subject_member_id)
+        && data.anchor_ref.owner_member_id == data.subject_member_id
+        && data.updated_by == currentUserMemberId()
+        // created_by_member_id (account deletion OQ2, owner 2026-11-25), phase 1: optional on create; when present it
+        // is the caller's own Member id, which updated_by already is. No update rule lists it, so it never changes.
+        // Phase 2, after a minimum-version gate, makes it required. The let bindings keep a 14-Todo Guide add under
+        // the 1000-expression limit with this check.
+        && data.get('created_by_member_id', data.updated_by) == data.updated_by
+        && existsAfter(/databases/$(database)/documents/family/$(familyId)/guideSubscriptions/$(data.subscription_id))
+        && subscription.guide_id == data.guide_id
+        && subscription.guide_version == data.guide_version;
     }
+
 
     function customTodoReceiptPath(familyId, todoId) {
       return /databases/$(database)/documents/family/$(familyId)/customTodoReceipts/$(todoId);
@@ -675,7 +683,7 @@ service cloud.firestore {
           'sort_order', 'window_start', 'window_end', 'precision', 'due_at', 'status',
           'memo', 'completed_at', 'completed_by', 'archived_at', 'archived_by',
           'deleted_at', 'pending_purge_at', 'previous_status', 'task_type',
-          'created_at', 'updated_at', 'updated_by'
+          'created_at', 'created_by_member_id', 'updated_at', 'updated_by'
         ])
         && data.keys().hasAll([
           'title', 'guide_id', 'source_guide_id', 'source_guide_item_id',
@@ -719,6 +727,7 @@ service cloud.firestore {
       return isActiveParent(familyId)
         && todoId.matches('^custom-[0-9a-f]{40}$')
         && validCustomTodoFields(data, memberId)
+        && data.get('created_by_member_id', memberId) == memberId          // OQ2 phase 1, as in validGuideTodoCreate
         && (data.subject_kind == 'family' || activeSubjectMember(familyId, data.subject_member_id))
         && receipt.actor_member_id == memberId
         && receipt.subject_kind == data.subject_kind

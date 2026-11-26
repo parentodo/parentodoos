@@ -52,6 +52,7 @@ const todos = require("./rules-test-todos");
 const todoLifecycle = require("./rules-test-todo-lifecycle");
 const restoreWindow = require("./rules-test-restore-window");
 const customTodos = require("./rules-test-custom-todos");
+const todoCreatedBy = require("./rules-test-todo-created-by");
 const lifecycleOperations = require("./rules-test-lifecycle-operations");
 const invites = require("./rules-test-invites");
 const legacyDeparture = require("./rules-test-legacy-departure");
@@ -64,6 +65,7 @@ async function main() {
   await todoLifecycle.runLifecycleUpdateMatrix(ctx);
   await restoreWindow.run(ctx);
   await customTodos.run(ctx);
+  await todoCreatedBy.run(ctx);
   await lifecycleOperations.run(ctx);
   await operationDrains.run(ctx);
   await invites.run(ctx);

@@ -412,4 +412,4 @@ async function run(ctx) {
   if (acceptedFailures.length > 0) throw new Error(acceptedFailures.join("\n"));
 }
 
-module.exports = { run };
+module.exports = { run, customTodo, customReceipt, customTodoId };
