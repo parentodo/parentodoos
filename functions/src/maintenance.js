@@ -1,13 +1,10 @@
-const { MAX_WRITES } = require("./lifecycle-operations");
 const {
   planExpiredTodoPurge,
   planTerminalOperationCleanup,
   TERMINAL_OPERATION_STATES,
-  FAMILY_HARD_DELETE_SUBCOLLECTIONS,
-  familyHardDeleteEligibility,
 } = require("./lifecycle");
 const { dbFor, dataWithId } = require("./adapter-core");
-const { createLifecycleOperation } = require("./lifecycle-operations-store");
+const { purgeFamily, recheckPurgedFamilies } = require("./family-purge");
 
 async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 250) {
   const db = dbFor(databaseId);
@@ -67,7 +64,9 @@ async function purgeExpiredTerminalOperations(databaseId, now = new Date(), batc
 }
 
 
-async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit = 25, batchLimit = 400) {
+// The daily purge of families whose 30-day wait has ended. A failure in one family does not stop the
+// others (S3), and each purged family gets a re-check marker for writes that race the purge (D6).
+async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit = 25) {
   const db = dbFor(databaseId);
   const familySnapshot = await db.collection("family")
     .where("scheduled_hard_delete_at", "<=", now)
@@ -76,127 +75,30 @@ async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit =
 
   const results = [];
   for (const familyDoc of familySnapshot.docs) {
-    const family = { id: familyDoc.id, ...familyDoc.data() };
-    const eligibility = familyHardDeleteEligibility(family, now);
-    if (!eligibility.eligible) {
-      results.push({ familyId: familyDoc.id, ok: false, reason: eligibility.reason });
-      continue;
+    try {
+      const purge = await purgeFamily(db, familyDoc.ref, now, { markRecheck: true });
+      results.push({
+        familyId: familyDoc.id,
+        ok: purge.state === "purged",
+        reason: purge.reason,
+        deletedSubcollectionCount: purge.deletedCount,
+        familyDeleted: purge.state === "purged",
+      });
+    } catch (error) {
+      results.push({ familyId: familyDoc.id, ok: false, reason: "purge_failed", errorCode: error?.code || error?.message || "unknown" });
     }
-    const operation = await createLifecycleOperation(
-      databaseId, familyDoc.id, "family-purge",
-      FAMILY_HARD_DELETE_SUBCOLLECTIONS.map((name) => `${familyDoc.ref.path}/${name}`),
-      {}, now, { subject: familyDoc.id },
-    );
-    const cleanup = await clearFamilyUserLinks(db, familyDoc.id, eligibility.userIds, now);
-    const deletion = await deleteFamilySubcollectionChunk(familyDoc.ref, batchLimit);
-    if (!deletion.remaining) {
-      await familyDoc.ref.delete();
-    }
-    results.push({
-      familyId: familyDoc.id,
-      operationId: operation.operationId,
-      ok: true,
-      userLinkCount: cleanup.userLinkCount,
-      deletedSubcollectionCount: deletion.deletedCount,
-      remaining: deletion.remaining,
-      familyDeleted: !deletion.remaining,
-    });
   }
+  const recheck = await recheckPurgedFamilies(db, now);
   return {
     familyCount: results.filter((row) => row.ok).length,
     skippedCount: results.filter((row) => !row.ok).length,
+    recheckedCount: recheck.recheckedCount,
     results,
   };
-}
-
-async function clearFamilyUserLinks(db, familyId, userIds, now) {
-  let batch = db.batch();
-  let batchWrites = 0;
-  let userLinkCount = 0;
-  for (const uid of userIds) {
-    const ref = db.collection("users").doc(uid);
-    const snap = await ref.get();
-    if (!snap.exists) continue;
-    const user = snap.data() || {};
-    if (user.family_id !== familyId) continue;
-    batch.update(ref, {
-      family_id: null,
-      member_id: null,
-      updated_at: now,
-    });
-    batchWrites += 1;
-    userLinkCount += 1;
-    if (batchWrites === MAX_WRITES) {
-      await batch.commit();
-      batch = db.batch();
-      batchWrites = 0;
-    }
-  }
-  if (batchWrites) await batch.commit();
-  return { userLinkCount };
-}
-
-async function deleteFamilySubcollectionChunk(familyRef, batchLimit) {
-  const limit = Math.max(1, Math.min(Number(batchLimit) || MAX_WRITES, MAX_WRITES));
-  let remainingBudget = limit;
-  let deletedCount = 0;
-  let remaining = false;
-
-  // Parent manifest documents do not delete their nested target items.
-  const targetParents = await familyRef.collection("lifecycleOperationTargets").limit(remainingBudget).get();
-  for (const parent of targetParents.docs) {
-    if (remainingBudget <= 0) { remaining = true; break; }
-    const items = await parent.ref.collection("items").limit(remainingBudget).get();
-    if (items.empty) {
-      const parentBatch = familyRef.firestore.batch();
-      parentBatch.delete(parent.ref);
-      await parentBatch.commit();
-      deletedCount += 1;
-      remainingBudget -= 1;
-      continue;
-    }
-    const itemBatch = familyRef.firestore.batch();
-    for (const item of items.docs) {
-      itemBatch.delete(item.ref);
-      deletedCount += 1;
-      remainingBudget -= 1;
-    }
-    await itemBatch.commit();
-    remaining = items.size >= limit || remainingBudget <= 0;
-    if (remaining) break;
-  }
-  if (remainingBudget <= 0) remaining = true;
-  if (!remaining) {
-    const targetProbe = await familyRef.collection("lifecycleOperationTargets").limit(1).get();
-    remaining = !targetProbe.empty;
-  }
-  if (remaining) return { deletedCount, remaining: true };
-
-  const batch = familyRef.firestore.batch();
-  for (const name of FAMILY_HARD_DELETE_SUBCOLLECTIONS) {
-    if (remainingBudget <= 0) { remaining = true; break; }
-    const snapshot = await familyRef.collection(name).limit(remainingBudget).get();
-    for (const doc of snapshot.docs) {
-      batch.delete(doc.ref);
-      deletedCount += 1;
-      remainingBudget -= 1;
-    }
-    if (snapshot.size > 0 && remainingBudget <= 0) remaining = true;
-  }
-  if (deletedCount) await batch.commit();
-  if (!remaining) {
-    for (const name of FAMILY_HARD_DELETE_SUBCOLLECTIONS) {
-      const probe = await familyRef.collection(name).limit(1).get();
-      if (!probe.empty) { remaining = true; break; }
-    }
-  }
-  return { deletedCount, remaining };
 }
 
 module.exports = {
   purgeExpiredArchivedTodos,
   purgeExpiredTerminalOperations,
   purgeExpiredDeletedFamilies,
-  clearFamilyUserLinks,
-  deleteFamilySubcollectionChunk,
 };
