@@ -33,7 +33,10 @@
 # and no pinned one, so no model step reaches the new refusal. At f68508aa check.sh (46 runs), mutations.sh (21/21),
 # check-sync-graph-current.sh and functions/test/formal-sync-graph-replay.test.js (5/5) passed. With the new line widened
 # to refuse every chain request, the Node replay fails 4 of 5, so the replay reaches it. The model was not changed.
-sync f68508aa46d07a268ae9e65fccf3a2c9de1e152f
+# 2026-11-26 (lane fix/account-deletion-ios): TodoRepository.swift takes its Firestore instance from
+# UserRepository.firestoreDB (FirestoreFactory) instead of calling the SDK. Read against the model, TLC not rerun:
+# the model has no notion of which SDK instance a repository holds, and no modeled read or write changed.
+sync 324705e75e9b2dc9014dc9462e9d868a45e6178b
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

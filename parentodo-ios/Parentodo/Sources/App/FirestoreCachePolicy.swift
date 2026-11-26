@@ -8,10 +8,4 @@ enum FirestoreCachePolicy {
     static func emulatorCacheSettings() -> MemoryCacheSettings {
         MemoryCacheSettings()
     }
-
-    static func applyProductionCache(to db: Firestore) {
-        let settings = db.settings
-        settings.cacheSettings = productionCacheSettings()
-        db.settings = settings
-    }
 }

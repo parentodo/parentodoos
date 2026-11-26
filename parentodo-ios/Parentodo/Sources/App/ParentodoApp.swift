@@ -88,11 +88,7 @@ extension ParentodoApp {
         } else {
             FirebaseAnalyticsRepository.enableCollection()
         }
-        if !UserRepository.useEmulators {
-            for db in [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)] {
-                FirestoreCachePolicy.applyProductionCache(to: db)
-            }
-        }
+        _ = UserRepository.firestoreDB
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     }
 
@@ -102,13 +98,6 @@ extension ParentodoApp {
             UserRepository.useEmulators = true
             let host = EmulatorEndpoints.host
             Auth.auth().useEmulator(withHost: host, port: EmulatorEndpoints.authPort)
-            for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
-                let settings = db.settings
-                settings.host = EmulatorEndpoints.firestoreHost
-                settings.cacheSettings = FirestoreCachePolicy.emulatorCacheSettings()
-                settings.isSSLEnabled = false
-                db.settings = settings
-            }
             let endpoints = "Auth:\(host):\(EmulatorEndpoints.authPort), Firestore:\(EmulatorEndpoints.firestoreHost)"
             CrashLogger.debugLog(
                 "Connected to Firebase Emulators (\(endpoints), DB:default)"
