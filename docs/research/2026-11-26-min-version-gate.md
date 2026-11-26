@@ -18,7 +18,7 @@
 
 - iOS Sources, `functions/src`, `firestore.rules`에서 `CFBundleShortVersionString|CFBundleVersion|appVersion|buildNumber|minVersion|RemoteConfig|forceUpdate`를 grep하면 0건이다.
 - Firebase Remote Config SDK는 링크하지 않는다(`parentodo-ios/project.yml`의 dependencies에 없음).
-- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(`firestore.rules:1513`)이 나머지를 막는다.
+- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(`firestore.rules:1524`)이 나머지를 막는다.
 - 쓰기에 앱 버전이나 빌드 번호를 싣지 않는다. callable 요청 헤더도 `Content-Type`과 `Authorization`뿐이다(`Sources/Repositories/TodoLifecycleAPIClientTransport.swift:13-14`).
 
 ### 1.2 빌드 번호는 단조 증가가 아니다
@@ -67,7 +67,7 @@
   - `FAILED_PRECONDITION` → `stale`(종료). 메시지가 `activity_size_exceeded`면 `activityTooLarge`, `window_end_before_today`면 `scheduleInPast`(둘 다 종료).
   - 400/`INVALID_ARGUMENT` → `invalidRequest`(종료).
   - 그 밖(예: `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, 5xx) → `server(message)`(재시도).
-- **두 번째 경로.** 작업 문서 생성(`setData`)이 Rules에 막히면 완료 콜백이 없으므로 앱은 모른다. Firestore SDK는 서버가 거부한 로컬 쓰기를 캐시에서 되돌린다고 알려져 있다. 그러면 작업이 `rejected` 표시도 없이 사라진다(SDK 동작에서 추론. Firebase 원문을 찾지 못했다. 에뮬레이터 시험 필요, 6절). 작업 문서 Rules(`validOperationBase`, `firestore.rules:977-987`)에 필수 필드를 더하면 이 경로가 열린다.
+- **두 번째 경로.** 작업 문서 생성(`setData`)이 Rules에 막히면 완료 콜백이 없으므로 앱은 모른다. Firestore SDK는 서버가 거부한 로컬 쓰기를 캐시에서 되돌린다고 알려져 있다. 그러면 작업이 `rejected` 표시도 없이 사라진다(SDK 동작에서 추론. Firebase 원문을 찾지 못했다. 에뮬레이터 시험 필요, 6절). 작업 문서 Rules(`validOperationBase`, `firestore.rules:988-998`)에 필수 필드를 더하면 이 경로가 열린다.
 - Firestore Rules는 거부 사유를 구분해 돌려주지 못한다. 모든 거부는 PERMISSION_DENIED다(Rules 언어의 성질). 그래서 앱은 "버전이 낮아서"와 "권한이 없어서"를 오류 코드로 가를 수 없다.
 
 정리하면, 이 코드 기준으로 Todo 생성 Rules를 필수화해도 Todo는 바로 사라지지 않는다. 대신 그 사용자의 동기화가 업데이트할 때까지 멈춘다. 예전 모양 작업은 큐에 남는다. 새 빌드가 그 작업을 새 모양으로 drain하면(3절 3단계) 결국 서버에 간다. 이 결론은 "작업 문서 Rules는 그대로"일 때만 맞다.

@@ -128,7 +128,7 @@
   - G43: Guide 1900-01-01..01-01, −1일 → `date_out_of_range`(지금: 범위 검사가 없어 과거 검사 `window_end_before_today`로 거부된다).
 - **결정 (2026-11-22, 설계 검토)**: 지원 범위를 입력과 출력 모두에서 검사한다(SR-001).
 - **코드 미반영**:
-  - 서버(CS1): `planChainShiftCommit`(`functions/src/lifecycle-shift.js:156`)이 모든 출력 줄을 `isSupportedCivilDate`로 검사하고, `window_end_before_today` 검사(`functions/src/lifecycle-shift.js:281`) 앞에서 `date_out_of_range`를 던진다. `chainShiftRequestFields`(`functions/src/chain-shift.js:45`)는 pinned 요청 window를 검사한다. `functions/src/index-todos.js:81` 근처 오류 매핑에 `date_out_of_range`를 failed-precondition으로 넣는다. Custom 생성 resolver는 SR-001의 연도 범위를 쓴다.
+  - 서버(CS1): `planChainShiftCommit`(`functions/src/lifecycle-shift.js:161`)이 모든 출력 줄을 `isSupportedCivilDate`로 검사하고, `window_end_before_today` 검사(`functions/src/lifecycle-shift.js:294`) 앞에서 `date_out_of_range`를 던진다. `chainShiftRequestFields`(`functions/src/chain-shift.js:45`)는 pinned 요청 window를 검사한다. `functions/src/index-todos.js:82` 근처 오류 매핑에 `date_out_of_range`를 failed-precondition으로 넣는다. Custom 생성 resolver는 SR-001의 연도 범위를 쓴다.
   - iOS(CS2): `ScheduleShiftService`(`parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift`)가 범위 밖 문자열을 쓰려 하면 새 검증 오류로 던진다. `canStep`과 Confirm(`parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:21`)은 과거와 같이 다룬다. 날짜 선택기(`parentodo-ios/Parentodo/Sources/Views/Main/ScheduleEditComponents.swift:61`)에 범위를 준다. 오류 코드와 문구는 `parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift`(M-SYNC SY-12)에 둔다.
 - **출처**: 소유자 결정 2026-11-22(설계 검토), 위 코드 경로.
 - **TLA 모델**: no(날짜가 정수 일 번호이고 범위가 없다).

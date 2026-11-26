@@ -27,7 +27,7 @@ v1과 다른 점: 독립 설계 도전(``/work/min-version-design-challenge.md`,
 
 - 앱 안 정수 상수 `ClientCompat.writeLevel`(제안). "이 빌드가 Firestore에 쓰는 문서 모양의 세대"다. 클라이언트 쓰기 모양이 바뀌는 릴리스에서만 1 올린다.
 - 마케팅 버전, 빌드 번호와는 독립이다. 빌드 번호는 마케팅 버전마다 다시 센다(`parentodo-ios/fastlane/Fastfile:70-75, 141-146`). 모양이 바뀌었는지는 4절의 고정값 비교가 잡는다.
-- 작업 문서에는 이미 세대 번호 `schema_version`이 있고 Rules가 `== 1`로 고정한다(`firestore.rules:986-987`). 두 번호의 관계: `TodoMutationOperationSchema.version`이 오르면 작업 문서 모양이 바뀐 것이므로 `writeLevel`도 오른다. 4절 고정값 검사가 이것을 강제한다(N1).
+- 작업 문서에는 이미 세대 번호 `schema_version`이 있고 Rules가 `== 1`로 고정한다(`firestore.rules:997-998`). 두 번호의 관계: `TodoMutationOperationSchema.version`이 오르면 작업 문서 모양이 바뀐 것이므로 `writeLevel`도 오른다. 4절 고정값 검사가 이것을 강제한다(N1).
 - 처음 값은 1이다. 게이트 이전 빌드는 수준을 싣지 않는다. 측정과 고정값에서는 `level-0`으로 다룬다.
 
 ```swift
@@ -62,7 +62,7 @@ match /appConfig/{platform} {
 }
 ```
 
-- 마지막 `match /{document=**}`(`firestore.rules:1513`) 앞에 둔다.
+- 마지막 `match /{document=**}`(`firestore.rules:1524`) 앞에 둔다.
 - 로그아웃 사용자도 읽는다(오너 결정 Q2). 로그인과 가족 생성도 쓰기이기 때문이다. 문서에는 비밀이 없다.
 
 ### 1.4 저장소 원본과 쓰는 스크립트
@@ -90,7 +90,7 @@ match /appConfig/{platform} {
 
 ### 1.5 게이트 빌드의 출시 순서
 
-게이트 빌드는 작업 문서에 `client_write_level`을 더하고, 확인(ack) 갱신에 `drain_write_level`을 더한다(3절). 작업 문서 Rules는 키가 닫혀 있다(`validOperationBase` `firestore.rules:977-981`, ack의 `affectedKeys().hasOnly` `:1047-1049`). 그래서 순서는 다음과 같다.
+게이트 빌드는 작업 문서에 `client_write_level`을 더하고, 확인(ack) 갱신에 `drain_write_level`을 더한다(3절). 작업 문서 Rules는 키가 닫혀 있다(`validOperationBase` `firestore.rules:988-992`, ack의 `affectedKeys().hasOnly` `:1047-1049`). 그래서 순서는 다음과 같다.
 
 1. 두 필드를 선택으로 허용하는 Rules와 `appConfig` match를 `parentodo-dev`, `parentodo-prod` 둘 다에 배포한다.
 2. 두 데이터베이스에 `appConfig/ios`를 `min_write_level: 1`로 쓴다.
@@ -196,7 +196,7 @@ UI 흐름 1개(에뮬레이터): `appConfig/ios.min_write_level`을 `writeLevel 
 
 ### 3.2 Rules
 
-- `validOperationBase`(`firestore.rules:977-1000`): `hasOnly`에 `client_write_level`, `drain_write_level`을 더한다. 둘 다 `hasAll`에는 넣지 않는다.
+- `validOperationBase`(`firestore.rules:988-1011`): `hasOnly`에 `client_write_level`, `drain_write_level`을 더한다. 둘 다 `hasAll`에는 넣지 않는다.
 - 조건: 있으면 `is int && >= 1 && <= 1000`(`maxClientWriteLevel()`). 상한이 넉넉한 이유: 상한을 넘는 쓰기는 거부되고, 그러면 머리 막힘이 생긴다. 4절 고정값 시험이 현재 수준의 쓰기가 허용됨을 본다.
 - `immutableOperationContent`(`:1023-1029`)에 `client_write_level` 불변을 더한다.
 - `validOperationAcknowledgement`(`:1042-1050`)의 `affectedKeys().hasOnly`에 `drain_write_level`을 더한다. 재시도(`:1032-1040`)와 거부 갱신은 그대로다.
@@ -226,7 +226,7 @@ v1의 Rules 텍스트 파서, 기준 파일, `requires-write-level` 표시, `--u
 ### 4.1 고정값 내보내기
 
 - Swift 단위 시험이 현재 `writeLevel`의 모든 클라이언트 쓰기 모양을 JSON 고정값으로 쓴다.
-  - 작업 문서: 작업 유형마다 하나(`validOperationBase`의 유형 11개, `firestore.rules:988-992`).
+  - 작업 문서: 작업 유형마다 하나(`validOperationBase`의 유형 11개, `firestore.rules:999-1003`).
   - Todo 생성 두 종류: Guide Todo, 사용자 정의 Todo.
   - 작업 갱신: 재시도, 확인, 거부.
   - 큐 밖 직접 쓰기: 사용자 문서, 가족·Member 생성, 그 밖에 구현 때 grep으로 찾은 것.
@@ -238,7 +238,7 @@ v1의 Rules 텍스트 파서, 기준 파일, `requires-write-level` 표시, `--u
 
 ### 4.2 Rules 시험
 
-- `scripts/verify/rules-test-compat.js`(제안). 기존 Rules 묶음 `scripts/verify/run-rules-suite.sh`에 넣는다. 이 묶음은 로컬 빌드의 `rules` 단계에서 돈다(`scripts/verify/gate-coverage.test.js:53`).
+- `scripts/verify/rules-test-compat.js`(제안). 기존 Rules 묶음 `scripts/verify/run-rules-suite.sh`에 넣는다. 이 묶음은 로컬 빌드의 `rules` 단계에서 돈다(`scripts/verify/gate-coverage.test.js:56`).
 - 판정은 고정값의 종류에 따라 다르다.
   - **작업 문서와 큐 밖 쓰기의 고정값:** `min_write_level`과 상관없이 **모든 수준**(`level-0` 포함)이 허용돼야 한다. SDK가 게이트와 무관하게 보내기 때문이다(0절, B2). 이 Rules를 필수화하는 변경은 언제나 실패한다. 필요하면 별도 설계(서버 트리거 보정)로 다룬다.
   - **Todo 쓰기(drain 트랜잭션)의 고정값:** `config/app-config.json`의 prod·dev `min_write_level` 이상 수준은 모두 허용돼야 한다. 그보다 낮은 수준은 거부돼도 된다. 단, 그 필수화가 `tightenings`에 등록되고 `not_before`가 지나야 한다(4.3).
@@ -332,7 +332,7 @@ v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 | 항목 | 판정 | v3의 위치와 근거 |
 |------|------|------------------|
 | D1 replay의 게이트 실패가 "저장 실패"로 보여 중복 Todo | 채택 | 2.3 2번: `TodoMutationQueuedForRetry`로 던짐. 근거 `TodoRepositoryLifecycle.swift:78-104`. 시험 2.5 |
-| D2 prod Rules가 늦으면 게이트 빌드의 Todo 생성이 멈춤 | 채택 | 1.5 "순서를 강제하는 곳": 업로드 직전 배포된 Rules로 고정값 시험. 근거 `TodoRepositoryGuidesOperation+Feature.swift:207-216`(한 트랜잭션), `firestore.rules:1042-1050`. Rules API 경로는 미확인 |
+| D2 prod Rules가 늦으면 게이트 빌드의 Todo 생성이 멈춤 | 채택 | 1.5 "순서를 강제하는 곳": 업로드 직전 배포된 Rules로 고정값 시험. 근거 `TodoRepositoryGuidesOperation+Feature.swift:207-216`(한 트랜잭션), `firestore.rules:1053-1061`. Rules API 경로는 미확인 |
 | D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`diff-risk.js:6, 27, 77`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
 | D4 기존 문서 위의 갱신 | 채택 | 4.2: (기존 문서 수준 × 쓰는 빌드 수준) 행렬, 시드 세계도 수준별 |
 | D5 "처음 나가는 필수화"를 알 수 없음 | 채택 | 4.3 2번: 배포할 Rules가 실제로 거부하는 고정값으로 판정, 집계 파일에 `level` |
