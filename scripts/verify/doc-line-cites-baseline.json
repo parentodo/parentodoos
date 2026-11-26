@@ -1,0 +1,9 @@
+{
+  "comment": "Docs that may keep cites past the end of their file (DOC_LINE_EOF in check-doc-line-cites.js). A count may only go down: the check fails when it grows, and when it shrinks until 'node scripts/verify/check-doc-line-cites.js --update' lowers it. Only a record of past state belongs here, with its reason.",
+  "docs": {
+    "docs/figma-sync/baseline-2026-11-15.md": {
+      "count": 49,
+      "reason": "Dated snapshot of the app views on 2026-11-15, compared with Figma; the cited views were rewritten after that day, so the cites describe the code of that date (no oracle finds the old text in today's files)."
+    }
+  }
+}
