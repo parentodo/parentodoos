@@ -120,6 +120,40 @@ const FLOORS = {
   LaunchWipeNoKeep: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 0, MaxAddFail: 0, MaxDays: 0, MaxRelaunch: 0 },
   TraceExport: { NTodos: 2, MaxPasses: 2, MaxChanges: 1, MaxResets: 1, MaxFlips: 2, MaxAddFail: 1, MaxDays: 0, MaxRelaunch: 0 },
 };
+// Each cfg's distinct-state count from a real TLC run (review r7): check.sh fails a run that explores fewer than 90%
+// of it, whatever weakened it (a bound, a constraint, an omit, a rewritten mutant). More is fine; an intended change
+// updates the number here, which prints a POLICY line.
+const DISTINCT = {
+  CodeTodayRace: 63468,
+  CodeTodayActivation: 9005,
+  CodeTodayDrop: 401697,
+  CodeTodayDay: 2086,
+  CodeTodayWide: 10003975,
+  DropRaceCtxFixOnly: 301037,
+  LaunchWipeNoKeep: 26,
+  DayOpenNoArm: 1714,
+  ActivationCtxFix: 3109,
+  DayRefresh: 2086,
+  DayRefreshSuspended: 2086,
+  DropRaceBothFixes: 366867,
+  K_Core: 840816,
+  K_Core_noI4: 840816,
+  K_CoreFg: 318509,
+  K_Perm: 74492,
+  K_Fail: 15659,
+  K_M12: 5636839,
+  K_L4: 52115,
+  GraphRefresh: 65914,
+  GraphRace: 317887,
+  GraphSession: 308159,
+  GraphPermission: 355451,
+  GraphRaceNoPrio: 354857,
+  GraphSessionNoPrio: 318509,
+  GraphPermissionNoPrio: 732451,
+  Decided: 15910428,
+  Decided3: 32278011,
+  DecidedLife: 29223249,
+};
 const omitOf = (name) => Object.entries(OMITS).find(([, set]) => set.cfgs.includes(name)) || null;
 const IDENT = /^[A-Za-z][A-Za-z0-9_]*$/;
 const UNSAFE = /<-|\(\*|\*\)|\\\*/;
@@ -227,6 +261,13 @@ function manifestProblems(spec, rendered) {
     for (const inv of invariants) if (!spec.invariants.includes(inv)) problems.push(`gen-cfgs.js OMITS ${set} omits ${inv}, which cfgs.txt does not list at gen-cfgs.js:1`);
   }
   const blocks = mutantBlocks();
+  for (const [id, block] of blocks) {
+    if (block.control) continue;
+    for (const [oldText] of block.pairs) {
+      const defined = spec.invariants.find((inv) => new RegExp(`^${inv} ==`, "m").test(oldText));
+      if (defined) problems.push(`mutations.txt block ${id} rewrites the definition of invariant ${defined} at mutations.txt:1. Fix: a mutant breaks the model, not the property; mutate an action`);
+    }
+  }
   for (const [name, pairs] of Object.entries(MUTANTS)) {
     if (!spec.cfgs.has(name)) problems.push(`gen-cfgs.js MUTANTS names ${name}, which cfgs.txt does not describe at gen-cfgs.js:1`);
     for (const [id, inv] of pairs) {
@@ -249,6 +290,13 @@ function manifestProblems(spec, rendered) {
     }
   }
   const rows = readRows();
+  for (const name of FAST) {
+    const row = rows.get(name);
+    if (!row || row.set !== "fast") problems.push(`gen-cfgs.js FAST names ${name}, which has no fast row in expected.txt at expected.txt:1. Fix: restore its fast row`);
+  }
+  for (const name of rows.keys()) {
+    if (!(name in DISTINCT)) problems.push(`${name} has no recorded distinct-state count in gen-cfgs.js DISTINCT at gen-cfgs.js:1. Fix: record the count of a real TLC run`);
+  }
   const fastChecks = new Set();
   const fastTargets = new Set();
   for (const [name, row] of rows) {
@@ -325,7 +373,7 @@ function applyMutant(id, out) {
 // compares them with the committed HEAD and prints one POLICY line per change, saying whether it is weaker, so the
 // hook output and the lane report show what a commit relaxed. It never refuses; the reviewer judges.
 function cfgFacts(text) {
-  const facts = { invariants: new Set(), values: new Map(), constraint: /^CONSTRAINT$/m.test(text) };
+  const facts = { invariants: new Set(), values: new Map(), constraints: new Set() };
   let block = "";
   for (const line of text.split("\n")) {
     if (/^[A-Z_]+/.test(line)) { block = line.split(/\s/)[0]; continue; }
@@ -333,6 +381,7 @@ function cfgFacts(text) {
     if (!m) continue;
     if (block === "INVARIANTS") facts.invariants.add(m[1]);
     if (block === "CONSTANTS" && m[2] !== undefined) facts.values.set(m[1], m[2]);
+    if (block === "CONSTRAINT") facts.constraints.add(m[1]);
   }
   return facts;
 }
@@ -341,8 +390,17 @@ function policySummary(rendered) {
   const git = (...args) => execFileSync("git", ["-C", DIR, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   let prefix;
   try { prefix = git("rev-parse", "--show-prefix").trim(); git("rev-parse", "--verify", "HEAD"); } catch { return ["no committed base to compare"]; }
-  const old = (file) => { try { return git("show", `HEAD:${prefix}${file}`); } catch { return null; } };
-  const lines = [];
+  // The landing range (review r7): compare with the merge base with dev/build, not HEAD, so the hook, the push and
+  // the gate all show what the branch relaxed. FORMAL_POLICY_BASE names another base.
+  let base = null;
+  let baseName = process.env.FORMAL_POLICY_BASE || "";
+  const candidates = baseName ? [baseName] : ["dev/build", "origin/dev/build"];
+  for (const ref of candidates) {
+    try { base = git("merge-base", "HEAD", ref).trim(); baseName = ref; break; } catch { /* next */ }
+  }
+  if (!base) return [`no merge base with ${candidates.join(" or ")}; set FORMAL_POLICY_BASE`];
+  const old = (file) => { try { return git("show", `${base}:${prefix}${file}`); } catch { return null; } };
+  const lines = [`base ${base.slice(0, 12)} (merge base with ${baseName})`];
   // Generated cfgs: the effect of cfgs.txt and the OMITS, CONSTRAINTS and FLOORS schema.
   for (const [name, out] of rendered) {
     const before = old(`${name}.cfg`);
@@ -357,8 +415,10 @@ function policySummary(rendered) {
       const kind = /^\d+$/.test(v) && /^\d+$/.test(w) ? (Number(v) < Number(w) ? "weaker" : "stronger") : "changed";
       lines.push(`${name} ${k} ${w} -> ${v} (${kind})`);
     }
-    if (b.constraint && !a.constraint) lines.push(`${name} gains a CONSTRAINT (weaker)`);
-    if (a.constraint && !b.constraint) lines.push(`${name} loses its CONSTRAINT (stronger)`);
+    const sameConstraints = a.constraints.size === b.constraints.size && [...a.constraints].every((c) => b.constraints.has(c));
+    if (!sameConstraints) {
+      lines.push(`${name} CONSTRAINT {${[...a.constraints].join(", ")}} -> {${[...b.constraints].join(", ")}} (weaker unless removed)`);
+    }
   }
   // The mutant map and the fast set.
   const oldGen = old("gen-cfgs.js");
@@ -368,6 +428,7 @@ function policySummary(rendered) {
     fs.writeFileSync(tmp, oldGen);
     try { before = require(tmp); } catch { before = {}; }
   }
+  if (oldGen === null || !before.MUTANTS) lines.push("the base has no readable gen-cfgs.js MUTANTS schema, so every mutant pair is new");
   if (before.MUTANTS) {
     const key = ([id, inv]) => `${id} (${inv})`;
     for (const name of new Set([...Object.keys(before.MUTANTS), ...Object.keys(MUTANTS)])) {
@@ -377,6 +438,14 @@ function policySummary(rendered) {
     }
   }
   if (before.FAST) for (const name of before.FAST) if (!FAST.includes(name)) lines.push(`${name} leaves the fast set (weaker)`);
+  if (before.DISTINCT) {
+    for (const [name, n] of Object.entries(DISTINCT)) {
+      const was = before.DISTINCT[name];
+      if (was !== undefined && was !== n) lines.push(`${name} DISTINCT ${was} -> ${n} (${n < was ? "weaker" : "stronger"})`);
+    }
+  } else {
+    lines.push("the base has no DISTINCT schema, so every distinct-state pin is new");
+  }
   const oldRows = old("expected.txt");
   if (oldRows !== null) {
     const rowsOf = (t) => new Map(t.split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => { const w = l.trim().split(/\s+/); return [w[0], w]; }));
@@ -390,10 +459,14 @@ function policySummary(rendered) {
   }
   const oldMut = old("mutations.txt");
   if (oldMut !== null) {
-    const ids = (t) => new Set([...t.matchAll(/^## (\S+)/gm)].map((m) => m[1]));
-    const a = ids(oldMut), b = ids(fs.readFileSync(path.join(DIR, "mutations.txt"), "utf8"));
-    for (const id of a) if (!b.has(id)) lines.push(`mutations.txt drops block ${id} (weaker)`);
-    for (const id of b) if (!a.has(id)) lines.push(`mutations.txt adds block ${id}`);
+    // The whole block text by id (review r7): a rewritten body is a policy change too.
+    const blocksOf = (t) => new Map(t.split(/\n(?=## )/).filter((c) => c.startsWith("## ")).map((c) => [c.split(" ")[1], c.trim()]));
+    const a = blocksOf(oldMut), b = blocksOf(fs.readFileSync(path.join(DIR, "mutations.txt"), "utf8"));
+    for (const [id, text] of a) {
+      if (!b.has(id)) lines.push(`mutations.txt drops block ${id} (weaker)`);
+      else if (b.get(id) !== text) lines.push(`mutations.txt block ${id} changed (weaker unless reviewed)`);
+    }
+    for (const id of b.keys()) if (!a.has(id)) lines.push(`mutations.txt adds block ${id}`);
   }
   return lines.length ? lines : ["no change to cfgs.txt, the schema, expected.txt or mutations.txt against HEAD"];
 }
@@ -405,6 +478,10 @@ function main(argv) {
   }
   if (argv[0] === "--mutant-of") {
     for (const [id, inv] of MUTANTS[argv[1]] || []) console.log(`${id} ${inv}`);
+    return 0;
+  }
+  if (argv[0] === "--distinct-of") {
+    if (DISTINCT[argv[1]] !== undefined) console.log(DISTINCT[argv[1]]);
     return 0;
   }
   const check = argv.includes("--check");
@@ -444,4 +521,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { parse, render, OMITS, CONSTRAINTS, MUTANTS, FAST, FLOORS };
+module.exports = { parse, render, OMITS, CONSTRAINTS, MUTANTS, FAST, FLOORS, DISTINCT };

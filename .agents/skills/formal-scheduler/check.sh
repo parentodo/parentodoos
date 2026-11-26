@@ -181,7 +181,19 @@ while read -r name expected workers set _; do
   depth="$(sed -n 's/^The depth of the complete state graph search is \([0-9]*\)\..*/\1/p' "$log" | tail -1)"
   trace="$(grep -c '^State [0-9][0-9]*:' "$log" || true)"
   if [[ "$got" == "$expected" ]]; then ok=OK; else ok=BAD; bad=$((bad + 1)); fi
+  # Distinct-state floor (review r7): fewer than 90% of the recorded count, or none, means something cut what TLC
+  # explores, however it was done. More is fine.
+  recorded="$(node "${SCRIPT_DIR}/gen-cfgs.js" --distinct-of "$name" < /dev/null)"
+  explored="${distinct//,/}"
+  shrunk=""
+  if [[ -z "$explored" || "$explored" == 0 ]]; then
+    shrunk="explored no state"
+  elif [[ -n "$recorded" ]] && (( explored * 10 < recorded * 9 )); then
+    shrunk="explored $explored states, below 90% of the recorded $recorded (gen-cfgs.js DISTINCT)"
+  fi
+  if [[ -n "$shrunk" && "$ok" == OK ]]; then ok=BAD; bad=$((bad + 1)); fi
   line="$ok | $name | $set | expected=$expected | got=$got | distinct=${distinct:-?} | depth=${depth:-?}"
+  [[ -n "$shrunk" ]] && line="$line | $shrunk"
   [[ "$trace" -gt 0 ]] && line="$line | trace=$trace"
   line="$line | ${secs} s"
   [[ "$ok" == OK && "$expected" != pass ]] && line="$line | expected failure seen: $expected"

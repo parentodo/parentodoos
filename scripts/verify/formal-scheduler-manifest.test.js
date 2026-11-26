@@ -247,9 +247,63 @@ test("a policy change prints a one-line summary of what got weaker", () => {
   const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   git("init", "-q"); git("add", "-A");
   git("-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "base");
+  git("branch", "dev/build");
   edit(dir, "gen-cfgs.js", (t) => t.replace(/cfgs: \["ActivationCtxFix"/, 'cfgs: ["DayRefreshSuspendedCopy", "ActivationCtxFix"').replace(/, \["M15", "QuiescentExactMatch"\]/, ", [\"M15\", \"QuiescentExactMatch\"], [\"M11\", \"QuiescentClaimsMatchOS\"]"));
   edit(dir, "cfgs.txt", (t) => t.replace(/(cfg K_Fail\n(?:    .*\n)*?    MaxPasses = )(\d+)/, (m, a, b) => a + (Number(b) + 1)));
   const r = manifest(dir);
   assert.match(r.output, /POLICY: K_Fail MaxPasses \d+ -> \d+ \(stronger\)/, r.output);
   assert.match(r.output, /POLICY: K_Core gains mutant M11 \(QuiescentClaimsMatchOS\)/, r.output);
+});
+
+// Review fsched-pins r7: POLICY compares with the merge base with dev/build and covers a CONSTRAINT operand and a
+// rewritten mutant body; a mutant may not rewrite an invariant; FAST names need a fast row; every row has a DISTINCT.
+function gitCopy() {
+  const dir = copySkill();
+  const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  git("init", "-q"); git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "base");
+  git("branch", "dev/build");
+  git("checkout", "-qb", "lane");
+  git("-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "--allow-empty", "-m", "lane work");
+  return { dir, git };
+}
+
+test("r7 probe: a mutant whose old text rewrites an invariant's definition is refused", () => {
+  const dir = copySkill();
+  edit(dir, "gen-cfgs.js", (t) => t.replace('CodeTodayDrop: ["OnlyReadyStarts"', 'CodeTodayDrop: ["Quiescent"'));
+  edit(dir, "mutations.txt", (t) => t.replace(/(## M2 [^\n]*\n)[\s\S]*?(?=\n## )/, "$1--- old\nQuiescentDeniedEmpty ==\n+++ new\nQuiescentDeniedEmpty == gen = 1\nQDE0 ==\n"));
+  refused(dir, /MANIFEST: mutations\.txt block M2 rewrites the definition of invariant QuiescentDeniedEmpty/);
+});
+
+test("POLICY compares with the merge base with dev/build: a committed change on the lane still prints", () => {
+  const { dir, git } = gitCopy();
+  edit(dir, "cfgs.txt", (t) => t.replace(/(cfg K_Fail\n(?:    .*\n)*?    MaxPasses = )(\d+)/, (m, a, b) => a + (Number(b) + 1)));
+  spawnSync("node", [path.join(dir, "gen-cfgs.js")], { encoding: "utf8" });
+  git("add", "-A"); git("-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "raise a bound");
+  const r = manifest(dir);
+  assert.match(r.output, /POLICY: base [0-9a-f]{12} \(merge base with dev\/build\)/, r.output);
+  assert.match(r.output, /POLICY: K_Fail MaxPasses \d+ -> \d+ \(stronger\)/, r.output);
+});
+
+test("POLICY prints a CONSTRAINT operand change and a rewritten mutant block", () => {
+  const { dir } = gitCopy();
+  edit(dir, "gen-cfgs.js", (t) => t.replace('CodeTodayDrop: ["OnlyReadyStarts"', 'CodeTodayDrop: ["Quiescent"'));
+  edit(dir, "mutations.txt", (t) => t.replace(/(## M2 [^\n]*\n)/, "$1\n"));
+  spawnSync("node", [path.join(dir, "gen-cfgs.js")], { encoding: "utf8" });
+  const r = manifest(dir);
+  assert.match(r.output, /POLICY: CodeTodayDrop CONSTRAINT \{OnlyReadyStarts\} -> \{Quiescent\} \(weaker unless removed\)/, r.output);
+  assert.match(r.output, /POLICY: mutations\.txt block M2 changed \(weaker unless reviewed\)/, r.output);
+});
+
+test("r7 N1: a FAST cfg turned into an export cfg without its fast row is refused", () => {
+  const dir = copySkill();
+  edit(dir, "cfgs.txt", (t) => t.replace(/^cfg CodeTodayRace$/m, "cfg CodeTodayRace export"));
+  edit(dir, "expected.txt", (t) => t.replace(/^CodeTodayRace .*\n/m, ""));
+  refused(dir, /MANIFEST: gen-cfgs\.js FAST names CodeTodayRace, which has no fast row in expected\.txt/);
+});
+
+test("every expected.txt row has a recorded distinct-state count", () => {
+  const dir = copySkill();
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/^  CodeTodayDrop: \d+,\n/m, ""));
+  refused(dir, /MANIFEST: CodeTodayDrop has no recorded distinct-state count in gen-cfgs\.js DISTINCT/);
 });

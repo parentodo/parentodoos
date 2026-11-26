@@ -108,7 +108,13 @@ for check in "$dir"/*; do
   status=0
   # Descriptor 3 is the terminal: a check writes a progress line there before slow work.
   output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "${args[@]}" 3>&2 2>&1)" || status=$?
-  [ "$status" -ne 0 ] || continue
+  if [ "$status" -eq 0 ]; then
+    # A pass stays quiet, except for its POLICY lines: what a commit relaxed in a formal model's policy files
+    # (review fsched-pins r7) must show in the hook output even when every check passes.
+    policy="$(printf '%s\n' "$output" | grep -E '^([A-Z_]+ )?POLICY: ' || true)"
+    [ -z "$policy" ] || printf '%s\n' "$policy" >&2
+    continue
+  fi
   # Messages name files from the top of the repo, never the temporary folder.
   # macOS prints /var for the folder /private/var, so strip both forms.
   strip="$snapshot/"
