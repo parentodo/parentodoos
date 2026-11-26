@@ -94,9 +94,9 @@
    - **Private key**: `.p8` 파일 내용을 붙여 넣는다. 경로 A에서는 이것이 비밀을 넣는 유일한 곳이다.
 3. **Save**.
 
-### 2.5 서버 간 알림 엔드포인트 (선택, 지금은 하지 않는다)
+### 2.5 서버 간 알림 엔드포인트 (설계에 필요, 엔드포인트가 생긴 뒤 등록)
 
-- 위치: App ID 편집 화면의 **Sign in with Apple > Configure**에 있는 서버 간 알림 엔드포인트 URL 칸이다. primary App ID에만 등록할 수 있다. 묶음과 키마다 URL은 하나다. 스킴, 호스트, 경로를 모두 적은 절대 URL이어야 하고 TLS 1.2 이상이 필요하다(https://developer.apple.com/help/account/configure-app-capabilities/enabling-server-to-server-notifications).
+- 지금은 등록하지 않는다. 위치: App ID 편집 화면의 **Sign in with Apple > Configure**에 있는 서버 간 알림 엔드포인트 URL 칸이다. primary App ID에만 등록할 수 있다. 묶음과 키마다 URL은 하나다. 스킴, 호스트, 경로를 모두 적은 절대 URL이어야 하고 TLS 1.2 이상이 필요하다(https://developer.apple.com/help/account/configure-app-capabilities/enabling-server-to-server-notifications).
 - 오는 이벤트: `email-disabled`, `email-enabled`, `consent-revoked`, `account-deleted`. Apple이 서명한 JWS로 온다(https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts).
 - **토큰 폐기에는 필요 없다.** 폐기는 1절의 호출만으로 된다. 이 알림은 사용자가 Apple 쪽에서 동의를 철회하거나 Apple 계정을 지웠을 때 우리 서버가 알게 해 준다. 계정 삭제 설계에서는 같은 삭제 단계를 이 이벤트로 돌릴 수 있다.
 - **설계에 필요한가: 예.** Apple 계정 삭제 안내는 "Use server-to-server notification endpoints to process changes for Sign in with Apple accounts"라고 적는다(https://developer.apple.com/support/offering-account-deletion-in-your-app/). 폐기 호출 자체에는 필요 없지만, 계정 삭제 설계에 들어가야 한다(8절 Q2).
