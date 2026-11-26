@@ -9,12 +9,10 @@ emulator_probe() {
   require_live_lease || return 1
   config_identity=$(_emu_config_identity "$canonical_repo") || return 1
   holder=$(cat "$EMU_LOCK_DIR/holder" 2>/dev/null || true)
-  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+  if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null && _emu_lock_stalled; then
     age=$(( $(date +%s) - $(stat -f %m "$EMU_LOCK_DIR" 2>/dev/null || date +%s) ))
-    if [ "$age" -ge 90 ]; then
-      _emu_log "ERROR: emulator lock $EMU_LOCK_DIR has been held by live PID $holder for ${age}s; the emulator start gives up after 90s"
-      return 1
-    fi
+    _emu_log "ERROR: emulator lock $EMU_LOCK_DIR has been held by live PID $holder for ${age}s and $EMU_LOG_FILE has not changed for ${EMU_STALL_SECONDS}s, so the start it guards is stalled. Stop it with scripts/local-dev.sh --stop and retry."
+    return 1
   fi
   pid=$(cat "$EMU_PID_FILE" 2>/dev/null || true)
   if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then

@@ -13,6 +13,8 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-ports.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-rules.sh"
 # shellcheck source=scripts/dev/emulator-probe.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-probe.sh"
+# shellcheck source=scripts/dev/emulator-lock.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/emulator-lock.sh"
 # shellcheck source=scripts/build/lib/functions-deps.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/../build/lib/functions-deps.sh"
 EMU_SLUG=""
@@ -30,6 +32,10 @@ EMU_AUTH_PORT=9099
 EMU_FIRESTORE_PORT=8080
 EMU_FUNCTIONS_PORT=5001
 OLD_PID_FILE="/tmp/parentodo-emulators.pid"  # legacy cleanup
+# Stall check instead of a wall-clock bound (owner order 2026-11-26): a start is waited for as long as the
+# suite's log keeps changing, and fails only after this many seconds with no change. A 60 s bound failed the
+# merge gate at load 35 while the functions emulator was still loading (a normal start takes about 54 s).
+EMU_STALL_SECONDS="${PARENTODO_EMULATOR_STALL_SECONDS:-600}"
 
 _EMU_I_STARTED=false
 _EMU_SCOPE_READY=false
@@ -152,33 +158,6 @@ emulators_running() {
     lsof -nP -tiTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || return 1
   done
   return 0
-}
-
-acquire_emulator_lock() {
-  local i holder
-  for i in $(seq 1 90); do
-    if mkdir "$EMU_LOCK_DIR" 2>/dev/null; then
-      echo "$$" > "$EMU_LOCK_DIR/holder"
-      return 0
-    fi
-    # Check if holder PID is dead — break stale lock and retry
-    holder=""
-    if [ -f "$EMU_LOCK_DIR/holder" ]; then
-      holder=$(cat "$EMU_LOCK_DIR/holder" 2>/dev/null || true)
-    fi
-    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-      _emu_log "Breaking stale emulator lock (holder PID $holder is dead)"
-      rm -rf "$EMU_LOCK_DIR"
-      continue
-    fi
-    sleep 1
-  done
-  _emu_log "ERROR: Could not acquire emulator lock after 90s"
-  return 1
-}
-
-release_emulator_lock() {
-  rm -rf "$EMU_LOCK_DIR"
 }
 
 clean_stale_emulator_state() {
@@ -393,9 +372,10 @@ start_or_reuse_emulators() {
 
   # Hold the lock until emulators are ready — prevents a concurrent instance
   # from seeing emulators_running=false and starting a duplicate process.
-  _emu_log "Waiting for emulators to be ready..."
-  local i
-  for i in $(seq 1 60); do
+  _emu_log "Waiting for emulators to be ready (fails only after ${EMU_STALL_SECONDS}s with no new line in $EMU_LOG_FILE)..."
+  local started
+  started=$(date +%s)
+  while ! _emu_stalled_since "$started"; do
     if emulators_running; then
       if ! emulator_rules_enforced; then
         stop_emulator_pid "$emu_pid" "$canonical_repo" || true
@@ -410,7 +390,7 @@ start_or_reuse_emulators() {
       return 0
     fi
     if ! kill -0 "$emu_pid" 2>/dev/null; then
-      _emu_log "ERROR: Emulator process died. Check $EMU_LOG_FILE"
+      _emu_log "ERROR: Emulator process died before it was ready. Its last log line: $(_emu_last_log_line). Check $EMU_LOG_FILE"
       wait "$emu_pid" 2>/dev/null || true
       clean_stale_emulator_ports || true
       rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"
@@ -421,7 +401,7 @@ start_or_reuse_emulators() {
     sleep 1
   done
 
-  _emu_log "ERROR: Emulators did not start within 60s"
+  _emu_log "ERROR: Emulators are not ready and $EMU_LOG_FILE has not changed for ${EMU_STALL_SECONDS}s, so the start is stalled; stopping it. Its last log line: $(_emu_last_log_line)"
   stop_emulator_pid "$emu_pid" "$canonical_repo"
   clean_stale_emulator_ports || true
   rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"
