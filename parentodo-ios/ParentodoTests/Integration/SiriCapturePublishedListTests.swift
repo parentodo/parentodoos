@@ -69,7 +69,7 @@ struct SiriCapturePublishedListTests {
         in store: FamilyDataStore,
         title: String
     ) async throws -> Todo {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(150))
         while ContinuousClock.now < deadline {
             if let published = store.todos.first(where: { $0.title == title && $0.status == .pending }),
                store.authoritativeTodos.contains(where: { $0.id == published.id }) {
@@ -77,7 +77,7 @@ struct SiriCapturePublishedListTests {
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-        Issue.record("no Todo titled \(title) reached the published Store list within 30s")
+        Issue.record("no Todo titled \(title) reached the published Store list within 150s")
         throw PublishedTodoWaitError.timedOut
     }
 

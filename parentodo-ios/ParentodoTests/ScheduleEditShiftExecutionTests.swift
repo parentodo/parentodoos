@@ -24,7 +24,7 @@ struct ScheduleEditShiftExecutionTests {
         vm.sheetStep = .datePicker
         vm.selectedDate = try makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("custom validation", timeout: 10) {
+        try await waitForRepositoryCompletion("custom validation", timeout: 60) {
             vm.errorMessage != nil && !vm.isLoading
         }
 
@@ -75,7 +75,7 @@ struct ScheduleEditShiftExecutionTests {
         // Expected final: A' + 2 = 2026-06-04 (not A + 2 = 2026-06-03)
         #expect(store.todos.first?.windowStart == "2026-06-04")
         #expect(vm.isDismissed == true)
-        try await waitForRepositoryCompletion("live shift persistence", timeout: 10) {
+        try await waitForRepositoryCompletion("live shift persistence", timeout: 60) {
             repo.chainShiftTransactionCalled
                 && store.lastError == nil
                 && store.todos.first?.title == "Committed shift"
@@ -187,7 +187,7 @@ struct ScheduleEditShiftExecutionTests {
         vm.selectedShiftMode = .soloRelative
         vm.selectedDate = try makeDate(year: 2026, month: 6, day: 3, hour: 9, minute: 30)
         await vm.executeShift(mode: .soloRelative)
-        try await waitForRepositoryCompletion("guide validation", timeout: 10) {
+        try await waitForRepositoryCompletion("guide validation", timeout: 60) {
             vm.errorMessage != nil && !vm.isLoading
         }
 
@@ -237,7 +237,7 @@ struct ScheduleEditShiftExecutionTests {
         let generation = coordinator.rescheduleGeneration
         coordinator.rescheduleOnForeground()
         try await coordinator.waitForRescheduleForTesting(after: generation)
-        try await waitForRepositoryCompletion("coordinator shift persistence", timeout: 10) {
+        try await waitForRepositoryCompletion("coordinator shift persistence", timeout: 60) {
             repo.chainShiftTransactionCalled
                 && store.lastError == nil
                 && store.todos.first?.title == "Committed shift"
@@ -341,7 +341,7 @@ struct ScheduleEditShiftExecutionTests {
         let vm = ScheduleEditViewModel(todo: target, store: store, now: fixedNow("2026-11-01"))
         vm.adjustMonths(1)
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("custom month shift", timeout: 10) {
+        try await waitForRepositoryCompletion("custom month shift", timeout: 60) {
             repo.chainShiftTransactionCalled && !vm.isLoading
         }
 

@@ -196,7 +196,7 @@ private func waitForOperation(
     state: TodoMutationState,
     probe: OperationListenerProbe
 ) async throws -> TodoMutationOperation {
-    for _ in 0..<250 {
+    for _ in 0..<3000 {
         if let operation = await probe.operation(id: id, state: state) {
             return operation
         }

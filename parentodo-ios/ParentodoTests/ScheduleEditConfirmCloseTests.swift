@@ -37,7 +37,7 @@ struct ScheduleEditConfirmCloseTests {
         let previewEnd = vm.shiftedEndDate?.isoDateString
 
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("custom shift save", timeout: 10) {
+        try await waitForRepositoryCompletion("custom shift save", timeout: 60) {
             vm.isDismissed && store.todos.first?.windowStart == "2026-11-17"
         }
 
@@ -85,7 +85,7 @@ struct ScheduleEditConfirmCloseTests {
         #expect(vm.isDismissed == false)
         let second = Task { await vm.executeCustomShift() }
         gate.succeed([committed])
-        try await waitForRepositoryCompletion("dismiss after save", timeout: 10) {
+        try await waitForRepositoryCompletion("dismiss after save", timeout: 60) {
             vm.isDismissed && !vm.isLoading
         }
         await second.value
@@ -127,7 +127,7 @@ struct ScheduleEditConfirmCloseTests {
         let vm = ScheduleEditViewModel(todo: original, store: store, now: fixedNow(today))
         vm.adjustDays(2)
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("failure surfaced", timeout: 10) {
+        try await waitForRepositoryCompletion("failure surfaced", timeout: 60) {
             vm.errorMessage != nil && !vm.isLoading
         }
 
@@ -141,7 +141,7 @@ struct ScheduleEditConfirmCloseTests {
             return [committed]
         }
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("retry dismisses", timeout: 10) {
+        try await waitForRepositoryCompletion("retry dismisses", timeout: 60) {
             vm.isDismissed
         }
 

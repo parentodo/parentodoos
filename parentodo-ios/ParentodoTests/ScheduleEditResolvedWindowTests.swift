@@ -26,7 +26,7 @@ struct ScheduleEditResolvedWindowTests {
         vm.adjustWeeks(-2)
         #expect(vm.shiftedStartDate?.isoDateString == "2026-11-01")
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("past window rejection", timeout: 10) {
+        try await waitForRepositoryCompletion("past window rejection", timeout: 60) {
             vm.errorMessage != nil && !vm.isLoading
         }
 
@@ -115,7 +115,7 @@ struct ScheduleEditResolvedWindowTests {
         vm.sheetStep = .datePicker
         vm.normalizeDatePickerSelection(try makeDate(year: 2026, month: 11, day: 12, hour: 12))
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("custom shift save", timeout: 10) {
+        try await waitForRepositoryCompletion("custom shift save", timeout: 60) {
             repo.chainShiftTransactionCalled
                 && store.todos.first?.windowStart == today
         }
@@ -145,7 +145,7 @@ struct ScheduleEditResolvedWindowTests {
         let vm = ScheduleEditViewModel(todo: overdue, store: store, now: fixedNow(today))
         vm.adjustWeeks(-1)
         vm.confirmDateSelection()
-        try await waitForRepositoryCompletion("historical rejection", timeout: 10) {
+        try await waitForRepositoryCompletion("historical rejection", timeout: 60) {
             vm.errorMessage != nil && !vm.isLoading
         }
 

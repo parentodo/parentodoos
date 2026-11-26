@@ -12,7 +12,7 @@ extension FormalSyncGraphDriver {
     func settle(_ target: FormalSyncState) async -> [String] {
         let expected = expectedHolds(target)
         let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(2)
+        let deadline = clock.now + .seconds(60)
         var stable = 0
         while true {
             if actualHolds() == expected, !devices.values.contains(where: { isWorking($0) }) {

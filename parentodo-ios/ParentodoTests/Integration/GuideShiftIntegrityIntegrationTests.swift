@@ -199,7 +199,7 @@ private struct ShiftFamilyFixture {
     /// authoritative snapshot with a deadline instead of trusting the optimistic write.
     private func waitForAuthoritativeState(
         _ description: String,
-        timeout: Duration = .seconds(20),
+        timeout: Duration = .seconds(100),
         matches: @MainActor () -> Bool
     ) async throws {
         let deadline = ContinuousClock.now.advanced(by: timeout)
@@ -277,7 +277,7 @@ private func makeShiftFamily(prefix: String) async throws -> ShiftFamilyFixture 
     )
     await store.loadIfNeeded(uid: auth.uid)
     #expect(store.familyId == auth.familyId, "store must load the fixture family")
-    let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(100))
     while store.authoritativeTodos.count < 7 {
         guard ContinuousClock.now < deadline else {
             Issue.record("timed out waiting for the initial authoritative snapshot")

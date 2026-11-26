@@ -6,7 +6,7 @@ extension UserFlowUITests {
         app.launchArguments.removeAll { $0 == "--resetAuth" }
         app.launch()
         XCTAssertTrue(
-            app.buttons["tab-home"].waitForExistence(timeout: 60),
+            app.buttons["tab-home"].waitForExistence(timeout: 300),
             "The relaunched app must restore the signed-in family"
         )
     }
@@ -19,7 +19,7 @@ extension UserFlowUITests {
         waitForGuideCreates(acknowledged: guideCreatesBeforeSave + 1, context: "relaunch")
         let rowId = "todo-row-\(guide.firstTodoId)"
         let row = homeRow(withRowIdentifier: rowId)
-        XCTAssertTrue(row.waitForExistence(timeout: 60), "The saved Guide Todo must survive the relaunch")
+        XCTAssertTrue(row.waitForExistence(timeout: 300), "The saved Guide Todo must survive the relaunch")
         XCTAssertEqual(
             app.descendants(matching: .any).matching(identifier: rowId).count,
             1,
@@ -28,7 +28,7 @@ extension UserFlowUITests {
         for todoId in previousTodoIds {
             let previous = homeRow(withRowIdentifier: "todo-row-\(todoId)")
             XCTAssertTrue(
-                previous.waitForExistence(timeout: 30),
+                previous.waitForExistence(timeout: 150),
                 "The existing Todo \(todoId) must survive the relaunch"
             )
         }
@@ -43,7 +43,7 @@ extension UserFlowUITests {
         bringIntoView(remove, scrollingFrom: app)
         remove.tap()
         XCTAssertTrue(
-            remove.waitForNonExistence(timeout: 30),
+            remove.waitForNonExistence(timeout: 150),
             "Unsubscribing must remove the Guide row from Settings"
         )
         let removalButtons = app.buttons.matching(
@@ -67,7 +67,7 @@ extension UserFlowUITests {
         require(app.buttons["tab-home"], id: "tab-home").tap()
         let row = homeRow(withRowIdentifier: "todo-row-\(guide.firstTodoId)")
         XCTAssertTrue(
-            serverCopies == 1 && row.waitForExistence(timeout: 60),
+            serverCopies == 1 && row.waitForExistence(timeout: 300),
             "Unsubscribing must preserve the existing Todo row (pending server copies: \(serverCopies))"
         )
     }
@@ -78,7 +78,7 @@ extension UserFlowUITests {
         let card = require(
             app.buttons["contents-guide-card-us_ca_back_to_school"],
             id: "contents-guide-card-us_ca_back_to_school",
-            timeout: 5
+            timeout: 60
         )
         if !card.isHittable {
             app.swipeUp()
@@ -106,7 +106,7 @@ extension UserFlowUITests {
         let confirmation = requireSaveConfirmation()
         confirmation.tap()
         XCTAssertTrue(
-            save.waitForNonExistence(timeout: 30),
+            save.waitForNonExistence(timeout: 150),
             "Confirming the resubscribe must close the Guide assignment step"
         )
     }

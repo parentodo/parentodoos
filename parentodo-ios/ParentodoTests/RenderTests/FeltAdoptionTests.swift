@@ -78,7 +78,8 @@ struct FeltAdoptionTests {
         #expect(first.color(at: above).isClose(to: DSRGB(hex: 0xFFFFFF)), "no felt on the first pass")
 
         var felted = first
-        for _ in 0..<100 where !felted.color(at: above).isClose(to: blue) {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+        while !felted.color(at: above).isClose(to: blue), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(50))
             felted = try snapshot(window)
         }

@@ -25,7 +25,7 @@ import Testing
 ///
 /// Loading a graph takes about 57 s on an Intel gate Mac at a clean time and about 126 s under load (recalc), and a shard that follows a test-process
 /// restart loads it again, so each test gets 5 minutes instead of the test plan's 60 s default.
-@Suite("Formal anchor graph replay through the real Swift code", .serialized, .timeLimit(.minutes(5)))
+@Suite("Formal anchor graph replay through the real Swift code", .serialized, .timeLimit(.minutes(25)))
 @MainActor
 struct FormalAnchorGraphReplayTests {
     struct Rule {

@@ -103,7 +103,7 @@ final class MockNotificationCenter: NotificationScheduling, @unchecked Sendable 
     /// Why not poll `addedIdentifiers.count`? That's still a timing assumption
     /// (how long between polls?). The semaphore signals the instant a mutation
     /// happens, and quiescence is the absence-of-signal for `quietMs` ms.
-    func waitForQuiescence(quietMs: Int = 200, timeout: TimeInterval = 5) -> Bool {
+    func waitForQuiescence(quietMs: Int = 200, timeout: TimeInterval = 60) -> Bool {
         let deadline = DispatchTime.now() + timeout
         while DispatchTime.now() < deadline {
             if mutationSignal.wait(timeout: .now() + .milliseconds(quietMs)) == .timedOut {

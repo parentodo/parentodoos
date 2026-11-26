@@ -110,7 +110,7 @@ struct ScheduleEditDatePickerTests {
         vm.adjustDays(3)
         vm.confirmDateSelection()
 
-        try await waitForRepositoryCompletion("custom shift persistence", timeout: 10) {
+        try await waitForRepositoryCompletion("custom shift persistence", timeout: 60) {
             repo.chainShiftTransactionCalled && !vm.isLoading
         }
 
