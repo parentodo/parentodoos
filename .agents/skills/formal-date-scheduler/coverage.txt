@@ -47,6 +47,9 @@
 # and state-graph replays lose their SR-065 known differences. No covered file changed between 12d0a1eb and 391c23b6, so the
 # sync line names 391c23b6, the parent of the commit that changes chain-shift.js. On that commit's tree check.sh (core 2,553,456
 # distinct, selection 8,578), mutations.sh (42/42), check-traces-current.sh (300 traces) and the Node replays passed (andph, JAVA with -Xmx1100m).
+# Merge note (2026-11-26): e9802110 merged dev/build into this lane, whose sync line had moved to cf406037 (lane
+# fix/ios-shift-rules, above); 391c23b6 and cf406037 are on separate branches, and the merge kept cf406037. At ad0508e4
+# the covered files differ from cf406037 only by the two chain-shift.js lines of c2c2f0a0, the change this entry checked.
 sync cf406037
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
