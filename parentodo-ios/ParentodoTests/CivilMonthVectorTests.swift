@@ -89,6 +89,33 @@ struct CivilMonthVectorTests {
         }
         #expect(differing.isEmpty, "\(differing.count) of \(file.duration.count) rows differ:\n\(differing.joined(separator: "\n"))")
     }
+
+    /// F-6 (no-duration part): with no window duration the server writes start..start after an anchored move, so a
+    /// one-day Guide Todo stays one day (G36). Rules with a duration pin today's shared server and iOS end.
+    @Test("an anchored replay with a stored offset (ScheduleShiftReplay.window) gives the server's window")
+    func anchoredRows() throws {
+        let file = try CivilMonthVectorFile.load()
+        #expect(!file.anchored.isEmpty)
+        var differing: [String] = []
+        for row in file.anchored {
+            let anchor = try #require(CivilDatePolicy.parse(row.anchor))
+            let rule = ScheduleRule(
+                distance: DateComponents(),
+                windowDuration: row.duration.map { .components(Self.components($0)) }
+            )
+            let window = ScheduleShiftReplay.window(anchor: anchor, rule: rule, offset: Self.components(row.offset))
+            let swift = window.map { "\($0.windowStart)..\($0.windowEnd)" } ?? "nil"
+            let server = "\(row.expectStart)..\(row.expectEnd)"
+            if swift != server {
+                differing.append("\(row.anchor) duration \(row.duration ?? [:]) offset \(row.offset) server \(server) swift \(swift)")
+            }
+        }
+        #expect(differing.isEmpty, "\(differing.count) of \(file.anchored.count) rows differ:\n\(differing.joined(separator: "\n"))")
+    }
+
+    private static func components(_ fields: [String: Int]) -> DateComponents {
+        DateComponents(year: fields["year"], month: fields["month"], day: fields["day"])
+    }
 }
 
 private final class CivilMonthBundleToken {}
@@ -117,10 +144,19 @@ private struct CivilMonthVectorFile: Decodable {
         let expectEnd: String
     }
 
+    struct AnchoredRow: Decodable {
+        let anchor: String
+        let duration: [String: Int]?
+        let offset: [String: Int]
+        let expectStart: String
+        let expectEnd: String
+    }
+
     let version: Int
     let offset: [OffsetRow]
     let distance: [DistanceRow]
     let duration: [DurationRow]
+    let anchored: [AnchoredRow]
 
     static func load() throws -> CivilMonthVectorFile {
         let url = try #require(
