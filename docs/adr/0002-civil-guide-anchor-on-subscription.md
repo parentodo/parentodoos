@@ -13,7 +13,7 @@ Guide Todo의 window는 anchor 날짜와 규칙으로 계산한다. 지금 ancho
   - 기기 시간대로 계산한다.
   - 출생일 Guide는 picker가 돌려준 `Date`를 그대로 쓴다.
   - 입학일 Guide는 Guide의 `school_system`(미국 9/1, 일본 4/1, 한국 3/1)과 사용자가 고른 입학 연도 보정(`GuideDetailView.entryYearAdjust`)으로 정한다.
-  - 이 anchor는 큐 작업 payload의 `anchor_date`에만 기록되고(`TodoRepositoryGuides.swift:253`), Member·구독·Todo 어디에도 남지 않는다.
+  - 이 anchor는 큐 작업 payload의 `anchor_date`에만 기록되고(`TodoRepositoryGuides.swift` at a4866e5a, line 253), Member·구독·Todo 어디에도 남지 않는다.
 - **출생일 수정 후 재계산(서버, F1).**
   - `onMemberUpdated`가 `resolveMemberAnchorDate`(`functions/src/lifecycle-dates.js:111-124`)로 anchor를 다시 만든다.
   - `birth_date` Timestamp의 **UTC 날짜**를 쓰므로, 서울(UTC+9)에서는 하루 이르고 LA에서는 하루 늦다.

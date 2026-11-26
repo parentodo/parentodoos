@@ -46,7 +46,7 @@ NODE_PATH=/Users/jpark/parentodoos/functions/node_modules node .probe-unsubscrib
 
 ### 왜 주장이 깨지는가
 
-가드는 `finalize` 페이지 안에서 `subscription:` 엔트리를 만났을 때만 던진다 (`functions/src/guide-upgrade-apply.js:315-341`). 엔트리는 정렬되어 있고 `subscription:`은 `guide-...__child__item-...` Todo ID보다 뒤에 온다. 그래서 첫 페이지(398개)는 Todo만 담고 커밋되며, 두 번째 페이지에서야 가드가 던진다. 그 결과 비활성 구독의 Todo 398개가 새 버전 페이로드로 확정되고, 103개는 hidden 상태로 남는다.
+가드는 `finalize` 페이지 안에서 `subscription:` 엔트리를 만났을 때만 던진다 (`functions/src/guide-upgrade-apply.js:254-280`). 엔트리는 정렬되어 있고 `subscription:`은 `guide-...__child__item-...` Todo ID보다 뒤에 온다. 그래서 첫 페이지(398개)는 Todo만 담고 커밋되며, 두 번째 페이지에서야 가드가 던진다. 그 결과 비활성 구독의 Todo 398개가 새 버전 페이로드로 확정되고, 103개는 hidden 상태로 남는다.
 
 서버 경로는 해지 트랜잭션이 같은 `lifecycleOperations` 문서를 읽고 쓴다 (`functions/src/subscriptions.js:70-97`). 파이널라이저 트랜잭션도 그 문서를 읽으므로 둘은 직렬화된다. 프로브에서 해지 트랜잭션이 `ABORTED`로 막힌 것이 그 증거다. 클라이언트 경로는 구독 문서만 쓰므로 그 직렬화 지점이 사라지고, 파이널라이저가 이미 지나간 페이지를 되돌리지 않는다.
 
@@ -128,7 +128,7 @@ allowStaleTimes         200   (기대 updated_at과 무관하게 통과)
 
 ### 큐: 쓰기 유실과 거짓 성공은 막힌다, 중복 적용은 막히지 않는다
 
-`drainResolvedServerOperation`은 쓰기 후 별도 트랜잭션으로 operation을 `acknowledged`로 바꾼다 (`TodoMutationQueueRepository.swift:284-325`). 쓰기가 커밋되고 ack가 실패하면 operation은 queued로 남아 재생되므로 유실은 없다. Rules가 거부하면 트랜잭션이 실패하므로 문서가 그대로인데 성공으로 보고하지도 않는다. 그러나 재생은 중복 적용된다(`doubleClient`: revision 3). "두 번 적용될 수 없다"는 설계 문구는 이 경로에서 거짓이다. 이 중복은 Finding 2의 OCC 누락으로 인한 것이다.
+`drainResolvedServerOperation`은 쓰기 후 별도 트랜잭션으로 operation을 `acknowledged`로 바꾼다 (`TodoMutationQueueRepository.swift:253-283`). 쓰기가 커밋되고 ack가 실패하면 operation은 queued로 남아 재생되므로 유실은 없다. Rules가 거부하면 트랜잭션이 실패하므로 문서가 그대로인데 성공으로 보고하지도 않는다. 그러나 재생은 중복 적용된다(`doubleClient`: revision 3). "두 번 적용될 수 없다"는 설계 문구는 이 경로에서 거짓이다. 이 중복은 Finding 2의 OCC 누락으로 인한 것이다.
 
 ## 설계가 근거 없이 가정한 것
 

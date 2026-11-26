@@ -111,7 +111,7 @@ Apple 문서는 `GET /v1/ciBuildActions/{id}/testResults`를 제공한다. 설�
 
 ### P2-3. R2 인용 범위가 실행 수를 포함하지 않는다
 
-최종 263행 R2는 `scripts/build/lib/test-passes.sh:38-48,255-330,354-466`을 인용하면서 "실행 수"를 확인했다고 적는다. 실제 실행 수 추출은 225-237행에 있다.
+최종 263행 R2는 `scripts/build/lib/test-passes.sh` at 0e5a23ce, lines 38-48,255-330,354-466을 인용하면서 "실행 수"를 확인했다고 적는다. 실제 실행 수 추출은 225-237행에 있다.
 
 ```bash
 executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
