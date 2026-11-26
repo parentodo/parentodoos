@@ -94,11 +94,12 @@ async function userGone(uid) {
   await assert.rejects(auth.getUser(uid), (error) => error.code === "auth/user-not-found");
 }
 
-// Every document in the database whose fields hold the uid, apart from the Q3 Member id fields.
-async function leftovers(uid) {
+// Every document in the database whose fields hold the uid. Only when the uid's Member id is the uid
+// (the family's creator, Q3) may the Member id fields hold it.
+async function leftovers(uid, memberIdIsUid) {
   const rows = await inventory(db);
   return rows.filter((row) => row.exists).flatMap((row) => fieldPathsWithValue(row.data, uid)
-    .filter((field) => !MEMBER_ID_FIELDS.has(field))
+    .filter((field) => !(memberIdIsUid && MEMBER_ID_FIELDS.has(field)))
     .map((field) => `${row.path}#${field}`));
 }
 
@@ -107,7 +108,7 @@ async function underPath(ref) {
   return [...(self.exists ? [ref.path] : []), ...(await inventory(ref)).map((row) => row.path)];
 }
 
-async function assertCompleted(uid, { cases }) {
+async function assertCompleted(uid, { cases, memberIdIsUid = false }) {
   const record = (await db.collection("accountDeletionRequests").doc(uid).get()).data();
   assert.ok(record.completed_at, "the record is completed");
   assert.deepEqual([...record.family_cases].sort(), [...cases].sort(), "the record holds the family cases");
@@ -118,7 +119,7 @@ async function assertCompleted(uid, { cases }) {
   assert.equal((await db.collection("users").doc(uid).get()).exists, false);
   assert.equal((await db.collection("inviteLookupRateLimits").doc(uid).get()).exists, false);
   await userGone(uid);
-  assert.deepEqual(await leftovers(uid), [], "inventory scan: no document names the uid");
+  assert.deepEqual(await leftovers(uid, memberIdIsUid), [], "inventory scan: no document names the uid");
 }
 
 test.afterEach(() => deletionHooks.set({}));
@@ -150,7 +151,7 @@ for (const variant of ["creator", "invited"]) {
     clock.advance(MINUTE);
     await sweepAccountDeletions(deps(clock));
     assert.deepEqual(await underPath(familyRef), [], "the final pass removed the write that landed after the purge");
-    await assertCompleted(uid, { cases: ["lastParent"] });
+    await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: variant === "creator" });
   });
 
   test(`shared family (${variant}): the family stays, the Member is anonymized and the uid's own data goes`, async () => {
@@ -179,7 +180,7 @@ for (const variant of ["creator", "invited"]) {
     const invites = (await familyRef.collection("invites").get()).docs.map((doc) => doc.id);
     assert.deepEqual(invites, [], "S7: invites the uid created or used are deleted");
     assert.equal((await db.collection("users").doc(other).get()).data().family_id, familyId);
-    await assertCompleted(uid, { cases: ["shared"] });
+    await assertCompleted(uid, { cases: ["shared"], memberIdIsUid: variant === "creator" });
   });
 
   test(`formerMember (${variant}): a parent who left earlier keeps the leave-time archive`, async () => {
@@ -195,7 +196,7 @@ for (const variant of ["creator", "invited"]) {
     assert.equal(member.archived_at.toDate().toISOString(), leftAt.toISOString());
     assert.equal(member.deletion_reason, "accountDeleted");
     assert.deepEqual((await familyRef.get()).data().archived_parent_user_ids, []);
-    await assertCompleted(uid, { cases: ["formerMember"] });
+    await assertCompleted(uid, { cases: ["formerMember"], memberIdIsUid: variant === "creator" });
   });
 }
 
@@ -210,7 +211,7 @@ test("a sole parent who left earlier: the family in its 30-day wait is purged no
   assert.deepEqual(result, { state: "inProgress", family_cases: ["lastParent"] });
   assert.deepEqual(await underPath(familyRef), []);
   await sweepUntilCompleted(uid, clock);
-  await assertCompleted(uid, { cases: ["lastParent"] });
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
 });
 
 test("two parents deleting at once serialize on the family, and neither run backs off (N2)", async () => {
@@ -225,7 +226,7 @@ test("two parents deleting at once serialize on the family, and neither run back
   for (const uid of [a, b]) {
     assert.equal((await db.collection("accountDeletionRequests").doc(uid).get()).data().attempt, 0, "no failed attempt");
   }
-  for (const [index, uid] of [a, b].entries()) await assertCompleted(uid, { cases: results[index].family_cases });
+  for (const [index, uid] of [a, b].entries()) await assertCompleted(uid, { cases: results[index].family_cases, memberIdIsUid: uid === a });
 });
 
 test("a deletion racing the other parent's leave converges", async () => {
@@ -241,7 +242,7 @@ test("a deletion racing the other parent's leave converges", async () => {
   });
   const [result] = await Promise.all([request(uid, clock), leave]);
   await sweepUntilCompleted(uid, clock);
-  await assertCompleted(uid, { cases: result.family_cases });
+  await assertCompleted(uid, { cases: result.family_cases, memberIdIsUid: true });
   const family = await familyRef.get();
   if (family.exists) assert.equal(family.data().user_ids.includes(uid), false);
 });
@@ -321,7 +322,7 @@ async function accountSnapshot(uid, { shared, sole }) {
 }
 
 async function assertTwoFamilyEndState(uid, account) {
-  await assertCompleted(uid, { cases: ["lastParent", "shared"] });
+  await assertCompleted(uid, { cases: ["lastParent", "shared"], memberIdIsUid: true });
   assert.deepEqual(await underPath(account.sole.familyRef), [], "no orphan under the purged family");
   const shared = account.shared.familyRef;
   const memberId = account.shared.members[uid];
@@ -367,7 +368,7 @@ test("D1: the deadline passes mid-purge, and the next sweep finishes the purge, 
   await sweepAccountDeletions(deps(clock));
   assert.deepEqual(await underPath(familyRef), [], "one sweep finished the purge");
   await sweepUntilCompleted(uid, clock);
-  await assertCompleted(uid, { cases: ["lastParent"] });
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
 });
 
 test("deleteUser failing backs off, and the sweeper completes the deletion", async () => {
