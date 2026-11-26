@@ -106,8 +106,26 @@ run_with_timeout() {
     alarm $secs;
     waitpid($pid, 0);
     my $st = $?;
+    # The group dies with its leader too: a child the command left running in its group ends here, not with the Mac.
+    kill "KILL", -$pid;
     exit($st & 127 ? 128 + ($st & 127) : $st >> 8);
   ' "$secs" "$@"
+}
+
+# One script-test run: run_with_timeout with a fresh TMPDIR of its own. A fixture that leaves the process group (the
+# local-build fixtures start local-build.sh in a new session) is out of reach of the group kill, but its files, and so its
+# command lines, sit under os.tmpdir(): every process whose command line names the run's TMPDIR is killed when the run
+# ends, by its own exit or by the limit, so cleanup never depends on the test's own t.after (ledger 129: a hang.test.js
+# fixture lived 2 h after its file was killed at the per-file limit). The TMPDIR is the resolved /private/tmp path, short
+# enough for socket paths.
+run_script_test_run() {
+  local secs="$1"; shift
+  local scratch rc=0
+  scratch="$(mktemp -d /tmp/parentodo-st.XXXXXX)" && scratch="$(cd "$scratch" && pwd -P)" || { run_with_timeout "$secs" "$@"; return; }
+  TMPDIR="$scratch" run_with_timeout "$secs" "$@" || rc=$?
+  pkill -KILL -f "$scratch/" 2>/dev/null || true
+  rm -rf "$scratch" 2>/dev/null || true
+  return "$rc"
 }
 
 # Both limits follow the CPU architecture, the same rule as the unit pass limit (unit-timeout.sh): the loaded Intel
@@ -243,7 +261,7 @@ check_script_tests() {
   # The combined run's output is kept when it fails, so a failure that only shows with every file at once names its test.
   combined_log="$(mktemp "${TMPDIR:-/tmp}/parentodo-script-tests.XXXXXX")" || combined_log=/dev/null
   rc=0
-  (cd "$root" && run_with_timeout "$(script_tests_timeout_seconds)" node --test "${list[@]}" >"$combined_log" 2>&1) || rc=$?
+  (cd "$root" && run_script_test_run "$(script_tests_timeout_seconds)" node --test "${list[@]}" >"$combined_log" 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
     # A tree edited while the tests ran gets no stamp, so the next run covers the edit.
     if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then
@@ -258,7 +276,7 @@ check_script_tests() {
   per_file="$(script_test_file_timeout_seconds)"
   for f in "${list[@]}"; do
     rc=0
-    (cd "$root" && run_with_timeout "$per_file" node --test "$f" >/dev/null 2>&1) || rc=$?
+    (cd "$root" && run_script_test_run "$per_file" node --test "$f" >/dev/null 2>&1) || rc=$?
     if [ "$rc" -eq 0 ]; then
       continue
     fi

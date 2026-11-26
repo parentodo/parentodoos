@@ -58,3 +58,51 @@ test("a failed combined script test run keeps its output and names the log", (t)
   t.after(() => fs.rmSync(log[1], { force: true }));
   assert.match(fs.readFileSync(log[1], "utf8"), /kept-in-the-log/);
 });
+
+// Ledger 129 and review r1 of timeouts-followups: a fixture that leaves the test file's process group (local-build.sh in
+// a new session) outlived its file when the per-file limit killed that group, because only the file's own t.after knew it.
+// The runner now sweeps every process whose command line names the run's own TMPDIR, after the run ends either way.
+function leakRun(t, body) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-leak-run-"));
+  const mark = "leak-mark-" + path.basename(root);
+  t.after(() => {
+    spawnSync("pkill", ["-KILL", "-f", mark]);
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(path.join(os.tmpdir(), "hold-" + mark + ".sh"), { force: true });
+  });
+  fs.mkdirSync(path.join(root, "scripts"));
+  fs.writeFileSync(path.join(root, "scripts", "leak.test.js"), [
+    'const { spawn } = require("node:child_process");',
+    'const fs = require("node:fs");',
+    'const os = require("node:os");',
+    'const path = require("node:path");',
+    'require("node:test")("leak", async () => {',
+    '  const hold = path.join(os.tmpdir(), "hold-" + process.env.LEAK_MARK + ".sh");',
+    '  fs.writeFileSync(hold, "while :; do /bin/sleep 1; done\\n");',
+    '  spawn("bash", [hold, process.env.LEAK_MARK, "own-session"], { detached: true, stdio: "ignore" }).unref();',
+    '  spawn("bash", [hold, process.env.LEAK_MARK, "same-group"], { stdio: "ignore" }).unref();',
+    body,
+    '});',
+    "",
+  ].join("\n"));
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; warn() { :; }; err() { :; }; record() { :; }',
+    `source "${checksScriptsPath}"`,
+    "script_tests_timeout_seconds() { echo 3; }",
+    "script_test_file_timeout_seconds() { echo 3; }",
+    "check_script_tests",
+  ].join("\n");
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, LEAK_MARK: mark }) });
+  assert.equal(result.status, 0, result.stderr);
+  spawnSync("/bin/sleep", ["1"]);
+  return spawnSync("pgrep", ["-fl", mark], { encoding: "utf8" }).stdout.trim();
+}
+
+test("a script-test file killed at its limit leaves no process it started, in its group or in a new session", (t) => {
+  assert.equal(leakRun(t, "  await new Promise(() => {});"), "");
+});
+
+test("a script-test file that ends leaves no process it started, in its group or in a new session", (t) => {
+  assert.equal(leakRun(t, "  await new Promise((resolve) => setTimeout(resolve, 200));"), "");
+});
