@@ -1582,47 +1582,64 @@ test("a stall watchdog that breaks stops the pass red instead of leaving it to h
   assert.equal(leftovers(fixture), "", "the xcodebuild of the broken watchdog outlived its pass");
 });
 
-// Review r2 of test-pass-stall: killed alone, the stall watchdog left its loop polling as an orphan that held
-// local-build.sh's output for the stall time (900 s at the default). The outer stall watchdog is the fixture shell whose
-// only child is another fixture shell (the loop) and whose parent is not such a shell (that is the loop itself, when it
-// forks a command substitution). The pass shell has several children, the TIMEOUT watchdog's child is a sleep, and the
-// output filter forks nothing once the hung pass stops writing.
-function stallWatchdogOnce(fixture) {
-  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").filter(Boolean)
-    .map((line) => { const [, pid, ppid, command] = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/); return { pid: Number(pid), ppid: Number(ppid), command }; });
-  const shell = (row) => row.command.includes(fixture.root) && row.command.includes("local-build.sh");
-  const children = (pid) => rows.filter((row) => row.ppid === pid);
-  const single = (row) => { const kids = children(row.pid); return kids.length === 1 && shell(kids[0]); };
-  const candidates = rows.filter(shell).filter(single);
-  const outer = candidates.filter((row) => !candidates.some((other) => other.pid === row.ppid));
-  return outer.length === 1 ? outer[0].pid : undefined;
+// The pid a run's process recorded under the given role (run_record_self writes the role into its record in
+// RUN_PID_DIR, which local-build.sh makes under TMPDIR).
+function recordedPid(fixture, role) {
+  for (const dir of fs.readdirSync(fixture.tmpDir).filter((name) => name.startsWith("parentodo-local-build-pids."))) {
+    let names;
+    try { names = fs.readdirSync(path.join(fixture.tmpDir, dir)); } catch { continue; }
+    for (const name of names.filter((entry) => /^\d+$/.test(entry))) {
+      let content;
+      try { content = fs.readFileSync(path.join(fixture.tmpDir, dir, name), "utf8").trim(); } catch { continue; }
+      if (content === role) return Number(name);
+    }
+  }
+  return undefined;
 }
 
+const hasChild = (pid) => {
+  try { execFileSync("pgrep", ["-P", String(pid)], { stdio: "ignore" }); return true; } catch { return false; }
+};
 
 async function settledLeftovers(fixture) {
   for (let i = 0; i < 300 && leftovers(fixture) !== ""; i++) await new Promise((r) => setTimeout(r, 100));
   return leftovers(fixture);
 }
 
+// Review r2 of test-pass-stall: killed alone, the stall watchdog left its loop polling as an orphan that held
+// local-build.sh's output for the stall time (900 s at the default). The watchdog is found from its pid record once its
+// loop runs. Both waits are stall bounds that fail loud: 1200 polls of 100 ms to find it, and 3000 polls after the KILL
+// for a run whose TIMEOUT watchdog ends it at 20 s; on the second the case kills the build's process group.
 test("a KILL of the stall watchdog alone leaves no loop behind that polls on or holds the build's output", async (t) => {
   const fixture = hungUnitPass(t);
-  let watchdog;
+  let child;
   const run = runLocalBuild(fixture, {
     args: ["--skip-preflight", "--phase", "unit"],
     environment: { TEST_TIMEOUT: "20", PARENTODO_TEST_STALL_SECONDS: "900", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+    onSpawn: (spawned) => { child = spawned; },
   });
   const ended = run.then(() => true, () => true);
-  // A pid counts once two scans in a row name it, so a shell caught mid-fork is not taken for the watchdog.
-  for (let seen; watchdog === undefined;) {
-    const now = stallWatchdogOnce(fixture);
-    if (now !== undefined && now === seen) watchdog = now;
-    seen = now;
-    if (watchdog === undefined && await Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 100))])) {
+  const poll = () => Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 100))]);
+  let watchdog;
+  for (let polls = 0; watchdog === undefined; polls++) {
+    const pid = recordedPid(fixture, "unit-stall");
+    if (pid !== undefined && hasChild(pid)) watchdog = pid;
+    else if (await poll()) {
       const early = await run;
       assert.fail(`the pass ended before its stall watchdog was found:\n${early.stdout}${early.stderr}`);
+    } else if (polls >= 1200) {
+      process.kill(-child.pid, "SIGKILL");
+      assert.fail(`no "unit-stall" pid record with a running loop after 1200 polls. Processes:\n${leftovers(fixture)}`);
     }
   }
   process.kill(watchdog, "SIGKILL");
+  for (let polls = 0; !(await poll()); polls++) {
+    if (polls >= 3000) {
+      const left = leftovers(fixture);
+      process.kill(-child.pid, "SIGKILL");
+      assert.fail(`the build did not end 3000 polls after the stall watchdog's KILL. Processes:\n${left}`);
+    }
+  }
   const result = await run;
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, /TIMEOUT: unit tests stuck for 20s!/);

@@ -172,7 +172,7 @@ run_test_pass() {
     # Absolute path: a fixture that stubs sleep on PATH must not fire this early.
     # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe; a TERM ends the watchdog after the
     # current 1 s sleep.
-    run_record_self || exit 0
+    run_record_self "$label-timeout" || exit 0
     exec </dev/null
     trap 'exit 0' TERM
     local started=$SECONDS
@@ -184,7 +184,7 @@ run_test_pass() {
   ) &
   local watchdog_pid=$!
   (
-    run_record_self || exit 0
+    run_record_self "$label-stall" || exit 0
     exec </dev/null
     local loop_pid="" stopped="" rc=0 outer_pid outer_start
     outer_pid="$(exec sh -c 'echo $PPID')"
