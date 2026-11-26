@@ -52,7 +52,7 @@ test("a removed-feature entry excuses its test only when its commit is in the ra
   assert.deepEqual(ok.removedUsed.map((e) => e.from), ["js: old name"]);
   const out = compare(renameBase, removedHead, [removedEntry()], { commitInRange: () => false });
   assert.deepEqual(out.missing.map((m) => m.name), ["js: old name"]);
-  assert.match(out.renameErrors[0], /removed-feature entry 'js: old name' \(scripts\/a\.test\.js\): "commit" 'abc1234' is not a commit of this range that deletes the test/);
+  assert.match(out.renameErrors[0], /removed-feature entry 'js: old name' \(scripts\/a\.test\.js\): "commit" 'abc1234' is not a commit of this change that removes the test/);
 });
 
 test("a self check refuses every removed-feature entry it would use", () => {
@@ -101,7 +101,7 @@ test("the CLI accepts a removed-feature entry whose commit deletes the test, and
     sh("add", "-A"); sh("commit", "-q", "-m", "name a commit before the range");
     const before = run(base, "HEAD");
     assert.equal(before.status, 1, before.stdout);
-    assert.match(before.stdout, /is not a commit of this range that deletes the test/);
+    assert.match(before.stdout, /is not a commit of this change that removes the test/);
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
@@ -184,7 +184,7 @@ test("an old rename entry does not excuse a later drop of another copy in its fi
   const result = r.run(renamed, "HEAD");
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stdout, /test 'js: x'/);
-  assert.match(result.stdout, /gains 'js: y' 0 time\(s\) in this range/);
+  assert.match(result.stdout, /is not a commit of this change that removes the test/);
 });
 
 test("two removed entries for two same-named copies one file loses are accepted when they differ", () => {
@@ -196,4 +196,59 @@ test("two removed entries for two same-named copies one file loses are accepted 
   assert.deepEqual(ok.renameErrors, []);
   const twice = compare(base, head, [one, one], { commitInRange: () => true });
   assert.match(twice.renameErrors.join("\n"), /the same entry is in the list more than once/);
+});
+
+// Review r3 of split-eq-v2: an entry from an earlier change excused a later drop when the range added any new "to".
+// Hard stop: an entry is active only when its commit is in base..head.
+test("an old rename entry excuses nothing later, even when the range adds a new test named like its target (r3 V1, V1b)", (t) => {
+  for (const extra of ["", 'test("y", () => {});\n']) {
+    const r = gitRepo(t);
+    r.put(A, `test("x", () => {});\ntest("x", () => {});\ntest("ka", () => {});\n${extra}`);
+    r.commit("two tests named x");
+    r.put(A, `test("y", () => {});\ntest("x", () => {});\ntest("ka", () => {});\n${extra}`);
+    r.put(RENAMES, JSON.stringify([{ file: A, from: "js: x", to: "js: y", reason: "renamed one copy", commit: "0000000" }]));
+    const renaming = r.commit("rename one copy");
+    r.put(RENAMES, JSON.stringify([{ file: A, from: "js: x", to: "js: y", reason: "renamed one copy", commit: renaming }]));
+    const landed = r.commit("set the sha");
+    r.put(A, `test("y", () => {});\ntest("y", () => {});\ntest("ka", () => {});\n${extra}`);
+    r.commit("drop the other x, add a new y in a");
+    for (const args of [[landed, "HEAD"], ["--self", landed, "HEAD"]]) {
+      const result = r.run(...args);
+      assert.equal(result.status, 1, `${args.join(" ")}: ${result.stdout}`);
+      assert.match(result.stdout, /test 'js: x'/);
+    }
+  }
+});
+
+test("a landed rename entry is history: a later unrelated change is not red on it", (t) => {
+  const r = gitRepo(t);
+  r.put(A, 'test("x", () => {});\ntest("x", () => {});\n');
+  r.commit("two tests named x");
+  r.put(A, 'test("y", () => {});\ntest("x", () => {});\n');
+  r.put(RENAMES, JSON.stringify([{ file: A, from: "js: x", to: "js: y", reason: "renamed one copy", commit: "0000000" }]));
+  const renaming = r.commit("rename one copy");
+  r.put(RENAMES, JSON.stringify([{ file: A, from: "js: x", to: "js: y", reason: "renamed one copy", commit: renaming }]));
+  const landed = r.commit("set the sha");
+  r.put("scripts/c.test.js", 'test("c", () => {});\n');
+  r.commit("an unrelated test");
+  const later = r.run(landed, "HEAD");
+  assert.equal(later.status, 0, later.stdout);
+  const whole = r.run(`${renaming}~1`, "HEAD");
+  assert.equal(whole.status, 0, whole.stdout);
+});
+
+test("a placeholder commit is active in --staged only: the CLI asks for the real sha", (t) => {
+  const r = gitRepo(t);
+  r.put(A, 'test("x", () => {});\ntest("keep", () => {});\n');
+  const base = r.commit("base");
+  r.put(A, 'test("y", () => {});\ntest("keep", () => {});\n');
+  r.put(RENAMES, JSON.stringify([{ file: A, from: "js: x", to: "js: y", reason: "renamed", commit: "0000000" }]));
+  r.commit("rename with the placeholder");
+  const result = r.run(base, "HEAD");
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /"commit" is still 0000000/);
+  const staged = compare({ [A]: 'test("x", () => {});' }, { [A]: 'test("y", () => {});' }, [{ file: A, from: "js: x", to: "js: y", reason: "r", commit: "0000000" }], { staged: true });
+  assert.deepEqual(staged.missing, []);
+  const old = compare({ [A]: 'test("x", () => {});' }, { [A]: 'test("y", () => {});' }, [{ file: A, from: "js: x", to: "js: y", reason: "r", commit: "abc1234" }], { staged: true });
+  assert.deepEqual(old.missing.map((m) => m.name), ["js: x"]);
 });
