@@ -29,6 +29,11 @@ service cloud.firestore {
       return getAfter(userPath(userId)).data;
     }
 
+    // Account deletion fence (design 3.5): written by the deleteAccount callable in this database.
+    function accountDeletionRequested() {
+      return exists(/databases/$(database)/documents/accountDeletions/$(request.auth.uid));
+    }
+
     function memberPath(familyId, memberId) {
       return /databases/$(database)/documents/family/$(familyId)/members/$(memberId);
     }
@@ -1413,9 +1418,10 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
-      allow create: if signedIn() && request.auth.uid == userId && validUserCreate();
+      allow create: if signedIn() && request.auth.uid == userId && validUserCreate() && !accountDeletionRequested();
       allow update: if signedIn()
         && request.auth.uid == userId
+        && !accountDeletionRequested()
         && (
           validUserBootstrapUpdate()
           || validUserDepartureUpdate()
@@ -1425,7 +1431,7 @@ service cloud.firestore {
     }
 
     match /family/{familyId} {
-      allow create: if signedIn() && validFamilyCreate(familyId, request.resource.data);
+      allow create: if signedIn() && validFamilyCreate(familyId, request.resource.data) && !accountDeletionRequested();
       allow read: if isFamilyMember(familyId);
       allow update: if (
           validFamilySafeUpdate(familyId)
@@ -1443,11 +1449,15 @@ service cloud.firestore {
             && validMember(request.resource.data)
           )
         );
-        allow update: if (
-            isActiveParent(familyId)
-            && validMemberSafeUpdate()
-          )
-          || validSelfParentDepartureMemberUpdate(familyId, memberId);
+        // S8: a Member anonymized by account deletion keeps its empty name.
+        allow update: if resource.data.get('deletion_reason', null) != 'accountDeleted'
+          && (
+            (
+              isActiveParent(familyId)
+              && validMemberSafeUpdate()
+            )
+            || validSelfParentDepartureMemberUpdate(familyId, memberId)
+          );
         allow delete: if false;
       }
 
@@ -1508,6 +1518,15 @@ service cloud.firestore {
         allow create, update: if false;
         allow delete: if false;
       }
+    }
+
+    match /accountDeletions/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /accountDeletionRequests/{uid} {
+      allow read, write: if false;
     }
 
     match /{document=**} {
