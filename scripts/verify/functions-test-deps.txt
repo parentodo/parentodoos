@@ -951,6 +951,8 @@ functions/test/sync-defect-pins.test.js	functions/src/todo-lifecycle.js
 functions/test/sync-defect-pins.test.js	functions/test/sync-defect-pins.test.js
 functions/test/telemetry.test.js	functions/src/telemetry.js
 functions/test/telemetry.test.js	functions/test/telemetry.test.js
+functions/test/todo-created-by.test.js	functions/src/
+functions/test/todo-created-by.test.js	functions/test/todo-created-by.test.js
 functions/test/window-inclusive-end.test.js	functions/src/lifecycle-dates
 functions/test/window-inclusive-end.test.js	functions/src/lifecycle-dates.js
 functions/test/window-inclusive-end.test.js	functions/src/lifecycle-operations

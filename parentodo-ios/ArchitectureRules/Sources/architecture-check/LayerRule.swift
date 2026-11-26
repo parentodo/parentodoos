@@ -200,6 +200,10 @@ enum LayerRule {
     /// The literal parts of `.accessibilityIdentifier("...")` must be lowercase kebab-case.
     case requireKebabCaseAccessibilityIdentifier(text: RuleText)
 
+    /// A dictionary literal whose string keys include every key of `whenKeys` must also have `requiredKey`.
+    /// Used for Firestore document shapes: a new Todo document must record its creator.
+    case requireDictionaryKey(whenKeys: [String], requiredKey: String, text: RuleText)
+
     /// Year and month arithmetic with Foundation outside the named helper functions of `helperFile`
     /// (Rules/CivilMonthRules.swift lists the forms and what the check cannot see).
     case forbidFoundationMonthMath(

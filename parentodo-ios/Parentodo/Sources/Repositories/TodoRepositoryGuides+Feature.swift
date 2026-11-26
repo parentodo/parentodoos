@@ -131,6 +131,8 @@ extension TodoRepository {
             "previous_status": NSNull(),
             "task_type": payload.taskType?.rawValue as Any? ?? NSNull(),
             "created_at": FieldValue.serverTimestamp(),
+            // OQ2 (account deletion, owner 2026-11-25): the parent who added the Guide. The drain runs as that parent.
+            "created_by_member_id": actorMemberId,
             "updated_at": FieldValue.serverTimestamp(),
             "updated_by": actorMemberId
         ]
