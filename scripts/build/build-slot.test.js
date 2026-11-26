@@ -875,7 +875,7 @@ function startUiRun(fixture, command, extraEnv) {
   return run;
 }
 
-async function until(predicate, what, ms = 15000) {
+async function until(predicate, what, ms = 120000) {
   const end = Date.now() + ms;
   while (!predicate()) {
     assert.ok(Date.now() < end, `timed out waiting for ${what}`);

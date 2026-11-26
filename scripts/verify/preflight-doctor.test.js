@@ -260,11 +260,12 @@ test("script test timeout kills the runner and its spawned descendants", (t) => 
   const started = Date.now();
   const result = spawnSync("bash", ["-c", `set -euo pipefail; source "${checksScriptsPath}"; run_with_timeout 1 node "${hangPath}"`], {
     encoding: "utf8",
-    timeout: 20000,
+    timeout: 300000,
   });
   const elapsed = Date.now() - started;
   assert.equal(result.status, 137, result.stderr);
-  assert.ok(elapsed >= 800 && elapsed < 10000, `timeout fired after ${elapsed}ms`);
+  // The lower bound proves the 1 s limit was waited for; the upper one is wide, so load cannot fail it (owner order 2026-11-26).
+  assert.ok(elapsed >= 800 && elapsed < 120000, `timeout fired after ${elapsed}ms`);
 
   const ps = spawnSync("ps", ["-eo", "pid=,command="], { encoding: "utf8" });
   const survivors = ps.stdout

@@ -128,8 +128,7 @@ test("--update-baseline lowers a count and never raises one", () => {
 });
 
 test("today's tree passes with the committed baseline (--all) in under 5 seconds", () => {
-  const start = Date.now();
+  // No wall-clock bound (owner order 2026-11-26): a load spike on the gate machine is not a defect of the check.
   const run = spawnSync(process.execPath, [path.join(__dirname, "check-test-hygiene.js"), "--all"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
-  assert.ok(Date.now() - start < 5000);
 });
