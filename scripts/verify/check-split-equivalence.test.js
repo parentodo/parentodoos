@@ -402,6 +402,36 @@ test("--all fails, and says how to fix it, when neither dev/build nor origin/dev
   assert.match(result.stdout, /TEST_RENAME: neither dev\/build nor origin\/dev\/build is in this clone, so the tests of HEAD cannot be compared with the landing base, at scripts\/verify\/check-split-equivalence\.js:1\. Fix: git fetch origin dev\/build/);
 });
 
+// Review r2: the first ref that existed won, so a stale local dev/build hid a newer origin/dev/build (and the other
+// way round). A test that landed after the stale point and that HEAD drops must be red in both directions.
+function staleAndNewer(t, staleRef, newerRef) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-stale-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  const commit = (text, msg) => {
+    fs.writeFileSync(path.join(repo, A), text);
+    sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", msg);
+  };
+  sh("init", "-q", "-b", "lane");
+  fs.mkdirSync(path.join(repo, "scripts"), { recursive: true });
+  commit('test("keep", () => {});\n', "base");
+  sh("update-ref", staleRef, "HEAD");
+  commit('test("keep", () => {});\ntest("landed later", () => {});\n', "a test lands");
+  sh("update-ref", newerRef, "HEAD");
+  commit('test("keep", () => {});\n', "lane drops it");
+  return spawnSync("node", [SCRIPT, "--all"], { cwd: repo, encoding: "utf8", env });
+}
+
+for (const [stale, newer] of [["refs/heads/dev/build", "refs/remotes/origin/dev/build"], ["refs/remotes/origin/dev/build", "refs/heads/dev/build"]]) {
+  test(`--all compares with the newer base: ${stale.split("/").slice(2).join("/")} stale, ${newer.split("/").slice(2).join("/")} newer`, (t) => {
+    const result = staleAndNewer(t, stale, newer);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /TEST_RENAME: test 'js: landed later' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:2\./);
+  });
+}
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {

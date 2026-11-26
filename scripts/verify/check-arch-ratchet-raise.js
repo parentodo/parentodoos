@@ -4,9 +4,9 @@
 // checker would read different entries).
 // The architecture checker accepts a file whose site count equals its entry, so a raised
 // count or a new entry would let new sites through. This compares the baseline with an
-// older copy: --staged against HEAD, --all against the merge base with dev/build
-// (origin/dev/build when there is no local dev/build; PARENTODO_RATCHET_BASE overrides
-// the ref). An entry may follow its file through a rename that git detects, with the
+// older copy: --staged against HEAD, --all against the newest commit HEAD shares with
+// dev/build and origin/dev/build (lib/landing-base.js; PARENTODO_RATCHET_BASE overrides
+// the refs). An entry may follow its file through a rename that git detects, with the
 // same or a lower count. Git hooks run it through
 // scripts/verify/checks.d/31-arch-ratchet-raise.sh.
 "use strict";
@@ -144,19 +144,19 @@ function succeeds(root, args) {
 
 /** The commit --all compares with, or { error } when no base ref can be found. */
 function baseCommit(root, env) {
-  const refs = env.PARENTODO_RATCHET_BASE ? [env.PARENTODO_RATCHET_BASE] : ["dev/build", "origin/dev/build"];
-  const ref = refs.find((candidate) => succeeds(root, ["rev-parse", "--verify", "--quiet", `${candidate}^{commit}`]));
-  if (!ref) {
+  const { landingBase, LANDING_REFS } = require("./lib/landing-base.js");
+  const refs = env.PARENTODO_RATCHET_BASE ? [env.PARENTODO_RATCHET_BASE] : LANDING_REFS;
+  const landing = landingBase(root, refs);
+  if (landing.error === "no-ref") {
     const fix = env.PARENTODO_RATCHET_BASE
       ? `set PARENTODO_RATCHET_BASE to a branch or commit that exists, or unset it and run: git fetch origin dev/build`
       : "run: git fetch origin dev/build";
     return { error: `ARCH_RATCHET_RAISED: cannot find ${refs.join(" or ")} to compare the baseline with, so a raised count would go unseen, at ${BASELINE}:1. Fix: ${fix}.` };
   }
-  try {
-    return { commit: git(root, ["merge-base", "HEAD", ref]).trim() };
-  } catch {
-    return { error: `ARCH_RATCHET_RAISED: this branch shares no history with ${ref}, so the baseline cannot be compared, at ${BASELINE}:1. Fix: branch from dev/build (git fetch origin dev/build, then rebase or recreate the branch on it).` };
+  if (landing.error) {
+    return { error: `ARCH_RATCHET_RAISED: this branch shares no history with ${landing.refs.join(" or ")}, so the baseline cannot be compared, at ${BASELINE}:1. Fix: branch from dev/build (git fetch origin dev/build, then rebase or recreate the branch on it).` };
   }
+  return { commit: landing.commit };
 }
 
 /** The baseline text at a revision spec such as "HEAD:" or ":" (the index), or null when it has none. */

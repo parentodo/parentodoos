@@ -138,6 +138,22 @@ test("--all compares with origin/dev/build when there is no local dev/build", (t
   assert.match(result.out, /raises Models\/A\.swift from 1 to 2/);
 });
 
+// Review r2 of split-equivalence-early: the first ref that existed won, so a stale local dev/build hid a newer
+// origin/dev/build. An entry that dev/build removed after the stale point and that HEAD adds back must be red.
+for (const [stale, newer] of [["refs/heads/dev/build", "refs/remotes/origin/dev/build"], ["refs/remotes/origin/dev/build", "refs/heads/dev/build"]]) {
+  test(`--all compares with the newer base: ${stale.split("/").slice(2).join("/")} stale, ${newer.split("/").slice(2).join("/")} newer`, (t) => {
+    const repo = scratchRepo(t, "lane");
+    repo.git("update-ref", stale, "HEAD");
+    repo.put(BASELINE, doc({}));
+    repo.git("commit", "-qam", "the site is fixed");
+    repo.git("update-ref", newer, "HEAD");
+    repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(1) } }));
+    const result = runCheck(repo.root, "--all");
+    assert.strictEqual(result.status, 1, result.out);
+    assert.match(result.out, /adds a new entry for Models\/A\.swift \(1\)/);
+  });
+}
+
 test("--all passes when the base has no baseline yet", (t) => {
   const repo = scratchRepo(t, "dev/build");
   repo.git("rm", "-q", BASELINE);

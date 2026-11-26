@@ -8,7 +8,8 @@
 //                        and --all/--range (pre-push, CI) check that the message really cites a node.
 //   --commit-msg FILE    commit-msg hook: staged changes against the message in FILE.
 //   --range BASE..HEAD   every commit in the range needs its own Figma-Node line.
-//   --all                pre-push and CI: the range from the merge base with dev/build to HEAD.
+//   --all                pre-push and CI: the range from the newest commit HEAD shares with dev/build and
+//                        origin/dev/build (else main) to HEAD.
 //   --count              with --range: print the number of changed pinned values and exit 0. No script
 //                        calls it yet; a receipt gate may use it (a nonzero count needs an independent review).
 //
@@ -152,12 +153,12 @@ function checkRange(range) {
   return { violations, total };
 }
 
+// The landing base (lib/landing-base.js), else the base with main. Required here so a copy of this file that runs
+// only --staged needs no lib.
 function allRange() {
-  for (const ref of ["origin/dev/build", "dev/build", "origin/main", "main"]) {
-    const base = tryGit(["merge-base", "HEAD", ref]);
-    if (base) return base + "..HEAD";
-  }
-  return null;
+  const { landingBase } = require("./lib/landing-base.js");
+  const base = landingBase(ROOT).commit || landingBase(ROOT, ["origin/main", "main"]).commit;
+  return base ? base + "..HEAD" : null;
 }
 
 function stagedChanges() {

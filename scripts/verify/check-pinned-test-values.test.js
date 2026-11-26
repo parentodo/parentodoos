@@ -138,6 +138,25 @@ test("a range git cannot read fails closed with a plain fix", (t) => {
   assert.equal(none.code, 0);
 });
 
+// Review r2 of split-equivalence-early: origin/dev/build won over a newer local dev/build, so --all also judged
+// commits that had already landed. Only the lane's own commits are in the range.
+test("--all starts at the newer of dev/build and origin/dev/build", (t) => {
+  const { dir, g, full } = repo(t);
+  g("update-ref", "refs/remotes/origin/dev/build", "HEAD");
+  fs.writeFileSync(full, "let width: CGFloat = 390\n");
+  g("commit", "-qam", "landed without a node");
+  g("update-ref", "refs/heads/dev/build", "HEAD");
+  fs.writeFileSync(path.join(dir, "README.md"), "lane\n");
+  g("add", ".");
+  g("commit", "-qm", "lane");
+  const r = run(dir, ["--all"]);
+  assert.equal(r.code, 0, r.lines.join("\n"));
+  g("update-ref", "-d", "refs/heads/dev/build");
+  g("update-ref", "refs/heads/dev/build", "HEAD~2");
+  g("update-ref", "refs/remotes/origin/dev/build", "HEAD~1");
+  assert.equal(run(dir, ["--all"]).code, 0, "a newer origin/dev/build wins over a stale local one");
+});
+
 test("--all with no dev/build or main to compare with fails closed", (t) => {
   const { dir, g } = repo(t);
   g("branch", "-m", "work");

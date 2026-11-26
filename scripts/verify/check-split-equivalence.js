@@ -374,8 +374,8 @@ function lineOf(text, needle) {
 }
 
 // Git-hook check (scripts/verify/checks.d/63-test-renames.sh). --staged: when the index changes a test file or the
-// rename list, the staged tree against HEAD. --all: HEAD against its merge base with dev/build (else origin/dev/build;
-// with neither it fails), the range a landing checks. One line per finding in the checks.d form.
+// rename list, the staged tree against HEAD. --all: HEAD against the newest commit it shares with dev/build and
+// origin/dev/build (lib/landing-base.js; with neither, or no shared commit, it fails), the range a landing checks. One line per finding in the checks.d form.
 function hookMain(mode) {
   let base;
   let head;
@@ -389,18 +389,19 @@ function hookMain(mode) {
     if (tree === null) return fail("git write-tree failed");
     [base, head, headLabel] = ["HEAD", tree.trim(), "the staged change"];
   } else {
-    // The landing base: the local dev/build, else origin/dev/build. An unknown base fails: passing would check nothing.
-    const ref = ["dev/build", "origin/dev/build"].find((name) => git(["rev-parse", "--verify", "--quiet", `${name}^{commit}`]) !== null);
-    if (!ref) {
+    // The landing base (lib/landing-base.js). An unknown base fails: passing would check nothing. Required here, not at
+    // the top, so a copy of this file that only compares two refs needs no lib.
+    const { landingBase } = require("./lib/landing-base.js");
+    const landing = landingBase(REPO_ROOT);
+    if (landing.error === "no-ref") {
       console.log(`${HOOK_ID}: neither dev/build nor origin/dev/build is in this clone, so the tests of HEAD cannot be compared with the landing base, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch origin dev/build, then run the same git command again.`);
       return 1;
     }
-    const mergeBase = git(["merge-base", "HEAD", ref]);
-    if (mergeBase === null) {
-      console.log(`${HOOK_ID}: HEAD and ${ref} share no commit here (a shallow or unrelated clone), so the tests of HEAD cannot be compared with the landing base, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch --unshallow origin, or git fetch origin dev/build, then run the same git command again.`);
+    if (landing.error) {
+      console.log(`${HOOK_ID}: HEAD and ${landing.refs.join(" and ")} share no commit here (a shallow or unrelated clone), so the tests of HEAD cannot be compared with the landing base, at scripts/verify/check-split-equivalence.js:1. Fix: git fetch --unshallow origin, or git fetch origin dev/build, then run the same git command again.`);
       return 1;
     }
-    [base, head, headLabel] = [mergeBase.trim(), "HEAD", "HEAD"];
+    [base, head, headLabel] = [landing.commit, "HEAD", "HEAD"];
   }
   const baseFiles = filesAt(base);
   const headFiles = filesAt(head);
