@@ -72,7 +72,25 @@
 # separate branches (sync cf406037 on the integ side, sync 6f23ae49 on calendar-oracle). cf406037 and 391c23b6 are both
 # ancestors of 6f23ae49, and on the merged tree every covered file is byte-identical to 6f23ae49 (git diff 6f23ae49 --
 # <covered files> is empty), so the sync line keeps 6f23ae49. No covered file was edited by hand in the merge.
-sync 6f23ae49
+# 2026-11-25 (lane fix/app-civil-month-math): interim move with the F-1 fix. DataModelSchedulePolicy.applyingAsSingleTodoOffset
+# now adds years and months through Calendar.civilDate(byAdding:to:) (Models/CivilMonthMath.swift), the server's
+# addCalendarComponents rule. Month arithmetic is outside the model (integer days), and with no year or month the helper
+# adds the same days as before, so no state, action or invariant changes and the model files are unchanged. The lane
+# report of fix/app-civil-month-math names the trace replays run on this change (trace and anchor-graph replays and
+# the state-graph replay passed at 5ee691af).
+# 2026-11-26 (lane fix/app-civil-month-math, round 4): interim move with the ScheduleShiftService.swift inline of
+# normalizedTodoSchedulingOffset (DateComponents().addingTodoSchedulingFields(offset), the same value). No modelled action
+# changes; the model was not re-run for it.
+# Merge note (2026-11-26, integ/2026-11-26, merge of fix/app-civil-month-math b6106ea3): both sides changed
+# DataModelSchedulePolicy.applyingAsSingleTodoOffset(to:). calendar-oracle (93ec4f6b) added years with Foundation and months
+# through a private addingMonthsClampingDay; app-civil adds both through Calendar.civilDate(byAdding:to:) (CivilMonthMath.swift),
+# which moves year * 12 + month in one step from day 1 and clamps the day once. That covers calendar-oracle's Feb 29 case and
+# also F-1, and CIVIL_MONTH_MATH refuses Foundation month arithmetic outside CivilMonthMath.swift, so the merge keeps
+# app-civil's line and drops the now unused private helper. DataModelSchedulePolicy.swift on the merged tree equals b6106ea3.
+# Month arithmetic is outside the model (integer days). The sync line keeps 65e9e8cc for this merge commit; the covered files
+# differ from it by lifecycle-shift.js (5a6f38d6, a Custom shift end's integer day delta, the same value for in-range dates)
+# and ScheduleShiftService.swift (app-civil round 4, noted above). The next commit moves the sync line to this merge.
+sync 65e9e8cc16a1fe3963ae4187c956d043d7aeefea
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift

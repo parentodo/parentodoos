@@ -174,16 +174,7 @@ extension DateComponents {
         calendar: Calendar = CivilDatePolicy.calendar
     ) -> Date? {
         guard usesOnlyTodoSchedulingFields else { return nil }
-        var moved = date
-        if let year {
-            guard let next = calendar.date(byAdding: .year, value: year, to: moved) else { return nil }
-            moved = next
-        }
-        if let month {
-            guard let next = calendar.addingMonthsClampingDay(month, to: moved) else { return nil }
-            moved = next
-        }
-        return calendar.date(byAdding: DateComponents(day: day, weekOfYear: weekOfYear), to: moved)
+        return calendar.civilDate(byAdding: self, to: date)
     }
 
     func applyingAsSingleTodoOffset(
@@ -200,18 +191,6 @@ extension DateComponents {
     private func combined(_ lhs: Int?, _ rhs: Int?) -> Int? {
         let value = (lhs ?? 0) + (rhs ?? 0)
         return value == 0 ? nil : value
-    }
-}
-
-private extension Calendar {
-    /// SR-014 month addition. Foundation on iOS 26.3.1 and macOS 26.7.3 adds -24 months to Feb 29 as Mar 1 and
-    /// -48 months as Feb 28, so the month moves from the 1st, where no clamp happens, and the day is clamped here.
-    func addingMonthsClampingDay(_ months: Int, to date: Date) -> Date? {
-        let day = component(.day, from: date)
-        guard let first = self.date(byAdding: .day, value: 1 - day, to: date),
-              let movedFirst = self.date(byAdding: .month, value: months, to: first),
-              let length = range(of: .day, in: .month, for: movedFirst)?.count else { return nil }
-        return self.date(byAdding: .day, value: min(day, length) - 1, to: movedFirst)
     }
 }
 

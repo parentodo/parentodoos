@@ -17,6 +17,8 @@ import SwiftSyntax
 //   AmbientTimeRules    device clock and calendar reads outside the clock seam
 //   SilentFailureRules  try? around codecs and awaits, raw error text, member bans
 //   ConcurrencyRules    isolation escape hatches
+//   CivilMonthRules     Foundation year and month arithmetic, RecurrenceRule and month component moves outside
+//                       Models/CivilMonthMath.swift
 //   ViewDriftRules      ViewModel instantiation, store writes, accessibility ids
 // =============================================================================
 
@@ -89,6 +91,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
     }
 
     override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkMember(node, context: context)
         AmbientTimeRules.checkMemberAccess(node, context: context)
         SilentFailureRules.checkMemberReference(node, context: context)
         ConcurrencyRules.checkMemberAccess(node, context: context)
@@ -110,7 +113,45 @@ final class ArchitectureVisitor: SyntaxVisitor {
         return .visitChildren
     }
 
+    override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
+        if node.parent?.is(MemberAccessExprSyntax.self) != true {
+            CivilMonthRules.checkReference(node, context: context)
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkTypeName(node.name, at: node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: MemberTypeSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkTypeName(node.name, at: node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkExtension(node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkInitializer(node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: InOutExprSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkInOut(node, context: context)
+        return .visitChildren
+    }
+
+    override func visit(_ node: FunctionTypeSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkFunctionType(node, context: context)
+        return .visitChildren
+    }
+
     override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkCall(node, context: context)
         AmbientTimeRules.checkCall(node, context: context)
         ViewDriftRules.checkCall(node, context: context)
         guard let calleeName = CallShapeRules.calleeName(of: node) else { return .visitChildren }
@@ -138,6 +179,7 @@ final class ArchitectureVisitor: SyntaxVisitor {
     }
 
     override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
+        CivilMonthRules.checkAssignment(node, context: context)
         ConfirmationRules.checkIntentAssignment(node, context: context)
         LayerBoundaryRules.checkSequenceDowncasts(node, context: context)
         ViewDriftRules.checkAssignment(node, context: context)
