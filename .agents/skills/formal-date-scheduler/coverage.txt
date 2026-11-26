@@ -111,7 +111,7 @@
 # difference. The sync line names 448967ff, the parent of the commit that changes chain-shift.js.
 # Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
 # the train-2 block (sync 138c2281) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
-# integ fixup commit moves the sync line to this merge commit once its covered files are compared with both sides (below).
+# integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
 sync 138c228184e36e811b0c6ce78397bb5afd5c442a
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift

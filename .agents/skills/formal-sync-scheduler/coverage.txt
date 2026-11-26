@@ -24,7 +24,7 @@
 # occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
 # the code; the TodoToggle cite moved to :15-115.
 # 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
-# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
+# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:171), and functions/src/index-todos.js
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
 # 2026-11-25 (lane fix/server-pinned-chain-105, merge of dev/build ccd663a0): c2c2f0a0 makes chainShiftRequestFields
@@ -61,7 +61,7 @@
 # the commit that changes chain-shift.js and index-todos.js.
 # Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
 # the train-2 block (sync 6fb1b65f) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
-# integ fixup commit moves the sync line to this merge commit once its covered files are compared with both sides (below).
+# integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
 sync 6fb1b65f937284de625d3283c062c258a5412983
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js

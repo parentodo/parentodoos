@@ -77,7 +77,7 @@ failures=0
 
 for ((i = 0; i < n; i++)); do
   num=$((i + 1))
-  if [[ ${#ONLY[@]} -gt 0 ]] && ! printf '%s\n' "${ONLY[@]}" | grep -qx "$num"; then continue; fi
+  if [[ ${#ONLY[@]} -gt 0 ]] && ! printf '%s\n' "${ONLY[@]}" | grep -x -e "$num" >/dev/null; then continue; fi
   copy="$(mktemp -d "${TMPDIR:-/tmp}/account-deletion-mutant.XXXXXX")"
   cp "${SCRIPT_DIR}"/*.tla "${SCRIPT_DIR}"/*.cfg "${SCRIPT_DIR}/check.sh" "$copy/"
   target="${copy}/${FILE[i]}"

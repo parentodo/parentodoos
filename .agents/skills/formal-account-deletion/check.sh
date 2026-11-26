@@ -38,7 +38,7 @@ SUMMARY="${OUT_DIR}/summary.md"
   echo "# AccountDeletion check"
   echo
   echo "- Checked at: $(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-  echo "- Java: $("$JAVA" -version 2>&1 | head -1); workers ${WORKERS}"
+  echo "- Java: $("$JAVA" -version 2>&1 | sed -n 1p); workers ${WORKERS}"
   echo
   echo "| cfg | result | violated | distinct | generated | depth | seconds |"
   echo "|-----|--------|----------|----------|-----------|-------|---------|"
@@ -49,7 +49,7 @@ SUMMARY="${OUT_DIR}/summary.md"
 violated_name() {
   local log="$1"
   sed -n -e 's/^Error: Invariant \([A-Za-z0-9_]*\) is violated.*/\1/p' \
-         -e 's/^Error: Action property \([A-Za-z0-9_]*\) is violated.*/\1/p' "$log" | head -1
+         -e 's/^Error: Action property \([A-Za-z0-9_]*\) is violated.*/\1/p' "$log" | sed -n 1p
   if grep -q '^Error: Temporal properties were violated' "$log"; then echo temporal; fi
 }
 
@@ -72,7 +72,7 @@ for cfg in "${CFGS[@]}"; do
   distinct=$(sed -n 's/.*states generated, \([0-9]*\) distinct states found.*/\1/p' "$log" | tail -1)
   generated=$(sed -n 's/^\([0-9]*\) states generated,.*/\1/p' "$log" | tail -1)
   depth=$(sed -n 's/^The depth of the complete state graph search is \([0-9]*\)\./\1/p' "$log" | tail -1)
-  violated="$(violated_name "$log" | head -1)"
+  violated="$(violated_name "$log" | sed -n 1p)"
   if grep -q "Model checking completed. No error has been found" "$log"; then
     outcome=pass
   elif [[ -n "$violated" ]]; then
@@ -97,7 +97,7 @@ for cfg in "${CFGS[@]}"; do
   if [[ "$result" == FAIL ]]; then failed=1; fi
   echo "| ${cfg} | ${result} | ${violated:--} | ${distinct:-?} | ${generated:-?} | ${depth:-?} | ${secs} |" >> "$SUMMARY"
   echo "  ${result}: violated ${violated:--}, ${distinct:-?} distinct, ${generated:-?} generated, depth ${depth:-?}, ${secs} s (log ${log})"
-  if [[ "$outcome" == error ]]; then grep -E '^Error|^Warning|line [0-9]+' "$log" | head -20 >&2 || tail -20 "$log" >&2; fi
+  if [[ "$outcome" == error ]]; then grep -E '^Error|^Warning|line [0-9]+' "$log" | sed -n 1,20p >&2 || tail -20 "$log" >&2; fi
 done
 
 echo
