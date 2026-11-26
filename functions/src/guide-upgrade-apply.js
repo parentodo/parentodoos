@@ -158,6 +158,9 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
             source_guide_item_id: item.id,
             subject_member_id: memberId,
             subject_kind: "member",
+            // OQ2: the key is on the document from its first write, also on a hidden staged add that is never
+            // finalized. An existing document (an add slot) keeps the creator it has.
+            created_by_member_id: existing?.created_by_member_id ?? null,
             pending_generation: {
               operation_id: null,
               version: toVersion,
