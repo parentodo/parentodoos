@@ -25,8 +25,9 @@ import SwiftSyntax
 //    is refused; a local with that name there is refused too;
 //  - an initializer in a DateComponents extension of the helper file (it could rename a label, as init(day:) calling
 //    self.init(month:)).
-// Type names are compared after one normalizer (normalizedType): a leading Foundation. or Swift., one pair of
-// parentheses, a trailing ? or !, and Optional<X> are removed, for parameters, results, extended types and callees.
+// Type names are compared after one normalizer (normalizedType): it reads the tokens without comments or backticks,
+// then removes a leading Foundation. or Swift., one pair of parentheses, a trailing ? or !, and Optional<X>, for
+// parameters, results, extended types, unit bases and callees. A placeholder result (-> _) counts as a Date.
 // App identifiers named month or year stay legal: enum cases (.month(year:month:)), stored properties, labels of app
 // functions, and plain assignments without arithmetic.
 // Not seen (syntax has no types), and why each is still caught or listed in the lane report:
@@ -109,9 +110,10 @@ enum CivilMonthRules {
 
     static func checkFunctionType(_ node: FunctionTypeSyntax, context: TraversalContext) {
         guard let text = ruleText(for: node, context: context) else { return }
-        let returnsDate = normalizedType(node.returnClause.type.trimmedDescription).hasPrefix("Date")
+        let result = normalizedType(node.returnClause.type)
+        let returnsDate = result.hasPrefix("Date") || result == "_"
         for parameter in node.parameters {
-            let type = normalizedType(parameter.type.trimmedDescription)
+            let type = normalizedType(parameter.type)
             if unitTypes.contains(type) {
                 context.record(text, subject: "a function type taking '\(type)'", at: parameter)
             } else if type == "_", returnsDate {
@@ -128,7 +130,7 @@ enum CivilMonthRules {
     }
 
     static func checkExtension(_ node: ExtensionDeclSyntax, context: TraversalContext) {
-        let extended = normalizedType(node.extendedType.trimmedDescription)
+        let extended = normalizedType(node.extendedType)
         guard isDateType(extended), let rule = rule(in: context), context.relativePath != rule.helperFile else { return }
         guard let allowed = rule.allowedExtensions.first(where: {
             $0.file == context.relativePath && $0.type == extended
@@ -214,7 +216,7 @@ enum CivilMonthRules {
     private static func enclosingExtension(of node: some SyntaxProtocol) -> String? {
         var current = node.parent
         while let parent = current {
-            if let ext = parent.as(ExtensionDeclSyntax.self) { return normalizedType(ext.extendedType.trimmedDescription) }
+            if let ext = parent.as(ExtensionDeclSyntax.self) { return normalizedType(ext.extendedType) }
             current = parent.parent
         }
         return nil
@@ -229,14 +231,14 @@ enum CivilMonthRules {
     /// DateComponents(...), DateComponents.init(...), Foundation.DateComponents(...) or a base-less .init(...).
     private static func isComponentsLiteral(_ value: ExprSyntax) -> FunctionCallExprSyntax? {
         guard let call = value.as(FunctionCallExprSyntax.self) else { return nil }
-        return componentsCallees.contains(normalizedType(call.calledExpression.trimmedDescription)) ? call : nil
+        return componentsCallees.contains(normalizedType(call.calledExpression)) ? call : nil
     }
 
     private static func isAddableUnit(_ value: ExprSyntax) -> Bool {
         if let member = value.as(MemberAccessExprSyntax.self) {
-            let base = member.base?.trimmedDescription
+            let base = member.base.map { normalizedType($0) }
             return addableUnits.contains(unescaped(member.declName.baseName.text))
-                && (base.map { unitBases.contains(normalizedType($0)) } ?? true)
+                && (base.map(unitBases.contains) ?? true)
         }
         guard let call = isComponentsLiteral(value) else { return false }
         return call.arguments.allSatisfy { argument in
@@ -307,6 +309,11 @@ enum CivilMonthRules {
 
     /// One spelling per type: drops a leading Foundation. or Swift., one pair of parentheses around one type, a
     /// trailing ? or !, and Optional<X>, until nothing changes. (Foundation.Date)? and Optional<Date> are Date.
+    /// The node's tokens without trivia (comments, spaces) or backticks, normalized.
+    static func normalizedType(_ node: some SyntaxProtocol) -> String {
+        normalizedType(node.tokens(viewMode: .sourceAccurate).map { unescaped($0.text) }.joined())
+    }
+
     static func normalizedType(_ text: String) -> String {
         var type = text.filter { !$0.isWhitespace }
         while true {
