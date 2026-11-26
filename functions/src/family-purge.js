@@ -113,7 +113,11 @@ async function markPurgedFamily(db, familyId, now) {
 async function recheckPurgedFamilies(db, now, limit = 100) {
   const markers = await db.collection("purgedFamilies").where("recheck_after", "<=", now).limit(limit).get();
   for (const marker of markers.docs) {
-    await db.recursiveDelete(db.collection("family").doc(marker.id));
+    const familyRef = db.collection("family").doc(marker.id);
+    // r2 B3: a marker can precede a purge that died. That family still exists; the next daily purge purges and
+    // re-marks it, so its marker stays and its path is not swept here (the model's DailyRecheck guard).
+    if ((await familyRef.get()).exists) continue;
+    await db.recursiveDelete(familyRef);
     await marker.ref.delete();
   }
   return { recheckedCount: markers.size };

@@ -27,9 +27,9 @@ CONSTANTS Scenarios,            \* initial families, names from InitFam
           MaxDeviceWrites,      \* bound on Join, DeviceRef and DeviceUserDoc together
           WaitCoversCascades,   \* the timing assumption above; TRUE in every decided cfg
           WaitBeforeFlag,       \* step 5 writes final_pass_after before families[fid].purged.
+                                \* TRUE is the code's order; FALSE is the old order (mutant 7).
           MarkBeforeDailyPurge  \* the daily purge writes its re-check marker once the family is eligible,
                                 \* before the first delete (TRUE, the code); FALSE is the old order (mutant 14).
-                                \* TRUE is the code's order; FALSE is the old order (mutant 7).
 
 Uids == {"a", "b"}
 Fams == {"f1", "f2"}
@@ -520,6 +520,11 @@ OwnTodosArchived ==
 \* D6: after the daily purge's re-check nothing is left under the family path.
 DailyRecheckLeavesNothing ==
     \A f \in Fams : marker[f] = "done" => ~residue[f]
+
+\* r2 B3: the daily re-check sweeps only a family whose purge finished (recheckPurgedFamilies skips a family
+\* document that still exists and keeps its marker; the next daily purge purges and re-marks it).
+RecheckOnlyPurged ==
+    [][\A f \in Fams : (marker[f] = "pending" /\ marker'[f] = "done") => ~fam[f].exists]_vars
 
 \* r1 B2: a write under a purged family always has a cleaner: a pending daily re-check marker, or a
 \* deletion that purged the family and has not completed (its final pass removes it).

@@ -110,3 +110,10 @@ why: r1 B2, the old order of the daily purge: purge first, re-check marker after
 file: single.cfg
 from:     MarkBeforeDailyPurge = TRUE
 to:     MarkBeforeDailyPurge = FALSE
+
+invariant: RecheckOnlyPurged
+cfg: single.cfg
+why: r2 B3, the re-check without its guard: recheckPurgedFamilies sweeps a family that was marked but whose purge died
+file: AccountDeletion.tla
+from:     /\ ~fam[f].exists          \* the same daily run purges and re-marks a family that still exists before re-checks
+to:     /\ TRUE

@@ -1,11 +1,11 @@
 ---
 name: formal-account-deletion
-description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 7 invariants, 1 action property, 1 liveness property, 14 mutants. TLC-checked on opti."
+description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 7 invariants, 2 action properties, 1 liveness property, 15 mutants. TLC-checked on opti."
 ---
 
 # Formal Account Deletion
 
-Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 6b1b40a8**: the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results").
+Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report.
 
 ## Files
 
@@ -102,6 +102,10 @@ The code now writes `final_pass_after` first. A run that dies between the two wr
 - **B1, the S0 guard's clock in step 1b.** The model's guard (`EnsureTargets`, `~PurgeDue(f)`) reads the family when the step runs. The code passed the run's start time (`ctx.now`), so a family that became due during the run (the other parent's detach) still looked "not due" and step 1b wrote a cascade into it. Step 1b now passes `ctx.clock()`. Pin: "step 1b reads the S0 guard at the step, not at the run's start (r1 B1)" in account-deletion.integration.test.js, red on the old code.
 - **B2, the daily purge's marker order.** The code purged and then wrote the `purgedFamilies` marker. A run that died between the two left a purged family that no later daily query finds, so its re-check never ran. `purgeFamily(..., { markRecheck: true })` now writes the marker after the eligibility check and before the first delete. The model splits the daily purge: `DailyPurge` (re-mark and purge) and `DailyMarkOnly` (died after the marker). `MarkBeforeDailyPurge = FALSE` is the old order, in which `DailyPurge` can die after the purge without a marker. The new invariant `ResidueHasCleaner` (a write under a purged family has a pending marker or an unfinished deletion that purged it) catches it: mutant 14. Pin: "D6 order (r1 B2)" in family-purge.integration.test.js, red on the old code. `DailyRecheck` now needs the family gone: the same daily run purges and re-marks a family that still exists before it runs the re-checks.
 
+## Review r2 (2026-11-26): B3, the re-check's guard, fixed in the code
+
+The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilies` had no such guard: it swept every due marker's family path. Since r1 a marker can precede a purge that died, so a daily run whose own re-mark failed could sweep a family that was never purged and leave its user links and short codes behind. The code now skips a marker whose family document still exists and keeps the marker; the next daily purge purges and re-marks it. The action property `RecheckOnlyPurged` states the guard, and mutant 15 (the guard removed) must violate it. Pins: `family-purge-recheck.test.js` (fake Firestore, no emulator) and "r2 B3" in family-purge.integration.test.js, both red on the old code.
+
 ## Differences between the code and the design
 
 1. **Step 2b `scrubArchivedBy`** is in the code and not in design 3.3. The model has it (`StepScrub`).
@@ -131,8 +135,8 @@ The code now writes `final_pass_after` first. A run that dies between the two wr
 - **stray**: the S0 window. The code has no seam between the guard read and the cascade's first write, so the late write is `createLifecycleOperation` called directly (the first write of `cascadeMemberArchive` after its guard).
 - **step 5 order**: the finding, fixed. A failed `final_pass_after` write, a repeat call one minute later that purges again and waits, a late cascade write during the wait, and a final pass that removes it.
 
-## TLC results (opti, 6b1b40a8)
+## TLC results (opti, 60bbf465)
 
-`check.sh` exit 0: single PASS (63884 distinct, depth 35, 5 s), race PASS (1187823, 59, 24 s), twodb PASS (1108472, 53, 25 s), liveness PASS (17541, 33, 5 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.
+`check.sh` exit 0: single PASS (67442 distinct, depth 35, 5 s), race PASS (1205687, 59, 28 s), twodb PASS (1192517, 53, 32 s), liveness PASS (18360, 33, 7 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.
 
 Next steps: if a decided cfg fails after a change, read the trace before touching the model (a transcription error or a defect in the code; report a defect with its trace, do not weaken the invariant). Replace the hand-written replay seeds with exported TLC traces if the lead wants the replay tied to TLC output.

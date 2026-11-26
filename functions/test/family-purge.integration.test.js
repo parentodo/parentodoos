@@ -260,3 +260,41 @@ test("D6 order (r1 B2): a daily purge that fails at its marker write leaves no p
   assert.deepEqual(await underFamily(familyRef), [], "the family is purged by the next run");
   assert.equal((await db.collection("purgedFamilies").doc(familyId).get()).exists, true, "and it carries its re-check marker");
 });
+
+test("r2 B3: a purge that dies after its marker is not swept by the re-check; the next daily purge finishes it", async () => {
+  const { DocumentReference, WriteBatch } = require("firebase-admin/firestore");
+  const { recheckPurgedFamilies } = require("../src/family-purge");
+  const { uid, familyId, familyRef } = await seedFamily({ label: "b3-recheck", family: deletedFamily(new Date(NOW.getTime() - 31 * DAY)) });
+  await familyRef.update({ archived_parent_user_ids: [uid], user_ids: [uid] });
+  const set = DocumentReference.prototype.set;
+  const commit = WriteBatch.prototype.commit;
+  let marked = false;
+  let died = false;
+  DocumentReference.prototype.set = async function (...args) {
+    const result = await set.apply(this, args);
+    if (this.path === "purgedFamilies/" + familyId) marked = true;
+    return result;
+  };
+  WriteBatch.prototype.commit = function (...args) {
+    if (marked && !died) {
+      died = true;
+      return Promise.reject(Object.assign(new Error("unavailable"), { code: 14 }));
+    }
+    return commit.apply(this, args);
+  };
+  try {
+    await purgeExpiredDeletedFamilies(DATABASE, NOW, 500);
+  } finally {
+    DocumentReference.prototype.set = set;
+    WriteBatch.prototype.commit = commit;
+  }
+  assert.equal(died, true, "the purge died at its first batch after the marker");
+  // The next day's run reaches its re-checks without re-marking this family (its re-mark failed too).
+  await recheckPurgedFamilies(db, new Date(NOW.getTime() + DAY));
+  assert.equal((await familyRef.get()).exists, true, "the re-check leaves a family whose purge did not finish");
+  assert.equal((await db.collection("users").doc(uid).get()).data().family_id, familyId, "and its user link");
+  assert.equal((await db.collection("purgedFamilies").doc(familyId).get()).exists, true, "and keeps the marker");
+
+  await purgeExpiredDeletedFamilies(DATABASE, new Date(NOW.getTime() + DAY + MINUTE), 500);
+  assert.deepEqual(await underFamily(familyRef), [], "the next daily purge finishes the family");
+});
