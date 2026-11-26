@@ -189,7 +189,7 @@ enum TodoCreateMutationValidator {
             "era", "hour", "minute", "second", "nanosecond",
             "weekday", "weekdayOrdinal", "quarter", "yearForWeekOfYear"
         ]
-            .filter { !supportedFields.contains($0) && components.value(forNamedComponent: $0) != nil }
+            .filter { !supportedFields.contains($0) && value(of: components, named: $0) != nil }
     }
 
     private static func error(_ message: String) -> NSError {
@@ -201,19 +201,17 @@ enum TodoCreateMutationValidator {
     }
 }
 
-private extension DateComponents {
-    func value(forNamedComponent name: String) -> Int? {
-        switch name {
-        case "era": return era
-        case "hour": return hour
-        case "minute": return minute
-        case "second": return second
-        case "nanosecond": return nanosecond
-        case "weekday": return weekday
-        case "weekdayOrdinal": return weekdayOrdinal
-        case "quarter": return quarter
-        case "yearForWeekOfYear": return yearForWeekOfYear
-        default: return nil
-        }
+private func value(of components: DateComponents, named name: String) -> Int? {
+    switch name {
+    case "era": return components.era
+    case "hour": return components.hour
+    case "minute": return components.minute
+    case "second": return components.second
+    case "nanosecond": return components.nanosecond
+    case "weekday": return components.weekday
+    case "weekdayOrdinal": return components.weekdayOrdinal
+    case "quarter": return components.quarter
+    case "yearForWeekOfYear": return components.yearForWeekOfYear
+    default: return nil
     }
 }

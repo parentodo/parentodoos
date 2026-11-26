@@ -47,7 +47,10 @@
 # adds the same days as before, so no state, action or invariant changes and the model files are unchanged. The lane
 # report of fix/app-civil-month-math names the trace replays run on this change (trace and anchor-graph replays and
 # the state-graph replay passed at 5ee691af).
-sync 71e001f69b759d71d4ee585b5222dbd82f32e807
+# 2026-11-26 (lane fix/app-civil-month-math, round 4): interim move with the ScheduleShiftService.swift inline of
+# normalizedTodoSchedulingOffset (DateComponents().addingTodoSchedulingFields(offset), the same value). No modelled action
+# changes; the model was not re-run for it.
+sync 65e9e8cc16a1fe3963ae4187c956d043d7aeefea
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
