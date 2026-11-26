@@ -63,7 +63,7 @@ function harness(t) {
     // Bounded, so a run that never ends (one that ignores the lease and waits on its fake firebase) fails the case.
     const exited = Promise.race([
       new Promise((resolve) => child.on("close", (code) => resolve({ code, stderr }))),
-      new Promise((resolve, reject) => setTimeout(() => reject(new Error("run " + tag + " did not end within 30 s: " + stderr)), 30000).unref()),
+      new Promise((resolve, reject) => setTimeout(() => reject(new Error("run " + tag + " did not end within 300 s: " + stderr)), 300000).unref()),
     ]);
     // Resolves with the first match of pattern in the run's stderr; rejects when the run ends without one.
     const waitFor = (pattern) => Promise.race([

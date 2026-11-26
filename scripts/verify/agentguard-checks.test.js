@@ -11,12 +11,12 @@ const entries = ["70-skill-references.sh", "71-skill-links.sh", "72-claude-setti
 for (const entry of entries) {
   const script = path.join(__dirname, "checks.d", entry);
 
-  test(entry + " is executable and passes --all on today's tree within 5 s", () => {
+  test(entry + " is executable and passes --all on today's tree", () => {
     assert.ok(fs.statSync(script).mode & 0o111, entry + " is not executable");
-    const started = Date.now();
+    // No wall-clock bound (owner order 2026-11-26): 70-skill-references.sh and 73-raw-xcodebuild.sh passed in
+    // well under 5 s alone and failed the gate at load 35. The pass on today's tree is the behavior under test.
     const result = spawnSync(script, ["--all"], { cwd: repo, encoding: "utf8", env: sealedEnv() });
     assert.equal(result.status, 0, result.stderr);
-    assert.ok(Date.now() - started < 5000, entry + " took " + (Date.now() - started) + " ms");
   });
 
   test(entry + " refuses an unknown mode with the contract message", () => {

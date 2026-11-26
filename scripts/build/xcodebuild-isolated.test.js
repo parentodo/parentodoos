@@ -85,7 +85,7 @@ test("a live build on the same DerivedData path is refused", async (t) => {
   t.after(() => holder.kill("SIGKILL"));
 
   let alive = false;
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 120000;
   while (!alive && Date.now() < deadline) {
     try {
       process.kill(holder.pid, 0);

@@ -463,9 +463,10 @@ test("every missing-tool Fix line in checks.d also says: make setup (fails on gu
 
 test("a child that does not finish is killed at the limit and the case fails naming it, instead of hanging", async () => {
   const started = Date.now();
-  await assert.rejects(shAsync("sleep", ["30"], { limitMs: 300 }), /^Error: sleep 30 did not finish within 0\.3s and was killed\. Fix: /);
-  assert.throws(() => sh("sleep", ["30"], { limitMs: 300 }), /^Error: sleep 30 did not finish within 0\.3s and was killed/);
-  assert.ok(Date.now() - started < 10000, "the guard waited for the child instead of killing it");
+  // The child sleeps far longer than the wide bound, so the bound still proves the kill and load cannot fail it.
+  await assert.rejects(shAsync("sleep", ["600"], { limitMs: 300 }), /^Error: sleep 600 did not finish within 0\.3s and was killed\. Fix: /);
+  assert.throws(() => sh("sleep", ["600"], { limitMs: 300 }), /^Error: sleep 600 did not finish within 0\.3s and was killed/);
+  assert.ok(Date.now() - started < 120000, "the guard waited for the child instead of killing it");
 });
 
 runCases();
