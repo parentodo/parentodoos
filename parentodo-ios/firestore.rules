@@ -1220,7 +1220,7 @@ service cloud.firestore {
     function validUserCore(data) {
       return data.keys().hasOnly([
           'uid', 'email', 'signUpDate', 'lastLoginDate', 'lastLoginCity',
-          'lastLoginCountry', 'locale', 'onboarded', 'attConsentStatus',
+          'lastLoginCountry', 'locale', 'onboarded',
           'family_id', 'member_id', 'created_at', 'updated_at'
         ])
         && data.keys().hasAll([
@@ -1238,12 +1238,11 @@ service cloud.firestore {
         && data.member_id == null
         && data.created_at is timestamp
         && data.updated_at is timestamp
+        // lastLoginCity / lastLoginCountry: the app no longer writes them (App Privacy answers, 2026-11-26), but builds
+        // from before 2026-11-10 still send them in the sign-in write, so they stay accepted until those builds are gone.
+        // attConsentStatus is refused: the app no longer asks for tracking, and old builds wrote it only with try?.
         && (!('lastLoginCity' in data) || data.lastLoginCity is string)
-        && (!('lastLoginCountry' in data) || data.lastLoginCountry is string)
-        && (!('attConsentStatus' in data)
-          || data.attConsentStatus in [
-            'authorized', 'denied', 'restricted', 'notDetermined', 'unknown'
-          ]);
+        && (!('lastLoginCountry' in data) || data.lastLoginCountry is string);
     }
 
     function validUserCreate() {
@@ -1295,16 +1294,12 @@ service cloud.firestore {
         && request.resource.data.member_id == resource.data.member_id
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'lastLoginDate', 'lastLoginCity', 'lastLoginCountry', 'locale',
-          'attConsentStatus', 'onboarded', 'updated_at'
+          'onboarded', 'updated_at'
         ])
         && request.resource.data.lastLoginDate is timestamp
         && request.resource.data.locale is string
         && request.resource.data.onboarded is bool
-        && request.resource.data.updated_at is timestamp
-        && (!('attConsentStatus' in request.resource.data)
-          || request.resource.data.attConsentStatus in [
-            'authorized', 'denied', 'restricted', 'notDetermined', 'unknown'
-          ]);
+        && request.resource.data.updated_at is timestamp;
     }
 
     function validFamilySafeUpdate(familyId) {
