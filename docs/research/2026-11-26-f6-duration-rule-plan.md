@@ -152,6 +152,15 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 
 **Q3. 이미 옮겨진 Todo의 끝이 업그레이드·출생일 변경 때 하루에서 사흘 바뀌어도 될까?** 3.3. 이주는 하지 않는다. 추천: 받아들인다. 그 경로들은 지금도 window를 다시 쓰고, 새 값이 결정된 규칙이다.
 
+## 6. 결정 (2026-11-26)
+
+오너 답변(리드 전달), 2026-11-26:
+- Q1 (a): 연·월과 일·주가 섞인 offset은 연·월로 G36 재계산을 먼저 하고, 그다음 일·주를 양끝에 더한다. 예: `{month: 1}` 규칙, 2027-01-31..02-27 + {1개월, 1일} → 2027-03-01..03-28.
+- Q2 (a): 옛 앱의 복원이 옛 끝을 쓰는 것을 받아들인다. 게이트나 서버 보정 트리거를 만들지 않는다.
+- Q3: 이미 옮겨진 Todo의 끝이 다음 재계산(이동, 복원, 출생일 변경, Guide 업그레이드)에서 바뀌는 것을 받아들인다. 저장 window 이주는 하지 않는다.
+
+2.1의 규칙 문장이 이제 오너 결정이다(섞인 offset의 순서 포함).
+
 ## 부록 A. 레인 브리프 초안
 
 ```
@@ -160,12 +169,14 @@ Base: dev/build AFTER formal/calendar-oracle has landed (its goldens, both ledge
 text exist only on origin/formal/calendar-oracle, 7435bedf, not in dev/build ad0508e4). If it has not landed, base on
 it and say so. Land after fix/ios-custom-month-shift (it also changes ScheduleShiftReplay.window); merge it first and
 rebase the iOS commit on it. Read docs/research/2026-11-26-f6-duration-rule-plan.md in full first. The owner answers
-to Q1-Q3 come with this brief.
+to Q1-Q3 are in section 6 (2026-11-26): mixed offsets apply year/month first, then day/week; old app
+restores keep the old end (accepted, no gate, no trigger); no migration of stored windows.
 Goal: for an anchored Guide Todo whose rule has an object window_duration, a replay/restore/recompute with offset o
 writes start = baseline start + (o.year, o.month) with one clamp, end = start + duration - 1 day, then adds
 7*o.week_of_year + o.day to both ends (SR-023, G36; G47). Day and week offsets stay as they are.
 Order of commits:
-1. Goldens first: add the plan's examples 1, 2, 4, 6 (and the mixed offset per Q1) to the oracle goldens and to
+1. Goldens first: add the plan's examples 1, 2, 4, 6 and the Q1 mixed offset (2027-01-31..02-27 + {1 month, 1 day}
+   -> 2027-03-01..03-28) to the oracle goldens and to
    Node and Swift unit tests, expecting the decided values; they fail.
 2. Server: functions/src/lifecycle-dates.js resolveWindow (:131-137) only. Keep shiftInclusiveEnd (SR-042) as it is.
    Keep the old inclusive formula as a named function in guide-window-end.js so the exclusive-end classifier
@@ -180,7 +191,8 @@ Order of commits:
    re-pin G36+AR-08 and G36+LC-PROV as AR-08 and LC-PROV. formal-date-scheduler replays must not change.
 6. Docs: schedule-shift-rules.md SR-023 "코드 미반영" line becomes the code reference.
 Rollout: deploy functions first (old apps are safe for shifts: they send offsets, not windows); ship the iOS build next.
-No migration of stored windows. Count (read only) affected pending Todos in prod before the deploy and report it.
+No migration of stored windows (owner Q3). Count (read only) affected pending Todos in prod before the deploy and report
+it. Do not add a min-version gate step or a restore-correcting trigger for old app restores (owner Q2).
 Not in scope: no-duration iOS end (fix/ios-custom-month-shift), month portions (SR-043, already right), the stored
 path SR-042.
 ```
