@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # run-checks: push-range
+# run-checks: tree
+# run-checks: toolchain swiftlint version
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
 # A staged parentodo-ios/.swiftlint.yml or a staged copy of this check changes the result for every file, so --staged
 # then lints every tracked one too.
@@ -42,5 +44,5 @@ printf '%s\n' "$output" | LC_ALL=C root="$root" awk 'BEGIN { root = ENVIRON["roo
     found = 1; next
   }
   { print }
-  END { if (!found) print "SWIFTLINT: swiftlint failed without naming a line at parentodo-ios/.swiftlint.yml:1. Fix: run (cd parentodo-ios && swiftlint lint --strict) and read its output." }'
+  END { if (!found) print "SWIFTLINT: swiftlint failed without naming a line at parentodo-ios/.swiftlint.yml:1. Fix: run swiftlint lint in parentodo-ios with the flags of this check and read its output." }'
 exit 1

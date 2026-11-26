@@ -6,7 +6,9 @@ const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "lib/changed-paths.js"];
+for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
+
+const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -67,8 +69,9 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.match(r.stdout, /\[gate\] 2 +passed +\d+\.\ds +0 +echo two/);
   const again = gate(l);
   assert.equal(again.status, 0, again.stdout + again.stderr);
-  assert.match(again.stdout, /cache hit: echo one \(digest [0-9a-f]{12}, passed /);
-  assert.match(again.stdout, /cache hit: echo two \(digest [0-9a-f]{12}, passed /);
+  const tree = git(l.repo, "rev-parse", "HEAD^{tree}").slice(0, 12);
+  assert.match(again.stdout, new RegExp("^already passed on tree " + tree + ": echo one$", "m"));
+  assert.match(again.stdout, new RegExp("^already passed on tree " + tree + ": echo two$", "m"));
 });
 
 // Review r2 of doc-line-cite-checks: a lane that adds a cites-at marker takes its doc out of the drift check, so the

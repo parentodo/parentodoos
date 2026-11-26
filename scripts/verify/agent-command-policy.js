@@ -6,7 +6,7 @@
 
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript,
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
 } = require("./agent-command-rules");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -60,6 +60,8 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
     if (!verdict.allowed) return verdict;
   }
   const command = tokens.join(" ");
+  const forged = program ? checkPassStore(program, args) : null;
+  if (forged) return forged;
   switch (program) {
     case "":
       return null;
