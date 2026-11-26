@@ -96,6 +96,8 @@ extension FormalSyncGraphDriver {
             let code = FormalSyncClock.row(of: server.documents[FormalSyncClock.todoPath(todo)])
             if code != row { found.append("srv.\(todo) \(code.map(String.init(describing:)) ?? "missing") want \(row)") }
         }
+        let active = activeParents
+        if active != target.active { found.append("active \(active.sorted()) want \(target.active.sorted())") }
         let ids = Dictionary(uniqueKeysWithValues: opNumbers.map { ($0.value, $0.key) })
         for op in 1..<target.nextOp {
             let document = ids[op].flatMap { server.documents[FormalSyncClock.operationPath($0)] }
@@ -142,6 +144,12 @@ extension FormalSyncGraphDriver {
         let pending = device.storage.pendingWritePaths.map { opNumber($0.documentID) }
         if pending != model.pending { found.append("pend \(pending) want \(model.pending)") }
         for op in 1..<target.nextOp {
+            // LC5e: the model's cacheOps "ended" is the device's LocallyEndedOperationLog entry, and an ended op's
+            // cached doc is no longer tracked; a pending op still reads "queued" (cacheOp).
+            let ended = ids[op].map { device.ledger.contains(familyId: Self.familyId, operationId: $0) } ?? false
+            let modelEnded = model.cacheOps[op - 1] == "ended"
+            if ended != modelEnded { found.append("cacheOps.op\(op) ended \(ended) want \(modelEnded)") }
+            guard model.cacheOp(op) != "ended" else { continue }
             let cached = ids[op].flatMap { device.storage.cache[FormalSyncClock.operationPath($0)] }
             let state = cached?["state"] as? String ?? "absent"
             if state != model.cacheOp(op) { found.append("cacheOps.op\(op) \(state) want \(model.cacheOp(op))") }

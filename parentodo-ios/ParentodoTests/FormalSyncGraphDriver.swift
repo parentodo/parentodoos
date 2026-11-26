@@ -35,6 +35,11 @@ final class FormalSyncGraphDriver {
 
     var storeNow: Date { FormalSyncClock.noon(today) }
 
+    /// The server family doc's active_parent_user_ids, which the Rules read.
+    var activeParents: Set<String> {
+        Set(server.documents[FormalSyncClock.familyPath]?["active_parent_user_ids"] as? [String] ?? [])
+    }
+
     func name(_ operation: TodoMutationOperation) {
         guard opNumbers[operation.id] == nil else { return }
         opNumbers[operation.id] = nextOpNumber
@@ -44,6 +49,7 @@ final class FormalSyncGraphDriver {
     func opNumber(_ id: String?) -> Int { id.flatMap { opNumbers[$0] } ?? -1 }
 
     func setUp(_ initial: FormalSyncState) async throws {
+        server.documents[FormalSyncClock.familyPath] = ["active_parent_user_ids": initial.active.sorted()]
         for (todo, rank) in graph.header.constants.todos {
             guard let row = initial.server[todo] else { continue }
             server.documents[FormalSyncClock.todoPath(todo)] = FormalSyncClock.todoDocument(todo, rank: rank, row: row)
@@ -72,6 +78,10 @@ final class FormalSyncGraphDriver {
         switch (action, device) {
         case ("DayPasses", _):
             today += 1
+        case ("Deactivate", _):
+            // The parent leaves: the family doc drops the uid, so the Rules and the callable refuse it from here on.
+            let remaining = activeParents.subtracting([words[1]]).sorted()
+            server.documents[FormalSyncClock.familyPath]?["active_parent_user_ids"] = remaining
         case ("UserShift", let device?):
             try userShift(device, source: source, target: target)
         case ("UserToggle", let device?):
@@ -128,7 +138,10 @@ final class FormalSyncGraphDriver {
             FormalSyncURLProtocol.unregister(host: device.host)
         }
         for _ in 0..<20 { await Task.yield() }
-        for device in devices.values { device.holds.releaseAll() }
+        for device in devices.values {
+            device.holds.releaseAll()
+            UserDefaults().removePersistentDomain(forName: device.ledgerSuite)
+        }
     }
 
     private func userShift(_ device: FormalSyncReplayDevice, source: FormalSyncState, target: FormalSyncState) throws {
@@ -187,6 +200,9 @@ final class FormalSyncGraphDriver {
         guard edge.outcome != "network" else {
             wire.fail(.notConnectedToInternet)
             return
+        }
+        if edge.outcome.hasPrefix("403 permission-denied"), activeParents.contains(device.uid) {
+            problems.append("\(device.name).reply \(edge.outcome) but \(device.uid) is an active parent on the server")
         }
         writeServerShift(from: source, to: target, actor: devices[op.device]?.memberId ?? "")
         if choice == "lose" {

@@ -80,6 +80,8 @@ struct FormalSyncState: Sendable {
     let rev: Int
     let today: Int
     let nextOp: Int
+    /// family.active_parent_user_ids: the uids Deactivate has not removed.
+    let active: Set<String>
     let devices: [String: FormalSyncDeviceState]
 
     init(line: Substring) throws {
@@ -104,6 +106,7 @@ struct FormalSyncState: Sendable {
         rev = try parse.int(json["rev"])
         today = try parse.int(json["today"])
         nextOp = try parse.int(json["nextOp"])
+        active = Set(try parse.list(json["active"]).map { try parse.string($0) })
         var devices: [String: FormalSyncDeviceState] = [:]
         for name in try parse.object(json["online"]).keys {
             devices[name] = try parse.device(name)

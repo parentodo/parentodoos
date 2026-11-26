@@ -52,11 +52,20 @@ const PINNED = {
     ran: { "200 ok": 870, "400 failed-precondition stale_updated_at": 552 },
     counted: { device: 64286, network: 0, txn: 0 },
   },
+  Deactivate: {
+    ran: { "200 ok": 40, "400 failed-precondition stale_updated_at": 1522, "400 failed-precondition window_end_before_today": 109,
+      "403 permission-denied not_active_parent": 1978 },
+    counted: { device: 64996, network: 120, txn: 0 },
+  },
   MissedShift: {
     ran: { "200 ok": 519, "400 failed-precondition stale_updated_at": 1711, "400 invalid-argument incomplete_chain_scope": 4690 },
     counted: { device: 693142, network: 0, txn: 6694 },
   },
 };
+
+// A fixture directory whose landed cfg runs another scenario's script names that scenario in graph.json; shift-requests.json
+// and these pins are keyed by the directory.
+const MODEL_SCENARIO = { Deactivate: "ShiftOnly" };
 
 // Differences between an edge and the code that a rule explains. The design expects none for Node on day one; an
 // entry names its rule and pins the edge numbers per scenario by count and sha256, so the list only shrinks.
@@ -138,7 +147,7 @@ async function loadScenario(scenario) {
   const stateCount = await readTable(dir, "states", header.sha256.states, (line, number) => {
     if (needed.has(number)) states.set(number, JSON.parse(line));
   });
-  return { header, edges, stateCount, server, counted, actions, states };
+  return { scenario, header, edges, stateCount, server, counted, actions, states };
 }
 
 function revisionClock(state) {
@@ -156,7 +165,7 @@ function revisionClock(state) {
 
 const memberOf = (uid) => "member-" + uid;
 
-function seedDocs(header, state, clock) {
+function seedDocs(scenario, header, state, clock) {
   const docs = new Map();
   const uids = [...new Set(Object.values(header.constants.devices))].sort();
   for (const uid of uids) {
@@ -175,7 +184,7 @@ function seedDocs(header, state, clock) {
   state.srvOps.forEach((doc, index) => {
     const op = state.ops[index];
     if (doc.st === "absent" || !["chain", "solo"].includes(op.kind)) return;
-    const { registration } = shiftEntry(header.scenario, op);
+    const { registration } = shiftEntry(scenario, op);
     registration.state = doc.st;
     registration.payload.expected_updated_at_by_todo_id = relabel(registration.payload.expected_updated_at_by_todo_id, clock.label);
     docs.set("family/" + FAMILY + "/operations/op-" + (index + 1), registration);
@@ -253,13 +262,13 @@ function loadCallable() {
   }
 }
 
-function requestFor(header, state, edge, clock, used) {
+function requestFor(scenario, header, state, edge, clock, used) {
   const slot = slotOf(state, edge.step.arg, edge.step.path);
   assert.ok(slot.op > 0 && slot.ph === "call", "edge " + edge.number + ": the Send's slot holds no call");
   const op = state.ops[slot.op - 1];
   assert.equal(op.dev, edge.step.arg, "edge " + edge.number + ": the slot's op belongs to another device");
   used.add(opKey(op));
-  const { request } = shiftEntry(header.scenario, op);
+  const { request } = shiftEntry(scenario, op);
   request.operationId = "op-" + slot.op;
   request.expectedUpdatedAtByTodoId = relabel(request.expectedUpdatedAtByTodoId, (k) => clock.label(k).toISOString());
   return { auth: { uid: header.constants.devices[op.dev] }, data: request };
@@ -309,14 +318,14 @@ async function replayEdge(runner, graph, edge, mockTimers, used) {
   const from = graph.states.get(edge.src);
   const to = graph.states.get(edge.dst);
   const clock = revisionClock(from);
-  const docs = seedDocs(header, from, clock);
+  const docs = seedDocs(graph.scenario, header, from, clock);
   const untouched = new Map([...docs].filter(([key]) => !key.includes("/todos/")).map(([key, value]) => [key, JSON.stringify(value)]));
   runner.box.db = memoryDb(docs);
   mockTimers.setTime(clock.now);
   let result = null;
   let error = null;
   try {
-    result = await runner.callable.run(requestFor(header, from, edge, clock, used));
+    result = await runner.callable.run(requestFor(graph.scenario, header, from, edge, clock, used));
   } catch (caught) {
     error = caught;
   }
@@ -372,7 +381,7 @@ for (const scenario of Object.keys(PINNED)) {
   test("every server edge of the " + scenario + " sync graph replays through commitChainShift", async (t) => {
     const graph = await loadScenario(scenario);
     const { counts } = graph.header;
-    assert.equal(graph.header.scenario, scenario);
+    assert.equal(graph.header.scenario, MODEL_SCENARIO[scenario] ?? scenario);
     assert.deepEqual(graph.header.constants.fix, ["Q09", "LC5", "LC5e"], "the replay maps the wire of FIX = {Q09, LC5, LC5e}; a landed fix extends it");
     assert.equal(graph.edges, counts.edges);
     assert.equal(graph.stateCount, counts.states);

@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "model": "SyncScheduler",
+  "graph": "SyncGraph.tla",
+  "cfg": "landed/ShiftOnly.cfg",
+  "scenario": "ShiftOnly",
+  "constants": {
+    "budgets": {
+      "ackFail": 1,
+      "day": 1,
+      "deact": 1,
+      "loss": 1,
+      "offline": 1,
+      "restart": 0,
+      "rewrite": 0
+    },
+    "devices": {
+      "d1": "u1"
+    },
+    "fix": [
+      "Q09",
+      "LC5",
+      "LC5e"
+    ],
+    "initStart": {
+      "t1": -1,
+      "t2": 5
+    },
+    "initStatus": {
+      "t1": "pending",
+      "t2": "pending"
+    },
+    "scenario": "ShiftOnly",
+    "script": {
+      "d1": [
+        {
+          "delta": 1,
+          "kind": "chain",
+          "todo": "t1"
+        }
+      ]
+    },
+    "today0": 0,
+    "todos": {
+      "t1": 1,
+      "t2": 2
+    }
+  },
+  "initialState": 473,
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "counts": {
+    "states": 19048,
+    "edges": 68765,
+    "maxDepth": 28,
+    "actions": {
+      "Ack": 1240,
+      "DayPasses": 9302,
+      "Deactivate": 7716,
+      "DeliverOps": 2328,
+      "DeliverTodos": 8778,
+      "DrainFail": 3340,
+      "DrainPick": 10239,
+      "DrainStart": 2706,
+      "GoOffline": 1270,
+      "GoOnline": 1490,
+      "RetryFires": 2438,
+      "Send": 3769,
+      "StoreResult": 9549,
+      "SyncOpWrite": 4576,
+      "UserShift": 24
+    },
+    "outcomes": {
+      "200 ok": 40,
+      "400 failed-precondition stale_updated_at": 1522,
+      "400 failed-precondition window_end_before_today": 109,
+      "403 permission-denied not_active_parent": 1978,
+      "network": 120
+    }
+  },
+  "sha256": {
+    "states": "ac4c252a54ed155731dba2dd4ad0e53700acc16896cd3058ca1d597bb9ba5e31",
+    "edges": "30f1731091653b20ecc67a3d665e88ba05678ac2be30d141203c6a18e23de907",
+    "witness": "dd458de6968b09215982026a145b380a563d04babe495662abb3b29c34dccd3c"
+  }
+}

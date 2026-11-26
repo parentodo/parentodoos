@@ -396,10 +396,11 @@ RetryFires(d) ==
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
                  own, pend, cacheOps, base, reported, direct, sched, used, Ghosts>>
 
-\* loadOperations: the queued ops of this uid in the cache, read once per pass of the repeat loop.
+\* loadOperations: the queued ops of this uid in the cache, read once per pass of the repeat loop. LC5e: the loop's
+\* where clause skips an op in the ledger in the same run as the load, also while its op doc is a pending write.
 DrainCandidates(d) ==
   {i \in OpIds : ops[i].kind # None /\ CacheOp(d, i) = "queued" /\ Uid[ops[i].dev] = Uid[d]
-                 /\ i \notin drain[d].conf}
+                 /\ i \notin drain[d].conf /\ ~EndedOn(i)}
 
 \* One step of the loop: load the list once per pass, then send each listed op in (createdAt, id)
 \* order, skipping the ids confirmed in this drain. A listed op is sent even if its state changed after
@@ -427,8 +428,10 @@ DrainStop(d) ==
   /\ drain' = [drain EXCEPT ![d] = [Idle EXCEPT !.again = TRUE]]
   /\ retry' = [retry EXCEPT ![d] = TRUE]
   /\ direct' = IF Waiting(d) THEN [direct EXCEPT ![d].ph = "store", ![d].out = "network"] ELSE direct
+\* LC5e: the code reads the ledger for the next listed op as the previous one returns, so an op the direct path ended
+\* while this one was in flight is skipped; one already picked is sent (review: Swift Deactivate replay).
 DrainNext(d, i, s) ==
-  /\ drain' = [drain EXCEPT ![d].conf = @ \cup {i}, ![d].slot = NoSlot]
+  /\ drain' = [drain EXCEPT ![d].conf = @ \cup {i}, ![d].slot = NoSlot, ![d].list = {j \in @ : ~EndedOn(j)}]
   /\ UNCHANGED retry
   /\ direct' = IF Waiting(d) /\ direct[d].op = i
                THEN [direct EXCEPT ![d].ph = "store", ![d].out = s.out, ![d].rows = s.rows] ELSE direct
@@ -528,8 +531,13 @@ Send(d, p) ==
                                         !.out = IF lose THEN "network" ELSE res.out,
                                         !.rows = IF lose THEN EmptyFn ELSE res.rows,
                                         !.ack = IF inTxn /\ ~lose THEN "inTxn" ELSE None])
+             \* LC5e: enqueueAndReplay's catch ends a permission-denied op on the device as the reply returns
+             \* (TodoRepositoryLifecycle.swift), before the store's continuation (review: Swift Deactivate replay, A).
+             /\ cacheOps' = IF Fixed("LC5e") /\ p = "direct" /\ ~lose /\ res.out = "permission"
+                            THEN [cacheOps EXCEPT ![d][i] = "ended"] ELSE cacheOps
+  /\ (~online[d] => UNCHANGED cacheOps)
   /\ UNCHANGED <<today, active, ops, nextOp, online, pc, auth, view, lin, own, pend,
-                 cacheOps, base, reported, sched, retry, told, belief>>
+                 base, reported, sched, retry, told, belief>>
 
 \* Ack transaction after a server success (both paths). Offline, or an injected failure: deferred.
 \* Code today: a missing op doc (setData not yet on the server) or a terminal one is a no-op counted
@@ -581,7 +589,11 @@ DrainFail(d) ==
              /\ cacheOps' = [cacheOps EXCEPT ![d][i] = "ended"]
              /\ told' = IF storeTells THEN told ELSE [told EXCEPT ![i] = Append(@, OutMsg(s.out))]
              \* A store waiting on this op (QD) rolls back and reports itself (StoreResult).
-             /\ IF storeTells THEN UNCHANGED <<view, lin, own>> ELSE SetSt(d, FailAll(St(d), ops[i].ids, i))
+             \* Only a device that keeps its optimistic rows on a retryable outcome (QF) has a lineage to undo here;
+             \* the code today keeps none (review: Swift Deactivate replay, B). A store waiting on the op (QD) rolls
+             \* back and reports itself (StoreResult).
+             /\ IF storeTells \/ ~Fixed("QF") THEN UNCHANGED <<view, lin, own>>
+                ELSE SetSt(d, FailAll(St(d), ops[i].ids, i))
              /\ UNCHANGED srvOps
         ELSE /\ srvOps' = IF srvOps[i].st = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> IF keep THEN "queued" ELSE "rejected",
@@ -623,11 +635,9 @@ StoreResult(d) ==
              /\ reported' = IF Fixed("QH") /\ ~Retryable(s.out) THEN [reported EXCEPT ![d] = @ \cup {i}]
                             ELSE reported
   /\ direct' = [direct EXCEPT ![d] = NoSlot]
-  \* LC5e: the store's permission-denied result ends the op on the device too (its alert is the one report).
-  /\ cacheOps' = IF Fixed("LC5e") /\ direct[d].out = "permission" /\ Uid[d] \notin active
-                 THEN [cacheOps EXCEPT ![d][direct[d].op] = "ended"] ELSE cacheOps
+  \* (LC5e: a permission-denied direct result was already ended on the device at Send.)
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
-                 base, drain, sched, retry, used, applied, appliedIds, sent, cause,
+                 cacheOps, base, drain, sched, retry, used, applied, appliedIds, sent, cause,
                  belief, ideal>>
 
 \* ---------------------------------------------------------------------------

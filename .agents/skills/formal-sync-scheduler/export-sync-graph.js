@@ -133,7 +133,8 @@ function enabledActions(header, s) {
     if (s.drain[d].slot.ph === "replied" && s.drain[d].slot.out !== "ok") steps.push("DrainFail " + d + " - -");
     if (s.direct[d].ph === "store") steps.push("StoreResult " + d + " - -");
     if (online && canonical(s.auth[d]) !== canonical(srvRows)) steps.push("DeliverTodos " + d + " - -");
-    if (online && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st))) steps.push("DeliverOps " + d + " - -");
+    // An op the device ended (LC5e) stays "ended" in its cache and is no longer a difference to deliver.
+    if (online && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st && st !== "ended"))) steps.push("DeliverOps " + d + " - -");
     if (online && s.used.offline < budgets.offline) steps.push("GoOffline " + d + " - -");
     if (!online) steps.push("GoOnline " + d + " - -");
     if (s.used.restart < budgets.restart) steps.push("Restart " + d + " - -");
@@ -152,7 +153,8 @@ function enabledActions(header, s) {
 
 const SEND_OUTCOME = new RegExp("^(network|txn (ok|stale|permission)|200 ok( [a-z0-9]+,-?\\d+,(pending|done),\\d+)+"
   + "|400 failed-precondition (stale_updated_at|target_not_pending|window_end_before_today)"
-  + "|400 invalid-argument incomplete_chain_scope|500 internal The operation could not be completed\\.)$");
+  + "|400 invalid-argument incomplete_chain_scope|403 permission-denied not_active_parent"
+  + "|500 internal The operation could not be completed\\.)$");
 const accepted = (outcome) => outcome.startsWith("200 ok") || outcome === "txn ok";
 
 // A Send that was refused, or that never reached the server, changes only its own slot and the loss counter.
@@ -166,6 +168,10 @@ function refusedSendError(step, outcome, src, dst) {
       : key === "direct" && p === "direct" ? others(src.direct, dst.direct, (k) => k === d)
       : key === "drain" && p === "drain"
         ? others(src.drain, dst.drain, (k) => k === d) && others(src.drain[d], dst.drain[d], (k) => k === "slot")
+      // LC5e: a direct 403 permission-denied reply ends the op on the device (cacheOps "ended") as it returns.
+      : key === "cacheOps" && p === "direct" && outcome.startsWith("403 permission-denied ")
+        ? others(src.cacheOps, dst.cacheOps, (k) => k === d)
+          && src.cacheOps[d].every((v, k) => v === dst.cacheOps[d][k] || dst.cacheOps[d][k] === "ended")
         : false;
     if (!ok) return "a refused Send changed " + key + ": " + step + " " + outcome;
   }
