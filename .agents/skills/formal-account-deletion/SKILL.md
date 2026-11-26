@@ -11,9 +11,8 @@ Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/acco
 
 - `AccountDeletion.tla`: the model.
 - `single.cfg`, `race.cfg`, `twodb.cfg`, `liveness.cfg`: the four decided cfgs. Each must pass.
-- `codetoday.cfg`: the code as written (`WaitBeforeFlag = FALSE`). It must be violated; see "Finding" below.
 - `reach-race.cfg`, `reach-resume.cfg`, `reach-stray.cfg`: each lists one `Never...` invariant that must be violated. They show that the states the replay seeds end in are states of the model.
-- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all eight) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and the other four are VIOLATED on their one invariant (XFAIL).
+- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all seven) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and the three `reach-*.cfg` are VIOLATED on their one invariant (XFAIL).
 - `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 13 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on each mutant.
 - `coverage.txt`: the server files the model describes and the sync commit (FORMAL_SYNC).
 - Replay: `functions/test/formal-account-deletion-replay.integration.test.js`.
@@ -21,7 +20,7 @@ Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/acco
 ## How to run
 
 ```bash
-.agents/skills/formal-account-deletion/check.sh                          # eight cfgs (TLC; on opti)
+.agents/skills/formal-account-deletion/check.sh                          # seven cfgs (TLC; on opti)
 .agents/skills/formal-account-deletion/check.sh /tmp/ad single.cfg       # one cfg
 .agents/skills/formal-account-deletion/mutations.sh                      # 13 mutants (TLC; on opti)
 MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-account-deletion/mutations.sh   # anchors and syntax only, no TLC
@@ -92,21 +91,17 @@ Checks:
 
 Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. "No successor cap" has no mutant: the model does not have the `failedPermanent` successors.
 
-## Finding: step 5 can let the final pass skip its wait
+## Finding (fixed): step 5 could let the final pass skip its wait
 
-This comes from reading the code while transcribing it. TLC has not confirmed it; the replay test shows it on the real code.
+The model found this before TLC ran, while the code was being transcribed. At 74d00ae2, `purgeLastParentFamilies` wrote `families[fid].purged = true` to the fence first and `final_pass_after` to the record second, as two separate writes. If the record write threw, the next run, 1 minute later, skipped the purge, read `final_pass_after: null` and did the final pass at once. A cascade that had read its S0 guard before the purge could then write after completion and leave a document under the purged family for good. The old order is mutant 7 (`WaitBeforeFlag = FALSE`), and the trace is: `OtherParentLeave(b)`, `TriggerGuard`, `Request(a)`, `Claim`, `StepFence`, `StepDetach` (lastParent), steps 1b-3, `StepPurge`, `StepPurgeFlag`, `Yield`, `Claim`, steps 0-6, `StepFinal` (no wait), `StepDeleteAuth`, `StepComplete`, `TriggerWrite`.
 
-`purgeLastParentFamilies` (account-deletion-steps.js) writes `families[fid].purged = true` in the fence, then `final_pass_after` in the record. They are two separate writes. If the run fails between them (the record update throws), the catch in `runAccountDeletion` sets the backoff, which is 1 minute after the run's start on the first failure. The next run skips the purge (the fence says `purged`), reads `final_pass_after: null` in step 7 and does the final pass at once. A cascade that read its S0 guard before the purge and writes after that final pass leaves a document under the purged family for good: the map is cleared, and the deletion wrote no `purgedFamilies` marker.
-
-The model's trace (`codetoday.cfg`, expected): `OtherParentLeave(b)`, `TriggerGuard` (passes), `Request(a)`, `Claim`, `StepFence`, `StepDetach` (lastParent), steps 1b-3, `StepPurge`, `StepPurgeFlag`, `Yield`, `Claim`, steps 0-6, `StepFinal` (no wait), `StepDeleteAuth`, `StepComplete`, `TriggerWrite`: `NoOrphanAfterCompletion` is violated.
-
-The decided cfgs set `WaitBeforeFlag = TRUE`: `final_pass_after` is written before `purged`. That order is this lane's proposal, not a decision. The code is not changed here. When the code changes, delete the flag, `codetoday.cfg`, mutant 7 and the "code today" test of the replay.
+The code now writes `final_pass_after` first. A run that dies between the two writes purges again on the next run (the family is gone, so `purgeFamily` returns `purged` at once), rewrites the wait, and then sets the flag. Every cfg sets `WaitBeforeFlag = TRUE`, the code's order. The replay test "step 5 order" pins it on the real code: it failed on the old order and passes on the new one.
 
 ## Differences between the code and the design
 
 1. **Step 2b `scrubArchivedBy`** is in the code and not in design 3.3. The model has it (`StepScrub`).
 2. **Where the final-pass wait starts.** The design says the final pass runs one sweeper interval after the purge. The code sets `final_pass_after` to the run's start plus 5 minutes. A sweeper run may purge for up to 8 minutes, so the wait after the purge's end can be shorter than 5 minutes. The model has no clock and cannot show this.
-3. **The order of the two writes in step 5** (the finding above). The design names both writes and no order.
+3. **The order of the two writes in step 5.** The design names both writes and no order. The code now writes `final_pass_after` first (the finding above).
 4. **N2 is wider in the code.** The design counts NOT_FOUND in a family with `deleted_at` as done. `tolerateGoneFamily` swallows any error from steps 1b, 2, 2b and 3 when the family is gone or has `deleted_at`.
 5. **The checks before the record lookup.** The design sends a repeat call straight to the run. The code checks `databaseId` and `appleRevocation` first, so a repeat call with a bad value is refused.
 6. **Completion does not assert the fences** (design section 13, V3-1). The code relies on the loop: `runDatabaseSteps` returns null only after step 7. `CompletedFencesCleared` checks the same thing.
@@ -129,11 +124,11 @@ The decided cfgs set `WaitBeforeFlag = TRUE`: `final_pass_after` is written befo
 - **race**: two parents delete at once; the second deletion runs inside the first one's step 1.
 - **resume**: killed after step 1, resumed by the sweeper.
 - **stray**: the S0 window. The code has no seam between the guard read and the cascade's first write, so the late write is `createLifecycleOperation` called directly (the first write of `cascadeMemberArchive` after its guard).
-- **code today**: the finding. A failed `final_pass_after` write, a repeat call one minute later, completion with no wait, and a late write that stays. The test asserts this difference from the decided model, so a fix makes it fail.
+- **step 5 order**: the finding, fixed. A failed `final_pass_after` write, a repeat call one minute later that purges again and waits, a late cascade write during the wait, and a final pass that removes it.
 
 ## Left for opti
 
-1. `check.sh`: the four decided cfgs pass; `codetoday.cfg` and the three `reach-*.cfg` are violated on their named invariant. Write the states, depth and seconds here.
+1. `check.sh`: the four decided cfgs pass; the three `reach-*.cfg` are violated on their named invariant. Write the states, depth and seconds here.
 2. `mutations.sh`: 13 of 13 caught by the named check.
 3. If a decided cfg fails, read the trace before touching the model: it is either a transcription error here or a defect in the code. Report a defect with its trace; do not weaken the invariant.
 4. Replace the hand-written seeds with exported TLC traces if the lead wants the replay tied to TLC output.

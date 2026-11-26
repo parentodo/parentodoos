@@ -27,7 +27,7 @@ CONSTANTS Scenarios,            \* initial families, names from InitFam
           MaxDeviceWrites,      \* bound on Join, DeviceRef and DeviceUserDoc together
           WaitCoversCascades,   \* the timing assumption above; TRUE in every decided cfg
           WaitBeforeFlag        \* step 5 writes final_pass_after before families[fid].purged.
-                                \* FALSE is the code as written (codetoday.cfg); TRUE is the decided order.
+                                \* TRUE is the code's order; FALSE is the old order (mutant 7).
 
 Uids == {"a", "b"}
 Fams == {"f1", "f2"}

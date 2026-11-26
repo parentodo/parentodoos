@@ -2,7 +2,8 @@
 # sync = the commit at which the model was transcribed from these files. 2026-11-26: TLC has not run yet
 # (it runs on opti); SANY parsed the model and every mutant at this commit.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
-sync 74d00ae2
+sync a14d2a90
+# Step 5 write order changed to final_pass_after first in the commit after a14d2a90; the model already had that order.
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js

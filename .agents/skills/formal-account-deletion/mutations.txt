@@ -55,7 +55,7 @@ to:     WaitCoversCascades = FALSE
 
 invariant: NoOrphanAfterCompletion
 cfg: single.cfg
-why: the code's order in step 5: families[fid].purged first, final_pass_after second (codetoday.cfg)
+why: the old order in step 5 (74d00ae2): families[fid].purged first, final_pass_after second
 file: single.cfg
 from:     WaitBeforeFlag = TRUE
 to:     WaitBeforeFlag = FALSE

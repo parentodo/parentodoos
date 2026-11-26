@@ -348,11 +348,9 @@ test("seed stray (reach-stray.cfg): the S0 window; a late cascade write lands du
   });
 });
 
-// The finding of SKILL.md ("step 5 can let the final pass skip its wait"), on the real code. The decided model
-// (WaitBeforeFlag = TRUE) forbids the last two steps: there the second call would wait for final_pass_after and the
-// final pass would remove the late write. When step 5 writes final_pass_after first, this test fails; delete it
-// with codetoday.cfg then.
-test("code today (codetoday.cfg): a failed final_pass_after write lets the next run finish with no wait, and a late cascade write stays", async () => {
+// Step 5's write order (SKILL.md "Finding"): final_pass_after is written before families[fid].purged, so a run
+// that fails between the purge and those writes purges again on the next run and still waits for the final pass.
+test("step 5 order (race.cfg, WaitBeforeFlag): a failed final_pass_after write makes the next run purge again and wait, so the final pass removes a late cascade write", async () => {
   let failed = false;
   const failingRecordDatabase = {
     collection: (name) => ({
@@ -379,34 +377,36 @@ test("code today (codetoday.cfg): a failed final_pass_after write lets the next 
       ["a:detachFamilies", "StepDetach(a): lastParent", { fam: "A:/R:/deleted/due/by:a", aFence: "open:{f1=lastParent}" }],
       ...idleSteps("a", ["archiveCascade", "deleteOperations", "scrubArchivedBy"]),
       ["a:deleteInvites", "StepInvites(a)", { a: "linked/pending/op,archivedBy" }],
-      ["a:returns", "StepPurge(a), StepPurgeFlag(a), then Yield(a): the final_pass_after write threw", {
-        fam: "gone", a: "none/none/", aFence: "open:{f1=purged}", aRec: "backoff/null",
+      ["a:returns", "StepPurge(a), then Yield(a): the final_pass_after write threw, so purged is not set", {
+        fam: "gone", a: "none/none/", aRec: "backoff/null",
       }],
-      ["clock:backoff", "the backoff passes: one minute, not the five of the wait", { aRec: "due/null" }],
+      ["clock:backoff", "the backoff passes", { aRec: "due/null" }],
       ["a:ensureFence", "Claim(a), StepFence(a)", { aRec: "held/null" }],
-      ...idleSteps("a", [...BEFORE_PURGE, "purgeLastParentFamilies"]),
+      ...idleSteps("a", BEFORE_PURGE),
+      ["a:purgeLastParentFamilies", "StepPurge(a) again, StepPurgeWait(a), StepPurgeFlag(a)", { aFence: "open:{f1=purged}", aRec: "held/pending" }],
       ["a:deleteUserDocuments", "StepUserDocs(a)", { aDocs: "nouser/auth" }],
-      ["a:finalPass", "StepFinal(a): final_pass_after is null, so no wait", { aFence: "done:{}" }],
+      ["a:returns", "StepFinal(a) waits for final_pass_after", { aRec: "waiting/pending" }],
+      ["cascade:lateWrite", "TriggerWrite during the wait", { residue: true }],
+      ["a:ensureFence", "WaitElapses, Claim(a), StepFence(a)", { aRec: "held/elapsed" }],
+      ...idleSteps("a", [...BEFORE_PURGE, "purgeLastParentFamilies", "deleteUserDocuments"]),
+      ["a:finalPass", "StepFinal(a): the final pass removes the late write", { residue: false, aFence: "done:{}" }],
       ["a:deleteAuth", "StepDeleteAuth(a)", { aDocs: "nouser/noauth" }],
-      ["a:completes", "StepComplete(a)", { aRec: "completed/null" }],
-      ["cascade:lateWrite", "TriggerWrite after completion: NoOrphanAfterCompletion is violated", { residue: true }],
-      ["sweep:later", "no later run removes it", {}],
+      ["sweep:returns", "StepComplete(a)", { aRec: "completed/elapsed" }],
     ],
-    async drive({ world, clock, checkpoint, request, sweep, lateCascadeWrite }) {
+    async drive({ clock, checkpoint, request, sweep, lateCascadeWrite }) {
       const recordDatabase = (databaseId) => (databaseId === "parentodo-prod" ? failingRecordDatabase : db);
       assert.deepEqual(await request("a", { dbFor: recordDatabase }), { state: "inProgress", family_cases: ["lastParent"] });
       assert.equal(failed, true, "the final_pass_after write failed once");
       await checkpoint("a:returns");
       clock.advance(MINUTE);
       await checkpoint("clock:backoff");
-      assert.deepEqual(await request("a"), { state: "completed", family_cases: ["lastParent"] });
-      await checkpoint("a:completes");
+      assert.deepEqual(await request("a"), { state: "inProgress", family_cases: ["lastParent"] });
+      await checkpoint("a:returns");
       await lateCascadeWrite();
       await checkpoint("cascade:lateWrite");
-      clock.advance(DAY);
+      clock.advance(5 * MINUTE);
       await sweep();
-      await checkpoint("sweep:later");
-      await world.familyRef.firestore.recursiveDelete(world.familyRef);
+      await checkpoint("sweep:returns");
     },
   });
 });
