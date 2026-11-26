@@ -133,6 +133,69 @@ test("an exported PARENTODO_CHECK_ROOT does not redirect the dependency link awa
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), true);
 });
 
+// A real functions/node_modules made by npm ci (the old Fix text) stayed in use after git merge dev/build bumped the
+// lock, and the gate stamped the new tree on the old deps (review of 4f47cdc9, finding 2).
+test("a real functions/node_modules folder installed for another package-lock.json is refused before any row runs", (t) => {
+  const l = lane(t, ["touch ran"], {}, { functions: true });
+  const versions = (v) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/firebase-admin": { version: v } } }) + "\n";
+  fs.writeFileSync(path.join(l.repo, "functions/package-lock.json"), versions("2.0.0"));
+  git(l.repo, "commit", "-qam", "bump firebase-admin");
+  const modules = path.join(l.repo, "functions/node_modules");
+  fs.mkdirSync(path.join(modules, "firebase-admin"), { recursive: true });
+  fs.writeFileSync(path.join(modules, "firebase-admin/package.json"), "{}\n");
+  fs.writeFileSync(path.join(modules, ".package-lock.json"), versions("1.0.0"));
+  const stale = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(stale.status, 2, stale.stdout + stale.stderr);
+  assert.match(stale.stderr, /FUNCTIONS:NODE_MODULES_STALE: functions\/node_modules is a folder installed for another package-lock\.json.*Fix: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+  assert.ok(fs.existsSync(path.join(modules, "firebase-admin/package.json")), "the folder was deleted");
+  fs.writeFileSync(path.join(modules, ".package-lock.json"), versions("2.0.0"));
+  const current = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(current.status, 0, current.stdout + current.stderr);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), true);
+  assert.equal(fs.lstatSync(modules).isSymbolicLink(), false, "a current real folder is used as it is");
+});
+
+const npmCalls = (l) => (fs.existsSync(path.join(l.dir, "npm-calls")) ? fs.readFileSync(path.join(l.dir, "npm-calls"), "utf8").trim().split("\n").length : 0);
+function link(l, volume) {
+  return new Promise((resolve) => {
+    const child = spawn("bash", ["scripts/verify/checks.d/50-functions-tests.sh", "--link"], { cwd: l.repo, env: { ...l.env, PARENTODO_BUILD_VOLUME_ROOT: volume } });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("close", (code) => resolve({ code, stderr }));
+  });
+}
+
+// Two gates that start together on one lock both installed. In the window between a run's "not installed" check and
+// its rm -rf of the broken cache, the other run's fresh copy could be deleted under its link (review of 4f47cdc9).
+test("two --link runs at once for the same package-lock.json install once and both link that copy", async (t) => {
+  const a = lane(t, [], {}, { functions: true });
+  const b = lane(t, [], {}, { functions: true });
+  for (const l of [a, b]) {
+    const npm = path.join(l.dir, "bin/npm");
+    fs.writeFileSync(npm, fs.readFileSync(npm, "utf8").replace("#!/bin/sh\n", "#!/bin/sh\nsleep 2\n"));
+  }
+  const volume = path.join(a.dir, "volume");
+  const runs = await Promise.all([link(a, volume), link(b, volume)]);
+  for (const r of runs) assert.equal(r.code, 0, r.stderr);
+  assert.equal(npmCalls(a) + npmCalls(b), 1, "both runs installed");
+  const target = fs.readlinkSync(path.join(a.repo, "functions/node_modules"));
+  assert.equal(fs.readlinkSync(path.join(b.repo, "functions/node_modules")), target);
+  assert.ok(fs.existsSync(path.join(target, "firebase-admin/package.json")), "the linked copy is not installed");
+});
+
+// The key hashed package.json and package-lock.json joined, so bytes moved from one file to the other kept the key.
+test("the install key tells apart two trees whose package.json and package-lock.json differ but join to the same bytes", async (t) => {
+  const a = lane(t, [], {}, { functions: true });
+  const b = lane(t, [], {}, { functions: true });
+  fs.writeFileSync(path.join(b.repo, "functions/package.json"), '{ "name": "functions" }\n{');
+  fs.writeFileSync(path.join(b.repo, "functions/package-lock.json"), ' "lockfileVersion": 3 }\n');
+  const volume = path.join(a.dir, "volume");
+  for (const l of [a, b]) { const r = await link(l, volume); assert.equal(r.code, 0, r.stderr); }
+  assert.notEqual(fs.readlinkSync(path.join(a.repo, "functions/node_modules")), fs.readlinkSync(path.join(b.repo, "functions/node_modules")));
+  assert.equal(npmCalls(a) + npmCalls(b), 2);
+});
+
 test("a dirty tree is refused before any row runs", (t) => {
   const l = lane(t, ["touch ran"]);
   fs.writeFileSync(path.join(l.repo, "change.js"), "2\n");

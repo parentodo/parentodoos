@@ -30,22 +30,32 @@ modules="$root/functions/node_modules"
 lock="$root/functions/package-lock.json"
 cache=""
 if [ -f "$lock" ]; then
-  key="$(cat "$root/functions/package.json" "$lock" | shasum -a 256 | cut -c1-16)"
+  # One hash per file, so no shift of bytes between the two files gives two trees one key.
+  key="$({ shasum -a 256 <"$root/functions/package.json"; shasum -a 256 <"$lock"; } | shasum -a 256 | cut -c1-16)"
   cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
 fi
 # A link counts only when it points at this package-lock.json's cached install. A link made for an older lock kept
-# the old dependencies after a lock change, and the gate passed on them (review of 7bb837d3). A real folder stays.
+# the old dependencies after a lock change, and the gate passed on them (review of 7bb837d3). A real folder counts
+# only when npm's record of it lists the versions of functions/package-lock.json (review of 4f47cdc9, finding 2).
 if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
-   || { [ -L "$modules" ] && [ "$(readlink "$modules")" != "$cache/node_modules" ]; }; then
-  # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
+   || { [ -L "$modules" ] && [ "$(readlink "$modules")" != "$cache/node_modules" ]; } \
+   || { [ ! -L "$modules" ] && [ -f "$lock" ] && ! functions_deps_match_lock "$modules" "$lock"; }; then
+  # Only a link or an empty folder is replaced; a folder with files is someone's install and is refused, not deleted.
   if [ "$mode" != --warm ] && [ -e "$modules" ] && [ ! -L "$modules" ] && ! rmdir "$modules" 2>/dev/null; then
-    echo "FUNCTIONS:NODE_MODULES_MISSING: functions/node_modules has files but no finished npm install with firebase-admin (node_modules/.package-lock.json and node_modules/firebase-admin), so the install is broken, at functions/package.json:1. Fix: (cd functions && npm ci)" >&2
+    if functions_deps_installed "$modules"; then
+      echo "FUNCTIONS:NODE_MODULES_STALE: functions/node_modules is a folder installed for another package-lock.json (its node_modules/.package-lock.json lists other package versions than functions/package-lock.json), so the tests would run on old dependencies, at functions/package-lock.json:1. Fix: rm -rf functions/node_modules, then run scripts/verify/checks.d/50-functions-tests.sh --link (it links the copy installed once per package-lock.json on the build volume; a folder that npm ci made in functions/ goes stale at the next lock change)" >&2
+    else
+      echo "FUNCTIONS:NODE_MODULES_MISSING: functions/node_modules has files but no finished npm install with firebase-admin (node_modules/.package-lock.json and node_modules/firebase-admin), so the install is broken, at functions/package.json:1. Fix: rm -rf functions/node_modules, then run scripts/verify/checks.d/50-functions-tests.sh --link (it links the copy installed once per package-lock.json on the build volume; a folder that npm ci made in functions/ goes stale at the next lock change)" >&2
+    fi
     exit 1
   fi
   if [ -z "$cache" ]; then
     echo "FUNCTIONS:NODE_MODULES_MISSING: functions/package-lock.json is missing, so the functions dependencies cannot be installed, at functions/package.json:1. Fix: git checkout dev/build -- functions/package-lock.json" >&2
     exit 1
   fi
+  # Runs that find no install take turns: one installs, the others wait and then link its copy. Without the turn, a
+  # run that found the cache missing could delete the copy another run had just renamed in (review of 4f47cdc9).
+  if ! functions_deps_installed "$cache/node_modules"; then functions_install_turn "$cache.lock"; fi
   if ! functions_deps_installed "$cache/node_modules"; then
     # A cache that is not installed is a broken copy; the rename below cannot replace a folder that has files.
     rm -rf "$cache"
@@ -74,6 +84,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
     # would move the second copy inside the first.
     node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
   fi
+  [ "$(readlink "$cache.lock" 2>/dev/null)" != "$$" ] || rm -f "$cache.lock"
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
 case "$mode" in --warm|--link) exit 0 ;; esac

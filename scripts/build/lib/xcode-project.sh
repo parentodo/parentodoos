@@ -5,6 +5,10 @@
 # folder it runs in, when that holds project.yml) has no generated project.pbxproj, or one older than the project.yml
 # beside it. xcodebuild exits 74 on a missing project only after the lease: the imac waited 1.5 h for a slot first
 # (2026-11-26). Usage: xcode_project_ready <label> <command...>. Prints the Fix and returns 2.
+# Known limit: it compares mtimes only. A project.pbxproj newer than project.yml that misses a source file added since
+# the last xcodegen generate (a merge that adds a test file) passes, and that file does not build. local-build.sh
+# catches it (regenerate_project_if_stale compares the file set), and so does preflight (xcodegen_first_missing_source);
+# a raw build-slot.sh run -- xcodebuild ... does not.
 xcode_project_ready() {
   local label="$1" arg prev="" project="" xcodebuild=false dir pbx
   shift
