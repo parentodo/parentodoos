@@ -23,7 +23,7 @@ cd "$root"
 # The rows run for minutes, and the preflight row refuses a tree without the functions dependencies, which a fresh
 # worktree does not have. So install (once per package-lock.json) and link them before any row runs: a missing
 # install then fails here, in the first seconds, with its fix, not after the first rows.
-if [ -f functions/package.json ] && ! scripts/verify/checks.d/50-functions-tests.sh --link; then
+if [ -f functions/package.json ] && ! PARENTODO_CHECK_ROOT="$root" scripts/verify/checks.d/50-functions-tests.sh --link; then
   echo "run-merge-gate: no row ran, because the functions dependencies are not installed (the lines above name why). Fix: apply the Fix above, then rerun." >&2
   exit 2
 fi

@@ -40,7 +40,7 @@ function lane(t, rows, after = {}, { functions } = {}) {
     fs.writeFileSync(path.join(repo, ".gitignore"), "functions/node_modules\n");
     fs.mkdirSync(path.join(dir, "volume"));
     fs.writeFileSync(path.join(bin, "npm"), functions
-      ? "#!/bin/sh\necho \"$*\" >> '" + path.join(dir, "npm-calls") + "'\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && echo '{}' > node_modules/.package-lock.json\n"
+      ? "#!/bin/sh\necho \"$*\" >> '" + path.join(dir, "npm-calls") + "'\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && cp package-lock.json node_modules/.package-lock.json\n"
       : "#!/bin/sh\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
   }
   fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "const RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (tier) => (tier === 'full' ? AFTER : {}), classify: (paths) => ({ tier: 'full', reasons: paths.map((p) => p + ': logic'), gate: GATES.full }) };\n");
@@ -105,6 +105,32 @@ test("a tree without functions/node_modules gets the dependencies installed once
   assert.equal(again.status, 0, again.stdout + again.stderr);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), true);
   assert.equal(fs.readFileSync(path.join(l.dir, "npm-calls"), "utf8").trim().split("\n").length, 1, "the installed copy is linked again, not installed again");
+});
+
+// A lane that ran the gate once keeps its link. When git merge dev/build then brings a new package-lock.json, the link
+// still pointed at the old lock's install, and the gate stamped the new tree on the old deps (review of 7bb837d3).
+test("a package-lock.json change relinks the dependencies to that lock's install before the rows run", (t) => {
+  const l = lane(t, ["cp functions/node_modules/.package-lock.json ../used-lock"], {}, { functions: true });
+  const first = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  const oldTarget = fs.readlinkSync(path.join(l.repo, "functions/node_modules"));
+  fs.writeFileSync(path.join(l.repo, "functions/package-lock.json"), '{ "lockfileVersion": 3, "bumped": true }\n');
+  git(l.repo, "commit", "-qam", "bump the lock");
+  const second = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.notEqual(fs.readlinkSync(path.join(l.repo, "functions/node_modules")), oldTarget, "the link still points at the old lock's install");
+  assert.equal(fs.readFileSync(path.join(l.dir, "used-lock"), "utf8"), '{ "lockfileVersion": 3, "bumped": true }\n', "the row ran on the old lock's deps");
+  assert.equal(fs.readFileSync(path.join(l.dir, "npm-calls"), "utf8").trim().split("\n").length, 2, "each lock is installed once");
+});
+
+// An exported PARENTODO_CHECK_ROOT (another lane's shell) made --link link that other tree (review of 7bb837d3).
+test("an exported PARENTODO_CHECK_ROOT does not redirect the dependency link away from the gated tree", (t) => {
+  const l = lane(t, ["test -f functions/node_modules/firebase-admin/package.json && touch ran"], {}, { functions: true });
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "run-merge-gate-other-"));
+  t.after(() => fs.rmSync(other, { recursive: true, force: true }));
+  const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1", PARENTODO_CHECK_ROOT: other });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), true);
 });
 
 test("a dirty tree is refused before any row runs", (t) => {

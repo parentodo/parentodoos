@@ -27,19 +27,25 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 source "$root/scripts/build/lib/functions-deps.sh"
 modules="$root/functions/node_modules"
-if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
+lock="$root/functions/package-lock.json"
+cache=""
+if [ -f "$lock" ]; then
+  key="$(cat "$root/functions/package.json" "$lock" | shasum -a 256 | cut -c1-16)"
+  cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
+fi
+# A link counts only when it points at this package-lock.json's cached install. A link made for an older lock kept
+# the old dependencies after a lock change, and the gate passed on them (review of 7bb837d3). A real folder stays.
+if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
+   || { [ -L "$modules" ] && [ "$(readlink "$modules")" != "$cache/node_modules" ]; }; then
   # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
   if [ "$mode" != --warm ] && [ -e "$modules" ] && [ ! -L "$modules" ] && ! rmdir "$modules" 2>/dev/null; then
     echo "FUNCTIONS:NODE_MODULES_MISSING: functions/node_modules has files but no finished npm install with firebase-admin (node_modules/.package-lock.json and node_modules/firebase-admin), so the install is broken, at functions/package.json:1. Fix: (cd functions && npm ci)" >&2
     exit 1
   fi
-  lock="$root/functions/package-lock.json"
-  if [ ! -f "$lock" ]; then
+  if [ -z "$cache" ]; then
     echo "FUNCTIONS:NODE_MODULES_MISSING: functions/package-lock.json is missing, so the functions dependencies cannot be installed, at functions/package.json:1. Fix: git checkout dev/build -- functions/package-lock.json" >&2
     exit 1
   fi
-  key="$(cat "$root/functions/package.json" "$lock" | shasum -a 256 | cut -c1-16)"
-  cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
   if ! functions_deps_installed "$cache/node_modules"; then
     # A cache that is not installed is a broken copy; the rename below cannot replace a folder that has files.
     rm -rf "$cache"
