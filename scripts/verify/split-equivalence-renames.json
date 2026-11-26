@@ -103,5 +103,12 @@
     "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
     "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
     "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
+  },
+  {
+    "file": "functions/test/shift-time-zone.test.js",
+    "from": "js: Q-03 zone: every IANA zone the runtime knows gives a date within one day of the server UTC date",
+    "to": "js: Q-03 zone: every IANA zone the runtime knows gives a date between the UTC-12 date and the UTC+14 date",
+    "reason": "Review of 0bc47124 (B1): the UTC date +-1 day bound was wider than the real zone range, so a -23:59 offset id would pass it. The bound is now the dates at UTC-12 and UTC+14, and the title states it; the body still runs every IANA zone the runtime knows at four instants. Renamed in the commit that adds this entry (the B1 fix on fix/server-q03-zone).",
+    "commit": "0bc47124ec3fd782b5a83882bcf9ad5bf74b33af"
   }
 ]

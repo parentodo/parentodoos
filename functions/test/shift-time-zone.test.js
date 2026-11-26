@@ -109,7 +109,11 @@ test("Q-03 zone: a present time_zone that is not a readable IANA id is refused a
   const at = "2026-11-25T12:00:00Z";
   const bad = ["Not/AZone", "", " UTC", "Asia/Seoul" + String.fromCharCode(0), "+05:00", "-23:59",
     "America/Los_Angeles".padEnd(65, "x"), "UTC".padEnd(65, " "), "GMT+1500", "GMT-1300", "GMT+0560", "GMT+5:30", "GMT-08:00",
-    null, 9, {}, ["UTC"], true];
+    null, 9, {}, ["UTC"], true,
+    // Review of 0bc47124 (B1): Node 22, 25 and 26 Intl read an offset that starts with U+2212 MINUS SIGN, up to 23:59
+    // behind UTC, a day before any real zone's.
+    ...["23:59", "13:00", "23", "05:00"].map((offset) => String.fromCharCode(0x2212) + offset),
+    "Etc/" + String.fromCharCode(0x2212) + "12", "America/Los Angeles", "Asia//Seoul", "/UTC", "UTC/"];
   for (const timeZone of bad) {
     const label = JSON.stringify(timeZone);
     assert.equal(await shiftAt(t, { at, start: 5, data: { time_zone: timeZone } }), "invalid_client_time_zone", label);
@@ -169,14 +173,41 @@ test("Q-03 zone: time_zone is not part of the durable registration compare (a re
   assert.equal(result.ok, true);
 });
 
-test("Q-03 zone: every IANA zone the runtime knows gives a date within one day of the server UTC date", () => {
+test("Q-03 zone (review B1): a U+2212 offset id cannot write a window that is past in every real zone", async (t) => {
+  // 12:30 UTC on 11-25: the earliest civil today anywhere is 11-25. A U+2212 "23:59" id read as an offset gives 11-24.
+  const at = "2026-11-25T12:30:00Z";
+  const docs = docsWith(-2);
+  assert.equal(await shiftAt(t, { at, docs, data: { time_zone: String.fromCharCode(0x2212) + "23:59" } }), "invalid_client_time_zone");
+  assert.equal(windowOf(docs, "c1"), "2026-11-23", "nothing written");
+  assert.equal(await shiftAt(t, { at, data: { time_zone: "Etc/GMT+12" } }), "window_end_before_today", "the earliest real zone");
+});
+
+test("Q-03 zone: an id the runtime reads to a day outside UTC-12..UTC+14 is refused, whatever the runtime accepts", (t) => {
+  const { shiftCivilToday } = require("../src/client-civil-today");
+  const real = Intl.DateTimeFormat;
+  // A runtime that reads "Test/Far_West" as UTC-23:59 and "Test/Far_East" as UTC+15, as a future Intl could.
+  const offsets = { "Test/Far_West": -(23 * 60 + 59), "Test/Far_East": 15 * 60 };
+  t.mock.method(Intl, "DateTimeFormat", function DateTimeFormat(locale, options) {
+    if (!(options.timeZone in offsets)) return new real(locale, options);
+    const shifted = { ...options, timeZone: "UTC" };
+    const format = new real(locale, shifted);
+    return { formatToParts: (now) => format.formatToParts(new Date(now.getTime() + offsets[options.timeZone] * 60000)) };
+  });
+  const now = new Date("2026-11-25T12:30:00Z");
+  assert.throws(() => shiftCivilToday("Test/Far_West", now), /invalid_client_time_zone/, "11-24 is before UTC-12's 11-25");
+  assert.throws(() => shiftCivilToday("Test/Far_East", new Date("2026-11-25T09:30:00Z")), /invalid_client_time_zone/, "11-26 is after UTC+14's 11-25");
+  assert.equal(shiftCivilToday("Etc/GMT+12", now), "2026-11-25");
+});
+
+test("Q-03 zone: every IANA zone the runtime knows gives a date between the UTC-12 date and the UTC+14 date", () => {
   const { shiftCivilToday } = require("../src/client-civil-today");
   const zones = Intl.supportedValuesOf("timeZone");
   assert.ok(zones.length > 300, `${zones.length} zones`);
   for (const instant of ["2026-11-25T00:00:00Z", "2026-11-25T11:59:59Z", "2026-11-25T12:00:00Z", "2026-11-25T23:59:59Z"]) {
     const now = new Date(instant);
     const utc = instant.slice(0, 10);
-    const bounds = [new Date(now.getTime() - 86400000).toISOString().slice(0, 10), new Date(now.getTime() + 86400000).toISOString().slice(0, 10)];
+    // The real range of zone offsets, not the UTC date +-1 day: a -23:59 zone would pass that wider bound.
+    const bounds = [new Date(now.getTime() - 12 * 3600000).toISOString().slice(0, 10), new Date(now.getTime() + 14 * 3600000).toISOString().slice(0, 10)];
     for (const zone of [...zones, "Etc/GMT+12", "Etc/GMT-14"]) {
       const day = shiftCivilToday(zone, now);
       assert.match(day, /^\d{4}-\d{2}-\d{2}$/, zone);
