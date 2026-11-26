@@ -80,7 +80,7 @@ test("waiters forced to race for one dead lock still take the turn one at a time
     const gate = path.join(box.root, `gate${loop}`);
     fs.writeFileSync(gate, "");
     deadLock(box.lock, `${deadPid()} ${EPOCH}`);
-    const run = waiters(box, 6, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate });
+    const run = waiters(box, 6, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: "1800" });
     await untilFiles(box.root, `gate${loop}.at.`, 6);
     fs.rmSync(gate);
     assertOneAtATime(box, await run, `loop ${loop}`);
@@ -100,7 +100,7 @@ test("a waiter that read a dead owner does not take over the live lock made afte
   deadLock(box.lock, `${deadPid()} ${EPOCH}`);
   const free = () => fs.rmSync(release, { force: true });
   // A ends its wait (prints "waiting for") or enters; either way B may then let go.
-  const a = waiters(box, 1, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate }, (text) => { if (text.includes("FUNCTIONS: waiting for")) free(); });
+  const a = waiters(box, 1, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: "1800" }, (text) => { if (text.includes("FUNCTIONS: waiting for")) free(); });
   await untilFiles(box.root, "gate.at.", 1);
   const b = new Promise((resolve) => {
     const child = spawn("bash", ["-c", [
@@ -118,6 +118,19 @@ test("a waiter that read a dead owner does not take over the live lock made afte
   assert.equal(runA.code, 0, runA.stderr);
   assert.deepEqual(fs.readFileSync(box.counts, "utf8").trim().split("\n").map(Number), [1, 1], "the paused waiter entered beside the holder that took the dead lock over");
   assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
+});
+
+// The gate is read from the environment, so a shell that exported it reaches it in production too (review of 2ec65f77).
+test("a test gate that nobody releases ends in a loud failure that names it, not a wait", { timeout: 600000 }, async (t) => {
+  const box = sandbox(t);
+  const gate = path.join(box.root, "gate");
+  fs.writeFileSync(gate, "");
+  deadLock(box.lock, `${deadPid()} ${EPOCH}`);
+  const [run] = await waiters(box, 1, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate, FUNCTIONS_LOCK_TEST_GATE_SECONDS: "1" });
+  assert.equal(run.code, 1, run.stderr);
+  assert.match(run.stderr, /FUNCTIONS: FUNCTIONS_LOCK_TEST_GATE=.*gate is set \(a test-only hook\): waiting up to 1 s/);
+  assert.match(run.stderr, /FUNCTIONS: FUNCTIONS_LOCK_TEST_GATE=.*gate still exists after 1 s, and nothing released it\. Fix: unset FUNCTIONS_LOCK_TEST_GATE/);
+  assert.equal(fs.readFileSync(box.counts, "utf8"), "", "the run took the turn");
 });
 
 // A run killed between its takeover rename and rm -rf leaves <lock>.grave.<pid>. A later run with that pid met a dead
