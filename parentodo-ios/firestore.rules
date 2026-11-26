@@ -1011,6 +1011,14 @@ service cloud.firestore {
         && get(memberPath(familyId, data.actor_member_id)).data.get('deleted_at', null) == null;
     }
 
+    // LC5: a parent who left the family reads the op docs it wrote, so the app's failure and ack transactions see the
+    // terminal state the server wrote at departure. A get only: no list, no write, and no doc that does not exist.
+    function isOwnOperation() {
+      return signedIn()
+        && resource != null
+        && resource.data.actor_uid == request.auth.uid;
+    }
+
     function validOperationCreate(familyId) {
       return isActiveOperationActor(familyId, request.resource.data)
         && validOperationBase(request.resource.data)
@@ -1478,7 +1486,8 @@ service cloud.firestore {
       }
 
       match /operations/{operationId} {
-        allow read: if isFamilyMember(familyId);
+        allow get: if isFamilyMember(familyId) || isOwnOperation();
+        allow list: if isFamilyMember(familyId);
         allow create: if validOperationCreate(familyId);
         allow update: if validOperationUpdate(familyId);
         allow delete: if false;
