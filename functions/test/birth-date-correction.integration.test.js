@@ -26,6 +26,7 @@ const runId = crypto.randomUUID();
 admin.initializeApp({ projectId: PROJECT_ID });
 const app = admin.initializeApp({ projectId: PROJECT_ID }, `birth-${runId}`);
 const db = getFirestore(app);
+require("./support/todo-creator-scan").installTodoCreatorScan(test, () => db);
 const auth = admin.auth(app);
 const firestoreRestBase = `http://${FIRESTORE_HOST}/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 const id = (label) => `${label}-${runId}`;

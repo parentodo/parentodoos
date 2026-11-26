@@ -40,6 +40,7 @@ const runId = crypto.randomUUID();
 const cleanupApp = admin.initializeApp({ projectId: PROJECT_ID });
 const app = admin.initializeApp({ projectId: PROJECT_ID }, `dmv2-${runId}`);
 const db = getFirestore(app);
+require("./support/todo-creator-scan").installTodoCreatorScan(test, () => db);
 const auth = admin.auth(app);
 const callableBase = `http://${FUNCTIONS_HOST}/${PROJECT_ID}/us-central1`;
 const firestoreRestBase = `http://${FIRESTORE_HOST}/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
