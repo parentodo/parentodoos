@@ -88,3 +88,20 @@ test("a build phase flag added later must reach verify-arch.sh too", () => {
   assert.strictEqual(problems.length, 1);
   assert.match(problems[0], /--baseline \.swiftlint-baseline\.json/);
 });
+
+// Review of d2198e78, nit 2: the routed-call pattern was not anchored and the exit status was not read, so a call that
+// ignores the result ("|| true"), or a commented-out call, passed.
+test("a verify-arch.sh whose run-checks.sh call ignores the result or is commented out fails", () => {
+  const line = '"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture || status=1';
+  assert.ok(VERIFY_ARCH.includes(line));
+  for (const broken of [
+    line.replace("|| status=1", "|| true"),
+    line.replace(" || status=1", ""),
+    "# " + line,
+    'echo "' + line.replaceAll('"', "") + '"',
+  ]) {
+    const problems = check(...today({ 1: VERIFY_ARCH.replace(line, broken) }));
+    assert.strictEqual(problems.length, 1, broken + "\n" + problems.join("\n"));
+    assert.match(problems[0], /does not run 10-swiftlint and 11-architecture through run-checks\.sh/, broken);
+  }
+});

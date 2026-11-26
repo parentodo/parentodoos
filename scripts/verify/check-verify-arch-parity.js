@@ -56,7 +56,8 @@ function check(projectYml, verifyArch, swiftlintCheck, architectureCheck) {
     }
   }
 
-  const routed = /run-checks\.sh"? --all --only (\S+)/.exec(verifyArch);
+  // The whole line, so a commented-out call, an echo of it, or a call whose failure is ignored ("|| true") does not count.
+  const routed = /^"\$SCRIPT_DIR\/run-checks\.sh" --all --only (\S+) \|\| status=1$/m.exec(verifyArch);
   const missing = ROUTED.filter((id) => !(routed && routed[1].split(",").includes(id)));
   if (missing.length) {
     problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh does not run ${missing.join(" and ")} through run-checks.sh, so the merge gate would skip what ${missing.length > 1 ? "they check" : "it checks"}, at ${VERIFY_ARCH}:1. Fix: keep the line "$SCRIPT_DIR/run-checks.sh" --all --only ${ROUTED.join(",")} || status=1 in verify-arch.sh.`);
