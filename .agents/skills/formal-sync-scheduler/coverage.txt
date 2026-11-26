@@ -44,7 +44,11 @@
 # token in active) and the PurgeOnly scenario, which describes hardDeleteExpiredTodo in functions/src/todo-lifecycle.js and
 # the acceptJoinFamily re-join in functions/src/invites.js. Neither file is listed below and the sync line did not move, for
 # the reason above: SANY only, no TLC. Add them with the two files named above once check.sh and mutations.sh pass.
-sync f68508aa46d07a268ae9e65fccf3a2c9de1e152f
+# 2026-11-26 (lane fix/lc5-deactivation, review lc5-deact F5): TLC ran at 890c46de on opti (check.sh 54/54, mutations.sh
+# 27/27, check-sync-graph-current.sh current), so the files the departure and re-join cases describe are listed now:
+# the sweep (departed-operations.js), its trigger host (member-triggers.js), the permanent delete the re-join case reads
+# (todo-lifecycle.js) and the re-join (invites.js). The sync line moves to 890c46de.
+sync 890c46de54b2e36ec39f6edd2915f7347b23c5c3
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
@@ -68,3 +72,7 @@ parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreActor.swift
 parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift
 functions/src/index-todos.js
+functions/src/departed-operations.js
+functions/src/member-triggers.js
+functions/src/todo-lifecycle.js
+functions/src/invites.js
