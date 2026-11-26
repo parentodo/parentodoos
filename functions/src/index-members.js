@@ -101,7 +101,7 @@ const restoreMemberCallable = onCall(logCallable("restoreMember", async (request
       uid: request.auth.uid,
       memberId,
     }, {
-      "failed-precondition": ["stale_member_revision", "member_not_archived", "operation_identity_mismatch"],
+      "failed-precondition": ["stale_member_revision", "member_not_archived", "member_not_restorable", "operation_identity_mismatch"],
       "not-found": ["member_not_found"],
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
     });

@@ -75,7 +75,7 @@ async function restoreMember(
       await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
       const memberSnap = await transaction.get(memberRef);
       if (!memberSnap.exists) throw new Error("member_not_found");
-      const member = memberSnap.data() || {};
+      const member = restorable(memberSnap.data() || {});
       if (member.deleted_at != null) throw new Error("member_not_archived");
       if ([expectedMemberRevision + 1, expectedMemberRevision + 2].includes(Number(member.revision || 0))
           && member.archived_at == null) {
@@ -135,7 +135,7 @@ async function restoreMember(
     await assertTransactionAuthority(transaction, db, uid, familyId, actorMemberId);
     const memberSnap = await transaction.get(memberRef);
     if (!memberSnap.exists) throw new Error("member_not_found");
-    return memberSnap.data() || {};
+    return restorable(memberSnap.data() || {});
   });
   const archivedRevision = Number(member.revision || 0);
   if (archivedRevision !== expectedMemberRevision && archivedRevision !== expectedMemberRevision + 1) {
@@ -225,6 +225,15 @@ async function restoreMember(
     state: result.state,
     replayed: result.state === "completed" && member.archived_at == null,
   };
+}
+
+// Only a Member archiveMember can archive (a child) can be restored. A parent's Member is archived by the parent's
+// own departure or account deletion; restoring it from another parent's device would make it active again while its
+// users doc no longer points at the family (the review lc5-deact F1 state). Client writes cannot clear archived_at
+// (validMemberSafeUpdate), so this callable is the only path.
+function restorable(member) {
+  if (member.role === "parent") throw new Error("member_not_restorable");
+  return member;
 }
 
 module.exports = {
