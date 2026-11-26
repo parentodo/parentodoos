@@ -1,0 +1,93 @@
+{
+  "NSPrivacyTracking": false,
+  "NSPrivacyTrackingDomains": [],
+  "collected": {
+    "NSPrivacyCollectedDataTypeEmailAddress": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeUserID": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "Analytics",
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeProductInteraction": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "Analytics"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeCrashData": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeName": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeSensitiveInfo": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeOtherUserContent": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeOtherDataTypes": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeDeviceID": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "Analytics",
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypePerformanceData": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    },
+    "NSPrivacyCollectedDataTypeOtherDiagnosticData": {
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "AppFunctionality"
+      ]
+    }
+  },
+  "accessedAPIs": {
+    "NSPrivacyAccessedAPICategoryUserDefaults": [
+      "CA92.1"
+    ],
+    "NSPrivacyAccessedAPICategoryFileTimestamp": [
+      "C617.1"
+    ]
+  }
+}
