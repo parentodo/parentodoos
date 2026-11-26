@@ -12,6 +12,41 @@ const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTE
   GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
 
 // A repo with the real runner, this check and its checks.d file. code(n) is a file of n distinct lines.
+// Every test that prints a DOC_LINE_DRIFT Fix also checks that Fix: a copy of the repo with every printed Fix applied
+// as printed must print no DOC_LINE_DRIFT failure in the same run.
+const FIX = /Fix: in (\S+) line (\d+), change "([^"]+)" to "([^"]+)"/g;
+let fixesChecked = 0;
+test.after(() => assert.ok(fixesChecked >= 8, `only ${fixesChecked} runs printed a Fix to check`));
+function applyFixesIn(dir, stdout) {
+  const fixes = [...stdout.matchAll(FIX)];
+  for (const [, doc, line, from, to] of fixes) {
+    const file = path.join(dir, doc);
+    const all = fs.readFileSync(file, "utf8").split("\n");
+    assert.ok(all[line - 1].includes(from), `${doc}:${line} has no "${from}"`);
+    all[line - 1] = all[line - 1].replace(from, to);
+    fs.writeFileSync(file, all.join("\n"));
+  }
+  return fixes.length;
+}
+function fixesHold(dir, result, rerun) {
+  const out = (result.stdout || "") + (result.stderr || "");
+  FIX.lastIndex = 0;
+  if (!FIX.test(out)) return result;
+  FIX.lastIndex = 0;
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), "doc-line-fix-"));
+  try {
+    fs.cpSync(dir, copy, { recursive: true });
+    applyFixesIn(copy, out);
+    const again = rerun(copy);
+    const after = (again.stdout || "") + (again.stderr || "");
+    assert.doesNotMatch(after, /^DOC_LINE_DRIFT:/m, `a printed Fix, applied, still fails:\n${out}\n---\n${after}`);
+    fixesChecked++;
+  } finally {
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
+  return result;
+}
+
 function repo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-line-cites-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -26,8 +61,10 @@ function repo(t) {
   fs.chmodSync(path.join(dir, "scripts/verify/checks.d/14-doc-line-cites.sh"), 0o755);
   sh("init", "-q", "-b", "main");
   const commit = (message) => { sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
-  const staged = () => { sh("add", "-A"); return spawnSync("bash", ["scripts/verify/run-checks.sh", "--staged"], { cwd: dir, encoding: "utf8", env }); };
-  const all = (extra = {}) => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: dir, encoding: "utf8", env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  const stagedIn = (at) => { spawnSync("git", ["add", "-A"], { cwd: at, env }); return spawnSync("bash", ["scripts/verify/run-checks.sh", "--staged"], { cwd: at, encoding: "utf8", env }); };
+  const staged = () => fixesHold(dir, stagedIn(dir), stagedIn);
+  const allIn = (at, extra = {}) => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: at, encoding: "utf8", env: { ...env, ...extra }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  const all = (extra = {}) => fixesHold(dir, allIn(dir, extra), (at) => allIn(at, extra));
   return { dir, sh, put, commit, staged, all };
 }
 const code = (n, prefix = "line") => `${Array.from({ length: n }, (_, i) => `const ${prefix}${i + 1} = ${i + 1};`).join("\n")}\n`;
@@ -419,22 +456,10 @@ test("DOC_LINE_DRIFT: a fix that moves a cite to a number another line of the do
 });
 
 // A check that prints a Fix is tested on the Fix being right: apply every printed Fix, and the check passes.
-function applyFixes(r, stdout) {
-  const fixes = [...stdout.matchAll(/Fix: in (\S+) line (\d+), change "([^"]+)" to "([^"]+)"/g)];
-  for (const [, doc, line, from, to] of fixes) {
-    const file = path.join(r.dir, doc);
-    const all = fs.readFileSync(file, "utf8").split("\n");
-    assert.ok(all[line - 1].includes(from), `${doc}:${line} has no "${from}"`);
-    all[line - 1] = all[line - 1].replace(from, to);
-    fs.writeFileSync(file, all.join("\n"));
-  }
-  return fixes.length;
-}
-
 test("DOC_LINE_DRIFT: applying every printed Fix makes the check pass, on disk and after the commit", (t) => {
   const r = repo(t);
   r.put("src/a.js", code(12));
-  r.put("docs/a.md", "first src/a.js:6\nsecond src/a.js:7\nrange src/a.js:3-4\nlist src/a.js:2, 9\n");
+  r.put("docs/a.md", "first src/a.js:6\nsecond src/a.js:7\nrange src/a.js:3-4\nlist src/a.js:2, 9\nnext src/a.js:10,11 and src/a.js:12\n");
   r.put("docs/b.md", "other src/a.js:7\n");
   r.commit("base");
   r.sh("update-ref", "refs/heads/dev/build", "HEAD");
@@ -443,10 +468,64 @@ test("DOC_LINE_DRIFT: applying every printed Fix makes the check pass, on disk a
   r.commit("moves every cited line (no pre-commit hook ran)");
   const stale = r.all();
   assert.equal(stale.status, 1, stale.stdout + stale.stderr);
-  assert.equal(applyFixes(r, stale.stdout), 5, stale.stdout);
+  assert.equal(applyFixesIn(r.dir, stale.stdout), 6, stale.stdout);
   const fixed = r.all();
   assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
   r.commit("applies the printed Fix lines");
   const pushed = r.all();
   assert.equal(pushed.status, 0, pushed.stdout + pushed.stderr);
+});
+
+// Review r8: judging by position missed a moved-and-edited line and a swap, and adjacent items got a wrong Fix.
+function lane(t, doc) {
+  const r = repo(t);
+  r.put("src/a.js", code(12));
+  r.put("docs/a.md", doc);
+  r.commit("base");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("src/a.js", insertAt(code(12), 1, ["// one"]));
+  return r;
+}
+
+test("DOC_LINE_DRIFT: adjacent items renumbered right pass (6,7 to 7,8; 6 and 7 to 7 and 8)", (t) => {
+  for (const [was, now] of [["see src/a.js:6,7\n", "see src/a.js:7,8\n"], ["see src/a.js:6 and src/a.js:7\n", "see src/a.js:7 and src/a.js:8\n"]]) {
+    const r = lane(t, was);
+    r.put("docs/a.md", now);
+    const result = r.staged();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+});
+
+test("DOC_LINE_DRIFT: a doc line moved and reworded with a stale cite fails with the right Fix", (t) => {
+  const r = lane(t, "A src/a.js:6\nB\nC\n");
+  r.put("docs/a.md", "B\nC\nA reworded src/a.js:6\n");
+  const result = r.staged();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match((result.stdout + result.stderr), /Fix: in docs\/a\.md line 3, change "src\/a\.js:6" to "src\/a\.js:7"/);
+});
+
+test("DOC_LINE_DRIFT: two reworded doc lines that swap, both stale, both fail with the right Fix", (t) => {
+  const r = lane(t, "x src/a.js:6\ny src/a.js:9\n");
+  r.put("docs/a.md", "y2 src/a.js:9\nx2 src/a.js:6\n");
+  const result = r.staged();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match((result.stdout + result.stderr), /line 1, change "src\/a\.js:9" to "src\/a\.js:10"/);
+  assert.match((result.stdout + result.stderr), /line 2, change "src\/a\.js:6" to "src\/a\.js:7"/);
+});
+
+test("DOC_LINE_DRIFT: a stale list on an unchanged line gets one Fix for the whole line", (t) => {
+  const r = lane(t, "see src/a.js:6 and src/a.js:7\n");
+  const result = r.staged();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match((result.stdout + result.stderr), /change "src\/a\.js:6 and src\/a\.js:7" to "src\/a\.js:7 and src\/a\.js:8"/);
+});
+
+test("DOC_LINE_DRIFT: when renumbering would leave the line wrong, the check prints no Fix and stays red", (t) => {
+  const r = lane(t, "see src/a.js:6,7\n");
+  r.put("docs/a.md", "see again src/a.js:6,7\n");
+  const result = r.staged();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match((result.stdout + result.stderr), /No safe automatic fix: check this cite by hand/);
+  assert.doesNotMatch((result.stdout + result.stderr), /Fix: in/);
 });
