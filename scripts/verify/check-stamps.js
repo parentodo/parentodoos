@@ -13,8 +13,11 @@
 //   <blank line>
 //   pass <sha256 of node and the check's toolchain output> <ISO time> <check id>      one line per pass
 // A ref is read only when all of that holds. A hand-written file under .git, or a ref set to any other object, is not
-// a pass. To fake one, a person has to run git commit-tree with this exact message for that tree and git update-ref
-// on this ref name, which no accident or careless edit does. This is not cryptographic security.
+// a pass. The "record" command below writes a real one without running the check; it exists for run-checks.sh, which
+// calls it only after the checks passed. An agent's shell command that runs it, writes refs/parentodo-checks with git
+// update-ref, or writes the gate-row or checked-tree files is refused as CHECK-PASS-FORGED by the Bash guard
+// (scripts/verify/agent-command-rules.js checkPassStore). A person can still forge a pass on purpose; this is not
+// cryptographic security, and PARENTODO_GATE_NO_CACHE=1 runs every check again.
 // Each record also prunes: a ref whose last pass is older than PRUNE_DAYS, and every ref past the newest PRUNE_KEEP,
 // is deleted with its old object id as the expected value, all in one transaction. A ref that a run moves meanwhile
 // makes the transaction fail, and nothing is deleted until the next record. A deleted ref only costs a rerun: a lookup

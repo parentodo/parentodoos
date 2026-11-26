@@ -60,7 +60,8 @@ A check runs once per tree
   neither runs every time, and check-stamps.test.js fails until it declares one. When in doubt, write "outside": it
   costs a run, a wrong "tree" skips a check.
 - A tree check that passes is recorded in refs/parentodo-checks/ (scripts/verify/check-stamps.js; only a commit that
-  file makes counts). A later run with the same input prints "already passed on tree <12 hex>: <id>" and skips the
+  file makes counts). Only run-checks.sh records a pass, after the check passed; an agent command that runs
+  "check-stamps.js record" or writes the store by hand is refused (CHECK-PASS-FORGED). A later run with the same input prints "already passed on tree <12 hex>: <id>" and skips the
   check. The input is what the check was given: --all on a tree (--commit, a clean --all, and the checks of a --range
   push without push-range), or --staged on a tree over HEAD's tree (--staged, and the push-range checks of --range).
   A --staged pass judges only a change, so it never stands for --all, --commit or the merge gate. --commit-msg uses
