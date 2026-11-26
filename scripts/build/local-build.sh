@@ -296,10 +296,12 @@ fi
 # with the log tail at the first check after one fails, and every exit waits for them.
 # The rules suite proves each rule case directly; the integration lane only meets the
 # rules through the writes the app happens to make. It runs on its own offset ports (300).
-# No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself.
-# --check runs every unit test file once (the npm test set) under the read tracer and also fails when
-# scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads.
-run_functions_tests() { node "$REPO_DIR/scripts/verify/functions-test-deps.js" --check; }
+# No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself. They are
+# git-hook check 50, whose --all runs every unit test file once (the npm test set) under the read tracer and also fails
+# when scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads
+# (functions-test-deps.js --check). Through run-checks.sh a pass of --all on this tree, from a push or an earlier gate,
+# is not run again; a --staged or --range pass, which ran only the selected tests, never counts.
+run_functions_tests() { "$SCRIPT_DIR/../verify/run-checks.sh" --all --only 50-functions-tests; }
 phase_selected rules && bg_start "Firestore rules suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/run-rules-suite.sh"
 phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functions)" run_functions_tests
 

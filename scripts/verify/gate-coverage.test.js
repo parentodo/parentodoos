@@ -1,9 +1,10 @@
-// Fails when a check the full merge gate runs disappears: a GATES.full row, a phase the local-build row selects, or the
-// line in the script that phase runs. The table no longer carries the two rows that ran tests a second time
-// (node --test 'scripts/**/*.test.js' and cd functions && npm test): preflight's check_script_tests and local-build's
-// functions phase, which this test asserts, run the same tests. The functions phase runs them through
-// functions-test-deps.js --check: every unit test file of the npm test glob, plus the proof that the list the git
-// hooks select tests from is complete. The hooks run a selection; this gate is where the full set always runs.
+// Fails when a check the full merge gate runs disappears: a GATES.full row, a phase the local-build row selects, the
+// line in the script that phase runs, or the git-hook checks a row runs through run-checks.sh --only. The table no
+// longer carries the two rows that ran tests a second time (node --test 'scripts/**/*.test.js' and
+// cd functions && npm test): preflight's check_script_tests and local-build's functions phase, which this test asserts,
+// run the same tests. The functions phase is git-hook check 50 with --all, which runs functions-test-deps.js --check:
+// every unit test file of the npm test glob, plus the proof that the list the git hooks select tests from is complete.
+// The hooks run a selection; this gate is where the full set always runs.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -16,6 +17,8 @@ const LOCAL_BUILD = "scripts/build/local-build.sh";
 const LOCAL_BUILD_ROW = /(^|\s)scripts\/local-build\.sh(\s|$)/;
 const EMULATOR_SUITE = "scripts/verify/run-functions-emulator-suite.sh";
 const FUNCTIONS_DEPS = "scripts/verify/functions-test-deps.js";
+const FUNCTIONS_CHECK = "scripts/verify/checks.d/50-functions-tests.sh";
+const VERIFY_ARCH_ROW = /(^|\s)scripts\/verify\/verify-arch\.sh(\s|$)/;
 
 const code = (text) => text.split("\n").filter((l) => !/^\s*(#|\/\/)/.test(l)).join("\n");
 
@@ -45,16 +48,19 @@ const EMULATOR_PHASES = ["unit", "integration", "ui"];
 const replayTable = (repo) => repo.read("scripts/build/replay-suites.txt") !== null;
 const anchorSuite = (repo) => repo.read("parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift") !== null;
 
-// phases: each entry must be selected (an array: any one of them). gate: the row must pass --gate. line: the invocation, matched on the file without
-// comment lines; after: a marker the invocation must follow.
+// phases: each entry must be selected (an array: any one of them). gate: the row must pass --gate. line: the invocation,
+// matched on the file without comment lines; after: a marker the invocation must follow. inRow: the file belongs to
+// that GATES.full row instead of the local-build row.
 const CHECKS = [
-  { name: "verify-arch row", row: /(^|\s)scripts\/verify\/verify-arch\.sh(\s|$)/ },
+  { name: "verify-arch row", row: VERIFY_ARCH_ROW },
+  { name: "verify-arch runs SwiftLint and the architecture checker (checks 10 and 11)", inRow: VERIFY_ARCH_ROW, file: "scripts/verify/verify-arch.sh", line: /run-checks\.sh" --all --only 10-swiftlint,11-architecture \|\| status=1/ },
   { name: "check-formal-model --gate row", row: /(^|\s)node scripts\/verify\/check-formal-model\.js --gate(\s|$)/ },
   { name: "preflight-doctor", preflight: true, phases: [], file: LOCAL_BUILD, line: /verify\/preflight-doctor\.sh"; then/ },
   { name: "script tests (preflight check_script_tests)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_script_tests\s*$/ },
   { name: "script tests run node --test", preflight: true, phases: [], file: "scripts/verify/preflight/checks-scripts.sh", line: /run_script_test_run \S+ node --test "\$\{list\[@\]\}"/ },
   { name: "rules suite", phases: ["rules"], file: LOCAL_BUILD, line: /run-rules-suite\.sh/, after: /phase_selected rules/ },
-  { name: "functions unit tests phase (--check)", phases: ["functions"], file: LOCAL_BUILD, line: /node "\$REPO_DIR\/scripts\/verify\/functions-test-deps\.js" --check;/, after: /phase_selected functions/ },
+  { name: "functions unit tests phase (check 50)", phases: ["functions"], file: LOCAL_BUILD, line: /verify\/run-checks\.sh" --all --only 50-functions-tests;/, after: /phase_selected functions/ },
+  { name: "functions check 50 --all runs --check", phases: ["functions"], file: FUNCTIONS_CHECK, line: /^\s*\*\) out="\$\(node "\$deps" --check 2>&1\)" \|\| status=\$\? ;;$/ },
   { name: "functions --check runs every unit test file", phases: ["functions"], file: FUNCTIONS_DEPS, line: /mode === "--check" && rest\.length === 0\) process\.exitCode = runAndCheck\(unitTests\(\), true\);/ },
   { name: "functions --check takes its files from the npm test glob", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^const unitTests = \(root = ROOT\) => testFiles\(path\.join\(root, "functions\/test"\)\)\.unit\.map\(/ },
   { name: "functions --check fails on a failing test", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^  return run\.status !== 0 \|\| lines\.length \? 1 : 0;$/ },
@@ -87,9 +93,13 @@ const expanded = new WeakMap();
 function holds(check, rows, repo) {
   if (check.when && !check.when(repo)) return true;
   if (check.row) return rows.some((r) => check.row.test(r));
-  const run = localBuild(rows);
-  if (!run || (check.preflight && !run.preflight) || (check.gate && !run.gate)) return false;
-  if (!check.phases.every((p) => [].concat(p).some((one) => run.phases.has(one)))) return false;
+  if (check.inRow) {
+    if (!rows.some((r) => check.inRow.test(r))) return false;
+  } else {
+    const run = localBuild(rows);
+    if (!run || (check.preflight && !run.preflight) || (check.gate && !run.gate)) return false;
+    if (!check.phases.every((p) => [].concat(p).some((one) => run.phases.has(one)))) return false;
+  }
   if (check.executable && !repo.executable(check.executable)) return false;
   if (check.file === LOCAL_BUILD && !expanded.has(repo)) {
     const all = localBuildCode(repo).split("\n");
@@ -155,7 +165,8 @@ test("deleting any one check is reported by name", () => {
       const repo = check.when ? { ...disk, read: (rel) => (rel === "scripts/verify/functions-emulator-gate.test.js" ? "" : disk.read(rel)) } : disk;
       const rows = check.when ? [...GATES.full, EMULATOR_SUITE + " --port-offset 450"] : GATES.full;
       assert.deepEqual(missingChecks(rows, repo), [], check.name + " present");
-      assert.deepEqual(missingChecks(rows.filter((r) => !check.row.test(r)), repo), [check.name], check.name);
+      const inside = CHECKS.filter((c) => c.inRow === check.row).map((c) => c.name);
+      assert.deepEqual(missingChecks(rows.filter((r) => !check.row.test(r)), repo), [check.name, ...inside], check.name);
       continue;
     }
     const forced = (rel) => (check.when && rel === "scripts/build/replay-suites.txt" ? disk.read(rel) || "" : disk.read(rel));
@@ -170,7 +181,7 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const without = (phase) => GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, (m) => m.split(/[\s,]/).filter((p) => p !== phase).join(",").replace("--phase,", "--phase ")) : r));
   assert.deepEqual(missingChecks(without("rules"), disk), ["rules suite"]);
   assert.deepEqual(missingChecks(without("functions"), disk), CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).map((c) => c.name));
-  assert.equal(CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).length, 4);
+  assert.equal(CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).length, 5);
   const unitChecks = ["unit pass", ...CHECKS.filter((c) => (c.when === replayTable || c.when === anchorSuite) && c.when(disk)).map((c) => c.name)];
   assert.deepEqual(missingChecks(without("unit"), disk), [...unitChecks, "coverage gate"]);
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));
@@ -178,7 +189,7 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   assert.deepEqual(missingChecks(without("integration"), disk), ["integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("app"), disk), ["Siri artifact check", "accessibility audit"]);
   assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r + " --skip-preflight" : r)), disk), CHECKS.filter((c) => c.preflight).map((c) => c.name));
-  assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && (!c.when || c.when(disk))).map((c) => c.name));
+  assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && !c.inRow && (!c.when || c.when(disk))).map((c) => c.name));
 });
 
 test("dropping --gate from the local-build row reports the anchor pass alone", () => {
