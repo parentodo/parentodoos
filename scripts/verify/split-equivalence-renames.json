@@ -40,5 +40,12 @@
     "to": "js: every accepted vector keeps every window at or after the client today and refusals name a reason",
     "reason": "The shift parity model now judges the past floor on the client's civil today (SR-006, Q-03), so the test asserts windows against localToday instead of serverToday. The test still proves every accepted vector ends on or after the floor and every refusal names a reason.",
     "commit": "42f5d395a043c4955234fe5c26f26c1a616f53f6"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleRequestContractTests.swift",
+    "from": "queuedShiftSendsDrainDay",
+    "to": "queuedShiftSendsSendTimeZone",
+    "reason": "Q-03 zone rule (lead decision 2026-11-25): a shift sends the device time zone at each send instead of a civil today. The test still proves the queued payload keeps no send-time value and that a later send of the same queued shift carries the value read at that send, now the zone after a zone change.",
+    "commit": "62c8374c567c5cf65f1f3982b32f096edb0f89c0"
   }
 ]
