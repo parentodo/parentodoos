@@ -33,5 +33,12 @@
     "to": "js: F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed",
     "reason": "Owner Q-03 transition (2026-11-25): a missing today is now accepted (the earliest civil today, UTC-12). The remaining refusal cases (present but out of range, malformed, null) keep their own test under the new name.",
     "commit": "1b30f1071ed96a21372f2e540924de709adcd7f8"
+  },
+  {
+    "file": "scripts/verify/check-test-hygiene.test.js",
+    "from": "js: today's tree passes with the committed baseline (--all) in under 5 seconds",
+    "to": "js: today's tree passes with the committed baseline (--all)",
+    "reason": "Owner order 2026-11-26: no wall-clock bounds in gated tests. Part 1 (f97c94d1) dropped the 5 s assert, which failed the gate under load; the test still proves check-test-hygiene --all exits 0 on today's tree with the committed baseline.",
+    "commit": "b8f7ee9c2b2fd9f50e643123dc185e18603a8025"
   }
 ]
