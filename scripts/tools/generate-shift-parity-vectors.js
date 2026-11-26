@@ -8,9 +8,10 @@
 //   node scripts/tools/generate-shift-parity-vectors.js --check    # exit 1 when the file is not what the code gives
 //
 // Each vector runs the server's path for one request: candidates in sortChainCandidates order (a custom Todo is
-// its own only candidate, as in commitChainShift), selectShiftScope, then planChainShiftCommit with the client's
-// today. localToday is the civil date of now in the vector's zone, which the app sends as today (SR-006).
-// serverToday is earliestCivilToday(now), the day the server falls back to when a request has no today.
+// its own only candidate, as in commitChainShift), selectShiftScope, then planChainShiftCommit with the day the
+// server judges on. localToday is the civil date of now in the vector's zone: the app sends that zone as time_zone,
+// and the server takes the civil date of its clock there (SR-006). serverToday is earliestCivilToday(now), the day
+// the server falls back to when a request has no time_zone.
 
 const fs = require("node:fs");
 const path = require("node:path");
