@@ -50,7 +50,7 @@ source "$SCRIPT_DIR/lib/direct-exempt.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
-field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$2" | sed -n 1p; }
+field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
@@ -405,7 +405,7 @@ cmd_verify_report_one() {
   if [ "$(wc -l <"$report_path")" -lt 5 ]; then
     fail "$report_path is under five lines; a review that short cannot name what it read"
   fi
-  grep -aE 'APPROVE|approve|APPROVED' "$report_path" >/dev/null \
+  grep -qaE 'APPROVE|approve|APPROVED' < "$report_path" \
     || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
   local lane_path legacy=0
   lane_path="$(field laneReportPath "$covering")"

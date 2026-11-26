@@ -20,7 +20,7 @@ EOF
 for file in "$store"/*.json; do
   grep -q '"laneStatus"' < "$file" && continue
   grep -q '"kind": *"self"' < "$file" && continue
-  head="$(sed -n 's/.*"headSha": *"\([0-9a-f]*\)".*/\1/p' < "$file" | head -n 1)"
+  head="$(sed -n 's/.*"headSha": *"\([0-9a-f]*\)".*/\1/p' < "$file" | sed -n 1p)"
   grep -qxF "$head" <<<"$landed" || continue
   sum="$( { sha256sum < "$file" 2>/dev/null || shasum -a 256 < "$file"; } | cut -d' ' -f1)"
   printf '%s %s\n' "${file##*/}" "$sum"

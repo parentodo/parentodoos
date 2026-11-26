@@ -100,7 +100,7 @@ report_rule() {
     return 1
   fi
   [ "$verdict" = "APPROVE" ] || return 0
-  hit="$(grep -naiE '\(filled\)|<(verdict|APPROVE ?\| ?REQUEST_CHANGES)>|^[ #*>_-]*(verdict|recommendation|판정)[ *_]*:[ *_]*(TBD|TODO|\?+|\.\.\.)?[ *_]*$' "$report" | sed -n 1p || true)"
+  hit="$(grep -naiE '\(filled\)|<(verdict|APPROVE ?\| ?REQUEST_CHANGES)>|^[ #*>_-]*(verdict|recommendation|판정)[ *_]*:[ *_]*(TBD|TODO|\?+|\.\.\.)?[ *_]*$' < "$report" | sed -n 1p || true)"
   if [ -n "$hit" ]; then
     RULE_REASON="REPORT-PLACEHOLDER: the verdict in the report is a template placeholder, not a decision, at $report:${hit%%:*}. Fix: the reviewer replaces that line with the real verdict."
     return 1
@@ -124,12 +124,12 @@ report_rule() {
 lane_report_text_rule() {
   local path="$1" head="$2" bad
   bad="$(LC_ALL=C od -An -tu1 -v 2>/dev/null < "$path" | LC_ALL=C awk '
-    function stop(why) { print line + 1 ":" why; done = 1; exit }
+    function stop(why) { print line + 1 ":" why; done = 1 }
     { for (i = 1; i <= NF && !done; i++) { b = $i + 0
         if (need) { if (b < lo || b > hi) stop("a byte sequence that is not UTF-8"); need--; lo = 128; hi = 191; continue }
         if (b == 10) { line++; continue }
         if (b == 9 || (b >= 32 && b < 127)) continue
-        if (b < 32 || b == 127) stop(sprintf("the control byte 0x%02X", b))
+        if (b < 32 || b == 127) { stop(sprintf("the control byte 0x%02X", b)); continue }
         if (b >= 194 && b <= 223) { need = 1; lo = 128; hi = 191; continue }
         if (b >= 224 && b <= 239) { need = 2; lo = b == 224 ? 160 : 128; hi = b == 237 ? 159 : 191; continue }
         if (b >= 240 && b <= 244) { need = 3; lo = b == 240 ? 144 : 128; hi = b == 244 ? 143 : 191; continue }
@@ -152,8 +152,8 @@ legacy_lane_report_rule() {
     RULE_REASON="RECEIPT-LEGACY: $receipt has no laneStatus and is not in $list (the receipts recorded before the Lane-Status line, frozen with their sha256), so an old copy of review-receipt.sh may have written it, at $receipt:1. Fix: record again with the current script; the lane report must end with \"Lane-Status: DONE-VERIFIED head=<sha> executed=<N>\"."
     return 1
   fi
-  pin="$(sed -n 's/^freeze-pin \([0-9a-f]\{40\}\)$/\1/p' < "$list" | head -n 1)"
-  head="$(sed -n 's/.*"headSha": *"\([0-9a-f]*\)".*/\1/p' < "$receipt" | head -n 1)"
+  pin="$(sed -n 's/^freeze-pin \([0-9a-f]\{40\}\)$/\1/p' < "$list" | sed -n 1p)"
+  head="$(sed -n 's/.*"headSha": *"\([0-9a-f]*\)".*/\1/p' < "$receipt" | sed -n 1p)"
   if [ -z "$pin" ] || [ -z "$head" ] || ! git cat-file -e "$pin^{commit}" 2>/dev/null || ! is_ancestor "$head" "$pin"; then
     RULE_REASON="RECEIPT-LEGACY: $receipt names head ${head:-none}, which was not in dev/build at the freeze (freeze-pin ${pin:-missing} in $list), so it keeps no old lane report check, at $receipt:1. Fix: record again with the current script; the lane report must end with \"Lane-Status: DONE-VERIFIED head=<sha> executed=<N>\" (when the freeze-pin commit is missing in this clone, fetch it from the clone that froze the list)."
     return 1
@@ -161,7 +161,7 @@ legacy_lane_report_rule() {
   [ -z "$lane" ] && return 0
   RULE_REASON="$lane has no DONE-VERIFIED section; the lane has not reported its proof"
   grep -qa 'DONE-VERIFIED' < "$lane" || return 1
-  LANE_COUNT="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' < "$lane" | head -n 1)"
+  LANE_COUNT="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' < "$lane" | sed -n 1p)"
   RULE_REASON="$lane has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
   [ -n "$LANE_COUNT" ]
 }
