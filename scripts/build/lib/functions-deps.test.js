@@ -59,23 +59,85 @@ const EPOCH = "Thu Jan  1 00:00:00 1970";
 
 // A holder killed with SIGKILL leaves its lock. The 95c8d351 takeover renamed whatever lock it found and moved a live
 // one back with mv -n, which macOS lets overwrite a dangling symlink: 3 of 40 loops had 2 holders (review of 95c8d351).
-// 8 loops by chance here; the next test forces the same race in every loop.
-test("6 waiters on a dead holder's lock take the turn one at a time, 8 times over", { timeout: 600000 }, async (t) => {
+// By chance, so 40 loops; the 2 gate tests below force the races every run.
+test("6 waiters on a dead holder's lock take the turn one at a time, 40 times over", { timeout: 1800000 }, async (t) => {
   const box = sandbox(t);
-  for (let loop = 0; loop < 8; loop += 1) {
+  for (let loop = 0; loop < 40; loop += 1) {
     deadLock(box.lock, `${deadPid()} ${EPOCH}`);
     assertOneAtATime(box, await waiters(box, 6, t.signal), `loop ${loop}`);
   }
 });
 
-// FUNCTIONS_LOCK_TEST_PAUSE holds every waiter between reading the dead owner and the takeover, so all 6 race for the
-// same dead lock in every loop: the interleaving that broke 95c8d351 happens each time instead of by chance.
+// FUNCTIONS_LOCK_TEST_GATE: a waiter that has read a dead owner waits at the gate (see functions-deps.sh).
+async function untilFiles(dir, prefix, count) {
+  while (fs.readdirSync(dir).filter((f) => f.startsWith(prefix)).length < count) await new Promise((r) => setTimeout(r, 50));
+}
+
+// All 6 waiters read the same dead owner, then go on together: they race for one dead lock in every loop.
 test("waiters forced to race for one dead lock still take the turn one at a time", { timeout: 600000 }, async (t) => {
   const box = sandbox(t);
   for (let loop = 0; loop < 5; loop += 1) {
+    const gate = path.join(box.root, `gate${loop}`);
+    fs.writeFileSync(gate, "");
     deadLock(box.lock, `${deadPid()} ${EPOCH}`);
-    assertOneAtATime(box, await waiters(box, 6, t.signal, { FUNCTIONS_LOCK_TEST_PAUSE: "0.3" }), `loop ${loop}`);
+    const run = waiters(box, 6, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate });
+    await untilFiles(box.root, `gate${loop}.at.`, 6);
+    fs.rmSync(gate);
+    assertOneAtATime(box, await run, `loop ${loop}`);
   }
+});
+
+// The r1 bug in any lock form: a waiter that read a dead owner, and went on only after another waiter had taken the dead
+// lock over and taken a new one, must not rename that new, live lock away. Waiter A stops at the gate; B takes over and
+// holds the turn; then A goes on. A takeover with no reap guard or owner recheck lets A in beside B, every run.
+test("a waiter that read a dead owner does not take over the live lock made after it", { timeout: 600000 }, async (t) => {
+  const box = sandbox(t);
+  const gate = path.join(box.root, "gate");
+  const release = path.join(box.root, "release");
+  const held = path.join(box.root, "held");
+  fs.writeFileSync(gate, "");
+  fs.writeFileSync(release, "");
+  deadLock(box.lock, `${deadPid()} ${EPOCH}`);
+  const free = () => fs.rmSync(release, { force: true });
+  // A ends its wait (prints "waiting for") or enters; either way B may then let go.
+  const a = waiters(box, 1, t.signal, { FUNCTIONS_LOCK_TEST_GATE: gate }, (text) => { if (text.includes("FUNCTIONS: waiting for")) free(); });
+  await untilFiles(box.root, "gate.at.", 1);
+  const b = new Promise((resolve) => {
+    const child = spawn("bash", ["-c", [
+      'source "$LIB"', 'functions_install_turn "$LOCK" || exit',
+      'mkdir "$INSIDE/b"; ls "$INSIDE" | wc -l | tr -d " " >> "$COUNTS"; : > "$HELD"',
+      'while [ -e "$RELEASE" ]; do sleep 0.05; done', 'rmdir "$INSIDE/b"', 'functions_install_turn_end "$LOCK"'].join("\n")],
+      { env: sealedEnv({ PATH: process.env.PATH, LIB: box.lib, LOCK: box.lock, INSIDE: box.inside, COUNTS: box.counts, RELEASE: release, HELD: held }), signal: t.signal, stdio: "ignore" });
+    child.on("error", () => {});
+    child.on("close", resolve);
+  });
+  while (!fs.existsSync(held)) await new Promise((r) => setTimeout(r, 50));
+  fs.rmSync(gate);
+  const [runA] = await a.finally(free);
+  assert.equal(await b, 0, "the holder that took the dead lock over failed");
+  assert.equal(runA.code, 0, runA.stderr);
+  assert.deepEqual(fs.readFileSync(box.counts, "utf8").trim().split("\n").map(Number), [1, 1], "the paused waiter entered beside the holder that took the dead lock over");
+  assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
+});
+
+// A run killed between its takeover rename and rm -rf leaves <lock>.grave.<pid>. A later run with that pid met a dead
+// lock, the rename onto the full grave failed (ENOTEMPTY), and it retried with no sleep, forever (review of 1baa276d).
+test("a grave left under this run's pid does not stop the takeover of a dead lock", { timeout: 600000 }, async (t) => {
+  const box = sandbox(t);
+  deadLock(box.lock, `${deadPid()} ${EPOCH}`);
+  fs.writeFileSync(box.counts, "");
+  const env = sealedEnv({ PATH: process.env.PATH, LIB: box.lib, LOCK: box.lock, COUNTS: box.counts });
+  const run = await new Promise((resolve) => {
+    const child = spawn("bash", ["-c", 'mkdir -p "$LOCK.grave.$$/left"; source "$LIB"; functions_install_turn "$LOCK" || exit; echo 1 >> "$COUNTS"; functions_install_turn_end "$LOCK"'],
+      { env, signal: t.signal, stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", () => {});
+    child.on("close", (code) => resolve({ code, stderr }));
+  });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(fs.readFileSync(box.counts, "utf8").trim(), "1", "the run did not take the turn");
+  assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
 });
 
 // A lock whose pid a new process took looks alive to kill -0; its start time tells it apart.

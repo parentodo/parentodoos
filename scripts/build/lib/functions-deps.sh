@@ -34,7 +34,8 @@ functions_deps_stale() {
 # change while the holder is dead, renames it to a unique grave and deletes it. Nothing is ever moved back. A live
 # holder is waited for with no time limit: npm ci ends or fails by itself, and the wait ends with it.
 # A lock that cannot be made (the cache folder is not writable, a read-only volume, a full disk) is an error at once,
-# not a wait, and every retry sleeps: a retry with no sleep spun for 3 h 20 min once.
+# not a wait, and every retry sleeps (a retry with no sleep spun for 3 h 20 min once). Only the pass right after a
+# finished takeover retries at once.
 # Known limit: a waiter killed with SIGKILL inside a takeover (between its reap mkdir and rmdir, about 100 ms) leaves
 # <lock>.reap.<owner>, and the dead lock then stays; the wait message names both paths to delete. INT, TERM and HUP
 # there remove the reap folder first.
@@ -88,14 +89,24 @@ functions_install_turn() {
         pause=0.1
       fi
     elif ! functions_holder_alive "$owner"; then
-      [ -z "${FUNCTIONS_LOCK_TEST_PAUSE:-}" ] || sleep "$FUNCTIONS_LOCK_TEST_PAUSE"
+      # Test-only: a waiter that has read a dead owner marks <gate>.at.<pid> and waits while <gate> exists, so a test
+      # can let other waiters take over (and take a new lock) before this one goes on.
+      if [ -n "${FUNCTIONS_LOCK_TEST_GATE:-}" ]; then
+        : >"$FUNCTIONS_LOCK_TEST_GATE.at.$$"
+        while [ -e "$FUNCTIONS_LOCK_TEST_GATE" ]; do sleep 0.05; done
+      fi
       reap="$lock.reap.$(printf '%s' "$owner" | tr -c 'A-Za-z0-9' _)"
       if mkdir "$reap" 2>/dev/null; then
         trap 'rmdir "'"$reap"'" 2>/dev/null; exit 130' INT TERM HUP
-        [ "$(_functions_lock_owner "$lock")" != "$owner" ] || { _functions_rename "$lock" "$lock.grave.$$" && rm -rf "$lock.grave.$$"; }
+        pause=0
+        if [ "$(_functions_lock_owner "$lock")" = "$owner" ]; then
+          # A grave left by an earlier run with this pid (killed before its rm -rf) would make the rename fail forever.
+          rm -rf "$lock.grave.$$"
+          if _functions_rename "$lock" "$lock.grave.$$" 2>/dev/null; then rm -rf "$lock.grave.$$"; else pause=0.1; fi
+        fi
         rmdir "$reap"
         trap - INT TERM HUP
-        continue
+        [ "$pause" != 0 ] || continue
       elif [ -d "$reap" ]; then
         [ -n "$said" ] || echo "FUNCTIONS: another run takes over $lock from '${owner}', which is dead. If this wait does not end, a run was killed during the takeover: delete $lock and $lock.reap.*." >&2
         said=1
@@ -115,6 +126,7 @@ functions_install_turn() {
 # Removes the lock only while this run holds it.
 functions_install_turn_end() {
   [ -n "${FUNCTIONS_INSTALL_TURN:-}" ] && [ "$(cat "$1/owner" 2>/dev/null)" = "$FUNCTIONS_INSTALL_TURN" ] || return 0
+  rm -rf "$1.grave.$$"
   _functions_rename "$1" "$1.grave.$$" 2>/dev/null && rm -rf "$1.grave.$$"
 }
 
