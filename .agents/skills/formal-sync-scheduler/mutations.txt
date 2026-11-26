@@ -29,7 +29,7 @@ invariant: ClientBeliefMatchesOpState
 cfg: ToggleOnly-decided.cfg
 why: the status transaction does not read its op doc first
 file: SyncScheduler.tla
-from: stDone == ~isShift /\ Fixed("QA") /\ doc \in Terminal
+from: stDone == isStatus /\ Fixed("QA") /\ doc \in Terminal
 to: stDone == FALSE
 
 invariant: FifoPerDevice
