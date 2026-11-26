@@ -103,8 +103,7 @@ struct LoginCardSurfaceTests {
         let auth = MockAuthRepository()
         let viewModel = LoginViewModel(
             authRepository: auth,
-            userRepository: MockUserRepository(),
-            geoRepository: MockGeoRepository()
+            userRepository: MockUserRepository()
         )
         let appState = RenderTestHelpers.makeAppState(flow: .login)
         let view = LoginView(viewModel: viewModel, authRepository: auth).environment(appState)

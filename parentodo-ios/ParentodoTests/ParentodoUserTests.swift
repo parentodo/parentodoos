@@ -14,7 +14,6 @@ struct ParentodoUserTests {
             authProvider: "google.com",
             signUpDate: Date(),
             lastLoginDate: Date(),
-            attConsentStatus: "authorized",
             locale: "ja_JP"
         )
         #expect(user.uid == "uid-1")
@@ -22,7 +21,6 @@ struct ParentodoUserTests {
         #expect(user.displayName == "Test User")
         #expect(user.photoURL == "https://example.com/photo.jpg")
         #expect(user.authProvider == "google.com")
-        #expect(user.attConsentStatus == "authorized")
         #expect(user.locale == "ja_JP")
     }
 
@@ -36,7 +34,6 @@ struct ParentodoUserTests {
             authProvider: "apple.com",
             signUpDate: Date(),
             lastLoginDate: Date(),
-            attConsentStatus: "notDetermined",
             locale: "en_US"
         )
         #expect(user.photoURL == nil)

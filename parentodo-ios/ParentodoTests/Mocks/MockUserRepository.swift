@@ -12,18 +12,12 @@ final class MockUserRepository: UserRepositoryProtocol {
     // MARK: - Call tracking
 
     var createOrUpdateUserCalled = false
-    var lastATTStatus: String?
     var setOnboardedCalled = false
 
     // MARK: - Protocol
 
-    func createOrUpdateUser(from authResult: AuthResult, loginCity: String?, loginCountry: String?) async throws {
+    func createOrUpdateUser(from authResult: AuthResult) async throws {
         createOrUpdateUserCalled = true
-        if let error = stubbedError { throw error }
-    }
-
-    func updateATTStatus(uid: String, status: String) async throws {
-        lastATTStatus = status
         if let error = stubbedError { throw error }
     }
 

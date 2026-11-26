@@ -1,5 +1,4 @@
 import SwiftUI
-import AppTrackingTransparency
 
 struct RootView: View {
     @Environment(AppState.self) private var appState
@@ -8,7 +7,6 @@ struct RootView: View {
     let authRepository: AuthRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
-    let geoRepository: GeoRepositoryProtocol
     @State private var loginViewModel: LoginViewModel?
     @State private var hasCheckedSession = false
     @State private var resolvedInvite: Invite?
@@ -43,12 +41,6 @@ struct RootView: View {
             case .tutorial:
                 TutorialView()
                     .analyticsScreen(.tutorial)
-            case .att:
-                ATTPromptView(
-                    userRepository: userRepository,
-                    uid: appState.currentUserUID ?? ""
-                )
-                .analyticsScreen(.att)
             case .main:
                 MainTabView(
                     authRepository: authRepository,
@@ -66,8 +58,7 @@ struct RootView: View {
             if old == .main && new == .login {
                 loginViewModel = LoginViewModel(
                     authRepository: authRepository,
-                    userRepository: userRepository,
-                    geoRepository: geoRepository
+                    userRepository: userRepository
                 )
                 resolvedInvite = nil
                 hasCheckedSession = true
@@ -95,8 +86,7 @@ struct RootView: View {
 
             let vm = LoginViewModel(
                 authRepository: authRepository,
-                userRepository: userRepository,
-                geoRepository: geoRepository
+                userRepository: userRepository
             )
             loginViewModel = vm
 
@@ -118,11 +108,7 @@ struct RootView: View {
                             defaultValue: "You are already in a family."
                         )
                     }
-                    if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
-                        appState.currentFlow = .att
-                    } else {
-                        appState.currentFlow = .main
-                    }
+                    appState.currentFlow = .main
                 } else {
                     appState.currentFlow = .onboarding
                 }

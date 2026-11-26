@@ -15,7 +15,6 @@ final class AppState {
         case login
         case onboarding
         case tutorial
-        case att
         case main
     }
 }

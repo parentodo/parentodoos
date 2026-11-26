@@ -14,8 +14,7 @@ struct RootViewRenderTests {
         let view = RootView(
             authRepository: MockAuthRepository(),
             userRepository: MockUserRepository(),
-            familyRepository: MockFamilyRepository(),
-            geoRepository: MockGeoRepository()
+            familyRepository: MockFamilyRepository()
         ).environment(appState).environment(store).environment(coordinator)
             .environment(NotificationResponseInbox())
             .frame(width: 393, height: 852)
@@ -40,11 +39,6 @@ struct RootViewRenderTests {
     @Test("renders onboarding flow")
     @MainActor func onboardingFlow() {
         #expect(Self.renderFlow(.onboarding) != nil)
-    }
-
-    @Test("renders att flow")
-    @MainActor func attFlow() {
-        #expect(Self.renderFlow(.att) != nil)
     }
 
     @Test("renders tutorial flow")

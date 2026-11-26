@@ -1,7 +1,4 @@
 /* English localization for Info.plist keys */
 
-/* ATT tracking permission dialog */
-"NSUserTrackingUsageDescription" = "Used to deliver personalized parenting content and recommendations for your child.";
-
 /* Siri permission dialog */
 "NSSiriUsageDescription" = "ParenTodo uses Siri to add a Todo when you ask.";

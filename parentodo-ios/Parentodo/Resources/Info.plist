@@ -34,8 +34,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>We use this to show you relevant parenting content and offers.</string>
 	<key>NSSiriUsageDescription</key>
 	<string>ParenTodo uses Siri to add a Todo when you ask.</string>
 	<key>FirebaseAutomaticScreenReportingEnabled</key>

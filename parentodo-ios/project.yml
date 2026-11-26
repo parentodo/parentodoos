@@ -59,7 +59,6 @@ targetTemplates:
         product: GoogleSignIn
       - package: GoogleSignIn
         product: GoogleSignInSwift
-      - sdk: AppTrackingTransparency.framework
     preBuildScripts:
       - name: "[Hooks] Arm git hooks"
         script: |

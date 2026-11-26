@@ -3,7 +3,6 @@ enum AnalyticsScreen: String, CaseIterable, Sendable {
     case start
     case login
     case tutorial
-    case att
     case tabHome = "tab_home"
     case tabContents = "tab_contents"
     case tabStatus = "tab_status"

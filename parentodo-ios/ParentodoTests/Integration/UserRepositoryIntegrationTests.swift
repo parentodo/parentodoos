@@ -16,34 +16,26 @@ struct UserRepositoryIntegrationTests {
         let fixture = try await makeAuthenticatedUserFixture(prefix: "integ-user")
         defer { fixture.signOut() }
         let repo = UserRepository()
-        try await repo.createOrUpdateUser(from: fixture.auth, loginCity: "Seoul", loginCountry: "Korea")
+        try await repo.createOrUpdateUser(from: fixture.auth)
         let data = try #require(try await UserRepository.firestoreDB.collection("users").document(fixture.uid).getDocument().data())
         #expect(data["uid"] as? String == fixture.uid)
         #expect(data["email"] as? String == fixture.email)
         #expect(data["onboarded"] as? Bool == false)
-        #expect(data["lastLoginCity"] as? String == "Seoul")
-        #expect(data["lastLoginCountry"] as? String == "Korea")
     }
 
-    @Test("createOrUpdateUser updates an existing user document")
-    @MainActor func updateExistingUser() async throws {
-        let fixture = try await makeAuthenticatedUserFixture(prefix: "integ-update")
+    @Test("createOrUpdateUser stores no login location or tracking consent")
+    @MainActor func storesNoLocationOrTrackingFields() async throws {
+        let fixture = try await makeAuthenticatedUserFixture(prefix: "integ-nolocation")
         defer { fixture.signOut() }
         let repo = UserRepository()
-        try await repo.createOrUpdateUser(from: fixture.auth, loginCity: "Tokyo", loginCountry: "Japan")
-        try await repo.createOrUpdateUser(from: fixture.auth, loginCity: "Osaka", loginCountry: "Japan")
-        let data = try #require(try await UserRepository.firestoreDB.collection("users").document(fixture.uid).getDocument().data())
-        #expect(data["lastLoginCity"] as? String == "Osaka")
-    }
-
-    @Test("createOrUpdateUser with nil city and country omits those fields")
-    @MainActor func createUserNilGeo() async throws {
-        let fixture = try await makeAuthenticatedUserFixture(prefix: "integ-nilgeo")
-        defer { fixture.signOut() }
-        try await UserRepository().createOrUpdateUser(from: fixture.auth, loginCity: nil, loginCountry: nil)
-        let data = try #require(try await UserRepository.firestoreDB.collection("users").document(fixture.uid).getDocument().data())
-        #expect(data["lastLoginCity"] == nil)
-        #expect(data["lastLoginCountry"] == nil)
+        let doc = UserRepository.firestoreDB.collection("users").document(fixture.uid)
+        for step in ["create", "update"] {
+            try await repo.createOrUpdateUser(from: fixture.auth)
+            let data = try #require(try await doc.getDocument().data(), "\(step)")
+            for key in ["lastLoginCity", "lastLoginCountry", "attConsentStatus"] {
+                #expect(data[key] == nil, "\(step): \(key)")
+            }
+        }
     }
 
     @Test("fetchFamilyId returns nil for user with NSNull family_id")
@@ -73,15 +65,6 @@ struct UserRepositoryIntegrationTests {
     @Test("checkOnboarded returns false for nonexistent user")
     @MainActor func checkOnboardedMissing() async {
         #expect(await UserRepository().checkOnboarded(uid: "nonexistent-\(UUID().uuidString)") == false)
-    }
-
-    @Test("updateATTStatus writes exact attConsentStatus field")
-    @MainActor func updateATTStatus() async throws {
-        let fixture = try await makeAuthenticatedUserFixture(prefix: "integ-att")
-        defer { fixture.signOut() }
-        try await UserRepository().updateATTStatus(uid: fixture.uid, status: "authorized")
-        let data = try #require(try await UserRepository.firestoreDB.collection("users").document(fixture.uid).getDocument().data())
-        #expect(data["attConsentStatus"] as? String == "authorized")
     }
 }
 

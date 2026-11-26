@@ -99,7 +99,7 @@ struct TutorialView: View {
                     AppStrings.common("tutorial.start.action", defaultValue: "Let's get started"),
                     accessibilityIdentifier: "tutorial-start"
                 ) {
-                    appState.currentFlow = .att
+                    appState.currentFlow = .main
                 })
             ]
         }

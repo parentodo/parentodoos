@@ -3,8 +3,5 @@
 /* App name Siri matches against */
 "CFBundleDisplayName" = "ParenTodo";
 
-/* ATT tracking permission dialog */
-"NSUserTrackingUsageDescription" = "자녀에게 맞춘 육아 콘텐츠와 추천을 제공하는 데 사용됩니다.";
-
 /* Siri permission dialog */
 "NSSiriUsageDescription" = "ParenTodo는 시리에게 말해서 할 일을 추가할 때 사용합니다.";

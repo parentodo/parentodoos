@@ -21,7 +21,7 @@ struct AppStateTests {
     @Test("flow can transition to all values")
     @MainActor func flowTransitions() {
         let state = AppState()
-        let flows: [AppState.AppFlow] = [.splash, .start, .login, .onboarding, .tutorial, .att, .main]
+        let flows: [AppState.AppFlow] = [.splash, .start, .login, .onboarding, .tutorial, .main]
         for flow in flows {
             state.currentFlow = flow
             #expect(state.currentFlow == flow)

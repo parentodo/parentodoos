@@ -7,7 +7,7 @@ struct AppFlowTests {
     @Test("all flows are distinct")
     @MainActor func allFlowsDistinct() {
         let flows: [AppState.AppFlow] = [
-            .splash, .start, .login, .onboarding, .tutorial, .att, .main
+            .splash, .start, .login, .onboarding, .tutorial, .main
         ]
         for i in 0..<flows.count {
             for j in (i + 1)..<flows.count {
@@ -19,7 +19,7 @@ struct AppFlowTests {
     @Test("flow equality is reflexive")
     @MainActor func flowReflexive() {
         let flows: [AppState.AppFlow] = [
-            .splash, .start, .login, .onboarding, .tutorial, .att, .main
+            .splash, .start, .login, .onboarding, .tutorial, .main
         ]
         for flow in flows {
             #expect(flow == flow)
@@ -42,9 +42,6 @@ struct AppFlowTests {
 
         state.currentFlow = .tutorial
         #expect(state.currentFlow == .tutorial)
-
-        state.currentFlow = .att
-        #expect(state.currentFlow == .att)
 
         state.currentFlow = .main
         #expect(state.currentFlow == .main)

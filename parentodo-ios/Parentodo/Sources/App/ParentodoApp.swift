@@ -20,7 +20,6 @@ struct ParentodoApp: App {
     private let userRepository: UserRepository
     private let familyRepository: FamilyRepositoryProtocol
     private let todoRepository: TodoRepositoryProtocol
-    private let geoRepository: GeoRepository
     private let analytics: FirebaseAnalyticsRepository
     private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
 
@@ -35,7 +34,6 @@ struct ParentodoApp: App {
             userRepository = repos.user
             familyRepository = repos.family
             todoRepository = repos.todo
-            geoRepository = repos.geo
             analytics = repos.analytics
             _familyDataStore = State(initialValue: FamilyDataStore(
                 todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
@@ -50,7 +48,6 @@ struct ParentodoApp: App {
         userRepository = repos.user
         familyRepository = repos.family
         todoRepository = repos.todo
-        geoRepository = repos.geo
         analytics = repos.analytics
         _familyDataStore = State(initialValue: FamilyDataStore(
             todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
@@ -71,7 +68,7 @@ extension ParentodoApp {
         )
         return Repositories(
             auth: auth, user: user, family: family, todo: todo,
-            geo: GeoRepository(), analytics: FirebaseAnalyticsRepository()
+            analytics: FirebaseAnalyticsRepository()
         )
     }
 
@@ -136,7 +133,6 @@ extension ParentodoApp {
         let user: UserRepository
         let family: FamilyRepository
         let todo: TodoRepositoryProtocol
-        let geo: GeoRepository
         let analytics: FirebaseAnalyticsRepository
     }
 
@@ -148,7 +144,6 @@ extension ParentodoApp {
         var user: UserRepository?
         var family: FamilyRepository?
         var todo: TodoRepository?
-        var geo: GeoRepository?
 
         if let error = ObjCExceptionCatcher.runCatching({
             if let clientID = FirebaseApp.app()?.options.clientID {
@@ -159,18 +154,17 @@ extension ParentodoApp {
             family = FamilyRepository()
             let api = TodoLifecycleAPIClientRepository(clock: .device)
             todo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
-            geo = GeoRepository()
         }) {
             recordStartupException(error)
         }
 
         guard let authValue = auth, let userValue = user,
-              let familyValue = family, let todoValue = todo, let geoValue = geo else {
+              let familyValue = family, let todoValue = todo else {
             fatalError("Repository initialization failed silently")
         }
         return Repositories(
             auth: authValue, user: userValue, family: familyValue,
-            todo: todoValue, geo: geoValue, analytics: FirebaseAnalyticsRepository()
+            todo: todoValue, analytics: FirebaseAnalyticsRepository()
         )
     }
 
@@ -196,8 +190,7 @@ extension ParentodoApp {
                 RootView(
                     authRepository: authRepository,
                     userRepository: userRepository,
-                    familyRepository: familyRepository,
-                    geoRepository: geoRepository
+                    familyRepository: familyRepository
                 )
                 .environment(appState)
                 .environment(familyDataStore)

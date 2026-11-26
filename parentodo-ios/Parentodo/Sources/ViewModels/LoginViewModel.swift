@@ -1,4 +1,3 @@
-import AppTrackingTransparency
 import Foundation
 import Observation
 
@@ -6,7 +5,6 @@ import Observation
 final class LoginViewModel {
     let authRepository: AuthRepositoryProtocol
     private let userRepository: UserRepositoryProtocol
-    private let geoRepository: GeoRepositoryProtocol
 
     var isLoading = false
     var errorMessage: String?
@@ -26,18 +24,12 @@ final class LoginViewModel {
 
     private static let pendingEmailKey = PreferenceStore.pendingSignInEmailKey
 
-    var attStatusProvider: () -> String = {
-        ATTrackingManager.trackingAuthorizationStatus.statusString
-    }
-
     init(
         authRepository: AuthRepositoryProtocol,
-        userRepository: UserRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol
+        userRepository: UserRepositoryProtocol
     ) {
         self.authRepository = authRepository
         self.userRepository = userRepository
-        self.geoRepository = geoRepository
     }
 
     var isAuthenticated: Bool { authResult != nil }
@@ -101,10 +93,7 @@ final class LoginViewModel {
     // MARK: - Finalize
 
     func finalizeUser(_ result: AuthResult) async throws {
-        let geo = await geoRepository.fetchLoginCity()
-        try await userRepository.createOrUpdateUser(
-            from: result, loginCity: geo?.city, loginCountry: geo?.country
-        )
+        try await userRepository.createOrUpdateUser(from: result)
         authResult = result
         CrashLogger.setUserID(result.uid)
         CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
@@ -188,11 +177,7 @@ final class LoginViewModel {
         guard let uid = authResult?.uid else { return }
         let onboarded = await userRepository.checkOnboarded(uid: uid)
         if onboarded {
-            if attStatusProvider() == "notDetermined" {
-                appState.currentFlow = .att
-            } else {
-                appState.currentFlow = .main
-            }
+            appState.currentFlow = .main
         } else {
             appState.currentFlow = .onboarding
         }
