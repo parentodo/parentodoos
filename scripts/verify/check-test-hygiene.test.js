@@ -127,7 +127,7 @@ test("--update-baseline lowers a count and never raises one", () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("today's tree passes with the committed baseline (--all)", () => {
+test("today's tree passes check-test-hygiene with the committed baseline (--all)", () => {
   // No wall-clock bound (owner order 2026-11-26): a load spike on the gate machine is not a defect of the check.
   const run = spawnSync(process.execPath, [path.join(__dirname, "check-test-hygiene.js"), "--all"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);

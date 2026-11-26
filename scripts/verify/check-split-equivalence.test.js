@@ -310,12 +310,14 @@ test("a rename entry whose target already existed in base fails and does not exc
   assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' already exists in base/);
 });
 
-test("a rename into a name only another file has in base is valid and excuses the drop", () => {
+// Pin from the train-1 review (2026-11-26): a per-file rule let a drop pass as a rename into a test moved from b.
+test("a rename into a name another file has in base fails, even when that file's test moved into the renamed file", () => {
   const base = { [A]: 'test("old name", () => {});', "scripts/b.test.js": 'test("new name", () => {});' };
-  const head = { [A]: 'test("new name", () => {});', "scripts/b.test.js": 'test("new name", () => {});' };
+  const head = { [A]: 'test("new name", () => {});', "scripts/b.test.js": "" };
   const result = compare(base, head, [entry()]);
-  assert.deepEqual(result.missing, []);
-  assert.deepEqual(result.renameErrors, []);
+  assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
+  assert.equal(result.renameErrors.length, 1);
+  assert.match(result.renameErrors[0], /"to" 'js: new name' already exists in base/);
 });
 
 test("an old rename entry whose from is not in base stays valid", () => {

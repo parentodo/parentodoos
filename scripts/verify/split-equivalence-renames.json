@@ -51,8 +51,15 @@
   {
     "file": "scripts/verify/check-test-hygiene.test.js",
     "from": "js: today's tree passes with the committed baseline (--all) in under 5 seconds",
-    "to": "js: today's tree passes with the committed baseline (--all)",
-    "reason": "Owner order 2026-11-26: no wall-clock bounds in gated tests. Part 1 (f97c94d1) dropped the 5 s assert, which failed the gate under load; the test still proves check-test-hygiene --all exits 0 on today's tree with the committed baseline.",
+    "to": "js: today's tree passes check-test-hygiene with the committed baseline (--all)",
+    "reason": "Owner order 2026-11-26: no wall-clock bounds in gated tests. Part 1 (f97c94d1) dropped the 5 s assert, which failed the gate under load; part 2 (b8f7ee9c) dropped the words from the title, and the train-1 merge named the check in it, because check-test-no-skip.test.js already has the plain title. The test still proves check-test-hygiene --all exits 0 on today's tree with the committed baseline.",
     "commit": "b8f7ee9c2b2fd9f50e643123dc185e18603a8025"
+  },
+  {
+    "file": "scripts/verify/check-split-equivalence.test.js",
+    "from": "js: a rename into a name only another file has in base is valid and excuses the drop",
+    "to": "js: a rename into a name another file has in base fails, even when that file's test moved into the renamed file",
+    "reason": "train-1 review (2026-11-26) REQUEST_CHANGES: ce50d16f judged a rename target per file, which let a test be dropped and \"renamed\" into a test moved from another file. The rule is back to the 122e1265 form, and this test now pins the reviewer's case red instead of the per-file case green.",
+    "commit": "ce50d16ff43a83193b84039df2827748e025fb6f"
   }
 ]
