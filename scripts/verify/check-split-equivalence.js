@@ -315,8 +315,9 @@ function parseRenames(text) {
 }
 
 // Each problem is { entry, text, fix }. An entry with a problem excuses nothing.
-// A rename into a name that base already has would hide the loss of "from"; that rule applies only to an entry whose
-// "from" is in base, so the entries of earlier renames stay valid. Two entries into one name would collapse two tests
+// A rename into a name that base already has in the same file would hide the loss of "from"; that rule applies only to
+// an entry whose "from" is in that file in base, so the entries of earlier renames stay valid. The same name in another
+// file hides nothing: head must have "to" in entry.file, where base did not. Two entries into one name would collapse two tests
 // into one; that rule applies to every entry in the file.
 function renameProblems(entries, headNames, baseNames = new Map()) {
   const problems = [];
@@ -329,7 +330,8 @@ function renameProblems(entries, headNames, baseNames = new Map()) {
     if (!(headNames.get(entry.to) || []).includes(entry.file)) {
       add(`"to" '${entry.to}' is missing in ${entry.file} in head`, `set "to" to the name the test has now in ${entry.file}`);
     }
-    if (baseNames.has(entry.from) && baseNames.has(entry.to)) {
+    const inBaseFile = (name) => (baseNames.get(name) || []).includes(entry.file);
+    if (inBaseFile(entry.from) && inBaseFile(entry.to)) {
       add(`"to" '${entry.to}' already exists in base, so the rename would hide the loss of '${entry.from}'`, "rename the test to a name no test has yet, or restore the dropped test");
     }
     if (intoCount.get(entry.to) > 1) {

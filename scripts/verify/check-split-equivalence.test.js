@@ -310,6 +310,14 @@ test("a rename entry whose target already existed in base fails and does not exc
   assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' already exists in base/);
 });
 
+test("a rename into a name only another file has in base is valid and excuses the drop", () => {
+  const base = { [A]: 'test("old name", () => {});', "scripts/b.test.js": 'test("new name", () => {});' };
+  const head = { [A]: 'test("new name", () => {});', "scripts/b.test.js": 'test("new name", () => {});' };
+  const result = compare(base, head, [entry()]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.renameErrors, []);
+});
+
 test("an old rename entry whose from is not in base stays valid", () => {
   const result = compare(renameHead, renameHead, [entry()]);
   assert.deepEqual(result.missing, []);
