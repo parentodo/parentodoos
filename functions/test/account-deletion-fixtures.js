@@ -82,16 +82,17 @@ async function seedTodos(familyRef, count, fields) {
 // Every document under ref (a DocumentReference or the database root), including documents
 // that only exist as parents of subcollections, with the data of those that exist.
 async function inventory(refOrDb) {
-  const out = [];
   const collections = await refOrDb.listCollections();
-  for (const collection of collections) {
-    for (const doc of await collection.listDocuments()) {
-      const snap = await doc.get();
-      out.push({ path: doc.path, exists: snap.exists, data: snap.exists ? snap.data() : null });
-      out.push(...await inventory(doc));
-    }
-  }
-  return out;
+  const levels = await Promise.all(collections.map(async (collection) => {
+    const [refs, snapshot] = await Promise.all([collection.listDocuments(), collection.get()]);
+    const data = new Map(snapshot.docs.map((doc) => [doc.ref.path, doc.data()]));
+    const rows = await Promise.all(refs.map(async (doc) => [
+      { path: doc.path, exists: data.has(doc.path), data: data.get(doc.path) ?? null },
+      ...await inventory(doc),
+    ]));
+    return rows.flat();
+  }));
+  return levels.flat();
 }
 
 // Field paths whose value equals needle, in a document's data.

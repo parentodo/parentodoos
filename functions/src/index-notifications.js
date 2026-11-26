@@ -33,6 +33,7 @@ const {
 const { guideUpdatedHandler } = require("./guide-upgrade-trigger");
 const { memberUpdatedHandler, memberDeletedHandler } = require("./member-triggers");
 const { todoCreatedHandler } = require("./todo-triggers");
+const { sweepAccountDeletions } = require("./account-deletion");
 
 const purgeExpiredArchivedTodosCallable = onSchedule("every 24 hours", async () => {
   const results = [];
@@ -72,6 +73,11 @@ const resumePendingAnchorRecalculationsCallable = onSchedule("every 5 minutes", 
   const results = [];
   for (const databaseId of DATABASES) results.push(await resumeAnchorRecalculation(databaseId, null, null));
   return results;
+});
+const sweepAccountDeletionsSchedule = onSchedule({ schedule: "every 5 minutes", timeoutSeconds: 540 }, async () => {
+  const result = await sweepAccountDeletions();
+  logger.info("Account deletion sweep complete", { runCount: result.runs.length, purgedRecordCount: result.purgedRecordCount });
+  return result;
 });
 const purgeExpiredAnchorRecalculationsCallable = onSchedule("every 24 hours", async () => {
   const results = [];
@@ -137,6 +143,7 @@ module.exports = {
   purgeExpiredDeletedFamilies: purgeExpiredDeletedFamiliesCallable,
   resumePendingAnchorRecalculations: resumePendingAnchorRecalculationsCallable,
   purgeExpiredAnchorRecalculations: purgeExpiredAnchorRecalculationsCallable,
+  sweepAccountDeletions: sweepAccountDeletionsSchedule,
   onTodoCreatedParentodoDev: onTodoCreatedParentodoDevCallable,
   onTodoCreatedParentodoProd: onTodoCreatedParentodoProdCallable,
   onMemberUpdatedParentodoDev: onMemberUpdatedParentodoDevCallable,

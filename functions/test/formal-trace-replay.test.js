@@ -35,6 +35,8 @@ const NOT_COMPLETE_OR_REVERT = {
   createFamilyInvite: "invites; no Todo write",
   lookupFamilyInvite: "invites; no Todo write",
   acceptJoinFamily: "invites; no Todo write",
+  deleteAccount: "account deletion: archives the leaving parent's Todos through the member archive cascade",
+  sweepAccountDeletions: "account deletion: finishes deletions; archives through the member archive cascade",
   purgeExpiredArchivedTodos: "deletes expired archived Todos",
   purgeExpiredTerminalOperations: "deletes operation receipts",
   purgeExpiredDeletedFamilies: "deletes families",
