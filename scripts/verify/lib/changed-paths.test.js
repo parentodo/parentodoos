@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { changedPaths, isHarness } = require("./changed-paths");
+const { changedPaths, isHarness, symlinkProblems } = require("./changed-paths");
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.test" };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete env[name];
@@ -113,4 +113,35 @@ test("every file a check runs, sources or requires is in the harness", () => {
   for (const needed of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js", "functions/tools/check-functions.js"]) {
     assert.ok(from.has(needed), "the walk reaches " + needed);
   }
+});
+
+// Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the
+// link's own entry did not), while --commit failed check 10. The repo holds symlinks of two shapes only; any other is
+// refused, so no check has to follow a link to see a change.
+test("symlinkProblems allows only <dir>/CLAUDE.md -> AGENTS.md and .claude/skills/<n> -> ../../.agents/skills/<n>", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "changed-paths-links-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => assert.equal(spawnSync("git", args, { cwd: root, env }).status, 0, args.join(" "));
+  const link = (rel, target) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.symlinkSync(target, path.join(root, rel));
+  };
+  git("init", "-q");
+  link("CLAUDE.md", "AGENTS.md");
+  link("docs/CLAUDE.md", "AGENTS.md");
+  link(".claude/skills/local-dev", "../../.agents/skills/local-dev");
+  git("add", "-A");
+  assert.deepEqual(symlinkProblems(root), []);
+  link("parentodo-ios/Parentodo/Sources/Probe.swift", "../../Shared/Probe.swift");
+  link("docs/CLAUDE2.md", "AGENTS.md");
+  link("docs/x/CLAUDE.md", "../AGENTS.md");
+  link(".claude/skills/a", "../../.agents/skills/b");
+  git("add", "-A");
+  const found = symlinkProblems(root);
+  assert.deepEqual(found.map((p) => / at (\S+):1\./.exec(p)[1]).sort(), [".claude/skills/a", "docs/CLAUDE2.md", "docs/x/CLAUDE.md", "parentodo-ios/Parentodo/Sources/Probe.swift"]);
+  assert.match(found.find((p) => p.includes("Probe.swift")), /^SYMLINK: parentodo-ios\/Parentodo\/Sources\/Probe\.swift is a symlink to \.\.\/\.\.\/Shared\/Probe\.swift, .* Fix: .*git rm --cached/);
+});
+
+test("today's index holds only the two allowed symlink shapes", () => {
+  assert.deepEqual(symlinkProblems(path.resolve(__dirname, "../../..")), []);
 });

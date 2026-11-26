@@ -260,6 +260,29 @@ test("--range: a range that changes the check harness runs every check with --al
   assert.deepEqual(lines(), [`--all head=${tip} staged= data=clean`, `--all head=${tip} staged= data=clean`]);
 });
 
+// Review r7 of hooks-targeted: S1 links parentodo-ios/Parentodo/Sources/Probe.swift to ../../Shared/Probe.swift, S2
+// changes only the target. "--range S1 S2" passed all 29 checks while --commit failed check 10. Check 14 refuses the
+// link itself, on --staged and on --all, so the range push goes red too.
+test("--range: a symlink of a shape the repo does not allow fails the push, even when only its target changed", (t) => {
+  const { repo, run, git, checksDir } = sandbox(t, { "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD } });
+  fs.copyFileSync(path.join(__dirname, "checks.d", "14-symlinks.sh"), path.join(checksDir, "14-symlinks.sh"));
+  fs.mkdirSync(path.join(repo, "parentodo-ios/Shared"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "parentodo-ios/Parentodo/Sources"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "parentodo-ios/Shared/Probe.swift"), "enum Probe {}\n");
+  fs.symlinkSync("../../Shared/Probe.swift", path.join(repo, "parentodo-ios/Parentodo/Sources/Probe.swift"));
+  git("add", "-A");
+  const staged = run("--staged");
+  assert.equal(staged.status, 1, staged.stderr);
+  assert.match(staged.stderr, /SYMLINK: parentodo-ios\/Parentodo\/Sources\/Probe\.swift is a symlink to \.\.\/\.\.\/Shared\/Probe\.swift/);
+  git("commit", "-q", "-m", "feat: S1");
+  const s1 = git("rev-parse", "HEAD");
+  fs.writeFileSync(path.join(repo, "parentodo-ios/Shared/Probe.swift"), "enum Probe { static let value = (1 as Any) as! Int }\n");
+  git("commit", "-qam", "feat: S2");
+  const range = run("--range", s1, git("rev-parse", "HEAD"));
+  assert.equal(range.status, 1, range.stdout + range.stderr);
+  assert.match(range.stderr, /SYMLINK: parentodo-ios\/Parentodo\/Sources\/Probe\.swift is a symlink/);
+});
+
 test("--range: a finding of either kind of check blocks, and the run names the range", (t) => {
   for (const name of ["10-content.sh", "50-content.sh"]) {
     const { repo, run, git } = sandbox(t, { [name]: { body: (name.startsWith("50") ? "# run-checks: push-range\n" : "") + CONTENT_CHECK } });

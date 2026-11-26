@@ -13,6 +13,9 @@
 # change and do only the work it can affect. <base> need not be an ancestor of <head>. A check may declare it only when its --staged finds everything its --all finds for
 # such a change (scripts/verify/checks.d/README, "Slow checks"). A range that changes the check harness (isHarness in
 # scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
+# Known limits of --range, by design (the merge gate runs every check on the exact head, so none reaches dev/build):
+# a push-range check sees only the inputs its --staged triggers or the harness list name; a tool upgrade is in no key;
+# check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
