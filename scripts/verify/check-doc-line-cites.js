@@ -37,7 +37,7 @@
 // Usage (scripts/verify/checks.d/14-doc-line-cites.sh):
 //   check-doc-line-cites.js --staged          the staged change against HEAD (pre-commit)
 //   check-doc-line-cites.js --all             every cite on disk; drift of every commit of the push: HEAD against each
-//                                             landing base (lib/landing-base.js), else HEAD^ (pre-push, CI)
+//                                             landing base (lib/landing-base.js) and against HEAD^ (pre-push, CI)
 //   check-doc-line-cites.js --commit <sha>    drift of <sha> against its parent, from git objects (replay)
 //   check-doc-line-cites.js --policy <base>   the DOC_LINE_POLICY lines of HEAD against its merge base with <base>
 "use strict";
@@ -347,7 +347,10 @@ function run(root, mode, rev) {
     if (found.why) note(`DOC_LINE_DRIFT note: no landing base (${found.why}), so drift is read for HEAD's own commit only; run git fetch origin dev/build to check the whole push.`);
     const pushed = process.env.PARENTODO_PUSH_BASE;
     policyBase = isCommit(root, pushed) ? openTree(root, pushed) : found.commits.length ? openTree(root, found.commits[0]) : null;
-    bases = found.commits.map((commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit, "HEAD"]) }));
+    // Every landing base, plus HEAD^: a cite that an earlier commit of the push writes is new against the landing base
+    // (so not judged there), but HEAD^ has it.
+    const from = [...new Set([...found.commits, ...(parents.length === 1 ? [parents[0]] : [])])];
+    bases = from.map((commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit, "HEAD"]) }));
     base = bases.length ? bases[0].tree : null;
   } else {
     head = openTree(root, rev);

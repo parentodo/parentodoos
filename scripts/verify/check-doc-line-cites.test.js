@@ -334,3 +334,21 @@ test("DOC_LINE_DRIFT in --all covers every commit since the landing base, not on
   const fixed = r.all();
   assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
 });
+
+// Review r4: --all had dropped the HEAD^ compare, so a cite an earlier commit of the push writes, and a later commit
+// of the same push moves, passed (the landing base has no such cite, so the number counts as the author's own).
+test("DOC_LINE_DRIFT in --all still compares with HEAD^: a cite written earlier in the push and moved at the tip fails", (t) => {
+  const r = repo(t);
+  r.put("src/a.js", code(10));
+  r.put("docs/a.md", "x\n");
+  r.commit("base");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("docs/a.md", "see src/a.js:7\n");
+  r.commit("a cite is written");
+  r.put("src/a.js", insertAt(code(10), 1, ["// one"]));
+  r.commit("the tip moves the cited line (no pre-commit hook ran)");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:7 to line 8 of src\/a\.js/);
+});
