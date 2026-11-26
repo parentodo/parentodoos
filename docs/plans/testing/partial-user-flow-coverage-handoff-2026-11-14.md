@@ -101,7 +101,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
 ## 4. S1 — Guide 일정 밀기·당기기
 
 **이전 조사에서 바뀐 점:** “일정 편집 UI를 열지 않는다”는 판정은 이제 낡았다.
-`parentodo-ios/ParentodoUITests/UserFlowUITests.swift:98,198`은 Guide Todo의 날짜를 눌러
+`parentodo-ios/ParentodoUITests/UserFlowUITests.swift` at 670d041a, lines 98,198은 Guide Todo의 날짜를 눌러
 주 +1 → `soloRelative` 선택 → 확인 후 같은 ID·제목 유지와 날짜 문자열 변화를 단언한다.
 Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 확인한다.
 

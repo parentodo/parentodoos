@@ -93,14 +93,14 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 | 경로 | uid·개인정보 필드 | 읽는 사람 | 지금 삭제 경로 |
 |---|---|---|---|
-| `users/{uid}` | 문서 id = uid, `email`, `signUpDate`, `lastLoginDate`, `lastLoginCity`, `lastLoginCountry`, `locale`, `attConsentStatus`, `family_id`, `member_id` (`firestore.rules:1204-1209`) | 본인 | 없음. 클라이언트 삭제 거부(`firestore.rules:1424`) |
-| `family/{fid}` | `created_by`, `user_ids`, `active_parent_user_ids`, `archived_parent_user_ids`, `deletion_requested_by` (`firestore.rules:1405-1412`) | 가족 공유 | 가족 purge 때만 |
-| `family/{fid}/members/{mid}` | 부모의 `user_id`, `name`, `archived_by`. 아이의 `name`, `gender`, `birth_date` (`firestore.rules:1079-1084`) | 가족 공유 | 가족 purge 때만 |
+| `users/{uid}` | 문서 id = uid, `email`, `signUpDate`, `lastLoginDate`, `lastLoginCity`, `lastLoginCountry`, `locale`, `attConsentStatus`, `family_id`, `member_id` (`firestore.rules:1215-1220`) | 본인 | 없음. 클라이언트 삭제 거부(`firestore.rules:1435`) |
+| `family/{fid}` | `created_by`, `user_ids`, `active_parent_user_ids`, `archived_parent_user_ids`, `deletion_requested_by` (`firestore.rules:1416-1423`) | 가족 공유 | 가족 purge 때만 |
+| `family/{fid}/members/{mid}` | 부모의 `user_id`, `name`, `archived_by`. 아이의 `name`, `gender`, `birth_date` (`firestore.rules:1090-1095`) | 가족 공유 | 가족 purge 때만 |
 | `family/{fid}/todos/{tid}` | `updated_by`, `completed_by`, `archived_by`는 **Member id**. 자유 입력 `title`, `memo` | 가족 공유 | 아카이브 30일 뒤, 또는 가족 purge |
-| `family/{fid}/operations/{oid}` | `actor_uid`, `actor_member_id` (`firestore.rules:977-995`) | 가족 공유 | 끝난 것은 7일 뒤(`functions/src/lifecycle-retention.js:2`) |
+| `family/{fid}/operations/{oid}` | `actor_uid`, `actor_member_id` (`firestore.rules:988-1006`) | 가족 공유 | 끝난 것은 7일 뒤(`functions/src/lifecycle-retention.js:2`) |
 | `family/{fid}/invites/{token}` | `created_by`(초대한 uid), `used_by`(수락한 uid) (`functions/src/invites.js:44-54`) | 서버만 | 가족 purge 때만. 만료(7일) 뒤에도 남음 |
 | `family/{fid}/customTodoReceipts/{tid}` | `actor_member_id` (`functions/src/custom-todos.js:33`) | 가족 공유 | 없음. purge 목록에 빠짐 |
-| `family/{fid}/operationReceipts/{oid}` | 서버 영수증 (`functions/src/todo-lifecycle.js:130-157`) | 서버만 | 없음. purge 목록에 빠짐 |
+| `family/{fid}/operationReceipts/{oid}` | 서버 영수증 (`functions/src/todo-lifecycle.js:138-165`) | 서버만 | 없음. purge 목록에 빠짐 |
 | `inviteShortCodes/{code}` | `family_id`, `invite_token` (`functions/src/invites.js:39-43`) | 서버만 | 없음 |
 | `inviteLookupRateLimits/{uid}` | 문서 id = uid (`functions/src/invites.js:84`) | 서버만 | 없음 |
 
@@ -108,7 +108,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 ### 3.2 가족 구조에서 중요한 사실
 
-- 가족을 만든 부모의 Member 문서 id는 uid 그 자체다(`firestore.rules:1168-1170`, `validBootstrapParentCreate`). 초대로 들어온 부모의 Member id는 무작위다(`functions/src/invites.js:156-170`). 그래서 만든 사람의 uid는 Member 경로와, 그 Member를 가리키는 Todo의 `updated_by`·`completed_by`·`archived_by`에도 들어 있다.
+- 가족을 만든 부모의 Member 문서 id는 uid 그 자체다(`firestore.rules:1179-1181`, `validBootstrapParentCreate`). 초대로 들어온 부모의 Member id는 무작위다(`functions/src/invites.js:156-170`). 그래서 만든 사람의 uid는 Member 경로와, 그 Member를 가리키는 Todo의 `updated_by`·`completed_by`·`archived_by`에도 들어 있다.
 - 소유자 역할은 없다. `created_by`는 정보용이고 아무 권한 판단도 하지 않는다. 부모 수에는 제한이 없다.
 - "가족 나가기"는 클라이언트 트랜잭션 하나다(`parentodo-ios/Parentodo/Sources/Repositories/FamilyDeletionLifecycle+Feature.swift:91-140`).
   - 가족 문서: uid를 `user_ids`·`active_parent_user_ids`에서 빼고 `archived_parent_user_ids`에 넣는다. 남은 활성 부모가 없으면 `deleted_at`, `scheduled_hard_delete_at`(30일 뒤), `deletion_requested_by`를 쓴다.
@@ -160,7 +160,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 | 기기 | 전부 지움 | 로그아웃, Firestore `terminate` 뒤 `clearPersistence`, UserDefaults 키·`habit_streaks.json`·예약 알림 삭제 | 없음 |
 | Crashlytics·Analytics | (a) 기기 식별자만 비움 (b) GA `submitUserDeletion`도 호출 | userID·`family_id` 속성 비움 | (a) Crashlytics 90일, GA 기록 |
 
-익명화한 부모 Member는 Rules를 통과해야 B의 기기가 그 문서를 계속 고칠 수 있다. `validMember`(`parentodo-ios/firestore.rules:1079-1091`)는 `user_id = null`을 허용하지만, `archived_at`이 있으면 `archived_by`가 문자열이어야 한다. 그래서 uid 대신 기존 값 `"system"`(`functions/src/lifecycle-retention.js:38`)을 넣는다. `deletion_reason` 값은 `validMember`가 검사하지 않는다. B 기기의 앱이 `user_id`가 null인 부모 Member를 제대로 그리는지는 확인하지 않았다.
+익명화한 부모 Member는 Rules를 통과해야 B의 기기가 그 문서를 계속 고칠 수 있다. `validMember`(`parentodo-ios/firestore.rules:1090-1102`)는 `user_id = null`을 허용하지만, `archived_at`이 있으면 `archived_by`가 문자열이어야 한다. 그래서 uid 대신 기존 값 `"system"`(`functions/src/lifecycle-retention.js:38`)을 넣는다. `deletion_reason` 값은 `validMember`가 검사하지 않는다. B 기기의 앱이 `user_id`가 null인 부모 Member를 제대로 그리는지는 확인하지 않았다.
 
 Apple 안내는 "다른 사람과 공유한 사용자 생성 콘텐츠도 지워야 한다"고 한다. A가 만든 Todo의 `title`과 `memo`가 여기에 해당하는지가 가장 큰 판단이다. Todo는 아이를 위한 가족 공동 기록이라서, 지우면 B의 일정이 깨진다. 추천은 Todo를 가족에 남기고 작성자 연결만 끊는 것이다. 확인 화면에서 "공유 가족의 할 일은 가족에게 남습니다"라고 알린다. 이 해석에는 심사 위험이 있으므로 오너 질문 Q1로 둔다.
 
@@ -222,7 +222,7 @@ Auth 삭제 트리거는 사용자가 이미 사라진 뒤에 돈다. 실패해�
 
 **Q5. Apple 쪽 설정은 되어 있나?**
 - Firebase 콘솔 Apple 제공자 설정의 "Services ID and OAuth code flow configuration" 절이 채워져 있어야 `revokeToken`이 동작한다(1.3절 출처).
-- 개발자 계정이 한국 기반이면, Apple은 새 Services ID 등록 때 서버 간 알림 엔드포인트를 요구한다. Apple은 이 엔드포인트로 `consent-revoked`(앱 사용 동의 철회)와 `account-deleted`(Apple 계정 삭제 요청) 이벤트를 JWS로 보낸다. 출처: https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts . 이 이벤트로 같은 `deleteAccount` 서버 단계를 돌릴 수 있다.
+- 개발자 계정이 한국 기반이면, Apple은 새 Services ID 등록 때 서버 간 알림 엔드포인트를 요구한다. 출처: https://developer.apple.com/support/offering-account-deletion-in-your-app/ ("developers based in the Republic of Korea must provide a server‑to‑server notification endpoint when registering a new Services ID"). Apple은 이 엔드포인트로 `consent-revoked`(앱 사용 동의 철회)와 `account-deleted`(Apple 계정 삭제 요청) 이벤트를 JWS로 보낸다. 출처: https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts . 이 이벤트로 같은 `deleteAccount` 서버 단계를 돌릴 수 있다.
 - 추천: 오너가 콘솔 설정을 확인한다. 알림 엔드포인트는 Services ID 등록에 필요할 때 같이 만든다.
 
 **Q6. 감사 기록을 얼마나 둘까?**

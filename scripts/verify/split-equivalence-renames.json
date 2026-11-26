@@ -35,6 +35,41 @@
     "commit": "1b30f1071ed96a21372f2e540924de709adcd7f8"
   },
   {
+    "file": "functions/test/member-archive-provenance.test.js",
+    "from": "js: LC-PROV known defect: a hand-archived Todo comes back on member restore",
+    "to": "js: LC-PROV (#103): a hand restore clears the cascade mark, so a later hand archive survives the member restore",
+    "reason": "LC-PROV fix #103 (owner 2026-11-24): the known-defect test pinned the old behavior (a hand-archived Todo came back on member restore). The fix inverts it, so the test now asserts the decided behavior; two new #103 tests cover the hand archive of a marked Todo and the cascade round trip.",
+    "commit": "8288c9a3e12c7931abe3a368e1cbd54b895f2b5b"
+  },
+  {
+    "file": "scripts/review/review-receipt-merge.test.js",
+    "from": "js: hook: a lane may not merge a dev/build whose head merged a lane with a lane report that has no DONE-VERIFIED",
+    "to": "js: hook: a lane may not merge a dev/build whose head merged a lane whose lane report no longer ends with its status line",
+    "reason": "receipt-status-line: the lane proof moved from a DONE-VERIFIED section to the last-line Lane-Status rule, so the hook test now asserts the merged lane report still ends with its status line.",
+    "commit": "dbe980c2b2315b8dc4b95a46e76d6df5728cc255"
+  },
+  {
+    "file": "scripts/review/review-receipt.test.js",
+    "from": "js: verify-report passes when the lane report has DONE-VERIFIED and 'Test run with 12 tests'",
+    "to": "js: record and verify-report pass a lane report that ends with the lane status line",
+    "reason": "receipt-status-line: a new receipt passes on the Lane-Status last line, not on a DONE-VERIFIED section plus a count anywhere.",
+    "commit": "dbe980c2b2315b8dc4b95a46e76d6df5728cc255"
+  },
+  {
+    "file": "scripts/review/review-receipt.test.js",
+    "from": "js: verify-report fails when the lane report only claims 'Executed 0 tests'",
+    "to": "js: a receipt frozen in the legacy list keeps the old lane report check, and only with its recorded bytes",
+    "reason": "receipt-status-line: the old 'Executed 0 tests' refusal now applies only to frozen legacy receipts; this test asserts it (N>0 message). New receipts refuse executed=0 in the Lane-Status case table.",
+    "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
+  },
+  {
+    "file": "scripts/review/review-receipt.test.js",
+    "from": "js: verify-report warns but passes for a legacy receipt with no laneReportPath",
+    "to": "js: verify-report warns but passes for a frozen legacy receipt with no laneReportPath",
+    "reason": "receipt-status-line: only receipts frozen in legacy-receipts.txt keep the legacy path, so the test names the frozen case.",
+    "commit": "e5ea694b434f349d42d1a6ce21fa20363fcfd880"
+  },
+  {
     "file": "scripts/verify/hook-checks.test.js",
     "from": "js: 50-functions-tests --staged runs for a staged shift parity vectors file or its generator, not for other files",
     "to": "js: 50-functions-tests --staged runs the tests that read a staged path: a changed or deleted module, a new file in a listed folder, a staged test",

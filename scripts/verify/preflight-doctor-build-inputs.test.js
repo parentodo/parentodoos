@@ -13,7 +13,7 @@ test("preflight doctor refuses a functions package with no node_modules and name
 
   const result = runPreflight(fixture, handoff);
   assert.equal(result.status, 2, result.stderr);
-  assert.match(result.stdout, /functions\/node_modules missing or incomplete: no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
+  assert.match(result.stdout, /functions\/node_modules missing or incomplete: no finished npm install with firebase-admin.*Run: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   const payload = readPayload(fixture);
   assert.ok(payload.refusals.some((entry) => entry.includes("functions/node_modules missing")));
 });
@@ -30,7 +30,7 @@ test("preflight doctor refuses an empty functions/node_modules and links the mai
 
   const empty = runPreflight(fixture, handoff);
   assert.equal(empty.status, 2, empty.stdout);
-  assert.match(empty.stdout, /no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
+  assert.match(empty.stdout, /no finished npm install with firebase-admin.*Run: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
 
   writeInstalledFunctionsDeps(path.join(fixture.root, "parentodoos", "functions", "node_modules"));
   runPreflight(fixture, handoff);
@@ -53,7 +53,7 @@ test("preflight doctor refuses a functions/node_modules with firebase-admin but 
 
   const result = runPreflight(fixture, handoff);
   assert.equal(result.status, 2, result.stdout);
-  assert.match(result.stdout, /no finished npm install with firebase-admin.*Run: \(cd functions && npm ci\)/);
+  assert.match(result.stdout, /no finished npm install with firebase-admin.*Run: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   assert.equal(fs.lstatSync(modules).isSymbolicLink(), false, "a folder with files is not replaced");
 });
 

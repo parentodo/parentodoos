@@ -70,10 +70,6 @@
         "count": 1,
         "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
       },
-      "parentodo-ios/ParentodoTests/RescheduleCoordinatorIdentityChurnTests.swift": {
-        "count": 3,
-        "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"
-      },
       "parentodo-ios/ParentodoTests/RescheduleCoordinatorTests.swift": {
         "count": 4,
         "reason": "existing fixed wait that predates this check (2026-11-21); replace it with an event wait, then lower the count"

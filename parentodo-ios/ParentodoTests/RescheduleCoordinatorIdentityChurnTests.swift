@@ -30,8 +30,7 @@ struct RescheduleCoordinatorIdentityChurnTests {
         // The core invariant we care about is B, below.)
         let coordA = RescheduleCoordinator(notificationCenter: mock)
         coordA.todos = todos
-        coordA.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(400))
+        try await awaitForegroundReschedule(coordA)
 
         let addedAfterA = mock.addedIdentifiers.count
         #expect(addedAfterA > 0, "A should schedule ≥1 briefing for today todos, got \(addedAfterA)")
@@ -42,8 +41,7 @@ struct RescheduleCoordinatorIdentityChurnTests {
         // Instance B: new coordinator in SAME process (simulates observed churn).
         let coordB = RescheduleCoordinator(notificationCenter: mock)
         coordB.todos = todos
-        coordB.rescheduleOnForeground()
-        try await Task.sleep(for: .milliseconds(400))
+        try await awaitForegroundReschedule(coordB)
 
         #expect(!mock.allRemoved,
                 "Second coordinator instance wiped the OS queue — launch cleanup is not process-wide")
@@ -64,8 +62,7 @@ struct RescheduleCoordinatorIdentityChurnTests {
         for _ in 0 ..< 5 {
             let coord = RescheduleCoordinator(notificationCenter: mock)
             coord.todos = todos
-            coord.rescheduleOnForeground()
-            try await Task.sleep(for: .milliseconds(300))
+            try await awaitForegroundReschedule(coord)
             identifiersPerRound.append(mock.addedIdentifiers.count)
         }
 

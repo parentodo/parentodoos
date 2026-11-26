@@ -14,11 +14,12 @@
 # Installed means npm finished an install (node_modules/.package-lock.json) and firebase-admin resolves
 # (scripts/build/lib/functions-deps.sh); an empty folder or an interrupted install is not installed.
 # --warm (make setup) only fills that cache; it links nothing, selects nothing and runs no test.
-# Usage: $(basename "$0") --staged | --all | --warm   (exit 0 pass, 1 violation)
+# --link (run-merge-gate.sh, before any gate row) fills the cache when needed and links it, and runs no test.
+# Usage: $(basename "$0") --staged | --all | --warm | --link   (exit 0 pass, 1 violation)
 set -euo pipefail
 root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"
-case "$mode" in --staged|--all|--warm) ;; *) echo "usage: $0 --staged|--all|--warm" >&2; exit 2 ;; esac
+case "$mode" in --staged|--all|--warm|--link) ;; *) echo "usage: $0 --staged|--all|--warm|--link" >&2; exit 2 ;; esac
 deps="$root/scripts/verify/functions-test-deps.js"
 # Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
 unset NODE_TEST_CONTEXT
@@ -62,19 +63,35 @@ if [ "$mode" = "--staged" ]; then
 fi
 source "$root/scripts/build/lib/functions-deps.sh"
 modules="$root/functions/node_modules"
-if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
-  # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
+lock="$root/functions/package-lock.json"
+cache=""
+if [ -f "$lock" ]; then
+  # One hash per file, so no shift of bytes between the two files gives two trees one key.
+  key="$({ shasum -a 256 <"$root/functions/package.json"; shasum -a 256 <"$lock"; } | shasum -a 256 | cut -c1-16)"
+  cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
+fi
+# A link counts only when it points at this package-lock.json's cached install. A link made for an older lock kept
+# the old dependencies after a lock change, and the gate passed on them (review of 7bb837d3). A real folder counts
+# only when npm's record of it lists the versions of functions/package-lock.json (review of 4f47cdc9, finding 2).
+if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
+   || { [ -L "$modules" ] && [ "$(readlink "$modules")" != "$cache/node_modules" ]; } \
+   || { [ ! -L "$modules" ] && [ -f "$lock" ] && ! functions_deps_match_lock "$modules" "$lock"; }; then
+  # Only a link or an empty folder is replaced; a folder with files is someone's install and is refused, not deleted.
   if [ "$mode" != --warm ] && [ -e "$modules" ] && [ ! -L "$modules" ] && ! rmdir "$modules" 2>/dev/null; then
-    echo "FUNCTIONS:NODE_MODULES_MISSING: functions/node_modules has files but no finished npm install with firebase-admin (node_modules/.package-lock.json and node_modules/firebase-admin), so the install is broken, at functions/package.json:1. Fix: (cd functions && npm ci)" >&2
+    if functions_deps_installed "$modules"; then
+      echo "FUNCTIONS:NODE_MODULES_STALE: functions/node_modules is a folder installed for another package-lock.json (its node_modules/.package-lock.json lists other package versions than functions/package-lock.json), so the tests would run on old dependencies, at functions/package-lock.json:1. Fix: rm -rf functions/node_modules, then run scripts/verify/checks.d/50-functions-tests.sh --link (it links the copy installed once per package-lock.json on the build volume; a folder that npm ci made in functions/ goes stale at the next lock change)" >&2
+    else
+      echo "FUNCTIONS:NODE_MODULES_MISSING: functions/node_modules has files but no finished npm install with firebase-admin (node_modules/.package-lock.json and node_modules/firebase-admin), so the install is broken, at functions/package.json:1. Fix: rm -rf functions/node_modules, then run scripts/verify/checks.d/50-functions-tests.sh --link (it links the copy installed once per package-lock.json on the build volume; a folder that npm ci made in functions/ goes stale at the next lock change)" >&2
+    fi
     exit 1
   fi
-  lock="$root/functions/package-lock.json"
-  if [ ! -f "$lock" ]; then
+  if [ -z "$cache" ]; then
     echo "FUNCTIONS:NODE_MODULES_MISSING: functions/package-lock.json is missing, so the functions dependencies cannot be installed, at functions/package.json:1. Fix: git checkout dev/build -- functions/package-lock.json" >&2
     exit 1
   fi
-  key="$(cat "$root/functions/package.json" "$lock" | shasum -a 256 | cut -c1-16)"
-  cache="$("$root/scripts/build/build-paths.sh" derived-data-root)/functions-node-modules/$key"
+  # Runs that find no install take turns: one installs, the others wait and then link its copy. Without the turn, a
+  # run that found the cache missing could delete the copy another run had just renamed in (review of 4f47cdc9).
+  if ! functions_deps_installed "$cache/node_modules"; then functions_install_turn "$cache.lock"; fi
   if ! functions_deps_installed "$cache/node_modules"; then
     # A cache that is not installed is a broken copy; the rename below cannot replace a folder that has files.
     rm -rf "$cache"
@@ -103,9 +120,10 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
     # would move the second copy inside the first.
     node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
   fi
+  [ "$(readlink "$cache.lock" 2>/dev/null)" != "$$" ] || rm -f "$cache.lock"
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
-[ "$mode" != --warm ] || exit 0
+case "$mode" in --warm|--link) exit 0 ;; esac
 status=0
 case "$plan" in
   some) out="$(node "$deps" --run "${selected[@]}" 2>&1)" || status=$? ;;

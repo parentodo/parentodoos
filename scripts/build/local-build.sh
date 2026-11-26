@@ -122,11 +122,14 @@ if [ "$CLEAN_ONLY" = false ] && phases_need_simulator; then
   SIMULATOR_ID="$(node "$SCRIPT_DIR/ui-test-simulator.js" select "$SIMULATOR_ID")" || exit 2
   export PARENTODO_SIMULATOR_ID="$SIMULATOR_ID"
 fi
+log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
+source "$SCRIPT_DIR/lib/xcode-project.sh"
+# Before the wait for a slot, so a fresh worktree without the plist or xcodegen fails in its first second.
+# --clean-only builds nothing, so it needs neither (review of 4f47cdc9, finding 1).
+if [ "$CLEAN_ONLY" = false ] && { phases_need_emulators || phase_selected app; }; then xcode_build_prerequisites; fi
 if [[ -z "${BUILD_SLOT:-}" && "${PARENTODO_BUILD_NO_SLOT:-0}" != "1" ]]; then
   exec "$SCRIPT_DIR/build-slot.sh" run --keep-derived-data -- "$SCRIPT_DIR/local-build.sh" ${LOCAL_BUILD_ARGS[@]+"${LOCAL_BUILD_ARGS[@]}"}
 fi
-
-log() { echo "$LOG_PREFIX $(date '+%H:%M:%S') $1"; }
 
 # shellcheck source=scripts/dev/emulator-lib.sh
 source "$SCRIPT_DIR/../dev/emulator-lib.sh"
@@ -306,9 +309,7 @@ finish_build() {
   exit 0
 }
 
-source "$SCRIPT_DIR/lib/xcode-project.sh"
 phases_need_emulators || phase_selected app || finish_build
-require_google_service_plist
 regenerate_project_if_stale
 bg_check
 
