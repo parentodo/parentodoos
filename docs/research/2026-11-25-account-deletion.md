@@ -222,7 +222,7 @@ Auth 삭제 트리거는 사용자가 이미 사라진 뒤에 돈다. 실패해�
 
 **Q5. Apple 쪽 설정은 되어 있나?**
 - Firebase 콘솔 Apple 제공자 설정의 "Services ID and OAuth code flow configuration" 절이 채워져 있어야 `revokeToken`이 동작한다(1.3절 출처).
-- 개발자 계정이 한국 기반이면, Apple은 새 Services ID 등록 때 서버 간 알림 엔드포인트를 요구한다. Apple은 이 엔드포인트로 `consent-revoked`(앱 사용 동의 철회)와 `account-deleted`(Apple 계정 삭제 요청) 이벤트를 JWS로 보낸다. 출처: https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts . 이 이벤트로 같은 `deleteAccount` 서버 단계를 돌릴 수 있다.
+- 개발자 계정이 한국 기반이면, Apple은 새 Services ID 등록 때 서버 간 알림 엔드포인트를 요구한다. 출처: https://developer.apple.com/support/offering-account-deletion-in-your-app/ ("developers based in the Republic of Korea must provide a server‑to‑server notification endpoint when registering a new Services ID"). Apple은 이 엔드포인트로 `consent-revoked`(앱 사용 동의 철회)와 `account-deleted`(Apple 계정 삭제 요청) 이벤트를 JWS로 보낸다. 출처: https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts . 이 이벤트로 같은 `deleteAccount` 서버 단계를 돌릴 수 있다.
 - 추천: 오너가 콘솔 설정을 확인한다. 알림 엔드포인트는 Services ID 등록에 필요할 때 같이 만든다.
 
 **Q6. 감사 기록을 얼마나 둘까?**
