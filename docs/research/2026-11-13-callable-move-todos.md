@@ -46,7 +46,7 @@
 세 가지가 클라이언트로 옮길 수 없다.
 
 1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1496`). catch-all 규칙이 나머지를 거부한다.
-2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1499-1501`).
+2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1509-1511`).
 3. Guide 항목, 아이 anchor, 발행 해시로 Todo 페이로드를 계산하고 `pending_generation`을 쓴다. `validGuideTodoCreate`도 `validTodoDetailsUpdate`도 `pending_generation`을 허용하지 않는다.
 
 ### resolveCustomTodoWindow: KEEP

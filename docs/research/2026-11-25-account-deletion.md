@@ -93,7 +93,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 | 경로 | uid·개인정보 필드 | 읽는 사람 | 지금 삭제 경로 |
 |---|---|---|---|
-| `users/{uid}` | 문서 id = uid, `email`, `signUpDate`, `lastLoginDate`, `lastLoginCity`, `lastLoginCountry`, `locale`, `attConsentStatus`, `family_id`, `member_id` (`firestore.rules:1220-1225`) | 본인 | 없음. 클라이언트 삭제 거부(`firestore.rules:1435`) |
+| `users/{uid}` | 문서 id = uid, `email`, `signUpDate`, `lastLoginDate`, `lastLoginCity`, `lastLoginCountry`, `locale`, `attConsentStatus`, `family_id`, `member_id` (`firestore.rules:1220-1225`) | 본인 | 없음. 클라이언트 삭제 거부(`firestore.rules:1441`) |
 | `family/{fid}` | `created_by`, `user_ids`, `active_parent_user_ids`, `archived_parent_user_ids`, `deletion_requested_by` (`firestore.rules:1421-1428`) | 가족 공유 | 가족 purge 때만 |
 | `family/{fid}/members/{mid}` | 부모의 `user_id`, `name`, `archived_by`. 아이의 `name`, `gender`, `birth_date` (`firestore.rules:1095-1100`) | 가족 공유 | 가족 purge 때만 |
 | `family/{fid}/todos/{tid}` | `updated_by`, `completed_by`, `archived_by`는 **Member id**. 자유 입력 `title`, `memo` | 가족 공유 | 아카이브 30일 뒤, 또는 가족 purge |
@@ -114,8 +114,8 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
   - 가족 문서: uid를 `user_ids`·`active_parent_user_ids`에서 빼고 `archived_parent_user_ids`에 넣는다. 남은 활성 부모가 없으면 `deleted_at`, `scheduled_hard_delete_at`(30일 뒤), `deletion_requested_by`를 쓴다.
   - Member 문서: `archived_at`, `archived_by = uid`, `deletion_reason = "selfLeft"`.
   - `users/{uid}`: `family_id`, `member_id`를 null로.
-- 나간 Member의 pending Todo는 `cascadeMemberArchive` 트리거가 아카이브한다(`functions/src/member-cascade.js:62-120`).
-- 가족 purge(`purgeExpiredDeletedFamilies`, 24시간마다)는 활성 부모가 없고 `scheduled_hard_delete_at`이 지난 가족만 지운다(`functions/src/maintenance.js:70-94`).
+- 나간 Member의 pending Todo는 `cascadeMemberArchive` 트리거가 아카이브한다(`functions/src/member-cascade.js:144-175`).
+- 가족 purge(`purgeExpiredDeletedFamilies`, 24시간마다)는 활성 부모가 없고 `scheduled_hard_delete_at`이 지난 가족만 지운다(`functions/src/maintenance.js:69-98`).
 - `docs/data-model-decisions.md:705-708`, `:1036-1045`에 Auth `onDelete` 트리거 설계(Case A 마지막 부모, Case B 다른 부모가 남음)와 `deletion_reason = accountDeleted`가 있다. 이 문서는 역사 기록이며 구현되지 않았다. `rg "getAuth|admin\.auth|onDelete" functions/src`는 0건이다.
 
 ### 3.3 기기 안 데이터

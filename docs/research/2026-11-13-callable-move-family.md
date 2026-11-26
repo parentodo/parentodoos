@@ -39,13 +39,13 @@ Rules는 특정 경로의 `get`/`exists`만 볼 수 있고 쿼리를 실행할 �
 - 토큰 조회는 `db.collectionGroup("invites").where("token", "==", token)`이다 (`functions/src/invites.js:114`).
 - short code 조회는 전역 `inviteShortCodes/{shortCode}` 문서를 읽는다 (`functions/src/invites.js:118-124`).
 - `used !== false`이거나 만료면 찾지 못한 것으로 답한다 (`functions/src/invites.js:129-131`).
-- 호출 전에 사용자별 쿼터를 소비한다 (`functions/src/invites.js:82-98`). 창은 10분, 한도는 20회다.
+- 호출 전에 사용자별 쿼터를 소비한다 (`functions/src/invites.js:88-105`). 창은 10분, 한도는 20회다.
 
 Rules로 토큰 조회를 허용하려면 `/databases/{db}/documents/{path=**}/invites/{inviteId}`에 `list`를 열어야 한다. 그러면 로그인한 사용자가 `collectionGroup("invites")`를 필터 없이 질의해 모든 가족의 토큰과 short code를 읽을 수 있다. 그 값으로 아무 가족에나 들어갈 수 있으므로 이는 권한 상승이다. 컬렉션 그룹 규칙은 쿼리 필터를 강제할 수 없다. short code 색인을 읽게 하는 것도 같은 문제다. 쿼터는 읽기 요청에서 다른 문서를 트랜잭션으로 갱신하는 동작이라 Rules로 옮길 수 없다.
 
 ### 1.3 `acceptJoinFamily`: KEEP
 
-서버 구현은 `functions/src/invites.js:130-201`이다. 한 트랜잭션에서 다음을 검사하고 쓴다.
+서버 구현은 `functions/src/invites.js:137-209`이다. 한 트랜잭션에서 다음을 검사하고 쓴다.
 
 - 요청자와 `userId`가 같아야 한다 (`functions/src/invites.js:146`).
 - 가족이 존재하고 삭제되지 않았어야 한다 (`functions/src/invites.js:153-155`).
@@ -71,16 +71,16 @@ family와 member에 새 join 분기를 열면, 그 분기는 invite를 전혀 �
 - 이미 아카이브됐으면 쓰기 없이 성공을 돌려준다 (`functions/src/members.js:34-42`).
 - `revision`을 1 올리고 (`functions/src/members.js:43`), 다섯 필드를 쓴다 (`functions/src/members.js:44-50`).
 
-Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/index-notifications.js:79-97`의 `onDocumentUpdated` 트리거가 `archived_at`이 null에서 timestamp로 바뀌는 것을 보고 `cascadeMemberArchive`를 호출한다 (`functions/src/index-notifications.js:91-94`). 따라서 member 문서 쓰기만 앱으로 옮겨도 캐스케이드는 그대로 동작한다.
+Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/index-notifications.js:98-105`의 `onDocumentUpdated` 트리거가 `archived_at`이 null에서 timestamp로 바뀌는 것을 보고 `cascadeMemberArchive`를 호출한다 (`functions/src/member-triggers.js:22-24`). 따라서 member 문서 쓰기만 앱으로 옮겨도 캐스케이드는 그대로 동작한다.
 
 이 쓰기는 문서 하나, 필드 다섯 개다. Rules의 `isActiveParent` 게이트와 `hasOnly` 목록으로 충분히 표현된다. 바이너리를 읽는 사람이 얻는 로직은 revision 증가뿐이고, 그 규칙은 Rules에 그대로 적힌다.
 
 ### 1.5 `restoreMember`: KEEP
 
-서버 구현은 `functions/src/members.js:60-228`이다.
+서버 구현은 `functions/src/members.js:60-230`이다.
 
-- `restoreTodos: false` 분기는 member 문서만 되돌린다 (`functions/src/members.js:73-115`).
-- `restoreTodos: true` 분기는 operation 재생을 확인하고 (`functions/src/members.js:121-134`), member revision을 검사하고 (`functions/src/members.js:140-144`), provenance가 맞는 Todo를 모아 (`functions/src/members.js:148-152`), lifecycle operation을 만들고 (`functions/src/members.js:153-161`), 청크 단위로 Todo를 복원하고 (`functions/src/members.js:163-218`), 마지막에 member를 되돌린다 (`functions/src/members.js:195-215`).
+- `restoreTodos: false` 분기는 member 문서만 되돌린다 (`functions/src/members.js:73-116`).
+- `restoreTodos: true` 분기는 operation 재생을 확인하고 (`functions/src/members.js:121-134`), member revision을 검사하고 (`functions/src/members.js:141-146`), provenance가 맞는 Todo를 모아 (`functions/src/members.js:148-152`), lifecycle operation을 만들고 (`functions/src/members.js:153-161`), 청크 단위로 Todo를 복원하고 (`functions/src/members.js:163-218`), 마지막에 member를 되돌린다 (`functions/src/members.js:195-215`).
 
 `lifecycleOperations` 컬렉션은 클라이언트 쓰기가 금지되어 있다 (`parentodo-ios/firestore.rules:1507-1510`). 이 컬렉션이 재개 가능성과 멱등성을 담당한다. 클라이언트 배치는 500 쓰기 한도에 걸리고 중간 실패를 재개할 수 없다. 앱의 유일한 호출자는 항상 `restoreTodos: true`를 넘긴다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:55-60`, `parentodo-ios/Parentodo/Sources/Views/Setting/SettingView+Rows.swift:19`). false 분기만 옮기면 사용자 이득이 없는 분기 API가 생긴다.
 
@@ -111,7 +111,7 @@ Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/inde
 
 ### 2.2 Rules 허용 목록
 
-변경 대상은 `parentodo-ios/firestore.rules`의 members 블록과 member 검증 함수다. invites 블록 (`parentodo-ios/firestore.rules:1527-1531`)과 family 블록 (`parentodo-ios/firestore.rules:1438-1445`)은 바뀌지 않는다.
+변경 대상은 `parentodo-ios/firestore.rules`의 members 블록과 member 검증 함수다. invites 블록 (`parentodo-ios/firestore.rules:1527-1531`)과 family 블록 (`parentodo-ios/firestore.rules:1444-1451`)은 바뀌지 않는다.
 
 먼저 `validMember`의 `hasOnly` 목록에 `revision`을 넣는다 (`parentodo-ios/firestore.rules:1095-1107`). 서버가 이미 이 필드를 쓰지만 Admin SDK는 규칙을 우회하므로 지금 목록에 없다. 클라이언트 쓰기에는 필요하다.
 
@@ -157,7 +157,7 @@ function validClientMemberArchive() {
 
 `isActiveParentActor`는 서버의 권한 검사와 맞춘다. `assertTransactionAuthority`는 활성 부모 목록, 사용자와 actor member의 연결, actor의 parent 역할과 미아카이브 상태를 본다 (`functions/src/adapter-core.js:24-29`). `isActiveParent`만 쓰면 이 중 일부가 빠진다. 기존 member 편집 규칙은 `isActiveParent`만 쓰지만, 이번 새 분기는 서버와 같은 강도로 맞춘다.
 
-members의 update 허용 목록은 다음과 같이 된다 (`parentodo-ios/firestore.rules:1457-1461`).
+members의 update 허용 목록은 다음과 같이 된다 (`parentodo-ios/firestore.rules:1464-1471`).
 
 ```diff
          allow update: if (

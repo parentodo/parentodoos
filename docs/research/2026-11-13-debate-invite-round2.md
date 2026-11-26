@@ -60,7 +60,7 @@ PASS outsider reads a free code -> 404 (expected 404)
 ENUM scanRange=212000..212009 found=[212001,212002] directReads=10
 ```
 
-색인 문서 하나가 `family_id`와 `invite_token`을 그대로 준다. 없는 code는 404, 있는 code는 200이므로 6자리 공간에 대한 오라클이 된다. Rules는 요청 횟수를 셀 수 없으므로 직접 읽기에는 `consumeInviteLookupQuota`의 20회/10분 제한이 적용되지 않는다(`functions/src/invites.js:82-98`). 10개 code를 훑어 2개를 찾은 것이 이번 실행이고, 100만 개 전체 훑기는 같은 방식의 추론이다(실행하지 않았다).
+색인 문서 하나가 `family_id`와 `invite_token`을 그대로 준다. 없는 code는 404, 있는 code는 200이므로 6자리 공간에 대한 오라클이 된다. Rules는 요청 횟수를 셀 수 없으므로 직접 읽기에는 `consumeInviteLookupQuota`의 20회/10분 제한이 적용되지 않는다(`functions/src/invites.js:88-105`). 10개 code를 훑어 2개를 찾은 것이 이번 실행이고, 100만 개 전체 훑기는 같은 방식의 추론이다(실행하지 않았다).
 
 token은 `acceptJoinFamily`의 bearer 자격증명이다. 색인에서 얻은 `family_id`와 `invite_token`만으로 다른 가족에 합류되는지 별도 probe로 확인했다.
 
