@@ -90,6 +90,8 @@ NODE
 
 # shellcheck source=lib/emulator-lease.sh
 . "$SCRIPT_DIR/lib/emulator-lease.sh"
+# shellcheck source=../dev/emulator-discovery-timeout.sh
+. "$REPO_DIR/scripts/dev/emulator-discovery-timeout.sh"
 emulator_lease_take "$OFFSET" "functions emulator suite" || exit 2
 
 printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
@@ -102,9 +104,8 @@ if [[ ${#LATER_TESTS[@]} -gt 0 ]]; then
   LATER_RUN="; first=\$?; $EMULATOR_ENV node --test$LATER_ARGS && exit \$first"
 fi
 cd "$REPO_DIR"
-# firebase-tools 14.27.0 lib/emulator/functionsRuntimeWorker.js:186-191 drops a request whose new function worker does not
-# answer within FUNCTIONS_DISCOVERY_TIMEOUT s (30 when unset); 450 s, as every scripts/dev/emulator-lib.sh start.
-FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-450}" firebase emulators:exec \
+# The cold function worker load limit every emulator start gets (450 s floor): see scripts/dev/emulator-discovery-timeout.sh.
+FUNCTIONS_DISCOVERY_TIMEOUT="$(emulator_functions_discovery_timeout)" firebase emulators:exec \
   --config "$CONFIG" \
   --only auth,firestore,functions \
   --project "$PROJECT" \

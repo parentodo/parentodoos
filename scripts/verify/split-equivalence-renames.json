@@ -166,5 +166,12 @@
     "to": "js: Q-03 zone: every IANA zone the runtime knows gives a date between the UTC-12 date and the UTC+14 date",
     "reason": "Review of 0bc47124 (B1): the UTC date +-1 day bound was wider than the real zone range, so a -23:59 offset id would pass it. The bound is now the dates at UTC-12 and UTC+14, and the title states it; the body still runs every IANA zone the runtime knows at four instants. Renamed in the commit that adds this entry (the B1 fix on fix/server-q03-zone).",
     "commit": "0bc47124ec3fd782b5a83882bcf9ad5bf74b33af"
+  },
+  {
+    "file": "scripts/verify/run-functions-emulator-suite.test.js",
+    "from": "js: the suite gives a cold function worker 450 s to load unless the caller set a limit",
+    "to": "js: the suite gives a cold function worker at least 450 s to load, and a caller can only raise it",
+    "reason": "Ledger nit (gate-test-allow2 r4): the suite passed a smaller or non-numeric caller value through; it now uses the 450 s floor of emulator-lib.sh (scripts/dev/emulator-discovery-timeout.sh). The test still proves the unset case, and adds 90 and abc (both 450) beside 900 (kept). Renamed in the commit after this one.",
+    "commit": "64a6c31ca24286218216f1b7da3aaa0057d08497"
   }
 ]
