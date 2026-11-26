@@ -17,7 +17,7 @@ past-window guard (`executeShift` modes `.withChain` / `.soloRelative` /
 `store.scheduleAnchorDates(for: store.todos)` into
 `ScheduleShiftService.shiftWithChain` / `shiftSolo`. After the shiftfix-api
 merge, the service derives the written window from anchor baseline + offset
-(`shiftWindowFromAnchor`, `DataModelSchedulePolicy.swift:272`) when an anchor is
+(`shiftWindowFromAnchor`, `DataModelSchedulePolicy.swift:293`) when an anchor is
 supplied, and falls back to step arithmetic otherwise. The guard previously saw
 only the fallback window, so it could refuse a shift the server allows (late
 February +1 month: step end 03-28 vs replay end 03-31) or allow one it refuses.
@@ -87,7 +87,7 @@ from the task prompt instead:
 2. **No behavior change without anchors / for non-guide todos** —
    `shiftWindowFromAnchor` returns `nil` when `anchorDates[todo.id]` or
    `scheduleRule` is missing and `applyShiftWindow` then falls back to
-   `addOffset` step arithmetic (`DataModelSchedulePolicy.swift:212-226,251`);
+   `addOffset` step arithmetic (`DataModelSchedulePolicy.swift:233-247,272`);
    `.pinned` solo shifts ignore anchors entirely; non-guide todos exit early
    (`guard target.guideId != nil` / `guard let guideId`) before any window
    math. The store's `missingAnchorTodoIds` precondition still refuses

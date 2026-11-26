@@ -34,9 +34,9 @@
 | 위치 | 하는 일 | F-6에 걸리는가 |
 |------|---------|---------------|
 | `Models/ScheduleShiftReplay.swift:39-75` `window(anchor:rule:offset:)` | 서버 `resolveWindow`의 UTC 복제. 끝은 :67의 `applyingAsSingleTodoOffset(toWindowEnd:shiftedStart:)` | **결함 본체**(서버와 같은 공식) |
-| `Models/DataModelSchedulePolicy.swift:180-189` `applyingAsSingleTodoOffset(toWindowEnd:)` | "(끝+1)+offset-1, 시작 아래로는 시작"(SR-042) | 저장 경로에서는 맞다. replay에서 쓰는 것이 결함이다 |
-| `Models/DataModelSchedulePolicy.swift:172-178` `applyingAsSingleTodoOffset(to:)` | 시작 = Foundation `date(byAdding:)` | 별도 결함 F-1(CS3, 연과 월을 따로 clamp). F-6과 함께 고치면 ledger 그룹 `anchored-end+f1-clamp`가 한 번에 빠진다 |
-| `Models/DataModelSchedulePolicy.swift:217-234` `applyShiftWindow` → :272-279 `shiftWindowFromAnchor` | 이동 미리보기·낙관적 반영(`ScheduleShiftService.swift:133`, :211) | 걸린다. 서버 값이 리스너로 덮어쓴다 |
+| `Models/DataModelSchedulePolicy.swift:189-198` `applyingAsSingleTodoOffset(toWindowEnd:)` | "(끝+1)+offset-1, 시작 아래로는 시작"(SR-042) | 저장 경로에서는 맞다. replay에서 쓰는 것이 결함이다 |
+| `Models/DataModelSchedulePolicy.swift:172-187` `applyingAsSingleTodoOffset(to:)` | 시작 = 연은 Foundation, 월은 `addingMonthsClampingDay`(:209), 일·주는 Foundation (calendar-oracle 7435bedf의 93ec4f6b가 바꿈: 월을 1일에서 옮기고 일을 직접 자른다. 연과 월은 여전히 따로 더한다) | 별도 결함 F-1(CS3, 연과 월을 따로 clamp)은 남는다: 2028-02-29 + {1년, 1개월} = 2029-03-28(규칙은 03-29). F-6과 함께 고치면 ledger 그룹 `anchored-end+f1-clamp`가 한 번에 빠진다 |
+| `Models/DataModelSchedulePolicy.swift:238-255` `applyShiftWindow` → :272-279 `shiftWindowFromAnchor` | 이동 미리보기·낙관적 반영(`ScheduleShiftService.swift:133`, :211) | 걸린다. 서버 값이 리스너로 덮어쓴다 |
 | `Models/ScheduleShiftReplay.swift:80-92` `restoredWindow` | 복원 재계산(Q-07) | 걸린다 |
 | `Repositories/TodoRestoreWindow.swift:26-41` `fields` → `TodoRepositoryClientLifecycle.swift:211` | **복원 트랜잭션이 이 끝을 문서에 직접 쓴다**. Rules `restoredWindowRecompute`(`firestore.rules:475-483`)는 형식과 순서만 본다 | 걸린다. 옛 앱도 계속 쓴다(3절) |
 | `Models/TodoStatusTransitionServiceTransitionFactory.swift:58`, :135 | 복원의 낙관적 전이 | 걸린다 |
