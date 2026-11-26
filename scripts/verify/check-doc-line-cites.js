@@ -36,9 +36,12 @@
 //   again later in the push is judged at its first write, so it can stay red when right (the by-hand message).
 // - In a shallow clone a number the push wrote fails ("this clone is shallow"): its writer may be cut off. With no
 //   landing base at all (a clone too shallow to reach dev/build) --all judges HEAD^ only and notes it on descriptor 3.
-// - In --staged, a bare-name or suffix cite to a file the change moves and edits in one go resolves to the new path,
-//   which the parent lacks, so its drift is not read; DOC_LINE_PATH does not fire either, because the name still
-//   resolves.
+// - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the
+//   new path, which the base lacks, so its drift is not read (--staged and --all); DOC_LINE_PATH does not fire either,
+//   because the name still resolves.
+// - A doc renamed (git mv) with or after the move of its cited code passes: the renamed doc has no base doc at its new
+//   path, so every cite in it counts as written, and its writer is found by the new path only (the rename commit,
+//   whose tree has the moved code). Renaming the doc first and moving the code later is red.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
