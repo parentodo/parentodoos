@@ -33,7 +33,7 @@ EMU_FIRESTORE_PORT=8080
 EMU_FUNCTIONS_PORT=5001
 OLD_PID_FILE="/tmp/parentodo-emulators.pid"  # legacy cleanup
 # Stall check instead of a wall-clock bound (owner order 2026-11-26): a start is waited for as long as the
-# suite's log keeps changing, and fails only after this many seconds with no change. A 60 s bound failed the
+# last line of the suite's log keeps changing, and fails only after this many seconds with no new last line. A 60 s bound failed the
 # merge gate at load 35 while the functions emulator was still loading (a normal start takes about 54 s).
 EMU_STALL_SECONDS="${PARENTODO_EMULATOR_STALL_SECONDS:-600}"
 
@@ -268,6 +268,7 @@ clean_stale_emulator_ports() {
 start_or_reuse_emulators() {
   local repo_dir="$1"
   local canonical_repo config_identity
+  _emu_check_stall_seconds || return 1
   canonical_repo=$(_emu_canonical_repo_path "$repo_dir") || return 1
   _emu_init_scope "$canonical_repo"
   require_live_lease || return 1
@@ -372,10 +373,9 @@ start_or_reuse_emulators() {
 
   # Hold the lock until emulators are ready — prevents a concurrent instance
   # from seeing emulators_running=false and starting a duplicate process.
-  _emu_log "Waiting for emulators to be ready (fails only after ${EMU_STALL_SECONDS}s with no new line in $EMU_LOG_FILE)..."
-  local started
-  started=$(date +%s)
-  while ! _emu_stalled_since "$started"; do
+  _emu_log "Waiting for emulators to be ready (fails only after ${EMU_STALL_SECONDS}s with no new last line in $EMU_LOG_FILE)..."
+  _emu_progress_reset
+  while ! _emu_stalled; do
     if emulators_running; then
       if ! emulator_rules_enforced; then
         stop_emulator_pid "$emu_pid" "$canonical_repo" || true
@@ -401,7 +401,7 @@ start_or_reuse_emulators() {
     sleep 1
   done
 
-  _emu_log "ERROR: Emulators are not ready and $EMU_LOG_FILE has not changed for ${EMU_STALL_SECONDS}s, so the start is stalled; stopping it. Its last log line: $(_emu_last_log_line)"
+  _emu_log "ERROR: Emulators are not ready and the last line of $EMU_LOG_FILE has not changed for ${EMU_STALL_SECONDS}s, so the start is stalled; stopping it. Its last log line: $(_emu_last_log_line)"
   stop_emulator_pid "$emu_pid" "$canonical_repo"
   clean_stale_emulator_ports || true
   rm -f "$EMU_PID_FILE" "$EMU_OWNER_FILE" "$EMU_REPO_FILE" "$EMU_CONFIG_FILE"

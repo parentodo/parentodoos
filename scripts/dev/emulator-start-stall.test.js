@@ -11,9 +11,11 @@ const test = require("node:test");
 
 const libSource = path.join(__dirname, "emulator-lib.sh");
 
-// mode: "slow" logs a line every 5 s for 90 s, then is ready; "silent" logs once and then nothing; "exits" logs once
-// and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS, unset for the default.
-function startSuite(t, { mode, stall }) {
+// mode: "slow" logs a new line every 5 s for 90 s, then is ready; "silent" logs once and then nothing; "spam" logs the
+// same line every second and is never ready; "exits" logs once and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS,
+// unset for the default. staleLock: a lock dir that many seconds old with no holder file, left by a start KILLed
+// between its mkdir and its holder write.
+function startSuite(t, { mode, stall, staleLock }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-stall-"));
   const repo = path.join(root, path.basename(root));
   const binDir = path.join(root, "bin");
@@ -37,6 +39,8 @@ case "$STUB_MODE" in
   silent)
     echo "i  functions: Loading functions definitions"
     exec /bin/sleep 600 ;;
+  spam)
+    while :; do echo "i  functions: Loading functions definitions"; /bin/sleep 1; done ;;
   exits)
     echo "Error: the functions emulator could not load its code"
     exit 1 ;;
@@ -54,16 +58,23 @@ _emu_ensure_function_deps() { :; }
 _emu_write_config() { printf '{}\\n' > "$EMU_FIREBASE_CONFIG"; }
 stop_emulator_pid() { pkill -P "$1" 2>/dev/null || true; kill "$1" 2>/dev/null || true; echo "stopped $1"; }
 REPO="$(cd "$2" && pwd -P)"
-( _emu_init_scope "$REPO"; rm -rf "$EMU_STATE_DIR" "$EMU_LOCK_DIR"; printf 'STATE_DIR=%s\\n' "$EMU_STATE_DIR" )
+( _emu_init_scope "$REPO"; rm -rf "$EMU_STATE_DIR" "$EMU_LOCK_DIR"; printf 'STATE_DIR=%s\\n' "$EMU_STATE_DIR"
+  if [ -n "$STALE_LOCK" ]; then
+    mkdir -p "$EMU_LOCK_DIR"
+    touch -t "$(date -r $(( $(date +%s) - STALE_LOCK )) +%Y%m%d%H%M.%S)" "$EMU_LOCK_DIR"
+  fi )
 if start_or_reuse_emulators "$REPO"; then echo START=pass; else echo START=refused; fi
 cleanup_emulators >/dev/null 2>&1 || true
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, PARENTODO_EMULATOR_PORT_OFFSET: "10",
-    STUB_MODE: mode, READY_FLAG: ready };
+    STUB_MODE: mode, READY_FLAG: ready, STALE_LOCK: staleLock === undefined ? "" : String(staleLock) };
   delete env.PARENTODO_EMULATOR_STALL_SECONDS;
   if (stall !== undefined) env.PARENTODO_EMULATOR_STALL_SECONDS = String(stall);
   return new Promise((resolve) => {
-    const child = spawn("bash", [harness, libSource, repo], { env, stdio: ["ignore", "pipe", "pipe"] });
+    // Its own process group, so a case that times out (t.signal) KILLs the harness and every stub it started.
+    const child = spawn("bash", [harness, libSource, repo], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const stop = () => { try { process.kill(-child.pid, "SIGKILL"); } catch {} };
+    t.signal.addEventListener("abort", stop, { once: true });
     let output = "";
     child.stdout.on("data", (chunk) => { output += chunk; });
     child.stderr.on("data", (chunk) => { output += chunk; });
@@ -79,19 +90,47 @@ cleanup_emulators >/dev/null 2>&1 || true
   });
 }
 
-test("a start that takes 90 s while its log keeps growing is waited for and passes", async (t) => {
+// Each case has a wide limit (owner order 2026-11-26) only so that a start that waits forever fails instead of hanging.
+const LIMIT = { timeout: 600000 };
+
+test("a start that takes 90 s while its log keeps growing is waited for and passes", LIMIT, async (t) => {
   const result = await startSuite(t, { mode: "slow" });
   assert.equal(result.start, "pass", result.output);
   assert.match(result.output, /Emulators ready/, result.output);
   assert.doesNotMatch(result.output, /ERROR/, result.output);
 });
 
-test("a start whose log stops changing fails as stalled and names the last log line", async (t) => {
+test("a start whose log stops changing fails as stalled and names the last log line", LIMIT, async (t) => {
   const result = await startSuite(t, { mode: "silent", stall: 3 });
   assert.equal(result.start, "refused", result.output);
-  assert.match(result.output, /ERROR: Emulators are not ready and \S+emulators\.log has not changed for 3s, so the start is stalled; stopping it\. Its last log line: i {2}functions: Loading functions definitions/, result.output);
+  assert.match(result.output, /ERROR: Emulators are not ready and the last line of \S+emulators\.log has not changed for 3s, so the start is stalled; stopping it\. Its last log line: i {2}functions: Loading functions definitions/, result.output);
   assert.match(result.output, /stopped \d+/, "the stalled emulator was not stopped");
 });
+
+// An emulator that repeats one line is not making progress: when any write counted, this start was waited for forever
+// (review of a9876e79, killed by hand after 10 min).
+test("a start whose log repeats one line fails as stalled and names that line", LIMIT, async (t) => {
+  const result = await startSuite(t, { mode: "spam", stall: 3 });
+  assert.equal(result.start, "refused", result.output);
+  assert.match(result.output, /ERROR: Emulators are not ready and the last line of \S+emulators\.log has not changed for 3s, so the start is stalled; stopping it\. Its last log line: i {2}functions: Loading functions definitions/, result.output);
+  assert.match(result.output, /stopped \d+/, "the stalled emulator was not stopped");
+});
+
+test("a lock dir with no holder file is refused as stalled once it and the log are quiet, not waited on forever", LIMIT, async (t) => {
+  const result = await startSuite(t, { mode: "slow", stall: 2, staleLock: 3600 });
+  assert.equal(result.start, "refused", result.output);
+  assert.match(result.output, /ERROR: emulator lock \S+ has been held by no recorded holder for \d+s and the last line of \S+ has not changed for 2s, so the start it guards is stalled/, result.output);
+  assert.doesNotMatch(result.output, /Starting Firebase emulators/, result.output);
+});
+
+for (const bad of ["10m", "0", "010"]) {
+  test(`a stall window of '${bad}' is refused at once and names the variable`, LIMIT, async (t) => {
+    const result = await startSuite(t, { mode: "slow", stall: bad });
+    assert.equal(result.start, "refused", result.output);
+    assert.match(result.output, new RegExp(`ERROR: PARENTODO_EMULATOR_STALL_SECONDS='${bad}' is not a whole number of seconds above 0`), result.output);
+    assert.doesNotMatch(result.output, /Starting Firebase emulators/, result.output);
+  });
+}
 
 // The default stall window (600 s) is far longer than the case's own limit, so a start that waited instead of
 // failing at once would fail the case.
