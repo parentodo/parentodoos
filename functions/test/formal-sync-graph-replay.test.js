@@ -261,6 +261,9 @@ function requestFor(header, state, edge, clock, used) {
   used.add(opKey(op));
   const { request } = shiftEntry(header.scenario, op);
   request.operationId = "op-" + slot.op;
+  // The app sends its calendar's zone (Q-03); the Swift replay's calendar is GMT, where the callable's clock (noon UTC
+  // of the model day) is on the model day.
+  request.time_zone = "GMT";
   request.expectedUpdatedAtByTodoId = relabel(request.expectedUpdatedAtByTodoId, (k) => clock.label(k).toISOString());
   return { auth: { uid: header.constants.devices[op.dev] }, data: request };
 }

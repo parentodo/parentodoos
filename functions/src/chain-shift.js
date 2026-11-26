@@ -1,6 +1,6 @@
 const { planChainShiftCommit, selectShiftScope, scopedRevisions, sortChainCandidates, validateChainIntent, validateShiftMode, anchorConflictTodoIds } = require("./lifecycle-shift");
 const { guideAnchorDatesForTodos, todoAnchorOwner } = require("./lifecycle-dates");
-const { acceptedClientCivilToday } = require("./client-civil-today");
+const { shiftCivilToday } = require("./client-civil-today");
 const {
   dbFor,
   dataWithId,
@@ -120,7 +120,7 @@ async function commitChainShift(
   operationId,
   mode = "chain",
   now = new Date(),
-  clientToday = undefined,
+  timeZone = undefined,
 ) {
   const db = dbFor(databaseId);
   requireOperationId(operationId);
@@ -145,7 +145,7 @@ async function commitChainShift(
     }
 
     const requestFields = chainShiftRequestFields(targetTodoId, chainIntent, expectedUpdatedAtByTodoId, mode);
-    const today = acceptedClientCivilToday(clientToday, now);
+    const today = shiftCivilToday(timeZone, now);
 
     const operationSnap = await transaction.get(scopedFamilyRef.collection("operations").doc(operationId));
     if (operationSnap.exists) assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);

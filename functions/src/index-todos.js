@@ -44,7 +44,7 @@ const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (r
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "Authentication is required.");
   const {
     databaseId = "parentodo-dev", operationId, targetTodoId, chainIntent, expectedUpdatedAtByTodoId,
-    mode = "chain", today,
+    mode = "chain", time_zone: timeZone,
   } = request.data || {};
   if (!CALLABLE_DATABASES.includes(databaseId) || typeof operationId !== "string"
     || typeof targetTodoId !== "string" || !chainIntent
@@ -61,7 +61,7 @@ const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (r
       operationId,
       mode,
       new Date(),
-      today,
+      timeZone,
     );
     if (!result.ok) throw new HttpsError("failed-precondition", result.reason, result);
     return result;
@@ -79,7 +79,7 @@ const commitChainShiftCallable = onCall(logCallable("commitChainShift", async (r
         "incomplete_chain_scope",
         "target_todo_required",
         "invalid_existing_civil_date",
-        "invalid_client_today",
+        "invalid_client_time_zone",
       ],
       "failed-precondition": [
         "todo_not_found", "target_not_pending", "target_not_in_scope", "window_end_before_today",

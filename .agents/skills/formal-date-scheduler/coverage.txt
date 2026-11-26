@@ -56,7 +56,14 @@
 # client today and refuses today_out_of_range, so no state, action or invariant changes. The Node trace replay (322) and the
 # state-graph replay lose their SR-006 known differences (57 trace steps, one graph rule) and pass with none left. The sync
 # line names 6cd0634e, the parent of the commit that changes chain-shift.js.
-sync 6cd0634e
+# 2026-11-25 (lane fix/server-q03-zone, Q-03, SR-006): commitChainShift takes the civil today from the request's time zone
+# at evaluation (shiftCivilToday) instead of a client-stamped today; a request with none keeps earliestCivilToday (UTC-12),
+# and an unreadable zone is refused (invalid_client_time_zone) where invalid_client_today was. The model's request today is
+# that derived day, so no state, action or invariant changes. No real zone is more than a day from the server UTC date, so
+# the Node replays send an unreadable zone for the model's today_out_of_range, and otherwise pick a server clock and zone
+# whose civil date is the trace's today (formal-replay-harness.js clockFor). The trace replay (322) passed with no known
+# difference. The sync line names 448967ff, the parent of the commit that changes chain-shift.js.
+sync 448967ff
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift
