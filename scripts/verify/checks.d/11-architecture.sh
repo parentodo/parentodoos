@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# run-checks: push-range
 # ArchitectureRules source check ([ARCH:*] rules) on parentodo-ios/Parentodo/Sources.
 # The checker binary is cached under <derived-data-root>/architecture-check/<hash of the ArchitectureRules sources>, so
 # every worktree with the same rules shares one build. A new version of the rules builds once (about 5 minutes on
@@ -9,7 +10,7 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    git diff --cached --quiet -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' && exit 0 ;;
+    git diff --cached --quiet -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' scripts/verify/checks.d/11-architecture.sh && exit 0 ;;
   --all|--warm) ;;
   *) echo "usage: 11-architecture.sh --staged|--all|--warm" >&2; exit 2 ;;
 esac

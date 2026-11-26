@@ -431,14 +431,23 @@ service cloud.firestore {
         );
     }
 
+    // LC-PROV (#103, owner 2026-11-24): a hand archive or restore clears the member-cascade mark. A client write may
+    // only clear it; an older app that leaves the key alone keeps it.
+    function clearsCascadeMarkOnly(data, source) {
+      return !data.diff(source).affectedKeys().hasAny(['member_archive_provenance'])
+        || data.get('member_archive_provenance', null) == null;
+    }
+
     function validClientArchiveUpdate(familyId) {
       let data = request.resource.data;
       let source = resource.data;
       return source.status in ['pending', 'done', 'skipped']
         && data.diff(source).affectedKeys().hasOnly([
           'status', 'archived_at', 'archived_by', 'deleted_at', 'completed_at', 'completed_by',
-          'completion_provenance', 'pending_purge_at', 'previous_status', 'updated_at', 'updated_by'
+          'completion_provenance', 'pending_purge_at', 'previous_status', 'updated_at', 'updated_by',
+          'member_archive_provenance'
         ])
+        && clearsCascadeMarkOnly(data, source)
         && data.status == 'archived'
         && data.previous_status == source.status
         && data.archived_at == request.time
@@ -490,8 +499,10 @@ service cloud.firestore {
         && recoverableTodoStatus(source.previous_status)
         && changed.hasOnly([
           'status', 'previous_status', 'pending_purge_at', 'completed_at', 'completed_by',
-          'completion_provenance', 'updated_at', 'updated_by', 'window_start', 'window_end'
+          'completion_provenance', 'updated_at', 'updated_by', 'window_start', 'window_end',
+          'member_archive_provenance'
         ])
+        && clearsCascadeMarkOnly(data, source)
         && (!changed.hasAny(['window_start', 'window_end']) || restoredWindowRecompute(data, source))
         && data.status == source.previous_status
         && data.previous_status == null

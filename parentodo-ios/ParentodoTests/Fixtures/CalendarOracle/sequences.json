@@ -1,0 +1,1285 @@
+{
+ "anchors": "days 28-31 and Feb 29 of 2020-01-01..2047-12-31",
+ "chunks": {
+  "O9|r00|m1+m-1": "ed878a5265e066b6",
+  "O9|r00|m1+m1": "f0be0557afcf6f61",
+  "O9|r00|y1+m1": "d3ef9bca09facda8",
+  "O9|r01|m1+m-1": "b2c2b9c53ccb1ee7",
+  "O9|r01|m1+m1": "378e3610df9c3850",
+  "O9|r01|y1+m1": "3d49566e0161841a",
+  "O9|r02|m1+m-1": "c8d4700880575bd7",
+  "O9|r02|m1+m1": "e7ec0fde286c511e",
+  "O9|r02|y1+m1": "542d71304f9c0827",
+  "O9|r03|m1+m-1": "e22fbd239afc0b48",
+  "O9|r03|m1+m1": "34f982eb385434a7",
+  "O9|r03|y1+m1": "32296e27c8a57140",
+  "O9|r04|m1+m-1": "4ade1c4a6b1685a0",
+  "O9|r04|m1+m1": "7c7c778cdcd3ebb1",
+  "O9|r04|y1+m1": "ac1d16937af8af29",
+  "O9|r05|m1+m-1": "72308712735c84f9",
+  "O9|r05|m1+m1": "8957f843bcebb3ca",
+  "O9|r05|y1+m1": "24eae975ca234854",
+  "O9|r06|m1+m-1": "2cd5a7656da43703",
+  "O9|r06|m1+m1": "077d6944fa058647",
+  "O9|r06|y1+m1": "b2e0723fc1aefd4b",
+  "O9|r07|m1+m-1": "d1fc98ffce168db1",
+  "O9|r07|m1+m1": "d6eabd91e4665966",
+  "O9|r07|y1+m1": "bf1f299a75fbeaea",
+  "O9|r08|m1+m-1": "97a0e3f38e134c24",
+  "O9|r08|m1+m1": "edf7f16c870274de",
+  "O9|r08|y1+m1": "fba6e97347dde59a",
+  "O9|r09|m1+m-1": "4adc286fb811688a",
+  "O9|r09|m1+m1": "8052000c56cc1edc",
+  "O9|r09|y1+m1": "d706f5b61598d121",
+  "O9|r10|m1+m-1": "ea1a8ebbb45dcabb",
+  "O9|r10|m1+m1": "2413bff6d6dab20c",
+  "O9|r10|y1+m1": "23290ba7e6fdf0ed",
+  "O9|r11|m1+m-1": "88524d07acfadbe2",
+  "O9|r11|m1+m1": "2daafb9888096f86",
+  "O9|r11|y1+m1": "d369a111fc03ff9e",
+  "O9|r12|m1+m-1": "6a551600733c9a9c",
+  "O9|r12|m1+m1": "a7c15ae2f79f7ddb",
+  "O9|r12|y1+m1": "6de071138a10e033",
+  "O9|r13|m1+m-1": "5a7f5e072e2a7822",
+  "O9|r13|m1+m1": "1e2085f8a1610853",
+  "O9|r13|y1+m1": "117d2f64e8aa0f8f",
+  "O9|r14|m1+m-1": "bae46bf27de81421",
+  "O9|r14|m1+m1": "c3074ded55e67081",
+  "O9|r14|y1+m1": "9a0ebb69058111ba",
+  "O9|r15|m1+m-1": "c6fa0f7feb2c171b",
+  "O9|r15|m1+m1": "f944cb4c119d4642",
+  "O9|r15|y1+m1": "a282a297df7a21b1",
+  "O9|r16|m1+m-1": "b56f1b90883cf15e",
+  "O9|r16|m1+m1": "c1fda3a654dfe59b",
+  "O9|r16|y1+m1": "1635db341753ed82",
+  "O9|r17|m1+m-1": "67d48f9f7c44ed07",
+  "O9|r17|m1+m1": "b6fec9d0ce2a56bc",
+  "O9|r17|y1+m1": "ccf1df70af807bd6",
+  "O9|r18|m1+m-1": "0273f2b19bbc73d4",
+  "O9|r18|m1+m1": "77c53f6719d63448",
+  "O9|r18|y1+m1": "8467f98da43db819",
+  "O9|r19|m1+m-1": "5fb456dfe4e8901e",
+  "O9|r19|m1+m1": "81d2bcf7ba0c41b1",
+  "O9|r19|y1+m1": "bfd9b47c0726ac53",
+  "O9|r20|m1+m-1": "5778c7800b2d102f",
+  "O9|r20|m1+m1": "aa2e3e8517379ed1",
+  "O9|r20|y1+m1": "91b6d818bd181cfd",
+  "O9|r21|m1+m-1": "0367b5f5ecc76453",
+  "O9|r21|m1+m1": "06ecf9cff99fd383",
+  "O9|r21|y1+m1": "4b637077c59c0b06",
+  "O9|r22|m1+m-1": "60bb1b5b0f822e21",
+  "O9|r22|m1+m1": "7308e04bcac4802e",
+  "O9|r22|y1+m1": "6f501db3544c35bd",
+  "O9|r23|m1+m-1": "c71f4475e9468005",
+  "O9|r23|m1+m1": "5870ea5e70d25420",
+  "O9|r23|y1+m1": "f0356fdd92b24370",
+  "O9|r24|m1+m-1": "e092ce5d6361fc5d",
+  "O9|r24|m1+m1": "4274ff5fe909b822",
+  "O9|r24|y1+m1": "d85abc4abdf6c6b3",
+  "O9|r25|m1+m-1": "5b13da18134480fb",
+  "O9|r25|m1+m1": "d8ab62a8b347ad2d",
+  "O9|r25|y1+m1": "7e009bd1b78eed37",
+  "O9|r26|m1+m-1": "4a68fa8be03dabc2",
+  "O9|r26|m1+m1": "a916741120a500da",
+  "O9|r26|y1+m1": "1d454096594dcc2c",
+  "O9|r27|m1+m-1": "51762e83b52d8979",
+  "O9|r27|m1+m1": "ec02014996752b87",
+  "O9|r27|y1+m1": "e23f2587648a1215",
+  "O9|r28|m1+m-1": "a856f32cef91264c",
+  "O9|r28|m1+m1": "6e09b4a09030be82",
+  "O9|r28|y1+m1": "8e9fb1820a39313e",
+  "O9|r29|m1+m-1": "d513d43bb5d2a389",
+  "O9|r29|m1+m1": "9851126daefc0e22",
+  "O9|r29|y1+m1": "947b4050babda274",
+  "O9|r30|m1+m-1": "2e07cf3a4def7848",
+  "O9|r30|m1+m1": "688b5ece92963ef6",
+  "O9|r30|y1+m1": "aa1348f13e00bdc8",
+  "O9|r31|m1+m-1": "9bc8b407ed24561d",
+  "O9|r31|m1+m1": "59710db79e95dcc4",
+  "O9|r31|y1+m1": "5afccd993d086781",
+  "O9|r32|m1+m-1": "dc074f0e57ecb305",
+  "O9|r32|m1+m1": "c181335be5c761b9",
+  "O9|r32|y1+m1": "fd43237ad51ef7a2",
+  "O9|r33|m1+m-1": "006b30d523611613",
+  "O9|r33|m1+m1": "7c872a039ed1e477",
+  "O9|r33|y1+m1": "c8351e22dd3adaa6",
+  "O9|r34|m1+m-1": "fcd9abca53f86d91",
+  "O9|r34|m1+m1": "1c0b9bd1f658e445",
+  "O9|r34|y1+m1": "a585dc2860d5d837",
+  "O9|r35|m1+m-1": "8f7daa754cb1616f",
+  "O9|r35|m1+m1": "e5375a93190b2ec3",
+  "O9|r35|y1+m1": "5d2f6309c2ad2ba0",
+  "O9|r36|m1+m-1": "b3246a41dfaf656b",
+  "O9|r36|m1+m1": "59952c7267bd64d5",
+  "O9|r36|y1+m1": "6df2349b87a4d7ba",
+  "O9|r37|m1+m-1": "3dde8042b5cca152",
+  "O9|r37|m1+m1": "602ce3fe216a3705",
+  "O9|r37|y1+m1": "bd7d56ce23d65ad9",
+  "O9|r38|m1+m-1": "ee0986487459c8fb",
+  "O9|r38|m1+m1": "4c11a594b55f938b",
+  "O9|r38|y1+m1": "053615a385883f39",
+  "O9|r39|m1+m-1": "6fbade3c55c01d79",
+  "O9|r39|m1+m1": "8fdf03d4ffd0f327",
+  "O9|r39|y1+m1": "a97c5147d85a8380",
+  "O9|r40|m1+m-1": "8fb47cf0740711d9",
+  "O9|r40|m1+m1": "8c8d075b75b7ef7e",
+  "O9|r40|y1+m1": "6e5d1dce38fd694b",
+  "O9|r41|m1+m-1": "ff1b0ac623349bf8",
+  "O9|r41|m1+m1": "5b489d413bc68e51",
+  "O9|r41|y1+m1": "5ad47597d1df2a0d",
+  "O9|r42|m1+m-1": "b4f36590856bd1b9",
+  "O9|r42|m1+m1": "5ce50784e16da80a",
+  "O9|r42|y1+m1": "51faaa94d5ae1f2a",
+  "O9|r43|m1+m-1": "54e93caa187b8bed",
+  "O9|r43|m1+m1": "d00cc1c272cd7854",
+  "O9|r43|y1+m1": "adae1d7de19d4621",
+  "O9|r44|m1+m-1": "ad294d0e4f773d10",
+  "O9|r44|m1+m1": "f9d4aad6f1fbc340",
+  "O9|r44|y1+m1": "c47edb060208fc58",
+  "O9|r45|m1+m-1": "2224b54cf04afd1c",
+  "O9|r45|m1+m1": "778c4b663f930918",
+  "O9|r45|y1+m1": "d50acccd694f758b",
+  "O9|r46|m1+m-1": "31146d55e841b823",
+  "O9|r46|m1+m1": "d248ba102842463e",
+  "O9|r46|y1+m1": "7694119f91a112c4",
+  "O9|r47|m1+m-1": "ff1b0ac623349bf8",
+  "O9|r47|m1+m1": "5b489d413bc68e51",
+  "O9|r47|y1+m1": "5ad47597d1df2a0d",
+  "O9|r48|m1+m-1": "e626f8a4543194b6",
+  "O9|r48|m1+m1": "d58f230d3008e916",
+  "O9|r48|y1+m1": "2bddf70a6e165129",
+  "O9|r49|m1+m-1": "fdf182612c2e291e",
+  "O9|r49|m1+m1": "cd77071840f7b275",
+  "O9|r49|y1+m1": "6892e2547da71846",
+  "O9|r50|m1+m-1": "47aee0171cb7a0dc",
+  "O9|r50|m1+m1": "3e4af4519cf01562",
+  "O9|r50|y1+m1": "0c2cb843c183764b",
+  "O9|r51|m1+m-1": "4a3ede0c8084c663",
+  "O9|r51|m1+m1": "2ec9b0496624fbde",
+  "O9|r51|y1+m1": "06b3951ae860f524",
+  "O9|r52|m1+m-1": "51f15e517a45930e",
+  "O9|r52|m1+m1": "481ab1f3bc1ffa91",
+  "O9|r52|y1+m1": "f2ee30f60b71f8df",
+  "O9|r53|m1+m-1": "f0a3a34e135b060f",
+  "O9|r53|m1+m1": "a27d98b0bfdec2e3",
+  "O9|r53|y1+m1": "bf860ccd0af4b7a1",
+  "O9|r54|m1+m-1": "e626f8a4543194b6",
+  "O9|r54|m1+m1": "d58f230d3008e916",
+  "O9|r54|y1+m1": "2bddf70a6e165129",
+  "O9|r55|m1+m-1": "e6a6ef72401e0c7b",
+  "O9|r55|m1+m1": "50a7246ccbd2b9f9",
+  "O9|r55|y1+m1": "4282d309470f6bf3",
+  "O9|r56|m1+m-1": "27c57a4604a1dc0a",
+  "O9|r56|m1+m1": "02cab178a052d24f",
+  "O9|r56|y1+m1": "282d65c5070ae1ad",
+  "O9|r57|m1+m-1": "64076d1f9b32aa58",
+  "O9|r57|m1+m1": "6ae0dc56b2abcb48",
+  "O9|r57|y1+m1": "523d003611000e29",
+  "O9|r58|m1+m-1": "2576211b65f6eb01",
+  "O9|r58|m1+m1": "07ad2be0229e5ed4",
+  "O9|r58|y1+m1": "fc224c4942ddaac5",
+  "O9|r59|m1+m-1": "b9706cf9856ad1fd",
+  "O9|r59|m1+m1": "a0b63f49c7ba7366",
+  "O9|r59|y1+m1": "e9de25728b707549",
+  "O9|r60|m1+m-1": "db5d73cb5ba96d29",
+  "O9|r60|m1+m1": "78d082051c0a8167",
+  "O9|r60|y1+m1": "0ecb356990501885",
+  "O9|r61|m1+m-1": "8ce1ac172a2b0e1f",
+  "O9|r61|m1+m1": "35bc403b2872c70e",
+  "O9|r61|y1+m1": "a0c6f6a2bda59b4d",
+  "O9|r62|m1+m-1": "527b398f421fe7e5",
+  "O9|r62|m1+m1": "f41fa6ab021cf1ec",
+  "O9|r62|y1+m1": "7c87b5b56f6f87c1",
+  "O9|r63|m1+m-1": "bd96ab1780a31bd9",
+  "O9|r63|m1+m1": "4a750979f0dcecb4",
+  "O9|r63|y1+m1": "fae772d5ebf1fdb2",
+  "O9|r64|m1+m-1": "e5264da942ee6345",
+  "O9|r64|m1+m1": "bfd0e7c05bcbf4d7",
+  "O9|r64|y1+m1": "884be16796f91107",
+  "O9|r65|m1+m-1": "9c7c4d04ca2b4839",
+  "O9|r65|m1+m1": "196522f7809525c5",
+  "O9|r65|y1+m1": "57d09f6758c11061",
+  "O9|r66|m1+m-1": "1c32da3520ccf17d",
+  "O9|r66|m1+m1": "9bd9eb7fb8b0b142",
+  "O9|r66|y1+m1": "ab74e6de7b357471",
+  "O9|r67|m1+m-1": "b60da85dc6a0bd13",
+  "O9|r67|m1+m1": "1a88c868e8abf056",
+  "O9|r67|y1+m1": "3aad81594a9bfd09",
+  "O9|r68|m1+m-1": "c30d61debe82159b",
+  "O9|r68|m1+m1": "8467f98da43db819",
+  "O9|r68|y1+m1": "13b1c5d6e3158f5a",
+  "O9|r69|m1+m-1": "5e31b27dc559ba2d",
+  "O9|r69|m1+m1": "e43122262935d5ad",
+  "O9|r69|y1+m1": "b7580c0c77cc394d",
+  "O9|r70|m1+m-1": "540f7b7e60639876",
+  "O9|r70|m1+m1": "0ea8c40c64bda295",
+  "O9|r70|y1+m1": "1309ae8d597d9b32",
+  "O9|r71|m1+m-1": "638ec559c78df7bf",
+  "O9|r71|m1+m1": "f2dc7417f05ca081",
+  "O9|r71|y1+m1": "639ee3629d228eda",
+  "O9|r72|m1+m-1": "70d6f4b21200b5d7",
+  "O9|r72|m1+m1": "d2ee4d1187e902ad",
+  "O9|r72|y1+m1": "678f4d334c80843a",
+  "O9|r73|m1+m-1": "80e5a7d4eb8e7335",
+  "O9|r73|m1+m1": "789877153db41728",
+  "O9|r73|y1+m1": "00d1ae79ad0cf8c8",
+  "O9|r74|m1+m-1": "ce3d49591ac3600d",
+  "O9|r74|m1+m1": "501cdaa62e4af5e8",
+  "O9|r74|y1+m1": "2660ae05b7c4c94f",
+  "O9|r75|m1+m-1": "fde601d19924ba36",
+  "O9|r75|m1+m1": "7669074e62558c8c",
+  "O9|r75|y1+m1": "a50fbab142c9e021",
+  "O9|r76|m1+m-1": "9d16a9bcc9b01fc3",
+  "O9|r76|m1+m1": "467ec9f3d3af6de7",
+  "O9|r76|y1+m1": "c462729ccf945460",
+  "O9|r77|m1+m-1": "ba7aad38deea46dd",
+  "O9|r77|m1+m1": "6b5b846038b67c9c",
+  "O9|r77|y1+m1": "d7c0919d99e25453",
+  "O9|r78|m1+m-1": "48fa05dd82609788",
+  "O9|r78|m1+m1": "33798f40b90005b3",
+  "O9|r78|y1+m1": "bb0ae4e75bfce6af",
+  "O9|r79|m1+m-1": "da085bc5553e67fa",
+  "O9|r79|m1+m1": "795fe5ca2d3ac5c9",
+  "O9|r79|y1+m1": "992ed0f7e2b1a98d",
+  "O9|r80|m1+m-1": "57a7b99cade45f1d",
+  "O9|r80|m1+m1": "b642e831ef93263b",
+  "O9|r80|y1+m1": "97b86c35bdbb6b6c",
+  "O9|r81|m1+m-1": "32047ff5a37f3935",
+  "O9|r81|m1+m1": "7a0a6a101de4281d",
+  "O9|r81|y1+m1": "8394b742d9952deb",
+  "O9|r82|m1+m-1": "8b53a14bc6061517",
+  "O9|r82|m1+m1": "b9aa8975350ab1d6",
+  "O9|r82|y1+m1": "33bcfee4f924c5eb",
+  "O9|r83|m1+m-1": "6a551600733c9a9c",
+  "O9|r83|m1+m1": "a7c15ae2f79f7ddb",
+  "O9|r83|y1+m1": "6de071138a10e033",
+  "O9|r84|m1+m-1": "db35c7f7d638b056",
+  "O9|r84|m1+m1": "291cdd54907cd695",
+  "O9|r84|y1+m1": "f1499f0c20b9d0cd",
+  "O9|r85|m1+m-1": "23c30c3b39363e67",
+  "O9|r85|m1+m1": "dc87a2fdbad556b8",
+  "O9|r85|y1+m1": "f7dfa709c3530047",
+  "O9|r86|m1+m-1": "85c04c58f12b055d",
+  "O9|r86|m1+m1": "6cfb441d09092855",
+  "O9|r86|y1+m1": "543f4e48c12cffaf",
+  "O9|r87|m1+m-1": "e1fa653a855f95e3",
+  "O9|r87|m1+m1": "786cbe5b99a79986",
+  "O9|r87|y1+m1": "6e0eabd37955614d",
+  "O9|r88|m1+m-1": "8d114f9834c759bd",
+  "O9|r88|m1+m1": "8d30efb46bb89f07",
+  "O9|r88|y1+m1": "02ca53c3951479ed"
+ },
+ "header": {
+  "bundle_rules_sha256": "c60dcd2879f86ba03b1922f63af12805713ad0fdc0ce77eaafcc6559459aabbb",
+  "cr_ids": [
+   "CR-001",
+   "CR-002",
+   "CR-005",
+   "CR-006",
+   "CR-010",
+   "CR-013",
+   "CR-014",
+   "CR-022",
+   "CR-030",
+   "CR-031",
+   "CR-042",
+   "CR-043",
+   "CR-075",
+   "CR-080",
+   "CR-RANGE"
+  ],
+  "generator": "calendar-oracle 1",
+  "python": "3.14.7",
+  "schedule_shift_rules_sha256": "a356ca431d1949700fa87852846f6bb1d7ea1bac8bc209af8f26094771aa4064",
+  "tz_offsets": {
+   "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
+   "zones": {
+    "America/Los_Angeles": [
+     "start -08:00",
+     "2026-03-08T10:00:00Z -08:00>-07:00",
+     "2026-11-01T09:00:00Z -07:00>-08:00",
+     "2027-03-14T10:00:00Z -08:00>-07:00",
+     "2027-11-07T09:00:00Z -07:00>-08:00",
+     "2028-03-12T10:00:00Z -08:00>-07:00",
+     "2028-11-05T09:00:00Z -07:00>-08:00",
+     "2029-03-11T10:00:00Z -08:00>-07:00",
+     "2029-11-04T09:00:00Z -07:00>-08:00",
+     "2030-03-10T10:00:00Z -08:00>-07:00",
+     "2030-11-03T09:00:00Z -07:00>-08:00"
+    ],
+    "America/Nuuk": [
+     "start -02:00",
+     "2026-03-29T01:00:00Z -02:00>-01:00",
+     "2026-10-25T01:00:00Z -01:00>-02:00",
+     "2027-03-28T01:00:00Z -02:00>-01:00",
+     "2027-10-31T01:00:00Z -01:00>-02:00",
+     "2028-03-26T01:00:00Z -02:00>-01:00",
+     "2028-10-29T01:00:00Z -01:00>-02:00",
+     "2029-03-25T01:00:00Z -02:00>-01:00",
+     "2029-10-28T01:00:00Z -01:00>-02:00",
+     "2030-03-31T01:00:00Z -02:00>-01:00",
+     "2030-10-27T01:00:00Z -01:00>-02:00"
+    ],
+    "America/Santiago": [
+     "start -03:00",
+     "2026-04-05T03:00:00Z -03:00>-04:00",
+     "2026-09-06T04:00:00Z -04:00>-03:00",
+     "2027-04-04T03:00:00Z -03:00>-04:00",
+     "2027-09-05T04:00:00Z -04:00>-03:00",
+     "2028-04-02T03:00:00Z -03:00>-04:00",
+     "2028-09-03T04:00:00Z -04:00>-03:00",
+     "2029-04-08T03:00:00Z -03:00>-04:00",
+     "2029-09-02T04:00:00Z -04:00>-03:00",
+     "2030-04-07T03:00:00Z -03:00>-04:00",
+     "2030-09-08T04:00:00Z -04:00>-03:00"
+    ],
+    "Asia/Kathmandu": [
+     "start +05:45"
+    ],
+    "Asia/Seoul": [
+     "start +09:00"
+    ],
+    "Australia/Lord_Howe": [
+     "start +11:00",
+     "2026-04-04T15:00:00Z +11:00>+10:30",
+     "2026-10-03T15:30:00Z +10:30>+11:00",
+     "2027-04-03T15:00:00Z +11:00>+10:30",
+     "2027-10-02T15:30:00Z +10:30>+11:00",
+     "2028-04-01T15:00:00Z +11:00>+10:30",
+     "2028-09-30T15:30:00Z +10:30>+11:00",
+     "2029-03-31T15:00:00Z +11:00>+10:30",
+     "2029-10-06T15:30:00Z +10:30>+11:00",
+     "2030-04-06T15:00:00Z +11:00>+10:30",
+     "2030-10-05T15:30:00Z +10:30>+11:00"
+    ],
+    "Etc/GMT+12": [
+     "start -12:00"
+    ],
+    "Pacific/Kiritimati": [
+     "start +14:00"
+    ],
+    "UTC": [
+     "start +00:00"
+    ]
+   }
+  },
+  "tzdata": "2026f-rearguard"
+ },
+ "pairs": [
+  "m1+m1",
+  "m1+m-1",
+  "y1+m1"
+ ],
+ "rules": [
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -1,
+    "year": 0
+   },
+   "target": {
+    "day": 1
+   },
+   "window_duration": {
+    "day": 20
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -1,
+    "year": 8
+   },
+   "target": null,
+   "window_duration": "mid"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -1
+   },
+   "target": null,
+   "window_duration": {
+    "day": 21
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -1
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -2
+   },
+   "target": null,
+   "window_duration": {
+    "day": 21
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -2
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -3
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -4
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -5
+   },
+   "target": null,
+   "window_duration": {
+    "day": 21
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -6
+   },
+   "target": null,
+   "window_duration": {
+    "day": 21
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -7
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": -8
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 0
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 1,
+    "year": 0
+   },
+   "target": null,
+   "window_duration": "mid"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 1,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": "late"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 1,
+    "year": 2
+   },
+   "target": null,
+   "window_duration": "mid"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 1,
+    "year": 8
+   },
+   "target": null,
+   "window_duration": "mid"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 10,
+    "year": 0
+   },
+   "target": null,
+   "window_duration": "late"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 10,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": "late"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 11,
+    "year": 0
+   },
+   "target": {
+    "day": 24
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 11,
+    "year": 1
+   },
+   "target": {
+    "day": 24
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 11,
+    "year": 2
+   },
+   "target": null,
+   "window_duration": "mid"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 12
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 1
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 2,
+    "year": 0
+   },
+   "target": null,
+   "window_duration": "mid"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 2,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 2,
+    "year": 2
+   },
+   "target": {
+    "weekOfMonth": 2
+   },
+   "window_duration": {
+    "day": 7
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 2,
+    "year": 8
+   },
+   "target": {
+    "day": 25
+   },
+   "window_duration": {
+    "day": 5
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 2
+   },
+   "target": null,
+   "window_duration": {
+    "day": 7
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 2
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 3,
+    "year": 0
+   },
+   "target": {
+    "day": 20
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 3,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": "early"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 3,
+    "year": 1
+   },
+   "target": {
+    "day": 20
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 3,
+    "year": 2
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 3,
+    "year": 8
+   },
+   "target": {
+    "day": 20
+   },
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 3
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 3
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 4,
+    "year": 2
+   },
+   "target": {
+    "day": 20
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 4,
+    "year": 8
+   },
+   "target": {
+    "day": 6
+   },
+   "window_duration": {
+    "day": 5
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 4
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 4
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 5,
+    "year": 0
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 5,
+    "year": 0
+   },
+   "target": {
+    "day": 1
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 5,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": "early"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 5,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 5,
+    "year": 8
+   },
+   "target": {
+    "day": 1
+   },
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 5
+   },
+   "target": null,
+   "window_duration": {
+    "day": 21
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 5
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 6,
+    "year": 0
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 6,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": "mid"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 6,
+    "year": 2
+   },
+   "target": null,
+   "window_duration": "early"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 6,
+    "year": 8
+   },
+   "target": {
+    "day": 25
+   },
+   "window_duration": {
+    "day": 10
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 6
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 6
+   },
+   "target": null,
+   "window_duration": {
+    "day": 7
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 6
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 7,
+    "year": 0
+   },
+   "target": null,
+   "window_duration": "late"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 7,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 7,
+    "year": 2
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 7,
+    "year": 8
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 7
+   },
+   "target": null,
+   "window_duration": {
+    "day": 21
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 7
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 8,
+    "year": 0
+   },
+   "target": {
+    "day": 25
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 8,
+    "year": 1
+   },
+   "target": null,
+   "window_duration": "early"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 8,
+    "year": 1
+   },
+   "target": {
+    "day": 25
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 8,
+    "year": 2
+   },
+   "target": null,
+   "window_duration": "late"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 8,
+    "year": 8
+   },
+   "target": {
+    "weekOfMonth": 2
+   },
+   "window_duration": {
+    "day": 7
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 8
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 9,
+    "year": 0
+   },
+   "target": {
+    "day": 8
+   },
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 9,
+    "year": 2
+   },
+   "target": null,
+   "window_duration": "late"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 9,
+    "year": 8
+   },
+   "target": {
+    "day": 12
+   },
+   "window_duration": {
+    "day": 5
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 9,
+    "year": 8
+   },
+   "target": {
+    "day": 5
+   },
+   "window_duration": {
+    "day": 10
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "month": 9
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": -2
+   },
+   "target": null,
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": -2
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": -3
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": -6
+   },
+   "target": null,
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": -9
+   },
+   "target": null,
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": 0
+   },
+   "target": null,
+   "window_duration": {
+    "day": 7
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": 17
+   },
+   "target": null,
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": 2
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": 3
+   },
+   "target": null,
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": 3
+   },
+   "target": null,
+   "window_duration": {
+    "day": 14
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "weekOfYear": 4
+   },
+   "target": null,
+   "window_duration": null
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "year": 0
+   },
+   "target": null,
+   "window_duration": {
+    "month": 1
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "year": 0
+   },
+   "target": {
+    "day": 7
+   },
+   "window_duration": {
+    "day": 5
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "year": 1
+   },
+   "target": null,
+   "window_duration": "late"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "year": 1
+   },
+   "target": {
+    "day": 7
+   },
+   "window_duration": {
+    "day": 5
+   }
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "year": 2
+   },
+   "target": null,
+   "window_duration": "early"
+  },
+  {
+   "calendar": "gregorian",
+   "distance": {
+    "year": 8
+   },
+   "target": {
+    "day": 10
+   },
+   "window_duration": {
+    "day": 14
+   }
+  }
+ ]
+}

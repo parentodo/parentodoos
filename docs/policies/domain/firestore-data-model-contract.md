@@ -96,6 +96,7 @@ Rules가 하지 않는 항목:
 - `resolveCustomTodoWindow`: 새 경로의 인증 callable. `resolveCustomWindow`로 윈도만 계산해 `family/{familyId}/customTodoReceipts/{todoId}`에 영수증을 남기고, todo 문서는 클라이언트가 Rules 바인딩으로 쓴다(2026-11-07).
 - `archiveTodo`, `restoreTodo`, `hardDeleteExpiredTodo`: 인증된 Todo lifecycle callable 함수다. operation ID와 최신 `updated_at` precondition을 받아 archive·restore·보존 기간이 지난 Todo의 hard delete를 서버에서 처리한다.
 - `restoreMember`, `upgradeGuide`, `unsubscribeGuide`: 인증된 callable 함수다. 각각 Member 및 선택적 Todo 복원, Guide 버전 승격, Guide 구독 해지를 서버에서 처리한다.
+- Todo의 `member_archive_provenance` (`{member_id, operation_id}`): member archive cascade가 보관한 Todo에만 쓰는 표시다. `restoreMember`는 이 표시가 있는 Todo만 되살리고 표시를 지운다. 사용자가 Todo 하나를 손으로 보관하거나 복원하면 표시를 지운다(owner 결정 2026-11-24, #103 LC-PROV). 서버 `archiveTodo`/`restoreTodo`와 iOS client archive/restore(`TodoRepository.clientLifecycleFields`)가 같고, 표시가 있을 때만 이 키를 쓴다. Rules는 client가 이 필드를 지우는 것만 허용한다. 그래서 member restore는 cascade가 보관한 Todo만 되살린다.
 - `acceptJoinFamily`: 인증된 callable 함수로 초대 수락을 서버 트랜잭션에서 처리한다. 삭제 대기 Family, 만료/사용된 invite, 이미 가족에 속한 사용자, `request.auth.uid != userId`는 거부한다.
 - `createFamilyInvite`: 인증된 active parent 전용 callable 함수다. 서버가 token과 충돌 없는 6자리 short code를 `inviteShortCodes` 예약 문서와 함께 생성하고 7일 만료 Invite를 작성한다. 클라이언트의 Invite create/read/update/delete는 Rules에서 거부하며 `acceptJoinFamily`만 Invite를 갱신한다.
 - `lookupFamilyInvite`: 인증 사용자 전용 callable 함수다. token 또는 shortCode 중 하나만 받아 Invite를 투영한다. 프로덕션에서는 App Check를 강제하고 UID별 10분당 20회 조회 한도를 적용한다.

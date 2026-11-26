@@ -25,7 +25,7 @@
 - 서버 구현은 `functions/src/custom-todos.js:102`의 `createCustomTodos`다. 제목, 대상 Member, 핀 고정 창, 정렬 순서, 상태를 쓰는 일반 기능이다.
 - iOS는 이미 서버 콜러블을 부르지 않는다. `TodoLifecycleAPIMethods.swift`의 `.customTodoCreate` 분기는 `invalidRequest("Custom Todo creation uses the Firestore transaction drain.")`를 던진다.
 - 실제 쓰기는 `TodoRepositoryCustomTodoCreation.swift:10` → `TodoMutationQueueRepository.swift:137` `drainOperations` → `TodoRepositoryOperationTransactions.swift:11` `drainCustomTodoCreate` → 로컬 `runTransaction`이다.
-- Rules도 이미 클라이언트 생성을 허용한다. `firestore.rules:699` `validCustomTodoCreate`가 영수증과 정규 Todo ID를 요구한다.
+- Rules도 이미 클라이언트 생성을 허용한다. `firestore.rules:710` `validCustomTodoCreate`가 영수증과 정규 Todo ID를 요구한다.
 - 남은 서버 콜러블은 functions 통합 테스트만 호출한다. 앱 버전 하한이 지나면 삭제 대상이다.
 
 ### transitionTodoStatus: MOVE
@@ -45,14 +45,14 @@
 
 세 가지가 클라이언트로 옮길 수 없다.
 
-1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1475`). catch-all 규칙이 나머지를 거부한다.
-2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1488-1490`).
+1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1486`). catch-all 규칙이 나머지를 거부한다.
+2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1499-1501`).
 3. Guide 항목, 아이 anchor, 발행 해시로 Todo 페이로드를 계산하고 `pending_generation`을 쓴다. `validGuideTodoCreate`도 `validTodoDetailsUpdate`도 `pending_generation`을 허용하지 않는다.
 
 ### resolveCustomTodoWindow: KEEP
 
 - 서버는 같은 트랜잭션에서 권한을 확인하고 `family/{familyId}/customTodoReceipts/{todoId}`를 쓴다 (`functions/src/custom-todos.js:89`).
-- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1501-1503`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
+- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1512-1514`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
 - 영수증 쓰기를 열면 클라이언트가 스스로 창을 인증할 수 있다. 퍼지 날짜 해석이 제품 가치이므로 서버에 남긴다.
 
 ### commitChainShift: KEEP
@@ -113,8 +113,8 @@ UI는 새 읽기를 추가하지 않는다.
 
 `transitionTodoStatus`와 `createCustomTodos` 모두 변경이 필요 없다.
 
-- 상태 전환은 `validClientStatusTransition` (`firestore.rules:505`)이 이미 허용한다. 서버가 쓰는 6필드와 Rules의 diff 허용 목록이 정확히 같다. Rules는 `updated_at == request.time`, `completed_by == updated_by`, `activeParentMemberWriter`를 강제하고, 서버는 `assertTransactionAuthority`와 `actorMemberId`로 같은 조건을 강제한다. 제외할 필드는 없다.
-- Custom Todo 생성은 `validCustomTodoCreate` (`firestore.rules:699`)가 이미 허용한다. ID 정규식, 영수증 일치, `sort_order == 9007199254740991`, Guide 7필드 null, `status == 'pending'`, `updated_by == currentUserMemberId()`를 강제한다.
+- 상태 전환은 `validClientStatusTransition` (`firestore.rules:516`)이 이미 허용한다. 서버가 쓰는 6필드와 Rules의 diff 허용 목록이 정확히 같다. Rules는 `updated_at == request.time`, `completed_by == updated_by`, `activeParentMemberWriter`를 강제하고, 서버는 `assertTransactionAuthority`와 `actorMemberId`로 같은 조건을 강제한다. 제외할 필드는 없다.
+- Custom Todo 생성은 `validCustomTodoCreate` (`firestore.rules:710`)가 이미 허용한다. ID 정규식, 영수증 일치, `sort_order == 9007199254740991`, Guide 7필드 null, `status == 'pending'`, `updated_by == currentUserMemberId()`를 강제한다.
 
 권장 보강 1건. `validCustomTodoCreate`는 `isActiveParent(familyId)`만 보고 actor Member 문서의 역할과 `user_id`를 확인하지 않는다. 서버 `createCustomTodos`는 actor Member가 활성 부모인지 확인한다. 이동 전에 `activeParentMemberWriter(familyId, memberId)`를 조건에 추가하면 서버와 같은 권한 검사가 된다. 필드 집합은 바뀌지 않는다.
 
@@ -167,7 +167,7 @@ function validGuideUnsubscribe(familyId, subscriptionId) {
 
 ### operations/{operationId}
 
-변경 없음. `guideUnsubscribe`와 `customTodoCreate` 페이로드는 이미 허용된다 (`firestore.rules:805-866` `validCustomTodoCreateOperationPayload`, `validGuideUnsubscribeOperationPayload`). 이동은 operation 타입을 새로 만들지 않는다.
+변경 없음. `guideUnsubscribe`와 `customTodoCreate` 페이로드는 이미 허용된다 (`firestore.rules:816-877` `validCustomTodoCreateOperationPayload`, `validGuideUnsubscribeOperationPayload`). 이동은 operation 타입을 새로 만들지 않는다.
 
 ## 4. 이동 전에 필요한 동작 핀
 

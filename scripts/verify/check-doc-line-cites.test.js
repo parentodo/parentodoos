@@ -59,6 +59,7 @@ function repo(t) {
   copy(path.join(__dirname, "run-checks.sh"), "scripts/verify/run-checks.sh");
   copy(SCRIPT, "scripts/verify/check-doc-line-cites.js");
   copy(path.join(__dirname, "lib", "landing-base.js"), "scripts/verify/lib/landing-base.js");
+  copy(path.join(__dirname, "lib", "changed-paths.js"), "scripts/verify/lib/changed-paths.js");
   copy(path.join(__dirname, "checks.d", "README"), "scripts/verify/checks.d/README");
   copy(path.join(__dirname, "checks.d", "14-doc-line-cites.sh"), "scripts/verify/checks.d/14-doc-line-cites.sh");
   fs.chmodSync(path.join(dir, "scripts/verify/checks.d/14-doc-line-cites.sh"), 0o755);

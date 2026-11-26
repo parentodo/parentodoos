@@ -31,7 +31,7 @@ function sandbox(t, check, files, copies = []) {
   git("init", "-q", "-b", "lane");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
-  for (const file of [`scripts/verify/checks.d/${check}`, ...copies]) {
+  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", ...copies]) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(repo, file));
   }
@@ -76,6 +76,25 @@ test("10-swiftlint passes the wrapped line of 499e84f9 and ignores a Swift file 
   const { run } = sandbox(t, "10-swiftlint.sh", { [SWIFT]: wrapped, "tools/Other.swift": LONG_LINE_E9375C42 }, ["parentodo-ios/.swiftlint.yml"]);
   const result = run("--staged");
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+// A lane push calls this check with --staged over the pushed range. A changed .swiftlint.yml can break a file that
+// the push does not touch, which only --all saw.
+test("10-swiftlint --staged lints every tracked file when .swiftlint.yml or the check itself is staged", (t) => {
+  const { run, repo, git } = sandbox(t, "10-swiftlint.sh", { [SWIFT]: LONG_LINE_E9375C42 }, ["parentodo-ios/.swiftlint.yml"]);
+  git("commit", "-qm", "base");
+  fs.writeFileSync(path.join(repo, "docs.md"), "x\n");
+  git("add", "-A");
+  assert.equal(run("--staged").status, 0, "the long line is not staged");
+  fs.appendFileSync(path.join(repo, "parentodo-ios/.swiftlint.yml"), "\n# a rule change\n");
+  git("add", "-A");
+  const result = run("--staged");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /SWIFTLINT: Line Length Violation: .* at parentodo-ios\/Parentodo\/Sources\/Models\/LongLine\.swift:5\. Fix: /);
+  git("reset", "-q", "--hard");
+  fs.appendFileSync(path.join(repo, "scripts/verify/checks.d/10-swiftlint.sh"), "# an edit\n");
+  git("add", "-A");
+  assert.equal(run("--staged").status, 1, "a staged copy of the check");
 });
 
 // Review misc-r2 blocker 1: .swiftlint.yml excludes the generated DSColor.swift, so a token commit, whose only staged
@@ -239,14 +258,20 @@ test("10-swiftlint and 13-doc-source-paths stop when git cannot read the index",
 });
 
 // --- 50-functions-tests ---
+// The check with the selector, the tracer and the unit-test glob it calls. The sandboxes hold small test files of their
+// own and the list of what each reads (scripts/verify/functions-test-deps.txt).
+const FUNCTIONS_COPIES = ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/functions-test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"];
+const DEPS_LIST = "scripts/verify/functions-test-deps.txt";
+const A_TEST_LINES = "functions/test/a.test.js\tfunctions/test/a.test.js\n";
 // The first review ran the checks in a fresh worktree and in a snapshot: both have no functions/node_modules, and the
 // push was refused until someone ran npm ci by hand.
 test("50-functions-tests installs the functions dependencies itself, once per package-lock.json, and says so", (t) => {
   const { run, repo } = sandbox(t, "50-functions-tests.sh", {
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
-    "functions/tools/unit-tests.js": 'require("dep");\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+    "functions/test/a.test.js": 'require("dep"); require("node:test")("a test", () => {});\n',
+    [DEPS_LIST]: A_TEST_LINES,
+  }, FUNCTIONS_COPIES);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const calls = path.join(bin, "calls.txt");
@@ -270,8 +295,9 @@ test("50-functions-tests names the network when npm ci fails, and a failing test
   const { run, repo } = sandbox(t, "50-functions-tests.sh", {
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
-    "functions/tools/unit-tests.js": 'console.log("not ok 1 - a test"); process.exit(1);\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+    "functions/test/a.test.js": 'require("node:test")("a test", () => { throw new Error("broken"); });\n',
+    [DEPS_LIST]: A_TEST_LINES,
+  }, FUNCTIONS_COPIES);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   fs.writeFileSync(path.join(bin, "npm"), "#!/usr/bin/env bash\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
@@ -286,34 +312,136 @@ test("50-functions-tests names the network when npm ci fails, and a failing test
   fs.writeFileSync(path.join(repo, "functions/node_modules/.package-lock.json"), "{}\n");
   const failing = run("--all", env);
   assert.equal(failing.status, 1);
-  assert.match(failing.stderr, /not ok 1 - a test\nFUNCTIONS:TESTS_FAILED: /);
+  assert.match(failing.stderr, /✖ a test \([\d.]+ms\)\nFUNCTIONS:TESTS_FAILED: /);
 });
 
-// Staging only vectors.json or its generator skipped the tests that regenerate and compare the vectors (review of
-// formal/node-replay, nit 8).
-test("50-functions-tests --staged runs for a staged shift parity vectors file or its generator, not for other files", (t) => {
-  const { run, repo, git } = sandbox(t, "50-functions-tests.sh", {
+// Every commit that staged a functions/ file ran all 27 test files, the graph replays among them: 89 to 100 CPU
+// minutes for one commit on the phone (owner order of 2026-11-25). The check now asks which tests read a staged path.
+const MARKING_TEST = (name) => `require("node:test")("${name}", () => { require("node:fs").appendFileSync(process.env.MARK, "${name}\\n"); });\n`;
+function stagedSandbox(t) {
+  const made = sandbox(t, "50-functions-tests.sh", {
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
-    "functions/tools/unit-tests.js": 'console.log("not ok 1 - the vectors are stale"); process.exit(1);\n',
     "functions/node_modules/firebase-admin/package.json": "{}\n",
     "functions/node_modules/.package-lock.json": "{}\n",
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
-  git("commit", "-qm", "base");
-  const stageOnly = (file) => {
-    git("reset", "-q");
-    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
-    fs.writeFileSync(path.join(repo, file), "changed\n");
-    git("add", "--", file);
+    "functions/src/a.js": "module.exports = 1;\n",
+    "functions/test/a.test.js": MARKING_TEST("a"),
+    "functions/test/b.test.js": MARKING_TEST("b"),
+    [DEPS_LIST]: ["functions/test/a.test.js\tfunctions/src/a", "functions/test/a.test.js\tfunctions/src/a.js", "functions/test/a.test.js\tfunctions/test/a.test.js", "functions/test/b.test.js\tfunctions/test/b.test.js", "functions/test/b.test.js\tdata/list/", "functions/test/b.test.js\tparentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json", ""].join("\n"),
+  }, [...FUNCTIONS_COPIES, "scripts/verify/run-checks.sh"]);
+  made.git("commit", "-qm", "base");
+  const mark = path.join(made.repo, "ran.txt");
+  // Stages exactly this change (content null: a deletion) and runs the check. ran: the tests that ran, sorted.
+  made.staged = (file, content = "changed\n", prepare = () => {}) => {
+    made.git("reset", "-q", "--hard");
+    fs.rmSync(mark, { force: true });
+    if (content === null) made.git("rm", "-q", "--", file);
+    else {
+      fs.mkdirSync(path.dirname(path.join(made.repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(made.repo, file), content);
+      made.git("add", "--", file);
+    }
+    prepare();
+    const result = made.run("--staged", { MARK: mark });
+    return { ...result, ran: fs.existsSync(mark) ? fs.readFileSync(mark, "utf8").trim().split("\n").sort() : [] };
   };
-  for (const file of ["parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json", "scripts/tools/generate-shift-parity-vectors.js"]) {
-    stageOnly(file);
-    const staged = run("--staged");
-    assert.equal(staged.status, 1, `${file}: ${staged.stdout}${staged.stderr}`);
-    assert.match(staged.stderr, /not ok 1 - the vectors are stale\nFUNCTIONS:TESTS_FAILED: /);
+  made.mark = mark;
+  return made;
+}
+
+test("50-functions-tests --staged runs no functions test for a docs commit, and says so in one line", (t) => {
+  const { staged } = stagedSandbox(t);
+  const docs = staged("docs/note.md");
+  assert.equal(docs.status, 0, docs.stdout + docs.stderr);
+  assert.deepEqual(docs.ran, []);
+  assert.equal(docs.stderr, "FUNCTIONS: no functions test reads a changed file (1 changed), 0 of 2 run\n");
+});
+
+test("50-functions-tests --staged runs the tests that read a staged path: a changed or deleted module, a new file in a listed folder, a staged test", (t) => {
+  const { staged } = stagedSandbox(t);
+  const source = staged("functions/src/a.js");
+  assert.equal(source.status, 0, source.stdout + source.stderr);
+  assert.deepEqual(source.ran, ["a"]);
+  assert.equal(source.stderr, "FUNCTIONS: 1 of 2 test files selected (a.test.js reads functions/src/a.js), 1 skipped: they read no changed file\n");
+  assert.deepEqual(staged("functions/src/a.js", null).ran, ["a"], "a deleted module");
+  // Staging only vectors.json skipped the test that regenerates and compares the vectors (review of formal/node-replay, nit 8).
+  assert.deepEqual(staged("parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json").ran, ["b"]);
+  assert.deepEqual(staged("data/list/new.json").ran, ["b"], "a new file in a folder the test lists");
+  assert.deepEqual(staged("functions/test/b.test.js", MARKING_TEST("b") + "// edited\n").ran, ["b"]);
+  assert.deepEqual(staged("functions/test/c.test.js", MARKING_TEST("c")).ran, ["c"], "a new test file has no entry yet");
+  // A deleted test file is not handed to node --test (it would fail as a missing file).
+  const deleted = staged("functions/test/b.test.js", null);
+  assert.equal(deleted.status, 0, deleted.stdout + deleted.stderr);
+  assert.deepEqual(deleted.ran, []);
+});
+
+test("50-functions-tests --staged fails a commit whose selected test reads a path the list lacks, or fails", (t) => {
+  const { staged } = stagedSandbox(t);
+  const drift = staged("functions/test/a.test.js", 'require("../src/a");\n' + MARKING_TEST("a"));
+  assert.equal(drift.status, 0, "the list already names functions/src/a.js: " + drift.stderr);
+  const stale = staged("functions/test/b.test.js", 'require("../src/a");\n' + MARKING_TEST("b"));
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /FUNCTIONS:DEPS_STALE: functions\/test\/b\.test\.js reads 2 path\(s\) that scripts\/verify\/functions-test-deps\.txt does not list for it \(functions\/src\/a, functions\/src\/a\.js\)/);
+  assert.match(stale.stderr, /Fix: node scripts\/verify\/functions-test-deps\.js --record functions\/test\/b\.test\.js && git add scripts\/verify\/functions-test-deps\.txt/);
+  const failing = staged("functions/test/a.test.js", 'require("node:test")("a test", () => { throw new Error("broken"); });\n');
+  assert.equal(failing.status, 1);
+  assert.match(failing.stderr, /✖ a test \([\d.]+ms\)\nFUNCTIONS:TESTS_FAILED: .*node --test test\/a\.test\.js/);
+});
+
+test("50-functions-tests --staged runs the full set, never none, on a harness change and on any selector failure", (t) => {
+  const { staged, repo } = stagedSandbox(t);
+  const lock = staged("functions/package-lock.json", '{ "lockfileVersion": 3, "x": 1 }\n');
+  assert.equal(lock.status, 0, lock.stdout + lock.stderr);
+  assert.deepEqual(lock.ran, ["a", "b"]);
+  assert.equal(lock.stderr, "FUNCTIONS: full set (2): functions/package-lock.json changed, and it can change what every test does\n");
+
+  // The files the selector needs are broken on disk; the commit itself is docs only.
+  const broken = (file, content) => staged("docs/note.md", "changed\n", () => (content === null ? fs.rmSync(path.join(repo, file)) : fs.writeFileSync(path.join(repo, file), content)));
+  for (const [content, why] of [[null, "a missing list"], ["<<<<<<< HEAD\n", "a half-merged list"], ["functions/test/a.test.js functions/src/a.js\n", "a line without a tab"]]) {
+    const result = broken(DEPS_LIST, content);
+    assert.deepEqual(result.ran, ["a", "b"], why);
+    assert.match(result.stderr, /^FUNCTIONS: full set \(2\): selector error: /, why);
+    assert.equal(result.status, 1, why + ": the full run then refuses the broken list");
+    assert.match(result.stderr, /FUNCTIONS:DEPS_STALE: /, why);
   }
-  stageOnly("docs/note.md");
-  assert.equal(run("--staged").status, 0, "a staged docs file does not run the functions tests");
+  for (const [content, why] of [[null, "no selector"], ["process.exit(7);\n", "a selector that crashes"], ['console.log("maybe");\n', "an unknown answer"], ['console.log("some");\n', "some with no test"], ["", "no answer"]]) {
+    const result = broken("scripts/verify/functions-test-deps.js", content);
+    assert.deepEqual(result.ran, ["a", "b"], why);
+    assert.match(result.stderr, /^FUNCTIONS: full set: selector error: /, why);
+    assert.equal(result.status, 0, why + ": " + result.stderr);
+  }
+});
+
+// A lane push ran every check with --all on its tip: the whole functions suite, whatever the push changed.
+test("a lane push (run-checks.sh --range) runs no functions test for a docs range and only the selected ones for a functions change", (t) => {
+  const { repo, git, mark } = stagedSandbox(t);
+  const commit = (file) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), "changed in " + file + "\n");
+    git("add", "-A");
+    git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "docs: " + file);
+    return git("rev-parse", "HEAD").stdout.trim();
+  };
+  const range = (base) => {
+    fs.rmSync(mark, { force: true });
+    const result = spawnSync("bash", [path.join(repo, "scripts/verify/run-checks.sh"), "--range", base, "HEAD"], { cwd: repo, encoding: "utf8", env: { ...baseEnv, MARK: mark } });
+    return { ...result, ran: fs.existsSync(mark) ? fs.readFileSync(mark, "utf8").trim().split("\n").sort() : [] };
+  };
+  const base = git("rev-parse", "HEAD").stdout.trim();
+  commit("docs/a.md");
+  const docs = commit("docs/b.md");
+  const quiet = range(base);
+  assert.equal(quiet.status, 0, quiet.stdout + quiet.stderr);
+  assert.deepEqual(quiet.ran, []);
+  assert.equal(quiet.stderr, "FUNCTIONS: no functions test reads a changed file (2 changed), 0 of 2 run\n");
+  assert.match(quiet.stdout, /^run-checks: 1 checks passed \(--range on range [0-9a-f]{12}\.\.[0-9a-f]{12}\)\n$/);
+
+  commit("functions/src/a.js");
+  commit("docs/c.md");
+  const some = range(docs);
+  assert.equal(some.status, 0, some.stdout + some.stderr);
+  assert.deepEqual(some.ran, ["a"]);
+  assert.match(some.stderr, /^FUNCTIONS: 1 of 2 test files selected \(a\.test\.js reads functions\/src\/a\.js\), 1 skipped/);
 });
 
 // An empty functions/node_modules (seen twice on build Macs) passed a directory test: the install was skipped and the
@@ -322,8 +450,9 @@ test("50-functions-tests installs when functions/node_modules or its cache has n
   const { run, repo } = sandbox(t, "50-functions-tests.sh", {
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
-    "functions/tools/unit-tests.js": 'require("dep");\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+    "functions/test/a.test.js": 'require("dep"); require("node:test")("a test", () => {});\n',
+    [DEPS_LIST]: A_TEST_LINES,
+  }, FUNCTIONS_COPIES);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const calls = path.join(bin, "calls.txt");
@@ -350,7 +479,7 @@ test("50-functions-tests installs when functions/node_modules or its cache has n
   fs.mkdirSync(path.join(modules, "dep"), { recursive: true });
   const broken = run("--all", env);
   assert.equal(broken.status, 1);
-  assert.match(broken.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: \(cd functions && npm ci\)/);
+  assert.match(broken.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   assert.ok(fs.existsSync(path.join(modules, "dep")), "a folder with files is left as it is");
 });
 
@@ -360,8 +489,9 @@ test("50-functions-tests does not count firebase-admin without npm's .package-lo
   const { run, repo } = sandbox(t, "50-functions-tests.sh", {
     "functions/package.json": '{ "name": "functions" }\n',
     "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
-    "functions/tools/unit-tests.js": 'require("dep");\n',
-  }, ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]);
+    "functions/test/a.test.js": 'require("dep"); require("node:test")("a test", () => {});\n',
+    [DEPS_LIST]: A_TEST_LINES,
+  }, FUNCTIONS_COPIES);
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const calls = path.join(bin, "calls.txt");
@@ -375,7 +505,7 @@ test("50-functions-tests does not count firebase-admin without npm's .package-lo
   fs.writeFileSync(path.join(modules, "firebase-admin/package.json"), "{}\n");
   const partial = run("--all", env);
   assert.equal(partial.status, 1);
-  assert.match(partial.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: \(cd functions && npm ci\)/);
+  assert.match(partial.stderr, /FUNCTIONS:NODE_MODULES_MISSING: functions\/node_modules has files but no finished npm install with firebase-admin.*Fix: rm -rf functions\/node_modules, then run scripts\/verify\/checks\.d\/50-functions-tests\.sh --link/);
   assert.equal(installs(), 0);
 
   fs.rmSync(modules, { recursive: true });

@@ -10,7 +10,7 @@ const checksScriptsPath = path.join(__dirname, "checks-scripts.sh");
 
 // The imac refused setup.test.js, git-hooks.test.js and build-slot.test.js at the fixed 120 s, a rerun that follows a
 // failed concurrent run: both limits follow the CPU architecture like the unit pass limit (unit-timeout.sh).
-test("the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file that times out alone 240 s and 120 s", (t) => {
+test("the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-file-limit-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, "scripts"));
@@ -25,7 +25,7 @@ test("the whole run gets 1200 s on Intel and 600 s on Apple silicon, and a file 
     'run_with_timeout() { echo "limit: $1" >> "$LIMITS"; return 137; }',
     "check_script_tests",
   ].join("\n");
-  for (const [arch, whole, limit] of [["x86_64", "1200", "240"], ["arm64", "600", "120"]]) {
+  for (const [arch, whole, limit] of [["x86_64", "6000", "1200"], ["arm64", "3000", "600"]]) {
     const limits = path.join(root, `limits-${arch}`);
     const env = sealedEnv({ REPO_TOPLEVEL: root, PARENTODO_CPU_ARCH: arch, LIMITS: limits });
     const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env });

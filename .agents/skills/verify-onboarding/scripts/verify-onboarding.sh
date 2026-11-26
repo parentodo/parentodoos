@@ -58,13 +58,13 @@ derived_data_path() {
 dd_holder() {
   local dd="$1" canonical
   canonical="$(cd "$dd" 2>/dev/null && pwd -P || printf '%s' "$dd")"
-  ps -ww -axo pid=,command= | awk -v a="$dd" -v b="$canonical" '
+  ps -ww -axo pid=,command= | a="$dd" b="$canonical" awk 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"] }
     $0 ~ /(^|[[:space:]\/])xcodebuild([[:space:]]|$)/ {
       for (i = 1; i < NF; i++) {
         if ($i == "-derivedDataPath") {
           v = $(i + 1)
           gsub(/"/, "", v)
-          if (v == a || v == b) { print $1; exit }
+          if (!found && (v == a || v == b)) { print $1; found = 1 }
         }
       }
     }'
@@ -120,7 +120,7 @@ doctor() {
   else
     local held=false
     for port in 9099 8080 5001; do
-      holder=$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)
+      holder=$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sed -n 1p || true)
       if [ -n "$holder" ]; then
         held=true
         refuse "port $port held by pid $holder, a suite this worktree does not own; stop it first"
@@ -131,7 +131,7 @@ doctor() {
 
   local dd holder_pid
   dd="$(derived_data_path)"
-  holder_pid="$(dd_holder "$dd" | head -1)"
+  holder_pid="$(dd_holder "$dd" | sed -n 1p)"
   if [ -n "$holder_pid" ]; then
     refuse "a live xcodebuild (pid $holder_pid) already holds $dd"
   else

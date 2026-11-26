@@ -573,12 +573,12 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 | 명세 컴포넌트 | 기존 구현 (파일:줄) | 일치 | 격차 |
 |---------------|---------------------|------|------|
 | 캡슐 버튼 | `BottomActionButton` `Shared/SharedComponents.swift:6`, `DualBottomButtons` `:104`, `OnboardingPrimaryActionButton` `Onboarding/OnboardingComponents.swift:103`, `LoginPrimaryButton` `Auth/LoginSubViews.swift:61`, StartView `Splash/StartView.swift:57`, `HomeSelectionActionBar` `Main/HomeViewComponents.swift:237`, `TodoExpansionPanelView` `Main/TodoExpansionPanelView.swift:3`, `ScheduleSmallActionButton` `Main/ScheduleEditComponents.swift:180`, `DSButton` (호출 0) | 색 일부 일치 | 구현 10종 이상. 크기 M/S·변형·누름색·펠트 없음 |
-| 회색 캡슐 | `SettingActionCapsule` `Setting/SettingSectionPrimitives.swift` at da8e5f78, line 83 | 크기 일치 | 글꼴 `zenMaruMedium(14)` → `body` 16. 펠트 없음 |
+| 회색 캡슐 | `DSButton(variant: .grey, size: .row)` `DesignSystem/Components/Button.swift:222`(높이 `DSControlHeight.greyCapsule` 40, 글꼴 `body`, 펠트 `DSFeltWidth.capsule`). 설정 사용처 `Setting/SettingSections.swift:97-110` | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): `SettingActionCapsule`은 `bad5e56d`에서 지웠다 |
 | 태그 | `TodoItemRowFigma.intervalBadge` `Main/TodoItemRowFigma.swift:221` | 불일치 | SF 글꼴, 시스템 빨강·회색 |
 | 섹션 헤더 | `TimeSectionHeader` `Main/HomeViewComponents.swift:176`, `SettingTitleRow` `Setting/SettingSectionPrimitives.swift:36`, `SectionHeader` (호출 0) | 부분 | 추가 아이콘이 SF `#E64042` 22pt |
 | 카드·섹션 표면 | Home 섹션 `Main/HomeView+Sections.swift:62`, `SettingSectionCard` `Setting/SettingSectionPrimitives.swift:16`, `GuideCard` `Contents/ContentsView.swift:41`, `GuideSelectionCard`, `ChildDateCard` | 반경 일치 | 그림자·펠트 없음. 설정은 카드가 아니어야 함 |
 | 목록 행 | `TodoItemRowFigma` `Main/TodoItemRowFigma.swift:3`, `SettingFamilyMemberRow` `Setting/SettingSections.swift:49`, `StatRow` `Status/StatusView.swift:156`, `FilterRow` `Filter/FilterView.swift:111` | 부분 | padding 16/12 → 0, 아바타 크기, SF 글꼴 사용처, 시간 칩 없음 |
-| 아바타·배지 | `AvatarImageView` `Shared/SharedComponents.swift:87`, `ChildDateCard.checkBadge` `Contents/GuideChildSelectionView.swift` at c77c38bf, line 265 | 부분 | 흰 테두리 없음. 체크가 SF Symbol 글리프다 |
+| 아바타·배지 | `AvatarImageView` `Shared/SharedComponents.swift:87`, `DSAvatar`(흰 테두리) `DesignSystem/Components/DSAvatar.swift`, `DSCheckBadge` `DSAvatar.swift:112`. `ChildDateCard`(`Contents/GuideChildSelectionView.swift:215`)는 `DSCard(.memberSelection)`의 `DSCheckBadge`(`DSCard.swift:57`)를 쓴다 | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): `ChildDateCard.checkBadge`의 SF Symbol 체크는 `fa55823e`에서 지웠다. 체크는 그린 도형 `DSCheckMark`(`DSToggleStyle.swift:86`)다 |
 | 세그먼트 | 상태 기간 `Status/StatusView.swift:20`, 성별·출생 `Onboarding/ChildProfileView+Sections.swift:31` | 불일치 | 상태는 테두리 없는 알약, 선택색 `#F7F7F7`. 온보딩은 `#E3E3E3` 1pt, 선택 `#F7F7F7`. 성별은 세 칸이고 그대로 둔다(6.9) |
 | 칩 | `SelectableChip`/`PortionChip` `NewEdit/NewEditChips.swift:5`, `DSChip` (호출 0) | 불일치 | SF 글꼴, 선택 `#FF8484` + 흰 글자, 반경 캡슐 |
 | 탭바 | `MainTabView.configureTabBarAppearance` `Main/MainTabView.swift:28` | 불일치 | 시스템 탭바, `#FFF7F6`, 활성 `#E64042`, 비활성 `#7D6E6A`, SF 라벨 |
@@ -590,7 +590,7 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 | 빈 상태 | `ContentUnavailableView` `Main/HomeView+Alerts.swift:6`, `Main/ArchivedTodosView.swift:39` | 불일치 | 6.17 로 교체 |
 | 토스트 | `CompletionUndoToast` `Main/HomeCompletionUndoToast.swift:9` | 불일치 | 검정 86% 표면, SF 글꼴 |
 | 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:90` | 이미지 일치 | 자리 표시가 r12, 그라디언트, SF 글꼴 (6.18) |
-| 기간 순서 편집 | `Setting/SettingView+PeriodDisplay.swift:14-39` | 부분 | 진입이 글자 버튼, 「保存」은 `SettingActionCapsule` (6.4) |
+| 기간 순서 편집 | `Setting/SettingView+PeriodDisplay.swift:10-40` | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): 「保存」은 `DSSectionHeader`의 `.save` 액세서리(S 크기 분홍 `DSButton`, `DesignSystem/Components/DSSectionHeader.swift:29, 69`)다. `SettingActionCapsule`은 `bad5e56d`에서 지웠다 (6.4) |
 | Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:126` | 크기 일치 | 뒤로 버튼에 펠트·그림자 없음, 꺾쇠가 SF Symbol (6.11.1) |
 
 `DSButton`, `DSChip`, `DSModal`, `DSBottomSheet`, `DSTabBar` 는 앱 호출처가 0 이다. 테스트 `ParentodoTests/DesignSystemTokenCoverageTests.swift` 만 참조한다.

@@ -113,10 +113,10 @@ enum TimeCategory: String, CaseIterable, Identifiable {
         today: Date = Date(),
         calendar cal: Calendar = .current
     ) -> Self {
-        guard let startDate = cal.civilNoon(from: windowStart) else { return .future }
+        guard let startDate = civilNoon(from: windowStart, in: cal) else { return .future }
         let todayDay = cal.startOfDay(for: today)
         let startDay = cal.startOfDay(for: startDate)
-        let endDay = windowEnd.flatMap { cal.civilNoon(from: $0) }
+        let endDay = windowEnd.flatMap { civilNoon(from: $0, in: cal) }
             .map { cal.startOfDay(for: $0) } ?? startDay
 
         if startDay <= todayDay && todayDay <= endDay {
@@ -135,31 +135,29 @@ enum TimeCategory: String, CaseIterable, Identifiable {
 
     private static func categorize(_ startDate: Date, relativeTo today: Date, cal: Calendar) -> Self {
         let todayDay = cal.startOfDay(for: today)
-        let checks: [(Calendar.Component, Int?)] = [
-            (.weekOfYear, nil), (.weekOfYear, 1),
-            (.month, nil), (.month, 1),
+        let checks: [(Calendar.Component, Date?)] = [
+            (.weekOfYear, nil), (.weekOfYear, cal.date(byAdding: .weekOfYear, value: 1, to: todayDay)),
+            (.month, nil), (.month, cal.addingCivilMonths(1, to: todayDay)),
             (.year, nil)
         ]
         let results: [Self] = [.thisWeek, .nextWeek, .thisMonth, .nextMonth, .thisYear]
 
         for (i, check) in checks.enumerated() {
-            let ref = check.1.flatMap { cal.date(byAdding: check.0, value: $0, to: todayDay) } ?? today
+            let ref = check.1 ?? today
             if cal.isDate(startDate, equalTo: ref, toGranularity: check.0) { return results[i] }
         }
         return .future
     }
 }
 
-private extension Calendar {
-    /// Parse "YYYY-MM-DD" at noon in this calendar's time zone, always Gregorian so a
-    /// Buddhist or Islamic device calendar cannot shift the year.
-    func civilNoon(from value: String) -> Date? {
-        let parts = value.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = timeZone
-        return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
-    }
+/// Parse "YYYY-MM-DD" at noon in the time zone of `calendar`, always Gregorian so a
+/// Buddhist or Islamic device calendar cannot shift the year.
+private func civilNoon(from value: String, in calendar: Calendar) -> Date? {
+    let parts = value.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
 }
 
 // MARK: - Guide (Plan Container)
