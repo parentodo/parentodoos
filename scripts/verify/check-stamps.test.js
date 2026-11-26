@@ -32,7 +32,8 @@ function sandbox(t) {
   const repo = path.join(root, "repo");
   const verify = path.join(repo, "scripts", "verify");
   fs.mkdirSync(path.join(verify, "checks.d"), { recursive: true });
-  for (const file of ["run-checks.sh", "check-stamps.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
+  fs.mkdirSync(path.join(verify, "lib"), { recursive: true });
+  for (const file of ["run-checks.sh", "check-stamps.js", "lib/changed-paths.js"]) fs.copyFileSync(path.join(__dirname, file), path.join(verify, file));
   fs.writeFileSync(path.join(verify, "checks.d", "README"), "contract\n");
   for (const id of ALL_IDS) {
     const markers = MARKERS[id].map((l) => (l.startsWith("# run-checks: toolchain ") ? '# run-checks: toolchain echo "$TOOLCHAIN"' : l));
@@ -62,7 +63,7 @@ const hitLines = (out) => out.split("\n").filter((l) => l.startsWith("already pa
 
 test("every check declares exactly one scope, and the checks that read refs, history or messages are outside", () => {
   for (const id of ALL_IDS) assert.equal(TREE_IDS.includes(id) + OUTSIDE_IDS.includes(id), 1, id + " declares tree or outside, not both");
-  assert.deepEqual(sorted(OUTSIDE_IDS), ["31-arch-ratchet-raise", "40-formal-sync", "43-formal-model", "62-pinned-test-values", "74-merge-gate", "80-commit-subject"]);
+  assert.deepEqual(sorted(OUTSIDE_IDS), ["31-arch-ratchet-raise", "40-formal-sync", "43-formal-model", "62-pinned-test-values", "63-test-renames", "74-merge-gate", "80-commit-subject"]);
   for (const id of OUTSIDE_IDS) assert.ok(!MARKERS[id].some((l) => l.startsWith("# run-checks: toolchain ")), id);
   assert.deepEqual([...stamps.treeChecks(path.resolve(__dirname, "../..")).keys()].sort(), sorted(TREE_IDS));
   assert.deepEqual(stamps.treeChecks(path.resolve(__dirname, "../..")).get("11-architecture"), ["swift --version"]);
