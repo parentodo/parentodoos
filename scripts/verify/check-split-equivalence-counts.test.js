@@ -119,7 +119,7 @@ function gitRepo(t) {
   const commit = (message) => { sh("add", "-A"); sh("commit", "-q", "-m", message); return sh("rev-parse", "HEAD"); };
   const run = (...args) => spawnSync("node", [SCRIPT, ...args], { cwd: repo, encoding: "utf8", env });
   sh("init", "-q", "-b", "main");
-  return { put, commit, run };
+  return { put, commit, run, stage: () => sh("add", "-A") };
 }
 const RENAMES = "scripts/verify/split-equivalence-renames.json";
 const B2 = "scripts/b.test.js";
@@ -251,4 +251,29 @@ test("a placeholder commit is active in --staged only: the CLI asks for the real
   assert.deepEqual(staged.missing, []);
   const old = compare({ [A]: 'test("x", () => {});' }, { [A]: 'test("y", () => {});' }, [{ file: A, from: "js: x", to: "js: y", reason: "r", commit: "abc1234" }], { staged: true });
   assert.deepEqual(old.missing.map((m) => m.name), ["js: x"]);
+});
+
+// Review r4 of split-eq-v2: in --staged a placeholder entry that HEAD's commit already wrote excused a second drop.
+test("pre-commit: a placeholder entry HEAD already holds does not excuse a later staged drop (r4 staged_leftover)", (t) => {
+  for (const [label, base, first, entry, dropped] of [
+    ["rename", 'test("x", () => {});\ntest("x", () => {});\n', 'test("x", () => {});\ntest("y", () => {});\n',
+      { file: A, from: "js: x", to: "js: y", reason: "renamed one copy", commit: "0000000" }, 'test("y", () => {});\ntest("y", () => {});\n'],
+    ["removed", 'test("x", () => {});\ntest("x", () => {});\ntest("w", () => {});\n', 'test("x", () => {});\ntest("w", () => {});\n',
+      { file: A, from: "js: x", removed: true, reason: "feature gone", commit: "0000000" }, 'test("w", () => {});\n'],
+  ]) {
+    const r = gitRepo(t);
+    r.put(A, base);
+    r.commit("base");
+    r.put(A, first);
+    r.put(RENAMES, JSON.stringify([entry]));
+    r.stage();
+    const own = r.run("--staged");
+    assert.equal(own.status, 0, `${label}: a new placeholder entry covers its own staged change: ${own.stdout}`);
+    r.commit("first change with its placeholder entry");
+    r.put(A, dropped);
+    r.stage();
+    const later = r.run("--staged");
+    assert.equal(later.status, 1, `${label}: ${later.stdout}`);
+    assert.match(later.stdout, /TEST_RENAME: test 'js: x'/, label);
+  }
 });

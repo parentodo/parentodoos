@@ -18,8 +18,8 @@
 //   uses one (--self, from scripts/review/lib/self-eligible.sh).
 // "commit" is a 7-40 digit hex sha. An entry is active only for the change that made it: base has "from" in "file", and
 // "commit" is a commit after base and an ancestor of head whose own change has fewer copies of "from" in "file". A
-// commit cannot hold its own sha, so the changing commit writes "0000000" (active only in --staged, which has no sha
-// yet) and a follow-up commit sets the real sha (required by --all and the CLI). Any other entry is history: it
+// commit cannot hold its own sha, so the changing commit writes "0000000" (active only in --staged, and only when
+// HEAD's list does not hold it yet) and a follow-up commit sets the real sha (required by --all and the CLI). Any other entry is history: it
 // excuses nothing and is not checked. Each active entry excuses one copy, in its own file only: a (file, from) may
 // have at most as many active entries as that file loses copies, an entry whose file keeps every copy is stale, and an
 // identical entry twice fails. The head must have each base name at least (base count - active entries out of it)
@@ -339,21 +339,24 @@ function countOf(names, name, file) {
 }
 
 // Each problem is { entry, text, fix }. An entry is active (it can excuse a copy) only when base has "from" in its
-// file and its commit belongs to this change: opts.staged accepts only the placeholder (the staged change has no sha
-// yet); otherwise opts.commitInRange(entry) must accept the commit, and without either (a unit call) every entry with
+// file and its commit belongs to this change: opts.staged accepts only a placeholder entry that HEAD's list does not
+// already hold (opts.headKeys; the staged change has no sha yet); otherwise opts.commitInRange(entry) must accept the commit, and without either (a unit call) every entry with
 // "from" in base is active. An inactive entry is history: it excuses nothing and is not checked. opts.self refuses
 // every active removed-feature entry. An entry with a problem excuses nothing.
 const PLACEHOLDER = "0000000";
+const entryKey = (entry) => JSON.stringify([entry.file, entry.from, entry.removed ? null : entry.to, entry.reason, entry.commit]);
+const isOurs = (entry, opts) => (opts.staged
+  ? entry.commit === PLACEHOLDER && !(opts.headKeys && opts.headKeys.has(entryKey(entry)))
+  : !opts.commitInRange || (entry.commit !== PLACEHOLDER && opts.commitInRange(entry)));
 function renameProblems(entries, headNames, baseNames = new Map(), opts = {}) {
   const problems = [];
   const inBase = (entry) => countOf(baseNames, entry.from, entry.file);
-  const ours = (entry) => (opts.staged ? entry.commit === PLACEHOLDER : !opts.commitInRange || (entry.commit !== PLACEHOLDER && opts.commitInRange(entry)));
-  const liveList = entries.filter((entry) => inBase(entry) > 0 && ours(entry));
+  const liveList = entries.filter((entry) => inBase(entry) > 0 && isOurs(entry, opts));
   const live = new Set(liveList);
   const tally = (key) => { const map = new Map(); for (const entry of liveList) map.set(key(entry), (map.get(key(entry)) || 0) + 1); return map; };
   const into = tally((entry) => (entry.removed ? null : entry.to));
   const perFile = tally((entry) => `${entry.file}\n${entry.from}`);
-  const same = tally((entry) => JSON.stringify([entry.file, entry.from, entry.removed ? null : entry.to, entry.reason, entry.commit]));
+  const same = tally(entryKey);
   for (const entry of entries) {
     const label = entry.removed ? `removed-feature entry '${entry.from}' (${entry.file})` : `rename entry '${entry.from}' -> '${entry.to}' (${entry.file})`;
     const add = (text, fix) => problems.push({ entry, text: `${label}: ${text}`, fix });
@@ -368,7 +371,7 @@ function renameProblems(entries, headNames, baseNames = new Map(), opts = {}) {
       }
       continue;
     }
-    if (same.get(JSON.stringify([entry.file, entry.from, entry.removed ? null : entry.to, entry.reason, entry.commit])) > 1) add("the same entry is in the list more than once", "keep one copy of this entry");
+    if (same.get(entryKey(entry)) > 1) add("the same entry is in the list more than once", "keep one copy of this entry");
     const naming = perFile.get(`${entry.file}\n${entry.from}`);
     if (lost <= 0) add(`"from" still exists in head in ${entry.file}, remove the stale entry`, "delete this entry, the test is still there");
     else if (naming > lost) {
@@ -400,7 +403,7 @@ function compare(baseFiles, headFiles, renames = [], opts = {}) {
   // Only an active entry with no problem excuses; renameProblems reports every inactive entry that matters.
   const valid = renames.filter((entry) => !problems.some((problem) => problem.entry === entry));
   const used = valid.filter((entry) => countOf(baseNames, entry.from, entry.file) > 0
-    && (opts.staged ? entry.commit === PLACEHOLDER : !opts.commitInRange || (entry.commit !== PLACEHOLDER && opts.commitInRange(entry))));
+    && isOurs(entry, opts));
   const out = new Map();
   for (const entry of used) out.set(entry.from, (out.get(entry.from) || 0) + 1);
   const missing = [];
@@ -511,8 +514,10 @@ function compareAt(base, head, headLabel) {
   if (!baseFiles || !headFiles) return { unreadable: !baseFiles ? base : head };
   const renamesText = git(["show", `${head}:${RENAMES_FILE}`]);
   const parsed = parseRenames(renamesText);
-  // A staged tree has no commits yet: there only placeholder entries are active (opts.staged).
-  const result = compare(baseFiles, headFiles, parsed.entries, headLabel === "the staged change" ? { staged: true } : { commitInRange: removingCommit(base, head) });
+  // A staged tree has no commits yet: there only placeholder entries new in the staged list are active (base is HEAD).
+  const staged = headLabel === "the staged change"
+    && { staged: true, headKeys: new Set(parseRenames(git(["show", `${base}:${RENAMES_FILE}`])).entries.map(entryKey)) };
+  const result = compare(baseFiles, headFiles, parsed.entries, staged || { commitInRange: removingCommit(base, head) });
   const lines = [];
   for (const error of parsed.errors) lines.push(`${error} at ${RENAMES_FILE}:1. Fix: make the file a JSON array of {file, from, to, reason, commit} and {file, from, removed: true, reason, commit}`);
   for (const { entry, text, fix } of result.renameProblems) {
