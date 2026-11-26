@@ -15,6 +15,12 @@ struct SessionTests {
         var authFails = false
         var duringErase: (@MainActor () async -> Void)?
         private(set) var session: Session?
+        private let captureBefore = FuzzyTodoCaptureRuntime.capture
+
+        /// Session points the process-wide Siri capture at its store; the next suite gets back what it had.
+        func restoreCapture() {
+            FuzzyTodoCaptureRuntime.capture = captureBefore
+        }
 
         func make() -> Session {
             let auth = auth
@@ -47,6 +53,7 @@ struct SessionTests {
     @Test("signing out replaces the repositories, the store, the login view model and the capture target", ProcessWideStateSerialized())
     func signOutRebuildsGraph() async throws {
         let harness = Harness()
+        defer { harness.restoreCapture() }
         let session = harness.make()
         let before = session.graph
 
@@ -67,13 +74,16 @@ struct SessionTests {
 
     @Test("a new session points the capture at its store", ProcessWideStateSerialized())
     func launchPointsCaptureAtStore() {
-        let session = Harness().make()
+        let harness = Harness()
+        defer { harness.restoreCapture() }
+        let session = harness.make()
         #expect(Self.captureTarget() == ObjectIdentifier(session.graph.store))
     }
 
     @Test("when the Auth sign-out fails the session keeps its graph and reports the failure", ProcessWideStateSerialized())
     func failedSignOutKeepsGraph() async {
         let harness = Harness()
+        defer { harness.restoreCapture() }
         harness.authFails = true
         let session = harness.make()
         let before = session.graph
@@ -90,6 +100,7 @@ struct SessionTests {
     @Test("a sign-out forced by the SDK erases the device and shows the login screen", ProcessWideStateSerialized())
     func sdkSignOutErasesAndShowsLogin() async throws {
         let harness = Harness()
+        defer { harness.restoreCapture() }
         harness.appState.currentUserUID = "uid"
         harness.appState.currentFlow = .main
         _ = harness.make()
@@ -105,6 +116,7 @@ struct SessionTests {
     @Test("the Auth listener ignores the sign-out the session itself started", ProcessWideStateSerialized())
     func ownSignOutIsNotErasedTwice() async throws {
         let harness = Harness()
+        defer { harness.restoreCapture() }
         harness.appState.currentUserUID = "uid"
         harness.appState.currentFlow = .main
         let session = harness.make()
@@ -120,6 +132,7 @@ struct SessionTests {
     @Test("a sign-out for a deleted account leaves its notice for the login screen", ProcessWideStateSerialized())
     func accountDeletedLeavesNotice() async throws {
         let harness = Harness()
+        defer { harness.restoreCapture() }
         let session = harness.make()
         let notice = AccountDeletionNotice(state: .finishingSoon)
 
@@ -131,6 +144,7 @@ struct SessionTests {
     @Test("an ordinary sign-out leaves no notice", ProcessWideStateSerialized())
     func ordinarySignOutLeavesNoNotice() async throws {
         let harness = Harness()
+        defer { harness.restoreCapture() }
         let session = harness.make()
 
         try await session.signOut(reason: .userRequested)
@@ -141,6 +155,7 @@ struct SessionTests {
     @Test("the Auth listener does nothing when nobody was signed in", ProcessWideStateSerialized())
     func sdkSignOutWithoutUserIsIgnored() async throws {
         let harness = Harness()
+        defer { harness.restoreCapture() }
         harness.appState.currentFlow = .login
         _ = harness.make()
         let handler = try #require(harness.auth.signedOutHandler)

@@ -38,6 +38,10 @@ struct ParentodoApp: App {
         _appState = State(initialValue: appState)
         _rescheduleCoordinator = State(initialValue: coordinator)
         _session = State(initialValue: launch.session)
+        if Self.isTesting {
+            // The XCTest host shows nothing; each capture test installs its own target.
+            FuzzyTodoCaptureRuntime.capture = nil
+        }
     }
 }
 

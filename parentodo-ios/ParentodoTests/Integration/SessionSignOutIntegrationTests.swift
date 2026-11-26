@@ -33,6 +33,8 @@ struct SessionSignOutIntegrationTests {
 
     @Test("after a sign-out the next user loads only their own family, from the emulator", ProcessWideStateSerialized())
     @MainActor func signOutThenSignInAsAnotherUser() async throws {
+        let captureBefore = FuzzyTodoCaptureRuntime.capture
+        defer { FuzzyTodoCaptureRuntime.capture = captureBefore }
         let session = Self.makeSession()
         let first = try await AuthenticatedFamilyFixture.make(prefix: "integ-session-a", includeChild: true)
         let firstStore = session.graph.store
@@ -63,6 +65,8 @@ struct SessionSignOutIntegrationTests {
         ProcessWideStateSerialized()
     )
     @MainActor func fencedSignInThenNormalSignInThenCapture() async throws {
+        let captureBefore = FuzzyTodoCaptureRuntime.capture
+        defer { FuzzyTodoCaptureRuntime.capture = captureBefore }
         let appState = AppState()
         appState.currentFlow = .login
         let session = Self.makeSession(appState: appState)
