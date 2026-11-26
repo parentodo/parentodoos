@@ -88,27 +88,27 @@ struct FormalAnchorGraphReplayTests {
     /// How FormalAnchorGraphPlan sorts each graph's edges; this follows from the fixtures alone.
     static let expectedDispositions: [String: [String: Int]] = [
         "shift": [
-            "drive Complete": 68_553,
-            "drive Revert": 7740,
-            "drive ShiftChain": 274_212,
-            "drive ShiftSolo": 548_424,
+            "drive Complete": 67_605,
+            "drive Revert": 7680,
+            "drive ShiftChain": 270_420,
+            "drive ShiftSolo": 540_840,
             "server Reanchor": 588,
         ],
         "shapes": [
-            "drive Complete": 25_042,
-            "drive EditBirth": 12_422,
-            "drive Revert": 6755,
-            "drive ShiftSolo": 100_168,
+            "drive Complete": 25_069,
+            "drive EditBirth": 12_427,
+            "drive Revert": 6749,
+            "drive ShiftSolo": 100_276,
             "sameInput Complete": 2872,
             "sameInput EditBirth": 1001,
             "sameInput Revert": 497,
             "sameInput ShiftSolo": 11_488,
-            "server ArchiveMember": 11_275,
+            "server ArchiveMember": 11_282,
             "server Reanchor": 4139,
             "server RecalcApplyFinalize": 618,
             "server RecalcGenerate": 55,
-            "server RecalcSeal": 4815,
-            "server RestoreMember": 2784,
+            "server RecalcSeal": 4823,
+            "server RestoreMember": 2782,
         ],
         "recalc": [
             "drive ArchiveTodo": 243_015,
@@ -142,17 +142,17 @@ struct FormalAnchorGraphReplayTests {
     /// Per graph and rule: the driven edges the rule owns, as "count sha256(edge numbers joined by newline)".
     static let expectedRuleEdges: [String: [String: String]] = [
         "shift": [
-            "G36": "822636 4facbbb04d67cc02d638201bf9b3062283311de85483029d52d34529366d67b8",
+            "G36": "811260 ec5fed192c5554fc3905cdb4e0c97a39a1d50da1d68fc179f5630ec0ff917223",
         ],
         "shapes": [
-            "G36": "111656 42fced147eb9de04d8ae7373aaca58d3449604ddb5bef0dd4f02e9fe01db02e5",
-            "LC-ROW": "13423 4320d8c8aa73af30ca2c86e04e7b8f242533a2689d4f7c96531af251580e39c6",
+            "G36": "111764 cb2d08ede16f0dca22c6ba82eef42779029a627bf33d672ba3b1265d1bf4208d",
+            "LC-ROW": "13428 a206c77f664cf1d89b0ef4f5d7e24daabe81a61d7a67763807f6331671aec04f",
         ],
         "recalc": [
-            "G36": "1268371 d2d41a622c5563d5a847cba4384505d462d53cc022a943360861c3396fe1e743",
-            "G36+LC-PROV": "18473 5782e4bf0ba8b697d8d9849bdbc7fdaffecfcad2eadb66f7d98a03f00c42778a",
-            "LC-PROV": "93493 f4e74f5f15b89df16505cc2b70598e6bb0ce381989b5c7f7b6e1d629445531ec",
-            "LC-ROW": "212264 2c8ad68645c3cbc5343587226bafe2def2b583602145bf7b753bd962ce4209f7",
+            "G36": "1268371 fb32e075908c7230aac38f0b2e36b68f64e2ca6d66c5f9032c3813d7567d64d3",
+            "G36+LC-PROV": "18473 f5340634d7585d5a7ab1bb83acb67a2d9a098362af146f49d1dc701c7873bdf7",
+            "LC-PROV": "93493 2c52d723f9bfe0b2d44bfa3d28398409f8d9474222e37dd2283e6ad005725de0",
+            "LC-ROW": "212264 6a42bb1733e6e940a759ab031770a71241dac473fe05b9419b0329a210a1d63a",
         ],
     ]
 
