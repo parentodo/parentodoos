@@ -17,6 +17,17 @@ struct EndpointContractTests {
             == "https://parentodo-4e4c6.firebaseapp.com/dev/invite/")
     }
 
+    @Test("a Cloud Functions request waits 300 s on the emulator and keeps the URLRequest default on real servers")
+    func functionsRequestTimeoutFollowsTheEmulatorSwitch() throws {
+        let url = try #require(URL(string: "http://127.0.0.1:5001/parentodo-4e4c6/us-central1/createFamilyInvite"))
+        #expect(Endpoint.request(for: url, useEmulators: true).timeoutInterval == 300)
+        #expect(Endpoint.request(for: url, useEmulators: false).timeoutInterval == URLRequest(url: url).timeoutInterval)
+        #expect(URLRequest(url: url).timeoutInterval == 60)
+        // The unit-test host leaves the switch off, so the default argument is the real-server path.
+        #expect(!UserRepository.useEmulators)
+        #expect(Endpoint.request(for: url).timeoutInterval == 60)
+    }
+
     @Test("cloud functions production origin is pinned")
     func cloudFunctionsOriginIsPinned() {
         #expect(Endpoint.cloudFunctionsOrigin(projectID: "parentodo-4e4c6")

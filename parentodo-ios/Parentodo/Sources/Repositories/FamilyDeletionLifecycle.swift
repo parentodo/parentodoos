@@ -11,7 +11,7 @@ extension FamilyRepository {
         children: [ChildInput]
     ) async throws -> JoinFamilyResult {
         let endpoint = try Self.acceptJoinFamilyEndpoint()
-        var request = URLRequest(url: endpoint)
+        var request = Endpoint.request(for: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token = try await Self.currentIDToken() {
@@ -39,7 +39,7 @@ extension FamilyRepository {
             throw InviteError.familyNotFound
         }
         let endpoint = try Self.createFamilyInviteEndpoint()
-        var request = URLRequest(url: endpoint)
+        var request = Endpoint.request(for: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token = try await Self.currentIDToken() {

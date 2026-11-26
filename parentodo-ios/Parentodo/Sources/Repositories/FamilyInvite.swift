@@ -18,7 +18,7 @@ extension FamilyRepository {
 
     private func callLookupFamilyInvite(_ lookup: [String: String]) async throws -> Invite? {
         guard Auth.auth().currentUser != nil else { return nil }
-        var request = URLRequest(url: try lookupFamilyInviteEndpoint())
+        var request = Endpoint.request(for: try lookupFamilyInviteEndpoint())
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token = try await lookupFamilyInviteIDToken() {
