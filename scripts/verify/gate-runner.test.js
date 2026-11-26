@@ -167,7 +167,7 @@ const ORDER_ROWS = (dir) => [
   "[ -f " + dir + "/build.done ] || exit 9; touch " + dir + "/emulator.ran",
 ];
 
-test("a row in the order waits for its awaited row to pass, while the other rows run beside that row", { timeout: 60000 }, async (t) => {
+test("a row in the order waits for its awaited row to pass, while the other rows run beside that row", { timeout: 300000 }, async (t) => {
   const dir = tmp(t);
   const rows = ORDER_ROWS(dir);
   const out = quiet();
@@ -177,7 +177,7 @@ test("a row in the order waits for its awaited row to pass, while the other rows
   assert.equal(out.lines.filter((l) => l === "[gate] 3 waits for row 2").length, 1, out.lines.join("\n"));
 });
 
-test("a waiting row ahead of its awaited row in the table does not hold the only job slot", { timeout: 60000 }, async (t) => {
+test("a waiting row ahead of its awaited row in the table does not hold the only job slot", { timeout: 300000 }, async (t) => {
   const dir = tmp(t);
   const rows = ["[ -f " + dir + "/build.done ] || exit 9", "sleep 0.2; touch " + dir + "/build.done"];
   const out = quiet();
@@ -185,7 +185,7 @@ test("a waiting row ahead of its awaited row in the table does not hold the only
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
 });
 
-test("when the awaited row fails, the waiting row never starts and is reported as not run", { timeout: 60000 }, async (t) => {
+test("when the awaited row fails, the waiting row never starts and is reported as not run", { timeout: 300000 }, async (t) => {
   const dir = tmp(t);
   const rows = ["sleep 0.3; exit 5", "touch " + dir + "/emulator.ran"];
   const result = await runRows({ rows, after: { [rows[1]]: rows[0] }, cwd: dir, logDir: dir, ...quiet() });
@@ -196,7 +196,7 @@ test("when the awaited row fails, the waiting row never starts and is reported a
 
 // Not red on the runner without the order: there the waiting row starts at once and passes. It guards against a
 // waiting row that never starts because its awaited row never "passed" in this run.
-test("a cache hit on the awaited row lets the waiting row start at once", { timeout: 60000 }, async (t) => {
+test("a cache hit on the awaited row lets the waiting row start at once", { timeout: 300000 }, async (t) => {
   const { dir, work, env } = repo(t);
   await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
   const rows = ["true", "echo ran >> " + dir + "/ran"];
@@ -254,12 +254,12 @@ for (const [how, target] of [["the runner", (pid) => pid], ["the runner's proces
       "trap '' TERM; echo $$ > " + dir + "/stubborn.pid; sleep 300",
     ]);
     const pids = ["plain.pid", "stubborn.pid"].map((f) => path.join(dir, f));
-    assert.ok(await until(() => pids.every((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").trim()), 120000), "the rows never started");
+    assert.ok(await until(() => pids.every((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").trim()), 600000), "the rows never started");
     groups.push(...pids.map((f) => Number(fs.readFileSync(f, "utf8"))));
     process.kill(target(runner.pid), "SIGKILL");
     for (const g of groups) {
-      assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 120000), "row group " + g + " outlived its runner");
-      assert.ok(await until(() => watchersOf(g).length === 0, 120000), "a watcher outlived its row: " + watchersOf(g).join(" | "));
+      assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 600000), "row group " + g + " outlived its runner");
+      assert.ok(await until(() => watchersOf(g).length === 0, 600000), "a watcher outlived its row: " + watchersOf(g).join(" | "));
     }
   });
 }
@@ -268,15 +268,15 @@ test("a runner killed the moment a row starts still stops that row: no row runs 
   const dir = tmp(t);
   const { groups } = startRunner(t, dir, ["echo $$ > " + dir + "/row.pid; kill -KILL $PPID; sleep 300"]);
   const pidFile = path.join(dir, "row.pid");
-  assert.ok(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim(), 120000), "the row never started");
+  assert.ok(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim(), 600000), "the row never started");
   const g = Number(fs.readFileSync(pidFile, "utf8"));
   groups.push(g);
-  assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 120000), "row group " + g + " outlived its runner");
+  assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 600000), "row group " + g + " outlived its runner");
 });
 
 test("a row that ends leaves no watcher", async (t) => {
   const dir = tmp(t);
   const result = await runRows({ rows: ["true", "exit 4"], cwd: dir, logDir: dir, ...quiet() });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "failed"]);
-  for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 120000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
+  for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 600000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
 });

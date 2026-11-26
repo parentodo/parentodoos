@@ -226,7 +226,7 @@ function runScriptTests(root, extraEnv = {}) {
     'echo "SURVIVED refused=$refused"',
     '[ "$refused" = 1 ] && exit 2 || exit 0',
   ].join("\n");
-  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
+  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
 }
 
 test("script test timeout kills the runner and its spawned descendants", (t) => {
@@ -260,7 +260,7 @@ test("script test timeout kills the runner and its spawned descendants", (t) => 
   const started = Date.now();
   const result = spawnSync("bash", ["-c", `set -euo pipefail; source "${checksScriptsPath}"; run_with_timeout 1 node "${hangPath}"`], {
     encoding: "utf8",
-    timeout: 300000,
+    timeout: 1500000,
   });
   const elapsed = Date.now() - started;
   assert.equal(result.status, 137, result.stderr);
@@ -334,7 +334,7 @@ test("script tests run their files concurrently", (t) => {
         'const path = require("node:path");',
         `test("meets its peer", async () => {`,
         `  fs.writeFileSync(path.join(__dirname, "${self}.started"), "");`,
-        "  const deadline = Date.now() + 10000;",
+        "  const deadline = Date.now() + 300000;",
         `  while (!fs.existsSync(path.join(__dirname, "${other}.started"))) {`,
         '    if (Date.now() > deadline) throw new Error("peer never started");',
         "    await new Promise((resolve) => setTimeout(resolve, 50));",

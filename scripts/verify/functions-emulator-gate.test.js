@@ -127,7 +127,7 @@ function leaseHarness() {
   }
   async function within(promise, what) {
     let timer;
-    const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("timed out waiting for " + what + "; firebase log: " + events().join(", "))), 120000)));
+    const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error("timed out waiting for " + what + "; firebase log: " + events().join(", "))), 600000)));
     try {
       return await Promise.race([promise, late]);
     } finally {

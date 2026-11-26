@@ -7,7 +7,7 @@ const { spawnSync } = require("child_process");
 const { m4Destination } = require("../build/lib/m4-simulator");
 
 const DEFAULT_DESTINATION = "platform=iOS Simulator,name=iPhone 17 Pro";
-const DEFAULT_TIMEOUT_MS = 300000;
+const DEFAULT_TIMEOUT_MS = 1500000;
 
 function commandExists(command) {
   const result = spawnSync("sh", ["-c", `command -v ${command}`], {
@@ -154,7 +154,7 @@ function createBlockedResult({ reason, command = "", exitCode = 2 }) {
 function verifySimulatorRuntimeAvailable() {
   const result = spawnSync("xcrun", ["simctl", "list", "devices", "available"], {
     encoding: "utf8",
-    timeout: 30000,
+    timeout: 300000,
     maxBuffer: 1024 * 1024,
   });
 

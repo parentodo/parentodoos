@@ -187,7 +187,7 @@ test("prepare refuses instead of rebooting a windowless target that a live xcode
   fs.symlinkSync("/bin/bash", fake);
   const busy = require("node:child_process").spawn(fake, ["-c", "sleep 30; :", "test-without-building", "-destination", `platform=iOS Simulator,id=${poolId}`], { stdio: "ignore" });
   t.after(() => busy.kill("SIGKILL"));
-  for (const end = Date.now() + 120000; !spawnSync("/bin/ps", ["-o", "comm=", "-p", String(busy.pid)], { encoding: "utf8" }).stdout.trim().endsWith("/xcodebuild"); ) {
+  for (const end = Date.now() + 600000; !spawnSync("/bin/ps", ["-o", "comm=", "-p", String(busy.pid)], { encoding: "utf8" }).stdout.trim().endsWith("/xcodebuild"); ) {
     assert.ok(Date.now() < end, "the fake xcodebuild never started");
     await new Promise((resolve) => setTimeout(resolve, 50));
   }

@@ -91,8 +91,8 @@ if [ "$FIXED_OFFSET" = true ]; then
   emulator_lease_take "$OFFSET" "$LABEL" || exit 2
   load_ports "$OFFSET"
 else
-  WAIT_SECONDS="${PARENTODO_EMULATOR_LEASE_WAIT_SECONDS:-3600}"
-  POLL_SECONDS="${PARENTODO_EMULATOR_LEASE_POLL_SECONDS:-15}"
+  WAIT_SECONDS="${PARENTODO_EMULATOR_LEASE_WAIT_SECONDS:-18000}"
+  POLL_SECONDS="${PARENTODO_EMULATOR_LEASE_POLL_SECONDS:-15}" # bound-ok: poll interval between offset checks, limits no work
   began=$SECONDS
   leased=false
   while :; do

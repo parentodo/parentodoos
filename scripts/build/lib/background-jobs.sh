@@ -6,7 +6,7 @@ BG_LABELS=()
 BG_PIDS=()
 BG_LOGS=()
 
-BG_STOP_SECONDS="${PARENTODO_BG_STOP_SECONDS:-10}"
+BG_STOP_SECONDS="${PARENTODO_BG_STOP_SECONDS:-60}" # bound-ok: kill grace after TERM, limits no work; gate-runner.js KILL_GRACE_MS covers it
 # After the KILL, how long bg_stop_all waits for the killed processes to end.
 BG_KILL_REAP_SECONDS=2
 

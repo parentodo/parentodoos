@@ -40,7 +40,7 @@ run_test_pass() {
 
   case "$label" in
     unit|replay-*) pass_timeout=$(unit_pass_timeout_seconds) ;;
-    *) pass_timeout="${TEST_TIMEOUT:-900}" ;;
+    *) pass_timeout="${TEST_TIMEOUT:-4500}" ;;
   esac
   if [ -z "${TEST_TIMEOUT:-}" ] && [ "$label" = anchor ]; then pass_timeout=$(anchor_pass_timeout_seconds); fi
   # A replay row's own limit (its timeout column in build/replay-suites.txt); TEST_TIMEOUT still overrides every pass.

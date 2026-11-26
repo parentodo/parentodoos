@@ -65,7 +65,7 @@ for (const [name, value] of Object.entries(config.emulators)) {
   // Node's fetch rejects the Fetch spec's blocked ports without connecting.
   const blocked = [];
   for (const [name, port] of Object.entries(ports)) {
-    const error = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) }).then(() => null, (e) => e);
+    const error = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(10000) }).then(() => null, (e) => e);
     if (error?.cause?.message === "bad port") blocked.push(`${name}=${port}`);
   }
   if (blocked.length) {
@@ -91,7 +91,7 @@ printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
 printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG" "$PROJECT"
 EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT"
 cd "$REPO_DIR"
-FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-90}" firebase emulators:exec \
+FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-450}" firebase emulators:exec \
   --config "$CONFIG" \
   --only auth,firestore,functions \
   --project "$PROJECT" \

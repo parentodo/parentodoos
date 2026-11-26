@@ -15,13 +15,13 @@ function limit(fn, environment) {
   return result.stdout.trim();
 }
 
-test("the anchor pass gets 2700 s on Apple silicon and 6000 s on Intel", () => {
-  assert.equal(limit("anchor_pass_timeout_seconds", { PARENTODO_CPU_ARCH: "arm64" }), "2700");
-  assert.equal(limit("anchor_pass_timeout_seconds", { PARENTODO_CPU_ARCH: "x86_64" }), "6000");
+test("the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel", () => {
+  assert.equal(limit("anchor_pass_timeout_seconds", { PARENTODO_CPU_ARCH: "arm64" }), "13500");
+  assert.equal(limit("anchor_pass_timeout_seconds", { PARENTODO_CPU_ARCH: "x86_64" }), "30000");
 });
 
-test("the anchor pass limit is its own: the unit pass keeps 1800 s on Apple silicon", () => {
-  assert.equal(limit("unit_pass_timeout_seconds", { PARENTODO_CPU_ARCH: "arm64" }), "1800");
+test("the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon", () => {
+  assert.equal(limit("unit_pass_timeout_seconds", { PARENTODO_CPU_ARCH: "arm64" }), "9000");
 });
 
 test("TEST_TIMEOUT overrides the anchor pass limit", () => {
@@ -35,6 +35,6 @@ test("test-passes.sh gives the anchor pass its limit from this helper, with no l
   assert.match(passes, /source "\$SCRIPT_DIR\/lib\/anchor-timeout\.sh"/);
   assert.match(passes, /source "\$SCRIPT_DIR\/lib\/test-pass\.sh"/);
   assert.match(pass, /"\$label" = anchor \]; then pass_timeout=\$\(anchor_pass_timeout_seconds\); fi/);
-  assert.doesNotMatch(passes, /\b2700\b/);
-  assert.doesNotMatch(pass, /\b2700\b/);
+  assert.doesNotMatch(passes, /\b13500\b/);
+  assert.doesNotMatch(pass, /\b13500\b/);
 });

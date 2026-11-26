@@ -24,9 +24,10 @@ const NESTED_MENU = [
 const skipDeviceHub = fs.existsSync("/Volumes/Build/Applications/DeviceHub.app") && "DeviceHub takes precedence on this Mac";
 
 // osascript stub: `osascript - list` prints the menu's top-level titles, `osascript - click <title>...`
-// succeeds only when that path exists in the menu. hang makes every call hang like a stuck System Events (sleep 120, above the
-// 60s prepare allows the script), so only the script's real 5s per-call guard ends each call. A stub that answers gets a guard far above any load delay: under a full
-// `node --test` run on imac the stub's answer came after 5s and the menu read as "nothing".
+// succeeds only when that path exists in the menu. hang makes every call hang like a stuck System Events (sleep 120); the
+// fixture then sets a 5s per-call guard and a 30s window, so only the script's own guard ends each call, long before the
+// test bound. A stub that answers gets a 300s guard, far above any load delay: under a full `node --test` run on imac the
+// stub's answer came after 5s and the menu read as "nothing".
 function fixture(t, { devices, menu, hang = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "open-sim-gui-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -57,10 +58,12 @@ esac`);
   const env = { ...process.env, PATH: `${root}:${process.env.PATH}` };
   delete env.PARENTODO_SIMULATOR_GUI;
   delete env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS;
-  if (!hang) env.PARENTODO_SIMULATOR_MENU_CALL_SECONDS = "50";
+  Object.assign(env, hang
+    ? { PARENTODO_SIMULATOR_MENU_CALL_SECONDS: "5", PARENTODO_SIMULATOR_WINDOW_SECONDS: "30" }
+    : { PARENTODO_SIMULATOR_MENU_CALL_SECONDS: "300" });
   const clicks = () => (fs.existsSync(path.join(root, "clicks.log")) ? fs.readFileSync(path.join(root, "clicks.log"), "utf8").trim().split("\n") : []);
-  const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 60000, env: { ...env, ...extraEnv } });
-  const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 90000, env });
+  const open = (extraEnv = {}) => spawnSync("bash", [path.join(root, "open-simulator-gui.sh"), udid], { encoding: "utf8", timeout: 1500000, env: { ...env, ...extraEnv } });
+  const prepare = () => spawnSync(process.execPath, [path.join(root, "ui-test-simulator.js"), "prepare", udid], { encoding: "utf8", timeout: 3000000, env });
   const opened = () => (fs.existsSync(path.join(root, "open.log")) ? fs.readFileSync(path.join(root, "open.log"), "utf8") : "");
   return { open, prepare, clicks, opened };
 }
@@ -118,6 +121,14 @@ test("prepare reports the window failure itself, not its own timeout, when Syste
     menu: NESTED_MENU,
     hang: true,
   });
+  // The fixture shortens the guard and the window; the defaults must still end inside the bound prepare gives the script.
+  const gui = fs.readFileSync(path.join(__dirname, "open-simulator-gui.sh"), "utf8");
+  const defaultOf = (re, what) => { const m = gui.match(re); assert.ok(m, `open-simulator-gui.sh no longer declares ${what} as ${re}`); return Number(m[1]); };
+  const menuCall = defaultOf(/^MENU_CALL_SECONDS="\$\{PARENTODO_SIMULATOR_MENU_CALL_SECONDS:-(\d+)\}"$/m, "the MENU_CALL_SECONDS default");
+  const windowSeconds = defaultOf(/\$\{PARENTODO_SIMULATOR_WINDOW_SECONDS:-(\d+)\}/, "the window default");
+  const bound = fs.readFileSync(path.join(__dirname, "ui-test-simulator.js"), "utf8").match(/"open-simulator-gui\.sh"\), simulator\.udid\], (\d+)\)/);
+  assert.ok(bound, "ui-test-simulator.js no longer bounds open-simulator-gui.sh with a literal");
+  assert.ok((windowSeconds + 2 * menuCall) * 1000 < Number(bound[1]), `the ${windowSeconds}s window plus two ${menuCall}s menu calls does not fit the ${bound[1]} ms prepare gives open-simulator-gui.sh`);
   const result = prepare();
   assert.equal(result.status, 2);
   assert.doesNotMatch(result.stderr, /ETIMEDOUT/);

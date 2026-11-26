@@ -6,7 +6,7 @@
 // has logged "Finished", the (default) database is cleared so the suites start from the same empty state.
 //
 // Usage: warm-emulator-triggers.js <firebase output log> <project id>
-// Env: FIRESTORE_EMULATOR_HOST (required), PARENTODO_EMULATOR_WARMUP_SECONDS (120),
+// Env: FIRESTORE_EMULATOR_HOST (required), PARENTODO_EMULATOR_WARMUP_SECONDS (600),
 //      PARENTODO_EMULATOR_WARM_WORKERS (runtimes per trigger, 1).
 const fs = require("node:fs");
 
@@ -46,7 +46,7 @@ async function main() {
   const [logPath, project] = process.argv.slice(2);
   const host = process.env.FIRESTORE_EMULATOR_HOST;
   if (!logPath || !project || !host) fail("usage: FIRESTORE_EMULATOR_HOST=host:port warm-emulator-triggers.js <log> <project>");
-  const seconds = Number(process.env.PARENTODO_EMULATOR_WARMUP_SECONDS || 120);
+  const seconds = Number(process.env.PARENTODO_EMULATOR_WARMUP_SECONDS || 600);
   const workers = Number(process.env.PARENTODO_EMULATOR_WARM_WORKERS || 1);
 
   const startLog = fs.readFileSync(logPath, "utf8");

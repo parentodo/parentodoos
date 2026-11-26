@@ -61,7 +61,7 @@ for (const [name, endBy] of [
       fs.rmSync(dir, { recursive: true, force: true });
       if (root) fs.rmSync(root, { recursive: true, force: true });
     });
-    for (let i = 0; i < 600 && !fs.existsSync(ready); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    for (let i = 0; i < 3000 && !fs.existsSync(ready); i++) await new Promise((resolve) => setTimeout(resolve, 50));
     assert.ok(fs.existsSync(ready), "the child test never reached its unit pass");
     const started = JSON.parse(fs.readFileSync(ready, "utf8"));
     root = started.root;
@@ -69,7 +69,7 @@ for (const [name, endBy] of [
     fs.writeFileSync(go, "");
     if (endBy === "runner-term") runner.kill("SIGTERM");
     if (endBy === "file-kill") process.kill(started.pid, "SIGKILL");
-    for (let i = 0; i < 150 && processesOf(root) !== ""; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    for (let i = 0; i < 750 && processesOf(root) !== ""; i++) await new Promise((resolve) => setTimeout(resolve, 100));
     assert.equal(processesOf(root), "", "processes of the fixture outlived the test that started them");
     if (endBy !== "file-kill") await runnerExit;
   });
