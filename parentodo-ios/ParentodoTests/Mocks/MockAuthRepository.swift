@@ -30,6 +30,9 @@ final class MockAuthRepository: AuthRepositoryProtocol {
     func validateCurrentSession() async throws -> AuthResult? {
         sessionValidationCount += 1
         if let error = stubbedSessionValidationError ?? stubbedError {
+            // Firebase Auth signs the user out (currentUser = nil) before it throws one of the codes that
+            // end a session (User.signOutIfTokenIsInvalid), so a SessionEnded leaves no current user behind.
+            if error is SessionEnded { stubbedCurrentAuthResult = nil }
             throw error
         }
         return stubbedCurrentAuthResult

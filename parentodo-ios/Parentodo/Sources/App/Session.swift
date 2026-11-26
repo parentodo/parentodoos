@@ -82,14 +82,10 @@ final class Session: SessionSigningOut {
         guard !isSigningOut else { return }
         isSigningOut = true
         defer { isSigningOut = false }
-        let owner = authRepository.currentAuthResult()?.uid ?? appState.currentUserUID
         try await eraser.erase(reason: reason, store: graph.store)
-        if reason.erasesDeviceData {
-            PreferenceStore.clearRetainedDataUID()
-        } else {
-            // An unknown owner still makes every next sign-in a different uid, which erases first.
-            PreferenceStore.saveRetainedDataUID(owner ?? "unknown")
-        }
+        // A sign-out that keeps the data keeps its owner too: it was recorded at sign-in (r3 B4), because
+        // after a forced sign-out Firebase has no current user left to read.
+        if reason.erasesDeviceData { PreferenceStore.clearDataOwnerUID() }
         install(makeGraph(self))
         if case .accountDeleted(let notice) = reason {
             appState.accountDeletionNotice = notice
@@ -98,12 +94,12 @@ final class Session: SessionSigningOut {
 
     /// The graph built at sign-out has not used Firestore yet (its repositories open it lazily), so the
     /// erase here ends the old instances before anything of the new uid reads the cache.
+    /// No recorded owner never erases on its own (r3 B4): the data then becomes this uid's.
     func prepareForSignIn(uid: String) async {
-        guard let retained = PreferenceStore.retainedDataUID() else { return }
-        if retained != uid {
+        if let owner = PreferenceStore.dataOwnerUID(), owner != uid {
             await eraser.eraseRetainedData(store: graph.store)
         }
-        PreferenceStore.clearRetainedDataUID()
+        PreferenceStore.saveDataOwnerUID(uid)
     }
 
     /// Nobody asked for this sign-out, so nobody else moves the app to the login screen.

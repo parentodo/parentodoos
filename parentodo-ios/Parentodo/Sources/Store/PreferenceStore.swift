@@ -24,22 +24,24 @@ enum PreferenceStore {
         for key in userDataKeys { defaults.removeObject(forKey: key) }
     }
 
-    // MARK: - Data kept after a sign-out
+    // MARK: - Owner of the device's user data
 
-    /// The uid whose data a sign-out kept on the device (r2 B3). Not in userDataKeys: it describes the data,
-    /// so it outlives the user-data erase and is cleared explicitly.
-    static let retainedDataUIDKey = "session.retainedDataUID"
+    /// The uid whose data (Firestore cache and its unsynced writes, preferences) is on the device. It is
+    /// written when a user signs in or a launch finds one signed in, before the token refresh can sign them
+    /// out (r3 B4), and cleared by a sign-out that erases. Not in userDataKeys: it describes the data, so the
+    /// user-data erase does not drop it.
+    static let dataOwnerUIDKey = "session.dataOwnerUID"
 
-    static func retainedDataUID(in defaults: UserDefaults = .standard) -> String? {
-        defaults.string(forKey: retainedDataUIDKey)
+    static func dataOwnerUID(in defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: dataOwnerUIDKey)
     }
 
-    static func saveRetainedDataUID(_ uid: String, in defaults: UserDefaults = .standard) {
-        defaults.set(uid, forKey: retainedDataUIDKey)
+    static func saveDataOwnerUID(_ uid: String, in defaults: UserDefaults = .standard) {
+        defaults.set(uid, forKey: dataOwnerUIDKey)
     }
 
-    static func clearRetainedDataUID(in defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: retainedDataUIDKey)
+    static func clearDataOwnerUID(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: dataOwnerUIDKey)
     }
 
     // MARK: - Account deletion re-login

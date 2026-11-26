@@ -19,7 +19,7 @@ struct SessionRetainedDataTests {
         private let captureBefore = FuzzyTodoCaptureRuntime.capture
 
         init() {
-            PreferenceStore.clearRetainedDataUID()
+            PreferenceStore.clearDataOwnerUID()
             auth.stubbedCurrentAuthResult = AuthResult(
                 uid: SessionRetainedDataTests.uid, email: nil, displayName: nil, photoURL: nil, providerID: "password"
             )
@@ -27,7 +27,7 @@ struct SessionRetainedDataTests {
 
         func tearDown() {
             FuzzyTodoCaptureRuntime.capture = captureBefore
-            PreferenceStore.clearRetainedDataUID()
+            PreferenceStore.clearDataOwnerUID()
         }
 
         func make() -> Session {
@@ -55,16 +55,39 @@ struct SessionRetainedDataTests {
         }
     }
 
+    @Test("r3 B4: a launch with an expired token, then the same user signing in again, keeps the data", ProcessWideStateSerialized())
+    func expiredTokenAtLaunchThenSameUserKeepsData() async throws {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        harness.auth.stubbedSessionValidationError = SessionEnded(accountGone: false)
+        let session = harness.make()
+        let viewModel = LoginViewModel(
+            authRepository: harness.auth, userRepository: MockUserRepository(), geoRepository: MockGeoRepository(),
+            session: session
+        )
+
+        let resumed = await viewModel.checkExistingSession()
+        #expect(resumed == nil)
+        #expect(harness.auth.currentAuthResult() == nil, "the mock, like the SDK, has no current user after SessionEnded")
+        harness.auth.stubbedSessionValidationError = nil
+        try await viewModel.finalizeUser(AuthResult(
+            uid: Self.uid, email: nil, displayName: nil, photoURL: nil, providerID: "password"
+        ))
+
+        #expect(!harness.steps.contains("firestore"), "the same user's unsynced writes survive")
+    }
+
     @Test("a launch sign-out of a live account keeps its data and records whose it is", ProcessWideStateSerialized())
     func sessionInvalidKeepsData() async throws {
         let harness = Harness()
         defer { harness.tearDown() }
         let session = harness.make()
+        await session.prepareForSignIn(uid: Self.uid)
 
         try await session.signOut(reason: .sessionInvalid)
 
         #expect(harness.steps == ["auth", "listeners"])
-        #expect(PreferenceStore.retainedDataUID() == Self.uid)
+        #expect(PreferenceStore.dataOwnerUID() == Self.uid)
     }
 
     @Test("an SDK sign-out keeps the data of the uid that was signed in", ProcessWideStateSerialized())
@@ -74,11 +97,12 @@ struct SessionRetainedDataTests {
         harness.auth.stubbedCurrentAuthResult = nil
         harness.appState.currentUserUID = Self.uid
         let session = harness.make()
+        await session.prepareForSignIn(uid: Self.uid)
 
         try await session.signOut(reason: .signedOutBySDK)
 
         #expect(harness.steps == ["auth", "listeners"])
-        #expect(PreferenceStore.retainedDataUID() == Self.uid)
+        #expect(PreferenceStore.dataOwnerUID() == Self.uid)
     }
 
     @Test("the same uid signing in again keeps the data it left", ProcessWideStateSerialized())
@@ -86,13 +110,14 @@ struct SessionRetainedDataTests {
         let harness = Harness()
         defer { harness.tearDown() }
         let session = harness.make()
+        await session.prepareForSignIn(uid: Self.uid)
         try await session.signOut(reason: .sessionInvalid)
         harness.steps = []
 
         await session.prepareForSignIn(uid: Self.uid)
 
         #expect(harness.steps.isEmpty)
-        #expect(PreferenceStore.retainedDataUID() == nil)
+        #expect(PreferenceStore.dataOwnerUID() == Self.uid)
     }
 
     @Test("a different uid signing in erases the kept data first", ProcessWideStateSerialized())
@@ -100,13 +125,26 @@ struct SessionRetainedDataTests {
         let harness = Harness()
         defer { harness.tearDown() }
         let session = harness.make()
+        await session.prepareForSignIn(uid: Self.uid)
         try await session.signOut(reason: .sessionInvalid)
         harness.steps = []
 
         await session.prepareForSignIn(uid: "another-uid")
 
         #expect(harness.steps == ["firestore", "preferences"])
-        #expect(PreferenceStore.retainedDataUID() == nil)
+        #expect(PreferenceStore.dataOwnerUID() == "another-uid")
+    }
+
+    @Test("no recorded owner never erases on its own; the signing-in uid becomes the owner", ProcessWideStateSerialized())
+    func unknownOwnerNeverErases() async {
+        let harness = Harness()
+        defer { harness.tearDown() }
+        let session = harness.make()
+
+        await session.prepareForSignIn(uid: "first-uid")
+
+        #expect(harness.steps.isEmpty)
+        #expect(PreferenceStore.dataOwnerUID() == "first-uid")
     }
 
     @Test("Sign Out, Delete Account and a gone account erase at once and keep no record", ProcessWideStateSerialized(), arguments: [
@@ -115,12 +153,12 @@ struct SessionRetainedDataTests {
     func erasingReasons(reason: SignOutReason) async throws {
         let harness = Harness()
         defer { harness.tearDown() }
-        PreferenceStore.saveRetainedDataUID("earlier-uid")
+        PreferenceStore.saveDataOwnerUID("earlier-uid")
         let session = harness.make()
 
         try await session.signOut(reason: reason)
 
         #expect(harness.steps == ["auth", "listeners", "firestore", "preferences"])
-        #expect(PreferenceStore.retainedDataUID() == nil)
+        #expect(PreferenceStore.dataOwnerUID() == nil)
     }
 }

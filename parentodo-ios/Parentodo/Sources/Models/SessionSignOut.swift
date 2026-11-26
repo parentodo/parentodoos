@@ -27,7 +27,7 @@ enum SignOutReason: Equatable, Sendable {
 @MainActor
 protocol SessionSigningOut: AnyObject {
     func signOut(reason: SignOutReason) async throws
-    /// Called with the uid that just signed in, before its first Firestore use: data kept from a sign-out
-    /// that did not erase belongs to the uid recorded then, and is erased first when a different uid signs in.
+    /// Called with the uid that signed in, or that a launch finds signed in, before its first Firestore use.
+    /// It records that uid as the owner of the device's data; data of a different recorded owner is erased first.
     func prepareForSignIn(uid: String) async
 }
