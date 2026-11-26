@@ -12,16 +12,16 @@ import Testing
 struct CalendarFindingsTests {
     nonisolated static let today = "2026-11-22"
 
-    // MARK: - G08, G36: year + month offset (CR-014, F-1)
+    // MARK: - G08, G36: year + month offset (CR-014; F-1 fixed by fix/app-civil-month-math, F-6 by fix/ios-custom-month-shift)
 
-    @Test("G08 CR-014: 2028-02-29 + {y1, m1} gives 2029-03-28 today; decided 2029-03-29")
+    @Test("G08 CR-014: 2028-02-29 + {y1, m1} gives the decided 2029-03-29")
     func g08YearAndMonthOffset() throws {
         let start = try #require(CivilDatePolicy.parse("2028-02-29"))
         let shifted = try #require(DateComponents(year: 1, month: 1).applyingAsSingleTodoOffset(to: start))
-        #expect(CivilDatePolicy.format(shifted) == "2029-03-28")
+        #expect(CivilDatePolicy.format(shifted) == "2029-03-29")
     }
 
-    @Test("G36 CR-014 CR-022 CR-042: anchored 2028-02-29, distance {day 0}, solo relative {y1, m1} writes 2029-03-28..03-31 today; decided 2029-03-29..03-31")
+    @Test("G36 CR-014 CR-022: anchored 2028-02-29, distance {day 0}, solo relative {y1, m1} writes the decided 2029-03-29..03-29")
     func g36AnchoredYearAndMonthOffset() throws {
         let anchor = try #require(CivilDatePolicy.parse("2028-02-29"))
         let todo = Self.anchoredGuideTodo(
@@ -38,8 +38,8 @@ struct CalendarFindingsTests {
             anchorDates: [todo.id: anchor],
             today: Self.today
         )
-        // The end is ((2028-02-29 + 1 day) + {y1, m1}) - 1 day: 2029-03-31 under either clamp (CR-042).
-        #expect(changed.map { [$0.windowStart, $0.windowEnd] } == [["2029-03-28", "2029-03-31"]])
+        // A rule with no duration ends on its start (the G36 decision, SR-023), as goldens.json G36 expects.
+        #expect(changed.map { [$0.windowStart, $0.windowEnd] } == [["2029-03-29", "2029-03-29"]])
     }
 
     // MARK: - G19: Custom whole month, stepper +1 month (CR-075 shape rule, F-2, F-3)

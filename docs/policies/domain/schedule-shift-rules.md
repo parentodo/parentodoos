@@ -246,7 +246,7 @@
 - **세부 (oracle의 기술 판단)**: 합산 offset에 연·월 성분과 일·주 성분이 함께 있으면, 연·월 성분으로 G36대로 다시 계산한 뒤 일·주 성분(주는 7일)을 양끝에 더한다. 월 구간의 SR-043과 같은 순서다. 시작은 그대로 baseline 시작 + 합산 offset(SR-014)이다. pinned bridge(SR-051)의 일 offset과 출생일 재계산(SR-024)의 relativeOffset에도 같은 규칙을 쓴다.
 - **코드 미반영(추정)**: ADR 0001 §5는 서버 `resolveWindow`의 delta에도 SR-042를 쓴다고 적으므로, 서버는 위 예에서 끝을 월말까지 늘릴 것으로 본다(G36의 시작 2029-03-29만 측정됨). 끝 값은 oracle 6단계 Node 테스트(goldens G36, O8)가 처음 확인한다. iOS는 G36 시작부터 다르다(F-1, 2029-03-28).
 - **끝 날짜**: 규칙에 `window_duration`이 없으면 재계산 window는 새 시작일 하루(start..start)다. 서버 `resolveWindow`와 iOS `ScheduleShiftReplay.window`가 같다(달력 oracle F-6의 duration 없는 부분, 2026-11-25, `fix/ios-custom-month-shift`). duration이 있는 규칙의 끝은 아직 `(baseline 끝 + 1일) + offset − 1일`이다. 서버와 iOS는 같고, 소유자 결정 G36(새 시작일 + 규칙 duration)과는 다르다. 서버와 iOS를 함께 바꾸는 레인으로 원장에 남아 있다.
-- **출처**: `functions/src/lifecycle-shift.js:88`(`replaysStoredWindow`), `functions/src/lifecycle-shift.js:272`, `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:238`(`applyShiftWindow`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:260`.
+- **출처**: `functions/src/lifecycle-shift.js:88`(`replaysStoredWindow`), `functions/src/lifecycle-shift.js:272`, `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:217`(`applyShiftWindow`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:239`.
 - **TLA 모델**: no. 모델에는 규칙 재계산 경로가 없다.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "pin: two month shifts keep the summed offset as the source of truth", "pin: month shifts cancel back to the anchor window". `functions/test/civil-guide-anchor.test.js` › "F12: shifting a US kindergarten Todo by one day replays from the subscription anchor".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftReplayPinTests.swift` › test_twoMonthShiftsReplayTheSummedOffset, test_monthShiftsCancelBackToTheAnchorWindow. `parentodo-ios/ParentodoTests/GuideCivilAnchorTests.swift` › kindergartenShift. `parentodo-ios/ParentodoTests/CivilMonthVectorTests.swift` › anchoredRows(서버 `resolveWindow`에서 만든 120행).
@@ -418,7 +418,7 @@
 - **규칙**: 기존 offset과 새 delta는 성분별로 더하고, anchor를 아는 Guide Todo는 합산 offset을 baseline에 한 번만 적용하므로 같은 월 이동을 반복해도 드리프트가 없다(1월 31일 + 1개월 + 1개월 = 3월 31일).
 - **예외**: anchor를 모르는 Guide Todo(SR-022)와 Custom Todo는 저장 window에 delta를 매번 적용하므로 월 이동을 반복하면 드리프트가 생긴다(1월 31일 → 2월 28일 → 3월 28일). CONFLICT C-02.
 - **결정 (2026-11-22, Q-04)**: anchor를 모르는 Guide Todo의 드리프트를 받아들인다. anchor backfill이 끝나면 사라지는 과도기 동작이다. 코드는 이미 결정과 같다. Custom Todo도 시작일은 월 규칙으로 옮기므로(SR-075) 같은 드리프트가 남는다.
-- **출처**: `docs/data-model-decisions.md` §2.1 "(1) DateComponents + DateComponents", `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:163`(`addingTodoSchedulingFields`), `functions/src/lifecycle-shift.js:23`, `functions/src/lifecycle-shift.js:219`(저장 window에 적용), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:252`.
+- **출처**: `docs/data-model-decisions.md` §2.1 "(1) DateComponents + DateComponents", `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:163`(`addingTodoSchedulingFields`), `functions/src/lifecycle-shift.js:23`, `functions/src/lifecycle-shift.js:219`(저장 window에 적용), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:231`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "pin: a day then a month shift replays the summed components once".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftServiceTests.swift` › test_chainShiftCombinesExistingRelativeOffsetByFieldBeforePersistence. `parentodo-ios/ParentodoTests/ScheduleShiftReplayPinTests.swift` › test_dayThenMonthShiftReplaysTheSummedComponentsOnce.
@@ -429,7 +429,7 @@
 - **규칙**: 이동한 끝은 `(end + 1일) + offset − 1일`이고, 그 값이 새 시작보다 앞서면 새 시작으로 자른다.
 - **예외**: 일 단위 offset에서는 `end + delta`와 같다. anchor를 아는 Guide Todo의 재계산 경로(SR-023)에는 쓰지 않는다(G36 결정): 그 경로의 끝은 연·월 성분으로 규칙 duration에서 다시 구하고, 일·주 성분은 양끝에 같은 일수를 더한다(2026-11-25 결정). 이 규칙은 anchor를 모르는 저장 경로(SR-022), pinned window(SR-052·SR-063·SR-064), 재계산 시작이 저장 시작과 다른 저장 경로 이동에 쓴다.
 - **결정 (2026-11-22, Q-04 확인, 달력 oracle O-1)**: anchor를 모르는 Guide Todo(저장 경로)에서 월 이동이 월말의 짧은 window를 늘리는 것을 규칙대로 둔다. 예(G32): 2027-01-31..01-31 + 1개월 → 02-28..02-28, 다시 + 1개월 → 03-28..**03-31**. 코드는 이미 결정과 같다(서버와 iOS가 같은 규칙). Custom Todo는 이 규칙이 아니라 SR-075를 따른다.
-- **출처**: `docs/adr/0001-guide-window-end-inclusive.md` "영향과 구현 순서" 5, `functions/src/lifecycle-dates.js:106`(`shiftInclusiveEnd`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:189`(`applyingAsSingleTodoOffset(toWindowEnd:shiftedStart:)`), `functions/test/fixtures/pinned-chain-shift.json`.
+- **출처**: `docs/adr/0001-guide-window-end-inclusive.md` "영향과 구현 순서" 5, `functions/src/lifecycle-dates.js:106`(`shiftInclusiveEnd`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:180`(`applyingAsSingleTodoOffset(toWindowEnd:shiftedStart:)`), `functions/test/fixtures/pinned-chain-shift.json`.
 - **TLA 모델**: no(일 delta를 양끝에 더하는 것만 담는다. 일 단위에서는 같은 결과다).
 - **Node 테스트**: yes. `functions/test/window-inclusive-end.test.js` › "a whole-month window shifted back a month into February ends on February's last day".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftPinnedChainEndTests.swift` › test_chainMonthShiftOfPinnedFebruaryCoversAllOfMarch. `parentodo-ios/ParentodoTests/GuideWindowInclusiveEndTests.swift` › monthShiftKeepsMonthEnd.
@@ -501,7 +501,7 @@
 
 - **규칙**: soloRelative는 intent가 none이면 `relativeOffset(Δ)`, `relativeOffset(x)`이면 `relativeOffset(x + Δ)`로 바꾸고, window는 저장 window + Δ다(anchor를 알면 SR-023).
 - **예외**: 기존 intent가 pinned면 pin을 버린다. anchor를 모르면 `relativeOffset(Δ)`로 새로 시작하고, anchor를 알면 baseline 시작에서 "pinned 시작 + Δ"까지의 일수를 offset으로 쓴다(pinned bridge). bridge는 시작일만 지킨다. 끝은 baseline 기간에서 다시 나오므로, pin 기간과 baseline 기간이 다르면 끝이 움직인다(예: 9일 pin, 11일 baseline이면 끝이 +2일). Guide가 아닌 Todo는 서버에서 pinned가 된다(SR-067).
-- **출처**: `docs/data-model-decisions.md` §2.3 3-pattern ①(CONFLICT C-01), `docs/plans/design/2026-11-14-guide-shift-lane-report.md`(:75), `docs/archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-adversary.md`(보관, :91), 커밋 `d0cd4a28`, `functions/src/lifecycle-shift.js:254`, `functions/src/lifecycle-shift.js:265`(bridge), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:223`(`shiftSoloIntent`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:275`.
+- **출처**: `docs/data-model-decisions.md` §2.3 3-pattern ①(CONFLICT C-01), `docs/plans/design/2026-11-14-guide-shift-lane-report.md`(:75), `docs/archive/superseded/2026-11-22/plans/design/2026-11-14-guide-shift-adversary.md`(보관, :91), 커밋 `d0cd4a28`, `functions/src/lifecycle-shift.js:254`, `functions/src/lifecycle-shift.js:265`(bridge), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:202`(`shiftSoloIntent`), `parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift:254`.
 - **TLA 모델**: wrong. `ShiftSolo` relative가 offset을 Δ로 바꿔 쓴다(브리프의 알려진 오류).
 - **코드 미반영** (CS5, 미리보기): 일정 시트 미리보기는 그 mode가 실제로 쓸 window와 같아야 한다(SR-080 세부처럼 검사·미리보기·쓰기가 같은 window를 본다). 지금 미리보기(`shiftedStartDate`·`shiftedEndDate`, `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Presentation.swift:12`)는 저장 window + offset을 기기 달력으로 계산한다. pinned Guide Todo를 soloRelative로 옮기면 쓰기는 bridge로 baseline을 다시 계산하므로 둘이 다르다. 예(G35): baseline 2027-01-30..01-31, pinned +1개월(02-28..02-28) 뒤 +1일 soloRelative → 쓰기 03-01..03-02, 미리보기 03-01..03-01(코드 읽기, 미실행). 미리보기는 `shiftedRows(.soloRelative)`(`parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:41`)의 대상 줄을 읽고, mode 단계는 mode마다 다른 window를 보여야 한다.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "solo relative shift accumulates an existing relativeOffset", "solo relative shift discards an existing pinned intent", "pin: relative shift after soloPinned restores the pinned offset into the intent".
@@ -614,7 +614,7 @@
 
 - **규칙**: 서버 planner의 범위가 한 줄이고 그 Todo에 `guide_id`와 `subscription_id`가 없으면(Custom Todo), mode와 관계없이 결과 intent는 `pinned(새 window)`다.
 - **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따른다(서버와 iOS 모두 반영, iOS는 `ScheduleShiftService.customWindowEnd`, `fix/ios-shift-rules`).
-- **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:154`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
+- **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:156`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:185`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
 - **TLA 모델**: no(Custom Todo 없음).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative on a custom Todo keeps the pinned intent", "solo pinned shift of a custom Todo writes a null anchor_offset".
 - **Swift 테스트**: yes(연쇄). `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftOfCustomTodoMovesOnlyThatTodoAsPinned(기대값은 같은 행으로 돌린 Node `planChainShiftCommit` 결과: 2027-01-31..02-02 + 1개월 → 2027-02-28..03-02, pinned). 단독은 n/a(iOS 화면은 이 경로를 쓰지 않는다).
@@ -636,7 +636,7 @@
 
 - **규칙**: Custom Todo 이동은 새 시작일을 받아 끝을 같은 일수만큼 옮기고 intent를 새 window의 pinned로 쓰며, 서버에는 그 일수를 `soloPinned`로 보낸다.
 - **예외**: 화면의 월·주 단계는 시작일에만 달력 산술을 쓰고 끝은 일수로 옮긴다(SR-075). 한 달 전체 window를 1일로 옮기면 한 달 전체를 유지한다(SR-075 예외, `ScheduleShiftService.customWindowEnd`). 저장 전 Custom Todo(아직 큐에 있는 생성)는 옮길 수 없다.
-- **출처**: `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:245`(`shiftCustomTodo`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:127`, `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:56`.
+- **출처**: `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:250`(`shiftCustomTodo`), `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:127`, `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:56`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "solo pinned shift of a custom Todo writes a null anchor_offset".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleEditShiftExecutionTests.swift` › confirmAppliesOneMonthShiftToCommittedCustomTodo, customShiftOnProjectedCreateReportsStillSaving. `parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift` › committedCustomTodoMonthShift.
