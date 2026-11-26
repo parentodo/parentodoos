@@ -4,6 +4,7 @@
 - 날짜: 2026-11-15
 - 관련: fuzzy date thermo review F1, F12 (`~/fuzzy-date-thermo-review-2026-11-15.md`)
 - 현재 규칙: [[policies/domain/schedule-shift-rules]] SR-013, SR-020~SR-026
+- 갱신(2026-11-26): 이 결정은 구현됐다. 아래 「맥락」은 결정 당시(2026-11-15) 상태이며 고치지 않는다. 특히 "Member·구독·Todo 어디에도 남지 않는다"는 지금은 맞지 않는다. `d8d29196`(2026-11-16)부터 앱은 Guide를 추가할 때 구독 문서에 `anchor`를 쓴다(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift:243`, 타입 `Models/GuideAnchor.swift`). Member에는 `birth_civil_date`를 쓴다. 서버의 이동과 업그레이드는 구독 `anchor`를 읽는다(`functions/src/lifecycle-shift.js:94-98`, SR-026). 이 ADR을 대체하는 ADR은 없다(0003은 다른 주제다).
 
 ## 맥락
 
