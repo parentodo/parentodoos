@@ -16,7 +16,8 @@ function git(cwd, ...args) {
 
 // A lane one commit ahead of dev/build whose diff-risk.js puts every change in the full tier with the given rows,
 // and orders them by after (a waiting row to the row it waits for).
-function lane(t, rows, after = {}) {
+// functions: also give the lane a functions/ package and the deps check, with a fake npm that installs (true) or fails.
+function lane(t, rows, after = {}, { functions } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-merge-gate-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
@@ -28,6 +29,20 @@ function lane(t, rows, after = {}) {
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
+  if (functions !== undefined) {
+    for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh"]) {
+      fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+      fs.copyFileSync(path.join(__dirname, "../..", f), path.join(repo, f));
+    }
+    fs.mkdirSync(path.join(repo, "functions"));
+    fs.writeFileSync(path.join(repo, "functions/package.json"), '{ "name": "functions" }\n');
+    fs.writeFileSync(path.join(repo, "functions/package-lock.json"), '{ "lockfileVersion": 3 }\n');
+    fs.writeFileSync(path.join(repo, ".gitignore"), "functions/node_modules\n");
+    fs.mkdirSync(path.join(dir, "volume"));
+    fs.writeFileSync(path.join(bin, "npm"), functions
+      ? "#!/bin/sh\necho \"$*\" >> '" + path.join(dir, "npm-calls") + "'\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && echo '{}' > node_modules/.package-lock.json\n"
+      : "#!/bin/sh\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
+  }
   fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "const RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (tier) => (tier === 'full' ? AFTER : {}), classify: (paths) => ({ tier: 'full', reasons: paths.map((p) => p + ': logic'), gate: GATES.full }) };\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
@@ -35,7 +50,7 @@ function lane(t, rows, after = {}) {
   fs.writeFileSync(path.join(repo, "change.js"), "1\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "change");
-  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH }) };
+  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume") }) };
 }
 
 const gate = ({ repo, env }, extra = {}) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
@@ -64,6 +79,32 @@ test("a failing row writes no stamp and names the row and its log", (t) => {
   const log = /row failed: echo nope; exit 4 \(log (\S+)\)/.exec(r.stderr);
   assert.ok(log, r.stderr);
   assert.equal(fs.readFileSync(log[1], "utf8"), "nope\n");
+});
+
+// A fresh worktree has no functions/node_modules. The preflight row refused it with exit 2, but only after the rows
+// before it had run for about 10 minutes (2026-11-26 ledger).
+test("a tree whose functions dependencies cannot be installed is refused before any row runs, with the fix", (t) => {
+  const l = lane(t, ["touch ran"], {}, { functions: false });
+  const r = gate(l);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /npm error network\nFUNCTIONS:NODE_MODULES_MISSING: npm ci could not install.*Fix: /);
+  assert.match(r.stderr, /run-merge-gate: no row ran, because the functions dependencies are not installed/);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+  assert.equal(stamp(l.repo), "");
+});
+
+test("a tree without functions/node_modules gets the dependencies installed once and linked before the rows run", (t) => {
+  const l = lane(t, ["test -f functions/node_modules/firebase-admin/package.json && touch ran"], {}, { functions: true });
+  const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), true);
+  assert.ok(fs.lstatSync(path.join(l.repo, "functions/node_modules")).isSymbolicLink());
+  fs.unlinkSync(path.join(l.repo, "functions/node_modules"));
+  fs.rmSync(path.join(l.repo, "ran"));
+  const again = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), true);
+  assert.equal(fs.readFileSync(path.join(l.dir, "npm-calls"), "utf8").trim().split("\n").length, 1, "the installed copy is linked again, not installed again");
 });
 
 test("a dirty tree is refused before any row runs", (t) => {

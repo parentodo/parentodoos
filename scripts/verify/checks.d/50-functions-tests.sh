@@ -8,11 +8,12 @@
 # Installed means npm finished an install (node_modules/.package-lock.json) and firebase-admin resolves
 # (scripts/build/lib/functions-deps.sh); an empty folder or an interrupted install is not installed.
 # --warm (make setup) only fills that cache; it links nothing and runs no test.
-# Usage: $(basename "$0") --staged | --all | --warm   (exit 0 pass, 1 violation)
+# --link (run-merge-gate.sh, before any gate row) fills the cache when needed and links it, and runs no test.
+# Usage: $(basename "$0") --staged | --all | --warm | --link   (exit 0 pass, 1 violation)
 set -euo pipefail
 root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"
-case "$mode" in --staged|--all|--warm) ;; *) echo "usage: $0 --staged|--all|--warm" >&2; exit 2 ;; esac
+case "$mode" in --staged|--all|--warm|--link) ;; *) echo "usage: $0 --staged|--all|--warm|--link" >&2; exit 2 ;; esac
 
 if [ "$mode" = "--staged" ]; then
   staged="$(git -C "$root" diff --cached --name-only)"
@@ -69,7 +70,7 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
   fi
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
-[ "$mode" != --warm ] || exit 0
+case "$mode" in --warm|--link) exit 0 ;; esac
 if ! out="$(cd "$root/functions" && node tools/unit-tests.js 2>&1)"; then
   printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
   echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
