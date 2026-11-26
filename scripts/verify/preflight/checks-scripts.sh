@@ -97,24 +97,58 @@ check_script_references() {
 # to reap or to hold the caller's pipe.
 run_with_timeout() {
   local secs="$1"; shift
+  run_bounded "$secs" "" "$@"
+}
+
+# run_with_timeout with a sweep: <secs> <needle> <command...>. When the command ends, by its own exit or at the deadline,
+# one ps snapshot is taken before anything is killed. The command's group, every process whose command line contains the
+# needle (when not empty), and every descendant of those by ppid are marked; then each marked process and each process
+# group of one is killed. A process that names nothing (the unit-pass watchdog's /bin/sleep 3600, review r2 of
+# timeouts-followups) is reached through its group or its parent, and the snapshot comes first, so a kill cannot
+# reparent it to pid 1 out of reach. The caller's own group is never killed.
+run_bounded() {
+  local secs="$1" needle="$2"; shift 2
   perl -e '
-    my $secs = shift;
+    my ($secs, $needle) = (shift, shift);
     my $pid = fork();
     if (!defined $pid) { exit 127; }
     if ($pid == 0) { setpgrp(0, 0); exec @ARGV; exit 127; }
-    $SIG{ALRM} = sub { kill "KILL", -$pid; waitpid($pid, 0); exit 137; };
+    sub sweep {
+      my $own = getpgrp();
+      my @rows = map { s/^\s+//; [split(/\s+/, $_, 4)] } grep { /\S/ } `ps -axo pid=,pgid=,ppid=,command=`;
+      my %hit;
+      for my $r (@rows) {
+        my ($p, $g, $pp, $c) = @$r;
+        next if $g == $own;
+        $hit{$p} = 1 if $g == $pid || ($needle ne "" && index($c // "", $needle) >= 0);
+      }
+      my $grew;
+      do {
+        $grew = 0;
+        for my $r (@rows) {
+          my ($p, $g, $pp) = @$r;
+          next if $hit{$p} || $g == $own || !$hit{$pp};
+          $hit{$p} = 1; $grew = 1;
+        }
+      } while ($grew);
+      my %groups = map { $_->[1] => 1 } grep { $hit{$_->[0]} && $_->[1] != $own } @rows;
+      kill "KILL", -$_ for keys %groups;
+      kill "KILL", $_ for keys %hit;
+      kill "KILL", -$pid;
+    }
+    $SIG{ALRM} = sub { sweep(); waitpid($pid, 0); exit 137; };
     alarm $secs;
     waitpid($pid, 0);
     my $st = $?;
-    # The group dies with its leader too: a child the command left running in its group ends here, not with the Mac.
-    kill "KILL", -$pid;
+    alarm 0;
+    sweep();
     exit($st & 127 ? 128 + ($st & 127) : $st >> 8);
-  ' "$secs" "$@"
+  ' "$secs" "$needle" "$@"
 }
 
-# One script-test run: run_with_timeout with a fresh TMPDIR of its own. A fixture that leaves the process group (the
-# local-build fixtures start local-build.sh in a new session) is out of reach of the group kill, but its files, and so its
-# command lines, sit under os.tmpdir(): every process whose command line names the run's TMPDIR is killed when the run
+# One script-test run: run_bounded with a fresh TMPDIR of its own as the needle. A fixture that leaves the process group
+# (the local-build fixtures start local-build.sh in a new session) is out of reach of the group kill, but its files, and so
+# its command lines, sit under os.tmpdir(): those processes, their groups and their descendants are killed when the run
 # ends, by its own exit or by the limit, so cleanup never depends on the test's own t.after (ledger 129: a hang.test.js
 # fixture lived 2 h after its file was killed at the per-file limit). The TMPDIR is the resolved /private/tmp path, short
 # enough for socket paths.
@@ -122,11 +156,12 @@ run_script_test_run() {
   local secs="$1"; shift
   local scratch rc=0
   scratch="$(mktemp -d /tmp/parentodo-st.XXXXXX)" && scratch="$(cd "$scratch" && pwd -P)" || { run_with_timeout "$secs" "$@"; return; }
-  TMPDIR="$scratch" run_with_timeout "$secs" "$@" || rc=$?
+  TMPDIR="$scratch" run_bounded "$secs" "$scratch/" "$@" || rc=$?
   pkill -KILL -f "$scratch/" 2>/dev/null || true
   rm -rf "$scratch" 2>/dev/null || true
   return "$rc"
 }
+
 
 # Both limits follow the CPU architecture, the same rule as the unit pass limit (unit-timeout.sh): the loaded Intel
 # gate Macs run the same file slower than Apple silicon (setup.test.js after 24839cd5: 24-30 s on the imac, 14 s on the

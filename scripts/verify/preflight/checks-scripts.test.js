@@ -22,7 +22,7 @@ test("the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file
     `source "${checksScriptsPath}"`,
     // Every run times out, so the files run again one at a time and each one is refused as a timeout.
     // Its output goes to /dev/null there, so it notes the limit in a file.
-    'run_with_timeout() { echo "limit: $1" >> "$LIMITS"; return 137; }',
+    'run_bounded() { echo "limit: $1" >> "$LIMITS"; return 137; }',
     "check_script_tests",
   ].join("\n");
   for (const [arch, whole, limit] of [["x86_64", "6000", "1200"], ["arm64", "3000", "600"]]) {
@@ -65,7 +65,10 @@ test("a failed combined script test run keeps its output and names the log", (t)
 function leakRun(t, body) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-leak-run-"));
   const mark = "leak-mark-" + path.basename(root);
+  const pidsFile = path.join(root, "pids");
+  const pathless = () => (fs.existsSync(pidsFile) ? fs.readFileSync(pidsFile, "utf8").split("\n").filter(Boolean) : []);
   t.after(() => {
+    for (const pid of pathless()) spawnSync("kill", ["-KILL", pid]);
     spawnSync("pkill", ["-KILL", "-f", mark]);
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(path.join(os.tmpdir(), "hold-" + mark + ".sh"), { force: true });
@@ -78,7 +81,14 @@ function leakRun(t, body) {
     'const path = require("node:path");',
     'require("node:test")("leak", async () => {',
     '  const hold = path.join(os.tmpdir(), "hold-" + process.env.LEAK_MARK + ".sh");',
-    '  fs.writeFileSync(hold, "while :; do /bin/sleep 1; done\\n");',
+    '  fs.writeFileSync(hold, [',
+    '    // Pathless, as the unit-pass watchdog is: neither command line names the TMPDIR (review r2).',
+    '    "/bin/sleep 3600 >/dev/null 2>&1 & echo $! >> \\"$LEAK_PIDS\\"",',
+    '    // In a group of its own, found only as a descendant.',
+    '    "perl -e \'setpgrp(0, 0); exec \\"/bin/sleep\\", \\"3600\\"\' >/dev/null 2>&1 & echo $! >> \\"$LEAK_PIDS\\"",',
+    '    "while :; do /bin/sleep 1; done",',
+    '    "",',
+    '  ].join("\\n"));',
     '  spawn("bash", [hold, process.env.LEAK_MARK, "own-session"], { detached: true, stdio: "ignore" }).unref();',
     '  spawn("bash", [hold, process.env.LEAK_MARK, "same-group"], { stdio: "ignore" }).unref();',
     body,
@@ -93,12 +103,17 @@ function leakRun(t, body) {
     "script_test_file_timeout_seconds() { echo 3; }",
     "check_script_tests",
   ].join("\n");
-  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, LEAK_MARK: mark }) });
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, LEAK_MARK: mark, LEAK_PIDS: pidsFile }) });
   assert.equal(result.status, 0, result.stderr);
   spawnSync("/bin/sleep", ["1"]);
-  return spawnSync("pgrep", ["-fl", mark], { encoding: "utf8" }).stdout.trim();
+  // The combined run and, when it fails, the per-file rerun each start two hold scripts of two pathless sleeps.
+  assert.ok(pathless().length >= 4, "each hold script records its two pathless sleeps");
+  const alive = pathless().filter((pid) => spawnSync("kill", ["-0", pid]).status === 0);
+  return [spawnSync("pgrep", ["-fl", mark], { encoding: "utf8" }).stdout.trim(), ...alive.map((pid) => `pathless sleep ${pid} alive`)].filter(Boolean).join("\n");
 }
 
+// Review r2: the pathless sleeps stand for the unit-pass watchdog's /bin/sleep 3600, whose command line does not name
+// the TMPDIR; the sweep reaches them through the group and the descendants of the hold scripts it does match.
 test("a script-test file killed at its limit leaves no process it started, in its group or in a new session", (t) => {
   assert.equal(leakRun(t, "  await new Promise(() => {});"), "");
 });
