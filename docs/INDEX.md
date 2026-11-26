@@ -105,6 +105,7 @@
 - `research/monetization/*.pdf` — 광고·ATT·퍼블리셔 전략 원문
 - `newsletter/` — 경쟁사·시장 동향 리포트
 - [[research/schedule/shift-bugs-vs-formal-2026-11-22]] — 일정 밀기·당기기 버그 15개와 형식 모델이 놓친 이유, 그림 설명(HTML, 키보드로 한 장씩)
+- [[research/2026-11-26-min-version-gate]] — 최소 앱 버전 게이트 조사: 거부된 동기화 작업의 실제 처리, 선택지, 필수 필드 Rules 순서 규칙, 오너 결정
 
 ## 🗄 보관·호환 문서
 
