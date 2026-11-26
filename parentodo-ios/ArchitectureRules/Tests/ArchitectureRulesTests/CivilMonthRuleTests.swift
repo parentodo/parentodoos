@@ -223,6 +223,20 @@ final class CivilMonthRuleTests: XCTestCase {
         """, at: "Models/DataModelSchedulePolicy.swift"), 0)
     }
 
+    // Review round 4 self-check: a type spelled with backticks or an inner comment, and a placeholder result.
+    func testBacktickCommentAndPlaceholderSpellingsAreRefused() throws {
+        XCTAssertEqual(try found("""
+        extension `DateComponents` { mutating func bumpMonth() { month = (month ?? 0) + 1 } }
+        extension Foundation./* x */Calendar { func noon(_ d: Date) -> Date { d } }
+        func moves(_ cal: Calendar, _ d: Date) {
+            _ = cal.nextDate(after: d, matching: `DateComponents`(month: 2, day: 29), matchingPolicy: .nextTime)
+            _ = cal.nextDate(after: d, matching: Foundation./* x */DateComponents(month: 2, day: 29), matchingPolicy: .nextTime)
+            let g: (_, Date, Bool) -> _ = cal.date
+            let h: (_, Date, Bool) -> `Date`? = cal.date
+        }
+        """), 7)
+    }
+
     func testDaysWeeksReadsConstructionAndTheHelperPass() throws {
         XCTAssertEqual(try found("""
         // cal.date(byAdding: .month, value: 1, to: d) in a comment
