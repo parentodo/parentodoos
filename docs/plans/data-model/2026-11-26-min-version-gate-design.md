@@ -1,58 +1,57 @@
-# 최소 앱 버전 게이트 설계 (2026-11-26)
+# 최소 앱 버전 게이트 설계 v2 (2026-11-26)
 
-상태: 설계 초안, 구현 전. 작성일 2026-11-26. 기준 `lead/dev-build` (`ad0508e4`).
-근거 조사와 오너 결정: [[research/2026-11-26-min-version-gate]] (7절 "결정").
-위치: 이 문서는 아직 실행할 구현 계획이라 `docs/plans/` 아래에 둔다(`docs/plans/README.md`). `docs/design/` 폴더는 저장소에 없다. 구현이 끝나면 결정된 동작은 `docs/policies/`로 옮긴다.
+상태: 설계 v2, 구현 전. 작성일 2026-11-26. 기준 `lead/dev-build` (`ad0508e4`). 이 문서의 코드 줄 번호는 모두 이 기준 커밋에서 다시 확인했다.
+v1과 다른 점: 독립 설계 도전(``/work/min-version-design-challenge.md`, blocking 3, should 6, nit 4)에 답했다. 항목별 채택·기각은 8절 표에 있다. v1은 이 파일의 git 기록(`27327b07`, `e514b587`, `b810434a`)에 남아 있다.
+근거 조사와 오너 결정: [[research/2026-11-26-min-version-gate]] (7절 "결정"). 이 문서의 오너 결정은 7절에 있다.
+위치: 아직 실행할 구현 계획이라 `docs/plans/` 아래에 둔다(`docs/plans/README.md`). 구현이 끝나면 결정된 동작은 `docs/policies/`로 옮긴다.
 
 ## 0. 목표와 범위
 
-- 목표: 쓰기 모양을 바꾸는 Rules 변경(첫 사례: phase 2의 `created_by_member_id`) 전에, 그 모양을 모르는 앱 빌드가 쓰기를 멈추게 한다. 대기 중인 작업은 잃지 않는다.
+- 목표: 쓰기 모양을 바꾸는 Rules 변경(첫 사례: phase 2의 `created_by_member_id`) 전에, 그 모양을 모르는 앱 빌드가 Todo를 쓰지 않게 한다. 대기 중인 작업은 잃지 않는다.
 - 오너 결정(2026-11-26):
   - 앱이 실행할 때 Firestore 설정 문서를 읽는다.
-  - 차단 화면은 App Store, 로그아웃, 계정 삭제를 허용한다.
+  - 차단 화면은 App Store, 로그아웃, 계정 삭제를 허용한다. 계정 삭제 버튼은 앱 안 삭제가 생길 때까지 숨긴다.
+  - 차단 화면은 로그인 전에도 뜬다.
   - `client_write_level`은 쓰기에 싣는 선택 필드이고, 측정에만 쓴다.
-  - phase 2(필수화)는 예전 모양 쓰기가 14일 연속 0건일 때만 한다.
+  - phase 2(필수화)는 두 조건을 모두 만족한 뒤에만 한다. 하나는 예전 모양 쓰기 14일 연속 0건이고, 다른 하나는 게이트 빌드를 TestFlight에 올린 날부터 90일이 지난 것이다.
   - Rules가 거부한 Todo 생성은 지금처럼 `queued`로 남아 재시도한다.
-- 범위 밖: Android, 서버 callable의 버전 거부, phase 2 자체.
+- **게이트가 막는 것과 못 막는 것(v2에서 고침, B2).**
+  - 막는 것: drain이 하는 Todo 쓰기(Guide Todo, 사용자 정의 Todo, 상태 변경 등 작업 처리), 그리고 새 작업 생성.
+  - 못 막는 것: Firestore SDK가 이미 들고 있는 대기 쓰기. 작업 문서(`setData(..., completion: nil)`, `TodoMutationQueueRepository.swift:121`, `FirestoreTodoSyncStorage.swift:13-18`)와 큐 밖 직접 쓰기(예: `TodoRepository.swift`의 브리핑 설정 저장, 가족·Member·사용자 문서)는 온라인이 되면 SDK가 게이트와 상관없이 보낸다. Firebase 문서: "When the device comes back online, Cloud Firestore synchronizes any local changes made by your app to the Cloud Firestore backend."(https://firebase.google.com/docs/firestore/manage-data/enable-offline)
+  - 결론: 이 게이트로 필수화할 수 있는 것은 **drain 트랜잭션만 쓰는 문서**(Todo 문서)뿐이다. 작업 문서와 큐 밖 컬렉션의 필수화는 이 게이트로 풀리지 않는다(4절에서 무조건 실패).
+- 범위 밖: Android, 서버 callable의 버전 거부, phase 2 자체, 작업 문서·큐 밖 컬렉션의 필수화.
 
 ## 1. 데이터
 
-### 1.1 "쓰기 수준(write level)"
+### 1.1 쓰기 수준(write level)
 
-- 앱 안에 정수 상수 하나를 둔다. 이름은 `ClientCompat.writeLevel`(제안)이다.
-- **뜻:** "이 빌드가 Firestore에 쓰는 문서 모양의 세대"다. 쓰기 모양(작업 문서, Todo 문서, 그 밖의 클라이언트 쓰기)이 바뀌는 릴리스에서만 1 올린다. 화면만 바뀌는 릴리스는 올리지 않는다.
-- **마케팅 버전, 빌드 번호와의 관계:** 없다. 독립된 값이다.
-  - 빌드 번호는 마케팅 버전마다 다시 센다(`parentodo-ios/fastlane/Fastfile:70-75, 141-146`, `latest_testflight_build_number(version: ...) + 1`). 그래서 "빌드 번호 < N"은 1.0.0 빌드 40과 1.1.0 빌드 3을 거꾸로 판정할 수 있다.
-  - 마케팅 버전과 빌드 번호를 함께 비교하면 순서는 맞출 수 있다. 하지만 "쓰기 모양이 바뀌었는가"를 말해 주지 않는다. 모든 릴리스가 게이트 후보가 되고, 오너가 매번 "이 버전부터"를 골라야 한다.
-  - 쓰기 수준은 코드와 같은 커밋에서 바뀌므로, 4절 정적 검사가 Rules와 대조할 수 있다.
-- **처음 값:** 1. 게이트가 처음 들어간 빌드가 수준 1이다. 게이트 이전 빌드는 수준을 모른다. 측정에서는 "필드 없음"으로 보인다(3절).
-- 타입(Swift, 제안):
+- 앱 안 정수 상수 `ClientCompat.writeLevel`(제안). "이 빌드가 Firestore에 쓰는 문서 모양의 세대"다. 클라이언트 쓰기 모양이 바뀌는 릴리스에서만 1 올린다.
+- 마케팅 버전, 빌드 번호와는 독립이다. 빌드 번호는 마케팅 버전마다 다시 센다(`parentodo-ios/fastlane/Fastfile:70-75, 141-146`). 모양이 바뀌었는지는 4절의 고정값 비교가 잡는다.
+- 작업 문서에는 이미 세대 번호 `schema_version`이 있고 Rules가 `== 1`로 고정한다(`firestore.rules:986-987`). 두 번호의 관계: `TodoMutationOperationSchema.version`이 오르면 작업 문서 모양이 바뀐 것이므로 `writeLevel`도 오른다. 4절 고정값 검사가 이것을 강제한다(N1).
+- 처음 값은 1이다. 게이트 이전 빌드는 수준을 싣지 않는다. 측정과 고정값에서는 `level-0`으로 다룬다.
 
 ```swift
 enum ClientCompat {
     /// Generation of the document shapes this build writes. Raise it only when a
-    /// client write changes shape. Not the build number (Fastfile restarts those).
+    /// client write changes shape; the fixture check (section 4) fails otherwise.
     static let writeLevel = 1
 }
 ```
 
 ### 1.2 설정 문서
 
-- **경로:** 데이터베이스마다 최상위 `appConfig/ios` 한 개.
-  - dev 빌드는 `parentodo-dev` 데이터베이스, prod 빌드는 `parentodo-prod` 데이터베이스를 쓴다(`Sources/Repositories/UserRepository.swift:26-28`). 에뮬레이터는 `(default)`다. 세 데이터베이스가 같은 Rules 파일을 쓴다(`firebase.json:2-18`).
-  - 그래서 "빌드 종류(dev/prod)별 최소 수준"은 문서 안의 필드가 아니라 **데이터베이스별 문서**로 나뉜다. 앱은 자기 데이터베이스의 문서만 읽는다.
-  - 문서 ID `ios`는 플랫폼 이름이다. Android가 생기면 `appConfig/android`를 더한다.
-- **모양:**
+- 경로: 데이터베이스마다 최상위 `appConfig/ios` 하나. dev 빌드는 `parentodo-dev`, prod 빌드는 `parentodo-prod`, 에뮬레이터는 `(default)`(`Sources/Repositories/UserRepository.swift:26-28`). 세 데이터베이스가 같은 Rules 파일을 쓴다(`firebase.json:2-18`).
+- **어느 Firestore 인스턴스로 읽는가(S5).** 앱은 `Firestore.firestore()`와 `Firestore.firestore(database: UserRepository.databaseName)` 두 인스턴스를 만든다(`Sources/App/ParentodoApp.swift:91-93`). 큐는 이름 있는 쪽을 쓴다(`Sources/Repositories/TodoRepository.swift:18`). 운영의 `(default)` 데이터베이스에는 설정 문서가 없으므로, 모니터가 기본 인스턴스를 읽으면 "문서 없음"으로 게이트가 조용히 영원히 열린다. 에뮬레이터에서는 둘이 같아서(`UserRepository.swift:26`) 시험이 잡지 못한다. 그래서 모니터는 `TodoRepository`와 같은 `UserRepository.databaseName` 인스턴스만 주입받는다. 단위 시험이 둘의 데이터베이스 이름이 같음을 고정한다.
+- 모양:
 
 | 필드 | 타입 | 필수 | 뜻 |
 |------|------|------|----|
 | `min_write_level` | int, 1 이상 | 예 | 이보다 낮은 `writeLevel` 빌드는 차단 |
-| `store_url` | string | 아니오 | "업데이트" 버튼의 링크. 없으면 앱 내장 링크 |
-| `updated_at` | timestamp | 예 | 마지막 변경 시각(스크립트가 씀) |
-| `reason` | string | 아니오 | 운영 메모. 앱에 보이지 않음 |
+| `store_url` | string | 아니오 | "업데이트" 버튼 링크. 없으면 앱 내장 링크 |
+| `updated_at` | timestamp | 예 | 스크립트가 씀 |
+| `reason` | string | 아니오 | 운영 메모 |
 
-- 화면 문구는 문서에 두지 않는다. 앱의 로컬라이즈된 문자열을 쓴다. 문서 문구는 번역되지 않고, 예전 빌드에 맞는 문구를 서버에서 고칠 일도 없다.
-- 앱 내장 링크: prod는 App Store(`https://apps.apple.com/app/id6743187498`, `parentodo-web/public/index.html`에 있는 ID). dev는 TestFlight 앱(`itms-beta://`)이다.
+- 화면 문구는 앱의 로컬라이즈된 문자열이다. 앱 내장 링크: prod는 `https://apps.apple.com/app/id6743187498`, dev는 TestFlight(`itms-beta://`, 미확인).
 
 ### 1.3 Rules
 
@@ -63,50 +62,46 @@ match /appConfig/{platform} {
 }
 ```
 
-- 최상위 `match /databases/{database}/documents` 안, 마지막 `match /{document=**}`(`firestore.rules:1513`) 앞에 둔다.
-- **로그아웃 사용자도 읽는다(결정).** 이유:
-  - 로그인과 가족 생성도 쓰기다. 차단된 빌드로 새 가족을 만들면 예전 모양 문서가 생긴다. 로그인 전에 막아야 한다.
-  - 문서에 비밀이 없다. 숫자 하나와 공개 App Store 링크뿐이다.
-  - 대가: 누구나 읽을 수 있고 읽기는 과금된다. 문서 하나라서 비용 위험은 작다고 본다(미측정).
-- **쓰기:** 클라이언트는 쓰지 못한다. 1.4의 스크립트(Admin 권한, `gcloud` 토큰)와 Firebase 콘솔만 쓴다.
+- 마지막 `match /{document=**}`(`firestore.rules:1513`) 앞에 둔다.
+- 로그아웃 사용자도 읽는다(오너 결정 Q2). 로그인과 가족 생성도 쓰기이기 때문이다. 문서에는 비밀이 없다.
 
 ### 1.4 저장소 원본과 쓰는 스크립트
 
-- 원본: `config/app-config.json`(제안 경로).
+- 원본 `config/app-config.json`(제안).
 
 ```json
 {
-  "parentodo-dev":  { "min_write_level": 1 },
-  "parentodo-prod": { "min_write_level": 1 }
+  "gate_build_shipped_on": null,
+  "databases": {
+    "parentodo-dev":  { "min_write_level": 1, "released_build": "1.0.0 (1)" },
+    "parentodo-prod": { "min_write_level": 1, "released_build": "1.0.0 (1)" }
+  },
+  "tightenings": []
 }
 ```
 
-- 스크립트: `scripts/tools/set-app-config.js`(제안). `scripts/tools/delete-activity-collection.js`와 같은 방식이다. REST와 `gcloud auth print-access-token`을 쓰고, 기본은 dry run, `--apply`에서만 쓴다, `--emulator`를 지원한다.
-  - 원본 파일의 값을 데이터베이스 문서에 쓴다. 명령줄로 값을 받지 않는다. 그래야 값이 늘 리뷰된 커밋에서 나온다.
-  - 서버 값보다 낮은 값은 거부한다. 낮추려면 `--allow-lower`가 필요하다(되돌리기용).
-  - 쓰기 전에 서버 값과 원본 값을 출력한다.
-- 콘솔 수정은 비상용이다. 콘솔로 고쳤으면 원본 파일도 같은 값으로 커밋한다. 4.3의 배포 검사가 차이를 잡는다.
+  - `gate_build_shipped_on`: 게이트 빌드가 TestFlight에 처리 완료된 날짜(오너 90일 조건의 시작점, S4).
+  - `released_build`: 이 수준을 처음 담은 빌드(S3).
+  - `tightenings`: 필수화 항목마다 `{ "target": "...", "level": K, "not_before": "YYYY-MM-DD" }`. `not_before`는 `gate_build_shipped_on + 90일` 이후여야 한다(S4).
+- 스크립트 `scripts/tools/set-app-config.js`(제안, `scripts/tools/delete-activity-collection.js`와 같은 REST·`gcloud` 토큰 방식, 기본 dry run, `--apply`, `--emulator`):
+  - 원본 파일의 값만 쓴다. 명령줄로 값을 받지 않는다.
+  - 서버 값보다 낮은 값은 거부한다. 낮추려면 `--allow-lower`(되돌리기용).
+  - **수준을 올릴 때 `released_build`가 바뀌어 있어야 한다(S3).** 같은 빌드로 수준만 올리면 거부한다. 그 빌드가 TestFlight에서 처리 완료인지 fastlane(`latest_testflight_build_number`, `Fastfile:70-75`)으로 확인하는 것은 선택이다. App Store Connect API 키가 필요하므로 최소안은 리뷰에서 `released_build`를 보는 것이다.
 
 ### 1.5 게이트 빌드의 출시 순서
 
-게이트 빌드 자체도 작업 문서 모양을 바꾼다(`client_write_level` 추가, 3.1). 작업 문서의 Rules는 키 목록이 닫혀 있다(`validOperationBase`의 `hasOnly`, `firestore.rules:977-981`). Rules가 이 키를 받기 전에 게이트 빌드가 쓰면 작업 문서 생성이 거부된다. 앱은 그 거부를 모른다. 조사 문서 1.5절의 "두 번째 경로", 즉 조용한 유실 위험이다.
+게이트 빌드는 작업 문서에 `client_write_level`을 더하고, 확인(ack) 갱신에 `drain_write_level`을 더한다(3절). 작업 문서 Rules는 키가 닫혀 있다(`validOperationBase` `firestore.rules:977-981`, ack의 `affectedKeys().hasOnly` `:1047-1049`). 그래서 순서는 다음과 같다.
 
-1. `appConfig` match와 `client_write_level` 선택 허용이 든 Rules를 `parentodo-dev`와 `parentodo-prod` 둘 다에 배포한다.
-2. 두 데이터베이스에 `appConfig/ios`를 `min_write_level: 1`로 쓴다(1.4 스크립트).
-3. 그 뒤에만 게이트 빌드를 TestFlight에 올린다.
-4. 이후 Rules를 1단계 이전 버전으로 되돌리지 않는다. 게이트 빌드가 남아 있는 동안 그 Rules는 게이트 빌드의 쓰기를 거부한다. 4절 검사가 `hasOnly`에서 키가 빠지는 변경을 잡는다.
-
-### 1.6 함께 바뀌는 곳
-
-작업 문서나 Todo 문서의 키 목록을 따로 들고 있는 곳이다. 구현 때 각 파일을 보고, 새 키를 더할지 그대로 둘지 정한다(grep `attempt_count`, `pending_purge_at` 결과).
-
-- 작업 문서: `TodoMutationOperationCodec.swift`, `TodoMutationOperationFailure.swift`, `ParentodoTests/TodoOperationPayloadCodecTests.swift`, `ParentodoTests/Fixtures/FormalSyncGraph/shift-requests.json`, `scripts/verify/rules-test-lifecycle-operations.js`.
-- Todo 문서: `TodoRepositoryMapping.swift`, `TodoUpdateMutationValidator.swift`, `functions/src/adapter-core.js`, `functions/src/subscriptions.js`, `scripts/verify/rules-test-todo-lifecycle.js`, `scripts/verify/verify-lifecycle-client-payloads.js`, `ParentodoTests/Integration/ProjectionFixtureSupport.swift`.
-- 문서: [[policies/domain/firestore-data-model-contract]].
+1. 두 필드를 선택으로 허용하는 Rules와 `appConfig` match를 `parentodo-dev`, `parentodo-prod` 둘 다에 배포한다.
+2. 두 데이터베이스에 `appConfig/ios`를 `min_write_level: 1`로 쓴다.
+3. 그 뒤에만 게이트 빌드를 TestFlight에 올린다. 처리 완료 날짜를 `gate_build_shipped_on`에 적는다.
+4. 이후 1단계 Rules를 그 이전으로 되돌리지 않는다. 4절 고정값 검사가 되돌림을 실패로 잡는다(게이트 빌드의 고정값이 거부되므로).
 
 ## 2. 앱
 
-### 2.1 판정 타입
+### 2.1 판정 (v2: 단순화, B1·S1)
+
+v1의 세 상태(`Bool?`), `firstReading()`, `Source` 열거형을 없앤다. 판정은 두 개다.
 
 ```swift
 /// Parsed appConfig/ios. A missing or malformed document parses to nil.
@@ -115,167 +110,139 @@ struct AppConfig: Equatable, Sendable {
     let storeURL: URL?
 }
 
-/// One read of appConfig/ios. config is nil when the document is missing or malformed.
-struct AppConfigReading: Equatable, Sendable {
-    enum Source: Sendable { case cache, server }
-    let source: Source
-    let config: AppConfig?
-}
-
 enum ClientCompatPolicy {
-    /// nil reading = not loaded yet (the local cache read has not returned).
-    static func writesAllowed(_ reading: AppConfigReading?, writeLevel: Int) -> Bool?
-    /// Drain sends to the server, so it also needs a server-fresh reading.
-    static func drainAllowed(_ reading: AppConfigReading?, writeLevel: Int) -> Bool
-    static func updateRequired(_ reading: AppConfigReading?, writeLevel: Int) -> Bool
+    /// The screen and new writes follow the listener's last value. nil (no value yet,
+    /// listener error, missing document) allows: blocking needs a known higher level.
+    static func updateRequired(_ config: AppConfig?, writeLevel: Int) -> Bool
+}
+
+protocol AppConfigServerReader: Sendable {
+    /// One read from the server (getDocument(source: .server)); throws when offline.
+    func readFromServer() async throws -> AppConfig?
 }
 ```
 
-- 규칙:
-  - 읽기 전(`reading == nil`): `writesAllowed`는 `nil`(아직 모름, 호출자가 기다림), `drainAllowed`는 `false`.
-  - 문서 없음(`config == nil`): 쓰기 허용. 게이트를 켜기 전 상태다.
-  - `writeLevel >= config.minWriteLevel`: 쓰기 허용. 아니면 차단(`updateRequired == true`).
-  - `drainAllowed`는 위에 더해 `source == .server`를 요구한다. drain은 어차피 온라인에서만 서버에 닿으므로 이 조건은 오프라인 사용자를 막지 않는다.
-- "네트워크가 없어서 막는" 일은 없다. 캐시 읽기는 로컬이라 네트워크를 기다리지 않는다.
-- 순수 함수다. 시간, 네트워크, Firestore를 모른다.
-- 파싱은 경계에서 한 번 한다: `AppConfig.init?(data: [String: Any])`. `min_write_level`이 없거나 int가 아니거나 1보다 작으면 `nil`이고, `CrashLogger`에 한 번 남긴다.
+- **화면과 새 쓰기:** 리스너의 마지막 값으로 정한다. 값이 없거나, 리스너가 오류를 냈거나, 문서가 없으면 허용한다. 막으려면 "더 높은 수준이 필요하다"는 값을 실제로 받아야 한다. 그래서 첫 읽기 실패(예: Rules 배포 누락)로 쓰기가 멈추는 일이 없다(S1).
+- **drain:** `drainOperations` 맨 앞에서 `readFromServer()`를 한 번 부른다. `updateRequired == false`면 진행한다. 던지면(오프라인, 오류) 이번 drain을 미룬다. 오프라인에서는 어차피 drain이 서버에 닿지 않는다. 이 읽기는 리스너 메타데이터 규칙에 기대지 않는다(B1). 같은 방식의 서버 읽기가 이미 drain 안에 있다(`TodoRepositoryOperationTransactions.swift:54-55`, `getDocument(source: .server)`).
+- 비용: drain 한 번에 문서 읽기 1회다. drain은 실행·포그라운드·작업 생성·재시도 때 돈다. 재시도는 최대 16초 간격이다(`TodoOperationDrainState.swift:30-34`). 거부된 Todo 생성이 무한 재시도하는 동안(#108) 읽기도 그만큼 늘어난다(미측정).
+- 파싱은 경계에서 한 번: `AppConfig.init?(data:)`. `min_write_level`이 없거나 int가 아니거나 1보다 작으면 `nil`이고 `CrashLogger`에 남긴다.
 
-### 2.2 상태 보관과 읽기 시점
+### 2.2 모니터의 시작 위치 (S1)
 
-- `ClientCompatMonitor`(제안, `@MainActor @Observable`)가 마지막 `AppConfigReading?` 하나를 갖는다. 처음 값은 `nil`(읽기 전)이다.
-- **실행 직후 경쟁.** 지금 앱은 화면이 active가 되자마자 drain한다(`ParentodoApp.swift:232-238`). 리스너의 첫 콜백은 그보다 늦을 수 있다. 그래서 읽기 전에는 drain을 미루고(`drainAllowed == false`), 첫 서버 읽기가 허용으로 오면 모니터가 drain을 한 번 부른다. 차단된 빌드가 실행 첫 순간에 drain하는 틈이 없다.
-- 읽기 전 새 쓰기(예: 앱이 꺼진 상태에서 Siri 의도로 실행)는 `await monitor.firstReading()`으로 캐시 읽기를 기다린 뒤 판정한다. 캐시 읽기는 로컬이라 짧다(미측정).
-- `appConfig/ios`에 **스냅샷 리스너**를 건다. 앱 시작 시 `ParentodoApp`의 기존 `.task`(`Sources/App/ParentodoApp.swift:239-241`)에서 시작하고 앱이 끝날 때까지 둔다.
-  - **실행할 때:** 리스너의 첫 콜백이 캐시 값을 바로 준다. 영구 캐시(`PersistentCacheSettings`, `Sources/App/FirestoreCachePolicy.swift:4-6`)에 있던 마지막 값이다.
-  - **포그라운드로 올 때:** 리스너가 다시 연결되어 서버 값을 받는다. 기존 `scenePhase == .active` 처리(`ParentodoApp.swift:232-238`)에 별도 읽기를 더하지 않는다. 대신 리스너가 살아 있는지 그곳에서 확인한다.
-  - **로그인한 뒤:** 읽기가 공개라서 로그인 상태와 무관하다. 다시 읽을 필요가 없다.
-- **오프라인:**
-  - 캐시에 값이 있으면 그 값으로 판정한다. 캐시가 "차단"이면 오프라인에서도 차단한다. 이미 아는 사실이기 때문이다.
-  - 캐시에 문서가 없으면(첫 실행 오프라인) 캐시 읽기는 "문서 없음"으로 돌아온다. 쓰기는 허용하고, drain은 서버 읽기가 올 때까지 미룬다. 오프라인에서는 drain할 수 없으니 사용자가 느끼는 차이는 없다.
-  - 리스너 오류(권한, 네트워크)는 상태를 바꾸지 않는다. 마지막 상태를 유지한다.
-- 리스너 하나의 비용: 시작할 때마다 문서 읽기 1회와 변경 시 1회다.
+- `ClientCompatMonitor`(제안, `@MainActor @Observable`)는 마지막 `AppConfig?` 하나를 갖는다.
+- **`ParentodoApp.init`에서 시작한다.** `RootView`의 `.task`가 아니다. Siri 캡처는 화면 없이 돈다(`CaptureFuzzyTodoIntent.swift:264` `openAppWhenRun: false`). 캡처 대상은 `ParentodoApp.init`에서 정한다(`ParentodoApp.swift:58` `FuzzyTodoCaptureRuntime.capture = ...`). 장면이 없는 실행에서도 모니터가 있어야 한다.
+- 리스너는 `appConfig/ios`에 건다(이름 있는 데이터베이스, 1.2). 옵션은 기본값이다. 화면 판정에는 캐시 값이든 서버 값이든 마지막 값이면 충분하다. 서버 신선도가 필요한 drain은 2.1의 서버 읽기가 맡는다. 그래서 `includeMetadataChanges`가 필요 없다.
+- 모니터 값이 "차단"에서 "허용"으로 바뀌면 `drainOperations`를 한 번 부른다(수준을 되돌렸을 때).
 
-### 2.3 차단 중 큐
+### 2.3 막는 곳
 
-- **drain을 멈춘다. 작업은 `queued`로 남는다.** 작업 상태도 `attempt_count`도 바꾸지 않는다.
-- 막는 곳은 세 군데다. 모두 `TodoRepository` 안이다. `operationActorUIDProvider`(`Sources/Repositories/TodoOperationDrainState.swift:35`)와 같은 방식으로 판정 함수를 주입한다.
-
-```swift
-// TodoRepository
-var operationWriteGate: @MainActor () -> (write: Bool?, drain: Bool) = { (true, true) }
-```
-
-  1. `drainOperations(familyId:)` 맨 앞(`TodoMutationQueueRepository.swift:137`): `drain == false`면 바로 반환한다. 재시도 예약도 하지 않는다.
-  2. `replay(_:)` 맨 앞(`TodoMutationQueueRepository.swift:172`): `TodoRepositoryMutationError.updateRequired`(새 case)를 던진다.
-  3. 작업 문서를 쓰는 두 곳: `enqueue(_:)`(`TodoMutationQueueRepository.swift:165-170`)와 `queueGuideCreate`(`:121`, `syncStorage.writeOperation`을 직접 부름). `writeOperation(` 호출은 이 둘뿐이다(grep). 구현은 `queueGuideCreate`가 `enqueue`를 거치게 바꿔 막는 곳을 하나로 만든다. 같은 오류를 던진다. 새 작업이 캐시에 쌓이지 않는다. Siri 의도(`Sources/App/CaptureFuzzyTodoIntent.swift` 등)와 알림 동작(`Sources/App/NotificationDelegate.swift`)처럼 화면을 거치지 않는 입구도 결국 여기를 지나는지 구현 때 확인한다. 지나지 않는 입구는 같은 판정을 직접 부른다.
-- 모니터의 `drainAllowed`가 `false`에서 `true`로 바뀌면 `drainOperations`를 한 번 부른다. 실행 직후 첫 서버 읽기와, 오너가 수준을 되돌렸을 때 큐가 다시 흐른다.
-- 큐 밖의 직접 쓰기(가족, Member, Guide 구독 등)는 차단 화면이 막는다. 화면 밖에서 도는 직접 쓰기가 있는지 구현 때 grep으로 목록을 만든다.
-- 업데이트한 빌드는 예전 모양의 대기 작업도 디코드해야 한다. 디코더는 못 읽는 작업을 조용히 버린다(`TodoMutationOperationCodec.swift:95-101`). 이 규칙은 [[research/2026-11-26-min-version-gate]] 1.4절에 있다.
+- 기준 커밋의 위치다. 도전은 다른 커밋(`8cc9691b`, 이 저장소에 없는 객체)에서 위치가 바뀌었다고 적는다(S6). **구현 전에 현재 코드에서 막는 곳을 다시 고른다.** 아래는 기준 커밋에서 확인한 것이다.
+  1. `drainOperations(familyId:)` 맨 앞(`TodoMutationQueueRepository.swift:137`): 2.1의 서버 읽기. 차단이거나 읽기 실패면 바로 반환한다. 재시도를 예약하지 않는다.
+  2. `replay(_:)` 맨 앞(`:172`): 같은 서버 읽기. 차단이면 `TodoRepositoryMutationError.updateRequired`(새 case)를 던진다. 읽기 실패면 지금처럼 `enqueue`된 작업이 큐에 남는다.
+  3. 작업 문서를 쓰는 두 곳: `enqueue(_:)`(`:165-170`)와 `queueGuideCreate`(`:121`). `writeOperation(` 호출은 기준 커밋에서 이 둘뿐이다. 모니터 값이 차단이면 `.updateRequired`를 던진다. `queueGuideCreate`가 `enqueue`를 거치게 바꿔 한 곳으로 모은다.
+- 대기 작업은 `queued`로 남는다. 작업 문서 자체는 SDK가 서버로 보낸다(0절). 그래서 같은 계정의 업데이트된 다른 기기가 그 작업을 drain할 수 있다. 유실을 막는 쪽으로 작용한다.
+- 업데이트한 빌드는 예전 모양 작업을 디코드해야 한다. 디코더는 못 읽는 작업을 버린다(`TodoMutationOperationCodec.swift:95-101`). 4절 고정값의 `level-0` 작업 문서를 새 디코더가 읽는 단위 시험을 둔다.
+- 알림 "완료" 동작(`NotificationDelegate.swift`)은 앱을 연다. 차단 화면 아래에서 그 동작이 `enqueue`에 막히면 사용자가 보는 오류 문구를 정해야 한다(N4. 유실은 없다).
 
 ### 2.4 차단 화면
 
-- `UpdateRequiredView`(제안). `RootView`(`Sources/App/RootView.swift`) 맨 위에 덮는다. 로그인 화면과 온보딩 위에도 덮는다. 닫는 버튼과 스와이프 닫기는 없다.
-- 내용: 제목, 한 줄 설명("새 버전에서만 데이터를 안전하게 저장할 수 있어요" 같은 뜻), 버튼.
-- 디자인 토큰과 컴포넌트는 기존 디자인 시스템을 쓴다(문구와 배치는 디자이너 몫).
+- `UpdateRequiredView`(제안). `RootView` 맨 위에 덮는다. 로그인 전에도 덮는다. 닫을 수 없다.
 
 | 동작 | 보이는 조건 | 하는 일 |
 |------|-----------|--------|
 | 업데이트 | 항상 | `storeURL`을 연다 |
-| 로그아웃 | 로그인 상태 | `AuthRepository.signOut()`(`Sources/Repositories/AuthRepository.swift:164`). 대기 작업은 캐시에 남는다. drain은 `actor_uid`가 같은 사용자만 처리하므로(`TodoMutationQueueRepository.swift:153-154`) 같은 사람이 다시 로그인하면 이어진다 |
-| 계정 삭제 | 로그인 상태 | 앱 안 계정 삭제 흐름을 연다. **이 기준 커밋에는 그 흐름이 없다.** iOS Sources와 `functions/src`에서 `delet.*account|account.*delet|탈퇴` grep 0건이다. 조사는 [[research/2026-11-25-account-deletion]]. 삭제가 생기면 서버 쪽에서 처리돼야 큐 차단과 무관하게 동작한다. Q1 참고 |
-
-- 로그아웃 뒤에도 화면은 남는다(로그인을 막기 위해서). 그때는 "업데이트"만 보인다.
+| 로그아웃 | 로그인 상태 | `AuthRepository.signOut()`(`AuthRepository.swift:164`). 대기 작업은 캐시에 남는다 |
+| 계정 삭제 | 로그인 상태이고 앱 안 계정 삭제가 있을 때 | 이 기준 커밋에는 삭제 흐름이 없다. 그때까지 숨긴다(오너 결정 Q1) |
 
 ### 2.5 시험
 
 단위(`ParentodoTests`):
-- `ClientCompatPolicy` 표: 읽기 전, 캐시/서버 × 문서 없음, 수준 같음, 수준 높음, 수준 낮음. 읽기 전과 캐시 읽기에서 `drainAllowed == false`, 서버 읽기에서만 허용되는지 본다.
-- 실행 직후 경쟁: 읽기 전 상태로 `drainOperations`를 부르면 아무것도 하지 않고, 서버 허용 읽기가 오면 drain이 한 번 돈다.
-- `queueGuideCreate`와 `enqueue` 모두 막힌 상태에서 `writeOperation`을 부르지 않는다.
-- `AppConfig(data:)`: 필드 없음, 문자열 수준, 0 이하 수준 → `nil`.
-- 큐: 가짜 `syncStorage`로 다음을 확인한다. 막힌 상태에서 `drainOperations`가 트랜잭션을 0번 부르고 작업 문서를 건드리지 않는다. `enqueue`와 `replay`는 `.updateRequired`를 던지고 `writeOperation`을 부르지 않는다. 풀린 상태로 바뀌면 drain이 한 번 돈다.
-- 렌더 테스트 1개: 차단 화면, 로그인 상태(버튼 셋)와 로그아웃 상태(버튼 하나).
+- `ClientCompatPolicy.updateRequired`: 값 없음, 수준 같음, 높음, 낮음.
+- `AppConfig(data:)`: 필드 없음, 문자열, 0 이하 → `nil`.
+- drain 게이트(가짜 서버 읽기): 서버 읽기가 던지면 트랜잭션 0회, 차단이면 0회, 허용이면 정상 drain.
+- **따뜻한 캐시(B1).** 모니터 값이 "허용"이고 서버 읽기도 "허용"인 두 번째 실행에서 drain이 돈다. v1 결함을 다시 넣으면(서버 신선도를 리스너에서 얻음) 실패하는 시험이다.
+- 모니터와 `TodoRepository`의 데이터베이스 이름이 같다(S5).
+- 차단일 때 `enqueue`와 `queueGuideCreate`가 `writeOperation`을 부르지 않는다.
+- `level-0` 작업 문서 고정값을 디코더가 읽는다.
+- 렌더 테스트 1개: 차단 화면의 로그인·로그아웃 상태.
 
-UI 흐름 1개(`ParentodoUITests`, 에뮬레이터):
-1. 시드로 `(default)` 데이터베이스의 `appConfig/ios.min_write_level`을 `writeLevel + 1`로 둔다.
-2. 로그인한 사용자로 앱을 연다. 차단 화면이 보이고 탭 바가 눌리지 않는다.
-3. "로그아웃"을 누른다. 차단 화면이 남고 버튼은 "업데이트"만 보인다.
+UI 흐름 1개(에뮬레이터): `appConfig/ios.min_write_level`을 `writeLevel + 1`로 시드하고, 차단 화면이 뜨는지, 로그아웃 뒤에도 남는지 본다.
 
-## 3. `client_write_level`
+에뮬레이터 통합(B2):
+1. 오프라인에서 작업을 만든다.
+2. 서버 수준을 올린다.
+3. 온라인으로 바꾼다.
+4. 작업 문서는 서버에 있고, Todo는 없고, 작업은 `queued`인지 본다.
 
-### 3.1 싣는 쓰기
+## 3. 측정
 
-- **모든 작업 문서**(`family/{fid}/operations/{oid}`). 인코더 한 곳(`TodoMutationOperationCodec.swift:48-62`)에 `"client_write_level": ClientCompat.writeLevel`을 더한다.
-- **Todo 생성 문서 두 종류.** Guide Todo(`TodoMutationOperationGuideCodec.swift:85` `todoCreateData`)와 사용자 정의 Todo(`TodoRepositoryOperationTransactions.swift:254` `customTodoDocumentData`)다.
-- Todo 수정(update)에는 싣지 않는다. 값은 생성 시점의 수준을 뜻한다.
-- 작업 문서는 늘 클라이언트가 쓴다. 그래서 14일 측정은 작업 문서로 한다(3.3). Todo 문서의 값은 "이 Todo를 만든 빌드"를 알려 주는 진단용이다.
+### 3.1 싣는 필드 (v2, S2·N2)
+
+- **작업 문서 생성:** `client_write_level`(작업을 만든 빌드). 인코더 `TodoMutationOperationCodec.swift:48-62`.
+- **확인(ack) 갱신:** `drain_write_level`(Todo를 실제로 쓴 빌드). v2에서 더한다. 필수화되는 것은 Todo 문서이고, 그 모양은 drain하는 빌드가 정한다. 같은 계정의 다른 기기도 drain할 수 있다(`TodoMutationQueueRepository.swift:153-154`는 `actor_uid`만 맞으면 처리한다). 그래서 작업을 만든 빌드의 값만으로는 "예전 모양 Todo 쓰기"를 셀 수 없다.
+- **Todo 문서에는 싣지 않는다(N2).** v1은 진단용으로 실었다. 측정에 쓰지 않으므로 뺀다. 두 Todo `hasOnly` 목록과 그 시험이 줄어든다.
 
 ### 3.2 Rules
 
-작업 문서(`validOperationBase`, `firestore.rules:977-1000`):
-- `hasOnly` 목록에 `'client_write_level'`을 더한다. `hasAll`에는 넣지 않는다.
-- 조건: `(!('client_write_level' in data) || validClientWriteLevel(data.client_write_level))`.
-- `immutableOperationContent`(`firestore.rules:1023-1029`)에 `request.resource.data.get('client_write_level', null) == resource.data.get('client_write_level', null)`을 더한다. 재시도·확인 갱신이 값을 바꾸거나 지우지 못한다.
+- `validOperationBase`(`firestore.rules:977-1000`): `hasOnly`에 `client_write_level`, `drain_write_level`을 더한다. 둘 다 `hasAll`에는 넣지 않는다.
+- 조건: 있으면 `is int && >= 1 && <= 1000`(`maxClientWriteLevel()`). 상한이 넉넉한 이유: 상한을 넘는 쓰기는 거부되고, 그러면 머리 막힘이 생긴다. 4절 고정값 시험이 현재 수준의 쓰기가 허용됨을 본다.
+- `immutableOperationContent`(`:1023-1029`)에 `client_write_level` 불변을 더한다.
+- `validOperationAcknowledgement`(`:1042-1050`)의 `affectedKeys().hasOnly`에 `drain_write_level`을 더한다. 재시도(`:1032-1040`)와 거부 갱신은 그대로다.
 
-Todo 생성(`validGuideTodoFields` `:296`, `validCustomTodoFields` `:653`):
-- 두 `hasOnly` 목록에 더하고, 같은 선택 조건을 둔다.
-- Todo 수정 Rules는 바뀐 키(`diff(...).affectedKeys()`, 예: `:719`)로 판정하므로 값이 바뀌지 않는다. 구현 때 네 수정 경로가 모두 그런지 확인한다.
+### 3.3 집계 스크립트
 
-```
-function maxClientWriteLevel() { return 1000; }
-function validClientWriteLevel(value) {
-  return value is int && value >= 1 && value <= maxClientWriteLevel();
-}
-```
+- `scripts/tools/count-old-shape-writes.js`(제안). 읽기 전용, REST `runAggregationQuery`, 기본 `parentodo-prod`, `--emulator`.
+- 입력: `--level N`, `--days D`, `--types guideCreate,customTodoCreate`.
+- **보존 기간(S2).** 확인된 작업은 `updated_at` 기준 7일 뒤 지워진다(`functions/src/lifecycle-retention.js:2` `TERMINAL_OPERATION_RETENTION_DAYS = 7`, `functions/src/maintenance.js:30-45`). 그래서 `--days`가 7보다 크면 거부한다. 14일 규칙은 **매일** 돌려 날짜별 결과를 쌓는 것으로 채운다. 결과는 `config/compat-counts/YYYY-MM-DD.json`(제안)에 커밋한다. 하루라도 빠지면 14일 연속이 다시 시작된다.
+- 집계(컬렉션 그룹 `operations`, `state == "acknowledged"`, `updated_at >= now - D`):
+  - A = 위 조건의 작업 수.
+  - B_L = 위 조건에 더해 `drain_write_level == L`인 수. L = N부터 현재 `writeLevel`까지.
+  - 예전 모양 Todo 쓰기 = A - ΣB_L.
+- 인덱스: `(state, updated_at)`는 이미 있다(`firestore.indexes.json:53-58`, N3). 새로 필요한 것은 `(state, drain_write_level, updated_at)` 하나다.
+- `rejected` 작업은 세지 않는다. Todo가 서버에 쓰이지 않았기 때문이다. 거부된 Todo 생성은 `queued`로 남는다(#108).
 
-- **상한을 넉넉히 두는 이유.** 앱이 상한보다 높은 수준으로 쓰면 그 쓰기가 거부된다. 그러면 조사 문서 1.5절의 머리 막힘이 생긴다. 4절 검사가 `ClientCompat.writeLevel <= maxClientWriteLevel()`을 확인한다.
-- `get()`을 쓰지 않는다. 문서 접근 한도에 영향이 없다.
+## 4. 호환 검사 (v2: 고정값 말뭉치, B3)
 
-### 3.3 14일 규칙의 집계 스크립트
+v1의 Rules 텍스트 파서, 기준 파일, `requires-write-level` 표시, `--update`를 모두 없앤다. 이유(B3):
 
-- `scripts/tools/count-old-shape-writes.js`(제안). 읽기 전용, REST `runAggregationQuery`, `gcloud` 토큰, 기본 데이터베이스 `parentodo-prod`, `--emulator` 지원.
-- 입력: `--level N`(새 모양의 수준), `--days 14`, `--types guideCreate,customTodoCreate`(선택).
-- 집계(컬렉션 그룹 `operations`):
-  - A = `updated_at >= now - days`인 작업 수.
-  - B_L = A 조건에 더해 `client_write_level == L`인 작업 수. L은 N부터 현재 `ClientCompat.writeLevel`까지 하나씩 센다. 범위 조건을 한 필드(`updated_at`)에만 두기 위해서다.
-  - 예전 모양 쓰기 = A - ΣB_L. Firestore 쿼리는 필드가 없는 문서를 고를 수 없으므로 차이로 센다.
-  - 보수적으로 센다: 예전 빌드가 남긴 작업을 새 빌드가 drain하면, 작업 문서는 예전 모양 그대로(값이 불변, 3.2) `updated_at`만 바뀐다. 그래서 예전 모양 쓰기로 셈된다. 실제로 서버에 들어간 Todo는 새 모양이지만, 이 계산은 14일을 늦출 뿐 앞당기지 않는다.
-- `created_at`이 아니라 `updated_at`으로 자른다. `created_at`은 기기 시각이다(`TodoMutationOperationCodec.swift:55-57`). 오프라인으로 20일 묵었다가 오늘 올라온 작업도 오늘 쓰기로 세야 한다. `updated_at`은 서버 시각이다(`:61`).
-- 필요한 인덱스: 컬렉션 그룹 `operations`의 `updated_at` 단일 필드(그룹 범위)와 `(client_write_level ==, updated_at 범위)` 복합. `firestore.indexes.json`에 더한다.
-- 판정: 14일 동안 매일 돌려 A - B가 0이면 필수화 단계로 간다. 결과를 날짜와 함께 레인 보고서에 남긴다.
-- 숫자의 한계(5.2): 그동안 앱을 안 연 기기는 셀 수 없다.
+- 표시 `K`를 저자가 정한다. 지금 수준은 1이므로 `// requires-write-level: 1`만 적으면 수준을 하나도 올리지 않고 통과한다.
+- 필수화는 `hasAll` 말고도 생긴다. 가드 없는 `data.x == ...`나 `data.x is string`은 필드가 없을 때 평가 오류로 거부된다. 이 파일에는 그런 모양이 많다(도전 기준 172곳).
+- (함수 이름, 몇 번째 목록) 키는 순서 변경, 도우미 함수 이동, 이름 변경에 약하다.
 
-## 4. "필드를 필수로 만드는" Rules 변경의 정적 검사
+대신 **실제 앱 쓰기 모양의 고정값**을 Rules 에뮬레이터에 넣어 본다. 어떤 방식으로 필수화해도 거부가 보인다.
 
-### 4.1 찾는 것
+### 4.1 고정값 내보내기
 
-`scripts/verify/rules-compat.js`(제안)와 그 테스트, 이를 부르는 `scripts/verify/checks.d/47-rules-compat.sh`. pre-commit에서 staged 내용으로 돈다(`scripts/verify/checks.d/README`).
+- Swift 단위 시험이 현재 `writeLevel`의 모든 클라이언트 쓰기 모양을 JSON 고정값으로 쓴다.
+  - 작업 문서: 작업 유형마다 하나(`validOperationBase`의 유형 11개, `firestore.rules:988-992`).
+  - Todo 생성 두 종류: Guide Todo, 사용자 정의 Todo.
+  - 작업 갱신: 재시도, 확인, 거부.
+  - 큐 밖 직접 쓰기: 사용자 문서, 가족·Member 생성, 그 밖에 구현 때 grep으로 찾은 것.
+- 위치: `scripts/verify/compat-fixtures/level-<N>/`(제안). `level-0`은 게이트 이전 모양으로, 기준 커밋의 인코더에서 한 번 만든다.
+- 비교: 인코더 출력이 현재 수준의 고정값과 다르면 Swift 시험이 실패한다. **수준을 올리지 않은 모양 변화가 여기서 잡힌다**(v1 5.2가 못 잡는다고 적은 것). 수준을 올리면 새 폴더가 생기고 이전 폴더는 그대로 남는다.
+- 같은 방식의 Swift↔서버 비교가 이미 있다(`scripts/verify/verify-lifecycle-client-payloads.js`).
 
-1. 비교 기준은 커밋된 기준 파일 `scripts/verify/rules-compat-baseline.json`(함수별 `hasAll`, `hasOnly` 키 목록)이다. `HEAD` 대비 diff가 아니다. 그래야 `--staged`, `--commit`, `--all` 세 모드에서 같은 답을 낸다(`scripts/verify/checks.d/README`). 같은 방식의 ratchet 검사가 이미 있다(`31-arch-ratchet-raise.sh`, `46-swiftlint-ratchet.sh`). 검사 대상 트리의 `parentodo-ios/firestore.rules`를 읽어 기준 파일과 비교한다.
-2. `function 이름(...) { ... }` 단위로 나누고, 각 함수에서 `hasAll([...])`와 `hasOnly([...])`의 문자열 목록을 뽑는다. 키는 (함수 이름, 몇 번째 목록)이다. 현재 `hasAll(`은 18곳이다.
-3. 예전 빌드를 깨는 변화 세 가지를 찾는다.
-   - **`hasAll`에 키가 추가됨.** 예전 빌드는 그 키를 쓰지 않는다.
-   - **`hasOnly`에서 키가 빠짐.** 예전 빌드는 그 키를 계속 쓴다.
-   - **`validOperationBase`의 어떤 변화든.** 작업 문서 생성 거부는 앱이 알지 못한다. 유실 위험이 있다.
-4. 경고만 내는 변화: 새 `is` 타입 조건, `in [...]` 목록 축소, `==` 비교 추가.
-5. 따로 확인: staged Swift의 `ClientCompat.writeLevel`이 Rules의 `maxClientWriteLevel()` 이하인지.
+### 4.2 Rules 시험
 
-### 4.2 최소 수준과 묶는 방법
+- `scripts/verify/rules-test-compat.js`(제안). 기존 Rules 묶음 `scripts/verify/run-rules-suite.sh`에 넣는다. 이 묶음은 로컬 빌드의 `rules` 단계에서 돈다(`scripts/verify/gate-coverage.test.js:53`).
+- 판정은 고정값의 종류에 따라 다르다.
+  - **작업 문서와 큐 밖 쓰기의 고정값:** `min_write_level`과 상관없이 **모든 수준**(`level-0` 포함)이 허용돼야 한다. SDK가 게이트와 무관하게 보내기 때문이다(0절, B2). 이 Rules를 필수화하는 변경은 언제나 실패한다. 필요하면 별도 설계(서버 트리거 보정)로 다룬다.
+  - **Todo 쓰기(drain 트랜잭션)의 고정값:** `config/app-config.json`의 prod·dev `min_write_level` 이상 수준은 모두 허용돼야 한다. 그보다 낮은 수준은 거부돼도 된다. 단, 그 필수화가 `tightenings`에 등록되고 `not_before`가 지나야 한다(4.3).
+  - 현재 `writeLevel` 고정값은 항상 허용돼야 한다. 상한 1000을 넘는 실수도 여기서 잡힌다.
+- **수준을 실제로 올려야만 통과한다.** Todo 생성 Rules가 `created_by_member_id`를 요구하면 `level-1` 고정값(필드 없음)이 거부된다. 그러면 `min_write_level`이 2 이상이어야 통과한다. 그 값을 올리려면 `released_build`가 바뀌어야 한다(1.4). 저자가 숫자를 적어 넘길 곳이 없다.
 
-- 3번의 변화가 있으면, 바뀐 함수 안이나 바로 위에 `// requires-write-level: K` 표시가 있어야 한다.
-- 그리고 staged 트리에서 둘 다 맞아야 통과한다.
-  - `config/app-config.json`의 `parentodo-prod.min_write_level >= K`. dev 값도 같다.
-  - `ClientCompat.writeLevel >= K`. 새 모양을 쓰는 앱 코드가 이미 들어와 있어야 한다.
-- **"같은 변경"의 뜻:** 최소 수준은 이 커밋에서 올려도 되고, 앞선 커밋에서 올려 이미 트리에 있어도 된다. 검사는 커밋 하나가 아니라 결과 트리를 본다. 그래야 [[research/2026-11-26-min-version-gate]] 3절 순서(5단계 "올리기"와 6단계 "축소"가 별개 변경)를 막지 않는다.
-- 실패 메시지는 무엇이 막혔는지(함수, 키), 필요한 `K`, 순서 규칙 문서 링크를 출력한다.
-- Rules의 키 목록이 기준 파일과 다르면 실패한다. `node scripts/verify/rules-compat.js --update`가 기준 파일을 다시 쓴다. `--update`도 위 조건(표시와 수준)을 통과해야만 쓴다. 그래서 기준 갱신이 같은 커밋에 들어가고, 리뷰어가 키 목록 변화를 diff로 본다.
+### 4.3 배포 검사 (S4)
 
-### 4.3 배포 검사
-
-- 커밋은 배포 순서를 정하지 못한다. dev Rules는 `scripts/release/tf-deploy.sh:94`(`firebase deploy --only firestore:parentodo-dev`)에서 배포된다. prod는 이 스크립트가 배포하지 않는다(`tf-deploy.sh:10`). prod Rules는 [[policies/operations/firebase-deploy]]의 수동 명령 `firebase deploy --only firestore:parentodo-prod`로 배포한다.
-- 그래서 배포 검사는 두 곳에 둔다. `tf-deploy.sh`의 94행 앞, 그리고 prod 수동 배포를 대신할 작은 스크립트(`scripts/release/deploy-firestore.sh <database>`, 제안)다. 정책 문서의 prod 명령을 그 스크립트로 바꾼다.
-- 배포 직전에 서버의 `appConfig/ios.min_write_level`을 읽는다. 배포할 Rules의 `requires-write-level` 최댓값보다 작으면 배포를 멈춘다.
-- 서버 값과 `config/app-config.json` 값이 다르면 경고한다(콘솔 수정 흔적).
+- 위치: dev는 `scripts/release/tf-deploy.sh:94`(`firebase deploy --only firestore:parentodo-dev`) 앞이다. prod는 수동이다(`tf-deploy.sh:10`, [[policies/operations/firebase-deploy]]). 그래서 prod 수동 명령을 감쌀 `scripts/release/deploy-firestore.sh <database>`(제안)를 만들고, 정책 문서의 prod 명령을 그 스크립트로 바꾼다.
+- 검사:
+  1. 서버 `appConfig/ios.min_write_level`이 원본 파일 값과 같다.
+  2. 원본 `tightenings`에 이번 배포로 처음 나가는 항목이 있으면 세 가지를 본다. 오늘이 `not_before` 이후인지, `not_before`가 `gate_build_shipped_on + 90일` 이후인지, `config/compat-counts/`에 최근 14일이 빠짐없이 있고 모두 0인지.
+  3. 위반이면 배포를 멈춘다.
+- 우회 경로:
+  - `firebase deploy --only firestore`, `firebase deploy`, 콘솔 Rules 편집기는 검사를 지나간다.
+  - 정책 문서가 이미 `firestore:rules`를 금지한다(`firebase-deploy.md:7`). 같은 곳에 "Rules 배포는 `deploy-firestore.sh`로만"을 더한다.
+  - `firebase.json` predeploy 훅이 firestore 대상에 걸리는지는 CLI 문서로 확인하지 못했다(미확인). 지금 `firebase.json`에 predeploy는 없다.
+  - 콘솔 편집은 막을 수 없다. 배포 스크립트가 서버 Rules와 저장소 Rules가 같은지 비교해 경고하는 것으로 줄인다.
 
 ## 5. 검증 계획과 잡지 못하는 것
 
@@ -283,40 +250,53 @@ function validClientWriteLevel(value) {
 
 | 무엇 | 어떻게 |
 |------|--------|
-| 판정·파싱·큐 차단 | 2.5의 단위 테스트 |
-| 차단 화면과 동작 | 렌더 테스트 1개와 UI 흐름 1개 |
-| Rules: 설정 문서 | 에뮬레이터 Rules 테스트. 로그아웃 읽기 허용, 클라이언트 쓰기 거부 |
-| Rules: `client_write_level` | 에뮬레이터 Rules 테스트. 없음/1/1000은 허용, 0/1001/문자열은 거부, 재시도 갱신이 값을 바꾸면 거부 |
-| 정적 검사 | `rules-compat.test.js` 고정값: `hasAll` 추가, `hasOnly` 제거, `validOperationBase` 변경, 표시 누락, 수준 부족, 통과 사례. 그리고 과거에 필수 필드를 추가한 실제 커밋 하나에서 실패함을 보인다 |
-| 집계 스크립트 | 에뮬레이터에 수준 있음/없음 작업을 시드하고 A, B 값 확인 |
-| 거부된 Todo 생성이 `queued`로 남는지(오너 Q7) | 에뮬레이터 통합 테스트. Rules가 거부하는 Todo 생성을 drain한 뒤 작업이 `queued`이고 `attempt_count`가 오르는지. 별도 이슈로 추적 |
-| 앱 업데이트 뒤 대기 작업 유지 | TestFlight 실기기. 빌드 N에서 오프라인으로 작업을 만들고 N+1로 업데이트한 뒤 drain 확인 |
+| 판정, drain 게이트, 따뜻한 캐시, 데이터베이스 이름 | 2.5 단위 시험 |
+| 차단 화면 | 렌더 1개, UI 흐름 1개 |
+| SDK가 작업 문서를 보내고 Todo는 막히는지 | 2.5 에뮬레이터 통합 |
+| 고정값 모양 고정 | Swift 고정값 비교(4.1) |
+| Rules 호환 | `rules-test-compat.js`(4.2). 증거: phase 2 모양의 필수화를 넣으면 실패하고, `min_write_level`을 올리면 통과함을 보인다 |
+| 배포 검사 | `deploy-firestore.sh` 단위 시험(날짜, 14일 누락, 0이 아닌 날) |
+| 집계 | 에뮬레이터에 `drain_write_level` 있음/없음 작업을 시드하고 A, B_L 확인. `--days 8` 거부 |
+| 거부된 Todo 생성이 `queued`로 남는지 | 에뮬레이터 통합(#108) |
+| 앱 업데이트 뒤 대기 작업 유지 | TestFlight 실기기 |
 
 ### 5.2 잡지 못하는 것
 
-- **게이트 이전 빌드.** 게이트가 없는 빌드는 설정 문서를 읽지 않는다. 지금은 TestFlight 빌드뿐이고(오너 Q1), Apple 문서는 "You can test a build for up to 90 days."라고 적는다(https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview). 그래서 게이트 빌드를 올린 뒤 90일이 지나면 게이트 이전 빌드는 남지 않는다고 본다. phase 2 날짜는 이 90일과 14일 규칙 중 늦은 쪽 뒤로 잡는다(Q3).
-- **낡은 캐시로 허용된 오프라인 쓰기.** 오프라인 기기는 캐시의 "허용"으로 새 작업을 만든다. 그 사이 서버 수준이 올라갔다면 작업은 예전 모양으로 큐에 남는다. 온라인이 되면 서버 읽기가 "차단"을 주고 drain이 멈추므로 서버에 가지 않는다. 업데이트한 빌드가 디코드해 보내야 한다(2.3 마지막 줄). 작업 문서 모양을 바꾸는 변경이라면 이 작업은 디코더가 버릴 수 있다.
-- **앱을 안 연 기기.** 14일 집계는 서버에 올라온 쓰기만 센다. 오래 안 연 기기의 대기 작업은 보이지 않는다. 그런 기기가 필수화 뒤에 게이트 빌드로 열리면 차단 화면이 뜨고 drain이 멈춘다. 게이트 이전 빌드라면 머리 막힘이 생긴다(오너 Q7, 허용한 동작).
-- **Rules의 의미 변화.** 4절 검사는 키 목록만 본다. 새 `get()` 조건, 값 범위 축소, 도우미 함수 안의 변화, 함수 이름 변경은 경고이거나 아예 보이지 않는다.
-- **Functions 쪽 거부.** callable이 새 필드를 요구하게 바뀌는 것은 4절 검사 밖이다.
-- **수준을 올리지 않은 쓰기 모양 변화.** 앱 코드가 쓰기 모양을 바꾸면서 `writeLevel`을 올리지 않으면 아무 검사도 모른다. 리뷰가 막아야 한다.
-- **콘솔 직접 수정.** 원본 파일을 거치지 않은 값은 4.3 배포 검사의 경고로만 보인다.
+- **게이트 이전 빌드.** 설정 문서를 읽지 않는다. TestFlight 빌드는 "You can test a build for up to 90 days."(https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview). 90일 바닥(오너 결정 Q3)이 이것을 덮는다.
+- **앱을 안 연 기기.** 집계는 서버에 확인된 쓰기만 센다. 필수화 뒤에 게이트 빌드로 열리면 drain이 멈추고, 게이트 이전 빌드라면 머리 막힘이 생긴다(#108, 허용한 동작).
+- **고정값이 덮지 못한 쓰기.** 4.1의 쓰기 목록에서 빠진 경로는 시험되지 않는다. 구현 때 grep으로 목록을 만들고, 리뷰가 새 쓰기 경로에 고정값을 요구해야 한다.
+- **Functions 쪽 거부.** callable이 새 필드를 요구하는 변경은 이 검사 밖이다.
+- **콘솔 Rules 편집, 감싸지 않은 `firebase deploy`.** 4.3 우회 경로.
+- **필수화를 작업 문서나 큐 밖 컬렉션에 하는 일.** 이 설계는 그것을 언제나 실패로 막을 뿐, 할 방법을 주지 않는다.
 
 ## 6. 오너 질문
 
-**Q1. 계정 삭제 버튼은 앱 안 계정 삭제가 생기기 전에 무엇을 할까?**
-- (a) 버튼을 숨긴다. 계정 삭제 기능이 들어오면 보인다.
-- (b) 지원 메일이나 웹 안내로 보낸다.
-- 추천 (a). 이 기준 커밋에 앱 안 삭제 흐름이 없다. 첫 공개 빌드에는 App Review 5.1.1(v) 때문에 어차피 삭제 기능이 필요하고, 그때 버튼이 함께 생긴다.
+v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 
-**Q2. 차단 화면을 로그인 전에도 띄울까?**
-- (a) 띄운다. 로그인과 가족 생성도 쓰기라서 막는다(이 설계). (b) 로그인한 뒤에만 띄운다.
-- 추천 (a). 그래서 설정 문서를 로그아웃 사용자도 읽게 했다(1.3).
+**Q4. 14일 규칙의 집계를 매일 커밋으로 남길까?**
+- (a) 남긴다(`config/compat-counts/`). 보존 7일 때문에 날짜별 기록이 없으면 14일을 증명할 수 없다. (b) 레인 보고서에만 적는다.
+- 추천 (a). 배포 검사(4.3)가 그 파일을 읽어 기계적으로 판정한다.
 
-**Q3. phase 2 날짜의 바닥을 "게이트 빌드 배포 + 90일"로 둘까?**
-- (a) 둔다. 게이트 이전 TestFlight 빌드가 만료된 뒤에만 필수화한다. (b) 14일 규칙만 쓴다.
-- 추천 (a). 14일 규칙은 앱을 안 연 테스터를 보지 못한다. 90일은 Apple 문서가 적은 테스트 기간 상한이다.
+## 7. 결정
 
-## 7. 결정 (2026-11-26)
+- 2026-11-26 (v1): Q1 (a) 앱 안 계정 삭제가 생길 때까지 차단 화면의 계정 삭제 버튼을 숨긴다. Q2 (a) 차단 화면은 로그인 전에도 띄운다. Q3 (a) phase 2(필수화)는 게이트 빌드를 TestFlight에 올린 날부터 90일 뒤보다 앞당기지 않으며, 14일 규칙도 함께 만족해야 한다.
 
-오너 답변(리드 전달), 2026-11-26: Q1 (a) 앱 안 계정 삭제가 생길 때까지 차단 화면의 계정 삭제 버튼을 숨긴다. Q2 (a) 차단 화면은 로그인 전에도 띄운다. Q3 (a) phase 2(필수화)는 게이트 빌드를 TestFlight에 올린 날부터 90일 뒤보다 앞당기지 않으며, 14일 규칙도 함께 만족해야 한다.
+## 8. 설계 도전 대응 (2026-11-26)
+
+| 항목 | 판정 | v2의 위치와 근거 |
+|------|------|------------------|
+| B1 리스너 메타데이터로 drain이 안 열림 | 채택 (b) | 2.1: drain 직전 `getDocument(source: .server)`. 기존 사례 `TodoRepositoryOperationTransactions.swift:54-55`. 시험 2.5 "따뜻한 캐시" |
+| B2 SDK 쓰기 큐는 게이트와 무관 | 채택 | 0절, 2.3, 4.2: 작업 문서와 큐 밖 쓰기의 필수화는 무조건 실패. 근거 `TodoMutationQueueRepository.swift:121`, `FirestoreTodoSyncStorage.swift:13-18`(`completion: nil`). 시험 2.5 에뮬레이터 통합 |
+| B3 K 자기 선언, 가드 없는 참조, 키 식별 | 채택(가장 단순한 설계 3) | 4절: 고정값 말뭉치와 Rules 시험. `requires-write-level`과 기준 파일을 없앰 |
+| S1 첫 읽기 실패와 화면 없는 Siri | 채택 | 2.1: 값 없음·오류는 허용, `firstReading()` 삭제. 2.2: `ParentodoApp.init`에서 시작(`ParentodoApp.swift:58`, `CaptureFuzzyTodoIntent.swift:264`) |
+| S2 측정 대상과 7일 보존 | 채택 | 3.1 `drain_write_level`, 3.3 `--days <= 7`과 날짜별 커밋. 근거 `lifecycle-retention.js:2`, `maintenance.js:30-45`, `TodoMutationQueueRepository.swift:153-154` |
+| S3 K 빌드 전 수준 올리기 | 채택(최소안) | 1.4 `released_build` 변경 필수. ASC 확인은 선택 |
+| S4 14일·90일이 배포 검사에 없음, 우회 | 채택 | 1.4 `gate_build_shipped_on`·`tightenings`, 4.3. predeploy 훅은 미확인 |
+| S5 기본 데이터베이스 혼동 | 채택 | 1.2: 모니터는 이름 있는 인스턴스만. 근거 `ParentodoApp.swift:91-93`, `TodoRepository.swift:18` |
+| S6 인용이 현재 코드와 다름 | 부분 채택 | 이 문서는 리드가 정한 기준 `ad0508e4`에서 다시 확인했다. 도전의 `8cc9691b`는 이 저장소에 객체가 없어 대조하지 못했다. 2.3에 "구현 전에 현재 코드에서 다시 고른다"를 적었다 |
+| N1 `schema_version`과의 관계 | 채택 | 1.1, 4.1(고정값이 `schema_version`을 담으므로 함께 잡힘) |
+| N2 Todo 문서의 필드 | 채택(뺌) | 3.1 |
+| N3 기존 인덱스 | 채택 | 3.3, `firestore.indexes.json:53-58` |
+| N4 알림 완료 동작 | 채택(기록) | 2.3 마지막 줄 |
+
+기각한 항목은 없다.
