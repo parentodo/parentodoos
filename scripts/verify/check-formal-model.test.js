@@ -72,6 +72,10 @@ for (const [what, rel] of [
   ["a covered code file", "src/planner.js"],
   ["the model (f077c9b4 changed FuzzyDateScheduler.tla alone and left 256 traces stale until e8e37e6c)", SKILL + "/FuzzyDateScheduler.tla"],
   ["a trace fixture", TRACES + "tlc/tlc-0001.json"],
+  // Review r3 of hooks-targeted: a lane push runs --staged, and a change to the checker itself did not run it.
+  ["the checker", "scripts/verify/check-formal-model.js"],
+  ["its coverage parser", "scripts/verify/check-formal-sync.js"],
+  ["its hook wrapper", "scripts/verify/checks.d/43-formal-model.sh"],
 ]) {
   test(`staging ${what} runs check-traces-current.sh: stale traces refuse, current traces pass`, () => {
     const root = fixture();
@@ -257,7 +261,7 @@ test("main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the s
   }
   const hook = "scripts/verify/checks.d/43-formal-model.sh";
   assert.ok(fs.statSync(path.join(REPO, hook)).mode & 0o111, "43-formal-model.sh is executable");
-  for (const rel of [hook, "scripts/verify/check-formal-model.js", "scripts/verify/check-formal-sync.js", "scripts/verify/lib/repo-files.js"]) {
+  for (const rel of [hook, "scripts/verify/check-formal-model.js", "scripts/verify/check-formal-sync.js", "scripts/verify/lib/repo-files.js", "scripts/verify/lib/changed-paths.js"]) {
     put(root, rel, fs.readFileSync(path.join(REPO, rel), "utf8"), 0o755);
   }
   const runHook = (extra) => spawnSync("bash", [path.join(root, hook), "--staged"], { cwd: root, env: { ...env(root, extra), PARENTODO_CHECK_ROOT: root }, encoding: "utf8" });

@@ -294,7 +294,9 @@ fi
 # The rules suite proves each rule case directly; the integration lane only meets the
 # rules through the writes the app happens to make. It runs on its own offset ports (300).
 # No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself.
-run_functions_tests() { cd "$REPO_DIR/functions" && npm test --silent; }
+# --check runs every unit test file once (the npm test set) under the read tracer and also fails when
+# scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads.
+run_functions_tests() { node "$REPO_DIR/scripts/verify/functions-test-deps.js" --check; }
 phase_selected rules && bg_start "Firestore rules suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/run-rules-suite.sh"
 phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functions)" run_functions_tests
 
