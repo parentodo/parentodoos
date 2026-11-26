@@ -1,6 +1,6 @@
 ---
 name: formal-sync-scheduler
-description: "Model-check Todo sync between devices and the server (M-SYNC) with TLA+: the drain and the direct send path, op docs, acks, receipts, the two listeners, lost replies, ack faults and a day change. Codetoday cfgs must show today's defects (D2 to D6, F2, F3, F6, Q-G; F5 is fixed by Q09); decided cfgs (every FIX switch) must pass every invariant exhaustively, and every invariant has a mutant that breaks it."
+description: "Model-check Todo sync between devices and the server (M-SYNC) with TLA+: the drain and the direct send path, op docs, acks, receipts, the two listeners, lost replies, ack faults and a day change. Codetoday cfgs must show today's defects (D2 to D6, F2, F3, F6, Q-G, #108; F5 is fixed by Q09); decided cfgs (every FIX switch) must pass every invariant exhaustively, and every invariant has a mutant that breaks it."
 ---
 
 # Formal Sync Scheduler Verification
@@ -62,10 +62,11 @@ The full TwoParents scenario (design 5.1: d1 chain t1 +1; d2 complete t2, revert
 | Reorder | t1, t2 start on day 5; d1: chain t1 +1; d2: chain t2 -1 | none | 333,993, 49 | N3, N6, dead end |
 | ScopeChangeFaults (decided only) | as ScopeChange | loss 1, ack 1, day 1 | 1,981,928, 175 | - |
 | MissedShiftFaults (decided only) | as MissedShift | loss 1, ack 1, day 1 | 3,989,384, 223 | - |
+| CreateDenied | d1: create (a Guide), complete t1; another parent may archive the create's child | none | 1,008, 11 (opti) | N1 (liveness, #108) |
 
 "Dead end" is `DeadEndIsQuiet`: today an op doc can stay queued with nothing left to drain it (D2 and D4 shapes) until some later launch or reconnect schedules a drain.
 
-The liveness pass (N1 `QueueDrains` under `LiveSpec`, weak fairness on each device step) runs on ShiftOnly (26 s) and ToggleOnly (8 s) and holds. On ScopeChange it reached 31,821 distinct states in 15 minutes, so the two-device liveness pass is outside the budget and is not run.
+The liveness pass (N1 `QueueDrains` under `LiveSpec`, weak fairness on each device step) runs on ShiftOnly (26 s) and ToggleOnly (8 s) and holds. On CreateDenied it checks `QueueDrainsBut108` and holds (1,008 distinct, 10 s on opti, 2026-11-26); see "Todo create (#108)". On ScopeChange it reached 31,821 distinct states in 15 minutes, so the two-device liveness pass is outside the budget and is not run.
 
 Each codetoday run stops at the first violation. `check.sh` runs each expected invariant alone, because BFS stops at the shallowest violation and would hide the deeper ones. It then runs the cfg's other invariants together and requires them to hold. Each decided cfg also gets a probe run, which must reach a quiet state after the whole script with an op applied. `DeadEndIsQuiet` covers the other side: no run may stop short of quiet. Together they keep the quiescence invariants from holding only because no run gets there.
 
@@ -79,6 +80,21 @@ Each codetoday run stops at the first violation. `check.sh` runs each expected i
 - Offline on a two-device script.
 
 The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE; Reorder covers the legacy branch: its codetoday cfg fails N6, and its decided cfg kills the scope mutants), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
+
+## Todo create (#108)
+
+The model has one create kind, `create`: a guideCreate op. `queueGuideCreate` writes the op doc and schedules a drain (`TodoMutationQueueRepository.swift:120-121`), and the user sees no error. The created Todos are not in `Todos`, so the op moves no modelled row (`ids = {}`). Its drain transaction reads the op doc first and writes nothing unless the doc is queued (`guideOperationTransactionContext`), the same in code today for a missing doc; with LC2 a missing doc is `notSynced`, like the other transactions. That LC2 extension is a lead call. On a queued doc it writes the Todos and acks the doc in the same transaction.
+
+The denial is the CreateDenied scenario's `ArchiveSubject` step: another parent archives the create's child, and Rules refuse the Todo writes (`validGuideTodoCreate`, `activeChildMember`, `firestore.rules:611`), while the parent stays active, so the op doc writes are still allowed. The transaction throws the raw Firestore error, `operationErrorCode` maps it to `.network` (`TodoMutationOperationFailure.swift:81-82`), FailTxn keeps the op queued, and the drain stops at it and retries forever. The ops behind it on the device never drain. That is issue #108. The owner keeps it (2026-11-26: a terminal refusal would lose the Todo), so it is no FIX switch, and the decided cfgs keep it.
+
+- `CreateDenied-codetoday.cfg` (FIX = {"Q09"}) fails N1 `QueueDrains` with the #108 loop as its counterexample (`expected.txt`).
+- `CreateDenied-decided.cfg` holds every invariant and property, and its probe reaches quiet.
+- `CreateDenied-live.cfg` holds `QueueDrainsBut108`: N1, except an op with a queued create of its device at or before it whose child Rules refuse (`Blocked108`). The excuse holds for good once it holds.
+- `CreateDenied-strict.cfg` is the decided protocol with N1 as written, and it must fail (`expected.txt`). With the live cfg it shows that #108 is the only way the decided protocol fails N1 here.
+
+A customTodoCreate reaches the same loop only when its window comes from a receipt made before the archive. Otherwise the resolver callable runs first and refuses with a terminal error (`custom-todos.js:103-111`, `index-todos.js:108`). The model has no custom create.
+
+Not modelled. Rules let only an active parent create or update an op doc (`validOperationCreate`, `validOperationUpdate` and `isActiveOperationActor`, `firestore.rules:1004-1075`). After a `Deactivate`, then, the FailTxn that would record LC5's permission rejection is refused too, so the op stays queued and the drain retries it. An op doc created after the deactivation is refused, and the SDK may roll it back (#108, second open item). No cfg sets `MaxDeactivate` above 0.
 
 ## Invariants
 
@@ -95,14 +111,16 @@ Each decided cfg checks all of these:
 - **DeadEndIsQuiet**: a state with no step left is quiet.
 - Properties: **I5 OpStateMonotoneStep** and **N2 NoApplyAfterFailureReport**.
 
-`mutations.txt` holds 21 mutants, at least one for each of these and for N1, each run on the cfg it names. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
+Liveness cfgs check **N1 QueueDrains** (ShiftOnly, ToggleOnly) or **QueueDrainsBut108** (CreateDenied), under `LiveSpec`.
+
+`mutations.txt` holds 23 mutants, at least one for each of these and for N1, each run on the cfg it names. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
 
 ## State graph export
 
 The Node replay (design plan step 8, `functions/test/formal-sync-graph-replay.test.js`) runs every server edge, and the Swift replay (step 10, `parentodo-ios/ParentodoTests/FormalSyncGraphReplayTests.swift`) runs every edge of the model's state graph against the real store and repository. `export-sync-graph.sh` writes those graphs to `parentodo-ios/ParentodoTests/Fixtures/FormalSyncGraph/<scenario>/`, one per `landed/<scenario>.cfg`.
 
 - **Landed cfgs.** `landed/<scenario>.cfg` sets `FIX` to the fixes in the code at this commit, so the replay compares the code with a model of the same code. One fix has landed: every landed cfg has `FIX = {"Q09"}`, the same as the codetoday cfgs. Its other constants must equal `<scenario>-codetoday.cfg`, or the export stops. A fix step adds its switch to `FIX` in the landed cfgs, extends `ShiftWire` or `StatusWire` in `SyncGraph.tla` when the switch changes a reply (`SyncGraph.tla` assumes `FIX \subseteq {"Q09"}` until then; Q09 keeps the wire text and changes only the outcome class), and re-exports. The Swift replay maps the op code `schedule_in_past` to the model's "past" (`FormalSyncGraphDriver+Compare.swift`, `modelCode`).
-- **SyncGraph.tla** uses SyncScheduler unchanged. `GraphNext` is `Next` with each step printed: TLC prints the source state once, then each edge as its step, the server's wire reply and the variables the step changed. `VIEW View` leaves out the seven ghosts. No guard reads a ghost and no printed text reads one, so the edges do not depend on which state of a view TLC keeps. TLC runs with one worker, because an edge line belongs to the source line before it. No invariant is checked, so the codetoday violations do not cut the graph short.
+- **SyncGraph.tla** uses SyncScheduler unchanged. It assumes that no script holds a create, so CreateDenied is checked but not exported, and `View` leaves out `subj`, which stays TRUE in every exported scenario. `GraphNext` is `Next` with each step printed: TLC prints the source state once, then each edge as its step, the server's wire reply and the variables the step changed. `VIEW View` leaves out the seven ghosts. No guard reads a ghost and no printed text reads one, so the edges do not depend on which state of a view TLC keeps. TLC runs with one worker, because an edge line belongs to the source line before it. No invariant is checked, so the codetoday violations do not cut the graph short.
 - **export-sync-graph.js** checks that every state was explored, is reachable, and has exactly one edge for each action instance that the model's guards enable there (`enabledActions` mirrors them, including the loss and ack-fault choices). It also checks that one step from one state has one outcome, and that a refused or offline `Send` changes only its slot and the loss counter. It then writes `graph.json` (constants, counts, sha256 of each table), `states.txt.deflate` (canonical JSON, one state per line), `edges.txt.deflate` (`src|step|outcome|dst`) and `witness.txt.deflate` (per state: depth, parent, step of its shortest path from the initial state; ties go to the smallest parent, then step). Each table is sorted by code unit. `scripts/tools/export-sync-graph.test.js` tests it on a hand-made 5-state graph.
 - **Outcome** of a `Send` edge is the server's reply, lost or not: `200 ok <id>,<start>,<status>,<rev> ...` or `<HTTP> <callable status> <message>` for a shift (commitChainShift through callableError), `txn ok|stale|permission` for a status op (the client transaction), `network` when the device is offline.
 
