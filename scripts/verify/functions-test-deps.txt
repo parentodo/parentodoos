@@ -676,6 +676,8 @@ functions/test/restore-window.test.js	functions/src/restore-window
 functions/test/restore-window.test.js	functions/src/restore-window.js
 functions/test/restore-window.test.js	functions/test/fixtures/restore-window.json
 functions/test/restore-window.test.js	functions/test/restore-window.test.js
+functions/test/shift-parity-vectors.test.js	functions/src/client-civil-today
+functions/test/shift-parity-vectors.test.js	functions/src/client-civil-today.js
 functions/test/shift-parity-vectors.test.js	functions/src/lifecycle-dates
 functions/test/shift-parity-vectors.test.js	functions/src/lifecycle-dates.js
 functions/test/shift-parity-vectors.test.js	functions/src/lifecycle-operations

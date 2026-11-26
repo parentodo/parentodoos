@@ -9,8 +9,8 @@
 //
 // Each vector runs the server's path for one request: candidates in sortChainCandidates order (a custom Todo is
 // its own only candidate, as in commitChainShift), selectShiftScope, then planChainShiftCommit with the day the
-// server judges on. localToday is the civil date of now in the vector's zone: the app sends that zone as time_zone,
-// and the server takes the civil date of its clock there (SR-006). serverToday is earliestCivilToday(now), the day
+// server judges on: shiftCivilToday(zone, now), the server's own reading of the time_zone the app sends (SR-006).
+// localToday is the civil date of now in the vector's zone, the day the iOS side judges on. serverToday is earliestCivilToday(now), the day
 // the server falls back to when a request has no time_zone.
 
 const fs = require("node:fs");
@@ -22,6 +22,7 @@ const {
   sortChainCandidates,
 } = require("../../functions/src/lifecycle-shift");
 const { civilNoon, isoDateString } = require("../../functions/src/lifecycle-dates");
+const { shiftCivilToday } = require("../../functions/src/client-civil-today");
 
 const REPO = path.join(__dirname, "..", "..");
 const OUT = path.join(REPO, "parentodo-ios", "ParentodoTests", "Fixtures", "ShiftParity", "vectors.json");
@@ -125,7 +126,8 @@ function serverTodo(todo) {
   return row;
 }
 
-function runServer({ todos, kind, mode, target, delta, now, today }) {
+function runServer({ todos, kind, mode, target, delta, now, zone }) {
+  const today = shiftCivilToday(zone, now);
   const rows = todos.map(serverTodo);
   const targetRow = rows.find((row) => row.id === target);
   const candidates = kind === "custom" ? [targetRow] : sortChainCandidates(rows);
@@ -185,7 +187,7 @@ function generateVectors({ seed = SEED, count = COUNT } = {}) {
       target,
       delta,
       todos,
-      result: runServer({ todos, kind, mode, target, delta, now, today: localCivilDate(now, zone) }),
+      result: runServer({ todos, kind, mode, target, delta, now, zone }),
     });
   }
   return vectors;
