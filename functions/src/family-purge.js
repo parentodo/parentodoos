@@ -78,12 +78,15 @@ async function deleteOperationTargets(collectionRef, timing) {
 
 // Purges family/{id} and everything under it, chunk by chunk, checking the deadline between chunks.
 // Returns { state: "purged" | "notEligible" | "deadline" }. A rerun after "deadline" picks up where it stopped.
-async function purgeFamily(db, familyRef, now, { deadline = null, clock = () => now } = {}) {
+// markRecheck (the daily purge, D6): the re-check marker is written once the family is eligible and before
+// the first delete, so a run that dies mid-purge or after it never leaves a purged family without a marker.
+async function purgeFamily(db, familyRef, now, { deadline = null, clock = () => now, markRecheck = false } = {}) {
   const timing = { deadline, clock };
   const snap = await familyRef.get();
   if (snap.exists) {
     const eligibility = familyHardDeleteEligibility({ id: familyRef.id, ...snap.data() }, now);
     if (!eligibility.eligible) return { state: "notEligible", reason: eligibility.reason, deletedCount: 0 };
+    if (markRecheck) await markPurgedFamily(db, familyRef.id, now);
     await clearFamilyUserLinks(db, familyRef.id, eligibility.userIds, now);
     await deleteInviteShortCodes(db, (await familyRef.collection("invites").select("short_code").get()).docs, familyRef.id);
   }

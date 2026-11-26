@@ -1,11 +1,11 @@
 ---
 name: formal-account-deletion
-description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 6 invariants, 1 action property, 1 liveness property, 13 mutants. TLC-checked on opti."
+description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 7 invariants, 1 action property, 1 liveness property, 14 mutants. TLC-checked on opti."
 ---
 
 # Formal Account Deletion
 
-Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 6b1b40a8**: the four decided cfgs pass, the three reach cfgs are violated as expected, and 13 of 13 mutants are caught (see "TLC results").
+Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 6b1b40a8**: the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results").
 
 ## Files
 
@@ -97,6 +97,11 @@ The model found this before TLC ran, while the code was being transcribed. At 74
 
 The code now writes `final_pass_after` first. A run that dies between the two writes purges again on the next run (the family is gone, so `purgeFamily` returns `purged` at once), rewrites the wait, and then sets the flag. Every cfg sets `WaitBeforeFlag = TRUE`, the code's order. The replay test "step 5 order" pins it on the real code: it failed on the old order and passes on the new one.
 
+## Review r1 (2026-11-26): two model/code mismatches, fixed in the code
+
+- **B1, the S0 guard's clock in step 1b.** The model's guard (`EnsureTargets`, `~PurgeDue(f)`) reads the family when the step runs. The code passed the run's start time (`ctx.now`), so a family that became due during the run (the other parent's detach) still looked "not due" and step 1b wrote a cascade into it. Step 1b now passes `ctx.clock()`. Pin: "step 1b reads the S0 guard at the step, not at the run's start (r1 B1)" in account-deletion.integration.test.js, red on the old code.
+- **B2, the daily purge's marker order.** The code purged and then wrote the `purgedFamilies` marker. A run that died between the two left a purged family that no later daily query finds, so its re-check never ran. `purgeFamily(..., { markRecheck: true })` now writes the marker after the eligibility check and before the first delete. The model splits the daily purge: `DailyPurge` (re-mark and purge) and `DailyMarkOnly` (died after the marker). `MarkBeforeDailyPurge = FALSE` is the old order, in which `DailyPurge` can die after the purge without a marker. The new invariant `ResidueHasCleaner` (a write under a purged family has a pending marker or an unfinished deletion that purged it) catches it: mutant 14. Pin: "D6 order (r1 B2)" in family-purge.integration.test.js, red on the old code. `DailyRecheck` now needs the family gone: the same daily run purges and re-marks a family that still exists before it runs the re-checks.
+
 ## Differences between the code and the design
 
 1. **Step 2b `scrubArchivedBy`** is in the code and not in design 3.3. The model has it (`StepScrub`).
@@ -128,6 +133,6 @@ The code now writes `final_pass_after` first. A run that dies between the two wr
 
 ## TLC results (opti, 6b1b40a8)
 
-`check.sh` exit 0: single PASS (63884 distinct, depth 35, 5 s), race PASS (1187823, 59, 24 s), twodb PASS (1108472, 53, 25 s), liveness PASS (17541, 33, 5 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 13 of 13 mutants caught by their named check.
+`check.sh` exit 0: single PASS (63884 distinct, depth 35, 5 s), race PASS (1187823, 59, 24 s), twodb PASS (1108472, 53, 25 s), liveness PASS (17541, 33, 5 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.
 
 Next steps: if a decided cfg fails after a change, read the trace before touching the model (a transcription error or a defect in the code; report a defect with its trace, do not weaken the invariant). Replace the hand-written replay seeds with exported TLC traces if the lead wants the replay tied to TLC output.

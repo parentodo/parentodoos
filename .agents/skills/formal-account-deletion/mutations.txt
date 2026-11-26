@@ -103,3 +103,10 @@ why: a dead run's lease never runs out
 file: AccountDeletion.tla
 from:     /\ rec' = [rec EXCEPT ![u].state = "due"]            \* now reaches next_attempt_at: the lease ran out
 to:     /\ rec' = rec
+
+invariant: ResidueHasCleaner
+cfg: single.cfg
+why: r1 B2, the old order of the daily purge: purge first, re-check marker after (a run that dies between them leaves a purged family with no marker)
+file: single.cfg
+from:     MarkBeforeDailyPurge = TRUE
+to:     MarkBeforeDailyPurge = FALSE

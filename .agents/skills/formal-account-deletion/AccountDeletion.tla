@@ -26,7 +26,9 @@ CONSTANTS Scenarios,            \* initial families, names from InitFam
           MaxFaults,            \* bound on Yield and Crash together
           MaxDeviceWrites,      \* bound on Join, DeviceRef and DeviceUserDoc together
           WaitCoversCascades,   \* the timing assumption above; TRUE in every decided cfg
-          WaitBeforeFlag        \* step 5 writes final_pass_after before families[fid].purged.
+          WaitBeforeFlag,       \* step 5 writes final_pass_after before families[fid].purged.
+          MarkBeforeDailyPurge  \* the daily purge writes its re-check marker once the family is eligible,
+                                \* before the first delete (TRUE, the code); FALSE is the old order (mutant 14).
                                 \* TRUE is the code's order; FALSE is the old order (mutant 7).
 
 Uids == {"a", "b"}
@@ -41,7 +43,7 @@ ASSUME /\ Scenarios \subseteq ScenarioNames /\ Scenarios # {}
        /\ Deleters \subseteq Uids
        /\ NumDbs \in {1, 2}
        /\ MaxFaults \in Nat /\ MaxDeviceWrites \in Nat
-       /\ WaitCoversCascades \in BOOLEAN /\ WaitBeforeFlag \in BOOLEAN
+       /\ WaitCoversCascades \in BOOLEAN /\ WaitBeforeFlag \in BOOLEAN /\ MarkBeforeDailyPurge \in BOOLEAN
 
 \* f1 lives in the first database, f2 in the last one.
 FamDb(f) == IF f = "f1" THEN 1 ELSE NumDbs
@@ -433,16 +435,31 @@ ThirtyDaysPass(f) ==
     /\ fam' = [fam EXCEPT ![f].due = TRUE]
     /\ UNCHANGED <<mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, devWrites>>
 
-\* DailyPurge: purgeExpiredDeletedFamilies, then markPurgedFamily.
+\* DailyPurge: purgeExpiredDeletedFamilies -> purgeFamily(markRecheck). The marker is (re)written and the family
+\* purged in one run. With MarkBeforeDailyPurge the run can die after the marker and before the purge
+\* (DailyMarkOnly); the next daily run finds the family again (it still exists and is due), marks it again and
+\* purges it before its re-check runs. In the old order the run can die after the purge and before the marker.
 DailyPurge(f) ==
     /\ fam[f].exists /\ Eligible(f)
     /\ PurgeFamily(f)
+    /\ \/ /\ marker' = [marker EXCEPT ![f] = "pending"]
+          /\ UNCHANGED faults
+       \/ /\ ~MarkBeforeDailyPurge /\ faults < MaxFaults     \* died between the purge and markPurgedFamily
+          /\ faults' = faults + 1
+          /\ UNCHANGED marker
+    /\ UNCHANGED <<userDoc, fence, rec, run, auth, flight, purgedBy, devWrites>>
+
+DailyMarkOnly(f) ==
+    /\ MarkBeforeDailyPurge /\ faults < MaxFaults               \* died after the marker, before the first delete
+    /\ fam[f].exists /\ Eligible(f)
     /\ marker' = [marker EXCEPT ![f] = "pending"]
-    /\ UNCHANGED <<userDoc, fence, rec, run, auth, flight, purgedBy, faults, devWrites>>
+    /\ faults' = faults + 1
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, userDoc, fence, rec, run, auth, trig, flight, purgedBy, devWrites>>
 
 \* The daily purge's re-check one day later (D6), under the same timing assumption as the final pass.
 DailyRecheck(f) ==
     /\ marker[f] = "pending"
+    /\ ~fam[f].exists          \* the same daily run purges and re-marks a family that still exists before re-checks
     /\ WaitCoversCascades => ~InFlight(f)
     /\ residue' = [residue EXCEPT ![f] = FALSE]          \* recheckPurgedFamilies: recursiveDelete(family/{f})
     /\ marker' = [marker EXCEPT ![f] = "done"]
@@ -455,7 +472,7 @@ Next ==
         \/ \E f \in Fams : Join(u, f) \/ OtherParentLeave(u, f) \/ (\E k \in Kinds : DeviceRef(u, f, k))
         \/ \E d \in Dbs : DeviceUserDoc(u, d)
     \/ \E t \in AllTriggers : TriggerGuard(t) \/ TriggerWrite(t) \/ TriggerFail(t)
-    \/ \E f \in Fams : ThirtyDaysPass(f) \/ DailyPurge(f) \/ DailyRecheck(f)
+    \/ \E f \in Fams : ThirtyDaysPass(f) \/ DailyPurge(f) \/ DailyMarkOnly(f) \/ DailyRecheck(f)
 
 Spec == Init /\ [][Next]_vars
 
@@ -503,6 +520,12 @@ OwnTodosArchived ==
 \* D6: after the daily purge's re-check nothing is left under the family path.
 DailyRecheckLeavesNothing ==
     \A f \in Fams : marker[f] = "done" => ~residue[f]
+
+\* r1 B2: a write under a purged family always has a cleaner: a pending daily re-check marker, or a
+\* deletion that purged the family and has not completed (its final pass removes it).
+ResidueHasCleaner ==
+    \A f \in Fams : residue[f] => \/ marker[f] = "pending"
+                                 \/ \E u \in Uids : f \in purgedBy[u] /\ ~Completed(u)
 
 \* A family with another active parent is never purged.
 ActiveParentFamilyNeverPurged ==

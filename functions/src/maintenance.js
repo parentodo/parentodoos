@@ -4,7 +4,7 @@ const {
   TERMINAL_OPERATION_STATES,
 } = require("./lifecycle");
 const { dbFor, dataWithId } = require("./adapter-core");
-const { purgeFamily, markPurgedFamily, recheckPurgedFamilies } = require("./family-purge");
+const { purgeFamily, recheckPurgedFamilies } = require("./family-purge");
 
 async function purgeExpiredArchivedTodos(databaseId, now = new Date(), limit = 250) {
   const db = dbFor(databaseId);
@@ -76,8 +76,7 @@ async function purgeExpiredDeletedFamilies(databaseId, now = new Date(), limit =
   const results = [];
   for (const familyDoc of familySnapshot.docs) {
     try {
-      const purge = await purgeFamily(db, familyDoc.ref, now);
-      if (purge.state === "purged") await markPurgedFamily(db, familyDoc.id, now);
+      const purge = await purgeFamily(db, familyDoc.ref, now, { markRecheck: true });
       results.push({
         familyId: familyDoc.id,
         ok: purge.state === "purged",

@@ -2,7 +2,7 @@
 # sync = the commit at which the model was last checked against these files (its parent, for a commit that
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
-sync 324705e7
+sync a71e260a
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js

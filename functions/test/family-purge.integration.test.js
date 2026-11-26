@@ -236,3 +236,27 @@ test("D6: the daily purge's re-check removes a write that landed after the purge
   assert.deepEqual(await underFamily(familyRef), []);
   assert.equal((await db.collection("purgedFamilies").doc(familyId).get()).exists, false, "the marker is deleted after the re-check");
 });
+
+
+test("D6 order (r1 B2): a daily purge that fails at its marker write leaves no purged family without a marker", async () => {
+  const { DocumentReference } = require("firebase-admin/firestore");
+  const { familyId, familyRef } = await seedFamily({ label: "d6-order", family: deletedFamily(new Date(NOW.getTime() - 31 * DAY)) });
+  const set = DocumentReference.prototype.set;
+  let failed = false;
+  DocumentReference.prototype.set = function (...args) {
+    if (!failed && this.path === "purgedFamilies/" + familyId) {
+      failed = true;
+      return Promise.reject(Object.assign(new Error("unavailable"), { code: 14 }));
+    }
+    return set.apply(this, args);
+  };
+  try {
+    await purgeExpiredDeletedFamilies(DATABASE, NOW, 500);
+  } finally {
+    DocumentReference.prototype.set = set;
+  }
+  assert.equal(failed, true, "the marker write failed once");
+  await purgeExpiredDeletedFamilies(DATABASE, new Date(NOW.getTime() + MINUTE), 500);
+  assert.deepEqual(await underFamily(familyRef), [], "the family is purged by the next run");
+  assert.equal((await db.collection("purgedFamilies").doc(familyId).get()).exists, true, "and it carries its re-check marker");
+});
