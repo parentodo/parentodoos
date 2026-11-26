@@ -187,3 +187,9 @@ toRem  == (claimed \ IdsOf(req))
     /\ debounce' = (debounce \/ ("dayArm" \in FIX /\ sess = "ready"))
 +++ new
     /\ debounce' = debounce
+
+## M22 DropNotInTail | CodeTodayDrop.cfg | QuiescentExactMatch | S7 undone through its switch: the denied drop runs at once instead of as a tail link (the F2 seed CodeTodayDrop pins; review r8 behaviour check)
+--- old
+    IF "dropInTail" \in FIX
++++ new
+    IF FALSE

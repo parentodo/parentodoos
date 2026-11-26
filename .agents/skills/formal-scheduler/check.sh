@@ -188,7 +188,10 @@ while read -r name expected workers set _; do
   shrunk=""
   if [[ -z "$explored" || "$explored" == 0 ]]; then
     shrunk="explored no state"
-  elif [[ -n "$recorded" ]] && (( explored * 10 < recorded * 9 )); then
+  elif [[ ! "$recorded" =~ ^[1-9][0-9]{0,14}$ ]]; then
+    # Fail closed (review r8): a recorded count that is not a plain integer below 10^15 disables nothing.
+    shrunk="the recorded count '${recorded}' is not a plain integer (gen-cfgs.js DISTINCT)"
+  elif (( explored * 10 < recorded * 9 )); then
     shrunk="explored $explored states, below 90% of the recorded $recorded (gen-cfgs.js DISTINCT)"
   fi
   if [[ -n "$shrunk" && "$ok" == OK ]]; then ok=BAD; bad=$((bad + 1)); fi
@@ -214,7 +217,9 @@ while read -r name expected workers set _; do
       if ! node "${SCRIPT_DIR}/gen-cfgs.js" --apply-mutant "$mutant" "$vdir" > "$vlog" 2>&1; then
         vline="BAD | $name | vacuity | mutant $mutant does not apply (see $vlog)"
       else
-        run_tlc "${name}.cfg" "$workers" "$vlog" "$vdir" < /dev/null
+        # One worker (review r8): with several, which invariant TLC names first is not fixed, so the exact-invariant
+        # rule could flip on load. Mutant counterexamples are shallow, so this stays fast.
+        run_tlc "${name}.cfg" 1 "$vlog" "$vdir" < /dev/null
         vkill="$(sed -n 's/.*Invariant \([A-Za-z0-9_]*\) is violated.*/\1/p' "$vlog" | head -1)"
         if grep -q "is violated by the initial state" "$vlog"; then
           vline="BAD | $name | vacuity | mutant $mutant breaks $vkill in the initial state, which proves nothing (see $vlog)"
@@ -238,6 +243,25 @@ done < "$EXPECTED"
 if [[ $selected -eq 0 ]]; then
   echo "no cfg selected (set $SET, cfg$ONLY)" >&2
   exit 2
+fi
+
+# Behaviour, not text (review r8): every invariant must still kill its own mutant set. A narrowed invariant passes
+# every cfg and every text check, but the mutants it should catch survive. mutations.sh runs every block on its kill
+# cfg; a set run (not --cfg) fails when any block is not as required.
+if [[ "$ONLY" == " " ]]; then
+  echo "mutations.sh: every block on its kill cfg..."
+  set +e
+  bash "${SCRIPT_DIR}/mutations.sh" -j "${FSCHED_MUTATION_JOBS:-4}" --out "${OUT_DIR}/mutations" > "${OUT_DIR}/mutations.log" 2>&1
+  mcode=$?
+  set -e
+  if [[ $mcode -eq 0 ]]; then
+    mline="OK | mutations | every block killed by its invariant (or survived as a control) | ${OUT_DIR}/mutations/mutations.md"
+  else
+    mline="BAD | mutations | exit ${mcode}: $(grep -E '^MUTATIONS:' "${OUT_DIR}/mutations.log" | tail -1) | ${OUT_DIR}/mutations/mutations.md"
+    bad=$((bad + 1))
+  fi
+  echo "$mline" >> "$ROWS"
+  echo "  $mline"
 fi
 if [[ $bad -eq 0 ]]; then STATUS=PASS; EXIT=0; else STATUS=FAIL; EXIT=1; fi
 

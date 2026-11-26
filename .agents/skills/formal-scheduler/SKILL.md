@@ -7,6 +7,18 @@ description: "Formally verify RescheduleCoordinator notification rescheduling wi
 
 Use this skill when you change `RescheduleCoordinator` (its `+Scheduling` and `+Reconciliation` files), `BackgroundTaskRegistrar`, `NotificationScheduling`, `SlotAllocator` or `PromotedTodoScheduler`, or anything that starts, orders or cancels a notification pass. `coverage.txt` lists the covered files. `scripts/verify/check-formal-sync.js` fails when one of them changes without moving its `sync` line.
 
+
+## Known limits (after review round 9, 2026-11-26)
+
+The review rounds stop here (lead's stopping line). What the checks above still let through:
+
+- **A deliberate weakening in one reviewed commit.** An edit to the policy files (cfgs.txt, gen-cfgs.js's schema, expected.txt, mutations.txt) and the spec that keeps every mutant killed by its invariant, every count at or above 90% of DISTINCT and every coverage rule passes. The independent reviewer judges it; the POLICY lines, printed on every pass against the merge base with dev/build, list what changed and mark what got weaker.
+- **Vacuity is per mutant.** Each pass cfg proves only that its MUTANTS pairs still fail on their invariants. CodeTodayRace and CodeTodayDrop carry their whole measured fingerprint, and K_Core five pairs. The other cfgs carry one pair each, so a cut that keeps that one path passes, unless the distinct floor or the mutation set notices.
+- **The distinct floor is one-sided.** More states pass. A trade that removes interleavings and adds states elsewhere passes when no mutant notices. Example: PRIO TRUE with MaxFlips 4 on CodeTodayDrop, 449,812 states. Checked on 2026-11-26: every fingerprint mutant, the F2 seed M22 included, still dies on its own invariant there, and the PRIO change prints a POLICY line.
+- **The mutation set runs each block on its kill cfg only.** check.sh's set runs (the gate's fast set included) run all of mutations.sh. An invariant narrowed so that every block still dies passes.
+- **Which invariant is named first.** Main rows run TLC with the workers expected.txt gives (auto). Vacuity rows run one worker, because with several the first violated invariant can vary.
+- **Still open from earlier rounds:** D (the trace decoder's signedOut ?? false), r4 N1 (a transient auth error at launch clears the queue: owner question), and Q-F6 (one device check of the real BGTaskScheduler path).
+
 ## What the model is
 
 `RescheduleCoordinator.tla` is a code-level model of `performReschedule`. Passes interleave only where the code awaits: the permission query, each OS add, the `reconciliationTail` chain and the denied path's tail await. Each action comments the code lines it stands for, at origin/dev/build 0075bc54. The covered files are unchanged at the sync commit.

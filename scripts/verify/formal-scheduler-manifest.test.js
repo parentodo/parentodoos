@@ -232,7 +232,8 @@ test("a MUTANTS pair whose invariant is not the one its block names is refused",
 
 test("every invariant must be the target of a fast pass cfg's mutant", () => {
   const dir = copySkill();
-  edit(dir, "gen-cfgs.js", (t) => t.replace(/, \["M13", "NoLostChange"\]/, ""));
+  // Every pair that targets NoLostChange goes (K_Core's M13 and the seed fingerprints' M13 and M14).
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/, \["M1[34]", "NoLostChange"\]/g, ""));
   refused(dir, /MANIFEST: no fast pass cfg's mutant targets NoLostChange/);
 });
 
@@ -248,7 +249,7 @@ test("a policy change prints a one-line summary of what got weaker", () => {
   git("init", "-q"); git("add", "-A");
   git("-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "base");
   git("branch", "dev/build");
-  edit(dir, "gen-cfgs.js", (t) => t.replace(/cfgs: \["ActivationCtxFix"/, 'cfgs: ["DayRefreshSuspendedCopy", "ActivationCtxFix"').replace(/, \["M15", "QuiescentExactMatch"\]/, ", [\"M15\", \"QuiescentExactMatch\"], [\"M11\", \"QuiescentClaimsMatchOS\"]"));
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/cfgs: \["ActivationCtxFix"/, 'cfgs: ["DayRefreshSuspendedCopy", "ActivationCtxFix"').replace(/^(  K_Core: \[.*)\]\],$/m, "$1], [\"M11\", \"QuiescentClaimsMatchOS\"]],"));
   edit(dir, "cfgs.txt", (t) => t.replace(/(cfg K_Fail\n(?:    .*\n)*?    MaxPasses = )(\d+)/, (m, a, b) => a + (Number(b) + 1)));
   const r = manifest(dir);
   assert.match(r.output, /POLICY: K_Fail MaxPasses \d+ -> \d+ \(stronger\)/, r.output);
@@ -306,4 +307,10 @@ test("every expected.txt row has a recorded distinct-state count", () => {
   const dir = copySkill();
   edit(dir, "gen-cfgs.js", (t) => t.replace(/^  CodeTodayDrop: \d+,\n/m, ""));
   refused(dir, /MANIFEST: CodeTodayDrop has no recorded distinct-state count in gen-cfgs\.js DISTINCT/);
+});
+
+test("r8 probe: a recorded distinct count that is not a positive safe integer is refused (1e21 would disable the floor)", () => {
+  const dir = copySkill();
+  edit(dir, "gen-cfgs.js", (t) => t.replace(/^  CodeTodayDrop: 401697,$/m, "  CodeTodayDrop: 1e21,"));
+  refused(dir, /MANIFEST: gen-cfgs\.js DISTINCT gives CodeTodayDrop 1e\+21, which is not a positive safe integer/);
 });

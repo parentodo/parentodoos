@@ -57,9 +57,11 @@ const CONSTRAINTS = {
 // Review fsched-pins r6. Each pass cfg's vacuity mutants, by cfg name: [block id, the invariant that block names in
 // mutations.txt]. check.sh requires each to fail the cfg on exactly that invariant, not by the initial state.
 const MUTANTS = {
-  CodeTodayRace: [["M1", "NoDuplicateChannel"]],
+  // The two seed cfgs carry their whole measured fingerprint (review r8): every mutant that kills them, each on the
+  // invariant its block names, so a constant trade that keeps the state count (PRIO, MaxFlips) still shows.
+  CodeTodayRace: [["M1", "NoDuplicateChannel"], ["M8", "NoDuplicateChannel"], ["M10", "LaunchCleanupOnce"], ["M13", "NoLostChange"], ["M15", "QuiescentExactMatch"], ["M16", "QuiescentClaimsMatchOS"], ["R1", "NoBlindWipe"], ["M18", "NoBlindWipe"]],
   CodeTodayActivation: [["M10", "LaunchCleanupOnce"]],
-  CodeTodayDrop: [["M2", "QuiescentDeniedEmpty"]],
+  CodeTodayDrop: [["M2", "QuiescentDeniedEmpty"], ["M3", "QuiescentDeniedEmpty"], ["M10", "LaunchCleanupOnce"], ["M14", "NoLostChange"], ["R1", "NoBlindWipe"], ["M18", "NoBlindWipe"], ["M22", "QuiescentExactMatch"]],
   CodeTodayDay: [["M20", "NoStaleDayWhileReady"]],
   CodeTodayWide: [["M1", "NoDuplicateChannel"]],
   ActivationCtxFix: [["M10", "LaunchCleanupOnce"]],
@@ -293,6 +295,9 @@ function manifestProblems(spec, rendered) {
   for (const name of FAST) {
     const row = rows.get(name);
     if (!row || row.set !== "fast") problems.push(`gen-cfgs.js FAST names ${name}, which has no fast row in expected.txt at expected.txt:1. Fix: restore its fast row`);
+  }
+  for (const [name, n] of Object.entries(DISTINCT)) {
+    if (!Number.isSafeInteger(n) || n < 1) problems.push(`gen-cfgs.js DISTINCT gives ${name} ${n}, which is not a positive safe integer at gen-cfgs.js:1. Fix: record the count of a real run`);
   }
   for (const name of rows.keys()) {
     if (!(name in DISTINCT)) problems.push(`${name} has no recorded distinct-state count in gen-cfgs.js DISTINCT at gen-cfgs.js:1. Fix: record the count of a real TLC run`);
