@@ -27,14 +27,13 @@
 //   hand" and stays red.
 //
 // Known limits (the lane stopped at round 4: doc accuracy, not app safety):
-// - A number the change itself writes is checked only against the end of the file (DOC_LINE_EOF), never against the
-//   text it should point at, so a retarget to the wrong line passes.
+// - A number the change itself writes is judged in --all against the tree of the commit that wrote its doc line, so a
+//   later commit or a merge that moves its code fails. It is never checked against the text the author meant: a number
+//   wrong when written, and a number the staged change writes (--staged), are checked only against the end of the file.
 // - A bare-name or suffix cite to a file the change moves and edits in one go resolves to the new path, which the
 //   parent lacks, so its drift is not read; DOC_LINE_PATH does not fire either, because the name still resolves.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
-// - In --all the push is judged from the landing base, plus the tip commit from HEAD^. A cite that one commit of the
-//   push writes and a later non-tip commit moves passes (so does a move before a merge tip); only pre-commit sees it.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
 //   number can stay red: renumbering neighbours (6,7 to 7,8), or a fix to a number another line used. The failure
 //   then asks for a check by hand; write such a cite by symbol (a function or test name) instead of a line number.
@@ -259,16 +258,18 @@ function occurrences(text, block) {
   return found;
 }
 
-// Drift of the cites into the changed files between two trees. cites come from the head tree. An item is not judged
-// when its doc is edited in this change and the doc's parent has no cite of that file with those numbers (compared as
-// numbers, so :07 and :7-7 are :7): the change wrote that number, so it is the author's fix (DOC_LINE_EOF still
-// checks it).
+// Drift of the cites into the changed files between two trees. cites come from the head tree. When an item's doc is
+// edited in this change and the doc's parent has no cite of that file with those numbers (compared as numbers, so :07
+// and :7-7 are :7), the change wrote that number: it is judged against the tree of the commit that wrote its doc line
+// (writer(doc, line), from git blame), so code that a later commit or a merge moves is read; with no writer, or a line
+// not committed yet, it is the author's fix and only DOC_LINE_EOF checks it.
 // only(cite, item), when given, picks the items this base judges.
-function driftFindings(base, head, changed, cites, only = null) {
+function driftFindings(base, head, changed, cites, only = null, writer = null) {
   const touched = new Set(changed.filter((file) => base.has(file) && !isCiteDoc(file)));
-  const relevant = cites.filter((cite) => cite.file && !cite.pin && touched.has(cite.file));
-  if (!relevant.length) return { failures: [], notes: [] };
   const editedDocs = new Set(changed.filter(isCiteDoc));
+  const relevant = cites.filter((cite) => cite.file && !cite.pin
+    && (touched.has(cite.file) || (writer && editedDocs.has(cite.doc) && !isCiteDoc(cite.file))));
+  if (!relevant.length) return { failures: [], notes: [] };
   base.load([...touched, ...[...editedDocs].filter((doc) => base.has(doc))]);
   head.load([...touched]);
   const baseResolve = resolver(base.paths);
@@ -284,11 +285,15 @@ function driftFindings(base, head, changed, cites, only = null) {
     }
     return baseDocs.get(doc);
   };
-  // One item: null (not judged, or right), { note }, or { moved }.
-  const judge = (cite, item, docEdited = editedDocs.has(cite.doc)) => {
+  // One item: null (not judged, or right), { note }, or { moved }. The in-memory re-judge of a Fix passes written =
+  // false: a number the Fix writes has no writer yet.
+  const judge = (cite, item, docEdited = editedDocs.has(cite.doc), written = true) => {
     if (only && !only(cite, item)) return null;
-    if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) return null;
-    const before = base.read(cite.file);
+    let from = base;
+    if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) from = written && writer ? writer(cite.doc, cite.line) : null;
+    else if (!touched.has(cite.file)) return null;
+    if (!from || !from.has(cite.file)) return null;
+    const before = from.read(cite.file);
     const after = head.has(cite.file) ? head.read(cite.file) : null;
     const old = lines(before);
     if (item.a < 1 || item.b < item.a || item.b > old.length) return null;
@@ -342,7 +347,7 @@ function driftFindings(base, head, changed, cites, only = null) {
       .filter((cite) => cite.file).map((cite) => ({ ...cite, line }));
     const keys = again.flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`));
     const quoted = text.slice(from, to);
-    const safe = !edited && text.split(quoted).length === 2 && new Set(keys).size === keys.length && again.every((cite) => cite.items.every((item) => !judge(cite, item, true)));
+    const safe = !edited && text.split(quoted).length === 2 && new Set(keys).size === keys.length && again.every((cite) => cite.items.every((item) => !judge(cite, item, true, false)));
     failures.push(`DOC_LINE_DRIFT: this change moves the text that ${doc} cites as ${what}, at ${doc}:${line}. `
       + (safe ? `Fix: in ${doc} line ${line}, change "${text.slice(from, to)}" to "${fixed.slice(from, to + shift)}".`
         : `No safe automatic fix: check this cite by hand (renumbering it would leave the line wrong).`));
@@ -360,6 +365,23 @@ function changedPaths(root, args) {
 
 function parentsOf(root, rev) {
   return git(root, ["rev-list", "--parents", "-n", "1", rev]).toString("utf8").trim().split(" ").slice(1);
+}
+
+// writer(doc, line): the tree of the commit that wrote that line of the doc on disk (git blame of the working tree), or
+// null for a line not committed yet. One blame per doc, one tree per commit.
+function writerOf(root) {
+  const blames = new Map();
+  const trees = new Map();
+  return (doc, line) => {
+    if (!blames.has(doc)) {
+      const out = gitOk(root, ["blame", "-l", "-s", "--", doc]);
+      blames.set(doc, out.status === 0 ? lines(out.stdout).map((row) => (/^\^?([0-9a-f]{40})\s/.exec(row) || [])[1]) : []);
+    }
+    const sha = blames.get(doc)[line - 1];
+    if (!sha || /^0+$/.test(sha)) return null;
+    if (!trees.has(sha)) trees.set(sha, openTree(root, sha));
+    return trees.get(sha);
+  };
 }
 
 const isCommit = (root, rev) => Boolean(rev) && !/^0+$/.test(rev) && gitOk(root, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).status === 0;
@@ -423,8 +445,10 @@ function run(root, mode, rev) {
   const cites = allCites(head);
   const problems = mode === "--commit" ? [] : eofFindings(head, cites, base);
   const drift = { failures: [], notes: [] };
+  // --all judges a number the push wrote against the commit that wrote it (a later commit or a merge may move its code).
+  const writer = mode === "--all" && hasHead ? writerOf(root) : null;
   for (const at of bases || (base ? [{ tree: base, changed }] : [])) {
-    const found = driftFindings(at.tree, head, at.changed, cites, at.only || null);
+    const found = driftFindings(at.tree, head, at.changed, cites, at.only || null, writer);
     drift.failures.push(...found.failures);
     drift.notes.push(...found.notes);
   }
