@@ -66,7 +66,7 @@ replay_run_files() {
     cd "$REPO_DIR" || exit 1
     for spec in $REPLAY_MODULE_INPUTS_WHEN_PRESENT $REPLAY_MODULE_INPUTS ${specs[@]+"${specs[@]}"} $REPLAY_HARNESS_FILES; do
       listed="$(git -c core.quotePath=false ls-files -co --exclude-standard -- "$spec")" || exit 1
-      if [ -z "$listed" ] && ! printf '%s\n' $REPLAY_MODULE_INPUTS_WHEN_PRESENT | grep -qxF -- "$spec"; then
+      if [ -z "$listed" ] && ! grep -qxF -- "$spec" <<<"$(printf '%s\n' $REPLAY_MODULE_INPUTS_WHEN_PRESENT)"; then
         echo "$LOG_PREFIX replay cache: $spec matches no file" >&2
         exit 1
       fi

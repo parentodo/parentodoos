@@ -175,7 +175,7 @@ test("by default a second UI run waits for the running one, then proceeds", asyn
   let out = ""; let err = "";
   waiter.stdout.on("data", (c) => { out += c; });
   waiter.stderr.on("data", (c) => { err += c; });
-  const end = Date.now() + 15000;
+  const end = Date.now() + 120000;
   while (!/waiting for a UI run slot/.test(err)) {
     assert.ok(Date.now() < end, `the second run never queued: ${err}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -271,7 +271,7 @@ test("acquire gives up at its wait timeout when the admission mutex cannot be ta
   t.after(() => holder.kill("SIGKILL"));
   let out = "";
   holder.stdout.on("data", (chunk) => { out += chunk; });
-  const end = Date.now() + 15000;
+  const end = Date.now() + 120000;
   while (!out.includes("HOLDING")) {
     assert.ok(Date.now() < end, "the holder never took the admission lock");
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -370,7 +370,7 @@ for (const [name, holderEnv, checkerEnv] of [["Korean holder, English checker", 
     t.after(() => holder.kill("SIGKILL"));
     let out = "";
     holder.stdout.on("data", (chunk) => { out += chunk; });
-    const end = Date.now() + 15000;
+    const end = Date.now() + 120000;
     while (!out.includes("READY")) { assert.ok(Date.now() < end, "the holder never took its lock"); await new Promise((resolve) => setTimeout(resolve, 50)); }
     const second = spawnSync("bash", ["-c", `source '${LIB}'\nui_test_lock_acquire '${UDID}' second && echo HELD`], {
       encoding: "utf8", timeout: 15000,

@@ -101,7 +101,7 @@ Apple 문서는 `GET /v1/ciBuildActions/{id}/testResults`를 제공한다. 설�
 
 ### P2-1. 얕은 클론과 리뷰 영수증 계약
 
-`scripts/review/review-receipt.sh:28`은 `git merge-base --is-ancestor`로 base와 head의 계보를 검사한다. 73행은 base가 head의 조상이어야 하고, 154-166행은 rev가 영수증 범위 안에 있어야 한다고 요구한다. 전체 이력이 없는 얕은 체크아웃에서는 이 검사가 실패할 수 있다. 원본 파이프라인 보고서 §6도 "얕은 클론"을 차단 요소로 적었다.
+`scripts/review/review-receipt.sh:51`은 `git merge-base --is-ancestor`로 base와 head의 계보를 검사한다. 73행은 base가 head의 조상이어야 하고, 154-166행은 rev가 영수증 범위 안에 있어야 한다고 요구한다. 전체 이력이 없는 얕은 체크아웃에서는 이 검사가 실패할 수 있다. 원본 파이프라인 보고서 §6도 "얕은 클론"을 차단 요소로 적었다.
 
 최종 169행은 리뷰 영수증이 Git common 디렉터리에 연결된다고만 하고, 229-235행의 미검증 범위에도 체크아웃 깊이가 없다. Cloud 체크아웃이 전체 이력을 주는지 확인하고, 필요하면 `ci_post_clone.sh`에서 `git fetch --unshallow`를 실행해야 한다.
 
@@ -131,7 +131,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 
 ### P3-2. iPhone 18 Pro 한 대는 코드가 강제하지 않는다
 
-최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:236-240`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:200-220`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:28,155`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
+최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:236-240`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:200-220`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
 
 ### P3-3. "녹화 파일"의 범위
 

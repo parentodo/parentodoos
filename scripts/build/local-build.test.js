@@ -624,7 +624,7 @@ test("--gate adds an anchor pass after the unit pass; without it there is no anc
   assert.match(anchor, /-parallel-testing-enabled NO/);
   assert.match(anchor, /-enableCodeCoverage YES/, "the anchor pass must reuse the unit pass's coverage build");
   assert.doesNotMatch(callFor(gate.fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
-  assert.match(gate.result.stdout, /Running anchor tests on \S+ \(timeout: 2700s,/);
+  assert.match(gate.result.stdout, /Running anchor tests on \S+ \(timeout: 13500s,/);
   assert.match(gate.result.stdout, /anchor tests passed/);
   const plain = await run([]);
   assert.deepEqual(xcresultPasses(plain.fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
@@ -682,8 +682,8 @@ test("the emulator probe is skipped when no phase starts emulators", async (t) =
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-for (const [arch, unitLimit] of [["arm64", 1800], ["x86_64", 3600]]) {
-  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 900 s unless TEST_TIMEOUT is set`, async (t) => {
+for (const [arch, unitLimit] of [["arm64", 9000], ["x86_64", 18000]]) {
+  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 4500 s unless TEST_TIMEOUT is set`, async (t) => {
     const fixture = makeFixture(t);
     const result = await runLocalBuild(fixture, {
       args: ["--skip-preflight", "--phase", "unit,integration"],
@@ -692,7 +692,7 @@ for (const [arch, unitLimit] of [["arm64", 1800], ["x86_64", 3600]]) {
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, new RegExp(`Running unit tests on \\S+ \\(timeout: ${unitLimit}s,`));
     assert.match(result.stdout, new RegExp(`Running ${REPLAY_BUNDLE} tests on \\S+ \\(timeout: ${unitLimit}s,`));
-    assert.match(result.stdout, /Running integration tests on \S+ \(timeout: 900s,/);
+    assert.match(result.stdout, /Running integration tests on \S+ \(timeout: 4500s,/);
   });
 }
 

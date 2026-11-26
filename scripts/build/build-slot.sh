@@ -507,7 +507,7 @@ slot_owned_by() {
 
 live_xcodebuild_users() {
   local path="$1"
-  xcodebuild_processes | awk -v a="$path" -v b="${path%/}" '
+  xcodebuild_processes | a="$path" b="${path%/}" awk 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"] }
     {
       for (i = 1; i < NF; i++) {
         if ($i == "-derivedDataPath") {

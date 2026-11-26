@@ -93,9 +93,8 @@ render_digest() {
     return 1
   }
   for suite in $suites; do
-    declared="$(cd "$repo" && grep -rlE \
-      "^[[:space:]]*(@MainActor[[:space:]]+)?(final[[:space:]]+)?(class|struct)[[:space:]]+${suite}([^A-Za-z0-9_]|\$)" \
-      parentodo-ios/ParentodoTests 2>/dev/null)" || {
+    suite_decl="^[[:space:]]*(@MainActor[[:space:]]+)?(final[[:space:]]+)?(class|struct)[[:space:]]+${suite}([^A-Za-z0-9_]|\$)"
+    declared="$(cd "$repo" && grep -rlE "$suite_decl" parentodo-ios/ParentodoTests 2>/dev/null)" || {
       echo "$LOG_PREFIX render suites: $suite is not declared in parentodo-ios/ParentodoTests" >&2
       return 1
     }

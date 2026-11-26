@@ -42,7 +42,7 @@ replay_row_faults() {
   for token in $REPLAY_ROW_SINGLE_KEYS; do
     [ "$(replay_field "$row" "$token" | wc -l)" -le 1 ] || echo "$id: more than one $token= column"
   done
-  [[ "$(replay_field "$row" seconds | head -1)" =~ ^[1-9][0-9]*$ ]] || echo "$id: seconds=<estimate> is required"
+  [[ "$(replay_field "$row" seconds | sed -n 1p)" =~ ^[1-9][0-9]*$ ]] || echo "$id: seconds=<estimate> is required"
   [ -n "$(replay_field "$row" in)" ] || echo "$id: no in=<path> column"
   for value in $(replay_field "$row" env) $(replay_field "$row" nightly-env) $(replay_field "$row" nightly-part | tr ',' ' '); do
     [[ "$value" =~ $REPLAY_ENV_PATTERN ]] ||
@@ -83,22 +83,22 @@ replay_load_runs() {
       log "ERROR: $REPLAY_SUITES_FILE: $faults" >&2
       exit 1
     fi
-    suite="$(replay_field "$row" suite | head -1)"
+    suite="$(replay_field "$row" suite | sed -n 1p)"
     suite="${suite:-$id}"
     # unit=keep: the unit pass runs the suite too (its own, shorter selection of the same type).
-    if [ "$(replay_field "$row" unit | head -1)" != keep ] && [ "${skipped#* $suite }" = "$skipped" ]; then
+    if [ "$(replay_field "$row" unit | sed -n 1p)" != keep ] && [ "${skipped#* $suite }" = "$skipped" ]; then
       REPLAY_SKIP_FLAGS+=("-skip-testing:ParentodoTests/$suite")
       skipped="$skipped$suite "
     fi
     env="$(replay_field "$row" env | tr '\n' ' ')"
-    seconds="$(replay_field "$row" seconds | head -1)"
-    limit="$(replay_field "$row" timeout | head -1)"
+    seconds="$(replay_field "$row" seconds | sed -n 1p)"
+    limit="$(replay_field "$row" timeout | sed -n 1p)"
     parts=""
     if [ "$tier" = nightly ]; then
       [ -z "$(replay_field "$row" nightly-env)" ] || env="$(replay_field "$row" nightly-env | tr '\n' ' ')"
       parts="$(replay_field "$row" nightly-part)"
-      n="$(replay_field "$row" nightly-seconds | head -1)"; seconds="${n:-$seconds}"
-      n="$(replay_field "$row" nightly-timeout | head -1)"; limit="${n:-$limit}"
+      n="$(replay_field "$row" nightly-seconds | sed -n 1p)"; seconds="${n:-$seconds}"
+      n="$(replay_field "$row" nightly-timeout | sed -n 1p)"; limit="${n:-$limit}"
     fi
     [ -z "$limit" ] || limit="$(replay_limit_for_host "$limit")"
     n=0

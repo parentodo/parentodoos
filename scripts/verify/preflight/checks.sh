@@ -29,7 +29,9 @@ check_worktree_consistency() {
     record worktree_consistency refuse false false "worktree toplevel missing" none
     return
   fi
-  if ! git worktree list 2>/dev/null | grep -qF "$REPO_TOPLEVEL"; then
+  local worktrees
+  worktrees="$(git worktree list 2>/dev/null || true)"
+  if ! grep -qF -- "$REPO_TOPLEVEL" <<<"$worktrees"; then
     warn "current dir not in 'git worktree list' — detached or orphaned"
     record worktree_consistency warn false false "not registered in git worktree list" none
     return
@@ -57,7 +59,7 @@ check_firebase_project() {
     return
   fi
   local active
-  active="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null | grep -Eo '[a-z0-9-]+ \(' | head -1 | tr -d ' (' || echo "")"
+  active="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null | grep -Eo '[a-z0-9-]+ \(' | sed -n 1p | tr -d ' (' || echo "")"
   if [ -z "$active" ]; then
     # Fall back to parsing differently
     active="$(cd "${REPO_TOPLEVEL:-.}" && firebase use 2>/dev/null | tail -1 | awk '{print $NF}' | tr -d '()')"
@@ -223,7 +225,7 @@ check_split_equivalence() {
     record split_equivalence refuse true false "split equivalent" none
     return
   fi
-  printf '%s\n' "$out" | grep -E 'ERROR' | head -5 | sed 's/^\[split-equivalence\]/[preflight]/'
+  printf '%s\n' "$out" | grep -E 'ERROR' | sed -n '1,5p' | sed 's/^\[split-equivalence\]/[preflight]/'
   warn "a test or suite struct went missing since the merge base; run node scripts/verify/check-split-equivalence.js"
   record split_equivalence refuse false false "split equivalence broken" manual
 }
@@ -252,7 +254,7 @@ check_scheme_declarations() {
     record scheme_declarations refuse true false "schemes declared" none
     return
   fi
-  printf '%s\n' "$out" | grep -E 'ERROR' | head -5 | sed 's/^\[schemes\]/[preflight]/'
+  printf '%s\n' "$out" | grep -E 'ERROR' | sed -n '1,5p' | sed 's/^\[schemes\]/[preflight]/'
   warn "a scheme declaration is missing or misplaced; run node scripts/verify/check-schemes.js"
   record scheme_declarations refuse false false "scheme declaration broken" manual
 }
@@ -262,7 +264,7 @@ check_dd_lock() {
   # Gather active xcodebuild processes (excluding our own pgroup)
   local our_ppid=$$
   local active_count
-  active_count=$(pgrep -fl xcodebuild 2>/dev/null | grep -v "^$our_ppid " | wc -l | tr -d ' ')
+  active_count=$(pgrep -fl xcodebuild 2>/dev/null | grep -v -e "^$our_ppid " | awk 'END { print NR }' | tr -d ' ')
   if [ "$active_count" -eq 0 ]; then
     ok "no concurrent xcodebuild"
     record dd_lock refuse true false "no concurrent xcodebuild" none
@@ -272,7 +274,7 @@ check_dd_lock() {
   local shared
   shared=$(ps -ww -axo command= 2>/dev/null \
     | grep -E '[/ ]xcodebuild([[:space:]]|$)' \
-    | sed -n 's/.*-derivedDataPath \([^ ]*\).*/\1/p' | sort | uniq -d | head -3 | tr '\n' ' ')
+    | sed -n 's/.*-derivedDataPath \([^ ]*\).*/\1/p' | sort | uniq -d | sed -n '1,3p' | tr '\n' ' ')
   if [ -n "$shared" ]; then
     warn "two live xcodebuild share one build.db ($shared) — they block on each other; use scripts/build/xcodebuild-isolated.sh"
     record dd_lock warn false false "shared build.db: $shared" manual
@@ -427,7 +429,7 @@ check_uncommitted_overlap() {
   fi
   # Check for other active claude/tmux/fastlane sessions touching this repo
   local other_sessions
-  other_sessions=$(pgrep -fl "claude|fastlane|xcodebuild" 2>/dev/null | grep -v grep | grep -v "^$$ " | wc -l | tr -d ' ')
+  other_sessions=$(pgrep -fl "claude|fastlane|xcodebuild" 2>/dev/null | grep -v grep | grep -v -e "^$$ " | awk 'END { print NR }' | tr -d ' ')
   if [ "$other_sessions" -gt 1 ]; then
     warn "$dirty_count uncommitted file(s) AND $other_sessions other dev procs — confirm you're not overwriting a parallel session (\`git status\`)"
     record uncommitted_overlap warn false false "uncommitted + parallel procs" manual
@@ -467,7 +469,7 @@ check_functions_runtime() {
   case "$rc" in
     0) ok "$out"; record functions_runtime refuse true false "runtime matches deploy" none ;;
     2) warn "$out"; record functions_runtime warn false false "no engines.node" manual ;;
-    *) printf '%s\n' "$out" | grep -E 'ERROR' | head -3 | sed 's/^\[functions-runtime\]/[preflight]/'
+    *) printf '%s\n' "$out" | grep -E 'ERROR' | sed -n '1,3p' | sed 's/^\[functions-runtime\]/[preflight]/'
        warn "functions runtime is not deployable; run node scripts/verify/check-functions-runtime.js"
        record functions_runtime refuse false false "functions runtime not deployable" manual ;;
   esac
