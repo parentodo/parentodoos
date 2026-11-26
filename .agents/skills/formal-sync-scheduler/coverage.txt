@@ -33,7 +33,14 @@
 # and no pinned one, so no model step reaches the new refusal. At f68508aa check.sh (46 runs), mutations.sh (21/21),
 # check-sync-graph-current.sh and functions/test/formal-sync-graph-replay.test.js (5/5) passed. With the new line widened
 # to refuse every chain request, the Node replay fails 4 of 5, so the replay reaches it. The model was not changed.
-sync f68508aa46d07a268ae9e65fccf3a2c9de1e152f
+# 2026-11-26 (lane fix/anchors-lc-prov-103, merge of dev/build ad0508e4): 7ec229f3 makes the client archive and restore
+# transactions (TodoRepositoryClientLifecycle.swift archiveFields, restoreFields) clear member_archive_provenance when the Todo
+# has one (LC-PROV, #103). No effect on this model: archive and restore are not modelled (SKILL.md, ArchiveRewrite), and
+# transitionFields, the status gate the model cites, is unchanged; its cite moved from :224-259 to :233-268 (9 lines added
+# above it). At f72cb655 check.sh (46 runs), mutations.sh (21/21), check-sync-graph-current.sh and
+# functions/test/formal-sync-graph-replay.test.js passed. No break was run: no model step reaches the changed code. The model
+# was not changed.
+sync f72cb655192066848070dae72327f80d3efd03d5
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

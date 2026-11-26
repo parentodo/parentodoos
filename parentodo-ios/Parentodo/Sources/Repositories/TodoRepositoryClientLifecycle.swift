@@ -175,7 +175,7 @@ extension TodoRepository {
             : NSNull()
         // Rules accept 29..31 days around request.time + 30d; a device clock skewed beyond
         // that band is denied and surfaces as permissionDenied rather than retried.
-        return [
+        let fields: [String: Any] = [
             "status": TodoStatus.archived.rawValue,
             "archived_at": FieldValue.serverTimestamp(),
             "archived_by": request.actorMemberId,
@@ -188,6 +188,15 @@ extension TodoRepository {
             "updated_at": FieldValue.serverTimestamp(),
             "updated_by": request.actorMemberId
         ]
+        return fields.merging(clearedCascadeMark(todoData)) { lifecycle, _ in lifecycle }
+    }
+
+    /// LC-PROV (#103, owner 2026-11-24): a hand archive or restore clears the member-cascade mark, so a member restore
+    /// brings back only the Todos its own cascade archived. As in `todo-lifecycle.js`, the key is written only when the
+    /// Todo has a mark; the rules let a client write it only to clear it.
+    nonisolated private static func clearedCascadeMark(_ todoData: [String: Any]) -> [String: Any] {
+        guard let mark = todoData["member_archive_provenance"], !(mark is NSNull) else { return [:] }
+        return ["member_archive_provenance": NSNull()]
     }
 
     nonisolated private static func restoreFields(
@@ -218,7 +227,7 @@ extension TodoRepository {
             "completion_provenance": NSNull(),
             "updated_at": FieldValue.serverTimestamp(),
             "updated_by": request.actorMemberId
-        ]) { _, lifecycle in lifecycle }
+        ].merging(clearedCascadeMark(todoData)) { lifecycle, _ in lifecycle }) { _, lifecycle in lifecycle }
     }
 
     nonisolated private static func transitionFields(

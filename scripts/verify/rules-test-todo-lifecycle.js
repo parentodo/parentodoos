@@ -489,6 +489,70 @@ async function runLifecycleUpdateMatrix(ctx) {
     ], largeOwner.idToken),
   );
 
+  // LC-PROV (#103, owner 2026-11-24): a hand archive or restore clears the member-cascade mark. The client may write
+  // member_archive_provenance only to clear it, and an older app that leaves the key alone is still allowed.
+  const cascadeMark = () => map({ member_id: s("child-1"), operation_id: s("member-archive-op") });
+  await seedAdmin(`${root}/todos/client-archive-marked`, validTodo({ member_archive_provenance: cascadeMark() }));
+  await expectLifecycleAllowed(
+    "client archive of a marked Todo may clear the member-cascade mark",
+    commit([
+      lifecycleCommit(
+        `${root}/todos/client-archive-marked`,
+        archiveLifecycleFields({ member_archive_provenance: n() }),
+        [...archiveLifecycleMask, "member_archive_provenance"],
+        ["archived_at", "updated_at"],
+      ),
+    ], owner.idToken),
+  );
+  await seedAdmin(`${root}/todos/client-restore-marked`, archivedLifecycleTodo({ member_archive_provenance: cascadeMark() }));
+  await expectLifecycleAllowed(
+    "client restore of a marked Todo may clear the member-cascade mark",
+    commit([
+      lifecycleCommit(
+        `${root}/todos/client-restore-marked`,
+        restoreLifecycleFields({ member_archive_provenance: n() }),
+        [...restoreLifecycleMask, "member_archive_provenance"],
+        ["updated_at"],
+      ),
+    ], owner.idToken),
+  );
+  await seedAdmin(`${root}/todos/client-archive-marked-kept`, validTodo({ member_archive_provenance: cascadeMark() }));
+  await expectLifecycleAllowed(
+    "client archive of a marked Todo that leaves the mark alone is still allowed (an app from before #103)",
+    commit([
+      lifecycleCommit(
+        `${root}/todos/client-archive-marked-kept`,
+        archiveLifecycleFields(),
+        archiveLifecycleMask,
+        ["archived_at", "updated_at"],
+      ),
+    ], owner.idToken),
+  );
+  await seedAdmin(`${root}/todos/client-archive-forged-mark`, validTodo());
+  await expectDenied(
+    "client archive that writes a member-cascade mark is denied",
+    commit([
+      lifecycleCommit(
+        `${root}/todos/client-archive-forged-mark`,
+        archiveLifecycleFields({ member_archive_provenance: cascadeMark() }),
+        [...archiveLifecycleMask, "member_archive_provenance"],
+        ["archived_at", "updated_at"],
+      ),
+    ], owner.idToken),
+  );
+  await seedAdmin(`${root}/todos/client-restore-forged-mark`, archivedLifecycleTodo());
+  await expectDenied(
+    "client restore that writes a member-cascade mark is denied",
+    commit([
+      lifecycleCommit(
+        `${root}/todos/client-restore-forged-mark`,
+        restoreLifecycleFields({ member_archive_provenance: cascadeMark() }),
+        [...restoreLifecycleMask, "member_archive_provenance"],
+        ["updated_at"],
+      ),
+    ], owner.idToken),
+  );
+
   if (acceptedFailures.length > 0) throw new Error(acceptedFailures.join("\n"));
 }
 

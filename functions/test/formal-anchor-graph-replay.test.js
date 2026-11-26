@@ -45,12 +45,8 @@ const KNOWN_DIFFERENCES = {
     "AR-10 t2.end": { edges: 109, sha256: "23c425f97ca9617f105f53ed6e921eb14192afcded799d082764426f8cb2df93" },
     "AR-10 t2.start": { edges: 78, sha256: "072ac8a795187db0618e41d158ccb5e9054e28334313dfcb4fa75dd2a43c586b" },
     "AR-10 t2.start,t2.end": { edges: 8001, sha256: "0ee21a53aa22c0dd020cb89c3e5b45510cdbae003caeca9ea7e99f59bad44e43" },
-    "G36 t2.end": { edges: 10734, sha256: "9a073d0b640061101b6c151f3145fbb9cf4aec32e5ad5f26fd561722b9af183f" },
+    "G36 t2.end": { edges: 11457, sha256: "3cc43256afc2fedc06deb265cc910bd138a1c589d0cfe84d9c3cc0c571121ecb" },
     "G36+AR-08 t2.end,ops": { edges: 723, sha256: "eceef4537232f8072c5effea676676e49a535eb5412212927795ac4c4fa080a9" },
-    "G36+LC-PROV t2.end,t2.byCascade": { edges: 723, sha256: "8cdd9038e838005096ff54349163b6544aee8f12f9fdd213a5f80a9d026da44a" },
-    "LC-PROV t1.byCascade": { edges: 35907, sha256: "7740bad3711d8d4d208b6034289751564c2b7881b37247b7ecdd202dd9199429" },
-    "LC-PROV t2.byCascade": { edges: 35233, sha256: "5675e3cac7ba869195bdb700619c39c3b9940481ead21e3ff31e86d6e48f5fbf" },
-    "LC-PROV t3.byCascade": { edges: 40103, sha256: "378186f474da2d37299421e46c8463fed6f3a01aa1adbadc40e69451fdcef1ff" },
   },
 };
 
