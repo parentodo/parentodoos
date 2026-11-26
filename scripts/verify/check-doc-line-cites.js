@@ -354,8 +354,10 @@ function note(message) {
   try { fs.writeSync(3, `${message}\n`); } catch { process.stderr.write(`${message}\n`); }
 }
 
+// Through scripts/verify/lib/changed-paths.js, the one lister the CHANGED_PATHS guard allows (train 1, hooks-targeted).
 function changedPaths(root, args) {
-  return git(root, ["diff", "--name-only", "--no-renames", "-z", ...args]).toString("utf8").split("\0").filter(Boolean);
+  const { changedPaths: listChanged } = require("./lib/changed-paths.js");
+  return args[0] === "--cached" ? listChanged({ root, staged: true }) : listChanged({ root, from: args[0], to: args[1] });
 }
 
 function parentsOf(root, rev) {

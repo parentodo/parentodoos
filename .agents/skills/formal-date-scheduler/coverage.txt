@@ -89,8 +89,11 @@
 # app-civil's line and drops the now unused private helper. DataModelSchedulePolicy.swift on the merged tree equals b6106ea3.
 # Month arithmetic is outside the model (integer days). The sync line keeps 65e9e8cc for this merge commit; the covered files
 # differ from it by lifecycle-shift.js (5a6f38d6, a Custom shift end's integer day delta, the same value for in-range dates)
-# and ScheduleShiftService.swift (app-civil round 4, noted above). The next commit moves the sync line to this merge.
-sync 65e9e8cc16a1fe3963ae4187c956d043d7aeefea
+# and ScheduleShiftService.swift (app-civil round 4, noted above). The integ fixup commit moves the sync line (below).
+# 2026-11-26 (integ/2026-11-26 fixup): the sync line moves to 138c2281, the train-2 head before this fixup. The covered files
+# are byte-identical at 6e7928b3 (the app-civil merge, notes above) and 138c2281: the later merges of fix/churn-test-wait and
+# fix/ios-custom-month-shift touch no covered file. No covered file is edited by the fixup.
+sync 138c228184e36e811b0c6ce78397bb5afd5c442a
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift

@@ -17,7 +17,7 @@ past-window guard (`executeShift` modes `.withChain` / `.soloRelative` /
 `store.scheduleAnchorDates(for: store.todos)` into
 `ScheduleShiftService.shiftWithChain` / `shiftSolo`. After the shiftfix-api
 merge, the service derives the written window from anchor baseline + offset
-(`shiftWindowFromAnchor`, `DataModelSchedulePolicy.swift:293`) when an anchor is
+(`shiftWindowFromAnchor`, `DataModelSchedulePolicy.swift:272`) when an anchor is
 supplied, and falls back to step arithmetic otherwise. The guard previously saw
 only the fallback window, so it could refuse a shift the server allows (late
 February +1 month: step end 03-28 vs replay end 03-31) or allow one it refuses.
