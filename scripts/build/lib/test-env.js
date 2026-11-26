@@ -31,6 +31,9 @@ const SEALED = [
   "PARENTODO_SCRIPT_TESTS_STAMP",
   "PARENTODO_SKIP_KEYCHAIN_RESET",
   "PARENTODO_TEST_PASS_DERIVED_DATA_PATH",
+  // A caller's stall time or poll would change when every fixture pass gives up.
+  "PARENTODO_TEST_STALL_POLL_SECONDS",
+  "PARENTODO_TEST_STALL_SECONDS",
   // functions-test-deps.js --record owns these: a test child that inherits them writes its reads into the caller's trace.
   "PARENTODO_TRACE_DIR",
   "PARENTODO_TRACE_ROOT",

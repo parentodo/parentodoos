@@ -107,27 +107,53 @@ run_test_pass() {
     done &
   local filter_pid=$!
 
-  # Watchdog: kill xcodebuild if stuck beyond timeout. The xcodebuild
-  # status is captured explicitly instead of trusting the log-filtering
-  # pipeline status; otherwise a clean EOF from `while read` can trip
-  # `set -euo pipefail` after a successful "** TEST SUCCEEDED **".
+  # Watchdog: kill xcodebuild when the pass outlives its timeout, or when its log stops growing for the stall time (a
+  # test that hangs, or XCTest relaunching after an allowance timeout and running nothing: train 1 sat 900 s like that).
+  # The stall time is three times the test plan's 300 s allowance, so a slow test that still runs is never cut, and a
+  # hang ends in minutes instead of at the pass timeout. The xcodebuild status is captured explicitly instead of trusting
+  # the log-filtering pipeline status; otherwise a clean EOF from `while read` can trip `set -euo pipefail` after a
+  # successful "** TEST SUCCEEDED **".
+  local stall_seconds stall_poll
+  stall_seconds="${PARENTODO_TEST_STALL_SECONDS:-900}"
+  stall_poll="${PARENTODO_TEST_STALL_POLL_SECONDS:-15}" # bound-ok: poll interval, limits no work
+  case "$stall_seconds" in ''|0|*[!0-9]*) stall_seconds=900 ;; esac
+  case "$stall_poll" in ''|0|*[!0-9]*) stall_poll=15 ;; esac # bound-ok: poll interval, limits no work
+  log "$label stall check: the pass fails after ${stall_seconds}s with no new output in $pass_log_path"
   (
     # Absolute path: a fixture that stubs sleep on PATH must not fire this early.
     # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe.
     # The TERM that ends the watchdog ends its sleep too, wherever it lands: before the sleep starts, before its pid is
     # known, or during the wait. Killed alone, the shell left the sleep running for up to an hour after the pass.
     run_record_self || exit 0
-    local sleep_pid="" stopped=""
+    local sleep_pid="" stopped="" started now size last_size=-1 last_change step reason=""
     trap 'stopped=1; [ -z "$sleep_pid" ] || kill "$sleep_pid" 2>/dev/null' TERM
-    /bin/sleep "$pass_timeout" >/dev/null 2>&1 &
-    sleep_pid=$!
-    [ -n "$stopped" ] || wait "$sleep_pid"
-    if [ -n "$stopped" ]; then kill "$sleep_pid" 2>/dev/null; exit 0; fi
+    started=$(date +%s)
+    last_change=$started
+    while [ -z "$reason" ]; do
+      now=$(date +%s)
+      step=$stall_poll
+      [ $((pass_timeout - (now - started))) -ge "$step" ] || step=$((pass_timeout - (now - started)))
+      [ $((stall_seconds - (now - last_change))) -ge "$step" ] || step=$((stall_seconds - (now - last_change)))
+      [ "$step" -ge 1 ] || step=1
+      /bin/sleep "$step" >/dev/null 2>&1 &
+      sleep_pid=$!
+      [ -n "$stopped" ] || wait "$sleep_pid"
+      if [ -n "$stopped" ]; then kill "$sleep_pid" 2>/dev/null; exit 0; fi
+      sleep_pid=""
+      now=$(date +%s)
+      size=$(($(wc -c < "$pass_log_path" 2>/dev/null || echo 0)))
+      if [ "$size" -ne "$last_size" ]; then last_size=$size; last_change=$now; fi
+      if [ $((now - started)) -ge "$pass_timeout" ]; then
+        reason="TIMEOUT: $label tests stuck for ${pass_timeout}s!"
+      elif [ $((now - last_change)) -ge "$stall_seconds" ]; then
+        reason="STALL: $label tests wrote no output for ${stall_seconds}s (a hung test, or an XCTest relaunch that runs nothing)!"
+      fi
+    done
     local xcode_pid=""
     xcode_pid=$(cat "$pid_file" 2>/dev/null || true)
     if kill -0 "$xcode_pid" 2>/dev/null; then
       echo ""
-      echo "$LOG_PREFIX $(date '+%H:%M:%S') TIMEOUT: $label tests stuck for ${pass_timeout}s!"
+      echo "$LOG_PREFIX $(date '+%H:%M:%S') $reason"
       echo "$LOG_PREFIX Last activity in $pass_log_path:"
       tail -5 "$pass_log_path"
       kill "$xcode_pid" 2>/dev/null

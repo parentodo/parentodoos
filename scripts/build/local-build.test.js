@@ -1497,6 +1497,54 @@ test("a stuck pass is stopped by its watchdog once the pass's timeout has passed
   assert.equal(leftovers(fixture), "", "the stuck xcodebuild outlived its pass");
 });
 
+// Ledger 122: a hung pass (train 1: XCTest relaunched after an allowance timeout and ran nothing) waited out the whole
+// pass timeout. The stall check ends it once the pass log stops growing, long before the timeout.
+test("a pass whose log stops growing is stopped by the stall check long before its timeout", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) echo "Test Suite started"; while :; do /bin/sleep 0.05; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit,integration"],
+    environment: { TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /unit stall check: the pass fails after 3s with no new output/);
+  assert.match(result.stdout, /STALL: unit tests wrote no output for 3s/);
+  assert.doesNotMatch(result.stdout, /TIMEOUT: unit tests stuck/);
+  assert.match(result.stdout, /unit tests FAILED/);
+  assert.equal(leftovers(fixture), "", "the stalled xcodebuild outlived its pass");
+});
+
+test("a pass that keeps writing output runs past the stall time and passes", async (t) => {
+  const fixture = makeFixture(t);
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-fixture"), fs.readFileSync(path.join(fixture.binDir, "xcodebuild"), "utf8"));
+  writeExecutable(path.join(fixture.binDir, "xcodebuild"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in *Parentodo-unit.xcresult) for i in $(seq 1 16); do echo "still testing $i"; /bin/sleep 0.5; done ;; esac; done',
+    'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
+    "",
+  ].join("\n"));
+  const result = await runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { PARENTODO_TEST_STALL_SECONDS: "3", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /STALL: /);
+  assert.match(result.stdout, /unit tests passed/);
+});
+
+test("without a setting the stall check gives a pass 900 s, three times the test plan allowance", async (t) => {
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /unit stall check: the pass fails after 900s with no new output/);
+});
+
 // The EXIT trap stops every process of the run but the emulators, which cleanup_emulators stops in order afterwards.
 test("the exit stop leaves the emulators it started to cleanup_emulators", async (t) => {
   const fixture = makeFixture(t);
