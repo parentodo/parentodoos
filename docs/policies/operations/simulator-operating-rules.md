@@ -122,7 +122,7 @@ Save Screen 버튼이 활성 상태여야 통과한다. 창 목록의 창 이름
 
    `build-slot.sh run`이 오프셋을 임대하고 `PARENTODO_EMULATOR_PORT_OFFSET`·`BUILD_SLOT`을 넘긴다. `XCODEBUILD_DERIVED_DATA_PATH`는 공유 `<dd>`로 지정하지 않는다. 먼저 끝난 실행의 해제가 다른 실행이 쓰는 DerivedData를 보고 거절(exit 5)하기 때문이다. 해제해도 기기는 부팅된 채로 남는다.
 3. 두 실행은 각자 `RUN_DIR`·`Result.xcresult`를 따로 만든다. 출력의 `RESULT_BUNDLE=`로 확인한다.
-4. 인텔 Mac에서 다른 레인이 컴파일하는 중(부하 30 이상)에는 에뮬레이터가 60초 안에 뜨지 않을 수 있다(`Emulators did not start within 60s`). 이 경우도 blocked이며, 컴파일이 끝난 뒤 다시 돌린다.
+4. 에뮬레이터 시작 대기는 벽시계 한도가 아니라 멈춤 검사다(소유자 결정 2026-11-26). 에뮬레이터 프로세스가 살아 있고 로그가 계속 바뀌면 기다리고, 로그가 `PARENTODO_EMULATOR_STALL_SECONDS`(기본 600초) 동안 바뀌지 않거나 프로세스가 끝나면 마지막 로그 줄을 보이며 실패한다. 부하 30 이상에서 느린 시작은 실패가 아니다. `Emulators are not ready ... stalled` 실패는 blocked이며, 그 로그 줄을 읽고 원인을 고친 뒤 다시 돌린다.
 
 ## 종료 코드
 

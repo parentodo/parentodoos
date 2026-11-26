@@ -1,7 +1,9 @@
 // Fails when a check the full merge gate runs disappears: a GATES.full row, a phase the local-build row selects, or the
 // line in the script that phase runs. The table no longer carries the two rows that ran tests a second time
 // (node --test 'scripts/**/*.test.js' and cd functions && npm test): preflight's check_script_tests and local-build's
-// functions phase, which this test asserts, run the same tests.
+// functions phase, which this test asserts, run the same tests. The functions phase runs them through
+// functions-test-deps.js --check: every unit test file of the npm test glob, plus the proof that the list the git
+// hooks select tests from is complete. The hooks run a selection; this gate is where the full set always runs.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,6 +15,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const LOCAL_BUILD = "scripts/build/local-build.sh";
 const LOCAL_BUILD_ROW = /(^|\s)scripts\/local-build\.sh(\s|$)/;
 const EMULATOR_SUITE = "scripts/verify/run-functions-emulator-suite.sh";
+const FUNCTIONS_DEPS = "scripts/verify/functions-test-deps.js";
 
 const code = (text) => text.split("\n").filter((l) => !/^\s*(#|\/\/)/.test(l)).join("\n");
 
@@ -51,8 +54,10 @@ const CHECKS = [
   { name: "script tests (preflight check_script_tests)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_script_tests\s*$/ },
   { name: "script tests run node --test", preflight: true, phases: [], file: "scripts/verify/preflight/checks-scripts.sh", line: /run_with_timeout \S+ node --test "\$\{list\[@\]\}"/ },
   { name: "rules suite", phases: ["rules"], file: LOCAL_BUILD, line: /run-rules-suite\.sh/, after: /phase_selected rules/ },
-  { name: "functions npm test phase", phases: ["functions"], file: LOCAL_BUILD, line: /cd "\$REPO_DIR\/functions" && npm test\b/, after: /phase_selected functions/ },
-  { name: "functions npm test runs the unit tests", phases: ["functions"], file: "functions/package.json", line: /"test": "node tools\/unit-tests\.js"/ },
+  { name: "functions unit tests phase (--check)", phases: ["functions"], file: LOCAL_BUILD, line: /node "\$REPO_DIR\/scripts\/verify\/functions-test-deps\.js" --check;/, after: /phase_selected functions/ },
+  { name: "functions --check runs every unit test file", phases: ["functions"], file: FUNCTIONS_DEPS, line: /mode === "--check" && rest\.length === 0\) process\.exitCode = runAndCheck\(unitTests\(\), true\);/ },
+  { name: "functions --check takes its files from the npm test glob", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^const unitTests = \(root = ROOT\) => testFiles\(path\.join\(root, "functions\/test"\)\)\.unit\.map\(/ },
+  { name: "functions --check fails on a failing test", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^  return run\.status !== 0 \|\| lines\.length \? 1 : 0;$/ },
   { name: "formal-scheduler check.sh", phases: [EMULATOR_PHASES], file: LOCAL_BUILD, line: /if ! "\$FORMAL_CHECK_SCRIPT"/, after: /FORMAL_CHECK_SCRIPT="\$REPO_DIR\/\.agents\/skills\/formal-scheduler\/check\.sh"/, executable: ".agents/skills/formal-scheduler/check.sh" },
   { name: "unit pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "unit"/ },
   // Required once the unit pass hands the suites in scripts/build/replay-suites.txt to runs of their own: one
@@ -164,7 +169,8 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const row = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));
   const without = (phase) => GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, (m) => m.split(/[\s,]/).filter((p) => p !== phase).join(",").replace("--phase,", "--phase ")) : r));
   assert.deepEqual(missingChecks(without("rules"), disk), ["rules suite"]);
-  assert.deepEqual(missingChecks(without("functions"), disk), ["functions npm test phase", "functions npm test runs the unit tests"]);
+  assert.deepEqual(missingChecks(without("functions"), disk), CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).map((c) => c.name));
+  assert.equal(CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).length, 4);
   const unitChecks = ["unit pass", ...CHECKS.filter((c) => (c.when === replayTable || c.when === anchorSuite) && c.when(disk)).map((c) => c.name)];
   assert.deepEqual(missingChecks(without("unit"), disk), [...unitChecks, "coverage gate"]);
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));

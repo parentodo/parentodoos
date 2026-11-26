@@ -39,7 +39,7 @@ check_review_gate() {
 
 check_merge_receipts() {
   local merges missing=0 sha gate_sha
-  gate_sha="$(git -C "$REPO_TOPLEVEL" log --format=%H --reverse -- scripts/review/review-receipt.sh 2>/dev/null | head -1)"
+  gate_sha="$(git -C "$REPO_TOPLEVEL" log --format=%H --reverse -- scripts/review/review-receipt.sh 2>/dev/null | sed -n 1p)"
   merges="$(git -C "$REPO_TOPLEVEL" log --merges --first-parent -8 --format=%H dev/build 2>/dev/null || true)"
   [ -n "$merges" ] || { info "no merge commits on dev/build yet"; record merge_receipts info true false "no merges" none; return; }
   while IFS= read -r sha; do

@@ -1,28 +1,64 @@
 #!/bin/bash
-# FUNCTIONS:TESTS: the Cloud Functions unit tests, every functions/test/*.test.js except the emulator suites.
-# --staged runs them when a functions/ file is staged, or the shift parity vectors or their generator, which
-# functions/test/shift-parity-vectors.test.js regenerates and compares.
+# run-checks: push-range
+# FUNCTIONS:TESTS: the Cloud Functions unit tests (functions/test/*.test.js except the emulator suites).
+# --staged runs only the test files that the staged change can affect: a staged test file, and every test that loads
+# or reads a staged path according to scripts/verify/functions-test-deps.txt (scripts/verify/functions-test-deps.js
+# --select; the list is recorded by running the tests under a read tracer). It prints one line that says which tests
+# were selected and why. The selected tests run under the tracer, and a read that the list lacks fails the commit.
+# A change to the test harness, and any selector error, runs the full set. A change no test reads runs none.
+# --all (by hand, CI) runs every test once under the tracer and fails when the list is incomplete or stale; the merge
+# gate runs the same command (scripts/build/local-build.sh run_functions_tests).
 # The tree under check has no node_modules when it is a snapshot of a commit, and a new worktree has none either.
 # The check then links functions/node_modules to a copy installed once per package-lock.json under
 # <derived-data-root>/functions-node-modules, and installs that copy itself (npm ci --ignore-scripts, about a minute) when that copy is missing.
 # Installed means npm finished an install (node_modules/.package-lock.json) and firebase-admin resolves
 # (scripts/build/lib/functions-deps.sh); an empty folder or an interrupted install is not installed.
-# --warm (make setup) only fills that cache; it links nothing and runs no test.
+# --warm (make setup) only fills that cache; it links nothing, selects nothing and runs no test.
 # Usage: $(basename "$0") --staged | --all | --warm   (exit 0 pass, 1 violation)
 set -euo pipefail
 root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"
 case "$mode" in --staged|--all|--warm) ;; *) echo "usage: $0 --staged|--all|--warm" >&2; exit 2 ;; esac
+deps="$root/scripts/verify/functions-test-deps.js"
+# Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
+unset NODE_TEST_CONTEXT
+# One line for the person at the terminal: the runner shows a check's output only when it fails.
+say() { { printf '%s\n' "$1" >&3; } 2>/dev/null || printf '%s\n' "$1" >&2; }
 
+plan=all
+selected=()
 if [ "$mode" = "--staged" ]; then
-  staged="$(git -C "$root" diff --cached --name-only)"
-  [[ $'\n'"$staged" == *$'\n'functions/* \
-    || $'\n'"$staged" == *$'\n'parentodo-ios/ParentodoTests/Fixtures/ShiftParity/* \
-    || $'\n'"$staged" == *$'\n'scripts/tools/generate-shift-parity-vectors* ]] || exit 0
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
+  # shell variable cannot hold the NUL separators and a git failure must stop the check.
+  (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
+  [ -s "$work/changed" ] || exit 0
 fi
-if ! command -v node >/dev/null 2>&1; then
+if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
   echo "FUNCTIONS:NODE_MISSING: node is not installed, so the Cloud Functions tests cannot run, at functions/package.json:1. Fix: brew install node, or run: make setup INSTALL=1" >&2
   exit 1
+fi
+if [ "$mode" = "--staged" ]; then
+  # A selector that cannot answer (missing, crashed, unknown answer) means the full set, never no test.
+  answer="$(node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""
+  plan="${answer%%$'\n'*}"
+  case "$plan" in
+    none) say "$(cat "$work/why")"; exit 0 ;;
+    full) say "$(cat "$work/why")" ;;
+    some)
+      rest=""
+      [ "$answer" = "$plan" ] || rest="${answer#*$'\n'}"
+      while IFS= read -r one; do
+        [ -n "$one" ] || continue
+        selected+=("$one")
+        # Every selected path has to be a test file of this tree; anything else is not an answer.
+        case "$one" in functions/test/*.test.js) [ -f "$root/$one" ] || plan=broken ;; *) plan=broken ;; esac
+      done <<<"$rest"
+      if [ "$plan" = broken ] || [ "${#selected[@]}" -eq 0 ]; then plan=broken; else say "$(cat "$work/why")"; fi ;;
+    *) plan=broken ;;
+  esac
+  [ "$plan" != broken ] || say "FUNCTIONS: full set: selector error: scripts/verify/functions-test-deps.js --select gave no usable answer ($(tail -n 1 "$work/why" 2>/dev/null || true))"
 fi
 source "$root/scripts/build/lib/functions-deps.sh"
 modules="$root/functions/node_modules"
@@ -70,8 +106,15 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules"; then
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
 [ "$mode" != --warm ] || exit 0
-if ! out="$(cd "$root/functions" && node tools/unit-tests.js 2>&1)"; then
-  printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | head -20 >&2 || true
+status=0
+case "$plan" in
+  some) out="$(node "$deps" --run "${selected[@]}" 2>&1)" || status=$? ;;
+  broken) out="$(cd "$root/functions" && node tools/unit-tests.js 2>&1)" || status=$? ;;
+  *) out="$(node "$deps" --check 2>&1)" || status=$? ;;
+esac
+[ "$status" -ne 0 ] || exit 0
+printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
+if ! printf '%s\n' "$out" | grep -E '^FUNCTIONS:' >&2; then
   echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
-  exit 1
 fi
+exit 1

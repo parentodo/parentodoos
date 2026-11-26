@@ -294,7 +294,9 @@ fi
 # The rules suite proves each rule case directly; the integration lane only meets the
 # rules through the writes the app happens to make. It runs on its own offset ports (300).
 # No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself.
-run_functions_tests() { cd "$REPO_DIR/functions" && npm test --silent; }
+# --check runs every unit test file once (the npm test set) under the read tracer and also fails when
+# scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads.
+run_functions_tests() { node "$REPO_DIR/scripts/verify/functions-test-deps.js" --check; }
 phase_selected rules && bg_start "Firestore rules suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/run-rules-suite.sh"
 phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functions)" run_functions_tests
 
@@ -324,12 +326,12 @@ if [ "$DEVICE" = true ]; then
   # Build for connected USB device
   log "Detecting connected device..."
   DEVICE_LIST=$(xcrun xctrace list devices 2>&1)
-  DEVICE_ID=$(echo "$DEVICE_LIST" | grep -E '^\w.+\([0-9]+\.\d' | grep -oE '\(([0-9A-F-]+)\)$' | tr -d '()' | head -1)
+  DEVICE_ID=$(echo "$DEVICE_LIST" | grep -E '^\w.+\([0-9]+\.\d' | grep -oE '\(([0-9A-F-]+)\)$' | tr -d '()' | sed -n 1p)
   if [ -z "$DEVICE_ID" ]; then
     log "ERROR: No USB device connected. Connect an iPhone and try again."
     exit 1
   fi
-  DEVICE_NAME=$(echo "$DEVICE_LIST" | grep "$DEVICE_ID" | sed "s/ (.*//")
+  DEVICE_NAME=$(echo "$DEVICE_LIST" | grep -e "$DEVICE_ID" | sed "s/ (.*//")
   log "Found device: $DEVICE_NAME ($DEVICE_ID)"
 
   # Load DEVELOPMENT_TEAM from .env

@@ -6,6 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { changedPaths } = require("./lib/changed-paths");
 
 const REPO_ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
 
@@ -30,7 +31,7 @@ function git(args, root) {
 // mode "staged": files in the index, content read from the index. mode "all": tracked files on disk.
 function listFiles(mode, root = REPO_ROOT) {
   if (mode === "staged") {
-    const names = git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"], root).split("\x00").filter(Boolean);
+    const names = changedPaths({ root, staged: true, side: "present" });
     return names.filter(isTestFile).map((file) => ({ file, read: () => git(["show", ":" + file], root) }));
   }
   const names = git(["ls-files", "-z"], root).split("\x00").filter(Boolean);

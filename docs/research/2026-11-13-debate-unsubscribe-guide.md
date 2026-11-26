@@ -46,7 +46,7 @@ NODE_PATH=/Users/jpark/parentodoos/functions/node_modules node .probe-unsubscrib
 
 ### 왜 주장이 깨지는가
 
-가드는 `finalize` 페이지 안에서 `subscription:` 엔트리를 만났을 때만 던진다 (`functions/src/guide-upgrade-apply.js:278-300`). 엔트리는 정렬되어 있고 `subscription:`은 `guide-...__child__item-...` Todo ID보다 뒤에 온다. 그래서 첫 페이지(398개)는 Todo만 담고 커밋되며, 두 번째 페이지에서야 가드가 던진다. 그 결과 비활성 구독의 Todo 398개가 새 버전 페이로드로 확정되고, 103개는 hidden 상태로 남는다.
+가드는 `finalize` 페이지 안에서 `subscription:` 엔트리를 만났을 때만 던진다 (`functions/src/guide-upgrade-apply.js:315-341`). 엔트리는 정렬되어 있고 `subscription:`은 `guide-...__child__item-...` Todo ID보다 뒤에 온다. 그래서 첫 페이지(398개)는 Todo만 담고 커밋되며, 두 번째 페이지에서야 가드가 던진다. 그 결과 비활성 구독의 Todo 398개가 새 버전 페이로드로 확정되고, 103개는 hidden 상태로 남는다.
 
 서버 경로는 해지 트랜잭션이 같은 `lifecycleOperations` 문서를 읽고 쓴다 (`functions/src/subscriptions.js:70-97`). 파이널라이저 트랜잭션도 그 문서를 읽으므로 둘은 직렬화된다. 프로브에서 해지 트랜잭션이 `ABORTED`로 막힌 것이 그 증거다. 클라이언트 경로는 구독 문서만 쓰므로 그 직렬화 지점이 사라지고, 파이널라이저가 이미 지나간 페이지를 되돌리지 않는다.
 
@@ -101,7 +101,7 @@ DIFF unsubscribed_at old= "2026-11-13T12:00:30.000Z" new= "2026-11-13T11:01:11.6
 DIFF updated_at      old= "2026-11-13T12:00:30.000Z" new= "2026-11-13T11:01:11.634Z"
 ```
 
-여덟 필드를 모두 만들 수 있고, `unsubscribed_at`과 `updated_at`은 양쪽 모두 같은 값이다. `serverTimestamp` 정렬을 읽는 소비자는 찾지 못했다. iOS는 `unsubscribed_at`을 역직렬화와 null 검사에만 쓴다 (`TodoRepositoryGuides.swift:80`, `TodoRepositoryGuidesOperation+Feature.swift:142`). 필드 패리티 공격은 실패다.
+여덟 필드를 모두 만들 수 있고, `unsubscribed_at`과 `updated_at`은 양쪽 모두 같은 값이다. `serverTimestamp` 정렬을 읽는 소비자는 찾지 못했다. iOS는 `unsubscribed_at`을 역직렬화와 null 검사에만 쓴다 (`TodoRepositoryGuides.swift:80`, `TodoRepositoryGuidesOperation+Feature.swift:201`). 필드 패리티 공격은 실패다.
 
 ### Rules 표현력: 보안 구멍은 없다
 

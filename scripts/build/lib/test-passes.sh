@@ -34,8 +34,8 @@ if phases_need_emulators; then
   if [ "${EMU_PORT_OFFSET:-0}" -ne 0 ]; then
     log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
-  # Per-pass limit in seconds. Default: the unit pass limit from lib/unit-timeout.sh (1800 on Apple
-  # silicon, 3600 on Intel; the full state graph replay, owner decision 2026-11-22), 900 for the others.
+  # Per-pass limit in seconds. Default: the unit pass limit from lib/unit-timeout.sh (9000 on Apple
+  # silicon, 18000 on Intel; the full state graph replay, owner decision 2026-11-22), 4500 for the others.
   # TEST_TIMEOUT overrides every pass.
   source "$SCRIPT_DIR/lib/unit-timeout.sh"
 
@@ -119,8 +119,8 @@ if phases_need_emulators; then
       if grep -qE '\bXCTestObservation\b' "$file" 2>/dev/null; then
         continue
       fi
-      if grep -qE '(@Test\b|func[[:space:]]+test[A-Z_])' "$file" 2>/dev/null \
-         && ! grep -qE '^[[:space:]]*(final[[:space:]]+class|class|struct)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*Tests?\b' "$file"; then
+      if grep -E '(@Test\b|func[[:space:]]+test[A-Z_])' "$file" >/dev/null 2>&1 \
+         && ! grep -E '^[[:space:]]*(final[[:space:]]+class|class|struct)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*Tests?\b' "$file" >/dev/null; then
         VIOLATIONS+=("A: $file — has test functions but no top-level \`struct/class <Name>Tests\` suite")
       fi
     done < <(find "$INTEGRATION_DIR" -type f -name '*.swift' -print0 2>/dev/null)
@@ -128,9 +128,7 @@ if phases_need_emulators; then
   while IFS= read -r file; do
     VIOLATIONS+=("B: $file — references emulator helpers from outside Integration/")
   done < <(
-    grep -rlE --include='*.swift' '(EmulatorSetup|\.useEmulator\()' \
-      "$IOS_DIR/ParentodoTests" 2>/dev/null \
-      | grep -v "^${INTEGRATION_DIR}/" || true
+    grep -rlE --include='*.swift' '(EmulatorSetup|\.useEmulator\()' "$IOS_DIR/ParentodoTests" 2>/dev/null | grep -v -e "^${INTEGRATION_DIR}/" || true
   )
   if [ "${#VIOLATIONS[@]}" -gt 0 ]; then
     log "ERROR: Integration test convention violations — would leak into unit pass and trigger MainActor/Firestore deadlock:"

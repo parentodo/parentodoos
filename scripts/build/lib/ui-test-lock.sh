@@ -36,7 +36,7 @@ ui_test_lock_owner() {
 ui_test_max_concurrent() {
   local file="${PARENTODO_CONFIG_DIR:-$HOME/.config/parentodo}/ui-test-max-concurrent" value
   value="${PARENTODO_UI_TEST_MAX_CONCURRENT:-}"
-  [ -n "$value" ] || value="$(head -1 "$file" 2>/dev/null | tr -d '[:space:]' || true)"
+  [ -n "$value" ] || value="$(sed -n 1p "$file" 2>/dev/null | tr -d '[:space:]' || true)"
   [ -n "$value" ] || value=1
   [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo "[ui-tests] ui-test-max-concurrent must be a positive integer, got '$value' ($file or PARENTODO_UI_TEST_MAX_CONCURRENT)" >&2; return 1; }
   printf '%s' "$value"
