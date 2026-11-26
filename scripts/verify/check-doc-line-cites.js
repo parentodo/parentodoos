@@ -352,15 +352,17 @@ function run(root, mode, rev) {
     if (found.why) note(`DOC_LINE_DRIFT note: no landing base (${found.why}), so drift is read for HEAD's own commit only; run git fetch origin dev/build to check the whole push.`);
     const pushed = process.env.PARENTODO_PUSH_BASE;
     policyBase = isCommit(root, pushed) ? openTree(root, pushed) : found.commits.length ? openTree(root, found.commits[0]) : null;
+    // The head is the files on disk, so each base is diffed against the working tree ("git diff <base>"), not against
+    // the HEAD commit: a cite fixed on disk but not committed yet is then an edited doc line, as in the push snapshot.
     // Every landing base judges every cite. HEAD^ judges only the cites no landing base has (written inside the push:
     // new against the landing base, so not judged there); a cite a landing base judges would get a second, stale answer.
-    bases = found.commits.map((commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit, "HEAD"]) }));
+    bases = found.commits.map((commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit]) }));
     if (parents.length === 1 && !found.commits.includes(parents[0])) {
       const landingKeys = bases.map(({ tree }) => { const resolve = resolver(tree.paths); const memo = new Map(); return (doc) => {
         if (!memo.has(doc)) { tree.load([doc]); memo.set(doc, new Set(parseCites(doc, tree.has(doc) ? tree.read(doc) || "" : "", resolve).flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`)))); }
         return memo.get(doc);
       }; });
-      bases.push({ tree: openTree(root, parents[0]), changed: changedPaths(root, [parents[0], "HEAD"]),
+      bases.push({ tree: openTree(root, parents[0]), changed: changedPaths(root, [parents[0]]),
         only: (cite, item) => landingKeys.every((keysAt) => !keysAt(cite.doc).has(`${cite.file}:${item.a}-${item.b}`)) });
     }
     base = bases.length ? bases[0].tree : null;
