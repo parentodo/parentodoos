@@ -125,7 +125,8 @@ private final class Fixture {
 
     func showMain() {
         let view = MainTabView(
-            authRepository: MockAuthRepository(), familyRepository: MockFamilyRepository(),
+            authRepository: MockAuthRepository(),
+            session: MockSession(), familyRepository: MockFamilyRepository(),
             userRepository: MockUserRepository()
         )
         .environment(store).environment(state).environment(inbox)

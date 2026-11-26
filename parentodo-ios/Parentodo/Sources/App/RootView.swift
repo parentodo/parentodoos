@@ -8,8 +8,8 @@ struct RootView: View {
     let authRepository: AuthRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     let familyRepository: FamilyRepositoryProtocol
-    let geoRepository: GeoRepositoryProtocol
-    @State private var loginViewModel: LoginViewModel?
+    let loginViewModel: LoginViewModel
+    let session: SessionSigningOut
     @State private var hasCheckedSession = false
     @State private var resolvedInvite: Invite?
     @State private var joinInviteError: String?
@@ -28,10 +28,8 @@ struct RootView: View {
                 StartView()
                     .analyticsScreen(.start)
             case .login:
-                if let vm = loginViewModel {
-                    LoginView(viewModel: vm, authRepository: authRepository)
-                        .analyticsScreen(.login)
-                }
+                LoginView(viewModel: loginViewModel, authRepository: authRepository)
+                    .analyticsScreen(.login)
             case .onboarding:
                 OnboardingFlowView(
                     userRepository: userRepository,
@@ -52,6 +50,7 @@ struct RootView: View {
             case .main:
                 MainTabView(
                     authRepository: authRepository,
+                    session: session,
                     familyRepository: familyRepository,
                     userRepository: userRepository
                 )
@@ -62,13 +61,8 @@ struct RootView: View {
             value: appState.currentFlow
         )
         .onChange(of: appState.currentFlow) { old, new in
-            // Only reset on logout (from .main to .login)
+            // Only reset on logout (from .main to .login). The sign-out already replaced the login view model.
             if old == .main && new == .login {
-                loginViewModel = LoginViewModel(
-                    authRepository: authRepository,
-                    userRepository: userRepository,
-                    geoRepository: geoRepository
-                )
                 resolvedInvite = nil
                 hasCheckedSession = true
             }
@@ -93,14 +87,7 @@ struct RootView: View {
             guard !hasCheckedSession else { return }
             hasCheckedSession = true
 
-            let vm = LoginViewModel(
-                authRepository: authRepository,
-                userRepository: userRepository,
-                geoRepository: geoRepository
-            )
-            loginViewModel = vm
-
-            if let result = await vm.checkExistingSession() {
+            if let result = await loginViewModel.checkExistingSession() {
                 guard !Task.isCancelled else { return }
                 appState.currentUserUID = result.uid
 

@@ -81,4 +81,15 @@ final class MockAuthRepository: AuthRepositoryProtocol {
         signOutCalled = true
         if let error = stubbedError { throw error }
     }
+
+    private(set) var disconnectProviderCalled = false
+    private(set) var signedOutHandler: (@MainActor () async -> Void)?
+
+    func disconnectProvider() async {
+        disconnectProviderCalled = true
+    }
+
+    func observeSignedOut(_ handler: @escaping @MainActor () async -> Void) {
+        signedOutHandler = handler
+    }
 }

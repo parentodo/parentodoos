@@ -1,0 +1,18 @@
+import Foundation
+@testable import Parentodo
+
+/// Signs out of the mock auth repository, the way the real Session does, and records why.
+@MainActor
+final class MockSession: SessionSigningOut {
+    let auth: MockAuthRepository
+    private(set) var reasons: [SignOutReason] = []
+
+    init(auth: MockAuthRepository = MockAuthRepository()) {
+        self.auth = auth
+    }
+
+    func signOut(reason: SignOutReason) async throws {
+        reasons.append(reason)
+        try auth.signOut()
+    }
+}

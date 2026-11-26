@@ -48,6 +48,12 @@ protocol AuthRepositoryProtocol: Sendable {
 
     /// Sign out current user.
     func signOut() throws
+
+    /// Withdraw the access the user granted through a sign-in provider (Google). Best effort.
+    func disconnectProvider() async
+
+    /// Calls the handler whenever Firebase Auth has no user, including a sign-out the SDK forces.
+    func observeSignedOut(_ handler: @escaping @MainActor () async -> Void)
 }
 
 // MARK: - Implementation
@@ -56,6 +62,7 @@ protocol AuthRepositoryProtocol: Sendable {
 final class AuthRepository: AuthRepositoryProtocol {
 
     private var currentNonce: String?
+    private var signedOutListener: AuthStateDidChangeListenerHandle?
 
     func currentAuthResult() -> AuthResult? {
         guard let user = Auth.auth().currentUser else { return nil }
@@ -171,6 +178,22 @@ final class AuthRepository: AuthRepositoryProtocol {
         } catch {
             CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "signOut"]))
             throw error
+        }
+    }
+
+    func disconnectProvider() async {
+        guard GIDSignIn.sharedInstance.currentUser != nil else { return }
+        do {
+            try await GIDSignIn.sharedInstance.disconnect()
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "disconnectProvider"]))
+        }
+    }
+
+    func observeSignedOut(_ handler: @escaping @MainActor () async -> Void) {
+        signedOutListener = Auth.auth().addStateDidChangeListener { _, user in
+            guard user == nil else { return }
+            Task { @MainActor in await handler() }
         }
     }
 

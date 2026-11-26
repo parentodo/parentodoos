@@ -42,4 +42,19 @@ enum FirestoreFactory {
         instances[database] = firestore
         return firestore
     }
+
+    /// Ends every instance handed out and deletes its local cache. A terminated instance cannot be
+    /// used again, so whoever holds one must be replaced; the next configured(database:) makes a new one.
+    static func terminateAndClearAll() async {
+        let handedOut = instances
+        instances = [:]
+        for firestore in handedOut.values {
+            do {
+                try await firestore.terminate()
+                try await firestore.clearPersistence()
+            } catch {
+                CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "terminateFirestore"]))
+            }
+        }
+    }
 }

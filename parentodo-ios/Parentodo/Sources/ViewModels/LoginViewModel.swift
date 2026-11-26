@@ -7,6 +7,7 @@ final class LoginViewModel {
     let authRepository: AuthRepositoryProtocol
     private let userRepository: UserRepositoryProtocol
     private let geoRepository: GeoRepositoryProtocol
+    private let session: SessionSigningOut
 
     var isLoading = false
     var errorMessage: String?
@@ -33,11 +34,13 @@ final class LoginViewModel {
     init(
         authRepository: AuthRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol
+        geoRepository: GeoRepositoryProtocol,
+        session: SessionSigningOut
     ) {
         self.authRepository = authRepository
         self.userRepository = userRepository
         self.geoRepository = geoRepository
+        self.session = session
     }
 
     var isAuthenticated: Bool { authResult != nil }
@@ -121,7 +124,7 @@ final class LoginViewModel {
                 "flow": "checkExistingSession",
                 "action": "validateCurrentSession"
             ]))
-            try? authRepository.signOut()
+            try? await session.signOut(reason: .sessionInvalid)
             authResult = nil
             return nil
         }

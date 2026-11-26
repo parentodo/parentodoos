@@ -19,7 +19,7 @@ extension SettingView {
     private func configureViewModelIfNeeded() {
         guard viewModel == nil else { return }
         let vm = SettingViewModel(
-            authRepository: authRepository,
+            session: session,
             userRepository: userRepository,
             familyRepository: familyRepository,
             appState: appState

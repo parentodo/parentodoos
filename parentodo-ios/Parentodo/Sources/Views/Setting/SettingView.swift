@@ -10,6 +10,7 @@ struct SettingView: View {
     @Environment(AppState.self) var appState
     @Environment(FamilyDataStore.self) var store
     let authRepository: AuthRepositoryProtocol
+    let session: SessionSigningOut
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
 
@@ -21,11 +22,13 @@ struct SettingView: View {
 
     init(
         authRepository: AuthRepositoryProtocol,
+        session: SessionSigningOut,
         familyRepository: FamilyRepositoryProtocol,
         userRepository: UserRepositoryProtocol
     ) {
         self.init(
             authRepository: authRepository,
+            session: session,
             familyRepository: familyRepository,
             userRepository: userRepository,
             previewViewModel: nil
@@ -34,11 +37,13 @@ struct SettingView: View {
 
     init(
         authRepository: AuthRepositoryProtocol,
+        session: SessionSigningOut,
         familyRepository: FamilyRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
         previewViewModel: SettingViewModel?
     ) {
         self.authRepository = authRepository
+        self.session = session
         self.familyRepository = familyRepository
         self.userRepository = userRepository
         self._viewModel = State(initialValue: previewViewModel)

@@ -23,7 +23,7 @@ struct SettingViewModelBirthDateTests {
         appState.currentFlow = .main
         appState.currentUserUID = "uid-1"
         let viewModel = SettingViewModel(
-            authRepository: MockAuthRepository(),
+            session: MockSession(auth: MockAuthRepository()),
             userRepository: user,
             familyRepository: family,
             appState: appState

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
+    let session: SessionSigningOut
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     @Environment(FamilyDataStore.self) private var store
@@ -16,10 +17,12 @@ struct MainTabView: View {
 
     init(
         authRepository: AuthRepositoryProtocol,
+        session: SessionSigningOut,
         familyRepository: FamilyRepositoryProtocol,
         userRepository: UserRepositoryProtocol
     ) {
         self.authRepository = authRepository
+        self.session = session
         self.familyRepository = familyRepository
         self.userRepository = userRepository
     }
@@ -52,6 +55,7 @@ struct MainTabView: View {
 
             SettingView(
                 authRepository: authRepository,
+                session: session,
                 familyRepository: familyRepository,
                 userRepository: userRepository
             )

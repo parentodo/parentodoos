@@ -14,6 +14,16 @@ enum PreferenceStore {
     /// DEBUG-only child birth date seeded from `--childBirthDate=`.
     static let debugChildBirthDateKey = "debug_childBirthDate"
 
+    /// Every key that holds the signed-in user's data. Sign-out removes them.
+    static let userDataKeys = [
+        pendingSignInEmailKey, homeCategoryOrderKey, hiddenHomeCategoriesKey,
+        debugChildBirthDateKey, GuideEndedNoticeLog.storageKey
+    ]
+
+    static func eraseUserData(in defaults: UserDefaults = .standard) {
+        for key in userDataKeys { defaults.removeObject(forKey: key) }
+    }
+
     // MARK: - Pending sign-in email
 
     static func pendingSignInEmail() -> String? {
