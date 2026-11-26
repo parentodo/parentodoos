@@ -33,5 +33,19 @@
     "to": "js: F16 (Q-03): the upgradeGuide callable refuses a request whose civil today is present but out of range or malformed",
     "reason": "Owner Q-03 transition (2026-11-25): a missing today is now accepted (the earliest civil today, UTC-12). The remaining refusal cases (present but out of range, malformed, null) keep their own test under the new name.",
     "commit": "1b30f1071ed96a21372f2e540924de709adcd7f8"
+  },
+  {
+    "file": "scripts/verify/hook-checks.test.js",
+    "from": "js: 50-functions-tests --staged runs for a staged shift parity vectors file or its generator, not for other files",
+    "to": "js: 50-functions-tests --staged runs the tests that read a staged path: a changed or deleted module, a new file in a listed folder, a staged test",
+    "reason": "hooks-targeted (gate speed): check 50 --staged no longer triggers on a fixed path list (functions/, the shift parity vectors and their generator); it runs the tests that read a staged path per functions-test-deps.txt. The test still proves a staged input runs the tests that read it and an unrelated file runs none, now for any read path, the shift parity vectors among them.",
+    "commit": "b10651029c9a8562bba65ea333ab79dde9cd81d1"
+  },
+  {
+    "file": "scripts/build/git-hooks.test.js",
+    "from": "js: pre-push lets a lane branch go to its own remote branch and runs the checks on the whole tree",
+    "to": "js: pre-push checks a lane branch once, as the range since its base, however many commits it pushes",
+    "reason": "hooks-targeted (gate speed): a lane push from a checked base runs the checks once on the range since that base, not on the whole tree. The test still proves a lane branch may push to its own remote branch and that the push is checked; a push with no checked base still gets the whole tree (pinned in the same file).",
+    "commit": "b10651029c9a8562bba65ea333ab79dde9cd81d1"
   }
 ]
