@@ -69,7 +69,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 
 Integration suite 목록은 하드코딩하지 않는다. `ParentodoTests/Integration/`의 최상위 `struct <Name>Tests` 또는 `class <Name>Tests` 선언을 grep으로 찾는다. `scripts/build/lib/test-passes.sh:86`. 이 규칙을 어기면 unit pass에 integration test가 섞여 Firestore 싱글턴 데드락이 재발하므로, 스크립트가 즉시 실패한다. `scripts/build/lib/test-passes.sh:104-139`.
 
-각 pass는 `-resultBundlePath`로 xcresult를 남긴다. 산출물 위치는 `parentodo-ios/build/test_output`이다. `scripts/build/lib/test-passes.sh:51-62`. coverage는 unit과 integration xcresult를 `xcrun xccov view --report --json`으로 읽어 파일별 최대값을 합산한다. `scripts/build/lib/test-passes.sh:354-382`. 최종 `coverage-summary.json`은 `0600`으로 원자적 쓰기를 한다. `scripts/build/lib/test-passes.sh:401-466`.
+각 pass는 `-resultBundlePath`로 xcresult를 남긴다. 산출물 위치는 `parentodo-ios/build/test_output`이다. `scripts/build/lib/test-passes.sh:51-62`. coverage는 unit과 integration xcresult를 `xcrun xccov view --report --json`으로 읽어 파일별 최대값을 합산한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 354-382. 최종 `coverage-summary.json`은 `0600`으로 원자적 쓰기를 한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 401-466.
 
 ### 1.3 릴리스 게이트
 
@@ -237,12 +237,12 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 | `verification-manifest.json` | `family_create_release_checkpoint.rb:155-166` | `schema_version`, `expected_release_sha`, `started_at_sha`, `completed_at_sha`, `strict_lint`, `architecture`, `local_build`, `app_build`, `coverage_percent` | 동일 |
 | 4개 게이트 영수증 | `run-release-verification.rb:44-80` | `gate`, `status=passed`, `command` 배열, `artifact_path`, `artifact_sha256`, SHA와 UTC 시각, `local_build`의 `coverage_percent` | 동일 |
 | 4개 게이트 로그 | `run-release-verification.rb:128-145` | 영수증의 `artifact_sha256`과 일치 | 동일 |
-| `coverage-summary.json` | `test-passes.sh:401-466` | `schema_version`, `coverage_percent>=80`, `minimum_percent`, `unit_xcresult`, `integration_xcresult`, `status=passed` | 동일. xcresult 경로가 VM 절대 경로이므로 아티팩트 ID로 바꾸는 계약 변경이 필요 |
+| `coverage-summary.json` | `test-passes.sh` at 97ae78b3, lines 401-466 | `schema_version`, `coverage_percent>=80`, `minimum_percent`, `unit_xcresult`, `integration_xcresult`, `status=passed` | 동일. xcresult 경로가 VM 절대 경로이므로 아티팩트 ID로 바꾸는 계약 변경이 필요 |
 | unit, integration xcresult | `test-passes.sh:57-62` | 테스트 결과 번들 | Xcode Cloud 아티팩트 또는 외부 저장소 |
 | 테스트 실행 수 | `test-passes.sh:227-247` | `Executed N tests` 또는 `Test run with N tests`, N>0 | lane 보고서에 기록 |
-| 리뷰 영수증 | `review-receipt.sh:77-93` | `baseSha`, `headSha`, `range`, `reviewer`, `verdict`, `reportPath`, `laneReportPath`, `recordedAt` | 외부 저장소. merge 작업에서 `PARENTODO_REVIEW_RECEIPTS_DIR`로 내려받기 |
-| 리뷰 보고서 | `review-receipt.sh:220-226` | 5줄 이상, APPROVE 포함 | 동일 |
-| 레인 보고서 | `review-receipt.sh:228-240` | `DONE-VERIFIED`, `Executed N>0` 또는 `Test run with N>0` | 동일 |
+| 리뷰 영수증 | `scripts/review/review-receipt.sh:77-93` | `baseSha`, `headSha`, `range`, `reviewer`, `verdict`, `reportPath`, `laneReportPath`, `recordedAt` | 외부 저장소. merge 작업에서 `PARENTODO_REVIEW_RECEIPTS_DIR`로 내려받기 |
+| 리뷰 보고서 | `scripts/review/review-receipt.sh:220-226` | 5줄 이상, APPROVE 포함 | 동일 |
+| 레인 보고서 | `scripts/review/review-receipt.sh:228-240` | `DONE-VERIFIED`, `Executed N>0` 또는 `Test run with N>0` | 동일 |
 | 아카이브와 IPA | `Fastfile:82-101` | IPA SHA-256, bundle ID, version, build, dSYM | Xcode Cloud 아카이브와 배포 결과 |
 | TestFlight 실기기 스모크 | `testflight-dev-smoke.sh:312-357` | IPA SHA-256, `installed_tuple`, ASC 영수증, 기기 인벤토리, flow 증거 | 클라우드 불가. 로컬 실기기 |
 | 화면 증거 | `record-proof.sh:83-103,137-141` | `recording.mov`, `manifest.txt`, `meta.json`, frames | 클라우드 불가. 로컬 보이는 시뮬레이터 |
@@ -272,7 +272,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 - **얕은 클론**: `git merge-base --is-ancestor`가 리뷰 영수증 검증의 핵심이다. `scripts/review/review-receipt.sh:28,154-166`. Xcode Cloud 체크아웃이 전체 이력을 제공하는지 확인해야 한다.
 - **실기기 스모크**: `testflight-dev-smoke.sh`는 `TEST_DEVICE_UDID`와 `devicectl`을 요구한다. `scripts/release/testflight-dev-smoke.sh:312-357`. Xcode Cloud에는 연결된 실기기가 없다.
 - **보이는 시뮬레이터**: UI 테스트, 접근성 감사, 녹화는 로컬 GUI와 부팅된 시뮬레이터를 요구한다. `scripts/build/local-build.sh:409-438`, `scripts/dev/record-proof.sh:77`. Xcode Cloud의 원격 시뮬레이터로 대체할 수 없다.
-- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh:36-83`에는 해당 옵션이 없다. 또한 `local-build.sh:74`는 preflight를 14개 검사라고 부르지만 `preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
+- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh:36-83`에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:74`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
 
 ## 7. 재현 명령
 

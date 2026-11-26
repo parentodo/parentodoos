@@ -584,7 +584,7 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 | 탭바 | `MainTabView.configureTabBarAppearance` `Main/MainTabView.swift:28` | 불일치 | 시스템 탭바, `#FFF7F6`, 활성 `#E64042`, 비활성 `#7D6E6A`, SF 라벨 |
 | 92pt 헤더 | 없음. Home `Main/HomeView.swift:83`, Status `Status/StatusView.swift:12`, 그 밖은 시스템 `navigationTitle` | 불일치 | 컴포넌트 신설 |
 | 시트 크롬 | 시스템 `.sheet`, `LoginSheet` `Auth/LoginSheet.swift:41` | 부분 | `presentationCornerRadius`·`presentationBackground` 미사용 |
-| 다이얼로그 | `SettingDialogView` `Setting/SettingDialogComponents.swift:12`, 시스템 `.alert` 12곳 | 부분 | 폭·반경 일치. 그림자·펠트 없음, 버튼 채움이 모두 `#F7F7F7`, 배경막 40% |
+| 다이얼로그 | `SettingDialogView` `SettingDialogComponents.swift` at f3d76c52, line 12, 시스템 `.alert` 12곳 | 부분 | 폭·반경 일치. 그림자·펠트 없음, 버튼 채움이 모두 `#F7F7F7`, 배경막 40% |
 | 토글 | 시스템 `Toggle` `.tint(#FFAAAA)` `Setting/SettingView+PeriodDisplay.swift:46` | 불일치 | 크기·손잡이·펠트 |
 | 입력 행 | `FormPillTextField` `Shared/TodoFormFields.swift:19`, `ProfileInputRow` `Onboarding/ProfileInputRow.swift:3`, `LoginFieldChrome` `Auth/LoginSubViews.swift:7` | 반경 일치 | 테두리 `#E3E3E3` 1pt → `#F7F7F7` 4pt 펠트, 글자 정렬 |
 | 빈 상태 | `ContentUnavailableView` `Main/HomeView+Alerts.swift:6`, `Main/ArchivedTodosView.swift:39` | 불일치 | 6.17 로 교체 |
