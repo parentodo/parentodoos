@@ -43,6 +43,30 @@ final class ScheduleShiftReplayPinTests: XCTestCase {
         XCTAssertEqual(second.shiftIntent, .relativeOffset(DateComponents(month: 2)))
     }
 
+    // G36 (owner decision 2026-11-22; schedule-shift-rules.md, SR-023 end line): an anchored one-day Guide Todo moved by
+    // {1 year, 1 month} from 2028-02-29 stays one day, 2029-03-29..03-29, the window the server's resolveWindow writes.
+    func test_g36AnchoredOneDayTodoMovedByAYearAndAMonthStaysOneDay() throws {
+        let anchor = try XCTUnwrap(CivilDatePolicy.parse("2028-02-29"))
+        let target = makeTodo(
+            windowStart: "2028-02-29",
+            windowEnd: "2028-02-29",
+            rule: ScheduleRule(distance: DateComponents(day: 0))
+        )
+        let offset = DateComponents(year: 1, month: 1)
+        let solo = try XCTUnwrap(try ScheduleShiftService.shiftSolo(
+            target: target,
+            allTodos: [target],
+            offset: offset,
+            intent: .relative,
+            anchorDates: [target.id: anchor],
+            today: "2026-11-22"
+        ).first)
+        let chain = try shiftChain(target, offset: offset, anchorDates: [target.id: anchor])
+
+        XCTAssertEqual([solo.windowStart, solo.windowEnd], ["2029-03-29", "2029-03-29"])
+        XCTAssertEqual([chain.windowStart, chain.windowEnd], ["2029-03-29", "2029-03-29"])
+    }
+
     func test_dayThenMonthShiftReplaysTheSummedComponentsOnce() throws {
         let date = try XCTUnwrap(CivilDatePolicy.parse("2026-01-30"))
         let target = makeTodo(windowStart: "2026-01-30", windowEnd: "2026-01-30")

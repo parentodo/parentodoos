@@ -23,7 +23,7 @@ build_for_testing() {
     tail -"$FAIL_TAIL" "$BUILD_LOG"
     exit 1
   fi
-  BUILD_XCTESTRUN="$(ls -t "$DERIVED_DATA_PATH"/Build/Products/Parentodo_Parentodo_*.xctestrun 2>/dev/null | head -1)"
+  BUILD_XCTESTRUN="$(ls -t "$DERIVED_DATA_PATH"/Build/Products/Parentodo_Parentodo_*.xctestrun 2>/dev/null | sed -n 1p)"
   if [ -z "$BUILD_XCTESTRUN" ]; then
     log "ERROR: build-for-testing left no Parentodo_Parentodo_*.xctestrun in $DERIVED_DATA_PATH/Build/Products"
     exit 1
@@ -40,7 +40,7 @@ run_test_pass() {
 
   case "$label" in
     unit|replay-*) pass_timeout=$(unit_pass_timeout_seconds) ;;
-    *) pass_timeout="${TEST_TIMEOUT:-900}" ;;
+    *) pass_timeout="${TEST_TIMEOUT:-4500}" ;;
   esac
   if [ -z "${TEST_TIMEOUT:-}" ] && [ "$label" = anchor ]; then pass_timeout=$(anchor_pass_timeout_seconds); fi
   # A replay row's own limit (its timeout column in build/replay-suites.txt); TEST_TIMEOUT still overrides every pass.

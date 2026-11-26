@@ -32,7 +32,7 @@ check_functions_dependencies() {
 # The first .swift file on disk that the generated project at $1 does not list.
 xcodegen_first_missing_source() {
   (cd "$root/$IOS_SUBDIR" && find Parentodo/Sources ParentodoTests ParentodoUITests -name '*.swift' -print0 2>/dev/null \
-    | while IFS= read -r -d '' f; do grep -qF "/* $(basename "$f") " "$1" || printf '%s\n' "$f"; done | head -1)
+    | while IFS= read -r -d '' f; do grep -F -e "/* $(basename "$f") " -- "$1" >/dev/null || printf '%s\n' "$f"; done | sed -n 1p)
 }
 
 # Every .swift file on disk must be in the generated Xcode project, or the build silently omits it.

@@ -4,6 +4,7 @@
 - 날짜: 2026-11-15
 - 관련: fuzzy date thermo review F1, F12 (`~/fuzzy-date-thermo-review-2026-11-15.md`)
 - 현재 규칙: [[policies/domain/schedule-shift-rules]] SR-013, SR-020~SR-026
+- 갱신(2026-11-26): 이 결정은 구현됐다. 아래 「맥락」은 결정 당시(2026-11-15) 상태이며 고치지 않는다. 특히 "Member·구독·Todo 어디에도 남지 않는다"는 지금은 맞지 않는다. `d8d29196`(2026-11-16)부터 앱은 Guide를 추가할 때 구독 문서에 `anchor`를 쓴다(`parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift:243`, 타입 `Models/GuideAnchor.swift`). Member에는 `birth_civil_date`를 쓴다. 서버의 이동과 업그레이드는 구독 `anchor`를 읽는다(`functions/src/lifecycle-shift.js:94-98`, SR-026). 이 ADR을 대체하는 ADR은 없다(0003은 다른 주제다).
 
 ## 맥락
 
@@ -13,7 +14,7 @@ Guide Todo의 window는 anchor 날짜와 규칙으로 계산한다. 지금 ancho
   - 기기 시간대로 계산한다.
   - 출생일 Guide는 picker가 돌려준 `Date`를 그대로 쓴다.
   - 입학일 Guide는 Guide의 `school_system`(미국 9/1, 일본 4/1, 한국 3/1)과 사용자가 고른 입학 연도 보정(`GuideDetailView.entryYearAdjust`)으로 정한다.
-  - 이 anchor는 큐 작업 payload의 `anchor_date`에만 기록되고(`TodoRepositoryGuides.swift:253`), Member·구독·Todo 어디에도 남지 않는다.
+  - 이 anchor는 큐 작업 payload의 `anchor_date`에만 기록되고(`TodoRepositoryGuides.swift` at a4866e5a, line 253), Member·구독·Todo 어디에도 남지 않는다.
 - **출생일 수정 후 재계산(서버, F1).**
   - `onMemberUpdated`가 `resolveMemberAnchorDate`(`functions/src/lifecycle-dates.js:111-124`)로 anchor를 다시 만든다.
   - `birth_date` Timestamp의 **UTC 날짜**를 쓰므로, 서울(UTC+9)에서는 하루 이르고 LA에서는 하루 늦다.

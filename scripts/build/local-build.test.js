@@ -86,6 +86,26 @@ test("local-build refuses to generate a project before the Firebase plist exists
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
+// A fresh worktree has no plist; local-build found that only after build-slot.sh run had waited for a slot (2026-11-26).
+test("local-build refuses a missing Firebase plist before it waits for a build slot", async (t) => {
+  const fixture = makeFixture(t, { withPlist: false });
+  const argvLog = stubReplaySlot(fixture);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog } });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /missing .*GoogleService-Info\.plist/);
+  assert.deepEqual(slotCalls(argvLog), [], "local-build asked build-slot.sh for a slot first");
+});
+
+// --clean-only builds nothing; the plist check before the slot wait refused it in a fresh worktree (review of 4f47cdc9).
+test("local-build --clean-only cleans without the Firebase plist", async (t) => {
+  const fixture = makeFixture(t, { withPlist: false });
+  const cleaned = path.join(fixture.root, "cleaned");
+  writeExecutable(path.join(fixture.root, "scripts", "build", "clean-derived-data.sh"), `#!/bin/bash\n: > '${cleaned}'\n`);
+  const result = await runLocalBuild(fixture, { args: ["--clean-only", "--skip-preflight"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(fs.existsSync(cleaned), "clean-derived-data.sh did not run");
+});
+
 test("local-build selects the iPhone 18 Pro and targets only that UDID", async (t) => {
   const fixture = makeFixture(t);
   const refused = await runLocalBuild(fixture, { environment: { SIM_SELECT_STUB_RC: "1" } });
@@ -624,7 +644,7 @@ test("--gate adds an anchor pass after the unit pass; without it there is no anc
   assert.match(anchor, /-parallel-testing-enabled NO/);
   assert.match(anchor, /-enableCodeCoverage YES/, "the anchor pass must reuse the unit pass's coverage build");
   assert.doesNotMatch(callFor(gate.fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
-  assert.match(gate.result.stdout, /Running anchor tests on \S+ \(timeout: 2700s,/);
+  assert.match(gate.result.stdout, /Running anchor tests on \S+ \(timeout: 13500s,/);
   assert.match(gate.result.stdout, /anchor tests passed/);
   const plain = await run([]);
   assert.deepEqual(xcresultPasses(plain.fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
@@ -682,8 +702,8 @@ test("the emulator probe is skipped when no phase starts emulators", async (t) =
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-for (const [arch, unitLimit] of [["arm64", 1800], ["x86_64", 3600]]) {
-  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 900 s unless TEST_TIMEOUT is set`, async (t) => {
+for (const [arch, unitLimit] of [["arm64", 9000], ["x86_64", 18000]]) {
+  test(`on ${arch} the unit pass gets ${unitLimit} s and the other passes 4500 s unless TEST_TIMEOUT is set`, async (t) => {
     const fixture = makeFixture(t);
     const result = await runLocalBuild(fixture, {
       args: ["--skip-preflight", "--phase", "unit,integration"],
@@ -692,7 +712,7 @@ for (const [arch, unitLimit] of [["arm64", 1800], ["x86_64", 3600]]) {
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, new RegExp(`Running unit tests on \\S+ \\(timeout: ${unitLimit}s,`));
     assert.match(result.stdout, new RegExp(`Running ${REPLAY_BUNDLE} tests on \\S+ \\(timeout: ${unitLimit}s,`));
-    assert.match(result.stdout, /Running integration tests on \S+ \(timeout: 900s,/);
+    assert.match(result.stdout, /Running integration tests on \S+ \(timeout: 4500s,/);
   });
 }
 

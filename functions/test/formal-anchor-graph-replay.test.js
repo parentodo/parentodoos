@@ -42,9 +42,6 @@ const KNOWN_DIFFERENCES = {
     "AR-10 t2.start": { edges: 78, sha256: "072ac8a795187db0618e41d158ccb5e9054e28334313dfcb4fa75dd2a43c586b" },
     "AR-10 t2.start,t2.end": { edges: 8001, sha256: "de8b151dd59b40ff0f5f8126baf230da6aafa21e033f4decc5e66b43ad143773" },
     "G36 t2.end": { edges: 36, sha256: "33a73ff06c66f2b467b320c9f677e11998e7114a8c3c05f486f16d832865776d" },
-    "LC-PROV t1.byCascade": { edges: 35907, sha256: "90bad571d3247de3242c72dca9d7cdaad75bd17726be02f3e7427bbbfec92e08" },
-    "LC-PROV t2.byCascade": { edges: 35956, sha256: "47bf2c11216718367efd55e6dbc0f55fe8fbab6d17b8d1228b6ff25be1f52c05" },
-    "LC-PROV t3.byCascade": { edges: 40103, sha256: "5b00660b44b8c27030aa8630a68470a2660c704cf942039f432662b5a5bc2763" },
   },
 };
 

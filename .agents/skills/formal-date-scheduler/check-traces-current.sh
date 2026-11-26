@@ -50,5 +50,5 @@ if diff -r "$COMMITTED" "$fresh" > "${fresh}.diff" 2>&1; then
   exit 0
 fi
 echo "TRACES: the committed traces differ from a fresh export. Fix: run export-traces.sh and commit the folder" >&2
-head -40 "${fresh}.diff" | cut -c1-300 >&2
+sed -n '1,40p' "${fresh}.diff" | cut -c1-300 >&2
 exit 1

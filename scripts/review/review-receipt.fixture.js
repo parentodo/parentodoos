@@ -47,7 +47,7 @@ function makeRepo(t) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-review-receipt-"));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   git(repo, "init", "-q", "-b", "main");
-  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "/report.md\n/lane.md\n");
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "/report.md\n/lane.md\n/lane-*.md\n");
   fs.writeFileSync(
     path.join(repo, "report.md"),
     "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
@@ -69,10 +69,22 @@ function commit(repo, message) {
   return git(repo, "rev-parse", "HEAD");
 }
 
+// The lane report a record passes as --evidence: it ends with the lane status line for the recorded head. A head that
+// does not resolve keeps report.md, so the tests of a bad range still reach the check they aim at.
+function laneReport(repo, rev, executed = 4) {
+  const resolved = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  if (resolved.status !== 0) return path.join(repo, "report.md");
+  const head = resolved.stdout.trim();
+  const file = path.join(repo, `lane-${head.slice(0, 12)}.md`);
+  fs.writeFileSync(file, `# lane\n\nLane-Status: DONE-VERIFIED head=${head} executed=${executed}\n`);
+  return file;
+}
+
 function record(repo, range, verdict = "APPROVE", extra = []) {
   const report = path.join(repo, "report.md");
-  stampReport(repo, range.slice(range.lastIndexOf("..") + 2));
-  const who = extra.includes("--self") ? ["--reviewer", "lane-1"] : ["--reviewer", REVIEWER, "--author", AUTHOR, "--evidence", report];
+  const head = range.slice(range.lastIndexOf("..") + 2);
+  stampReport(repo, head);
+  const who = extra.includes("--self") ? ["--reviewer", "lane-1"] : ["--reviewer", REVIEWER, "--author", AUTHOR, "--evidence", laneReport(repo, head)];
   return run(repo, ["record", "--range", range, ...who, "--verdict", verdict, "--report", report, ...extra]);
 }
 
@@ -172,4 +184,4 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-module.exports = { REVIEWER, AUTHOR, stampReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+module.exports = { REVIEWER, AUTHOR, stampReport, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };

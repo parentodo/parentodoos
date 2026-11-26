@@ -8,7 +8,7 @@ mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "SKILLS-LINKED: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
   # Deletions count: removing a file a skill, a link or a hook needs is a finding.
-  staged="$(git diff --cached --name-only -z | tr '\0' '\n')"
-  grep -Eq '^(\.agents/skills/|\.claude/skills/)' <<<"$staged" || exit 0
+  staged="$(node scripts/verify/lib/changed-paths.js --staged)"
+  grep -E '^(\.agents/skills/|\.claude/skills/)' <<<"$staged" >/dev/null || exit 0
 fi
 exec node scripts/verify/check-skill-links.js --root "$root"

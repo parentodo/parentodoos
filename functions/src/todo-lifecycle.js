@@ -26,6 +26,13 @@ async function resolveAuthContext(databaseId, uid) {
   if (!memberSnap.exists || memberSnap.data()?.role !== "parent" || memberSnap.data()?.user_id !== uid) throw new Error("actor_member_mismatch");
   return { familyId: user.family_id, actorMemberId: user.member_id };
 }
+// LC-PROV (#103, owner 2026-11-24): a hand archive or restore of one Todo clears its member-cascade mark, so a member
+// restore brings back only the Todos its own cascade archived. The key is written only when the Todo has a mark, the
+// same as the iOS client write, so the rules see no new key on an unmarked Todo.
+function clearedCascadeMark(todo) {
+  return todo.member_archive_provenance != null ? { member_archive_provenance: null } : {};
+}
+
 async function archiveTodo(
   databaseId,
   uid,
@@ -50,7 +57,7 @@ async function archiveTodo(
     const actual = normalizeDate(todo.updated_at);
     if (!actual || expected.getTime() !== actual.getTime()) throw new Error("stale_updated_at");
     if (!["pending", "done", "skipped"].includes(todo.status)) throw new Error("invalid_archive_transition");
-    const fields = { ...archiveFields(todo.status, now, todo, actorMemberId) };
+    const fields = { ...archiveFields(todo.status, now, todo, actorMemberId), ...clearedCascadeMark(todo) };
     transaction.update(todoRef, fields);
     return {
       ok: true,
@@ -99,6 +106,7 @@ async function restoreTodo(
       completed_at: provenance?.status === "done" ? provenance.completed_at : null,
       completed_by: provenance?.status === "done" ? provenance.completed_by : null,
       completion_provenance: null,
+      ...clearedCascadeMark(todo),
       updated_at: now,
       updated_by: actorMemberId,
     };

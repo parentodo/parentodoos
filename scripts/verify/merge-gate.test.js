@@ -24,7 +24,7 @@ function put(repo, rel, text) {
 }
 
 const here = (...parts) => path.join(__dirname, ...parts);
-const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js") };
+const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js") };
 
 // dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
 // first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
@@ -216,6 +216,7 @@ test("pushing a dev/build whose older landings predate the gate judges only merg
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane before the gate", "lane");
   git(repo, "checkout", "-q", "-b", "gate-lane");
   put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
+  put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "checkout", "-q", "dev/build");
@@ -319,6 +320,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
 test("a pushed lane that branched before the gate is judged in full once the remote dev/build carries it", () => {
   const repo = repoWithLane(["functions/src/index.js"], {});
   put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
+  put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "push", "-q", "--no-verify", "origin", "dev/build");

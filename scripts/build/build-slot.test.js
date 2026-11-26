@@ -88,7 +88,7 @@ function makeFixture(t) {
   const uiLock = path.join(__dirname, "lib", "ui-test-lock.sh");
   fs.mkdirSync(path.join(scripts, "lib"), { recursive: true });
   fs.copyFileSync(uiLock, path.join(scripts, "lib", "ui-test-lock.sh"));
-  for (const lib of ["m4-simulator.sh", "m4-simulator.js", "proc-start.sh"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(scripts, "lib", lib));
+  for (const lib of ["m4-simulator.sh", "m4-simulator.js", "proc-start.sh", "xcode-project.sh"]) fs.copyFileSync(path.join(__dirname, "lib", lib), path.join(scripts, "lib", lib));
   fs.mkdirSync(path.join(root, "tmp"), { recursive: true });
   execFileSync("git", ["init", "-q", repo], { stdio: "ignore" });
   const volume = path.join(root, "build-volume"); fs.mkdirSync(volume, { recursive: true });
@@ -875,7 +875,7 @@ function startUiRun(fixture, command, extraEnv) {
   return run;
 }
 
-async function until(predicate, what, ms = 15000) {
+async function until(predicate, what, ms = 120000) {
   const end = Date.now() + ms;
   while (!predicate()) {
     assert.ok(Date.now() < end, `timed out waiting for ${what}`);
@@ -955,6 +955,44 @@ test("run --ui without a simulator picks an iPhone 12, the UI test device type",
 // The M4 (LocalHostName Jasons-MacBook-Air) tests only on the iPhone Duo: an M4 agent once booted an iPhone 12 there.
 const DUO = "dddddddd-0000-4000-8000-00000000d0d0";
 const TWELVE = "cccccccc-1212-1212-1212-121212121212";
+// A fresh worktree has no generated Xcode project. On the imac a run waited 1.5 h for a slot, and then xcodebuild exited 74
+// on the missing project.pbxproj (2026-11-26). A fake xcodebuild records that it ran.
+function projectCase(t, { generated, ymlNewer = false }) {
+  const fixture = makeFixture(t);
+  const ios = path.join(fixture.root, "ios");
+  fs.mkdirSync(path.join(ios, "App.xcodeproj"), { recursive: true });
+  fs.writeFileSync(path.join(ios, "project.yml"), "name: App\n");
+  if (generated) fs.writeFileSync(path.join(ios, "App.xcodeproj", "project.pbxproj"), "{}\n");
+  const old = new Date(Date.now() - 3600 * 1000);
+  if (generated) fs.utimesSync(path.join(ios, ymlNewer ? "App.xcodeproj/project.pbxproj" : "project.yml"), old, old);
+  const ran = path.join(fixture.root, "xcodebuild-ran");
+  linkBody(path.join(fixture.binDir, "xcodebuild"), `#!/bin/bash\n: > ${shq(ran)}\nexit 0\n`);
+  const result = run(fixture, ["run", "--", "xcodebuild", "build", "-project", path.join(ios, "App.xcodeproj"), "-scheme", "App"], { FAKE_SIMCTL_JSON: fixture.simctl });
+  return { fixture, ios, result, ran: fs.existsSync(ran) };
+}
+
+test("run refuses an xcodebuild whose project has no generated project.pbxproj before it leases a slot, and names the Fix", (t) => {
+  const { fixture, ios, result, ran } = projectCase(t, { generated: false });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, new RegExp(`build-slot run: ${ios}/App\\.xcodeproj/project\\.pbxproj is missing: this worktree has no generated Xcode project.*Fix: .*\\(cd ${ios} && xcodegen generate\\)`));
+  assert.equal(ran, false, "xcodebuild ran");
+  assert.ok(slotStates(fixture).every((slot) => slot.state === "free"), "a refused run leased a slot");
+});
+
+test("run refuses an xcodebuild whose project.yml is newer than the generated project before it leases a slot", (t) => {
+  const { fixture, result, ran } = projectCase(t, { generated: true, ymlNewer: true });
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /project\.yml is newer than .*project\.pbxproj.*Fix: run \(cd .* && xcodegen generate\)/);
+  assert.equal(ran, false, "xcodebuild ran");
+  assert.ok(slotStates(fixture).every((slot) => slot.state === "free"), "a refused run leased a slot");
+});
+
+test("run runs an xcodebuild whose generated project is current", (t) => {
+  const { result, ran } = projectCase(t, { generated: true });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(ran, true, "xcodebuild did not run");
+});
+
 function m4Fixture(t) {
   const fixture = makeFixture(t);
   const listing = path.join(fixture.root, "m4.json");

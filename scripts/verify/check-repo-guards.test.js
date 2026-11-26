@@ -1,7 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences } = require("./check-repo-guards");
+const { run, otelPin, emulatorLiterals, displayName, fonts, toolWords, testReferences, changedPathListers } = require("./check-repo-guards");
+const { listFiles, readFile } = require("./lib/repo-files");
 
 function ctx(files) {
   return { files: Object.keys(files), read: (rel) => (rel in files ? files[rel] : null) };
@@ -88,6 +89,29 @@ test("TEST_REFERENCE: a dead UI test name in docs (531a63e8) fails; a live one p
   assert.match(problems[0], /^TEST_REFERENCE: LoginUITest is not a test type in ParentodoUITests at docs\/policies\/operations\/simulator-debugging\.md:1\. Fix:/);
   files["parentodo-ios/ParentodoUITests/UserFlowUITests.swift"] = "final class UserFlowUITests {\n  func testOther() {}\n}\n";
   assert.match(testReferences(ctx(files))[1], /UserFlowUITests\/testFlow does not exist/);
+});
+
+// Review r5 of hooks-targeted: check 46 listed its staged paths with its own "git diff --name-only" and no --no-renames,
+// so a rename out of Sources hid the old path and --staged passed. Every check lists changes through one function.
+test("CHANGED_PATHS: a check or hook that runs its own git diff --name-only or --name-status fails; the shared lister and tests may", () => {
+  const files = {
+    "scripts/verify/checks.d/99-x.sh": 'staged="$(git diff --cached --name-only -z | tr "\\0" "\\n")"\n',
+    "scripts/verify/check-x.js": 'const out = git(["diff", "--cached", "--name-only", "-z"], root);\n',
+    "scripts/build/git-hooks/pre-push": 'changed="$(git diff --name-only --no-renames "$range" "$commit")"\n',
+    "scripts/verify/check-y.js": 'const out = git(["diff-tree", "-r", "--name-status", "HEAD"]);\n',
+    "scripts/verify/lib/changed-paths.js": 'const args = ["diff", "--name-only", "-z", "--no-renames"];\n',
+    "scripts/verify/check-x.test.js": 'git(["diff", "--cached", "--name-only"]);\n',
+    "scripts/verify/lib/repo-files.js": 'list(["diff-files", "--name-only", "-z"]);\n',
+    "scripts/verify/checks.d/README": "List them with: git diff --cached --name-only\n",
+    "scripts/build/local-build.sh": "git diff --name-only HEAD\n",
+  };
+  const problems = changedPathListers(ctx(files));
+  assert.deepEqual(problems.map((p) => / at (\S+):\d+\./.exec(p)[1]), ["scripts/verify/checks.d/99-x.sh", "scripts/verify/check-x.js", "scripts/build/git-hooks/pre-push", "scripts/verify/check-y.js"]);
+  assert.match(problems[0], /^CHANGED_PATHS: .* Fix: .*scripts\/verify\/lib\/changed-paths\.js/);
+});
+
+test("CHANGED_PATHS: no check or hook in today's tree lists changed paths itself", () => {
+  assert.deepEqual(changedPathListers({ files: listFiles("all"), read: (rel) => readFile("all", rel) }), []);
 });
 
 test("run applies every rule to an empty tree without throwing", () => {

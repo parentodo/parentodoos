@@ -21,7 +21,7 @@ else
   count=$(printf '%s\n' "$live" | wc -l | tr -d ' ')
   printf '%s\n' "$live" | while IFS= read -r entry; do
     pid=$(printf '%s' "$entry" | awk '{print $1}')
-    udid=$(printf '%s' "$entry" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1)
+    udid=$(printf '%s' "$entry" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | sed -n 1p)
     locked=0
     for lock in "$ROOT"/*.lock; do
       [ -e "$lock" ] || continue
@@ -48,8 +48,7 @@ else
   fi
 fi
 
-offenders=$(grep -rln 'simctl io .*recordVideo' "$REPO_DIR/scripts" 2>/dev/null \
-  | grep -v 'record-proof.sh' | grep -v 'record-proof-frame.swift' | grep -v 'check-recorder-hygiene.sh' || true)
+offenders=$(grep -rln 'simctl io .*recordVideo' "$REPO_DIR/scripts" 2>/dev/null | grep -v 'record-proof.sh' | grep -v 'record-proof-frame.swift' | grep -v 'check-recorder-hygiene.sh' || true)
 if [ -n "$offenders" ]; then
   printf '%s\n' "$offenders" | while IFS= read -r file; do
     [ -n "$file" ] || continue

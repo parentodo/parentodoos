@@ -7,13 +7,13 @@ const { spawnSync } = require("node:child_process");
 
 const SCRIPT = path.join(__dirname, "run-functions-emulator-suite.sh");
 
-function runWithFakeFirebase(args, firebaseExit = 0) {
+function runWithFakeFirebase(args, firebaseExit = 0, environment = {}) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "functions-suite-test-"));
   const calls = path.join(bin, "calls.log");
-  fs.writeFileSync(path.join(bin, "firebase"), `#!/bin/bash\necho "$@" >> "${calls}"\nexit ${firebaseExit}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "firebase"), `#!/bin/bash\necho "FUNCTIONS_DISCOVERY_TIMEOUT=${"$"}{FUNCTIONS_DISCOVERY_TIMEOUT-unset} $@" >> "${calls}"\nexit ${firebaseExit}\n`, { mode: 0o755 });
   const result = spawnSync("bash", [SCRIPT, ...args], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...environment },
   });
   const invoked = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8") : "";
   fs.rmSync(bin, { recursive: true, force: true });
@@ -32,6 +32,16 @@ test("a usable offset starts the emulators from the offset single-database confi
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.invoked, /emulators:exec --config \S+\.firebase-emulators\.functions-suite\.\d+\.json --only auth,firestore,functions/);
   assert.match(result.invoked, /FUNCTIONS_EMULATOR_HOST=127\.0\.0\.1:5071/);
+});
+
+// firebase-tools drops a request whose new function worker does not load within FUNCTIONS_DISCOVERY_TIMEOUT s; the
+// gate's functions suite gets the same 450 s as every emulator-lib.sh start.
+test("the suite gives a cold function worker 450 s to load unless the caller set a limit", () => {
+  const result = runWithFakeFirebase(["--port-offset", "70"], 0, { FUNCTIONS_DISCOVERY_TIMEOUT: "" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.invoked, /^FUNCTIONS_DISCOVERY_TIMEOUT=450 emulators:exec /);
+  const caller = runWithFakeFirebase(["--port-offset", "70"], 0, { FUNCTIONS_DISCOVERY_TIMEOUT: "900" });
+  assert.match(caller.invoked, /^FUNCTIONS_DISCOVERY_TIMEOUT=900 emulators:exec /);
 });
 
 test("every Firestore trigger is warmed before node --test, and a failed warm-up stops the suites", () => {

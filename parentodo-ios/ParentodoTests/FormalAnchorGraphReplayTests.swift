@@ -40,15 +40,6 @@ struct FormalAnchorGraphReplayTests {
     /// first rule that matches an edge owns it.
     static let knownDifferences: [Rule] = [
         Rule(
-            id: "G36+LC-PROV",
-            decision: "both rules below on one edge: the restore of a cascade-archived R2 Todo with a user offset",
-            matches: { step, state in
-                step.action == "RestoreTodo" && step.target == 1 && restoresWithOffset(state.todos[1])
-                    && state.todos[1]?.byCascade == true
-            },
-            signatures: ["t2.end", "t2.byCascade"]
-        ),
-        Rule(
             id: "G36",
             decision: "SR-023: an R2 (month-duration) window ends where the contract's resolveWindow says; the code's "
                 + "end differs, and so can the past-window refusal that reads it, and the end a restore recomputes "
@@ -65,15 +56,6 @@ struct FormalAnchorGraphReplayTests {
                 + "writes anchors[]",
             matches: { step, _ in step.action == "EditBirth" },
             signatures: ["member.row"]
-        ),
-        Rule(
-            id: "LC-PROV",
-            decision: "a manual restore of a Todo the member cascade archived clears that cascade mark; "
-                + "clientLifecycleFields (and functions todo-lifecycle.js) keep member_archive_provenance, so a later "
-                + "member restore can revive a Todo the user archived by hand (owner decision 2026-11-24, issue #103; "
-                + "a code fix lane follows)",
-            matches: { step, state in step.action == "RestoreTodo" && state.todos[step.target]?.byCascade == true },
-            signatures: ["t1.byCascade", "t2.byCascade", "t3.byCascade"]
         )
     ]
 
@@ -149,9 +131,7 @@ struct FormalAnchorGraphReplayTests {
             "LC-ROW": "13428 a206c77f664cf1d89b0ef4f5d7e24daabe81a61d7a67763807f6331671aec04f",
         ],
         "recalc": [
-            "G36": "1268371 fb32e075908c7230aac38f0b2e36b68f64e2ca6d66c5f9032c3813d7567d64d3",
-            "G36+LC-PROV": "18473 f5340634d7585d5a7ab1bb83acb67a2d9a098362af146f49d1dc701c7873bdf7",
-            "LC-PROV": "93493 2c52d723f9bfe0b2d44bfa3d28398409f8d9474222e37dd2283e6ad005725de0",
+            "G36": "1286844 d4f8c2498ba2c1537595bce52d1a8ec29ed0d0a63265746297309b14a0d52d3e",
             "LC-ROW": "212264 6a42bb1733e6e940a759ab031770a71241dac473fe05b9419b0329a210a1d63a",
         ],
     ]

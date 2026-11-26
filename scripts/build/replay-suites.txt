@@ -31,4 +31,5 @@ FormalStateGraphReplayTests seconds=684 \
   in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
   in=functions/test/fixtures/anchored-guide-shift.json \
   in=functions/test/fixtures/guide-window-fixture.json \
-  in=functions/test/fixtures/restore-window.json
+  in=functions/test/fixtures/restore-window.json \
+  in=docs/policies/domain/schedule-shift-rules.md

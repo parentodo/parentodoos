@@ -53,12 +53,13 @@ bg_start job "$WORK/job.log" bash -c '/bin/sleep 3600 & echo "$!" >> "$WORK/run.
 ( /bin/sleep 3600 & : > "$RUN_PID_DIR/$!"; echo "$!" >> "$WORK/run.pids" )
 while [ "$(wc -l < "$WORK/run.pids")" -lt $((PROCESSES + 3)) ]; do /bin/sleep 0.05; done
 echo STOP
+echo "-- bg_stop_all" >> "$WORK/reads"
 bg_stop_all
 echo STOPPED
 `;
 
 function shim(dir, name, real) {
-  fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n/bin/sleep "$SLOW_READ_SECONDS"\nexec ${real} "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, name), `#!/bin/bash\necho "${name} $*" >> "$WORK/reads"\n/bin/sleep "$SLOW_READ_SECONDS"\nexec ${real} "$@"\n`, { mode: 0o755 });
 }
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -80,19 +81,17 @@ test("the exit stop ends within BG_STOP_SECONDS when every process-table read is
   const harness = spawn("/bin/bash", ["-c", HARNESS], { env, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   harness.stderr.on("data", () => {});
-  let stopAt;
-  let stoppedAt;
-  harness.stdout.on("data", (chunk) => {
-    out += chunk;
-    if (stopAt === undefined && out.includes("STOP\n")) stopAt = Date.now();
-    if (stoppedAt === undefined && out.includes("STOPPED\n")) stoppedAt = Date.now();
-  });
+  harness.stdout.on("data", (chunk) => { out += chunk; });
   const [code] = await new Promise((resolve) => harness.on("exit", (...args) => resolve(args)));
   assert.equal(code, 0, out);
-  assert.ok(stopAt !== undefined && stoppedAt !== undefined, out);
-  const elapsed = stoppedAt - stopAt;
-  assert.ok(elapsed <= stopSeconds() * 1000,
-    `bg_stop_all took ${elapsed} ms with ${READ_DELAY_SECONDS} s per process-table read; every process honors TERM, so it must end within BG_STOP_SECONDS = ${stopSeconds()} s`);
+  assert.ok(out.includes("STOP\n") && out.includes("STOPPED\n"), out);
+  // The stop's time is its process-table reads, so the case counts them instead of timing them (owner order
+  // 2026-11-26: no wall-clock bound). The scan reads the whole table once; the TERM wait polls every pid of the run in
+  // one ps (_bg_live), as often as the machine needs. A pgrep or ps per process, the 16.6 s regression, adds reads.
+  const reads = fs.readFileSync(path.join(work, "reads"), "utf8").split("-- bg_stop_all\n")[1].split("\n").filter(Boolean);
+  const polls = reads.filter((line) => /^ps -o pid=,stat= -p \d+(,\d+)+$/.test(line));
+  assert.deepEqual(reads.filter((line) => !polls.includes(line)), ["ps -axo pid=,ppid=,stat="],
+    "bg_stop_all must read the process table once and poll the run's pids together, not per process");
   assert.doesNotMatch(out, /killing/, "a process that honors TERM was KILLed");
   assert.equal(pids().length, PROCESSES + 3);
   assert.deepEqual(pids().filter(alive), [], "bg_stop_all left processes of the run running");

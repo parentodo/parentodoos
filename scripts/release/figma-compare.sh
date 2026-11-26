@@ -87,7 +87,7 @@ boot_simulator() {
 install_app() {
     local app_path
     app_path=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app \
-        -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; 2>/dev/null | head -1)
+        -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; 2>/dev/null | sed -n 1p)
 
     if [ -z "$app_path" ]; then
         local dest="platform=iOS Simulator,name=$DEVICE_NAME"
@@ -100,7 +100,7 @@ install_app() {
             -configuration Debug CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
             build 2>&1 | tail -3
         app_path=$(find ~/Library/Developer/Xcode/DerivedData/Parentodo-*/Build/Products/Debug-iphonesimulator/Parentodo.app \
-            -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; | head -1)
+            -maxdepth 0 -exec sh -c 'test -f "$1/Parentodo" && echo "$1"' _ {} \; | sed -n 1p)
     fi
 
     echo -e "${CYAN}Installing app...${NC}"
