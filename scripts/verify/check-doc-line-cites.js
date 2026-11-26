@@ -130,9 +130,9 @@ function parseCites(doc, source, resolve) {
       const listAt = match.index + match[1].length + 1;
       for (const item of match[2].matchAll(/\d+(?:-\d+)?/g)) {
         const [a, b = a] = item[0].split("-").map(Number);
-        items.push({ a, b, raw: item[0], column: listAt + item.index });
+        items.push({ a, b, raw: item[0], at: item.index, column: listAt + item.index });
       }
-      cites.push({ doc, line: index + 1, text, cited, file, candidates, items });
+      cites.push({ doc, line: index + 1, text, cited, list: match[2], file, candidates, items });
     }
   });
   return cites;
@@ -264,14 +264,28 @@ function driftFindings(base, head, changed, cites, only = null) {
   base.load([...touched, ...[...editedDocs].filter((doc) => base.has(doc))]);
   head.load([...touched]);
   const baseResolve = resolver(base.paths);
-  const baseKeys = new Map();
-  const keysOf = (doc) => {
-    if (!baseKeys.has(doc)) {
-      const keys = new Set();
-      for (const cite of parseCites(doc, base.has(doc) ? base.read(doc) || "" : "", baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.a}-${item.b}`);
-      baseKeys.set(doc, keys);
+  head.load([...editedDocs]);
+  // For each line of an edited doc: null when the line is unchanged, else the cite keys of the base lines it replaced.
+  // A number written on an edited line is judged only when the line it replaced had it, so a fix that moves a cite to
+  // a number another line of the doc used is not read as that other, old cite.
+  const replaced = new Map();
+  const oldKeysAt = (doc, line) => {
+    if (!replaced.has(doc)) {
+      const was = base.has(doc) ? base.read(doc) || "" : "";
+      const keysByLine = new Map();
+      for (const cite of parseCites(doc, was, baseResolve)) for (const item of cite.items) {
+        if (!keysByLine.has(cite.line)) keysByLine.set(cite.line, new Set());
+        keysByLine.get(cite.line).add(`${cite.file}:${item.a}-${item.b}`);
+      }
+      replaced.set(doc, lineHunks(lines(was), lines(head.has(doc) ? head.read(doc) || "" : "")).map((hunk) => {
+        if (!hunk) return null;
+        const keys = new Set();
+        for (let at = hunk.from; at < hunk.to; at++) for (const key of keysByLine.get(at + 1) || []) keys.add(key);
+        return keys;
+      }));
     }
-    return baseKeys.get(doc);
+    const byLine = replaced.get(doc);
+    return line <= byLine.length ? byLine[line - 1] : new Set();
   };
   const failures = [];
   const notes = [];
@@ -279,9 +293,13 @@ function driftFindings(base, head, changed, cites, only = null) {
     const before = base.read(cite.file);
     const after = head.has(cite.file) ? head.read(cite.file) : null;
     const old = lines(before);
+    const moves = [];
     for (const item of cite.items) {
       if (only && !only(cite, item)) continue;
-      if (editedDocs.has(cite.doc) && !keysOf(cite.doc).has(`${cite.file}:${item.a}-${item.b}`)) continue;
+      if (editedDocs.has(cite.doc)) {
+        const keys = oldKeysAt(cite.doc, cite.line);
+        if (keys && !keys.has(`${cite.file}:${item.a}-${item.b}`)) continue;
+      }
       if (item.a < 1 || item.b < item.a || item.b > old.length) continue;
       const block = old.slice(item.a - 1, item.b);
       const where = `${cite.doc}:${cite.line}`;
@@ -294,13 +312,54 @@ function driftFindings(base, head, changed, cites, only = null) {
       } else if (now.length > 1) {
         if (!now.includes(item.a)) notes.push(`DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is now in ${now.length} places (lines ${now.join(", ")}) and no longer at that line; read the cite and update it by hand.`);
       } else if (now[0] !== item.a) {
-        const moved = spec(now[0], now[0] + item.b - item.a);
-        failures.push(`DOC_LINE_DRIFT: this change moves the text that ${cite.doc} cites as ${cite.cited}:${item.raw} to line ${moved} of ${cite.file}, at ${where}. `
-          + `Fix: in ${cite.doc} line ${cite.line}, change "${cite.cited}:${item.raw}" to "${cite.cited}:${moved}"${cite.items.length > 1 ? ` (the item "${item.raw}" of that list)` : ""}.`);
+        moves.push({ item, moved: spec(now[0], now[0] + item.b - item.a) });
       }
+    }
+    if (moves.length) {
+      // One Fix per cite, on the cite as written: a list gets every moved item in one edit that applies as printed.
+      let list = cite.list;
+      for (const { item, moved } of [...moves].sort((x, y) => y.item.at - x.item.at)) list = list.slice(0, item.at) + moved + list.slice(item.at + item.raw.length);
+      const what = moves.map(({ item, moved }) => `${cite.cited}:${item.raw} to line ${moved}`).join(", and ");
+      failures.push(`DOC_LINE_DRIFT: this change moves the text that ${cite.doc} cites as ${what} of ${cite.file}, at ${cite.doc}:${cite.line}. `
+        + `Fix: in ${cite.doc} line ${cite.line}, change "${cite.cited}:${cite.list}" to "${cite.cited}:${list}".`);
     }
   }
   return { failures, notes };
+}
+
+// Aligns two line lists (common prefix and suffix, then an LCS of the middle). Returns one entry per new line: null
+// for a line kept from the old list, else { from, to }, the old lines (0-based, end excluded) it replaced: its own old
+// line when the hunk keeps the line count, else the whole hunk. A middle too large for the LCS is one hunk.
+function lineHunks(was, now) {
+  let start = 0;
+  while (start < was.length && start < now.length && was[start] === now[start]) start++;
+  let endWas = was.length, endNow = now.length;
+  while (endWas > start && endNow > start && was[endWas - 1] === now[endNow - 1]) { endWas--; endNow--; }
+  const out = new Array(now.length).fill(null);
+  const n = endWas - start, m = endNow - start;
+  if (!m) return out;
+  const pairs = [];
+  if (n && n * m <= 4e6) {
+    const table = new Int32Array((n + 1) * (m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+      table[i * (m + 1) + j] = was[start + i] === now[start + j] ? table[(i + 1) * (m + 1) + j + 1] + 1
+        : Math.max(table[(i + 1) * (m + 1) + j], table[i * (m + 1) + j + 1]);
+    }
+    for (let i = 0, j = 0; i < n && j < m;) {
+      if (was[start + i] === now[start + j]) { pairs.push([i, j]); i++; j++; }
+      else if (table[(i + 1) * (m + 1) + j] >= table[i * (m + 1) + j + 1]) i++;
+      else j++;
+    }
+  }
+  pairs.push([n, m]);
+  let i0 = 0, j0 = 0;
+  for (const [i, j] of pairs) {
+    // A hunk of as many new lines as old ones is read line by line: the k-th new line replaced the k-th old one.
+    const same = i - i0 === j - j0;
+    for (let j1 = j0; j1 < j; j1++) out[start + j1] = same ? { from: start + i0 + j1 - j0, to: start + i0 + j1 - j0 + 1 } : { from: start + i0, to: start + i };
+    i0 = i + 1; j0 = j + 1;
+  }
+  return out;
 }
 
 function note(message) {

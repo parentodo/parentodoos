@@ -94,7 +94,7 @@ test("DOC_LINE_DRIFT: a moved line fails and gives the new number", (t) => {
   assert.match(result.stdout + result.stderr, /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:7 to line 9 of src\/a\.js, at docs\/a\.md:1\. Fix: in docs\/a\.md line 1, change "src\/a\.js:7" to "src\/a\.js:9"\./);
 });
 
-test("DOC_LINE_DRIFT: a range moves as one block, and a list names the item", (t) => {
+test("DOC_LINE_DRIFT: a range moves as one block, and a list's Fix rewrites the list as written", (t) => {
   const r = repo(t);
   r.put("src/a.js", code(10));
   r.put("docs/a.md", "see src/a.js:2,6-8\n");
@@ -102,7 +102,7 @@ test("DOC_LINE_DRIFT: a range moves as one block, and a list names the item", (t
   r.put("src/a.js", insertAt(code(10), 5, ["// one"]));
   const result = r.staged();
   assert.equal(result.status, 1);
-  assert.match(result.stdout + result.stderr, /cites as src\/a\.js:6-8 to line 7-9 of src\/a\.js.*change "src\/a\.js:6-8" to "src\/a\.js:7-9" \(the item "6-8" of that list\)/);
+  assert.match(result.stdout + result.stderr, /cites as src\/a\.js:6-8 to line 7-9 of src\/a\.js.*change "src\/a\.js:2,6-8" to "src\/a\.js:2,7-9"/);
   assert.doesNotMatch(result.stdout + result.stderr, /src\/a\.js:2 to/);
 });
 
@@ -396,4 +396,57 @@ test("DOC_LINE_DRIFT in --all: a correct cite fix on disk, not committed yet, pa
   r.put("docs/a.md", "see src/a.js:8\n");
   const fixed = r.all();
   assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+});
+
+// Train 2026-11-26: a fix moved one cite to the number another line of the same doc used before, and the check read
+// the fixed cite as that other, old cite: a false red with a wrong Fix.
+test("DOC_LINE_DRIFT: a fix that moves a cite to a number another line of the doc used passes", (t) => {
+  const r = repo(t);
+  r.put("src/a.js", code(10));
+  r.put("docs/a.md", "first src/a.js:6\nsecond src/a.js:7\n");
+  r.commit("base");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("src/a.js", insertAt(code(10), 1, ["// one"]));
+  r.put("docs/a.md", "first src/a.js:7\nsecond src/a.js:8\n");
+  r.commit("moves both cited lines and fixes both cites");
+  const push = r.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+  r.put("docs/a.md", "first src/a.js:7\nsecond src/a.js:7\n");
+  const half = r.all();
+  assert.equal(half.status, 1, half.stdout + half.stderr);
+  assert.match(half.stdout, /docs\/a\.md line 2, change "src\/a\.js:7" to "src\/a\.js:8"/);
+});
+
+// A check that prints a Fix is tested on the Fix being right: apply every printed Fix, and the check passes.
+function applyFixes(r, stdout) {
+  const fixes = [...stdout.matchAll(/Fix: in (\S+) line (\d+), change "([^"]+)" to "([^"]+)"/g)];
+  for (const [, doc, line, from, to] of fixes) {
+    const file = path.join(r.dir, doc);
+    const all = fs.readFileSync(file, "utf8").split("\n");
+    assert.ok(all[line - 1].includes(from), `${doc}:${line} has no "${from}"`);
+    all[line - 1] = all[line - 1].replace(from, to);
+    fs.writeFileSync(file, all.join("\n"));
+  }
+  return fixes.length;
+}
+
+test("DOC_LINE_DRIFT: applying every printed Fix makes the check pass, on disk and after the commit", (t) => {
+  const r = repo(t);
+  r.put("src/a.js", code(12));
+  r.put("docs/a.md", "first src/a.js:6\nsecond src/a.js:7\nrange src/a.js:3-4\nlist src/a.js:2, 9\n");
+  r.put("docs/b.md", "other src/a.js:7\n");
+  r.commit("base");
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("src/a.js", insertAt(code(12), 1, ["// one"]));
+  r.commit("moves every cited line (no pre-commit hook ran)");
+  const stale = r.all();
+  assert.equal(stale.status, 1, stale.stdout + stale.stderr);
+  assert.equal(applyFixes(r, stale.stdout), 5, stale.stdout);
+  const fixed = r.all();
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
+  r.commit("applies the printed Fix lines");
+  const pushed = r.all();
+  assert.equal(pushed.status, 0, pushed.stdout + pushed.stderr);
 });
