@@ -16,7 +16,7 @@ test("SWIFT_TIMEOUT: a 10 s positive wait and a helper default are refused, 60 s
   assert.deepEqual(hits(file, "        XCTAssertTrue(saveButton.waitForExistence(timeout: 10))"), ["SWIFT_TIMEOUT:1:10"]); // bound-ok: fixture text
   assert.deepEqual(hits(file, "    func waitUntilEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) {"), ["SWIFT_TIMEOUT:1:10"]); // bound-ok: fixture text
   assert.deepEqual(hits(file, "        wait(for: [expectation], timeout: 2.0)"), ["SWIFT_TIMEOUT:1:2"]); // bound-ok: fixture text
-  assert.deepEqual(hits(file, "        XCTAssertTrue(saveButton.waitForExistence(timeout: 60))"), []);
+  assert.deepEqual(hits(file, "        XCTAssertTrue(saveButton.waitForExistence(timeout: 60))"), []); // bound-ok: fixture text
 });
 
 test("SWIFT_TIMELIMIT and PLAN_ALLOWANCE: the 5 min replay limit and the 60 s plan allowance are refused", () => {
@@ -44,7 +44,7 @@ test("a same-line bound-ok comment with a reason keeps a low value; a bare marke
   const file = "parentodo-ios/ParentodoUITests/LoginUITestBase.swift";
   assert.deepEqual(hits(file, "XCTAssertFalse(banner.waitForExistence(timeout: 1)) // bound-ok: negative wait"), []);
   assert.deepEqual(hits(file, "XCTAssertFalse(banner.waitForExistence(timeout: 1)) // bound-ok:"), ["SWIFT_TIMEOUT:1:1"]);
-  assert.deepEqual(hits(file, "// waits with timeout: 1 are refused"), []);
+  assert.deepEqual(hits(file, "// waits with timeout: 1 are refused"), []); // bound-ok: fixture text
 });
 
 test("fixtures, node_modules and product code outside scripts are out of scope", () => {
