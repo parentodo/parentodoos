@@ -25,8 +25,6 @@
 # the code; the TodoToggle cite moved to :15-115.
 # 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
 # shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
-parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
-parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
 # 2026-11-25 (lane sync-s2b): the two replay excuses are gone, because the model now does what the code does. A drain
@@ -40,8 +38,12 @@ parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.sw
 # 2026-11-26 (lane msync-create, #108): the model has a Todo create now, a guideCreate op (queueGuideCreate, drainGuideCreate,
 # applyGuideOperationTransaction), so TodoRepositoryGuidesOperation+Feature.swift and TodoRepositoryCustomTodoCreation.swift
 # are covered. CreateEval cites firestore.rules:611 (validGuideTodoCreate needs an active child); the Rules file is not
-# listed, because every Rules change would then need this model rerun.
+# listed, because every Rules change would then need this model rerun. Instead the Rules suite pins that denial:
+# scripts/verify/rules-test-todos.js "M-SYNC CreateEval: a Guide Todo create for an archived child is denied" (review r1,
+# red when activeChildMember is dropped from validGuideTodoCreate).
 sync 4a2198c04a60a597c5536c64abb3471f18c61317
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
