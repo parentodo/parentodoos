@@ -48,6 +48,12 @@ test_pass_seconds_setting() {
 # Args: <xcodebuild-pid-file> <stopped-file> <pass-log> <reason>. Stops a pass for a watchdog: records that it was stopped
 # (run_test_pass fails such a pass even when xcodebuild exits 0 on the TERM), prints the reason and the log tail, and
 # kills xcodebuild and its children.
+# test_pass_alive <pid> <start> [<check>]: the pid is alive (kill -0, no fork), and when <check> is 1 also still the
+# process that started at <start> (proc_start, a ps), so a once-a-second check forks no ps.
+test_pass_alive() {
+  kill -0 "$1" 2>/dev/null || return 1
+  [ "${3:-}" != 1 ] || proc_same_start "$1" "$2"
+}
 test_pass_stop() {
   local pid_file="$1" stopped_file="$2" pass_log_path="$3" reason="$4" xcode_pid=""
   xcode_pid=$(cat "$pid_file" 2>/dev/null || true)
@@ -156,27 +162,39 @@ run_test_pass() {
   stopped_file=$(mktemp "/tmp/parentodo-${label}-watchdog-stopped.XXXXXX")
   rm -f "$stopped_file"
   log "$label stall check: the pass fails after ${stall_seconds}s with no new output in $pass_log_path"
+  # Each watchdog sleeps in 1 s steps and ends within a second once the pass's shell is gone (kill -0 each step, the
+  # start time each poll, so a reused pid does not keep it alive). A group KILL that lands while a watchdog forks misses
+  # the new child (review r2), and an orphan must not poll on for an hour or hold the caller's output.
+  local pass_shell_pid pass_shell_start
+  pass_shell_pid="$(exec sh -c 'echo $PPID')" # bash 3.2 has no BASHPID; the same idiom as run_record_self
+  pass_shell_start=$(proc_start "$pass_shell_pid")
   (
     # Absolute path: a fixture that stubs sleep on PATH must not fire this early.
-    # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe.
-    # The TERM that ends the watchdog ends its sleep too, wherever it lands: before the sleep starts, before its pid is
-    # known, or during the wait. Killed alone, the shell left the sleep running for up to an hour after the pass.
+    # The redirect keeps an orphaned sleep from holding a spawnSync caller's pipe; a TERM ends the watchdog after the
+    # current 1 s sleep.
     run_record_self || exit 0
-    local sleep_pid="" stopped=""
-    trap 'stopped=1; [ -z "$sleep_pid" ] || kill "$sleep_pid" 2>/dev/null' TERM
-    /bin/sleep "$pass_timeout" >/dev/null 2>&1 &
-    sleep_pid=$!
-    [ -n "$stopped" ] || wait "$sleep_pid"
-    if [ -n "$stopped" ]; then kill "$sleep_pid" 2>/dev/null; exit 0; fi
+    exec </dev/null
+    trap 'exit 0' TERM
+    local started=$SECONDS
+    while [ $((SECONDS - started)) -lt "$pass_timeout" ]; do
+      /bin/sleep 1 >/dev/null 2>&1
+      test_pass_alive "$pass_shell_pid" "$pass_shell_start" "$(( (SECONDS - started) % stall_poll == 0 ))" || exit 0
+    done
     test_pass_stop "$pid_file" "$stopped_file" "$pass_log_path" "TIMEOUT: $label tests stuck for ${pass_timeout}s!"
   ) &
   local watchdog_pid=$!
   (
     run_record_self || exit 0
-    local loop_pid="" stopped="" rc=0
+    exec </dev/null
+    local loop_pid="" stopped="" rc=0 outer_pid outer_start
+    outer_pid="$(exec sh -c 'echo $PPID')"
+    outer_start=$(proc_start "$outer_pid")
     trap 'stopped=1; [ -z "$loop_pid" ] || kill "$loop_pid" 2>/dev/null' TERM
-    # The loop runs in its own subshell, so an error in it (exit status other than 3) is seen here and stops the pass.
+    # The loop runs in its own subshell, so an error in it (exit status other than 3 or 4) is seen here and stops the
+    # pass. It holds none of the caller's output (the watchdog prints the result), and it exits 4 within a second once
+    # this watchdog or the pass is gone, so killing the watchdog alone leaves nothing behind.
     (
+      exec >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
       started=$(date +%s)
       last_change=$started
       last_size=-1
@@ -185,7 +203,13 @@ run_test_pass() {
         now=$(date +%s)
         [ $((stall_seconds - (now - last_change))) -ge "$step" ] || step=$((stall_seconds - (now - last_change)))
         [ "$step" -ge 1 ] || step=1
-        /bin/sleep "$step" >/dev/null 2>&1
+        slept=0
+        while [ "$slept" -lt "$step" ]; do
+          /bin/sleep 1
+          slept=$((slept + 1))
+          [ "$slept" -lt "$step" ] && check="" || check=1
+          test_pass_alive "$outer_pid" "$outer_start" "$check" && test_pass_alive "$pass_shell_pid" "$pass_shell_start" "$check" || exit 4
+        done
         now=$(date +%s)
         size=$(($(wc -c < "$pass_log_path" 2>/dev/null || echo 0)))
         if [ "$size" -ne "$last_size" ]; then last_size=$size; last_change=$now; fi
@@ -195,6 +219,7 @@ run_test_pass() {
     loop_pid=$!
     [ -n "$stopped" ] || wait "$loop_pid" || rc=$?
     if [ -n "$stopped" ]; then kill "$loop_pid" 2>/dev/null; exit 0; fi
+    [ "$rc" -ne 4 ] || exit 0
     if [ "$rc" -eq 3 ]; then
       test_pass_stop "$pid_file" "$stopped_file" "$pass_log_path" "STALL: $label tests wrote no output for ${stall_seconds}s (a hung test, or an XCTest relaunch that runs nothing)!"
     else

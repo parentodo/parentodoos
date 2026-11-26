@@ -1445,7 +1445,9 @@ test("a KILL of the whole build's process group ends the replay lane that build-
   const alive = () => { try { process.kill(lane, 0); return true; } catch { return false; } };
   for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(alive(), false, `the replay lane ${lane} outlived the KILL of the build's process group`);
-  assert.equal(leftovers(fixture), "", "the KILL of the build's process group left these processes running");
+  // A group KILL that lands while a watchdog forks misses the new child (review r2 of test-pass-stall); such a child ends
+  // within a second of its pass, so wait for that before naming what is left.
+  assert.equal(await settledLeftovers(fixture), "", "the KILL of the build's process group left these processes running");
   await assertNoWatchdogSleep(timeout);
 });
 
@@ -1578,6 +1580,53 @@ test("a stall watchdog that breaks stops the pass red instead of leaving it to h
   assert.match(result.stdout, /ERROR: the unit stall watchdog failed \(exit \d+\); the pass is stopped so it cannot hang!/);
   assert.doesNotMatch(result.stdout, /unit tests passed/);
   assert.equal(leftovers(fixture), "", "the xcodebuild of the broken watchdog outlived its pass");
+});
+
+// Review r2 of test-pass-stall: killed alone, the stall watchdog left its loop polling as an orphan that held
+// local-build.sh's output for the stall time (900 s at the default). The outer stall watchdog is the fixture shell whose
+// only child is another fixture shell (the loop) and whose parent is not such a shell (that is the loop itself, when it
+// forks a command substitution). The pass shell has several children, the TIMEOUT watchdog's child is a sleep, and the
+// output filter forks nothing once the hung pass stops writing.
+function stallWatchdogOnce(fixture) {
+  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").filter(Boolean)
+    .map((line) => { const [, pid, ppid, command] = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/); return { pid: Number(pid), ppid: Number(ppid), command }; });
+  const shell = (row) => row.command.includes(fixture.root) && row.command.includes("local-build.sh");
+  const children = (pid) => rows.filter((row) => row.ppid === pid);
+  const single = (row) => { const kids = children(row.pid); return kids.length === 1 && shell(kids[0]); };
+  const candidates = rows.filter(shell).filter(single);
+  const outer = candidates.filter((row) => !candidates.some((other) => other.pid === row.ppid));
+  return outer.length === 1 ? outer[0].pid : undefined;
+}
+
+
+async function settledLeftovers(fixture) {
+  for (let i = 0; i < 300 && leftovers(fixture) !== ""; i++) await new Promise((r) => setTimeout(r, 100));
+  return leftovers(fixture);
+}
+
+test("a KILL of the stall watchdog alone leaves no loop behind that polls on or holds the build's output", async (t) => {
+  const fixture = hungUnitPass(t);
+  let watchdog;
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "unit"],
+    environment: { TEST_TIMEOUT: "20", PARENTODO_TEST_STALL_SECONDS: "900", PARENTODO_TEST_STALL_POLL_SECONDS: "1" },
+  });
+  const ended = run.then(() => true, () => true);
+  // A pid counts once two scans in a row name it, so a shell caught mid-fork is not taken for the watchdog.
+  for (let seen; watchdog === undefined;) {
+    const now = stallWatchdogOnce(fixture);
+    if (now !== undefined && now === seen) watchdog = now;
+    seen = now;
+    if (watchdog === undefined && await Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 100))])) {
+      const early = await run;
+      assert.fail(`the pass ended before its stall watchdog was found:\n${early.stdout}${early.stderr}`);
+    }
+  }
+  process.kill(watchdog, "SIGKILL");
+  const result = await run;
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /TIMEOUT: unit tests stuck for 20s!/);
+  assert.equal(await settledLeftovers(fixture), "", "the stall loop outlived its watchdog");
 });
 
 test("a pass a watchdog stopped fails even when xcodebuild exits 0 on the TERM", async (t) => {
