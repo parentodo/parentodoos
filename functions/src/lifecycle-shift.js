@@ -226,7 +226,7 @@ function planChainShiftCommit({
       } else if (isWholeCalendarMonth(currentStart, currentEnd) && start.getUTCDate() === 1) {
         end = addCalendarComponents(addCalendarComponents(start, { month: 1 }), { day: -1 });
       } else {
-        end = addCalendarComponents(currentEnd, { day: daysBetweenCivilDates(isoDateString(currentStart), isoDateString(start)) });
+        end = addCalendarComponents(currentEnd, { day: Math.round((start.getTime() - currentStart.getTime()) / 86400000) });
       }
     }
     let resultingIntent = chainIntent;
