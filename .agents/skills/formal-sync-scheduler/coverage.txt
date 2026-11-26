@@ -25,6 +25,8 @@
 # the code; the TodoToggle cite moved to :15-115.
 # 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
 # shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
 # 2026-11-25 (lane sync-s2b): the two replay excuses are gone, because the model now does what the code does. A drain
@@ -35,7 +37,11 @@
 # (TodoOperationDrainState.swift:13); it used to be one flag (SCHED-MERGE). check.sh (46 runs), the 21 mutants, the
 # five exports and the Swift and Node replays were rerun against the code at 1876e336; no covered file changed since
 # 29126e6a.
-sync 1876e33610b7662d661038a4b127c6954390dfd2
+# 2026-11-26 (lane msync-create, #108): the model has a Todo create now, a guideCreate op (queueGuideCreate, drainGuideCreate,
+# applyGuideOperationTransaction), so TodoRepositoryGuidesOperation+Feature.swift and TodoRepositoryCustomTodoCreation.swift
+# are covered. CreateEval cites firestore.rules:611 (validGuideTodoCreate needs an active child); the Rules file is not
+# listed, because every Rules change would then need this model rerun.
+sync 4a2198c04a60a597c5536c64abb3471f18c61317
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
