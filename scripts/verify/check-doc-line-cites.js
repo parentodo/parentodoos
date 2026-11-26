@@ -21,10 +21,10 @@
 // DOC_LINE_DRIFT: when a change edits a cited file, the text of each cite into it is read in the parent. When that
 //   text sits at exactly one place in the parent and at exactly one other place after the change, the check fails and
 //   gives the new number. A cite whose text is gone is reported on descriptor 3 (the terminal), not failed: it needs a
-//   person. --commit (a replay) does not check a merge commit for drift. A number that a change writes on an edited
-//   doc line is right when it points at text that a cite of the same doc pointed at in the parent (the author followed
-//   the text). The Fix is one edit of the doc line, and it is printed only when the line, fixed in memory, is judged
-//   again with no move left and no item twice; otherwise the failure says to check the cite by hand.
+//   person. --commit (a replay) does not check a merge commit for drift. The Fix is one edit of the doc line. It is
+//   printed only for a doc line the change did not edit, and only when the line, fixed in memory, is judged again with
+//   nothing left to report and no item twice; otherwise the failure says "No safe automatic fix: check this cite by
+//   hand" and stays red.
 //
 // Known limits (the lane stopped at round 4: doc accuracy, not app safety):
 // - A number the change itself writes is checked only against the end of the file (DOC_LINE_EOF), never against the
@@ -35,8 +35,11 @@
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - In --all the push is judged from the landing base, plus the tip commit from HEAD^. A cite that one commit of the
 //   push writes and a later non-tip commit moves passes (so does a move before a merge tip); only pre-commit sees it.
-// - On an edited doc line, a stale number whose line now holds text that another cite of the same doc pointed at in
-//   the parent passes (it reads as a followed cite).
+// - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
+//   number can stay red: renumbering neighbours (6,7 to 7,8), or a fix to a number another line used. The failure
+//   then asks for a check by hand; write such a cite by symbol (a function or test name) instead of a line number.
+// - Rewording a doc line, moving it or deleting a neighbour line while keeping a stale number stays red (it is judged
+//   as the old cite), with the by-hand message instead of a Fix.
 // - Notes on descriptor 3 (vanished text, text in several places) do not fail and are not in the gate log.
 // - Forms not read: #L99, :L99, "path: 99", an en dash range, a cite split by backticks, files with no extension,
 //   non-ASCII paths, and cites outside docs/** and .agents/**/coverage.txt.
@@ -269,32 +272,26 @@ function driftFindings(base, head, changed, cites, only = null) {
   base.load([...touched, ...[...editedDocs].filter((doc) => base.has(doc))]);
   head.load([...touched]);
   const baseResolve = resolver(base.paths);
-  // Per edited doc, from the base: the cite keys, the texts those cites pointed at, and the doc's lines.
+  // Per doc, from the base: its cite keys and its lines.
   const baseDocs = new Map();
   const baseDoc = (doc) => {
     if (!baseDocs.has(doc)) {
       if (base.has(doc)) base.load([doc]);
       const source = base.has(doc) ? base.read(doc) || "" : "";
       const keys = new Set();
-      const texts = new Set();
-      for (const cite of parseCites(doc, source, baseResolve)) for (const item of cite.items) {
-        keys.add(`${cite.file}:${item.a}-${item.b}`);
-        if (touched.has(cite.file)) texts.add(`${cite.file}\n${lines(base.read(cite.file)).slice(item.a - 1, item.b).join("\n")}`);
-      }
-      baseDocs.set(doc, { keys, texts, lines: new Set(lines(source)) });
+      for (const cite of parseCites(doc, source, baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.a}-${item.b}`);
+      baseDocs.set(doc, { keys, lines: new Set(lines(source)) });
     }
     return baseDocs.get(doc);
   };
-  // One item: null (not judged, or right), { note }, or { moved }. On an edited doc line (a line the base doc does not
-  // have), an item that points at text a cite of this doc pointed at in the base is right: the author followed it.
-  const judge = (cite, item, edited, docEdited = editedDocs.has(cite.doc)) => {
+  // One item: null (not judged, or right), { note }, or { moved }.
+  const judge = (cite, item, docEdited = editedDocs.has(cite.doc)) => {
     if (only && !only(cite, item)) return null;
     if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) return null;
     const before = base.read(cite.file);
     const after = head.has(cite.file) ? head.read(cite.file) : null;
     const old = lines(before);
     if (item.a < 1 || item.b < item.a || item.b > old.length) return null;
-    if (edited && after !== null && baseDoc(cite.doc).texts.has(`${cite.file}\n${lines(after).slice(item.a - 1, item.b).join("\n")}`)) return null;
     const block = old.slice(item.a - 1, item.b);
     const where = `${cite.doc}:${cite.line}`;
     const was = occurrences(before, block).length;
@@ -323,14 +320,16 @@ function driftFindings(base, head, changed, cites, only = null) {
     const edited = editedDocs.has(doc) && !baseDoc(doc).lines.has(text);
     const moves = [];
     for (const cite of group) for (const item of cite.items) {
-      const found = judge(cite, item, edited);
+      const found = judge(cite, item);
       if (found && found.note) notes.push(found.note);
       if (found && found.moved) moves.push({ cite, item, moved: found.moved });
     }
     if (!moves.length) continue;
     // The Fix is one edit of the line: the span from the first to the last moved cite, as written, with every moved item
-    // renumbered. It is printed only when the line, fixed in memory, is judged again with no move left and no item
-    // twice; else the line needs a person.
+    // renumbered. It is printed only for a line the change did not edit, and only when the line, fixed in memory, is
+    // judged again as an edited line with no move left and no item twice; else the line needs a person. So the check
+    // never prints a Fix that it would itself read as stale, and it never prints one where a number the change wrote
+    // may be right (an edited line, or a number that another cite of the doc had in the parent).
     const from = Math.min(...moves.map(({ cite }) => cite.start));
     const to = Math.max(...moves.map(({ cite }) => cite.end));
     let fixed = text;
@@ -341,7 +340,7 @@ function driftFindings(base, head, changed, cites, only = null) {
     const again = parseCites(doc, fixed, (cited) => ({ file: fileOf.get(cited) || null }))
       .filter((cite) => cite.file).map((cite) => ({ ...cite, line }));
     const keys = again.flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`));
-    const safe = new Set(keys).size === keys.length && again.every((cite) => cite.items.every((item) => !(judge(cite, item, true, true) || {}).moved));
+    const safe = !edited && new Set(keys).size === keys.length && again.every((cite) => cite.items.every((item) => !judge(cite, item, true)));
     failures.push(`DOC_LINE_DRIFT: this change moves the text that ${doc} cites as ${what}, at ${doc}:${line}. `
       + (safe ? `Fix: in ${doc} line ${line}, change "${text.slice(from, to)}" to "${fixed.slice(from, to + shift)}".`
         : `No safe automatic fix: check this cite by hand (renumbering it would leave the line wrong).`));
