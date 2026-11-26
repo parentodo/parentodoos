@@ -30,6 +30,7 @@ function sandbox(t) {
     + "[ \"$1\" = build ] && { [ \"${STUB_BUILD_FAIL:-}\" = 1 ] && exit 65; exit 0; }\n"
     + "[ \"${TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY:-}\" = 1 ] || { echo wrong tier; exit 9; }\n"
     + "[ \"$TEST_RUNNER_FORMAL_SYNC_REPLAY_PART\" = \"${STUB_EMPTY_PART:-none}\" ] && exit 0\n"
+    + "[ \"$TEST_RUNNER_FORMAL_SYNC_REPLAY_PART\" = \"${STUB_HANG_PART:-none}\" ] && { echo started; sleep 600; }\n"
     + "echo \"SYNC-GRAPH-SWIFT ToggleOnly 1/2600 edges 9 steps 9 failing 0 seconds 1.0\"\n"
     + "sleep 0.2\n"
     + "[ \"$TEST_RUNNER_FORMAL_SYNC_REPLAY_PART\" = \"${STUB_FAIL_PART:-none}\" ] && { echo stub shard failed; exit 65; }\n"
@@ -76,6 +77,15 @@ test("a part that drives no shard is a failure, not a pass", (t) => {
   const r = s.run(["--parts", "2", "--workers", "1"], { STUB_EMPTY_PART: "1/2" });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(fs.readFileSync(path.join(s.out, s.head, "part-1-of-2.log"), "utf8"), /^command: .*\nhead: .*\nexit: 1\n[\s\S]*no SYNC-GRAPH-SWIFT shard line/);
+});
+
+test("a part whose output stops growing is stopped as stalled and fails; the other parts still run", (t) => {
+  const s = sandbox(t);
+  const r = s.run(["--parts", "2", "--workers", "1"], { STUB_HANG_PART: "1/2", PARENTODO_SYNC_FULL_STALL_SECONDS: "2" });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const log = fs.readFileSync(path.join(s.out, s.head, "part-1-of-2.log"), "utf8");
+  assert.match(log, /^command: .*\nhead: .*\nexit: 124\n[\s\S]*stopped as stalled/);
+  assert.match(fs.readFileSync(path.join(s.out, s.head, "part-2-of-2.log"), "utf8"), /^command: .*\nhead: .*\nexit: 0\n/);
 });
 
 test("a tree with changes, a failed build or bad arguments do not start parts", (t) => {
