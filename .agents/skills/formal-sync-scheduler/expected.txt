@@ -1,0 +1,29 @@
+# Codetoday cfgs and the invariants each must fail, one TLC run per line (BFS stops at the shallowest
+# violation, so each invariant runs alone). check.sh also runs every other invariant and property of the
+# cfg together and requires them to hold: a codetoday cfg must fail exactly this set.
+# Format: <cfg> <invariant or property> <the defect TLC shows, as the counterexample tells it>
+ShiftOnly-codetoday.cfg ReportedOutcomeMatchesServer D3/F3: an offline shift waits; back online, the GoOnline drain and the direct call both send it; the direct send applies but its reply is lost, so the store says "will retry"; the drain's send is refused as its own commit, FailTxn rejects the op, and the listener alerts "changed elsewhere" for a shift the server applied
+ShiftOnly-codetoday.cfg ClientBeliefMatchesOpState D3: back online, the direct call and the GoOnline drain both send the shift; the direct send applies and acks, the drain's send is refused as its own commit, FailTxn writes nothing on the acknowledged doc, and the drain counts the op rejected
+ShiftOnly-codetoday.cfg DeadEndIsQuiet D2 shape: a day passes before the direct send, the past floor refuses it and the store alerts, but the direct path writes nothing to the op doc; the doc syncs as queued and no drain is scheduled, so it stays queued until some later launch or reconnect drains it
+ShiftOnly-codetoday.cfg RejectionShownOnce D3: the direct call and the drain both send the shift and both are refused; the store alerts and the listener alerts again
+ShiftOnly-codetoday.cfg NoDoubleSendInFlight D3: GoOnline schedules a drain while the direct call is in flight, and the drain picks the same op
+ShiftOnly-codetoday.cfg NoApplyAfterFailureReport D2: an offline direct send fails, the store rolls back and says "will retry", then the drain applies the op
+ToggleOnly-codetoday.cfg ApplyAtMostOnce D6: complete and revert are acked before their op docs reach the server (a no-op counted confirmed); the revert's ack fails, and the retry drain re-sends complete from the now-synced doc, which applies again
+ToggleOnly-codetoday.cfg AcknowledgedImpliesApplied D6: the same path; complete's doc is acknowledged after complete applied twice
+ToggleOnly-codetoday.cfg ReportedOutcomeMatchesServer D4/F3: complete applies, its ack fails, the retry re-sends it, it is refused as its own commit, rejected, and alerted "changed elsewhere" after "ok"
+ToggleOnly-codetoday.cfg ClientBeliefMatchesOpState load-once list: complete applies and acks while a second drain has it listed as queued; the drain sends it again, it is refused as its own commit, FailTxn writes nothing on the acknowledged doc, and the drain counts it rejected
+ToggleOnly-codetoday.cfg QueuedIntentVisible D5: complete commits and the todos listener refreshes the screen while revert is still queued; mergedTodos does not show queued toggles, so t2 shows done after the user reverted it
+ToggleOnly-codetoday.cfg DeadEndIsQuiet D4: both toggles are acked before their op docs reach the server (a no-op counted confirmed); the docs then sync as queued and nothing drains them again
+ToggleOnly-codetoday.cfg NoApplyAfterFailureReport D4 then D6: complete is alerted "changed elsewhere" (its own commit, after an ack fault) and a later re-send applies it again
+ScopeChange-codetoday.cfg ReportedOutcomeMatchesServer F3: d2's complete applies, the reply is lost, the retry re-sends it, it is refused as its own commit and alerted "changed elsewhere" after "ok"
+ScopeChange-codetoday.cfg RefusalReportedByCause F6: d2's complete lands before d1's chain is sent; the chain's ids no longer equal the server suffix, the server says invalid-argument, and iOS shows a generic error, not "changed elsewhere"
+ScopeChange-codetoday.cfg QueuedIntentVisible D5: d1's op doc syncs and the ops listener on d2 refreshes the screen; mergedTodos drops d2's queued complete, so t2 shows pending
+ScopeChange-codetoday.cfg DeadEndIsQuiet D2/F2: d1's direct shift applies but the reply is lost; the store rolls back and says "will retry", the direct path arms no retry, and the op doc stays queued with nothing to drain it
+MissedShift-codetoday.cfg ReportedOutcomeMatchesServer D4/F3: d2's revert applies, its ack fails, the retry re-sends it, it is refused as its own commit and alerted "changed elsewhere" after "ok"
+MissedShift-codetoday.cfg RefusalReportedByCause F6: d2's revert lands before d1's chain is sent; the scope mismatch is invalid-argument and iOS shows a generic error
+MissedShift-codetoday.cfg RevertTakesMissedShift Q-G: chain t1 +1 while t2 is done, then d2 reverts t2; t2 stays at 5 where 6 is owed
+MissedShift-codetoday.cfg QueuedIntentVisible D5: d1's op doc syncs and the ops listener on d2 refreshes the screen; mergedTodos drops d2's queued revert, so t2 shows done
+MissedShift-codetoday.cfg DeadEndIsQuiet F6 then D2 shape: d1's direct shift is refused for the scope mismatch and the store alerts, but its op doc stays queued with nothing to drain it
+Reorder-codetoday.cfg ReportedOutcomeMatchesServer D1/F6: d2's chain t2 -1 puts t2 first; d1's chain t1 +1 still names t1 and t2, legacyFullScope applies it to t1 alone, the reply's rows miss t2, and the store rolls back with a generic error for a shift the server applied
+Reorder-codetoday.cfg AppliedScopeEqualsRequested D1 (Q-E): d2's chain t2 -1 puts t2 first; d1's request for t1 and t2 matches every pending candidate, so legacyFullScope accepts it and moves only t1, and t2's changed revision is never compared
+Reorder-codetoday.cfg DeadEndIsQuiet D2 shape: d1's chain applies to t1 and t2; d2's chain t2 -1, sent with t2's old revision, is refused as stale and the store alerts, but the direct path writes nothing to the op doc, which syncs as queued with nothing to drain it

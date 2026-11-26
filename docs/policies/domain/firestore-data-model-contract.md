@@ -105,7 +105,7 @@ Rules가 하지 않는 항목:
 
 - 성공 결과를 별도 영수증 문서로 저장하지 않는다. Todo update와 성공 응답이 전부다.
 - 재시도, `stale` 분류, durable operation 비교 규칙은 [[policies/domain/schedule-shift-rules]] SR-046, SR-100을 따른다.
-- 성공 영수증이 없는 첫 실행에서 같은 ID의 durable operation이 있으면 `schema_version`, `type`, actor UID·Member, payload actor·시작 Todo·affected IDs·offset·revision map을 요청과 비교한다(`functions/src/chain-shift.js`의 `assertChainShiftRegistration`). 불일치는 `operation_request_mismatch`로 거부한다. 기존 durable `scheduleShift` ABI는 relative offset만 표현하므로 등록된 relative 요청을 pinned 요청으로 추정하지 않는다. 등록 없는 pinned callable 경로는 아직 코드에 남아 있다(`functions/src/chain-shift.js:51`). 소유자 결정 Q-05로 pinned 연쇄 요청은 거부하도록 바뀐다(SR-065, 코드 미반영).
+- 성공 영수증이 없는 첫 실행에서 같은 ID의 durable operation이 있으면 `schema_version`, `type`, actor UID·Member, payload actor·시작 Todo·affected IDs·offset·revision map을 요청과 비교한다(`functions/src/chain-shift.js`의 `assertChainShiftRegistration`). 불일치는 `operation_request_mismatch`로 거부한다. 기존 durable `scheduleShift` ABI는 relative offset만 표현하므로 등록된 relative 요청을 pinned 요청으로 추정하지 않는다. 등록 없는 pinned callable 경로는 단독 이동(`mode: "soloPinned"`)에만 남아 있다. 소유자 결정 Q-05로 pinned 연쇄 요청은 `invalid_chain_intent`로 거부한다(SR-065, `functions/src/chain-shift.js:52`).
 - 크기 사전 검사(`functions/src/activity-size.js`)는 제거됐다. 1 MiB 상한과 `activity_size_exceeded` 오류 코드는 더 이상 발생하지 않는다.
 
 

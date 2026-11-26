@@ -22,7 +22,7 @@ blockers: 없음. CRITICAL/HIGH/MEDIUM 없음, LOW 3건은 이번 레인 범위 
 
 1. **플래너 이중 호출** — `shiftedRowsEndOnOrAfterToday`(ScheduleEditViewModel+Execution.swift:104)가 거부 판정에 플래너를 한 번, 통과 후 Store가 같은 순수 함수를 다시 돌린다. 단일 출처는 `ScheduleShiftService`라 로직 중복은 아니며, Store/Service는 병렬 레인 소유라 최소 변경은 이 형태다. 가드 직후 리스너가 `store.todos`를 바꾸는 밀리초 창은 단일 사용자 액션 범위에서 무시할 수준.
 2. **빈 결과 경로** — `guideId == nil` 또는 offset 0이면 플래너가 `[]`를 반환하고 `allSatisfy`가 공집합에서 true다. 이때 쓰기는 Store의 `changed.isEmpty` 가드가 막고 기존 오류 문구가 나간다(FamilyDataStoreScheduleShift.swift:40, 96 부근). 기존 동작과 같다.
-3. **ISO 문자열 날짜 비교** — `$0.windowEnd >= today`(ScheduleEditViewModel+Execution.swift:138)는 `CivilDatePolicy` 정규 YYYY-MM-DD 전제의 문자열 비교다. overdue 질의와 기존 가드가 쓰는 프로젝트 관습과 같다.
+3. **ISO 문자열 날짜 비교** — `$0.windowEnd >= today`(ScheduleEditViewModel+Execution.swift:96)는 `CivilDatePolicy` 정규 YYYY-MM-DD 전제의 문자열 비교다. overdue 질의와 기존 가드가 쓰는 프로젝트 관습과 같다.
 
 ## 목표 체크리스트
 
