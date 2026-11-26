@@ -2372,6 +2372,15 @@ for (const row of GT_ROWS) {
   test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""}${row.sameVersion ? `, ${row.sameVersion}` : ""}${row.run ? ", then a later version" : ""} -> ${row.expect}`, () => runGtRow(row));
 }
 
+test("OQ2 created_by_member_id: a staged hidden add carries the key before it is finalized", async () => {
+  const f = await f16Fixture("gt-created-by-staged", [gtItem(GT_KEEP_START)]);
+  await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
+  const hidden = await read(f.todoRef("t"));
+  assert.equal(hidden?.status, undefined, JSON.stringify(hidden));
+  assert.ok(Object.prototype.hasOwnProperty.call(hidden, "created_by_member_id"), JSON.stringify(hidden));
+  assert.equal(hidden.created_by_member_id, null);
+});
+
 test("OQ2 created_by_member_id: a Guide upgrade's new add has no creator, and a re-add keeps the creator it had", async () => {
   const f = await f16Fixture("gt-created-by", [gtItem(GT_KEEP_START), f16Item("fresh", "2030-05-01", 7)]);
   await gtSeed(f, "upgradeArchived");
