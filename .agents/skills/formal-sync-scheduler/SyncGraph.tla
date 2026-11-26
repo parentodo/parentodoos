@@ -13,7 +13,7 @@
 \*   "H ## <header>"                       once, at ASSUME time: scenario, FIX, Todos, devices, scripts, budgets
 \*   "I ## <state>"                        the initial state
 \*   "E ## <state> ## <step> ## <outcome> ## <state after>"   one per edge TLC generates
-\* A state is ToString(View): a record of every variable except the ghosts.
+\* A state is ToString(View): a record of every variable except the ghosts and subj (TRUE in every exported scenario).
 \* step: "<action> <arg> <path> <choice>", "-" for an unused field. arg is the device, Todo or uid.
 \*   Send: choice keep or lose when online (lose = the reply is lost after the server step), "-" offline.
 \*   Ack: choice ok, or fail for an injected ack-transaction failure.
@@ -29,6 +29,9 @@ EXTENDS SyncScheduler
 \* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:81);
 \* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
 ASSUME FIX \subseteq {"Q09"}
+\* No exported scenario holds a create (CreateDenied is checked, not exported): GraphNext has no UserCreate or
+\* ArchiveSubject, Wire has no create reply, and subj, which only ArchiveSubject changes, stays TRUE, so View leaves it out.
+ASSUME ~HasCreates
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,

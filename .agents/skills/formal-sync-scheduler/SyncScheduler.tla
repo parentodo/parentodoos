@@ -68,6 +68,7 @@ Fixed(x) == x \in FIX
 \*   MissedShift t2 starts done; d1: chain t1 +1; d2: revert t2 (no faults)
 \*   Reorder     t1, t2 start on one day; d1: chain t1 +1; d2: chain t2 -1, which puts t2 first, so
 \*               d1's request can name every pending Todo while t1 is not first on the server (D1)
+\*   CreateDenied d1: create (a Guide), complete t1; another parent may archive the create's child first (#108)
 Todos == IF Scenario = "TwoParents" THEN {"t1", "t2", "t3"} ELSE {"t1", "t2"}
 Rank == [t \in Todos |-> CASE t = "t1" -> 1 [] t = "t2" -> 2 [] OTHER -> 3]
 None == "none"
@@ -78,7 +79,7 @@ NoOp == [dev |-> None, kind |-> None, todo |-> None, delta |-> 0, ids |-> {}, ex
 \* ---------------------------------------------------------------------------
 \* Scenarios (design section 5.1). A script entry is <<kind, todo, delta>>.
 Act(k, t, dl) == [kind |-> k, todo |-> t, delta |-> dl]
-Devices == CASE Scenario = "ShiftOnly" -> {"d1"}
+Devices == CASE Scenario \in {"ShiftOnly", "CreateDenied"} -> {"d1"}
            []   Scenario = "ToggleOnly" -> {"d2"}
            []   OTHER -> {"d1", "d2"}
 Uid == CASE Scenario = "OneParentTwoDevices" -> [d \in Devices |-> "u1"]
@@ -91,6 +92,7 @@ Script == CASE Scenario = "ScopeChange" ->
                  [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE << Act("revert", "t2", 0) >>]
           []   Scenario = "Reorder" ->
                  [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE << Act("chain", "t2", -1) >>]
+          []   Scenario = "CreateDenied" -> [d \in Devices |-> << Act("create", None, 0), Act("complete", "t1", 0) >>]
           []   Scenario \in {"TwoParents", "ShiftOnly", "ToggleOnly"} ->
                  [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE D2Toggles]
           []   OTHER -> [d \in Devices |-> << >>]
@@ -108,6 +110,11 @@ NOps == SumLen[Devices]
 OpIds == 1..NOps
 ShiftKinds == {"chain", "solo"}
 StatusKinds == {"complete", "revert"}
+\* A Todo create: a guideCreate op and its drain (drainGuideCreate, TodoMutationQueueRepository.swift:225-240). The
+\* created Todos are not in Todos (nor is the store's projection of them): the op moves no modelled row, so its ids
+\* are {} and its todo is None.
+CreateKinds == {"create"}
+HasCreates == \E d \in Devices : \E k \in DOMAIN Script[d] : Script[d][k].kind \in CreateKinds
 
 VARIABLES
   srv,        \* todos/{id}: [start, status, rev, tok, missed]
@@ -138,11 +145,12 @@ VARIABLES
   sent,       \* ghost: the ops that reached a send step (online or not)
   cause,      \* ghost: the true reason of op i's last refusal
   belief,     \* ghost: what a send path counted for op i: none / confirmed / rejected
-  ideal       \* ghost: where each Todo's start belongs if every accepted chain shift reached it
+  ideal,      \* ghost: where each Todo's start belongs if every accepted chain shift reached it
+  subj        \* the create's subject child is active on the server (CreateDenied only; TRUE elsewhere)
 
 vars == <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
           own, pend, cacheOps, base, reported, direct, drain, sched, retry, used, applied,
-          appliedIds, told, sent, cause, belief, ideal>>
+          appliedIds, told, sent, cause, belief, ideal, subj>>
 
 \* ---------------------------------------------------------------------------
 \* Rows and chain order
@@ -292,6 +300,7 @@ Init ==
   /\ cause = [i \in OpIds |-> None]
   /\ belief = [i \in OpIds |-> None]
   /\ ideal = InitStart
+  /\ subj = TRUE
 
 Ghosts == <<applied, appliedIds, told, sent, cause, belief, ideal>>
 
@@ -311,7 +320,7 @@ UserShift(d) ==
          i == nextOp
      IN IF view[d][t].status # "pending" \/ \E c \in ids : view[d][c].start + a.delta < today
         THEN /\ pc' = [pc EXCEPT ![d] = @ + 1]
-             /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, auth,
+             /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, auth,
                             view, lin, own, pend, cacheOps, base, reported, direct, drain, sched,
                             retry, used, Ghosts>>
         ELSE LET op == [dev |-> d, kind |-> a.kind, todo |-> t, delta |-> a.delta, ids |-> ids,
@@ -330,7 +339,7 @@ UserShift(d) ==
                                                    out |-> None, rows |-> EmptyFn, ack |-> None,
                                                    tok |-> [c \in ids |-> [prev |-> view[d][c], opt |-> S1.view[c]]]]]
                 /\ sched' = IF Fixed("QD") THEN [sched EXCEPT ![d] = @ + 1] ELSE sched
-                /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
+                /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
                                reported, drain, retry, used, Ghosts>>
 
 \* toggleTodo: optimistic step, enqueue, spawn a drain; the lineage finishes when the enqueue
@@ -344,7 +353,7 @@ UserToggle(d) ==
          i == nextOp
      IN IF view[d][t].status # from
         THEN /\ pc' = [pc EXCEPT ![d] = @ + 1]
-             /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, auth,
+             /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, auth,
                             view, lin, own, pend, cacheOps, base, reported, direct, drain, sched,
                             retry, used, Ghosts>>
         ELSE /\ ops' = [ops EXCEPT ![i] = [dev |-> d, kind |-> a.kind, todo |-> t, delta |-> 0,
@@ -355,9 +364,24 @@ UserToggle(d) ==
              /\ SetSt(d, Finish(ApplyOpt(St(d), t, [view[d][t] EXCEPT !.status = to], i), t, i))
              /\ told' = Tell(i, "ok")
              /\ sched' = [sched EXCEPT ![d] = @ + 1]
-             /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
+             /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
                             reported, direct, drain, retry, used, applied, appliedIds, sent, cause,
                             belief, ideal>>
+
+\* queueGuideCreate: write the op doc, then scheduleDrain (TodoMutationQueueRepository.swift:120-121); the store
+\* awaits only that, so the user saw no error (createCustomTodos the same: TodoRepositoryCustomTodoCreation.swift:42-43).
+UserCreate(d) ==
+  /\ HasStep(d) /\ Cur(d).kind \in CreateKinds
+  /\ LET i == nextOp IN
+     /\ ops' = [ops EXCEPT ![i] = [dev |-> d, kind |-> Cur(d).kind, todo |-> None, delta |-> 0, ids |-> {},
+                                   exp |-> EmptyFn, cur |-> None]]
+     /\ nextOp' = nextOp + 1
+     /\ pc' = [pc EXCEPT ![d] = @ + 1]
+     /\ pend' = [pend EXCEPT ![d] = Append(@, i)]
+     /\ told' = Tell(i, "ok")
+     /\ sched' = [sched EXCEPT ![d] = @ + 1]
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, view, lin, own, cacheOps, base,
+                 reported, direct, drain, retry, used, applied, appliedIds, sent, cause, belief, ideal>>
 
 \* ---------------------------------------------------------------------------
 \* Op-doc write pipeline (assumption A1: in order, one device)
@@ -367,7 +391,7 @@ SyncOpWrite(d) ==
      /\ srvOps' = [srvOps EXCEPT ![i] = IF @.st = "absent" THEN [st |-> "queued", code |-> ""] ELSE @]
      /\ cacheOps' = [cacheOps EXCEPT ![d][i] = IF @ = "absent" THEN "queued" ELSE @]
      /\ pend' = [pend EXCEPT ![d] = Tail(@)]
-  /\ UNCHANGED <<srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own,
+  /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own,
                  base, reported, direct, drain, sched, retry, used, Ghosts>>
 
 \* ---------------------------------------------------------------------------
@@ -381,14 +405,14 @@ DrainStart(d) ==
   /\ sched' = [sched EXCEPT ![d] = @ - 1]
   /\ retry' = [retry EXCEPT ![d] = FALSE]   \* beginOperationDrain cancels an armed retry
   /\ drain' = [drain EXCEPT ![d] = BeginDrain(@)]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
                  own, pend, cacheOps, base, reported, direct, used, Ghosts>>
 
 RetryFires(d) ==
   /\ retry[d]
   /\ retry' = [retry EXCEPT ![d] = FALSE]
   /\ drain' = [drain EXCEPT ![d] = BeginDrain(@)]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
                  own, pend, cacheOps, base, reported, direct, sched, used, Ghosts>>
 
 \* loadOperations: the queued ops of this uid in the cache, read once per pass of the repeat loop.
@@ -415,7 +439,7 @@ DrainPick(d) ==
           []   L # {} -> LET m == CHOOSE i \in L : \A j \in L : i <= j
                          IN [dr EXCEPT !.list = @ \ {m}, !.slot = [NoSlot EXCEPT !.op = m, !.ph = "call"]]
           []   OTHER -> EndPass(dr)]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
                  own, pend, cacheOps, base, reported, direct, sched, retry, used, Ghosts>>
 
 \* QD: the store's waiter on the drain (design plan step 18).
@@ -468,6 +492,16 @@ StatusEval(i) ==
          [out |-> "stale", cause |-> IF applied[i] > 0 THEN "ownCommit" ELSE "notPending", scope |-> {}]
   []   OTHER -> [out |-> "ok", cause |-> None, scope |-> {o.todo}]
 
+\* The guideCreate transaction on a queued op doc (applyGuideOperationTransaction,
+\* TodoRepositoryGuidesOperation+Feature.swift:35): it writes the Guide's Todos and acks the doc. Rules refuse the
+\* Todo writes once the subject child is not active (validGuideTodoCreate, activeChildMember: firestore.rules:611).
+\* The transaction throws the raw Firestore error and operationErrorCode maps every error that is not a
+\* TodoLifecycleAPIError to .network (TodoMutationOperationFailure.swift:81-82), so the op stays queued and every drain
+\* retries it (#108). The owner keeps this on 2026-11-26 (a terminal refusal would lose the Todo): no FIX switch, so
+\* the decided cfgs keep it too, and N1 there excuses it (QueueDrainsBut108).
+CreateEval(i) == IF subj THEN [out |-> "ok", cause |-> None, scope |-> {}]
+                 ELSE [out |-> "network", cause |-> "rulesDenied", scope |-> {}]
+
 \* Done Todos after the target in the all-status chain order owe an accepted chain shift (SY-08).
 Owing(i) == LET o == ops[i] IN
   IF o.kind # "chain" THEN {}
@@ -484,30 +518,39 @@ Send(d, p) ==
          i == s.op
          o == ops[i]
          isShift == o.kind \in ShiftKinds
+         isStatus == o.kind \in StatusKinds
+         isCreate == o.kind \in CreateKinds
          doc == srvOps[i].st
          replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt
-         stDone == ~isShift /\ Fixed("QA") /\ doc \in Terminal
-         stMissing == ~isShift /\ Fixed("QA") /\ Fixed("LC2") /\ doc = "absent"
-         e == IF isShift THEN ShiftEval(i) ELSE StatusEval(i)
-         r == rev + 1
-         newSrv == IF isShift
+         stDone == isStatus /\ Fixed("QA") /\ doc \in Terminal
+         stMissing == isStatus /\ Fixed("QA") /\ Fixed("LC2") /\ doc = "absent"
+         \* A create transaction reads its op doc and, unless it is queued, writes nothing and returns (code
+         \* today, also on a missing doc: guideOperationTransactionContext). LC2 (decided): a missing doc is retryable.
+         crMissing == isCreate /\ Fixed("LC2") /\ doc = "absent"
+         crSkip == isCreate /\ doc # "queued" /\ ~crMissing
+         e == CASE isShift -> ShiftEval(i) [] isCreate -> CreateEval(i) [] OTHER -> StatusEval(i)
+         r == IF isCreate THEN rev ELSE rev + 1
+         newSrv == IF isCreate THEN srv ELSE IF isShift
                    THEN [c \in Todos |->
                            IF c \in e.scope THEN [srv[c] EXCEPT !.start = @ + o.delta, !.rev = r]
                            ELSE IF Fixed("QG") /\ c \in Owing(i) THEN [srv[c] EXCEPT !.missed = @ + o.delta, !.rev = r]
                            ELSE srv[c]]
                    ELSE [srv EXCEPT ![o.todo].status = IF o.kind = "complete" THEN "done" ELSE "pending",
                                     ![o.todo].rev = r]
-         evals == ~replay /\ ~stDone /\ ~stMissing
+         evals == ~replay /\ ~stDone /\ ~stMissing /\ ~crSkip /\ ~crMissing
          res == CASE replay -> [out |-> receipt[i].out, rows |-> receipt[i].rows]
+                []   crSkip -> [out |-> "ok", rows |-> EmptyFn]
+                []   crMissing -> [out |-> "notSynced", rows |-> EmptyFn]
                 []   stDone -> [out |-> IF doc = "acknowledged" THEN "ok" ELSE "stale", rows |-> EmptyFn]
                 []   stMissing -> [out |-> "notSynced", rows |-> EmptyFn]
                 []   OTHER -> [out |-> e.out,
                                rows |-> IF e.out = "ok" THEN [c \in e.scope |-> VRow(newSrv[c])] ELSE EmptyFn]
-         \* The status transaction acked the op doc itself (QA), so no ack transaction follows.
-         inTxn == ~isShift /\ Fixed("QA") /\ res.out = "ok" /\ (stDone \/ doc = "queued")
+         \* The status transaction acked the op doc itself (QA), and a create transaction always does, so no ack
+         \* transaction follows.
+         inTxn == res.out = "ok" /\ ((isStatus /\ Fixed("QA") /\ (stDone \/ doc = "queued")) \/ isCreate)
      IN IF ~online[d]
         THEN /\ SetSlot(d, p, [s EXCEPT !.ph = IF p = "direct" THEN "store" ELSE "replied", !.out = "network"])
-             /\ UNCHANGED <<srv, rev, srvOps, receipt, used, applied, appliedIds, cause, ideal>>
+             /\ UNCHANGED <<subj, srv, rev, srvOps, receipt, used, applied, appliedIds, cause, ideal>>
         ELSE \E lose \in IF used.loss < MaxLoss THEN BOOLEAN ELSE {FALSE} :
              /\ used' = IF lose THEN [used EXCEPT !.loss = @ + 1] ELSE used
              /\ IF evals /\ e.out = "ok"
@@ -519,16 +562,16 @@ Send(d, p) ==
                                                   ELSE ideal[c]]
                      /\ UNCHANGED cause
                 ELSE /\ cause' = IF evals THEN [cause EXCEPT ![i] = e.cause] ELSE cause
-                     /\ UNCHANGED <<srv, rev, applied, appliedIds, ideal>>
+                     /\ UNCHANGED <<subj, srv, rev, applied, appliedIds, ideal>>
              /\ receipt' = IF isShift /\ Fixed("QA") /\ evals /\ ~Retryable(e.out)
                            THEN [receipt EXCEPT ![i] = [out |-> e.out, rows |-> res.rows]] ELSE receipt
-             /\ srvOps' = IF ~isShift /\ Fixed("QA") /\ evals /\ e.out = "ok" /\ doc = "queued"
+             /\ srvOps' = IF (isCreate \/ (isStatus /\ Fixed("QA"))) /\ evals /\ e.out = "ok" /\ doc = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> "acknowledged", code |-> ""]] ELSE srvOps
              /\ SetSlot(d, p, [s EXCEPT !.ph = IF p = "direct" /\ (lose \/ res.out # "ok") THEN "store" ELSE "replied",
                                         !.out = IF lose THEN "network" ELSE res.out,
                                         !.rows = IF lose THEN EmptyFn ELSE res.rows,
                                         !.ack = IF inTxn /\ ~lose THEN "inTxn" ELSE None])
-  /\ UNCHANGED <<today, active, ops, nextOp, online, pc, auth, view, lin, own, pend,
+  /\ UNCHANGED <<subj, today, active, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, sched, retry, told, belief>>
 
 \* Ack transaction after a server success (both paths). Offline, or an injected failure: deferred.
@@ -553,7 +596,7 @@ Ack(d, p) ==
                 /\ direct' = [direct EXCEPT ![d] = [s EXCEPT !.ph = "store", !.ack = IF deferred THEN "deferred" ELSE "confirmed"]]
                 /\ drain' = IF deferred THEN [drain EXCEPT ![d].again = TRUE] ELSE drain
                 /\ retry' = IF deferred THEN [retry EXCEPT ![d] = TRUE] ELSE retry
-  /\ UNCHANGED <<srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
+  /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, sched, applied, appliedIds, told, sent, cause, ideal>>
 
 \* FailTxn: the drain only. network and server stay queued (attempt + 1), the rest are rejected.
@@ -566,14 +609,14 @@ DrainFail(d) ==
          keep == Retryable(s.out)
          missing == Fixed("LC2") /\ srvOps[i].st = "absent"
      IN IF ~online[d] \/ missing
-        THEN /\ DrainStop(d) /\ UNCHANGED <<srvOps, belief>>
+        THEN /\ DrainStop(d) /\ UNCHANGED <<subj, srvOps, belief>>
         ELSE /\ srvOps' = IF srvOps[i].st = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> IF keep THEN "queued" ELSE "rejected",
                                                       code |-> OutCode(s.out)]]
                           ELSE srvOps
              /\ IF keep THEN /\ DrainStop(d) /\ UNCHANGED belief
                 ELSE /\ DrainNext(d, i, s) /\ belief' = [belief EXCEPT ![i] = "rejected"]
-  /\ UNCHANGED <<srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
+  /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, sched, used, applied, appliedIds, told, sent, cause, ideal>>
 
 \* The direct path has no FailTxn: an error goes straight back to the store (Send sets ph = store).
@@ -598,7 +641,7 @@ StoreResult(d) ==
         []   Retryable(s.out) /\ Fixed("QF") ->
              \* The user sees the edit taken, unless a report (the listener's alert) came first.
              /\ told' = IF told[i] = << >> THEN Tell(i, "ok") ELSE told
-             /\ UNCHANGED <<view, lin, own, reported>>
+             /\ UNCHANGED <<subj, view, lin, own, reported>>
         \* QueuedForRetry (retryable) or the rethrown terminal error: rollback and alert.
         []   OTHER ->
              /\ SetSt(d, FailAll(S, ids, i))
@@ -606,7 +649,7 @@ StoreResult(d) ==
              /\ reported' = IF Fixed("QH") /\ ~Retryable(s.out) THEN [reported EXCEPT ![d] = @ \cup {i}]
                             ELSE reported
   /\ direct' = [direct EXCEPT ![d] = NoSlot]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
                  cacheOps, base, drain, sched, retry, used, applied, appliedIds, sent, cause,
                  belief, ideal>>
 
@@ -626,7 +669,7 @@ DeliverTodos(d) ==
   /\ online[d] /\ auth[d] # SrvRows
   /\ auth' = [auth EXCEPT ![d] = SrvRows]
   /\ SetSt(d, Refresh(St(d), Projected(d, SrvRows, cacheOps[d])))
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, pend, cacheOps,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, pend, cacheOps,
                  base, reported, direct, drain, sched, retry, used, Ghosts>>
 
 SrvOpStates == [i \in OpIds |-> srvOps[i].st]
@@ -649,7 +692,7 @@ DeliverOps(d) ==
         /\ SetSt(d, Refresh(S1, Projected(d, auth[d], SrvOpStates)))
   /\ cacheOps' = [cacheOps EXCEPT ![d] = SrvOpStates]
   /\ base' = [base EXCEPT ![d] = FALSE]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
                  direct, drain, sched, retry, used, applied, appliedIds, sent, cause, belief, ideal>>
 
 \* ---------------------------------------------------------------------------
@@ -658,7 +701,7 @@ GoOffline(d) ==
   /\ online[d] /\ used.offline < MaxOffline
   /\ online' = [online EXCEPT ![d] = FALSE]
   /\ used' = [used EXCEPT !.offline = @ + 1]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, pc, auth, view, lin, own,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, pc, auth, view, lin, own,
                  pend, cacheOps, base, reported, direct, drain, sched, retry, Ghosts>>
 
 \* Coming back schedules a drain (scenePhase, ParentodoApp.swift:232-236).
@@ -666,7 +709,7 @@ GoOnline(d) ==
   /\ ~online[d]
   /\ online' = [online EXCEPT ![d] = TRUE]
   /\ sched' = [sched EXCEPT ![d] = @ + 1]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, pc, auth, view, lin, own,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, pc, auth, view, lin, own,
                  pend, cacheOps, base, reported, direct, drain, retry, used, Ghosts>>
 
 \* The process dies and relaunches: memory is gone, the persistent cache and pending writes stay
@@ -683,14 +726,14 @@ Restart(d) ==
   /\ retry' = [retry EXCEPT ![d] = FALSE]
   /\ reported' = IF Fixed("QH") THEN reported ELSE [reported EXCEPT ![d] = {}]
   /\ base' = [base EXCEPT ![d] = TRUE]
-  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
+  /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
                  cacheOps, Ghosts>>
 
 DayPasses ==
   /\ used.day < MaxDay
   /\ used' = [used EXCEPT !.day = @ + 1]
   /\ today' = today + 1
-  /\ UNCHANGED <<srv, rev, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own,
+  /\ UNCHANGED <<subj, srv, rev, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own,
                  pend, cacheOps, base, reported, direct, drain, sched, retry, Ghosts>>
 
 \* Another server writer moves a pending window by one day with a fresh revision.
@@ -700,7 +743,7 @@ ServerRewrite(t) ==
   /\ srv' = [srv EXCEPT ![t].start = @ + 1, ![t].rev = rev + 1]
   /\ rev' = rev + 1
   /\ ideal' = [ideal EXCEPT ![t] = @ + 1]
-  /\ UNCHANGED <<today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
+  /\ UNCHANGED <<subj, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, direct, drain, sched, retry, applied, appliedIds, told,
                  sent, cause, belief>>
 
@@ -709,18 +752,25 @@ Reactivate(t) ==
   /\ Fixed("QG") /\ srv[t].status = "pending" /\ srv[t].missed # 0
   /\ srv' = [srv EXCEPT ![t].start = @ + srv[t].missed, ![t].missed = 0, ![t].rev = rev + 1]
   /\ rev' = rev + 1
-  /\ UNCHANGED <<today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
+  /\ UNCHANGED <<subj, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, direct, drain, sched, retry, used, Ghosts>>
 
 Deactivate(u) ==
   /\ used.deact < MaxDeactivate /\ u \in active
   /\ used' = [used EXCEPT !.deact = @ + 1]
   /\ active' = active \ {u}
-  /\ UNCHANGED <<srv, rev, today, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own,
+  /\ UNCHANGED <<subj, srv, rev, today, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own,
                  pend, cacheOps, base, reported, direct, drain, sched, retry, Ghosts>>
 
+\* Another parent archives the child the create is for (CreateDenied only). Not fair: it may never happen.
+ArchiveSubject ==
+  /\ HasCreates /\ subj
+  /\ subj' = FALSE
+  /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
+                 cacheOps, base, reported, direct, drain, sched, retry, used, Ghosts>>
+
 DeviceNext(d) ==
-  \/ UserShift(d) \/ UserToggle(d) \/ SyncOpWrite(d)
+  \/ UserShift(d) \/ UserToggle(d) \/ UserCreate(d) \/ SyncOpWrite(d)
   \/ DrainStart(d) \/ RetryFires(d) \/ DrainPick(d)
   \/ Send(d, "direct") \/ Send(d, "drain") \/ Ack(d, "direct") \/ Ack(d, "drain")
   \/ DrainFail(d) \/ StoreResult(d)
@@ -731,6 +781,7 @@ Next ==
   \/ DayPasses
   \/ \E t \in Todos : ServerRewrite(t) \/ Reactivate(t)
   \/ \E u \in Uids : Deactivate(u)
+  \/ ArchiveSubject
 
 Spec == Init /\ [][Next]_vars
 
@@ -738,7 +789,7 @@ Spec == Init /\ [][Next]_vars
 \* one; fault actions are not.
 Fairness ==
   /\ \A d \in Devices :
-       /\ WF_vars(UserShift(d)) /\ WF_vars(UserToggle(d)) /\ WF_vars(SyncOpWrite(d))
+       /\ WF_vars(UserShift(d)) /\ WF_vars(UserToggle(d)) /\ WF_vars(UserCreate(d)) /\ WF_vars(SyncOpWrite(d))
        /\ WF_vars(DrainStart(d)) /\ WF_vars(RetryFires(d)) /\ WF_vars(DrainPick(d))
        /\ WF_vars(Send(d, "direct")) /\ WF_vars(Send(d, "drain"))
        /\ WF_vars(Ack(d, "direct")) /\ WF_vars(Ack(d, "drain"))
@@ -831,6 +882,11 @@ NoDoubleSendInFlight ==
 
 \* N1 QueueDrains (liveness, under LiveSpec): every op a user created reaches acknowledged or rejected.
 QueueDrains == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal))
+\* N1 with the #108 excuse: a create that Rules refuse stays queued, and the drain stops at it, so the ops after it
+\* on its device never drain either. Once it holds it holds for good (the child stays archived, the op queued).
+Blocked108(i) == \E j \in Created : /\ j <= i /\ ops[j].dev = ops[i].dev /\ ops[j].kind \in CreateKinds
+                                   /\ srvOps[j].st = "queued" /\ ~subj
+QueueDrainsBut108 == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal \/ Blocked108(i)))
 
 \* Probes: each must be violated, or the invariants above could hold vacuously.
 \* ProbeQuietAfterAll: some run ends quiet with every script step taken and an op applied.

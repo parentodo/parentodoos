@@ -7,7 +7,8 @@
 # 2. Each liveness cfg (N1 QueueDrains under LiveSpec) must find no error.
 # 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (FIX = {"Q09"}) and must stop on it. The
 #    other invariants and properties of each codetoday cfg then run together and must hold, so a codetoday cfg
-#    fails exactly its listed set.
+#    fails exactly its listed set. A liveness property counts as stopped on when TLC finds a temporal counterexample
+#    (the run checks that one name only). CreateDenied-strict.cfg is listed too: the decided protocol, N1 as written.
 # TwoParents.cfg and TwoParents-decided.cfg are not run (SKILL.md, "What only the full TwoParents run adds").
 # Exit codes: 0 every check passed, 1 a check failed, 2 toolchain missing.
 set -euo pipefail
@@ -18,8 +19,8 @@ source "${SCRIPT_DIR}/lib.sh"
 
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
 
-DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults)
-LIVE=(ShiftOnly ToggleOnly)
+DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults CreateDenied)
+LIVE=(ShiftOnly ToggleOnly CreateDenied)
 
 find_toolchain
 rm -rf "$OUT_DIR"
@@ -71,7 +72,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   one_cfg="${WORK}/${cfg_file%.cfg}-${inv}.cfg"
   keep_only "${WORK}/${cfg_file}" "$one_cfg" "$inv"
   run_tlc "$SPEC" "$one_cfg" "${OUT_DIR}/${cfg_file%.cfg}-${inv}"
-  ok=0; [[ "$TLC_VIOLATED" == "$inv" ]] && ok=1
+  ok=0; [[ "$TLC_VIOLATED" == "$inv" || "$TLC_VIOLATED" == temporal ]] && ok=1
   record "${cfg_file%.cfg} $inv" "violated" "$ok" "$([[ $ok -eq 1 ]] && echo "violated" || echo "FAIL ${TLC_VIOLATED:-not violated}")"
 done < "${SCRIPT_DIR}/expected.txt"
 

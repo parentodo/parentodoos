@@ -150,3 +150,17 @@ why: a drain stop arms no retry
 file: SyncScheduler.tla
 from: /\ retry' = [retry EXCEPT ![d] = TRUE]
 to: /\ retry' = retry
+
+invariant: QueueDrainsBut108
+cfg: CreateDenied-live.cfg
+why: the create transaction is refused while its child is still active, so the op stays queued with no #108 excuse
+file: SyncScheduler.tla
+from: CreateEval(i) == IF subj THEN
+to: CreateEval(i) == IF FALSE THEN
+
+invariant: QueueDrainsBut108
+cfg: CreateDenied-live.cfg
+why: a drain stop arms no retry: a create sent before its op doc synced (LC2: not synced) is never sent again
+file: SyncScheduler.tla
+from: /\ retry' = [retry EXCEPT ![d] = TRUE]
+to: /\ retry' = retry
