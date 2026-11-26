@@ -9,6 +9,7 @@ source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/sim-pool.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/proc-start.sh"
+source "$SCRIPT_DIR/lib/xcode-project.sh"
 source "$SCRIPT_DIR/../dev/emulator-ports.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
@@ -720,6 +721,7 @@ cmd_run() {
   [ $# -ge 2 ] && [ "$1" = "--" ] || usage_error "run needs -- and a command"
   shift
   run_check_destinations "$@"
+  xcode_project_ready "build-slot run" "$@" || exit 2
   if [ "${UI_RUN:-false}" = true ]; then
     # The UI-run queue comes first: a run waiting here holds no slot, no simulator and no emulator suite.
     source "$SCRIPT_DIR/lib/ui-test-lock.sh"

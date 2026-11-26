@@ -86,6 +86,16 @@ test("local-build refuses to generate a project before the Firebase plist exists
   assert.deepEqual(xcodebuildCalls(fixture), []);
 });
 
+// A fresh worktree has no plist; local-build found that only after build-slot.sh run had waited for a slot (2026-11-26).
+test("local-build refuses a missing Firebase plist before it waits for a build slot", async (t) => {
+  const fixture = makeFixture(t, { withPlist: false });
+  const argvLog = stubReplaySlot(fixture);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog } });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /missing .*GoogleService-Info\.plist/);
+  assert.deepEqual(slotCalls(argvLog), [], "local-build asked build-slot.sh for a slot first");
+});
+
 test("local-build selects the iPhone 18 Pro and targets only that UDID", async (t) => {
   const fixture = makeFixture(t);
   const refused = await runLocalBuild(fixture, { environment: { SIM_SELECT_STUB_RC: "1" } });
