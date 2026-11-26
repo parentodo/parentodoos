@@ -28,7 +28,7 @@ function repo(t) {
   put("docs/a.md", "x\n");
   commit("base: the helper is above line1");
   sh("update-ref", "refs/heads/dev/build", "HEAD");
-  return { sh, put, commit, all };
+  return { dir, sh, put, commit, all };
 }
 const STALE = /DOC_LINE_DRIFT: this change moves the text that docs\/a\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/a\.md:1\./;
 
@@ -82,4 +82,78 @@ test("--all: a cite the push wrote passes while its code stays, after a fix in a
   r.put("docs/a.md", "see src/a.js:7\nand src/a.js:9\n");
   const onDisk = r.all();
   assert.equal(onDisk.status, 0, onDisk.stdout + onDisk.stderr);
+});
+
+// Review of 31f6ca38: git blame named the commit that last touched the doc line, not the one that wrote the number.
+const staleAt = (line, cited = "src/a.js", file = "src/a.js") => new RegExp(`DOC_LINE_DRIFT: this change moves the text that docs/a\\.md cites as ${cited.replace(/[./]/g, "\\$&")}:10 to line 7 of ${file.replace(/[./]/g, "\\$&")}, at docs/a\\.md:${line}\\.`);
+const filler = Array.from({ length: 20 }, (_, i) => `filler paragraph ${i + 1}`).join("\n");
+
+test("--all: a written cite stays red after its doc line moves unedited, short and long lines (review finding 1)", (t) => {
+  for (const [label, sentence] of [["short", "see src/a.js:10"], ["long", "the shift handler that this paragraph describes lives at src/a.js:10 in detail"]]) {
+    const r = repo(t);
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", `${sentence}\n${filler}\n`);
+    r.commit("the cite is right here");
+    r.put("src/a.js", code(10));
+    r.commit("the code moves");
+    r.put("docs/a.md", `${filler}\n${sentence}\n`);
+    r.commit("the doc line moves, unedited");
+    const push = r.all();
+    assert.equal(push.status, 1, `${label}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, staleAt(21), label);
+  }
+});
+
+test("--all: a written suffix cite to a file a later commit renames is judged at its old path (review finding 2)", (t) => {
+  for (const apart of [false, true]) {
+    const r = repo(t);
+    r.sh("checkout", "-q", "-b", "lane");
+    r.put("docs/a.md", "see a.js:10\n");
+    r.commit("the cite is right here");
+    r.sh("mv", "src/a.js", "lib.js");
+    r.put("lib/a.js", fs.readFileSync(path.join(r.dir, "lib.js"), "utf8"));
+    fs.rmSync(path.join(r.dir, "lib.js"));
+    if (apart) r.commit("rename only");
+    r.put("lib/a.js", code(10));
+    r.commit(apart ? "then move the code" : "rename and move the code");
+    r.put("notes.txt", "unrelated\n");
+    r.commit("an unrelated tip");
+    const push = r.all();
+    assert.equal(push.status, 1, `${apart}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, staleAt(1, "a.js", "lib/a.js"));
+  }
+});
+
+test("--all: a written cite in a shallow clone fails closed (review finding 3)", (t) => {
+  const r = repo(t);
+  for (const n of [1, 2]) { r.put("notes.txt", `history ${n}\n`); r.commit(`older history ${n}`); }
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  r.sh("checkout", "-q", "-b", "lane");
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("the cite is right here");
+  r.put("src/a.js", code(10));
+  r.commit("the code moves");
+  const clone = fs.mkdtempSync(path.join(os.tmpdir(), "doc-line-shallow-"));
+  t.after(() => fs.rmSync(clone, { recursive: true, force: true }));
+  const cloned = spawnSync("git", ["clone", "-q", "--depth", "3", "--no-single-branch", `file://${r.dir}`, clone], { encoding: "utf8", env });
+  assert.equal(cloned.status, 0, cloned.stderr);
+  const push = spawnSync("node", ["scripts/verify/check-doc-line-cites.js", "--all"], { cwd: clone, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, /this clone is shallow, so the check cannot find the commit that wrote it/);
+});
+
+test("--all: a merge resolution that rewords a written cite line and keeps its number stays red (review finding 4)", (t) => {
+  const r = repo(t);
+  r.sh("checkout", "-q", "-b", "other");
+  r.put("src/a.js", code(10));
+  r.commit("the other lane removes the helper");
+  r.sh("checkout", "-q", "-b", "lane", "dev/build");
+  r.put("docs/a.md", "see src/a.js:10\n");
+  r.commit("the lane cites line7 where it is on its tree (line 10)");
+  r.sh("-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-commit", "--no-ff", "other");
+  r.put("docs/a.md", "in the merge: see src/a.js:10\n");
+  r.commit("merge; the resolution rewords the line");
+  const push = r.all();
+  assert.equal(push.status, 1, push.stdout + push.stderr);
+  assert.match(push.stdout, staleAt(1));
 });
