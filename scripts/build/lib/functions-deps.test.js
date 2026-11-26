@@ -10,7 +10,7 @@ const { sealedEnv } = require("./test-env");
 // Each waiter takes the turn, marks itself inside for 0.2 s, records how many were inside, and ends the turn.
 const WAITER = [
   'source "$LIB"',
-  'functions_install_turn "$LOCK"',
+  'functions_install_turn "$LOCK" || exit',
   'mkdir "$INSIDE/$$"; ls "$INSIDE" | wc -l | tr -d " " >> "$COUNTS"; sleep 0.2; rmdir "$INSIDE/$$"',
   'functions_install_turn_end "$LOCK"',
 ].join("\n");
@@ -59,9 +59,10 @@ const EPOCH = "Thu Jan  1 00:00:00 1970";
 
 // A holder killed with SIGKILL leaves its lock. The 95c8d351 takeover renamed whatever lock it found and moved a live
 // one back with mv -n, which macOS lets overwrite a dangling symlink: 3 of 40 loops had 2 holders (review of 95c8d351).
-test("6 waiters on a dead holder's lock take the turn one at a time, 40 times over", { timeout: 600000 }, async (t) => {
+// 8 loops by chance here; the next test forces the same race in every loop.
+test("6 waiters on a dead holder's lock take the turn one at a time, 8 times over", { timeout: 600000 }, async (t) => {
   const box = sandbox(t);
-  for (let loop = 0; loop < 40; loop += 1) {
+  for (let loop = 0; loop < 8; loop += 1) {
     deadLock(box.lock, `${deadPid()} ${EPOCH}`);
     assertOneAtATime(box, await waiters(box, 6, t.signal), `loop ${loop}`);
   }
@@ -110,6 +111,18 @@ test("a waiter whose cache folder is deleted while it waits makes the folder aga
   assert.equal(runs[0].code, 0, runs[0].stderr);
   assert.equal(fs.readFileSync(box.counts, "utf8").trim(), "1", "the waiter did not take the turn");
   assert.deepEqual(fs.readdirSync(path.dirname(box.lock)), [], "a lock, reap or grave entry was left behind");
+});
+
+// With a cache folder this user cannot write to (a read-only or full volume fails the same way), the lock can never be
+// made. 8beed3f8 retried that with no sleep and no message, forever (review of 8beed3f8, finding 1).
+test("a cache folder the lock cannot be made in is an error with the fix, not a wait", { timeout: 600000 }, async (t) => {
+  const box = sandbox(t);
+  const cache = path.dirname(box.lock);
+  fs.chmodSync(cache, 0o555);
+  const [run] = await waiters(box, 1, t.signal).finally(() => fs.chmodSync(cache, 0o755));
+  assert.equal(run.code, 1, run.stderr);
+  assert.match(run.stderr, /FUNCTIONS: cannot create .*key\.lock\.new\.\d+, so no install lock can be taken\. Fix: let this user write to /);
+  assert.equal(fs.readFileSync(box.counts, "utf8"), "", "the waiter took the turn without a lock");
 });
 
 test("a live holder is waited for, and the waiter takes the turn when it ends", { timeout: 600000 }, async (t) => {

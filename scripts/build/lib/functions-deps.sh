@@ -33,8 +33,11 @@ functions_deps_stale() {
 # the first waiter to make <lock>.reap.<owner> checks that the lock still names that owner, which no one else can
 # change while the holder is dead, renames it to a unique grave and deletes it. Nothing is ever moved back. A live
 # holder is waited for with no time limit: npm ci ends or fails by itself, and the wait ends with it.
-# Known limit: a waiter killed inside a takeover (between its reap mkdir and rmdir) leaves <lock>.reap.<owner>, and the
-# dead lock then stays; the wait message names both paths to delete.
+# A lock that cannot be made (the cache folder is not writable, a read-only volume, a full disk) is an error at once,
+# not a wait, and every retry sleeps: a retry with no sleep spun for 3 h 20 min once.
+# Known limit: a waiter killed with SIGKILL inside a takeover (between its reap mkdir and rmdir, about 100 ms) leaves
+# <lock>.reap.<owner>, and the dead lock then stays; the wait message names both paths to delete. INT, TERM and HUP
+# there remove the reap folder first.
 functions_holder_alive() {
   local pid="${1%% *}" start=""
   [ "$pid" = "$1" ] || start="${1#* }"
@@ -44,39 +47,66 @@ functions_holder_alive() {
 # The owner of <lock>: its owner file, or for a lock from 2e8c8d06..95c8d351 (a symlink to "<pid>[ <start>]") the link.
 _functions_lock_owner() { cat "$1/owner" 2>/dev/null || readlink "$1" 2>/dev/null; }
 
-_functions_rename() { node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$1" "$2" 2>/dev/null; }
+# rename(2) of $1 to $2. Exit 0 when done, 3 when $2 exists (a lock is held), 4 when a path is gone, 1 otherwise.
+_functions_rename() {
+  node -e '
+    try { require("fs").renameSync(process.argv[1], process.argv[2]); }
+    catch (e) {
+      process.exit(["EEXIST", "ENOTEMPTY", "ENOTDIR"].includes(e.code) ? 3 : e.code === "ENOENT" ? 4 : (console.error(e.message), 1));
+    }' "$1" "$2"
+}
+
+_functions_lock_error() {
+  echo "FUNCTIONS: cannot $1, so no install lock can be taken. Fix: let this user write to $(dirname "$2") (ls -ld $(dirname "$2"); a read-only or full build volume fails the same way), then run again." >&2
+  return 1
+}
 
 functions_install_turn() {
-  local lock="$1" me owner reap said="" tmp="$1.new.$$"
+  local lock="$1" me owner reap said="" pause rc tmp="$1.new.$$"
   command -v proc_start >/dev/null 2>&1 || source "${BASH_SOURCE[0]%/*}/proc-start.sh"
   me="$$ $(proc_start $$)"
   while :; do
-    # Every pass, not once: a waiter whose cache folder was deleted while it waited (a test's cleanup) found no lock
-    # and could make none, and retried for 3 h 20 min with no sleep.
-    if ! mkdir -p "$(dirname "$lock")"; then
-      echo "FUNCTIONS: cannot create $(dirname "$lock") for the install lock." >&2
-      return 1
-    fi
+    # Every pass, not once: the cache folder can be deleted while a run waits (a test's cleanup did).
+    mkdir -p "$(dirname "$lock")" || { _functions_lock_error "create $(dirname "$lock")" "$lock"; return 1; }
     rm -rf "$tmp"
-    mkdir "$tmp" && printf '%s\n' "$me" >"$tmp/owner"
-    _functions_rename "$tmp" "$lock" && break
+    { mkdir "$tmp" && printf '%s\n' "$me" >"$tmp/owner"; } || { _functions_lock_error "create $tmp" "$lock"; return 1; }
+    rc=0; _functions_rename "$tmp" "$lock" || rc=$?
+    [ "$rc" -ne 0 ] || break
     rm -rf "$tmp"
-    owner="$(_functions_lock_owner "$lock")" || continue
-    if ! functions_holder_alive "$owner"; then
+    case "$rc" in
+      3) ;;
+      4) sleep 0.1; continue ;;
+      *) _functions_lock_error "rename $tmp to $lock" "$lock"; return 1 ;;
+    esac
+    pause=1
+    if ! owner="$(_functions_lock_owner "$lock")"; then
+      # The lock went away since the rename (its holder ended), or its owner cannot be read.
+      if [ -e "$lock" ] || [ -L "$lock" ]; then
+        [ -n "$said" ] || echo "FUNCTIONS: cannot read the owner of $lock. If this wait does not end, delete $lock." >&2
+        said=1
+      else
+        pause=0.1
+      fi
+    elif ! functions_holder_alive "$owner"; then
       [ -z "${FUNCTIONS_LOCK_TEST_PAUSE:-}" ] || sleep "$FUNCTIONS_LOCK_TEST_PAUSE"
       reap="$lock.reap.$(printf '%s' "$owner" | tr -c 'A-Za-z0-9' _)"
       if mkdir "$reap" 2>/dev/null; then
+        trap 'rmdir "'"$reap"'" 2>/dev/null; exit 130' INT TERM HUP
         [ "$(_functions_lock_owner "$lock")" != "$owner" ] || { _functions_rename "$lock" "$lock.grave.$$" && rm -rf "$lock.grave.$$"; }
         rmdir "$reap"
+        trap - INT TERM HUP
         continue
+      elif [ -d "$reap" ]; then
+        [ -n "$said" ] || echo "FUNCTIONS: another run takes over $lock from '${owner}', which is dead. If this wait does not end, a run was killed during the takeover: delete $lock and $lock.reap.*." >&2
+        said=1
+      else
+        pause=0.1
       fi
-      [ -d "$reap" ] || continue
-      [ -n "$said" ] || echo "FUNCTIONS: another run takes over $lock from '${owner}', which is dead. If this wait does not end, a run was killed during the takeover: delete $lock and $lock.reap.*." >&2
     else
       [ -n "$said" ] || echo "FUNCTIONS: waiting for '${owner}', which holds $lock to install the functions dependencies for this package-lock.json." >&2
+      said=1
     fi
-    said=1
-    sleep 1
+    sleep "$pause"
   done
   FUNCTIONS_INSTALL_TURN="$me"
   trap 'functions_install_turn_end "'"$lock"'"' EXIT
@@ -85,7 +115,7 @@ functions_install_turn() {
 # Removes the lock only while this run holds it.
 functions_install_turn_end() {
   [ -n "${FUNCTIONS_INSTALL_TURN:-}" ] && [ "$(cat "$1/owner" 2>/dev/null)" = "$FUNCTIONS_INSTALL_TURN" ] || return 0
-  _functions_rename "$1" "$1.grave.$$" && rm -rf "$1.grave.$$"
+  _functions_rename "$1" "$1.grave.$$" 2>/dev/null && rm -rf "$1.grave.$$"
 }
 
 FUNCTIONS_DEPS_FIX="rm -rf functions/node_modules, then run scripts/verify/checks.d/50-functions-tests.sh --link (it links the copy installed once per package-lock.json on the build volume; a folder that npm ci made in functions/ goes stale at the next lock change)"
