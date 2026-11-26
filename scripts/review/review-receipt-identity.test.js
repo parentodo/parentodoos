@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
 
 // No agent marker in the environment: what a person's own terminal looks like.
 const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "" };
@@ -22,7 +22,7 @@ function recordAs(repo, range, { reviewer = REVIEWER, author = AUTHOR, verdict =
   const args = ["record", "--range", range, "--verdict", verdict, "--report", report, ...extra];
   if (reviewer !== null) args.push("--reviewer", reviewer);
   if (author !== null) args.push("--author", author);
-  if (evidence) args.push("--evidence", report);
+  if (evidence) args.push("--evidence", laneReport(repo, range.slice(range.lastIndexOf("..") + 2)));
   return run(repo, args, env);
 }
 
