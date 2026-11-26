@@ -103,5 +103,12 @@
     "to": "js: the whole run gets 6000 s on Intel and 3000 s on Apple silicon, and a file that times out alone 1200 s and 600 s",
     "reason": "Owner order 2026-11-26 widened the preflight script-test limits 5 times; the title states the limits, so it follows them; the body still proves the per-arch whole-run and per-file limits.",
     "commit": "cb681d1956ae293cc767edb84fcd384d51e3852a"
+  },
+  {
+    "file": "scripts/verify/run-functions-emulator-suite.test.js",
+    "from": "js: the suite gives a cold function worker 450 s to load unless the caller set a limit",
+    "to": "js: the suite gives a cold function worker at least 450 s to load, and a caller can only raise it",
+    "reason": "Ledger nit (gate-test-allow2 r4): the suite passed a smaller or non-numeric caller value through; it now uses the 450 s floor of emulator-lib.sh (scripts/dev/emulator-discovery-timeout.sh). The test still proves the unset case, and adds 90 and abc (both 450) beside 900 (kept). Renamed in the commit after this one.",
+    "commit": "64a6c31ca24286218216f1b7da3aaa0057d08497"
   }
 ]
