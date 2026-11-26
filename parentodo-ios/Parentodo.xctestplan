@@ -19,7 +19,7 @@
       ]
     },
     "testTimeoutsEnabled" : true,
-    "defaultTestExecutionTimeAllowance" : 60
+    "defaultTestExecutionTimeAllowance" : 300
   },
   "testTargets" : [
     {

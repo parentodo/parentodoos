@@ -1,0 +1,152 @@
+# Mutations for mutations.sh: one block per mutant, blocks separated by a blank line.
+# Each mutant copies this folder to a temp dir, replaces `from` (exactly one match) with `to` in `file`
+# (SyncScheduler.tla, or the cfg itself to drop a FIX switch), keeps only `invariant` checked in `cfg`, runs TLC
+# on that cfg (decided or liveness), and must stop on `invariant`. Mutate the behaviour, never the invariant.
+# Every invariant and property of the decided and liveness cfgs needs at least one mutant here.
+
+invariant: ApplyAtMostOnce
+cfg: ToggleOnly-decided.cfg
+why: decided without LC2: a missing op doc counts as confirmed and the status write applies without it
+file: ToggleOnly-decided.cfg
+from: "LC2", 
+to: 
+
+invariant: AcknowledgedImpliesApplied
+cfg: ScopeChange-decided.cfg
+why: FailTxn acks an op whose reply was lost
+file: SyncScheduler.tla
+from: THEN [srvOps EXCEPT ![i] = [st |-> IF keep THEN "queued" ELSE "rejected",
+to: THEN [srvOps EXCEPT ![i] = [st |-> IF keep THEN "acknowledged" ELSE "rejected",
+
+invariant: ReportedOutcomeMatchesServer
+cfg: ShiftOnly-decided.cfg
+why: the server skips the receipt read
+file: SyncScheduler.tla
+from: replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt
+to: replay == FALSE
+
+invariant: ClientBeliefMatchesOpState
+cfg: ToggleOnly-decided.cfg
+why: the status transaction does not read its op doc first
+file: SyncScheduler.tla
+from: stDone == ~isShift /\ Fixed("QA") /\ doc \in Terminal
+to: stDone == FALSE
+
+invariant: FifoPerDevice
+cfg: ToggleOnly-decided.cfg
+why: the drain continues past a remainQueued op
+file: SyncScheduler.tla
+from: IF keep THEN /\ DrainStop(d) /\ UNCHANGED belief
+to: IF keep THEN /\ DrainNext(d, i, s) /\ UNCHANGED belief
+
+invariant: QuiescentConvergence
+cfg: ShiftOnly-decided.cfg
+why: a rejection seen by the listener keeps the optimistic rows QF kept
+file: SyncScheduler.tla
+from: S1 == IF Fixed("QF") THEN Undo(St(d), mine) ELSE St(d)
+to: S1 == St(d)
+
+invariant: RefusalReportedByCause
+cfg: ShiftOnly-decided.cfg
+why: window_end_before_today (Q09, .scheduleInPast, op code schedule_in_past) mapped back to stale
+file: SyncScheduler.tla
+from: [out |-> IF Fixed("Q09") THEN "past" ELSE "stale", cause |-> "pastFloor"
+to: [out |-> "stale", cause |-> "pastFloor"
+
+invariant: RefusalReportedByCause
+cfg: ScopeChange-decided.cfg
+why: scope_changed mapped to invalid-argument
+file: SyncScheduler.tla
+from: [out |-> IF Fixed("QC") THEN "scope" ELSE "invalid", cause |-> "scopeChanged"
+to: [out |-> "invalid", cause |-> "scopeChanged"
+
+invariant: RevertTakesMissedShift
+cfg: MissedShift-decided.cfg
+why: the chain shift writes missed_shift_days on no done successor
+file: SyncScheduler.tla
+from: ELSE IF Fixed("QG") /\ c \in Owing(i) THEN
+to: ELSE IF FALSE THEN
+
+invariant: RejectionShownOnce
+cfg: ShiftOnly-decided.cfg
+why: the store alert is not recorded in the seen ledger
+file: SyncScheduler.tla
+from: /\ reported' = IF Fixed("QH") /\ ~Retryable(s.out) THEN [reported EXCEPT ![d] = @ \cup {i}]
+to: /\ reported' = IF FALSE THEN [reported EXCEPT ![d] = @ \cup {i}]
+
+invariant: NoDoubleSendInFlight
+cfg: ShiftOnly-decided.cfg
+why: the store sends directly and schedules a drain
+file: SyncScheduler.tla
+from: ph |-> IF Fixed("QD") THEN "wait" ELSE "call"
+to: ph |-> "call"
+
+invariant: AppliedScopeEqualsRequested
+cfg: ScopeChange-decided.cfg
+why: the server ignores the requested ids
+file: SyncScheduler.tla
+from: scopeOk == IF o.kind = "chain" THEN o.ids = suffix \/ (~Fixed("QE") /\ o.ids = cand) ELSE o.ids = {t}
+to: scopeOk == TRUE
+
+invariant: OpStateMonotoneStep
+cfg: ToggleOnly-decided.cfg
+why: FailTxn without the queued guard
+file: SyncScheduler.tla
+from: ELSE /\ srvOps' = IF srvOps[i].st = "queued"
+to: ELSE /\ srvOps' = IF srvOps[i].st # "absent"
+
+invariant: NoApplyAfterFailureReport
+cfg: ShiftOnly-decided.cfg
+why: QueuedForRetry rolls back and alerts
+file: SyncScheduler.tla
+from: []   Retryable(s.out) /\ Fixed("QF") ->
+to: []   FALSE ->
+
+invariant: FifoPerDevice
+cfg: ToggleOnly-decided.cfg
+why: the drain sends the newest listed op first
+file: SyncScheduler.tla
+from: LET m == CHOOSE i \in L : \A j \in L : i <= j
+to: LET m == CHOOSE i \in L : \A j \in L : i >= j
+
+invariant: QueuedIntentVisible
+cfg: ToggleOnly-decided.cfg
+why: decided without LC6: mergedTodos does not show queued status ops
+file: ToggleOnly-decided.cfg
+from: "LC6"
+to: "QA"
+
+invariant: DeadEndIsQuiet
+cfg: ScopeChange-decided.cfg
+why: a drain stop arms no retry
+file: SyncScheduler.tla
+from: /\ retry' = [retry EXCEPT ![d] = TRUE]
+to: /\ retry' = retry
+
+invariant: AppliedScopeEqualsRequested
+cfg: Reorder-decided.cfg
+why: decided without QE: legacyFullScope accepts a request for every pending Todo after the other parent's reorder (D1)
+file: Reorder-decided.cfg
+from: "QE", 
+to: 
+
+invariant: AppliedScopeEqualsRequested
+cfg: Reorder-decided.cfg
+why: the server ignores the requested ids
+file: SyncScheduler.tla
+from: scopeOk == IF o.kind = "chain" THEN o.ids = suffix \/ (~Fixed("QE") /\ o.ids = cand) ELSE o.ids = {t}
+to: scopeOk == TRUE
+
+invariant: RefusalReportedByCause
+cfg: Reorder-decided.cfg
+why: scope_changed mapped to invalid-argument
+file: SyncScheduler.tla
+from: [out |-> IF Fixed("QC") THEN "scope" ELSE "invalid", cause |-> "scopeChanged"
+to: [out |-> "invalid", cause |-> "scopeChanged"
+
+invariant: QueueDrains
+cfg: ShiftOnly-live.cfg
+why: a drain stop arms no retry
+file: SyncScheduler.tla
+from: /\ retry' = [retry EXCEPT ![d] = TRUE]
+to: /\ retry' = retry

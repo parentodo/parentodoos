@@ -31,7 +31,7 @@ function sandbox(t, check, files, copies = []) {
   git("init", "-q", "-b", "lane");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
-  for (const file of [`scripts/verify/checks.d/${check}`, ...copies]) {
+  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", ...copies]) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(repo, file));
   }
@@ -327,7 +327,7 @@ function stagedSandbox(t) {
     "functions/src/a.js": "module.exports = 1;\n",
     "functions/test/a.test.js": MARKING_TEST("a"),
     "functions/test/b.test.js": MARKING_TEST("b"),
-    [DEPS_LIST]: ["functions/test/a.test.js\tfunctions/src/a.js", "functions/test/a.test.js\tfunctions/test/a.test.js", "functions/test/b.test.js\tfunctions/test/b.test.js", "functions/test/b.test.js\tdata/list/", "functions/test/b.test.js\tparentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json", ""].join("\n"),
+    [DEPS_LIST]: ["functions/test/a.test.js\tfunctions/src/a", "functions/test/a.test.js\tfunctions/src/a.js", "functions/test/a.test.js\tfunctions/test/a.test.js", "functions/test/b.test.js\tfunctions/test/b.test.js", "functions/test/b.test.js\tdata/list/", "functions/test/b.test.js\tparentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json", ""].join("\n"),
   }, [...FUNCTIONS_COPIES, "scripts/verify/run-checks.sh"]);
   made.git("commit", "-qm", "base");
   const mark = path.join(made.repo, "ran.txt");
@@ -381,7 +381,7 @@ test("50-functions-tests --staged fails a commit whose selected test reads a pat
   assert.equal(drift.status, 0, "the list already names functions/src/a.js: " + drift.stderr);
   const stale = staged("functions/test/b.test.js", 'require("../src/a");\n' + MARKING_TEST("b"));
   assert.equal(stale.status, 1);
-  assert.match(stale.stderr, /FUNCTIONS:DEPS_STALE: functions\/test\/b\.test\.js reads 1 path\(s\) that scripts\/verify\/functions-test-deps\.txt does not list for it \(functions\/src\/a\.js\)/);
+  assert.match(stale.stderr, /FUNCTIONS:DEPS_STALE: functions\/test\/b\.test\.js reads 2 path\(s\) that scripts\/verify\/functions-test-deps\.txt does not list for it \(functions\/src\/a, functions\/src\/a\.js\)/);
   assert.match(stale.stderr, /Fix: node scripts\/verify\/functions-test-deps\.js --record functions\/test\/b\.test\.js && git add scripts\/verify\/functions-test-deps\.txt/);
   const failing = staged("functions/test/a.test.js", 'require("node:test")("a test", () => { throw new Error("broken"); });\n');
   assert.equal(failing.status, 1);

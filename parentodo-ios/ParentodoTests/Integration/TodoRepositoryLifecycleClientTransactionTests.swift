@@ -42,8 +42,8 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         let repo = TodoRepository(lifecycleAPI: api)
         var queued: TodoMutationOperation?
         repo.operationActorUIDProvider = { fixture.uid }
-        repo.operationEnqueueOverride = { queued = $0 }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onWriteOperation = { queued = $0 }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
 
         try await repo.toggleTodoStatus(
             familyId: familyId,
@@ -150,7 +150,7 @@ struct TodoRepositoryLifecycleClientTransactionTests {
         let api = RecordingClientLifecycleAPI()
         let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { fixture.uid }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
         let expected = Date(timeIntervalSince1970: 1_700_000_000)
         let operation = TodoMutationOperation(
             familyId: familyId,
@@ -182,8 +182,8 @@ struct TodoRepositoryLifecycleClientTransactionTests {
     private func makeRepository(_ api: RecordingClientLifecycleAPI, uid: String) -> TodoRepository {
         let repo = TodoRepository(lifecycleAPI: api)
         repo.operationActorUIDProvider = { uid }
-        repo.operationEnqueueOverride = { _ in }
-        repo.operationAcknowledgementOverride = { _ in }
+        repo.syncStorageProbe.onWriteOperation = { _ in }
+        repo.syncStorageProbe.onAcknowledgement = { _ in }
         return repo
     }
 

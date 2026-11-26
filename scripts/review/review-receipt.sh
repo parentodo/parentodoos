@@ -50,7 +50,7 @@ source "$SCRIPT_DIR/lib/direct-exempt.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
-field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$2" | head -n 1; }
+field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "$2" | sed -n 1p; }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
@@ -67,7 +67,7 @@ on_integration_line() {
 merge_own_paths() {
   local parents
   parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
-  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C awk -v n="$((parents - 1))" '
+  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
     BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
     function flush() { if (path != "" && (own || !hunk)) print path }
     /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }
@@ -155,7 +155,7 @@ cmd_record() {
 
   if [ "$head_sha" = "$(resolve_commit HEAD)" ]; then
     local dirty
-    dirty="$(git status --porcelain | head -n 5)"
+    dirty="$(git status --porcelain | sed -n '1,5p')"
     [ -z "$dirty" ] || fail "TREE-DIRTY: this worktree has uncommitted or untracked files, so what was tested is not the commit under review:"$'\n'"$dirty"$'\n'"Fix: commit the finished work (the review then has to cover the new head) or remove the files, and record again."
   fi
 
@@ -400,7 +400,7 @@ cmd_verify_report_one() {
   if [ "$(wc -l <"$report_path")" -lt 5 ]; then
     fail "$report_path is under five lines; a review that short cannot name what it read"
   fi
-  grep -qaE 'APPROVE|approve|APPROVED' "$report_path" \
+  grep -aE 'APPROVE|approve|APPROVED' "$report_path" >/dev/null \
     || fail "$report_path carries no approval line; the receipt says APPROVE but the report does not"
   local lane_path legacy=0
   lane_path="$(field laneReportPath "$covering")"
@@ -424,10 +424,10 @@ cmd_verify_report_one() {
     [ -f "$lane_path" ] || fail "the receipt names lane report $lane_path but that file does not exist; the lane evidence is gone"
     grep -qa 'DONE-VERIFIED' "$lane_path" \
       || fail "$lane_path has no DONE-VERIFIED section; the lane has not reported its proof"
-    grep -qaE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" \
+    grep -aE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" >/dev/null \
       || fail "$lane_path has no 'Test run with N tests' or 'Executed N tests' line with N>0; a green claim without a count proves nothing"
     local lane_count
-    lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | head -n 1)"
+    lane_count="$(grep -aoE 'Test run with [1-9][0-9]* tests?|Executed [1-9][0-9]* tests?' "$lane_path" | sed -n 1p)"
     printf '%s: lane report %s carries DONE-VERIFIED: %s\n' "$PROG" "$lane_path" "$lane_count"
   fi
   printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"

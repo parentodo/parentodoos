@@ -1,0 +1,59 @@
+# Files the SyncScheduler (M-SYNC) model describes. Read by scripts/verify/check-formal-sync.js.
+# sync = the last commit at which the model was run and found true to these files.
+# When a listed file changes after that commit the check fails. Run /maintain-formal-verification-skill,
+# then move the sync line to the new commit.
+# 2026-11-23 (lane sync-tla, plan step 1): the design puts this file at plan step 13. It lands now because
+# check-formal-sync.js requires coverage.txt with a sync line in every formal-* folder. The model at this
+# commit is the codetoday protocol (FIX = {}) run on the TwoParents scenario only; the Node and Swift graph
+# replays that check its fidelity (plan steps 8 and 10) do not exist yet.
+# 2026-11-24 (lane sync-resync): the M-SYNC seams S1, S1b, S2, S3, S4 (b68470d9, 86e34905, 47003feb,
+# 85aba5fa, 118ddb1d) were read against the model; none changes what it describes. S1 moved the op doc
+# write, cached queue load, transaction runner and both listeners into FirestoreTodoSyncStorage.swift, so it
+# is covered now, with the other files the model header cites that were missing here.
+# 2026-11-24 (lane sync-replay m4sync): Q09 is now in the code and in the model. SR-083 (12a82b16, d2f05fd5)
+# classes the server's window_end_before_today as .scheduleInPast, the drain stores it as op code schedule_in_past,
+# and the direct path and the ops listener both say "not moved, schedule in the past"; the landed and codetoday cfgs
+# now set FIX = {"Q09"}, and the Swift replay maps schedule_in_past to the model's "past". The other dev/build
+# changes merged at a32a7e2c were read against the model and do not change what it describes: custom month shift
+# SR-075, Guide create today and the S-6 notice, the SR-029 drain clock, SR-073, the SR-095 restore anchor reads,
+# and the merge that routes them through TodoSyncStorage. FamilyDataStoreActor.swift (terminalOperationMessage) and
+# Models/TodoMutationOperation.swift (the op error codes and which are retryable) hold modeled behavior, so they are
+# covered now.
+# 2026-11-25 (lane sync-replay m4sync, merge of dev/build aeabffbf): 2fe7e530 (SR-090, Q-06) makes toggleTodo
+# refuse a Complete whose occurred_on is after the device today, before the optimistic write. The model has no
+# occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
+# the code; the TodoToggle cite moved to :15-115.
+# 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
+# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
+# sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
+# sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
+# 2026-11-25 (lane fix/server-pinned-chain-105, merge of dev/build ccd663a0): c2c2f0a0 makes chainShiftRequestFields
+# refuse mode "chain" with a pinned chainIntent (SR-065, Q-05). No effect on this model: its shift ops are chain or solo
+# with an integer offset (relativeOffset), and Fixtures/FormalSyncGraph/shift-requests.json holds 9 relativeOffset intents
+# and no pinned one, so no model step reaches the new refusal. At f68508aa check.sh (46 runs), mutations.sh (21/21),
+# check-sync-graph-current.sh and functions/test/formal-sync-graph-replay.test.js (5/5) passed. With the new line widened
+# to refuse every chain request, the Node replay fails 4 of 5, so the replay reaches it. The model was not changed.
+sync f68508aa46d07a268ae9e65fccf3a2c9de1e152f
+functions/src/chain-shift.js
+functions/src/lifecycle-shift.js
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationFailure.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryOperationTransactions.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryClientLifecycle.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreMutationOwnership.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryLifecycle.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryChainShiftTransaction.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Listeners.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoSyncStorage.swift
+parentodo-ios/Parentodo/Sources/Repositories/FirestoreTodoSyncStorage.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoRepository.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoOperationDrainState.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationCodec.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift
+parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreActor.swift
+parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation.swift
+parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift
+functions/src/index-todos.js

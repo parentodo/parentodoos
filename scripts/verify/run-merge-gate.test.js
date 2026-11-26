@@ -8,7 +8,7 @@ const test = require("node:test");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js"];
+const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -25,7 +25,7 @@ function lane(t, rows, after = {}) {
   fs.mkdirSync(bin);
   for (const tool of ["xcodebuild", "xcrun"]) fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\necho " + tool + "\n", { mode: 0o755 });
   const repo = path.join(dir, "repo");
-  fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "scripts/verify/lib"), { recursive: true });
   git(dir, "init", "-q", "-b", "dev/build", repo);
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");

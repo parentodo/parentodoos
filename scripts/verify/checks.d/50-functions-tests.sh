@@ -33,7 +33,7 @@ if [ "$mode" = "--staged" ]; then
   trap 'rm -rf "$work"' EXIT
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
-  git -C "$root" diff --cached --name-only -z --no-renames > "$work/changed"
+  (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
   [ -s "$work/changed" ] || exit 0
 fi
 if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
@@ -114,7 +114,7 @@ case "$plan" in
   *) out="$(node "$deps" --check 2>&1)" || status=$? ;;
 esac
 [ "$status" -ne 0 ] || exit 0
-printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | head -20 >&2 || true
+printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
 if ! printf '%s\n' "$out" | grep -E '^FUNCTIONS:' >&2; then
   echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
 fi

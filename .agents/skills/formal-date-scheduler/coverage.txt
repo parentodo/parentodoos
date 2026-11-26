@@ -41,6 +41,12 @@
 # check.sh passed (core 2,553,456 distinct, selection 8,578), mutations.sh caught 42/42, check-traces-current.sh
 # (300 files) and check-state-graph-current.sh (2,322,992 edges) were current, and the Swift trace and state-graph
 # replays passed with no known failures. The model was not changed.
+# 2026-11-25 (lane fix/server-pinned-chain-105, issue #105): chainShiftRequestFields refuses mode "chain" with a pinned
+# chainIntent (invalid_chain_intent, SR-065, Q-05). The model already refused that request (every pinned ShiftChain step in
+# the tlc/ traces and the state graph expects invalid_chain_intent), so no state, action or invariant changes; the Node trace
+# and state-graph replays lose their SR-065 known differences. No covered file changed between 12d0a1eb and 391c23b6, so the
+# sync line names 391c23b6, the parent of the commit that changes chain-shift.js. On that commit's tree check.sh (core 2,553,456
+# distinct, selection 8,578), mutations.sh (42/42), check-traces-current.sh (300 traces) and the Node replays passed (andph, JAVA with -Xmx1100m).
 sync cf406037
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift

@@ -2,10 +2,10 @@ import Foundation
 import FirebaseFirestore
 
 extension TodoRepository {
-    /// The device time a queued operation is sent at. A test pins it with `operationDrainClock`.
+    /// The device time a queued operation is sent at. A test pins it with `operationDrainClock`, else `clock`.
     func operationDrainDate() -> Date {
         if let operationDrainClock { return operationDrainClock() }
-        return Date()
+        return clock()
     }
 
     func drainCustomTodoCreate(
@@ -28,8 +28,8 @@ extension TodoRepository {
         } else {
             window = try await resolvedCustomTodoWindow(operation: operation, payload: payload, now: now)
         }
-        try await writeCustomTodos(operation: operation, familyRef: familyRef, window: window)
-        let finishedAt = Date()
+        try await writeCustomTodos(operation: operation, familyId: familyId, window: window)
+        let finishedAt = clock()
         return TodoMutationResult(updatedAt: finishedAt, activityId: nil, acknowledgedAt: finishedAt)
     }
 
@@ -91,26 +91,19 @@ extension TodoRepository {
 
     private func writeCustomTodos(
         operation: TodoMutationOperation,
-        familyRef: DocumentReference,
+        familyId: String,
         window: CustomTodoResolvedWindow
     ) async throws {
+        let familyRef = TodoSyncDocumentPath.family(familyId)
         let operationRef = familyRef.collection("operations").document(operation.id)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            db.runTransaction(
-                Self.makeCustomTodoOperationTransactionBlock(
-                    operationRef: operationRef,
-                    familyRef: familyRef,
-                    window: window
-                ),
-                completion: { _, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: ())
-                    }
-                }
-            )
-        }
+        try await syncStorage.runTransaction(
+            Self.makeCustomTodoOperationTransactionBlock(
+                operationRef: operationRef,
+                familyRef: familyRef,
+                window: window
+            ),
+            kind: .customTodoCreate(operationId: operation.id)
+        )
     }
 
     nonisolated static func customTodoWindow(from receipt: [String: Any]) -> CustomTodoResolvedWindow? {
@@ -198,29 +191,24 @@ extension TodoRepository {
     }
 
     nonisolated static func makeCustomTodoOperationTransactionBlock(
-        operationRef: DocumentReference,
-        familyRef: DocumentReference,
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath,
         window: CustomTodoResolvedWindow
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [operationRef, familyRef, window] transaction, errorPointer in
-            do {
-                try applyCustomTodoOperation(
-                    transaction: transaction,
-                    operationRef: operationRef,
-                    familyRef: familyRef,
-                    window: window
-                )
-            } catch {
-                errorPointer?.pointee = error as NSError
-            }
-            return nil
+    ) -> TodoSyncTransactionBody {
+        { [operationRef, familyRef, window] transaction in
+            try applyCustomTodoOperation(
+                transaction: transaction,
+                operationRef: operationRef,
+                familyRef: familyRef,
+                window: window
+            )
         }
     }
 
     nonisolated private static func applyCustomTodoOperation(
-        transaction: Transaction,
-        operationRef: DocumentReference,
-        familyRef: DocumentReference,
+        transaction: any TodoSyncTransaction,
+        operationRef: TodoSyncDocumentPath,
+        familyRef: TodoSyncDocumentPath,
         window: CustomTodoResolvedWindow
     ) throws {
         let snapshot = try transaction.getDocument(operationRef)
@@ -276,28 +264,42 @@ extension TodoRepository {
     }
 
     nonisolated static func makeOperationAcknowledgementTransactionBlock(
-        operationRef: DocumentReference,
+        operationRef: TodoSyncDocumentPath,
         familyId: String
-    ) -> (Transaction, NSErrorPointer) -> sending Any? {
-        { [operationRef, familyId] transaction, errorPointer in
-            do {
-                let snapshot = try transaction.getDocument(operationRef)
-                guard let current = operationFromDocument(
-                    id: snapshot.documentID,
-                    familyId: familyId,
-                    data: snapshot.data()
-                ), current.state == .queued else {
-                    return nil
-                }
-                transaction.updateData([
-                    "state": TodoMutationState.acknowledged.rawValue,
-                    "last_error_code": NSNull(),
-                    "updated_at": FieldValue.serverTimestamp()
-                ], forDocument: operationRef)
-            } catch {
-                errorPointer?.pointee = error as NSError
+    ) -> TodoSyncTransactionBody {
+        { [operationRef, familyId] transaction in
+            let snapshot = try transaction.getDocument(operationRef)
+            let current = operationFromDocument(
+                id: snapshot.documentID,
+                familyId: familyId,
+                data: snapshot.data()
+            )
+            if case .write(let fields) = operationAcknowledgementDecision(current: current) {
+                transaction.updateData(fields, forDocument: operationRef)
             }
-            return nil
         }
     }
+
+    /// The ack guard: only a queued op doc is acknowledged.
+    nonisolated static func operationAcknowledgementDecision(
+        current: TodoMutationOperation?
+    ) -> TodoOperationDocumentDecision {
+        guard let current else { return .missing }
+        guard current.state == .queued else { return .noop(current.state) }
+        return .write([
+            "state": TodoMutationState.acknowledged.rawValue,
+            "last_error_code": NSNull(),
+            "updated_at": FieldValue.serverTimestamp()
+        ])
+    }
+}
+
+/// What the ack or failure transaction does with the op doc it read.
+enum TodoOperationDocumentDecision {
+    /// The op doc is queued: write these fields to it.
+    case write([String: Any])
+    /// The op doc is already in this state: write nothing.
+    case noop(TodoMutationState)
+    /// There is no op doc, or it does not decode: write nothing.
+    case missing
 }

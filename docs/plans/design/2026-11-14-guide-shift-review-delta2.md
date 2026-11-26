@@ -22,7 +22,7 @@
 ## 발견
 - BLOCKER: 없음.
 - NIT — UTC pin은 host TZ에 의존한다. 테스트와 build script가 TZ를 고정하지 않아 UTC/서울 머신에서는 구 baseline도 `2026-04-01`이라 call-site revert를 잡지 못한다(위 5번). 이 머신에서는 red이므로 차단하지 않는다. 고정이 필요하면 build slot에서 `TZ=America/Los_Angeles`를 넘기거나 테스트에서 달력을 주입한다.
-- NIT — `docs/architecture/ScheduleShiftService.md:26`의 "production `Sources`에서 `resolveWindow` 호출자는 없다"는 틀렸다. `FamilyDataStore+Presentation.swift:116`의 `windowResolution`이 호출한다(그 wrapper의 production 호출자는 없고 테스트만 쓴다). `resolve` 호출자 이름(`guideTodoCreate`, `resolvedItems`)은 정확하다.
+- NIT — `docs/architecture/ScheduleShiftService.md:21`의 "production `Sources`에서 `resolveWindow` 호출자는 없다"는 틀렸다. `FamilyDataStore+Presentation.swift:169`의 `windowResolution`이 호출한다(그 wrapper의 production 호출자는 없고 테스트만 쓴다). `resolve` 호출자 이름(`guideTodoCreate`, `resolvedItems`)은 정확하다.
 - NIT — `ScheduleShiftReplayPinTests.swift`의 `type_body_length`가 213/200이다(이전 206). build lint 범위 밖이고 테스트 파일 상한 400줄이라 게이트는 아니다.
 
 ## 실행하지 못한 것

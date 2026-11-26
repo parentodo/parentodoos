@@ -62,6 +62,25 @@ test("a changed or new test file is selected itself; a deleted one is never pass
   assert.ok(!gone.tests.includes(T("telemetry.test.js")));
 });
 
+// Node reads the nearest package.json ("type", "exports", "imports") and walks node_modules itself, where the tracer
+// cannot see it. Review of 890989d9: a staged functions/src/package.json {"type":"module"} selected 1 of 25 tests and
+// committed green while 5 failed.
+test("a file that changes how node finds or reads a module selects the full set: a package.json, .npmrc, node version or node_modules path", () => {
+  for (const file of ["functions/src/package.json", "functions/test/package.json", "functions/test/fixtures/any/package.json", "functions/.npmrc", ".npmrc", "functions/.nvmrc", ".node-version", "functions/src/node_modules/firebase-admin/index.js", "node_modules/x/index.js"]) {
+    const plan = picked("docs/a.md", file);
+    assert.deepEqual([plan.kind, plan.tests], ["full", TESTS], file);
+    assert.equal(plan.reason, "FUNCTIONS: full set (" + TESTS.length + "): " + file + " changed, and it can change how node finds or reads every module");
+  }
+});
+
+// On a case-insensitive disk (macOS) require("./lifecycle-dates") finds a new LIFECYCLE-DATES first: review r2, finding 2.
+test("a changed path selects as every case variant of it would", () => {
+  assert.deepEqual(picked("functions/src/LIFECYCLE-DATES").tests, picked("functions/src/lifecycle-dates").tests);
+  assert.ok(picked("functions/src/LIFECYCLE-DATES").tests.length > 20);
+  assert.equal(picked("functions/src/Package.json").kind, "full");
+  assert.equal(picked("Functions/Package-Lock.json").kind, "full");
+});
+
 test("a change to the test harness selects the full set", () => {
   for (const file of [...deps.HARNESS, "functions/tools/unit-tests.js", "functions/tools/check-functions.js"]) {
     const plan = picked("docs/a.md", file);
@@ -135,16 +154,18 @@ const TRACED_TEST = [
 const TRACED_FILES = {
   "functions/test/one.test.js": TRACED_TEST,
   "functions/test/git.test.js": 'require("node:test")("git", () => { require("node:child_process").spawnSync("git", ["--version"]); });\n',
-  "functions/src/a.js": 'module.exports = require("./b.json");\n',
+  "functions/src/a.js": 'require("./c");\nmodule.exports = require("./b.json");\n',
+  "functions/src/c.js": "",
   "functions/src/b.json": "{}\n",
   "functions/src/child.js": "",
   "functions/src/worker.js": "",
   "data/list/f.txt": "",
   "data/async.txt": "",
 };
-const ONE = [T("one.test.js"), "data/absent/x.json", "data/async.txt", "data/list/", "data/nodir", "functions/src/a.js", "functions/src/b.json", "functions/src/child.js", "functions/src/worker.js"];
+// "functions/src/a" and "functions/src/c": the resolver tried them before a.js and c.js, so a file added there would win.
+const ONE = [T("one.test.js"), "data/absent/x.json", "data/async.txt", "data/list/", "data/nodir", "functions/src/a", "functions/src/a.js", "functions/src/b.json", "functions/src/c", "functions/src/c.js", "functions/src/child.js", "functions/src/worker.js"];
 
-test("--record lists what a test loads or reads: a module dropped from require.cache, JSON, a child with its own env, a worker thread, a listed folder, a probe of a missing path", (t) => {
+test("--record lists what a test loads or reads: a module dropped from require.cache, JSON, a child with its own env, a worker thread, a listed folder, a probe of a missing path, a name the resolver tried first", (t) => {
   const repo = fakeRepo(t, TRACED_FILES);
   const recorded = repo.run(["--record"]);
   assert.equal(recorded.status, 0, recorded.stdout + recorded.stderr);
@@ -154,6 +175,8 @@ test("--record lists what a test loads or reads: a module dropped from require.c
   assert.deepEqual([...entries.get(T("git.test.js"))].sort(), ["*", T("git.test.js")]);
   assert.equal(repo.run(["--select"], "docs/a.md\0").stdout, "some\n" + T("git.test.js") + "\n");
   assert.equal(repo.run(["--select"], "data/nodir/first.json\0").stdout, "some\n" + T("git.test.js") + "\n" + T("one.test.js") + "\n");
+  // Review of 890989d9: an extension-less functions/src/telemetry takes the place of telemetry.js for require("./telemetry").
+  assert.equal(repo.run(["--select"], "functions/src/c\0").stdout, "some\n" + T("git.test.js") + "\n" + T("one.test.js") + "\n");
   const check = repo.run(["--check"]);
   assert.equal(check.status, 0, check.stdout + check.stderr);
 });

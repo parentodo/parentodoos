@@ -22,20 +22,10 @@ const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
 
 // Owner decisions of 2026-11-22 the model states and the server does not do yet (catalog
 // docs/policies/domain/schedule-shift-rules.md). A code lane that implements one deletes its rule. The first rule
-// whose predicate matches an edge owns it. Both rules are about whether and why a step is refused, so a difference in
-// a Todo field under either is unexplained.
+// whose predicate matches an edge owns it. The rule is about whether and why a step is refused, so a difference in a
+// Todo field under it is unexplained.
 const OUTCOME_ONLY = /^(outcome|error):[a-z_]+$/;
 const KNOWN_DIFFERENCES = [
-  {
-    rule: "SR-065 (Q-05)",
-    decision: "the server must refuse a pinned chain request with invalid_chain_intent; chainShiftRequestFields still accepts it",
-    matches: (edge) => edge.step.action === "ShiftChain" && edge.step.mode === "pinned",
-    signatures: {
-      "error:target_not_pending": { edges: 6130, sha256: "c62ac06df60dc96c420974ea4fde5b5c1e6c21f04015df253b121f112673edec" },
-      "error:window_end_before_today": { edges: 237, sha256: "c28ee3fc10362e28e3b7ceb63b62be457646a190d5878a5250f8280c405c6be3" },
-      "outcome:accepted": { edges: 32509, sha256: "f834354288e6d5de08ede27be0537ea6a3440d0ac9b0ed136b0b7389fa4359cb" },
-    },
-  },
   {
     rule: "SR-006 (Q-03)",
     decision: "a shift carries the client's civil today; the server must refuse one more than a day from its date "

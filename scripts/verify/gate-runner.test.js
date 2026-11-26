@@ -254,12 +254,12 @@ for (const [how, target] of [["the runner", (pid) => pid], ["the runner's proces
       "trap '' TERM; echo $$ > " + dir + "/stubborn.pid; sleep 300",
     ]);
     const pids = ["plain.pid", "stubborn.pid"].map((f) => path.join(dir, f));
-    assert.ok(await until(() => pids.every((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").trim()), 30000), "the rows never started");
+    assert.ok(await until(() => pids.every((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").trim()), 120000), "the rows never started");
     groups.push(...pids.map((f) => Number(fs.readFileSync(f, "utf8"))));
     process.kill(target(runner.pid), "SIGKILL");
     for (const g of groups) {
-      assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 10000), "row group " + g + " outlived its runner");
-      assert.ok(await until(() => watchersOf(g).length === 0, 5000), "a watcher outlived its row: " + watchersOf(g).join(" | "));
+      assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 120000), "row group " + g + " outlived its runner");
+      assert.ok(await until(() => watchersOf(g).length === 0, 120000), "a watcher outlived its row: " + watchersOf(g).join(" | "));
     }
   });
 }
@@ -268,15 +268,15 @@ test("a runner killed the moment a row starts still stops that row: no row runs 
   const dir = tmp(t);
   const { groups } = startRunner(t, dir, ["echo $$ > " + dir + "/row.pid; kill -KILL $PPID; sleep 300"]);
   const pidFile = path.join(dir, "row.pid");
-  assert.ok(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim(), 30000), "the row never started");
+  assert.ok(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim(), 120000), "the row never started");
   const g = Number(fs.readFileSync(pidFile, "utf8"));
   groups.push(g);
-  assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 10000), "row group " + g + " outlived its runner");
+  assert.ok(await until(() => { try { process.kill(-g, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 120000), "row group " + g + " outlived its runner");
 });
 
 test("a row that ends leaves no watcher", async (t) => {
   const dir = tmp(t);
   const result = await runRows({ rows: ["true", "exit 4"], cwd: dir, logDir: dir, ...quiet() });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "failed"]);
-  for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 5000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
+  for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 120000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
 });

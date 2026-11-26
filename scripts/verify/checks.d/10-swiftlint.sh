@@ -12,9 +12,9 @@ paths=('parentodo-ios/Parentodo/Sources/*.swift')
 # The list goes through a variable so that a git failure stops the check instead of reading as "no files".
 case "${1:-}" in
   --staged)
-    rules="$(git diff --cached --name-only -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh)"
+    rules="$(node scripts/verify/lib/changed-paths.js --staged -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh)"
     if [ -n "$rules" ]; then list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")"
-    else list="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=d -- "${paths[@]}")"; fi ;;
+    else list="$(node scripts/verify/lib/changed-paths.js --staged --present -- "${paths[@]}")"; fi ;;
   --all) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
   *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
 esac
@@ -34,7 +34,7 @@ output="$(swiftlint lint --config .swiftlint.yml --strict --quiet --force-exclud
 # git named at least one file, so this means .swiftlint.yml excludes every one of them (the generated DSColor.swift).
 case "$output" in "Error: No lintable files found at paths: "*) [ "$(printf '%s\n' "$output" | wc -l)" -eq 1 ] && exit 0 ;; esac
 root="$(pwd -P)/"
-printf '%s\n' "$output" | LC_ALL=C awk -v root="$root" '
+printf '%s\n' "$output" | LC_ALL=C root="$root" awk 'BEGIN { root = ENVIRON["root"] }
   /: (error|warning): / {
     split($0, head, ": (error|warning): ")
     where = head[1]; sub(/:[0-9]+$/, "", where)

@@ -12,7 +12,8 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
+const { changedPaths } = require("./lib/changed-paths");
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 const IOS_DIR = path.join(REPO_ROOT, "parentodo-ios");
@@ -220,11 +221,6 @@ function update(ratchet, counts) {
   return { next, refused };
 }
 
-function stagedPaths() {
-  const out = execFileSync("git", ["diff", "--cached", "--name-only", "-z"], { cwd: REPO_ROOT, encoding: "utf8" });
-  return out.split("\0").filter(Boolean);
-}
-
 function relevant(paths) {
   return paths.some(
     (p) => (p.startsWith("parentodo-ios/Parentodo/Sources/") && p.endsWith(".swift")) || p === CONFIG_REL || p === RATCHET_REL || p === "scripts/verify/check-swiftlint-ratchet.js",
@@ -232,7 +228,7 @@ function relevant(paths) {
 }
 
 function main(argv) {
-  if (argv.includes("--staged") && !relevant(stagedPaths())) return 0;
+  if (argv.includes("--staged") && !relevant(changedPaths({ root: REPO_ROOT, staged: true }))) return 0;
   const yml = fs.readFileSync(CONFIG_PATH, "utf8");
   const ratchet = JSON.parse(fs.readFileSync(RATCHET_PATH, "utf8"));
   const rules = parseCustomRules(yml);

@@ -2,7 +2,7 @@
 # Runs every git-hook check in scripts/verify/checks.d, in name order. Contract: scripts/verify/checks.d/README
 #   scripts/verify/run-checks.sh --staged             # pre-commit: the content of the index, which is what the commit will hold
 #   scripts/verify/run-checks.sh --commit <rev>       # pre-push to dev/build, main, prod/build: the content of that commit, every check with --all
-#   scripts/verify/run-checks.sh --range <base> <head> # pre-push of a lane: the content of <head>, each check limited to what base..head changes
+#   scripts/verify/run-checks.sh --range <base> <head> # pre-push of a lane: the content of <head>, each check limited to what differs from the tree of <base>
 #   scripts/verify/run-checks.sh --commit-msg <file>  # commit-msg: the checks that read the message, on the content of the index
 #   scripts/verify/run-checks.sh --all                # by hand and CI: the files on disk in this checkout
 #   ... --only <id>[,<id>...]                          # after any mode but --commit-msg: only these checks (local-build, verify-arch)
@@ -10,9 +10,13 @@
 # edit or another checked-out branch cannot change the result.
 # --range: every check still runs. A check gets --all on the pushed commit, exactly as with --commit, unless it
 # declares "# run-checks: push-range" in its first 10 lines. Those checks run first, with --staged, in a tree that has
-# HEAD at <base> and the content of <head> staged, so they see the whole pushed range as one staged change and do
-# only the work it can affect. A check may declare it only when its --staged finds everything its --all finds for
-# such a change (scripts/verify/checks.d/README, "Slow checks").
+# HEAD at <base> and the content of <head> staged, so they see every difference between the two trees as one staged
+# change and do only the work it can affect. <base> need not be an ancestor of <head>. A check may declare it only when its --staged finds everything its --all finds for
+# such a change (scripts/verify/checks.d/README, "Slow checks"). A range that changes the check harness (isHarness in
+# scripts/verify/lib/changed-paths.js) runs every check --all on the pushed commit instead, as --commit does.
+# Known limits of --range, by design (the merge gate runs every check on the exact head, so none reaches dev/build):
+# a push-range check sees only the inputs its --staged triggers or the harness list name; a tool upgrade is in no key;
+# check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
 # A check that declares "# run-checks: tree" and that passed on the same input before prints
 # "already passed on tree <12 hex>: <id>" and does not run (scripts/verify/check-stamps.js keeps the passes). The input
 # is what the check was given: --all on a tree (--commit, the non-push-range checks of --range, a clean --all), or
@@ -93,6 +97,17 @@ if [ "$mode" != --all ]; then
     stamp_base="$(git rev-parse "$head^{tree}")"
     what="range ${head:0:12}..${pushed:0:12}"
     args=(--staged)
+    # A range that changes the check harness (isHarness in scripts/verify/lib/changed-paths.js) is judged by the checks
+    # it changes, so every check runs --all on the pushed commit, as with --commit (review r6 of hooks-targeted).
+    harness="$(node "$home/scripts/verify/lib/changed-paths.js" --from "$head" --to "$pushed" --harness)" ||
+      refuse "RUN-CHECKS: the files the range ${head:0:12}..${pushed:0:12} changes could not be listed (the line above says why), at scripts/verify/lib/changed-paths.js:1. Fix: restore it with git checkout dev/build -- scripts/verify/lib/changed-paths.js, then run the same git command again."
+    if [ -n "$harness" ]; then
+      printf 'run-checks: %s is part of the check harness, so every check runs --all on the pushed commit.\n' "${harness%%$'\n'*}" >&2
+      mode=--commit
+      head="$pushed"
+      what="commit ${pushed:0:12}"
+      args=(--all)
+    fi
   else
     # The index of the commit in progress: "git commit -a" and "git commit <path>" use a temporary one (GIT_INDEX_FILE).
     # The tree is written from a copy, because git write-tree locks the index it reads and git may hold that lock.
