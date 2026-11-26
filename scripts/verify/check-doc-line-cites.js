@@ -21,7 +21,10 @@
 // DOC_LINE_DRIFT: when a change edits a cited file, the text of each cite into it is read in the parent. When that
 //   text sits at exactly one place in the parent and at exactly one other place after the change, the check fails and
 //   gives the new number. A cite whose text is gone is reported on descriptor 3 (the terminal), not failed: it needs a
-//   person. --commit (a replay) does not check a merge commit for drift.
+//   person. --commit (a replay) does not check a merge commit for drift. The Fix is one edit of the doc line. It is
+//   printed only for a doc line the change did not edit, only when the text it quotes occurs once on that line, and
+//   only when the line, fixed in memory, is judged again with nothing left to report and no item twice; otherwise the failure says "No safe automatic fix: check this cite by
+//   hand" and stays red.
 //
 // Known limits (the lane stopped at round 4: doc accuracy, not app safety):
 // - A number the change itself writes is checked only against the end of the file (DOC_LINE_EOF), never against the
@@ -32,6 +35,11 @@
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - In --all the push is judged from the landing base, plus the tip commit from HEAD^. A cite that one commit of the
 //   push writes and a later non-tip commit moves passes (so does a move before a merge tip); only pre-commit sees it.
+// - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
+//   number can stay red: renumbering neighbours (6,7 to 7,8), or a fix to a number another line used. The failure
+//   then asks for a check by hand; write such a cite by symbol (a function or test name) instead of a line number.
+// - Rewording a doc line, moving it or deleting a neighbour line while keeping a stale number stays red (it is judged
+//   as the old cite), with the by-hand message instead of a Fix.
 // - Notes on descriptor 3 (vanished text, text in several places) do not fail and are not in the gate log.
 // - Forms not read: #L99, :L99, "path: 99", an en dash range, a cite split by backticks, files with no extension,
 //   non-ASCII paths, and cites outside docs/** and .agents/**/coverage.txt.
@@ -130,9 +138,9 @@ function parseCites(doc, source, resolve) {
       const listAt = match.index + match[1].length + 1;
       for (const item of match[2].matchAll(/\d+(?:-\d+)?/g)) {
         const [a, b = a] = item[0].split("-").map(Number);
-        items.push({ a, b, raw: item[0], column: listAt + item.index });
+        items.push({ a, b, raw: item[0], at: item.index, column: listAt + item.index });
       }
-      cites.push({ doc, line: index + 1, text, cited, file, candidates, items });
+      cites.push({ doc, line: index + 1, text, cited, list: match[2], start: match.index, end: listAt + match[2].length, file, candidates, items });
     }
   });
   return cites;
@@ -264,41 +272,80 @@ function driftFindings(base, head, changed, cites, only = null) {
   base.load([...touched, ...[...editedDocs].filter((doc) => base.has(doc))]);
   head.load([...touched]);
   const baseResolve = resolver(base.paths);
-  const baseKeys = new Map();
-  const keysOf = (doc) => {
-    if (!baseKeys.has(doc)) {
+  // Per doc, from the base: its cite keys and its lines.
+  const baseDocs = new Map();
+  const baseDoc = (doc) => {
+    if (!baseDocs.has(doc)) {
+      if (base.has(doc)) base.load([doc]);
+      const source = base.has(doc) ? base.read(doc) || "" : "";
       const keys = new Set();
-      for (const cite of parseCites(doc, base.has(doc) ? base.read(doc) || "" : "", baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.a}-${item.b}`);
-      baseKeys.set(doc, keys);
+      for (const cite of parseCites(doc, source, baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.a}-${item.b}`);
+      baseDocs.set(doc, { keys, lines: new Set(lines(source)) });
     }
-    return baseKeys.get(doc);
+    return baseDocs.get(doc);
   };
-  const failures = [];
-  const notes = [];
-  for (const cite of relevant) {
+  // One item: null (not judged, or right), { note }, or { moved }.
+  const judge = (cite, item, docEdited = editedDocs.has(cite.doc)) => {
+    if (only && !only(cite, item)) return null;
+    if (docEdited && !baseDoc(cite.doc).keys.has(`${cite.file}:${item.a}-${item.b}`)) return null;
     const before = base.read(cite.file);
     const after = head.has(cite.file) ? head.read(cite.file) : null;
     const old = lines(before);
-    for (const item of cite.items) {
-      if (only && !only(cite, item)) continue;
-      if (editedDocs.has(cite.doc) && !keysOf(cite.doc).has(`${cite.file}:${item.a}-${item.b}`)) continue;
-      if (item.a < 1 || item.b < item.a || item.b > old.length) continue;
-      const block = old.slice(item.a - 1, item.b);
-      const where = `${cite.doc}:${cite.line}`;
-      const was = occurrences(before, block).length;
-      const now = after === null ? [] : occurrences(after, block);
-      if (was !== 1) {
-        if (!now.includes(item.a)) notes.push(`DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is in ${was} places in the parent and is no longer at that line, so the check cannot tell where it went; read the cite and update it by hand.`);
-      } else if (now.length === 0) {
-        notes.push(`DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is gone from ${cite.file} in this change; read the cite and update it by hand.`);
-      } else if (now.length > 1) {
-        if (!now.includes(item.a)) notes.push(`DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is now in ${now.length} places (lines ${now.join(", ")}) and no longer at that line; read the cite and update it by hand.`);
-      } else if (now[0] !== item.a) {
-        const moved = spec(now[0], now[0] + item.b - item.a);
-        failures.push(`DOC_LINE_DRIFT: this change moves the text that ${cite.doc} cites as ${cite.cited}:${item.raw} to line ${moved} of ${cite.file}, at ${where}. `
-          + `Fix: in ${cite.doc} line ${cite.line}, change "${cite.cited}:${item.raw}" to "${cite.cited}:${moved}"${cite.items.length > 1 ? ` (the item "${item.raw}" of that list)` : ""}.`);
-      }
+    if (item.a < 1 || item.b < item.a || item.b > old.length) return null;
+    const block = old.slice(item.a - 1, item.b);
+    const where = `${cite.doc}:${cite.line}`;
+    const was = occurrences(before, block).length;
+    const now = after === null ? [] : occurrences(after, block);
+    if (was !== 1) {
+      if (!now.includes(item.a)) return { note: `DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is in ${was} places in the parent and is no longer at that line, so the check cannot tell where it went; read the cite and update it by hand.` };
+    } else if (now.length === 0) {
+      return { note: `DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is gone from ${cite.file} in this change; read the cite and update it by hand.` };
+    } else if (now.length > 1) {
+      if (!now.includes(item.a)) return { note: `DOC_LINE_DRIFT note: the text that ${where} cites as ${cite.cited}:${item.raw} is now in ${now.length} places (lines ${now.join(", ")}) and no longer at that line; read the cite and update it by hand.` };
+    } else if (now[0] !== item.a) {
+      return { moved: spec(now[0], now[0] + item.b - item.a) };
     }
+    return null;
+  };
+  const failures = [];
+  const notes = [];
+  const byLine = new Map();
+  for (const cite of relevant) {
+    const at = `${cite.doc}:${cite.line}`;
+    if (!byLine.has(at)) byLine.set(at, []);
+    byLine.get(at).push(cite);
+  }
+  for (const group of byLine.values()) {
+    const { doc, line, text } = group[0];
+    const edited = editedDocs.has(doc) && !baseDoc(doc).lines.has(text);
+    const moves = [];
+    for (const cite of group) for (const item of cite.items) {
+      const found = judge(cite, item);
+      if (found && found.note) notes.push(found.note);
+      if (found && found.moved) moves.push({ cite, item, moved: found.moved });
+    }
+    if (!moves.length) continue;
+    // The Fix is one edit of the line: the span from the first to the last moved cite, as written, with every moved item
+    // renumbered. It is printed only for a line the change did not edit, and only when the line, fixed in memory, is
+    // judged again as an edited line with no move left and no item twice, and when the quoted old text occurs once on
+    // the line (so "src/a.js:7" is not also the start of "src/a.js:70"); else the line needs a person. So the check
+    // never prints a Fix that it would itself read as stale, and it never prints one where a number the change wrote
+    // may be right (an edited line, or a number that another cite of the doc had in the parent).
+    const from = Math.min(...moves.map(({ cite }) => cite.start));
+    const to = Math.max(...moves.map(({ cite }) => cite.end));
+    let fixed = text;
+    for (const { item, moved } of [...moves].sort((x, y) => y.item.column - x.item.column)) fixed = fixed.slice(0, item.column) + moved + fixed.slice(item.column + item.raw.length);
+    const shift = fixed.length - text.length;
+    const what = moves.map(({ cite, item, moved }) => `${cite.cited}:${item.raw} to line ${moved} of ${cite.file}`).join(", and ");
+    const fileOf = new Map(group.map((cite) => [cite.cited, cite.file]));
+    const again = parseCites(doc, fixed, (cited) => ({ file: fileOf.get(cited) || null }))
+      .filter((cite) => cite.file).map((cite) => ({ ...cite, line }));
+    const keys = again.flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`));
+    const quoted = text.slice(from, to);
+    const safe = !edited && text.split(quoted).length === 2 && new Set(keys).size === keys.length && again.every((cite) => cite.items.every((item) => !judge(cite, item, true)));
+    failures.push(`DOC_LINE_DRIFT: this change moves the text that ${doc} cites as ${what}, at ${doc}:${line}. `
+      + (safe ? `Fix: in ${doc} line ${line}, change "${text.slice(from, to)}" to "${fixed.slice(from, to + shift)}".`
+        : `No safe automatic fix: check this cite by hand (renumbering it would leave the line wrong).`));
   }
   return { failures, notes };
 }
