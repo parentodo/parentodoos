@@ -27,7 +27,7 @@ test("a run that hangs in its unit pass", async (t) => {
     'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
     "",
   ].join("\\n"));
-  // The unit pass watchdog must not end the hung run while the parent waits for the reaper (up to 300 s).
+  // The unit pass watchdog must not end the hung run while the parent waits for the reaper (up to 900 s).
   runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { UNIT_RUNNING: running, TEST_TIMEOUT: "3600" } }).catch(() => {});
   while (!fs.existsSync(running)) await new Promise((resolve) => setTimeout(resolve, 50));
   fs.writeFileSync(process.env.READY_FILE + ".tmp", JSON.stringify({ root: fixture.root, pid: process.pid }));
@@ -40,6 +40,8 @@ test("a run that hangs in its unit pass", async (t) => {
 `;
 
 // Waits by the clock, not by a count of rounds: each round also runs ps, so a count of rounds ran about twice its time.
+// The bounds are 900 s, above the old effective ~800 s of 3000 rounds of a 100 ms sleep plus one ps (review r1: never
+// shorten). They only matter when the reaper is broken; the preflight runner then sweeps the case's processes itself.
 async function waitUntil(done, seconds) {
   const end = Date.now() + seconds * 1000;
   while (!done() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 100));
@@ -77,14 +79,14 @@ for (const [name, endBy] of [
     await waitUntil(() => {
       try { started = JSON.parse(fs.readFileSync(ready, "utf8")); } catch {}
       return started !== null;
-    }, 300);
+    }, 900);
     assert.ok(started, "the child test never reached its unit pass");
     const root = started.root;
     assert.notEqual(processesOf(root), "", "the run was not running when the child test ended");
     fs.writeFileSync(go, "");
     if (endBy === "runner-term") runner.kill("SIGTERM");
     if (endBy === "file-kill") process.kill(started.pid, "SIGKILL");
-    await waitUntil(() => processesOf(root) === "", 300);
+    await waitUntil(() => processesOf(root) === "", 900);
     assert.equal(processesOf(root), "", "processes of the fixture outlived the test that started them");
     if (endBy !== "file-kill") await runnerExit;
   });
