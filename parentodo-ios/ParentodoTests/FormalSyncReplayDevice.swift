@@ -52,8 +52,8 @@ final class FormalSyncReplayDevice {
             calendar: { FormalSyncClock.calendar }
         )
         repo.drainLauncher = { [weak self] _ in self?.launches += 1 }
-        FormalSyncURLProtocol.register(host: host) { [day = driver.day] wire, body in
-            holds.add(request: wire, body: body, day: day.withLock { $0 })
+        FormalSyncURLProtocol.register(host: host) { wire, body in
+            holds.add(request: wire, body: body)
         }
     }
 

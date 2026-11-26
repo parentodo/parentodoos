@@ -20,7 +20,7 @@ final class FormalSyncGraphDriver {
             day.withLock { $0 = value }
         }
     }
-    /// The lifecycle API client reads today off the main actor, so a shift it sends carries the model's day.
+    /// The lifecycle API client reads now off the main actor, so its clock follows the model's day.
     let day = OSAllocatedUnfairLock(initialState: 0)
     var repoNow = FormalSyncClock.label(0)
     private(set) var opNumbers: [String: Int] = [:]
@@ -191,7 +191,7 @@ final class FormalSyncGraphDriver {
             problems.append("no held request for op\(slot.op) \(path)")
             return
         }
-        let shift = shiftSend(device, op: op, number: slot.op, request: hold.body, day: hold.day)
+        let shift = shiftSend(device, op: op, number: slot.op, request: hold.body)
         problems += shift.differences
         recorded[op.requestKey] = shift.entry
         guard edge.outcome != "network" else {
