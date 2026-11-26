@@ -17,7 +17,10 @@ struct EndpointContractTests {
             == "https://parentodo-4e4c6.firebaseapp.com/dev/invite/")
     }
 
+    // MainActor: FamilyJoinProtocolTests flips the global UserRepository.useEmulators on the main actor; running this
+    // test there too keeps it from seeing that moment (review r1 F6).
     @Test("a Cloud Functions request waits 300 s on the emulator and keeps the URLRequest default on real servers")
+    @MainActor
     func functionsRequestTimeoutFollowsTheEmulatorSwitch() throws {
         let url = try #require(URL(string: "http://127.0.0.1:5001/parentodo-4e4c6/us-central1/createFamilyInvite"))
         #expect(Endpoint.request(for: url, useEmulators: true).timeoutInterval == 300)
@@ -35,6 +38,7 @@ struct EndpointContractTests {
     }
 
     @Test("production cloud functions URL keeps host, region and name")
+    @MainActor
     func cloudFunctionsProductionURLIsPinned() {
         // `cloudFunctions` picks the emulator only when `UserRepository.useEmulators` is set.
         // The unit-test host leaves it unset, so this pins the production branch.
