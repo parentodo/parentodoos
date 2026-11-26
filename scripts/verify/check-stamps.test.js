@@ -63,7 +63,7 @@ const hitLines = (out) => out.split("\n").filter((l) => l.startsWith("already pa
 
 test("every check declares exactly one scope, and the checks that read refs, history or messages are outside", () => {
   for (const id of ALL_IDS) assert.equal(TREE_IDS.includes(id) + OUTSIDE_IDS.includes(id), 1, id + " declares tree or outside, not both");
-  assert.deepEqual(sorted(OUTSIDE_IDS), ["31-arch-ratchet-raise", "40-formal-sync", "43-formal-model", "62-pinned-test-values", "63-test-renames", "74-merge-gate", "80-commit-subject"]);
+  assert.deepEqual(sorted(OUTSIDE_IDS), ["14-doc-line-cites", "31-arch-ratchet-raise", "40-formal-sync", "43-formal-model", "62-pinned-test-values", "63-test-renames", "74-merge-gate", "80-commit-subject"]);
   for (const id of OUTSIDE_IDS) assert.ok(!MARKERS[id].some((l) => l.startsWith("# run-checks: toolchain ")), id);
   assert.deepEqual([...stamps.treeChecks(path.resolve(__dirname, "../..")).keys()].sort(), sorted(TREE_IDS));
   assert.deepEqual(stamps.treeChecks(path.resolve(__dirname, "../..")).get("11-architecture"), ["swift --version"]);
