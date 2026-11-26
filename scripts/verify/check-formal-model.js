@@ -254,13 +254,38 @@ function checkGate(root, env = process.env, outDir) {
   return { problems: [...model.problems, ...traces.problems], note: notes.join("\n") };
 }
 
+// Whether the reconciler model's inputs changed since the landing base, for local-build's formal step (test-passes.sh,
+// review r9 gate-speed follow-up): the skill folder, the files its coverage.txt lists, its fixtures and the TLA+
+// toolchain file, in the working tree (untracked files too) against the merge base with dev/build.
+function reconcilerInputsChanged(root, env = process.env) {
+  const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
+  const refs = env.FORMAL_POLICY_BASE ? [env.FORMAL_POLICY_BASE] : ["dev/build", "origin/dev/build"];
+  let base = null;
+  for (const ref of refs) {
+    try { base = git(["merge-base", "HEAD", ref], root).trim(); break; } catch { /* next */ }
+  }
+  if (!base) return { changed: true, why: `no merge base with ${refs.join(" or ")}` };
+  const diffed = git(["diff", "--name-only", "-z", "--no-renames", base], root).split("\0");
+  const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], root).split("\0");
+  const files = [...new Set([...diffed, ...untracked].filter(Boolean))];
+  const hits = [...modelTriggers(model, files, root), ...files.filter((f) => f === TOOLCHAIN)];
+  return hits.length
+    ? { changed: true, why: `${hits[0]} changed since ${base.slice(0, 12)}` }
+    : { changed: false, why: `inputs unchanged since ${base.slice(0, 12)}` };
+}
+
 function main(argv, root = REPO_ROOT, env = process.env) {
   const [mode] = argv;
+  if (mode === "--reconciler-inputs-changed") {
+    const r = reconcilerInputsChanged(argv[1] || root, env);
+    console.log(r.why);
+    return r.changed ? 0 : 3;
+  }
   let result;
   if (mode === "--gate") result = merge([checkGate(root, env), ...checkModelGates(root, env)]);
   else if (mode === "--staged" || mode === "--all") result = merge([checkTraces(mode.slice(2), root, env), ...checkModelHooks(mode.slice(2), root, env)]);
   else {
-    console.error("usage: check-formal-model.js --staged | --all | --gate");
+    console.error("usage: check-formal-model.js --staged | --all | --gate | --reconciler-inputs-changed [<repo>]");
     return 2;
   }
   if (result.note) console.log(result.note);
@@ -269,4 +294,4 @@ function main(argv, root = REPO_ROOT, env = process.env) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { main, changedFiles, triggers, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };
+module.exports = { main, reconcilerInputsChanged, changedFiles, triggers, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };

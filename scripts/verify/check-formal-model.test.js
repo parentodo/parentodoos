@@ -334,7 +334,7 @@ test("--gate prints one line per model, and a refused reconciler script fails th
 });
 
 test("Q-F3 wiring: the full gate replays every reconciler graph shard, and the unit pass forwards the shard choice", () => {
-  assert.ok(GATES.full.some((s) => /^FSCHED_GRAPH_SHARDS=all .*local-build\.sh --phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
+  assert.ok(GATES.full.some((s) => /^([A-Z_]+=\S+ )*FSCHED_GRAPH_SHARDS=all .*local-build\.sh --phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
   assert.ok(!GATES.design.some((s) => s.includes("FSCHED_GRAPH_SHARDS")), "the design gate keeps the rotating sixteenth");
   const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
   assert.match(passes, /TEST_RUNNER_FSCHED_GRAPH_ROTATION="\$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="\$\{FSCHED_GRAPH_SHARDS:-\}"/);
@@ -362,4 +362,72 @@ test("the reconciler hook runs the manifest check and its POLICY lines reach the
   const [ran] = checkModelHooks("staged", root, env(root, { STUB_POLICY: "K_Core MaxDays 1 -> 0 (weaker)" }));
   assert.deepEqual(ran.problems, []);
   assert.match(ran.note, /^FORMAL_RECONCILER POLICY: K_Core MaxDays 1 -> 0 \(weaker\)$/m);
+});
+
+// Review r9 of fsched-pins (gate speed): local-build's formal step runs formal-scheduler/check.sh (about 13 min with its
+// mutation set) only when the model's inputs changed since the landing base, and never after the full gate's own run.
+function formalStepFixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "formal-step-"));
+  g(root, "init", "-q");
+  g(root, "config", "user.email", "t@example.com");
+  g(root, "config", "user.name", "t");
+  put(root, "src/planner.swift", "v1\n");
+  put(root, "src/screen.swift", "v1\n");
+  put(root, ".agents/skills/formal-scheduler/coverage.txt", "src/planner.swift\n");
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v1\n");
+  put(root, ".agents/skills/formal-scheduler/check.sh", '#!/usr/bin/env bash\necho ran >> "$(dirname "$0")/../../../ran.txt"\nexit "${STUB_CHECK_STATUS:-0}"\n', 0o755);
+  put(root, ".gitignore", "ran.txt\n");
+  g(root, "add", "-A");
+  g(root, "commit", "-qm", "base");
+  return { root, base: g(root, "rev-parse", "HEAD") };
+}
+function runFormalStep(root, extra = {}) {
+  const script = 'log() { echo "LOG $1"; }; source "$SCRIPT_DIR/lib/formal-step.sh"; run_formal_scheduler_step';
+  const r = spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, REPO_DIR: root, SCRIPT_DIR: path.join(REPO, "scripts/build"), FORMAL_RECONCILER_GATE_RAN: "", ...extra } });
+  const ran = fs.existsSync(path.join(root, "ran.txt"));
+  fs.rmSync(path.join(root, "ran.txt"), { force: true });
+  return { status: r.status, out: r.stdout + r.stderr, ran };
+}
+
+test("local-build's formal step skips check.sh after an unrelated change and runs it after a model change", () => {
+  const { root, base } = formalStepFixture();
+  const e = { FORMAL_POLICY_BASE: base };
+  put(root, "src/screen.swift", "v2\n");
+  g(root, "commit", "-qam", "unrelated");
+  let r = runFormalStep(root, e);
+  assert.equal(r.ran, false, r.out);
+  assert.match(r.out, new RegExp("skipped: inputs unchanged since " + base.slice(0, 12)));
+  assert.equal(r.status, 0);
+
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  r = runFormalStep(root, e);
+  assert.equal(r.ran, true, "an uncommitted model change runs check.sh: " + r.out);
+  assert.match(r.out, /RescheduleCoordinator\.tla changed since/);
+  g(root, "checkout", "-q", "--", ".");
+
+  put(root, "src/planner.swift", "v2\n");
+  g(root, "commit", "-qam", "covered code");
+  r = runFormalStep(root, e);
+  assert.equal(r.ran, true, "a file coverage.txt lists runs check.sh: " + r.out);
+
+  r = runFormalStep(root, { ...e, STUB_CHECK_STATUS: "1" });
+  assert.equal(r.status, 1, "a failing check.sh still fails the step");
+  assert.match(r.out, /Formal verification gate failed/);
+});
+
+test("local-build's formal step runs check.sh when it cannot find the landing base, and not again in the full gate", () => {
+  const { root } = formalStepFixture();
+  let r = runFormalStep(root, { FORMAL_POLICY_BASE: "no-such-ref" });
+  assert.equal(r.ran, true, r.out);
+  assert.match(r.out, /no merge base/);
+
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  r = runFormalStep(root, { FORMAL_RECONCILER_GATE_RAN: "1" });
+  assert.equal(r.ran, false, r.out);
+  const full = GATES.full;
+  const gateStep = full.indexOf("node scripts/verify/check-formal-model.js --gate");
+  const build = full.findIndex((s) => /scripts\/local-build\.sh/.test(s));
+  assert.ok(gateStep >= 0 && gateStep < build, "the full gate runs check.sh in its own step before local-build");
+  assert.match(full[build], /^FORMAL_RECONCILER_GATE_RAN=1 /);
+  assert.ok(!GATES.design.some((s) => /FORMAL_RECONCILER_GATE_RAN/.test(s)), "the design gate has no formal step, so its local-build keeps the input check");
 });

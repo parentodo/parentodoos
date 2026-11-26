@@ -35,7 +35,8 @@ const GATES = {
   full: [
     "scripts/verify/verify-arch.sh",
     "node scripts/verify/check-formal-model.js --gate",
-    "FSCHED_GRAPH_SHARDS=all ~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app",
+    // The step above ran formal-scheduler/check.sh, so local-build does not run it again (lib/formal-step.sh).
+    "FORMAL_RECONCILER_GATE_RAN=1 FSCHED_GRAPH_SHARDS=all ~/.local/bin/buildslot scripts/local-build.sh --phase rules,functions,unit,integration,app",
     "node --test 'scripts/**/*.test.js'",
     "cd functions && npm test",
   ],

@@ -3,19 +3,12 @@
 
 source "$SCRIPT_DIR/lib/ui-test-lock.sh"
 source "$SCRIPT_DIR/lib/render-skip.sh"
+source "$SCRIPT_DIR/lib/formal-step.sh"
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if phases_need_emulators; then
-  # Formal verification gate (TLA+ model checking)
-  FORMAL_CHECK_SCRIPT="$REPO_DIR/.agents/skills/formal-scheduler/check.sh"
-  if [ -x "$FORMAL_CHECK_SCRIPT" ]; then
-    log "Running formal scheduler verification (TLA+ invariants)..."
-    if ! "$FORMAL_CHECK_SCRIPT" > /dev/null 2>&1; then
-      log "ERROR: Formal verification gate failed! Check .agents/skills/formal-scheduler/ for details."
-      exit 1
-    fi
-    log "Formal verification passed."
-  fi
+  # Formal verification gate (TLA+ model checking), when its inputs changed (lib/formal-step.sh)
+  run_formal_scheduler_step || exit 1
 
   # Start emulators for integration tests
   if ! start_or_reuse_emulators "$REPO_DIR"; then
