@@ -101,11 +101,11 @@ test("the message quotes the site, states the value and the floor, and names the
   assert.match(message(f), /Fix: raise it to at least 5 min .*stall check.*bound-ok: <reason>/);
 });
 
-test("checks.d/63-tight-bounds.sh is the only 63 check, is executable and runs this check on PARENTODO_CHECK_ROOT", () => {
+test("checks.d/64-tight-bounds.sh is the only 64 check, is executable and runs this check on PARENTODO_CHECK_ROOT", () => {
   const dir = path.join(__dirname, "checks.d");
-  const hook = path.join(dir, "63-tight-bounds.sh");
-  assert.ok(fs.statSync(hook).mode & 0o111, "63-tight-bounds.sh is not executable");
-  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith("63-")), ["63-tight-bounds.sh"]);
+  const hook = path.join(dir, "64-tight-bounds.sh");
+  assert.ok(fs.statSync(hook).mode & 0o111, "64-tight-bounds.sh is not executable");
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith("64-")), ["64-tight-bounds.sh"]);
   assert.match(fs.readFileSync(hook, "utf8"), /PARENTODO_CHECK_ROOT[\s\S]*check-tight-bounds\.js" "\$@"/);
 });
 
@@ -114,13 +114,14 @@ test("--all exits 1 on a repo with a tight bound and 0 after the fix, called thr
   const g = (...args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
   g("init", "-q");
   fs.mkdirSync(path.join(root, "scripts", "verify", "checks.d"), { recursive: true });
-  for (const f of ["check-tight-bounds.js", "test-hygiene-lib.js", "checks.d/63-tight-bounds.sh"]) {
+  fs.mkdirSync(path.join(root, "scripts", "verify", "lib"));
+  for (const f of ["check-tight-bounds.js", "test-hygiene-lib.js", "lib/changed-paths.js", "checks.d/64-tight-bounds.sh"]) {
     fs.copyFileSync(path.join(__dirname, f), path.join(root, "scripts", "verify", f));
   }
   const file = path.join(root, "scripts", "x.test.js");
   fs.writeFileSync(file, "spawnSync(\"true\", [], { timeout: 15000 });\n"); // bound-ok: fixture text
   g("add", "-A");
-  const run = () => spawnSync("bash", [path.join(root, "scripts", "verify", "checks.d", "63-tight-bounds.sh"), "--all"], {
+  const run = () => spawnSync("bash", [path.join(root, "scripts", "verify", "checks.d", "64-tight-bounds.sh"), "--all"], {
     encoding: "utf8",
     env: { ...process.env, PARENTODO_CHECK_ROOT: root },
   });

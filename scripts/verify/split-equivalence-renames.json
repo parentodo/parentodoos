@@ -103,5 +103,12 @@
     "to": "js: a rename into a name another file has in base fails, even when that file's test moved into the renamed file",
     "reason": "train-1 review (2026-11-26) REQUEST_CHANGES: ce50d16f judged a rename target per file, which let a test be dropped and \"renamed\" into a test moved from another file. The rule is back to the 122e1265 form, and this test now pins the reviewer's case red instead of the per-file case green.",
     "commit": "ce50d16ff43a83193b84039df2827748e025fb6f"
+  },
+  {
+    "file": "scripts/verify/check-tight-bounds.test.js",
+    "from": "js: checks.d/63-tight-bounds.sh is the only 63 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "to": "js: checks.d/64-tight-bounds.sh is the only 64 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
+    "reason": "Train 1 (merged in this commit's parent) added checks.d/63-test-renames.sh, so the tight-bounds hook moved to 64; the title names the hook file, so it follows. The test still proves the hook is alone at its number, executable, and runs the check.",
+    "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
   }
 ]
