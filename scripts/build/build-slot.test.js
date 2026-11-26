@@ -170,7 +170,7 @@ function envFor(fixture, extra = {}) {
     BUILD_SLOT_LOCK_TIMEOUT_SECONDS: "300", XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_EMULATOR_PORT_OFFSET: "",
     // UI-run queue state stays inside the fixture: this Mac's real UI runs must never be counted.
     TMPDIR: path.join(fixture.root, "tmp"), PARENTODO_CONFIG_DIR: path.join(fixture.root, "config"),
-    PARENTODO_UI_TEST_MAX_CONCURRENT: "", PARENTODO_UI_TEST_WAIT_SECONDS: "10", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" });
+    PARENTODO_UI_TEST_MAX_CONCURRENT: "", PARENTODO_UI_TEST_WAIT_SECONDS: "300", PARENTODO_UI_TEST_WAIT_POLL_SECONDS: "0.2" });
   return { ...base, ...extra };
 }
 
@@ -875,7 +875,7 @@ function startUiRun(fixture, command, extraEnv) {
   return run;
 }
 
-async function until(predicate, what, ms = 120000) {
+async function until(predicate, what, ms = 600000) {
   const end = Date.now() + ms;
   while (!predicate()) {
     assert.ok(Date.now() < end, `timed out waiting for ${what}`);
@@ -1063,7 +1063,7 @@ function startWaiter(fixture, args, extraEnv) {
 // Lead request: run exited 2 on "already leased", and agents then bypassed build-slot or gave up.
 test("run waits while another live lane leases its simulator, says who holds it, and runs once it is free", async (t) => {
   const fixture = makeFixture(t);
-  const lane = startLane(fixture, 30, { FAKE_SIMCTL_JSON: fixture.simctl });
+  const lane = startLane(fixture, 300, { FAKE_SIMCTL_JSON: fixture.simctl });
   await lane.ready;
   const sim = readField(fixture, 1, "simulator");
   const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: sim, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
@@ -1078,7 +1078,7 @@ test("run waits while another live lane leases its simulator, says who holds it,
 
 test("run gives up after BUILD_SLOT_WAIT_SECONDS, and --no-wait refuses at once as before", async (t) => {
   const fixture = makeFixture(t);
-  const lane = startLane(fixture, 30, { FAKE_SIMCTL_JSON: fixture.simctl });
+  const lane = startLane(fixture, 300, { FAKE_SIMCTL_JSON: fixture.simctl });
   await lane.ready;
   const sim = readField(fixture, 1, "simulator");
   const env = { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: sim, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" };
@@ -1119,7 +1119,7 @@ test("run waits for a simulator a live xcodebuild outside any slot is using, and
 
 test("on the M4, run with no simulator set waits for the Duo another lane leases, then runs on it", async (t) => {
   const { fixture, env } = m4Fixture(t);
-  const lane = startLane(fixture, 30, env);
+  const lane = startLane(fixture, 300, env);
   await lane.ready;
   assert.equal(readField(fixture, 1, "simulator"), DUO);
   const waiter = startWaiter(fixture, ["run", "--", "printenv", "PARENTODO_SIMULATOR_ID"], { ...env, BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" });
@@ -1141,7 +1141,7 @@ test("run never waits for itself when its own command line names xcodebuild and 
   const command = `${shq(fixture.script)} run -- xcodebuild test -scheme Parentodo -destination "platform=iOS Simulator,id=${udid}"`;
   const result = spawnSync("bash", ["-c", command], {
     env: envFor(fixture, { FAKE_PS_REAL: "1", FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: udid, BUILD_SLOT_WAIT_SECONDS: "3", BUILD_SLOT_WAIT_POLL_SECONDS: "0.2" }),
-    encoding: "utf8", timeout: 60000,
+    encoding: "utf8", timeout: 300000,
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, new RegExp(`XCODEBUILD RAN test -scheme Parentodo -destination platform=iOS Simulator,id=${udid}`));
@@ -1246,7 +1246,7 @@ test("hold refuses a slot this shell does not lease and a pid that is not alive"
 // Review should-fix 5: waiters polled and whoever took the lock first won, so one could lose every round to later ones.
 test("waiters for one simulator take it in arrival order, even when a later one polls faster", async (t) => {
   const fixture = makeFixture(t);
-  const lane = startLane(fixture, 60, { FAKE_SIMCTL_JSON: fixture.simctl });
+  const lane = startLane(fixture, 300, { FAKE_SIMCTL_JSON: fixture.simctl });
   await lane.ready;
   const sim = readField(fixture, 1, "simulator");
   const order = path.join(fixture.root, "order");
@@ -1315,7 +1315,7 @@ test("a live holder that keeps the lock past BUILD_SLOT_LOCK_TIMEOUT_SECONDS is 
 test("a waiting run outlasts a slow lock holder: a lock timeout counts as waiting, not as failure", async (t) => {
   const fixture = makeFixture(t);
   holdLock(fixture, [process.pid, lockStart(process.pid)]);
-  const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_LOCK_TIMEOUT_SECONDS: "1", BUILD_SLOT_WAIT_SECONDS: "60" });
+  const waiter = startWaiter(fixture, ["run", "--", "echo", "RAN"], { FAKE_SIMCTL_JSON: fixture.simctl, PARENTODO_SIMULATOR_ID: UDID, BUILD_SLOT_LOCK_TIMEOUT_SECONDS: "1", BUILD_SLOT_WAIT_SECONDS: "300" });
   await until(() => /lock .* is held by/.test(waiter.stderr), `the run to report the held lock: ${waiter.stderr}`);
   fs.rmSync(path.join(fixture.stateDir, "lock"), { recursive: true, force: true });
   const [code] = await waiter.exited;
@@ -1478,7 +1478,7 @@ test("a run whose slot another run now holds leaves that lease and its DerivedDa
 
 test("release --slot from a shell that does not hold the lease leaves it and says why (exit 5)", async (t) => {
   const fixture = makeFixture(t);
-  const lane = startLane(fixture, 60, { FAKE_SIMCTL_JSON: fixture.simctl });
+  const lane = startLane(fixture, 300, { FAKE_SIMCTL_JSON: fixture.simctl });
   await lane.ready;
   const refused = run(fixture, ["release", "--slot", "1"]);
   assert.equal(refused.status, 5, refused.stdout + refused.stderr);

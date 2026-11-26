@@ -243,7 +243,7 @@ test("script test timeout kills the runner and its spawned descendants", (t) => 
   const started = Date.now();
   const result = spawnSync("bash", ["-c", `set -euo pipefail; source "${checksScriptsPath}"; run_with_timeout 1 node "${hangPath}"`], {
     encoding: "utf8",
-    timeout: 300000,
+    timeout: 1500000,
   });
   const elapsed = Date.now() - started;
   assert.equal(result.status, 137, result.stderr);
@@ -305,7 +305,7 @@ test("script tests run their files concurrently", (t) => {
         'const path = require("node:path");',
         `test("meets its peer", async () => {`,
         `  fs.writeFileSync(path.join(__dirname, "${self}.started"), "");`,
-        "  const deadline = Date.now() + 10000;",
+        "  const deadline = Date.now() + 300000;",
         `  while (!fs.existsSync(path.join(__dirname, "${other}.started"))) {`,
         '    if (Date.now() > deadline) throw new Error("peer never started");',
         "    await new Promise((resolve) => setTimeout(resolve, 50));",

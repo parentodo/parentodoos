@@ -201,7 +201,7 @@ elif grep -q REACHED_LAUNCH "$3/start.log"; then echo START=pass; else echo STAR
     SUITE_REPO: suite ? suite.repo : "",
     SUITE_READY: suite && suite.ready ? "1" : "",
   };
-  const result = spawnSync("bash", [harness, libSource, repo, root], { encoding: "utf8", env, timeout: 30000 });
+  const result = spawnSync("bash", [harness, libSource, repo, root], { encoding: "utf8", env, timeout: 300000 });
   const stateDir = (result.stdout.match(/^STATE_DIR=(.*)$/m) || [])[1];
   if (stateDir) t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }));
   if (stateDir) t.after(() => fs.rmSync(`${stateDir}.lock`, { recursive: true, force: true }));

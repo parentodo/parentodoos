@@ -16,10 +16,10 @@ LOCK_DIR="$STATE_DIR/lock"
 QUEUE_DIR="$STATE_DIR/queue"
 # Holding the lock takes well under a second, but on a Mac under load (load average 150+) a holder can be descheduled for
 # many seconds; the imac gate once timed out at 30 s. A live holder that keeps it past this limit is reported by pid.
-LOCK_TIMEOUT_SECONDS="${BUILD_SLOT_LOCK_TIMEOUT_SECONDS:-120}"
+LOCK_TIMEOUT_SECONDS="${BUILD_SLOT_LOCK_TIMEOUT_SECONDS:-600}"
 # run waits this long for a simulator another live lane leases (acquire and run --no-wait refuse at once).
-WAIT_SECONDS="${BUILD_SLOT_WAIT_SECONDS:-3600}"
-WAIT_POLL_SECONDS="${BUILD_SLOT_WAIT_POLL_SECONDS:-15}"
+WAIT_SECONDS="${BUILD_SLOT_WAIT_SECONDS:-18000}"
+WAIT_POLL_SECONDS="${BUILD_SLOT_WAIT_POLL_SECONDS:-15}" # bound-ok: poll interval between lease checks, limits no work
 PORT_BASES=("${EMU_PORT_BASES[@]}")
 OFFSET_MIN=$EMU_OFFSET_MIN
 OFFSET_MAX=$EMU_OFFSET_MAX
@@ -41,7 +41,7 @@ usage: build-slot.sh <command> [options]  (--help)
   run [--keep-derived-data] [--ui] [--no-wait] -- <command> [args...]   lease, export
       the four variables, run the command, release; --keep-derived-data keeps DerivedData.
       A simulator another live lane leases is waited for ($BUILD_SLOT_WAIT_SECONDS,
-      default 3600 s, polled every $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing
+      default 18000 s, polled every $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing
       who holds it; --no-wait refuses at once (exit 2). Waiters take a simulator
       in arrival order. A run's lease lives while its build-slot process or its command lives;
       a dead one is reclaimed.

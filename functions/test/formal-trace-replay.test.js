@@ -3,8 +3,8 @@
 // (version 1, model FuzzyDateScheduler). A step the server refuses must leave the state unchanged.
 //
 // Shift steps run commitChainShift (src/chain-shift.js) end to end: the candidate query (same subscription,
-// same subject, pending only), sortChainCandidates, selectShiftScope and planChainShiftCommit with the server's
-// own today (earliestCivilToday). Firestore is an in-memory stand-in injected through adapter-core.dbFor; no
+// same subject, pending only), sortChainCandidates, selectShiftScope and planChainShiftCommit with the trace's civil today, which
+// the request carries (Q-03). Firestore is an in-memory stand-in injected through adapter-core.dbFor; no
 // emulator. Only that I/O seam is replaced.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -35,6 +35,8 @@ const NOT_COMPLETE_OR_REVERT = {
   createFamilyInvite: "invites; no Todo write",
   lookupFamilyInvite: "invites; no Todo write",
   acceptJoinFamily: "invites; no Todo write",
+  deleteAccount: "account deletion: archives the leaving parent's Todos through the member archive cascade",
+  sweepAccountDeletions: "account deletion: finishes deletions; archives through the member archive cascade",
   purgeExpiredArchivedTodos: "deletes expired archived Todos",
   purgeExpiredTerminalOperations: "deletes operation receipts",
   purgeExpiredDeletedFamilies: "deletes families",
@@ -58,71 +60,9 @@ const NOT_COMPLETE_OR_REVERT = {
 // code), "error:<code>" (another refusal code), or "<todo id>.<field>".
 // The replay asserts the step still differs in exactly that way (so a fix, or a different failure, shows up as a
 // failure), then stops that trace.
-// Owner decisions of 2026-11-22 the model states and the server does not do yet (catalog
-// docs/policies/domain/schedule-shift-rules.md, "코드 미반영"). A code lane that implements one deletes its entries.
-const CLIENT_TODAY = "SR-006 (Q-03): a shift carries the client's civil today; the server must refuse one more than a day "
-  + "from its date (today_out_of_range) and check the past floor with the client today; it has no today field and "
-  + "checks with its own date";
-
-const KNOWN_DIFFERENCES = {
-  "tlc/tlc-000325e3cddbf71c.json#1": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-00296090f40a8621.json#1": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
-  "tlc/tlc-003203747a2702fd.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-003898e6856cd10c.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-0048bc2657a08f51.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-009a50f98466afd2.json#3": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
-  "tlc/tlc-00a49376ebde773d.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-00b8724e7cb906c9.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-00bca883950f6145.json#3": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-00e1f6a3b9b6dde8.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-00ff40e0763821e5.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-010487b80fb56823.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-0124c95014708296.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-013c17ca625eb3a0.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-015dabc77c0ab2be.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-016f475ec686fe68.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-017599bbf7363d5f.json#1": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-017f5c531fa0ea8e.json#2": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
-  "tlc/tlc-019fbc87cc1d2e37.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-01a54d20af1817f7.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-01e694937c05519f.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-021f742f99bcf308.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-025a364d4fa35dd9.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-02aed168ac3a24e6.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-02d95fdd3b295f72.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-02e2250cf8caec1d.json#2": { reason: CLIENT_TODAY, differs: ["error:target_not_pending"] },
-  "tlc/tlc-02fc93541747c729.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-031231a72d507900.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-03755822eb2920d4.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-038998ba3fbd2d90.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-03a5c74dfed6dcee.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-03acb7c92cb11a7d.json#1": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-03fbc7a7d97bc673.json#3": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-047c656cb042df44.json#0": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
-  "tlc/tlc-048329ddbe4c0c32.json#3": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-04b621708a0bf254.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-04c0ec4518cbb431.json#2": { reason: CLIENT_TODAY, differs: ["error:target_not_pending"] },
-  "tlc/tlc-04cd231dcafd0412.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-04ce9449fa464c90.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-053c3d405a5ea11e.json#2": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
-  "tlc/tlc-056cff5d5b1387b8.json#2": { reason: CLIENT_TODAY, differs: ["error:target_not_pending"] },
-  "tlc/tlc-058cb84b01e2b9af.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-05d15b662bc64384.json#1": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-05dbdc128214017e.json#3": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-05f12c4476d1d7f4.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-064900cae3947011.json#0": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
-  "tlc/tlc-095077d1b404b1eb.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-09c6abc998e406f4.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-0a0116ad106b3193.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-0a0919874c6677d2.json#1": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-0a7a35a4392e5586.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-0ac022d2f0767f62.json#0": { reason: CLIENT_TODAY, differs: ["error:window_end_before_today"] },
-  "tlc/tlc-0acbec642a393daf.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-0bccadd3546b178f.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-0e8d22160b098386.json#0": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-  "tlc/tlc-0f105f55f9a27789.json#0": { reason: CLIENT_TODAY, differs: ["outcome:window_end_before_today"] },
-  "tlc/tlc-12647ac00efab581.json#2": { reason: CLIENT_TODAY, differs: ["outcome:accepted"] },
-};
+// Owner decisions the model states and the server does not do yet (catalog docs/policies/domain/schedule-shift-rules.md,
+// "코드 미반영") get an entry here. A code lane that implements one deletes its entries. None is open now.
+const KNOWN_DIFFERENCES = {};
 
 function checkStep(trace, docs, step, outcome, before) {
   const label = `${step.action} ${step.target}${step.delta === undefined ? "" : ` delta ${step.delta}`}`;

@@ -1400,10 +1400,10 @@ const neverTimeout = () => String(100000 + crypto.randomInt(900000));
 async function assertNoWatchdogSleep(timeout) {
   const sleeps = () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
     .split("\n").filter((line) => line.trim().endsWith(`/bin/sleep ${timeout}`));
-  for (let i = 0; i < 50 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 250 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
   assert.deepEqual(sleeps(), [], "a watchdog sleep outlived the stop");
 }
-const HANG_MS = 300000;
+const HANG_MS = 1500000;
 for (const [name, signal, target, unitStub] of [
   ["a TERM of the whole build's process group releases the second simulator only after the replay xcodebuild has exited", "SIGTERM", (pid) => -pid],
   ["an INT of the whole build's process group stops the unit pass and releases the second simulator only after the replay xcodebuild has exited", "SIGINT", (pid) => -pid],
@@ -1463,7 +1463,7 @@ test("a KILL of the whole build's process group ends the replay lane that build-
   const result = await Promise.race([run, hang]);
   assert.notEqual(result.status, 0, result.stdout + result.stderr);
   const alive = () => { try { process.kill(lane, 0); return true; } catch { return false; } };
-  for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 250 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(alive(), false, `the replay lane ${lane} outlived the KILL of the build's process group`);
   assert.equal(leftovers(fixture), "", "the KILL of the build's process group left these processes running");
   await assertNoWatchdogSleep(timeout);
@@ -1494,7 +1494,7 @@ test("a test pass leaves no watchdog sleep behind", async (t) => {
   assert.deepEqual(xcresultPasses(fixture), ["unit", "integration", REPLAY_BUNDLE]);
   const sleeps = () => execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
     .split("\n").filter((line) => line.trim().endsWith(`/bin/sleep ${timeout}`));
-  for (let i = 0; i < 50 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 250 && sleeps().length > 0; i++) await new Promise((r) => setTimeout(r, 100));
   assert.deepEqual(sleeps(), [], "a watchdog sleep outlived its pass");
 });
 

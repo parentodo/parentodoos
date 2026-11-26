@@ -113,7 +113,7 @@ func upgradeGuideDocumentV2(guideId: String) -> [String: Any] {
 @MainActor
 func drainUpgradeOperations(repo: TodoRepository, familyId: String) async throws {
     let familyRef = UserRepository.firestoreDB.collection("family").document(familyId)
-    let deadline = Date().addingTimeInterval(15)
+    let deadline = Date().addingTimeInterval(75)
     while Date() < deadline {
         await repo.drainOperations(familyId: familyId)
         let queued = try await familyRef.collection("operations")

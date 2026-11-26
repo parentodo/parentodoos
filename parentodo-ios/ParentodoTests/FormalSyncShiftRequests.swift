@@ -23,10 +23,11 @@ enum FormalSyncShiftRequests {
         return fixture
     }
 
-    /// Drops the random operationId, and created_at, which follows the op's number (FormalSyncClock.createdAt), not the op.
+    /// Drops the random operationId, the time_zone that follows the replay's calendar (shiftSend checks it),
+    /// and created_at, which follows the op's number (FormalSyncClock.createdAt), not the op.
     static func entry(request: [String: Any], registration: [String: Any]) -> [String: Any] {
         [
-            "request": json(request.filter { $0.key != "operationId" }),
+            "request": json(request.filter { $0.key != "operationId" && $0.key != "time_zone" }),
             "registration": json(registration.filter { $0.key != "created_at" })
         ]
     }
@@ -109,6 +110,10 @@ extension FormalSyncGraphDriver {
     func shiftSend(_ device: FormalSyncReplayDevice, op: FormalSyncOp, number: Int, request: [String: Any])
         -> (differences: [String], entry: [String: Any]) {
         var found = FormalSyncShiftRequests.differences(request: request, op: op).map { "req.op\(number) \($0)" }
+        let zone = FormalSyncClock.calendar.timeZone.identifier
+        if request["time_zone"] as? String != zone {
+            found.append("req.op\(number) time_zone \(request["time_zone"] ?? "nil") want \(zone)")
+        }
         let registration = (request["operationId"] as? String).flatMap { device.gated.registrations[$0] }
         if let registration {
             found += FormalSyncShiftRequests.differences(registration: registration, op: op, memberId: device.memberId)

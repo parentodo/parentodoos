@@ -13,7 +13,6 @@ const {
   lookupFamilyInvite,
   consumeInviteLookupQuota,
   resumeAnchorRecalculation,
-  cascadeMemberHardDelete,
   applyCriticalGuideUpgrade,
   upgradeGuide,
   commitChainShift,
@@ -32,8 +31,9 @@ const {
   GUIDE_DOCUMENT,
 } = require("./index-shared");
 const { guideUpdatedHandler } = require("./guide-upgrade-trigger");
-const { memberUpdatedHandler } = require("./member-triggers");
+const { memberUpdatedHandler, memberDeletedHandler } = require("./member-triggers");
 const { todoCreatedHandler } = require("./todo-triggers");
+const { sweepAccountDeletions } = require("./account-deletion");
 
 const purgeExpiredArchivedTodosCallable = onSchedule("every 24 hours", async () => {
   const results = [];
@@ -55,11 +55,16 @@ const purgeExpiredTerminalOperationsCallable = onSchedule("every 24 hours", asyn
 });
 
 
+// S3: one database failing does not stop the other. CALLABLE_DATABASES so the emulator's "(default)" is purged too.
 const purgeExpiredDeletedFamiliesCallable = onSchedule("every 24 hours", async () => {
   const results = [];
-  for (const databaseId of DATABASES) {
-    const result = await purgeExpiredDeletedFamilies(databaseId);
-    results.push({ databaseId, ...result });
+  for (const databaseId of CALLABLE_DATABASES) {
+    try {
+      results.push({ databaseId, ...await purgeExpiredDeletedFamilies(databaseId) });
+    } catch (error) {
+      logger.error("Expired deleted family purge failed", { databaseId, errorCode: error?.code || error?.message || "unknown" });
+      results.push({ databaseId, ok: false });
+    }
   }
   logger.info("Expired deleted family purge complete", { results });
   return results;
@@ -69,20 +74,16 @@ const resumePendingAnchorRecalculationsCallable = onSchedule("every 5 minutes", 
   for (const databaseId of DATABASES) results.push(await resumeAnchorRecalculation(databaseId, null, null));
   return results;
 });
+const sweepAccountDeletionsSchedule = onSchedule({ schedule: "every 5 minutes", timeoutSeconds: 540 }, async () => {
+  const result = await sweepAccountDeletions();
+  logger.info("Account deletion sweep complete", { runCount: result.runs.length, purgedRecordCount: result.purgedRecordCount });
+  return result;
+});
 const purgeExpiredAnchorRecalculationsCallable = onSchedule("every 24 hours", async () => {
   const results = [];
   for (const databaseId of DATABASES) results.push(await purgeExpiredAnchorRecalculations(databaseId));
   return results;
 });
-
-function memberDeletedHandler(databaseId) {
-  return async (event) => {
-    const { familyId, memberId } = event.params;
-    const cascade = await cascadeMemberHardDelete(databaseId, familyId, memberId);
-    logger.info("Member hard delete cascade complete", { databaseId, familyId, memberId, cascade });
-    return cascade;
-  };
-}
 
 const TODO_DOCUMENT = "family/{familyId}/todos/{todoId}";
 
@@ -142,6 +143,7 @@ module.exports = {
   purgeExpiredDeletedFamilies: purgeExpiredDeletedFamiliesCallable,
   resumePendingAnchorRecalculations: resumePendingAnchorRecalculationsCallable,
   purgeExpiredAnchorRecalculations: purgeExpiredAnchorRecalculationsCallable,
+  sweepAccountDeletions: sweepAccountDeletionsSchedule,
   onTodoCreatedParentodoDev: onTodoCreatedParentodoDevCallable,
   onTodoCreatedParentodoProd: onTodoCreatedParentodoProdCallable,
   onMemberUpdatedParentodoDev: onMemberUpdatedParentodoDevCallable,

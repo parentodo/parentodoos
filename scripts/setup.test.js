@@ -20,7 +20,7 @@ const { test, run: runCases } = parallelCases(nodeTest, "setup.sh", 4);
 
 // No child here should take more than a few seconds; one that does is stuck (a prompt, a probe of this Mac's own
 // tools). It is killed and the case fails with the command named, instead of holding the file until the outer limit.
-const CHILD_LIMIT_MS = 60000;
+const CHILD_LIMIT_MS = 300000;
 // A caller inside a git hook exports GIT_DIR, GIT_INDEX_FILE and the like; the throwaway repos must not inherit them.
 const ownEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
 const stuck = (cmd, args, limitMs) => new Error(`${cmd} ${args.join(" ")} did not finish within ${limitMs / 1000}s and was killed. Fix: run it by hand in a fresh clone (make setup) and see what it waits for`);

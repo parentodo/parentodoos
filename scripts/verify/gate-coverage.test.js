@@ -52,7 +52,7 @@ const CHECKS = [
   { name: "check-formal-model --gate row", row: /(^|\s)node scripts\/verify\/check-formal-model\.js --gate(\s|$)/ },
   { name: "preflight-doctor", preflight: true, phases: [], file: LOCAL_BUILD, line: /verify\/preflight-doctor\.sh"; then/ },
   { name: "script tests (preflight check_script_tests)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_script_tests\s*$/ },
-  { name: "script tests run node --test", preflight: true, phases: [], file: "scripts/verify/preflight/checks-scripts.sh", line: /run_with_timeout \S+ node --test "\$\{list\[@\]\}"/ },
+  { name: "script tests run node --test", preflight: true, phases: [], file: "scripts/verify/preflight/checks-scripts.sh", line: /run_script_test_run \S+ node --test "\$\{list\[@\]\}"/ },
   { name: "rules suite", phases: ["rules"], file: LOCAL_BUILD, line: /run-rules-suite\.sh/, after: /phase_selected rules/ },
   { name: "functions unit tests phase (--check)", phases: ["functions"], file: LOCAL_BUILD, line: /node "\$REPO_DIR\/scripts\/verify\/functions-test-deps\.js" --check;/, after: /phase_selected functions/ },
   { name: "functions --check runs every unit test file", phases: ["functions"], file: FUNCTIONS_DEPS, line: /mode === "--check" && rest\.length === 0\) process\.exitCode = runAndCheck\(unitTests\(\), true\);/ },

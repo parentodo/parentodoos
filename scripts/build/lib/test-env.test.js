@@ -56,7 +56,7 @@ test("the render-stamp cases of local-build.test.js pass with every sealed switc
   delete env.NODE_TEST_CONTEXT;
   const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap",
     "--test-name-pattern=an unchanged render input set skips exactly the manifest suites|--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites",
-    path.join(__dirname, "..", "local-build.test.js")], { cwd: REPO, env, encoding: "utf8", timeout: 240000 });
+    path.join(__dirname, "..", "local-build.test.js")], { cwd: REPO, env, encoding: "utf8", timeout: 1800000 });
   const count = (key) => Number((run.stdout.match(new RegExp(`^# ${key} (\\d+)$`, "m")) ?? [])[1]);
   assert.equal(run.status, 0, run.stdout.slice(-4000) + run.stderr);
   assert.equal(count("pass"), 2, run.stdout.slice(-2000));

@@ -36,6 +36,18 @@ enum Endpoint {
         }
     }
 
+    /// How long a request to the local Firebase emulator may wait for its answer. A cold emulator function can take
+    /// minutes to load on a shared build Mac, so 300 s instead of URLRequest's 60 s default. Real servers keep the default.
+    static let emulatorRequestTimeout: TimeInterval = 300
+
+    /// The request for a Cloud Functions URL (the family callables and the Todo lifecycle endpoints). With the emulator switch on (`UserRepository.useEmulators`, the switch
+    /// that points Functions and Firestore at localhost) it waits `emulatorRequestTimeout`; otherwise URLRequest's default.
+    static func request(for url: URL, useEmulators: Bool = UserRepository.useEmulators) -> URLRequest {
+        var request = URLRequest(url: url)
+        if useEmulators { request.timeoutInterval = emulatorRequestTimeout }
+        return request
+    }
+
     static func cloudFunctionsOrigin(projectID: String) -> String {
         "https://us-central1-\(projectID).cloudfunctions.net"
     }
