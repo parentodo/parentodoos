@@ -2371,6 +2371,20 @@ for (const row of GT_ROWS) {
   test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""}${row.sameVersion ? `, ${row.sameVersion}` : ""}${row.run ? ", then a later version" : ""} -> ${row.expect}`, () => runGtRow(row));
 }
 
+test("OQ2 created_by_member_id: a Guide upgrade's new add has no creator, and a re-add keeps the creator it had", async () => {
+  const f = await f16Fixture("gt-created-by", [gtItem(GT_KEEP_START), f16Item("fresh", "2030-05-01", 7)]);
+  await gtSeed(f, "upgradeArchived");
+  await f.todoRef("t").update({ created_by_member_id: "parent" });
+  const result = await upgradeGuide(DATABASE_ID, f.payload, GT_STAGED);
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  const readded = await read(f.todoRef("t"));
+  assert.equal(readded.status, "pending");
+  assert.equal(readded.created_by_member_id, "parent");
+  const fresh = await read(f.todoRef("fresh"));
+  assert.equal(fresh.status, "pending");
+  assert.equal(fresh.created_by_member_id, null);
+});
+
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {
   const f16 = await f16Fixture("guide-104-same-version", [f16Item("same-version-item", "2027-03-01", 7)]);
   const before = await read(f16.subscriptionRef);

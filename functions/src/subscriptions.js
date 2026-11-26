@@ -23,7 +23,10 @@ function approvedGuideVersion(guide) {
   if (!Number.isInteger(version) || version < 1) throw new Error("guide_not_approved");
   return { version, hash: guide.active_hash ?? guide.hash ?? guide.guide_hash ?? null };
 }
-function canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, subscription, approved, now, actorMemberId }) {
+// createdByMemberId (OQ2): the Member that creates this Todo, or null for a system add. Required, so no create path
+// can forget it.
+function canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, subscription, approved, now, actorMemberId, createdByMemberId }) {
+  if (createdByMemberId === undefined) throw new Error("created_by_member_id_required");
   const scheduleRule = item.schedule_rule || item.scheduleRule;
   if (!item.id || !scheduleRule) throw new Error("guide_item_incomplete");
   const anchorKind = item.anchor_ref?.kind || item.anchor_kind || subscription?.anchor_ref?.kind || "birth_date";
@@ -42,7 +45,7 @@ function canonicalGuideTodo({ item, guideId, subscriptionId, memberId, member, s
     anchor_ref: { kind: anchorKind, owner_member_id: memberId },
     anchor_offset: Object.keys(item.anchor_offset || {}).length ? item.anchor_offset : null,
     guide_version: approved.version,
-    status: "pending", created_at: now, updated_at: now, updated_by: actor,
+    status: "pending", created_at: now, created_by_member_id: createdByMemberId, updated_at: now, updated_by: actor,
     archived_at: null, archived_by: null, previous_status: null,
     deleted_at: null, pending_purge_at: null, completed_at: null, completed_by: null,
   };

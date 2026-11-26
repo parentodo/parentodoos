@@ -145,6 +145,7 @@ async function applyCriticalGuideUpgrade(databaseId, guideId, guideData, toVersi
           approved: { version: toVersion, hash: publicationHash },
           now,
           actorMemberId: "system",
+          createdByMemberId: null,                     // a Guide upgrade's add: no parent created it
         });
         if (endedBeforeToday(payload)) continue;
         const payloadHash = digest(payload);
