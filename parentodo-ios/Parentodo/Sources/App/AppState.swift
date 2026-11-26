@@ -10,6 +10,8 @@ final class AppState {
     var pendingInviteToken: String?
     /// Shown on the login screen after the sign-out that follows an account deletion.
     var accountDeletionNotice: AccountDeletionNotice?
+    /// The emailed sign-in link that came back for the re-login before an account deletion.
+    var accountDeletionReauthLink: URL?
 
     enum AppFlow {
         case splash

@@ -8,7 +8,7 @@ import CryptoKit
 // MARK: - Protocol (Foundation-only types in signatures)
 
 @MainActor
-protocol AuthRepositoryProtocol: Sendable {
+protocol AuthRepositoryProtocol: AccountReauthenticating {
     /// Check if user has persisted session. Returns AuthResult if signed in.
     func currentAuthResult() -> AuthResult?
 

@@ -15,7 +15,8 @@ struct DeviceUserDataTests {
             "home.categoryOrder",
             "home.hiddenCategories",
             "debug_childBirthDate",
-            "guide_ended_notices"
+            "guide_ended_notices",
+            "account.deletionReauthPending"
         ]
         for key in userKeys { defaults.set("value", forKey: key) }
         defaults.set("kept", forKey: "unrelated.device.setting")
@@ -35,6 +36,7 @@ struct DeviceUserDataTests {
             PreferenceStore.homeCategoryOrderKey,
             PreferenceStore.hiddenHomeCategoriesKey,
             PreferenceStore.debugChildBirthDateKey,
+            PreferenceStore.accountDeletionReauthPendingKey,
             GuideEndedNoticeLog.storageKey
         ])
     }

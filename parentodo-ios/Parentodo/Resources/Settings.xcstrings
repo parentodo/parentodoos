@@ -1,6 +1,75 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "settings.account_deletion.cancel": {
+      "comment": "Button that leaves the account deletion screen without deleting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "취소"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.confirm": {
+      "comment": "Destructive button that deletes the account.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete My Account"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを削除する"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 계정 삭제"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.failed": {
+      "comment": "Error when the account deletion request failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account could not be deleted. Check your connection and try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを削除できませんでした。通信状況を確認して、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정을 삭제하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요."
+          }
+        }
+      }
+    },
     "settings.account_deletion.notice.already_requested": {
       "comment": "Login screen notice: a sign-in was refused because this account was deleted.",
       "localizations": {
@@ -20,6 +89,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 계정은 삭제되어 로그인할 수 없습니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.notice.case.former_member": {
+      "comment": "Account deletion notice line: the parent had already left this family.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your name was removed from the family you had left."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出済みの家族からあなたの名前を削除しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전에 나간 가족에서 내 이름이 삭제되었습니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.notice.case.last_parent": {
+      "comment": "Account deletion notice line: the deleted account was the only parent.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You were the only parent, so your whole family was deleted: every Member, Todo and setting."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護者があなただけだったため、家族全体を削除しました。すべてのメンバー、Todo、設定が対象です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "유일한 부모였기 때문에 가족 전체가 삭제되었습니다. 모든 구성원, Todo, 설정이 포함됩니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.notice.case.shared": {
+      "comment": "Account deletion notice line: another parent remains in the family.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your family keeps its Todos and your children's information. Your name was removed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族のTodoとお子さまの情報は残ります。あなたの名前は削除されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족의 Todo와 아이 정보는 그대로 남습니다. 내 이름은 삭제되었습니다."
           }
         }
       }
@@ -70,6 +208,29 @@
         }
       }
     },
+    "settings.account_deletion.notice.other_build": {
+      "comment": "Account deletion notice line: a family in the other build of the app was also handled.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A family from another version of this app was included."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアプリの別バージョンで作成した家族も対象になりました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 앱의 다른 버전에서 만든 가족도 함께 처리되었습니다."
+          }
+        }
+      }
+    },
     "settings.account_deletion.notice.title": {
       "comment": "Title of the notice shown on the login screen after an account deletion.",
       "localizations": {
@@ -89,6 +250,397 @@
           "stringUnit": {
             "state": "translated",
             "value": "계정 삭제"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.point.crash_reports": {
+      "comment": "Account deletion confirm screen: crash report retention.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crash reports may be kept for up to 90 days."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クラッシュレポートは最長90日間保存されることがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "충돌 보고서는 최대 90일 동안 보관될 수 있습니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.point.irreversible": {
+      "comment": "Account deletion confirm screen: what is deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account and your sign-in are deleted. This cannot be undone."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントとサインイン情報が削除されます。元に戻すことはできません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정과 로그인 정보가 삭제됩니다. 되돌릴 수 없습니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.point.last_parent": {
+      "comment": "Account deletion confirm screen: the user is the only parent.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You are the only parent, so your whole family is deleted now: every Member, Todo and setting."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護者があなただけのため、家族全体が今すぐ削除されます。すべてのメンバー、Todo、設定が対象です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "유일한 부모이므로 가족 전체가 지금 삭제됩니다. 모든 구성원, Todo, 설정이 포함됩니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.point.shared": {
+      "comment": "Account deletion confirm screen: another parent remains in the family.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your family keeps the Todos and your children's information. Todos assigned to you move to the family's archive. Your name is removed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家族のTodoとお子さまの情報は残ります。あなたに割り当てられたTodoは家族のアーカイブに移動し、あなたの名前は削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가족의 Todo와 아이 정보는 그대로 남습니다. 나에게 배정된 Todo는 가족 보관함으로 옮겨지고, 내 이름은 삭제됩니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.point.timing": {
+      "comment": "Account deletion confirm screen: how long it takes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It usually takes a few seconds. Final cleanup finishes on our servers within an hour."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常は数秒で完了します。最終的な整理は1時間以内にサーバーで完了します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보통 몇 초면 끝납니다. 마지막 정리는 1시간 안에 서버에서 끝납니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.apple": {
+      "comment": "Button: sign in again with Apple before account deletion.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue with Apple"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appleで続ける"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple로 계속"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.failed": {
+      "comment": "Error when the re-login before account deletion failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn't confirm it's you. Try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ご本人であることを確認できませんでした。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "본인 확인에 실패했습니다. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.google": {
+      "comment": "Button: sign in again with Google before account deletion.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue with Google"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Googleで続ける"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google로 계속"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.link.confirmed": {
+      "comment": "Shown after the emailed link signed the user in again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're signed in again. Tap Delete My Account to finish."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度サインインしました。「アカウントを削除する」をタップして完了してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 로그인했습니다. \"내 계정 삭제\"를 눌러 완료해 주세요."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.link.send": {
+      "comment": "Button: email a sign-in link for the re-login before account deletion.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email me a sign-in link"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインイン用リンクをメールで送る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 링크를 이메일로 받기"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.link.sent": {
+      "comment": "Shown after the re-login link was emailed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We sent a link to your email. Open it on this device to continue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールでリンクを送りました。この端末でリンクを開いて続けてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이메일로 링크를 보냈습니다. 이 기기에서 링크를 열어 계속해 주세요."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.message": {
+      "comment": "Explains why a new sign-in is needed before account deletion.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For your security, confirm it's you before your account is deleted."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全のため、アカウントを削除する前にご本人であることを確認します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보안을 위해 계정을 삭제하기 전에 본인인지 확인합니다."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.password.continue": {
+      "comment": "Button: confirm the typed password before account deletion.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを確認"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호 확인"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.password.placeholder": {
+      "comment": "Password field placeholder for the re-login before account deletion.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀번호"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.title": {
+      "comment": "Heading asking the user to sign in again before the account is deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in again to continue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続けるにはもう一度サインインしてください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속하려면 다시 로그인해 주세요"
+          }
+        }
+      }
+    },
+    "settings.account_deletion.reauth.unavailable": {
+      "comment": "Shown when the app cannot offer a re-login for this sign-in method.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log out, sign in again, and then delete your account within 5 minutes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログアウトしてもう一度サインインし、5分以内にアカウントを削除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그아웃한 뒤 다시 로그인하고 5분 안에 계정을 삭제해 주세요."
+          }
+        }
+      }
+    },
+    "settings.account_deletion.working": {
+      "comment": "Progress label while the account is being deleted.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting your account…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを削除しています…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정을 삭제하는 중…"
           }
         }
       }
@@ -204,6 +756,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "디버그"
+          }
+        }
+      }
+    },
+    "settings.delete_account.title": {
+      "comment": "Settings row that opens the account deletion screen, and that screen's title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Account"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 삭제"
           }
         }
       }

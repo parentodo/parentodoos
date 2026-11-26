@@ -6,6 +6,7 @@ struct MainTabView: View {
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     @Environment(FamilyDataStore.self) private var store
+    @Environment(AppState.self) private var appState
     @Environment(NotificationResponseInbox.self) private var notificationInbox
     @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
@@ -65,6 +66,9 @@ struct MainTabView: View {
         }
         .tint(DSColor.inkAccent)
         .rootDialogHost(dialogHost)
+        .onChange(of: appState.accountDeletionReauthLink) { _, link in
+            if link != nil { selectedTab = .setting }
+        }
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }

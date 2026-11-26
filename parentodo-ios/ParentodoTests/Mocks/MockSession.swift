@@ -11,8 +11,11 @@ final class MockSession: SessionSigningOut {
         self.auth = auth
     }
 
+    var signOutError: Error?
+
     func signOut(reason: SignOutReason) async throws {
         reasons.append(reason)
+        if let signOutError { throw signOutError }
         try auth.signOut()
     }
 }

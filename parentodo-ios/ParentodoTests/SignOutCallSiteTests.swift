@@ -14,6 +14,7 @@ struct SignOutCallSiteTests {
 
     /// Session.swift also calls it, on itself, when the SDK signs the user out.
     private static let sessionSignOutCallers: [String: Int] = [
+        "AccountDeletionViewModel.swift": 1,
         "LoginViewModel.swift": 2,
         "SettingViewModel.swift": 1
     ]

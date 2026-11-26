@@ -119,8 +119,12 @@ struct RootView: View {
             Task { await resolveInviteIfNeeded() }
         }
         .onChange(of: appState.pendingMagicLinkURL) { _, url in
-            guard url != nil, appState.currentFlow == .main else { return }
+            guard let url, appState.currentFlow == .main else { return }
             appState.pendingMagicLinkURL = nil
+            if PreferenceStore.accountDeletionReauthPending() {
+                appState.accountDeletionReauthLink = url
+                return
+            }
             inviteNotice = AppStrings.common(
                 "app.magic_link.already_signed_in",
                 defaultValue: "You are already signed in on this device."

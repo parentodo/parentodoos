@@ -15,6 +15,8 @@ struct SettingView: View {
     let userRepository: UserRepositoryProtocol
 
     @State var viewModel: SettingViewModel?
+    @State var accountDeletionViewModel: AccountDeletionViewModel?
+    @State var showAccountDeletion = false
     @State var showBackupAlert = false
     @State var lifecycleError: String?
     @State var isEditingPeriodOrder = false

@@ -12,6 +12,8 @@ protocol UserRepositoryProtocol: Sendable {
     func fetchFamilyId(uid: String) async throws -> String?
     /// True when this database holds the account deletion fence `accountDeletions/{uid}`.
     func isAccountDeletionRequested(uid: String) async throws -> Bool
+    /// Calls the deleteAccount callable for the signed-in user.
+    func requestAccountDeletion(appleRevocation: AppleRevocation) async throws -> AccountDeletionResponse
 }
 
 // MARK: - Implementation

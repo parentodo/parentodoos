@@ -17,11 +17,29 @@ enum PreferenceStore {
     /// Every key that holds the signed-in user's data. Sign-out removes them.
     static let userDataKeys = [
         pendingSignInEmailKey, homeCategoryOrderKey, hiddenHomeCategoriesKey,
-        debugChildBirthDateKey, GuideEndedNoticeLog.storageKey
+        debugChildBirthDateKey, accountDeletionReauthPendingKey, GuideEndedNoticeLog.storageKey
     ]
 
     static func eraseUserData(in defaults: UserDefaults = .standard) {
         for key in userDataKeys { defaults.removeObject(forKey: key) }
+    }
+
+    // MARK: - Account deletion re-login
+
+    /// Set while an emailed sign-in link is out for the re-login before an account deletion, so the
+    /// returning link reopens the confirm screen instead of the "already signed in" notice.
+    static let accountDeletionReauthPendingKey = "account.deletionReauthPending"
+
+    static func accountDeletionReauthPending() -> Bool {
+        UserDefaults.standard.bool(forKey: accountDeletionReauthPendingKey)
+    }
+
+    static func setAccountDeletionReauthPending(_ pending: Bool) {
+        if pending {
+            UserDefaults.standard.set(true, forKey: accountDeletionReauthPendingKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: accountDeletionReauthPendingKey)
+        }
     }
 
     // MARK: - Pending sign-in email
