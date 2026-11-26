@@ -22,8 +22,8 @@
 //   text sits at exactly one place in the parent and at exactly one other place after the change, the check fails and
 //   gives the new number. A cite whose text is gone is reported on descriptor 3 (the terminal), not failed: it needs a
 //   person. --commit (a replay) does not check a merge commit for drift. The Fix is one edit of the doc line. It is
-//   printed only for a doc line the change did not edit, and only when the line, fixed in memory, is judged again with
-//   nothing left to report and no item twice; otherwise the failure says "No safe automatic fix: check this cite by
+//   printed only for a doc line the change did not edit, only when the text it quotes occurs once on that line, and
+//   only when the line, fixed in memory, is judged again with nothing left to report and no item twice; otherwise the failure says "No safe automatic fix: check this cite by
 //   hand" and stays red.
 //
 // Known limits (the lane stopped at round 4: doc accuracy, not app safety):
@@ -327,7 +327,8 @@ function driftFindings(base, head, changed, cites, only = null) {
     if (!moves.length) continue;
     // The Fix is one edit of the line: the span from the first to the last moved cite, as written, with every moved item
     // renumbered. It is printed only for a line the change did not edit, and only when the line, fixed in memory, is
-    // judged again as an edited line with no move left and no item twice; else the line needs a person. So the check
+    // judged again as an edited line with no move left and no item twice, and when the quoted old text occurs once on
+    // the line (so "src/a.js:7" is not also the start of "src/a.js:70"); else the line needs a person. So the check
     // never prints a Fix that it would itself read as stale, and it never prints one where a number the change wrote
     // may be right (an edited line, or a number that another cite of the doc had in the parent).
     const from = Math.min(...moves.map(({ cite }) => cite.start));
@@ -340,7 +341,8 @@ function driftFindings(base, head, changed, cites, only = null) {
     const again = parseCites(doc, fixed, (cited) => ({ file: fileOf.get(cited) || null }))
       .filter((cite) => cite.file).map((cite) => ({ ...cite, line }));
     const keys = again.flatMap((cite) => cite.items.map((item) => `${cite.file}:${item.a}-${item.b}`));
-    const safe = !edited && new Set(keys).size === keys.length && again.every((cite) => cite.items.every((item) => !judge(cite, item, true)));
+    const quoted = text.slice(from, to);
+    const safe = !edited && text.split(quoted).length === 2 && new Set(keys).size === keys.length && again.every((cite) => cite.items.every((item) => !judge(cite, item, true)));
     failures.push(`DOC_LINE_DRIFT: this change moves the text that ${doc} cites as ${what}, at ${doc}:${line}. `
       + (safe ? `Fix: in ${doc} line ${line}, change "${text.slice(from, to)}" to "${fixed.slice(from, to + shift)}".`
         : `No safe automatic fix: check this cite by hand (renumbering it would leave the line wrong).`));

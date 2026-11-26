@@ -22,7 +22,7 @@ function applyFixesIn(dir, stdout) {
   for (const [, doc, line, from, to] of fixes) {
     const file = path.join(dir, doc);
     const all = fs.readFileSync(file, "utf8").split("\n");
-    assert.ok(all[line - 1].includes(from), `${doc}:${line} has no "${from}"`);
+    assert.equal(all[line - 1].split(from).length - 1, 1, `${doc}:${line} must hold "${from}" exactly once: ${all[line - 1]}`);
     all[line - 1] = all[line - 1].replace(from, to);
     fs.writeFileSync(file, all.join("\n"));
   }
@@ -487,14 +487,14 @@ test("DOC_LINE_DRIFT: every printed Fix, applied, leaves its line clean; a Fix t
 
 // Reviews r8 and r9: the judging is 11bf9e24's. A Fix is printed only for an unedited doc line whose fix, judged again,
 // is clean; else the by-hand message, and the result is red either way.
-function lane(t, doc) {
+function lane(t, doc, size = 12) {
   const r = repo(t);
-  r.put("src/a.js", code(12));
+  r.put("src/a.js", code(size));
   r.put("docs/a.md", doc);
   r.commit("base");
   r.sh("update-ref", "refs/heads/dev/build", "HEAD");
   r.sh("checkout", "-q", "-b", "lane");
-  r.put("src/a.js", insertAt(code(12), 1, ["// one"]));
+  r.put("src/a.js", insertAt(code(size), 1, ["// one"]));
   return r;
 }
 const BY_HAND = /No safe automatic fix: check this cite by hand/;
@@ -557,5 +557,20 @@ test("DOC_LINE_DRIFT: when renumbering would leave the line wrong, the check pri
   const out = result.stdout + result.stderr;
   assert.equal(result.status, 1, out);
   assert.match(out, BY_HAND);
+  assert.doesNotMatch(out, /Fix: in/);
+});
+
+// Review r10: a Fix quoted text that also starts a longer number on the line ("src/a.js:7" inside "src/a.js:70"), so
+// applying it as printed edited the wrong cite.
+test("DOC_LINE_DRIFT: a Fix whose quoted text is not unique on the line is by hand (src/a.js:70 and src/a.js:7)", (t) => {
+  const r = lane(t, "see src/a.js:70 and src/a.js:7\n", 80);
+  const moved = code(80).split("\n");
+  moved.splice(1, 0, "// one");
+  moved.splice(50, 1);
+  r.put("src/a.js", moved.join("\n"));
+  const result = r.staged();
+  const out = result.stdout + result.stderr;
+  assert.equal(result.status, 1, out);
+  assert.match(out, /src\/a\.js:7 to line 8 of src\/a\.js, at docs\/a\.md:1\. No safe automatic fix/);
   assert.doesNotMatch(out, /Fix: in/);
 });
