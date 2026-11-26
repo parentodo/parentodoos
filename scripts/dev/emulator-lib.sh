@@ -289,7 +289,7 @@ clean_stale_emulator_ports() {
 # firebase-tools 14.27.0 lib/emulator/functionsRuntimeWorker.js:186-191 gives a new function worker
 # FUNCTIONS_DISCOVERY_TIMEOUT seconds (30 when unset) to answer /__/health, and lib/emulator/functionsEmulator.js:1176-1183
 # then drops the request with no response, so the caller hangs to its own timeout. A cold worker on a loaded build Mac
-# needs more than 30 s: every start gets 450 s (as scripts/verify/run-functions-emulator-suite.sh), a larger caller value stays.
+# needs more than 30 s: every start gets 450 s, the default of scripts/verify/run-functions-emulator-suite.sh; a larger caller value stays.
 _emu_functions_discovery_timeout() {
   local caller="${FUNCTIONS_DISCOVERY_TIMEOUT:-}"
   case "$caller" in ''|*[!0-9]*) caller=0 ;; esac
