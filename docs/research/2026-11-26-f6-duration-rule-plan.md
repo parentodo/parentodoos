@@ -2,7 +2,7 @@
 
 상태: 조사·계획. 코드 변경 없음, 실행한 시험 없음. 기준 `lead/dev-build` (`ad0508e4`). 줄 번호는 모두 이 커밋 기준이다.
 범위: anchor를 아는 Guide Todo가 **duration이 있는 규칙**으로 월·연 이동, 복원, 재계산될 때의 window 끝(F-6, CR-022·CR-043). duration이 없는 규칙의 iOS 문제는 `fix/ios-custom-month-shift`가 고치므로 여기서 다루지 않는다.
-읽은 출처: [[policies/domain/schedule-shift-rules]] SR-023(기준 커밋 :241-243), 달력 oracle 브랜치 `origin/formal/calendar-oracle` (`7435bedf`, 아직 dev/build에 들어오지 않음)의 같은 문서 SR-023(:244-247), `scripts/tools/calendar-oracle/RULES.md:29-30`, `rules.py:267-278` (`anchored_window`), 두 ledger JSON.
+읽은 출처: [[policies/domain/schedule-shift-rules]] SR-023(기준 커밋 :241-243), 달력 oracle 브랜치 `origin/formal/calendar-oracle` (`7435bedf`, 아직 dev/build에 들어오지 않음)의 같은 문서 SR-023(:244-247), `scripts/tools/calendar-oracle/RULES.md` at 7435bedf, lines 29-30, `scripts/tools/calendar-oracle/rules.py` at 7435bedf, lines 267-278 (`anchored_window`), 두 ledger JSON.
 
 ## 0. 요약
 
@@ -50,7 +50,7 @@
 
 anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 구할 때(이동 replay, 복원, 출생일 재계산, 업그레이드), duration이 객체인 규칙이면 시작 `s = baseline 시작 + (o의 연·월)`(SR-014 단일 clamp), 끝 `e = s + duration - 1일`(duration이 0일이면 `s`)로 정하고, 그다음 `o`의 주(7일)·일 성분 `k`를 양끝에 더해 `[s + k, e + k]`로 한다.
 
-- 근거: SR-023 결정(2026-11-22, G36)과 소유자 결정(2026-11-25, G47). oracle `rules.py:275-278`이 이 순서로 계산한다.
+- 근거: SR-023 결정(2026-11-22, G36)과 소유자 결정(2026-11-25, G47). oracle `scripts/tools/calendar-oracle/rules.py` at 7435bedf, lines 275-278이 이 순서로 계산한다.
 - 월 구간 duration(`early`·`mid`·`late`)은 SR-043이고 이미 맞다. duration이 없으면 하루짜리이고 서버는 이미 맞다.
 - 연·월과 일·주가 섞인 offset의 순서(연·월 먼저)는 문서가 "oracle의 기술 판단"이라고 적는다(oracle 브랜치 SR-023 :246). 소유자 말이 아니다(Q1).
 
@@ -131,7 +131,7 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 ### 4.3 replay
 
 - **`formal-anchor-replay`가 이 규칙을 덮는다. `formal-date-scheduler`는 덮지 않는다.** 날짜 스케줄러 모델에는 규칙 재계산 경로가 없다(SR-023 "TLA 모델: no").
-- `formal-anchor-replay` 모델은 이미 결정대로 계산한다(`AnchorReplay.tla:14`, :86, :128, `SKILL.md:58`). 코드와의 차이는 known difference "G36"으로 고정돼 있다.
+- `formal-anchor-replay` 모델은 이미 결정대로 계산한다(`AnchorReplay.tla:14`, :86, :128, `.agents/skills/formal-anchor-replay/SKILL.md:58`). 코드와의 차이는 known difference "G36"으로 고정돼 있다.
   - Node `functions/test/formal-anchor-graph-replay.test.js:24-50`: shift 그래프 172 + 155 + 33,690 간선, shapes 120 + 2,714 + 96, recalc 10,734 + 723 + 723. 규칙 정의는 `formal-anchor-graph.js:117`.
   - Swift `ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`: 273줄 중 257줄이 G36을 담는다. `FormalAnchorGraphReplayTests.swift:52-60`, :145.
 - 수정 뒤에는 G36 고정이 모두 비어야 한다. 규칙과 그 고정을 지우고, 다른 간선이 하나도 바뀌지 않는지 본다. `G36+AR-08`, `G36+LC-PROV` 고정은 AR-08·LC-PROV 고정으로 다시 세운다.

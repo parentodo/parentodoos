@@ -64,7 +64,7 @@
 - **release는 자기 기록만**: pid+start 대조 후 rm (lib:93-98), 스위트 "release from another shell leaves the owner's lock in place".
 - **비-UI 동작 / 앱 소스 불변**: 통합 범위에서 `parentodo-ios/Parentodo/` 변경 없음(diff 비어 있음). `parentodo-ios/scripts/test.sh`는 자체 xcodebuild 중복 구현을 지우고 `local-build.sh`로 위임하는 변경(bbe8cfd, 이전 승인 범위)으로 UI 게이트 목적에 부합.
 - **레인 보고서**: "이 수치는 스크립트 테스트 수다. 앱 UI flow 실행 수가 아니다." 명시(:58 부근) + 전체 local-build UI flow 미실행을 범위 제한으로 정직하게 기록. `DONE-VERIFIED` / `Executed 112 tests` 존재 → `review-receipt.sh record --evidence` + `verify-report` 요건 충족.
-- **영수증이 리뷰-보고서 커밋까지 커버 가능**: `review-receipt.sh` `cmd_verify`(scripts/review/review-receipt.sh:146-160)는 `is_ancestor(r_base, rev) && is_ancestor(rev, r_head)`를 요구한다. 즉 리뷰 보고서 커밋이 HEAD에 추가된 **후에** `record --range dev/build..<최종 head>`로 기록하면 최종 head를 커버한다(반대로 1494b46을 head로 먼저 기록하면 이후 커밋을 커버하지 못하니 순서 준수 필요).
+- **영수증이 리뷰-보고서 커밋까지 커버 가능**: `review-receipt.sh` `cmd_verify`(`scripts/review/review-receipt.sh` at e85b7071, lines 146-160)는 `is_ancestor(r_base, rev) && is_ancestor(rev, r_head)`를 요구한다. 즉 리뷰 보고서 커밋이 HEAD에 추가된 **후에** `record --range dev/build..<최종 head>`로 기록하면 최종 head를 커버한다(반대로 1494b46을 head로 먼저 기록하면 이후 커밋을 커버하지 못하니 순서 준수 필요).
 
 ## 결론
 

@@ -57,7 +57,7 @@ ASC 화면의 질문 문구는 위 도움말 페이지에 그대로 나오지 �
 | Device ID (Identifiers) | 예 | Analytics, App Functionality | 예 | 아니오 | 2.3, 5.1 #5 | GA가 자동으로 붙이는 앱 인스턴스 id(SDK 동작, 코드 호출 없음). `AnalyticsRepository.swift:46`가 같은 기록에 `family_id`를 붙인다. Crashlytics·FirebaseSessions의 설치 수준 id(Crashlytics Installation UUID, Firebase installation ID, 인벤토리 2.4)가 App Functionality 용도다 |
 | Product Interaction (Usage Data) | 예 | Analytics | 예 | 아니오 | 2.3 | `AnalyticsRepository.swift:39-43` `screen_view` |
 | Crash Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4, 5.2 #8 | `LoginViewModel.swift:109, 141` `CrashLogger.setUserID` |
-| Performance Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4a, 5.1 #6a | Crashlytics 링크(`project.yml:54-55`)가 FirebaseSessions를 끌어온다(firebase-ios-sdk 13.1.1 `Package.swift`) |
+| Performance Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4a, 5.1 #6a | Crashlytics 링크(`parentodo-ios/project.yml:54-55`)가 FirebaseSessions를 끌어온다(firebase-ios-sdk 13.1.1 `Package.swift`) |
 | Other Diagnostic Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4, 2.8, 5.2 #10 | `Sources/Models/DiagnosticEvent.swift:8-27` 비치명 오류 context. 그 context에 uid 앞 8자가 들어간다(예: `UserRepository.swift:57`). `callable-logging.js:23, 39-42` callable 로그의 uid와 입력·출력. Firebase Auth가 몇 주 보관하는 로그인 IP 주소(남용 방지, 인벤토리 2.2)도 여기에 든다(오너 Q5) |
 | Other Data Types (Other Data) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #2 | `FamilyCreation.swift:26, 109` `gender`, `Sources/Repositories/FamilyRepository.swift:171` `birth_date` |
 
@@ -233,7 +233,7 @@ Apple: "Third-party SDKs need to provide their own privacy manifest files that r
 - 매니페스트: 바뀌지 않는다(`NSPrivacyTracking=false`).
 - 함께 지울 것(이 기준 커밋의 위치):
   - `Resources/Info.plist:37` `NSUserTrackingUsageDescription`과 `en/ja/ko.lproj/InfoPlist.strings`의 같은 키.
-  - `project.yml:62` `AppTrackingTransparency.framework`.
+  - `parentodo-ios/project.yml:62` `AppTrackingTransparency.framework`.
   - `Sources/App/RootView.swift:47` `ATTPromptView` 호출과 `Sources/Views/Auth/ATTPromptView.swift`.
   - `UserRepository.swift:104` `attConsentStatus` 쓰기, `Sources/Models/ParentodoUser.swift:13` 필드, Rules의 값 검증(인벤토리 2.6).
   - 기존 사용자 문서에 남은 `attConsentStatus` 값(정리 스크립트 필요 여부는 별도 판단).
