@@ -542,13 +542,31 @@ test("--all on a lane push of a head that has not landed fails on a removed test
   assert.match(pushed.stdout, /TEST_RENAME: test 'js: keep' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:1\./);
 });
 
-test("--all on a push of main whose head is the local dev/build tip still compares with origin/dev/build", (t) => {
+// Attack r1: dev/build was read by its short name, so a tag or another ref of that name shadowed the branch.
+const SHADOWS = { "a tag dev/build at HEAD": "refs/tags/dev/build", "refs/dev/build at HEAD": "refs/dev/build",
+  "a branch origin/dev/build at HEAD": "refs/heads/origin/dev/build", "a tag dev/build above HEAD": "above" };
+for (const [what, ref] of Object.entries(SHADOWS)) {
+  test(`--all on a lane push reads the landing refs by full name: ${what} does not land a head`, (t) => {
+    const r = scratch(t);
+    r.sh("update-ref", "refs/heads/dev/build", r.base);
+    r.commit(A, "", "the lane drops a test");
+    const above = r.sh("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "above");
+    r.sh("update-ref", ref === "above" ? "refs/tags/dev/build" : ref, ref === "above" ? above : "HEAD");
+    const pushed = r.all(LANE_PUSH);
+    assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+    assert.match(pushed.stdout, /TEST_RENAME: test 'js: keep' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:1\./);
+  });
+}
+
+const protectedPush = (branch) => (t) => {
   const r = droppedWithWrongCommit(t);
   r.sh("update-ref", "refs/heads/dev/build", "HEAD");
-  const pushed = r.all({ PARENTODO_PUSH_REF: "refs/heads/main", PARENTODO_PUSH_BASE: r.stale });
+  const pushed = r.all({ PARENTODO_PUSH_REF: `refs/heads/${branch}`, PARENTODO_PUSH_BASE: r.stale });
   assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
   assert.match(pushed.stdout, /TEST_RENAME: test 'js: old name' is in [0-9a-f]{12} but gone from HEAD/);
-});
+};
+test("--all on a push of main whose head is the local dev/build tip still compares with origin/dev/build", protectedPush("main"));
+test("--all on a push of prod/build whose head is the local dev/build tip still compares with origin/dev/build", protectedPush("prod/build"));
 
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));

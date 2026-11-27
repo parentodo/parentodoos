@@ -210,6 +210,16 @@ for (const landed of [true, false]) {
   });
 }
 
+// Attack r1: a lane push kept any ref equal to HEAD, so PARENTODO_RATCHET_BASE=HEAD made HEAD its own base.
+test("--all on a lane push never takes PARENTODO_RATCHET_BASE=HEAD as its own base", (t) => {
+  const repo = scratchRepo(t, "lane");
+  repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }));
+  repo.git("commit", "-qam", "raise the count");
+  const pushed = runCheck(repo.root, "--all", { PARENTODO_PUSH_REF: "refs/heads/integ/train", PARENTODO_PUSH_BASE: "", PARENTODO_RATCHET_BASE: "HEAD" });
+  assert.strictEqual(pushed.status, 1, pushed.out);
+  assert.match(pushed.out, /ARCH_RATCHET_RAISED: HEAD is the tip of HEAD and no remote side of the push is known/);
+});
+
 test("--all passes when the base has no baseline yet", (t) => {
   const repo = scratchRepo(t, "dev/build");
   repo.git("rm", "-q", BASELINE);
