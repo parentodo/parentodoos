@@ -119,7 +119,7 @@ function countIntents(counts, plan) {
 }
 
 function needsJudgment(report) {
-  return Boolean(report.snapshot && (report.snapshot.changed.length > 0 || report.snapshot.missing.length > 0));
+  return Boolean(report.snapshot && (report.snapshot.changed.length > 0 || report.snapshot.missing.length > 0 || report.snapshot.empty));
 }
 
 function formatReport(options, guard, report) {
@@ -135,6 +135,7 @@ function formatReport(options, guard, report) {
         lines.push(`changed\t${row.path}\t${row.old} -> ${row.new}\tcustom=${row.custom}`);
       }
       for (const row of report.snapshot.missing) lines.push(`gone\t${row.path}\tcustom=${row.custom}`);
+      if (report.snapshot.empty) lines.push("empty\tthe snapshot lists no Todos, so nothing outside the ledger was compared");
     } else {
       lines.push("no --snapshot: Todos outside the ledger were not compared");
     }
@@ -430,8 +431,12 @@ async function compareSnapshot(db, options, ledgerPaths, deletedPaths, runStarte
     result.mismatch = `the snapshot ${options.snapshot} is of ${JSON.stringify(saved.target ?? null)}, not ${JSON.stringify(target)}`;
     return result;
   }
-  const started = typeof runStartedAt?.toDate === "function" ? runStartedAt.toDate() : new Date(runStartedAt);
-  const takenAt = new Date(saved.taken_at);
+  const started = typeof runStartedAt?.toDate === "function" ? runStartedAt.toDate() : new Date(runStartedAt ?? NaN);
+  if (Number.isNaN(started.getTime())) {
+    result.mismatch = `run ${options.runId} has no valid started_at, so no snapshot can be placed before it`;
+    return result;
+  }
+  const takenAt = new Date(saved.taken_at ?? NaN);
   if (Number.isNaN(takenAt.getTime()) || takenAt.getTime() > started.getTime()) {
     result.mismatch = `the snapshot ${options.snapshot} was taken at ${saved.taken_at ?? "an unknown time"}, not before the run started (${started.toISOString()}). Fix: take it with --dry-run --snapshot-out before the apply.`;
     return result;
@@ -441,10 +446,8 @@ async function compareSnapshot(db, options, ledgerPaths, deletedPaths, runStarte
     result.mismatch = `the snapshot ${options.snapshot} covers families ${snapshotFamilies.join(",")}, not the verify scope ${options.families.join(",") || "(every family)"}`;
     return result;
   }
-  if (Object.keys(before).length === 0) {
-    result.mismatch = `the snapshot ${options.snapshot} lists no Todos, so nothing outside the ledger can be compared. Fix: take it with --dry-run --snapshot-out on the same target.`;
-    return result;
-  }
+  // An empty snapshot can be right (a family with no Todos), so it is for the operator to judge, not a failure.
+  result.empty = Object.keys(before).length === 0;
   const seen = new Set();
   for (const familyRef of await familyRefsOf(db, options)) {
     for (const doc of (await familyRef.collection("todos").select().get()).docs) {

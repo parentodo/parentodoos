@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const {
-  MIGRATION_ID, formatReport, guardTarget, main, parseArgs, run, NOW, RUN_ID, fakeFirestore, fakeAdmin, seed, runWith,
+  MIGRATION_ID, formatReport, guardTarget, main, parseArgs, run, NOW, RUN_ID, fakeFirestore, fakeAdmin, seed, runWith, tempDir,
   originRepo, refused, P, orderBody,
 } = require("./unsubscribe-legacy-guides.fixtures");
 const script = require("./unsubscribe-legacy-guides");
@@ -174,6 +174,25 @@ test("objects planted in the checkout and its repo config play no part in readin
   origin.publish("real", orderBody("real", "parentodo-prod", "apply"));
   assert.deepEqual(guard("real").refusals, []);
   assert.equal(fs.existsSync(marker), false);
+});
+
+test("an order read leaves no scratch repository behind and refuses when none can be made", () => {
+  const origin = originRepo();
+  const tmp = tempDir("tmpdir-");
+  const saved = process.env.TMPDIR;
+  try {
+    process.env.TMPDIR = tmp;
+    origin.publish("clean", orderBody("clean", "parentodo-prod", "apply"));
+    const guard = (id) => guardTarget(parseArgs(["--apply", ...P, "--database", "parentodo-prod", "--owner-order", id]), {},
+      { orderSource: origin.source, now: NOW });
+    assert.deepEqual(guard("clean").refusals, []);
+    assert.match(guard("absent").refusals[0], /is not at origin\/dev\/build/);
+    assert.deepEqual(fs.readdirSync(tmp), []);
+    process.env.TMPDIR = path.join(tmp, "missing");
+    assert.match(guard("absent-2").refusals[0], /could not make a scratch repository/);
+  } finally {
+    if (saved === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved;
+  }
 });
 
 test("the default order source is the parentodo repository's dev/build and refuses another remote", () => {

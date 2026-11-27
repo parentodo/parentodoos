@@ -25,19 +25,28 @@ const RUN_ID = "20310506T070809000Z-deadbeef";
 
 // In-memory Firestore with the surface the script uses. readLog holds the path of every document whose content a
 // read returned (a select() read returns none), so a test can show that a Custom Todo was never read.
+// structuredClone, but a Timestamp-like value (an object with toDate) is kept as it is, as Firestore returns it.
+function clone(value) {
+  if (value && typeof value.toDate === "function") return value;
+  if (value instanceof Date) return new Date(value);
+  if (Array.isArray(value)) return value.map(clone);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clone(item)]));
+  return value;
+}
+
 function fakeFirestore(seed, { retryOnce = false, failTransactionOn = null } = {}) {
   const store = new Map();
   let version = 0;
   const writeLog = [];
   const readLog = [];
-  const put = (docPath, data) => store.set(docPath, { data: structuredClone(data), version: (version += 1) });
+  const put = (docPath, data) => store.set(docPath, { data: clone(data), version: (version += 1) });
   for (const [docPath, data] of Object.entries(seed)) put(docPath, data);
   const snapshot = (docPath, projected = false) => {
     const row = store.get(docPath);
     if (row && !projected) readLog.push(docPath);
     return {
       id: docPath.split("/").pop(), ref: refOf(docPath), exists: Boolean(row),
-      data: () => (row ? (projected ? {} : structuredClone(row.data)) : undefined),
+      data: () => (row ? (projected ? {} : clone(row.data)) : undefined),
       updateTime: row ? { toDate: () => new Date(Date.UTC(2031, 0, 1, 0, 0, row.version)) } : undefined,
     };
   };

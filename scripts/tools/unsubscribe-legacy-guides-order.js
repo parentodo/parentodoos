@@ -41,6 +41,24 @@ function git(repoDir, args) {
   });
 }
 
+function scratchGit(scratch, args, options = {}) {
+  return execFileSync(GIT, ["--no-replace-objects", `--git-dir=${scratch}`, ...args], {
+    encoding: "utf8",
+    stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "ignore"],
+    env: cleanEnv(process.env),
+    ...options,
+  });
+}
+
+// cat-file does not re-hash what it reads, so every object on the order's path is hashed again: a commit whose hash
+// checks names its tree truly, and so on down to the blob.
+function objectIntact(scratch, type, id) {
+  const raw = scratchGit(scratch, ["cat-file", type, id], { encoding: "buffer" });
+  return scratchGit(scratch, ["hash-object", "-t", type, "--stdin"], { input: raw }).trim() === id;
+}
+
+const reads = new Map();
+
 // Returns { text, commit } for the order at the remote branch's current commit, or { refusal }.
 function readOrderFromOrigin(id, source = ORDER_SOURCE) {
   const fix = `Fix: the owner merges ${ORDER_DIR}/<id>.txt to ${source.remote}/${source.branch} (independent receipt), then pass --owner-order <id>.`;
@@ -52,10 +70,19 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
     return { refusal: `this checkout has no remote ${source.remote}. ${fix}` };
   }
   if (!source.urlPattern.test(url)) return { refusal: `remote ${source.remote} is ${url}, not the parentodo/parentodoos repository. ${fix}` };
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "owner-order-"));
+  const key = `${url}\n${source.branch}\n${id}`;
+  if (reads.has(key)) return reads.get(key);
+  let scratch;
   try {
-    git(scratch, ["init", "--quiet", "--bare"]);
-    return readAt(scratch, url, id, source, fix);
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), "owner-order-"));
+  } catch (error) {
+    return { refusal: `could not make a scratch repository in ${os.tmpdir()} (${error.code}). Fix: set TMPDIR to a writable folder.` };
+  }
+  try {
+    scratchGit(scratch, ["init", "--quiet", "--bare", "--template=", scratch]);
+    const result = readAt(scratch, url, id, source, fix);
+    if (!result.refusal) reads.set(key, result);
+    return result;
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
@@ -65,7 +92,7 @@ function readAt(scratch, url, id, source, fix) {
   const ref = `refs/heads/${source.branch}`;
   let listing;
   try {
-    listing = git(scratch, ["ls-remote", url, ref]);
+    listing = scratchGit(scratch, ["ls-remote", url, ref]);
   } catch {
     return { refusal: `could not read ${source.remote}/${source.branch} (network or credentials). ${fix}` };
   }
@@ -74,15 +101,30 @@ function readAt(scratch, url, id, source, fix) {
   const commit = exact.length === 1 ? exact[0][0] : null;
   if (!/^[0-9a-f]{40}$/.test(commit || "")) return { refusal: `${source.remote} has no branch ${source.branch}. ${fix}` };
   try {
-    git(scratch, ["fetch", "--quiet", "--no-tags", url, commit]);
+    scratchGit(scratch, ["fetch", "--quiet", "--no-tags", "--depth=1", url, commit]);
   } catch {
     return { refusal: `could not fetch ${source.remote}/${source.branch} at ${commit.slice(0, 12)} (network or credentials). ${fix}` };
   }
+  if (fs.existsSync(path.join(scratch, "objects", "info", "alternates"))) {
+    return { refusal: `the scratch repository gained objects/info/alternates while reading order ${id}. ${fix}` };
+  }
+  const pathIds = [];
+  let text;
   try {
-    return { text: git(scratch, ["cat-file", "-p", `${commit}:${ORDER_DIR}/${id}.txt`]), commit };
+    const parts = `${ORDER_DIR}/${id}.txt`.split("/");
+    pathIds.push(["commit", commit], ["tree", scratchGit(scratch, ["rev-parse", `${commit}^{tree}`]).trim()]);
+    for (let depth = 1; depth <= parts.length; depth += 1) {
+      const type = depth === parts.length ? "blob" : "tree";
+      pathIds.push([type, scratchGit(scratch, ["rev-parse", `${commit}:${parts.slice(0, depth).join("/")}`]).trim()]);
+    }
+    text = scratchGit(scratch, ["cat-file", "blob", pathIds[pathIds.length - 1][1]]);
   } catch {
     return { refusal: `order ${id} is not at ${source.remote}/${source.branch} (${commit.slice(0, 12)}). ${fix}` };
   }
+  if (!pathIds.every(([type, objectId]) => objectIntact(scratch, type, objectId))) {
+    return { refusal: `an object on the path of order ${id} does not match its hash, so the read was tampered with. ${fix}` };
+  }
+  return { text, commit };
 }
 
 // Exactly one line per key, keys counted case-insensitively, so no second line can contradict the order.

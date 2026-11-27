@@ -351,5 +351,14 @@ test("verify refuses a snapshot taken after the run, one of other families, and 
   assert.deepEqual((await runWith(fake, ["--verify", RUN_ID, "--snapshot", narrow, "--family", "f1"])).report.failures, []);
   const empty = path.join(tempDir("snap-"), "empty.json");
   fs.writeFileSync(empty, JSON.stringify({ ...JSON.parse(fs.readFileSync(early, "utf8")), todos: {} }));
-  assert.match((await runWith(fake, ["--verify", RUN_ID, "--snapshot", empty])).report.failures.join("\n"), /lists no Todos/);
+  const emptyResult = await runWith(fake, ["--verify", RUN_ID, "--snapshot", empty]);
+  assert.deepEqual([emptyResult.failed, emptyResult.judge], [false, true]);
+  assert.match(formatReport(parseArgs(["--verify", RUN_ID, ...P]), emptyResult.guard, emptyResult.report), /empty\tthe snapshot lists no Todos/);
+  // started_at as Firestore stores it (a Timestamp), and a run record without one
+  const runPath = `migrations/${MIGRATION_ID}/runs/${RUN_ID}`;
+  fake.store.get(runPath).data.started_at = { toDate: () => new Date(NOW) };
+  assert.deepEqual((await runWith(fake, ["--verify", RUN_ID, "--snapshot", early])).report.failures.filter((line) => /snapshot/.test(line)), []);
+  assert.match((await runWith(fake, ["--verify", RUN_ID, "--snapshot", late])).report.failures.join("\n"), /not before the run started/);
+  delete fake.store.get(runPath).data.started_at;
+  assert.match((await runWith(fake, ["--verify", RUN_ID, "--snapshot", early])).report.failures.join("\n"), /has no valid started_at/);
 });
