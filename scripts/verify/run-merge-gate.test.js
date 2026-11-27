@@ -67,11 +67,6 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.deepEqual(fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).sort(), ["one\n", "two\n"]);
   assert.match(r.stdout, /\[gate\] 1 +passed +\d+\.\ds +0 +echo one/);
   assert.match(r.stdout, /\[gate\] 2 +passed +\d+\.\ds +0 +echo two/);
-  const again = gate(l);
-  assert.equal(again.status, 0, again.stdout + again.stderr);
-  const tree = git(l.repo, "rev-parse", "HEAD^{tree}").slice(0, 12);
-  assert.match(again.stdout, new RegExp("^already passed on tree " + tree + ": echo one$", "m"));
-  assert.match(again.stdout, new RegExp("^already passed on tree " + tree + ": echo two$", "m"));
 });
 
 // Review gate-cache-key r4 F3: a recorded row pass is a ref its own user can write, so the merge gate runs every row

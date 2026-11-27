@@ -105,59 +105,20 @@ test("the first failing row stops the others, kills their process groups, and st
   assert.equal(fs.existsSync(dir + "/queued-ran"), false);
 });
 
-test("a row that passed on this tree is not run again; a rerun after a failure runs only what did not pass", async (t) => {
-  const { dir, work, env } = repo(t);
-  const count = path.join(dir, "count");
-  const flaky = path.join(dir, "flaky");
-  const rows = ["echo x >> " + count, waitFor(count) + " && { [ -f " + flaky + " ] || { touch " + flaky + "; exit 1; }; }"];
-  const run = async () => {
-    const out = quiet();
-    const result = await runRows({ rows, cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...out });
-    return { result, out: out.lines.join("\n") };
-  };
-  const first = await run();
-  assert.deepEqual(first.result.rows.map((r) => r.state), ["passed", "failed"]);
-  const second = await run();
-  assert.deepEqual(second.result.rows.map((r) => r.state), ["hit", "passed"], second.out);
-  assert.match(second.out, new RegExp("^already passed on tree " + git(work, "rev-parse", "HEAD^{tree}").slice(0, 12) + ": echo x >> \\S+$", "m"));
-  const third = await run();
-  assert.deepEqual(third.result.rows.map((r) => r.state), ["hit", "hit"]);
-  assert.equal(third.result.ok, true);
-  assert.equal(fs.readFileSync(count, "utf8"), "x\n");
-});
-
-test("the row stamp key covers the tree, the command and the toolchain", async (t) => {
-  const { dir, work, env } = repo(t);
-  const once = async (rows, e = env) => (await runRows({ rows, cwd: work, logDir: tmp(t), cache: gateCache(work, e), ...quiet() })).rows.map((r) => r.state);
-  assert.deepEqual(await once(["true"]), ["passed"]);
-  assert.deepEqual(await once(["true"]), ["hit"]);
-  assert.deepEqual(await once(["true "]), ["passed"], "another command string");
-  fs.writeFileSync(path.join(dir, "xcrun.out"), "a new simulator runtime\n");
-  assert.deepEqual(await once(["true"]), ["passed"], "another runtime list");
-  fs.writeFileSync(path.join(dir, "xcodebuild.out"), "Xcode 99\n");
-  assert.deepEqual(await once(["true"]), ["passed"], "another Xcode");
-  fs.writeFileSync(path.join(work, "a.txt"), "b\n");
-  git(work, "commit", "-qam", "next");
-  assert.deepEqual(await once(["true"]), ["passed"], "another tree");
-  assert.deepEqual(await once(["true"]), ["hit"]);
-  assert.deepEqual(await once(["true"], { ...env, PARENTODO_GATE_NO_CACHE: "1" }), ["passed"], "PARENTODO_GATE_NO_CACHE=1");
-});
-
-test("a tree with uncommitted changes never stamps and never hits", async (t) => {
+test("a tree with uncommitted changes, or a row that edits a tracked file, records no row pass", async (t) => {
   const { work, env } = repo(t);
-  const once = async () => (await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env).off ? null : gateCache(work, env), ...quiet() })).rows[0].state;
-  assert.deepEqual(gateCache(work, env).off, undefined);
+  const tree = git(work, "rev-parse", "HEAD^{tree}");
+  const passes = () => spawnSync("git", ["log", "-1", "--format=%B", "refs/parentodo-checks/all/" + tree], { cwd: work, encoding: "utf8" }).stdout;
+  assert.equal(gateCache(work, { ...env, PARENTODO_GATE_NO_CACHE: "1" }).off, "PARENTODO_GATE_NO_CACHE=1");
   fs.writeFileSync(path.join(work, "a.txt"), "dirty\n");
   assert.equal(gateCache(work, env).off, "the tree has uncommitted changes");
-  assert.equal(await once(), "passed");
   git(work, "checkout", "--", "a.txt");
-  assert.equal(await once(), "passed", "the dirty run left no stamp");
-  assert.equal(await once(), "hit");
   const rowEdits = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
   assert.equal(rowEdits.rows[0].state, "passed");
+  assert.equal(passes(), "", "a row that edited a tracked file left a pass");
   git(work, "checkout", "--", "a.txt");
-  const again = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  assert.equal(again.rows[0].state, "passed", "a row that edited a tracked file left no stamp");
+  await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
+  assert.match(passes(), /^pass [0-9a-f]{64} \S+ gate: true$/m);
 });
 
 // The functions emulator suite's fixed waits fail beside local-build's unit pass, so diff-risk.js AFTER makes it wait.
@@ -192,17 +153,6 @@ test("when the awaited row fails, the waiting row never starts and is reported a
   assert.equal(result.ok, false);
   assert.deepEqual(result.rows.map((r) => r.state), ["failed", "queued"]);
   assert.equal(fs.existsSync(dir + "/emulator.ran"), false);
-});
-
-// Not red on the runner without the order: there the waiting row starts at once and passes. It guards against a
-// waiting row that never starts because its awaited row never "passed" in this run.
-test("a cache hit on the awaited row lets the waiting row start at once", { timeout: 300000 }, async (t) => {
-  const { dir, work, env } = repo(t);
-  await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  const rows = ["true", "echo ran >> " + dir + "/ran"];
-  const result = await runRows({ rows, after: { [rows[1]]: rows[0] }, cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  assert.deepEqual(result.rows.map((r) => r.state), ["hit", "passed"]);
-  assert.equal(fs.readFileSync(dir + "/ran", "utf8"), "ran\n");
 });
 
 test("an order that names a missing row, or waits in a cycle, is refused before any row starts", (t) => {
