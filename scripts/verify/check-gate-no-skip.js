@@ -150,6 +150,13 @@ const ALLOW = [
   { file: "scripts/verify/check-stamps.js", scope: "main", line: 'console.error("usage: check-stamps.js lookup|record <root> <all|staged> <tree> <base|-> <check id>...");', reason: "the usage message" },
   { file: "scripts/verify/functions-test-deps.js", scope: "select", line: 'reason: "FUNCTIONS: " + picked.length + " of " + all + " test files selected (" + shown + "), " + (all - picked.length) + " skipped: they read no changed file",', reason: "selection runs under --staged only; the gate runs check 50 with --all" },
   { file: "scripts/verify/merge-gate.js", match: /^function stamped\(cwd, tier, tree\) \{$|^return Object\.keys\(RANK\)\.some\(.*"refs\/gates\/"|^if \(tier === "docs" \|\| stamped\(cwd, tier, tree\)\) return null;$|^"If the gate ran on another Mac, |^module\.exports = \{ checkStaged, checkPush, stamped \};$|^git\(cwd, \["update-ref", "refs\/gates\/" \+ arg|^console\.log\("refs\/gates\/" \+ arg/, reason: "admission: a merge or push needs the tier stamp the gate writes; the gate never skips on it" },
+  { file: "scripts/verify/gate-runner.js", scope: "main", lines: [
+    "console.error(\"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\");",
+    "console.error(\"run-merge-gate: row failed: \" + (failed ? failed.cmd + \" (log \" + failed.log + \")\" : \"none\") + \". Fix: make it pass, commit, and rerun; no tier stamp was written.\");",
+    "console.error(\"run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.\");",
+    "console.log(\"run-merge-gate: on the merging Mac run: git fetch origin 'refs/gates/*:refs/gates/*'\");",
+  ], reason: "messages about the tier stamp the gate writes, and the fetch of the stamps; it reads none" },
+  { file: "scripts/verify/run-merge-gate.sh", scope: "(top)", line: "[ -z \"$(git status --porcelain)\" ] || { echo \"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\" >&2; exit 2; }", reason: "refuses a dirty tree; the message names the tier stamp" },
 ];
 
 const glob = (pattern) => new RegExp("^" + pattern.replace(/\./g, "\\.").replace(/\*/g, "[^/]*") + "$");
@@ -188,7 +195,8 @@ const FOLLOWED = /^(?:scripts|parentodo-ios\/scripts|\.agents\/skills|functions\
 
 // A shell line as the check reads it: a command substitution with no script path in it becomes $X, a quoted string with
 // a space in it (a message) is blanked, and the other quotes drop. So source "$(dirname "$0")/lib/x.sh" || exit 1 reads
-// as source $X/lib/x.sh || exit 1. A path assigned to a variable (FORMAL_CHECK_SCRIPT=...) is named for a later run.
+// as source $X/lib/x.sh || exit 1. A path in any other place (a VAR=path, an argument of bg_start) is named: it is
+// followed, but only a path in a run position must resolve.
 function shellRuns(line) {
   const code = line
     .replace(/\$\((?:[^()]|\([^()]*\))*\)/g, (m) => (/\.(?:sh|js|mjs|cjs|py)\b/.test(m) ? m : "$X"))
@@ -196,15 +204,15 @@ function shellRuns(line) {
     .replace(/\s+#\s.*$/, "");
   const ran = [];
   for (const m of code.matchAll(SCRIPT_PATH)) {
-    const before = code.slice(0, m.index);
-    if (/\b\w+=$/.test(before)) ran.push({ script: m[1], named: true });
-    else if (RUNS.test(before.replace(/(?:\s+-[\w-]+(?:=\S*)?|\s*\b\w+=\S*\s)+\s*$/, " "))) ran.push({ script: m[1] });
+    const before = code.slice(0, m.index).replace(/(?:\s+-[\w-]+(?:=\S*)?|\s*\b\w+=\S*\s)+\s*$/, " ");
+    ran.push(RUNS.test(before) ? { script: m[1] } : { script: m[1], named: true });
   }
   return ran;
 }
 
-// A JS line runs a script when it calls child_process, or a function of the file that does. There a string constant
-// (const NAME = "text", or NAME + "text" of one) stands for its name.
+// A JS line runs a script when it calls child_process, or a function (or const arrow) of the file that does; a script
+// path in any other line (a NODE_OPTIONS --require, a list) is named. A string constant (const NAME = "text", or
+// NAME + "text" of one) stands for its name.
 function jsRuns(text) {
   const consts = new Map();
   for (const m of text.matchAll(/^const (\w+) = (?:(\w+) \+ )?"([^"\n]*)";$/gm)) {
@@ -212,14 +220,22 @@ function jsRuns(text) {
     else if (consts.has(m[2])) consts.set(m[1], consts.get(m[2]) + m[3]);
   }
   const lines = text.split("\n");
-  const runners = [...functions(lines)].filter(([, [a, b]]) => lines.slice(a, b + 1).some((l) => SPAWNS.test(l))).map(([name]) => name);
+  const arrows = new Map();
+  lines.forEach((l, i) => {
+    const m = /^const (\w+) = (?:async )?(?:\([^)]*\)|\w+) => /.exec(l);
+    if (!m) return;
+    let end = i;
+    while (/\{\s*$/.test(l) && end < lines.length - 1 && !/^\}/.test(lines[end])) end++;
+    arrows.set(m[1], [i, end]);
+  });
+  const runners = [...functions(lines), ...arrows].filter(([, [a, b]]) => lines.slice(a, b + 1).some((l) => SPAWNS.test(l))).map(([name]) => name);
   const runs = (line) => SPAWNS.test(line) || runners.some((fn) => new RegExp("\\b" + fn + "\\(").test(line));
   return (line) => {
-    if (!runs(line)) return [];
     const code = line
       .replace(/\b\w+\b/g, (w) => (consts.has(w) ? '"' + consts.get(w) + '"' : w))
       .replace(/path\.(?:join|resolve)\(([^()]*)\)/g, (m, args) => '"' + [...args.matchAll(/"([^"]*)"/g)].map((a) => a[1]).join("/") + '"');
-    return [...code.matchAll(/["'\x60]([^"'\x60\s]+\.(?:sh|js|mjs|cjs|py))["'\x60]/g)].map((m) => ({ script: m[1] }));
+    const named = !runs(line);
+    return [...code.matchAll(/["'\x60]([^"'\x60\s]+\.(?:sh|js|mjs|cjs|py))["'\x60]/g)].map((m) => ({ script: m[1], named }));
   };
 }
 
