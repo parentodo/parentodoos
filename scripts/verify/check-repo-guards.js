@@ -24,6 +24,7 @@ const TOOL_WORDS = /\b(orca|omo|omx|omc)\b|\.omos?\//i;
 const TOOL_WORDS_ALLOW = [
   { file: /^scripts\/verify\/check-modularity\.js$/, re: /"\.om[cx]"/, reason: "IGNORED_DIRECTORIES: the walker must skip tool state folders" },
   { file: /^scripts\/verify\/(check-modularity\.test|check-repo-guards(\.test)?)\.js$/, re: /./, reason: "tests and this checker name the words they ban" },
+  { file: /^scripts\/verify\/poteto-playbook-gate\.test\.js$/, re: /"\.omo"/, reason: "the test loads the gate adapter that lives in that folder" },
   { file: /^scripts\/review\/review-receipt-identity\.test\.js$/, re: /omo-native-code-reviewer/, reason: "a free-text reviewer name that really sits in old receipts; the test proves record refuses it" },
 ];
 const TOOL_WORDS_SCOPE = /^scripts\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
