@@ -133,3 +133,12 @@ test("a .ok marker, a Library/Caches path and a JS cacheDir read fail", (t) => {
   assert.match(found, /^GATE-NO-SKIP: scripts\/build\/lib\/phases\.sh reads .* in probe_caches\(\), /m);
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/check-localization-tables\.js reads a stamp, pass or cache \(if \(require\("fs"\)\.existsSync\(cacheDir/m);
 });
+
+// Pre-review attack r2 of gate-no-stamp, F5: a MERGE_GATE word in a log line cleared the stamp read beside it.
+test("a MERGE_GATE word counts only in a condition, not in a log line", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/build/lib/phases.sh", "\n", '\nprobe_logged() {\n  log "gate=$MERGE_GATE"\n  [ -f "$DERIVED_DATA_PATH/unit.stamp" ] && return 0\n}\nprobe_case() {\n  case "${MERGE_GATE:-false}" in true) return 1 ;; esac\n  [ -f "$DERIVED_DATA_PATH/unit.stamp" ] && return 0\n}\n');
+  const found = fx.problems().join("\n");
+  assert.match(found, /^GATE-NO-SKIP: scripts\/build\/lib\/phases\.sh reads .* in probe_logged\(\), /m);
+  assert.doesNotMatch(found, /in probe_case\(\)/);
+});
