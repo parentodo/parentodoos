@@ -5,6 +5,8 @@
 #                                          paths is the check's own (its script, a script it runs, sources or loads,
 #                                          this helper) and the commit changes how the check judges. A check that
 #                                          hands SELECTED to its logic as the list of files to judge must read it.
+#                                          A deleted own path counts too, so under --present SELECTED may then be
+#                                          empty: read SELECT_SCOPE before the list.
 #   nothing staged                         records "skipped: <ID>: ..." (the runner's folder, else descriptor 3) and exit 0
 #   git or node failed                     prints "<ID>: ... at scripts/verify/lib/select.js:1. Fix: ..." and exit 1
 # No pathspec lists every staged path. The check runs from its tree root, so the folder is $PARENTODO_CHECK_ROOT or the

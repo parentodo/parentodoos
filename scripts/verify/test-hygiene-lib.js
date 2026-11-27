@@ -33,10 +33,12 @@ function git(args, root) {
 // judges and not what it judges.
 // widens: repo paths whose staged change alters the verdict on every file (the check's script in checks.d, its
 // baseline). A script the check runs or loads, and the select helper, widen too (ownPaths).
+// A deleted one widens like an edited one; the staged list itself holds only the paths the commit still has.
 function stagedNames(root, widens) {
+  const gone = changedPaths({ root, staged: true, side: "deleted" });
   const staged = changedPaths({ root, staged: true, side: "present" });
-  const own = [...widens, ...ownPaths(widens.filter((file) => file.endsWith(".sh")), process.env, root)];
-  return staged.some((file) => own.includes(file)) ? git(["ls-files", "-z"], root).split("\x00").filter(Boolean) : staged;
+  const own = [...widens, ...ownPaths(widens.filter((file) => file.endsWith(".sh")), process.env, root, gone)];
+  return [...staged, ...gone].some((file) => own.includes(file)) ? git(["ls-files", "-z"], root).split("\x00").filter(Boolean) : staged;
 }
 
 // mode "staged": the test files of stagedNames, content read from the index. mode "all": tracked files on disk.

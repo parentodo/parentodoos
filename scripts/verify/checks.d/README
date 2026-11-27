@@ -113,6 +113,7 @@ Contract for one check
     select_staged <ID> [--present|--deleted] -- <pathspec>...
   Pathspecs are git pathspecs (":(glob)" where a regex had a "[^/]+" part), none means every staged path; --present drops
   deleted paths, --deleted keeps only them. When something is staged under them it returns and SELECTED holds the paths.
+  Under --present SELECTED is empty when the commit only deletes own paths of the check (below): it still returns.
   When nothing is, it records "skipped: <ID>: nothing staged under ..." and exits 0: the runner collects the records and
   its summary line names those checks ("...; 3 had nothing staged to judge: 10, 11, 12"); by hand the line is on
   descriptor 3, else stderr. When git or node fails it prints "<ID>: ... at scripts/verify/lib/select.js:1. Fix: ..." and
@@ -122,12 +123,14 @@ Contract for one check
   sources), every file those load in turn with a relative require(), select.js, select.sh and lib/changed-paths.js. A
   commit that stages only one of those is judged, never skipped. Known limit: a path that require() gets from a
   variable or a path.join is not followed.
-  With one of those own paths selected, SELECT_SCOPE is "all" (else "staged"; selectStaged returns scope): the commit
-  changes how the check judges, not what it judges. A check that hands SELECTED to its logic as the list of files to
+  With one of those own paths staged, SELECT_SCOPE is "all" (else "staged"; selectStaged returns scope): the commit
+  changes how the check judges, not what it judges. A deleted own path counts, also under --present, which leaves it
+  out of SELECTED: the check then judges the whole tree, or fails on the file it can no longer load. A check that hands SELECTED to its logic as the list of files to
   judge must then judge the whole tree, as 21, 73 and 75 do; otherwise the staged logic file is judged as a subject
   and nothing else is. A node check that lists the staged paths itself has the same duty (stagedNames in
   test-hygiene-lib.js, for 60, 61 and 64). select-scope.test.js finds such checks in this folder and fails until each
-  has a case: a committed violation that it reports when only an own path is staged.
+  has a case: a committed violation that it reports when only an own path is staged, and reports or fails on a missing
+  file when only the deletion of one is.
 - Existing violations: fix them, or add a ratchet baseline (a JSON file with a count and a reason per file) that
   fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions, with one
   counted exception, the green-ok marker of the next item.

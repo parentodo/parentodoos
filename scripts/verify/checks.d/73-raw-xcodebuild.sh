@@ -9,13 +9,15 @@ mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "RAW-XCODEBUILD: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
   source scripts/verify/lib/select.sh
-  select_staged RAW-XCODEBUILD --present
   # A staged baseline, like a staged copy of this check, of its logic or of the select helper (SELECT_SCOPE), changes
-  # the verdict on every file.
+  # the verdict on every file. So does a deleted one, which only a selection with the deleted paths holds.
+  select_staged RAW-XCODEBUILD
+  widen="$SELECT_SCOPE"
   for f in "${SELECTED[@]}"; do
-    [ "$f" != scripts/verify/raw-xcodebuild-baseline.json ] || SELECT_SCOPE=all
+    [ "$f" != scripts/verify/raw-xcodebuild-baseline.json ] || widen=all
   done
-  if [ "$SELECT_SCOPE" != all ]; then
+  if [ "$widen" != all ]; then
+    select_staged RAW-XCODEBUILD --present
     exec node scripts/verify/check-raw-xcodebuild.js --root "$root" --files "${SELECTED[@]}"
   fi
 fi
