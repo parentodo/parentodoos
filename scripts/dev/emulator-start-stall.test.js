@@ -12,7 +12,8 @@ const test = require("node:test");
 const libSource = path.join(__dirname, "emulator-lib.sh");
 
 // mode: "slow" logs a new line every 5 s for 90 s, then is ready; "silent" logs once and then nothing; "spam" logs the
-// same line every second and is never ready (both first wait FIRST_LINE_DELAY, as a fork on a loaded imac did); "exits" logs once and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS,
+// same line every second and is never ready (both first wait FIRST_LINE_DELAY, as a fork on a loaded imac did); "mute" never writes a line;
+// "exits" logs once and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS,
 // unset for the default. staleLock: a lock dir that many seconds old with no holder file, left by a start KILLed
 // between its mkdir and its holder write.
 function startSuite(t, { mode, stall, staleLock }) {
@@ -43,6 +44,8 @@ case "$STUB_MODE" in
   spam)
     /bin/sleep "$FIRST_LINE_DELAY"
     while :; do echo "i  functions: Loading functions definitions"; /bin/sleep 1; done ;;
+  mute)
+    exec /bin/sleep 600 ;;
   exits)
     echo "Error: the functions emulator could not load its code"
     exit 1 ;;
@@ -65,7 +68,7 @@ eval "_emu_window_start() $(declare -f _emu_progress_reset | tail -n +2)"
 _emu_progress_reset() {
   local pid
   pid=$(cat "$EMU_PID_FILE" 2>/dev/null || true)
-  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ ! -s "$EMU_LOG_FILE" ]; do /bin/sleep 0.1; done
+  while [ "$STUB_MODE" != mute ] && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ ! -s "$EMU_LOG_FILE" ]; do /bin/sleep 0.1; done
   _emu_window_start
 }
 REPO="$(cd "$2" && pwd -P)"
@@ -126,6 +129,13 @@ test("a start whose log repeats one line fails as stalled and names that line", 
   const result = await startSuite(t, { mode: "spam", stall: 3 });
   assert.equal(result.start, "refused", result.output);
   assert.match(result.output, /ERROR: Emulators are not ready and the last line of \S+emulators\.log has not changed for 3s, so the start is stalled; stopping it\. Its last log line: i {2}functions: Loading functions definitions/, result.output);
+  assert.match(result.output, /stopped \d+/, "the stalled emulator was not stopped");
+});
+
+test("a start whose emulator never writes a line fails as stalled with an empty log", LIMIT, async (t) => {
+  const result = await startSuite(t, { mode: "mute", stall: 3 });
+  assert.equal(result.start, "refused", result.output);
+  assert.match(result.output, /has not changed for 3s, so the start is stalled; stopping it\. Its last log line: <the log is empty>/, result.output);
   assert.match(result.output, /stopped \d+/, "the stalled emulator was not stopped");
 });
 
