@@ -5,7 +5,7 @@ const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, gitEnv, git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, gitEnv, git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, integrationRepo } = require("./review-receipt.fixture.js");
 
 // macOS /bin/bash is 3.2, which has no mapfile; the first draft of this script failed there, so every run uses it.
 const rerecordPath = path.join(__dirname, "rerecord-copies.sh");
@@ -206,4 +206,56 @@ test("a receipt whose store copy is missing is recorded again from an unchanged 
   assert.doesNotMatch(result.stdout, /already has report copies/);
   assert.equal(sha256(copy), receipt.reportSha256, "the copy is back, with the reviewed bytes");
   assert.equal(run(repo, ["verify-report", head]).status, 0);
+});
+
+// Pre-review attack r5 (attacker 3 F1): "already has report copies" must mean the store holds both copies with the
+// reviewed bytes. A copy that is there but changed, and a lane report copy that is gone, are recorded again.
+for (const [label, key, spoil, refusal] of [
+  ["a review report copy with changed bytes", "reportSha256", (copy) => fs.appendFileSync(copy, "\nVerdict: REQUEST_CHANGES\n"), /REPORT-COPY: the store copy .* no longer has sha256/],
+  ["a removed lane report copy", "laneReportSha256", (copy) => fs.rmSync(copy), /REPORT-COPY: the receipt store has no copy of lane report/],
+]) {
+  test(label + " is put back from the unchanged report, not reported done", (t) => {
+    const repo = makeRepo(t);
+    git(repo, "branch", "dev/build");
+    const base = git(repo, "rev-parse", "HEAD");
+    git(repo, "checkout", "-q", "-b", "lane");
+    const head = commit(repo, "lane work");
+    assert.equal(record(repo, base + ".." + head).status, 0);
+    const receipt = readReceipt(receiptFile(repo, head));
+    const copy = path.join(receiptDir(repo), "reports", receipt[key] + ".md");
+    spoil(copy);
+    assert.match(run(repo, ["verify-report", head]).stderr, refusal);
+    const result = rerecord(repo, head);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /already has report copies/);
+    assert.equal(sha256(copy), receipt[key], "the copy is back, with the reviewed bytes");
+    assert.equal(run(repo, ["verify-report", head]).status, 0);
+  });
+}
+
+test("a re-record keeps a merge-only receipt merge-only", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const laneHead = commitFiles(repo, "lane work", { "functions/src/lane.js": "module.exports = 1;\n" });
+  assert.equal(record(repo, start + ".." + laneHead).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  const devHead = commitFiles(repo, "dev/build work", { "functions/src/dev.js": "module.exports = 2;\n" });
+  git(repo, "checkout", "-q", "lane");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge dev/build", "dev/build");
+  const mergeHead = git(repo, "rev-parse", "HEAD");
+  const recorded = record(repo, devHead + ".." + mergeHead, "APPROVE", ["--merge-only"]);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const file = receiptFile(repo, mergeHead);
+  assert.equal(stripCopies(file).scope, "merge");
+  const result = rerecord(repo, mergeHead);
+  assert.equal(result.status, 0, result.stderr);
+  const again = readReceipt(file);
+  assert.equal(again.scope, "merge", "a re-record is no new review, so it cannot widen what the review covered");
+  assert.match(again.reportSha256, /^[0-9a-f]{64}$/);
+
+  fs.writeFileSync(file, JSON.stringify({ ...stripCopies(file), scope: "resolution" }, null, 2));
+  const unknown = rerecord(repo, mergeHead);
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stderr, /SCOPE: .* names a scope that is not "merge"/);
 });
