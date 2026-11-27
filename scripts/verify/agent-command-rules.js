@@ -21,7 +21,7 @@ const READ_ONLY_GIT = new Set([
 ]);
 const FASTLANE_PLATFORMS = new Set(["ios", "android", "mac"]);
 const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token", "-c", "--config"]);
-const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
+const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
 const HOOKS_PATH_KEY = /^core\.hookspath$/i;
@@ -181,9 +181,24 @@ function skipsHooks(args, at) {
   return null;
 }
 
-// Verbs that write a commit on the current branch. --abort and --quit only end an operation.
-const COMMIT_VERBS = new Set(["commit", "merge", "revert", "cherry-pick", "am", "rebase", "pull", "commit-tree"]);
-const makesCommit = (args, at) => COMMIT_VERBS.has(args[at]) && !args.slice(at + 1).some((a) => a === "--abort" || a === "--quit");
+// While the playbooks are unread only these verbs run: every other one, a user alias and a verb built by the shell
+// included, may make a commit. READ_ONLY_GIT cannot serve as the whole list because it also exempts --no-verify,
+// and push, fetch or add run hooks or write refs.
+const NO_COMMIT_GIT = new Set([
+  ...READ_ONLY_GIT,
+  "merge-base", "fetch", "worktree", "branch", "tag", "remote", "config", "add", "rm", "mv", "restore", "reset", "checkout", "switch",
+  "stash", "clean", "push", "apply", "init", "clone", "symbolic-ref", "update-ref", "check-ignore", "diff-tree", "diff-index", "count-objects",
+]);
+// Verbs that end a commit-making operation when --abort or --quit comes straight after them.
+const ENDS_OPERATION = new Set(["merge", "revert", "cherry-pick", "am", "rebase"]);
+const LITERAL_VERB = /^[A-Za-z][A-Za-z0-9-]*$/;
+function mayMakeCommit(args, at) {
+  const verb = args[at];
+  if (verb === undefined) return false;
+  if (!LITERAL_VERB.test(verb)) return true;
+  if (ENDS_OPERATION.has(verb) && /^--(abort|quit)$/.test(args[at + 1] || "")) return false;
+  return !NO_COMMIT_GIT.has(verb);
+}
 
 function checkGit(args, command, commitRefusal) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
@@ -196,7 +211,7 @@ function checkGit(args, command, commitRefusal) {
     if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
   }
   const skip = skipsHooks(args, at);
-  if (skip || !makesCommit(args, at) || !commitRefusal) return skip;
+  if (skip || !mayMakeCommit(args, at) || !commitRefusal) return skip;
   return verbatimRefusal("PLAYBOOK-NOT-READ", commitRefusal);
 }
 

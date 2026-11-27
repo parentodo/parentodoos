@@ -57,9 +57,57 @@ test("a commit refusal also refuses every other git verb that makes a commit", (
   assert.equal(gated("git pull origin x && git push origin main").id, "DEPLOY-HUMAN-ONLY");
 });
 
+const TRIES_TO_HIDE_A_COMMIT = [
+  "git commit -m --abort",
+  "git commit --abort",
+  "git commit-tree --quit HEAD",
+  "git merge x -m --quit",
+  "git rebase x --abort",
+  "git subtree add --prefix=p origin main",
+  "git replay --advance main a..b",
+  "git fast-import",
+  "git filter-branch --msg-filter cat",
+  "git --attr-source HEAD commit -m x",
+  "git $(echo commit) -m x",
+  "git `echo commit` -m x",
+  "git $VERB -m x",
+  "git -c alias.ci=commit ci -m x",
+  "git commit -h",
+  "git commit --dry-run",
+];
+const MAKES_NO_COMMIT = [
+  "git",
+  "git --version",
+  "git status",
+  "git log --oneline -3",
+  "git diff HEAD",
+  "git show HEAD",
+  "git rev-parse HEAD",
+  "git merge-base a b",
+  "git fetch origin",
+  "git worktree list",
+  "git branch --list",
+  "git -C wt status",
+  "git add -A",
+  "git checkout -- x",
+  "git merge --abort",
+  "git rebase --quit",
+  "git cherry-pick --abort",
+  "git am --quit",
+  "git revert --abort",
+];
+
+test("a commit refusal is deny by default and names the git verbs that make no commit", () => {
+  const gated = makeEvaluator("X");
+  for (const command of TRIES_TO_HIDE_A_COMMIT) {
+    assert.deepEqual(gated(command), { allowed: false, id: "PLAYBOOK-NOT-READ", message: "X" }, command);
+  }
+  for (const command of MAKES_NO_COMMIT) assert.equal(gated(command).allowed, true, command);
+});
+
 test("without a commit refusal every commit form is allowed, as the exported evaluate always did", () => {
   const open = makeEvaluator(null);
-  for (const command of [...COMMITS, ...COMMIT_VERBS, ...NOT_COMMITS]) {
+  for (const command of [...COMMITS, ...COMMIT_VERBS, ...NOT_COMMITS, ...TRIES_TO_HIDE_A_COMMIT, ...MAKES_NO_COMMIT]) {
     assert.equal(open(command).allowed, true, command);
     assert.equal(evaluate(command).allowed, true, command);
   }
@@ -91,7 +139,7 @@ test("the real bash-guard.sh refuses git commit for an agent that loaded poteto-
 
   const refused = run("git -C /some/worktree commit -m x");
   assert.equal(refused.status, 2, refused.stderr);
-  assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this git commit\./);
+  assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this git command, which can make a commit\./);
   assert.match(refused.stderr, /parentodo-lane\.md/);
   assert.match(refused.stderr, /Then retry the commit unchanged\.\n$/);
   assert.equal(run("ls").status, 0);
