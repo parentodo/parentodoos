@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 const { once } = require("node:events");
 const { spawn, spawnSync } = require("node:child_process");
@@ -94,6 +95,35 @@ test("a session label gets a push through only while that session holds the lock
   assert.equal(bare.status, 1, output(bare));
   assert.match(bare.stderr, /^PUSH-LOCK: this push does not hold the dev\/build lock \S+\.session, /m);
   assert.equal(onRemote(), "");
+});
+
+// The checks of a landing push run script tests, whose fixture pushes hold locks of their own: with the session
+// setting they would look for the session on that lock and stop.
+test("pre-push does not hand the session to the checks it runs", async (t) => {
+  const { repo, hooks, lane, onRemote } = armed(t);
+  const seen = path.join(path.dirname(repo), "seen");
+  const runner = path.join(hooks, "../../verify/run-checks.sh");
+  fs.rmSync(runner);
+  fs.writeFileSync(runner, '#!/usr/bin/env bash\necho "session=${PARENTODO_DEV_LOCK_SESSION:-none}" > ' + JSON.stringify(seen) + "\n", { mode: 0o755 });
+  await session(t, repo, "train-c");
+  const push = bash(repo, '"$0" --session train-c origin lane', PUSH_STD);
+  assert.equal(push.status, 0, output(push));
+  assert.equal(onRemote(), lane);
+  assert.equal(fs.readFileSync(seen, "utf8"), "session=none\n");
+});
+
+// The record of a session outlives its holder. A push that names it and holds the member file must not pass on that.
+test("pre-push refuses a member push when the session holder is gone, whatever the record says", async (t) => {
+  const { repo, onRemote, ranModes } = armed(t);
+  const s = await session(t, repo, "train-c");
+  await s.kill();
+  assert.match(fs.readFileSync(lockEnv.PARENTODO_DEV_LOCK_PATH, "utf8"), /^kind=gate-session\nlabel=train-c$/m);
+  const flockByHand = 'exec 195>>"$PARENTODO_DEV_LOCK_PATH.session"; perl -MFcntl=:flock -e \'open(my $f, ">&=", 195) or exit 1; flock($f, LOCK_EX | LOCK_NB) or exit 1\' || exit 9; ';
+  const r = bash(repo, flockByHand + "PARENTODO_DEV_LOCK_SESSION=train-c git push origin lane");
+  assert.equal(r.status, 1, output(r));
+  assert.match(r.stderr, /^dev-build-lock: no gate session 'train-c' holds /m);
+  assert.equal(onRemote(), "");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
 });
 
 test("done and abandon release the session, and the holder says which", async (t) => {

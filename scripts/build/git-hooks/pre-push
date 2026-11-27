@@ -49,6 +49,8 @@ lock_mine || refuse "PUSH-LOCK: this push does not hold the dev/build lock $(loc
 lock_kind="$(sed -n 's/^kind=//p' "$(lock_path)")"
 # git push keeps the lock. The checks below must not: a process one of them leaves behind would hold it after the push.
 lock_drop
+# The checks run script tests whose fixture pushes hold locks of their own; the session of this push is not theirs.
+unset PARENTODO_DEV_LOCK_SESSION
 
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
