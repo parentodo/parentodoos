@@ -10,9 +10,9 @@
 //
 // Only main() creates a Firestore client, and only after guardTarget passes; the opener and the mode functions are
 // not exported. run() works on an injected db: a reviewer once called run() in-process without one and it reached
-// production. Owner orders: unsubscribe-legacy-guides-order.js. firebase-admin is resolved from
-// functions/ only then, so the pure parts load at the repo root. --snapshot-out and --snapshot list Todo paths with updateTime through an empty projection (.select()):
-// no Custom Todo content is fetched.
+// production. firebase-admin is resolved from functions/ only then, so the pure parts load at the repo root. Owner
+// orders: unsubscribe-legacy-guides-order.js. --snapshot-out and --snapshot read Todos through an empty projection
+// (.select()), so no Custom Todo content is fetched.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -500,7 +500,8 @@ function openFirestore(options, env, resolve, guardDeps) {
 
 // The CLI, and the only entry that builds a client. deps.resolve replaces firebase-admin with a fake; the other seams
 // (orderSource, now, random) are accepted only together with it, and an in-process call without it is refused. Code
-// that loads this file as the main module (Module._load(file, null, true)) is running the CLI; the guard still runs. Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
+// that loads this file as the main module (Module._load(file, null, true)) is running the CLI; the guard still runs.
+// Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
 async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   let options;
   try {
@@ -514,7 +515,6 @@ async function main(argv = process.argv.slice(2), env = process.env, deps = {}) 
     console.error("main(): orderSource, now and random are test seams and need a fake resolve; the CLI takes none of them.");
     return 1;
   }
-  // The real firebase-admin is used only when this file is the program node started, never from an in-process call.
   const resolve = deps.resolve || (require.main === module ? resolveFromFunctions : null);
   if (!resolve) {
     console.error("main() was called in-process without a fake resolve; only the CLI (node scripts/tools/unsubscribe-legacy-guides.js) builds a real client.");

@@ -1,15 +1,14 @@
 "use strict";
 
 // Owner orders for scripts/tools/unsubscribe-legacy-guides.js. An order is scripts/tools/owner-orders/<id>.txt as the
-// remote dev/build has it now: it got there through the hooks and an independent review receipt. The worktree, the
-// index and local commits are never read, so skip-worktree, a planted file or a local commit cannot stand in for it.
-// Only the checkout's origin URL is read from it. ls-remote, fetch and cat-file run by URL in a fresh scratch bare repo,
-// so the checkout's objects, refs, replace objects and repo config play no part; both ls-remote calls run outside any
-// repository, and a fetch redirected by a write to the scratch config must still hash to the commit ls-remote named; git runs by absolute path with
-// --no-replace-objects and an allow-listed environment, and only the exact ref refs/heads/<branch> counts. What this cannot
-// stop: an agent that repoints origin, rewrites user-level config (~/.gitconfig, ~/.ssh/config), edits this script or
-// opens firebase-admin itself. The order guards
-// against mistakes, not intent; the real control is that no prod credentials exist outside the owner's terminal.
+// remote dev/build has it now: it got there through the hooks and an independent review receipt. Only the checkout's
+// origin URL is read from it; its worktree, index, commits, objects, replace refs and config play no part. Both
+// ls-remote calls run outside any repository, fetch and cat-file run in a fresh scratch bare repo, and every object on
+// the path is hashed against the commit ls-remote named. git runs by absolute path with --no-replace-objects and an
+// allow-listed environment, and only the exact ref refs/heads/<branch> counts. What this cannot stop: an agent that
+// repoints origin, rewrites user-level config (~/.gitconfig, ~/.config/git/config, ~/.ssh/config), edits this script
+// or git, or opens firebase-admin itself. The order guards against mistakes, not intent; the real control is that no
+// prod credentials exist outside the owner's terminal.
 
 const fs = require("node:fs");
 const os = require("node:os");
@@ -32,8 +31,8 @@ const ORDER_SOURCE = Object.freeze({
 
 // An allow-list, so no variable (GIT_*, XDG_CONFIG_HOME, DEVELOPER_DIR for the /usr/bin/git xcrun shim, one added
 // later) can point git at other config or another git. HOME comes from the account, not the environment, and the
-// system config (inside Xcode here, and writable by this account) is not read. GH_TOKEN and
-// GITHUB_TOKEN stay for the gh credential helper of the private origin: a token authenticates, it cannot move the URL.
+// system config (inside Xcode here, and writable by this account) is not read. GH_TOKEN and GITHUB_TOKEN stay for the
+// gh credential helper of the private origin: a token authenticates, it cannot move the URL.
 const ENV_ALLOWED = new Set(["TMPDIR", "SSH_AUTH_SOCK", "LANG", "USER", "GH_TOKEN", "GITHUB_TOKEN"]);
 function cleanEnv(env) {
   const kept = Object.fromEntries(Object.entries(env).filter(([key]) => ENV_ALLOWED.has(key) || key.startsWith("LC_")));
