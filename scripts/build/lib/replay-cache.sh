@@ -6,9 +6,15 @@
 # <git common dir>/parentodo-replay-cache, beside the render stamps of lib/render-skip.sh.
 # PARENTODO_REPLAY_CACHE_DIR names another folder, except in the merge gate (MERGE_GATE=true) and the nightly tier, which
 # always use the checkout's own folder: a folder no guard knows would let a hand-written stamp skip a suite.
-# PARENTODO_REPLAY_NO_CACHE=1 runs everything and still records. A stamp is "<digest> <date> <time> <seconds> <commit>",
-# the commit being HEAD of the run that passed ("+changes" when its worktree differed from HEAD); a stamp without one
-# is not a hit.
+# PARENTODO_REPLAY_NO_CACHE=1 runs everything and still records.
+# A stamp is "<digest> <date> <time> <seconds> <commit> <run> <log>": the commit is HEAD of the run that passed
+# ("+changes" when its worktree differed from HEAD), the run names that build, and the log, always <stamp>.log, is a
+# copy of its pass log ending in the record line. A hit needs all of them: a stamp that names no commit (in the merge
+# gate and the nightly: no commit of this repository), no run, or a log without the record line for this key and a
+# passing test run is no hit, and the hit line names the run, commit, key and log. GIT_DIR and GIT_COMMON_DIR never
+# move the folder: every git call here reads $REPO_DIR itself.
+# Threat model: an agent that takes a shortcut, not an attacker with the machine. A pass written by hand is refused by
+# the Bash guard (CHECK-PASS-FORGED) in its plain forms, and any other forgery is visible in the hit line.
 # Any failure to compute a key runs the suite. build/replay-inputs.js checks that the in= columns are complete.
 
 source "$SCRIPT_DIR/lib/input-digest.sh"
@@ -51,17 +57,30 @@ sys.exit(1)
   printf '%s\n%s\n' "$xcode" "$device"
 }
 
+# replay_git <args>: git on this checkout. A GIT_DIR or GIT_COMMON_DIR from the caller would point the cache folder, the
+# digest's file list and the recorded commit at another repository (review r2 B4).
+replay_git() {
+  env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$REPO_DIR" "$@"
+}
+
+# True in the merge gate and the nightly, where a hit skips a suite for a landing.
+replay_cache_strict() {
+  [ "${MERGE_GATE:-false}" = true ] || [ "${PARENTODO_REPLAY_TIER:-gate}" = nightly ]
+}
+
 # Prints the cache folder, or nothing outside a git checkout.
 replay_cache_dir() {
   local common
   if [ -n "${PARENTODO_REPLAY_CACHE_DIR:-}" ]; then
-    if [ "${MERGE_GATE:-false}" != true ] && [ "${PARENTODO_REPLAY_TIER:-gate}" != nightly ]; then
+    if ! replay_cache_strict; then
       printf '%s\n' "$PARENTODO_REPLAY_CACHE_DIR"
       return 0
     fi
     log "replay cache: PARENTODO_REPLAY_CACHE_DIR=$PARENTODO_REPLAY_CACHE_DIR is ignored in the merge gate and the nightly; they use the checkout's own folder" >&2
   fi
-  common="$(cd "$REPO_DIR" && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
+  [ -z "${GIT_DIR:-}${GIT_COMMON_DIR:-}" ] ||
+    log "replay cache: GIT_DIR/GIT_COMMON_DIR are ignored; the cache folder is the one of $REPO_DIR" >&2
+  common="$(replay_git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
   [ -z "$common" ] || printf '%s/parentodo-replay-cache\n' "$common"
 }
 
@@ -75,7 +94,7 @@ replay_run_files() {
     set -o pipefail
     cd "$REPO_DIR" || exit 1
     for spec in $REPLAY_MODULE_INPUTS_WHEN_PRESENT $REPLAY_MODULE_INPUTS ${specs[@]+"${specs[@]}"} $REPLAY_HARNESS_FILES; do
-      listed="$(git -c core.quotePath=false ls-files -co --exclude-standard -- "$spec")" || exit 1
+      listed="$(replay_git -c core.quotePath=false ls-files -co --exclude-standard -- "$spec")" || exit 1
       if [ -z "$listed" ] && ! grep -qxF -- "$spec" <<<"$(printf '%s\n' $REPLAY_MODULE_INPUTS_WHEN_PRESENT)"; then
         echo "$LOG_PREFIX replay cache: $spec matches no file" >&2
         exit 1
@@ -102,7 +121,7 @@ caller env $ambient"
 # once, because the pass of another lane may prune the stored one before the coverage gate reads it, and touches the
 # recorded pass, so pruning drops the passes used least recently.
 replay_cache_prepare() {
-  local i digest stamp line copy fields
+  local i digest stamp line copy fields why pass_line
   REPLAY_RUN_DIGESTS=()
   REPLAY_RUN_HITS=()
   for i in "${!REPLAY_RUN_NAMES[@]}"; do
@@ -110,6 +129,8 @@ replay_cache_prepare() {
     REPLAY_RUN_HITS[i]=""
   done
   REPLAY_CACHE_DIR="$(replay_cache_dir)"
+  # Set before the lanes fork, so every pass of this build records the same run.
+  REPLAY_WRITER_RUN="$(if [ "${MERGE_GATE:-false}" = true ]; then echo merge-gate; elif [ "${PARENTODO_REPLAY_TIER:-gate}" = nightly ]; then echo nightly; else echo build; fi)-$(hostname -s 2>/dev/null || echo host)-$(date -u '+%Y%m%dT%H%M%SZ')-$$"
   if [ -z "$REPLAY_CACHE_DIR" ]; then
     log "replay cache off: $REPO_DIR is not a git checkout; every replay suite runs"
     return 0
@@ -134,16 +155,33 @@ replay_cache_prepare() {
     stamp="$REPLAY_CACHE_DIR/replay-${REPLAY_RUN_NAMES[$i]}.$digest"
     line="$(cat "$stamp" 2>/dev/null || true)"
     copy="$TEST_OUTPUT_DIR/Parentodo-replay-${REPLAY_RUN_NAMES[$i]}.coverage.json"
-    # The coverage gate reads the recorded coverage in place of a result bundle, so a hit needs both files.
     read -r -a fields <<< "$line" || true
-    if [ "${fields[0]:-}" = "$digest" ] && [[ "${fields[4]:-}" =~ ^[0-9a-f]{40}(\+changes)?$ ]] &&
-      cp "$stamp.coverage.json" "$copy" 2>/dev/null && [ -s "$copy" ]; then
-      touch "$stamp" "$stamp.coverage.json" 2>/dev/null || true
-      REPLAY_RUN_HITS[i]="$copy"
-      log "replay cache hit: ${REPLAY_RUN_NAMES[$i]} (digest $digest, commit ${fields[4]}, passed ${fields[1]} ${fields[2]}, in $REPLAY_CACHE_DIR)"
-    elif [ "${fields[0]:-}" = "$digest" ]; then
-      log "replay cache: the stamp of ${REPLAY_RUN_NAMES[$i]} names no commit or has no coverage; it runs"
+    [ "${fields[0]:-}" = "$digest" ] || continue
+    why="" pass_line=""
+    if [ -L "$stamp" ] || [ -L "$stamp.coverage.json" ] || [ -L "$stamp.log" ]; then
+      why="a file of it is a symlink"
+    elif ! [[ "${fields[4]:-}" =~ ^[0-9a-f]{40}(\+changes)?$ ]]; then
+      why="it names no commit"
+    elif replay_cache_strict && ! replay_git cat-file -e "${fields[4]%+changes}^{commit}" 2>/dev/null; then
+      why="its commit ${fields[4]} is no commit of this repository"
+    elif [ -z "${fields[5]:-}" ] || [ "${fields[6]:-}" != "$stamp.log" ]; then
+      why="it names no writer run or not its own log $stamp.log"
+    elif ! grep -qxF "replay cache: recorded the pass of ${REPLAY_RUN_NAMES[$i]} (digest $digest, commit ${fields[4]}, run ${fields[5]})" "$stamp.log" 2>/dev/null; then
+      why="its log $stamp.log is missing or holds no record line for this key, commit and run"
+    # xcodebuild ends a passing run with "** TEST EXECUTE SUCCEEDED **"; XCTest and Swift Testing print the counts.
+    elif ! pass_line="$(grep -m1 -aE '\*\* TEST (EXECUTE )?SUCCEEDED \*\*|Executed [0-9]+ tests?, with 0 failures|Test run with [0-9]+ tests? .*passed' "$stamp.log")"; then
+      why="its log $stamp.log holds no passing test run"
+    # The coverage gate reads the recorded coverage in place of a result bundle, so a hit needs it too.
+    elif ! cp "$stamp.coverage.json" "$copy" 2>/dev/null || [ ! -s "$copy" ]; then
+      why="it has no coverage"
     fi
+    if [ -n "$why" ]; then
+      log "replay cache: the stamp of ${REPLAY_RUN_NAMES[$i]} is no hit, so it runs: $why"
+      continue
+    fi
+    touch "$stamp" "$stamp.coverage.json" "$stamp.log" 2>/dev/null || true
+    REPLAY_RUN_HITS[i]="$copy"
+    log "replay cache hit: ${REPLAY_RUN_NAMES[$i]} (digest $digest, commit ${fields[4]}, run ${fields[5]}, passed ${fields[1]} ${fields[2]}, in $REPLAY_CACHE_DIR, log $stamp.log: ${pass_line//[$'\t\r']/ })"
   done
 }
 
@@ -168,7 +206,7 @@ replay_cache_write() {
 # inputs changed while it ran, so the next build covers the edit. The coverage report is stored with the checkout's
 # path, which the coverage gate strips: a hit in another worktree joins it by path inside the repo.
 replay_cache_record() {
-  local i="$1" xcresult="$2" seconds="$3" name="${REPLAY_RUN_NAMES[$1]}" digest="${REPLAY_RUN_DIGESTS[$1]}" now stamp old n=0 commit
+  local i="$1" xcresult="$2" seconds="$3" name="${REPLAY_RUN_NAMES[$1]}" digest="${REPLAY_RUN_DIGESTS[$1]}" now stamp old n=0 commit record
   [ -n "$REPLAY_CACHE_DIR" ] && [ -n "$digest" ] || return 0
   now="$(replay_digest "$i" 2>/dev/null)" || now=""
   if [ "$now" != "$digest" ]; then
@@ -176,30 +214,33 @@ replay_cache_record() {
     return 0
   fi
   stamp="$REPLAY_CACHE_DIR/replay-$name.$digest"
-  commit="$(git -C "$REPO_DIR" rev-parse --verify --quiet HEAD 2>/dev/null)" || commit=""
+  commit="$(replay_git rev-parse --verify --quiet HEAD 2>/dev/null)" || commit=""
   if [ -z "$commit" ]; then
     log "replay cache: no HEAD commit in $REPO_DIR; no pass recorded for $name"
     return 0
   fi
-  git -C "$REPO_DIR" diff --quiet HEAD -- 2>/dev/null || commit="$commit+changes"
+  replay_git diff --quiet HEAD -- 2>/dev/null || commit="$commit+changes"
+  record="replay cache: recorded the pass of $name (digest $digest, commit $commit, run $REPLAY_WRITER_RUN)"
   if ! mkdir -p "$REPLAY_CACHE_DIR" || ! (
     set -o pipefail
     xcrun xccov view --report --json "$xcresult" | python3 -c '
 import json, os, sys
 json.dump({"roots": sorted({sys.argv[1], os.path.realpath(sys.argv[1])}), "report": json.load(sys.stdin)}, sys.stdout)
 ' "$REPO_DIR" | replay_cache_write "$stamp.coverage.json"
-  ) || ! printf '%s %s %s %s\n' "$digest" "$(date '+%Y-%m-%d %H:%M:%S')" "$seconds" "$commit" | replay_cache_write "$stamp"; then
+  ) || ! { cat "$(pass_log "replay-$name")" 2>/dev/null; printf '%s\n' "$record"; } | replay_cache_write "$stamp.log" ||
+    ! printf '%s %s %s %s %s %s\n' "$digest" "$(date '+%Y-%m-%d %H:%M:%S')" "$seconds" "$commit" "$REPLAY_WRITER_RUN" "$stamp.log" |
+      replay_cache_write "$stamp"; then
     log "replay cache: could not store the pass of $name in $REPLAY_CACHE_DIR; no pass recorded"
     return 0
   fi
   printf '%s\n' "$seconds" | replay_cache_write "$REPLAY_CACHE_DIR/replay-$name.seconds" || true
-  log "replay cache: recorded the pass of $name (digest $digest, commit $commit, ${seconds}s, in $REPLAY_CACHE_DIR)"
+  log "$record in ${seconds}s; stamp $stamp, log $stamp.log"
   for old in $(ls -t "$REPLAY_CACHE_DIR" 2>/dev/null); do
     case "$old" in
-      "replay-$name".*.coverage.json|"replay-$name.seconds") continue ;;
+      "replay-$name".*.coverage.json|"replay-$name".*.log|"replay-$name.seconds") continue ;;
       "replay-$name".*) n=$((n + 1)) ;;
       *) continue ;;
     esac
-    [ "$n" -le "$REPLAY_CACHE_KEEP" ] || rm -f "$REPLAY_CACHE_DIR/$old" "$REPLAY_CACHE_DIR/$old.coverage.json"
+    [ "$n" -le "$REPLAY_CACHE_KEEP" ] || rm -f "$REPLAY_CACHE_DIR/$old" "$REPLAY_CACHE_DIR/$old.coverage.json" "$REPLAY_CACHE_DIR/$old.log"
   done
 }
