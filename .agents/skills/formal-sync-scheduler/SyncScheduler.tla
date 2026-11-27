@@ -654,9 +654,11 @@ Send(d, p) ==
          isCreate == o.kind \in CreateKinds
          isPurge == o.kind = "purge"
          doc == srvOps[i].st
-         \* commitChainShift refuses a gone actor before it reads anything of the family (chain-shift.js:126-129),
-         \* so that reply is never a stored result and writes no receipt.
-         replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt /\ ~Gone(o.dev)
+         \* Code today has no shift receipt and refuses a gone actor first (chain-shift.js:128-145). QA as decided reads
+         \* the receipt first (design-qa-receipts-v2 P-S step 1; the receipt get is open to its actor, departed or not), so a
+         \* departed actor's re-send of a decided shift replays the stored result. The QA lane must find the family without
+         \* users.family_id for that read (#110: commitChainShift takes the family id from the request).
+         replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt
          stored == isPurge /\ ~Gone(o.dev) /\ (receipt[i].out = "ok" \/ (Fixed("QA") /\ doc \in Terminal))
          stDone == isStatus /\ Fixed("QA") /\ doc \in Terminal
          stMissing == isStatus /\ Fixed("QA") /\ Fixed("LC2") /\ doc = "absent"
@@ -689,9 +691,11 @@ Send(d, p) ==
                 []   shTerm -> [out |-> "terminal", rows |-> EmptyFn]
                 []   OTHER -> [out |-> e.out,
                                rows |-> IF e.out = "ok" THEN [c \in e.scope |-> VRow(newSrv[c])] ELSE EmptyFn]
-         \* The status transaction acked the op doc itself (QA), and a create transaction always does, so no ack
+         \* The status transaction acked the op doc itself (QA), a create transaction always does, and with QA a shift's
+         \* ok (evaluated or replayed) sets its op doc in the same transaction (design-qa-receipts-v2 P-S step 5), so no ack
          \* transaction follows.
-         inTxn == res.out = "ok" /\ ((isStatus /\ Fixed("QA") /\ (stDone \/ doc = "queued")) \/ isCreate)
+         inTxn == res.out = "ok" /\ ((isStatus /\ Fixed("QA") /\ (stDone \/ doc = "queued")) \/ isCreate
+                                     \/ (isShift /\ Fixed("QA") /\ doc \in {"queued", "acknowledged"}))
      IN IF ~online[d]
         THEN /\ SetSlot(d, p, [s EXCEPT !.ph = IF p = "direct" THEN "store" ELSE "replied", !.out = "network"])
              /\ UNCHANGED <<subj, srv, rev, srvOps, receipt, used, applied, appliedIds, cause, ideal>>
@@ -720,7 +724,8 @@ Send(d, p) ==
              /\ receipt' = IF \/ isShift /\ Fixed("QA") /\ evals /\ ~Retryable(e.out) /\ ~Gone(o.dev)
                               \/ isPurge /\ evals /\ e.out = "ok"
                            THEN [receipt EXCEPT ![i] = [out |-> e.out, rows |-> res.rows]] ELSE receipt
-             /\ srvOps' = IF (isCreate \/ (isStatus /\ Fixed("QA"))) /\ evals /\ e.out = "ok" /\ doc = "queued"
+             /\ srvOps' = IF \/ (isCreate \/ (isStatus /\ Fixed("QA"))) /\ evals /\ e.out = "ok" /\ doc = "queued"
+                             \/ isShift /\ Fixed("QA") /\ res.out = "ok" /\ doc = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> "acknowledged", code |-> ""]] ELSE srvOps
              /\ SetSlot(d, p, [s EXCEPT !.ph = IF p = "direct" /\ (lose \/ res.out # "ok") THEN "store" ELSE "replied",
                                         !.out = IF lose THEN "network" ELSE res.out,
