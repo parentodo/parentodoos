@@ -105,3 +105,119 @@ test("refuses the git commands that push without the pre-push hook", () => {
     assert.equal(idOf(command), "allowed", command);
   }
 });
+
+// Round 2 attack, R2-B1: the main checkout's pre-push on disk is older than the lock, so there a raw push runs beside a gate
+// and no hook refuses it. push-std.sh is the one push an agent runs.
+test("refuses a raw git push and names push-std.sh", () => {
+  for (const command of [
+    "git push",
+    "git push origin fix/x",
+    "git push -u origin HEAD",
+    "git push -n origin dev/build",
+    "git -C /Users/jpark/parentodoos push origin fix/x:fix/x",
+    "git --git-dir=c/.git push origin HEAD:refs/heads/gd1",
+    "git --git-dir=c/.git --work-tree=c push origin HEAD",
+    "GIT_DIR=c/.git git push origin HEAD:refs/heads/x",
+    "/usr/bin/git push origin fix/x",
+    "git-push origin fix/x",
+    "bash -c 'git push origin fix/x'",
+    "cd wt && git push origin fix/x",
+    "out=\"$(git push origin fix/x 2>&1)\"",
+    "hc exec --on imac /bin/zsh -lc 'cd wt && git push origin fix/x'",
+    "git push ../origin.git HEAD:refs/heads/x",
+  ]) {
+    const verdict = evaluate(command);
+    assert.equal(verdict.id, "RAW-GIT-PUSH", command);
+    assert.match(verdict.message, /Fix: .*scripts\/build\/push-std\.sh/, command);
+  }
+  for (const command of [
+    "git -c alias.p='push --no-verify' p origin HEAD:refs/heads/al1",
+    "git -c alias.p=push p origin HEAD",
+    "git -c 'alias.p=!git push' p",
+    "git config alias.p push",
+    "git config --global alias.sp 'send-pack'",
+    "git config set alias.p 'push -f'",
+  ]) {
+    assert.equal(idOf(command), "RAW-GIT-PUSH", command);
+  }
+  for (const command of [
+    "scripts/build/push-std.sh origin fix/x",
+    "scripts/build/push-std.sh --session train-c origin HEAD:dev/build",
+    "bash scripts/build/push-std.sh -n origin dev/build",
+    "cd wt && ./scripts/build/push-std.sh -u origin HEAD",
+    "git stash push -m wip",
+    "git log --grep push",
+    "git commit -m 'docs: git push goes through push-std.sh'",
+    "git config push.default simple",
+    "git config alias.st status",
+    "git -c alias.l='log --oneline' l",
+    "git remote set-url --push origin x",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+  assert.equal(idOf("git push origin dev/build:main"), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf("git push --no-verify origin fix/x"), "GIT-HOOK-SKIP");
+  assert.equal(idOf("git push origin HEAD:refs/gates/full/" + TREE), "CHECK-PASS-FORGED");
+  assert.equal(idOf("scripts/build/push-std.sh --session train-c origin HEAD:main"), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf("scripts/build/push-std.sh --session train-c origin HEAD:refs/gates/full/" + TREE), "CHECK-PASS-FORGED");
+});
+
+// R2-B2: node resolves merge-gate without its extension, and that run wrote a stamp.
+test("refuses the pass writers named without .js", () => {
+  for (const command of [
+    "node scripts/verify/merge-gate --record full",
+    "node ./scripts/verify/merge-gate --record design",
+    "./scripts/verify/merge-gate --record full",
+    "scripts/verify/merge-gate.js --record full",
+    "cd wt && node scripts/verify/Merge-Gate --record full",
+    "node scripts/verify/check-stamps record . all " + TREE + " - 20-shell-pipefail",
+    "scripts/verify/check-stamps record . all " + TREE + " - 20-shell-pipefail",
+  ]) {
+    assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
+  }
+  for (const command of [
+    "node scripts/verify/merge-gate --plan dev/build",
+    "node --test scripts/verify/merge-gate.test.js",
+    "node scripts/verify/check-stamps lookup . all " + TREE + " - 20-shell-pipefail",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+// Round 2 attack, N6: a glob that the shell expands to the lock file removes it like its name does.
+test("refuses a file writer whose glob can match the dev/build lock file", () => {
+  for (const command of [
+    "rm -f /tmp/*.lock",
+    "rm /tmp/parentodo-*",
+    "rm /tmp/parentodo-dev-b*",
+    "rm -f /private/tmp/*.lock",
+    "rm -rf /tmp/*",
+    "unlink /tmp/parentodo-dev-b?ild.lock",
+    "mv /tmp/parentodo-* /tmp/old/",
+    "rm /tmp/parentodo-dev-[a-c]uild.lock",
+    "rm /tmp/parentodo-dev-b*.session",
+    "rm /tmp/{parentodo,other}-dev-build.lock",
+    "rm /tmp/**/*.lock",
+    "rm /t*/parentodo-dev-b*.lo*",
+    "rm /tmp/parentodo-^x*",
+    "rm /tmp//*.lock",
+    "sudo rm -f /tmp/p*",
+    "bash -c 'rm -f /tmp/*.lock'",
+  ]) {
+    const verdict = evaluate(command);
+    assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
+    assert.match(verdict.message, /Fix: .*scripts\/build\/gate-running\.sh/, command);
+  }
+  for (const command of [
+    "rm -rf /tmp/wt-*",
+    "rm -rf /tmp/*.xcresult",
+    "rm -f /private/tmp/claude-501/scratchpad/*.lock",
+    "rm /tmp/other-*.lock",
+    "rm /tmp/parentodo-dev-[c-z]uild.lock",
+    "rm -rf /Volumes/Build/DerivedData/*",
+    "ls /tmp/*.lock",
+    "cat /tmp/parentodo-*",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});

@@ -92,9 +92,8 @@ test("allows the low-risk deploy path and everyday commands", () => {
     "firebase emulators:start --only auth,firestore",
     "firebase use",
     "firebase functions:log --only transitionTodoStatus",
-    "git push -u origin guard/agentguard",
-    "git push origin HEAD",
     "scripts/build/push-std.sh -u origin guard/agentguard",
+    "scripts/build/push-std.sh origin HEAD",
     "node scripts/tools/backfill-guide-anchors.js --dry-run",
     "node scripts/tools/migrate-inclusive-window-end.js --apply --emulator",
     "node --test scripts/tools/delete-activity-collection.test.js",
@@ -198,7 +197,7 @@ test("reads the git subcommand after -C, -c and --git-dir, and maps npx firebase
   }
   for (const command of [
     "git -C wt commit -m \"push origin main\"",
-    "git -C wt push -u origin guard/agentguard",
+    "git -C wt stash push -m wip",
     "git -C wt log --oneline main",
   ]) {
     assert.equal(idOf(command), "allowed", command);
@@ -393,7 +392,7 @@ test("refuses every way to skip the git hooks, and names the fix (review r3 find
   }
   assert.match(refused("git commit --no-verify -m x").message, /Never skip the hooks\./);
   for (const command of [
-    "git push -n origin dev/build",
+    "scripts/build/push-std.sh -n origin dev/build",
     "git merge -n feat/x",
     "git commit -m \"never use --no-verify\"",
     "git commit -m -n",

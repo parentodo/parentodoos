@@ -39,10 +39,13 @@ const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symboli
 const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "unlink", "sed", "perl", "python", "python3", "ruby"]);
 // The dev/build lock of this Mac (scripts/build/lib/flock-unit.sh): its file, and the settings that move it.
 const DEV_LOCK_FILE = /parentodo-dev-build/i;
+// What a glob must not match: the lock and the member lock of a gate session, under both names of /tmp.
+const DEV_LOCK_PATHS = ["/tmp", "/private/tmp"].flatMap((dir) => ["", ".session"].map((end) => dir + "/parentodo-dev-build.lock" + end));
 const DEV_LOCK_ENV = /^PARENTODO_DEV_LOCK_[A-Z_]*=/;
 const ENV_SETTERS = new Set(["export", "declare", "typeset", "readonly"]);
 // Senders and receivers of a push that run no pre-push hook.
 const HOOKLESS_PUSH = /^(send-pack|receive-pack|remote-[a-z0-9+-]+)$/;
+const PUSH_WORD = /(^|[^A-Za-z0-9.-])(push|send-pack)($|[^A-Za-z0-9.-])/;
 const REDIRECT = /^(\d*|&)>{1,2}\|?/;
 
 const RAW_XCODEBUILD_FIX =
@@ -186,7 +189,27 @@ function skipsHooks(args, at) {
   return null;
 }
 
-function checkGit(args, command) {
+const rawPush = (what) => refusal(
+  "RAW-GIT-PUSH",
+  what + " holds no dev/build lock, so it can run beside a merge gate or another push, and a checkout whose pre-push hook is older than the lock does not refuse it",
+  "Fix: push with scripts/build/push-std.sh and the same arguments, from inside the worktree (cd <worktree> && scripts/build/push-std.sh -u origin HEAD); it waits for the lock, holds it while git push runs, and prints who holds it while it waits.",
+);
+
+// An alias that pushes: "git -c alias.p=push p", or "git config alias.p push" for a later "git p".
+function aliasesPush(args, at) {
+  for (let i = 0; i < at; i++) {
+    if (args[i] === "-c" && /^alias\./i.test(args[i + 1] || "") && PUSH_WORD.test((args[i + 1] || "").split("=").slice(1).join("="))) return true;
+  }
+  const rest = args.slice(at + 1);
+  const key = rest.findIndex((a) => /^alias\./i.test(a));
+  return args[at] === "config" && key !== -1 && rest.slice(key + 1).some((a) => PUSH_WORD.test(a));
+}
+
+// push-std.sh [--session <label>] <the arguments of git push>
+const pushStdArgs = (args) => ["push", ...(args[0] === "--session" ? args.slice(2) : args)];
+
+// viaPushStd: the push of scripts/build/push-std.sh, which holds the lock; every other push is a raw one.
+function checkGit(args, command, viaPushStd = false) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
   if (HOOKLESS_PUSH.test(args[at] || "")) {
     return refusal(
@@ -203,7 +226,10 @@ function checkGit(args, command) {
     });
     if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
   }
-  return skipsHooks(args, at);
+  const skip = skipsHooks(args, at);
+  if (skip) return skip;
+  if (args[at] === "push" && !viaPushStd) return rawPush("a raw 'git push'");
+  return aliasesPush(args, at) ? rawPush("a git alias that pushes") : null;
 }
 
 function checkGcloud(program, args, command) {
@@ -231,31 +257,65 @@ const forgedPass = () => refusal(
 // (check-stamps.js lookup) stay allowed.
 function checkPassStore(program, args) {
   const name = program.split("/").pop().toLowerCase();
-  if (name === "push-std.sh") return checkPassStore("git", ["push", ...args]);
-  if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
-  if (name === "merge-gate.js") return args.includes("--record") ? forgedPass() : null;
+  if (name === "push-std.sh") return checkPassStore("git", pushStdArgs(args));
+  // node and a "#!/usr/bin/env node" file both run without the .js in the name.
+  if (/^check-stamps(\.js)?$/.test(name)) return args[0] === "record" ? forgedPass() : null;
+  if (/^merge-gate(\.js)?$/.test(name)) return args.includes("--record") ? forgedPass() : null;
   if (name === "node") {
     const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
     const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
     return /check-stamps|merge-gate/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
   }
-  if (writesFile("", args, PASS_STORE)) return forgedPass();
+  if (writesFile("", args, inPassStore)) return forgedPass();
   if (name === "git") {
     const at = firstPositional(args, GIT_VALUE_FLAGS);
     const rest = args.slice(at + 1);
     if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
     return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
   }
-  return writesFile(name, args, PASS_STORE) ? forgedPass() : null;
+  return writesFile(name, args, inPassStore) ? forgedPass() : null;
 }
 
-// True when a redirect of the command writes a file that matches, or the program is a file writer that names one.
-function writesFile(name, args, file) {
+const inPassStore = (word) => PASS_STORE.test(word);
+
+// True when a redirect of the command writes a file that hits, or the program is a file writer that names one.
+function writesFile(name, args, hits) {
   for (let i = 0; i < args.length; i++) {
     const redirect = REDIRECT.exec(args[i]);
-    if (redirect && file.test(args[i].length > redirect[0].length ? args[i] : args[i + 1] || "")) return true;
+    if (redirect && hits(args[i].length > redirect[0].length ? args[i].slice(redirect[0].length) : args[i + 1] || "")) return true;
   }
-  return FILE_WRITERS.has(name) && args.some((a) => file.test(a));
+  return FILE_WRITERS.has(name) && args.some(hits);
+}
+
+// The word as a pattern over whole paths, the way zsh and bash expand it: * and ? stay inside one path part, **/ spans
+// parts, {a,b} lists. From an operator this does not model, such as (a|b), ^, # or ~, the rest of the word matches anything.
+function globPattern(word) {
+  let out = "";
+  let braces = 0;
+  for (let i = 0; i < word.length; i++) {
+    const c = word[i];
+    const close = c === "[" ? word.indexOf("]", i + 2) : -1;
+    if (word.startsWith("**/", i)) { out += "(?:.*/)?"; i += 2; }
+    else if (c === "*") out += "[^/]*";
+    else if (c === "?") out += "[^/]";
+    else if (close !== -1) {
+      out += "[" + word.slice(i + 1, close).replace(/^[!^]/, "^").replace(/[\\\]]/g, "\\$&") + "]";
+      i = close;
+    } else if (c === "{") { braces++; out += "(?:"; }
+    else if (c === "}" && braces) { braces--; out += ")"; }
+    else if (c === "," && braces) out += "|";
+    else if ("(|)^#~".includes(c)) return new RegExp("^" + out + ")".repeat(braces) + ".*$", "i");
+    else out += c.replace(/[.+$\\[\]]/g, "\\$&");
+  }
+  return new RegExp("^" + out + ")".repeat(braces) + "$", "i");
+}
+
+// True for a word that names the dev/build lock file, or whose glob can expand to it.
+function namesDevLock(word) {
+  if (DEV_LOCK_FILE.test(word)) return true;
+  if (!/[*?[{(]/.test(word)) return false;
+  const pattern = globPattern(word.replace(/\/{2,}/g, "/"));
+  return DEV_LOCK_PATHS.some((file) => pattern.test(file));
 }
 
 // A command that removes or rewrites the dev/build lock file, or moves the lock for itself, or null.
@@ -270,7 +330,7 @@ function checkDevLock(program, args, assigns) {
       "Fix: run scripts/build/push-std.sh without it; it waits for the lock and prints who holds it. Only tests set these, inside node, for a push to a local bare repo.",
     );
   }
-  if (!writesFile(name, args, DEV_LOCK_FILE)) return null;
+  if (!writesFile(name, args, namesDevLock)) return null;
   return refusal(
     "DEV-LOCK-TAMPER",
     "this removes or rewrites the dev/build lock file; its holder then keeps a lock on a file no path names, and the next push runs beside it",
@@ -281,9 +341,9 @@ function checkDevLock(program, args, assigns) {
 function checkScript(program, args, command) {
   const name = program.toLowerCase();
   // push-std.sh runs "git push" with its arguments, so the same push rules judge it.
-  if (name === "push-std.sh") return checkGit(["push", ...args], command);
+  if (name === "push-std.sh") return checkGit(pushStdArgs(args), command, true);
   const dashed = /^git-(.+)$/.exec(name);
-  if (dashed && HOOKLESS_PUSH.test(dashed[1])) return checkGit([dashed[1], ...args], command);
+  if (dashed && (dashed[1] === "push" || HOOKLESS_PUSH.test(dashed[1]))) return checkGit([dashed[1], ...args], command);
   if (DATA_SCRIPT.test(name) && !/\.test\.js$/.test(name)) {
     const emulator = args.some((a) => a.startsWith("--emulator"));
     if (args.includes("--apply") && !emulator) {
