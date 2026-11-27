@@ -5,8 +5,8 @@
 # build/replay-inputs.js reads the same grammar and checks what each row must list.
 
 REPLAY_SUITES_FILE="$SCRIPT_DIR/replay-suites.txt"
-REPLAY_ROW_KEYS=" suite unit tier seconds timeout env in nightly-env nightly-part nightly-seconds nightly-timeout "
-REPLAY_ROW_SINGLE_KEYS="suite unit tier seconds timeout nightly-seconds nightly-timeout"
+REPLAY_ROW_KEYS=" suite unit merge-gate tier seconds timeout env in nightly-env nightly-part nightly-seconds nightly-timeout "
+REPLAY_ROW_SINGLE_KEYS="suite unit merge-gate tier seconds timeout nightly-seconds nightly-timeout"
 REPLAY_ENV_PATTERN='^TEST_RUNNER_[A-Za-z0-9_]+=[A-Za-z0-9_./:@%+-]*$'
 
 # Prints the rows, one per line: comments and blank lines dropped, a line ending in "\" joined to the next (read
@@ -44,6 +44,10 @@ replay_row_faults() {
   done
   [[ "$(replay_field "$row" seconds | sed -n 1p)" =~ ^[1-9][0-9]*$ ]] || echo "$id: seconds=<estimate> is required"
   [ -n "$(replay_field "$row" in)" ] || echo "$id: no in=<path> column"
+  case "$(replay_field "$row" merge-gate | sed -n 1p)" in
+    ""|only) ;;
+    *) echo "$id: merge-gate=$(replay_field "$row" merge-gate | sed -n 1p) is not merge-gate=only" ;;
+  esac
   for value in $(replay_field "$row" env) $(replay_field "$row" nightly-env) $(replay_field "$row" nightly-part | tr ',' ' '); do
     [[ "$value" =~ $REPLAY_ENV_PATTERN ]] ||
       echo "$id: $value is not TEST_RUNNER_<NAME>=<value>, the only form xcodebuild hands to the tests"
@@ -82,6 +86,16 @@ replay_load_runs() {
     if [ -n "$faults" ]; then
       log "ERROR: $REPLAY_SUITES_FILE: $faults" >&2
       exit 1
+    fi
+    # merge-gate=only: the gate tier runs the row only in the merge gate (local-build.sh --gate sets MERGE_GATE=true),
+    # and only while local-build.sh's GATE_ANCHOR_REPLAY_PASS is on (owner order 2026-11-26: off); the nightly tier runs
+    # it always.
+    if [ "$tier" != nightly ] && [ "$(replay_field "$row" merge-gate | sed -n 1p)" = only ]; then
+      [ "${MERGE_GATE:-false}" = true ] || continue
+      if [ "${GATE_ANCHOR_REPLAY_PASS:-on}" != on ]; then
+        log "ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh"
+        continue
+      fi
     fi
     suite="$(replay_field "$row" suite | sed -n 1p)"
     suite="${suite:-$id}"

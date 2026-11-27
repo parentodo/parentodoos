@@ -138,8 +138,9 @@ struct FormalAnchorGraphReplayTests {
 
     nonisolated static let shardCounts = ["shift": 128, "shapes": 16, "recalc": 128]
     /// Owner tier rule (as for the reminder graph replay): the unit pass replays every 16th shard of each graph. The
-    /// full merge gate (scripts/local-build.sh --gate) adds an anchor pass of its own that sets
-    /// TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest and replays the other shards, so the gate runs each shard once.
+    /// replay row FormalAnchorGraphReplayRest (scripts/build/replay-suites.txt) sets TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest
+    /// and replays the other shards: in the nightly replays, and in the merge gate while GATE_ANCHOR_REPLAY_PASS in
+    /// scripts/build/local-build.sh is on (off by owner order 2026-11-26).
     nonisolated static let restOfShards = ProcessInfo.processInfo.environment["PARENTODO_ANCHOR_REPLAY"] == "rest"
     nonisolated static let shards: [String] = ["shift", "shapes", "recalc"].flatMap { cfg in
         (0..<shardCounts[cfg]!).filter { ($0 % 16 == 0) != restOfShards }.map { String(format: "%@-%03d", cfg, $0) }
