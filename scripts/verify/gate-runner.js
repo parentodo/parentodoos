@@ -3,7 +3,8 @@
 // orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
 // failing row stops the rest. Every row runs, also one with a recorded pass for this tree: a pass is a ref its own
 // user can write, so no check could make a gate skip trustworthy. A row that passes is still recorded in the store of
-// the git-hook checks (check-stamps.js), one entry "gate: <row>" per row.
+// the git-hook checks (check-stamps.js), one entry "gate: <row>" per row. Every row starts with MERGE_GATE=true, so
+// what it runs (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
 // PARENTODO_GATE_JOBS: rows at once (default: all). PARENTODO_GATE_NO_CACHE=1: record no row pass.
 "use strict";
@@ -147,7 +148,7 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, cache = nu
         }
         if (running().length >= jobs) continue;
         const fd = fs.openSync(row.log, "w");
-        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
+        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, env: { ...process.env, MERGE_GATE: "true" }, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
         const dismissWatcher = watchRow(child.pid, graceMs);
         child.stdio[3].on("error", () => {});
@@ -220,7 +221,7 @@ async function main(argv) {
     console.error("run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.");
     return 2;
   }
-  if (cache.off) console.log("[gate] row cache off: " + cache.off);
+  if (cache.off) console.log("[gate] no row pass is recorded: " + cache.off);
   const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-" + (cache.tree || "").slice(0, 12) + "-"));
   console.log("[gate] logs: " + logDir);
   const jobs = Number(process.env.PARENTODO_GATE_JOBS) > 0 ? Number(process.env.PARENTODO_GATE_JOBS) : plan.steps.length;
