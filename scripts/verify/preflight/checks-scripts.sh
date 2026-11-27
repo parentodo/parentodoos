@@ -213,10 +213,19 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
 )
 
+# The files a break of scripts/verify/red-fixtures.js edits, removes or overwrites, read from the table: a change to
+# one of them can make that break stale. A root without the table (a test fixture) has none.
+red_fixture_broken_paths() {
+  local root="$1"
+  [ -f "$root/scripts/verify/red-fixtures.js" ] || return 0
+  (cd "$root" && node scripts/verify/red-fixtures.js --broken-paths)
+}
+
 script_tests_digest_inputs() {
-  local root="$1" listing
+  local root="$1" listing broken
   listing="$(cd "$root" && git -c core.quotePath=false ls-files -co --exclude-standard)" || return 1
-  printf '%s\n' "$listing" | (cd "$root" && REINCLUDE="$(printf '%s\n' "${SCRIPT_TESTS_DIGEST_REINCLUDE[@]}")" perl -ne '
+  broken="$(red_fixture_broken_paths "$root")" || return 1
+  printf '%s\n' "$listing" | (cd "$root" && REINCLUDE="$(printf '%s\n' "${SCRIPT_TESTS_DIGEST_REINCLUDE[@]}" "$broken")" perl -ne '
     BEGIN { @keep = grep { length } split /\n/, $ENV{REINCLUDE} }
     chomp;
     next unless -f $_;

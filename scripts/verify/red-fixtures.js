@@ -284,4 +284,20 @@ function parity(root, table = RED) {
   return problems;
 }
 
-module.exports = { RED, local, delegated, parity };
+// The repo paths a break edits, removes or overwrites. A change to one of them can make that break stale, so the
+// script-test stamp of preflight reads this list (script_tests_digest_inputs in preflight/checks-scripts.sh).
+function brokenPaths(table = RED) {
+  const steps = Object.values(table).flatMap((entry) => (entry.reds || []).flatMap((red) => [...(red.given || []), ...red.breaks]));
+  return [...new Set(steps.map((step) => step.edit || step.remove || step.to).filter(Boolean))].sort();
+}
+
+if (require.main === module) {
+  if (process.argv.length !== 3 || process.argv[2] !== "--broken-paths") {
+    process.stderr.write("usage: red-fixtures.js --broken-paths\n");
+    process.exitCode = 2;
+  } else {
+    for (const one of brokenPaths()) console.log(one);
+  }
+}
+
+module.exports = { RED, local, delegated, parity, brokenPaths };
