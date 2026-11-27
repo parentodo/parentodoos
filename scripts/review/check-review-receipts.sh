@@ -35,8 +35,8 @@ verify="$(dirname "$0")/review-receipt.sh"
 
 # Landings in the history of REPORT_SINCE keep the check they landed under, verify without --report: some of their
 # receipts predate the report copies and the Lane-Status line, and verify-report refuses them. LEGACY_BEFORE
-# (lib/report-store.sh) is a later pin with another job: it lets a receipt without copies read its report paths. The
-# pin is a commit, not a receipt field; a clone that lacks it checks every landing with --report.
+# (lib/legacy-cutoff.sh) is a later, computed commit with another job: it lets a receipt without copies read its report
+# paths. The pin is a commit, not a receipt field; a clone that lacks it checks every landing with --report.
 REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
 
 # Every first-parent commit in A..B landed on this line, as a merge or directly, and each is checked on its own:

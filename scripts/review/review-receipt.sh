@@ -11,6 +11,7 @@
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
 #   export <base>..<head> --out <file>   # the receipts of heads in the range, with their report copies, as a tar
 #   import <file> [--replace]       # checks an export like record would, then adds it to this clone's store
+#   legacy-before                   # the dev/build commit a receipt without report copies must be in the history of
 #
 # An id is agent:<runtime>:<session or agent id> or human:<name>. Reviewer and author differ, an agent session
 # cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
@@ -33,7 +34,7 @@ PROG=review-receipt
 
 fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
 
-# Receipt checks test commit ancestry against pins (LEGACY_BEFORE, REPORT_SINCE, HARDENED_SINCE) and receipt ranges.
+# Receipt checks test commit ancestry against pins (REPORT_SINCE, HARDENED_SINCE), the computed LEGACY_BEFORE and receipt ranges.
 # A local replace ref or grafts file can make any commit look like an ancestor of a pin, so git here reads the
 # history as committed: replace refs off, and no run at all with a grafts file, which git reads even with them off.
 # A shallow file (or GIT_SHALLOW_FILE) cuts parents off, so "not an ancestor" can hide a landing: no run with one either.
@@ -65,6 +66,8 @@ source "$SCRIPT_DIR/lib/covering-candidates.sh"
 source "$SCRIPT_DIR/lib/report-rules.sh"
 # shellcheck source=scripts/review/lib/direct-exempt.sh
 source "$SCRIPT_DIR/lib/direct-exempt.sh"
+# shellcheck source=scripts/review/lib/legacy-cutoff.sh
+source "$SCRIPT_DIR/lib/legacy-cutoff.sh"
 # shellcheck source=scripts/review/lib/report-store.sh
 source "$SCRIPT_DIR/lib/report-store.sh"
 # shellcheck source=scripts/review/lib/verify-report.sh
@@ -446,6 +449,7 @@ case "$command" in
   direct-exempt) cmd_direct_exempt "$@" ;;
   export) cmd_export "$@" ;;
   import) cmd_import "$@" ;;
+  legacy-before) cmd_legacy_before ;;
   ""|-h|--help) usage ;;
-  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|direct-exempt|export|import)" ;;
+  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|direct-exempt|export|import|legacy-before)" ;;
 esac

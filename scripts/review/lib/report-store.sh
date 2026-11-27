@@ -6,12 +6,9 @@
 # record copies the review report and the lane report to <store>/reports/<sha256>.md and writes their hashes as
 # reportSha256 and laneReportSha256. verify-report reads only that copy and hashes it again, so a report edited, moved
 # or missing at its path after the review changes nothing, and a changed or missing copy fails. A receipt with no
-# reportSha256 was recorded before the copies; it keeps reading its paths only when its head is an ancestor of
-# LEGACY_BEFORE, the dev/build head that landed the last receipts recorded without copies. The pin is a commit, never
-# "in dev/build now": post-merge, pre-push and check-review-receipts run after a landing has moved dev/build, so that
-# test would let every new landing through. A clone that lacks the pin commit reads no path. dev/build is always
+# reportSha256 was recorded before the copies; it keeps reading its paths only when its head is in the history of
+# LEGACY_BEFORE, which lib/legacy-cutoff.sh computes from the first-parent line of dev/build. dev/build is always
 # refs/heads/dev/build here: git would read a tag of that name first.
-LEGACY_BEFORE=5f8c890b2b58db4e8d6226f4749f33920e5dd473
 
 REPORT_SHA='^[0-9a-f]{64}$'
 HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
@@ -39,14 +36,13 @@ stored_report() {
   sum="$(field "$key" "$receipt")"
   if [ -z "$sum" ]; then
     head="$(field headSha "$receipt")"
-    if [ -z "$(field reportSha256 "$receipt")" ] && [ -n "$head" ] && git cat-file -e "$LEGACY_BEFORE^{commit}" 2>/dev/null \
-      && is_ancestor "$head" "$LEGACY_BEFORE"; then
+    if [ -z "$(field reportSha256 "$receipt")" ] && [ -n "$head" ] && landed_before_copies "$head"; then
       STORED_FILE="$path"
       [ -f "$path" ] && return 0
       RULE_REASON="the receipt names $label$path but that file does not exist; the $kind evidence is gone"
       return 1
     fi
-    RULE_REASON="REPORT-COPY: $receipt has no $key, so nothing shows that $label$path is what was reviewed, and its head ${head:0:12} is not in the history of LEGACY_BEFORE ${LEGACY_BEFORE:0:12} (the last landing recorded without copies), at $receipt:1. Fix: record the receipt again with dev/build's review-receipt.sh, which keeps a copy of each report in the receipt store."
+    RULE_REASON="REPORT-COPY: $receipt has no $key, so nothing shows that $label$path is what was reviewed, and its head ${head:0:12} $(legacy_cutoff_reason), at $receipt:1. Fix: record the receipt again with dev/build's review-receipt.sh, which keeps a copy of each report in the receipt store."
     return 1
   fi
   if ! [[ "$sum" =~ $REPORT_SHA ]]; then
