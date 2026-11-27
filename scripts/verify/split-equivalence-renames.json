@@ -277,6 +277,6 @@
     "from": "js: LEGACY_BEFORE is c21b2131, the dev/build head that landed train C, and the policy doc names the same commit",
     "to": "js: LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit",
     "reason": "receipt-reports r5 merge (lead): the pin follows the dev/build head the lane lands on (train D b93f4fc6 now), so the title no longer names one sha and a pin move renames nothing",
-    "commit": "0000000"
+    "commit": "693b20628e3941902225ddc77983dabbde711234"
   }
 ]
