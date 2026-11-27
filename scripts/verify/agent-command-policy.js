@@ -4,9 +4,11 @@
 // the CLI reads the hook payload on stdin and exits 2 with the reason on a refusal.
 "use strict";
 
+const fs = require("node:fs");
+const { spawnSync } = require("node:child_process");
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock,
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock, checkHolderKill,
 } = require("./agent-command-rules");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -21,15 +23,15 @@ const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 
 // npx, bunx, npm exec, yarn dlx, pnpm dlx|exec: run the package's binary, firebase-tools@latest as firebase-tools.
-function runPackage(args, pipedInto, depth, subs) {
+function runPackage(args, pipedInto, depth, subs, session) {
   const call = args.findIndex((a) => a === "-c" || a === "--call");
   if (call !== -1) {
-    const verdict = evaluate(args[call + 1] || "", depth + 1);
+    const verdict = evaluate(args[call + 1] || "", depth + 1, false, session);
     return verdict.allowed ? null : verdict;
   }
   const rest = args.slice(firstPositional(args, PACKAGE_RUNNER_VALUE_FLAGS));
   if (rest.length) rest[0] = rest[0].replace(/(.)@[^/]*$/, "$1");
-  return evaluateTokens(rest, pipedInto, depth, subs);
+  return evaluateTokens(rest, pipedInto, depth, subs, session);
 }
 
 // The substitution bodies whose output the shell runs as commands: those in a script word handed to a shell -c,
@@ -44,7 +46,13 @@ function outputRuns(tokens, subs, program, args, inner) {
   return bodies;
 }
 
-function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
+// The argument lists of the pgrep commands in the substitutions of args: "kill $(pgrep -f x)" kills what pgrep finds.
+function pgrepIn(args, subs) {
+  return args.flatMap((arg) => subs.get(arg) || []).flatMap((body) => splitCommands(body)).map((command) => unwrap(command.tokens))
+    .filter((command) => command.program === "pgrep").map((command) => command.args);
+}
+
+function evaluateTokens(tokens, pipedInto, depth, subs, session) {
   const assigns = [];
   const { program, args, inner } = unwrap(tokens, assigns);
   const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
@@ -53,12 +61,14 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
   }
   const lock = checkDevLock(program, args, assigns);
   if (lock) return lock;
+  const stop = checkHolderKill(program, args, session, pgrepIn(args, subs));
+  if (stop) return stop;
   for (const script of inner) {
-    const verdict = evaluate(script, depth + 1);
+    const verdict = evaluate(script, depth + 1, false, session);
     if (!verdict.allowed) return verdict;
   }
   for (const body of outputRuns(tokens, subs, program, args, inner)) {
-    const verdict = evaluate(body, depth + 1, true);
+    const verdict = evaluate(body, depth + 1, true, session);
     if (!verdict.allowed) return verdict;
   }
   const command = tokens.join(" ");
@@ -83,20 +93,20 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
         )
         : null;
     case "bundle":
-      return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth, subs) : null;
+      return args[0] === "exec" ? evaluateTokens(args.slice(1), pipedInto, depth, subs, session) : null;
     case "npx":
     case "bunx":
-      return runPackage(args, pipedInto, depth, subs);
+      return runPackage(args, pipedInto, depth, subs, session);
     case "npm":
     case "bun": {
       const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
-      return args[at] === "exec" || args[at] === "x" ? runPackage(args.slice(at + 1), pipedInto, depth, subs) : null;
+      return args[at] === "exec" || args[at] === "x" ? runPackage(args.slice(at + 1), pipedInto, depth, subs, session) : null;
     }
     case "yarn":
     case "pnpm": {
       // Both run a package binary for "yarn firebase", "pnpm dlx firebase-tools", exec and run.
       const at = firstPositional(args, PACKAGE_MANAGER_VALUE_FLAGS);
-      return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs);
+      return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs, session);
     }
     case "git":
       return checkGit(args, command);
@@ -106,24 +116,43 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
     case "node": {
       if (args.some((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a))) return null;
       const rest = args.slice(firstPositional(args, NODE_VALUE_FLAGS));
-      return rest.length ? evaluateTokens(rest, pipedInto, depth, subs) : null;
+      return rest.length ? evaluateTokens(rest, pipedInto, depth, subs, session) : null;
     }
     default:
       return checkScript(program, args, command);
   }
 }
 
+// The holder of the gate session that holds the dev/build lock at lockPath, as { pid, name, args }, or null when the
+// record names no session or its holder is gone. name and args are what ps shows, which is what pkill matches.
+function sessionHolder(lockPath) {
+  let record;
+  try {
+    record = fs.readFileSync(lockPath, "utf8");
+  } catch {
+    return null;
+  }
+  const pid = /^pid=(\d+)$/m.exec(record);
+  if (!pid || !/^kind=gate-session$/m.test(record)) return null;
+  const ps = spawnSync("ps", ["-ww", "-o", "ucomm=", "-o", "args=", "-p", pid[1]], { encoding: "utf8" });
+  const shown = /^\s*(\S+)\s+(.*\S)\s*$/.exec(ps.stdout || "");
+  return ps.status === 0 && shown ? { pid: Number(pid[1]), name: shown[1], args: shown[2] } : null;
+}
+// The lock file as scripts/build/lib/flock-unit.sh names it.
+const liveSession = () => sessionHolder(process.env.PARENTODO_DEV_LOCK_PATH || "/tmp/parentodo-dev-build.lock");
+
 // runsOutput: the output of command is run as a script (see splitCommands).
-function evaluate(command, depth = 0, runsOutput = false) {
+// session: reads the holder of the running gate session; only the kill rule calls it, and without it no session runs.
+function evaluate(command, depth = 0, runsOutput = false, session = () => null) {
   if (typeof command !== "string" || depth > 4) return { allowed: true };
   for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
-    const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
+    const verdict = evaluateTokens(tokens, pipedInto, depth, subs, session);
     if (verdict) return verdict;
   }
   return { allowed: true };
 }
 
-function runHook(input) {
+function runHook(input, session = liveSession) {
   let payload;
   try {
     payload = JSON.parse(input);
@@ -135,11 +164,11 @@ function runHook(input) {
   if (typeof command !== "string") {
     return { code: 2, stderr: "BASH-GUARD: Bash safety check could not run: the payload has no tool_input.command. Fix: retry the command; if this repeats, tell the owner the Claude Code hook input changed.\n" };
   }
-  const verdict = evaluate(command);
+  const verdict = evaluate(command, 0, false, session);
   return verdict.allowed ? { code: 0, stderr: "" } : { code: 2, stderr: verdict.message + "\n" };
 }
 
-module.exports = { evaluate, splitCommands, runHook };
+module.exports = { evaluate, splitCommands, runHook, sessionHolder };
 
 if (require.main === module) {
   let input = "";

@@ -2,6 +2,8 @@
 // repo scripts may do. Each check gets the unwrapped arguments and returns a refusal or null.
 "use strict";
 
+const os = require("node:os");
+const path = require("node:path");
 const { firstPositional } = require("./agent-command-shell");
 
 const READ_ONLY_XCODEBUILD = new Set([
@@ -41,7 +43,16 @@ const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync"
 const DEV_LOCK_FILE = /parentodo-dev-build/i;
 // What a glob must not match: the lock and the member lock of a gate session, under both names of /tmp.
 const DEV_LOCK_PATHS = ["/tmp", "/private/tmp"].flatMap((dir) => ["", ".session"].map((end) => dir + "/parentodo-dev-build.lock" + end));
+// The programs that only read a file they name. A list of the programs that remove or write one always lacks a name
+// (grm, trash, srm, shred, tar --remove-files, node -e), so every program outside this list is refused the lock file.
+const DEV_LOCK_READERS = new Set(["cat", "ls", "stat", "test", "[", "head", "tail", "lsof", "fuser"]);
 const DEV_LOCK_ENV = /^PARENTODO_DEV_LOCK_[A-Z_]*=/;
+// The holder of a gate session (scripts/build/lib/gate-hold-holder.pl) as pkill and killall see it when the guard
+// cannot ask ps: its process name, and its command line without the worktree and the label.
+const HOLDER_NAME = "perl";
+const HOLDER_ARGS = "perl scripts/build/lib/gate-hold-holder.pl";
+const PKILL_VALUE_FLAGS = new Set(["-F", "-G", "-P", "-U", "-c", "-g", "-t", "-u"]);
+const KILLALL_VALUE_FLAGS = new Set(["-c", "-t", "-u"]);
 const ENV_SETTERS = new Set(["export", "declare", "typeset", "readonly"]);
 // Senders and receivers of a push that run no pre-push hook.
 const HOOKLESS_PUSH = /^(send-pack|receive-pack|remote-[a-z0-9+-]+)$/;
@@ -287,11 +298,15 @@ function writesFile(name, args, hits) {
   return FILE_WRITERS.has(name) && args.some(hits);
 }
 
-// The word as a pattern over whole paths, the way zsh and bash expand it: * and ? stay inside one path part, **/ spans
-// parts, {a,b} lists. From an operator this does not model, such as (a|b), ^, # or ~, the rest of the word matches anything.
+// An absolute path word as a pattern over whole paths, the way zsh and bash expand it: * and ? stay inside one path
+// part, **/ spans parts, {a,b} lists. ^, # and ~ are operators of zsh's extended_glob, which this does not model: after
+// the first path part the rest of the word then matches anything. In the first part they are plain characters, so that
+// an awk or sed pattern such as /^[a-z]/ is not read as a glob of every path. ( | ) are plain too: splitCommands ends a
+// command at an unquoted one, so a word that holds them was quoted and the shell does not expand it.
 function globPattern(word) {
   let out = "";
   let braces = 0;
+  const firstPartEnd = word.indexOf("/", 1);
   for (let i = 0; i < word.length; i++) {
     const c = word[i];
     const close = c === "[" ? word.indexOf("]", i + 2) : -1;
@@ -304,21 +319,32 @@ function globPattern(word) {
     } else if (c === "{") { braces++; out += "(?:"; }
     else if (c === "}" && braces) { braces--; out += ")"; }
     else if (c === "," && braces) out += "|";
-    else if ("(|)^#~".includes(c)) return new RegExp("^" + out + ")".repeat(braces) + ".*$", "i");
-    else out += c.replace(/[.+$\\[\]]/g, "\\$&");
+    else if ("^#~".includes(c) && firstPartEnd !== -1 && i > firstPartEnd) return new RegExp("^" + out + ")".repeat(braces) + ".*$", "i");
+    else out += c.replace(/[.+$\\[\](){}|^]/g, "\\$&");
   }
   return new RegExp("^" + out + ")".repeat(braces) + "$", "i");
 }
 
-// True for a word that names the dev/build lock file, or whose glob can expand to it.
+// True for a word that names the dev/build lock file, or that is an absolute path whose glob can expand to it.
+// The path is also read the way the kernel resolves it (., .., //), and with ~ as the home folder. A glob with no
+// absolute path in front (cd /tmp && rm *.lock) is not seen.
 function namesDevLock(word) {
   if (DEV_LOCK_FILE.test(word)) return true;
-  if (!/[*?[{(]/.test(word)) return false;
-  const pattern = globPattern(word.replace(/\/{2,}/g, "/"));
-  return DEV_LOCK_PATHS.some((file) => pattern.test(file));
+  // VAR=path and --flag=path hold a path too.
+  let file = word.replace(/^(-[^=/]*|[A-Za-z_][A-Za-z0-9_]*)=/, "");
+  if (!/[*?[{]/.test(file)) return false;
+  // ~user is a home folder this cannot name.
+  if (/^~[^/]/.test(file)) return true;
+  if (file.startsWith("~/")) file = os.homedir() + file.slice(1);
+  if (!file.startsWith("/")) return false;
+  return [file.replace(/\/{2,}/g, "/"), path.posix.normalize(file)].some((form) => {
+    const pattern = globPattern(form);
+    return DEV_LOCK_PATHS.some((lock) => pattern.test(lock));
+  });
 }
 
-// A command that removes or rewrites the dev/build lock file, or moves the lock for itself, or null.
+// A command that can remove or rewrite the dev/build lock file, or moves the lock for itself, or null: a redirect into
+// the file, or any word that names it when the program is not one that only reads.
 // assigns: the VAR=value words in front of the program.
 function checkDevLock(program, args, assigns) {
   const name = program.split("/").pop();
@@ -330,11 +356,64 @@ function checkDevLock(program, args, assigns) {
       "Fix: run scripts/build/push-std.sh without it; it waits for the lock and prints who holds it. Only tests set these, inside node, for a push to a local bare repo.",
     );
   }
-  if (!writesFile(name, args, namesDevLock)) return null;
+  const reads = DEV_LOCK_READERS.has(name) && !writesFile("", args, namesDevLock);
+  if (reads || ![...assigns, ...args].some(namesDevLock)) return null;
   return refusal(
     "DEV-LOCK-TAMPER",
-    "this removes or rewrites the dev/build lock file; its holder then keeps a lock on a file no path names, and the next push runs beside it",
-    "Fix: leave the file alone. The kernel frees the lock when its last holder exits. scripts/build/gate-running.sh shows a running gate, and scripts/build/push-std.sh prints who holds the lock while it waits.",
+    "this command names the dev/build lock file (or a glob that the shell can expand to it) and can remove or rewrite it; its holder then keeps a lock on a file no path names, and the next push runs beside it",
+    "Fix: leave the file alone, and name other files more narrowly than a glob over /tmp. To look at the lock use cat, ls, stat, test, [, head, tail, lsof or fuser. The kernel frees the lock when its last holder exits. scripts/build/gate-running.sh shows a running gate, and scripts/build/push-std.sh prints who holds the lock while it waits.",
+  );
+}
+
+// The words of a pkill or killall command that are no flag and no flag value, and its flags.
+function killWords(args, valueFlags) {
+  const flags = [];
+  const words = [];
+  for (let i = 0; i < args.length; i++) {
+    if (!args[i].startsWith("-")) words.push(args[i]);
+    else {
+      flags.push(args[i]);
+      if (valueFlags.has(args[i])) i++;
+    }
+  }
+  return { flags, words, letters: flags.filter((flag) => /^-[a-z]+$/.test(flag)).join("") };
+}
+
+// A kill, pkill or killall that can stop the holder of a gate session, or null. The holder keeps the dev/build lock of
+// a landing; stopped, it frees the lock between two gate runs, or under a running one (SIGKILL).
+// session(): the holder of the session that runs now as { pid, name, args }, or null (sessionHolder in agent-command-policy.js).
+// pgrep: the argument lists of the pgrep commands whose output this command gets ("kill $(pgrep -f x)").
+function checkHolderKill(program, args, session, pgrep = []) {
+  const name = program.split("/").pop();
+  if (!/^(kill|pkill|killall)$/.test(name)) return null;
+  const holder = session();
+  const matches = (pattern, texts, { exact, anyCase }) => {
+    let regex;
+    try {
+      regex = new RegExp(exact ? "^(?:" + pattern + ")$" : pattern, anyCase ? "i" : "");
+    } catch {
+      return true;
+    }
+    return texts.some((text) => text && regex.test(text));
+  };
+  const byPattern = (patternArgs) => {
+    const { flags, words, letters } = killWords(patternArgs, PKILL_VALUE_FLAGS);
+    const texts = letters.includes("f") ? [HOLDER_ARGS, holder && holder.args] : [HOLDER_NAME, holder && holder.name];
+    return letters.includes("v") || words.some((word) => matches(word, texts, { exact: flags.includes("-x"), anyCase: letters.includes("i") }));
+  };
+  let stops;
+  if (name === "kill") stops = (holder && args.some((arg) => /^-?\d+$/.test(arg) && Math.abs(Number(arg)) === holder.pid)) || pgrep.some(byPattern);
+  else if (name === "pkill") stops = byPattern(args);
+  else {
+    const { flags, words } = killWords(args, KILLALL_VALUE_FLAGS);
+    const names = [HOLDER_NAME, holder && holder.name];
+    stops = words.some((word) => (flags.includes("-m") ? matches(word, names, {}) : names.includes(word)));
+  }
+  if (!stops) return null;
+  return refusal(
+    "DEV-LOCK-TAMPER",
+    "this can stop the holder of a gate session (scripts/build/gate-hold.sh start), which holds the dev/build lock of a landing until GATE DONE; without it the lock is free between two gate runs, and other lanes push and start builds there",
+    "Fix: end the session from its worktree with scripts/build/gate-hold.sh done <label> (or abandon <label>); scripts/build/gate-hold.sh status shows the session and its worktree. To stop another process, name it by its own pid, or by a pattern that does not match 'perl' or the holder's command line.",
   );
 }
 
@@ -366,4 +445,4 @@ function checkScript(program, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock };
+module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock, checkHolderKill };

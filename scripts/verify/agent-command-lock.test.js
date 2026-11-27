@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const os = require("node:os");
 const test = require("node:test");
 const { evaluate } = require("./agent-command-policy");
 
@@ -58,6 +59,171 @@ test("refuses a command that removes, moves or rewrites the dev/build lock file"
   for (const command of ["cat /tmp/parentodo-dev-build.lock", "ls -l /tmp/parentodo-dev-build.lock", "lsof /tmp/parentodo-dev-build.lock", "rm /tmp/other.lock"]) {
     assert.equal(idOf(command), "allowed", command);
   }
+});
+
+// Round 3 attack, R3-B3: a list of removers always lacks one (grm deleted the file of a held lock). The rule lists the
+// programs that only read; every other program that names the file is refused.
+test("refuses every program that names the dev/build lock file, except the ones that only read it", () => {
+  const lock = "/tmp/parentodo-dev-build.lock";
+  for (const command of [
+    "grm " + lock,
+    "trash " + lock,
+    "trash -F /private" + lock,
+    "srm " + lock,
+    "shred -u " + lock,
+    "gmv " + lock + " /tmp/old.lock",
+    "tar --remove-files -cf /tmp/x.tar " + lock,
+    "zip -m /tmp/x.zip " + lock + ".session",
+    "node -e \"require('fs').unlinkSync('" + lock + "')\"",
+    "python3 -c \"import os; os.remove('" + lock + "')\"",
+    "osascript -e 'do shell script \"rm " + lock + "\"'",
+    "find /tmp -name parentodo-dev-build.lock -delete",
+    "xargs rm " + lock,
+    "f=" + lock + "; grm \"$f\"",
+    "f=" + lock,
+    "cat /tmp/record > " + lock,
+    "cat /dev/null >" + lock + ".session",
+    "ls -l " + lock + " > " + lock,
+    "grm /tmp/parentodo-dev-b*",
+    "trash /private/tmp/*.lock",
+    "tar --remove-files -cf /tmp/x.tar /tmp/*",
+    "sudo grm " + lock,
+    "bash -c 'grm " + lock + "'",
+    "hc exec --on imac /bin/zsh -lc 'trash " + lock + "'",
+  ]) {
+    const verdict = evaluate(command);
+    assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
+    assert.match(verdict.message, /Fix: .*cat, ls, stat, test, \[, head, tail, lsof or fuser.*scripts\/build\/gate-running\.sh/, command);
+  }
+  for (const command of [
+    "cat " + lock,
+    "ls -l " + lock + " " + lock + ".session",
+    "stat -f %i " + lock,
+    "test -e " + lock,
+    "[ -s " + lock + " ]",
+    "head -3 " + lock,
+    "tail -f " + lock,
+    "lsof " + lock,
+    "fuser " + lock,
+    "sudo lsof /private" + lock,
+    "if [ -e " + lock + " ]; then cat " + lock + "; fi",
+    "bash -c 'cat " + lock + "'",
+    "cat " + lock + " > /tmp/record-copy",
+    "ls /tmp/*.lock",
+    "stat /tmp/parentodo-*",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+// R3-N2: the kernel resolves these to the folder of the lock, so the shell expands them to the lock file.
+test("refuses a glob that reaches the dev/build lock file through dot parts, doubled slashes or the home folder", () => {
+  const up = os.homedir().split("/").filter(Boolean).map(() => "..").join("/");
+  for (const command of [
+    "rm /tmp/../tmp/*.lock",
+    "rm /tmp/./*.lock",
+    "rm /tmp/.././tmp/*.lock",
+    "rm /var/../tmp/*.lock",
+    "rm /private/var/../tmp/parentodo-*",
+    "rm /tmp/*/../*.lock",
+    "rm //tmp//*.lock",
+    "rm ~/" + up + "/tmp/*.lock",
+    "rm ~root/../../tmp/*.lock",
+    "rm --force=/tmp/*.lock",
+    "f=/tmp/*.lock",
+  ]) {
+    assert.equal(idOf(command), "DEV-LOCK-TAMPER", command);
+  }
+});
+
+// The rule judges every program now, so a word that is no path of the lock folder must not read as a glob of it.
+test("allows words with glob characters that cannot be a path of the dev/build lock file", () => {
+  for (const command of [
+    "grep -E '(a|b)' f",
+    "grep -rn 'lock_(take|mine)' scripts/build",
+    "awk '/^[a-z]/{print}' f",
+    "awk '/(foo|bar)/ {print $1}' f",
+    "sed -n '/start/,/end/p' f",
+    "git commit -m '(wip) x'",
+    "git commit -m 'fix(build): refuse a glob like *.lock'",
+    "git log --grep '^fix(build)' -- 'scripts/**/*.sh'",
+    "rm ~/Library/Caches/x/*",
+    "rm -rf ~/.cache/*.lock",
+    "ls '/(tmp|var)/*.lock'",
+    "rm -rf /tmp/wt-*",
+    "rm /tmp/../var/*.lock",
+    "du -sh /Volumes/Build/DerivedData/*",
+    "find . -name '*.lock' -newer x",
+    "node --test scripts/build/gate-hold.test.js",
+    "jq '.[] | select(.a == \"b\")' f.json",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+// R3-N1: the holder of a gate session is one perl process, and the guard let "pkill -f" and "kill <pid>" stop it.
+test("refuses kill, pkill and killall that can stop the holder of a gate session", () => {
+  const holder = { pid: 4242, name: "perl", args: "perl /Volumes/Build/Worktrees/land/scripts/build/lib/gate-hold-holder.pl train-c" };
+  const verdict = (command, session = () => holder) => evaluate(command, 0, false, session);
+  for (const command of [
+    "kill 4242",
+    "kill -9 4242",
+    "kill -TERM 4242",
+    "kill -s USR1 4242",
+    "kill -USR2 4242",
+    "kill 1 4242 7",
+    "kill -9 -- -4242",
+    "sudo kill -9 4242",
+    "/bin/kill 4242",
+    "pkill perl",
+    "pkill -9 perl",
+    "pkill -x perl",
+    "pkill -i PERL",
+    "pkill 'p.rl'",
+    "pkill -v node",
+    "killall perl",
+    "killall -9 perl",
+    "killall -m 'per.'",
+    "pkill -f gate-hold",
+    "pkill -f 'gate-hold-holder\\.pl'",
+    "pkill -f train-c",
+    "pkill -f scripts/build",
+    "pkill -KILL -f land",
+    "pkill -f .",
+    "pkill -f '['",
+    "pkill -u jpark -f gate-hold",
+    "kill $(pgrep -f gate-hold)",
+    "kill -9 `pgrep perl`",
+    "bash -c 'pkill -f gate-hold'",
+    "cd wt && pkill -f train-c",
+  ]) {
+    assert.equal(verdict(command).id, "DEV-LOCK-TAMPER", command);
+    assert.match(verdict(command).message, /Fix: .*scripts\/build\/gate-hold\.sh done/, command);
+  }
+  for (const command of [
+    "kill 4243",
+    "kill -9 123 456",
+    "kill %1",
+    "kill -l",
+    "kill $(cat /tmp/server.pid)",
+    "kill $(pgrep -f 'node --test')",
+    "pkill -f 'node --test'",
+    "pkill -f row-watcher",
+    "pkill -f 'sleep 600'",
+    "pkill node",
+    "pkill -x per",
+    "pkill -f -x gate-hold",
+    "killall Simulator",
+    "killall -m 'nod.'",
+    "pgrep -fl gate-hold",
+    "ps -p 4242 -o args=",
+  ]) {
+    assert.equal(verdict(command).allowed, true, command);
+  }
+  // No session runs: the patterns that would match a holder are still refused, and a pid is only a number.
+  for (const command of ["pkill -f gate-hold-holder", "killall perl", "pkill perl"]) assert.equal(verdict(command, () => null).id, "DEV-LOCK-TAMPER", command);
+  assert.equal(verdict("kill 4242", () => null).allowed, true);
+  assert.equal(evaluate("kill 4242").allowed, true, "evaluate without a session reader looked for a holder");
 });
 
 // A command that moves the lock gets a lock of its own, so its push runs beside a gate. Tests set the path inside node.
