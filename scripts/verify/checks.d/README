@@ -129,9 +129,11 @@ Contract for one check
   fall-through (if [ "$status" -ne 0 ]; then ...; exit 1; fi), and "nothing staged" as select_staged. SWALLOWED-RESULT:
   in the checks, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh and
   preflight/script-test-files.sh, "cmd || true",
-  "|| :", "|| exit 0", "|| return 0" and "|| x=..." fail when cmd's exit is a result; keep it ("|| status=$?",
-  "|| rc=1") and fail on it. A test, a print or a cleanup on the left, and a print on the right (the descriptor 3
-  line below), pass. When the exit or the "||" is right, end the line where it ends with
+  "|| :", "|| exit 0", "|| return 0", "|| x=..." and "|| echo ..." fail when cmd's exit is a result; keep it
+  ("|| status=$?", "|| rc=1") and fail on it: a status that is saved and never read afterwards fails too, and so does
+  "set +e" (or "set +o errexit"). A test, a print or a cleanup on the left passes, which covers the descriptor 3 line
+  below; a print on the right passes only inside a command substitution, where it is data (x="$(cmd || echo dirty)").
+  When the exit, the "||" or the "set +e" is right, end the line where it ends with
     # green-ok: <reason>
   and raise that file's count under its rule in scripts/verify/green-ok-counts.json in the same commit: the check
   fails unless each count equals the markers that silence a hit in the same tree, so a marker without a raise, a raise

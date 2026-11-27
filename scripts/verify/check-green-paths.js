@@ -8,15 +8,20 @@
 // SWALLOWED-RESULT   in checks.d, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh and
 //                    preflight/script-test-files.sh (the list of script tests the gate and the red proof share),
 //                    "A || B" where B erases A's status (true, :, exit 0, return 0, an assignment that keeps no
-//                    failure) and A is a command whose status is a result. Kept by construction: "|| status=$?",
-//                    "|| rc=1", "|| echo dirty" and the descriptor-3 idiom (B prints), a test or a cleanup on the left.
+//                    failure, a print) and A is a command whose status is a result. "|| status=$?" and "|| rc=1"
+//                    keep it only when the variable is read afterwards. Kept by construction: a test, a print or a
+//                    cleanup on the left (so the descriptor-3 idiom, { printf ... >&3; } 2>/dev/null || printf ...
+//                    >&2), and a print inside a command substitution, where it is data (x="$(cmd || echo dirty)").
+//                    "set +e" and "set +o errexit" are hits of this rule too: every later failure would pass.
 // Either is silenced only by "# green-ok: <reason>" at the end of the line where the flagged statement ends, and the
 // number of silenced hits per rule per file must equal scripts/verify/green-ok-counts.json, so a new marker fails
 // until the same commit raises the count. A marker never silences an exit that a staged listing guards (git diff
 // --cached, changed-paths.js --staged, a variable assigned from one, SELECTED): select_staged is the one way to skip.
 // A marker that silences nothing is a finding too.
 // Not seen: a swap in one commit (one silenced site fixed, another silenced, the count unchanged); an early return
-// inside a node script that a check execs; "return 0" in a checks.d function; a sourced scripts/build/lib file.
+// inside a node script that a check execs; "return 0" in a checks.d function; a sourced scripts/build/lib file; a
+// result lost without "||": "cmd && ...", "if ! cmd; then <no failure>; fi", "local x=$(cmd)"; a print through a
+// function ("cmd || say ...").
 //   --staged   runs when a scoped file, the count file or this checker is staged; then reads the whole scope from the index
 //   --all      the scope as the files of PARENTODO_CHECK_ROOT hold it
 const { execFileSync } = require("node:child_process");
@@ -88,6 +93,25 @@ function eraser(y) {
   const words = call.args.map(literal);
   if (words.length === 1 && (words[0] === "true" || words[0] === ":")) return words[0];
   if ((words[0] === "exit" || words[0] === "return") && words.length === 2 && words[1] === "0") return words[0] + " 0";
+  if (PRINTS.has(nameOf(call))) return nameOf(call) + " ...";
+  return null;
+}
+
+// The names "|| y" saves a failure in ("|| status=$?", "|| rc=1"): the status is kept only if one of them is read later.
+function savedIn(y) {
+  const call = y.cmd;
+  if (!call || call.type !== "CallExpr" || call.args.length > 0) return [];
+  return call.assigns.filter((assign) => assign.name).map((assign) => assign.name.value);
+}
+
+// "set +e", "set +eu" or "set +o errexit".
+function errexitOff(call) {
+  const words = call.args.map(literal);
+  if (words[0] !== "set") return null;
+  for (let i = 1; i < words.length; i += 1) {
+    if (words[i] === "+o" && words[i + 1] === "errexit") return "set +o errexit";
+    if (/^\+[A-Za-z]*e/.test(words[i] ?? "") && words[i] !== "+o") return "set " + words[i];
+  }
   return null;
 }
 
@@ -124,16 +148,42 @@ function findings(file, source, rules) {
     return false;
   };
 
+  const above = (node, test) => { for (let up = parent(node); up !== null; up = parent(up)) if (test(up)) return up; return null; };
+  // True when name is read where the statement at node can reach it: after it, anywhere in a loop around it, or, for
+  // a statement in a function, anywhere in the file (a function runs where it is called, not where it is written).
+  const readLater = (node, name) => {
+    const loop = above(node, (up) => up.type === "WhileClause" || up.type === "ForClause");
+    const everywhere = above(node, (up) => up.type === "FuncDecl") !== null;
+    const reaches = (read) => everywhere || read.start >= node.end || (loop !== null && read.start >= loop.start && read.end <= loop.end);
+    return holds(tree, (inner) => {
+      if (inner.type === "ParamExp") return Boolean(inner.param) && inner.param.value === name && reaches(inner);
+      return inner.type === "Word" && literal(inner) === name && above(inner, (up) => /Arithm/.test(up.type)) !== null && reaches(inner);
+    });
+  };
+
   const hits = [];
   if (rules.includes("SWALLOWED-RESULT")) {
     visit(tree, (node) => {
       if (node.type !== "BinaryCmd" || node.op !== ops.or) return;
-      const erased = eraser(node.y);
-      const of = erased === null ? null : resultIn(node.x, ops);
+      const of = resultIn(node.x, ops);
       if (of === null) return;
+      const erased = eraser(node.y);
+      if (erased === null) {
+        const saved = savedIn(node.y);
+        if (saved.length > 0 && !saved.some((name) => readLater(node, name))) {
+          hits.push({ rule: "SWALLOWED-RESULT", node, kind: "unread", what: '"|| ' + saved[0] + '=..."', of, name: saved[0] });
+        }
+        return;
+      }
+      // A print inside a command substitution is data for the caller (x="$(cmd || echo dirty)"), not a lost status.
+      if (PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) return;
       const staged = erased === "exit 0" && (readsStaged(node.x) || stagedGuard(node));
       hits.push({ rule: "SWALLOWED-RESULT", node, kind: staged ? "staged-swallow" : "swallow", what: '"|| ' + erased + '"', of });
     });
+    for (const call of parsed.calls) {
+      const off = errexitOff(call);
+      if (off !== null) hits.push({ rule: "SWALLOWED-RESULT", node: call, kind: "errexit-off", what: '"' + off + '"', of: null });
+    }
   }
   if (rules.includes("GREEN-PATH")) {
     const last = tree.stmts[tree.stmts.length - 1];
@@ -165,7 +215,7 @@ function findings(file, source, rules) {
     if (!marked) out.push({ rule: rules[0], file, line, kind: "orphan", what: "", of: null, silenced: false });
     else if (!marked.kind.startsWith("staged-")) silenced.add(marked);
   }
-  for (const hit of hits) out.push({ rule: hit.rule, file, line: lineAt(hit.node.start), kind: hit.kind, what: hit.what, of: hit.of, silenced: silenced.has(hit) });
+  for (const hit of hits) out.push({ rule: hit.rule, file, line: lineAt(hit.node.start), kind: hit.kind, what: hit.what, of: hit.of, name: hit.name, silenced: silenced.has(hit) });
   return out.sort((a, b) => a.line - b.line);
 }
 
@@ -182,6 +232,10 @@ function message(found) {
       return "GREEN-PATH: " + found.what + " under a staged listing ends the check when nothing is staged, and no \"# green-ok\" marker silences that, " + at + ". Fix: " + selectFix + ".";
     case "swallow":
       return "SWALLOWED-RESULT: " + found.what + " throws away the exit of " + found.of + ", so its failure reads as success, " + at + ". Fix: keep the status (out=\"$(cmd)\" || rc=$?) and fail on the values that mean an error (for grep: 2 or more); when the result decides nothing (a print, a cache), " + RAISE + " (rules > SWALLOWED-RESULT).";
+    case "unread":
+      return "SWALLOWED-RESULT: " + found.what + " saves the exit of " + found.of + " in " + found.name + ", and nothing reads " + found.name + " after it, so its failure reads as success, " + at + ". Fix: fail on the saved status (if [ \"$" + found.name + "\" -ne 0 ]; then ...; exit 1; fi), or end the script with exit \"$" + found.name + "\"; when the result decides nothing, " + RAISE + " (rules > SWALLOWED-RESULT).";
+    case "errexit-off":
+      return "SWALLOWED-RESULT: " + found.what + " lets every command after it fail without stopping the script, so a failure reads as success, " + at + ". Fix: keep set -e and take the one status that is a result (out=\"$(cmd)\" || rc=$?); when the script must go on past failures, " + RAISE + " (rules > SWALLOWED-RESULT).";
     case "staged-swallow":
       return "SWALLOWED-RESULT: " + found.what + " after " + found.of + " on a staged listing ends the check when nothing matches and when " + found.of + " fails alike, and no \"# green-ok\" marker silences that, " + at + ". Fix: " + selectFix + ".";
     case "no-reason":
