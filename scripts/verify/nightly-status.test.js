@@ -1,5 +1,6 @@
-// nightly-status.sh: one loud line when the nightly replay run was red, one when the schedule is not running, nothing
-// otherwise, and exit 0 in every case.
+// nightly-status.sh: one loud line when the last nightly verdict was red, one when no verdict is fresh, nothing
+// otherwise, and exit 0 in every case. A verdict is a PASS or FAIL line in last-verdict.txt; a SKIPPED night only
+// rewrites latest.txt, so it can neither hide a FAIL nor keep the schedule looking fresh.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -10,59 +11,76 @@ const test = require("node:test");
 const STATUS = path.join(__dirname, "nightly-status.sh");
 const SHA = "a".repeat(40);
 
-function status(t, line, { ageHours = 0 } = {}) {
+function put(dir, name, line, ageHours) {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, line + "\n");
+  const when = new Date(Date.now() - ageHours * 3600 * 1000);
+  fs.utimesSync(file, when, when);
+}
+
+// latest: the newest line of any kind; verdict: the newest PASS or FAIL line. null leaves the file out.
+function status(t, { latest = null, verdict = null, verdictAgeHours = 0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nightly-status-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  if (line !== null) {
-    const file = path.join(dir, "latest.txt");
-    fs.writeFileSync(file, line + "\n");
-    const when = new Date(Date.now() - ageHours * 3600 * 1000);
-    fs.utimesSync(file, when, when);
-  }
+  if (latest !== null) put(dir, "latest.txt", latest, 0);
+  if (verdict !== null) put(dir, "last-verdict.txt", verdict, verdictAgeHours);
   const r = spawnSync("bash", [STATUS], { encoding: "utf8", env: { ...process.env, PARENTODO_NIGHTLY_LATEST_DIR: dir } });
   return { ...r, dir };
 }
 const row = (what) => "2026-11-26T03:30:00 " + what + " " + SHA + " 61s something log=/tmp/n.log";
+const RED = "NIGHTLY-RED: " + row("FAIL") + ". Fix: read /tmp/n.log, fix the failing replay suite, or rerun scripts/verify/nightly-replays.sh.";
 
 test("a FAIL line prints NIGHTLY-RED with the line and the fix on stderr, and exits 0", (t) => {
-  const r = status(t, row("FAIL"));
+  const r = status(t, { latest: row("FAIL"), verdict: row("FAIL") });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, "");
-  assert.equal(r.stderr.trim(), "NIGHTLY-RED: " + row("FAIL") + ". Fix: read /tmp/n.log, fix the failing replay suite, or rerun scripts/verify/nightly-replays.sh.");
+  assert.equal(r.stderr.trim(), RED);
+});
+
+test("a FAIL stays red after a SKIPPED night, until a later PASS", (t) => {
+  const r = status(t, { latest: row("SKIPPED"), verdict: row("FAIL") });
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr.trim(), RED);
+  assert.equal(status(t, { latest: row("PASS"), verdict: row("PASS") }).stderr, "");
 });
 
 test("PASS and SKIPPED print nothing", (t) => {
   for (const what of ["PASS", "SKIPPED"]) {
-    const r = status(t, row(what));
+    const r = status(t, { latest: row(what), verdict: row("PASS") });
     assert.equal(r.status, 0);
     assert.equal(r.stderr + r.stdout, "", what);
   }
 });
 
-test("a missing latest.txt prints nothing and exits 0", (t) => {
-  const r = status(t, null);
-  assert.equal(r.status, 0);
-  assert.equal(r.stderr + r.stdout, "");
+test("no verdict yet (no files, or only SKIPPED nights) prints NIGHTLY-STALE and exits 0", (t) => {
+  for (const latest of [null, row("SKIPPED")]) {
+    const r = status(t, { latest });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, "");
+    const lines = r.stderr.trim().split("\n");
+    assert.equal(lines.length, 1, r.stderr);
+    assert.match(lines[0], /^NIGHTLY-STALE: no nightly verdict .*Fix: /);
+  }
 });
 
-test("a latest.txt older than 48 hours prints NIGHTLY-STALE once, a fresh one does not", (t) => {
-  const old = status(t, row("PASS"), { ageHours: 49 });
+test("a verdict older than 48 hours prints NIGHTLY-STALE once, even after a fresh SKIPPED night; a fresh one does not", (t) => {
+  const old = status(t, { latest: row("SKIPPED"), verdict: row("PASS"), verdictAgeHours: 49 });
   assert.equal(old.status, 0);
   const lines = old.stderr.trim().split("\n");
   assert.equal(lines.length, 1);
-  assert.match(lines[0], /^NIGHTLY-STALE: .*latest\.txt.*Fix: /);
-  assert.equal(status(t, row("PASS"), { ageHours: 47 }).stderr, "");
+  assert.match(lines[0], /^NIGHTLY-STALE: .*last-verdict\.txt.*Fix: /);
+  assert.equal(status(t, { latest: row("SKIPPED"), verdict: row("PASS"), verdictAgeHours: 47 }).stderr, "");
 });
 
 test("a stale FAIL prints both lines", (t) => {
-  const r = status(t, row("FAIL"), { ageHours: 49 });
+  const r = status(t, { verdict: row("FAIL"), verdictAgeHours: 49 });
   assert.equal(r.status, 0);
   assert.match(r.stderr, /NIGHTLY-RED: /);
   assert.match(r.stderr, /NIGHTLY-STALE: /);
 });
 
 test("a garbled file never fails the caller", (t) => {
-  const r = status(t, "");
+  const r = status(t, { verdict: "" });
   assert.equal(r.status, 0);
-  assert.equal(r.stderr, "");
+  assert.doesNotMatch(r.stderr, /NIGHTLY-RED/);
 });

@@ -45,7 +45,9 @@ function job(t, { gates, nightly, env = {} }) {
   });
   const latestFile = path.join(latestDir, "latest.txt");
   const latest = fs.existsSync(latestFile) ? fs.readFileSync(latestFile, "utf8") : null;
-  return { ...r, latest, sha, root, out };
+  const verdictFile = path.join(latestDir, "last-verdict.txt");
+  const verdict = fs.existsSync(verdictFile) ? fs.readFileSync(verdictFile, "utf8") : null;
+  return { ...r, latest, verdict, sha, root, out };
 }
 const PASSING = 'mkdir -p OUT; touch "$0.ran"; echo "x PASS y 1s Replay runs passed: 3 run, 0 not run log=/tmp/n.log" > OUT/last-result.txt';
 
@@ -103,4 +105,25 @@ test("a gate that lasts the whole wait gives SKIPPED", (t) => {
   assert.match(r.latest.trim(), LINE);
   assert.match(r.latest, / SKIPPED /);
   assert.ok(!fs.existsSync(path.join(r.root, "nightly.sh.ran")), "the nightly never started");
+});
+
+test("last-verdict.txt holds only PASS and FAIL: a SKIPPED night leaves it alone", (t) => {
+  const fail = job(t, { gates: [1], nightly: "exit 2" });
+  assert.match(fail.verdict, / FAIL /);
+  assert.equal(fail.verdict, fail.latest);
+  const pass = job(t, { gates: [1], nightly: PASSING });
+  assert.match(pass.verdict, / PASS /);
+  const skipped = job(t, { gates: [0], nightly: PASSING, env: { PARENTODO_NIGHTLY_MAX_WAIT_SECONDS: "1" } });
+  assert.match(skipped.latest, / SKIPPED /);
+  assert.equal(skipped.verdict, null, "a skipped night is no verdict");
+});
+
+test("a gate that starts mid-run gives the build its grace: TERM, wait for the whole group, then KILL", (t) => {
+  // The leader (nightly-replays.sh) has only an EXIT trap and ends at once on TERM; its child cleans up for 2 s.
+  const nightly = 'trap \'touch "$0.leader-exit"\' EXIT\nbash -c \'trap "sleep 2; touch \\"$1\\"; exit 0" TERM; while :; do sleep 0.2; done\' child "$0.cleaned"';
+  const r = job(t, { gates: [1, 1, 1, 0], nightly, env: { PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "20" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.latest, / SKIPPED .*gate started/);
+  assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.leader-exit")));
+  assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.cleaned")), "the child's TERM cleanup ran before the KILL");
 });

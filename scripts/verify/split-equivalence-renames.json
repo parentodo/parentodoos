@@ -173,5 +173,19 @@
     "to": "js: the anchor row's limit is its own: the unit pass keeps 9000 s on Apple silicon",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
     "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a missing latest.txt prints nothing and exits 0",
+    "to": "js: no verdict yet (no files, or only SKIPPED nights) prints NIGHTLY-STALE and exits 0",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a latest.txt older than 48 hours prints NIGHTLY-STALE once, a fresh one does not",
+    "to": "js: a verdict older than 48 hours prints NIGHTLY-STALE once, even after a fresh SKIPPED night; a fresh one does not",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0000000"
   }
 ]

@@ -14,6 +14,7 @@ function latest(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nightly-wiring-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, "latest.txt"), LINE + "\n");
+  fs.writeFileSync(path.join(dir, "last-verdict.txt"), LINE + "\n");
   return dir;
 }
 

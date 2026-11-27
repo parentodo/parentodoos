@@ -39,7 +39,17 @@ record() {
   mkdir -p "$LATEST_DIR"
   printf '%s\n' "$line" > "$LATEST_DIR/latest.txt.$$" && mv -f "$LATEST_DIR/latest.txt.$$" "$LATEST_DIR/latest.txt"
   printf '%s\n' "$line" >> "$LATEST_DIR/history.txt"
+  # last-verdict.txt: only a night that ran (PASS or FAIL). nightly-status.sh reads RED and STALE from it, so a skipped
+  # night can neither hide a FAIL nor look like a fresh run.
+  case "$1" in
+    PASS|FAIL) printf '%s\n' "$line" > "$LATEST_DIR/last-verdict.txt.$$" && mv -f "$LATEST_DIR/last-verdict.txt.$$" "$LATEST_DIR/last-verdict.txt" ;;
+  esac
   echo "[nightly-job] $line"
+}
+
+# group_alive <pgid>: true while a process of the group lives; a zombie (the reaped-later leader) does not count.
+group_alive() {
+  ps -axo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { found = 1 } END { exit !found }'  # early-exit-ok: awk exits in END, after it read all of ps
 }
 
 # 0 when a gate runs or the answer is unknown, 1 only when no gate runs.
@@ -74,7 +84,9 @@ while kill -0 "$pid" 2>/dev/null; do
   gate_code || rc=$?
   if [ "$rc" -eq 0 ] && kill -0 "$pid" 2>/dev/null; then
     kill -TERM -- "-$pid" 2>/dev/null || true
-    for _ in $(seq 1 $((GRACE * 10))); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    # The grace is for the whole group: nightly-replays.sh ends at once on TERM, while local-build.sh and buildslot still
+    # run their EXIT traps (slot, simulator and emulator release). KILL only what is left after it.
+    for _ in $(seq 1 $((GRACE * 10))); do group_alive "$pid" || break; sleep 0.1; done
     kill -KILL -- "-$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
     record SKIPPED "gate started, so the nightly run was stopped" "$OUT_DIR/job.log"
