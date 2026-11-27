@@ -461,7 +461,7 @@ UserPurge(d) ==
                 /\ SetSt(d, S1)
                 /\ direct' = [direct EXCEPT ![d] = [op |-> i, ph |-> first, out |-> None, rows |-> EmptyFn, ack |-> None,
                                                    tok |-> [c \in {t} |-> [prev |-> view[d][c], opt |-> S1.view[c]]]]]
-                /\ sched' = IF Fixed("QD") THEN [sched EXCEPT ![d] = TRUE] ELSE sched
+                /\ sched' = IF Fixed("QD") THEN [sched EXCEPT ![d] = @ + 1] ELSE sched
                 /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
                                reported, drain, retry, used, Ghosts>>
 
@@ -706,8 +706,10 @@ Send(d, p) ==
                      /\ ideal' = [c \in Todos |-> IF c \in e.scope \cup Owing(i) THEN ideal[c] + o.delta
                                                   ELSE ideal[c]]
                      /\ UNCHANGED cause
-                \* The first terminal result decides the op (QA); a gone actor's later refusal is not its cause.
-                ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt)
+                \* The first terminal result decides the op (QA); a gone actor's later refusal is not its cause, unless the
+                \* device reports that refusal: with LC5e a membership refusal that reaches it ends the op there, and the
+                \* user is told why (notAllowed), not the stored result the lost first reply carried.
+                ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt /\ ~(Fixed("LC5e") /\ ~lose))
                                  THEN [cause EXCEPT ![i] = e.cause] ELSE cause
                      /\ UNCHANGED <<subj, srv, rev, applied, appliedIds, ideal>>
              \* QA as decided: a receipt for every terminal outcome, a refusal before the registration read included.
