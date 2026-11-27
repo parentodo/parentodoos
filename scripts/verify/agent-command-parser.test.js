@@ -311,3 +311,20 @@ test("round-3 lane forms stay allowed", () => {
     assert.equal(evaluate(command).allowed, true, command);
   }
 });
+
+test("an append or subscript assignment in front of a command does not hide it", () => {
+  for (const words of [...Object.values(FORBIDDEN), ["firebase", "deploy", "--only", "functions"]]) {
+    for (const prefix of ["X+=1 ", "X+=(a) ", "FOO+=bar ", "a[1]+=x ", "env X+=1 ", "env X.Y=1 ", "declare X+=1; ", "typeset X+=1 && "]) {
+      assert.equal(evaluate(prefix + line(words)).allowed, false, prefix + line(words));
+    }
+  }
+  for (const command of [
+    "GIT_CONFIG_COUNT+=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
+    "PS4+='$(firebase deploy)' bash -xc :",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of ["X+=1 git status", "PATH+=:/opt/bin node --version", "F+=(a b); echo $F", "env X+=1 git log -1"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
