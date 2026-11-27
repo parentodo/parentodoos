@@ -38,7 +38,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
 
 기존 근거:
 
-- `parentodo-ios/ParentodoUITests/LoginUITestBase.swift:222`
+- `parentodo-ios/ParentodoUITests/LoginUITestBase.swift:226`
   `verifyContentsGuidePreviewBoundary`: 미리보기 열기·취소·다시 열기·확인 후
   `contents-guide-assignment-save`와 닫기 버튼의 존재까지만 단언한다. Save를 누르지 않는다.
 - `parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideCreationIntegrationTests.swift:149`

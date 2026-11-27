@@ -14,7 +14,7 @@ struct SettingViewModelAdditionalTests {
         appState.currentFlow = .main
         appState.currentUserUID = "test-uid"
         let vm = SettingViewModel(
-            authRepository: auth,
+            session: MockSession(auth: auth),
             appState: appState
         )
         vm.configureInvite(

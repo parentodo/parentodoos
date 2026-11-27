@@ -76,6 +76,11 @@
 # Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
 # the train-2 block (sync 6fb1b65f) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
 # integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
+# 2026-11-26 (lane fix/account-deletion-ios): TodoRepository.swift takes its Firestore instance from
+# UserRepository.firestoreDB (FirestoreFactory) instead of calling the SDK. Read against the model, TLC not rerun:
+# the model has no notion of which SDK instance a repository holds, and no modeled read or write changed.
+# Merge note (2026-11-26, integ/2026-11-26-t4, merge of fix/account-deletion-ios e104fcbb): the lane's note above (its sync
+# 324705e7) and the train-3 notes came from separate branches. Both are kept, and the sync line keeps the train-3 value.
 # Merge note (2026-11-27, formal/msync-create, merge of dev/build 573bf71c after train 3): the msync-create and
 # sync-s2b blocks above (sync 4a2198c0) and the train blocks (sync 6fb1b65f) came from separate branches. Both are
 # kept. SyncScheduler.tla takes both new variables (subj from #108, stamp from ios-shift-zone) and both actions'
@@ -83,7 +88,10 @@
 # shift on JudgeDay next to the create branch. No covered file differs between this merge and 573bf71c (the two lanes
 # change only the model, tests and docs), so the sync line names 573bf71c, after check.sh, mutations.sh, the exports
 # and both replays passed on the merge.
-sync 573bf71cd80d0986db6f51cf11491f57a2aa21c2
+# Merge note (2026-11-27, formal/sync-join at msync-create f2a35c97, merge of dev/build 8756773e): both blocks above are kept. Train 4
+# changed TodoRepository.swift after 573bf71c (read against the model, TLC not rerun), so the sync line keeps dev/build's
+# value until the join reruns the model on its own head and moves it.
+sync 6fb1b65f937284de625d3283c062c258a5412983
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
 functions/src/chain-shift.js

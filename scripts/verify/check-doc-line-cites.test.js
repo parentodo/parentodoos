@@ -158,25 +158,27 @@ test("DOC_LINE_DRIFT: moving the code and fixing the cite in the same change pas
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-test("DOC_LINE_DRIFT: a vanished line passes and is reported on the terminal", (t) => {
+// Train 3 B1: a vanished line was only a terminal note, so stale cites passed. It now fails, by hand.
+test("DOC_LINE_DRIFT: a vanished line fails with the by-hand message", (t) => {
   const r = repo(t);
   r.put("src/a.js", code(10));
   r.put("docs/a.md", "the rule is at src/a.js:7\n");
   r.commit("base");
-  r.put("src/a.js", code(10).replace("const line7 = 7;", "const renamed7 = 7;"));
+  r.put("src/a.js", code(10).replace("const line7 = 7;\n", ""));
   const result = r.staged();
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stderr, /DOC_LINE_DRIFT note: the text that docs\/a\.md:1 cites as src\/a\.js:7 is gone from src\/a\.js in this change/);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /DOC_LINE_DRIFT: the text that docs\/a\.md:1 cites as src\/a\.js:7 is gone from src\/a\.js in this change, at docs\/a\.md:1\. No safe automatic fix/);
 });
 
-test("DOC_LINE_DRIFT: text that is not unique in the parent is not judged", (t) => {
+test("DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line", (t) => {
   const r = repo(t);
   r.put("src/a.js", "a\n}\nb\n}\nc\n");
   r.put("docs/a.md", "see src/a.js:2\n");
   r.commit("base");
   r.put("src/a.js", "a\nb\n}\nc\n");
   const result = r.staged();
-  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /cites as src\/a\.js:2 is in 2 places in the parent and is no longer at that line/);
 });
 
 test("DOC_LINE_DRIFT: --all checks the pushed commit against its parent and skips a merge", (t) => {

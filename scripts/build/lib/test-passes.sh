@@ -194,7 +194,10 @@ if phases_need_emulators; then
   # is set in a subshell, so no other pass, replay run or replay cache key sees it. Coverage YES like the build the
   # products come from; the coverage gate does not read this result. The suite runs on the main actor
   # (FamilyDataStore), so in-process parallel testing cannot speed it up.
-  if phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ]; then
+  # GATE_ANCHOR_REPLAY_PASS (local-build.sh) is the pass's one switch; off, the gate says so here too.
+  if phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ] && [ "$GATE_ANCHOR_REPLAY_PASS" != on ]; then
+    log "ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh"
+  elif phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ]; then
     run_pid_dir
     if ! ( export TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest
           run_test_pass "anchor" "$SIMULATOR_ID" "$XCRESULT_ANCHOR" YES \

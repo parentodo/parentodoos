@@ -5,6 +5,7 @@
 #   scripts/verify/run-checks.sh --range <base> <head> # pre-push of a lane: the content of <head>, each check limited to what differs from the tree of <base>
 #   scripts/verify/run-checks.sh --commit-msg <file>  # commit-msg: the checks that read the message, on the content of the index
 #   scripts/verify/run-checks.sh --all                # by hand and CI: the files on disk in this checkout
+#   ... --only <id>[,<id>...]                          # after any mode but --commit-msg: only these checks (local-build, verify-arch)
 # All but --all write that content to a temporary git worktree and run the checks it holds there, so an unstaged
 # edit or another checked-out branch cannot change the result.
 # --range: every check still runs. A check gets --all on the pushed commit, exactly as with --commit, unless it
@@ -16,13 +17,20 @@
 # Known limits of --range, by design (the merge gate runs every check on the exact head, so none reaches dev/build):
 # a push-range check sees only the inputs its --staged triggers or the harness list name; a tool upgrade is in no key;
 # check 43 under --commit compares with HEAD^ only. Symlinks are limited to two shapes by 14-symlinks.sh.
+# A check that declares "# run-checks: tree" and that passed on the same input before prints
+# "already passed on tree <12 hex>: <id>" and does not run (scripts/verify/check-stamps.js keeps the passes). The input
+# is what the check was given: --all on a tree (--commit, the non-push-range checks of --range, a clean --all), or
+# --staged on a tree over HEAD's tree (--staged, the push-range checks of --range). A --staged pass judges only a change,
+# so it never stands for --all. --all counts as a tree only on a clean checkout (no change and no untracked file), as
+# HEAD's tree, and then runs its tree checks without a pass on a snapshot of HEAD (--commit HEAD), so an ignored file of
+# the checkout cannot make a pass. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
 set -euo pipefail
 
 usage() {
-  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>" >&2
+  echo "usage: run-checks.sh --staged | --all | --commit <rev> | --range <base> <head> | --commit-msg <file>   [--only <id>[,<id>...]] after any but --commit-msg" >&2
   exit 2
 }
 refuse() {
@@ -30,6 +38,11 @@ refuse() {
   exit 1
 }
 
+only=""
+if [ $# -ge 3 ] && [ "${*: -2:1}" = --only ] && [ "$1" != --commit-msg ]; then
+  only=",${*: -1},"
+  set -- "${@:1:$(($# - 2))}"
+fi
 mode="${1:-}"
 case "$mode" in
   --staged|--all) [ $# -eq 1 ] || usage ;;
@@ -49,6 +62,13 @@ cd "$home"
 
 root="$home"
 what="the files on disk"
+# The tree whose passes count (empty: none count), and HEAD's tree, which a --staged pass is judged against.
+stamp_tree=""
+stamp_base=""
+clean_tree() {
+  [ -z "$(git status --porcelain --untracked-files=normal 2>/dev/null || echo dirty)" ] && git rev-parse --verify --quiet 'HEAD^{tree}'
+}
+[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"
 args=("$mode")
 snapshot=""
 scratch=""
@@ -64,14 +84,17 @@ if [ "$mode" != --all ]; then
   scratch="$(cd "$scratch" && pwd -P)"
   if [ "$mode" = --commit ]; then
     head="$(git rev-parse --verify --quiet "$2^{commit}")" || refuse "RUN-CHECKS: $2 is not a commit in this clone, so its content cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git fetch, then run the same git command again."
-    tree="$head^{tree}"
+    tree="$(git rev-parse "$head^{tree}")"
+    stamp_tree="$tree"
     what="commit ${head:0:12}"
     args=(--all)
   elif [ "$mode" = --range ]; then
     # The snapshot's HEAD ($head) is the base here, and the pushed commit gives the content.
     pushed="$(git rev-parse --verify --quiet "$3^{commit}")" || refuse "RUN-CHECKS: $3 is not a commit in this clone, so its content cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git fetch, then run the same git command again."
     head="$(git rev-parse --verify --quiet "$2^{commit}")" || refuse "RUN-CHECKS: the base $2 is not a commit in this clone, so the pushed range cannot be read, at scripts/verify/run-checks.sh:1. Fix: git fetch, then run the same git command again."
-    tree="$pushed^{tree}"
+    tree="$(git rev-parse "$pushed^{tree}")"
+    stamp_tree="$tree"
+    stamp_base="$(git rev-parse "$head^{tree}")"
     what="range ${head:0:12}..${pushed:0:12}"
     args=(--staged)
     # A range that changes the check harness (isHarness in scripts/verify/lib/changed-paths.js) is judged by the checks
@@ -96,7 +119,12 @@ if [ "$mode" != --all ]; then
     [ -n "$head" ] || head="$(GIT_AUTHOR_NAME=run-checks GIT_AUTHOR_EMAIL=run-checks@localhost GIT_COMMITTER_NAME=run-checks GIT_COMMITTER_EMAIL=run-checks@localhost \
       git commit-tree "$(git mktree </dev/null)" -m "empty base" </dev/null)"
     what="the staged content"
-    [ "$mode" != --commit-msg ] || args=(--commit-msg "$message")
+    if [ "$mode" = --commit-msg ]; then
+      args=(--commit-msg "$message")
+    else
+      stamp_tree="$tree"
+      stamp_base="$(git rev-parse "$head^{tree}")"
+    fi
   fi
   # From here every git command is about the snapshot or about the repo as a whole, never the hook's index.
   unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
@@ -115,19 +143,76 @@ if [ ! -d "$dir" ]; then
   refuse "RUN-CHECKS: this checkout has no scripts/verify/checks.d folder, so nothing can be verified, at scripts/verify/checks.d. Fix: git checkout -- scripts/verify/checks.d"
 fi
 
+for id in ${only//,/ }; do
+  [ -f "$dir/$id.sh" ] || refuse "RUN-CHECKS: --only names $id, but $what has no scripts/verify/checks.d/$id.sh, so it would never run, at scripts/verify/checks.d. Fix: name a check that exists (ls scripts/verify/checks.d), or bring it in with git merge dev/build."
+done
+declares() { grep -qx "# run-checks: $2" <<<"$(sed -n '1,10p' "$1")"; }
+
+# Lines "<slot> hit <id>" (a recorded pass) and "<slot> tree <id>" (a tree check without one), where slot is "all" or
+# "staged". node missing or failing leaves them out, and every check runs.
+stamps=""
+[ "${PARENTODO_GATE_NO_CACHE:-}" != 1 ] || stamp_tree=""
+lookup() {
+  local slot="$1" base="$2" out kind id
+  shift 2
+  [ -n "$stamp_tree" ] && [ $# -gt 0 ] || return 0
+  out="$(node "$home/scripts/verify/check-stamps.js" lookup "$root" "$slot" "$stamp_tree" "$base" "$@" 2>/dev/null)" || return 0
+  while read -r kind id; do [ -z "$id" ] || stamps+="$slot $kind $id"$'\n'; done <<<"$out"
+}
+# The slot of a check's pass: what the check is given, --staged (over $stamp_base) or --all.
+slot_of() {
+  if [ "$mode" = --staged ] || { [ "$mode" = --range ] && declares "$1" push-range; }; then echo staged; else echo all; fi
+}
+all_ids=()
+staged_ids=()
+if [ -n "$stamp_tree" ] && [ "$mode" != --commit-msg ]; then
+  for check in "$dir"/[0-9][0-9]-*.sh; do
+    if [ "$(slot_of "$check")" = staged ]; then staged_ids+=("$(basename "$check" .sh)"); else all_ids+=("$(basename "$check" .sh)"); fi
+  done
+fi
+lookup all - ${all_ids[@]+"${all_ids[@]}"}
+lookup staged "$stamp_base" ${staged_ids[@]+"${staged_ids[@]}"}
+has_stamp() { [[ $'\n'"$stamps" == *$'\n'"$1"$'\n'* ]]; }
+passed_all=()
+passed_staged=()
+
 ran=0
+hits=0
 failed=""
+# --all: the tree checks without a pass, which run on the snapshot below and not on the files on disk.
+fresh=()
+if [ "$mode" = --all ] && [ -n "$stamp_tree" ]; then
+  while read -r slot kind id; do
+    if [ "$kind" = tree ] && { [ -z "$only" ] || [[ "$only" == *",$id,"* ]]; }; then fresh+=("$id"); fi
+  done <<<"$stamps"
+fi
+delegated=",$(IFS=,; printf '%s' "${fresh[*]-}"),"
+if [ ${#fresh[@]} -gt 0 ]; then
+  ran=$((ran + ${#fresh[@]}))
+  "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}" || failed="$failed (the tree checks on HEAD above)"
+fi
 now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
-# Runs one check with the given arguments and records a failure.
+# Runs one check with the given arguments, in the given slot (all or staged): a recorded pass skips it, a pass of a
+# tree check is kept for recording, and a failure is recorded in $failed.
 run_check() {
-  local check="$1" name="${1##*/}" status=0 output began=""
-  shift
+  local slot="$1" check="$2" name="${2##*/}" status=0 output began=""
+  shift 2
+  if has_stamp "$slot hit ${name%.sh}"; then
+    echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"
+    hits=$((hits + 1))
+    return 0
+  fi
   ran=$((ran + 1))
   [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
   # Descriptor 3 is the terminal: a check writes a progress line there before slow work.
   output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "$@" 3>&2 2>&1)" || status=$?
   [ -z "$began" ] || printf '%s %ss\n' "$name" "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began")" >&2
-  [ "$status" -ne 0 ] || return 0
+  if [ "$status" -eq 0 ]; then
+    if has_stamp "$slot tree ${name%.sh}"; then
+      if [ "$slot" = staged ]; then passed_staged+=("${name%.sh}"); else passed_all+=("${name%.sh}"); fi
+    fi
+    return 0
+  fi
   # Messages name files from the top of the repo, never the temporary folder.
   # macOS prints /var for the folder /private/var, so strip both forms.
   local strip="$snapshot/" bare="${snapshot#/private}/"
@@ -141,13 +226,13 @@ run_check() {
   esac
   failed="$failed $name"
 }
-declares() { sed -n '1,10p' "$1" | grep -qx "# run-checks: $2"; }
-
 later=()
 shopt -s nullglob dotglob
 for check in "$dir"/*; do
   name="${check##*/}"
   [ "$name" != README ] || continue
+  [ -z "$only" ] || [[ "$only" == *",${name%.sh},"* ]] || continue
+  [[ "$delegated" != *",${name%.sh},"* ]] || continue
   if [[ ! "$name" =~ ^[0-9][0-9]-[a-z0-9-]+\.sh$ ]] || [ ! -f "$check" ]; then
     printf 'RUN-CHECKS: %s is not a check named <NN>-<name>.sh (two digits, a dash, lowercase letters, digits and dashes, then .sh), so it would never run, at scripts/verify/checks.d/%s:1. Fix: rename it to that form, or move it out of checks.d when it is a helper, a fixture or a test.\n' "$name" "$name" >&2
     failed="$failed $name"
@@ -165,22 +250,36 @@ for check in "$dir"/*; do
     later+=("$check")
     continue
   fi
-  run_check "$check" "${args[@]}"
+  run_check "$(slot_of "$check")" "$check" "${args[@]}"
 done
 if [ "${#later[@]}" -gt 0 ]; then
   # The same tree as --commit: HEAD is the pushed commit and nothing is staged.
   git -C "$snapshot" reset --quiet --soft "$pushed"
-  for check in "${later[@]}"; do run_check "$check" --all; done
+  for check in "${later[@]}"; do run_check all "$check" --all; done
 fi
+
+# Only a snapshot records a pass: --all hands its tree checks to one, so nothing is kept there.
+record() {
+  local slot="$1" base="$2"
+  shift 2
+  [ $# -gt 0 ] || return 0
+  node "$home/scripts/verify/check-stamps.js" record "$root" "$slot" "$stamp_tree" "$base" "$@" >/dev/null 2>&1 || true
+}
+record all - ${passed_all[@]+"${passed_all[@]}"}
+record staged "$stamp_base" ${passed_staged[@]+"${passed_staged[@]}"}
 
 if [ -n "$failed" ]; then
   echo "run-checks: FAILED$failed ($ran checks ran, $mode on $what). Nothing was committed or pushed. Apply each Fix above and run the same git command again." >&2
   exit 1
 fi
-if [ "$ran" -eq 0 ]; then
+if [ $((ran + hits)) -eq 0 ]; then
   if [ "$mode" = --commit-msg ]; then
     refuse "RUN-CHECKS: no check read the commit message, so nothing was verified, at scripts/verify/checks.d. Fix: restore the message checks with git checkout dev/build -- scripts/verify/checks.d/80-commit-subject.sh && git add scripts/verify/checks.d"
   fi
   refuse "RUN-CHECKS: no check ran, so nothing was verified, at scripts/verify/checks.d. Fix: restore the checks with git checkout dev/build -- scripts/verify/checks.d && git add scripts/verify/checks.d"
 fi
-echo "run-checks: $ran checks passed ($mode on $what)"
+if [ "$hits" -gt 0 ]; then
+  echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)"
+else
+  echo "run-checks: $ran checks passed ($mode on $what)"
+fi
