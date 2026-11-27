@@ -3,7 +3,7 @@
 "use strict";
 
 const {
-  Unreadable, charge, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, commentStarts, dquoteEnd, bracketEnd,
+  Unreadable, charge, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose, commentStarts, dquoteEnd, bracketEnd,
   bracesExpand, expandBraces,
 } = require("./agent-command-lex");
 
@@ -55,7 +55,7 @@ const runsStdin = (words) => words.some((word) => STDIN_RUNNERS.has(basename(wor
 // "F=(", "F[2]+=(": a zsh or bash array assignment, whose words are values, not a command.
 const ARRAY_START = /^[\p{L}_][\p{L}\p{N}_]*(\[[^\]]*\])?\+?=$/u;
 // "2>&1", ">|x", "&>>x", "<&0": a redirect. Its target is the next word, and neither is a word of the command.
-const REDIRECT_OP = /^(&>>?|[<>]&|>>?[|!]?|<>?)/;
+const REDIRECT_OP = /^(&>>?[|!]?|>>?&[|!]?|[<>]&|>>?[|!]?|<>?)/;
 // Splits a command line into simple commands. Quotes are honoured; subshell parens, pipes and
 // list operators start a new simple command, and the body of each $( ) or backtick (also inside
 // double quotes: "$(git push)" runs git push) is split as commands of its own. A heredoc body is
@@ -76,6 +76,8 @@ function splitCommands(line, runsOutput = false) {
   let current = "";
   let currentSubs = [];
   let hasToken = false;
+  // The current word has a quote or an escape, so digits in it name no file descriptor ("1">x is the argument 1).
+  let quoted = false;
   let braced = false;
   // "{" opened inside the current word (${x}, {a,b}, HEAD@{1}) and groups opened at a word start, so a "}" glued to a
   // word closes a group only when one is open ("{git push}" is a group in zsh).
@@ -117,6 +119,7 @@ function splitCommands(line, runsOutput = false) {
     current = "";
     currentSubs = [];
     hasToken = false;
+    quoted = false;
     braced = false;
     inArray = false;
     flagParen = false;
@@ -134,7 +137,7 @@ function splitCommands(line, runsOutput = false) {
   // A $( ) or backtick whose body is body: its commands run, and its text stays in the word it is part of.
   // An arithmetic "$(( ))" body is not commands; only the substitutions in it run.
   const substitute = (body, raw) => {
-    const arithmetic = raw.startsWith("$((") && body.endsWith(")");
+    const arithmetic = raw.startsWith("$((") && arithmeticClose(raw, 2) === raw.length - 1;
     for (const text of arithmetic ? substitutions(body) : [body]) commands.push(...splitCommands(text, runsOutput));
     currentSubs.push(body);
     current += raw;
@@ -182,6 +185,7 @@ function splitCommands(line, runsOutput = false) {
       if (line[i + 1] === "\n") { i++; continue; }
       current += line[++i];
       hasToken = true;
+      quoted = true;
       continue;
     }
     // $$ is the PID parameter, so a ' or " after it opens a plain quote, not $'...' or $"...".
@@ -197,6 +201,7 @@ function splitCommands(line, runsOutput = false) {
       const end = ansiCEnd(line, i + 2);
       current += ansiCUnescape(line.slice(i + 2, end));
       hasToken = true;
+      quoted = true;
       i = end;
       continue;
     }
@@ -205,12 +210,14 @@ function splitCommands(line, runsOutput = false) {
       const stop = end === -1 ? line.length : end;
       current += line.slice(i + 1, stop);
       hasToken = true;
+      quoted = true;
       i = stop;
       continue;
     }
     if (c === '"') {
       i = dquoteEnd(line, i + 1, (text, body) => (body === undefined ? (current += text) : substitute(body, text)));
       hasToken = true;
+      quoted = true;
       continue;
     }
     if (c === "(" && hasToken && !inArray && ARRAY_START.test(current)) {
@@ -227,7 +234,7 @@ function splitCommands(line, runsOutput = false) {
       if (/[;|&<>(\n]/.test(c)) inArray = false;
     }
     // "2>x", "0<<<x": the digits glued to a redirect name a file descriptor.
-    if ((c === "<" || c === ">") && /^\d+$/.test(current)) {
+    if ((c === "<" || c === ">") && !quoted && /^\d+$/.test(current)) {
       current = "";
       hasToken = false;
     }
@@ -242,7 +249,7 @@ function splitCommands(line, runsOutput = false) {
     // A "&" after ">" or "<" is part of the redirect, not the background operator; "<(" and ">(" are process substitutions.
     if ((c === "<" || c === ">") && line[i + 1] !== "(" || c === "&" && line[i + 1] === ">") {
       flushToken();
-      redirectNext = REDIRECT_OP.exec(line.slice(i, i + 3))[0];
+      redirectNext = REDIRECT_OP.exec(line.slice(i, i + 4))[0];
       i += redirectNext.length - 1;
       continue;
     }

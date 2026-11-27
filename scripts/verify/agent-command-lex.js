@@ -201,15 +201,27 @@ function bracketEnd(line, from) {
 // The index of the ")" that closes a "$(" whose body starts at "start", skipping quotes, heredoc bodies, comments and
 // the "${", "$[", "$(( ))" and "(( ))" in it, inside which a "#" is not a comment.
 function closingParen(line, start) {
+  const end = line[start] === "(" ? arithmeticClose(line, start) : -1;
+  return end === -1 ? parenEnd(line, start, false) : end;
+}
+
+// The index of the last ")" of a "$((" whose second "(" is at start, or -1 when it is not arithmetic: zsh and bash read
+// it as arithmetic only when that "(" closes right before the last ")", so "$((a);(b))" runs two subshells.
+function arithmeticClose(line, start) {
+  const inner = parenEnd(line, start + 1, true);
+  return line[inner + 1] === ")" ? inner + 1 : -1;
+}
+
+function parenEnd(line, start, arithmetic) {
   let depth = 1;
-  // In "$((", zsh reads "#x" as the character code of x, not as a comment.
-  const arithmetic = line[start] === "(";
   const pending = [];
   for (let k = start; k < line.length; k++) {
     charge(1);
     const c = line[k];
     if (c === "\\") { k++; continue; }
-    if (c === "#" && !arithmetic && commentStarts(line, k, start)) {
+    // In zsh a "#" right after a subshell "(" starts a comment; after a "(" glued to a word it is a glob flag.
+    const subshellComment = line[k - 1] === "(" && (k - 1 === start || /[ \t\n;&|()]/.test(line[k - 2]));
+    if (c === "#" && !arithmetic && (commentStarts(line, k, start) || subshellComment)) {
       const nl = line.indexOf("\n", k);
       k = (nl === -1 ? line.length : nl) - 1;
       continue;
@@ -330,6 +342,6 @@ function withDefaults(line) {
 }
 
 module.exports = {
-  ParseBudget, Unreadable, charge, withWorkBudget, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen,
+  ParseBudget, Unreadable, charge, withWorkBudget, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose,
   commentStarts, dquoteEnd, bracketEnd, bracesExpand, expandBraces, withDefaults,
 };
