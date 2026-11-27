@@ -4,18 +4,19 @@
 // proof runs it, in a lane clone and never in the checkout the user works in:
 //   1. the test file is one preflight's check_script_tests runs (script_test_files, the gate's own list);
 //   2. the named test runs once and passes, with no skip and no todo;
-//   2b. the check gets a comment line that changes nothing it does, in the clone only and committed there, first at its
-//      end and then after its first line (NEUTRALS), and the test passes again each time. Every sabotage below changes
-//      the bytes of the file and moves its lines, so a test that pins the file's sha256 or the text on a fixed line
-//      fails under all of them without ever running the check; it fails here too, and is refused;
-//   3. the check script is made unable to judge, in the clone only, and committed there so a test that goes through
-//      run-checks.sh sees it. Three ways, one after the other (SABOTAGES):
-//        replaced by one that exits 0 (same first line, same "# run-checks:" lines, same mode);
-//        "exit 0" put before its first command, the rest of its text kept, which a test that only reads the file passes;
-//        a silent "exit 1" put there, which a test that only asserts "it fails" (a usage error is enough) passes;
-//   4. the same test fails under each of the three.
-// The clone is reset before and after, so a killed proof leaves "exit 0" only in a temp folder that the next reset
-// repairs. A step that cannot be shown is a problem, never a pass.
+//   3. the check gets one line, in the clone only and committed there so a test that goes through run-checks.sh sees
+//      it: before its first command and once more at its end. First the line is "if false; then exit 0; fi", then
+//      "if false; then exit 1; fi". Neither changes what the check does, so the test passes again each time. A test that
+//      pins the file's bytes, a fixed line of it or its last line fails here without ever running the check, and is
+//      refused;
+//   4. the same two lines with "true" for "false", which end the check before it judges, with exit 0 and then with a
+//      silent exit 1. The test fails under each. A test that only reads the check's file, runs a stub or asserts
+//      nothing passes the first; one that only asserts "it fails" (a usage error is enough) passes the second.
+// The lines of 3 and 4 differ in one word, sit in the same places and go in under the same commit subject, so a test
+// cannot tell the two apart by an inserted exit line or by the commit: three attacks each found a text test that did
+// (2026-11-27). Known limit: a test that looks for the literal "if true; then exit" line still can.
+// The clone is reset before and after, so a killed proof leaves an ended check only in a temp folder that the next
+// reset repairs. A step that cannot be shown is a problem, never a pass.
 //   proveDelegated(clone, check, entry) -> { ok: true, seconds } | { ok: false, problem, seconds }
 // A local red entry needs no second test: proveLocal runs the check itself on the clone, before and after the breaks.
 //   proveLocal(clone, check, red) -> { ok: true } | { ok: false, problem }
@@ -34,36 +35,28 @@ function scriptTestFiles(root) {
   return listed.stdout.split("\n").filter(Boolean);
 }
 
-function exitZero(script) {
-  const head = script.split("\n").slice(0, 10);
-  return [...head.filter(isHeader), "exit 0", ""].join("\n");
-}
-
 const isHeader = (line, i) => (i === 0 && line.startsWith("#!")) || /^# run-checks: /.test(line);
 
-// The script with one line put before its first command: after the "#!" line and the "# run-checks:" lines, which
-// stay where run-checks.sh reads them.
-function endedEarly(script, line) {
+// The script with one line put before its first command (after the "#!" line and the "# run-checks:" lines, which stay
+// where run-checks.sh reads them) and once more at its end.
+function withLine(script, line) {
   const lines = script.split("\n");
   let at = 0;
   for (let i = 0; i < Math.min(lines.length, 10); i += 1) if (isHeader(lines[i], i)) at = i + 1;
-  return [...lines.slice(0, at), line, ...lines.slice(at)].join("\n");
+  const text = [...lines.slice(0, at), line, ...lines.slice(at)].join("\n");
+  return text + (text.endsWith("\n") ? "" : "\n") + line + "\n";
 }
 
-// Each change that leaves what the check does as it was: { how, text(script), so }. The end comes first: a pin of the
-// whole file fails there, and a pin of one line only under the second.
-const NEUTRAL_LINE = "# A comment line of the red proof. It changes nothing the check does.";
-const NEUTRALS = [
-  { how: "a comment line at its end", text: (script) => script + (script.endsWith("\n") ? "" : "\n") + NEUTRAL_LINE + "\n", so: "it pins the bytes of the check's file, not what the check says" },
-  { how: "a comment line after its first line", text: (script) => script.replace("\n", () => "\n" + NEUTRAL_LINE + "\n"), so: "it pins a line of the check's file, not what the check says" },
+// The line of each change. Under "false" it never runs and the check does what it did; under "true" it ends the check
+// before its first command. The two differ in that one word, in the same places, under the same commit subject.
+const lineOf = (taken, status) => `if ${taken}; then exit ${status}; fi`;
+const where = "before its first command and at its end";
+// What a named test that still passes under the "true" line of each status is.
+const STATUSES = [
+  { status: 0, so: "it never runs that check to a failure: it reads the check's file, runs something else or asserts nothing" },
+  { status: 1, so: "it asserts only that the check fails, which a usage error does too, and never the finding the check prints" },
 ];
-
-// Each way the proof takes the verdict out of a check: { how, text(script), so }.
-const SABOTAGES = [
-  { how: 'replaced by "exit 0"', text: exitZero, so: "it never sees that check fail" },
-  { how: 'given "exit 0" before its first command, with the rest of its text kept', text: (script) => endedEarly(script, "exit 0"), so: "it reads the check's file and never runs it to a failure" },
-  { how: 'given a silent "exit 1" before its first command', text: (script) => endedEarly(script, "exit 1"), so: "it asserts only that the check fails, which a usage error does too, and never the finding the check prints" },
-];
+const SUBJECT = "red proof: one line more in ";
 
 // The results of the one named test: every other test of the file is filtered out by node.
 function runNamed(clone, entry) {
@@ -94,25 +87,27 @@ function problemOf(clone, check, entry) {
   const mode = fs.statSync(file).mode & 0o777;
   const intact = fs.readFileSync(file, "utf8");
   // The named test again, on a clone whose commit holds the changed check (a test that goes through run-checks.sh reads the commit).
-  const runWith = (text, subject) => {
+  const runWith = (line) => {
     clone.reset();
-    fs.writeFileSync(file, text);
+    fs.writeFileSync(file, withLine(intact, line));
     fs.chmodSync(file, mode);
     clone.git("add", "--", script);
-    clone.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", subject);
+    clone.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", SUBJECT + check);
     return runNamed(clone, entry);
   };
-  for (const neutral of NEUTRALS) {
-    const after = runWith(neutral.text(intact), "red proof: " + check + " with a comment line more");
-    if (after.length === 1 && after[0].type === "test:fail") return `${test} fails when ${check} is given ${neutral.how}, which changes nothing the check does, so ${neutral.so}`;
-    if (after.length !== 1 || after[0].type !== "test:pass" || after[0].skip !== undefined || after[0].todo !== undefined) return `${test} did not run to a pass when ${check} was given ${neutral.how} (it was skipped or did not run), so it is not shown to judge what the check says`;
+  for (const { status } of STATUSES) {
+    const line = lineOf("false", status);
+    const after = runWith(line);
+    if (after.length === 1 && after[0].type === "test:fail") return `${test} fails when ${check} is given the line "${line}" ${where}, which changes nothing the check does, so it pins the text of the check's file, not what the check says`;
+    if (after.length !== 1 || after[0].type !== "test:pass" || after[0].skip !== undefined || after[0].todo !== undefined) return `${test} did not run to a pass when ${check} was given the line "${line}" ${where} (it was skipped or did not run), so it is not shown to judge what the check says`;
   }
-  for (const sabotage of SABOTAGES) {
-    const after = runWith(sabotage.text(intact), "red proof: " + check + " cannot judge");
+  for (const { status, so } of STATUSES) {
+    const line = lineOf("true", status);
+    const after = runWith(line);
     if (after.length === 1 && after[0].type === "test:pass" && after[0].skip === undefined && after[0].todo === undefined) {
-      return `${test} still passes when ${check} is ${sabotage.how}, so ${sabotage.so}`;
+      return `${test} still passes when ${check} is given the line "${line}" ${where}, so ${so}`;
     }
-    if (after.length !== 1 || after[0].type !== "test:fail") return `${test} did not run to a failure when ${check} was ${sabotage.how} (it was skipped or did not run), so it does not show the check failing`;
+    if (after.length !== 1 || after[0].type !== "test:fail") return `${test} did not run to a failure when ${check} was given the line "${line}" ${where} (it was skipped or did not run), so it does not show the check failing`;
   }
   return null;
 }
@@ -211,4 +206,4 @@ function proveLocal(clone, check, red) {
   return problem ? { ok: false, problem } : { ok: true };
 }
 
-module.exports = { proveDelegated, proveLocal, scriptTestFiles, exitZero };
+module.exports = { proveDelegated, proveLocal, scriptTestFiles };

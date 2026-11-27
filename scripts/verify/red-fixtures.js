@@ -21,7 +21,7 @@
 //     control   what it gets before them (default --all); this run must pass and must not record a skip
 //     given     breaks applied and staged before the control, when only a staged change makes the check judge
 //   delegated({ file, name, why })   the red case is the test <name> of the script test <file>; lib/red-proof.js
-//                         proves it by running that test, then again with the check replaced by "exit 0"
+//                         proves it by running that test, then again with the check ended before it judges
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -276,7 +276,7 @@ function parity(root, table = RED) {
   const problems = [];
   if (checks.length === 0) problems.push({ at: "scripts/verify/checks.d", problem: "scripts/verify/checks.d holds no check, so no red entry can be compared", fix: "restore the checks with git checkout dev/build -- scripts/verify/checks.d" });
   for (const check of checks) {
-    if (!Object.hasOwn(table, check)) problems.push({ at: "scripts/verify/checks.d/" + check, problem: `${check} has no red entry, so nothing shows that it can fail`, fix: `add a row for ${check} to RED in ${TABLE}: local(...) with a break that turns it red, or delegated(...) naming the test that fails when the check is replaced by "exit 0"` });
+    if (!Object.hasOwn(table, check)) problems.push({ at: "scripts/verify/checks.d/" + check, problem: `${check} has no red entry, so nothing shows that it can fail`, fix: `add a row for ${check} to RED in ${TABLE}: local(...) with a break that turns it red, or delegated(...) naming the test that fails when the check ends before it judges` });
   }
   for (const key of Object.keys(table)) {
     if (!checks.includes(key)) problems.push({ at: TABLE, problem: `the red entry ${key} names no check in scripts/verify/checks.d`, fix: `delete the row ${key} from RED in ${TABLE}, or restore scripts/verify/checks.d/${key}` });
