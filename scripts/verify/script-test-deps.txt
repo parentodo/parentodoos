@@ -67,6 +67,20 @@ scripts/build/git-hooks.test.js	scripts/verify/checks.d/80-commit-subject.sh
 scripts/build/git-hooks.test.js	scripts/verify/checks.d/README
 scripts/build/git-hooks.test.js	scripts/verify/lib/changed-paths.js
 scripts/build/git-hooks.test.js	scripts/verify/run-checks.sh
+scripts/build/install-nightly-replays.test.js	#child bash scripts/build/install-nightly-replays.sh
+scripts/build/install-nightly-replays.test.js	scripts/build/build-paths.sh
+scripts/build/install-nightly-replays.test.js	scripts/build/install-nightly-replays.sh
+scripts/build/install-nightly-replays.test.js	scripts/build/install-nightly-replays.test.js
+scripts/build/lib/anchor-row-key.test.js	#child bash cwd
+scripts/build/lib/anchor-row-key.test.js	scripts/build/lib/anchor-row-key.test.js
+scripts/build/lib/anchor-row-key.test.js	scripts/build/lib/input-digest.sh
+scripts/build/lib/anchor-row-key.test.js	scripts/build/lib/replay-cache.sh
+scripts/build/lib/anchor-row-key.test.js	scripts/build/lib/replay-pass.sh
+scripts/build/lib/anchor-row-key.test.js	scripts/build/lib/replay-table.sh
+scripts/build/lib/anchor-row-key.test.js	scripts/build/lib/test-pass.sh
+scripts/build/lib/anchor-row-key.test.js	scripts/build/lib/unit-timeout.sh
+scripts/build/lib/anchor-row-key.test.js	scripts/build/replay-inputs.js
+scripts/build/lib/anchor-row-key.test.js	scripts/build/replay-suites.txt
 scripts/build/lib/anchor-timeout.test.js	#child bash scripts/build/lib/
 scripts/build/lib/anchor-timeout.test.js	scripts/build/lib/
 scripts/build/lib/anchor-timeout.test.js	scripts/build/lib/anchor-timeout.test.js
@@ -110,7 +124,7 @@ scripts/build/lib/test-env.test.js	scripts/build/git-hooks/pre-commit
 scripts/build/lib/test-env.test.js	scripts/build/git-hooks/pre-merge-commit
 scripts/build/lib/test-env.test.js	scripts/build/git-hooks/pre-push
 scripts/build/lib/test-env.test.js	scripts/build/install-git-hooks.sh
-scripts/build/lib/test-env.test.js	scripts/build/lib/anchor-timeout.sh
+scripts/build/lib/test-env.test.js	scripts/build/install-nightly-replays.sh
 scripts/build/lib/test-env.test.js	scripts/build/lib/background-jobs.sh
 scripts/build/lib/test-env.test.js	scripts/build/lib/coverage-gate.sh
 scripts/build/lib/test-env.test.js	scripts/build/lib/functions-deps.sh
@@ -133,6 +147,8 @@ scripts/build/lib/test-env.test.js	scripts/build/lib/ui-test-lock.sh
 scripts/build/lib/test-env.test.js	scripts/build/lib/unit-timeout.sh
 scripts/build/lib/test-env.test.js	scripts/build/lib/xcode-project.sh
 scripts/build/lib/test-env.test.js	scripts/build/local-build.sh
+scripts/build/lib/test-env.test.js	scripts/build/nightly-replays-job.sh
+scripts/build/lib/test-env.test.js	scripts/build/nightly-replays.plist
 scripts/build/lib/test-env.test.js	scripts/build/open-simulator-gui.sh
 scripts/build/lib/test-env.test.js	scripts/build/render-suites.txt
 scripts/build/lib/test-env.test.js	scripts/build/replay-inputs.js
@@ -296,6 +312,7 @@ scripts/build/lib/test-env.test.js	scripts/verify/lib/test-deps.js
 scripts/build/lib/test-env.test.js	scripts/verify/merge-gate.js
 scripts/build/lib/test-env.test.js	scripts/verify/modularity-budgets.json
 scripts/build/lib/test-env.test.js	scripts/verify/nightly-replays.sh
+scripts/build/lib/test-env.test.js	scripts/verify/nightly-status.sh
 scripts/build/lib/test-env.test.js	scripts/verify/preflight-doctor.sh
 scripts/build/lib/test-env.test.js	scripts/verify/preflight/checks-firestore.sh
 scripts/build/lib/test-env.test.js	scripts/verify/preflight/checks-guards.sh
@@ -389,6 +406,14 @@ scripts/build/local-build.test.js	scripts/build/replay-inputs
 scripts/build/local-build.test.js	scripts/build/replay-inputs.js
 scripts/build/local-build.test.js	scripts/build/replay-suites.txt
 scripts/build/local-build.test.js	scripts/build/xcodebuild-isolated.sh
+scripts/build/nightly-replays-job.test.js	#child bash cwd
+scripts/build/nightly-replays-job.test.js	#child git cwd
+scripts/build/nightly-replays-job.test.js	#child pgrep cwd
+scripts/build/nightly-replays-job.test.js	scripts/build/build-paths.sh
+scripts/build/nightly-replays-job.test.js	scripts/build/lib/test-env
+scripts/build/nightly-replays-job.test.js	scripts/build/lib/test-env.js
+scripts/build/nightly-replays-job.test.js	scripts/build/nightly-replays-job.sh
+scripts/build/nightly-replays-job.test.js	scripts/build/nightly-replays-job.test.js
 scripts/build/open-simulator-gui.test.js	#child bash cwd
 scripts/build/open-simulator-gui.test.js	#child scutil cwd
 scripts/build/open-simulator-gui.test.js	#child xcrun cwd
@@ -727,6 +752,13 @@ scripts/tools/validate-siri-artifact.test.js	#child xcrun cwd
 scripts/tools/validate-siri-artifact.test.js	parentodo-ios/project.yml
 scripts/tools/validate-siri-artifact.test.js	scripts/tools/validate-siri-artifact.js
 scripts/tools/validate-siri-artifact.test.js	scripts/tools/validate-siri-artifact.test.js
+scripts/verify/agent-command-pass-store.test.js	scripts/verify/agent-command-pass-store.test.js
+scripts/verify/agent-command-pass-store.test.js	scripts/verify/agent-command-policy
+scripts/verify/agent-command-pass-store.test.js	scripts/verify/agent-command-policy.js
+scripts/verify/agent-command-pass-store.test.js	scripts/verify/agent-command-rules
+scripts/verify/agent-command-pass-store.test.js	scripts/verify/agent-command-rules.js
+scripts/verify/agent-command-pass-store.test.js	scripts/verify/agent-command-shell
+scripts/verify/agent-command-pass-store.test.js	scripts/verify/agent-command-shell.js
 scripts/verify/agent-command-policy.test.js	#child bash .claude/hooks/bash-guard.sh
 scripts/verify/agent-command-policy.test.js	.claude/hooks/bash-guard.sh
 scripts/verify/agent-command-policy.test.js	scripts/verify/agent-command-policy
@@ -812,10 +844,11 @@ scripts/verify/agentguard-checks.test.js	functions/tools/unit-tests.js
 scripts/verify/agentguard-checks.test.js	parentodo-ios/
 scripts/verify/agentguard-checks.test.js	scripts/build-slot.sh
 scripts/verify/agentguard-checks.test.js	scripts/build/clean-derived-data.sh
-scripts/verify/agentguard-checks.test.js	scripts/build/lib/anchor-timeout.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/lib/replay-cache.sh
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env.js
 scripts/verify/agentguard-checks.test.js	scripts/build/local-build.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/replay-suites.txt
 scripts/verify/agentguard-checks.test.js	scripts/build/ui-test-simulator.js
 scripts/verify/agentguard-checks.test.js	scripts/build/xcodebuild-test.sh
 scripts/verify/agentguard-checks.test.js	scripts/dev/emulator-discovery-timeout.sh
@@ -970,6 +1003,7 @@ scripts/verify/agentguard-checks.test.js	scripts/verify/lib/repo-files.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/test-deps.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/merge-gate.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/nightly-replays.sh
+scripts/verify/agentguard-checks.test.js	scripts/verify/nightly-status.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/preflight-doctor.fixture.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/preflight-doctor.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/preflight/checks-firestore.sh
@@ -1430,6 +1464,7 @@ scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/repo-files.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/lib/test-deps.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/merge-gate.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/nightly-replays.sh
+scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/nightly-status.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/preflight-doctor.fixture.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/preflight-doctor.sh
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/preflight/checks-firestore.sh
@@ -1565,6 +1600,7 @@ scripts/verify/check-repo-guards.test.js	scripts/verify/lib/repo-files.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/lib/test-deps.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/merge-gate.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/nightly-replays.sh
+scripts/verify/check-repo-guards.test.js	scripts/verify/nightly-status.sh
 scripts/verify/check-repo-guards.test.js	scripts/verify/preflight-doctor.fixture.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/preflight-doctor.sh
 scripts/verify/check-repo-guards.test.js	scripts/verify/preflight/checks-firestore.sh
@@ -3790,7 +3826,9 @@ scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks/pre-commit
 scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks/pre-merge-commit
 scripts/verify/check-shell-pipefail.test.js	scripts/build/git-hooks/pre-push
 scripts/verify/check-shell-pipefail.test.js	scripts/build/install-git-hooks.sh
-scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/anchor-timeout.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/build/install-nightly-replays.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/build/install-nightly-replays.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/anchor-row-key.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/anchor-timeout.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/background-jobs.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/background-jobs.test.js
@@ -3824,6 +3862,9 @@ scripts/verify/check-shell-pipefail.test.js	scripts/build/local-build.fixture.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/local-build.fixture.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/local-build.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/build/local-build.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/build/nightly-replays-job.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/build/nightly-replays-job.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/build/nightly-replays.plist
 scripts/verify/check-shell-pipefail.test.js	scripts/build/open-simulator-gui.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/build/open-simulator-gui.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/pre-commit-hook.test.js
@@ -3944,6 +3985,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/tools/validate-ios-simulator
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/validate-ios-simulator-results.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/validate-siri-artifact.js
 scripts/verify/check-shell-pipefail.test.js	scripts/tools/validate-siri-artifact.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/agent-command-pass-store.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/agent-command-policy.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/agent-command-policy.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/agent-command-rules.js
@@ -4096,6 +4138,9 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/merge-gate.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/modularity-budgets.json
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/nightly-replays.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/nightly-replays.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/nightly-status-wiring.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/nightly-status.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/nightly-status.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/preflight-calendar-oracle-digest.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/preflight-doctor-build-inputs.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/preflight-doctor.fixture.js
@@ -4259,7 +4304,7 @@ scripts/verify/check-simulator-guard.test.js	scripts/build/build-slot.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/clean-derived-data.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/gate-running.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/install-git-hooks.sh
-scripts/verify/check-simulator-guard.test.js	scripts/build/lib/anchor-timeout.sh
+scripts/verify/check-simulator-guard.test.js	scripts/build/install-nightly-replays.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/lib/background-jobs.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/lib/coverage-gate.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/lib/functions-deps.sh
@@ -4278,6 +4323,7 @@ scripts/verify/check-simulator-guard.test.js	scripts/build/lib/ui-test-lock.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/lib/unit-timeout.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/lib/xcode-project.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/local-build.sh
+scripts/verify/check-simulator-guard.test.js	scripts/build/nightly-replays-job.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/open-simulator-gui.sh
 scripts/verify/check-simulator-guard.test.js	scripts/build/replay-inputs.js
 scripts/verify/check-simulator-guard.test.js	scripts/build/sim-guard.sh
@@ -4432,6 +4478,7 @@ scripts/verify/check-simulator-guard.test.js	scripts/verify/lib/repo-files.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/lib/test-deps.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/merge-gate.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/nightly-replays.sh
+scripts/verify/check-simulator-guard.test.js	scripts/verify/nightly-status.sh
 scripts/verify/check-simulator-guard.test.js	scripts/verify/preflight-doctor.sh
 scripts/verify/check-simulator-guard.test.js	scripts/verify/preflight/checks-firestore.sh
 scripts/verify/check-simulator-guard.test.js	scripts/verify/preflight/checks-guards.sh
@@ -4506,8 +4553,9 @@ scripts/verify/check-skill-references.test.js	functions/test/lifecycle-selection
 scripts/verify/check-skill-references.test.js	functions/test/lifecycle-selection.test.js
 scripts/verify/check-skill-references.test.js	parentodo-ios/
 scripts/verify/check-skill-references.test.js	scripts/build/clean-derived-data.sh
-scripts/verify/check-skill-references.test.js	scripts/build/lib/anchor-timeout.sh
+scripts/verify/check-skill-references.test.js	scripts/build/lib/replay-cache.sh
 scripts/verify/check-skill-references.test.js	scripts/build/local-build.sh
+scripts/verify/check-skill-references.test.js	scripts/build/replay-suites.txt
 scripts/verify/check-skill-references.test.js	scripts/build/ui-test-simulator.js
 scripts/verify/check-skill-references.test.js	scripts/build/xcodebuild-test.sh
 scripts/verify/check-skill-references.test.js	scripts/dev/emulator-lib.sh
@@ -4527,6 +4575,7 @@ scripts/verify/check-skill-references.test.js	scripts/verify/fixtures/agentguard
 scripts/verify/check-skill-references.test.js	scripts/verify/fixtures/agentguard/verify-onboarding-guide-selection-531a63e8.md.fixture
 scripts/verify/check-skill-references.test.js	scripts/verify/fixtures/agentguard/verify-todo-lifecycle-531a63e8.sh.fixture
 scripts/verify/check-skill-references.test.js	scripts/verify/formal-sync-baseline.json
+scripts/verify/check-skill-references.test.js	scripts/verify/nightly-replays.sh
 scripts/verify/check-skill-references.test.js	scripts/verify/rules-test-account-deletion.js
 scripts/verify/check-skill-references.test.js	scripts/verify/run-functions-emulator-suite.sh
 scripts/verify/check-split-equivalence-counts.test.js	#child git cwd
@@ -4990,6 +5039,8 @@ scripts/verify/check-test-hygiene.test.js	scripts/build/build-slot.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/clean-derived-data.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/git-hooks.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/build/install-nightly-replays.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/build/lib/anchor-row-key.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/anchor-timeout.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/background-jobs.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/functions-deps.test.js
@@ -5002,6 +5053,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/build/local-build-emulator.tes
 scripts/verify/check-test-hygiene.test.js	scripts/build/local-build-replay.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/local-build.fixture.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/local-build.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/build/nightly-replays-job.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/open-simulator-gui.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/pre-commit-hook.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/replay-inputs.test.js
@@ -5044,6 +5096,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/tools/validate-data-model-cove
 scripts/verify/check-test-hygiene.test.js	scripts/tools/validate-firebase-emulator-results.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/tools/validate-ios-simulator-results.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/tools/validate-siri-artifact.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/agent-command-pass-store.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/agent-command-policy.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/agentguard-checks.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/arch-baseline-sites.test.js
@@ -5094,6 +5147,8 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/lib/changed-paths.test.
 scripts/verify/check-test-hygiene.test.js	scripts/verify/lib/repo-files.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/merge-gate.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/nightly-replays.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/nightly-status-wiring.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/nightly-status.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/preflight-calendar-oracle-digest.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/preflight-doctor-build-inputs.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/preflight-doctor.test.js
@@ -5557,6 +5612,8 @@ scripts/verify/check-test-no-skip.test.js	scripts/build/build-slot.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/clean-derived-data.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/git-hooks.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/build/install-nightly-replays.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/build/lib/anchor-row-key.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/anchor-timeout.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/background-jobs.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/functions-deps.test.js
@@ -5569,6 +5626,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/build/local-build-emulator.tes
 scripts/verify/check-test-no-skip.test.js	scripts/build/local-build-replay.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/local-build.fixture.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/local-build.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/build/nightly-replays-job.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/open-simulator-gui.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/pre-commit-hook.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/replay-inputs.test.js
@@ -5611,6 +5669,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/tools/validate-data-model-cove
 scripts/verify/check-test-no-skip.test.js	scripts/tools/validate-firebase-emulator-results.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/tools/validate-ios-simulator-results.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/tools/validate-siri-artifact.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/agent-command-pass-store.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/agent-command-policy.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/agentguard-checks.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/arch-baseline-sites.test.js
@@ -5661,6 +5720,8 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/lib/changed-paths.test.
 scripts/verify/check-test-no-skip.test.js	scripts/verify/lib/repo-files.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/merge-gate.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/nightly-replays.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/nightly-status-wiring.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/nightly-status.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/preflight-calendar-oracle-digest.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/preflight-doctor-build-inputs.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/preflight-doctor.test.js
@@ -5751,7 +5812,6 @@ scripts/verify/gate-coverage.test.js	parentodo-ios/scripts/accessibility-audit.s
 scripts/verify/gate-coverage.test.js	scripts/build/build-paths.sh
 scripts/verify/gate-coverage.test.js	scripts/build/build-slot.sh
 scripts/verify/gate-coverage.test.js	scripts/build/clean-derived-data.sh
-scripts/verify/gate-coverage.test.js	scripts/build/lib/anchor-timeout.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/background-jobs.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/coverage-gate.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/functions-deps.sh
@@ -7881,12 +7941,14 @@ scripts/verify/lib/changed-paths.test.js	scripts/accessibility-audit.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/build-paths.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/gate-running.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/install-git-hooks.sh
+scripts/verify/lib/changed-paths.test.js	scripts/build/install-nightly-replays.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/functions-deps.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/m4-simulator
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/m4-simulator.js
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/m4-simulator.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/lib/test-passes.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/local-build.sh
+scripts/verify/lib/changed-paths.test.js	scripts/build/nightly-replays-job.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/ui-test-simulator.js
 scripts/verify/lib/changed-paths.test.js	scripts/build/xcodebuild-isolated.sh
 scripts/verify/lib/changed-paths.test.js	scripts/build/xcodebuild-test.sh
@@ -7962,6 +8024,8 @@ scripts/verify/lib/changed-paths.test.js	scripts/verify/lib/repo-files.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/lib/test-deps
 scripts/verify/lib/changed-paths.test.js	scripts/verify/lib/test-deps.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/merge-gate.js
+scripts/verify/lib/changed-paths.test.js	scripts/verify/nightly-replays.sh
+scripts/verify/lib/changed-paths.test.js	scripts/verify/nightly-status.sh
 scripts/verify/lib/changed-paths.test.js	scripts/verify/run-checks.sh
 scripts/verify/lib/changed-paths.test.js	scripts/verify/run-functions-emulator-suite.sh
 scripts/verify/lib/changed-paths.test.js	scripts/verify/run-merge-gate.sh
@@ -8001,6 +8065,24 @@ scripts/verify/nightly-replays.test.js	scripts/build/lib/test-env
 scripts/verify/nightly-replays.test.js	scripts/build/lib/test-env.js
 scripts/verify/nightly-replays.test.js	scripts/verify/nightly-replays.sh
 scripts/verify/nightly-replays.test.js	scripts/verify/nightly-replays.test.js
+scripts/verify/nightly-status-wiring.test.js	#child bash scripts/verify/nightly-status.sh
+scripts/verify/nightly-status-wiring.test.js	#child git cwd
+scripts/verify/nightly-status-wiring.test.js	scripts/build/lib/test-env
+scripts/verify/nightly-status-wiring.test.js	scripts/build/lib/test-env.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/check-stamps
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/check-stamps.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/diff-risk
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/diff-risk.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/gate-runner.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/changed-paths
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/lib/changed-paths.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/merge-gate.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/nightly-status-wiring.test.js
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/nightly-status.sh
+scripts/verify/nightly-status-wiring.test.js	scripts/verify/run-checks.sh
+scripts/verify/nightly-status.test.js	#child bash scripts/verify/nightly-status.sh
+scripts/verify/nightly-status.test.js	scripts/verify/nightly-status.sh
+scripts/verify/nightly-status.test.js	scripts/verify/nightly-status.test.js
 scripts/verify/preflight-calendar-oracle-digest.test.js	#child bash cwd
 scripts/verify/preflight-calendar-oracle-digest.test.js	scripts/build/lib/test-env
 scripts/verify/preflight-calendar-oracle-digest.test.js	scripts/build/lib/test-env.js
@@ -8038,6 +8120,7 @@ scripts/verify/preflight-doctor.test.js	parentodo-ios/Parentodo/Sources/Reposito
 scripts/verify/preflight-doctor.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoMutationOperationGuideCodecRepository.swift
 scripts/verify/preflight-doctor.test.js	parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+TodoToggle.swift
 scripts/verify/preflight-doctor.test.js	parentodo-ios/ParentodoTests/A.swift
+scripts/verify/preflight-doctor.test.js	parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/shift/graph.json
 scripts/verify/preflight-doctor.test.js	parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
 scripts/verify/preflight-doctor.test.js	parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
 scripts/verify/preflight-doctor.test.js	parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
@@ -8050,6 +8133,8 @@ scripts/verify/preflight-doctor.test.js	scripts/build/build-slot.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/clean-derived-data.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/gate-running.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/git-hooks.test.js
+scripts/verify/preflight-doctor.test.js	scripts/build/install-nightly-replays.test.js
+scripts/verify/preflight-doctor.test.js	scripts/build/lib/anchor-row-key.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/anchor-timeout.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/background-jobs.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/functions-deps.sh
@@ -8067,6 +8152,7 @@ scripts/verify/preflight-doctor.test.js	scripts/build/local-build-emulator.test.
 scripts/verify/preflight-doctor.test.js	scripts/build/local-build-replay.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/local-build.fixture.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/local-build.test.js
+scripts/verify/preflight-doctor.test.js	scripts/build/nightly-replays-job.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/open-simulator-gui.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/pre-commit-hook.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/replay-inputs.test.js
@@ -8109,6 +8195,7 @@ scripts/verify/preflight-doctor.test.js	scripts/tools/validate-data-model-covera
 scripts/verify/preflight-doctor.test.js	scripts/tools/validate-firebase-emulator-results.test.js
 scripts/verify/preflight-doctor.test.js	scripts/tools/validate-ios-simulator-results.test.js
 scripts/verify/preflight-doctor.test.js	scripts/tools/validate-siri-artifact.test.js
+scripts/verify/preflight-doctor.test.js	scripts/verify/agent-command-pass-store.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/agent-command-policy.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/agentguard-checks.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/arch-baseline-sites.test.js
@@ -8157,6 +8244,8 @@ scripts/verify/preflight-doctor.test.js	scripts/verify/lib/changed-paths.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/lib/repo-files.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/merge-gate.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/nightly-replays.test.js
+scripts/verify/preflight-doctor.test.js	scripts/verify/nightly-status-wiring.test.js
+scripts/verify/preflight-doctor.test.js	scripts/verify/nightly-status.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/preflight-calendar-oracle-digest.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/preflight-doctor-build-inputs.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/preflight-doctor.fixture
