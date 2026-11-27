@@ -196,6 +196,26 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
   assert.deepEqual(ranModes(), committed, "a refused push ran the checks");
 });
 
+// Mutant M43 of the round 4 attack: the exemption of a remote named fixture held without a lock path of the test's own.
+// The stub stands in for a held lock, so the case without a lock path reads no lock file of this Mac.
+test("a remote named fixture takes dev/build without the lead only under a lock path of the test's own", (t) => {
+  const { repo, hooks, lane, ok } = armed(t);
+  const record = path.join(path.dirname(repo), "held.lock");
+  fs.writeFileSync(record, "pid=1\nkind=push\n");
+  fs.writeFileSync(path.join(hooks, "../lib/flock-unit.sh"), 'lock_path() { echo "$STUB_LOCK"; }\nlock_join_session() { :; }\nlock_mine() { :; }\nlock_drop() { :; }\n');
+  const url = ok("remote", "get-url", "fixture");
+  const input = "refs/heads/lane " + lane + " refs/heads/dev/build " + ok("ls-remote", "fixture", "refs/heads/dev/build").split(/\s/)[0] + "\n";
+  const hook = (lockPath) => {
+    const hookEnv = { ...env, STUB_LOCK: record, PARENTODO_DEV_LOCK_PATH: lockPath };
+    if (!lockPath) delete hookEnv.PARENTODO_DEV_LOCK_PATH;
+    return spawnSync("bash", [path.join(hooks, "pre-push"), "fixture", url], { cwd: repo, encoding: "utf8", env: hookEnv, input });
+  };
+  const onRealLock = hook("");
+  assert.equal(onRealLock.status, 1, output(onRealLock));
+  assert.match(onRealLock.stderr, LEAD_ONLY);
+  assert.doesNotMatch(hook(record).stderr, /PUSH-LEAD/);
+});
+
 test("a mirror push is refused: it writes every branch of the remote", (t) => {
   const { repo, ok, tip } = withRemotes(t);
   for (const flag of ["--mirror", "--mir"]) {

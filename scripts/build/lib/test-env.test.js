@@ -34,6 +34,8 @@ test("sealedEnv drops every sealed switch, keeps context, lets extra set any of 
   for (const name of SEALED.filter((name) => name !== "PARENTODO_FELT_SCROLL")) assert.equal(env[name], undefined, name);
   assert.equal(env.PARENTODO_FELT_SCROLL, "1");
   assert.equal(env.PARENTODO_DEV_LOCK_HOLD_PASSED, undefined);
+  assert.match(env.PARENTODO_DEV_LOCK_PATH ?? "", /^\/.+/, "a child with no lock path reads the lock of this Mac, which a merge gate holds");
+  assert.notEqual(env.PARENTODO_DEV_LOCK_PATH, "/tmp/parentodo-dev-build.lock");
   assert.equal(fs.existsSync(env.PARENTODO_DEV_LOCK_PATH), false, "a child reads a lock of its own that nobody holds");
   assert.equal(sealedEnv({ PARENTODO_DEV_LOCK_PATH: "/own/lock" }).PARENTODO_DEV_LOCK_PATH, "/own/lock");
   assert.equal(env.EXTRA, "x");
