@@ -67,7 +67,7 @@
 - **transcript 증거**: Claude Code 서브에이전트는 `<CLAUDE_CONFIG_DIR 또는 ~/.claude>/projects/<cwd-slug>/<부모 세션>/subagents/agent-<id>.jsonl` 에 기록을 남긴다. `record` 는 그 파일이 서브에이전트(isSidechain)의 것이고 첫 프롬프트에 브리프 digest 줄·본문·head 가 있음을 확인한 뒤 `attackerTranscripts`(`<id> <sha256> <bytes> <model>` 을 `;` 로 연결)를 영수증에 쓴다. 다른 런타임이나 다른 위치는 `--attacker-transcript <id>=<경로>` 로 지정한다. `import` 는 항목이 없으면 거부하고, 이 머신에 transcript 가 있으면 앞 `<bytes>` 바이트의 해시를 다시 본다(없으면 경고만). `verify-report` 는 있는 transcript 만 같은 방식으로 본다.
 - **한계**: transcript 는 그 id 의 서브에이전트가 표준 브리프를 받았음을 증명한다. 저자가 브리프 뒤에 붙인 유도 문구가 없었음은 증명하지 못한다.
 - **Playbook 증거**: 레인 보고서에 `Playbook: <poteto-mode playbooks/*.md 절대 경로> ...` 줄이 있어야 한다(`REPORT-PLAYBOOK`). 저자가 `agent:claude:<세션 id>` 이면 `record` 가 그 메인 세션 transcript(`projects/<cwd-slug>/<세션 id>.jsonl`)에서 그 경로의 `Read` tool_use 를 찾고, 영수증에 `playbook: "<경로> <파일 sha256>"` 을 쓴다. 다른 런타임은 줄만 필요하다. `import` 는 항목을 요구하고, `verify-report` 와 `import` 는 파일과 transcript 가 이 머신에 있을 때만 해시와 Read 를 다시 본다.
-- **적용 범위**: head 가 `LEGACY_BEFORE` 의 조상이 아닌 영수증(또는 그 커밋이 없는 clone)만.
+- **적용 범위**: head 가 `LEGACY_BEFORE` 의 조상이 아닌 영수증(또는 그 커밋이 없는 clone)만 `record`·`import` 에서 검사한다. `verify-report`(post-merge·pre-push·`check-review-receipts.sh` 포함)는 여기에 더해 착지(merge 면 그 merge 커밋, 아니면 그 revision)가 `lib/prereview-rules.sh` 의 `PREREVIEW_SINCE`(이 규칙을 넣은 커밋 `90262057`)의 후손일 때만 검사하고, 후손이 아닌 옛 착지는 착지 당시의 검사를 유지하며 pin 커밋이 없는 clone 은 검사한다. 이 규칙 전에 기록된 영수증은 `import` 할 수 없으니 다시 `record` 한다.
 - 테스트: `scripts/review/review-receipt-prereview.test.js`.
 
 ## 순서 규칙의 배경

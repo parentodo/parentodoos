@@ -11,9 +11,21 @@
 PREREVIEW_SHAPE='"## Pre-review attack", then "Head: <head sha>", "Attacker: agent:<runtime>:<id> (model <model>)" (one per attacker, never the author or the reviewer), "Tried: <what it tried>" and "Proved: <what it proved, or none>"'
 PREREVIEW_ATTACKER='^Attacker: (agent:[a-z0-9-]+:[A-Za-z0-9_-]+)( .*)?$'
 
+# PREREVIEW_SINCE, the commit that added this rule. The rule binds a LANDING: one that descends from it (the landing is the
+# merge or fast-forward target, or the revision itself) needs the section; a landing that does not keeps the check it
+# landed under, so a landing that predates the rule never turns red. The pin cannot hold the sha of the commit that moves
+# it, so it names the commit that added the rule. A clone without the commit applies the rule (fail closed).
+PREREVIEW_SINCE=9026205727c9d7d4e6f3b276fbcce86ccffd11fc
+
 prereview_applies() {
   local head="$1"
   ! { git cat-file -e "$LEGACY_BEFORE^{commit}" 2>/dev/null && is_ancestor "$head" "$LEGACY_BEFORE"; }
+}
+
+# prereview_landing_applies <landing>: the rule binds the landing, so one that does not descend from PREREVIEW_SINCE keeps
+# the check it landed under. A clone without the pin commit applies it.
+prereview_landing_applies() {
+  ! { git cat-file -e "$PREREVIEW_SINCE^{commit}" 2>/dev/null && ! is_ancestor "$PREREVIEW_SINCE" "$1"; }
 }
 
 # prereview_rule <report> <head> <author> <reviewer>: on success PREREVIEW_ATTACKERS holds the attacker ids, one a line.
@@ -123,10 +135,11 @@ prereview_entries_rule() {
   done <<< "${entries//;/$'\n'}"
 }
 
-# prereview_receipt_rule <receipt> <section report> <head>: the check verify-report makes on a stored receipt.
+# prereview_receipt_rule <receipt> <section report> <head> <landing>: the check verify-report makes on a stored receipt.
 prereview_receipt_rule() {
-  local receipt="$1" report="$2" head="$3"
+  local receipt="$1" report="$2" head="$3" landing="$4"
   prereview_applies "$head" || return 0
+  prereview_landing_applies "$landing" || return 0
   prereview_rule "$report" "$head" "$(field author "$receipt")" "$(field reviewer "$receipt")" || return 1
   playbook_rule "$report" "" 0 || return 1
   prereview_entries_rule "$(field attackerTranscripts "$receipt")" 0 || return 1

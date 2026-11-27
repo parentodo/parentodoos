@@ -95,7 +95,7 @@ cmd_verify_report_one() {
     fi
   fi
   if is_self_receipt "$covering"; then
-    prereview_receipt_rule "$covering" "$report_file" "$rev_sha" || fail "$RULE_REASON"
+    prereview_receipt_rule "$covering" "$report_file" "$rev_sha" "${landing_to:-$rev_sha}" || fail "$RULE_REASON"
   elif [ -z "$lane_path" ] && [ "$legacy" -eq 1 ]; then
     legacy_lane_report_rule "$covering" "" || fail "$RULE_REASON"
     printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
@@ -105,7 +105,7 @@ cmd_verify_report_one() {
   else
     if [ -n "$(field laneStatus "$covering")" ]; then
       lane_status_line_rule "$lane_file" "$(field headSha "$covering")" || fail "$RULE_REASON"
-      prereview_receipt_rule "$covering" "$lane_file" "$(field headSha "$covering")" || fail "$RULE_REASON"
+      prereview_receipt_rule "$covering" "$lane_file" "$(field headSha "$covering")" "${landing_to:-$rev_sha}" || fail "$RULE_REASON"
       printf '%s: lane report %s carries DONE-VERIFIED: executed=%s\n' "$PROG" "$lane_path" "$LANE_EXECUTED"
     else
       legacy_lane_report_rule "$covering" "$lane_file" || fail "$RULE_REASON"

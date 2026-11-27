@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { storeCopy, record, checkRange, outputOf, hooksPath } = require("./review-receipt.fixture.js");
 const { PLAYBOOK, writeSession, attackerOf, attackPrompt, writeTranscript, laneReport, REVIEWER, AUTHOR, stampReport, scriptPath, gitEnv, git, run, makeRepo, commit, receiptDir } = require("./review-receipt.fixture.js");
 
 // Records an APPROVE receipt with a lane report that mutate(text, head) has changed; returns the repo, head and result.
@@ -157,4 +158,78 @@ test("risk_tier fails closed to T3 and prints three lines", () => {
   const out = spawnSync("bash", ["-c", 'SCRIPT_DIR="' + __dirname + '"; source "$SCRIPT_DIR/lib/risk-tier.sh"; risk_tier HEAD HEAD'], { encoding: "utf8" });
   assert.equal(out.status, 0, out.stderr);
   assert.equal(out.stdout, "T3\nunknown\nreview tier tool not installed\n");
+});
+
+// PREREVIEW_SINCE (lib/prereview-rules.sh): the rule binds the LANDING, not the receipt. These tests need real history, so
+// the fixture borrows this checkout's objects, as the LEGACY_BEFORE tests do, and branches from a commit before or at the pin.
+const pinOf = () => fs.readFileSync(path.join(__dirname, "lib", "prereview-rules.sh"), "utf8").match(/^PREREVIEW_SINCE=([0-9a-f]{40})$/m)?.[1];
+
+// A repo whose dev/build and lane start at `from`, with one lane commit and an independent APPROVE receipt written as the
+// tool before this rule wrote it: its lane report has no Pre-review attack section and the receipt no transcripts or playbook.
+function oldReceiptLane(t, from) {
+  const repo = makeRepo(t);
+  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), here + "\n");
+  git(repo, "checkout", "-q", "-f", "-B", "main", from);
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  const recorded = record(repo, from + ".." + head);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  git(repo, "branch", "-f", "dev/build", from); // after record: with a dev/build in the checkout's history record refuses as TOOL-STALE
+  const file = path.join(receiptDir(repo), head + ".json");
+  const { attackerTranscripts, playbook, ...old } = JSON.parse(fs.readFileSync(file, "utf8"));
+  const lane = laneReport(repo, head, 4, { attack: false });
+  fs.writeFileSync(file, JSON.stringify({ ...old, laneReportPath: lane, laneReportSha256: storeCopy(repo, lane) }, null, 2));
+  return { repo, head, from };
+}
+
+const noVerifyMerge = (repo) => {
+  git(repo, "checkout", "-q", "dev/build");
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane", "lane");
+  return before + "..HEAD";
+};
+
+test("a landing that does not descend from PREREVIEW_SINCE keeps its receipt without a section", (t) => {
+  const pin = pinOf();
+  assert.ok(pin, "prereview-rules.sh has no PREREVIEW_SINCE line");
+  const { repo, head } = oldReceiptLane(t, git(__dirname, "rev-parse", pin + "^"));
+  assert.equal(run(repo, ["verify-report", head]).status, 0, "verify-report of the old receipt");
+  const checked = checkRange(repo, noVerifyMerge(repo));
+  assert.equal(checked.status, 0, outputOf(checked));
+  git(repo, "reset", "-q", "--hard", "dev/build~1");
+  const ff = spawnSync("git", ["-c", "core.hooksPath=" + hooksPath, "merge", "--ff-only", "lane"], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  assert.equal(ff.status, 0, outputOf(ff));
+});
+
+test("a landing that descends from PREREVIEW_SINCE is refused when its receipt has no section, by post-merge and by the check", (t) => {
+  const pin = pinOf();
+  const ff = oldReceiptLane(t, pin);
+  git(ff.repo, "checkout", "-q", "dev/build");
+  const merged = spawnSync("git", ["-c", "core.hooksPath=" + hooksPath, "merge", "--ff-only", "lane"], { cwd: ff.repo, encoding: "utf8", env: gitEnv() });
+  assert.match(outputOf(merged), /REPORT-PREREVIEW: .*no "## Pre-review attack" section/);
+  assert.match(outputOf(merged), /LANDING-RECEIPT: /);
+  const nv = oldReceiptLane(t, pin);
+  const result = checkRange(nv.repo, noVerifyMerge(nv.repo));
+  assert.notEqual(result.status, 0, "a --no-verify landing after the pin needs the section");
+  assert.match(outputOf(result), /REPORT-PREREVIEW: .*no "## Pre-review attack" section/);
+});
+
+test("a branch recorded before the rule but landing after it is refused", (t) => {
+  const pin = pinOf();
+  const { repo, head } = oldReceiptLane(t, git(__dirname, "rev-parse", pin + "^"));
+  git(repo, "branch", "-f", "dev/build", pin);
+  const checked = checkRange(repo, noVerifyMerge(repo));
+  assert.notEqual(checked.status, 0, "the landing descends from the pin, whatever the lane branched from");
+  assert.match(outputOf(checked), /REPORT-PREREVIEW: /);
+  assert.ok(head);
+});
+
+test("the PREREVIEW_SINCE pin is a commit in this checkout's history and not in the history of LEGACY_BEFORE", () => {
+  const pin = pinOf();
+  assert.ok(pin, "prereview-rules.sh has no PREREVIEW_SINCE line");
+  const legacy = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)[1];
+  const anc = (a, b) => spawnSync("git", ["merge-base", "--is-ancestor", a, b], { cwd: __dirname, env: gitEnv() }).status;
+  assert.equal(anc(pin, "HEAD"), 0, "a pin outside this history exempts every landing");
+  assert.notEqual(anc(pin, legacy), 0, "a pin moved back under LEGACY_BEFORE would exempt new landings");
 });
