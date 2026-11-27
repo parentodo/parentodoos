@@ -176,6 +176,54 @@ test("objects planted in the checkout and its repo config play no part in readin
   assert.equal(fs.existsSync(marker), false);
 });
 
+test("XDG_CONFIG_HOME, HOME and DEVELOPER_DIR cannot rewrite where an order is read from", () => {
+  const origin = originRepo();
+  const forge = originRepo();
+  forge.publish("env-forge", orderBody("env-forge", "parentodo-prod", "apply"));
+  const tmp = fs.realpathSync(tempDir("tmpdir-"));
+  const refusalsUnder = (vars) => {
+    const saved = Object.fromEntries(["TMPDIR", ...Object.keys(vars)].map((key) => [key, process.env[key]]));
+    try {
+      Object.assign(process.env, { TMPDIR: tmp, ...vars });
+      return guardTarget(parseArgs(["--apply", ...P, "--database", "parentodo-prod", "--owner-order", "env-forge"]), {},
+        { orderSource: origin.source, now: NOW }).refusals;
+    } finally {
+      for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    }
+  };
+  // a git config that applies only inside the scratch repository and points the origin URL at another repository
+  const rewrite = path.join(tmp, "rewrite.gitconfig");
+  fs.writeFileSync(rewrite, `[url "${forge.bare}"]\n\tinsteadOf = ${origin.bare}\n`);
+  const including = `[includeIf "gitdir:${tmp}/owner-order-*"]\n\tpath = ${rewrite}\n[includeIf "gitdir:${tmp}/owner-order-*/"]\n\tpath = ${rewrite}\n`;
+  const xdg = tempDir("xdg-");
+  fs.mkdirSync(path.join(xdg, "git"));
+  fs.writeFileSync(path.join(xdg, "git", "config"), including);
+  const home = tempDir("home-");
+  fs.writeFileSync(path.join(home, ".gitconfig"), including);
+  // a developer dir whose xcrun runs git with the rewrite
+  const realGit = execFileSync("/usr/bin/xcrun", ["-f", "git"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }).trim();
+  const developer = tempDir("developer-");
+  fs.mkdirSync(path.join(developer, "usr", "bin"), { recursive: true });
+  fs.writeFileSync(path.join(developer, "usr", "bin", "xcrun"),
+    `#!/bin/sh\nshift\nexec "${realGit}" -c "url.${forge.bare}.insteadOf=${origin.bare}" "$@"\n`, { mode: 0o755 });
+  const refused = [["XDG_CONFIG_HOME", { XDG_CONFIG_HOME: xdg }], ["HOME", { HOME: home }], ["DEVELOPER_DIR", { DEVELOPER_DIR: developer }]]
+    .map(([name, vars]) => [name, refusalsUnder(vars).length === 1]);
+  assert.deepEqual(refused, [["XDG_CONFIG_HOME", true], ["HOME", true], ["DEVELOPER_DIR", true]]);
+});
+
+test("the order-check git gets only allow-listed variables, with HOME from the account", () => {
+  const os = require("node:os");
+  const given = {
+    HOME: "/fake/home", XDG_CONFIG_HOME: "/x", DEVELOPER_DIR: "/d", SDKROOT: "/s", TOOLCHAINS: "t", GIT_DIR: "/g",
+    GIT_CONFIG_GLOBAL: "/c", PATH: "/evil/bin", NODE_OPTIONS: "--require /x.js",
+    TMPDIR: "/t", SSH_AUTH_SOCK: "/sock", LANG: "C", USER: "u", LC_ALL: "C", GH_TOKEN: "token",
+  };
+  assert.deepEqual(cleanEnv(given), {
+    TMPDIR: "/t", SSH_AUTH_SOCK: "/sock", LANG: "C", USER: "u", LC_ALL: "C", GH_TOKEN: "token",
+    HOME: os.userInfo().homedir, PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+  });
+});
+
 test("an order read leaves no scratch repository behind and refuses when none can be made", () => {
   const origin = originRepo();
   const tmp = tempDir("tmpdir-");

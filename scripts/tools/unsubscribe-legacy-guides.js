@@ -499,8 +499,8 @@ function openFirestore(options, env, resolve, guardDeps) {
 }
 
 // The CLI, and the only entry that builds a client. deps.resolve replaces firebase-admin with a fake; the other seams
-// (orderSource, now, random) are accepted only together with it, and an in-process call without it is refused, so an
-// in-process caller gets a real client only by building its own firebase-admin resolver. Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
+// (orderSource, now, random) are accepted only together with it, and an in-process call without it is refused. Code
+// that loads this file as the main module (Module._load(file, null, true)) is running the CLI; the guard still runs. Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
 async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   let options;
   try {

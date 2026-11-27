@@ -5,7 +5,7 @@
 // index and local commits are never read, so skip-worktree, a planted file or a local commit cannot stand in for it.
 // Only the checkout's origin URL is read from it. ls-remote, fetch and cat-file run by URL in a fresh scratch bare repo,
 // so the checkout's objects, refs, replace objects and repo config play no part; git runs by absolute path with
-// --no-replace-objects and no GIT_* environment, and only the exact ref refs/heads/<branch> counts. What this cannot
+// --no-replace-objects and an allow-listed environment, and only the exact ref refs/heads/<branch> counts. What this cannot
 // stop: an agent that repoints origin, rewrites user-level config (~/.gitconfig, ~/.ssh/config), edits this script or
 // opens firebase-admin itself. The order guards
 // against mistakes, not intent; the real control is that no prod credentials exist outside the owner's terminal.
@@ -28,9 +28,13 @@ const ORDER_SOURCE = Object.freeze({
   urlPattern: /^(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)parentodo\/parentodoos(\.git)?$/,
 });
 
+// An allow-list, so no variable (GIT_*, XDG_CONFIG_HOME, DEVELOPER_DIR for the /usr/bin/git xcrun shim, one added
+// later) can point git at other config or another git. HOME comes from the account, not the environment. GH_TOKEN and
+// GITHUB_TOKEN stay for the gh credential helper of the private origin: a token authenticates, it cannot move the URL.
+const ENV_ALLOWED = new Set(["TMPDIR", "SSH_AUTH_SOCK", "LANG", "USER", "GH_TOKEN", "GITHUB_TOKEN"]);
 function cleanEnv(env) {
-  const kept = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_")));
-  return { ...kept, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
+  const kept = Object.fromEntries(Object.entries(env).filter(([key]) => ENV_ALLOWED.has(key) || key.startsWith("LC_")));
+  return { ...kept, HOME: os.userInfo().homedir, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
 }
 
 function git(repoDir, args) {
@@ -89,6 +93,13 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
 }
 
 function readAt(scratch, url, id, source, fix) {
+  let resolved;
+  try {
+    resolved = scratchGit(scratch, ["ls-remote", "--get-url", url]).trim();
+  } catch {
+    resolved = null;
+  }
+  if (resolved !== url) return { refusal: `git config rewrites the origin URL ${url} to ${resolved}. ${fix}` };
   const ref = `refs/heads/${source.branch}`;
   let listing;
   try {
