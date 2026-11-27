@@ -67,14 +67,14 @@ struct SwiftSourceScanTests {
         #expect(row.matches(of: query).first?.following.prefix(10) == #"row-\(id)""#)
         let nested = SwiftSourceScan(#"print("\(app.buttons["Save"].exists)")"#, keepingStringLiterals: true)
         #expect(nested.matches(of: query).first?.following.prefix(5) == #"Save""#)
+        let divided = SwiftSourceScan(#"app.buttons["half-\(w!/2 + h!/2)"]"#, keepingStringLiterals: true)
+        #expect(divided.matches(of: query).first?.following.prefix(18) == #"half-\(w!/2+h!/2)""#)
     }
 
-    @Test("a regex literal is not code: a // in it is no comment and a quote in it opens no string")
+    @Test("a #/.../# regex literal is not code: a // in it is no comment and a quote in it opens no string")
     func regexLiterals() {
         #expect(Self.sdkLines(#"let r = #/https?://\S+/#; let db = Firestore.firestore()"#) == [1])
-        #expect(Self.sdkLines("let r = /\"/\nlet db = Firestore.firestore()\nlet q = \"x\"\n") == [2])
         #expect(Self.sdkLines("let r = ##/a/#\"b\n//c/##; let db = Firestore.firestore()\n") == [2])
-        #expect(Self.sdkLines("let m = s.contains(/\"/); let db = Firestore.firestore()\n") == [1])
         #expect(Self.sdkLines("let x = a / b / c; let y = d/e/f; let db = Firestore.firestore()\n") == [1])
         let kept = SwiftSourceScan(#"let r = #/a//b/#; let b = app.buttons["Save"]"#, keepingStringLiterals: true)
         #expect(kept.matches(of: #"app.buttons[""#).first?.following.prefix(5) == #"Save""#)
@@ -95,6 +95,106 @@ struct SwiftSourceScanTests {
         #expect(Self.sdkLines("let a = 1\r\nlet db = Firestore.firestore()\r\n") == [2])
         #expect(Self.sdkLines("let s = \"\"\"\r\n  x\r\n  \"\"\"\r\nlet db = Firestore.firestore()\r\n") == [4])
         #expect(Self.sdkLines("let s = \"\u{301}x\"; let db = Firestore.firestore()\n") == [1])
+    }
+
+    /// A call shape a fresh attacker wrote (attack2/cases), each checked with swiftc 6.3 in Swift 6 mode. The pin must
+    /// read the call the compiler counts, or refuse the file. P1 and P3 are the advisor's probes: a bare regex whose
+    /// quote or // sits after an escaped /.
+    struct AttackCase: Sendable, CustomTestStringConvertible {
+        enum Reading: Sendable {
+            case calls([Int])
+            case refused(line: Int)
+        }
+
+        let name: String
+        let source: String
+        let needle: String
+        let expected: Reading
+        var testDescription: String { name }
+
+        init(_ name: String, _ source: String, _ needle: String, _ expected: Reading) {
+            self.name = name
+            self.source = source
+            self.needle = needle
+            self.expected = expected
+        }
+    }
+
+    static let attackCases: [AttackCase] = [
+        AttackCase("C1_extregex_escaped_close", ##"let r = #/a\/#"b/#; try await session.signOut(reason: .x); let t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .calls([1])),
+        AttackCase("C10_case_regex", ##"let s = "a"\##nswitch s {\##ncase /"/: try await session.signOut(reason: .x)\##ndefault: break\##n}\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 3)),
+        AttackCase("C11_division_after_close_generic", ##"let w = 4\##nlet a = Array<Int>(repeating: w/2, count: 1)\##ntry await session.signOut(reason: .x)\##nprint(a)\##n"##, ".signOut(reason:", .calls([3])),
+        AttackCase("C12_regex_in_interp_with_paren", ##"let s = "\(("a)").contains(/\)/))"; try await session.signOut(reason: .x)\##nprint(s)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("C13_regex_statement_after_ident", ##"let q = 1\##n_ = q\##n/"/.ignoresCase()\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 3)),
+        AttackCase("C14_bare_regex_after_ternary_colon", ##"let c = true\##nlet r = c ? /a/ :/"/\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("C15_regex_after_await_keyword_like_ident", ##"let s = "a"\##nlet ok = s.contains(/a/) && s.contains(/b"/)\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(ok, t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("C16_backticked_return_division", ##"let `return` = 4\##nlet w = 2\##nlet y = `return`/2; try await session.signOut(reason: .x); let z = w/1\##nprint(y, z)\##n"##, ".signOut(reason:", .calls([3])),
+        AttackCase("C17_interp_charclass_paren", ##"let s = "a"\##nlet t = "\(s.contains(/[)"]/))"; try await session.signOut(reason: .x); let u = "q"\##nprint(t, u)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("C2_bare_charclass_paren", ##"let r = /[)"]/; try await session.signOut(reason: .x); let t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("C2b_bare_charclass_paren_nextline", ##"let r = /[)"]/\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("C3_lone_CR", ##"// note\##rtry await session.signOut(reason: .x)"##, ".signOut(reason:", .calls([2])),
+        AttackCase("C4_builder_after_string", ##"import RegexBuilder\##nlet r = Regex {\##n    "a"\##n    /"/\##n}\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .refused(line: 4)),
+        AttackCase("C4b_builder_two_regex", ##"import RegexBuilder\##nlet r = Regex {\##n    /a/\##n    /"/\##n}\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .refused(line: 4)),
+        AttackCase("C4c_builder_after_paren", ##"import RegexBuilder\##nlet r = Regex {\##n    OneOrMore(.digit)\##n    /"/\##n}\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .refused(line: 4)),
+        AttackCase("C5_bare_charclass_slash", ##"let r = /[/]"/; try await session.signOut(reason: .x); let t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("C6_multiline_interp_comment", ##"let s = """\##n  \([1].map { // )\##n    $0 }.count)\##n  """\##ntry await session.signOut(reason: .x)\##nprint(s)\##n"##, ".signOut(reason:", .calls([5])),
+        AttackCase("C7_raw_multiline_interp", ##"let s = #"""\##n  \#(f("\(1)"))\##n  """#\##ntry await session.signOut(reason: .x)\##nprint(s)\##n"##, ".signOut(reason:", .calls([4])),
+        AttackCase("C8_extregex_multiline_quote", ##"let r = #/\##n  a " b // c\##n/#\##ntry await session.signOut(reason: .x)\##nprint(r)\##n"##, ".signOut(reason:", .calls([4])),
+        AttackCase("C9_regex_after_bang_eq", ##"let s = "a"\##nif s.wholeMatch(of: /a/) != nil, s.firstMatch(of:/"/) == nil { try await session.signOut(reason: .x) }\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("F2", ##"let r = /[)"]/; let db = Firestore.firestore(); let t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 1)),
+        AttackCase("F4", ##"import RegexBuilder\##nlet r = Regex {\##n    "a"\##n    /"/\##n}\##nlet db = Firestore.firestore()\##nlet t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 4)),
+        AttackCase("G2_if_regex", ##"let s = "a"\##nif /"/.firstMatch(in: s) == nil { try await session.signOut(reason: .x) }\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("G3_while_regex", ##"let s = "a"\##nwhile /"/.firstMatch(in: s) != nil { break }\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("G4_member_in_division", ##"struct R { var `in` = 4 }\##nlet r = R()\##nlet w = 2\##nlet y = r.in/2; try await session.signOut(reason: .x); let z = w/1\##nprint(y, z)\##n"##, ".signOut(reason:", .calls([4])),
+        AttackCase("G5_bang_division", ##"let x: Int? = 4\##nlet y: Int? = 2\##nlet a = x!/2; try await session.signOut(reason: .x); let b = y!/2\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([3])),
+        AttackCase("G7_custom_postfix_slash", ##"postfix operator /\##npostfix func / (x: Int) -> Int { x / 2 }\##nlet w = 2\##nlet a = (w/); try await session.signOut(reason: .x); let b = w/1\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([4])),
+        AttackCase("G8_else_regex", ##"let s = "a"\##nlet c = true\##nif c { } else { _ = s.contains(/"/) }\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 3)),
+        AttackCase("G9_guard_regex", ##"let s = "a"\##nguard /"/.firstMatch(in: s) == nil else { fatalError() }\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("P1_escaped_slash_before_quote", ##"let a = /\/"/; try await session.signOut(reason: .x); let b = /\/"/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("P3_escaped_slash_before_close", ##"let r = /a\//; try await session.signOut(reason: .x)\##nprint(r)\##n"##, ".signOut(reason:", .refused(line: 1))
+    ]
+
+    /// What a pin reads from the file on disk: the lines of its calls, or the refusal it fails with.
+    private static func pinReading(_ source: String, of needle: String) throws -> String {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("swift-source-scan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data(source.utf8).write(to: root.appendingPathComponent("main.swift"))
+        do {
+            let files = try SwiftSourceScan.swiftFiles(under: root)
+            return "calls \(files.flatMap { SwiftSourceScan($0.text).matches(of: needle).map(\.line) })"
+        } catch {
+            return "refused: \(error)"
+        }
+    }
+
+    @Test("a pin reads the call the compiler counts, or refuses a file it cannot read", arguments: attackCases)
+    func attackCase(_ attack: AttackCase) throws {
+        let reading = try Self.pinReading(attack.source, of: attack.needle)
+        switch attack.expected {
+        case .calls(let lines):
+            #expect(reading == "calls \(lines)")
+        case .refused(let line):
+            #expect(
+                reading.hasPrefix("refused") && reading.contains("/main.swift:\(line) (")
+                    && reading.contains("write it as #/.../# or Regex(...)"),
+                "\(reading)"
+            )
+        }
+    }
+
+    @Test("a literal or comment that does not close refuses the file at the line where it opened")
+    func openLiteralsRefuseTheFile() throws {
+        for (source, line) in [
+            ("let a = 1\nlet s = \"abc\nlet db = Firestore.firestore()\n", 2),
+            ("let a = 1\n/* note\nlet db = Firestore.firestore()\n", 2),
+            ("let s = \"\"\"\n  x\nlet db = Firestore.firestore()\n", 1),
+            ("let s = \"\\(f(1\"\nlet db = Firestore.firestore()\n", 1),
+            ("let a = 1\nlet r = #/abc\nlet db = Firestore.firestore()\n", 2)
+        ] {
+            let reading = try Self.pinReading(source, of: "Firestore.firestore(")
+            #expect(reading.hasPrefix("refused") && reading.contains("/main.swift:\(line) ("), "\(reading)")
+        }
     }
 
     @Test("backticks around a name do not hide the call")
