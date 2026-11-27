@@ -344,3 +344,68 @@ test("a # after \"$${\" or glued to a \"(\" in a word does not hide what comes a
     assert.equal(evaluate(command).allowed, true, command);
   }
 });
+
+// Round 4: a redirect is not a word of the command, and the "#" rule is one rule wherever the parser reads.
+const REDIRECTS = [">x", "> x", "2>x", "2>&1", ">&2", "&>x", "&>>x", ">>x", "<x", "< x", "<&0", ">|x", "2>&-", "0<<<x"];
+test("a redirect before the program, between program and verb or among the arguments does not hide the command", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const [program, ...rest] = words;
+    for (const redirect of REDIRECTS) {
+      for (const command of [
+        redirect + " " + line(words),
+        line([program, redirect, ...rest]),
+        line([...words.slice(0, -1), redirect, words[words.length - 1]]),
+        "env " + redirect + " " + line(words),
+        "bash -c " + quote(redirect + " " + line(words)),
+      ]) {
+        assert.equal(evaluate(command).allowed, false, command);
+      }
+    }
+  }
+  for (const command of [">x xcodebuild test -scheme P", "2>&1 echo x > .git/parentodo-gate-rows", ">| .git/parentodo-checked-trees echo x"]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of [
+    "git status 2>&1 | tail -5",
+    ">/tmp/out.log 2>&1 node scripts/x.js",
+    "git push origin fix/x >/dev/null 2>&1",
+    "exec 3>&-; git log -1",
+    "echo a>b; cat <b",
+    "cat <<< 'git push origin HEAD:main' > notes.txt",
+  ]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a # in nested quotes, $[ ], $(( )) or a substitution body follows the same comment rule", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const w = line(words);
+    for (const command of [
+      'echo "${x:-" # "}" ; ' + w,
+      'echo "${x:-"\'"}" ; ' + w + ' ; echo "\'"',
+      "x=A; echo $[ #x ]; " + w,
+      'x=A; echo "$(echo $(( #x )))"; ' + w + '; echo "\'"',
+      'echo "$(: /tm(#x|p))"; ' + w + '; echo "\'"',
+      'echo "$(echo ${x:-a # b})"; ' + w + '; echo "\'"',
+      'echo "$(echo $[ #x ])"; ' + w + '; echo "\'"',
+      "x=A; echo $(( #x + $(" + w + ") ))",
+      "x=A; echo $(( #x + `" + w + "` ))",
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ['echo "${x:-" # "}"; git status', "echo $[ 1 + 2 ] # it's", "echo $(( 16#ff )) # it's", 'echo "$(echo a # it\'s\n)"']) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a non-ASCII assignment name and a pattern substitution do not hide the command", () => {
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    for (const command of ["é=1 " + line(words), atKey(words, KEY[name], (x) => "${x/#/" + x + "}"), atKey(words, KEY[name], (x) => "${x//y/" + x + "}")]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ["é=1 git status", "echo ${x/#/a} ${p//\\//-}"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
