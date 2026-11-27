@@ -706,9 +706,9 @@ Send(d, p) ==
                      /\ ideal' = [c \in Todos |-> IF c \in e.scope \cup Owing(i) THEN ideal[c] + o.delta
                                                   ELSE ideal[c]]
                      /\ UNCHANGED cause
-                \* The first terminal result decides the op (QA); a gone actor's later refusal is not its cause, unless the
-                \* device reports that refusal: with LC5e a membership refusal that reaches it ends the op there, and the
-                \* user is told why (notAllowed), not the stored result the lost first reply carried.
+                \* The first terminal result decides the op (QA); a gone actor's later refusal is not its cause, except when LC5e is
+                \* on and the reply is not lost: the reply reaches the device, which then ends the op on it, and the user is told
+                \* why (notAllowed), not the stored result the lost first reply carried.
                 ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt /\ ~(Fixed("LC5e") /\ ~lose))
                                  THEN [cause EXCEPT ![i] = e.cause] ELSE cause
                      /\ UNCHANGED <<subj, srv, rev, applied, appliedIds, ideal>>

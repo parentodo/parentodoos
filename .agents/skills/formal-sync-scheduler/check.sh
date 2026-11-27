@@ -21,8 +21,8 @@ source "${SCRIPT_DIR}/lib.sh"
 
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
 
-# Deactivate-decided lists only the checks that do not read Quiet (see the cfg); its probe is reached on the runs
-# where no parent leaves.
+# Deactivate-decided lists every decided check but DeadEndIsQuiet, plus NoApplyAfterRejection (see the cfg); its probe
+# is reached on the runs where no parent leaves.
 DECIDED=(ShiftOnly ToggleOnly ToggleDeny ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults CreateDenied Deactivate Rejoin)
 LIVE=(ShiftOnly ToggleOnly CreateDenied Deactivate Deactivate-noLC5e Deactivate-noLC5s)
 CONTROL=(Rejoin-codetoday-stay-out Rejoin-codetoday-qa)
