@@ -9,7 +9,7 @@ const test = require("node:test");
 const stamps = require("./check-stamps");
 
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
-for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT"]) delete env[name];
+for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "MERGE_GATE"]) delete env[name];
 
 // The run-checks lines of each real check: its first 10 lines that start with "# run-checks: ".
 const CHECKS_DIR = path.join(__dirname, "checks.d");
@@ -149,6 +149,25 @@ test("PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing", (t) => {
   const again = run(["--all"], off);
   assert.deepEqual(again.ran, sorted(ALL_IDS), "a recorded pass is not used with the cache off");
   assert.deepEqual(hitLines(again.stdout), []);
+});
+
+// gate-runner.js starts every merge gate row with MERGE_GATE=true. A pass is a ref its own user can write, so the
+// gate reads none, and still records its passes for the lane runs after it.
+test("MERGE_GATE=true runs every check over recorded passes and still records its own", (t) => {
+  const { run } = sandbox(t);
+  const gate = { MERGE_GATE: "true" };
+  const first = run(["--all"], gate);
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(first.ran, sorted(ALL_IDS));
+  const lane = run(["--commit", "HEAD"]);
+  assert.equal(lane.status, 0, lane.stderr);
+  assert.deepEqual(lane.ran, sorted(OUTSIDE_IDS), "a run outside the gate skips the tree checks the gate recorded");
+  for (const args of [["--all"], ["--commit", "HEAD"]]) {
+    const again = run(args, gate);
+    assert.equal(again.status, 0, again.stderr);
+    assert.deepEqual(again.ran, sorted(ALL_IDS), "the gate skipped a check on a recorded pass with " + args.join(" "));
+    assert.deepEqual(hitLines(again.stdout), []);
+  }
 });
 
 test("--only runs the named checks, uses the same passes, and refuses a check that does not exist", (t) => {

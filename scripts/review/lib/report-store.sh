@@ -11,7 +11,7 @@
 # "in dev/build now": post-merge, pre-push and check-review-receipts run after a landing has moved dev/build, so that
 # test would let every new landing through. A clone that lacks the pin commit reads no path. dev/build is always
 # refs/heads/dev/build here: git would read a tag of that name first.
-LEGACY_BEFORE=b93f4fc6f05c77447782d397875e7bede633f1d0
+LEGACY_BEFORE=5f8c890b2b58db4e8d6226f4749f33920e5dd473
 
 REPORT_SHA='^[0-9a-f]{64}$'
 HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'

@@ -9,7 +9,9 @@
 # build. A new key builds once (about 5 minutes on the M4, 7 on an Intel Mac), in a scratch path of its own that is
 # removed after, so two lanes never wait on one build lock or copy each other's binary; the check says so on the
 # terminal before it starts. Each use touches the key's folder. A build first removes the key folders unused for 30
-# days and any scratch path older than a day (a build that was killed).
+# days and any scratch path older than a day (a build that was killed). The merge gate (MERGE_GATE=true) runs no
+# cached binary, since its own user can write that file like a pass: it builds in its scratch path, runs that build,
+# and still puts it in the cache for lane runs.
 # --warm (make setup) only builds that cached checker, so the first commit does not wait for it. --key prints the key.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
@@ -28,9 +30,10 @@ untracked="$(git ls-files -o --exclude-standard -- "${inputs[@]}")"
 toolchain="$({ swift --version; xcode-select -p; uname -m; } 2>&1 || true)"
 # An untracked file joins the key only when there is one, so the key of a clean checkout stays that of its tree.
 key="$({ git ls-files -s -- "${inputs[@]}"; git diff -- "${inputs[@]}"; [ -z "$untracked" ] || { printf '%s\n' "$untracked"; git hash-object --stdin-paths <<<"$untracked"; }; printf '%s\n' "$toolchain"; } | shasum -a 256 | cut -c1-16)"
-binary="$cache/$key/architecture-check"
+cached="$cache/$key/architecture-check"
 [ "${1:-}" != --key ] || { printf '%s\n' "$key"; exit 0; }
-if [ -x "$binary" ]; then
+binary="$cached"
+if [ -x "$cached" ] && [ "${MERGE_GATE:-false}" != true ]; then
   touch "$cache/$key" 2>/dev/null || true
 else
   if ! command -v xcrun >/dev/null 2>&1 || ! command -v swift >/dev/null 2>&1; then
@@ -38,6 +41,7 @@ else
     exit 1
   fi
   note="ARCH: building the architecture checker once for this version of the rules, about 5 minutes. Later runs take under a second."
+  [ "${MERGE_GATE:-false}" != true ] || note="ARCH: the merge gate builds the architecture checker itself, about 5 minutes."
   { printf '%s\n' "$note" >&3; } 2>/dev/null || printf '%s\n' "$note" >&2
   mkdir -p "$cache/scratch"
   for old in "$cache"/*/; do
@@ -55,8 +59,9 @@ else
     exit 1
   fi
   mkdir -p "$cache/$key"
-  cp "$scratch/release/architecture-check" "$binary.tmp.$$"
-  mv "$binary.tmp.$$" "$binary"
+  cp "$scratch/release/architecture-check" "$cached.tmp.$$"
+  mv "$cached.tmp.$$" "$cached"
+  binary="$scratch/release/architecture-check"
 fi
 
 [ "${1:-}" != --warm ] || exit 0

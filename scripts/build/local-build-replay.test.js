@@ -359,7 +359,6 @@ test("the merge gate ignores PARENTODO_REPLAY_CACHE_DIR: a pass recorded in that
 const GATE_ARGS = ["--skip-preflight", "--gate", "--phase", "unit,integration"];
 const stampOf = (fixture, name) => fs.readdirSync(fixture.cache).find((entry) => new RegExp(`^replay-${name}\\.[0-9a-f]{40,}$`).test(entry));
 
-// Review r3 B5, design X: a stamp is a file its own user can write, so the merge gate takes no hit at all.
 test("the merge gate takes no replay cache hit: with a valid recorded pass the row still runs, and its pass is recorded", async (t) => {
   const fixture = replayFixture(t, [A]);
   assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).status, 0);
@@ -371,6 +370,29 @@ test("the merge gate takes no replay cache hit: with a valid recorded pass the r
   assert.deepEqual(replayed(fixture), [A]);
   assert.match(gate.stdout, new RegExp(`replay cache: recorded the pass of ${A} \\(digest [0-9a-f]{40,}, commit [0-9a-f]{40}(\\+changes)?, run merge-gate-`));
   assert.match((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).stdout, HIT(A), "a lane build hits the gate's pass");
+});
+
+test("the nightly tier takes no replay cache hit: with a valid recorded pass the row still runs, and its pass is recorded", async (t) => {
+  const fixture = replayFixture(t, [A]);
+  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).status, 0);
+  assert.match((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).stdout, HIT(A), "the recorded pass is valid: a lane build hits it");
+  const nightly = await fixture.build({ FAKE_COVERAGE_MODE: "split", PARENTODO_REPLAY_TIER: "nightly" });
+  assert.equal(nightly.status, 0, nightly.stdout + nightly.stderr);
+  assert.match(nightly.stdout, /replay cache not read in the nightly: every replay suite runs, and its passes are still recorded/);
+  assert.doesNotMatch(nightly.stdout, /replay cache hit/);
+  assert.deepEqual(replayed(fixture), [A]);
+  assert.match(nightly.stdout, new RegExp(`replay cache: recorded the pass of ${A} \\(digest [0-9a-f]{40,}, commit [0-9a-f]{40}(\\+changes)?, run nightly-`));
+});
+
+test("the nightly tier ignores PARENTODO_REPLAY_CACHE_DIR: it records its pass in the checkout's own folder", async (t) => {
+  const fixture = replayFixture(t, [A]);
+  const elsewhere = { PARENTODO_REPLAY_CACHE_DIR: path.join(fixture.root, "shared-cache"), FAKE_COVERAGE_MODE: "split" };
+  const nightly = await fixture.build({ ...elsewhere, PARENTODO_REPLAY_TIER: "nightly" });
+  assert.equal(nightly.status, 0, nightly.stdout + nightly.stderr);
+  assert.match(nightly.stdout + nightly.stderr, /PARENTODO_REPLAY_CACHE_DIR=\S+ is ignored in the merge gate and the nightly/);
+  assert.deepEqual(replayed(fixture), [A]);
+  assert.match((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).stdout, HIT(A), "a lane build on the checkout's folder hits the nightly's pass");
+  assert.doesNotMatch((await fixture.build(elsewhere)).stdout, HIT(A), "the nightly recorded into PARENTODO_REPLAY_CACHE_DIR");
 });
 
 test("GIT_COMMON_DIR and GIT_DIR do not move the cache folder: a stamp in a symlink farm of .git is no hit", async (t) => {

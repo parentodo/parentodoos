@@ -1081,6 +1081,22 @@ test("--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites over a matc
   assertSkipRun(await runUnitPass(fixture), "a forced pass also stamps");
 });
 
+// Review gate-cache-key r4 F2: a stamp is a file its own user can write, so the merge gate reads none and still records one.
+test("--gate runs the render suites over a matching stamp and still records the stamp", async (t) => {
+  const fixture = renderFixture(t);
+  assertWideRun(await runUnitPassFeltOff(fixture), "a unit pass records the stamp");
+  const gate = await runUnitPassFeltOff(fixture, {}, ["--gate"]);
+  assertWideRun(gate, "--gate over a matching stamp");
+  assert.doesNotMatch(gate.output, /render suites skipped/);
+  assert.equal(fs.existsSync(fixture.feltStamp), false, "--gate turned the felt scroll test on");
+  fs.rmSync(fixture.stamp);
+  assertWideRun(await runUnitPassFeltOff(fixture, {}, ["--gate"]), "--gate with no stamp");
+  assertSkipRun(await runUnitPassFeltOff(fixture), "the --gate pass recorded the stamp");
+  assert.equal((await runUnitPass(fixture)).result.status, 0, "felt opt-in pass");
+  assert.ok(fs.existsSync(fixture.feltStamp), "the felt opt-in pass left no felt stamp");
+  assertFullRun(await runUnitPass(fixture, {}, ["--gate"]), "--gate with the felt opt-in over matching stamps");
+});
+
 const feltOffLine = /felt scroll test is OFF by owner decision \(2026-11-22\); run it on purpose with PARENTODO_FELT_SCROLL=1 \(add --no-skip to force it\)/;
 
 test("the felt scroll test is off by default and the render group is unchanged", async (t) => {
