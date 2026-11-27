@@ -270,13 +270,13 @@
     "from": "js: isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling",
     "to": "js: isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling",
     "reason": "harness-scope: scripts/tools operator tools left the check harness (a lane push that changed only scripts/tools/unsubscribe-legacy-guides-order.js ran every check --all); the title now names that exception / the wider walk start (runner, hooks, agent settings). The test still proves the same contract. Renamed in the commit that adds this entry; the sha follows in the next commit.",
-    "commit": "0000000"
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
   },
   {
     "file": "scripts/verify/lib/changed-paths.test.js",
     "from": "js: every file a check runs, sources or requires is in the harness",
     "to": "js: every file a check, the runner, a hook or the agent settings run, source or require is in the harness",
     "reason": "harness-scope: scripts/tools operator tools left the check harness (a lane push that changed only scripts/tools/unsubscribe-legacy-guides-order.js ran every check --all); the title now names that exception / the wider walk start (runner, hooks, agent settings). The test still proves the same contract. Renamed in the commit that adds this entry; the sha follows in the next commit.",
-    "commit": "0000000"
+    "commit": "e79292a7217cc56b6621c25d3ba2789f960525ce"
   }
 ]
