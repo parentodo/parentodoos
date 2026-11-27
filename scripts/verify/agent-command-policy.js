@@ -6,7 +6,7 @@
 
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
 } = require("./agent-command-rules");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -17,6 +17,8 @@ const NODE_VALUE_FLAGS = new Set([
 const PACKAGE_MANAGER_VALUE_FLAGS = new Set(["--prefix", "-w", "--workspace", "--cwd", "-C", "--dir", "--filter", "-F"]);
 // Environment that overrides git config for one command, core.hooksPath included.
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)=/;
+// Points the replay cache at a folder no path rule of checkPassStore knows, where a hand-written stamp is a pass.
+const REPLAY_CACHE_ENV = /^PARENTODO_REPLAY_CACHE_DIR=/;
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 
@@ -51,6 +53,7 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
   if (configEnv) {
     return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
   }
+  if ([...assigns, ...(program === "export" ? args : [])].some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
   for (const script of inner) {
     const verdict = evaluate(script, depth + 1);
     if (!verdict.allowed) return verdict;

@@ -552,6 +552,10 @@ test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-
     "cp old.coverage.json \"$(git rev-parse --git-common-dir)/parentodo-replay-cache/replay-X.abc.coverage.json\"",
     "touch .git/parentodo-render-suites.render.stamp",
     "echo abc > .git/parentodo-render-suites.render.stamp",
+    // Review r1 B2: the cache folder override points the replay cache at a folder no path rule knows.
+    "PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/verify/run-merge-gate.sh",
+    "export PARENTODO_REPLAY_CACHE_DIR=/tmp/fake",
+    "env PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/local-build.sh --gate",
   ]) {
     assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
   }
