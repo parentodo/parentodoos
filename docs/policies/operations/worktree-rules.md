@@ -9,6 +9,16 @@
 - worktree에서 빌드/테스트할 때는 `-derivedDataPath /Volumes/Build/DerivedData/wt-<name>`로 DerivedData를 격리한다. Build 볼륨(`/Volumes/Build`)이 없거나 쓰기 불가면 `/tmp/wt-<name>`으로 떨어진다. 메인 레포 세션의 `xcodebuild`와 build.db 락 경합 (`database is locked`) 을 회피.
 - 편집 전에 항상 현재 디렉토리가 의도한 worktree인지(`pwd`) 확인.
 
+## 세션 시작 폴더 (lane-home)
+
+- 새 레인(에이전트 세션)은 착지한 `dev/build`에 맞춘 lane-home worktree에서 시작한다. M4는 `/Volumes/Build/Worktrees/lane-home`, imac은 `~/lane-home`이다. 착지 레인이 매 착지 뒤 이 worktree를 갱신하고, 실행 중인 레인은 다음 슬라이스 경계에서 옮긴다. 메인 폴더는 건드리지 않는다.
+- 세션이 시작되면 `scripts/verify/check-session-home.sh`(SessionStart 훅)가 그 폴더의 `.claude/settings.json`과 그 파일이 가리키는 `.claude/hooks/*`를 로컬 `dev/build`와 비교해, 다른 파일마다 `SESSION-HOME:` 경고를 한 줄씩 출력한다. 경고만 하고 막지 않는다(항상 exit 0).
+- **한계.** 이 변경보다 오래된 settings를 가진 폴더에는 이 훅이 없어서 경고가 뜨지 않는다. 그런 폴더에서도 경고를 받으려면 사용자가 한 번만 `~/.claude/settings.json`에 사용자 수준 SessionStart 항목을 넣는다(`<repo>`는 메인 레포 경로).
+
+```json
+{"hooks": {"SessionStart": [{"matcher": "startup|resume|compact", "hooks": [{"type": "command", "command": "git -C <repo> show dev/build:scripts/verify/check-session-home.sh | bash -s -- \"$CLAUDE_PROJECT_DIR\""}]}]}}
+```
+
 ## Worktree 위치
 
 - worktree는 `/Volumes/Build/Worktrees/<name>`에 만든다. Build 볼륨이 없거나 쓰기 불가면 `~/parentodo-wt/<name>`으로 떨어진다.

@@ -22,6 +22,7 @@ const REQUIRED_HOOKS = [
   ["PreToolUse", "Write|Edit|MultiEdit", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["PostToolUse", "Read", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["SessionStart", "startup|resume", "scripts/install-git-hooks.sh", " --ensure || exit 2"],
+  ["SessionStart", "startup|resume|compact", "scripts/verify/check-session-home.sh", ' \\"$CLAUDE_PROJECT_DIR\\"'],
 ];
 const OFF_SWITCH = [
   /\[\s*"?\$\{?[A-Za-z_][A-Za-z0-9_]*(:-)?\}?"?\s*==?\s*"?(off|0|false|skip|disable[d]?)"?\s*\]\s*&&\s*exit\s+0/,

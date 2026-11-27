@@ -60,6 +60,7 @@ function todayWith(change) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-settings-"));
   fs.cpSync(path.join(repo, ".claude"), path.join(root, ".claude"), { recursive: true });
   fs.cpSync(path.join(repo, "scripts", "install-git-hooks.sh"), path.join(root, "scripts", "install-git-hooks.sh"));
+  fs.cpSync(path.join(repo, "scripts", "verify", "check-session-home.sh"), path.join(root, "scripts", "verify", "check-session-home.sh"));
   const settings = JSON.parse(fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"));
   change(settings);
   fs.writeFileSync(path.join(root, ".claude", "settings.json"), JSON.stringify(settings, null, 2) + "\n");
@@ -78,4 +79,7 @@ test("refuses disableAllHooks, bypassPermissions and a removed git-hook install,
   const noInstall = todayWith((s) => { s.hooks.SessionStart = s.hooks.SessionStart.filter((g) => g.matcher !== "startup|resume"); });
   assert.equal(noInstall.length, 1, noInstall.join("\n"));
   assert.match(noInstall[0], /^CLAUDE-SETTINGS: SessionStart startup\|resume no longer runs scripts\/install-git-hooks\.sh at .* Fix: add .*install-git-hooks\.sh --ensure \|\| exit 2/);
+  const noHome = todayWith((s) => { s.hooks.SessionStart = s.hooks.SessionStart.filter((g) => g.matcher !== "startup|resume|compact"); });
+  assert.equal(noHome.length, 1, noHome.join("\n"));
+  assert.match(noHome[0], /^CLAUDE-SETTINGS: SessionStart startup\|resume\|compact no longer runs scripts\/verify\/check-session-home\.sh at .* Fix: add .*check-session-home\.sh \\"\$CLAUDE_PROJECT_DIR\\""\}\]\}/);
 });
