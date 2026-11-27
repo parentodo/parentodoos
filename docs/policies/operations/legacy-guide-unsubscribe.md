@@ -52,4 +52,15 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 - 옛 TestFlight 빌드에 쌓인 `guideCreate`가 해지 뒤에 배출되면 구독이 다시 살아난다. 옛 빌드에는 Guide UI도 있어서 사용자가 다시 추가할 수 있고 Rules가 허용한다. 막을 수단은 최소 버전 게이트뿐이다. 이 계획에는 게이트가 없으므로 게이트가 옛 빌드를 끝낸 뒤 스크립트를 한 번 더 돌린다. 이 재실행도 prod 쓰기이므로 오너 지시가 필요하다.
 - `onMemberUpdated`는 `active`를 보지 않는다. 출생일을 고치면 비활성 구독의 `anchor`와 숨은 pending Todo를 계속 다시 계획한다. Todo는 숨어 있어 사용자에게는 보이지 않는다.
 - 계획과 쓰기 사이에 다른 쓰기가 끼어들면 트랜잭션이 다시 시도하고(수는 커밋된 시도로만 센다), 다시 시도해도 맞지 않으면 그 구독만 오류로 남는다.
-- 스크립트는 Admin SDK를 `functions/node_modules`에서 가져온다. `functions/`의 의존성이 설치된 worktree에서 실행한다.
+- 스크립트는 Admin SDK를 `functions/node_modules`에서 가져온다. `functions/`의 의존성이 설치된 worktree에서 실행한다. 인증은 Application Default Credentials(`gcloud auth application-default login`)다.
+
+## parentodo-dev 실행 기록(2026-11-27, 커밋 7e5af663)
+
+| 단계 | 결과 |
+|------|------|
+| dry-run | families 2, subscriptions 4, unsubscribed 4, 나머지 0. 스냅숏 Todo 78개 |
+| apply | runId `20261127T095250333Z-f0ad51e2`. 수가 dry-run과 같다. 원장 문서 4개(구독 갱신 4건) |
+| verify | 문서 54개 확인, 실패 0. 스냅숏과 비교한 Todo 78개 중 바뀐 것 0 |
+| 두 번째 apply | runId `20261127T095257537Z-5ec0da03`. alreadyUnsubscribed 4, unsubscribed 0, 원장 문서 0 |
+
+dev에는 단계(stage)에 걸린 Todo와 진행 중인 업그레이드 operation이 없었다. 그 경로(숨은 추가 삭제, 단계 해제, `superseded`)는 에뮬레이터 테스트 `functions/test/unsubscribe-legacy-guides.integration.test.js`만 확인한다. collection group 조회로 본 구독도 4개였다. 가족 목록에서 빠진 구독은 없다.
