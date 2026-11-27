@@ -16,8 +16,11 @@
 //                 { link: <new repo path>, target }        a symlink
 //     says      text only this break makes the check print, on the red line
 //     at        the repo path the red line names after " at " (default: the target of the first break)
+//     cites     more texts the output must hold, for a check whose red line points at lines above it
+//     raw       in place of id, at and says: texts the output must hold, for a check that prints no contract line
 //     args      what the check gets after the breaks (default --staged)
 //     control   what it gets before them (default --all); this run must pass and must not record a skip
+//     given     breaks applied and staged before the control, when only a staged change makes the check judge
 //   delegated({ file, name, why })   the red case is the test <name> of the script test <file>; lib/red-proof.js
 //                         proves it by running that test, then again with the check replaced by "exit 0"
 const fs = require("node:fs");
@@ -26,7 +29,210 @@ const path = require("node:path");
 const local = (...reds) => ({ kind: "local", reds: reds.map((red) => ({ args: ["--staged"], control: ["--all"], ...red })) });
 const delegated = ({ file, name, why }) => ({ kind: "delegated", file, name, why });
 
-const RED = {};
+const SOURCES = "parentodo-ios/Parentodo/Sources/";
+const ARCH_BASELINE = "scripts/verify/arch-ratchet-baseline.json";
+const TOOLS = "scripts/tools/";
+
+// A break whose text a check of this folder would refuse in this file too (a banned word, a tight bound, a simulator
+// pick) is a file under scripts/verify/fixtures/red-fixtures, which those checks do not read.
+const RED = {
+  "10-swiftlint.sh": local({
+    id: "SWIFTLINT",
+    breaks: [{ write: SOURCES + "Models/RedFixtureLongLine.swift", text: `let redFixtureLongLine = "${"x".repeat(140)}"\n` }],
+    says: "Line Length Violation",
+  }),
+  // 11 (and 32, which runs it) prints the checker's error lines and then one ARCH line that points at them ("at the
+  // file:line of each [ARCH:...] error above"), so "at" is that wording and cites holds the error line of the break.
+  "11-architecture.sh": local({
+    id: "ARCH",
+    breaks: [{ write: SOURCES + "Models/RedFixtureNow.swift", text: "import Foundation\n\nfunc redFixtureNow() -> Date { Date() }\n" }],
+    at: "the file",
+    says: "break an architecture rule",
+    cites: [SOURCES + "Models/RedFixtureNow.swift:3:32: error: [ARCH:NO_RAW_NOW]"],
+  }),
+  "12-project-yml.sh": local({
+    id: "PROJECT-YML",
+    breaks: [{ edit: "parentodo-ios/project.yml", find: "\noptions:\n", replace: "\noptions:\n  bundleIdPrefix: com.parentodo\n" }],
+    says: "bundleIdPrefix makes the bundle id depend on a default",
+  }),
+  "13-doc-source-paths.sh": local({
+    id: "DOC-PATH",
+    breaks: [{ write: "docs/red-fixture-doc-path.md", text: `See ${SOURCES}RedFixture/NoSuchFile.swift.\n` }],
+    says: "RedFixture/NoSuchFile.swift",
+  }),
+  "14-doc-line-cites.sh": local({
+    id: "DOC_LINE_EOF",
+    breaks: [{ write: "docs/red-fixture-cite.md", text: "See scripts/verify/run-checks.sh:99999.\n" }],
+    says: "cites scripts/verify/run-checks.sh:99999",
+  }),
+  "14-symlinks.sh": local({
+    id: "SYMLINK",
+    breaks: [{ link: "docs/red-fixture-link.md", target: "INDEX.md" }],
+    says: "docs/red-fixture-link.md",
+  }),
+  "20-shell-pipefail.sh": local({
+    id: "SHELL-PIPEFAIL",
+    breaks: [{ write: TOOLS + "red-fixture-pipe.sh", text: "#!/bin/bash\nset -eu\nls | wc -l\n", mode: 0o755 }],
+    says: "pipes commands without pipefail",
+  }),
+  "21-modularity.sh": local({
+    id: "MODULARITY",
+    breaks: [{ write: TOOLS + "red-fixture-long.sh", text: "#!/bin/bash\n" + "true\n".repeat(520) }],
+    says: "has 521 lines, over the 500-line budget",
+  }),
+  "30-verify-arch-parity.sh": local({
+    id: "VERIFY_ARCH_PARITY",
+    breaks: [{ edit: "scripts/verify/verify-arch.sh", find: "--all --only 10-swiftlint,11-architecture || status=1", replace: "--all --only 11-architecture || status=1" }],
+    says: "does not run 10-swiftlint through run-checks.sh",
+  }),
+  "31-arch-ratchet-raise.sh": local({
+    id: "ARCH_RATCHET_RAISED",
+    breaks: [{ edit: ARCH_BASELINE, find: '"CONCURRENCY_ESCAPE_HATCH": {\n      "App/BackgroundTaskRegistrar.swift": {\n        "count": 1,', replace: '"CONCURRENCY_ESCAPE_HATCH": {\n      "App/BackgroundTaskRegistrar.swift": {\n        "count": 2,' }],
+    says: "raises App/BackgroundTaskRegistrar.swift from 1 to 2",
+  }),
+  // 32 --all always passes (11 --all judges the tree), so its control is a staged baseline edit that changes no count.
+  "32-arch-baseline-sites.sh": local({
+    id: "ARCH",
+    control: ["--staged"],
+    given: [{ edit: ARCH_BASELINE, find: '"reason": "UncheckedSendableBox carries the BGTask', replace: '"reason": "The UncheckedSendableBox carries the BGTask' }],
+    breaks: [{ edit: ARCH_BASELINE, find: '"NO_RAW_NOW": {\n      "App/BackgroundTaskRegistrar.swift": {\n        "count": 1,', replace: '"NO_RAW_NOW": {\n      "App/BackgroundTaskRegistrar.swift": {\n        "count": 2,' }],
+    at: "the file",
+    says: "break an architecture rule",
+    cites: ["arch-ratchet-baseline.json:1:1: error: [ARCH:ARCH_RATCHET_STALE] App/BackgroundTaskRegistrar.swift now has 1 [ARCH:NO_RAW_NOW] sites but the baseline says 2"],
+  }),
+  "40-formal-sync.sh": local({
+    id: "FORMAL_SYNC",
+    breaks: [{ edit: SOURCES + "App/RescheduleCoordinator+Scheduling.swift", find: "import Foundation\n", replace: "import Foundation\n// An edit with no re-sync of the model.\n" }],
+    at: ".agents/skills/formal-scheduler/coverage.txt",
+    says: "is covered by the formal-scheduler formal model but the model was not re-synced",
+  }),
+  // 41 prints the generator's line ("error: [TOKENS] ..."), which has no "TOKENS: ... at <file>:<line>. Fix:" form.
+  "41-tokens.sh": local({
+    id: "TOKENS",
+    breaks: [{ edit: SOURCES + "DesignSystem/Tokens/DSFont.swift", find: "// Auto-generated from DTCG tokens. Do not edit.\nimport SwiftUI\n", replace: "// Auto-generated from DTCG tokens. Do not edit.\n// Edited by hand.\nimport SwiftUI\n" }],
+    raw: [`error: [TOKENS] ${SOURCES}DesignSystem/Tokens/DSFont.swift does not match tokens/tokens.json`],
+  }),
+  "42-glossary.sh": local({
+    id: "GLOSSARY",
+    breaks: [{ copy: "red-fixtures/glossary-banned-word.js.fixture", to: TOOLS + "red-fixture-glossary.js" }],
+    says: "is a banned domain word",
+  }),
+  "43-formal-model.sh": delegated({
+    file: "scripts/verify/check-formal-model.test.js",
+    name: "main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the same script on the tree under check",
+    why: "a stale trace needs TLC and java, which that test replaces with a stub",
+  }),
+  "45-project-config.sh": local({
+    id: "CONFIG:SWIFT6_REQUIRED",
+    breaks: [{ write: "parentodo-ios/project-red-fixture.yml", text: 'settings:\n  SWIFT_VERSION: "5.0"\n' }],
+    says: "SWIFT_VERSION is 5.0",
+  }),
+  // 46 names the file from parentodo-ios/, not from the top of the repo.
+  "46-swiftlint-ratchet.sh": local({
+    id: "SWIFTLINT_RATCHET",
+    breaks: [{ write: SOURCES + "Views/RedFixtureView.swift", text: 'import SwiftUI\n\nstruct RedFixtureView: View {\n    var body: some View {\n        Text("x").padding(72)\n    }\n}\n' }],
+    at: "Parentodo/Sources/Views/RedFixtureView.swift",
+    says: "no_magic_number_in_view has a new site",
+  }),
+  "50-functions-tests.sh": delegated({
+    file: "scripts/verify/hook-checks.test.js",
+    name: "50-functions-tests names the network when npm ci fails, and a failing test when the tests fail",
+    why: "a failing functions test needs installed dependencies, which that test's sandbox stubs",
+  }),
+  "51-functions-static.sh": local({
+    id: "FUNCTIONS:SYNTAX",
+    breaks: [{ write: "functions/tools/red-fixture-syntax.js", text: "const broken = ;\n" }],
+    says: "Unexpected token",
+  }),
+  "52-require-exports.sh": local({
+    id: "REQUIRE:MISSING_EXPORT",
+    breaks: [{ write: TOOLS + "red-fixture-require.js", text: 'const { noSuchExport } = require("../verify/lib/select");\nmodule.exports = { noSuchExport };\n' }],
+    says: "noSuchExport is taken from scripts/verify/lib/select.js",
+  }),
+  "55-repo-guards.sh": local({
+    id: "FN_OTEL_PIN",
+    breaks: [{ edit: "functions/package.json", find: '"@opentelemetry/api": "1.9.0"', replace: '"@opentelemetry/api": "^1.9.0"' }],
+    says: "@opentelemetry/api is '^1.9.0', not exact 1.9.0",
+  }),
+  "60-test-no-skip.sh": local({
+    id: "TEST_NO_SKIP",
+    breaks: [{ write: TOOLS + "red-fixture-skip.test.js", text: 'const test = require("node:test");\ntest.skip("never runs", () => {});\n' }],
+    says: "a test is switched off",
+  }),
+  "61-test-hygiene.sh": local({
+    id: "TEST_NO_SLEEP",
+    breaks: [{ write: "parentodo-ios/ParentodoTests/RedFixtureSleepTests.swift", text: "import Testing\n\n@Test func redFixtureSleeps() async throws {\n    try await Task.sleep(for: .seconds(1))\n}\n" }],
+    says: "a test waits a fixed amount of wall time",
+  }),
+  "62-pinned-test-values.sh": local({
+    id: "TEST_PINNED_VALUE",
+    breaks: [{ edit: "parentodo-ios/ParentodoTests/DSMetricTests.swift", find: "#expect(DSControlHeight.fieldMultiline == 152)", replace: "#expect(DSControlHeight.fieldMultiline == 153)" }],
+    says: "152 -> 153",
+  }),
+  "63-test-renames.sh": local({
+    id: "TEST_RENAME",
+    breaks: [{ remove: "scripts/verify/check-skill-links.test.js" }],
+    says: "test 'js: fails on a copied folder and on a dangling link' is in HEAD but gone from the staged change",
+  }),
+  "64-tight-bounds.sh": local({
+    id: "TIGHT_BOUND",
+    breaks: [{ copy: "red-fixtures/tight-bound.test.js.fixture", to: TOOLS + "red-fixture-bound.test.js" }],
+    says: "is 1 s, below the floor of 5 min",
+  }),
+  // 65 itself: a check with no row, and the commit-time proof on a delegated row whose red test was renamed away.
+  "65-red-fixtures.sh": local(
+    {
+      id: "RED-FIXTURE",
+      args: ["--all"],
+      breaks: [{ write: "scripts/verify/checks.d/99-red-fixture-unproven.sh", text: "#!/usr/bin/env bash\n# run-checks: tree\nexit 0\n", mode: 0o755 }],
+      says: "99-red-fixture-unproven.sh has no red entry",
+    },
+    {
+      id: "RED-FIXTURE",
+      breaks: [{ edit: "scripts/verify/hook-checks.test.js", find: 'test("50-functions-tests names the network when npm ci fails, and a failing test when the tests fail"', replace: 'test("50-functions-tests names the network when npm ci fails"' }],
+      says: 'no test named "50-functions-tests names the network when npm ci fails, and a failing test when the tests fail" ran',
+    },
+  ),
+  // 70, 72 and 73: the files 531a63e8 committed (scripts/verify/fixtures/agentguard).
+  "70-skill-references.sh": local({
+    id: "SKILL-REFS",
+    breaks: [{ copy: "agentguard/verify-custom-todo-SKILL-531a63e8.md.fixture", to: ".agents/skills/verify-custom-todo/SKILL.md" }],
+    says: "the UDID AAD7F7FD-176E-43CC-B4-E95740162DFB is malformed",
+  }),
+  "71-skill-links.sh": local({
+    id: "SKILLS-LINKED",
+    breaks: [{ remove: ".claude/skills/local-dev" }],
+    says: ".agents/skills/local-dev is not linked in .claude/skills",
+  }),
+  "72-claude-settings.sh": local({
+    id: "CLAUDE-SETTINGS",
+    breaks: [{ copy: "agentguard/settings-531a63e8.json.fixture", to: ".claude/settings.json" }],
+    says: "pre-approves a git write",
+  }),
+  "73-raw-xcodebuild.sh": local({
+    id: "RAW-XCODEBUILD",
+    breaks: [{ copy: "agentguard/verify-onboarding-SKILL-531a63e8.md.fixture", to: ".agents/skills/verify-onboarding/SKILL.md" }],
+    says: "runs raw xcodebuild 1 time(s), baseline 0",
+  }),
+  "74-merge-gate.sh": delegated({
+    file: "scripts/verify/merge-gate.test.js",
+    name: "a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot",
+    why: "the check judges a merge commit pushed to dev/build, which needs a second repo and the push variables",
+  }),
+  "75-simulator-guard.sh": local({
+    id: "SIMULATOR-GUARD",
+    breaks: [{ copy: "red-fixtures/simulator-pick.sh.fixture", to: TOOLS + "red-fixture-sim.sh" }],
+    says: "picks a simulator without the M4 guard",
+  }),
+  // 80 judges a message, not the tree: the break is the message file, and the control is a message that passes.
+  "80-commit-subject.sh": local({
+    id: "COMMIT-MSG",
+    args: ["--commit-msg", "COMMIT_EDITMSG"],
+    control: ["--commit-msg", "scripts/verify/fixtures/red-fixtures/commit-msg-good.fixture"],
+    breaks: [{ write: "COMMIT_EDITMSG", text: "Fixed the thing\n" }],
+    says: 'the first line "Fixed the thing" is not in the form',
+  }),
+};
 
 const CHECK_NAME = /^\d\d-[a-z0-9-]+\.sh$/;
 const TABLE = "scripts/verify/red-fixtures.js";
