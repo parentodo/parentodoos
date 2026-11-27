@@ -197,6 +197,29 @@ test("13-doc-source-paths passes when the named file exists, and on today's tree
   assert.equal(real.status, 0, real.stdout + real.stderr);
 });
 
+// A finding is a verdict only when the check ran to its end: the line is there, the exit is the expected one, and nothing
+// in the output is a crash. Check 20 once passed the test below by printing SHELL-PIPEFAIL and then dying on a missing
+// shell-parser/package.json: the crash also exits 1.
+const CRASH = /^(?:Node\.js v\d|(?:\w+)?Error\b.*:)|^\s+at .+:\d+:\d+\)?$|node:internal|Cannot find module|ENOENT|:PARSER_/m;
+function assertVerdict(result, id, label) {
+  const text = result.stdout + result.stderr;
+  assert.equal(result.status, 1, `${label}: ${text}`);
+  assert.match(text, new RegExp(`^${id}: `, "m"), label);
+  assert.doesNotMatch(text, CRASH, `${label} crashed after its finding: ${text}`);
+}
+
+test("assertVerdict refuses a checker that prints its finding and then crashes", () => {
+  const finding = "SHELL-PIPEFAIL: scripts/tools/count.sh runs a pipeline at scripts/tools/count.sh:2. Fix: add set -o pipefail.\n";
+  const crashes = [
+    "node:internal/modules/cjs/loader:1228\n  throw err;\nError: Cannot find module '/x/scripts/verify/shell-parser/package.json'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1225:15)\n\nNode.js v22.0.0\n",
+    "Error: ENOENT: no such file or directory, open '/x/scripts/verify/shell-parser/package.json'\n",
+    "SHELL-EARLY-EXIT:PARSER_MISSING: npm ci could not install the pinned shell parser\n",
+  ];
+  for (const stderr of crashes) assert.throws(() => assertVerdict({ status: 1, stdout: finding, stderr }, "SHELL-PIPEFAIL", "mutant"), assert.AssertionError, stderr);
+  assert.throws(() => assertVerdict({ status: 0, stdout: finding, stderr: "" }, "SHELL-PIPEFAIL", "wrong exit"), assert.AssertionError);
+  assert.doesNotThrow(() => assertVerdict({ status: 1, stdout: finding, stderr: "" }, "SHELL-PIPEFAIL", "clean"));
+});
+
 // --- the tree under check ---
 // Review finding 1 (2026-11-21): only the pipefail check read the index; the others read the files on disk. The runner
 // now hands every check the tree to read, and each check has to read that tree and no other.
@@ -215,8 +238,7 @@ test("10, 12, 13, 20 and 52 read the tree that PARENTODO_CHECK_ROOT names, not t
   tree.git("update-index", "--chmod=+x", "scripts/tools/count.sh");
   for (const [check, id] of [["10-swiftlint.sh", "SWIFTLINT"], ["12-project-yml.sh", "PROJECT-YML"], ["13-doc-source-paths.sh", "DOC-PATH"], ["20-shell-pipefail.sh", "SHELL-PIPEFAIL"], ["52-require-exports.sh", "REQUIRE:MISSING_EXPORT"]]) {
     const result = spawnSync("bash", [path.join(root, "scripts/verify/checks.d", check), "--all"], { cwd: root, encoding: "utf8", env: { ...baseEnv, PARENTODO_CHECK_ROOT: tree.repo } });
-    assert.equal(result.status, 1, `${check}: ${result.stdout}${result.stderr}`);
-    assert.match(result.stdout + result.stderr, new RegExp(`^${id}: `, "m"), check);
+    assertVerdict(result, id, check);
     const here = realCheck(check, "--all");
     assert.equal(here.status, 0, `${check} on today's tree: ${here.stdout}${here.stderr}`);
   }
