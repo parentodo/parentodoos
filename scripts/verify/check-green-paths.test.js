@@ -414,6 +414,29 @@ test("SWALLOWED-RESULT: a number printed after || inside a command substitution 
   assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["3", "4"]);
 });
 
+test("a marker with its count silences a lost status, a bare ! and a printed count, and never an exit that SELECT_SCOPE guards", (t) => {
+  const file = D + "40-marked.sh";
+  const marked = [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    "( node a.js || rc=1 )  # green-ok: a.js only warms a cache",
+    "! node b.js  # green-ok: b.js only prints a hint",
+    'n="$(grep -c pat file.txt || echo 0)"  # green-ok: a missing file has no match',
+    'echo "$n"',
+    "",
+  ].join("\n");
+  const silenced = tree(t, { [file]: marked, [COUNTS]: counts({ "SWALLOWED-RESULT": { [file]: { count: 3 } } }) }).run();
+  assert.equal(silenced.status, 0, silenced.out);
+  const noCount = tree(t, { [file]: marked }).run();
+  assert.match(noCount.out, finding("SWALLOWED-RESULT", file + ' has 3 "# green-ok" on a SWALLOWED-RESULT hit and ' + COUNTS + " says 0", COUNTS + ":1"));
+
+  // SELECT_SCOPE comes from the staged listing, like SELECTED: an exit it guards is select_staged's to make.
+  const scoped = '#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/verify/lib/select.sh\nselect_staged DEMO\n[ "$SELECT_SCOPE" = all ] || exit 0  # green-ok: only an own path needs the whole tree\nnode judge.js\n';
+  const guarded = tree(t, { [file]: scoped, [COUNTS]: counts({ "GREEN-PATH": { [file]: { count: 1 } } }) }).run();
+  assert.equal(guarded.status, 1, guarded.out);
+  assert.match(guarded.out, finding("GREEN-PATH", '"exit 0" under a staged listing', file + ":5"));
+});
+
 test("today's tree passes --all, and its count file lists only files that hold a marker", () => {
   const root = path.join(__dirname, "..", "..");
   const result = spawnSync(process.execPath, [CHECKER, "--all"], { cwd: root, encoding: "utf8", env });

@@ -81,7 +81,7 @@ const CASES = {
 // Checks that narrow too and prove the same rule in a test of their own, which needs a tool or a stubbed install.
 const PROVEN_ELSEWHERE = {
   "10-swiftlint.sh": "hook-checks.test.js, 10-swiftlint --staged lints every tracked file when .swiftlint.yml or the check itself is staged",
-  "50-functions-tests.sh": "functions-test-deps.test.js, the harness paths of the selector, which run the full set",
+  "50-functions-tests.sh": "hook-checks.test.js, 50-functions-tests --staged runs the full set when only the check or the helper that selects for it is staged",
 };
 
 // The check's repo: the check, the lib folder, the check's logic and the case's files, committed.
