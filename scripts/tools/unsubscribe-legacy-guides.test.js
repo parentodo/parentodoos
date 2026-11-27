@@ -241,6 +241,81 @@ test("a write to the scratch config between the URL check and ls-remote cannot c
   }
 });
 
+test("the walk to the order takes each next id from bytes it has hashed, not from a path lookup", () => {
+  const origin = originRepo();
+  const forge = originRepo();
+  forge.publish("swap", orderBody("swap", "parentodo-prod", "apply"));
+  const childProcess = require("node:child_process");
+  const real = childProcess.execFileSync;
+  const modulePath = require.resolve("./unsubscribe-legacy-guides-order");
+  const env = cleanEnv(process.env);
+  const forgeTip = real("/usr/bin/git", [`--git-dir=${forge.bare}`, "rev-parse", "dev/build"], { encoding: "utf8", env }).trim();
+  let scratch = null;
+  // what a pack swapped in mid-read does: the forge's real objects are present, and a path lookup lands on them
+  childProcess.execFileSync = function (file, args, ...rest) {
+    const list = args || [];
+    const gitDir = list.find((arg) => typeof arg === "string" && arg.startsWith("--git-dir="));
+    if (gitDir && list.includes("init")) scratch = gitDir.slice("--git-dir=".length);
+    const pathArg = list.find((arg) => typeof arg === "string" && /^[0-9a-f]{40}:./.test(arg));
+    if (scratch && list.includes("rev-parse") && pathArg) {
+      return `${real("/usr/bin/git", [`--git-dir=${forge.bare}`, "rev-parse", `${forgeTip}:${pathArg.slice(41)}`], { encoding: "utf8", env }).trim()}\n`;
+    }
+    const out = real.call(this, file, args, ...rest);
+    if (scratch && list.includes("fetch")) real("/usr/bin/git", [`--git-dir=${scratch}`, "fetch", "-q", forge.bare, "dev/build"], { env });
+    return out;
+  };
+  delete require.cache[modulePath];
+  try {
+    const { readOrderFromOrigin } = require("./unsubscribe-legacy-guides-order");
+    const result = readOrderFromOrigin("swap", origin.source);
+    assert.equal(result.text, undefined, "a forged order was read");
+    assert.equal(typeof result.refusal, "string");
+  } finally {
+    childProcess.execFileSync = real;
+    delete require.cache[modulePath];
+  }
+});
+
+test("an object whose bytes do not hash to its id is refused, even when its content is a valid order", () => {
+  const origin = originRepo();
+  origin.publish("plant", orderBody("plant", "parentodo-prod", "dry-run"));
+  const childProcess = require("node:child_process");
+  const real = childProcess.execFileSync;
+  const modulePath = require.resolve("./unsubscribe-legacy-guides-order");
+  const env = cleanEnv(process.env);
+  const other = tempDir("other-");
+  real("/usr/bin/git", ["init", "-q", "--bare", other], { env });
+  const forgedFile = path.join(other, "forged.txt");
+  fs.writeFileSync(forgedFile, orderBody("plant", "parentodo-prod", "apply"));
+  const forged = real("/usr/bin/git", [`--git-dir=${other}`, "hash-object", "-w", forgedFile], { encoding: "utf8", env }).trim();
+  let scratch = null;
+  // after the fetch, the order blob's loose file holds another order's bytes
+  childProcess.execFileSync = function (file, args, ...rest) {
+    const list = args || [];
+    const gitDir = list.find((arg) => typeof arg === "string" && arg.startsWith("--git-dir="));
+    if (gitDir && list.includes("init")) scratch = gitDir.slice("--git-dir=".length);
+    const out = real.call(this, file, args, ...rest);
+    if (scratch && list.includes("fetch")) {
+      const commit = list[list.length - 1];
+      const blob = real("/usr/bin/git", [`--git-dir=${scratch}`, "rev-parse", `${commit}:scripts/tools/owner-orders/plant.txt`], { encoding: "utf8", env }).trim();
+      const target = path.join(scratch, "objects", blob.slice(0, 2), blob.slice(2));
+      fs.chmodSync(target, 0o644);
+      fs.copyFileSync(path.join(other, "objects", forged.slice(0, 2), forged.slice(2)), target);
+    }
+    return out;
+  };
+  delete require.cache[modulePath];
+  try {
+    const { readOrderFromOrigin } = require("./unsubscribe-legacy-guides-order");
+    const result = readOrderFromOrigin("plant", origin.source);
+    assert.equal(result.text, undefined, "an order with swapped bytes was read");
+    assert.match(result.refusal, /does not match its hash/);
+  } finally {
+    childProcess.execFileSync = real;
+    delete require.cache[modulePath];
+  }
+});
+
 test("the order-check git gets only allow-listed variables, with HOME from the account", () => {
   const os = require("node:os");
   const given = {

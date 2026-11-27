@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 
 const GIT = "/usr/bin/git";
@@ -67,11 +68,46 @@ function remoteGit(args) {
   });
 }
 
-// cat-file does not re-hash what it reads, so every object on the order's path is hashed again: a commit whose hash
-// checks names its tree truly, and so on down to the blob.
-function objectIntact(scratch, type, id) {
+// cat-file does not check what it reads, and a path lookup (rev-parse <commit>:<path>) follows tree entries it never
+// hashes. So each object is read once, its bytes are hashed here, and the next id comes from those same bytes: the
+// commit's tree line, then each tree's entry, down to the blob.
+function verifiedObject(scratch, type, id) {
   const raw = scratchGit(scratch, ["cat-file", type, id], { encoding: "buffer" });
-  return scratchGit(scratch, ["hash-object", "-t", type, "--stdin"], { input: raw }).trim() === id;
+  const hashed = createHash("sha1").update(Buffer.concat([Buffer.from(`${type} ${raw.length}\0`), raw])).digest("hex");
+  return hashed === id ? raw : null;
+}
+
+function treeEntry(raw, name) {
+  for (let at = 0; at < raw.length;) {
+    const space = raw.indexOf(0x20, at);
+    const nul = raw.indexOf(0x00, space);
+    if (space < 0 || nul < 0 || nul + 21 > raw.length) return null;
+    const mode = raw.subarray(at, space).toString("ascii");
+    const entry = raw.subarray(space + 1, nul).toString("utf8");
+    const id = raw.subarray(nul + 1, nul + 21).toString("hex");
+    if (entry === name) return { mode, id };
+    at = nul + 21;
+  }
+  return null;
+}
+
+// Returns { text } for the order blob under commit, { missing } when the path is not there, or { tampered }.
+function walkToOrder(scratch, commit, parts) {
+  const commitRaw = verifiedObject(scratch, "commit", commit);
+  if (!commitRaw) return { tampered: true };
+  const treeLine = /^tree ([0-9a-f]{40})\n/.exec(commitRaw.toString("utf8"));
+  if (!treeLine) return { tampered: true };
+  let id = treeLine[1];
+  for (let depth = 0; depth < parts.length; depth += 1) {
+    const treeRaw = verifiedObject(scratch, "tree", id);
+    if (!treeRaw) return { tampered: true };
+    const entry = treeEntry(treeRaw, parts[depth]);
+    const last = depth === parts.length - 1;
+    if (!entry || (last ? !/^100(644|755)$/.test(entry.mode) : entry.mode !== "40000")) return { missing: true };
+    id = entry.id;
+  }
+  const blob = verifiedObject(scratch, "blob", id);
+  return blob ? { text: blob.toString("utf8") } : { tampered: true };
 }
 
 const reads = new Map();
@@ -138,22 +174,15 @@ function readAt(scratch, url, id, source, fix) {
   if (fs.existsSync(path.join(scratch, "objects", "info", "alternates"))) {
     return { refusal: `the scratch repository gained objects/info/alternates while reading order ${id}. ${fix}` };
   }
-  const pathIds = [];
-  let text;
+  let walked;
   try {
-    const parts = `${ORDER_DIR}/${id}.txt`.split("/");
-    pathIds.push(["commit", commit], ["tree", scratchGit(scratch, ["rev-parse", `${commit}^{tree}`]).trim()]);
-    for (let depth = 1; depth <= parts.length; depth += 1) {
-      const type = depth === parts.length ? "blob" : "tree";
-      pathIds.push([type, scratchGit(scratch, ["rev-parse", `${commit}:${parts.slice(0, depth).join("/")}`]).trim()]);
-    }
-    text = scratchGit(scratch, ["cat-file", "blob", pathIds[pathIds.length - 1][1]]);
+    walked = walkToOrder(scratch, commit, `${ORDER_DIR}/${id}.txt`.split("/"));
   } catch {
-    return { refusal: `order ${id} is not at ${source.remote}/${source.branch} (${commit.slice(0, 12)}). ${fix}` };
+    walked = { missing: true };
   }
-  if (!pathIds.every(([type, objectId]) => objectIntact(scratch, type, objectId))) {
-    return { refusal: `an object on the path of order ${id} does not match its hash, so the read was tampered with. ${fix}` };
-  }
+  if (walked.tampered) return { refusal: `an object on the path of order ${id} does not match its hash, so the read was tampered with. ${fix}` };
+  if (walked.missing) return { refusal: `order ${id} is not at ${source.remote}/${source.branch} (${commit.slice(0, 12)}). ${fix}` };
+  const { text } = walked;
   return { text, commit };
 }
 
