@@ -270,6 +270,6 @@
     "from": "js: dropping --gate from the local-build row reports the anchor pass alone",
     "to": "js: dropping --gate from the local-build row reports the anchor rest row alone",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest; the check is named for what it finds.",
-    "commit": "0000000"
+    "commit": "8dfea4f6793e22fc96e9f17f61473537e7c77e96"
   }
 ]
