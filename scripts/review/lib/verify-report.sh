@@ -64,7 +64,7 @@ cmd_verify_report_one() {
     if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
       first_parent="${parent_list%% *}"
       merged_parent="${parent_list#* }"
-      if on_integration_line "$first_parent" && [ -z "$(merge_own_paths "$rev_sha")" ]; then
+      if on_integration_line "$first_parent" && ! is_ancestor "$merged_parent" "$first_parent" && [ -z "$(merge_own_paths "$rev_sha")" ]; then
         printf '%s: %s is a merge on dev/build; checking the report of its merged parent %s\n' \
           "$PROG" "${rev_sha:0:12}" "${merged_parent:0:12}"
         cmd_verify_report_one "$merged_parent" "$first_parent" "$rev_sha"

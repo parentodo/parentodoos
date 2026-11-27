@@ -278,7 +278,10 @@ verify_with() {
     # receipt, which is what stops an unreviewed lane from inheriting the base's approval.
     if on_integration_line "$first_parent"; then
       own_paths="$(merge_own_paths "$rev_sha")"
-      if [ -n "$own_paths" ]; then
+      if is_ancestor "$merged_parent" "$first_parent"; then
+        # git merge makes no commit for a head it already has; git commit-tree does, and lands no change of that head.
+        own_fail="the merged parent ${merged_parent:0:12} of ${rev_sha:0:12} is already in its first parent ${first_parent:0:12}, so the merge lands nothing of that lane and the lane's receipt cannot cover it. Fix: undo the merge and land the change through a lane with its own receipt."
+      elif [ -n "$own_paths" ]; then
         own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
       else
         for file in "${receipts[@]}"; do
