@@ -220,7 +220,7 @@ test("the order-check git gets only allow-listed variables, with HOME from the a
   };
   assert.deepEqual(cleanEnv(given), {
     TMPDIR: "/t", SSH_AUTH_SOCK: "/sock", LANG: "C", USER: "u", LC_ALL: "C", GH_TOKEN: "token",
-    HOME: os.userInfo().homedir, PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+    HOME: os.userInfo().homedir, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", GIT_CONFIG_NOSYSTEM: "1",
   });
 });
 

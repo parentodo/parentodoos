@@ -29,12 +29,13 @@ const ORDER_SOURCE = Object.freeze({
 });
 
 // An allow-list, so no variable (GIT_*, XDG_CONFIG_HOME, DEVELOPER_DIR for the /usr/bin/git xcrun shim, one added
-// later) can point git at other config or another git. HOME comes from the account, not the environment. GH_TOKEN and
+// later) can point git at other config or another git. HOME comes from the account, not the environment, and the
+// system config (inside Xcode here, and writable by this account) is not read. GH_TOKEN and
 // GITHUB_TOKEN stay for the gh credential helper of the private origin: a token authenticates, it cannot move the URL.
 const ENV_ALLOWED = new Set(["TMPDIR", "SSH_AUTH_SOCK", "LANG", "USER", "GH_TOKEN", "GITHUB_TOKEN"]);
 function cleanEnv(env) {
   const kept = Object.fromEntries(Object.entries(env).filter(([key]) => ENV_ALLOWED.has(key) || key.startsWith("LC_")));
-  return { ...kept, HOME: os.userInfo().homedir, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
+  return { ...kept, HOME: os.userInfo().homedir, PATH: "/usr/bin:/bin:/usr/sbin:/sbin", GIT_CONFIG_NOSYSTEM: "1" };
 }
 
 function git(repoDir, args) {
@@ -99,6 +100,7 @@ function readAt(scratch, url, id, source, fix) {
   } catch {
     resolved = null;
   }
+  // Catches url.*.insteadOf only; core.sshCommand or http.* in the account's ~/.gitconfig stay a disclosed limit.
   if (resolved !== url) return { refusal: `git config rewrites the origin URL ${url} to ${resolved}. ${fix}` };
   const ref = `refs/heads/${source.branch}`;
   let listing;
