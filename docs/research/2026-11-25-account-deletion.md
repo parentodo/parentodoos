@@ -79,7 +79,7 @@ Firebase는 이 과정을 감싼 클라이언트 API를 준다.
 - 이메일·비밀번호 (`AuthRepository.swift:148-167`)
 - 이메일 링크 (`AuthRepository.swift:170-194`)
 
-Apple 로그인은 `identityToken`과 `email`만 읽고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:128-139`). `rg "authorizationCode|revokeToken"`은 Sources와 `functions/src`에서 0건이다. 그래서 토큰 폐기에는 삭제 시점의 Apple 재로그인이 꼭 필요하다.
+Apple 로그인은 `identityToken`과 `email`만 읽고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:134-145`). `rg "authorizationCode|revokeToken"`은 Sources와 `functions/src`에서 0건이다. 그래서 토큰 폐기에는 삭제 시점의 Apple 재로그인이 꼭 필요하다.
 
 dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/GoogleService-Info-dev.plist`와 `GoogleService-Info-prod.plist`의 `PROJECT_ID`는 둘 다 `parentodo-4e4c6`이다. Auth 사용자 풀이 하나이므로 uid 하나가 두 DB 모두에 데이터를 가질 수 있다. 삭제는 두 DB를 모두 훑어야 한다.
 
@@ -129,7 +129,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 ### 3.4 서버 밖 식별자
 
-- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/ViewModels/LoginViewModel.swift:114`). 크래시 기록은 90일 보관된다(1.6절).
+- **Crashlytics.** 로그인 뒤 `setUserID(uid)`를 호출한다(`parentodo-ios/Parentodo/Sources/Store/Auth/SignInService.swift:105`). 크래시 기록은 90일 보관된다(1.6절).
 - **Analytics.** `setUserID`는 쓰지 않는다. 사용자 속성 `family_id`에 가족 id를 넣는다(`parentodo-ios/Parentodo/Sources/Repositories/AnalyticsRepository.swift:20, 45-47`).
 - **Cloud Logging.** 모든 callable 로그에 uid가 찍힌다(`functions/src/callable-logging.js:21-27`). 로그 버킷 보관 기간은 확인하지 않았다.
 

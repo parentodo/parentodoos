@@ -6,7 +6,7 @@
 
 - `parentodo-ios/Parentodo/Sources/Repositories/GeoRepository.swift`는 `https://freeipapi.com/api/json`에 요청하며 제한 시간은 5초다. 응답의 `cityName`과 `countryName`이 모두 비어 있지 않을 때만 결과를 해당 repository 인스턴스의 메모리에 캐시한다.
 - 실패하거나 도시 또는 국가가 비어 있으면 `nil`을 반환한다. 실패 결과는 캐시하지 않으므로 이후 호출에서 다시 요청할 수 있다. HTTP 상태를 별도로 검사하거나 429에 대한 지수 백오프를 수행하지 않는다.
-- `ViewModels/LoginViewModel.swift`의 `finalizeUser`는 위치 조회 결과를 `UserRepository`에 전달한다. 기존 세션 확인에서도 이 함수를 호출한다.
+- `Store/Auth/SignInService.swift`의 `finalize`는 위치 조회 결과를 `UserRepository`에 전달한다. 기존 세션 확인(`resumeSession`)에서도 이 함수를 호출한다.
 - `Repositories/UserRepository.swift`는 값이 있으면 사용자 문서의 `lastLoginCity`와 `lastLoginCountry`에 저장한다. 값이 없는 경우 기존 사용자의 해당 필드를 갱신하지 않는다.
 - `Parentodo/Resources/PrivacyInfo.xcprivacy`의 수집 데이터 목록에는 Email Address, User ID, Crash Data가 있다. Coarse Location 항목은 없다. 이 사실만으로 선언 의무나 준수 여부를 판단할 수 없다.
 

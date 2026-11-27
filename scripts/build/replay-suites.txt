@@ -1,7 +1,7 @@
 # Replay suites: long suites the unit pass skips. Each row is a run of its own (lib/replay-pass.sh): its own
 # test-without-building call, result bundle, log and executed-test check, with coverage on; the coverage gate joins it
-# with the unit bundle per function. A run whose inputs match a recorded pass is not run again (lib/replay-cache.sh);
-# verify/nightly-replays.sh runs every row with the cache off. Adding a replay suite is adding one row.
+# with the unit bundle per function. In a lane or local build a run whose inputs match a recorded pass is not run again
+# (lib/replay-cache.sh); the merge gate (--gate) and verify/nightly-replays.sh run every row they load and record it. Adding a replay suite is adding one row.
 #
 # A row is "<id> key=value ...", on one line or continued with a trailing "\". Read by lib/replay-table.sh (bash) and
 # replay-inputs.js (node). Columns:
@@ -16,6 +16,8 @@
 #   tier=<name>       what the gate's selection is called (a note for readers, e.g. sample).
 #   timeout=<s>[/<s>] limit for the run on Apple silicon[/Intel]; the unit pass limit when left out.
 #   unit=keep         the unit pass runs the type too; left out, the unit pass skips it.
+#   merge-gate=only   the row runs only in the merge gate (local-build.sh --gate) and in the nightly tier; a lane's
+#                     local build leaves it out.
 #   nightly-env=...   replaces env in the nightly run (the full tier); nightly-seconds and nightly-timeout likewise.
 #   nightly-part=TEST_RUNNER_<NAME>=<value>[,...]   the nightly run is split: one run per nightly-part column, each
 #                     with these variables added, spread over the free simulators.
@@ -41,6 +43,25 @@ FormalStateGraphReplayTests seconds=684 \
 
 FormalSyncGraphReplayTests seconds=480 timeout=2400/4800 tier=sample \
   env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample env=TEST_RUNNER_FORMAL_SYNC_REPLAY_SEED=@digest \
+  in=parentodo-ios/Parentodo in=parentodo-ios/ParentodoTests in=parentodo-ios/project.yml \
+  in=parentodo-ios/Parentodo.xctestplan \
+  in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+  in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
+  in=functions/test/fixtures/anchored-guide-shift.json \
+  in=functions/test/fixtures/guide-window-fixture.json \
+  in=functions/test/fixtures/restore-window.json \
+  in=docs/policies/domain/schedule-shift-rules.md
+
+# FormalAnchorGraphReplayRest: the anchor graph shards the unit pass leaves out (unit=keep: the unit pass replays every
+# 16th shard of each graph). 255 of 272 shards: 1080 s idle and 1963 s at load about 40 on the M4. The limit is the old
+# anchor pass's (lib/anchor-timeout.sh until this row): 13500 s on Apple silicon, 30000 s on Intel. The nightly tier
+# runs both selections, because it has no unit pass: nightly-env clears the gate value, and each nightly-part sets its
+# own (every16 is any value but rest).
+FormalAnchorGraphReplayRest suite=FormalAnchorGraphReplayTests unit=keep merge-gate=only seconds=1100 timeout=13500/30000 \
+  env=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest \
+  nightly-env=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY= \
+  nightly-part=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest nightly-part=TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=every16 \
+  nightly-seconds=1200 nightly-timeout=13500/30000 \
   in=parentodo-ios/Parentodo in=parentodo-ios/ParentodoTests in=parentodo-ios/project.yml \
   in=parentodo-ios/Parentodo.xctestplan \
   in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
