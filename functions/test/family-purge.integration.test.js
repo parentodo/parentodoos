@@ -13,7 +13,7 @@ const {
   cascadeMemberArchive, cascadeMemberHardDelete, ensureMemberArchiveCascade, archiveCascadeOperationId,
 } = require("../src/member-cascade");
 const { createLifecycleOperation, permanentlyFailLifecycleOperation } = require("../src/lifecycle-operations-store");
-const { targetOrdinal } = require("../src/lifecycle-operations");
+const { operationManifest, targetRows, targetOrdinal } = require("../src/lifecycle-operations");
 const { purgeExpiredDeletedFamilies } = require("../src/maintenance");
 const { memberUpdatedHandler, memberDeletedHandler } = require("../src/member-triggers");
 const deletionHooks = require("../src/deletion-hooks");
@@ -266,6 +266,93 @@ test("D3: an archive operation id held by another operation type still fails wit
     .set({ operationId, type: "member-cascade", state: "completed", targetCount: 1, manifestDigest: "foreign", payloadHash: null });
   await assert.rejects(cascadeMemberArchive(DATABASE, familyId, "parent", NOW, false, { epoch: NOW.getTime() }), /operation_identity_mismatch/);
   assert.deepEqual(await todoStatuses(familyRef), ["pending"], "nothing ran under the foreign operation");
+});
+
+test("an operation created before target_rows_id existed still reads its rows under the operation id", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("legacy-rows");
+  const operationId = archiveCascadeOperationId(familyId, "parent", NOW.getTime(), 0);
+  const targets = (await familyRef.collection("todos").get()).docs.map((doc) => `todo:${doc.id}`);
+  const items = familyRef.collection("lifecycleOperationTargets").doc(operationId).collection("items");
+  for (const row of targetRows({ operationId, targets })) await items.doc(targetOrdinal(row.ordinal)).set(row);
+  await familyRef.collection("lifecycleOperations").doc(operationId)
+    .set({ ...operationManifest({ operationId, type: "member-archive-cascade", targets, createdAt: NOW }), state: "prepared" });
+
+  const result = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  assert.equal(result.operationId, operationId);
+  assert.equal(result.state, "completed");
+  assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
+test("D3: an archive cascade without an epoch still fails on a completed operation for other Todos", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("d3-no-epoch");
+  assert.equal((await cascadeMemberArchive(DATABASE, familyId, "parent", NOW)).state, "completed");
+  await familyRef.collection("todos").doc("after-restore").set(pendingTodo({ subject: "parent", now: NOW }));
+  await assert.rejects(cascadeMemberArchive(DATABASE, familyId, "parent", NOW), /operation_identity_mismatch/);
+});
+
+// Two creators of one archive operation: A read 3 pending Todos, B read 2 after one was completed.
+async function racingCreators(label) {
+  const { familyId, familyRef } = await archivedParentFamily(label);
+  const ids = (await familyRef.collection("todos").get()).docs.map((doc) => doc.id).sort();
+  await familyRef.collection("todos").doc(ids[0]).update({ status: "done" });
+  const subject = archiveCascadeOperationId.subject("parent", NOW.getTime());
+  const create = (targetIds) => createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", targetIds, {}, NOW, { subject });
+  return { familyId, familyRef, ids, createA: () => create(ids.map((id) => `todo:${id}`)), createB: () => create(ids.slice(1).map((id) => `todo:${id}`)) };
+}
+
+function gate() {
+  let open;
+  const opened = new Promise((resolve) => { open = resolve; });
+  return { open, opened };
+}
+
+async function assertBothPendingArchived(familyId, familyRef, ids) {
+  const result = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  assert.equal(result.state, "completed");
+  const statuses = Object.fromEntries((await familyRef.collection("todos").get()).docs.map((doc) => [doc.id, doc.data().status]));
+  assert.deepEqual([statuses[ids[1]], statuses[ids[2]]], ["archived", "archived"], "every Todo pending at both reads is archived");
+}
+
+test("D3: rows a losing creator writes after the winner's operation commit do not change the winner's targets", async () => {
+  const { familyId, familyRef, ids, createA, createB } = await racingCreators("d3-rows-after-commit");
+  const aChecked = gate(); const bCommitted = gate();
+  deletionHooks.set({ async afterStep(name, context) {
+    if (name === "lifecycleOperationChecked" && context.targetCount === 3) { aChecked.open(); await bCommitted.opened; }
+  } });
+  try {
+    const a = createA();
+    await aChecked.opened;
+    await createB();
+    bCommitted.open();
+    await assert.rejects(a, /operation_identity_mismatch/);
+  } finally {
+    bCommitted.open();
+    deletionHooks.set({});
+  }
+  await assertBothPendingArchived(familyId, familyRef, ids);
+});
+
+test("D3: rows a losing creator writes between the winner's rows and its commit do not change the winner's targets", async () => {
+  const { familyId, familyRef, ids, createA, createB } = await racingCreators("d3-rows-before-commit");
+  const bRows = gate(); const aRows = gate(); const bCommitted = gate();
+  deletionHooks.set({ async afterStep(name, context) {
+    if (name !== "lifecycleTargetsWritten") return;
+    if (context.targetCount === 2) { bRows.open(); await aRows.opened; }
+    if (context.targetCount === 3) { aRows.open(); await bCommitted.opened; }
+  } });
+  try {
+    const b = createB();
+    await bRows.opened;
+    const a = createA();
+    await b;
+    bCommitted.open();
+    await assert.rejects(a, /operation_identity_mismatch/);
+  } finally {
+    aRows.open();
+    bCommitted.open();
+    deletionHooks.set({});
+  }
+  await assertBothPendingArchived(familyId, familyRef, ids);
 });
 
 async function failedOperation(familyId, retry) {
