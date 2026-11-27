@@ -331,3 +331,36 @@ test("--prove-t2 fails a member whose stem is too short to search for", (t) => {
   assert.deepEqual(members, ["scripts/tools/reports/ab.js"]);
   assert.match(problems.join("\n"), /\(a stem under 4 characters\) names scripts\/tools\/reports\/ab\.js/);
 });
+
+// Pre-review attack F2: a new script test read a fixture that preflight-doctor.test.js then refused, and no row of the
+// t1 gate ran that test. Tests that judge the whole population run in every t0 and t1 gate.
+test("--plan: a t0 or t1 gate also runs the script tests that scan every test, listed in the tool or recorded with a whole-tree input", (t) => {
+  const repo = scratch(t);
+  const present = [...tool.SCANNERS, "scripts/verify/check-modularity.test.js", "scripts/verify/hook-checks.test.js", "scripts/verify/x.test.js"];
+  const listing = ["# a comment", "scripts/verify/check-modularity.test.js\t*", "scripts/verify/hook-checks.test.js\tscripts/", "scripts/verify/x.test.js\tscripts/verify/x.js", "scripts/verify/gone.test.js\t*", ""].join("\n");
+  const base = repo.commit({ ...Object.fromEntries(present.map((file) => [file, "test\n"])), "scripts/verify/script-test-deps.js": '"--gate"\n', "scripts/verify/script-test-deps.txt": listing, "docs/a.md": "a\n" });
+  const row = "node --test " + [...tool.SCANNERS, "scripts/verify/check-modularity.test.js", "scripts/verify/hook-checks.test.js"].sort().join(" ");
+  const t1 = fields(runTool(repo.dir, ["--plan", base, repo.commit({ "scripts/verify/anchor-graph-shape.test.js": "reads a fixture\n" })]).stdout);
+  assert.deepEqual([t1.TIER, t1.GATE, t1.STEP.length, t1.STEP[2]], [["T1"], ["t1"], 3, row]);
+  repo.git("reset", "-q", "--hard", base);
+  const t0 = fields(runTool(repo.dir, ["--plan", base, repo.commit({ "docs/a.md": "b\n" })]).stdout);
+  assert.deepEqual([t0.GATE, t0.STEP[2]], [["t0"], row]);
+  assert.ok(tool.SCANNERS.includes("scripts/verify/preflight-doctor.test.js"));
+});
+
+// A cheap sign of a scanner: the test lists tracked files. Each such test is in SCANNERS or named here with the reason.
+test("a script test that lists tracked files is a listed scanner or a named exception", () => {
+  const NOT_SCANNERS = {
+    "scripts/build/git-hooks.test.js": "lists a scratch repo",
+    "scripts/verify/run-checks.test.js": "lists a scratch repo",
+    "scripts/verify/agentguard-checks.test.js": "runs the checks of row A on a clone",
+    "scripts/build/lib/test-env.test.js": "skips test files, and a t0 or t1 range changes no other script",
+    "parentodo-ios/scripts/project-yml-resources.test.js": "lists the folders of parentodo-ios, and a t0 or t1 range changes none",
+    "scripts/verify/risk-tier.test.js": "this pin",
+  };
+  const { REPO } = require("./risk-tier.fixture.js");
+  const tests = git(REPO, ["ls-files", "-z", "scripts", "parentodo-ios/scripts"]).split("\0").filter((file) => file.endsWith(".test.js") && fs.existsSync(path.join(REPO, file)));
+  const listers = tests.filter((file) => fs.readFileSync(path.join(REPO, file), "utf8").includes('"ls-files"'));
+  assert.deepEqual(listers.filter((file) => !tool.SCANNERS.includes(file) && !(file in NOT_SCANNERS)), [], "add it to SCANNERS in risk-tier.js, or here with the reason it cannot fail on a new test or doc");
+  for (const file of tool.SCANNERS) assert.ok(tests.includes(file), file + " is tracked");
+});

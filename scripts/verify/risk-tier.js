@@ -90,6 +90,24 @@ const SHORT_ROWS = {
   t2: [EVERY_CHECK, { cmd: "node " + SELECTOR + " --run --gate --every", needs: [SELECTOR, '"--every"'] }, { cmd: "node scripts/verify/risk-tier.js --prove-t2" }],
 };
 
+// Script tests that judge every script test or the whole tree, so a new test or doc can fail one although it names
+// none of them (preflight-doctor.test.js refuses a test that reads an app file the script-test digest lacks). The
+// selector row picks tests by their recorded inputs and misses these, so every t0 and t1 gate runs them: this list,
+// plus each test the deps listing of the base records with a whole-tree input. The t2 gate runs every script test.
+const SCANNERS = ["scripts/verify/check-shell-pipefail.test.js", "scripts/verify/check-test-hygiene.test.js", "scripts/verify/check-test-no-skip.test.js", "scripts/verify/preflight-doctor.test.js"];
+const DEPS_LISTING = "scripts/verify/script-test-deps.txt";
+const WHOLE_TREE_INPUTS = ["*", "scripts/", "parentodo-ios/scripts/"];
+const SCAN = { cmd: "node --test {scanners}" };
+SHORT_ROWS.t0.push(SCAN);
+SHORT_ROWS.t1.push(SCAN);
+
+/** Boundary. The scanners the base holds. @returns {string[]} */
+function scanners(base, cwd) {
+  const recorded = (git(cwd, ["show", base + ":" + DEPS_LISTING], [128]) || "").split("\n").map((line) => line.split("\t")).filter(([test, input]) => WHOLE_TREE_INPUTS.includes(input) && /^[\w./-]+\.test\.js$/.test(test)).map(([test]) => test);
+  const held = new Set(git(cwd, ["ls-tree", "-r", "-z", "--name-only", base, "--", ...SCANNERS, ...recorded]).split("\0"));
+  return [...new Set([...SCANNERS, ...recorded])].filter((file) => held.has(file)).sort();
+}
+
 const TIERS = ["T0", "T1", "T2", "T3"];
 const RECEIPTS = ["self", "attack", "independent"];
 const higher = (order, a, b) => (order.indexOf(a) >= order.indexOf(b) ? a : b);
@@ -246,7 +264,7 @@ function planFor(base, head, cwd = process.cwd()) {
   let rows = [];
   if (SHORT_ROWS[gate]) {
     const missing = SHORT_ROWS[gate].filter((r) => r.needs && git(cwd, ["grep", "-q", "-F", "-e", r.needs[1], base, "--", r.needs[0]], [1, 128]) === null);
-    if (missing.every((r) => r.orSkip)) rows = SHORT_ROWS[gate].filter((r) => !missing.includes(r)).map((r) => r.cmd.replace("{base}", base));
+    if (missing.every((r) => r.orSkip)) rows = SHORT_ROWS[gate].filter((r) => !missing.includes(r)).map((r) => r.cmd.replace("{base}", base).replace("{scanners}", scanners(base, cwd).join(" "))).filter((cmd) => cmd !== "node --test ");
     else gate = "full";
   }
   return { ...verdict, gate, accepts: accepts(gate), rows };
@@ -261,7 +279,7 @@ const planLines = (plan) => [
   ...plan.hits.map((hit) => [hit, RULES.find((rule) => rule.id === hit.rule)]).filter(([, rule]) => rule.receipt !== "self").map(([hit, rule]) => "FLOOR=" + rule.receipt + " " + oneLine(hit.path) + " (" + rule.why + ")"),
 ];
 
-module.exports = { RULES, T2_PATHS, COVERS, SHORT_ROWS, accepts, judge, changesOf, factsFor, proveT2, planFor };
+module.exports = { RULES, T2_PATHS, COVERS, SHORT_ROWS, SCANNERS, accepts, judge, changesOf, factsFor, proveT2, planFor };
 
 if (require.main === module) {
   const [mode, ...rest] = process.argv.slice(2);
