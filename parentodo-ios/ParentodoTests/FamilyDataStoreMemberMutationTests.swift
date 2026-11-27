@@ -146,6 +146,41 @@ struct FamilyDataStoreMemberMutationTests {
         #expect(familyRepo.capturedDepartedMemberId == "parent-1")
         #expect(familyRepo.capturedDepartedUserId == "user-1")
         #expect(store.members[0].isArchived)
+        #expect(store.familyId == nil)
+    }
+
+    @Test("departParent clears the family when another parent remains")
+    @MainActor func departParentClearsFamilyWhenAnotherParentRemains() async throws {
+        let familyRepo = MockFamilyRepository()
+        let store = FamilyDataStore(familyRepo: familyRepo)
+        store.familyId = "test-fam"
+        store.members = [
+            makeMember(id: "parent-1", role: .parent, userId: "user-1"),
+            makeMember(id: "parent-2", role: .parent, userId: "user-2")
+        ]
+
+        try await store.departParent(memberId: "parent-1", userId: "user-1")
+
+        #expect(store.familyId == nil)
+        #expect(store.members.first { $0.id == "parent-1" }?.isArchived == true)
+        #expect(store.members.first { $0.id == "parent-2" }?.isArchived == false)
+    }
+
+    @Test("departParent refuses a blank family id without calling the repository", arguments: ["", "  ", "\n\t"])
+    @MainActor func departParentRefusesBlankFamilyId(blankFamilyId: String) async {
+        let familyRepo = MockFamilyRepository()
+        let store = FamilyDataStore(familyRepo: familyRepo)
+        store.familyId = blankFamilyId
+        store.members = [
+            makeMember(id: "parent-1", role: .parent, userId: "user-1")
+        ]
+
+        await #expect(throws: FamilyDataStoreLifecycleError.familyUnavailable) {
+            try await store.departParent(memberId: "parent-1", userId: "user-1")
+        }
+
+        #expect(!familyRepo.departParentCalled)
+        #expect(store.members[0].isArchived == false)
     }
 
 }
