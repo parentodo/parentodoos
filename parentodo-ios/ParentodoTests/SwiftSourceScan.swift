@@ -36,6 +36,7 @@ struct SwiftSourceScan {
     struct Diagnostic: Equatable, CustomStringConvertible {
         enum Problem: Equatable {
             case ambiguousSlash, openString, openComment, openRegex, openInterpolation, openRawIdentifier
+            case textAfterMultilineOpener
         }
 
         let line: Int
@@ -49,6 +50,7 @@ struct SwiftSourceScan {
             case .openRegex: "this #/.../# regex literal does not close"
             case .openInterpolation: "this interpolation does not close"
             case .openRawIdentifier: "this backticked name does not close on its line"
+            case .textAfterMultilineOpener: "text follows this \"\"\" on its line, which swiftc rejects"
             }
         }
     }
@@ -345,11 +347,16 @@ struct SwiftSourceScan {
         }
 
         /// A string literal. A one-line literal that reaches a line end does not close; it is reported and ends there.
+        /// As swiftc reads it, """ opens a multi-line literal only when a line end follows it at once. Otherwise a raw
+        /// literal is one line whose text starts with quotes (#"""# holds one quote), and a plain one is reported.
         private mutating func readString(hashes: Int) {
             let opened = line
             let start = index
             advance(hashes)
-            let quotes = follows("\"", count: 3, then: 0) ? 3 : 1
+            let lineEndAfter = Self.isLineEnd(peek(3))
+            let multiline = follows("\"", count: 3, then: 0) && (lineEndAfter || hashes == 0)
+            if multiline, !lineEndAfter { diagnostics.append(Diagnostic(line: line, problem: .textAfterMultilineOpener)) }
+            let quotes = multiline ? 3 : 1
             advance(quotes)
             emit("\"")
             var closed = false
