@@ -60,7 +60,7 @@ if phases_need_emulators; then
   XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
   XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
   COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
-  rm -rf "$XCRESULT_UNIT" "$TEST_OUTPUT_DIR/Parentodo-anchor.xcresult" "$TEST_OUTPUT_DIR"/Parentodo-replay-* "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -rf "$XCRESULT_UNIT" "$TEST_OUTPUT_DIR"/Parentodo-replay-* "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
   rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"
 

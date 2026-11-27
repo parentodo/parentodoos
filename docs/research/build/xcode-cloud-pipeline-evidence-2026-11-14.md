@@ -69,7 +69,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 
 Integration suite 목록은 하드코딩하지 않는다. `ParentodoTests/Integration/`의 최상위 `struct <Name>Tests` 또는 `class <Name>Tests` 선언을 grep으로 찾는다. `scripts/build/lib/test-passes.sh:85`. 이 규칙을 어기면 unit pass에 integration test가 섞여 Firestore 싱글턴 데드락이 재발하므로, 스크립트가 즉시 실패한다. `scripts/build/lib/test-passes.sh:103-138`.
 
-각 pass는 `-resultBundlePath`로 xcresult를 남긴다. 산출물 위치는 `parentodo-ios/build/test_output`이다. `scripts/build/lib/test-passes.sh:51-62`. coverage는 unit과 integration xcresult를 `xcrun xccov view --report --json`으로 읽어 파일별 최대값을 합산한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 354-382. 최종 `coverage-summary.json`은 `0600`으로 원자적 쓰기를 한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 401-466.
+각 pass는 `-resultBundlePath`로 xcresult를 남긴다. 산출물 위치는 `parentodo-ios/build/test_output`이다. `scripts/build/lib/test-passes.sh:53-62`. coverage는 unit과 integration xcresult를 `xcrun xccov view --report --json`으로 읽어 파일별 최대값을 합산한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 354-382. 최종 `coverage-summary.json`은 `0600`으로 원자적 쓰기를 한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 401-466.
 
 ### 1.3 릴리스 게이트
 
@@ -162,7 +162,7 @@ Xcode Cloud VM의 `<git-common-dir>`와 `/tmp`는 빌드가 끝나면 사라진�
 | `/tmp/parentodo-emulators-<slug>` | `scripts/dev/emulator-lib.sh:86` | 에뮬레이터 PID, offset, 로그 |
 | `/tmp/parentodo-record` | `scripts/dev/record-proof.sh:13` | 녹화, 매니페스트, 프레임 |
 | `/tmp/formal-scheduler-out` | `.agents/skills/formal-scheduler/check.sh:12` | TLC 로그와 보고서 |
-| `parentodo-ios/build/test_output` | `scripts/build/lib/test-passes.sh:51-62` | xcresult와 coverage summary |
+| `parentodo-ios/build/test_output` | `scripts/build/lib/test-passes.sh:53-62` | xcresult와 coverage summary |
 
 Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 경로를 자동으로 보존하지 않는다. 클라우드 작업은 이 파일들을 명시적으로 아티팩트로 내보내야 한다.
 
@@ -238,7 +238,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 | 4개 게이트 영수증 | `run-release-verification.rb:44-80` | `gate`, `status=passed`, `command` 배열, `artifact_path`, `artifact_sha256`, SHA와 UTC 시각, `local_build`의 `coverage_percent` | 동일 |
 | 4개 게이트 로그 | `run-release-verification.rb:128-145` | 영수증의 `artifact_sha256`과 일치 | 동일 |
 | `coverage-summary.json` | `test-passes.sh` at 97ae78b3, lines 401-466 | `schema_version`, `coverage_percent>=80`, `minimum_percent`, `unit_xcresult`, `integration_xcresult`, `status=passed` | 동일. xcresult 경로가 VM 절대 경로이므로 아티팩트 ID로 바꾸는 계약 변경이 필요 |
-| unit, integration xcresult | `test-passes.sh:57-62` | 테스트 결과 번들 | Xcode Cloud 아티팩트 또는 외부 저장소 |
+| unit, integration xcresult | `test-passes.sh:59-60` | 테스트 결과 번들 | Xcode Cloud 아티팩트 또는 외부 저장소 |
 | 테스트 실행 수 | `test-passes.sh:211-231` | `Executed N tests` 또는 `Test run with N tests`, N>0 | lane 보고서에 기록 |
 | 리뷰 영수증 | `scripts/review/review-receipt.sh:77-93` | `baseSha`, `headSha`, `range`, `reviewer`, `verdict`, `reportPath`, `laneReportPath`, `recordedAt` | 외부 저장소. merge 작업에서 `PARENTODO_REVIEW_RECEIPTS_DIR`로 내려받기 |
 | 리뷰 보고서 | `scripts/review/review-receipt.sh:225-231` | 5줄 이상, APPROVE 포함 | 동일 |

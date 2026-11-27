@@ -61,6 +61,13 @@ test("PASS: waits through a gate, then runs, and writes the PASS line with the h
   assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.ran")));
 });
 
+test("the line names the commit nightly-replays.sh tested, not the branch head at the end", (t) => {
+  const tested = "abcdef0123456789abcdef0123456789abcdef01";
+  const r = job(t, { gates: [1], nightly: PASSING.replace("x PASS y 1s", "x PASS " + tested + " 1s") });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.latest.trim().split(" ")[2], tested);
+});
+
 test("exit 127 from gate-running.sh means unknown: it keeps waiting and never starts early", (t) => {
   const r = job(t, { gates: [127, 127, 1], nightly: PASSING });
   assert.equal(r.status, 0, r.stderr);

@@ -29,10 +29,11 @@ STARTED=$(date +%s)
 MARK="$(mktemp "${TMPDIR:-/tmp}/nightly-job.XXXXXX")"
 trap 'rm -f "$MARK"' EXIT
 
-# record <PASS|FAIL|SKIPPED> <what> <log>: write latest.txt (atomically) and history.txt.
+# record <PASS|FAIL|SKIPPED> <what> <log> [<commit>]: write latest.txt (atomically) and history.txt. The commit is the one
+# nightly-replays.sh tested; without it (no run), the branch head now.
 record() {
-  local head line
-  head="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}" || true)"
+  local head="${4:-}" line
+  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || head="$(git -C "$REPO_DIR" rev-parse --verify --quiet "$BRANCH^{commit}" || true)"
   [ -n "$head" ] || head="0000000000000000000000000000000000000000"
   line="$(date '+%Y-%m-%dT%H:%M:%S') $1 $head $(($(date +%s) - STARTED))s $2 log=$3"
   mkdir -p "$LATEST_DIR"
@@ -85,19 +86,21 @@ wait "$pid" || rc=$?
 
 what="nightly-replays exit $rc"
 log="$OUT_DIR/job.log"
+tested=""
 result="$OUT_DIR/last-result.txt"
 if [ -f "$result" ] && [ ! "$MARK" -nt "$result" ]; then
   line=""
   read -r line < "$result" || true
   rest="${line#* * * * }"
+  read -r _ _ tested _ <<< "$line" || true
   if [ "$rest" != "$line" ] && [ "${rest##* log=}" != "$rest" ]; then
     what="${rest% log=*}"
     log="${rest##* log=}"
   fi
 fi
 if [ "$rc" -eq 0 ]; then
-  record PASS "$what" "$log"
+  record PASS "$what" "$log" "$tested"
   exit 0
 fi
-record FAIL "$what" "$log"
+record FAIL "$what" "$log" "$tested"
 exit 1
