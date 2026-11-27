@@ -1,9 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # Hands the message to every check in scripts/verify/checks.d that reads commit messages (run-checks.sh --commit-msg).
 # A commit that concludes a merge is exempt: a merge only carries commits that were checked when they were made.
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$hooks_dir/../lib/clean-env.sh"
+clean_env hook "$0" "$@"
 runner="$hooks_dir/../../verify/run-checks.sh"
 [ -x "$runner" ] || {
   printf 'HOOKS: scripts/verify/run-checks.sh is missing or not executable, so this commit message cannot be checked, at scripts/verify/run-checks.sh:1. Fix: git checkout dev/build -- scripts/verify/run-checks.sh && chmod +x scripts/verify/run-checks.sh\n' >&2

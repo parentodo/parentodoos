@@ -162,6 +162,8 @@ const GATE_TOOLING = {
   "scripts/verify/diff-risk.js": here("diff-risk.js"),
   "scripts/verify/run-checks.sh": here("run-checks.sh"),
   "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
+  "scripts/build/lib/clean-env.sh": here("..", "build", "lib", "clean-env.sh"),
+  "scripts/build/lib/clean-env.allow": here("..", "build", "lib", "clean-env.allow"),
 };
 
 test("a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot", () => {

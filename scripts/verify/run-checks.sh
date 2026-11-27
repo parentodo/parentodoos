@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # Runs every git-hook check in scripts/verify/checks.d, in name order. Contract: scripts/verify/checks.d/README
 #   scripts/verify/run-checks.sh --staged             # pre-commit: the content of the index, which is what the commit will hold
 #   scripts/verify/run-checks.sh --commit <rev>       # pre-push to dev/build, main, prod/build: the content of that commit, every check with --all

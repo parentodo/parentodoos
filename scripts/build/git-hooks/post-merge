@@ -1,9 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # A fast-forward merge or pull makes no merge commit, so pre-merge-commit never runs for it. This hook checks what
 # just landed on a protected branch. Git ignores this exit code: the landing is already in place, pre-push refuses to
 # publish it, and the message says how to repair or undo it.
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$hooks_dir/../lib/clean-env.sh"
+clean_env hook "$0" "$@"
 
 case "$(git symbolic-ref --quiet --short HEAD || true)" in dev/build|main|prod/build) ;; *) exit 0 ;; esac
 before="$(git rev-parse --verify --quiet 'ORIG_HEAD^{commit}' || true)"
@@ -11,7 +14,7 @@ before="$(git rev-parse --verify --quiet 'ORIG_HEAD^{commit}' || true)"
 git merge-base --is-ancestor "$before" HEAD || exit 0
 [ "$before" != "$(git rev-parse HEAD)" ] || exit 0
 
-if ! bash "$hooks_dir/../../review/check-review-receipts.sh" "$before..HEAD"; then
+if ! /bin/bash -p "$hooks_dir/../../review/check-review-receipts.sh" "$before..HEAD"; then
   {
     printf 'LANDING-RECEIPT: the merge or pull that just ended put the changes listed above on this branch without an APPROVE review receipt, at %s.\n' "$(git rev-parse --show-toplevel)"
     printf 'Fix: undo it now with: git reset --keep %s\n' "$before"

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # 1. dev/build, main and prod/build on the remote take only landings that carry an APPROVE review receipt
 #    (check-review-receipts.sh on the pushed range). A fast-forward merge skips pre-merge-commit, so this is the
 #    gate that sees it. main and prod/build also take any commit that is already on the remote dev/build: it passed
@@ -18,6 +18,9 @@
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$hooks_dir/../lib/clean-env.sh"
+clean_env hook "$0" "$@"
 remote="${1:-origin}"
 checker="$hooks_dir/../../review/check-review-receipts.sh"
 runner="$hooks_dir/../../verify/run-checks.sh"
@@ -132,7 +135,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [ "$branch" != dev/build ] && git merge-base --is-ancestor "$local_sha" "refs/remotes/$remote/dev/build" 2>/dev/null; then
     continue
   fi
-  if ! bash "$checker" "$base..$local_sha"; then
+  if ! /bin/bash -p "$checker" "$base..$local_sha"; then
     refuse "PUSH-RECEIPT: the changes listed above go to $branch without an APPROVE review receipt, and only reviewed work lands there, at $remote_ref." \
       "Fix: push your own branch and ask for a review: git push -u $remote HEAD:refs/heads/<type>/<name> && gh pr create --base dev/build" \
       "If a reviewer already approved this work, record the receipt (scripts/review-receipt.sh record ...) and push again." \

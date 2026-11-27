@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # CI / --no-verify fallback: the same review receipt verification as the pre-merge-commit hook.
 #   scripts/review/check-review-receipts.sh <base>..<head>
 # PARENTODO_REVIEW_RECEIPTS_DIR points at receipts recorded in another checkout.

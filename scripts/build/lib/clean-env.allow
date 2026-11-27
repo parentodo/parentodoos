@@ -2,7 +2,7 @@
 # of its scope or of scope all names is dropped, so a new tool switch (PYTHONPATH, RUBYOPT, XCODE_XCCONFIG_FILE, ...)
 # never needs a new line here. Scope none: read in the gate or hook closure and dropped on purpose. A name that ends in
 # * matches by prefix. gate-runner.js sets MERGE_GATE=true in every row itself, so no caller value of it passes.
-# Read by scripts/verify/gate-runner.js (rowEnv) and scripts/build/lib/clean-env.sh (the git hooks).
+# Read by scripts/build/lib/clean-env.js (gate-runner.js rowEnv) and scripts/build/lib/clean-env.sh (the git hooks).
 # name                                   scope  reason
 PATH                                     all    finds the tools; a caller can already put another tool first, so passing it opens nothing new
 HOME                                     all    the user's config folders (buildslot-sims, ~/.config/parentodo, npm and firebase state)
@@ -31,6 +31,7 @@ PARENTODO_EMULATOR_LEASE_POLL_SECONDS    row    how often that wait looks again
 PARENTODO_EMULATOR_STALL_SECONDS         row    how long an emulator start may print nothing before it fails
 PARENTODO_EMULATOR_WARMUP_SECONDS        row    how long the trigger warm-up waits; a short value fails the row, it skips nothing
 GIT_*                                    hook   git sets the repository, index, work tree and author of the command it runs a hook for; the hook checks what git acts on
+GITHEAD_*                                hook   git merge names each merged commit for pre-merge-commit; review-receipt.sh verify-merge reads them
 PARENTODO_REVIEW_RECEIPTS_DIR            hook   the receipt folder of another clone, named in the pre-push refusal; a receipt there still needs its lane report
 AI_AGENT                                 none   only review-receipt.sh record reads it, to refuse an agent recording a person; no row or hook records a receipt
 CLAUDECODE                               none   the same as AI_AGENT
