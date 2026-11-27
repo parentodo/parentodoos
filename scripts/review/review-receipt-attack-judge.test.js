@@ -224,3 +224,17 @@ test("every script the hooks, the installer and the receipt tool run or name is 
   assert.equal(check.status, 0, check.stderr);
   assert.equal(check.stdout, "", "not on the attack floor (lib/self-eligible.sh is_judge_path)");
 });
+
+test("the policy texts and the tool's own headers name every kind of the kind table", () => {
+  const root = path.join(__dirname, "..", "..");
+  const kinds = fs.readFileSync(path.join(__dirname, "lib/receipt-kinds.sh"), "utf8").match(/^RECEIPT_TABLE="([^"]+)"$/m)[1].split(" ").map((row) => row.split(":")[0]);
+  assert.deepEqual(kinds, ["independent", "attack", "self"]);
+  const usage = fs.readFileSync(path.join(__dirname, "review-receipt.sh"), "utf8").split("\n").filter((line) => line.startsWith("#")).join("\n");
+  const texts = { "AGENTS.md": null, "scripts/AGENTS.md": null, "docs/policies/operations/review-receipts.md": null, "scripts/build/git-hooks/pre-merge-commit": null, "scripts/review/review-receipt.sh (header)": usage };
+  const missing = [];
+  for (const [name, given] of Object.entries(texts)) {
+    const text = given ?? fs.readFileSync(path.join(root, name), "utf8");
+    for (const kind of kinds) if (!new RegExp("\\b" + kind + "\\b").test(text)) missing.push(name + " does not name the kind " + kind);
+  }
+  assert.deepEqual(missing, []);
+});

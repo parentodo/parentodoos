@@ -4,6 +4,9 @@
 #   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
 #          --report <path> --evidence <lane report> [--allow-non-head] [--attacker-transcript <id>=<path>]...
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
+#   record --kind attack --range <fork from dev/build>..<head> --author <id> --attacker agent:claude:<agent id> \
+#          --verdict <APPROVE|REQUEST_CHANGES> [--evidence <lane report>]   # --kind independent|attack|self; --self is --kind self
+#   admit-attack [<from> <to>]      # whether an attack receipt may cover the range of "range" (judged by the tool at its base)
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
 #   verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report on the receipt that covers it
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
@@ -27,6 +30,9 @@
 # <head-sha>.self.json with kind "self". It only counts when every file in the landing range
 # is docs or tests and no test was removed or renamed (self_eligible); otherwise an
 # independent receipt is required. An independent receipt is always preferred.
+# --kind attack records the review of the pre-review attacker as <head-sha>.attack with kind "attack": the tool lifts the
+# attacker's closing message from its transcript. It only counts when the tool of the landing's base commit rates the
+# landing T0, T1 or T2 and the landing touches no judge or policy file (lib/attack-receipt.sh, lib/receipt-kinds.sh).
 set -euo pipefail
 
 PROG=review-receipt

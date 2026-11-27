@@ -1,6 +1,7 @@
 #!/bin/sh
 # Blocks a merge commit into dev/build that has no passing merge gate for its tree (MERGE-GATE), and blocks any merge
-# commit until an independent APPROVE review receipt covers the merged commits
+# commit until an APPROVE review receipt covers the merged commits (kind independent; attack when the base tool rates
+# the landing T0-T2; self when the landing is docs and tests only)
 # and that receipt's lane report ends with "Lane-Status: DONE-VERIFIED head=<sha> executed=<N>" for the reviewed head.
 # Install once per clone: scripts/install-git-hooks.sh
 # Equivalent one line: git config core.hooksPath scripts/build/git-hooks
