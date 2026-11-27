@@ -128,10 +128,12 @@ test("the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's hi
 // it moves with this test and with the value the policy doc names, never alone.
 const TRAIN_C = "c21b21316d7d4bb6dbcff139c442e0cc45b7eac5";
 const repoRoot = path.join(__dirname, "..", "..");
+// The value the rules read: report-store.sh as sourced, so a later assignment on any line counts, not the first one.
 function legacyPin() {
-  const line = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m);
-  assert.ok(line, "report-store.sh has no LEGACY_BEFORE=<40-hex sha> line");
-  return line[1];
+  const sourced = spawnSync("bash", ["-c", 'source "$1"; printf %s "$LEGACY_BEFORE"', "pin", path.join(__dirname, "lib", "report-store.sh")], { encoding: "utf8", env: gitEnv() });
+  assert.equal(sourced.status, 0, sourced.stderr);
+  assert.match(sourced.stdout, /^[0-9a-f]{40}$/, "report-store.sh leaves LEGACY_BEFORE without a full sha");
+  return sourced.stdout;
 }
 
 test("LEGACY_BEFORE is c21b2131, the dev/build head that landed train C, and the policy doc names the same commit", () => {
@@ -163,17 +165,39 @@ test("every receipt rule reads the one LEGACY_BEFORE of report-store.sh, with no
   };
   walk(__dirname, false);
   walk(path.join(repoRoot, "scripts", "build", "git-hooks"), true);
+  // A write is an assignment anywhere on a line, a defaulting expansion, or a builtin that sets or drops the name.
+  const write = /LEGACY_BEFORE\+?=|LEGACY_BEFORE:?[=?+-]|\b(read|printf\s+-v|declare|typeset|export|local|readonly|unset)\b[^#\n]*\bLEGACY_BEFORE\b/;
+  // A commit named by its sha is a pin, and every pin has its own named line; a bare sha in a rule is a second pin.
+  const namedPin = /^(LEGACY_BEFORE|REPORT_SINCE|HARDENED_SINCE)=[0-9a-f]{40}$/;
+  const sha = /\b(?=[0-9a-f]*[0-9])[0-9a-f]{8,40}\b/;
   const definitions = [];
   const copies = [];
   for (const file of shellFiles) {
     fs.readFileSync(file, "utf8").split("\n").forEach((text, i) => {
       const at = `${path.relative(repoRoot, file)}:${i + 1}`;
-      if (/^\s*(export\s+|readonly\s+|local\s+|declare\s+\S+\s+)?LEGACY_BEFORE=/.test(text)) definitions.push(at);
-      else if (text.includes(pin.slice(0, 12))) copies.push(at);
+      if (write.test(text)) definitions.push(at);
+      if (!namedPin.test(text) && sha.test(text)) copies.push(`${at} ${text.match(sha)[0]}`);
     });
   }
   assert.deepEqual(definitions, ["scripts/review/lib/report-store.sh:14"], "LEGACY_BEFORE is defined once, in report-store.sh");
-  assert.deepEqual(copies, [], "a rule names the pin sha itself instead of reading $LEGACY_BEFORE");
+  assert.ok(fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").split("\n")[13] === "LEGACY_BEFORE=" + pin, "the one definition is the value the rules read");
+  assert.deepEqual(copies, [], "a rule names a commit sha itself instead of reading a named pin such as $LEGACY_BEFORE");
+});
+
+test("a receipt with no report copies is refused for a commit right after LEGACY_BEFORE", (t) => {
+  const repo = makeRepo(t);
+  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), here + "\n");
+  const pin = legacyPin();
+  const head = git(repo, "commit-tree", pin + "^{tree}", "-p", pin, "-m", "the first commit after the pin");
+  stampReport(repo, head);
+  const reportPath = path.join(repo, "report.md");
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
+  writeReceipt(repo, head, { baseSha: pin, headSha: head, range: pin + ".." + head, reviewer: REVIEWER, author: AUTHOR, kind: "independent", verdict: "APPROVE",
+    reportPath, laneReportPath: laneReport(repo, head), laneStatus: "Lane-Status: DONE-VERIFIED head=" + head + " executed=4", recordedAt: new Date().toISOString() });
+  const result = run(repo, ["verify-report", head]);
+  assert.notEqual(result.status, 0, "only a head in the history of LEGACY_BEFORE reads its report paths");
+  assert.match(result.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in the history of LEGACY_BEFORE c21b21316d7d/);
 });
 
 // Lead order (a): record on A, export, import on B at other paths with A gone, merge on B; a changed copy fails.
