@@ -186,9 +186,12 @@ function skipsHooks(args, at) {
 // and push, fetch or add run hooks or write refs.
 const NO_COMMIT_GIT = new Set([
   ...READ_ONLY_GIT,
+  "version", "cherry", "show-branch", "check-attr", "check-ref-format", "verify-commit", "verify-tag", "format-patch", "fsck",
   "merge-base", "fetch", "worktree", "branch", "tag", "remote", "config", "add", "rm", "mv", "restore", "reset", "checkout", "switch",
   "stash", "clean", "push", "apply", "init", "clone", "symbolic-ref", "update-ref", "check-ignore", "diff-tree", "diff-index", "count-objects",
 ]);
+// stash create and store write a stash commit that reset or update-ref can then put on a branch.
+const STASH_COMMIT_SUBVERBS = new Set(["create", "store"]);
 // Verbs that end a commit-making operation when --abort or --quit comes straight after them.
 const ENDS_OPERATION = new Set(["merge", "revert", "cherry-pick", "am", "rebase"]);
 const LITERAL_VERB = /^[A-Za-z][A-Za-z0-9-]*$/;
@@ -196,6 +199,7 @@ function mayMakeCommit(args, at) {
   const verb = args[at];
   if (verb === undefined) return false;
   if (!LITERAL_VERB.test(verb)) return true;
+  if (verb === "stash" && STASH_COMMIT_SUBVERBS.has(args[at + 1])) return true;
   if (ENDS_OPERATION.has(verb) && /^--(abort|quit)$/.test(args[at + 1] || "")) return false;
   return !NO_COMMIT_GIT.has(verb);
 }

@@ -34,6 +34,9 @@ const COMMIT_VERBS = [
   "git rebase --continue",
   "git pull --no-rebase origin dev/build",
   "git commit-tree HEAD^{tree} -m x",
+  "git stash create",
+  "git stash store abc",
+  "git reset --soft $(git stash create m)",
   "git -C wt merge dev/build",
   "sh -c 'git merge --continue'",
   "true && git cherry-pick abc",
@@ -95,6 +98,12 @@ const MAKES_NO_COMMIT = [
   "git cherry-pick --abort",
   "git am --quit",
   "git revert --abort",
+  "git stash",
+  "git stash list",
+  "git stash pop",
+  "git stash push -m x",
+  "git stash drop",
+  ...["version", "cherry -v dev/build", "show-branch", "check-attr -a x", "check-ref-format refs/heads/x", "verify-commit HEAD", "verify-tag t", "format-patch -1", "fsck"].map((v) => "git " + v),
 ];
 
 test("a commit refusal is deny by default and names the git verbs that make no commit", () => {
