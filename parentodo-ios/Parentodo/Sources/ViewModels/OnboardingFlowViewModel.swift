@@ -77,11 +77,11 @@ final class OnboardingFlowViewModel {
                     uid: uid
                 )
                 if !familyResult.childMemberIds.isEmpty {
-                    try await createTodosFromSelectedGuides(
-                        childMemberIds: familyResult.childMemberIds,
-                        selectedGuideIds: onboardingState.selectedGuides,
+                    try await familyDataStore.guides?.addForOnboarding(
+                        onboardingState.selectedGuides,
                         children: onboardingState.children,
-                        childInputs: childInputs
+                        childInputs: childInputs,
+                        childMemberIds: familyResult.childMemberIds
                     )
                 }
 
@@ -179,55 +179,6 @@ final class OnboardingFlowViewModel {
                 birthDate: nil,
                 children: childInputs
             )
-        }
-    }
-
-    /// Create todos for each selected guide × matching child.
-    /// Routes through FamilyDataStore so todos.didSet → reschedule chain fires.
-    /// Auto-assigns guides by anchor type:
-    /// - due_date → pregnant children
-    /// - birth_date/school_entry_date → born children
-    private func createTodosFromSelectedGuides(
-        childMemberIds: [String],
-        selectedGuideIds: Set<String>,
-        children: [Child],
-        childInputs: [ChildInput]
-    ) async throws {
-        let allGuides = GuideLoader.loadAll()
-        let selectedGuides = allGuides.filter { selectedGuideIds.contains($0.id) }
-
-        for guide in selectedGuides {
-            for (index, child) in children.enumerated() {
-                guard index < childInputs.count,
-                      index < childMemberIds.count else { continue }
-                let input = childInputs[index]
-                let memberId = childMemberIds[index]
-
-                // Match Guide anchor type to child status
-                let matches: Bool
-                switch guide.anchorType {
-                case .dueDate:
-                    matches = !child.isBorn
-                case .birthDate, .schoolEntryDate:
-                    matches = child.isBorn
-                case .weddingDate:
-                    matches = false
-                }
-
-                guard matches else { continue }
-
-                let anchorDate = ScheduleResolver.resolveAnchorDate(
-                    anchorType: guide.anchorType,
-                    birthDate: input.birthDate,
-                    isBorn: input.isBorn,
-                    schoolSystem: guide.schoolSystem
-                )
-                try await familyDataStore.createFromGuide(
-                    guide: guide,
-                    memberId: memberId,
-                    anchorDate: anchorDate
-                )
-            }
         }
     }
 }
