@@ -76,6 +76,28 @@ struct LoginViewModelAccountDeletionTests {
         #expect(!sut.viewModel.isAuthenticated)
     }
 
+    @Test("a fenced email link signs the view model out of an earlier sign-in", ProcessWideStateSerialized())
+    func fencedEmailLinkClearsEarlierSignIn() async throws {
+        defer { PreferenceStore.clearPendingSignInEmail() }
+        PreferenceStore.savePendingSignInEmail("parent@example.com")
+        let sut = SUT(fenced: true)
+        sut.viewModel.authResult = Self.result
+
+        await sut.viewModel.handleMagicLink(url: try #require(URL(string: "https://example.test/link")))
+
+        #expect(!sut.viewModel.isAuthenticated)
+    }
+
+    @Test("a fenced password fallback signs the view model out of an earlier sign-in")
+    func fencedPasswordFallbackClearsEarlierSignIn() async {
+        let sut = SUT(fenced: true)
+        sut.viewModel.authResult = Self.result
+
+        await sut.viewModel.passwordFallbackSignIn(email: "parent@example.com", password: "password")
+
+        #expect(!sut.viewModel.isAuthenticated)
+    }
+
     @Test("an account with no fence signs in as before")
     func unfencedSignInProceeds() async {
         let sut = SUT(fenced: false)
