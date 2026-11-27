@@ -10,7 +10,7 @@
 // cannot lower its own tier by editing the rules. For that the file loads node builtins only and finds the repo from
 // the working directory, never from its own path.
 //   node risk-tier.js --tier <base> <head>    three lines: tier, sorted tokens, one reason sentence
-//   node risk-tier.js --plan <base> <head>    KEY=VALUE lines: TIER TOKENS REASON GATE ACCEPTS RECEIPT STEP* HIT*
+//   node risk-tier.js --plan <base> <head>    KEY=VALUE lines: TIER TOKENS REASON GATE ACCEPTS RECEIPT STEP* HIT* FLOOR*
 //   node risk-tier.js --paths <file>...       the plan lines for a path list, each path taken as modified at HEAD
 //   node risk-tier.js --prove-t2 [rev]        exit 1 when another file can load a T2_PATHS member
 // --tier and --plan always exit 0; a range they cannot judge is T3 with the token unknown.
@@ -74,16 +74,17 @@ const GATE_KINDS = ["t0", "t1", "t2", "design", "full"];
 const accepts = (gate) => GATE_KINDS.filter((kind) => COVERS[kind].includes(gate));
 
 // The rows of the short gates. {base} becomes the base sha, so the pass of a range-dependent row cannot stand for
-// another range. A row with "needs" runs only when the base holds that file: the per-file script-test run is the
-// selector of fix/script-test-deps (its --run, --gate, --base and --every flags come with it). Until the base has it,
-// t0 runs without that row (orSkip) and t1 and t2 plans ask for the full gate.
+// another range. A row with "needs" runs only when that file of the base holds that text: the per-file script-test
+// run is the selector of fix/script-test-deps, which landed without its --run, --gate, --base and --every flags. Until
+// the base has them, t0 runs without that row (orSkip) and t1 and t2 plans ask for the full gate.
+// PARENTODO_GATE_ROW: on dev/build, MERGE-GATE inside this row would ask for the stamp that this gate is about to record.
 const SELECTOR = "scripts/verify/script-test-deps.js";
-const EVERY_CHECK = { cmd: "scripts/verify/run-checks.sh --all" };
-const CHANGED_SCRIPT_TESTS = { cmd: "node " + SELECTOR + " --run --gate --base {base}", needs: SELECTOR };
+const EVERY_CHECK = { cmd: "PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all" };
+const CHANGED_SCRIPT_TESTS = { cmd: "node " + SELECTOR + " --run --gate --base {base}", needs: [SELECTOR, '"--gate"'] };
 const SHORT_ROWS = {
   t0: [EVERY_CHECK, { ...CHANGED_SCRIPT_TESTS, orSkip: true }],
   t1: [EVERY_CHECK, CHANGED_SCRIPT_TESTS],
-  t2: [EVERY_CHECK, { cmd: "node " + SELECTOR + " --run --gate --every", needs: SELECTOR }, { cmd: "node scripts/verify/risk-tier.js --prove-t2" }],
+  t2: [EVERY_CHECK, { cmd: "node " + SELECTOR + " --run --gate --every", needs: [SELECTOR, '"--every"'] }, { cmd: "node scripts/verify/risk-tier.js --prove-t2" }],
 };
 
 const TIERS = ["T0", "T1", "T2", "T3"];
@@ -223,7 +224,7 @@ function planFor(base, head, cwd = process.cwd()) {
   let gate = verdict.gate;
   let rows = [];
   if (SHORT_ROWS[gate]) {
-    const missing = SHORT_ROWS[gate].filter((r) => r.needs && git(cwd, ["cat-file", "-e", base + ":" + r.needs], [1, 128]) === null);
+    const missing = SHORT_ROWS[gate].filter((r) => r.needs && git(cwd, ["grep", "-q", "-F", "-e", r.needs[1], base, "--", r.needs[0]], [1, 128]) === null);
     if (missing.every((r) => r.orSkip)) rows = SHORT_ROWS[gate].filter((r) => !missing.includes(r)).map((r) => r.cmd.replace("{base}", base));
     else gate = "full";
   }
@@ -236,6 +237,7 @@ const tierLines = (plan) => [plan.tier, plan.tokens.join(","), oneLine(plan.reas
 const planLines = (plan) => [
   "TIER=" + plan.tier, "TOKENS=" + plan.tokens.join(","), "REASON=" + oneLine(plan.reason), "GATE=" + plan.gate, "ACCEPTS=" + plan.accepts.join(","), "RECEIPT=" + plan.receipt,
   ...plan.rows.map((step) => "STEP=" + step), ...plan.hits.map((hit) => "HIT=" + oneLine(hit.path) + " " + hit.rule),
+  ...plan.hits.map((hit) => [hit, RULES.find((rule) => rule.id === hit.rule)]).filter(([, rule]) => rule.receipt !== "self").map(([hit, rule]) => "FLOOR=" + rule.receipt + " " + oneLine(hit.path) + " (" + rule.why + ")"),
 ];
 
 module.exports = { RULES, T2_PATHS, COVERS, SHORT_ROWS, accepts, judge, changesOf, factsFor, proveT2, planFor };

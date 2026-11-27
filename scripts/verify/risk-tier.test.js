@@ -154,15 +154,18 @@ test("--plan: a T1 range gates as full until the base has the script-test select
   repo.git("checkout", "-q", "-b", "docs", base);
   const docs = repo.commit({ "docs/a.md": "b\n" });
   const row = fields(runTool(repo.dir, ["--plan", base, docs]).stdout);
-  assert.deepEqual([row.TIER, row.GATE, row.ACCEPTS, row.STEP], [["T0"], ["t0"], ["t0,t1,t2,full"], ["scripts/verify/run-checks.sh --all"]]);
+  assert.deepEqual([row.TIER, row.GATE, row.ACCEPTS, row.STEP], [["T0"], ["t0"], ["t0,t1,t2,full"], ["PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all"]]);
 
   repo.git("checkout", "-q", "main");
-  const landed = repo.commit({ "scripts/verify/script-test-deps.js": "// selector\n" });
+  const flagless = repo.commit({ "scripts/verify/script-test-deps.js": "// the selector, before it can run tests\n" });
+  const early = fields(runTool(repo.dir, ["--plan", flagless, repo.commit({ "scripts/verify/a.test.js": "test 2b\n" })]).stdout);
+  assert.deepEqual([early.GATE, early.STEP], [["full"], undefined], "a selector without the --gate flag cannot run the row");
+  const landed = repo.commit({ "scripts/verify/script-test-deps.js": '// selector\nif (argv.includes("--gate")) run();\n' });
   const next = repo.commit({ "scripts/verify/a.test.js": "test 3\n" });
   const after = fields(runTool(repo.dir, ["--plan", landed, next]).stdout);
   assert.deepEqual([after.TIER, after.GATE, after.ACCEPTS, after.RECEIPT], [["T1"], ["t1"], ["t1,t2,full"], ["self"]]);
   assert.equal(after.STEP.length, 2);
-  assert.equal(after.STEP[0], "scripts/verify/run-checks.sh --all");
+  assert.equal(after.STEP[0], "PARENTODO_GATE_ROW=1 scripts/verify/run-checks.sh --all");
   assert.ok(after.STEP[1].includes("--base " + landed), "the range-dependent row carries the base sha: " + after.STEP[1]);
 });
 
@@ -222,4 +225,13 @@ test("--prove-t2 fails when a non-test file runs a member's folder by glob, with
   assert.match(problems[0], /scripts\/verify\/run-reports\.sh names the folder scripts\/tools\/reports/);
   const direct = t2Repo(t, { "scripts/verify/run-reports.sh": "for job in scripts/tools/reports/*.js; do node \"$job\"; done\n" });
   assert.equal(tool.proveT2(direct.rev, T2_LIST, direct.repo.dir).problems.length, 1);
+});
+
+test("--plan: a FLOOR line names each path that a self receipt cannot cover, with the reason", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ "docs/a.md": "a\n", "scripts/verify/gone.test.js": "test\n" });
+  const head = repo.commit({ "docs/a.md": "b\n", "functions/src/x.js": "x\n", "scripts/verify/gone.test.js": null });
+  const plan = fields(runTool(repo.dir, ["--plan", base, head]).stdout);
+  assert.deepEqual(plan.FLOOR, ["independent functions/src/x.js (server code, rules or indexes)", "independent scripts/verify/gone.test.js (a deleted test file)"]);
+  assert.equal(fields(runTool(repo.dir, ["--plan", head, repo.commit({ "docs/a.md": "c\n" })]).stdout).FLOOR, undefined);
 });

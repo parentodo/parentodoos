@@ -95,3 +95,21 @@ test("run as a program it prints the same plan and tier", (t) => {
   assert.equal(program("tier", base, head).stdout, "T0\ndocs\n" + fields(program("plan", base, head).stdout).REASON[0] + "\n");
   assert.equal(program("bogus").status, 2);
 });
+
+test("landing_plan: a base from before the tier tool is judged by the checker's copy, a later base by its own", (t) => {
+  const repo = scratch(t);
+  const old = repo.commit({ "docs/a.md": "a\n" });
+  const docs = repo.commit({ "docs/a.md": "b\n" });
+  assert.deepEqual(fields(runLib(repo.dir, "risk_plan", [old, docs]).stdout).TOKENS, ["unknown"]);
+  const plan = fields(runLib(repo.dir, "landing_plan", [old, docs]).stdout);
+  assert.deepEqual([plan.TIER, plan.TOKENS, plan.RECEIPT], [["T0"], ["docs"], ["self"]]);
+
+  const source = fs.readFileSync(TOOL, "utf8");
+  const strict = source.replace('row("docs", /^docs\\//, "T0", "docs", "t0", "self"', 'row("docs", /^docs\\//, "T3", "docs", "full", "independent"');
+  assert.notEqual(strict, source, "the docs row was found and raised");
+  const carries = repo.commit({ "scripts/verify/risk-tier.js": strict });
+  const later = fields(runLib(repo.dir, "landing_plan", [carries, repo.commit({ "docs/a.md": "c\n" })]).stdout);
+  assert.deepEqual([later.TIER, later.RECEIPT], [["T3"], ["independent"]], "the base copy judges once the base has one");
+  const prog = spawnSync("bash", [LIB, "landing-plan", old, docs], { cwd: repo.dir, env: gitEnv(), encoding: "utf8" });
+  assert.match(prog.stdout, /^TIER=T0\n/);
+});
