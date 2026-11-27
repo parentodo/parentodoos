@@ -7,7 +7,8 @@
 // path staged, the check reports that violation. With another path staged, it does not.
 // Third attack (2026-11-27): 73 and 75 ask for the paths the commit still has, which drops a deleted one, so a commit
 // that deleted their logic and its test recorded "nothing staged" and passed. A deleted own path is judged like an
-// edited one: the check reports the violation, or fails on the file it can no longer load.
+// edited one: the check reports the violation, or fails on the file it can no longer load. The deleted test beside a
+// logic file counts as an own path too.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -135,10 +136,10 @@ function repoFor(t, check, { tests = false } = {}) {
     git("add", file);
     return run();
   };
-  // Back to the committed tree, then one file deleted and staged, with the test beside it.
-  const remove = (file) => {
+  // Back to the committed tree, then the given files deleted and staged.
+  const remove = (...files) => {
     base();
-    git("rm", "-q", "--", file, ...testBeside(file));
+    git("rm", "-q", "--", ...files);
     return run();
   };
   return { stage, remove };
@@ -169,9 +170,14 @@ for (const [check, spec] of Object.entries(CASES)) {
     const { remove } = repoFor(t, check, { tests: true });
     const silent = [];
     for (const file of new Set([...HELPERS, ...logicOf(check), ...(spec.rules || [])])) {
-      const result = remove(file);
+      const result = remove(file, ...testBeside(file));
       const told = spec.finding.test(result.out) || result.out.includes(path.basename(file).replace(/\.\w+$/, ""));
       if (result.status === 0 || result.out.includes("skipped:") || !told) silent.push(file + " deleted: exit " + result.status + ", " + (result.out.trim() || "no output"));
+      // The test beside a logic file, deleted alone: the logic is all there, so the check reports the violation.
+      for (const beside of testBeside(file)) {
+        const alone = remove(beside);
+        if (alone.status !== 1 || !spec.finding.test(alone.out)) silent.push(beside + " deleted alone: exit " + alone.status + ", " + (alone.out.trim().slice(0, 300) || "no output"));
+      }
     }
     assert.deepEqual(silent, []);
   });

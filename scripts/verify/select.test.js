@@ -204,6 +204,15 @@ test("a staged deletion of an own path is a run with scope all under --present, 
   const narrowed = bash(logic.repo, "select_staged DEMO --present -- dir/\n" + COUNT, { PARENTODO_CHECK_NAME: "40-demo" });
   assert.equal(narrowed.stdout, "paths=0 scope=all\nAFTER\n", narrowed.stderr + narrowed.fd3);
 
+  // The test beside an own script counts once the commit deletes it; an edit of it does not.
+  const tested = { ...base, "scripts/verify/check-demo.test.js": "// a test\n", "scripts/verify/other.test.js": "// a test\n" };
+  const beside = sandbox(t, { base: tested, removed: ["scripts/verify/check-demo.test.js"] });
+  assert.deepEqual(call(beside.repo, "present"), { kind: "run", paths: [], scope: "all" }, "the deleted test beside the logic");
+  const edited = sandbox(t, { base: tested, staged: { "scripts/verify/check-demo.test.js": "// a test, edited\n" } });
+  assert.deepEqual(call(edited.repo, "present"), { kind: "run", paths: ["scripts/verify/check-demo.test.js"], scope: "staged" }, "the edited test beside the logic");
+  const stray = sandbox(t, { base: tested, removed: ["scripts/verify/other.test.js"] });
+  assert.deepEqual(call(stray.repo, "present"), { kind: "skip", reason: "DEMO: nothing staged" }, "a deleted test beside no own script");
+
   const other = sandbox(t, { base, removed: ["dir/c.txt"] });
   assert.deepEqual(call(other.repo, "present"), { kind: "skip", reason: "DEMO: nothing staged" }, "a deleted path that is none of the check's own is still nothing to judge");
 });
