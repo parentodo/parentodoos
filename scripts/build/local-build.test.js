@@ -1210,10 +1210,10 @@ test("the replay table drives the unit pass's skip flags and the replay pass's o
   }
 });
 
-test("the real replay table lists the state graph replay suite", async () => {
+test("the real replay table lists the state graph and sync graph replay suites", async () => {
   const { rows, problems } = parseTable(fs.readFileSync(path.join(__dirname, "replay-suites.txt"), "utf8"));
   assert.deepEqual(problems, []);
-  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests"]);
+  assert.deepEqual(rows.map((row) => row.suite), ["FormalStateGraphReplayTests", "FormalSyncGraphReplayTests"]);
 });
 
 test("the coverage gate reads every unit-side bundle and the integration bundle, with no merged bundle", async (t) => {

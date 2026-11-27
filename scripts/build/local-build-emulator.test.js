@@ -293,10 +293,12 @@ test("the UI pass runs on its own scheme at a non-zero emulator offset", (t) => 
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"], environment: { EMU_PORT_OFFSET: "80" } });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 6, calls.join("\n"));
-  assert.match(calls[4], /-scheme ParentodoUITests/);
-  assert.doesNotMatch(calls[4], /-testPlan Parentodo/);
-  assert.match(calls[4], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
+  // build-for-testing, the unit and integration passes, one pass per replay-suites.txt row (FormalStateGraphReplayTests,
+  // FormalSyncGraphReplayTests), the UI pass, and the app build.
+  assert.equal(calls.length, 7, calls.join("\n"));
+  assert.match(calls[5], /-scheme ParentodoUITests/);
+  assert.doesNotMatch(calls[5], /-testPlan Parentodo/);
+  assert.match(calls[5], /PARENTODO_EMULATOR_PORT_OFFSET=80/);
   assert.match(calls[0], /^build-for-testing .*-scheme Parentodo -testPlan Parentodo/);
   assert.match(calls[0], /PARENTODO_EMULATOR_PORT_OFFSET=80/, "the test passes run products built for another offset");
 });
@@ -317,7 +319,7 @@ test("a Firestore wipe that the emulator cancels once is retried before the UI p
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(firestoreWipeAttempts(fixture), 2);
   assert.match(result.stdout, /Emulator wiped/);
-  assert.match(xcodebuildCalls(fixture)[4], /-scheme ParentodoUITests/);
+  assert.match(xcodebuildCalls(fixture)[5], /-scheme ParentodoUITests/);
 });
 
 test("a Firestore wipe that the emulator keeps cancelling stops the build before the UI pass", (t) => {
@@ -330,7 +332,8 @@ test("a Firestore wipe that the emulator keeps cancelling stops the build before
   assert.equal(firestoreWipeAttempts(fixture), 3);
   assert.match(result.stdout, /Failed to wipe Firestore emulator/);
   assert.ok(xcodebuildCalls(fixture).every((call) => !call.includes("-scheme ParentodoUITests")), "the UI pass ran after a failed wipe");
-  assert.equal(xcodebuildCalls(fixture).length, 4);
+  // build-for-testing, the unit and integration passes and the two replay-suites.txt rows; no UI pass, no app build.
+  assert.equal(xcodebuildCalls(fixture).length, 5);
 });
 
 test("a Firestore wipe that fails with another status is not retried", (t) => {
@@ -342,7 +345,8 @@ test("a Firestore wipe that fails with another status is not retried", (t) => {
   assert.notEqual(result.status, 0);
   assert.equal(firestoreWipeAttempts(fixture), 1);
   assert.match(result.stdout, /Failed to wipe Firestore emulator/);
-  assert.equal(xcodebuildCalls(fixture).length, 4);
+  // build-for-testing, the unit and integration passes and the two replay-suites.txt rows; no UI pass, no app build.
+  assert.equal(xcodebuildCalls(fixture).length, 5);
 });
 
 function runEmulatorLib(t, { mode = "reuse", runningOffset = 0, desiredOffset = 0, environment = {} } = {}) {
@@ -465,9 +469,9 @@ test("the UI pass keeps its own scheme and the default ports at offset zero", (t
   const result = runLocalBuild(fixture, { args: ["--skip-preflight"] });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const calls = xcodebuildCalls(fixture);
-  assert.equal(calls.length, 6, calls.join("\n"));
-  assert.match(calls[4], /-scheme ParentodoUITests/);
-  assert.match(calls[4], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
+  assert.equal(calls.length, 7, calls.join("\n"));
+  assert.match(calls[5], /-scheme ParentodoUITests/);
+  assert.match(calls[5], /PARENTODO_EMULATOR_PORT_OFFSET=0/);
   assert.match(calls[0], /^build-for-testing .*-scheme Parentodo -testPlan Parentodo/);
 });
 
