@@ -1,0 +1,14 @@
+#!/bin/bash
+# run-checks: tree
+# GATE-NO-SKIP: no script the merge gate runs reads a stamp, pass or cache outside a MERGE_GATE branch.
+# --staged: run when a staged path is under scripts/. --all: whole tree. Contract: scripts/verify/checks.d/README
+set -euo pipefail
+root="${PARENTODO_CHECK_ROOT:-$(cd "$(dirname "$0")/../../.." && pwd -P)}"
+cd "$root"
+mode="${1:---all}"
+case "$mode" in --staged|--all) ;; *) echo "GATE-NO-SKIP: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
+if [ "$mode" = --staged ]; then
+  staged="$(node scripts/verify/lib/changed-paths.js --staged -- scripts)"
+  [ -n "$staged" ] || exit 0
+fi
+exec node scripts/verify/check-gate-no-skip.js --root "$root"

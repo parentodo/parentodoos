@@ -171,5 +171,5 @@ Number ranges in use
 - 70-79 agent guard (skills, Claude settings, raw xcodebuild, merge gate): scripts/verify/checks.d/70-skill-references.sh,
   scripts/verify/checks.d/71-skill-links.sh, scripts/verify/checks.d/72-claude-settings.sh,
   scripts/verify/checks.d/73-raw-xcodebuild.sh, scripts/verify/checks.d/74-merge-gate.sh,
-  scripts/verify/checks.d/75-simulator-guard.sh
+  scripts/verify/checks.d/75-simulator-guard.sh, scripts/verify/checks.d/76-gate-no-skip.sh
 - 80-89 commit message: scripts/verify/checks.d/80-commit-subject.sh
