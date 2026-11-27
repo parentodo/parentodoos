@@ -10,7 +10,15 @@ export GIT_NO_REPLACE_OBJECTS=1
 case "$(git symbolic-ref --quiet --short HEAD || true)" in dev/build|main|prod/build) ;; *) exit 0 ;; esac
 before="$(git rev-parse --verify --quiet 'ORIG_HEAD^{commit}' || true)"
 [ -n "$before" ] || exit 0
-git merge-base --is-ancestor "$before" HEAD || exit 0
+# exit 1 is "not an ancestor", which needs no check here; any other exit is git failing, which is no answer.
+ancestry=0
+git merge-base --is-ancestor "$before" HEAD || ancestry=$?
+[ "$ancestry" -ne 1 ] || exit 0
+if [ "$ancestry" -ne 0 ]; then
+  printf 'ANCESTRY: git cannot tell whether ORIG_HEAD %s is an ancestor of HEAD (git exit %s, its error is above), so what just landed cannot be checked, at %s.\n' "${before:0:12}" "$ancestry" "$(git rev-parse --show-toplevel)" >&2
+  printf 'Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin), then run scripts/review/check-review-receipts.sh %s..HEAD\n' "$before" >&2
+  exit 1
+fi
 [ "$before" != "$(git rev-parse HEAD)" ] || exit 0
 
 if ! bash "$hooks_dir/../../review/check-review-receipts.sh" "$before..HEAD"; then

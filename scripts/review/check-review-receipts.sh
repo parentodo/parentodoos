@@ -64,7 +64,17 @@ while read -r sha parent second; do
     if exempt="$(bash "$verify" direct-exempt "$sha" 2>&1 >/dev/null)"; then exempted=$((exempted + 1)); continue; fi
   fi
   report=--report
-  if git cat-file -e "$REPORT_SINCE^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$REPORT_SINCE"; then report=""; fi
+  if git cat-file -e "$REPORT_SINCE^{commit}" 2>/dev/null; then
+    # exit 1 is "not in its history"; any other exit is git failing, which is no answer.
+    since=0
+    git merge-base --is-ancestor "$sha" "$REPORT_SINCE" || since=$?
+    case "$since" in
+      0) report="" ;;
+      1) ;;
+      *) echo "check-review-receipts: ANCESTRY: git cannot tell whether ${sha:0:12} is in the history of REPORT_SINCE ${REPORT_SINCE:0:12} (git exit $since, its error is above), so the check for that landing cannot be chosen, at $sha. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and run the check again." >&2
+        exit 1 ;;
+    esac
+  fi
   if ! err="$(bash "$verify" verify ${report:+"$report"} ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
     [ -z "$exempt" ] || err="$err"$'\n'"not exempt as a direct commit: ${exempt#review-receipt: }"
     failed=$((failed + 1))

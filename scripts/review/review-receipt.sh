@@ -70,7 +70,17 @@ source "$SCRIPT_DIR/lib/report-store.sh"
 # shellcheck source=scripts/review/lib/verify-report.sh
 source "$SCRIPT_DIR/lib/verify-report.sh"
 
-is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
+# git merge-base --is-ancestor says no with exit 1. Any other exit is git failing (a commit object missing between the
+# two), and reading that as no skips the refusals it guards, such as a merged parent already in the first parent. A
+# receipt can name a commit this clone lacks (a lane head never fetched here); that one is no ancestor of anything here.
+is_ancestor() {
+  local rc=0 err
+  err="$(git merge-base --is-ancestor "$1" "$2" 2>&1)" || rc=$?
+  [ "$rc" -gt 1 ] || return "$rc"
+  git cat-file -e "$1^{commit}" 2>/dev/null && git cat-file -e "$2^{commit}" 2>/dev/null || return 1
+  printf '%s\n' "$err" >&2
+  fail "ANCESTRY: git cannot tell whether ${1:0:12} is an ancestor of ${2:0:12} (git exit $rc, its error is above), so no receipt check that rests on it can be trusted, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+}
 
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 
