@@ -65,13 +65,25 @@ xcodegen_signature() {
 # The plist is gitignored, so a fresh worktree starts without it. xcodegen snapshots
 # resources at generate time; generating before the copy produces a project that never
 # bundles it, and the app then crashes at launch with FirebaseCore I-COR000003.
-# Its one source is the tracked dev plist of the same checkout; the [Firebase] build phase
-# overwrites it with the dev or prod plist on every build, so only its presence matters here.
+# Its one source is the tracked dev plist of the same checkout. An existing plist is kept: the
+# [Firebase] build phase copies the dev or prod plist over it whenever Xcode runs that phase.
+# A symlink or a non-file at either path is refused: cp would write through the link or into
+# the directory, or copy a file from outside the checkout.
 provision_google_service_plist() {
   local plist="$IOS_DIR/Parentodo/Resources/GoogleService-Info.plist"
   local source="$IOS_DIR/GoogleService-Info-dev.plist"
+  if [ -L "$plist" ] || { [ -e "$plist" ] && [ ! -f "$plist" ]; }; then
+    log "ERROR: $plist is a symlink or not a regular file, so it cannot be provisioned" >&2
+    log "Fix: rm -rf -- $plist (it is gitignored), then run the same command again." >&2
+    exit 1
+  fi
   if [ -f "$plist" ]; then
     return 0
+  fi
+  if [ -L "$source" ]; then
+    log "ERROR: the source $source is a symlink; git tracks it as a regular file" >&2
+    log "Fix: git checkout -- parentodo-ios/GoogleService-Info-dev.plist, then run the same command again." >&2
+    exit 1
   fi
   if [ -f "$source" ]; then
     cp "$source" "$plist"
