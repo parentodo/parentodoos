@@ -4,7 +4,8 @@
 // red entry must still be a real one when the commit changes its check or its test.
 //   --all      the checks.d folder and the RED table (scripts/verify/red-fixtures.js) name the same checks, and every
 //              delegated row names a script test that preflight's check_script_tests runs.
-//   --staged   the same, when the commit stages a check, the table or a delegated row's test file. For each delegated
+//   --staged   the same, when the commit stages a check, the table, a delegated row's test file or this checker and
+//              what it loads (OWN). For each delegated
 //              row whose check script or test file is staged it also runs the proof of scripts/verify/lib/red-proof.js
 //              in a lane clone of the staged tree: the named test passes unskipped, and fails once the check is
 //              replaced by "exit 0". Preflight's script tests (checks-red-fixtures.test.js) prove every row.
@@ -18,6 +19,9 @@ const { laneClone } = require("./lane-clone.fixture");
 const ID = "RED-FIXTURE";
 const TABLE = "scripts/verify/red-fixtures.js";
 const CHECKS = "scripts/verify/checks.d/";
+// What decides this check's verdict besides the folder, the table and the red tests: a commit that stages only one of
+// these is judged (the folder against the table), never skipped. It proves no row: preflight's script tests prove all.
+const OWN = ["scripts/verify/check-red-fixtures.js", "scripts/verify/lib/red-proof.js", "scripts/verify/lane-clone.fixture.js", "scripts/verify/lib/test-events-reporter.mjs", "scripts/verify/preflight/script-test-files.sh"];
 
 function say(line) {
   try {
@@ -31,7 +35,7 @@ function findings(root, mode) {
   const delegated = Object.entries(RED).filter(([, entry]) => entry.kind === "delegated");
   let staged = null;
   if (mode === "--staged") {
-    const selection = selectStaged({ root, id: ID, pathspecs: [CHECKS, TABLE, ...new Set(delegated.map(([, entry]) => entry.file))] });
+    const selection = selectStaged({ root, id: ID, pathspecs: [CHECKS, TABLE, ...new Set(delegated.map(([, entry]) => entry.file))], own: OWN });
     if (selection.kind === "skip") return [];
     staged = selection.paths;
   }
