@@ -397,7 +397,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 
 ### 6.11.1 Guide 상세 히어로
 
-`GuideHeroImage`(`Shared/GuideTodoTitlePreview.swift:126`)가 이미 있다. 남기고 restyle 한다. D-14 의 「히어로를 넣지 않는다」는 코드와 맞지 않는다(1절 예외).
+`GuideHeroImage`(`Shared/GuideTodoTitlePreview.swift:122`)가 이미 있다. 남기고 restyle 한다. D-14 의 「히어로를 넣지 않는다」는 코드와 맞지 않는다(1절 예외).
 
 | 항목 | 값 |
 |------|----|
@@ -591,7 +591,7 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 | 토스트 | `CompletionUndoToast` `Main/HomeCompletionUndoToast.swift:9` | 불일치 | 검정 86% 표면, SF 글꼴 |
 | 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:90` | 이미지 일치 | 자리 표시가 r12, 그라디언트, SF 글꼴 (6.18) |
 | 기간 순서 편집 | `Setting/SettingView+PeriodDisplay.swift:10-40` | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): 「保存」은 `DSSectionHeader`의 `.save` 액세서리(S 크기 분홍 `DSButton`, `DesignSystem/Components/DSSectionHeader.swift:29, 69`)다. `SettingActionCapsule`은 `bad5e56d`에서 지웠다 (6.4) |
-| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:126` | 크기 일치 | 뒤로 버튼에 펠트·그림자 없음, 꺾쇠가 SF Symbol (6.11.1) |
+| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:122` | 크기 일치 | 뒤로 버튼에 펠트·그림자 없음, 꺾쇠가 SF Symbol (6.11.1) |
 
 `DSButton`, `DSChip`, `DSModal`, `DSBottomSheet`, `DSTabBar` 는 앱 호출처가 0 이다. 테스트 `ParentodoTests/DesignSystemTokenCoverageTests.swift` 만 참조한다.
 
@@ -641,7 +641,7 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 |------|------|------|
 | 기간 표시 순서 편집 모드 | `Setting/SettingView+PeriodDisplay.swift:14-39` | 6.4 |
 | main 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:90` | 6.18 |
-| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:126` | 6.11.1. D-14 는 코드와 불일치 |
+| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:122` | 6.11.1. D-14 는 코드와 불일치 |
 | 성별 「指定なし」 (Figma 「不明」) | `Models/HardcodedData.swift:13-16` | 6.9. D-11 은 코드와 불일치 |
 
 ## 11. 불일치 기록
