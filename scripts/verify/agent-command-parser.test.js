@@ -203,3 +203,33 @@ test("a piped heredoc and a heredoc written then run on its line are still read"
     assert.equal(evaluate(command).allowed, false, command);
   }
 });
+
+test("forms the round-2 fix first let through are refused", () => {
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    for (const command of [
+      "F=(a{ )\n" + line(words),
+      "echo ${x:-a #}; " + line(words),
+      "cat > c.sh <<'EOF' && bash c.sh\nx=1; $x " + line(words) + "\nEOF",
+      atKey(words, KEY[name], (x) => "${:-" + x + "}"),
+      atKey(words, KEY[name], (x) => "${(q)y:-" + x + "}"),
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of [
+    "printf '%s\\n' -n | xargs git commit -m x",
+    nest("git -c core.hooksPath=/dev/null commit -m x", 5),
+    nest("firebase --project prod deploy", 6),
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+});
+
+test("parameter defaults nested past the work budget are refused", () => {
+  const verdict = evaluate("echo " + "${x:-".repeat(20000) + "}".repeat(20000));
+  assert.equal(verdict.id, "PARSE-BUDGET");
+});
+
+test("a comment inside a substitution hides the rest of its line, as in zsh and bash", () => {
+  assert.equal(evaluate("echo $(echo x # ) ; firebase deploy\n)").allowed, true);
+});
