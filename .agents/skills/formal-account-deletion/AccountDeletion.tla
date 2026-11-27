@@ -287,15 +287,21 @@ StepFinal(u) ==
         waiting == rec[u].fpa = "pending"
         rediscovered == \E f \in Fams : FamDb(f) = d /\ Named(f, u)
         finish == ~waiting /\ ~rediscovered
+        \* recursiveDelete(family/{f}) removes whatever is at the path, a family document included.
+        Swept(f) == finish /\ FamDb(f) = d /\ fence[d][u].fams[f] = "purged"
     IN  /\ run[u].pc = "final"
         /\ rec' = IF waiting THEN [rec EXCEPT ![u].state = "waiting"] ELSE rec
         /\ run' = [run EXCEPT ![u] = IF waiting THEN Idle
                                      ELSE IF rediscovered THEN [pc |-> "detach", db |-> d, pend |-> {}, cur |-> "none"]
                                      ELSE AfterDb(u)]
-        /\ residue' = [f \in Fams |-> IF finish /\ FamDb(f) = d /\ fence[d][u].fams[f] = "purged" THEN FALSE ELSE residue[f]]
+        /\ fam' = [f \in Fams |-> IF Swept(f) THEN NoFam ELSE fam[f]]
+        /\ mem' = [f \in Fams |-> IF Swept(f) THEN [v \in Uids |-> "none"] ELSE mem[f]]
+        /\ todo' = [f \in Fams |-> IF Swept(f) THEN [v \in Uids |-> "none"] ELSE todo[f]]
+        /\ refs' = [f \in Fams |-> IF Swept(f) THEN {} ELSE refs[f]]
+        /\ residue' = [f \in Fams |-> IF Swept(f) THEN FALSE ELSE residue[f]]
         /\ fence' = IF finish THEN [fence EXCEPT ![d][u] = [exists |-> TRUE, done |-> TRUE, fams |-> [f \in Fams |-> "none"]]]
                     ELSE fence
-        /\ UNCHANGED <<fam, mem, todo, refs, marker, userDoc, auth, trig, flight, purgedBy, faults, devWrites>>
+        /\ UNCHANGED <<marker, userDoc, auth, trig, flight, purgedBy, faults, devWrites>>
 
 \* getAuth().deleteUser(uid); auth/user-not-found counts as success.
 StepDeleteAuth(u) ==
@@ -419,6 +425,21 @@ DeviceUserDoc(u, d) ==
     /\ devWrites' = devWrites + 1
     /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, fence, rec, run, auth, trig, flight, purgedBy, faults>>
 
+\* ForgedRecreate: a client commits the bootstrap batch (FamilyCreation.swift) at a chosen ID that a purge
+\* deleted, through the Rules' validFamilyCreate. A former Member knows the ID. The documents under the path
+\* stay where they are (residue is unchanged).
+ForgedRecreate(v, f) ==
+    /\ devWrites < MaxDeviceWrites
+    /\ ~fam[f].exists
+    /\ marker[f] # "none" \/ (\E u \in Uids : f \in purgedBy[u])   \* f was purged
+    /\ ~fence[FamDb(f)][v].exists                        \* Rules: !accountDeletionRequested()
+    /\ userDoc[FamDb(f)][v]
+    /\ \A g \in Fams : mem[g][v] # "linked"                \* users/{v}: family_id == null
+    /\ fam' = [fam EXCEPT ![f] = [Family({v}, {}) EXCEPT !.createdBy = v]]
+    /\ mem' = [mem EXCEPT ![f][v] = "linked"]
+    /\ devWrites' = devWrites + 1
+    /\ UNCHANGED <<todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults>>
+
 \* OtherParentLeave: a parent that is not deleting leaves. The last one out starts the 30-day wait.
 OtherParentLeave(v, f) ==
     /\ rec[v].state = "none"
@@ -469,7 +490,7 @@ DailyRecheck(f) ==
 Next ==
     \/ \E u \in Uids :
         \/ Request(u) \/ Claim(u) \/ RunnerStep(u) \/ Yield(u) \/ Crash(u) \/ LeaseExpire(u) \/ WaitElapses(u)
-        \/ \E f \in Fams : Join(u, f) \/ OtherParentLeave(u, f) \/ (\E k \in Kinds : DeviceRef(u, f, k))
+        \/ \E f \in Fams : Join(u, f) \/ OtherParentLeave(u, f) \/ ForgedRecreate(u, f) \/ (\E k \in Kinds : DeviceRef(u, f, k))
         \/ \E d \in Dbs : DeviceUserDoc(u, d)
     \/ \E t \in AllTriggers : TriggerGuard(t) \/ TriggerWrite(t) \/ TriggerFail(t)
     \/ \E f \in Fams : ThirtyDaysPass(f) \/ DailyPurge(f) \/ DailyMarkOnly(f) \/ DailyRecheck(f)
