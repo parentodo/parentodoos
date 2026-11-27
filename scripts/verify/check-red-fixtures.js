@@ -8,7 +8,7 @@
 //              what it loads (OWN). For each delegated
 //              row whose check script or test file is staged it also runs the proof of scripts/verify/lib/red-proof.js
 //              in a lane clone of the staged tree: the named test passes unskipped, and fails once the check is
-//              replaced by "exit 0". Preflight's script tests (checks-red-fixtures.test.js) prove every row.
+//              replaced by "exit 0", ended by an "exit 0" before its first command, and ended by a silent "exit 1". Preflight's script tests (checks-red-fixtures.test.js) prove every row.
 const fs = require("node:fs");
 const path = require("node:path");
 const { RED, parity } = require("./red-fixtures");
@@ -46,12 +46,12 @@ function findings(root, mode) {
   }
   const toProve = staged === null ? [] : delegated.filter(([check, entry]) => staged.includes(CHECKS + check) || staged.includes(entry.file));
   if (toProve.length === 0) return out;
-  say(`${ID}: proving the red test of ${toProve.map(([check]) => check.slice(0, 2)).join(", ")} with the check replaced by "exit 0", in a copy of the staged tree.`);
+  say(`${ID}: proving the red test of ${toProve.map(([check]) => check.slice(0, 2)).join(", ")} with the check made unable to judge (three ways), in a copy of the staged tree.`);
   const clone = laneClone({ source: root, branch: "red-proof-lane", heavy: true });
   try {
     for (const [check, entry] of toProve) {
       const proof = proveDelegated(clone, check, entry);
-      if (!proof.ok) out.push(`${ID}: ${proof.problem}, at ${entry.file}:1. Fix: make the test "${entry.name}" run the real ${CHECKS}${check} on an input it must refuse and assert that it fails, with no skip; or name a test that does in the row of ${check} in ${TABLE}.`);
+      if (!proof.ok) out.push(`${ID}: ${proof.problem}, at ${entry.file}:1. Fix: make the test "${entry.name}" run the real ${CHECKS}${check} on an input it must refuse and assert the finding it prints, with no skip; or name a test that does in the row of ${check} in ${TABLE}.`);
     }
   } finally {
     clone.remove();

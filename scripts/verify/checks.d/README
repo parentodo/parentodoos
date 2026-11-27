@@ -148,8 +148,11 @@ Contract for one check
   itself on a clone, which must pass before the break and fail after it with the ID, "at <the broken file>:", "Fix:"
   and a text only that break makes it print. delegated({ file, name, why }) names an existing script test instead, for
   a check that needs a tool or a second repo: the proof (scripts/verify/lib/red-proof.js) runs that test, which must
-  pass unskipped, then replaces the check with "exit 0" in the clone, and the test must fail. Preflight's script tests
-  prove every row; a commit proves the delegated rows whose check or test file it stages.
+  pass unskipped, then takes the verdict out of the check in the clone three ways, and the test must fail each time:
+  the check replaced with "exit 0"; "exit 0" put before its first command with the rest of its text kept; a silent
+  "exit 1" put there. So the named test has to run the real check and assert the finding it prints: a test that only
+  reads the check's file, or only asserts a non-zero exit, is refused. Preflight's script tests prove every row; a
+  commit proves the delegated rows whose check or test file it stages.
 
 Slow checks (the rest take under a second; measured on the M4)
 - 11-architecture.sh: the first run for a version of parentodo-ios/ArchitectureRules builds the checker, about 5

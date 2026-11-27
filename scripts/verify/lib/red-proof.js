@@ -4,9 +4,12 @@
 // proof runs it, in a lane clone and never in the checkout the user works in:
 //   1. the test file is one preflight's check_script_tests runs (script_test_files, the gate's own list);
 //   2. the named test runs once and passes, with no skip and no todo;
-//   3. the check script is replaced, in the clone only, by one that exits 0 (same first line, same "# run-checks:"
-//      lines, same mode), and committed there so a test that goes through run-checks.sh sees it;
-//   4. the same test now fails.
+//   3. the check script is made unable to judge, in the clone only, and committed there so a test that goes through
+//      run-checks.sh sees it. Three ways, one after the other (SABOTAGES):
+//        replaced by one that exits 0 (same first line, same "# run-checks:" lines, same mode);
+//        "exit 0" put before its first command, the rest of its text kept, which a test that only reads the file passes;
+//        a silent "exit 1" put there, which a test that only asserts "it fails" (a usage error is enough) passes;
+//   4. the same test fails under each of the three.
 // The clone is reset before and after, so a killed proof leaves "exit 0" only in a temp folder that the next reset
 // repairs. A step that cannot be shown is a problem, never a pass.
 //   proveDelegated(clone, check, entry) -> { ok: true, seconds } | { ok: false, problem, seconds }
@@ -29,8 +32,26 @@ function scriptTestFiles(root) {
 
 function exitZero(script) {
   const head = script.split("\n").slice(0, 10);
-  return [...head.filter((line, i) => (i === 0 && line.startsWith("#!")) || /^# run-checks: /.test(line)), "exit 0", ""].join("\n");
+  return [...head.filter(isHeader), "exit 0", ""].join("\n");
 }
+
+const isHeader = (line, i) => (i === 0 && line.startsWith("#!")) || /^# run-checks: /.test(line);
+
+// The script with one line put before its first command: after the "#!" line and the "# run-checks:" lines, which
+// stay where run-checks.sh reads them.
+function endedEarly(script, line) {
+  const lines = script.split("\n");
+  let at = 0;
+  for (let i = 0; i < Math.min(lines.length, 10); i += 1) if (isHeader(lines[i], i)) at = i + 1;
+  return [...lines.slice(0, at), line, ...lines.slice(at)].join("\n");
+}
+
+// Each way the proof takes the verdict out of a check: { how, text(script), proves }.
+const SABOTAGES = [
+  { how: 'replaced by "exit 0"', text: exitZero, so: "it never sees that check fail" },
+  { how: 'given "exit 0" before its first command, with the rest of its text kept', text: (script) => endedEarly(script, "exit 0"), so: "it reads the check's file and never runs it to a failure" },
+  { how: 'given a silent "exit 1" before its first command', text: (script) => endedEarly(script, "exit 1"), so: "it asserts only that the check fails, which a usage error does too, and never the finding the check prints" },
+];
 
 // The results of the one named test: every other test of the file is filtered out by node.
 function runNamed(clone, entry) {
@@ -59,15 +80,19 @@ function problemOf(clone, check, entry) {
 
   const file = path.join(clone.dir, script);
   const mode = fs.statSync(file).mode & 0o777;
-  fs.writeFileSync(file, exitZero(fs.readFileSync(file, "utf8")));
-  fs.chmodSync(file, mode);
-  clone.git("add", "--", script);
-  clone.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", "red proof: " + check + " replaced by exit 0");
-  const after = runNamed(clone, entry);
-  if (after.length === 1 && after[0].type === "test:pass" && after[0].skip === undefined && after[0].todo === undefined) {
-    return `${test} still passes when ${check} is replaced by "exit 0", so it never sees that check fail`;
+  const intact = fs.readFileSync(file, "utf8");
+  for (const sabotage of SABOTAGES) {
+    clone.reset();
+    fs.writeFileSync(file, sabotage.text(intact));
+    fs.chmodSync(file, mode);
+    clone.git("add", "--", script);
+    clone.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", "red proof: " + check + " cannot judge");
+    const after = runNamed(clone, entry);
+    if (after.length === 1 && after[0].type === "test:pass" && after[0].skip === undefined && after[0].todo === undefined) {
+      return `${test} still passes when ${check} is ${sabotage.how}, so ${sabotage.so}`;
+    }
+    if (after.length !== 1 || after[0].type !== "test:fail") return `${test} did not run to a failure when ${check} was ${sabotage.how} (it was skipped or did not run), so it does not show the check failing`;
   }
-  if (after.length !== 1 || after[0].type !== "test:fail") return `${test} did not run to a failure when ${check} was replaced by "exit 0" (it was skipped or did not run), so it does not show the check failing`;
   return null;
 }
 
