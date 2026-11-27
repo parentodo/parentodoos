@@ -38,17 +38,22 @@ final class DeviceDataEraser {
 
     /// Signing out of Auth notifies the auth-state listener, which asks for an erase again; that
     /// second call returns at once.
-    func erase(reason: SignOutReason, store: FamilyDataStore) async throws {
-        guard !isErasing else { return }
+    /// Returns false when a user-data step failed, so the data may still be on the device.
+    @discardableResult
+    func erase(reason: SignOutReason, store: FamilyDataStore) async throws -> Bool {
+        guard !isErasing else { return true }
         isErasing = true
         defer { isErasing = false }
+        var erased = true
         for step in steps where reason.erasesDeviceData || !step.erasesUserData {
             do {
                 try await step.run(reason, store)
             } catch where !step.isRequired {
+                if step.erasesUserData { erased = false }
                 CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "eraseDevice", "step": step.name]))
             }
         }
+        return erased
     }
 
     /// The user-data steps alone, for data a previous sign-out kept when a different uid signs in.
@@ -72,6 +77,9 @@ final class DeviceDataEraser {
     }
 }
 
+/// r5 F1: a Firestore cache could not be cleared; FirestoreFactory keeps it for the next clear.
+struct FirestoreCacheNotCleared: Error {}
+
 extension DeviceDataEraser {
     /// Auth goes first because it is the only step that can refuse: a failed sign-out then leaves
     /// the session as it was instead of a signed-in user with an erased device.
@@ -90,7 +98,7 @@ extension DeviceDataEraser {
                 rescheduleCoordinator.resetSession()
             },
             Step(name: "firestore", isRequired: false, erasesUserData: true) { _, _ in
-                await FirestoreFactory.terminateAndClearAll()
+                guard await FirestoreFactory.terminateAndClearAll() else { throw FirestoreCacheNotCleared() }
             },
             Step(name: "badge", isRequired: false) { _, _ in
                 try await UNUserNotificationCenter.current().setBadgeCount(0)
