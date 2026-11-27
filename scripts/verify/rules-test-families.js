@@ -189,6 +189,35 @@ async function run() {
     fields: { birth_date: s("2024-01-01"), updated_at: ts() },
     updateMask: ["birth_date", "updated_at"],
   }], owner.idToken));
+  const restoredMember = memberDoc(null, "child", { archived_by: n(), deletion_reason: n() });
+  await seedAdmin(`${root}/members/child-never-archived`, restoredMember);
+  await expectAllowed("#127 active parent can rename a Member that carries no revision", commit([{
+    path: `${root}/members/child-never-archived`,
+    fields: { name: s("새 이름"), updated_at: ts() },
+    updateMask: ["name", "updated_at"],
+  }], owner.idToken));
+  await seedAdmin(`${root}/members/child-restored`, { ...restoredMember, revision: i(2) });
+  await expectAllowed("#127 active parent can rename a Member whose revision archive and restore wrote", commit([{
+    path: `${root}/members/child-restored`,
+    fields: { name: s("새 이름"), updated_at: ts() },
+    updateMask: ["name", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#127 active parent cannot change a Member revision", commit([{
+    path: `${root}/members/child-restored`,
+    fields: { revision: i(3), updated_at: ts() },
+    updateMask: ["revision", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#127 active parent cannot remove a Member revision", commit([{
+    path: `${root}/members/child-restored`,
+    fields: { updated_at: ts() },
+    updateMask: ["revision", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#127 active parent cannot create a Member with a revision", firestore(
+    "PATCH",
+    `${root}/members/child-created-with-revision`,
+    owner.idToken,
+    memberDoc(null, "child", { revision: i(0) })
+  ));
   await expectAllowed("ADR 0002 active parent can backfill a civil birth date", commit([{
     path: `${root}/members/child-1`,
     fields: { birth_civil_date: s("2024-01-01"), updated_at: ts() },
