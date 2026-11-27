@@ -211,6 +211,36 @@ test("XDG_CONFIG_HOME, HOME and DEVELOPER_DIR cannot rewrite where an order is r
   assert.deepEqual(refused, [["XDG_CONFIG_HOME", true], ["HOME", true], ["DEVELOPER_DIR", true]]);
 });
 
+test("a write to the scratch config between the URL check and ls-remote cannot choose the commit", () => {
+  const origin = originRepo();
+  const forge = originRepo();
+  forge.publish("race", orderBody("race", "parentodo-prod", "apply"));
+  const childProcess = require("node:child_process");
+  const real = childProcess.execFileSync;
+  const modulePath = require.resolve("./unsubscribe-legacy-guides-order");
+  let scratch = null;
+  // the timed write of the race, made deterministic: it lands right before the ls-remote that picks the commit
+  childProcess.execFileSync = function (file, args, ...rest) {
+    const gitDir = (args || []).find((arg) => typeof arg === "string" && arg.startsWith("--git-dir="));
+    if (gitDir && args.includes("init")) scratch = gitDir.slice("--git-dir=".length);
+    if (scratch && args.includes("ls-remote") && !args.includes("--get-url")) {
+      fs.appendFileSync(path.join(scratch, "config"), `[url "${forge.bare}"]\n\tinsteadOf = ${origin.bare}\n`);
+    }
+    return real.call(this, file, args, ...rest);
+  };
+  delete require.cache[modulePath];
+  try {
+    const { readOrderFromOrigin } = require("./unsubscribe-legacy-guides-order");
+    const result = readOrderFromOrigin("race", origin.source);
+    assert.ok(scratch, "the read made a scratch repository");
+    assert.equal(result.text, undefined, "a forged order was read");
+    assert.equal(typeof result.refusal, "string");
+  } finally {
+    childProcess.execFileSync = real;
+    delete require.cache[modulePath];
+  }
+});
+
 test("the order-check git gets only allow-listed variables, with HOME from the account", () => {
   const os = require("node:os");
   const given = {

@@ -4,7 +4,8 @@
 // remote dev/build has it now: it got there through the hooks and an independent review receipt. The worktree, the
 // index and local commits are never read, so skip-worktree, a planted file or a local commit cannot stand in for it.
 // Only the checkout's origin URL is read from it. ls-remote, fetch and cat-file run by URL in a fresh scratch bare repo,
-// so the checkout's objects, refs, replace objects and repo config play no part; git runs by absolute path with
+// so the checkout's objects, refs, replace objects and repo config play no part; both ls-remote calls run outside any
+// repository, and a fetch redirected by a write to the scratch config must still hash to the commit ls-remote named; git runs by absolute path with
 // --no-replace-objects and an allow-listed environment, and only the exact ref refs/heads/<branch> counts. What this cannot
 // stop: an agent that repoints origin, rewrites user-level config (~/.gitconfig, ~/.ssh/config), edits this script or
 // opens firebase-admin itself. The order guards
@@ -55,6 +56,17 @@ function scratchGit(scratch, args, options = {}) {
   });
 }
 
+// Runs with no repository at all (cwd /, GIT_CEILING_DIRECTORIES=/), so no repo config, not even the scratch repo's,
+// which another process could write between two calls, can rewrite the URL or pick the commit.
+function remoteGit(args) {
+  return execFileSync(GIT, ["--no-replace-objects", ...args], {
+    cwd: "/",
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    env: { ...cleanEnv(process.env), GIT_CEILING_DIRECTORIES: "/" },
+  });
+}
+
 // cat-file does not re-hash what it reads, so every object on the order's path is hashed again: a commit whose hash
 // checks names its tree truly, and so on down to the blob.
 function objectIntact(scratch, type, id) {
@@ -89,14 +101,19 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
     if (!result.refusal) reads.set(key, result);
     return result;
   } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
+    try {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    } catch (error) {
+      // a process writing into the scratch repo during the read; the read itself already ended
+      process.stderr.write(`owner order: could not remove ${scratch} (${error.code}); remove it by hand\n`);
+    }
   }
 }
 
 function readAt(scratch, url, id, source, fix) {
   let resolved;
   try {
-    resolved = scratchGit(scratch, ["ls-remote", "--get-url", url]).trim();
+    resolved = remoteGit(["ls-remote", "--get-url", url]).trim();
   } catch {
     resolved = null;
   }
@@ -105,7 +122,7 @@ function readAt(scratch, url, id, source, fix) {
   const ref = `refs/heads/${source.branch}`;
   let listing;
   try {
-    listing = scratchGit(scratch, ["ls-remote", url, ref]);
+    listing = remoteGit(["ls-remote", url, ref]);
   } catch {
     return { refusal: `could not read ${source.remote}/${source.branch} (network or credentials). ${fix}` };
   }
