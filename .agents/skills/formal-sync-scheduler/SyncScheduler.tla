@@ -659,7 +659,9 @@ Send(d, p) ==
          \* departed actor's re-send of a decided shift replays the stored result. The QA lane must find the family without
          \* users.family_id for that read (#110: commitChainShift takes the family id from the request).
          replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt
-         stored == isPurge /\ ~Gone(o.dev) /\ (receipt[i].out = "ok" \/ (Fixed("QA") /\ doc \in Terminal))
+         \* A purge is a P-S callable too (design-qa-receipts-v2 row 3): with QA its receipt is read first, for a departed
+         \* actor as well; code today refuses a gone actor first.
+         stored == isPurge /\ (Fixed("QA") \/ ~Gone(o.dev)) /\ (receipt[i].out = "ok" \/ (Fixed("QA") /\ doc \in Terminal))
          stDone == isStatus /\ Fixed("QA") /\ doc \in Terminal
          stMissing == isStatus /\ Fixed("QA") /\ Fixed("LC2") /\ doc = "absent"
          \* A create transaction reads its op doc and, unless it is queued, writes nothing and returns (code
@@ -691,11 +693,11 @@ Send(d, p) ==
                 []   shTerm -> [out |-> "terminal", rows |-> EmptyFn]
                 []   OTHER -> [out |-> e.out,
                                rows |-> IF e.out = "ok" THEN [c \in e.scope |-> VRow(newSrv[c])] ELSE EmptyFn]
-         \* The status transaction acked the op doc itself (QA), a create transaction always does, and with QA a shift's
-         \* ok (evaluated or replayed) sets its op doc in the same transaction (design-qa-receipts-v2 P-S step 5), so no ack
-         \* transaction follows.
+         \* The status transaction acked the op doc itself (QA), a create transaction always does, and with QA a shift's or
+         \* a purge's ok (evaluated or replayed) sets its op doc in the same transaction (design-qa-receipts-v2 P-S step 5),
+         \* so no ack transaction follows.
          inTxn == res.out = "ok" /\ ((isStatus /\ Fixed("QA") /\ (stDone \/ doc = "queued")) \/ isCreate
-                                     \/ (isShift /\ Fixed("QA") /\ doc \in {"queued", "acknowledged"}))
+                                     \/ ((isShift \/ isPurge) /\ Fixed("QA") /\ doc \in {"queued", "acknowledged"}))
      IN IF ~online[d]
         THEN /\ SetSlot(d, p, [s EXCEPT !.ph = IF p = "direct" THEN "store" ELSE "replied", !.out = "network"])
              /\ UNCHANGED <<subj, srv, rev, srvOps, receipt, used, applied, appliedIds, cause, ideal>>
@@ -710,22 +712,14 @@ Send(d, p) ==
                      /\ ideal' = [c \in Todos |-> IF c \in e.scope \cup Owing(i) THEN ideal[c] + o.delta
                                                   ELSE ideal[c]]
                      /\ UNCHANGED cause
-                \* The first terminal result decides the op (QA); a gone actor's later refusal is not its cause, except when LC5e is
-                \* on, the reply is not lost and the device has told the user no refusal of this op yet: the reply reaches the
-                \* device, which ends the op on it, and the first thing the user hears is why (notAllowed), not the stored
-                \* result the lost first reply carried. Once the device has told the stored result (it can, through the store,
-                \* while a drain pass still holds the op), that told result stays the cause.
-                ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt
-                                            /\ ~(Fixed("LC5e") /\ ~lose
-                                                  /\ \A k \in DOMAIN told[i] : told[i][k] \in {"ok", "retry"}))
-                                 THEN [cause EXCEPT ![i] = e.cause] ELSE cause
+                ELSE /\ cause' = IF evals THEN [cause EXCEPT ![i] = e.cause] ELSE cause
                      /\ UNCHANGED <<subj, srv, rev, applied, appliedIds, ideal>>
              \* QA as decided: a receipt for every terminal outcome, a refusal before the registration read included.
-             /\ receipt' = IF \/ isShift /\ Fixed("QA") /\ evals /\ ~Retryable(e.out) /\ ~Gone(o.dev)
+             /\ receipt' = IF \/ isShift /\ Fixed("QA") /\ evals /\ ~Retryable(e.out)
                               \/ isPurge /\ evals /\ e.out = "ok"
                            THEN [receipt EXCEPT ![i] = [out |-> e.out, rows |-> res.rows]] ELSE receipt
              /\ srvOps' = IF \/ (isCreate \/ (isStatus /\ Fixed("QA"))) /\ evals /\ e.out = "ok" /\ doc = "queued"
-                             \/ isShift /\ Fixed("QA") /\ res.out = "ok" /\ doc = "queued"
+                             \/ (isShift \/ isPurge) /\ Fixed("QA") /\ res.out = "ok" /\ doc = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> "acknowledged", code |-> ""]] ELSE srvOps
              /\ SetSlot(d, p, [s EXCEPT !.ph = IF p = "direct" /\ (lose \/ res.out # "ok") THEN "store" ELSE "replied",
                                         !.out = IF lose THEN "network" ELSE res.out,

@@ -254,4 +254,39 @@ cfg: Deactivate-noLC5s-live.cfg
 why: decided without LC5: the departed parent's refusal is a retryable server error, so the drain retries for ever (the half without LC5s)
 file: Deactivate-noLC5s-live.cfg
 from: "LC5", 
-to: 
+to:
+
+invariant: ReportedOutcomeMatchesServer
+cfg: Deactivate-decided.cfg
+why: a departed parent's shift re-send is refused before its receipt is read (code-today order under QA): an applied shift whose ack failed is told notAllowed
+file: SyncScheduler.tla
+from: replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt
+to: replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt /\ ~Gone(o.dev)
+
+invariant: ReportedOutcomeMatchesServer
+cfg: Rejoin-decided.cfg
+why: a departed parent's purge re-send is refused before its receipt is read (code-today order under QA): an applied purge whose ack failed is told notAllowed
+file: SyncScheduler.tla
+from: stored == isPurge /\ (Fixed("QA") \/ ~Gone(o.dev))
+to: stored == isPurge /\ ~Gone(o.dev)
+
+invariant: DeadEndIsQuiet
+cfg: ShiftOnly-decided.cfg
+why: a shift's ok no longer sets its op doc in the server transaction although no ack transaction follows (inTxn): the doc stays queued
+file: SyncScheduler.tla
+from: \/ (isShift \/ isPurge) /\ Fixed("QA") /\ res.out = "ok" /\ doc = "queued"
+to: \/ FALSE
+
+invariant: AcknowledgedImpliesApplied
+cfg: ShiftOnly-decided.cfg
+why: the server transaction acknowledges a shift's op doc on any outcome, a refusal included
+file: SyncScheduler.tla
+from: \/ (isShift \/ isPurge) /\ Fixed("QA") /\ res.out = "ok" /\ doc = "queued"
+to: \/ (isShift \/ isPurge) /\ Fixed("QA") /\ doc = "queued"
+
+invariant: DeadEndIsQuiet
+cfg: ShiftOnly-decided.cfg
+why: a shift's ok on a missing op doc counts as acked in the transaction, so no ack waits for the doc (LC2)
+file: SyncScheduler.tla
+from: doc \in {"queued", "acknowledged"}))
+to: doc \in {"queued", "acknowledged", "absent"}))
