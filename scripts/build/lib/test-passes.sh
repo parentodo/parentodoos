@@ -4,7 +4,6 @@
 source "$SCRIPT_DIR/lib/render-skip.sh"
 source "$SCRIPT_DIR/lib/test-pass.sh"
 source "$SCRIPT_DIR/lib/coverage-gate.sh"
-source "$SCRIPT_DIR/lib/anchor-timeout.sh"
 source "$SCRIPT_DIR/lib/formal-step.sh"
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
@@ -34,7 +33,8 @@ if phases_need_emulators; then
 
   # One build-for-testing, then separate test-without-building passes:
   #   1. Unit pass        — ParentodoTests minus Integration/ and the replay suites — hermetic, coverage gate
-  #   2. Replay runs      — one per row of build/replay-suites.txt that has no recorded pass for its inputs — beside
+  #   2. Replay runs      — one per row of build/replay-suites.txt that has no recorded pass for its inputs (the merge
+  #                         gate's anchor shards are a row, merge-gate=only) — beside
   #                         the unit pass on every other free simulator, and after the integration pass on this one
   #   3. Integration pass — ParentodoTests/Integration/ only — requires emulator, fresh process
   #   4. UI pass          — ParentodoUITests — its own scheme and build, needs Keychain/Firestore reset
@@ -50,11 +50,10 @@ if phases_need_emulators; then
   fi
   TEST_OUTPUT_DIR="$(cd "$TEST_OUTPUT_DIR" && pwd -P)"
   XCRESULT_UNIT="$TEST_OUTPUT_DIR/Parentodo-unit.xcresult"
-  XCRESULT_ANCHOR="$TEST_OUTPUT_DIR/Parentodo-anchor.xcresult"
   XCRESULT_INTEGRATION="$TEST_OUTPUT_DIR/Parentodo-integration.xcresult"
   XCRESULT_UI="$TEST_OUTPUT_DIR/Parentodo-ui.xcresult"
   COVERAGE_SUMMARY_PATH="$TEST_OUTPUT_DIR/coverage-summary.json"
-  rm -rf "$XCRESULT_UNIT" "$XCRESULT_ANCHOR" "$TEST_OUTPUT_DIR"/Parentodo-replay-* "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
+  rm -rf "$XCRESULT_UNIT" "$TEST_OUTPUT_DIR"/Parentodo-replay-* "$XCRESULT_INTEGRATION" "$XCRESULT_UI"
   rm -f "$COVERAGE_SUMMARY_PATH"
   : > "$BUILD_LOG"
 
@@ -191,24 +190,6 @@ if phases_need_emulators; then
     fi
   fi
   bg_check
-
-  # Pass 1b, merge gate only (--gate): the anchor graph shards the unit pass leaves out (it runs every 16th), on this
-  # run's simulator after the unit pass, with their own limit (lib/anchor-timeout.sh). TEST_RUNNER_PARENTODO_ANCHOR_REPLAY
-  # is set in a subshell, so no other pass, replay run or replay cache key sees it. Coverage YES like the build the
-  # products come from; the coverage gate does not read this result. The suite runs on the main actor
-  # (FamilyDataStore), so in-process parallel testing cannot speed it up.
-  # GATE_ANCHOR_REPLAY_PASS (local-build.sh) is the pass's one switch; off, the gate says so here too.
-  if phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ] && [ "$GATE_ANCHOR_REPLAY_PASS" != on ]; then
-    log "ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh"
-  elif phase_selected unit && [ "$GATE_ANCHOR_PASS" = true ]; then
-    run_pid_dir
-    if ! ( export TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest
-          run_test_pass "anchor" "$SIMULATOR_ID" "$XCRESULT_ANCHOR" YES \
-            "-only-testing:ParentodoTests/FormalAnchorGraphReplayTests" \
-            "-parallel-testing-enabled" "NO" ); then
-      exit 1
-    fi
-  fi
 
   # Pass 2: Integration tests. Coverage=YES, measures Repository coverage.
   #

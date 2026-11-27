@@ -23,9 +23,11 @@ const DESIGN = [
 const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
 const RANK = { docs: 0, design: 1, full: 2 };
 
-// --gate adds the anchor pass (local-build.sh): the anchor graph shards the unit pass leaves out. FSCHED_GRAPH_SHARDS=all
-// replays every reconciler graph shard (owner rule Q-F3). --formal-checked-by-gate: the check-formal-model.js --gate row
-// ran formal-scheduler/check.sh on this tree, so local-build does not run it again (lib/formal-step.sh).
+// --gate adds the merge-gate=only replay row FormalAnchorGraphReplayRest (the anchor graph shards the unit pass leaves
+// out), while GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is on; off by owner order 2026-11-26.
+// FSCHED_GRAPH_SHARDS=all replays every reconciler graph shard (owner rule Q-F3). --formal-checked-by-gate: the
+// check-formal-model.js --gate row ran formal-scheduler/check.sh on this tree, so local-build does not run it again
+// (lib/formal-step.sh).
 const FULL_LOCAL_BUILD_ROW = "FSCHED_GRAPH_SHARDS=all ~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app --formal-checked-by-gate";
 // Offset 450 keeps the emulator suites off the build-slot offsets local-build leases, the default suite and the
 // rules (300) and lifecycle (420) suites; functions-emulator-gate.test.js checks every fixed port (firebase-tools
