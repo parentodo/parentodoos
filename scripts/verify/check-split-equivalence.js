@@ -27,6 +27,7 @@
 
 const { spawnSync } = require("node:child_process");
 const { changedPaths } = require("./lib/changed-paths");
+const { backtickTitleAt } = require("../../functions/tools/js-tokens");
 
 const SWIFT_ROOTS = ["parentodo-ios/ParentodoTests", "parentodo-ios/ParentodoUITests"];
 const TEST_ROOT = SWIFT_ROOTS[0];
@@ -79,7 +80,7 @@ function filesAt(ref) {
   return files;
 }
 
-const JS_TITLE = /^[ \t]*(?:await\s+)?(?:\w+\.)?(?:test|it)(?:\.(only|skip|todo))?\s*\(\s*(["'`])((?:\\.|(?!\2)[^\\\n])*)\2/gm;
+const JS_TITLE = /^[ \t]*(?:await\s+)?(?:\w+\.)?(?:test|it)(?:\.(only|skip|todo))?\s*\(\s*(?:(["'])((?:\\.|(?!\2)[^\\\n])*)\2|(`))/gm;
 const JS_GROUP = /\b(?:describe|suite)(?:\.(only|skip|todo))?\s*\(/g;
 const JS_OFF_OPTION = /\b(?:skip|todo)\s*:\s*(?!false\b|0\b|null\b|undefined\b|""|'')\S/;
 
@@ -194,14 +195,13 @@ function jsTitles(names, file, source) {
     if (switchedOff(group[1], args)) off.push([group.index, end]);
   }
   for (const match of text.matchAll(JS_TITLE)) {
-    if (match[2] === "`" && match[3].includes("${")) continue;
     const { args, end } = callArgs(text, text.indexOf("(", match.index));
     if (switchedOff(match[1], args)) {
       off.push([match.index, end]);
       continue;
     }
     if (off.some(([from, to]) => match.index >= from && match.index < to)) continue;
-    addName(names, `js: ${match[3]}`, file);
+    addName(names, `js: ${match[4] ? backtickTitleAt(text, match.index, file) : match[3]}`, file);
   }
 }
 

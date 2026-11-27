@@ -138,4 +138,47 @@ function matchingClose(tokens, open) {
   return -1;
 }
 
-module.exports = { tokenize, stripComments, matchingClose };
+const TEST_WORDS = new Set(["test", "it"]);
+const TEST_MODIFIERS = new Set(["only", "skip", "todo"]);
+let cached = { text: null, titles: null };
+
+// Titles of test(`...`) / it(`...`) calls (test.skip and the like too), keyed by the line of the opening paren. A title is
+// its static text with each "${...}" as "${}", so test(`D7 ${reason} ...`) in a loop is one identity, counted once per occurrence.
+function backtickTitles(text) {
+  const tokens = tokenize(text);
+  const titles = new Map();
+  for (let k = 2; k < tokens.length; k += 1) {
+    const open = tokens[k - 1];
+    if (tokens[k].type !== "tpl" || open.value !== "(" || open.tplOpen) continue;
+    const callee = tokens[k - 2];
+    const isTest = callee.type === "id" && (TEST_WORDS.has(callee.value)
+      || (TEST_MODIFIERS.has(callee.value) && tokens[k - 3]?.value === "." && TEST_WORDS.has(tokens[k - 4]?.value)));
+    if (!isTest) continue;
+    let name = tokens[k].value;
+    let at = k;
+    while (tokens[at + 1]?.tplOpen) {
+      let depth = 0;
+      let close = at + 1;
+      for (; close < tokens.length; close += 1) {
+        if (tokens[close].type !== "punc") continue;
+        if (tokens[close].value === "(") depth += 1;
+        else if (tokens[close].value === ")" && (depth -= 1) === 0) break;
+      }
+      name += "${}" + (tokens[close + 1]?.value ?? "");
+      at = close + 1;
+    }
+    titles.set(open.line, name);
+  }
+  return titles;
+}
+
+// The title of the backtick test call whose "test"/"it" starts at or after index (a regex match start). Throws when the tokenizer found no such title, so a title the scan cannot read is never skipped.
+function backtickTitleAt(text, index, file) {
+  if (cached.text !== text) cached = { text, titles: backtickTitles(text) };
+  const line = text.slice(0, text.indexOf("(", index)).split("\n").length;
+  const title = cached.titles.get(line);
+  if (title === undefined) throw new Error(`cannot read the backtick test title at ${file}:${line}, so its tests cannot be compared. Fix: write that title as a plain string, or fix functions/tools/js-tokens.js to read it.`);
+  return title;
+}
+
+module.exports = { tokenize, stripComments, matchingClose, backtickTitles, backtickTitleAt };
