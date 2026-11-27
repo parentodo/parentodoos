@@ -168,3 +168,42 @@ test("rerecord-copies.sh refuses a receipt whose kind does not match its file na
   assert.match(refused.stderr, /KIND: .*\.self\.json is named as a self receipt but has kind "independent"/);
   assert.equal(fs.existsSync(receiptFile(repo, head)), false);
 });
+
+test("a re-record keeps a report hash the receipt already has: an edited report under it is refused", (t) => {
+  for (const [kept, dropped, file] of [["reportSha256", "laneReportSha256", "reportPath"], ["laneReportSha256", "reportSha256", "laneReportPath"]]) {
+    const repo = makeRepo(t);
+    git(repo, "branch", "dev/build");
+    const base = git(repo, "rev-parse", "HEAD");
+    git(repo, "checkout", "-q", "-b", "lane");
+    const head = commit(repo, "lane work");
+    assert.equal(record(repo, base + ".." + head).status, 0);
+    const receipt = receiptFile(repo, head);
+    const { [dropped]: _, ...partial } = readReceipt(receipt);
+    fs.writeFileSync(receipt, JSON.stringify(partial, null, 2));
+    const before = fs.readFileSync(receipt);
+    const text = fs.readFileSync(partial[file], "utf8");
+    fs.writeFileSync(partial[file], "EDITED AFTER REVIEW\n" + text);
+    const refused = rerecord(repo, head);
+    assert.notEqual(refused.status, 0, "the " + kept + " the receipt has names the reviewed bytes, and " + file + " no longer has them");
+    assert.match(refused.stderr, new RegExp("RERECORD-CHANGED: .* would change " + kept + " from"));
+    assert.deepEqual(fs.readFileSync(receipt), before);
+  }
+});
+
+test("a receipt whose store copy is missing is recorded again from an unchanged report, not reported done", (t) => {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  const receipt = readReceipt(receiptFile(repo, head));
+  const copy = path.join(receiptDir(repo), "reports", receipt.reportSha256 + ".md");
+  fs.rmSync(copy);
+  assert.match(run(repo, ["verify-report", head]).stderr, /REPORT-COPY: the receipt store has no copy/);
+  const result = rerecord(repo, head);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /already has report copies/);
+  assert.equal(sha256(copy), receipt.reportSha256, "the copy is back, with the reviewed bytes");
+  assert.equal(run(repo, ["verify-report", head]).status, 0);
+});
