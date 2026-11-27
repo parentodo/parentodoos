@@ -50,6 +50,17 @@ test("a rename counts as its old and its new path, staged and between commits", 
   assert.deepEqual(changedPaths({ root, from: "HEAD^" }).sort(), every, "from alone compares the working tree");
 });
 
+// MERGE-GATE asks this list which files a push changes; a link the local config hides would be none of them.
+test("a submodule link is listed when diff.ignoreSubmodules would hide it", (t) => {
+  const { root, git } = repo(t);
+  git("commit", "-qm", "move");
+  git("update-index", "--add", "--cacheinfo", "160000," + git("rev-parse", "HEAD") + ",vendor");
+  git("config", "diff.ignoreSubmodules", "all");
+  assert.deepEqual(changedPaths({ root, staged: true }), ["vendor"]);
+  git("commit", "-qm", "link");
+  assert.deepEqual(changedPaths({ root, from: "HEAD^", to: "HEAD" }), ["vendor"]);
+});
+
 test("side present keeps what the new side holds, deleted the paths that left, and pathspecs limit both", (t) => {
   const { root } = repo(t);
   assert.deepEqual(changedPaths({ root, staged: true, side: "present" }).sort(), ["Moved/A.swift", "b.md"]);

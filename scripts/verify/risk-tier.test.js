@@ -94,9 +94,14 @@ test("changesOf: a submodule link is T3 unknown when it comes and when it goes",
   const base = repo.commit({ "docs/a.md": "a\n" });
   const linked = repo.commit({ "docs/vendor": { gitlink: base } });
   const gone = repo.commit({ "docs/vendor": null });
-  for (const [from, to] of [[base, linked], [linked, gone]]) {
-    assert.deepEqual(shape(tool.judge(tool.changesOf(from, to, repo.dir))), ["T3", "unknown", "full", "independent"]);
-  }
+  const judged = () => {
+    for (const [from, to] of [[base, linked], [linked, gone]]) {
+      assert.deepEqual(shape(tool.judge(tool.changesOf(from, to, repo.dir))), ["T3", "unknown", "full", "independent"]);
+    }
+  };
+  judged();
+  repo.git("config", "diff.ignoreSubmodules", "all");
+  judged();
 });
 
 test("changesOf: a rename is a delete and an add, and a base that is not an ancestor gives null", (t) => {

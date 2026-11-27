@@ -164,7 +164,8 @@ const resolve = (cwd, rev) => git(cwd, ["rev-parse", "--verify", "--quiet", "--e
 /** Boundary. null when base is not an ancestor of head. @returns {Change[]|null} */
 function changesOf(base, head, cwd = process.cwd()) {
   if (git(cwd, ["merge-base", "--is-ancestor", base, head], [1]) === null) return null;
-  const parts = git(cwd, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head]).split("\0");
+  // diff.ignoreSubmodules is local config, and "git -c" on a merge or push reaches the hooks: it would hide a link.
+  const parts = git(cwd, ["diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none", base, head]).split("\0");
   const changes = [];
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const [oldMode, newMode, , , status] = parts[i].slice(1).split(" ");
