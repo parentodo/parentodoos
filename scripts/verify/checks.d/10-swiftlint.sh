@@ -3,8 +3,8 @@
 # run-checks: tree
 # run-checks: toolchain swiftlint version
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
-# A staged parentodo-ios/.swiftlint.yml or a staged copy of this check changes the result for every file, so --staged
-# then lints every tracked one too.
+# A staged parentodo-ios/.swiftlint.yml, a staged copy of this check or of the select helper changes the result for every
+# file, so --staged then lints every tracked one too.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
@@ -12,7 +12,7 @@ paths=('parentodo-ios/Parentodo/Sources/*.swift')
 # The list goes through a variable so that a git failure stops the check instead of reading as "no files".
 case "${1:-}" in
   --staged)
-    rules="$(node scripts/verify/lib/changed-paths.js --staged -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh)"
+    rules="$(node scripts/verify/lib/changed-paths.js --staged -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh scripts/verify/lib/select.js scripts/verify/lib/select.sh)"
     if [ -n "$rules" ]; then list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")"
     else
       source scripts/verify/lib/select.sh

@@ -6,11 +6,14 @@
 # No pathspec lists every staged path. The check runs from its tree root, so the folder is $PARENTODO_CHECK_ROOT or the
 # current one. bash 3.2: no mapfile.
 SELECTED=()
+# The calling check's own script is judged too: BASH_SOURCE[1] is the file that called select_staged, so a check run by hand
+# (no runner variables) names itself as the runner's PARENTODO_CHECK_NAME does. select.js adds select.js and select.sh.
 select_staged() {
-  local id="$1" out status=0 path line
+  local id="$1" out status=0 path line own=()
   shift
+  if [ -n "${BASH_SOURCE[1]:-}" ]; then own=(--own "scripts/verify/checks.d/$(basename "${BASH_SOURCE[1]}")"); fi
   out="$(mktemp "${TMPDIR:-/tmp}/select.XXXXXX")"
-  node "$(dirname "${BASH_SOURCE[0]}")/select.js" --id "$id" -z "$@" >"$out" || status=$?
+  node "$(dirname "${BASH_SOURCE[0]}")/select.js" --id "$id" -z ${own[@]+"${own[@]}"} "$@" >"$out" || status=$?
   case "$status" in
     0) SELECTED=()
        while IFS= read -r -d '' path; do SELECTED+=("$path"); done <"$out"

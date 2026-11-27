@@ -17,7 +17,7 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 case "${1:-}" in
   --staged)
     source scripts/verify/lib/select.sh
-    select_staged ARCH -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' scripts/verify/checks.d/11-architecture.sh ;;
+    select_staged ARCH -- 'parentodo-ios/Parentodo/Sources/*.swift' 'parentodo-ios/ArchitectureRules' ;;
   --all|--warm|--key) ;;
   *) echo "usage: 11-architecture.sh --staged|--all|--warm|--key" >&2; exit 2 ;;
 esac

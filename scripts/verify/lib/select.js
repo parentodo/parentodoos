@@ -8,13 +8,16 @@
 //     id         the check's finding ID, which prefixes every line this prints ("TOKENS")
 //     pathspecs  git pathspecs (none: every staged path)
 //     side       "all" (default, deleted paths too), "present" or "deleted", as in changedPaths
+//     own        the calling check's own script (--own on the command line); with the pathspecs, select.js and select.sh
+//                are always judged too, so a commit that edits the check or this helper never skips (no pathspec: every
+//                staged path already counts). PARENTODO_CHECK_NAME adds checks.d/<name>.sh when the runner set it.
 //     returns    { kind: "run", paths } with at least one path, or { kind: "skip", reason } already recorded
 //     throws     SelectError when git cannot list the staged paths; its message is already the check's finding
 //   recordSkip(skip, env): the line "skipped: <reason>" goes to $PARENTODO_CHECK_SKIP_DIR/$PARENTODO_CHECK_NAME (one
 //   file per check, overwritten, so a rerun converges) when run-checks.sh set both; else to descriptor 3, else stderr.
 // Command line, the engine of lib/select.sh (run from any folder; the root is --root, else $PARENTODO_CHECK_ROOT, else
 // the current folder):
-//   node scripts/verify/lib/select.js --id <ID> [--root <dir>] [--present|--deleted] [-z] [-- <pathspec>...]
+//   node scripts/verify/lib/select.js --id <ID> [--root <dir>] [--own <path>]... [--present|--deleted] [-z] [-- <pathspec>...]
 //   exit 0: a selection, the paths on stdout (NUL-separated with -z, else one per line)
 //   exit 3: a skip. Recorded when the runner set its folder; else the "skipped: ..." line is on stdout for the caller
 //   exit 1: a SelectError, its one line on stdout
@@ -45,11 +48,19 @@ function recordSkip(skip, env = process.env, { fallback = "fd3" } = {}) {
   return true;
 }
 
-function selectStaged({ root = process.cwd(), id, pathspecs = [], side = "all", env = process.env, record = true } = {}) {
+const HELPER_PATHS = ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh"];
+
+// The paths whose change changes what the check says: the check itself and the helper that selects for it.
+function ownPaths(own, env) {
+  const named = env.PARENTODO_CHECK_NAME ? [`scripts/verify/checks.d/${env.PARENTODO_CHECK_NAME}.sh`] : [];
+  return [...new Set([...own, ...named, ...HELPER_PATHS])];
+}
+
+function selectStaged({ root = process.cwd(), id, pathspecs = [], own = [], side = "all", env = process.env, record = true } = {}) {
   if (!id) throw new SelectError("SELECT: selectStaged needs the check's ID at scripts/verify/lib/select.js:1. Fix: pass id, the ID the check prints before every finding.");
   let paths;
   try {
-    paths = changedPaths({ root, staged: true, side, paths: pathspecs });
+    paths = changedPaths({ root, staged: true, side, paths: pathspecs.length > 0 ? [...pathspecs, ...ownPaths(own, env)] : pathspecs });
   } catch (error) {
     const why = String(error.stderr || error.message || error).trim().split("\n")[0];
     throw new SelectError(`${id}: the staged paths could not be listed (${why}) at scripts/verify/lib/select.js:1. Fix: run git status in ${root}, repair the error it prints, then run the same git command again.`);
@@ -62,7 +73,7 @@ function selectStaged({ root = process.cwd(), id, pathspecs = [], side = "all", 
 }
 
 function main(argv) {
-  const options = { pathspecs: [], side: "all" };
+  const options = { pathspecs: [], own: [], side: "all" };
   let nul = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -71,10 +82,11 @@ function main(argv) {
       break;
     }
     if (arg === "--id" || arg === "--root") options[arg.slice(2)] = argv[++i];
+    else if (arg === "--own") options.own.push(argv[++i]);
     else if (arg === "--present" || arg === "--deleted") options.side = arg.slice(2);
     else if (arg === "-z") nul = true;
     else if (arg === "--staged") continue;
-    else throw new SelectError(`SELECT: unknown argument ${arg} at scripts/verify/lib/select.js:1. Fix: usage is --id <ID> [--root <dir>] [--present|--deleted] [-z] [-- <pathspec>...].`);
+    else throw new SelectError(`SELECT: unknown argument ${arg} at scripts/verify/lib/select.js:1. Fix: usage is --id <ID> [--root <dir>] [--own <path>]... [--present|--deleted] [-z] [-- <pathspec>...].`);
   }
   options.root = options.root || process.env.PARENTODO_CHECK_ROOT || process.cwd();
   const selection = selectStaged({ ...options, record: false });
