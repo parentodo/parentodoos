@@ -18,6 +18,9 @@
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+# The ancestry tests below pick the range to check and skip commits already on the remote dev/build; a replace ref must
+# not steer them (scripts/review/review-receipt.sh).
+export GIT_NO_REPLACE_OBJECTS=1
 remote="${1:-origin}"
 checker="$hooks_dir/../../review/check-review-receipts.sh"
 runner="$hooks_dir/../../verify/run-checks.sh"

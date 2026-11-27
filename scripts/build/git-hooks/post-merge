@@ -4,6 +4,8 @@
 # publish it, and the message says how to repair or undo it.
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+# A replace ref must not move the landing out of ORIG_HEAD..HEAD (scripts/review/review-receipt.sh).
+export GIT_NO_REPLACE_OBJECTS=1
 
 case "$(git symbolic-ref --quiet --short HEAD || true)" in dev/build|main|prod/build) ;; *) exit 0 ;; esac
 before="$(git rev-parse --verify --quiet 'ORIG_HEAD^{commit}' || true)"
