@@ -108,9 +108,13 @@ struct GuideDesignCaptureRenderTests {
     func onboardingSelection() throws {
         let state = OnboardingState()
         state.step = .guideSelection
-        try capture(GuideSelectionView(state: state, onBack: {}, onComplete: {}), name: "10_onboarding03")
+        try capture(GuideSelectionView(
+            state: state, catalog: GuideServiceFixtures.catalog(for: state.children), onBack: {}, onComplete: {}
+        ), name: "10_onboarding03")
         state.selectedGuides = [try guide().id]
-        try capture(GuideSelectionView(state: state, onBack: {}, onComplete: {}), name: "10_onboarding03_selected")
+        try capture(GuideSelectionView(
+            state: state, catalog: GuideServiceFixtures.catalog(for: state.children), onBack: {}, onComplete: {}
+        ), name: "10_onboarding03_selected")
     }
 
     @Test("10 Guide card without a photo")

@@ -76,6 +76,7 @@ struct OnboardingScreenRenderTests {
 
         let view = GuideSelectionView(
             state: state,
+            catalog: GuideServiceFixtures.catalog(for: state.children),
             onBack: {},
             onComplete: {}
         )

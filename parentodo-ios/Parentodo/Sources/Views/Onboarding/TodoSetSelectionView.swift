@@ -2,20 +2,12 @@ import SwiftUI
 
 struct GuideSelectionView: View {
     @Bindable var state: OnboardingState
+    let catalog: [GuideCatalogEntry]
     var isCompleting = false
     var onBack: () -> Void
     var onComplete: () -> Void
 
     @State private var previewGuide: Guide?
-
-    private let guides = GuideLoader.loadAll()
-
-    private var availableGuides: [Guide] {
-        guard !state.children.isEmpty else { return guides }
-        return guides.filter { guide in
-            state.children.contains { guide.isApplicable(to: $0) }
-        }
-    }
 
     private var selectedGuideCount: Int {
         state.selectedGuides.count
@@ -68,7 +60,7 @@ struct GuideSelectionView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: OnboardingLayout.contentMaxWidth)
 
-                    if availableGuides.isEmpty {
+                    if catalog.isEmpty {
                         OnboardingInlineError(
                             message: AppStrings.onboarding(
                                 "onboarding.guides.none_available",
@@ -78,13 +70,13 @@ struct GuideSelectionView: View {
                         )
                     } else {
                         VStack(spacing: DSSpacing.space24) {
-                            ForEach(availableGuides) { guide in
+                            ForEach(catalog) { entry in
                                 GuideSelectionCard(
-                                    guide: guide,
-                                    isSelected: state.selectedGuides.contains(guide.id),
-                                    targetText: targetText(for: guide),
-                                    onPreview: { previewGuide = guide },
-                                    onToggle: { toggleSelection(for: guide) }
+                                    guide: entry.guide,
+                                    isSelected: state.selectedGuides.contains(entry.guide.id),
+                                    targetText: targetText(for: entry),
+                                    onPreview: { previewGuide = entry.guide },
+                                    onToggle: { toggleSelection(for: entry.guide) }
                                 )
                             }
                         }
@@ -147,14 +139,13 @@ struct GuideSelectionView: View {
         )
     }
 
-    private func targetText(for guide: Guide) -> String {
-        guard !state.children.isEmpty else {
+    private func targetText(for entry: GuideCatalogEntry) -> String {
+        guard let count = entry.matchingChildCount else {
             return AppStrings.onboarding(
                 "onboarding.guides.target.generic",
                 defaultValue: "Applies to matching child profiles"
             )
         }
-        let count = state.children.filter { guide.isApplicable(to: $0) }.count
         return AppStrings.format(
             "Onboarding", "onboarding.guides.target.count",
             defaultValue: "Applies to %d child profiles",
@@ -170,7 +161,7 @@ struct GuideSelectionView: View {
     }
 
     private func removeUnavailableSelections() {
-        state.keepOnlyGuides(withIDs: Set(availableGuides.map(\.id)))
+        state.keepOnlyGuides(withIDs: Set(catalog.map(\.id)))
     }
 
     private func toggleSelection(for guide: Guide) {

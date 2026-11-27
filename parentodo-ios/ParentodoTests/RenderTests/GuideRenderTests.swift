@@ -9,7 +9,9 @@ struct GuideSelectionViewRenderTests {
     @MainActor func emptySelectionRender() {
         let state = OnboardingState()
         state.step = .guideSelection
-        let view = GuideSelectionView(state: state, onBack: {}, onComplete: {})
+        let view = GuideSelectionView(
+            state: state, catalog: GuideServiceFixtures.catalog(for: state.children), onBack: {}, onComplete: {}
+        )
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }
@@ -19,7 +21,9 @@ struct GuideSelectionViewRenderTests {
         let state = OnboardingState()
         state.step = .guideSelection
         state.selectedGuides = ["us_ca_kindergarten_launch"]
-        let view = GuideSelectionView(state: state, onBack: {}, onComplete: {})
+        let view = GuideSelectionView(
+            state: state, catalog: GuideServiceFixtures.catalog(for: state.children), onBack: {}, onComplete: {}
+        )
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
     }

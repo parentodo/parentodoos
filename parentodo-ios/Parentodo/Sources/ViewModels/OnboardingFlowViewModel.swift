@@ -152,6 +152,11 @@ final class OnboardingFlowViewModel {
         }
     }
 
+    /// The Guides the Guide step offers for the children entered so far.
+    func guideCatalog(for children: [Child]) -> [GuideCatalogEntry] {
+        familyDataStore.guides?.catalog(for: children) ?? []
+    }
+
     // MARK: - Private
 
     /// Returns FamilyCreationResult on create, or constructs one for join.

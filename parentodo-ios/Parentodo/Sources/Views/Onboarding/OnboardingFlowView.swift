@@ -110,6 +110,7 @@ struct OnboardingFlowView: View {
         case .guideSelection:
             GuideSelectionView(
                 state: onboardingState,
+                catalog: viewModel.guideCatalog(for: onboardingState.children),
                 isCompleting: viewModel.isCreatingFamily,
                 onBack: moveBackFromGuides,
                 onComplete: triggerCompleteOnboarding

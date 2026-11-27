@@ -22,6 +22,12 @@ struct BottomBarCaptureTests {
         return state
     }
 
+    private func guideSelection(_ state: OnboardingState) -> GuideSelectionView {
+        GuideSelectionView(
+            state: state, catalog: GuideServiceFixtures.catalog(for: state.children), onBack: {}, onComplete: {}
+        )
+    }
+
     private func guideState(selected: Bool) -> OnboardingState {
         let state = onboarding(children: 1)
         state.children = [Child(name: "ハル", birthday: "2024/01/15", gender: .male, avatarStyle: .baby)]
@@ -61,11 +67,11 @@ struct BottomBarCaptureTests {
     @Test("Guide selection, nothing chosen and chosen")
     func guideSelection() throws {
         try capture(
-            GuideSelectionView(state: guideState(selected: false), onBack: {}, onComplete: {}),
+            guideSelection(guideState(selected: false)),
             name: "guide_selection_disabled"
         )
         try capture(
-            GuideSelectionView(state: guideState(selected: true), onBack: {}, onComplete: {}),
+            guideSelection(guideState(selected: true)),
             name: "guide_selection"
         )
     }

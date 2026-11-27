@@ -62,7 +62,9 @@ struct LayoutMarginInvariantTests {
                 if self == .guideSelection {
                     state.selectedGuides = Set(GuideLoader.loadAll().prefix(1).map(\.id))
                 }
-                return AnyView(GuideSelectionView(state: state, onBack: {}, onComplete: {}))
+                return AnyView(GuideSelectionView(
+                    state: state, catalog: GuideServiceFixtures.catalog(for: state.children), onBack: {}, onComplete: {}
+                ))
             }
         }
     }
