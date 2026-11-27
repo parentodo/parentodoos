@@ -45,9 +45,9 @@ extension AccountDeletionViewModel {
 
     static func message(for error: Error) -> String {
         switch error {
-        case is ReauthenticationFailed:
+        case is AccountDeletionService.ReauthenticationFailed:
             reauthenticationFailedMessage
-        case is ReauthenticationRefused:
+        case is AccountDeletionService.ReauthenticationRefused:
             AppStrings.settings(
                 "settings.account_deletion.reauth.unavailable",
                 defaultValue: "Log out, sign in again, and then delete your account within 5 minutes."

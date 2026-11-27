@@ -5,7 +5,6 @@ import UIKit
 /// Settings > Account > Delete Account. One screen, one destructive button, no typing challenge.
 struct AccountDeletionView: View {
     let viewModel: AccountDeletionViewModel
-    let authRepository: AuthRepositoryProtocol
     @Environment(AppState.self) private var appState
     @Environment(FamilyDataStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -139,11 +138,9 @@ struct AccountDeletionView: View {
     }
 
     private func reauthenticateWithApple() async {
-        let hashedNonce = authRepository.generateNonce()
-        guard let rawNonce = authRepository.currentRawNonce() else { return }
-        authRepository.clearNonce()
+        guard let nonce = viewModel.service.beginAppleReauth() else { return }
         do {
-            let authorization = try await appleCoordinator.signIn(hashedNonce: hashedNonce)
+            let authorization = try await appleCoordinator.signIn(hashedNonce: nonce.hashed)
             guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
                   let idToken = credential.identityToken else {
                 viewModel.reauthenticationDidNotComplete()
@@ -151,7 +148,7 @@ struct AccountDeletionView: View {
             }
             await viewModel.reauthenticateWithApple(
                 idToken: idToken,
-                nonce: rawNonce,
+                nonce: nonce.raw,
                 authorizationCode: credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) },
                 prediction: prediction
             )
