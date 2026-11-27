@@ -41,7 +41,8 @@ function outputRuns(tokens, subs, program, args, inner) {
 
 // Agent CLIs by program name, any case, with an optional version suffix ("claude-2.1.332") or "-code" ("npx @anthropic-ai/claude-code").
 // brief-run and review-run are the owner's sanctioned launchers: both end in "exec hc run ... claude", which the parser cannot see.
-const AGENT_CLI = /^(claude|codex|omo|pi|opencode|gemini|aider|cursor-agent|brief-run|review-run)(-code|-?v?\d[\w.]*)?$/i;
+// opti-run forwards its command string to "hc run --on opti", so it is a launch too.
+const AGENT_CLI = /^(claude|codex|omo|pi|opencode|gemini|aider|cursor-agent|brief-run|review-run|opti-run)(-code|-?v?\d[\w.]*)?$/i;
 const HANDS_OFF_HC = ["hc run", "hc spawn", "hc send", "hc keys"];
 
 function startsAgentSession(program, via) {

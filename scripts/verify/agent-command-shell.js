@@ -382,6 +382,11 @@ function unwrap(tokens, assigns = [], via = []) {
       if (rest[at] === "--") at++;
       if (at < rest.length) { rest = rest.slice(at); continue; }
     }
+    // source and "." run the script in this shell, like "bash <script>".
+    if ((name === "source" || name === ".") && rest.length > 1) {
+      rest = rest.slice(1);
+      continue;
+    }
     if (name === "eval") return script(rest.slice(1).join(" "));
     // watch joins its words into one sh -c script, like ssh.
     if (name === "watch") {

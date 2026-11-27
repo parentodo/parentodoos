@@ -167,8 +167,13 @@ const LAUNCHES = [
   "BRIEF-RUN --on imac --name x --brief b.md",
   "hc exec --on opti -- brief-run --on opti --name x --brief b.md",
   "ssh opti review-run --on opti --name x --brief b.md",
+  "opti-run x 81859ab8 -- \"claude -p 'commit this'\"",
+  "~/.local/bin/opti-run x 81859ab8 -- node --test a.js",
+  "source ~/.local/bin/brief-run --on local --name x --brief b.md",
+  ". ~/.local/bin/review-run --name x",
+  "bash -c 'source brief-run --on local'",
 ];
-const LAUNCH_LOOKALIKES = ["hc --json list", "hc --json exec -- ls", "pip install x", "ping x", "cat claude-notes.md", "brief-check b.md", "cat brief-run.sh", "ls review-run-logs", "ls claude-2.1.332", "hc list", "hc exec -- ls", "hc capacity", "hc read x", "echo claude", "ls claude", "git log --grep codex", "cat codex.txt"];
+const LAUNCH_LOOKALIKES = ["hc --json list", "hc --json exec -- ls", "pip install x", "ping x", "cat claude-notes.md", "brief-check b.md", "cat brief-run.sh", "cat opti-run.log", "source ~/.zshrc", ". ./env.sh", "ls opti-run-logs", "ls review-run-logs", "ls claude-2.1.332", "hc list", "hc exec -- ls", "hc capacity", "hc read x", "echo claude", "ls claude", "git log --grep codex", "cat codex.txt"];
 const LAUNCH_TEXT = "POTETO PLAYBOOK GATE: refusing this git command, which can make a commit.\nThen retry the commit unchanged.\n";
 
 test("a commit refusal also refuses every command that starts a new agent session, with its own verb class", () => {
