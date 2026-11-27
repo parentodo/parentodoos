@@ -126,7 +126,7 @@ test("the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's hi
 
 // The pin is a promise to every receipt landed without copies: its head reads its paths. Moving it is a policy change, so
 // it moves with this test and with the value the policy doc names, never alone.
-const TRAIN_C = "c21b21316d7d4bb6dbcff139c442e0cc45b7eac5";
+const LANDS_ON = "c21b21316d7d4bb6dbcff139c442e0cc45b7eac5";
 const repoRoot = path.join(__dirname, "..", "..");
 // The value the rules read: report-store.sh as sourced, so a later assignment on any line counts, not the first one.
 function legacyPin() {
@@ -136,9 +136,9 @@ function legacyPin() {
   return sourced.stdout;
 }
 
-test("LEGACY_BEFORE is c21b2131, the dev/build head that landed train C, and the policy doc names the same commit", () => {
+test("LEGACY_BEFORE is the dev/build head receipt-reports lands on, and the policy doc names the same commit", () => {
   const pin = legacyPin();
-  assert.equal(pin, TRAIN_C, "LEGACY_BEFORE moved: move TRAIN_C here and the value in docs/policies/operations/review-receipts.md with it");
+  assert.equal(pin, LANDS_ON, "LEGACY_BEFORE moved: move LANDS_ON here and the value in docs/policies/operations/review-receipts.md with it");
   const doc = fs.readFileSync(path.join(repoRoot, "docs", "policies", "operations", "review-receipts.md"), "utf8");
   const named = doc.match(/\*\*사본이 없는 영수증\*\*[^\n]*?지금은 [^`\n]*`([0-9a-f]{8,40})`/);
   assert.ok(named, "the 사본이 없는 영수증 bullet names no current LEGACY_BEFORE value");
