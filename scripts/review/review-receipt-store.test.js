@@ -1,0 +1,261 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const { REVIEWER, AUTHOR, stampReport, laneReport, gitEnv, git, run, makeRepo, commit, record, receiptDir, copyPath, mergeThroughHook, outputOf } = require("./review-receipt.fixture.js");
+
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
+const writeReceipt = (repo, head, receipt) => fs.writeFileSync(path.join(receiptDir(repo), head + ".json"), JSON.stringify(receipt, null, 2));
+const tmpDir = (t, name) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), name));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+// main with a dev/build branch, and a lane with one commit and an independent APPROVE receipt.
+function recordedLane(t) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  const recorded = record(repo, base + ".." + head);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  return { repo, base, head };
+}
+
+test("record keeps a copy of both reports under their sha256, and verify-report reads the copies, not the paths", (t) => {
+  const { repo, head } = recordedLane(t);
+  const receipt = readReceipt(repo, head);
+  for (const [key, file] of [["reportSha256", receipt.reportPath], ["laneReportSha256", receipt.laneReportPath]]) {
+    assert.match(receipt[key], /^[0-9a-f]{64}$/);
+    assert.equal(receipt[key], sha256(fs.readFileSync(file)));
+    assert.equal(fs.readFileSync(copyPath(repo, head, key), "utf8"), fs.readFileSync(file, "utf8"));
+  }
+  fs.writeFileSync(receipt.reportPath, "# replaced\n");
+  fs.rmSync(receipt.laneReportPath);
+  const result = run(repo, ["verify-report", head]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, new RegExp("review report " + receipt.reportPath + " covers " + head));
+});
+
+test("verify-report refuses a missing copy and a hash that is not a sha256, with no fallback to the path", (t) => {
+  const { repo, head } = recordedLane(t);
+  fs.rmSync(copyPath(repo, head, "laneReportSha256"));
+  const missing = run(repo, ["verify-report", head]);
+  assert.notEqual(missing.status, 0, "a missing copy must not fall back to the lane report path, which still exists");
+  assert.match(missing.stderr, /REPORT-COPY: the receipt store has no copy of lane report .*Fix: on the clone that recorded it run review-receipt\.sh export/);
+
+  writeReceipt(repo, head, { ...readReceipt(repo, head), reportSha256: "../../../../report" });
+  const traversal = run(repo, ["verify-report", head]);
+  assert.notEqual(traversal.status, 0);
+  assert.match(traversal.stderr, /REPORT-COPY: .* names reportSha256 "\.\.\/\.\.\/\.\.\/\.\.\/report", which is not a sha256/);
+});
+
+test("a receipt with no report copies reads its paths only when its head is already in local dev/build", (t) => {
+  const { repo, head } = recordedLane(t);
+  const { reportSha256, laneReportSha256, ...old } = readReceipt(repo, head);
+  writeReceipt(repo, head, old);
+  const unlanded = run(repo, ["verify-report", head]);
+  assert.notEqual(unlanded.status, 0, "an unlanded head recorded without copies must record again");
+  assert.match(unlanded.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in local dev\/build, .*Fix: record the receipt again with dev\/build's review-receipt\.sh/);
+
+  git(repo, "branch", "-f", "dev/build", head);
+  const landed = run(repo, ["verify-report", head]);
+  assert.equal(landed.status, 0, landed.stderr);
+
+  writeReceipt(repo, head, { ...old, reportSha256 });
+  const partial = run(repo, ["verify-report", head]);
+  assert.notEqual(partial.status, 0, "a receipt with one copy may not read its other report from the path");
+  assert.match(partial.stderr, /REPORT-COPY: .* has no laneReportSha256/);
+});
+
+// Lead order (a): record on A, export, import on B at other paths with A gone, merge on B; a changed copy fails.
+test("a receipt exported from one clone and imported into another lets that clone merge, and a changed copy does not", (t) => {
+  const { repo: a, base, head } = recordedLane(t);
+  const bundle = path.join(tmpDir(t, "parentodo-export-"), "receipts.tar");
+  const exported = run(a, ["export", base + ".." + head, "--out", bundle]);
+  assert.equal(exported.status, 0, exported.stderr);
+  assert.match(exported.stdout, /exported 1 receipts/);
+
+  const b = path.join(tmpDir(t, "parentodo-clone-b-"), "b");
+  git(path.dirname(b), "clone", "-q", a, b);
+  git(b, "checkout", "-q", "-b", "dev/build", "origin/dev/build");
+  fs.appendFileSync(path.join(b, ".git", "info", "exclude"), "/report.md\n/lane-*.md\n");
+  fs.rmSync(a, { recursive: true, force: true });
+  const imported = run(b, ["import", bundle]);
+  assert.equal(imported.status, 0, imported.stderr);
+
+  const merged = mergeThroughHook(b, "lane");
+  assert.equal(merged.status, 0, outputOf(merged));
+  git(b, "reset", "-q", "--hard", "HEAD^");
+
+  fs.appendFileSync(copyPath(b, head), "\nVerdict: REQUEST_CHANGES\n");
+  const refused = mergeThroughHook(b, "lane");
+  assert.notEqual(refused.status, 0, "a copy changed after the import must not merge");
+  assert.match(outputOf(refused), /REPORT-COPY: the store copy .* no longer has sha256/);
+});
+
+test("export refuses a receipt that has no report copies", (t) => {
+  const { repo, base, head } = recordedLane(t);
+  const { reportSha256, ...old } = readReceipt(repo, head);
+  writeReceipt(repo, head, old);
+  const result = run(repo, ["export", base + ".." + head, "--out", path.join(tmpDir(t, "parentodo-export-"), "x.tar")]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /EXPORT: .* has no reportSha256/);
+});
+
+// A ustar archive written byte by byte, so a test can hold names and entry types no honest export writes.
+function tarOf(entries) {
+  const blocks = [];
+  for (const { name, body = "", type = "0", link = "" } of entries) {
+    const header = Buffer.alloc(512);
+    const data = Buffer.from(body);
+    header.write(name, 0);
+    header.write("0000644\0", 100);
+    header.write("0000000\0", 108);
+    header.write("0000000\0", 116);
+    header.write(data.length.toString(8).padStart(11, "0") + "\0", 124);
+    header.write("00000000000\0", 136);
+    header.write("        ", 148);
+    header.write(type, 156);
+    header.write(link, 157);
+    header.write("ustar\0" + "00", 257);
+    let sum = 0;
+    for (const byte of header) sum += byte;
+    header.write(sum.toString(8).padStart(6, "0") + "\0 ", 148);
+    blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
+  }
+  return Buffer.concat([...blocks, Buffer.alloc(1024)]);
+}
+
+// The receipt and copies of a recorded lane as tar entries, then a fresh clone to import them into.
+function importTarget(t) {
+  const { repo: a, head } = recordedLane(t);
+  const receipt = readReceipt(a, head);
+  const entries = [
+    { name: head + ".json", body: fs.readFileSync(path.join(receiptDir(a), head + ".json")) },
+    { name: "reports/" + receipt.reportSha256 + ".md", body: fs.readFileSync(copyPath(a, head)) },
+    { name: "reports/" + receipt.laneReportSha256 + ".md", body: fs.readFileSync(copyPath(a, head, "laneReportSha256")) },
+  ];
+  const b = path.join(tmpDir(t, "parentodo-import-"), "b");
+  git(path.dirname(b), "clone", "-q", a, b);
+  const sandbox = tmpDir(t, "parentodo-import-tmp-");
+  const bundleDir = tmpDir(t, "parentodo-bundle-");
+  let n = 0;
+  const importing = (list, extra = []) => {
+    const bundle = path.join(bundleDir, "b" + (n += 1) + ".tar");
+    fs.writeFileSync(bundle, tarOf(list));
+    return run(b, ["import", bundle, ...extra], { TMPDIR: sandbox });
+  };
+  return { a, b, head, receipt, entries, importing, sandbox };
+}
+
+// Every file under dir except the receipt store, so a test can see that import wrote nothing else.
+function filesOutsideStore(root, store) {
+  const dir = fs.realpathSync(root);
+  return fs.readdirSync(dir, { recursive: true }).map((name) => path.join(dir, name)).filter((file) => !file.startsWith(store)).sort();
+}
+
+// Lead order (b): import never writes outside the store.
+test("import refuses a bad member, link, copy or receipt before it writes anything, and writes only into the store", (t) => {
+  const { b, head, receipt, entries, importing, sandbox } = importTarget(t);
+  const before = filesOutsideStore(path.dirname(b), receiptDir(b));
+  const [json, review, lane] = entries;
+  const refusals = [
+    [[json, review, lane, { name: "../../../escaped.json", body: "{}" }], /holds "\.\.\/\.\.\/\.\.\/escaped\.json", which is no receipt or report copy name/],
+    [[json, review, { name: lane.name, type: "2", link: "/etc/passwd" }], /holds a link or special file/],
+    [[json, review, { ...lane, body: lane.body + "\nedited\n" }], /the copy reports\/[0-9a-f]{64}\.md does not have that sha256/],
+    [[{ ...json, name: "f".repeat(40) + ".json" }, review, lane], /names head "[0-9a-f]{40}" and kind "independent", which do not match its file name/],
+    [[{ ...json, body: JSON.stringify({ ...receipt, reviewer: "someone" }) }, review, lane], /REVIEWER-ID: the reviewer "someone" is free text/],
+    [[json, review], /names laneReportSha256 [0-9a-f]{64}, and neither the bundle nor this store has that copy/],
+  ];
+  for (const [list, why] of refusals) {
+    const result = importing(list);
+    assert.notEqual(result.status, 0, String(why));
+    assert.match(result.stderr, why);
+    assert.equal(fs.existsSync(path.join(receiptDir(b), head + ".json")), false, "a refused import wrote a receipt");
+  }
+  assert.equal(fs.existsSync(path.join(receiptDir(b), "..", "..", "..", "escaped.json")), false);
+
+  const imported = importing(entries);
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(run(b, ["verify-report", head]).status, 0);
+  assert.match(importing(entries).stdout, /imported 0 receipts .*\(1 already there\)/);
+
+  const other = { ...json, body: JSON.stringify({ ...receipt, recordedAt: "2026-01-01T00:00:00Z" }, null, 2) };
+  const kept = importing([other, review, lane]);
+  assert.notEqual(kept.status, 0, "a different receipt at the same name is kept without --replace");
+  assert.match(kept.stderr, /already holds a different receipt; nothing was imported\. Fix: .* --replace/);
+  assert.equal(importing([other, review, lane], ["--replace"]).status, 0);
+  assert.equal(readReceipt(b, head).recordedAt, "2026-01-01T00:00:00Z");
+
+  const after = filesOutsideStore(path.dirname(b), receiptDir(b));
+  assert.deepEqual({ added: after.filter((f) => !before.includes(f)), removed: before.filter((f) => !after.includes(f)) }, { added: [], removed: [] }, "import wrote outside the receipt store");
+  assert.deepEqual(fs.readdirSync(sandbox), [], "import left files in TMPDIR");
+  assert.deepEqual(fs.readdirSync(receiptDir(b)).sort(), [head + ".json", "reports"]);
+});
+
+// A repo whose dev/build commits scripts/review, a lane branched there, and the lane's and dev/build's copies of the tool.
+function toolRepo(t) {
+  const repo = makeRepo(t);
+  fs.cpSync(__dirname, path.join(repo, "scripts", "review"), { recursive: true });
+  git(repo, "add", "-A");
+  git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "tool");
+  git(repo, "branch", "dev/build");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  const own = path.join(repo, "scripts", "review", "review-receipt.sh");
+  const tool = (script, args) => spawnSync("bash", [script, ...args], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  const recordWith = (script) => {
+    const at = git(repo, "rev-parse", "HEAD");
+    stampReport(repo, at);
+    return tool(script, ["record", "--range", git(repo, "merge-base", "dev/build", "HEAD") + ".." + at, "--reviewer", REVIEWER, "--author", AUTHOR,
+      "--verdict", "APPROVE", "--report", path.join(repo, "report.md"), "--evidence", laneReport(repo, at)]);
+  };
+  const moveDevBuildTool = (line) => {
+    git(repo, "checkout", "-q", "dev/build");
+    fs.appendFileSync(path.join(repo, "scripts", "review", "lib", "direct-exempt.sh"), "# " + line + "\n");
+    git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", line);
+  };
+  const devBuildCopy = () => {
+    const dir = tmpDir(t, "parentodo-devbuild-tool-");
+    const archive = spawnSync("git", ["archive", "dev/build", "scripts"], { cwd: repo, env: gitEnv() });
+    spawnSync("tar", ["-x", "-C", dir], { input: archive.stdout });
+    return path.join(dir, "scripts", "review", "review-receipt.sh");
+  };
+  return { repo, head, own, tool, recordWith, moveDevBuildTool, devBuildCopy };
+}
+
+test("record and import refuse a lane's copy of the tool once dev/build changed it, and take dev/build's copy", (t) => {
+  const { repo, own, tool, recordWith, moveDevBuildTool, devBuildCopy } = toolRepo(t);
+  assert.equal(recordWith(own).status, 0, "dev/build has not changed the tool, so the lane's copy is dev/build's");
+  moveDevBuildTool("newer rule");
+  git(repo, "checkout", "-q", "lane");
+  const stale = recordWith(own);
+  assert.notEqual(stale.status, 0, "an older copy of the tool must not record");
+  assert.match(stale.stderr, /TOOL-STALE: .*scripts\/review is not local dev\/build's scripts\/review .*Fix: merge dev\/build into the lane, or run dev\/build's copy/);
+  const bundle = path.join(tmpDir(t, "parentodo-bundle-"), "none.tar");
+  fs.writeFileSync(bundle, tarOf([]));
+  assert.match(tool(own, ["import", bundle]).stderr, /TOOL-STALE: /);
+  const current = recordWith(devBuildCopy());
+  assert.equal(current.status, 0, current.stderr);
+});
+
+test("a lane that changes the tool records with its own copy while it holds every dev/build change to it", (t) => {
+  const { repo, own, recordWith, moveDevBuildTool } = toolRepo(t);
+  moveDevBuildTool("dev/build rule");
+  git(repo, "checkout", "-q", "-b", "tool-lane");
+  fs.appendFileSync(path.join(repo, "scripts", "review", "lib", "report-store.sh"), "# lane rule\n");
+  git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", "lane changes the tool");
+  const own2 = recordWith(own);
+  assert.equal(own2.status, 0, own2.stderr);
+  moveDevBuildTool("later dev/build rule");
+  git(repo, "checkout", "-q", "tool-lane");
+  assert.match(recordWith(own).stderr, /TOOL-STALE: /, "once dev/build moves the tool again, the lane merges it first");
+});

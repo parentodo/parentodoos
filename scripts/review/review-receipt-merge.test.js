@@ -421,12 +421,14 @@ test("hook: a lane may not merge a dev/build whose head merged a lane with no re
 
 test("hook: a lane may not merge a dev/build whose head merged a lane whose lane report no longer ends with its status line", (t) => {
   const { repo, landed } = laneMergingDevBuild(t, "independent");
-  for (const lane of fs.readdirSync(repo).filter((name) => /^lane-[0-9a-f]{12}\.md$/.test(name))) {
-    fs.appendFileSync(path.join(repo, lane), "\n## Results\n");
+  const store = path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "parentodo-review-receipts");
+  for (const name of fs.readdirSync(store).filter((name) => name.endsWith(".json"))) {
+    const sha = JSON.parse(fs.readFileSync(path.join(store, name), "utf8")).laneReportSha256;
+    if (sha) fs.appendFileSync(path.join(store, "reports", `${sha}.md`), "\n## Results\n");
   }
   const reported = run(repo, ["verify-report", landed]);
   assert.notEqual(reported.status, 0);
-  assert.match(reported.stderr, /LANE-STATUS: the last line of .* is "## Results", not the lane status line/);
+  assert.match(reported.stderr, /REPORT-COPY: the store copy .* of lane report .* no longer has sha256/);
   assert.notEqual(mergeThroughHook(repo, "dev/build").status, 0);
 });
 

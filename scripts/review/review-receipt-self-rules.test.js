@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { laneReport, git, run, makeRepo, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfRefused, A_SWIFT, REVIEWER, AUTHOR, stampReport } = require("./review-receipt.fixture.js");
+const { laneReport, git, run, makeRepo, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfRefused, A_SWIFT, REVIEWER, AUTHOR, stampReport, storeCopy } = require("./review-receipt.fixture.js");
 
 test("self receipt refused: a removed Swift test", (t) => {
   assertSelfRefused(scenario(t, { [A_SWIFT]: swiftTests("alpha", "beta") }, { [A_SWIFT]: swiftTests("alpha") }), "beta");
@@ -90,7 +90,8 @@ test("a legacy receipt with no kind field verifies as independent", (t) => {
   stampReport(repo, head);
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: REVIEWER, author: AUTHOR, verdict: "APPROVE",
-    reportPath: path.join(repo, "report.md"), laneReportPath: laneReport(repo, head),
+    reportPath: path.join(repo, "report.md"), reportSha256: storeCopy(repo, path.join(repo, "report.md")),
+    laneReportPath: laneReport(repo, head), laneReportSha256: storeCopy(repo, laneReport(repo, head)),
     laneStatus: `Lane-Status: DONE-VERIFIED head=${head} executed=4`, recordedAt: new Date().toISOString(),
   }, null, 2));
   assert.equal(run(repo, ["verify", "--base", base, head]).status, 0);

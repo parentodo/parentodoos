@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { REVIEWER, AUTHOR, stampReport, laneReport, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, copyPath, laneReport, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
 
 test("verify covers a merge commit through its merged parent", (t) => {
   const repo = makeRepo(t);
@@ -195,11 +195,11 @@ test("the pre-merge-commit hook refuses a review report that does not say APPROV
   git(repo, "checkout", "-q", "-b", "vague");
   const head = commit(repo, "vague work");
   git(repo, "checkout", "-q", "main");
-  assert.equal(record(repo, `${base}..${head}`, "APPROVE", ["--allow-non-head"]).status, 0);
   fs.writeFileSync(
     path.join(repo, "report.md"),
     "# review\n\nI looked at the diff.\n\nIt seems fine to me.\n\nNo blockers noticed.\n"
   );
+  assert.equal(record(repo, `${base}..${head}`, "APPROVE", ["--allow-non-head"]).status, 0);
   const merged = spawnSync("git", ["merge", "--no-ff", "-m", "merge vague", "vague"], {
     cwd: repo, encoding: "utf8", env: gitEnv(),
   });
@@ -288,12 +288,11 @@ test("verify-report refuses a lane report whose status line changed after the re
   const base = git(repo, "rev-parse", "HEAD");
   const head = commit(repo, "work");
   assert.equal(record(repo, `${base}..${head}`).status, 0);
-  const lane = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8")).laneReportPath;
-  fs.appendFileSync(lane, "\n## Round 2\n\nStatus: FAILED\n");
+  fs.appendFileSync(copyPath(repo, head, "laneReportSha256"), "\n## Round 2\n\nStatus: FAILED\n");
 
   const result = run(repo, ["verify-report", head]);
-  assert.notEqual(result.status, 0, "a later round that does not end with the lane status line must not pass");
-  assert.match(result.stderr, /LANE-STATUS: the last line of .* is "Status: FAILED", not the lane status line, at .*:\d+\. Fix: /);
+  assert.notEqual(result.status, 0, "a lane report copy changed after the record must not pass");
+  assert.match(result.stderr, /REPORT-COPY: the store copy .* of lane report .* no longer has sha256 [0-9a-f]{64}, so it changed after the review/);
 });
 
 // A receipt without laneStatus can come from before the Lane-Status line or from an old copy of the script, and
@@ -309,7 +308,11 @@ function recordWithoutLaneStatus(t) {
   const file = path.join(receiptDir(repo), `${head}.json`);
   const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
   delete receipt.laneStatus;
+  // A receipt that old has no report copies either, and keeps reading its paths only once its head is on dev/build.
+  delete receipt.reportSha256;
+  delete receipt.laneReportSha256;
   fs.writeFileSync(file, JSON.stringify(receipt, null, 2));
+  git(repo, "branch", "dev/build", head);
   return { repo, head, file, lane: receipt.laneReportPath };
 }
 
@@ -416,7 +419,9 @@ test("record and verify-report read a lane report named like an awk assignment f
 
   assert.equal(record(repo, `${base}..${head}`).status, 0);
   const file = path.join(receiptDir(repo), `${head}.json`);
-  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), laneReportPath: "x=y.md" }, null, 2));
+  const { reportSha256, laneReportSha256, ...old } = JSON.parse(fs.readFileSync(file, "utf8"));
+  fs.writeFileSync(file, JSON.stringify({ ...old, laneReportPath: "x=y.md" }, null, 2));
+  git(repo, "branch", "dev/build", head);
   const verified = spawnSync("bash", [receiptSh, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv(), input: stdin });
   assert.notEqual(verified.status, 0);
   assert.match(verified.stderr, refused);
@@ -458,6 +463,7 @@ test("verify-report warns but passes for a frozen legacy receipt with no laneRep
   const pin = rules.match(/^HARDENED_SINCE=([0-9a-f]{40})$/m)[1];
   const head = git(repo, "rev-parse", `${pin}^`);
   const base = git(repo, "rev-parse", `${head}^`);
+  git(repo, "branch", "dev/build", pin);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.json`), JSON.stringify({
     baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: "independent-reviewer", verdict: "APPROVE",
