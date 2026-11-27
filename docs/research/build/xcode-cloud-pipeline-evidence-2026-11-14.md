@@ -191,7 +191,7 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 
 `.env`에는 `MATCH_GIT_URL`, `MATCH_PASSWORD`, `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_API_KEY_CONTENT`, `DEVELOPMENT_TEAM`, `APPLE_ID`가 들어간다. `docs/policies/operations/env-setup-guide.md` 참조. 이 값은 이 문서에 쓰지 않았다.
 
-Xcode Cloud로 아카이브를 옮길 때 이 값들은 Xcode Cloud의 secret 환경 변수 또는 Xcode Cloud의 App Store Connect 연동으로 옮겨야 한다. `match` 저장소를 그대로 쓰려면 읽기 전용 자격 증명이 필요하다. `project.yml`의 수동 서명 설정은 Xcode Cloud의 자동 서명과 충돌할 수 있다. `parentodo-ios/project.yml:155-173`.
+Xcode Cloud로 아카이브를 옮길 때 이 값들은 Xcode Cloud의 secret 환경 변수 또는 Xcode Cloud의 App Store Connect 연동으로 옮겨야 한다. `match` 저장소를 그대로 쓰려면 읽기 전용 자격 증명이 필요하다. `project.yml`의 수동 서명 설정은 Xcode Cloud의 자동 서명과 충돌할 수 있다. `parentodo-ios/project.yml:158-176`.
 
 ### 2.8 도구와 네트워크
 
@@ -263,7 +263,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 ## 6. 확인 필요 사항과 차단 요소
 
 - **Xcode 프로젝트 부재**: `project.pbxproj`가 Git에 없다. Xcode Cloud 온보딩이 프로젝트를 인식하려면 `ci_post_clone.sh` 이전에 프로젝트가 있어야 하는지 확인해야 한다. 최소한 `ci_post_clone.sh`에서 `xcodegen generate`가 필수다. `.gitignore:105`.
-- **Xcode 버전**: `project.yml`은 `xcodeVersion: "16.0"`을 선언하지만, 같은 파일 주석은 Xcode 27.3을 언급한다. `parentodo-ios/project.yml:5,157`. Xcode Cloud 이미지의 Xcode 버전과 맞는지 확인해야 한다.
+- **Xcode 버전**: `project.yml`은 `xcodeVersion: "16.0"`을 선언하지만, 같은 파일 주석은 Xcode 27.3을 언급한다. `parentodo-ios/project.yml:5,160`. Xcode Cloud 이미지의 Xcode 버전과 맞는지 확인해야 한다.
 - **sudo 금지**: Xcode Cloud 커스텀 스크립트는 `sudo`를 쓸 수 없다. `brew install xcodegen swiftlint`가 클라우드 이미지에서 동작하는지 스파이크가 필요하다. Apple 문서 `Writing custom build scripts`.
 - **에뮬레이터 수명**: 커스텀 스크립트가 만든 파일은 다른 스크립트에서 쓸 수 없고 삭제된다. `firebase emulators:start`를 `ci_pre_xcodebuild.sh`에서 띄우고 테스트 액션까지 유지할 수 있는지 확인해야 한다. 불가능하면 integration은 다른 러너로 가야 한다.
 - **병렬 테스트 설정**: integration과 unit pass는 `-parallel-testing-enabled NO`에 의존한다. Xcode Cloud test plan에서 같은 설정을 보장해야 한다. `scripts/build/lib/test-passes.sh:239-267`.

@@ -137,7 +137,7 @@ test("the [Lint] SwiftLint phase of project.yml lints with --no-cache under MERG
     assert.equal(result.status, 0, result.stdout + result.stderr);
     return fs.readFileSync(fixture.log, "utf8");
   };
-  assert.match(lint("true"), /(^| )--no-cache( |$)/);
+  assert.match(lint("true"), /(^| )--no-cache(\s|$)/);
   assert.doesNotMatch(lint("false"), /--no-cache/);
 });
 

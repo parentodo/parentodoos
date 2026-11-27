@@ -49,7 +49,7 @@ run_gate() {
 }
 
 ( cd parentodo-ios && xcodegen generate >/dev/null 2>&1 ) || fail "xcodegen generate failed"
-run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
+run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet --no-cache Parentodo/Sources'
 run_gate architecture /bin/sh -c 'MERGE_GATE=true scripts/verify/checks.d/11-architecture.sh --all'
 run_gate local_build /bin/sh -c './scripts/local-build.sh --gate && scripts/verify/run-functions-emulator-suite.sh --port-offset 450'
 RELEASE_APP_DD="$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA"
