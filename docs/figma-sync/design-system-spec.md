@@ -397,7 +397,7 @@ PNG: 추가 아이콘 `#FFAAAA` [M `color.add.icon`], 설정은 `#FFC8C8` [M `co
 
 ### 6.11.1 Guide 상세 히어로
 
-`GuideHeroImage`(`Shared/GuideTodoTitlePreview.swift:141`)가 이미 있다. 남기고 restyle 한다. D-14 의 「히어로를 넣지 않는다」는 코드와 맞지 않는다(1절 예외).
+`GuideHeroImage`(`Shared/GuideTodoTitlePreview.swift:126`)가 이미 있다. 남기고 restyle 한다. D-14 의 「히어로를 넣지 않는다」는 코드와 맞지 않는다(1절 예외).
 
 | 항목 | 값 |
 |------|----|
@@ -471,7 +471,7 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 
 ### 6.18 토스트·배너
 
-광고 배너 `AdBannerView`(`Main/HomeViewComponents.swift:96`, 호출 `Main/HomeView+Sections.swift:44`)는 이미 있다. 상위 결정(2026-11-15)에 따라 Figma 규격으로 restyle 한다.
+광고 배너 `AdBannerView`(`Main/HomeViewComponents.swift:90`, 호출 `Main/HomeView+Sections.swift:44`)는 이미 있다. 상위 결정(2026-11-15)에 따라 Figma 규격으로 restyle 한다.
 
 | 항목 | 값 |
 |------|----|
@@ -572,26 +572,26 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 
 | 명세 컴포넌트 | 기존 구현 (파일:줄) | 일치 | 격차 |
 |---------------|---------------------|------|------|
-| 캡슐 버튼 | `BottomActionButton` `Shared/SharedComponents.swift:73`, `DualBottomButtons` `:104`, `OnboardingPrimaryActionButton` `Onboarding/OnboardingComponents.swift:103`, `LoginPrimaryButton` `Auth/LoginSubViews.swift:53`, StartView `Splash/StartView.swift:57`, `HomeSelectionActionBar` `Main/HomeViewComponents.swift:245`, `TodoExpansionPanelView` `Main/TodoExpansionPanelView.swift:3`, `ScheduleSmallActionButton` `Main/ScheduleEditComponents.swift:180`, `DSButton` (호출 0) | 색 일부 일치 | 구현 10종 이상. 크기 M/S·변형·누름색·펠트 없음 |
-| 회색 캡슐 | `SettingActionCapsule` `Setting/SettingSectionPrimitives.swift:83` | 크기 일치 | 글꼴 `zenMaruMedium(14)` → `body` 16. 펠트 없음 |
-| 태그 | `TodoItemRowFigma.intervalBadge` `Main/TodoItemRowFigma.swift:241` | 불일치 | SF 글꼴, 시스템 빨강·회색 |
-| 섹션 헤더 | `TimeSectionHeader` `Main/HomeViewComponents.swift:168`, `SettingTitleRow` `Setting/SettingSectionPrimitives.swift:36`, `SectionHeader` (호출 0) | 부분 | 추가 아이콘이 SF `#E64042` 22pt |
+| 캡슐 버튼 | `BottomActionButton` `Shared/SharedComponents.swift:6`, `DualBottomButtons` `:104`, `OnboardingPrimaryActionButton` `Onboarding/OnboardingComponents.swift:103`, `LoginPrimaryButton` `Auth/LoginSubViews.swift:61`, StartView `Splash/StartView.swift:57`, `HomeSelectionActionBar` `Main/HomeViewComponents.swift:237`, `TodoExpansionPanelView` `Main/TodoExpansionPanelView.swift:3`, `ScheduleSmallActionButton` `Main/ScheduleEditComponents.swift:180`, `DSButton` (호출 0) | 색 일부 일치 | 구현 10종 이상. 크기 M/S·변형·누름색·펠트 없음 |
+| 회색 캡슐 | `DSButton(variant: .grey, size: .row)` `DesignSystem/Components/Button.swift:222`(높이 `DSControlHeight.greyCapsule` 40, 글꼴 `body`, 펠트 `DSFeltWidth.capsule`). 설정 사용처 `Setting/SettingSections.swift:97-110` | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): `SettingActionCapsule`은 `bad5e56d`에서 지웠다 |
+| 태그 | `TodoItemRowFigma.intervalBadge` `Main/TodoItemRowFigma.swift:221` | 불일치 | SF 글꼴, 시스템 빨강·회색 |
+| 섹션 헤더 | `TimeSectionHeader` `Main/HomeViewComponents.swift:176`, `SettingTitleRow` `Setting/SettingSectionPrimitives.swift:36`, `SectionHeader` (호출 0) | 부분 | 추가 아이콘이 SF `#E64042` 22pt |
 | 카드·섹션 표면 | Home 섹션 `Main/HomeView+Sections.swift:62`, `SettingSectionCard` `Setting/SettingSectionPrimitives.swift:16`, `GuideCard` `Contents/ContentsView.swift:41`, `GuideSelectionCard`, `ChildDateCard` | 반경 일치 | 그림자·펠트 없음. 설정은 카드가 아니어야 함 |
-| 목록 행 | `TodoItemRowFigma` `Main/TodoItemRowFigma.swift:3`, `SettingFamilyMemberRow` `Setting/SettingSections.swift:52`, `StatRow` `Status/StatusView.swift:170`, `FilterRow` `Filter/FilterView.swift:102` | 부분 | padding 16/12 → 0, 아바타 크기, SF 글꼴 사용처, 시간 칩 없음 |
-| 아바타·배지 | `AvatarImageView` `Shared/SharedComponents.swift:192`, `ChildDateCard.checkBadge` `Contents/GuideChildSelectionView.swift:265` | 부분 | 흰 테두리 없음. 체크가 SF Symbol 글리프다 |
-| 세그먼트 | 상태 기간 `Status/StatusView.swift:20`, 성별·출생 `Onboarding/ChildProfileView+Sections.swift:70` | 불일치 | 상태는 테두리 없는 알약, 선택색 `#F7F7F7`. 온보딩은 `#E3E3E3` 1pt, 선택 `#F7F7F7`. 성별은 세 칸이고 그대로 둔다(6.9) |
+| 목록 행 | `TodoItemRowFigma` `Main/TodoItemRowFigma.swift:3`, `SettingFamilyMemberRow` `Setting/SettingSections.swift:49`, `StatRow` `Status/StatusView.swift:156`, `FilterRow` `Filter/FilterView.swift:111` | 부분 | padding 16/12 → 0, 아바타 크기, SF 글꼴 사용처, 시간 칩 없음 |
+| 아바타·배지 | `AvatarImageView` `Shared/SharedComponents.swift:87`, `DSAvatar`(흰 테두리) `DesignSystem/Components/DSAvatar.swift`, `DSCheckBadge` `DSAvatar.swift:112`. `ChildDateCard`(`Contents/GuideChildSelectionView.swift:215`)는 `DSCard(.memberSelection)`의 `DSCheckBadge`(`DSCard.swift:57`)를 쓴다 | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): `ChildDateCard.checkBadge`의 SF Symbol 체크는 `fa55823e`에서 지웠다. 체크는 그린 도형 `DSCheckMark`(`DSToggleStyle.swift:86`)다 |
+| 세그먼트 | 상태 기간 `Status/StatusView.swift:20`, 성별·출생 `Onboarding/ChildProfileView+Sections.swift:31` | 불일치 | 상태는 테두리 없는 알약, 선택색 `#F7F7F7`. 온보딩은 `#E3E3E3` 1pt, 선택 `#F7F7F7`. 성별은 세 칸이고 그대로 둔다(6.9) |
 | 칩 | `SelectableChip`/`PortionChip` `NewEdit/NewEditChips.swift:5`, `DSChip` (호출 0) | 불일치 | SF 글꼴, 선택 `#FF8484` + 흰 글자, 반경 캡슐 |
 | 탭바 | `MainTabView.configureTabBarAppearance` `Main/MainTabView.swift:28` | 불일치 | 시스템 탭바, `#FFF7F6`, 활성 `#E64042`, 비활성 `#7D6E6A`, SF 라벨 |
-| 92pt 헤더 | 없음. Home `Main/HomeView.swift:81`, Status `Status/StatusView.swift:12`, 그 밖은 시스템 `navigationTitle` | 불일치 | 컴포넌트 신설 |
+| 92pt 헤더 | 없음. Home `Main/HomeView.swift:83`, Status `Status/StatusView.swift:12`, 그 밖은 시스템 `navigationTitle` | 불일치 | 컴포넌트 신설 |
 | 시트 크롬 | 시스템 `.sheet`, `LoginSheet` `Auth/LoginSheet.swift:41` | 부분 | `presentationCornerRadius`·`presentationBackground` 미사용 |
-| 다이얼로그 | `SettingDialogView` `Setting/SettingDialogComponents.swift:12`, 시스템 `.alert` 12곳 | 부분 | 폭·반경 일치. 그림자·펠트 없음, 버튼 채움이 모두 `#F7F7F7`, 배경막 40% |
-| 토글 | 시스템 `Toggle` `.tint(#FFAAAA)` `Setting/SettingView+PeriodDisplay.swift:49` | 불일치 | 크기·손잡이·펠트 |
-| 입력 행 | `FormPillTextField` `Shared/TodoFormFields.swift:18`, `ProfileInputRow` `Onboarding/ProfileInputRow.swift:3`, `LoginFieldChrome` `Auth/LoginSubViews.swift:5` | 반경 일치 | 테두리 `#E3E3E3` 1pt → `#F7F7F7` 4pt 펠트, 글자 정렬 |
+| 다이얼로그 | `SettingDialogView` `SettingDialogComponents.swift` at f3d76c52, line 12, 시스템 `.alert` 12곳 | 부분 | 폭·반경 일치. 그림자·펠트 없음, 버튼 채움이 모두 `#F7F7F7`, 배경막 40% |
+| 토글 | 시스템 `Toggle` `.tint(#FFAAAA)` `Setting/SettingView+PeriodDisplay.swift:46` | 불일치 | 크기·손잡이·펠트 |
+| 입력 행 | `FormPillTextField` `Shared/TodoFormFields.swift:19`, `ProfileInputRow` `Onboarding/ProfileInputRow.swift:3`, `LoginFieldChrome` `Auth/LoginSubViews.swift:7` | 반경 일치 | 테두리 `#E3E3E3` 1pt → `#F7F7F7` 4pt 펠트, 글자 정렬 |
 | 빈 상태 | `ContentUnavailableView` `Main/HomeView+Alerts.swift:6`, `Main/ArchivedTodosView.swift:39` | 불일치 | 6.17 로 교체 |
 | 토스트 | `CompletionUndoToast` `Main/HomeCompletionUndoToast.swift:9` | 불일치 | 검정 86% 표면, SF 글꼴 |
-| 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:96` | 이미지 일치 | 자리 표시가 r12, 그라디언트, SF 글꼴 (6.18) |
-| 기간 순서 편집 | `Setting/SettingView+PeriodDisplay.swift:14-39` | 부분 | 진입이 글자 버튼, 「保存」은 `SettingActionCapsule` (6.4) |
-| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:141` | 크기 일치 | 뒤로 버튼에 펠트·그림자 없음, 꺾쇠가 SF Symbol (6.11.1) |
+| 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:90` | 이미지 일치 | 자리 표시가 r12, 그라디언트, SF 글꼴 (6.18) |
+| 기간 순서 편집 | `Setting/SettingView+PeriodDisplay.swift:10-40` | 재측정 안 함 | 2026-11-26 갱신(`ad0508e4`): 「保存」은 `DSSectionHeader`의 `.save` 액세서리(S 크기 분홍 `DSButton`, `DesignSystem/Components/DSSectionHeader.swift:29, 69`)다. `SettingActionCapsule`은 `bad5e56d`에서 지웠다 (6.4) |
+| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:126` | 크기 일치 | 뒤로 버튼에 펠트·그림자 없음, 꺾쇠가 SF Symbol (6.11.1) |
 
 `DSButton`, `DSChip`, `DSModal`, `DSBottomSheet`, `DSTabBar` 는 앱 호출처가 0 이다. 테스트 `ParentodoTests/DesignSystemTokenCoverageTests.swift` 만 참조한다.
 
@@ -640,8 +640,8 @@ Figma 정의가 없다 [I]. 다음 조합을 권한다.
 | 기능 | 코드 | 명세 |
 |------|------|------|
 | 기간 표시 순서 편집 모드 | `Setting/SettingView+PeriodDisplay.swift:14-39` | 6.4 |
-| main 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:96` | 6.18 |
-| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:141` | 6.11.1. D-14 는 코드와 불일치 |
+| main 광고 배너 | `AdBannerView` `Main/HomeViewComponents.swift:90` | 6.18 |
+| Guide 상세 히어로 | `GuideHeroImage` `Shared/GuideTodoTitlePreview.swift:126` | 6.11.1. D-14 는 코드와 불일치 |
 | 성별 「指定なし」 (Figma 「不明」) | `Models/HardcodedData.swift:13-16` | 6.9. D-11 은 코드와 불일치 |
 
 ## 11. 불일치 기록

@@ -9,16 +9,17 @@ source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/sim-pool.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/proc-start.sh"
+source "$SCRIPT_DIR/lib/xcode-project.sh"
 source "$SCRIPT_DIR/../dev/emulator-ports.sh"
 STATE_DIR="${PARENTODO_BUILD_SLOT_STATE_DIR:-/tmp/parentodo-build-slots}"
 LOCK_DIR="$STATE_DIR/lock"
 QUEUE_DIR="$STATE_DIR/queue"
 # Holding the lock takes well under a second, but on a Mac under load (load average 150+) a holder can be descheduled for
 # many seconds; the imac gate once timed out at 30 s. A live holder that keeps it past this limit is reported by pid.
-LOCK_TIMEOUT_SECONDS="${BUILD_SLOT_LOCK_TIMEOUT_SECONDS:-120}"
+LOCK_TIMEOUT_SECONDS="${BUILD_SLOT_LOCK_TIMEOUT_SECONDS:-600}"
 # run waits this long for a simulator another live lane leases (acquire and run --no-wait refuse at once).
-WAIT_SECONDS="${BUILD_SLOT_WAIT_SECONDS:-3600}"
-WAIT_POLL_SECONDS="${BUILD_SLOT_WAIT_POLL_SECONDS:-15}"
+WAIT_SECONDS="${BUILD_SLOT_WAIT_SECONDS:-18000}"
+WAIT_POLL_SECONDS="${BUILD_SLOT_WAIT_POLL_SECONDS:-15}" # bound-ok: poll interval between lease checks, limits no work
 PORT_BASES=("${EMU_PORT_BASES[@]}")
 OFFSET_MIN=$EMU_OFFSET_MIN
 OFFSET_MAX=$EMU_OFFSET_MAX
@@ -40,7 +41,7 @@ usage: build-slot.sh <command> [options]  (--help)
   run [--keep-derived-data] [--ui] [--no-wait] -- <command> [args...]   lease, export
       the four variables, run the command, release; --keep-derived-data keeps DerivedData.
       A simulator another live lane leases is waited for ($BUILD_SLOT_WAIT_SECONDS,
-      default 3600 s, polled every $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing
+      default 18000 s, polled every $BUILD_SLOT_WAIT_POLL_SECONDS, default 15 s), printing
       who holds it; --no-wait refuses at once (exit 2). Waiters take a simulator
       in arrival order. A run's lease lives while its build-slot process or its command lives;
       a dead one is reclaimed.
@@ -507,7 +508,7 @@ slot_owned_by() {
 
 live_xcodebuild_users() {
   local path="$1"
-  xcodebuild_processes | awk -v a="$path" -v b="${path%/}" '
+  xcodebuild_processes | a="$path" b="${path%/}" awk 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"] }
     {
       for (i = 1; i < NF; i++) {
         if ($i == "-derivedDataPath") {
@@ -720,6 +721,7 @@ cmd_run() {
   [ $# -ge 2 ] && [ "$1" = "--" ] || usage_error "run needs -- and a command"
   shift
   run_check_destinations "$@"
+  xcode_project_ready "build-slot run" "$@" || exit 2
   if [ "${UI_RUN:-false}" = true ]; then
     # The UI-run queue comes first: a run waiting here holds no slot, no simulator and no emulator suite.
     source "$SCRIPT_DIR/lib/ui-test-lock.sh"

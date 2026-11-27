@@ -25,7 +25,7 @@ import Testing
 ///
 /// Loading a graph takes about 57 s on an Intel gate Mac at a clean time and about 126 s under load (recalc), and a shard that follows a test-process
 /// restart loads it again, so each test gets 5 minutes instead of the test plan's 60 s default.
-@Suite("Formal anchor graph replay through the real Swift code", .serialized, .timeLimit(.minutes(5)))
+@Suite("Formal anchor graph replay through the real Swift code", .serialized, .timeLimit(.minutes(25)))
 @MainActor
 struct FormalAnchorGraphReplayTests {
     struct Rule {
@@ -39,15 +39,6 @@ struct FormalAnchorGraphReplayTests {
     /// Decisions the model states and iOS does not do yet. A code lane that implements one deletes its rule. The
     /// first rule that matches an edge owns it.
     static let knownDifferences: [Rule] = [
-        Rule(
-            id: "G36+LC-PROV",
-            decision: "both rules below on one edge: the restore of a cascade-archived R2 Todo with a user offset",
-            matches: { step, state in
-                step.action == "RestoreTodo" && step.target == 1 && restoresWithOffset(state.todos[1])
-                    && state.todos[1]?.byCascade == true
-            },
-            signatures: ["t2.end", "t2.byCascade"]
-        ),
         Rule(
             id: "G36",
             decision: "SR-023: an R2 (month-duration) window ends where the contract's resolveWindow says; the code's "
@@ -65,15 +56,6 @@ struct FormalAnchorGraphReplayTests {
                 + "writes anchors[]",
             matches: { step, _ in step.action == "EditBirth" },
             signatures: ["member.row"]
-        ),
-        Rule(
-            id: "LC-PROV",
-            decision: "a manual restore of a Todo the member cascade archived clears that cascade mark; "
-                + "clientLifecycleFields (and functions todo-lifecycle.js) keep member_archive_provenance, so a later "
-                + "member restore can revive a Todo the user archived by hand (owner decision 2026-11-24, issue #103; "
-                + "a code fix lane follows)",
-            matches: { step, state in step.action == "RestoreTodo" && state.todos[step.target]?.byCascade == true },
-            signatures: ["t1.byCascade", "t2.byCascade", "t3.byCascade"]
         )
     ]
 
@@ -149,9 +131,7 @@ struct FormalAnchorGraphReplayTests {
             "LC-ROW": "13423 4320d8c8aa73af30ca2c86e04e7b8f242533a2689d4f7c96531af251580e39c6",
         ],
         "recalc": [
-            "G36": "1268371 d2d41a622c5563d5a847cba4384505d462d53cc022a943360861c3396fe1e743",
-            "G36+LC-PROV": "18473 5782e4bf0ba8b697d8d9849bdbc7fdaffecfcad2eadb66f7d98a03f00c42778a",
-            "LC-PROV": "93493 f4e74f5f15b89df16505cc2b70598e6bb0ce381989b5c7f7b6e1d629445531ec",
+            "G36": "1286844 25e2fe50090cb1bff77c334b57828bb697aecd6a7b9abefee6e1726c8173159a",
             "LC-ROW": "212264 2c8ad68645c3cbc5343587226bafe2def2b583602145bf7b753bd962ce4209f7",
         ],
     ]

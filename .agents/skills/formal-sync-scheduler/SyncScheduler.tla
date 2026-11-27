@@ -6,7 +6,8 @@
 \*
 \* Code this model describes (cites at a32a7e2c, TodoRepositoryClientLifecycle.swift with its staged line
 \* wrap; the M-SYNC seams S1 to S4 moved code, not behavior):
-\*   functions/src/chain-shift.js commitChainShift (:111-217)
+\*   functions/src/chain-shift.js commitChainShift (:114-222); the past floor is the server's civil today at
+\*     evaluation in the request's time zone (client-civil-today.js shiftCivilToday, Q-03): the one global today
 \*   functions/src/lifecycle-shift.js selectShiftScope (:108-131), planChainShiftCommit (:161-305)
 \*   TodoRepositoryLifecycle.swift enqueueAndReplay (:78-94): enqueue, then replay directly
 \*   TodoMutationQueueRepository.swift drainOperations (:137-163), replay (:172-179), ack (:242-283)
@@ -56,7 +57,11 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
 \*   LC5 SY-11        an inactive parent's refusal is permission-denied (terminal)
 \*   LC6 LC-S6        mergedTodos shows this device's queued status ops over the snapshot
 FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC6"}
-ASSUME FIX \subseteq FixNames
+\* Q03STAMP is a variant, never a fix (mutations.txt): the server judges the past on the day the client stamped
+\* when it built the call, as server-q03 did at 448967ff. The decided rule (Q-03, SR-006, 2026-11-25) judges on the
+\* server's own civil today at evaluation, from the device's time zone.
+Variants == {"Q03STAMP"}
+ASSUME FIX \subseteq FixNames \cup Variants
 Fixed(x) == x \in FIX
 
 \* TwoParents is the full scenario of design 5.1. The split scenarios each keep the part of its
@@ -146,11 +151,12 @@ VARIABLES
   cause,      \* ghost: the true reason of op i's last refusal
   belief,     \* ghost: what a send path counted for op i: none / confirmed / rejected
   ideal,      \* ghost: where each Todo's start belongs if every accepted chain shift reached it
-  subj        \* the create's subject child is active on the server (CreateDenied only; TRUE elsewhere)
+  subj,       \* the create's subject child is active on the server (CreateDenied only; TRUE elsewhere)
+  stamp       \* ghost: per device and path, the day the client built its call (read only by Q03STAMP)
 
 vars == <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
           own, pend, cacheOps, base, reported, direct, drain, sched, retry, used, applied,
-          appliedIds, told, sent, cause, belief, ideal, subj>>
+          appliedIds, told, sent, cause, belief, ideal, subj, stamp>>
 
 \* ---------------------------------------------------------------------------
 \* Rows and chain order
@@ -301,8 +307,9 @@ Init ==
   /\ belief = [i \in OpIds |-> None]
   /\ ideal = InitStart
   /\ subj = TRUE
+  /\ stamp = [d \in Devices |-> [p \in {"direct", "drain"} |-> Today0]]
 
-Ghosts == <<applied, appliedIds, told, sent, cause, belief, ideal>>
+Ghosts == <<applied, appliedIds, told, sent, cause, belief, ideal, stamp>>
 
 \* ---------------------------------------------------------------------------
 \* User actions
@@ -339,8 +346,10 @@ UserShift(d) ==
                                                    out |-> None, rows |-> EmptyFn, ack |-> None,
                                                    tok |-> [c \in ids |-> [prev |-> view[d][c], opt |-> S1.view[c]]]]]
                 /\ sched' = IF Fixed("QD") THEN [sched EXCEPT ![d] = @ + 1] ELSE sched
+                /\ stamp' = IF Fixed("Q03STAMP") /\ ~Fixed("QD") THEN [stamp EXCEPT ![d].direct = today] ELSE stamp
                 /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
-                               reported, drain, retry, used, Ghosts>>
+                               reported, drain, retry, used, applied, appliedIds, told, sent, cause, belief,
+                               ideal>>
 
 \* toggleTodo: optimistic step, enqueue, spawn a drain; the lineage finishes when the enqueue
 \* returns, and the user saw no error.
@@ -366,7 +375,7 @@ UserToggle(d) ==
              /\ sched' = [sched EXCEPT ![d] = @ + 1]
              /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
                             reported, direct, drain, retry, used, applied, appliedIds, sent, cause,
-                            belief, ideal>>
+                            belief, ideal, stamp>>
 
 \* queueGuideCreate: write the op doc, then scheduleDrain (TodoMutationQueueRepository.swift:121-122); the store
 \* awaits only that, so the user saw no error (createCustomTodos the same: TodoRepositoryCustomTodoCreation.swift:42-43).
@@ -381,7 +390,7 @@ UserCreate(d) ==
      /\ told' = Tell(i, "ok")
      /\ sched' = [sched EXCEPT ![d] = @ + 1]
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, view, lin, own, cacheOps, base,
-                 reported, direct, drain, retry, used, applied, appliedIds, sent, cause, belief, ideal>>
+                 reported, direct, drain, retry, used, applied, appliedIds, sent, cause, belief, ideal, stamp>>
 
 \* ---------------------------------------------------------------------------
 \* Op-doc write pipeline (assumption A1: in order, one device)
@@ -439,8 +448,11 @@ DrainPick(d) ==
           []   L # {} -> LET m == CHOOSE i \in L : \A j \in L : i <= j
                          IN [dr EXCEPT !.list = @ \ {m}, !.slot = [NoSlot EXCEPT !.op = m, !.ph = "call"]]
           []   OTHER -> EndPass(dr)]
+  /\ stamp' = IF Fixed("Q03STAMP") /\ drain[d].loaded /\ drain[d].list \ drain[d].conf # {}
+              THEN [stamp EXCEPT ![d].drain = today] ELSE stamp
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
-                 own, pend, cacheOps, base, reported, direct, sched, retry, used, Ghosts>>
+                 own, pend, cacheOps, base, reported, direct, sched, retry, used, applied, appliedIds, told,
+                 sent, cause, belief, ideal>>
 
 \* QD: the store's waiter on the drain (design plan step 18).
 Waiting(d) == Fixed("QD") /\ direct[d].ph = "wait"
@@ -465,7 +477,11 @@ SetSlot(d, p, s) ==
   ELSE /\ drain' = [drain EXCEPT ![d].slot = s] /\ UNCHANGED direct
 
 \* commitChainShift + selectShiftScope + planChainShiftCommit (scopedRevisions).
-ShiftEval(i) ==
+\* The day the server judges the past on: its own civil today when it evaluates the request, which it derives
+\* from the device's time zone (Q-03, SR-006; functions/src/client-civil-today.js shiftCivilToday).
+JudgeDay(d, p) == IF Fixed("Q03STAMP") THEN stamp[d][p] ELSE today
+
+ShiftEval(i, day) ==
   LET o == ops[i]
       t == o.todo
       cand == PendingOf(SrvRows)
@@ -480,7 +496,7 @@ ShiftEval(i) ==
             [out |-> "stale", cause |-> IF applied[i] > 0 THEN "ownCommit" ELSE "notPending", scope |-> {}]
      []   ~scopeOk -> [out |-> IF Fixed("QC") THEN "scope" ELSE "invalid", cause |-> "scopeChanged", scope |-> {}]
      []   \E c \in scope : srv[c].rev # o.exp[c] -> [out |-> "stale", cause |-> staleCause, scope |-> {}]
-     []   \E c \in scope : srv[c].start + o.delta < today ->
+     []   \E c \in scope : srv[c].start + o.delta < day ->
             [out |-> IF Fixed("Q09") THEN "past" ELSE "stale", cause |-> "pastFloor", scope |-> {}]
      []   OTHER -> [out |-> "ok", cause |-> None, scope |-> scope]
 
@@ -528,7 +544,7 @@ Send(d, p) ==
          \* today, also on a missing doc: guideOperationTransactionContext). LC2 (decided): a missing doc is retryable.
          crMissing == isCreate /\ Fixed("LC2") /\ doc = "absent"
          crSkip == isCreate /\ doc # "queued" /\ ~crMissing
-         e == CASE isShift -> ShiftEval(i) [] isCreate -> CreateEval(i) [] OTHER -> StatusEval(i)
+         e == CASE isShift -> ShiftEval(i, JudgeDay(d, p)) [] isCreate -> CreateEval(i) [] OTHER -> StatusEval(i)
          r == IF isCreate THEN rev ELSE rev + 1
          newSrv == IF isCreate THEN srv ELSE IF isShift
                    THEN [c \in Todos |->
@@ -572,7 +588,7 @@ Send(d, p) ==
                                         !.rows = IF lose THEN EmptyFn ELSE res.rows,
                                         !.ack = IF inTxn /\ ~lose THEN "inTxn" ELSE None])
   /\ UNCHANGED <<subj, today, active, ops, nextOp, online, pc, auth, view, lin, own, pend,
-                 cacheOps, base, reported, sched, retry, told, belief>>
+                 cacheOps, base, reported, sched, retry, told, belief, stamp>>
 
 \* Ack transaction after a server success (both paths). Offline, or an injected failure: deferred.
 \* Code today: a missing op doc (setData not yet on the server) or a terminal one is a no-op counted
@@ -597,7 +613,7 @@ Ack(d, p) ==
                 /\ drain' = IF deferred THEN [drain EXCEPT ![d].again = TRUE] ELSE drain
                 /\ retry' = IF deferred THEN [retry EXCEPT ![d] = TRUE] ELSE retry
   /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
-                 cacheOps, base, reported, sched, applied, appliedIds, told, sent, cause, ideal>>
+                 cacheOps, base, reported, sched, applied, appliedIds, told, sent, cause, ideal, stamp>>
 
 \* FailTxn: the drain only. network and server stay queued (attempt + 1), the rest are rejected.
 \* Code today the transaction is a no-op on a missing or terminal doc (LC2: missing is retryable);
@@ -617,7 +633,7 @@ DrainFail(d) ==
              /\ IF keep THEN /\ DrainStop(d) /\ UNCHANGED belief
                 ELSE /\ DrainNext(d, i, s) /\ belief' = [belief EXCEPT ![i] = "rejected"]
   /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
-                 cacheOps, base, reported, sched, used, applied, appliedIds, told, sent, cause, ideal>>
+                 cacheOps, base, reported, sched, used, applied, appliedIds, told, sent, cause, ideal, stamp>>
 
 \* The direct path has no FailTxn: an error goes straight back to the store (Send sets ph = store).
 
@@ -651,7 +667,7 @@ StoreResult(d) ==
   /\ direct' = [direct EXCEPT ![d] = NoSlot]
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
                  cacheOps, base, drain, sched, retry, used, applied, appliedIds, sent, cause,
-                 belief, ideal>>
+                 belief, ideal, stamp>>
 
 \* ---------------------------------------------------------------------------
 \* Listeners (two queries, each its own consistent cut, assumption A2)
@@ -693,7 +709,7 @@ DeliverOps(d) ==
   /\ cacheOps' = [cacheOps EXCEPT ![d] = SrvOpStates]
   /\ base' = [base EXCEPT ![d] = FALSE]
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
-                 direct, drain, sched, retry, used, applied, appliedIds, sent, cause, belief, ideal>>
+                 direct, drain, sched, retry, used, applied, appliedIds, sent, cause, belief, ideal, stamp>>
 
 \* ---------------------------------------------------------------------------
 \* Environment
@@ -745,7 +761,7 @@ ServerRewrite(t) ==
   /\ ideal' = [ideal EXCEPT ![t] = @ + 1]
   /\ UNCHANGED <<subj, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, direct, drain, sched, retry, applied, appliedIds, told,
-                 sent, cause, belief>>
+                 sent, cause, belief, stamp>>
 
 \* QG: the reactivation trigger (M-ANCHOR S3) moves a Todo back in pending by the shifts it missed.
 Reactivate(t) ==
@@ -897,4 +913,7 @@ ProbeNeverApplied == \A i \in OpIds : applied[i] = 0
 \* network; validGuideTodoCreate needs isActiveParent, firestore.rules:604-605), so a cfg with creates may not deactivate
 \* a parent until the model covers that path.
 ASSUME HasCreates => MaxDeactivate = 0
+
+\* Owner rule (no past schedules, SR-006): a server write never moves a Todo's window to start before today.
+NoPastWrite == [][\A c \in Todos : srv'[c].start # srv[c].start => srv'[c].start >= today]_vars
 =============================================================================

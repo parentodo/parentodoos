@@ -280,8 +280,8 @@ test("the repo's table runs the sync graph replay at a seeded sample tier within
 test("a row's timeout column limits its run, per CPU, and TEST_TIMEOUT still overrides it", async (t) => {
   const fixture = replayFixture(t, [A, B], { [A]: ["timeout=77/99"] });
   for (const [environment, a, b] of [
-    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "arm64" }, 77, 1800],
-    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "x86_64" }, 99, 3600],
+    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "arm64" }, 77, 9000],
+    [{ TEST_TIMEOUT: "", PARENTODO_CPU_ARCH: "x86_64" }, 99, 18000],
     [{ TEST_TIMEOUT: "41" }, 41, 41],
   ]) {
     const result = await fixture.build({ PARENTODO_REPLAY_NO_CACHE: "1", ...environment });
@@ -295,7 +295,7 @@ test("the nightly tier runs each row's full tier, one run per part, without the 
   const part = "TEST_RUNNER_FORMAL_SYNC_REPLAY_PART";
   const fixture = replayFixture(t, [A, B], { [A]: [
     "tier=sample", "env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample", "nightly-env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=full",
-    `nightly-part=${part}=1of2`, `nightly-part=${part}=2of2`, "nightly-seconds=21600", "nightly-timeout=50000",
+    `nightly-part=${part}=1of2`, `nightly-part=${part}=2of2`, "nightly-seconds=21600", "nightly-timeout=50000", // bound-ok: fixture text of a replay-suites row
   ] });
   const envLog = path.join(fixture.root, "xcodebuild-env.log");
   const result = await fixture.build({

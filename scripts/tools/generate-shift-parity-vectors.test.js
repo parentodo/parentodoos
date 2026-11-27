@@ -32,7 +32,7 @@ test("the inputs cover every zone, delta kind, mode, intent kind and the calenda
   assert.ok(has((v) => v.localToday !== v.serverToday), "a client today that differs from the server today");
 });
 
-test("every accepted vector keeps every window at or after the server today and refusals name a reason", () => {
+test("every accepted vector keeps every window at or after the client today and refusals name a reason", () => {
   assert.ok(vectors.some((v) => v.result.ok) && vectors.some((v) => !v.result.ok));
   for (const v of vectors) {
     if (!v.result.ok) {
@@ -43,7 +43,7 @@ test("every accepted vector keeps every window at or after the server today and 
     for (const after of v.result.todos) {
       const unchanged = JSON.stringify(after) === JSON.stringify({ id: after.id, window_start: before.get(after.id).window_start,
         window_end: before.get(after.id).window_end, shift_intent: before.get(after.id).shift_intent });
-      if (!unchanged) assert.ok(after.window_end >= v.serverToday, `${v.id} ${after.id} ends before ${v.serverToday}`);
+      if (!unchanged) assert.ok(after.window_end >= v.localToday, `${v.id} ${after.id} ends before ${v.localToday}`);
     }
   }
 });

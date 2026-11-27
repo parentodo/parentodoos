@@ -22,7 +22,7 @@ ${callRun ? "run();" : ""}
 }
 
 test("a case in the (name, options, fn) form whose body throws is reported as failing", (t) => {
-  const run = runCases(t, 'test("throws with options", { timeout: 5000 }, async () => { throw new Error("body ran"); });');
+  const run = runCases(t, 'test("throws with options", { timeout: 5000 }, async () => { throw new Error("body ran"); });'); // bound-ok: fixture text inside a string
   assert.notEqual(run.status, 0, run.output);
   assert.match(run.output, /body ran/);
 });
@@ -34,7 +34,7 @@ test("a case in the (name, fn) form whose body throws is reported as failing", (
 });
 
 test("passing cases in both forms run their bodies and pass", (t) => {
-  const run = runCases(t, 'test("a", () => {}); test("b", { timeout: 5000 }, async () => {});');
+  const run = runCases(t, 'test("a", () => {}); test("b", { timeout: 5000 }, async () => {});'); // bound-ok: fixture text inside a string
   assert.equal(run.status, 0, run.output);
   assert.match(run.output, /pass 2/);
 });

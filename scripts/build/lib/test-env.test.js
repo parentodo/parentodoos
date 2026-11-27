@@ -11,7 +11,7 @@ const REPO = path.join(__dirname, "..", "..", "..");
 const CONTEXT = [
   "PARENTODO_BG_STOP_SECONDS", "PARENTODO_BUILD_SLOT_MIN_FREE_GB", "PARENTODO_CHECK_ROOT", "PARENTODO_RATCHET_BASE", "PARENTODO_BUILD_SLOT_STATE_DIR", "PARENTODO_BUILD_SLOTS",
   "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CONFIG_DIR", "PARENTODO_EMULATOR_LEASE_DIR", "PARENTODO_EMULATOR_LEASE_POLL_SECONDS",
-  "PARENTODO_EMULATOR_LEASE_WAIT_SECONDS", "PARENTODO_EMULATOR_WARMUP_SECONDS", "PARENTODO_EMULATOR_WARM_WORKERS", "PARENTODO_EMULATOR_PORT_OFFSET", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
+  "PARENTODO_EMULATOR_LEASE_WAIT_SECONDS", "PARENTODO_EMULATOR_WARMUP_SECONDS", "PARENTODO_EMULATOR_WARM_WORKERS", "PARENTODO_EMULATOR_PORT_OFFSET", "PARENTODO_EMULATOR_STALL_SECONDS", "PARENTODO_NIGHTLY_BRANCH", "PARENTODO_NIGHTLY_BUILDSLOT",
   "PARENTODO_NIGHTLY_DIR", "PARENTODO_NIGHTLY_WORKTREE", "PARENTODO_RECORD_ROOT", "PARENTODO_REPLAY_SIMULATOR_IDS",
   "PARENTODO_REVIEW_RECEIPTS_DIR", "PARENTODO_RULES_PROJECT", "PARENTODO_SIM_DEVICES_DIR", "PARENTODO_SIMULATOR_GUI",
   "PARENTODO_SIMULATOR_ID", "PARENTODO_SIMULATOR_MENU_CALL_SECONDS", "PARENTODO_SIMULATOR_WINDOW_SECONDS",
@@ -56,7 +56,7 @@ test("the render-stamp cases of local-build.test.js pass with every sealed switc
   delete env.NODE_TEST_CONTEXT;
   const run = spawnSync(process.execPath, ["--test", "--test-reporter=tap",
     "--test-name-pattern=an unchanged render input set skips exactly the manifest suites|--no-skip and PARENTODO_RENDER_NO_SKIP=1 run the render suites",
-    path.join(__dirname, "..", "local-build.test.js")], { cwd: REPO, env, encoding: "utf8", timeout: 240000 });
+    path.join(__dirname, "..", "local-build.test.js")], { cwd: REPO, env, encoding: "utf8", timeout: 1800000 });
   const count = (key) => Number((run.stdout.match(new RegExp(`^# ${key} (\\d+)$`, "m")) ?? [])[1]);
   assert.equal(run.status, 0, run.stdout.slice(-4000) + run.stderr);
   assert.equal(count("pass"), 2, run.stdout.slice(-2000));

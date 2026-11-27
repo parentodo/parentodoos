@@ -29,6 +29,11 @@ service cloud.firestore {
       return getAfter(userPath(userId)).data;
     }
 
+    // Account deletion fence (design 3.5): written by the deleteAccount callable in this database.
+    function accountDeletionRequested() {
+      return exists(/databases/$(database)/documents/accountDeletions/$(request.auth.uid));
+    }
+
     function memberPath(familyId, memberId) {
       return /databases/$(database)/documents/family/$(familyId)/members/$(memberId);
     }
@@ -431,14 +436,23 @@ service cloud.firestore {
         );
     }
 
+    // LC-PROV (#103, owner 2026-11-24): a hand archive or restore clears the member-cascade mark. A client write may
+    // only clear it; an older app that leaves the key alone keeps it.
+    function clearsCascadeMarkOnly(data, source) {
+      return !data.diff(source).affectedKeys().hasAny(['member_archive_provenance'])
+        || data.get('member_archive_provenance', null) == null;
+    }
+
     function validClientArchiveUpdate(familyId) {
       let data = request.resource.data;
       let source = resource.data;
       return source.status in ['pending', 'done', 'skipped']
         && data.diff(source).affectedKeys().hasOnly([
           'status', 'archived_at', 'archived_by', 'deleted_at', 'completed_at', 'completed_by',
-          'completion_provenance', 'pending_purge_at', 'previous_status', 'updated_at', 'updated_by'
+          'completion_provenance', 'pending_purge_at', 'previous_status', 'updated_at', 'updated_by',
+          'member_archive_provenance'
         ])
+        && clearsCascadeMarkOnly(data, source)
         && data.status == 'archived'
         && data.previous_status == source.status
         && data.archived_at == request.time
@@ -490,8 +504,10 @@ service cloud.firestore {
         && recoverableTodoStatus(source.previous_status)
         && changed.hasOnly([
           'status', 'previous_status', 'pending_purge_at', 'completed_at', 'completed_by',
-          'completion_provenance', 'updated_at', 'updated_by', 'window_start', 'window_end'
+          'completion_provenance', 'updated_at', 'updated_by', 'window_start', 'window_end',
+          'member_archive_provenance'
         ])
+        && clearsCascadeMarkOnly(data, source)
         && (!changed.hasAny(['window_start', 'window_end']) || restoredWindowRecompute(data, source))
         && data.status == source.previous_status
         && data.previous_status == null
@@ -1413,9 +1429,10 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
-      allow create: if signedIn() && request.auth.uid == userId && validUserCreate();
+      allow create: if signedIn() && request.auth.uid == userId && validUserCreate() && !accountDeletionRequested();
       allow update: if signedIn()
         && request.auth.uid == userId
+        && !accountDeletionRequested()
         && (
           validUserBootstrapUpdate()
           || validUserDepartureUpdate()
@@ -1425,7 +1442,7 @@ service cloud.firestore {
     }
 
     match /family/{familyId} {
-      allow create: if signedIn() && validFamilyCreate(familyId, request.resource.data);
+      allow create: if signedIn() && validFamilyCreate(familyId, request.resource.data) && !accountDeletionRequested();
       allow read: if isFamilyMember(familyId);
       allow update: if (
           validFamilySafeUpdate(familyId)
@@ -1443,11 +1460,15 @@ service cloud.firestore {
             && validMember(request.resource.data)
           )
         );
-        allow update: if (
-            isActiveParent(familyId)
-            && validMemberSafeUpdate()
-          )
-          || validSelfParentDepartureMemberUpdate(familyId, memberId);
+        // S8: a Member anonymized by account deletion keeps its empty name.
+        allow update: if resource.data.get('deletion_reason', null) != 'accountDeleted'
+          && (
+            (
+              isActiveParent(familyId)
+              && validMemberSafeUpdate()
+            )
+            || validSelfParentDepartureMemberUpdate(familyId, memberId)
+          );
         allow delete: if false;
       }
 
@@ -1508,6 +1529,15 @@ service cloud.firestore {
         allow create, update: if false;
         allow delete: if false;
       }
+    }
+
+    match /accountDeletions/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /accountDeletionRequests/{uid} {
+      allow read, write: if false;
     }
 
     match /{document=**} {

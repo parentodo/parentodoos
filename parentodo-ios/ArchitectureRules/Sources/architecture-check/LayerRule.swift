@@ -199,6 +199,21 @@ enum LayerRule {
 
     /// The literal parts of `.accessibilityIdentifier("...")` must be lowercase kebab-case.
     case requireKebabCaseAccessibilityIdentifier(text: RuleText)
+
+    /// Year and month arithmetic with Foundation outside the named helper functions of `helperFile`
+    /// (Rules/CivilMonthRules.swift lists the forms and what the check cannot see).
+    case forbidFoundationMonthMath(
+        helperFile: String, helperFunctions: [String], allowedExtensions: [AllowedDateExtension], text: RuleText
+    )
+}
+
+/// An extension of a date type that may stay outside the CIVIL_MONTH_MATH helper file, with the only members it may
+/// declare. A new member, or the same type extended in another file, is refused.
+struct AllowedDateExtension {
+    let file: String
+    let type: String
+    let members: [String]
+    let reason: String
 }
 
 /// The id, message and fix of one rule; the newer rule cases carry one of these.

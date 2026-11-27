@@ -36,7 +36,7 @@ process.stdin.on("end", () => {
 # that merely mentions xcodebuild (the shell that runs "build-slot.sh run -- xcodebuild ... id=<U>", or build-slot
 # itself) is not an xcodebuild, so a run never waits for itself.
 xcodebuild_processes() {
-  awk -v self="${BASHPID:-$$}" '
+  self="${BASHPID:-$$}" awk 'BEGIN { self = ENVIRON["self"] }
     NR == FNR {
       parent[$1] = $2
       comm = $0; sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, "", comm); sub(/.*\//, "", comm)
@@ -49,7 +49,7 @@ xcodebuild_processes() {
 }
 
 simulator_xcodebuild_pid() {
-  xcodebuild_processes | awk -v u="$1" 'index($0, u) { print $1; exit }'
+  xcodebuild_processes | u="$1" awk 'BEGIN { u = ENVIRON["u"] } index($0, u) && !found { print $1; found = 1 }'
 }
 
 # Releasing a slot never shuts its simulator down: the user keeps simulators booted, because a reboot per run costs

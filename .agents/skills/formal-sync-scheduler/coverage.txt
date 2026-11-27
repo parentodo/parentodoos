@@ -24,7 +24,7 @@
 # occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
 # the code; the TodoToggle cite moved to :15-115.
 # 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
-# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:165), and functions/src/index-todos.js
+# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:171), and functions/src/index-todos.js
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
 # 2026-11-25 (lane sync-s2b): the two replay excuses are gone, because the model now does what the code does. A drain
@@ -41,7 +41,49 @@
 # listed, because every Rules change would then need this model rerun. Instead the Rules suite pins that denial:
 # scripts/verify/rules-test-todos.js "M-SYNC CreateEval: a Guide Todo create for an archived child is denied" (review r1,
 # red when activeChildMember is dropped from validGuideTodoCreate).
-sync 4a2198c04a60a597c5536c64abb3471f18c61317
+# 2026-11-25 (lane fix/server-pinned-chain-105, merge of dev/build ccd663a0): c2c2f0a0 makes chainShiftRequestFields
+# refuse mode "chain" with a pinned chainIntent (SR-065, Q-05). No effect on this model: its shift ops are chain or solo
+# with an integer offset (relativeOffset), and Fixtures/FormalSyncGraph/shift-requests.json holds 9 relativeOffset intents
+# and no pinned one, so no model step reaches the new refusal. At f68508aa check.sh (46 runs), mutations.sh (21/21),
+# check-sync-graph-current.sh and functions/test/formal-sync-graph-replay.test.js (5/5) passed. With the new line widened
+# to refuse every chain request, the Node replay fails 4 of 5, so the replay reaches it. The model was not changed.
+# 2026-11-26 (lane fix/anchors-lc-prov-103, merge of dev/build ad0508e4): 7ec229f3 makes the client archive and restore
+# transactions (TodoRepositoryClientLifecycle.swift archiveFields, restoreFields) clear member_archive_provenance when the Todo
+# has one (LC-PROV, #103). No effect on this model: archive and restore are not modelled (SKILL.md, ArchiveRewrite), and
+# transitionFields, the status gate the model cites, is unchanged; its cite moved from :224-259 to :233-268 (9 lines added
+# above it). At f72cb655 check.sh (46 runs), mutations.sh (21/21), check-sync-graph-current.sh and
+# functions/test/formal-sync-graph-replay.test.js passed. No break was run: no model step reaches the changed code. The model
+# was not changed.
+# 2026-11-26 (integ/2026-11-26, merge 6fb1b65f of formal/calendar-oracle 7435bedf): the merge brings 5a6f38d6, which changes
+# one covered line of functions/src/lifecycle-shift.js: a Custom shift end now takes its day delta from the Date values
+# (Math.round of the UTC difference) instead of daysBetweenCivilDates on ISO strings. For in-range civil dates both give
+# the same integer, which is all M-SYNC models; the out-of-range year case it fixes (G42, NaN window_end) is outside the
+# model and pinned by the calendar tests. No state, action or invariant changes (confirmed by t6n, the model owner).
+# 2026-11-25 (lane fix/server-q03-shift-today, Q-03, SR-006): commitChainShift reads an optional client today
+# (acceptedClientCivilToday). A shift request without today, which is every request iOS sends and every entry of
+# Fixtures/FormalSyncGraph/shift-requests.json, keeps the earliestCivilToday floor, so the model still describes the code;
+# formal-sync-graph-replay.test.js passed (5/5) on this change. index-todos.js now sends window_end_before_today as
+# failed-precondition at :84 (the SKILL.md cite moved; the comment at SyncGraph.tla:29 then still said :81; since the ios-shift-zone lane it says :84). The sync line names
+# 6cd0634e, the parent of the commit that changes chain-shift.js and index-todos.js.
+# 2026-11-25 (lane fix/server-q03-zone, Q-03, SR-006): commitChainShift no longer reads a client today. A shift request
+# names the device's IANA time zone (time_zone), and the server takes the civil date of its own clock in that zone when it
+# evaluates the request (client-civil-today.js shiftCivilToday, chain-shift.js:148); a request with no zone keeps the
+# earliestCivilToday floor. formal-sync-graph-replay.test.js now sends time_zone "GMT" with each shift-requests.json entry,
+# the zone of the Swift replay's calendar, where the callable's clock is on the model day. That day is the model's one
+# global today at Send, so the model describes the code with no change to its transitions; the replay passed (5/5) on
+# this change, and fails 3 of 5 with Pacific/Kiritimati in place of GMT. The sync line names 448967ff, the parent of
+# the commit that changes chain-shift.js and index-todos.js.
+# Merge note (2026-11-26, integ/2026-11-26-t3, merge of fix/ios-shift-zone 9a2dcb9e): the lane's block above (sync 448967ff) and
+# the train-2 block (sync 6fb1b65f) came from separate branches. Both are kept. No covered file was edited by hand in the merge. The
+# integ fixup commit compared the covered files: each one at the merge equals the file of one side, and none changed later in the train. The sync line keeps the train-2 value, and check-formal-sync --all passes on the train head.
+# Merge note (2026-11-27, formal/msync-create, merge of dev/build 573bf71c after train 3): the msync-create and
+# sync-s2b blocks above (sync 4a2198c0) and the train blocks (sync 6fb1b65f) came from separate branches. Both are
+# kept. SyncScheduler.tla takes both new variables (subj from #108, stamp from ios-shift-zone) and both actions'
+# changes: the Q03STAMP stamp lines ride on S2b's launch count (UserShift) and pass end (DrainPick), and Send judges a
+# shift on JudgeDay next to the create branch. No covered file differs between this merge and 573bf71c (the two lanes
+# change only the model, tests and docs), so the sync line names 573bf71c, after check.sh, mutations.sh, the exports
+# and both replays passed on the merge.
+sync 573bf71cd80d0986db6f51cf11491f57a2aa21c2
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
 functions/src/chain-shift.js

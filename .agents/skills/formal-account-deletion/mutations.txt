@@ -1,0 +1,119 @@
+# Mutations for mutations.sh: one block per mutant, blocks separated by a blank line.
+# Keys: invariant (the invariant or property that must catch it), cfg (the decided cfg that kills it), why,
+# file, then one or more from/to pairs applied in order (each "from" must match exactly once; <NL> is a newline).
+# mutations.sh copies this folder, applies the pairs, keeps only that check in that cfg, runs check.sh on
+# that cfg, and requires exit 1 naming the check. Mutate the behaviour (an action, a guard, a cfg constant),
+# never an invariant.
+# Two checks are guarded twice in the code, so their mutants remove both guards (two pairs):
+# ActiveParentFamilyNeverPurged (acceptJoinFamily refuses a deleted family, and purgeFamily re-reads the
+# eligibility) and the join mutant of CompletedLeavesNoUid (the fence read in acceptJoinFamily, and step 7's
+# rediscovery). Removing one guard alone is caught by the other and gives no violation.
+
+invariant: CompletedLeavesNoUid
+cfg: single.cfg
+why: the Rules do not read the fence for users/{uid} (and consumeInviteLookupQuota does not either)
+file: AccountDeletion.tla
+from:     /\ ~fence[d][u].exists                               \* Rules: !accountDeletionRequested()
+to:     /\ TRUE
+
+invariant: CompletedLeavesNoUid
+cfg: single.cfg
+why: no step 2b: a Member the uid archived keeps archived_by = uid
+file: AccountDeletion.tla
+from:     /\ refs' = DropRefs(u, "archivedBy", {"shared", "formerMember"})
+to:     /\ refs' = refs
+
+invariant: CompletedLeavesNoUid
+cfg: single.cfg
+why: acceptJoinFamily does not read the fence, and step 7 does not rediscover
+file: AccountDeletion.tla
+from:     /\ ~fence[FamDb(f)][v].exists                        \* acceptJoinFamily: account_deletion_requested
+to:     /\ TRUE
+from:         rediscovered == \E f \in Fams : FamDb(f) = d /\ Named(f, u)
+to:         rediscovered == FALSE
+
+invariant: NoOrphanAfterCompletion
+cfg: single.cfg
+why: no S0 guard: a cascade writes under a family that is gone or due for purge
+file: AccountDeletion.tla
+from: PurgeDue(f) == ~fam[f].exists \/ fam[f].due
+to: PurgeDue(f) == FALSE
+
+invariant: NoOrphanAfterCompletion
+cfg: single.cfg
+why: the final pass does not wait for final_pass_after
+file: AccountDeletion.tla
+from:         waiting == rec[u].fpa = "pending"
+to:         waiting == FALSE
+
+invariant: NoOrphanAfterCompletion
+cfg: single.cfg
+why: the wait is shorter than a cascade (the timing assumption is what the invariant rests on)
+file: single.cfg
+from:     WaitCoversCascades = TRUE
+to:     WaitCoversCascades = FALSE
+
+invariant: NoOrphanAfterCompletion
+cfg: single.cfg
+why: the old order in step 5 (74d00ae2): families[fid].purged first, final_pass_after second
+file: single.cfg
+from:     WaitBeforeFlag = TRUE
+to:     WaitBeforeFlag = FALSE
+
+invariant: CompletedFencesCleared
+cfg: single.cfg
+why: V3-1: database_done is set by step 6, before the final pass
+file: AccountDeletion.tla
+from:     /\ fence' = fence                                    \* V3-1: database_done is step 7's write, not step 6's
+to:     /\ fence' = [fence EXCEPT ![run[u].db][u].done = TRUE]
+
+invariant: AuthDeletedOnlyWhenDone
+cfg: twodb.cfg
+why: deleteUser runs after the first database
+file: AccountDeletion.tla
+from:     IF run[u].db < NumDbs
+to:     IF FALSE
+
+invariant: OwnTodosArchived
+cfg: single.cfg
+why: no step 1b: only the archive trigger archives the parent's Todos, and it has no retry
+file: AccountDeletion.tla
+from: ![u].pend = EnsureTargets(u)]
+to: ![u].pend = {}]
+
+invariant: DailyRecheckLeavesNothing
+cfg: single.cfg
+why: the daily purge's re-check deletes only its marker
+file: AccountDeletion.tla
+from:     /\ residue' = [residue EXCEPT ![f] = FALSE]          \* recheckPurgedFamilies: recursiveDelete(family/{f})
+to:     /\ residue' = residue
+
+invariant: ActiveParentFamilyNeverPurged
+cfg: single.cfg
+why: acceptJoinFamily lets a parent into a deleted family, and purgeFamily does not re-read the eligibility
+file: AccountDeletion.tla
+from:     /\ ~fam[f].deletedAt                                 \* acceptJoinFamily: family_deleted
+to:     /\ TRUE
+from:                 \/ /\ ~fam[f].exists \/ Eligible(f)      \* purgeFamily: the fresh eligibility read
+to:                 \/ /\ TRUE
+
+invariant: EveryRequestCompletes
+cfg: liveness.cfg
+why: a dead run's lease never runs out
+file: AccountDeletion.tla
+from:     /\ rec' = [rec EXCEPT ![u].state = "due"]            \* now reaches next_attempt_at: the lease ran out
+to:     /\ rec' = rec
+
+invariant: ResidueHasCleaner
+cfg: single.cfg
+why: r1 B2, the old order of the daily purge: purge first, re-check marker after (a run that dies between them leaves a purged family with no marker)
+file: single.cfg
+from:     MarkBeforeDailyPurge = TRUE
+to:     MarkBeforeDailyPurge = FALSE
+
+invariant: RecheckOnlyPurged
+cfg: single.cfg
+why: r2 B3, the re-check without its guard: recheckPurgedFamilies sweeps a family that was marked but whose purge died
+file: AccountDeletion.tla
+from:     /\ ~fam[f].exists          \* the same daily run purges and re-marks a family that still exists before re-checks
+to:     /\ TRUE

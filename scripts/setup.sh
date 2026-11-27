@@ -34,7 +34,7 @@ leave() { left+=("$1"); printf 'setup: LEFT: %s\n' "$1"; }
 # Each entry: command, brew package, what needs it.
 brew_tools=("swiftlint:swiftlint:the Swift lint check" "yq:yq:the project.yml check" "xcodegen:xcodegen:building the Xcode project" "node:node:the Cloud Functions checks and tests")
 # The pin may be written 22, 22.x, ^22, ~22.1, >=22 or 22.1.0. The numbers written count (22.1 means 22.1.0 or newer); x and * count as 0. Any other form is a leftover below.
-pin_text="$(sed -n 's/.*"node": *"\([^"]*\)".*/\1/p' functions/package.json 2>/dev/null | head -n 1)"
+pin_text="$(sed -n 's/.*"node": *"\([^"]*\)".*/\1/p' functions/package.json 2>/dev/null | sed -n 1p)"
 pinned_node="$(printf '%s' "$pin_text" | sed -n 's/^[>=^~v ]*\([0-9][0-9]*\(\.[0-9x*][0-9]*\)*\)$/\1/p' | sed 's/\.[x*]\{1,\}/.0/g')"
 
 if ! command -v brew >/dev/null 2>&1; then
@@ -109,7 +109,7 @@ find_java() { # sets formal_java and java_major
     if [ -n "$candidate" ] && [ -x "$candidate" ] && "$candidate" -version >/dev/null 2>&1; then formal_java="$candidate"; break; fi
   done
   # "1.8.0_292" is Java 8; "17.0.17" and "21" are 17 and 21.
-  java_major="$( { [ -n "$formal_java" ] && "$formal_java" -version 2>&1; } | sed -n 's/.* version "\([^"]*\)".*/\1/p' | head -n 1)"
+  java_major="$( { [ -n "$formal_java" ] && "$formal_java" -version 2>&1; } | sed -n 's/.* version "\([^"]*\)".*/\1/p' | sed -n 1p)"
   java_major="${java_major#1.}"
   java_major="${java_major%%[!0-9]*}"
 }
@@ -121,7 +121,7 @@ else
   [ -f "$formal_jar" ] || [ ! -f "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar" ] || formal_jar="/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"
 fi
 pin_file=.agents/skills/formal-date-scheduler/export-traces.sh
-pinned_sha="$(sed -n 's/^PINNED_JAR_SHA256=\([0-9a-f]\{64\}\).*/\1/p' "$pin_file" 2>/dev/null | head -n 1)"
+pinned_sha="$(sed -n 's/^PINNED_JAR_SHA256=\([0-9a-f]\{64\}\).*/\1/p' "$pin_file" 2>/dev/null | sed -n 1p)"
 jar_sha=""
 [ ! -f "$formal_jar" ] || jar_sha="$(shasum -a 256 "$formal_jar" 2>/dev/null | cut -d' ' -f1)"
 # The release whose bytes are PINNED_JAR_SHA256 (scripts/verify/check-formal-model.test.js keeps this URL with the pin).

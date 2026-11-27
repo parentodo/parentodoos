@@ -24,19 +24,19 @@
 
 - 서버 구현은 `functions/src/custom-todos.js:102`의 `createCustomTodos`다. 제목, 대상 Member, 핀 고정 창, 정렬 순서, 상태를 쓰는 일반 기능이다.
 - iOS는 이미 서버 콜러블을 부르지 않는다. `TodoLifecycleAPIMethods.swift`의 `.customTodoCreate` 분기는 `invalidRequest("Custom Todo creation uses the Firestore transaction drain.")`를 던진다.
-- 실제 쓰기는 `TodoRepositoryCustomTodoCreation.swift:10` → `TodoMutationQueueRepository.swift:159` `drainOperations` → `TodoRepositoryOperationTransactions.swift:5` `drainCustomTodoCreate` → 로컬 `runTransaction`이다.
-- Rules도 이미 클라이언트 생성을 허용한다. `firestore.rules:658` `validCustomTodoCreate`가 영수증과 정규 Todo ID를 요구한다.
+- 실제 쓰기는 `TodoRepositoryCustomTodoCreation.swift:10` → `TodoMutationQueueRepository.swift:137` `drainOperations` → `TodoRepositoryOperationTransactions.swift:11` `drainCustomTodoCreate` → 로컬 `runTransaction`이다.
+- Rules도 이미 클라이언트 생성을 허용한다. `firestore.rules:715` `validCustomTodoCreate`가 영수증과 정규 Todo ID를 요구한다.
 - 남은 서버 콜러블은 functions 통합 테스트만 호출한다. 앱 버전 하한이 지나면 삭제 대상이다.
 
 ### transitionTodoStatus: MOVE
 
 - 서버 구현은 `functions/src/todo-lifecycle.js:28`의 `transitionTodoStatus`다. `pending ↔ done`만 허용하고 6개 필드를 쓴다.
 - iOS는 이미 로컬 트랜잭션을 쓴다. `TodoRepositoryClientLifecycle.swift:23` `clientLifecycleMutation`이 `.statusTransition`을 처리하고 `transitionFields`가 서버와 같은 필드를 만든다.
-- `functions/src/index-todos.js:135`의 콜러블은 앱에서 호출되지 않는다. `TodoLifecycleAPIMethods.swift`도 이 경로를 거부한다.
+- `functions/src/index-todos.js:138`의 콜러블은 앱에서 호출되지 않는다. `TodoLifecycleAPIMethods.swift`도 이 경로를 거부한다.
 
 ### unsubscribeGuide: MOVE
 
-- 서버 구현은 `functions/src/subscriptions.js:48`이다. 구독 문서 8개 필드를 갱신하고, 대기 중인 `lifecycleOperations` 문서가 있으면 `superseded`로 바꾼다.
+- 서버 구현은 `functions/src/subscriptions.js:49`이다. 구독 문서 8개 필드를 갱신하고, 대기 중인 `lifecycleOperations` 문서가 있으면 `superseded`로 바꾼다.
 - 교차 문서 쓰기 1개를 제외하면 나머지는 한 문서의 필드 갱신이므로 Rules로 표현할 수 있다.
 - 앱은 `FamilyDataStoreLifecycleGuideMember.swift:6` → `TodoRepositoryGuideLifecycle.swift:13` → 구독별 `enqueueAndReplay`로 이미 의도를 로컬 큐에 남긴다. 지금은 drain이 콜러블을 호출한다.
 - 업그레이드 파이널라이저는 이미 비활성 구독을 거부한다. `guide-upgrade-apply.js`의 finalize 단계에서 `subscription.active === false || subscription.unsubscribed_at != null`이면 `guide_upgrade_superseded`를 던진다. 그래서 `superseded` 표시를 클라이언트가 못 해도 데이터 결과는 같다.
@@ -45,19 +45,19 @@
 
 세 가지가 클라이언트로 옮길 수 없다.
 
-1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:39`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1408`). catch-all 규칙이 나머지를 거부한다.
-2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1421-1423`).
+1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1496`). catch-all 규칙이 나머지를 거부한다.
+2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1509-1511`).
 3. Guide 항목, 아이 anchor, 발행 해시로 Todo 페이로드를 계산하고 `pending_generation`을 쓴다. `validGuideTodoCreate`도 `validTodoDetailsUpdate`도 `pending_generation`을 허용하지 않는다.
 
 ### resolveCustomTodoWindow: KEEP
 
-- 서버는 같은 트랜잭션에서 권한을 확인하고 `family/{familyId}/customTodoReceipts/{todoId}`를 쓴다 (`functions/src/custom-todos.js:60`).
-- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1434-1436`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
+- 서버는 같은 트랜잭션에서 권한을 확인하고 `family/{familyId}/customTodoReceipts/{todoId}`를 쓴다 (`functions/src/custom-todos.js:89`).
+- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1522-1524`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
 - 영수증 쓰기를 열면 클라이언트가 스스로 창을 인증할 수 있다. 퍼지 날짜 해석이 제품 가치이므로 서버에 남긴다.
 
 ### commitChainShift: KEEP
 
-- 서버는 `subscription_id`로 대기 중 Todo를 쿼리하고, 정렬한 뒤, 대상과 모드에 따라 시프트 범위를 고른다 (`functions/src/chain-shift.js:110`, `selectShiftScope`, `planChainShiftCommit`).
+- 서버는 `subscription_id`로 대기 중 Todo를 쿼리하고, 정렬한 뒤, 대상과 모드에 따라 시프트 범위를 고른다 (`functions/src/chain-shift.js:114`, `selectShiftScope`, `planChainShiftCommit`).
 - Firestore Rules는 쿼리도 정렬도 못 한다. 개별 문서 `get`만 가능하므로 체인 범위를 재구성할 수 없다.
 - 여러 Todo를 한 트랜잭션에서 개정(revision) 검사와 함께 갱신한다. 이 원자성과 범위 계산이 시프트 무결성의 본체다.
 
@@ -73,9 +73,9 @@
 
 UI는 새 읽기를 추가하지 않는다.
 
-- Todo 목록: `FamilyDataStore.startTodosListener`가 `TodoRepository.listenToTodos`를 구독한다 (`FamilyDataStore+Listeners.swift:51`, `TodoRepositoryTodoFetching.swift:37`). 이 리스너는 `family/{familyId}/todos`와 `family/{familyId}/guideSubscriptions` 두 컬렉션을 함께 본다.
+- Todo 목록: `FamilyDataStore.startTodosListener`가 `TodoRepository.listenToTodos`를 구독한다 (`FamilyDataStore+Listeners.swift:52`, `TodoRepositoryTodoFetching.swift:37`). 이 리스너는 `family/{familyId}/todos`와 `family/{familyId}/guideSubscriptions` 두 컬렉션을 함께 본다.
 - 구독 해지 상태: 같은 리스너의 `subscriptionListener`가 `guideSubscriptions` 스냅샷에서 `active == false`인 구독을 모아 Todo를 숨긴다 (`TodoRepositoryTodoFetching.swift`의 `inactiveSubscriptionID`).
-- 큐 상태: `startMutationOperationsListener`가 `family/{familyId}/operations`를 구독해 대기·거부 상태를 UI에 전달한다 (`FamilyDataStore+Listeners.swift:74`).
+- 큐 상태: `startMutationOperationsListener`가 `family/{familyId}/operations`를 구독해 대기·거부 상태를 UI에 전달한다 (`FamilyDataStore+Listeners.swift:75`).
 
 ### createCustomTodos
 
@@ -89,10 +89,10 @@ UI는 새 읽기를 추가하지 않는다.
 
 ### transitionTodoStatus
 
-- Store: `FamilyDataStore`의 토글 경로 (`FamilyDataStore+TodoToggle.swift:97`).
-- Repository: `TodoRepository.toggleTodoStatus` (`TodoRepository.swift:98`).
+- Store: `FamilyDataStore`의 토글 경로 (`FamilyDataStore+TodoToggle.swift:102`).
+- Repository: `TodoRepository.toggleTodoStatus` (`TodoRepository.swift:118`).
 - 큐: operation 타입 `statusTransition`을 `enqueue`하고 drain한다.
-- 실행: `drainResolvedServerOperation`이 `clientLifecycleMutation`을 먼저 호출한다 (`TodoMutationQueueRepository.swift:288`).
+- 실행: `drainResolvedServerOperation`이 `clientLifecycleMutation`을 먼저 호출한다 (`TodoMutationQueueRepository.swift:258`).
 - 쓰기: `db.runTransaction`으로 `family/{familyId}/todos/{todoId}`를 갱신한다 (`TodoRepositoryClientLifecycle.swift`의 `makeClientLifecycleTransactionBlock`).
 - 필드: `status`, `completed_at`, `completed_by`, `occurred_on`, `updated_at`, `updated_by`.
 - 얻는 것: 콜러블 왕복과 토큰 교환이 사라진다. 오프라인 큐와 거부 상태 표시는 기존 경로를 그대로 쓴다.
@@ -113,8 +113,8 @@ UI는 새 읽기를 추가하지 않는다.
 
 `transitionTodoStatus`와 `createCustomTodos` 모두 변경이 필요 없다.
 
-- 상태 전환은 `validClientStatusTransition` (`firestore.rules:491`)이 이미 허용한다. 서버가 쓰는 6필드와 Rules의 diff 허용 목록이 정확히 같다. Rules는 `updated_at == request.time`, `completed_by == updated_by`, `activeParentMemberWriter`를 강제하고, 서버는 `assertTransactionAuthority`와 `actorMemberId`로 같은 조건을 강제한다. 제외할 필드는 없다.
-- Custom Todo 생성은 `validCustomTodoCreate` (`firestore.rules:658`)가 이미 허용한다. ID 정규식, 영수증 일치, `sort_order == 9007199254740991`, Guide 7필드 null, `status == 'pending'`, `updated_by == currentUserMemberId()`를 강제한다.
+- 상태 전환은 `validClientStatusTransition` (`firestore.rules:521`)이 이미 허용한다. 서버가 쓰는 6필드와 Rules의 diff 허용 목록이 정확히 같다. Rules는 `updated_at == request.time`, `completed_by == updated_by`, `activeParentMemberWriter`를 강제하고, 서버는 `assertTransactionAuthority`와 `actorMemberId`로 같은 조건을 강제한다. 제외할 필드는 없다.
+- Custom Todo 생성은 `validCustomTodoCreate` (`firestore.rules:715`)가 이미 허용한다. ID 정규식, 영수증 일치, `sort_order == 9007199254740991`, Guide 7필드 null, `status == 'pending'`, `updated_by == currentUserMemberId()`를 강제한다.
 
 권장 보강 1건. `validCustomTodoCreate`는 `isActiveParent(familyId)`만 보고 actor Member 문서의 역할과 `user_id`를 확인하지 않는다. 서버 `createCustomTodos`는 actor Member가 활성 부모인지 확인한다. 이동 전에 `activeParentMemberWriter(familyId, memberId)`를 조건에 추가하면 서버와 같은 권한 검사가 된다. 필드 집합은 바뀌지 않는다.
 
@@ -167,7 +167,7 @@ function validGuideUnsubscribe(familyId, subscriptionId) {
 
 ### operations/{operationId}
 
-변경 없음. `guideUnsubscribe`와 `customTodoCreate` 페이로드는 이미 허용된다 (`firestore.rules:805-866` `validCustomTodoCreateOperationPayload`, `validGuideUnsubscribeOperationPayload`). 이동은 operation 타입을 새로 만들지 않는다.
+변경 없음. `guideUnsubscribe`와 `customTodoCreate` 페이로드는 이미 허용된다 (`firestore.rules:821-882` `validCustomTodoCreateOperationPayload`, `validGuideUnsubscribeOperationPayload`). 이동은 operation 타입을 새로 만들지 않는다.
 
 ## 4. 이동 전에 필요한 동작 핀
 

@@ -9,7 +9,9 @@ const libSource = path.join(__dirname, "emulator-lib.sh");
 
 // suite: null (no state), or { offset, repo: "self" | "other" } for a live suite recorded in the state dir.
 // listener: a port the fake lsof reports as held by a stranger. lockAge: seconds a live holder has held the lock.
-function probe(t, { suite = null, listener = null, lockAge = null, offset = "10" } = {}) {
+// logAge: seconds since the suite's log last changed (null: no log). The stall window is 90 s in these cases.
+// holder: false leaves the lock dir with no holder file (a start KILLed between its mkdir and its holder write).
+function probe(t, { suite = null, listener = null, lockAge = null, logAge = null, holder = true, offset = "10" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-probe-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   // The state dir name comes from the repo basename and offset only, so the basename must be unique per fixture.
@@ -42,8 +44,13 @@ REPO="$(cd "$2" && pwd -P)"
   fi
   if [ -n "$LOCK_AGE" ]; then
     mkdir -p "$EMU_LOCK_DIR"
-    printf '%s\\n' "$$" > "$EMU_LOCK_DIR/holder"
+    [ -n "$NO_HOLDER" ] || printf '%s\\n' "$$" > "$EMU_LOCK_DIR/holder"
     touch -t "$(date -r $(( $(date +%s) - LOCK_AGE )) +%Y%m%d%H%M.%S)" "$EMU_LOCK_DIR"
+  fi
+  if [ -n "$LOG_AGE" ]; then
+    mkdir -p "$EMU_STATE_DIR"
+    echo "i  functions: Loading functions definitions" > "$EMU_LOG_FILE"
+    touch -t "$(date -r $(( $(date +%s) - LOG_AGE )) +%Y%m%d%H%M.%S)" "$EMU_LOG_FILE"
   fi
   printf 'STATE_DIR=%s\\n' "$EMU_STATE_DIR"
 )
@@ -57,6 +64,9 @@ printf 'SCOPE_READY=%s\\n' "$_EMU_SCOPE_READY"
     SUITE_OFFSET: suite ? String(suite.offset) : "",
     SUITE_REPO: suite ? suite.repo : "",
     LOCK_AGE: lockAge === null ? "" : String(lockAge),
+    LOG_AGE: logAge === null ? "" : String(logAge),
+    NO_HOLDER: holder ? "" : "1",
+    PARENTODO_EMULATOR_STALL_SECONDS: "90",
   };
   const result = spawnSync("bash", [harness, libSource, repo], { encoding: "utf8", env });
   const stateDir = (result.stdout.match(/^STATE_DIR=(.*)$/m) || [])[1];
@@ -109,12 +119,34 @@ test("emulator probe waits out a lock a live start holds briefly", (t) => {
 test("emulator probe refuses a lock a live process has held past the start's 90s wait", (t) => {
   const result = probe(t, { lockAge: 300 });
   assert.match(result.stdout, /RESULT=refused/, result.output);
-  assert.match(result.output, /emulator lock .* held by live PID \d+ for \d+s/);
+  assert.match(result.output, /emulator lock .* held by live PID \d+ for \d+s and the last line of \S+ has not changed for 90s/);
+});
+
+test("emulator probe waits for a lock a live start has held long while its suite log still changes", (t) => {
+  const result = probe(t, { lockAge: 300, logAge: 5 });
+  assert.match(result.stdout, /RESULT=pass/, result.output);
+});
+
+test("emulator probe refuses a lock a live start has held long when its suite log stopped changing", (t) => {
+  const result = probe(t, { lockAge: 300, logAge: 200 });
+  assert.match(result.stdout, /RESULT=refused/, result.output);
+  assert.match(result.output, /has not changed for 90s, so the start it guards is stalled/);
+});
+
+test("emulator probe refuses a lock dir with no holder file once it and the suite log are quiet, as the start does", (t) => {
+  const result = probe(t, { lockAge: 300, holder: false });
+  assert.match(result.stdout, /RESULT=refused/, result.output);
+  assert.match(result.output, /emulator lock .* held by no recorded holder for \d+s and the last line of \S+ has not changed for 90s/);
+});
+
+test("emulator probe waits out a lock dir with no holder file that is younger than the stall window", (t) => {
+  const result = probe(t, { lockAge: 5, holder: false });
+  assert.match(result.stdout, /RESULT=pass/, result.output);
 });
 
 // Parity: emulator_probe is a hand-written twin of the refusals in start_or_reuse_emulators. Both run
 // on one fixture, so a refusal added to or changed in one of them fails here. Lock cases stay in the
-// probe tests above: start_or_reuse_emulators waits up to 90 s on a held lock.
+// probe tests above: start_or_reuse_emulators waits on a held lock until the start it guards stalls (_emu_lock_stalled).
 // suite.ready: the suite's log says ready and its ports listen, so the start takes its reuse path.
 function probeAndStart(t, { suite = null, listener = null, offset = "10" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-emulator-parity-"));
@@ -169,7 +201,7 @@ elif grep -q REACHED_LAUNCH "$3/start.log"; then echo START=pass; else echo STAR
     SUITE_REPO: suite ? suite.repo : "",
     SUITE_READY: suite && suite.ready ? "1" : "",
   };
-  const result = spawnSync("bash", [harness, libSource, repo, root], { encoding: "utf8", env, timeout: 30000 });
+  const result = spawnSync("bash", [harness, libSource, repo, root], { encoding: "utf8", env, timeout: 300000 });
   const stateDir = (result.stdout.match(/^STATE_DIR=(.*)$/m) || [])[1];
   if (stateDir) t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }));
   if (stateDir) t.after(() => fs.rmSync(`${stateDir}.lock`, { recursive: true, force: true }));

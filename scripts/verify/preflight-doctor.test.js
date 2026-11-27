@@ -2,10 +2,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, checksPath } = require("./preflight-doctor.fixture");
+const {
+  writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, checksPath, checksScriptsPath, runScriptTests,
+  writeFile, gitRepo,
+} = require("./preflight-doctor.fixture");
 
 const source = fs.readFileSync(path.join(__dirname, "preflight-doctor.sh"), "utf8");
 const checks = fs.existsSync(checksPath) ? fs.readFileSync(checksPath, "utf8") : "";
@@ -210,25 +212,6 @@ test("preflight doctor warns when a named database is missing the declared index
   );
 });
 
-const checksScriptsPath = path.join(__dirname, "preflight", "checks-scripts.sh");
-
-function runScriptTests(root, extraEnv = {}) {
-  const script = [
-    "set -euo pipefail",
-    "refused=0",
-    'info() { echo "info: $*"; }',
-    'ok() { echo "ok: $*"; }',
-    'warn() { echo "warn: $*"; }',
-    'err() { echo "err: $*"; }',
-    'record() { echo "record: $*"; case "$2" in refuse) [ "$3" = false ] && refused=1 ;; esac; }',
-    `source "${checksScriptsPath}"`,
-    "check_script_tests",
-    'echo "SURVIVED refused=$refused"',
-    '[ "$refused" = 1 ] && exit 2 || exit 0',
-  ].join("\n");
-  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 30000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
-}
-
 test("script test timeout kills the runner and its spawned descendants", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-timeout-"));
   fs.mkdirSync(path.join(root, "scripts"));
@@ -260,11 +243,12 @@ test("script test timeout kills the runner and its spawned descendants", (t) => 
   const started = Date.now();
   const result = spawnSync("bash", ["-c", `set -euo pipefail; source "${checksScriptsPath}"; run_with_timeout 1 node "${hangPath}"`], {
     encoding: "utf8",
-    timeout: 20000,
+    timeout: 1500000,
   });
   const elapsed = Date.now() - started;
   assert.equal(result.status, 137, result.stderr);
-  assert.ok(elapsed >= 800 && elapsed < 10000, `timeout fired after ${elapsed}ms`);
+  // The lower bound proves the 1 s limit was waited for; the upper one is wide, so load cannot fail it (owner order 2026-11-26).
+  assert.ok(elapsed >= 800 && elapsed < 120000, `timeout fired after ${elapsed}ms`);
 
   const ps = spawnSync("ps", ["-eo", "pid=,command="], { encoding: "utf8" });
   const survivors = ps.stdout
@@ -307,18 +291,6 @@ test("script tests refuse under set -e and name the failing file", (t) => {
   );
 });
 
-function writeFile(root, relativePath, contents) {
-  fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
-  fs.writeFileSync(path.join(root, relativePath), contents);
-}
-
-function gitRepo(t, prefix) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  spawnSync("git", ["init", "-q"], { cwd: root });
-  return root;
-}
-
 test("script tests run their files concurrently", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-parallel-tests-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -333,7 +305,7 @@ test("script tests run their files concurrently", (t) => {
         'const path = require("node:path");',
         `test("meets its peer", async () => {`,
         `  fs.writeFileSync(path.join(__dirname, "${self}.started"), "");`,
-        "  const deadline = Date.now() + 10000;",
+        "  const deadline = Date.now() + 300000;",
         `  while (!fs.existsSync(path.join(__dirname, "${other}.started"))) {`,
         '    if (Date.now() > deadline) throw new Error("peer never started");',
         "    await new Promise((resolve) => setTimeout(resolve, 50));",

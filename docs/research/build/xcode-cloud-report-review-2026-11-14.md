@@ -31,7 +31,7 @@
 | P1-1 | 82-90, 112-114, 221, 272, 279 | FIXED | API 표에 `GET /v1/ciBuildActions/{id}/testResults` 추가. 114행이 페이지네이션, xcresult 실행 수, 건너뜀 제외, 0/누락 실패, 이중 계산 금지를 규정. 221행이 완료 기준을 바꿈. A13과 R2(225-237) 추가. |
 | P1-2 | 146, 159, 221 | FIXED | 146행 "직렬 실행", 159행 `-parallel-testing-enabled NO` 보존과 Cloud test plan 동등 설정 확인, 221행 직렬 test plan. |
 | P2-1 | 185, 246, 283 | FIXED | 185행이 전체 이력 필요와 생략 금지를 규정, 246행이 이력 깊이를 미검증으로 둠, R6 인용. |
-| P2-2 | 167, 246 | FIXED | 167행이 `project.yml:5` 16.0과 137행 Xcode 27.3을 명시하고 의도·툴체인 대조를 요구. 선언값으로 컴파일러/Cloud 가용 버전을 추정하지 말라고 함. |
+| P2-2 | 167, 246 | FIXED | 167행이 `parentodo-ios/project.yml:5` 16.0과 137행 Xcode 27.3을 명시하고 의도·툴체인 대조를 요구. 선언값으로 컴파일러/Cloud 가용 버전을 추정하지 말라고 함. |
 | P2-3 | 279 | FIXED | R2에 `225-237` 추가. |
 | P2-4 | 85, 135 | FIXED | 85행이 `GET /v1/ciWorkflows/{id}/buildRuns`를 명시, 135행이 제품별 목록, 컬렉션 부재, SHA 필터 없음, 클라이언트 대조를 명시. |
 | P3-1 | 129 | FIXED | 요청 시점 workflow 설정, Xcode 환경, destination 기기·런타임, 테스트 범위 기록. 이후 수정된 workflow 설정을 과거 빌드에 쓰지 말라고 함. |
@@ -74,7 +74,7 @@ corrected report는 P1 두 건과 P2 네 건, P3 다섯 건을 모두 반영했�
 | P1-1 | P1 | 최종 80-86, 108, 118-120, 207 | 실행 테스트 수를 확인할 API 경로가 없다. `executedTests`의 출처가 없다. | `GET /v1/ciBuildActions/{id}/testResults`를 API 흐름에 추가하거나, 다운로드한 xcresult에서 실행 수를 추출한다고 명시한다. |
 | P1-2 | P1 | 최종 138, 207 | 유닛 테스트의 `-parallel-testing-enabled NO` / test plan 직렬 실행 조건이 빠졌다. | test plan의 병렬 실행을 끄거나 같은 플래그를 유지한다고 §5·§8에 적는다. |
 | P2-1 | P2 | 최종 169, 171, 229-235 | 리뷰 영수증의 `git merge-base --is-ancestor`가 요구하는 전체 Git 이력(얕은 클론 위험)이 빠졌다. | §6과 §10에 체크아웃 이력 깊이 확인·`git fetch --unshallow` 필요성을 추가한다. |
-| P2-2 | P2 | 최종 13, 155 | `project.yml:5`의 `xcodeVersion: "16.0"`과 같은 파일 137행의 Xcode 27.3 전제가 빠졌다. | 선택한 Cloud Xcode 환경과 `project.yml`의 `xcodeVersion`을 맞추거나 유지 이유를 적는다. |
+| P2-2 | P2 | 최종 13, 155 | `parentodo-ios/project.yml:5`의 `xcodeVersion: "16.0"`과 같은 파일 137행의 Xcode 27.3 전제가 빠졌다. | 선택한 Cloud Xcode 환경과 `project.yml`의 `xcodeVersion`을 맞추거나 유지 이유를 적는다. |
 | P2-3 | P2 | 최종 263 (R2) | R2가 "실행 수"를 인용하지만 인용 범위 `38-48,255-330,354-466`에 실행 수 추출부(225-237)가 없다. | R2에 `225-237`을 추가한다. |
 | P2-4 | P2 | 최종 80-86, 127 | "기존 실행 목록"을 확인한다고 하지만 목록 엔드포인트가 없다. `GET /v1/ciBuildRuns` 컬렉션은 없다. | `GET /v1/ciWorkflows/{id}/buildRuns` 또는 `GET /v1/ciProducts/{id}/buildRuns`를 명시하고 SHA 필터 없음·페이지네이션을 적는다. |
 | P3-1 | P3 | 최종 123 | `configurationFingerprint`에 destination 기기·런타임이 없고, 요청 시점 스냅샷이라는 설명도 없다. | destination과 "요청 시점 기록"을 추가한다. |
@@ -101,7 +101,7 @@ Apple 문서는 `GET /v1/ciBuildActions/{id}/testResults`를 제공한다. 설�
 
 ### P2-1. 얕은 클론과 리뷰 영수증 계약
 
-`scripts/review/review-receipt.sh:28`은 `git merge-base --is-ancestor`로 base와 head의 계보를 검사한다. 73행은 base가 head의 조상이어야 하고, 154-166행은 rev가 영수증 범위 안에 있어야 한다고 요구한다. 전체 이력이 없는 얕은 체크아웃에서는 이 검사가 실패할 수 있다. 원본 파이프라인 보고서 §6도 "얕은 클론"을 차단 요소로 적었다.
+`scripts/review/review-receipt.sh:51`은 `git merge-base --is-ancestor`로 base와 head의 계보를 검사한다. 73행은 base가 head의 조상이어야 하고, 154-166행은 rev가 영수증 범위 안에 있어야 한다고 요구한다. 전체 이력이 없는 얕은 체크아웃에서는 이 검사가 실패할 수 있다. 원본 파이프라인 보고서 §6도 "얕은 클론"을 차단 요소로 적었다.
 
 최종 169행은 리뷰 영수증이 Git common 디렉터리에 연결된다고만 하고, 229-235행의 미검증 범위에도 체크아웃 깊이가 없다. Cloud 체크아웃이 전체 이력을 주는지 확인하고, 필요하면 `ci_post_clone.sh`에서 `git fetch --unshallow`를 실행해야 한다.
 
@@ -111,7 +111,7 @@ Apple 문서는 `GET /v1/ciBuildActions/{id}/testResults`를 제공한다. 설�
 
 ### P2-3. R2 인용 범위가 실행 수를 포함하지 않는다
 
-최종 263행 R2는 `scripts/build/lib/test-passes.sh:38-48,255-330,354-466`을 인용하면서 "실행 수"를 확인했다고 적는다. 실제 실행 수 추출은 225-237행에 있다.
+최종 263행 R2는 `scripts/build/lib/test-passes.sh` at 0e5a23ce, lines 38-48,255-330,354-466을 인용하면서 "실행 수"를 확인했다고 적는다. 실제 실행 수 추출은 225-237행에 있다.
 
 ```bash
 executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
@@ -131,7 +131,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 
 ### P3-2. iPhone 18 Pro 한 대는 코드가 강제하지 않는다
 
-최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:236-240`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:200-220`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:28,155`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
+최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:239-243`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:201-221`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
 
 ### P3-3. "녹화 파일"의 범위
 
@@ -171,7 +171,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 | 테스트 액션은 테스트용 빌드를 수행하므로 별도 Build 액션이 필수는 아니다. | 최종 147 | Apple "Configuring your Xcode Cloud workflow's actions": "Adding a test action builds your app or framework for testing. You don't need to add a build action to run your tests." |
 | 자동 서명이 요구되고, 공유 scheme과 archive 액션이 필요하다. | 최종 159 | Apple "Setting up your project to use Xcode Cloud": "Allow Xcode to manage signing for you." / "Use shared schemes." / "Enable the archive action for the scheme that builds your app or framework." |
 | 테스트 destination은 workflow 환경에 종속된다. | 최종 230 | 같은 actions 문서: "Available destinations depend on the workflow's environment setting." |
-| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:76-92` 포트·상태, `build-slot.sh:227-295` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `review-receipt.sh:19-20,77-93,220-240` 영수증·보고서·실행 수. |
+| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:78-94` 포트·상태, `scripts/build/build-slot.sh:227-295` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `scripts/review/review-receipt.sh:19-20,77-93,225-245` 영수증·보고서·실행 수. |
 | 세 레인 작업 트리가 같은 기준 커밋에서 시작했다. | 최종 269 | `xcloud-research`, `xcloud-build`, `xcloud-api`의 `git rev-parse HEAD`가 모두 `6d284639e0e5a4099f3b0fd254b780473da2b00c`다. |
 
 ## 4. 원본 레인의 알려진 오류 처리

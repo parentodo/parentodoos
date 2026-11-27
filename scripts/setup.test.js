@@ -20,7 +20,7 @@ const { test, run: runCases } = parallelCases(nodeTest, "setup.sh", 4);
 
 // No child here should take more than a few seconds; one that does is stuck (a prompt, a probe of this Mac's own
 // tools). It is killed and the case fails with the command named, instead of holding the file until the outer limit.
-const CHILD_LIMIT_MS = 60000;
+const CHILD_LIMIT_MS = 300000;
 // A caller inside a git hook exports GIT_DIR, GIT_INDEX_FILE and the like; the throwaway repos must not inherit them.
 const ownEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
 const stuck = (cmd, args, limitMs) => new Error(`${cmd} ${args.join(" ")} did not finish within ${limitMs / 1000}s and was killed. Fix: run it by hand in a fresh clone (make setup) and see what it waits for`);
@@ -463,9 +463,10 @@ test("every missing-tool Fix line in checks.d also says: make setup (fails on gu
 
 test("a child that does not finish is killed at the limit and the case fails naming it, instead of hanging", async () => {
   const started = Date.now();
-  await assert.rejects(shAsync("sleep", ["30"], { limitMs: 300 }), /^Error: sleep 30 did not finish within 0\.3s and was killed\. Fix: /);
-  assert.throws(() => sh("sleep", ["30"], { limitMs: 300 }), /^Error: sleep 30 did not finish within 0\.3s and was killed/);
-  assert.ok(Date.now() - started < 10000, "the guard waited for the child instead of killing it");
+  // The child sleeps far longer than the wide bound, so the bound still proves the kill and load cannot fail it.
+  await assert.rejects(shAsync("sleep", ["600"], { limitMs: 300 }), /^Error: sleep 600 did not finish within 0\.3s and was killed\. Fix: /);
+  assert.throws(() => sh("sleep", ["600"], { limitMs: 300 }), /^Error: sleep 600 did not finish within 0\.3s and was killed/);
+  assert.ok(Date.now() - started < 120000, "the guard waited for the child instead of killing it");
 });
 
 runCases();

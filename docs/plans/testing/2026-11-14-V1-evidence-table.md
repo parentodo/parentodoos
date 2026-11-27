@@ -44,8 +44,8 @@ parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:259  struct Cap
 parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:264      static var openAppWhenRun: Bool { false }
 parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:280      func perform() async throws -> some IntentResult & ProvidesDialog {
 parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:281          let outcome = await FuzzyTodoCaptureFlow.run(request, year: year)
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:291  struct CaptureFuzzyTodoToolIntent: AppIntent {
-parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:313      func perform() async throws -> some IntentResult & ProvidesDialog {
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:292  struct CaptureFuzzyTodoToolIntent: AppIntent {
+parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:314      func perform() async throws -> some IntentResult & ProvidesDialog {
 ```
 
 스킬 번들도 Siri 진입 층이다. 도구 선택과 빠진 값 수집을 맡는다.
@@ -96,12 +96,12 @@ parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift:111  
 ### 3.4 Home 렌더링
 
 ```swift
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:127   Text(displayTitle ?? todo.title)
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:169   .accessibilityIdentifier("todo-row-\(todo.id)")
+parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:110   Text(displayTitle ?? todo.title)
+parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:149   .accessibilityIdentifier("todo-row-\(todo.id)")
 parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:226   WindowDisplayFormatter.format(
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:227       windowStart: todo.windowStart,
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:228       windowEnd: todo.windowEnd,
-parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:229       precision: todo.precision
+parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:206       windowStart: todo.windowStart,
+parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:207       windowEnd: todo.windowEnd,
+parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:208       precision: todo.precision
 parentodo-ios/Parentodo/Sources/Views/Main/TodoItemRowFigma.swift:238   .accessibilityIdentifier("todo-date-\(todo.id)")
 ```
 

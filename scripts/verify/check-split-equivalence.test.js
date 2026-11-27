@@ -300,13 +300,215 @@ test("parseRenames requires every field as a non-empty string and an array", () 
   assert.deepEqual(parseRenames(JSON.stringify([entry()])).errors, []);
 });
 
+// Pins from the reviews of fix/guide-today-fallback and fix/ios-shift-today (2026-11-25).
+test("a rename entry whose target already existed in base fails and does not excuse the drop", () => {
+  const base = { [A]: 'test("old name", () => {});\ntest("new name", () => {});' };
+  const head = { [A]: 'test("new name", () => {});' };
+  const result = compare(base, head, [entry()]);
+  assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
+  assert.equal(result.renameErrors.length, 1);
+  assert.match(result.renameErrors[0], /rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\) and 1 entr\(ies\) rename into it, so head needs 2/);
+});
+
+// Pin from the train-1 review (2026-11-26): a per-file rule let a drop pass as a rename into a test moved from b.
+test("a rename into a name another file has in base fails, even when that file's test moved into the renamed file", () => {
+  const base = { [A]: 'test("old name", () => {});', "scripts/b.test.js": 'test("new name", () => {});' };
+  const head = { [A]: 'test("new name", () => {});', "scripts/b.test.js": "" };
+  const result = compare(base, head, [entry()]);
+  assert.deepEqual(result.missing.map((m) => m.name), ["js: old name"]);
+  assert.equal(result.renameErrors.length, 1);
+  assert.match(result.renameErrors[0], /"to" 'js: new name' is in head 1 time\(s\), but base has it 1 time\(s\)/);
+});
+
+test("an old rename entry whose from is not in base stays valid", () => {
+  const result = compare(renameHead, renameHead, [entry()]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.renameErrors, []);
+});
+
+test("two rename entries into the same name both fail and excuse neither drop", () => {
+  const base = { [A]: 'test("old name", () => {});\ntest("other name", () => {});' };
+  const result = compare(base, renameHead, [entry(), entry({ from: "js: other name" })]);
+  assert.deepEqual(result.missing.map((m) => m.name), ["js: old name", "js: other name"]);
+  assert.equal(result.renameErrors.length, 2);
+  for (const error of result.renameErrors) assert.match(error, /"to" 'js: new name' is in head 1 time\(s\), but base has it 0 time\(s\) and 2 entr\(ies\) rename into it, so head needs 2/);
+});
+
+// pre-commit runs scripts/verify/run-checks.sh --staged. This builds a repo with the real runner, the real checker and
+// every check in checks.d that reads test renames, and stages a rename.
+function hookRepo(t) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-hook-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  const verify = path.dirname(SCRIPT);
+  const copy = (from, to) => {
+    fs.mkdirSync(path.dirname(path.join(repo, to)), { recursive: true });
+    fs.copyFileSync(from, path.join(repo, to));
+  };
+  copy(path.join(verify, "run-checks.sh"), "scripts/verify/run-checks.sh");
+  copy(SCRIPT, "scripts/verify/check-split-equivalence.js");
+  copy(path.join(verify, "lib", "changed-paths.js"), "scripts/verify/lib/changed-paths.js");
+  copy(path.join(verify, "checks.d", "README"), "scripts/verify/checks.d/README");
+  for (const name of fs.readdirSync(path.join(verify, "checks.d")).filter((n) => /rename|split/.test(n))) {
+    copy(path.join(verify, "checks.d", name), `scripts/verify/checks.d/${name}`);
+  }
+  sh("init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\ntest("keep", () => {});\n');
+  sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "base");
+  const runChecks = () => spawnSync("bash", ["scripts/verify/run-checks.sh", "--staged"], { cwd: repo, encoding: "utf8", env });
+  return { repo, sh, runChecks };
+}
+
+test("pre-commit refuses a staged test rename with no rename entry and accepts it with one", (t) => {
+  const { repo, sh, runChecks } = hookRepo(t);
+  fs.writeFileSync(path.join(repo, A), 'test("new name", () => {});\ntest("keep", () => {});\n');
+  sh("add", A);
+  const refused = runChecks();
+  assert.equal(refused.status, 1, `a staged rename with no entry must fail pre-commit: ${refused.stdout}${refused.stderr}`);
+  assert.match(refused.stdout + refused.stderr, /TEST_RENAME: test 'js: old name' is in HEAD but gone from the staged change at scripts\/a\.test\.js:1\. Fix: /);
+
+  fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: "0000000" })], null, 2));
+  sh("add", "-A");
+  const accepted = runChecks();
+  assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+});
+
+// git lists a staged rename under its new path only; a test file moved to a path that holds no tests must still count.
+test("pre-commit refuses a test file moved to a path outside the test roots", (t) => {
+  const { repo, sh, runChecks } = hookRepo(t);
+  sh("mv", A, "scripts/a.helper.js");
+  const refused = runChecks();
+  assert.equal(refused.status, 1, `a moved-out test file must fail pre-commit: ${refused.stdout}${refused.stderr}`);
+  assert.match(refused.stdout + refused.stderr, /TEST_RENAME: test 'js: old name' is in HEAD but gone from the staged change at scripts\/a\.test\.js:1\./);
+});
+
+// Review r1 of fix/split-equivalence-early: --all passed silently in a clone without a local dev/build.
+function pushedDrop(t, refs) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-all-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  sh("init", "-q", "-b", "lane");
+  fs.mkdirSync(path.join(repo, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\ntest("keep", () => {});\n');
+  sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "base");
+  for (const ref of refs) sh("update-ref", ref, "HEAD");
+  fs.writeFileSync(path.join(repo, A), 'test("keep", () => {});\n');
+  sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "drop");
+  return spawnSync("node", [SCRIPT, "--all"], { cwd: repo, encoding: "utf8", env });
+}
+
+test("--all compares with origin/dev/build when there is no local dev/build", (t) => {
+  const result = pushedDrop(t, ["refs/remotes/origin/dev/build"]);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /TEST_RENAME: test 'js: old name' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:1\./);
+});
+
+test("--all fails, and says how to fix it, when neither dev/build nor origin/dev/build exists", (t) => {
+  const result = pushedDrop(t, []);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /TEST_RENAME: neither dev\/build nor origin\/dev\/build is in this clone, so the tests of HEAD cannot be compared with the landing base, at scripts\/verify\/check-split-equivalence\.js:1\. Fix: git fetch origin dev\/build/);
+});
+
+// Review r2: the first ref that existed won, so a stale local dev/build hid a newer origin/dev/build (and the other
+// way round). A test that landed after the stale point and that HEAD drops must be red in both directions.
+function staleAndNewer(t, staleRef, newerRef) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-stale-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  const commit = (text, msg) => {
+    fs.writeFileSync(path.join(repo, A), text);
+    sh("add", "-A"); sh("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", msg);
+  };
+  sh("init", "-q", "-b", "lane");
+  fs.mkdirSync(path.join(repo, "scripts"), { recursive: true });
+  commit('test("keep", () => {});\n', "base");
+  sh("update-ref", staleRef, "HEAD");
+  commit('test("keep", () => {});\ntest("landed later", () => {});\n', "a test lands");
+  sh("update-ref", newerRef, "HEAD");
+  commit('test("keep", () => {});\n', "lane drops it");
+  return spawnSync("node", [SCRIPT, "--all"], { cwd: repo, encoding: "utf8", env });
+}
+
+for (const [stale, newer] of [["refs/heads/dev/build", "refs/remotes/origin/dev/build"], ["refs/remotes/origin/dev/build", "refs/heads/dev/build"]]) {
+  test(`--all compares with the newer base: ${stale.split("/").slice(2).join("/")} stale, ${newer.split("/").slice(2).join("/")} newer`, (t) => {
+    const result = staleAndNewer(t, stale, newer);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /TEST_RENAME: test 'js: landed later' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:2\./);
+  });
+}
+
+// Review r3: (1) with diverged local and origin dev/build and a lane that holds both tips, git merge-base without
+// --all printed one of the two bases, so a test only the other tip had could be dropped; (2) a push of dev/build
+// compared HEAD with itself.
+function scratch(t) {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-r3-"));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
+  for (const name of ["PARENTODO_PUSH_REF", "PARENTODO_PUSH_BASE"]) delete env[name];
+  const sh = (...args) => { const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8", env }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const commit = (file, text, msg) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), text);
+    sh("add", "-A"); sh("commit", "-q", "-m", msg);
+    return sh("rev-parse", "HEAD");
+  };
+  const all = (extra = {}) => spawnSync("node", [SCRIPT, "--all"], { cwd: repo, encoding: "utf8", env: { ...env, ...extra } });
+  sh("init", "-q", "-b", "base");
+  const base = commit(A, 'test("keep", () => {});\n', "base");
+  return { repo, sh, commit, all, base };
+}
+
+for (const side of ["origin/dev/build", "dev/build"]) {
+  test(`--all judges every merge base: a lane that holds both diverged tips cannot drop a test only ${side} has`, (t) => {
+    const r = scratch(t);
+    const [withTest, other] = side === "dev/build" ? ["refs/heads/dev/build", "refs/remotes/origin/dev/build"] : ["refs/remotes/origin/dev/build", "refs/heads/dev/build"];
+    r.sh("checkout", "-q", "-b", "with-test", r.base);
+    r.commit(A, 'test("keep", () => {});\ntest("only one side", () => {});\n', "a test lands on one side");
+    r.sh("update-ref", withTest, "HEAD");
+    r.sh("checkout", "-q", "-b", "lane", r.base);
+    r.commit("notes.txt", "other side\n", "the other side moves");
+    r.sh("update-ref", other, "HEAD");
+    r.sh("merge", "-q", "--no-edit", "with-test");
+    r.commit(A, 'test("keep", () => {});\n', "lane drops it");
+    assert.equal(r.sh("merge-base", "--all", "HEAD", "dev/build", "origin/dev/build").split("\n").length, 2);
+    const result = r.all();
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /TEST_RENAME: test 'js: only one side' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:2\./);
+  });
+}
+
+test("--all on a push of dev/build compares with the remote side of the push, never with HEAD itself", (t) => {
+  const r = scratch(t);
+  r.commit(A, 'test("keep", () => {});\ntest("landed", () => {});\n', "landed");
+  const remote = r.sh("rev-parse", "HEAD");
+  r.sh("update-ref", "refs/remotes/origin/dev/build", remote);
+  r.sh("checkout", "-q", "-b", "dev/build");
+  r.commit(A, 'test("keep", () => {});\n', "a local merge drops a test");
+  const pushed = r.all({ PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: remote });
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: landed' is in [0-9a-f]{12} but gone from HEAD/);
+  const plain = r.all();
+  assert.equal(plain.status, 1, "HEAD at the dev/build tip uses origin/dev/build: " + plain.stdout);
+  r.sh("update-ref", "-d", "refs/remotes/origin/dev/build");
+  const alone = r.all();
+  assert.equal(alone.status, 1, alone.stdout);
+  assert.match(alone.stdout, /TEST_RENAME: HEAD is the tip of dev\/build and no remote side of the push is known/);
+});
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {
     const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1",
       GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e.test" };
     const sh = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
-    const run = () => spawnSync("node", [SCRIPT, "HEAD~1", "HEAD"], { cwd: repo, encoding: "utf8", env });
+    const run = (base = "HEAD~1") => spawnSync("node", [SCRIPT, base, "HEAD"], { cwd: repo, encoding: "utf8", env });
     sh("init", "-q", "-b", "main");
     fs.mkdirSync(path.join(repo, "scripts/verify"), { recursive: true });
     fs.writeFileSync(path.join(repo, A), 'test("old name", () => {});\n');
@@ -314,13 +516,16 @@ test("the CLI accepts a committed rename and fails once the entry goes stale", (
     fs.writeFileSync(path.join(repo, A), 'test("new name", () => {});\n');
     sh("add", "-A"); sh("commit", "-q", "-m", "rename without entry");
     assert.equal(run().status, 1);
-    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry()]));
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: "0000000" })]));
     sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "rename with entry");
-    const ok = run();
+    const renaming = sh("rev-parse", "HEAD").stdout.trim();
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ commit: renaming })]));
+    sh("add", "-A"); sh("commit", "-q", "-m", "set the sha");
+    const ok = run("HEAD~2");
     assert.equal(ok.status, 0, ok.stdout);
-    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ to: "js: nowhere" })]));
+    fs.writeFileSync(path.join(repo, "scripts/verify/split-equivalence-renames.json"), JSON.stringify([entry({ to: "js: nowhere", commit: renaming })]));
     sh("add", "-A"); sh("commit", "-q", "--amend", "-m", "bad entry");
-    const bad = run();
+    const bad = run("HEAD~2");
     assert.equal(bad.status, 1, bad.stdout);
     assert.match(bad.stdout, /rename entry/);
   } finally {

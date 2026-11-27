@@ -261,6 +261,9 @@ function requestFor(header, state, edge, clock, used) {
   used.add(opKey(op));
   const { request } = shiftEntry(header.scenario, op);
   request.operationId = "op-" + slot.op;
+  // The app sends its calendar's zone (Q-03); the Swift replay's calendar is GMT, where the callable's clock (noon UTC
+  // of the model day) is on the model day.
+  request.time_zone = "GMT";
   request.expectedUpdatedAtByTodoId = relabel(request.expectedUpdatedAtByTodoId, (k) => clock.label(k).toISOString());
   return { auth: { uid: header.constants.devices[op.dev] }, data: request };
 }
@@ -403,3 +406,16 @@ for (const scenario of Object.keys(PINNED)) {
       + [...result.known.values()].reduce((sum, numbers) => sum + numbers.length, 0), graph.server.length);
   });
 }
+
+test("a shift Send sends the iOS client's request: the fixture entry plus only the fields the Swift fixture drops", async () => {
+  const graph = await loadScenario("ShiftOnly");
+  const later = graph.server.find((edge) => graph.states.get(edge.src).today > graph.header.constants.today0);
+  assert.ok(later, "ShiftOnly has a server edge after a day change");
+  const state = graph.states.get(later.src);
+  const op = state.ops[slotOf(state, later.step.arg, later.step.path).op - 1];
+  const { data } = requestFor(graph.header, state, later, revisionClock(state), new Set());
+  // FormalSyncShiftRequests.swift drops the random operationId and the time_zone that follows the replay calendar.
+  const added = Object.keys(data).filter((key) => !(key in shiftEntry(graph.header.scenario, op).request));
+  assert.deepEqual(added.filter((key) => key !== "operationId" && key !== "time_zone"), [],
+    "the replay sends a field the iOS client does not (today was one: the app sends none)");
+});

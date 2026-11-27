@@ -7,7 +7,7 @@ private struct ScheduleValidatedShiftOffset {
 
     init(_ rawComponents: DateComponents) throws {
         try ScheduleShiftService.validateShiftOffset(rawComponents)
-        components = rawComponents.normalizedTodoSchedulingOffset
+        components = DateComponents().addingTodoSchedulingFields(rawComponents)
     }
 
     var isZero: Bool {
@@ -383,11 +383,5 @@ extension ScheduleShiftService {
 
     static func addOffset(_ offset: DateComponents, toWindowEnd end: String, shiftedStart: String) throws -> String {
         try ScheduleValidatedShiftOffset(offset).applying(toWindowEnd: end, shiftedStart: shiftedStart)
-    }
-}
-
-extension DateComponents {
-    var normalizedTodoSchedulingOffset: DateComponents {
-        DateComponents().addingTodoSchedulingFields(self)
     }
 }

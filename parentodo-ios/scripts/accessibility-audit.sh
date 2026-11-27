@@ -61,7 +61,7 @@ fi
 # axe describes whatever owns the screen. Right after a launch that is still the home
 # screen, so only a tree whose root carries the app's pid may be scored.
 APP_PID="$(xcrun simctl spawn "$UDID" launchctl list 2>/dev/null \
-    | awk -v job="UIKitApplication:$BUNDLE_ID[" 'index($3, job) == 1 { print $1; exit }' || true)"
+    | job="UIKitApplication:$BUNDLE_ID[" awk 'BEGIN { job = ENVIRON["job"] } index($3, job) == 1 && !found { print $1; found = 1 }' || true)"
 
 # --- Run AXe describe-ui ---
 echo "🔍 [A11y Audit] Scanning accessibility tree (UDID: ${UDID:0:8}...)"

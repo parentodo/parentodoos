@@ -144,6 +144,13 @@ file: SyncScheduler.tla
 from: [out |-> IF Fixed("QC") THEN "scope" ELSE "invalid", cause |-> "scopeChanged"
 to: [out |-> "invalid", cause |-> "scopeChanged"
 
+invariant: NoPastWrite
+cfg: ShiftOnly-decided.cfg
+why: Q-03 as written (448967ff): the server judges the past on the day the client stamped when it built the call (variant Q03STAMP); a drain request built on day 0 and sent after DayPasses writes a window that starts before today
+file: ShiftOnly-decided.cfg
+from: "LC6"}
+to: "LC6", "Q03STAMP"}
+
 invariant: QueueDrains
 cfg: ShiftOnly-live.cfg
 why: a drain stop arms no retry

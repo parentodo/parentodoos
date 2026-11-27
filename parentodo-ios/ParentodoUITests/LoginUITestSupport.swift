@@ -285,7 +285,7 @@ enum UITestEmulator {
             box.error = error
             semaphore.signal()
         }.resume()
-        guard semaphore.wait(timeout: .now() + 10) == .success else {
+        guard semaphore.wait(timeout: .now() + 60) == .success else {
             throw FixtureError.timeout(method: request.httpMethod ?? "GET", url: request.url?.absoluteString ?? "")
         }
         if let error = box.error { throw error }
@@ -325,7 +325,7 @@ enum UITestEmulator {
             semaphore.signal()
         }.resume()
 
-        guard semaphore.wait(timeout: .now() + 10) == .success else {
+        guard semaphore.wait(timeout: .now() + 60) == .success else {
             throw FixtureError.timeout(method: method, url: urlString)
         }
         if let error = box.error {

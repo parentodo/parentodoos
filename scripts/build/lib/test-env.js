@@ -12,6 +12,8 @@ const SEALED = [
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",
   "PARENTODO_BUILD_NO_SLOT",
+  // run-checks.sh adds a "<check> <seconds>s" line per check, which a test that reads the runner output does not expect.
+  "PARENTODO_CHECKS_TIMING",
   "PARENTODO_CPU_ARCH",
   "PARENTODO_EMULATORS_ALLOW_STALE_LEASE",
   "PARENTODO_FELT_SCROLL",
@@ -29,7 +31,13 @@ const SEALED = [
   "PARENTODO_SCRIPT_TESTS_STAMP",
   "PARENTODO_SKIP_KEYCHAIN_RESET",
   "PARENTODO_TEST_PASS_DERIVED_DATA_PATH",
+  // functions-test-deps.js --record owns these: a test child that inherits them writes its reads into the caller's trace.
+  "PARENTODO_TRACE_DIR",
+  "PARENTODO_TRACE_ROOT",
+  "PARENTODO_TRACE_TEST",
   "PARENTODO_UI_RUN_TICKET",
+  // firebase-tools reads it on every emulator start; a caller's value made the 450 s emulator-start cases see 900.
+  "FUNCTIONS_DISCOVERY_TIMEOUT",
   // xcodebuild hands it to the test process as PARENTODO_ANCHOR_REPLAY; set in a caller, the unit pass would replay the
   // anchor shards the --gate anchor pass owns and skip its own.
   "TEST_RUNNER_PARENTODO_ANCHOR_REPLAY",

@@ -161,4 +161,38 @@ function writeInstalledFunctionsDeps(nodeModules) {
   fs.writeFileSync(path.join(nodeModules, ".package-lock.json"), '{ "lockfileVersion": 3 }\n');
 }
 
-module.exports = { writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps, checksPath };
+const checksScriptsPath = path.join(__dirname, "preflight", "checks-scripts.sh");
+
+function runScriptTests(root, extraEnv = {}) {
+  const script = [
+    "set -euo pipefail",
+    "refused=0",
+    'info() { echo "info: $*"; }',
+    'ok() { echo "ok: $*"; }',
+    'warn() { echo "warn: $*"; }',
+    'err() { echo "err: $*"; }',
+    'record() { echo "record: $*"; case "$2" in refuse) [ "$3" = false ] && refused=1 ;; esac; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+    'echo "SURVIVED refused=$refused"',
+    '[ "$refused" = 1 ] && exit 2 || exit 0',
+  ].join("\n");
+  return spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, ...extraEnv }) });
+}
+
+function writeFile(root, relativePath, contents) {
+  fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true });
+  fs.writeFileSync(path.join(root, relativePath), contents);
+}
+
+function gitRepo(t, prefix) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  return root;
+}
+
+module.exports = {
+  writeExecutable, makeFixture, runPreflight, readPayload, writeFunctionsFixture, writeInstalledFunctionsDeps, checksPath, checksScriptsPath,
+  runScriptTests, writeFile, gitRepo,
+};

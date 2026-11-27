@@ -208,14 +208,14 @@ to: ELSE IF FALSE THEN Refuse(step, "not_pending") \* solo
 
 invariant: ShiftRefusalReason
 pass: core
-why: the server accepts a pinned chain request and moves the target alone (server today; Q-05, SR-065)
+why: the server accepts a pinned chain request and moves the target alone (server before c2c2f0a0, #105; decision: refuse, Q-05, SR-065)
 file: FuzzyDateScheduler.tla
 from:     Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "invalid_chain_intent")
 to:     IF todo[t].status = "pending" THEN Commit(Step("ShiftChain", t, d, "pinned", NoOcc), [todo EXCEPT ![t].window = Moved(@, d), ![t].intent = Pinned(Moved(todo[t].window, d))], lostBase) ELSE Refuse(Step("ShiftChain", t, d, "pinned", NoOcc), "not_pending")
 
 invariant: ShiftRefusalReason
 pass: core
-why: the floor uses the server date instead of the client today (server today; Q-03, SR-006)
+why: the floor uses the server date instead of the client today (server before fix/server-q03-shift-today, 2026-11-25; Q-03, SR-006)
 file: FuzzyDateScheduler.tla
 from: EndsBeforeToday(w) == w.end < civilToday
 to: EndsBeforeToday(w) == w.end < serverToday

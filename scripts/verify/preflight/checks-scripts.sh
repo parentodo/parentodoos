@@ -55,7 +55,7 @@ check_simulator_guard() {
       if (stamp == "no" && age != "unknown" && age + 0 > 600) print
     }')"
   if [ -n "$offending" ]; then
-    err "simulator booted over 10 minutes with no boot stamp: $(printf '%s' "$offending" | head -1)"
+    err "simulator booted over 10 minutes with no boot stamp: $(printf '%s' "$offending" | sed -n 1p)"
     record simulator_guard refuse false false "unstamped simulator over 10 minutes" "scripts/build/sim-guard.sh shutdown --stale"
     return
   fi
@@ -71,7 +71,7 @@ check_simulator_guard() {
       if (stamp == "no" && age == "unknown") print
     }')"
   if [ -n "$unknown_age" ]; then
-    warn "simulator booted with no stamp and no readable boot age: $(printf '%s' "$unknown_age" | head -1)"
+    warn "simulator booted with no stamp and no readable boot age: $(printf '%s' "$unknown_age" | sed -n 1p)"
     record simulator_guard warn false false "unstamped simulator, no readable boot age" "scripts/build/sim-guard.sh status"
     return
   fi
@@ -87,7 +87,7 @@ check_script_references() {
   else
     warn "a script has no caller: $(echo "$out" | grep -c '^  scripts/') file(s)"
     record script_references warn false false "$(echo "$out" | grep '^  scripts/' | tr '\n' ' ')" "scripts/verify/script-references-allowlist.json"
-    echo "$out" | sed 's/^/    /' | head -8
+    echo "$out" | sed 's/^/    /' | sed -n '1,8p'
   fi
 }
 
@@ -97,35 +97,89 @@ check_script_references() {
 # to reap or to hold the caller's pipe.
 run_with_timeout() {
   local secs="$1"; shift
+  run_bounded "$secs" "" "$@"
+}
+
+# run_with_timeout with a sweep: <secs> <needle> <command...>. When the command ends, by its own exit or at the deadline,
+# one ps snapshot is taken before anything is killed. The command's group, every process whose command line contains the
+# needle (when not empty), and every descendant of those by ppid are marked; then each marked process and each process
+# group of one is killed. A process that names nothing (the unit-pass watchdog's /bin/sleep 3600, review r2 of
+# timeouts-followups) is reached through its group or its parent, and the snapshot comes first, so a kill cannot
+# reparent it to pid 1 out of reach. The caller's own group is never killed.
+run_bounded() {
+  local secs="$1" needle="$2"; shift 2
   perl -e '
-    my $secs = shift;
+    my ($secs, $needle) = (shift, shift);
     my $pid = fork();
     if (!defined $pid) { exit 127; }
     if ($pid == 0) { setpgrp(0, 0); exec @ARGV; exit 127; }
-    $SIG{ALRM} = sub { kill "KILL", -$pid; waitpid($pid, 0); exit 137; };
+    sub sweep {
+      my $own = getpgrp();
+      my @rows = map { s/^\s+//; [split(/\s+/, $_, 4)] } grep { /\S/ } `ps -axo pid=,pgid=,ppid=,command=`;
+      my %hit;
+      for my $r (@rows) {
+        my ($p, $g, $pp, $c) = @$r;
+        next if $g == $own;
+        $hit{$p} = 1 if $g == $pid || ($needle ne "" && index($c // "", $needle) >= 0);
+      }
+      my $grew;
+      do {
+        $grew = 0;
+        for my $r (@rows) {
+          my ($p, $g, $pp) = @$r;
+          next if $hit{$p} || $g == $own || !$hit{$pp};
+          $hit{$p} = 1; $grew = 1;
+        }
+      } while ($grew);
+      my %groups = map { $_->[1] => 1 } grep { $hit{$_->[0]} && $_->[1] != $own } @rows;
+      kill "KILL", -$_ for keys %groups;
+      kill "KILL", $_ for keys %hit;
+      kill "KILL", -$pid;
+    }
+    $SIG{ALRM} = sub { sweep(); waitpid($pid, 0); exit 137; };
     alarm $secs;
     waitpid($pid, 0);
     my $st = $?;
+    alarm 0;
+    sweep();
     exit($st & 127 ? 128 + ($st & 127) : $st >> 8);
-  ' "$secs" "$@"
+  ' "$secs" "$needle" "$@"
 }
+
+# One script-test run: run_bounded with a fresh TMPDIR of its own as the needle. A fixture that leaves the process group
+# (the local-build fixtures start local-build.sh in a new session) is out of reach of the group kill, but its files, and so
+# its command lines, sit under os.tmpdir(): those processes, their groups and their descendants are killed when the run
+# ends, by its own exit or by the limit, so cleanup never depends on the test's own t.after (ledger 129: a hang.test.js
+# fixture lived 2 h after its file was killed at the per-file limit). The TMPDIR is the resolved /private/tmp path, short
+# enough for socket paths.
+run_script_test_run() {
+  local secs="$1"; shift
+  local scratch rc=0
+  scratch="$(mktemp -d /tmp/parentodo-st.XXXXXX)" && scratch="$(cd "$scratch" && pwd -P)" || { run_with_timeout "$secs" "$@"; return; }
+  TMPDIR="$scratch" run_bounded "$secs" "$scratch/" "$@" || rc=$?
+  pkill -KILL -f "$scratch/" 2>/dev/null || true
+  rm -rf "$scratch" 2>/dev/null || true
+  return "$rc"
+}
+
 
 # Both limits follow the CPU architecture, the same rule as the unit pass limit (unit-timeout.sh): the loaded Intel
 # gate Macs run the same file slower than Apple silicon (setup.test.js after 24839cd5: 24-30 s on the imac, 14 s on the
 # M4) and refused files at 120 s. PARENTODO_CPU_ARCH overrides.
-# The limit for the one concurrent run of every file: 600 s on Apple silicon, 1200 s on Intel.
+# The limit for the one concurrent run of every file: 3000 s on Apple silicon, 6000 s on Intel (owner order 2026-11-26:
+# 5 times the old 600/1200 s, slow is normal on the shared build Macs).
 script_tests_timeout_seconds() {
   case "$(host_cpu_arch)" in
-    x86_64|i386) printf '1200\n' ;;
-    *) printf '600\n' ;;
+    x86_64|i386) printf '6000\n' ;;
+    *) printf '3000\n' ;;
   esac
 }
 
-# The limit for one file when the files run again one at a time: 120 s on Apple silicon, 240 s on Intel.
+# The limit for one file when the files run again one at a time: 600 s on Apple silicon, 1200 s on Intel.
 script_test_file_timeout_seconds() {
   case "$(host_cpu_arch)" in
-    x86_64|i386) printf '240\n' ;;
-    *) printf '120\n' ;;
+    x86_64|i386) printf '1200\n' ;;
+    *) printf '600\n' ;;
   esac
 }
 
@@ -152,6 +206,8 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/
   parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
   parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
+  parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
+  parentodo-ios/ParentodoTests/Fixtures/CivilMonth/vectors.json
   parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
 )
 
@@ -192,8 +248,8 @@ script_tests_stamp_path() {
 }
 
 # 프리플라이트의 스크립트 테스트 검사(`check_script_tests`)는 `scripts/**/*.test.js`와
-# `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 Apple silicon 600초, Intel 1200초 제한(`script_tests_timeout_seconds`)이 있다. 호출이
-# 실패하면 파일을 하나씩(파일마다 Apple silicon 120초, Intel 240초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
+# `parentodo-ios/scripts/**/*.test.js`를 전부 한 번의 병렬 `node --test` 호출로 돌린다. 호출 전체에 Apple silicon 3000초, Intel 6000초 제한(`script_tests_timeout_seconds`)이 있다. 호출이
+# 실패하면 파일을 하나씩(파일마다 Apple silicon 600초, Intel 1200초 제한: `script_test_file_timeout_seconds`) 다시 돌려 실패한 파일 이름과 함께 refuse한다. 각 파일은 혼자 통과하는데 함께 돌릴 때만 실패하면 그렇게 적고
 # refuse한다. 통과하면 체크아웃 digest(`build/lib/input-digest.sh` 의 `input_digest`, 렌더 suite 건너뛰기와 공용)를
 # worktree의 git 디렉터리(`parentodo-script-tests.stamp`, `PARENTODO_SCRIPT_TESTS_STAMP`로 바꿀 수 있음)에
 # 남기고, 다음 실행은 digest가 같으면 건너뛴다. digest는 node 버전과, iOS 앱 소스와 테스트
@@ -242,7 +298,7 @@ check_script_tests() {
   # The combined run's output is kept when it fails, so a failure that only shows with every file at once names its test.
   combined_log="$(mktemp "${TMPDIR:-/tmp}/parentodo-script-tests.XXXXXX")" || combined_log=/dev/null
   rc=0
-  (cd "$root" && run_with_timeout "$(script_tests_timeout_seconds)" node --test "${list[@]}" >"$combined_log" 2>&1) || rc=$?
+  (cd "$root" && run_script_test_run "$(script_tests_timeout_seconds)" node --test "${list[@]}" >"$combined_log" 2>&1) || rc=$?
   if [ "$rc" -eq 0 ]; then
     # A tree edited while the tests ran gets no stamp, so the next run covers the edit.
     if [ -n "$stamp" ] && [ "$(script_tests_digest "$root" || true)" = "$digest" ]; then
@@ -257,7 +313,7 @@ check_script_tests() {
   per_file="$(script_test_file_timeout_seconds)"
   for f in "${list[@]}"; do
     rc=0
-    (cd "$root" && run_with_timeout "$per_file" node --test "$f" >/dev/null 2>&1) || rc=$?
+    (cd "$root" && run_script_test_run "$per_file" node --test "$f" >/dev/null 2>&1) || rc=$?
     if [ "$rc" -eq 0 ]; then
       continue
     fi

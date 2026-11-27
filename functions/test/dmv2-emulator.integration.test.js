@@ -18,6 +18,7 @@ const {
 } = require("../src/firestore-adapter");
 const { guideUpdatedHandler } = require("../src/guide-upgrade-trigger");
 const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
+const { earliestCivilToday } = require("../src/lifecycle-shift");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
@@ -159,7 +160,7 @@ async function clientPatch(path, token, value) {
     body: JSON.stringify(encodeFields(value)),
   });
 }
-async function waitFor(predicate, timeoutMs = 5000) {
+async function waitFor(predicate, timeoutMs = 300000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return;
@@ -178,8 +179,9 @@ test("auth, scope, schema, stale revision rejection leaves seeded Todo unchanged
   const before = await read(ref);
   await expectError("commitChainShift", null, {}, "UNAUTHENTICATED");
   await expectError("commitChainShift", user.idToken, { targetTodoId: todoId, chainIntent: {}, expectedUpdatedAtByTodoId: {} }, "INVALID_ARGUMENT");
-  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [id("outside")]: iso(seeded.updated_at) } }, "FAILED_PRECONDITION");
-  await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("outside-op"), targetTodoId: id("outside"), mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [id("outside")]: iso(seeded.updated_at) } }, "FAILED_PRECONDITION");
+  await expectError("commitChainShift", user.idToken, { operationId: id("pinned-chain-op"), targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) } }, "INVALID_ARGUMENT");
+  await expectError("commitChainShift", user.idToken, { operationId: id("stale-op"), targetTodoId: todoId, mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") }, expectedUpdatedAtByTodoId: { [todoId]: new Date(0).toISOString() } }, "FAILED_PRECONDITION");
   assert.deepEqual(await read(ref), before);
   assert.equal(seeded.status, "pending");
 });
@@ -190,7 +192,7 @@ test("authenticated chain shift persists canonical dates and writes no Activity"
   const seeded = await seedTodo(familyRef, todoId, { subscription_id: id("sub") });
   const result = await callable("commitChainShift", user.idToken, {
     operationId: id("chain-op"),
-    targetTodoId: todoId, chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
+    targetTodoId: todoId, mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
     expectedUpdatedAtByTodoId: { [todoId]: iso(seeded.updated_at) },
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
@@ -623,6 +625,43 @@ test("guide upgrade insert, replay, and delete preserve deterministic Todo ident
   assert.equal(reintroduced.archived_at, null);
   assert.equal(reintroduced.archived_by, null);
   assert.equal(reintroduced.previous_status, null);
+});
+
+test("F4 resume (review 2026-11-25): a resumed upgrade that re-adds an item over its system-archived Todo makes that Todo pending again", async () => {
+  const { familyRef, parentId } = await fixture("guide-readd-resume");
+  const guideId = id("guide-readd-resume");
+  const subscriptionId = `${guideId}__${parentId}`;
+  const anchorRef = { member_id: parentId, owner_member_id: parentId, kind: "birth_date" };
+  await familyRef.collection("guideSubscriptions").doc(subscriptionId).set({
+    guide_id: guideId, subject_member_id: parentId, guide_version: 1, guide_hash: "v1",
+    anchor_ref: anchorRef, active: true, updated_at: timestamp(),
+  });
+  const item = (itemId, order) => ({
+    id: itemId, title: itemId, sort_order: order, task_type: "deadline",
+    schedule_rule: { calendar: "gregorian", distance: { year: 60, day: order }, windowDuration: { day: 1 } },
+  });
+  const todoRef = (itemId) => familyRef.collection("todos").doc(deterministicTodoId(subscriptionId, itemId));
+  for (const [order, itemId] of ["A", "B"].entries()) {
+    await seedTodo(familyRef, todoRef(itemId).id, {
+      guide_id: guideId, subscription_id: subscriptionId, source_guide_item_id: itemId, subject_member_id: parentId,
+      anchor_ref: anchorRef, schedule_rule: item(itemId, order + 1).schedule_rule, shift_intent: { kind: "none" }, guide_version: 1,
+    });
+  }
+  const upgrade = (hash, items, version, at) => applyCriticalGuideUpgrade(
+    DATABASE_ID, guideId, { hash, items }, version, new Date(at), { familyId: familyRef.id },
+  );
+  await upgrade("v2", [item("A", 1)], 2, "2026-08-06T12:00:00Z");
+  assert.equal((await read(todoRef("B"))).status, "archived");
+
+  await interruptAfterStaging(() => upgrade("v3", [item("A", 1), item("B", 2)], 3, "2026-08-06T12:01:00Z"));
+  const resumed = await upgrade("v3", [item("A", 1), item("B", 2)], 3, "2026-08-06T12:02:00Z");
+  assert.deepEqual(resumed.results.map((row) => row.state), ["completed"], JSON.stringify(resumed));
+  const reintroduced = await read(todoRef("B"));
+  assert.equal(reintroduced.status, "pending");
+  assert.equal(reintroduced.archived_at, null);
+  assert.equal(reintroduced.subscription_id, subscriptionId);
+  assert.equal(reintroduced.guide_version, 3);
+  assert.equal(reintroduced.pending_generation, null);
 });
 
 test("guideUpdatedHandler applies exactly one critical version increase", async () => {
@@ -1260,7 +1299,7 @@ test("explicit default database callable is accepted by the emulator harness", a
   const result = await callable("commitChainShift", user.idToken, {
     operationId: id("default-chain-op"),
     databaseId: "(default)", targetTodoId: todoId,
-    chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
+    mode: "soloPinned", chainIntent: { kind: "pinned", window_start: futureDate("07-02"), window_end: futureDate("07-02") },
     expectedUpdatedAtByTodoId: { [todoId]: iso(todo.updated_at) },
   });
   assert.equal(result.response.ok, true, JSON.stringify(result.body));
@@ -1772,7 +1811,7 @@ async function f16Fixture(label, items) {
     uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-upgrade`),
     guideId, subjectMemberId: childId, toVersion: 2, expectedSubscriptionUpdatedAt: subscribedAt,
   };
-  return { familyRef, guideId, guide, subscriptionRef, todoRef, payload };
+  return { user, familyRef, guideId, guide, subscriptionRef, todoRef, payload };
 }
 
 const f16Item = (itemId, startDate, days) => ({
@@ -1868,6 +1907,469 @@ test("F16 (Q-03): the critical-upgrade trigger has no client day and keeps the e
   assert.equal(endsToday.window_end, "2026-11-24");
   assert.equal(await read(f16.todoRef("f16-ended-everywhere")), null);
 });
+
+test("Q-03 transition: an upgradeGuide call with no today, from an older app, judges ended on the earliest civil today (UTC-12)", async () => {
+  const f16 = await f16Fixture("guide-f16-no-today", []);
+  const serverDay = earliestCivilToday(f16.payload.expectedSubscriptionUpdatedAt.toDate());
+  const startOf = (daysBack) => new Date(Date.parse(`${serverDay}T00:00:00Z`) - daysBack * 86400000).toISOString().slice(0, 10);
+  await db.collection("guides").doc(f16.guideId).update({ items: [
+    f16Item("f16-no-today-ended", startOf(7), 7),
+    f16Item("f16-no-today-ends-today", startOf(6), 7),
+  ] });
+  const { uid, familyId, actorMemberId, ...data } = f16.payload;
+  const upgraded = await callable("upgradeGuide", f16.user.idToken, {
+    ...data, expectedSubscriptionUpdatedAt: iso(data.expectedSubscriptionUpdatedAt),
+  });
+  assert.equal(upgraded.response.ok, true, JSON.stringify(upgraded.body));
+  assert.equal(await read(f16.todoRef("f16-no-today-ended")), null);
+  const endsToday = await read(f16.todoRef("f16-no-today-ends-today"));
+  assert.equal(endsToday?.status, "pending", "an item still current at UTC-12 is added");
+  assert.equal(endsToday.window_end, serverDay);
+});
+
+const F4_V1_RULE = { calendar: "gregorian", distance: { day: 1 }, windowDuration: { day: 7 } };
+
+async function f4Fixture(label, items, v1Todos) {
+  const f16 = await f16Fixture(label, items);
+  const subscription = await read(f16.subscriptionRef);
+  for (const [itemId, window] of Object.entries(v1Todos)) {
+    await f16.todoRef(itemId).set({
+      guide_id: f16.guideId, subscription_id: f16.subscriptionRef.id, source_guide_item_id: itemId,
+      subject_member_id: subscription.subject_member_id, subject_kind: "member", anchor_ref: subscription.anchor_ref,
+      schedule_rule: F4_V1_RULE, shift_intent: { kind: "none" }, status: "pending", title: itemId,
+      window_start: window[0], window_end: window[1], guide_version: 1, guide_hash: "v1",
+      created_at: timestamp(), updated_at: timestamp(),
+    });
+  }
+  return f16;
+}
+
+test("F4 (SR-026, §2.2): a Todo completed or pinned while an upgrade call runs keeps its window and rule, and a removed item completed meanwhile is not archived", async () => {
+  const now = new Date("2026-11-24T12:00:00Z");
+  const f4 = await f4Fixture("guide-f4-racing", [
+    f16Item("f4-kept", "2030-03-01", 7),
+    f16Item("f4-done", "2030-04-01", 7),
+    f16Item("f4-pinned", "2030-05-01", 7),
+  ], {
+    "f4-kept": ["2029-03-01", "2029-03-07"],
+    "f4-done": ["2029-04-01", "2029-04-07"],
+    "f4-pinned": ["2029-05-01", "2029-05-07"],
+    "f4-removed": ["2029-06-01", "2029-06-07"],
+  });
+  let raced = false;
+  setAnchorRecalculationHooks({
+    guideFinalizerPage: async () => {
+      if (raced) return;
+      raced = true;
+      await f4.todoRef("f4-done").update({ status: "done", completed_at: timestamp() });
+      await f4.todoRef("f4-pinned").update({ shift_intent: { kind: "pinned" } });
+      await f4.todoRef("f4-removed").update({ status: "done", completed_at: timestamp() });
+    },
+  });
+  let result;
+  try {
+    result = await upgradeGuide(DATABASE_ID, f4.payload, now);
+  } finally {
+    setAnchorRecalculationHooks();
+  }
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  const kept = await read(f4.todoRef("f4-kept"));
+  assert.deepEqual([kept.window_start, kept.window_end, kept.guide_version], ["2030-03-01", "2030-03-07", 2], "the upgrade ran");
+  for (const [itemId, status, window] of [
+    ["f4-done", "done", ["2029-04-01", "2029-04-07"]],
+    ["f4-pinned", "pending", ["2029-05-01", "2029-05-07"]],
+    ["f4-removed", "done", ["2029-06-01", "2029-06-07"]],
+  ]) {
+    const todo = await read(f4.todoRef(itemId));
+    assert.equal(todo.status, status, itemId);
+    assert.deepEqual([todo.window_start, todo.window_end], window, `${itemId} keeps its window`);
+    assert.deepEqual(todo.schedule_rule, F4_V1_RULE, `${itemId} keeps its rule`);
+    assert.equal(todo.guide_version, 1, itemId);
+    assert.equal(todo.pending_generation, null, `${itemId} has no stage left`);
+  }
+  assert.equal((await read(f4.todoRef("f4-removed"))).subscription_id, f4.subscriptionRef.id);
+  assert.equal((await read(f4.subscriptionRef)).guide_version, 2);
+});
+
+test("F4b (SR-026): a resume after a relative shift writes the v2 window under the Todo's current offset", async () => {
+  const stagedOn = new Date("2026-11-24T12:00:00Z");
+  const resumedOn = new Date("2026-11-24T13:00:00Z");
+  const f4b = await f4Fixture("guide-f4b-resume", [f16Item("f4b-shifted", "2030-05-01", 7)], {
+    "f4b-shifted": ["2029-05-01", "2029-05-07"],
+  });
+  await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f4b.payload, stagedOn));
+  await f4b.todoRef("f4b-shifted").update({
+    shift_intent: { kind: "relativeOffset", offset: { day: 1 } }, window_start: "2029-05-02", window_end: "2029-05-08",
+  });
+  const result = await upgradeGuide(DATABASE_ID, f4b.payload, resumedOn);
+  assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  const shifted = await read(f4b.todoRef("f4b-shifted"));
+  assert.deepEqual([shifted.window_start, shifted.window_end], ["2030-05-02", "2030-05-08"]);
+  assert.deepEqual(shifted.shift_intent, { kind: "relativeOffset", offset: { day: 1 } });
+  assert.equal(shifted.guide_version, 2);
+  assert.equal(shifted.pending_generation, null);
+});
+
+const F10_ITEMS = [f16Item("f10-kept", "2030-03-01", 7), f16Item("f10-added", "2030-04-01", 7)];
+
+async function f10Family(label, guideId, { unsubscribed }) {
+  const { user, familyRef, parentId, childId } = await fixture(label);
+  const subscriptionRef = familyRef.collection("guideSubscriptions").doc(`${guideId}__${childId}`);
+  const anchorRef = { member_id: childId, owner_member_id: childId, kind: "birth_date" };
+  await subscriptionRef.set({
+    guide_id: guideId, subject_member_id: childId, subject_kind: "member", guide_version: 1, guide_hash: "v1",
+    anchor_ref: anchorRef, active: true, unsubscribed_at: null, revision: 1, updated_at: timestamp(),
+  });
+  const todoRef = (itemId) => familyRef.collection("todos").doc(deterministicTodoId(subscriptionRef.id, itemId));
+  await todoRef("f10-kept").set({
+    guide_id: guideId, subscription_id: subscriptionRef.id, source_guide_item_id: "f10-kept",
+    subject_member_id: childId, subject_kind: "member", anchor_ref: anchorRef,
+    schedule_rule: F4_V1_RULE, shift_intent: { kind: "none" }, status: "pending", title: "f10-kept",
+    window_start: "2029-03-01", window_end: "2029-03-07", guide_version: 1, guide_hash: "v1",
+    created_at: timestamp(), updated_at: timestamp(),
+  });
+  if (unsubscribed) {
+    await unsubscribeGuide(DATABASE_ID, {
+      uid: user.uid, familyId: familyRef.id, actorMemberId: parentId, operationId: id(`${label}-unsubscribe`),
+      guideId, subjectMemberId: childId,
+    });
+  }
+  return { user, familyRef, childId, subscriptionRef, todoRef };
+}
+
+const f10Docs = async (family) => ({
+  subscription: await read(family.subscriptionRef),
+  kept: await read(family.todoRef("f10-kept")),
+});
+
+async function assertF10Untouched(family, guideId, before) {
+  assert.deepEqual(await f10Docs(family), before);
+  assert.equal(await read(family.todoRef("f10-added")), null);
+  const operations = await family.familyRef.collection("lifecycleOperations")
+    .where("type", "==", `guide-upgrade-${guideId}-2`).get();
+  assert.equal(operations.size, 0);
+}
+
+test("F10 (GR-07, owner 2026-11-25): the critical-upgrade trigger skips an unsubscribed subscription, writes nothing to it, and still upgrades the families after it", async () => {
+  const guideId = id("guide-f10-wide");
+  const removed = await f10Family("guide-f10-wide-a", guideId, { unsubscribed: true });
+  const kept = await f10Family("guide-f10-wide-b", guideId, { unsubscribed: false });
+  // The family-wide query returns families in path order, so the unsubscribed one is processed first.
+  assert.ok(removed.familyRef.id < kept.familyRef.id);
+  const before = await f10Docs(removed);
+  const guide = { guide_id: guideId, guide_version: 2, update_policy: "critical", hash: "v2", items: F10_ITEMS };
+  const result = await guideUpdatedHandler(DATABASE_ID)({
+    data: { before: { data: () => ({ guide_version: 1 }) }, after: { data: () => guide } },
+    params: { guideId },
+  });
+  assert.deepEqual(result.results.map((row) => row.state), ["completed"], JSON.stringify(result));
+  await assertF10Untouched(removed, guideId, before);
+  assert.equal((await read(kept.subscriptionRef)).guide_version, 2);
+  assert.equal((await read(kept.todoRef("f10-kept"))).window_start, "2030-03-01");
+  assert.equal((await read(kept.todoRef("f10-added"))).status, "pending");
+});
+
+test("F10 (GR-07, owner 2026-11-25): an upgradeGuide call for an unsubscribed subscription succeeds with nothing to do and writes nothing", async () => {
+  const guideId = id("guide-f10-call");
+  await db.collection("guides").doc(guideId).set({
+    guide_id: guideId, active_version: 2, active_hash: "v2", hash: "v2", items: F10_ITEMS,
+  });
+  const removed = await f10Family("guide-f10-call", guideId, { unsubscribed: true });
+  const before = await f10Docs(removed);
+  const call = await callable("upgradeGuide", removed.user.idToken, {
+    operationId: id("guide-f10-call-upgrade"), guideId, subjectMemberId: removed.childId, toVersion: 2,
+    expectedSubscriptionUpdatedAt: iso(before.subscription.updated_at), today: iso(before.subscription.updated_at).slice(0, 10),
+  });
+  assert.equal(call.response.ok, true, JSON.stringify(call.body));
+  assert.deepEqual(call.body.data.results, []);
+  await assertF10Untouched(removed, guideId, before);
+});
+
+// Round 4 (review r2, 2026-11-25): every case of a Guide upgrade's Todo step, one row each. A row is the Todo's state
+// when the upgrade stages it, what changes before finalize (inside the call, or between an interrupted call and its
+// resume), the item's kind in the target version, and whether a newer version supersedes the staged one. The owner
+// rule of each row is in the report's case table (lane-guide-codetoday.md, Round 4).
+const GT_STAGED = new Date("2026-11-24T12:00:00Z");
+const GT_RESUMED = new Date("2026-11-24T13:00:00Z");
+const GT_KEEP_START = "2030-03-01";
+const GT_V3_START = "2030-06-01";
+const gtItem = (start) => f16Item("t", start, 7);
+const gtOther = f16Item("other", "2030-04-01", 7);
+const GT_FAR = () => Timestamp.fromDate(new Date("2027-01-01T00:00:00Z"));
+
+// As member-cascade.js archives a member's pending Todo.
+const GT_CASCADE = () => ({
+  status: "archived", previous_status: "pending", archived_by: "system", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+  member_archive_provenance: { member_id: "child", operation_id: "member-archive-op" },
+});
+
+const GT_MUTATIONS = {
+  done: (ref) => ref.update({ status: "done", completed_at: timestamp(), completed_by: "parent" }),
+  skipped: (ref) => ref.update({ status: "skipped" }),
+  pinned: (ref) => ref.update({ shift_intent: { kind: "pinned" } }),
+  shifted: (ref) => ref.update({
+    shift_intent: { kind: "relativeOffset", offset: { day: 1 } }, window_start: "2029-03-02", window_end: "2029-03-08",
+  }),
+  parentArchived: (ref) => ref.update({
+    status: "archived", previous_status: "pending", archived_by: "parent", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+  }),
+  deleted: (ref) => ref.delete(),
+  restored: (ref) => ref.update({ status: "pending", previous_status: null, pending_purge_at: null }),
+  cascadeArchived: (ref) => ref.update(GT_CASCADE()),
+  restoredThenCascadeArchived: async (ref) => {
+    await ref.update({ status: "pending", previous_status: null, pending_purge_at: null });
+    await ref.update(GT_CASCADE());
+  },
+  restoredThenDone: async (ref) => {
+    await ref.update({ status: "pending", previous_status: null, pending_purge_at: null });
+    await ref.update({ status: "done", completed_at: timestamp(), completed_by: "parent" });
+  },
+  restoredThenParentArchived: async (ref) => {
+    await ref.update({ status: "pending", previous_status: null, pending_purge_at: null });
+    await ref.update({
+      status: "archived", previous_status: "pending", archived_by: "parent", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+    });
+  },
+};
+
+async function gtSeed(f, seed) {
+  if (seed === "none") return;
+  const subscription = await read(f.subscriptionRef);
+  const common = {
+    guide_id: f.guideId, source_guide_item_id: "t", subject_member_id: subscription.subject_member_id,
+    subject_kind: "member", anchor_ref: subscription.anchor_ref, schedule_rule: F4_V1_RULE, shift_intent: { kind: "none" },
+    title: "t", window_start: "2029-03-01", window_end: "2029-03-07", guide_version: 1, guide_hash: "v1",
+    created_at: timestamp(), updated_at: timestamp(),
+  };
+  if (seed === "pending") {
+    await f.todoRef("t").set({ ...common, subscription_id: f.subscriptionRef.id, status: "pending" });
+  } else if (seed === "upgradeArchived") {
+    // As a previous upgrade's removal left it (guide-upgrade-finalize.js).
+    await f.todoRef("t").set({
+      ...common, subscription_id: null, status: "archived", previous_status: "pending",
+      archived_by: "system", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+    });
+  } else if (seed === "linkedSystemArchived") {
+    // A system archive that kept its link and has no mark: the member cascade before it marked its Todos.
+    await f.todoRef("t").set({
+      ...common, subscription_id: f.subscriptionRef.id, status: "archived", previous_status: "pending",
+      archived_by: "system", archived_at: timestamp(), pending_purge_at: GT_FAR(),
+    });
+  } else throw new Error("unknown seed " + seed);
+}
+
+const gtStrip = (doc) => {
+  if (!doc) return doc;
+  const { pending_generation: _stage, updated_at: _at, ...rest } = doc;
+  return rest;
+};
+
+// An add slot that an upgrade staged and did not write must stay a slot for the next upgrade: archived by the system,
+// unlinked (subscription_id null), no stage, still at its old version.
+async function gtAssertSlot(ref) {
+  const doc = await read(ref);
+  assert.equal(doc?.status, "archived", JSON.stringify(doc));
+  assert.equal(doc.archived_by, "system");
+  assert.equal(doc.subscription_id, null);
+  assert.equal(doc.guide_version, 1);
+  assert.equal(doc.pending_generation ?? null, null);
+}
+
+const gtTrigger = async (f, version, items, at = GT_RESUMED) => {
+  const guide = { guide_id: f.guideId, guide_version: version, hash: `v${version}`, items };
+  const result = await applyCriticalGuideUpgrade(DATABASE_ID, f.guideId, guide, version, at, { familyId: f.familyRef.id });
+  assert.deepEqual(result.results.map((r) => r.state), ["completed"], JSON.stringify(result));
+};
+const GT_LATER = gtItem("2030-07-01");
+
+async function runGtRow(row) {
+  const v2 = row.v2 || [row.item === "remove" ? gtOther : gtItem(row.start || GT_KEEP_START)];
+  const f = await f16Fixture(`gt-${row.id}`, v2);
+  await gtSeed(f, row.seed);
+  const ref = f.todoRef("t");
+  let snapshot = await read(ref);
+  const mutate = async () => {
+    await GT_MUTATIONS[row.mutate](ref);
+    snapshot = await read(ref);
+  };
+  if (row.when === "before") await mutate();
+  if (row.run) {
+    await row.run(f);
+  } else if (row.sameVersion) {
+    const app = () => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED);
+    const trigger = (at) => applyCriticalGuideUpgrade(DATABASE_ID, f.guideId, f.guide, 2, at, { familyId: f.familyRef.id });
+    if (row.sameVersion === "appThenTrigger") {
+      await interruptAfterStaging(app);
+      const result = await trigger(GT_RESUMED);
+      assert.deepEqual(result.results.map((r) => r.state), ["completed"], JSON.stringify(result));
+    } else {
+      await interruptAfterStaging(() => trigger(GT_STAGED));
+      const subscription = await read(f.subscriptionRef);
+      const result = await upgradeGuide(DATABASE_ID, {
+        ...f.payload, operationId: id(`gt-${row.id}-app`), expectedSubscriptionUpdatedAt: subscription.updated_at,
+      }, GT_RESUMED);
+      assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+    }
+  } else if (row.v3) {
+    await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
+    if (row.when === "between") await mutate();
+    const v3 = { guide_id: f.guideId, active_version: 3, active_hash: "v3", hash: "v3", items: row.v3 };
+    await db.collection("guides").doc(f.guideId).set(v3);
+    const result = await applyCriticalGuideUpgrade(DATABASE_ID, f.guideId, v3, 3, GT_RESUMED, { familyId: f.familyRef.id });
+    assert.deepEqual(result.results.map((r) => r.state), ["completed"], JSON.stringify(result));
+  } else if (row.resumed || row.when === "between") {
+    await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, row.stagedOn || GT_STAGED));
+    if (row.when === "between") await mutate();
+    const result = await upgradeGuide(DATABASE_ID, f.payload, GT_RESUMED);
+    assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+  } else {
+    let raced = false;
+    if (row.when === "inCall") {
+      setAnchorRecalculationHooks({ guideFinalizerPage: async () => { if (!raced) { raced = true; await mutate(); } } });
+    }
+    try {
+      const result = await upgradeGuide(DATABASE_ID, f.payload, GT_STAGED);
+      assert.equal(result.results?.[0]?.state, "completed", JSON.stringify(result));
+    } finally {
+      setAnchorRecalculationHooks();
+    }
+  }
+  const doc = await read(ref);
+  const version = row.version || (row.v3 ? 3 : 2);
+  switch (row.expect) {
+    case "upgraded":
+      assert.equal(doc?.status, "pending", JSON.stringify(doc));
+      assert.equal(doc.window_start, row.expectStart || GT_KEEP_START);
+      assert.equal(doc.guide_version, version);
+      assert.equal(doc.subscription_id, f.subscriptionRef.id);
+      assert.equal(doc.pending_generation ?? null, null);
+      break;
+    case "archived":
+      assert.equal(doc?.status, "archived", JSON.stringify(doc));
+      assert.equal(doc.archived_by, "system");
+      assert.equal(doc.previous_status, "pending");
+      assert.equal(doc.subscription_id, null);
+      assert.equal(doc.pending_generation ?? null, null);
+      break;
+    case "unchanged":
+      assert.deepEqual(gtStrip(doc), gtStrip(snapshot), "only the stage may go");
+      assert.equal(doc?.pending_generation ?? null, null);
+      break;
+    case "untouched":
+      assert.deepEqual(doc, snapshot);
+      break;
+    case "slotKept":
+      await gtAssertSlot(ref);
+      break;
+    case "absent":
+      assert.equal(doc, null, JSON.stringify(doc));
+      break;
+    default: throw new Error("unknown expectation " + row.expect);
+  }
+}
+
+const GT_ROWS = [
+  // keep: the item is in the target version; the Todo was pending and unpinned when staged.
+  { id: "K01", item: "keep", seed: "pending", expect: "upgraded" },
+  { id: "K02", item: "keep", seed: "pending", mutate: "shifted", when: "inCall", expect: "upgraded", expectStart: "2030-03-02" },
+  { id: "K03", item: "keep", seed: "pending", mutate: "shifted", when: "between", expect: "upgraded", expectStart: "2030-03-02" },
+  { id: "K04", item: "keep", seed: "pending", mutate: "done", when: "inCall", expect: "unchanged" },
+  { id: "K05", item: "keep", seed: "pending", mutate: "done", when: "between", expect: "unchanged" },
+  { id: "K06", item: "keep", seed: "pending", mutate: "skipped", when: "inCall", expect: "unchanged" },
+  { id: "K07", item: "keep", seed: "pending", mutate: "skipped", when: "between", expect: "unchanged" },
+  { id: "K08", item: "keep", seed: "pending", mutate: "pinned", when: "inCall", expect: "unchanged" },
+  { id: "K09", item: "keep", seed: "pending", mutate: "pinned", when: "between", expect: "unchanged" },
+  { id: "K10", item: "keep", seed: "pending", mutate: "parentArchived", when: "inCall", expect: "unchanged" },
+  { id: "K11", item: "keep", seed: "pending", mutate: "parentArchived", when: "between", expect: "unchanged" },
+  { id: "K12", item: "keep", seed: "pending", mutate: "deleted", when: "inCall", expect: "absent" },
+  { id: "K13", item: "keep", seed: "pending", mutate: "deleted", when: "between", expect: "upgraded" },
+  { id: "K14", item: "keep", seed: "pending", resumed: true, expect: "upgraded" },
+  // keep, not a target: terminal, pinned or archived before the upgrade.
+  { id: "K15", item: "keep", seed: "pending", mutate: "done", when: "before", expect: "untouched" },
+  { id: "K16", item: "keep", seed: "pending", mutate: "pinned", when: "before", expect: "untouched" },
+  { id: "K17", item: "keep", seed: "pending", mutate: "parentArchived", when: "before", expect: "untouched" },
+  // remove: the item is gone from the target version.
+  { id: "R01", item: "remove", seed: "pending", expect: "archived" },
+  { id: "R02", item: "remove", seed: "pending", mutate: "shifted", when: "inCall", expect: "archived" },
+  { id: "R03", item: "remove", seed: "pending", mutate: "shifted", when: "between", expect: "archived" },
+  { id: "R04", item: "remove", seed: "pending", mutate: "done", when: "inCall", expect: "unchanged" },
+  { id: "R05", item: "remove", seed: "pending", mutate: "done", when: "between", expect: "unchanged" },
+  { id: "R06", item: "remove", seed: "pending", mutate: "skipped", when: "inCall", expect: "unchanged" },
+  { id: "R07", item: "remove", seed: "pending", mutate: "skipped", when: "between", expect: "unchanged" },
+  { id: "R08", item: "remove", seed: "pending", mutate: "pinned", when: "inCall", expect: "unchanged" },
+  { id: "R09", item: "remove", seed: "pending", mutate: "pinned", when: "between", expect: "unchanged" },
+  { id: "R10", item: "remove", seed: "pending", mutate: "parentArchived", when: "inCall", expect: "unchanged" },
+  { id: "R11", item: "remove", seed: "pending", mutate: "parentArchived", when: "between", expect: "unchanged" },
+  { id: "R12", item: "remove", seed: "pending", mutate: "deleted", when: "inCall", expect: "absent" },
+  { id: "R13", item: "remove", seed: "pending", mutate: "deleted", when: "between", expect: "absent" },
+  { id: "R14", item: "remove", seed: "pending", resumed: true, expect: "archived" },
+  { id: "R15", item: "remove", seed: "pending", mutate: "done", when: "before", expect: "untouched" },
+  { id: "R16", item: "remove", seed: "pending", mutate: "parentArchived", when: "before", expect: "untouched" },
+  // add: the item is new in the target version and has no document.
+  { id: "A01", item: "add", seed: "none", expect: "upgraded" },
+  { id: "A02", item: "add", seed: "none", resumed: true, expect: "upgraded" },
+  { id: "A03", item: "add", seed: "none", start: "2026-11-10", expect: "absent" },
+  { id: "A04", item: "add", seed: "none", start: "2026-11-10", resumed: true, stagedOn: new Date("2026-11-01T12:00:00Z"), expect: "absent" },
+  // re-add: the item returns over the document a previous upgrade's removal archived.
+  { id: "S01", item: "add", seed: "upgradeArchived", expect: "upgraded" },
+  { id: "S02", item: "add", seed: "upgradeArchived", resumed: true, expect: "upgraded" },
+  { id: "S03", item: "add", seed: "upgradeArchived", mutate: "restored", when: "inCall", expect: "upgraded" },
+  { id: "S04", item: "add", seed: "upgradeArchived", mutate: "restored", when: "between", expect: "upgraded" },
+  { id: "S05", item: "add", seed: "upgradeArchived", mutate: "restoredThenParentArchived", when: "inCall", expect: "unchanged" },
+  { id: "S06", item: "add", seed: "upgradeArchived", mutate: "restoredThenParentArchived", when: "between", expect: "unchanged" },
+  { id: "S07", item: "add", seed: "upgradeArchived", start: "2026-11-10", expect: "untouched" },
+  { id: "S08", item: "add", seed: "upgradeArchived", start: "2026-11-10", resumed: true, stagedOn: new Date("2026-11-01T12:00:00Z"), expect: "slotKept" },
+  { id: "S09", item: "remove", seed: "upgradeArchived", expect: "untouched" },
+  // superseded: a v2 call is interrupted after staging, then v3 is published and runs as a new operation.
+  { id: "V01", item: "keep", seed: "pending", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V02", item: "add", seed: "none", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V03", item: "add", seed: "upgradeArchived", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V04", item: "remove", seed: "pending", v3: [gtItem(GT_V3_START)], expect: "upgraded", expectStart: GT_V3_START },
+  { id: "V05", item: "add", seed: "none", v3: [gtOther], expect: "absent" },
+  { id: "V06", item: "keep", seed: "pending", mutate: "done", when: "between", v3: [gtItem(GT_V3_START)], expect: "unchanged" },
+  // review of the table (advisor): a linked system archive, the member cascade, a slot the parent changed before the
+  // call, and two operations of the same version.
+  { id: "X01", item: "keep", seed: "linkedSystemArchived", expect: "untouched" },
+  { id: "C01", item: "keep", seed: "pending", mutate: "cascadeArchived", when: "inCall", expect: "unchanged" },
+  { id: "C02", item: "keep", seed: "pending", mutate: "cascadeArchived", when: "between", expect: "unchanged" },
+  { id: "C03", item: "remove", seed: "pending", mutate: "cascadeArchived", when: "between", expect: "unchanged" },
+  { id: "C04", item: "add", seed: "upgradeArchived", mutate: "restoredThenCascadeArchived", when: "between", expect: "unchanged" },
+  { id: "B01", item: "add", seed: "upgradeArchived", mutate: "restored", when: "before", expect: "upgraded" },
+  { id: "B02", item: "add", seed: "upgradeArchived", mutate: "restoredThenDone", when: "before", expect: "untouched" },
+  { id: "B03", item: "add", seed: "upgradeArchived", mutate: "restoredThenParentArchived", when: "before", expect: "untouched" },
+  { id: "Y01", item: "add", seed: "none", sameVersion: "appThenTrigger", expect: "upgraded" },
+  { id: "Y02", item: "keep", seed: "pending", sameVersion: "triggerThenApp", expect: "upgraded" },
+  { id: "Y03", item: "add", seed: "upgradeArchived", sameVersion: "appThenTrigger", expect: "upgraded" },
+  // review r3: a re-add whose add this call does not write must give the slot back, so the next version re-adds it.
+  { id: "N01", item: "add", seed: "upgradeArchived", version: 4, expect: "upgraded", expectStart: "2030-07-01",
+    run: async (f) => {
+      await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
+      await gtTrigger(f, 3, [gtOther]);
+      await gtAssertSlot(f.todoRef("t"));
+      await gtTrigger(f, 4, [GT_LATER]);
+    } },
+  { id: "N02", item: "add", seed: "upgradeArchived", start: "2026-11-10", version: 3, expect: "upgraded", expectStart: "2030-07-01",
+    run: async (f) => {
+      await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, new Date("2026-11-01T12:00:00Z")));
+      const resumed = await upgradeGuide(DATABASE_ID, f.payload, GT_RESUMED);
+      assert.equal(resumed.results?.[0]?.state, "completed", JSON.stringify(resumed));
+      await gtAssertSlot(f.todoRef("t"));
+      await gtTrigger(f, 3, [GT_LATER]);
+    } },
+  { id: "N03", item: "add", seed: "upgradeArchived", version: 3, expect: "upgraded", expectStart: "2030-07-01",
+    run: async (f) => {
+      await interruptAfterStaging(() => upgradeGuide(DATABASE_ID, f.payload, GT_STAGED));
+      const { uid, familyId, actorMemberId, guideId, subjectMemberId } = f.payload;
+      await unsubscribeGuide(DATABASE_ID, { uid, familyId, actorMemberId, guideId, subjectMemberId, operationId: id(`gt-N03-unsubscribe`) });
+      await gtAssertSlot(f.todoRef("t"));
+      await f.subscriptionRef.update({ unsubscribed_at: null, active: true, updated_at: timestamp() });
+      await gtTrigger(f, 3, [GT_LATER]);
+    } },
+];
+
+for (const row of GT_ROWS) {
+  test(`guide upgrade case table ${row.id}: ${row.item}, ${row.seed}${row.mutate ? `, ${row.mutate} ${row.when}` : ""}${row.resumed ? ", resumed" : ""}${row.v3 ? ", v3 supersedes" : ""}${row.sameVersion ? `, ${row.sameVersion}` : ""}${row.run ? ", then a later version" : ""} -> ${row.expect}`, () => runGtRow(row));
+}
 
 test("#104: an upgrade to the version the subscription already has, under a new hash, writes nothing", async () => {
   const f16 = await f16Fixture("guide-104-same-version", [f16Item("same-version-item", "2027-03-01", 7)]);

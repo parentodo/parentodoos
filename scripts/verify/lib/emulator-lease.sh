@@ -11,13 +11,13 @@
 emulator_lease_path() { printf '%s/parentodo-emu-offset-%s.lock\n' "${PARENTODO_EMULATOR_LEASE_DIR:-/tmp}" "$1"; }
 emulator_lease_record() { printf 'pid %s (%s, %s)\n' "$$" "$2" "$PWD" > "$(emulator_lease_path "$1")"; }
 
-# emulator_lease_take <offset> <label>: waits up to PARENTODO_EMULATOR_LEASE_WAIT_SECONDS (3600) for the offset's lease,
+# emulator_lease_take <offset> <label>: waits up to PARENTODO_EMULATOR_LEASE_WAIT_SECONDS (18000) for the offset's lease,
 # printing who holds it every PARENTODO_EMULATOR_LEASE_POLL_SECONDS (15). Returns 2 when the wait runs out.
 emulator_lease_take() {
   local offset="$1" label="$2" lock wait poll rc=0
   lock="$(emulator_lease_path "$offset")"
-  wait="${PARENTODO_EMULATOR_LEASE_WAIT_SECONDS:-3600}"
-  poll="${PARENTODO_EMULATOR_LEASE_POLL_SECONDS:-15}"
+  wait="${PARENTODO_EMULATOR_LEASE_WAIT_SECONDS:-18000}"
+  poll="${PARENTODO_EMULATOR_LEASE_POLL_SECONDS:-15}" # bound-ok: report interval while waiting, limits no work
   exec 196>>"$lock" || { echo "[$label] cannot open the emulator lease $lock" >&2; return 2; }
   perl -MFcntl=:flock -e '
     my ($lock, $label, $wait, $poll) = @ARGV;

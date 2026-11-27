@@ -14,7 +14,7 @@ const path = require("node:path");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
-const KILL_GRACE_MS = 30000;
+const KILL_GRACE_MS = 180000;
 
 function sh(cwd, cmd, args, env = process.env) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -233,6 +233,10 @@ async function main(argv) {
   }
   for (const reason of plan.reasons) console.log("run-merge-gate: full gate because " + reason);
   console.log("run-merge-gate: tier=" + plan.tier);
+  // A doc that adds or changes its cites-at marker leaves the drift check; the gate log names it for the reviewer.
+  const policy = spawnSync("node", [path.join(__dirname, "check-doc-line-cites.js"), "--policy", base], { cwd, encoding: "utf8" });
+  for (const line of (policy.stdout || "").split("\n").filter(Boolean)) console.log("run-merge-gate: " + line);
+  if (policy.status !== 0) console.error("run-merge-gate: check-doc-line-cites.js --policy " + base + " failed, so cites-at changes are not listed: " + (policy.stderr || "").trim());
   const cache = gateCache(cwd);
   if (!cache.clean) {
     console.error("run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.");

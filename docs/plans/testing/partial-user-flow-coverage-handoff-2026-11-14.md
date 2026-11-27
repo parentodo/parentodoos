@@ -38,7 +38,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
 
 기존 근거:
 
-- `parentodo-ios/ParentodoUITests/LoginUITestBase.swift:227`
+- `parentodo-ios/ParentodoUITests/LoginUITestBase.swift:222`
   `verifyContentsGuidePreviewBoundary`: 미리보기 열기·취소·다시 열기·확인 후
   `contents-guide-assignment-save`와 닫기 버튼의 존재까지만 단언한다. Save를 누르지 않는다.
 - `parentodo-ios/ParentodoTests/Integration/TodoRepositoryGuideCreationIntegrationTests.swift:149`
@@ -46,7 +46,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
   실제 Repository 생성, 인증된 가족, 서버 문서와 Store의 authoritative Todo 반영,
   같은 구독 재시도 시 구독 1개·항목 수 유지와 필드 보존을 단언한다.
   동일 파일 앞쪽 `TodoRepositoryGuideCreationIntegrationTests`는 이름과 달리 구독 해제 Mock 테스트다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:205`:
+- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:207`:
   `saveGuide()`가 `store.createFromGuide`를 호출하고 성공 수·오류 상태를 표시한다.
 
 **더할 것:**
@@ -101,7 +101,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
 ## 4. S1 — Guide 일정 밀기·당기기
 
 **이전 조사에서 바뀐 점:** “일정 편집 UI를 열지 않는다”는 판정은 이제 낡았다.
-`parentodo-ios/ParentodoUITests/UserFlowUITests.swift:98,198`은 Guide Todo의 날짜를 눌러
+`parentodo-ios/ParentodoUITests/UserFlowUITests.swift` at 670d041a, lines 98,198은 Guide Todo의 날짜를 눌러
 주 +1 → `soloRelative` 선택 → 확인 후 같은 ID·제목 유지와 날짜 문자열 변화를 단언한다.
 Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 확인한다.
 
@@ -112,7 +112,7 @@ Custom Todo는 같은 파일에서 +1일·+1주·+1개월의 합산 기간도 �
 - `parentodo-ios/ParentodoTests/ScheduleEditShiftExecutionTests.swift:202,257`:
   Mock Repository를 통한 coordinator 연결 예와 soloPinned의 optimistic 기간·pinned intent가 있다.
   따라서 “고정 모드 클라이언트 테스트 없음”이라는 과거 판정도 그대로 쓰면 안 된다.
-- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift:196,267`:
+- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift:199,245`:
   실제 lifecycle 경계로 Custom Todo 한 달 이동, Guide 단일 상대 이동 누적·서버 필드·재디코딩을 검증한다.
 - `parentodo-ios/ParentodoTests/Integration/GuideShiftNotificationEmulatorTests.swift:29`:
   E2E라는 이름이지만 이동 쓰기는 Mock 응답과 `fixture.merge`로 구성한다.
@@ -176,16 +176,16 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 
 - `parentodo-ios/ParentodoTests/TodoRepositoryOverdueQueryTests.swift:9,25,46`:
   `pending && window_end < today`, 종료일이 오늘인 경우 제외(SR-015), 종료일순 정렬과 인덱스 조회 모양.
-- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift:103`:
+- `parentodo-ios/ParentodoTests/Integration/TodoRepositoryIntegrationTests.swift:98`:
   서버 조회가 직접 시드한 overdue pending만 반환하는지 확인한다.
 - `parentodo-ios/ParentodoTests/RenderTests/HomeViewExtendedRenderTests.swift:115`:
   overdue 데이터로 렌더한 이미지가 nil이 아닌지만 확인한다.
   섹션 텍스트·건수·행 위치·탭 동작의 단언은 아니다.
-- `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycle.swift:252,286`:
+- `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycle.swift:246,285`:
   현재 날짜의 overdue 조회와 Home 필터를 적용한다.
 - `parentodo-ios/Parentodo/Sources/Views/Main/HomeView+Sections.swift:73`:
   접이식 Reschedule 섹션에 완료·일정 편집 동작을 연결한다.
-  헤더 ID는 `HomeViewComponents.swift:166`의 `home-reschedule-header`다.
+  헤더 ID는 `HomeViewComponents.swift:172`의 `home-reschedule-header`다.
 
 **더할 것:**
 
@@ -213,7 +213,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 - `parentodo-ios/Parentodo/Sources/Views/Status/StatusView.swift:5,57,93,110`:
   기본 이번 달, Store의 퍼센트·Member 통계·전체 availableGuides의 Guide 통계를 직접 사용한다.
   별도 StatusViewModel 테스트를 이 화면 연결의 증거로 세지 않는다.
-- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:143`:
+- `parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift:150`:
   Status 화면의 이미지 생성 테스트이며 실제 수치·칩 조작 검증과 구분한다.
 
 **더할 것:**
@@ -287,7 +287,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
 - `functions/test/dmv2-emulator.integration.test.js`:
   서버 적용·재실행·제거 항목·재도입·청크 finalization의 기존 테스트가 있다.
   다음 세션은 이 파일의 관련 테스트를 재사용하고 앱 연결만 별도로 보강한다.
-- `functions/src/index-notifications.js:135`:
+- `functions/src/index-notifications.js:136`:
   `guideUpdatedHandler`는 critical이고 버전이 증가할 때만 적용 함수를 호출한다.
   dev/prod 등록은 있지만, 같은 파일의 에뮬레이터 전용 등록에는 Member 트리거만 있다.
   적용 함수를 직접 호출한 테스트는 이 이벤트 경로를 증명하지 않는다.

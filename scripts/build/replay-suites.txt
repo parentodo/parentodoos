@@ -31,7 +31,8 @@ FormalStateGraphReplayTests seconds=684 \
   in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
   in=functions/test/fixtures/anchored-guide-shift.json \
   in=functions/test/fixtures/guide-window-fixture.json \
-  in=functions/test/fixtures/restore-window.json
+  in=functions/test/fixtures/restore-window.json \
+  in=docs/policies/domain/schedule-shift-rules.md
 
 # FormalSyncGraphReplayTests: the gate's sample of the sync graph replay (every 64th shard of each graph, every 4th of
 # ShiftOnly: 120 of 6,564 shards, 476 s on the M4 2026-11-25). The seed is the run's input digest (@digest, see

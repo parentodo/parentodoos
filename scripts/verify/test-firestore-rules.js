@@ -56,6 +56,7 @@ const lifecycleOperations = require("./rules-test-lifecycle-operations");
 const invites = require("./rules-test-invites");
 const legacyDeparture = require("./rules-test-legacy-departure");
 const operationDrains = require("./rules-test-operation-drains");
+const accountDeletion = require("./rules-test-account-deletion");
 
 async function main() {
   const ctx = await families.run();
@@ -67,6 +68,7 @@ async function main() {
   await operationDrains.run(ctx);
   await invites.run(ctx);
   await legacyDeparture.run(ctx);
+  await accountDeletion.run();
 
   console.log(`Firestore rules tests passed: ${getPassed()}`);
 }

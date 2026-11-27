@@ -77,15 +77,15 @@ PASS [probe] create child with client-chosen revision 500: expected allowed, got
 PASS [prod] production rules: create child with client-chosen revision 500: expected denied, got denied
 ```
 
-**왜 claim을 깨는가.** 설계 2.3은 "클라이언트가 서버와 다르게 쓸 수 있는 필드는 없다"고 주장한다. 그러나 `validMember` 에 `revision` 을 넣으면 members 블록의 기존 create 분기(`isActiveParent(familyId) && validMember(request.resource.data)`, `parentodo-ios/firestore.rules:1371-1377`)가 그대로 `revision` 을 받는다. 서버는 멤버 생성 경로가 없고, `revision` 은 archive/restore 에서만 `현재값+1` 로 쓰인다. 즉 클라이언트가 서버가 만들 수 없는 값을 만들 수 있다.
+**왜 claim을 깨는가.** 설계 2.3은 "클라이언트가 서버와 다르게 쓸 수 있는 필드는 없다"고 주장한다. 그러나 `validMember` 에 `revision` 을 넣으면 members 블록의 기존 create 분기(`isActiveParent(familyId) && validMember(request.resource.data)`, `parentodo-ios/firestore.rules:1455-1461`)가 그대로 `revision` 을 받는다. 서버는 멤버 생성 경로가 없고, `revision` 은 archive/restore 에서만 `현재값+1` 로 쓰인다. 즉 클라이언트가 서버가 만들 수 없는 값을 만들 수 있다.
 
-**영향.** `restoreMember` 의 stale gate는 현재 revision이 기대값 또는 기대값+1일 때만 통과한다 (`functions/src/members.js:92-95`). 앱은 항상 기대값 0을 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:59`). revision 500으로 만든 멤버는 아카이브 후 영구히 복원할 수 없다. 공격자 가족 내부로 한정되므로 심각도는 낮지만, 데이터 무결성 계약을 넓히는 변경이다. 설계 3.2의 rules 핀 8개에는 create 케이스가 없어 이 구멍을 잡지 못한다.
+**영향.** `restoreMember` 의 stale gate는 현재 revision이 기대값 또는 기대값+1일 때만 통과한다 (`functions/src/members.js:94-97`). 앱은 항상 기대값 0을 보낸다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:59`). revision 500으로 만든 멤버는 아카이브 후 영구히 복원할 수 없다. 공격자 가족 내부로 한정되므로 심각도는 낮지만, 데이터 무결성 계약을 넓히는 변경이다. 설계 3.2의 rules 핀 8개에는 create 케이스가 없어 이 구멍을 잡지 못한다.
 
 **최소 수정.** `validMember` 는 그대로 두고, 아카이브 update 분기 전용 검사에서만 `revision` 을 허용한다. 또는 create 분기에 `!('revision' in request.resource.data)` 를 둔다. 어느 쪽이든 "생성 시 revision 거부"를 핀으로 고정한다.
 
 ## 발견 3: 재생(replay)의 권한 검사 순서
 
-**증상.** 서버는 authority 검사 후 `archived_at` 재생을 반환한다 (`functions/src/members.js:28-41`). 설계의 클라이언트 transaction은 `archived_at` 을 먼저 보고 쓰기 없이 반환한다(2.1 단계 2). 그래서 이미 아카이브된 멤버에 대해 권한 없는 호출자도 로컬 성공을 얻는다. 서버는 permission-denied를 낸다.
+**증상.** 서버는 authority 검사 후 `archived_at` 재생을 반환한다 (`functions/src/members.js:29-42`). 설계의 클라이언트 transaction은 `archived_at` 을 먼저 보고 쓰기 없이 반환한다(2.1 단계 2). 그래서 이미 아카이브된 멤버에 대해 권한 없는 호출자도 로컬 성공을 얻는다. 서버는 permission-denied를 낸다.
 
 데이터 변화는 없고 앱 UI는 부모만 호출한다. 보안 영향은 없지만 동작 계약은 다르다. 클라이언트 transaction도 authority를 먼저 확인하거나, 이 차이를 설계에 명시해야 한다.
 
@@ -123,7 +123,7 @@ PASS [prod] production rules: rename member that carries revision: expected deni
 PASS [probe] actor user.family_id points to another family (callable rejects family_scope_mismatch): expected allowed, got allowed
 ```
 
-서버는 `context.familyId !== familyId` 를 `family_scope_mismatch` 로 거부하고 (`functions/src/index-members.js:51`), `assertTransactionAuthority` 도 `user.family_id !== familyId` 를 거부한다 (`functions/src/adapter-core.js:26`). 그러나 클라이언트 규칙으로 이 상태를 만들 수 없다. `validUserOrdinaryUpdate` 는 `family_id` 변경을 금지하고, `validUserDepartureUpdate` 는 null만 허용하며, `validUserBootstrapUpdate` 는 null에서 단일 멤버 가족만 허용한다 (`parentodo-ios/firestore.rules:1191-1210`). 도달 불가이므로 발견이 아니다. 다만 규칙이 서버보다 약한 지점이라는 사실은 남는다.
+서버는 `context.familyId !== familyId` 를 `family_scope_mismatch` 로 거부하고 (`functions/src/index-members.js:49`), `assertTransactionAuthority` 도 `user.family_id !== familyId` 를 거부한다 (`functions/src/adapter-core.js:26`). 그러나 클라이언트 규칙으로 이 상태를 만들 수 없다. `validUserOrdinaryUpdate` 는 `family_id` 변경을 금지하고, `validUserDepartureUpdate` 는 null만 허용하며, `validUserBootstrapUpdate` 는 null에서 단일 멤버 가족만 허용한다 (`parentodo-ios/firestore.rules:1274-1293`). 도달 불가이므로 발견이 아니다. 다만 규칙이 서버보다 약한 지점이라는 사실은 남는다.
 
 **클라이언트가 고른 `archived_at`.** 2099년 타임스탬프로 아카이브가 허용됐다.
 
@@ -132,7 +132,7 @@ PASS [probe] client-chosen archived_at in 2099: expected allowed, got allowed
 DOC ... "archived_at":"2099-01-01T00:00:00Z"
 ```
 
-리더는 null 여부만 본다. `FamilyMemberInfo.isArchived` 는 `archivedAt != nil` (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift:51`), 서버의 `isTerminalMember` 도 `archived_at != null` 이다. 순서나 정확한 시각을 비교하는 소비자는 없어서 발견이 아니다.
+리더는 null 여부만 본다. `FamilyMemberInfo.isArchived` 는 `archivedAt != nil` (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift:54`), 서버의 `isTerminalMember` 도 `archived_at != null` 이다. 순서나 정확한 시각을 비교하는 소비자는 없어서 발견이 아니다.
 
 ## 필드 패리티
 
@@ -152,13 +152,13 @@ FIELD updated_at: server=timestamp client=timestamp
 
 `archived_by` 값이 다른 것은 서버 경로와 클라이언트 경로를 서로 다른 가족(다른 uid)에서 실행했기 때문이다. 각 값은 자기 호출자의 uid와 같다.
 
-키 집합과 타입은 같다. `archived_at`/`updated_at`은 각 커밋 시각의 Timestamp이고 두 실행이 약 1.4초 떨어져 있어 값 자체는 다르다. 앱과 함수 어디에도 멤버의 `archived_at`/`updated_at`을 정확히 비교하거나 정렬하는 소비자가 없다. `FamilyMemberInfo.isArchived` 는 null 여부이고(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift:51`), 서버의 `isTerminalMember` 도 null 여부다. `revision` 은 양쪽 모두 현재값+1이다. 필드 패리티는 성립한다.
+키 집합과 타입은 같다. `archived_at`/`updated_at`은 각 커밋 시각의 Timestamp이고 두 실행이 약 1.4초 떨어져 있어 값 자체는 다르다. 앱과 함수 어디에도 멤버의 `archived_at`/`updated_at`을 정확히 비교하거나 정렬하는 소비자가 없다. `FamilyMemberInfo.isArchived` 는 null 여부이고(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift:54`), 서버의 `isTerminalMember` 도 null 여부다. `revision` 은 양쪽 모두 현재값+1이다. 필드 패리티는 성립한다.
 
 주의: 비교 스크립트에서 Timestamp를 문자열화하면 둘 다 `[object Object]` 가 되므로, 원 로그의 `equalValue=true` 는 시각 값의 동등성을 뜻하지 않는다. 위 표는 타입만 비교한 것이다. `run-extra.log` 에 원문이 있다.
 
 ## 캐스케이드
 
-Todo 아카이브 캐스케이드는 `onDocumentUpdated` 트리거의 상태 전이 조건으로만 발동한다 (`functions/src/index-notifications.js:90`: `before.archived_at == null && after.archived_at != null`). 클라이언트 write도 같은 전이를 만들므로 트리거 조건은 참이다. 실제 핸들러를 클라이언트 write가 만든 before/after 문서로 실행해 Todo가 아카이브되는지 확인한다.
+Todo 아카이브 캐스케이드는 `onDocumentUpdated` 트리거의 상태 전이 조건으로만 발동한다 (`functions/src/index-notifications.js:91`: `before.archived_at == null && after.archived_at != null`). 클라이언트 write도 같은 전이를 만들므로 트리거 조건은 참이다. 실제 핸들러를 클라이언트 write가 만든 before/after 문서로 실행해 Todo가 아카이브되는지 확인한다.
 
 ```text
 BEFORE archived_at: null
@@ -172,7 +172,7 @@ CASCADE PASS: true
 
 클라이언트 write가 만든 실제 before/after 문서로 트리거 핸들러(`onMemberUpdatedEmulator.run`)를 실행했다. 두 pending Todo가 모두 `archived` 가 되고 `member_archive_provenance.member_id` 가 대상 멤버를 가리킨다. 트리거 조건은 문서 상태만 보므로 클라이언트 write로 우회할 수 없다. 규칙은 `archived_at` 을 timestamp로 강제하고 사전 상태가 null일 것을 요구하므로, 전이를 만들지 않는 아카이브는 불가능하다.
 
-한계: Functions 에뮬레이터의 실제 이벤트 디스패치 대신 트리거 핸들러를 직접 호출했다. 디스패치 조건 자체는 `functions/src/index-notifications.js:90` 한 줄이고, 이 호출에 쓴 before/after는 에뮬레이터가 만든 실제 문서다.
+한계: Functions 에뮬레이터의 실제 이벤트 디스패치 대신 트리거 핸들러를 직접 호출했다. 디스패치 조건 자체는 `functions/src/index-notifications.js:91` 한 줄이고, 이 호출에 쓴 before/after는 에뮬레이터가 만든 실제 문서다.
 
 ## 판정
 

@@ -13,7 +13,7 @@
 `/tmp/gate-xcloud-final-build.log:6429-6433`이 거절한 항목은 하나다.
 
 ```
-UserFlowUITests+GuideStatusSettings.swift:340: app.buttons["contents-guide-child-\(guide.memberId)"]
+UserFlowUITests+GuideStatusSettings.swift at caf94af9, line 340: app.buttons["contents-guide-child-\(guide.memberId)"]
 ```
 
 이 selector는 앱이 선언한 안정 식별자(`contents-guide-child-<memberId>`)이고, 완료된 UI 흐름에서 통과했다.

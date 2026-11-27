@@ -3,8 +3,8 @@
 \* steps 6 and 7). SyncScheduler is used unchanged: GraphNext is Next with each disjunct followed by
 \* PrintT of the edge it took, and GraphInit is Init followed by PrintT of the initial state.
 \*
-\* VIEW View drops the seven ghosts (applied, appliedIds, told, sent, cause, belief, ideal). No guard
-\* and no non-ghost update reads a ghost, so states that differ only in ghosts have the same edges, and
+\* VIEW View drops the eight ghosts (applied, appliedIds, told, sent, cause, belief, ideal, stamp). No guard
+\* and no non-ghost update reads a ghost (only the Q03STAMP variant reads stamp, and FIX here excludes it), so states that differ only in ghosts have the same edges, and
 \* TLC explores each distinct view once. Nothing printed reads a ghost, so the printed edges do not
 \* depend on which state of a view TLC kept, nor on the worker count. The model has no step bound, so
 \* unlike StateGraph.tla the view holds no step counter: a state is the same state at any depth.
@@ -26,7 +26,7 @@ EXTENDS SyncScheduler
 
 \* The wire reply below is the code today's (FIX = {"Q09"}). A fix step that adds a switch to FIX in the
 \* landed cfgs (QA, LC2, QC, LC5 change replies) extends ShiftWire and StatusWire in the same commit. Q09 changes
-\* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:81);
+\* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:84);
 \* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
 ASSUME FIX \subseteq {"Q09"}
 \* No exported scenario holds a create (CreateDenied is checked, not exported): GraphNext has no UserCreate or
@@ -71,7 +71,7 @@ ShiftWire(i) ==
                    text |-> "400 failed-precondition window_end_before_today"]
            []   OTHER -> LET rs == ByRank(scope) IN
                   [out |-> "ok", text |-> "200 ok " \o Words([k \in DOMAIN rs |-> RowText(rs[k])])]
-  IN IF Assert(w.out = ShiftEval(i).out, <<"SyncGraph ShiftWire disagrees with ShiftEval", i, w.out>>) THEN w.text ELSE ""
+  IN IF Assert(w.out = ShiftEval(i, today).out, <<"SyncGraph ShiftWire disagrees with ShiftEval", i, w.out>>) THEN w.text ELSE ""
 \* clientLifecycleMutation: Rules refuse an inactive parent; transitionFields refuses a status change.
 StatusWire(i) ==
   LET o == ops[i]

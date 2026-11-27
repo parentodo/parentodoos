@@ -133,6 +133,32 @@ struct TodoLifecycleClientMutationTests {
         #expect(fields["completed_by"] is NSNull)
     }
 
+    @Test("LC-PROV (#103): a hand archive and a hand restore of a marked Todo clear the member-cascade mark")
+    func handArchiveAndRestoreClearCascadeMark() throws {
+        let mark: [String: Any] = ["member_id": "child-1", "operation_id": "member-archive-op"]
+        var pending = todoData(status: .pending)
+        pending["member_archive_provenance"] = mark
+        let archive = try TodoRepository.clientLifecycleFields(request: request(.archive), todoData: pending, now: now)
+        #expect(archive["member_archive_provenance"] is NSNull)
+
+        var archived = todoData(status: .archived, previousStatus: "pending")
+        archived["member_archive_provenance"] = mark
+        let restore = try TodoRepository.clientLifecycleFields(request: request(.restore), todoData: archived, now: now)
+        #expect(restore["member_archive_provenance"] is NSNull)
+    }
+
+    @Test("LC-PROV (#103): an unmarked Todo's archive and restore leave the mark key out, as the server does")
+    func unmarkedArchiveAndRestoreLeaveMarkOut() throws {
+        let archive = try TodoRepository.clientLifecycleFields(
+            request: request(.archive), todoData: todoData(status: .pending), now: now
+        )
+        let restore = try TodoRepository.clientLifecycleFields(
+            request: request(.restore), todoData: todoData(status: .archived, previousStatus: "pending"), now: now
+        )
+        #expect(archive["member_archive_provenance"] == nil)
+        #expect(restore["member_archive_provenance"] == nil)
+    }
+
     @Test("transition writes the exact server transition field set")
     func transitionMatchesServerFields() throws {
         let done = try TodoRepository.clientLifecycleFields(
