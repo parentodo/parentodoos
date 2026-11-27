@@ -47,4 +47,5 @@ FormalSyncGraphReplayTests seconds=480 timeout=1200/2400 tier=sample \
   in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
   in=functions/test/fixtures/anchored-guide-shift.json \
   in=functions/test/fixtures/guide-window-fixture.json \
-  in=functions/test/fixtures/restore-window.json
+  in=functions/test/fixtures/restore-window.json \
+  in=docs/policies/domain/schedule-shift-rules.md
