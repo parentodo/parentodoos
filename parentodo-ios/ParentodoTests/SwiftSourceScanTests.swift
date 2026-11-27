@@ -138,7 +138,9 @@ struct SwiftSourceScanTests {
     /// bare regex. E1 and E2 put a keyword after a range operator, E3 and E4 put an escaped space or a no-break space
     /// before the closing /, and E5 a no-break space after the opening /. F1 splits a call around #if DEBUG ... #else
     /// ... #endif. A1, I4, I5 and the M rows spell a needle in a bare regex inside an interpolation, the first on its
-    /// line or one after another interpolation or text. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail only type
+    /// line or one after another interpolation or text. The R rows put a one-line raw string that starts with quotes
+    /// (#"""#, ##"""##, #""""#) next to a call: swiftc reads it as one line, and a multi-line reading skips the code to the
+    /// next """#. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail only type
     /// checking.
     struct AttackCase: Sendable, CustomTestStringConvertible {
         enum Reading: Sendable {
@@ -220,7 +222,17 @@ struct SwiftSourceScanTests {
         AttackCase("P3_escaped_slash_before_close", ##"let r = /a\//; try await session.signOut(reason: .x)\##nprint(r)\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("Q1_hash_slash_in_bare_regex", ##"let a = /x#/; try await session.signOut(reason: .x)\##n// done /#\##nprint(a)\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("Q1b_hash_slash_one_line", ##"let a = /x#/; try await session.signOut(reason: .x); let b = /#y/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1)),
-        AttackCase("Q3_unsafe_spaced_regex", ##"let a = unsafe /"/; try await session.signOut(reason: .x); let b = unsafe /"/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1))
+        AttackCase("Q3_unsafe_spaced_regex", ##"let a = unsafe /"/; try await session.signOut(reason: .x); let b = unsafe /"/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("R0_raw_quote_alone", ##"let a = #"""#\##ntry await session.signOut(reason: .x)\##nprint(a)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("R1_raw_quote_pair_lines", ##"let a = #"""#\##ntry await session.signOut(reason: .x)\##nlet b = #"""#\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("R1b_raw2_quote_pair_lines", ###"let a = ##"""##\###ntry await session.signOut(reason: .x)\###nlet b = ##"""##\###nprint(a, b)\###n"###, ".signOut(reason:", .calls([2])),
+        AttackCase("R2_raw_quote_pair_same_line", ##"let a = #"""#; try await session.signOut(reason: .x); let b = #"""#\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([1])),
+        AttackCase("R3_raw_quotes_pair", ##"let a = #""""#\##ntry await session.signOut(reason: .x)\##nlet b = #""""#\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("R4_raw_quoted_text_pair", ##"let a = #"""x"""#\##ntry await session.signOut(reason: .x)\##nlet b = #"""x"""#\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("R4b_raw_quotes_text_pair", ##"let a = #"""x"#\##ntry await session.signOut(reason: .x)\##nlet b = #"""x"#\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("R5_raw_quote_then_block", ##"let a = #"""#\##ntry await session.signOut(reason: .x)\##nlet b = #"""\##n  x\##n  """#\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("R6_raw_quote_space_pair", ##"let a = #""" "#\##ntry await session.signOut(reason: .x)\##nlet b = #""" "#\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("R7_escape_pair_firestore", ##"func escape(_ s: String) -> String { s.replacingOccurrences(of: #"""#, with: #"\""#) }\##nfunc makeStore() -> Firestore { Firestore.firestore() }\##nfunc unescape(_ s: String) -> String { s.replacingOccurrences(of: #"\""#, with: #"""#) }\##n"##, "Firestore.firestore(", .calls([2]))
     ]
 
     /// What a pin reads from the file on disk: the lines of its calls, or the refusal it fails with.
@@ -261,6 +273,18 @@ struct SwiftSourceScanTests {
             ("let s = \"\\(f(1\"\nlet db = Firestore.firestore()\n", 1),
             ("let a = 1\nlet r = #/abc\nlet db = Firestore.firestore()\n", 2),
             ("let a = 1\nlet \u{60}x = 1; let db = Firestore.firestore()\n", 2)
+        ] {
+            let reading = try Self.pinReading(source, of: "Firestore.firestore(")
+            #expect(reading.hasPrefix("refused") && reading.contains("/main.swift:\(line) ("), "\(reading)")
+        }
+    }
+
+    @Test("a \"\"\" with anything after it on its line opens no multi-line string: plain is refused, raw reads as one line")
+    func textAfterMultilineOpener() throws {
+        for (source, line) in [
+            ("let s = \"\"\"x\n\"\"\"\nlet db = Firestore.firestore()\n", 1),
+            ("let s = \"\"\" \nx\n\"\"\"\nlet db = Firestore.firestore()\n", 1),
+            ("let s = #\"\"\"x\nlet db = Firestore.firestore()\n\"\"\"#\n", 1)
         ] {
             let reading = try Self.pinReading(source, of: "Firestore.firestore(")
             #expect(reading.hasPrefix("refused") && reading.contains("/main.swift:\(line) ("), "\(reading)")

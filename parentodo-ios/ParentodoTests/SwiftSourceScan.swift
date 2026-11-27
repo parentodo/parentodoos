@@ -64,6 +64,9 @@ struct SwiftSourceScan {
     }
 
     let diagnostics: [Diagnostic]
+    /// Where each string and #/.../# regex literal is, as offsets into the source's unicode scalars, for the swiftc
+    /// check that each one is a whole literal (scripts/verify/swift-source-scan-literals.test.js).
+    let literals: [Range<Int>]
     private let code: String
     private let scalars: [Unicode.Scalar]
     private let lineOfOffset: [Int]
@@ -77,6 +80,7 @@ struct SwiftSourceScan {
         code = String(view)
         lineOfOffset = scanner.lines
         diagnostics = scanner.diagnostics
+        literals = scanner.literals
     }
 
     func matches(of needle: String) -> [Match] {
@@ -132,6 +136,7 @@ struct SwiftSourceScan {
         var out: [Unicode.Scalar] = []
         var lines: [Int] = []
         var diagnostics: [Diagnostic] = []
+        var literals: [Range<Int>] = []
         var index = 0
         var line = 1
         /// What came before a /: after an operand (a name that is not a keyword, a member name, a ) or ], or a postfix
@@ -342,6 +347,7 @@ struct SwiftSourceScan {
         /// A string literal. A one-line literal that reaches a line end does not close; it is reported and ends there.
         private mutating func readString(hashes: Int) {
             let opened = line
+            let start = index
             advance(hashes)
             let quotes = follows("\"", count: 3, then: 0) ? 3 : 1
             advance(quotes)
@@ -374,6 +380,7 @@ struct SwiftSourceScan {
                 advance()
             }
             if !closed { diagnostics.append(Diagnostic(line: opened, problem: .openString)) }
+            literals.append(start..<index)
             emit("\"")
             endOperand()
         }
@@ -381,6 +388,7 @@ struct SwiftSourceScan {
         /// A #/.../# regex literal, which may span lines. A backslash escapes the scalar after it, so \/# does not close.
         private mutating func skipExtendedRegex(hashes: Int) {
             let opened = line
+            let start = index
             advance(hashes + 1)
             var closed = false
             while index < source.count {
@@ -395,6 +403,7 @@ struct SwiftSourceScan {
                 }
             }
             if !closed { diagnostics.append(Diagnostic(line: opened, problem: .openRegex)) }
+            literals.append(start..<index)
             endOperand()
         }
     }

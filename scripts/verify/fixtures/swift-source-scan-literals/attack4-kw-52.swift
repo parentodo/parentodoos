@@ -1,0 +1,1 @@
+func g() { __shared/"/ }
