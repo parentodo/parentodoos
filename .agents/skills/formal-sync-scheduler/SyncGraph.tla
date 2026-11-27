@@ -32,6 +32,9 @@ ASSUME FIX \subseteq {"Q09"}
 \* No exported scenario holds a create (CreateDenied is checked, not exported): GraphNext has no UserCreate or
 \* ArchiveSubject, Wire has no create reply, and subj, which only ArchiveSubject changes, stays TRUE, so View leaves it out.
 ASSUME ~HasCreates
+\* No landed scenario has a purge or a re-join: GraphNext, Wire, the Header budgets and the converter's enabledActions
+\* leave out UserPurge and Rejoin. Add them there with the first such graph.
+ASSUME MaxRejoin = 0 /\ Scenario # "PurgeOnly"
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,
@@ -115,5 +118,6 @@ GraphNext ==
      \/ DayPasses /\ Emit(Step("DayPasses", "-", "-", "-"), "-")
      \/ \E t \in Todos : \/ ServerRewrite(t) /\ Emit(Step("ServerRewrite", t, "-", "-"), "-")
                          \/ Reactivate(t) /\ Emit(Step("Reactivate", t, "-", "-"), "-")
-     \/ \E u \in Uids : Deactivate(u) /\ Emit(Step("Deactivate", u, "-", "-"), "-")
+     \/ \E u \in Uids : \/ Deactivate(u) /\ Emit(Step("Deactivate", u, "-", "-"), "-")
+                        \/ Sweep(u) /\ Emit(Step("Sweep", u, "-", "-"), "-")
 =============================================================================

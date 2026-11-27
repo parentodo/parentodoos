@@ -14,6 +14,7 @@ The design is lane design-msync-v2 (2026-11-23), kept outside the repo. The mode
 ```bash
 .agents/skills/formal-sync-scheduler/check.sh [out-dir]             # every decided, liveness and codetoday run; exit 0 all passed
 .agents/skills/formal-sync-scheduler/mutations.sh [out-dir]        # every mutant caught by its invariant; exit 0
+MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-sync-scheduler/mutations.sh [out-dir]   # anchors, cfg names and syntax only (SANY), no TLC
 .agents/skills/formal-sync-scheduler/export-sync-graph.sh [out-dir] [scenario...]   # write the landed state graphs
 .agents/skills/formal-sync-scheduler/check-sync-graph-current.sh    # exit 0 when the committed graphs match a fresh export
 ```
@@ -26,7 +27,7 @@ Exit 2 means the toolchain is missing: Java, or `tla2tools.jar` with sha256 `936
 
 | Switch | Rule | In the model |
 |---|---|---|
-| QA | SY-02, SY-03 | A shift with a receipt returns the stored result and evaluates nothing; every terminal outcome writes the receipt. The status transaction reads its op doc first: terminal returns that state, queued evaluates and acks in the same transaction. |
+| QA | SY-02, SY-03 | A shift with a receipt returns the stored result and evaluates nothing; every terminal outcome writes the receipt. The status transaction reads its op doc first: terminal returns that state, queued evaluates and acks in the same transaction. A purge (`hardDeleteExpiredTodo`) reads its op doc as well and answers a terminal one's state without evaluating. |
 | LC2 | SY-03 | A missing op doc is retryable in the status, ack and fail transactions. |
 | QC | SY-05 | A chain scope mismatch is `scope_changed`, shown as "changed elsewhere". |
 | QD | SY-01 | Every send goes through the drain. The store waits for its op's result from the drain. |
@@ -37,10 +38,30 @@ Exit 2 means the toolchain is missing: Java, or `tla2tools.jar` with sha256 `936
 | Q09 | SY-10 | A refusal by the past floor is its own outcome, not stale: "past" in the model, shown as "not moved, schedule in the past". The design's contract name is `past_window`; the wire value is the server's `failed-precondition window_end_before_today` (`lifecycle-shift.js:293-295`, `index-todos.js:84`; the same pair in `docs/policies/domain/schedule-shift-rules.md:691`). iOS classes it `.scheduleInPast` (`TodoLifecycleAPIErrorMapping.swift:16-22`), the drain stores op code `schedule_in_past` (`TodoMutationOperationFailure.swift:88`, `Models/TodoMutationOperation.swift:27`), and the direct path and the ops listener both show `ErrorText.lifecycleScheduleInPast` (`TodoLifecycleAPIClientRepository.swift:95-96`, `FamilyDataStoreActor.swift:251-258`). In code since SR-083. |
 | LC5 | SY-11 | An inactive parent's refusal is permission-denied (terminal). |
 | LC6 | LC-S6 | mergedTodos shows the device's queued status ops (by its own cache) over each snapshot. |
+| LC5s | LC5 | When a parent leaves the family, a server trigger ends that parent's queued op docs: acknowledged when the receipt says ok, else rejected with `permission` (`functions/src/departed-operations.js`, called from `member-triggers.js`). |
+| LC5g | LC5 | A parent who left may get, not list, the op docs it wrote (`isOwnOperation` in `firestore.rules`), so its ack and failure transactions read a terminal doc and write nothing. |
 
 **Variant Q03STAMP** is not a fix and is in no decided cfg: the server judges the past on the day the client stamped when it built the call (ghost `stamp`, set at the direct call and at DrainPick), as lane server-q03 did at 448967ff. Its mutant adds it to ShiftOnly-decided and must break NoPastWrite: a drain request built on day 0 and sent after DayPasses writes a window that starts before today.
 
 Not modelled: QB (SY-04, the `status_changed_at` token) and the base-op half of QF (LC-S4). Every script here has one status writer and at most one shift, so none of them can reach these rules.
+
+**A parent who left (Deactivate).** With no switch, the model gives such a device the Rules as they are: its op-doc create is refused and dropped, both listeners stop, and its ack and failure transactions throw on the op-doc read. LC5s and LC5g are in the code (the trigger and the Rules get) but not in the landed cfgs or the five split codetoday cfgs, because no landed scenario has a Deactivate step; add them there with the first exported Deactivate graph. Limits of this part of the model:
+
+- LC5 (the callable's permission-denied for a membership refusal) is still only decided. Without it a shipped build gets a retryable server error and keeps retrying after the sweep; mutant 24 shows that.
+- Only shift ops are run (ShiftOnly's script). A status, archive or restore op of a parent who left fails in a client transaction with a Firestore error, which the app classes as network (`TodoMutationOperationFailure.swift:82`), so its device retries until the app ends whatever the server writes. `StatusEval` still says `permission` there and no Deactivate cfg reaches it.
+- The device's cached op doc stays queued, because a transaction read does not refresh the cache and the listener is denied. Each later drain (a scene activation) sends the op once more and is refused once; no retry timer is armed. `RetriesSettle` states exactly that.
+- A family pending deletion (`deleted_at` set, members untouched) also makes every parent inactive, with reads still allowed. No Member is archived, so the trigger does not run and the model has no step for it.
+- The receipt the sweep reads exists in code only for `permanentlyDeleteTodo`. A shift applied just before the parent left, whose ack was denied, ends as rejected until QA lands shift receipts.
+
+**A parent who joins again (Rejoin).** `MaxRejoin` bounds how often a parent who left joins the same family again. Only the `Rejoin-*.cfg` files set it above 0. A re-join by the same uid creates a new Member (`acceptJoinFamily`, `invites.js:135`, `:162`), and the Member that left stays archived. The model adds no variable for this: `active` holds the uid for the Member it starts with and `Rejoined[uid]` for the new one, and Rejoin waits for the script's end, so every op is the old Member's. After a re-join Rules still deny the device's writes to those op docs, the sweep still ends them, and the device's listeners run again.
+
+The scenario is PurgeOnly: t1 starts archived and d1 permanently deletes it. `permanentlyDeleteTodo` is the Todo lifecycle op the app still sends to a callable, `hardDeleteExpiredTodo` (`todo-lifecycle.js`). That callable resolves the caller's current Member and checks the Todo's revision, answers its own success receipt, and never reads `operations/{id}`. Archive, restore and delete run as client transactions under Rules since 2aa70b7a (`clientLifecycleRequest`), and Rules refuse a write that names the old Member (`activeParentMemberWriter` on `updated_by`). So the app does not reach the `archiveTodo` and `restoreTodo` callables; they have the same gap for a caller that does.
+
+- `Rejoin-codetoday.cfg` (`FIX = {"Q09", "LC5s", "LC5g"}`, the code once lane fix/lc5-deactivation lands) must fail N9. The parent queues the delete offline with its op doc on the server, leaves, and the sweep rejects the doc. The same uid joins again. Back online, the drain loads the op from the device's cache, where it is still queued, before the ops listener refreshes it, and the callable deletes the Todo. The defect is older than the sweep: without LC5s the same re-send applies and the doc stays queued.
+- Two controls change one constant of that cfg and must hold: `Rejoin-codetoday-stay-out.cfg` (`MaxRejoin = 0`) and `Rejoin-codetoday-qa.cfg` (QA added). So the failure needs the re-join, and QA alone ends it.
+- `Rejoin-decided.cfg` (every switch) checks I1, I6, I5 and N9. Mutant 27 drops QA from it and must break N9.
+- **What QA means for a purge is this model's reading.** The design asks for a receipt for every terminal outcome (LC-S1). The sweep writes no receipt, so here a purge with QA reads its op doc and answers a terminal one's state. The success receipt is in the code today and needs no switch.
+- Limits. After a re-join only a purge is true to the code: a shift of the old Member is refused while its op doc exists (`assertChainShiftRegistration`, `chain-shift.js:89-96`) and a status write by Rules, and `ShiftEval` and `StatusEval` do not say so, so the model asserts `MaxRejoin > 0 => Scenario = "PurgeOnly"`. The store's side of a purge is the shift's, so no cfg checks what the device reports for one. `SyncGraph.tla` asserts no purge and no re-join.
 
 The decided protocol needed six choices that the design leaves open. Each is a lead call to review:
 
@@ -81,7 +102,7 @@ Each codetoday run stops at the first violation. `check.sh` runs each expected i
 - An op that is refused and later becomes acceptable. One mutant survives every split: receipts written for successes only (LC-S1 dropped). In TwoParents, d1's chain is refused while t2 is done and is acceptable after d2's revert, which is the path that would catch it.
 - Offline on a two-device script.
 
-The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE; Reorder covers the legacy branch: its codetoday cfg fails N6, and its decided cfg kills the scope mutants), ClosedApp (QH at launch; MaxRestart is 0 everywhere), Deactivate (LC5, N1 failing), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
+The other design scenarios are not written: OneParentTwoDevices, OfflineBurst (N4 for shifts, I8 with two shifts, LC-S4), StaleToggle (QB, I11, N5), OrderChange (QE; Reorder covers the legacy branch: its codetoday cfg fails N6, and its decided cfg kills the scope mutants), ClosedApp (QH at launch; MaxRestart is 0 everywhere), and ArchiveRewrite (archive and restore are not modelled). The anchor invariants I2 to I4 and I10, I11, I14, N5 are not written either.
 
 ## Todo create (#108)
 
@@ -113,9 +134,11 @@ Each decided cfg checks all of these:
 - **DeadEndIsQuiet**: a state with no step left is quiet.
 - Properties: **I5 OpStateMonotoneStep**, **N2 NoApplyAfterFailureReport** and **NoPastWrite** (the owner rule, SR-006 and SR-080: a server write never moves a Todo to start before today). The codetoday cfgs check NoPastWrite too, and it must hold there: the server judges the past on its own civil today when it evaluates the request (Q-03, 2026-11-25, from the device's time zone), which is the model's one global today. That covers the ShiftOnly graph edges 107, 108, 1672, 1673 and 4525, where a drain request built on day 0 is sent after DayPasses: in the landed graph each is refused and writes nothing, and none of the graph's 80 Todo start writes lands before today.
 
-Liveness cfgs check **N1 QueueDrains** (ShiftOnly, ToggleOnly) or **QueueDrainsBut108** (CreateDenied), under `LiveSpec`.
+Liveness cfgs check **N1 QueueDrains** (ShiftOnly, ToggleOnly, Deactivate) or **QueueDrainsBut108** (CreateDenied), under `LiveSpec`.
 
-`mutations.txt` holds 24 mutants, at least one for each of these and for N1, each run on the cfg it names. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
+`Deactivate-decided.cfg` (ShiftOnly's script and faults, `MaxDeactivate = 1`) checks only I1, I6, N6, I8, I12, I17, I5, N2 and **N9 NoApplyAfterRejection** (the server never applies an op whose doc is rejected once the Member that wrote it has left; while that parent stays out this rests on the membership refusal, not on a receipt, and after a re-join on QA). The others read `Quiet`, and a device whose parent left has no listener and never converges on the server state. `Deactivate-live.cfg` checks N1 and **N8 RetriesSettle**: every device stops arming drain retries. N1 counts an op whose doc Rules refused to create as settled, because no doc exists to end. TLC first ran these cfgs and the four `Rejoin-*.cfg` files at 890c46de on opti (lane lc5-deactivation), and the sync join runs them again on its head.
+
+`mutations.txt` holds 30 mutants, at least one for each of these, for N1, N8 and N9, each run on the cfg it names. Mutants 25 to 27 drop LC5s, LC5g and LC5 from `Deactivate-live.cfg`; mutant 28 makes the sweep acknowledge an op with no ok receipt; mutant 29 drops the server's membership check, so a re-send applies after the sweep's rejection; mutant 30 drops QA from `Rejoin-decided.cfg`. `mutations.sh` fails if an invariant or property of a decided or liveness cfg has no mutant. One more mutant was tried and survives every split: receipts for successes only (see above). It is not in the file.
 
 ## State graph export
 

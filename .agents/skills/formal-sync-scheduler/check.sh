@@ -4,11 +4,13 @@
 # 1. Each decided cfg (FIX = every switch) runs exhaustively and must find no error. Its probe run must then reach a
 #    quiet state after the whole script with an op applied (ProbeQuietAfterAll violated); otherwise the quiescence
 #    invariants could hold because no run gets there.
-# 2. Each liveness cfg (N1 QueueDrains under LiveSpec) must find no error.
+# 2. Each liveness cfg (N1 QueueDrains under LiveSpec; Deactivate-live also N8 RetriesSettle) must find no error.
 # 3. Each line of expected.txt runs one invariant alone on its codetoday cfg (FIX = {"Q09"}) and must stop on it. The
 #    other invariants and properties of each codetoday cfg then run together and must hold, so a codetoday cfg
 #    fails exactly its listed set. A liveness property counts as stopped on when TLC finds a temporal counterexample
 #    (the run checks that one name only). CreateDenied-strict.cfg is listed too: the decided protocol, N1 as written.
+# 4. Each control cfg must find no error. The two Rejoin controls are Rejoin-codetoday.cfg with one constant changed
+#    (no re-join; QA on), so its failure needs the re-join and ends with QA.
 # TwoParents.cfg and TwoParents-decided.cfg are not run (SKILL.md, "What only the full TwoParents run adds").
 # Exit codes: 0 every check passed, 1 a check failed, 2 toolchain missing.
 set -euo pipefail
@@ -19,8 +21,11 @@ source "${SCRIPT_DIR}/lib.sh"
 
 OUT_DIR="${1:-/tmp/formal-sync-scheduler-out}"
 
-DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults CreateDenied)
-LIVE=(ShiftOnly ToggleOnly CreateDenied)
+# Deactivate-decided lists only the checks that do not read Quiet (see the cfg); its probe is reached on the runs
+# where no parent leaves.
+DECIDED=(ShiftOnly ToggleOnly ScopeChange MissedShift Reorder ScopeChangeFaults MissedShiftFaults CreateDenied Deactivate Rejoin)
+LIVE=(ShiftOnly ToggleOnly CreateDenied Deactivate)
+CONTROL=(Rejoin-codetoday-stay-out Rejoin-codetoday-qa)
 
 find_toolchain
 rm -rf "$OUT_DIR"
@@ -87,6 +92,12 @@ for cfg_file in "${today_cfgs[@]}"; do
   run_tlc "$SPEC" "$rest_cfg" "${OUT_DIR}/${cfg_file%.cfg}-rest"
   ok=0; [[ $TLC_DONE -eq 1 ]] && ok=1
   record "${cfg_file%.cfg} others (${#rest[@]})" "no error" "$ok" "$([[ $ok -eq 1 ]] && echo "no error" || echo "FAIL ${TLC_VIOLATED:-error}")"
+done
+
+for name in "${CONTROL[@]}"; do
+  run_tlc "$SPEC" "${WORK}/${name}.cfg" "${OUT_DIR}/${name}"
+  ok=0; [[ $TLC_DONE -eq 1 ]] && ok=1
+  record "${name}" "no error" "$ok" "$([[ $ok -eq 1 ]] && echo "no error" || echo "FAIL ${TLC_VIOLATED:-error}")"
 done
 
 echo

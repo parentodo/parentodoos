@@ -91,6 +91,27 @@
 # Merge note (2026-11-27, formal/sync-join at msync-create f2a35c97, merge of dev/build 8756773e): both blocks above are kept. Train 4
 # changed TodoRepository.swift after 573bf71c (read against the model, TLC not rerun), so the sync line keeps dev/build's
 # value until the join reruns the model on its own head and moves it.
+# 2026-11-26 (lane fix/lc5-deactivation): the model gains the departure path (Gone, Sweep, LC5s, LC5g, N8, the Deactivate
+# cfgs). It describes functions/src/departed-operations.js (the sweep) and the operations get rule in firestore.rules.
+# Neither is listed below and the sync line did not move: the lane's machine may not run TLC, so the model was parsed (SANY)
+# and not run. Rules are pinned by scripts/verify/rules-test-departed-operations.js (14 cases) and the sweep by
+# functions/test/departed-operations.integration.test.js, as review msync-create r2 chose for firestore.rules. After
+# check.sh, mutations.sh and check-sync-graph-current.sh pass, add functions/src/departed-operations.js and
+# functions/src/member-triggers.js below and move the sync line in that commit.
+# 2026-11-26 (lane fix/lc5-deactivation, second round): the model gains a re-join (Rejoin, MaxRejoin, the Rejoined Member
+# token in active) and the PurgeOnly scenario, which describes hardDeleteExpiredTodo in functions/src/todo-lifecycle.js and
+# the acceptJoinFamily re-join in functions/src/invites.js. Neither file is listed below and the sync line did not move, for
+# the reason above: SANY only, no TLC. Add them with the two files named above once check.sh and mutations.sh pass.
+# 2026-11-26 (lane fix/lc5-deactivation, review lc5-deact F5): TLC ran at 890c46de on opti (check.sh 54/54, mutations.sh
+# 27/27, check-sync-graph-current.sh current), so the files the departure and re-join cases describe are listed now:
+# the sweep (departed-operations.js), its trigger host (member-triggers.js), the permanent delete the re-join case reads
+# (todo-lifecycle.js) and the re-join (invites.js). The sync line moves to 890c46de.
+# 2026-11-26 (review lc5-deact F1): the sweep's skip now matches the model's Gone and the Rules' isActiveOperationActor
+# (Member active AND users/{actor_uid} still points at this family and Member); before, a Member a peer restored after the
+# parent left made the sweep skip. The model is unchanged: its sweep already ends every op of an actor that is gone.
+# Merge note (2026-11-27, formal/sync-join, merge of fix/lc5-deactivation fb51afe6): both blocks above are kept. The
+# model takes both the Todo create (subj, CreateEval, ArchiveSubject, QueueDrainsBut108) and the departure (Sweep, Rejoin,
+# PurgeEval, Refused, RetriesSettle); every UNCHANGED tuple names subj and stamp (a frame check over vars).
 sync 6fb1b65f937284de625d3283c062c258a5412983
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
@@ -117,3 +138,7 @@ parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreActor.swift
 parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIClientRepository.swift
 functions/src/index-todos.js
+functions/src/departed-operations.js
+functions/src/member-triggers.js
+functions/src/todo-lifecycle.js
+functions/src/invites.js

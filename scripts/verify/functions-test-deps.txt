@@ -382,6 +382,13 @@ functions/test/custom-todos.test.js	functions/src/lifecycle-retention.js
 functions/test/custom-todos.test.js	functions/src/lifecycle-selection
 functions/test/custom-todos.test.js	functions/src/lifecycle-selection.js
 functions/test/custom-todos.test.js	functions/test/custom-todos.test.js
+functions/test/departed-operations.test.js	functions/src/adapter-core
+functions/test/departed-operations.test.js	functions/src/adapter-core.js
+functions/test/departed-operations.test.js	functions/src/departed-operations
+functions/test/departed-operations.test.js	functions/src/departed-operations.js
+functions/test/departed-operations.test.js	functions/src/lifecycle-operations
+functions/test/departed-operations.test.js	functions/src/lifecycle-operations.js
+functions/test/departed-operations.test.js	functions/test/departed-operations.test.js
 functions/test/family-purge-recheck.test.js	functions/src/family-purge
 functions/test/family-purge-recheck.test.js	functions/src/family-purge.js
 functions/test/family-purge-recheck.test.js	functions/src/lifecycle
@@ -411,6 +418,8 @@ functions/test/formal-anchor-graph-replay.test.js	functions/src/custom-todos
 functions/test/formal-anchor-graph-replay.test.js	functions/src/custom-todos.js
 functions/test/formal-anchor-graph-replay.test.js	functions/src/deletion-hooks
 functions/test/formal-anchor-graph-replay.test.js	functions/src/deletion-hooks.js
+functions/test/formal-anchor-graph-replay.test.js	functions/src/departed-operations
+functions/test/formal-anchor-graph-replay.test.js	functions/src/departed-operations.js
 functions/test/formal-anchor-graph-replay.test.js	functions/src/family-purge
 functions/test/formal-anchor-graph-replay.test.js	functions/src/family-purge.js
 functions/test/formal-anchor-graph-replay.test.js	functions/src/firestore-adapter

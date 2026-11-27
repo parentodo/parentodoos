@@ -9,6 +9,7 @@
 \*   functions/src/chain-shift.js commitChainShift (:114-222); the past floor is the server's civil today at
 \*     evaluation in the request's time zone (client-civil-today.js shiftCivilToday, Q-03): the one global today
 \*   functions/src/lifecycle-shift.js selectShiftScope (:108-131), planChainShiftCommit (:161-305)
+\*   functions/src/todo-lifecycle.js hardDeleteExpiredTodo: the PurgeOnly scenario's callable
 \*   TodoRepositoryLifecycle.swift enqueueAndReplay (:78-94): enqueue, then replay directly
 \*   TodoMutationQueueRepository.swift drainOperations (:137-163), replay (:172-179), ack (:242-283)
 \*   TodoRepositoryOperationTransactions.swift ack transaction and operationAcknowledgementDecision
@@ -40,6 +41,7 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
           MaxDay,        \* times today advances
           MaxRewrite,    \* other server writers moving a window (anchor recalculation, guide upgrade)
           MaxDeactivate, \* times a parent becomes inactive
+          MaxRejoin,     \* times a parent who left joins the same family again, as a new Member
           MaxOffline     \* GoOffline steps in total (a StartOffline device needs none)
 
 \* The decided rules this model switches (design 1.2). Not modelled in this round: QB (SY-04, the
@@ -56,7 +58,10 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
 \*   Q09 SY-10        a late shift refused by the past floor says "not moved, schedule in the past"
 \*   LC5 SY-11        an inactive parent's refusal is permission-denied (terminal)
 \*   LC6 LC-S6        mergedTodos shows this device's queued status ops over the snapshot
-FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC6"}
+\*   LC5s LC5         when a parent leaves, a server trigger ends that parent's queued op docs: acknowledged when
+\*                    the receipt says ok, else rejected (functions/src/departed-operations.js)
+\*   LC5g LC5         a parent who left may get, not list, the op docs it wrote (firestore.rules isOwnOperation)
+FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC6", "LC5s", "LC5g"}
 \* Q03STAMP is a variant, never a fix (mutations.txt): the server judges the past on the day the client stamped
 \* when it built the call, as server-q03 did at 448967ff. The decided rule (Q-03, SR-006, 2026-11-25) judges on the
 \* server's own civil today at evaluation, from the device's time zone.
@@ -74,6 +79,7 @@ Fixed(x) == x \in FIX
 \*   Reorder     t1, t2 start on one day; d1: chain t1 +1; d2: chain t2 -1, which puts t2 first, so
 \*               d1's request can name every pending Todo while t1 is not first on the server (D1)
 \*   CreateDenied d1: create (a Guide), complete t1; another parent may archive the create's child first (#108)
+\*   PurgeOnly   t1 starts archived; d1: permanently delete t1 (the Rejoin cfgs: the parent leaves and joins again)
 Todos == IF Scenario = "TwoParents" THEN {"t1", "t2", "t3"} ELSE {"t1", "t2"}
 Rank == [t \in Todos |-> CASE t = "t1" -> 1 [] t = "t2" -> 2 [] OTHER -> 3]
 None == "none"
@@ -84,7 +90,7 @@ NoOp == [dev |-> None, kind |-> None, todo |-> None, delta |-> 0, ids |-> {}, ex
 \* ---------------------------------------------------------------------------
 \* Scenarios (design section 5.1). A script entry is <<kind, todo, delta>>.
 Act(k, t, dl) == [kind |-> k, todo |-> t, delta |-> dl]
-Devices == CASE Scenario \in {"ShiftOnly", "CreateDenied"} -> {"d1"}
+Devices == CASE Scenario \in {"ShiftOnly", "CreateDenied", "PurgeOnly"} -> {"d1"}
            []   Scenario = "ToggleOnly" -> {"d2"}
            []   OTHER -> {"d1", "d2"}
 Uid == CASE Scenario = "OneParentTwoDevices" -> [d \in Devices |-> "u1"]
@@ -100,13 +106,20 @@ Script == CASE Scenario = "ScopeChange" ->
           []   Scenario = "CreateDenied" -> [d \in Devices |-> << Act("create", None, 0), Act("complete", "t1", 0) >>]
           []   Scenario \in {"TwoParents", "ShiftOnly", "ToggleOnly"} ->
                  [d \in Devices |-> IF d = "d1" THEN D1Shift ELSE D2Toggles]
+          []   Scenario = "PurgeOnly" -> [d \in Devices |-> << Act("purge", "t1", 0) >>]
           []   OTHER -> [d \in Devices |-> << >>]
 StartOffline == {}
 \* t1 starts yesterday, so a +1 shift lands on today and is refused once a day passes.
 \* Reorder: t1 starts on t2's day, and Rank puts it first.
 InitStart == [t \in Todos |-> CASE t = "t1" -> IF Scenario = "Reorder" THEN 5 ELSE -1 [] t = "t2" -> 5 [] OTHER -> 10]
 Today0 == 0
-InitStatus == [t \in Todos |-> IF Scenario = "MissedShift" /\ t = "t2" THEN "done" ELSE "pending"]
+InitStatus == [t \in Todos |-> CASE Scenario = "MissedShift" /\ t = "t2" -> "done"
+                               []   Scenario = "PurgeOnly" /\ t = "t1" -> "archived"
+                               []   OTHER -> "pending"]
+\* After a re-join the model is true to the code for a purge only. A shift of the old Member is refused while its op
+\* doc exists (assertChainShiftRegistration, chain-shift.js) and a status write by Rules (activeParentMemberWriter);
+\* ShiftEval and StatusEval do not say so.
+ASSUME MaxRejoin > 0 => Scenario = "PurgeOnly"
 
 Uids == {Uid[d] : d \in Devices}
 SumLen[S \in SUBSET Devices] ==
@@ -125,7 +138,7 @@ VARIABLES
   srv,        \* todos/{id}: [start, status, rev, tok, missed]
   rev,        \* the revision clock: last label handed out
   today,
-  active,     \* uids in family.active_parent_user_ids
+  active,     \* the active parent Members: a uid for the Member it starts with, Rejoined[uid] for a re-join's
   srvOps,     \* operations/{id} on the server: [st, code], st in absent/queued/acknowledged/rejected
   receipt,    \* operationReceipts/{id} (QA): NoReceipt or the first terminal result [out, rows]
   ops,        \* op records, built at the user step and never changed (NoOp before)
@@ -171,6 +184,24 @@ SuffixOf(rows, t) == {c \in PendingOf(rows) : c = t \/ Before(rows, t, c)}
 Range(s) == {s[k] : k \in DOMAIN s}
 CacheOp(d, i) == IF i \in Range(pend[d]) THEN "queued" ELSE cacheOps[d][i]
 Terminal == {"acknowledged", "rejected"}
+
+\* A re-join by the same uid creates a new Member (acceptJoinFamily, invites.js); the Member that left stays
+\* archived. Every op in the model names the Member its uid starts with (Rejoin waits for the script's end), so
+\* "u \notin active" reads "the Member that wrote u's ops has left", before and after a re-join.
+Rejoined == [u \in Uids |-> u \o "+"]
+HasMember(u) == u \in active \/ Rejoined[u] \in active
+\* A device whose parent left the family (Deactivate) and has not joined again. Rules then deny it every read under
+\* the family (isFamilyMember); the server finds no family for its uid.
+Gone(d) == ~HasMember(Uid[d])
+\* The ack and failure transactions read the op doc first and write it only when it is queued
+\* (TodoRepositoryOperationTransactions.swift:266-305, TodoMutationOperationFailure.swift:32-58). Once the op's Member
+\* has left, Rules deny the write (isActiveOperationActor), so the transaction throws on a queued doc, re-joined or
+\* not. For a gone device the read throws too; with LC5g the read of its own doc passes when the doc exists. On a
+\* terminal doc it can read, the transaction writes nothing and returns.
+OpTxnDenied(d, i) == /\ Uid[d] \notin active
+                     /\ CASE srvOps[i].st = "queued" -> TRUE
+                        []   srvOps[i].st \in Terminal -> Gone(d) /\ ~Fixed("LC5g")
+                        []   OTHER -> Gone(d)
 
 \* What iOS shows for a client outcome. Every other FAILED_PRECONDITION is .stale
 \* (TodoLifecycleAPIErrorMapping.swift:61-68). Q09 (SR-083): the server's window_end_before_today
@@ -392,13 +423,42 @@ UserCreate(d) ==
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, view, lin, own, cacheOps, base,
                  reported, direct, drain, retry, used, applied, appliedIds, sent, cause, belief, ideal, stamp>>
 
+\* permanentlyDeleteTodo (TodoRepositoryLifecycle.swift, submitTodoLifecycleOperation): the Todo lifecycle op the app
+\* still sends to a callable, hardDeleteExpiredTodo. Archive, restore and delete run as client transactions
+\* (TodoRepositoryClientLifecycle.swift, clientLifecycleRequest). It goes out like a shift: enqueueAndReplay sends at
+\* once on the direct path (QD: through the drain), with the cached revision. The store's side is the shift's
+\* (StoreResult), which is an approximation: no cfg checks what the device reports for a purge.
+UserPurge(d) ==
+  /\ HasStep(d) /\ Cur(d).kind = "purge"
+  /\ LET t == Cur(d).todo
+         i == nextOp
+         first == IF Fixed("QD") THEN "wait" ELSE "call"
+     IN IF view[d][t].status # "archived"
+        THEN /\ pc' = [pc EXCEPT ![d] = @ + 1]
+             /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, auth,
+                            view, lin, own, pend, cacheOps, base, reported, direct, drain, sched,
+                            retry, used, Ghosts>>
+        ELSE LET S1 == ApplyOpt(St(d), t, [view[d][t] EXCEPT !.status = "purged"], i)
+             IN /\ ops' = [ops EXCEPT ![i] = [dev |-> d, kind |-> "purge", todo |-> t, delta |-> 0, ids |-> {t},
+                                             exp |-> [c \in {t} |-> auth[d][t].rev], cur |-> "archived"]]
+                /\ nextOp' = nextOp + 1
+                /\ pc' = [pc EXCEPT ![d] = @ + 1]
+                /\ pend' = [pend EXCEPT ![d] = Append(@, i)]
+                /\ SetSt(d, S1)
+                /\ direct' = [direct EXCEPT ![d] = [op |-> i, ph |-> first, out |-> None, rows |-> EmptyFn, ack |-> None,
+                                                   tok |-> [c \in {t} |-> [prev |-> view[d][c], opt |-> S1.view[c]]]]]
+                /\ sched' = IF Fixed("QD") THEN [sched EXCEPT ![d] = TRUE] ELSE sched
+                /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, online, auth, cacheOps, base,
+                               reported, drain, retry, used, Ghosts>>
+
 \* ---------------------------------------------------------------------------
-\* Op-doc write pipeline (assumption A1: in order, one device)
+\* Op-doc write pipeline (assumption A1: in order, one device). Rules refuse the create once the op's Member has left
+\* (validOperationCreate): the pending write is dropped, and no doc exists on the server or in the cache.
 SyncOpWrite(d) ==
   /\ online[d] /\ pend[d] # << >>
   /\ LET i == Head(pend[d]) IN
-     /\ srvOps' = [srvOps EXCEPT ![i] = IF @.st = "absent" THEN [st |-> "queued", code |-> ""] ELSE @]
-     /\ cacheOps' = [cacheOps EXCEPT ![d][i] = IF @ = "absent" THEN "queued" ELSE @]
+     /\ srvOps' = [srvOps EXCEPT ![i] = IF @.st = "absent" /\ Uid[d] \in active THEN [st |-> "queued", code |-> ""] ELSE @]
+     /\ cacheOps' = [cacheOps EXCEPT ![d][i] = IF @ = "absent" /\ Uid[d] \in active THEN "queued" ELSE @]
      /\ pend' = [pend EXCEPT ![d] = Tail(@)]
   /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own,
                  base, reported, direct, drain, sched, retry, used, Ghosts>>
@@ -518,6 +578,17 @@ StatusEval(i) ==
 CreateEval(i) == IF subj THEN [out |-> "ok", cause |-> None, scope |-> {}]
                  ELSE [out |-> "network", cause |-> "rulesDenied", scope |-> {}]
 
+\* hardDeleteExpiredTodo (todo-lifecycle.js): lifecycleHandler resolves the caller's current Member (resolveAuthContext,
+\* index-shared.js), so a re-joined uid passes; then the Todo must be the archived one the device saw. It never reads
+\* operations/{id}. A not_family_member refusal is unmapped (lifecycleError), so it is internal as the shift's is.
+PurgeEval(i) ==
+  LET o == ops[i]
+      t == o.todo
+  IN CASE Gone(o.dev) ->
+            [out |-> IF Fixed("LC5") THEN "permission" ELSE "internal", cause |-> "inactive", scope |-> {}]
+     []   srv[t].status # "archived" \/ srv[t].rev # o.exp[t] -> [out |-> "stale", cause |-> "concurrentEdit", scope |-> {}]
+     []   OTHER -> [out |-> "ok", cause |-> None, scope |-> {t}]
+
 \* Done Todos after the target in the all-status chain order owe an accepted chain shift (SY-08).
 Owing(i) == LET o == ops[i] IN
   IF o.kind # "chain" THEN {}
@@ -526,7 +597,8 @@ Owing(i) == LET o == ops[i] IN
 \* One send. QA: a shift with a receipt returns the stored result and evaluates nothing; a terminal
 \* outcome writes the receipt in the same transaction. A status transaction reads its op doc first:
 \* terminal returns that state, missing is op_not_synced (LC2), queued evaluates and acks in the same
-\* transaction.
+\* transaction. A purge answers its success receipt without evaluating (code today, after the membership check);
+\* with QA it reads its op doc as well and answers a terminal one's state, as LC-S1 asks of every lifecycle callable.
 Send(d, p) ==
   /\ Has(Slot(d, p)) /\ Slot(d, p).ph = "call"
   /\ sent' = sent \cup {Slot(d, p).op}
@@ -536,25 +608,32 @@ Send(d, p) ==
          isShift == o.kind \in ShiftKinds
          isStatus == o.kind \in StatusKinds
          isCreate == o.kind \in CreateKinds
+         isPurge == o.kind = "purge"
          doc == srvOps[i].st
-         replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt
+         \* commitChainShift refuses a gone actor before it reads anything of the family (chain-shift.js:126-129),
+         \* so that reply is never a stored result and writes no receipt.
+         replay == isShift /\ Fixed("QA") /\ receipt[i] # NoReceipt /\ ~Gone(o.dev)
+         stored == isPurge /\ ~Gone(o.dev) /\ (receipt[i].out = "ok" \/ (Fixed("QA") /\ doc \in Terminal))
          stDone == isStatus /\ Fixed("QA") /\ doc \in Terminal
          stMissing == isStatus /\ Fixed("QA") /\ Fixed("LC2") /\ doc = "absent"
          \* A create transaction reads its op doc and, unless it is queued, writes nothing and returns (code
          \* today, also on a missing doc: guideOperationTransactionContext). LC2 (decided): a missing doc is retryable.
          crMissing == isCreate /\ Fixed("LC2") /\ doc = "absent"
          crSkip == isCreate /\ doc # "queued" /\ ~crMissing
-         e == CASE isShift -> ShiftEval(i, JudgeDay(d, p)) [] isCreate -> CreateEval(i) [] OTHER -> StatusEval(i)
+         e == CASE isShift -> ShiftEval(i, JudgeDay(d, p)) [] isCreate -> CreateEval(i) [] isPurge -> PurgeEval(i)
+              []   OTHER -> StatusEval(i)
          r == IF isCreate THEN rev ELSE rev + 1
          newSrv == IF isCreate THEN srv ELSE IF isShift
                    THEN [c \in Todos |->
                            IF c \in e.scope THEN [srv[c] EXCEPT !.start = @ + o.delta, !.rev = r]
                            ELSE IF Fixed("QG") /\ c \in Owing(i) THEN [srv[c] EXCEPT !.missed = @ + o.delta, !.rev = r]
                            ELSE srv[c]]
-                   ELSE [srv EXCEPT ![o.todo].status = IF o.kind = "complete" THEN "done" ELSE "pending",
+                   ELSE [srv EXCEPT ![o.todo].status = CASE o.kind = "complete" -> "done" [] isPurge -> "purged"
+                                                           []   OTHER -> "pending",
                                     ![o.todo].rev = r]
-         evals == ~replay /\ ~stDone /\ ~stMissing /\ ~crSkip /\ ~crMissing
+         evals == ~replay /\ ~stored /\ ~stDone /\ ~stMissing /\ ~crSkip /\ ~crMissing
          res == CASE replay -> [out |-> receipt[i].out, rows |-> receipt[i].rows]
+                []   stored -> [out |-> IF receipt[i].out = "ok" THEN "ok" ELSE srvOps[i].code, rows |-> receipt[i].rows]
                 []   crSkip -> [out |-> "ok", rows |-> EmptyFn]
                 []   crMissing -> [out |-> "notSynced", rows |-> EmptyFn]
                 []   stDone -> [out |-> IF doc = "acknowledged" THEN "ok" ELSE "stale", rows |-> EmptyFn]
@@ -577,9 +656,12 @@ Send(d, p) ==
                      /\ ideal' = [c \in Todos |-> IF c \in e.scope \cup Owing(i) THEN ideal[c] + o.delta
                                                   ELSE ideal[c]]
                      /\ UNCHANGED cause
-                ELSE /\ cause' = IF evals THEN [cause EXCEPT ![i] = e.cause] ELSE cause
+                \* The first terminal result decides the op (QA); a gone actor's later refusal is not its cause.
+                ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt)
+                                 THEN [cause EXCEPT ![i] = e.cause] ELSE cause
                      /\ UNCHANGED <<subj, srv, rev, applied, appliedIds, ideal>>
-             /\ receipt' = IF isShift /\ Fixed("QA") /\ evals /\ ~Retryable(e.out)
+             /\ receipt' = IF \/ isShift /\ Fixed("QA") /\ evals /\ ~Retryable(e.out) /\ ~Gone(o.dev)
+                              \/ isPurge /\ evals /\ e.out = "ok"
                            THEN [receipt EXCEPT ![i] = [out |-> e.out, rows |-> res.rows]] ELSE receipt
              /\ srvOps' = IF (isCreate \/ (isStatus /\ Fixed("QA"))) /\ evals /\ e.out = "ok" /\ doc = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> "acknowledged", code |-> ""]] ELSE srvOps
@@ -592,7 +674,7 @@ Send(d, p) ==
 
 \* Ack transaction after a server success (both paths). Offline, or an injected failure: deferred.
 \* Code today: a missing op doc (setData not yet on the server) or a terminal one is a no-op counted
-\* confirmed. LC2: a missing op doc is retryable.
+\* confirmed. LC2: a missing op doc is retryable. A gone device's transaction throws (OpTxnDenied): deferred.
 Ack(d, p) ==
   /\ Has(Slot(d, p)) /\ Slot(d, p).ph = "replied" /\ Slot(d, p).out = "ok"
   /\ LET s == Slot(d, p)
@@ -600,7 +682,7 @@ Ack(d, p) ==
          inTxn == s.ack = "inTxn"
      IN \E fail \in IF ~inTxn /\ used.ackFail < MaxAckFail /\ online[d] THEN BOOLEAN ELSE {FALSE} :
         LET missing == Fixed("LC2") /\ srvOps[i].st = "absent"
-            deferred == ~inTxn /\ (fail \/ ~online[d] \/ missing)
+            deferred == ~inTxn /\ (fail \/ ~online[d] \/ missing \/ OpTxnDenied(d, i))
         IN
         /\ used' = IF fail THEN [used EXCEPT !.ackFail = @ + 1] ELSE used
         /\ srvOps' = IF ~inTxn /\ ~deferred /\ srvOps[i].st = "queued"
@@ -617,14 +699,14 @@ Ack(d, p) ==
 
 \* FailTxn: the drain only. network and server stay queued (attempt + 1), the rest are rejected.
 \* Code today the transaction is a no-op on a missing or terminal doc (LC2: missing is retryable);
-\* offline it throws and the drain stops.
+\* offline it throws and the drain stops. A gone device's transaction throws too (OpTxnDenied).
 DrainFail(d) ==
   /\ Has(drain[d].slot) /\ drain[d].slot.ph = "replied" /\ drain[d].slot.out # "ok"
   /\ LET s == drain[d].slot
          i == s.op
          keep == Retryable(s.out)
          missing == Fixed("LC2") /\ srvOps[i].st = "absent"
-     IN IF ~online[d] \/ missing
+     IN IF ~online[d] \/ missing \/ OpTxnDenied(d, i)
         THEN /\ DrainStop(d) /\ UNCHANGED <<subj, srvOps, belief>>
         ELSE /\ srvOps' = IF srvOps[i].st = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> IF keep THEN "queued" ELSE "rejected",
@@ -681,8 +763,9 @@ Projected(d, a, cache) ==
         THEN [a[t] EXCEPT !.status = StatusTarget(ops[CHOOSE j \in Q : \A k \in Q : k <= j].kind)]
         ELSE a[t]]
 
+\* Both listeners are queries under the family, which Rules deny a gone device (LC5g allows a get only).
 DeliverTodos(d) ==
-  /\ online[d] /\ auth[d] # SrvRows
+  /\ online[d] /\ ~Gone(d) /\ auth[d] # SrvRows
   /\ auth' = [auth EXCEPT ![d] = SrvRows]
   /\ SetSt(d, Refresh(St(d), Projected(d, SrvRows, cacheOps[d])))
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, pend, cacheOps,
@@ -695,7 +778,7 @@ CodeMsg(c) == OutMsg(IF c = "server" THEN "internal" ELSE c)
 \* unless this is the session's first snapshot (QH: the first snapshot alerts what the ledger has not
 \* seen). QF: a rejected op of this device rolls back the lineage it kept. Then refreshTodos.
 DeliverOps(d) ==
-  /\ online[d] /\ (base[d] \/ \E i \in OpIds : cacheOps[d][i] # srvOps[i].st)
+  /\ online[d] /\ ~Gone(d) /\ (base[d] \/ \E i \in OpIds : cacheOps[d][i] # srvOps[i].st)
   /\ LET newRej == {i \in OpIds : srvOps[i].st = "rejected" /\ i \notin reported[d]}
          mine == {i \in newRej : ops[i].dev = d}
          alert == IF base[d] /\ ~Fixed("QH") THEN {} ELSE mine
@@ -771,6 +854,8 @@ Reactivate(t) ==
   /\ UNCHANGED <<subj, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, direct, drain, sched, retry, used, Ghosts>>
 
+\* A parent leaves the family (departParent, FamilyDeletionLifecycle+Feature.swift:91-137). Its devices keep
+\* running on their caches until the session ends.
 Deactivate(u) ==
   /\ used.deact < MaxDeactivate /\ u \in active
   /\ used' = [used EXCEPT !.deact = @ + 1]
@@ -785,8 +870,30 @@ ArchiveSubject ==
   /\ UNCHANGED <<srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
                  cacheOps, base, reported, direct, drain, sched, retry, used, Ghosts>>
 
+\* LC5s: the member-update trigger ends every queued op doc of a parent who left (endDepartedParentOperations).
+\* No client can write those docs any more, so one pass ends them all and a second pass finds none.
+SweepIds(u) == {i \in OpIds : ops[i].kind # None /\ Uid[ops[i].dev] = u /\ srvOps[i].st = "queued"}
+Swept(i) == [st |-> IF receipt[i].out = "ok" THEN "acknowledged" ELSE "rejected",
+             code |-> IF receipt[i].out = "ok" THEN "" ELSE "permission"]
+Sweep(u) ==
+  /\ Fixed("LC5s") /\ u \notin active /\ SweepIds(u) # {}
+  /\ srvOps' = [i \in OpIds |-> IF i \in SweepIds(u) THEN Swept(i) ELSE srvOps[i]]
+  /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own,
+                 pend, cacheOps, base, reported, direct, drain, sched, retry, used, Ghosts>>
+
+\* The parent who left joins the same family again by invite: a new Member, active again. The Member that left stays
+\* archived, so its op docs stay closed to the device's writes and the sweep still ends them. The device keeps its
+\* cache, and its listeners run again (Gone is false). Only after the script's end: see Rejoined.
+Rejoin(u) ==
+  /\ Cardinality({x \in Uids : Rejoined[x] \in active}) < MaxRejoin
+  /\ u \notin active /\ Rejoined[u] \notin active
+  /\ \A d \in Devices : Uid[d] = u => ~HasStep(d)
+  /\ active' = active \cup {Rejoined[u]}
+  /\ UNCHANGED <<subj, srv, rev, today, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin, own,
+                 pend, cacheOps, base, reported, direct, drain, sched, retry, used, Ghosts>>
+
 DeviceNext(d) ==
-  \/ UserShift(d) \/ UserToggle(d) \/ UserCreate(d) \/ SyncOpWrite(d)
+  \/ UserShift(d) \/ UserToggle(d) \/ UserCreate(d) \/ UserPurge(d) \/ SyncOpWrite(d)
   \/ DrainStart(d) \/ RetryFires(d) \/ DrainPick(d)
   \/ Send(d, "direct") \/ Send(d, "drain") \/ Ack(d, "direct") \/ Ack(d, "drain")
   \/ DrainFail(d) \/ StoreResult(d)
@@ -796,22 +903,24 @@ Next ==
   \/ \E d \in Devices : DeviceNext(d) \/ GoOffline(d) \/ GoOnline(d) \/ Restart(d)
   \/ DayPasses
   \/ \E t \in Todos : ServerRewrite(t) \/ Reactivate(t)
-  \/ \E u \in Uids : Deactivate(u)
+  \/ \E u \in Uids : Deactivate(u) \/ Sweep(u) \/ Rejoin(u)
   \/ ArchiveSubject
 
 Spec == Init /\ [][Next]_vars
 
-\* Liveness pass: each device step, GoOnline and the reactivation trigger are weakly fair, one by
-\* one; fault actions are not.
+\* Liveness pass: each device step, GoOnline, the reactivation trigger and the departure sweep are weakly
+\* fair, one by one; fault actions are not.
 Fairness ==
   /\ \A d \in Devices :
-       /\ WF_vars(UserShift(d)) /\ WF_vars(UserToggle(d)) /\ WF_vars(UserCreate(d)) /\ WF_vars(SyncOpWrite(d))
+       /\ WF_vars(UserShift(d)) /\ WF_vars(UserToggle(d)) /\ WF_vars(UserCreate(d)) /\ WF_vars(UserPurge(d))
+       /\ WF_vars(SyncOpWrite(d))
        /\ WF_vars(DrainStart(d)) /\ WF_vars(RetryFires(d)) /\ WF_vars(DrainPick(d))
        /\ WF_vars(Send(d, "direct")) /\ WF_vars(Send(d, "drain"))
        /\ WF_vars(Ack(d, "direct")) /\ WF_vars(Ack(d, "drain"))
        /\ WF_vars(DrainFail(d)) /\ WF_vars(StoreResult(d))
        /\ WF_vars(DeliverTodos(d)) /\ WF_vars(DeliverOps(d)) /\ WF_vars(GoOnline(d))
   /\ \A t \in Todos : WF_vars(Reactivate(t))
+  /\ \A u \in Uids : WF_vars(Sweep(u))
 LiveSpec == Spec /\ Fairness
 
 \* ---------------------------------------------------------------------------
@@ -843,6 +952,12 @@ OpStateMonotoneStep == [][\A i \in OpIds : srvOps[i].st \in Terminal => srvOps'[
 AcknowledgedImpliesApplied == \A i \in OpIds : srvOps[i].st = "acknowledged" => applied[i] = 1
 \* N2 NoApplyAfterFailureReport (action property, under PROPERTIES)
 NoApplyAfterFailureReport == [][\A i \in OpIds : Fails(i) => applied'[i] = applied[i]]_vars
+\* N9 NoApplyAfterRejection (action property, under PROPERTIES): the server never applies an op whose doc is rejected
+\* once the Member that wrote it has left. While that parent stays out, this rests on the membership refusal alone,
+\* with or without a receipt (QA). After a re-join the uid passes that check, and only the callable's read of its op
+\* doc (QA) refuses the re-send. A rejected op of a Member still in the family is N2's and N3's subject, not this one's.
+NoApplyAfterRejection ==
+  [][\A i \in OpIds : (srvOps[i].st = "rejected" /\ Uid[ops[i].dev] \notin active) => applied'[i] = applied[i]]_vars
 \* N3 ReportedOutcomeMatchesServer at quiescence: each user action has a report, at most one of them a
 \* failure, and the last one is the truth: "ok" iff applied once with the scope the user saw, a
 \* failure iff not applied.
@@ -896,13 +1011,21 @@ DeadEndIsQuiet == ~(ENABLED Next) => Quiet
 NoDoubleSendInFlight ==
   \A d \in Devices : ~(InFlight(direct[d]) /\ InFlight(drain[d].slot) /\ direct[d].op = drain[d].slot.op)
 
-\* N1 QueueDrains (liveness, under LiveSpec): every op a user created reaches acknowledged or rejected.
-QueueDrains == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal))
+\* An op whose doc Rules refused to create: its parent left before the setData reached the server (SyncOpWrite).
+\* No doc exists, so there is none to end.
+Refused(i) == /\ ops[i].kind # None /\ srvOps[i].st = "absent"
+              /\ Gone(ops[i].dev) /\ i \notin Range(pend[ops[i].dev])
+\* N1 QueueDrains (liveness, under LiveSpec): every op a user created reaches acknowledged or rejected, or its doc
+\* was refused at create.
+QueueDrains == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal \/ Refused(i)))
 \* N1 with the #108 excuse: a create that Rules refuse stays queued, and the drain stops at it, so the ops after it
 \* on its device never drain either. Once it holds it holds for good (the child stays archived, the op queued).
 Blocked108(i) == \E j \in Created : /\ j <= i /\ ops[j].dev = ops[i].dev /\ ops[j].kind \in CreateKinds
                                    /\ srvOps[j].st = "queued" /\ ~subj
-QueueDrainsBut108 == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal \/ Blocked108(i)))
+QueueDrainsBut108 == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal \/ Refused(i) \/ Blocked108(i)))
+\* N8 RetriesSettle (liveness, under LiveSpec): every device stops arming drain retries. A queued doc that only
+\* the server can end, or a terminal doc the device cannot read, would re-send the op about every 16 s.
+RetriesSettle == \A d \in Devices : <>[](~retry[d])
 
 \* Probes: each must be violated, or the invariants above could hold vacuously.
 \* ProbeQuietAfterAll: some run ends quiet with every script step taken and an op applied.

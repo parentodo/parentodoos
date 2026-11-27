@@ -148,8 +148,8 @@ invariant: NoPastWrite
 cfg: ShiftOnly-decided.cfg
 why: Q-03 as written (448967ff): the server judges the past on the day the client stamped when it built the call (variant Q03STAMP); a drain request built on day 0 and sent after DayPasses writes a window that starts before today
 file: ShiftOnly-decided.cfg
-from: "LC6"}
-to: "LC6", "Q03STAMP"}
+from: "LC5g"}
+to: "LC5g", "Q03STAMP"}
 
 invariant: QueueDrains
 cfg: ShiftOnly-live.cfg
@@ -171,3 +171,45 @@ why: a drain stop arms no retry: a create sent before its op doc synced (LC2: no
 file: SyncScheduler.tla
 from: /\ retry' = [retry EXCEPT ![d] = TRUE]
 to: /\ retry' = retry
+
+invariant: QueueDrains
+cfg: Deactivate-live.cfg
+why: decided without LC5s: no server sweep, so a departed parent's queued op doc stays queued for ever
+file: Deactivate-live.cfg
+from: , "LC5s"
+to: 
+
+invariant: RetriesSettle
+cfg: Deactivate-live.cfg
+why: decided without LC5g: the departed parent's device cannot read the terminal op doc, so its failure transaction throws and the drain retries for ever
+file: Deactivate-live.cfg
+from: , "LC5g"
+to: 
+
+invariant: RetriesSettle
+cfg: Deactivate-live.cfg
+why: decided without LC5: the departed parent's refusal is a retryable server error, so the drain retries for ever on a doc the sweep already ended
+file: Deactivate-live.cfg
+from: "LC5", 
+to: 
+
+invariant: AcknowledgedImpliesApplied
+cfg: Deactivate-decided.cfg
+why: the sweep acknowledges an op doc with no ok receipt
+file: SyncScheduler.tla
+from: Swept(i) == [st |-> IF receipt[i].out = "ok" THEN "acknowledged" ELSE "rejected",
+to: Swept(i) == [st |-> "acknowledged",
+
+invariant: NoApplyAfterRejection
+cfg: Deactivate-decided.cfg
+why: the server skips the membership check, so a departed parent's re-send applies after the sweep rejected its op doc
+file: SyncScheduler.tla
+from: IN CASE Uid[o.dev] \notin active ->
+to: IN CASE FALSE ->
+
+invariant: NoApplyAfterRejection
+cfg: Rejoin-decided.cfg
+why: decided without QA: the hard delete does not read its op doc, so after a re-join by the same uid a re-send from the stale cache applies an op the sweep rejected
+file: Rejoin-decided.cfg
+from: "QA", 
+to: 

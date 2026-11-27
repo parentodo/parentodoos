@@ -57,6 +57,7 @@ const invites = require("./rules-test-invites");
 const legacyDeparture = require("./rules-test-legacy-departure");
 const operationDrains = require("./rules-test-operation-drains");
 const accountDeletion = require("./rules-test-account-deletion");
+const departedOperations = require("./rules-test-departed-operations");
 
 async function main() {
   const ctx = await families.run();
@@ -66,6 +67,7 @@ async function main() {
   await customTodos.run(ctx);
   await lifecycleOperations.run(ctx);
   await operationDrains.run(ctx);
+  await departedOperations.run(ctx);
   await invites.run(ctx);
   await legacyDeparture.run(ctx);
   await accountDeletion.run();
