@@ -62,8 +62,7 @@ extension SettingView {
 
     private var activeGuideRows: [SettingViewModel.GuidePresentationRow] {
         viewModel?.guidePresentationRows(
-            records: store.activeGuides,
-            availableGuides: store.availableGuides,
+            subscriptions: store.guides?.managed ?? [],
             membersById: store.membersById
         ) ?? []
     }

@@ -34,7 +34,7 @@ extension SettingView {
 
     func unsubscribeGuide(_ record: GuideRecord) async {
         do {
-            try await store.unsubscribeGuide(record)
+            try await store.guides?.unsubscribe(record)
         } catch {
             lifecycleError = AppStrings.settings(
                 "settings.guide.remove_failed",
@@ -46,7 +46,7 @@ extension SettingView {
 
     func approveGuideUpgrade(_ record: GuideRecord) async {
         do {
-            try await store.approveGuideUpgrade(record)
+            try await store.guides?.approveUpgrade(record)
         } catch {
             lifecycleError = AppStrings.settings(
                 "settings.guide.upgrade_failed",

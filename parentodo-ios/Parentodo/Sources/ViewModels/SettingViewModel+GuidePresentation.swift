@@ -2,13 +2,12 @@ import Foundation
 
 extension SettingViewModel {
     func guidePresentationRows(
-        records: [GuideRecord],
-        availableGuides: [Guide],
+        subscriptions: [GuideSubscriptionSummary],
         membersById: [String: FamilyMemberInfo]
     ) -> [GuidePresentationRow] {
-        records.filter { $0.unsubscribedAt == nil }.map { record in
-            let guide = availableGuides.first { $0.id == record.sourceGuideId }
-            if guide == nil {
+        subscriptions.map { summary in
+            let record = summary.record
+            if summary.guide == nil {
                 CrashLogger.debugLog(
                     "[SettingViewModel] missing Guide metadata: \(record.sourceGuideId)"
                 )
@@ -16,8 +15,8 @@ extension SettingViewModel {
             return GuidePresentationRow(
                 id: record.id,
                 record: record,
-                icon: guide?.icon ?? "📌",
-                title: guide?.displayTitle ?? AppStrings.settings(
+                icon: summary.guide?.icon ?? "📌",
+                title: summary.guide?.displayTitle ?? AppStrings.settings(
                     "settings.guide.unavailable",
                     defaultValue: "Unavailable Guide"
                 ),
@@ -25,7 +24,7 @@ extension SettingViewModel {
                     record,
                     membersById: membersById
                 ),
-                hasPendingUpgrade: record.pendingUpgradeTo != nil
+                hasPendingUpgrade: summary.hasPendingUpgrade
             )
         }
     }
