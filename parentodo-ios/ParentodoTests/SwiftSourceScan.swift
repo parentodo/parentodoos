@@ -3,12 +3,13 @@ import Foundation
 /// Swift source as the source-scan pins read it: comments removed, string and regex literal contents removed (string
 /// text kept, with keepingStringLiterals, for a pin that reads a literal), and whitespace outside literals dropped. A
 /// backticked name is one identifier and keeps only its letters, digits and _, so `signOut` reads as signOut and a //,
-/// a quote or a #/ inside a name opens nothing. The code inside a string interpolation, \( ... ), is scanned as code. A
-/// needle is matched with its own whitespace dropped too, so a call split over lines counts once, two calls on one line
-/// count twice, and a call in a comment or inside a string literal does not count. Counting by line misses the first
-/// and miscounts the second (review train4-r3 of SignOutCallSiteTests). The scan reads unicode scalars and ends a line
-/// at \n, \r\n or a lone \r, so a CRLF or CR file scans like an LF one and a combining mark after a quote leaves the
-/// quote a quote.
+/// a quote or a #/ inside a name opens nothing. The code inside a string interpolation, \( ... ), is scanned as code,
+/// and a compiler directive (#if, #elseif, #else, #endif) with the rest of its line is not code, so a call split around
+/// #if DEBUG ... #else ... #endif counts. A needle is matched with its own whitespace dropped too, so a call split over
+/// lines counts once, two calls on one line count twice, and a call in a comment or inside a string literal does not
+/// count. Counting by line misses the first and miscounts the second (review train4-r3 of SignOutCallSiteTests). The
+/// scan reads unicode scalars and ends a line at \n, \r\n or a lone \r, so a CRLF or CR file scans like an LF one and a
+/// combining mark after a quote leaves the quote a quote.
 ///
 /// A / outside a literal or a comment is an operator. Only the compiler can tell a bare /.../ regex literal from
 /// division, and two scanners that guessed both read real calls wrong. So the scan does not guess: where a bare regex
@@ -224,6 +225,8 @@ struct SwiftSourceScan {
                     skipExtendedRegex(hashes: hashes)
                 } else if scalar == "\u{60}" {
                     readRawIdentifier()
+                } else if atDirective() {
+                    skipDirective()
                 } else if scalar.properties.isWhitespace {
                     inWord = false
                     dots = 0
@@ -302,7 +305,28 @@ struct SwiftSourceScan {
             spaced = true
         }
 
-        /// The number of # before the delimiter here, or nil when the delimiter does not follow (#if stays code).
+        /// Whether a compiler directive (#if, #elseif, #else or #endif, a whole name) starts here, at a line start.
+        private func atDirective() -> Bool {
+            guard atLineStart, peek() == "#" else { return false }
+            var name = ""
+            var ahead = 1
+            while let scalar = peek(ahead), Self.isIdentifier(scalar) {
+                name.unicodeScalars.append(scalar)
+                ahead += 1
+            }
+            return ["if", "elseif", "else", "endif"].contains(name)
+        }
+
+        /// A directive and its condition are not code, so Firestore, #if DEBUG, .firestore() reads as one call. The
+        /// skip ends before the line end or a comment opener, so a comment after the condition is still a comment.
+        private mutating func skipDirective() {
+            while let scalar = peek(), !Self.isLineEnd(scalar) {
+                if scalar == "/", peek(1) == "/" || peek(1) == "*" { return }
+                advance()
+            }
+        }
+
+        /// The number of # before the delimiter here, or nil when the delimiter does not follow (#if opens nothing).
         private func hashesBefore(_ delimiter: Unicode.Scalar) -> Int? {
             var hashes = 0
             while peek(hashes) == "#" { hashes += 1 }
@@ -334,7 +358,8 @@ struct SwiftSourceScan {
                     if peek(1 + hashes) == "(" {
                         advance(hashes + 2)
                         emit("\\")
-                        emit("(")
+                        // \( opens an expression as ( does, so a / right after it could open a bare regex.
+                        emitCode("(")
                         scanCode(interpolation: true)
                         emit(")")
                     } else {
