@@ -345,6 +345,26 @@ test("pre-push lets main and prod/build take a commit that is already on the rem
   }
 });
 
+// Pre-review attack r4 P2: git reads a grafts file even with replace refs off, so a grafts line that puts a commit under
+// the remote dev/build let main and prod/build take it with no receipt check.
+test("pre-push refuses every push while a grafts file can rewrite which commits the remote dev/build holds", (t) => {
+  const { hooks } = hookTree(t);
+  const { repo, ok, commit } = repoWithRemote(t);
+  const base = ok("rev-parse", "HEAD");
+  const tip = commit("docs/note.md", "note\n", "docs: note");
+  ok("push", "-q", "origin", "dev/build");
+  ok("checkout", "-q", "-b", "lane", base);
+  const head = commit("functions/src/a.js", "module.exports = 1;\n", "feat(functions): a");
+  fs.writeFileSync(path.join(repo, ".git/info/grafts"), `${tip} ${base} ${head}\n`);
+  for (const branch of ["main", "prod/build"]) {
+    const result = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], {
+      cwd: repo, encoding: "utf8", env, input: `refs/heads/lane ${head} refs/heads/${branch} ${base}\n`,
+    });
+    assert.equal(result.status, 1, output(result));
+    assert.match(output(result), /GRAFTS: /);
+  }
+});
+
 // --- post-merge ---
 test("post-merge names an unreceipted fast-forward on dev/build and the command that undoes it", (t) => {
   const { hooks } = hookTree(t);

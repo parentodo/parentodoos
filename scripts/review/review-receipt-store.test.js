@@ -261,6 +261,26 @@ test("verify --report reads the report of the receipt that covers the landing, n
   assert.match(refused.stderr, /REPORT-COPY: the receipt store has no copy/);
 });
 
+test("verify-report refuses a receipt at the head whose baseSha is not a full commit SHA, independent or self", (t) => {
+  const repo = makeRepo(t);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commitFiles(repo, "docs", { "docs/a.md": "# a\n" });
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  const self = recordSelf(repo, base + ".." + head);
+  assert.equal(self.status, 0, self.stderr);
+  const selfFile = path.join(receiptDir(repo), head + ".self.json");
+  const selfReceipt = JSON.parse(fs.readFileSync(selfFile, "utf8"));
+  writeReceipt(repo, head, { ...readReceipt(repo, head), baseSha: head + "~1" });
+  const independent = run(repo, ["verify-report", head]);
+  assert.notEqual(independent.status, 0);
+  assert.match(independent.stderr, /malformed receipt: .*\.json \(baseSha must be a full commit SHA/);
+  fs.rmSync(path.join(receiptDir(repo), head + ".json"));
+  fs.writeFileSync(selfFile, JSON.stringify({ ...selfReceipt, baseSha: head + "~1" }));
+  const selfOnly = run(repo, ["verify-report", head]);
+  assert.notEqual(selfOnly.status, 0);
+  assert.match(selfOnly.stderr, /malformed receipt: .*\.self\.json \(baseSha must be a full commit SHA/);
+});
+
 // Pre-review attack r4 P2: a replace ref or a grafts file can put a new head in the history of LEGACY_BEFORE or
 // REPORT_SINCE, which turns a new landing into a legacy one.
 function borrowedLane(t) {
