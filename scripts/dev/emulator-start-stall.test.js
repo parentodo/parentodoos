@@ -12,7 +12,7 @@ const test = require("node:test");
 const libSource = path.join(__dirname, "emulator-lib.sh");
 
 // mode: "slow" logs a new line every 5 s for 90 s, then is ready; "silent" logs once and then nothing; "spam" logs the
-// same line every second and is never ready; "exits" logs once and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS,
+// same line every second and is never ready (both first wait FIRST_LINE_DELAY, as a fork on a loaded imac did); "exits" logs once and exits 1. stall: PARENTODO_EMULATOR_STALL_SECONDS,
 // unset for the default. staleLock: a lock dir that many seconds old with no holder file, left by a start KILLed
 // between its mkdir and its holder write.
 function startSuite(t, { mode, stall, staleLock }) {
@@ -37,9 +37,11 @@ case "$STUB_MODE" in
     echo "All emulators ready! It is now safe to connect your app."
     exec /bin/sleep 600 ;;
   silent)
+    /bin/sleep "$FIRST_LINE_DELAY"
     echo "i  functions: Loading functions definitions"
     exec /bin/sleep 600 ;;
   spam)
+    /bin/sleep "$FIRST_LINE_DELAY"
     while :; do echo "i  functions: Loading functions definitions"; /bin/sleep 1; done ;;
   exits)
     echo "Error: the functions emulator could not load its code"
@@ -67,7 +69,7 @@ if start_or_reuse_emulators "$REPO"; then echo START=pass; else echo START=refus
 cleanup_emulators >/dev/null 2>&1 || true
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}`, PARENTODO_EMULATOR_PORT_OFFSET: "10",
-    STUB_MODE: mode, READY_FLAG: ready, STALE_LOCK: staleLock === undefined ? "" : String(staleLock) };
+    STUB_MODE: mode, READY_FLAG: ready, FIRST_LINE_DELAY: String(FIRST_LINE_DELAY), STALE_LOCK: staleLock === undefined ? "" : String(staleLock) };
   delete env.PARENTODO_EMULATOR_STALL_SECONDS;
   if (stall !== undefined) env.PARENTODO_EMULATOR_STALL_SECONDS = String(stall);
   return new Promise((resolve) => {
@@ -92,6 +94,8 @@ cleanup_emulators >/dev/null 2>&1 || true
 
 // Each case has a wide limit (owner order 2026-11-26) only so that a start that waits forever fails instead of hanging.
 const LIMIT = { timeout: 600000 };
+// Longer than the 3 s stall window of the two stall cases (issue 121).
+const FIRST_LINE_DELAY = 5;
 
 test("a start that takes 90 s while its log keeps growing is waited for and passes", LIMIT, async (t) => {
   const result = await startSuite(t, { mode: "slow" });
