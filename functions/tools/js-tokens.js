@@ -6,8 +6,10 @@
 const PUNCT = ["?.", "=>", "...", "===", "!==", "==", "!=", "&&", "||", "??", "<=", ">="];
 const REGEX_AFTER = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";", "&&", "||", "??", "=>", "return", "typeof", "case", "!==", "===", "==", "!="]);
 
-function tokenize(source) {
+// Tokens and the source ranges of the comments the scan skipped.
+function scan(source) {
   const tokens = [];
+  const comments = [];
   let i = 0;
   let line = 1;
   const push = (type, value, startLine) => tokens.push({ type, value, line: startLine });
@@ -20,13 +22,16 @@ function tokenize(source) {
     if (c === "\n") { line++; i++; continue; }
     if (/\s/.test(c)) { i++; continue; }
     if (c === "/" && source[i + 1] === "/") {
+      const from = i;
       while (i < source.length && source[i] !== "\n") i++;
+      comments.push([from, i]);
       continue;
     }
     if (c === "/" && source[i + 1] === "*") {
       const end = source.indexOf("*/", i + 2);
       const stop = end === -1 ? source.length : end + 2;
       for (let k = i; k < stop; k++) if (source[k] === "\n") line++;
+      comments.push([i, stop]);
       i = stop;
       continue;
     }
@@ -99,7 +104,20 @@ function tokenize(source) {
     push("punc", value, line);
     i += value.length;
   }
-  return tokens;
+  return { tokens, comments };
+}
+
+const tokenize = (source) => scan(source).tokens;
+
+// source with every comment blanked to spaces (newlines kept), so a match cannot start in a comment and lines keep their numbers.
+function stripComments(source) {
+  let out = "";
+  let at = 0;
+  for (const [from, to] of scan(source).comments) {
+    out += source.slice(at, from) + source.slice(from, to).replace(/[^\n]/g, " ");
+    at = to;
+  }
+  return out + source.slice(at);
 }
 
 const OPEN = { "(": ")", "[": "]", "{": "}" };
@@ -120,4 +138,4 @@ function matchingClose(tokens, open) {
   return -1;
 }
 
-module.exports = { tokenize, matchingClose };
+module.exports = { tokenize, stripComments, matchingClose };

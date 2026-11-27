@@ -140,11 +140,11 @@ const JS_TEST = "scripts/verify/foo.test.js";
 
 test("TEST_LINE_SCAN: the SignOutCallSiteTests of 8756773e, which counts calls line by line over Sources, is caught", () => {
   const found = scan("parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift", fixture("SignOutCallSiteTests-8756773e.swift.fixture"));
-  assert.deepEqual(rules(found), ["TEST_LINE_SCAN:37"]);
+  assert.deepEqual(rules(found), ["TEST_LINE_SCAN:42"]);
 });
 
 test("TEST_LINE_SCAN: grepSwift of ForbiddenAPIsTests, which tests each split line, is caught", () => {
-  assert.deepEqual(rules(scan(SWIFT_TEST, fixture("grepSwift-ForbiddenAPIsTests.swift.fixture"))), ["TEST_LINE_SCAN:11"]);
+  assert.deepEqual(rules(scan(SWIFT_TEST, fixture("grepSwift-ForbiddenAPIsTests.swift.fixture"))), ["TEST_LINE_SCAN:13"]);
 });
 
 test("TEST_LINE_SCAN: a comment stripper that splits lines and joins them back is not a scan", () => {
@@ -159,7 +159,7 @@ test("TEST_LINE_SCAN: a Swift split with no source read, or no text test, is not
 });
 
 test("TEST_LINE_SCAN: the functions-test-deps.test.js line scan of functions sources is caught", () => {
-  assert.deepEqual(rules(scan(JS_TEST, fixture("functions-test-deps-test-261.js.fixture"))), ["TEST_LINE_SCAN:9"]);
+  assert.deepEqual(rules(scan(JS_TEST, fixture("functions-test-deps-test-261.js.fixture"))), ["TEST_LINE_SCAN:10"]);
 });
 
 test("TEST_LINE_SCAN: a node test that reads a header of 10 lines or fewer, a temp file, a re-join or a bare count is not flagged", () => {

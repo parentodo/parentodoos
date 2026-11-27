@@ -3,6 +3,7 @@
 //   TEST_NO_SLEEP      a test waits a fixed time (Task.sleep, Thread.sleep, usleep, setTimeout)
 //   TEST_WALL_CLOCK    a test reads the real clock or calendar (Date(), Calendar.current, ...)
 //   TEST_TAUTOLOGY     an assertion that cannot fail (XCTAssertTrue(true), #expect(true))
+//   TEST_LINE_SCAN     a test splits a source file into lines and tests each line for text (scripts/verify/test-line-scan.js)
 //
 //   node scripts/verify/check-test-hygiene.js --staged | --all [--update-baseline]
 //
@@ -11,6 +12,7 @@
 
 const path = require("node:path");
 const lib = require("./test-hygiene-lib.js");
+const { lineScanHits } = require("./test-line-scan.js");
 
 const BASELINE = path.join(__dirname, "test-hygiene-baseline.json");
 const TOOL = "check-test-hygiene.js";
@@ -29,6 +31,11 @@ const RULES = {
   TEST_TAUTOLOGY: {
     what: "an assertion that always passes, so the test proves nothing",
     fix: "assert the behavior the test name describes (call the code and check its result), or delete the test.",
+    tool: TOOL,
+  },
+  TEST_LINE_SCAN: {
+    what: "a test reads a source file, splits it into lines and tests each line for text, so a call split over two lines or two calls on one line are miscounted and the test can pass without judging the source",
+    fix: "scan the whole text with a token or syntax scan: in Swift SwiftSourceScan(source).matches(of:) (parentodo-ios/ParentodoTests/SwiftSourceScan.swift); in node functions/tools/js-tokens.js (tokenize, stripComments) or a parser. A line split that only re-joins the lines, or reads a header of 10 lines or fewer, is not a scan.",
     tool: TOOL,
   },
 };
@@ -77,11 +84,12 @@ function apply(file, code, table) {
 
 function scan(file, text) {
   const code = lib.stripComments(text);
-  if (file.endsWith(".swift")) return apply(file, code, SWIFT_PATTERNS);
+  const scanHits = lineScanHits(file, code);
+  if (file.endsWith(".swift")) return [...apply(file, code, SWIFT_PATTERNS), ...scanHits];
   if (!file.endsWith(".js")) return [];
   const table = { ...JS_PATTERNS };
   if (FUNCTIONS_TEST.test(file)) table.TEST_WALL_CLOCK = JS_CLOCK_PATTERNS;
-  return apply(file, code, table);
+  return [...apply(file, code, table), ...scanHits];
 }
 
 module.exports = { scan, RULES, BASELINE };

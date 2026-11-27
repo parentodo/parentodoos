@@ -530,6 +530,20 @@
         "count": 3,
         "reason": "existing real clock or calendar read that predates this check (2026-11-21); pass a fixed date and zone, then lower the count"
       }
+    },
+    "TEST_LINE_SCAN": {
+      "parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift": {
+        "count": 1,
+        "reason": "grepSwift tests each split line of every Swift source for a pattern, so a match that spans two lines is missed. Migrate it to SwiftSourceScan(source).matches(of:), then lower the count."
+      },
+      "scripts/build/gate-running.test.js": {
+        "count": 1,
+        "reason": "reads one header line of gate-running.sh (the documented wait loop) with find(startsWith) over the whole split file. It judges a documented comment, not code structure; read it with a header slice, then lower the count."
+      },
+      "scripts/verify/functions-test-deps.test.js": {
+        "count": 1,
+        "reason": "strips whole-line // comments of every functions source line by line, then tests each line for import( and fs reassignment, so a trailing comment or a call split over two lines is misjudged. Rewrite on functions/tools/js-tokens.js, then lower the count."
+      }
     }
   }
 }
