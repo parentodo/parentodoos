@@ -8,7 +8,7 @@ A signed-in parent with no family starts on the invite prompt, chooses to start 
 - **Child count** cards `onboarding-child-count-<single|twins|two_kids|more>` with an `isSelected` trait, plus `onboarding-parent-name`; `dual-next` stays disabled until a count is chosen (`ChildCountView.swift:148-212`).
 - **Child profile**: `onboarding-child-name`, `onboarding-child-status-<id>`, `onboarding-child-gender-<gender>`, and a date control whose default shape is the inline `onboarding-child-date` (`ChildProfileView.swift:43-86`, `ChildProfileView+Sections.swift:18-53,146-192`).
 - **Profile validation** runs on `dual-next`; a failure keeps the screen and may open the date picker sheet with `onboarding-child-date-done` (`ChildProfileView+State.swift:79-100`).
-- **Guide selection** gates `onboarding-guide-next` on at least one confirmed Guide (`TodoSetSelectionView.swift:112-121`).
+- **Guide selection** gates `onboarding-guide-next` on at least one confirmed Guide (`TodoSetSelectionView.swift:101`).
 - **Write pipeline** creates the family and members, prepares store context, queues one guide-create per matching Guide, and marks the user onboarded (`OnboardingFlowViewModel.swift:61-106`).
 - **Completion** shows after the write returns; it auto-advances to the tutorial after about 700 ms (`OnboardingFlowView.swift:44-56,207-218`).
 - **Tutorial to Home**: `tutorial-next` pages, `tutorial-start` always routes to ATT, `att-continue` routes to Home (`TutorialView.swift:22-53,107-133`, `ATTPromptView.swift:40-52`).
@@ -40,7 +40,7 @@ One command: `./.agents/skills/verify-onboarding/scripts/verify-onboarding.sh ru
   - tap `onboarding-guide-us_ca_kindergarten_launch`, then `onboarding-guide-preview-confirm`;
   - or tap `onboarding-guide-toggle-us_ca_kindergarten_launch` directly, which skips the preview (`GuideSelectionCard.swift:127-155`).
   Proof: `onboarding-guide-next` becomes enabled.
-- **Submit.** Tap `onboarding-guide-next`. The Guide button stays and shows its own Saving state until the write returns (`TodoSetSelectionView.swift:127-134`); then the completion screen appears and auto-advances.
+- **Submit.** Tap `onboarding-guide-next`. The Guide button stays and shows its own Saving state until the write returns (`TodoSetSelectionView.swift:102`, `:129-131`); then the completion screen appears and auto-advances.
 - **Tutorial.** Loop waiting for `tutorial-start`, tapping `tutorial-next` when it is absent, up to about 8 pages.
 - **Tutorial to Home.** Tap `tutorial-start`, then `att-continue`. `att-continue` is unconditional: `tutorial-start` always routes to the ATT step.
 - **Home.** `tab-home` exists and at least one `todo-row-` element appears (swipe up to four times before calling it missing).
