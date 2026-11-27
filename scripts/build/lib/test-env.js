@@ -3,6 +3,9 @@
 // render-stamp cases saw "render suites run: --no-skip" (2026-11-24). A case that wants a switch sets it in extra.
 // Machine and slot context (simulator, ports, lease and config folders, the checked root and ratchet base) passes
 // through: only these switches go.
+const os = require("node:os");
+const path = require("node:path");
+
 const SEALED = [
   // A nested node --test with it skips its files and exits 0.
   "NODE_TEST_CONTEXT",
@@ -46,10 +49,17 @@ const SEALED = [
   "TEST_RUNNER_PARENTODO_ANCHOR_REPLAY",
 ];
 
+// The dev/build lock settings (lib/flock-unit.sh). A child that kept the caller's would read the lock of this Mac, and
+// build-slot.sh, local-build.sh and the other heavy commands refuse to start while a merge gate holds it
+// (lib/gate-hold-check.sh): a test run by hand beside a gate would fail on that. So a child gets a lock path that no
+// file has, which is a free lock; a test that takes a lock names its own in extra.
+const SEALED_PREFIX = "PARENTODO_DEV_LOCK";
+const FREE_LOCK = path.join(os.tmpdir(), "parentodo-test-free-lock." + process.pid);
+
 function sealedEnv(extra = {}) {
   const env = { ...process.env };
-  for (const name of SEALED) delete env[name];
-  return { ...env, ...extra };
+  for (const name of Object.keys(env)) if (SEALED.includes(name) || name.startsWith(SEALED_PREFIX)) delete env[name];
+  return { ...env, PARENTODO_DEV_LOCK_PATH: FREE_LOCK, ...extra };
 }
 
-module.exports = { SEALED, sealedEnv };
+module.exports = { SEALED, SEALED_PREFIX, sealedEnv };
