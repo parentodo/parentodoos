@@ -2,10 +2,12 @@
 // GATE-NO-SKIP (check 76): the merge gate runs everything, so no script it runs may read a stamp, a recorded pass or
 // a cache without a MERGE_GATE branch. The closure is every script a diff-risk.js GATES row names (a new row joins by
 // itself), local-build.sh with scripts/build/lib, preflight, run-checks.sh with checks.d, verify-arch.sh, the release
-// gate and parentodo-ios/scripts (the Xcode build phases), plus every script they source or run (pulled() below). A hit is a line with a stamp, pass, pass-store ref, cache variable, signature or
-// "skipped:" word. It passes when its function reads MERGE_GATE or calls a function of the same file that does (outside
-// any function: such a line within 20 lines); otherwise ALLOW must name it with a reason. A static check sees that MERGE_GATE is read, not
-// that it gates the read: the behavior tests of each reader prove that part.
+// gate and parentodo-ios/scripts (the Xcode build phases), plus every script they source or run (pulled() below). A hit
+// is a line with a stamp, pass, .ok, pass-store ref, cache name or path, signature or "skipped:" word. It passes when its
+// function tests MERGE_GATE in a condition or calls a function of the same file that does (outside any function: such a
+// line within 20 lines); otherwise ALLOW must name the line with a reason. The words and the run forms are a heuristic,
+// and a static check sees that MERGE_GATE is tested, not that it gates the read: the behavior tests of each reader
+// prove that part.
 //   node scripts/verify/check-gate-no-skip.js [--root <dir>]
 "use strict";
 const fs = require("node:fs");
@@ -24,7 +26,8 @@ const FIXED = [
 ];
 
 const HIT = [/(?<!time|gate-)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i];
-const READS_GATE = /\$\{?MERGE_GATE\b|env\.MERGE_GATE\b/;
+// A MERGE_GATE read counts only in a condition: [ ], [[ ]], test or case in shell; a comparison or an if ( in JS.
+const GATE_CONDITION = /\[\[?\s[^\]]*\$\{?MERGE_GATE\b[^\]]*\]|\btest\s[^;&|]*\$\{?MERGE_GATE\b|\bcase\s+"?\$\{?MERGE_GATE\b|env\.MERGE_GATE\s*[!=]==?|[!=]==?\s*process\.env\.MERGE_GATE\b|\bif\s*\(\s*!?\s*process\.env\.MERGE_GATE\b/;
 const TOP_WINDOW = 20;
 
 // file: a path from the top of the repo (* matches within one folder). scope: a function name, or "(top)" for the lines
@@ -231,9 +234,9 @@ function scan(root, rel) {
     if (!body.has(s)) body.set(s, []);
     body.get(s).push(line);
   });
-  const gateFns = [...body].filter(([s, ls]) => s !== "(top)" && ls.some((l) => !comment(rel, l) && READS_GATE.test(l))).map(([s]) => s);
+  const gateFns = [...body].filter(([s, ls]) => s !== "(top)" && ls.some((l) => !comment(rel, l) && GATE_CONDITION.test(l))).map(([s]) => s);
   const callsGate = (l) => gateFns.some((fn) => new RegExp("(^|[^\\w-])" + fn.replace(/[$]/g, "\\$") + "($|[^\\w-])").test(l));
-  const gateLine = (l) => !comment(rel, l) && (READS_GATE.test(l) || callsGate(l));
+  const gateLine = (l) => !comment(rel, l) && (GATE_CONDITION.test(l) || callsGate(l));
   // A function counts as a whole; the top level of a long script would hide any read, so there it must be near.
   const readsGate = (s, i) => (s === "(top)"
     ? lines.some((l, j) => Math.abs(i - j) <= TOP_WINDOW && scopeOf(j) === "(top)" && gateLine(l))
