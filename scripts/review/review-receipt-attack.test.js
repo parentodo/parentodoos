@@ -124,6 +124,38 @@ test("the closing message must carry the verdict line for this head, Proved: non
   for (const [change, why] of cases) refused(recordAttack(repo, range, { attack: lines(change) }), why);
 });
 
+test("an APPROVE reads Proved only in the closing block, from the last Attacked head line to the end, on every path", (t) => {
+  const { repo, range, head, base } = docsLane(t);
+  const block = (proved, start = "Attacked head: " + head) => [start, "Tried: probes", ...proved, "Unproven: none", "Out of scope: none", "Attack-Verdict: APPROVE head=" + head];
+  const defect = "Proved: verify accepts a forged receipt";
+  const recap = ["Round 1 recap (an earlier head):", "Proved: none", "", ...block([defect])];
+  const closings = [
+    recap,
+    block([defect, "Proved: none"]),
+    block(["Proved:", "- verify accepts a forged receipt"]),
+    block(["Proved: none", "- verify accepts a forged receipt"]),
+    block([defect, "  Proved: none"]),
+    block(["  Proved: none"]),
+    block(["Proved: none"], "Attacked head: " + base),
+    block(["Proved: none"]).slice(1),
+  ];
+  for (const closing of closings) refused(recordAttack(repo, range, { attack: { closing: closing.join("\n") } }), /ATTACK-PROVED/);
+  assert.equal(fs.existsSync(path.join(receiptDir(repo), head + ".attack")), false);
+
+  fx.forgeAttack(repo, base, head, { attack: { closing: recap.join("\n") } });
+  const clone = cloneOf(t, repo);
+  refused(run(clone, ["import", exported(t, repo, range)]), /ATTACK-PROVED: .*nothing was imported/s);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "land", "lane");
+  refused(run(repo, ["verify-report", git(repo, "rev-parse", "HEAD")]), /ATTACK-PROVED/);
+  refused(checkRange(repo, base + "..HEAD"), /ATTACK-PROVED/);
+
+  const other = docsLane(t);
+  const earlier = ["Round 1 recap:", "Attacked head: " + other.base, defect, "", "Attacked head: " + other.head, "Tried: probes", "Proved: none", "Unproven: none", "Out of scope: none", "Attack-Verdict: APPROVE head=" + other.head];
+  const kept = recordAttack(other.repo, other.range, { attack: { closing: earlier.join("\n") } });
+  assert.equal(kept.status, 0, "an earlier round before the block is not the verdict: " + outputOf(kept));
+});
+
 test("an attack REQUEST_CHANGES records without a lane report, blocks a later APPROVE at that head, and needs the transcript", (t) => {
   const { repo, range, head, file } = docsLane(t);
   refused(recordAttack(repo, range, { verdict: "REQUEST_CHANGES", attacker: "agent:claude:nothere123456", attack: false }), /ATTACK-PROOF: .*no attack block/);

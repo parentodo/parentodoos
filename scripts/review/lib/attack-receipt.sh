@@ -8,16 +8,40 @@
 ATTACK_FIX="Fix: attack again with a fresh subagent whose prompt is the output of 'review-receipt.sh prereview-brief --head <head>' and nothing else, send it no message while it runs, and record again; or get an independent review."
 
 # attack_verdict_rule <closing message copy> <head> <verdict>: the last non-empty line is the verdict line for this
-# head, and an APPROVE holds the line "Proved: none".
+# head. An APPROVE reads Proved only in the closing block of attack-verdict.md, from the last line that starts with
+# "Attacked head:" to the end: that line names this head, the block holds one Proved line, "Proved: none", and the
+# next non-empty line starts with "Unproven:". A Proved line of an earlier round above the block is not the verdict.
 attack_verdict_rule() {
-  local copy="$1" head="$2" verdict="$3" last
+  local copy="$1" head="$2" verdict="$3" last line lines=() i start=-1 proved=-1 count=0 at=1 problem=""
   last="$(awk '/[^[:space:]]/ { s = $0 } END { print s }' < "$copy")"
   if [ "$last" != "Attack-Verdict: $verdict head=$head" ]; then
     RULE_REASON="ATTACK-VERDICT: the attacker's closing message ends with \"${last:0:120}\", not \"Attack-Verdict: $verdict head=$head\", so the attacker did not give this verdict on this head, at $copy:1. $ATTACK_FIX"
     return 1
   fi
-  if [ "$verdict" = APPROVE ] && ! grep -qx 'Proved: none' < "$copy"; then
-    RULE_REASON="ATTACK-PROVED: the attacker's closing message approves without the line \"Proved: none\", so it proved a defect or did not say, at $copy:1. Fix: fix what it proved and attack the new head, or record the verdict REQUEST_CHANGES."
+  [ "$verdict" = APPROVE ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done < "$copy"
+  for ((i = ${#lines[@]} - 1; i >= 0; i--)); do
+    [[ "${lines[i]}" =~ ^[[:space:]]*"Attacked head:" ]] && { start=$i; at=$((i + 1)); break; }
+  done
+  if [ "$start" -lt 0 ]; then
+    problem="has no line that starts with \"Attacked head:\", so it has no closing block"
+  elif [ "${lines[start]}" != "Attacked head: $head" ]; then
+    problem="starts its closing block with \"${lines[start]:0:120}\", not \"Attacked head: $head\""
+  else
+    for ((i = start; i < ${#lines[@]}; i++)); do
+      [[ "${lines[i]}" =~ ^[[:space:]]*"Proved:" ]] && { proved=$i; at=$((i + 1)); count=$((count + 1)); }
+    done
+    if [ "$count" -ne 1 ]; then
+      problem="holds $count Proved lines in its closing block, not one"
+    elif [ "${lines[proved]}" != "Proved: none" ]; then
+      problem="has \"${lines[proved]:0:120}\" in its closing block, not \"Proved: none\""
+    else
+      for ((i = proved + 1; i < ${#lines[@]}; i++)); do [[ "${lines[i]}" =~ [^[:space:]] ]] && break; done
+      [[ "${lines[i]:-}" == "Unproven:"* ]] || problem="has \"${lines[i]:0:120}\" after \"Proved: none\" in its closing block, not the Unproven line"
+    fi
+  fi
+  if [ -n "$problem" ]; then
+    RULE_REASON="ATTACK-PROVED: the attacker's closing message approves but $problem, at $copy:$at. Fix: if it proved a defect, fix it and attack the new head; otherwise attack again so that the message ends with the six lines of attack-verdict.md; or record the verdict REQUEST_CHANGES."
     return 1
   fi
 }
