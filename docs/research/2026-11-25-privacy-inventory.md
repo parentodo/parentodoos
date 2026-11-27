@@ -30,10 +30,10 @@
 
 ### 2.1 Firestore에 저장하는 사용자 데이터 (앱 기능)
 
-- **사용자 문서 `users/{uid}`**: `uid`, `email`, `signUpDate`, `lastLoginDate`, `locale`, `onboarded`, `family_id`, `member_id`, `attConsentStatus`. 연결됨, 추적 아님. 보관 기간은 계정이 있는 동안이고, 계정 삭제 설계가 지운다. 근거: `Sources/Repositories/UserRepository.swift:66-111`, `parentodo-ios/firestore.rules:1209-1212`.
+- **사용자 문서 `users/{uid}`**: `uid`, `email`, `signUpDate`, `lastLoginDate`, `locale`, `onboarded`, `family_id`, `member_id`, `attConsentStatus`. 연결됨, 추적 아님. 보관 기간은 계정이 있는 동안이고, 계정 삭제 설계가 지운다. 근거: `Sources/Repositories/UserRepository.swift:66-111`, `parentodo-ios/firestore.rules:1220-1223`.
   - Apple 분류 후보: Contact Info > Email Address, Identifiers > User ID.
 - **`lastLoginCity`, `lastLoginCountry`**: 2026-11-10부터 새로 쓰이지 않는다. `GeoRepository.fetchLoginCity()`가 항상 `nil`을 반환한다(`Sources/Repositories/GeoRepository.swift`). 하지만 Rules가 아직 이 필드를 허용하고, 그 전에 가입한 사용자 문서에는 값이 남아 있을 수 있다(미확인). 남아 있다면 Coarse Location이다.
-- **Member 문서 `family/{fid}/members/{mid}`**: `name`, `role`, `gender`, `birth_date`, `birth_civil_date`, `is_born`, `anchors`, `user_id`. 연결됨, 추적 아님. 근거: `firestore.rules:1084-1096`, `Sources/Repositories/FamilyRepository.swift:152-180`.
+- **Member 문서 `family/{fid}/members/{mid}`**: `name`, `role`, `gender`, `birth_date`, `birth_civil_date`, `is_born`, `anchors`, `user_id`. 연결됨, 추적 아님. 근거: `firestore.rules:1095-1107`, `Sources/Repositories/FamilyRepository.swift:152-180`.
   - 아직 태어나지 않은 아이는 `birth_date`에 출산 예정일을 담는다(`Sources/Models/ScheduleResolver.swift:149` "For pregnant members, birthDate stores the due date", `AnchorKind.dueDate` `Sources/Models/DataModelSchedulePolicy.swift:7`).
   - Apple 분류 후보: Contact Info > Name, Other Data(생일·성별), **Sensitive Info**(출산 예정일, 임신 상태).
 - **Todo, 구독, operation 문서**: 제목, 메모(`memo`), 일정 창, 완료 기록, 행위자 uid·member id. 연결됨, 추적 아님.
@@ -84,7 +84,7 @@
 
 - 온보딩 뒤 `ATTPromptView`가 `requestTrackingAuthorization()`을 부르고, 결과 문자열을 `users/{uid}.attConsentStatus`에 저장한다(`Sources/Views/Auth/ATTPromptView.swift:66-67`, `Sources/App/RootView.swift:121`).
 - `Info.plist` 문구: "We use this to show you relevant parenting content and offers." 화면 문구: "Used to deliver personalized content and recommendations for your child."
-- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104`), Rules 값 검증(`firestore.rules:1232-1233, 1293-1294`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
+- 하지만 IDFA를 읽는 코드(`advertisingIdentifier`)가 없고, Analytics도 IDFA를 빼는 Core 변형이다. 저장소 전체에서 `attConsentStatus`는 쓰기(`UserRepository.swift:104`), Rules 값 검증(`firestore.rules:1243-1244, 1304-1305`), 모델 필드(`Sources/Models/ParentodoUser.swift:13`)에만 나온다. `functions/`에는 없다. 동의 결과로 동작을 바꾸는 코드는 없다. **추적하지 않으면서 추적 동의를 묻는 상태다.**
 
 ### 2.7 Siri, App Intents, Foundation Models
 
