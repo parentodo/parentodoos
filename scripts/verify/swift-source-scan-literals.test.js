@@ -12,7 +12,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const ROOT = path.join(__dirname, "..", "..");
-const SCANNER = path.join(ROOT, "parentodo-ios", "ParentodoTests", "SwiftSourceScan.swift");
+const SCANNER = path.join(ROOT, "parentodo-ios/ParentodoTests/SwiftSourceScan.swift");
 const CLI = path.join(__dirname, "swift-source-scan-literals", "main.swift");
 const FIXTURES = path.join(__dirname, "fixtures", "swift-source-scan-literals");
 const LITERAL_NODES = new Set(["string_literal_expr", "interpolated_string_literal_expr", "regex_literal_expr"]);
