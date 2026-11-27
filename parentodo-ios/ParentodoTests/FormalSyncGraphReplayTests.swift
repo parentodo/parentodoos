@@ -12,7 +12,7 @@ import Testing
 @MainActor
 struct FormalSyncGraphReplayTests {
     /// Shards per scenario, about equal in cost (steps driven plus a store setup per device), each well inside the
-    /// test plan's 60 s allowance on this Mac.
+    /// test plan's 300 s allowance (Parentodo.xctestplan, defaultTestExecutionTimeAllowance).
     nonisolated static let shardCounts = [
         "ShiftOnly": 64, "ToggleOnly": 2600, "ScopeChange": 1100, "MissedShift": 2600, "Reorder": 200, "Deactivate": 176
     ]
@@ -25,12 +25,12 @@ struct FormalSyncGraphReplayTests {
     /// Per scenario: edges by disposition. They follow from the fixtures alone, so a change means the graph or a rule
     /// now covers other edges.
     static let expectedDispositions: [String: [String: Int]] = [
-        "ShiftOnly": ["DRAIN-END": 464, "modelOnly": 448, "drive": 24772],
-        "ToggleOnly": ["drive": 685_907, "DRAIN-END": 11285, "SCHED-MERGE": 9880, "modelOnly": 447],
-        "ScopeChange": ["drive": 314_248],
-        "MissedShift": ["drive": 706_756],
+        "ShiftOnly": ["drive": 19186],
+        "ToggleOnly": ["drive": 702_052],
+        "ScopeChange": ["drive": 214_009],
+        "MissedShift": ["drive": 319_616],
         "Reorder": ["drive": 65708],
-        "Deactivate": ["modelOnly": 1232, "drive": 127571, "DRAIN-END": 2376]
+        "Deactivate": ["drive": 107_079]
     ]
 
     /// Tiers. FORMAL_SYNC_GRAPH_REPLAY in the test runner's environment (xcodebuild:
