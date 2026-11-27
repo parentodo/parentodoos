@@ -18,6 +18,22 @@ if [ "$mode" = "--staged" ]; then
     scripts/tools/token-contrast-pairs.json scripts/tools/token-contrast-baseline.json
 fi
 rc=0
-node scripts/tools/generate-tokens.js --check --root "$root" >/dev/null 2>&1 || { node scripts/tools/generate-tokens.js --check --root "$root" >&2 || true; rc=1; }  # green-ok: the second run only prints the failure of the first, and rc=1 records it
+generated=0
+output="$(node scripts/tools/generate-tokens.js --check --root "$root" 2>&1)" || generated=$?
+if [ "$generated" -ne 0 ]; then
+  # The generator's "error: [TOKENS] ..." lines become this folder's contract line; any other line (a crash) stays as it is.
+  printf '%s\n' "$output" | LC_ALL=C awk '
+    /^error: \[TOKENS\] [^ ]+ does not match tokens\/tokens\.json\./ {
+      printf "TOKENS: %s does not match tokens/tokens.json, the file it is generated from, at %s:1. Fix: do not edit it. Change tokens/tokens.json, then run: node scripts/tools/generate-tokens.js. Commit tokens.json and the 3 generated files together.\n", $3, $3
+      next
+    }
+    /^error: \[TOKENS\] / {
+      sub(/^error: \[TOKENS\] /, "")
+      printf "TOKENS: the generator could not compare the token files (%s) at tokens/tokens.json:1. Fix: repair what that message names, then run: node scripts/tools/generate-tokens.js --check.\n", $0
+      next
+    }
+    { print }' >&2
+  rc=1
+fi
 node scripts/tools/check-token-contrast.js --root "$root" || rc=1
 exit $rc

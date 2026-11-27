@@ -31,9 +31,6 @@
       "scripts/verify/checks.d/12-project-yml.sh": {
         "count": 1
       },
-      "scripts/verify/checks.d/41-tokens.sh": {
-        "count": 1
-      },
       "scripts/verify/checks.d/50-functions-tests.sh": {
         "count": 3
       },

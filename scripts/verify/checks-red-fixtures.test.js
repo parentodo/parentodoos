@@ -31,13 +31,6 @@ test("every check in scripts/verify/checks.d has a red entry, and every red entr
   assert.equal(problems.length, 0, "\n" + problems.map((one) => `${one.problem}, at ${one.at}. Fix: ${one.fix}.`).join("\n"));
 });
 
-// raw lets a row pass without the contract line (the ID, "at <file>:", "Fix:"), so it stays with the one check that
-// prints none. A new row that needs it means a check to repair, not a row to add here.
-test("only 41-tokens.sh, which prints the generator's line and no contract line, is matched by raw text", () => {
-  const raw = Object.entries(RED).filter(([, entry]) => entry.kind === "local" && entry.reds.some((red) => red.raw)).map(([check]) => check);
-  assert.deepEqual(raw, ["41-tokens.sh"]);
-});
-
 for (const [check, entry] of Object.entries(RED)) {
   if (entry.kind === "delegated") {
     test(`${check} is proven red by "${entry.name}" of ${entry.file}`, (t) => {
@@ -49,7 +42,7 @@ for (const [check, entry] of Object.entries(RED)) {
     continue;
   }
   for (const red of entry.reds) {
-    test(`${check} passes before its break and fails after it: ${red.id}, ${red.says || red.raw[0]}`, () => {
+    test(`${check} passes before its break and fails after it: ${red.id}, ${red.says}`, () => {
       const proof = proveLocal(checksLane(), check, red);
       assert.ok(proof.ok, proof.problem);
     });

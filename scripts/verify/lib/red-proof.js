@@ -123,7 +123,7 @@ function localProblem(clone, check, red) {
   const script = path.join(clone.dir, "scripts/verify/checks.d", check);
   if (!fs.existsSync(script)) return `scripts/verify/checks.d/${check} does not exist`;
   if (red.breaks.length === 0) return `the red entry ${red.id} of ${check} has no break`;
-  if (!red.id || !(red.says || (red.raw && red.raw.length))) return `a red entry of ${check} lacks its id, or the text only its break makes the check print (says)`;
+  if (!red.id || !red.says) return `a red entry of ${check} lacks its id, or the text only its break makes the check print (says)`;
   const skips = fs.mkdtempSync(path.join(path.dirname(clone.dir), "skips-"));
   const name = check.replace(/\.sh$/, "");
   const run = (args) => {
@@ -149,10 +149,6 @@ function localProblem(clone, check, red) {
   clone.git("add", "-A");
   const broken = run(red.args);
   if (broken.status !== 1) return `${check} ${red.args.join(" ")} must end with exit 1 after the break, and it ended with ${said(broken)}`;
-  if (red.raw) {
-    const absent = red.raw.find((text) => !broken.output.includes(text));
-    return absent === undefined ? null : `${check} failed after the break, but its output does not hold "${absent}", so the failure is not shown to be this break; it ended with ${said(broken)}`;
-  }
   const at = red.at || targetOf(red.breaks[0]);
   const wanted = [red.id + ":", " at " + at + ":", "Fix:", red.says];
   if (!broken.output.split("\n").some((line) => line.startsWith(wanted[0]) && wanted.slice(1).every((part) => line.includes(part)))) {

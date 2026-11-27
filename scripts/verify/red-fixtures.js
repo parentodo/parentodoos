@@ -17,7 +17,6 @@
 //     says      text only this break makes the check print, on the red line
 //     at        the repo path the red line names after " at " (default: the target of the first break)
 //     cites     more texts the output must hold, for a check whose red line points at lines above it
-//     raw       in place of id, at and says: texts the output must hold, for a check that prints no contract line
 //     args      what the check gets after the breaks (default --staged)
 //     control   what it gets before them (default --all); this run must pass and must not record a skip
 //     given     breaks applied and staged before the control, when only a staged change makes the check judge

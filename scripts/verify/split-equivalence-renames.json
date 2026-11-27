@@ -194,5 +194,12 @@
     "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
     "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
     "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/verify/checks-red-fixtures.test.js",
+    "from": "js: only 41-tokens.sh, which prints the generator's line and no contract line, is matched by raw text",
+    "removed": true,
+    "reason": "Check 41 now prints the contract line (TOKENS: ... at <file>:1. Fix: ...), so no red row is matched by raw text and raw is deleted from lib/red-proof.js. A row without says is refused by proveLocal, so nothing is left for this test to pin.",
+    "commit": "0000000"
   }
 ]
