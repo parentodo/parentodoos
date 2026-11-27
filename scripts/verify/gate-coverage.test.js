@@ -59,7 +59,7 @@ const CHECKS = [
   { name: "script tests (preflight check_script_tests)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_script_tests\s*$/ },
   { name: "script tests run node --test", preflight: true, phases: [], file: "scripts/verify/preflight/checks-scripts.sh", line: /run_script_test_run \S+ node --test "\$\{list\[@\]\}"/ },
   { name: "rules suite", phases: ["rules"], file: LOCAL_BUILD, line: /run-rules-suite\.sh/, after: /phase_selected rules/ },
-  { name: "functions unit tests phase (check 50)", phases: ["functions"], file: LOCAL_BUILD, line: /verify\/run-checks\.sh" --all --only 50-functions-tests;/, after: /phase_selected functions/ },
+  { name: "functions unit tests phase (check 50)", phases: ["functions"], file: LOCAL_BUILD, line: /verify\/run-checks\.sh" --all --only 50-functions-tests(;|\s*$)/, after: /phase_selected functions/ },
   { name: "functions check 50 --all runs --check", phases: ["functions"], file: FUNCTIONS_CHECK, line: /^\s*\*\) out="\$\(node "\$deps" --check 2>&1\)" \|\| status=\$\? ;;$/ },
   { name: "functions --check runs every unit test file", phases: ["functions"], file: FUNCTIONS_DEPS, line: /mode === "--check" && rest\.length === 0\) process\.exitCode = runAndCheck\(unitTests\(\), true\);/ },
   { name: "functions --check takes its files from the npm test glob", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^const unitTests = \(root = ROOT\) => testFiles\(path\.join\(root, "functions\/test"\)\)\.unit\.map\(/ },
