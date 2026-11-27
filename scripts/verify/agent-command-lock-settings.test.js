@@ -80,7 +80,7 @@ test("refuses every way a command gives itself a dev/build lock or gate setting"
     "git commit -m 'fix(build): gate-hold-check.sh ignores " + NAME + "=1'",
     "git log -S" + NAME,
     "echo \"$" + NAME + "\"",
-    "echo \"${PARENTODO_DEV_LOCK_PATH:-/tmp/parentodo-dev-build.lock}\"",
+    "echo \"${PARENTODO_DEV_LOCK_PATH:-unset}\"",
     "[ -n \"${" + NAME + ":-}\" ]",
     "unset PARENTODO_DEV_LOCK_PATH",
     "env -u PARENTODO_DEV_LOCK_PATH scripts/build/push-std.sh -u origin HEAD",

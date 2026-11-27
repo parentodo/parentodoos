@@ -50,14 +50,27 @@ const DEV_LOCK_PATHS = ["/tmp", "/private/tmp"].flatMap((dir) => ["", ".session"
 // The programs that only read a file they name. A list of the programs that remove or write one always lacks a name
 // (grm, trash, srm, shred, tar --remove-files, node -e), so every program outside this list is refused the lock file.
 const DEV_LOCK_READERS = new Set(["cat", "ls", "stat", "test", "[", "head", "tail", "lsof", "fuser"]);
-const DEV_LOCK_ENV = /^PARENTODO_DEV_LOCK_[A-Z_]*=/;
+// The settings of the lock and of the merge gate (flock-unit.sh, gate-hold-check.sh, gate-runner.js). A command that sets
+// one moves the lock for itself or hands itself a pass. Reading one ($NAME, a search for the name) is no setting.
+const SETTING = "PARENTODO_(?:DEV_LOCK|GATE)_[A-Z0-9_]*";
+const SETS_SETTING = new RegExp("^(" + SETTING + ")(\\[[^\\]]*\\])?\\+?=");
+const DEFAULTS_SETTING = new RegExp("\\$\\{(" + SETTING + "):?=");
+const READS_SETTING = new RegExp("\\$\\{?[#!]?" + SETTING, "g");
+const SET_IN_FILE = new RegExp("(?:^|[\\s;&|(])(" + SETTING + ")(?:\\[[^\\]]*\\])?\\+?=|\\$\\{(" + SETTING + "):?=", "m");
+// The builtins that set the variable they name ("export NAME" exports one set before), and where they name it.
+const NAME_SETTERS = new Set(["export", "declare", "typeset", "readonly", "local", "read", "readarray", "mapfile", "printf", "let", "getopts", "for", "select"]);
+// The one setting a Fix line tells agents to set: it runs every check again and records no pass.
+const RERUN_CHECKS = /PARENTODO_GATE_NO_CACHE=1(?![A-Za-z0-9_])/g;
+// What only push-std.sh, run-merge-gate.sh and gate-hold.sh use: the lock library, its functions and the session holder.
+const LOCK_INTERNAL_FILE = /(^|\/)(flock-unit\.sh|gate-hold-holder\.pl)$/;
+const LOCK_INTERNAL_WORD = /^(_lock_member|GATE_HOLD_MEMBER_LOCK)=/;
+const LOCK_FUNCTION = /^_?lock_[a-z_]+$/;
 // The holder of a gate session (scripts/build/lib/gate-hold-holder.pl) as pkill and killall see it when the guard
 // cannot ask ps: its process name, and its command line without the worktree and the label.
 const HOLDER_NAME = "perl";
 const HOLDER_ARGS = "perl scripts/build/lib/gate-hold-holder.pl";
 const PKILL_VALUE_FLAGS = new Set(["-F", "-G", "-P", "-U", "-c", "-g", "-t", "-u"]);
 const KILLALL_VALUE_FLAGS = new Set(["-c", "-t", "-u"]);
-const ENV_SETTERS = new Set(["export", "declare", "typeset", "readonly"]);
 // Senders and receivers of a push that run no pre-push hook.
 const HOOKLESS_PUSH = /^(send-pack|receive-pack|remote-[a-z0-9+-]+)$/;
 const PUSH_WORD = /(^|[^A-Za-z0-9.-])(push|send-pack)($|[^A-Za-z0-9.-])/;
@@ -233,7 +246,12 @@ function leadPush(args) {
   const at = own.indexOf("--lead-dev-build");
   return at !== -1 && /^[0-9a-f]{40}$/.test(own[at + 1] || "");
 }
-const DEV_BUILD_DST = /^(refs\/heads\/)?dev\/build$/;
+// git resolves heads/x and refs/heads/x to the branch x.
+const DEV_BUILD_DST = /^((refs\/)?heads\/)?dev\/build$/;
+const PROD_DST = /^((refs\/)?heads\/)?(main|prod\/build)$/;
+// The local branches the lead's push reads: any letter case, because refs/heads/Dev/Build is the same loose file here.
+const LEAD_BRANCH = /^((refs\/)?heads\/)?(dev\/build|main)$/i;
+const FORCE_CREATE = { checkout: ["-B"], switch: ["-C", "--force-create"], worktree: ["-B"] };
 const MIRROR_FLAG = /^--m(i(r(r(or?)?)?)?)?$/;
 
 // viaPushStd: the push of scripts/build/push-std.sh, which holds the lock; every other push is a raw one.
@@ -251,7 +269,7 @@ function checkGit(args, command, viaPushStd = false, lead = false) {
     const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
     const hits = refspecs.filter((spec) => {
       const dst = spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "");
-      return /^(refs\/heads\/)?(main|prod\/build)$/.test(dst);
+      return PROD_DST.test(dst);
     });
     if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
   }
@@ -389,20 +407,87 @@ function namesDevLock(word) {
 // assigns: the VAR=value words in front of the program.
 function checkDevLock(program, args, assigns) {
   const name = program.split("/").pop();
-  const moved = [...assigns, ...(ENV_SETTERS.has(name) ? args : [])].find((word) => DEV_LOCK_ENV.test(word));
-  if (moved) {
-    return refusal(
-      "DEV-LOCK-TAMPER",
-      "'" + moved.split("=")[0] + "' gives this command dev/build lock settings of its own, so its push can run beside a merge gate or another push",
-      "Fix: run scripts/build/push-std.sh without it; it waits for the lock and prints who holds it. Only tests set these, inside node, for a push to a local bare repo.",
-    );
-  }
   const reads = DEV_LOCK_READERS.has(name) && !writesFile("", args, namesDevLock);
   if (reads || ![...assigns, ...args].some(namesDevLock)) return null;
   return refusal(
     "DEV-LOCK-TAMPER",
     "this command names the dev/build lock file (or a glob that the shell can expand to it) and can remove or rewrite it; its holder then keeps a lock on a file no path names, and the next push runs beside it",
     "Fix: leave the file alone, and name other files more narrowly than a glob over /tmp. To look at the lock use cat, ls, stat, test, [, head, tail, lsof or fuser. The kernel frees the lock when its last holder exits. scripts/build/gate-running.sh shows a running gate, and scripts/build/push-std.sh prints who holds the lock while it waits.",
+  );
+}
+
+const ownSetting = (what) => refusal(
+  "DEV-LOCK-TAMPER",
+  what + ", a setting of the dev/build lock or the merge gate: with a lock of its own a push runs beside a merge gate, and with a pass of its own a build starts beside one",
+  "Fix: run the command without it. scripts/build/push-std.sh waits for the lock and prints who holds it, and a heavy job starts once scripts/build/gate-running.sh exits 1. Only tests set these, inside node. To run every check again, PARENTODO_GATE_NO_CACHE=1 is allowed.",
+);
+
+// A command that sets a lock or gate setting by any word the shell reads as one, or null.
+// head: the words up to and with the program word; world.read(file): the text of a file, or null.
+function checkLockSetting(head, program, args, world) {
+  const plain = (word) => word.replace(RERUN_CHECKS, "");
+  const named = (word) => (new RegExp(SETTING).exec(plain(word).replace(READS_SETTING, "")) || [])[0];
+  const byWord = [...head, ...args].map((word) => DEFAULTS_SETTING.exec(plain(word))).find(Boolean) || head.map((word) => SETS_SETTING.exec(plain(word))).find(Boolean);
+  if (byWord) return ownSetting("this command sets " + byWord[1]);
+  if (NAME_SETTERS.has(program) && !(program === "printf" && !args.some((arg) => /^-v/.test(arg)))) {
+    const prints = args.includes("-p");
+    const places = program === "for" || program === "select" ? args.slice(0, 1) : args;
+    const set = places.map((arg) => (prints ? (SETS_SETTING.exec(plain(arg)) || [])[1] : named(arg))).find(Boolean);
+    if (set) return ownSetting("'" + program + "' sets or exports " + set);
+  }
+  if ((program === "." || program === "source") && args[0] && world.read) {
+    const set = SET_IN_FILE.exec(plain(world.read(path.resolve(world.dir || ".", args[0])) || ""));
+    if (set) return ownSetting("the sourced file " + args[0] + " sets " + (set[1] || set[2]));
+  }
+  return null;
+}
+
+// The lock library, one of its functions or the session holder run by hand, or null. By hand a lane took the member
+// lock of a session from another worktree, and a lock of kind gate for a stamp push.
+function checkLockInternals(program, args, assigns) {
+  const file = (word) => LOCK_INTERNAL_FILE.test(word || "");
+  const byHand = assigns.some((word) => LOCK_INTERNAL_WORD.test(word)) || LOCK_FUNCTION.test(program) || file(program) ||
+    (/^(\.|source)$/.test(program) && file(args[0])) || (program === "perl" && !args.includes("-c") && args.some(file));
+  if (!byHand) return null;
+  return refusal(
+    "DEV-LOCK-TAMPER",
+    "this runs the inside of the dev/build lock by hand (scripts/build/lib/flock-unit.sh, its lock_ functions, or the session holder), which takes a lock or a session membership that no push, gate or landing stands behind",
+    "Fix: push with scripts/build/push-std.sh, run a gate with scripts/verify/run-merge-gate.sh, and hold a landing with scripts/build/gate-hold.sh start <label>; scripts/build/gate-hold.sh status and scripts/build/gate-running.sh show the lock. To read the files use cat or grep.",
+  );
+}
+
+// A git command that moves the local dev/build or main, or null. The lead's push sends the commit the local dev/build
+// names (push-std.sh --lead-dev-build), so a lane that moves it changes what the lead lands. A merge or a commit on the
+// branch is the landing itself and stays; a reset there may only go back (the undo that post-merge and MERGE-GATE name).
+// world.git(dir, args): runs git in dir; without it no reset is judged.
+function checkLeadBranch(args, world) {
+  const at = firstPositional(args, GIT_VALUE_FLAGS);
+  const sub = args[at];
+  const rest = args.slice(at + 1);
+  const words = rest.filter((arg, i) => !arg.startsWith("-") && !(sub === "update-ref" && rest[i - 1] === "-m"));
+  const has = (letters, long) => rest.some((arg) => arg === long || (/^-[A-Za-z]+$/.test(arg) && [...letters].some((letter) => arg.includes(letter))));
+  const lead = (word) => (LEAD_BRANCH.test(word || "") ? word : undefined);
+  let moved;
+  if (sub === "update-ref") moved = /^refs\//i.test(words[0] || "") ? lead(words[0]) : undefined;
+  else if (sub === "branch") {
+    if (has("dD", "--delete") || has("mM", "--move")) moved = words.find(lead);
+    else if (has("cC", "--copy")) moved = lead(words[words.length - 1]);
+    else if (has("f", "--force")) moved = lead(words[0]);
+  } else if (FORCE_CREATE[sub]) moved = rest.map((arg, i) => (FORCE_CREATE[sub].includes(arg) ? lead(rest[i + 1]) : undefined)).find(Boolean);
+  else if (sub === "fetch" || sub === "pull") moved = words.slice(1).filter((spec) => spec.includes(":")).map((spec) => spec.slice(spec.lastIndexOf(":") + 1)).find(lead);
+  else if (sub === "reset" && world.git) {
+    const folder = args.slice(0, at).indexOf("-C");
+    const dir = path.resolve(world.dir || ".", folder === -1 ? "." : args[folder + 1]);
+    const on = world.git(dir, ["symbolic-ref", "--short", "-q", "HEAD"]);
+    const end = rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--");
+    const target = rest.slice(0, end).find((arg) => !arg.startsWith("-"));
+    if (on.status === 0 && lead(on.stdout.trim()) && target && target !== "HEAD" && world.git(dir, ["merge-base", "--is-ancestor", target, "HEAD"]).status !== 0) moved = on.stdout.trim();
+  }
+  if (!moved) return null;
+  return refusal(
+    "LEAD-BRANCH-MOVE",
+    "this moves the local branch " + moved.replace(/^(refs\/)?heads\//i, "") + " by hand, and the lead's push sends the commit that branch names: what lands would no longer be the commit a gate passed",
+    "Fix: leave the local dev/build and main to the landing. To read the newest dev/build run git fetch origin and use origin/dev/build (git merge origin/dev/build); to branch from it run git switch -c <type>/<name> origin/dev/build. In the land worktree a merge moves the branch forward, and git reset --keep HEAD^ takes back an unpushed merge.",
   );
 }
 
@@ -486,4 +571,4 @@ function checkScript(program, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock, checkHolderKill };
+module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkHolderKill };

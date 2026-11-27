@@ -216,7 +216,7 @@ test("refuses the other ways to write a merge-gate stamp: packed-refs, fast-impo
 // R3-N1: the holder of a gate session is one perl process, and the guard let "pkill -f" and "kill <pid>" stop it.
 test("refuses kill, pkill and killall that can stop the holder of a gate session", () => {
   const holder = { pid: 4242, name: "perl", args: "perl /Volumes/Build/Worktrees/land/scripts/build/lib/gate-hold-holder.pl train-c" };
-  const verdict = (command, session = () => holder) => evaluate(command, 0, false, session);
+  const verdict = (command, session = () => holder) => evaluate(command, 0, false, { session });
   for (const command of [
     "kill 4242",
     "kill -9 4242",

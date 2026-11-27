@@ -267,7 +267,7 @@ test("the agent command guard knows the holder of a running session by pid and b
   assert.equal(holder.pid, s.pid);
   assert.match(holder.args, /^perl \S+\/scripts\/build\/lib\/gate-hold-holder\.pl train-c$/);
   for (const command of ["kill " + s.pid, "pkill " + holder.name, "killall " + holder.name, "pkill -f gate-hold-holder", "pkill -f train-c"]) {
-    assert.equal(evaluate(command, 0, false, () => holder).id, "DEV-LOCK-TAMPER", command);
+    assert.equal(evaluate(command, 0, false, { session: () => holder }).id, "DEV-LOCK-TAMPER", command);
   }
   const hook = (command) => spawnSync("node", [path.join(scriptsRoot, "verify", "agent-command-policy.js")], { encoding: "utf8", env: lockEnv, input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }) });
   const refused = hook("kill -9 " + s.pid);
