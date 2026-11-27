@@ -226,9 +226,10 @@ test("a row's env reaches its own run alone, is part of its key, and a row may r
   const envLog = path.join(fixture.root, "xcodebuild-env.log");
   const first = await fixture.build({ XCODEBUILD_ENV_LOG: envLog });
   assert.equal(first.status, 0, first.stdout + first.stderr);
+  // Only the unit pass gets the reconciler graph shard choice; its rotation is the first hex digit of the fixture's HEAD.
+  const rotation = parseInt(execFileSync("git", ["rev-parse", "HEAD"], { cwd: fixture.root, encoding: "utf8" })[0], 16);
   assert.deepEqual(envByBundle(envLog), {
-    // Only the unit pass gets the reconciler graph shard choice; the fixture's repository has no commit, so rotation 0.
-    "Parentodo-unit.xcresult": "TEST_RUNNER_FSCHED_GRAPH_ROTATION=0 TEST_RUNNER_FSCHED_GRAPH_SHARDS=",
+    "Parentodo-unit.xcresult": `TEST_RUNNER_FSCHED_GRAPH_ROTATION=${rotation} TEST_RUNNER_FSCHED_GRAPH_SHARDS=`,
     "Parentodo-integration.xcresult": "",
     [`Parentodo-replay-${A}.xcresult`]: "TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample",
     [`Parentodo-replay-${B}.xcresult`]: "",
