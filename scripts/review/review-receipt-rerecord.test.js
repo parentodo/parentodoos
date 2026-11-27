@@ -1,0 +1,109 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const { REVIEWER, AUTHOR, stampReport, gitEnv, git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir } = require("./review-receipt.fixture.js");
+
+// macOS /bin/bash is 3.2, which has no mapfile; the first draft of this script failed there, so every run uses it.
+const rerecordPath = path.join(__dirname, "rerecord-copies.sh");
+const rerecord = (repo, head) => spawnSync("/bin/bash", [rerecordPath, head], { cwd: repo, encoding: "utf8", env: gitEnv() });
+const sha256 = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+const receiptFile = (repo, head, self = false) => path.join(receiptDir(repo), head + (self ? ".self.json" : ".json"));
+const readReceipt = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+
+// A receipt as review-receipt.sh wrote it before the report copies: the same fields, no reportSha256 or laneReportSha256.
+function stripCopies(file) {
+  const { reportSha256, laneReportSha256, ...old } = readReceipt(file);
+  fs.writeFileSync(file, JSON.stringify(old, null, 2));
+  return old;
+}
+
+function copylessLane(t) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  const recorded = record(repo, base + ".." + head);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const old = stripCopies(receiptFile(repo, head));
+  const refused = run(repo, ["verify-report", head]);
+  assert.match(refused.stderr, /REPORT-COPY: .* has no reportSha256/, "the stripped receipt must be refused before the re-record");
+  return { repo, base, head, old };
+}
+
+test("rerecord-copies.sh gives a copyless independent receipt its report copies, and verify-report then passes", (t) => {
+  const { repo, base, head, old } = copylessLane(t);
+  const result = rerecord(repo, head);
+  assert.equal(result.status, 0, result.stderr);
+  const now = readReceipt(receiptFile(repo, head));
+  assert.equal(now.reportSha256, sha256(old.reportPath));
+  assert.equal(now.laneReportSha256, sha256(old.laneReportPath));
+  for (const key of ["baseSha", "headSha", "reviewer", "author", "kind", "verdict", "reportPath", "laneReportPath"]) assert.equal(now[key], old[key], key);
+  assert.equal(now.range, base + ".." + head);
+  const verified = run(repo, ["verify-report", head]);
+  assert.equal(verified.status, 0, verified.stderr);
+  const again = rerecord(repo, head);
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /already has report copies/);
+});
+
+test("rerecord-copies.sh records a copyless self receipt with --self, and no author or lane report", (t) => {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commitFiles(repo, "docs change", { "docs/note.md": "a note\n" });
+  const recorded = recordSelf(repo, base + ".." + head);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const old = stripCopies(receiptFile(repo, head, true));
+  assert.match(run(repo, ["verify-report", head]).stderr, /REPORT-COPY: .* has no reportSha256/);
+  const result = rerecord(repo, head);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /recorded self APPROVE receipt/);
+  const now = readReceipt(receiptFile(repo, head, true));
+  assert.equal(now.kind, "self");
+  assert.equal(now.reviewer, old.reviewer);
+  assert.equal(now.reportSha256, sha256(old.reportPath));
+  assert.equal(now.author, undefined);
+  assert.equal(now.laneReportPath, undefined);
+  assert.equal(fs.existsSync(receiptFile(repo, head)), false, "a self re-record writes no independent receipt");
+  const verified = run(repo, ["verify-report", head]);
+  assert.equal(verified.status, 0, verified.stderr);
+});
+
+// record cannot tell that a report changed after the review: it reads the file again and runs its rules on it.
+test("a re-record reads the report as it is now: one that fails record's rules is refused, one that passes becomes the copy", (t) => {
+  const { repo, head, old } = copylessLane(t);
+  const reviewed = fs.readFileSync(old.reportPath, "utf8");
+  const before = fs.readFileSync(receiptFile(repo, head));
+  fs.writeFileSync(old.reportPath, "# independent review\n\n- recommendation: APPROVE\n\nReviewer: " + REVIEWER + "\n");
+  const refused = rerecord(repo, head);
+  assert.notEqual(refused.status, 0, "a report that no longer names the head must not be recorded");
+  assert.match(refused.stderr, /REPORT-HEAD: the report does not name the commit it covers/);
+  assert.deepEqual(fs.readFileSync(receiptFile(repo, head)), before, "a refused re-record leaves the receipt as it was");
+
+  fs.writeFileSync(old.reportPath, reviewed + "\nEDITED AFTER REVIEW\n");
+  const kept = rerecord(repo, head);
+  assert.equal(kept.status, 0, kept.stderr);
+  const now = readReceipt(receiptFile(repo, head));
+  assert.match(fs.readFileSync(path.join(receiptDir(repo), "reports", now.reportSha256 + ".md"), "utf8"), /EDITED AFTER REVIEW/,
+    "the copy is the report as it is at the re-record");
+});
+
+test("rerecord-copies.sh refuses a head with no receipt and a receipt value field() cannot read back", (t) => {
+  const { repo, head } = copylessLane(t);
+  const other = commit(repo, "more work");
+  const none = rerecord(repo, other);
+  assert.notEqual(none.status, 0);
+  assert.match(none.stderr, /no receipt of [0-9a-f]{40} in /);
+
+  const file = receiptFile(repo, head);
+  fs.writeFileSync(file, JSON.stringify({ ...readReceipt(file), reportPath: "C:\\reviews\\r.md" }, null, 2));
+  const escaped = rerecord(repo, head);
+  assert.notEqual(escaped.status, 0);
+  assert.match(escaped.stderr, /names reportPath with a backslash/);
+});
