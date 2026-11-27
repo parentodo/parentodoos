@@ -86,20 +86,42 @@ function looksLikeAccessibilityIdentifier(literal) {
   return /^\p{Ll}/u.test(segments[0]) && segments.every((part) => /^[\p{Ll}\p{N}_.-]*$/u.test(part));
 }
 
-// The .swift files under dir (repo-relative), sorted. hidden: false skips dot files and dot folders, as the suites
-// that enumerated with .skipsHiddenFiles did.
+// Why the scan cannot read through the link at full ("" when it can): the Swift suites read a linked .swift file, so
+// the scan reads it too, but only a file inside the repo, the tree whose passes run-checks keeps.
+function linkProblem(repo, full) {
+  let real;
+  try {
+    real = fs.realpathSync(full);
+  } catch {
+    return "does not exist";
+  }
+  if (!real.startsWith(repo + path.sep)) return "is outside the repo";
+  const stat = fs.statSync(real);
+  if (stat.isDirectory()) return "is a folder";
+  return stat.isFile() ? "" : "is not a file";
+}
+
+// The .swift files under dir (repo-relative), sorted, and the symlinks under it that cannot be read as one
+// ({file, target, why}). hidden: false skips dot files and dot folders, as the suites that enumerated with
+// .skipsHiddenFiles did.
 function swiftFiles(root, dir, { hidden }) {
-  const out = [];
+  const repo = fs.realpathSync(root);
+  const files = [];
+  const refused = [];
   const walk = (rel) => {
     for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
       if (!hidden && entry.name.startsWith(".")) continue;
       const child = `${rel}/${entry.name}`;
       if (entry.isDirectory()) walk(child);
-      else if (entry.isFile() && entry.name.endsWith(".swift")) out.push(child);
+      else if (entry.isSymbolicLink()) {
+        const why = linkProblem(repo, path.join(root, child));
+        if (why) refused.push({ file: child, target: fs.readlinkSync(path.join(root, child)), why });
+        else if (entry.name.endsWith(".swift")) files.push(child);
+      } else if (entry.isFile() && entry.name.endsWith(".swift")) files.push(child);
     }
   };
   walk(dir);
-  return out.sort();
+  return { files: files.sort(), refused };
 }
 
 function tree(root) {
@@ -110,7 +132,10 @@ function tree(root) {
   };
   const exists = (file) => fs.existsSync(path.join(root, file));
   const isFolder = (dir) => fs.statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() ?? false;
-  const files = (dir, opts) => swiftFiles(root, dir, opts).map((file) => ({ file, name: path.basename(file), text: read(file) }));
+  const files = (dir, opts) => {
+    const { files: found, refused } = swiftFiles(root, dir, opts);
+    return { files: found.map((file) => ({ file, name: path.basename(file), text: read(file) })), refused };
+  };
   return { read, exists, isFolder, files };
 }
 
@@ -307,8 +332,15 @@ function scan(root) {
         fix: `restore the folder, or point ${rule.id} in ${TOOL} at the folder that replaced it`,
       }];
     }
-    const files = rule.root ? t.files(rule.root, { hidden: rule.hidden }) : [];
-    return rule.run(t, files).map((finding) => ({ rule: rule.id, ...finding }));
+    const { files, refused } = rule.root ? t.files(rule.root, { hidden: rule.hidden }) : { files: [], refused: [] };
+    return [
+      ...refused.map(({ file, target, why }) => ({
+        file, line: 1,
+        what: `${file} is a symlink to ${target}, which ${why}, so ${rule.id} cannot scan it`,
+        fix: "replace the link with the file it points to (check 14 allows no symlink there)",
+      })),
+      ...rule.run(t, files),
+    ].map((finding) => ({ rule: rule.id, ...finding }));
   });
 }
 

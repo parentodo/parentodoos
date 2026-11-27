@@ -55,7 +55,8 @@ function makeTree(t, overrides = {}) {
   for (const [file, text] of Object.entries({ ...CLEAN, ...overrides })) {
     if (text === null) continue;
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), text);
+    if (typeof text === "object") fs.symlinkSync(text.link, path.join(root, file));
+    else fs.writeFileSync(path.join(root, file), text);
   }
   return root;
 }
@@ -239,6 +240,74 @@ test("a tree reached through a symlink still yields Sources-relative paths and h
   fs.symlinkSync(real, link);
   t.after(() => fs.rmSync(link, { force: true }));
   assert.deepEqual(scan(link).map(({ rule, what }) => `${rule} ${what.split(": ")[1]}`), ["ANALYTICS_SCREEN Views/A.swift presents 1, declares 0"]);
+});
+
+// Review r1 of b11d2f8a: check 15 skipped a symlinked .swift file, and the Swift suites read it through the link.
+test("a symlinked .swift file under either scanned root is scanned through the link", (t) => {
+  const root = makeTree(t, {
+    "shared/Paste.swift": "let p = UIPasteboard.general\n",
+    "shared/SignOut.swift": "\ntry? Auth.auth().signOut()\n",
+    "shared/Copy.swift": 'app.buttons["Continue"].tap()\n',
+    "shared/Clean.swift": "let x = 1\n",
+    [`${SOURCES}/Views/Paste.swift`]: { link: "../../../../shared/Paste.swift" },
+    [`${SOURCES}/Views/SignOut.swift`]: { link: "../../../../shared/SignOut.swift" },
+    [`${SOURCES}/Views/Clean.swift`]: { link: "../../../../shared/Clean.swift" },
+    [`${UI_TESTS}/Copy.swift`]: { link: "../../shared/Copy.swift" },
+    [`${UI_TESTS}/Clean.swift`]: { link: "../../shared/Clean.swift" },
+  });
+  assert.deepEqual(found(root).sort(), [
+    `PASTEBOARD ${SOURCES}/Views/Paste.swift:1`,
+    `RAW_SIGN_OUT ${SOURCES}/Views/SignOut.swift:2`,
+    `UI_TEST_VISIBLE_COPY ${UI_TESTS}/Copy.swift:1`,
+  ]);
+});
+
+test("a symlink under a scanned root that is broken, leaves the repo or names a folder is a finding of each rule that scans it", (t) => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "ios-scan-outside-"));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(outside, "Out.swift"), "let x = 1\n");
+  const root = makeTree(t, {
+    "shared/Folder/A.swift": "let x = 1\n",
+    [`${SOURCES}/App/Gone.swift`]: { link: "Missing.swift" },
+    [`${UI_TESTS}/Out.swift`]: { link: path.join(outside, "Out.swift") },
+    [`${UI_TESTS}/Folder`]: { link: "../../shared/Folder" },
+  });
+  const findings = scan(root).map(({ rule, file, what }) => `${rule} ${file} ${what.split(", which ")[1]}`);
+  assert.deepEqual(findings.sort(), [
+    ...["ANALYTICS_RAW_VALUE", "FIRESTORE_FACTORY", "GOOGLE_SILENT_RESTORE", "PASTEBOARD", "RAW_SIGN_OUT", "SESSION_SIGN_OUT_CALLERS"]
+      .map((rule) => `${rule} ${SOURCES}/App/Gone.swift does not exist, so ${rule} cannot scan it`),
+    `UI_TEST_VISIBLE_COPY ${UI_TESTS}/Folder is a folder, so UI_TEST_VISIBLE_COPY cannot scan it`,
+    `UI_TEST_VISIBLE_COPY ${UI_TESTS}/Out.swift is outside the repo, so UI_TEST_VISIBLE_COPY cannot scan it`,
+  ]);
+});
+
+test("the hook and the gate's --all fail on a linked .swift file under either root", (t) => {
+  const cases = [
+    [`${SOURCES}/Views/Paste.swift`, "../../../../shared/Paste.swift", "PASTEBOARD"],
+    [`${UI_TESTS}/Copy.swift`, "../../shared/Copy.swift", "UI_TEST_VISIBLE_COPY"],
+  ];
+  for (const [link, target, rule] of cases) {
+    const root = makeTree(t, { "shared/Paste.swift": "let p = UIPasteboard.general\n", "shared/Copy.swift": 'app.buttons["Continue"].tap()\n' });
+    for (const file of ["check-ios-source-scans.js", "lib/changed-paths.js"]) {
+      fs.mkdirSync(path.join(root, "scripts/verify/lib"), { recursive: true });
+      fs.copyFileSync(path.join(__dirname, file), path.join(root, "scripts/verify", file));
+    }
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: root, encoding: "utf8" });
+    const run = (mode) => spawnSync("node", ["scripts/verify/check-ios-source-scans.js", mode], { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    assert.equal(run("--all").status, 0, "the base is clean");
+
+    fs.symlinkSync(target, path.join(root, link));
+    git("add", link);
+    const staged = run("--staged");
+    assert.equal(staged.status, 1, `staging only the link ${link} runs the scan and fails`);
+    assert.ok(staged.stdout.includes(`IOS-SCAN:${rule}: `) && staged.stdout.includes(` at ${link}:1. Fix: `), staged.stdout);
+
+    git("commit", "-q", "-m", "link");
+    assert.equal(run("--all").status, 1, "--all, the mode verify-arch.sh gives check 15 in the merge gate, fails on the committed link");
+  }
 });
 
 test("the hook check: --staged runs only for a change to a scanned folder or the check, --all always", (t) => {
