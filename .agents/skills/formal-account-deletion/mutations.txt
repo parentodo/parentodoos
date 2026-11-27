@@ -117,3 +117,38 @@ why: r2 B3, the re-check without its guard: recheckPurgedFamilies sweeps a famil
 file: AccountDeletion.tla
 from:     /\ ~fam[f].exists          \* the same daily run purges and re-marks a family that still exists before re-checks
 to:     /\ TRUE
+
+invariant: ChunkNeverStalls
+cfg: chunk.cfg
+why: #111, dev/build before 7e773efc: a chunk that reads fewer targets than it asked for returns running with the cursor unchanged
+file: chunk.cfg
+from:     TargetsMissingCheck = "count"
+to:     TargetsMissingCheck = "none"
+
+invariant: EveryOperationEnds
+cfg: chunk-live.cfg
+why: #111, dev/build before 7e773efc: an operation whose rows the purge took stays running, and the N2 drive never returns
+file: chunk-live.cfg
+from:     TargetsMissingCheck = "count"
+to:     TargetsMissingCheck = "none"
+
+invariant: EnsureArchivesAll
+cfg: chunk.cfg
+why: M-zero-only (N2 attack): fail only when no target is read; a partly read operation completes with a Todo pending
+file: chunk.cfg
+from:     TargetsMissingCheck = "count"
+to:     TargetsMissingCheck = "zero"
+
+invariant: EveryDriveReturns
+cfg: chunk-superseded.cfg
+why: M-superseded-spin: the loop does not stop on superseded (the member drivers' stop set, member-cascade.js)
+file: chunk-superseded.cfg
+from:     DriveStops = {"completed", "failedPermanent", "superseded"}
+to:     DriveStops = {"completed", "failedPermanent"}
+
+invariant: EnsureArchivesAll
+cfg: chunk.cfg
+why: no successor: ensureMemberArchiveCascade returns a failedPermanent operation instead of creating successor #retry+1
+file: LifecycleChunk.tla
+from: Returned(d, r) == IF d = "ensure" /\ r = "failedPermanent" THEN NextRetry(d) ELSE Done(d, r)
+to: Returned(d, r) == Done(d, r)

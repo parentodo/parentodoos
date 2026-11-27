@@ -2,12 +2,12 @@
 # Proves every check can fail. For each block in mutations.txt: copy this folder to a temp dir, apply the block's
 # from/to pairs to the behaviour, keep only the named invariant or property in the named cfg, run the copy's
 # check.sh on that cfg, and require exit 1 with that check named as violated ("Invariant X is violated",
-# "Action property X is violated", or "Temporal properties were violated" for EveryRequestCompletes). A check of
-# the four decided cfgs that no mutant breaks, or a mutant that fails for another reason (a parse error, an
+# "Action property X is violated", or "Temporal properties were violated" for a liveness property). A check of
+# the seven decided cfgs that no mutant breaks, or a mutant that fails for another reason (a parse error, an
 # evaluation error, another check), fails this script.
 #   .agents/skills/formal-account-deletion/mutations.sh [out-dir] [mutant-number ...]
 # MUTATIONS_PARSE_ONLY=1 stops before TLC: it applies each mutant, checks its check is listed in its cfg, and
-# runs SANY (the parser) on the mutated model. It proves the anchors and the syntax, not that a mutant is caught.
+# runs SANY (the parser) on the mutated module of that cfg (LifecycleChunk.tla for chunk*.cfg). It proves the anchors and the syntax, not that a mutant is caught.
 # Exit codes: 0 every mutant was caught by its check (or parsed, in parse-only mode), 1 at least one was not,
 # 2 toolchain missing.
 set -euo pipefail
@@ -56,9 +56,11 @@ flush
 # The checks a cfg lists under INVARIANTS and PROPERTIES.
 checks_of() { awk '/^(INVARIANTS|PROPERTIES)/{on=1; next} /^[^ \t]/{on=0} on && NF == 1 {print $1}' "$1"; }
 
-# Every check of the four decided cfgs needs at least one mutant.
+spec_name() { case "$1" in chunk*) echo LifecycleChunk.tla ;; *) echo AccountDeletion.tla ;; esac; }
+
+# Every check of the seven decided cfgs needs at least one mutant.
 missing=()
-for cfg in single.cfg race.cfg twodb.cfg liveness.cfg; do
+for cfg in single.cfg race.cfg twodb.cfg liveness.cfg chunk.cfg chunk-live.cfg chunk-superseded.cfg; do
   while IFS= read -r inv; do
     found=0
     for ((i = 0; i < n; i++)); do [[ "${INV[i]}" == "$inv" ]] && found=1; done
@@ -114,7 +116,7 @@ for ((i = 0; i < n; i++)); do
   mut_out="${OUT_DIR}/${num}-${INV[i]}"
   if [[ "${MUTATIONS_PARSE_ONLY:-0}" == 1 ]]; then
     set +e
-    (cd "$copy" && "${JAVA:-java}" -cp "${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}" tla2sany.SANY AccountDeletion.tla) > "${mut_out}.sany" 2>&1
+    (cd "$copy" && "${JAVA:-java}" -cp "${TLA2TOOLS:-${HOME}/.local/share/tla/tla2tools.jar}" tla2sany.SANY "$(spec_name "${CFG[i]}")") > "${mut_out}.sany" 2>&1
     code=$?
     set -e
     parsed=yes
