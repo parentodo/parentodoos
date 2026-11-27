@@ -32,6 +32,8 @@ const delegated = ({ file, name, why }) => ({ kind: "delegated", file, name, why
 const SOURCES = "parentodo-ios/Parentodo/Sources/";
 const ARCH_BASELINE = "scripts/verify/arch-ratchet-baseline.json";
 const TOOLS = "scripts/tools/";
+const CHECKS = "scripts/verify/checks.d/";
+const GREEN_OK_COUNTS = "scripts/verify/green-ok-counts.json";
 
 // A break whose text a check of this folder would refuse in this file too (a banned word, a tight bound, a simulator
 // pick) is a file under scripts/verify/fixtures/red-fixtures, which those checks do not read.
@@ -80,6 +82,24 @@ const RED = {
     breaks: [{ write: TOOLS + "red-fixture-long.sh", text: "#!/bin/bash\n" + "true\n".repeat(520) }],
     says: "has 521 lines, over the 500-line budget",
   }),
+  // 22: the two scripts as they were at 99c7fa85, before the lane fixed them, and a count no marker stands behind.
+  "22-green-paths.sh": local(
+    {
+      id: "GREEN-PATH",
+      breaks: [{ copy: "green-paths/80-commit-subject-99c7fa85.sh.fixture", to: CHECKS + "80-commit-subject.sh" }],
+      says: '"exit 0" ends the check before its last statement',
+    },
+    {
+      id: "SWALLOWED-RESULT",
+      breaks: [{ copy: "green-paths/12-project-yml-99c7fa85.sh.fixture", to: CHECKS + "12-project-yml.sh" }],
+      says: '"|| true" throws away the exit of grep',
+    },
+    {
+      id: "GREEN-PATH",
+      breaks: [{ edit: GREEN_OK_COUNTS, find: '"scripts/verify/checks.d/80-commit-subject.sh": {\n        "count": 1', replace: '"scripts/verify/checks.d/80-commit-subject.sh": {\n        "count": 2' }],
+      says: 'has 1 "# green-ok" on a GREEN-PATH hit and scripts/verify/green-ok-counts.json says 2',
+    },
+  ),
   "30-verify-arch-parity.sh": local({
     id: "VERIFY_ARCH_PARITY",
     breaks: [{ edit: "scripts/verify/verify-arch.sh", find: "--all --only 10-swiftlint,11-architecture || status=1", replace: "--all --only 11-architecture || status=1" }],
@@ -100,17 +120,24 @@ const RED = {
     says: "break an architecture rule",
     cites: ["arch-ratchet-baseline.json:1:1: error: [ARCH:ARCH_RATCHET_STALE] App/BackgroundTaskRegistrar.swift now has 1 [ARCH:NO_RAW_NOW] sites but the baseline says 2"],
   }),
-  "40-formal-sync.sh": local({
-    id: "FORMAL_SYNC",
-    breaks: [{ edit: SOURCES + "App/RescheduleCoordinator+Scheduling.swift", find: "import Foundation\n", replace: "import Foundation\n// An edit with no re-sync of the model.\n" }],
-    at: ".agents/skills/formal-scheduler/coverage.txt",
-    says: "is covered by the formal-scheduler formal model but the model was not re-synced",
-  }),
-  // 41 prints the generator's line ("error: [TOKENS] ..."), which has no "TOKENS: ... at <file>:<line>. Fix:" form.
+  "40-formal-sync.sh": local(
+    {
+      id: "FORMAL_SYNC",
+      breaks: [{ edit: SOURCES + "App/RescheduleCoordinator+Scheduling.swift", find: "import Foundation\n", replace: "import Foundation\n// An edit with no re-sync of the model.\n" }],
+      at: ".agents/skills/formal-scheduler/coverage.txt",
+      says: "is covered by the formal-scheduler formal model but the model was not re-synced in this commit (1 covered file(s) staged)",
+    },
+    {
+      id: "FORMAL_SYNC",
+      breaks: [{ remove: SOURCES + "App/RescheduleCoordinator+Scheduling.swift" }],
+      at: ".agents/skills/formal-scheduler/coverage.txt",
+      says: "(1 covered file(s) staged, 1 of them deleted)",
+    },
+  ),
   "41-tokens.sh": local({
     id: "TOKENS",
     breaks: [{ edit: SOURCES + "DesignSystem/Tokens/DSFont.swift", find: "// Auto-generated from DTCG tokens. Do not edit.\nimport SwiftUI\n", replace: "// Auto-generated from DTCG tokens. Do not edit.\n// Edited by hand.\nimport SwiftUI\n" }],
-    raw: [`error: [TOKENS] ${SOURCES}DesignSystem/Tokens/DSFont.swift does not match tokens/tokens.json`],
+    says: "does not match tokens/tokens.json",
   }),
   "42-glossary.sh": local({
     id: "GLOSSARY",
@@ -127,11 +154,9 @@ const RED = {
     breaks: [{ write: "parentodo-ios/project-red-fixture.yml", text: 'settings:\n  SWIFT_VERSION: "5.0"\n' }],
     says: "SWIFT_VERSION is 5.0",
   }),
-  // 46 names the file from parentodo-ios/, not from the top of the repo.
   "46-swiftlint-ratchet.sh": local({
     id: "SWIFTLINT_RATCHET",
     breaks: [{ write: SOURCES + "Views/RedFixtureView.swift", text: 'import SwiftUI\n\nstruct RedFixtureView: View {\n    var body: some View {\n        Text("x").padding(72)\n    }\n}\n' }],
-    at: "Parentodo/Sources/Views/RedFixtureView.swift",
     says: "no_magic_number_in_view has a new site",
   }),
   "50-functions-tests.sh": delegated({
@@ -159,11 +184,19 @@ const RED = {
     breaks: [{ write: TOOLS + "red-fixture-skip.test.js", text: 'const test = require("node:test");\ntest.skip("never runs", () => {});\n' }],
     says: "a test is switched off",
   }),
-  "61-test-hygiene.sh": local({
-    id: "TEST_NO_SLEEP",
-    breaks: [{ write: "parentodo-ios/ParentodoTests/RedFixtureSleepTests.swift", text: "import Testing\n\n@Test func redFixtureSleeps() async throws {\n    try await Task.sleep(for: .seconds(1))\n}\n" }],
-    says: "a test waits a fixed amount of wall time",
-  }),
+  // 61, TEST_LINE_SCAN: SignOutCallSiteTests as it was at 8756773e, which counted the lines that held a call.
+  "61-test-hygiene.sh": local(
+    {
+      id: "TEST_NO_SLEEP",
+      breaks: [{ write: "parentodo-ios/ParentodoTests/RedFixtureSleepTests.swift", text: "import Testing\n\n@Test func redFixtureSleeps() async throws {\n    try await Task.sleep(for: .seconds(1))\n}\n" }],
+      says: "a test waits a fixed amount of wall time",
+    },
+    {
+      id: "TEST_LINE_SCAN",
+      breaks: [{ copy: "test-hygiene/SignOutCallSiteTests-8756773e.swift.fixture", to: "parentodo-ios/ParentodoTests/RedFixtureLineScanTests.swift" }],
+      says: "splits it into lines and tests each line for text",
+    },
+  ),
   "62-pinned-test-values.sh": local({
     id: "TEST_PINNED_VALUE",
     breaks: [{ edit: "parentodo-ios/ParentodoTests/DSMetricTests.swift", find: "#expect(DSControlHeight.fieldMultiline == 152)", replace: "#expect(DSControlHeight.fieldMultiline == 153)" }],

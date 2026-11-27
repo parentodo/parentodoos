@@ -19,7 +19,7 @@ const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), "utf8");
 const counts = (rules) => JSON.stringify({ rules }, null, 2) + "\n";
 const QUIET = "#!/bin/bash\ntrue\n";
 // The files of the scope outside checks.d; a tree without one of them is a finding of its own under --all.
-const OUTSIDE = { "scripts/verify/run-checks.sh": QUIET, "scripts/verify/run-merge-gate.sh": QUIET, "scripts/build/local-build.sh": QUIET, "scripts/verify/lib/select.sh": "true\n" };
+const OUTSIDE = { "scripts/verify/run-checks.sh": QUIET, "scripts/verify/run-merge-gate.sh": QUIET, "scripts/build/local-build.sh": QUIET, "scripts/verify/lib/select.sh": "true\n", "scripts/verify/preflight/script-test-files.sh": "true\n" };
 
 // A git repo with the files staged. run(mode) is the checker on it; commit() makes the staged content HEAD.
 function tree(t, files) {
@@ -89,6 +89,13 @@ test("SWALLOWED-RESULT: the grep || true of 12-project-yml.sh:16 at 99c7fa85, wh
   assert.match(result.out, finding("SWALLOWED-RESULT", '"|| true" throws away the exit of grep', D + "12-project-yml.sh:16"));
   assert.match(result.out, /SWALLOWED-RESULT: .*12-project-yml\.sh:16\. Fix: keep the status \(out="\$\(cmd\)" \|\| rc=\$\?\)/);
   assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["16", "34", "59"]);
+});
+
+test("SWALLOWED-RESULT reads script-test-files.sh, the list of script tests the gate and the red-fixture proof share", (t) => {
+  const { run } = tree(t, { "scripts/verify/preflight/script-test-files.sh": 'script_test_files() {\n  listing="$(find "$1" -name x)" || true\n  printf "%s\\n" "$listing"\n}\n' });
+  const result = run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| true" throws away the exit of find', "scripts/verify/preflight/script-test-files.sh:2"));
 });
 
 test("SWALLOWED-RESULT is read from the right of ||: exit 0, return 0 and an assignment that keeps no failure", (t) => {

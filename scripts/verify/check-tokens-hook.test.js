@@ -50,7 +50,8 @@ test("staged: tokens.json staged while the generated files are not fails and nam
   g(root, "add", "tokens/tokens.json");
   const r = hook(root, "--staged");
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stderr, /DSFont\.swift is generated\. Do not edit it\. Change tokens\/tokens\.json, then run: node scripts\/tools\/generate-tokens\.js/);
+  assert.match(r.stderr, new RegExp(`^TOKENS: ${TOKEN_DIR}/DSFont\\.swift does not match tokens/tokens\\.json.* at ${TOKEN_DIR}/DSFont\\.swift:1\\. Fix: .*[Cc]hange tokens/tokens\\.json, then run: node scripts/tools/generate-tokens\\.js`, "m"));
+  assert.doesNotMatch(r.stderr, /^error: \[TOKENS\]/m);
 });
 
 test("staged: a working-tree regeneration that is not staged does not hide the stale index", (t) => {
@@ -81,7 +82,16 @@ test("staged: a stale token commit with thousands of other staged files is still
   execFileSync("git", ["update-index", "--index-info"], { cwd: root, input: many });
   const r = hook(root, "--staged");
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stderr, /DSFont\.swift is generated/);
+  assert.match(r.stderr, /^TOKENS: .*DSFont\.swift does not match tokens\/tokens\.json/m);
+});
+
+test("staged: a tokens.json the generator cannot read fails with the generator's own words", (t) => {
+  const root = repoWithTokens(t);
+  fs.writeFileSync(path.join(root, "tokens/tokens.json"), "{\n");
+  g(root, "add", "tokens/tokens.json");
+  const r = hook(root, "--staged");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /SyntaxError/);
 });
 
 test("staged: an unrelated commit is not checked", (t) => {
