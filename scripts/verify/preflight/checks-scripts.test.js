@@ -165,3 +165,26 @@ test("MERGE_GATE=true runs the script tests over a matching stamp and still writ
   assert.match(run(), /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
   assert.equal(count(), 3, "a lane run did not use the stamp the merge gate wrote");
 });
+
+// Pre-review attack of gate-no-stamp: preflight inherits MERGE_GATE=true from local-build.sh --gate, and a script test
+// that drives a real git hook (arch-hooks-e2e.test.js) would then take the gate path of what the hook runs, such as the
+// fresh architecture checker build of check 11. A test that wants the gate path sets MERGE_GATE itself.
+test("the script tests run without the MERGE_GATE of the preflight that starts them", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-env-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  fs.mkdirSync(path.join(root, "scripts"));
+  fs.writeFileSync(
+    path.join(root, "scripts", "gate-env.test.js"),
+    'require("node:test")("no MERGE_GATE", () => require("node:assert").equal(process.env.MERGE_GATE, undefined));\n',
+  );
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; warn() { :; }; err() { echo "err: $*"; }',
+    'record() { echo "record: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, MERGE_GATE: "true" }) });
+  assert.match(result.stdout, /record: script_tests warn true false 1 script test files pass none/, result.stdout + result.stderr);
+});

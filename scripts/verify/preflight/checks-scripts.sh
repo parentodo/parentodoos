@@ -155,8 +155,8 @@ run_bounded() {
 run_script_test_run() {
   local secs="$1"; shift
   local scratch rc=0
-  scratch="$(mktemp -d /tmp/parentodo-st.XXXXXX)" && scratch="$(cd "$scratch" && pwd -P)" || { run_with_timeout "$secs" "$@"; return; }
-  TMPDIR="$scratch" run_bounded "$secs" "$scratch/" "$@" || rc=$?
+  scratch="$(mktemp -d /tmp/parentodo-st.XXXXXX)" && scratch="$(cd "$scratch" && pwd -P)" || { (unset MERGE_GATE; run_with_timeout "$secs" "$@"); return; }
+  (unset MERGE_GATE; TMPDIR="$scratch" run_bounded "$secs" "$scratch/" "$@") || rc=$?
   pkill -KILL -f "$scratch/" 2>/dev/null || true
   rm -rf "$scratch" 2>/dev/null || true
   return "$rc"
