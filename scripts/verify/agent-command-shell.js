@@ -51,7 +51,7 @@ const SSH_VALUE_FLAGS = new Set(["-B", "-b", "-c", "-D", "-E", "-e", "-F", "-I",
 const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 
 // Whether the text a heredoc or here-string feeds to words is run: a shell, ssh or hc among them, or source or . as the program.
-const runsStdin = (words) => words.some((word) => STDIN_RUNNERS.has(basename(word))) || /^(source|\.)$/.test(unwrap(words).program);
+const runsStdin = (words) => words.some((word) => STDIN_RUNNERS.has(programName(word))) || /^(source|\.)$/.test(unwrap(words).program);
 // The length of the name an assignment word starts with ("X", "é", "a[b[1] + 2]"), or 0. bash reads nested brackets
 // and blanks into a subscript.
 function assignedName(word) {
@@ -289,7 +289,7 @@ function splitCommands(line, runsOutput = false) {
       const toShell = lineRunsStdin(owners);
       runHereStrings(toShell);
       const found = heredocs.length ? heredocBodies(line, i + 1, heredocs) : null;
-      const shellOnLine = owners.some((words) => words.some((word) => SHELLS.has(basename(word))) || /^(source|\.)$/.test(unwrap(words).program));
+      const shellOnLine = owners.some((words) => words.some((word) => SHELLS.has(programName(word))) || /^(source|\.)$/.test(unwrap(words).program));
       // A heredoc on a group or subshell ("{ ssh mac; } <<EOF", owner []) or on a line with a process substitution
       // can reach the ssh or hc on its line.
       const owned = heredocs.map(({ owner }) => shellOnLine || processSubstitution || !owner.length || ownerRuns(owner));
@@ -374,7 +374,8 @@ function splitCommands(line, runsOutput = false) {
   return commands;
 }
 
-const basename = (p) => p.replace(/\/+$/, "").split("/").pop();
+// The name a word runs as: its last path part, lower-cased because the macOS disk finds GIT as git.
+const programName = (p) => p.replace(/\/+$/, "").split("/").pop().toLowerCase();
 
 // Index of the first argument that is not a global option, skipping the value of each
 // option in valueFlags ("--project x"); "--project=x" is one token.
@@ -391,7 +392,7 @@ const script = (text) => ({ program: "", args: [], inner: [text] });
 
 // A program name the shell expands ($g, "$@", $(...), a glob) can name any program; "$S/run.sh" still runs run.sh.
 // A ")" or "}" after the last "/" means that "/" was inside a substitution: "$(echo /usr/bin/git)".
-const literal = (word) => word === "[" || word === "[[" || /^(\d*|&)[<>]/.test(word) || !/[$`*?[{})]/.test(basename(word));
+const literal = (word) => word === "[" || word === "[[" || /^(\d*|&)[<>]/.test(word) || !/[$`*?[{})]/.test(programName(word));
 // The output of "$(cat <<'EOF' ... EOF)" given as a whole script is the heredoc, which evaluate reads as commands.
 const CAT_HEREDOC = /^\$\(\s*cat\s+<</;
 
@@ -428,7 +429,7 @@ function unwrapWords(tokens, assigns, unread) {
     if (!rest.length) return NOTHING;
     if (!literal(rest[0]) && !(rest.length === 1 && CAT_HEREDOC.test(rest[0]))) unread.push(rest[0]);
     // zsh runs "=git" as the git found on PATH.
-    const name = basename(rest[0].replace(/^=(?=.)/, ""));
+    const name = programName(rest[0].replace(/^=(?=.)/, ""));
     if (WRAPPER_PROGRAMS.has(name)) {
       rest.shift();
       const values = WRAPPER_VALUE_FLAGS[name] || new Set();
@@ -445,7 +446,7 @@ function unwrapWords(tokens, assigns, unread) {
       if ((name === "timeout" || name === "gtimeout") && rest.length && /^\d/.test(rest[0])) rest.shift();
       // env takes any word with "=" as an assignment ("X.Y=1"), not only a shell name.
       while (name === "env" && rest.length && rest[0].includes("=")) assigns.push(rest.shift());
-      if (name === "xargs" && rest.length && (XARGS_UNREAD.has(basename(rest[0])) || /^git-/.test(basename(rest[0])))) unread.push("xargs " + rest[0]);
+      if (name === "xargs" && rest.length && (XARGS_UNREAD.has(programName(rest[0])) || /^git-/.test(programName(rest[0])))) unread.push("xargs " + rest[0]);
       continue;
     }
     if (SHELLS.has(name)) {
