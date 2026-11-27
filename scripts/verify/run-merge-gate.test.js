@@ -3,8 +3,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
+const { once } = require("node:events");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { hookTree } = require("../build/git-hooks.fixture.js");
+const { firstText, fifo, told } = require("../build/lib/test-wait");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -31,6 +34,10 @@ function lane(t, rows, after = {}, { functions } = {}) {
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
+  for (const f of ["lib/flock-unit.sh", "push-std.sh"]) {
+    fs.mkdirSync(path.dirname(path.join(repo, "scripts/build", f)), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, "../build", f), path.join(repo, "scripts/build", f));
+  }
   if (functions !== undefined) {
     for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
@@ -52,7 +59,8 @@ function lane(t, rows, after = {}, { functions } = {}) {
   fs.writeFileSync(path.join(repo, "change.js"), "1\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "change");
-  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume") }) };
+  // A dev/build lock per lane: a real merge gate holds the real one while it runs this file.
+  return { dir, repo, env: sealedEnv({ TMPDIR: dir, PATH: bin + path.delimiter + process.env.PATH, PARENTODO_BUILD_VOLUME_ROOT: path.join(dir, "volume"), PARENTODO_DEV_LOCK_PATH: path.join(dir, "dev-build.lock") }) };
 }
 
 const gate = ({ repo, env }, extra = {}) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--base", "dev/build"], { cwd: repo, env: { ...env, ...extra }, encoding: "utf8" });
@@ -305,6 +313,75 @@ test("gate-runner.js run directly on a dirty tree refuses and runs nothing", (t)
   assert.equal(r.status, 2, r.stdout + r.stderr);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
   assert.equal(stamp(l.repo), "");
+});
+
+// The stamp push once came from gate-runner.js, which cannot hand the lock to git: Node passes no inherited fd to a child.
+test("gate-runner.js --push is refused, with the script that pushes the stamp", (t) => {
+  const l = lane(t, ["touch ran"]);
+  const r = spawnSync("node", ["scripts/verify/gate-runner.js", "--base", "dev/build", "--push"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /gate-runner: --push .* Fix: run scripts\/verify\/run-merge-gate\.sh --push/);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+});
+
+// A gate whose one row says "up" through a FIFO and then waits for a word on another, started in a process group of its own.
+function heldGate(t, l, extra = {}) {
+  const gate = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: { ...l.env, ...extra }, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  t.after(() => { try { process.kill(-gate.pid, "SIGKILL"); } catch {} });
+  return gate;
+}
+const WAITING_ROW = "echo up > ../up; read -r _ < ../go";
+const takeLock = (l, wait) => spawnSync("bash", ["-c", '. scripts/build/lib/flock-unit.sh; lock_take push "the next push"'], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: wait }, encoding: "utf8" });
+
+// Lead decision of 2026-11-27 08:50: one gate at a time on a Mac, by a lock and not by a habit.
+test("a second gate waits for the first one, names it, and runs once the first has ended", async (t) => {
+  const first = lane(t, [WAITING_ROW]);
+  const second = lane(t, ["touch ../ran"]);
+  const up = fifo(first.dir, "up");
+  const go = fifo(first.dir, "go");
+  const a = heldGate(t, first);
+  await told(a, up);
+  const b = heldGate(t, second, { PARENTODO_DEV_LOCK_PATH: first.env.PARENTODO_DEV_LOCK_PATH, PARENTODO_DEV_LOCK_POLL_SECONDS: "1" });
+  const said = await firstText(b, b.stderr);
+  assert.match(said, new RegExp("^dev-build-lock: 'run-merge-gate.sh --base dev/build' waits for \\S+, held by pid " + a.pid + " \\(kind gate, label run-merge-gate.sh --base dev/build, cwd " + fs.realpathSync(first.repo) + "\\); waited "));
+  assert.equal(fs.existsSync(path.join(second.dir, "ran")), false, "the second gate ran a row beside the first");
+  const ended = [a, b].map((gate) => once(gate, "exit"));
+  fs.writeFileSync(go, "\n");
+  assert.deepEqual((await Promise.all(ended)).map(([code]) => code), [0, 0]);
+  assert.equal(fs.existsSync(path.join(second.dir, "ran")), true);
+});
+
+test("a gate killed with SIGKILL frees the lock", async (t) => {
+  const l = lane(t, [WAITING_ROW]);
+  const up = fifo(l.dir, "up");
+  fifo(l.dir, "go");
+  const gate = heldGate(t, l);
+  await told(gate, up);
+  assert.equal(takeLock(l, "0").status, 2, "a running gate does not hold the lock");
+  process.kill(-gate.pid, "SIGKILL");
+  const next = takeLock(l, "600");
+  assert.equal(next.status, 0, next.stderr);
+});
+
+// The stamp push runs under the gate's own lock: push-std.sh takes no second one, and pre-push sees the lock held.
+test("--push sends the stamp through pre-push while the gate still holds the lock, without a deadlock", (t) => {
+  const l = lane(t, ["echo one"]);
+  const origin = path.join(l.dir, "origin.git");
+  git(l.dir, "init", "-q", "--bare", origin);
+  git(l.repo, "remote", "add", "origin", origin);
+  const { hooks } = hookTree(t);
+  // A runner that copies the holder record of the lock, as it is while pre-push runs.
+  const runner = path.join(hooks, "../../verify/run-checks.sh");
+  fs.rmSync(runner);
+  fs.writeFileSync(runner, '#!/usr/bin/env bash\ncat "$PARENTODO_DEV_LOCK_PATH" > "$(dirname "$PARENTODO_DEV_LOCK_PATH")/holder-at-push"\n', { mode: 0o755 });
+  git(l.repo, "config", "core.hooksPath", hooks);
+  const r = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--push"], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
+  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", "HEAD"));
+  assert.match(fs.readFileSync(path.join(l.dir, "holder-at-push"), "utf8"), /^kind=gate\nlabel=run-merge-gate\.sh --base dev\/build$/m);
+  assert.match(r.stdout, /^run-merge-gate: on the merging Mac run: scripts\/verify\/run-merge-gate\.sh --fetch-stamps$/m);
+  assert.equal(takeLock(l, "0").status, 0, "the lock is still held after the gate ended");
 });
 
 test("PARENTODO_GATE_JOBS=1 runs the rows one after another", (t) => {

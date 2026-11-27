@@ -9,6 +9,8 @@ const { spawnSync } = require("node:child_process");
 
 const scriptsRoot = path.join(__dirname, "..");
 const ZERO = "0".repeat(40);
+const LOCK_LIB = path.join(scriptsRoot, "build", "lib", "flock-unit.sh");
+const PUSH_STD = path.join(scriptsRoot, "build", "push-std.sh");
 
 // macOS checks every newly written executable the first time it runs and remembers the answer for that file: 0.3 to 4 s
 // a file on the Intel imac under load, under 10 ms for a later run of the same file or of a symlink to it. Every test
@@ -48,8 +50,11 @@ function linkBody(dest, body) {
   fs.symlinkSync(bodyFile(body), dest);
 }
 const linkScript = (dest, file) => linkBody(dest, fs.readFileSync(path.join(scriptsRoot, file), "utf8"));
+// The hooks, and beside them the lock unit pre-push sources.
 function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
+  fs.mkdirSync(path.join(dir, "..", "lib"), { recursive: true });
+  fs.copyFileSync(LOCK_LIB, path.join(dir, "..", "lib", "flock-unit.sh"));
 }
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
@@ -82,8 +87,21 @@ const env = {
   GIT_COMMITTER_EMAIL: "hook@example.test",
 };
 
+// git, except that a push goes through push-std.sh, as every real push does: pre-push refuses a push that does not
+// hold the dev/build lock. A "-c key=value" in front of push becomes GIT_CONFIG_* for that run.
+function runGit(cwd, args) {
+  const at = args.indexOf("push");
+  const config = at === 2 && args[0] === "-c" ? args[1].split("=") : null;
+  if (at !== 0 && !config) return spawnSync("git", args, { cwd, encoding: "utf8", env });
+  const configEnv = config ? { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: config[0], GIT_CONFIG_VALUE_0: config.slice(1).join("=") } : {};
+  return spawnSync("bash", [PUSH_STD, ...args.slice(at + 1)], { cwd, encoding: "utf8", env: { ...env, ...configEnv } });
+}
+// The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
+const prePush = (hooks, cwd, input) =>
+  spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" origin unused-url', LOCK_LIB, path.join(hooks, "pre-push")], { cwd, encoding: "utf8", env, input });
+
 function gitIn(repo) {
-  const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+  const git = (...args) => runGit(repo, args);
   const ok = (...args) => {
     const result = git(...args);
     assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);
@@ -105,6 +123,8 @@ function gitIn(repo) {
 // moved to it. A folder of this run's own, so parallel runs never share one.
 const originals = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-originals-")));
 process.on("exit", () => fs.rmSync(originals, { recursive: true, force: true }));
+// A lock of this run's own: a merge gate holds the real one while it runs the script tests.
+env.PARENTODO_DEV_LOCK_PATH = path.join(originals, "dev-build.lock");
 function freshCopy(t, name, build) {
   const original = path.join(originals, name);
   if (!fs.existsSync(original)) {
@@ -184,7 +204,7 @@ function armedRepo(t) {
   const dir = freshCopy(t, "armed", buildArmedRepo);
   const repo = path.join(dir, "clone");
   const wt = path.join(dir, "wt");
-  const inWt = (...args) => spawnSync("git", args, { cwd: wt, encoding: "utf8", env });
+  const inWt = (...args) => runGit(wt, args);
   return { repo, ...gitIn(repo), wt, inWt };
 }
 
@@ -197,4 +217,4 @@ function push(t, setup) {
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 
-module.exports = { scriptsRoot, ZERO, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };
+module.exports = { scriptsRoot, ZERO, LOCK_LIB, PUSH_STD, prePush, bodyFile, linkBody, linkScript, linkHooks, hookTree, env, gitIn, freshCopy, buildRepoWithRemote, repoWithRemote, checkedLine, markChecked, output, buildArmedRepo, armedRepo, push };

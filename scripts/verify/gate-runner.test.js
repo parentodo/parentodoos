@@ -60,6 +60,18 @@ test("rows run at the same time: each row waits for a file the other writes", as
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"]);
 });
 
+// Node passes no inherited fd to a row, so a row never holds the gate's lock. A row that pushes (a fixture in a script
+// test) must not read the gate's lock settings as its own either.
+test("a row does not get the dev/build lock settings of the gate", async (t) => {
+  const dir = tmp(t);
+  process.env.PARENTODO_DEV_LOCK_PATH = path.join(dir, "gate.lock");
+  process.env.PARENTODO_DEV_LOCK_WAIT_SECONDS = "600";
+  t.after(() => { delete process.env.PARENTODO_DEV_LOCK_PATH; delete process.env.PARENTODO_DEV_LOCK_WAIT_SECONDS; });
+  const result = await runRows({ rows: ['echo "path=${PARENTODO_DEV_LOCK_PATH:-none} wait=${PARENTODO_DEV_LOCK_WAIT_SECONDS:-none} home=${HOME:+set}"'], cwd: dir, logDir: dir, ...quiet() });
+  assert.equal(result.ok, true);
+  assert.equal(fs.readFileSync(result.rows[0].log, "utf8"), "path=none wait=none home=set\n");
+});
+
 test("a job limit of 1 runs one row at a time", async (t) => {
   const dir = tmp(t);
   const rows = [1, 2, 3].map((n) => "echo start >> " + dir + "/seq; sleep 0.2; echo end >> " + dir + "/seq");

@@ -6,18 +6,21 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
 const HELPER = path.join(__dirname, "gate-running.sh");
+const LOCK_LIB = path.join(__dirname, "lib", "flock-unit.sh");
 
 // Runs the helper with a ps on PATH that prints the given "pid args" lines, or fails. Like the real ps, the fake lists
 // the helper itself (its parent and that one's parent, since $( ) may fork), unless self is false. awkFails puts an awk
-// that exits 2 first on PATH.
-function withPs(lines, { fail = false, self = true, awkFails = false } = {}) {
+// that exits 2 first on PATH. The dev/build lock is a file of this run's own (a merge gate holds the real one while it
+// runs this file); holds: the kind of a holder that has that lock while the helper runs, and whose child the helper is.
+function withPs(lines, { fail = false, self = true, awkFails = false, holds = null } = {}) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "gate-running-ps-"));
   const listing = path.join(bin, "listing.txt");
   fs.writeFileSync(listing, lines.map((line) => line + "\n").join(""));
   const selfLines = self ? 'echo "$PPID bash scripts/build/gate-running.sh"; echo "$(/bin/ps -o ppid= -p "$PPID" | tr -d " ") bash scripts/build/gate-running.sh"\n' : "";
   fs.writeFileSync(path.join(bin, "ps"), fail ? "#!/bin/bash\nexit 1\n" : `#!/bin/bash\ncat ${JSON.stringify(listing)}\n${selfLines}`, { mode: 0o755 });
   if (awkFails) fs.writeFileSync(path.join(bin, "awk"), "#!/bin/bash\nexit 2\n", { mode: 0o755 });
-  const r = spawnSync("bash", [HELPER], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const args = holds ? ["-c", '. "$0"; lock_take "$1" "a holder" && bash "$2"', LOCK_LIB, holds, HELPER] : [HELPER];
+  const r = spawnSync("bash", args, { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PARENTODO_DEV_LOCK_PATH: path.join(bin, "dev-build.lock") } });
   fs.rmSync(bin, { recursive: true, force: true });
   return r;
 }
@@ -75,6 +78,23 @@ test("wrappers, editors, test runners and this script that only name the gate fi
   assert.equal(r.stdout, "");
 });
 
+// run-merge-gate.sh holds the dev/build lock with kind gate for as long as the gate runs, so the lock answers first: it
+// cannot miss a gate the way a process listing can. A push holds the same lock and is not a gate.
+test("a gate that holds the dev/build lock is reported from the lock, whatever ps shows", () => {
+  for (const options of [{}, { fail: true }, { self: false }]) {
+    const r = withPs(NOT_GATES, { ...options, holds: "gate" });
+    assert.equal(r.status, 0, JSON.stringify(options) + "\n" + r.stderr);
+    assert.equal(r.stdout, r.pid + "\n", JSON.stringify(options));
+    assert.equal(r.stderr, "", JSON.stringify(options));
+  }
+  const pushing = withPs(NOT_GATES, { holds: "push" });
+  assert.equal(pushing.status, 1, pushing.stdout + pushing.stderr);
+  assert.equal(pushing.stdout, "");
+  const both = withPs([GATES[0]], { holds: "push" });
+  assert.equal(both.status, 0, both.stderr);
+  assert.equal(both.stdout, "9453\n", "ps stays the fallback for a gate that does not hold the lock");
+});
+
 // Exit 1 means "no gate" only after a complete answer. Each unknown state exits 0 with a note and no pid, so the
 // documented wait loop keeps waiting (review r1 of fix/gate-running-helper: an awk failure exited 2, an empty listing 1).
 test("when the answer is unknown the helper says a gate may run, never that none runs", () => {
@@ -104,7 +124,7 @@ test("a gate started straight from a parent that does not name it is found after
   const bystander = spawn("node", ["-e", "setTimeout(() => {}, 60000)", "scripts/verify/gate-runner.js"], { cwd: repo, stdio: "ignore" });
   t.after(() => { gate.kill("SIGKILL"); bystander.kill("SIGKILL"); fs.rmSync(repo, { recursive: true, force: true }); });
   await new Promise((resolve) => gate.stdout.once("data", resolve));
-  const r = spawnSync("bash", [HELPER], { encoding: "utf8" });
+  const r = spawnSync("bash", [HELPER], { encoding: "utf8", env: { ...process.env, PARENTODO_DEV_LOCK_PATH: path.join(repo, "dev-build.lock") } });
   const pids = r.stdout.split("\n").filter(Boolean);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(pids.includes(String(gate.pid)), `gate pid ${gate.pid} not in ${JSON.stringify(pids)}`);

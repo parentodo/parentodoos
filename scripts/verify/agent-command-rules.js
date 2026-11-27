@@ -237,6 +237,8 @@ function checkPassStore(program, args) {
 }
 
 function checkScript(name, args, command) {
+  // push-std.sh runs "git push" with its arguments, so the same push rules judge it.
+  if (name === "push-std.sh") return checkGit(["push", ...args], command);
   if (DATA_SCRIPT.test(name) && !/\.test\.js$/.test(name)) {
     const emulator = args.some((a) => a.startsWith("--emulator"));
     if (args.includes("--apply") && !emulator) {

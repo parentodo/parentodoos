@@ -15,6 +15,9 @@
 #    A commit pushed to several refs gets the strongest run any of them needs, once, judged by the remote refs. dev/build, main and prod/build always get every check on the whole tree (run-checks.sh --commit).
 #    Each run gets the remote ref it goes to (PARENTODO_PUSH_REF) and, for dev/build, the remote commit it replaces
 #    (PARENTODO_PUSH_BASE), so MERGE-GATE judges "git push origin HEAD:dev/build" from any worktree or a detached HEAD.
+# 0. Before both: the push must hold the dev/build lock of this Mac (scripts/build/lib/flock-unit.sh), which
+#    scripts/build/push-std.sh takes around git push. A push that does not hold it could run beside a merge gate or
+#    another push, so it is refused.
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -31,6 +34,13 @@ refuse() {
   printf '%s\n' "$@" >&2
   exit 1
 }
+
+lock_unit="$hooks_dir/../lib/flock-unit.sh"
+[ -f "$lock_unit" ] || refuse "HOOKS: scripts/build/lib/flock-unit.sh is missing, so this push cannot show that it holds the dev/build lock, at scripts/build/lib/flock-unit.sh:1. Fix: git checkout dev/build -- scripts/build/lib/flock-unit.sh"
+. "$lock_unit"
+lock_mine || refuse "PUSH-LOCK: this push does not hold the dev/build lock $(lock_path), so it can run beside a merge gate or another push, at scripts/build/git-hooks/pre-push:$LINENO. Fix: push with scripts/build/push-std.sh and the same arguments (scripts/build/push-std.sh -u origin HEAD); it waits for the lock and holds it while git push runs."
+# git push keeps the lock. The checks below must not: a process one of them leaves behind would hold it after the push.
+lock_drop
 
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
@@ -90,7 +100,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in refs/heads/dev/build|refs/heads/main|refs/heads/prod/build) branch="${remote_ref#refs/heads/}" ;; esac
   if [[ "$local_sha" =~ ^0+$ ]]; then
     [ -z "$branch" ] || refuse "PUSH-PROTECTED: this push deletes $branch on $remote, and every lane builds on that branch, at $remote_ref." \
-      "Fix: do not delete it. To remove your own branch run: git push $remote --delete <type>/<name>"
+      "Fix: do not delete it. To remove your own branch run: scripts/build/push-std.sh $remote --delete <type>/<name>"
     continue
   fi
   commit="$(git rev-parse --verify --quiet "$local_sha^{commit}" || true)"
@@ -134,7 +144,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
   if ! bash "$checker" "$base..$local_sha"; then
     refuse "PUSH-RECEIPT: the changes listed above go to $branch without an APPROVE review receipt, and only reviewed work lands there, at $remote_ref." \
-      "Fix: push your own branch and ask for a review: git push -u $remote HEAD:refs/heads/<type>/<name> && gh pr create --base dev/build" \
+      "Fix: push your own branch and ask for a review: scripts/build/push-std.sh -u $remote HEAD:refs/heads/<type>/<name> && gh pr create --base dev/build" \
       "If a reviewer already approved this work, record the receipt (scripts/review-receipt.sh record ...) and push again." \
       "Receipts recorded in another clone: set PARENTODO_REVIEW_RECEIPTS_DIR to that clone's <git-common-dir>/parentodo-review-receipts."
   fi

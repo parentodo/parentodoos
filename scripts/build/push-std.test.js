@@ -1,0 +1,115 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { once } = require("node:events");
+const { spawn, spawnSync } = require("node:child_process");
+const test = require("node:test");
+const { scriptsRoot, LOCK_LIB, PUSH_STD, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
+const { fifo, nudge, told } = require("./lib/test-wait");
+
+// A wait that never ends would be a deadlock; it then fails after 10 minutes with the holder's name.
+const lockEnv = { ...env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" };
+
+// A clone with a lane commit to push and the real hooks beside a stub runner (hookTree). The lock is the fixture's own.
+function armed(t) {
+  const tree = hookTree(t);
+  const fixture = repoWithRemote(t);
+  fixture.ok("checkout", "-q", "-b", "lane");
+  const lane = fixture.commit("docs/a.md", "a\n", "docs: a");
+  fixture.ok("config", "core.hooksPath", tree.hooks);
+  const onRemote = () => fixture.ok("ls-remote", "origin", "refs/heads/lane").split(/\s/)[0];
+  return { ...tree, ...fixture, lane, onRemote };
+}
+const bash = (repo, script, ...args) => spawnSync("bash", ["-c", script, ...args], { cwd: repo, encoding: "utf8", env: lockEnv });
+const lockHolder = (repo) => bash(repo, '. "$0"; lock_holder', LOCK_LIB);
+
+// Lead addition of 2026-11-27 08:55: agents took /tmp/lead-push-lock by hand, and nothing checked it. The proof a push
+// must bring is the held lock itself, inherited from push-std.sh or a gate; an open fd alone is not one (arena judge V2).
+test("pre-push refuses a git push that does not hold the dev/build lock, and names push-std.sh", (t) => {
+  const { repo, onRemote, ranModes } = armed(t);
+  const cases = {
+    "a bare git push": "git push origin lane",
+    "a git push with the lock file open on fd 195 but not locked": 'exec 195>>"$PARENTODO_DEV_LOCK_PATH"; git push origin lane',
+    "a git push beside a gate that holds the lock": '. "$0"; lock_take gate "a gate" && (lock_drop; exec 195>>"$PARENTODO_DEV_LOCK_PATH"; git push origin lane)',
+  };
+  for (const [how, script] of Object.entries(cases)) {
+    const r = bash(repo, script, LOCK_LIB);
+    assert.equal(r.status, 1, how + ": " + output(r));
+    assert.match(r.stderr, /^PUSH-LOCK: this push does not hold the dev\/build lock \S+, so it can run beside a merge gate or another push, at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: push with scripts\/build\/push-std\.sh /m, how);
+  }
+  assert.equal(onRemote(), "");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+});
+
+test("push-std.sh pushes through pre-push and frees the lock when git push has ended", (t) => {
+  const { repo, lane, onRemote, ranModes } = armed(t);
+  const r = bash(repo, '"$0" origin lane', PUSH_STD);
+  assert.equal(r.status, 0, output(r));
+  assert.equal(onRemote(), lane);
+  assert.equal(ranModes().length, 1, "pre-push did not run the checks once");
+  assert.equal(lockHolder(repo).status, 1, "the lock is still held after the push");
+});
+
+// The gate pushes its stamp while it holds the lock (run-merge-gate.sh --push): no second take, so no deadlock.
+test("push-std.sh started by a holder of the lock pushes at once and leaves the lock with that holder", (t) => {
+  const { repo, lane, onRemote } = armed(t);
+  const r = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" origin lane && lock_holder', LOCK_LIB, PUSH_STD);
+  assert.equal(r.status, 0, output(r));
+  assert.equal(onRemote(), lane);
+  assert.match(r.stdout, /^kind=gate$/m);
+});
+
+// 2026-11-27 08:51: a push outlived the tool call that started it, the hand-made lock was given back, and the next
+// push ran beside it. The kernel lock lives as long as git push does (arena judge V4).
+test("the lock stays held while git push runs after the caller of push-std.sh was killed", async (t) => {
+  const { repo, hooks, lane, onRemote } = armed(t);
+  const up = fifo(path.dirname(repo), "up");
+  const go = fifo(path.dirname(repo), "go");
+  // A runner that says it started and then waits, so git push still runs when its caller dies.
+  const runner = path.join(hooks, "../../verify/run-checks.sh");
+  fs.rmSync(runner);
+  fs.writeFileSync(runner, "#!/usr/bin/env bash\necho up > " + JSON.stringify(up) + "\nread -r _ < " + JSON.stringify(go) + "\n", { mode: 0o755 });
+  const caller = spawn("bash", ["-c", '"$0" origin lane; echo "the caller outlived the push"', PUSH_STD], { cwd: repo, env: lockEnv, stdio: "ignore" });
+  try {
+    const gone = once(caller, "exit");
+    await told(caller, up);
+    caller.kill("SIGKILL");
+    await gone;
+    const held = lockHolder(repo);
+    assert.equal(held.status, 0, "the lock is free while git push still runs");
+    assert.match(held.stdout, /^kind=push$/m);
+    assert.equal(onRemote(), "", "the push ended before its checks did");
+  } finally {
+    assert.equal(nudge(go, "\n"), true, "the pre-push run of the orphaned git push is gone");
+  }
+  // The next taker gets the lock only when that git push has ended.
+  const next = bash(repo, '. "$0"; lock_take push "the next push"', LOCK_LIB);
+  assert.equal(next.status, 0, next.stderr);
+  assert.equal(onRemote(), lane);
+});
+
+test("push-std.sh refuses --no-verify before it takes the lock", (t) => {
+  const { repo, onRemote } = armed(t);
+  for (const flag of ["--no-verify", "--no-ver"]) {
+    const r = bash(repo, '"$0" origin "$1" lane', PUSH_STD, flag);
+    assert.equal(r.status, 2, flag + ": " + output(r));
+    assert.match(r.stderr, /^push-std: --no-ver\S* skips the git hooks, .* at scripts\/build\/push-std\.sh:\d+\. Fix: /, flag);
+  }
+  assert.equal(onRemote(), "");
+  assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
+});
+
+// A merge gate holds the real lock while it runs the script tests. A test that starts a taker on the real lock then
+// waits for the gate that runs it. TEXT_ONLY: files that name these scripts in command text or messages and start none.
+test("every script test that names a taker of the dev/build lock sets a lock path of its own", () => {
+  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
+  const root = path.join(scriptsRoot, "..");
+  const tracked = spawnSync("git", ["ls-files", "--", "*.test.js", "*.fixture.js"], { cwd: root, encoding: "utf8" });
+  assert.equal(tracked.status, 0, tracked.stderr);
+  const bare = tracked.stdout.split("\n").filter(Boolean).filter((file) => {
+    if (TEXT_ONLY.has(file) || !fs.existsSync(path.join(root, file))) return false;
+    const text = fs.readFileSync(path.join(root, file), "utf8");
+    return /push-std\.sh|run-merge-gate\.sh|gate-running\.sh|flock-unit\.sh/.test(text) && !text.includes("PARENTODO_DEV_LOCK_PATH");
+  });
+  assert.deepEqual(bare, [], "these files name a lock taker and set no PARENTODO_DEV_LOCK_PATH");
+});

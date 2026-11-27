@@ -4,7 +4,8 @@
 // failing row stops the rest. A row that passed on this exact tree and toolchain is not run again, so a rerun after one
 // flaky row runs only the rows that did not pass. The passes live in the store of the git-hook checks
 // (check-stamps.js), one entry "gate: <row>" per row.
-//   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
+//   node scripts/verify/gate-runner.js --base <branch> [--stamp-out <file>]     run-merge-gate.sh calls this on a clean tree
+// --stamp-out: the file that gets the name of the recorded tier stamp; run-merge-gate.sh --push pushes that ref.
 // PARENTODO_GATE_JOBS: rows at once (default: all). PARENTODO_GATE_NO_CACHE=1: run every row.
 "use strict";
 const { spawn, spawnSync } = require("node:child_process");
@@ -109,6 +110,12 @@ function checkOrder(rows, after) {
   }
 }
 
+// A row gets the gate's environment without the dev/build lock settings (PARENTODO_DEV_LOCK_*). Node passes no
+// inherited fd to a child, so a row never holds the gate's lock; with the gate's lock path it would wait for its own gate.
+function rowEnv(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith("PARENTODO_DEV_LOCK_")));
+}
+
 const secs = (row) => (row.ended && row.started ? ((row.ended - row.started) / 1000).toFixed(1) + "s" : "-");
 
 // rows: command strings. Resolves { ok, rows } once every started row's process group has exited.
@@ -154,7 +161,7 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, cache = nu
         }
         if (running().length >= jobs) continue;
         const fd = fs.openSync(row.log, "w");
-        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
+        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, env: rowEnv(), detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
         const dismissWatcher = watchRow(child.pid, graceMs);
         child.stdio[3].on("error", () => {});
@@ -189,7 +196,11 @@ function table(rows) {
 async function main(argv) {
   const base = argv[argv.indexOf("--base") + 1];
   if (!argv.includes("--base") || !base) {
-    console.error("usage: gate-runner.js --base <branch> [--push]");
+    console.error("usage: gate-runner.js --base <branch> [--stamp-out <file>]");
+    return 2;
+  }
+  if (argv.includes("--push")) {
+    console.error("gate-runner: --push is not an option of gate-runner.js any more: the stamp push needs the dev/build lock, and only the shell that holds it can hand it to git. Fix: run scripts/verify/run-merge-gate.sh --push");
     return 2;
   }
   const cwd = sh(process.cwd(), "git", ["rev-parse", "--show-toplevel"]);
@@ -248,10 +259,7 @@ async function main(argv) {
   const ref = mergeGate("--record", plan.tier);
   if (!ref) return 1;
   console.log("run-merge-gate: recorded " + ref);
-  if (argv.includes("--push")) {
-    if (spawnSync("git", ["push", "origin", ref], { cwd, stdio: "inherit" }).status !== 0) return 1;
-    console.log("run-merge-gate: on the merging Mac run: scripts/verify/run-merge-gate.sh --fetch-stamps");
-  }
+  if (argv.includes("--stamp-out")) fs.writeFileSync(argv[argv.indexOf("--stamp-out") + 1], ref + "\n");
   return 0;
 }
 

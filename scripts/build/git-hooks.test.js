@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { scriptsRoot, ZERO, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
+const { scriptsRoot, ZERO, prePush, bodyFile, hookTree, env, repoWithRemote, checkedLine, markChecked, output, armedRepo, push } = require("./git-hooks.fixture.js");
 
 // --- commit-msg ---
 function commitMsg(t, subject, prepare = () => {}) {
@@ -181,7 +181,7 @@ test("pre-push decides the run of a commit by the remote refs it goes to, never 
   const remoteTip = ok("rev-parse", "dev/build");
   markChecked(repo, git, "dev/build");
   const head = commit("docs/a.md", "a\n", "docs: a");
-  const run = (input) => spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], { cwd: repo, encoding: "utf8", env, input });
+  const run = (input) => prePush(hooks, repo, input);
   const toLane = (sha) => `refs/heads/dev/build ${sha} refs/heads/chore/x ${remoteTip}\n`;
   for (const [sha, other, target] of [[head, `refs/heads/dev/build ${head} refs/heads/dev/build ${remoteTip}\n`, "refs/heads/dev/build"], [remoteTip, `refs/heads/dev/build ${remoteTip} refs/heads/main ${ZERO}\n`, "refs/heads/main"]]) {
     for (const input of [toLane(sha) + other, other + toLane(sha)]) {
@@ -260,7 +260,7 @@ test("pre-push gives a commit pushed to a lane and to main or prod/build every c
   ok("checkout", "-q", "-b", "lane");
   const remoteLane = commit("docs/a.md", "a\n", "docs: a");
   markChecked(repo, git, "HEAD");
-  const run = (input) => spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], { cwd: repo, encoding: "utf8", env, input });
+  const run = (input) => prePush(hooks, repo, input);
   for (const branch of ["main", "prod/build"]) {
     const lane = `refs/heads/lane ${onDevBuild} refs/heads/lane ${remoteLane}\n`;
     const prot = `refs/heads/${branch} ${onDevBuild} refs/heads/${branch} ${ZERO}\n`;
@@ -314,15 +314,11 @@ test("pre-push reads the remote ref from stdin, so main and prod/build are gated
   const base = ok("rev-parse", "HEAD");
   const head = commit("functions/src/a.js", "module.exports = 1;\n", "feat(functions): a");
   for (const branch of ["main", "prod/build"]) {
-    const result = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], {
-      cwd: repo, encoding: "utf8", env, input: `refs/heads/lane ${head} refs/heads/${branch} ${base}\n`,
-    });
+    const result = prePush(hooks, repo, `refs/heads/lane ${head} refs/heads/${branch} ${base}\n`);
     assert.equal(result.status, 1, output(result));
     assert.match(output(result), new RegExp(`PUSH-RECEIPT: .* go to ${branch} without`));
   }
-  const unknown = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], {
-    cwd: repo, encoding: "utf8", env, input: `refs/heads/lane ${head} refs/heads/main ${ZERO}\n`,
-  });
+  const unknown = prePush(hooks, repo, `refs/heads/lane ${head} refs/heads/main ${ZERO}\n`);
   assert.equal(unknown.status, 1);
   assert.match(output(unknown), /PUSH-RECEIPT|PUSH-PROTECTED/);
 });
@@ -338,9 +334,7 @@ test("pre-push lets main and prod/build take a commit that is already on the rem
   ok("push", "-q", "origin", "dev/build");
   ok("-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "chore: local only");
   for (const branch of ["main", "prod/build"]) {
-    const published = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], {
-      cwd: repo, encoding: "utf8", env, input: `refs/heads/dev/build ${head} refs/heads/${branch} ${base}\n`,
-    });
+    const published = prePush(hooks, repo, `refs/heads/dev/build ${head} refs/heads/${branch} ${base}\n`);
     assert.equal(published.status, 0, output(published));
   }
 });
