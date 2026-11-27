@@ -143,6 +143,14 @@ for (const [name, argv] of Object.entries(ENTRY_POINTS)) {
   });
 }
 
+test("every entry point exports the pass it got, so that its own steps start beside a later gate", (t) => {
+  const s = scratch(t);
+  for (const [name, argv] of Object.entries(ENTRY_POINTS)) {
+    const traced = spawnSync("bash", ["-x", ...argv], { env: s.env, encoding: "utf8" });
+    assert.match(traced.stderr, /^\++ PARENTODO_DEV_LOCK_HOLD_PASSED=\d+:[0-9a-f]+\n\++ export PARENTODO_DEV_LOCK_HOLD_PASSED$/m, name);
+  }
+});
+
 test("check-formal-model.js starts neither the model check nor the trace check beside a gate session", async (t) => {
   const s = scratch(t);
   await hold(t, s, "gate-session", "train-c");

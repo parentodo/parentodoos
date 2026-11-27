@@ -29,9 +29,10 @@ lock_session() {
 }
 
 # lock_worktree: the top folder of the git worktree this command runs in, with symlinks resolved; fails outside one.
+# It is the worktree of the folder the command stands in: GIT_DIR and GIT_WORK_TREE would name any worktree from anywhere.
 lock_worktree() {
   local top
-  top="$(git rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ] && (cd "$top" && pwd -P)
+  top="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ] && (cd "$top" && pwd -P)
 }
 
 # lock_session_here <label> <fix>: true when this command runs in the worktree that started the session which holds the

@@ -116,7 +116,7 @@ case "$GATE_ANCHOR_REPLAY_PASS" in
   off) [ "$GATE_ANCHOR_PASS" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
   *) echo "$LOG_PREFIX ERROR: GATE_ANCHOR_REPLAY_PASS=$GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is not on or off" >&2; exit 1 ;;
 esac
-[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || { bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED=1; }
+[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || { PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$SCRIPT_DIR/lib"/gate-hold-check.sh --pass $$)" || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED; }
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/background-jobs.sh"

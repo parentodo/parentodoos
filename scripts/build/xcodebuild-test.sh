@@ -123,7 +123,7 @@ if [ "$mode" = check ]; then
   echo "SELECTORS=ok COUNT=${#selectors[@]}"
   exit 0
 fi
-[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || { bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED=1; }
+[ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || { PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$SCRIPT_DIR/lib"/gate-hold-check.sh --pass $$)" || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED; }
 dd_path=""
 has_project=0
 has_scheme=0
