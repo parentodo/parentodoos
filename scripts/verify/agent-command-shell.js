@@ -358,7 +358,7 @@ function splitCommands(line, runsOutput = false) {
     }
     if (c === "{") wordBraces++;
     if (c === "}" && wordBraces) wordBraces--;
-    if ((c === " " || c === "\t") && hasToken && openSubscript(current) && tokens.every(isAssignment)) {
+    if ((c === " " || c === "\t") && hasToken && openSubscript(current) && (charge(current.length + tokens.length), tokens.every(isAssignment))) {
       current += c;
       continue;
     }
