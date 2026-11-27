@@ -47,8 +47,9 @@ checked_tree() {
   [ -f "$checked_file" ] && grep -qxF "$tree" "$checked_file"
 }
 # The runner and this hook run from the working copy, the checks from the pushed commit. Only when the working copy
-# holds the same scripts/verify and scripts/build/git-hooks did the commit's own checks judge it.
-same_checks() { git diff --quiet "$1" -- scripts/verify scripts/build/git-hooks 2>/dev/null; }
+# holds the same scripts/verify, scripts/build/git-hooks and the clean-env files they load did the commit's own checks
+# judge it.
+same_checks() { git diff --quiet "$1" -- scripts/verify scripts/build/git-hooks scripts/build/lib/clean-env.sh scripts/build/lib/clean-env.allow 2>/dev/null; }
 record_tree() {
   local tree
   tree="$(git rev-parse --verify --quiet "$1^{tree}")" || return 0
@@ -170,7 +171,7 @@ for entry in ${entries[@]+"${entries[@]}"}; do
          tip-missing) why="every check on the whole tree, because this clone does not have the commit $target has on $remote now" ;;
          new-missing) why="every check on the whole tree, because this clone does not have $remote/dev/build" ;;
          harness) why="every check on the whole tree, because ${harness%%$'\n'*} is part of the check harness (isHarness in scripts/verify/lib/changed-paths.js), and a targeted run cannot judge a change to the checks themselves" ;;
-         *-disk) why="every check on the whole tree, because scripts/verify or scripts/build/git-hooks in your working copy differ from the commit you push, and those files run the checks; this pass is not recorded" ;;
+         *-disk) why="every check on the whole tree, because scripts/verify, scripts/build/git-hooks or scripts/build/lib/clean-env.* in your working copy differ from the commit you push, and those files run the checks; this pass is not recorded" ;;
          tip-unchecked) why="every check on the whole tree, because no push of this clone checked the tree of the commit $target has on $remote now (the GitHub editor, \"Update branch\", a clone without hooks or --no-verify can put a commit there)" ;;
          *) why="every check on the whole tree, because no push of this clone checked the tree of $remote/dev/build" ;;
        esac ;;

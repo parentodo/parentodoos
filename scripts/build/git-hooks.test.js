@@ -247,7 +247,7 @@ test("pre-push trusts no tree and records none while the checks in the working c
   const before = fs.readFileSync(record, "utf8");
   const result = pushLane();
   assert.equal(result.status, 0, output(result));
-  assert.match(output(result), /every check on the whole tree, because scripts\/verify or scripts\/build\/git-hooks in your working copy differ/);
+  assert.match(output(result), /every check on the whole tree, because scripts\/verify, scripts\/build\/git-hooks or scripts\/build\/lib\/clean-env\.\* in your working copy differ/);
   assert.equal(ranModes().at(-1), `--commit ${docs}`);
   assert.equal(fs.readFileSync(record, "utf8"), before);
 });
