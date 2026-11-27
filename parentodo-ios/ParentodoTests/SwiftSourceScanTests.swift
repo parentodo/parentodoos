@@ -98,9 +98,10 @@ struct SwiftSourceScanTests {
         #expect(Self.sdkLines("let s = \"\u{301}x\"; let db = Firestore.firestore()\n") == [1])
     }
 
-    /// A call shape a fresh attacker wrote (attack2/cases), each checked with swiftc 6.3 in Swift 6 mode. The pin must
-    /// read the call the compiler counts, or refuse the file. P1 and P3 are the advisor's probes: a bare regex whose
-    /// quote or // sits after an escaped /.
+    /// A call shape a reviewer wrote, lexed by swiftc 6.3 in Swift 6 mode. The pin must read the call lines the compiler
+    /// reports, or refuse the file. P1 and P3 put the quote or the // after an escaped /, Q1 hides a #/ in a bare regex,
+    /// Q3 spaces the regex after unsafe. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail
+    /// only type checking.
     struct AttackCase: Sendable, CustomTestStringConvertible {
         enum Reading: Sendable {
             case calls([Int])
@@ -152,7 +153,10 @@ struct SwiftSourceScanTests {
         AttackCase("G8_else_regex", ##"let s = "a"\##nlet c = true\##nif c { } else { _ = s.contains(/"/) }\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 3)),
         AttackCase("G9_guard_regex", ##"let s = "a"\##nguard /"/.firstMatch(in: s) == nil else { fatalError() }\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
         AttackCase("P1_escaped_slash_before_quote", ##"let a = /\/"/; try await session.signOut(reason: .x); let b = /\/"/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1)),
-        AttackCase("P3_escaped_slash_before_close", ##"let r = /a\//; try await session.signOut(reason: .x)\##nprint(r)\##n"##, ".signOut(reason:", .refused(line: 1))
+        AttackCase("P3_escaped_slash_before_close", ##"let r = /a\//; try await session.signOut(reason: .x)\##nprint(r)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("Q1_hash_slash_in_bare_regex", ##"let a = /x#/; try await session.signOut(reason: .x)\##n// done /#\##nprint(a)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("Q1b_hash_slash_one_line", ##"let a = /x#/; try await session.signOut(reason: .x); let b = /#y/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("Q3_unsafe_spaced_regex", ##"let a = unsafe /"/; try await session.signOut(reason: .x); let b = unsafe /"/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1))
     ]
 
     /// What a pin reads from the file on disk: the lines of its calls, or the refusal it fails with.
