@@ -15,7 +15,8 @@ const ID = "IOS-SCAN";
 const TOOL = "scripts/verify/check-ios-source-scans.js";
 const SOURCES = "parentodo-ios/Parentodo/Sources";
 const UI_TESTS = "parentodo-ios/ParentodoUITests";
-const TRIGGERS = [`${SOURCES}/`, `${UI_TESTS}/`, TOOL, "scripts/verify/checks.d/15-ios-source-scans.sh"];
+const SCANNED = [SOURCES, UI_TESTS];
+const TRIGGERS = [...SCANNED.map((dir) => `${dir}/`), TOOL, "scripts/verify/checks.d/15-ios-source-scans.sh"];
 
 // Session.signOut(reason:) is the single sign-out path (account deletion design, section 5): it erases the device and
 // rebuilds the session graph. A new caller of the raw Auth sign-out would skip both.
@@ -87,7 +88,8 @@ function looksLikeAccessibilityIdentifier(literal) {
 }
 
 // Why the scan cannot read through the link at full ("" when it can): the Swift suites read a linked .swift file, so
-// the scan reads it too, but only a file inside the repo, the tree whose passes run-checks keeps.
+// the scan reads it too, but only a file inside the scanned folders. A file elsewhere in the repo (docs/x.md) would be
+// app source whose own path puts its edits in a tier that need not run this check (review r2 of 09ace64d).
 function linkProblem(repo, full) {
   let real;
   try {
@@ -98,7 +100,8 @@ function linkProblem(repo, full) {
   if (!real.startsWith(repo + path.sep)) return "is outside the repo";
   const stat = fs.statSync(real);
   if (stat.isDirectory()) return "is a folder";
-  return stat.isFile() ? "" : "is not a file";
+  if (!stat.isFile()) return "is not a file";
+  return SCANNED.some((dir) => real.startsWith(path.join(repo, dir) + path.sep)) ? "" : "is outside the scanned folders";
 }
 
 // The .swift files under dir (repo-relative), sorted, and the symlinks under it that cannot be read as one
