@@ -201,5 +201,75 @@
     "to": "js: a receipt with no report copies reads its paths when its head is in the history of LEGACY_BEFORE, and only whole",
     "reason": "receipt-reports review r3 finding 1: the no-copy fallback is decided by the fixed LEGACY_BEFORE commit, not by live dev/build; the test now uses a real head under the pin, and the refusal of a landed head after the pin moved to its own test",
     "commit": "f0aa5f49c9e7d31aedb41ec70997a6c8498c00a6"
+  },
+  {
+    "file": "scripts/build/local-build.test.js",
+    "from": "js: --gate adds an anchor pass after the unit pass; without it there is no anchor pass",
+    "to": "js: --gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: TEST_TIMEOUT overrides the anchor pass limit",
+    "to": "js: TEST_TIMEOUT overrides the anchor row's limit, as for every replay run",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: test-passes.sh gives the anchor pass its limit from this helper, with no literal limit",
+    "to": "js: the anchor limit lives only in its row's timeout column: test-pass.sh and test-passes.sh name no anchor limit",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
+    "to": "js: the anchor row keeps the old anchor pass limits: 13500 s on Apple silicon and 30000 s on Intel",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/build/lib/anchor-timeout.test.js",
+    "from": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "to": "js: the anchor row's limit is its own: the unit pass keeps 9000 s on Apple silicon",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a missing latest.txt prints nothing and exits 0",
+    "to": "js: no verdict yet (no files, or only SKIPPED nights) prints NIGHTLY-STALE and exits 0",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0554dfdfe6b3e13e05861aa4292fdf172864f065"
+  },
+  {
+    "file": "scripts/verify/nightly-status.test.js",
+    "from": "js: a latest.txt older than 48 hours prints NIGHTLY-STALE once, a fresh one does not",
+    "to": "js: a verdict older than 48 hours prints NIGHTLY-STALE once, even after a fresh SKIPPED night; a fresh one does not",
+    "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
+    "commit": "0554dfdfe6b3e13e05861aa4292fdf172864f065"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a hand-rewritten stamp with a made-up commit is no merge-gate hit: the gate runs the suite",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a key that never passed is no hit when a forger copies an older pass's stamp, coverage and log onto it",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: the writer log is the cache's own copy: a pass still hits after later builds rewrote the slot's pass log",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
   }
 ]

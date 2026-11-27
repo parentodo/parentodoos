@@ -25,15 +25,15 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 | 구성요소 | 현재 구현 | 판정 | 핵심 근거 |
 |---|---|---|---|
 | XcodeGen, ArchitectureRules, SwiftLint, test-only symbols | Xcode 빌드 phase와 릴리스 게이트 | 이관 가능, 어댑터 필요 | `parentodo-ios/project.yml:63-152`, `scripts/release/release-verify.sh:51-53` |
-| Unit 테스트 pass | `xcodebuild test` 1회, coverage 측정 | 이관 가능, 어댑터 필요 | `scripts/build/lib/test-passes.sh:258-270` |
-| Integration 테스트 pass | Firebase 에뮬레이터와 3-pass 분리 | 다른 러너 또는 스파이크 필요 | `scripts/build/lib/test-passes.sh:272-286`, `scripts/dev/emulator-lib.sh:394` |
-| UI 테스트 pass | 보이는 시뮬레이터 1대, Keychain 초기화 | 이관 불가, 사용자 제약 | `scripts/build/lib/test-passes.sh:274-281`, `scripts/build/local-build.sh:431-441` |
-| 접근성 감사 | 부팅된 앱의 AXe 트리 검사 | 이관 불가, 사용자 제약 | `scripts/build/local-build.sh:469-477`, `parentodo-ios/scripts/accessibility-audit.sh:71` |
+| Unit 테스트 pass | `xcodebuild test` 1회, coverage 측정 | 이관 가능, 어댑터 필요 | `scripts/build/lib/test-passes.sh:239-251` |
+| Integration 테스트 pass | Firebase 에뮬레이터와 3-pass 분리 | 다른 러너 또는 스파이크 필요 | `scripts/build/lib/test-passes.sh:253-267`, `scripts/dev/emulator-lib.sh:394` |
+| UI 테스트 pass | 보이는 시뮬레이터 1대, Keychain 초기화 | 이관 불가, 사용자 제약 | `scripts/build/lib/test-passes.sh:255-262`, `scripts/build/local-build.sh:432-442` |
+| 접근성 감사 | 부팅된 앱의 AXe 트리 검사 | 이관 불가, 사용자 제약 | `scripts/build/local-build.sh:470-478`, `parentodo-ios/scripts/accessibility-audit.sh:71` |
 | Dev/Prod 아카이브와 TestFlight 업로드 | Fastlane `dev`, `release` lane | 이관 가능, 어댑터 필요 | `parentodo-ios/fastlane/Fastfile:40-174` |
 | TestFlight 실기기 스모크 | `devicectl`로 실제 기기 확인 | 다른 러너 또는 로컬 | `scripts/release/testflight-dev-smoke.sh:312-357` |
 | Firebase Functions와 Rules 배포 | `firebase deploy` | 다른 러너 | `scripts/release/tf-deploy.sh:90-94` |
 | Firestore rules suite | 오프셋 300 에뮬레이터와 Node 테스트 | 다른 러너 | `scripts/verify/run-rules-suite.sh:12,120` |
-| Functions 단위 테스트 | `npm test` | 다른 러너 | `scripts/build/local-build.sh:275` |
+| Functions 단위 테스트 | `npm test` | 다른 러너 | `scripts/build/local-build.sh:276` |
 | TLA+ 형식 검증 | TLA+ Toolbox jar와 Java 17 | 다른 러너 | `.agents/skills/formal-scheduler/check.sh:16-17` |
 | 리뷰 영수증 게이트 | Git common dir와 로컬 보고서 경로 | 어댑터 필요, 외부 증거 저장소 | `scripts/review/review-receipt.sh`(`RECEIPTS_DIR`, `cmd_record`) |
 | 화면 증거 녹화 | 로컬 시뮬레이터 `recordVideo` | 이관 불가, 사용자 제약 | `scripts/dev/record-proof.sh:77,83-103` |
@@ -46,16 +46,16 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 
 표준 진입점은 `scripts/local-build.sh` shim이고, 구현은 `scripts/build/local-build.sh`다. 첫 동작은 빌드 슬롯 임대다. `BUILD_SLOT`이 없으면 스스로 `build-slot.sh run`으로 다시 실행한다.
 
-- 슬롯 재실행: `scripts/build/local-build.sh:90-91`
-- 빌드 로그: `scripts/build/local-build.sh:147` (`/tmp/parentodo-build.log`)
-- preflight: `scripts/build/local-build.sh:254-269`
-- DerivedData 선택: `scripts/build/local-build.sh:221-243`
-- Firestore rules suite: `scripts/build/local-build.sh:324`
-- Functions 단위 테스트: `scripts/build/local-build.sh:275`
+- 슬롯 재실행: `scripts/build/local-build.sh:91-92`
+- 빌드 로그: `scripts/build/local-build.sh:148` (`/tmp/parentodo-build.log`)
+- preflight: `scripts/build/local-build.sh:255-270`
+- DerivedData 선택: `scripts/build/local-build.sh:222-244`
+- Firestore rules suite: `scripts/build/local-build.sh:325`
+- Functions 단위 테스트: `scripts/build/local-build.sh:276`
 - plist 확인과 XcodeGen: `scripts/build/lib/xcode-project.sh`(`require_google_service_plist`, `regenerate_project_if_stale`; local-build.sh sources it)
-- 테스트 pass 진입: `scripts/build/local-build.sh:136`
-- 앱 빌드와 시뮬레이터 실행: `scripts/build/local-build.sh:407-441`
-- 접근성 감사: `scripts/build/local-build.sh:469-477`
+- 테스트 pass 진입: `scripts/build/local-build.sh:342`
+- 앱 빌드와 시뮬레이터 실행: `scripts/build/local-build.sh:408-442`
+- 접근성 감사: `scripts/build/local-build.sh:470-478`
 
 `--help`는 14개 preflight 검사라고 말하지만, `scripts/verify/preflight-doctor.sh:4`는 23개 검사라고 말한다. 문서가 코드보다 오래됐다. 실제 실행 목록은 `scripts/verify/preflight-doctor.sh:167-202`이다.
 
@@ -63,11 +63,11 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 
 `scripts/build/lib/test-passes.sh`는 한 번의 실행에서 세 개의 `xcodebuild test` 프로세스를 만든다.
 
-1. Unit pass는 integration suite를 모두 `-skip-testing`하고 UI target도 제외한다. coverage를 켠다. `scripts/build/lib/test-passes.sh:258-270`
-2. Integration pass는 `ParentodoTests/Integration/`의 suite만 `-only-testing`한다. coverage를 켜고 `-parallel-testing-enabled NO`를 강제한다. `scripts/build/lib/test-passes.sh:272-286`
-3. UI pass는 `ParentodoUITests` scheme을 사용하고 coverage를 끈다. 실행 전에 시뮬레이터 Keychain을 초기화한다. `scripts/build/lib/test-passes.sh:267-281`
+1. Unit pass는 integration suite를 모두 `-skip-testing`하고 UI target도 제외한다. coverage를 켠다. `scripts/build/lib/test-passes.sh:239-251`
+2. Integration pass는 `ParentodoTests/Integration/`의 suite만 `-only-testing`한다. coverage를 켜고 `-parallel-testing-enabled NO`를 강제한다. `scripts/build/lib/test-passes.sh:253-267`
+3. UI pass는 `ParentodoUITests` scheme을 사용하고 coverage를 끈다. 실행 전에 시뮬레이터 Keychain을 초기화한다. `scripts/build/lib/test-passes.sh:248-262`
 
-Integration suite 목록은 하드코딩하지 않는다. `ParentodoTests/Integration/`의 최상위 `struct <Name>Tests` 또는 `class <Name>Tests` 선언을 grep으로 찾는다. `scripts/build/lib/test-passes.sh:86`. 이 규칙을 어기면 unit pass에 integration test가 섞여 Firestore 싱글턴 데드락이 재발하므로, 스크립트가 즉시 실패한다. `scripts/build/lib/test-passes.sh:104-139`.
+Integration suite 목록은 하드코딩하지 않는다. `ParentodoTests/Integration/`의 최상위 `struct <Name>Tests` 또는 `class <Name>Tests` 선언을 grep으로 찾는다. `scripts/build/lib/test-passes.sh:85`. 이 규칙을 어기면 unit pass에 integration test가 섞여 Firestore 싱글턴 데드락이 재발하므로, 스크립트가 즉시 실패한다. `scripts/build/lib/test-passes.sh:103-138`.
 
 각 pass는 `-resultBundlePath`로 xcresult를 남긴다. 산출물 위치는 `parentodo-ios/build/test_output`이다. `scripts/build/lib/test-passes.sh:51-62`. coverage는 unit과 integration xcresult를 `xcrun xccov view --report --json`으로 읽어 파일별 최대값을 합산한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 354-382. 최종 `coverage-summary.json`은 `0600`으로 원자적 쓰기를 한다. `scripts/build/lib/test-passes.sh` at 97ae78b3, lines 401-466.
 
@@ -108,7 +108,7 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 | 시뮬레이터 소유자 | `scripts/build/sim-guard.sh:72,84-89` | `owner_pid`와 `owner_start`로 재사용된 PID 구분 | 로컬 UI 세션에서만 필요 |
 | 에뮬레이터 프로세스 | `scripts/dev/emulator-lib.sh:88-94,154,174` | `/tmp/parentodo-emulators-<slug>`의 PID와 lock | 다른 러너의 프로세스 수명 관리 |
 | 녹화 프로세스 | `scripts/dev/record-proof.sh:51-68,121-126` | 슬롯 lock과 UDID lock, `kill -0` | 로컬에서만 가능 |
-| xcodebuild watchdog | `scripts/build/lib/test-passes.sh:146-148,195-198` | `/tmp` PID 파일과 `kill -0` | 작업 타임아웃으로 대체 가능 |
+| xcodebuild watchdog | `scripts/build/lib/test-pass.sh` (`run_test_pass`의 `kill -0` 감시) | `/tmp` PID 파일과 `kill -0` | 작업 타임아웃으로 대체 가능 |
 | 살아 있는 xcodebuild 탐지 | `scripts/build/xcodebuild-isolated.sh:50-68` | `ps -ww`로 같은 DerivedData 사용자 확인 | VM 안에서만 의미 있음 |
 | 테스트 실행기 탐지 | `scripts/build/xcodebuild-test.sh:138-140` | `pgrep -f`로 같은 DerivedData 사용자 확인 | VM 안에서만 의미 있음 |
 | preflight 프로세스 검사 | `scripts/verify/preflight/checks.sh:261-292`, `checks-scripts.sh:12-79` | DD lock, 오래된 빌드, 시뮬레이터, recorder 위생 | 로컬 검사는 클라우드에서 제외 |
@@ -155,7 +155,7 @@ Xcode Cloud VM의 `<git-common-dir>`와 `/tmp`는 빌드가 끝나면 사라진�
 
 | 경로 | 생산자 | 용도 |
 |---|---|---|
-| `/tmp/parentodo-build.log` | `scripts/build/local-build.sh:147` | 빌드와 테스트 로그, 실패 tail |
+| `/tmp/parentodo-build.log` | `scripts/build/local-build.sh:148` | 빌드와 테스트 로그, 실패 tail |
 | `/tmp/parentodo-preflight.json` | `scripts/verify/preflight-doctor.sh:64` | preflight 결과 |
 | `/tmp/parentodo-build-slots` | `scripts/build/build-slot.sh:14` | 슬롯 상태와 PID |
 | `/tmp/parentodo-sim-guard` | `scripts/build/sim-guard.sh:25` | 부팅 스탬프 |
@@ -168,13 +168,13 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 
 ### 2.6 시뮬레이터와 DerivedData 슬롯
 
-- `local-build.sh`는 `PARENTODO_SIMULATOR_ID`가 없으면 실패한다. `scripts/build/local-build.sh:250-251`.
+- `local-build.sh`는 `PARENTODO_SIMULATOR_ID`가 없으면 실패한다. `scripts/build/local-build.sh:251-252`.
 - 빌드 슬롯은 사용 가능한 iPhone 시뮬레이터 중 하나를 고른다. 기종을 iPhone 18 Pro로 강제하지 않는다. `scripts/build/build-slot.sh:201-222`.
 - `sim-guard.sh`는 동시에 부팅된 시뮬레이터를 최대 2대로 제한한다. `scripts/build/sim-guard.sh:30,158`.
 - 부팅 후 90초 안에는 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:29,133-134`.
 - 빌드가 실행 중이면 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:127-140`.
-- UI pass는 지정된 UDID의 Keychain을 초기화한다. `scripts/build/lib/test-passes.sh:274`.
-- 로컬 빌드는 시뮬레이터 GUI를 열려고 시도한다. `scripts/build/local-build.sh:431-433`, `scripts/build/open-simulator-gui.sh:1-20`.
+- UI pass는 지정된 UDID의 Keychain을 초기화한다. `scripts/build/lib/test-passes.sh:255`.
+- 로컬 빌드는 시뮬레이터 GUI를 열려고 시도한다. `scripts/build/local-build.sh:432-434`, `scripts/build/open-simulator-gui.sh:1-20`.
 
 현재 코드는 "iPhone 18 Pro 한 대"를 강제하지 않는다. UDID만 요구한다. 사용자 제약은 운영 절차로만 지켜진다. 이 제약을 코드로 고정하려면 UDID의 device type을 검사하는 가드가 필요하다. Xcode Cloud의 테스트 액션은 원격 VM의 시뮬레이터를 쓰므로, 이 제약과 근본적으로 충돌한다.
 
@@ -185,7 +185,7 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 - 생성된 `Parentodo/Resources/GoogleService-Info.plist`는 Git에서 제외된다. `.gitignore:82`.
 - 원본 `GoogleService-Info-dev.plist`와 `GoogleService-Info-prod.plist`는 Git에 포함되어 있다. `git ls-files | grep -i 'plist'` 결과.
 - 새 워크트리에는 생성된 plist가 없으므로 preflight가 메인 체크아웃에서 복사한다. `scripts/verify/preflight/checks.sh:86-104`.
-- `local-build.sh`는 plist가 없으면 빌드를 거절한다. `scripts/build/local-build.sh:301-317`.
+- `local-build.sh`는 plist가 없으면 빌드를 거절한다. `scripts/build/local-build.sh:302-318`.
 - 빌드 phase가 `CONFIGURATION`에 따라 dev 또는 prod plist를 복사한다. `parentodo-ios/project.yml:72-91`.
 - `Fastfile`도 빌드 전에 plist를 복사한다. `parentodo-ios/fastlane/Fastfile:49,123`.
 
@@ -205,7 +205,7 @@ Xcode Cloud로 아카이브를 옮길 때 이 값들은 Xcode Cloud의 secret �
 
 - Firebase 에뮬레이터는 localhost의 9099, 8080, 5001 포트를 쓴다. 오프셋이 붙으면 각 포트가 증가한다. `scripts/dev/emulator-lib.sh:78-81`.
 - rules suite는 기본 오프셋 300을 쓴다. `scripts/verify/run-rules-suite.sh:12`.
-- UI pass 전에 emulator 데이터를 `curl`로 지운다. `scripts/build/lib/test-passes.sh:298-306`.
+- UI pass 전에 emulator 데이터를 `curl`로 지운다. `scripts/build/lib/test-passes.sh:226-246`.
 - Firebase 배포는 네트워크와 자격 증명이 필요하다. `scripts/release/tf-deploy.sh:90-94`.
 - `match`는 별도 인증서 Git 저장소에 접근한다. `parentodo-ios/fastlane/Fastfile:56-61`.
 - TestFlight 업로드는 App Store Connect에 접근한다. `parentodo-ios/fastlane/Fastfile:101,168`.
@@ -239,7 +239,7 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 | 4개 게이트 로그 | `run-release-verification.rb:128-145` | 영수증의 `artifact_sha256`과 일치 | 동일 |
 | `coverage-summary.json` | `test-passes.sh` at 97ae78b3, lines 401-466 | `schema_version`, `coverage_percent>=80`, `minimum_percent`, `unit_xcresult`, `integration_xcresult`, `status=passed` | 동일. xcresult 경로가 VM 절대 경로이므로 아티팩트 ID로 바꾸는 계약 변경이 필요 |
 | unit, integration xcresult | `test-passes.sh:57-62` | 테스트 결과 번들 | Xcode Cloud 아티팩트 또는 외부 저장소 |
-| 테스트 실행 수 | `test-passes.sh:230-250` | `Executed N tests` 또는 `Test run with N tests`, N>0 | lane 보고서에 기록 |
+| 테스트 실행 수 | `test-passes.sh:211-231` | `Executed N tests` 또는 `Test run with N tests`, N>0 | lane 보고서에 기록 |
 | 리뷰 영수증 | `scripts/review/review-receipt.sh`(`cmd_record`) | `baseSha`, `headSha`, `range`, `reviewer`, `verdict`, `reportPath`, `laneReportPath`, `recordedAt` | 외부 저장소. merge 작업에서 `PARENTODO_REVIEW_RECEIPTS_DIR`로 내려받기 |
 | 리뷰 보고서 | `scripts/review/lib/verify-report.sh`(`cmd_verify_report_one`) | 5줄 이상, APPROVE 포함 | 동일 |
 | 레인 보고서 | `scripts/review/lib/report-rules.sh`(`lane_status_line_rule`, `legacy_lane_report_rule`) | `DONE-VERIFIED`, `Executed N>0` 또는 `Test run with N>0` | 동일 |
@@ -266,13 +266,13 @@ Apple 문서 `Writing custom build scripts`와 `Environment variable reference`�
 - **Xcode 버전**: `project.yml`은 `xcodeVersion: "16.0"`을 선언하지만, 같은 파일 주석은 Xcode 27.3을 언급한다. `parentodo-ios/project.yml:5,157`. Xcode Cloud 이미지의 Xcode 버전과 맞는지 확인해야 한다.
 - **sudo 금지**: Xcode Cloud 커스텀 스크립트는 `sudo`를 쓸 수 없다. `brew install xcodegen swiftlint`가 클라우드 이미지에서 동작하는지 스파이크가 필요하다. Apple 문서 `Writing custom build scripts`.
 - **에뮬레이터 수명**: 커스텀 스크립트가 만든 파일은 다른 스크립트에서 쓸 수 없고 삭제된다. `firebase emulators:start`를 `ci_pre_xcodebuild.sh`에서 띄우고 테스트 액션까지 유지할 수 있는지 확인해야 한다. 불가능하면 integration은 다른 러너로 가야 한다.
-- **병렬 테스트 설정**: integration과 unit pass는 `-parallel-testing-enabled NO`에 의존한다. Xcode Cloud test plan에서 같은 설정을 보장해야 한다. `scripts/build/lib/test-passes.sh:258-286`.
+- **병렬 테스트 설정**: integration과 unit pass는 `-parallel-testing-enabled NO`에 의존한다. Xcode Cloud test plan에서 같은 설정을 보장해야 한다. `scripts/build/lib/test-passes.sh:239-267`.
 - **coverage 절대 경로 계약**: `coverage-summary.json`은 unit과 integration xcresult의 절대 경로를 요구한다. `scripts/release/run-release-verification.rb:185-232`. 클라우드 VM의 경로는 빌드 후 사라진다. 아티팩트 ID 기반 계약으로 바꾸지 않으면 게이트가 깨진다.
 - **브랜치 계보 계약**: 릴리스 게이트는 `dev/build`에서만 봉인된다. `scripts/release/release-verify.sh:18-20`, `family_create_release_checkpoint.rb:135-145`. 기능 브랜치의 클라우드 빌드를 게이트로 인정하려면 계약 변경이 필요하다.
 - **얕은 클론**: `git merge-base --is-ancestor`가 리뷰 영수증 검증의 핵심이다. `scripts/review/review-receipt.sh`(`is_ancestor`, `verify_with`). Xcode Cloud 체크아웃이 전체 이력을 제공하는지 확인해야 한다.
 - **실기기 스모크**: `testflight-dev-smoke.sh`는 `TEST_DEVICE_UDID`와 `devicectl`을 요구한다. `scripts/release/testflight-dev-smoke.sh:312-357`. Xcode Cloud에는 연결된 실기기가 없다.
-- **보이는 시뮬레이터**: UI 테스트, 접근성 감사, 녹화는 로컬 GUI와 부팅된 시뮬레이터를 요구한다. `scripts/build/local-build.sh:431-460`, `scripts/dev/record-proof.sh:77`. Xcode Cloud의 원격 시뮬레이터로 대체할 수 없다.
-- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh`의 인자 처리에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:97`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
+- **보이는 시뮬레이터**: UI 테스트, 접근성 감사, 녹화는 로컬 GUI와 부팅된 시뮬레이터를 요구한다. `scripts/build/local-build.sh:432-461`, `scripts/dev/record-proof.sh:77`. Xcode Cloud의 원격 시뮬레이터로 대체할 수 없다.
+- **문서 불일치**: `.agents/skills/local-build/SKILL.md:12-13`은 `--deploy dev`, `--deploy prod`를 안내하지만, `scripts/build/local-build.sh`의 인자 처리에는 해당 옵션이 없다. 또한 `scripts/build/local-build.sh:98`는 preflight를 14개 검사라고 부르지만 `scripts/verify/preflight-doctor.sh:4`는 23개라고 부른다. 이관 작업 전에 문서를 고쳐야 한다.
 
 ## 7. 재현 명령
 
