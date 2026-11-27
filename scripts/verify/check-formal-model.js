@@ -93,6 +93,14 @@ const run = (root, rel, args, env) => {
   const r = spawnSync("bash", [path.join(root, rel), ...args], { cwd: root, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status, output: (r.stdout || "") + (r.stderr || "") };
 };
+// TLC takes every core for the model check and the trace export, so neither starts beside a merge gate
+// (scripts/build/lib/gate-hold-check.sh). The GATE-HOLD line, or "" when the run may start.
+function gateHold(root, env) {
+  const ask = path.join(root, "scripts/build/lib/gate-hold-check.sh");
+  if (!fs.existsSync(ask)) return "";
+  const r = spawnSync("bash", [ask], { cwd: root, env, encoding: "utf8" });
+  return r.status === 0 ? "" : (r.stderr || "").trim() || "GATE-HOLD: " + ask + " ended with exit " + r.status;
+}
 const tail = (text, n) => text.trimEnd().split("\n").slice(-n).join("\n");
 // A TLC log from its first error line (a SANY parse error names its line and column there), else its last lines.
 function excerpt(text) {
@@ -110,6 +118,8 @@ function checkTraces(mode, root, env = process.env) {
 
 // Runs check-traces-current.sh; why says what made it run, for every line it prints.
 function runCurrent(root, env, why) {
+  const held = gateHold(root, env);
+  if (held) return { held, problems: [] };
   if (!fs.existsSync(path.join(root, CURRENT))) {
     return {
       problems: [
@@ -139,6 +149,8 @@ function resultLine(report, verdict, seconds) {
 }
 
 function checkModel(root, env = process.env, outDir) {
+  const held = gateHold(root, env);
+  if (held) return { held, problems: [] };
   if (!fs.existsSync(path.join(root, CHECK))) {
     return { problems: [`FORMAL_MODEL: this tree has no ${CHECK}, so the schedule shift model cannot be checked at ${CHECK}:1. Fix: restore it with git checkout dev/build -- ${SKILL}.`] };
   }
@@ -191,6 +203,7 @@ function checkModel(root, env = process.env, outDir) {
 // The merge gate step: the full model check, then the trace check on the same tree. Each prints one gate-log line.
 function checkGate(root, env = process.env, outDir) {
   const model = checkModel(root, env, outDir);
+  if (model.held) return model;
   const traces = runCurrent(root, env, "the merge gate ran");
   const notes = [model.note, traces.note].filter(Boolean);
   return { problems: [...model.problems, ...traces.problems], note: notes.join("\n") };
@@ -204,6 +217,10 @@ function main(argv, root = REPO_ROOT, env = process.env) {
   else {
     console.error("usage: check-formal-model.js --staged | --all | --gate");
     return 2;
+  }
+  if (result.held) {
+    console.error(result.held);
+    return 3;
   }
   if (result.note) console.log(result.note);
   for (const p of result.problems) console.error(p);

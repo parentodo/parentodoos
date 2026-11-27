@@ -60,7 +60,7 @@ usage: build-slot.sh <command> [options]  (--help)
   status [--json]   show every slot as free or leased, and every lease above the count.
 
 Exit codes: 2 no free slot/offset/simulator/lock; 3 low DerivedData disk
-(default 12 GB); 4 usage; 5 release refused (a live xcodebuild uses DerivedData, or
+(default 12 GB), or a merge gate holds this Mac (GATE-HOLD, lib/gate-hold-check.sh); 4 usage; 5 release refused (a live xcodebuild uses DerivedData, or
 the slot is not this shell's).
 EOF
 }
@@ -740,11 +740,11 @@ cmd_run() {
       echo "build-slot: could not record the command in the lease $2" >&2; exit 2; }
     shift 2; exec "$@"' build-slot-command "$SCRIPT_DIR/lib/proc-start.sh" "$STATE_DIR/slot-$BUILD_SLOT" "$@"
 }
-
 main() {
   [ $# -ge 1 ] || usage_error "missing command"
   local command="$1"
   shift
+  [[ ! "$command" =~ ^(acquire|run)$ ]] || [ ! -f "$SCRIPT_DIR/lib"/gate-hold-check.sh ] || { bash "$SCRIPT_DIR/lib"/gate-hold-check.sh || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED=1; }
   case "$command" in
     acquire) cmd_acquire "$@" ;;
     run) cmd_run "$@" ;;

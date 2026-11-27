@@ -59,7 +59,7 @@ esac
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 [ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 cd "$home"
-
+[ "$mode" != --all ] || [ ! -f scripts/build/lib/gate-hold-check.sh ] || { bash scripts/build/lib/gate-hold-check.sh || exit $?; export PARENTODO_DEV_LOCK_HOLD_PASSED=1; }
 root="$home"
 what="the files on disk"
 # The tree whose passes count (empty: none count), and HEAD's tree, which a --staged pass is judged against.
