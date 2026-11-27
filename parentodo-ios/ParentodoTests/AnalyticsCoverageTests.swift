@@ -26,9 +26,8 @@ struct AnalyticsCoverageTests {
         let views = sources.appendingPathComponent("Views")
         var offenders: [String] = []
 
-        for url in try Self.files(under: views) {
+        for (url, text) in try SwiftSourceScan.swiftFiles(under: views) {
             let relativePath = Self.relative(url, to: sources)
-            let text = try String(contentsOf: url, encoding: .utf8)
             let presentations = Self.presentations(in: text)
             guard presentations > 0 else { continue }
             if Self.untrackedPresentationAllowlist[relativePath] != nil { continue }
@@ -65,9 +64,7 @@ struct AnalyticsCoverageTests {
                 stale.append("\(path): file is gone")
                 continue
             }
-            let code = Self.strippingCommentsAndStrings(text)
-            let presents = Self.presentationMarkers.contains { code.contains($0) }
-            if !presents {
+            if Self.presentations(in: text) == 0 {
                 stale.append("\(path): no presentation left, so the exception is stale")
             }
         }
@@ -79,14 +76,14 @@ struct AnalyticsCoverageTests {
     func noDeadScreenCases() throws {
         let sources = try Self.sourcesRoot()
         let declaration = sources.appendingPathComponent("Models/AnalyticsScreen.swift").standardizedFileURL
-        let code = try Self.files(under: sources)
-            .filter { $0.standardizedFileURL != declaration }
-            .map { Self.strippingCommentsAndStrings(try String(contentsOf: $0, encoding: .utf8)) }
-            .joined(separator: "\n")
+        let scan = SwiftSourceScan(try SwiftSourceScan.swiftFiles(under: sources)
+            .filter { $0.url.standardizedFileURL != declaration }
+            .map(\.text)
+            .joined(separator: "\n"))
 
         let dead = AnalyticsScreen.allCases
             .map { String(describing: $0) }
-            .filter { !code.contains(".\($0)") }
+            .filter { scan.count(of: ".\($0)") == 0 }
 
         #expect(dead.isEmpty, "Screens declared but never emitted, so they can never appear in reports: \(dead)")
     }
@@ -95,21 +92,18 @@ struct AnalyticsCoverageTests {
     func collectionFollowsTheEmulatorFlag() throws {
         let sources = try Self.sourcesRoot()
         let url = sources.appendingPathComponent("App/ParentodoApp.swift")
-        let code = Self.strippingCommentsAndStrings(try String(contentsOf: url, encoding: .utf8))
+        let scan = SwiftSourceScan(try String(contentsOf: url, encoding: .utf8))
 
-        let disableSites = code.components(separatedBy: "disableCollection()").count - 1
+        let disableSites = scan.count(of: "disableCollection()")
         #expect(disableSites == 1, "Collection must be switched off in exactly one place, found \(disableSites)")
 
-        let gated = code.range(
-            of: "if UserRepository\\.useEmulators \\{\\s*FirebaseAnalyticsRepository\\.disableCollection\\(\\)",
-            options: .regularExpression
-        )
+        let gated = scan.count(of: "if UserRepository.useEmulators { FirebaseAnalyticsRepository.disableCollection()")
         #expect(
-            gated != nil,
+            gated == 1,
             "Disabling collection must sit behind UserRepository.useEmulators, or every dev TestFlight build collects nothing"
         )
         #expect(
-            code.contains("FirebaseAnalyticsRepository.enableCollection()"),
+            scan.count(of: "FirebaseAnalyticsRepository.enableCollection()") > 0,
             "A build that previously ran against the emulator leaves collection off on that device, so the app must re-enable it"
         )
     }
@@ -117,10 +111,9 @@ struct AnalyticsCoverageTests {
     @Test("screen identity is never built from a raw string")
     func noRawValueConstruction() throws {
         let sources = try Self.sourcesRoot()
-        let offenders = try Self.files(under: sources)
-            .filter { Self.strippingCommentsAndStrings(try String(contentsOf: $0, encoding: .utf8))
-                .contains("AnalyticsScreen(rawValue:") }
-            .map { Self.relative($0, to: sources) }
+        let offenders = try SwiftSourceScan.swiftFiles(under: sources)
+            .filter { SwiftSourceScan($0.text).count(of: "AnalyticsScreen(rawValue:") > 0 }
+            .map { Self.relative($0.url, to: sources) }
 
         #expect(offenders.isEmpty, "AnalyticsScreen(rawValue:) bypasses the typed vocabulary: \(offenders.sorted())")
     }
@@ -138,24 +131,15 @@ struct AnalyticsCoverageTests {
         #expect(Self.relative(file, to: symlinkedRoot) == "Views/A.swift")
     }
 
+    /// Presentations and screens are counted in the code (SwiftSourceScan): a comment or a string does not count, and a
+    /// call split over lines does.
     private static func presentations(in text: String) -> Int {
-        let code = strippingCommentsAndStrings(text)
-        return presentationMarkers.reduce(0) { total, marker in total + code.components(separatedBy: marker).count - 1 }
+        let scan = SwiftSourceScan(text)
+        return presentationMarkers.reduce(0) { total, marker in total + scan.count(of: marker) }
     }
 
     private static func declaredScreens(in text: String) -> Int {
-        strippingCommentsAndStrings(text).components(separatedBy: ".analyticsScreen(").count - 1
-    }
-
-    private static func strippingCommentsAndStrings(_ text: String) -> String {
-        text
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { line -> String in
-                let trimmed = line.drop(while: \.isWhitespace)
-                return trimmed.hasPrefix("//") ? "" : String(line)
-            }
-            .joined(separator: "\n")
-            .replacingOccurrences(of: "\"(?:[^\"\\\\]|\\\\.)*\"", with: "\"\"", options: .regularExpression)
+        SwiftSourceScan(text).count(of: ".analyticsScreen(")
     }
 
     private static func sourcesRoot(from testFile: String = #filePath) throws -> URL {
@@ -170,21 +154,6 @@ struct AnalyticsCoverageTests {
             if dir.path == "/" { break }
         }
         throw CoverageError.sourcesRootNotFound
-    }
-
-    private static func files(under root: URL) throws -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-        var urls: [URL] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            urls.append(url)
-        }
-        return urls
     }
 
     private static func relative(_ url: URL, to root: URL) -> String {
