@@ -49,7 +49,9 @@ final class MockTodoRepository: TodoRepositoryProtocol {
         capturedGuide = guide
         capturedMemberId = memberId
         capturedActorMemberId = actorMemberId
+        capturedGuideAnchorDate = anchorDate
     }
+    var capturedGuideAnchorDate: Date?
     func queueGuideCreate(
         familyId: String,
         guide: Guide,

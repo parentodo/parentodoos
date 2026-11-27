@@ -68,16 +68,25 @@ struct GuideServiceOnboardingTests {
     func addForOnboardingStopsAtFirstFailure() async throws {
         let repo = MockTodoRepository()
         let store = Fixtures.store(now: Self.now, calendar: Self.calendar, todoRepo: repo)
+        store.familyId = "family-1"
+        store.currentUserId = "user-1"
+        store.members = [Fixtures.parent(userId: "user-1")]
         let service = try #require(store.guides)
-        let guideIds = Set(GuideLoader.loadAll().map(\.id))
+        let bornGuides = GuideLoader.loadAll().filter { $0.isApplicable(to: Self.child(isBorn: true)) }
+        try #require(bornGuides.count >= 2)
         let input = ChildInput(name: "a", gender: "Boy", birthDate: Self.now, isBorn: true)
 
+        // The empty member id fails the Guide create validation, so the second add throws.
         await #expect(throws: (any Error).self) {
             try await service.addForOnboarding(
-                guideIds, children: [Self.child(isBorn: true)], childInputs: [input], childMemberIds: ["m1"]
+                Set(bornGuides.map(\.id)),
+                children: [Self.child(isBorn: true), Self.child(isBorn: true)],
+                childInputs: [input, input],
+                childMemberIds: ["m1", ""]
             )
         }
-        #expect(repo.createTodosCalled == false)
+        #expect(repo.capturedGuideId == bornGuides[0].id)
+        #expect(repo.capturedMemberId == "m1")
     }
 
     @Test("the onboarding catalog equals the GuideSelectionView list and its per-Guide child count")
@@ -120,6 +129,7 @@ struct GuideServiceOnboardingTests {
         let result = try await service.add(guideId: guide.id, childId: child.id, entryYearAdjust: 0, pickedBirthDate: nil)
 
         #expect(result == .added(createdCount: preview.remainingCount))
+        #expect(repo.capturedGuideAnchorDate == preview.anchorDate)
         #expect(repo.capturedMemberId == child.id)
         #expect(repo.capturedGuide?.items.count == preview.remainingCount)
     }
