@@ -13,6 +13,7 @@ const {
   cascadeMemberArchive, cascadeMemberHardDelete, ensureMemberArchiveCascade, archiveCascadeOperationId,
 } = require("../src/member-cascade");
 const { createLifecycleOperation, permanentlyFailLifecycleOperation } = require("../src/lifecycle-operations-store");
+const { targetOrdinal } = require("../src/lifecycle-operations");
 const { purgeExpiredDeletedFamilies } = require("../src/maintenance");
 const { memberUpdatedHandler, memberDeletedHandler } = require("../src/member-triggers");
 const deletionHooks = require("../src/deletion-hooks");
@@ -183,6 +184,36 @@ test("N2: an archive operation whose targets are gone fails permanently, and its
   assert.equal((await familyRef.collection("lifecycleOperations").doc(stranded.operationId).get()).data().state, "failedPermanent");
   assert.deepEqual(result, { operationId: archiveCascadeOperationId(familyId, "parent", epoch, 1), state: "completed" });
   assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
+// N2, partial: a purge can take some of an operation's targets, not all. A chunk that finds fewer targets than
+// it asked for must fail the operation too, or it archives the ones it found and the rest stay pending.
+test("N2: an archive operation missing one of its three targets fails permanently, and its successor archives all three Todos", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("n2-one-target-gone", 3);
+  const epoch = NOW.getTime();
+  const todoIds = (await familyRef.collection("todos").get()).docs.map((doc) => `todo:${doc.id}`);
+  assert.equal(todoIds.length, 3);
+  const stranded = await createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", todoIds, {}, NOW,
+    { subject: archiveCascadeOperationId.subject("parent", epoch) });
+  const items = familyRef.collection("lifecycleOperationTargets").doc(stranded.operationId).collection("items");
+  await items.doc(targetOrdinal(0)).delete();
+  assert.equal((await items.get()).size, 2, "two of the three targets remain");
+  let chunks = 0;
+  deletionHooks.set({
+    afterStep(name, context) {
+      if (name !== "archiveCascadeChunk" || context.operationId !== stranded.operationId) return;
+      chunks += 1;
+      if (chunks >= 20) throw new Error(`stall: ${chunks} chunks of ${stranded.operationId} moved no cursor`);
+    },
+  });
+  const result = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  deletionHooks.set({});
+  const operation = (await familyRef.collection("lifecycleOperations").doc(stranded.operationId).get()).data();
+  assert.equal(operation.state, "failedPermanent");
+  assert.equal(operation.failure.reason, "targets_missing");
+  assert.deepEqual(result, { operationId: archiveCascadeOperationId(familyId, "parent", epoch, 1), state: "completed" });
+  const statuses = (await familyRef.collection("todos").get()).docs.map((doc) => doc.data().status);
+  assert.deepEqual(statuses, ["archived", "archived", "archived"]);
 });
 
 test("D3: a parent restored and archived again gets a new epoch operation", async () => {

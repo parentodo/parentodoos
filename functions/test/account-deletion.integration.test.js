@@ -117,8 +117,8 @@ async function deletionState(uid, dbFor = () => db) {
   return plain({ record, fences, families });
 }
 
-const progressKey = async (uid) => {
-  const { record, fences } = await deletionState(uid);
+const progressKey = async (uid, dbFor) => {
+  const { record, fences } = await deletionState(uid, dbFor);
   return JSON.stringify([record?.next_attempt_at, record?.attempt, record?.completed_at, fences]);
 };
 
@@ -129,7 +129,7 @@ async function sweepUntilCompleted(uid, clock, extra = {}) {
   for (let sweep = 1; sweep <= 8; sweep += 1) {
     const record = (await db.collection("accountDeletionRequests").doc(uid).get()).data();
     if (record.completed_at) return sweep - 1;
-    const key = await progressKey(uid);
+    const key = await progressKey(uid, extra.dbFor);
     still = key === last ? still + 1 : 0;
     last = key;
     if (still >= STALL_SWEEPS) {
@@ -146,22 +146,23 @@ async function sweepUntilCompleted(uid, clock, extra = {}) {
 // were STALL_CHUNKS times in a row, or a step a run replays STALL_STEPS times, is a stall. The hook throws
 // and records it, and afterEach fails the test with the state even when the run swallowed the throw.
 const stalls = [];
-function stallHooks() {
+function stallHooks(dbFor = () => db) {
   const chunks = new Map();
   const steps = new Map();
   return {
     async afterStep(name, context = {}) {
       if (name === "archiveCascadeChunk") {
-        const operationRef = db.collection("family").doc(context.familyId).collection("lifecycleOperations").doc(context.operationId);
+        const database = dbFor(context.databaseId);
+        const operationRef = database.collection("family").doc(context.familyId).collection("lifecycleOperations").doc(context.operationId);
         const operation = (await operationRef.get()).data() ?? null;
         const key = JSON.stringify([operation?.state, operation?.cursor]);
         const seen = chunks.get(context.operationId);
         const count = seen?.key === key ? seen.count + 1 : 1;
         chunks.set(context.operationId, { key, count });
         if (count >= STALL_CHUNKS) {
-          const items = await db.collection("family").doc(context.familyId).collection("lifecycleOperationTargets")
+          const items = await database.collection("family").doc(context.familyId).collection("lifecycleOperationTargets")
             .doc(context.operationId).collection("items").get();
-          const family = (await db.collection("family").doc(context.familyId).get()).data() ?? null;
+          const family = (await database.collection("family").doc(context.familyId).get()).data() ?? null;
           const stall = { kind: "archiveCascadeChunk", count, context, operation, itemCount: items.size, family };
           stalls.push(plain(stall));
           throw new Error(`stall: ${JSON.stringify(plain(stall))}`);
@@ -172,10 +173,21 @@ function stallHooks() {
       const count = (steps.get(key) || 0) + 1;
       steps.set(key, count);
       if (count >= STALL_STEPS) {
-        const stall = { kind: "step", name, count, state: await deletionState(context.uid) };
+        const stall = { kind: "step", name, count, state: await deletionState(context.uid, dbFor) };
         stalls.push(plain(stall));
         throw new Error(`stall: ${JSON.stringify(plain(stall))}`);
       }
+    },
+  };
+}
+
+// A test that needs its own hook keeps the stall checks: its hook runs first, then the checks.
+function withStallHooks(afterStep, dbFor) {
+  const stall = stallHooks(dbFor);
+  return {
+    async afterStep(name, context = {}) {
+      await afterStep(name, context);
+      await stall.afterStep(name, context);
     },
   };
 }
@@ -316,12 +328,10 @@ test("step 1b reads the S0 guard at the step, not at the run's start (r1 B1)", a
   // finds the family due and skips; only step 1b can write the cascade.
   await familyRef.update({ scheduled_hard_delete_at: ts(new Date(NOW.getTime() + 1000)) });
   let chunks = 0;
-  deletionHooks.set({
-    async afterStep(name, context = {}) {
-      if (name === "detachFamilies" && context.uid === b) clock.advance(1000);
-      if (name === "archiveCascadeChunk" && context.familyId === familyRef.id && context.memberId === members[b]) chunks += 1;
-    },
-  });
+  deletionHooks.set(withStallHooks(async (name, context) => {
+    if (name === "detachFamilies" && context.uid === b) clock.advance(1000);
+    if (name === "archiveCascadeChunk" && context.familyId === familyRef.id && context.memberId === members[b]) chunks += 1;
+  }));
   await request(b, clock);
   assert.equal(chunks, 0, "S0: step 1b writes no cascade into a family that is due for purge when the step runs");
 });
@@ -382,9 +392,9 @@ test("re-auth gate: an old sign-in is refused, a repeat call skips the gate, a b
   assert.equal((await db.collection("accountDeletions").doc(uid).get()).exists, false);
   await assert.rejects(request(uid, clock, { appleRevocation: "maybe" }), (error) => error.code === "invalid-argument");
 
-  deletionHooks.set({ afterStep(name) { if (name === "detachFamilies") throw new Error("killed"); } });
+  deletionHooks.set(withStallHooks((name) => { if (name === "detachFamilies") throw new Error("killed"); }));
   assert.equal((await request(uid, clock)).state, "inProgress");
-  deletionHooks.set({});
+  deletionHooks.set(stallHooks());
   clock.advance(2 * MINUTE);
   const repeat = await request(uid, clock, { ageSeconds: 3600 });
   assert.equal(repeat.state, "completed", "a repeat call with an old sign-in finishes the job");
@@ -394,9 +404,9 @@ test("the fence refuses acceptJoinFamily, the invite lookup quota and restoreMem
   const clock = manualClock(NOW);
   const [uid, other] = [await newUser("fence"), await newUser("fence-other")];
   const { familyId, familyRef, members } = await seedFamily({ label: "fence", parents: [uid, other] });
-  deletionHooks.set({ afterStep(name) { if (name === "detachFamilies") throw new Error("killed"); } });
+  deletionHooks.set(withStallHooks((name) => { if (name === "detachFamilies") throw new Error("killed"); }));
   await request(uid, clock);
-  deletionHooks.set({});
+  deletionHooks.set(stallHooks());
   await assert.rejects(consumeInviteLookupQuota("(default)", uid, NOW), /account_deletion_requested/);
   await assert.rejects(acceptJoinFamily("(default)", {
     uid, userId: uid, familyId, inviteToken: `invite-${members[other]}`,
@@ -464,7 +474,7 @@ for (const step of [...STEP_NAMES, "enqueueRecord", "deleteAuth"]) {
     const clock = manualClock(NOW);
     const account = await twoFamilyAccount(`kill-${step}`);
     let killed = false;
-    deletionHooks.set({ afterStep(name) { if (name === step && !killed) { killed = true; throw new Error(`killed after ${step}`); } } });
+    deletionHooks.set(withStallHooks((name) => { if (name === step && !killed) { killed = true; throw new Error(`killed after ${step}`); } }));
     const first = request(account.uid, clock);
     if (step === "enqueueRecord") await assert.rejects(first, /killed/);
     else assert.equal((await first).state, "inProgress");
@@ -511,9 +521,9 @@ test("deleteUser failing backs off, and the sweeper completes the deletion", asy
 test("a stale claim is picked up once its lease runs out", async () => {
   const clock = manualClock(NOW);
   const uid = await newUser("stale");
-  deletionHooks.set({ afterStep(name) { if (name === "enqueueRecord") throw new Error("crash before the run"); } });
+  deletionHooks.set(withStallHooks((name) => { if (name === "enqueueRecord") throw new Error("crash before the run"); }));
   await assert.rejects(request(uid, clock), /crash/);
-  deletionHooks.set({});
+  deletionHooks.set(stallHooks());
   await db.collection("accountDeletionRequests").doc(uid).update({ next_attempt_at: new Date(NOW.getTime() + 10 * MINUTE) });
   clock.advance(5 * MINUTE);
   const early = await sweepAccountDeletions(deps(clock));
@@ -529,6 +539,7 @@ test("D1: a dev-database family is deleted through the prod record, with its map
   const dev = getFirestore(admin.app(), "parentodo-dev");
   const resolve = (databaseId) => (databaseId === "parentodo-dev" ? dev : db);
   const extra = { dbFor: resolve, databases: ["parentodo-dev", "parentodo-prod"] };
+  deletionHooks.set(stallHooks(resolve));
   const uid = await newUser("devfamily");
   const familyRef = dev.collection("family").doc(uniqueId("dev"));
   await familyRef.set(familyFields({ createdBy: uid, activeParents: [uid], now: NOW }));
