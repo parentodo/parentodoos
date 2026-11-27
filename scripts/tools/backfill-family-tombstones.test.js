@@ -1,6 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const backfill = require("./backfill-family-tombstones");
 const { run } = backfill;
 const check = require("./check-family-id-reuse");
@@ -116,4 +118,45 @@ test("F1: the backfill exits 0 when no pending family exists now", async () => {
   } finally {
     console.log = log;
   }
+});
+
+const CLI = path.join(__dirname, "backfill-family-tombstones.js");
+const PRELOAD = path.join(__dirname, "family-id-tombstone-cli-fake.js");
+function spawnCli(args, seeds) {
+  return spawnSync(process.execPath, ["--require", PRELOAD, CLI, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, FAMILY_ID_TOMBSTONE_SEEDS: JSON.stringify(seeds) },
+  });
+}
+const livePending = () => ({
+  accountDeletions: { b: { database_done: false, families: { f: { case: "lastParent", purged: true } } } },
+  family: { f: { created_by: "x" } },
+});
+const cleanPending = () => ({ accountDeletions: { a: { database_done: false, families: { g: { case: "lastParent", purged: true } } } } });
+
+test("the real CLI process exits 2 on a live pending family in a dry run, and 0 when there is none", () => {
+  const live = spawnCli(["--project", "fake", "--database", "parentodo-dev"], { "parentodo-dev": livePending() });
+  assert.equal(live.status, 2, live.stderr);
+  assert.match(live.stderr, /parentodo-dev: f \(uid b, purged true\)/);
+  assert.match(live.stdout, /"applied": false/);
+  const clean = spawnCli(["--project", "fake", "--database", "parentodo-dev"], { "parentodo-dev": cleanPending() });
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /"wouldWrite": \[\n\s+"g"/);
+});
+
+test("a live family only in the second default database (prod) still exits 2 and names prod", async () => {
+  const dbs = { "parentodo-dev": fakeDb(cleanPending()), "parentodo-prod": fakeDb(livePending()) };
+  const errors = [];
+  const { log, error } = console;
+  console.log = () => {};
+  console.error = (line) => errors.push(line);
+  let code;
+  try {
+    code = await backfill.main(["--project", "fake"], (name) => dbs[name].db);
+  } finally {
+    Object.assign(console, { log, error });
+  }
+  assert.equal(code, 2);
+  assert.match(errors.join("\n"), /parentodo-prod: f \(uid b, purged true\)/);
+  assert.doesNotMatch(errors.join("\n"), /parentodo-dev:/);
 });
