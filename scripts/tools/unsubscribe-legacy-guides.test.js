@@ -324,6 +324,22 @@ test("an order larger than the default 1 MiB output buffer still reads", () => {
   assert.deepEqual(guard.refusals, []);
 });
 
+test("an order is read only from a regular file entry: executable passes, symlink and other modes are refused", () => {
+  const origin = originRepo();
+  const ordersDir = path.join(origin.owner, "scripts/tools/owner-orders");
+  fs.mkdirSync(ordersDir, { recursive: true });
+  fs.writeFileSync(path.join(ordersDir, "exec.txt"), orderBody("exec", "parentodo-prod", "apply"), { mode: 0o755 });
+  fs.writeFileSync(path.join(origin.owner, "target.txt"), orderBody("link", "parentodo-prod", "apply"));
+  fs.symlinkSync("../../../target.txt", path.join(ordersDir, "link.txt"));
+  origin.git(origin.owner, "add", "-A");
+  origin.git(origin.owner, "commit", "-q", "-m", "modes");
+  origin.git(origin.owner, "push", "-q", "origin", "dev/build");
+  const guard = (id) => guardTarget(parseArgs(["--apply", ...P, "--database", "parentodo-prod", "--owner-order", id]), {},
+    { orderSource: origin.source, now: NOW });
+  assert.deepEqual(guard("exec").refusals, []);
+  assert.match(guard("link").refusals[0], /is not at origin\/dev\/build/);
+});
+
 test("the order-check git gets only allow-listed variables, with HOME from the account", () => {
   const os = require("node:os");
   const given = {
