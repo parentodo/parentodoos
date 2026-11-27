@@ -251,6 +251,20 @@ test("a row's env reaches its own run alone, is part of its key, and a row may r
   assert.doesNotMatch(callFor(fixture, "unit"), new RegExp(`-skip-testing:ParentodoTests/${A}`), "unit=keep leaves the type in the unit pass");
 });
 
+test("the full gate's FSCHED_GRAPH_SHARDS=all reaches the unit pass alone and moves no replay key", async (t) => {
+  const fixture = replayFixture(t, [A, B]);
+  const envLog = path.join(fixture.root, "xcodebuild-env.log");
+  assert.equal((await fixture.build()).status, 0);
+  const gate = await fixture.build({ XCODEBUILD_ENV_LOG: envLog, FSCHED_GRAPH_SHARDS: "all" });
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  const rotation = parseInt(execFileSync("git", ["rev-parse", "HEAD"], { cwd: fixture.root, encoding: "utf8" })[0], 16);
+  assert.deepEqual(envByBundle(envLog), {
+    "Parentodo-unit.xcresult": `TEST_RUNNER_FSCHED_GRAPH_ROTATION=${rotation} TEST_RUNNER_FSCHED_GRAPH_SHARDS=all`,
+    "Parentodo-integration.xcresult": "",
+  });
+  assert.deepEqual(replayed(fixture), [], "FSCHED_GRAPH_SHARDS is no part of a replay key");
+});
+
 test("a row's timeout column limits its run, per CPU, and TEST_TIMEOUT still overrides it", async (t) => {
   const fixture = replayFixture(t, [A, B], { [A]: ["timeout=77/99"] });
   for (const [environment, a, b] of [
