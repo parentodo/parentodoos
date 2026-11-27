@@ -47,22 +47,14 @@ source "$SCRIPT_DIR/lib/covering-candidates.sh"
 source "$SCRIPT_DIR/lib/report-rules.sh"
 # shellcheck source=scripts/review/lib/direct-exempt.sh
 source "$SCRIPT_DIR/lib/direct-exempt.sh"
+# shellcheck source=scripts/review/lib/merge-shape.sh
+source "$SCRIPT_DIR/lib/merge-shape.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-
-# The merge direction that needs a receipt of its own: the integration line takes a lane. Range mode passes the range
-# start as RANGE_BASE: every merge of a train has it in its first parent, a lane that merged dev/build into itself (even
-# with -s ours) only in its merged parent. Otherwise the line is local dev/build (everything, with no dev/build).
-RANGE_BASE=""
-on_integration_line() {
-  if [ -n "$RANGE_BASE" ]; then is_ancestor "$RANGE_BASE" "$1"; return; fi
-  local integ; integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
-  [ -z "$integ" ] || is_ancestor "$1" "$integ"
-}
 
 # Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
 # (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
@@ -237,46 +229,46 @@ verify_with() {
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
   local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
-  # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
-  # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
-  # side is unreviewed, so that merge is never covered this way - identified by its first parent being off the line
-  # (on_integration_line). Without this rule every lane merge made the next lane's merge unmergeable.
-  local parent_list first_parent merged_parent own_paths
+  # A merge the line made (merge_shape line or pull) combines one already receipted side with the line and changes
+  # nothing of its own, so that side's receipt covers the merge. A lane merging the line INTO itself has shape lane: its
+  # own side is unreviewed, so it keeps needing its own receipt and inherits no other lane's approval. Without this rule
+  # every lane merge made the next lane's merge unmergeable.
+  local parent_list first_parent merged_parent own_paths shape=lane
   parent_list="$(git rev-list --parents -n 1 "$rev_sha" 2>/dev/null | cut -d' ' -f2-)"
   if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
     first_parent="$(printf '%s' "$parent_list" | cut -d' ' -f1)"
     merged_parent="$(printf '%s' "$parent_list" | cut -d' ' -f2)"
-    # The merge has to have been made on the integration line: its first parent sits on the line, its merged
-    # parent is the lane. A lane merging the base into itself has it the other way round and keeps needing its own
-    # receipt, which is what stops an unreviewed lane from inheriting the base's approval.
-    if on_integration_line "$first_parent"; then
-      own_paths="$(merge_own_paths "$rev_sha")"
-      if [ -n "$own_paths" ]; then
-        own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
-      else
-        for file in "${receipts[@]}"; do
-          [ "$(field verdict "$file")" = "APPROVE" ] || continue
-          r_base="$(field baseSha "$file")"
-          r_head="$(field headSha "$file")"
-          [ -n "$r_base" ] && [ -n "$r_head" ] || continue
-          is_ancestor "$r_base" "$merged_parent" || continue
-          is_ancestor "$merged_parent" "$r_head" || continue
-          # The merge lands what the merged parent has and the first parent lacks, and a receipt base the first parent
-          # already contains leaves none of that out. --base from verify-merge is merge-base(first, merged), so this is
-          # the same test there; a range start (check-review-receipts A..B) can sit before a lane that branched later.
-          if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
-          if is_self_receipt "$file"; then
-            [ -z "$(independent_rejection "$r_head")" ] || continue
-            # Judge exactly what the merge lands: its first parent against the merge commit. A range start before the
-            # lane base would also count dev/build's own commits, and merge-base..merged misses a merge that takes the
-            # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
-            self_eligible "$first_parent" "$rev_sha" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
-          fi
-          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
-            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
-          return 0
-        done
-      fi
+    shape="$(merge_shape "$first_parent" "$merged_parent")"
+  fi
+  if [ "$shape" != lane ]; then
+    own_paths="$(merge_own_paths "$rev_sha")"
+    if [ -n "$own_paths" ]; then
+      own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
+    elif [ "$shape" = pull ] && ! is_clean_merge "$rev_sha" "$first_parent" "$merged_parent"; then
+      own_fail="$(clean_merge_message "${rev_sha:0:12}")"
+    else
+      for file in "${receipts[@]}"; do
+        [ "$(field verdict "$file")" = "APPROVE" ] || continue
+        r_base="$(field baseSha "$file")"
+        r_head="$(field headSha "$file")"
+        [ -n "$r_base" ] && [ -n "$r_head" ] || continue
+        is_ancestor "$r_base" "$merged_parent" || continue
+        is_ancestor "$merged_parent" "$r_head" || continue
+        # The merge lands what the merged parent has and the first parent lacks, and a receipt base the first parent
+        # already contains leaves none of that out. --base from verify-merge is merge-base(first, merged), so this is
+        # the same test there; a range start (check-review-receipts A..B) can sit before a lane that branched later.
+        if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
+        if is_self_receipt "$file"; then
+          [ -z "$(independent_rejection "$r_head")" ] || continue
+          # Judge exactly what the merge lands: its first parent against the merge commit. A range start before the
+          # lane base would also count dev/build's own commits, and merge-base..merged misses a merge that takes the
+          # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
+          self_eligible "$first_parent" "$rev_sha" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
+        fi
+        printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
+          "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
+        return 0
+      done
     fi
   fi
 

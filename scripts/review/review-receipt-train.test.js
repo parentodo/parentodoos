@@ -214,6 +214,11 @@ test("range mode refuses a pull whose merged parent is only a local branch or ta
 
 test("range mode refuses a pull whose origin tip no receipt covers", (t) => {
   const { repo, tip } = pullRepo(t, { origin: { "functions/src/c.js": "module.exports = 2;\n" }, originReceipt: null });
+  // Another lane's receipt, so the store is not empty and the merge reaches the receipt rules.
+  git(repo, "checkout", "-q", "-b", "other-lane", `${tip}~1`);
+  const other = commitFiles(repo, "other-lane", { "docs/o.md": "o\n" });
+  assert.equal(recordSelf(repo, `${tip}~1..${other}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
   const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
   for (const [when, checked] of checkPull(repo, tip, merge)) {
     assert.notEqual(checked.status, 0, `${when}: origin/dev/build is a local ref and vouches for nothing`);
