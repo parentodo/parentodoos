@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // GATE-NO-SKIP (check 76): the merge gate runs everything, so no script it runs may read a stamp, a recorded pass or
 // a cache without a MERGE_GATE branch. The closure is every script a diff-risk.js GATES row names (a new row joins by
-// itself), local-build.sh with scripts/build/lib, preflight, run-checks.sh with checks.d, verify-arch.sh and the release
-// gate, plus every file they source. A hit is a line with a stamp, pass, pass-store ref, cache variable, signature or
+// itself), local-build.sh with scripts/build/lib, preflight, run-checks.sh with checks.d, verify-arch.sh, the release
+// gate and parentodo-ios/scripts (the Xcode build phases), plus every script they source or run (pulled() below). A hit is a line with a stamp, pass, pass-store ref, cache variable, signature or
 // "skipped:" word. It passes when its function reads MERGE_GATE or calls a function of the same file that does (outside
 // any function: such a line within 20 lines); otherwise ALLOW must name it with a reason. A static check sees that MERGE_GATE is read, not
 // that it gates the read: the behavior tests of each reader prove that part.
@@ -20,9 +20,10 @@ const FIXED = [
   "scripts/verify/checks.d/*.sh",
   "scripts/verify/verify-arch.sh",
   "scripts/release/release-verify.sh",
+  "parentodo-ios/scripts/*.sh",
 ];
 
-const HIT = [/(?<!time)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/];
+const HIT = [/(?<!time|gate-)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/];
 const READS_GATE = /\$\{?MERGE_GATE\b|env\.MERGE_GATE\b/;
 const TOP_WINDOW = 20;
 
@@ -53,6 +54,20 @@ const ALLOW = [
   { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^record (staged|all) /, reason: "writes the check passes; the merge gate still records" },
   { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^echo "run-checks: \$ran checks passed and \$hits had already passed on tree /, reason: "the summary line; under MERGE_GATE=true no check is a hit" },
   { file: "scripts/verify/run-checks.sh", scope: "record", reason: "writes the check pass; the merge gate still records" },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'stamp="$DERIVED_FILE_DIR/gate-$name.stamp"', reason: "local-build.sh --gate removes every gate-*.stamp before its first xcodebuild, so the phase runs" },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$current" ]; then', reason: "local-build.sh --gate removes every gate-*.stamp before its first xcodebuild, so the phase runs" },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: "printf '%s\\n' \"$current\" > \"$stamp\"", reason: "writes the stamp after a pass; the merge gate still records" },
+  { file: "scripts/build/sim-guard.sh", match: /\b(?:stamp_path|stamp_field|stamp_age|stamp_owned|write_stamp)\b|^local count line udid name age held stamp$|^stamp=no$|^log "keep \$udid: stamp owner is alive"$|^echo "device=.* stamp=\$stamp / , reason: "a boot stamp marks which process booted a simulator, not a pass" },
+  { file: "scripts/tools/validate-siri-artifact.js", scope: "validate", match: /^console\.error\(\x60Siri artifact check skipped: built with Xcode \$\{info\.DTXcode\}; Siri skills need Xcode 27\x60\);$|, skipped: "Siri skills need Xcode 27" \};$/, reason: "an Xcode 26 build has no Siri skills to check: a skip by toolchain, not by a pass" },
+  { file: "scripts/verify/agent-command-policy.js", scope: "(top)", match: /^const REPLAY_CACHE_ENV = /, reason: "names the pass stores an agent command may not write; reads none" },
+  { file: "scripts/verify/agent-command-rules.js", match: /^const (?:PASS_STORE|STAMP_NAME) = |^"parentodo-render-suites\.unit\.stamp", "last-verdict\.txt"|^if \(PASS_STORE\.test\(arg\) \|\| STAMP_NAME\.test\(arg\)\) return true;$|forgedPass\(\) : null;$/, reason: "names the pass stores an agent command may not write; reads none" },
+  { file: "scripts/verify/check-gate-no-skip.js", scope: "(top)", match: /^const (?:HIT|PREFLIGHT_SKIPS) = |^\{ file: "/, reason: "the check's own patterns and ALLOW table" },
+  { file: "scripts/verify/check-gate-no-skip.js", match: /problems\.push\("GATE-NO-SKIP: /, reason: "a problem message" },
+  { file: "scripts/verify/check-stamps.js", scope: "(top)", line: 'const refOf = (slot) => "refs/parentodo-checks/" + slot.mode + "/" + slot.tree + (slot.mode === "staged" ? "/" + slot.base : "");', reason: "the check pass store; run-checks.sh lookup() turns every hit into a run under MERGE_GATE=true" },
+  { file: "scripts/verify/check-stamps.js", scope: "staleRefs", line: 'const listed = git(cwd, ["for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", "refs/parentodo-checks/"]);', reason: "lists old passes to prune them; skips nothing" },
+  { file: "scripts/verify/check-stamps.js", scope: "main", line: 'console.error("usage: check-stamps.js lookup|record <root> <all|staged> <tree> <base|-> <check id>...");', reason: "the usage message" },
+  { file: "scripts/verify/functions-test-deps.js", scope: "select", line: 'reason: "FUNCTIONS: " + picked.length + " of " + all + " test files selected (" + shown + "), " + (all - picked.length) + " skipped: they read no changed file",', reason: "selection runs under --staged only; the gate runs check 50 with --all" },
+  { file: "scripts/verify/merge-gate.js", match: /^function stamped\(cwd, tier, tree\) \{$|^return Object\.keys\(RANK\)\.some\(.*"refs\/gates\/"|^if \(tier === "docs" \|\| stamped\(cwd, tier, tree\)\) return null;$|^"If the gate ran on another Mac, |^module\.exports = \{ checkStaged, checkPush, stamped \};$|^git\(cwd, \["update-ref", "refs\/gates\/" \+ arg|^console\.log\("refs\/gates\/" \+ arg/, reason: "admission: a merge or push needs the tier stamp the gate writes; the gate never skips on it" },
 ];
 
 const glob = (pattern) => new RegExp("^" + pattern.replace(/\./g, "\\.").replace(/\*/g, "[^/]*") + "$");
@@ -81,30 +96,86 @@ function rowScripts(row) {
   return out;
 }
 
-// The scripts this file pulls in: a shim's implementation, a relative require of a .js file, and each "source"/"." line
-// that ends in a .sh path (one that is all variable, such as a generated ports file, is not followed). That path, and
-// each tail of it, is tried from the file's folder, its parent and the top of the repo, the folders a $SCRIPT_DIR or
-// $root can name.
+// A script path in a line: an optional $VAR/, ./ or ../ start, folders, and a name with a script extension.
+const SCRIPT_PATH = /(?<![\w.\/$-])((?:\$\{?\w+\}?\/|~\/)?(?:[\w.-]+\/)*[\w-][\w.-]*\.(?:sh|js|mjs|cjs|py))(?![\w.\/-])/g;
+// What may stand before a path a shell line runs or sources: a command start, or a runner word, then flags and VAR=x.
+const RUNS = /(?:^|[;&|({!]|\$\(|\b(?:then|do|else|if|elif|while|until|exec|time|env|xargs|source|bash|sh|zsh|node))\s*$|(?:^|[\s;&|])\.\s+$/;
+const SPAWNS = /(?:\bspawn|\bspawnSync|(?<!\.)\bexec|\bexecSync|\bexecFile|\bexecFileSync|\bfork)\(/;
+// Folders whose scripts belong to the gate. App and functions code that a check reads as data is not followed.
+const FOLLOWED = /^(?:scripts|parentodo-ios\/scripts|\.agents\/skills|functions\/tools)\//;
+
+// A shell line as the check reads it: a command substitution with no script path in it becomes $X, a quoted string with
+// a space in it (a message) is blanked, and the other quotes drop. So source "$(dirname "$0")/lib/x.sh" || exit 1 reads
+// as source $X/lib/x.sh || exit 1. A path assigned to a variable (FORMAL_CHECK_SCRIPT=...) is named for a later run.
+function shellRuns(line) {
+  const code = line
+    .replace(/\$\((?:[^()]|\([^()]*\))*\)/g, (m) => (/\.(?:sh|js|mjs|cjs|py)\b/.test(m) ? m : "$X"))
+    .replace(/"[^"]*"|'[^']*'/g, (m) => (/\s/.test(m) ? '""' : m.slice(1, -1)))
+    .replace(/\s+#\s.*$/, "");
+  const ran = [];
+  for (const m of code.matchAll(SCRIPT_PATH)) {
+    const before = code.slice(0, m.index);
+    if (/\b\w+=$/.test(before)) ran.push({ script: m[1], named: true });
+    else if (RUNS.test(before.replace(/(?:\s+-[\w-]+(?:=\S*)?|\s*\b\w+=\S*\s)+\s*$/, " "))) ran.push({ script: m[1] });
+  }
+  return ran;
+}
+
+// A JS line runs a script when it calls child_process, or a function of the file that does. There a string constant
+// (const NAME = "text", or NAME + "text" of one) stands for its name.
+function jsRuns(text) {
+  const consts = new Map();
+  for (const m of text.matchAll(/^const (\w+) = (?:(\w+) \+ )?"([^"\n]*)";$/gm)) {
+    if (m[2] === undefined) consts.set(m[1], m[3]);
+    else if (consts.has(m[2])) consts.set(m[1], consts.get(m[2]) + m[3]);
+  }
+  const lines = text.split("\n");
+  const runners = [...functions(lines)].filter(([, [a, b]]) => lines.slice(a, b + 1).some((l) => SPAWNS.test(l))).map(([name]) => name);
+  const runs = (line) => SPAWNS.test(line) || runners.some((fn) => new RegExp("\\b" + fn + "\\(").test(line));
+  return (line) => {
+    if (!runs(line)) return [];
+    const code = line
+      .replace(/\b\w+\b/g, (w) => (consts.has(w) ? '"' + consts.get(w) + '"' : w))
+      .replace(/path\.(?:join|resolve)\(([^()]*)\)/g, (m, args) => '"' + [...args.matchAll(/"([^"]*)"/g)].map((a) => a[1]).join("/") + '"');
+    return [...code.matchAll(/["'\x60]([^"'\x60\s]+\.(?:sh|js|mjs|cjs|py))["'\x60]/g)].map((m) => ({ script: m[1] }));
+  };
+}
+
+// The repo file a script path names: the path and each tail of it, from the file's folder, its parents, the top of the
+// repo, parentodo-ios and functions (the folders a $SCRIPT_DIR, $root or $IOS_DIR can name).
+function resolve(root, rel, script) {
+  const parts = script.replace(/^(?:\$\{?\w+\}?|~)\//, "").split("/");
+  const dir = path.dirname(rel);
+  const bases = [dir, path.dirname(dir), path.dirname(path.dirname(dir)), ".", "parentodo-ios", "functions"];
+  const tails = parts.map((_, k) => parts.slice(k).join("/"));
+  return tails.flatMap((tail) => bases.map((base) => path.normalize(path.join(base, tail)))).find((p) => !p.startsWith("..") && isFile(root, p));
+}
+
+// The scripts this file pulls in: a shim's implementation, a relative require, and every script it runs or sources
+// (bash/sh/zsh/node <path>, ./path, "$dir/x.sh", source x || ..., a child_process call). A named script the check
+// cannot find is a problem, so a stamp read there would not go unseen. A path that is all variable (a generated ports
+// file, a check id) is not followed, and neither are tests.
 function pulled(root, rel, text, problems) {
   const out = [];
   const shim = /Entry-point shim\. Implementation: (scripts\/\S+)/.exec(text);
   if (shim) out.push(shim[1]);
-  if (rel.endsWith(".js")) {
-    for (const m of text.matchAll(/require\(\s*"(\.\.?\/[^"]+)"\s*\)/g)) {
-      const p = path.normalize(path.join(path.dirname(rel), m[1]));
-      const found = [p, p + ".js"].find((f) => isFile(root, f));
-      if (found) out.push(found);
-    }
-  }
+  const js = /\.(?:js|mjs|cjs)$/.test(rel);
+  const runs = js ? jsRuns(text) : shellRuns;
   text.split("\n").forEach((line, i) => {
-    const m = /^\s*(?:source|\.)\s+.*?([\w.-]+(?:\/[\w.-]+)*\.sh)"?\s*$/.exec(line);
-    if (!m) return;
-    const parts = m[1].split("/");
-    const dir = path.dirname(rel);
-    const tails = parts.map((_, k) => parts.slice(k).join("/"));
-    const found = tails.flatMap((tail) => [dir, path.dirname(dir), "."].map((base) => path.normalize(path.join(base, tail)))).find((p) => isFile(root, p));
-    if (found) out.push(found);
-    else problems.push("GATE-NO-SKIP: " + rel + " sources a script the check cannot find (" + line.trim() + "), so a stamp read there would go unseen, at " + rel + ":" + (i + 1) + ". Fix: source it by a path under scripts/ from the file's folder, its parent or the top of the repo, or update pulled() in scripts/verify/check-gate-no-skip.js.");
+    if (comment(rel, line)) return;
+    if (js) {
+      for (const m of line.matchAll(/require\(\s*"(\.\.?\/[^"]+)"\s*\)/g)) {
+        const p = path.normalize(path.join(path.dirname(rel), m[1]));
+        const found = [p, p + ".js"].find((f) => isFile(root, f));
+        if (found) out.push(found);
+      }
+    }
+    for (const { script, named } of runs(line)) {
+      if (/\.test\.js$/.test(script)) continue;
+      const found = resolve(root, rel, script);
+      if (found && FOLLOWED.test(found)) out.push(found);
+      else if (!found && !named) problems.push("GATE-NO-SKIP: " + rel + (/^\s*(?:source|\.)\s/.test(line) ? " sources" : " runs") + " a script the check cannot find (" + line.trim() + "), so a stamp read there would go unseen, at " + rel + ":" + (i + 1) + ". Fix: name it by a path from the file's folder, its parent or the top of the repo, or teach resolve() in scripts/verify/check-gate-no-skip.js the folder.");
+    }
   });
   return out;
 }

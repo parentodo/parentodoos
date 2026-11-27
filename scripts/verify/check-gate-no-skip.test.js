@@ -7,12 +7,12 @@ const { check } = require("./check-gate-no-skip");
 
 const REPO = path.resolve(__dirname, "../..");
 
-// A copy of scripts/ and parentodo-ios/scripts/ (no tests) that a case edits by text, so no case needs git history.
+// A copy of the gate scripts (no tests) that a case edits by text, so no case needs git history.
 function tree(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-no-skip-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const dir of ["scripts", "parentodo-ios/scripts"]) {
-    fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (src) => !/node_modules|\.test\.js$/.test(src) });
+  for (const dir of ["scripts", "parentodo-ios/scripts", "functions/tools", ".agents/skills"]) {
+    fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (src) => !/node_modules|\.test\.js$/.test(src) && (fs.statSync(src).isDirectory() || /\.(?:sh|js|py)$/.test(src)) });
   }
   const file = (rel) => path.join(root, rel);
   const edit = (rel, from, to) => {
