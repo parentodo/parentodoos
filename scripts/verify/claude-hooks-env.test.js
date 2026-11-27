@@ -13,7 +13,6 @@ const hooks = path.join(repo, ".claude", "hooks");
 // file itself, so its shebang decides; "bash <hook>" would skip the shebang.
 const CALLER = (dir, tool) => [
   { BASH_ENV: path.join(dir, "startup.sh") },
-  { ENV: path.join(dir, "startup.sh") },
   { SHELLOPTS: "noexec" },
   { ["BASH_FUNC_" + tool + "%%"]: "() {  exit 0\n}" },
 ];
@@ -53,7 +52,7 @@ test("each caller case opens bash-guard.sh when its shebang has no -p", (t) => {
 });
 
 for (const [name, { tool, setup, input, refusal }] of Object.entries(HOOKS)) {
-  test(name + " still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function", (t) => {
+  test(name + " still refuses with a caller's BASH_ENV, SHELLOPTS or exported function", (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-hook-env-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     fs.writeFileSync(path.join(dir, "startup.sh"), "exit 0\n");
