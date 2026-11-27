@@ -194,5 +194,26 @@
     "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
     "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
     "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/tools/unsubscribe-legacy-guides.test.js",
+    "from": "js: the trust anchor is the repo's signers file, whatever HOME says",
+    "to": "js: an order counts only as published on origin/dev/build, not from the worktree or a local commit",
+    "reason": "Lead review r1 (2026-11-27) replaced the signed local owner order with an order read from origin/dev/build; the test still proves where the order must come from and what is refused.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/tools/unsubscribe-legacy-guides.test.js",
+    "from": "js: the default trust anchor counts only when committed and unchanged",
+    "to": "js: the default order source is the parentodo repository's dev/build and refuses another remote",
+    "reason": "Lead review r1 (2026-11-27) replaced the signed local owner order with an order read from origin/dev/build; the test still proves where the order must come from and what is refused.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/tools/unsubscribe-legacy-guides.test.js",
+    "from": "js: a production apply with a signed order records the order text in the run record",
+    "to": "js: a production apply with a published order records the order and claims it once",
+    "reason": "Orders are no longer signed files (lead review r1); the test still proves the run record keeps the order and that an apply order is claimed once.",
+    "commit": "0000000"
   }
 ]

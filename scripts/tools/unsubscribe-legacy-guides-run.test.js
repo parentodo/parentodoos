@@ -9,7 +9,7 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 
 const {
-  MIGRATION_ID, formatReport, parseArgs, run, NOW, tempDir, ledgerName, RUN_ID, fakeFirestore, T0, stage, seed, runWith, DRY_COUNTS, P,
+  MIGRATION_ID, formatReport, parseArgs, run, NOW, tempDir, ledgerName, RUN_ID, fakeFirestore, T0, stage, seed, runWith, DRY_COUNTS, P, fakeAdmin, main,
 } = require("./unsubscribe-legacy-guides.fixtures");
 
 test("a dry run counts, writes nothing and never reads a Custom Todo", async () => {
@@ -80,7 +80,7 @@ test("apply unsubscribes, writes a ledger per subscription and a completed run r
   assert.deepEqual(ledger.entries[0].before, seed()["family/f1/guideSubscriptions/g1__c1"]);
   assert.ok(`${runPath}/writes/${ledgerName("f1", "g2__c1")}` in data);
   assert.equal(`${runPath}/writes/${ledgerName("f1", "g3__c1")}` in data, false);
-  assert.deepEqual([runDoc.owner_order_sha256, runDoc.families], [null, []]);
+  assert.deepEqual([runDoc.owner_order_id, runDoc.owner_order_commit, runDoc.families], [null, null, []]);
   assert.deepEqual(fake.readLog.filter((read) => read.includes("custom-")), []);
 });
 
@@ -268,4 +268,39 @@ test("a run record that cannot be finalized names its run id", async () => {
     } };
   })(fake.db.collection);
   await assert.rejects(runWith(fake, ["--apply"]), new RegExp(`finalize failed \\(run ${RUN_ID} could not be finalized`));
+});
+
+test("a --family that names no family is an error in dry run, apply and verify", async () => {
+  const fake = fakeFirestore(seed());
+  const dry = await runWith(fake, ["--family", "f1-typo"]);
+  assert.equal(dry.failed, true);
+  assert.deepEqual(dry.report.errors, [{ path: "family/f1-typo", message: "family not found (check the --family id)" }]);
+  const applied = await runWith(fake, ["--apply", "--family", "f1-typo", "--family", "f2"]);
+  assert.equal(applied.failed, true);
+  assert.deepEqual([applied.report.counts.families, applied.report.counts.unsubscribed, applied.report.counts.errors], [1, 1, 1]);
+  const verified = await runWith(fake, ["--verify", RUN_ID, "--family", "f1-typo"]);
+  assert.equal(verified.failed, true);
+  assert.match(verified.report.failures.join("\n"), /family\/f1-typo: family not found/);
+});
+
+test("verify with Todos to judge passes with exit 2 and a JUDGE line", async () => {
+  const fake = fakeFirestore(seed());
+  const file = path.join(tempDir("snap-"), "s.json");
+  await runWith(fake, ["--snapshot-out", file]);
+  await runWith(fake, ["--apply"]);
+  const clean = await runWith(fake, ["--verify", RUN_ID, "--snapshot", file]);
+  assert.deepEqual([clean.failed, clean.judge], [false, false]);
+  await fake.db.doc("family/f1/todos/custom-1").update({ title: "touched" });
+  const touched = await runWith(fake, ["--verify", RUN_ID, "--snapshot", file]);
+  assert.deepEqual([touched.failed, touched.judge], [false, true]);
+  assert.match(formatReport(parseArgs(["--verify", RUN_ID, ...P]), touched.guard, touched.report), /^VERIFY\n.*\nJUDGE: /);
+  const logs = [];
+  const originalLog = console.log;
+  console.log = (line) => logs.push(line);
+  try {
+    assert.equal(await main(["--verify", RUN_ID, "--snapshot", file, ...P], {}, { resolve: fakeAdmin(fake.db).resolve }), 2);
+  } finally {
+    console.log = originalLog;
+  }
+  assert.match(logs[0], /JUDGE: /);
 });

@@ -19,7 +19,7 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 | `--project ID` | 필수. 기본값이 없다. 없으면 Firestore 클라이언트를 만들지 않고 거절한다 |
 | `--database NAME` | 기본 `parentodo-dev` |
 | `--emulator[=HOST:PORT]` | 에뮬레이터 대상. 기본 `127.0.0.1:8080` |
-| `--owner-order-file FILE` | `parentodo-dev`가 아닌 데이터베이스나 이름에 `prod`가 든 프로젝트를 대상으로 할 때 모든 모드에서 필요한 서명된 오너 지시 파일. 서명은 `FILE.sig` |
+| `--owner-order ID` | `parentodo-4e4c6`+`parentodo-dev` 밖(다른 프로젝트, `parentodo-prod`, 알 수 없는 이름)을 대상으로 할 때 모든 모드에서 필요한 오너 지시 id. 지시는 `origin/dev/build`의 `scripts/tools/owner-orders/ID.txt`다 |
 | `--family ID` | 이 가족만 대상으로 한다(반복 가능). 첫 실행 리허설과 에뮬레이터 테스트용 |
 | `--snapshot-out FILE` | dry-run 전용. 모든 Todo 경로와 `updateTime`을 파일에 쓴다. 빈 projection(`.select()`)으로 읽어 Custom Todo 내용을 가져오지 않는다 |
 | `--snapshot FILE` | verify 전용. 위 파일과 지금을 비교한다 |
@@ -27,8 +27,11 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 출력 첫 줄은 `DRY RUN`, `APPLY`, `VERIFY`이고 둘째 줄은 실제 대상(`project=… database=…` 또는 `emulator=HOST:PORT project=…`)이다. 대상 판정은 Firestore 클라이언트를 만들기 전에 한다.
 
 - 환경 변수 `FIRESTORE_EMULATOR_HOST`가 있는데 `--emulator`가 없으면 거절한다. Admin SDK가 조용히 에뮬레이터에 쓰면서 보고서는 `parentodo-dev`라고 말하게 되기 때문이다. `--emulator`의 호스트와 환경 변수가 다르면 거절한다.
-- `parentodo-dev` 밖(알 수 없는 이름 포함)이나 이름에 `prod`가 든 프로젝트는 dry-run, apply, verify 모두 `--owner-order-file`이 있어야 한다. 파일은 오너가 `ssh-keygen -Y sign -n parentodo-owner-order`로 서명한 텍스트이고, `project=<id>`, `database=<이름>`, `mode=<dry-run|apply|verify>`를 각각 정확히 한 줄씩 적는다. 서명은 레포의 `scripts/tools/owner-order-allowed-signers`(주체 `parentodo-owner`)로 확인한다. `$HOME`과 무관하고, 그 파일이 커밋되어 있고 HEAD와 같을 때만 믿는다(심어 둔 파일이나 고친 파일은 거절). 이 파일은 아직 없다. 오너의 공개 키를 넣는 것은 독립 리뷰 영수증이 필요한 커밋이다. 신뢰 파일이 없거나, 서명이 틀리거나 바뀌었거나, 다른 프로젝트·데이터베이스·모드를 적었거나, 같은 키 줄이 둘이면 거절한다. 통과한 지시 본문과 sha256은 run 문서의 `owner_order`, `owner_order_sha256`에 남는다. apply는 `migrations/guide-park-unsubscribe/orders/{sha256}`를 `create()`로 먼저 차지한다. 이미 있으면(다른 run이 쓴 지시면) 거절한다. 동시에 두 apply가 같은 지시를 써도 하나만 통과한다. 키 이름은 대소문자를 가리지 않고 센다(`Mode=dry-run` 같은 줄이 있으면 거절). prod 대상이면 머리글에 `TARGET IS PRODUCTION`을 찍는다.
-- Firestore 클라이언트는 `main()`(CLI)의 `openFirestore()`만 만든다. `openFirestore()`는 넘겨받은 판정을 믿지 않고 대상 판정을 스스로 다시 한다. `run()`은 주입된 db(`deps.db`)가 없으면 거절한다. 테스트는 가짜 db를 주입한다. 2026-11-27에 리뷰 에이전트가 db 없이 `run()`을 불러 실제 prod에 닿은 사고가 있었다.
+- 대상이 정확히 `project=parentodo-4e4c6`, `database=parentodo-dev`가 아니면(에뮬레이터 제외) dry-run, apply, verify 모두 `--owner-order ID`가 있어야 한다. 지시는 오너가 `scripts/tools/owner-orders/ID.txt`로 써서 `origin/dev/build`에 머지한 파일이다. `scripts/**`이므로 훅과 독립 리뷰 영수증을 거친다. 스크립트는 `/usr/bin/git`으로 `origin`이 `parentodo/parentodoos`인지 확인하고, `ls-remote`로 지금의 `dev/build` 커밋을 받아 fetch한 뒤 그 커밋의 파일만 읽는다. worktree, index, 로컬 커밋은 읽지 않는다(skip-worktree, 심은 파일, 레인의 로컬 커밋으로 대신할 수 없다). 파일에는 `id=`, `project=`, `database=`, `mode=<dry-run|apply|verify>`, `expires=<ISO 8601 시각>`이 각각 정확히 한 줄씩 있어야 하고(키는 대소문자를 가리지 않고 센다), 실행과 맞아야 하며, 만료 전이어야 한다. apply는 `migrations/guide-park-unsubscribe/orders/{id}`를 `create()`로 차지하므로 apply 지시는 한 번만 쓸 수 있다(동시에 두 apply가 같은 지시를 써도 하나만 통과한다. `ALREADY_EXISTS`가 아닌 오류는 그대로 보고한다). dry-run과 verify 지시는 쓰기가 없으므로 차지하지 않고 `expires`로만 막는다. 짧게 잡는다. 통과한 지시 본문, id, 커밋은 run 문서의 `owner_order`, `owner_order_id`, `owner_order_commit`에 남는다.
+- 남는 한계. 레포 쓰기 권한이 있는 에이전트는 `origin`을 바꾸거나, 이 스크립트를 고치거나, firebase-admin을 직접 열 수 있다. 그래서 오너 지시는 실수를 막는 장치이지 의도를 막는 장치가 아니다. 실제 통제는 prod 자격 증명이 오너 터미널 밖에 없다는 것이다([[policies/operations/skill-routing]]).
+- Firestore 클라이언트는 CLI의 `main()`만 만든다. 클라이언트를 여는 함수와 모드 함수(dry-run, apply, verify)는 내보내지 않는다. 여는 함수는 대상 판정을 스스로 다시 한다. `run()`은 주입된 db(`deps.db`)가 없으면 거절한다. 테스트는 `main()`에 가짜 firebase-admin(`deps.resolve`)을, `run()`에 가짜 db를 주입한다. `main()`의 다른 테스트 이음새(`orderSource`, `now`, `random`)는 가짜 `resolve`와 함께일 때만 받는다. 2026-11-27에 리뷰 에이전트가 db 없이 `run()`을 불러 실제 prod에 닿은 사고가 있었다.
+- `--family`로 고른 가족이 없으면(문서도 구독도 Todo도 없으면) dry-run, apply, verify 모두 오류다. 오타가 초록으로 끝나지 않는다.
+- 종료 코드: 0 문제 없음, 1 실패·거절, 2 verify는 통과했지만 원장 밖 Todo가 바뀌었거나 사라져 사람이 판단해야 함(`JUDGE:` 줄).
 
 ## 순서
 
@@ -48,7 +51,7 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 
 ## prod
 
-`parentodo-prod`는 서명된 `--owner-order-file` 없이 어떤 모드로도 실행할 수 없고, 이 문서의 순서를 prod에 돌리는 것(dry-run의 읽기 포함)에는 그때마다 새 오너 지시가 필요하다. 오너 지시는 `parentodo-dev`만 덮는다. apply 즉시 옛 빌드 사용자에게도 Guide Todo가 숨으므로 v1 출시 직전에 실행하는 것을 권한다.
+`parentodo-prod`는 `origin/dev/build`에 머지된 오너 지시 없이 어떤 모드로도 실행할 수 없다. 이 문서의 순서를 prod에 돌리려면 단계마다 지시가 필요하다(dry-run, apply, verify, 그리고 4단계의 두 번째 apply). prod 자격 증명은 오너 터미널에만 있다. apply 즉시 옛 빌드 사용자에게도 Guide Todo가 숨으므로 v1 출시 직전에 실행하는 것을 권한다.
 
 ## 남는 위험
 

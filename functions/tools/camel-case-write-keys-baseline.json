@@ -3,6 +3,10 @@
     "count": 4,
     "reason": "targetCount and manifestDigest on lifecycleOperations anchor-recalculation documents. Renaming them is a data migration; owner decision D-12 is open."
   },
+  "functions/src/guide-unsubscribe-plan.js": {
+    "count": 1,
+    "reason": "updatedAt on a superseded lifecycleOperations document, written next to updated_at (moved here from subscriptions.js with the planner). Owner decision D-12 is open."
+  },
   "functions/src/lifecycle-operations-store.js": {
     "count": 7,
     "reason": "updatedAt and finalizedAt on lifecycleOperations documents, written next to updated_at. Renaming them is a data migration; owner decision D-12 is open."

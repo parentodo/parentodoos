@@ -10,8 +10,9 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 
 const {
-  ALLOWED_SIGNERS, MIGRATION_ID, OWNER_ORDER_NAMESPACE, formatReport, guardTarget, main, openFirestore, parseArgs, run,
+  MIGRATION_ID, formatReport, guardTarget, main, parseArgs, run,
 } = require("./unsubscribe-legacy-guides");
+const { ORDER_DIR } = require("./unsubscribe-legacy-guides-order");
 
 const NOW = new Date("2031-05-06T07:08:09.000Z");
 const tempDirs = [];
@@ -42,11 +43,12 @@ function fakeFirestore(seed, { retryOnce = false, failTransactionOn = null } = {
   };
   const children = (collectionPath) => [...store.keys()]
     .filter((key) => key.startsWith(`${collectionPath}/`) && !key.slice(collectionPath.length + 1).includes("/"));
-  const queryOf = (collectionPath, filter = null, projected = false) => ({
+  const queryOf = (collectionPath, filter = null, projected = false, limit = null) => ({
     path: collectionPath, filter, isQuery: true,
-    where: (field, op, value) => { assert.equal(op, "=="); return queryOf(collectionPath, { field, value }, projected); },
-    select: () => queryOf(collectionPath, filter, true),
-    get: async () => ({ docs: queryRows(collectionPath, filter).map((key) => snapshot(key, projected)) }),
+    where: (field, op, value) => { assert.equal(op, "=="); return queryOf(collectionPath, { field, value }, projected, limit); },
+    select: () => queryOf(collectionPath, filter, true, limit),
+    limit: (count) => queryOf(collectionPath, filter, projected, count),
+    get: async () => ({ docs: queryRows(collectionPath, filter).slice(0, limit ?? Infinity).map((key) => snapshot(key, projected)) }),
     listDocuments: async () => {
       const names = new Set([...store.keys()].filter((key) => key.startsWith(`${collectionPath}/`))
         .map((key) => key.slice(collectionPath.length + 1).split("/")[0]));
@@ -62,7 +64,7 @@ function fakeFirestore(seed, { retryOnce = false, failTransactionOn = null } = {
       get: async () => snapshot(docPath),
       set: async (data) => { writeLog.push({ op: "set", path: docPath }); put(docPath, data); },
       create: async (data) => {
-        if (store.has(docPath)) throw new Error(`ALREADY_EXISTS: ${docPath}`);
+        if (store.has(docPath)) throw Object.assign(new Error(`6 ALREADY_EXISTS: ${docPath}`), { code: 6 });
         writeLog.push({ op: "create", path: docPath });
         put(docPath, data);
       },
@@ -130,6 +132,14 @@ function seed() {
   };
 }
 
+// Stands in for firebase-admin in main(): records what the opener asked for and hands back the fake db.
+function fakeAdmin(db, calls = []) {
+  const resolve = (name) => (name === "firebase-admin/app"
+    ? { initializeApp: (config, appName) => { calls.push({ initializeApp: config, emulatorEnv: process.env.FIRESTORE_EMULATOR_HOST ?? null, appName: typeof appName }); return { app: true }; } }
+    : { getFirestore: (...args) => { calls.push({ getFirestore: args.slice(1) }); return db; } });
+  return { resolve, calls };
+}
+
 const optionsFor = (...argv) => parseArgs(argv);
 const DEV_ENV = {};
 async function runWith(fake, argv, extra = {}) {
@@ -141,26 +151,42 @@ const DRY_COUNTS = {
   stagedTodosDeleted: 2, todosReleased: 1, operationsSuperseded: 1, errors: 0,
 };
 
-// A throwaway ssh key that signs owner-order files the way the owner does (ssh-keygen -Y sign).
-function ownerKeys() {
-  const dir = tempDir("owner-order-");
-  const key = path.join(dir, "owner");
-  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "owner", "-f", key]);
-  const signers = path.join(dir, "allowed_signers");
-  fs.writeFileSync(signers, `parentodo-owner namespaces="${OWNER_ORDER_NAMESPACE}" ${fs.readFileSync(`${key}.pub`, "utf8")}`);
-  const order = (name, body, { sign = true } = {}) => {
-    const file = path.join(dir, name);
+// A bare "origin" with a dev/build branch, a clone that publishes to it (the owner's merge) and the lane clone the
+// script reads from. source points the order reader at the lane clone; urlPattern accepts the local path.
+function originRepo() {
+  const dir = tempDir("origin-");
+  const bare = path.join(dir, "origin.git");
+  const owner = path.join(dir, "owner");
+  const lane = path.join(dir, "lane");
+  const git = (cwd, ...args) => execFileSync("/usr/bin/git", ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "core.hooksPath=/dev/null", ...args], { cwd, stdio: "ignore" });
+  git(dir, "init", "-q", "--bare", bare);
+  git(dir, "init", "-q", "-b", "dev/build", owner);
+  fs.writeFileSync(path.join(owner, "README"), "x\n");
+  git(owner, "add", "README");
+  git(owner, "commit", "-q", "-m", "init");
+  git(owner, "remote", "add", "origin", bare);
+  git(owner, "push", "-q", "origin", "dev/build");
+  git(dir, "clone", "-q", "-b", "dev/build", bare, lane);
+  const place = (repo, id, body) => {
+    const file = path.join(repo, ORDER_DIR, `${id}.txt`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, body);
-    if (sign) execFileSync("ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", OWNER_ORDER_NAMESPACE, file]);
-    return file;
   };
-  return { dir, signers, order };
+  return {
+    source: { repoDir: lane, remote: "origin", branch: "dev/build", urlPattern: /.*/ },
+    lane,
+    publish: (id, body) => { place(owner, id, body); git(owner, "add", "."); git(owner, "commit", "-q", "-m", id); git(owner, "push", "-q", "origin", "dev/build"); },
+    localCommit: (id, body) => { place(lane, id, body); git(lane, "add", "."); git(lane, "commit", "-q", "-m", id); },
+    worktreeOnly: (id, body) => place(lane, id, body),
+  };
 }
 
 const refused = (guard) => guard.refusals.length > 0;
 const P = ["--project", "parentodo-4e4c6"];
-const orderBody = (database, mode, extra = "") => `2031-01-01 order 7\nproject=parentodo-4e4c6\ndatabase=${database}\nmode=${mode}\n${extra}`;
+const orderBody = (id, database, mode, { expires = "2031-06-01T00:00:00Z", project = "parentodo-4e4c6", extra = "" } = {}) =>
+  `owner order\nid=${id}\nproject=${project}\ndatabase=${database}\nmode=${mode}\nexpires=${expires}\n${extra}`;
 
 module.exports = {
-  ALLOWED_SIGNERS, MIGRATION_ID, OWNER_ORDER_NAMESPACE, formatReport, guardTarget, main, openFirestore, parseArgs, run, NOW, tempDirs, tempDir, ledgerName, RANDOM, RUN_ID, fakeFirestore, T0, stage, seed, optionsFor, DEV_ENV, runWith, DRY_COUNTS, ownerKeys, refused, P, orderBody,
+  MIGRATION_ID, ORDER_DIR, formatReport, guardTarget, main, parseArgs, run, NOW, tempDirs, tempDir, ledgerName, RANDOM, RUN_ID, fakeFirestore,
+  fakeAdmin, T0, stage, seed, optionsFor, DEV_ENV, runWith, DRY_COUNTS, originRepo, refused, P, orderBody,
 };

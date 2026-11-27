@@ -66,6 +66,12 @@ test("a1cbe192: a lifecycle operation write adds camelCase updatedAt", () => {
   assert.deepEqual(ids(checks.camelCaseWriteKeys("functions/src/subscriptions.js", fixture("subscriptions.a1cbe192.js.txt"))).map((v) => v.replace(/:\d+$/, "")), ["FUNCTIONS:CAMEL_CASE_WRITE_KEY functions/src/subscriptions.js"]);
 });
 
+test("a planner's fields: objects are writes, only in *-plan.js files", () => {
+  const source = "function plan() {\n  return [{ op: \"update\", fields: { state: 1, updatedAt: 2, nested: { fooBar: 3 } } }];\n}\n";
+  assert.deepEqual(ids(checks.camelCaseWriteKeys("functions/src/x-plan.js", source)), ["FUNCTIONS:CAMEL_CASE_WRITE_KEY functions/src/x-plan.js:2"]);
+  assert.deepEqual(ids(checks.camelCaseWriteKeys("functions/src/x.js", source)), []);
+});
+
 test("camelCase keys count only on Firestore writers, top-level keys only", () => {
   const source = "cache.set(k, { fooBar: 1 });\ntransaction.update(ref, { okKey: 1, nested: { innerKey: 2 } });\ndb.doc(p).set({ snake_case: 1 }, { merge: true });\n";
   assert.deepEqual(ids(checks.camelCaseWriteKeys("a.js", source)), ["FUNCTIONS:CAMEL_CASE_WRITE_KEY a.js:2"]);

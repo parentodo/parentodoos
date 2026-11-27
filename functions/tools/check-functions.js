@@ -116,9 +116,28 @@ function isFirestoreWriter(receiver) {
   return receiver.type === "id" && /^(transaction|tx|batch|writer|bulkWriter)$|Ref$|^ref$/.test(receiver.value);
 }
 
+// A planner (functions/src/*-plan.js) hands its writes back as intents whose fields: object is written as is, so
+// those objects are writes too.
 function camelCaseWriteKeys(rel, source) {
   const tokens = tokenize(source);
   const out = [];
+  const scanObject = (j) => {
+    const objClose = matchingClose(tokens, j);
+    for (let m = j + 1; m < objClose; m++) {
+      const key = tokens[m];
+      const prevTok = tokens[m - 1].value;
+      if ((prevTok === "{" && m === j + 1 || prevTok === ",") && (key.type === "id" || key.type === "str") && /^[a-z][a-z0-9]*[A-Z]/.test(key.value)) {
+        out.push("FUNCTIONS:CAMEL_CASE_WRITE_KEY: Firestore field " + key.value + " is camelCase at " + rel + ":" + key.line + ". Fix: name the field in snake_case to match docs/policies/domain/firestore-data-model-contract.md.");
+      }
+      if (key.type === "punc" && "([{".includes(key.value)) m = matchingClose(tokens, m);
+      if (m < 0) break;
+    }
+  };
+  if (/-plan\.js$/.test(rel)) {
+    for (let k = 0; k < tokens.length - 2; k++) {
+      if (tokens[k].value === "fields" && tokens[k + 1].value === ":" && tokens[k + 2].value === "{") scanObject(k + 2);
+    }
+  }
   for (let k = 1; k < tokens.length - 2; k++) {
     if (tokens[k - 1].value !== "." || !["set", "update", "create"].includes(tokens[k].value) || tokens[k + 1].value !== "(") continue;
     if (!isFirestoreWriter(tokens[k - 2])) continue;
@@ -130,16 +149,7 @@ function camelCaseWriteKeys(rel, source) {
       j++;
     }
     if (j < 0 || j >= close) continue;
-    const objClose = matchingClose(tokens, j);
-    for (let m = j + 1; m < objClose; m++) {
-      const key = tokens[m];
-      const prevTok = tokens[m - 1].value;
-      if ((prevTok === "{" && m === j + 1 || prevTok === ",") && (key.type === "id" || key.type === "str") && /^[a-z][a-z0-9]*[A-Z]/.test(key.value)) {
-        out.push("FUNCTIONS:CAMEL_CASE_WRITE_KEY: Firestore field " + key.value + " is camelCase at " + rel + ":" + key.line + ". Fix: name the field in snake_case to match docs/policies/domain/firestore-data-model-contract.md.");
-      }
-      if (key.type === "punc" && "([{".includes(key.value)) m = matchingClose(tokens, m);
-      if (m < 0) break;
-    }
+    scanObject(j);
   }
   return out;
 }

@@ -5,42 +5,40 @@
 // Dry run by default. The write list per subscription comes from the planner that unsubscribeGuide uses.
 //
 //   node scripts/tools/unsubscribe-legacy-guides.js --project ID [--dry-run | --apply | --verify RUN_ID]
-//        [--database NAME] [--emulator[=HOST:PORT]] [--owner-order-file FILE]
+//        [--database NAME] [--emulator[=HOST:PORT]] [--owner-order ID]
 //        [--snapshot-out FILE] [--snapshot FILE] [--family ID ...]
 //
-// Only main() creates a Firestore client, and only after guardTarget passes. run() works on an injected db: a
-// reviewer once called run() in-process without one and it reached production. firebase-admin is resolved from
+// Only main() creates a Firestore client, and only after guardTarget passes; the opener and the mode functions are
+// not exported. run() works on an injected db: a reviewer once called run() in-process without one and it reached
+// production. Owner orders: unsubscribe-legacy-guides-order.js. firebase-admin is resolved from
 // functions/ only then, so the pure parts load at the repo root. --snapshot-out and --snapshot list Todo paths with updateTime through an empty projection (.select()):
 // no Custom Todo content is fetched.
 
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash, randomBytes } = require("node:crypto");
-const { execFileSync } = require("node:child_process");
 const { planGuideUnsubscribe, pendingOperationId, isUnsubscribed } = require("../../functions/src/guide-unsubscribe-plan");
+const { ORDER_SOURCE, checkOrder, readOrderFromOrigin } = require("./unsubscribe-legacy-guides-order");
 
 const SCRIPT_VERSION = "1";
 const MIGRATION_ID = "guide-park-unsubscribe";
 const DEFAULT_DATABASE = "parentodo-dev";
+const DEV_PROJECT = "parentodo-4e4c6";
 const DEFAULT_EMULATOR = "127.0.0.1:8080";
 const MAX_LEDGER_ENTRIES = 200;
 const FUNCTIONS_DIR = path.resolve(__dirname, "../../functions");
-const OWNER_ORDER_NAMESPACE = "parentodo-owner-order";
-const OWNER_ORDER_PRINCIPAL = "parentodo-owner";
-// The trust anchor is a file in the repo, so adding a signer is a reviewed commit and no $HOME can swap it.
-const ALLOWED_SIGNERS = path.join(__dirname, "owner-order-allowed-signers");
 const COUNT_KEYS = [
   "families", "subscriptions", "alreadyUnsubscribed", "unsubscribed",
   "stagedTodosDeleted", "todosReleased", "operationsSuperseded", "errors",
 ];
 const USAGE = `usage: node scripts/tools/unsubscribe-legacy-guides.js --project ID [--dry-run | --apply | --verify RUN_ID]
-  [--database NAME] [--emulator[=HOST:PORT]] [--owner-order-file FILE (signed, FILE.sig)]
+  [--database NAME] [--emulator[=HOST:PORT]] [--owner-order ID (scripts/tools/owner-orders/ID.txt on origin/dev/build)]
   [--snapshot-out FILE (dry run)] [--snapshot FILE (verify)] [--family ID, repeatable: only these families]`;
 
 function parseArgs(argv = []) {
   const options = {
     mode: "dry-run", help: false, project: null, database: DEFAULT_DATABASE, emulator: null,
-    ownerOrderFile: null, snapshotOut: null, snapshot: null, runId: null, families: [],
+    ownerOrder: null, snapshotOut: null, snapshot: null, runId: null, families: [],
   };
   const value = (flag, index) => {
     const next = argv[index + 1];
@@ -57,7 +55,7 @@ function parseArgs(argv = []) {
     else if (arg.startsWith("--emulator=")) options.emulator = arg.slice("--emulator=".length) || DEFAULT_EMULATOR;
     else if (arg === "--project") { options.project = value(arg, index); index += 1; }
     else if (arg === "--database") { options.database = value(arg, index); index += 1; }
-    else if (arg === "--owner-order-file") { options.ownerOrderFile = value(arg, index); index += 1; }
+    else if (arg === "--owner-order") { options.ownerOrder = value(arg, index); index += 1; }
     else if (arg === "--snapshot-out") { options.snapshotOut = value(arg, index); index += 1; }
     else if (arg === "--snapshot") { options.snapshot = value(arg, index); index += 1; }
     else if (arg === "--family") { options.families.push(value(arg, index)); index += 1; }
@@ -68,49 +66,11 @@ function parseArgs(argv = []) {
   return options;
 }
 
-// An owner order is a text file signed with `ssh-keygen -Y sign -n parentodo-owner-order` by a key in ALLOWED_SIGNERS,
-// with exactly one project=<id>, database=<name> and mode=<dry-run|apply|verify> line. An apply refuses an order an
-// earlier run already used (apply checks the run records by owner_order_sha256). Returns { order } or { refusal }.
-// The repo anchor counts only as committed: tracked and unchanged against HEAD, so a planted file is refused.
-function anchorUncommitted(file) {
-  const cwd = path.dirname(file);
-  try {
-    execFileSync("git", ["ls-files", "--error-unmatch", path.basename(file)], { cwd, stdio: "ignore" });
-    execFileSync("git", ["diff", "--quiet", "HEAD", "--", path.basename(file)], { cwd, stdio: "ignore" });
-    return false;
-  } catch {
-    return true;
-  }
-}
-
-function readOwnerOrder(options, allowedSigners, requireCommitted) {
-  const file = options.ownerOrderFile;
-  const fix = `Fix: ask the owner for a new signed order file (FILE and FILE.sig, namespace ${OWNER_ORDER_NAMESPACE}) with the lines project=${options.project}, database=${options.database} and mode=${options.mode}, then pass --owner-order-file FILE.`;
-  if (!file) return { refusal: `project=${options.project} database=${options.database} is not parentodo-dev, so every mode needs --owner-order-file. ${fix}` };
-  if (!fs.existsSync(allowedSigners)) return { refusal: `no allowed signers file at ${allowedSigners}, so no owner order can be checked. ${fix}` };
-  if (requireCommitted && anchorUncommitted(allowedSigners)) return { refusal: `the allowed signers file ${allowedSigners} is not committed or differs from HEAD; a signer is added only by a reviewed commit. ${fix}` };
-  let text;
-  try {
-    text = fs.readFileSync(file, "utf8");
-    execFileSync("ssh-keygen", ["-Y", "verify", "-f", allowedSigners, "-I", OWNER_ORDER_PRINCIPAL, "-n", OWNER_ORDER_NAMESPACE, "-s", `${file}.sig`],
-      { input: text, stdio: ["pipe", "ignore", "ignore"] });
-  } catch {
-    return { refusal: `the owner order ${file} has no valid signature from the allowed signers in ${allowedSigners}. ${fix}` };
-  }
-  const lines = text.split(/\r?\n/).map((line) => line.trim());
-  for (const [key, value] of [["project", options.project], ["database", options.database], ["mode", options.mode]]) {
-    const named = lines.filter((line) => line.toLowerCase().includes(`${key}=`));
-    if (named.length !== 1 || named[0] !== `${key}=${value}`) {
-      return { refusal: `the owner order ${file} must name exactly one ${key}= line, ${key}=${value}. ${fix}` };
-    }
-  }
-  return { order: { text, sha256: createHash("sha256").update(text).digest("hex") } };
-}
-
 // Decides the target before any Firestore client exists. Returns { emulatorHost, refusals, warnings, ownerOrder }; a
 // refusal names the fix. The Admin SDK writes to FIRESTORE_EMULATOR_HOST when it is set, whatever --database says, so
-// an environment host without --emulator would make the report name a database that is not the one written.
-function guardTarget(options, env = {}, { allowedSigners = ALLOWED_SIGNERS, requireCommitted = allowedSigners === ALLOWED_SIGNERS } = {}) {
+// an environment host without --emulator would make the report name a database that is not the one written. Only
+// project=${DEV_PROJECT} with database=parentodo-dev, or the emulator, runs without an owner order.
+function guardTarget(options, env = {}, { orderSource = ORDER_SOURCE, now = new Date() } = {}) {
   const refusals = [];
   const warnings = [];
   let ownerOrder = null;
@@ -127,10 +87,16 @@ function guardTarget(options, env = {}, { allowedSigners = ALLOWED_SIGNERS, requ
   }
   const production = options.database === "parentodo-prod" || /prod/i.test(options.project || "");
   if (!emulatorHost && production) warnings.push("TARGET IS PRODUCTION");
-  if (!emulatorHost && options.project && (production || options.database !== DEFAULT_DATABASE)) {
-    const order = readOwnerOrder(options, allowedSigners, requireCommitted);
-    if (order.refusal) refusals.push(order.refusal);
-    else ownerOrder = order.order;
+  const devTarget = options.project === DEV_PROJECT && options.database === DEFAULT_DATABASE;
+  if (!emulatorHost && options.project && !devTarget) {
+    if (!options.ownerOrder) {
+      refusals.push(`project=${options.project} database=${options.database} is not the dev target, so every mode needs --owner-order ID. Fix: the owner merges scripts/tools/owner-orders/ID.txt to origin/dev/build, then pass --owner-order ID.`);
+    } else {
+      const read = readOrderFromOrigin(options.ownerOrder, orderSource);
+      const checked = read.refusal ? read : checkOrder(read.text, options.ownerOrder, options, now);
+      if (checked.refusal) refusals.push(checked.refusal);
+      else ownerOrder = { ...checked.order, commit: read.commit };
+    }
   }
   return { emulatorHost, refusals, warnings, ownerOrder };
 }
@@ -152,10 +118,15 @@ function countIntents(counts, plan) {
   }
 }
 
+function needsJudgment(report) {
+  return Boolean(report.snapshot && (report.snapshot.changed.length > 0 || report.snapshot.missing.length > 0));
+}
+
 function formatReport(options, guard, report) {
   const mode = { "dry-run": "DRY RUN", apply: "APPLY", verify: "VERIFY" }[options.mode];
   const lines = [mode, targetLine(options, guard), ...guard.warnings];
   if (options.mode === "verify") {
+    if (needsJudgment(report)) lines.push("JUDGE: Todos outside the ledger changed or are gone; read each changed/gone line (exit 2)");
     lines.push(`run ${options.runId}: checked ${report.checked} documents, ${report.failures.length} failures`);
     for (const failure of report.failures) lines.push(`FAIL\t${failure}`);
     if (report.snapshot) {
@@ -246,8 +217,20 @@ async function familyRefsOf(db, options) {
     : db.collection("family").listDocuments();
 }
 
+// A family named by --family exists when it has a document or any Guide subscription or Todo; a typo names none.
+async function familyFound(familyRef) {
+  if ((await familyRef.get()).exists) return true;
+  if ((await familyRef.collection("guideSubscriptions").limit(1).get()).docs.length > 0) return true;
+  return (await familyRef.collection("todos").select().limit(1).get()).docs.length > 0;
+}
+
 async function forEachSubscription(db, options, counts, errors, visit) {
   for (const familyRef of await familyRefsOf(db, options)) {
+    if (options.families.length > 0 && !(await familyFound(familyRef))) {
+      counts.errors += 1;
+      errors.push({ path: familyRef.path, message: "family not found (check the --family id)" });
+      continue;
+    }
     counts.families += 1;
     for (const subscriptionRef of (await familyRef.collection("guideSubscriptions").get()).docs.map((doc) => doc.ref)) {
       counts.subscriptions += 1;
@@ -309,19 +292,21 @@ async function apply(options, guard, db, now, random) {
   const report = { counts: emptyCounts(), errors: [], runId };
   const ref = runRef(db, runId);
   if (guard.ownerOrder) {
-    // create() fails when the document exists, so two runs can never both claim one order.
-    const claim = db.collection("migrations").doc(MIGRATION_ID).collection("orders").doc(guard.ownerOrder.sha256);
+    // create() fails with ALREADY_EXISTS when the document exists, so two runs can never both claim one order.
+    const claim = db.collection("migrations").doc(MIGRATION_ID).collection("orders").doc(guard.ownerOrder.id);
     try {
-      await claim.create({ run_id: runId, claimed_at: now });
-    } catch {
+      await claim.create({ run_id: runId, claimed_at: now, order_commit: guard.ownerOrder.commit });
+    } catch (error) {
+      if (error.code !== 6 && !/ALREADY_EXISTS/.test(error.message)) throw error;
       const holder = (await claim.get()).data()?.run_id;
-      throw Object.assign(new Error(`the owner order was already used by run ${holder}; each run needs a new signed order. Fix: ask the owner for a new order.`), { refusal: true });
+      throw Object.assign(new Error(`owner order ${guard.ownerOrder.id} was already used by run ${holder}; an apply order is good for one run. Fix: the owner writes a new order.`), { refusal: true });
     }
   }
   await ref.set({
     state: "running", database: guard.emulatorHost ? "(default) emulator" : options.database, project: options.project,
     owner_order: guard.ownerOrder ? guard.ownerOrder.text : null,
-    owner_order_sha256: guard.ownerOrder ? guard.ownerOrder.sha256 : null,
+    owner_order_id: guard.ownerOrder ? guard.ownerOrder.id : null,
+    owner_order_commit: guard.ownerOrder ? guard.ownerOrder.commit : null,
     families: options.families, started_at: now, script_version: SCRIPT_VERSION,
   });
   let failure = null;
@@ -373,6 +358,7 @@ async function verify(options, db) {
   const deletedPaths = new Set();
   let ledgerEntries = 0;
   for (const familyRef of await familyRefsOf(db, options)) {
+    if (options.families.length > 0 && !(await familyFound(familyRef))) fail(`${familyRef.path}: family not found (check the --family id)`);
     for (const doc of (await familyRef.collection("guideSubscriptions").get()).docs) {
       report.checked += 1;
       const data = doc.data() || {};
@@ -456,32 +442,35 @@ async function compareSnapshot(db, options, ledgerPaths, deletedPaths) {
 async function run(options, deps = {}) {
   if (!deps.db) throw new Error("run() needs an injected db (deps.db): it never creates a Firestore client. The CLI opens one in main() after the target guard.");
   const env = deps.env || {};
-  const guard = guardTarget(options, env, { allowedSigners: deps.allowedSigners });
+  const now = deps.now || new Date();
+  const guard = guardTarget(options, env, { orderSource: deps.orderSource, now });
   if (guard.refusals.length > 0) throw Object.assign(new Error(guard.refusals.join("\n")), { refusal: true });
   const { db } = deps;
-  const now = deps.now || new Date();
   const random = deps.random || randomBytes;
   let report;
   if (options.mode === "verify") report = await verify(options, db);
   else if (options.mode === "apply") report = await apply(options, guard, db, now, random);
   else report = await dryRun(options, db, now);
-  return { guard, report, failed: options.mode === "verify" ? report.failures.length > 0 : report.counts.errors > 0 };
+  const failed = options.mode === "verify" ? report.failures.length > 0 : report.counts.errors > 0;
+  return { guard, report, failed, judge: !failed && needsJudgment(report) };
 }
 
 const resolveFromFunctions = (name) => require(require.resolve(name, { paths: [FUNCTIONS_DIR] }));
 
-// The one place a real client is made. It runs the target guard itself, with the repo's trust anchor, and trusts no
-// verdict handed to it.
-function openFirestore(options, resolve = resolveFromFunctions, env = process.env) {
-  const guard = guardTarget(options, env);
-  if (guard.refusals.length > 0) throw new Error(`openFirestore refused: ${guard.refusals.join(" ")}`);
+// The one place a real client is made; not exported. The target guard runs here, right before the client exists.
+function openFirestore(options, env, resolve, guardDeps) {
+  const guard = guardTarget(options, env, guardDeps);
+  if (guard.refusals.length > 0) return { refusals: guard.refusals };
   if (guard.emulatorHost) process.env.FIRESTORE_EMULATOR_HOST = guard.emulatorHost;
   const { initializeApp } = resolve("firebase-admin/app");
   const { getFirestore } = resolve("firebase-admin/firestore");
   const app = initializeApp({ projectId: options.project }, `unsubscribe-legacy-guides-${Date.now()}`);
-  return guard.emulatorHost ? getFirestore(app) : getFirestore(app, options.database);
+  return { db: guard.emulatorHost ? getFirestore(app) : getFirestore(app, options.database) };
 }
 
+// The CLI, and the only entry that builds a client. deps.resolve replaces firebase-admin with a fake; the other seams
+// (orderSource, now, random) are accepted only together with it, so no in-process caller can point a real client at
+// a forged order source. Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
 async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   let options;
   try {
@@ -491,16 +480,22 @@ async function main(argv = process.argv.slice(2), env = process.env, deps = {}) 
     return 1;
   }
   if (options.help) { console.log(USAGE); return 0; }
-  const guard = guardTarget(options, env);
-  if (guard.refusals.length > 0) {
-    console.error(guard.refusals.join("\n"));
+  if ((deps.orderSource || deps.now || deps.random) && !deps.resolve) {
+    console.error("main(): orderSource, now and random are test seams and need a fake resolve; the CLI takes none of them.");
     return 1;
   }
+  const guardDeps = { orderSource: deps.orderSource, now: deps.now };
   try {
-    const db = (deps.openFirestore || openFirestore)(options);
-    const result = await run(options, { env, db });
+    const opened = openFirestore(options, env, deps.resolve || resolveFromFunctions, guardDeps);
+    if (opened.refusals) {
+      console.error(opened.refusals.join("\n"));
+      return 1;
+    }
+    const { db } = opened;
+    const result = await run(options, { env, db, ...guardDeps, random: deps.random });
     console.log(formatReport(options, result.guard, result.report));
-    return result.failed ? 1 : 0;
+    if (result.failed) return 1;
+    return result.judge ? 2 : 0;
   } catch (error) {
     console.error(error.message);
     return 1;
@@ -511,7 +506,4 @@ if (require.main === module) {
   main().then((code) => { process.exitCode = code; });
 }
 
-module.exports = {
-  ALLOWED_SIGNERS, COUNT_KEYS, MIGRATION_ID, OWNER_ORDER_NAMESPACE, SCRIPT_VERSION, apply, dryRun, formatReport, guardTarget, main, openFirestore,
-  parseArgs, run, runIdFor, verify,
-};
+module.exports = { COUNT_KEYS, MIGRATION_ID, SCRIPT_VERSION, formatReport, guardTarget, main, parseArgs, run, runIdFor };
