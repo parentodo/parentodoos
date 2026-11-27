@@ -201,8 +201,6 @@ test("a row that ends leaves no watcher", async (t) => {
   for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 600000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
 });
 
-// A stub bash as the runner's shell records what a row's own bash sees and ends it there, so no real row command runs
-// (the folder is no git tree, so a missed row's ~/.local/bin/buildslot stops at once).
 test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true, so no row can read a recorded pass", async (t) => {
   const dir = tmp(t);
   const seen = path.join(dir, "seen.txt");

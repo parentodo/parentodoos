@@ -38,7 +38,7 @@ PARENTODO_EMULATOR_STALL_SECONDS         row    how long an emulator start may p
 PARENTODO_EMULATOR_WARMUP_SECONDS        row    how long the trigger warm-up waits; a short value fails the row, it skips nothing
 GIT_*                                    hook   git sets the repository, index, work tree and author of the command it runs a hook for; the hook checks what git acts on
 GITHEAD_*                                hook   git merge names each merged commit for pre-merge-commit; review-receipt.sh verify-merge reads them
-GIT_CONFIG_GLOBAL                        dropped another global git config runs its core.fsmonitor in each git call of a hook
+GIT_CONFIG_GLOBAL                        dropped another global git config runs its core.fsmonitor in each git call of a hook that refreshes the index
 GIT_CONFIG_SYSTEM                        dropped the same as GIT_CONFIG_GLOBAL
 GIT_CONFIG_COUNT                         dropped git config from the env (with GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n): the same as GIT_CONFIG_GLOBAL
 GIT_CONFIG_KEY_*                         dropped the same as GIT_CONFIG_COUNT
@@ -46,7 +46,7 @@ GIT_CONFIG_VALUE_*                       dropped the same as GIT_CONFIG_COUNT
 GIT_CONFIG_PARAMETERS                    dropped git -c config, which git hands to a hook: the same as GIT_CONFIG_GLOBAL
 GIT_EXEC_PATH                            dropped git sets it for a hook, and another folder picks the git commands a hook runs; git finds its own
 GIT_EXTERNAL_DIFF                        dropped runs a command for each git diff of a hook
-GIT_TEMPLATE_DIR                         dropped copies other hooks into the temporary worktree run-checks.sh adds
+GIT_TEMPLATE_DIR                         dropped copies the files of another folder, hooks among them, into each repo git init or git clone makes
 GIT_SSH*                                 dropped runs a command for a git transport; no hook fetches
 GIT_ASKPASS                              dropped the same as GIT_SSH*
 PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused

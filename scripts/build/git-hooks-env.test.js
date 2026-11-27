@@ -44,7 +44,8 @@ const stub = (tree, rel, body) => {
   fs.writeFileSync(at, body, { mode: 0o755 });
   return at;
 };
-// What reached a stub the hook ran: only names clean-env.allow passes for a hook, none of the caller's switches.
+// What reached a stub the hook ran: only names clean-env.allow passes for a hook, PATH and HOME from this Mac, none of
+// the caller's switches.
 function cleanLeaf(file, what, switches, own = []) {
   assert.ok(fs.existsSync(file), what + " ran nothing, and the hook passed");
   const seen = Object.fromEntries(fs.readFileSync(file, "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
@@ -152,8 +153,6 @@ test("pre-push trusts no tree while the clean-env table in the working copy diff
   assert.match(output(result), /every check on the whole tree, because .*clean-env.* in your working copy differ/);
 });
 
-// A dirname that prints a folder of fakes, a node and a review-receipt.sh that pass, and a clean-env.sh that ends the
-// hook with exit 0. Each fake that runs writes its name to ran().
 function fakeTools(t) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hooks-fakes-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -162,15 +161,14 @@ function fakeTools(t) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), body, { mode: 0o755 });
   };
-  fake("bin/dirname", "#!/bin/sh\necho '" + path.join(dir, "x") + "'\n");
+  const hooksDir = path.join(dir, "hooks");
+  fake("bin/dirname", "#!/bin/sh\necho '" + hooksDir + "'\n");
   fake("bin/node", "#!/bin/sh\necho node >> '" + ran + "'\nexit 0\n");
   fake("lib/clean-env.sh", "echo clean-env.sh >> '" + ran + "'\nexit 0\n");
-  fake("x/review-receipt.sh", "#!/bin/sh\necho review-receipt.sh >> '" + ran + "'\nexit 0\n");
+  fake("hooks/review-receipt.sh", "#!/bin/sh\necho review-receipt.sh >> '" + ran + "'\nexit 0\n");
   return { PATH: path.join(dir, "bin") + ":" + process.env.PATH, ran: () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8") : "") };
 }
 
-// Attack r4 B1: each hook found its folder with dirname from the caller's PATH, so a fake dirname picked the
-// clean-env.sh it sourced, and node, git and the rest came from that PATH after the restart too.
 test("a fake dirname or node first on the caller's PATH runs in no git hook", (t) => {
   const tree = hookTree(t);
   const { repo } = repoWithRemote(t);
@@ -183,7 +181,6 @@ test("a fake dirname or node first on the caller's PATH runs in no git hook", (t
   }
 });
 
-// Attack r4 N5 (mutant m10): an env still dirty after the restart made clean_env start again for ever.
 test("clean_env starts again once, refuses an env that is still not clean then, and does not start again for a clean env", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-clean-env-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -217,8 +214,6 @@ test("clean_env starts again once, refuses an env that is still not clean then, 
   assert.deepEqual([clean.status, clean.out.trim(), clean.starts], [0, "clean", 1], clean.out);
 });
 
-// Attack r4 B3: the CLAUDE.md --no-verify fallback started review-receipt.sh with a plain bash, which read BASH_ENV,
-// and found it with dirname from the caller's PATH.
 test("check-review-receipts.sh run by hand refuses a landing with no receipt under a caller's BASH_ENV or fake dirname", (t) => {
   const tree = hookTree(t);
   const { repo, ok } = repoWithRemote(t);
@@ -235,7 +230,6 @@ test("check-review-receipts.sh run by hand refuses a landing with no receipt und
   noStartupRan(repo);
 });
 
-// Attack r4 B3: the rule above reads the hook files only.
 test("no script a git hook or the CLAUDE.md fallback runs starts a bash without -p", () => {
   assert.match(fs.readFileSync(path.join(scriptsRoot, "..", "CLAUDE.md"), "utf8"), /scripts\/review\/check-review-receipts\.sh/, "CLAUDE.md names another fallback");
   const files = [
@@ -248,7 +242,6 @@ test("no script a git hook or the CLAUDE.md fallback runs starts a bash without 
   assert.deepEqual(plain, []);
 });
 
-// Attack r4 N1: core.fsmonitor from the caller's git config ran a command in each git call of a hook.
 test("core.fsmonitor from the caller's git config runs nothing in a hook's git", (t) => {
   const tree = hookTree(t);
   stub(tree, "verify/run-checks.sh", "#!/usr/bin/env bash\ngit status --porcelain >/dev/null\n");

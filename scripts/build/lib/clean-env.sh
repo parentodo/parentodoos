@@ -21,9 +21,8 @@ clean_env_refuse() {
   exit 1
 }
 
-# It starts again instead of unsetting, because bash cannot unset an exported function (BASH_FUNC_x%%). PATH and HOME
-# come from this Mac, never from the caller. git puts its own folder first on a hook's PATH, so a hook always starts
-# again once.
+# It starts again instead of unsetting, because bash -p does not import an exported function (BASH_FUNC_x%%), so it
+# cannot unset it. git puts its own folder first on a hook's PATH, so a hook always starts again once.
 clean_env() {
   local scope="$1" pattern line_scope entry passwd home path="" path_ok="" home_ok="" restarted="" dirty="" kept=()
   shift

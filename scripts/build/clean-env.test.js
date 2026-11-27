@@ -74,17 +74,20 @@ test("a variable a check tells the user to set on a git command reaches the git 
   for (const [name, file] of told) assert.equal(allowed(name, "hook"), true, file + " tells the user to set " + name + " on a git command, and the hooks drop it");
 });
 
-// Attack r4 N1 and N2: GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM run caller config (core.fsmonitor) in a hook's git, and
-// any LC_ name reached a row.
 test("cleanEnv keeps git's own variables for a hook and drops them for a row", () => {
-  const env = { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", GIT_CONFIG_GLOBAL: "/x/g", GIT_CONFIG_SYSTEM: "/x/s", LC_ALL: "C", LC_HIDDEN: "postBuildScripts", PYTHONPATH: "/x" };
+  const env = { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C", PYTHONPATH: "/x" };
   const { PATH, HOME } = cleanEnv({}, "row");
   assert.deepEqual(cleanEnv(env, "hook"), { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C", PATH, HOME });
   assert.deepEqual(cleanEnv(env, "row"), { LC_ALL: "C", PATH, HOME });
 });
 
-// Attack r4 B1 and B2: a fake node first on the caller's PATH turned a row green, and a caller's HOME picked the
-// ~/.local/bin/buildslot of a build row.
+test("cleanEnv drops the git config of the caller for a hook and a locale name the table does not list for both", () => {
+  const env = { GIT_DIR: "/x/.git", GIT_CONFIG_GLOBAL: "/x/g", GIT_CONFIG_SYSTEM: "/x/s", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "/x/m", GIT_CONFIG_PARAMETERS: "'core.fsmonitor=/x/m'", GIT_SSH_COMMAND: "/x/ssh", LC_HIDDEN: "postBuildScripts" };
+  const { PATH, HOME } = cleanEnv({}, "row");
+  assert.deepEqual(cleanEnv(env, "hook"), { GIT_DIR: "/x/.git", PATH, HOME });
+  assert.deepEqual(cleanEnv(env, "row"), { PATH, HOME });
+});
+
 test("PATH and HOME of a row and a hook come from this Mac, whatever the caller sets", () => {
   for (const scope of ["row", "hook"]) {
     const got = cleanEnv({ PATH: "/fake/bin:/usr/bin:/bin", HOME: "/fake/home" }, scope);
