@@ -384,6 +384,39 @@ test("--push sends the stamp through pre-push while the gate still holds the loc
   assert.equal(takeLock(l, "0").status, 0, "the lock is still held after the gate ended");
 });
 
+// Train C, 2026-11-27: run 1 failed, and until run 2 started the lock was free and gate-running.sh said "no gate".
+test("a gate session keeps the lock from a failed run to its rerun, and the rerun sends its stamp inside it", async (t) => {
+  const l = lane(t, ["test -f ../fixed"]);
+  const origin = path.join(l.dir, "origin.git");
+  git(l.dir, "init", "-q", "--bare", origin);
+  git(l.repo, "remote", "add", "origin", origin);
+  git(l.repo, "config", "core.hooksPath", hookTree(t).hooks);
+  const build = path.join(__dirname, "../build");
+  const holder = spawn("bash", [path.join(build, "gate-hold.sh"), "start", "train-c"], { cwd: l.repo, env: l.env, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill("SIGKILL"));
+  await firstText(holder, holder.stdout);
+  const run = (...args) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", ...args], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  const first = run("--session", "train-c", "--push");
+  assert.equal(first.status, 1, first.stdout + first.stderr);
+  assert.match(first.stderr, /row failed: test -f \.\.\/fixed/);
+  const running = spawnSync("bash", [path.join(build, "gate-running.sh")], { env: l.env, encoding: "utf8" });
+  assert.equal(running.status, 0, running.stderr);
+  assert.equal(running.stdout, holder.pid + "\n", "between the runs gate-running.sh does not name the session holder");
+  assert.equal(takeLock(l, "0").status, 2, "the lock is free between the failed run and the rerun");
+  const outsider = run();
+  assert.equal(outsider.status, 2, outsider.stdout + outsider.stderr);
+  assert.match(outsider.stderr, new RegExp("gave up after 0s: \\S+ is still held by pid " + holder.pid + " \\(kind gate-session, label train-c, "));
+  fs.writeFileSync(path.join(l.dir, "fixed"), "");
+  const second = run("--session", "train-c", "--push");
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
+  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", "HEAD"));
+  assert.equal(takeLock(l, "0").status, 2, "the rerun released the session's lock at its end");
+  const done = spawnSync("bash", [path.join(build, "gate-hold.sh"), "done", "train-c"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  assert.equal(takeLock(l, "0").status, 0, "done left the lock held");
+});
+
 // run-merge-gate.sh closes the lock fd for the dependency step (195>&-): what npm leaves behind must not keep the lock.
 test("a process the dependency install leaves behind does not hold the lock after the gate", (t) => {
   const l = lane(t, ["echo one"], {}, { functions: true });

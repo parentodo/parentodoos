@@ -11,7 +11,34 @@
 # nothing. PARENTODO_DEV_LOCK_PATH moves it for tests; every test that starts a taker sets a path of its own, because a
 # merge gate holds the real lock while it runs the script tests.
 
-lock_path() { printf '%s\n' "${PARENTODO_DEV_LOCK_PATH:-/tmp/parentodo-dev-build.lock}"; }
+# A gate session (scripts/build/gate-hold.sh) holds this lock from the first gate run of a landing until the landing is
+# done, across a failed run and its rerun. The runs and the landing push of that session are not children of the session
+# holder, so they cannot inherit its lock. They take the member lock instead, a second file beside the first, and
+# pre-push accepts a held member lock only while the session holds the main one. Everything outside the session waits
+# for the main lock as before. _lock_member (the session label, set by lock_join_session) makes the functions below
+# work on the member lock.
+lock_path() { printf '%s%s\n' "${PARENTODO_DEV_LOCK_PATH:-/tmp/parentodo-dev-build.lock}" "${_lock_member:+.session}"; }
+
+# lock_session <label>: true while a gate session with this label holds the main lock and its holder process lives.
+# The record alone is no proof: it outlives a holder that crashed.
+lock_session() {
+  local record pid
+  record="$(_lock_member='' lock_holder)" || return 1
+  pid="$(sed -n 's/^pid=//p' <<<"$record")"
+  grep -qx 'kind=gate-session' <<<"$record" && grep -qxF "label=$1" <<<"$record" && kill -0 "$pid" 2>/dev/null
+}
+
+# lock_join_session: with PARENTODO_DEV_LOCK_SESSION set (push-std.sh --session and run-merge-gate.sh --session export
+# it), the caller becomes a member of that gate session, or gets 2 when no such session holds the lock.
+lock_join_session() {
+  local label="${PARENTODO_DEV_LOCK_SESSION:-}"
+  [ -n "$label" ] || return 0
+  if ! lock_session "$label"; then
+    echo "dev-build-lock: no gate session '$label' holds $(lock_path). Fix: run it without --session, or start the session first: scripts/build/gate-hold.sh start $label (scripts/build/gate-hold.sh status shows who holds the lock)." >&2
+    return 2
+  fi
+  _lock_member="$label"
+}
 
 # lock_take <kind> <label>: waits up to PARENTODO_DEV_LOCK_WAIT_SECONDS (28800: several train gates in a row)
 # for the lock, printing who holds it every PARENTODO_DEV_LOCK_POLL_SECONDS (15). Returns 2 when the wait runs out.
@@ -34,6 +61,12 @@ lock_take() {
   done
   if [ "$rc" -ne 0 ]; then
     exec 195>&-
+    return 2
+  fi
+  # A member that waited for its turn while the session ended must not run: the main lock is free for everybody now.
+  if [ -n "${_lock_member:-}" ] && ! lock_session "$_lock_member"; then
+    exec 195>&-
+    echo "dev-build-lock: '$label' got its turn in the gate session '$_lock_member', but that session has ended. Fix: run it again without --session; it then waits for the lock like any other push or gate." >&2
     return 2
   fi
   printf 'pid=%s\nkind=%s\nlabel=%s\ncwd=%s\n' "$$" "$kind" "$label" "$PWD" > "$lock"

@@ -161,7 +161,7 @@ test("every script test that names a taker of the dev/build lock sets a lock pat
   const bare = tracked.stdout.split("\n").filter(Boolean).filter((file) => {
     if (TEXT_ONLY.has(file) || !fs.existsSync(path.join(root, file))) return false;
     const text = fs.readFileSync(path.join(root, file), "utf8");
-    return /push-std\.sh|run-merge-gate\.sh|gate-running\.sh|flock-unit\.sh/.test(text) && !text.includes("PARENTODO_DEV_LOCK_PATH");
+    return /push-std\.sh|run-merge-gate\.sh|gate-running\.sh|gate-hold\.sh|flock-unit\.sh/.test(text) && !text.includes("PARENTODO_DEV_LOCK_PATH");
   });
   assert.deepEqual(bare, [], "these files name a lock taker and set no PARENTODO_DEV_LOCK_PATH");
 });

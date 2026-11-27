@@ -87,6 +87,9 @@ test("a gate that holds the dev/build lock is reported from the lock, whatever p
     assert.equal(r.stdout, r.pid + "\n", JSON.stringify(options));
     assert.equal(r.stderr, "", JSON.stringify(options));
   }
+  const session = withPs(NOT_GATES, { holds: "gate-session" });
+  assert.equal(session.status, 0, session.stderr);
+  assert.equal(session.stdout, session.pid + "\n", "a gate session with no gate run alive is not reported");
   const pushing = withPs(NOT_GATES, { holds: "push" });
   assert.equal(pushing.status, 1, pushing.stdout + pushing.stderr);
   assert.equal(pushing.stdout, "");
