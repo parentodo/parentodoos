@@ -135,11 +135,13 @@ function tree(root) {
   };
   const exists = (file) => fs.existsSync(path.join(root, file));
   const isFolder = (dir) => fs.statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() ?? false;
+  const real = fs.realpathSync(root);
+  const isLinked = (dir) => fs.realpathSync(path.join(root, dir)) !== path.join(real, dir);
   const files = (dir, opts) => {
     const { files: found, refused } = swiftFiles(root, dir, opts);
     return { files: found.map((file) => ({ file, name: path.basename(file), text: read(file) })), refused };
   };
-  return { read, exists, isFolder, files };
+  return { read, exists, isFolder, isLinked, files };
 }
 
 // The 1-based lines of text where test(line) holds.
@@ -333,6 +335,14 @@ function scan(root) {
         rule: rule.id, file: rule.root, line: 1,
         what: `${rule.root} is not a folder, so ${rule.id} checks nothing`,
         fix: `restore the folder, or point ${rule.id} in ${TOOL} at the folder that replaced it`,
+      }];
+    }
+    // A linked folder would let a file whose own path is elsewhere (docs/uit/X.swift) be scanned under the root's path.
+    if (rule.root && t.isLinked(rule.root)) {
+      return [{
+        rule: rule.id, file: rule.root, line: 1,
+        what: `${rule.root} is reached through a symlink, so ${rule.id} would scan files whose own paths are outside it`,
+        fix: "replace the link with the folder itself (check 14 allows no symlink there)",
       }];
     }
     const { files, refused } = rule.root ? t.files(rule.root, { hidden: rule.hidden }) : { files: [], refused: [] };

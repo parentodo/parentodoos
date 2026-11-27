@@ -49,9 +49,10 @@ The tree under check
 - The repo tracks symlinks of two shapes only, <dir>/CLAUDE.md -> AGENTS.md and .claude/skills/<name> ->
   ../../.agents/skills/<name>; 14-symlinks.sh refuses any other (symlinkProblems in scripts/verify/lib/changed-paths.js).
   A link elsewhere would let a folder-reading check see a change its own path never shows. In case one lands anyway:
-  check 15 reads a .swift link under its folders only when the file it points at is inside those folders too, and
-  diff-risk.js gives a changed file the tier of each link that points at it, so the merge gate an edit gets follows
-  the path the link shows it at.
+  check 15 refuses a scanned folder that is reached through a link, and reads a .swift link under its folders only
+  when the file it points at is inside those folders too. diff-risk.js --range also gives a changed file the tier of
+  each link that points at it or at a folder holding it, with the link text resolved as the OS does, except that it
+  compares names exactly, where the Mac's file system ignores case and Unicode form.
 - The tree holds tracked files only. It has no node_modules, no build output and no ignored file. A check that needs
   installed dependencies installs them once into a cache outside the tree, keyed by the lockfile, and links them in
   (see 50-functions-tests.sh).

@@ -48,9 +48,10 @@ const LINK_SHAPES = [
 ];
 
 // symlinks(root, rev): every symlink {rel, target} that rev (a commit or a tree) holds, or the index when rev is not
-// given. target is the link text as git stores it.
+// given, with paths from the top of the repo wherever root is in it. target is the link text as git stores it.
 function symlinks(root = process.cwd(), rev) {
-  const git = (args, input) => execFileSync("git", args, { cwd: root, input, maxBuffer: 256 * 1024 * 1024 });
+  const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }).trim();
+  const git = (args, input) => execFileSync("git", args, { cwd: top, input, maxBuffer: 256 * 1024 * 1024 });
   // ls-tree -r: "<mode> blob <sha>\t<path>"; ls-files -s: "<mode> <sha> <stage>\t<path>".
   const entries = git(rev ? ["ls-tree", "-r", "-z", rev] : ["ls-files", "-s", "-z"]).toString("utf8").split("\0");
   const links = entries.filter((e) => e.startsWith("120000 "))
