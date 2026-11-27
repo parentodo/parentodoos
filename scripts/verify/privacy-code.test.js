@@ -96,11 +96,12 @@ test("the scan reads every source file a shipping target compiles, as project.ym
     "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n",
     "Parentodo/Resources/T.swift": "import AppTrackingTransparency\n",
     "Parentodo/Sources/build/W.swift": "import CoreLocation\n",
+    "Parentodo/Sources/node_modules/N.swift": "import CoreLocation\n",
     "Widget/Where.swift": "let m = CLLocationManager()\n",
     "ParentodoTests/Probe.swift": "import CoreLocation\n",
   });
   const files = scan(dir).hits.map((hit) => hit.split(": ")[0]).sort();
-  assert.deepEqual(files, ["Parentodo/Resources/T.swift", "Parentodo/Sources/build/W.swift", "Widget/Where.swift"],
+  assert.deepEqual(files, ["Parentodo/Resources/T.swift", "Parentodo/Sources/build/W.swift", "Parentodo/Sources/node_modules/N.swift", "Widget/Where.swift"],
     "the scan must read every source path of every target that is not a test bundle, and only those");
 });
 
