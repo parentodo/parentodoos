@@ -58,6 +58,7 @@ test("each database is backfilled through its own injected db", async () => {
 test("--project is required, there is no default project, and the dry run is the default", () => {
   assert.throws(() => parseArgs([]), /--project is required/);
   assert.throws(() => parseArgs(["--apply"]), /--project is required/);
+  assert.throws(() => parseArgs(["--project", "--apply"]), /--project needs a project ID, got --apply/, "a flag is not a project ID");
   assert.deepEqual(parseArgs(["--project", "p"]), { project: "p", databases: ["parentodo-dev", "parentodo-prod"], apply: false, help: false });
   assert.equal(parseArgs(["--project", "p", "--apply"]).apply, true);
 });
