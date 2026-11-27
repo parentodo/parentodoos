@@ -147,8 +147,9 @@ for entry in ${entries[@]+"${entries[@]}"}; do
     *) what="$remote/dev/build, for a new ref" ;;
   esac
   if [ -n "$range" ] && [ "$range" != - ]; then
-    # A change to the check harness (isHarness in that lister: every script but its tests, the hooks, package files,
-    # agent settings, functions tooling) is judged by the checks it changes, so it gets every check on the whole tree
+    # A change to the check harness (isHarness in that lister: every script but its tests and the scripts/tools files no
+    # check names, the hooks, package files, agent settings, functions tooling) is judged by the checks it changes, so it
+    # gets every check on the whole tree
     # (review r6 of hooks-targeted). Through a variable, so a lister failure stops the push instead of reading as none.
     harness="$(node "$lister" --from "$range" --to "$commit" --harness)" || exit 1
     [ -z "$harness" ] || whose=harness

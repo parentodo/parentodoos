@@ -70,10 +70,10 @@ test("the command line prints the same list, one per line or NUL-separated, and 
 
 // Review r6 of hooks-targeted: a change to scripts/build/build-paths.sh, which checks 11 and 50 run, passed a lane push
 // because no trigger list named it. Everything a check can load is harness, and a harness change runs every check.
-test("isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling", () => {
+test("isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling", () => {
   for (const rel of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/tools/generate-tokens.js", "scripts/verify/checks.d/10-swiftlint.sh",
     "scripts/build/git-hooks/pre-push", "scripts/build/git-hooks.fixture.js", ".githooks/pre-commit", "package.json", "package-lock.json", "scripts/package.json",
-    ".claude/settings.json", ".claude/settings.local.json", "functions/tools/unit-tests.js"]) assert.ok(isHarness(rel), rel);
+    ".claude/settings.json", ".claude/settings.local.json", "functions/tools/unit-tests.js", "scripts/tools/package.json"]) assert.ok(isHarness(rel), rel);
   for (const rel of ["scripts/verify/run-checks.test.js", "functions/src/index.js", "functions/test/a.test.js", "functions/package.json", "docs/a.md", "parentodo-ios/project.yml", ".claude/skills/x/SKILL.md", "README.md"]) {
     assert.ok(!isHarness(rel), rel);
   }
@@ -95,18 +95,20 @@ const SUBJECTS = [
   { re: /^functions\/(src|test)\//, why: "the functions code that check 50 tests and its tracer names" },
   { re: /^\.claude\/hooks\//, why: "the agent hooks that check 72 reads as data" },
 ];
-test("every file a check runs, sources or requires is in the harness", () => {
+test("every file a check, the runner, a hook or the agent settings run, source or require is in the harness", () => {
   const repo = path.resolve(__dirname, "../../..");
-  const LITERAL = /((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]+?\.(?:sh|cjs|mjs|js))(?![\w.\/-])/g;
-  const RELATIVE = /\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)\/([A-Za-z0-9_.\/-]+\.(?:sh|js))/g;
+  const LITERAL = /(?<!\$HOME\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]+?\.(?:sh|cjs|mjs|js))(?![\w.\/-])/g;
+  const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]+\.(?:sh|js))/g;
   const REQUIRE = /require\((["'])(\.{1,2}\/[^"']+)\1\)/g;
   const resolve = (from, spec) => {
     const base = path.relative(repo, path.resolve(repo, path.dirname(from), spec));
     return [base, base + ".js", base + ".json", base + "/index.js"].find((c) => fs.existsSync(path.join(repo, c)) && fs.statSync(path.join(repo, c)).isFile()) || base;
   };
   const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
-  const from = new Map(checks.map((c) => [c, "a check"]));
-  const queue = [...checks];
+  const hooks = fs.readdirSync(path.join(repo, "scripts/build/git-hooks")).map((n) => "scripts/build/git-hooks/" + n);
+  const seeds = [...checks, "scripts/verify/run-checks.sh", ...hooks, ".claude/settings.json"];
+  const from = new Map(seeds.map((c) => [c, "a seed"]));
+  const queue = [...seeds];
   while (queue.length) {
     const file = queue.shift();
     if (SUBJECTS.some((s) => s.re.test(file)) || !fs.existsSync(path.join(repo, file))) continue;
@@ -120,7 +122,32 @@ test("every file a check runs, sources or requires is in the harness", () => {
   }
   const outside = [...from].filter(([rel]) => !isHarness(rel) && !SUBJECTS.some((s) => s.re.test(rel))).map(([rel, by]) => rel + " (named by " + by + ")");
   assert.deepEqual(outside, [], "add these to HARNESS in scripts/verify/lib/changed-paths.js");
-  for (const needed of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js", "functions/tools/check-functions.js"]) {
+  // scripts/tools is harness only where something above names it. The walk sees .sh and .js paths; a tools file named in
+  // any other form (a JSON a tool reads, "$SCRIPT_DIR/../tools/x.js") is caught here. A grep alternation such as
+  // "scripts/tools/(a|b)" makes every tools file that starts with a or b harness. Any other pattern ("scripts/tools/$name",
+  // "scripts/tools/*") and the folder named whole as a string ("scripts/tools") fail, because no list could follow them. Not seen:
+  // a path built from separate segments (path.join(__dirname, "..", "tools")).
+  const tools = [];
+  const toolFiles = spawnSync("git", ["ls-files", "scripts/tools"], { cwd: repo, encoding: "utf8", env }).stdout.split("\n").filter(Boolean);
+  for (const file of from.keys()) {
+    if (SUBJECTS.some((s) => s.re.test(file)) || !fs.existsSync(path.join(repo, file))) continue;
+    const text = fs.readFileSync(path.join(repo, file), "utf8");
+    if (/["'`](?:scripts|\.\.)\/tools\/?["'`]/.test(text)) tools.push("scripts/tools (the whole folder, named by " + file + ")");
+    for (const m of text.matchAll(/(?:scripts|\.\.)\/tools\/([^\s"'`)]*\)?)/g)) {
+      const alternation = /^\(([\w.|-]+)\)/.exec(m[1]);
+      if (alternation) {
+        const prefixes = alternation[1].split("|");
+        for (const rel of toolFiles.filter((f) => prefixes.some((p) => f.startsWith("scripts/tools/" + p)) && !f.endsWith(".test.js") && !isHarness(f))) tools.push(rel + " (named by " + file + ")");
+        continue;
+      }
+      if (/^[$*{(\[?]/.test(m[1])) tools.push("scripts/tools/" + m[1] + " (a pattern, named by " + file + ")");
+      const rel = "scripts/tools/" + m[1].replace(/[.,;:)]+$/, "");
+      if (fs.existsSync(path.join(repo, rel)) && fs.statSync(path.join(repo, rel)).isFile() && !isHarness(rel)) tools.push(rel + " (named by " + file + ")");
+    }
+  }
+  assert.deepEqual(tools, [], "add these to the scripts/tools rule of HARNESS in scripts/verify/lib/changed-paths.js");
+  for (const needed of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js", "functions/tools/check-functions.js",
+    "scripts/tools/generate-tokens.js", "scripts/tools/validate-siri-artifact.js", "scripts/install-git-hooks.sh"]) {
     assert.ok(from.has(needed), "the walk reaches " + needed);
   }
 });

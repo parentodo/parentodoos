@@ -264,5 +264,19 @@
     "removed": true,
     "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
     "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: isHarness takes every script but the script tests, the hooks, package files, agent settings and functions tooling",
+    "to": "js: isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling",
+    "reason": "harness-scope: scripts/tools operator tools left the check harness (a lane push that changed only scripts/tools/unsubscribe-legacy-guides-order.js ran every check --all); the title now names that exception / the wider walk start (runner, hooks, agent settings). The test still proves the same contract. Renamed in the commit that adds this entry; the sha follows in the next commit.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/lib/changed-paths.test.js",
+    "from": "js: every file a check runs, sources or requires is in the harness",
+    "to": "js: every file a check, the runner, a hook or the agent settings run, source or require is in the harness",
+    "reason": "harness-scope: scripts/tools operator tools left the check harness (a lane push that changed only scripts/tools/unsubscribe-legacy-guides-order.js ran every check --all); the title now names that exception / the wider walk start (runner, hooks, agent settings). The test still proves the same contract. Renamed in the commit that adds this entry; the sha follows in the next commit.",
+    "commit": "0000000"
   }
 ]

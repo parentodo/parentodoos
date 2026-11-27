@@ -9,9 +9,14 @@ Who calls it, and on what content
   each passing pre-push run adds the tree to <git-common-dir>/parentodo-checked-trees, and a base whose tree is not
   listed there is not trusted. A range that changes any file of the check harness gets every check on the whole tree
   instead: isHarness in scripts/verify/lib/changed-paths.js, which takes everything under scripts/ but the *.test.js
-  files (the hooks, the runner, the checks and every helper they run or load, scripts/build and scripts/tools
-  included), .githooks, the root and scripts package.json and lockfiles, .claude/settings*.json and functions/tools.
-  changed-paths.test.js walks the scripts a check names by path and fails when one is outside it; inputs a check reads
+  files and scripts/tools (the hooks, the runner, the checks and every helper they run or load, scripts/build
+  included), the scripts/tools files that a check, a hook or a check helper names (the token tools of check 41 and
+  their data, the Siri artifact validator of local-build.sh), .githooks, the root package.json and lockfile and
+  every one under scripts/, .claude/settings*.json and functions/tools. Any other scripts/tools file (operator
+  tools: migrations, generators, validators) gets the range run like app code. changed-paths.test.js walks the
+  scripts that the checks, the runner, the hooks and the agent settings name by path and fails when one is outside
+  it, and when they name a scripts/tools file outside it in any form or by a pattern ("scripts/tools/$name"); inputs
+  a check reads
   by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are covered by that
   check's own --staged triggers. So a targeted run only ever judges a change with the checks that judged its base, and
   the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
