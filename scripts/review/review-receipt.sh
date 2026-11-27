@@ -62,6 +62,8 @@ source "$SCRIPT_DIR/lib/report-store.sh"
 source "$SCRIPT_DIR/lib/verify-report.sh"
 # shellcheck source=scripts/review/lib/prereview-rules.sh
 source "$SCRIPT_DIR/lib/prereview-rules.sh"
+# shellcheck source=scripts/review/lib/attack-receipt.sh
+source "$SCRIPT_DIR/lib/attack-receipt.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
@@ -102,8 +104,18 @@ usage() {
   exit 2
 }
 
+# The worktree is clean when a receipt for its HEAD is recorded, so what was tested is the commit under review.
+clean_tree_rule() {
+  local dirty
+  [ "$1" = "$(resolve_commit HEAD)" ] || return 0
+  dirty="$(git status --porcelain | sed -n '1,5p')"
+  [ -n "$dirty" ] || return 0
+  RULE_REASON="TREE-DIRTY: this worktree has uncommitted or untracked files, so what was tested is not the commit under review:"$'\n'"$dirty"$'\n'"Fix: commit the finished work (the review then has to cover the new head) or remove the files, and record again."
+  return 1
+}
+
 cmd_record() {
-  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 kind="" overrides="" transcripts="" playbook=""
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 kind="" attacker="" overrides="" transcripts="" playbook=""
   local kind_is="--self is --kind self; give the kind once"
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -116,6 +128,7 @@ cmd_record() {
       --allow-non-head) allow_non_head=1; shift ;;
       --self) [ -z "$kind" ] || fail "$kind_is"; kind=self; shift ;;
       --kind) [ $# -ge 2 ] || fail "--kind needs a value"; [ -z "$kind" ] || fail "$kind_is"; kind="$2"; shift 2 ;;
+      --attacker) [ $# -ge 2 ] || fail "--attacker needs a value"; attacker="$2"; shift 2 ;;
       --attacker-transcript) [ $# -ge 2 ] && [[ "$2" == *=* ]] || fail "--attacker-transcript needs <id>=<path>"; overrides+="$2"$'\n'; shift 2 ;;
       *) fail "unknown argument: $1" ;;
     esac
@@ -123,15 +136,19 @@ cmd_record() {
 
   kind="${kind:-independent}"
   [ -n "$(receipt_suffix "$kind")" ] || fail "--kind must be independent, attack or self"
-  [ "$kind" != attack ] || fail "record --kind attack: this copy of review-receipt.sh cannot record an attack receipt"
   [ -n "$range" ] || fail "record needs --range <base>..<head>"
-  [ -n "$reviewer" ] || fail "record needs --reviewer <name>"
   [ -n "$verdict" ] || fail "record needs --verdict <APPROVE|REQUEST_CHANGES>"
-  [ -n "$report" ] || fail "record needs --report <path>"
+  if [ "$kind" = attack ]; then
+    [ -z "$reviewer$report$overrides" ] || fail "ATTACK-ID: an attack receipt takes no --reviewer, --report or --attacker-transcript: the attacker is the reviewer, and the tool lifts its review from its transcript. Fix: pass --author, --attacker agent:claude:<agent id> and --evidence <lane report>."
+  else
+    [ -z "$attacker" ] || fail "--attacker is for --kind attack; other kinds name their attackers in the lane report"
+    [ -n "$reviewer" ] || fail "record needs --reviewer <name>"
+    [ -n "$report" ] || fail "record needs --report <path>"
+  fi
   case "$range" in *...*) fail "range must be <base>..<head>, not a three-dot range" ;; esac
   case "$range" in *..*) ;; *) fail "range must be <base>..<head>" ;; esac
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) fail "verdict must be APPROVE or REQUEST_CHANGES" ;; esac
-  [ -f "$report" ] || fail "report path does not exist: $report"
+  [ "$kind" = attack ] || [ -f "$report" ] || fail "report path does not exist: $report"
   [ -z "$evidence" ] || [ -f "$evidence" ] || fail "evidence path does not exist: $evidence"
   tool_current_rule || fail "$RULE_REASON"
 
@@ -147,6 +164,11 @@ cmd_record() {
   [ -n "$base_sha" ] || fail "could not resolve base $base"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
+  fi
+
+  if [ "$kind" = attack ]; then
+    record_attack "$base_sha" "$head_sha" "$author" "$attacker" "$verdict" "$evidence"
+    return
   fi
 
   local self=0 lane_status=""
@@ -177,11 +199,7 @@ cmd_record() {
     playbook="$PLAYBOOK_PATH $PLAYBOOK_SHA"
   fi
 
-  if [ "$head_sha" = "$(resolve_commit HEAD)" ]; then
-    local dirty
-    dirty="$(git status --porcelain | sed -n '1,5p')"
-    [ -z "$dirty" ] || fail "TREE-DIRTY: this worktree has uncommitted or untracked files, so what was tested is not the commit under review:"$'\n'"$dirty"$'\n'"Fix: commit the finished work (the review then has to cover the new head) or remove the files, and record again."
-  fi
+  clean_tree_rule "$head_sha" || fail "$RULE_REASON"
 
   mkdir -p "$RECEIPTS_DIR"
   local out="$RECEIPTS_DIR/$head_sha$(receipt_suffix "$kind")" tmp report_sha lane_sha=""

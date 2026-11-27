@@ -208,9 +208,16 @@ playbook_entry_rule() {
 # lib/transcript.js looks for in its transcript.
 cmd_prereview_brief() {
   [ $# -eq 2 ] && [ "$1" = --head ] || fail "prereview-brief needs --head <sha>"
-  local tip brief="$SCRIPT_DIR/prereview-brief.md"
+  local tip brief="$SCRIPT_DIR/prereview-brief.md" verdict="$SCRIPT_DIR/attack-verdict.md" integ fork=""
   tip="$(resolve_commit "$2")"
   printf 'prereview-brief: %s\n\n' "$(sha256_of "$brief")"
   cat < "$brief"
   printf '\nHead: %s\n' "$tip"
+  # The attack block: what an attack receipt needs from the attacker (attack-verdict.md), and the range the tool rates.
+  # It needs the place where the lane left dev/build, so a clone with no local dev/build prints none.
+  integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}' || true)"
+  [ -z "$integ" ] || fork="$(git merge-base "$integ" "$tip" 2>/dev/null || true)"
+  [ -n "$fork" ] || return 0
+  printf '\nattack-verdict: %s\nRange: %s..%s\n\n' "$(sha256_of "$verdict")" "$fork" "$tip"
+  cat < "$verdict"
 }
