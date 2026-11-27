@@ -123,6 +123,12 @@ function enabledActions(header, s) {
         else {
           steps.push("Send " + d + " " + p + " keep");
           if (s.used.loss < budgets.loss) steps.push("Send " + d + " " + p + " lose");
+          // DenyChoice: an active parent's shift refused actor_member_mismatch (review r1 of sync-d-d7). The landed
+          // cfgs have no QA, so no receipt can stand in the way.
+          if (header.fix.includes("QA")) fail("enabledActions: DenyChoice with QA receipts is not mirrored here");
+          const op = Array.isArray(s.ops) ? s.ops[slot.op - 1] : s.ops[slot.op];
+          if ((op.kind === "chain" || op.kind === "solo") && s.active.includes(header.devices[d])
+            && s.used.deny < (budgets.otherDenial || 0)) steps.push("Send " + d + " " + p + " deny");
         }
       }
       if (slot.ph === "replied" && slot.out === "ok") {
@@ -134,7 +140,8 @@ function enabledActions(header, s) {
     if (s.direct[d].ph === "store") steps.push("StoreResult " + d + " - -");
     const reads = online && s.active.includes(header.devices[d]);
     if (reads && canonical(s.auth[d]) !== canonical(srvRows)) steps.push("DeliverTodos " + d + " - -");
-    if (reads && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st))) steps.push("DeliverOps " + d + " - -");
+    // An op the device ended (LC5e) stays "ended" in its cache and is no longer a difference to deliver.
+    if (reads && (s.base[d] || s.cacheOps[d].some((st, k) => st !== s.srvOps[k].st && st !== "ended"))) steps.push("DeliverOps " + d + " - -");
     if (online && s.used.offline < budgets.offline) steps.push("GoOffline " + d + " - -");
     if (!online) steps.push("GoOnline " + d + " - -");
     if (s.used.restart < budgets.restart) steps.push("Restart " + d + " - -");
@@ -154,8 +161,9 @@ function enabledActions(header, s) {
 }
 
 const SEND_OUTCOME = new RegExp("^(network|txn (ok|stale|permission)|200 ok( [a-z0-9]+,-?\\d+,(pending|done),\\d+)+"
-  + "|400 failed-precondition (stale_updated_at|target_not_pending|window_end_before_today)"
-  + "|400 invalid-argument incomplete_chain_scope|500 internal The operation could not be completed\\.)$");
+  + "|400 failed-precondition (stale_updated_at|target_not_pending|window_end_before_today|operation_terminal)"
+  + "|400 invalid-argument incomplete_chain_scope|403 permission-denied (not_active_parent|actor_member_mismatch)"
+  + "|500 internal The operation could not be completed\\.)$");
 const accepted = (outcome) => outcome.startsWith("200 ok") || outcome === "txn ok";
 
 // A Send that was refused, or that never reached the server, changes only its own slot and the loss counter.
@@ -165,10 +173,16 @@ function refusedSendError(step, outcome, src, dst) {
   for (const key of Object.keys(src)) {
     if (canonical(src[key]) === canonical(dst[key])) continue;
     const others = (a, b, keep) => Object.keys(a).every((k) => keep(k) || canonical(a[k]) === canonical(b[k]));
-    const ok = key === "used" ? others(src.used, dst.used, (k) => k === "loss")
+    // The loss counter, and the deny counter on the actor_member_mismatch refusal that used it (review r1 of sync-d-d7).
+    const ok = key === "used"
+      ? others(src.used, dst.used, (k) => k === "loss" || (k === "deny" && outcome === "403 permission-denied actor_member_mismatch"))
       : key === "direct" && p === "direct" ? others(src.direct, dst.direct, (k) => k === d)
       : key === "drain" && p === "drain"
         ? others(src.drain, dst.drain, (k) => k === d) && others(src.drain[d], dst.drain[d], (k) => k === "slot")
+      // LC5e: a direct membership refusal ends the op on the device (cacheOps "ended") as it returns (review r1).
+      : key === "cacheOps" && p === "direct" && outcome === "403 permission-denied not_active_parent"
+        ? others(src.cacheOps, dst.cacheOps, (k) => k === d)
+          && src.cacheOps[d].every((v, k) => v === dst.cacheOps[d][k] || dst.cacheOps[d][k] === "ended")
         : false;
     if (!ok) return "a refused Send changed " + key + ": " + step + " " + outcome;
   }

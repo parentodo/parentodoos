@@ -11,6 +11,7 @@
       "deact": 0,
       "loss": 1,
       "offline": 1,
+      "otherDenial": 0,
       "restart": 0,
       "rewrite": 0
     },
@@ -18,7 +19,10 @@
       "d1": "u1"
     },
     "fix": [
-      "Q09"
+      "Q09",
+      "LC5",
+      "LC5e",
+      "OT"
     ],
     "initStart": {
       "t1": -1,
@@ -44,38 +48,39 @@
       "t2": 2
     }
   },
-  "initialState": 355,
+  "initialState": 473,
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 5903,
-    "edges": 19031,
-    "maxDepth": 25,
+    "states": 7824,
+    "edges": 25684,
+    "maxDepth": 27,
     "actions": {
-      "Ack": 432,
-      "DayPasses": 2867,
-      "DeliverOps": 764,
-      "DeliverTodos": 2726,
-      "DrainFail": 1158,
-      "DrainPick": 2383,
-      "DrainStart": 899,
-      "GoOffline": 425,
-      "GoOnline": 535,
-      "RetryFires": 854,
-      "Send": 1515,
-      "StoreResult": 2936,
-      "SyncOpWrite": 1527,
-      "UserShift": 10
+      "Ack": 544,
+      "DayPasses": 3793,
+      "DeliverOps": 1182,
+      "DeliverTodos": 3640,
+      "DrainFail": 1190,
+      "DrainPick": 4228,
+      "DrainStart": 1171,
+      "GoOffline": 561,
+      "GoOnline": 671,
+      "RetryFires": 1086,
+      "Send": 1731,
+      "StoreResult": 3940,
+      "SyncOpWrite": 1935,
+      "UserShift": 12
     },
     "outcomes": {
-      "200 ok": 36,
-      "400 failed-precondition stale_updated_at": 1330,
-      "400 failed-precondition window_end_before_today": 89,
+      "200 ok": 40,
+      "400 failed-precondition operation_terminal": 324,
+      "400 failed-precondition stale_updated_at": 1214,
+      "400 failed-precondition window_end_before_today": 93,
       "network": 60
     }
   },
   "sha256": {
-    "states": "3b9c5e68dd752a09172634a6c9b053e2abc58964c004b59f6d11d98991906817",
-    "edges": "61c8662720f8addf872587f9cbf0a3c038d830e08099518266adba5ca496ea94",
-    "witness": "fdf6a151c388490402e89728678c9815a7bb2e5eeb16199f9d8fc81898312395"
+    "states": "4eb686cc7bd1ac54597e564e59ca2118d1f9550e67862ffe56a12af42589173b",
+    "edges": "33dcc9c18c36dec7be6c6d66b58c90f562a6e14efea90a28a434fd1fc15e49b2",
+    "witness": "a62150bcbef9b4f98090632e5c05481d5509c15cc08c460f0e82496459831117"
   }
 }

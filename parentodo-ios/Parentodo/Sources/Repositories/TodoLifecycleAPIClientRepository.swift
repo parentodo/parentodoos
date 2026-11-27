@@ -79,6 +79,12 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
     case activityTooLarge
     case schema(String)
     case permissionDenied
+    /// D7/LC5: a callable refused a parent who left the family or was deactivated (permission-denied with
+    /// details.reason not_family_member or not_active_parent). The one sign on which the device ends a queued op itself.
+    case membershipEnded
+    /// D7 r1: commitChainShift refused a shift whose op doc is already rejected. Final for the op, and silent: the
+    /// rejection had its own report.
+    case operationTerminal
     case notFound
     case server(String)
 
@@ -90,7 +96,7 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
             return ErrorText.lifecycleInvalidRequest(message)
         case .network(let message):
             return ErrorText.lifecycleNetwork(message)
-        case .stale:
+        case .stale, .operationTerminal:
             return ErrorText.lifecycleStale
         case .scheduleInPast:
             return ErrorText.lifecycleScheduleInPast
@@ -102,7 +108,7 @@ enum TodoLifecycleAPIError: LocalizedError, Equatable, Sendable {
             )
         case .schema(let message):
             return ErrorText.lifecycleSchema(message)
-        case .permissionDenied:
+        case .permissionDenied, .membershipEnded:
             return ErrorText.lifecyclePermissionDenied
         case .notFound:
             return ErrorText.lifecycleNotFound

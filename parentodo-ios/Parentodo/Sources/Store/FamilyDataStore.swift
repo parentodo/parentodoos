@@ -114,6 +114,7 @@ final class FamilyDataStore {
     /// S-6: where Guide adds that created nothing are kept until Home shows them.
     @ObservationIgnored
     var guideEndedNotices = GuideEndedNoticeLog.shared
+    var locallyEndedOperations = LocallyEndedOperationLog.shared
 
     // Computed stats
     private(set) var groupedTodos: [TimeCategory: [Todo]] = [:]

@@ -26,6 +26,9 @@ final class FakeTodoSyncStorage: TodoSyncStorage {
     /// When false, a committed transaction changes only the server; the device cache follows at the next
     /// `refreshCacheFromServer`, as a listener snapshot brings it.
     var commitsReachCache = true
+    /// The Rules, for a test that needs them: a transaction that would write a path this returns true for commits
+    /// nothing and fails with Firestore permission-denied, as the SDK reports a denied commit.
+    var deniesWrite: ((TodoSyncTransactionKind, String) -> Bool)?
     private(set) var cache: [String: [String: Any]] = [:]
     private(set) var transactions: [TodoSyncTransactionKind] = []
     private var pendingWrites: [(path: TodoSyncDocumentPath, data: [String: Any])] = []
@@ -92,6 +95,13 @@ final class FakeTodoSyncStorage: TodoSyncStorage {
         let transaction = FakeSyncTransaction(documents: server.documents)
         try body(transaction)
         let committed = try transaction.committed(serverTime: Timestamp(date: server.clock))
+        if let deniesWrite, committed.keys.contains(where: { deniesWrite(kind, $0) }) {
+            throw NSError(
+                domain: FirestoreErrorDomain,
+                code: FirestoreErrorCode.permissionDenied.rawValue,
+                userInfo: [NSLocalizedDescriptionKey: "Missing or insufficient permissions."]
+            )
+        }
         for (path, data) in committed {
             server.documents[path] = data
             if commitsReachCache { cache[path] = data }

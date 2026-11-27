@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09"})
+/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09", "LC5", "LC5e", "OT"})
 /// through the real FamilyDataStore, TodoRepository and lifecycle API client (FormalSyncGraphDriver). A state can
 /// hold a suspended call, which no loader can rebuild from data, so each edge replays a path to its source from the
 /// initial state through the code, then the edge, and every step on the way is compared (design-msync-v2 section
@@ -14,7 +14,7 @@ struct FormalSyncGraphReplayTests {
     /// Shards per scenario, about equal in cost (steps driven plus a store setup per device), each well inside the
     /// test plan's 60 s allowance on this Mac.
     nonisolated static let shardCounts = [
-        "ShiftOnly": 64, "ToggleOnly": 2600, "ScopeChange": 1100, "MissedShift": 2600, "Reorder": 200
+        "ShiftOnly": 64, "ToggleOnly": 2600, "ScopeChange": 1100, "MissedShift": 2600, "Reorder": 200, "Deactivate": 176
     ]
 
     nonisolated static let shards: [FormalSyncShard] = FormalSyncGraph.scenarios.flatMap { scenario in
@@ -25,11 +25,12 @@ struct FormalSyncGraphReplayTests {
     /// Per scenario: edges by disposition. They follow from the fixtures alone, so a change means the graph or a rule
     /// now covers other edges.
     static let expectedDispositions: [String: [String: Int]] = [
-        "ShiftOnly": ["drive": 19031],
-        "ToggleOnly": ["drive": 702_052],
-        "ScopeChange": ["drive": 214_009],
-        "MissedShift": ["drive": 319_616],
-        "Reorder": ["drive": 65708]
+        "ShiftOnly": ["DRAIN-END": 464, "modelOnly": 448, "drive": 24772],
+        "ToggleOnly": ["drive": 685_907, "DRAIN-END": 11285, "SCHED-MERGE": 9880, "modelOnly": 447],
+        "ScopeChange": ["drive": 314_248],
+        "MissedShift": ["drive": 706_756],
+        "Reorder": ["drive": 65708],
+        "Deactivate": ["modelOnly": 1232, "drive": 127571, "DRAIN-END": 2376]
     ]
 
     /// Tiers. FORMAL_SYNC_GRAPH_REPLAY in the test runner's environment (xcodebuild:
@@ -111,7 +112,7 @@ struct FormalSyncGraphReplayTests {
 
     static func ranges(_ graph: FormalSyncGraph, _ plan: FormalSyncGraphPlan) -> [Range<Int>] {
         let setup = 15 * graph.header.constants.devices.count
-        return FormalSyncShard.ranges(edges: graph.edges.count, count: shardCounts[graph.header.scenario] ?? 1) { edge in
+        return FormalSyncShard.ranges(edges: graph.edges.count, count: shardCounts[graph.name] ?? 1) { edge in
             plan.dispositions[edge] == .modelOnly ? 0 : plan.cost(of: edge, in: graph) + setup
         }
     }
@@ -161,6 +162,8 @@ struct FormalSyncGraphReplayTests {
         #expect(first.differences(moved).isEmpty, "setting up the second driver changed nothing of the first")
         #expect(second.server !== first.server)
         #expect(Set(second.devices.values.map(\.host)).isDisjoint(with: first.devices.values.map(\.host)))
+        #expect(Set(second.devices.values.map(\.ledgerSuite)).isDisjoint(with: first.devices.values.map(\.ledgerSuite)))
+        #expect(second.devices.values.allSatisfy { $0.ledger.entries.isEmpty }, "a fresh driver's devices have ended no op")
         await first.tearDown()
         await second.tearDown()
     }
@@ -236,8 +239,8 @@ struct FormalSyncGraphReplayTests {
     @Test("each sync graph loads with the counts its graph.json gives", arguments: FormalSyncGraph.scenarios)
     func graphLoads(_ scenario: String) throws {
         let graph = try FormalSyncGraph.shared(scenario)
-        #expect(graph.header.scenario == scenario)
-        #expect(graph.header.constants.fix == ["Q09"], "the replay drives the code of FIX = {Q09}; a landed fix extends it")
+        #expect(graph.header.scenario == FormalSyncGraph.modelScenario[scenario, default: scenario])
+        #expect(graph.header.constants.fix == ["Q09", "LC5", "LC5e", "OT"], "the replay drives the code of FIX = {Q09, LC5, LC5e, OT}; a landed fix extends it")
         #expect(graph.states.count == graph.header.counts.states)
         #expect(graph.edges.count == graph.header.counts.edges)
         #expect(graph.depth.max() == graph.header.counts.maxDepth)

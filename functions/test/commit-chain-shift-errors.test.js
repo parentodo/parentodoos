@@ -30,7 +30,7 @@ const request = {
   },
 };
 
-for (const reason of ["window_end_before_today", "guide_anchor_conflict"]) {
+for (const reason of ["window_end_before_today", "guide_anchor_conflict", "operation_terminal"]) {
   test(`commitChainShift reports ${reason} as failed-precondition`, async () => {
     await assert.rejects(callableThrowing(reason).run(request), (error) => {
       assert.equal(error.code, "failed-precondition");

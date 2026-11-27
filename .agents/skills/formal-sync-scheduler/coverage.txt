@@ -112,6 +112,20 @@
 # Merge note (2026-11-27, formal/sync-join, merge of fix/lc5-deactivation fb51afe6): both blocks above are kept. The
 # model takes both the Todo create (subj, CreateEval, ArchiveSubject, QueueDrainsBut108) and the departure (Sweep, Rejoin,
 # PurgeEval, Refused, RetriesSettle); every UNCHANGED tuple names subj and stamp (a frame check over vars).
+# 2026-11-25 (lane sync-defects, D7): commitChainShift maps not_family_member, not_active_parent and actor_member_mismatch to
+# permission-denied (functions/src/index-todos.js), the model's LC5. The landed and codetoday cfgs now set FIX = {"Q09", "LC5"},
+# and SyncGraph's ShiftWire gives an inactive parent's send "403 permission-denied not_active_parent". No scenario has a
+# Deactivate step, so the graph tables are unchanged; only graph.json's FIX header moved.
+# 2026-11-25 (review sync-d-d7, LC5e): the drain ends an op on the device when its rejection write is denied by the Rules
+# (TodoMutationQueueRepository persistDrainFailure, TodoMutationOperationFailure endOperationLocally, LocallyEndedOperationLog),
+# the direct path ends a permission-denied op too (TodoRepositoryLifecycle), and Home shows the ended op's alert once
+# (FamilyDataStore+TerminalOperationCopy). The model's DrainFail now applies the Rules' membership rule, LC5e is landed,
+# and Deactivate-decided and Deactivate-live check the path.
+# Merge note (2026-11-27, formal/sync-join, merge of fix/sync-defects b9116378, D7): both blocks above are kept. lc5
+# and D7 modelled the departure apart from one base (4e85b255). The merged DrainFail takes lc5's OpTxnDenied (the read and
+# the write denial) as D7's "denied", since isPermissionDenied catches either; Send keeps DenyChoice, OT and the create,
+# purge and JudgeDay branches; N1 counts D7's Settled (an op ended on a device that can no longer write it) besides lc5's
+# Refused. TLC was not run on this merge commit; the sync line keeps dev/build's value until the join re-runs.
 sync 6fb1b65f937284de625d3283c062c258a5412983
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift

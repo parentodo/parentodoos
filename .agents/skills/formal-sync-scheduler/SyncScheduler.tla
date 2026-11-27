@@ -42,6 +42,8 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
           MaxRewrite,    \* other server writers moving a window (anchor recalculation, guide upgrade)
           MaxDeactivate, \* times a parent becomes inactive
           MaxRejoin,     \* times a parent who left joins the same family again, as a new Member
+          MaxOtherDenial, \* times a callable refuses an ACTIVE parent permission-denied for another reason
+                         \* (actor_member_mismatch; review r1 of sync-d-d7): no sign the parent left
           MaxOffline     \* GoOffline steps in total (a StartOffline device needs none)
 
 \* The decided rules this model switches (design 1.2). Not modelled in this round: QB (SY-04, the
@@ -57,11 +59,18 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
 \*   QH  SY-09        one report per op: store and listener share the seen ledger, which persists
 \*   Q09 SY-10        a late shift refused by the past floor says "not moved, schedule in the past"
 \*   LC5 SY-11        an inactive parent's refusal is permission-denied (terminal)
+\*   LC5e SY-11       the device ends an op itself only when its parent can no longer write the op doc (review
+\*                    sync-d-d7, r1): on the direct path when a callable's refusal is a membership reason
+\*                    ("permission": not_family_member, not_active_parent), and on the drain when the Rules deny
+\*                    the rejection write. It records the op in a local ledger (cacheOps "ended"), alerts once and
+\*                    the drain moves on. Any other permission-denied ("permissionOther") stays on the drain path.
 \*   LC6 LC-S6        mergedTodos shows this device's queued status ops over the snapshot
 \*   LC5s LC5         when a parent leaves, a server trigger ends that parent's queued op docs: acknowledged when
 \*                    the receipt says ok, else rejected (functions/src/departed-operations.js)
 \*   LC5g LC5         a parent who left may get, not list, the op docs it wrote (firestore.rules isOwnOperation)
-FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC6", "LC5s", "LC5g"}
+\*   OT  D7 r1        commitChainShift refuses a shift whose op doc is already rejected (operation_terminal), read in
+\*                    the transaction that would write it; the device takes it as final, with no retry and no alert
+FixNames == {"QA", "LC2", "QC", "QD", "QE", "QF", "QG", "QH", "Q09", "LC5", "LC5e", "LC6", "OT", "LC5s", "LC5g"}
 \* Q03STAMP is a variant, never a fix (mutations.txt): the server judges the past on the day the client stamped
 \* when it built the call, as server-q03 did at 448967ff. The decided rule (Q-03, SR-006, 2026-11-25) judges on the
 \* server's own civil today at evaluation, from the device's time zone.
@@ -184,6 +193,11 @@ SuffixOf(rows, t) == {c \in PendingOf(rows) : c = t \/ Before(rows, t, c)}
 Range(s) == {s[k] : k \in DOMAIN s}
 CacheOp(d, i) == IF i \in Range(pend[d]) THEN "queued" ELSE cacheOps[d][i]
 Terminal == {"acknowledged", "rejected"}
+\* An op is settled when its doc is terminal, or when its device ended it (LC5e: no one may write the doc).
+EndedOn(i) == ops[i].kind # None /\ cacheOps[ops[i].dev][i] = "ended"
+\* An ended op counts as settled only when its actor cannot write its doc: an active actor's queued doc would stay
+\* queued forever (contract: queued ops are never purged; review r1 of sync-d-d7).
+Settled(i) == srvOps[i].st \in Terminal \/ (EndedOn(i) /\ Uid[ops[i].dev] \notin active)
 
 \* A re-join by the same uid creates a new Member (acceptJoinFamily, invites.js); the Member that left stays
 \* archived. Every op in the model names the Member its uid starts with (Rejoin waits for the script's end), so
@@ -211,13 +225,13 @@ OpTxnDenied(d, i) == /\ Uid[d] \notin active
 \* FamilyDataStoreActor.swift:251-258). The model calls that outcome and op code "past".
 \* QueuedForRetry has its own text. "scope" (QC) and "past" (Q09) are the decided codes; "notSynced" (LC2) is retryable.
 OutMsg(o) == CASE o \in {"stale", "scope"} -> "changed" [] o = "invalid" -> "generic"
-             []   o = "permission" -> "notAllowed" [] o = "past" -> "past"
+             []   o \in {"permission", "permissionOther"} -> "notAllowed" [] o = "past" -> "past"
              []   OTHER -> "retry"
-OutCode(o) == CASE o = "internal" -> "server" [] OTHER -> o
+OutCode(o) == CASE o = "internal" -> "server" [] o = "permissionOther" -> "permission" [] OTHER -> o
 Retryable(o) == o \in {"network", "internal", "notSynced"}
 \* SY-12: the message each true cause should get.
 CauseMsg == [concurrentEdit |-> "changed", scopeChanged |-> "changed", notPending |-> "changed",
-             token |-> "changed", pastFloor |-> "past", inactive |-> "notAllowed"]
+             token |-> "changed", pastFloor |-> "past", inactive |-> "notAllowed", memberMismatch |-> "notAllowed"]
 
 \* ---------------------------------------------------------------------------
 \* The store's lineage, written as functions over one device's [view, lin, own].
@@ -329,7 +343,7 @@ Init ==
   \* empty queue; a Restart schedules both again.
   /\ sched = [d \in Devices |-> 0]
   /\ retry = [d \in Devices |-> FALSE]
-  /\ used = [loss |-> 0, ackFail |-> 0, restart |-> 0, day |-> 0, rewrite |-> 0, deact |-> 0, offline |-> 0]
+  /\ used = [loss |-> 0, ackFail |-> 0, restart |-> 0, day |-> 0, rewrite |-> 0, deact |-> 0, offline |-> 0, deny |-> 0]
   /\ applied = [i \in OpIds |-> 0]
   /\ appliedIds = [i \in OpIds |-> {}]
   /\ told = [i \in OpIds |-> << >>]
@@ -484,10 +498,11 @@ RetryFires(d) ==
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, view, lin,
                  own, pend, cacheOps, base, reported, direct, sched, used, Ghosts>>
 
-\* loadOperations: the queued ops of this uid in the cache, read once per pass of the repeat loop.
+\* loadOperations: the queued ops of this uid in the cache, read once per pass of the repeat loop. LC5e: the loop's
+\* where clause skips an op in the ledger in the same run as the load, also while its op doc is a pending write.
 DrainCandidates(d) ==
   {i \in OpIds : ops[i].kind # None /\ CacheOp(d, i) = "queued" /\ Uid[ops[i].dev] = Uid[d]
-                 /\ i \notin drain[d].conf}
+                 /\ i \notin drain[d].conf /\ ~EndedOn(i)}
 
 \* The end of a pass, in the same step as the code reaches it with no suspension: after the last
 \* listed op returns, or after a load that lists nothing. Another pass when a drain was asked for
@@ -523,8 +538,11 @@ DrainStop(d) ==
   /\ drain' = [drain EXCEPT ![d] = [Idle EXCEPT !.again = TRUE]]
   /\ retry' = [retry EXCEPT ![d] = TRUE]
   /\ direct' = IF Waiting(d) THEN [direct EXCEPT ![d].ph = "store", ![d].out = "network"] ELSE direct
+\* LC5e: the code reads the ledger for the next listed op as the previous one returns, so an op the direct path ended
+\* while this one was in flight is skipped; one already picked is sent (review: Swift Deactivate replay).
 DrainNext(d, i, s) ==
-  /\ drain' = [drain EXCEPT ![d] = AfterStep([@ EXCEPT !.conf = @ \cup {i}, !.slot = NoSlot])]
+  /\ drain' = [drain EXCEPT ![d] = AfterStep([@ EXCEPT !.conf = @ \cup {i}, !.slot = NoSlot,
+                                                     !.list = {j \in @ : ~EndedOn(j)}])]
   /\ UNCHANGED retry
   /\ direct' = IF Waiting(d) /\ direct[d].op = i
                THEN [direct EXCEPT ![d].ph = "store", ![d].out = s.out, ![d].rows = s.rows] ELSE direct
@@ -599,10 +617,20 @@ Owing(i) == LET o == ops[i] IN
 \* terminal returns that state, missing is op_not_synced (LC2), queued evaluates and acks in the same
 \* transaction. A purge answers its success receipt without evaluating (code today, after the membership check);
 \* with QA it reads its op doc as well and answers a terminal one's state, as LC-S1 asks of every lifecycle callable.
+\* A callable's permission-denied to an active parent for a reason that is not membership (actor_member_mismatch):
+\* only a shift (the callable) sent online by an active parent that has no stored receipt (chain-shift.js:140).
+DenyChoice(d, p) ==
+  LET i == Slot(d, p).op IN
+  IF online[d] /\ ops[i].kind \in ShiftKinds /\ ~(Fixed("QA") /\ receipt[i] # NoReceipt)
+     /\ Uid[d] \in active /\ used.deny < MaxOtherDenial
+  THEN BOOLEAN ELSE {FALSE}
+OtherDenial == [out |-> "permissionOther", cause |-> "memberMismatch", scope |-> {}]
+
 Send(d, p) ==
   /\ Has(Slot(d, p)) /\ Slot(d, p).ph = "call"
   /\ sent' = sent \cup {Slot(d, p).op}
-  /\ LET s == Slot(d, p)
+  /\ \E deny \in DenyChoice(d, p) :
+     LET s == Slot(d, p)
          i == s.op
          o == ops[i]
          isShift == o.kind \in ShiftKinds
@@ -620,8 +648,9 @@ Send(d, p) ==
          \* today, also on a missing doc: guideOperationTransactionContext). LC2 (decided): a missing doc is retryable.
          crMissing == isCreate /\ Fixed("LC2") /\ doc = "absent"
          crSkip == isCreate /\ doc # "queued" /\ ~crMissing
-         e == CASE isShift -> ShiftEval(i, JudgeDay(d, p)) [] isCreate -> CreateEval(i) [] isPurge -> PurgeEval(i)
-              []   OTHER -> StatusEval(i)
+         e == IF deny THEN OtherDenial
+              ELSE CASE isShift -> ShiftEval(i, JudgeDay(d, p)) [] isCreate -> CreateEval(i) [] isPurge -> PurgeEval(i)
+                   []   OTHER -> StatusEval(i)
          r == IF isCreate THEN rev ELSE rev + 1
          newSrv == IF isCreate THEN srv ELSE IF isShift
                    THEN [c \in Todos |->
@@ -631,13 +660,17 @@ Send(d, p) ==
                    ELSE [srv EXCEPT ![o.todo].status = CASE o.kind = "complete" -> "done" [] isPurge -> "purged"
                                                            []   OTHER -> "pending",
                                     ![o.todo].rev = r]
-         evals == ~replay /\ ~stored /\ ~stDone /\ ~stMissing /\ ~crSkip /\ ~crMissing
+         \* OT: the membership and actor checks come first (chain-shift.js:135-141), then the op doc read; the read and
+         \* the shift write are one transaction, which this one Send step models (a rejection cannot fall between).
+         shTerm == isShift /\ Fixed("OT") /\ ~replay /\ doc = "rejected" /\ Uid[o.dev] \in active /\ ~deny
+         evals == ~replay /\ ~stored /\ ~stDone /\ ~stMissing /\ ~crSkip /\ ~crMissing /\ ~shTerm
          res == CASE replay -> [out |-> receipt[i].out, rows |-> receipt[i].rows]
                 []   stored -> [out |-> IF receipt[i].out = "ok" THEN "ok" ELSE srvOps[i].code, rows |-> receipt[i].rows]
                 []   crSkip -> [out |-> "ok", rows |-> EmptyFn]
                 []   crMissing -> [out |-> "notSynced", rows |-> EmptyFn]
                 []   stDone -> [out |-> IF doc = "acknowledged" THEN "ok" ELSE "stale", rows |-> EmptyFn]
                 []   stMissing -> [out |-> "notSynced", rows |-> EmptyFn]
+                []   shTerm -> [out |-> "terminal", rows |-> EmptyFn]
                 []   OTHER -> [out |-> e.out,
                                rows |-> IF e.out = "ok" THEN [c \in e.scope |-> VRow(newSrv[c])] ELSE EmptyFn]
          \* The status transaction acked the op doc itself (QA), and a create transaction always does, so no ack
@@ -646,8 +679,9 @@ Send(d, p) ==
      IN IF ~online[d]
         THEN /\ SetSlot(d, p, [s EXCEPT !.ph = IF p = "direct" THEN "store" ELSE "replied", !.out = "network"])
              /\ UNCHANGED <<subj, srv, rev, srvOps, receipt, used, applied, appliedIds, cause, ideal>>
-        ELSE \E lose \in IF used.loss < MaxLoss THEN BOOLEAN ELSE {FALSE} :
-             /\ used' = IF lose THEN [used EXCEPT !.loss = @ + 1] ELSE used
+        \* A denial's reply is not also lost, so each graph step has one outcome (the "deny" label of SyncGraph).
+        ELSE \E lose \in IF used.loss < MaxLoss /\ ~deny THEN BOOLEAN ELSE {FALSE} :
+             /\ used' = [used EXCEPT !.loss = IF lose THEN @ + 1 ELSE @, !.deny = IF deny THEN @ + 1 ELSE @]
              /\ IF evals /\ e.out = "ok"
                 THEN /\ srv' = newSrv
                      /\ rev' = r
@@ -660,6 +694,7 @@ Send(d, p) ==
                 ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt)
                                  THEN [cause EXCEPT ![i] = e.cause] ELSE cause
                      /\ UNCHANGED <<subj, srv, rev, applied, appliedIds, ideal>>
+             \* QA as decided: a receipt for every terminal outcome, a refusal before the registration read included.
              /\ receipt' = IF \/ isShift /\ Fixed("QA") /\ evals /\ ~Retryable(e.out) /\ ~Gone(o.dev)
                               \/ isPurge /\ evals /\ e.out = "ok"
                            THEN [receipt EXCEPT ![i] = [out |-> e.out, rows |-> res.rows]] ELSE receipt
@@ -669,8 +704,14 @@ Send(d, p) ==
                                         !.out = IF lose THEN "network" ELSE res.out,
                                         !.rows = IF lose THEN EmptyFn ELSE res.rows,
                                         !.ack = IF inTxn /\ ~lose THEN "inTxn" ELSE None])
+             \* LC5e: enqueueAndReplay's catch ends an op on the device as the reply returns, only on a membership
+             \* refusal (.membershipEnded, TodoRepositoryLifecycle.swift; review r1 of sync-d-d7), before the store's
+             \* continuation (review: Swift Deactivate replay, A). "permissionOther" stays queued for the drain.
+             /\ cacheOps' = IF Fixed("LC5e") /\ p = "direct" /\ ~lose /\ res.out = "permission"
+                            THEN [cacheOps EXCEPT ![d][i] = "ended"] ELSE cacheOps
+  /\ (~online[d] => UNCHANGED cacheOps)
   /\ UNCHANGED <<subj, today, active, ops, nextOp, online, pc, auth, view, lin, own, pend,
-                 cacheOps, base, reported, sched, retry, told, belief, stamp>>
+                 base, reported, sched, retry, told, belief, stamp>>
 
 \* Ack transaction after a server success (both paths). Offline, or an injected failure: deferred.
 \* Code today: a missing op doc (setData not yet on the server) or a terminal one is a no-op counted
@@ -700,22 +741,43 @@ Ack(d, p) ==
 \* FailTxn: the drain only. network and server stay queued (attempt + 1), the rest are rejected.
 \* Code today the transaction is a no-op on a missing or terminal doc (LC2: missing is retryable);
 \* offline it throws and the drain stops. A gone device's transaction throws too (OpTxnDenied).
+\* The Rules let only an active parent update its op doc (firestore.rules isActiveOperationActor), so an inactive
+\* actor's failure write is denied (OpTxnDenied): persistDrainFailure catches it and the drain stops, and the retry re-sends the
+\* op forever (review sync-d-d7). LC5e: a permission-denied result whose write is denied ends the op on the device.
 DrainFail(d) ==
   /\ Has(drain[d].slot) /\ drain[d].slot.ph = "replied" /\ drain[d].slot.out # "ok"
   /\ LET s == drain[d].slot
          i == s.op
          keep == Retryable(s.out)
          missing == Fixed("LC2") /\ srvOps[i].st = "absent"
-     IN IF ~online[d] \/ missing \/ OpTxnDenied(d, i)
-        THEN /\ DrainStop(d) /\ UNCHANGED <<subj, srvOps, belief>>
+         \* isPermissionDenied (TodoMutationOperationFailure.swift) takes the Rules' denial of the read or the write alike.
+         denied == OpTxnDenied(d, i)
+         \* LC5e: a terminal result (permission-denied, or a stored refusal the receipt replays) whose rejection
+         \* write is denied ends here: ledger, rollback of the kept lineage, and one alert with that result's text.
+         endHere == Fixed("LC5e") /\ denied /\ ~keep
+         storeTells == Waiting(d) /\ direct[d].op = i
+     IN IF ~online[d] \/ missing \/ (denied /\ ~endHere)
+        THEN /\ DrainStop(d) /\ UNCHANGED <<subj, srvOps, belief, cacheOps, told, view, lin, own>>
+        ELSE IF endHere
+        THEN /\ DrainNext(d, i, s) /\ belief' = [belief EXCEPT ![i] = "rejected"]
+             /\ cacheOps' = [cacheOps EXCEPT ![d][i] = "ended"]
+             /\ told' = IF storeTells THEN told ELSE [told EXCEPT ![i] = Append(@, OutMsg(s.out))]
+             \* A store waiting on this op (QD) rolls back and reports itself (StoreResult).
+             \* Only a device that keeps its optimistic rows on a retryable outcome (QF) has a lineage to undo here;
+             \* the code today keeps none (review: Swift Deactivate replay, B). A store waiting on the op (QD) rolls
+             \* back and reports itself (StoreResult).
+             /\ IF storeTells \/ ~Fixed("QF") THEN UNCHANGED <<view, lin, own>>
+                ELSE SetSt(d, FailAll(St(d), ops[i].ids, i))
+             /\ UNCHANGED <<subj, srvOps>>
         ELSE /\ srvOps' = IF srvOps[i].st = "queued"
                           THEN [srvOps EXCEPT ![i] = [st |-> IF keep THEN "queued" ELSE "rejected",
                                                       code |-> OutCode(s.out)]]
                           ELSE srvOps
              /\ IF keep THEN /\ DrainStop(d) /\ UNCHANGED belief
                 ELSE /\ DrainNext(d, i, s) /\ belief' = [belief EXCEPT ![i] = "rejected"]
-  /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, view, lin, own, pend,
-                 cacheOps, base, reported, sched, used, applied, appliedIds, told, sent, cause, ideal, stamp>>
+             /\ UNCHANGED <<cacheOps, told, view, lin, own>>
+  /\ UNCHANGED <<subj, srv, rev, today, active, receipt, ops, nextOp, online, pc, auth, pend,
+                 base, reported, sched, used, applied, appliedIds, sent, cause, ideal, stamp>>
 
 \* The direct path has no FailTxn: an error goes straight back to the store (Send sets ph = store).
 
@@ -740,6 +802,10 @@ StoreResult(d) ==
              \* The user sees the edit taken, unless a report (the listener's alert) came first.
              /\ told' = IF told[i] = << >> THEN Tell(i, "ok") ELSE told
              /\ UNCHANGED <<subj, view, lin, own, reported>>
+        \* OT: the op was already rejected and its rejection is (or will be) shown by its own report: roll back, no alert.
+        []   s.out = "terminal" ->
+             /\ SetSt(d, FailAll(S, ids, i))
+             /\ UNCHANGED <<subj, told, reported>>
         \* QueuedForRetry (retryable) or the rethrown terminal error: rollback and alert.
         []   OTHER ->
              /\ SetSt(d, FailAll(S, ids, i))
@@ -747,6 +813,7 @@ StoreResult(d) ==
              /\ reported' = IF Fixed("QH") /\ ~Retryable(s.out) THEN [reported EXCEPT ![d] = @ \cup {i}]
                             ELSE reported
   /\ direct' = [direct EXCEPT ![d] = NoSlot]
+  \* (LC5e: a permission-denied direct result was already ended on the device at Send.)
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
                  cacheOps, base, drain, sched, retry, used, applied, appliedIds, sent, cause,
                  belief, ideal, stamp>>
@@ -778,7 +845,7 @@ CodeMsg(c) == OutMsg(IF c = "server" THEN "internal" ELSE c)
 \* unless this is the session's first snapshot (QH: the first snapshot alerts what the ledger has not
 \* seen). QF: a rejected op of this device rolls back the lineage it kept. Then refreshTodos.
 DeliverOps(d) ==
-  /\ online[d] /\ ~Gone(d) /\ (base[d] \/ \E i \in OpIds : cacheOps[d][i] # srvOps[i].st)
+  /\ online[d] /\ ~Gone(d) /\ (base[d] \/ \E i \in OpIds : cacheOps[d][i] \notin {srvOps[i].st, "ended"})
   /\ LET newRej == {i \in OpIds : srvOps[i].st = "rejected" /\ i \notin reported[d]}
          mine == {i \in newRej : ops[i].dev = d}
          alert == IF base[d] /\ ~Fixed("QH") THEN {} ELSE mine
@@ -789,7 +856,8 @@ DeliverOps(d) ==
      IN /\ reported' = [reported EXCEPT ![d] = @ \cup newRej]
         /\ told' = [i \in OpIds |-> IF i \in alert THEN Append(told[i], CodeMsg(srvOps[i].code)) ELSE told[i]]
         /\ SetSt(d, Refresh(S1, Projected(d, auth[d], SrvOpStates)))
-  /\ cacheOps' = [cacheOps EXCEPT ![d] = SrvOpStates]
+  \* An op the device ended (LC5e) stays ended: the local ledger outlives every snapshot.
+  /\ cacheOps' = [cacheOps EXCEPT ![d] = [i \in OpIds |-> IF @[i] = "ended" THEN "ended" ELSE srvOps[i].st]]
   /\ base' = [base EXCEPT ![d] = FALSE]
   /\ UNCHANGED <<subj, srv, rev, today, active, srvOps, receipt, ops, nextOp, online, pc, auth, pend,
                  direct, drain, sched, retry, used, applied, appliedIds, sent, cause, belief, ideal, stamp>>
@@ -934,8 +1002,8 @@ Quiet ==
   /\ \A d \in Devices :
        /\ online[d] /\ ~HasStep(d) /\ pend[d] = << >> /\ ~Has(direct[d])
        /\ ~drain[d].run /\ sched[d] = 0 /\ ~retry[d]
-       /\ auth[d] = SrvRows /\ cacheOps[d] = SrvOpStates /\ ~base[d]
-  /\ \A i \in Created : srvOps[i].st \in Terminal
+       /\ auth[d] = SrvRows /\ (\A i \in OpIds : cacheOps[d][i] \in {srvOps[i].st, "ended"}) /\ ~base[d]
+  /\ \A i \in Created : Settled(i)
   /\ \A t \in Todos : srv[t].status = "pending" => srv[t].missed = 0
 
 \* A failure report: any report but "ok". Alerts: the failure reports that are not QueuedForRetry.
@@ -946,6 +1014,9 @@ LastTold(i) == told[i][Len(told[i])]
 
 \* I1 ApplyAtMostOnce
 ApplyAtMostOnce == \A i \in OpIds : applied[i] <= 1
+\* LC5e (review r1 of sync-d-d7): the device ends an op only when its parent can no longer write its doc. An ended op
+\* of an active parent is a doc that stays queued forever while every other check reads it as settled.
+EndedImpliesCannotWrite == \A i \in OpIds : EndedOn(i) => Uid[ops[i].dev] \notin active
 \* I5 OpStateMonotone (action property, under PROPERTIES)
 OpStateMonotoneStep == [][\A i \in OpIds : srvOps[i].st \in Terminal => srvOps'[i].st = srvOps[i].st]_vars
 \* I6 AcknowledgedImpliesApplied
@@ -958,6 +1029,8 @@ NoApplyAfterFailureReport == [][\A i \in OpIds : Fails(i) => applied'[i] = appli
 \* doc (QA) refuses the re-send. A rejected op of a Member still in the family is N2's and N3's subject, not this one's.
 NoApplyAfterRejection ==
   [][\A i \in OpIds : (srvOps[i].st = "rejected" /\ Uid[ops[i].dev] \notin active) => applied'[i] = applied[i]]_vars
+\* OT (D7 r1): a shift whose op doc is rejected is never applied: a stale cache re-sending it gets operation_terminal.
+NoApplyOnRejectedDoc == [][\A i \in OpIds : srvOps[i].st = "rejected" => applied'[i] = applied[i]]_vars
 \* N3 ReportedOutcomeMatchesServer at quiescence: each user action has a report, at most one of them a
 \* failure, and the last one is the truth: "ok" iff applied once with the scope the user saw, a
 \* failure iff not applied.
@@ -974,7 +1047,7 @@ AppliedScopeEqualsRequested ==
 ClientBeliefMatchesOpState ==
   Quiet => \A i \in Created :
              /\ belief[i] = "confirmed" => srvOps[i].st = "acknowledged"
-             /\ belief[i] = "rejected" => srvOps[i].st = "rejected"
+             /\ belief[i] = "rejected" => (srvOps[i].st = "rejected" \/ EndedOn(i))
 \* I8 FifoPerDevice (SY-01): an op about to be sent has no older op of the same device that is still
 \* queued and undecided there: never sent, or sent with no final outcome counted (head of line).
 FifoPerDevice ==
@@ -996,7 +1069,7 @@ RevertTakesMissedShift ==
 RejectionShownOnce ==
   \A i \in Created :
      /\ Cardinality(Alerts(i)) <= 1
-     /\ (Quiet /\ srvOps[i].st = "rejected") => Alerts(i) # {}
+     /\ (Quiet /\ (srvOps[i].st = "rejected" \/ EndedOn(i))) => Alerts(i) # {}
 \* N4 QueuedIntentVisible (status ops; LC-S6): while a status op of d is not terminal and d has
 \* reported no failure for it, d's view shows its target status (the newest such op per Todo).
 QueuedIntentVisible ==
@@ -1015,14 +1088,14 @@ NoDoubleSendInFlight ==
 \* No doc exists, so there is none to end.
 Refused(i) == /\ ops[i].kind # None /\ srvOps[i].st = "absent"
               /\ Gone(ops[i].dev) /\ i \notin Range(pend[ops[i].dev])
-\* N1 QueueDrains (liveness, under LiveSpec): every op a user created reaches acknowledged or rejected, or its doc
-\* was refused at create.
-QueueDrains == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal \/ Refused(i)))
+\* N1 QueueDrains (liveness, under LiveSpec): every op a user created reaches acknowledged or rejected (or ended on
+\* a device whose parent can no longer write its doc, Settled), or its doc was refused at create.
+QueueDrains == \A i \in OpIds : [](ops[i].kind # None => <>(Settled(i) \/ Refused(i)))
 \* N1 with the #108 excuse: a create that Rules refuse stays queued, and the drain stops at it, so the ops after it
 \* on its device never drain either. Once it holds it holds for good (the child stays archived, the op queued).
 Blocked108(i) == \E j \in Created : /\ j <= i /\ ops[j].dev = ops[i].dev /\ ops[j].kind \in CreateKinds
                                    /\ srvOps[j].st = "queued" /\ ~subj
-QueueDrainsBut108 == \A i \in OpIds : [](ops[i].kind # None => <>(srvOps[i].st \in Terminal \/ Refused(i) \/ Blocked108(i)))
+QueueDrainsBut108 == \A i \in OpIds : [](ops[i].kind # None => <>(Settled(i) \/ Refused(i) \/ Blocked108(i)))
 \* N8 RetriesSettle (liveness, under LiveSpec): every device stops arming drain retries. A queued doc that only
 \* the server can end, or a terminal doc the device cannot read, would re-send the op about every 16 s.
 RetriesSettle == \A d \in Devices : <>[](~retry[d])

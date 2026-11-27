@@ -11,6 +11,7 @@
       "deact": 0,
       "loss": 1,
       "offline": 1,
+      "otherDenial": 0,
       "restart": 0,
       "rewrite": 0
     },
@@ -18,7 +19,10 @@
       "d2": "u2"
     },
     "fix": [
-      "Q09"
+      "Q09",
+      "LC5",
+      "LC5e",
+      "OT"
     ],
     "initStart": {
       "t1": -1,
@@ -49,35 +53,35 @@
       "t2": 2
     }
   },
-  "initialState": 663,
+  "initialState": 710,
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 244121,
-    "edges": 702052,
-    "maxDepth": 57,
+    "states": 251075,
+    "edges": 707519,
+    "maxDepth": 61,
     "actions": {
-      "Ack": 46389,
-      "DeliverOps": 74973,
-      "DeliverTodos": 154035,
-      "DrainFail": 42914,
-      "DrainPick": 90876,
-      "DrainStart": 90247,
-      "GoOffline": 26618,
-      "GoOnline": 42637,
-      "RetryFires": 15414,
-      "Send": 55068,
-      "SyncOpWrite": 61756,
-      "UserToggle": 1125
+      "Ack": 40230,
+      "DeliverOps": 76876,
+      "DeliverTodos": 155956,
+      "DrainFail": 38704,
+      "DrainPick": 114301,
+      "DrainStart": 76958,
+      "GoOffline": 32371,
+      "GoOnline": 48702,
+      "RetryFires": 14229,
+      "Send": 48401,
+      "SyncOpWrite": 59381,
+      "UserToggle": 1410
     },
     "outcomes": {
-      "network": 7122,
-      "txn ok": 33013,
-      "txn stale": 14933
+      "network": 7133,
+      "txn ok": 28207,
+      "txn stale": 13061
     }
   },
   "sha256": {
-    "states": "df3d81fe3bbf1a42c75537df980a43163977f13f5f95fae2e61805154ed2a15c",
-    "edges": "78cde9cdbc9d1d881be5fbec56a8e590233fa263927d0269bf5d9b334338fd1a",
-    "witness": "0083a2a73d84eee8850101ebd3063d11d70a0891e808f751cc3d78b5c98b4219"
+    "states": "6b131e8f9c158b57df1a913d9cda1501f663ccd90410df44a41b4f6f10bffdc3",
+    "edges": "0a1a963c65dafc71c03d9223186f101833854adb60bcab1416b11186724537f8",
+    "witness": "dc991f6aef2a9cc246ba47d77df95e31e702613d0ecef4a8dae5b8c5f67474fa"
   }
 }

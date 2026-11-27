@@ -1,3 +1,166 @@
 {
-
+  "Deactivate 1\/176" : {
+    "DRAIN-END hidden" : 2
+  },
+  "Deactivate 129\/176" : {
+    "DRAIN-END differs" : 18
+  },
+  "ShiftOnly 1\/64" : {
+    "DRAIN-END hidden" : 6
+  },
+  "ShiftOnly 2\/64" : {
+    "DRAIN-END hidden" : 6
+  },
+  "ShiftOnly 3\/64" : {
+    "DRAIN-END differs" : 12
+  },
+  "ShiftOnly 5\/64" : {
+    "DRAIN-END hidden" : 12
+  },
+  "ShiftOnly 7\/64" : {
+    "DRAIN-END differs" : 12
+  },
+  "ShiftOnly 11\/64" : {
+    "DRAIN-END differs" : 4
+  },
+  "ShiftOnly 15\/64" : {
+    "DRAIN-END hidden" : 24
+  },
+  "ShiftOnly 17\/64" : {
+    "DRAIN-END differs" : 24
+  },
+  "ShiftOnly 22\/64" : {
+    "DRAIN-END hidden" : 24
+  },
+  "ShiftOnly 24\/64" : {
+    "DRAIN-END differs" : 24
+  },
+  "ShiftOnly 30\/64" : {
+    "DRAIN-END differs" : 14
+  },
+  "ShiftOnly 33\/64" : {
+    "DRAIN-END hidden" : 12
+  },
+  "ShiftOnly 34\/64" : {
+    "DRAIN-END differs" : 12
+  },
+  "ShiftOnly 35\/64" : {
+    "DRAIN-END hidden" : 24
+  },
+  "ShiftOnly 37\/64" : {
+    "DRAIN-END differs" : 24
+  },
+  "ShiftOnly 38\/64" : {
+    "DRAIN-END differs" : 6
+  },
+  "ShiftOnly 39\/64" : {
+    "DRAIN-END hidden" : 12
+  },
+  "ShiftOnly 40\/64" : {
+    "DRAIN-END differs" : 12
+  },
+  "ShiftOnly 42\/64" : {
+    "DRAIN-END hidden" : 12
+  },
+  "ShiftOnly 43\/64" : {
+    "DRAIN-END differs" : 12
+  },
+  "ShiftOnly 46\/64" : {
+    "DRAIN-END differs" : 8
+  },
+  "ShiftOnly 49\/64" : {
+    "DRAIN-END hidden" : 24
+  },
+  "ShiftOnly 51\/64" : {
+    "DRAIN-END differs" : 24
+  },
+  "ShiftOnly 54\/64" : {
+    "DRAIN-END hidden" : 24
+  },
+  "ShiftOnly 55\/64" : {
+    "DRAIN-END differs" : 1
+  },
+  "ShiftOnly 56\/64" : {
+    "DRAIN-END differs" : 23
+  },
+  "ShiftOnly 60\/64" : {
+    "DRAIN-END differs" : 6
+  },
+  "ShiftOnly 61\/64" : {
+    "DRAIN-END hidden" : 11
+  },
+  "ShiftOnly 62\/64" : {
+    "DRAIN-END differs" : 12,
+    "DRAIN-END hidden" : 1
+  },
+  "ShiftOnly 63\/64" : {
+    "DRAIN-END differs" : 5,
+    "DRAIN-END hidden" : 12
+  },
+  "ShiftOnly 64\/64" : {
+    "DRAIN-END differs" : 13
+  },
+  "ToggleOnly 1\/2600" : {
+    "DRAIN-END hidden" : 9,
+    "SCHED-MERGE differs" : 15
+  },
+  "ToggleOnly 65\/2600" : {
+    "DRAIN-END hidden" : 36,
+    "SCHED-MERGE differs" : 1
+  },
+  "ToggleOnly 321\/2600" : {
+    "DRAIN-END differs" : 8
+  },
+  "ToggleOnly 385\/2600" : {
+    "SCHED-MERGE differs" : 29
+  },
+  "ToggleOnly 513\/2600" : {
+    "SCHED-MERGE differs" : 4
+  },
+  "ToggleOnly 833\/2600" : {
+    "DRAIN-END hidden" : 17,
+    "SCHED-MERGE differs" : 11
+  },
+  "ToggleOnly 897\/2600" : {
+    "SCHED-MERGE differs" : 8
+  },
+  "ToggleOnly 961\/2600" : {
+    "DRAIN-END differs" : 20,
+    "SCHED-MERGE differs" : 2
+  },
+  "ToggleOnly 1025\/2600" : {
+    "SCHED-MERGE differs" : 14
+  },
+  "ToggleOnly 1089\/2600" : {
+    "SCHED-MERGE differs" : 7
+  },
+  "ToggleOnly 1153\/2600" : {
+    "SCHED-MERGE differs" : 12
+  },
+  "ToggleOnly 1473\/2600" : {
+    "DRAIN-END hidden" : 18,
+    "SCHED-MERGE differs" : 5
+  },
+  "ToggleOnly 1729\/2600" : {
+    "DRAIN-END differs" : 24,
+    "SCHED-MERGE differs" : 24
+  },
+  "ToggleOnly 1793\/2600" : {
+    "SCHED-MERGE differs" : 24
+  },
+  "ToggleOnly 1921\/2600" : {
+    "DRAIN-END hidden" : 40
+  },
+  "ToggleOnly 1985\/2600" : {
+    "SCHED-MERGE differs" : 14
+  },
+  "ToggleOnly 2177\/2600" : {
+    "SCHED-MERGE differs" : 2
+  },
+  "ToggleOnly 2241\/2600" : {
+    "SCHED-MERGE differs" : 2
+  },
+  "ToggleOnly 2369\/2600" : {
+    "DRAIN-END hidden" : 8
+  }
 }

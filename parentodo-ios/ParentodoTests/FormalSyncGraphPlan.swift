@@ -43,9 +43,9 @@ struct FormalSyncGraphPlan: Sendable {
 
     @MainActor
     static func shared(_ graph: FormalSyncGraph) throws -> FormalSyncGraphPlan {
-        if let plan = plans[graph.header.scenario] { return plan }
+        if let plan = plans[graph.name] { return plan }
         let plan = try FormalSyncGraphPlan(graph: graph)
-        plans[graph.header.scenario] = plan
+        plans[graph.name] = plan
         return plan
     }
 

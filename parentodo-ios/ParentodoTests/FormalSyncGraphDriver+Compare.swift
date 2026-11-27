@@ -99,6 +99,8 @@ extension FormalSyncGraphDriver {
             let code = FormalSyncClock.row(of: server.documents[FormalSyncClock.todoPath(todo)])
             if code != row { found.append("srv.\(todo) \(code.map(String.init(describing:)) ?? "missing") want \(row)") }
         }
+        let active = activeParents
+        if active != target.active { found.append("active \(active.sorted()) want \(target.active.sorted())") }
         let ids = Dictionary(uniqueKeysWithValues: opNumbers.map { ($0.value, $0.key) })
         for op in 1..<target.nextOp {
             let document = ids[op].flatMap { server.documents[FormalSyncClock.operationPath($0)] }
@@ -145,6 +147,12 @@ extension FormalSyncGraphDriver {
         let pending = device.storage.pendingWritePaths.map { opNumber($0.documentID) }
         if pending != model.pending { found.append("pend \(pending) want \(model.pending)") }
         for op in 1..<target.nextOp {
+            // LC5e: the model's cacheOps "ended" is the device's LocallyEndedOperationLog entry, and an ended op's
+            // cached doc is no longer tracked; a pending op still reads "queued" (cacheOp).
+            let ended = ids[op].map { device.ledger.contains(familyId: Self.familyId, operationId: $0) } ?? false
+            let modelEnded = model.cacheOps[op - 1] == "ended"
+            if ended != modelEnded { found.append("cacheOps.op\(op) ended \(ended) want \(modelEnded)") }
+            guard model.cacheOp(op) != "ended" else { continue }
             let cached = ids[op].flatMap { device.storage.cache[FormalSyncClock.operationPath($0)] }
             let state = cached?["state"] as? String ?? "absent"
             if state != model.cacheOp(op) { found.append("cacheOps.op\(op) \(state) want \(model.cacheOp(op))") }
@@ -198,7 +206,7 @@ extension FormalSyncGraphDriver {
 
     /// Answers a held commitChainShift request with the edge's wire reply, in the callable protocol's shape: 200
     /// {result: {ok, updatedTodoIds, updatedTodos, updatedAt, acknowledgedAt}} (callableTodoSnapshot rows, dates as
-    /// ISO strings), or {error: {status, message}} with the HTTP status.
+    /// ISO strings), or {error: {status, message, details: {reason}}} with the HTTP status.
     func answer(_ wire: FormalSyncURLProtocol, _ outcome: Substring, target: FormalSyncState) {
         let reply = Self.reply(outcome, documents: server.documents, rev: target.rev)
         problems += reply.problems
@@ -211,7 +219,11 @@ extension FormalSyncGraphDriver {
         let status = Int(words.first ?? "") ?? 500
         guard status == 200 else {
             let callable = (words.count > 1 ? words[1] : "internal").uppercased().replacingOccurrences(of: "-", with: "_")
-            return (status, ["error": ["status": callable, "message": words.dropFirst(2).joined(separator: " ")]], [])
+            let message = words.dropFirst(2).joined(separator: " ")
+            // callableError sends a mapped reason as details.reason too (index-shared.js); internal has none.
+            var error: [String: Any] = ["status": callable, "message": message]
+            if status != 500 { error["details"] = ["reason": message] }
+            return (status, ["error": error], [])
         }
         var snapshots: [[String: Any]] = []
         var problems: [String] = []

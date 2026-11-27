@@ -37,8 +37,8 @@ const SHIFT_REQUESTS = JSON.parse(fs.readFileSync(path.join(GRAPH_ROOT, "shift-r
 // the model, the bounds or the export moves these numbers; re-export (check-sync-graph-current.sh) and update them.
 const PINNED = {
   ShiftOnly: {
-    ran: { "200 ok": 36, "400 failed-precondition stale_updated_at": 1330, "400 failed-precondition window_end_before_today": 89 },
-    counted: { device: 17516, network: 60, txn: 0 },
+    ran: { "200 ok": 40, "400 failed-precondition operation_terminal": 324, "400 failed-precondition stale_updated_at": 1214, "400 failed-precondition window_end_before_today": 93 },
+    counted: { device: 23953, network: 60, txn: 0 },
   },
   ToggleOnly: {
     ran: {},
@@ -52,11 +52,19 @@ const PINNED = {
     ran: { "200 ok": 870, "400 failed-precondition stale_updated_at": 552 },
     counted: { device: 64286, network: 0, txn: 0 },
   },
+  Deactivate: {
+    ran: { "200 ok": 60, "400 failed-precondition operation_terminal": 728, "400 failed-precondition stale_updated_at": 1706, "400 failed-precondition window_end_before_today": 130, "403 permission-denied actor_member_mismatch": 1185, "403 permission-denied not_active_parent": 3047 },
+    counted: { device: 124123, network: 200, txn: 0 },
+  },
   MissedShift: {
     ran: { "200 ok": 357, "400 failed-precondition stale_updated_at": 1342, "400 invalid-argument incomplete_chain_scope": 2788 },
     counted: { device: 309783, network: 0, txn: 5346 },
   },
 };
+
+// A fixture directory whose landed cfg runs another scenario's script names that scenario in graph.json; shift-requests.json
+// and these pins are keyed by the directory.
+const MODEL_SCENARIO = { Deactivate: "ShiftOnly" };
 
 // Differences between an edge and the code that a rule explains. The design expects none for Node on day one; an
 // entry names its rule and pins the edge numbers per scenario by count and sha256, so the list only shrinks.
@@ -138,7 +146,7 @@ async function loadScenario(scenario) {
   const stateCount = await readTable(dir, "states", header.sha256.states, (line, number) => {
     if (needed.has(number)) states.set(number, JSON.parse(line));
   });
-  return { header, edges, stateCount, server, counted, actions, states };
+  return { scenario, header, edges, stateCount, server, counted, actions, states };
 }
 
 function revisionClock(state) {
@@ -156,7 +164,7 @@ function revisionClock(state) {
 
 const memberOf = (uid) => "member-" + uid;
 
-function seedDocs(header, state, clock) {
+function seedDocs(scenario, header, state, clock) {
   const docs = new Map();
   const uids = [...new Set(Object.values(header.constants.devices))].sort();
   for (const uid of uids) {
@@ -175,7 +183,7 @@ function seedDocs(header, state, clock) {
   state.srvOps.forEach((doc, index) => {
     const op = state.ops[index];
     if (doc.st === "absent" || !["chain", "solo"].includes(op.kind)) return;
-    const { registration } = shiftEntry(header.scenario, op);
+    const { registration } = shiftEntry(scenario, op);
     registration.state = doc.st;
     registration.payload.expected_updated_at_by_todo_id = relabel(registration.payload.expected_updated_at_by_todo_id, clock.label);
     docs.set("family/" + FAMILY + "/operations/op-" + (index + 1), registration);
@@ -253,13 +261,13 @@ function loadCallable() {
   }
 }
 
-function requestFor(header, state, edge, clock, used) {
+function requestFor(scenario, header, state, edge, clock, used) {
   const slot = slotOf(state, edge.step.arg, edge.step.path);
   assert.ok(slot.op > 0 && slot.ph === "call", "edge " + edge.number + ": the Send's slot holds no call");
   const op = state.ops[slot.op - 1];
   assert.equal(op.dev, edge.step.arg, "edge " + edge.number + ": the slot's op belongs to another device");
   used.add(opKey(op));
-  const { request } = shiftEntry(header.scenario, op);
+  const { request } = shiftEntry(scenario, op);
   request.operationId = "op-" + slot.op;
   // The app sends its calendar's zone (Q-03); the Swift replay's calendar is GMT, where the callable's clock (noon UTC
   // of the model day) is on the model day.
@@ -312,14 +320,21 @@ async function replayEdge(runner, graph, edge, mockTimers, used) {
   const from = graph.states.get(edge.src);
   const to = graph.states.get(edge.dst);
   const clock = revisionClock(from);
-  const docs = seedDocs(header, from, clock);
+  const docs = seedDocs(graph.scenario, header, from, clock);
+  // DenyChoice (review r1 of sync-d-d7): the model's actor_member_mismatch refusal of an active parent. The actor's
+  // Member names another user, so the real callable refuses it for that reason.
+  if (edge.step.choice === "deny") {
+    const uid = header.constants.devices[edge.step.arg];
+    const memberPath = "family/" + FAMILY + "/members/" + memberOf(uid);
+    docs.set(memberPath, { ...docs.get(memberPath), user_id: "another-user" });
+  }
   const untouched = new Map([...docs].filter(([key]) => !key.includes("/todos/")).map(([key, value]) => [key, JSON.stringify(value)]));
   runner.box.db = memoryDb(docs);
   mockTimers.setTime(clock.now);
   let result = null;
   let error = null;
   try {
-    result = await runner.callable.run(requestFor(header, from, edge, clock, used));
+    result = await runner.callable.run(requestFor(graph.scenario, header, from, edge, clock, used));
   } catch (caught) {
     error = caught;
   }
@@ -375,8 +390,8 @@ for (const scenario of Object.keys(PINNED)) {
   test("every server edge of the " + scenario + " sync graph replays through commitChainShift", async (t) => {
     const graph = await loadScenario(scenario);
     const { counts } = graph.header;
-    assert.equal(graph.header.scenario, scenario);
-    assert.deepEqual(graph.header.constants.fix, ["Q09"], "the replay maps the wire of FIX = {Q09}; a landed fix extends it");
+    assert.equal(graph.header.scenario, MODEL_SCENARIO[scenario] ?? scenario);
+    assert.deepEqual(graph.header.constants.fix, ["Q09", "LC5", "LC5e", "OT"], "the replay maps the wire of FIX = {Q09, LC5, LC5e, OT}; a landed fix extends it");
     assert.equal(graph.edges, counts.edges);
     assert.equal(graph.stateCount, counts.states);
     assert.deepEqual(graph.actions, counts.actions);

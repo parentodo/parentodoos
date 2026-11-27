@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "model": "SyncScheduler",
+  "graph": "SyncGraph.tla",
+  "cfg": "landed/ShiftOnly.cfg",
+  "scenario": "ShiftOnly",
+  "constants": {
+    "budgets": {
+      "ackFail": 1,
+      "day": 1,
+      "deact": 1,
+      "loss": 1,
+      "offline": 1,
+      "otherDenial": 1,
+      "restart": 0,
+      "rewrite": 0
+    },
+    "devices": {
+      "d1": "u1"
+    },
+    "fix": [
+      "Q09",
+      "LC5",
+      "LC5e",
+      "OT"
+    ],
+    "initStart": {
+      "t1": -1,
+      "t2": 5
+    },
+    "initStatus": {
+      "t1": "pending",
+      "t2": "pending"
+    },
+    "scenario": "ShiftOnly",
+    "script": {
+      "d1": [
+        {
+          "delta": 1,
+          "kind": "chain",
+          "todo": "t1"
+        }
+      ]
+    },
+    "today0": 0,
+    "todos": {
+      "t1": 1,
+      "t2": 2
+    }
+  },
+  "initialState": 847,
+  "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "counts": {
+    "states": 36374,
+    "edges": 131179,
+    "maxDepth": 33,
+    "actions": {
+      "Ack": 1848,
+      "DayPasses": 17778,
+      "Deactivate": 15070,
+      "DeliverOps": 5560,
+      "DeliverTodos": 17014,
+      "DrainFail": 6700,
+      "DrainPick": 20033,
+      "DrainStart": 5154,
+      "GoOffline": 2006,
+      "GoOnline": 2626,
+      "RetryFires": 3874,
+      "Send": 7056,
+      "StoreResult": 18649,
+      "SyncOpWrite": 7787,
+      "UserShift": 24
+    },
+    "outcomes": {
+      "200 ok": 60,
+      "400 failed-precondition operation_terminal": 728,
+      "400 failed-precondition stale_updated_at": 1706,
+      "400 failed-precondition window_end_before_today": 130,
+      "403 permission-denied actor_member_mismatch": 1185,
+      "403 permission-denied not_active_parent": 3047,
+      "network": 200
+    }
+  },
+  "sha256": {
+    "states": "9ffb8a851ae8dda1b0f23bd922c10274d833294d448994176d1e953698b0916f",
+    "edges": "a866090e89f3c19fe5ecc27252f24609356abd15bc790b94241e2c07f42108ab",
+    "witness": "8a9e50a4792b95296d435f50fd13b11dd79505f68a609574bfe281ad00522c2d"
+  }
+}
