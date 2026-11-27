@@ -22,6 +22,10 @@
 #    needs the lock held with kind gate, and what it sends must be the tag a gate recorded under that name
 #    (scripts/verify/lib/gate-stamp.js): run-merge-gate.sh --push sends the stamp of the gate it ran, nobody else does.
 #    A push of a gate session (push-std.sh --session, scripts/build/gate-hold.sh) holds the member lock of that session.
+#    Only the lead pushes dev/build and main, on any remote: a lane hands its work to the lead for a train. The lead's
+#    push is scripts/build/push-std.sh --lead-dev-build <commit id> <remote> dev/build, and it passes only when that
+#    id, the pushed commit and the local dev/build are one commit. A mirror remote is refused: it writes every branch.
+#    The tests push dev/build to a bare repo of their own: a remote named fixture under a lock of their own is exempt.
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
 hooks_dir="$(cd "$(dirname "$0")" && pwd)"
@@ -51,8 +55,21 @@ lock_mine || refuse "PUSH-LOCK: this push does not hold the dev/build lock $(loc
 lock_kind="$(sed -n 's/^kind=//p' "$(lock_path)")"
 # git push keeps the lock. The checks below must not: a process one of them leaves behind would hold it after the push.
 lock_drop
-# The checks run script tests whose fixture pushes hold locks of their own; the session of this push is not theirs.
-unset PARENTODO_DEV_LOCK_SESSION
+# The checks run script tests whose fixture pushes hold locks of their own; the session and the lead's id of this push
+# are not theirs.
+lead_id="${PARENTODO_DEV_LOCK_LEAD_PUSH:-}"
+unset PARENTODO_DEV_LOCK_SESSION PARENTODO_DEV_LOCK_LEAD_PUSH
+[ "$(git config --get --bool "remote.$remote.mirror" 2>/dev/null || true)" != true ] || refuse "PUSH-LEAD: the remote $remote is set up as a mirror (remote.$remote.mirror), so this push writes every branch on it, dev/build and main too, and only the lead pushes those, at scripts/build/git-hooks/pre-push:$LINENO. Fix: git config --unset remote.$remote.mirror, then push your own branch: scripts/build/push-std.sh -u $remote HEAD"
+# lead_only <remote ref> <pushed sha>: refuses a push to dev/build or main that is not the lead's.
+lead_only() {
+  local branch="${1#refs/heads/}" tip
+  [ "$remote" != fixture ] || [ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || return 0
+  [ -n "$lead_id" ] || refuse "PUSH-LEAD: this push writes $branch on $remote, and only the lead pushes dev/build and main; a lane lands through the lead's train, at $1." \
+    "Fix: push your own branch (scripts/build/push-std.sh -u $remote HEAD:refs/heads/<type>/<name>) and hand the lane to the lead. The lead pushes with scripts/build/push-std.sh --lead-dev-build <full commit id of the local dev/build> $remote dev/build."
+  tip="$(git rev-parse --verify --quiet refs/heads/dev/build || true)"
+  { [ "$2" = "$lead_id" ] && [ "$lead_id" = "$tip" ]; } || refuse "PUSH-LEAD: --lead-dev-build names $lead_id, but this push sends ${2:0:12} to $branch on $remote and the local dev/build is at ${tip:0:12}; the three must be one commit, so that what lands is the commit the lead gated, at $1." \
+    "Fix: run git rev-parse dev/build, check that it is the commit the gate passed, then run scripts/build/push-std.sh --lead-dev-build <that id> $remote dev/build."
+}
 
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
@@ -118,6 +135,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
           "Fix: in the lane worktree run scripts/verify/run-merge-gate.sh --push; it runs the gate and sends the stamp of that run itself."
       fi ;;
   esac
+  case "$remote_ref" in refs/heads/dev/build|refs/heads/main) lead_only "$remote_ref" "$local_sha" ;; esac
   branch=""
   case "$remote_ref" in refs/heads/dev/build|refs/heads/main|refs/heads/prod/build) branch="${remote_ref#refs/heads/}" ;; esac
   if [[ "$local_sha" =~ ^0+$ ]]; then

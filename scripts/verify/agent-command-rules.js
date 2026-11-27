@@ -220,11 +220,21 @@ function aliasesPush(args, at) {
   return args[at] === "config" && key !== -1 && rest.slice(key + 1).some((a) => PUSH_WORD.test(a));
 }
 
-// push-std.sh [--session <label>] <the arguments of git push>
-const pushStdArgs = (args) => ["push", ...(args[0] === "--session" ? args.slice(2) : args)];
+// push-std.sh [--session <label>] [--lead-dev-build <commit id>] <the arguments of git push>
+const pushStdOwn = (args) => {
+  let at = 0;
+  while (args[at] === "--session" || args[at] === "--lead-dev-build") at += 2;
+  return args.slice(0, at);
+};
+const pushStdArgs = (args) => ["push", ...args.slice(pushStdOwn(args).length)];
+// The lead's push of dev/build names the commit in full: "HEAD" or a $(...) would send whatever is there when it runs.
+const leadPush = (args) => /^[0-9a-f]{40}$/.test(pushStdOwn(args)[pushStdOwn(args).indexOf("--lead-dev-build") + 1] || "") && pushStdOwn(args).includes("--lead-dev-build");
+const DEV_BUILD_DST = /^(refs\/heads\/)?dev\/build$/;
+const MIRROR_FLAG = /^--m(i(r(r(or?)?)?)?)?$/;
 
 // viaPushStd: the push of scripts/build/push-std.sh, which holds the lock; every other push is a raw one.
-function checkGit(args, command, viaPushStd = false) {
+// lead: that push carries --lead-dev-build and a full commit id.
+function checkGit(args, command, viaPushStd = false, lead = false) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
   if (HOOKLESS_PUSH.test(args[at] || "")) {
     return refusal(
@@ -244,6 +254,18 @@ function checkGit(args, command, viaPushStd = false) {
   const skip = skipsHooks(args, at);
   if (skip) return skip;
   if (args[at] === "push" && !viaPushStd) return rawPush("a raw 'git push'");
+  if (args[at] === "push") {
+    const words = args.slice(at + 1);
+    const mirror = words.find((a) => MIRROR_FLAG.test(a));
+    const toDevBuild = words.filter((a) => !a.startsWith("-")).slice(1).some((spec) => DEV_BUILD_DST.test(spec.includes(":") ? spec.split(":").pop() : spec.replace(/^\+/, "")));
+    if (mirror || (toDevBuild && !lead)) {
+      return refusal(
+        "LEAD-PUSH-ONLY",
+        (mirror ? "'" + mirror + "' writes every branch of the remote, dev/build too" : "this push writes dev/build") + ", and only the lead pushes dev/build: a lane lands through the lead's train",
+        "Fix: push your own branch (scripts/build/push-std.sh -u origin HEAD) and hand the lane to the lead. The lead runs scripts/build/push-std.sh --lead-dev-build <full commit id of the local dev/build, 40 hex digits written out> origin dev/build.",
+      );
+    }
+  }
   return aliasesPush(args, at) ? rawPush("a git alias that pushes") : null;
 }
 
@@ -435,7 +457,7 @@ function checkHolderKill(program, args, session, pgrep = []) {
 function checkScript(program, args, command) {
   const name = program.toLowerCase();
   // push-std.sh runs "git push" with its arguments, so the same push rules judge it.
-  if (name === "push-std.sh") return checkGit(pushStdArgs(args), command, true);
+  if (name === "push-std.sh") return checkGit(pushStdArgs(args), command, true, leadPush(args));
   const dashed = /^git-(.+)$/.exec(name);
   if (dashed && (dashed[1] === "push" || HOOKLESS_PUSH.test(dashed[1]))) return checkGit([dashed[1], ...args], command);
   if (DATA_SCRIPT.test(name) && !/\.test\.js$/.test(name)) {

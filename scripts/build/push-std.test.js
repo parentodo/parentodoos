@@ -186,12 +186,14 @@ test("pre-push refuses a push to dev/build or main on every remote, in every for
   };
   for (const args of [["origin", "lane:dev/build"], ["origin", "HEAD:refs/heads/dev/build"], ["origin", "+refs/heads/lane:dev/build"], ["origin", ":dev/build"],
     ["origin", "lane:main"], ["origin", "lane", "HEAD:refs/heads/main"], ["upstream", "lane:dev/build"], [url, "lane:dev/build"]]) refuse(...args);
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
   ok("checkout", "-q", "dev/build");
   commit("docs/landed.md", "landed\n", "docs: landed");
+  const committed = ranModes();
   for (const args of [["origin", "HEAD"], ["origin", "dev/build"], ["-u", "origin", "dev/build"], ["--all", "origin"]]) refuse(...args);
   assert.equal(tip("dev/build"), before);
   assert.equal(tip("main"), "");
-  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  assert.deepEqual(ranModes(), committed, "a refused push ran the checks");
 });
 
 test("a mirror push is refused: it writes every branch of the remote", (t) => {
@@ -213,6 +215,7 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
   ok("checkout", "-q", "dev/build");
   const before = ok("rev-parse", "HEAD");
   const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const committed = ranModes();
   const lead = (id, ...args) => bash(repo, '"$0" --lead-dev-build "$@"', PUSH_STD, id, ...args);
   const mismatch = /^PUSH-LEAD: --lead-dev-build names \S+, but this push sends [0-9a-f]{12} to dev\/build on origin and the local dev\/build is at [0-9a-f]{12}; .* at refs\/heads\/dev\/build\.\nFix: /m;
   for (const [id, ...args] of [[before, "origin", "dev/build"], [landed.slice(0, 12), "origin", "dev/build"], [lane, "origin", "lane:dev/build"], [landed, "origin", "lane:dev/build"]]) {
@@ -225,11 +228,11 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
   assert.equal(inherited.status, 1, output(inherited));
   assert.match(inherited.stderr, LEAD_ONLY);
   assert.equal(tip("dev/build"), before);
-  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  assert.deepEqual(ranModes(), committed, "a refused push ran the checks");
   const pushed = lead(landed, "origin", "dev/build");
   assert.equal(pushed.status, 0, output(pushed));
   assert.equal(tip("dev/build"), landed);
-  assert.equal(ranModes().length, 1, "pre-push did not run the checks once");
+  assert.equal(ranModes().length, committed.length + 1, "pre-push did not run the checks once");
   const main = lead(landed, "origin", "dev/build:main");
   assert.equal(main.status, 0, output(main));
   assert.equal(tip("main"), landed);

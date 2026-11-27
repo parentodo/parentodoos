@@ -341,11 +341,13 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
     "scripts/review/check-review-receipts.sh": stub,
   });
   git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  // pre-push takes a push to dev/build from the lead alone, and from a test through a remote named fixture.
+  git(repo, "remote", "add", "fixture", git(repo, "remote", "get-url", "origin"));
   const remote = () => git(repo, "ls-remote", "origin", "refs/heads/dev/build").split(/\s/)[0];
   const before = remote();
   // Through push-std.sh, as pre-push demands, with a lock of this test's own: a merge gate holds the real one while it runs this file.
   const lockEnv = { ...process.env, PARENTODO_DEV_LOCK_PATH: path.join(path.dirname(repo), "dev-build.lock") };
-  const push = (cwd, ...refspecs) => spawnSync("bash", [here("..", "build", "push-std.sh"), "origin", ...refspecs], { cwd, encoding: "utf8", env: lockEnv });
+  const push = (cwd, ...refspecs) => spawnSync("bash", [here("..", "build", "push-std.sh"), "fixture", ...refspecs], { cwd, encoding: "utf8", env: lockEnv });
   const worktree = path.join(path.dirname(repo), "lane-wt");
   git(repo, "worktree", "add", "-q", worktree, "lane");
   const fromWorktree = push(worktree, "HEAD:dev/build");

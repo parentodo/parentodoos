@@ -392,7 +392,7 @@ test("refuses every way to skip the git hooks, and names the fix (review r3 find
   }
   assert.match(refused("git commit --no-verify -m x").message, /Never skip the hooks\./);
   for (const command of [
-    "scripts/build/push-std.sh -n origin dev/build",
+    "scripts/build/push-std.sh -n origin fix/x",
     "git merge -n feat/x",
     "git commit -m \"never use --no-verify\"",
     "git commit -m -n",
