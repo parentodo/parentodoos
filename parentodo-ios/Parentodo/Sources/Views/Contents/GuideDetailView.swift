@@ -1,28 +1,5 @@
 import SwiftUI
 
-struct ResolvedGuideEntry {
-    let item: GuideItem
-    let window: ResolvedWindow
-    let isPast: Bool
-}
-struct GuideSaveState {
-    var failureMessage: String?
-    var savedCount: Int?
-
-    mutating func recordFailure(message: String) {
-        failureMessage = message
-    }
-
-    mutating func clearFailure() {
-        failureMessage = nil
-    }
-
-    mutating func recordSuccess(savedCount: Int) {
-        failureMessage = nil
-        self.savedCount = savedCount
-    }
-}
-
 struct GuideDetailView: View {
     private enum Step {
         case todoTitlePreview

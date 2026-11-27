@@ -46,7 +46,7 @@ P0는 핵심 일정 무결성·사용자 데이터 손실 위험, P1은 일상 �
   실제 Repository 생성, 인증된 가족, 서버 문서와 Store의 authoritative Todo 반영,
   같은 구독 재시도 시 구독 1개·항목 수 유지와 필드 보존을 단언한다.
   동일 파일 앞쪽 `TodoRepositoryGuideCreationIntegrationTests`는 이름과 달리 구독 해제 Mock 테스트다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:207`:
+- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:184`:
   `saveGuide()`가 `store.createFromGuide`를 호출하고 성공 수·오류 상태를 표시한다.
 
 **더할 것:**
@@ -251,7 +251,7 @@ Rules 허용·거부와 codec 필드 테스트는 유지한다.
   실제 생성 후 `ProjectionFixtureSupport.patch`로 해제 상태를 직접 만들고 재생성한다.
   구독 1개, 누락 Todo 보충, v2 버전 유지의 단언이 있다.
   앱 해제 operation의 실제 실행은 이 테스트가 증명하지 않는다.
-- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:45`:
+- `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:22`:
   활성 구독이 없는 자녀를 다시 선택하는 화면 경계다.
 
 **더할 것:**
