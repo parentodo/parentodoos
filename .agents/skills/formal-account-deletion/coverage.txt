@@ -6,7 +6,8 @@
 # operation_identity_mismatch, and ensureMemberArchiveCascade lost its catch for it. The model keeps one Todo per
 # family and uid and writes a cascade atomically (TriggerWrite, StepCascadeWrite); the throw was one TriggerFail.
 # The fix takes away TriggerFail runs and adds none, so no model action changes. TLC was not rerun for this change.
-sync 159b58c0
+# #116: a drive whose operation the purge removed now ends skipped; in the model that is TriggerFail, as the throw was.
+sync abd04c44
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js

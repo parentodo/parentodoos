@@ -87,57 +87,71 @@ async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new
   return { operationId: operation.operationId, archivedTodoIds: [...completedTodoIds].sort(), clearedSubscriptionIds: [...clearedSubscriptionIds].sort(), state: result.state };
 }
 
+// #116: the purge deletes lifecycleOperations before the family document, so a drive in a family it is purging finds
+// its operation gone; the purge deletes the Todos as well. The purge may run on a later clock than this drive's now.
+async function purgeRemovedOperation(db, familyId, now, error) {
+  if (error?.message !== "operation_not_found") return false;
+  return familyPurgeDue(db, familyId, new Date(Math.max(now.getTime(), Date.now())));
+}
+
 // Claims the operation's chunks until it completes or fails permanently. Safe to call on an operation
 // another run already started: each chunk is a transaction, and finished targets carry a marker.
 async function driveMemberArchiveCascade(databaseId, familyId, memberId, operationId, now, restore = false) {
-  const familyRef = dbFor(databaseId).collection("family").doc(familyId);
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
   let result;
-  do {
-    result = await claimLifecycleOperationChunk(
-      databaseId,
-      familyId,
-      operationId,
-      restore ? "member-restore" : "member-archive",
-      async (transaction, target) => {
-        const id = target.targetId.slice(target.targetId.indexOf(":") + 1);
-        const ref = familyRef.collection("todos").doc(id);
-        const snap = await transaction.get(ref);
-        if (!snap.exists) return 0;
-        const before = dataWithId(snap);
-        if (restore) {
-          const provenance = before.member_archive_provenance;
-          if (before.status !== "archived" || provenance?.member_id !== memberId
-            || !["pending", "done", "skipped"].includes(before.previous_status)) return 0;
+  try {
+    do {
+      result = await claimLifecycleOperationChunk(
+        databaseId,
+        familyId,
+        operationId,
+        restore ? "member-restore" : "member-archive",
+        async (transaction, target) => {
+          const id = target.targetId.slice(target.targetId.indexOf(":") + 1);
+          const ref = familyRef.collection("todos").doc(id);
+          const snap = await transaction.get(ref);
+          if (!snap.exists) return 0;
+          const before = dataWithId(snap);
+          if (restore) {
+            const provenance = before.member_archive_provenance;
+            if (before.status !== "archived" || provenance?.member_id !== memberId
+              || !["pending", "done", "skipped"].includes(before.previous_status)) return 0;
+            const fields = {
+              ...(await restoredWindowFields(transaction, familyRef, before)),
+              status: before.previous_status,
+              archived_at: null,
+              archived_by: null,
+              deleted_at: null,
+              pending_purge_at: null,
+              previous_status: null,
+              member_archive_provenance: null,
+              updated_at: now,
+            };
+            transaction.update(ref, fields);
+            return 1;
+          }
+          if (before.status !== "pending") return 0;
           const fields = {
-            ...(await restoredWindowFields(transaction, familyRef, before)),
-            status: before.previous_status,
-            archived_at: null,
-            archived_by: null,
-            deleted_at: null,
-            pending_purge_at: null,
-            previous_status: null,
-            member_archive_provenance: null,
-            updated_at: now,
+            ...archiveFields("pending", now),
+            member_archive_provenance: { member_id: memberId, operation_id: operationId },
           };
           transaction.update(ref, fields);
           return 1;
-        }
-        if (before.status !== "pending") return 0;
-        const fields = {
-          ...archiveFields("pending", now),
-          member_archive_provenance: { member_id: memberId, operation_id: operationId },
-        };
-        transaction.update(ref, fields);
-        return 1;
-      },
-      now,
-    );
-    await deletionHooks.afterStep("archiveCascadeChunk", { databaseId, familyId, memberId, operationId });
-    if (result.state === "finalizing") {
-      result = await finalizeLifecycleOperation(databaseId, familyId, operationId, async () => {}, now);
-      break;
-    }
-  } while (result.state !== "completed" && result.state !== "failedPermanent");
+        },
+        now,
+      );
+      await deletionHooks.afterStep("archiveCascadeChunk", { databaseId, familyId, memberId, operationId });
+      if (result.state === "finalizing") {
+        result = await finalizeLifecycleOperation(databaseId, familyId, operationId, async () => {}, now);
+        break;
+      }
+    } while (result.state !== "completed" && result.state !== "failedPermanent");
+  } catch (error) {
+    if (!(await purgeRemovedOperation(db, familyId, now, error))) throw error;
+    logger.info("Member cascade operation removed by the family purge", { familyId, memberId, operationId, restore });
+    return { state: "skipped" };
+  }
   return result;
 }
 
