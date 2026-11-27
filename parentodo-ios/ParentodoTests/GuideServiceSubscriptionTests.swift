@@ -124,6 +124,16 @@ struct GuideServiceSubscriptionTests {
         #expect(store.activeGuides[0].unsubscribedAt != nil)
     }
 
+    @Test("NewEdit lists the subscribed Guides through the view model: unsubscribed stay, a record without a bundled Guide drops")
+    func newEditViewModelListsSubscribedGuides() {
+        let store = makeStore()
+        let viewModel = NewEditViewModel(store: store)
+        let titles = store.availableGuides.map(\.displayTitle)
+
+        #expect(viewModel.guideDisplayItems.map(\.record.id) == ["rec-a", "rec-b"])
+        #expect(viewModel.guideDisplayItems.map(\.title) == titles)
+    }
+
     private func todo(_ id: String, guideId: String?, status: TodoStatus, windowEnd: String) -> Todo {
         Todo(
             id: id, guideId: guideId, title: id, sortOrder: 0, windowStart: "2026-01-01", windowEnd: windowEnd,
