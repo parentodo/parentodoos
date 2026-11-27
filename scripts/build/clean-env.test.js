@@ -8,14 +8,11 @@ const { check } = require("../verify/check-gate-no-skip");
 
 const root = path.join(__dirname, "..", "..");
 
-// Variable names only, seen on the M4 on 2026-11-27: the env of an agent session that starts gates, and of an
-// interactive login zsh (~/.zshrc). Pre-review attack r3 of gate-no-stamp-2 compared the gate's env and a login env.
-const RECORDED = {
+const SEEN_ON_M4 = {
   "agent session": "__CF_USER_TEXT_ENCODING __CFBundleIdentifier AI_AGENT CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH CLAUDE_CODE_EXPERIMENTAL_CODE_MODE CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_SESSION_ID CLAUDE_EFFORT CLAUDE_PID CLAUDECODE COLORTERM COMMAND_MODE COREPACK_ENABLE_AUTO_PIN GIT_EDITOR HC_SCOPE HC_TERMINAL_ID HC_TERMINAL_SOCKET HOME LANG LaunchInstanceID LOGNAME NoDefaultCurrentDirectoryInExePath OSLogRateLimit PATH PWD SECURITYSESSIONID SHELL SHLVL SSH_AUTH_SOCK TERM TERM_PROGRAM TMPDIR USER XPC_SERVICE_NAME",
   "interactive login zsh": "_P9K_SSH_TTY ANDROID_AVD_HOME ANDROID_HOME BUN_INSTALL EDITOR FIGMA_TOKEN FIRECRAWL_API_KEY FPATH GITHUB_TOKEN GO11MODULE GRADLE_USER_HOME HOME HOMEBREW_CELLAR HOMEBREW_PREFIX HOMEBREW_REPOSITORY INFOPATH JAVA_HOME LANG LOGNAME OLDPWD OPENGATEWAY_API_KEY OPENROUTER_API_KEY P9K_SSH PATH PWD RBENV_SHELL SHELL SHLVL TERM TYPESAFE_API_KEY USER",
 };
 
-// A fresh login zsh on this machine, names only.
 function loginNames() {
   if (!fs.existsSync("/bin/zsh")) return [];
   const env = { HOME: process.env.HOME, USER: process.env.USER, LOGNAME: process.env.USER, SHELL: "/bin/zsh", TERM: "dumb", PATH: "/usr/bin:/bin" };
@@ -26,11 +23,10 @@ function loginNames() {
 
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const gateFiles = () => check(root).files;
-// The git hooks run run-checks.sh, every check in checks.d and the receipt scripts, so their closure is every script.
-const hookFiles = () => spawnSync("git", ["ls-files", "scripts"], { cwd: root, encoding: "utf8" }).stdout.split("\n")
+const everyScript = () => spawnSync("git", ["ls-files", "scripts"], { cwd: root, encoding: "utf8" }).stdout.split("\n")
   .filter((f) => f && !/(\.test\.js|\.fixture\.js|\.md|\.txt)$/.test(f) && fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile());
-const word = (name) => new RegExp("(^|[^A-Za-z0-9_])" + name.replace(/[$]/g, "\\$") + "([^A-Za-z0-9_]|$)");
-const documented = (name) => entries.some((e) => e.scope === "none" && e.name === name);
+const word = (name) => new RegExp("(^|[^A-Za-z0-9_])" + name + "([^A-Za-z0-9_]|$)");
+const documented = (name) => entries.some((e) => e.scope === "dropped" && e.name === name);
 
 test("each line of clean-env.allow has a scope and a reason, names one variable at most once, and matches PARENTODO_ names exactly", () => {
   const names = entries.map((e) => e.name);
@@ -39,7 +35,6 @@ test("each line of clean-env.allow has a scope and a reason, names one variable 
   for (const name of ["MERGE_GATE", "BUILD_SLOT", "BASH_ENV", "NODE_OPTIONS", "PYTHONPATH", "RUBYOPT", "DEVELOPER_DIR", "GIT_DIR"]) assert.equal(allowed(name, "row"), false, name + " reaches a row");
 });
 
-// A new PARENTODO_ setting a row reads must get a line: passed with a reason, or dropped with one.
 test("every PARENTODO_ variable the gate closure reads has a line in clean-env.allow", () => {
   const missing = new Map();
   for (const file of gateFiles()) {
@@ -54,8 +49,8 @@ test("every PARENTODO_ variable the gate closure reads has a line in clean-env.a
 });
 
 test("a login env and the env of the agent session that starts gates lose nothing a row or a git hook reads", () => {
-  const sets = { ...Object.fromEntries(Object.entries(RECORDED).map(([k, v]) => [k, v.split(" ")])), "fresh login zsh": loginNames() };
-  const closures = { row: gateFiles(), hook: hookFiles() };
+  const sets = { ...Object.fromEntries(Object.entries(SEEN_ON_M4).map(([k, v]) => [k, v.split(" ")])), "fresh login zsh": loginNames() };
+  const closures = { row: gateFiles(), hook: everyScript() };
   const lost = [];
   for (const [scope, files] of Object.entries(closures)) {
     const texts = files.map((f) => [f, read(f)]);
@@ -69,6 +64,12 @@ test("a login env and the env of the agent session that starts gates lose nothin
   }
   assert.deepEqual(lost, []);
   for (const name of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "__CF_USER_TEXT_ENCODING"]) assert.equal(allowed(name, "row") && allowed(name, "hook"), true, name);
+});
+
+test("a variable a check tells the user to set on a git command reaches the git hooks", () => {
+  const told = everyScript().flatMap((f) => [...read(f).matchAll(/\b(PARENTODO_[A-Z0-9_]+)=(?:<[^>]*>|\S*) git (?:commit|push|merge)\b/g)].map((m) => [m[1], f]));
+  assert.ok(told.some(([name]) => name === "PARENTODO_FIGMA_NODE"), "check-pinned-test-values.js no longer names PARENTODO_FIGMA_NODE");
+  for (const [name, file] of told) assert.equal(allowed(name, "hook"), true, file + " tells the user to set " + name + " on a git command, and the hooks drop it");
 });
 
 test("cleanEnv keeps git's own variables for a hook and drops them for a row", () => {

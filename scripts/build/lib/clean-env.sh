@@ -1,7 +1,3 @@
-# Sourced first by each git hook. clean_env <scope> <hook> <args...>: when the environment holds a name that
-# clean-env.allow does not pass for <scope>, the hook starts again under /bin/bash -p with only the names it passes, so
-# no caller variable (BASH_ENV, NODE_OPTIONS, RUBYOPT, PYTHONPATH, a switch nobody listed) reaches what the hook runs.
-# It starts again instead of unsetting, because bash cannot unset an exported function (BASH_FUNC_x%%).
 clean_env_table="$(dirname "${BASH_SOURCE[0]}")/clean-env.allow"
 clean_env_patterns=()
 
@@ -16,6 +12,7 @@ clean_env_passes() {
   return 1
 }
 
+# It starts again instead of unsetting, because bash cannot unset an exported function (BASH_FUNC_x%%).
 clean_env() {
   local scope="$1" pattern line_scope entry dirty="" kept=()
   shift

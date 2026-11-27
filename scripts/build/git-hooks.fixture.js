@@ -48,7 +48,6 @@ function linkBody(dest, body) {
   fs.symlinkSync(bodyFile(body), dest);
 }
 const linkScript = (dest, file) => linkBody(dest, fs.readFileSync(path.join(scriptsRoot, file), "utf8"));
-// The hooks and the environment table they source from ../lib.
 function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
   fs.mkdirSync(path.join(dir, "..", "lib"), { recursive: true });

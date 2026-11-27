@@ -34,8 +34,6 @@ test("every .claude hook starts bash with -p, so a new hook gets the same guard"
   }
 });
 
-// Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case passed with the -p shebang removed, since a bash that is
-// not interactive reads no ENV. A case that opens no hook without -p tests nothing.
 test("each caller case opens bash-guard.sh when its shebang has no -p", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-hook-env-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

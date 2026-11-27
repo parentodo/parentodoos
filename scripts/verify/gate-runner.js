@@ -3,7 +3,7 @@
 // orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
 // failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file or ref its own user
 // can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true and only the caller
-// variables scripts/build/lib/clean-env.allow lets through, so what it runs (run-checks.sh, verify-arch.sh,
+// variables scripts/build/lib/clean-env.allow passes, so what it runs (run-checks.sh, verify-arch.sh,
 // local-build.sh --gate) reads no pass either, and still records the passes lane builds read.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
 // PARENTODO_GATE_JOBS: rows at once (default: all).
@@ -18,8 +18,6 @@ const { cleanEnv } = require("../build/lib/clean-env");
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
 const KILL_GRACE_MS = 180000;
 
-// Two denylists missed switches (BASH_ENV and PARENTODO_REPLAY_ONLY first, then PYTHONPATH and RUBYOPT), so a row
-// gets only the names the table passes: each other name needs a reason to reach a row.
 const rowEnv = (env) => ({ ...cleanEnv(env, "row"), MERGE_GATE: "true" });
 
 function sh(cwd, cmd, args, env = process.env) {

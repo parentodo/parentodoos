@@ -227,9 +227,7 @@ test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true,
 
 // Review r1 of gate-no-stamp, N5 and N6: the rows got the caller's environment. A BASH_ENV file ran in each row's bash
 // (and could unset MERGE_GATE), SHELLOPTS=noexec or an exported exit function turned "exit 3" green, and
-// PARENTODO_REPLAY_ONLY=1 left the unit pass out of a --gate row. Pre-review attack r3 of gate-no-stamp-2, B1: a
-// PYTHONPATH sitecustomize.py turned the coverage gate green, and RUBYOPT turned check 76 green, past a denylist. The
-// invented names stand for the switch nobody has listed yet.
+// PARENTODO_REPLAY_ONLY=1 left the unit pass out of a --gate row.
 const SWITCHES = (dir) => ({
   BASH_ENV: path.join(dir, "startup.sh"),
   ENV: path.join(dir, "startup.sh"),
@@ -279,9 +277,8 @@ const SWITCHES = (dir) => ({
   npm_config_script_shell: "/usr/bin/true",
   XDG_CONFIG_HOME: dir,
   TZ: "Pacific/Kiritimati",
-  PARENTODO_NEW_THING: "1",
-  FOO_OPTS: "--anything",
 });
+const UNLISTED = { PARENTODO_NEW_THING: "1", FOO_OPTS: "--anything" };
 
 test("a row starts without the caller's shell startup, shell option, node, git and work switches, and keeps machine context", async (t) => {
   const dir = tmp(t);
@@ -291,7 +288,7 @@ test("a row starts without the caller's shell startup, shell option, node, git a
   fs.mkdirSync(path.join(dir, "py"));
   fs.writeFileSync(path.join(dir, "py", "sitecustomize.py"), "open(" + JSON.stringify(path.join(dir, "python.ran")) + ", 'a').write('ran')\n");
   fs.writeFileSync(path.join(dir, "preload.rb"), "File.write(" + JSON.stringify(path.join(dir, "ruby.ran")) + ", 'ran')\n");
-  const switches = SWITCHES(dir);
+  const switches = { ...SWITCHES(dir), ...UNLISTED };
   callerEnv(t, { ...process.env, ...switches, PARENTODO_BUILD_VOLUME_ROOT: "/Volumes/Build", PARENTODO_CPU_ARCH: "arm64" });
   const rows = ["env -0 > env.bin", "git rev-parse --show-toplevel > top.txt", "node -e 0", "python3 -c 0", "ruby -e 0"];
   const out = quiet();
@@ -307,7 +304,6 @@ test("a row starts without the caller's shell startup, shell option, node, git a
   assert.deepEqual(failing.rows.map((r) => [r.state, r.exit]), [["failed", 3]], "SHELLOPTS=noexec or an exported exit function turned a failing row green");
 });
 
-// The fixture steers local-build.sh by variables a row does not take from its caller, so the row command sets them.
 test("a design-tier local-build.sh --gate row runs the unit pass when the caller exports PARENTODO_REPLAY_ONLY=1", async (t) => {
   const fixture = makeFixture(t);
   const quote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";

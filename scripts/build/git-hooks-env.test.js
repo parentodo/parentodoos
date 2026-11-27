@@ -6,9 +6,6 @@ const test = require("node:test");
 const { scriptsRoot, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { allowed } = require("./lib/clean-env");
 
-// Pre-review attack r3 of gate-no-stamp-2, B2: the hooks started "#!/usr/bin/env bash" (pre-merge-commit: sh, then
-// "bash review-receipt.sh"), so a BASH_ENV file that exits 0 passed a merge with no receipt, and NODE_OPTIONS, RUBYOPT
-// or PYTHONPATH reached every check the hooks run. bash-guard.sh lets an agent set each of them on a git command.
 const SWITCHES = (dir) => ({
   BASH_ENV: path.join(dir, "startup.sh"),
   SHELLOPTS: "noexec",
@@ -34,7 +31,6 @@ test("every git hook, and each script a hook runs, starts bash with -p, and a ho
   }
 });
 
-// The stub run-checks.sh has an env bash shebang, as every check in checks.d does, so it reads what reaches it.
 test("a caller's shell startup, shell option, exported function and tool switches never reach what pre-commit runs", (t) => {
   const tree = hookTree(t);
   const runner = path.join(tree.hooks, "..", "..", "verify", "run-checks.sh");
@@ -48,18 +44,16 @@ test("a caller's shell startup, shell option, exported function and tool switche
   fs.writeFileSync(path.join(repo, "docs", "a.md"), "a\n");
   ok("add", "docs/a.md");
   const switches = SWITCHES(repo);
-  const committed = spawnSync("git", ["commit", "-q", "-m", "docs: a"], { cwd: repo, encoding: "utf8", env: { ...env, ...switches } });
+  const committed = spawnSync("git", ["commit", "-q", "-m", "docs: a"], { cwd: repo, encoding: "utf8", env: { ...env, ...switches, PARENTODO_FIGMA_NODE: "1:2" } });
   assert.equal(committed.status, 0, output(committed));
   assert.ok(fs.existsSync(seen), "run-checks.sh ran nothing, and the commit passed");
   const names = fs.readFileSync(seen, "utf8").split("\0").filter(Boolean).map((kv) => kv.slice(0, kv.indexOf("=")));
   for (const name of Object.keys(switches)) assert.ok(!names.includes(name), name + " reached run-checks.sh");
   assert.deepEqual(names.filter((n) => !allowed(n, "hook")), [], "a name clean-env.allow does not pass reached run-checks.sh");
-  assert.ok(names.includes("GIT_INDEX_FILE") || !("GIT_INDEX_FILE" in process.env), "git's own variables pass");
+  for (const name of ["GIT_INDEX_FILE", "PARENTODO_FIGMA_NODE"]) assert.ok(names.includes(name), name + " did not reach run-checks.sh");
   for (const ran of ["startup.ran", "preload.ran"]) assert.equal(fs.existsSync(path.join(repo, ran)), false, ran);
 });
 
-// A merge of a lane into dev/build with no receipt: the stub merge-gate.js passes, so review-receipt.sh verify-merge
-// alone decides, as the attacker's repro ran it.
 for (const name of Object.keys(SWITCHES("/x"))) {
   test("pre-merge-commit still refuses a merge with no receipt when the caller sets " + name, (t) => {
     const tree = hookTree(t);
