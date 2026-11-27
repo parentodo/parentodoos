@@ -35,7 +35,7 @@ cmd_verify_report() {
 }
 
 cmd_verify_report_one() {
-  local rev="${1:-HEAD}" landing_from="${2:-}" landing_to="${3:-}" rev_sha file report_path report_file
+  local rev="${1:-HEAD}" landing_from="${2:-}" landing_to="${3:-}" rev_sha file
   rev_sha="$(resolve_commit "$rev")"
   local covering="" self_fail=""
   for file in "$RECEIPTS_DIR"/*.json; do
@@ -43,11 +43,13 @@ cmd_verify_report_one() {
     ! is_self_receipt "$file" || continue
     if [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; then covering="$file"; break; fi
   done
+  [ -z "$covering" ] || [[ "$(field baseSha "$covering")" =~ $FULL_SHA ]] || fail "malformed receipt: $covering (baseSha must be a full commit SHA, as record writes it)"
   if [ -z "$covering" ]; then
     for file in "$RECEIPTS_DIR"/*.json; do
       [ -f "$file" ] || continue
       is_self_receipt "$file" || continue
       { [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; } || continue
+      [[ "$(field baseSha "$file")" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha must be a full commit SHA, as record writes it)"
       [ -z "$(independent_rejection "$rev_sha")" ] || continue
       if self_eligible "${landing_from:-$(field baseSha "$file")}" "${landing_to:-$rev_sha}"; then covering="$file"; break; fi
       self_fail="${self_fail:-$SELF_REASON}"
@@ -71,6 +73,12 @@ cmd_verify_report_one() {
     fi
   fi
   [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
+  receipt_reports "$covering" "$rev_sha"
+}
+
+# The review and lane reports behind the APPROVE receipt file covering, whose head is rev_sha.
+receipt_reports() {
+  local covering="$1" rev_sha="$2" report_path report_file
   report_path="$(field reportPath "$covering")"
   stored_report "$covering" reportSha256 "$report_path" "" review || fail "$RULE_REASON"
   report_file="$STORED_FILE"

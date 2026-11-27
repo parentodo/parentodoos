@@ -60,6 +60,10 @@ is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 
+# record writes baseSha and headSha as full SHAs. Any other text is a revision expression, which git resolves to a
+# commit the receipt does not name.
+FULL_SHA='^[0-9a-f]{40}$'
+
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
 # The merge direction that needs a receipt of its own: the first parent sits on dev/build (or there is no dev/build),
@@ -237,15 +241,13 @@ cmd_verify() {
     && out="$(verify_with "$rev_sha" "$base_sha" "${candidates[@]}" 2>/dev/null)"; }; then
     out="$(verify_with "$rev_sha" "$base_sha" "${found[@]}")" || exit 1
   fi
-  printf '%s\n' "$out"
+  local cover="${out##*$'\n'}"
+  printf '%s\n' "${out%$'\n'*}"
   [ "$with_report" -eq 1 ] || return 0
-  # Both success lines of verify_with name the covering receipt's base, then its head, as full SHAs.
-  local cover
-  cover="$(printf '%s\n' "$out" | grep -oE '[0-9a-f]{40}' | sed -n 2p)"
-  [ -n "$cover" ] || fail "verify found a receipt for $rev_sha but printed no receipt head, so its report cannot be checked"
-  cmd_verify_report_one "$cover" "$base_sha" "$rev_sha"
+  receipt_reports "$cover" "$(field headSha "$cover")"
 }
 
+# On success the last line of output is the covering receipt file, which cmd_verify strips.
 verify_with() {
   local rev_sha="$1" base_sha="$2" file
   shift 2
@@ -276,7 +278,7 @@ verify_with() {
           [ "$(field verdict "$file")" = "APPROVE" ] || continue
           r_base="$(field baseSha "$file")"
           r_head="$(field headSha "$file")"
-          [ -n "$r_base" ] && [ -n "$r_head" ] || continue
+          [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || continue
           is_ancestor "$r_base" "$merged_parent" || continue
           is_ancestor "$merged_parent" "$r_head" || continue
           # The merge lands what the merged parent has and the first parent lacks, and a receipt base the first parent
@@ -290,8 +292,8 @@ verify_with() {
             # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
             self_eligible "$first_parent" "$rev_sha" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
           fi
-          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
-            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
+          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n%s\n' \
+            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}" "$file"
           return 0
         done
       fi
@@ -302,7 +304,7 @@ verify_with() {
     r_base="$(field baseSha "$file")"
     r_head="$(field headSha "$file")"
     r_verdict="$(field verdict "$file")"
-    [ -n "$r_base" ] && [ -n "$r_head" ] || fail "malformed receipt: $file"
+    [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha and headSha must be full commit SHAs, as record writes them)"
     # A receipt only explains a failure when it is about this rev: it covers rev (so its base is what is wrong) or it
     # starts and ends on rev's line before rev (so it stops short). Any other receipt is some other lane's.
     if ! is_ancestor "$rev_sha" "$r_head"; then
@@ -332,7 +334,7 @@ verify_with() {
         continue
       fi
     fi
-    printf '%s: APPROVE receipt %s covers %s..%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha"
+    printf '%s: APPROVE receipt %s covers %s..%s\n%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha" "$file"
     return 0
   done
 
