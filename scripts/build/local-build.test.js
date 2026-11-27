@@ -1769,4 +1769,44 @@ test("the exit stop leaves the emulators it started to cleanup_emulators", async
   assert.equal(fs.readFileSync(emulatorLog, "utf8"), "running\n");
 });
 
+
+// Ledger 2026-11-26: stopping a local-build with TERM left its emulator running (3.5 h). The start spawns the suite and
+// then waits for it to be ready; a TERM in that wait must still stop the suite this run spawned.
+test("a TERM while the emulators start stops the emulator suite the run spawned", async (t) => {
+  const fixture = makeFixture(t);
+  const emulatorLog = path.join(fixture.root, "emulator.log");
+  const pidFile = path.join(fixture.root, "emulator.pid");
+  const startedFile = path.join(fixture.root, "emulator.started");
+  fs.writeFileSync(path.join(fixture.root, "scripts", "dev", "emulator-lib.sh"), [
+    'start_or_reuse_emulators() {',
+    '  ( exec /bin/sleep 300 ) > /dev/null 2>&1 & echo "$!" > "$EMU_PID_FILE"; _EMU_I_STARTED=true',
+    '  : > "$EMU_STARTED_FILE"',
+    '  while :; do /bin/sleep 0.1; done',
+    '}',
+    "cleanup_emulators() {",
+    '  local pid; pid="$(cat "$EMU_PID_FILE")"',
+    '  case "$(ps -o stat= -p "$pid")" in ""|Z*) echo gone ;; *) echo running; kill "$pid" ;; esac >> "$EMULATOR_LOG"',
+    "}",
+    "emulators_running() { return 1; }",
+    "emulator_probe() { return 0; }",
+    "",
+  ].join("\n"));
+  let child;
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "integration"],
+    environment: { EMU_PID_FILE: pidFile, EMULATOR_LOG: emulatorLog, EMU_STARTED_FILE: startedFile },
+    onSpawn: (spawned) => { child = spawned; },
+  });
+  const ended = run.then(() => true, () => true);
+  while (!fs.existsSync(startedFile)) {
+    assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(r, 50))]), undefined, "local-build.sh ended before the emulator start");
+  }
+  process.kill(child.pid, "SIGTERM");
+  const result = await run;
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.existsSync(emulatorLog) ? fs.readFileSync(emulatorLog, "utf8") : "", "running\n", "the exit cleanup stopped the starting emulator suite");
+  const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
+  assert.throws(() => process.kill(pid, 0), "the emulator suite outlived the TERM");
+});
+
 runCases();

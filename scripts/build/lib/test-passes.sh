@@ -24,13 +24,13 @@ if phases_need_emulators; then
   [ -n "${BUILD_SLOT:-}" ] || bg_wait "Firestore rules suite"
   bg_check
 
-  # Start emulators for integration tests
+  # Start emulators for integration tests (set first: a TERM in the start's wait must reach cleanup_emulators)
+  EMULATORS_STARTED=true
   if ! start_or_reuse_emulators "$REPO_DIR"; then
     log "ERROR: Failed to start Firebase emulators — aborting"
     exit 1
   fi
   cd "$IOS_DIR"
-  EMULATORS_STARTED=true
   if [ "${EMU_PORT_OFFSET:-0}" -ne 0 ]; then
     log "Offset emulator ports in use (auth $EMU_AUTH_PORT, firestore $EMU_FIRESTORE_PORT, functions $EMU_FUNCTIONS_PORT)"
   fi
