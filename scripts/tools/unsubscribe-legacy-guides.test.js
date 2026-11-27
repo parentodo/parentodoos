@@ -1,0 +1,391 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const {
+  MIGRATION_ID, formatReport, guardTarget, main, parseArgs, run,
+} = require("./unsubscribe-legacy-guides");
+
+const NOW = new Date("2031-05-06T07:08:09.000Z");
+const RANDOM = () => Buffer.from("deadbeef", "hex");
+const RUN_ID = "20310506T070809000Z-deadbeef";
+
+// In-memory Firestore with the surface the script uses. readLog holds the path of every document whose content a
+// read returned (a select() read returns none), so a test can show that a Custom Todo was never read.
+function fakeFirestore(seed, { retryOnce = false, failTransactionOn = null } = {}) {
+  const store = new Map();
+  let version = 0;
+  const writeLog = [];
+  const readLog = [];
+  const put = (docPath, data) => store.set(docPath, { data: structuredClone(data), version: (version += 1) });
+  for (const [docPath, data] of Object.entries(seed)) put(docPath, data);
+  const snapshot = (docPath, projected = false) => {
+    const row = store.get(docPath);
+    if (row && !projected) readLog.push(docPath);
+    return {
+      id: docPath.split("/").pop(), ref: refOf(docPath), exists: Boolean(row),
+      data: () => (row ? (projected ? {} : structuredClone(row.data)) : undefined),
+      updateTime: row ? { toDate: () => new Date(Date.UTC(2031, 0, 1, 0, 0, row.version)) } : undefined,
+    };
+  };
+  const children = (collectionPath) => [...store.keys()]
+    .filter((key) => key.startsWith(`${collectionPath}/`) && !key.slice(collectionPath.length + 1).includes("/"));
+  const queryOf = (collectionPath, filter = null, projected = false) => ({
+    path: collectionPath, filter, isQuery: true,
+    where: (field, op, value) => { assert.equal(op, "=="); return queryOf(collectionPath, { field, value }, projected); },
+    select: () => queryOf(collectionPath, filter, true),
+    get: async () => ({ docs: queryRows(collectionPath, filter).map((key) => snapshot(key, projected)) }),
+    listDocuments: async () => {
+      const names = new Set([...store.keys()].filter((key) => key.startsWith(`${collectionPath}/`))
+        .map((key) => key.slice(collectionPath.length + 1).split("/")[0]));
+      return [...names].sort().map((name) => refOf(`${collectionPath}/${name}`));
+    },
+    doc: (id) => refOf(`${collectionPath}/${id}`),
+  });
+  const queryRows = (collectionPath, filter) => children(collectionPath)
+    .filter((key) => !filter || store.get(key).data[filter.field] === filter.value).sort();
+  function refOf(docPath) {
+    return {
+      path: docPath, id: docPath.split("/").pop(),
+      get: async () => snapshot(docPath),
+      set: async (data) => { writeLog.push({ op: "set", path: docPath }); put(docPath, data); },
+      update: async (fields) => {
+        assert.ok(store.has(docPath), `update of missing ${docPath}`);
+        writeLog.push({ op: "update", path: docPath });
+        put(docPath, { ...store.get(docPath).data, ...fields });
+      },
+      collection: (name) => queryOf(`${docPath}/${name}`),
+    };
+  }
+  const db = {
+    collection: (name) => queryOf(name),
+    doc: refOf,
+    runTransaction: async (callback) => {
+      let attempts = retryOnce ? 2 : 1;
+      for (;;) {
+        const buffered = [];
+        const transaction = {
+          get: async (target) => (target.isQuery ? target.get() : target.get()),
+          set: (ref, data) => buffered.push({ op: "set", path: ref.path, data }),
+          update: (ref, fields) => buffered.push({ op: "update", path: ref.path, fields }),
+          delete: (ref) => buffered.push({ op: "delete", path: ref.path }),
+        };
+        const result = await callback(transaction);
+        attempts -= 1;
+        if (attempts > 0) continue;
+        if (failTransactionOn && buffered.some((write) => write.path === failTransactionOn)) throw new Error("injected failure");
+        for (const write of buffered) {
+          writeLog.push({ op: write.op, path: write.path });
+          if (write.op === "delete") store.delete(write.path);
+          else if (write.op === "set") put(write.path, write.data);
+          else put(write.path, { ...store.get(write.path).data, ...write.fields });
+        }
+        return result;
+      }
+    },
+  };
+  const dump = (prefix = "") => Object.fromEntries([...store.entries()].filter(([key]) => key.startsWith(prefix))
+    .sort(([a], [b]) => a.localeCompare(b)).map(([key, row]) => [key, row.data]));
+  return { db, store, writeLog, readLog, dump };
+}
+
+const T0 = new Date("2031-01-01T00:00:00.000Z");
+const stage = { operation_id: "op1" };
+function seed() {
+  return {
+    "family/f1": { name: "one" },
+    "family/f1/guideSubscriptions/g1__c1": {
+      active: true, revision: 2, updated_at: T0, pending_generation: stage, pending_upgrade_to: 3, pending_upgrade_hash: "h",
+    },
+    "family/f1/guideSubscriptions/g2__c1": { active: true, revision: 1, updated_at: T0, pending_generation: null },
+    "family/f1/guideSubscriptions/g3__c1": { active: false, unsubscribed_at: T0, revision: 5, updated_at: T0 },
+    "family/f1/lifecycleOperations/op1": { state: "running", lease: { owner: "w" }, updated_at: T0 },
+    "family/f1/todos/g1__c1__a": { subscription_id: "g1__c1", status: null, pending_generation: stage },
+    "family/f1/todos/g1__c1__b": { subscription_id: "g1__c1", status: "pending", pending_generation: stage, title: "b" },
+    "family/f1/todos/g1__c1__c": { subscription_id: "g1__c1", status: "pending", pending_generation: null, title: "c" },
+    "family/f1/todos/g2__c1__x": { subscription_id: "g2__c1", status: "pending", pending_generation: null, title: "x" },
+    "family/f1/todos/custom-1": { subscription_id: null, status: "pending", title: "secret custom" },
+    "family/f2/guideSubscriptions/g1__c2": { active: true, revision: 0, updated_at: T0 },
+    "family/f3/todos/custom-2": { subscription_id: null, status: "pending", title: "secret custom 2" },
+  };
+}
+
+const optionsFor = (...argv) => parseArgs(argv);
+const DEV_ENV = {};
+async function runWith(fake, argv, extra = {}) {
+  return run(parseArgs(argv), { db: fake.db, now: NOW, random: RANDOM, env: DEV_ENV, ...extra });
+}
+const DRY_COUNTS = {
+  families: 3, subscriptions: 4, alreadyUnsubscribed: 1, unsubscribed: 3,
+  stagedTodosDeleted: 1, todosReleased: 1, operationsSuperseded: 1, errors: 0,
+};
+
+test("parseArgs defaults to a dry run on parentodo-dev", () => {
+  assert.deepEqual(parseArgs([]), {
+    mode: "dry-run", help: false, project: "parentodo-4e4c6", database: "parentodo-dev", emulator: null,
+    ownerOrder: null, snapshotOut: null, snapshot: null, runId: null, families: [],
+  });
+});
+
+test("parseArgs reads every flag", () => {
+  const options = parseArgs(["--apply", "--project", "p", "--database", "d", "--emulator=h:1", "--owner-order", "2031 #1"]);
+  assert.deepEqual(
+    [options.mode, options.project, options.database, options.emulator, options.ownerOrder],
+    ["apply", "p", "d", "h:1", "2031 #1"],
+  );
+  assert.equal(parseArgs(["--emulator"]).emulator, "127.0.0.1:8080");
+  assert.deepEqual([parseArgs(["--verify", "r1"]).mode, parseArgs(["--verify", "r1"]).runId], ["verify", "r1"]);
+  assert.equal(parseArgs(["--dry-run", "--snapshot-out", "f"]).snapshotOut, "f");
+  assert.equal(parseArgs(["--verify", "r", "--snapshot", "f"]).snapshot, "f");
+  assert.equal(parseArgs(["--help"]).help, true);
+});
+
+test("parseArgs refuses unknown flags, missing values and flags in the wrong mode", () => {
+  assert.throws(() => parseArgs(["--nope"]), /unknown argument/);
+  assert.throws(() => parseArgs(["--project"]), /--project requires a value/);
+  assert.throws(() => parseArgs(["--verify"]), /--verify requires a value/);
+  assert.throws(() => parseArgs(["--owner-order", "--apply"]), /requires a value/);
+  assert.throws(() => parseArgs(["--apply", "--snapshot-out", "f"]), /dry run only/);
+  assert.throws(() => parseArgs(["--snapshot", "f"]), /--verify only/);
+});
+
+const refused = (guard) => guard.refusals.length > 0;
+test("the target guard, every cell", () => {
+  const apply = (extra = []) => parseArgs(["--apply", ...extra]);
+  // dev
+  assert.equal(refused(guardTarget(apply(), {})), false);
+  assert.equal(refused(guardTarget(parseArgs([]), {})), false);
+  // prod without and with an owner order, dry run, blank order
+  const prod = ["--database", "parentodo-prod"];
+  assert.equal(refused(guardTarget(apply(prod), {})), true);
+  assert.match(guardTarget(apply(prod), {}).refusals[0], /--owner-order/);
+  assert.equal(refused(guardTarget(apply([...prod, "--owner-order", "  "]), {})), true);
+  assert.equal(refused(guardTarget(apply([...prod, "--owner-order", "2031-01-01 order 7"]), {})), false);
+  assert.equal(refused(guardTarget(parseArgs(prod), {})), false);
+  assert.deepEqual(guardTarget(parseArgs(prod), {}).warnings, ["TARGET IS PRODUCTION"]);
+  assert.deepEqual(guardTarget(apply(), {}).warnings, []);
+  // unknown database
+  assert.equal(refused(guardTarget(apply(["--database", "mystery"]), {})), true);
+  assert.equal(refused(guardTarget(apply(["--database", "mystery", "--owner-order", "o"]), {})), false);
+  assert.equal(refused(guardTarget(parseArgs(["--database", "mystery"]), {})), false);
+  // emulator: allowed for any database name, host comes from the flag
+  const emulator = guardTarget(apply(["--emulator=h:9", "--database", "parentodo-prod"]), {});
+  assert.equal(refused(emulator), false);
+  assert.equal(emulator.emulatorHost, "h:9");
+  assert.deepEqual(emulator.warnings, []);
+  // environment host
+  assert.equal(refused(guardTarget(parseArgs([]), { FIRESTORE_EMULATOR_HOST: "h:9" })), true);
+  assert.match(guardTarget(apply(), { FIRESTORE_EMULATOR_HOST: "h:9" }).refusals[0], /without --emulator/);
+  assert.equal(refused(guardTarget(parseArgs(["--emulator=h:9"]), { FIRESTORE_EMULATOR_HOST: "other:1" })), true);
+  assert.equal(refused(guardTarget(parseArgs(["--emulator=h:9"]), { FIRESTORE_EMULATOR_HOST: "h:9" })), false);
+});
+
+test("run refuses before it touches a database", async () => {
+  await assert.rejects(
+    run(parseArgs(["--apply", "--database", "parentodo-prod"]), { db: null, env: {} }),
+    /--owner-order/,
+  );
+  await assert.rejects(run(parseArgs([]), { db: null, env: { FIRESTORE_EMULATOR_HOST: "h:1" } }), /without --emulator/);
+});
+
+test("the report names the mode and the real target", async () => {
+  const fake = fakeFirestore(seed());
+  const dry = await runWith(fake, []);
+  assert.deepEqual(formatReport(parseArgs([]), dry.guard, dry.report).split("\n").slice(0, 2),
+    ["DRY RUN", "project=parentodo-4e4c6 database=parentodo-dev"]);
+  const emulatorArgs = ["--apply", "--emulator=h:9", "--project", "demo-x"];
+  const applied = await runWith(fake, emulatorArgs);
+  assert.deepEqual(formatReport(parseArgs(emulatorArgs), applied.guard, applied.report).split("\n").slice(0, 2),
+    ["APPLY", "emulator=h:9 project=demo-x"]);
+  const verifyArgs = ["--verify", RUN_ID, "--emulator=h:9"];
+  const verified = await runWith(fake, verifyArgs);
+  assert.deepEqual(formatReport(parseArgs(verifyArgs), verified.guard, verified.report).split("\n").slice(0, 2),
+    ["VERIFY", "emulator=h:9 project=parentodo-4e4c6"]);
+  const prod = parseArgs(["--database", "parentodo-prod"]);
+  assert.equal(formatReport(prod, guardTarget(prod, {}), dry.report).split("\n")[2], "TARGET IS PRODUCTION");
+});
+
+test("a dry run counts, writes nothing and never reads a Custom Todo", async () => {
+  const fake = fakeFirestore(seed());
+  const before = fake.dump();
+  const { report, failed } = await runWith(fake, []);
+  assert.deepEqual(report.counts, DRY_COUNTS);
+  assert.equal(failed, false);
+  assert.deepEqual(fake.writeLog, []);
+  assert.deepEqual(fake.dump(), before);
+  assert.deepEqual(fake.readLog.filter((read) => read.includes("custom-")), []);
+});
+
+test("a dry run's snapshot lists Todo paths with updateTime and fetches no content", async () => {
+  const fake = fakeFirestore(seed());
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "snap-")), "s.json");
+  const { report } = await runWith(fake, ["--snapshot-out", file]);
+  const saved = JSON.parse(fs.readFileSync(file, "utf8")).todos;
+  assert.equal(Object.keys(saved).length, 6);
+  assert.match(saved["family/f1/todos/custom-1"], /^2031-01-01T/);
+  assert.equal(report.snapshotCount, 6);
+  assert.deepEqual(fake.readLog.filter((read) => read.includes("custom-")), []);
+});
+
+test("apply unsubscribes, writes a ledger per subscription and a completed run record", async () => {
+  const fake = fakeFirestore(seed());
+  const { report, failed } = await runWith(fake, ["--apply", "--owner-order", "o-1"]);
+  assert.deepEqual(report.counts, DRY_COUNTS);
+  assert.equal(failed, false);
+  assert.equal(report.runId, RUN_ID);
+  const runPath = `migrations/${MIGRATION_ID}/runs/${RUN_ID}`;
+  const runDoc = fake.dump()[runPath];
+  assert.deepEqual(
+    [runDoc.state, runDoc.database, runDoc.project, runDoc.owner_order, runDoc.script_version, runDoc.counts, runDoc.errors],
+    ["completed", "parentodo-dev", "parentodo-4e4c6", "o-1", "1", DRY_COUNTS, []],
+  );
+  assert.deepEqual(runDoc.started_at, NOW);
+  assert.ok(runDoc.finished_at instanceof Date);
+
+  const data = fake.dump();
+  assert.equal(data["family/f1/guideSubscriptions/g1__c1"].active, false);
+  assert.equal(data["family/f1/guideSubscriptions/g1__c1"].unsubscribed_by, "system");
+  assert.equal(data["family/f1/guideSubscriptions/g1__c1"].revision, 3);
+  assert.equal(data["family/f2/guideSubscriptions/g1__c2"].active, false);
+  assert.equal("family/f1/todos/g1__c1__a" in data, false);
+  assert.equal(data["family/f1/todos/g1__c1__b"].pending_generation, null);
+  assert.equal(data["family/f1/lifecycleOperations/op1"].state, "superseded");
+  assert.deepEqual(data["family/f1/guideSubscriptions/g3__c1"], seed()["family/f1/guideSubscriptions/g3__c1"]);
+  assert.deepEqual(data["family/f1/todos/custom-1"], seed()["family/f1/todos/custom-1"]);
+  assert.deepEqual(data["family/f3/todos/custom-2"], seed()["family/f3/todos/custom-2"]);
+
+  const ledger = data[`${runPath}/writes/f1__g1__c1__0000`];
+  assert.deepEqual([ledger.family_id, ledger.subscription_id], ["f1", "g1__c1"]);
+  assert.deepEqual(ledger.entries.map((entry) => [entry.op, entry.path]), [
+    ["update", "family/f1/guideSubscriptions/g1__c1"],
+    ["delete", "family/f1/todos/g1__c1__a"],
+    ["update", "family/f1/todos/g1__c1__b"],
+    ["update", "family/f1/lifecycleOperations/op1"],
+  ]);
+  assert.deepEqual(ledger.entries[1].before, seed()["family/f1/todos/g1__c1__a"]);
+  assert.equal(ledger.entries[1].after, null);
+  assert.deepEqual(ledger.entries[2].after, { pending_generation: null, updated_at: NOW });
+  assert.deepEqual(ledger.entries[0].before, seed()["family/f1/guideSubscriptions/g1__c1"]);
+  assert.ok(`${runPath}/writes/f1__g2__c1__0000` in data);
+  assert.equal(`${runPath}/writes/f1__g3__c1__0000` in data, false);
+  assert.deepEqual(fake.readLog.filter((read) => read.includes("custom-")), []);
+});
+
+test("a second apply plans nothing everywhere and writes no data document", async () => {
+  const fake = fakeFirestore(seed());
+  await runWith(fake, ["--apply"]);
+  const dataBefore = Object.fromEntries(Object.entries(fake.dump()).filter(([key]) => !key.startsWith("migrations/")));
+  fake.writeLog.length = 0;
+  const second = await runWith(fake, ["--apply"], { random: () => Buffer.from("00000001", "hex") });
+  assert.deepEqual(second.report.counts, { ...DRY_COUNTS, unsubscribed: 0, alreadyUnsubscribed: 4,
+    stagedTodosDeleted: 0, todosReleased: 0, operationsSuperseded: 0 });
+  assert.deepEqual(fake.writeLog.filter((write) => !write.path.startsWith("migrations/")), []);
+  assert.deepEqual(Object.fromEntries(Object.entries(fake.dump()).filter(([key]) => !key.startsWith("migrations/"))), dataBefore);
+  assert.equal(Object.keys(fake.dump("migrations/")).filter((key) => key.includes("/writes/")).length, 3);
+});
+
+test("counts do not accumulate across a retried transaction attempt", async () => {
+  const fake = fakeFirestore(seed(), { retryOnce: true });
+  const { report } = await runWith(fake, ["--apply"]);
+  assert.deepEqual(report.counts, DRY_COUNTS);
+});
+
+test("a subscription that fails is counted and listed, the run continues, the run record says failed", async () => {
+  const fake = fakeFirestore(seed(), { failTransactionOn: "family/f1/guideSubscriptions/g2__c1" });
+  const { report, failed } = await runWith(fake, ["--apply"]);
+  assert.equal(failed, true);
+  assert.equal(report.counts.errors, 1);
+  assert.equal(report.counts.unsubscribed, 2);
+  assert.deepEqual(report.errors, [{ path: "family/f1/guideSubscriptions/g2__c1", message: "injected failure" }]);
+  const runDoc = fake.dump()[`migrations/${MIGRATION_ID}/runs/${RUN_ID}`];
+  assert.equal(runDoc.state, "failed");
+  assert.equal(runDoc.errors.length, 1);
+  assert.equal(fake.dump()["family/f1/guideSubscriptions/g2__c1"].active, true);
+  assert.equal(fake.dump()["family/f2/guideSubscriptions/g1__c2"].active, false);
+});
+
+test("a ledger document holds at most 200 entries", async () => {
+  const data = seed();
+  for (let index = 0; index < 450; index += 1) {
+    data[`family/f1/todos/g2__c1__s${String(index).padStart(3, "0")}`] = {
+      subscription_id: "g2__c1", status: "pending", pending_generation: { operation_id: "none" },
+    };
+  }
+  const fake = fakeFirestore(data);
+  await runWith(fake, ["--apply"]);
+  const ledgers = Object.entries(fake.dump(`migrations/${MIGRATION_ID}/runs/${RUN_ID}/writes/f1__g2__c1__`));
+  assert.deepEqual(ledgers.map(([, row]) => row.entries.length), [200, 200, 51]);
+});
+
+test("verify passes after an apply and reports each broken item", async () => {
+  const fake = fakeFirestore(seed());
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "snap-")), "s.json");
+  await runWith(fake, ["--snapshot-out", file]);
+  await runWith(fake, ["--apply"]);
+  const ok = await runWith(fake, ["--verify", RUN_ID, "--snapshot", file]);
+  assert.deepEqual(ok.report.failures, []);
+  assert.equal(ok.failed, false);
+  assert.equal(ok.report.snapshot.compared, 4);
+  assert.deepEqual(ok.report.snapshot.changed, []);
+
+  const broken = fake;
+  const tamper = async (docPath, fields) => broken.db.doc(docPath).update(fields);
+  await tamper("family/f1/guideSubscriptions/g2__c1", { active: true });
+  await tamper("family/f1/todos/g1__c1__b", { pending_generation: stage, title: "changed" });
+  await tamper("family/f1/lifecycleOperations/op1", { terminal_reason: "other", state: "running" });
+  await broken.db.doc("family/f1/todos/g1__c1__a").set({ status: null });
+  await tamper("family/f1/todos/custom-1", { title: "touched" });
+  const bad = await runWith(broken, ["--verify", RUN_ID, "--snapshot", file]);
+  assert.equal(bad.failed, true);
+  const text = bad.report.failures.join("\n");
+  assert.match(text, /g2__c1: not unsubscribed/);
+  assert.match(text, /g1__c1__b: still has pending_generation/);
+  assert.match(text, /g1__c1__b: title differs from ledger/);
+  assert.match(text, /g1__c1__a: deleted by the run but exists/);
+  assert.match(text, /op1: operation is not superseded/);
+  assert.deepEqual(bad.report.snapshot.changed.map((row) => [row.path, row.custom]), [["family/f1/todos/custom-1", true]]);
+  const printed = formatReport(parseArgs(["--verify", RUN_ID]), bad.guard, bad.report);
+  assert.match(printed, /changed\tfamily\/f1\/todos\/custom-1\t.* -> .*\tcustom=true/);
+  assert.match(printed, /compared 4 Todos against the snapshot, 1 changed/);
+});
+
+test("--family limits every pass to the named families", async () => {
+  const fake = fakeFirestore(seed());
+  const { report } = await runWith(fake, ["--apply", "--family", "f2", "--family", "f3"]);
+  assert.deepEqual(report.counts, { ...DRY_COUNTS, families: 2, subscriptions: 1, alreadyUnsubscribed: 0, unsubscribed: 1,
+    stagedTodosDeleted: 0, todosReleased: 0, operationsSuperseded: 0 });
+  assert.equal(fake.dump()["family/f1/guideSubscriptions/g1__c1"].active, true);
+  const verified = await runWith(fake, ["--verify", RUN_ID, "--family", "f2"]);
+  assert.deepEqual(verified.report.failures, []);
+});
+
+test("verify of an unknown run fails", async () => {
+  const fake = fakeFirestore(seed());
+  const result = await runWith(fake, ["--verify", "nope"]);
+  assert.equal(result.failed, true);
+  assert.match(result.report.failures[0], /run nope does not exist/);
+});
+
+test("main exits 1 with the fix named when the target guard refuses, and prints nothing to stdout", async () => {
+  const errors = [];
+  const logs = [];
+  const originalError = console.error;
+  const originalLog = console.log;
+  console.error = (line) => errors.push(line);
+  console.log = (line) => logs.push(line);
+  try {
+    assert.equal(await main(["--apply", "--database", "parentodo-prod"], {}), 1);
+    assert.equal(await main([], { FIRESTORE_EMULATOR_HOST: "h:1" }), 1);
+    assert.equal(await main(["--bogus"], {}), 1);
+    assert.equal(await main(["--help"], {}), 0);
+  } finally {
+    console.error = originalError;
+    console.log = originalLog;
+  }
+  assert.match(errors[0], /--owner-order/);
+  assert.match(errors[1], /Fix: unset FIRESTORE_EMULATOR_HOST/);
+  assert.match(errors[2], /unknown argument: --bogus/);
+  assert.equal(logs.length, 1);
+});
