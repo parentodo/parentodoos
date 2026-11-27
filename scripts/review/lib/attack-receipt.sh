@@ -128,10 +128,16 @@ record_attack() {
     playbook_rule "$evidence" "$author" 1 || fail "$RULE_REASON"
     playbook="$PLAYBOOK_PATH $PLAYBOOK_SHA"
   fi
-  PREREVIEW_ATTACKERS="$attacker"$'\n'
-  prereview_find_transcripts "$head_sha" "" || fail "$RULE_REASON"
   work="$(mktemp -d)"
   attack_brief_at "$base_sha" "$work" || { rm -rf "$work"; fail "$RULE_REASON"; }
+  # prereview-brief and the transcript check of this copy print and match its own brief; the receipt is checked against
+  # the base's. When the two differ no attacker prompt can pass both.
+  if ! cmp -s "$work/prereview-brief.md" "$SCRIPT_DIR/prereview-brief.md" || ! cmp -s "$work/attack-verdict.md" "$SCRIPT_DIR/attack-verdict.md"; then
+    rm -rf "$work"
+    fail "ATTACK-BRIEF: this copy of the tool has a prereview-brief.md or attack-verdict.md other than the one at the lane base ${base_sha:0:12}, and an attack receipt is checked against the base's, so no attacker prompt can pass both. Fix: merge dev/build into the lane, then attack the new head with the output of 'review-receipt.sh prereview-brief --head <head>'."
+  fi
+  PREREVIEW_ATTACKERS="$attacker"$'\n'
+  prereview_find_transcripts "$head_sha" "" || { rm -rf "$work"; fail "$RULE_REASON"; }
   if ! transcript="$(prereview_transcript_check attack-proof "${attacker##*:}" "$head_sha" "$base_sha..$head_sha" "$work/prereview-brief.md" "$work/attack-verdict.md" "$work/proof" "$work/closing" 2>&1)"; then
     rm -rf "$work"
     fail "ATTACK-PROOF: ${transcript:0:300}. $ATTACK_FIX"

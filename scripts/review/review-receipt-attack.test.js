@@ -230,6 +230,23 @@ test("import refuses an attack receipt whose stored prompt is not the standard b
   assert.equal(fs.existsSync(path.join(receiptDir(clone), head + ".attack")), false);
 });
 
+test("record refuses a copy of the tool whose brief is not the one at the lane base, and says to merge dev/build", (t) => {
+  const { repo, base, head, range, file } = docsLane(t);
+  git(repo, "checkout", "-q", "dev/build");
+  const brief = path.join(repo, "scripts/review/prereview-brief.md");
+  commitFiles(repo, "dev/build edits the brief", { "scripts/review/prereview-brief.md": fs.readFileSync(brief, "utf8") + "\nOne more rule.\n" });
+  git(repo, "checkout", "-q", "lane");
+  const tool = tmpDir(t, "parentodo-devbuild-tool-");
+  assert.equal(spawnSync("bash", ["-c", 'git archive refs/heads/dev/build scripts | tar -x -C "$1"', "_", tool], { cwd: repo, env: gitEnv() }).status, 0);
+  const devTool = (args) => spawnSync("bash", [path.join(tool, "scripts/review/review-receipt.sh"), ...args], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  const id = attackerOf(head);
+  const report = laneReport(repo, head, 4, { ids: [id] });
+  attackerRun(repo, head, { id, prompt: devTool(["prereview-brief", "--head", head]).stdout });
+  refused(devTool(["record", "--kind", "attack", "--range", range, "--author", AUTHOR, "--attacker", id, "--verdict", "APPROVE", "--evidence", report]),
+    new RegExp("ATTACK-BRIEF: .* the lane base " + base.slice(0, 12) + ".*Fix: merge dev/build into the lane"));
+  assert.equal(fs.existsSync(file), false);
+});
+
 test("an imported attack APPROVE does not replace an attack REQUEST_CHANGES at that head, with --replace or without", (t) => {
   const { repo, range, head, file } = docsLane(t);
   assert.equal(recordAttack(repo, range).status, 0);

@@ -8,7 +8,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const fx = require("./review-receipt.fixture.js");
-const { git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, gitEnv, attackRepo, runTool, oldTool, swiftTests, jsTests, A_SWIFT, attackerRun, recordAttack, attackerOf, AUTHOR, laneReport } = fx;
+const { git, sh, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, gitEnv, attackRepo, runTool, oldTool, swiftTests, jsTests, A_SWIFT, attackerRun, recordAttack, forgeAttack, stampGate, attackerOf, AUTHOR, laneReport } = fx;
 
 const refused = (result, pattern) => {
   assert.notEqual(result.status, 0, "must be refused: " + outputOf(result));
@@ -20,6 +20,12 @@ const tmpDir = (t, name) => {
   return dir;
 };
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+const accepted = (result, pattern = /./) => {
+  assert.equal(result.status, 0, outputOf(result));
+  assert.match(outputOf(result), pattern);
+};
+// The range check of the repo's own copy, the copy a lane can change in its working tree.
+const runToolCheck = (repo, range) => spawnSync("bash", [path.join(repo, "scripts/review/check-review-receipts.sh"), range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
 // A lane with one commit on dev/build's base and an independent APPROVE receipt.
 function independentLane(t) {
@@ -237,4 +243,33 @@ test("the policy texts and the tool's own headers name every kind of the kind ta
     for (const kind of kinds) if (!new RegExp("\\b" + kind + "\\b").test(text)) missing.push(name + " does not name the kind " + kind);
   }
   assert.deepEqual(missing, []);
+});
+
+test("a working copy of lib/risk-tier.sh that prints T0 does not lower the tier: record and every acceptance path ask the tool at the base", (t) => {
+  const { repo, base } = attackRepo(t, { "server/": "T3", "*": "T1" });
+  const head = commitFiles(repo, "server change", { "server/a.js": "a\n" });
+  const wrapper = path.join(repo, "scripts/review/lib/risk-tier.sh");
+  const lowered = fx.fakeTier({ "*": "T0" });
+  fs.writeFileSync(wrapper, lowered);
+  accepted(runTool(repo, ["admit-attack", base, head]), /^T0\n/);
+  const t3 = new RegExp("ATTACK-TIER: " + base + "\\.\\.[0-9a-f]{40} is T3 ");
+  // record refuses a copy of the tool that is not dev/build's before it asks for a tier; the base judge says T3.
+  refused(recordAttack(repo, base + ".." + head), /TOOL-STALE: .*is not local dev\/build's scripts\/review/);
+  refused(runTool(repo, ["admit-attack"]), t3);
+  forgeAttack(repo, base, head);
+  git(repo, "checkout", "-q", "dev/build");
+  stampGate(repo, "lane");
+  git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  refused(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane"), t3);
+  sh(repo, "merge", "--abort");
+  assert.match(outputOf(sh(repo, "merge", "--ff-only", "lane")), /ATTACK-TIER: .* is T3 [\s\S]*LANDING-RECEIPT/);
+  refused(runToolCheck(repo, base + "..HEAD"), t3);
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-attack-remote-"));
+  t.after(() => fs.rmSync(remote, { recursive: true, force: true }));
+  git(remote, "init", "-q", "--bare");
+  git(repo, "push", "-q", "--no-verify", remote, base + ":refs/heads/dev/build");
+  git(repo, "remote", "add", "origin", remote);
+  git(repo, "fetch", "-q", "origin");
+  refused(sh(repo, "push", "origin", "dev/build"), /ATTACK-TIER[\s\S]*PUSH-RECEIPT/);
+  assert.equal(fs.readFileSync(wrapper, "utf8"), lowered, "every check ran with the lowered working copy in place");
 });

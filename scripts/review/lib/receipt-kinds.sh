@@ -95,11 +95,17 @@ receipt_admits() {
         ADMIT_REASON="ATTACK-LANDING: ${file##*/} is an attack receipt, and what it may cover depends on the landing; $to was given with no landing to judge. Fix: check the landing itself: review-receipt.sh verify --report --base <first parent> <merge or landed commit>."
         return 1
       fi
+      # The brief and the judge of the receipt are read at its base, which the receipt itself names, so that base must
+      # be a commit the landing already holds.
+      base="$(field baseSha "$file")"
+      if ! is_ancestor "$base" "$from"; then
+        ADMIT_REASON="ATTACK-BASE: ${file##*/} names base $base, which is not in the history of ${from:0:12}, the commit this landing lands on; an attack receipt is judged and its prompt checked at its base, so the base must be a commit the landing already holds. Fix: record the receipt again with --range \$(scripts/review-receipt.sh range), or get an independent review."
+        return 1
+      fi
       # The proof and the reports hold on every path, also where only plain verify runs. Then the landing is judged
       # by the tool of the commit it lands on, and the receipt's own range by the tool of its base: commit by commit a
       # fast-forward can stay under a tier that the whole lane is over.
       attack_stored_rule "$file" || { ADMIT_REASON="$RULE_REASON"; return 1; }
-      base="$(field baseSha "$file")"
       if ! judge_at "$from" "$from" "$to"; then
         ADMIT_REASON="$JUDGE_REASON"
         [ "$from..$to" = "$base..$head" ] || ADMIT_REASON+=" (receipt ${file##*/} was recorded on $base..$head)"
