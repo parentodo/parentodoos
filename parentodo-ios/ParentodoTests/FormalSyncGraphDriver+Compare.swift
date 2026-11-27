@@ -8,11 +8,16 @@ extension FormalSyncGraphDriver {
     /// Waits until every device's code is parked at the holds the target names and no released drain pass or retry
     /// wait is still on its way to its next hold or its end. Matching holds alone are not enough: an ack or a load
     /// that ends a pass removes the device's last hold before the pass commits and finishes, and on a loaded host the
-    /// pass's own awaits can let any number of this loop's yields run first. The deadline bounds a failure.
+    /// pass's own awaits can let any number of this loop's yields run first. The deadline bounds a failure only: a step
+    /// that settles returns at once, so the deadline costs a green run nothing. It is 60 s, because a loaded or cold host
+    /// held a step's code off the CPU for more than the old 2 s (a gate sample run failed four shards and two tests in its
+    /// first two minutes; settleWaitsOutASlowHost pins it). Owner order 2026-11-26: wide bounds, never shorter ones.
+    static let settleDeadline: Duration = .seconds(60)
+
     func settle(_ target: FormalSyncState) async -> [String] {
         let expected = expectedHolds(target)
         let clock = ContinuousClock()
-        let deadline = clock.now + .seconds(2)
+        let deadline = clock.now + Self.settleDeadline
         var stable = 0
         while true {
             if actualHolds() == expected, !devices.values.contains(where: { isWorking($0) }) {
