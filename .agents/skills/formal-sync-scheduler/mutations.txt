@@ -234,3 +234,10 @@ why: OT undone: commitChainShift ignores a rejected op doc, so a stale-cache re-
 file: SyncScheduler.tla
 from: shTerm == isShift /\ Fixed("OT") /\ ~replay
 to: shTerm == FALSE /\ ~replay
+
+invariant: EndedImpliesCannotWrite
+cfg: ToggleDeny-decided.cfg
+why: the drain ends any permission-denied op on the device, an active parent's Rules denial of its status write ("permissionOther") included: the old broad rule (review sync-d7 r2 F1). The toggle goes through the drain (QD), so the direct-path form of mutant 32 cannot fire here
+file: SyncScheduler.tla
+from: endHere == Fixed("LC5e") /\ denied /\ ~keep
+to: endHere == Fixed("LC5e") /\ (denied \/ s.out = "permissionOther") /\ ~keep

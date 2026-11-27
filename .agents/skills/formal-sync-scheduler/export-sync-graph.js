@@ -123,11 +123,15 @@ function enabledActions(header, s) {
         else {
           steps.push("Send " + d + " " + p + " keep");
           if (s.used.loss < budgets.loss) steps.push("Send " + d + " " + p + " lose");
-          // DenyChoice: an active parent's shift refused actor_member_mismatch (review r1 of sync-d-d7). The landed
-          // cfgs have no QA, so no receipt can stand in the way.
+          // DenyChoice: an active parent's shift refused actor_member_mismatch (review r1 of sync-d-d7), or its status write
+          // denied by the Rules (review sync-d7 r2 F1; StatusWrites). The landed cfgs have no QA, so no receipt or terminal
+          // op doc can stand in the way. A status denial has no wire text (SyncGraph StatusWire asserts), so a landed cfg
+          // that reaches one fails there.
           if (header.fix.includes("QA")) fail("enabledActions: DenyChoice with QA receipts is not mirrored here");
           const op = Array.isArray(s.ops) ? s.ops[slot.op - 1] : s.ops[slot.op];
-          if ((op.kind === "chain" || op.kind === "solo") && s.active.includes(header.devices[d])
+          const status = op.kind === "complete" || op.kind === "revert";
+          if ((op.kind === "chain" || op.kind === "solo" || (status && s.srv[op.todo].status === op.cur))
+            && s.active.includes(header.devices[d])
             && s.used.deny < (budgets.otherDenial || 0)) steps.push("Send " + d + " " + p + " deny");
         }
       }

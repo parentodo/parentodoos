@@ -91,7 +91,12 @@ ShiftWire(i) ==
 StatusWire(i) ==
   LET o == ops[i]
       out == CASE Uid[o.dev] \notin active -> "permission" [] srv[o.todo].status # o.cur -> "stale" [] OTHER -> "ok"
-  IN IF Assert(out = StatusEval(i).out, <<"SyncGraph StatusWire disagrees with StatusEval", i, out>>) THEN "txn " \o out ELSE ""
+  \* Send's DenyChoice widened to status ops (a Rules denial of an active parent's write). No landed cfg can reach it
+  \* (landed/ has MaxOtherDenial > 0 only in Deactivate.cfg, a ShiftOnly script), so there is no wire text: a cfg that did
+  \* would fail here instead of exporting a "txn ok/stale/permission" that the replays would misread.
+  IN IF Assert(used'.deny = used.deny, <<"SyncGraph StatusWire: a status denial has no wire text, no landed cfg reaches it", i>>)
+        /\ Assert(out = StatusEval(i).out, <<"SyncGraph StatusWire disagrees with StatusEval", i, out>>)
+     THEN "txn " \o out ELSE ""
 
 Wire(d, p) ==
   LET i == Slot(d, p).op IN

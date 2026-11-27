@@ -42,8 +42,8 @@ CONSTANTS Scenario,      \* names a row of the scenario table below
           MaxRewrite,    \* other server writers moving a window (anchor recalculation, guide upgrade)
           MaxDeactivate, \* times a parent becomes inactive
           MaxRejoin,     \* times a parent who left joins the same family again, as a new Member
-          MaxOtherDenial, \* times a callable refuses an ACTIVE parent permission-denied for another reason
-                         \* (actor_member_mismatch; review r1 of sync-d-d7): no sign the parent left
+          MaxOtherDenial, \* times an ACTIVE parent's shift callable or status write is refused permission-denied for another
+                         \* reason (actor_member_mismatch, or a Rules denial; reviews r1 of sync-d-d7, sync-d7 r2 F1)
           MaxOffline     \* GoOffline steps in total (a StartOffline device needs none)
 
 \* The decided rules this model switches (design 1.2). Not modelled in this round: QB (SY-04, the
@@ -617,13 +617,29 @@ Owing(i) == LET o == ops[i] IN
 \* terminal returns that state, missing is op_not_synced (LC2), queued evaluates and acks in the same
 \* transaction. A purge answers its success receipt without evaluating (code today, after the membership check);
 \* with QA it reads its op doc as well and answers a terminal one's state, as LC-S1 asks of every lifecycle callable.
-\* A callable's permission-denied to an active parent for a reason that is not membership (actor_member_mismatch):
-\* only a shift (the callable) sent online by an active parent that has no stored receipt (chain-shift.js:140).
+\* A permission-denied to an ACTIVE parent for a reason that is not membership, sent online. The reply is a terminal
+\* refusal that is not .membershipEnded (TodoRepositoryClientLifecycleError.swift:57-60 maps Firestore code 7 to
+\* .permissionDenied; only a callable's membership reason makes .membershipEnded, TodoLifecycleAPIErrorMapping.swift:65), so
+\* the device does not end the op (LC5e); the drain rejects it. Two shapes:
+\*  - a shift (the callable) with no stored receipt (chain-shift.js:140): actor_member_mismatch;
+\*  - a status op (client transaction, TodoRepositoryClientLifecycle.swift:99-115) whose write the Rules deny (r1 shape:
+\*    the clock band of an archive; review sync-d7 r2, F1). The block reads the Todo and throws on a state-gate miss BEFORE
+\*    it writes (TodoRepositoryClientLifecycleError.swift:57-58), so a denial needs srv[todo].status = cur (StatusEval
+\*    would answer ok). Code today the block never reads the op doc, so nothing else guards it. With QA it reads the op
+\*    doc first and returns on a terminal one (stDone), and on a missing one with LC2 (stMissing), without a write: no
+\*    write, no Rules denial. Hence the "no terminal op doc" guard. The denied write is the Todo update and the op-doc
+\*    ack together (one transaction), so srv, rev, srvOps and receipt stay as they were.
+\* Creates and purges are not widened.
+StatusWrites(i) ==
+  /\ srv[ops[i].todo].status = ops[i].cur
+  /\ ~(Fixed("QA") /\ (srvOps[i].st \in Terminal \/ (Fixed("LC2") /\ srvOps[i].st = "absent")))
 DenyChoice(d, p) ==
-  LET i == Slot(d, p).op IN
-  IF online[d] /\ ops[i].kind \in ShiftKinds /\ ~(Fixed("QA") /\ receipt[i] # NoReceipt)
-     /\ Uid[d] \in active /\ used.deny < MaxOtherDenial
-  THEN BOOLEAN ELSE {FALSE}
+  LET i == Slot(d, p).op
+      kind == ops[i].kind
+  IN IF online[d] /\ Uid[d] \in active /\ used.deny < MaxOtherDenial
+        /\ \/ kind \in ShiftKinds /\ ~(Fixed("QA") /\ receipt[i] # NoReceipt)
+           \/ kind \in StatusKinds /\ StatusWrites(i)
+     THEN BOOLEAN ELSE {FALSE}
 OtherDenial == [out |-> "permissionOther", cause |-> "memberMismatch", scope |-> {}]
 
 Send(d, p) ==
