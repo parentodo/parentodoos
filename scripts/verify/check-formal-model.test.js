@@ -460,3 +460,13 @@ test("r9b F1: an exported FORMAL_RECONCILER_GATE_RAN or FORMAL_POLICY_BASE does 
   assert.ok(lb.lastIndexOf("FORMAL_CHECKED_BY_GATE=false", loop) > 0, "local-build sets FORMAL_CHECKED_BY_GATE=false before it reads its flags, so the environment cannot set it");
   assert.match(lb, /--formal-checked-by-gate\)\n\s*FORMAL_CHECKED_BY_GATE=true/);
 });
+
+test("local-build's formal step runs a check.sh that lost its exec bit, so a model change cannot skip it silently", () => {
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  fs.chmodSync(path.join(root, ".agents/skills/formal-scheduler/check.sh"), 0o644);
+  let r = runFormalStep(root);
+  assert.equal(r.ran, true, r.out);
+  r = runFormalStep(root, { STUB_CHECK_STATUS: "1" });
+  assert.equal(r.status, 1, "a failing check.sh without its exec bit still fails the step: " + r.out);
+});

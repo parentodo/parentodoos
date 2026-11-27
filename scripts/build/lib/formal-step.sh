@@ -11,7 +11,7 @@
 # Needs REPO_DIR (the tree to check), SCRIPT_DIR (scripts/build) and log. Returns 1 when check.sh fails.
 run_formal_scheduler_step() {
   local check="$REPO_DIR/.agents/skills/formal-scheduler/check.sh" why rc
-  [ -x "$check" ] || return 0
+  [ -f "$check" ] || return 0
   if [ "${1:-}" = gate ]; then
     log "Formal scheduler verification: skipped, the merge gate's check-formal-model.js --gate step ran check.sh on this tree"
     return 0
@@ -22,7 +22,7 @@ run_formal_scheduler_step() {
     return 0
   fi
   log "Running formal scheduler verification (TLA+ invariants; $why)..."
-  if ! "$check" > /dev/null 2>&1; then
+  if ! bash "$check" > /dev/null 2>&1; then
     log "ERROR: Formal verification gate failed! Check .agents/skills/formal-scheduler/ for details."
     return 1
   fi
