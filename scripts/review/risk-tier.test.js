@@ -133,3 +133,13 @@ test("self_eligible and receipt_floor take the receipt floor from the base copy 
   const empty = ask("self_eligible", docs, docs);
   assert.match(empty.stdout, /changes no files, so there is nothing a self receipt can cover/);
 });
+
+test("a replace ref on the base copy of the tool does not change the verdict", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ ...toolFiles(), "scripts/build/push.sh": "echo push\n" });
+  const lane = repo.commit({ "scripts/build/push.sh": "echo more\n" });
+  const real = repo.git("rev-parse", base + ":scripts/verify/risk-tier.js").trim();
+  const fake = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo.dir, env: gitEnv(), encoding: "utf8", input: "console.log('TIER=T0\\nTOKENS=docs\\nREASON=x\\nGATE=t0\\nACCEPTS=t0\\nRECEIPT=self');\n" }).stdout.trim();
+  repo.git("replace", "-f", real, fake);
+  for (const fn of ["risk_plan", "landing_plan"]) assert.deepEqual(fields(runLib(repo.dir, fn, [base, lane]).stdout).TIER, ["T3"], fn);
+});

@@ -290,3 +290,44 @@ test("a functions test below a subfolder of functions/test is not T1", () => {
   assert.deepEqual(shape(one("M", "functions/test/top.test.js")), ["T1", "tests", "t1", "self"]);
   assert.deepEqual(shape(one("M", "functions/test/top.integration.test.js")), ["T3", "tests", "full", "self"]);
 });
+
+// git grep -I skips a file that attributes mark as binary, and it reads attributes from the working tree and the git
+// dir, not from the judged tree: a file outside the range could hide every namer of a test.
+test("a local attributes file cannot hide the file that names a script test", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ "scripts/verify/a.test.js": "test\n", "scripts/verify/run.sh": "node scripts/verify/a.test.js\n" });
+  const head = repo.commit({ "scripts/verify/a.test.js": "test 2\n" });
+  const hit = () => fields(runTool(repo.dir, ["--plan", base, head]).stdout).HIT;
+  assert.deepEqual(hit(), ["scripts/verify/a.test.js script-test-named"]);
+  fs.writeFileSync(path.join(repo.dir, ".gitattributes"), "* -diff\n");
+  assert.deepEqual(hit(), ["scripts/verify/a.test.js script-test-named"], "an untracked .gitattributes");
+  fs.rmSync(path.join(repo.dir, ".gitattributes"));
+  fs.mkdirSync(path.join(repo.dir, ".git/info"), { recursive: true });
+  fs.writeFileSync(path.join(repo.dir, ".git/info/attributes"), "* -diff\n");
+  assert.deepEqual(hit(), ["scripts/verify/a.test.js script-test-named"], ".git/info/attributes");
+});
+
+test("a replace ref does not change what the tool reads", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ "scripts/build/push.sh": "echo push\n", "docs/a.md": "a\n" });
+  const head = repo.commit({ "scripts/build/push.sh": "echo more\n" });
+  const docs = repo.commit({ "scripts/build/push.sh": "echo push\n", "docs/a.md": "b\n" });
+  repo.git("replace", "-f", head, docs);
+  assert.deepEqual(fields(runTool(repo.dir, ["--plan", base, head]).stdout).TOKENS, ["gate"]);
+});
+
+test("a path with a line break stays on one line: --tier prints three lines and HIT one", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ "docs/a.md": "a\n" });
+  const head = repo.commit({ "docs/a\nTIER=T0.md": "x\n", "docs/b\rT0.md": "x\n" });
+  assert.equal(runTool(repo.dir, ["--tier", base, head]).stdout, "T0\ndocs\nOnly docs changed (docs/a?TIER=T0.md and 1 more).\n");
+  assert.deepEqual(fields(runTool(repo.dir, ["--plan", base, head]).stdout).HIT, ["docs/a?TIER=T0.md docs", "docs/b?T0.md docs"]);
+});
+
+test("--prove-t2 fails a member whose stem is too short to search for", (t) => {
+  const repo = scratch(t);
+  const rev = repo.commit({ "scripts/tools/reports/ab.js": "1\n" });
+  const { members, problems } = tool.proveT2(rev, ["scripts/tools/reports/*.js"], repo.dir);
+  assert.deepEqual(members, ["scripts/tools/reports/ab.js"]);
+  assert.match(problems.join("\n"), /\(a stem under 4 characters\) names scripts\/tools\/reports\/ab\.js/);
+});

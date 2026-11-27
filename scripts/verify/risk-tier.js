@@ -127,10 +127,13 @@ function judge(changes, facts = {}) {
   };
 }
 
+// A replace ref is local state that swaps one object for another with no change in the range, so git reads without them.
+const GIT_ENV = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
+
 // null for an exit status the caller expects (git grep with no match, a missing path); any other failure throws.
 function git(cwd, args, expected = []) {
   try {
-    return execFileSync("git", ["-c", "core.quotePath=false", ...args], { cwd, encoding: "utf8", maxBuffer: 512 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("git", ["-c", "core.quotePath=false", ...args], { cwd, env: GIT_ENV, encoding: "utf8", maxBuffer: 512 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
   } catch (error) {
     if (expected.includes(error.status)) return null;
     throw error;
@@ -163,7 +166,8 @@ const literal = (text) => text.replace(/[.+?^$(){}|[\]\\]/g, "\\$&");
 
 function grepLines(rev, needles, pathspec, cwd) {
   if (!needles.length) return [];
-  const out = git(cwd, ["grep", "-I", "-F", "-n", "-z", ...needles.flatMap((needle) => ["-e", needle]), rev, "--", ...pathspec], [1]);
+  // -a, not -I: -I skips what attributes call binary, and those come from the working tree and the git dir, not from rev.
+  const out = git(cwd, ["grep", "-a", "-F", "-n", "-z", ...needles.flatMap((needle) => ["-e", needle]), rev, "--", ...pathspec], [1]);
   return (out || "").split("\n").filter(Boolean).map((line) => {
     const [file, , ...text] = line.split("\0");
     return { file: file.slice(rev.length + 1), text: text.join("\0") };

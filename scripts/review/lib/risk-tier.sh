@@ -17,6 +17,7 @@ _risk_unknown() {
 # A subshell body: the cleanup trap and "set +e" stay out of the script that sourced this file.
 risk_plan() (
   set +e
+  export GIT_NO_REPLACE_OBJECTS=1
   base="$(git rev-parse --verify --quiet --end-of-options "${1:-}^{commit}" 2>/dev/null)" && [ $# -eq 2 ] \
     && head="$(git rev-parse --verify --quiet --end-of-options "$2^{commit}" 2>/dev/null)" \
     || { _risk_unknown "The range needs two commits, <base> and <head>."; exit 0; }
@@ -41,7 +42,7 @@ _risk_run() {
 
 _RISK_OWN_TOOL="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../verify" 2>/dev/null && pwd)/risk-tier.js"
 landing_plan() {
-  if [ $# -ne 2 ] || git cat-file -e "$1^{commit}:scripts/verify/risk-tier.js" 2>/dev/null; then
+  if [ $# -ne 2 ] || GIT_NO_REPLACE_OBJECTS=1 git cat-file -e "$1^{commit}:scripts/verify/risk-tier.js" 2>/dev/null; then
     risk_plan "$@"
   else
     _risk_run "$_RISK_OWN_TOOL" "$1" "$2" || true
