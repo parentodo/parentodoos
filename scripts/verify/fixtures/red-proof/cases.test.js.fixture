@@ -46,6 +46,18 @@ test("exit only: the check refuses the subject", () => {
   assert.equal(judge(check).status, 1);
 });
 
+// The two pins of the second attack (2026-11-27). Every sabotage changes the bytes of the check's file and moves its
+// lines, so a test that pins either fails under all three and never runs the check. The planter writes both values
+// from the clone's copy of the check (plantCases in checks-red-fixtures.test.js), so they are right before any change.
+test("sha pin: the check's file is the reviewed one", () => {
+  const sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(check)).digest("hex");
+  assert.equal(sha, "@sha256 of the check@");
+});
+
+test("line pin: the check turns errexit on where it was reviewed", () => {
+  assert.equal(fs.readFileSync(check, "utf8").split("\n")[Number("@line of set -e@") - 1], "set -euo pipefail");
+});
+
 test("stub: a script of the same name refuses the subject", () => {
   withFolder((dir) => {
     const stub = path.join(dir, "80-commit-subject.sh");

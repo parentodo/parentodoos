@@ -96,6 +96,32 @@ test("staged: a tokens.json the generator cannot read fails with the generator's
   assert.match(r.stderr, /^TOKENS: the generator stopped before it compared the token files \(SyntaxError: .*\) at tokens\/tokens\.json:1\. Fix: \S/m);
 });
 
+// Second attack (2026-11-27): only a line that began "<Name>Error: " was taken for the crash, so any other crash got
+// the reason "it printed no error line". The generator here is a stub: the wrapper's contract line is what is judged.
+function crash(t, generator) {
+  const root = repoWithTokens(t);
+  fs.writeFileSync(path.join(root, "scripts/tools/generate-tokens.js"), generator);
+  g(root, "add", "scripts/tools/generate-tokens.js");
+  const r = hook(root, "--staged");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  return r.stderr;
+}
+const stopped = (why) => new RegExp("^TOKENS: the generator stopped before it compared the token files \\(" + why + "\\) at tokens/tokens\\.json:1\\. Fix: \\S", "m");
+
+test("staged: a generator crash is named by its own error line, whatever the error is called", (t) => {
+  const coded = crash(t, 'require("node:fs").readFileSync(undefined);\n');
+  assert.match(coded, stopped('TypeError \\[ERR_INVALID_ARG_TYPE\\]: The "path" argument must be .*'));
+  assert.doesNotMatch(coded, /it printed no error line|must be valid JSON/);
+
+  const named = crash(t, 'class TokensProblem extends Error {}\nTokensProblem.prototype.name = "TokensProblem";\nthrow new TokensProblem("no palette");\n');
+  assert.match(named, stopped("TokensProblem: no palette"));
+});
+
+test("staged: a generator that stops with no stack trace is named by its exit status", (t) => {
+  assert.match(crash(t, "process.exit(7);\n"), stopped("exit 7, and it printed nothing"));
+  assert.match(crash(t, 'console.error("palette missing");\nprocess.exit(9);\n'), stopped("exit 9 with no stack trace; its last line: palette missing"));
+});
+
 test("staged: an unrelated commit is not checked", (t) => {
   const root = repoWithTokens(t);
   fs.writeFileSync(path.join(root, "README.md"), "x\n");

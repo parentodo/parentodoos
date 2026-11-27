@@ -2,6 +2,7 @@
 // Every check in scripts/verify/checks.d must be shown to fail once. The table is scripts/verify/red-fixtures.js; this
 // file proves every row of it, and proves the proof itself on the ways a red test can be fake.
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -21,7 +22,19 @@ const CASES_CHECK = "80-commit-subject.sh";
 const lanes = {};
 const lane = (name, options) => (lanes[name] ||= laneClone(options));
 const checksLane = () => lane("checks", { branch: "red-fixture-lane", heavy: true });
-const casesLane = () => lane("cases", { branch: "red-proof-lane", plant: (dir) => fs.copyFileSync(path.join(__dirname, "fixtures/red-proof/cases.test.js.fixture"), path.join(dir, CASES)) });
+const casesLane = () => lane("cases", { branch: "red-proof-lane", plant: plantCases });
+// The planted cases pin the clone's own copy of the check: its sha256, and the line that holds "set -euo pipefail".
+function plantCases(dir) {
+  const check = fs.readFileSync(path.join(dir, "scripts/verify/checks.d", CASES_CHECK));
+  const at = check.indexOf("\nset -euo pipefail\n");
+  assert.notEqual(at, -1, CASES_CHECK + " has no set -euo pipefail line for the line pin case");
+  const line = check.subarray(0, at + 1).toString().match(/\n/g).length + 1;
+  const cases = fs.readFileSync(path.join(__dirname, "fixtures/red-proof/cases.test.js.fixture"), "utf8")
+    .replace("@sha256 of the check@", () => crypto.createHash("sha256").update(check).digest("hex"))
+    .replace("@line of set -e@", () => String(line));
+  assert.doesNotMatch(cases, /"@[^"\n]*@"/, "every pin of the cases file is filled in");
+  fs.writeFileSync(path.join(dir, CASES), cases);
+}
 after(() => {
   for (const one of Object.values(lanes)) one.remove();
 });
@@ -66,6 +79,8 @@ const FAKES = [
   ["a test that asserts only a non-zero exit on a usage error", caseEntry("usage only: the check refuses an unknown argument"), /still passes when 80-commit-subject\.sh is given a silent "exit 1" before its first command, so it asserts only that the check fails/],
   ["a test that asserts only the text of the check's file", caseEntry("text only: the check's file names its finding ID"), /still passes when 80-commit-subject\.sh is given "exit 0" before its first command, with the rest of its text kept, so it reads the check's file/],
   ["a test that asserts only the exit status of a refusal", caseEntry("exit only: the check refuses the subject"), /still passes when 80-commit-subject\.sh is given a silent "exit 1" before its first command/],
+  ["a test that pins the sha256 of the check's file", caseEntry("sha pin: the check's file is the reviewed one"), /fails when 80-commit-subject\.sh is given a comment line at its end, which changes nothing the check does, so it pins the bytes of the check's file/],
+  ["a test that pins the text on a fixed line of the check's file", caseEntry("line pin: the check turns errexit on where it was reviewed"), /fails when 80-commit-subject\.sh is given a comment line after its first line, which changes nothing the check does, so it pins a line of the check's file/],
   ["a test that fails before the check is replaced", caseEntry("fails already: the check accepts the subject"), /fails on the unchanged 80-commit-subject\.sh/],
   ["a test file preflight's script tests do not run", caseEntry("anything", "functions/test/account-deletion-plan.test.js"), /is not a script test that preflight's check_script_tests runs/],
   ["this file itself", caseEntry("anything", "scripts/verify/checks-red-fixtures.test.js"), /names the red-fixture test itself/],

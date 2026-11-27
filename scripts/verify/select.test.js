@@ -133,12 +133,48 @@ test("a missing select.js is a finding too, not an exit 0", (t) => {
 test("the node twin returns run or skip and throws a finding on a git failure", (t) => {
   const { repo } = sandbox(t, { base: BASE, staged: CHANGE });
   const call = (pathspecs) => spawnSync(process.execPath, ["-e", "const { selectStaged } = require(process.argv[1]); try { console.log(JSON.stringify(selectStaged({ root: process.argv[2], id: 'DEMO', pathspecs: JSON.parse(process.argv[3]), env: {} }))); } catch (e) { console.log('THROWN ' + e.message); }", path.join(repo, "scripts/verify/lib/select.js"), repo, JSON.stringify(pathspecs)], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
-  assert.deepEqual(JSON.parse(call(["dir/"]).stdout), { kind: "run", paths: ["dir/b.txt", "dir/new file.txt"] });
+  assert.deepEqual(JSON.parse(call(["dir/"]).stdout), { kind: "run", paths: ["dir/b.txt", "dir/new file.txt"], scope: "staged" });
   const skipped = call(["none/"]);
   assert.deepEqual(JSON.parse(skipped.stdout), { kind: "skip", reason: "DEMO: nothing staged under none/" });
   assert.equal(skipped.output[3].toString(), "skipped: DEMO: nothing staged under none/\n", "the node twin records the skip on descriptor 3");
   fs.writeFileSync(path.join(repo, ".git", "index"), "not an index\n");
   assert.match(call(["none/"]).stdout, /^THROWN DEMO: the staged paths could not be listed \(.+\) at scripts\/verify\/lib\/select\.js:1\. Fix: /);
+});
+
+// Second attack (2026-11-27): 21, 73 and 75 handed SELECTED to their logic as the files to judge, so a commit that
+// staged only that logic, or this helper, judged the staged file as a subject and nothing that was in the tree.
+test("SELECT_SCOPE is all when a selected path is the helper's or the check's own, with or without pathspecs, and staged otherwise", (t) => {
+  const SCOPE = 'printf "scope=%s\\n" "$SELECT_SCOPE"';
+  const plain = sandbox(t, { base: BASE, staged: CHANGE });
+  assert.equal(bash(plain.repo, SCOPE).stdout, "scope=staged\nAFTER\n", "set when the helper is sourced, so set -u can read it before any call");
+  assert.equal(bash(plain.repo, "select_staged DEMO -- dir/\n" + SCOPE).stdout, "scope=staged\nAFTER\n");
+  assert.equal(bash(plain.repo, "select_staged DEMO\n" + SCOPE).stdout, "scope=staged\nAFTER\n");
+
+  for (const helper of ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"]) {
+    const own = sandbox(t, { base: BASE, staged: CHANGE, removed: ["dir/c.txt"] });
+    fs.appendFileSync(path.join(own.repo, helper), helper.endsWith(".sh") ? "\n# edited\n" : "\n// edited\n");
+    own.git("add", helper);
+    assert.equal(bash(own.repo, "select_staged DEMO -- dir/\n" + SCOPE).stdout, "scope=all\nAFTER\n", helper + " with pathspecs");
+    assert.equal(bash(own.repo, "select_staged DEMO\n" + SCOPE).stdout, "scope=all\nAFTER\n", helper + " with no pathspec");
+    // Every call sets it: the second selection holds only the deleted file, which is none of the check's own.
+    assert.equal(bash(own.repo, "select_staged DEMO -- dir/\nselect_staged DEMO --deleted -- dir/\n" + LIST + "\n" + SCOPE).stdout, "[dir/c.txt]\nscope=staged\nAFTER\n", helper + " on a second call");
+  }
+});
+
+test("the node twin says scope all for a staged script that the check's logic loads in turn", (t) => {
+  const check = "scripts/verify/checks.d/40-demo.sh";
+  const base = {
+    ...BASE,
+    [check]: "#!/usr/bin/env bash\nset -euo pipefail\nexec node scripts/verify/check-demo.js\n",
+    "scripts/verify/check-demo.js": 'const rules = require("./demo-rules");\nconsole.log(rules.length);\n',
+    "scripts/verify/demo-rules.js": 'module.exports = require("./demo/words.json");\n',
+    "scripts/verify/demo/words.json": "[]\n",
+  };
+  const call = (repo) => JSON.parse(spawnSync(process.execPath, ["-e", "const { selectStaged } = require(process.argv[1]); console.log(JSON.stringify(selectStaged({ root: process.argv[2], id: 'DEMO', own: [process.argv[3]], env: {} })));", path.join(repo, "scripts/verify/lib/select.js"), repo, check], { encoding: "utf8", env }).stdout);
+  for (const [staged, scope] of [["scripts/verify/demo-rules.js", "all"], ["scripts/verify/demo/words.json", "all"], ["scripts/verify/check-demo.js", "all"], [check, "all"], ["dir/b.txt", "staged"]]) {
+    const { repo } = sandbox(t, { base, staged: { [staged]: staged.endsWith(".json") ? "[1]\n" : staged.endsWith(".txt") ? "b2\n" : base[staged] + (staged.endsWith(".sh") ? "# edited\n" : "// edited\n") } });
+    assert.deepEqual(call(repo), { kind: "run", paths: [staged], scope }, staged);
+  }
 });
 
 test("the runner's skip folder names are sealed from the children of a script test", () => {
