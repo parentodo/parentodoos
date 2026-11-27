@@ -121,6 +121,18 @@ test("a second run reuses the swift test pass and the checker build, and still r
   assert.match(second.stdout, /^architecture tests: cache hit [0-9a-f]{12} /m);
 });
 
+test("MERGE_GATE=true runs swift test over a recorded pass and still records its own", (t) => {
+  const tree = makeWorktree(t, volume(t));
+  const gate = tree.run({ MERGE_GATE: "true" });
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  assert.deepEqual(gate.calls, COLD);
+  assert.deepEqual(tree.run().calls, [CHECKER], "a run outside the gate uses the pass the gate recorded");
+  const again = tree.run({ MERGE_GATE: "true" });
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.deepEqual(again.calls, ["swift test", CHECKER]);
+  assert.doesNotMatch(again.stdout, /^architecture tests: cache hit/m);
+});
+
 test("another worktree with the same rules hits both caches", (t) => {
   const shared = volume(t);
   assert.deepEqual(makeWorktree(t, shared).run().calls, COLD);
