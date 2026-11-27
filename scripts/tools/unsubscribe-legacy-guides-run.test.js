@@ -303,4 +303,35 @@ test("verify with Todos to judge passes with exit 2 and a JUDGE line", async () 
     console.log = originalLog;
   }
   assert.match(logs[0], /JUDGE: /);
+  const gone = fakeFirestore(seed());
+  gone.store.set("family/f3", { data: {}, version: 0 });
+  const goneFile = path.join(tempDir("snap-"), "gone.json");
+  await runWith(gone, ["--snapshot-out", goneFile]);
+  await runWith(gone, ["--apply"]);
+  gone.store.delete("family/f3/todos/custom-2");
+  const goneResult = await runWith(gone, ["--verify", RUN_ID, "--snapshot", goneFile]);
+  assert.deepEqual([goneResult.failed, goneResult.judge, goneResult.report.snapshot.changed.length, goneResult.report.snapshot.missing.length],
+    [false, true, 0, 1]);
+  await gone.db.doc("family/f1/guideSubscriptions/g2__c1").update({ active: true });
+  const both = await runWith(gone, ["--verify", RUN_ID, "--snapshot", goneFile]);
+  assert.deepEqual([both.failed, both.judge], [true, false]);
+  assert.doesNotMatch(formatReport(parseArgs(["--verify", RUN_ID, ...P]), both.guard, both.report), /JUDGE/);
+});
+
+test("verify takes the run's --family scope and refuses a snapshot of another target", async () => {
+  const fake = fakeFirestore(seed());
+  const file = path.join(tempDir("snap-"), "s.json");
+  await runWith(fake, ["--snapshot-out", file]);
+  await runWith(fake, ["--apply", "--family", "f2"]);
+  const scoped = await runWith(fake, ["--verify", RUN_ID]);
+  assert.deepEqual(scoped.report.failures, []);
+  const other = await runWith(fake, ["--verify", RUN_ID, "--family", "f1"]);
+  assert.match(other.report.failures.join("\n"), /--family f1 is outside the run's families f2/);
+  const foreign = path.join(tempDir("snap-"), "foreign.json");
+  fs.writeFileSync(foreign, JSON.stringify({ target: { project: "parentodo-4e4c6", database: "parentodo-prod" }, todos: {} }));
+  const mismatched = await runWith(fake, ["--verify", RUN_ID, "--snapshot", foreign]);
+  assert.match(mismatched.report.failures.join("\n"), /the snapshot .* is of .*parentodo-prod/);
+  const bare = path.join(tempDir("snap-"), "bare.json");
+  fs.writeFileSync(bare, JSON.stringify({ todos: {} }));
+  assert.equal((await runWith(fake, ["--verify", RUN_ID, "--snapshot", bare])).failed, true);
 });

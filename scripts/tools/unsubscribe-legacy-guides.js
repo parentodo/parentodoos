@@ -58,7 +58,7 @@ function parseArgs(argv = []) {
     else if (arg === "--owner-order") { options.ownerOrder = value(arg, index); index += 1; }
     else if (arg === "--snapshot-out") { options.snapshotOut = value(arg, index); index += 1; }
     else if (arg === "--snapshot") { options.snapshot = value(arg, index); index += 1; }
-    else if (arg === "--family") { options.families.push(value(arg, index)); index += 1; }
+    else if (arg === "--family") { const family = value(arg, index); if (!options.families.includes(family)) options.families.push(family); index += 1; }
     else throw new Error(`unknown argument: ${arg}`);
   }
   if (options.snapshotOut && options.mode !== "dry-run") throw new Error("--snapshot-out is for a dry run only");
@@ -126,7 +126,7 @@ function formatReport(options, guard, report) {
   const mode = { "dry-run": "DRY RUN", apply: "APPLY", verify: "VERIFY" }[options.mode];
   const lines = [mode, targetLine(options, guard), ...guard.warnings];
   if (options.mode === "verify") {
-    if (needsJudgment(report)) lines.push("JUDGE: Todos outside the ledger changed or are gone; read each changed/gone line (exit 2)");
+    if (report.failures.length === 0 && needsJudgment(report)) lines.push("JUDGE: Todos outside the ledger changed or are gone; read each changed/gone line (exit 2)");
     lines.push(`run ${options.runId}: checked ${report.checked} documents, ${report.failures.length} failures`);
     for (const failure of report.failures) lines.push(`FAIL\t${failure}`);
     if (report.snapshot) {
@@ -249,7 +249,8 @@ async function writeSnapshot(db, options, file) {
   for (const familyRef of await familyRefsOf(db, options)) {
     for (const doc of (await familyRef.collection("todos").select().get()).docs) todos[doc.ref.path] = doc.updateTime.toDate().toISOString();
   }
-  fs.writeFileSync(file, JSON.stringify({ todos }, null, 1));
+  const target = { project: options.project, database: options.emulator ? `emulator ${options.emulator}` : options.database };
+  fs.writeFileSync(file, JSON.stringify({ target, families: options.families, todos }, null, 1));
   return Object.keys(todos).length;
 }
 
@@ -354,6 +355,10 @@ async function verify(options, db) {
   const runData = run.data();
   const runStartedAt = runData.started_at;
   if (runData.state !== "completed") fail(`run ${options.runId}: state is ${runData.state}, not completed`);
+  const runFamilies = runData.families || [];
+  const outside = runFamilies.length > 0 ? options.families.filter((family) => !runFamilies.includes(family)) : [];
+  if (outside.length > 0) fail(`--family ${outside.join(",")} is outside the run's families ${runFamilies.join(",")}`);
+  options = { ...options, families: options.families.length > 0 ? options.families : runFamilies };
   const ledgerPaths = new Set();
   const deletedPaths = new Set();
   let ledgerEntries = 0;
@@ -410,14 +415,21 @@ async function verify(options, db) {
   }
   if (options.snapshot) {
     report.snapshot = await compareSnapshot(db, options, ledgerPaths, deletedPaths);
+    if (report.snapshot.mismatch) fail(report.snapshot.mismatch);
 
   }
   return report;
 }
 
 async function compareSnapshot(db, options, ledgerPaths, deletedPaths) {
-  const before = JSON.parse(fs.readFileSync(options.snapshot, "utf8")).todos;
-  const result = { compared: 0, changed: [], missing: [] };
+  const saved = JSON.parse(fs.readFileSync(options.snapshot, "utf8"));
+  const before = saved.todos || {};
+  const target = { project: options.project, database: options.emulator ? `emulator ${options.emulator}` : options.database };
+  const result = { compared: 0, changed: [], missing: [], mismatch: null };
+  if (saved.target?.project !== target.project || saved.target?.database !== target.database) {
+    result.mismatch = `the snapshot ${options.snapshot} is of ${JSON.stringify(saved.target ?? null)}, not ${JSON.stringify(target)}`;
+    return result;
+  }
   const seen = new Set();
   for (const familyRef of await familyRefsOf(db, options)) {
     for (const doc of (await familyRef.collection("todos").select().get()).docs) {
@@ -469,8 +481,8 @@ function openFirestore(options, env, resolve, guardDeps) {
 }
 
 // The CLI, and the only entry that builds a client. deps.resolve replaces firebase-admin with a fake; the other seams
-// (orderSource, now, random) are accepted only together with it, so no in-process caller can point a real client at
-// a forged order source. Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
+// (orderSource, now, random) are accepted only together with it, and an in-process call without it is refused, so an
+// in-process caller gets a real client only by building its own firebase-admin resolver. Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
 async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   let options;
   try {
@@ -484,9 +496,15 @@ async function main(argv = process.argv.slice(2), env = process.env, deps = {}) 
     console.error("main(): orderSource, now and random are test seams and need a fake resolve; the CLI takes none of them.");
     return 1;
   }
+  // The real firebase-admin is used only when this file is the program node started, never from an in-process call.
+  const resolve = deps.resolve || (require.main === module ? resolveFromFunctions : null);
+  if (!resolve) {
+    console.error("main() was called in-process without a fake resolve; only the CLI (node scripts/tools/unsubscribe-legacy-guides.js) builds a real client.");
+    return 1;
+  }
   const guardDeps = { orderSource: deps.orderSource, now: deps.now };
   try {
-    const opened = openFirestore(options, env, deps.resolve || resolveFromFunctions, guardDeps);
+    const opened = openFirestore(options, env, resolve, guardDeps);
     if (opened.refusals) {
       console.error(opened.refusals.join("\n"));
       return 1;

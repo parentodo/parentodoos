@@ -3,8 +3,10 @@
 // Owner orders for scripts/tools/unsubscribe-legacy-guides.js. An order is scripts/tools/owner-orders/<id>.txt as the
 // remote dev/build has it now: it got there through the hooks and an independent review receipt. The worktree, the
 // index and local commits are never read, so skip-worktree, a planted file or a local commit cannot stand in for it.
-// What this cannot stop: an agent that repoints origin, edits this script or opens firebase-admin itself. The order
-// guards against mistakes, not intent; the real control is that no prod credentials exist outside the owner's terminal.
+// git runs by absolute path with --no-replace-objects, no GIT_* environment and pinned transport config, and only the
+// exact ref refs/heads/<branch> counts. What this cannot stop: an agent that repoints origin, rewrites other local git
+// config (http.* proxies, credential helpers), edits this script or opens firebase-admin itself. The order guards
+// against mistakes, not intent; the real control is that no prod credentials exist outside the owner's terminal.
 
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -13,6 +15,8 @@ const GIT = "/usr/bin/git";
 const ORDER_DIR = "scripts/tools/owner-orders";
 const ORDER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const ORDER_KEYS = ["id", "project", "database", "mode", "expires"];
+const MAX_ORDER_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+const PINNED_CONFIG = ["core.sshCommand=ssh", "remote.origin.uploadpack=git-upload-pack", "core.askPass="];
 const ORDER_SOURCE = Object.freeze({
   repoDir: path.resolve(__dirname, "../.."),
   remote: "origin",
@@ -20,11 +24,17 @@ const ORDER_SOURCE = Object.freeze({
   urlPattern: /^(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)parentodo\/parentodoos(\.git)?$/,
 });
 
+function cleanEnv(env) {
+  const kept = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_")));
+  return { ...kept, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
+}
+
 function git(source, args) {
-  return execFileSync(GIT, ["-C", source.repoDir, ...args], {
+  const pins = PINNED_CONFIG.flatMap((pair) => ["-c", pair]);
+  return execFileSync(GIT, ["--no-replace-objects", ...pins, "-C", source.repoDir, ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
-    env: { ...process.env, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+    env: cleanEnv(process.env),
   });
 }
 
@@ -39,15 +49,23 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
     return { refusal: `this checkout has no remote ${source.remote}. ${fix}` };
   }
   if (!source.urlPattern.test(url)) return { refusal: `remote ${source.remote} is ${url}, not the parentodo/parentodoos repository. ${fix}` };
-  let commit;
+  const ref = `refs/heads/${source.branch}`;
+  let listing;
   try {
-    commit = git(source, ["ls-remote", source.remote, `refs/heads/${source.branch}`]).trim().split(/\s+/)[0];
+    listing = git(source, ["ls-remote", source.remote, ref]);
   } catch {
     return { refusal: `could not read ${source.remote}/${source.branch} (network or credentials). ${fix}` };
   }
+  // ls-remote matches the pattern against the end of each ref name, so refs/heads/x/refs/heads/dev/build matches too.
+  const exact = listing.split("\n").map((line) => line.split("\t")).filter(([, name]) => name === ref);
+  const commit = exact.length === 1 ? exact[0][0] : null;
   if (!/^[0-9a-f]{40}$/.test(commit || "")) return { refusal: `${source.remote} has no branch ${source.branch}. ${fix}` };
   try {
     git(source, ["fetch", "--quiet", "--no-tags", source.remote, commit]);
+  } catch {
+    return { refusal: `could not fetch ${source.remote}/${source.branch} at ${commit.slice(0, 12)} (network or credentials). ${fix}` };
+  }
+  try {
     return { text: git(source, ["cat-file", "-p", `${commit}:${ORDER_DIR}/${id}.txt`]), commit };
   } catch {
     return { refusal: `order ${id} is not at ${source.remote}/${source.branch} (${commit.slice(0, 12)}). ${fix}` };
@@ -70,11 +88,14 @@ function checkOrder(text, id, options, now) {
     }
   }
   const expires = new Date(values.expires);
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(values.expires) || Number.isNaN(expires.getTime())) {
-    return { refusal: `order ${id} has no valid expires= time (ISO 8601). Fix: the owner writes a new order.` };
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(values.expires) || Number.isNaN(expires.getTime())) {
+    return { refusal: `order ${id} has no valid expires= time (ISO 8601 with Z or an offset). Fix: the owner writes a new order.` };
   }
   if (expires.getTime() <= now.getTime()) return { refusal: `order ${id} expired at ${values.expires}. Fix: the owner writes a new order.` };
+  if (expires.getTime() - now.getTime() > MAX_ORDER_LIFETIME_MS) {
+    return { refusal: `order ${id} expires more than 7 days ahead (${values.expires}); an order is short-lived. Fix: the owner writes a new order.` };
+  }
   return { order: { id, text, expires: values.expires } };
 }
 
-module.exports = { ORDER_DIR, ORDER_SOURCE, checkOrder, readOrderFromOrigin };
+module.exports = { ORDER_DIR, ORDER_SOURCE, checkOrder, cleanEnv, readOrderFromOrigin };

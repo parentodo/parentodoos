@@ -12,7 +12,7 @@ const { createHash } = require("node:crypto");
 const {
   MIGRATION_ID, formatReport, guardTarget, main, parseArgs, run,
 } = require("./unsubscribe-legacy-guides");
-const { ORDER_DIR } = require("./unsubscribe-legacy-guides-order");
+const { ORDER_DIR, cleanEnv } = require("./unsubscribe-legacy-guides-order");
 
 const NOW = new Date("2031-05-06T07:08:09.000Z");
 const tempDirs = [];
@@ -158,7 +158,7 @@ function originRepo() {
   const bare = path.join(dir, "origin.git");
   const owner = path.join(dir, "owner");
   const lane = path.join(dir, "lane");
-  const git = (cwd, ...args) => execFileSync("/usr/bin/git", ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "core.hooksPath=/dev/null", ...args], { cwd, stdio: "ignore" });
+  const git = (cwd, ...args) => execFileSync("/usr/bin/git", ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "core.hooksPath=/dev/null", ...args], { cwd, stdio: "ignore", env: cleanEnv(process.env) });
   git(dir, "init", "-q", "--bare", bare);
   git(dir, "init", "-q", "-b", "dev/build", owner);
   fs.writeFileSync(path.join(owner, "README"), "x\n");
@@ -178,12 +178,15 @@ function originRepo() {
     publish: (id, body) => { place(owner, id, body); git(owner, "add", "."); git(owner, "commit", "-q", "-m", id); git(owner, "push", "-q", "origin", "dev/build"); },
     localCommit: (id, body) => { place(lane, id, body); git(lane, "add", "."); git(lane, "commit", "-q", "-m", id); },
     worktreeOnly: (id, body) => place(lane, id, body),
+    git,
+    owner,
+    bare,
   };
 }
 
 const refused = (guard) => guard.refusals.length > 0;
 const P = ["--project", "parentodo-4e4c6"];
-const orderBody = (id, database, mode, { expires = "2031-06-01T00:00:00Z", project = "parentodo-4e4c6", extra = "" } = {}) =>
+const orderBody = (id, database, mode, { expires = "2031-05-08T00:00:00Z", project = "parentodo-4e4c6", extra = "" } = {}) =>
   `owner order\nid=${id}\nproject=${project}\ndatabase=${database}\nmode=${mode}\nexpires=${expires}\n${extra}`;
 
 module.exports = {

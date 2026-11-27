@@ -10,7 +10,8 @@ const {
   originRepo, refused, P, orderBody,
 } = require("./unsubscribe-legacy-guides.fixtures");
 const script = require("./unsubscribe-legacy-guides");
-const { ORDER_SOURCE } = require("./unsubscribe-legacy-guides-order");
+const { ORDER_SOURCE, cleanEnv } = require("./unsubscribe-legacy-guides-order");
+const { execFileSync } = require("node:child_process");
 
 test("parseArgs defaults to a dry run on parentodo-dev", () => {
   assert.deepEqual(parseArgs([]), {
@@ -40,6 +41,7 @@ test("parseArgs refuses unknown flags, missing values and flags in the wrong mod
   assert.throws(() => parseArgs(["--owner-order", "--apply"]), /requires a value/);
   assert.throws(() => parseArgs(["--apply", "--snapshot-out", "f"]), /dry run only/);
   assert.throws(() => parseArgs(["--snapshot", "f"]), /--verify only/);
+  assert.deepEqual(parseArgs(["--family", "f2", "--family", "f2", "--family", "f3"]).families, ["f2", "f3"]);
 });
 
 test("the target guard, every cell", () => {
@@ -74,6 +76,8 @@ test("the target guard, every cell", () => {
     ["case", orderBody("c6", "parentodo-prod", "apply", { extra: "Mode=dry-run\n" }), /exactly one mode=/],
     ["expired", orderBody("c7", "parentodo-prod", "apply", { expires: "2031-05-06T07:08:08Z" }), /expired/],
     ["no-expiry", orderBody("c8", "parentodo-prod", "apply", { expires: "soon" }), /no valid expires=/],
+    ["no-zone", orderBody("c9", "parentodo-prod", "apply", { expires: "2031-05-07T00:00:00" }), /with Z or an offset/],
+    ["standing", orderBody("c10", "parentodo-prod", "apply", { expires: "2031-05-14T00:00:00Z" }), /more than 7 days ahead/],
   ];
   cases.forEach(([, body], index) => origin.publish(`c${index + 1}`, body));
   cases.forEach(([name, , pattern], index) => {
@@ -105,6 +109,34 @@ test("an order counts only as published on origin/dev/build, not from the worktr
   // an edited copy in the worktree does not change what is read
   fs.writeFileSync(path.join(origin.lane, "scripts/tools/owner-orders/p1.txt"), orderBody("p1", "parentodo-prod", "dry-run"));
   assert.deepEqual(guard("p1").refusals, []);
+});
+
+test("no other ref, replace object or git environment can stand in for origin/dev/build", () => {
+  const origin = originRepo();
+  const guard = (id) => guardTarget(parseArgs(["--apply", ...P, "--database", "parentodo-prod", "--owner-order", id]), {},
+    { orderSource: origin.source, now: NOW });
+  // a branch whose name ends in refs/heads/dev/build
+  origin.git(origin.owner, "checkout", "-q", "-b", "a/refs/heads/dev/build");
+  origin.publish("spoof", orderBody("spoof", "parentodo-prod", "apply"));
+  origin.git(origin.owner, "push", "-q", "origin", "a/refs/heads/dev/build");
+  origin.git(origin.owner, "checkout", "-q", "dev/build");
+  assert.match(guard("spoof").refusals[0], /is not at origin\/dev\/build/);
+  // a replace object that swaps the origin tip for a local commit holding an order
+  origin.git(origin.lane, "fetch", "-q", "origin");
+  const tip = execFileSync("/usr/bin/git", ["-C", origin.lane, "rev-parse", "origin/dev/build"], { encoding: "utf8", env: cleanEnv(process.env) }).trim();
+  origin.localCommit("swap", orderBody("swap", "parentodo-prod", "apply"));
+  origin.git(origin.lane, "replace", tip, "HEAD");
+  assert.match(guard("swap").refusals[0], /is not at origin\/dev\/build/);
+  // GIT_DIR pointing at another checkout whose origin has the order
+  const other = originRepo();
+  other.publish("elsewhere", orderBody("elsewhere", "parentodo-prod", "apply"));
+  const saved = process.env.GIT_DIR;
+  try {
+    process.env.GIT_DIR = path.join(other.lane, ".git");
+    assert.match(guard("elsewhere").refusals[0], /is not at origin\/dev\/build/);
+  } finally {
+    if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved;
+  }
 });
 
 test("the default order source is the parentodo repository's dev/build and refuses another remote", () => {
@@ -230,6 +262,7 @@ test("main exits 1 with the fix named when the target guard refuses, and prints 
     assert.equal(await main(P, { FIRESTORE_EMULATOR_HOST: "h:1" }, { resolve: unreachable }), 1);
     assert.equal(await main(["--bogus"], {}, { resolve: unreachable }), 1);
     assert.equal(await main(P, {}, { orderSource: ORDER_SOURCE }), 1);
+    assert.equal(await main([...P, "--emulator=127.0.0.1:1"], {}, {}), 1);
     assert.equal(await main(["--help"], {}, { resolve: unreachable }), 0);
   } finally {
     console.error = originalError;
@@ -240,7 +273,8 @@ test("main exits 1 with the fix named when the target guard refuses, and prints 
   assert.match(errors[2], /Fix: unset FIRESTORE_EMULATOR_HOST/);
   assert.match(errors[3], /unknown argument: --bogus/);
   assert.match(errors[4], /test seams and need a fake resolve/);
-  assert.equal(errors.length, 5);
+  assert.match(errors[5], /called in-process without a fake resolve/);
+  assert.equal(errors.length, 6);
   assert.equal(logs.length, 1);
 });
 
