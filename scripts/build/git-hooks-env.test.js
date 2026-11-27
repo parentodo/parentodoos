@@ -18,6 +18,8 @@ const SWITCHES = (dir) => ({
   PYTHONPATH: dir,
   GIT_CONFIG_GLOBAL: path.join(dir, "global.gitconfig"),
   GIT_CONFIG_SYSTEM: path.join(dir, "system.gitconfig"),
+  GIT_CONFIG_KEY_0: "core.fsmonitor",
+  GIT_SSH_COMMAND: path.join(dir, "ssh"),
   PARENTODO_CHECK_ROOT: dir,
   PARENTODO_NEW_THING: "1",
 });
