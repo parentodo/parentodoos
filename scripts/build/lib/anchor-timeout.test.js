@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { sealedEnv } = require("./test-env");
 
 const lib = __dirname;
 const ROW = "FormalAnchorGraphReplayRest";
@@ -13,7 +14,7 @@ const ROW = "FormalAnchorGraphReplayRest";
 // Loads the real table the way local-build.sh --gate does and prints "<limit> <env>" of the anchor row, or of the
 // unit pass with "unit".
 function limit(what, environment, tier = "gate") {
-  const env = { ...process.env, MERGE_GATE: "true", ...environment };
+  const env = sealedEnv({ MERGE_GATE: "true", ...environment });
   for (const key of ["TEST_TIMEOUT", "PARENTODO_CPU_ARCH"]) if (!env[key]) delete env[key];
   const script = [
     'SCRIPT_DIR="$1/.."; log() { echo "$*" >&2; }',
