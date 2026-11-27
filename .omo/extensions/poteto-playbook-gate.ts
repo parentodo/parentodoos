@@ -16,6 +16,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI } from "@code-yeongyu/senpi";
 
@@ -29,8 +30,31 @@ type GatePayload = {
 
 type GateVerdict = { allowed: true } | { allowed: false; reason: string };
 
+const GATE_PATH = path.join(".claude", "hooks", "poteto-playbook-gate.sh");
+
+// Same rule as the script's gated_checkout: the nearest ancestor (or the folder itself) that ships the gate.
+function findGate(from: string): string | undefined {
+	let dir = path.resolve(from);
+	for (;;) {
+		const gate = path.join(dir, GATE_PATH);
+		if (existsSync(gate)) {
+			return gate;
+		}
+		const parent = path.dirname(dir);
+		if (parent === dir) {
+			return undefined;
+		}
+		dir = parent;
+	}
+}
+
 function askGate(payload: GatePayload): GateVerdict {
-	const gate = path.join(payload.cwd, ".claude", "hooks", "poteto-playbook-gate.sh");
+	// A session started in a subfolder finds its checkout's gate; a file of no gated checkout stays open.
+	const target = path.resolve(payload.cwd, payload.tool_input.file_path || ".");
+	const gate = findGate(payload.cwd) ?? findGate(path.dirname(target));
+	if (!gate) {
+		return { allowed: true };
+	}
 	const run = spawnSync("/bin/bash", [gate], { input: JSON.stringify(payload), encoding: "utf8" });
 	if (run.status === 0) {
 		return { allowed: true };
