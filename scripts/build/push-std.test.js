@@ -18,7 +18,7 @@ function armed(t) {
   fixture.ok("checkout", "-q", "-b", "lane");
   const lane = fixture.commit("docs/a.md", "a\n", "docs: a");
   fixture.ok("config", "core.hooksPath", tree.hooks);
-  const onRemote = () => fixture.ok("ls-remote", "origin", "refs/heads/lane").split(/\s/)[0];
+  const onRemote = () => fixture.ok("ls-remote", "fixture", "refs/heads/lane").split(/\s/)[0];
   return { ...tree, ...fixture, lane, onRemote };
 }
 const bash = (repo, script, ...args) => spawnSync("bash", ["-c", script, ...args], { cwd: repo, encoding: "utf8", env: lockEnv });
@@ -29,9 +29,9 @@ const lockHolder = (repo) => bash(repo, '. "$0"; lock_holder', LOCK_LIB);
 test("pre-push refuses a git push that does not hold the dev/build lock, and names push-std.sh", (t) => {
   const { repo, onRemote, ranModes } = armed(t);
   const cases = {
-    "a bare git push": "git push origin lane",
-    "a git push with the lock file open on fd 195 but not locked": 'exec 195>>"$PARENTODO_DEV_LOCK_PATH"; git push origin lane',
-    "a git push beside a gate that holds the lock": '. "$0"; lock_take gate "a gate" && (lock_drop; exec 195>>"$PARENTODO_DEV_LOCK_PATH"; git push origin lane)',
+    "a bare git push": "git push fixture lane",
+    "a git push with the lock file open on fd 195 but not locked": 'exec 195>>"$PARENTODO_DEV_LOCK_PATH"; git push fixture lane',
+    "a git push beside a gate that holds the lock": '. "$0"; lock_take gate "a gate" && (lock_drop; exec 195>>"$PARENTODO_DEV_LOCK_PATH"; git push fixture lane)',
   };
   for (const [how, script] of Object.entries(cases)) {
     const r = bash(repo, script, LOCK_LIB);
@@ -44,7 +44,7 @@ test("pre-push refuses a git push that does not hold the dev/build lock, and nam
 
 test("push-std.sh pushes through pre-push and frees the lock when git push has ended", (t) => {
   const { repo, lane, onRemote, ranModes } = armed(t);
-  const r = bash(repo, '"$0" origin lane', PUSH_STD);
+  const r = bash(repo, '"$0" fixture lane', PUSH_STD);
   assert.equal(r.status, 0, output(r));
   assert.equal(onRemote(), lane);
   assert.equal(ranModes().length, 1, "pre-push did not run the checks once");
@@ -54,7 +54,7 @@ test("push-std.sh pushes through pre-push and frees the lock when git push has e
 // The gate pushes its stamp while it holds the lock (run-merge-gate.sh --push): no second take, so no deadlock.
 test("push-std.sh started by a holder of the lock pushes at once and leaves the lock with that holder", (t) => {
   const { repo, lane, onRemote } = armed(t);
-  const r = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" origin lane && lock_holder', LOCK_LIB, PUSH_STD);
+  const r = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" fixture lane && lock_holder', LOCK_LIB, PUSH_STD);
   assert.equal(r.status, 0, output(r));
   assert.equal(onRemote(), lane);
   assert.match(r.stdout, /^kind=gate$/m);
@@ -70,7 +70,7 @@ test("the lock stays held while git push runs after the caller of push-std.sh wa
   const runner = path.join(hooks, "../../verify/run-checks.sh");
   fs.rmSync(runner);
   fs.writeFileSync(runner, "#!/usr/bin/env bash\necho up > " + JSON.stringify(up) + "\nread -r _ < " + JSON.stringify(go) + "\n", { mode: 0o755 });
-  const caller = spawn("bash", ["-c", '"$0" origin lane; echo "the caller outlived the push"', PUSH_STD], { cwd: repo, env: lockEnv, stdio: "ignore" });
+  const caller = spawn("bash", ["-c", '"$0" fixture lane; echo "the caller outlived the push"', PUSH_STD], { cwd: repo, env: lockEnv, stdio: "ignore" });
   try {
     const gone = once(caller, "exit");
     await told(caller, up);
@@ -93,24 +93,24 @@ test("the lock stays held while git push runs after the caller of push-std.sh wa
 test("pre-push refuses a merge-gate stamp unless the push holds the lock with kind gate", (t) => {
   const { repo, ok, ranModes } = armed(t);
   const ref = "refs/gates/full/" + ok("rev-parse", "HEAD^{tree}");
-  const stamps = () => ok("ls-remote", "origin", "refs/gates/*", "refs/Gates/*");
+  const stamps = () => ok("ls-remote", "fixture", "refs/gates/*", "refs/Gates/*");
   const byHand = (spec) => {
-    const r = bash(repo, '"$0" origin "$1"', PUSH_STD, spec);
+    const r = bash(repo, '"$0" fixture "$1"', PUSH_STD, spec);
     assert.equal(r.status, 1, spec + ": " + output(r));
-    assert.match(r.stderr, /^PUSH-STAMP: this push writes the merge-gate stamp refs\/gates\/full\/[0-9a-f]+ on origin, and no merge gate started it \(the dev\/build lock is held with kind push\), .* at refs\/gates\/full\/[0-9a-f]+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
+    assert.match(r.stderr, /^PUSH-STAMP: this push writes the merge-gate stamp refs\/gates\/full\/[0-9a-f]+ on fixture, and no merge gate started it \(the dev\/build lock is held with kind push\), .* at refs\/gates\/full\/[0-9a-f]+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
   };
   byHand("HEAD:" + ref);
   byHand("HEAD:" + ref.replace("gates", "Gates"));
   assert.equal(stamps(), "");
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
   // Review of gate-no-stamp, N2: the kind is what the taker wrote, so a lock taken by hand sent any commit as a stamp.
-  const underGate = (spec) => bash(repo, '. "$0"; lock_take gate "a gate" && "$1" origin "$2"', LOCK_LIB, PUSH_STD, spec);
+  const underGate = (spec) => bash(repo, '. "$0"; lock_take gate "a gate" && "$1" fixture "$2"', LOCK_LIB, PUSH_STD, spec);
   const design = ref.replace("/full/", "/design/");
   assert.ok(gateStamp.write(repo, design));
   for (const spec of ["HEAD:" + ref, design + ":" + ref, design + ":" + design.replace("gates", "Gates")]) {
     const forged = underGate(spec);
     assert.equal(forged.status, 1, spec + ": " + output(forged));
-    assert.match(forged.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on origin, and what it sends \([0-9a-f]{12}\) is no stamp that a merge gate recorded under that name, .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
+    assert.match(forged.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on fixture, and what it sends \([0-9a-f]{12}\) is no stamp that a merge gate recorded under that name, .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
   }
   assert.equal(stamps(), "");
   const tag = gateStamp.write(repo, ref);
@@ -125,13 +125,13 @@ test("pre-push refuses a merge-gate stamp unless the push holds the lock with ki
 // PARENTODO_DEV_LOCK_PATH gives a push a lock of its own (attack: a push to origin beside a gate, also with /dev/null).
 test("pre-push refuses a moved lock unless the push goes to a folder of this Mac", (t) => {
   const { repo, hooks } = armed(t);
-  const origin = path.join(path.dirname(repo), "origin.git");
+  const bare = path.join(path.dirname(repo), "origin.git");
   for (const url of ["https://github.com/parentodo/parentodoos.git", "git@github.com:parentodo/parentodoos.git", "file:///no/such/folder", ""]) {
     const r = prePush(hooks, repo, "", url);
     assert.equal(r.status, 1, url + ": " + output(r));
     assert.match(r.stderr, /^PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev\/build lock to \S+, and this push goes to '[^']*', which is not a folder on this Mac, .* at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: unset PARENTODO_DEV_LOCK_PATH, /, url);
   }
-  for (const url of [origin, "file://" + origin]) {
+  for (const url of [bare, "file://" + bare]) {
     const r = prePush(hooks, repo, "", url);
     assert.equal(r.status, 0, url + ": " + output(r));
   }
@@ -146,7 +146,7 @@ test("a process the pre-push checks leave behind does not hold the lock after th
   fs.writeFileSync(runner, "#!/usr/bin/env bash\nsleep 600 </dev/null >/dev/null 2>&1 &\necho $! > " + JSON.stringify(pidFile) + "\n", { mode: 0o755 });
   const left = () => Number(fs.readFileSync(pidFile, "utf8"));
   t.after(() => { try { process.kill(left(), "SIGKILL"); } catch {} });
-  const r = bash(repo, '"$0" origin lane', PUSH_STD);
+  const r = bash(repo, '"$0" fixture lane', PUSH_STD);
   assert.equal(r.status, 0, output(r));
   assert.equal(onRemote(), lane);
   assert.doesNotThrow(() => process.kill(left(), 0), "the process the checks left behind is gone, so it proves nothing");
@@ -156,7 +156,7 @@ test("a process the pre-push checks leave behind does not hold the lock after th
 test("push-std.sh refuses --no-verify before it takes the lock", (t) => {
   const { repo, onRemote } = armed(t);
   for (const flag of ["--no-verify", "--no-ver"]) {
-    const r = bash(repo, '"$0" origin "$1" lane', PUSH_STD, flag);
+    const r = bash(repo, '"$0" fixture "$1" lane', PUSH_STD, flag);
     assert.equal(r.status, 2, flag + ": " + output(r));
     assert.match(r.stderr, /^push-std: --no-ver\S* skips the git hooks, .* at scripts\/build\/push-std\.sh:\d+\. Fix: /, flag);
   }

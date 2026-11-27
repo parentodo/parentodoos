@@ -19,7 +19,7 @@ function armed(t) {
   fixture.ok("checkout", "-q", "-b", "lane");
   const lane = fixture.commit("docs/a.md", "a\n", "docs: a");
   fixture.ok("config", "core.hooksPath", tree.hooks);
-  const onRemote = (ref = "refs/heads/lane") => fixture.ok("ls-remote", "origin", ref).split(/\s/)[0];
+  const onRemote = (ref = "refs/heads/lane") => fixture.ok("ls-remote", "fixture", ref).split(/\s/)[0];
   return { ...tree, ...fixture, lane, onRemote };
 }
 const bash = (repo, script, ...args) => spawnSync("bash", ["-c", script, ...args], { cwd: repo, encoding: "utf8", env: lockEnv });
@@ -68,9 +68,9 @@ test("a gate session holds the lock with no gate run alive: gate-running.sh repo
   const running = spawnSync("bash", [RUNNING], { cwd: repo, encoding: "utf8", env: lockEnv });
   assert.equal(running.status, 0, output(running));
   assert.equal(running.stdout, s.pid + "\n");
-  const push = bash(repo, '"$0" origin lane', PUSH_STD);
+  const push = bash(repo, '"$0" fixture lane', PUSH_STD);
   assert.equal(push.status, 2, output(push));
-  assert.match(push.stderr, new RegExp("^dev-build-lock: 'git push origin lane' gave up after 0s: \\S+ is still held by pid " + s.pid + " \\(kind gate-session, label train-c, cwd "));
+  assert.match(push.stderr, new RegExp("^dev-build-lock: 'git push fixture lane' gave up after 0s: \\S+ is still held by pid " + s.pid + " \\(kind gate-session, label train-c, cwd "));
   assert.equal(onRemote(), "");
   assert.deepEqual(ranModes(), []);
   const status = hold(repo, "status");
@@ -84,14 +84,14 @@ test("a gate session holds the lock with no gate run alive: gate-running.sh repo
 test("the landing push of the session goes out through pre-push and leaves the lock with the session", async (t) => {
   const { repo, lane, onRemote, ranModes, ok } = armed(t);
   await session(t, repo, "train-c");
-  const push = bash(repo, '"$0" --session train-c origin lane', PUSH_STD);
+  const push = bash(repo, '"$0" --session train-c fixture lane', PUSH_STD);
   assert.equal(push.status, 0, output(push));
   assert.equal(onRemote(), lane);
   assert.equal(ranModes().length, 1, "pre-push did not run the checks once");
   assert.equal(hold(repo, "status").status, 0, "the session lost the lock to its own push");
   // The landing push holds the member lock with kind push, so it is no gate: it cannot send a stamp.
   const ref = "refs/gates/full/" + ok("rev-parse", "HEAD^{tree}");
-  const stamp = bash(repo, '"$0" --session train-c origin "HEAD:$1"', PUSH_STD, ref);
+  const stamp = bash(repo, '"$0" --session train-c fixture "HEAD:$1"', PUSH_STD, ref);
   assert.equal(stamp.status, 1, output(stamp));
   assert.match(stamp.stderr, /^PUSH-STAMP: .*held with kind push/m);
   assert.equal(onRemote(ref), "");
@@ -99,15 +99,15 @@ test("the landing push of the session goes out through pre-push and leaves the l
 
 test("a session label gets a push through only while that session holds the lock, and only with the member lock", async (t) => {
   const { repo, onRemote } = armed(t);
-  const none = bash(repo, '"$0" --session train-c origin lane', PUSH_STD);
+  const none = bash(repo, '"$0" --session train-c fixture lane', PUSH_STD);
   assert.equal(none.status, 2, output(none));
   assert.match(none.stderr, /^dev-build-lock: no gate session 'train-c' holds \S+\. Fix: run it without --session, or start the session first: scripts\/build\/gate-hold\.sh start train-c /);
   await session(t, repo, "train-c");
-  const other = bash(repo, '"$0" --session train-d origin lane', PUSH_STD);
+  const other = bash(repo, '"$0" --session train-d fixture lane', PUSH_STD);
   assert.equal(other.status, 2, output(other));
   assert.match(other.stderr, /^dev-build-lock: no gate session 'train-d' holds /);
   // The label without the member lock: a git push that only carries the setting.
-  const bare = bash(repo, "PARENTODO_DEV_LOCK_SESSION=train-c git push origin lane");
+  const bare = bash(repo, "PARENTODO_DEV_LOCK_SESSION=train-c git push fixture lane");
   assert.equal(bare.status, 1, output(bare));
   assert.match(bare.stderr, /^PUSH-LOCK: this push does not hold the dev\/build lock \S+\.session, /m);
   assert.equal(onRemote(), "");
@@ -122,7 +122,7 @@ test("pre-push does not hand the session to the checks it runs", async (t) => {
   fs.rmSync(runner);
   fs.writeFileSync(runner, '#!/usr/bin/env bash\necho "session=${PARENTODO_DEV_LOCK_SESSION:-none}" > ' + JSON.stringify(seen) + "\n", { mode: 0o755 });
   await session(t, repo, "train-c");
-  const push = bash(repo, '"$0" --session train-c origin lane', PUSH_STD);
+  const push = bash(repo, '"$0" --session train-c fixture lane', PUSH_STD);
   assert.equal(push.status, 0, output(push));
   assert.equal(onRemote(), lane);
   assert.equal(fs.readFileSync(seen, "utf8"), "session=none\n");
@@ -134,7 +134,7 @@ test("pre-push refuses a member push when the session holder is gone, whatever t
   const s = await session(t, repo, "train-c");
   await s.kill();
   assert.match(fs.readFileSync(lockEnv.PARENTODO_DEV_LOCK_PATH, "utf8"), /^kind=gate-session\nlabel=train-c$/m);
-  const r = bash(repo, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push origin lane");
+  const r = bash(repo, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push fixture lane");
   assert.equal(r.status, 1, output(r));
   assert.match(r.stderr, /^dev-build-lock: no gate session 'train-c' holds /m);
   assert.equal(onRemote(), "");
@@ -147,7 +147,7 @@ test("the label of a dead session gets no push through while another taker holds
   const s = await session(t, repo, "train-c");
   await s.kill();
   await bareHolder(t, lockEnv.PARENTODO_DEV_LOCK_PATH);
-  const r = bash(repo, '"$0" --session train-c origin lane', PUSH_STD);
+  const r = bash(repo, '"$0" --session train-c fixture lane', PUSH_STD);
   assert.equal(r.status, 2, output(r));
   assert.match(r.stderr, /^dev-build-lock: no gate session 'train-c' holds /);
   assert.equal(onRemote(), "");
@@ -162,11 +162,11 @@ test("a session takes members only from the worktree that started it", async (t)
   ok("worktree", "add", "-q", "-b", "other", other);
   await session(t, repo, "train-c");
   const foreign = new RegExp("^dev-build-lock: the gate session 'train-c' belongs to the worktree " + repo + ", and this command runs in " + other + "\\. Only the landing in that worktree is part of the session\\. Fix: ", "m");
-  const push = bash(other, '"$0" --session train-c origin other', PUSH_STD);
+  const push = bash(other, '"$0" --session train-c fixture other', PUSH_STD);
   assert.equal(push.status, 2, output(push));
   assert.match(push.stderr, foreign);
   assert.match(push.stderr, /Fix: run it without --session; /);
-  const byHand = bash(other, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push origin other");
+  const byHand = bash(other, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push fixture other");
   assert.equal(byHand.status, 1, output(byHand));
   assert.match(byHand.stderr, foreign);
   assert.equal(onRemote("refs/heads/other"), "");
@@ -179,7 +179,7 @@ test("a session takes members only from the worktree that started it", async (t)
   }
   assert.equal(hold(other, "status").status, 0, "another worktree ended the session");
   // The land worktree by any of its folders and names.
-  const inside = bash(path.join(repo, "docs"), '"$0" --session train-c origin lane', PUSH_STD);
+  const inside = bash(path.join(repo, "docs"), '"$0" --session train-c fixture lane', PUSH_STD);
   assert.equal(inside.status, 0, output(inside));
   const link = path.join(path.dirname(repo), "link");
   fs.symlinkSync(repo, link);
@@ -208,7 +208,7 @@ test("a stop signal releases the session only when no gate run or push of it run
     s.signal(signal);
     await s.heard(new RegExp("\\ngate-hold: session 'train-c' got " + signal + ": member running, not releasing\\. "));
     assert.equal(hold(repo, "status").status, 0, signal + " released the session under its gate run");
-    const push = bash(repo, '"$0" origin lane', PUSH_STD);
+    const push = bash(repo, '"$0" fixture lane', PUSH_STD);
     assert.equal(push.status, 2, signal + ": " + output(push));
     assert.equal(onRemote(), "");
     await run.end();
@@ -288,7 +288,7 @@ test("a killed holder frees the lock, and a member that waited for its turn stop
   const { repo, onRemote } = armed(t);
   const s = await session(t, repo, "train-c");
   const run = await member(t, repo, "train-c");
-  const waiting = spawn("bash", ["-c", '"$0" --session train-c origin lane', PUSH_STD], { cwd: repo, env: { ...lockEnv, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600", PARENTODO_DEV_LOCK_POLL_SECONDS: "1" }, stdio: ["ignore", "ignore", "pipe"] });
+  const waiting = spawn("bash", ["-c", '"$0" --session train-c fixture lane', PUSH_STD], { cwd: repo, env: { ...lockEnv, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600", PARENTODO_DEV_LOCK_POLL_SECONDS: "1" }, stdio: ["ignore", "ignore", "pipe"] });
   t.after(() => waiting.kill("SIGKILL"));
   let err = await firstText(waiting, waiting.stderr);
   waiting.stderr.on("data", (chunk) => { err += chunk; });
@@ -300,7 +300,7 @@ test("a killed holder frees the lock, and a member that waited for its turn stop
   assert.deepEqual(await ended, [2, null]);
   assert.match(err, /got its turn in the gate session 'train-c', but that session has ended\. Fix: run it again without --session/);
   assert.equal(onRemote(), "");
-  const next = bash(repo, '"$0" origin lane', PUSH_STD);
+  const next = bash(repo, '"$0" fixture lane', PUSH_STD);
   assert.equal(next.status, 0, output(next));
 });
 

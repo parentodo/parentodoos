@@ -99,7 +99,7 @@ function runGit(cwd, args) {
 // The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
 // url: the push URL git hands the hook; a folder of this Mac, because the lock of these tests is not the real one.
 const prePush = (hooks, cwd, input, url = cwd) =>
-  spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" origin "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url], { cwd, encoding: "utf8", env, input });
+  spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" fixture "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url], { cwd, encoding: "utf8", env, input });
 
 function gitIn(repo) {
   const git = (...args) => runGit(repo, args);
@@ -142,7 +142,9 @@ function freshCopy(t, name, build) {
   return dir;
 }
 
-// A clone of dev/build with one pushed commit, in dir/clone, and its bare remote in dir/origin.git.
+// A clone of dev/build with one pushed commit, in dir/clone, and its bare remote in dir/origin.git. The remote is
+// named fixture: pre-push lets a push to dev/build or main through only for the lead, and for a remote of this name
+// under a lock of the test's own.
 function buildRepoWithRemote(dir) {
   const repo = path.join(dir, "clone");
   const remote = path.join(dir, "origin.git");
@@ -150,8 +152,8 @@ function buildRepoWithRemote(dir) {
   spawnSync("git", ["init", "-q", "-b", "dev/build", repo], { encoding: "utf8", env });
   const { ok, commit } = gitIn(repo);
   commit("README.md", "seed\n", "chore: seed");
-  ok("remote", "add", "origin", remote);
-  ok("push", "-q", "origin", "dev/build");
+  ok("remote", "add", "fixture", remote);
+  ok("push", "-q", "fixture", "dev/build");
 }
 
 function repoWithRemote(t) {
@@ -196,7 +198,7 @@ function buildArmedRepo(dir) {
   fs.writeFileSync(path.join(repo, "data/a.txt"), "clean\n");
   ok("add", "-A");
   ok("commit", "-q", "-m", "chore: scripts");
-  ok("push", "-q", "origin", "dev/build");
+  ok("push", "-q", "fixture", "dev/build");
   ok("config", "core.hooksPath", "scripts/build/git-hooks");
   ok("worktree", "add", "-q", "-b", "lane", path.join(dir, "wt"));
 }
@@ -214,7 +216,7 @@ function push(t, setup) {
   const fixture = repoWithRemote(t);
   const args = setup(fixture);
   fixture.ok("config", "core.hooksPath", tree.hooks);
-  const result = fixture.git("push", "origin", ...args);
+  const result = fixture.git("push", "fixture", ...args);
   return { result, ranModes: tree.ranModes, ...fixture };
 }
 

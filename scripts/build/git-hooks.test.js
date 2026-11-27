@@ -86,7 +86,7 @@ test("pre-push refuses dev/build when a lane was fast-forwarded onto it without 
   assert.match(output(result), /feat\(functions\): a/);
   assert.match(output(result), /PUSH-RECEIPT: .* go to dev\/build without an APPROVE review receipt.*\nFix: push your own branch .* gh pr create --base dev\/build/);
   assert.match(output(result), /PARENTODO_REVIEW_RECEIPTS_DIR/);
-  assert.equal(git("rev-parse", "origin/dev/build").stdout.trim(), git("rev-parse", "dev/build~1").stdout.trim(), "the remote did not move");
+  assert.equal(git("rev-parse", "fixture/dev/build").stdout.trim(), git("rev-parse", "dev/build~1").stdout.trim(), "the remote did not move");
 });
 
 test("pre-push refuses a lane branch pushed straight onto the remote dev/build", (t) => {
@@ -113,14 +113,14 @@ test("pre-push checks a lane branch once, against the tree its remote ref or the
   assert.equal(result.status, 0, output(result));
   const devBuild = ok("rev-parse", "dev/build");
   assert.deepEqual(ranModes(), [`--commit ${ok("rev-parse", "lane")}`]);
-  assert.match(output(result), /every check on the whole tree, because no push of this clone checked the tree of origin\/dev\/build/);
+  assert.match(output(result), /every check on the whole tree, because no push of this clone checked the tree of fixture\/dev\/build/);
   assert.equal(fs.readFileSync(path.join(repo, ".git/parentodo-checked-trees"), "utf8"), checkedLine(git, "lane") + "\n");
   const second = commit("docs/a.md", "a\n", "docs: a");
-  assert.match(output(git("push", "origin", "lane")), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
+  assert.match(output(git("push", "fixture", "lane")), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on fixture now\): 1 changed files/);
   markChecked(repo, git, "dev/build");
-  assert.match(output(git("push", "origin", "solo")), /once against the tree of [0-9a-f]{12} \(origin\/dev\/build, for a new ref\)/);
+  assert.match(output(git("push", "fixture", "solo")), /once against the tree of [0-9a-f]{12} \(fixture\/dev\/build, for a new ref\)/);
   // Moved back to an older commit: compared with the tip it replaces, never the empty range from the tip to itself.
-  ok("push", "-q", "-f", "origin", "lane~1:refs/heads/lane");
+  ok("push", "-q", "-f", "fixture", "lane~1:refs/heads/lane");
   const pushes = () => ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1);
   assert.deepEqual(pushes(), [`--range ${ok("rev-parse", "lane~1")} ${second}`, `--range ${devBuild} ${ok("rev-parse", "solo")}`, `--range ${second} ${ok("rev-parse", "lane~1")}`]);
 });
@@ -140,7 +140,7 @@ test("pre-push compares a force push with the tree it replaces, not with a merge
   const t1 = ok("rev-parse", "lane");
   ok("reset", "-q", "--hard", "lane~1");
   const y = commit("docs/y.md", "y\n", "docs: y");
-  assert.match(output(git("push", "-f", "origin", "lane")), /once against the tree of [0-9a-f]{12} .*: 3 changed files/);
+  assert.match(output(git("push", "-f", "fixture", "lane")), /once against the tree of [0-9a-f]{12} .*: 3 changed files/);
   assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--range ${t1} ${y}`]);
 });
 
@@ -159,11 +159,11 @@ test("pre-push trusts a remote tip as the base only when a push of this clone ch
   ok("add", "-A");
   ok("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "feat(functions): edited on GitHub");
   const unchecked = ok("rev-parse", "HEAD");
-  ok("-c", "core.hooksPath=/dev/null", "push", "-q", "origin", "lane");
+  ok("-c", "core.hooksPath=/dev/null", "push", "-q", "fixture", "lane");
   const y = commit("docs/b.md", "b\n", "docs: b");
-  const pushed = git("push", "origin", "lane");
+  const pushed = git("push", "fixture", "lane");
   assert.equal(pushed.status, 0, output(pushed));
-  assert.match(output(pushed), /every check on the whole tree, because no push of this clone checked the tree of the commit refs\/heads\/lane has on origin now \(the GitHub editor/);
+  assert.match(output(pushed), /every check on the whole tree, because no push of this clone checked the tree of the commit refs\/heads\/lane has on fixture now \(the GitHub editor/);
   assert.deepEqual(ranModes().filter((mode) => /^--(range|commit) /.test(mode)).slice(1), [`--commit ${y}`]);
   assert.notEqual(unchecked, y);
 });
@@ -198,7 +198,7 @@ test("pre-push decides the run of a commit by the remote refs it goes to, never 
 test("pre-push gives a lane push that changes the check harness every check on the whole tree, from a trusted base too", (t) => {
   const { hooks, ranModes } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
-  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
+  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "fixture", "lane");
   ok("checkout", "-q", "-b", "lane");
   markChecked(repo, git, "dev/build");
   const broken = commit("scripts/build/build-paths.sh", '#!/usr/bin/env bash\necho "build-paths: broken" >&2; exit 1\n', "fix(build): break build-paths");
@@ -206,7 +206,7 @@ test("pre-push gives a lane push that changes the check harness every check on t
   assert.equal(result.status, 0, output(result));
   assert.match(output(result), /every check on the whole tree, because scripts\/build\/build-paths\.sh is part of the check harness/);
   const docs = commit("docs/a.md", "a\n", "docs: a");
-  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on fixture now\): 1 changed files/);
   assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--commit ${broken}`, `--range ${broken} ${docs}`]);
 });
 
@@ -216,18 +216,18 @@ test("pre-push records the tree alone, and a lane commit that changes a check or
   const { hooks, ranModes } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
   const record = path.join(repo, ".git/parentodo-checked-trees");
-  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
+  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "fixture", "lane");
   ok("checkout", "-q", "-b", "lane");
   markChecked(repo, git, "dev/build");
   const docs = commit("docs/a.md", "a\n", "docs: a");
-  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(origin\/dev\/build, for a new ref\)/);
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(fixture\/dev\/build, for a new ref\)/);
   assert.equal(fs.readFileSync(record, "utf8").split("\n")[1], ok("rev-parse", "lane^{tree}"));
   const tool = commit("scripts/verify/check-new.js", "module.exports = 1;\n", "feat(verify): a new check");
   assert.match(output(pushLane()), /every check on the whole tree, because scripts\/verify\/check-new\.js is part of the check harness/);
   const settings = commit(".claude/settings.json", "{}\n", "chore(claude): settings");
   assert.match(output(pushLane()), /every check on the whole tree, because \.claude\/settings\.json is part of the check harness/);
   const after = commit("docs/b.md", "b\n", "docs: b");
-  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on fixture now\): 1 changed files/);
   assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--range ${ok("rev-parse", "dev/build")} ${docs}`, `--commit ${tool}`, `--commit ${settings}`, `--range ${settings} ${after}`]);
 });
 
@@ -237,7 +237,7 @@ test("pre-push trusts no tree and records none while the checks in the working c
   const { hooks, ranModes } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
   const record = path.join(repo, ".git/parentodo-checked-trees");
-  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "origin", "lane");
+  const pushLane = () => git("-c", `core.hooksPath=${hooks}`, "push", "fixture", "lane");
   ok("checkout", "-q", "-b", "lane");
   commit("scripts/verify/check-new.js", "module.exports = 1;\n", "feat(verify): a new check");
   markChecked(repo, git, "lane");
@@ -289,19 +289,19 @@ test("pre-push refuses to delete dev/build and to rewrite its history", (t) => {
 
   const rewritten = push(t, ({ ok, commit }) => {
     commit("docs/one.md", "one\n", "docs: one");
-    ok("push", "-q", "origin", "dev/build");
+    ok("push", "-q", "fixture", "dev/build");
     ok("reset", "-q", "--hard", "HEAD~1");
     commit("docs/two.md", "two\n", "docs: two");
     return ["--force", "dev/build"];
   });
   assert.notEqual(rewritten.result.status, 0);
-  assert.match(output(rewritten.result), /PUSH-PROTECTED: this push rewrites the history of dev\/build.*\nFix: git fetch origin && git merge origin\/dev\/build/);
+  assert.match(output(rewritten.result), /PUSH-PROTECTED: this push rewrites the history of dev\/build.*\nFix: git fetch fixture && git merge fixture\/dev\/build/);
 });
 
 test("pre-push lets a lane delete its own remote branch without running the checks", (t) => {
   const { result, ranModes } = push(t, ({ ok }) => {
     ok("checkout", "-q", "-b", "lane");
-    ok("push", "-q", "origin", "lane");
+    ok("push", "-q", "fixture", "lane");
     return ["--delete", "lane"];
   });
   assert.equal(result.status, 0, output(result));
@@ -331,7 +331,7 @@ test("pre-push lets main and prod/build take a commit that is already on the rem
   const { repo, ok, commit } = repoWithRemote(t);
   const base = ok("rev-parse", "HEAD");
   const head = commit("docs/note.md", "note\n", "docs: note");
-  ok("push", "-q", "origin", "dev/build");
+  ok("push", "-q", "fixture", "dev/build");
   ok("-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "chore: local only");
   for (const branch of ["main", "prod/build"]) {
     const published = prePush(hooks, repo, `refs/heads/dev/build ${head} refs/heads/${branch} ${base}\n`);
@@ -430,15 +430,15 @@ test("git push checks the branch it pushes: a bad branch that is not checked out
   fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
   assert.equal(inWt("-c", "core.hooksPath=/dev/null", "commit", "-q", "-am", "feat: bad").status, 0);
   inWt("checkout", "-q", "lane");
-  const refused = inWt("push", "origin", "bad");
+  const refused = inWt("push", "fixture", "bad");
   assert.notEqual(refused.status, 0, output(refused));
   assert.match(output(refused), /pre-push: checking refs\/heads\/bad at [0-9a-f]{12}/);
   assert.match(output(refused), /DEMO: forbidden text at data\/a\.txt:1/);
-  assert.notEqual(git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/bad").status, 0, "the remote did not take the branch");
+  assert.notEqual(git("rev-parse", "--verify", "--quiet", "refs/remotes/fixture/bad").status, 0, "the remote did not take the branch");
   assert.ok(!fs.existsSync(path.join(wt, "../clone/.git/parentodo-checked-trees")), "a failed run records no checked tree");
 
   fs.writeFileSync(path.join(wt, "data/a.txt"), "FORBIDDEN\n");
-  const pushed = inWt("push", "origin", "lane");
+  const pushed = inWt("push", "fixture", "lane");
   assert.equal(pushed.status, 0, output(pushed));
   assert.match(output(pushed), /run-checks: 2 checks passed \(--commit on commit [0-9a-f]{12}\)/);
 });
@@ -467,7 +467,7 @@ test("a regular executable check keeps its mode through commit, checkout and the
   assert.ok(checkedOut.isFile(), "the checkout is not a regular file");
   assert.equal(checkedOut.mode & 0o111, 0o111, "the checkout lost its executable bits");
 
-  const pushed = inWt("push", "origin", "lane");
+  const pushed = inWt("push", "fixture", "lane");
   assert.equal(pushed.status, 0, output(pushed));
   assert.match(output(pushed), /run-checks: 3 checks passed \(--commit on commit [0-9a-f]{12}\)/);
 });
@@ -480,7 +480,7 @@ test("each hook refuses with a fix when run-checks.sh is missing", (t) => {
   const commit = inWt("commit", "-m", "feat: b");
   assert.notEqual(commit.status, 0);
   assert.match(output(commit), /HOOKS: scripts\/verify\/run-checks\.sh is missing or not executable, so this commit cannot be checked.*Fix: git checkout dev\/build -- scripts\/verify\/run-checks\.sh/);
-  const push = inWt("push", "origin", "lane");
+  const push = inWt("push", "fixture", "lane");
   assert.notEqual(push.status, 0);
   assert.match(output(push), /HOOKS: .*so this push cannot be checked/);
   fs.writeFileSync(path.join(wt, "msg.txt"), "feat: b\n");
