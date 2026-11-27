@@ -4,7 +4,7 @@
 
 ## 저장과 종류
 
-- `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt*.test.js` 15개 파일(공용 헬퍼는 `review-receipt.fixture.js`)이다. 테스트마다 실제 git 저장소를 만들어 느리므로, 실패 시 다시 돌리는 preflight 의 파일당 120초 제한을 한 파일이 넘지 않도록 관심사별로 나눠 둔다.
+- `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt*.test.js` 16개 파일(공용 헬퍼는 `review-receipt.fixture.js`)이다. 테스트마다 실제 git 저장소를 만들어 느리므로, 실패 시 다시 돌리는 preflight 의 파일당 120초 제한을 한 파일이 넘지 않도록 관심사별로 나눠 둔다.
 
 - **self 영수증** (`review/review-receipt.sh record --self`): 독립 리뷰 없이 레인 자신의 리뷰로 머지할 수 있는 예외다. `--reviewer` 는 레인 이름, `--report` 는 레인 보고서 경로이고 나머지 인자(`--range`, `--verdict`, `--evidence`, `--allow-non-head`)는 같다. 영수증 JSON 에 `"kind": "independent" | "self"` 가 들어가며 `kind` 가 없는 레거시 영수증은 independent 로 본다. self 영수증은 `<head>.self.json` 에 저장되어 독립 영수증(`<head>.json`)을 덮어쓰지 못하고, 영수증을 고를 때는 독립 영수증이 항상 먼저다. 같은 head 에 독립 REQUEST_CHANGES 가 있으면 self APPROVE 로 우회할 수 없다.
 
@@ -20,7 +20,7 @@
 - **바닥 규칙** (`ATTACK-FLOOR`, 등급이 무엇이든): 판정 파일(`scripts/review/**`, `scripts/verify/**`, `scripts/build/**`, `scripts/review-receipt.sh`, `scripts/install-git-hooks.sh`, `scripts/setup.sh`, `.github/**`, `.gitmodules`), 정책 파일(`is_policy_path`: 어느 깊이의 `AGENTS.md`·`CLAUDE.md`, 루트 `README.md`·`GLOSSARY.md`, `docs/agents/**`, `docs/.obsidian/**`, 루트를 포함한 어느 깊이의 `skills/`·`hooks/`·`.claude/`·`.agents/`), 서브모듈 gitlink, 테스트 파일 삭제·이름 변경, 테스트 제거·비활성화, pin 된 설계 값 변경. 영수증 pin(`LEGACY_BEFORE`, `HARDENED_SINCE`, `REPORT_SINCE`, `PREREVIEW_SINCE`, `legacy-receipts.txt`)은 모두 `scripts/review` 아래라서 attack 영수증으로는 옮길 수 없고, attack 종류는 어떤 pin 도 보지 않는다.
 - **옛 사본**: 이 종류 전의 도구는 `*.json` 만 읽으므로 `<head>.attack` 을 보지 못해 "no receipt" 로 거부하고, 그 번들의 `import` 도 거부한다. attack REQUEST_CHANGES 는 레인 보고서 없이 기록할 수 있고 덮지 않고 막기만 한다. 같은 head 의 attack REQUEST_CHANGES 는 `record` 로도 `import --replace` 로도 APPROVE 로 바꿀 수 없다(`ATTACK-REJECTED`).
 - **transcript 가 증명하지 못하는 것**: 브리프 블록 앞의 글(Code Mode 하네스가 자기 wrapper 를 거기에 둔다), 저자가 공격자가 읽도록 심어 둔 파일, 기록하지 않은 공격 실행(공격자 고르기), transcript 자체의 진위, 공격자가 Tried 의 probe 를 실제로 돌렸는지, 기록 뒤의 메시지(이후 경로는 두 줄 발췌본만 본다). 위조는 불가능해지는 것이 아니라 영수증에 보이게 된다.
-- 테스트: `scripts/review/review-receipt-attack.test.js`(기록·증명·신원·import), `scripts/review/review-receipt-attack-judge.test.js`(종류 표·바닥 규칙·등급·판정자), `scripts/review/review-receipt-attack-land.test.js`(착지 경로).
+- 테스트: `scripts/review/review-receipt-attack.test.js`(기록·증명·신원·import), `scripts/review/review-receipt-attack-judge.test.js`(종류 표·바닥 규칙·등급·판정자), `scripts/review/review-receipt-attack-land.test.js`(착지 경로와 판정), `scripts/review/review-receipt-attack-cover.test.js`(같은 head 의 영수증 우선순위·발췌본 증명·착지 없는 검사).
 
 ## self 적격 범위
 

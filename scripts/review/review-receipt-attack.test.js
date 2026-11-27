@@ -1,6 +1,7 @@
 // The attack receipt (record --kind attack): record, the review lifted from the attacker's closing message, the
 // transcript proof, identity, and export/import. The kind table and the judge are in
-// review-receipt-attack-judge.test.js, the acceptance paths in review-receipt-attack-land.test.js.
+// review-receipt-attack-judge.test.js, the acceptance paths in review-receipt-attack-land.test.js
+// and review-receipt-attack-cover.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");

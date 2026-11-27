@@ -1,6 +1,6 @@
 // What decides whether an attack receipt may cover a range: the kind table, the floor, the tier answer and the judge
 // read from the base commit. Recording and the proof are in review-receipt-attack.test.js, the acceptance paths in
-// review-receipt-attack-land.test.js.
+// review-receipt-attack-land.test.js and review-receipt-attack-cover.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
