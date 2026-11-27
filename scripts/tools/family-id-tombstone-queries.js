@@ -1,6 +1,9 @@
 "use strict";
 // Read-only queries for the family ID tombstone (purgedFamilies/{familyId}). Every function takes its Firestore db by
 // injection and only reads; backfill-family-tombstones.js and check-family-id-reuse.js share them.
+const path = require("node:path");
+
+// The deployed functions' databases (functions/src/index-shared.js CALLABLE_DATABASES outside the emulator).
 const DEFAULT_DATABASES = ["parentodo-dev", "parentodo-prod"];
 
 // Every lastParent family of an account deletion that is not done in this database. A sweep of the family may still
@@ -56,8 +59,9 @@ function parseArgs(argv) {
 
 // The real client, built only by a CLI entry point, never by a test.
 function openDatabase(project, database) {
-  const { initializeApp } = require("../../functions/node_modules/firebase-admin/app");
-  const { getFirestore } = require("../../functions/node_modules/firebase-admin/firestore");
+  const fromFunctions = (name) => require(require.resolve(name, { paths: [path.join(__dirname, "../../functions")] }));
+  const { initializeApp } = fromFunctions("firebase-admin/app");
+  const { getFirestore } = fromFunctions("firebase-admin/firestore");
   const app = initializeApp({ projectId: project }, `family-id-tombstone-${database}`);
   return getFirestore(app, database);
 }
