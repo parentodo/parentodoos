@@ -10,7 +10,7 @@ A signed-in user who has no family can enter a 6-digit invite code instead of cr
 - **Inline error** `onboarding-invite-code-error` reports a failed lookup; not-found and expired collapse into one message, "This code is invalid or has expired. Check it and try again." (`InviteCodeEntryViewModel.swift:61-79`, `FamilyInvite.swift:103-110`).
 - **Invited child count** carries the `onboarding-invite-confirmed` badge once a code or Universal Link token is effective (`ChildCountView.swift:87-106`, `OnboardingFlowViewModel.swift:42-48`).
 - **Back from child count** is `dual-back`; for the code path it returns to the code screen (`OnboardingFlowView.swift:151-161`).
-- **Join on completion** calls `acceptJoinFamily` instead of family creation (`OnboardingFlowViewModel.swift:161-176`, `functions/src/invites.js:130-205`).
+- **Join on completion** calls `acceptJoinFamily` instead of family creation (`OnboardingFlowViewModel.swift:163-178`, `functions/src/invites.js:130-205`).
 
 ## How to get to it (user POV)
 
