@@ -8,6 +8,15 @@
 - **Indexes 배포**: named database마다 따로 배포해야 한다. `firebase deploy --only firestore:parentodo-prod`처럼 DB를 지정하지 않으면 prod는 index 0개로 남고, collection group 쿼리가 런타임에 `FAILED_PRECONDITION: The query requires an index`로 실패한다 (2026-11-08: prod 0/11, anchor resumer가 5분마다 실패). 확인: `gcloud firestore indexes composite list --project=parentodo-4e4c6 --database=parentodo-prod --format='value(state)'`. preflight `firestore_index_parity`가 선언 개수와 비교해 drift를 경고한다.
 - **배포 전 확인**: `firebase use` 또는 `--project parentodo-4e4c6` 명시 (CLI 캐시 함정 주의 → [[policies/operations/known-traps]])
 
+## Family ID tombstone 배포 순서 (2026-11-27)
+
+퍼지된 Family ID를 클라이언트가 다시 만들지 못하게 하는 변경이다. Rules의 `validFamilyCreate`는 `purgedFamilies/{familyId}`가 있으면 Family create를 거부하고, 서버의 `purgeFamily`는 첫 삭제 전에 그 tombstone을 쓴다. 순서를 지켜야 tombstone 없는 퍼지가 남지 않는다.
+
+1. **Functions 먼저** 배포한다. 이후의 모든 퍼지(계정 삭제 5단계, 매일 퍼지)가 tombstone을 쓴다.
+2. **사전 점검(읽기 전용)**: `node scripts/tools/check-family-id-reuse.js --project <project-id>`. DB마다 `pendingSweepFamilies`(끝나지 않은 계정 삭제의 lastParent Family 수)와 `reborn`(tombstone의 `purged_at`보다 나중에 만들어진 Family)을 보여 준다. 쓰기 호출이 없고 `--project`가 없으면 실행하지 않는다.
+3. **backfill**: `pendingSweepFamilies`가 모든 DB에서 0이면 건너뛴다. 아니면 `node scripts/tools/backfill-family-tombstones.js --project <project-id>`(dry run)로 쓸 목록을 확인한 뒤 같은 명령에 `--apply`를 붙여 쓴다. 이미 있는 tombstone은 건드리지 않으므로 다시 실행해도 아무것도 쓰지 않는다.
+4. **Rules**를 DB마다 배포한다(위 "Rules 배포").
+
 ## Firestore 데이터 직접 조회 (디버깅용)
 
 시뮬레이터 로그 캡처(`Logger.debug` → 저장 안 됨, `print` → xclog stderr 미포함)보다 **REST API 직접 조회가 가장 빠르다.**
