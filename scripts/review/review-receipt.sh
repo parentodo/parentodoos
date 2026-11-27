@@ -82,7 +82,8 @@ is_ancestor() {
   fail "ANCESTRY: git cannot tell whether ${1:0:12} is an ancestor of ${2:0:12} (git exit $rc, its error is above), so no receipt check that rests on it can be trusted, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
 }
 
-field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
+# shellcheck source=scripts/review/lib/receipt-field.sh
+source "$SCRIPT_DIR/lib/receipt-field.sh"
 
 # record writes baseSha and headSha as full SHAs. Any other text is a revision expression, which git resolves to a
 # commit the receipt does not name.
