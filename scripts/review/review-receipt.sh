@@ -36,9 +36,14 @@ fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
 # Receipt checks test commit ancestry against pins (LEGACY_BEFORE, REPORT_SINCE, HARDENED_SINCE) and receipt ranges.
 # A local replace ref or grafts file can make any commit look like an ancestor of a pin, so git here reads the
 # history as committed: replace refs off, and no run at all with a grafts file, which git reads even with them off.
+# A shallow file (or GIT_SHALLOW_FILE) cuts parents off, so "not an ancestor" can hide a landing: no run with one either.
 export GIT_NO_REPLACE_OBJECTS=1
 GRAFTS="$(git rev-parse --path-format=absolute --git-path info/grafts)"
 [ ! -e "$GRAFTS" ] || fail "GRAFTS: $GRAFTS rewrites commit parents, so no ancestry test of a receipt can be trusted, at $GRAFTS:1. Fix: turn the grafts into replace refs with git replace --convert-graft-file (receipt checks ignore those), or delete the file."
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  SHALLOW="${GIT_SHALLOW_FILE:-$(git rev-parse --path-format=absolute --git-path shallow)}"
+  fail "SHALLOW: $SHALLOW cuts the history, so a commit it names has no parents and no ancestry test of a receipt can be trusted, at $SHALLOW:1. Fix: git fetch --unshallow, or unset GIT_SHALLOW_FILE when it names that file."
+fi
 
 COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
 RECEIPTS_DIR="${PARENTODO_REVIEW_RECEIPTS_DIR:-$COMMON_DIR/parentodo-review-receipts}"

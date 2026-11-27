@@ -8,6 +8,11 @@ set -euo pipefail
 export GIT_NO_REPLACE_OBJECTS=1
 grafts="$(git rev-parse --path-format=absolute --git-path info/grafts)"
 [ ! -e "$grafts" ] || { echo "check-review-receipts: GRAFTS: $grafts rewrites commit parents, so no landing can be checked, at $grafts:1. Fix: git replace --convert-graft-file, or delete the file." >&2; exit 1; }
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  shallow="${GIT_SHALLOW_FILE:-$(git rev-parse --path-format=absolute --git-path shallow)}"
+  echo "check-review-receipts: SHALLOW: $shallow cuts the history, so the range walk misses every landing under the cut, at $shallow:1. Fix: git fetch --unshallow, or unset GIT_SHALLOW_FILE when it names that file." >&2
+  exit 1
+fi
 
 if [ $# -ne 1 ]; then
   echo "usage: check-review-receipts.sh <base>..<head>" >&2

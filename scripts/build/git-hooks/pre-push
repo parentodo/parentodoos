@@ -39,6 +39,12 @@ refuse() {
 grafts="$(git rev-parse --path-format=absolute --git-path info/grafts)"
 [ ! -e "$grafts" ] || refuse "GRAFTS: $grafts rewrites commit parents, so this push cannot be checked, at $grafts:1." \
   "Fix: git replace --convert-graft-file (the receipt checks ignore replace refs), or delete the file."
+# A shallow file cuts parents off, so the checker's range walk would miss every landing under the cut.
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  shallow="${GIT_SHALLOW_FILE:-$(git rev-parse --path-format=absolute --git-path shallow)}"
+  refuse "SHALLOW: $shallow cuts the history, so this push cannot be checked, at $shallow:1." \
+    "Fix: git fetch --unshallow, or unset GIT_SHALLOW_FILE when it names that file."
+fi
 
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
