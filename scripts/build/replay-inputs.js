@@ -9,10 +9,11 @@
 // Package.resolved and the Firebase plists a build phase copies into the app (MODULE_INPUTS_WHEN_PRESENT). These are
 // the lists of lib/replay-cache.sh, which adds them to every key whatever the row lists.
 // A row must still list them, so the table reads as the key it gets.
-// What the check looks for beyond them is a file outside those trees that a test file names: a string with a "/" that
-// is a path in the repo (from the repo, parentodo-ios, ParentodoTests or the Swift file's folder, as #filePath code
-// builds it). A Bundle resource name that is no file of ParentodoTests or Parentodo/Resources is a fault too: the test
-// bundle then reads a resource from somewhere the key may not hold.
+// What the check looks for beyond them is a file outside those trees that a test file names: a string that is a path
+// in the repo from the Swift file's folder or any folder above it, as #filePath code builds it. A bare name counts too,
+// since a test can walk up the folders looking for "firestore.rules". A Bundle resource name that is no file of
+// ParentodoTests or Parentodo/Resources is a fault too: the test bundle then reads a resource from somewhere the key
+// may not hold.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -105,9 +106,8 @@ function scanSwift(text) {
 
 // The files outside MODULE_INPUTS that one Swift file names, each with how it names it; a null target is a resource
 // name the checker cannot find.
-function namedPaths(repo, files, file) {
+function namedPaths(repo, files, known, file) {
   const { code, strings } = scanSwift(fs.readFileSync(path.join(repo, file), "utf8"));
-  const exists = (target) => files.some((listed) => listed === target || listed.startsWith(target + "/"));
   const named = new Map();
 
   const resources = new Set();
@@ -122,11 +122,13 @@ function namedPaths(repo, files, file) {
     if (!resources.has(resource)) named.set(null, 'forResource: "' + resource + '", which is no file or folder of ParentodoTests or Parentodo/Resources');
   }
 
+  const folders = [];
+  for (let folder = path.posix.dirname(file); folders.at(-1) !== "."; folder = path.posix.dirname(folder)) folders.push(folder);
   for (const literal of strings) {
-    if (!literal.includes("/") || !/^[A-Za-z0-9_.\/+-]+$/.test(literal) || /^[.\/]*$/.test(literal)) continue;
-    for (const base of [".", IOS, TESTS, path.posix.dirname(file)]) {
+    if (!/^[A-Za-z0-9_.\/+-]+$/.test(literal) || /^[.\/]*$/.test(literal)) continue;
+    for (const base of folders) {
       const target = path.posix.normalize(path.posix.join(base, literal)).replace(/\/$/, "");
-      if (!target.startsWith("..") && target !== "." && exists(target)) named.set(target, 'the string "' + literal + '"');
+      if (!target.startsWith("..") && target !== "." && known.has(target)) named.set(target, 'the string "' + literal + '"');
     }
   }
   return named;
@@ -142,7 +144,8 @@ function problems(repo) {
   const under = (target) => files.filter((file) => file === target || file.startsWith(target + "/"));
   const swift = files.filter((file) => file.startsWith(TESTS + "/") && file.endsWith(".swift"));
   const scanned = new Map(swift.map((file) => [file, scanSwift(fs.readFileSync(path.join(repo, file), "utf8")).code]));
-  const named = new Map(swift.map((file) => [file, namedPaths(repo, files, file)]));
+  const known = new Set(files.flatMap((file) => file.split("/").map((_, at, parts) => parts.slice(0, at + 1).join("/"))));
+  const named = new Map(swift.map((file) => [file, namedPaths(repo, files, known, file)]));
   for (const row of rows) {
     const fault = (text) => found.push(row.id + ": " + text + ". Add an in=<path> column to its row in " + TABLE);
     const covered = (target) => under(target).every((file) => row.fields.in.some((spec) => covers(spec, file)));
