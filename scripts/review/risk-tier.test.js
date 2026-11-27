@@ -113,3 +113,23 @@ test("landing_plan: a base from before the tier tool is judged by the checker's 
   const prog = spawnSync("bash", [LIB, "landing-plan", old, docs], { cwd: repo.dir, env: gitEnv(), encoding: "utf8" });
   assert.match(prog.stdout, /^TIER=T0\n/);
 });
+
+// The receipt rule (lib/self-eligible.sh) has no path list of its own: the base's tool says what a self receipt covers.
+test("self_eligible and receipt_floor take the receipt floor from the base copy of the tier tool", (t) => {
+  const repo = scratch(t);
+  const source = fs.readFileSync(TOOL, "utf8");
+  const strict = source.replace('row("docs", /^docs\\//, "T0", "docs", "t0", "self"', 'row("docs", /^docs\\//, "T0", "docs", "t0", "independent"');
+  assert.notEqual(strict, source, "the docs row was found and raised");
+  const base = repo.commit({ "scripts/verify/risk-tier.js": strict, "docs/a.md": "a\n" });
+  const lane = repo.commit({ "scripts/verify/risk-tier.js": source, "docs/a.md": "b\n" });
+  const docs = repo.commit({ "docs/a.md": "c\n" });
+  const ask = (...call) => spawnSync("bash", ["-c", 'set -euo pipefail; SPLIT_CHECK=/nonexistent; source "$1"; source "${1%/*}/self-eligible.sh"; shift; "$@" || { printf "%s\n" "$SELF_REASON"; exit 1; }', "floor-test", LIB, ...call], { cwd: repo.dir, env: gitEnv(), encoding: "utf8" });
+  const refused = ask("self_eligible", base, lane);
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stdout, /^independent receipt is required: \w+\.\.\w+ changes files that are not docs or tests:\n  docs\/a\.md \(docs\)\n  scripts\/verify\/risk-tier\.js \(gate, hook, check or tool code\)$/m);
+  assert.equal(ask("receipt_floor", base, lane).stdout, "independent\n");
+  assert.equal(ask("self_eligible", lane, docs).status, 0, "the next base holds the usual rules");
+  assert.equal(ask("receipt_floor", lane, docs).stdout, "self\n");
+  const empty = ask("self_eligible", docs, docs);
+  assert.match(empty.stdout, /changes no files, so there is nothing a self receipt can cover/);
+});

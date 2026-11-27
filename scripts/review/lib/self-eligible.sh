@@ -1,54 +1,33 @@
 #!/usr/bin/env bash
-# Sourced by review-receipt.sh: which paths a self receipt may cover, and whether a range stays inside them.
-# Uses SPLIT_CHECK from the caller.
+# Sourced by review-receipt.sh: whether a self receipt may cover a range. Which paths a self receipt may cover is the
+# tier tool's answer (the RECEIPT floor of landing_plan, lib/risk-tier.sh, judged by the base of the range); the
+# conditions on what the range does to tests are here. Uses SPLIT_CHECK from the caller.
+# shellcheck source=scripts/review/lib/risk-tier.sh
+source "${BASH_SOURCE[0]%/*}/risk-tier.sh"
 
-is_test_path() {
-  case "$1" in
-    parentodo-ios/ParentodoTests/*|parentodo-ios/ParentodoUITests/*|functions/test/*|scripts/*.test.js) return 0 ;;
-  esac
-  return 1
-}
-
-# AGENTS.md and CLAUDE.md define this gate and agent behavior wherever they sit, so no lane approves them itself.
-# docs/ is an allowlist with carve-outs: agent skill configuration (docs/agents), editor config (docs/.obsidian),
-# and anything named skills/ or hooks/, which Claude Code can run.
-is_self_path() {
-  case "${1##*/}" in AGENTS.md|CLAUDE.md) return 1 ;; esac
-  is_test_path "$1" && return 0
-  case "$1" in
-    docs/.obsidian/*|docs/agents/*|*/skills/*|*/hooks/*|*/.claude/*|*/.agents/*) return 1 ;;
-    docs/*) return 0 ;;
-  esac
-  return 1
+# The lowest receipt kind that may cover <from>..<to>: self, attack or independent. Anything unclear is independent.
+receipt_floor() {
+  local floor
+  floor="$(landing_plan "$1" "$2" | sed -n 's/^RECEIPT=//p')"
+  case "$floor" in self|attack) printf '%s\n' "$floor" ;; *) printf 'independent\n' ;; esac
 }
 
 # True when <from>..<to> touches only docs/tests and drops no test or test file (--no-renames shows a rename as a delete). Sets SELF_REASON when it does not.
 SELF_REASON=""
 self_eligible() {
-  local from="$1" to="$2" meta path any=0 touches_tests=0 bad="" out old_mode new_mode
-  while IFS= read -r -d '' meta; do
-    IFS= read -r -d '' path
-    any=1
-    read -r old_mode new_mode _ _ status <<<"${meta#:}"
-    if [ "$old_mode" = 160000 ] || [ "$new_mode" = 160000 ]; then
-      bad="$bad  $path (submodule)"$'\n'
-    elif [ "$status" = D ] && is_test_path "$path"; then
-      bad="$bad  $path (test file deleted or renamed)"$'\n'
-    elif ! is_self_path "$path"; then
-      bad="$bad  $path"$'\n'
-    elif is_test_path "$path"; then
-      touches_tests=1
-    fi
-  done < <(git -c core.quotePath=false diff --raw -z --no-renames "$from" "$to")
-  if [ "$any" -eq 0 ]; then
+  local from="$1" to="$2" plan out
+  plan="$(landing_plan "$from" "$to")"
+  if [ "$(printf '%s\n' "$plan" | sed -n 's/^TIER=//p;s/^TOKENS=/:/p' | tr -d '\n')" = "T0:" ]; then
     SELF_REASON="independent receipt is required: $from..$to changes no files, so there is nothing a self receipt can cover"
     return 1
   fi
-  if [ -n "$bad" ]; then
-    SELF_REASON="independent receipt is required: $from..$to changes files that are not docs or tests:"$'\n'"$bad"
+  if [ "$(printf '%s\n' "$plan" | sed -n 's/^RECEIPT=//p')" != self ]; then
+    out="$(printf '%s\n' "$plan" | sed -n 's/^FLOOR=[a-z]* /  /p')"
+    SELF_REASON="independent receipt is required: $from..$to changes files that are not docs or tests:"$'\n'"${out:-  $(printf '%s\n' "$plan" | sed -n 's/^REASON=//p')}"
     return 1
   fi
-  if [ "$touches_tests" -eq 1 ]; then
+  # Every rule of the tier tool that takes a test has "test" in its id.
+  if printf '%s\n' "$plan" | grep '^HIT=.* [a-z0-9-]*test[a-z0-9-]*$' >/dev/null; then
     command -v node >/dev/null 2>&1 || { SELF_REASON="independent receipt is required: node is missing, so removed tests cannot be ruled out"; return 1; }
     if ! out="$(node "$SPLIT_CHECK" --self "$from" "$to" 2>&1)"; then
       SELF_REASON="independent receipt is required: $from..$to removes or renames tests:"$'\n'"$out"
