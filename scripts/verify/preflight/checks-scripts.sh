@@ -209,6 +209,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
   parentodo-ios/ParentodoTests/Fixtures/CivilMonth/vectors.json
   parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
+  parentodo-ios/ParentodoTests/SwiftSourceScan.swift
 )
 
 script_tests_digest_inputs() {
