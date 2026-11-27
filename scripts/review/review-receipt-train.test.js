@@ -108,7 +108,7 @@ test("range mode refuses a train's self-receipted docs lane whose merge takes th
   }
 });
 
-test("range mode refuses a lane that merges dev/build with -s ours and drops a receipted change", (t) => {
+function refusesOursMerge(t, { atOriginTip }) {
   const repo = integrationRepo(t, "dev/build");
   const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n" });
   git(repo, "checkout", "-q", "-b", "code-lane");
@@ -116,6 +116,7 @@ test("range mode refuses a lane that merges dev/build with -s ours and drops a r
   assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--ff-only", "code-lane");
+  if (atOriginTip) git(repo, "update-ref", "refs/remotes/origin/dev/build", reviewed);
   git(repo, "checkout", "-q", "-b", "docs-lane", start);
   commitFiles(repo, "docs-lane", { "docs/b.md": "b\n" });
   assert.equal(sh(repo, ...HOOKLESS, "merge", "-q", "-s", "ours", "-m", "merge dev/build into docs-lane", "dev/build").status, 0);
@@ -123,6 +124,99 @@ test("range mode refuses a lane that merges dev/build with -s ours and drops a r
   assert.match(git(repo, "diff", "--name-only", reviewed, merge), /functions\/src\/c\.js/, "pushing docs-lane to dev/build reverts code-lane");
   for (const [when, checked] of Object.entries(checkBeforeAndAfterFastForward(repo, reviewed, "docs-lane"))) {
     assert.notEqual(checked.status, 0, `${when}: the merge drops code-lane: ${outputOf(checked)}`);
+    assert.ok(outputOf(checked).includes(short(merge)), `${when}: ${outputOf(checked)}`);
+  }
+}
+
+test("range mode refuses a lane that merges dev/build with -s ours and drops a receipted change", (t) => refusesOursMerge(t, { atOriginTip: false }));
+
+// With dev/build at origin's tip, the lane merge has the graph of a pull of origin.
+test("range mode refuses a lane that merges dev/build at origin's tip with -s ours", (t) => refusesOursMerge(t, { atOriginTip: true }));
+
+// A non-fast-forward pull: origin/dev/build moved to tip while local dev/build made a docs commit of its own.
+function pullRepo(t, { origin, originReceipt = "self" }) {
+  const repo = integrationRepo(t, "dev/build");
+  const start = commitFiles(repo, "setup", { "docs/a.md": "a\n" });
+  git(repo, "checkout", "-q", "-b", "origin-tip");
+  const tip = commitFiles(repo, "bot: weekly", origin);
+  if (originReceipt) assert.equal((originReceipt === "self" ? recordSelf : record)(repo, `${start}..${tip}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  commitFiles(repo, "local docs", { "docs/l.md": "l\n" });
+  git(repo, "update-ref", "refs/remotes/origin/dev/build", tip);
+  return { repo, tip };
+}
+
+function pullMerge(repo, ...args) {
+  const merged = sh(repo, ...HOOKLESS, "merge", ...args);
+  assert.equal(merged.status, 0, outputOf(merged));
+  return git(repo, "rev-parse", "HEAD");
+}
+
+// pre-push judges tip..merge: local dev/build is still at tip, or already at the pull merge.
+function checkPull(repo, tip, merge) {
+  git(repo, "checkout", "-q", "--detach");
+  git(repo, "update-ref", "refs/heads/dev/build", tip);
+  return Object.entries(checkBeforeAndAfterFastForward(repo, tip, merge));
+}
+
+test("range mode accepts a pull of origin/dev/build that keeps both sides, with the puller's self receipt", (t) => {
+  const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
+  const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
+  for (const [when, checked] of checkPull(repo, tip, merge)) assert.equal(checked.status, 0, `${when}: ${outputOf(checked)}`);
+});
+
+test("range mode refuses a pull of origin/dev/build that adds content of its own", (t) => {
+  const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
+  pullMerge(repo, "--no-commit", "--no-ff", tip);
+  fs.writeFileSync(path.join(repo, "docs/own.md"), "own\n");
+  git(repo, "add", "-A");
+  const merge = pullMerge(repo, "--continue");
+  for (const [when, checked] of checkPull(repo, tip, merge)) {
+    assert.notEqual(checked.status, 0, `${when}: the pull merge adds docs/own.md`);
+    assert.match(outputOf(checked), /may not add content of its own/, `${when}: ${outputOf(checked)}`);
+    assert.ok(outputOf(checked).includes("docs/own.md"), `${when}: ${outputOf(checked)}`);
+  }
+});
+
+test("range mode refuses a pull of origin/dev/build that drops origin's change", (t) => {
+  const drops = {
+    "-s ours": (repo, tip) => pullMerge(repo, "-s", "ours", "-m", "pull origin dev/build", tip),
+    "the local copy of a file": (repo, tip) => {
+      pullMerge(repo, "--no-commit", "--no-ff", tip);
+      git(repo, "checkout", "HEAD", "--", "docs/a.md");
+      return pullMerge(repo, "--continue");
+    },
+  };
+  for (const [how, drop] of Object.entries(drops)) {
+    const { repo, tip } = pullRepo(t, { origin: { "docs/a.md": "a from origin\n" } });
+    const merge = drop(repo, tip);
+    assert.match(git(repo, "diff", "--name-only", tip, merge), /docs\/a\.md/, `${how}: pushing the pull reverts origin's docs/a.md`);
+    for (const [when, checked] of checkPull(repo, tip, merge)) {
+      assert.notEqual(checked.status, 0, `${how}, ${when}: ${outputOf(checked)}`);
+      assert.match(outputOf(checked), /git's clean merge/, `${how}, ${when}: ${outputOf(checked)}`);
+      assert.ok(outputOf(checked).includes(short(merge)), `${how}, ${when}: ${outputOf(checked)}`);
+    }
+  }
+});
+
+test("range mode refuses a pull whose merged parent is only a local branch or tag named origin/dev/build", (t) => {
+  for (const ref of ["refs/heads/origin/dev/build", "refs/tags/origin/dev/build"]) {
+    const { repo, tip } = pullRepo(t, { origin: { "docs/bot.md": "bot\n" } });
+    git(repo, "update-ref", "-d", "refs/remotes/origin/dev/build");
+    git(repo, "update-ref", ref, tip);
+    const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
+    for (const [when, checked] of checkPull(repo, tip, merge)) {
+      assert.notEqual(checked.status, 0, `${ref}, ${when}: only refs/remotes/origin/dev/build names origin's tip`);
+      assert.ok(outputOf(checked).includes(short(merge)), `${ref}, ${when}: ${outputOf(checked)}`);
+    }
+  }
+});
+
+test("range mode refuses a pull whose origin tip no receipt covers", (t) => {
+  const { repo, tip } = pullRepo(t, { origin: { "functions/src/c.js": "module.exports = 2;\n" }, originReceipt: null });
+  const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
+  for (const [when, checked] of checkPull(repo, tip, merge)) {
+    assert.notEqual(checked.status, 0, `${when}: origin/dev/build is a local ref and vouches for nothing`);
     assert.ok(outputOf(checked).includes(short(merge)), `${when}: ${outputOf(checked)}`);
   }
 });
