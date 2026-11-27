@@ -82,21 +82,15 @@ fi
 # The rule. Prints the playbooks this actor must still read, one word per line; nothing when it may proceed.
 missing() {
   [ -e "$actor_dir/loaded" ] || return 0
-  if [ -e "$actor_dir/reads-void" ]; then
-    printf 'bundled\nproject\n'
-    return 0
-  fi
   [ -e "$actor_dir/read/bundled" ] || echo bundled
   [ -e "$actor_dir/read/project" ] || echo project
 }
 
-# Voids the reads of the actor folder $1. reads-void is written first, so a clear that cannot finish (SessionStart
-# cannot block) still reads as "nothing read" until a later call finishes it.
 void_reads() {
-  [ -e "$1/read" ] || [ -e "$1/reads-void" ] || return 0
-  { : > "$1/reads-void"; } 2>/dev/null
-  rm -rf "$1/read" 2>/dev/null
-  [ ! -e "$1/read" ] && rm -f "$1/reads-void" 2>/dev/null
+  [ -e "$1/read" ] || return 0
+  mv "$1/read" "$1/read.void.$$.$RANDOM" 2>/dev/null || return 1
+  rm -rf "$1"/read.void.* 2>/dev/null
+  return 0
 }
 
 # Prints the nearest ancestor folder of $1 that ships this gate. Fails for a file of no such checkout (a lane
@@ -170,10 +164,6 @@ case "$mode:$event:$tool" in
       */"$project_playbook") fact=project ;;
       *) exit 0 ;;
     esac
-    if [ -e "$actor_dir/reads-void" ]; then
-      void_reads "$actor_dir" \
-        || cannot_run "could not clear the playbook reads that a compaction voided in $actor_dir, so this read does not count" "run chmod -R u+rwX on that folder"
-    fi
     # A temp file and a rename: a fact exists only whole, and two reads that finish together write two files.
     { mkdir -p "$actor_dir/read" && new=$(mktemp "$actor_dir/read/.new.XXXXXX") && printf '%s\n' "$path" > "$new" && mv -f "$new" "$actor_dir/read/$fact"; } 2>/dev/null \
       || cannot_run "cannot record the playbook read in $actor_dir/read" "make $HOME/.omo writable"
@@ -201,7 +191,7 @@ case "$mode:$event:$tool" in
     fi
     [ -z "$reminder" ] || echo "$reminder"
     if [ -n "$failed" ]; then
-      echo "POTETO PLAYBOOK GATE: could not clear the playbook reads after the context compaction in$failed. Those reads stay void until a playbook Read clears them. Fix: run chmod -R u+rwX on that folder." >&2
+      echo "POTETO PLAYBOOK GATE: could not void the playbook reads after the context compaction in$failed. The next call fails until that folder is writable. Fix: run chmod -R u+rwX on that folder." >&2
       exit 2
     fi
     exit 0

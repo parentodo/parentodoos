@@ -258,19 +258,13 @@ test("a compaction that cannot delete the reads still voids them, and one playbo
   const locked = dirsNamed(home, "read");
   assert.equal(locked.length, 1);
   fs.chmodSync(locked[0], 0o555);
-  const compact = a.compact();
-  assert.match(compact.stderr, /POTETO PLAYBOOK GATE: .*could not clear/);
+  ok(a.compact());
   const refused = a.edit();
-  assert.equal(refused.status, 2, "the old reads must not count after a failed clear");
+  assert.equal(refused.status, 2, "the old reads must not count after a compaction");
   assert.match(refused.stderr, namesBundled);
   assert.match(refused.stderr, namesProject);
   assert.equal(a.commitVerdict().status, 2);
-  const stuck = a.read(bundled);
-  assert.equal(stuck.status, 2);
-  assert.match(stuck.stderr, /could not clear/);
-  assert.equal(a.edit().status, 2);
 
-  fs.chmodSync(locked[0], 0o755);
   ok(a.read(bundled));
   const half = a.edit();
   assert.equal(half.status, 2, "the project read from before the compaction must not count");
