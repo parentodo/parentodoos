@@ -32,9 +32,28 @@ const liveNowRows = (rows) => pendingRows(rows).filter((row) => row.liveNow).map
 const purgedNoTombstoneRows = (rows) => rows.filter((row) => !row.liveNow && !row.tombstoned)
   .map(({ familyId, uid, purged, finished }) => ({ familyId, uid, purged, finished }));
 
+// An old revision's final pass deletes a family created again at a purged ID with no log line and leaves its users
+// linked, so a user whose family_id names a missing family is the only sign left.
+async function danglingUserLinks(db) {
+  const users = await db.collection("users").get();
+  const familyExists = {};
+  const rows = [];
+  for (const user of users.docs) {
+    const familyId = user.data()?.family_id;
+    if (typeof familyId !== "string" || !familyId) continue;
+    if (!(familyId in familyExists)) familyExists[familyId] = (await db.collection("family").doc(familyId).get()).exists;
+    if (familyExists[familyId]) continue;
+    const tombstoned = (await db.collection("purgedFamilies").doc(familyId).get()).exists;
+    rows.push({ familyId, uid: user.id, tombstoned });
+  }
+  return rows.sort((a, b) => a.familyId.localeCompare(b.familyId) || a.uid.localeCompare(b.uid));
+}
+
 const ROLLOUT_WAIT_SECONDS = 540;
 const ROLLOUT_POINT = `the old Functions revisions of deleteAccount, the account deletion sweep and the daily deleted-family purge serve no instances, and at least ${ROLLOUT_WAIT_SECONDS} s have passed since the Functions deploy finished`;
 const LAST_APPLY_RULE = `The last backfill --apply run that exits 0 must start only after ${ROLLOUT_POINT}. The ${ROLLOUT_WAIT_SECONDS} s timeoutSeconds of deleteAccount and the sweep is not enough on its own: Cloud Run does not stop an instance when a request times out, so an old instance can still purge a family without a tombstone. After that run, rerun check-family-id-reuse.js; it must exit 0 before the Rules deploy.`;
+const ROLLOUT_POINT_HOW = 'How the owner sees that the old revisions serve no instances: step 1 of "Family ID tombstone 배포 순서" in docs/policies/operations/firebase-deploy.md.';
+const LOG_SEARCH_RULE = "After the Rules deploy, also search the logs from the start of the Functions deploy for final_pass_family_present, as step 5 of that section says. Any hit means stop and ask the owner.";
 
 const toMillis = (value) => (value?.toMillis ? value.toMillis() : value instanceof Date ? value.getTime() : null);
 
@@ -84,6 +103,6 @@ function openDatabase(project, database) {
 }
 
 module.exports = {
-  DEFAULT_DATABASES, LIVE_NOW_OUTCOME, ROLLOUT_WAIT_SECONDS, ROLLOUT_POINT, LAST_APPLY_RULE,
-  lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, rebornFamilies, parseArgs, openDatabase,
+  DEFAULT_DATABASES, LIVE_NOW_OUTCOME, ROLLOUT_WAIT_SECONDS, ROLLOUT_POINT, LAST_APPLY_RULE, ROLLOUT_POINT_HOW, LOG_SEARCH_RULE,
+  lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, rebornFamilies, danglingUserLinks, parseArgs, openDatabase,
 };

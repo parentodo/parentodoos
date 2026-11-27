@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 const {
-  LIVE_NOW_OUTCOME, LAST_APPLY_RULE, lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, parseArgs, openDatabase,
+  LIVE_NOW_OUTCOME, LAST_APPLY_RULE, ROLLOUT_POINT_HOW, LOG_SEARCH_RULE, lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, parseArgs, openDatabase,
 } = require("./family-id-tombstone-queries");
 
 const USAGE = [
@@ -15,9 +15,11 @@ const USAGE = [
   `  purged true: ${LIVE_NOW_OUTCOME.true}.`,
   `  purged false: ${LIVE_NOW_OUTCOME.false}.`,
   "  Rerun with --apply until it exits 0. Exit 2 on a rerun still means stop and ask.",
+  `  ${ROLLOUT_POINT_HOW}`,
   `  ${LAST_APPLY_RULE}`,
   "  Only then deploy the Rules.",
   "  After the Rules deploy, rerun check-family-id-reuse.js. It must exit 0.",
+  `  ${LOG_SEARCH_RULE}`,
 ].join("\n");
 
 async function backfillDatabase(db, { apply, now }) {

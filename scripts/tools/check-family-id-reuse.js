@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 "use strict";
 const {
-  LIVE_NOW_OUTCOME, LAST_APPLY_RULE, ROLLOUT_POINT, lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, rebornFamilies, parseArgs,
-  openDatabase,
+  LIVE_NOW_OUTCOME, LAST_APPLY_RULE, ROLLOUT_POINT, ROLLOUT_POINT_HOW, LOG_SEARCH_RULE, lastParentRows, pendingRows, liveNowRows,
+  purgedNoTombstoneRows, rebornFamilies, danglingUserLinks, parseArgs, openDatabase,
 } = require("./family-id-tombstone-queries");
 
 const USAGE = [
@@ -16,12 +16,17 @@ const USAGE = [
   "  tombstone. Such an ID can be created again; the backfill writes its tombstone.",
   "  reborn: families at a tombstoned ID with no deleted_at (a family in its 30-day wait or mid-purge has one), or with",
   "  a created_at later than the tombstone's purged_at. created_at is chosen by the client, so it never clears a row.",
-  "  Exit 2 when any pendingLiveNow, purgedNoTombstone or reborn row exists, and 0 only when all three are empty.",
-  "  Before the Rules deploy, purgedNoTombstone rows mean run the backfill, and pendingLiveNow or reborn rows mean stop the",
-  "  deploy and ask the owner.",
+  "  danglingUserLinks: users whose family_id names a family/{id} that does not exist, tombstoned or not. An old",
+  "  revision's final pass deletes a family created again at a purged ID with no log line, and this row is then the sign.",
+  "  Exit 2 when any pendingLiveNow, purgedNoTombstone, reborn or danglingUserLinks row exists, and 0 only when all four are",
+  "  empty.",
+  "  Before the Rules deploy, purgedNoTombstone rows mean run the backfill, and pendingLiveNow, reborn or danglingUserLinks",
+  "  rows mean stop the deploy and ask the owner.",
   `  Skip the backfill only if a check run that started after ${ROLLOUT_POINT} shows no purgedNoTombstone row.`,
+  `  ${ROLLOUT_POINT_HOW}`,
   `  ${LAST_APPLY_RULE}`,
   "  Run it again after the Rules deploy; it must exit 0, and any row then means stop and ask the owner.",
+  `  ${LOG_SEARCH_RULE}`,
 ].join("\n");
 
 async function checkDatabase(db) {
@@ -34,6 +39,7 @@ async function checkDatabase(db) {
     pendingLiveNow: liveNowRows(rows),
     purgedNoTombstone: purgedNoTombstoneRows(rows),
     reborn: await rebornFamilies(db),
+    danglingUserLinks: await danglingUserLinks(db),
   };
 }
 
@@ -43,11 +49,12 @@ async function run(options, dbFor) {
   return report;
 }
 
-function findingLines(database, { pendingLiveNow, purgedNoTombstone, reborn }) {
+function findingLines(database, { pendingLiveNow, purgedNoTombstone, reborn, danglingUserLinks: dangling }) {
   return [
     ...pendingLiveNow.map(({ familyId, uid, purged }) => `${database}: pendingLiveNow ${familyId} (uid ${uid}, purged ${purged}): ${LIVE_NOW_OUTCOME[purged]}`),
     ...purgedNoTombstone.map(({ familyId, uid, purged, finished }) => `${database}: purgedNoTombstone ${familyId} (uid ${uid}, purged ${purged}, finished ${finished})`),
     ...reborn.map(({ familyId, reasons }) => `${database}: reborn ${familyId} (${reasons.join(", ")})`),
+    ...dangling.map(({ familyId, uid, tombstoned }) => `${database}: danglingUserLinks ${familyId} (uid ${uid}, tombstoned ${tombstoned})`),
   ];
 }
 

@@ -7,17 +7,15 @@ const backfill = require("./backfill-family-tombstones");
 const { run } = backfill;
 const check = require("./check-family-id-reuse");
 const fs = require("node:fs");
-const { parseArgs, LAST_APPLY_RULE, ROLLOUT_WAIT_SECONDS } = require("./family-id-tombstone-queries");
+const { parseArgs, LAST_APPLY_RULE, ROLLOUT_WAIT_SECONDS, ROLLOUT_POINT_HOW, LOG_SEARCH_RULE } = require("./family-id-tombstone-queries");
 const { fakeDb } = require("./family-id-tombstone-fake-db");
 
 const ROLLOUT_POINT_WORDS = `the old Functions revisions of deleteAccount, the account deletion sweep and the daily deleted-family purge serve no instances, and at least ${ROLLOUT_WAIT_SECONDS} s have passed since the Functions deploy finished`;
 const REPO = path.join(__dirname, "../..");
-const optionsOf = (file, binding) => {
-  const source = fs.readFileSync(path.join(REPO, file), "utf8");
-  const match = source.match(new RegExp(`const ${binding} = on(?:Call|Schedule)\\((\\{[^}]*\\}|"[^"]*")`));
-  assert.ok(match, `${file} defines ${binding}`);
-  const seconds = match[1].match(/timeoutSeconds:\s*(\d+)/);
-  return seconds ? Number(seconds[1]) : null;
+const exportedTimeout = (file, name) => {
+  const endpoint = require(path.join(REPO, "functions/src", file))[name]?.__endpoint;
+  assert.ok(endpoint, `functions/src/${file} exports ${name} as a Cloud Function`);
+  return typeof endpoint.timeoutSeconds === "number" ? endpoint.timeoutSeconds : null;
 };
 
 const PURGED_AT = new Date("2026-11-01T00:00:00Z");
@@ -199,12 +197,16 @@ test("the usage texts give each purged flag its own outcome and say when to reru
     assert.ok(usage.includes(LAST_APPLY_RULE), "both usage texts carry the rule for the last --apply run");
     assert.doesNotMatch(usage, /must start at least \d+ s after the Functions deploy/, "no text says the wait alone is enough");
     assert.match(usage, /purgedNoTombstone/);
+    assert.ok(usage.includes(ROLLOUT_POINT_HOW), "both usage texts point at how the owner sees the old-revision point");
+    assert.ok(usage.includes(LOG_SEARCH_RULE), "both usage texts carry the step 5 log search");
   }
+  assert.equal(ROLLOUT_POINT_HOW, 'How the owner sees that the old revisions serve no instances: step 1 of "Family ID tombstone 배포 순서" in docs/policies/operations/firebase-deploy.md.');
+  assert.equal(LOG_SEARCH_RULE, "After the Rules deploy, also search the logs from the start of the Functions deploy for final_pass_family_present, as step 5 of that section says. Any hit means stop and ask the owner.");
   assert.match(LAST_APPLY_RULE, new RegExp(`^The last backfill --apply run that exits 0 must start only after ${ROLLOUT_POINT_WORDS}\\. The ${ROLLOUT_WAIT_SECONDS} s timeoutSeconds of deleteAccount and the sweep is not enough on its own: Cloud Run does not stop an instance when a request times out`));
   assert.match(LAST_APPLY_RULE, /rerun check-family-id-reuse\.js; it must exit 0 before the Rules deploy\./);
   assert.match(check.USAGE, new RegExp(`Skip the backfill only if a check run that started after ${ROLLOUT_POINT_WORDS} shows no purgedNoTombstone row\\.`));
   assert.match(backfill.USAGE, /Rerun with --apply until it exits 0\./);
-  assert.match(check.USAGE, /Exit 2 when any pendingLiveNow, purgedNoTombstone or reborn row exists, and 0 only when all three are empty/);
+  assert.match(check.USAGE, /Exit 2 when any pendingLiveNow, purgedNoTombstone, reborn or danglingUserLinks row exists, and 0 only when all four are\n  empty\./);
 });
 
 test("parseArgs refuses an option-looking --database and a blank --project", () => {
@@ -248,9 +250,9 @@ test("A3: the purged false text follows the family's state, so a family created 
 });
 
 test("the rollout wait is the timeoutSeconds of deleteAccount and the account deletion sweep, and the daily purge sets none above it", () => {
-  assert.equal(optionsOf("functions/src/index-account.js", "deleteAccountCallable"), ROLLOUT_WAIT_SECONDS);
-  assert.equal(optionsOf("functions/src/index-notifications.js", "sweepAccountDeletionsSchedule"), ROLLOUT_WAIT_SECONDS);
-  const daily = optionsOf("functions/src/index-notifications.js", "purgeExpiredDeletedFamiliesCallable");
+  assert.equal(exportedTimeout("index-account.js", "deleteAccount"), ROLLOUT_WAIT_SECONDS);
+  assert.equal(exportedTimeout("index-notifications.js", "sweepAccountDeletions"), ROLLOUT_WAIT_SECONDS);
+  const daily = exportedTimeout("index-notifications.js", "purgeExpiredDeletedFamilies");
   assert.ok(daily === null || daily <= ROLLOUT_WAIT_SECONDS, `the daily purge timeoutSeconds ${daily} fits in the wait`);
 });
 
@@ -262,11 +264,17 @@ test("the deploy doc names the old-revision point, waits for it before the last 
   assert.ok(step(1).includes(`**이전 리비전 종료 시점**은 \`deleteAccount\`, 계정 삭제 sweep(\`sweepAccountDeletions\`), 매일 퍼지(\`purgeExpiredDeletedFamilies\`)의 이전 리비전이 띄운 인스턴스가 하나도 없고, Functions 배포가 끝나고 ${N}초 이상 지난 때다.`), "step 1 defines the point");
   assert.ok(step(1).includes(`${N}초는 \`deleteAccount\`와 sweep의 \`timeoutSeconds\`지만 그것만으로는 부족하다. Cloud Run은 요청 시간이 초과돼도 인스턴스를 멈추지 않는다.`), "step 1 says the wait alone is not enough");
   assert.match(step(1), /Container instance count/, "step 1 names how the owner sees the instances");
-  assert.ok(step(3).startsWith("3. **backfill**: **이전 리비전 종료 시점** 뒤에 시작한 점검에서 모든 DB의 `purgedNoTombstone`이 비어 있으면 건너뛴다."), "the skip needs a check after the point");
+  assert.ok(step(1).includes("Functions 배포를 시작한 시각과 끝난 시각을 적어 둔다."), "step 1 notes the deploy start time");
+  assert.ok(step(1).includes("`service_name`을 세 함수의 Cloud Run 서비스로 거른 뒤 `revision_name`으로 묶는다."), "step 1 filters the three services and groups by revision_name");
+  assert.ok(step(1).includes("`state`(active, idle)를 합친 값이 0이고, 0이 된 뒤 3분 이상 0으로 남아야 한다."), "step 1 sums active and idle and holds 3 minutes");  assert.ok(step(3).startsWith("3. **backfill**: **이전 리비전 종료 시점** 뒤에 시작한 점검에서 모든 DB의 `purgedNoTombstone`이 비어 있으면 건너뛴다."), "the skip needs a check after the point");
   assert.ok(step(3).includes("exit 0으로 끝난 마지막 `--apply` 실행은 **이전 리비전 종료 시점** 뒤에 시작해야 한다."), "the last --apply starts after the point");
   assert.ok(step(3).includes("그 뒤 2단계의 사전 점검을 다시 실행한다. exit 0이어야 Rules를 배포한다."), "the check reruns after the point, before the Rules");
   assert.ok(step(5).includes("exit 0이어야 한다."), "step 5 needs exit 0");
-  assert.ok(step(5).includes("`final_pass_family_present`"), "step 5 searches the log");
+  assert.ok(step(5).includes("이어서 소유자가 Functions 배포를 시작한 시각 이후의 로그에서 `final_pass_family_present`를 찾는다."), "step 5 searches the log from the deploy start");
+  assert.ok(step(5).includes('timestamp>="<Functions 배포를 시작한 시각, RFC 3339>"'), "the gcloud filter starts at the deploy start");
+  assert.doesNotMatch(step(5), /끝난 시각 이후|배포가 끝난 시각, RFC/, "the log window does not start at a deploy end");
+  assert.ok(step(5).includes("`danglingUserLinks`"), "step 5 reads the dangling user links row");
+  assert.ok(step(5).includes("**이전 리비전 종료 시점** 전에 이전 리비전의 final pass가 퍼지한 ID에 다시 만들어진 Family를 지우면 로그가 남지 않는다. 그때는 점검의 `danglingUserLinks`가 신호다."), "step 5 says an old final pass leaves no log line");
   assert.ok(step(5).includes("한 건이라도 있으면 배포를 멈추고 소유자에게 묻는다."), "a log hit means stop and ask");
   const seconds = [...section.matchAll(/(\d+)\s*(?:초|s\b)/g)].map((m) => Number(m[1]));
   assert.ok(seconds.length > 0 && seconds.every((s) => s === N), `every wait in the section is ${N}: ${seconds}`);

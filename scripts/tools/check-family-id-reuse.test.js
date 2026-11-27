@@ -41,6 +41,7 @@ test("the pre-deploy check counts the backfill's set per database and reports ho
       { familyId: "unflagged", uid: "pending", purged: false, finished: false },
     ],
     reborn: [],
+    danglingUserLinks: [],
   });
 });
 
@@ -145,6 +146,7 @@ const ROW_KINDS = {
   pendingLiveNow: { accountDeletions: { b: { database_done: false, families: { f: { case: "lastParent", purged: false } } } }, family: { f: { created_by: "b", deleted_at: PURGED_AT } }, purgedFamilies: { f: { purged_at: PURGED_AT } } },
   purgedNoTombstone: { accountDeletions: { b: { database_done: false, families: { f: { case: "lastParent", purged: true } } } } },
   reborn: { family: { f: { created_by: "x" } }, purgedFamilies: { f: { purged_at: PURGED_AT } } },
+  danglingUserLinks: { users: { u: { family_id: "f", member_id: "m" } } },
 };
 const CLEAN = { accountDeletions: { b: { database_done: false, families: { f: { case: "lastParent", purged: true } } } }, purgedFamilies: { f: { purged_at: PURGED_AT } } };
 
@@ -186,4 +188,24 @@ test("the real check CLI process exits 2 on any row and 0 on a clean database", 
   const clean = spawnCheck({ "parentodo-dev": CLEAN });
   assert.equal(clean.status, 0, clean.stderr);
   assert.match(clean.stdout, /"purgedNoTombstone": \[\]/);
+});
+
+test("residual: an old final pass deletes a family created again at a purged ID with no log line; the check lists the user still linked to it and exits 2", async () => {
+  const afterOldFinalPass = {
+    accountDeletions: { U: { database_done: true, families: {} } },
+    users: { B: { family_id: "F", member_id: "m1" }, C: { family_id: "live", member_id: "m2" }, D: { family_id: null, member_id: null } },
+    family: { live: { created_by: "C", deleted_at: null } },
+  };
+  const result = await captured(() => check.main(DEV, () => fakeDb(afterOldFinalPass, { readOnly: true }).db));
+  assert.equal(result.code, 2, "the old final pass is not silent to the check");
+  const report = JSON.parse(result.stdout)["parentodo-dev"];
+  assert.deepEqual(report.danglingUserLinks, [{ familyId: "F", uid: "B", tombstoned: false }], "only the link to a missing family is listed");
+  assert.deepEqual([report.pendingLiveNow, report.purgedNoTombstone, report.reborn], [[], [], []], "no other row sees it");
+  assert.match(result.stderr, /parentodo-dev: danglingUserLinks F \(uid B, tombstoned false\)/);
+});
+
+test("a user linked to a missing family at a tombstoned ID is listed with tombstoned true", async () => {
+  const seeded = { users: { B: { family_id: "F" } }, purgedFamilies: { F: { purged_at: PURGED_AT } } };
+  const report = await run({ databases: ["parentodo-dev"] }, () => fakeDb(seeded, { readOnly: true }).db);
+  assert.deepEqual(report["parentodo-dev"].danglingUserLinks, [{ familyId: "F", uid: "B", tombstoned: true }]);
 });
