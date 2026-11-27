@@ -130,8 +130,10 @@ const ALLOW = [
   ], reason: "writes the check pass; the merge gate still records" },
   { file: "scripts/build/build-paths.sh", scope: "remove_gate_stamps", lines: [
     "remove_gate_stamps() {",
-    "find -H \"$intermediates\" -name 'gate-*.stamp' -type f -delete",
-  ], reason: "deletes the gate-stamp.sh stamps; reads none" },
+    "find -H \"$intermediates\" -name 'gate-*.stamp' \\( -type f -o -type l \\) -delete",
+    "left=\"$(find -H \"$intermediates\" -name 'gate-*.stamp' \\( -type f -o -type l \\) -print)\"",
+    "echo \"remove_gate_stamps: could not remove the gate-stamp.sh stamps, so a gate build would skip on them: $left\" >&2",
+  ], reason: "deletes the gate-stamp.sh stamps and fails when one stays; skips nothing" },
   { file: "scripts/release/release-verify.sh", scope: "(top)", line: 'remove_gate_stamps "$RELEASE_APP_DD"', reason: "deletes the stamps of the app_build DerivedData before its xcodebuild" },
   { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'stamp="$DERIVED_FILE_DIR/gate-$name.stamp"', reason: GATE_XCODEBUILD },
   { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$current" ]; then', reason: GATE_XCODEBUILD },
@@ -403,6 +405,56 @@ function scan(root, rel) {
   return hits;
 }
 
+const allowed = (hit) => ALLOW.find((a) => glob(a.file).test(hit.file) && (a.scope === undefined || a.scope === hit.scope) && (a.line === undefined || a.line === hit.line) && (a.match === undefined || a.match.test(hit.line)) && (a.lines === undefined || a.lines.includes(hit.line)));
+
+// readSource keeps only "script: |" blocks and one-line script values, so any other way XcodeGen takes a build phase or
+// scheme action is a problem, unless ALLOW names its line. Inside a *Scripts list only the keys of a phase are known.
+const YML_SCRIPT_LISTS = /^(\s*)(?:preBuildScripts|postCompileScripts|postBuildScripts):\s*$/;
+const YML_PHASE_KEYS = new Set(["name", "script", "basedOnDependencyAnalysis", "inputFiles", "outputFiles", "inputFileLists", "outputFileLists", "shell", "showEnvVars", "runOnlyWhenInstalling", "discoveredDependencyFile"]);
+const YML_FILE_LISTS = new Set(["inputFiles", "outputFiles", "inputFileLists", "outputFileLists"]);
+const YML_SCRIPT_VALUE = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^>|*&{\[!%@`"'#\s][^#]*)$/;
+const YML_ANYWHERE = /(?:^|[\s{,])(?:include|preActions|postActions|script|shellScript)\s*:/;
+
+function yamlForms(text) {
+  const forms = [];
+  let list = -1;
+  let block = -1;
+  let key = "";
+  text.split("\n").forEach((line, i) => {
+    const trimmed = line.trim();
+    const lead = line.length - line.trimStart().length;
+    if (block >= 0 && (trimmed === "" || lead > block)) return;
+    block = -1;
+    if (trimmed === "" || trimmed.startsWith("#")) return;
+    const add = (why) => forms.push({ n: i + 1, line: trimmed, why });
+    if (list >= 0 && (lead < list || (lead === list && !trimmed.startsWith("- ")))) list = -1;
+    const opens = YML_SCRIPT_LISTS.exec(line);
+    if (opens) {
+      list = opens[1].length;
+      return;
+    }
+    const code = trimmed.replace(/\s+#\s.*$/, "");
+    if (list < 0) {
+      if (YML_ANYWHERE.test(code)) add("has an include, a scheme action or a script outside a preBuildScripts, postCompileScripts or postBuildScripts list");
+      return;
+    }
+    if (/^script:\s*\|[-+]?$/.test(trimmed)) {
+      block = lead;
+      return;
+    }
+    const m = /^(-\s+)?([\w.$-]+)\s*:\s*(.*)$/.exec(code);
+    if (!m) {
+      if (!(YML_FILE_LISTS.has(key) && /^-\s+\S/.test(code) && !/^-\s+[{*&]/.test(code))) add("is a list item or a line that is not a phase key");
+      return;
+    }
+    if (!YML_PHASE_KEYS.has(m[2]) || (m[1] && m[2] !== "name")) add("is a phase key check 76 does not read (" + m[2] + ")");
+    else if (/^[*&!]/.test(m[3])) add("is an alias, anchor or tag");
+    else if (m[2] === "script" && !YML_SCRIPT_VALUE.test(m[3])) add("is a script value other than a plain, quoted one-line or | block");
+    if (!m[1]) key = m[2];
+  });
+  return forms;
+}
+
 function check(root) {
   const problems = [];
   const warnings = [];
@@ -410,12 +462,19 @@ function check(root) {
   const files = closure(root, GATES, problems, warnings);
   const used = new Set();
   for (const hit of files.flatMap((f) => scan(root, f))) {
-    const entry = ALLOW.find((a) => glob(a.file).test(hit.file) && (a.scope === undefined || a.scope === hit.scope) && (a.line === undefined || a.line === hit.line) && (a.match === undefined || a.match.test(hit.line)) && (a.lines === undefined || a.lines.includes(hit.line)));
+    const entry = allowed(hit);
     if (entry) {
       used.add(entry.lines ? entry.lines.indexOf(hit.line) + " " + ALLOW.indexOf(entry) : entry);
       continue;
     }
     problems.push("GATE-NO-SKIP: " + hit.file + " reads a stamp, pass or cache (" + hit.line + ") in " + (hit.scope === "(top)" ? "its top level" : hit.scope + "()") + ", which reads no MERGE_GATE, so the merge gate could skip work on a file its own user can write, at " + hit.file + ":" + hit.n + ". Fix: under MERGE_GATE=true do not read it (run the work and still record the pass), or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
+  }
+  for (const rel of files.filter((f) => /\.ya?ml$/.test(f))) {
+    for (const f of yamlForms(fs.readFileSync(path.join(root, rel), "utf8"))) {
+      const entry = allowed({ file: rel, n: f.n, scope: "(top)", line: f.line });
+      if (entry) used.add(entry);
+      else problems.push("GATE-NO-SKIP: " + rel + ":" + f.n + " " + f.why + " (" + f.line + "), which check 76 does not read, so a stamp read there would go unseen. Fix: write the phase as '- name:' and 'script: |' with its lines below, or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
+    }
   }
   ALLOW.forEach((a, i) => {
     if (a.lines) {

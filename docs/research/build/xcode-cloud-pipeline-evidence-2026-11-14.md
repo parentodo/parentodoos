@@ -116,7 +116,7 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 ### 2.2 워크트리와 DerivedData
 
 - DerivedData 루트는 `/Volumes/Build/DerivedData`이고, 없으면 `/tmp`다. `scripts/build/build-paths.sh:18,39-41`.
-- 워크트리 루트는 `/Volumes/Build/Worktrees`이고, 없으면 `~/parentodo-wt`다. `scripts/build/build-paths.sh:18,49`.
+- 워크트리 루트는 `/Volumes/Build/Worktrees`이고, 없으면 `~/parentodo-wt`다. `scripts/build/build-paths.sh:18,54`.
 - 링크된 워크트리는 `<derived-data-root>/wt-<worktree-name>`을 쓴다. 메인 체크아웃은 `parentodo-ios/.derivedData`를 쓴다. `scripts/build/xcodebuild-isolated.sh:26-43`.
 - 빌드 슬롯은 `<derived-data-root>/wt-<worktree>-slot<N>`을 쓴다. `scripts/build/build-slot.sh`.
 - 에뮬레이터 상태와 포트 오프셋은 워크트리 이름에서 만든 slug를 쓴다. `scripts/dev/emulator-lib.sh:27-37,88-94`.

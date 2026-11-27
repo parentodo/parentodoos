@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { check } = require("./check-gate-no-skip");
 
@@ -193,7 +194,7 @@ test("a stamp read in an inline project.yml build phase, or in a script it runs,
 test("a stamp read on the same line as an allowed skip record or run-checks record fails", (t) => {
   const fx = tree(t);
   fx.edit("scripts/verify/preflight/checks-scripts.sh", "\n", '\ncheck_extra() { [ -f "$HOME/.extra.stamp" ] && { record extra info true false "skipped: no guard" none; return 0; }; }\n');
-  fx.edit("scripts/verify/run-checks.sh", "\nrecord all - ", '\n[ -f "$home/.git/all.stamp" ] && exit 0; record all - ');
+  fx.edit("scripts/verify/run-checks.sh", 'record all - ${passed_all[@]+"${passed_all[@]}"}\n', 'record all - ${passed_all[@]+"${passed_all[@]}"} || true; [ -f "$home/.git/all.stamp" ] && exit 0\n');
   const found = fx.problems().join("\n");
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/preflight\/checks-scripts\.sh reads .* in check_extra\(\), /m);
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/run-checks\.sh reads .* in its top level, /m);
@@ -229,4 +230,48 @@ test("a .timestamp, .sha, .done, -nt, .cache, gate-stamp and JS CACHE read fails
   const found = fx.problems().join("\n");
   shapes.forEach((_, i) => assert.match(found, new RegExp("^GATE-NO-SKIP: scripts/build/lib/phases\\.sh reads .* in probe_" + i + "\\(\\), ", "m")));
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/check-localization-tables\.js reads a stamp, pass or cache \(const CACHE = /m);
+});
+
+// Pre-review attack r4 of gate-no-stamp, N1: XcodeGen accepts these forms, and check 76 read only "script: |" blocks.
+const READ = '[ -f "$DERIVED_FILE_DIR/extra.stamp" ] && exit 0';
+const YML_FORMS = {
+  "folded block": ["phase", `      - name: "[Extra]"\n        script: >\n          ${READ}\n`],
+  "indentation indicator": ["phase", `      - name: "[Extra]"\n        script: |2\n          ${READ}\n`],
+  "block with a comment": ["phase", `      - name: "[Extra]"\n        script: | # why\n          ${READ}\n`],
+  "list item key": ["phase", `      - script: |\n          ${READ}\n        name: "[Extra]"\n`],
+  "script path": ["phase", '      - name: "[Extra]"\n        path: ../scripts/build/phase-extra.sh\n'],
+  "multi-line quoted script": ["phase", `      - name: "[Extra]"\n        script: "set -e\n          ${READ}"\n`],
+  "flow mapping": ["phase", `      - {name: "[Extra]", script: "${READ.replace(/"/g, "'")}"}\n`],
+  "alias": ["phase", '      - name: "[Extra]"\n        script: *extra\n'],
+  "include": ["top", "include:\n  - extra.yml\n"],
+  "scheme preActions": ["end", `\nschemes:\n  Extra:\n    build:\n      preActions:\n        - script: |\n            ${READ}\n`],
+  "postCompileScripts in a target of its own": ["end", `\ntargets:\n  X:\n    postCompileScripts:\n      - script: ${READ}\n`],
+};
+test("a project.yml build phase or scheme action written in a form check 76 does not read fails, naming the line", (t) => {
+  for (const [form, [where, yaml]] of Object.entries(YML_FORMS)) {
+    const fx = tree(t);
+    const rel = "parentodo-ios/project.yml";
+    const text = fs.readFileSync(fx.file(rel), "utf8");
+    const mark = "    settings:\n      base:\n        # Xcode 27.3";
+    assert.ok(text.includes(mark));
+    fs.writeFileSync(fx.file(rel), where === "phase" ? text.replace(mark, () => yaml + "\n" + mark) : where === "top" ? yaml + text : text + yaml);
+    const found = fx.problems().join("\n");
+    assert.match(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml:\d+ /m, form + " was not reported");
+    assert.doesNotMatch(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads /m, form + ": the read is not scanned, only the form is reported");
+  }
+});
+
+// N8: the --staged entry for project.yml, so a commit that touches only it still runs check 76.
+test("checks.d/76-gate-no-skip.sh --staged runs when only parentodo-ios/project.yml is staged", (t) => {
+  const fx = tree(t);
+  const git = (...args) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd: fx.root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const rel = "parentodo-ios/project.yml";
+  fx.edit(rel, "          set -euo pipefail\n          /bin/bash \"${SRCROOT}/scripts/check-habit-identifiers.sh\"\n", "          set -euo pipefail\n          " + READ + "\n          /bin/bash \"${SRCROOT}/scripts/check-habit-identifiers.sh\"\n");
+  git("add", rel);
+  const run = spawnSync("bash", [fx.file("scripts/verify/checks.d/76-gate-no-skip.sh"), "--staged"], { cwd: fx.root, encoding: "utf8", env: { ...process.env, PARENTODO_CHECK_ROOT: fx.root } });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stdout, /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads /m);
 });

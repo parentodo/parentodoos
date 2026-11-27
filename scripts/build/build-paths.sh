@@ -38,11 +38,16 @@ build_scratch_root() {
 
 derived_data_root() { build_scratch_root DerivedData /tmp; }
 
-# -H: a symlinked Intermediates.noindex is still searched.
+# -H: a symlinked Intermediates.noindex is still searched. A stamp that is a symlink goes too, since gate-stamp.sh
+# reads through it. find -delete exits 0 when an unlink fails, so a second find proves none is left.
 remove_gate_stamps() {
-  local intermediates="$1/Build/Intermediates.noindex"
-  if [ -d "$intermediates" ]; then
-    find -H "$intermediates" -name 'gate-*.stamp' -type f -delete
+  local intermediates="$1/Build/Intermediates.noindex" left
+  [ -d "$intermediates" ] || return 0
+  find -H "$intermediates" -name 'gate-*.stamp' \( -type f -o -type l \) -delete
+  left="$(find -H "$intermediates" -name 'gate-*.stamp' \( -type f -o -type l \) -print)"
+  if [ -n "$left" ]; then
+    echo "remove_gate_stamps: could not remove the gate-stamp.sh stamps, so a gate build would skip on them: $left" >&2
+    return 1
   fi
 }
 

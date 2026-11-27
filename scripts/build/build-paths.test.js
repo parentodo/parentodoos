@@ -47,3 +47,41 @@ test("an unknown command is a usage error", () => {
   assert.equal(result.status, 4);
   assert.match(result.stderr, /derived-data-root or worktree-root/);
 });
+
+function stampTree(t) {
+  const dd = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-stamps-"));
+  t.after(() => {
+    spawnSync("chmod", ["-R", "u+rwx", dd]);
+    fs.rmSync(dd, { recursive: true, force: true });
+  });
+  const build = path.join(dd, "Build", "Intermediates.noindex", "Parentodo.build");
+  fs.mkdirSync(build, { recursive: true });
+  return { dd, build };
+}
+
+function removeStamps(dd) {
+  return spawnSync("bash", ["-c", 'set -euo pipefail; source "$1"; remove_gate_stamps "$2"; echo continued', "x", scriptPath, dd], { encoding: "utf8" });
+}
+
+// Pre-review attack r4 of gate-no-stamp, N2: gate-stamp.sh reads a stamp through a symlink, and find -type f skipped it.
+test("remove_gate_stamps removes a stamp that is a symlink and leaves what it points to", (t) => {
+  const { dd, build } = stampTree(t);
+  const target = path.join(dd, "kept");
+  fs.writeFileSync(target, "digest\n");
+  fs.symlinkSync(target, path.join(build, "gate-swiftlint.stamp"));
+  fs.writeFileSync(path.join(build, "gate-plain.stamp"), "digest\n");
+  const result = removeStamps(dd);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(fs.readdirSync(build), []);
+  assert.equal(fs.existsSync(target), true);
+});
+
+test("remove_gate_stamps fails and names a stamp it cannot delete", (t) => {
+  const { dd, build } = stampTree(t);
+  fs.writeFileSync(path.join(build, "gate-swiftlint.stamp"), "digest\n");
+  fs.chmodSync(build, 0o555);
+  const result = removeStamps(dd);
+  assert.notEqual(result.status, 0, "removal reported success with a stamp left");
+  assert.doesNotMatch(result.stdout, /continued/);
+  assert.match(result.stderr, /gate-swiftlint\.stamp/);
+});
