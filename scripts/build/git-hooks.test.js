@@ -193,6 +193,27 @@ test("pre-push decides the run of a commit by the remote refs it goes to, never 
   }
 });
 
+// 2026-11-27 (check63-landing-base): lib/landing-base.js reads PARENTODO_PUSH_REF, and a lane ref at the local dev/build
+// tip is its own base there. A commit pushed to main and to a lane with no trusted base was run once with the first
+// ref listed, so the lane ref could make main's checks judge nothing.
+test("pre-push runs a commit pushed to main and to an unchecked lane as main, in either order", (t) => {
+  const { hooks } = hookTree(t);
+  const ran = path.join(hooks, "../../../ran-ref.txt");
+  fs.rmSync(path.join(hooks, "../../verify/run-checks.sh"));
+  fs.writeFileSync(path.join(hooks, "../../verify/run-checks.sh"), `#!/usr/bin/env bash\necho "$* $PARENTODO_PUSH_REF" >> ${JSON.stringify(ran)}\n`, { mode: 0o755 });
+  const ranModes = () => (fs.existsSync(ran) ? fs.readFileSync(ran, "utf8").trim().split("\n") : []);
+  const { repo, ok } = repoWithRemote(t);
+  const tip = ok("rev-parse", "dev/build");
+  const lane = `refs/heads/dev/build ${tip} refs/heads/chore/y ${ZERO}\n`;
+  const main = `refs/heads/dev/build ${tip} refs/heads/main ${ZERO}\n`;
+  for (const input of [lane + main, main + lane]) {
+    const before = ranModes().length;
+    const result = spawnSync("bash", [path.join(hooks, "pre-push"), "origin", "unused-url"], { cwd: repo, encoding: "utf8", env, input });
+    assert.equal(result.status, 0, output(result));
+    assert.deepEqual(ranModes().slice(before), [`--commit ${tip} refs/heads/main`], input);
+  }
+});
+
 // Review r6 of hooks-targeted: a commit that broke scripts/build/build-paths.sh (checks 11 and 50 run it) got the range
 // run from a trusted base, passed, and was recorded. A change to the check harness gets every check on the whole tree.
 test("pre-push gives a lane push that changes the check harness every check on the whole tree, from a trusted base too", (t) => {
