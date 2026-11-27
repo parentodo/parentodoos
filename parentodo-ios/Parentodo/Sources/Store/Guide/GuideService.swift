@@ -132,8 +132,7 @@ final class GuideService {
     // MARK: - Onboarding
 
     /// The bundled Guides onboarding offers for the entered children: all of them before any child is entered.
-    func catalog(for children: [Child]) -> [GuideCatalogEntry] {
-        let guides = GuideLoader.loadAll()
+    func catalog(for children: [Child], from guides: [Guide] = GuideLoader.loadAll()) -> [GuideCatalogEntry] {
         guard !children.isEmpty else {
             return guides.map { GuideCatalogEntry(guide: $0, matchingChildCount: nil) }
         }
@@ -146,9 +145,10 @@ final class GuideService {
     /// Each selected Guide for each new child it applies to, Guide by Guide. `childInputs` and `childMemberIds`
     /// are in `children` order; a child past the end of either is skipped.
     func onboardingAdds(
-        _ guideIds: Set<String>, children: [Child], childInputs: [ChildInput], childMemberIds: [String]
+        _ guideIds: Set<String>, children: [Child], childInputs: [ChildInput], childMemberIds: [String],
+        from guides: [Guide] = GuideLoader.loadAll()
     ) -> [GuideOnboardingAdd] {
-        GuideLoader.loadAll().filter { guideIds.contains($0.id) }.flatMap { guide in
+        guides.filter { guideIds.contains($0.id) }.flatMap { guide in
             children.indices.compactMap { index -> GuideOnboardingAdd? in
                 guard index < childInputs.count, index < childMemberIds.count,
                       guide.isApplicable(to: children[index]) else { return nil }
@@ -166,10 +166,11 @@ final class GuideService {
 
     /// Sends `onboardingAdds` in order and stops at the first failure.
     func addForOnboarding(
-        _ guideIds: Set<String>, children: [Child], childInputs: [ChildInput], childMemberIds: [String]
+        _ guideIds: Set<String>, children: [Child], childInputs: [ChildInput], childMemberIds: [String],
+        from guides: [Guide] = GuideLoader.loadAll()
     ) async throws {
         for add in onboardingAdds(
-            guideIds, children: children, childInputs: childInputs, childMemberIds: childMemberIds
+            guideIds, children: children, childInputs: childInputs, childMemberIds: childMemberIds, from: guides
         ) {
             try await store.createFromGuide(guide: add.guide, memberId: add.memberId, anchorDate: add.anchorDate)
         }

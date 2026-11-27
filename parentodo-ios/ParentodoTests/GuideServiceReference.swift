@@ -2,8 +2,8 @@ import Foundation
 @testable import Parentodo
 
 /// Copies of the Guide logic that Views and ViewModels held at dev/build 8756773e, before GuideService.
-/// Where the old code read Calendar.current or Date.now, the copy takes a parameter, so a comparison can
-/// feed it the store's calendar and clock and test the move apart from the calendar change.
+/// Where the old code read Calendar.current, Date.now or the device region's Guides, the copy takes a parameter,
+/// so a comparison can feed it the store's calendar and clock and test the move apart from the calendar change.
 enum GuideLogicReference {
     /// The GuideDetailView state its Guide logic read.
     struct DetailState {
@@ -114,9 +114,9 @@ enum GuideLogicReference {
     }
 
     static func onboardingAdds(
-        childMemberIds: [String], selectedGuideIds: Set<String>, children: [Child], childInputs: [ChildInput]
+        childMemberIds: [String], selectedGuideIds: Set<String>, children: [Child], childInputs: [ChildInput],
+        allGuides: [Guide]
     ) -> [OnboardingAdd] {
-        let allGuides = GuideLoader.loadAll()
         let selectedGuides = allGuides.filter { selectedGuideIds.contains($0.id) }
         var adds: [OnboardingAdd] = []
         for guide in selectedGuides {
@@ -140,8 +140,7 @@ enum GuideLogicReference {
 
     // MARK: GuideSelectionView (Views/Onboarding):11-18,150-163
 
-    static func onboardingGuides(children: [Child]) -> [Guide] {
-        let guides = GuideLoader.loadAll()
+    static func onboardingGuides(children: [Child], guides: [Guide]) -> [Guide] {
         guard !children.isEmpty else { return guides }
         return guides.filter { guide in
             children.contains { guide.isApplicable(to: $0) }

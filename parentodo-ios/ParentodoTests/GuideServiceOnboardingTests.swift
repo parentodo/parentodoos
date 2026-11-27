@@ -12,6 +12,19 @@ struct GuideServiceOnboardingTests {
     private static let now = Fixtures.instant("2026-11-27T03:00:00Z")
     private static let calendar = Fixtures.calendar(.gregorian, timeZone: "Asia/Seoul")
 
+    /// Every anchor type and two Guides for a born child, so no test depends on the simulator's region.
+    private static let guides = [
+        Fixtures.guide("birth-a", anchorType: .birthDate),
+        Fixtures.guide("birth-b", anchorType: .birthDate),
+        Fixtures.guide("school", anchorType: .schoolEntryDate, schoolSystem: .koreanElementary),
+        Fixtures.guide("due", anchorType: .dueDate),
+        Fixtures.guide("wedding", anchorType: .weddingDate)
+    ]
+
+    private static var guideLists: [[Guide]] {
+        [guides] + ["KR", "JP", "US"].map { GuideLoader.loadAll(region: $0) }
+    }
+
     private static func child(isBorn: Bool) -> Child {
         Child(name: "Child", birthday: "2024/01/01", gender: .male, avatarStyle: .baby, isBorn: isBorn)
     }
@@ -40,28 +53,32 @@ struct GuideServiceOnboardingTests {
             ChildInput(name: "b", gender: "Girl", birthDate: Fixtures.instant("2027-03-01T03:00:00Z"), isBorn: false),
             ChildInput(name: "c", gender: "Boy", birthDate: Fixtures.instant("2013-05-04T03:00:00Z"), isBorn: true)
         ]
-        let allIds = Set(GuideLoader.loadAll().map(\.id))
-        try #require(!allIds.isEmpty)
-        let selections: [Set<String>] = [allIds.union(["unknown-guide"]), Set(allIds.prefix(1)), []]
         let memberLists = [["m1", "m2", "m3"], ["m1", "m2"], []]
-        var sawAdds = false
-        for selection in selections {
-            for memberIds in memberLists {
-                for inputCount in [3, 1] {
-                    let expected = Reference.onboardingAdds(
-                        childMemberIds: memberIds, selectedGuideIds: selection,
-                        children: children, childInputs: Array(inputs.prefix(inputCount))
-                    )
-                    let adds = service.onboardingAdds(
-                        selection, children: children,
-                        childInputs: Array(inputs.prefix(inputCount)), childMemberIds: memberIds
-                    ).map { Reference.OnboardingAdd(guideId: $0.guide.id, memberId: $0.memberId, anchorDate: $0.anchorDate) }
-                    #expect(adds == expected, "\(selection.count) Guides, members \(memberIds), inputs \(inputCount)")
-                    sawAdds = sawAdds || !expected.isEmpty
+        for guides in Self.guideLists {
+            let allIds = Set(guides.map(\.id))
+            try #require(!allIds.isEmpty)
+            let selections: [Set<String>] = [allIds.union(["unknown-guide"]), Set(allIds.prefix(1)), []]
+            var sawAdds = false
+            for selection in selections {
+                for memberIds in memberLists {
+                    for inputCount in [3, 1] {
+                        let expected = Reference.onboardingAdds(
+                            childMemberIds: memberIds, selectedGuideIds: selection,
+                            children: children, childInputs: Array(inputs.prefix(inputCount)), allGuides: guides
+                        )
+                        let adds = service.onboardingAdds(
+                            selection, children: children,
+                            childInputs: Array(inputs.prefix(inputCount)), childMemberIds: memberIds, from: guides
+                        ).map {
+                            Reference.OnboardingAdd(guideId: $0.guide.id, memberId: $0.memberId, anchorDate: $0.anchorDate)
+                        }
+                        #expect(adds == expected, "\(selection.count) Guides, members \(memberIds), inputs \(inputCount)")
+                        sawAdds = sawAdds || !expected.isEmpty
+                    }
                 }
             }
+            #expect(sawAdds, "\(guides.map(\.id))")
         }
-        #expect(sawAdds)
     }
 
     @Test("addForOnboarding stops at the first failure and sends nothing after it")
@@ -72,7 +89,7 @@ struct GuideServiceOnboardingTests {
         store.currentUserId = "user-1"
         store.members = [Fixtures.parent(userId: "user-1")]
         let service = try #require(store.guides)
-        let bornGuides = GuideLoader.loadAll().filter { $0.isApplicable(to: Self.child(isBorn: true)) }
+        let bornGuides = Self.guides.filter { $0.isApplicable(to: Self.child(isBorn: true)) }
         try #require(bornGuides.count >= 2)
         let input = ChildInput(name: "a", gender: "Boy", birthDate: Self.now, isBorn: true)
 
@@ -82,7 +99,8 @@ struct GuideServiceOnboardingTests {
                 Set(bornGuides.map(\.id)),
                 children: [Self.child(isBorn: true), Self.child(isBorn: true)],
                 childInputs: [input, input],
-                childMemberIds: ["m1", ""]
+                childMemberIds: ["m1", ""],
+                from: bornGuides
             )
         }
         #expect(repo.capturedGuideId == bornGuides[0].id)
@@ -99,14 +117,20 @@ struct GuideServiceOnboardingTests {
             [Self.child(isBorn: false)],
             [Self.child(isBorn: true), Self.child(isBorn: false), Self.child(isBorn: true)]
         ]
+        for guides in Self.guideLists {
+            for children in childLists {
+                let catalog = service.catalog(for: children, from: guides)
+                let expected = Reference.onboardingGuides(children: children, guides: guides)
+                let label = "\(guides.map(\.id)), \(children.count) children"
+                #expect(catalog.map(\.guide.id) == expected.map(\.id), "\(label)")
+                #expect(
+                    catalog.map(\.matchingChildCount) == expected.map { Reference.targetCount(guide: $0, children: children) },
+                    "\(label)"
+                )
+            }
+        }
         for children in childLists {
-            let catalog = service.catalog(for: children)
-            let expected = Reference.onboardingGuides(children: children)
-            #expect(catalog.map(\.guide.id) == expected.map(\.id), "\(children.count) children")
-            #expect(
-                catalog.map(\.matchingChildCount) == expected.map { Reference.targetCount(guide: $0, children: children) },
-                "\(children.count) children"
-            )
+            #expect(!service.catalog(for: children, from: Self.guides).isEmpty, "\(children.count) children")
         }
     }
 
