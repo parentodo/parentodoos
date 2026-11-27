@@ -264,5 +264,12 @@
     "removed": true,
     "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
     "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: dropping --gate from the local-build row reports the anchor pass alone",
+    "to": "js: dropping --gate from the local-build row reports the anchor rest row alone",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest; the check is named for what it finds.",
+    "commit": "0000000"
   }
 ]
