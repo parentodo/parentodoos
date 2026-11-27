@@ -117,3 +117,89 @@ test("lane commands that only look like these forms stay allowed", () => {
     assert.equal(evaluate(command).allowed, true, command);
   }
 });
+
+// Round 2: forms the pre-review attack found. KEY is the word a quote, a parameter default or a comment can hide.
+const KEY = { "firebase deploy": 1, "push to main": 1, "--no-verify": 2, "check pass": 2 };
+const quote = (text) => "'" + text.replace(/'/g, "'\\''") + "'";
+const nest = (text, n) => (n ? nest('bash -c "' + text.replace(/[\\"$`]/g, "\\$&") + '"', n - 1) : text);
+const atKey = (w, k, f) => line(w.map((x, i) => (i === k ? f(x) : x)));
+const ROUND2_FORMS = {
+  "line after a comment with an apostrophe": (w) => "# don't run this yet\n" + line(w),
+  "line after a command and a comment": (w) => "cd /tmp; # it's fine\n" + line(w),
+  "line after a comment that holds <<EOF": (w) => "echo x # <<EOF\n" + line(w) + "\nEOF",
+  "nine brace pairs past the budget": (w, k) => atKey(w, k, (x) => x + "{,}".repeat(9)),
+  "six brace pairs": (w, k) => atKey(w, k, (x) => x + "{,}".repeat(6)),
+  "bash -c five deep with a quote in the name": (w, k) => nest(atKey(w, k, (x) => x.slice(0, 3) + "''" + x.slice(3)), 5),
+  "bash -Cc": (w) => "bash -Cc " + quote(line(w)),
+  "sh -Ec": (w) => "sh -Ec " + quote(line(w)),
+  "zsh -Nc": (w) => "zsh -Nc " + quote(line(w)),
+  "zsh repeat": (w) => "repeat 1 " + line(w),
+  "parameter default": (w, k) => atKey(w, k, (x) => "${x:-" + x + "}"),
+  "taskpolicy": (w) => "taskpolicy -c utility " + line(w),
+  "PS4 substitution": (w) => "PS4=" + quote("$(" + line(w) + ")") + " bash -xc :",
+};
+for (const [name, words] of Object.entries(FORBIDDEN)) {
+  for (const [form, make] of Object.entries(ROUND2_FORMS)) {
+    const command = make(words, KEY[name]);
+    test(name + " is refused as " + form + ": " + JSON.stringify(command.slice(0, 120)), () => {
+      assert.equal(evaluate(command).allowed, false, command);
+    });
+  }
+}
+
+test("input past the parser's work budget is refused", () => {
+  for (const command of [
+    "echo " + "$(".repeat(150) + "x" + ")".repeat(150) + "; firebase deploy",
+    "echo " + "$(".repeat(150) + "x" + ")".repeat(150),
+    "echo " + "{".repeat(40000),
+    "echo " + "{".repeat(20000) + "; git push origin HEAD:main",
+  ]) {
+    const verdict = evaluate(command);
+    assert.equal(verdict.allowed, false, command.slice(0, 40));
+    assert.equal(verdict.id, "PARSE-BUDGET", command.slice(0, 40));
+  }
+});
+
+test("lane forms that round 1 refused by mistake are allowed", () => {
+  for (const command of [
+    "git log -n 3 --oneline | grep commit; $X",
+    "grep -n commit notes.txt; $EDITOR notes.txt",
+    "grep -rn source docs; cat > /tmp/n.md <<'EOF'\nfirebase deploy needs the owner.\nEOF",
+    "hc send imac/t1 'go'; cat > /tmp/b.md <<'EOF'\nReport DONE (sha). Do not deploy anything.\nEOF",
+    "hc send imac/t1 'go'; cat > /tmp/b.md <<'EOF'\nWork on the SD card (~/work). Never use --no-verify here.\nEOF",
+    "ssh imac uptime; cat > /tmp/b.md <<'EOF'\nBuild it (see a.md). Then push your branch.\nEOF",
+    "F=($(git ls-files)); git push origin fix/x",
+    "local -a F=( $(git ls-files) b ); echo $F",
+    "cd /x; F=(${(f)\"$(git ls-files 'a' | grep -v b)\"}); git push origin fix/x",
+  ]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("comments, option groups and defaults that run nothing forbidden stay allowed", () => {
+  for (const command of [
+    "echo hi # it's fine",
+    "make # x | firebase deploy",
+    "git commit -m x # don't forget\ngit push origin fix/x",
+    "cat <<EOF # it's a note\nhello\nEOF",
+    "echo a#b 'x # y' \"${#x}\" $#",
+    "bash -Cc 'git status'",
+    "git -C ${W:-.} push origin fix/x",
+    "repeat 3 echo hi",
+    "taskpolicy -b git status",
+    "PS4='+ ' bash -xc 'git status'",
+    "printf %s x{,}{,}{,}{,}{,}{,}{,}{,}{,}",
+  ]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a piped heredoc and a heredoc written then run on its line are still read", () => {
+  for (const command of [
+    "cat <<'EOF' | bash\ngit push origin HEAD:main\nEOF",
+    "cat > x.sh <<'EOF' && bash x.sh\nfirebase deploy\nEOF",
+    "bash -s <<'EOF'\ng=git; $g push origin HEAD:main\nEOF",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+});

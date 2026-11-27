@@ -200,6 +200,6 @@
     "from": "js: the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone",
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
     "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
-    "commit": "0000000"
+    "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
   }
 ]
