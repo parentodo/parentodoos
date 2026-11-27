@@ -28,7 +28,7 @@ const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/v
 
 // dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
 // first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
-function repoWithLane(files, base = GATE) {
+function repoWithLane(files, base = GATE, links = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-"));
   const origin = path.join(tmp, "origin.git");
   const repo = path.join(tmp, "repo");
@@ -40,6 +40,10 @@ function repoWithLane(files, base = GATE) {
   for (const [rel, from] of Object.entries(base)) {
     put(repo, rel, fs.readFileSync(from));
     fs.chmodSync(path.join(repo, rel), fs.statSync(from).mode & 0o777);
+  }
+  for (const [rel, target] of Object.entries(links)) {
+    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    fs.symlinkSync(target, path.join(repo, rel));
   }
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
@@ -77,6 +81,36 @@ test("policy, server and config never count as design or docs", () => {
     assert.equal(classify([file]).tier, "full", file);
   }
   assert.equal(classify(["docs/plans/x.md"]).tier, "docs");
+});
+
+// Review r2 of 09ace64d: Sources/Views/Z.swift -> docs/research/z.md makes z.md app source, so an edit of z.md needs
+// the gate of the link's path. Without the links, the same edit is docs.
+const VIEWS_LINK = { rel: "parentodo-ios/Parentodo/Sources/Views/Z.swift", target: "../../../../docs/research/z.md" };
+
+test("a file a symlink points at gets the tier of the link's path, through chains and linked folders", () => {
+  assert.equal(classify(["docs/research/z.md"]).tier, "docs");
+  assert.equal(classify(["docs/research/z.md"], [VIEWS_LINK]).tier, "design");
+  const chain = classify(["docs/research/z.md"], [VIEWS_LINK, { rel: "parentodo-ios/Parentodo/Sources/Store/A.swift", target: "../Views/Z.swift" }]);
+  assert.equal(chain.tier, "full");
+  assert.deepEqual(chain.reasons, ["docs/research/z.md: logic, server, rules, scripts or configuration (read as parentodo-ios/Parentodo/Sources/Store/A.swift through a symlink)"]);
+  assert.equal(classify(["docs/shared/B.swift"], [{ rel: "parentodo-ios/Parentodo/Sources/Shared", target: "../../../docs/shared" }]).tier, "full");
+  assert.equal(classify(["docs/plans/x.md"], [VIEWS_LINK, { rel: "CLAUDE.md", target: "AGENTS.md" }, { rel: "parentodo-ios/Parentodo/Sources/Out.swift", target: "/tmp/docs/plans/x.md" }]).tier, "docs");
+  assert.equal(classify(["docs/x.md"], [{ rel: "docs/L", target: "." }]).tier, "docs", "a link loop ends");
+});
+
+test("the merge gate, its plan and diff-risk.js give an edit of a symlink's target the link's tier", () => {
+  const repo = repoWithLane(["docs/research/z.md"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") }, { [VIEWS_LINK.rel]: VIEWS_LINK.target });
+  const node = (...args) => spawnSync("node", args, { cwd: repo, encoding: "utf8" });
+  assert.match(node("scripts/verify/diff-risk.js", "--range", "dev/build..lane").stdout, /^DIFF-RISK tier=design files=1$/m);
+  git(repo, "checkout", "-q", "lane");
+  assert.match(node("scripts/verify/merge-gate.js", "--plan", "dev/build").stdout, /^TIER=design$/m);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build changes only design files, and no design gate passed/);
+  git(repo, "commit", "-qm", "Merge lane");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build changes only design files/);
+  git(repo, "update-ref", "refs/gates/design/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  assert.deepEqual(checkPush(repo), []);
 });
 
 test("refuses a pushed logic merge with no full gate, and accepts it once the tree is stamped", () => {
