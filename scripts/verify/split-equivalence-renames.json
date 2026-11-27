@@ -186,6 +186,6 @@
     "from": "js: a staged changed-paths.js that lists nothing for a real change fails check 53, never a silent pass",
     "to": "js: a changed-paths.js that lists nothing for a real change fails check 53, never a silent pass",
     "reason": "Review r2 of script-test-deps: a staged changed-paths.js is now a harness file, so check 53 runs the full set without the lister and the r1 probe can no longer stage it. The test now breaks the lister in the base commit and stages only a data change; it still proves an empty list for a real change fails with NO_CHANGED_PATHS. Renamed in the commit that adds this entry; the sha follows in the next commit.",
-    "commit": "0000000"
+    "commit": "0fa575040507f4819be508a8c10b1c797fa69aea"
   }
 ]
