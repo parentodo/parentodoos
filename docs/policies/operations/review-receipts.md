@@ -52,6 +52,24 @@
 - **훅 없이 들어온 착지**: fast-forward(pre-merge-commit 이 돌지 않는다, post-merge·pre-push 가 `check-review-receipts.sh` 를 돌린다)와 `--no-verify` 머지도 사본을 읽는다. `check-review-receipts.sh` 는 착지마다 `verify --report` 를 부르고, 이것은 그 착지를 덮은 영수증의 head 에 대해 `verify-report` 와 같은 검사(사본, 해시, 보고서 규칙, 레인 보고서 마지막 줄)를 한다. 그래서 영수증을 받아들이는 모든 경로(pre-merge-commit, 머지 중 pre-commit, post-merge, pre-push, CI)가 사본을 읽는다(2026-11-27 리뷰 r2). 예외는 이 규칙의 base 인 dev/build `573bf71c`(`check-review-receipts.sh` 의 `REPORT_SINCE`)의 조상인 착지다. 그 착지는 착지할 때 받은 검사(`verify`)만 다시 받는다. 그 영수증은 사본이 없고 일부는 Lane-Status 줄보다 오래되어, `verify-report` 가 그 전 25 착지 중 3 개(`468a8b4e`, `17aa71c5`, `e85b7071`)를 `RECEIPT-LEGACY` 로 거부한다. 판별은 영수증 필드가 아니라 커밋 조상 관계이고, pin 커밋이 없는 clone 은 모든 착지를 검사한다.
 - 테스트: `scripts/review/review-receipt-store.test.js`.
 
+## 사전 공격 증거 (Pre-review attack)
+
+- **규칙**: DONE-VERIFIED 보고 전에 diff 를 쓰지 않은 새 서브에이전트가 표준 브리프(`review/prereview-brief.md`)로 공격한다. 저자 본인의 공격은 세지 않는다. 브리프는 `review-receipt.sh prereview-brief --head <sha>` 가 출력한다(첫 줄 `prereview-brief: <브리프 sha256>`, 브리프 본문, 마지막 줄 `Head: <sha>`). 저자는 그 출력을 공격자 프롬프트 맨 앞에 붙이고, 범위 설명은 그 뒤에만 덧붙인다.
+- **레인 보고서 절**: 마지막 `## Pre-review attack` 절이 다음 `## ` 제목이나 `Lane-Status:` 줄 앞에서 끝나며 아래 모양이다. 독립 영수증은 `--evidence` 보고서, self 영수증은 `--report` 보고서를 본다.
+  ```
+  ## Pre-review attack
+  Head: <공격한 40자 head sha>
+  Attacker: agent:claude:<agentId> (model <모델>)
+  Tried: <시도한 것>
+  Proved: <증명한 것, 없으면 none>
+  ```
+  공격자 id 는 `--author`·`--reviewer` 와 달라야 하고 Head 는 기록하는 head 와 같아야 한다. 거부 사유는 `REPORT-PREREVIEW`.
+- **transcript 증거**: Claude Code 서브에이전트는 `<CLAUDE_CONFIG_DIR 또는 ~/.claude>/projects/<cwd-slug>/<부모 세션>/subagents/agent-<id>.jsonl` 에 기록을 남긴다. `record` 는 그 파일이 서브에이전트(isSidechain)의 것이고 첫 프롬프트에 브리프 digest 줄·본문·head 가 있음을 확인한 뒤 `attackerTranscripts`(`<id> <sha256> <bytes> <model>` 을 `;` 로 연결)를 영수증에 쓴다. 다른 런타임이나 다른 위치는 `--attacker-transcript <id>=<경로>` 로 지정한다. `import` 는 항목이 없으면 거부하고, 이 머신에 transcript 가 있으면 앞 `<bytes>` 바이트의 해시를 다시 본다(없으면 경고만). `verify-report` 는 있는 transcript 만 같은 방식으로 본다.
+- **한계**: transcript 는 그 id 의 서브에이전트가 표준 브리프를 받았음을 증명한다. 저자가 브리프 뒤에 붙인 유도 문구가 없었음은 증명하지 못한다.
+- **Playbook 증거**: 레인 보고서에 `Playbook: <poteto-mode playbooks/*.md 절대 경로> ...` 줄이 있어야 한다(`REPORT-PLAYBOOK`). 저자가 `agent:claude:<세션 id>` 이면 `record` 가 그 메인 세션 transcript(`projects/<cwd-slug>/<세션 id>.jsonl`)에서 그 경로의 `Read` tool_use 를 찾고, 영수증에 `playbook: "<경로> <파일 sha256>"` 을 쓴다. 다른 런타임은 줄만 필요하다. `import` 는 항목을 요구하고, `verify-report` 와 `import` 는 파일과 transcript 가 이 머신에 있을 때만 해시와 Read 를 다시 본다.
+- **적용 범위**: head 가 `LEGACY_BEFORE` 의 조상이 아닌 영수증(또는 그 커밋이 없는 clone)만.
+- 테스트: `scripts/review/review-receipt-prereview.test.js`.
+
 ## 순서 규칙의 배경
 
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
