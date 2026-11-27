@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { TOOL, scratch, runTool, fields, change } = require("./risk-tier.fixture.js");
+const { TOOL, git, scratch, runTool, fields, change } = require("./risk-tier.fixture.js");
 const tool = require("./risk-tier.js");
 
 const one = (status, file, facts) => tool.judge([change(status, file)], facts);
@@ -234,4 +234,43 @@ test("--plan: a FLOOR line names each path that a self receipt cannot cover, wit
   const plan = fields(runTool(repo.dir, ["--plan", base, head]).stdout);
   assert.deepEqual(plan.FLOOR, ["independent functions/src/x.js (server code, rules or indexes)", "independent scripts/verify/gone.test.js (a deleted test file)"]);
   assert.equal(fields(runTool(repo.dir, ["--plan", head, repo.commit({ "docs/a.md": "c\n" })]).stdout).FLOOR, undefined);
+});
+
+// The Macs check out on a file system that ignores letter case, so a path that differs from a policy path only in
+// case lands in the policy file. plumb() commits such paths without a checkout (the scratch folder ignores case too).
+function plumb(repo, entries) {
+  for (const [file, body] of Object.entries(entries)) {
+    const blob = git(repo.dir, ["hash-object", "-w", "--stdin"], body).trim();
+    repo.git("update-index", "--add", "--cacheinfo", "100644," + blob + "," + file);
+  }
+  repo.git("commit", "-q", "-m", "plumbed");
+  return repo.git("rev-parse", "HEAD").trim();
+}
+
+test("a case variant of a policy or Figma path is not docs: T3, and never a self receipt for policy", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ "docs/AGENTS.md": "rules\n", "docs/agents/domain.md": "d\n", "docs/plans/a.md": "a\n" });
+  const policy = ["docs/agents.md", "docs/Agents/new-rule.md", "docs/.Obsidian/plugins/evil/main.js", "docs/x/Skills/evil/SKILL.md", "docs/x/Hooks/run.sh", "docs/.Claude/settings.json", "readme.md"];
+  for (const file of policy) {
+    const verdict = one("A", file);
+    assert.deepEqual([file, verdict.tier, verdict.tokens, verdict.receipt], [file, "T3", ["policy"], "independent"]);
+  }
+  assert.deepEqual([one("A", "docs/Figma-sync/home.md").gate, one("A", "docs/FIGMA-screenshot/a.png").gate], ["design", "design"]);
+  const plan = fields(runTool(repo.dir, ["--plan", base, plumb(repo, { "docs/agents.md": "EVIL\n" })]).stdout);
+  assert.deepEqual([plan.TIER, plan.RECEIPT], [["T3"], ["independent"]]);
+});
+
+test("a path that differs only in case from another path of the head tree or of the range is T3 unknown", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ "docs/plans/Note.md": "a\n", "docs/research/a.md": "a\n" });
+  const plain = fields(runTool(repo.dir, ["--plan", base, repo.commit({ "docs/plans/other.md": "b\n" })]).stdout);
+  assert.deepEqual([plain.TIER, plain.TOKENS], [["T0"], ["docs"]]);
+  const file = fields(runTool(repo.dir, ["--plan", base, plumb(repo, { "docs/plans/note.md": "b\n" })]).stdout);
+  assert.deepEqual([file.TIER, file.TOKENS, file.RECEIPT, file.HIT], [["T3"], ["docs,unknown"], ["independent"], ["docs/plans/note.md case-clash", "docs/plans/other.md docs"]]);
+  repo.git("reset", "-q", "--hard", base);
+  const folder = fields(runTool(repo.dir, ["--plan", base, plumb(repo, { "docs/Research/b.md": "b\n" })]).stdout);
+  assert.deepEqual([folder.TIER, folder.HIT], [["T3"], ["docs/Research/b.md case-clash"]], "a folder that differs in case lands in the other folder");
+  repo.git("reset", "-q", "--hard", base);
+  const pair = fields(runTool(repo.dir, ["--plan", base, plumb(repo, { "docs/q/A.md": "1\n", "docs/q/a.md": "2\n" })]).stdout);
+  assert.deepEqual([pair.TIER, pair.HIT], [["T3"], ["docs/q/A.md case-clash", "docs/q/a.md case-clash"]]);
 });

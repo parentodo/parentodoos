@@ -21,11 +21,12 @@ const { execFileSync } = require("node:child_process");
 /** @typedef {"t0"|"t1"|"t2"|"design"|"full"} GateKind  design and full are both T3 */
 /** @typedef {"self"|"attack"|"independent"} ReceiptFloor */
 /** @typedef {{path:string, status:string, oldMode:string, newMode:string}} Change  one entry of git diff --raw --no-renames */
-/** @typedef {{free:Set<string>, t2:Set<string>}} Facts  script tests no other file names, and T2 members that are proven */
+/** @typedef {{free:Set<string>, t2:Set<string>, clash:Set<string>}} Facts  script tests no other file names, T2 members that are proven, paths that meet another path when letter case is ignored */
 /** @typedef {{id:string, test:(c:Change, f:Facts)=>boolean, tier:Tier, token:Token, gate:GateKind, receipt:ReceiptFloor, why:string}} Rule */
 /** @typedef {{tier:Tier, tokens:Token[], reason:string, gate:GateKind, receipt:ReceiptFloor, hits:{path:string, rule:string}[]}} Verdict */
 
-const POLICY = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$|^(README|GLOSSARY)\.md$/;
+// The Macs check out on a file system that ignores letter case, so docs/agents.md is docs/AGENTS.md there.
+const POLICY = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$|^(README|GLOSSARY)\.md$/i;
 const IOS = /^parentodo-ios\//;
 const IOS_TEST = /^parentodo-ios\/Parentodo(UI)?Tests\//;
 const DESIGN = /^parentodo-ios\/Parentodo\/Sources\/(Views|DesignSystem)\/|\.xcstrings$|(^|\/)Assets\.xcassets\/|^parentodo-ios\/ParentodoTests\/(RenderTests\/|(DS[A-Za-z]*|DesignSystem[A-Za-z]*|DesignToken[A-Za-z]*)Tests\.swift$)/;
@@ -43,13 +44,14 @@ const row = (id, test, tier, token, gate, receipt, why) => ({ id, test: test ins
 /** @type {Rule[]} */
 const RULES = [
   row("gitlink", (c) => c.oldMode === "160000" || c.newMode === "160000", "T3", "unknown", "full", "independent", "a submodule link"),
+  row("case-clash", (c, f) => f.clash.has(c.path), "T3", "unknown", "full", "independent", "a path that differs from another path only in letter case"),
   row("policy", POLICY, "T3", "policy", "full", "independent", "policy or agent configuration"),
   row("ios-design-test-lost", (c) => gone(c) && IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "independent", "a deleted design test"),
   row("ios-design-test", (c) => IOS_TEST.test(c.path) && DESIGN.test(c.path), "T3", "ios", "design", "self", "design tests of the app"),
   row("ios-test", (c) => !gone(c) && IOS_TEST.test(c.path), "T3", "ios", "full", "self", "tests of the app"),
   row("ios-design", DESIGN, "T3", "ios", "design", "independent", "screen, design system, strings or asset files"),
   row("ios", IOS, "T3", "ios", "full", "independent", "app code or its project (a deleted app test too)"),
-  row("figma-notes", /^docs\/figma-(sync|screenshot)\//, "T3", "docs", "design", "self", "Figma notes or screenshots"),
+  row("figma-notes", /^docs\/figma-(sync|screenshot)\//i, "T3", "docs", "design", "self", "Figma notes or screenshots"),
   row("docs", /^docs\//, "T0", "docs", "t0", "self", "docs"),
   row("test-lost", (c) => gone(c) && isTest(c.path), "T3", "tests", "full", "independent", "a deleted test file"),
   row("fn-unit-test", FN_UNIT_TEST, "T1", "tests", "t1", "self", "functions unit tests"),
@@ -104,7 +106,7 @@ function joinGate(a, b) {
  * @param {Change[]} changes @param {Partial<Facts>} [facts] @returns {Verdict}
  */
 function judge(changes, facts = {}) {
-  const known = { free: facts.free || new Set(), t2: facts.t2 || new Set() };
+  const known = { free: facts.free || new Set(), t2: facts.t2 || new Set(), clash: facts.clash || new Set() };
   const hits = changes.map((c) => ({ path: c.path, rule: RULES.find((rule) => rule.test(c, known)) }));
   const tier = hits.reduce((top, hit) => higher(TIERS, top, hit.rule.tier), "T0");
   const gate = hits.reduce((top, hit) => joinGate(top, hit.rule.gate), "t0");
@@ -204,6 +206,20 @@ function proveT2(rev, list = T2_PATHS, cwd = process.cwd()) {
   return { members, problems };
 }
 
+/** Boundary. The changed paths that hold a file or folder name which another path of the head tree or of the range spells in another letter case. @returns {Set<string>} */
+function caseClashes(head, changes, cwd) {
+  const spellings = new Map();
+  const parts = (file) => {
+    const out = [];
+    for (let at = file.length; at > 0; at = file.lastIndexOf("/", at - 1)) out.push(file.slice(0, at));
+    return out;
+  };
+  for (const file of [...git(cwd, ["ls-tree", "-r", "-z", "--name-only", head]).split("\0").filter(Boolean), ...changes.map((c) => c.path)]) {
+    for (const part of parts(file)) spellings.set(part.toLowerCase(), (spellings.get(part.toLowerCase()) || new Set()).add(part));
+  }
+  return new Set(changes.map((c) => c.path).filter((file) => parts(file).some((part) => spellings.get(part.toLowerCase()).size > 1)));
+}
+
 /** Boundary. What judge() cannot see in a path: asked on the head tree. @returns {Facts} */
 function factsFor(head, changes, cwd = process.cwd()) {
   const tests = changes.filter((c) => !gone(c) && SCRIPT_TEST.test(c.path)).map((c) => c.path);
@@ -211,7 +227,7 @@ function factsFor(head, changes, cwd = process.cwd()) {
   const globs = T2_PATHS.map(globRe);
   const touched = changes.filter((c) => globs.some((re) => re.test(c.path))).map((c) => c.path);
   const proven = touched.length > 0 && proveT2(head, T2_PATHS, cwd).problems.length === 0;
-  return { free: new Set(tests.filter((file) => !named.has(file))), t2: new Set(proven ? touched : []) };
+  return { free: new Set(tests.filter((file) => !named.has(file))), t2: new Set(proven ? touched : []), clash: caseClashes(head, changes, cwd) };
 }
 
 const UNKNOWN = { tier: "T3", tokens: ["unknown"], gate: "full", accepts: ["full"], receipt: "independent", rows: [], hits: [] };
