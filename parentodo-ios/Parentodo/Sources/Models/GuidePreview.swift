@@ -1,6 +1,5 @@
 import Foundation
 
-/// One Guide item resolved against a child's anchor, as the assignment screen lists it.
 struct ResolvedGuideEntry {
     let item: GuideItem
     let window: ResolvedWindow
@@ -25,16 +24,13 @@ struct GuideSaveState {
     }
 }
 
-/// What adding one Guide for one child would create.
 struct GuidePreview {
     /// nil while the child has no birth date and none was confirmed.
     let anchorDate: Date?
-    /// The Gregorian school entry year with the user's adjustment; nil unless the Guide anchors on school entry.
+    /// Gregorian even when the store calendar is not; nil unless the Guide anchors on school entry.
     let entryYear: Int?
-    /// In Guide order (`sortOrder`).
     let items: [ResolvedGuideEntry]
     let needsBirthDate: Bool
-    /// A typed birth date may not be later than this.
     let latestBirthDate: Date
 
     var isAnchorReady: Bool {
@@ -51,8 +47,7 @@ struct GuidePreview {
     }
 }
 
-/// A Guide onboarding offers, with how many of the entered children it applies to;
-/// `matchingChildCount` is nil when no child was entered yet.
+/// `matchingChildCount` is nil before any child is entered, where the screen shows generic text.
 struct GuideCatalogEntry: Identifiable {
     let guide: Guide
     let matchingChildCount: Int?
@@ -67,8 +62,6 @@ extension Guide {
         items.sorted { $0.sortOrder < $1.sortOrder }
     }
 
-    /// Gregorian birth year + the school system's offset (6 without one) + `adjust`;
-    /// nil for a Guide that does not anchor on school entry.
     func schoolEntryYear(birthDate: Date, adjust: Int, calendar: Calendar) -> Int? {
         guard anchorType == .schoolEntryDate else { return nil }
         let birthYear = Calendar.gregorian(matching: calendar).component(.year, from: birthDate)

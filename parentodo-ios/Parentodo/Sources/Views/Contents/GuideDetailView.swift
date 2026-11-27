@@ -30,11 +30,11 @@ struct GuideDetailView: View {
     /// this sheet is open, the preview then has no anchor instead of anchoring on the picker's default.
     private var pickedBirthDate: Date? {
         guard selectedChild?.birthDate == nil, !showDatePicker else { return nil }
-        return pickedDate ?? store.clock()
+        return pickedDate
     }
 
     private var pickedDateBinding: Binding<Date> {
-        Binding(get: { pickedDate ?? preview?.latestBirthDate ?? store.clock() }, set: { pickedDate = $0 })
+        Binding(get: { pickedDate ?? preview?.latestBirthDate ?? .distantPast }, set: { pickedDate = $0 })
     }
 
     private var preview: GuidePreview? {
@@ -99,6 +99,10 @@ struct GuideDetailView: View {
                 )
                 .background(DSColor.surfacePage)
                 .toolbar(.hidden, for: .navigationBar)
+                .onChange(of: showDatePicker) { _, isShowing in
+                    // The picker's default is fixed when it first opens, so the preview and the save share one anchor.
+                    if isShowing, pickedDate == nil { pickedDate = preview?.latestBirthDate }
+                }
                 .alert(saveConfirmationMessage, isPresented: saveConfirmationBinding) {
                     Button(AppStrings.common("app.action.confirm", defaultValue: "Confirm")) {
                         saveState.savedCount = nil

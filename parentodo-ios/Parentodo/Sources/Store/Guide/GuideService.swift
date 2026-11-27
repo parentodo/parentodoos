@@ -19,7 +19,6 @@ struct GuideSubscriptionSummary: Identifiable {
     }
 }
 
-/// The Guide alert Home shows. An upgrade notice is shown before an ended-items notice.
 enum GuideNotice: Equatable {
     case upgrade(String)
     case ended(GuideEndedNotice)
@@ -32,7 +31,6 @@ enum GuideAddResult: Equatable {
     case notReady
 }
 
-/// One Guide add that onboarding sends for one new child.
 struct GuideOnboardingAdd {
     let guide: Guide
     let memberId: String
