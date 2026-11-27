@@ -438,6 +438,9 @@ test("a # right after a subshell ( inside $( ) is a comment, and the line after 
       'echo "$(true; (#x\'\n echo y) )"; ' + w + '; echo "\'"',
       'echo "$( (# note\n ' + w + ') )"',
       'echo "$(echo "${x:-" # "}")"; ' + w + '; echo "\'"',
+      'echo "$(echo (#x) )"; ' + w,
+      'echo "$(ls (#i)readme*)"; ' + w,
+      'x="$(print -l (#q) )"; ' + w,
     ]) {
       assert.equal(evaluate(command).allowed, false, command);
     }
