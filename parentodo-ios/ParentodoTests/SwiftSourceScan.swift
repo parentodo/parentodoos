@@ -12,8 +12,8 @@ import Foundation
 ///
 /// A / outside a literal or a comment is an operator. Only the compiler can tell a bare /.../ regex literal from
 /// division, and two scanners that guessed both read real calls wrong. So the scan does not guess: where a bare regex
-/// could open, at a line start, after whitespace or not after an operand, with a later / on its line that could close
-/// it, it reports a diagnostic whatever the regex would hold, and swiftFiles(under:) and readSwift(at:) refuse the
+/// could open, at a line start, after whitespace or not after an operand, with another / later on its line, it
+/// reports a diagnostic whatever the regex would hold, and swiftFiles(under:) and readSwift(at:) refuse the
 /// file. A pin that reads an unreadable file fails; it never reads green. Each file is scanned once: both return the
 /// scan.
 ///
@@ -141,7 +141,8 @@ struct SwiftSourceScan {
         var afterOperand = false
         var word = ""
         var inWord = false
-        var last: Unicode.Scalar?
+        /// How many . were emitted just before this scalar, with nothing between: a name after exactly one is a member.
+        var dots = 0
 
         init(source: [Unicode.Scalar], keep: Bool) {
             self.source = source
@@ -183,7 +184,7 @@ struct SwiftSourceScan {
         private mutating func emitCode(_ scalar: Unicode.Scalar) {
             emit(scalar)
             if Self.isIdentifier(scalar) {
-                if !inWord { word = last == "." ? "." : "" }
+                if !inWord { word = dots == 1 ? "." : "" }
                 word.unicodeScalars.append(scalar)
                 inWord = true
                 afterOperand = word.hasPrefix(".") || !Self.keywords.contains(word)
@@ -193,7 +194,7 @@ struct SwiftSourceScan {
                 inWord = false
                 afterOperand = scalar == ")" || scalar == "]" || postfix
             }
-            last = scalar
+            dots = scalar == "." ? dots + 1 : 0
             atLineStart = false
             spaced = false
         }
@@ -202,7 +203,7 @@ struct SwiftSourceScan {
         private mutating func endOperand() {
             word = ""
             inWord = false
-            last = nil
+            dots = 0
             afterOperand = true
             atLineStart = false
             spaced = false
@@ -225,6 +226,7 @@ struct SwiftSourceScan {
                     readRawIdentifier()
                 } else if scalar.properties.isWhitespace {
                     inWord = false
+                    dots = 0
                     spaced = true
                     advance()
                 } else {
@@ -248,15 +250,15 @@ struct SwiftSourceScan {
         }
 
         /// Whether the / here, read as an operator, might open a bare regex literal: it is at a line start, after
-        /// whitespace or not after an operand, the next scalar can open a regex, and a later / on this line, not after
-        /// whitespace, could close it. What the regex would hold does not matter: a body that spells a needle adds a
-        /// match, and one with a quote or a comment opener hides one. A backslash protects nothing here.
+        /// whitespace or not after an operand, the next scalar is not a space or a ), and another / follows on this
+        /// line. What the regex would hold does not matter: a body that spells a needle adds a match, and one with a
+        /// quote or a comment opener hides one. A backslash protects nothing here.
         private func couldOpenRegex() -> Bool {
             guard atLineStart || spaced || !afterOperand,
-                  let next = peek(1), !next.properties.isWhitespace, next != ")" else { return false }
+                  let next = peek(1), next != " ", next != ")" else { return false }
             var ahead = 1
             while let scalar = peek(ahead), !Self.isLineEnd(scalar) {
-                if scalar == "/", let before = peek(ahead - 1), !before.properties.isWhitespace { return true }
+                if scalar == "/" { return true }
                 ahead += 1
             }
             return false
@@ -296,6 +298,7 @@ struct SwiftSourceScan {
             } while depth > 0 && index < source.count
             if depth > 0 { diagnostics.append(Diagnostic(line: opened, problem: .openComment)) }
             inWord = false
+            dots = 0
             spaced = true
         }
 
