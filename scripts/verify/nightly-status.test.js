@@ -28,7 +28,7 @@ function status(t, { latest = null, verdict = null, verdictAgeHours = 0 } = {}) 
   return { ...r, dir };
 }
 const row = (what) => "2026-11-26T03:30:00 " + what + " " + SHA + " 61s something log=/tmp/n.log";
-const RED = "NIGHTLY-RED: " + row("FAIL") + ". Fix: read /tmp/n.log, fix the failing replay suite, or rerun scripts/verify/nightly-replays.sh.";
+const RED = "NIGHTLY-RED: " + row("FAIL") + ". Fix: read /tmp/n.log and fix the failing replay suite; the next PASS of scripts/build/nightly-replays-job.sh (the 03:30 schedule, or run it by hand) clears this line.";
 
 test("a FAIL line prints NIGHTLY-RED with the line and the fix on stderr, and exits 0", (t) => {
   const r = status(t, { latest: row("FAIL"), verdict: row("FAIL") });
@@ -80,7 +80,18 @@ test("a stale FAIL prints both lines", (t) => {
 });
 
 test("a garbled file never fails the caller", (t) => {
-  const r = status(t, { verdict: "" });
+  // Review r2 N5: an empty, garbled or unreadable verdict is red, never silent.
+  for (const verdict of ["", "not a verdict line", row("SKIPPED")]) {
+    const r = status(t, { verdict });
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /^NIGHTLY-RED: \S+last-verdict\.txt holds no PASS or FAIL line .*Fix: run scripts\/build\/nightly-replays-job\.sh/, JSON.stringify(verdict));
+  }
+  const unreadable = status(t, { verdict: row("PASS") });
+  const file = path.join(unreadable.dir, "last-verdict.txt");
+  fs.chmodSync(file, 0);
+  const r = spawnSync("bash", [STATUS], { encoding: "utf8", env: { ...process.env, PARENTODO_NIGHTLY_LATEST_DIR: unreadable.dir } });
+  fs.chmodSync(file, 0o644);
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stderr, /NIGHTLY-RED/);
+  assert.match(r.stderr, /^NIGHTLY-RED: .*empty or unreadable/);
+  assert.doesNotMatch(r.stderr, /Permission denied/);
 });

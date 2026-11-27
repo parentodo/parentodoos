@@ -3,7 +3,8 @@
 # night that ran: the PASS or FAIL line in last-verdict.txt. A SKIPPED night only rewrites latest.txt, so it neither
 # hides a FAIL (it stays red until a later PASS) nor keeps the schedule looking alive. Always exits 0, so a hook or a
 # gate never fails because of it.
-#   NIGHTLY-RED: <verdict line>. Fix: read <log>, fix the failing replay suite, or rerun scripts/verify/nightly-replays.sh.
+#   NIGHTLY-RED: <verdict line>, or a verdict file without a PASS or FAIL line. Fix: read <log>, fix the suite; the next
+#                PASS of scripts/build/nightly-replays-job.sh clears it (a run of nightly-replays.sh alone writes no verdict).
 #   NIGHTLY-STALE: no verdict at all, or the newest is older than 48 h (PARENTODO_NIGHTLY_STALE_SECONDS)
 # The files are written by scripts/build/nightly-replays-job.sh. Where: PARENTODO_NIGHTLY_LATEST_DIR, else the newest
 # of <build volume>/Work/lanes/nightly-replays and ~/parentodo-nightly-replays/lanes. No git call, no mkdir.
@@ -29,13 +30,16 @@ if [ -z "$file" ]; then
 fi
 
 line=""
-read -r line < "$file" || true
+{ read -r line < "$file"; } 2>/dev/null || true
 status=""
 [ -z "$line" ] || read -r _ status _ <<< "$line" || true
+# Anything but a PASS line is red: an empty, garbled or unreadable verdict proves no green night.
 if [ "$status" = FAIL ]; then
   log="${line##* log=}"
   [ "$log" != "$line" ] || log="the nightly log folder"
-  echo "NIGHTLY-RED: $line. Fix: read $log, fix the failing replay suite, or rerun scripts/verify/nightly-replays.sh." >&2
+  echo "NIGHTLY-RED: $line. Fix: read $log and fix the failing replay suite; the next PASS of scripts/build/nightly-replays-job.sh (the 03:30 schedule, or run it by hand) clears this line." >&2
+elif [ "$status" != PASS ]; then
+  echo "NIGHTLY-RED: $file holds no PASS or FAIL line (${line:-empty or unreadable}). Fix: run scripts/build/nightly-replays-job.sh; its PASS rewrites the file." >&2
 fi
 
 age=$(($(date +%s) - newest))
