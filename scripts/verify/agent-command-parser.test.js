@@ -328,3 +328,19 @@ test("an append or subscript assignment in front of a command does not hide it",
     assert.equal(evaluate(command).allowed, true, command);
   }
 });
+
+test("a # after \"$${\" or glued to a \"(\" in a word does not hide what comes after it", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    for (const command of ["echo $${x:-a # $(" + line(words) + ")}", ": /tm(#x|p); " + line(words)]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    const command = atKey(words, KEY[name], (x) => "${x::=" + x + "}");
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  const files = Array.from({ length: 60 }, (_, n) => "  f" + n + ".js # it's file " + n).join("\n");
+  for (const command of ["( # a note\ngit status )", "echo $$ # the pid", "ls *.(js|ts) # it's fine", "F=(\n" + files + "\n)\ngit push origin fix/x"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
