@@ -270,167 +270,167 @@
     "from": "allNonEmpty",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/RenderTests/CoverageBoostRenderTests.swift",
     "from": "attFlow",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ParentodoUserAdditionalTests.swift",
     "from": "attStatusUpdate",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
     "from": "authorized",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelTests.swift",
     "from": "completeAuthDoesNotWriteATT",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
     "from": "conformance",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift",
     "from": "createUserNilGeo",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
     "from": "defaultATTProvider",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
     "from": "defaultNil",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/RenderTests/AuthOnboardingRenderTests.swift",
     "from": "defaultRender",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
     "from": "denied",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
     "from": "geoDataPassed",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
     "from": "nilGeoWorks",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
     "from": "notDetermined",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ParentodoUserAdditionalTests.swift",
     "from": "optionalGeoFields",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
     "from": "replacedATTProvider",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift",
     "from": "restricted",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
     "from": "routeMainWhenDenied",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift",
     "from": "routeMainWhenRestricted",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/LoginViewModelTests.swift",
     "from": "routeToATTWhenNotDetermined",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
     "from": "stubbedResult",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/UserRepositoryProtocolTests.swift",
     "from": "updateATT",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift",
     "from": "updateATTStatus",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app does no App Tracking Transparency, so the ATT screen, status provider, manager and ATT field are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   },
   {
     "file": "parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift",
     "from": "updateExistingUser",
     "removed": true,
     "reason": "Owner App Privacy decision 2026-11-25/26: the app keeps no login location, so GeoRepository and the login city and country are removed; this test pinned only them.",
-    "commit": "0000000"
+    "commit": "58f84aa0647e422ee059c54d59d76ffeed628e5d"
   }
 ]
