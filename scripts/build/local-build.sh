@@ -28,7 +28,7 @@ EMULATORS_STARTED=false
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
-MERGE_GATE=false
+export MERGE_GATE=false  # preflight-doctor.sh, run-checks.sh and the stamps read it, also in a --gate run by hand
 # The one switch of the merge gate's anchor shards (the merge-gate=only row FormalAnchorGraphReplayRest of
 # build/replay-suites.txt, the only merge-gate row): on or off. Owner order 2026-11-26: off while v1 ships without
 # Guides; every --gate run prints that it is off. The anchor tests, fixtures and model stay, the unit pass keeps its
