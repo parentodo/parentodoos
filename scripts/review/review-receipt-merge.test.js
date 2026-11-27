@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const childProcess = require("node:child_process");
 
@@ -504,3 +505,78 @@ for (const spoil of ["edited", "removed"]) {
     assert.doesNotMatch(outputOf(reported), /checking the report of its merged parent/);
   });
 }
+
+// Pre-review attack r5 F1: a shallow cut at the landing of lane x hides x from dev/build, so a commit-tree merge of x
+// again read as a new landing that x's receipt covers. Lane y also branched from base, so x's receipt base stays in
+// the first parent's history under the cut.
+function landedTwiceUnderCut(t) {
+  const repo = makeRepo(t);
+  git(repo, "checkout", "-q", "-b", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "x");
+  const x = commitFiles(repo, "lane x", { "f.txt": "x\n" });
+  assert.equal(record(repo, base + ".." + x).status, 0);
+  git(repo, "checkout", "-q", "-b", "y", base);
+  const y = commitFiles(repo, "lane y", { "g.txt": "y\n" });
+  assert.equal(record(repo, base + ".." + y).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "land x", "x");
+  const landing = git(repo, "rev-parse", "HEAD");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "land y", "y");
+  const e = commitFiles(repo, "dev/build changes f.txt", { "f.txt": "dev\n" });
+  const mergeAgain = () => {
+    fs.writeFileSync(path.join(repo, "f.txt"), "x\n");
+    git(repo, "add", "f.txt");
+    const m = git(repo, "commit-tree", git(repo, "write-tree"), "-p", e, "-p", x, "-m", "merge x again (reverts f.txt)");
+    git(repo, "reset", "-q", "--hard", m);
+    return m;
+  };
+  const cut = () => fs.writeFileSync(path.join(repo, ".git", "shallow"), landing + "\n");
+  return { repo, e, mergeAgain, cut };
+}
+
+test("a shallow cut at a lane's landing does not let a merge of that lane again pass", (t) => {
+  const { repo, e, mergeAgain, cut } = landedTwiceUnderCut(t);
+  const m = mergeAgain();
+  const uncut = checkRange(repo, e + "..HEAD");
+  assert.notEqual(uncut.status, 0);
+  assert.match(outputOf(uncut), /is already in its first parent/);
+  cut();
+  const checked = checkRange(repo, e + "..HEAD");
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.match(outputOf(checked), /SHALLOW: /);
+  const verified = run(repo, ["verify", "--report", "--base", e, m]);
+  assert.notEqual(verified.status, 0, outputOf(verified));
+  assert.match(verified.stderr, /^review-receipt: SHALLOW: /m);
+});
+
+// The real pre-push and post-merge beside a stub run-checks.sh and the real scripts/review, so only the receipt half of
+// pre-push decides.
+function prePushTree(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hooks = path.join(dir, "build", "git-hooks");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
+  for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
+  fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
+  fs.symlinkSync(__dirname, path.join(dir, "review"));
+  return hooks;
+}
+
+test("pre-push refuses to send a merge of an already landed lane while a shallow cut hides its landing", (t) => {
+  const { repo, e, mergeAgain, cut } = landedTwiceUnderCut(t);
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-remote-"));
+  t.after(() => fs.rmSync(remote, { recursive: true, force: true }));
+  git(remote, "init", "-q", "--bare");
+  git(repo, "remote", "add", "origin", remote);
+  git(repo, "-c", "core.hooksPath=/dev/null", "push", "-q", "origin", "main", "dev/build");
+  git(repo, "fetch", "-q", "origin");
+  mergeAgain();
+  cut();
+  const pushed = spawnSync("git", ["-c", "core.hooksPath=" + prePushTree(t), "push", "origin", "dev/build"], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  assert.notEqual(pushed.status, 0, outputOf(pushed));
+  assert.match(outputOf(pushed), /^SHALLOW: .*this push cannot be checked/m);
+  assert.equal(git(remote, "rev-parse", "refs/heads/dev/build"), e);
+});
