@@ -470,3 +470,20 @@ test("local-build's formal step runs a check.sh that lost its exec bit, so a mod
   r = runFormalStep(root, { STUB_CHECK_STATUS: "1" });
   assert.equal(r.status, 1, "a failing check.sh without its exec bit still fails the step: " + r.out);
 });
+
+test("local-build's formal step fails when check.sh is deleted but the skill folder stays, so a model change cannot skip it silently", () => {
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  fs.rmSync(path.join(root, ".agents/skills/formal-scheduler/check.sh"));
+  const r = runFormalStep(root);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /check\.sh is missing/);
+});
+
+test("local-build's formal step still skips a tree with no formal-scheduler skill folder", () => {
+  const { root } = formalStepFixture();
+  fs.rmSync(path.join(root, ".agents/skills/formal-scheduler"), { recursive: true });
+  const r = runFormalStep(root);
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.ran, false, r.out);
+});
