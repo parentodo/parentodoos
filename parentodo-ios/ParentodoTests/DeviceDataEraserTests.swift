@@ -105,4 +105,20 @@ struct DeviceDataEraserTests {
 
         #expect(try await eraser.erase(reason: .userRequested, store: store) == true)
     }
+
+    @Test("owner 2026-11-27: a refused stored session at launch clears the pending and the delivered notifications",
+          ProcessWideStateSerialized(), .timeLimit(.minutes(10)), arguments: [SignOutReason.accountGone, .sessionInvalid])
+    func refusedLaunchSessionClearsQueueAndTray(reason: SignOutReason) async throws {
+        RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
+        RescheduleCoordinator.reconciliationTail = nil
+        let center = PermissionStatusDouble()
+        center.addedIdentifiers = ["left-by-the-last-user"]
+        let coordinator = RescheduleCoordinator(notificationCenter: center)
+        let eraser = DeviceDataEraser(steps: [DeviceDataEraser.listenersStep(rescheduleCoordinator: coordinator)])
+
+        try await eraser.erase(reason: reason, store: store)
+
+        #expect(center.addedIdentifiers.isEmpty)
+        #expect(center.deliveredClears == 1)
+    }
 }

@@ -545,7 +545,7 @@ Guide 생성으로 먼저 표시된 Todo는 authoritative revision이 확인될 
 소유자 결정(2026-11-25)에 따라 세션이 바뀔 때 예약된(pending) 알림 큐는 다음과 같이 다룬다.
 
 - **로그아웃**: 사용자 ID가 다른 사용자에서 바뀌거나, 앱 흐름이 main에서 login·onboarding으로 넘어가면 대기 큐와 알림 센터에 전달된 알림을 모두 지운다.
-- **세션 없이 시작한 실행(Q2/Q10)**: 실행 시 세션 확인(`RootView`의 `checkExistingSession`)이 "유효한 세션 없음"으로 끝나면 이전 프로세스가 남긴 대기 큐를 지운다. 전달된 알림은 남긴다. 다른 계정이 로그인하기 전에 앞 사용자의 알림이 남지 않는다. 판단 기준은 세션 확인 결과이고 보이는 화면이 아니다. 세션이 유효한 실행도 스플래시의 2초 타이머가 세션 확인보다 먼저 끝나면 start 화면을 잠깐 거칠 수 있는데, 이때는 아무것도 지우지 않는다. 확인이 아직 끝나지 않은 동안에도 지우지 않는다. 코드는 `RescheduleCoordinator.launchSessionChecked(_:)`이다.
+- **세션 없이 시작한 실행(Q2/Q10)**: 실행 시 세션 확인(`RootView`의 `checkExistingSession`)이 "유효한 세션 없음"으로 끝나면 이전 프로세스가 남긴 대기 큐를 지운다. 전달된 알림은 남긴다. 다른 계정이 로그인하기 전에 앞 사용자의 알림이 남지 않는다. 판단 기준은 세션 확인 결과이고 보이는 화면이 아니다. 세션이 유효한 실행도 스플래시의 2초 타이머가 세션 확인보다 먼저 끝나면 start 화면을 잠깐 거칠 수 있는데, 이때는 아무것도 지우지 않는다. 확인이 아직 끝나지 않은 동안에도 지우지 않는다. 코드는 `RescheduleCoordinator.launchSessionChecked(_:)`이다. 저장된 세션이 거부된 실행(계정이 없거나(`accountGone`) 세션이 무효(`sessionInvalid`)여서 `checkExistingSession`이 로그아웃하는 경우)은 로그아웃(Q9)과 같이 대기 큐와 전달된 알림을 모두 지운다(오너 결정 2026-11-27). 코드는 `DeviceDataEraser.listenersStep`의 `resetSession(signedOut: true)`이고, `DeviceDataEraserTests`의 "refused stored session" 항목이 고정한다.
 - **세션이 있는 실행(S8b)**: 실행이 main(또는 그 앞의 att)으로 가면, 이 프로세스에 세션이 준비되기 전까지 대기 큐를 유지한다. 첫 준비된 재예약이 큐를 다시 채운다. 백그라운드 새로고침으로 시작한 실행도 같다.
 - **전달된 알림(Q9)**: 첫 세션 활성화는 알림 센터에 이미 전달된 알림을 지우지 않고 유지한다. 로그아웃은 지금처럼 지운다.
 

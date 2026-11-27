@@ -17,7 +17,9 @@
 # 5 s to 60 s (test only). Neither changes a modelled step. The merge adds one caller: DeviceDataEraser's listeners
 # step calls resetSession(signedOut: true) right after the Auth sign-out, the model's Reset(TRUE). Model unchanged.
 # 2026-11-27 (train 5 pre-review attack): DeviceDataEraser.swift is listed, so a change to its Reset argument fails here.
-sync 9820f6e16805a22a0685b4d0b597158f733fae5c
+# 2026-11-27 (train 5, owner decision on refused launches): the listeners step moves into DeviceDataEraser.listenersStep
+# with the same resetSession(signedOut: true), the model's Reset(TRUE); DeviceDataEraserTests pins it. Model unchanged.
+sync 44d538704eea75213558c5ecbdc5fa053b8bb423
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
