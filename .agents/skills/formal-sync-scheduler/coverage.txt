@@ -24,7 +24,7 @@
 # occurred_on and its toggle lineage (optimistic step, enqueue, drain) is unchanged, so the model still describes
 # the code; the TodoToggle cite moved to :15-115.
 # 2026-11-25 (review r3 B1): the Q09 cites name two files that were not covered. TodoLifecycleAPIClientRepository.swift
-# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:171), and functions/src/index-todos.js
+# shows ErrorText.lifecycleScheduleInPast on the direct path (:95-96, SyncScheduler.tla:179), and functions/src/index-todos.js
 # sends window_end_before_today as failed-precondition (:81, SyncGraph.tla:29). Both read true to the model at this
 # sync commit; the Swift replay compares no alert text, so this line is the only guard on that half of I12.
 # 2026-11-25 (lane sync-s2b): the two replay excuses are gone, because the model now does what the code does. A drain
