@@ -5,7 +5,7 @@
 #          --report <path> --evidence <lane report> [--allow-non-head]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
-#   verify [--base <sha>] [<rev>]   # default rev: HEAD
+#   verify [--base <sha>] [--line <tip>] [<rev>]  # default rev: HEAD; --line: rev landed on the first-parent line of <tip>
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
@@ -55,10 +55,13 @@ field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
 # The merge direction that needs a receipt of its own: the first parent sits on dev/build (or there is no dev/build),
-# i.e. the integration line takes a lane. A lane merging dev/build into itself is the other direction.
+# i.e. the integration line takes a lane. A lane merging dev/build into itself is the other direction. Range mode
+# passes its head as LINE_TIP: it checks every first-parent commit of the range on its own, so each one's first parent
+# is already accounted for, and a train is judged the same before and after dev/build fast-forwards to it.
+LINE_TIP=""
 on_integration_line() {
-  local integ
-  integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
+  local integ="$LINE_TIP"
+  [ -n "$integ" ] || integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
   [ -z "$integ" ] || is_ancestor "$1" "$integ"
 }
 
@@ -193,6 +196,7 @@ cmd_verify() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || fail "--base needs a value"; base_hint="$2"; shift 2 ;;
+      --line) [ $# -ge 2 ] || fail "--line needs a value"; LINE_TIP="$(resolve_commit "$2")"; shift 2 ;;
       -*) fail "unknown argument: $1" ;;
       *) rev="$1"; shift ;;
     esac

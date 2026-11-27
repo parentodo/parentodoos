@@ -36,7 +36,7 @@ while read -r sha parent second; do
   if [ -n "$parent" ] && [ -z "$second" ]; then
     if exempt="$(bash "$verify" direct-exempt "$sha" 2>&1 >/dev/null)"; then exempted=$((exempted + 1)); continue; fi
   fi
-  if ! err="$(bash "$verify" verify ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
+  if ! err="$(bash "$verify" verify --line "$head" ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
     [ -z "$exempt" ] || err="$err"$'\n'"not exempt as a direct commit: ${exempt#review-receipt: }"
     failed=$((failed + 1))
     printf 'check-review-receipts: %s %s\n%s\n' "${sha:0:12}" "$(git log -1 --format=%s "$sha")" "$(printf '%s\n' "$err" | sed 's/^/  /')" >&2
