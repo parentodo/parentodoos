@@ -2,7 +2,7 @@
   "version": 1,
   "model": "SyncScheduler",
   "graph": "SyncGraph.tla",
-  "cfg": "landed/ShiftOnly.cfg",
+  "cfg": "landed/Deactivate.cfg",
   "scenario": "ShiftOnly",
   "constants": {
     "budgets": {

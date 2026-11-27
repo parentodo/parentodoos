@@ -323,7 +323,7 @@ function writeFixtures(graph, outDir, jarSha) {
     version: 1,
     model: "SyncScheduler",
     graph: "SyncGraph.tla",
-    cfg: "landed/" + graph.header.scenario + ".cfg",
+    cfg: "landed/" + path.basename(outDir) + ".cfg",
     scenario: graph.header.scenario,
     constants: JSON.parse(canonical(graph.header)),
     initialState: graph.init,
