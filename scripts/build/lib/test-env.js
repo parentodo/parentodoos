@@ -51,8 +51,8 @@ const SEALED = [
 
 // The dev/build lock settings (lib/flock-unit.sh). A child that kept the caller's would read the lock of this Mac, and
 // build-slot.sh, local-build.sh and the other heavy commands refuse to start while a merge gate holds it
-// (lib/gate-hold-check.sh): a test run by hand beside a gate would fail on that. So a child gets a lock path that no
-// file has, which is a free lock; a test that takes a lock names its own in extra.
+// (lib/gate-hold-check.sh): a test run by hand beside a gate would fail on that. So a child gets a lock path of this
+// test process, which no gate holds; a test that takes a lock names its own in extra.
 const SEALED_PREFIX = "PARENTODO_DEV_LOCK";
 const FREE_LOCK = path.join(os.tmpdir(), "parentodo-test-free-lock." + process.pid);
 

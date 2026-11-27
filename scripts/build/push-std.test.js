@@ -223,7 +223,6 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
     assert.equal(r.status, 1, id + " " + args.join(" ") + ": " + output(r));
     assert.match(r.stderr, mismatch, id + " " + args.join(" "));
   }
-  // The id comes from the flag alone: a variable left in the environment is no override.
   const inherited = spawnSync("bash", [PUSH_STD, "origin", "dev/build"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PARENTODO_DEV_LOCK_LEAD_PUSH: landed } });
   assert.equal(inherited.status, 1, output(inherited));
   assert.match(inherited.stderr, LEAD_ONLY);

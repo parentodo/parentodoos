@@ -1,6 +1,6 @@
 #!/bin/bash
-# May a heavy job start on this Mac now? Every command that starts one asks first: build-slot.sh acquire and run,
-# xcodebuild-test.sh, local-build.sh, run-checks.sh --all and check-formal-model.js.
+# May a heavy job start on this Mac now? Every command that starts one asks first (ENTRY_POINTS in
+# gate-hold-check.test.js names them).
 #   scripts/build/lib/gate-hold-check.sh     exit 0: start. Exit 3 and one GATE-HOLD line on stderr: do not start.
 # It refuses while a merge gate (kind gate) or a gate session (kind gate-session, scripts/build/gate-hold.sh) holds the
 # dev/build lock (flock-unit.sh): a build or a model check beside a gate takes the CPU and the memory that the rows of

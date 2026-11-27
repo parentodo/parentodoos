@@ -228,7 +228,11 @@ const pushStdOwn = (args) => {
 };
 const pushStdArgs = (args) => ["push", ...args.slice(pushStdOwn(args).length)];
 // The lead's push of dev/build names the commit in full: "HEAD" or a $(...) would send whatever is there when it runs.
-const leadPush = (args) => /^[0-9a-f]{40}$/.test(pushStdOwn(args)[pushStdOwn(args).indexOf("--lead-dev-build") + 1] || "") && pushStdOwn(args).includes("--lead-dev-build");
+function leadPush(args) {
+  const own = pushStdOwn(args);
+  const at = own.indexOf("--lead-dev-build");
+  return at !== -1 && /^[0-9a-f]{40}$/.test(own[at + 1] || "");
+}
 const DEV_BUILD_DST = /^(refs\/heads\/)?dev\/build$/;
 const MIRROR_FLAG = /^--m(i(r(r(or?)?)?)?)?$/;
 

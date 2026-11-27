@@ -93,8 +93,8 @@ const run = (root, rel, args, env) => {
   const r = spawnSync("bash", [path.join(root, rel), ...args], { cwd: root, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { status: r.status, output: (r.stdout || "") + (r.stderr || "") };
 };
-// TLC takes every core for the model check and the trace export, so neither starts beside a merge gate
-// (scripts/build/lib/gate-hold-check.sh). The GATE-HOLD line, or "" when the run may start.
+// Neither the model check nor the trace check starts beside a merge gate: the GATE-HOLD line of
+// scripts/build/lib/gate-hold-check.sh, or "" when the run may start.
 function gateHold(root, env) {
   const ask = path.join(root, "scripts/build/lib/gate-hold-check.sh");
   if (!fs.existsSync(ask)) return "";
