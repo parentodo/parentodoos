@@ -82,6 +82,7 @@ test("a receipt exported from one clone and imported into another lets that clon
   const exported = run(a, ["export", base + ".." + head, "--out", bundle]);
   assert.equal(exported.status, 0, exported.stderr);
   assert.match(exported.stdout, /exported 1 receipts/);
+  assert.equal(fs.readFileSync(bundle).includes("xattr"), false, "an export carries no extended attribute headers for another machine's tar");
 
   const b = path.join(tmpDir(t, "parentodo-clone-b-"), "b");
   git(path.dirname(b), "clone", "-q", a, b);

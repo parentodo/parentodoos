@@ -119,7 +119,8 @@ cmd_export() {
     count=$((count + 1))
   done
   [ "$count" -gt 0 ] || { rm -rf "$tmp"; fail "EXPORT: no receipt in $RECEIPTS_DIR names a commit in $range"; }
-  (cd "$tmp" && tar -cf - -- *.json reports) > "$out"
+  # No extended attributes: macOS tags files (com.apple.provenance) and bsdtar would carry the tags as pax headers.
+  (cd "$tmp" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - -- *.json reports) > "$out"
   rm -rf "$tmp"
   printf '%s: exported %s receipts for %s to %s\n' "$PROG" "$count" "$range" "$out"
 }
