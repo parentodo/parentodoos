@@ -26,6 +26,9 @@ final class FormalSyncGraphDriver {
     private(set) var opNumbers: [String: Int] = [:]
     private var nextOpNumber = 1
     var problems: [String] = []
+    /// Waits that ran to settleDeadline. Each one is already a difference; replayShard stops a shard after two edges
+    /// that hit it, so a shard whose code never makes the hold the model expects fails inside its allowance.
+    var deadlineHits = 0
     var recorded: [String: [String: Any]] = [:]
 
     init(graph: FormalSyncGraph) {
@@ -121,7 +124,7 @@ final class FormalSyncGraphDriver {
             release(device, .failure, op: slot.op, origin: .drain, .proceed)
         case ("StoreResult", let device?):
             release(device, .store, op: nil, origin: nil, .proceed)
-            await device.directTask?.value
+            if let task = device.directTask { await finish(task, "\(device.name).store call") }
             device.directTask = nil
         case ("DeliverTodos", let device?):
             device.storage.refreshCacheFromServer(collection: "todos", familyId: Self.familyId)
@@ -182,7 +185,27 @@ final class FormalSyncGraphDriver {
             problems.append("toggleTodo(\(op.todo)) started nothing: \(device.store.lastError ?? "")")
             return
         }
-        await task.value
+        await finish(task, "\(device.name).toggleTodo(\(op.todo))")
+    }
+
+    /// Waits for a store call the step started, as long as settle waits for a hold. A call that never returns is a
+    /// difference of the step, not a hang of the shard.
+    private func finish(_ task: Task<Void, Never>, _ call: String) async {
+        let done = OSAllocatedUnfairLock(initialState: false)
+        Task {
+            await task.value
+            done.withLock { $0 = true }
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now + Self.settleDeadline
+        while !done.withLock({ $0 }) {
+            if clock.now > deadline {
+                deadlineHits += 1
+                problems.append("\(call) never returned")
+                return
+            }
+            await Task.yield()
+        }
     }
 
     private func send(

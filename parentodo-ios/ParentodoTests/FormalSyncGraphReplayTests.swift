@@ -322,6 +322,7 @@ struct FormalSyncGraphReplayTests {
         var failing: [Int: String] = [:]
         var census: [String: Int] = [:]
         var steps = 0
+        var slowEdges = 0
         let clock = ContinuousClock()
         let started = clock.now
         let edges = Self.ranges(graph, plan)[shard.index]
@@ -346,22 +347,28 @@ struct FormalSyncGraphReplayTests {
                     let rule = FormalSyncGraphPlan.rules.first { $0.id == id }
                     let outside = found.filter { !Self.ruleAllows(rule, device: device, $0) }
                     census["\(id) \(found.isEmpty ? "hidden" : "differs")", default: 0] += 1
-                    if !outside.isEmpty { failing[step] = Self.describe(step, modelEdge, outside) }
+                    if !outside.isEmpty { Self.report(&failing, step, Self.describe(step, modelEdge, outside)) }
                     break
                 }
                 guard found.isEmpty else {
-                    failing[step] = Self.describe(step, modelEdge, found)
-                    if failing.count <= 5 { print("SYNC-GRAPH-SWIFT-DIFF \(failing[step] ?? "")") }
+                    Self.report(&failing, step, Self.describe(step, modelEdge, found))
                     break
                 }
                 if step == edge { census["drive", default: 0] += 1 }
             }
             await driver.tearDown()
+            if driver.deadlineHits > 0 { slowEdges += 1 }
+            if slowEdges == Self.slowEdgeLimit {
+                census["not driven: \(Self.slowEdgeLimit) edges hit the settle deadline", default: 0] += edges.upperBound - edge - 1
+                break
+            }
         }
         let elapsed = (clock.now - started).components
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         print("SYNC-GRAPH-SWIFT \(shard.testDescription) edges \(edges.count) steps \(steps) failing \(failing.count) "
             + "seconds \(String(format: "%.1f", seconds)) \(census.sorted { $0.key < $1.key })")
+        fflush(stdout)
+        #expect(slowEdges < Self.slowEdgeLimit, "the shard stopped after \(slowEdges) edges waited out the settle deadline")
         #expect(failing.isEmpty, "\(failing.count) edges differ, first: \(failing.sorted { $0.key < $1.key }.prefix(3).map(\.value))")
         #expect(steps > 0 || edges.allSatisfy { plan.dispositions[$0] == .modelOnly }, "the shard drove no edge")
         let rules = census.filter { $0.key.hasSuffix(" hidden") || $0.key.hasSuffix(" differs") }
@@ -370,6 +377,17 @@ struct FormalSyncGraphReplayTests {
         } else if failing.isEmpty, let pinned = try FormalSyncRuleCensus.pinned()[shard.testDescription] {
             #expect(rules == pinned, "the rule edges that hide or differ moved; rerun with FORMAL_SYNC_RECORD_DIR")
         }
+    }
+
+    /// A shard stops after this many edges whose replay waited out settleDeadline: each costs 60 s, and a dozen would
+    /// pass the test plan's 300 s allowance, which kills the run before it prints a difference.
+    static let slowEdgeLimit = 2
+
+    /// Prints each difference as it is found and flushes it, so the lines outlive a run the allowance kills.
+    private static func report(_ failing: inout [Int: String], _ step: Int, _ text: String) {
+        failing[step] = text
+        print("SYNC-GRAPH-SWIFT-DIFF \(text)")
+        fflush(stdout)
     }
 
     nonisolated static func ruleAllows(_ rule: FormalSyncGraphPlan.Rule?, device: String, _ difference: String) -> Bool {

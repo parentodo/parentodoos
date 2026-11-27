@@ -27,6 +27,7 @@ extension FormalSyncGraphDriver {
                 stable = 0
             }
             if clock.now > deadline {
+                deadlineHits += 1
                 let actual = actualHolds()
                 let working = devices.filter { isWorking($0.value) }.keys.sorted().map { "\($0) never parked" }
                 return working + Set(actual.keys).union(expected.keys).sorted().compactMap { name in
