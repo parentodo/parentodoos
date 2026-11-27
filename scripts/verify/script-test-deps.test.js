@@ -199,7 +199,7 @@ test("53-script-tests --staged runs only the selected tests, says which in one l
 
   const all = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--all"], { cwd: repo.dir, encoding: "utf8", env: { ...process.env, PARENTODO_CHECK_ROOT: repo.dir } });
   assert.equal(all.status, 0, all.stderr);
-  assert.match(all.stderr, /--all checks only that .* names every script test file/);
+  assert.match(all.stderr, /--all checks only that .* names exactly the script test files on disk/);
 });
 
 test("53-script-tests runs the tests without PARENTODO_CHECK_ROOT, so a test that runs a check on its own fixture checks that fixture", (t) => {
@@ -420,6 +420,37 @@ test("a staged lister that drops one of two Hangul-named test files fails check 
   const result = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /SCRIPT_TESTS:LIST_MISMATCH: .*가족/);
+});
+
+// Review r1 of the delta, B1: a lister that drops a name no test has yet passes its harness commit; a later new test of
+// that name was never listed and never ran (0 of 1 run, exit 0).
+test("a lister that drops a name no test has yet fails check 53 when a later commit stages a test of that name", (t) => {
+  const repo = fakeRepo(t, {
+    "scripts/reads.test.js": 'require("node:test")("reads", () => {});\n',
+    "scripts/verify/script-test-gate-only.txt": "# fixture\n",
+  });
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("init", "-q");
+  repo.git("add", "-A");
+  const commit = (message) => repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", message);
+  commit("base");
+  const lister = repo.read("scripts/verify/script-test-deps.js");
+  const broken = lister.replace("found.push(child);", 'if (!child.includes("/new-")) found.push(child);');
+  assert.notEqual(broken, lister, "the probe did not change listTests");
+  repo.write("scripts/verify/script-test-deps.js", broken);
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("add", "-A");
+  const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir };
+  delete env.NODE_TEST_CONTEXT;
+  const check = () => spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+  const harness = check();
+  assert.equal(harness.status, 0, "the harness commit is right on its own tree: " + harness.stderr);
+  commit("lister");
+  repo.write("scripts/tools/new-broken.test.js", 'require("node:test")("new", () => { throw new Error("red"); });\n');
+  repo.git("add", "scripts/tools/new-broken.test.js");
+  const later = check();
+  assert.equal(later.status, 1, later.stderr);
+  assert.match(later.stderr, /SCRIPT_TESTS:LIST_MISMATCH: .*scripts\/tools\/new-broken\.test\.js/);
 });
 
 // A harness run whose find step lists no test file would run a bare node --test, which passes on nothing.

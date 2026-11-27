@@ -4,7 +4,7 @@
 # SCRIPT_TESTS: the script tests (scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js).
 # --staged runs the script tests the staged change can affect (scripts/verify/script-test-deps.js --select, from the
 # list in scripts/verify/script-test-deps.txt) under the read tracer, and every script test when a file of the selector
-# harness is staged or the selector errs. --all only checks that the list names every script test file.
+# harness is staged or the selector errs. --all only checks that the list names exactly the script test files on disk.
 # push-range although a command that is not node is not traced: the merge gate runs every script test (preflight
 # check_script_tests), so what the hook misses fails there. The README entry for check 53 has the details.
 # Usage: $(basename "$0") --staged | --all   (exit 0 pass, 1 violation)
@@ -54,9 +54,25 @@ if [ "$mode" = "--staged" ] && [ -z "$harness_staged" ]; then
   fi
 fi
 (cd "$root" && node "$deps" --current)
+# On every run, the list must name exactly the test files find lists. --current, --select and --check take their test
+# set from listTests in scripts/verify/script-test-deps.js, which can be wrong on a later tree than the one it was
+# committed with: a lister that drops a name no test has yet would hide every later test of that name (pre-review
+# attack 2 of r3, A1; review r1 of the delta, B1). LC_ALL=C: in a UTF-8 locale sort -u counts two Hangul names as one
+# line (pre-review attack 3, F1).
+on_disk=()
+for top in scripts parentodo-ios/scripts; do
+  [ -d "$root/$top" ] || continue
+  while IFS= read -r -d '' one; do on_disk+=("$one"); done < <(cd "$root" && find "$top" -name node_modules -prune -o -name '*.test.js' -type f -print0)
+done
+listed="$(grep -v '^#' "$root/scripts/verify/script-test-deps.txt" | cut -f1 | LC_ALL=C sort -u)"
+found="$([ "${#on_disk[@]}" -eq 0 ] || printf '%s\n' "${on_disk[@]}" | LC_ALL=C sort -u)"
+if [ "$listed" != "$found" ]; then
+  echo "SCRIPT_TESTS:LIST_MISMATCH: scripts/verify/script-test-deps.txt does not name exactly the script test files on disk ($(LC_ALL=C comm -3 <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | tr -d '\t' | sed -n '1,3p' | tr '\n' ' ')), so the selector's own file list is wrong, at scripts/verify/script-test-deps.js:1. Fix: repair listTests in scripts/verify/script-test-deps.js, then node scripts/verify/script-test-deps.js --record" >&2
+  exit 1
+fi
 # --all runs no test: the merge gate runs every script test, and a full run here would add minutes to each push.
 if [ "$mode" = --all ]; then
-  say "SCRIPT_TESTS: --all checks only that scripts/verify/script-test-deps.txt names every script test file; the merge gate runs them all."
+  say "SCRIPT_TESTS: --all checks only that scripts/verify/script-test-deps.txt names exactly the script test files on disk; the merge gate runs them all."
   exit 0
 fi
 
@@ -64,21 +80,9 @@ plan=full
 selected=()
 if [ -n "$harness_staged" ]; then
   plan=harness
-  for top in scripts parentodo-ios/scripts; do
-    [ -d "$root/$top" ] || continue
-    while IFS= read -r -d '' one; do selected+=("$one"); done < <(cd "$root" && find "$top" -name node_modules -prune -o -name '*.test.js' -type f -print0)
-  done
+  [ "${#on_disk[@]}" -eq 0 ] || selected=("${on_disk[@]}")
   if [ "${#selected[@]}" -eq 0 ]; then
     echo "SCRIPT_TESTS:NO_TESTS_FOUND: a file of the selector harness is staged, but find lists no *.test.js under scripts or parentodo-ios/scripts, so nothing could run, at scripts/verify/checks.d/53-script-tests.sh:1. Fix: run the check from the repo root of a full checkout." >&2
-    exit 1
-  fi
-  # The staged list must name exactly the files find lists: --current and --check trust the staged lister, which may be
-  # the broken file (pre-review attack 2 of r3, A1).
-  # LC_ALL=C: in a UTF-8 locale sort -u counts two Hangul names as one line (pre-review attack 3, F1).
-  listed="$(grep -v '^#' "$root/scripts/verify/script-test-deps.txt" | cut -f1 | LC_ALL=C sort -u)"
-  found="$(printf '%s\n' "${selected[@]}" | LC_ALL=C sort -u)"
-  if [ "$listed" != "$found" ]; then
-    echo "SCRIPT_TESTS:LIST_MISMATCH: scripts/verify/script-test-deps.txt does not name exactly the script test files on disk ($(LC_ALL=C comm -3 <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | tr -d '\t' | sed -n '1,3p' | tr '\n' ' ')), so the selector's own file list is wrong, at scripts/verify/script-test-deps.js:1. Fix: repair listTests in scripts/verify/script-test-deps.js, then node scripts/verify/script-test-deps.js --record" >&2
     exit 1
   fi
   say "SCRIPT_TESTS: full set (${#selected[@]} files, the gate-only ones too): a file of the selector harness is staged, so every script test runs as plain node --test, without the selector."

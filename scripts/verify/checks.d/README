@@ -152,9 +152,11 @@ Slow checks (the rest take under a second; measured on the M4)
   set: check 53 asks git alone (git diff --cached --quiet -- <the harness files>), and then runs every script test,
   the gate-only ones too, as plain node --test, without the lister or the selector, so a broken one cannot decide
   whether it is tested. When that run passes, the traced --check runs too, so a staged list that lacks a real read
-  fails (SCRIPT_TESTS:DEPS_STALE). Before both, the staged list must name exactly the test files find lists
-  (SCRIPT_TESTS:LIST_MISMATCH), because --current and --check use the staged lister. --all (a push whose range changes the check harness, so any change under scripts/ but a test) runs only
-  --current: the merge gate runs every script test. scripts/verify/script-test-gate-only.txt names at most 6 long
+  fails (SCRIPT_TESTS:DEPS_STALE). Every --staged and --all run first checks that the list names exactly the test
+  files find lists (SCRIPT_TESTS:LIST_MISMATCH): --current, --select and --check use the lister in
+  script-test-deps.js, which may be wrong on a later tree than the one it was committed with. --all (a push whose
+  range changes the check harness, so any change under scripts/ but a test) runs no test after those two checks: the
+  merge gate runs every script test. scripts/verify/script-test-gate-only.txt names at most 6 long
   tests, each with a reason, that the hook never runs unless the test file itself is staged; each one a change selects
   is named on a "SCRIPT_TESTS: deferred to the gate: <file> (<reason>)" line.
   A command that is not node (bash, git, swiftlint, ...) is not traced. The repo files and folders its arguments name
