@@ -162,6 +162,12 @@ test("S0b: ensureMemberArchiveCascade resumes an operation killed mid-chunk", as
   assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
 });
 
+// The target row set an operation reads, wherever its creator wrote it.
+async function operationTargets(familyRef, operationId) {
+  const operation = (await familyRef.collection("lifecycleOperations").doc(operationId).get()).data();
+  return familyRef.collection("lifecycleOperationTargets").doc(operation.target_rows_id);
+}
+
 // N2: a purge that lands between createLifecycleOperation's target write and its operation create leaves an
 // operation whose targets are gone. Each chunk then read no targets and moved no cursor, so the trigger ran
 // until the emulator killed it after 60 s and step 1b never returned (train A gate, row 4).
@@ -171,7 +177,7 @@ test("N2: an archive operation whose targets are gone fails permanently, and its
   const todoIds = (await familyRef.collection("todos").get()).docs.map((doc) => `todo:${doc.id}`);
   const stranded = await createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", todoIds, {}, NOW,
     { subject: archiveCascadeOperationId.subject("parent", epoch) });
-  await db.recursiveDelete(familyRef.collection("lifecycleOperationTargets").doc(stranded.operationId));
+  await db.recursiveDelete(await operationTargets(familyRef, stranded.operationId));
   let chunks = 0;
   deletionHooks.set({
     afterStep(name, context) {
@@ -195,7 +201,7 @@ test("N2: an archive operation missing one of its three targets fails permanentl
   assert.equal(todoIds.length, 3);
   const stranded = await createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", todoIds, {}, NOW,
     { subject: archiveCascadeOperationId.subject("parent", epoch) });
-  const items = familyRef.collection("lifecycleOperationTargets").doc(stranded.operationId).collection("items");
+  const items = (await operationTargets(familyRef, stranded.operationId)).collection("items");
   await items.doc(targetOrdinal(0)).delete();
   assert.equal((await items.get()).size, 2, "two of the three targets remain");
   let chunks = 0;

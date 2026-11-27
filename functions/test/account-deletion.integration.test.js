@@ -146,6 +146,8 @@ async function sweepUntilCompleted(uid, clock, extra = {}) {
 // were STALL_CHUNKS times in a row, or a step a run replays STALL_STEPS times, is a stall. The hook throws
 // and records it, and afterEach fails the test with the state even when the run swallowed the throw.
 const stalls = [];
+// createLifecycleOperation's pause points carry no uid and run once per create; they are not deletion steps.
+const CREATE_PAUSE_POINTS = new Set(["lifecycleOperationChecked", "lifecycleTargetsWritten"]);
 function stallHooks(dbFor = () => db) {
   const chunks = new Map();
   const steps = new Map();
@@ -161,7 +163,7 @@ function stallHooks(dbFor = () => db) {
         chunks.set(context.operationId, { key, count });
         if (count >= STALL_CHUNKS) {
           const items = await database.collection("family").doc(context.familyId).collection("lifecycleOperationTargets")
-            .doc(context.operationId).collection("items").get();
+            .doc(operation?.target_rows_id ?? context.operationId).collection("items").get();
           const family = (await database.collection("family").doc(context.familyId).get()).data() ?? null;
           const stall = { kind: "archiveCascadeChunk", count, context, operation, itemCount: items.size, family };
           stalls.push(plain(stall));
@@ -169,6 +171,7 @@ function stallHooks(dbFor = () => db) {
         }
         return;
       }
+      if (CREATE_PAUSE_POINTS.has(name)) return;
       const key = `${context.uid}/${name}`;
       const count = (steps.get(key) || 0) + 1;
       steps.set(key, count);
