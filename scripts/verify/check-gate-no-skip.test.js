@@ -122,3 +122,14 @@ test("a stamp read in parentodo-ios/scripts fails", (t) => {
   fx.put("parentodo-ios/scripts/new-phase.sh", "#!/bin/bash\n" + STAMP_EXIT);
   readsIn(fx.problems().join("\n"), "parentodo-ios/scripts/new-phase.sh");
 });
+
+// Pre-review attack r2 of gate-no-stamp, F3: these pass and cache shapes named no HIT word.
+test("a .ok marker, a Library/Caches path and a JS cacheDir read fail", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/build/lib/phases.sh", "\n", '\nprobe_ok() {\n  [ -f "$DERIVED_DATA_PATH/unit.ok" ] && return 0\n}\nprobe_caches() {\n  [ -x "$HOME/Library/Caches/parentodo-x/bin" ] && return 0\n}\n');
+  fx.edit("scripts/verify/check-localization-tables.js", "#!/usr/bin/env node\n", '#!/usr/bin/env node\nconst cacheDir = require("path").join(require("os").homedir(), ".l10n");\nif (require("fs").existsSync(cacheDir + "/ok")) process.exit(0);\n');
+  const found = fx.problems().join("\n");
+  assert.match(found, /^GATE-NO-SKIP: scripts\/build\/lib\/phases\.sh reads .* in probe_ok\(\), /m);
+  assert.match(found, /^GATE-NO-SKIP: scripts\/build\/lib\/phases\.sh reads .* in probe_caches\(\), /m);
+  assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/check-localization-tables\.js reads a stamp, pass or cache \(if \(require\("fs"\)\.existsSync\(cacheDir/m);
+});
