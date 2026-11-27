@@ -409,3 +409,31 @@ test("every check in the real checks.d is executable in git and named <NN>-<name
     assert.equal(mode, "100755", `${name} is committed without the executable bit`);
   }
 });
+
+// A check that has nothing staged to judge records one skip (scripts/verify/lib/select.js writes the same line), and the
+// runner names those checks in its summary: a pass that judged nothing is never the same line as one that did.
+const SKIP_DEMO = 'printf "skipped: DEMO: nothing staged under data.txt\\n" > "$PARENTODO_CHECK_SKIP_DIR/$PARENTODO_CHECK_NAME"';
+
+test("the summary names the checks that had nothing staged to judge, and a clean run keeps its line", (t) => {
+  const { run } = sandbox(t, {
+    "10-skips.sh": { body: SKIP_DEMO },
+    "20-judges.sh": { body: 'echo "judged $1" >> "$RAN"' },
+    "30-skips.sh": { body: SKIP_DEMO },
+  });
+  for (const [mode, what] of [["--staged", "the staged content"], ["--all", "the files on disk"]]) {
+    const result = run(mode);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "run-checks: 3 checks passed (" + mode + " on " + what + "); 2 had nothing staged to judge: 10, 30\n");
+  }
+  const { run: plain } = sandbox(t, { "10-judges.sh": { body: "exit 0" } });
+  assert.equal(plain("--staged").stdout, "run-checks: 1 checks passed (--staged on the staged content)\n");
+});
+
+test("a skip is one run's record: the next run of the same check, which judges, reports none", (t) => {
+  const { run } = sandbox(t, { "10-once.sh": { body: 'if [ ! -e "$RAN.seen" ]; then touch "$RAN.seen"; ' + SKIP_DEMO + '; fi' } });
+  const first = run("--staged");
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout, "run-checks: 1 checks passed (--staged on the staged content); 1 had nothing staged to judge: 10\n");
+  const second = run("--staged");
+  assert.equal(second.stdout, "run-checks: 1 checks passed (--staged on the staged content)\n");
+});
