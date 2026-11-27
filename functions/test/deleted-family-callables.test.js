@@ -26,32 +26,45 @@ function docs(user, family) {
 }
 const BEFORE = docs(LINKED, LIVE);
 const AFTER = docs(UNLINKED, DELETED);
-const TORN = docs(LINKED, DELETED);
 
-function fakeDb(plain, inTransaction) {
-  const snap = (source, path) => ({ id: path.split("/").pop(), exists: source.has(path), data: () => source.get(path) });
+// The last parent's departure is one commit: it clears users/{uid}.family_id and deletes the family. It commits right
+// after the read numbered departAfterRead (0: before any read). A plain get reads the store as it is at that moment; a
+// transaction reads one snapshot, taken at its first read, as a Firestore transaction does.
+function fakeDb(departAfterRead) {
+  let state = departAfterRead === 0 ? AFTER : BEFORE;
+  let reads = 0;
+  const read = (source, path) => {
+    const result = { id: path.split("/").pop(), exists: source.has(path), data: () => source.get(path) };
+    reads += 1;
+    if (reads === departAfterRead) state = AFTER;
+    return result;
+  };
   const docRef = (path) => ({
     path,
-    get: async () => snap(plain, path),
+    get: async () => read(state, path),
     collection: (name) => ({ doc: (id) => docRef(path + "/" + name + "/" + id) }),
   });
   return {
+    departed: () => state === AFTER,
     collection: (name) => ({ doc: (id) => docRef(name + "/" + id) }),
-    runTransaction: (callback) => callback({ get: async (ref) => snap(inTransaction, ref.path) }),
+    runTransaction: (callback) => {
+      let snapshot;
+      return callback({ get: async (ref) => read(snapshot ??= state, ref.path) });
+    },
   };
 }
 
 const CALLABLES = {
-  archiveTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, plainRead: true },
-  restoreTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, plainRead: true },
-  hardDeleteExpiredTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, plainRead: true },
+  archiveTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, resolvesAuth: true },
+  restoreTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, resolvesAuth: true },
+  hardDeleteExpiredTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, resolvesAuth: true },
   upgradeGuide: { data: { operationId: "op-1", guideId: "g1", subjectMemberId: "m2", toVersion: 2, today: "2031-01-01" },
-    plainRead: true },
-  unsubscribeGuide: { data: { operationId: "op-1", guideId: "g1", subjectMemberId: "m2" }, plainRead: true },
-  archiveMember: { data: { familyId: "family-1", memberId: "m2", reason: "left" }, plainRead: true },
-  restoreMember: { data: { memberId: "m2", restoreTodos: false, expectedMemberRevision: 0 }, plainRead: true },
+    resolvesAuth: true },
+  unsubscribeGuide: { data: { operationId: "op-1", guideId: "g1", subjectMemberId: "m2" }, resolvesAuth: true },
+  archiveMember: { data: { familyId: "family-1", memberId: "m2", reason: "left" }, resolvesAuth: true },
+  restoreMember: { data: { memberId: "m2", restoreTodos: false, expectedMemberRevision: 0 }, resolvesAuth: true },
   commitChainShift: { data: { operationId: "op-1", targetTodoId: "t1",
-    chainIntent: { kind: "relativeOffset", offset: { day: 1 } }, expectedUpdatedAtByTodoId: { t1: ISO } }, plainRead: false },
+    chainIntent: { kind: "relativeOffset", offset: { day: 1 } }, expectedUpdatedAtByTodoId: { t1: ISO } }, resolvesAuth: false },
 };
 
 async function refusal(name) {
@@ -65,21 +78,20 @@ async function refusal(name) {
 
 const NOT_FAMILY_MEMBER = { code: "permission-denied", details: { reason: "not_family_member" } };
 
-for (const [name, { plainRead }] of Object.entries(CALLABLES)) {
-  test(name + " after the family was deleted answers not_family_member", async () => {
-    db = fakeDb(AFTER, AFTER);
+for (const [name, { resolvesAuth }] of Object.entries(CALLABLES)) {
+  test(name + " after the departure answers not_family_member", async () => {
+    db = fakeDb(0);
     assert.deepEqual(await refusal(name), NOT_FAMILY_MEMBER);
   });
 
-  if (!plainRead) continue;
+  if (!resolvesAuth) continue;
 
-  test(name + " whose resolveAuthContext straddles the deletion answers not-found with details.reason family_not_found", async () => {
-    db = fakeDb(TORN, AFTER);
-    assert.deepEqual(await refusal(name), { code: "not-found", details: { reason: "family_not_found" } });
-  });
-
-  test(name + " whose family is deleted after resolveAuthContext answers not_family_member, not family_deleted", async () => {
-    db = fakeDb(BEFORE, AFTER);
-    assert.deepEqual(await refusal(name), NOT_FAMILY_MEMBER);
-  });
+  // resolveAuthContext reads the user, the family and the member: the departure lands after each of them in turn.
+  for (const departAfterRead of [1, 2, 3]) {
+    test(name + " with the departure committed after read " + departAfterRead + " answers not_family_member", async () => {
+      db = fakeDb(departAfterRead);
+      assert.deepEqual(await refusal(name), NOT_FAMILY_MEMBER);
+      assert.ok(db.departed(), "the departure committed during the call");
+    });
+  }
 }
