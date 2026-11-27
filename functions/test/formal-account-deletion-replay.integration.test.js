@@ -30,8 +30,9 @@ const auth = admin.auth();
 const NOW = new Date("2026-01-05T09:00:00Z");
 const DATABASE = "(default)";
 const LEASE_MS = 10 * MINUTE;
-// Hook names with no model action: step 4 writes nothing, and a cascade chunk is inside StepCascadeWrite.
-const UNMODELLED_HOOKS = new Set(["sharedContent", "archiveCascadeChunk"]);
+// Hook names with no model action: step 4 writes nothing, a cascade chunk is inside StepCascadeWrite, and step 5's
+// seam after purgeFamily (a kill point for the family ID reuse test) is inside StepPurge.
+const UNMODELLED_HOOKS = new Set(["sharedContent", "archiveCascadeChunk", "purgeLastParentFamilies:purged"]);
 const ALL_REFS = "op,archivedBy,invite";
 
 // The model's WaitCoversCascades: real Member triggers run in the Functions emulator, and the model assumes

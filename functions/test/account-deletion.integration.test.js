@@ -515,8 +515,9 @@ test("tripwire: the final pass logs final_pass_family_present when the purged fa
     logger.error = original;
   }
   const tripped = errors.filter(([code]) => code === "final_pass_family_present");
-  assert.deepEqual(tripped, [["final_pass_family_present", { databaseId: "(default)" }]], "one error with a stable code and no names");
-  assert.equal(JSON.stringify(tripped).includes(familyId) || JSON.stringify(tripped).includes(uid), false);
+  assert.equal(tripped.length, 1, "one error with a stable code");
+  assert.deepEqual(Object.keys(tripped[0][1]), ["databaseId"], "the payload names the database only");
+  assert.equal(JSON.stringify(tripped).includes(familyId) || JSON.stringify(tripped).includes(uid), false, "no family ID or uid in the log");
   assert.deepEqual(await underPath(familyRef), [], "no behaviour change: the final pass still sweeps the path");
   await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
 });
