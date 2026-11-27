@@ -1,7 +1,8 @@
 import Foundation
 import Testing
 
-/// The scanner the source-scan pins share (SignOutCallSiteTests, FirestoreFactoryTests, ForbiddenAPIsTests).
+/// The scanner the source-scan pins share (SignOutCallSiteTests, FirestoreFactoryTests, ForbiddenAPIsTests,
+/// AnalyticsCoverageTests).
 @Suite("Swift source scan")
 struct SwiftSourceScanTests {
     @Test("a match is found across lines and reports the line it starts on")
@@ -195,6 +196,14 @@ struct SwiftSourceScanTests {
             let reading = try Self.pinReading(source, of: "Firestore.firestore(")
             #expect(reading.hasPrefix("refused") && reading.contains("/main.swift:\(line) ("), "\(reading)")
         }
+    }
+
+    @Test("readSwift refuses a file the scan cannot read, as swiftFiles does")
+    func readSwiftRefuses() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("swift-source-scan-\(UUID().uuidString).swift")
+        try Data("let r = /\"/; let db = Firestore.firestore()\n".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(throws: SwiftSourceScan.UnreadableSource.self) { try SwiftSourceScan.readSwift(at: url) }
     }
 
     @Test("backticks around a name do not hide the call")

@@ -60,11 +60,11 @@ struct AnalyticsCoverageTests {
 
         for (path, _) in Self.untrackedPresentationAllowlist {
             let url = sources.appendingPathComponent(path)
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            guard FileManager.default.fileExists(atPath: url.path) else {
                 stale.append("\(path): file is gone")
                 continue
             }
-            if Self.presentations(in: text) == 0 {
+            if Self.presentations(in: try SwiftSourceScan.readSwift(at: url)) == 0 {
                 stale.append("\(path): no presentation left, so the exception is stale")
             }
         }
@@ -76,14 +76,13 @@ struct AnalyticsCoverageTests {
     func noDeadScreenCases() throws {
         let sources = try Self.sourcesRoot()
         let declaration = sources.appendingPathComponent("Models/AnalyticsScreen.swift").standardizedFileURL
-        let scan = SwiftSourceScan(try SwiftSourceScan.swiftFiles(under: sources)
+        let scans = try SwiftSourceScan.swiftFiles(under: sources)
             .filter { $0.url.standardizedFileURL != declaration }
-            .map(\.text)
-            .joined(separator: "\n"))
+            .map { SwiftSourceScan($0.text) }
 
         let dead = AnalyticsScreen.allCases
             .map { String(describing: $0) }
-            .filter { scan.count(of: ".\($0)") == 0 }
+            .filter { screen in scans.allSatisfy { $0.count(of: ".\(screen)") == 0 } }
 
         #expect(dead.isEmpty, "Screens declared but never emitted, so they can never appear in reports: \(dead)")
     }
@@ -92,7 +91,7 @@ struct AnalyticsCoverageTests {
     func collectionFollowsTheEmulatorFlag() throws {
         let sources = try Self.sourcesRoot()
         let url = sources.appendingPathComponent("App/ParentodoApp.swift")
-        let scan = SwiftSourceScan(try String(contentsOf: url, encoding: .utf8))
+        let scan = SwiftSourceScan(try SwiftSourceScan.readSwift(at: url))
 
         let disableSites = scan.count(of: "disableCollection()")
         #expect(disableSites == 1, "Collection must be switched off in exactly one place, found \(disableSites)")
