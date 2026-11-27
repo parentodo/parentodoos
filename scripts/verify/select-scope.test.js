@@ -2,7 +2,7 @@
 // A check that narrows --staged to the staged paths must judge the whole tree when the commit stages the check itself,
 // a script it runs or loads, or the select helper: the staged change is then to how the check judges, and what it
 // passed before has to be judged anew. Second attack (2026-11-27): 21, 73 and 75 handed SELECTED to their logic as the
-// list of files to judge, and 60 and 61 listed the staged test files, so such a commit judged nothing in the tree.
+// list of files to judge, and 60, 61 and 64 listed the staged test files, so such a commit judged nothing in the tree.
 // Each case is a small git repo that holds the real check with its real logic and one committed violation. With an own
 // path staged, the check reports that violation. With another path staged, it does not.
 const assert = require("node:assert/strict");
@@ -65,6 +65,10 @@ const CASES = {
     finding: /^TEST_NO_SLEEP: a test waits a fixed amount of wall time at parentodo-ios\/ParentodoTests\/SleepyTests\.swift:4\. Fix: \S/m,
     rules: ["scripts/verify/test-hygiene-baseline.json"],
   },
+  "64-tight-bounds.sh": {
+    files: { "scripts/tools/bound.test.js": read("scripts/verify/fixtures/red-fixtures/tight-bound.test.js.fixture") },
+    finding: /^TIGHT_BOUND: .* is 1 s, below the floor of 5 min .*, at scripts\/tools\/bound\.test\.js:\d+\. Fix: \S/m,
+  },
   "73-raw-xcodebuild.sh": {
     files: { "scripts/dev/x.sh": "#!/bin/bash\nxcodebuild build\n" },
     finding: /^RAW-XCODEBUILD: scripts\/dev\/x\.sh runs raw xcodebuild 1 time\(s\), baseline 0 at scripts\/dev\/x\.sh:2\. Fix: \S/m,
@@ -119,6 +123,7 @@ function repoFor(t, check) {
 
 test("every check that narrows --staged to the staged paths has a case here", () => {
   // Found in the folder: the check's text hands SELECTED on, or its logic loads the staged-file lister of the test checks.
+  // 64 came to light this way: it loads that file and listed the staged paths itself.
   const narrows = (check) => read(CHECKS_DIR + check).includes("${SELECTED[@]}") || logicOf(check).includes("scripts/verify/test-hygiene-lib.js");
   const found = fs.readdirSync(path.join(VERIFY, "checks.d")).filter((name) => name.endsWith(".sh") && narrows(name)).sort();
   const listed = [...Object.keys(CASES), ...Object.keys(PROVEN_ELSEWHERE)].sort();
