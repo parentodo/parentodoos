@@ -21,9 +21,6 @@ rc=0
 generated=0
 output="$(node scripts/tools/generate-tokens.js --check --root "$root" 2>&1)" || generated=$?
 if [ "$generated" -ne 0 ]; then
-  # The generator's "error: [TOKENS] ..." lines become this folder's contract line; any other line (a crash) stays as it
-  # is, and a failure with no "error: [TOKENS]" line gets one contract line that names the crash: the line node prints
-  # before the first stack frame, whatever the error is called, else the exit status and the last line.
   printf '%s\n' "$output" | LC_ALL=C ended="exit $generated" awk 'BEGIN { ended = ENVIRON["ended"] }
     /^error: \[TOKENS\] [^ ]+ does not match tokens\/tokens\.json\./ {
       printf "TOKENS: %s does not match tokens/tokens.json, the file it is generated from, at %s:1. Fix: do not edit it. Change tokens/tokens.json, then run: node scripts/tools/generate-tokens.js. Commit tokens.json and the 3 generated files together.\n", $3, $3

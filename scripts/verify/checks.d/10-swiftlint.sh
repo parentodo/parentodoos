@@ -3,8 +3,6 @@
 # run-checks: tree
 # run-checks: toolchain swiftlint version
 # SwiftLint --strict on the app sources (the paths .swiftlint.yml includes). --staged lints the staged files, --all every tracked one.
-# A staged parentodo-ios/.swiftlint.yml, a staged copy of this check, of a script it runs or of the select helper changes
-# the result for every file, so --staged then lints every tracked one too.
 set -euo pipefail
 cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
@@ -13,7 +11,6 @@ paths=('parentodo-ios/Parentodo/Sources/*.swift')
 case "${1:-}" in
   --staged)
     source scripts/verify/lib/select.sh
-    # select_staged adds this check's own paths; a selected path that is no app source is one of them or the rule file.
     select_staged SWIFTLINT -- "${paths[@]}" parentodo-ios/.swiftlint.yml
     rules=""
     for f in "${SELECTED[@]}"; do
@@ -27,7 +24,6 @@ case "${1:-}" in
   --all) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
   *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
 esac
-# --all, or a changed rule file, with no tracked Swift file: a lint of nothing must not read as a pass.
 if [ -z "$list" ]; then
   echo "SWIFTLINT: no tracked Swift file under parentodo-ios/Parentodo/Sources, so nothing was linted, at parentodo-ios/.swiftlint.yml:1. Fix: restore the app sources (git checkout dev/build -- parentodo-ios/Parentodo/Sources), or change the path list of this check if they moved."
   exit 1

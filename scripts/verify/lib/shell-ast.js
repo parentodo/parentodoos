@@ -1,7 +1,4 @@
 "use strict";
-// One parse of a shell file with the pinned sh-syntax (mvdan/sh built as wasm), for the checks that read shell by
-// structure: SHELL-EARLY-EXIT (check-shell-pipefail.js) and GREEN-PATH, SWALLOWED-RESULT (check-green-paths.js).
-// Each file loaded from the parser install must have the sha256 in shell-parser/manifest.sha256, or nothing is parsed.
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,13 +7,11 @@ const PARSER_DIR = path.join(__dirname, "..", "shell-parser");
 const PARSER_VERSION = "0.8.7";
 let shellParser = null;
 
-// The files the lint loads from the install, with their sha256, from shell-parser/manifest.sha256.
 function parserManifest() {
   return fs.readFileSync(path.join(PARSER_DIR, "manifest.sha256"), "utf8").split("\n")
     .filter((line) => /^[0-9a-f]{64}\s/.test(line)).map((line) => ({ sha: line.slice(0, 64), file: line.slice(64).trim() }));
 }
 
-// The manifest files whose bytes differ from the manifest, or are missing, in an install.
 function untrustedFiles(modules) {
   return parserManifest().filter(({ sha, file }) => {
     const full = path.join(modules, "sh-syntax", file);
@@ -27,9 +22,6 @@ function untrustedFiles(modules) {
 const parserFix = (cache) => "Fix: re-run npm ci for the shell parser: delete " + cache + " and run the same command again (the lint installs it once, which needs the network).";
 
 // id: the rule ID that prefixes a parser install error ("SHELL-EARLY-EXIT", "GREEN-PATH").
-// sh-syntax, installed once per shell-parser/package-lock.json under <derived-data-root>/shell-parser-node-modules, so
-// worktrees and snapshot roots share one copy. npm ci (the lock pins the tarball) is the only step that needs the
-// network. Before it loads anything, the lint checks each file it loads against shell-parser/manifest.sha256.
 function loadShellParser(id) {
   if (shellParser !== null) return shellParser;
   const lock = path.join(PARSER_DIR, "package-lock.json");

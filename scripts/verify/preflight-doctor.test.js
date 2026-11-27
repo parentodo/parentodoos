@@ -445,7 +445,6 @@ function scriptTestsDigestInputs(repo) {
   return inputs;
 }
 
-// The table is not a test file, so the scan below never reads it: its breaks are read here, from the rows.
 test("every app or test source a break of the red table edits or removes is a digest input", () => {
   const repo = path.join(__dirname, "..", "..");
   const inputs = scriptTestsDigestInputs(repo);

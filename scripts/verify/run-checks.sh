@@ -27,8 +27,7 @@
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # A check with nothing staged to judge records one "skipped: <ID>: ..." line through select_staged
 # (scripts/verify/lib/select.sh) in a folder of this run (PARENTODO_CHECK_SKIP_DIR, one file named PARENTODO_CHECK_NAME per
-# check), and the summary line names those checks ("; 3 had nothing staged to judge: 10, 11, 12"), so a pass that judged
-# nothing never reads like one that did.
+# check), and the summary line names those checks ("; 3 had nothing staged to judge: 10, 11, 12").
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
 set -euo pipefail

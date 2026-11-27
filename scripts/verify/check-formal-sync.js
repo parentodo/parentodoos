@@ -130,7 +130,6 @@ function checkAll(root, { guardedSince = GUARDED_SINCE } = {}) {
   return problems;
 }
 
-// staged: every staged path, deleted ones too. deleted: those of them the commit deletes.
 function checkStaged(root, staged, deleted = []) {
   const problems = [];
   const stagedSet = new Set(staged);

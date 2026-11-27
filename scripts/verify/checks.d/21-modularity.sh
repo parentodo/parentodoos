@@ -15,7 +15,6 @@ fi
 # A moved file counts as its old path and its new path, so the old path and its baseline entry are checked too.
 source scripts/verify/lib/select.sh
 select_staged MODULARITY
-# A staged copy of this check, of its logic or of the select helper changes the verdict on every file.
 if [ "$SELECT_SCOPE" = all ]; then
   exec node scripts/verify/check-modularity.js
 fi

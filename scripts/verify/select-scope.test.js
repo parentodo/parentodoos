@@ -1,14 +1,4 @@
 "use strict";
-// A check that narrows --staged to the staged paths must judge the whole tree when the commit stages the check itself,
-// a script it runs or loads, or the select helper: the staged change is then to how the check judges, and what it
-// passed before has to be judged anew. Second attack (2026-11-27): 21, 73 and 75 handed SELECTED to their logic as the
-// list of files to judge, and 60, 61 and 64 listed the staged test files, so such a commit judged nothing in the tree.
-// Each case is a small git repo that holds the real check with its real logic and one committed violation. With an own
-// path staged, the check reports that violation. With another path staged, it does not.
-// Third attack (2026-11-27): 73 and 75 ask for the paths the commit still has, which drops a deleted one, so a commit
-// that deleted their logic and its test recorded "nothing staged" and passed. A deleted own path is judged like an
-// edited one: the check reports the violation, or fails on the file it can no longer load. The deleted test beside a
-// logic file counts as an own path too.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -26,22 +16,18 @@ for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", 
 const read = (file) => fs.readFileSync(path.join(REPO, file), "utf8");
 const isFile = (file) => fs.statSync(path.join(REPO, file), { throwIfNoEntry: false })?.isFile() === true;
 
-// A script and every repo file it loads with a relative require(), followed in turn. Read here and not through
-// select.js, so the two readings check each other.
 function loadedBy(file, seen = new Set()) {
   if (seen.has(file)) return seen;
   seen.add(file);
   if (!/\.m?js$/.test(file)) return seen;
   for (const [, , to] of read(file).matchAll(/\brequire\(\s*(["'])(\.{1,2}\/[^"']+)\1\s*\)/g)) {
     const base = path.posix.join(path.posix.dirname(file), to);
-    // A require() of no file is text, not a load: test-line-scan.js holds one inside a pattern.
     const found = [base, base + ".js", base + ".json"].find(isFile);
     if (found) loadedBy(found, seen);
   }
   return seen;
 }
 
-// The scripts a check's text names outside its comment lines, and everything they load.
 function logicOf(check) {
   const code = read(CHECKS_DIR + check).replace(/^[ \t]*#.*$/gm, "");
   const all = new Set();
@@ -52,8 +38,6 @@ function logicOf(check) {
 
 const scriptsJsRule = JSON.parse(read("scripts/verify/modularity-budgets.json")).rules.find((rule) => rule.id === "scripts-js");
 const NO_BASELINE = '{\n  "baseline": {}\n}\n';
-// files: the committed tree besides the check and its logic. finding: the line the committed violation must get.
-// rules: data files whose staged change also changes the verdict on every file.
 const CASES = {
   "21-modularity.sh": {
     files: { "scripts/verify/modularity-budgets.json": JSON.stringify({ rules: [scriptsJsRule], baseline: {} }, null, 2) + "\n", "scripts/tools/big.js": "module.exports = {};\n".repeat(700) },
@@ -83,20 +67,16 @@ const CASES = {
     finding: /^SIMULATOR-GUARD: scripts\/dev\/boot\.sh picks a simulator without the M4 guard, .* at scripts\/dev\/boot\.sh:2\. Fix: \S/m,
   },
 };
-// Checks that narrow too and prove the same rule in a test of their own, which needs a tool or a stubbed install.
 const PROVEN_ELSEWHERE = {
   "10-swiftlint.sh": "hook-checks.test.js, 10-swiftlint --staged lints every tracked file when .swiftlint.yml or the check itself is staged",
   "50-functions-tests.sh": "hook-checks.test.js, 50-functions-tests --staged runs the full set when only the check or the helper that selects for it is staged",
 };
 
-// The test that sits beside a logic file, when it has one.
 function testBeside(file) {
   const beside = file.replace(/\.m?js$/, ".test.js");
   return beside !== file && isFile(beside) ? [beside] : [];
 }
 
-// The check's repo: the check, the lib folder, the check's logic and the case's files, committed. tests: the test
-// beside each logic file too.
 function repoFor(t, check, { tests = false } = {}) {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-select-scope-")));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
@@ -117,8 +97,6 @@ function repoFor(t, check, { tests = false } = {}) {
   }
   git("add", "-A");
   git("commit", "-q", "-m", "base");
-  // Back to the committed tree, then one file changed and staged. The change is valid in the file's language, so the
-  // check does not fail on a syntax error instead.
   const run = () => {
     const result = spawnSync("bash", [path.join(repo, CHECKS_DIR, check), "--staged"], { cwd: repo, encoding: "utf8", env: { ...env, PARENTODO_CHECK_ROOT: repo }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
     return { status: result.status, out: result.stdout + result.stderr + (result.output[3] || "") };
@@ -146,8 +124,6 @@ function repoFor(t, check, { tests = false } = {}) {
 }
 
 test("every check that narrows --staged to the staged paths has a case here", () => {
-  // Found in the folder: the check's text hands SELECTED on, or its logic loads the staged-file lister of the test checks.
-  // 64 came to light this way: it loads that file and listed the staged paths itself.
   const narrows = (check) => read(CHECKS_DIR + check).includes("${SELECTED[@]}") || logicOf(check).includes("scripts/verify/test-hygiene-lib.js");
   const found = fs.readdirSync(path.join(VERIFY, "checks.d")).filter((name) => name.endsWith(".sh") && narrows(name)).sort();
   const listed = [...Object.keys(CASES), ...Object.keys(PROVEN_ELSEWHERE)].sort();

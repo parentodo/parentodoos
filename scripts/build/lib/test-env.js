@@ -14,8 +14,6 @@ const SEALED = [
   "PARENTODO_BUILD_NO_SLOT",
   // run-checks.sh adds a "<check> <seconds>s" line per check, which a test that reads the runner output does not expect.
   "PARENTODO_CHECKS_TIMING",
-  // run-checks.sh gives a check the folder and the name its skip record goes to; a script test that runs a check
-  // inside check 50 would otherwise write its own skips under the outer check's name.
   "PARENTODO_CHECK_NAME",
   "PARENTODO_CHECK_SKIP_DIR",
   "PARENTODO_CPU_ARCH",

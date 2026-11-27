@@ -6,8 +6,6 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    # A doc edit can add a dangling path, and a deleted or renamed source file can leave one behind. Any staged Swift
-    # source runs the check too (it needed only the deleted ones): one selection is a union, not two.
     source scripts/verify/lib/select.sh
     select_staged DOC-PATH -- '*.md' 'parentodo-ios/Parentodo/Sources/*.swift' ;;
   --all) ;;

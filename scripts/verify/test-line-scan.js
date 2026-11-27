@@ -1,8 +1,5 @@
 // TEST_LINE_SCAN: a test reads a source file, splits it into lines, and tests each line for text. A call split
 // over two lines, or two calls on one line, are then miscounted, and the test goes green on a source it never judged.
-// Whole-text scan: apply() in check-test-hygiene.js is per line and cannot see a contains( on the next line.
-// code is lib.stripComments(text): comments are blanks, strings are kept so the "\n" literal survives.
-//
 // Swift site: .components(separatedBy: "\n" | "\r\n" | .newlines), .split(separator: "\n" with any other arguments, such
 //             as maxSplits: or omittingEmptySubsequences:), .split(whereSeparator: \.isNewline), .split { $0.isNewline }
 //             and .enumerateLines.
@@ -35,7 +32,6 @@ const JS_TESTS = /(?<!\bassert)\.(?:includes|startsWith|endsWith|indexOf|match|t
 const SWIFT_READS_SOURCE = /pathExtension\s*==\s*"swift"|\.swift"|"[^"\n]*(?:Sources|ParentodoUITests)[^"\n]*"/;
 const PAIRS = { "(": ")", "{": "}", "[": "]" };
 
-// Index of the bracket that closes the one at open, skipping string literals. -1 when there is none.
 function closeOf(code, open, quotes) {
   const want = PAIRS[code[open]];
   let depth = 0;
@@ -54,7 +50,6 @@ function closeOf(code, open, quotes) {
   return -1;
 }
 
-// The innermost { } block around index at: [open, close], or the whole text when at is top level.
 function enclosingBlock(code, at, quotes) {
   const stack = [];
   for (let i = 0; i < at; i += 1) {
@@ -71,7 +66,6 @@ function enclosingBlock(code, at, quotes) {
   return [stack[stack.length - 1], close === -1 ? code.length : close];
 }
 
-// End of the chain of ".name(...)" and ".name { ... }" segments that starts at from.
 function chainEnd(code, from, quotes, braces) {
   let p = from;
   for (;;) {
@@ -117,18 +111,15 @@ function constInitializer(code, name) {
   return m ? m[1] : "";
 }
 
-// name is taken by destructuring from a relative require: a path a sibling module exports is a path in the repo.
 function importedFromRepo(code, name) {
   return new RegExp("\\b(?:const|let|var)\\s*\\{[^}]*\\b" + name + "\\b[^}]*\\}\\s*=\\s*require\\(\\s*[\"'`]\\.{1,2}\\/").test(code);
 }
 
-// text mentions __dirname or __filename, or an identifier whose const initializer does, hops levels deep.
 function namesHere(code, text, hops) {
   if (/__dirname|__filename/.test(text)) return true;
   if (hops === 0) return false;
   for (const id of new Set(text.match(/[A-Za-z_$][\w$]*/g) || [])) {
     if (/^(?:path|fs|require|join|resolve|process|String|utf8)$/.test(id)) continue;
-    // A called name (laneClone(...)) makes its own folder; only a value is a path of the repo.
     if (importedFromRepo(code, id) && !new RegExp("\\b" + id.replace(/\$/g, "\\$") + "\\s*\\(").test(text)) return true;
     if (namesHere(code, constInitializer(code, id), hops - 1)) return true;
   }

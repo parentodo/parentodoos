@@ -534,8 +534,6 @@ test("the CLI accepts a committed rename and fails once the entry goes stale", (
   }
 });
 
-// Backtick titles: test(`D7 ${reason} ...`) is one test per loop pass. Its identity is the static text with each
-// interpolation replaced by "${}", counted once per occurrence, so deleting, renaming or disabling it is a dropped test.
 const TPL_LOOP = [
   'for (const subject of ["a", "b"]) {',
   "  test(`commit-msg refuses \"${subject}\" and shows the form to use`, () => {});",

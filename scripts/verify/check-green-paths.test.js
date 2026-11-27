@@ -5,9 +5,6 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-// Check 22 (check-green-paths.js) run as a command on a small git tree, so a missing checker fails an assertion and
-// not the load of this file. Each red case asserts the rule ID, "at <file>:<line>", "Fix:" and a phrase that only
-// that break prints: a crash of the checker also exits 1.
 const CHECKER = path.join(__dirname, "check-green-paths.js");
 const FIXTURES = path.join(__dirname, "fixtures", "green-paths");
 const COUNTS = "scripts/verify/green-ok-counts.json";
@@ -18,10 +15,8 @@ for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", 
 const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), "utf8");
 const counts = (rules) => JSON.stringify({ rules }, null, 2) + "\n";
 const QUIET = "#!/bin/bash\ntrue\n";
-// The files of the scope outside checks.d; a tree without one of them is a finding of its own under --all.
 const OUTSIDE = { "scripts/verify/run-checks.sh": QUIET, "scripts/verify/run-merge-gate.sh": QUIET, "scripts/build/local-build.sh": QUIET, "scripts/verify/lib/select.sh": "true\n", "scripts/verify/preflight/script-test-files.sh": "true\n" };
 
-// A git repo with the files staged. run(mode) is the checker on it; commit() makes the staged content HEAD.
 function tree(t, files) {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-green-paths-")));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
@@ -47,7 +42,6 @@ function tree(t, files) {
 }
 
 const escape = (text) => text.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
-// One line: "<id>: ...<phrase>... at <file>:<line>. Fix: ..."
 const finding = (id, phrase, at) => new RegExp("^" + id + ": .*" + escape(phrase) + ".* at " + escape(at) + "\\. Fix: \\S", "m");
 const lines = (out, id) => out.split("\n").filter((line) => line.startsWith(id + ": "));
 
@@ -75,7 +69,6 @@ test("GREEN-PATH: an exit under a staged listing cannot be silenced (12 and 10 a
   assert.match(silenced.out, staged);
   assert.doesNotMatch(silenced.out, /silences nothing/, "the marker on a staged exit is one finding, not also an orphan");
 
-  // 10:21 at 99c7fa85 tests a variable that holds the staged listing: [ -n "$list" ] || exit 0.
   const ten = tree(t, { [D + "10-swiftlint.sh"]: fixture("10-swiftlint-99c7fa85.sh.fixture") }).run();
   assert.match(ten.out, finding("GREEN-PATH", '"exit 0" under a staged listing', D + "10-swiftlint.sh:21"));
   assert.match(ten.out, finding("GREEN-PATH", "ends the check before its last statement", D + "10-swiftlint.sh:33"));
@@ -101,7 +94,6 @@ test("SWALLOWED-RESULT reads script-test-files.sh, the list of script tests the 
 test("SWALLOWED-RESULT is read from the right of ||: exit 0, return 0 and an assignment that keeps no failure", (t) => {
   const tokens = tree(t, { [D + "41-tokens.sh"]: fixture("41-tokens-99c7fa85.sh.fixture") }).run();
   assert.equal(tokens.status, 1, tokens.out);
-  // 41:15 at 99c7fa85: a grep error (exit 2) read as "no trigger staged".
   assert.match(tokens.out, finding("SWALLOWED-RESULT", '"|| exit 0" after grep on a staged listing', D + "41-tokens.sh:15"));
   assert.match(tokens.out, finding("SWALLOWED-RESULT", '"|| true" throws away the exit of node', D + "41-tokens.sh:22"));
   assert.doesNotMatch(tokens.out, /^GREEN-PATH: /m, "the || exit 0 is one finding, and exit $rc is the last statement");
@@ -169,7 +161,6 @@ test("the ratchet: a marker passes only with its count, and a count only with it
   assert.match(tooHigh.out, finding("GREEN-PATH", "has 1 \"# green-ok\" on a GREEN-PATH hit and " + COUNTS + " says 2", COUNTS + ":4"));
   assert.match(tooHigh.out, /Fix: lower the count to 1/);
 
-  // A count under the other rule does not pay for this one.
   const wrongRule = tree(t, { [file]: MODES, [COUNTS]: counts({ "SWALLOWED-RESULT": { [file]: { count: 1 } } }) }).run();
   assert.match(wrongRule.out, finding("GREEN-PATH", "says 0", COUNTS + ":1"));
   assert.match(wrongRule.out, finding("SWALLOWED-RESULT", "has 0 \"# green-ok\" on a SWALLOWED-RESULT hit and " + COUNTS + " says 1", COUNTS + ":4"));
@@ -208,7 +199,6 @@ test("a file the parser cannot read, and a scope path that matches no file, are 
   assert.equal(broken.status, 1, broken.out);
   assert.match(broken.out, finding("GREEN-PATH", "the shell parser cannot read this file", D + "40-broken.sh:2"));
 
-  // A file git lists and the checker cannot read is not an empty file with no finding.
   const gone = tree(t, { [D + "40-gone.sh"]: '#!/usr/bin/env bash\nset -euo pipefail\n[ -n "$1" ] || exit 0\nnode judge.js\n' });
   fs.rmSync(path.join(gone.repo, D + "40-gone.sh"));
   const unread = gone.run("--all");
@@ -232,14 +222,12 @@ test("--staged skips with a record when nothing in its scope is staged, and read
   assert.equal(skipped.status, 0, skipped.out);
   assert.match(skipped.out, /^skipped: GREEN-PATH: nothing staged under /m);
 
-  // The count file alone is staged: the committed exit in the other file is still read.
   repo.put({ [COUNTS]: counts({}) });
   repo.git("add", "-A");
   const counted = repo.run("--staged");
   assert.equal(counted.status, 1, counted.out);
   assert.match(counted.out, finding("GREEN-PATH", '"exit 0" ends the check before its last statement', file + ":4"));
 
-  // The index is what a commit holds: a fix on disk that is not staged does not pass.
   repo.put({ [file]: "#!/usr/bin/env bash\nset -euo pipefail\nnode judge.js\n" });
   assert.equal(repo.run("--staged").status, 1);
   repo.git("add", "-A");
@@ -247,8 +235,6 @@ test("--staged skips with a record when nothing in its scope is staged, and read
   assert.equal(fixed.status, 0, fixed.out);
 });
 
-// Pre-review attack A1 (2026-11-27): "B prints" let any "cmd || echo warn" pass, "|| status=$?" passed with the
-// status never read, and "set +e" turned every later failure into a pass.
 test("SWALLOWED-RESULT: a print after || keeps no result; only the descriptor-3 idiom and a print inside a command substitution pass", (t) => {
   const check = [
     "#!/usr/bin/env bash",
@@ -275,8 +261,6 @@ test("SWALLOWED-RESULT: a status saved after || and never read afterwards is a s
   assert.match(result.out, finding("SWALLOWED-RESULT", '"|| rc=..." saves the exit of node in rc, and nothing reads rc after it', D + "40-unread.sh:5"));
   assert.match(result.out, /40-unread\.sh:4\. Fix: fail on the saved status \(if \[ "\$status" -ne 0 \]/);
 
-  // Read later in any form the shell reads a variable: an expansion, arithmetic, a loop that tests it on the next
-  // turn, and a function whose caller reads it.
   const read = [
     "#!/usr/bin/env bash",
     "set -euo pipefail",
@@ -307,7 +291,6 @@ test("SWALLOWED-RESULT: set +e is a finding unless a marker with its count silen
   assert.match(result.out, finding("SWALLOWED-RESULT", '"set +eu" lets every command', file + ":6"));
   assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["3", "5", "6"]);
 
-  // The marker silences every later line of the file, so its reason has to say so.
   const weak = "#!/usr/bin/env bash\nset -euo pipefail\nset +e  # green-ok: the loop below collects every status itself\nnode check.js\nrc=$?\nexit \"$rc\"\n";
   const refused = tree(t, { [file]: weak, [COUNTS]: counts({ "SWALLOWED-RESULT": { [file]: { count: 1 } } }) }).run();
   assert.equal(refused.status, 1, refused.out);
@@ -323,8 +306,6 @@ test("SWALLOWED-RESULT: set +e is a finding unless a marker with its count silen
   assert.match(noCount.out, finding("SWALLOWED-RESULT", file + ' has 1 "# green-ok" on a SWALLOWED-RESULT hit and ' + COUNTS + " says 0", COUNTS + ":1"));
 });
 
-// Second attack (2026-11-27): a status saved where the shell forgets it, "! cmd" as a statement, a check that never
-// turns on "set -e", and an error turned into a count all passed.
 test("SWALLOWED-RESULT: a status saved inside a pipeline, a subshell or a command substitution is lost when that part ends", (t) => {
   const lost = [
     "#!/usr/bin/env bash",
@@ -344,7 +325,6 @@ test("SWALLOWED-RESULT: a status saved inside a pipeline, a subshell or a comman
   assert.match(result.out, finding("SWALLOWED-RESULT", '"|| rc=..." saves the exit of node in rc inside a command substitution', D + "40-lost.sh:6"));
   assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["4", "5", "6"]);
 
-  // A loop fed by a redirect runs in the script's own shell, and a subshell that reads the status itself keeps it.
   const kept = [
     "#!/usr/bin/env bash",
     "set -euo pipefail",
@@ -390,7 +370,6 @@ test("SWALLOWED-RESULT: a check that does not start with set -e is a finding; th
     assert.match(result.out, finding("SWALLOWED-RESULT", 'the check does not start with "set -e"', file + ":2"));
     assert.equal(lines(result.out, "SWALLOWED-RESULT").length, 1, result.out);
   }
-  // Each of these trees also holds run-checks.sh and the other outside scripts with no "set -e" at all.
   for (const first of ["set -e\n", "set -euo pipefail\n", "set -o errexit\n", "set -eu -o pipefail\n", "set -u -e\n"]) {
     const result = tree(t, { [file]: starting(first) }).run();
     assert.equal(result.status, 0, JSON.stringify(first) + result.out);
@@ -430,7 +409,6 @@ test("a marker with its count silences a lost status, a bare ! and a printed cou
   const noCount = tree(t, { [file]: marked }).run();
   assert.match(noCount.out, finding("SWALLOWED-RESULT", file + ' has 3 "# green-ok" on a SWALLOWED-RESULT hit and ' + COUNTS + " says 0", COUNTS + ":1"));
 
-  // SELECT_SCOPE comes from the staged listing, like SELECTED: an exit it guards is select_staged's to make.
   const scoped = '#!/usr/bin/env bash\nset -euo pipefail\nsource scripts/verify/lib/select.sh\nselect_staged DEMO\n[ "$SELECT_SCOPE" = all ] || exit 0  # green-ok: only an own path needs the whole tree\nnode judge.js\n';
   const guarded = tree(t, { [file]: scoped, [COUNTS]: counts({ "GREEN-PATH": { [file]: { count: 1 } } }) }).run();
   assert.equal(guarded.status, 1, guarded.out);

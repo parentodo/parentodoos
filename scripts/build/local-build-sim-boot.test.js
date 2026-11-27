@@ -4,9 +4,6 @@ const path = require("node:path");
 const test = require("node:test");
 const { writeExecutable, makeFixture, runLocalBuild, PRIMARY_SIM } = require("./local-build.fixture");
 
-// local-build.sh:441 at ff8c6a0c: bash "$SCRIPT_DIR/sim-guard.sh" boot "$SIMULATOR_ID" || true. A refused boot (exit 4,
-// three simulators already booted) was thrown away, and the run went on to install on a simulator it had not booted.
-// sim-guard.sh, xcodebuild and xcrun are the fixture's stubs: no simulator starts.
 const installs = (fixture) => (fs.existsSync(fixture.xcrunLog) ? fs.readFileSync(fixture.xcrunLog, "utf8") : "").split("\n").filter((line) => line.includes("simctl install"));
 
 test("local-build stops when sim-guard refuses to boot the simulator, and installs nothing", async (t) => {

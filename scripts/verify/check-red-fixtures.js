@@ -19,8 +19,6 @@ const { laneClone } = require("./lane-clone.fixture");
 const ID = "RED-FIXTURE";
 const TABLE = "scripts/verify/red-fixtures.js";
 const CHECKS = "scripts/verify/checks.d/";
-// What decides this check's verdict besides the folder, the table and the red tests: a commit that stages only one of
-// these is judged (the folder against the table), never skipped. It proves no row: preflight's script tests prove all.
 const OWN = ["scripts/verify/check-red-fixtures.js", "scripts/verify/lib/red-proof.js", "scripts/verify/lane-clone.fixture.js", "scripts/verify/lib/test-events-reporter.mjs", "scripts/verify/preflight/script-test-files.sh"];
 
 function say(line) {

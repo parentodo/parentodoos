@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// The one way a check says "nothing staged for me to judge". A check passes the git pathspecs that can change its
-// result; nothing staged under them is a skip, which is recorded where a person or the runner reads it, never a silent
-// "exit 0". The listing is lib/changed-paths.js, so a rename counts as its old path and its new one.
 // Contract: scripts/verify/checks.d/README, "Nothing to judge".
 //   selectStaged({ root, id, pathspecs, side, env })
 //     id         the check's finding ID, which prefixes every line this prints ("TOKENS")
@@ -56,7 +53,6 @@ function recordSkip(skip, env = process.env, { fallback = "fd3" } = {}) {
   return true;
 }
 
-// The helper is this file, its shell adapter and the listing this file loads.
 const HELPER_PATHS = ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"];
 const CHECKS_DIR = "scripts/verify/checks.d";
 const SCRIPT_PATH = /(?<![\w.-])(?:scripts|functions)\/[\w./-]*\.(?:js|mjs|sh)(?![\w-])/g;
@@ -65,9 +61,6 @@ const BESIDE_CHECK = /\$\(dirname "\$(?:0|\{BASH_SOURCE\[0\]\})"\)\/((?:\.\.\/)*
 const TEST_BESIDE = /\.test\.m?js$/;
 const REQUIRED = /\brequire\(\s*(["'])(\.{1,2}\/[^"']+)\1\s*\)/g;
 
-// Adds file to seen, and every file of root it loads with a relative require(), followed in turn. A require() of no
-// file in root (a path built at run time, the text of a pattern) adds nothing. gone: the paths the commit deletes,
-// which a file still on disk may load.
 function addLoaded(root, file, seen, gone) {
   if (seen.has(file)) return;
   seen.add(file);
@@ -153,7 +146,6 @@ function main(argv) {
   options.root = options.root || process.env.PARENTODO_CHECK_ROOT || process.cwd();
   const selection = selectStaged({ ...options, record: false });
   if (selection.kind === "skip") {
-    // The shell adapter owns descriptor 3, so only the runner's folder is written here.
     if (!recordSkip(selection, process.env, { fallback: "none" })) process.stdout.write(skipLine(selection));
     return 3;
   }

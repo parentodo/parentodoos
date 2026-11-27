@@ -133,7 +133,6 @@ test("today's tree passes check-test-hygiene with the committed baseline (--all)
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
 
-// TEST_LINE_SCAN fixtures are files, so this test file holds no split("\n") of its own.
 const fixture = (name) => fs.readFileSync(path.join(__dirname, "fixtures", "test-hygiene", name), "utf8");
 const SWIFT_TEST = "parentodo-ios/ParentodoTests/FooTests.swift";
 const JS_TEST = "scripts/verify/foo.test.js";
@@ -177,8 +176,6 @@ test("TEST_LINE_SCAN: a second scan in a file whose baseline allows one is block
   assert.match(messages[0], /^TEST_LINE_SCAN: .* at scripts\/verify\/foo\.test\.js:\d+, scripts\/verify\/foo\.test\.js:\d+\. This file has 2 but the baseline allows 1\. Fix: .*js-tokens\.js/);
 });
 
-// Pre-review attack A6 (2026-11-27): each of these idioms split a source file into lines and tested each line, and the
-// rule saw none of them. One fixture per idiom, each the attacker's case.
 const IDIOMS = {
   "for-of-split.js": "for (const line of src.split(...))",
   "for-of-inline-read.js": "for (const line of fs.readFileSync(...).split(...))",

@@ -95,7 +95,6 @@ test("10-swiftlint --staged lints every tracked file when .swiftlint.yml or the 
   fs.appendFileSync(path.join(repo, "scripts/verify/checks.d/10-swiftlint.sh"), "# an edit\n");
   git("add", "-A");
   assert.equal(run("--staged").status, 1, "a staged copy of the check");
-  // The select helper loads changed-paths.js: staged alone it selected nothing, and the long line went unjudged.
   git("reset", "-q", "--hard");
   fs.appendFileSync(path.join(repo, "scripts/verify/lib/changed-paths.js"), "// an edit\n");
   git("add", "-A");
@@ -145,8 +144,6 @@ test("12-project-yml refuses bundleIdPrefix, a missing bundle id, and broken YAM
 
 // project.yml:69 at 1156a385: the key was typed at the end of the comment line, so YAML read it as comment text and the
 // phase fell back to dependency analysis. A text match for "basedOnDependencyAnalysis: false" passed it.
-// 12:16 at ff8c6a0c: line="$(grep -n 'bundleIdPrefix' "$yml" | sed -n 1p | cut -d: -f1 || true)". A grep that could not
-// read the file (exit 2) read as "no bundleIdPrefix", and the file passed.
 test("12-project-yml fails when grep cannot search project.yml, where a read error passed as no match", (t) => {
   const { run } = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": `name: Parentodo\noptions:\n  bundleIdPrefix: com.parentodo\n${YML_OK.slice(16)}` });
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-checks-grep-"));
@@ -204,9 +201,6 @@ test("13-doc-source-paths passes when the named file exists, and on today's tree
   assert.equal(real.status, 0, real.stdout + real.stderr);
 });
 
-// A finding is a verdict only when the check ran to its end: the line is there, the exit is the expected one, and nothing
-// in the output is a crash. Check 20 once passed the test below by printing SHELL-PIPEFAIL and then dying on a missing
-// shell-parser/package.json: the crash also exits 1.
 const CRASH = /^(?:Node\.js v\d|(?:\w+)?Error\b.*:)|^\s+at .+:\d+:\d+\)?$|node:internal|Cannot find module|ENOENT|:PARSER_/m;
 function assertVerdict(result, id, label) {
   const text = result.stdout + result.stderr;
@@ -232,7 +226,6 @@ test("assertVerdict refuses a checker that prints its finding and then crashes",
 // now hands every check the tree to read, and each check has to read that tree and no other.
 test("10, 12, 13, 20 and 52 read the tree that PARENTODO_CHECK_ROOT names, not the checkout that holds the check", (t) => {
   const copies = ["parentodo-ios/.swiftlint.yml", "scripts/verify/check-doc-source-paths.sh", "scripts/verify/check-shell-pipefail.js", "scripts/verify/lib/shell-ast.js", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js",
-    // shell-ast.js reads the pinned parser's package.json, lock and manifest, and asks build-paths.sh where its install lives.
     "scripts/verify/shell-parser/package.json", "scripts/verify/shell-parser/package-lock.json", "scripts/verify/shell-parser/manifest.sha256", "scripts/build/build-paths.sh",
     ...["10-swiftlint.sh", "13-doc-source-paths.sh", "20-shell-pipefail.sh", "52-require-exports.sh"].map((name) => `scripts/verify/checks.d/${name}`)];
   const tree = sandbox(t, "12-project-yml.sh", {
@@ -456,8 +449,6 @@ test("50-functions-tests --staged runs the full set, never none, on a harness ch
   }
 });
 
-// silent-green-guards U7: the check, and the helpers that decide what it judges, are harness. Staged alone they selected
-// "none", and the check passed having run no test.
 test("50-functions-tests --staged runs the full set when only the check or the helper that selects for it is staged", (t) => {
   const { staged, repo } = stagedSandbox(t);
   for (const file of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"]) {

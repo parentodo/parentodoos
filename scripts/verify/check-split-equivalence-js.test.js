@@ -5,7 +5,6 @@ const { compare, testNames } = require("./check-split-equivalence.js");
 
 const dropped = (before, after, file = "scripts/a.test.js") => compare({ [file]: before }, { [file]: after }).missing.map((m) => m.name);
 
-// silent-green-guards U7: every test call is read, not only the first one that starts a line.
 test("a second test on a line is read: deleting it is reported", () => {
   const base = 'test("a", () => {}); test("b", () => {});\ntest("c", () => {}); test(`d ${x}`, () => {});';
   const head = 'test("a", () => {});\ntest("c", () => {});';
@@ -23,7 +22,6 @@ test("a regex's .test call and a title in a string or comment are not tests", ()
   assert.deepEqual([...testNames({ "scripts/a.test.js": text }).keys()], ["js: real"]);
 });
 
-// A backtick nested in an interpolation used to end the string early, so the end of a skipped call was misplaced.
 test("a skipped test or group whose title nests a backtick in an interpolation still reads as skipped", () => {
   const title = "`g ${`)`} y`";
   const group = (open) => open + "(" + title + ", () => {\n  test(\"inner\", () => {});\n});\ntest(\"outside\", () => {});";

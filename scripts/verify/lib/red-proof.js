@@ -1,22 +1,4 @@
 "use strict";
-// The runtime proof for a delegated red entry (scripts/verify/red-fixtures.js): a check whose red case lives in
-// another test file. Reading that test's body proves nothing (a stub at the same path, a skip, a renamed test), so the
-// proof runs it, in a lane clone and never in the checkout the user works in:
-//   1. the test file is one preflight's check_script_tests runs (script_test_files, the gate's own list);
-//   2. the named test runs once and passes, with no skip and no todo;
-//   3. the check gets one line, in the clone only and committed there so a test that goes through run-checks.sh sees
-//      it: before its first command and once more at its end. First the line is "if false; then exit 0; fi", then
-//      "if false; then exit 1; fi". Neither changes what the check does, so the test passes again each time. A test that
-//      pins the file's bytes, a fixed line of it or its last line fails here without ever running the check, and is
-//      refused;
-//   4. the same two lines with "true" for "false", which end the check before it judges, with exit 0 and then with a
-//      silent exit 1. The test fails under each. A test that only reads the check's file, runs a stub or asserts
-//      nothing passes the first; one that only asserts "it fails" (a usage error is enough) passes the second.
-// The lines of 3 and 4 differ in one word, sit in the same places and go in under the same commit subject, so a test
-// cannot tell the two apart by an inserted exit line or by the commit: three attacks each found a text test that did
-// (2026-11-27). Known limit: a test that looks for the literal "if true; then exit" line still can.
-// The clone is reset before and after, so a killed proof leaves an ended check only in a temp folder that the next
-// reset repairs. A step that cannot be shown is a problem, never a pass.
 //   proveDelegated(clone, check, entry) -> { ok: true, seconds } | { ok: false, problem, seconds }
 // A local red entry needs no second test: proveLocal runs the check itself on the clone, before and after the breaks.
 //   proveLocal(clone, check, red) -> { ok: true } | { ok: false, problem }
@@ -37,8 +19,6 @@ function scriptTestFiles(root) {
 
 const isHeader = (line, i) => (i === 0 && line.startsWith("#!")) || /^# run-checks: /.test(line);
 
-// The script with one line put before its first command (after the "#!" line and the "# run-checks:" lines, which stay
-// where run-checks.sh reads them) and once more at its end.
 function withLine(script, line) {
   const lines = script.split("\n");
   let at = 0;
@@ -47,23 +27,18 @@ function withLine(script, line) {
   return text + (text.endsWith("\n") ? "" : "\n") + line + "\n";
 }
 
-// The line of each change. Under "false" it never runs and the check does what it did; under "true" it ends the check
-// before its first command. The two differ in that one word, in the same places, under the same commit subject.
 const lineOf = (taken, status) => `if ${taken}; then exit ${status}; fi`;
 const where = "before its first command and at its end";
-// What a named test that still passes under the "true" line of each status is.
 const STATUSES = [
   { status: 0, so: "it never runs that check to a failure: it reads the check's file, runs something else or asserts nothing" },
   { status: 1, so: "it asserts only that the check fails, which a usage error does too, and never the finding the check prints" },
 ];
 const SUBJECT = "red proof: one line more in ";
 
-// The results of the one named test: every other test of the file is filtered out by node.
 function runNamed(clone, entry) {
   const out = path.join(clone.dir, ".git", "red-proof-events.jsonl");
   fs.rmSync(out, { force: true });
   const pattern = "^" + entry.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$";
-  // The test runs as it does in the gate, so without the clone's no-cache switch.
   clone.sh(process.execPath, ["--test", "--test-reporter=" + REPORTER, "--test-reporter-destination=" + out, "--test-name-pattern=" + pattern, entry.file], { env: { PARENTODO_GATE_NO_CACHE: undefined } });
   const lines = fs.existsSync(out) ? fs.readFileSync(out, "utf8").split("\n").filter(Boolean) : [];
   return lines.map((line) => JSON.parse(line)).filter((event) => event.name === entry.name);
@@ -86,7 +61,6 @@ function problemOf(clone, check, entry) {
   const file = path.join(clone.dir, script);
   const mode = fs.statSync(file).mode & 0o777;
   const intact = fs.readFileSync(file, "utf8");
-  // The named test again, on a clone whose commit holds the changed check (a test that goes through run-checks.sh reads the commit).
   const runWith = (line) => {
     clone.reset();
     fs.writeFileSync(file, withLine(intact, line));
@@ -128,8 +102,6 @@ function proveDelegated(clone, check, entry) {
 const FIXTURES = path.join(__dirname, "..", "fixtures");
 const targetOf = (step) => step.to || step.edit || step.remove || step.write || step.link;
 
-// One break of the clone. A break that no longer applies is a problem: it would leave the tree unbroken and the red
-// run would then judge nothing new.
 function applyBreak(dir, step) {
   const file = path.join(dir, targetOf(step) || "");
   const there = Boolean(fs.lstatSync(file, { throwIfNoEntry: false }));

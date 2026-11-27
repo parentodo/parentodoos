@@ -1,6 +1,4 @@
 #!/bin/bash
-# Sourced by checks-scripts.sh, and read by scripts/verify/red-fixtures.js, so preflight's check_script_tests and the
-# red-fixture proof share one list of the script tests the gate runs.
 # script_test_files <root>: every scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js under <root>, one per
 # line, sorted. When find fails under a folder it prints that folder alone and returns 1.
 script_test_files() {

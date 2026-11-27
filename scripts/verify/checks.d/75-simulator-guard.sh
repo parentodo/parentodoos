@@ -10,7 +10,6 @@ case "$mode" in --staged|--all) ;; *) echo "SIMULATOR-GUARD: unknown mode '$mode
 if [ "$mode" = --staged ]; then
   source scripts/verify/lib/select.sh
   select_staged SIMULATOR-GUARD --present
-  # A staged copy of this check, of its logic or of the select helper changes the verdict on every script.
   if [ "$SELECT_SCOPE" != all ]; then
     exec node scripts/verify/check-simulator-guard.js --root "$root" --files "${SELECTED[@]}"
   fi

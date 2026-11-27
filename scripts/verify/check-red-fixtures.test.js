@@ -1,6 +1,4 @@
 "use strict";
-// Check 65 at commit time (65-red-fixtures.sh --staged), run on a lane clone whose setup commit holds a check with no
-// red entry. A run that judges must refuse that check; a run that skips, or a check replaced by "exit 0", passes it.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -12,7 +10,6 @@ let clone = null;
 const lane = () => (clone ||= laneClone({ branch: "red-fixture-hook-lane", plant: (dir) => fs.writeFileSync(path.join(dir, "scripts/verify/checks.d", UNPROVEN), "#!/usr/bin/env bash\n# run-checks: tree\nexit 0\n", { mode: 0o755 }) }));
 after(() => clone && clone.remove());
 
-// The check on a commit that stages one edited file. skipped: the line the check recorded for the runner, or null.
 function commitOf(file) {
   const one = lane();
   one.reset();

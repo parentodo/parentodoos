@@ -1,35 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Check 22: a gate script may not go green without a verdict.
-// GREEN-PATH         in a scripts/verify/checks.d script, an "exit 0", a bare "exit" or an "exit <expansion>" that is not
-//                    the script's last top-level statement. It ends the check before, or instead of, its verdict.
-//                    "Nothing staged to judge" goes through select_staged (scripts/verify/lib/select.sh), and a
-//                    success is written as a fall-through to the end of the script.
-// SWALLOWED-RESULT   in checks.d, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh and
-//                    preflight/script-test-files.sh (the list of script tests the gate and the red proof share),
-//                    "A || B" where B erases A's status (true, :, exit 0, return 0, an assignment that keeps no
-//                    failure, a print) and A is a command whose status is a result. "|| status=$?" and "|| rc=1"
-//                    keep it only when the variable is read afterwards. Kept by construction: a test, a print or a
-//                    cleanup on the left (so the descriptor-3 idiom, { printf ... >&3; } 2>/dev/null || printf ...
-//                    >&2), and a print inside a command substitution, where it is data (x="$(cmd || echo dirty)").
-//                    A number printed there is not data: "$(cmd || echo 0)" turns an error into a count.
-//                    "|| rc=1" inside a subshell, a pipeline element, a command or process substitution or a
-//                    background job keeps the status only when rc is read inside that part: the variable is gone
-//                    when the part ends. "! cmd" as a statement of its own is a hit: set -e never stops on it.
-//                    "set +e" and "set +o errexit" are hits of this rule too: every later failure would pass. Its
-//                    marker silences every later line of the file, so the reason must hold the words "every later
-//                    line". A checks.d script whose first command is not "set -e" (-euo pipefail, -o errexit) is a
-//                    hit that no marker silences.
-// Either is silenced only by "# green-ok: <reason>" at the end of the line where the flagged statement ends, and the
-// number of silenced hits per rule per file must equal scripts/verify/green-ok-counts.json, so a new marker fails
-// until the same commit raises the count. A marker never silences an exit that a staged listing guards (git diff
-// --cached, changed-paths.js --staged, a variable assigned from one, SELECTED, SELECT_SCOPE): select_staged is the one
-// way to skip.
-// A marker that silences nothing is a finding too.
-// Not seen: a swap in one commit (one silenced site fixed, another silenced, the count unchanged); an early return
-// inside a node script that a check execs; "return 0" in a checks.d function; a sourced scripts/build/lib file; a
-// result lost without "||": "cmd && ...", "if ! cmd; then <no failure>; fi", "local x=$(cmd)"; a print through a
-// function ("cmd || say ..."); a status saved in a function that is called from a pipeline or a subshell.
 //   --staged   runs when a scoped file, the count file or this checker is staged; then reads the whole scope from the index
 //   --all      the scope as the files of PARENTODO_CHECK_ROOT hold it
 const { execFileSync } = require("node:child_process");
@@ -41,7 +11,6 @@ const { duplicateKey } = require("./check-arch-ratchet-raise");
 
 const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
 const CHECKS = "scripts/verify/checks.d/*.sh";
-// Git pathspecs, the one list: the files to scan and the --staged trigger both come from it.
 const SCOPE = {
   "GREEN-PATH": [CHECKS],
   "SWALLOWED-RESULT": [CHECKS, "scripts/verify/run-checks.sh", "scripts/verify/run-merge-gate.sh", "scripts/build/local-build.sh", "scripts/verify/lib/select.sh", "scripts/verify/preflight/script-test-files.sh"],
@@ -54,15 +23,12 @@ const TESTS = new Set(["[", "test"]);
 const PRINTS = new Set(["echo", "printf"]);
 const CLEANUPS = new Set(["rm", "rmdir", "touch", "kill"]);
 
-// A word as text, with "$" where an expansion sits.
-function rough(word) {
+function wordShape(word) {
   const text = (parts) => parts.map((part) => (part.type === "Lit" || part.type === "SglQuoted" ? part.value : part.type === "DblQuoted" ? text(part.parts) : "$")).join("");
   return text(word.parts);
 }
 const nameOf = (call) => (call.args.length > 0 ? (literal(call.args[0]) ?? "").replace(/^.*\//, "") : "");
 
-// The name of the first command in x whose exit status is a result, or null: a test, a print, a cleanup, and a list,
-// group or pipeline of only those, are not results.
 function resultIn(x, ops) {
   if (x === null || typeof x !== "object") return null;
   if (Array.isArray(x)) { for (const one of x) { const found = resultIn(one, ops); if (found) return found; } return null; }
@@ -84,7 +50,6 @@ function resultIn(x, ops) {
   return name || "the command before it";
 }
 
-// What "|| y" writes when y erases the status before it, or null when y keeps a failure or does other work.
 function eraser(y) {
   const call = y.cmd;
   if (!call || call.type !== "CallExpr") return null;
@@ -96,7 +61,7 @@ function eraser(y) {
       return reads || /^[1-9][0-9]*$/.test(literal(assign.value) ?? "");
     };
     if (call.assigns.length === 0 || call.assigns.some(keeps)) return null;
-    return call.assigns.map((assign) => assign.name.value + "=" + (assign.value ? rough(assign.value) : "")).join(" ");
+    return call.assigns.map((assign) => assign.name.value + "=" + (assign.value ? wordShape(assign.value) : "")).join(" ");
   }
   const words = call.args.map(literal);
   if (words.length === 1 && (words[0] === "true" || words[0] === ":")) return words[0];
@@ -105,14 +70,12 @@ function eraser(y) {
   return null;
 }
 
-// The names "|| y" saves a failure in ("|| status=$?", "|| rc=1"): the status is kept only if one of them is read later.
 function savedIn(y) {
   const call = y.cmd;
   if (!call || call.type !== "CallExpr" || call.args.length > 0) return [];
   return call.assigns.filter((assign) => assign.name).map((assign) => assign.name.value);
 }
 
-// The number a print writes and nothing else ("echo 0", "printf '%s\n' 0"), or null.
 function printedNumber(call) {
   let words = call.args.slice(1).map(literal);
   while (/^-[neE]+$/.test(words[0] ?? "")) words = words.slice(1);
@@ -120,14 +83,12 @@ function printedNumber(call) {
   return words.length > 0 && words.every((word) => /^-?\d+$/.test(word ?? "")) ? words.join(" ") : null;
 }
 
-// True for a statement that turns errexit on: "set -e", "set -euo pipefail", "set -o errexit".
 function errexitOn(stmt) {
   if (stmt.negated || stmt.background || !stmt.cmd || stmt.cmd.type !== "CallExpr") return false;
   const words = stmt.cmd.args.map(literal);
   return words[0] === "set" && words.slice(1).some((word, i, rest) => /^-[A-Za-z]*e[A-Za-z]*$/.test(word ?? "") || (word === "-o" && rest[i + 1] === "errexit"));
 }
 
-// "set +e", "set +eu" or "set +o errexit".
 function errexitOff(call) {
   const words = call.args.map(literal);
   if (words[0] !== "set") return null;
@@ -150,7 +111,7 @@ function findings(file, source, rules) {
   const { tree, ops, parent, lineAt } = parsed;
 
   const stagedCall = (call) => {
-    const words = call.args.map(rough);
+    const words = call.args.map(wordShape);
     return (nameOf(call) === "git" && words.includes("diff") && (words.includes("--cached") || words.includes("--staged")))
       || (words.some((word) => /(^|\/)changed-paths\.js$/.test(word)) && words.includes("--staged"));
   };
@@ -161,7 +122,6 @@ function findings(file, source, rules) {
     if (node.type === "Assign" && node.name && node.value && holds(node.value, (inner) => inner.type === "CmdSubst" && listsStaged(inner))) stagedNames.add(node.name.value);
   });
   const readsStaged = (node) => listsStaged(node) || holds(node, (inner) => inner.type === "ParamExp" && inner.param && stagedNames.has(inner.param.value));
-  // True when a condition on the way to node (the left of its && or ||, an enclosing if, case or loop) reads a staged listing.
   const stagedGuard = (node) => {
     for (let below = node, up = parent(node); up !== null; below = up, up = parent(up)) {
       if (up.type === "BinaryCmd" && (up.op === ops.or || up.op === ops.and) && up.y === below && readsStaged(up.x)) return true;
@@ -173,9 +133,6 @@ function findings(file, source, rules) {
   };
 
   const above = (node, test) => { for (let up = parent(node); up !== null; up = parent(up)) if (test(up)) return up; return null; };
-  // True when name is read where the statement at node can reach it: after it, anywhere in a loop around it, or, for
-  // a statement in a function, anywhere in the file (a function runs where it is called, not where it is written).
-  // within: the part of the script whose variables are gone when it ends (partAround), or null. Only a read inside it counts.
   const readLater = (node, name, within) => {
     const loop = above(node, (up) => up.type === "WhileClause" || up.type === "ForClause");
     const everywhere = above(node, (up) => up.type === "FuncDecl") !== null;
@@ -202,7 +159,6 @@ function findings(file, source, rules) {
     }
     visit(tree, (node, up) => {
       if (node.type === "Stmt" && node.negated) {
-        // "! cmd" is read when it is a condition or an operand of && or ||.
         if (up.type === "BinaryCmd" && (up.op === ops.and || up.op === ops.or)) return;
         if ((up.type === "IfClause" || up.type === "WhileClause") && (up.cond || []).includes(node)) return;
         const of = resultIn(node.cmd, ops);
@@ -223,8 +179,6 @@ function findings(file, source, rules) {
         else hits.push({ rule: "SWALLOWED-RESULT", node, kind: "lost", what, of, name: saved[0], where: partName(part) });
         return;
       }
-      // A print inside a command substitution is data for the caller (x="$(cmd || echo dirty)"), not a lost status,
-      // unless it prints a number: "$(grep -c x f || echo 0)" reads a grep error as a count of 0.
       if (PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) {
         const number = printedNumber(node.y.cmd);
         if (number !== null) hits.push({ rule: "SWALLOWED-RESULT", node, kind: "count", what: '"|| ' + nameOf(node.y.cmd) + " " + number + '"', of, number });
@@ -248,15 +202,13 @@ function findings(file, source, rules) {
       if (stmt === last) continue;
       const list = parent(stmt);
       if (list !== null && list.type === "BinaryCmd" && list.op === ops.or && list.y === stmt) {
-        // "x || exit" leaves with x's failure, and "result || exit 0" is SWALLOWED-RESULT's hit.
         if (status === "" || (status === "0" && rules.includes("SWALLOWED-RESULT") && resultIn(list.x, ops) !== null)) continue;
       }
-      const what = status === "" ? 'a bare "exit"' : status === "0" ? '"exit 0"' : '"exit ' + rough(call.args[1]) + '"';
+      const what = status === "" ? 'a bare "exit"' : status === "0" ? '"exit 0"' : '"exit ' + wordShape(call.args[1]) + '"';
       hits.push({ rule: "GREEN-PATH", node: call, kind: stagedGuard(call) ? "staged-exit" : "exit", what, of: null });
     }
   }
 
-  // One marker silences one hit: the last one that ends before it on its line.
   const silenced = new Set();
   const weak = new Set();
   for (const comment of parsed.comments) {
@@ -266,7 +218,6 @@ function findings(file, source, rules) {
     if (reason === "") { out.push({ rule: rules[0], file, line, kind: "no-reason", what: "", of: null, silenced: false }); continue; }
     const marked = hits.filter((hit) => markedBy(parsed, hit.node, MARKER) === comment).sort((a, b) => b.node.end - a.node.end)[0];
     if (!marked) out.push({ rule: rules[0], file, line, kind: "orphan", what: "", of: null, silenced: false });
-    // A marker on "set +e" silences every later line of the file, so its reason has to say so.
     else if (marked.kind === "errexit-off" && !/every later line/i.test(reason)) weak.add(marked);
     else if (!marked.kind.startsWith("staged-")) silenced.add(marked);
   }
@@ -362,7 +313,6 @@ function git(args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
-// The content of a file git lists. A file that cannot be read throws: it is never an empty file with no finding.
 function read(mode, file) {
   return mode === "--staged" ? git(["show", ":" + file]) : fs.readFileSync(path.join(ROOT, file), "utf8");
 }
@@ -379,7 +329,6 @@ function run(mode) {
   for (const [rule, pathspecs] of Object.entries(SCOPE)) {
     for (const pathspec of pathspecs) {
       const files = git(["ls-files", "-z", "--", pathspec]).split("\0").filter(Boolean);
-      // --all only: a staged tree under test may hold one check and nothing else.
       if (files.length === 0 && mode === "--all") {
         messages.push(rule + ": the pathspec " + pathspec + " matches no tracked file, so nothing there is scanned and a silent green in it would pass, at scripts/verify/check-green-paths.js:1. Fix: write the path the file has now in SCOPE of scripts/verify/check-green-paths.js.");
       }
@@ -396,7 +345,6 @@ function run(mode) {
     }
   }
   for (const found of all) if (!found.silenced) messages.push(message(found));
-  // No count file is the same as one with no entry: every marker then fails the ratchet.
   let counts = '{ "rules": {} }';
   try {
     if (git(["ls-files", "--", COUNTS]).trim() !== "") counts = read(mode, COUNTS);
@@ -419,7 +367,6 @@ function main(argv) {
   try {
     messages = run(mode);
   } catch (error) {
-    // A parser that cannot be installed or trusted, and a staged listing that failed, are already one finding line.
     if (!(error instanceof SelectError) && !/^[A-Z-]+:PARSER_/.test(error.message)) throw error;
     messages = [error.message];
   }

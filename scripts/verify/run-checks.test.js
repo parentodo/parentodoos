@@ -410,8 +410,6 @@ test("every check in the real checks.d is executable in git and named <NN>-<name
   }
 });
 
-// A check that has nothing staged to judge records one skip (scripts/verify/lib/select.js writes the same line), and the
-// runner names those checks in its summary: a pass that judged nothing is never the same line as one that did.
 const SKIP_DEMO = 'printf "skipped: DEMO: nothing staged under data.txt\\n" > "$PARENTODO_CHECK_SKIP_DIR/$PARENTODO_CHECK_NAME"';
 
 test("the summary names the checks that had nothing staged to judge, and a clean run keeps its line", (t) => {

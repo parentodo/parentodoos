@@ -158,6 +158,10 @@ Contract for one check
   guards; that is select_staged's job. A marker on "set +e" silences every later line of that file, not one line: its
   reason must hold the words "every later line" and say how each status after it is still read, or it silences nothing. Known limit: one silenced site fixed and another silenced in one commit leaves
   the count unchanged, so only review of the two marker lines sees the swap.
+  Not seen by check 22 either: an early return inside a node script that a check execs; "return 0" in a checks.d
+  function; a sourced scripts/build/lib file; a result lost without "||" ("cmd && ...", "if ! cmd; then <no
+  failure>; fi", "local x=$(cmd)"); a print through a function ("cmd || say ..."); a status saved in a function that
+  is called from a pipeline or a subshell.
 - Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the
   commit that made the mistake (cite the sha) and pass on today's tree.
 - Red entry: add one row for the check to RED in scripts/verify/red-fixtures.js, keyed by its file name. A check with

@@ -1,6 +1,4 @@
 "use strict";
-// Every check in scripts/verify/checks.d must be shown to fail once. The table is scripts/verify/red-fixtures.js; this
-// file proves every row of it, and proves the proof itself on the ways a red test can be fake.
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -17,13 +15,10 @@ const repo = path.join(__dirname, "..", "..");
 const CASES = "scripts/verify/red-proof-cases.test.js";
 const CASES_CHECK = "80-commit-subject.sh";
 
-// One clone for every row of the table, made on first use and reset by each proof. The proof's own cases get a second
-// one: their planted test file holds skipped tests, which check 60 would refuse in the first.
 const lanes = {};
 const lane = (name, options) => (lanes[name] ||= laneClone(options));
 const checksLane = () => lane("checks", { branch: "red-fixture-lane", heavy: true });
 const casesLane = () => lane("cases", { branch: "red-proof-lane", plant: plantCases });
-// The planted cases pin the clone's own copy of the check: its sha256, and the line that holds "set -euo pipefail".
 function plantCases(dir) {
   const check = fs.readFileSync(path.join(dir, "scripts/verify/checks.d", CASES_CHECK));
   const at = check.indexOf("\nset -euo pipefail\n");
@@ -96,15 +91,11 @@ for (const [what, entry, problem] of FAKES) {
   });
 }
 
-// Lead constraint (a): the check is ended in the clone only, so a proof killed mid-way cannot leave "exit 0" in the
-// checkout the user works in.
 test("a proof killed after it replaced the check leaves this checkout untouched, and the next reset repairs the clone", async (t) => {
   const clone = casesLane();
   clone.reset();
   const script = "scripts/verify/checks.d/" + CASES_CHECK;
   const read = (root) => fs.readFileSync(path.join(root, script), "utf8");
-  // The status of the checks folder only: the gate runs every script test at once in this checkout, and another test
-  // may add a file elsewhere meanwhile.
   const checkout = () => ({ status: spawnSync("git", ["status", "--porcelain", "--", "scripts/verify/checks.d"], { cwd: repo, encoding: "utf8" }).stdout, script: read(repo) });
   const before = checkout();
 
@@ -122,7 +113,6 @@ test("a proof killed after it replaced the check leaves this checkout untouched,
     env: sealedEnv({ RED_PROOF_REPLACED_MARKER: marker }),
   });
   const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve(signal || "exit " + code)));
-  // Ends on an event, never on time: the planted test reports the replaced check, or the proof ends without one.
   const reached = await new Promise((resolve) => {
     const watcher = fs.watch(signals, () => fs.existsSync(marker) && resolve("replaced"));
     t.after(() => watcher.close());

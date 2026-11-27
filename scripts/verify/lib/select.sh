@@ -31,7 +31,7 @@ select_staged() {
        rm -f "$out"
        if [ -n "$line" ]; then { printf '%s\n' "$line" >&3; } 2>/dev/null || printf '%s\n' "$line" >&2; fi
        exit 0 ;;
-    *) # Exit 1 with a line on stdout is select.js's own finding; anything else (node missing, a crash, no select.js) has no line.
+    *)
        if [ "$status" -eq 1 ] && [ -s "$out" ]; then cat "$out"
        else echo "$id: the staged paths could not be listed (scripts/verify/lib/select.js ended with exit $status) at scripts/verify/lib/select.js:1. Fix: run node scripts/verify/lib/select.js --id $id -- from the repo root and read its error."; fi
        rm -f "$out"

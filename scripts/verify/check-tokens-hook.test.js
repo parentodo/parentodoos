@@ -92,12 +92,9 @@ test("staged: a tokens.json the generator cannot read fails with the generator's
   const r = hook(root, "--staged");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /SyntaxError/);
-  // The crash is a finding of this check, in the folder's contract form: before, the stack trace was all it printed.
   assert.match(r.stderr, /^TOKENS: the generator stopped before it compared the token files \(SyntaxError: .*\) at tokens\/tokens\.json:1\. Fix: \S/m);
 });
 
-// Second attack (2026-11-27): only a line that began "<Name>Error: " was taken for the crash, so any other crash got
-// the reason "it printed no error line". The generator here is a stub: the wrapper's contract line is what is judged.
 function crash(t, generator) {
   const root = repoWithTokens(t);
   fs.writeFileSync(path.join(root, "scripts/tools/generate-tokens.js"), generator);

@@ -1,10 +1,4 @@
 "use strict";
-// The red table: for every check in scripts/verify/checks.d, the input that must turn it red. A check written and
-// tested only on passing input can go green for ever without judging anything; this table is what makes each one
-// fail once, in checks-red-fixtures.test.js (the whole table, in preflight's script tests) and in check 65 (at commit
-// time, the delegated rows a staged file can change).
-// One row per checks.d file, keyed by its file name. The keys are compared with the folder (parity), so a check with
-// no row and a row with no check both fail by name. A new check is one new row.
 //   local(red, ...more)   the check runs directly on a lane clone (PARENTODO_CHECK_ROOT), green before the breaks and
 //                         red after. One red:
 //     id        the finding ID the red line starts with
@@ -34,16 +28,12 @@ const TOOLS = "scripts/tools/";
 const CHECKS = "scripts/verify/checks.d/";
 const GREEN_OK_COUNTS = "scripts/verify/green-ok-counts.json";
 
-// A break whose text a check of this folder would refuse in this file too (a banned word, a tight bound, a simulator
-// pick) is a file under scripts/verify/fixtures/red-fixtures, which those checks do not read.
 const RED = {
   "10-swiftlint.sh": local({
     id: "SWIFTLINT",
     breaks: [{ write: SOURCES + "Models/RedFixtureLongLine.swift", text: `let redFixtureLongLine = "${"x".repeat(140)}"\n` }],
     says: "Line Length Violation",
   }),
-  // 11 (and 32, which runs it) prints the checker's error lines and then one ARCH line that points at them ("at the
-  // file:line of each [ARCH:...] error above"), so "at" is that wording and cites holds the error line of the break.
   "11-architecture.sh": local({
     id: "ARCH",
     breaks: [{ write: SOURCES + "Models/RedFixtureNow.swift", text: "import Foundation\n\nfunc redFixtureNow() -> Date { Date() }\n" }],
@@ -81,7 +71,6 @@ const RED = {
     breaks: [{ write: TOOLS + "red-fixture-long.sh", text: "#!/bin/bash\n" + "true\n".repeat(520) }],
     says: "has 521 lines, over the 500-line budget",
   }),
-  // 22: the two scripts as they were at 99c7fa85, before the lane fixed them, and a count no marker stands behind.
   "22-green-paths.sh": local(
     {
       id: "GREEN-PATH",
@@ -109,7 +98,6 @@ const RED = {
     breaks: [{ edit: ARCH_BASELINE, find: '"CONCURRENCY_ESCAPE_HATCH": {\n      "App/BackgroundTaskRegistrar.swift": {\n        "count": 1,', replace: '"CONCURRENCY_ESCAPE_HATCH": {\n      "App/BackgroundTaskRegistrar.swift": {\n        "count": 2,' }],
     says: "raises App/BackgroundTaskRegistrar.swift from 1 to 2",
   }),
-  // 32 --all always passes (11 --all judges the tree), so its control is a staged baseline edit that changes no count.
   "32-arch-baseline-sites.sh": local({
     id: "ARCH",
     control: ["--staged"],
@@ -183,7 +171,6 @@ const RED = {
     breaks: [{ write: TOOLS + "red-fixture-skip.test.js", text: 'const test = require("node:test");\ntest.skip("never runs", () => {});\n' }],
     says: "a test is switched off",
   }),
-  // 61, TEST_LINE_SCAN: SignOutCallSiteTests as it was at 8756773e, which counted the lines that held a call.
   "61-test-hygiene.sh": local(
     {
       id: "TEST_NO_SLEEP",
@@ -211,7 +198,6 @@ const RED = {
     breaks: [{ copy: "red-fixtures/tight-bound.test.js.fixture", to: TOOLS + "red-fixture-bound.test.js" }],
     says: "is 1 s, below the floor of 5 min",
   }),
-  // 65 itself: a check with no row, and the commit-time proof on a delegated row whose red test was renamed away.
   "65-red-fixtures.sh": local(
     {
       id: "RED-FIXTURE",
@@ -225,7 +211,6 @@ const RED = {
       says: 'no test named "50-functions-tests names the network when npm ci fails, and a failing test when the tests fail" ran',
     },
   ),
-  // 70, 72 and 73: the files 531a63e8 committed (scripts/verify/fixtures/agentguard).
   "70-skill-references.sh": local({
     id: "SKILL-REFS",
     breaks: [{ copy: "agentguard/verify-custom-todo-SKILL-531a63e8.md.fixture", to: ".agents/skills/verify-custom-todo/SKILL.md" }],
@@ -256,7 +241,6 @@ const RED = {
     breaks: [{ copy: "red-fixtures/simulator-pick.sh.fixture", to: TOOLS + "red-fixture-sim.sh" }],
     says: "picks a simulator without the M4 guard",
   }),
-  // 80 judges a message, not the tree: the break is the message file, and the control is a message that passes.
   "80-commit-subject.sh": local({
     id: "COMMIT-MSG",
     args: ["--commit-msg", "COMMIT_EDITMSG"],
@@ -284,8 +268,7 @@ function parity(root, table = RED) {
   return problems;
 }
 
-// The repo paths a break edits, removes or overwrites. A change to one of them can make that break stale, so the
-// script-test stamp of preflight reads this list (script_tests_digest_inputs in preflight/checks-scripts.sh).
+// The repo paths a break edits, removes or overwrites.
 function brokenPaths(table = RED) {
   const steps = Object.values(table).flatMap((entry) => (entry.reds || []).flatMap((red) => [...(red.given || []), ...red.breaks]));
   return [...new Set(steps.map((step) => step.edit || step.remove || step.to).filter(Boolean))].sort();

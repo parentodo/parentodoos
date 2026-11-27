@@ -197,9 +197,6 @@ test("deleting any one check is reported by name", () => {
   }
 });
 
-// Ledger 169: a gate row's line copied into a trailing comment of another line is not the check. Each check's line is
-// moved out of the file into a comment at the end of the nearest earlier code line (a "#" comment in .sh, "//" in .js),
-// then the check must be reported missing, in whichever file the line lives (local-build inlines the scripts it runs).
 test("a check's line that survives only in a trailing comment is reported missing", () => {
   let mutated = 0;
   for (const check of CHECKS.filter((c) => c.line)) {
@@ -212,7 +209,6 @@ test("a check's line that survives only in a trailing comment is reported missin
   assert.ok(mutated >= 10, "only " + mutated + " checks had a line to move into a comment");
 });
 
-// Moves every line the pattern matches to a trailing comment of the nearest earlier line that is code.
 function commentOut(text, pattern, marker) {
   if (text === null) return text;
   const lines = text.split("\n");

@@ -1,14 +1,11 @@
 "use strict";
-// A clone of a checkout, with its uncommitted edits, that a test may break: the red fixtures of the checks.d checks
-// (checks-red-fixtures.test.js), the runner path of the agent-guard checks (agentguard-checks.test.js) and the
-// commit-time proof of check 65 all edit this copy, never the checkout the user works in.
 //   laneClone({ source, checks, branch, heavy, plant })
 //     source   the checkout to copy (default: the one that holds this file)
 //     checks   keep only these checks.d files, so a run through run-checks.sh is fast and judges only them; none
 //              given keeps every check (a check may read another: 30 reads 10 and 11, 32 runs 11)
 //     branch   the clone's branch. Never dev/build: 74-merge-gate.sh would judge the setup commit as a direct
 //              dev/build commit, so the result would depend on the branch of the source checkout.
-//     heavy    true keeps the bytes of the app images, fonts and design file (see below); a check run directly on the
+//     heavy    true keeps the bytes of the app images, fonts and design file; a check run directly on the
 //              clone needs them (14, 21, 42 and 55 read those files), a run through run-checks.sh must not have them
 //     plant    called with the clone's folder before the setup commit, to add files every reset keeps
 //   attachLane(dir): the same handle for a clone another process made (the kill test of the red-fixture proof)
@@ -18,9 +15,6 @@
 //                              recorded pass hides a red; options: input, env (added; undefined removes a name), cwd
 //     reset()                  back to the setup commit: tracked files restored, every other file removed
 //     remove()                 deletes the clone
-// App images, fonts and the design file are 91 MB of the 112 MB tree, and each run-checks.sh call writes a snapshot
-// of the whole tree; on the Intel build Macs those writes stalled the disk for every other script test. They stay at
-// their paths as empty files, which is safe only for a check that does not read their bytes.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");

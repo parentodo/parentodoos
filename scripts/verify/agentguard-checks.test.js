@@ -37,7 +37,6 @@ const pastMistakes = [
 ];
 
 test("through run-checks.sh, the path of the git hooks: today's tree passes, and each past mistake staged or committed is refused", (t) => {
-  // Only this lane's checks, so the run is fast and judges only them. The runner builds its own snapshot, as the git hooks do.
   const lane = laneClone({ checks: entries, branch: "agentguard-lane" });
   t.after(lane.remove);
   const clone = lane.dir;

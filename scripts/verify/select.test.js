@@ -6,15 +6,10 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { SEALED } = require("../build/lib/test-env");
 
-// select_staged is the one way a check says "nothing staged for me to judge" (scripts/verify/lib/select.sh, the shell
-// adapter of select.js). These tests run bash and the real check scripts in a small git repo, so a missing helper
-// fails an assertion and not the load of this file.
 const VERIFY = __dirname;
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "PARENTODO_CHECK_SKIP_DIR", "PARENTODO_CHECK_NAME"]) delete env[name];
 
-// A git repo (base files committed), then the given changes staged. checks: checks.d files to copy in; the whole lib
-// folder is copied, so the repo works before and after the helper exists.
 function sandbox(t, { base = {}, staged = {}, removed = [], checks = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-select-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -48,7 +43,6 @@ function sandbox(t, { base = {}, staged = {}, removed = [], checks = [] } = {}) 
   return { repo, git, put };
 }
 
-// Runs a bash script that sources the helper from the repo. stdio 3 is the terminal descriptor the runner provides.
 function bash(repo, body, extraEnv = {}) {
   const script = ["set -euo pipefail", "source scripts/verify/lib/select.sh", body, "echo AFTER"].join("\n");
   const result = spawnSync("bash", ["-c", script], { cwd: repo, encoding: "utf8", env: { ...env, ...extraEnv }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
@@ -107,8 +101,6 @@ test("under the runner a skip is one file per check, overwritten on a rerun, and
   assert.equal(fs.readFileSync(path.join(skips, "12-demo"), "utf8"), "skipped: DEMO: nothing staged under none/\n", "a selection writes nothing");
 });
 
-// The listing fails: the index is garbage, so git cannot say what is staged. "git diff --cached --quiet && exit 0" falls
-// through to the whole check on that error; the helper stops and says why.
 test("a git failure fails the check closed with the check's ID, and records no skip", (t) => {
   const { repo } = sandbox(t, { base: BASE, staged: CHANGE });
   fs.writeFileSync(path.join(repo, ".git", "index"), "not an index\n");
@@ -141,8 +133,6 @@ test("the node twin returns run or skip and throws a finding on a git failure", 
   assert.match(call(["none/"]).stdout, /^THROWN DEMO: the staged paths could not be listed \(.+\) at scripts\/verify\/lib\/select\.js:1\. Fix: /);
 });
 
-// Second attack (2026-11-27): 21, 73 and 75 handed SELECTED to their logic as the files to judge, so a commit that
-// staged only that logic, or this helper, judged the staged file as a subject and nothing that was in the tree.
 test("SELECT_SCOPE is all when a selected path is the helper's or the check's own, with or without pathspecs, and staged otherwise", (t) => {
   const SCOPE = 'printf "scope=%s\\n" "$SELECT_SCOPE"';
   const plain = sandbox(t, { base: BASE, staged: CHANGE });
@@ -156,7 +146,6 @@ test("SELECT_SCOPE is all when a selected path is the helper's or the check's ow
     own.git("add", helper);
     assert.equal(bash(own.repo, "select_staged DEMO -- dir/\n" + SCOPE).stdout, "scope=all\nAFTER\n", helper + " with pathspecs");
     assert.equal(bash(own.repo, "select_staged DEMO\n" + SCOPE).stdout, "scope=all\nAFTER\n", helper + " with no pathspec");
-    // Every call sets it: the second selection holds only the deleted file, which is none of the check's own.
     assert.equal(bash(own.repo, "select_staged DEMO -- dir/\nselect_staged DEMO --deleted -- dir/\n" + LIST + "\n" + SCOPE).stdout, "[dir/c.txt]\nscope=staged\nAFTER\n", helper + " on a second call");
   }
 });
@@ -222,9 +211,6 @@ test("the runner's skip folder names are sealed from the children of a script te
   assert.ok(SEALED.includes("PARENTODO_CHECK_NAME"), "PARENTODO_CHECK_NAME");
 });
 
-// --- the four checks that selected with "grep ... || exit 0" ---
-// grep exits 2 on an error, and "|| exit 0" read that as "nothing triggers". The fixture has a real violation (the
-// stubbed judge prints JUDGED and exits 1) and a grep that fails: the check must run its judge.
 const JUDGE = (what) => "console.log('" + what + " JUDGED');\nprocess.exit(1);\n";
 const TOKEN_DIR = "parentodo-ios/Parentodo/Sources/DesignSystem/Tokens";
 const TOKEN_FILES = ["tokens/tokens.json", TOKEN_DIR + "/DSColor.swift", TOKEN_DIR + "/DSFont.swift", TOKEN_DIR + "/DSDimension.swift", "scripts/tools/token-contrast-pairs.json", "scripts/tools/token-contrast-baseline.json"];
@@ -281,8 +267,6 @@ for (const [check, spec] of Object.entries(GREP_CHECKS)) {
   });
 }
 
-// 12-project-yml.sh: "git diff --cached --quiet -- yml && exit 0" runs the whole check when git fails, and a valid file
-// passed. The helper cannot list the staged paths, so the check stops and names the cause.
 const VALID_YML = [
   "name: Demo",
   "targets:",
