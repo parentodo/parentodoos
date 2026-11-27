@@ -17,9 +17,14 @@ const PIN = "8756773e4aedfe7bb932609a7c5a6a8b857223b9";
 const CORPUS = path.join(__dirname, "fixtures/risk-tier-corpus.json");
 const CORPUS_SINCE = "2026-11-15T00:00:00-08:00";
 
+// A hook exports GIT_DIR and GIT_INDEX_FILE. The tool keeps the caller's environment, so the tests that call it in
+// process on a scratch repo would read the hook's repo instead.
+const HOOK_ENV = ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"];
+for (const name of HOOK_ENV) delete process.env[name];
+
 function gitEnv() {
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@t.test", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@t.test" };
-  for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT"]) delete env[name];
+  delete env.PARENTODO_CHECK_ROOT;
   return env;
 }
 

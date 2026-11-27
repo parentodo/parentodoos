@@ -140,6 +140,8 @@ test("a script test that another file loads is T3; a deps listing, docs and othe
   assert.deepEqual([...tool.factsFor(head, changes, repo.dir).free], ["scripts/verify/free.test.js"]);
   const plan = fields(runTool(repo.dir, ["--plan", base, head]).stdout);
   assert.deepEqual([plan.TIER, plan.TOKENS, plan.RECEIPT], [["T3"], ["tests"], ["self"]]);
+  const listed = fields(runTool(repo.dir, ["--paths", "scripts/verify/free.test.js", "docs/testing.md"]).stdout);
+  assert.deepEqual([listed.TIER, listed.TOKENS, listed.GATE, listed.STEP], [["T1"], ["docs,tests"], ["t1"], undefined], "--paths judges the list at HEAD and prints no rows");
   assert.deepEqual(plan.HIT, ["scripts/verify/free.test.js script-test", "scripts/verify/loaded.test.js script-test-named"]);
 });
 
