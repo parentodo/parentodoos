@@ -22,7 +22,7 @@ const TRACER = "scripts/verify/functions-test-trace.js";
 const SELF = "scripts/verify/functions-test-deps.js";
 const TEST_DIR = "functions/test/";
 // A change to one of these can change what every test does or which tests run, so it selects the full set.
-const HARNESS = ["functions/package.json", "functions/package-lock.json", TRACER, SELF, MANIFEST, "scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/lib/functions-deps.sh"];
+const HARNESS = ["functions/package.json", "functions/package-lock.json", TRACER, SELF, MANIFEST, "scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"];
 const HARNESS_DIRS = ["functions/tools/"];
 // Node itself reads the nearest package.json ("type", "exports", "imports"), .npmrc and the node version files, and
 // walks node_modules, without the fs calls the tracer sees. Any such file can change how every module loads.

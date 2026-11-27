@@ -27,7 +27,7 @@
 
 const { spawnSync } = require("node:child_process");
 const { changedPaths } = require("./lib/changed-paths");
-const { backtickTitleAt } = require("../../functions/tools/js-tokens");
+const { jsTestTitles } = require("../../functions/tools/js-tokens");
 
 const SWIFT_ROOTS = ["parentodo-ios/ParentodoTests", "parentodo-ios/ParentodoUITests"];
 const TEST_ROOT = SWIFT_ROOTS[0];
@@ -79,10 +79,6 @@ function filesAt(ref) {
   }
   return files;
 }
-
-const JS_TITLE = /^[ \t]*(?:await\s+)?(?:\w+\.)?(?:test|it)(?:\.(only|skip|todo))?\s*\(\s*(?:(["'])((?:\\.|(?!\2)[^\\\n])*)\2|(`))/gm;
-const JS_GROUP = /\b(?:describe|suite)(?:\.(only|skip|todo))?\s*\(/g;
-const JS_OFF_OPTION = /\b(?:skip|todo)\s*:\s*(?!false\b|0\b|null\b|undefined\b|""|'')\S/;
 
 // Blanks block comments (keeping newlines) so a commented-out test is not a test. String literals are skipped so a
 // glob such as "a/**/b" does not open a comment.
@@ -157,52 +153,9 @@ function stripSwiftDisabledRegions(text) {
   return out.join("\n");
 }
 
-// Top-level arguments of the call whose "(" is at open, and the index just past its ")".
-function callArgs(text, open) {
-  const args = [];
-  let depth = 0;
-  let from = open + 1;
-  for (let i = open; i < text.length; i += 1) {
-    const c = text[i];
-    if (c === '"' || c === "'" || c === "`") { i = stringEnd(text, i) - 1; continue; }
-    if (c === "/" && text[i + 1] === "/") { const nl = text.indexOf("\n", i); i = nl === -1 ? text.length : nl; continue; }
-    if (c === "(" || c === "[" || c === "{") depth += 1;
-    else if (c === ")" || c === "]" || c === "}") {
-      depth -= 1;
-      if (depth === 0) { args.push(text.slice(from, i)); return { args, end: i + 1 }; }
-    } else if (c === "," && depth === 1) { args.push(text.slice(from, i)); from = i + 1; }
-  }
-  return { args, end: text.length };
-}
-
-function switchedOff(modifier, args) {
-  if (modifier === "skip" || modifier === "todo") return true;
-  const options = (args[1] || "").trim();
-  return options.startsWith("{") && JS_OFF_OPTION.test(options);
-}
-
 function addName(names, name, file) {
   if (!names.has(name)) names.set(name, []);
   names.get(name).push(file);
-}
-
-function jsTitles(names, file, source) {
-  const text = stripBlockComments(source, { nested: false, quotes: "\"'`" });
-  const off = [];
-  for (const group of text.matchAll(JS_GROUP)) {
-    const open = group.index + group[0].length - 1;
-    const { args, end } = callArgs(text, open);
-    if (switchedOff(group[1], args)) off.push([group.index, end]);
-  }
-  for (const match of text.matchAll(JS_TITLE)) {
-    const { args, end } = callArgs(text, text.indexOf("(", match.index));
-    if (switchedOff(match[1], args)) {
-      off.push([match.index, end]);
-      continue;
-    }
-    if (off.some(([from, to]) => match.index >= from && match.index < to)) continue;
-    addName(names, `js: ${match[4] ? backtickTitleAt(text, match.index, file) : match[3]}`, file);
-  }
 }
 
 function attributeBlock(lines, funcLine) {
@@ -267,7 +220,7 @@ function testNames(files) {
   const names = new Map();
   for (const [file, text] of Object.entries(files)) {
     if (file.endsWith(".js")) {
-      jsTitles(names, file, text);
+      for (const title of jsTestTitles(text, file)) addName(names, `js: ${title}`, file);
       continue;
     }
     const lines = stripSwiftDisabledRegions(stripBlockComments(text, { nested: true, quotes: '"' })).split("\n");

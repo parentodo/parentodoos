@@ -45,6 +45,7 @@ function scan(source) {
         value += source[j++];
       }
       push("str", value, start);
+      tokens[tokens.length - 1].raw = source.slice(i + 1, j);
       i = j + 1;
       continue;
     }
@@ -139,46 +140,83 @@ function matchingClose(tokens, open) {
 }
 
 const TEST_WORDS = new Set(["test", "it"]);
-const TEST_MODIFIERS = new Set(["only", "skip", "todo"]);
-let cached = { text: null, titles: null };
+const GROUP_WORDS = new Set(["describe", "suite"]);
+const MODIFIERS = new Set(["only", "skip", "todo"]);
+const OPTION_OFF = new Set(["skip", "todo"]);
+const OPTION_FALSE = new Set(["false", "null", "undefined", "0", ""]);
+const STATEMENT_START = new Set([";", "{", "}", "=>"]);
 
-// Titles of test(`...`) / it(`...`) calls (test.skip and the like too), keyed by the line of the opening paren. A title is
-// its static text with each "${...}" as "${}", so test(`D7 ${reason} ...`) in a loop is one identity, counted once per occurrence.
-function backtickTitles(text) {
-  const tokens = tokenize(text);
-  const titles = new Map();
-  for (let k = 2; k < tokens.length; k += 1) {
-    const open = tokens[k - 1];
-    if (tokens[k].type !== "tpl" || open.value !== "(" || open.tplOpen) continue;
-    const callee = tokens[k - 2];
-    const isTest = callee.type === "id" && (TEST_WORDS.has(callee.value)
-      || (TEST_MODIFIERS.has(callee.value) && tokens[k - 3]?.value === "." && TEST_WORDS.has(tokens[k - 4]?.value)));
-    if (!isTest) continue;
-    let name = tokens[k].value;
-    let at = k;
-    while (tokens[at + 1]?.tplOpen) {
-      let depth = 0;
-      let close = at + 1;
-      for (; close < tokens.length; close += 1) {
-        if (tokens[close].type !== "punc") continue;
-        if (tokens[close].value === "(") depth += 1;
-        else if (tokens[close].value === ")" && (depth -= 1) === 0) break;
-      }
-      name += "${}" + (tokens[close + 1]?.value ?? "");
-      at = close + 1;
+// The static text of the template that starts at tokens[at], each "${...}" as "${}"; { name, last } with last the index of its
+// final piece. Throws when an interpolation never closes.
+function templateTitle(tokens, at, file) {
+  let name = tokens[at].value;
+  while (tokens[at + 1]?.tplOpen) {
+    const close = matchingClose(tokens, at + 1);
+    if (close === -1 || tokens[close + 1]?.type !== "tpl") {
+      throw new Error(`cannot read the backtick test title at ${file}:${tokens[at].line}, so its tests cannot be compared. Fix: write that title as a plain string, or fix functions/tools/js-tokens.js to read it.`);
     }
-    titles.set(open.line, name);
+    name += "${}" + tokens[close + 1].value;
+    at = close + 1;
+  }
+  return name;
+}
+
+// A second argument { skip: ..., todo: ... } switches the test off unless the value is plainly false (shorthand switches it off).
+function optionsOff(tokens, from, to) {
+  if (tokens[from]?.value !== "{") return false;
+  let depth = 0;
+  for (let k = from; k < to; k += 1) {
+    const t = tokens[k];
+    if (t.type === "punc" && t.value in OPEN) depth += 1;
+    else if (t.type === "punc" && (t.value === ")" || t.value === "]" || t.value === "}")) depth -= 1;
+    else if (depth === 1 && (t.type === "id" || t.type === "str") && OPTION_OFF.has(t.value) && [",", "{"].includes(tokens[k - 1].value)) {
+      const value = tokens[k + 2];
+      if (tokens[k + 1].value !== ":" || !OPTION_FALSE.has(value.value)) return true;
+    }
+  }
+  return false;
+}
+
+// Titles of the active tests of a JavaScript file, in source order, one per call: test("x") / it('x') / test(`x ${y}`), also
+// t.test(...) when it starts a statement (a regex's .test(...) is no test). A test disabled by .skip, .todo or a skip/todo
+// option, a describe/suite disabled the same way, and every call inside either are left out. A title is its text as
+// written; a backtick title has each interpolation as "${}", so test(`D7 ${reason} ...`) in a loop is one identity.
+function jsTestTitles(source, file) {
+  const tokens = tokenize(source);
+  const titles = [];
+  let offUntil = -1;
+  for (let k = 0; k < tokens.length; k += 1) {
+    const word = tokens[k];
+    const isTest = word.type === "id" && TEST_WORDS.has(word.value);
+    if (!isTest && !(word.type === "id" && GROUP_WORDS.has(word.value))) continue;
+    if (isTest && tokens[k - 1]?.value === ".") {
+      let start = k - 2;
+      if (tokens[start]?.type !== "id") continue;
+      if (tokens[start - 1]?.value === "await") start -= 1;
+      if (start > 0 && !STATEMENT_START.has(tokens[start - 1].value)) continue;
+    }
+    let open = k + 1;
+    const modifier = tokens[open]?.value === "." && MODIFIERS.has(tokens[open + 1]?.value) ? tokens[open + 1].value : null;
+    if (modifier) open += 2;
+    if (tokens[open]?.value !== "(") continue;
+    const first = tokens[open + 1];
+    if (isTest && first?.type !== "str" && first?.type !== "tpl") continue;
+    let close = matchingClose(tokens, open);
+    if (close === -1) close = tokens.length;
+    let comma = open + 1;
+    for (let depth = 0; comma < close; comma += 1) {
+      const t = tokens[comma];
+      if (t.type === "punc" && t.value in OPEN) depth += 1;
+      else if (t.type === "punc" && (t.value === ")" || t.value === "]" || t.value === "}")) depth -= 1;
+      else if (t.type === "punc" && t.value === "," && depth === 0) break;
+    }
+    const off = modifier === "skip" || modifier === "todo" || optionsOff(tokens, comma + 1, close);
+    const inside = k < offUntil;
+    if (off) offUntil = Math.max(offUntil, close);
+    if (!isTest || off || inside) continue;
+    titles.push(first.type === "str" ? first.raw : templateTitle(tokens, open + 1, file));
   }
   return titles;
 }
 
-// The title of the backtick test call whose "test"/"it" starts at or after index (a regex match start). Throws when the tokenizer found no such title, so a title the scan cannot read is never skipped.
-function backtickTitleAt(text, index, file) {
-  if (cached.text !== text) cached = { text, titles: backtickTitles(text) };
-  const line = text.slice(0, text.indexOf("(", index)).split("\n").length;
-  const title = cached.titles.get(line);
-  if (title === undefined) throw new Error(`cannot read the backtick test title at ${file}:${line}, so its tests cannot be compared. Fix: write that title as a plain string, or fix functions/tools/js-tokens.js to read it.`);
-  return title;
-}
-
-module.exports = { tokenize, stripComments, matchingClose, backtickTitles, backtickTitleAt };
+module.exports = { tokenize, stripComments, matchingClose, jsTestTitles };
