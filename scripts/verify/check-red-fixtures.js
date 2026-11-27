@@ -7,7 +7,7 @@
 //   --staged   the same, when the commit stages a check, the table, a delegated row's test file or this checker and
 //              what it loads (OWN). For each delegated
 //              row whose check script or test file is staged it also runs the proof of scripts/verify/lib/red-proof.js
-//              in a lane clone of the staged tree: the named test passes unskipped, and fails once the check is
+//              in a lane clone of the staged tree: the named test passes unskipped, passes again with a comment line added to the check (at its end, after its first line), and fails once the check is
 //              replaced by "exit 0", ended by an "exit 0" before its first command, and ended by a silent "exit 1". Preflight's script tests (checks-red-fixtures.test.js) prove every row.
 const fs = require("node:fs");
 const path = require("node:path");
@@ -46,7 +46,7 @@ function findings(root, mode) {
   }
   const toProve = staged === null ? [] : delegated.filter(([check, entry]) => staged.includes(CHECKS + check) || staged.includes(entry.file));
   if (toProve.length === 0) return out;
-  say(`${ID}: proving the red test of ${toProve.map(([check]) => check.slice(0, 2)).join(", ")} with the check made unable to judge (three ways), in a copy of the staged tree.`);
+  say(`${ID}: proving the red test of ${toProve.map(([check]) => check.slice(0, 2)).join(", ")} with a comment line added to the check (two places) and with the check made unable to judge (three ways), in a copy of the staged tree.`);
   const clone = laneClone({ source: root, branch: "red-proof-lane", heavy: true });
   try {
     for (const [check, entry] of toProve) {

@@ -148,10 +148,11 @@ Contract for one check
   itself on a clone, which must pass before the break and fail after it with the ID, "at <the broken file>:", "Fix:"
   and a text only that break makes it print. delegated({ file, name, why }) names an existing script test instead, for
   a check that needs a tool or a second repo: the proof (scripts/verify/lib/red-proof.js) runs that test, which must
-  pass unskipped, then takes the verdict out of the check in the clone three ways, and the test must fail each time:
-  the check replaced with "exit 0"; "exit 0" put before its first command with the rest of its text kept; a silent
-  "exit 1" put there. So the named test has to run the real check and assert the finding it prints: a test that only
-  reads the check's file, or only asserts a non-zero exit, is refused. Preflight's script tests prove every row; a
+  pass unskipped, and pass again when the check gets a comment line at its end and one after its first line, which
+  change nothing it does. Then it takes the verdict out of the check in the clone three ways, and the test must fail
+  each time: the check replaced with "exit 0"; "exit 0" put before its first command with the rest of its text kept; a
+  silent "exit 1" put there. So the named test has to run the real check and assert the finding it prints: a test that
+  only reads the check's file, only asserts a non-zero exit, or pins the file's sha256 or a fixed line of it is refused. Preflight's script tests prove every row; a
   commit proves the delegated rows whose check or test file it stages.
 
 Slow checks (the rest take under a second; measured on the M4)

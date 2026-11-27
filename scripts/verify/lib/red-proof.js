@@ -4,6 +4,10 @@
 // proof runs it, in a lane clone and never in the checkout the user works in:
 //   1. the test file is one preflight's check_script_tests runs (script_test_files, the gate's own list);
 //   2. the named test runs once and passes, with no skip and no todo;
+//   2b. the check gets a comment line that changes nothing it does, in the clone only and committed there, first at its
+//      end and then after its first line (NEUTRALS), and the test passes again each time. Every sabotage below changes
+//      the bytes of the file and moves its lines, so a test that pins the file's sha256 or the text on a fixed line
+//      fails under all of them without ever running the check; it fails here too, and is refused;
 //   3. the check script is made unable to judge, in the clone only, and committed there so a test that goes through
 //      run-checks.sh sees it. Three ways, one after the other (SABOTAGES):
 //        replaced by one that exits 0 (same first line, same "# run-checks:" lines, same mode);
@@ -46,7 +50,15 @@ function endedEarly(script, line) {
   return [...lines.slice(0, at), line, ...lines.slice(at)].join("\n");
 }
 
-// Each way the proof takes the verdict out of a check: { how, text(script), proves }.
+// Each change that leaves what the check does as it was: { how, text(script), so }. The end comes first: a pin of the
+// whole file fails there, and a pin of one line only under the second.
+const NEUTRAL_LINE = "# A comment line of the red proof. It changes nothing the check does.";
+const NEUTRALS = [
+  { how: "a comment line at its end", text: (script) => script + (script.endsWith("\n") ? "" : "\n") + NEUTRAL_LINE + "\n", so: "it pins the bytes of the check's file, not what the check says" },
+  { how: "a comment line after its first line", text: (script) => script.replace("\n", () => "\n" + NEUTRAL_LINE + "\n"), so: "it pins a line of the check's file, not what the check says" },
+];
+
+// Each way the proof takes the verdict out of a check: { how, text(script), so }.
 const SABOTAGES = [
   { how: 'replaced by "exit 0"', text: exitZero, so: "it never sees that check fail" },
   { how: 'given "exit 0" before its first command, with the rest of its text kept', text: (script) => endedEarly(script, "exit 0"), so: "it reads the check's file and never runs it to a failure" },
@@ -81,13 +93,22 @@ function problemOf(clone, check, entry) {
   const file = path.join(clone.dir, script);
   const mode = fs.statSync(file).mode & 0o777;
   const intact = fs.readFileSync(file, "utf8");
-  for (const sabotage of SABOTAGES) {
+  // The named test again, on a clone whose commit holds the changed check (a test that goes through run-checks.sh reads the commit).
+  const runWith = (text, subject) => {
     clone.reset();
-    fs.writeFileSync(file, sabotage.text(intact));
+    fs.writeFileSync(file, text);
     fs.chmodSync(file, mode);
     clone.git("add", "--", script);
-    clone.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", "red proof: " + check + " cannot judge");
-    const after = runNamed(clone, entry);
+    clone.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", subject);
+    return runNamed(clone, entry);
+  };
+  for (const neutral of NEUTRALS) {
+    const after = runWith(neutral.text(intact), "red proof: " + check + " with a comment line more");
+    if (after.length === 1 && after[0].type === "test:fail") return `${test} fails when ${check} is given ${neutral.how}, which changes nothing the check does, so ${neutral.so}`;
+    if (after.length !== 1 || after[0].type !== "test:pass" || after[0].skip !== undefined || after[0].todo !== undefined) return `${test} did not run to a pass when ${check} was given ${neutral.how} (it was skipped or did not run), so it is not shown to judge what the check says`;
+  }
+  for (const sabotage of SABOTAGES) {
+    const after = runWith(sabotage.text(intact), "red proof: " + check + " cannot judge");
     if (after.length === 1 && after[0].type === "test:pass" && after[0].skip === undefined && after[0].todo === undefined) {
       return `${test} still passes when ${check} is ${sabotage.how}, so ${sabotage.so}`;
     }
