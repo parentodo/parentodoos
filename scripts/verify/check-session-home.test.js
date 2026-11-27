@@ -214,10 +214,10 @@ test("every repo file a hook command in settings.json names is covered by the co
   assert.ok(named.size >= 4, [...named].join(","));
   const wrapped = ["scripts/build/install-git-hooks.sh", "scripts/verify/run-checks.sh", "scripts/verify/merge-gate.js", "scripts/review/check-review-receipts.sh", "scripts/review/lib/report-rules.sh", "scripts/build/git-hooks/pre-push", "scripts/verify/agent-command-rules.js"];
   for (const rel of [...named, ...wrapped]) {
-    const r = spawnSync("bash", [script], { env: { ...process.env, SESSION_HOME_COVERS: rel } });
+    const r = spawnSync("bash", [script, "--print-covers", rel]);
     assert.equal(r.status, 0, rel + " is not covered");
   }
-  assert.equal(spawnSync("bash", [script], { env: { ...process.env, SESSION_HOME_COVERS: "scripts/verify/agent-command-rules.test.js" } }).status, 1);
+  assert.equal(spawnSync("bash", [script, "--print-covers", "scripts/verify/agent-command-rules.test.js"]).status, 1);
 });
 
 test("also compares a file the dev/build settings name outside the table, in both path forms", () => {
@@ -314,4 +314,70 @@ test("the wired SessionStart matcher covers every documented session start sourc
   const s = JSON.parse(fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"));
   const group = s.hooks.SessionStart.find((g) => g.hooks.some((h) => h.command.includes("check-session-home.sh")));
   assert.deepEqual(group.matcher.split("|").sort(), ["clear", "compact", "fork", "resume", "startup"]);
+});
+
+test("no environment variable switches the check off, and an unknown argument prints one warning and exits 0", () => {
+  const { dir } = lane();
+  write(dir, ".claude/hooks/guard.sh", "changed\n");
+  assert.match(run(dir, { SESSION_HOME_COVERS: ".claude/settings.json" }), /guard\.sh differs/);
+  assert.match(run(dir, { SESSION_HOME_COVERS: "x" }), /guard\.sh differs/);
+  const r = spawnSync("bash", [script, "--nope", dir], { encoding: "utf8" });
+  assert.equal(r.status, 0);
+  assert.equal(lines(r.stdout).length, 1, r.stdout);
+});
+
+test("reads the settings.local.json that Claude Code reads for a worktree, the main checkout's, and the folder's own", () => {
+  const { main, dir } = lane();
+  write(main, ".claude/settings.local.json", '{"disableAllHooks": true}');
+  const out = run(dir);
+  assert.equal(lines(out).filter((l) => /settings\.local\.json turns hooks off/.test(l)).length, 1, out);
+  fs.rmSync(path.join(main, ".claude/settings.local.json"));
+  assert.equal(run(dir), "");
+  write(dir, ".claude/settings.local.json", '{"disableAllHooks": true}');
+  assert.match(run(dir), /settings\.local\.json turns hooks off/);
+  write(main, ".claude/settings.local.json", '{"hooks": {}}');
+  assert.equal(lines(run(dir)).filter((l) => /settings\.local\.json/.test(l)).length, 2);
+  assert.equal(lines(run(main)).filter((l) => /settings\.local\.json/.test(l)).length, 1);
+});
+
+test("skips a hook path outside the repo with one warning line and still compares everything else", () => {
+  const { root, main } = repoWithDevBuild();
+  const s = JSON.parse(fs.readFileSync(path.join(main, ".claude/settings.json"), "utf8"));
+  s.hooks.PreToolUse[0].hooks.push({ type: "command", command: '"$CLAUDE_PROJECT_DIR"/../shared/guard.sh' });
+  write(main, ".claude/settings.json", JSON.stringify(s));
+  git(main, "commit", "-qam", "outside");
+  const dir = path.join(root, "lane");
+  git(main, "worktree", "add", "-q", "-b", "lane", dir);
+  write(dir, ".claude/hooks/bash-guard.sh", "changed\n");
+  const out = run(dir);
+  assert.match(out, /^SESSION-HOME: \.claude\/hooks\/bash-guard\.sh differs/m);
+  assert.equal(lines(out).filter((l) => l.includes("../shared/guard.sh")).length, 1, out);
+  assert.equal(lines(out).length, 3, out);
+});
+
+test("compares hooks named as ./path, a bare path, a path with no extension and a .ts script", () => {
+  const { root, main } = repoWithDevBuild();
+  const s = JSON.parse(fs.readFileSync(path.join(main, ".claude/settings.json"), "utf8"));
+  const names = ["scripts/hooks/dot.sh", "tools/guard", "tools/rules.ts", "scripts/hooks/noext"];
+  s.hooks.PreToolUse[0].hooks.push(
+    { type: "command", command: "./scripts/hooks/dot.sh" },
+    { type: "command", command: "tools/guard" },
+    { type: "command", command: "npx tsx tools/rules.ts" },
+    { type: "command", command: "bash scripts/hooks/noext" },
+  );
+  write(main, ".claude/settings.json", JSON.stringify(s));
+  for (const rel of names) write(main, rel, "a\n");
+  git(main, "add", "-A");
+  git(main, "commit", "-qm", "rel");
+  const dir = path.join(root, "lane");
+  git(main, "worktree", "add", "-q", "-b", "lane", dir);
+  assert.equal(run(dir), "");
+  for (const rel of names) write(dir, rel, "b\n");
+  const out = run(dir);
+  for (const rel of names) assert.match(out, new RegExp("^SESSION-HOME: " + rel.replace(/[./]/g, "\\$&") + " differs", "m"));
+});
+
+test("the repo's .gitignore ignores *.orig, as the worktree-rules doc says", () => {
+  const repo = path.join(__dirname, "..", "..");
+  assert.equal(spawnSync("git", ["check-ignore", "-q", "scripts/build/git-hooks/pre-push.orig"], { cwd: repo }).status, 0);
 });
