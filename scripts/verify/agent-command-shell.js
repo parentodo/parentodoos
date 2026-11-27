@@ -455,7 +455,9 @@ function unwrapWords(tokens, assigns, unread) {
       }
       if ((name === "timeout" || name === "gtimeout") && rest.length && /^\d/.test(rest[0])) rest.shift();
       // env takes any word with "=" as an assignment ("X.Y=1"), not only a shell name.
-      while (name === "env" && rest.length && rest[0].includes("=")) assigns.push(rest.shift());
+      let e = 0;
+      while (name === "env" && e < rest.length && rest[e].includes("=")) assigns.push(rest[e++]);
+      if (e) rest = rest.slice(e);
       if (name === "xargs" && rest.length && (XARGS_UNREAD.has(programName(rest[0])) || /^git-/.test(programName(rest[0])))) unread.push("xargs " + rest[0]);
       continue;
     }
