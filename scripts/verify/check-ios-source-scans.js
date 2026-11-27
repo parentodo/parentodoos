@@ -93,7 +93,7 @@ function looksLikeAccessibilityIdentifier(literal) {
 function linkProblem(repo, full) {
   let real;
   try {
-    real = fs.realpathSync(full);
+    real = fs.realpathSync.native(full);
   } catch {
     return "does not exist";
   }
@@ -108,7 +108,7 @@ function linkProblem(repo, full) {
 // ({file, target, why}). hidden: false skips dot files and dot folders, as the suites that enumerated with
 // .skipsHiddenFiles did.
 function swiftFiles(root, dir, { hidden }) {
-  const repo = fs.realpathSync(root);
+  const repo = fs.realpathSync.native(root);
   const files = [];
   const refused = [];
   const walk = (rel) => {
@@ -135,8 +135,9 @@ function tree(root) {
   };
   const exists = (file) => fs.existsSync(path.join(root, file));
   const isFolder = (dir) => fs.statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() ?? false;
-  const real = fs.realpathSync(root);
-  const isLinked = (dir) => fs.realpathSync(path.join(root, dir)) !== path.join(real, dir);
+  // realpathSync.native asks the OS; the JS realpathSync drops "a/.." as text before it follows the link a.
+  const real = fs.realpathSync.native(root);
+  const isLinked = (dir) => fs.realpathSync.native(path.join(root, dir)) !== path.join(real, dir);
   const files = (dir, opts) => {
     const { files: found, refused } = swiftFiles(root, dir, opts);
     return { files: found.map((file) => ({ file, name: path.basename(file), text: read(file) })), refused };
