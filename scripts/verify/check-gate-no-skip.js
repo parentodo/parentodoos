@@ -23,7 +23,7 @@ const FIXED = [
   "parentodo-ios/scripts/*.sh",
 ];
 
-const HIT = [/(?<!time|gate-)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/];
+const HIT = [/(?<!time|gate-)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i];
 const READS_GATE = /\$\{?MERGE_GATE\b|env\.MERGE_GATE\b/;
 const TOP_WINDOW = 20;
 
