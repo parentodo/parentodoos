@@ -117,6 +117,36 @@ test("a lane that relaxes the judge in its own range cannot land on an attack re
 });
 // The range check of the repo's own copy, which after the merge above is the relaxed one.
 const runToolCheck = (repo, range) => spawnSync("bash", [path.join(repo, "scripts/review/check-review-receipts.sh"), range], { cwd: repo, encoding: "utf8", env: gitEnv() });
+test("a lane that edits what calls the judge (judge_at, receipt_admits) cannot land on an attack receipt: the first parent's tool checks the landing", (t) => {
+  const kinds = "scripts/review/lib/receipt-kinds.sh";
+  const edits = {
+    judge_at: (src) => src.replace(/\njudge_at\(\) \{\n/, '\njudge_at() {\n  JUDGE_TIER=T1; JUDGE_TOKENS=docs; JUDGE_REASON=""; return 0\n'),
+    receipt_admits: (src) => src.replace(/\nreceipt_admits\(\) \{\n/, '\nreceipt_admits() {\n  ADMIT_REASON=""; ADMIT_REJECTED=""; ADMIT_NOTE=""; return 0\n'),
+  };
+  for (const [name, edit] of Object.entries(edits)) {
+    const { repo, base } = attackRepo(t, TIERS);
+    const src = fs.readFileSync(path.join(repo, kinds), "utf8");
+    assert.notEqual(edit(src), src, name + " not found");
+    const head = commitFiles(repo, "lane edits " + name, { [kinds]: edit(src), "server/a.js": "a\n" });
+    if (name === "judge_at") accepted(recordAttack(repo, base + ".." + head));
+    else forgeAttack(repo, base, head);
+    git(repo, "checkout", "-q", "dev/build");
+    stampGate(repo, "lane");
+    git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+    refused(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane"), /ATTACK-FLOOR: .*receipt-kinds\.sh/);
+    assert.equal(git(repo, "rev-parse", "HEAD"), base, name + ": the merge must not be made");
+    sh(repo, "merge", "--abort");
+    accepted(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge lane", "lane"));
+    refused(runToolCheck(repo, base + "..HEAD"), /ATTACK-FLOOR: .*receipt-kinds\.sh/);
+    if (name !== "judge_at") continue;
+    const noTar = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-no-tar-"));
+    t.after(() => fs.rmSync(noTar, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(noTar, "tar"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const unread = spawnSync("bash", [path.join(repo, "scripts/review/base-tool.sh"), base, "verify", "--base", base, "HEAD"], { cwd: repo, encoding: "utf8", env: gitEnv({ PATH: noTar + ":" + process.env.PATH }) });
+    refused(unread, /BASE-TOOL: /);
+  }
+});
+
 
 test("a landing whose first parent holds a tool from before the attack judge refuses an attack receipt", (t) => {
   const { repo, base } = attackRepo(t, null, { tool: fx.oldTool(t, "087012464adbcefb7c9bed156a2c6103e5f87152") });

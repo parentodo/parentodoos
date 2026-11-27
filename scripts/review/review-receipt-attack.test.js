@@ -156,6 +156,38 @@ test("an APPROVE reads Proved only in the closing block, from the last Attacked 
   assert.equal(kept.status, 0, "an earlier round before the block is not the verdict: " + outputOf(kept));
 });
 
+test("an APPROVE closing block holds nothing after Proved but the Unproven and Out of scope lines, their bullets and the verdict", (t) => {
+  const { repo, range, head, file } = docsLane(t);
+  const block = (tail) => ({ closing: ["Attacked head: " + head, "Tried: probes", "Proved: none", ...tail, "Attack-Verdict: APPROVE head=" + head].join("\n") });
+  const strays = [
+    ["Unproven:", "I could not rule out that the hook path loses the copy under load.", "Out of scope: none"],
+    ["Unproven:", "  the hook path under load was not run", "Out of scope: none"],
+    ["Unproven: none", "Out of scope:", "the merge hook accepts a forged bundle"],
+    ["Unproven: none", "Out of scope: none", "One more doubt: the import path"],
+    ["Unproven: none", "Out of scope: none", "Out of scope: none"],
+    ["Unproven: none"],
+  ];
+  for (const tail of strays) refused(recordAttack(repo, range, { attack: block(tail) }), /ATTACK-PROVED/);
+  refused(recordAttack(repo, range, { attack: block(["Unproven:", "- the hook path under load was not run", "Out of scope: none"]) }), /REPORT-UNPROVEN/);
+  assert.equal(fs.existsSync(file), false);
+  const kept = recordAttack(repo, range, { attack: block(["", "Unproven: none", "", "Out of scope:", "- the iOS app: this change holds no Swift file", ""]) });
+  assert.equal(kept.status, 0, "blank lines and a reasoned bullet are part of the shape: " + outputOf(kept));
+});
+
+test("an APPROVE takes Proved: none in any letter case, with one period or spaces after it", (t) => {
+  const { repo, range, head, file } = docsLane(t);
+  for (const proved of ["Proved: None", "Proved: none.", "Proved: none ", "Proved: NONE. "]) {
+    const closing = ["Attacked head: " + head, "Tried: probes", proved, "Unproven: none", "Out of scope: none", "Attack-Verdict: APPROVE head=" + head].join("\n");
+    const recorded = recordAttack(repo, range, { attack: { closing } });
+    assert.equal(recorded.status, 0, JSON.stringify(proved) + ": " + outputOf(recorded));
+    fs.rmSync(file);
+  }
+  for (const proved of ["Proved: none..", "Proved: none of the probes failed", "Proved: no"]) {
+    const closing = ["Attacked head: " + head, "Tried: probes", proved, "Unproven: none", "Out of scope: none", "Attack-Verdict: APPROVE head=" + head].join("\n");
+    refused(recordAttack(repo, range, { attack: { closing } }), /ATTACK-PROVED/);
+  }
+});
+
 test("an attack REQUEST_CHANGES records without a lane report, blocks a later APPROVE at that head, and needs the transcript", (t) => {
   const { repo, range, head, file } = docsLane(t);
   refused(recordAttack(repo, range, { verdict: "REQUEST_CHANGES", attacker: "agent:claude:nothere123456", attack: false }), /ATTACK-PROOF: .*no attack block/);
