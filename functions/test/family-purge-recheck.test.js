@@ -56,7 +56,7 @@ function purgeDb(now) {
     collection(name) {
       return { doc: (id) => ({
         id, path: `${name}/${id}`,
-        get: async () => ({ exists: false }),
+        get: async () => (name === "users" ? { exists: true, data: () => ({ family_id: "F" }) } : { exists: false }),
         set: async (data, options) => { log.push({ op: "set", path: `${name}/${id}`, data, options }); },
       }) };
     },
@@ -68,7 +68,7 @@ function purgeDb(now) {
         commit: async () => { log.push(...ops); },
       };
     },
-    getAll: async () => [],
+    getAll: async (...refs) => refs.map((ref) => ({ exists: true, data: () => ({ family_id: "F" }), ref })),
     recursiveDelete: async (ref) => { log.push({ op: "delete", path: ref.path }); },
   };
   let todosLeft = true;
@@ -83,7 +83,7 @@ function purgeDb(now) {
   const familyRef = {
     id: "F", path: "family/F", firestore: db,
     get: async () => ({ exists: true, data: () => ({ active_parent_user_ids: [], user_ids: ["u"], deleted_at: past, scheduled_hard_delete_at: past }) }),
-    collection: () => ({ select: () => ({ get: async () => ({ docs: [] }) }) }),
+    collection: () => ({ select: () => ({ get: async () => ({ docs: [{ data: () => ({ short_code: "CODE" }) }] }) }) }),
     listCollections: async () => [todos],
   };
   return { db, familyRef, log };
@@ -95,9 +95,10 @@ for (const markRecheck of [false, true]) {
     const { db, familyRef, log } = purgeDb(now);
     assert.equal((await purgeFamily(db, familyRef, now, { markRecheck })).state, "purged");
     const tombstone = log.findIndex((entry) => entry.op === "set" && entry.path === "purgedFamilies/F");
-    const firstDelete = log.findIndex((entry) => entry.op === "delete");
-    assert.ok(tombstone >= 0, "the purge writes purgedFamilies/F");
-    assert.ok(tombstone < firstDelete, `the tombstone precedes the first delete: ${JSON.stringify(log.map((entry) => entry.op + " " + entry.path))}`);
+    const order = JSON.stringify(log.map((entry) => entry.op + " " + entry.path));
+    assert.ok(log.some((entry) => entry.op === "update" && entry.path === "users/u"), `the user link is cleared: ${order}`);
+    assert.ok(log.some((entry) => entry.op === "delete" && entry.path === "inviteShortCodes/CODE"), `the invite's short code is deleted: ${order}`);
+    assert.equal(tombstone, 0, `the tombstone is the first write, before the user links and short codes: ${order}`);
     assert.equal(log.at(-1).path, "family/F", "the family document is the last delete");
     const { data, options } = log[tombstone];
     assert.deepEqual(options, { merge: true }, "merge keeps a pending recheck_after");
