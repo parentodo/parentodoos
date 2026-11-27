@@ -28,14 +28,12 @@ struct AnalyticsCoverageTests {
 
         for url in try Self.files(under: views) {
             let relativePath = Self.relative(url, to: sources)
-            let code = Self.strippingCommentsAndStrings(try String(contentsOf: url, encoding: .utf8))
-            let presentations = Self.presentationMarkers.reduce(0) { total, marker in
-                total + code.components(separatedBy: marker).count - 1
-            }
+            let text = try String(contentsOf: url, encoding: .utf8)
+            let presentations = Self.presentations(in: text)
             guard presentations > 0 else { continue }
             if Self.untrackedPresentationAllowlist[relativePath] != nil { continue }
 
-            let declared = code.components(separatedBy: ".analyticsScreen(").count - 1
+            let declared = Self.declaredScreens(in: text)
             if declared < presentations {
                 offenders.append("\(relativePath) presents \(presentations), declares \(declared)")
             }
@@ -45,6 +43,15 @@ struct AnalyticsCoverageTests {
             offenders.isEmpty,
             "A view presents a destination without declaring its screen. Offenders: \(offenders.sorted())"
         )
+    }
+
+    @Test("a presentation and a screen are counted in the code, so a comment or a split call is read right")
+    func countsReadTheCode() {
+        let trailing = ".sheet(isPresented: $show) { EditView() } // TODO .analyticsScreen(.edit)\n"
+        #expect(Self.presentations(in: trailing) == 1)
+        #expect(Self.declaredScreens(in: trailing) == 0)
+        #expect(Self.declaredScreens(in: ".sheet(isPresented: $show) { EditView() }\n/* .analyticsScreen(.edit) */\n") == 0)
+        #expect(Self.presentations(in: "NavigationLink(\n    destination: EditView()\n) { Text(\"x\") }\n") == 1)
     }
 
     @Test("the allowlist stays honest")
@@ -129,6 +136,15 @@ struct AnalyticsCoverageTests {
         let symlinkedRoot = URL(fileURLWithPath: "/tmp/\(real.lastPathComponent)/Sources")
 
         #expect(Self.relative(file, to: symlinkedRoot) == "Views/A.swift")
+    }
+
+    private static func presentations(in text: String) -> Int {
+        let code = strippingCommentsAndStrings(text)
+        return presentationMarkers.reduce(0) { total, marker in total + code.components(separatedBy: marker).count - 1 }
+    }
+
+    private static func declaredScreens(in text: String) -> Int {
+        strippingCommentsAndStrings(text).components(separatedBy: ".analyticsScreen(").count - 1
     }
 
     private static func strippingCommentsAndStrings(_ text: String) -> String {
