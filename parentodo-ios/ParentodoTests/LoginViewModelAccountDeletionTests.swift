@@ -25,9 +25,9 @@ struct LoginViewModelAccountDeletionTests {
             user.stubbedAccountDeletionRequested = fenced
             auth.stubbedSignInResult = LoginViewModelAccountDeletionTests.result
             auth.stubbedCurrentAuthResult = LoginViewModelAccountDeletionTests.result
-            viewModel = LoginViewModel(
+            viewModel = LoginViewModel(signIn: SignInService(
                 authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: session
-            )
+            ))
         }
     }
 
@@ -47,7 +47,7 @@ struct LoginViewModelAccountDeletionTests {
         let sut = SUT(fenced: true)
 
         await #expect(throws: AccountDeletionRequested.self) {
-            try await sut.viewModel.finalizeUser(Self.result)
+            try await sut.viewModel.signIn.finalize(Self.result)
         }
     }
 
@@ -69,7 +69,7 @@ struct LoginViewModelAccountDeletionTests {
         sut.auth.stubbedSessionValidationError = nil
 
         await #expect(throws: AccountDeletionRequested.self) {
-            try await sut.viewModel.finalizeUser(Self.result)
+            try await sut.viewModel.signIn.finalize(Self.result)
         }
         #expect(!sut.viewModel.isAuthenticated)
     }

@@ -75,7 +75,7 @@ struct SessionSignOutIntegrationTests {
         let staleLogin = session.graph.loginViewModel
 
         await #expect(throws: AccountDeletionRequested.self) {
-            try await staleLogin.finalizeUser(fenced.auth)
+            try await staleLogin.signIn.finalize(fenced.auth)
         }
 
         #expect(Auth.auth().currentUser == nil)
@@ -86,7 +86,7 @@ struct SessionSignOutIntegrationTests {
 
         let next = try await AuthenticatedFamilyFixture.make(prefix: "integ-after-fence")
         defer { next.signOut() }
-        try await session.graph.loginViewModel.finalizeUser(next.auth)
+        try await session.graph.loginViewModel.signIn.finalize(next.auth)
         #expect(session.graph.loginViewModel.isAuthenticated)
 
         let title = "After the fence \(UUID().uuidString.prefix(8))"
