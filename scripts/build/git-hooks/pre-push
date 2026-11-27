@@ -35,6 +35,11 @@ refuse() {
   exit 1
 }
 
+# git reads a grafts file even with replace refs off, and a grafts line could put any commit under the remote dev/build.
+grafts="$(git rev-parse --path-format=absolute --git-path info/grafts)"
+[ ! -e "$grafts" ] || refuse "GRAFTS: $grafts rewrites commit parents, so this push cannot be checked, at $grafts:1." \
+  "Fix: git replace --convert-graft-file (the receipt checks ignore replace refs), or delete the file."
+
 # Trees on which a push of this clone ran every check, or ran the range checks against a tree already in this list.
 # Only a tree in it can be the base of a range: a remote tip can come from the GitHub editor, "Update branch", a clone
 # without hooks or --no-verify, and then no check saw it. One tree id per line, appended after a passing run. The
