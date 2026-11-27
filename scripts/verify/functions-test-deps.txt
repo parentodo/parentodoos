@@ -215,6 +215,8 @@ functions/test/civil-guide-anchor.test.js	functions/src/chain-shift
 functions/test/civil-guide-anchor.test.js	functions/src/chain-shift.js
 functions/test/civil-guide-anchor.test.js	functions/src/client-civil-today
 functions/test/civil-guide-anchor.test.js	functions/src/client-civil-today.js
+functions/test/civil-guide-anchor.test.js	functions/src/deletion-hooks
+functions/test/civil-guide-anchor.test.js	functions/src/deletion-hooks.js
 functions/test/civil-guide-anchor.test.js	functions/src/guide-upgrade-finalize
 functions/test/civil-guide-anchor.test.js	functions/src/guide-upgrade-finalize.js
 functions/test/civil-guide-anchor.test.js	functions/src/lifecycle
@@ -623,6 +625,8 @@ functions/test/guide-upgrade-operation-id.test.js	functions/src/chain-shift
 functions/test/guide-upgrade-operation-id.test.js	functions/src/chain-shift.js
 functions/test/guide-upgrade-operation-id.test.js	functions/src/client-civil-today
 functions/test/guide-upgrade-operation-id.test.js	functions/src/client-civil-today.js
+functions/test/guide-upgrade-operation-id.test.js	functions/src/deletion-hooks
+functions/test/guide-upgrade-operation-id.test.js	functions/src/deletion-hooks.js
 functions/test/guide-upgrade-operation-id.test.js	functions/src/guide-upgrade-apply
 functions/test/guide-upgrade-operation-id.test.js	functions/src/guide-upgrade-apply.js
 functions/test/guide-upgrade-operation-id.test.js	functions/src/guide-upgrade-finalize

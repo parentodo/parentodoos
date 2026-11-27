@@ -8,6 +8,7 @@ const {
   targetOrdinal,
 } = require("./lifecycle-operations");
 const { dbFor } = require("./adapter-core");
+const deletionHooks = require("./deletion-hooks");
 
 async function createLifecycleOperation(databaseId, familyId, type, targetIds, targetHashes = {}, now = new Date(), identity = {}) {
   const db = dbFor(databaseId);
@@ -20,6 +21,7 @@ async function createLifecycleOperation(databaseId, familyId, type, targetIds, t
     const existing = existingSnap.data() || {};
     if (existing.targetCount !== manifest.targetCount || existing.manifestDigest !== manifest.manifestDigest || existing.payloadHash !== manifest.payloadHash) throw new Error("operation_identity_mismatch");
   }
+  await deletionHooks.afterStep("lifecycleOperationChecked", { operationId, targetCount: manifest.targetCount });
   const rows = targetRows({ operationId, targets: targetIds, targetHashes });
   const items = familyRef.collection("lifecycleOperationTargets").doc(operationId).collection("items");
   for (let offset = 0; offset < rows.length; offset += MAX_WRITES) {
@@ -27,6 +29,7 @@ async function createLifecycleOperation(databaseId, familyId, type, targetIds, t
     rows.slice(offset, offset + MAX_WRITES).forEach((row) => batch.set(items.doc(targetOrdinal(row.ordinal)), row));
     await batch.commit();
   }
+  await deletionHooks.afterStep("lifecycleTargetsWritten", { operationId, targetCount: manifest.targetCount });
   await db.runTransaction(async (transaction) => {
     const snap = await transaction.get(ref);
     if (snap.exists) {
