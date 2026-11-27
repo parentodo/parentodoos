@@ -333,34 +333,34 @@
     "from": "js: isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling",
     "to": "js: isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files",
     "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test now lists what isHarness takes and that check helpers, scripts/tools files, agent settings and functions/tools are outside it.",
-    "commit": "0000000"
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
   },
   {
     "file": "scripts/verify/lib/changed-paths.test.js",
     "from": "js: every file a check, the runner, a hook or the agent settings run, source or require is in the harness",
     "to": "js: every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it",
     "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The walk now starts at the push-range checks and the runner, and a walked file passes when it is on that check's runner list, in isHarness or judged by the check.",
-    "commit": "0000000"
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
   },
   {
     "file": "scripts/verify/lib/changed-paths.test.js",
     "from": "js: a scripts/tools file that no check, hook or check helper names is not harness, and one that a check runs is",
     "removed": true,
     "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. No scripts/tools file is harness now, so the rule this test pinned (a named scripts/tools file is harness) is gone; the isHarness test pins that scripts/tools files are outside it, and the walk pins that a tool a push-range check runs is on its runner list.",
-    "commit": "0000000"
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
   },
   {
     "file": "scripts/verify/run-checks.test.js",
     "from": "js: --range: a range that changes only a scripts/tools file that no check names runs the push-range checks --staged",
     "to": "js: --range: a range that changes only files on no push-range check's runner list runs those checks --staged",
     "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The test still proves that a tools-only range runs the push-range checks --staged, and now also an ordinary script (scripts/build/local-build.sh).",
-    "commit": "0000000"
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
   },
   {
     "file": "scripts/build/git-hooks.test.js",
     "from": "js: pre-push records the tree alone, and a lane commit that changes a check or the agent settings gets every check",
     "to": "js: pre-push records the tree alone, and sends a lane commit that changes a check, a check helper or the agent settings to the range run",
     "reason": "harness-scope B: the check harness shrank to the runner, the lister, the pass store, the hooks, their installer and the package files; a file that changes how one push-range check runs is on that check's runner list (\"# run-checks: runner <path>\"), and a change to it runs only that check --all. The pre-push hook now sends such a commit to run-checks.sh --range, which runs the changed check --all; the test still proves that the tree alone is recorded after each pass.",
-    "commit": "0000000"
+    "commit": "3ce88592728e6388e9936e0a3346728893ea3535"
   }
 ]
