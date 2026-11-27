@@ -202,7 +202,14 @@ function bracketEnd(line, from) {
 // the "${", "$[", "$(( ))" and "(( ))" in it, inside which a "#" is not a comment.
 function closingParen(line, start) {
   const end = line[start] === "(" ? arithmeticClose(line, start) : -1;
-  return end === -1 ? parenEnd(line, start, false) : end;
+  if (end !== -1) return end;
+  const seen = { subshellHash: false };
+  const asText = parenEnd(line, start, false, false, seen);
+  // zsh reads a "#" right after a subshell "(" as a comment, and bash finds the end of the "$(" reading it as text.
+  if (seen.subshellHash && parenEnd(line, start, false, true) !== asText) {
+    throw new Unreadable("a # after a subshell ( in a $( ), which zsh and bash read differently");
+  }
+  return asText;
 }
 
 // The index of the last ")" of a "$((" whose second "(" is at start, or -1 when it is not arithmetic: zsh and bash read
@@ -212,16 +219,24 @@ function arithmeticClose(line, start) {
   return line[inner + 1] === ")" ? inner + 1 : -1;
 }
 
-function parenEnd(line, start, arithmetic) {
+// Whether the word at "at" starts a command: only blanks stand between it and the text start or an operator.
+function commandPosition(line, at, from) {
+  let j = at - 1;
+  while (j >= from && (line[j] === " " || line[j] === "\t")) j--;
+  return j < from || /[;&|(\n]/.test(line[j]);
+}
+
+function parenEnd(line, start, arithmetic, subshellComments = false, seen = {}) {
   let depth = 1;
   const pending = [];
   for (let k = start; k < line.length; k++) {
     charge(1);
     const c = line[k];
     if (c === "\\") { k++; continue; }
-    // In zsh a "#" right after a subshell "(" starts a comment; after a "(" glued to a word it is a glob flag.
-    const subshellComment = line[k - 1] === "(" && (k - 1 === start || /[ \t\n;&|()]/.test(line[k - 2]));
-    if (c === "#" && !arithmetic && (commentStarts(line, k, start) || subshellComment)) {
+    // After "echo (" or "/tm(" a "#" is a zsh glob flag in both readings.
+    const subshellHash = c === "#" && !arithmetic && line[k - 1] === "(" && commandPosition(line, k - 1, start);
+    if (subshellHash) seen.subshellHash = true;
+    if (c === "#" && !arithmetic && (commentStarts(line, k, start) || subshellHash && subshellComments)) {
       const nl = line.indexOf("\n", k);
       k = (nl === -1 ? line.length : nl) - 1;
       continue;
