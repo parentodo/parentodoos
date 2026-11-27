@@ -72,7 +72,7 @@ function outputRuns(tokens, subs, program, args, inner) {
   return bodies;
 }
 
-function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
+function evaluateTokens(tokens, pipedInto, depth, subs = new Map(), redirects = []) {
   const assigns = [];
   const { program, args, inner } = unwrap(tokens, assigns);
   const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
@@ -88,7 +88,7 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
     if (!verdict.allowed) return verdict;
   }
   const command = tokens.join(" ");
-  const forged = program ? checkPassStore(program, args) : null;
+  const forged = program || redirects.length ? checkPassStore(program, [...args, ...redirects]) : null;
   if (forged) return forged;
   switch (program) {
     case "":
@@ -143,8 +143,8 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
 // No depth limit: the work budget in agent-command-lex.js bounds the nesting.
 function judge(command, depth = 0, runsOutput = false) {
   if (typeof command !== "string") return { allowed: true };
-  for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
-    const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
+  for (const { tokens, pipedInto, subs, redirects } of splitCommands(command, runsOutput)) {
+    const verdict = evaluateTokens(tokens, pipedInto, depth, subs, redirects);
     if (verdict) return verdict;
   }
   return (depth === 0 && unreadRefusal(command)) || { allowed: true };

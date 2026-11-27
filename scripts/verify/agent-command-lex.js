@@ -110,7 +110,96 @@ function substitutions(text) {
   return out;
 }
 
-// The index of the ")" that closes a "$(" whose body starts at "start", skipping quotes and heredoc bodies.
+// Whether a "#" at k starts a comment the shell is sure to read: it starts the text (from) or follows a blank or an
+// operator. Glued to a word, a "(" or a redirect, it is text or a zsh glob flag.
+const commentStarts = (line, k, from) => k === from || /[ \t\n;&|]/.test(line[k - 1]);
+const noop = () => {};
+
+// The "\" escape, "$(", backtick or "${" at k: visit gets its text, and the body of a substitution as a second argument.
+// Returns the index of its last character, or -1 when none starts at k.
+function expansion(line, k, quoted, visit) {
+  if (line[k] === "\\") {
+    visit(line[k + 1] || "");
+    return k + 1;
+  }
+  if (line[k] === "$" && line[k + 1] === "(") {
+    const end = closingParen(line, k + 2);
+    visit(line.slice(k, end + 1), line.slice(k + 2, end));
+    return end;
+  }
+  if (line[k] === "`") {
+    let end = k + 1;
+    while (end < line.length && line[end] !== "`") end += line[end] === "\\" ? 2 : 1;
+    visit(line.slice(k, end + 1), line.slice(k + 1, end));
+    return end;
+  }
+  if (line[k] === "$" && line[k + 1] === "{") {
+    visit("${");
+    const end = paramEnd(line, k + 2, quoted, visit);
+    visit("}");
+    return end;
+  }
+  return -1;
+}
+
+// The index of the '"' that ends a double quote whose text starts at from. Inside it a "${...}" may hold quotes of its
+// own in bash and zsh ("${x:-" # "}"), so a '"' there opens a nested quote instead of ending this one.
+function dquoteEnd(line, from, visit = noop) {
+  for (let k = from; k < line.length; k++) {
+    charge(1);
+    if (line[k] === '"') return k;
+    const end = expansion(line, k, true, visit);
+    if (end === -1) visit(line[k]);
+    else k = end;
+  }
+  return line.length;
+}
+
+// The index of the "}" that closes a "${" whose text starts at from; zsh and bash count the braces nested in it.
+function paramEnd(line, from, quoted, visit = noop) {
+  let depth = 1;
+  for (let k = from; k < line.length; k++) {
+    charge(1);
+    const c = line[k];
+    if (c === '"') {
+      k = dquoteEnd(line, k + 1, visit);
+      continue;
+    }
+    // In double quotes a "'" in "${...}" is a plain character.
+    if (c === "'" && !quoted) {
+      const end = line.indexOf("'", k + 1);
+      const stop = end === -1 ? line.length : end;
+      visit(line.slice(k + 1, stop));
+      k = stop;
+      continue;
+    }
+    const end = expansion(line, k, quoted, visit);
+    if (end !== -1) {
+      k = end;
+      continue;
+    }
+    if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return k;
+    visit(c);
+  }
+  return line.length;
+}
+
+// The index of the "]" that closes a zsh "$[" arithmetic whose text starts at from.
+function bracketEnd(line, from) {
+  let depth = 1;
+  for (let k = from; k < line.length; k++) {
+    charge(1);
+    const end = expansion(line, k, false, noop);
+    if (end !== -1) k = end;
+    else if (line[k] === "[") depth++;
+    else if (line[k] === "]" && --depth === 0) return k;
+  }
+  return line.length;
+}
+
+// The index of the ")" that closes a "$(" whose body starts at "start", skipping quotes, heredoc bodies, comments and
+// the "${", "$[", "$(( ))" and "(( ))" in it, inside which a "#" is not a comment.
 function closingParen(line, start) {
   let depth = 1;
   // In "$((", zsh reads "#x" as the character code of x, not as a comment.
@@ -120,7 +209,7 @@ function closingParen(line, start) {
     charge(1);
     const c = line[k];
     if (c === "\\") { k++; continue; }
-    if (c === "#" && !arithmetic && (k === start || /[\s;|&()]/.test(line[k - 1]))) {
+    if (c === "#" && !arithmetic && commentStarts(line, k, start)) {
       const nl = line.indexOf("\n", k);
       k = (nl === -1 ? line.length : nl) - 1;
       continue;
@@ -142,15 +231,10 @@ function closingParen(line, start) {
     if (c === "$" && line[k + 1] === "$") { k++; continue; }
     if (c === "$" && line[k + 1] === "'") { k = ansiCEnd(line, k + 2); continue; }
     if (c === "'") { const end = line.indexOf("'", k + 1); k = end === -1 ? line.length : end; continue; }
-    if (c === '"') {
-      k++;
-      while (k < line.length && line[k] !== '"') {
-        if (line[k] === "\\") k++;
-        else if (line[k] === "$" && line[k + 1] === "(") k = closingParen(line, k + 2);
-        k++;
-      }
-      continue;
-    }
+    if (c === '"') { k = dquoteEnd(line, k + 1); continue; }
+    if (c === "$" && line[k + 1] === "[") { k = bracketEnd(line, k + 2); continue; }
+    if (c === "$" && (line[k + 1] === "(" || line[k + 1] === "{")) { k = expansion(line, k, false, noop); continue; }
+    if (c === "(" && line[k + 1] === "(" && !arithmetic && commentStarts(line, k, start)) { k = closingParen(line, k + 1); continue; }
     if (c === "(") depth++;
     if (c === ")" && --depth === 0) return k;
   }
@@ -234,16 +318,18 @@ function expandBraces(word, budget) {
 // "${x:-push}" is "push" when x is unset, so the line is judged with each default in place as well. The name may carry
 // zsh flags ("${(q)x", "${=x"), a subscript ("${a[1]") or be a special parameter ("${@").
 const PARAM_DEFAULT = /\$\{(?:\([^()]*\))?[=~^]*(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?|\d+|[@*#?$!-])?(?:::=|:?[-=+])([^{}]*)\}/g;
+// zsh "${x/#/push}" (a pattern substitution) is "push" when x is empty.
+const PATTERN_SUB = /\$\{(?:\([^()]*\))?[=~^]*(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?|\d+|[@*])\/\/?[#%]?[^/{}]*\/([^{}]*)\}/g;
 function withDefaults(line) {
   for (let before = ""; before !== line;) {
     charge(line.length);
     before = line;
-    line = line.replace(PARAM_DEFAULT, (all, word) => word);
+    line = line.replace(PARAM_DEFAULT, (all, word) => word).replace(PATTERN_SUB, (all, word) => word);
   }
   return line;
 }
 
 module.exports = {
   ParseBudget, Unreadable, charge, withWorkBudget, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen,
-  bracesExpand, expandBraces, withDefaults,
+  commentStarts, dquoteEnd, bracketEnd, bracesExpand, expandBraces, withDefaults,
 };

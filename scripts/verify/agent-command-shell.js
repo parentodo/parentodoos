@@ -3,7 +3,8 @@
 "use strict";
 
 const {
-  Unreadable, charge, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, bracesExpand, expandBraces,
+  Unreadable, charge, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, commentStarts, dquoteEnd, bracketEnd,
+  bracesExpand, expandBraces,
 } = require("./agent-command-lex");
 
 // builtin, xargs, and zsh's noglob, nocorrect and "-" also run the next word as the program.
@@ -52,7 +53,9 @@ const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-f
 // Whether the text a heredoc or here-string feeds to words is run: a shell, ssh or hc among them, or source or . as the program.
 const runsStdin = (words) => words.some((word) => STDIN_RUNNERS.has(basename(word))) || /^(source|\.)$/.test(unwrap(words).program);
 // "F=(", "F[2]+=(": a zsh or bash array assignment, whose words are values, not a command.
-const ARRAY_START = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=$/;
+const ARRAY_START = /^[\p{L}_][\p{L}\p{N}_]*(\[[^\]]*\])?\+?=$/u;
+// "2>&1", ">|x", "&>>x", "<&0": a redirect. Its target is the next word, and neither is a word of the command.
+const REDIRECT_OP = /^(&>>?|[<>]&|>>?[|!]?|<>?)/;
 // Splits a command line into simple commands. Quotes are honoured; subshell parens, pipes and
 // list operators start a new simple command, and the body of each $( ) or backtick (also inside
 // double quotes: "$(git push)" runs git push) is split as commands of its own. A heredoc body is
@@ -60,7 +63,8 @@ const ARRAY_START = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=$/;
 // runs when a shell, ssh or hc on its line reads it; a here-string ("<<< word") to one of them
 // runs too. runsOutput says the output of this text is run as a script (it is the body of a
 // substitution that a shell, eval, ssh or hc runs), so every heredoc in it is commands.
-// Each simple command is { tokens, pipedInto, subs, speculative }: "pipedInto" marks one that reads a pipe, "subs"
+// Each simple command is { tokens, pipedInto, subs, redirects, speculative }: "redirects" holds each redirect as its
+// operator and target in one word (">>log"), "pipedInto" marks one that reads a pipe, "subs"
 // maps a token to the bodies of the substitutions the shell expands in it, and "speculative" marks a command from a
 // heredoc that only an hc or ssh in another plain command on its line may read (its unread words do not count, since
 // that body is most often prose).
@@ -79,6 +83,8 @@ function splitCommands(line, runsOutput = false) {
   let groups = 0;
   let pipedInto = false;
   let hereStringNext = false;
+  let redirectNext = "";
+  let redirects = [];
   let inArray = false;
   let flagParen = false;
   // Open "${" (zsh counts the braces nested in it), inside which a "#" is text, not a comment.
@@ -95,6 +101,7 @@ function splitCommands(line, runsOutput = false) {
   const flushToken = () => {
     if (hasToken) {
       if (hereStringNext) hereStrings.push({ word: current, subs: currentSubs });
+      else if (redirectNext) redirects.push(redirectNext + current);
       else {
         const budget = { words: 256 };
         const expanded = braced ? expandBraces(current, budget) : [current];
@@ -105,6 +112,7 @@ function splitCommands(line, runsOutput = false) {
         }
       }
       hereStringNext = false;
+      redirectNext = "";
     }
     current = "";
     currentSubs = [];
@@ -116,14 +124,18 @@ function splitCommands(line, runsOutput = false) {
   };
   const flushCommand = (nextPiped) => {
     flushToken();
-    if (tokens.length) commands.push({ tokens, pipedInto, subs });
+    if (tokens.length || redirects.length) commands.push({ tokens, pipedInto, subs, redirects });
     tokens = [];
     subs = new Map();
+    redirects = [];
+    redirectNext = "";
     pipedInto = nextPiped;
   };
   // A $( ) or backtick whose body is body: its commands run, and its text stays in the word it is part of.
+  // An arithmetic "$(( ))" body is not commands; only the substitutions in it run.
   const substitute = (body, raw) => {
-    commands.push(...splitCommands(body, runsOutput));
+    const arithmetic = raw.startsWith("$((") && body.endsWith(")");
+    for (const text of arithmetic ? substitutions(body) : [body]) commands.push(...splitCommands(text, runsOutput));
     currentSubs.push(body);
     current += raw;
     hasToken = true;
@@ -155,7 +167,7 @@ function splitCommands(line, runsOutput = false) {
     // shell may not read a comment ("${", "(( ))", an array), the "#" is text and the lines after it are read as well.
     if (c === "#" && (!hasToken || inArray && /[\s(]/.test(line[i - 1]))) {
       const nl = line.indexOf("\n", i);
-      if (!paramDepth && !inArray && i > arithmeticEnd && (i === 0 || /[ \t\n;&|]/.test(line[i - 1]))) {
+      if (!paramDepth && !inArray && i > arithmeticEnd && commentStarts(line, i, 0)) {
         i = (nl === -1 ? line.length : nl) - 1;
         continue;
       }
@@ -197,25 +209,8 @@ function splitCommands(line, runsOutput = false) {
       continue;
     }
     if (c === '"') {
-      let j = i + 1;
-      while (j < line.length && line[j] !== '"') {
-        if (line[j] === "\\" && j + 1 < line.length) j++;
-        else if (line[j] === "$" && line[j + 1] === "(") {
-          const end = closingParen(line, j + 2);
-          substitute(line.slice(j + 2, end), line.slice(j, end + 1));
-          j = end + 1;
-          continue;
-        } else if (line[j] === "`") {
-          const end = backtickEnd(j + 1);
-          substitute(line.slice(j + 1, end), line.slice(j, end + 1));
-          j = end + 1;
-          continue;
-        }
-        current += line[j];
-        j++;
-      }
+      i = dquoteEnd(line, i + 1, (text, body) => (body === undefined ? (current += text) : substitute(body, text)));
       hasToken = true;
-      i = j;
       continue;
     }
     if (c === "(" && hasToken && !inArray && ARRAY_START.test(current)) {
@@ -231,12 +226,24 @@ function splitCommands(line, runsOutput = false) {
       if (c === " " || c === "\t" || (c === "\n" && !heredocs.length)) { current += " "; continue; }
       if (/[;|&<>(\n]/.test(c)) inArray = false;
     }
+    // "2>x", "0<<<x": the digits glued to a redirect name a file descriptor.
+    if ((c === "<" || c === ">") && /^\d+$/.test(current)) {
+      current = "";
+      hasToken = false;
+    }
     if (c === "<" && line[i + 1] === "<") {
       flushToken();
       if (line[i + 2] === "<") { hereStringNext = true; i += 2; continue; }
       const h = readHeredoc(line, i);
       heredocs.push({ ...h, owner: tokens });
       i = h.end - 1;
+      continue;
+    }
+    // A "&" after ">" or "<" is part of the redirect, not the background operator; "<(" and ">(" are process substitutions.
+    if ((c === "<" || c === ">") && line[i + 1] !== "(" || c === "&" && line[i + 1] === ">") {
+      flushToken();
+      redirectNext = REDIRECT_OP.exec(line.slice(i, i + 3))[0];
+      i += redirectNext.length - 1;
       continue;
     }
     if (c === "\n") {
@@ -273,6 +280,14 @@ function splitCommands(line, runsOutput = false) {
     if (c === "`") {
       const end = backtickEnd(i + 1);
       substitute(line.slice(i + 1, end), line.slice(i, end + 1));
+      i = end;
+      continue;
+    }
+    if (c === "$" && line[i + 1] === "[") {
+      const end = bracketEnd(line, i + 2);
+      for (const text of substitutions(line.slice(i + 2, end))) commands.push(...splitCommands(text, runsOutput));
+      current += line.slice(i, end + 1);
+      hasToken = true;
       i = end;
       continue;
     }
@@ -353,7 +368,8 @@ function skipShellOptions(rest, at) {
 // unread collects the words whose effect the guard cannot read: a program word that is not literal, source or . of a
 // file, xargs in front of a program that runs or is judged by its words, and an alias.
 // "X=1", "X+=1", "a[1]=x", "X+=(a)": an assignment in front of the program.
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/;
+// zsh takes a non-ASCII letter in a name ("é=1").
+const ASSIGNMENT = /^[\p{L}_][\p{L}\p{N}_]*(\[[^\]]*\])?\+?=/u;
 function unwrap(tokens, assigns = [], unread = []) {
   const unwrapped = unwrapWords(tokens, assigns, unread);
   // bash expands PS4, $( ) included, before each command it traces.
@@ -464,8 +480,8 @@ function unreadCommand(line) {
   let first = null;
   const visit = (text, depth, runsOutput) => {
     if (depth > 4) first = first || "a script nested more than 4 deep";
-    for (const { tokens, subs, speculative } of splitCommands(text, runsOutput)) {
-      words.push(...tokens);
+    for (const { tokens, subs, redirects, speculative } of splitCommands(text, runsOutput)) {
+      words.push(...tokens, ...redirects);
       commands.push(tokens);
       const unread = [];
       const { program, args, inner } = unwrap(tokens, [], unread);
