@@ -100,7 +100,9 @@ struct SwiftSourceScanTests {
 
     /// A call shape a reviewer wrote, lexed by swiftc 6.3 in Swift 6 mode. The pin must read the call lines the compiler
     /// reports, or refuse the file. P1 and P3 put the quote or the // after an escaped /, Q1 hides a #/ in a bare regex,
-    /// Q3 spaces the regex after unsafe. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail
+    /// Q3 spaces the regex after unsafe. The D1
+    /// rows put a comment opener, a quote or a #/ inside a backticked name, D2 glues a keyword to the name before it with
+    /// a /**/ comment, and D3 spells a needle inside a bare regex. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail
     /// only type checking.
     struct AttackCase: Sendable, CustomTestStringConvertible {
         enum Reading: Sendable {
@@ -143,6 +145,19 @@ struct SwiftSourceScanTests {
         AttackCase("C7_raw_multiline_interp", ##"let s = #"""\##n  \#(f("\(1)"))\##n  """#\##ntry await session.signOut(reason: .x)\##nprint(s)\##n"##, ".signOut(reason:", .calls([4])),
         AttackCase("C8_extregex_multiline_quote", ##"let r = #/\##n  a " b // c\##n/#\##ntry await session.signOut(reason: .x)\##nprint(r)\##n"##, ".signOut(reason:", .calls([4])),
         AttackCase("C9_regex_after_bang_eq", ##"let s = "a"\##nif s.wholeMatch(of: /a/) != nil, s.firstMatch(of:/"/) == nil { try await session.signOut(reason: .x) }\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("D1a_rawid_linecomment", ##"let `x//y` = 1; try await session.signOut(reason: .x)\##nprint(`x//y`)\##n"##, ".signOut(reason:", .calls([1])),
+        AttackCase("D1b_rawid_quote_pair", ##"let `a"b` = 1; try await session.signOut(reason: .x); let `c"d` = 2\##nprint(`a"b`, `c"d`)\##n"##, ".signOut(reason:", .calls([1])),
+        AttackCase("D1c_rawid_block_multiline", ##"let `a/*b` = 1\##ntry await session.signOut(reason: .x)\##nlet `c*/d` = 2\##nprint(`a/*b`, `c*/d`)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("D1d_rawid_hashslash", ##"let `a#/b` = 1\##ntry await session.signOut(reason: .x)\##nlet `c/#d` = 2\##nprint(`a#/b`, `c/#d`)\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("D1e_testing_style_name", ##"import Foundation\##nfunc `signs out when https://x fails`() async throws { try await session.signOut(reason: .x) }\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("D1f_testing_style_block", ##"func `matches /* a comment`() async throws {\##n    try await session.signOut(reason: .x)\##n}\##nfunc `ends */ it`() {}\##n"##, ".signOut(reason:", .calls([2])),
+        AttackCase("D1g_firestore_rawid", ##"let `db//x` = 0; let db = Firestore.firestore()\##nprint(`db//x`, db)\##n"##, "Firestore.firestore(", .calls([1])),
+        AttackCase("D1h_uitest_queries_rawid", ##"func `taps Sign In // smoke`() { _ = app.buttons["Sign In"] }\##nfunc `opens /* the sheet`() {\##n    _ = app.buttons["Done"]\##n}\##nfunc `closes */ it`() {}\##n"##, #"app.buttons[""#, .calls([1, 3])),
+        AttackCase("D1i_analytics_sheet_rawid", ##"import SwiftUI\##nstruct EditView: View { var body: some View { Text("e") } }\##nstruct V: View {\##n    @State var show = false\##n    var body: some View { `present // edit`(Text("a")) }\##n    func `present // edit`(_ v: some View) -> some View { v.sheet(isPresented: $show) { EditView() } }\##n}\##n"##, ".sheet(", .calls([6])),
+        AttackCase("D2_comment_glued_in", ##"let s = "a"\##nlet r = [s].map { x/**/in/"/ }; try await session.signOut(reason: .x); let q = [s].map { y/**/in/"/ }\##nprint(r, q)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("D2b_comment_glued_in_firestore", ##"let s = "a"\##nlet r = [s].map { x/**/in/"/ }; let db = Firestore.firestore(); let q = [s].map { y/**/in/"/ }\##nprint(r, q, db)\##n"##, "Firestore.firestore(", .refused(line: 2)),
+        AttackCase("D3a_phantom_regex_signout", ##"let r = /.signOut(reason:)/\##nprint(r)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("D3b_phantom_analytics_screen", ##"import SwiftUI\##nstruct EditView: View { var body: some View { Text("e") } }\##nstruct V: View {\##n    @State var show = false\##n    static let r = /.analyticsScreen(edit)/\##n    var body: some View { Text("a").sheet(isPresented: $show) { EditView() } }\##n}\##n"##, ".analyticsScreen(", .refused(line: 5)),
         AttackCase("F2", ##"let r = /[)"]/; let db = Firestore.firestore(); let t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 1)),
         AttackCase("F4", ##"import RegexBuilder\##nlet r = Regex {\##n    "a"\##n    /"/\##n}\##nlet db = Firestore.firestore()\##nlet t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 4)),
         AttackCase("G2_if_regex", ##"let s = "a"\##nif /"/.firstMatch(in: s) == nil { try await session.signOut(reason: .x) }\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
