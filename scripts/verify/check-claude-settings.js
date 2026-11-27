@@ -16,13 +16,15 @@ const BANNED_ALLOWS = [
   [/\/Users\/[^/\s)]+\/|\/home\/[^/\s)]+\//, "names one person's home folder, which does not exist on other Macs"],
   [/^Bash(\(\*\))?$/, "pre-approves every shell command"],
 ];
-// [event, matcher, script, arguments]. The SessionStart hook installs the git hooks in every new clone or worktree.
+// The row's whole value is its stdout, so only this exact command counts: a looser match accepts rows that never warn or that exit 127 with no line.
+const SESSION_HOME_COMMAND = 'bash "$CLAUDE_PROJECT_DIR"/scripts/verify/check-session-home.sh "$CLAUDE_PROJECT_DIR" || echo "SESSION-HOME: check-session-home.sh could not run, so this folder\'s hooks were not compared"';
+// [event, matcher, script, arguments, exact command (optional)]. The SessionStart hook installs the git hooks in every new clone or worktree.
 const REQUIRED_HOOKS = [
   ["PreToolUse", "Bash", ".claude/hooks/bash-guard.sh", ""],
   ["PreToolUse", "Write|Edit|MultiEdit", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["PostToolUse", "Read", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["SessionStart", "startup|resume", "scripts/install-git-hooks.sh", " --ensure || exit 2"],
-  ["SessionStart", "startup|resume|compact", "scripts/verify/check-session-home.sh", ' \\"$CLAUDE_PROJECT_DIR\\"'],
+  ["SessionStart", "startup|resume|clear|compact|fork", "scripts/verify/check-session-home.sh", "", SESSION_HOME_COMMAND],
 ];
 const OFF_SWITCH = [
   /\[\s*"?\$\{?[A-Za-z_][A-Za-z0-9_]*(:-)?\}?"?\s*==?\s*"?(off|0|false|skip|disable[d]?)"?\s*\]\s*&&\s*exit\s+0/,
@@ -72,9 +74,10 @@ function check(root) {
     }
   }
   const hooks = settings.hooks || {};
-  for (const [event, matcher, script, argsText] of REQUIRED_HOOKS) {
-    const wired = (hooks[event] || []).some((group) => group.matcher === matcher && (group.hooks || []).some((h) => (h.command || "").includes(script)));
-    if (!wired) add(rel, lineOf(text, '"hooks"'), event + " " + matcher + " no longer runs " + script, "add {\"matcher\": \"" + matcher + "\", \"hooks\": [{\"type\": \"command\", \"command\": \"\\\"$CLAUDE_PROJECT_DIR\\\"/" + script + argsText + "\"}]} under hooks." + event);
+  for (const [event, matcher, script, argsText, exact] of REQUIRED_HOOKS) {
+    const wired = (hooks[event] || []).some((group) => group.matcher === matcher && (group.hooks || []).some((h) => exact ? h.command === exact : (h.command || "").includes(script)));
+    const command = exact ? JSON.stringify(exact).slice(1, -1) : "\\\"$CLAUDE_PROJECT_DIR\\\"/" + script + argsText;
+    if (!wired) add(rel, lineOf(text, '"hooks"'), event + " " + matcher + (exact ? " no longer runs exactly the expected command for " : " no longer runs ") + script, "add {\"matcher\": \"" + matcher + "\", \"hooks\": [{\"type\": \"command\", \"command\": \"" + command + "\"}]} under hooks." + event);
   }
   for (const [event, groups] of Object.entries(hooks)) {
     for (const group of groups || []) {

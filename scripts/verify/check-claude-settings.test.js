@@ -79,7 +79,23 @@ test("refuses disableAllHooks, bypassPermissions and a removed git-hook install,
   const noInstall = todayWith((s) => { s.hooks.SessionStart = s.hooks.SessionStart.filter((g) => g.matcher !== "startup|resume"); });
   assert.equal(noInstall.length, 1, noInstall.join("\n"));
   assert.match(noInstall[0], /^CLAUDE-SETTINGS: SessionStart startup\|resume no longer runs scripts\/install-git-hooks\.sh at .* Fix: add .*install-git-hooks\.sh --ensure \|\| exit 2/);
-  const noHome = todayWith((s) => { s.hooks.SessionStart = s.hooks.SessionStart.filter((g) => g.matcher !== "startup|resume|compact"); });
+  const homeMatcher = "startup|resume|clear|compact|fork";
+  const noHome = todayWith((s) => { s.hooks.SessionStart = s.hooks.SessionStart.filter((g) => g.matcher !== homeMatcher); });
   assert.equal(noHome.length, 1, noHome.join("\n"));
-  assert.match(noHome[0], /^CLAUDE-SETTINGS: SessionStart startup\|resume\|compact no longer runs scripts\/verify\/check-session-home\.sh at .* Fix: add .*check-session-home\.sh \\"\$CLAUDE_PROJECT_DIR\\""\}\]\}/);
+  assert.match(noHome[0], /^CLAUDE-SETTINGS: SessionStart startup\|resume\|clear\|compact\|fork no longer runs exactly the expected command for scripts\/verify\/check-session-home\.sh at /);
+});
+
+test("accepts the session-home row only in its exact wired form and prints that form in the fix", () => {
+  const rewire = (change) => todayWith((s) => { for (const g of s.hooks.SessionStart) for (const h of g.hooks) if (h.command.includes("check-session-home.sh")) h.command = change(h.command); });
+  const expected = rewire((c) => c).length;
+  assert.equal(expected, 0);
+  const neutered = [(c) => "true || " + c, (c) => c.replace(" ||", " >/dev/null ||"), () => "echo scripts/verify/check-session-home.sh", () => '"$CLAUDE_PROJECT_DIR"/scripts/verify/check-session-home.sh "$CLAUDE_PROJECT_DIR"'];
+  for (const change of neutered) {
+    const out = rewire(change);
+    assert.equal(out.length, 1, out.join("\n"));
+    const fix = /Fix: add (\{.*\}) under hooks\.SessionStart\.$/.exec(out[0])[1];
+    const command = JSON.parse(fix).hooks[0].command;
+    assert.equal(rewire(() => command).length, 0, "the printed fix passes: " + command);
+    assert.match(command, /^bash .*\|\| echo "SESSION-HOME: /);
+  }
 });
