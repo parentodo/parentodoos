@@ -119,7 +119,7 @@ test("the commit verdict refuses a gated agent with the commit wording and opens
   ok(a.load());
   const refused = a.commitVerdict();
   assert.equal(refused.status, 2, refused.stderr);
-  assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this git commit\./);
+  assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this git command, which can make a commit\./);
   assert.match(refused.stderr, /Then retry the commit unchanged\.\n$/);
   ok(a.read(bundled));
   ok(a.read(project));

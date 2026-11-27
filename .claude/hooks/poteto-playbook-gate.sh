@@ -192,7 +192,7 @@ case "$mode:$event:$tool" in
     gap=$(unread_playbooks)
     [ -n "$gap" ] || exit 0
     checkout=$(gated_checkout "$cwd/.") || checkout=$(cd "$(dirname "$0")/../.." && pwd)
-    refuse commit "this git commit" "$checkout" "$gap"
+    refuse commit "this git command, which can make a commit" "$checkout" "$gap"
     ;;
   *) exit 0 ;;
 esac
