@@ -59,6 +59,13 @@ test("a new GATES row whose script, or a lib it sources, reads a stamp without M
   assert.deepEqual(fx.problems(), []);
 });
 
+// The top level of local-build.sh reads MERGE_GATE once (the anchor replay notice), so the top level counts only near it.
+test("a stamp read in the top level of local-build.sh, far from its MERGE_GATE lines, fails", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/build/local-build.sh", "#!/bin/bash\n", "#!/bin/bash\n" + STAMP_READ);
+  assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: scripts\/build\/local-build\.sh reads .* in its top level, which reads no MERGE_GATE, .* at scripts\/build\/local-build\.sh:2\. /m);
+});
+
 test("a row whose script is missing or that names no script, and a source line the check cannot find, fail", (t) => {
   const fx = tree(t);
   fx.addRow("scripts/verify/gone.sh");

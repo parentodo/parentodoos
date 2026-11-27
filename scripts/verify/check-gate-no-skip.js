@@ -3,8 +3,8 @@
 // a cache without a MERGE_GATE branch. The closure is every script a diff-risk.js GATES row names (a new row joins by
 // itself), local-build.sh with scripts/build/lib, preflight, run-checks.sh with checks.d, verify-arch.sh and the release
 // gate, plus every file they source. A hit is a line with a stamp, pass, pass-store ref, cache variable, signature or
-// "skipped:" word. It passes when its function (or the file's top level) reads MERGE_GATE, or calls a function of the
-// same file that does; otherwise ALLOW must name it with a reason. A static check sees that MERGE_GATE is read, not
+// "skipped:" word. It passes when its function reads MERGE_GATE or calls a function of the same file that does (outside
+// any function: such a line within 20 lines); otherwise ALLOW must name it with a reason. A static check sees that MERGE_GATE is read, not
 // that it gates the read: the behavior tests of each reader prove that part.
 //   node scripts/verify/check-gate-no-skip.js [--root <dir>]
 "use strict";
@@ -24,6 +24,7 @@ const FIXED = [
 
 const HIT = [/(?<!time)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/];
 const READS_GATE = /\$\{?MERGE_GATE\b|env\.MERGE_GATE\b/;
+const TOP_WINDOW = 20;
 
 // file: a path from the top of the repo (* matches within one folder). scope: a function name, or "(top)" for the lines
 // outside any function. line: the exact trimmed line. match: a pattern the line must contain. Each entry must still
@@ -48,6 +49,9 @@ const ALLOW = [
   { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot hit ${name%.sh}"; then', reason: "under MERGE_GATE=true lookup() leaves no hit to find" },
   { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"', reason: "the message of that hit" },
   { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot tree ${name%.sh}"; then', reason: "a check with no pass yet: it runs and gets recorded" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^(\[ .* \] \|\| )?stamp_(tree|base)=|^stamps=""$/, reason: "picks the tree and base whose passes lookup() reads; lookup() turns each hit into a run under MERGE_GATE=true" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^record (staged|all) /, reason: "writes the check passes; the merge gate still records" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^echo "run-checks: \$ran checks passed and \$hits had already passed on tree /, reason: "the summary line; under MERGE_GATE=true no check is a hit" },
   { file: "scripts/verify/run-checks.sh", scope: "record", reason: "writes the check pass; the merge gate still records" },
 ];
 
@@ -156,13 +160,19 @@ function scan(root, rel) {
     if (!body.has(s)) body.set(s, []);
     body.get(s).push(line);
   });
-  const direct = new Set([...body].filter(([, ls]) => ls.some((l) => !comment(rel, l) && READS_GATE.test(l))).map(([s]) => s));
-  const readsGate = (s) => direct.has(s) || [...direct].some((fn) => fn !== "(top)" && body.get(s).some((l) => !comment(rel, l) && new RegExp("(^|[^\\w-])" + fn.replace(/[$]/g, "\\$") + "($|[^\\w-])").test(l)));
+  const gateFns = [...body].filter(([s, ls]) => s !== "(top)" && ls.some((l) => !comment(rel, l) && READS_GATE.test(l))).map(([s]) => s);
+  const callsGate = (l) => gateFns.some((fn) => new RegExp("(^|[^\\w-])" + fn.replace(/[$]/g, "\\$") + "($|[^\\w-])").test(l));
+  const gateLine = (l) => !comment(rel, l) && (READS_GATE.test(l) || callsGate(l));
+  // A function counts as a whole; the top level of a long script would hide any read, so there it must be near.
+  const readsGate = (s, i) => (s === "(top)"
+    ? lines.some((l, j) => Math.abs(i - j) <= TOP_WINDOW && scopeOf(j) === "(top)" && gateLine(l))
+    : body.get(s).some(gateLine));
   const hits = [];
   lines.forEach((line, i) => {
-    if (comment(rel, line) || !HIT.some((re) => re.test(line))) return;
+    const code = rel.endsWith(".js") ? line : line.replace(/\s+#\s.*$/, "");
+    if (comment(rel, line) || !HIT.some((re) => re.test(code))) return;
     const scope = scopeOf(i);
-    if (!readsGate(scope)) hits.push({ file: rel, n: i + 1, scope, line: line.trim() });
+    if (!readsGate(scope, i)) hits.push({ file: rel, n: i + 1, scope, line: line.trim() });
   });
   return hits;
 }
@@ -186,7 +196,7 @@ function check(root) {
   return { files, problems };
 }
 
-module.exports = { check, ALLOW };
+module.exports = { check };
 
 if (require.main === module) {
   const at = process.argv.indexOf("--root");
