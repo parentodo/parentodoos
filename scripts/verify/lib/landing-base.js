@@ -6,12 +6,16 @@
 // A ref never vouches for the commit that is pushed to it:
 // - a push to refs/heads/<ref> (PARENTODO_PUSH_REF, set by pre-push) uses the remote side of that push
 //   (PARENTODO_PUSH_BASE), else the remote-tracking ref;
-// - otherwise a local ref that is HEAD itself is left out (HEAD is the dev/build tip being pushed or checked).
+// - a push to a lane ref (any ref but dev/build, main and prod/build) keeps a local ref that is HEAD: HEAD has then
+//   already landed on the local landing line, so it is its own base and adds nothing to judge. The push of dev/build
+//   to the remote judges that content against the remote side;
+// - otherwise (by hand, CI, a push of main or prod/build) a local ref that is HEAD itself is left out.
 // Returns { commits, refs } or { error, refs }: "no-ref" (none of the refs exists), "head-is-ref" (the only ref
 // left is HEAD itself) or "no-merge-base". A caller must fail on an error: passing with an unknown base checks nothing.
 const { spawnSync } = require("node:child_process");
 
 const LANDING_REFS = ["dev/build", "origin/dev/build"];
+const PROTECTED_PUSH_REFS = ["refs/heads/dev/build", "refs/heads/main", "refs/heads/prod/build"];
 
 function landingBase(root, refs = LANDING_REFS, env = process.env) {
   const git = (args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
@@ -29,7 +33,8 @@ function landingBase(root, refs = LANDING_REFS, env = process.env) {
     const remote = commitOf(env.PARENTODO_PUSH_BASE);
     found = remote ? [remote] : existing.filter((ref) => ref === `origin/${pushed}`);
   } else {
-    found = existing.filter((ref) => ref.startsWith("origin/") || commitOf(ref) !== head);
+    const lanePush = Boolean(env.PARENTODO_PUSH_REF) && !PROTECTED_PUSH_REFS.includes(env.PARENTODO_PUSH_REF);
+    found = existing.filter((ref) => lanePush || ref.startsWith("origin/") || commitOf(ref) !== head);
   }
   if (!found.length) return { error: "head-is-ref", refs: existing };
   const base = git(["merge-base", "--all", "HEAD", ...found]);
