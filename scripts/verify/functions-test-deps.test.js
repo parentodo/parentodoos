@@ -274,7 +274,7 @@ function fakeRepo(t, files) {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), content);
   };
-  for (const file of ["scripts/verify/functions-test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"]) write(file, fs.readFileSync(path.join(ROOT, file)));
+  for (const file of ["scripts/verify/functions-test-deps.js", "scripts/verify/lib/test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"]) write(file, fs.readFileSync(path.join(ROOT, file)));
   for (const [file, content] of Object.entries(files)) write(file, content);
   const run = (args, input = "") => spawnSync(process.execPath, [path.join(dir, "scripts/verify/functions-test-deps.js"), ...args], { cwd: dir, encoding: "utf8", input });
   return { dir, run, write, read: (file) => fs.readFileSync(path.join(dir, file), "utf8") };

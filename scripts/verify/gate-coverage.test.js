@@ -16,6 +16,7 @@ const LOCAL_BUILD = "scripts/build/local-build.sh";
 const LOCAL_BUILD_ROW = /(^|\s)scripts\/local-build\.sh(\s|$)/;
 const EMULATOR_SUITE = "scripts/verify/run-functions-emulator-suite.sh";
 const FUNCTIONS_DEPS = "scripts/verify/functions-test-deps.js";
+const TEST_DEPS_LIB = "scripts/verify/lib/test-deps.js";
 
 const code = (text) => text.split("\n").filter((l) => !/^\s*(#|\/\/)/.test(l)).join("\n");
 
@@ -55,9 +56,10 @@ const CHECKS = [
   { name: "script tests run node --test", preflight: true, phases: [], file: "scripts/verify/preflight/checks-scripts.sh", line: /run_script_test_run \S+ node --test "\$\{list\[@\]\}"/ },
   { name: "rules suite", phases: ["rules"], file: LOCAL_BUILD, line: /run-rules-suite\.sh/, after: /phase_selected rules/ },
   { name: "functions unit tests phase (--check)", phases: ["functions"], file: LOCAL_BUILD, line: /node "\$REPO_DIR\/scripts\/verify\/functions-test-deps\.js" --check;/, after: /phase_selected functions/ },
-  { name: "functions --check runs every unit test file", phases: ["functions"], file: FUNCTIONS_DEPS, line: /mode === "--check" && rest\.length === 0\) process\.exitCode = runAndCheck\(unitTests\(\), true\);/ },
-  { name: "functions --check takes its files from the npm test glob", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^const unitTests = \(root = ROOT\) => testFiles\(path\.join\(root, "functions\/test"\)\)\.unit\.map\(/ },
-  { name: "functions --check fails on a failing test", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^  return run\.status !== 0 \|\| lines\.length \? 1 : 0;$/ },
+  { name: "functions --check runs the shared selector", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^if \(require\.main === module\) process\.exitCode = deps\.main\(process\.argv\.slice\(2\), ROOT\);$/ },
+  { name: "functions --check runs every unit test file", phases: ["functions"], file: TEST_DEPS_LIB, line: /^    if \(mode === "--check" && rest\.length === 0\) return runAndCheck\(listTests\(root\), true, root\);$/ },
+  { name: "functions --check takes its files from the npm test glob", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^  listTests: \(root\) => testFiles\(path\.join\(root, "functions\/test"\)\)\.unit\.map\(/ },
+  { name: "functions --check fails on a failing test", phases: ["functions"], file: TEST_DEPS_LIB, line: /^    return run\.status !== 0 \|\| lines\.length \? 1 : 0;$/ },
   { name: "formal-scheduler check.sh", phases: [EMULATOR_PHASES], file: LOCAL_BUILD, line: /if ! "\$FORMAL_CHECK_SCRIPT"/, after: /FORMAL_CHECK_SCRIPT="\$REPO_DIR\/\.agents\/skills\/formal-scheduler\/check\.sh"/, executable: ".agents/skills/formal-scheduler/check.sh" },
   { name: "unit pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "unit"/ },
   // Required once the unit pass hands the suites in scripts/build/replay-suites.txt to runs of their own: one
@@ -170,7 +172,7 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const without = (phase) => GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, (m) => m.split(/[\s,]/).filter((p) => p !== phase).join(",").replace("--phase,", "--phase ")) : r));
   assert.deepEqual(missingChecks(without("rules"), disk), ["rules suite"]);
   assert.deepEqual(missingChecks(without("functions"), disk), CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).map((c) => c.name));
-  assert.equal(CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).length, 4);
+  assert.equal(CHECKS.filter((c) => c.name.startsWith("functions ") && !c.row).length, 5);
   const unitChecks = ["unit pass", ...CHECKS.filter((c) => (c.when === replayTable || c.when === anchorSuite) && c.when(disk)).map((c) => c.name)];
   assert.deepEqual(missingChecks(without("unit"), disk), [...unitChecks, "coverage gate"]);
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));

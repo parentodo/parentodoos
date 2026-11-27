@@ -5,6 +5,8 @@
 //   ["test", path]   the test file this process or thread works for (first line)
 //   ["read", path]   a module it loaded or a file it read or probed; "dir/" is a folder it listed or probed
 //   ["blind", name]  a command it started whose reads cannot be seen (anything but node)
+//   ["child", {cmd, cwd, paths}]  the same command: cwd is true when it starts inside the repo, paths the repo files
+//                    and folders its arguments name (scripts/verify/script-test-deps.js lists these, see lib/test-deps.js)
 //   ["error", text]  the tracer itself failed; functions-test-deps.js fails the run
 // How it sees: Module._extensions (every require of .js, .json and .node, at load time, because
 // functions/test/formal-replay-harness.js deletes modules from require.cache), the public fs read, list and probe
@@ -27,7 +29,16 @@
   const { threadId, isMainThread } = require("node:worker_threads");
 
   const real = { append: fs.appendFileSync, realpath: fs.realpathSync.native, stat: fs.statSync };
-  const root = real.realpath(rootArg);
+  let root;
+  // A root that does not exist (a test that sets every PARENTODO_ switch to "1") is no traced run.
+  try { root = real.realpath(rootArg); } catch { return; }
+  // Only the tracer of the traced tree records. A test of the selector runs a traced run of its own on a fake repo,
+  // whose processes then load this file too (through the outer NODE_OPTIONS): here it stays out of that run.
+  try {
+    if (real.realpath(__filename) !== real.realpath(path.join(root, "scripts/verify/functions-test-trace.js"))) return;
+  } catch {
+    return;
+  }
   // The repo path of an absolute path, through symlinks (a snapshot lives under /var, which is /private/var, and
   // functions/node_modules links to a cache outside the repo). null: outside the repo, or under node_modules or .git.
   function repoPath(file) {
@@ -60,7 +71,7 @@
   const out = path.join(dir, process.pid + "-" + threadId + ".trace");
   const seen = new Set();
   function emit(kind, value) {
-    const key = kind + "\t" + value;
+    const key = kind + "\t" + (typeof value === "string" ? value : JSON.stringify(value));
     if (seen.has(key)) return;
     seen.add(key);
     try {
@@ -153,6 +164,23 @@
     };
   }
 
+  // What a command that is not node can reach in the repo: its working folder, and the repo files and folders its
+  // arguments name (a word with no space, as written or from that folder). The repo top itself is the cwd case.
+  function childRecord(words, cmd, options) {
+    const cwd = options.cwd ? String(options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd) : process.cwd();
+    const paths = new Set();
+    for (let word of words) {
+      word = word.replace(/^['"]|['";]+$/g, "");
+      if (!word || /\s/.test(word) || !(word.includes("/") || word.includes("."))) continue;
+      const rel = repoPath(path.resolve(cwd, word));
+      if (!rel) continue;
+      let folder = false;
+      try { folder = real.stat(path.join(root, rel)).isDirectory(); } catch { continue; }
+      paths.add(folder ? rel + "/" : rel);
+    }
+    return { cmd, cwd: repoPath(cwd) !== null, paths: [...paths].sort() };
+  }
+
   const preload = "--require " + JSON.stringify(__filename);
   const mine = { PARENTODO_TRACE_DIR: dir, PARENTODO_TRACE_ROOT: rootArg, PARENTODO_TRACE_TEST: process.env.PARENTODO_TRACE_TEST };
   const isOptions = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -164,7 +192,16 @@
       if (shell) emit("blind", "sh -c (" + name + ")");
       else if (name !== "fork" && command !== process.execPath && base !== "node") emit("blind", base);
       const at = rest.findIndex(isOptions);
-      if (at !== -1 && isOptions(rest[at].env)) {
+      if (shell || (name !== "fork" && command !== process.execPath && base !== "node")) {
+        try {
+          emit("child", childRecord(shell ? String(command).split(/\s+/) : [String(command), ...(Array.isArray(rest[0]) ? rest[0].map(String) : [])], shell ? "sh" : base, at === -1 ? {} : rest[at]));
+        } catch (error) {
+          emit("error", "child " + String(command) + ": " + (error && error.message));
+        }
+      }
+      // A child that runs a traced run of its own (a test of the selector) keeps its trace folder and its test.
+      const nested = at !== -1 && isOptions(rest[at].env) && rest[at].env.PARENTODO_TRACE_DIR && rest[at].env.PARENTODO_TRACE_DIR !== dir;
+      if (at !== -1 && isOptions(rest[at].env) && !nested) {
         const env = { ...rest[at].env, ...mine };
         const options = String(rest[at].env.NODE_OPTIONS || "");
         env.NODE_OPTIONS = options.includes(preload) ? options : (options + " " + preload).trim();
