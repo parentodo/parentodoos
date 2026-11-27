@@ -16,7 +16,7 @@ const tmpDir = (t, name) => {
 // Pre-review attack r5 F1: git cuts parents at every commit a shallow file names (<common dir>/shallow, or the file
 // GIT_SHALLOW_FILE names), also with replace refs off. A cut makes "is an ancestor" false, so the range walk stops at an
 // unreceipted commit under the cut, and a lane receipt based on it covers it.
-function shallowLine(t) {
+function unreceiptedLanding(t) {
   const repo = makeRepo(t);
   git(repo, "checkout", "-q", "-b", "dev/build");
   const before = git(repo, "rev-parse", "HEAD");
@@ -30,7 +30,7 @@ function shallowLine(t) {
 }
 
 test("a shallow file refuses every receipt check, since its cut hides an unreceipted commit from the range", (t) => {
-  const { repo, before, unreviewed } = shallowLine(t);
+  const { repo, before, unreviewed } = unreceiptedLanding(t);
   const uncut = checkRange(repo, before + "..HEAD");
   assert.notEqual(uncut.status, 0);
   assert.ok(outputOf(uncut).includes(unreviewed.slice(0, 12)), outputOf(uncut));
@@ -44,7 +44,7 @@ test("a shallow file refuses every receipt check, since its cut hides an unrecei
 });
 
 test("GIT_SHALLOW_FILE refuses every receipt check, as a shallow file does", (t) => {
-  const { repo, before, unreviewed } = shallowLine(t);
+  const { repo, before, unreviewed } = unreceiptedLanding(t);
   const file = path.join(tmpDir(t, "shallow-"), "shallow");
   fs.writeFileSync(file, unreviewed + "\n");
   const checked = spawnSync("bash", [checkerPath, before + "..HEAD"], { cwd: repo, encoding: "utf8", env: gitEnv({ GIT_SHALLOW_FILE: file }) });
@@ -96,3 +96,55 @@ test("check-review-receipts run on its own does not let a replace ref skip a lan
   assert.notEqual(checked.status, 0, outputOf(checked));
   assert.match(outputOf(checked), /REPORT-COPY: /);
 });
+
+// Pre-review attack r6 F2: a git command that dies prints nothing, and a check that reads its output as a list of
+// things to refuse reads that as nothing to refuse. Each check here deletes one object the check has to read.
+const objectFile = (repo, sha) => path.join(repo, ".git", "objects", sha.slice(0, 2), sha.slice(2));
+
+test("check-review-receipts refuses a range git cannot walk, instead of reading it as a range with no landings", (t) => {
+  const { repo, before, unreviewed } = unreceiptedLanding(t);
+  const empty = checkRange(repo, "HEAD..HEAD");
+  assert.equal(empty.status, 0, outputOf(empty));
+  assert.match(empty.stdout, /all 0 landings/);
+  fs.rmSync(objectFile(repo, unreviewed));
+  const checked = checkRange(repo, before + "..HEAD");
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.match(checked.stderr, /^check-review-receipts: WALK: /m);
+});
+
+// A merge on dev/build that adds content of its own (own.txt) is covered by no lane receipt. git reads the merge's
+// combined diff to find that content; with the blob missing it prints nothing and dies.
+function ownContentMerge(t) {
+  const repo = makeRepo(t);
+  git(repo, "checkout", "-q", "-b", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-commit", "lane");
+  fs.writeFileSync(path.join(repo, "own.txt"), "content no lane had\n");
+  git(repo, "add", "own.txt");
+  git(repo, "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "merge lane with content of its own");
+  const merge = git(repo, "rev-parse", "HEAD");
+  const intact = checkRange(repo, base + "..HEAD");
+  assert.notEqual(intact.status, 0, outputOf(intact));
+  assert.match(outputOf(intact), /may not add content of its own/);
+  fs.rmSync(objectFile(repo, git(repo, "rev-parse", merge + ":own.txt")));
+  return { repo, base, merge };
+}
+
+test("a merge whose combined diff git cannot read is covered by no lane receipt", (t) => {
+  const { repo, base } = ownContentMerge(t);
+  const checked = checkRange(repo, base + "..HEAD");
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.match(outputOf(checked), /MERGE-DIFF: /);
+});
+
+test("verify-report does not check a merge's report through its merged parent when git cannot read the merge's diff", (t) => {
+  const { repo, merge } = ownContentMerge(t);
+  const reported = run(repo, ["verify-report", merge]);
+  assert.notEqual(reported.status, 0, outputOf(reported));
+  assert.match(reported.stderr, /MERGE-DIFF: /);
+});
+
