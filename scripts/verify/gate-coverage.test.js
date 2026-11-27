@@ -73,9 +73,10 @@ const CHECKS = [
   { name: "replay input check", phases: ["unit"], file: LOCAL_BUILD, line: /replay-inputs\.js" check "\$REPO_DIR"/, when: replayTable },
   { name: "replay pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "replay-\$\{REPLAY_RUN_NAMES\[\$i\]\}"/, when: replayTable },
   { name: "replay pass on the run's own simulator", phases: ["unit"], file: LOCAL_BUILD, line: /^\s*replay_finish\s*$/, when: replayTable },
-  // Required once FormalAnchorGraphReplayTests exists: the unit pass replays every 16th anchor shard, and only the
-  // --gate anchor pass replays the rest.
-  { name: "anchor pass", phases: ["unit"], gate: true, file: LOCAL_BUILD, line: /run_test_pass "anchor"/, when: anchorSuite },
+  // Required once FormalAnchorGraphReplayTests exists: the unit pass replays every 16th anchor shard, and only --gate
+  // loads the merge-gate=only replay row FormalAnchorGraphReplayRest that replays the rest (lib/replay-table.sh; off
+  // while GATE_ANCHOR_REPLAY_PASS in local-build.sh is off).
+  { name: "anchor pass", phases: ["unit"], gate: true, file: LOCAL_BUILD, line: /^\s*\[ "\$\{MERGE_GATE:-false\}" = true \] \|\| continue$/, after: /replay_field "\$row" merge-gate/, when: anchorSuite },
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
   { name: "Siri artifact check", phases: ["app"], file: LOCAL_BUILD, line: /validate-siri-artifact\.js" "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
