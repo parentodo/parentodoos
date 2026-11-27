@@ -25,6 +25,12 @@ function seed(now) {
     user_ids: [UID], active_parent_user_ids: [UID], archived_parent_user_ids: ["leaver-uid"], deleted_at: null,
   });
   map.set("family/" + FAMILY + "/members/" + PARENT, { role: "parent", user_id: UID, archived_at: null, deleted_at: null });
+  // A Todo the member cascade archived when the parent left, so a restoreTodos run has something to write.
+  map.set("family/" + FAMILY + "/todos/leaver-todo", {
+    title: "t", subject_kind: "member", subject_member_id: LEAVER, status: "archived", previous_status: "pending",
+    member_archive_provenance: { member_id: LEAVER, operation_id: "member-archive-op" },
+    window_start: "2031-02-01", window_end: "2031-02-07", precision: "week", updated_at: Timestamp.fromDate(now),
+  });
   map.set("family/" + FAMILY + "/members/" + LEAVER, {
     role: "parent", user_id: "leaver-uid", archived_at: Timestamp.fromDate(now), archived_by: "leaver-uid",
     deletion_reason: "selfLeft", deleted_at: null, revision: 2,
@@ -32,18 +38,25 @@ function seed(now) {
   return map;
 }
 
+// Every document of the in-memory database, Timestamps as millis, so the test sees any write the callable makes.
+function snapshot(db) {
+  const plain = (value) => JSON.parse(JSON.stringify(value, (key, item) => (
+    item && typeof item.toMillis === "function" ? { millis: item.toMillis() } : item
+  )));
+  return Object.fromEntries([...db.docs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([path, data]) => [path, plain(data)]));
+}
+
 for (const restoreTodos of [false, true]) {
   test(`restoreMember refuses a parent's Member (restoreTodos ${restoreTodos}) and writes nothing`, async () => {
     const now = new Date("2031-01-10T12:00:00Z");
     const db = memoryDb(seed(now));
     const { members } = realModulesOn(db, ["members", "member-cascade"]);
-    const leaverRef = db.collection("family").doc(FAMILY).collection("members").doc(LEAVER);
-    const before = (await leaverRef.get()).data();
+    const before = snapshot(db);
 
     await assert.rejects(
       members.restoreMember(DATABASE, UID, FAMILY, PARENT, LEAVER, restoreTodos, 2, new Date(now.getTime() + 60_000)),
       (error) => error.message === "member_not_restorable",
     );
-    assert.deepEqual((await leaverRef.get()).data(), before, "the departed parent's Member stays archived");
+    assert.deepEqual(snapshot(db), before, "no document changed: no Member, Todo, lifecycle operation or receipt");
   });
 }
