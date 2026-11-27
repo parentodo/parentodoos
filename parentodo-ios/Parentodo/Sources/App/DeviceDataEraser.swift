@@ -81,6 +81,16 @@ final class DeviceDataEraser {
 struct FirestoreCacheNotCleared: Error {}
 
 extension DeviceDataEraser {
+    /// The Firestore cache step. A cache the factory could not clear is a failed step (r5 F1, fu A1), so the
+    /// erase reports it and the data's owner is kept.
+    static func firestoreStep(
+        clearAll: @escaping @MainActor () async -> Bool = { await FirestoreFactory.terminateAndClearAll() }
+    ) -> Step {
+        Step(name: "firestore", isRequired: false, erasesUserData: true) { _, _ in
+            guard await clearAll() else { throw FirestoreCacheNotCleared() }
+        }
+    }
+
     /// Auth goes first because it is the only step that can refuse: a failed sign-out then leaves
     /// the session as it was instead of a signed-in user with an erased device.
     static func live(
@@ -97,9 +107,7 @@ extension DeviceDataEraser {
                 store.resetSession()
                 rescheduleCoordinator.resetSession()
             },
-            Step(name: "firestore", isRequired: false, erasesUserData: true) { _, _ in
-                guard await FirestoreFactory.terminateAndClearAll() else { throw FirestoreCacheNotCleared() }
-            },
+            firestoreStep(),
             Step(name: "badge", isRequired: false) { _, _ in
                 try await UNUserNotificationCenter.current().setBadgeCount(0)
             },
