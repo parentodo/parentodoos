@@ -33,7 +33,8 @@ const purgedNoTombstoneRows = (rows) => rows.filter((row) => !row.liveNow && !ro
   .map(({ familyId, uid, purged, finished }) => ({ familyId, uid, purged, finished }));
 
 const ROLLOUT_WAIT_SECONDS = 540;
-const LAST_APPLY_RULE = `The last backfill --apply run that exits 0 must start at least ${ROLLOUT_WAIT_SECONDS} s after the Functions deploy has finished: deleteAccount and the account deletion sweep have timeoutSeconds ${ROLLOUT_WAIT_SECONDS}, so until then an old instance can purge a family without a tombstone.`;
+const ROLLOUT_POINT = `the old Functions revisions of deleteAccount, the account deletion sweep and the daily deleted-family purge serve no instances, and at least ${ROLLOUT_WAIT_SECONDS} s have passed since the Functions deploy finished`;
+const LAST_APPLY_RULE = `The last backfill --apply run that exits 0 must start only after ${ROLLOUT_POINT}. The ${ROLLOUT_WAIT_SECONDS} s timeoutSeconds of deleteAccount and the sweep is not enough on its own: Cloud Run does not stop an instance when a request times out, so an old instance can still purge a family without a tombstone. After that run, rerun check-family-id-reuse.js; it must exit 0 before the Rules deploy.`;
 
 const toMillis = (value) => (value?.toMillis ? value.toMillis() : value instanceof Date ? value.getTime() : null);
 
@@ -83,6 +84,6 @@ function openDatabase(project, database) {
 }
 
 module.exports = {
-  DEFAULT_DATABASES, LIVE_NOW_OUTCOME, ROLLOUT_WAIT_SECONDS, LAST_APPLY_RULE,
+  DEFAULT_DATABASES, LIVE_NOW_OUTCOME, ROLLOUT_WAIT_SECONDS, ROLLOUT_POINT, LAST_APPLY_RULE,
   lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, rebornFamilies, parseArgs, openDatabase,
 };

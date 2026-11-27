@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 const {
-  LIVE_NOW_OUTCOME, LAST_APPLY_RULE, ROLLOUT_WAIT_SECONDS, lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, rebornFamilies, parseArgs,
+  LIVE_NOW_OUTCOME, LAST_APPLY_RULE, ROLLOUT_POINT, lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, rebornFamilies, parseArgs,
   openDatabase,
 } = require("./family-id-tombstone-queries");
 
@@ -18,8 +18,8 @@ const USAGE = [
   "  a created_at later than the tombstone's purged_at. created_at is chosen by the client, so it never clears a row.",
   "  Exit 2 when any pendingLiveNow, purgedNoTombstone or reborn row exists, and 0 only when all three are empty.",
   "  Before the Rules deploy, purgedNoTombstone rows mean run the backfill, and pendingLiveNow or reborn rows mean stop the",
-  `  deploy and ask the owner. Skip the backfill only if a check run that started at least ${ROLLOUT_WAIT_SECONDS} s after the`,
-  `  Functions deploy finished (deleteAccount and the sweep have timeoutSeconds ${ROLLOUT_WAIT_SECONDS}) shows no purgedNoTombstone row.`,
+  "  deploy and ask the owner.",
+  `  Skip the backfill only if a check run that started after ${ROLLOUT_POINT} shows no purgedNoTombstone row.`,
   `  ${LAST_APPLY_RULE}`,
   "  Run it again after the Rules deploy; it must exit 0, and any row then means stop and ask the owner.",
 ].join("\n");
