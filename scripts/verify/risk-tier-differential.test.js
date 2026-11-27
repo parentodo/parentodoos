@@ -14,6 +14,7 @@ const LISTED = [
   { id: "functions unit tests leave the full gate", old: "full", rules: ["fn-unit-test"], tier: "T1", gate: "t1" },
   { id: "T2_PATHS leave the full gate (the list is empty)", old: "full", rules: ["t2-script"], tier: "T2", gate: "t2" },
   { id: "a test inside a skills, hooks, .claude or .agents folder loses the self receipt", old: "full", rules: ["policy"], tier: "T3", gate: "full", selfWas: true, selfNow: false },
+  { id: "a docs file with AGENTS or CLAUDE in its name is policy (docs/research/agents/managed-agents-architecture.md)", old: "docs", rules: ["policy"], tier: "T3", gate: "full", selfWas: true, selfNow: false },
 ];
 // No tracked path is a test inside a policy folder, so the last LISTED row needs made-up paths to show.
 const MADE_UP = ["scripts/build/hooks/pre-push.test.js", "functions/test/skills/a.test.js", "parentodo-ios/ParentodoTests/hooks/HookTests.swift"];
@@ -49,4 +50,5 @@ test("every tracked path at PIN: the tier tool and the old classifiers differ on
   assert.equal(seen[LISTED[4].id], MADE_UP.length, "the made-up policy tests are the only paths of their row");
   for (const l of LISTED.slice(0, 3)) assert.ok(seen[l.id] > 0, "a LISTED row no path uses is dead: " + l.id);
   assert.equal(seen[LISTED[3].id], 0);
+  assert.equal(seen[LISTED[5].id], 1, "one tracked docs file has such a name");
 });

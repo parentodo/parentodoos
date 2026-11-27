@@ -26,7 +26,7 @@ const { execFileSync } = require("node:child_process");
 /** @typedef {{tier:Tier, tokens:Token[], reason:string, gate:GateKind, receipt:ReceiptFloor, hits:{path:string, rule:string}[]}} Verdict */
 
 // The Macs check out on a file system that ignores letter case, so docs/agents.md is docs/AGENTS.md there.
-const POLICY = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$|^(README|GLOSSARY)\.md$/i;
+const POLICY = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)[^/]*(AGENTS|CLAUDE)[^/]*\.md$|^(README|GLOSSARY)\.md$/i;
 const IOS = /^parentodo-ios\//;
 const IOS_TEST = /^parentodo-ios\/Parentodo(UI)?Tests\//;
 const DESIGN = /^parentodo-ios\/Parentodo\/Sources\/(Views|DesignSystem)\/|\.xcstrings$|(^|\/)Assets\.xcassets\/|^parentodo-ios\/ParentodoTests\/(RenderTests\/|(DS[A-Za-z]*|DesignSystem[A-Za-z]*|DesignToken[A-Za-z]*)Tests\.swift$)/;

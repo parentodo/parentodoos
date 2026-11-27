@@ -274,3 +274,12 @@ test("a path that differs only in case from another path of the head tree or of 
   const pair = fields(runTool(repo.dir, ["--plan", base, plumb(repo, { "docs/q/A.md": "1\n", "docs/q/a.md": "2\n" })]).stdout);
   assert.deepEqual([pair.TIER, pair.HIT], [["T3"], ["docs/q/A.md case-clash", "docs/q/a.md case-clash"]]);
 });
+
+test("a file with AGENTS or CLAUDE in its name is policy wherever it sits: CLAUDE.local.md, AGENTS.override.md", () => {
+  for (const file of ["docs/CLAUDE.local.md", "docs/AGENTS.override.md", "docs/x/claude.local.md", "functions/Agents-notes.md"]) {
+    assert.deepEqual([file, ...shape(one("A", file))].slice(0, 3).concat(one("A", file).receipt), [file, "T3", one("A", file).tokens.join(","), "independent"], file);
+    assert.ok(one("A", file).tokens.includes("policy"), file);
+  }
+  assert.deepEqual(shape(one("M", "docs/plans/agent-notes.md")), ["T0", "docs", "t0", "self"], "agent, not agents");
+  assert.deepEqual(shape(one("M", "docs/plans/claude.txt")), ["T0", "docs", "t0", "self"], "only .md files");
+});
