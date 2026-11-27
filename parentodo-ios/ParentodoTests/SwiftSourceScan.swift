@@ -239,17 +239,25 @@ struct SwiftSourceScan {
             return Self.regexAfter.contains(last) || Self.regexAfterKeywords.contains(lastWord)
         }
 
-        /// The length through the closing /, when it closes on this line.
+        /// The length through the closing /, when it closes on this line. As in SE-0354, an unbalanced ) or a space or
+        /// tab before the closing / means no regex, so the / in reduce(1, /) stays an operator.
         private func bareRegexLength() -> Int? {
             var ahead = 1
+            var depth = 0
             while let scalar = peek(ahead), scalar != "\n" {
                 if scalar == "\\" {
                     ahead += 2
-                } else if scalar == "/" {
-                    return ahead + 1
-                } else {
-                    ahead += 1
+                    continue
                 }
+                if scalar == "/" {
+                    return peek(ahead - 1) == " " || peek(ahead - 1) == "\t" ? nil : ahead + 1
+                }
+                if scalar == "(" { depth += 1 }
+                if scalar == ")" {
+                    if depth == 0 { return nil }
+                    depth -= 1
+                }
+                ahead += 1
             }
             return nil
         }
