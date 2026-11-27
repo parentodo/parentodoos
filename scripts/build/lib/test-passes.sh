@@ -132,12 +132,12 @@ if phases_need_emulators; then
 
   # Reconciler graph replay (owner rule Q-F3): the unit pass runs one shard in 16, the residue the first hex digit of
   # HEAD picks, so the commits rotate through all 256; the full merge gate sets FSCHED_GRAPH_SHARDS=all. The test
-  # process reads both through xcodebuild's TEST_RUNNER_ variables (FormalReconcilerGraphCatalog.selectedShards), which
-  # every pass's xcodebuild inherits from here.
+  # process reads both through xcodebuild's TEST_RUNNER_ variables (FormalReconcilerGraphCatalog.selectedShards). Only
+  # the unit pass gets them, as a prefix on its call: an export would reach the replay runs and put the HEAD digit in
+  # every replay cache key (lib/replay-cache.sh keys on the caller's TEST_RUNNER_ variables).
   FSCHED_GRAPH_ROTATION_DIGIT=$(git -C "$REPO_DIR" rev-parse --verify --quiet HEAD 2>/dev/null | cut -c1 || true)
   case "$FSCHED_GRAPH_ROTATION_DIGIT" in [0-9a-f]) ;; *) FSCHED_GRAPH_ROTATION_DIGIT=0 ;; esac
   FSCHED_GRAPH_ROTATION=$((16#$FSCHED_GRAPH_ROTATION_DIGIT))
-  export TEST_RUNNER_FSCHED_GRAPH_ROTATION="$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="${FSCHED_GRAPH_SHARDS:-}"
 
   # Build filter flag arrays: skip integration suites for unit pass,
   # only integration suites for integration pass.
@@ -177,7 +177,8 @@ if phases_need_emulators; then
     if [ "${PARENTODO_REPLAY_ONLY:-0}" = 1 ]; then
       log "Unit tests NOT run: PARENTODO_REPLAY_ONLY=1; this run proves the replay suites only"
     else
-      if ! run_test_pass "unit" "$SIMULATOR_ID" "$XCRESULT_UNIT" YES \
+      if ! TEST_RUNNER_FSCHED_GRAPH_ROTATION="$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="${FSCHED_GRAPH_SHARDS:-}" \
+          run_test_pass "unit" "$SIMULATOR_ID" "$XCRESULT_UNIT" YES \
             "${SKIP_INTEGRATION_FLAGS[@]}" \
             ${RENDER_SKIP_FLAGS[@]+"${RENDER_SKIP_FLAGS[@]}"} \
             ${REPLAY_SKIP_FLAGS[@]+"${REPLAY_SKIP_FLAGS[@]}"} \

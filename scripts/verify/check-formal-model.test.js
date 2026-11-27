@@ -343,7 +343,8 @@ test("Q-F3 wiring: the full gate replays every reconciler graph shard, and the u
   assert.ok(GATES.full.some((s) => /^FSCHED_GRAPH_SHARDS=all .*local-build\.sh (--[a-z-]+ )*--phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
   assert.ok(!GATES.design.some((s) => s.includes("FSCHED_GRAPH_SHARDS")), "the design gate keeps the rotating sixteenth");
   const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
-  assert.match(passes, /TEST_RUNNER_FSCHED_GRAPH_ROTATION="\$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="\$\{FSCHED_GRAPH_SHARDS:-\}"/);
+  assert.match(passes, /if ! TEST_RUNNER_FSCHED_GRAPH_ROTATION="\$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="\$\{FSCHED_GRAPH_SHARDS:-\}" \\\n\s*run_test_pass "unit" /, "the unit pass's call carries the shard choice into its xcodebuild");
+  assert.doesNotMatch(passes, /export[^\n]*TEST_RUNNER_FSCHED_GRAPH/, "no export: the replay runs and their cache keys never see the shard choice");
   const catalog = fs.readFileSync(path.join(REPO, "parentodo-ios/ParentodoTests/FormalReconciler/FormalReconcilerGraphCatalog.swift"), "utf8");
   assert.match(catalog, /env\["FSCHED_GRAPH_SHARDS"\] == "all"/);
   assert.match(catalog, /env\["FSCHED_GRAPH_ROTATION"\]/);

@@ -224,7 +224,8 @@ test("a row's env reaches its own run alone, is part of its key, and a row may r
   const first = await fixture.build({ XCODEBUILD_ENV_LOG: envLog });
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.deepEqual(envByBundle(envLog), {
-    "Parentodo-unit.xcresult": "",
+    // Only the unit pass gets the reconciler graph shard choice; the fixture's repository has no commit, so rotation 0.
+    "Parentodo-unit.xcresult": "TEST_RUNNER_FSCHED_GRAPH_ROTATION=0 TEST_RUNNER_FSCHED_GRAPH_SHARDS=",
     "Parentodo-integration.xcresult": "",
     [`Parentodo-replay-${A}.xcresult`]: "TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample",
     [`Parentodo-replay-${B}.xcresult`]: "",

@@ -16,11 +16,13 @@
 # eraseHabitStreaksFile (the habit streak file, not in the model). a6a2fc99 widened waitForRescheduleForTesting from
 # 5 s to 60 s (test only). Neither changes a modelled step. The merge adds one caller: DeviceDataEraser's listeners
 # step calls resetSession(signedOut: true) right after the Auth sign-out, the model's Reset(TRUE). Model unchanged.
+# 2026-11-27 (train 5 pre-review attack): DeviceDataEraser.swift is listed, so a change to its Reset argument fails here.
 sync 9820f6e16805a22a0685b4d0b597158f733fae5c
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Reconciliation.swift
 parentodo-ios/Parentodo/Sources/App/BackgroundTaskRegistrar.swift
+parentodo-ios/Parentodo/Sources/App/DeviceDataEraser.swift
 parentodo-ios/Parentodo/Sources/Models/NotificationScheduling.swift
 parentodo-ios/Parentodo/Sources/Models/PromotedTodoScheduler.swift
 parentodo-ios/Parentodo/Sources/Models/SlotAllocator.swift
