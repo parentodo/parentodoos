@@ -7,6 +7,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { classify } = require("./diff-risk");
 const { checkStaged, checkPush } = require("./merge-gate");
+const gateStamp = require("./lib/gate-stamp");
 
 // checkPush reads the push target from the environment; a test run inside a pre-push hook must not inherit one.
 delete process.env.PARENTODO_PUSH_REF;
@@ -24,7 +25,14 @@ function put(repo, rel, text) {
 }
 
 const here = (...parts) => path.join(__dirname, ...parts);
-const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js") };
+const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"), "scripts/verify/lib/gate-stamp.js": here("lib", "gate-stamp.js") };
+
+// The stamp a merge gate records for the tree of rev (default: HEAD's) at commit.
+function stamp(repo, tier, commit = "HEAD", tree = git(repo, "rev-parse", commit + "^{tree}")) {
+  const ref = "refs/gates/" + tier + "/" + tree;
+  assert.ok(gateStamp.write(repo, ref, commit), "no stamp written for " + ref);
+  return ref;
+}
 
 // dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
 // first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
@@ -84,9 +92,9 @@ test("refuses a pushed logic merge with no full gate, and accepts it once the tr
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
   assert.match(violation, /^MERGE-GATE: merge \w+ into dev\/build changes logic, server, rules, scripts or configuration \(functions\/src\/index\.js\), and no full gate passed on this exact tree \w+ at functions\/src\/index\.js:1\. Fix: .*run-merge-gate\.sh/);
-  git(repo, "update-ref", "refs/gates/design/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  stamp(repo, "design");
   assert.equal(checkPush(repo).length, 1, "a design stamp does not cover a full-tier merge");
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  stamp(repo, "full");
   assert.deepEqual(checkPush(repo), []);
 });
 
@@ -101,11 +109,31 @@ test("a branch named like the stamp of the merged tree is not a stamp", () => {
   assert.equal(checkPush(repo).length, 1, "the branch refs/heads/" + name + " passed MERGE-GATE");
 });
 
+// Review of gate-no-stamp, N2: the lookup asked only whether the ref exists, so git update-ref, a push refspec or a
+// fetch made a stamp, and a merge passed with no gate run.
+test("only the tag a merge gate recorded under that name is a stamp", () => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const tree = git(repo, "rev-parse", "HEAD^{tree}");
+  const full = "refs/gates/full/" + tree;
+  git(repo, "update-ref", full, "HEAD");
+  assert.match(checkPush(repo)[0] || "", new RegExp("and no full gate passed on this exact tree \\w+ at functions/src/index\\.js:1\\. " + full + " exists, but no merge gate recorded it: .* Fix: .*run-merge-gate\\.sh"));
+  git(repo, "update-ref", full, git(repo, "rev-parse", stamp(repo, "design")));
+  assert.equal(checkPush(repo).length, 1, "the stamp of a design gate under the full name passed");
+  git(repo, "update-ref", "-d", full);
+  assert.ok(gateStamp.write(repo, "refs/Gates/full/" + tree));
+  assert.equal(checkPush(repo).length, 1, "a stamp written for refs/Gates passed as refs/gates");
+  git(repo, "update-ref", "-d", "refs/Gates/full/" + tree);
+  stamp(repo, "full");
+  assert.deepEqual(checkPush(repo), []);
+  assert.equal(git(repo, "rev-parse", full + "^{commit}"), git(repo, "rev-parse", "HEAD"), "the stamp does not lead to the gated commit");
+});
+
 test("a design-only merge needs only the design gate", () => {
   const repo = repoWithLane(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   assert.match(checkPush(repo)[0], /changes only design files, and no design gate passed/);
-  git(repo, "update-ref", "refs/gates/design/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  stamp(repo, "design");
   assert.deepEqual(checkPush(repo), []);
 });
 
@@ -182,7 +210,7 @@ test("a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push 
   const refused = run();
   assert.equal(refused.status, 1, refused.stdout + refused.stderr);
   assert.match(refused.stderr, /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/index\.js.* Fix: .*run-merge-gate\.sh/m);
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  stamp(repo, "full");
   const passed = run();
   assert.equal(passed.status, 0, passed.stdout + passed.stderr);
   git(repo, "checkout", "-q", "lane");
@@ -200,7 +228,7 @@ test("a fast-forward landing of an unstamped lane is refused, also when its last
   git(repo, "merge", "-q", "--ff-only", "lane");
   const [violation] = checkPush(repo);
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js\)/);
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  stamp(repo, "full");
   assert.deepEqual(checkPush(repo), []);
 });
 
@@ -217,7 +245,7 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
   assert.match(refused.stderr, /^MERGE-GATE: this merge into dev\/build changes .*functions\/src\/index\.js/m);
   git(repo, "merge", "--abort");
   assert.equal(git(repo, "rev-parse", "HEAD"), before);
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "merge-tree", "--write-tree", "dev/build", "lane"), "HEAD");
+  stamp(repo, "full", "HEAD", git(repo, "merge-tree", "--write-tree", "dev/build", "lane"));
   const merged = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
   assert.equal(merged.status, 0, merged.stderr);
 });
@@ -228,6 +256,7 @@ test("pushing a dev/build whose older landings predate the gate judges only merg
   git(repo, "checkout", "-q", "-b", "gate-lane");
   put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
   put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
+  put(repo, "scripts/verify/lib/gate-stamp.js", fs.readFileSync(here("lib", "gate-stamp.js")));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "checkout", "-q", "dev/build");
@@ -325,7 +354,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
   assert.notEqual(detached.status, 0, detached.stderr);
   assert.match(detached.stderr, /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/index\.js/m);
   assert.equal(remote(), before, "the remote dev/build did not move");
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "lane^{tree}"), "lane");
+  stamp(repo, "full", "lane");
   const stamped = push(worktree, "HEAD:dev/build");
   assert.equal(stamped.status, 0, stamped.stderr);
   assert.equal(remote(), git(repo, "rev-parse", "lane"));
@@ -335,6 +364,7 @@ test("a pushed lane that branched before the gate is judged in full once the rem
   const repo = repoWithLane(["functions/src/index.js"], {});
   put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
   put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
+  put(repo, "scripts/verify/lib/gate-stamp.js", fs.readFileSync(here("lib", "gate-stamp.js")));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "push", "-q", "--no-verify", "origin", "dev/build");
@@ -388,7 +418,7 @@ test("judges code edited inside a pull-only merge commit on a docs-only lane (re
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*edits made inside a merge commit.* \(functions\/src\/index\.js\).* Fix: .*run-merge-gate\.sh/);
   // review r4 nit 3: the same verdict fires for a conflict resolved on dev/build, so the Fix says how to move it to the lane.
   assert.match(violation || "", /keeping both sides' lines, run the gate on dev\/build: scripts\/verify\/run-merge-gate\.sh --base origin\/dev\/build .*Any other edit .*undo the unpushed merge .*run 'git merge dev\/build' in the lane/);
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  stamp(repo, "full");
   assert.deepEqual(checkPush(repo, env), []);
 });
 

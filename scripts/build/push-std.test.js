@@ -6,6 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, prePush, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { fifo, nudge, told } = require("./lib/test-wait");
+const gateStamp = require("../verify/lib/gate-stamp");
 
 // A wait that never ends would be a deadlock; it then fails after 10 minutes with the holder's name.
 const lockEnv = { ...env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" };
@@ -102,11 +103,23 @@ test("pre-push refuses a merge-gate stamp unless the push holds the lock with ki
   byHand("HEAD:" + ref.replace("gates", "Gates"));
   assert.equal(stamps(), "");
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
-  const gate = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" origin "$2"', LOCK_LIB, PUSH_STD, "HEAD:" + ref);
+  // Review of gate-no-stamp, N2: the kind is what the taker wrote, so a lock taken by hand sent any commit as a stamp.
+  const underGate = (spec) => bash(repo, '. "$0"; lock_take gate "a gate" && "$1" origin "$2"', LOCK_LIB, PUSH_STD, spec);
+  const design = ref.replace("/full/", "/design/");
+  assert.ok(gateStamp.write(repo, design));
+  for (const spec of ["HEAD:" + ref, design + ":" + ref, design + ":" + design.replace("gates", "Gates")]) {
+    const forged = underGate(spec);
+    assert.equal(forged.status, 1, spec + ": " + output(forged));
+    assert.match(forged.stderr, /^PUSH-STAMP: this push writes refs\/gates\/\S+ on origin, and what it sends \([0-9a-f]{12}\) is no stamp that a merge gate recorded under that name, .* at refs\/gates\/\S+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
+  }
+  assert.equal(stamps(), "");
+  const tag = gateStamp.write(repo, ref);
+  const gate = underGate(ref + ":" + ref);
   assert.equal(gate.status, 0, output(gate));
-  assert.equal(stamps(), ok("rev-parse", "HEAD") + "\t" + ref);
+  const sent = tag + "\t" + ref + "\n" + ok("rev-parse", "HEAD") + "\t" + ref + "^{}";
+  assert.equal(stamps(), sent);
   byHand(":" + ref);
-  assert.equal(stamps(), ok("rev-parse", "HEAD") + "\t" + ref, "a push by hand deleted the stamp");
+  assert.equal(stamps(), sent, "a push by hand deleted the stamp");
 });
 
 // PARENTODO_DEV_LOCK_PATH gives a push a lock of its own (attack: a push to origin beside a gate, also with /dev/null).

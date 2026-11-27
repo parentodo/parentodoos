@@ -70,7 +70,7 @@ function hookTree(t) {
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
   fs.copyFileSync(path.join(scriptsRoot, "verify/check-split-equivalence.js"), path.join(tree, "scripts/verify/check-split-equivalence.js"));
   fs.mkdirSync(path.join(tree, "scripts/verify/lib"));
-  fs.copyFileSync(path.join(scriptsRoot, "verify/lib/changed-paths.js"), path.join(tree, "scripts/verify/lib/changed-paths.js"));
+  for (const file of ["changed-paths.js", "gate-stamp.js"]) fs.copyFileSync(path.join(scriptsRoot, "verify/lib", file), path.join(tree, "scripts/verify/lib", file));
   // $0 is the link in this tree, so every tree's stub has the same body and writes its own ran.txt.
   linkBody(path.join(tree, "scripts/verify/run-checks.sh"), '#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../../ran.txt"\n');
   const ran = path.join(tree, "ran.txt");
@@ -182,7 +182,7 @@ function buildArmedRepo(dir) {
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
   for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh",
-    "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/checks.d/README"]) copy(file);
+    "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/lib/gate-stamp.js", "verify/checks.d/README"]) copy(file);
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
   linkBody(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
     "#!/usr/bin/env bash",

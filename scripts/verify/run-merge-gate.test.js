@@ -11,7 +11,7 @@ const { firstText, fifo, told } = require("../build/lib/test-wait");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js"];
+const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js", "lib/gate-stamp.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -378,7 +378,8 @@ test("--push sends the stamp through pre-push while the gate still holds the loc
   const r = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--push"], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
-  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", "HEAD"));
+  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", ref));
+  assert.equal(git(l.repo, "rev-parse", ref + "^{commit}"), git(l.repo, "rev-parse", "HEAD"), "the stamp does not tag the gated commit");
   assert.match(fs.readFileSync(path.join(l.dir, "holder-at-push"), "utf8"), /^kind=gate\nlabel=run-merge-gate\.sh --base dev\/build$/m);
   assert.match(r.stdout, /^run-merge-gate: on the merging Mac run: scripts\/verify\/run-merge-gate\.sh --fetch-stamps$/m);
   assert.equal(takeLock(l, "0").status, 0, "the lock is still held after the gate ended");
@@ -417,7 +418,8 @@ test("a gate session keeps the lock from a failed run to its rerun, and the reru
   const second = run("--session", "train-c", "--push");
   assert.equal(second.status, 0, second.stdout + second.stderr);
   const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
-  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", "HEAD"));
+  assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", ref));
+  assert.equal(git(l.repo, "rev-parse", ref + "^{commit}"), git(l.repo, "rev-parse", "HEAD"), "the stamp does not tag the gated commit");
   assert.equal(takeLock(l, "0").status, 2, "the rerun released the session's lock at its end");
   const done = spawnSync("bash", [path.join(build, "gate-hold.sh"), "done", "train-c"], { cwd: l.repo, env: l.env, encoding: "utf8" });
   assert.equal(done.status, 0, done.stdout + done.stderr);

@@ -15,6 +15,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { classify, afterFor, GATES, RANK } = require("./diff-risk");
 const { changedPaths } = require("./lib/changed-paths");
+const gateStamp = require("./lib/gate-stamp");
 
 const INTEGRATION = "dev/build";
 
@@ -29,11 +30,10 @@ function git(cwd, args, allowFail = false, env = process.env) {
 
 const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
 
-// show-ref --verify takes the full ref name only. rev-parse would also find a branch named refs/gates/<tier>/<tree>
-// (refs/heads/refs/gates/...), which anyone can make.
-function stamped(cwd, tier, tree) {
-  return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["show-ref", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true) !== null);
-}
+// The stamp refs that cover tier for tree, each with what it is (lib/gate-stamp.js): only "stamp" counts.
+const stampStates = (cwd, tier, tree) =>
+  Object.keys(RANK).filter((t) => RANK[t] >= RANK[tier]).map((t) => "refs/gates/" + t + "/" + tree).map((ref) => [ref, gateStamp.state(cwd, ref)]);
+const stamped = (cwd, tier, tree) => stampStates(cwd, tier, tree).some(([, state]) => state === "stamp");
 
 // A merge whose incoming side is already on origin dev/build is a pull, not a lane landing:
 // that code passed MERGE-GATE when it was pushed. Without the remote ref nothing is exempt.
@@ -55,7 +55,11 @@ function verdict(cwd, label, files, tree, also = "") {
   if (tier === "docs" || stamped(cwd, tier, tree)) return null;
   const where = (reasons[0] || files[0] || "MERGE_HEAD").split(":")[0];
   const what = tier === "full" ? "changes " + (reasons[0] ? reasons[0].split(": ")[1] : "logic") + " (" + where + ")" : "changes only design files";
-  return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " +
+  const foreign = stampStates(cwd, tier, tree).filter(([, state]) => state === "foreign").map(([ref]) => ref);
+  const notRecorded = foreign.length
+    ? foreign.join(", ") + " exists, but no merge gate recorded it: it was made by hand, or by a gate older than the stamp tag (scripts/verify/lib/gate-stamp.js), so it does not count. "
+    : "";
+  return "MERGE-GATE: " + label + " " + what + ", and no " + tier + " gate passed on this exact tree " + tree.slice(0, 12) + " at " + where + ":1. " + notRecorded +
     "Fix: in the lane worktree, after 'git merge dev/build', run scripts/verify/run-merge-gate.sh (" + GATES[tier].length + " steps: " + GATES[tier].join("; ") + "), then merge or push again. " +
     "If the gate ran on another Mac, run it there with --push and here run: scripts/verify/run-merge-gate.sh --fetch-stamps." + also;
 }
@@ -201,7 +205,7 @@ if (require.main === module) {
     }
   } else if (mode === "--record" && RANK[arg] !== undefined) {
     const tree = git(cwd, ["rev-parse", "HEAD^{tree}"]);
-    git(cwd, ["update-ref", "refs/gates/" + arg + "/" + tree, "HEAD"]);
+    if (!gateStamp.write(cwd, "refs/gates/" + arg + "/" + tree)) throw new Error("the stamp refs/gates/" + arg + "/" + tree + " could not be written");
     console.log("refs/gates/" + arg + "/" + tree);
   } else {
     console.error("usage: merge-gate.js --staged | --all | --plan [base] | --record <docs|design|full>");
