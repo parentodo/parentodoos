@@ -43,6 +43,7 @@ function actor(home, { session = "s1", agent, env = {} } = {}) {
     }),
     edit: (file = repoFile, tool = "Edit") => run({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: tool === "NotebookEdit" ? { notebook_path: file } : { file_path: file } }),
     agentCall: (tool = "Agent") => run({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { description: "d", prompt: "p", subagent_type: "general-purpose" } }),
+    sendMessage: () => run({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to: "deleg1", message: "edit and commit" } }),
     compact: () => run({ hook_event_name: "SessionStart", source: "compact" }),
     commitVerdict: () => run({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit -m x" } }, ["--commit-verdict"]),
   };
@@ -128,6 +129,24 @@ test("an armed agent cannot spawn a subagent until it read both playbooks, and a
   assert.equal(kid.agentCall().status, 2);
   ok(a.compact());
   assert.equal(a.agentCall().status, 2);
+});
+
+test("an armed agent cannot instruct an existing delegate until it read both playbooks, also after a compaction", (t) => {
+  const free = actor(newHome(t));
+  ok(free.sendMessage());
+  const a = actor(newHome(t));
+  ok(a.load());
+  const refused = a.sendMessage();
+  assert.equal(refused.status, 2, refused.stderr);
+  assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this SendMessage call, which can hand edits and commits to a running agent\./);
+  assert.match(refused.stderr, namesBundled);
+  assert.match(refused.stderr, namesProject);
+  assert.match(refused.stderr, /Then retry the SendMessage call unchanged\.\n$/);
+  ok(a.read(bundled));
+  ok(a.read(project));
+  ok(a.sendMessage());
+  ok(a.compact());
+  assert.equal(a.sendMessage().status, 2);
 });
 
 test("an agent that did not load poteto-mode is not gated and gets no reminder", (t) => {

@@ -194,6 +194,12 @@ case "$mode:$event:$tool" in
     checkout=$(gated_checkout "$cwd/.") || checkout=$(cd "$(dirname "$0")/../.." && pwd)
     refuse "Agent call" "this Agent call, which can hand edits and commits to a subagent" "$checkout" "$gap"
     ;;
+  hook:PreToolUse:SendMessage)
+    gap=$(unread_playbooks)
+    [ -n "$gap" ] || exit 0
+    checkout=$(gated_checkout "$cwd/.") || checkout=$(cd "$(dirname "$0")/../.." && pwd)
+    refuse "SendMessage call" "this SendMessage call, which can hand edits and commits to a running agent" "$checkout" "$gap"
+    ;;
   commit-verdict:*)
     gap=$(unread_playbooks)
     [ -n "$gap" ] || exit 0
