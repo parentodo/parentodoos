@@ -59,6 +59,15 @@ emulator_rules_enforced() { return 0; }
 _emu_ensure_function_deps() { :; }
 _emu_write_config() { printf '{}\\n' > "$EMU_FIREBASE_CONFIG"; }
 stop_emulator_pid() { pkill -P "$1" 2>/dev/null || true; kill "$1" 2>/dev/null || true; echo "stopped $1"; }
+# The start's stall window opens once the fake emulator has written its first line, so the stall cases test a quiet
+# log and not a slow fork: on a loaded imac that line came after a 3 s window had already run out (issue 121).
+eval "_emu_window_start() $(declare -f _emu_progress_reset | tail -n +2)"
+_emu_progress_reset() {
+  local pid
+  pid=$(cat "$EMU_PID_FILE" 2>/dev/null || true)
+  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ ! -s "$EMU_LOG_FILE" ]; do /bin/sleep 0.1; done
+  _emu_window_start
+}
 REPO="$(cd "$2" && pwd -P)"
 ( _emu_init_scope "$REPO"; rm -rf "$EMU_STATE_DIR" "$EMU_LOCK_DIR"; printf 'STATE_DIR=%s\\n' "$EMU_STATE_DIR"
   if [ -n "$STALE_LOCK" ]; then
