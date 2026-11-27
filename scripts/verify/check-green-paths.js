@@ -244,13 +244,12 @@ function git(args) {
   return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
+// The content of a file git lists. A file that cannot be read throws: it is never an empty file with no finding.
 function read(mode, file) {
-  if (mode === "--staged") {
-    try { return git(["show", ":" + file]); } catch { return null; }
-  }
-  const full = path.join(ROOT, file);
-  return fs.existsSync(full) ? fs.readFileSync(full, "utf8") : null;
+  return mode === "--staged" ? git(["show", ":" + file]) : fs.readFileSync(path.join(ROOT, file), "utf8");
 }
+
+const unread = (rule, file, error) => rule + ": " + file + " could not be read (" + String(error.stderr || error.message).trim().split("\n")[0] + "), so nothing in it was checked, at " + file + ":1. Fix: run git status, restore the file (git checkout -- " + file + ") or stage its removal, then run the same command again.";
 
 function run(mode) {
   if (mode === "--staged") {
@@ -270,9 +269,23 @@ function run(mode) {
     }
   }
   const all = [];
-  for (const [file, rules] of [...rulesOf].sort(([a], [b]) => (a < b ? -1 : 1))) all.push(...findings(file, read(mode, file) ?? "", rules));
+  for (const [file, rules] of [...rulesOf].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    try {
+      all.push(...findings(file, read(mode, file), rules));
+    } catch (error) {
+      if (/^[A-Z-]+:PARSER_/.test(error.message)) throw error;
+      messages.push(unread(rules[0], file, error));
+    }
+  }
   for (const found of all) if (!found.silenced) messages.push(message(found));
-  const parsed = parseCounts(read(mode, COUNTS) ?? '{ "rules": {} }');
+  // No count file is the same as one with no entry: every marker then fails the ratchet.
+  let counts = '{ "rules": {} }';
+  try {
+    if (git(["ls-files", "--", COUNTS]).trim() !== "") counts = read(mode, COUNTS);
+  } catch (error) {
+    return [...messages, unread("GREEN-PATH", COUNTS, error)];
+  }
+  const parsed = parseCounts(counts);
   if (parsed.problem) messages.push(parsed.problem);
   else messages.push(...ratchet({ all, declared: parsed.counts, lineOf: parsed.lineOf }));
   return messages;
