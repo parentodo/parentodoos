@@ -12,14 +12,15 @@
 //                                             with content part {type:"tool_use", name:"Read", input:{file_path}}); exits 0 when it does,
 //                                             3 when the session transcript is not here, 1 when it never read the file
 //   closing <id> [<transcript>]             prints the attacker's closing message: the text of its last assistant entry that ended the turn with text
-//   attack-proof <id> <head> <base>..<head> <extract out> <closing out> [<transcript>]
+//   attack-proof <id> <head> <base>..<head> <brief> <verdict> <extract out> <closing out> [<transcript>]
 //                                             the proof an attack receipt needs: the first prompt is the output of "prereview-brief --head" (brief block,
 //                                             head, attack block for the range) with nothing after it, no message reached the attacker after that prompt,
 //                                             and it has a closing message. Writes the extract (the first prompt entry and the closing entry, two JSONL
 //                                             lines) and the closing message, and prints the transcript path
-//   check-proof <extract> <id> <head> <base>..<head> <closing copy>
-//                                             checks a stored extract: both entries are that attacker's, the prompt names the brief, the head and the
-//                                             attack block for the range, and the closing entry holds exactly the stored closing message
+//   check-proof <extract> <id> <head> <base>..<head> <brief> <verdict> <closing copy>
+//                                             checks a stored extract: both entries are that attacker's, its prompt passes the same match as
+//                                             attack-proof, and the closing entry holds exactly the stored closing message
+//   <brief> and <verdict> are prereview-brief.md and attack-verdict.md as the tool at the receipt's base has them
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -107,7 +108,6 @@ function find(id, head, brief, given) {
   process.stdout.write(`${sha256(buf)} ${buf.length} ${String(model).replace(/\s+/g, "_")} ${file}\n`);
 }
 
-const REVIEW_DIR = path.join(__dirname, "..");
 const closingText = (entry) => {
   const text = promptText(entry.message);
   return text.trim() ? text.replace(/\n*$/, "\n") : "";
@@ -139,21 +139,26 @@ function isLaterMessage(entry) {
 
 // The lines that follow the brief block in the output of "prereview-brief --head": the head, then the attack block
 // (the digest of attack-verdict.md, the range, the text of attack-verdict.md).
-function attackBlockLines(head, range) {
-  const verdict = fs.readFileSync(path.join(REVIEW_DIR, "attack-verdict.md"), "utf8");
+function attackBlockLines(verdictFile, head, range) {
+  const verdict = fs.readFileSync(verdictFile, "utf8");
   return [`Head: ${head}`, `attack-verdict: ${sha256(Buffer.from(verdict, "utf8"))}`, `Range: ${range}`, ...verdict.replace(/^\n+|\s+$/g, "").split("\n")].filter((line) => line.trim() !== "");
 }
 
-function attackProof(id, head, range, extractOut, closingOut, given) {
-  const { file, entries, first } = readTranscript(id, given);
-  const prompt = promptText(entries[first].entry.message);
-  const { lines, prefix, next } = briefBlock(prompt, path.join(REVIEW_DIR, "prereview-brief.md"), file);
+// The first prompt of an attack, at record and on every later path: the output of "prereview-brief --head" for this
+// head and range (brief block, head, attack block), unchanged, with nothing after it.
+function attackPromptRule(prompt, brief, verdict, head, range, file) {
+  const { lines, prefix, next } = briefBlock(prompt, brief, file);
   const rest = lines.slice(next).filter((line) => line.trim() !== "");
-  const wanted = attackBlockLines(head, range);
+  const wanted = attackBlockLines(verdict, head, range);
   if (!wanted.every((want, index) => rest[index] !== undefined && rest[index].trimEnd() === prefix + want)) {
     fail(`the first prompt in ${file} has no attack block for head ${head} and range ${range} after the brief (the output of "prereview-brief --head ${head}", unchanged)`);
   }
   if (rest.length > wanted.length) fail(`the first prompt in ${file} holds text after the attack block ("${rest[wanted.length].trim().slice(0, 80)}"), so the attacker got more than the standard prompt`);
+}
+
+function attackProof(id, head, range, brief, verdict, extractOut, closingOut, given) {
+  const { file, entries, first } = readTranscript(id, given);
+  attackPromptRule(promptText(entries[first].entry.message), brief, verdict, head, range, file);
   if (entries.slice(first + 1).some(({ entry }) => isLaterMessage(entry))) fail(`agent:claude:${id} received a later message after the brief`);
   const last = closingEntry(entries, file);
   fs.writeFileSync(extractOut, `${entries[first].raw}\n${last.raw}\n`);
@@ -161,7 +166,7 @@ function attackProof(id, head, range, extractOut, closingOut, given) {
   process.stdout.write(`${file}\n`);
 }
 
-function checkProof(extract, id, head, range, copy) {
+function checkProof(extract, id, head, range, brief, verdict, copy) {
   const rows = fs.readFileSync(extract, "utf8").split("\n").filter((line) => line.trim());
   if (rows.length !== 2) fail(`the attack proof ${extract} is not two transcript entries`);
   let prompt, last;
@@ -170,11 +175,7 @@ function checkProof(extract, id, head, range, copy) {
     if (entry.agentId !== id || entry.isSidechain !== true) fail(`the attack proof ${extract} holds an entry that is not subagent ${id}'s`);
   }
   if (prompt.type !== "user") fail(`the attack proof ${extract} does not start with the attacker's prompt`);
-  const lines = promptText(prompt.message).split("\n").map((line) => line.trim());
-  const named = [/^prereview-brief: [0-9a-f]{64}$/, /^attack-verdict: [0-9a-f]{64}$/].every((shape) => lines.some((line) => shape.test(line)));
-  if (!named || !lines.includes(`Head: ${head}`) || !lines.includes(`Range: ${range}`)) {
-    fail(`the prompt in the attack proof ${extract} does not name the brief, head ${head} and the attack block for ${range}`);
-  }
+  attackPromptRule(promptText(prompt.message), brief, verdict, head, range, extract);
   if (!isClosing(last) || closingText(last) !== fs.readFileSync(copy, "utf8")) fail(`the closing entry in the attack proof ${extract} does not hold the stored review ${copy}`);
 }
 
@@ -217,7 +218,7 @@ const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "find" && (args.length === 3 || args.length === 4)) find(...args);
 else if (cmd === "prefix" && args.length === 3) prefix(...args);
 else if (cmd === "closing" && (args.length === 1 || args.length === 2)) closing(...args);
-else if (cmd === "attack-proof" && (args.length === 5 || args.length === 6)) attackProof(...args);
-else if (cmd === "check-proof" && args.length === 5) checkProof(...args);
+else if (cmd === "attack-proof" && (args.length === 7 || args.length === 8)) attackProof(...args);
+else if (cmd === "check-proof" && args.length === 7) checkProof(...args);
 else if (cmd === "read-file" && args.length === 2) readFile(...args);
-else fail("usage: transcript.js find <id> <head> <brief> [<transcript>] | prefix <id> <bytes> <sha256> | read-file <session-id|jsonl> <path> | closing <id> [<transcript>] | attack-proof <id> <head> <range> <extract out> <closing out> [<transcript>] | check-proof <extract> <id> <head> <range> <closing copy>", 2);
+else fail("usage: transcript.js find <id> <head> <brief> [<transcript>] | prefix <id> <bytes> <sha256> | read-file <session-id|jsonl> <path> | closing <id> [<transcript>] | attack-proof <id> <head> <range> <brief> <verdict> <extract out> <closing out> [<transcript>] | check-proof <extract> <id> <head> <range> <brief> <verdict> <closing copy>", 2);

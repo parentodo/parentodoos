@@ -22,11 +22,23 @@ attack_verdict_rule() {
   fi
 }
 
+# attack_brief_at <base> <dir>: writes prereview-brief.md and attack-verdict.md as the tool at <base> has them into
+# <dir>. The attacker's prompt is the output of prereview-brief there (the floor keeps a lane from changing either file
+# in its range), and history fixes that copy, so a later edit on dev/build does not turn an older receipt red.
+attack_brief_at() {
+  local base="$1" dir="$2" name
+  for name in prereview-brief.md attack-verdict.md; do
+    [[ "$base" =~ ^[0-9a-f]{40}$ ]] && git show "$base:scripts/review/$name" > "$dir/$name" 2>/dev/null && continue
+    RULE_REASON="ATTACK-JUDGE: the tool at ${base:0:12} cannot judge an attack receipt, because this clone has no scripts/review/$name at that commit to check the attacker's prompt against. Fix: fetch dev/build if the commit is missing; otherwise merge dev/build into the lane so that its base holds the attack judge, or get an independent review."
+    return 1
+  done
+}
+
 # attack_receipt_rule <receipt> <closing message copy> <lane report copy|""> <proof extract|"">: everything an attack
 # receipt has to show, at record, at import and at every verify. No legacy pin is consulted: the kind is newer than
 # all of them, so every entry is required.
 attack_receipt_rule() {
-  local receipt="$1" review="$2" lane="$3" proof="$4" head verdict author attacker out
+  local receipt="$1" review="$2" lane="$3" proof="$4" head verdict author attacker out base brief status=0
   head="$(field headSha "$receipt")"; verdict="$(field verdict "$receipt")"
   author="$(field author "$receipt")"; attacker="$(field attacker "$receipt")"
   case "$attacker" in agent:claude:*) ;; *)
@@ -61,7 +73,12 @@ attack_receipt_rule() {
     RULE_REASON="ATTACK-PROOF: $receipt has no attackProofSha256, so nothing shows what the attacker was asked and what it answered, at $receipt:1. $ATTACK_FIX"
     return 1
   fi
-  if ! out="$(prereview_transcript_check check-proof "$proof" "${attacker##*:}" "$head" "$(field baseSha "$receipt")..$head" "$review" 2>&1)"; then
+  base="$(field baseSha "$receipt")"
+  brief="$(mktemp -d)"
+  attack_brief_at "$base" "$brief" || { rm -rf "$brief"; return 1; }
+  out="$(prereview_transcript_check check-proof "$proof" "${attacker##*:}" "$head" "$base..$head" "$brief/prereview-brief.md" "$brief/attack-verdict.md" "$review" 2>&1)" || status=$?
+  rm -rf "$brief"
+  if [ "$status" -ne 0 ]; then
     RULE_REASON="ATTACK-PROOF: ${out:0:300}. $ATTACK_FIX"
     return 1
   fi
@@ -114,7 +131,8 @@ record_attack() {
   PREREVIEW_ATTACKERS="$attacker"$'\n'
   prereview_find_transcripts "$head_sha" "" || fail "$RULE_REASON"
   work="$(mktemp -d)"
-  if ! transcript="$(prereview_transcript_check attack-proof "${attacker##*:}" "$head_sha" "$base_sha..$head_sha" "$work/proof" "$work/closing" 2>&1)"; then
+  attack_brief_at "$base_sha" "$work" || { rm -rf "$work"; fail "$RULE_REASON"; }
+  if ! transcript="$(prereview_transcript_check attack-proof "${attacker##*:}" "$head_sha" "$base_sha..$head_sha" "$work/prereview-brief.md" "$work/attack-verdict.md" "$work/proof" "$work/closing" 2>&1)"; then
     rm -rf "$work"
     fail "ATTACK-PROOF: ${transcript:0:300}. $ATTACK_FIX"
   fi
