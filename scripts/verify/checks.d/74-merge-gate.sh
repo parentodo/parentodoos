@@ -11,5 +11,5 @@ case "$mode" in --staged|--all) ;; *) echo "MERGE-GATE: unknown mode '$mode' at 
 # pre-commit call merge-gate.js --staged on the real index. --all (pre-push, once per pushed ref) judges the commits a
 # dev/build push adds: pre-push names the remote ref and remote sha in PARENTODO_PUSH_REF and PARENTODO_PUSH_BASE, so
 # "git push origin HEAD:dev/build" from any worktree counts. By hand, HEAD on the local dev/build counts.
-[ "$mode" = --all ] || exit 0
+[ "$mode" = --all ] || exit 0  # green-ok: the --staged snapshot has no merge in progress; the merge hooks call merge-gate.js --staged on the real index
 exec node scripts/verify/merge-gate.js --all

@@ -61,7 +61,8 @@ esac
 # The checks verify the repo that holds this runner. Git exports GIT_DIR and GIT_INDEX_FILE to a hook; when another
 # repo's hook calls the runner (an absolute core.hooksPath), those would point at that repo's index.
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-[ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+caller_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"  # green-ok: git failing reads as "another repo called", which unsets the variables below; the checks then read this repo
+[ "$caller_top" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 cd "$home"
 
 root="$home"
@@ -72,7 +73,7 @@ stamp_base=""
 clean_tree() {
   [ -z "$(git status --porcelain --untracked-files=normal 2>/dev/null || echo dirty)" ] && git rev-parse --verify --quiet 'HEAD^{tree}'
 }
-[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"
+[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"  # green-ok: a checkout that is not clean has no stamp tree, so no pass is read or recorded and every check runs
 args=("$mode")
 snapshot=""
 scratch=""
@@ -120,7 +121,7 @@ if [ "$mode" != --all ]; then
     index="${GIT_INDEX_FILE:-$(git rev-parse --git-path index)}"
     [ ! -f "$index" ] || cp "$index" "$scratch/index"
     tree="$(GIT_INDEX_FILE="$scratch/index" git write-tree)" || refuse "RUN-CHECKS: the staged content cannot be read (git write-tree failed, see the line above), at scripts/verify/run-checks.sh:1. Fix: run git status, finish or abort the merge or rebase it names, then commit again."
-    head="$(git rev-parse --verify --quiet 'HEAD^{commit}' || true)"
+    head="$(git rev-parse --verify --quiet 'HEAD^{commit}' || true)"  # green-ok: no readable HEAD means the empty base below, against which every staged file is new, so the checks judge more, not less
     # A repo with no commit yet: every staged file is new, so the base is an empty commit.
     [ -n "$head" ] || head="$(GIT_AUTHOR_NAME=run-checks GIT_AUTHOR_EMAIL=run-checks@localhost GIT_COMMITTER_NAME=run-checks GIT_COMMITTER_EMAIL=run-checks@localhost \
       git commit-tree "$(git mktree </dev/null)" -m "empty base" </dev/null)"
@@ -162,7 +163,7 @@ lookup() {
   local slot="$1" base="$2" out kind id
   shift 2
   [ -n "$stamp_tree" ] && [ $# -gt 0 ] || return 0
-  out="$(node "$home/scripts/verify/check-stamps.js" lookup "$root" "$slot" "$stamp_tree" "$base" "$@" 2>/dev/null)" || return 0
+  out="$(node "$home/scripts/verify/check-stamps.js" lookup "$root" "$slot" "$stamp_tree" "$base" "$@" 2>/dev/null)" || return 0  # green-ok: no pass read means every check runs
   while read -r kind id; do [ -z "$id" ] || stamps+="$slot $kind $id"$'\n'; done <<<"$out"
 }
 # The slot of a check's pass: what the check is given, --staged (over $stamp_base) or --all.
@@ -196,7 +197,7 @@ fi
 delegated=",$(IFS=,; printf '%s' "${fresh[*]-}"),"
 if [ ${#fresh[@]} -gt 0 ]; then
   ran=$((ran + ${#fresh[@]}))
-  "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}" || failed="$failed (the tree checks on HEAD above)"
+  if ! "$home/scripts/verify/run-checks.sh" --commit HEAD --only "${delegated:1:${#delegated}-2}"; then failed="$failed (the tree checks on HEAD above)"; fi
 fi
 now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
 # Runs one check with the given arguments, in the given slot (all or staged): a recorded pass skips it, a pass of a
@@ -272,7 +273,7 @@ record() {
   local slot="$1" base="$2"
   shift 2
   [ $# -gt 0 ] || return 0
-  node "$home/scripts/verify/check-stamps.js" record "$root" "$slot" "$stamp_tree" "$base" "$@" >/dev/null 2>&1 || true
+  node "$home/scripts/verify/check-stamps.js" record "$root" "$slot" "$stamp_tree" "$base" "$@" >/dev/null 2>&1 || true  # green-ok: a pass that is not recorded only means the check runs again
 }
 record all - ${passed_all[@]+"${passed_all[@]}"}
 record staged "$stamp_base" ${passed_staged[@]+"${passed_staged[@]}"}

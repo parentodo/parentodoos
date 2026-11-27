@@ -13,7 +13,7 @@ case "${1:-}" in
     source scripts/verify/lib/select.sh
     select_staged ARCH_BASELINE_SITES -- scripts/verify/arch-ratchet-baseline.json ;;
   --all)
-    exit 0 ;;
+    exit 0 ;;  # green-ok: 11-architecture.sh --all judges the whole tree in the same run; this entry only adds the commit that stages the baseline alone
   *) echo "usage: 32-arch-baseline-sites.sh --staged|--all" >&2; exit 2 ;;
 esac
 

@@ -118,7 +118,21 @@ Contract for one check
   descriptor 3, else stderr. When git or node fails it prints "<ID>: ... at scripts/verify/lib/select.js:1. Fix: ..." and
   exits 1, so a failed listing is never read as an empty one. Node checks call selectStaged from lib/select.js.
 - Existing violations: fix them, or add a ratchet baseline (a JSON file with a count and a reason per file) that
-  fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions.
+  fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions, with one
+  counted exception, the green-ok marker of the next item.
+- No green without a verdict (22-green-paths.sh, scripts/verify/check-green-paths.js). GREEN-PATH: in a check here, an
+  "exit 0", a bare "exit" or an "exit $status" anywhere but the last top-level statement fails. Write a success as a
+  fall-through (if [ "$status" -ne 0 ]; then ...; exit 1; fi), and "nothing staged" as select_staged. SWALLOWED-RESULT:
+  in the checks, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh and lib/select.sh, "cmd || true",
+  "|| :", "|| exit 0", "|| return 0" and "|| x=..." fail when cmd's exit is a result; keep it ("|| status=$?",
+  "|| rc=1") and fail on it. A test, a print or a cleanup on the left, and a print on the right (the descriptor 3
+  line below), pass. When the exit or the "||" is right, end the line where it ends with
+    # green-ok: <reason>
+  and raise that file's count under its rule in scripts/verify/green-ok-counts.json in the same commit: the check
+  fails unless each count equals the markers that silence a hit in the same tree, so a marker without a raise, a raise
+  without a marker, and a marker that silences nothing all fail. No marker silences an exit that a staged listing
+  guards; that is select_staged's job. Known limit: one silenced site fixed and another silenced in one commit leaves
+  the count unchanged, so only review of the two marker lines sees the swap.
 - Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the
   commit that made the mistake (cite the sha) and pass on today's tree.
 
@@ -168,7 +182,7 @@ The runner fails when
 Number ranges in use
 - 10-19 iOS source and docs: scripts/verify/checks.d/10-swiftlint.sh, scripts/verify/checks.d/11-architecture.sh,
   scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
-- 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh
+- 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh, scripts/verify/checks.d/22-green-paths.sh
 - 40-49 models, design tokens, words and project settings: scripts/verify/checks.d/40-formal-sync.sh,
   scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/42-glossary.sh, scripts/verify/checks.d/43-formal-model.sh,
   scripts/verify/checks.d/45-project-config.sh, scripts/verify/checks.d/46-swiftlint-ratchet.sh

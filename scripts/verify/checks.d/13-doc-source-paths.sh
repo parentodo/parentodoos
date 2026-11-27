@@ -16,11 +16,12 @@ esac
 
 status=0
 output="$(scripts/verify/check-doc-source-paths.sh 2>&1)" || status=$?
-[ "$status" -ne 0 ] || exit 0
-printf '%s\n' "$output" | LC_ALL=C awk '
-  /: error: \[DOC_PATH\] / {
-    doc = $0; sub(/: error: .*/, "", doc)
-    path = $0; sub(/.*\[DOC_PATH\] ./, "", path); sub(/. does not exist\.$/, "", path)
-    printf "DOC-PATH: the document names a source file that does not exist (%s) at %s:1. Fix: search the document for that path, then write the new path of the file or delete the reference.\n", path, doc
-  }'
-exit 1
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' "$output" | LC_ALL=C awk '
+    /: error: \[DOC_PATH\] / {
+      doc = $0; sub(/: error: .*/, "", doc)
+      path = $0; sub(/.*\[DOC_PATH\] ./, "", path); sub(/. does not exist\.$/, "", path)
+      printf "DOC-PATH: the document names a source file that does not exist (%s) at %s:1. Fix: search the document for that path, then write the new path of the file or delete the reference.\n", path, doc
+    }'
+  exit 1
+fi

@@ -44,10 +44,10 @@ if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
 fi
 if [ "$mode" = "--staged" ]; then
   # A selector that cannot answer (missing, crashed, unknown answer) means the full set, never no test.
-  answer="$(node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""
+  answer="$(node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""  # green-ok: an empty answer is the broken plan below, which runs the full set
   plan="${answer%%$'\n'*}"
   case "$plan" in
-    none) say "$(cat "$work/why")"; exit 0 ;;
+    none) say "$(cat "$work/why")"; exit 0 ;;  # green-ok: the selector read the staged paths and found no test that reads one; its line, printed here, says so
     full) say "$(cat "$work/why")" ;;
     some)
       rest=""
@@ -61,7 +61,7 @@ if [ "$mode" = "--staged" ]; then
       if [ "$plan" = broken ] || [ "${#selected[@]}" -eq 0 ]; then plan=broken; else say "$(cat "$work/why")"; fi ;;
     *) plan=broken ;;
   esac
-  [ "$plan" != broken ] || say "FUNCTIONS: full set: selector error: scripts/verify/functions-test-deps.js --select gave no usable answer ($(tail -n 1 "$work/why" 2>/dev/null || true))"
+  [ "$plan" != broken ] || say "FUNCTIONS: full set: selector error: scripts/verify/functions-test-deps.js --select gave no usable answer ($(tail -n 1 "$work/why" 2>/dev/null || true))"  # green-ok: only the selector's last line for this message; the full set runs either way
 fi
 source "$root/scripts/build/lib/functions-deps.sh"
 modules="$root/functions/node_modules"
@@ -125,16 +125,17 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
   functions_install_turn_end "$cache.lock"
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
 fi
-case "$mode" in --warm|--link) exit 0 ;; esac
+case "$mode" in --warm|--link) exit 0 ;; esac  # green-ok: --warm and --link fill and link the dependency cache and run no test; the runner never passes them
 status=0
 case "$plan" in
   some) out="$(node "$deps" --run "${selected[@]}" 2>&1)" || status=$? ;;
   broken) out="$(cd "$root/functions" && node tools/unit-tests.js 2>&1)" || status=$? ;;
   *) out="$(node "$deps" --check 2>&1)" || status=$? ;;
 esac
-[ "$status" -ne 0 ] || exit 0
-printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
-if ! printf '%s\n' "$out" | grep -E '^FUNCTIONS:' >&2; then
-  echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true  # green-ok: prints the failing test names when there are any; the check has failed already
+  if ! printf '%s\n' "$out" | grep -E '^FUNCTIONS:' >&2; then
+    echo "FUNCTIONS:TESTS_FAILED: Cloud Functions unit tests failed (listed above) at functions/test:1. Fix: run cd functions && npm test, then fix each failing test." >&2
+  fi
+  exit 1
 fi
-exit 1

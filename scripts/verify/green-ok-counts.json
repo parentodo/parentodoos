@@ -1,0 +1,45 @@
+{
+  "comment": "Check 22 (scripts/verify/check-green-paths.js): the number of \"# green-ok: <reason>\" markers that silence a hit, per rule and per file. The check fails unless each number equals the markers in the same tree, so a new marker and its raise land in one commit, and a removed marker lowers the number (a file with none has no entry). The reason is on the marked line.",
+  "rules": {
+    "GREEN-PATH": {
+      "scripts/verify/checks.d/10-swiftlint.sh": {
+        "count": 1
+      },
+      "scripts/verify/checks.d/11-architecture.sh": {
+        "count": 2
+      },
+      "scripts/verify/checks.d/32-arch-baseline-sites.sh": {
+        "count": 1
+      },
+      "scripts/verify/checks.d/50-functions-tests.sh": {
+        "count": 2
+      },
+      "scripts/verify/checks.d/74-merge-gate.sh": {
+        "count": 1
+      },
+      "scripts/verify/checks.d/80-commit-subject.sh": {
+        "count": 1
+      }
+    },
+    "SWALLOWED-RESULT": {
+      "scripts/build/local-build.sh": {
+        "count": 1
+      },
+      "scripts/verify/checks.d/11-architecture.sh": {
+        "count": 1
+      },
+      "scripts/verify/checks.d/12-project-yml.sh": {
+        "count": 1
+      },
+      "scripts/verify/checks.d/41-tokens.sh": {
+        "count": 1
+      },
+      "scripts/verify/checks.d/50-functions-tests.sh": {
+        "count": 3
+      },
+      "scripts/verify/run-checks.sh": {
+        "count": 5
+      }
+    }
+  }
+}

@@ -18,6 +18,6 @@ if [ "$mode" = "--staged" ]; then
     scripts/tools/token-contrast-pairs.json scripts/tools/token-contrast-baseline.json
 fi
 rc=0
-node scripts/tools/generate-tokens.js --check --root "$root" >/dev/null 2>&1 || { node scripts/tools/generate-tokens.js --check --root "$root" >&2 || true; rc=1; }
+node scripts/tools/generate-tokens.js --check --root "$root" >/dev/null 2>&1 || { node scripts/tools/generate-tokens.js --check --root "$root" >&2 || true; rc=1; }  # green-ok: the second run only prints the failure of the first, and rc=1 records it
 node scripts/tools/check-token-contrast.js --root "$root" || rc=1
 exit $rc

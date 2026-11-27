@@ -172,7 +172,7 @@ cleanup_local_build() {
   bg_stop_all
   replay_release_simulators
   if [ "$EMULATORS_STARTED" = true ]; then
-    cleanup_emulators || true
+    cleanup_emulators || true  # green-ok: exit-trap cleanup; the build's own exit status is returned below
   fi
   cleanup_preflight_handoff
   return "$exit_status"
@@ -438,7 +438,7 @@ else
 
   # Boot simulator, install, and launch
   log "Booting simulator $SIMULATOR_ID..."
-  bash "$SCRIPT_DIR/sim-guard.sh" boot "$SIMULATOR_ID" || true
+  bash "$SCRIPT_DIR/sim-guard.sh" boot "$SIMULATOR_ID" || { boot_status=$?; log "ERROR: sim-guard.sh boot $SIMULATOR_ID ended with exit $boot_status (its reason is above), so the app was not installed. Fix: run scripts/build/sim-guard.sh status, shut down the simulators no build uses (scripts/build/sim-guard.sh shutdown --stale), then run the same command again."; exit 1; }
   if ! bash "$SCRIPT_DIR/open-simulator-gui.sh" >/dev/null; then
     log "Simulator GUI is unavailable; continuing with the owned simulator via simctl"
   fi
