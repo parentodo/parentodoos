@@ -319,20 +319,20 @@
     "from": "js: poteto-playbook-gate.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
     "to": "js: poteto-playbook-gate.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
     "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
-    "commit": "0000000"
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
   },
   {
     "file": "scripts/verify/claude-hooks-env.test.js",
     "from": "js: bash-guard.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
     "to": "js: bash-guard.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
     "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
-    "commit": "0000000"
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
   },
   {
     "file": "scripts/verify/claude-hooks-env.test.js",
     "from": "js: axiom-routing-gate.sh still refuses with a caller's BASH_ENV, ENV, SHELLOPTS or exported function",
     "to": "js: axiom-routing-gate.sh still refuses with a caller's BASH_ENV, SHELLOPTS or exported function",
     "reason": "Pre-review attack r3 of gate-no-stamp-2, N4: the ENV case tested nothing (a bash that is not interactive reads no ENV), so it is gone; the case that each caller env opens bash-guard.sh without -p keeps the rest honest.",
-    "commit": "0000000"
+    "commit": "c240d80ff35b87e57f8397e23ef078f71c83d099"
   }
 ]
