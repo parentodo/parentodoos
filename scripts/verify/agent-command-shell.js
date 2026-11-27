@@ -263,8 +263,20 @@ function splitCommands(line, runsOutput = false) {
       i = h.end - 1;
       continue;
     }
-    // A "&" after ">" or "<" is part of the redirect, not the background operator; "<(" and ">(" are process substitutions.
-    if ((c === "<" || c === ">") && line[i + 1] !== "(" || c === "&" && line[i + 1] === ">") {
+    // "<(", ">(" and, at a word start, zsh "=(" are process substitutions: a word of the command whose body runs. The
+    // command may run what the body prints ("ssh mac < <(cat <<EOF"), so every heredoc in the body is commands.
+    if ((c === "<" || c === ">" || c === "=" && !hasToken) && line[i + 1] === "(") {
+      const end = closingParen(line, i + 2);
+      commands.push(...splitCommands(line.slice(i + 2, end), true));
+      currentSubs.push(line.slice(i + 2, end));
+      current += line.slice(i, end + 1);
+      hasToken = true;
+      processSubstitution = true;
+      i = end;
+      continue;
+    }
+    // A "&" after ">" or "<" is part of the redirect, not the background operator.
+    if (c === "<" || c === ">" || c === "&" && line[i + 1] === ">") {
       flushToken();
       redirectNext = REDIRECT_OP.exec(line.slice(i, i + 4))[0];
       i += redirectNext.length - 1;
@@ -335,7 +347,6 @@ function splitCommands(line, runsOutput = false) {
       continue;
     }
     if (c === "(" && !hasToken && line[i + 1] === "(") arithmeticEnd = Math.max(arithmeticEnd, closingParen(line, i + 1));
-    if (c === "(" && hasToken && /[<>]$/.test(current)) processSubstitution = true;
     if (c === "|" && line[i + 1] === "|") { flushCommand(false); i++; continue; }
     if (c === "&" && line[i + 1] === "&") { flushCommand(false); i++; continue; }
     if (c === "|") { flushCommand(true); continue; }
