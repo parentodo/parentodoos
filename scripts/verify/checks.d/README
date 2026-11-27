@@ -131,14 +131,21 @@ Contract for one check
   preflight/script-test-files.sh, "cmd || true",
   "|| :", "|| exit 0", "|| return 0", "|| x=..." and "|| echo ..." fail when cmd's exit is a result; keep it
   ("|| status=$?", "|| rc=1") and fail on it: a status that is saved and never read afterwards fails too, and so does
-  "set +e" (or "set +o errexit"). A test, a print or a cleanup on the left passes, which covers the descriptor 3 line
-  below; a print on the right passes only inside a command substitution, where it is data (x="$(cmd || echo dirty)").
-  When the exit, the "||" or the "set +e" is right, end the line where it ends with
+  one saved inside a subshell, a pipeline element ("cmd | while ...; do x || rc=1; done"), a command or process
+  substitution or a background job and not read inside it, because the variable is gone when that part ends (feed the
+  loop with "done < <(cmd)"). "! cmd" as a statement of its own fails: set -e never stops on it, so write
+  "if ! cmd; then ...; exit 1; fi". "set +e" (or "set +o errexit") fails, and a check here whose first command is not
+  "set -e" ("set -euo pipefail", "set -o errexit") fails with no marker to silence it. A test, a print or a cleanup on
+  the left passes, which covers the descriptor 3 line below; a print on the right passes only inside a command
+  substitution, where it is data (x="$(cmd || echo dirty)"), and not when it prints a number: "$(grep -c x f || echo 0)"
+  reads an error as a count.
+  When the exit, the "||", the "! cmd" or the "set +e" is right, end the line where it ends with
     # green-ok: <reason>
   and raise that file's count under its rule in scripts/verify/green-ok-counts.json in the same commit: the check
   fails unless each count equals the markers that silence a hit in the same tree, so a marker without a raise, a raise
   without a marker, and a marker that silences nothing all fail. No marker silences an exit that a staged listing
-  guards; that is select_staged's job. Known limit: one silenced site fixed and another silenced in one commit leaves
+  guards; that is select_staged's job. A marker on "set +e" silences every later line of that file, not one line: its
+  reason must hold the words "every later line" and say how each status after it is still read, or it silences nothing. Known limit: one silenced site fixed and another silenced in one commit leaves
   the count unchanged, so only review of the two marker lines sees the swap.
 - Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the
   commit that made the mistake (cite the sha) and pass on today's tree.

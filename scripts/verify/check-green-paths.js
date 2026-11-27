@@ -12,7 +12,14 @@
 //                    keep it only when the variable is read afterwards. Kept by construction: a test, a print or a
 //                    cleanup on the left (so the descriptor-3 idiom, { printf ... >&3; } 2>/dev/null || printf ...
 //                    >&2), and a print inside a command substitution, where it is data (x="$(cmd || echo dirty)").
-//                    "set +e" and "set +o errexit" are hits of this rule too: every later failure would pass.
+//                    A number printed there is not data: "$(cmd || echo 0)" turns an error into a count.
+//                    "|| rc=1" inside a subshell, a pipeline element, a command or process substitution or a
+//                    background job keeps the status only when rc is read inside that part: the variable is gone
+//                    when the part ends. "! cmd" as a statement of its own is a hit: set -e never stops on it.
+//                    "set +e" and "set +o errexit" are hits of this rule too: every later failure would pass. Its
+//                    marker silences every later line of the file, so the reason must hold the words "every later
+//                    line". A checks.d script whose first command is not "set -e" (-euo pipefail, -o errexit) is a
+//                    hit that no marker silences.
 // Either is silenced only by "# green-ok: <reason>" at the end of the line where the flagged statement ends, and the
 // number of silenced hits per rule per file must equal scripts/verify/green-ok-counts.json, so a new marker fails
 // until the same commit raises the count. A marker never silences an exit that a staged listing guards (git diff
@@ -21,7 +28,7 @@
 // Not seen: a swap in one commit (one silenced site fixed, another silenced, the count unchanged); an early return
 // inside a node script that a check execs; "return 0" in a checks.d function; a sourced scripts/build/lib file; a
 // result lost without "||": "cmd && ...", "if ! cmd; then <no failure>; fi", "local x=$(cmd)"; a print through a
-// function ("cmd || say ...").
+// function ("cmd || say ..."); a status saved in a function that is called from a pipeline or a subshell.
 //   --staged   runs when a scoped file, the count file or this checker is staged; then reads the whole scope from the index
 //   --all      the scope as the files of PARENTODO_CHECK_ROOT hold it
 const { execFileSync } = require("node:child_process");
@@ -104,6 +111,21 @@ function savedIn(y) {
   return call.assigns.filter((assign) => assign.name).map((assign) => assign.name.value);
 }
 
+// The number a print writes and nothing else ("echo 0", "printf '%s\n' 0"), or null.
+function printedNumber(call) {
+  let words = call.args.slice(1).map(literal);
+  while (/^-[neE]+$/.test(words[0] ?? "")) words = words.slice(1);
+  if (nameOf(call) === "printf" && (words[0] ?? "").includes("%")) words = words.slice(1);
+  return words.length > 0 && words.every((word) => /^-?\d+$/.test(word ?? "")) ? words.join(" ") : null;
+}
+
+// True for a statement that turns errexit on: "set -e", "set -euo pipefail", "set -o errexit".
+function errexitOn(stmt) {
+  if (stmt.negated || stmt.background || !stmt.cmd || stmt.cmd.type !== "CallExpr") return false;
+  const words = stmt.cmd.args.map(literal);
+  return words[0] === "set" && words.slice(1).some((word, i, rest) => /^-[A-Za-z]*e[A-Za-z]*$/.test(word ?? "") || (word === "-o" && rest[i + 1] === "errexit"));
+}
+
 // "set +e", "set +eu" or "set +o errexit".
 function errexitOff(call) {
   const words = call.args.map(literal);
@@ -117,7 +139,8 @@ function errexitOff(call) {
 
 // Every finding in one file. Pure: source text in, findings out.
 //   { rule, file, line, kind, what, of, silenced }
-//   kind  "exit" | "swallow": a hit, silenced or not; "staged-exit" | "staged-swallow": a hit no marker silences;
+//   kind  "exit" | "swallow" | "unread" | "lost" | "count" | "negated" | "errexit-off": a hit, silenced or not;
+//         "staged-exit" | "staged-swallow" | "no-errexit": a hit no marker silences;
 //         "orphan" | "no-reason": a marker that silences nothing; "unparsable"
 // rules: the rules that scan this file; problems with the file itself go under the first.
 function findings(file, source, rules) {
@@ -151,32 +174,61 @@ function findings(file, source, rules) {
   const above = (node, test) => { for (let up = parent(node); up !== null; up = parent(up)) if (test(up)) return up; return null; };
   // True when name is read where the statement at node can reach it: after it, anywhere in a loop around it, or, for
   // a statement in a function, anywhere in the file (a function runs where it is called, not where it is written).
-  const readLater = (node, name) => {
+  // within: the part of the script whose variables are gone when it ends (partAround), or null. Only a read inside it counts.
+  const readLater = (node, name, within) => {
     const loop = above(node, (up) => up.type === "WhileClause" || up.type === "ForClause");
     const everywhere = above(node, (up) => up.type === "FuncDecl") !== null;
-    const reaches = (read) => everywhere || read.start >= node.end || (loop !== null && read.start >= loop.start && read.end <= loop.end);
+    const inside = (read) => within === null || (read.start >= within.start && read.end <= within.end);
+    const reaches = (read) => inside(read) && (everywhere || read.start >= node.end || (loop !== null && read.start >= loop.start && read.end <= loop.end));
     return holds(tree, (inner) => {
       if (inner.type === "ParamExp") return Boolean(inner.param) && inner.param.value === name && reaches(inner);
       return inner.type === "Word" && literal(inner) === name && above(inner, (up) => /Arithm/.test(up.type)) !== null && reaches(inner);
     });
   };
 
+  // The part around node that runs in a shell of its own, so a variable set in it is gone when it ends: bash runs
+  // every element of a pipeline that way too. A loop fed by a redirect ("done < <(cmd)") is not one.
+  const PARTS = { Subshell: "a subshell", CmdSubst: "a command substitution", ProcSubst: "a process substitution" };
+  const piped = (up) => up.type === "BinaryCmd" && (up.op === ops.pipe || up.op === ops.pipeAll);
+  const partAround = (node) => above(node, (up) => Object.hasOwn(PARTS, up.type) || piped(up) || (up.type === "Stmt" && up.background));
+  const partName = (part) => PARTS[part.type] ?? (piped(part) ? "a pipeline" : "a background job");
+
   const hits = [];
+  const out = [];
   if (rules.includes("SWALLOWED-RESULT")) {
-    visit(tree, (node) => {
+    if (file.startsWith("scripts/verify/checks.d/") && (tree.stmts.length === 0 || !errexitOn(tree.stmts[0]))) {
+      out.push({ rule: "SWALLOWED-RESULT", file, line: tree.stmts.length > 0 ? lineAt(tree.stmts[0].start) : 1, kind: "no-errexit", what: "", of: null, silenced: false });
+    }
+    visit(tree, (node, up) => {
+      if (node.type === "Stmt" && node.negated) {
+        // "! cmd" is read when it is a condition or an operand of && or ||.
+        if (up.type === "BinaryCmd" && (up.op === ops.and || up.op === ops.or)) return;
+        if ((up.type === "IfClause" || up.type === "WhileClause") && (up.cond || []).includes(node)) return;
+        const of = resultIn(node.cmd, ops);
+        if (of !== null) hits.push({ rule: "SWALLOWED-RESULT", node, kind: "negated", what: '"! ' + of + ' ..."', of });
+        return;
+      }
       if (node.type !== "BinaryCmd" || node.op !== ops.or) return;
       const of = resultIn(node.x, ops);
       if (of === null) return;
       const erased = eraser(node.y);
       if (erased === null) {
         const saved = savedIn(node.y);
-        if (saved.length > 0 && !saved.some((name) => readLater(node, name))) {
-          hits.push({ rule: "SWALLOWED-RESULT", node, kind: "unread", what: '"|| ' + saved[0] + '=..."', of, name: saved[0] });
-        }
+        if (saved.length === 0) return;
+        const part = partAround(node);
+        if (saved.some((name) => readLater(node, name, part))) return;
+        const what = '"|| ' + saved[0] + '=..."';
+        if (part === null) hits.push({ rule: "SWALLOWED-RESULT", node, kind: "unread", what, of, name: saved[0] });
+        else hits.push({ rule: "SWALLOWED-RESULT", node, kind: "lost", what, of, name: saved[0], where: partName(part) });
         return;
       }
-      // A print inside a command substitution is data for the caller (x="$(cmd || echo dirty)"), not a lost status.
-      if (PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) return;
+      // A print inside a command substitution is data for the caller (x="$(cmd || echo dirty)"), not a lost status,
+      // unless it prints a number: "$(grep -c x f || echo 0)" reads a grep error as a count of 0.
+      if (PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) {
+        const number = printedNumber(node.y.cmd);
+        if (number !== null) hits.push({ rule: "SWALLOWED-RESULT", node, kind: "count", what: '"|| ' + nameOf(node.y.cmd) + " " + number + '"', of, number });
+        return;
+      }
       const staged = erased === "exit 0" && (readsStaged(node.x) || stagedGuard(node));
       hits.push({ rule: "SWALLOWED-RESULT", node, kind: staged ? "staged-swallow" : "swallow", what: '"|| ' + erased + '"', of });
     });
@@ -204,8 +256,8 @@ function findings(file, source, rules) {
   }
 
   // One marker silences one hit: the last one that ends before it on its line.
-  const out = [];
   const silenced = new Set();
+  const weak = new Set();
   for (const comment of parsed.comments) {
     const reason = markerReason(comment, MARKER);
     if (reason === null) continue;
@@ -213,9 +265,11 @@ function findings(file, source, rules) {
     if (reason === "") { out.push({ rule: rules[0], file, line, kind: "no-reason", what: "", of: null, silenced: false }); continue; }
     const marked = hits.filter((hit) => markedBy(parsed, hit.node, MARKER) === comment).sort((a, b) => b.node.end - a.node.end)[0];
     if (!marked) out.push({ rule: rules[0], file, line, kind: "orphan", what: "", of: null, silenced: false });
+    // A marker on "set +e" silences every later line of the file, so its reason has to say so.
+    else if (marked.kind === "errexit-off" && !/every later line/i.test(reason)) weak.add(marked);
     else if (!marked.kind.startsWith("staged-")) silenced.add(marked);
   }
-  for (const hit of hits) out.push({ rule: hit.rule, file, line: lineAt(hit.node.start), kind: hit.kind, what: hit.what, of: hit.of, name: hit.name, silenced: silenced.has(hit) });
+  for (const hit of hits) out.push({ rule: hit.rule, file, line: lineAt(hit.node.start), kind: hit.kind, what: hit.what, of: hit.of, name: hit.name, where: hit.where, number: hit.number, weak: weak.has(hit), silenced: silenced.has(hit) });
   return out.sort((a, b) => a.line - b.line);
 }
 
@@ -234,8 +288,16 @@ function message(found) {
       return "SWALLOWED-RESULT: " + found.what + " throws away the exit of " + found.of + ", so its failure reads as success, " + at + ". Fix: keep the status (out=\"$(cmd)\" || rc=$?) and fail on the values that mean an error (for grep: 2 or more); when the result decides nothing (a print, a cache), " + RAISE + " (rules > SWALLOWED-RESULT).";
     case "unread":
       return "SWALLOWED-RESULT: " + found.what + " saves the exit of " + found.of + " in " + found.name + ", and nothing reads " + found.name + " after it, so its failure reads as success, " + at + ". Fix: fail on the saved status (if [ \"$" + found.name + "\" -ne 0 ]; then ...; exit 1; fi), or end the script with exit \"$" + found.name + "\"; when the result decides nothing, " + RAISE + " (rules > SWALLOWED-RESULT).";
+    case "lost":
+      return "SWALLOWED-RESULT: " + found.what + " saves the exit of " + found.of + " in " + found.name + " inside " + found.where + ", and a variable set there is gone when that part ends, so its failure reads as success, " + at + ". Fix: keep the assignment in the script's own shell (feed a loop with \"done < <(cmd)\" in place of \"cmd | while\", write { ...; } in place of ( ... )), or read " + found.name + " inside that part and end the part with it; when the result decides nothing, " + RAISE + " (rules > SWALLOWED-RESULT).";
+    case "count":
+      return "SWALLOWED-RESULT: " + found.what + " turns a failure of " + found.of + " into the number " + found.number + ", so an error reads as a count, " + at + ". Fix: keep the status (n=\"$(cmd)\" || rc=$?) and fail on the values that mean an error (for grep: 2 or more; 1 is \"no match\"); when the number is right for every failure, " + RAISE + " (rules > SWALLOWED-RESULT).";
+    case "negated":
+      return "SWALLOWED-RESULT: " + found.what + " is a statement of its own, and set -e never stops on a \"!\" statement, so the script goes on whether " + found.of + " passed or failed, " + at + ". Fix: say what a failure means (if ! cmd; then <print the finding>; exit 1; fi), or drop the \"!\" when the command has to pass; when the result decides nothing, " + RAISE + " (rules > SWALLOWED-RESULT).";
+    case "no-errexit":
+      return "SWALLOWED-RESULT: the check does not start with \"set -e\", so a command that fails in it does not stop it and the check can end green, " + at + ". Fix: make \"set -euo pipefail\" the first command of " + found.file + ".";
     case "errexit-off":
-      return "SWALLOWED-RESULT: " + found.what + " lets every command after it fail without stopping the script, so a failure reads as success, " + at + ". Fix: keep set -e and take the one status that is a result (out=\"$(cmd)\" || rc=$?); when the script must go on past failures, " + RAISE + " (rules > SWALLOWED-RESULT).";
+      return "SWALLOWED-RESULT: " + found.what + " lets every command after it fail without stopping the script, so a failure reads as success" + (found.weak ? ", and its \"# green-ok\" reason does not say that the marker silences every later line of this file" : "") + ", " + at + ". Fix: keep set -e and take the one status that is a result (out=\"$(cmd)\" || rc=$?); when the script must go on past failures, end the line with \"# green-ok: every later line ...\" and say how each status after it is still read (the marker silences every later line of this file, so the reason must hold those three words), then raise this file's count in " + COUNTS + " in the same commit (rules > SWALLOWED-RESULT).";
     case "staged-swallow":
       return "SWALLOWED-RESULT: " + found.what + " after " + found.of + " on a staged listing ends the check when nothing matches and when " + found.of + " fails alike, and no \"# green-ok\" marker silences that, " + at + ". Fix: " + selectFix + ".";
     case "no-reason":
