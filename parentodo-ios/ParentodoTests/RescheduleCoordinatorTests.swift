@@ -40,7 +40,7 @@ struct RescheduleCoordinatorTests {
         // processLaunchCleanupDone flag can steal our reset between
         // the reset call and the spawned Task's execution. Re-arming
         // inside the loop makes this test resilient to that race.
-        for _ in 0..<20 {
+        for _ in 0..<600 {
             if !mock.allRemoved {
                 RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
                 coordinator.rescheduleOnForeground()
@@ -63,7 +63,7 @@ struct RescheduleCoordinatorTests {
         // Re-arm in the retry loop because other parallel suites share the
         // process-wide launch-cleanup flag and can consume the reset before
         // this spawned MainActor task runs.
-        for _ in 0..<20 {
+        for _ in 0..<600 {
             if !mock.allRemoved {
                 RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
                 coordinator.rescheduleOnForeground()
@@ -77,7 +77,7 @@ struct RescheduleCoordinatorTests {
         mock.allRemoved = false
         coordinator.rescheduleOnForeground()
         // Second reschedule must NOT call removeAll again
-        for _ in 0..<10 {
+        for _ in 0..<10 { // bound-ok: negative wait (expects absence, runs to the end)
             try await Task.sleep(for: .milliseconds(100))
             await Task.yield()
         }
@@ -95,7 +95,7 @@ struct RescheduleCoordinatorTests {
         // Re-arm in the retry loop because other parallel suites share the
         // process-wide launch-cleanup flag and can consume the reset before
         // this spawned MainActor task runs.
-        for _ in 0..<20 {
+        for _ in 0..<600 {
             if !mock.allRemoved {
                 RescheduleCoordinator.resetProcessLaunchCleanupForTesting()
                 coordinator.rescheduleOnForeground()

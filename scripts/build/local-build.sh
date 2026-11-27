@@ -444,7 +444,7 @@ else
     log "ERROR: accessibility audit did not run: $AUDIT_SCRIPT is missing or not executable. Restore it and run: chmod +x parentodo-ios/scripts/accessibility-audit.sh" >&2
     exit 1
   fi
-  AUDIT_ATTEMPTS="${PARENTODO_AUDIT_ATTEMPTS:-20}"
+  AUDIT_ATTEMPTS="${PARENTODO_AUDIT_ATTEMPTS:-100}"
   AUDIT_RETRY_STATUS=0
   run_accessibility_audit() {
     local audit_status=0

@@ -171,7 +171,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 | 테스트 액션은 테스트용 빌드를 수행하므로 별도 Build 액션이 필수는 아니다. | 최종 147 | Apple "Configuring your Xcode Cloud workflow's actions": "Adding a test action builds your app or framework for testing. You don't need to add a build action to run your tests." |
 | 자동 서명이 요구되고, 공유 scheme과 archive 액션이 필요하다. | 최종 159 | Apple "Setting up your project to use Xcode Cloud": "Allow Xcode to manage signing for you." / "Use shared schemes." / "Enable the archive action for the scheme that builds your app or framework." |
 | 테스트 destination은 workflow 환경에 종속된다. | 최종 230 | 같은 actions 문서: "Available destinations depend on the workflow's environment setting." |
-| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:76-92` 포트·상태, `scripts/build/build-slot.sh:227-295` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `scripts/review/review-receipt.sh:19-20,77-93,225-245` 영수증·보고서·실행 수. |
+| 저장소 근거 R3-R6의 줄 범위가 실제 내용과 맞는다. | 최종 264-267 | `emulator-lib.sh:78-94` 포트·상태, `scripts/build/build-slot.sh:227-295` owner·derived, `release-verify.sh:18-61` 브랜치·시뮬레이터·게이트, `scripts/review/review-receipt.sh:19-20,77-93,225-245` 영수증·보고서·실행 수. |
 | 세 레인 작업 트리가 같은 기준 커밋에서 시작했다. | 최종 269 | `xcloud-research`, `xcloud-build`, `xcloud-api`의 `git rev-parse HEAD`가 모두 `6d284639e0e5a4099f3b0fd254b780473da2b00c`다. |
 
 ## 4. 원본 레인의 알려진 오류 처리

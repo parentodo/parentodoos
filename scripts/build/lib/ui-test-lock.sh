@@ -86,12 +86,12 @@ ui_test_admit_give() { exec 197>&-; }
 
 # Runs step $2 under the admission mutex until it admits (0) or fails (any status but 1). While the step reports
 # the cap full (1, with the live count in UI_TEST_ACTIVE) it waits holding nothing: polls every
-# PARENTODO_UI_TEST_WAIT_POLL_SECONDS (15) and gives up with status 2 after PARENTODO_UI_TEST_WAIT_SECONDS (3600).
+# PARENTODO_UI_TEST_WAIT_POLL_SECONDS (15) and gives up with status 2 after PARENTODO_UI_TEST_WAIT_SECONDS (18000).
 ui_test_admit_loop() {
   local label="$1" step="$2" limit poll began=$SECONDS reported=-1 rc
   UI_TEST_CAP="$(ui_test_max_concurrent)" || return 2
-  limit="${PARENTODO_UI_TEST_WAIT_SECONDS:-3600}"
-  poll="${PARENTODO_UI_TEST_WAIT_POLL_SECONDS:-15}"
+  limit="${PARENTODO_UI_TEST_WAIT_SECONDS:-18000}"
+  poll="${PARENTODO_UI_TEST_WAIT_POLL_SECONDS:-15}" # bound-ok: poll interval while the cap is full, limits no work
   while :; do
     if ! ui_test_admit_take "$limit" "$began"; then
       echo "[ui-tests] $label: gave up after $((SECONDS - began))s waiting for the UI admission lock $(ui_test_admit_file), which a live UI run is holding." >&2

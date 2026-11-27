@@ -29,6 +29,7 @@ const ERROR_CODES = {
   incomplete_chain_scope: "incomplete_scope",
   target_not_in_scope: "not_in_scope",
   stale_updated_at: "stale",
+  invalid_client_time_zone: "today_out_of_range",
 };
 
 const FAMILY = "family-1";
@@ -635,18 +636,29 @@ function chainIntent(trace, state, step) {
 
 let operationCounter = 0;
 
+// The trace's serverToday (default: today) is the server's UTC date and its today is the client's civil today. The
+// server derives that day from the request's time zone at evaluation (Q-03), so the replay picks a clock on the UTC
+// date and a zone whose civil date there is the trace's today: noon UTC in UTC (same day), noon UTC in
+// Pacific/Kiritimati (UTC+14, 02:00 the next day), and 06:00 UTC in Etc/GMT+12 (UTC-12, 18:00 the day before). No zone
+// is two days from the UTC date, so the model's today_out_of_range is a request whose day the server cannot read: the
+// replay sends a zone that is no IANA id, which the server refuses at the same point (before any Todo read, after
+// the chain intent) with nothing written.
+const ZONE_FOR_OFFSET = { [-1]: ["T06:00:00.000Z", "Etc/GMT+12"], 0: ["T12:00:00.000Z", "UTC"], 1: ["T12:00:00.000Z", "Pacific/Kiritimati"] };
+function clockFor(trace) {
+  const serverDay = dayToCivil(trace.epoch, trace.serverToday ?? trace.today);
+  const [time, timeZone] = ZONE_FOR_OFFSET[trace.today - (trace.serverToday ?? trace.today)] ?? ["T12:00:00.000Z", "Not/AZone"];
+  return { now: new Date(serverDay + time), timeZone };
+}
+
 async function runShift(trace, docs, step) {
   const commitChainShift = commitChainShiftOn(memoryDb(docs));
   const state = currentState(trace, docs);
   const revisions = Object.fromEntries(requestedIds(state, step).map((id) => [id, docs.get(`family/${FAMILY}/todos/${id}`).updated_at]));
-  // The server's clock is the trace's serverToday (default: today) at noon UTC, where the UTC date and the earliest
-  // civil date current anywhere (UTC-12) are both that day. The trace's today is the client's civil today, which the
-  // contract checks the floor with (Q-03); the server has no request field for it yet, so the replay cannot send it.
-  const now = civilNoon(dayToCivil(trace.epoch, trace.serverToday ?? trace.today));
+  const { now, timeZone } = clockFor(trace);
   operationCounter += 1;
   try {
     const result = await commitChainShift("parentodo-dev", UID, step.target, chainIntent(trace, state, step), revisions,
-      `replay-${operationCounter}`, shiftMode(step), now);
+      `replay-${operationCounter}`, shiftMode(step), now, timeZone);
     return result.ok ? { ok: true } : { ok: false, code: result.reason };
   } catch (error) {
     return { ok: false, code: error.message };
@@ -677,6 +689,9 @@ module.exports = {
   memoryDb,
   realModulesOn,
   FAMILY,
+  UID,
+  memoryDb,
+  commitChainShiftOn,
   UNSUPPORTED_ALLOWLIST,
   ERROR_CODES,
   SUBJECT,

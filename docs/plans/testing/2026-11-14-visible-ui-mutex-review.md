@@ -24,7 +24,7 @@
 
 ## 2. 테스트 검증
 
-- **"a stale reclaimer restores a lock acquired after its read"** (scripts/build/ui-test-lock.test.js:112-124): B의 "읽음"을 죽은 pid + 가짜 start 인자로 고정하고, A의 "획득 후" 상태를 fifo로 정지시킨 실제 홀더 프로세스(holdLock, :26-42)로 모델링한다 — 즉 B-read → A-acquire → B-reclaim 순서가 sleep이 아니라 관측된 READY 배리어로 결정적으로 고정된다. assert: exit 2, stderr `lock ownership changed while reclaiming`, `dir/pid` == 홀더 pid(:120), `dir/start` == `ps -o lstart=` 실측값(:122-123). **A의 live pid와 start가 보존됨과 B의 거부를 모두 단언한다.** try_reclaim을 직접 호출하는 화이트박스 시임이지만, acquire의 사전 검사(소유자 사망 판정)는 별도 테스트("a reused live pid...", "a complete record with a dead owner...")가 담당하므로 합리적 분해다.
+- **"a stale reclaimer restores a lock acquired after its read"** (scripts/build/ui-test-lock.test.js:113-125): B의 "읽음"을 죽은 pid + 가짜 start 인자로 고정하고, A의 "획득 후" 상태를 fifo로 정지시킨 실제 홀더 프로세스(holdLock, :26-42)로 모델링한다 — 즉 B-read → A-acquire → B-reclaim 순서가 sleep이 아니라 관측된 READY 배리어로 결정적으로 고정된다. assert: exit 2, stderr `lock ownership changed while reclaiming`, `dir/pid` == 홀더 pid(:120), `dir/start` == `ps -o lstart=` 실측값(:122-123). **A의 live pid와 start가 보존됨과 B의 거부를 모두 단언한다.** try_reclaim을 직접 호출하는 화이트박스 시임이지만, acquire의 사전 검사(소유자 사망 판정)는 별도 테스트("a reused live pid...", "a complete record with a dead owner...")가 담당하므로 합리적 분해다.
 - **"try_reclaim removes only the exact stale record it read"** (:126-138): 정확 일치 시 tombstone을 지우고 **`.reclaim.` 잔여 디렉터리가 없음**을 `readdirSync` 필터로 단언한다(:136). 확인 완료 — 잔여 없음.
 
 ## 3. Findings

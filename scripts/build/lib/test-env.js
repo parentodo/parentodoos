@@ -36,6 +36,8 @@ const SEALED = [
   "PARENTODO_TRACE_ROOT",
   "PARENTODO_TRACE_TEST",
   "PARENTODO_UI_RUN_TICKET",
+  // firebase-tools reads it on every emulator start; a caller's value made the 450 s emulator-start cases see 900.
+  "FUNCTIONS_DISCOVERY_TIMEOUT",
   // xcodebuild hands it to the test process as PARENTODO_ANCHOR_REPLAY; set in a caller, the unit pass would replay the
   // anchor shards the --gate anchor pass owns and skip its own.
   "TEST_RUNNER_PARENTODO_ANCHOR_REPLAY",

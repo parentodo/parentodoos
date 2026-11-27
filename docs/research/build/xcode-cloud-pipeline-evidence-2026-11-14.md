@@ -26,7 +26,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 |---|---|---|---|
 | XcodeGen, ArchitectureRules, SwiftLint, test-only symbols | Xcode 빌드 phase와 릴리스 게이트 | 이관 가능, 어댑터 필요 | `parentodo-ios/project.yml:63-152`, `scripts/release/release-verify.sh:51-53` |
 | Unit 테스트 pass | `xcodebuild test` 1회, coverage 측정 | 이관 가능, 어댑터 필요 | `scripts/build/lib/test-passes.sh:239-251` |
-| Integration 테스트 pass | Firebase 에뮬레이터와 3-pass 분리 | 다른 러너 또는 스파이크 필요 | `scripts/build/lib/test-passes.sh:253-267`, `scripts/dev/emulator-lib.sh:402` |
+| Integration 테스트 pass | Firebase 에뮬레이터와 3-pass 분리 | 다른 러너 또는 스파이크 필요 | `scripts/build/lib/test-passes.sh:253-267`, `scripts/dev/emulator-lib.sh:394` |
 | UI 테스트 pass | 보이는 시뮬레이터 1대, Keychain 초기화 | 이관 불가, 사용자 제약 | `scripts/build/lib/test-passes.sh:255-262`, `scripts/build/local-build.sh:410-420` |
 | 접근성 감사 | 부팅된 앱의 AXe 트리 검사 | 이관 불가, 사용자 제약 | `scripts/build/local-build.sh:448-456`, `parentodo-ios/scripts/accessibility-audit.sh:71` |
 | Dev/Prod 아카이브와 TestFlight 업로드 | Fastlane `dev`, `release` lane | 이관 가능, 어댑터 필요 | `parentodo-ios/fastlane/Fastfile:40-174` |
@@ -106,7 +106,7 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 |---|---|---|---|
 | 빌드 슬롯 소유자 | `scripts/build/build-slot.sh:50-68,228-229` | `kill -0`으로 owner와 parent PID 확인 | 작업 단위 격리. PID 파일 불필요 |
 | 시뮬레이터 소유자 | `scripts/build/sim-guard.sh:72,84-89` | `owner_pid`와 `owner_start`로 재사용된 PID 구분 | 로컬 UI 세션에서만 필요 |
-| 에뮬레이터 프로세스 | `scripts/dev/emulator-lib.sh:86-92,152,172` | `/tmp/parentodo-emulators-<slug>`의 PID와 lock | 다른 러너의 프로세스 수명 관리 |
+| 에뮬레이터 프로세스 | `scripts/dev/emulator-lib.sh:88-94,154,174` | `/tmp/parentodo-emulators-<slug>`의 PID와 lock | 다른 러너의 프로세스 수명 관리 |
 | 녹화 프로세스 | `scripts/dev/record-proof.sh:51-68,121-126` | 슬롯 lock과 UDID lock, `kill -0` | 로컬에서만 가능 |
 | xcodebuild watchdog | `scripts/build/lib/test-pass.sh` (`run_test_pass`의 `kill -0` 감시) | `/tmp` PID 파일과 `kill -0` | 작업 타임아웃으로 대체 가능 |
 | 살아 있는 xcodebuild 탐지 | `scripts/build/xcodebuild-isolated.sh:50-68` | `ps -ww`로 같은 DerivedData 사용자 확인 | VM 안에서만 의미 있음 |
@@ -119,7 +119,7 @@ dSYM 업로드는 `~/Library/Developer/Xcode/DerivedData/Parentodo-*/SourcePacka
 - 워크트리 루트는 `/Volumes/Build/Worktrees`이고, 없으면 `~/parentodo-wt`다. `scripts/build/build-paths.sh:18,41`.
 - 링크된 워크트리는 `<derived-data-root>/wt-<worktree-name>`을 쓴다. 메인 체크아웃은 `parentodo-ios/.derivedData`를 쓴다. `scripts/build/xcodebuild-isolated.sh:26-43`.
 - 빌드 슬롯은 `<derived-data-root>/wt-<worktree>-slot<N>`을 쓴다. `scripts/build/build-slot.sh`.
-- 에뮬레이터 상태와 포트 오프셋은 워크트리 이름에서 만든 slug를 쓴다. `scripts/dev/emulator-lib.sh:25-35,86-92`.
+- 에뮬레이터 상태와 포트 오프셋은 워크트리 이름에서 만든 slug를 쓴다. `scripts/dev/emulator-lib.sh:27-37,88-94`.
 - preflight는 `git worktree list`로 현재 디렉터리가 등록된 워크트리인지 확인한다. `scripts/verify/preflight/checks.sh:26-38`.
 
 Xcode Cloud에는 워크트리가 하나만 있다. 체크아웃 경로는 `CI_PRIMARY_REPOSITORY_PATH`이고, DerivedData는 `CI_DERIVED_DATA_PATH`다. Apple 문서 `Environment variable reference` 참조. 현재 스크립트는 이 두 변수를 사용하지 않는다. `build-paths.sh`는 `/Volumes/Build`가 없으면 `/tmp`를 선택하므로, 클라우드에서는 `/tmp`에 쓰게 된다. 이는 동작할 수 있지만, 게이트 증거를 VM 밖으로 내보내야 한다.
@@ -159,7 +159,7 @@ Xcode Cloud VM의 `<git-common-dir>`와 `/tmp`는 빌드가 끝나면 사라진�
 | `/tmp/parentodo-preflight.json` | `scripts/verify/preflight-doctor.sh:64` | preflight 결과 |
 | `/tmp/parentodo-build-slots` | `scripts/build/build-slot.sh:14` | 슬롯 상태와 PID |
 | `/tmp/parentodo-sim-guard` | `scripts/build/sim-guard.sh:25` | 부팅 스탬프 |
-| `/tmp/parentodo-emulators-<slug>` | `scripts/dev/emulator-lib.sh:86` | 에뮬레이터 PID, offset, 로그 |
+| `/tmp/parentodo-emulators-<slug>` | `scripts/dev/emulator-lib.sh:88` | 에뮬레이터 PID, offset, 로그 |
 | `/tmp/parentodo-record` | `scripts/dev/record-proof.sh:13` | 녹화, 매니페스트, 프레임 |
 | `/tmp/formal-scheduler-out` | `.agents/skills/formal-scheduler/check.sh:12` | TLC 로그와 보고서 |
 | `parentodo-ios/build/test_output` | `scripts/build/lib/test-passes.sh:53-62` | xcresult와 coverage summary |
@@ -203,7 +203,7 @@ Xcode Cloud로 아카이브를 옮길 때 이 값들은 Xcode Cloud의 secret �
 
 네트워크 가정은 다음과 같다.
 
-- Firebase 에뮬레이터는 localhost의 9099, 8080, 5001 포트를 쓴다. 오프셋이 붙으면 각 포트가 증가한다. `scripts/dev/emulator-lib.sh:76-79`.
+- Firebase 에뮬레이터는 localhost의 9099, 8080, 5001 포트를 쓴다. 오프셋이 붙으면 각 포트가 증가한다. `scripts/dev/emulator-lib.sh:78-81`.
 - rules suite는 기본 오프셋 300을 쓴다. `scripts/verify/run-rules-suite.sh:12`.
 - UI pass 전에 emulator 데이터를 `curl`로 지운다. `scripts/build/lib/test-passes.sh:279-287`.
 - Firebase 배포는 네트워크와 자격 증명이 필요하다. `scripts/release/tf-deploy.sh:90-94`.

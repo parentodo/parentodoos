@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import FirebaseFirestore
+import os
 @testable import Parentodo
 
 /// 2026-11-24 23:00 UTC, which is 2026-11-25 08:00 in Seoul.
@@ -162,6 +163,10 @@ struct TodoLifecycleRequestContractTests {
         try await client.shiftChain(familyId: "family-1", targetTodoId: "todo-1", affectedTodoIds: ["todo-1", "todo-2"], offset: DateComponents(year: 3, month: 2, day: 1), expectedUpdatedAtByTodoId: ["todo-1": date, "todo-2": date])
         let requests = requestBox.requests
         #expect(requests.count == 1)
+        // The unit-test host leaves the emulator switch off, so the lifecycle call keeps URLRequest's 60 s default;
+        // EndpointContractTests proves the 300 s emulator side of Endpoint.request(for:), which this request is built by.
+        #expect(!UserRepository.useEmulators)
+        #expect(requests.first?.timeoutInterval == 60)
         let shift = try #require(requests.first?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         let shiftData = try #require(shift["data"] as? [String: Any])
         #expect(shiftData["databaseId"] as? String == databaseID)
@@ -174,6 +179,8 @@ struct TodoLifecycleRequestContractTests {
         let expectedDates = try #require(shiftData["expectedUpdatedAtByTodoId"] as? [String: String])
         #expect(expectedDates["todo-1"] == "2023-11-14T22:13:20.000Z")
         #expect(Set(expectedDates.keys) == Set(["todo-1", "todo-2"]))
+        #expect(shiftData["time_zone"] as? String == "Asia/Seoul", "a shift sends the device time zone, so the server derives today when it evaluates")
+        #expect(shiftData["today"] == nil, "a shift sends no civil day that a late send could make stale")
     }
     @Test("hard delete keeps the callable envelope")
     @MainActor
@@ -253,6 +260,50 @@ struct TodoLifecycleRequestContractTests {
         #expect(data["targetTodoId"] as? String == "todo-1")
         #expect(data["expectedUpdatedAtByTodoId"] as? [String: String] == ["todo-1": fractionalISO(expected)])
         #expect((data["chainIntent"] as? [String: Any])?["kind"] as? String == "relativeOffset")
+        #expect(data["time_zone"] as? String == "Asia/Seoul", "a queued shift sends the device time zone")
+        #expect(data["today"] == nil, "a queued shift sends no civil day")
+    }
+    @Test("a queued shift sends the device time zone of each send and no civil day, and the queued payload keeps neither (SR-006)")
+    @MainActor
+    func queuedShiftSendsSendTimeZone() async throws {
+        let requestBox = LockedRequestBox()
+        let shiftData = Data(#"{"result":{"updatedAt":"2026-07-10T00:00:00Z","acknowledgedAt":"2026-07-10T00:00:01Z","updatedTodos":[{"id":"todo-1","title":"Shifted","window_start":"2026-07-10","window_end":"2026-07-11","precision":"day","status":"pending","sort_order":1}]}}"#.utf8)
+        RecordingURLProtocol.handler = { request in
+            requestBox.append(request)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, shiftData)
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RecordingURLProtocol.self]
+        let zone = OSAllocatedUnfairLock(initialState: "Asia/Seoul")
+        let clock = AppClock(now: lifecycleTestClock.now, calendar: {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: zone.withLock { $0 }) ?? .gmt
+            return calendar
+        })
+        let client = TodoLifecycleAPIClientRepository(session: URLSession(configuration: configuration), bearerTokenProvider: { "token" }, baseURL: baseURL, databaseID: databaseID, clock: clock)
+        let expected = Date(timeIntervalSince1970: 1_752_000_000)
+        let shift = TodoMutationOperation(familyId: "family-1", todoId: "todo-1", payload: .scheduleShift(.init(offset: DateComponents(day: 1), affectedTodoIds: ["todo-1"], actorMemberId: "member-1", expectedUpdatedAtByTodoId: ["todo-1": expected], mode: .soloPinned)), expectedUpdatedAt: expected)
+        let queued = TodoMutationOperationPayloadEncoder.data(from: shift.payload)
+        #expect(queued["time_zone"] == nil && queued["today"] == nil, "the zone is read at each send, so the queued payload keeps no zone and no day")
+        _ = try await client.apply(shift)
+        zone.withLock { $0 = "America/Los_Angeles" }
+        _ = try await client.apply(shift)
+        let bodies = try requestBox.requests.map { try #require($0.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["data"] as? [String: Any]) }
+        #expect(bodies.map { $0["mode"] as? String } == ["soloPinned", "soloPinned"])
+        #expect(bodies.map { $0["time_zone"] as? String } == ["Asia/Seoul", "America/Los_Angeles"], "a drain after the device changed zone sends the new zone")
+        #expect(bodies.allSatisfy { $0["today"] == nil }, "no send carries a civil day")
+    }
+    @Test("an upgradeGuide refused with invalid_client_today is a terminal invalid request")
+    @MainActor
+    func invalidClientTodayIsTerminal() async throws {
+        let (client, _) = try makeClient(responseStatus: 400, responseBody: ["error": ["status": "INVALID_ARGUMENT", "message": "invalid_client_today"]])
+        do {
+            try await client.upgradeGuide(guideId: "guide-1", subjectMemberId: "member-1", toVersion: 7, expectedSubscriptionUpdatedAt: nil)
+            Issue.record("Expected invalid_client_today to fail the upgrade")
+        } catch let error as TodoLifecycleAPIError {
+            #expect(error == .invalidRequest("invalid_client_today"))
+            #expect(TodoMutationTerminalMapper.map(TodoRepository.operationErrorCode(for: error)) == .reject(.invalidRequest))
+        }
     }
     @Test("custom todo window resolution sends subjects and decodes the server window")
     @MainActor

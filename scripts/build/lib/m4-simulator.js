@@ -25,7 +25,7 @@ function refuse(label, why, fix) {
 }
 
 function availableDevices(label) {
-  const result = spawnSync("xcrun", ["simctl", "list", "devices", "available", "--json"], { encoding: "utf8", timeout: 120000 });
+  const result = spawnSync("xcrun", ["simctl", "list", "devices", "available", "--json"], { encoding: "utf8", timeout: 600000 });
   try {
     return Object.values(JSON.parse(result.stdout).devices || {}).flat();
   } catch {

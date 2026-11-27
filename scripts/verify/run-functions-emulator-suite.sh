@@ -22,8 +22,13 @@ while [[ $# -gt 0 ]]; do
     *) TESTS+=("$1"); shift ;;
   esac
 done
+# The default run is two node --test runs, one after the other. The account deletion files write Members and
+# purge families, and the triggers those writes fire run on in the Functions emulator after their test ends;
+# in the same run they delayed the trigger waits of the first group (birth-date-correction, member cascade).
+LATER_TESTS=()
 if [[ ${#TESTS[@]} -eq 0 ]]; then
   TESTS=(test/dmv2-emulator.integration.test.js test/birth-date-correction.integration.test.js)
+  LATER_TESTS=(test/family-purge.integration.test.js test/account-deletion.integration.test.js test/formal-account-deletion-replay.integration.test.js)
 fi
 
 BASE_CONFIG="$REPO_DIR/firebase.rules-test.json"
@@ -65,7 +70,7 @@ for (const [name, value] of Object.entries(config.emulators)) {
   // Node's fetch rejects the Fetch spec's blocked ports without connecting.
   const blocked = [];
   for (const [name, port] of Object.entries(ports)) {
-    const error = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) }).then(() => null, (e) => e);
+    const error = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(10000) }).then(() => null, (e) => e);
     if (error?.cause?.message === "bad port") blocked.push(`${name}=${port}`);
   }
   if (blocked.length) {
@@ -85,16 +90,23 @@ NODE
 
 # shellcheck source=lib/emulator-lease.sh
 . "$SCRIPT_DIR/lib/emulator-lease.sh"
+# shellcheck source=../dev/emulator-discovery-timeout.sh
+. "$REPO_DIR/scripts/dev/emulator-discovery-timeout.sh"
 emulator_lease_take "$OFFSET" "functions emulator suite" || exit 2
 
 printf -v TEST_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${TESTS[@]}"
 printf -v WARM_ARGS ' %q' "$SCRIPT_DIR/warm-emulator-triggers.js" "$EMULATOR_LOG" "$PROJECT"
 EMULATOR_ENV="env FIRESTORE_EMULATOR_HOST=127.0.0.1:$FIRESTORE_PORT FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AUTH_PORT FUNCTIONS_EMULATOR_HOST=127.0.0.1:$FUNCTIONS_PORT"
+LATER_RUN=""
+if [[ ${#LATER_TESTS[@]} -gt 0 ]]; then
+  printf -v LATER_ARGS ' %q' ${NODE_FLAGS[@]+"${NODE_FLAGS[@]}"} "${LATER_TESTS[@]}"
+  # Both groups run even when the first fails; the exit status fails when either did.
+  LATER_RUN="; first=\$?; $EMULATOR_ENV node --test$LATER_ARGS && exit \$first"
+fi
 cd "$REPO_DIR"
-# firebase-tools 14.27.0 lib/emulator/functionsRuntimeWorker.js:186-191 drops a request whose new function worker does not
-# answer within FUNCTIONS_DISCOVERY_TIMEOUT s (30 when unset); 450 s, as every scripts/dev/emulator-lib.sh start.
-FUNCTIONS_DISCOVERY_TIMEOUT="${FUNCTIONS_DISCOVERY_TIMEOUT:-450}" firebase emulators:exec \
+# The cold function worker load limit every emulator start gets (450 s floor): see scripts/dev/emulator-discovery-timeout.sh.
+FUNCTIONS_DISCOVERY_TIMEOUT="$(emulator_functions_discovery_timeout)" firebase emulators:exec \
   --config "$CONFIG" \
   --only auth,firestore,functions \
   --project "$PROJECT" \
-  "cd functions && $EMULATOR_ENV node$WARM_ARGS && $EMULATOR_ENV node --test$TEST_ARGS" | tee "$EMULATOR_LOG"
+  "cd functions && $EMULATOR_ENV node$WARM_ARGS && $EMULATOR_ENV node --test$TEST_ARGS$LATER_RUN" | tee "$EMULATOR_LOG"

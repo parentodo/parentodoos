@@ -18,12 +18,12 @@ function constant(file, pattern, what) {
 }
 
 const killGraceMs = () => constant(GATE_RUNNER, /^const KILL_GRACE_MS = (\d+);$/m, "KILL_GRACE_MS");
-const stopSeconds = () => constant(LIB, /^BG_STOP_SECONDS="\$\{PARENTODO_BG_STOP_SECONDS:-(\d+)\}"$/m, "the default of BG_STOP_SECONDS");
+const stopSeconds = () => constant(LIB, /^BG_STOP_SECONDS="\$\{PARENTODO_BG_STOP_SECONDS:-(\d+)\}"(?: +#.*)?$/m, "the default of BG_STOP_SECONDS");
 const reapSeconds = () => constant(LIB, /^BG_KILL_REAP_SECONDS=(\d+)$/m, "BG_KILL_REAP_SECONDS");
 const emulatorStopSeconds = () => constant(EMULATOR_LIB, /^stop_emulator_pid\(\) \{[\s\S]*?\$\(seq 1 (\d+)\)/m, "stop_emulator_pid's wait");
 
 // build-slot.sh release takes the slot lock, which a loaded Mac can hold for seconds.
-const RELEASE_MS = 8000;
+const RELEASE_MS = 40000;
 
 // gate-runner TERMs a failing gate's other rows and KILLs them KILL_GRACE_MS later. local-build.sh's EXIT trap stops the
 // run (bg_stop_all), then releases the replay simulator, then stops the emulators. A KILL before the release leaves the

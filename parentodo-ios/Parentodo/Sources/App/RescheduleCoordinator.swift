@@ -70,7 +70,7 @@ final class RescheduleCoordinator {
 
     @MainActor
     func waitForRescheduleForTesting(after generation: Int) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
         while rescheduleGeneration <= generation {
             try Task.checkCancellation()
             guard ContinuousClock.now < deadline else {

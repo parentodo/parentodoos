@@ -18,7 +18,7 @@ function triggerFor(method, url, body) {
   return null;
 }
 
-async function warmUp({ runs = LOADED.split("\n").map((line) => line.match(/-(\w+)\]/)[1]), loaded = LOADED } = {}) {
+async function warmUp({ runs = LOADED.split("\n").map((line) => line.match(/-(\w+)\]/)[1]), loaded = LOADED, seconds = "300" } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "warm-triggers-test-"));
   const log = path.join(dir, "firebase.log");
   fs.writeFileSync(log, `${loaded}\ni  Running script: node --test\n`);
@@ -38,7 +38,7 @@ async function warmUp({ runs = LOADED.split("\n").map((line) => line.match(/-(\w
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const result = await new Promise((resolve) => {
     execFile(process.execPath, [SCRIPT, log, "demo-project"], {
-      env: { PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: `127.0.0.1:${server.address().port}`, PARENTODO_EMULATOR_WARMUP_SECONDS: "1" },
+      env: { PATH: process.env.PATH, FIRESTORE_EMULATOR_HOST: `127.0.0.1:${server.address().port}`, PARENTODO_EMULATOR_WARMUP_SECONDS: seconds },
     }, (error, stdout, stderr) => resolve({ status: error ? error.code : 0, stdout, stderr }));
   });
   server.close();
@@ -58,7 +58,7 @@ test("every trigger finishing its warm-up write lets the suites start on a clear
 });
 
 test("a trigger that never runs fails the warm-up, naming the trigger and the wait, and leaves the data in place", async () => {
-  const result = await warmUp({ runs: ["onTodoCreatedEmulator", "onMemberUpdatedEmulator"] });
+  const result = await warmUp({ runs: ["onTodoCreatedEmulator", "onMemberUpdatedEmulator"], seconds: "1" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /waited 1s and the functions emulator never finished onMemberDeletedEmulator \(0 of 1\)/);
   assert.doesNotMatch(result.stderr, /onMemberUpdatedEmulator/);

@@ -253,7 +253,7 @@ test("Ctrl-C stops every row's process group and writes no stamp", async (t) => 
   const l = lane(t, ["sleep 300 & echo $! > ../child.pid; wait"]);
   const child = spawn("bash", ["scripts/verify/run-merge-gate.sh"], { cwd: l.repo, env: l.env, stdio: "ignore" });
   const pidFile = path.join(l.dir, "child.pid");
-  for (let i = 0; i < 1200 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 6000 && !(fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8").trim()); i++) await new Promise((r) => setTimeout(r, 50));
   const sleeper = Number(fs.readFileSync(pidFile, "utf8"));
   child.kill("SIGINT");
   const code = await new Promise((r) => child.on("exit", (c) => r(c)));

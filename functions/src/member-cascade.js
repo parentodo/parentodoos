@@ -1,3 +1,4 @@
+const logger = require("firebase-functions/logger");
 const {
   deterministicOperationId,
 } = require("./lifecycle-operations");
@@ -6,7 +7,7 @@ const { restoredWindowFields } = require("./restore-window");
 const {
   dbFor,
   dataWithId,
-  assertTransactionAuthority,
+  normalizeDate,
   queryFamilySubscriptions,
   queryFamilyTodos,
 } = require("./adapter-core");
@@ -15,10 +16,36 @@ const {
   claimLifecycleOperationChunk,
   finalizeLifecycleOperation,
 } = require("./lifecycle-operations-store");
+const deletionHooks = require("./deletion-hooks");
 
+const ARCHIVE_CASCADE_TYPE = "member-archive-cascade";
+const MAX_ARCHIVE_CASCADE_RETRIES = 3;
+
+// S0: a family that is gone or due for purge now gets no cascade writes. The 30-day wait before the
+// purge is not "due", so a cascade during it still runs.
+async function familyPurgeDue(db, familyId, now) {
+  const snap = await db.collection("family").doc(familyId).get();
+  if (!snap.exists) return true;
+  const scheduledAt = normalizeDate(snap.data()?.scheduled_hard_delete_at);
+  return scheduledAt != null && scheduledAt.getTime() <= now.getTime();
+}
+
+// D3: the archive cascade's identity is the Member plus the archived_at it acts on (the epoch), plus
+// the successor number after a failedPermanent run. Operations from before the epoch keep their old ids.
+function archiveCascadeSubject(memberId, epoch = null, retry = 0) {
+  if (epoch == null) return memberId;
+  return retry ? `${memberId}@${epoch}#${retry}` : `${memberId}@${epoch}`;
+}
+function archiveCascadeOperationId(familyId, memberId, epoch, retry = 0) {
+  return deterministicOperationId(ARCHIVE_CASCADE_TYPE, familyId, archiveCascadeSubject(memberId, epoch, retry));
+}
+archiveCascadeOperationId.subject = archiveCascadeSubject;
 
 async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new Date()) {
   const db = dbFor(databaseId);
+  if (await familyPurgeDue(db, familyId, now)) {
+    return { operationId: null, archivedTodoIds: [], clearedSubscriptionIds: [], state: "skipped" };
+  }
   const [todos, subscriptions] = await Promise.all([
     queryFamilyTodos(db, familyId, memberId),
     queryFamilySubscriptions(db, familyId, memberId),
@@ -59,30 +86,17 @@ async function cascadeMemberHardDelete(databaseId, familyId, memberId, now = new
   } while (result.state !== "completed" && result.state !== "failedPermanent");
   return { operationId: operation.operationId, archivedTodoIds: [...completedTodoIds].sort(), clearedSubscriptionIds: [...clearedSubscriptionIds].sort(), state: result.state };
 }
-async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Date(), restore = false) {
-  const db = dbFor(databaseId);
-  const familyRef = db.collection("family").doc(familyId);
-  const todos = await queryFamilyTodos(db, familyId, memberId);
-  const candidates = restore
-    ? todos.filter((todo) => todo.status === "archived"
-      && todo.member_archive_provenance?.member_id === memberId
-      && ["pending", "done", "skipped"].includes(todo.previous_status))
-    : todos.filter((todo) => todo.status === "pending");
-  const operation = await createLifecycleOperation(
-    databaseId,
-    familyId,
-    restore ? "member-restore-cascade" : "member-archive-cascade",
-    candidates.map((todo) => `todo:${todo.id}`),
-    {},
-    now,
-    { subject: memberId },
-  );
+
+// Claims the operation's chunks until it completes or fails permanently. Safe to call on an operation
+// another run already started: each chunk is a transaction, and finished targets carry a marker.
+async function driveMemberArchiveCascade(databaseId, familyId, memberId, operationId, now, restore = false) {
+  const familyRef = dbFor(databaseId).collection("family").doc(familyId);
   let result;
   do {
     result = await claimLifecycleOperationChunk(
       databaseId,
       familyId,
-      operation.operationId,
+      operationId,
       restore ? "member-restore" : "member-archive",
       async (transaction, target) => {
         const id = target.targetId.slice(target.targetId.indexOf(":") + 1);
@@ -111,18 +125,47 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
         if (before.status !== "pending") return 0;
         const fields = {
           ...archiveFields("pending", now),
-          member_archive_provenance: { member_id: memberId, operation_id: operation.operationId },
+          member_archive_provenance: { member_id: memberId, operation_id: operationId },
         };
         transaction.update(ref, fields);
         return 1;
       },
       now,
     );
+    await deletionHooks.afterStep("archiveCascadeChunk", { databaseId, familyId, memberId, operationId });
     if (result.state === "finalizing") {
-      result = await finalizeLifecycleOperation(databaseId, familyId, operation.operationId, async () => {}, now);
+      result = await finalizeLifecycleOperation(databaseId, familyId, operationId, async () => {}, now);
       break;
     }
   } while (result.state !== "completed" && result.state !== "failedPermanent");
+  return result;
+}
+
+async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Date(), restore = false, { epoch = null, retry = 0 } = {}) {
+  const db = dbFor(databaseId);
+  if (await familyPurgeDue(db, familyId, now)) {
+    return { operationId: null, affectedTodoIds: [], state: "skipped", restore };
+  }
+  const todos = await queryFamilyTodos(db, familyId, memberId);
+  const candidates = restore
+    ? todos.filter((todo) => todo.status === "archived"
+      && todo.member_archive_provenance?.member_id === memberId
+      && ["pending", "done", "skipped"].includes(todo.previous_status))
+    : todos.filter((todo) => todo.status === "pending");
+  const operation = await createLifecycleOperation(
+    databaseId,
+    familyId,
+    restore ? "member-restore-cascade" : ARCHIVE_CASCADE_TYPE,
+    candidates.map((todo) => `todo:${todo.id}`),
+    {},
+    now,
+    { subject: restore ? memberId : archiveCascadeSubject(memberId, epoch, retry) },
+  );
+  if (retry) {
+    await db.collection("family").doc(familyId).collection("lifecycleOperations").doc(operation.operationId)
+      .update({ last_error_code: "archive_cascade_retry" });
+  }
+  const result = await driveMemberArchiveCascade(databaseId, familyId, memberId, operation.operationId, now, restore);
   return {
     operationId: operation.operationId,
     affectedTodoIds: candidates.map((todo) => todo.id).sort(),
@@ -131,7 +174,45 @@ async function cascadeMemberArchive(databaseId, familyId, memberId, now = new Da
   };
 }
 
+// S0b and D3: makes sure the archive cascade for the Member's current archived_at has run. A completed
+// operation is a no-op, a started one is resumed, a missing one is created, and a failedPermanent one
+// gets a successor, at most MAX_ARCHIVE_CASCADE_RETRIES of them. Returns state "stuck" past that cap.
+async function ensureMemberArchiveCascade(databaseId, familyId, memberId, now = new Date()) {
+  const db = dbFor(databaseId);
+  const familyRef = db.collection("family").doc(familyId);
+  if (await familyPurgeDue(db, familyId, now)) return { operationId: null, state: "skipped" };
+  const member = (await familyRef.collection("members").doc(memberId).get()).data();
+  const archivedAt = normalizeDate(member?.archived_at);
+  if (!archivedAt) return { operationId: null, state: "skipped" };
+  const epoch = archivedAt.getTime();
+  for (let retry = 0; retry <= MAX_ARCHIVE_CASCADE_RETRIES; retry += 1) {
+    const operationId = archiveCascadeOperationId(familyId, memberId, epoch, retry);
+    let operation = await familyRef.collection("lifecycleOperations").doc(operationId).get();
+    if (!operation.exists) {
+      try {
+        const created = await cascadeMemberArchive(databaseId, familyId, memberId, now, false, { epoch, retry });
+        if (created.state === "failedPermanent") continue;
+        return { operationId, state: created.state };
+      } catch (error) {
+        // The archive trigger created the same operation between the read and the create.
+        if (error?.message !== "operation_identity_mismatch") throw error;
+        operation = await familyRef.collection("lifecycleOperations").doc(operationId).get();
+      }
+    }
+    const state = operation.data()?.state;
+    if (state === "failedPermanent") continue;
+    if (state === "completed") return { operationId, state };
+    const resumed = await driveMemberArchiveCascade(databaseId, familyId, memberId, operationId, now);
+    if (resumed.state !== "failedPermanent") return { operationId, state: resumed.state };
+  }
+  logger.error("archive_cascade_stuck", { databaseId, familyId, memberId });
+  return { operationId: null, state: "stuck" };
+}
+
 module.exports = {
   cascadeMemberHardDelete,
   cascadeMemberArchive,
+  ensureMemberArchiveCascade,
+  archiveCascadeOperationId,
+  familyPurgeDue,
 };

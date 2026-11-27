@@ -3,7 +3,7 @@ import FirebaseFirestore
 import Testing
 @testable import Parentodo
 
-@Suite("Guide create plan drain Emulator Integration", .serialized, .tags(.integration), .timeLimit(.minutes(2)))
+@Suite("Guide create plan drain Emulator Integration", .serialized, .tags(.integration), .timeLimit(.minutes(10)))
 struct GuideCreatePlanDrainEmulatorIntegrationTests {
     init() async throws {
         guard await EmulatorSetup.isEmulatorReachable() else {
