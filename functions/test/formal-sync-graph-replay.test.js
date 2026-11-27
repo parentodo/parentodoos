@@ -37,28 +37,28 @@ const SHIFT_REQUESTS = JSON.parse(fs.readFileSync(path.join(GRAPH_ROOT, "shift-r
 // the model, the bounds or the export moves these numbers; re-export (check-sync-graph-current.sh) and update them.
 const PINNED = {
   ShiftOnly: {
-    ran: { "200 ok": 40, "400 failed-precondition operation_terminal": 324, "400 failed-precondition stale_updated_at": 1214, "400 failed-precondition window_end_before_today": 93 },
-    counted: { device: 23953, network: 60, txn: 0 },
+    ran: { "200 ok": 36, "400 failed-precondition operation_terminal": 252, "400 failed-precondition stale_updated_at": 1086, "400 failed-precondition window_end_before_today": 81 },
+    counted: { device: 17671, network: 60, txn: 0 },
   },
   ToggleOnly: {
     ran: {},
-    counted: { device: 659118, network: 7133, txn: 41268 },
+    counted: { device: 646984, network: 7122, txn: 47946 },
   },
   ScopeChange: {
-    ran: { "200 ok": 810, "400 invalid-argument incomplete_chain_scope": 2708 },
-    counted: { device: 304671, network: 0, txn: 6059 },
+    ran: { "200 ok": 594, "400 invalid-argument incomplete_chain_scope": 1796 },
+    counted: { device: 205560, network: 0, txn: 6059 },
   },
   Reorder: {
     ran: { "200 ok": 870, "400 failed-precondition stale_updated_at": 552 },
     counted: { device: 64286, network: 0, txn: 0 },
   },
   Deactivate: {
-    ran: { "200 ok": 60, "400 failed-precondition operation_terminal": 728, "400 failed-precondition stale_updated_at": 1706, "400 failed-precondition window_end_before_today": 130, "403 permission-denied actor_member_mismatch": 1185, "403 permission-denied not_active_parent": 3047 },
-    counted: { device: 124123, network: 200, txn: 0 },
+    ran: { "200 ok": 52, "400 failed-precondition operation_terminal": 580, "400 failed-precondition stale_updated_at": 1514, "400 failed-precondition window_end_before_today": 110, "403 permission-denied actor_member_mismatch": 1041, "403 permission-denied not_active_parent": 4059 },
+    counted: { device: 99473, network: 250, txn: 0 },
   },
   MissedShift: {
-    ran: { "200 ok": 519, "400 failed-precondition stale_updated_at": 1711, "400 invalid-argument incomplete_chain_scope": 4690 },
-    counted: { device: 693142, network: 0, txn: 6694 },
+    ran: { "200 ok": 357, "400 failed-precondition stale_updated_at": 1342, "400 invalid-argument incomplete_chain_scope": 2788 },
+    counted: { device: 309783, network: 0, txn: 5346 },
   },
 };
 

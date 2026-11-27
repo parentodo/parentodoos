@@ -48,39 +48,39 @@
       "t2": 2
     }
   },
-  "initialState": 473,
+  "initialState": 355,
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 7824,
-    "edges": 25684,
-    "maxDepth": 27,
+    "states": 5957,
+    "edges": 19186,
+    "maxDepth": 25,
     "actions": {
-      "Ack": 544,
-      "DayPasses": 3793,
-      "DeliverOps": 1182,
-      "DeliverTodos": 3640,
-      "DrainFail": 1190,
-      "DrainPick": 4228,
-      "DrainStart": 1171,
-      "GoOffline": 561,
-      "GoOnline": 671,
-      "RetryFires": 1086,
-      "Send": 1731,
-      "StoreResult": 3940,
-      "SyncOpWrite": 1935,
-      "UserShift": 12
+      "Ack": 432,
+      "DayPasses": 2891,
+      "DeliverOps": 791,
+      "DeliverTodos": 2750,
+      "DrainFail": 1158,
+      "DrainPick": 2409,
+      "DrainStart": 899,
+      "GoOffline": 425,
+      "GoOnline": 535,
+      "RetryFires": 854,
+      "Send": 1515,
+      "StoreResult": 2990,
+      "SyncOpWrite": 1527,
+      "UserShift": 10
     },
     "outcomes": {
-      "200 ok": 40,
-      "400 failed-precondition operation_terminal": 324,
-      "400 failed-precondition stale_updated_at": 1214,
-      "400 failed-precondition window_end_before_today": 93,
+      "200 ok": 36,
+      "400 failed-precondition operation_terminal": 252,
+      "400 failed-precondition stale_updated_at": 1086,
+      "400 failed-precondition window_end_before_today": 81,
       "network": 60
     }
   },
   "sha256": {
-    "states": "4eb686cc7bd1ac54597e564e59ca2118d1f9550e67862ffe56a12af42589173b",
-    "edges": "33dcc9c18c36dec7be6c6d66b58c90f562a6e14efea90a28a434fd1fc15e49b2",
-    "witness": "a62150bcbef9b4f98090632e5c05481d5509c15cc08c460f0e82496459831117"
+    "states": "4699934d369fb40f2664679b5a4b02ba2d8c8b700ddd38a22625778b2131a9c6",
+    "edges": "5201ba8d0f9e8612c46e745ae10c62b86ff0fd93d3b0f3ea464b0a958f555608",
+    "witness": "dfa2440ba9053b1da789b14d323762ef74f7d09c9a0d553c84072343b78fa2d5"
   }
 }

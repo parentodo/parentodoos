@@ -56,37 +56,37 @@
       "t2": 2
     }
   },
-  "initialState": 224,
+  "initialState": 145,
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 153501,
-    "edges": 706756,
-    "maxDepth": 26,
+    "states": 74851,
+    "edges": 319616,
+    "maxDepth": 23,
     "actions": {
-      "Ack": 25899,
-      "DeliverOps": 188786,
-      "DeliverTodos": 201922,
-      "DrainFail": 9598,
-      "DrainPick": 139925,
-      "DrainStart": 4515,
-      "RetryFires": 6744,
-      "Send": 13614,
-      "StoreResult": 65614,
-      "SyncOpWrite": 49312,
-      "UserShift": 301,
-      "UserToggle": 526
+      "Ack": 17953,
+      "DeliverOps": 85212,
+      "DeliverTodos": 96397,
+      "DrainFail": 6793,
+      "DrainPick": 34813,
+      "DrainStart": 3167,
+      "RetryFires": 5157,
+      "Send": 9833,
+      "StoreResult": 31578,
+      "SyncOpWrite": 28150,
+      "UserShift": 193,
+      "UserToggle": 370
     },
     "outcomes": {
-      "200 ok": 519,
-      "400 failed-precondition stale_updated_at": 1711,
-      "400 invalid-argument incomplete_chain_scope": 4690,
-      "txn ok": 4515,
+      "200 ok": 357,
+      "400 failed-precondition stale_updated_at": 1342,
+      "400 invalid-argument incomplete_chain_scope": 2788,
+      "txn ok": 3167,
       "txn stale": 2179
     }
   },
   "sha256": {
-    "states": "5009addb801c3418f4cf6ba2e0a9fad2c3570f970befa72754c76fc48aaa49e9",
-    "edges": "a5c253ea2dc680b28b5aaabc108c20b3978753c267c16e8aa83d96362537f6df",
-    "witness": "f7384370449c957bf5c6010cce98b9df737fb85bad1b6fba7967eadf7a8b25a2"
+    "states": "cdd103f06c14b136567d9f19e43180b1cfa74359509393e1287c303a13b2ae28",
+    "edges": "16678684a3c2243f57445b5fe1584d747892c597e927a52d8dead5c60e0e0758",
+    "witness": "22c0f4ee590c4354b759a075d2db3b8c43fea6bf5afa4e5a58fad14cee690db6"
   }
 }
