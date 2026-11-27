@@ -153,3 +153,27 @@ test("a new read in a function or top level that ALLOW names for other lines fai
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/checks\.d\/50-functions-tests\.sh reads a stamp, pass or cache \(\[ -f "\$cache\/tests-passed" \] && exit 0\) in its top level, /m);
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/run-checks\.sh reads a stamp, pass or cache \(\[ -f "\$home\/\.git\/all\.stamp" \] && exit 0\) in record\(\), /m);
 });
+
+// Pre-review attack r2 of gate-no-stamp, F2: shapes the first follow missed on the real tree.
+test("the closure holds the scripts the gate runs today", () => {
+  const { files } = check(REPO);
+  for (const rel of [".agents/skills/formal-date-scheduler/check.sh", ".agents/skills/formal-date-scheduler/check-traces-current.sh", ".agents/skills/formal-date-scheduler/export-traces.sh", "scripts/verify/run-rules-suite.sh", "parentodo-ios/scripts/gate-stamp.sh", "scripts/build/sim-guard.sh"]) {
+    assert.ok(files.includes(rel), rel + " is not in the closure");
+  }
+});
+
+test("a script passed to a runner function, run in a quoted substitution, or spawned by a JS arrow wrapper is scanned", (t) => {
+  const fx = tree(t);
+  for (const name of ["by-arg.sh", "by-subst.sh", "by-arrow.sh"]) fx.put("scripts/verify/" + name, "#!/bin/bash\n" + STAMP_EXIT);
+  fx.edit("scripts/build/local-build.sh", "#!/bin/bash\n", '#!/bin/bash\nbg_start "a suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/by-arg.sh"\nout="$(bash "$SCRIPT_DIR/../verify/by-subst.sh" 2>&1)"\n');
+  fx.put("scripts/verify/new-row.js", 'const { spawnSync } = require("node:child_process");\nconst STEP = "scripts/verify/by-arrow.sh";\nconst run = (rel) => {\n  return spawnSync("bash", [rel]);\n};\nrun(STEP);\n');
+  fx.addRow("node scripts/verify/new-row.js");
+  const found = fx.problems().join("\n");
+  for (const rel of ["scripts/verify/by-arg.sh", "scripts/verify/by-subst.sh", "scripts/verify/by-arrow.sh"]) readsIn(found, rel);
+});
+
+test("an ALLOW lines item that matches no line any more fails", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/build/lib/render-skip.sh", "printf 'parentodo-render-suites.%s.stamp\\n' \"$1\"", "printf 'parentodo-render-suites.%s.stamp\\n' \"${1}\"");
+  assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: the ALLOW entry for scripts\/build\/lib\/render-skip\.sh render_stamp_name\(\) lists 'printf 'parentodo-render-suites\.%s\.stamp\\n' "\$1"', which matches no line any more, /m);
+});
