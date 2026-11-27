@@ -452,7 +452,6 @@ test("D1: a dev-database family is deleted through the prod record, with its map
   assert.equal((await dev.collection("users").doc(uid).get()).exists, false);
 });
 
-// Family ID reuse: the forged create runs in (default), the one database the suite's emulator loads the Rules for.
 async function assertDefaultEnforcesRules() {
   await assertEmulatorEnforcesRules({ firestoreHost: process.env.FIRESTORE_EMULATOR_HOST, projectId: PROJECT_ID, databaseId: "(default)" });
 }
@@ -508,7 +507,6 @@ test("tripwire: the final pass logs final_pass_family_present when the purged fa
   logger.error = (...args) => { errors.push(args); };
   try {
     assert.deepEqual(await request(uid, clock), { state: "inProgress", family_cases: ["lastParent"] });
-    // The Rules refuse this create; the admin SDK stands in for a family document that exists anyway.
     await familyRef.set(familyFields({ createdBy: "someone-else", activeParents: ["someone-else"], now: NOW }));
     await sweepUntilCompleted(uid, clock);
   } finally {

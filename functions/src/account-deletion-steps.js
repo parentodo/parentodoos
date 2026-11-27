@@ -177,7 +177,6 @@ async function finalPass(ctx) {
   const fence = await readFence(ctx);
   for (const { familyId } of fenceFamilies(fence, ["lastParent"]).filter((entry) => entry.purged)) {
     const familyRef = ctx.db.collection("family").doc(familyId);
-    // Tripwire (owner, 2026-11-27): the tombstone makes a family here impossible, so one is logged. No IDs in the log.
     if ((await familyRef.get()).exists) logger.error("final_pass_family_present", { databaseId: ctx.databaseId });
     await ctx.db.recursiveDelete(familyRef);
   }

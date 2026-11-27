@@ -1,5 +1,4 @@
 "use strict";
-// An in-memory Firestore with the calls these scripts make. A test can never reach a real project through it.
 function fakeDb(collections, { readOnly = false } = {}) {
   const writes = [];
   const store = Object.fromEntries(Object.entries(collections).map(([name, docs]) => [name, new Map(Object.entries(docs))]));

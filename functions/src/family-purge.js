@@ -79,10 +79,6 @@ async function deleteOperationTargets(collectionRef, timing) {
 
 // Purges family/{id} and everything under it, chunk by chunk, checking the deadline between chunks.
 // Returns { state: "purged" | "notEligible" | "deadline" }. A rerun after "deadline" picks up where it stopped.
-// The tombstone purgedFamilies/{id} is written once the family is eligible and before the first delete, by every
-// caller. The family document is the last delete, so family/{id} is gone only while its tombstone exists, and the
-// Rules (validFamilyCreate) refuse a create at a tombstoned ID: no sweep still pending can meet a reborn family.
-// markRecheck (the daily purge, D6) adds recheck_after, so a run that dies mid-purge or after it still gets its re-check.
 async function purgeFamily(db, familyRef, now, { deadline = null, clock = () => now, markRecheck = false } = {}) {
   const timing = { deadline, clock };
   const snap = await familyRef.get();
@@ -105,13 +101,10 @@ async function purgeFamily(db, familyRef, now, { deadline = null, clock = () => 
   return { state: "purged", deletedCount };
 }
 
-// merge keeps the recheck_after of a daily run that died. The tombstone is never deleted.
 async function writeTombstone(db, familyId, now, markRecheck) {
   const recheck = markRecheck ? { recheck_after: new Date(now.getTime() + DAY_MS) } : {};
   await db.collection("purgedFamilies").doc(familyId).set({ purged_at: now, ...recheck }, { merge: true });
 }
-
-// The daily purge's final pass (D6): one day after a purge, delete anything a racing cascade wrote under the family.
 
 async function recheckPurgedFamilies(db, now, limit = 100) {
   const markers = await db.collection("purgedFamilies").where("recheck_after", "<=", now).limit(limit).get();
@@ -121,7 +114,6 @@ async function recheckPurgedFamilies(db, now, limit = 100) {
     // re-marks it, so its marker stays and its path is not swept here (the model's DailyRecheck guard).
     if ((await familyRef.get()).exists) continue;
     await db.recursiveDelete(familyRef);
-    // The tombstone stays (the ID stays refused); without recheck_after it leaves the re-check queue.
     await marker.ref.update({ recheck_after: FieldValue.delete() });
   }
   return { recheckedCount: markers.size };

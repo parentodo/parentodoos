@@ -48,7 +48,6 @@ test("family ID reuse: the re-check keeps the tombstone and only takes it out of
   assert.deepEqual(cleared, ["gone"], "recheck_after is cleared, so the marker is no longer due");
 });
 
-// purgeFamily against a fake db that records every write and delete in order.
 function purgeDb(now) {
   const log = [];
   const past = new Date(now.getTime() - 1000);

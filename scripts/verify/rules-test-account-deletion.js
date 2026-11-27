@@ -77,8 +77,6 @@ async function run() {
   await expectDenied("a fenced uid cannot bootstrap a family", commit(bootstrap, fenced.idToken));
   if (await readAdmin(`family/${familyId}`)) throw new Error("the fenced bootstrap left a family document");
 
-  // Family ID reuse: a purge writes the permanent tombstone purgedFamilies/{id}, and no client may create a family
-  // at that ID again, before its recheck (recheck_after set) or after it (recheck_after cleared).
   for (const [label, tombstone] of [["before its recheck", { purged_at: ts(), recheck_after: ts() }], ["after its recheck", { purged_at: ts() }]]) {
     const former = await signUp("former-member");
     const unlinked = userDoc(null, null, { uid: s(former.localId) });

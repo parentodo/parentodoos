@@ -63,8 +63,6 @@ test("--project is required, there is no default project, and the dry run is the
   assert.equal(parseArgs(["--project", "p", "--apply"]).apply, true);
 });
 
-// Account deletion purged families without a tombstone before this deploy. A family re-created at such an ID since
-// then is live, and the pending final pass would delete it. Neither its tombstone nor the reborn check may hide it.
 const rebornBeforeDeploy = () => ({
   accountDeletions: {
     u: { database_done: false, families: { f1: { case: "lastParent", purged: true }, f2: { case: "lastParent", purged: true } } },

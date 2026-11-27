@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Read-only owner check before the family ID tombstone deploy, per database:
-// (a) pre-deploy: lastParent families of unfinished account deletions (the backfill's set; 0 means skip the backfill)
-//     pendingLiveNow: those whose family/{id} exists now (the backfill skips them and exits 2; ask the owner)
-// (b) reborn: families whose ID has a purgedFamilies tombstone and a created_at later than its purged_at
 const { pendingSweepFamilies, liveNowRows, rebornFamilies, parseArgs, openDatabase } = require("./family-id-tombstone-queries");
 
 const USAGE = [

@@ -10,7 +10,6 @@ const s = (value) => (value == null ? { nullValue: null } : { stringValue: value
 const ts = (value = AT) => ({ timestampValue: new Date(value).toISOString() });
 const arr = (values) => ({ arrayValue: { values } });
 
-// An Auth user with users/{uid} unlinked (family_id and member_id null), as after a leave or a purge.
 async function unlinkedClient(auth, db, label) {
   const email = `${uniqueId(label)}@parentodo.test`;
   const user = await auth.createUser({ email, password: "test1234" });
@@ -28,7 +27,6 @@ async function unlinkedClient(auth, db, label) {
   return { uid: user.uid, idToken: (await response.json()).idToken };
 }
 
-// Commits the bootstrap batch for familyId in the (default) database. Returns { status, body }.
 async function commitBootstrap(db, client, familyId) {
   const user = (await db.collection("users").doc(client.uid).get()).data();
   const base = `projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -58,8 +56,6 @@ async function commitBootstrap(db, client, familyId) {
   return { status: response.status, body: await response.text() };
 }
 
-// The linked-family proof's predicate (proof-family-deleted/linked-family): the uids whose users doc
-// names a family_id whose family document is missing.
 async function linkedToMissingFamily(db, uids) {
   const dangling = [];
   for (const uid of uids) {

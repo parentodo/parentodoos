@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// One-shot backfill before the Rules deploy (design section 5): a tombstone purgedFamilies/{familyId} { purged_at }
-// for every lastParent family of an unfinished account deletion. Dry run by default; --apply writes. Idempotent: an
-// existing tombstone is left as it is, so a rerun writes nothing. Deploy order: functions, this, then the Rules.
 const { pendingSweepFamilies, liveNowRows, parseArgs, openDatabase } = require("./family-id-tombstone-queries");
 
 const USAGE = [
@@ -33,7 +30,6 @@ async function run(options, dbFor, now = new Date()) {
   return report;
 }
 
-// Resolves the exit code; the tests inject dbFor.
 async function main(argv, dbFor = (database, project) => openDatabase(project, database)) {
   const options = parseArgs(argv);
   if (options.help) {
