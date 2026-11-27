@@ -1,5 +1,5 @@
 "use strict";
-// A signed-in client's family bootstrap batch (FamilyCreation.swift) committed through the emulator's
+// A signed-in client's family bootstrap batch committed through the emulator's
 // Rules-enforced REST API with the user's ID token, never the admin SDK, so the Rules decide.
 const { uniqueId } = require("./account-deletion-fixtures");
 
@@ -13,10 +13,9 @@ const arr = (values) => ({ arrayValue: { values } });
 async function unlinkedClient(auth, db, label) {
   const email = `${uniqueId(label)}@parentodo.test`;
   const user = await auth.createUser({ email, password: "test1234" });
-  const now = AT;
   await db.collection("users").doc(user.uid).set({
-    uid: user.uid, email, signUpDate: now, lastLoginDate: now, locale: "en_US", onboarded: false,
-    created_at: now, updated_at: now, family_id: null, member_id: null,
+    uid: user.uid, email, signUpDate: AT, lastLoginDate: AT, locale: "en_US", onboarded: false,
+    created_at: AT, updated_at: AT, family_id: null, member_id: null,
   });
   const response = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`, {
     method: "POST",

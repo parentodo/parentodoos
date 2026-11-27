@@ -1,6 +1,4 @@
 "use strict";
-// Account deletion against an in-memory Firestore: deleting a user whose family_id names a missing family erases the
-// only trace an old revision's final pass leaves (the check's danglingUserLinks row), so the deletion logs it.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const logger = require("firebase-functions/logger");

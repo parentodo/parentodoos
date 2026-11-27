@@ -1,5 +1,4 @@
 "use strict";
-// Path-keyed in-memory Firestore: enough of the Admin SDK surface for family-purge.js and account-deletion-steps.js.
 function memDb(seed = {}, hooks = {}) {
   const docs = new Map();
   for (const [col, byId] of Object.entries(seed)) for (const [id, data] of Object.entries(byId)) docs.set(col + "/" + id, structuredClone(data));

@@ -1,6 +1,4 @@
 "use strict";
-// Preload (node --require) for tests that spawn the real CLIs: firebase-admin resolves to an in-memory fakeDb seeded
-// from FAMILY_ID_TOMBSTONE_SEEDS ({ [database]: collections }), and any other Google client load throws.
 const Module = require("node:module");
 const { fakeDb } = require("./family-id-tombstone-fake-db");
 

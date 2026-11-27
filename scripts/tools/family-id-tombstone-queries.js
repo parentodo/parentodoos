@@ -3,7 +3,6 @@ const path = require("node:path");
 
 const DEFAULT_DATABASES = ["parentodo-dev", "parentodo-prod"];
 
-// One row per lastParent entry of every accountDeletions fence, finished or not.
 async function lastParentRows(db) {
   const fences = await db.collection("accountDeletions").get();
   const rows = [];
@@ -28,12 +27,9 @@ const LIVE_NOW_OUTCOME = {
 
 const liveNowRows = (rows) => pendingRows(rows).filter((row) => row.liveNow).map(({ familyId, uid, purged }) => ({ familyId, uid, purged }));
 
-// A family/{id} only a purge deletes, so a gone family with no tombstone is a purged ID that can be created again.
 const purgedNoTombstoneRows = (rows) => rows.filter((row) => !row.liveNow && !row.tombstoned)
   .map(({ familyId, uid, purged, finished }) => ({ familyId, uid, purged, finished }));
 
-// An old revision's final pass deletes a family created again at a purged ID with no log line and leaves its users
-// linked, so a user whose family_id names a missing family is the only sign left.
 async function danglingUserLinks(db) {
   const users = await db.collection("users").get();
   const familyExists = {};
