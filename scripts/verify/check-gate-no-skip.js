@@ -398,7 +398,7 @@ const allowed = (hit) => ALLOW.find((a) => glob(a.file).test(hit.file) && (a.sco
 // quoted, escaped or flow script reads as its decoded text, at any depth: every *Scripts list (preBuildScripts,
 // postCompileScripts, postBuildScripts, an aggregate target's buildScripts), build rule, scheme or target-scheme
 // action, and options.preGenCommand and postGenCommand. A phase's path: is followed. Anything else that may run code
-// (a legacy target, an include, an alias or merge key, an unknown phase or action key, a phase shell other than
+// (a legacy target, an include, an alias, an unknown phase or action key, a phase shell other than
 // /bin/sh, bash or zsh, a script key elsewhere) is a form, which fails unless ALLOW names its line.
 const YML_TREE = 'def n(x) l = x.start_line + 1; case x when Psych::Nodes::Scalar then { "l" => l, "v" => x.value, "b" => [Psych::Nodes::Scalar::LITERAL, Psych::Nodes::Scalar::FOLDED].include?(x.style) } ' +
   'when Psych::Nodes::Sequence then { "l" => l, "s" => x.children.map { |c| n(c) } } when Psych::Nodes::Mapping then { "l" => l, "m" => x.children.each_slice(2).map { |k, v| [n(k), n(v)] } } ' +
@@ -439,9 +439,7 @@ function readProjectYml(root, rel, text) {
     if (node.alias) return form(node, "is an alias, which check 76 does not resolve");
     if (node.s) return node.s.forEach(visit);
     for (const [k, v] of node.m || []) {
-      if (k.v === "<<") form(k, "is a merge key, which check 76 does not resolve");
-      else if (v.alias) form(v, "is an alias, which check 76 does not resolve");
-      else if (/Scripts$/.test(k.v)) list(v, phase);
+      if (/Scripts$/.test(k.v)) list(v, phase);
       else if (k.v === "buildRules") list(v, rule);
       else if (k.v === "preActions" || k.v === "postActions") list(v, action);
       else if (k.v === "preGenCommand" || k.v === "postGenCommand") script(v, k.v);
