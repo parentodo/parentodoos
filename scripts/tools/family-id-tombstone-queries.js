@@ -17,8 +17,8 @@ async function pendingSweepFamilies(db) {
 }
 
 const LIVE_NOW_OUTCOME = {
-  true: "its account deletion's final pass deletes it",
-  false: "step 5 of its account deletion purges it if it is the original family, or fails with family_purge_not_eligible on every retry if it was created again; the final pass does not run for it",
+  true: "if it does not name the deleting uid, its account deletion's final pass deletes it with everything under it; if it does, the deletion reruns step 1 on it first and the outcome depends on its members, so stop and ask the owner",
+  false: "step 5 of its account deletion purges it, whoever created it, if at that point it has no active parent, a deleted_at and a scheduled_hard_delete_at in the past; otherwise step 5 fails with family_purge_not_eligible and retries, and the final pass does not run while it fails",
 };
 
 const liveNowRows = (rows) => rows.filter((row) => row.liveNow).map(({ familyId, uid, purged }) => ({ familyId, uid, purged }));

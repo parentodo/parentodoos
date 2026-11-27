@@ -105,8 +105,8 @@ for (const apply of [false, true]) {
     assert.equal(code, 2);
     assert.match(out.join("\n"), /"needsOwnerDecision"/, "the report is printed before the exit");
     const stderr = errors.join("\n");
-    assert.match(stderr, /parentodo-dev: f1 \(uid u, purged true\): its account deletion's final pass deletes it\n/);
-    assert.match(stderr, /parentodo-dev: f3 \(uid w, purged false\): step 5 of its account deletion purges it if it is the original family, or fails with family_purge_not_eligible on every retry if it was created again; the final pass does not run for it\n/);
+    assert.match(stderr, /parentodo-dev: f1 \(uid u, purged true\): if it does not name the deleting uid, its account deletion's final pass deletes it/);
+    assert.match(stderr, /parentodo-dev: f3 \(uid w, purged false\): step 5 of its account deletion purges it, whoever created it, if at that point it has no active parent, a deleted_at and a scheduled_hard_delete_at in the past/);
     assert.doesNotMatch(stderr, /purged false\)[^\n]*final pass deletes/, "a purged false row never claims the final pass deletes it");
     assert.match(errors.join("\n"), /stop and ask the owner/);
   });
@@ -180,8 +180,9 @@ test("P2: a family an old-instance purge deletes after the backfill read it gets
 
 test("the usage texts give each purged flag its own outcome and say when to rerun", () => {
   for (const usage of [backfill.USAGE, check.USAGE]) {
-    assert.match(usage, /purged true: its account deletion's final pass deletes it\./);
-    assert.match(usage, /purged false: step 5 of its account deletion purges it if it is the original family, or fails with family_purge_not_eligible on every retry if it was created again; the final pass does not run for it\./);
+    assert.match(usage, /purged true: if it does not name the deleting uid, its account deletion's final pass deletes it with everything under it; if it does, [^\n]*stop and ask the owner\./);
+    assert.match(usage, /purged false: step 5 of its account deletion purges it, whoever created it, if at that point it has no active parent, a deleted_at and a scheduled_hard_delete_at in the past; otherwise step 5 fails with family_purge_not_eligible and retries, and the final pass does not run while it fails\./);
+    assert.doesNotMatch(usage, /created again; the final pass|if it was created again/, "no outcome is predicted from who created the family");
     assert.match(usage, /after the Rules deploy/i);
   }
   assert.match(backfill.USAGE, /Rerun with --apply until it exits 0 before the Rules deploy/);
@@ -198,4 +199,32 @@ test("parseArgs refuses an option-looking --database and a blank --project", () 
   assert.throws(() => parseArgs(["--project", "-h"]), /--project needs a project ID, got "-h"/);
   assert.deepEqual(parseArgs(["--help"]), { project: null, databases: ["parentodo-dev", "parentodo-prod"], apply: false, help: true });
   assert.deepEqual(parseArgs(["--project", "p", "--database", "parentodo-prod"]).databases, ["parentodo-prod"]);
+});
+
+test("A3: the purged false text follows the family's state, so a family created again whose last parent left is purged by step 5", async () => {
+  const { familyHardDeleteEligibility } = require("../../functions/src/lifecycle-retention");
+  const left = new Date("2026-11-26T11:00:00Z");
+  const createdAgainThenLeft = {
+    id: "F", created_by: "x", user_ids: [], active_parent_user_ids: [], archived_parent_user_ids: ["x"],
+    created_at: new Date("2020-01-01T00:00:00Z"), deleted_at: left, scheduled_hard_delete_at: left, deletion_requested_by: "x",
+  };
+  assert.equal(familyHardDeleteEligibility(createdAgainThenLeft, NOW).eligible, true, "step 5's purgeFamily purges it");
+  assert.equal(familyHardDeleteEligibility({ ...createdAgainThenLeft, active_parent_user_ids: ["x"] }, NOW).reason, "active_parents_remaining");
+  assert.equal(familyHardDeleteEligibility({ ...createdAgainThenLeft, scheduled_hard_delete_at: new Date("2026-12-27T00:00:00Z") }, NOW).reason, "not_due");
+  assert.equal(familyHardDeleteEligibility({ ...createdAgainThenLeft, deleted_at: null }, NOW).reason, "missing_deleted_at");
+  const { LIVE_NOW_OUTCOME } = require("./family-id-tombstone-queries");
+  assert.match(LIVE_NOW_OUTCOME.false, /purges it, whoever created it, if at that point it has no active parent, a deleted_at and a scheduled_hard_delete_at in the past/);
+  assert.doesNotMatch(LIVE_NOW_OUTCOME.false, /created again/);
+
+  const { db } = fakeDb({ accountDeletions: { x: { database_done: false, families: { F: { case: "lastParent", purged: false } } } }, family: { F: createdAgainThenLeft } });
+  const errors = [];
+  const { log, error } = console;
+  console.log = () => {};
+  console.error = (line) => errors.push(line);
+  try {
+    assert.equal(await backfill.main(["--project", "fake", "--database", "parentodo-dev"], () => db), 2);
+  } finally {
+    Object.assign(console, { log, error });
+  }
+  assert.match(errors.join("\n"), /F \(uid x, purged false\): step 5 of its account deletion purges it, whoever created it/);
 });
