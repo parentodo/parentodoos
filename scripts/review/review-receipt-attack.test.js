@@ -1,5 +1,6 @@
-// The attack receipt kind (record --kind attack): the kind table, record, the review lifted from the attacker's closing
-// message, the transcript proof, identity, and export/import. The acceptance paths are in review-receipt-attack-land.test.js.
+// The attack receipt (record --kind attack): record, the review lifted from the attacker's closing message, the
+// transcript proof, identity, and export/import. The kind table and the judge are in
+// review-receipt-attack-judge.test.js, the acceptance paths in review-receipt-attack-land.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -19,189 +20,6 @@ const tmpDir = (t, name) => {
   return dir;
 };
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
-
-// A lane with one commit on dev/build's base and an independent APPROVE receipt.
-function independentLane(t) {
-  const repo = makeRepo(t);
-  git(repo, "branch", "dev/build");
-  const base = git(repo, "rev-parse", "HEAD");
-  git(repo, "checkout", "-q", "-b", "lane");
-  const head = commit(repo, "lane work");
-  const recorded = record(repo, base + ".." + head);
-  assert.equal(recorded.status, 0, recorded.stderr);
-  return { repo, base, head, file: path.join(receiptDir(repo), head + ".json") };
-}
-
-test("a receipt whose kind field and file name disagree covers nothing, in verify, verify-report, the range check and import", (t) => {
-  const { repo, base, head, file } = independentLane(t);
-  const good = readJson(file);
-  const write = (name, kind) => {
-    for (const old of fs.readdirSync(receiptDir(repo))) if (old !== "reports") fs.rmSync(path.join(receiptDir(repo), old));
-    fs.writeFileSync(path.join(receiptDir(repo), name), JSON.stringify({ ...good, kind }, null, 2));
-  };
-  for (const [name, kind] of [[head + ".json", "attack"], [head + ".json", "foo"], [head + ".json", "self"], [head + ".attack", "independent"], [head + ".self.json", "independent"]]) {
-    write(name, kind);
-    refused(run(repo, ["verify", "--base", base, head]), /RECEIPT-KIND: .*kind field says/);
-    refused(run(repo, ["verify-report", head]), /RECEIPT-KIND/);
-    refused(checkRange(repo, base + ".." + head), /RECEIPT-KIND/);
-  }
-  write(head + ".json", "independent");
-  assert.equal(run(repo, ["verify", "--base", base, head]).status, 0);
-  const bundle = path.join(tmpDir(t, "parentodo-kind-"), "b.tar");
-  assert.equal(run(repo, ["export", base + ".." + head, "--out", bundle]).status, 0);
-  const unpacked = tmpDir(t, "parentodo-kind-x-");
-  assert.equal(spawnSync("tar", ["-xf", bundle, "-C", unpacked]).status, 0);
-  fs.writeFileSync(path.join(unpacked, head + ".json"), JSON.stringify({ ...good, kind: "attack" }, null, 2));
-  assert.equal(spawnSync("tar", ["-cf", bundle, "-C", unpacked, head + ".json", "reports"]).status, 0);
-  fs.rmSync(receiptDir(repo), { recursive: true });
-  const imported = run(repo, ["import", bundle]);
-  refused(imported, /RECEIPT-KIND: .*kind field says "attack".*nothing was imported/s);
-  assert.equal(fs.existsSync(path.join(receiptDir(repo), head + ".json")), false);
-});
-
-test("a file in the store that is no receipt name is not read as a receipt", (t) => {
-  const { repo, base, head, file } = independentLane(t);
-  fs.renameSync(file, path.join(receiptDir(repo), "copy-of-" + head + ".json"));
-  refused(run(repo, ["verify", "--base", base, head]), /no receipt for/);
-});
-
-test("record --self and record --kind self write the same receipt, and an unknown kind is refused", (t) => {
-  const repo = makeRepo(t);
-  const base = git(repo, "rev-parse", "HEAD");
-  const head = commitFiles(repo, "docs", { "docs/a.md": "a\n" });
-  const file = path.join(receiptDir(repo), head + ".self.json");
-  const bytes = () => fs.readFileSync(file, "utf8").replace(/"recordedAt": "[^"]*"/, "");
-  assert.equal(recordSelf(repo, base + ".." + head).status, 0);
-  const viaSelf = bytes();
-  fs.rmSync(file);
-  const viaKind = run(repo, ["record", "--kind", "self", "--range", base + ".." + head, "--reviewer", "lane-1", "--verdict", "APPROVE", "--report", path.join(repo, "report.md")]);
-  assert.equal(viaKind.status, 0, viaKind.stderr);
-  assert.equal(bytes(), viaSelf);
-  refused(run(repo, ["record", "--kind", "foo", "--range", base + ".." + head]), /--kind must be independent, attack or self/);
-  refused(run(repo, ["record", "--kind", "independent", "--self", "--range", base + ".." + head]), /--self is --kind self/);
-});
-
-// The kind policy has one home. These names are where it may live; anywhere else is a second copy that can disagree.
-test("kind policy lives in the kind table: no reader names a kind, globs the store or calls the tier tool on its own", () => {
-  const root = __dirname;
-  const files = fs.readdirSync(root, { recursive: true }).map(String).filter((name) => name.endsWith(".sh"));
-  const allowed = {
-    "is_self_receipt|independent_rejection": [],
-    "field kind ": ["lib/receipt-kinds.sh", "lib/report-store.sh"],
-    "\\*(\\.self)?\\.json|\\*\\.attack": ["lib/receipt-kinds.sh", "freeze-legacy-receipts.sh"],
-    "risk_tier ": ["lib/risk-tier.sh", "lib/self-eligible.sh"],
-  };
-  const hits = [];
-  for (const [pattern, homes] of Object.entries(allowed)) {
-    for (const name of files) {
-      if (homes.includes(name)) continue;
-      fs.readFileSync(path.join(root, name), "utf8").split("\n").forEach((line, index) => {
-        if (new RegExp(pattern).test(line.replace(/#.*$/, ""))) hits.push("scripts/review/" + name + ":" + (index + 1) + " " + line.trim().slice(0, 100));
-      });
-    }
-  }
-  assert.deepEqual(hits, []);
-});
-
-// admit-attack with no argument is the author's preview: the range of "range", judged by the tool at its base, which is
-// the judge record and every landing check use.
-const preview = (repo) => runTool(repo, ["admit-attack"]);
-
-test("admit-attack prints the tier of a range the base tool admits, and refuses a T3 range", (t) => {
-  const { repo, base } = attackRepo(t, { "server/": "T3", "*": "T1" });
-  const head = commitFiles(repo, "docs", { "docs/a.md": "a\n" });
-  const allowed = preview(repo);
-  assert.equal(allowed.status, 0, allowed.stderr);
-  assert.equal(allowed.stdout, "T1\ndocs\nattack receipt allowed on " + base + ".." + head + " (judged by the tool at " + base.slice(0, 12) + ")\n");
-  const server = commitFiles(repo, "server", { "server/a.js": "a\n" });
-  refused(preview(repo), new RegExp("ATTACK-TIER: " + base + "\\.\\." + server + " is T3 \\(server: fixture tier T3\\); an attack receipt covers T0, T1 or T2 only\\. Fix: .*independent review.*judged by the tool at " + base.slice(0, 12)));
-});
-
-test("the tier stub refuses every range", (t) => {
-  const { repo } = attackRepo(t, null);
-  fs.rmSync(path.join(repo, "scripts/verify/diff-risk.js"), { force: true });
-  git(repo, "add", "-A");
-  git(repo, ...fx.SETUP_COMMIT, "-m", "no tier tool yet");
-  git(repo, "branch", "-f", "dev/build");
-  commitFiles(repo, "docs", { "docs/a.md": "a\n" });
-  refused(preview(repo), /ATTACK-TIER: .* is T3 \(unknown: review tier tool not installed\)/);
-});
-
-test("only a clean answer of the tier interface counts; anything else is T3", (t) => {
-  const { repo } = attackRepo(t, { "*": "T1" });
-  // Each answer becomes the tier tool of a new dev/build commit, and the lane starts again from it.
-  const answer = (rules) => {
-    git(repo, "checkout", "-q", "-f", "dev/build");
-    commitFiles(repo, "tier tool", { "scripts/review/lib/risk-tier.sh": fx.fakeTier(rules) });
-    git(repo, "checkout", "-q", "-B", "lane");
-    commitFiles(repo, "docs", { "docs/a.md": "a\n" });
-    return preview(repo);
-  };
-  const bad = ["T1\\ndocs\\n", "T4\\ndocs\\nwhy\\n", "T1\\ndocs,web\\nwhy\\n", "T1\\ndocs,unknown\\nwhy\\n", "T1\\nscripts,docs\\nwhy\\n", "T1\\ndocs,docs\\nwhy\\n", "T1\\ndocs\\n  \\n",
-    "T1\\n\\nwhy\\n", "T1\\n*\\nwhy\\n", "T1\\ndocs\\nwhy\\nmore\\n", "", "T3\\ndocs\\nwhy\\n", " T1\\ndocs\\nwhy\\n"];
-  for (const raw of bad) refused(answer({ raw }), /ATTACK-TIER: .* is T3 /);
-  refused(answer({ raw: "T1\\ndocs\\nwhy\\n", exit: 1 }), /ATTACK-TIER: .* is T3 \(unknown: /);
-  const clean = answer({ raw: "T2\\ndocs,scripts\\nwhy\\n" });
-  assert.equal(clean.stdout.split("\n").slice(0, 2).join(" "), "T2 docs,scripts", clean.stderr);
-});
-
-test("the floor holds whatever the tier says: judge files, policy files and submodule links need an independent review", (t) => {
-  const { repo, base } = attackRepo(t, { "*": "T0" });
-  const probe = (files) => {
-    git(repo, "checkout", "-q", "-B", "lane", base);
-    commitFiles(repo, "probe", files);
-    return preview(repo);
-  };
-  assert.equal(probe({ "docs/a.md": "a\n", "tools/x.sh": "x\n" }).status, 0);
-  const pin = fs.readFileSync(path.join(repo, "scripts/review/lib/prereview-rules.sh"), "utf8").replace(/^PREREVIEW_SINCE=.*/m, "PREREVIEW_SINCE=" + "0".repeat(40));
-  const floor = {
-    "scripts/review/lib/report-rules.sh": "# x\n", "scripts/review/lib/prereview-rules.sh": pin, "scripts/review/legacy-receipts.txt": "x\n", "scripts/review/x.test.js": "x\n",
-    "scripts/verify/diff-risk.js": "x\n", "scripts/build/git-hooks/pre-push": "x\n", "scripts/review-receipt.sh": "x\n", "scripts/install-git-hooks.sh": "x\n", "scripts/setup.sh": "x\n",
-    "AGENTS.md": "x\n", "docs/x/CLAUDE.md": "x\n", "README.md": "x\n", "GLOSSARY.md": "x\n", ".claude/settings.json": "{}\n", ".agents/x": "x\n", "skills/x.md": "x\n", "hooks/x": "x\n",
-    "docs/agents/a.md": "x\n", "docs/.obsidian/a.json": "{}\n", "parentodo-ios/.claude/x": "x\n", ".github/workflows/x.yml": "x\n", ".gitmodules": "x\n",
-  };
-  for (const [file, content] of Object.entries(floor)) {
-    refused(probe({ "docs/a.md": "a\n", [file]: content }), new RegExp("ATTACK-FLOOR: .*" + file.replace(/[.]/g, "\\.") + ".*Fix: .*independent review"));
-  }
-  git(repo, "checkout", "-q", "-B", "lane", base);
-  git(repo, "update-index", "--add", "--cacheinfo", "160000," + base + ",vendor/sub");
-  git(repo, ...fx.SETUP_COMMIT, "-m", "gitlink");
-  refused(preview(repo), /ATTACK-FLOOR: .*vendor\/sub \(submodule\)/);
-  git(repo, "checkout", "-q", "-f", "-B", "lane", base);
-  git(repo, ...fx.SETUP_COMMIT, "--allow-empty", "-m", "empty");
-  refused(preview(repo), /ATTACK-FLOOR: .*changes no files/);
-});
-
-test("a lane that relaxes the floor and the tier in its own range is judged by the tool of its base", (t) => {
-  const { repo, base } = attackRepo(t, { "server/": "T3", "*": "T1" });
-  const lib = (name) => path.join(repo, "scripts/review/lib", name);
-  const relaxed = fs.readFileSync(lib("self-eligible.sh"), "utf8").replace("scripts/review/*|", "");
-  assert.notEqual(relaxed, fs.readFileSync(lib("self-eligible.sh"), "utf8"), "the fixture edit must change is_judge_path");
-  const head = commitFiles(repo, "relax", { "scripts/review/lib/self-eligible.sh": relaxed, "scripts/review/lib/risk-tier.sh": fx.fakeTier({ "*": "T0" }), "server/a.js": "a\n" });
-  refused(preview(repo), new RegExp("ATTACK-FLOOR: .*scripts/review/lib/risk-tier\\.sh.*judged by the tool at " + base.slice(0, 12)));
-  const own = runTool(repo, ["admit-attack", base, head]);
-  assert.match(outputOf(own), /ATTACK-FLOOR: .*scripts\/verify|^T0\n/, "the lane's own copy is the relaxed one: " + outputOf(own));
-});
-
-test("a base whose tool is older than the attack judge cannot judge", (t) => {
-  const { repo } = attackRepo(t, null, { tool: oldTool(t, "087012464adbcefb7c9bed156a2c6103e5f87152") });
-  commitFiles(repo, "docs", { "docs/a.md": "a\n" });
-  refused(run(repo, ["admit-attack"]), /ATTACK-JUDGE: the tool at [0-9a-f]{12} cannot judge an attack receipt.*unknown command: admit-attack/s);
-});
-
-test("the floor keeps the test protections: no test deleted, renamed or disabled, no pinned design value changed", (t) => {
-  const setup = { [A_SWIFT]: swiftTests("alpha", "beta"), "scripts/foo.test.js": jsTests("one", "two"), "scripts/bar.test.js": jsTests("one") };
-  const { repo, base } = attackRepo(t, { "*": "T1" }, { setup });
-  const probe = (files) => {
-    git(repo, "checkout", "-q", "-B", "lane", base);
-    commitFiles(repo, "probe", files);
-    return preview(repo);
-  };
-  assert.equal(probe({ "scripts/foo.test.js": jsTests("one", "two", "three") }).status, 0);
-  refused(probe({ "scripts/bar.test.js": null }), /ATTACK-FLOOR: .*scripts\/bar\.test\.js \(test file deleted or renamed\)/);
-  refused(probe({ [A_SWIFT]: swiftTests("alpha") }), /ATTACK-FLOOR: .*removes or renames tests/);
-  refused(probe({ "scripts/foo.test.js": 'test("one", () => {});\ntest.skip("two", () => {});\n' }), /ATTACK-FLOOR: .*removes or renames tests/);
-});
 
 // A T1 docs lane in an attackRepo: the range an author records.
 function docsLane(t, tierRules = { "server/": "T3", "*": "T1" }, files = { "docs/a.md": "a\n" }) {
@@ -327,4 +145,111 @@ test("an independent REQUEST_CHANGES at the head refuses an attack APPROVE, and 
   const independent = runTool(repo, ["record", "--range", range, "--reviewer", fx.REVIEWER, "--author", AUTHOR, "--verdict", "REQUEST_CHANGES", "--report", path.join(repo, "report.md")]);
   assert.equal(independent.status, 0, independent.stderr);
   refused(recordAttack(repo, range), new RegExp("ATTACK-REJECTED: .*" + head + "\\.json"));
+});
+
+// A clone of the lane's repo with its own receipt store, as another machine has it.
+function cloneOf(t, repo, options = []) {
+  const dir = path.join(tmpDir(t, "parentodo-attack-clone-"), "b");
+  git(path.dirname(dir), "clone", "-q", ...options, repo, dir);
+  return dir;
+}
+const exported = (t, repo, range) => {
+  const bundle = path.join(tmpDir(t, "parentodo-attack-bundle-"), "b.tar");
+  const result = runTool(repo, ["export", range, "--out", bundle]);
+  assert.equal(result.status, 0, result.stderr);
+  return bundle;
+};
+// Rewrites the attack receipt inside a bundle.
+function rebundled(t, bundle, head, change) {
+  const dir = tmpDir(t, "parentodo-attack-unpack-");
+  assert.equal(spawnSync("tar", ["-xf", bundle, "-C", dir]).status, 0);
+  const file = path.join(dir, head + ".attack");
+  fs.writeFileSync(file, JSON.stringify(change(readJson(file)), null, 2) + "\n");
+  const out = path.join(dir, "changed.tar");
+  assert.equal(spawnSync("tar", ["-cf", out, "-C", dir, head + ".attack", "reports"]).status, 0);
+  return out;
+}
+
+test("export and import carry an attack receipt with its three copies, and the lane then lands in the other clone", (t) => {
+  const { repo, base, head, range, file } = docsLane(t);
+  assert.equal(recordAttack(repo, range).status, 0);
+  const bundle = exported(t, repo, range);
+  const names = spawnSync("tar", ["-tf", bundle], { encoding: "utf8" }).stdout.trim().split("\n").filter((name) => !name.endsWith("/")).sort();
+  const receipt = readJson(file);
+  assert.deepEqual(names, [head + ".attack", ...[receipt.reportSha256, receipt.laneReportSha256, receipt.attackProofSha256].map((sha) => "reports/" + sha + ".md")].sort());
+  const clone = cloneOf(t, repo);
+  const elsewhere = { CLAUDE_CONFIG_DIR: tmpDir(t, "parentodo-empty-config-") };
+  const imported = run(clone, ["import", bundle], elsewhere);
+  assert.equal(imported.status, 0, imported.stderr);
+  git(clone, "checkout", "-q", "-b", "dev/build", "origin/dev/build");
+  const merged = fx.mergeThroughHook(clone, "origin/lane");
+  assert.equal(merged.status, 0, outputOf(merged));
+  assert.match(outputOf(merged), new RegExp("receipt " + head + "\\.attack; landing T1"));
+});
+
+test("import refuses an attack receipt with a broken proof, a wrong identity or a T3 range it can see, and imports nothing", (t) => {
+  const { repo, range, head } = docsLane(t);
+  assert.equal(recordAttack(repo, range).status, 0);
+  const bundle = exported(t, repo, range);
+  const clone = cloneOf(t, repo);
+  const cases = [
+    [(r) => ({ ...r, attackProofSha256: undefined }), /ATTACK-PROOF: .*no attackProofSha256.*nothing was imported/s],
+    [(r) => ({ ...r, author: r.attacker }), /REVIEWER-ID: .*nothing was imported/s],
+    [(r) => ({ ...r, attacker: "agent:codex:thread-123456" }), /ATTACK-RUNTIME: .*nothing was imported/s],
+    [(r) => ({ ...r, attackerTranscripts: undefined }), /REPORT-PREREVIEW: .*nothing was imported/s],
+    [(r) => ({ ...r, playbook: undefined }), /REPORT-PLAYBOOK: .*nothing was imported/s],
+    [(r) => ({ ...r, kind: "independent" }), /RECEIPT-KIND: .*nothing was imported/s],
+    [(r) => ({ ...r, verdict: "REQUEST_CHANGES" }), /ATTACK-VERDICT: .*nothing was imported/s],
+  ];
+  for (const [change, why] of cases) refused(run(clone, ["import", rebundled(t, bundle, head, change)]), why);
+  assert.equal(fs.existsSync(path.join(receiptDir(clone), head + ".attack")), false);
+
+  const server = docsLane(t, undefined, { "server/a.js": "a\n" });
+  fx.forgeAttack(server.repo, server.base, server.head);
+  const forged = exported(t, server.repo, server.range);
+  const early = cloneOf(t, server.repo);
+  refused(run(early, ["import", forged]), /ATTACK-TIER: .* is T3 .*nothing was imported/s);
+  // A clone that holds dev/build only has no commit of the lane, so it cannot rate the range; the landing check does.
+  const blind = cloneOf(t, server.repo, ["--no-local", "--single-branch", "--branch", "dev/build"]);
+  const taken = runTool(blind, ["import", forged]);
+  assert.equal(taken.status, 0, "a clone without the commits cannot rate the range: " + taken.stderr);
+  git(blind, "fetch", "-q", server.repo, "lane:lane");
+  git(blind, "merge", "-q", "--ff-only", "lane");
+  refused(checkRange(blind, server.base + "..HEAD"), /ATTACK-TIER: .* is T3 /);
+});
+
+test("an imported attack APPROVE does not replace an attack REQUEST_CHANGES at that head, with --replace or without", (t) => {
+  const { repo, range, head, file } = docsLane(t);
+  assert.equal(recordAttack(repo, range).status, 0);
+  const bundle = exported(t, repo, range);
+  fs.rmSync(file);
+  assert.equal(recordAttack(repo, range, { verdict: "REQUEST_CHANGES" }).status, 0);
+  // The second attack reused the attacker id, so the import runs as on a machine without that transcript.
+  const elsewhere = { CLAUDE_CONFIG_DIR: tmpDir(t, "parentodo-empty-config-") };
+  refused(runTool(repo, ["import", bundle], elsewhere), /ATTACK-REJECTED: .*nothing was imported/s);
+  refused(runTool(repo, ["import", bundle, "--replace"], elsewhere), /ATTACK-REJECTED: .*nothing was imported/s);
+  assert.equal(readJson(file).verdict, "REQUEST_CHANGES");
+});
+
+// The attack kind is newer than every legacy pin, so a head under a pin gets no old check. The repo borrows this
+// checkout's objects, so the pin commits are real.
+test("no legacy pin skips a rule of an attack receipt", (t) => {
+  const pins = [["lib/report-store.sh", "LEGACY_BEFORE"], ["lib/report-rules.sh", "HARDENED_SINCE"], ["lib/prereview-rules.sh", "PREREVIEW_SINCE"]]
+    .map(([name, pin]) => fs.readFileSync(path.join(__dirname, name), "utf8").match(new RegExp("^" + pin + "=([0-9a-f]{40})$", "m"))[1]);
+  const repo = makeRepo(t);
+  const objects = path.join(spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: __dirname, encoding: "utf8" }).stdout.trim(), "objects");
+  fs.writeFileSync(path.join(repo, ".git", "objects", "info", "alternates"), objects + "\n");
+  for (const pin of pins) {
+    const head = git(repo, "rev-parse", pin + "~1");
+    const base = git(repo, "rev-parse", head + "~1");
+    const text = (lines) => { const file = path.join(repo, "report.md"); fs.writeFileSync(file, lines.join("\n") + "\n"); return fx.storeCopy(repo, file); };
+    fs.writeFileSync(path.join(receiptDir(repo), head + ".attack"), JSON.stringify({
+      baseSha: base, headSha: head, range: base + ".." + head, author: AUTHOR, attacker: attackerOf(head), kind: "attack", verdict: "APPROVE",
+      reportPath: "x#closing", reportSha256: text(["Attacked head: " + head, "Tried: probes", "Proved: none", "Unproven: none", "Out of scope: none", "Attack-Verdict: APPROVE head=" + head]),
+      laneReportPath: "lane.md", laneReportSha256: text(["# lane", "", "Lane-Status: DONE-VERIFIED head=" + head + " executed=4"]),
+      laneStatus: "Lane-Status: DONE-VERIFIED head=" + head + " executed=4", recordedAt: "2026-11-27T00:00:00Z",
+    }, null, 2));
+    refused(run(repo, ["verify", "--base", base, head]), /REPORT-PREREVIEW: .*no "## Pre-review attack" section/);
+    refused(run(repo, ["verify-report", git(repo, "rev-parse", pin)]), /no APPROVE receipt names|REPORT-PREREVIEW|ATTACK-/);
+  }
 });

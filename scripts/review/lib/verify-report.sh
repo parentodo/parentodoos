@@ -24,10 +24,18 @@ cmd_verify_report() {
     merged_heads_into targets
     [ "${#targets[@]}" -gt 0 ] || fail "verify-report: pass a commit, or run it during a merge (MERGE_HEAD/GITHEAD_* are missing)"
   fi
-  local rev rev_sha
+  # During a merge on the integration line the landing is HEAD..the commit the index would make, as verify-merge
+  # judges it. A lane that merges dev/build into itself lands nothing there; its merged side is checked from the fork.
+  local rev head_sha pending=""
+  if [ $# -eq 0 ]; then
+    head_sha="$(resolve_commit HEAD)"
+    ! on_integration_line "$head_sha" || pending="$(pending_merge)" || exit 1
+  fi
   for rev in "${targets[@]}"; do
     if [ $# -gt 0 ]; then
       cmd_verify_report_one "$rev"
+    elif [ -n "$pending" ]; then
+      cmd_verify_report_one "$rev" "$head_sha" "$pending"
     else
       cmd_verify_report_one "$rev" "$(git merge-base HEAD "$rev")"
     fi
@@ -66,6 +74,15 @@ cmd_verify_report_one() {
   [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
   receipt_kind "$covering" || fail "$RULE_REASON"
   local kind="$RECEIPT_KIND"
+  if [ "$kind" = attack ]; then
+    # receipt_admits has judged the landing. The reports are the attacker's closing message and the lane report, by
+    # the rules of the kind; no legacy pin applies to it.
+    attack_stored_rule "$covering" || fail "$RULE_REASON"
+    stored_report "$covering" reportSha256 "$(field reportPath "$covering")" "" review || fail "$RULE_REASON"
+    [ "$(wc -l <"$STORED_FILE")" -ge 5 ] || fail "$(field reportPath "$covering") is under five lines; a review that short cannot name what it tried"
+    printf '%s: attack review of %s covers %s (closing message, proof %s)\n' "$PROG" "$(field attacker "$covering")" "$rev_sha" "${ATTACK_PROOF_SHA:0:12}"
+    return 0
+  fi
   report_path="$(field reportPath "$covering")"
   stored_report "$covering" reportSha256 "$report_path" "" review || fail "$RULE_REASON"
   report_file="$STORED_FILE"

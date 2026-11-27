@@ -53,7 +53,9 @@ check_merge_receipts() {
     if [ -n "$gate_sha" ] && git -C "$REPO_TOPLEVEL" merge-base --is-ancestor "$merged_head" "$gate_sha" 2>/dev/null; then
       continue
     fi
-    if ! ( cd "$REPO_TOPLEVEL" && ./scripts/review/review-receipt.sh verify-report "$merged_head" >/dev/null 2>&1 ); then
+    # The merge itself, not its merged head: verify-report then judges the landing (first parent..merge), which an
+    # attack receipt needs.
+    if ! ( cd "$REPO_TOPLEVEL" && ./scripts/review/review-receipt.sh verify-report "$sha" >/dev/null 2>&1 ); then
       missing=$((missing + 1))
       echo "    merge without a covering receipt: $(git -C "$REPO_TOPLEVEL" log -1 --oneline "$sha") (merged head ${merged_head:0:8})"
     fi

@@ -374,6 +374,21 @@ verify_with() {
   fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)"
 }
 
+# pending_merge: prints the merge commit the index would make now: its tree, with HEAD and the merged heads as parents.
+# verify-merge and the hook's verify-report judge that commit, so both see the landing the merge will be.
+pending_merge() {
+  local -a incoming=() parents=()
+  local tree sha
+  merged_heads_into incoming
+  [ "${#incoming[@]}" -gt 0 ] || fail "no merge in progress: MERGE_HEAD and GITHEAD_* are missing"
+  parents=(-p "$(resolve_commit HEAD)")
+  for sha in "${incoming[@]}"; do parents+=(-p "$sha"); done
+  tree="$(git write-tree)" || fail "cannot write the index tree to check what this merge adds"
+  GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-review-receipt}" GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-review-receipt@localhost}" \
+    GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-review-receipt}" GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-review-receipt@localhost}" \
+    git commit-tree "$tree" "${parents[@]}" -m tmp || fail "cannot build the merge commit to check what it adds"
+}
+
 cmd_verify_merge() {
   local -a merged_heads=()
   local merge_head
@@ -390,13 +405,8 @@ cmd_verify_merge() {
   local head_sha merge_base merged tmp=""
   head_sha="$(resolve_commit HEAD)"
   if on_integration_line "$head_sha"; then
-    local tree own_paths
-    local -a commit_parents=(-p "$head_sha")
-    for merged in "${merged_heads[@]}"; do commit_parents+=(-p "$merged"); done
-    tree="$(git write-tree)" || fail "cannot write the index tree to check what this merge adds"
-    tmp="$(GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-review-receipt}" GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-review-receipt@localhost}" \
-      GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-review-receipt}" GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-review-receipt@localhost}" \
-      git commit-tree "$tree" "${commit_parents[@]}" -m tmp)" || fail "cannot build the merge commit to check what it adds"
+    local own_paths
+    tmp="$(pending_merge)" || exit 1
     own_paths="$(merge_own_paths "$tmp")"
     [ -z "$own_paths" ] || fail "$(own_content_message "the merge in progress" "$own_paths")"
   fi

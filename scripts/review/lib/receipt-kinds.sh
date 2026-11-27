@@ -74,9 +74,9 @@ head_rejection() {
 # receipt_admits <receipt> <from> <to>: whether this APPROVE receipt may cover the landing <from>..<to>. The one place
 # that holds what each kind needs; callers pass a range and get yes, or ADMIT_REASON. ADMIT_REJECTED holds the
 # rejecting receipt when that is the reason, and ADMIT_NOTE what a success line adds. An empty <from> is the receipt's
-# own base for a self receipt.
+# own base for a self receipt, and no landing for an attack receipt.
 receipt_admits() {
-  local file="$1" from="$2" to="$3" kind head rejected
+  local file="$1" from="$2" to="$3" kind head rejected base
   ADMIT_REASON=""; ADMIT_REJECTED=""; ADMIT_NOTE=""
   receipt_kind "$file" || { ADMIT_REASON="$RULE_REASON"; return 1; }
   kind="$RECEIPT_KIND"
@@ -90,7 +90,24 @@ receipt_admits() {
   fi
   case "$kind" in
     self) self_eligible "${from:-$(field baseSha "$file")}" "$to" || { ADMIT_REASON="$SELF_REASON"; return 1; } ;;
-    *) ADMIT_REASON="ATTACK-JUDGE: this copy of review-receipt.sh cannot judge an attack receipt ($file). Fix: get an independent review."; return 1 ;;
+    attack)
+      if [ -z "$from" ]; then
+        ADMIT_REASON="ATTACK-LANDING: ${file##*/} is an attack receipt, and what it may cover depends on the landing; $to was given with no landing to judge. Fix: check the landing itself: review-receipt.sh verify --report --base <first parent> <merge or landed commit>."
+        return 1
+      fi
+      # The proof and the reports hold on every path, also where only plain verify runs. Then the landing is judged
+      # by the tool of the commit it lands on, and the receipt's own range by the tool of its base: commit by commit a
+      # fast-forward can stay under a tier that the whole lane is over.
+      attack_stored_rule "$file" || { ADMIT_REASON="$RULE_REASON"; return 1; }
+      base="$(field baseSha "$file")"
+      if ! judge_at "$from" "$from" "$to"; then
+        ADMIT_REASON="$JUDGE_REASON"
+        [ "$from..$to" = "$base..$head" ] || ADMIT_REASON+=" (receipt ${file##*/} was recorded on $base..$head)"
+        return 1
+      fi
+      ADMIT_NOTE="; landing $JUDGE_TIER $JUDGE_TOKENS by the tool at ${from:0:12}"
+      [ "$from..$to" = "$base..$head" ] || judge_at "$base" "$base" "$head" || { ADMIT_REASON="$JUDGE_REASON"; return 1; }
+      ;;
   esac
 }
 

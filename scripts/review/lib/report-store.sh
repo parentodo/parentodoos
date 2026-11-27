@@ -110,9 +110,10 @@ cmd_export() {
   for file in ${RECEIPT_FILES[@]+"${RECEIPT_FILES[@]}"}; do
     name="${file##*/}"
     grep -qxF -- "$(field headSha "$file")" <<<"$heads" || continue
-    for key in reportSha256 laneReportSha256; do
+    for key in reportSha256 laneReportSha256 attackProofSha256; do
       sum="$(field "$key" "$file")"
       if [ -z "$sum" ]; then
+        [ "$key" = attackProofSha256 ] && continue
         [ "$key" = laneReportSha256 ] && [ -z "$(field laneReportPath "$file")" ] && continue
         rm -rf "$tmp"; fail "EXPORT: $file has no $key, so another clone could not check its report. Fix: record the receipt again with dev/build's review-receipt.sh."
       fi
@@ -133,7 +134,7 @@ cmd_export() {
 # The receipt as record would have written it: its name, kind and fields, and its reports by the rules record runs.
 # Report copies are read from the bundle dir ($2) or this store.
 import_rule() {
-  local receipt="$1" dir="$2" name="${1##*/}" head verdict kind reviewer sum key file review_copy="" lane_copy=""
+  local receipt="$1" dir="$2" name="${1##*/}" head verdict kind reviewer sum key file review_copy="" lane_copy="" proof_copy="" base
   head="$(field headSha "$receipt")"
   verdict="$(field verdict "$receipt")"
   reviewer="$(field reviewer "$receipt")"
@@ -146,9 +147,12 @@ import_rule() {
   fi
   [[ "$(field baseSha "$receipt")" =~ ^[0-9a-f]{40}$ ]] || { RULE_REASON="IMPORT: $name has no baseSha"; return 1; }
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) RULE_REASON="IMPORT: $name has verdict \"$verdict\""; return 1 ;; esac
-  for key in reportSha256 laneReportSha256; do
+  for key in reportSha256 laneReportSha256 attackProofSha256; do
     sum="$(field "$key" "$receipt")"
     if [ -z "$sum" ]; then
+      # attack_receipt_rule names a missing proof or lane report of an attack receipt itself.
+      [ "$key" = attackProofSha256 ] && continue
+      [ "$key" = laneReportSha256 ] && [ "$kind" = attack ] && continue
       [ "$key" = laneReportSha256 ] && { [ "$kind" = self ] || [ "$verdict" != APPROVE ]; } && [ -z "$(field laneReportPath "$receipt")" ] && continue
       RULE_REASON="IMPORT: $name has no $key, so its report cannot be checked here. Fix: record it again with dev/build's review-receipt.sh on the clone that has the report, then export again."
       return 1
@@ -157,8 +161,23 @@ import_rule() {
     file="$dir/reports/$sum.md"
     [ -f "$file" ] || file="$RECEIPTS_DIR/reports/$sum.md"
     [ -f "$file" ] && [ "$(sha256_of "$file")" = "$sum" ] || { RULE_REASON="IMPORT: $name names $key $sum, and neither the bundle nor this store has that copy"; return 1; }
-    if [ "$key" = reportSha256 ]; then review_copy="$file"; else lane_copy="$file"; fi
+    case "$key" in reportSha256) review_copy="$file" ;; laneReportSha256) lane_copy="$file" ;; *) proof_copy="$file" ;; esac
   done
+  if [ "$kind" = attack ]; then
+    attack_receipt_rule "$receipt" "$review_copy" "$lane_copy" "$proof_copy" || return 1
+    file="$RECEIPTS_DIR/$name"
+    if [ "$verdict" = APPROVE ] && [ -f "$file" ] && [ "$(field verdict "$file")" != APPROVE ]; then
+      RULE_REASON="ATTACK-REJECTED: $file holds the verdict $(field verdict "$file") for $head, and an attack APPROVE does not replace a rejection at the same head, with --replace or without. Fix: fix what was found, commit, and attack the new head"
+      return 1
+    fi
+    # A landing is judged at verify. When this clone holds the range, an APPROVE the base tool would refuse is not
+    # imported at all.
+    base="$(field baseSha "$receipt")"
+    if [ "$verdict" = APPROVE ] && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null; then
+      judge_at "$base" "$base" "$head" || { RULE_REASON="$JUDGE_REASON"; return 1; }
+    fi
+    return 0
+  fi
   if [ "$kind" = self ]; then
     report_rule "$review_copy" "$head" "$verdict" || return 1
     import_prereview_rule "$receipt" "$review_copy" "$head" "$verdict" || return 1
