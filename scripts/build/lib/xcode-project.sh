@@ -29,7 +29,7 @@ xcode_project_ready() {
     [ -n "$pbx" ] || pbx="$PWD/<name>.xcodeproj/project.pbxproj"
   fi
   if [ ! -f "$pbx" ]; then
-    echo "$label: $pbx is missing: this worktree has no generated Xcode project, so xcodebuild would exit 74, and only after the wait for a slot. Fix: copy Parentodo/Resources/GoogleService-Info.plist from the primary checkout if it is missing, then run (cd $dir && xcodegen generate), then run the same command again." >&2
+    echo "$label: $pbx is missing: this worktree has no generated Xcode project, so xcodebuild would exit 74, and only after the wait for a slot. Fix: if Parentodo/Resources/GoogleService-Info.plist is missing, copy GoogleService-Info-dev.plist (tracked, beside project.yml) to it, then run (cd $dir && xcodegen generate), then run the same command again." >&2
     return 2
   fi
   if [ -f "$dir/project.yml" ] && [ "$dir/project.yml" -nt "$pbx" ]; then
@@ -41,7 +41,7 @@ xcode_project_ready() {
 # local-build checks these before it waits for a slot: after the wait, a missing plist or xcodegen would fail a run
 # that waited for nothing.
 xcode_build_prerequisites() {
-  require_google_service_plist
+  provision_google_service_plist
   command -v xcodegen >/dev/null 2>&1 && return 0
   log "ERROR: xcodegen is not installed, so the Xcode project cannot be generated. Fix: brew install xcodegen (or make setup INSTALL=1), then run the same command again." >&2
   exit 1
@@ -65,13 +65,21 @@ xcodegen_signature() {
 # The plist is gitignored, so a fresh worktree starts without it. xcodegen snapshots
 # resources at generate time; generating before the copy produces a project that never
 # bundles it, and the app then crashes at launch with FirebaseCore I-COR000003.
-require_google_service_plist() {
+# Its one source is the tracked dev plist of the same checkout; the [Firebase] build phase
+# overwrites it with the dev or prod plist on every build, so only its presence matters here.
+provision_google_service_plist() {
   local plist="$IOS_DIR/Parentodo/Resources/GoogleService-Info.plist"
+  local source="$IOS_DIR/GoogleService-Info-dev.plist"
   if [ -f "$plist" ]; then
     return 0
   fi
-  log "ERROR: missing $plist" >&2
-  log "Copy it from the primary checkout before building; copying it later cannot fix an already generated project." >&2
+  if [ -f "$source" ]; then
+    cp "$source" "$plist"
+    log "Provisioned $plist from $source"
+    return 0
+  fi
+  log "ERROR: missing $plist, and its source $source is missing too" >&2
+  log "Fix: git checkout -- parentodo-ios/GoogleService-Info-dev.plist (it is tracked), then run the same command again." >&2
   exit 1
 }
 

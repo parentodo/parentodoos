@@ -52,7 +52,7 @@ Xcode Cloud는 이 저장소를 그대로 빌드할 수 없다. 가장 큰 이�
 - DerivedData 선택: `scripts/build/local-build.sh:222-244`
 - Firestore rules suite: `scripts/build/local-build.sh:331`
 - Functions 단위 테스트: `scripts/build/local-build.sh:276`
-- plist 확인과 XcodeGen: `scripts/build/lib/xcode-project.sh`(`require_google_service_plist`, `regenerate_project_if_stale`; local-build.sh sources it)
+- plist 확인과 XcodeGen: `scripts/build/lib/xcode-project.sh`(`provision_google_service_plist`, `regenerate_project_if_stale`; local-build.sh sources it)
 - 테스트 pass 진입: `scripts/build/local-build.sh:348`
 - 앱 빌드와 시뮬레이터 실행: `scripts/build/local-build.sh:414-448`
 - 접근성 감사: `scripts/build/local-build.sh:476-484`
