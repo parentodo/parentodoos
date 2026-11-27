@@ -64,7 +64,9 @@ const CHECKS = [
   { name: "functions --check runs every unit test file", phases: ["functions"], file: FUNCTIONS_DEPS, line: /mode === "--check" && rest\.length === 0\) process\.exitCode = runAndCheck\(unitTests\(\), true\);/ },
   { name: "functions --check takes its files from the npm test glob", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^const unitTests = \(root = ROOT\) => testFiles\(path\.join\(root, "functions\/test"\)\)\.unit\.map\(/ },
   { name: "functions --check fails on a failing test", phases: ["functions"], file: FUNCTIONS_DEPS, line: /^  return run\.status !== 0 \|\| lines\.length \? 1 : 0;$/ },
-  { name: "formal-scheduler check.sh", phases: [EMULATOR_PHASES], file: LOCAL_BUILD, line: /if ! "\$FORMAL_CHECK_SCRIPT"/, after: /FORMAL_CHECK_SCRIPT="\$REPO_DIR\/\.agents\/skills\/formal-scheduler\/check\.sh"/, executable: ".agents/skills/formal-scheduler/check.sh" },
+  // The check-formal-model --gate row runs it (MODELS, FORMAL_RECONCILER gate scripts); the local-build row passes
+  // --formal-checked-by-gate, so its unit phase does not run it a second time (lib/formal-step.sh, review fsched-pins r9).
+  { name: "formal-scheduler check.sh", viaGateRow: true, file: "scripts/verify/check-formal-model.js", line: /^\s*gate: \["check\.sh", /, after: /id: "FORMAL_RECONCILER"/, executable: ".agents/skills/formal-scheduler/check.sh" },
   { name: "unit pass", phases: ["unit"], file: LOCAL_BUILD, line: /run_test_pass "unit"/ },
   // Required once the unit pass hands the suites in scripts/build/replay-suites.txt to runs of their own: one
   // run_test_pass per row, started by replay_start (leased simulators) and replay_finish (the run's own simulator,
@@ -95,7 +97,7 @@ function holds(check, rows, repo) {
   if (check.row) return rows.some((r) => check.row.test(r));
   if (check.inRow) {
     if (!rows.some((r) => check.inRow.test(r))) return false;
-  } else {
+  } else if (!check.viaGateRow) {
     const run = localBuild(rows);
     if (!run || (check.preflight && !run.preflight) || (check.gate && !run.gate)) return false;
     if (!check.phases.every((p) => [].concat(p).some((one) => run.phases.has(one)))) return false;
@@ -185,11 +187,11 @@ test("dropping a phase from the local-build row, or the row itself, reports the 
   const unitChecks = ["unit pass", ...CHECKS.filter((c) => (c.when === replayTable || c.when === anchorSuite) && c.when(disk)).map((c) => c.name)];
   assert.deepEqual(missingChecks(without("unit"), disk), [...unitChecks, "coverage gate"]);
   const noEmulatorPhase = GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, "--phase rules,functions,app") : r));
-  assert.deepEqual(missingChecks(noEmulatorPhase, disk), ["formal-scheduler check.sh", ...unitChecks, "integration pass", "coverage gate"]);
+  assert.deepEqual(missingChecks(noEmulatorPhase, disk), [...unitChecks, "integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("integration"), disk), ["integration pass", "coverage gate"]);
   assert.deepEqual(missingChecks(without("app"), disk), ["Siri artifact check", "accessibility audit"]);
   assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r + " --skip-preflight" : r)), disk), CHECKS.filter((c) => c.preflight).map((c) => c.name));
-  assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && !c.inRow && (!c.when || c.when(disk))).map((c) => c.name));
+  assert.deepEqual(missingChecks(GATES.full.filter((r) => r !== row), disk), CHECKS.filter((c) => !c.row && !c.inRow && !c.viaGateRow && (!c.when || c.when(disk))).map((c) => c.name));
 });
 
 test("dropping --gate from the local-build row reports the anchor pass alone", () => {

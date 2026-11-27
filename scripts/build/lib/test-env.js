@@ -8,6 +8,8 @@ const SEALED = [
   "NODE_TEST_CONTEXT",
   // An inherited lease: build-slot.sh treats it as its own and stops acquiring.
   "BUILD_SLOT",
+  // check-formal-model.js and gen-cfgs.js compare against it instead of the merge base with dev/build (review r9b F1).
+  "FORMAL_POLICY_BASE",
   "PARENTODO_AUDIT_ATTEMPTS",
   "PARENTODO_AXIOM_GATE",
   "PARENTODO_BUILD_LOG",

@@ -10,6 +10,7 @@
 // model check (check.sh, about 22 s on the M4) is over the hook budget, so only --gate runs it, and --gate also runs
 // check-traces-current.sh on every tree, so a --no-verify commit with stale traces cannot pass the gate.
 // A missing toolchain (exit 2 of the skill scripts) refuses: a check that did not run proves nothing.
+// MODELS lists the other formal models; each gets its hook check and its gate line the same way.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -24,8 +25,9 @@ const SKILL = ".agents/skills/formal-date-scheduler";
 const TRACES = "parentodo-ios/ParentodoTests/Fixtures/FormalTraces/";
 const CURRENT = SKILL + "/check-traces-current.sh";
 const CHECK = SKILL + "/check.sh";
-const EXPORT = SKILL + "/export-traces.sh";
-// The release whose bytes are PINNED_JAR_SHA256 in export-traces.sh (a test keeps the two together). scripts/setup.sh names it too.
+// The pinned tla2tools.jar of every formal skill; its skill scripts source this file.
+const TOOLCHAIN = "scripts/verify/lib/tla-toolchain.sh";
+// The release whose bytes are PINNED_JAR_SHA256 in TOOLCHAIN (a test keeps the two together). scripts/setup.sh names it too.
 const JAR_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
 const HOME_JAR = "~/.local/share/tla/tla2tools.jar";
 const TOOLBOX_JAR = "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar";
@@ -33,7 +35,7 @@ const AGAIN = "then run the same command again (make setup FULL_GATE=1 checks Ja
 const JAVA_FIX = `install Java 17 or later: brew install openjdk@17, then export JAVA="$(brew --prefix openjdk@17)/bin/java" (that formula does not put java on PATH), or set JAVA to any JDK 17 or later; ${AGAIN}`;
 const NODE_FIX = `install node (brew install node) or set NODE to it; ${AGAIN}`;
 
-const pinnedSha = (root) => (/^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.existsSync(path.join(root, EXPORT)) ? fs.readFileSync(path.join(root, EXPORT), "utf8") : "") || [])[1] || null;
+const pinnedSha = (root) => (/^PINNED_JAR_SHA256=([0-9a-f]{64})/m.exec(fs.existsSync(path.join(root, TOOLCHAIN)) ? fs.readFileSync(path.join(root, TOOLCHAIN), "utf8") : "") || [])[1] || null;
 
 // The lookup of check.sh and check-traces-current.sh: $TLA2TOOLS, else ~/.local/share/tla, else the Toolbox copy.
 // A TLA2TOOLS set to a missing file is left to the skill scripts, which name it.
@@ -44,7 +46,7 @@ function findJar(env) {
 
 // A TLA2TOOLS that is set wins over ~/.local/share/tla, so the fix must clear it or point it at the new file.
 function jarFix(root, env) {
-  const sha = pinnedSha(root) || "PINNED_JAR_SHA256 in " + EXPORT;
+  const sha = pinnedSha(root) || "PINNED_JAR_SHA256 in " + TOOLCHAIN;
   const unset = env.TLA2TOOLS
     ? `then unset TLA2TOOLS (it points at ${env.TLA2TOOLS}, which is found first), in your shell profile too if it is set there, or export TLA2TOOLS="$HOME/.local/share/tla/tla2tools.jar", `
     : "";
@@ -101,6 +103,65 @@ function excerpt(text) {
   return at < 0 ? tail(text, 15) : lines.slice(at, at + 25).join("\n");
 }
 
+// Formal models besides the schedule shift one above, as data: the commit hook runs a model's hook scripts when a
+// change touches a file its coverage.txt lists, its skill folder or its fixtures; the merge gate runs its gate scripts
+// on every tree and prints one line per model. Each script exits 0 (current), 1 (refused) or 2 (toolchain missing).
+const MODELS = [
+  {
+    id: "FORMAL_RECONCILER",
+    skill: ".agents/skills/formal-scheduler",
+    fixtures: ["parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerTraces/", "parentodo-ios/ParentodoTests/Fixtures/FormalReconcilerGraph/"],
+    hook: ["check-manifest.sh", "check-traces-current.sh"],
+    gate: ["check.sh", "check-traces-current.sh", "check-state-graph-current.sh"],
+    fix: "run the script named above; after a model, cfg or coordinator change, rerun export-traces.sh and export-graph.sh in the skill folder and commit the regenerated fixtures with the change",
+  },
+];
+
+function modelTriggers(model, files, root) {
+  const cov = path.join(root, model.skill, "coverage.txt");
+  const covered = new Set(fs.existsSync(cov) ? parseCoverage(fs.readFileSync(cov, "utf8")).files : []);
+  return files.filter((f) => covered.has(f) || f.startsWith(model.skill + "/") || model.fixtures.some((d) => f.startsWith(d)));
+}
+
+// Runs a model's scripts in order and stops at the first refusal; the note is the model's one line.
+function runModelScripts(model, scripts, root, env, why) {
+  const started = Date.now();
+  const policy = [];
+  for (const name of scripts) {
+    const rel = model.skill + "/" + name;
+    if (!fs.existsSync(path.join(root, rel))) {
+      return { problems: [`${model.id}: ${why}, but this tree has no ${rel}, so nothing was verified at ${rel}:1. Fix: restore it with git checkout dev/build -- ${model.skill}.`] };
+    }
+    const { status, output } = run(root, rel, [], env);
+    // A script's POLICY lines (formal-scheduler's gen-cfgs.js, review r6) reach the hook and gate output even on a pass.
+    policy.push(...output.split("\n").filter((l) => l.startsWith("POLICY: ")).map((l) => `${model.id} ${l}`));
+    if (status === 2) return { problems: [toolsMissing(model.id, rel, output, root, env)] };
+    if (status !== 0) {
+      return { problems: [tail(output, 20), `${model.id}: ${rel} refused with exit ${status} (${why}) at ${rel}:1. Fix: ${model.fix}.`] };
+    }
+  }
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  return { problems: [], note: [`${model.id}: PASS ${scripts.join(", ")} (${why}), ${seconds} s`, ...policy].join("\n") };
+}
+
+function checkModelHooks(mode, root, env = process.env) {
+  const files = changedFiles(mode, root);
+  return MODELS.map((model) => {
+    const hits = files === null ? ["(first commit)"] : modelTriggers(model, files, root);
+    if (!hits.length) return { problems: [], note: `${model.id}: skipped, the change touches no file in ${model.skill}/coverage.txt, ${model.skill}/ or its fixtures` };
+    return runModelScripts(model, model.hook, root, env, `${hits[0]} changed`);
+  });
+}
+
+function checkModelGates(root, env = process.env) {
+  return MODELS.map((model) => runModelScripts(model, model.gate, root, env, "the merge gate ran"));
+}
+
+const merge = (results) => ({
+  problems: results.flatMap((r) => r.problems),
+  note: results.map((r) => r.note).filter(Boolean).join("\n"),
+});
+
 function checkTraces(mode, root, env = process.env) {
   const files = changedFiles(mode, root);
   const hits = files === null ? ["(first commit)"] : triggers(files, coveredFiles(root));
@@ -144,12 +205,12 @@ function checkModel(root, env = process.env, outDir) {
   }
   // check.sh only tests that the jar exists. Another TLC build may check other behaviours, so the pin is checked here.
   const pin = pinnedSha(root);
-  if (!pin) return { problems: [`FORMAL_MODEL: ${EXPORT} has no PINNED_JAR_SHA256, so the tla2tools.jar cannot be checked at ${EXPORT}:1. Fix: restore it with git checkout dev/build -- ${EXPORT}.`] };
+  if (!pin) return { problems: [`FORMAL_MODEL: ${TOOLCHAIN} has no PINNED_JAR_SHA256, so the tla2tools.jar cannot be checked at ${TOOLCHAIN}:1. Fix: restore it with git checkout dev/build -- ${TOOLCHAIN}.`] };
   const jar = findJar(env);
   if (jar && fs.existsSync(jar)) {
     const have = crypto.createHash("sha256").update(fs.readFileSync(jar)).digest("hex");
     if (have !== pin) {
-      return { problems: [`FORMAL_MODEL: ${jar} is not the pinned tla2tools.jar (sha256 ${have}, pinned ${pin}), so TLC was not run and nothing was verified, at ${EXPORT}:1. Fix: ${jarFix(root, env)}.`] };
+      return { problems: [`FORMAL_MODEL: ${jar} is not the pinned tla2tools.jar (sha256 ${have}, pinned ${pin}), so TLC was not run and nothing was verified, at ${TOOLCHAIN}:1. Fix: ${jarFix(root, env)}.`] };
     }
   }
   const out = outDir || fs.mkdtempSync(path.join(os.tmpdir(), "formal-model-"));
@@ -196,13 +257,38 @@ function checkGate(root, env = process.env, outDir) {
   return { problems: [...model.problems, ...traces.problems], note: notes.join("\n") };
 }
 
+// Whether the reconciler model's inputs changed since the landing base, for local-build's formal step (test-passes.sh,
+// review r9 gate-speed follow-up): the skill folder, the files its coverage.txt lists, its fixtures and the TLA+
+// toolchain file, in the working tree (untracked files too) against the merge base with dev/build.
+function reconcilerInputsChanged(root, env = process.env) {
+  const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
+  const refs = env.FORMAL_POLICY_BASE ? [env.FORMAL_POLICY_BASE] : ["dev/build", "origin/dev/build"];
+  let base = null;
+  for (const ref of refs) {
+    try { base = git(["merge-base", "HEAD", ref], root).trim(); break; } catch { /* next */ }
+  }
+  if (!base) return { changed: true, why: `no merge base with ${refs.join(" or ")}` };
+  const diffed = changedPaths({ root, from: base });
+  const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], root).split("\0");
+  const files = [...new Set([...diffed, ...untracked].filter(Boolean))];
+  const hits = [...modelTriggers(model, files, root), ...files.filter((f) => f === TOOLCHAIN)];
+  return hits.length
+    ? { changed: true, why: `${hits[0]} changed since ${base.slice(0, 12)}` }
+    : { changed: false, why: `inputs unchanged since ${base.slice(0, 12)}` };
+}
+
 function main(argv, root = REPO_ROOT, env = process.env) {
   const [mode] = argv;
+  if (mode === "--reconciler-inputs-changed") {
+    const r = reconcilerInputsChanged(argv[1] || root, env);
+    console.log(r.why);
+    return r.changed ? 0 : 3;
+  }
   let result;
-  if (mode === "--gate") result = checkGate(root, env);
-  else if (mode === "--staged" || mode === "--all") result = checkTraces(mode.slice(2), root, env);
+  if (mode === "--gate") result = merge([checkGate(root, env), ...checkModelGates(root, env)]);
+  else if (mode === "--staged" || mode === "--all") result = merge([checkTraces(mode.slice(2), root, env), ...checkModelHooks(mode.slice(2), root, env)]);
   else {
-    console.error("usage: check-formal-model.js --staged | --all | --gate");
+    console.error("usage: check-formal-model.js --staged | --all | --gate | --reconciler-inputs-changed [<repo>]");
     return 2;
   }
   if (result.note) console.log(result.note);
@@ -211,4 +297,4 @@ function main(argv, root = REPO_ROOT, env = process.env) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { main, changedFiles, triggers, checkTraces, checkModel, checkGate, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };
+module.exports = { main, reconcilerInputsChanged, changedFiles, triggers, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };

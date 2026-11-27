@@ -262,10 +262,6 @@
         "count": 1,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
       },
-      "App/RescheduleCoordinator+Scheduling.swift": {
-        "count": 1,
-        "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."
-      },
       "Models/DateSelection+MonthResolution.swift": {
         "count": 2,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Take now from an injected AppClock (Models/AppClock.swift) and lower this count."

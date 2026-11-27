@@ -4,6 +4,7 @@ import AppTrackingTransparency
 struct RootView: View {
     @Environment(AppState.self) private var appState
     @Environment(FamilyDataStore.self) private var familyDataStore
+    @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
 
     let authRepository: AuthRepositoryProtocol
     let userRepository: UserRepositoryProtocol
@@ -88,6 +89,7 @@ struct RootView: View {
             hasCheckedSession = true
 
             if let result = await loginViewModel.checkExistingSession() {
+                rescheduleCoordinator.launchSessionChecked(.validSession)
                 guard !Task.isCancelled else { return }
                 appState.currentUserUID = result.uid
 
@@ -113,6 +115,9 @@ struct RootView: View {
                 } else {
                     appState.currentFlow = .onboarding
                 }
+            } else {
+                // Owner Q2/Q10: the explicit "no valid session" result, not the start screen, clears the queue.
+                rescheduleCoordinator.launchSessionChecked(.noValidSession)
             }
         }
         .onChange(of: appState.pendingInviteToken) {

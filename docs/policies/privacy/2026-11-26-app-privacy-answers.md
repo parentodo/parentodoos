@@ -13,7 +13,7 @@
 - Q7 (a): Crash Data를 linked로 고친다.
 - FirebaseSessions는 인벤토리가 찾은 의존성이다(인벤토리 2.4a). 그것을 Performance Data로 선언하는 것은 오너 결정이 아니라 이 문서의 제안이다(Q3).
 
-이 기준 커밋에는 **ATT 코드가 아직 있다**(`Sources/Views/Auth/ATTPromptView.swift:66`, `Sources/App/RootView.swift:45`, `Resources/Info.plist:37`). 앱 안 계정 삭제도 아직 없다. 두 변경 뒤에 달라지는 점은 5절에 적는다.
+이 기준 커밋에는 **ATT 코드가 아직 있다**(`Sources/Views/Auth/ATTPromptView.swift:66`, `Sources/App/RootView.swift:46`, `Resources/Info.plist:37`). 앱 안 계정 삭제도 아직 없다. 두 변경 뒤에 달라지는 점은 5절에 적는다.
 
 ## 1. ASC 질문의 순서
 
@@ -76,7 +76,7 @@ ASC 화면의 질문 문구는 위 도움말 페이지에 그대로 나오지 �
 - **Other Data Types.** Apple 정의 "Any other data types not mentioned". 태어난 아이의 생일과 성별이다. 생일은 Apple의 다른 분류에 맞는 항목이 없다(판단).
 - **User ID의 Analytics 용도.** Analytics는 `setUserID`를 쓰지 않는다(인벤토리 2.3). 하지만 가족 문서 id(`family_id`)를 사용자 속성으로 단다. Apple 정의 "other user- or account-level ID"에 들어맞으므로 Analytics 용도를 남긴다. 지금 매니페스트도 같다.
 - **Product Interaction의 용도.** 지금 매니페스트는 App Functionality와 Analytics다. 화면 조회 이벤트는 앱 기능에 쓰이지 않으므로 Analytics만 남긴다(오너 Q1).
-- **Device ID.** 오너 결정은 Analytics 앱 인스턴스 id다. DeviceCheck 토큰(App Check, `Sources/App/ParentodoApp.swift:26, 51`)은 정품 확인용 단기 토큰이라 선언하지 않는다(인벤토리 2.5, 오너 Q3). Crashlytics도 기기 수준 id(Crashlytics Installation UUID, Firebase installation ID)를 90일 보관한다(인벤토리 2.4 인용). 이 용도로 App Functionality를 더한다(오너 Q2).
+- **Device ID.** 오너 결정은 Analytics 앱 인스턴스 id다. DeviceCheck 토큰(App Check, `Sources/App/ParentodoApp.swift:26, 54`)은 정품 확인용 단기 토큰이라 선언하지 않는다(인벤토리 2.5, 오너 Q3). Crashlytics도 기기 수준 id(Crashlytics Installation UUID, Firebase installation ID)를 90일 보관한다(인벤토리 2.4 인용). 이 용도로 App Functionality를 더한다(오너 Q2).
 - **선언하지 않는 것.**
   - IP 주소: Apple은 "Declare the relevant data types based on how you use IP address, such as precise location, coarse location, device ID, or diagnostics."라고 한다. 또 "if an authentication token or IP address is sent on a server call and not retained ... you do not need to disclose this"라고 한다(app-privacy-details). 이 앱은 IP를 위치로 쓰지 않는다. Firebase Auth는 IP를 "a few weeks" 보관한다(인벤토리 2.2). 처리방침 초안도 이를 적는다. IP는 위치로 쓰지 않으므로 Other Diagnostic Data에 포함해 답한다(오너 Q5). Coarse Location으로 선언하지 않는다.
   - Coarse Location: 예전 사용자 문서의 `lastLoginCity`·`lastLoginCountry`는 이 버전이 수집하지 않는다(인벤토리 2.1). ASC 도움말은 "make sure your responses reflect the data collected only from that app version"이라고 한다. 남은 값 정리는 인벤토리 Q6이다.
@@ -234,7 +234,7 @@ Apple: "Third-party SDKs need to provide their own privacy manifest files that r
 - 함께 지울 것(이 기준 커밋의 위치):
   - `Resources/Info.plist:37` `NSUserTrackingUsageDescription`과 `en/ja/ko.lproj/InfoPlist.strings`의 같은 키.
   - `parentodo-ios/project.yml:62` `AppTrackingTransparency.framework`.
-  - `Sources/App/RootView.swift:45` `ATTPromptView` 호출과 `Sources/Views/Auth/ATTPromptView.swift`.
+  - `Sources/App/RootView.swift:46` `ATTPromptView` 호출과 `Sources/Views/Auth/ATTPromptView.swift`.
   - `UserRepository.swift:107` `attConsentStatus` 쓰기, `Sources/Models/ParentodoUser.swift:13` 필드, Rules의 값 검증(인벤토리 2.6).
   - 기존 사용자 문서에 남은 `attConsentStatus` 값(정리 스크립트 필요 여부는 별도 판단).
 - 개인정보처리방침 초안(`parentodo-web/public/privacy.html`, `docs/privacy-policy` 레인)에 ATT 문구가 있으면 함께 고친다.

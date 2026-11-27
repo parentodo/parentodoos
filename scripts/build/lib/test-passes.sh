@@ -5,19 +5,12 @@ source "$SCRIPT_DIR/lib/render-skip.sh"
 source "$SCRIPT_DIR/lib/test-pass.sh"
 source "$SCRIPT_DIR/lib/coverage-gate.sh"
 source "$SCRIPT_DIR/lib/anchor-timeout.sh"
+source "$SCRIPT_DIR/lib/formal-step.sh"
 
 # ── Step 1: Run tests ───────────────────────────────────────────────────────
 if phases_need_emulators; then
-  # Formal verification gate (TLA+ model checking)
-  FORMAL_CHECK_SCRIPT="$REPO_DIR/.agents/skills/formal-scheduler/check.sh"
-  if [ -x "$FORMAL_CHECK_SCRIPT" ]; then
-    log "Running formal scheduler verification (TLA+ invariants)..."
-    if ! "$FORMAL_CHECK_SCRIPT" > /dev/null 2>&1; then
-      log "ERROR: Formal verification gate failed! Check .agents/skills/formal-scheduler/ for details."
-      exit 1
-    fi
-    log "Formal verification passed."
-  fi
+  # Formal verification gate (TLA+ model checking), when its inputs changed (lib/formal-step.sh)
+  if [ "$FORMAL_CHECKED_BY_GATE" = true ]; then run_formal_scheduler_step gate; else run_formal_scheduler_step || exit 1; fi
 
   # Outside a build slot the emulators may sit at offset 0, on Firebase's default ports, which the rules suite
   # (offset 300 for the ports it names) can share; a slot's offset (10-190) never meets it.
@@ -136,6 +129,15 @@ if phases_need_emulators; then
     log "See parentodo-ios/CLAUDE.md → '통합 테스트 네이밍 컨벤션' for rules."
     exit 1
   fi
+
+  # Reconciler graph replay (owner rule Q-F3): the unit pass runs one shard in 16, the residue the first hex digit of
+  # HEAD picks, so the commits rotate through all 256; the full merge gate sets FSCHED_GRAPH_SHARDS=all. The test
+  # process reads both through xcodebuild's TEST_RUNNER_ variables (FormalReconcilerGraphCatalog.selectedShards), which
+  # every pass's xcodebuild inherits from here.
+  FSCHED_GRAPH_ROTATION_DIGIT=$(git -C "$REPO_DIR" rev-parse --verify --quiet HEAD 2>/dev/null | cut -c1 || true)
+  case "$FSCHED_GRAPH_ROTATION_DIGIT" in [0-9a-f]) ;; *) FSCHED_GRAPH_ROTATION_DIGIT=0 ;; esac
+  FSCHED_GRAPH_ROTATION=$((16#$FSCHED_GRAPH_ROTATION_DIGIT))
+  export TEST_RUNNER_FSCHED_GRAPH_ROTATION="$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="${FSCHED_GRAPH_SHARDS:-}"
 
   # Build filter flag arrays: skip integration suites for unit pass,
   # only integration suites for integration pass.

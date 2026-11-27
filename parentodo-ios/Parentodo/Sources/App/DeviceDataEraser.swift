@@ -105,7 +105,7 @@ extension DeviceDataEraser {
             },
             Step(name: "listeners", isRequired: false) { _, store in
                 store.resetSession()
-                rescheduleCoordinator.resetSession()
+                rescheduleCoordinator.resetSession(signedOut: true)
             },
             firestoreStep(),
             Step(name: "badge", isRequired: false) { _, _ in

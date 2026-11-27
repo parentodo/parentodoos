@@ -113,7 +113,7 @@ function shAsync(cmd, args, { limitMs = CHILD_LIMIT_MS, ...opts } = {}) {
   });
 }
 
-const EXPORT = ".agents/skills/formal-date-scheduler/export-traces.sh";
+const EXPORT = "scripts/verify/lib/tla-toolchain.sh";
 const STUB_JAR_SHA = require("node:crypto").createHash("sha256").update("stub\n").digest("hex");
 const V174_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
 
@@ -359,7 +359,7 @@ test("--full-gate with no pin to compare with is a leftover, never OK", async (t
   fs.rmSync(path.join(clone.root, EXPORT));
   const r = await setup(clone, makeTools(t), ["--full-gate"]);
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /LEFT: \.agents\/skills\/formal-date-scheduler\/export-traces\.sh has no PINNED_JAR_SHA256, so tla2tools\.jar cannot be checked\. Fix: git checkout dev\/build -- \.agents\/skills\/formal-date-scheduler\/export-traces\.sh/);
+  assert.match(r.stdout, /LEFT: scripts\/verify\/lib\/tla-toolchain\.sh has no PINNED_JAR_SHA256, so tla2tools\.jar cannot be checked\. Fix: git checkout dev\/build -- scripts\/verify\/lib\/tla-toolchain\.sh/);
 });
 
 test("--full-gate --install runs brew install openjdk@17 for a missing Java, and the jar is never downloaded", async (t) => {

@@ -540,6 +540,17 @@ Todo 변화는 debounce 재예약을 호출한다. `MainTabView`와 `BackgroundT
 
 Guide 생성으로 먼저 표시된 Todo는 authoritative revision이 확인될 때까지 변경 동작을 비활성화하고 저장 중 표시를 보여준다. 저장 준비가 안 된 Todo를 내구 의존 큐로 연결하지 않는다. 사용할 수 없는 Todo의 일정 시트는 사유를 표시하며 Cancel로 닫을 수 있다.
 
+## 세션 전환과 예약 알림 큐
+
+소유자 결정(2026-11-25)에 따라 세션이 바뀔 때 예약된(pending) 알림 큐는 다음과 같이 다룬다.
+
+- **로그아웃**: 사용자 ID가 다른 사용자에서 바뀌거나, 앱 흐름이 main에서 login·onboarding으로 넘어가면 대기 큐와 알림 센터에 전달된 알림을 모두 지운다.
+- **세션 없이 시작한 실행(Q2/Q10)**: 실행 시 세션 확인(`RootView`의 `checkExistingSession`)이 "유효한 세션 없음"으로 끝나면 이전 프로세스가 남긴 대기 큐를 지운다. 전달된 알림은 남긴다. 다른 계정이 로그인하기 전에 앞 사용자의 알림이 남지 않는다. 판단 기준은 세션 확인 결과이고 보이는 화면이 아니다. 세션이 유효한 실행도 스플래시의 2초 타이머가 세션 확인보다 먼저 끝나면 start 화면을 잠깐 거칠 수 있는데, 이때는 아무것도 지우지 않는다. 확인이 아직 끝나지 않은 동안에도 지우지 않는다. 코드는 `RescheduleCoordinator.launchSessionChecked(_:)`이다.
+- **세션이 있는 실행(S8b)**: 실행이 main(또는 그 앞의 att)으로 가면, 이 프로세스에 세션이 준비되기 전까지 대기 큐를 유지한다. 첫 준비된 재예약이 큐를 다시 채운다. 백그라운드 새로고침으로 시작한 실행도 같다.
+- **전달된 알림(Q9)**: 첫 세션 활성화는 알림 센터에 이미 전달된 알림을 지우지 않고 유지한다. 로그아웃은 지금처럼 지운다.
+
+형식 모델에서는 `RescheduleCoordinator.tla`의 `Reset(TRUE)`가 세션 없는 실행 도착도 나타낸다. 변이 M21(세션 전에 로그아웃 reset이 큐를 유지)은 `QuiescentSessionIsolation`이 2 상태에서 잡는다. Swift 고정 테스트는 `ReconcilerSessionPinTests`의 S8b·Q2/Q10 항목이다.
+
 ## 검증과 미확인 항목
 
 현재 참조 테스트는 `TwoTrackReminderTests`, `AppLayerCoverageTests`, `GuideShiftNotificationTests`, `Integration/GuideShiftNotificationEmulatorTests`다. 테스트 파일의 존재나 helper 성공은 실제 OS 수신 증거가 아니다.

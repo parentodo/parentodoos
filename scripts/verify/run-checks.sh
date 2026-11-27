@@ -208,6 +208,11 @@ run_check() {
   output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "$@" 3>&2 2>&1)" || status=$?
   [ -z "$began" ] || printf '%s %ss\n' "$name" "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began")" >&2
   if [ "$status" -eq 0 ]; then
+    # A pass stays quiet, except for its POLICY lines: what a commit relaxed in a formal model's policy files
+    # (review fsched-pins r7) must show in the hook output even when every check passes.
+    local policy
+    policy="$(printf '%s\n' "$output" | grep -E '^([A-Z_]+ )?POLICY: ' || true)"
+    [ -z "$policy" ] || printf '%s\n' "$policy" >&2
     if has_stamp "$slot tree ${name%.sh}"; then
       if [ "$slot" = staged ]; then passed_staged+=("${name%.sh}"); else passed_all+=("${name%.sh}"); fi
     fi

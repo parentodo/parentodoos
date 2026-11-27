@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// Coordinates notification rescheduling across the 2-track reminder system.
 ///
@@ -23,8 +24,14 @@ final class RescheduleCoordinator {
 
     // MARK: - Private
 
+    static let logger = Logger(subsystem: "com.parentodo.app", category: "RescheduleCoordinator")
     private var debounceTask: Task<Void, Never>?
+    private var dayObservers: [NSObjectProtocol] = []
     let notificationCenter: NotificationScheduling
+    /// Where a pass reads "now" when its caller passes none.
+    let clock: AppClock
+    /// The debounce wait. It throws when the debounce task is cancelled.
+    private let debounceSleep: @Sendable (Duration) async throws -> Void
     private var currentFamilyId: String?
     private(set) var session: NotificationSession?
     private var briefingConfigReady = false
@@ -37,7 +44,6 @@ final class RescheduleCoordinator {
     /// identifiers added by a prior instance (previously `private var` on each instance, which
     /// caused every new coordinator to see an empty set and fail to remove stale entries).
     @MainActor static var scheduledIdentifiers: Set<String> = []
-    @MainActor static var scheduledSignatures: [String: String] = [:]
 
     /// Flips to true after the first reschedule of the process wipes the OS pending queue.
     /// **Process-wide** — `@State` identity churn would otherwise recreate a fresh
@@ -45,13 +51,18 @@ final class RescheduleCoordinator {
     /// notifications the previous instance just scheduled.
     @MainActor static var processLaunchCleanupDone = false
 
+    /// Whether this process has had a session (S8b). Until it has, the pending queue is the last process's and a
+    /// reset that is not a sign-out keeps it; the first ready pass's launch wipe replaces it.
+    @MainActor static var sessionSeenInProcess = false
+
     #if DEBUG
     /// Resets process-wide static state. For test isolation only.
     @MainActor
     static func resetProcessLaunchCleanupForTesting() {
         processLaunchCleanupDone = false
+        sessionSeenInProcess = false
         scheduledIdentifiers = []
-        scheduledSignatures = [:]
+        resetRequestIdentitiesForTesting()
         do {
             try FileManager.default.removeItem(at: habitStreaksFileURL)
         } catch CocoaError.fileNoSuchFile {
@@ -103,35 +114,30 @@ final class RescheduleCoordinator {
 
     // MARK: - Init
 
-    init(notificationCenter: NotificationScheduling) {
+    init(
+        notificationCenter: NotificationScheduling,
+        clock: AppClock = .device,
+        debounceSleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        systemEvents: NotificationCenter = .default
+    ) {
         self.notificationCenter = notificationCenter
+        self.clock = clock
+        self.debounceSleep = debounceSleep
         loadHabitStreaksFromDisk()
+        dayObservers = observeDayAndZoneChanges(on: systemEvents)
     }
 
     // MARK: - Configuration
 
     func activateSession(_ session: NotificationSession) {
         guard self.session != session else { return }
-        resetSession()
+        // S8b: the first activation of a process keeps the last process's queue.
+        let clearsQueue = Self.sessionSeenInProcess
+        Self.logger.debug("activateSession clears: \(clearsQueue)")
+        clearSession(clearingQueue: clearsQueue)
+        Self.sessionSeenInProcess = true
         self.session = session
         currentFamilyId = session.familyId
-    }
-
-    func resetSession() {
-        debounceTask?.cancel()
-        debounceTask = nil
-        Self.sessionGeneration = UUID()
-        session = nil
-        currentFamilyId = nil
-        briefingConfigReady = false
-        briefingConfig = .systemDefault
-        todos = []
-        members = []
-        habitStreaks = [:]
-        Self.scheduledIdentifiers = []
-        Self.scheduledSignatures = [:]
-        notificationCenter.removeAllPendingNotifications()
-        notificationCenter.removeAllDeliveredNotifications()
     }
 
     func isReady(for session: NotificationSession) -> Bool {
@@ -159,15 +165,17 @@ final class RescheduleCoordinator {
               !Task.isCancelled else { return }
         briefingConfig = config
         briefingConfigReady = true
+        Self.logger.debug("session ready")
     }
 
     // MARK: - AC16: Debounced Reschedule
 
     func schedulePendingReschedule() {
         debounceTask?.cancel()
+        let sleep = debounceSleep
         debounceTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: .seconds(2))
+                try await sleep(.seconds(2))
             } catch { return }
             guard let self, !Task.isCancelled else { return }
             await performReschedule()
@@ -210,9 +218,16 @@ final class RescheduleCoordinator {
             return true
         case .denied:
             permissionDenied = true
-            // A pass that started while authorized may still be committing its adds.
-            await Self.reconciliationTail?.value
-            dropScheduledClaims()
+            // The drop joins the reconciliation chain: it runs after every pass linked before it
+            // (one that started while authorized may still be committing its adds) and before
+            // every pass linked after it.
+            let previous = Self.reconciliationTail
+            let link = Task { @MainActor in
+                await previous?.value
+                self.dropScheduledClaims()
+            }
+            Self.reconciliationTail = link
+            await link.value
             return false
         }
     }
@@ -230,7 +245,6 @@ final class RescheduleCoordinator {
     func dropScheduledClaims() {
         notificationCenter.removePendingNotifications(withIdentifiers: Array(Self.scheduledIdentifiers))
         Self.scheduledIdentifiers = []
-        Self.scheduledSignatures = [:]
     }
 
     // MARK: - HabitStreak Persistence
@@ -264,4 +278,112 @@ final class RescheduleCoordinator {
         saveHabitStreamsToDisk()
     }
 
+}
+
+// MARK: - Background refresh (S8)
+
+extension RescheduleCoordinator {
+    /// One pass for the background refresh, once the session is ready. While it is not, waits in
+    /// 250 ms steps of the debounce sleeper up to `deadline`; when the session is still not ready, or
+    /// the wait is cancelled, returns false without a pass, so the launch wipe never runs before the
+    /// session is known. A ready pass replaces an armed debounce, as `rescheduleOnForeground` does.
+    func rescheduleWhenReady(deadline: Duration) async -> Bool {
+        let step = Duration.milliseconds(250)
+        var waited = Duration.zero
+        while !(session != nil && briefingConfigReady) {
+            guard waited < deadline else { return false }
+            do {
+                try await debounceSleep(step)
+            } catch {
+                return false
+            }
+            waited += step
+        }
+        guard !Task.isCancelled else { return false }
+        debounceTask?.cancel()
+        debounceTask = nil
+        await performReschedule()
+        return true
+    }
+}
+
+// MARK: - Session reset (S8b)
+
+extension RescheduleCoordinator {
+    /// The signed-in user changed. A change away from a user is a sign-out and clears the queue; a change from no
+    /// user (launch, sign-in) is not, so before this process had a session it keeps the queue (S8b).
+    func userChanged(from previousUserId: String?, caller: String = #fileID, line: Int = #line) {
+        resetSession(signedOut: previousUserId != nil, caller: caller, line: line)
+    }
+
+    /// The app flow changed. Leaving main for login or onboarding is a sign-out. Any other change, including a
+    /// launch that shows start before its session check returns, decides nothing: a screen is not a session state.
+    func flowChanged(
+        from old: AppState.AppFlow, to new: AppState.AppFlow, caller: String = #fileID, line: Int = #line
+    ) {
+        guard old == .main, new == .login || new == .onboarding else { return }
+        resetSession(signedOut: true, caller: caller, line: line)
+    }
+
+    /// How the launch's session check ended (RootView's checkExistingSession).
+    enum LaunchSessionCheck { case validSession, noValidSession }
+
+    /// Owner Q2/Q10 (2026-11-25): only an explicit "no valid session" result clears the pending queue the last process
+    /// left; the delivered notifications stay (Q9). A valid session, or a check that has not returned, clears nothing
+    /// (S8b keeps the queue until the session is ready).
+    func launchSessionChecked(_ result: LaunchSessionCheck) {
+        Self.logger.debug("launch session check: \(String(describing: result), privacy: .public)")
+        guard result == .noValidSession, session == nil else { return }
+        Self.scheduledIdentifiers = []
+        notificationCenter.removeAllPendingNotifications()
+    }
+
+    /// A reset with no new session: a sign-out, or a session that is gone or not loaded yet. Before this process had
+    /// a session, a reset that is not a sign-out keeps the pending queue (S8b). signedOut has no default: a caller
+    /// that forgot it would keep the last user's reminders.
+    func resetSession(signedOut: Bool, caller: String = #fileID, line: Int = #line) {
+        let clearsQueue = signedOut || Self.sessionSeenInProcess
+        Self.logger.debug(
+            "resetSession from \(caller, privacy: .public):\(line), signed out: \(signedOut), clears: \(clearsQueue)"
+        )
+        clearSession(clearingQueue: clearsQueue)
+    }
+
+    private func clearSession(clearingQueue: Bool) {
+        debounceTask?.cancel()
+        debounceTask = nil
+        Self.sessionGeneration = UUID()
+        session = nil
+        currentFamilyId = nil
+        briefingConfigReady = false
+        briefingConfig = .systemDefault
+        todos = []
+        members = []
+        habitStreaks = [:]
+        Self.scheduledIdentifiers = []
+        guard clearingQueue else { return }
+        notificationCenter.removeAllPendingNotifications()
+        notificationCenter.removeAllDeliveredNotifications()
+    }
+}
+
+// MARK: - Day and time-zone changes (Q-F4)
+
+extension RescheduleCoordinator {
+    /// Re-plans on a day or time-zone change, as a Todo change does: a Todo can become promoted at midnight, and
+    /// every one-shot moves with the day. A suspended app gets these notifications when it resumes; the
+    /// background refresh covers a day it never resumes on.
+    func observeDayAndZoneChanges(on center: NotificationCenter) -> [NSObjectProtocol] {
+        [Notification.Name.NSCalendarDayChanged, .NSSystemTimeZoneDidChange].map { name in
+            center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                Task { @MainActor in self?.dayOrZoneChanged() }
+            }
+        }
+    }
+
+    func dayOrZoneChanged() {
+        guard session != nil, briefingConfigReady else { return }
+        Self.logger.debug("day or time zone changed: debounce armed")
+        schedulePendingReschedule()
+    }
 }

@@ -29,7 +29,7 @@
 
 ### 1.3 App Check
 
-- `DeviceCheckProviderFactory`를 쓰고(`Sources/App/ParentodoApp.swift:26, 51`), 강제는 `lookupFamilyInvite` callable 한 곳이다(`functions/src/index-invites.js:67`).
+- `DeviceCheckProviderFactory`를 쓰고(`Sources/App/ParentodoApp.swift:26, 54`), 강제는 `lookupFamilyInvite` callable 한 곳이다(`functions/src/index-invites.js:67`).
 - App Check는 "정품 앱인가"를 증명한다. 앱 버전을 담는다는 근거는 찾지 못했으므로 게이트로 쓰지 않는다(추론. 토큰 내용은 문서로 확인하지 않았다).
 
 ### 1.4 큐가 어떻게 저장되고 앱 업데이트를 넘는가

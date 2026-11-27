@@ -27,6 +27,16 @@ private enum ScheduledNotificationRequestIdentities {
     static var values: [String: NotificationRequestIdentity] = [:]
 }
 
+#if DEBUG
+extension RescheduleCoordinator {
+    /// Clears the identity cache of committed requests. For test isolation only.
+    @MainActor
+    static func resetRequestIdentitiesForTesting() {
+        ScheduledNotificationRequestIdentities.values = [:]
+    }
+}
+#endif
+
 private struct RescheduleReconciliationPlan {
     let stableIdentifiers: Set<String>
     let requestIdentities: [String: NotificationRequestIdentity]
@@ -37,14 +47,12 @@ private struct RescheduleReconciliationPlan {
 
 extension RescheduleCoordinator {
 
-    func reconcile(
-        _ allocated: [NotificationDescriptor],
-        using context: RescheduleCoordinatorContext
-    ) async {
+    func reconcile(startedIn generation: UUID, now: Date?) async {
         let previous = Self.reconciliationTail
         let task = Task { @MainActor in
             await previous?.value
-            guard context.sessionGeneration == Self.sessionGeneration else { return }
+            guard generation == Self.sessionGeneration else { return }
+            let (context, allocated) = allocatedNotifications(now: now)
             await reconcileSerially(allocated, using: context)
         }
         Self.reconciliationTail = task

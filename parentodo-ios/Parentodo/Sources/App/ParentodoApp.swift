@@ -31,6 +31,7 @@ struct ParentodoApp: App {
             Self.configureFirebase()
         }
         let appState = AppState()
+        // One coordinator per process: the background refresh handler and the scene share it.
         let coordinator = RescheduleCoordinator(notificationCenter: LiveNotificationCenter())
         let launch = Self.launchSessionWithObjCGuard(appState: appState, rescheduleCoordinator: coordinator)
         authRepository = launch.auth
@@ -41,6 +42,8 @@ struct ParentodoApp: App {
         if Self.isTesting {
             // The XCTest host shows nothing; each capture test installs its own target.
             FuzzyTodoCaptureRuntime.capture = nil
+        } else {
+            BackgroundTaskRegistrar.start(coordinator: coordinator)
         }
     }
 }
@@ -161,14 +164,14 @@ extension ParentodoApp {
                 .environment(\.analytics, analytics)
                 .onChange(of: appState.currentUserUID) { old, _ in
                     if old != nil { notificationInbox.reset() }
-                    rescheduleCoordinator.resetSession()
+                    rescheduleCoordinator.userChanged(from: old)
                     familyDataStore.resetSession()
                 }
                 .onChange(of: appState.currentFlow) { old, new in
                     if new == .main { prepareNotificationIntent() }
+                    rescheduleCoordinator.flowChanged(from: old, to: new)
                     guard old == .main, new == .login || new == .onboarding else { return }
                     notificationInbox.reset()
-                    rescheduleCoordinator.resetSession()
                     familyDataStore.resetSession()
                 }
                 .onChange(of: familyDataStore.todosRevision) { _, _ in
@@ -255,7 +258,7 @@ extension ParentodoApp {
 
     private func configureNotificationSession() async {
         guard let session = notificationSession else {
-            rescheduleCoordinator.resetSession()
+            rescheduleCoordinator.resetSession(signedOut: false)
             return
         }
         rescheduleCoordinator.activateSession(session)

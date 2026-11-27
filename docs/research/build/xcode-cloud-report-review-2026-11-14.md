@@ -87,7 +87,7 @@ corrected report는 P1 두 건과 P2 네 건, P3 다섯 건을 모두 반영했�
 
 최종 보고서는 108행에서 "테스트가 0개였는지"를 확인해야 한다고 적고, 118-120행의 `BUILD_RESULT`에 `executedTests`를 넣고, 207행의 유닛 실험 완료 기준을 "실제 실행 수가 0보다 크고"로 둔다. 그런데 80-86행의 API 흐름에는 액션과 산출물만 있고 테스트 결과를 읽는 단계가 없다. `completionStatus=SUCCEEDED`는 테스트가 0개여도 성공할 수 있으므로, 이 흐름만으로는 보고서가 스스로 요구한 검사를 수행할 수 없다.
 
-저장소도 이 실패 모드를 알고 있다. `scripts/build/lib/test-passes.sh:226-238`는 "reported no executed-test count"와 "executed 0 tests"를 실패로 처리한다. 전체 상태만으로 통과시키면 이 가드가 막던 문제가 Cloud 게이트에서 다시 열린다.
+저장소도 이 실패 모드를 알고 있다. `scripts/build/lib/test-passes.sh:228-240`는 "reported no executed-test count"와 "executed 0 tests"를 실패로 처리한다. 전체 상태만으로 통과시키면 이 가드가 막던 문제가 Cloud 게이트에서 다시 열린다.
 
 Apple 문서는 `GET /v1/ciBuildActions/{id}/testResults`를 제공한다. 설명은 "List all test results for a specific test action Xcode Cloud performed as part of a build."다. `CiTestResult`는 `className`, `name`, `status`, `destinationTestResults`, `fileSource`, `message`를 돌려주고, `limit` 최대값은 200이다. `CiBuildAction`의 관계에도 `testResults`가 있다. 따라서 수정은 API 표에 한 줄을 추가하고 `executedTests`를 이 응답(페이지네이션 포함)에서 세거나, `CI_RESULT_BUNDLE_PATH`로 받은 xcresult에서 센다고 명시하는 것이다.
 
@@ -95,7 +95,7 @@ Apple 문서는 `GET /v1/ciBuildActions/{id}/testResults`를 제공한다. 설�
 
 ### P1-2. 유닛 테스트의 직렬 실행 조건이 빠졌다
 
-저장소의 유닛 pass는 `-parallel-testing-enabled NO`를 사용한다. `scripts/build/lib/test-passes.sh:258-270`이 그렇고, 257-261행 주석은 이 플래그가 "load-bearing for unit tests"라고 설명한다. Swift Testing이 프로세스 전역 `RescheduleCoordinator` 알림 상태를 바꾸는 suite를 병렬로 돌리면 결정적 단언이 순서 의존 실패로 바뀐다는 내용이다.
+저장소의 유닛 pass는 `-parallel-testing-enabled NO`를 사용한다. `scripts/build/lib/test-passes.sh:260-272`이 그렇고, 257-261행 주석은 이 플래그가 "load-bearing for unit tests"라고 설명한다. Swift Testing이 프로세스 전역 `RescheduleCoordinator` 알림 상태를 바꾸는 suite를 병렬로 돌리면 결정적 단언이 순서 의존 실패로 바뀐다는 내용이다.
 
 최종 보고서는 138행에서 "Integration·UI가 제외된 공유 test plan, 실행 수·coverage 수집"이라고만 적고, 207행의 완료 기준에도 직렬 실행이 없다. Xcode Cloud의 test action은 test plan을 쓸 수 있으므로, test plan의 병렬 실행을 끄거나 같은 `xcodebuild` 플래그를 유지해야 한다. 이 조건이 빠지면 첫 유닛 실험이 간헐적으로 실패하고, 그 실패를 Cloud 환경 문제로 오진할 수 있다.
 
@@ -131,7 +131,7 @@ executed="$(tail -c +"$((pass_log_offset + 1))" "$BUILD_LOG" \
 
 ### P3-2. iPhone 18 Pro 한 대는 코드가 강제하지 않는다
 
-최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:249-253`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:201-221`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
+최종 11행과 142행은 "iPhone 18 Pro 시뮬레이터 한 대"를 현재 조건처럼 적는다. 저장소를 보면 `scripts/build/local-build.sh:257-261`은 UDID 형식만 검사하고, `scripts/build/build-slot.sh:201-221`은 사용 가능한 iPhone 중 아무거나 고르며, `scripts/build/sim-guard.sh:30,158`는 동시에 2대까지 부팅을 허용한다. 원본 파이프라인 보고서도 이 제약이 운영 절차로만 지켜진다고 적었다. 최종 보고서가 요구사항을 서술하는 것은 맞지만, 코드가 보장한다고 읽히지 않게 "운영 절차"라고 밝히거나 device type 가드를 추가해야 한다.
 
 ### P3-3. "녹화 파일"의 범위
 

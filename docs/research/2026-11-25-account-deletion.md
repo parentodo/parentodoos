@@ -122,7 +122,7 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 - **Firestore 오프라인 캐시.** 디스크에 가족·Member·Todo 문서를 저장한다(`parentodo-ios/Parentodo/Sources/App/FirestoreCachePolicy.swift:4-6`). `clearPersistence` 호출은 0건이다.
 - **UserDefaults.** `com.parentodo.pendingSignInEmail`(이메일), `home.categoryOrder`, `home.hiddenCategories`, `debug_childBirthDate`, `guide_ended_notices`(가족 id 포함) (`parentodo-ios/Parentodo/Sources/Store/PreferenceStore.swift:9-15`, `Store/GuideEndedNoticeLog.swift:90`).
-- **파일.** `Documents/habit_streaks.json` (`parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift:89-91`).
+- **파일.** `Documents/habit_streaks.json` (`parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift:100-102`).
 - **로컬 알림.** 예약된 리마인더. 로그아웃은 지우지 않는다.
 - **Siri·AppIntents.** 실행 때 현재 uid로 가족을 읽을 뿐, 저장하거나 donate하는 데이터가 없다(`parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift:24-27`). App Group, 위젯, 자체 Keychain 항목도 없다.
 - 로그아웃은 Auth·Google 로그아웃, Crashlytics userID, 대기 이메일, 메모리 상태만 지운다(`parentodo-ios/Parentodo/Sources/Repositories/AuthRepository.swift:200-206`).

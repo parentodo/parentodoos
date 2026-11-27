@@ -409,3 +409,17 @@ test("every check in the real checks.d is executable in git and named <NN>-<name
     assert.equal(mode, "100755", `${name} is committed without the executable bit`);
   }
 });
+
+// Review fsched-pins r7 finding 1: a passing check's POLICY lines (a weakened formal-model policy, printed by
+// check-formal-model.js through gen-cfgs.js) must reach the hook output; the runner used to drop a pass's output.
+test("a passing check's POLICY lines are printed, and its other output is not", (t) => {
+  const { run } = sandbox(t, {
+    "10-policy.sh": { body: 'echo "noise"; echo "FORMAL_RECONCILER POLICY: K_Core loses mutant M1 (NoDuplicateChannel) (weaker)"; echo "POLICY: plain line"' },
+  });
+  const result = run("--staged");
+  assert.equal(result.status, 0, result.stderr);
+  const out = result.stdout + result.stderr;
+  assert.match(out, /^FORMAL_RECONCILER POLICY: K_Core loses mutant M1 \(NoDuplicateChannel\) \(weaker\)$/m);
+  assert.match(out, /^POLICY: plain line$/m);
+  assert.doesNotMatch(out, /noise/);
+});
