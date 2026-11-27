@@ -43,6 +43,9 @@ const SEALED = [
   "PARENTODO_SCRIPT_TESTS_STAMP",
   "PARENTODO_SKIP_KEYCHAIN_RESET",
   "PARENTODO_TEST_PASS_DERIVED_DATA_PATH",
+  // gate-runner.js gives it to every merge gate row; a test child that inherits it reads no recorded pass, so the cases
+  // that check a pass is used would fail inside the gate.
+  "MERGE_GATE",
   // A caller's stall time or poll would change when every fixture pass gives up.
   "PARENTODO_TEST_STALL_POLL_SECONDS",
   "PARENTODO_TEST_STALL_SECONDS",
