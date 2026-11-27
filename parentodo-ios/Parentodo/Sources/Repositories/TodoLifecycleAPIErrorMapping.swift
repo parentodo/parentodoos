@@ -1,11 +1,9 @@
 import Foundation
 
 enum TodoLifecycleErrorClassifier {
-    /// The callables' refusals that prove this parent can no longer write the family's op docs: the parent left
-    /// (users/{uid}.family_id is null) or was deactivated, or the family is gone (family_not_found: the last parent's
-    /// departure deleted it and nothing restores it). Read from details.reason whatever the status, because the
-    /// reasons arrive under different codes. Pinned per callable by functions/test/callable-membership-refusals.test.js.
-    static let membershipReasons: Set<String> = ["not_family_member", "not_active_parent", "family_not_found"]
+    /// The callables' refusals of a parent who left (users/{uid}.family_id is null) or was deactivated; pinned per
+    /// callable by functions/test/callable-membership-refusals.test.js.
+    static let membershipReasons: Set<String> = ["not_family_member", "not_active_parent"]
     /// FAILED_PRECONDITION reasons with their own meaning; any other is .stale.
     private static let failedPreconditionReasons: [String: TodoLifecycleAPIError] = [
         "activity_size_exceeded": .activityTooLarge,
@@ -14,8 +12,12 @@ enum TodoLifecycleErrorClassifier {
 
     static func classify(data: Data, status: Int) -> TodoLifecycleAPIError {
         let context = errorContext(from: data, status: status)
-        if let refusal = refusal(context) {
-            return refusal
+        if let authenticationError = authenticationError(
+            status: context.status,
+            callableStatus: context.callableStatus,
+            reason: context.reason
+        ) {
+            return authenticationError
         }
         if context.callableStatus == "FAILED_PRECONDITION", let known = failedPreconditionReasons[context.message] {
             return known
@@ -50,24 +52,17 @@ enum TodoLifecycleErrorClassifier {
         )
     }
 
-    /// D7/LC5: only a membership reason in details marks the parent gone; any other 403 stays permissionDenied.
-    private static func refusal(_ context: TodoLifecycleErrorContext) -> TodoLifecycleAPIError? {
-        let byStatus = authenticationError(status: context.status, callableStatus: context.callableStatus)
-        if byStatus != .unauthenticated, let reason = context.reason, membershipReasons.contains(reason) {
-            return .membershipEnded
-        }
-        return byStatus
-    }
-
     private static func authenticationError(
         status: Int,
-        callableStatus: String?
+        callableStatus: String?,
+        reason: String?
     ) -> TodoLifecycleAPIError? {
         switch (status, callableStatus) {
         case (401, _), (_, "UNAUTHENTICATED"):
             return .unauthenticated
         case (403, _), (_, "PERMISSION_DENIED"):
-            return .permissionDenied
+            // D7/LC5: only a membership reason in details marks the parent gone; any other 403 stays permissionDenied.
+            return reason.map(membershipReasons.contains) == true ? .membershipEnded : .permissionDenied
         case (404, _), (_, "NOT_FOUND"):
             return .notFound
         default:
