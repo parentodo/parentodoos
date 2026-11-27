@@ -194,5 +194,12 @@
     "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
     "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
     "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/review/review-receipt-store.test.js",
+    "from": "js: a receipt with no report copies reads its paths only when its head is already in local dev/build",
+    "to": "js: a receipt with no report copies reads its paths when its head is in the history of LEGACY_BEFORE, and only whole",
+    "reason": "receipt-reports review r3 finding 1: the no-copy fallback is decided by the fixed LEGACY_BEFORE commit, not by live dev/build; the test now uses a real head under the pin, and the refusal of a landed head after the pin moved to its own test",
+    "commit": "0000000"
   }
 ]

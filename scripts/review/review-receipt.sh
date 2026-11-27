@@ -240,7 +240,10 @@ cmd_verify() {
   printf '%s\n' "$out"
   [ "$with_report" -eq 1 ] || return 0
   # Both success lines of verify_with name the covering receipt's base, then its head, as full SHAs.
-  cmd_verify_report_one "$(printf '%s\n' "$out" | grep -oE '[0-9a-f]{40}' | sed -n 2p)" "$base_sha" "$rev_sha"
+  local cover
+  cover="$(printf '%s\n' "$out" | grep -oE '[0-9a-f]{40}' | sed -n 2p)"
+  [ -n "$cover" ] || fail "verify found a receipt for $rev_sha but printed no receipt head, so its report cannot be checked"
+  cmd_verify_report_one "$cover" "$base_sha" "$rev_sha"
 }
 
 verify_with() {

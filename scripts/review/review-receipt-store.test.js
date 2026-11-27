@@ -6,7 +6,7 @@ const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, laneReport, gitEnv, git, run, makeRepo, commit, record, receiptDir, copyPath, mergeThroughHook, outputOf, checkRange, hooksPath } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, gitEnv, git, run, makeRepo, commit, record, receiptDir, copyPath, storeCopy, mergeThroughHook, outputOf, checkRange, hooksPath } = require("./review-receipt.fixture.js");
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
@@ -57,22 +57,71 @@ test("verify-report refuses a missing copy and a hash that is not a sha256, with
   assert.match(traversal.stderr, /REPORT-COPY: .* names reportSha256 "\.\.\/\.\.\/\.\.\/\.\.\/report", which is not a sha256/);
 });
 
-test("a receipt with no report copies reads its paths only when its head is already in local dev/build", (t) => {
-  const { repo, head } = recordedLane(t);
-  const { reportSha256, laneReportSha256, ...old } = readReceipt(repo, head);
-  writeReceipt(repo, head, old);
+// Review r3 finding 1: "the head is in dev/build" let every receipt without copies read its edited report path right
+// after its own landing (a fast-forward or a --no-verify merge moves dev/build before post-merge and the check run).
+// Only a head in the history of the fixed LEGACY_BEFORE commit may read its paths.
+function copylessLane(t) {
+  const lane = recordedLane(t);
+  const { reportSha256, laneReportSha256, ...old } = readReceipt(lane.repo, lane.head);
+  writeReceipt(lane.repo, lane.head, old);
+  fs.appendFileSync(old.reportPath, "\nEDITED AFTER REVIEW\n");
+  return { ...lane, old, reportSha256 };
+}
+
+test("a receipt with no report copies is refused before and after its head lands on dev/build", (t) => {
+  const { repo, head } = copylessLane(t);
   const unlanded = run(repo, ["verify-report", head]);
   assert.notEqual(unlanded.status, 0, "an unlanded head recorded without copies must record again");
-  assert.match(unlanded.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in local dev\/build, .*Fix: record the receipt again with dev\/build's review-receipt\.sh/);
-
+  assert.match(unlanded.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in the history of LEGACY_BEFORE .*Fix: record the receipt again with dev\/build's review-receipt\.sh/);
   git(repo, "branch", "-f", "dev/build", head);
+  assert.match(run(repo, ["verify-report", head]).stderr, /REPORT-COPY: .* has no reportSha256/, "landing the head must not make its report path count");
+});
+
+test("a fast-forward of a lane whose receipt has no copies is refused by post-merge", (t) => {
+  const { repo } = copylessLane(t);
+  git(repo, "checkout", "-q", "dev/build");
+  const merged = spawnSync("git", ["-c", "core.hooksPath=" + hooksPath, "merge", "--ff-only", "lane"], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  assert.match(outputOf(merged), /REPORT-COPY: .* has no reportSha256/);
+  assert.match(outputOf(merged), /LANDING-RECEIPT: /);
+});
+
+test("check-review-receipts refuses a --no-verify merge of a lane whose receipt has no copies", (t) => {
+  const { repo } = copylessLane(t);
+  git(repo, "checkout", "-q", "dev/build");
+  const before = git(repo, "rev-parse", "HEAD");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane", "lane");
+  const result = checkRange(repo, before + "..HEAD");
+  assert.notEqual(result.status, 0, "a copyless receipt must not cover a landing after LEGACY_BEFORE");
+  assert.match(outputOf(result), /REPORT-COPY: .* has no reportSha256/);
+});
+
+// LEGACY_BEFORE names real history, so the fixture borrows this checkout's objects, as the HARDENED_SINCE test does.
+test("a receipt with no report copies reads its paths when its head is in the history of LEGACY_BEFORE, and only whole", (t) => {
+  const repo = makeRepo(t);
+  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), here + "\n");
+  const pin = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)[1];
+  const head = git(repo, "rev-parse", pin);
+  const base = git(repo, "rev-parse", head + "^");
+  stampReport(repo, head);
+  const reportPath = path.join(repo, "report.md");
+  const laneReportPath = laneReport(repo, head);
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
+  const old = { baseSha: base, headSha: head, range: base + ".." + head, reviewer: REVIEWER, author: AUTHOR, kind: "independent", verdict: "APPROVE",
+    reportPath, laneReportPath, laneStatus: "Lane-Status: DONE-VERIFIED head=" + head + " executed=4", recordedAt: new Date().toISOString() };
+  writeReceipt(repo, head, old);
   const landed = run(repo, ["verify-report", head]);
   assert.equal(landed.status, 0, landed.stderr);
-
-  writeReceipt(repo, head, { ...old, reportSha256 });
+  writeReceipt(repo, head, { ...old, reportSha256: storeCopy(repo, reportPath) });
   const partial = run(repo, ["verify-report", head]);
   assert.notEqual(partial.status, 0, "a receipt with one copy may not read its other report from the path");
   assert.match(partial.stderr, /REPORT-COPY: .* has no laneReportSha256/);
+});
+
+test("the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's history", () => {
+  const pin = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)?.[1];
+  assert.ok(pin, "report-store.sh has no LEGACY_BEFORE line");
+  assert.equal(spawnSync("git", ["merge-base", "--is-ancestor", pin, "HEAD"], { cwd: __dirname, env: gitEnv() }).status, 0, "a pin outside this history reads no path or the wrong ones");
 });
 
 // Lead order (a): record on A, export, import on B at other paths with A gone, merge on B; a changed copy fails.
@@ -112,7 +161,7 @@ test("a tag named dev/build does not stand in for the dev/build branch", (t) => 
   fs.appendFileSync(old.reportPath, "\nedited after the review\n");
   const reported = run(repo, ["verify-report", head]);
   assert.notEqual(reported.status, 0, "the dev/build branch does not hold the head, whatever a tag says");
-  assert.match(reported.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in local dev\/build/);
+  assert.match(reported.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in the history of LEGACY_BEFORE/);
   const range = run(repo, ["range"]);
   assert.equal(range.status, 0, range.stderr);
   assert.equal(range.stdout.trim(), base + ".." + head, "range takes the dev/build branch, not the tag on HEAD");

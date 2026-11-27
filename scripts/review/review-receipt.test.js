@@ -300,21 +300,26 @@ test("verify-report refuses a lane report whose status line changed after the re
 // keep the old check; any other one is refused.
 const DOWNGRADED_LANE_REPORT = "# lane\n```\nDONE-VERIFIED\nExecuted 3 tests\n```\nRound 2: FAILED, 0 tests ran\n";
 
-function recordWithoutLaneStatus(t) {
+// A receipt that old has no report copies either, and reads its paths only when its head is in the history of
+// LEGACY_BEFORE (lib/report-store.sh). Only real history has such a head, so the fixture borrows this checkout's objects
+// and writes a receipt, as an old script did, for the pin commit itself.
+function legacyReceipt(t, fields = {}) {
   const repo = makeRepo(t);
-  const base = git(repo, "rev-parse", "HEAD");
-  const head = commit(repo, "work");
-  assert.equal(record(repo, `${base}..${head}`).status, 0);
+  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), `${here}\n`);
+  const pin = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)[1];
+  const head = git(repo, "rev-parse", pin);
+  const base = git(repo, "rev-parse", `${head}^`);
+  stampReport(repo, head);
+  const receipt = { baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: REVIEWER, author: AUTHOR, kind: "independent",
+    verdict: "APPROVE", reportPath: path.join(repo, "report.md"), laneReportPath: laneReport(repo, head), recordedAt: new Date().toISOString(), ...fields };
+  fs.mkdirSync(receiptDir(repo), { recursive: true });
   const file = path.join(receiptDir(repo), `${head}.json`);
-  const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
-  delete receipt.laneStatus;
-  // A receipt that old has no report copies either, and keeps reading its paths only once its head is on dev/build.
-  delete receipt.reportSha256;
-  delete receipt.laneReportSha256;
   fs.writeFileSync(file, JSON.stringify(receipt, null, 2));
-  git(repo, "branch", "dev/build", head);
   return { repo, head, file, lane: receipt.laneReportPath };
 }
+
+const recordWithoutLaneStatus = (t) => legacyReceipt(t);
 
 test("verify-report refuses a receipt without laneStatus that is not in the frozen legacy list", (t) => {
   const { repo, head, lane } = recordWithoutLaneStatus(t);
@@ -417,12 +422,13 @@ test("record and verify-report read a lane report named like an awk assignment f
   assert.notEqual(recorded.status, 0, "the line on stdin must not stand in for the file");
   assert.match(recorded.stderr, refused);
 
-  assert.equal(record(repo, `${base}..${head}`).status, 0);
-  const file = path.join(receiptDir(repo), `${head}.json`);
-  const { reportSha256, laneReportSha256, ...old } = JSON.parse(fs.readFileSync(file, "utf8"));
-  fs.writeFileSync(file, JSON.stringify({ ...old, laneReportPath: "x=y.md" }, null, 2));
-  git(repo, "branch", "dev/build", head);
-  const verified = spawnSync("bash", [receiptSh, "verify-report", head], { cwd: repo, encoding: "utf8", env: gitEnv(), input: stdin });
+  // verify-report reads a path only for a receipt from before the report copies.
+  const old = legacyReceipt(t);
+  old.receipt = JSON.parse(fs.readFileSync(old.file, "utf8"));
+  fs.writeFileSync(path.join(old.repo, "x=y.md"), `Lane-Status: DONE-VERIFIED head=${old.head} executed=4\nRound 2: FAILED\n`);
+  fs.writeFileSync(old.file, JSON.stringify({ ...old.receipt, laneReportPath: "x=y.md", laneStatus: `Lane-Status: DONE-VERIFIED head=${old.head} executed=4` }, null, 2));
+  const verified = spawnSync("bash", [receiptSh, "verify-report", old.head], { cwd: old.repo, encoding: "utf8", env: gitEnv(),
+    input: `Lane-Status: DONE-VERIFIED head=${old.head} executed=4\n` });
   assert.notEqual(verified.status, 0);
   assert.match(verified.stderr, refused);
 });
