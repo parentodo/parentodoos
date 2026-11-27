@@ -25,11 +25,11 @@ function newHome(t) {
   return home;
 }
 
-// One actor (session + optional agent) talking to the real gate. The env is hand-made so the refusal text does
-// not depend on this machine's plugin folders.
+const isolatedGateEnv = (home, env = {}) => ({ PATH: process.env.PATH, HOME: home, ...env });
+
 function actor(home, { session = "s1", agent, env = {} } = {}) {
   const base = { session_id: session, cwd: repo, ...(agent ? { agent_id: agent, agent_type: "general-purpose" } : {}) };
-  const options = { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, ...env } };
+  const options = { encoding: "utf8", env: isolatedGateEnv(home, env) };
   const run = (payload, args = []) => spawnSync("/bin/bash", [gate, ...args], { ...options, input: typeof payload === "string" ? payload : JSON.stringify({ ...base, ...payload }) });
   const readPayload = (file, extra) => ({ hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: file, ...extra } });
   return {

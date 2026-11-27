@@ -16,7 +16,6 @@ type GateVerdict = { allowed: true } | { allowed: false; reason: string };
 
 const GATE_PATH = path.join(".claude", "hooks", "poteto-playbook-gate.sh");
 
-// Same rule as the script's gated_checkout: the nearest ancestor (or the folder itself) that ships the gate.
 function findGate(from: string): string | undefined {
 	let dir = path.resolve(from);
 	for (;;) {
@@ -33,7 +32,6 @@ function findGate(from: string): string | undefined {
 }
 
 function askGate(payload: GatePayload): GateVerdict {
-	// A session started in a subfolder finds its checkout's gate; a file of no gated checkout stays open.
 	const target = path.resolve(payload.cwd, payload.tool_input?.file_path || ".");
 	const gate = findGate(payload.cwd) ?? findGate(path.dirname(target));
 	if (!gate) {
@@ -49,6 +47,8 @@ function askGate(payload: GatePayload): GateVerdict {
 		`POTETO PLAYBOOK GATE: Playbook check could not run: ${gate} gave no reason (${fault}). Fix: run 'git checkout -- .claude/hooks/poteto-playbook-gate.sh' in this checkout, then retry the same call.`;
 	return { allowed: false, reason };
 }
+
+const omoActorId = (sessionId: string) => `omo-${sessionId}`;
 
 const POTETO_MODE_SKILL_COMMAND = /^\s*\/skill:(?:[\w.-]+:)?poteto-mode(?:\s|$)/;
 
@@ -68,7 +68,7 @@ export default function potetoPlaybookGate(pi: ExtensionAPI) {
 	): GatePayload => ({
 		hook_event_name: event,
 		tool_name: tool,
-		session_id: `omo-${sessionId}`,
+		session_id: omoActorId(sessionId),
 		cwd,
 		source,
 		tool_input: input,
