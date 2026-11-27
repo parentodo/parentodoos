@@ -154,9 +154,14 @@ function evaluate(command) {
   if (typeof command !== "string") return { allowed: true };
   try {
     return withWorkBudget(command.length, () => {
-      const verdict = judge(command);
-      const defaults = withDefaults(command);
-      return verdict.allowed && defaults !== command ? judge(defaults) : verdict;
+      // The shell drops a backslash-newline before it reads anything else, outside single quotes ("$\<newline>{x:-push}").
+      for (const text of new Set([command, command.replace(/\\\n/g, "")])) {
+        const verdict = judge(text);
+        const defaults = withDefaults(text);
+        const result = verdict.allowed && defaults !== text ? judge(defaults) : verdict;
+        if (!result.allowed) return result;
+      }
+      return { allowed: true };
     });
   } catch (error) {
     if (error instanceof Unreadable) return refusal("UNREAD-COMMAND", "the guard cannot read " + error.message, UNREAD_FIX);
