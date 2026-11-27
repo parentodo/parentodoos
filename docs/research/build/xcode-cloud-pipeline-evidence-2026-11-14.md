@@ -174,7 +174,7 @@ Xcode Cloud는 빌드 로그와 `CI_RESULT_BUNDLE_PATH`를 제공하지만, 위 
 - 부팅 후 90초 안에는 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:29,133-134`.
 - 빌드가 실행 중이면 캡처와 녹화를 거절한다. `scripts/build/sim-guard.sh:127-140`.
 - UI pass는 지정된 UDID의 Keychain을 초기화한다. `scripts/build/lib/test-passes.sh:255`.
-- 로컬 빌드는 시뮬레이터 GUI를 열려고 시도한다. `scripts/build/local-build.sh:410-412`, `scripts/build/open-simulator-gui.sh:1-20`.
+- 로컬 빌드는 시뮬레이터 GUI를 열려고 시도한다. `scripts/build/local-build.sh:423-425`, `scripts/build/open-simulator-gui.sh:1-20`.
 
 현재 코드는 "iPhone 18 Pro 한 대"를 강제하지 않는다. UDID만 요구한다. 사용자 제약은 운영 절차로만 지켜진다. 이 제약을 코드로 고정하려면 UDID의 device type을 검사하는 가드가 필요하다. Xcode Cloud의 테스트 액션은 원격 VM의 시뮬레이터를 쓰므로, 이 제약과 근본적으로 충돌한다.
 

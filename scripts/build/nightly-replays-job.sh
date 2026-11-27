@@ -8,7 +8,7 @@
 # Exit: 0 PASS or SKIPPED, 1 FAIL.
 #   PARENTODO_NIGHTLY_LATEST_DIR        where latest.txt goes
 #   PARENTODO_NIGHTLY_POLL_SECONDS      gate wait poll (120)         PARENTODO_NIGHTLY_MAX_WAIT_SECONDS  give up waiting (21600)
-#   PARENTODO_NIGHTLY_WATCH_SECONDS     gate poll during the run (30)  PARENTODO_NIGHTLY_KILL_GRACE_SECONDS  TERM to KILL (60)
+#   PARENTODO_NIGHTLY_WATCH_SECONDS     gate poll during the run (30)  PARENTODO_NIGHTLY_KILL_GRACE_SECONDS  TERM to KILL (300)
 #   PARENTODO_NIGHTLY_GATE_CMD, PARENTODO_NIGHTLY_CMD, PARENTODO_NIGHTLY_BRANCH, PARENTODO_NIGHTLY_DIR  (tests)
 set -euo pipefail
 
@@ -19,10 +19,10 @@ source "$SCRIPT_DIR/build-paths.sh"
 BRANCH="${PARENTODO_NIGHTLY_BRANCH:-dev/build}"
 GATE_CMD="${PARENTODO_NIGHTLY_GATE_CMD:-$SCRIPT_DIR/gate-running.sh}"
 NIGHTLY_CMD="${PARENTODO_NIGHTLY_CMD:-$REPO_DIR/scripts/verify/nightly-replays.sh}"
-POLL="${PARENTODO_NIGHTLY_POLL_SECONDS:-120}"
+POLL="${PARENTODO_NIGHTLY_POLL_SECONDS:-120}"  # bound-ok: poll interval of the gate wait, not a limit
 MAX_WAIT="${PARENTODO_NIGHTLY_MAX_WAIT_SECONDS:-21600}"
-WATCH="${PARENTODO_NIGHTLY_WATCH_SECONDS:-30}"
-GRACE="${PARENTODO_NIGHTLY_KILL_GRACE_SECONDS:-60}"
+WATCH="${PARENTODO_NIGHTLY_WATCH_SECONDS:-30}"  # bound-ok: poll interval of the gate watch during the run, not a limit
+GRACE="${PARENTODO_NIGHTLY_KILL_GRACE_SECONDS:-300}"
 LATEST_DIR="${PARENTODO_NIGHTLY_LATEST_DIR:-$(build_scratch_root Work/lanes/nightly-replays "$HOME/parentodo-nightly-replays/lanes")}"
 OUT_DIR="${PARENTODO_NIGHTLY_DIR:-$(build_scratch_root Work/nightly-replays "$HOME/parentodo-nightly-replays")}"
 STARTED=$(date +%s)

@@ -144,34 +144,34 @@
     "from": "js: --gate adds an anchor pass after the unit pass; without it there is no anchor pass",
     "to": "js: --gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
-    "commit": "8276ca8b0e1024586250d5d5af5d10eee2b7e54c"
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: TEST_TIMEOUT overrides the anchor pass limit",
     "to": "js: TEST_TIMEOUT overrides the anchor row's limit, as for every replay run",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
-    "commit": "8276ca8b0e1024586250d5d5af5d10eee2b7e54c"
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: test-passes.sh gives the anchor pass its limit from this helper, with no literal limit",
     "to": "js: the anchor limit lives only in its row's timeout column: test-pass.sh and test-passes.sh name no anchor limit",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
-    "commit": "8276ca8b0e1024586250d5d5af5d10eee2b7e54c"
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: the anchor pass gets 13500 s on Apple silicon and 30000 s on Intel",
     "to": "js: the anchor row keeps the old anchor pass limits: 13500 s on Apple silicon and 30000 s on Intel",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
-    "commit": "8276ca8b0e1024586250d5d5af5d10eee2b7e54c"
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
   },
   {
     "file": "scripts/build/lib/anchor-timeout.test.js",
     "from": "js: the anchor pass limit is its own: the unit pass keeps 9000 s on Apple silicon",
     "to": "js: the anchor row's limit is its own: the unit pass keeps 9000 s on Apple silicon",
     "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest and lib/anchor-timeout.sh was removed; the test now proves the same limit, override or gate-only rule on the row.",
-    "commit": "8276ca8b0e1024586250d5d5af5d10eee2b7e54c"
+    "commit": "414951af5d9eaeaf2fa5a1a5633bb53ad4da19dd"
   }
 ]
