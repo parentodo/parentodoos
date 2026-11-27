@@ -64,6 +64,9 @@ test("refuses every way a command gives itself a dev/build lock or gate setting"
     "PARENTODO_GATE_JOBS=1 scripts/verify/run-merge-gate.sh",
     "export PARENTODO_GATE_HOLD_WARN_HOURS=999",
     "read -r PARENTODO_GATE_NO_CACHE",
+    "read -p x PARENTODO_DEV_LOCK_PATH <<< /tmp/mine.lock",
+    "((PARENTODO_DEV_LOCK_PATH = 1))",
+    "coproc PARENTODO_DEV_LOCK_PATH { cat; }",
     "PARENTODO_GATE_NO_CACHE=0 scripts/verify/run-checks.sh --all",
   ]) {
     const verdict = evaluate(command);
@@ -161,6 +164,7 @@ test("refuses the internals of the dev/build lock run by hand", () => {
 
 function fakeGit(branches, behind = []) {
   return (dir, args) => {
+    if (args[0] === "--git-dir") return fakeGit(branches, behind)(args[1].replace(/\/\.git$/, ""), args.slice(2));
     if (args[0] === "symbolic-ref") return dir in branches ? { status: 0, stdout: branches[dir] + "\n" } : { status: 1, stdout: "" };
     if (args[0] === "merge-base") return { status: behind.includes(args[2]) ? 0 : 1, stdout: "" };
     throw new Error("the guard ran git " + args.join(" "));
@@ -200,6 +204,9 @@ test("refuses a command that moves the local dev/build or main", () => {
     "cd /land && git reset --keep origin/fix/x",
     "cd /land; git reset --soft \"$(git rev-parse fix/x)\"",
     "cd /rel && git reset --hard origin/dev/build",
+    "git --git-dir=/land/.git --work-tree=/land reset --hard fix/x",
+    "git --work-tree /land --git-dir /land/.git reset --hard fix/x",
+    "GIT_DIR=/land/.git GIT_WORK_TREE=/land git reset --hard fix/x",
     "bash -c 'git branch -f dev/build HEAD'",
   ]) {
     const verdict = evaluate(command, 0, false, world);
@@ -238,10 +245,13 @@ test("refuses a command that moves the local dev/build or main", () => {
     "cd /land && git reset HEAD -- docs/a.md",
     "cd /land && git reset -- docs/a.md",
     "cd /elsewhere && git reset --hard fix/x",
+    "git --git-dir=/land/.git reset --keep HEAD^",
+    "cd /land && GIT_WORK_TREE=/tmp/export git reset --hard HEAD~2",
   ]) {
     assert.equal(idOf(command, world), "allowed", command);
   }
   assert.equal(idOf("git reset --hard fix/x"), "allowed", "evaluate without a git reader asked for the branch");
+  assert.throws(() => evaluate("kill 4242", 0, false, () => HOLDER), /world/, "a session reader passed in place of the world turns the kill rule off without a word");
 });
 
 test("judges a push to heads/dev/build and heads/main like the other spellings", () => {

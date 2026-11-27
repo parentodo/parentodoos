@@ -84,8 +84,8 @@ test("the gate runs and the landing push of a session start, and a command besid
 });
 
 const ENTRY_POINT_ASK = 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$0" --pass $$)" && export PARENTODO_DEV_LOCK_HOLD_PASSED';
-async function jobThatAsksTwice(t, env, ask) {
-  const child = spawn("bash", ["-c", ask + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; read -r _; bash "$0"', CHECK], { env, stdio: ["pipe", "pipe", "pipe"] });
+async function jobThatAsksTwice(t, env, ask, secondAsk = 'bash "$0"') {
+  const child = spawn("bash", ["-c", ask + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; read -r _; ' + secondAsk, CHECK], { env, stdio: ["pipe", "pipe", "pipe"] });
   t.after(() => child.kill("SIGKILL"));
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk; });
@@ -102,10 +102,13 @@ async function jobThatAsksTwice(t, env, ask) {
 test("a job that passed keeps starting its own steps after a gate took the lock", async (t) => {
   const s = scratch(t);
   const running = await jobThatAsksTwice(t, s.env, ENTRY_POINT_ASK);
-  assert.equal(running.status, 0);
+  const inAnotherZone = await jobThatAsksTwice(t, s.env, ENTRY_POINT_ASK, 'TZ=Asia/Seoul LC_ALL=ko_KR.UTF-8 bash "$0"');
+  assert.deepEqual([running.status, inAnotherZone.status], [0, 0]);
   await hold(t, s, "gate", GATE);
-  const step = await running.again();
-  assert.equal(step.status, 0, step.stderr);
+  for (const job of [running, inAnotherZone]) {
+    const step = await job.again();
+    assert.equal(step.status, 0, step.stderr);
+  }
 });
 
 test("only the pass that the check gave a job lets its steps start beside a gate", async (t) => {
