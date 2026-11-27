@@ -10,7 +10,7 @@ struct MainTabViewRenderTests {
         let auth = MockAuthRepository()
         let family = MockFamilyRepository()
         let user = MockUserRepository()
-        let view = MainTabView(authRepository: auth, familyRepository: family, userRepository: user)
+        let view = MainTabView(authRepository: auth, session: MockSession(), familyRepository: family, userRepository: user)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .main)
         #expect(image != nil)
     }

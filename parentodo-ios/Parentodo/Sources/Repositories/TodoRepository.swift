@@ -15,7 +15,7 @@ final class TodoRepository: TodoRepositoryProtocol {
         self.serverMutationAPI = serverMutationAPI ?? lifecycleAPI
     }
 
-    lazy var db = Firestore.firestore(database: UserRepository.databaseName)
+    lazy var db = UserRepository.firestoreDB
     lazy var syncStorage: any TodoSyncStorage = FirestoreTodoSyncStorage(db: db)
     var operationActorUIDProvider: @MainActor @Sendable () -> String? = {
         Auth.auth().currentUser?.uid

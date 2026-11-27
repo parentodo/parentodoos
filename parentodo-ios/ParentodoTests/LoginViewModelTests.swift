@@ -18,7 +18,7 @@ struct LoginViewModelTests {
         let user = MockUserRepository()
         user.stubbedOnboarded = onboarded
         let geo = MockGeoRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo)
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo, session: MockSession(auth: auth))
         return (vm, auth, user)
     }
 
@@ -125,7 +125,8 @@ struct LoginViewModelTests {
     @MainActor func invalidPersistedSessionSignsOut() async {
         let (vm, auth, _) = Self.makeSUT()
         auth.stubbedCurrentAuthResult = Self.testResult
-        auth.stubbedSessionValidationError = AuthError.missingGoogleToken
+        // r1 B1: only a definitive Auth answer (SessionEnded) means the persisted session is invalid.
+        auth.stubbedSessionValidationError = SessionEnded()
 
         let result = await vm.checkExistingSession()
 

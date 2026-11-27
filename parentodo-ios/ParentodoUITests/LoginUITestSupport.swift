@@ -238,7 +238,7 @@ enum UITestEmulator {
         path.components(separatedBy: "/").last ?? path
     }
 
-    private static func listDocuments(_ path: String) throws -> [[String: Any]] {
+    static func listDocuments(_ path: String) throws -> [[String: Any]] {
         let body = try documentRequest(method: "GET", path: path, body: nil)
         return body["documents"] as? [[String: Any]] ?? []
     }

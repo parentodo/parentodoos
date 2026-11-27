@@ -16,7 +16,7 @@ struct SettingViewModelTests {
         appState.currentFlow = .main
         appState.currentUserUID = "test-uid"
         let viewModel = SettingViewModel(
-            authRepository: auth,
+            session: MockSession(auth: auth),
             appState: appState
         )
         viewModel.configureInvite(userRepository: user, familyRepository: MockFamilyRepository())
@@ -71,7 +71,7 @@ struct SettingViewModelTests {
         let state = AppState()
         state.currentFlow = .main
         state.currentUserUID = "test-uid"
-        let viewModel = SettingViewModel(authRepository: auth, appState: state)
+        let viewModel = SettingViewModel(session: MockSession(auth: auth), appState: state)
         viewModel.configureInvite(userRepository: user, familyRepository: family)
 
         await viewModel.requestLeaveConfirmation(memberID: "member-1")
@@ -94,7 +94,7 @@ struct SettingViewModelTests {
         let state = AppState()
         state.currentFlow = .main
         state.currentUserUID = "test-uid"
-        let viewModel = SettingViewModel(authRepository: auth, appState: state)
+        let viewModel = SettingViewModel(session: MockSession(auth: auth), appState: state)
         viewModel.configureInvite(userRepository: user, familyRepository: family)
 
         await viewModel.requestLeaveConfirmation(memberID: "member-1")
@@ -123,7 +123,7 @@ struct SettingViewModelTests {
         let auth = MockAuthRepository()
         let state = AppState()
         state.currentUserUID = "test-uid"
-        let viewModel = SettingViewModel(authRepository: auth, appState: state)
+        let viewModel = SettingViewModel(session: MockSession(auth: auth), appState: state)
 
         viewModel.createAndShareInvite()
 
