@@ -186,12 +186,18 @@ function table(rows) {
   return lines.join("\n");
 }
 
+// A red or stale nightly run, loud at the start and in the summary of a gate. Never fails the gate.
+function nightlyStatus() {
+  spawnSync("bash", [path.join(__dirname, "nightly-status.sh")], { stdio: ["ignore", 2, 2] });
+}
+
 async function main(argv) {
   const base = argv[argv.indexOf("--base") + 1];
   if (!argv.includes("--base") || !base) {
     console.error("usage: gate-runner.js --base <branch> [--push]");
     return 2;
   }
+  nightlyStatus();
   const cwd = sh(process.cwd(), "git", ["rev-parse", "--show-toplevel"]);
   const mergeGate = (...args) => {
     const r = spawnSync("node", [path.join(__dirname, "merge-gate.js"), ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -235,6 +241,7 @@ async function main(argv) {
   });
   const result = await runRows({ rows: plan.steps, after: plan.after, cwd, logDir, jobs: Math.max(jobs, 1), cache: cache.off ? null : cache, onStop: (fn) => (stop = fn) });
   console.log(table(result.rows));
+  nightlyStatus();
   if (interrupted) return interrupted;
   if (!result.ok) {
     const failed = result.rows.find((r) => r.state === "failed");

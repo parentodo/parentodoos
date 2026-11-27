@@ -12,7 +12,8 @@ struct AccountDeletionReauthLinkTests {
         appState.currentFlow = .main
         appState.currentUserUID = "uid"
         let viewModel = AccountDeletionViewModel(
-            authRepository: auth, userRepository: user, session: MockSession(auth: auth), appState: appState
+            service: AccountDeletionService(authRepository: auth, userRepository: user, session: MockSession(auth: auth)),
+            appState: appState
         )
         return (viewModel, auth, user)
     }

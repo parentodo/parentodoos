@@ -11,11 +11,13 @@ final class MockAuthRepository: AuthRepositoryProtocol {
     var stubbedError: Error?
     var stubbedSessionValidationError: Error?
     var stubbedIsSignInLink = false
+    var stubbedSignInWithEmailError: Error?
 
     // MARK: - Call tracking
 
     var signOutCalled = false
     var sendSignInLinkEmail: String?
+    private(set) var signInCalls: [String] = []
 
     // MARK: - Nonce
 
@@ -39,21 +41,25 @@ final class MockAuthRepository: AuthRepositoryProtocol {
     }
 
     func signInWithGoogle(presenting window: Any) async throws -> AuthResult {
+        signInCalls.append("google")
         if let error = stubbedError { throw error }
         return stubbedSignInResult!
     }
 
     func signInWithApple(idToken: Data, nonce: String) async throws -> AuthResult {
+        signInCalls.append("apple:\(nonce)")
         if let error = stubbedError { throw error }
         return stubbedSignInResult!
     }
 
     func signInWithEmail(email: String, password: String) async throws -> AuthResult {
-        if let error = stubbedError { throw error }
+        signInCalls.append("email:\(email)")
+        if let error = stubbedSignInWithEmailError ?? stubbedError { throw error }
         return stubbedSignInResult!
     }
 
     func createAccountWithEmail(email: String, password: String) async throws -> AuthResult {
+        signInCalls.append("createAccount:\(email)")
         if let error = stubbedError { throw error }
         return stubbedSignInResult!
     }
@@ -64,6 +70,7 @@ final class MockAuthRepository: AuthRepositoryProtocol {
     }
 
     func signInWithEmailLink(email: String, link: String) async throws -> AuthResult {
+        signInCalls.append("emailLink:\(email)")
         if let error = stubbedError { throw error }
         return stubbedSignInResult!
     }
