@@ -196,6 +196,43 @@ struct FormalSyncGraphReplayTests {
         await driver.tearDown()
     }
 
+    /// A loaded or cold host can hold the code of one step off the CPU for seconds (a gate sample run beside other passes
+    /// failed four ShiftOnly shards and two other tests in its first two minutes with "d1.holds [] want [...]", the
+    /// settle deadline's own message). The ack transaction here takes 3 s of work off the main actor, past the old 2 s
+    /// deadline.
+    @Test("settle waits out a host that stalls the code of a step for longer than 2 s")
+    func settleWaitsOutASlowHost() async throws {
+        let graph = try FormalSyncGraph.shared("ShiftOnly")
+        let plan = try FormalSyncGraphPlan.shared(graph)
+        guard let ack = graph.edges.indices.first(where: { index in
+            plan.dispositions[index] == .drive && graph.edges[index].action.hasPrefix("Ack")
+                && graph.edges[index].action.hasSuffix("drain ok")
+        }) else { throw FormalSyncGraphError.line("no driven drain ack in ShiftOnly") }
+        let driver = FormalSyncGraphDriver(graph: graph)
+        try await driver.setUp(try FormalSyncState(line: graph.states[graph.header.initialState]))
+        for step in plan.path(to: graph.edges[ack].source, in: graph) + [ack] {
+            let edge = graph.edges[step]
+            if step == ack {
+                driver.devices[String(edge.words[1])]?.storage.transactionHook = { @MainActor kind in
+                    guard case .acknowledgement = kind else { return }
+                    // Work off the main actor that takes 3 s of wall time, so settle keeps polling while the ack is
+                    // still on its way, as on a loaded host.
+                    await Task.detached {
+                        let clock = ContinuousClock()
+                        let end = clock.now + .seconds(3)
+                        while clock.now < end {}
+                    }.value
+                }
+            }
+            let found = try await driver.run(
+                edge, from: try FormalSyncState(line: graph.states[edge.source]),
+                to: try FormalSyncState(line: graph.states[edge.destination])
+            )
+            #expect(found.isEmpty, "edge \(step) \(edge.action): \(found)")
+        }
+        await driver.tearDown()
+    }
+
     @Test("each sync graph loads with the counts its graph.json gives", arguments: FormalSyncGraph.scenarios)
     func graphLoads(_ scenario: String) throws {
         let graph = try FormalSyncGraph.shared(scenario)

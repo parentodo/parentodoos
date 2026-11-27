@@ -265,7 +265,7 @@ test("a row's @digest env value becomes the run's input digest, so a tree with o
   assert.match(failed.stdout, new RegExp(`replay-${A} tests FAILED`));
 });
 
-test("the repo's table runs the sync graph replay at a seeded sample tier within 20 minutes on Apple silicon", () => {
+test("the repo's table runs the sync graph replay at a seeded sample tier: a 20-minute budget with a wide timeout", () => {
   const table = fs.readFileSync(path.join(__dirname, "replay-suites.txt"), "utf8").replace(/#.*$/gm, "").replace(/\\\n/g, " ");
   const row = table.split("\n").find((line) => /^FormalSyncGraphReplayTests\s/.test(line));
   assert.ok(row, "a FormalSyncGraphReplayTests row");
@@ -273,8 +273,10 @@ test("the repo's table runs the sync graph replay at a seeded sample tier within
   assert.ok(columns.includes("env=TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=sample"), row);
   assert.ok(columns.includes("env=TEST_RUNNER_FORMAL_SYNC_REPLAY_SEED=@digest"), row);
   assert.ok(!columns.includes("unit=keep"), "the sample run replaces the unit tier");
+  const seconds = Number((columns.find((c) => c.startsWith("seconds=")) ?? "").slice(8));
   const limit = Number((columns.find((c) => c.startsWith("timeout=")) ?? "").slice(8).split("/")[0]);
-  assert.ok(limit > 0 && limit <= 1200, "timeout on Apple silicon <= 1200 s: " + limit);
+  assert.ok(seconds > 0 && seconds <= 1200, "the sample's estimate fits the 20-minute budget: " + seconds);
+  assert.ok(limit >= 3 * seconds, "the timeout is several times the estimate (owner order 2026-11-26): " + limit);
 });
 
 test("a row's timeout column limits its run, per CPU, and TEST_TIMEOUT still overrides it", async (t) => {

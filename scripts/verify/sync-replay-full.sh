@@ -19,6 +19,9 @@
 #   --out DIR    log root (default <build volume>/Work/sync-replay-full, else ~/parentodo-sync-replay-full)
 #   PARENTODO_SYNC_FULL_BUILDSLOT        the buildslot command (~/.local/bin/buildslot)
 #   PARENTODO_SYNC_FULL_XCODEBUILD_TEST  the test driver (scripts/build/xcodebuild-test.sh of this worktree)
+#   PARENTODO_SYNC_FULL_STALL_SECONDS    a part whose output stays the same this long is stopped as stalled (exit 124)
+#                                        (default 3600; a part prints a line per shard, every few seconds). No other
+#                                        time limit: a slow part that finishes is a pass (owner order 2026-11-26).
 set -euo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -32,6 +35,31 @@ refuse() { echo "sync-replay-full: $1" >&2; exit 2; }
 passed() {
   local log="$1/part-$2-of-$3.log"
   [ -f "$log" ] && [ "$(sed -n 2p "$log")" = "head: $4" ] && [ "$(sed -n 3p "$log")" = "exit: 0" ]
+}
+
+# run_watched <log> <command>...: runs the command in its own process group with its output in log. When the log
+# stops growing for PARENTODO_SYNC_FULL_STALL_SECONDS, the group is stopped and the exit is 124.
+run_watched() {
+  local log="$1" stall="${PARENTODO_SYNC_FULL_STALL_SECONDS:-3600}" pid size last quiet=0 status=0
+  shift
+  set -m
+  "$@" > "$log" 2>&1 &
+  pid=$!
+  set +m
+  last=-1
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 1
+    size="$(wc -c < "$log")"
+    if [ "$size" = "$last" ]; then quiet=$((quiet + 1)); else quiet=0; last="$size"; fi
+    if [ "$quiet" -ge "$stall" ]; then
+      kill -TERM -- "-$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      echo "sync-replay-full: no new output for $stall s, so the part was stopped as stalled" >> "$log"
+      return 124
+    fi
+  done
+  wait "$pid" || status=$?
+  return "$status"
 }
 
 # worker <dir> <parts> <head>: runs inside buildslot, which exports the slot's simulator and derived data.
@@ -56,8 +84,8 @@ worker() {
     cmd="TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=1 TEST_RUNNER_FORMAL_SYNC_REPLAY_PART=$k/$parts $driver test -derivedDataPath $dd -destination platform=iOS Simulator,id=$sim -only-testing:ParentodoTests/$SUITE"
     started=$(date +%s)
     status=0
-    TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=1 TEST_RUNNER_FORMAL_SYNC_REPLAY_PART="$k/$parts" "$driver" test \
-      -derivedDataPath "$dd" -destination "platform=iOS Simulator,id=$sim" "-only-testing:ParentodoTests/$SUITE" > "$log.run" 2>&1 || status=$?
+    run_watched "$log.run" env TEST_RUNNER_FORMAL_SYNC_GRAPH_REPLAY=1 TEST_RUNNER_FORMAL_SYNC_REPLAY_PART="$k/$parts" "$driver" test \
+      -derivedDataPath "$dd" -destination "platform=iOS Simulator,id=$sim" "-only-testing:ParentodoTests/$SUITE" || status=$?
     if [ "$status" -eq 0 ] && ! grep -E '^SYNC-GRAPH-SWIFT [A-Za-z]+ [0-9]+/[0-9]+ ' "$log.run" > /dev/null; then
       echo "sync-replay-full: no SYNC-GRAPH-SWIFT shard line in this output, so the part drove no shard; counted as a failure" >> "$log.run"
       status=1
