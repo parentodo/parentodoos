@@ -117,6 +117,7 @@ test("a lane that relaxes the judge in its own range cannot land on an attack re
 });
 // The range check of the repo's own copy, which after the merge above is the relaxed one.
 const runToolCheck = (repo, range) => spawnSync("bash", [path.join(repo, "scripts/review/check-review-receipts.sh"), range], { cwd: repo, encoding: "utf8", env: gitEnv() });
+
 test("a lane that edits what calls the judge (judge_at, receipt_admits) cannot land on an attack receipt: the first parent's tool checks the landing", (t) => {
   const kinds = "scripts/review/lib/receipt-kinds.sh";
   const edits = {
@@ -155,7 +156,6 @@ test("a lane that edits what calls the judge (judge_at, receipt_admits) cannot l
     refused(unread, /BASE-TOOL: /);
   }
 });
-
 
 test("a landing whose first parent holds a tool from before the attack judge refuses an attack receipt", (t) => {
   const { repo, base } = attackRepo(t, null, { tool: fx.oldTool(t, "087012464adbcefb7c9bed156a2c6103e5f87152") });

@@ -21,7 +21,7 @@
 - **옛 사본**: 이 종류 전의 도구는 `*.json` 만 읽으므로 `<head>.attack` 을 보지 못해 "no receipt" 로 거부하고, 그 번들의 `import` 도 거부한다. attack REQUEST_CHANGES 는 레인 보고서 없이 기록할 수 있고 덮지 않고 막기만 한다. 같은 head 의 attack REQUEST_CHANGES 는 `record` 로도 `import --replace` 로도 APPROVE 로 바꿀 수 없다(`ATTACK-REJECTED`).
 - **transcript 가 증명하지 못하는 것**: 브리프 블록 앞의 글(Code Mode 하네스가 자기 wrapper 를 거기에 둔다), 저자가 공격자가 읽도록 심어 둔 파일, 기록하지 않은 공격 실행(공격자 고르기), transcript 자체의 진위, 공격자가 Tried 의 probe 를 실제로 돌렸는지, 기록 뒤의 메시지(이후 경로는 두 줄 발췌본만 본다). 위조는 불가능해지는 것이 아니라 영수증에 보이게 된다.
 - **실행 중인 체크아웃을 여전히 믿는 것**: 훅 파일(`scripts/build/git-hooks/*`), `check-review-receipts.sh`, `base-tool.sh` 는 머지된 트리의 사본이 돈다. 레인이 이 파일들을 고쳐 base 도구를 부르지 않게 하면 영수증 종류와 상관없이 게이트 전체가 꺼진다. attack 영수증이 넓힌 길이 아니라 이 게이트가 처음부터 가진 한계이고(영수증이 하나도 없어도 같은 편집으로 착지한다), 트리 밖 판정자 없이는 닫지 못한다. 그 밖에 믿는 것: 로컬 `refs/heads/dev/build` 가 가리키는 커밋, 사람이 직접 부르는 `verify`·`verify-report`(preflight `checks-review.sh` 는 경고만 한다), `pre-commit` 의 `direct-exempt --staged`(범위 검사가 parent 의 도구로 다시 판정한다), `record`(레인 사본이 기록하지만 착지는 base 도구가 판정한다).
-- 테스트: `scripts/review/review-receipt-attack.test.js`(기록·증명·신원·import), `scripts/review/review-receipt-attack-judge.test.js`(종류 표·바닥 규칙·등급·판정자), `scripts/review/review-receipt-attack-land.test.js`(착지 경로와 판정), `scripts/review/review-receipt-attack-cover.test.js`(같은 head 의 영수증 우선순위·발췌본 증명·착지 없는 검사).
+- 테스트: `scripts/review/review-receipt-attack.test.js`(기록·증명·신원·import), `scripts/review/review-receipt-attack-closing.test.js`(종료 메시지의 판정 줄과 종료 블록 모양), `scripts/review/review-receipt-attack-judge.test.js`(종류 표·바닥 규칙·등급·판정자), `scripts/review/review-receipt-attack-land.test.js`(착지 경로와 판정), `scripts/review/review-receipt-attack-cover.test.js`(같은 head 의 영수증 우선순위·발췌본 증명·착지 없는 검사).
 
 ## self 적격 범위
 
