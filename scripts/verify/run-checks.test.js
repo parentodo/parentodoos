@@ -260,6 +260,32 @@ test("--range: a range that changes the check harness runs every check with --al
   assert.deepEqual(lines(), [`--all head=${tip} staged= data=clean`, `--all head=${tip} staged= data=clean`]);
 });
 
+// The imac pre-push of feat/guide-unsubscribe-script (343a161a) changed one scripts/tools file, its test and a docs file,
+// and got every check --all on the pushed commit (every functions test, 36+ minutes). No check, hook or check helper names
+// that file, so it is not harness and the range runs as a range.
+test("--range: a range that changes only a scripts/tools file that no check names runs the push-range checks --staged", (t) => {
+  const { repo, run, git, lines } = sandbox(t, {
+    "10-whole.sh": { body: "# name: whole\n" + RECORD },
+    "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD },
+  });
+  const base = git("rev-parse", "HEAD");
+  for (const [file, text] of [["scripts/tools/unsubscribe-legacy-guides-order.js", "module.exports = [];"], ["scripts/tools/unsubscribe-legacy-guides.test.js", "require(\"./unsubscribe-legacy-guides-order\");"], ["docs/a.md", "a"]]) {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), text + "\n");
+  }
+  git("add", "-A");
+  git("commit", "-q", "-m", "feat(tools): an operator tool");
+  const tip = git("rev-parse", "HEAD");
+  const result = run("--range", base, tip);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /part of the check harness/);
+  assert.equal(result.stdout, `run-checks: 2 checks passed (--range on range ${base.slice(0, 12)}..${tip.slice(0, 12)})\n`);
+  assert.deepEqual(lines(), [
+    `--staged head=${base} staged=docs/a.md,scripts/tools/unsubscribe-legacy-guides-order.js,scripts/tools/unsubscribe-legacy-guides.test.js, data=clean`,
+    `--all head=${tip} staged= data=clean`,
+  ]);
+});
+
 // Review r7 of hooks-targeted: S1 links parentodo-ios/Parentodo/Sources/Probe.swift to ../../Shared/Probe.swift, S2
 // changes only the target. "--range S1 S2" passed all 29 checks while --commit failed check 10. Check 14 refuses the
 // link itself, on --staged and on --all, so the range push goes red too.

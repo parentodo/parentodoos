@@ -79,6 +79,16 @@ test("isHarness takes every script but the script tests, the hooks, package file
   }
 });
 
+// The imac pre-push of feat/guide-unsubscribe-script (343a161a) changed only scripts/tools/unsubscribe-legacy-guides-order.js,
+// its test and a docs file, and ran every functions test for 36+ minutes: all of scripts/tools counted as harness, although
+// no check, hook or check helper names that file. Only the scripts/tools files that one of them names are harness.
+test("a scripts/tools file that no check, hook or check helper names is not harness, and one that a check runs is", () => {
+  for (const rel of ["scripts/tools/unsubscribe-legacy-guides-order.js", "scripts/tools/migrate-inclusive-window-end.js", "scripts/tools/calendar-oracle/ops.py", "scripts/tools/new-tool.js"]) {
+    assert.ok(!isHarness(rel), rel);
+  }
+  for (const rel of ["scripts/tools/generate-tokens.js", "scripts/tools/validate-siri-artifact.js"]) assert.ok(isHarness(rel), rel);
+});
+
 // Every file reachable from a check by a path it names (a node or shell script it runs or sources, a module it
 // requires, "$(dirname "$0")/.." or "$root/" forms included) is harness. The reach stops at files the checks judge.
 const SUBJECTS = [

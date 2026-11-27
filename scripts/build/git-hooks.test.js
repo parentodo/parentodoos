@@ -207,7 +207,11 @@ test("pre-push gives a lane push that changes the check harness every check on t
   assert.match(output(result), /every check on the whole tree, because scripts\/build\/build-paths\.sh is part of the check harness/);
   const docs = commit("docs/a.md", "a\n", "docs: a");
   assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
-  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--commit ${broken}`, `--range ${broken} ${docs}`]);
+  // The imac pre-push of feat/guide-unsubscribe-script (343a161a): a scripts/tools file that no check, hook or check
+  // helper names is not harness, so it gets the range run, not every check on the whole tree.
+  const tool = commit("scripts/tools/unsubscribe-legacy-guides-order.js", "module.exports = [];\n", "feat(tools): an operator tool");
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the commit refs\/heads\/lane has on origin now\): 1 changed files/);
+  assert.deepEqual(ranModes().filter((m) => /^--(range|commit) /.test(m)), [`--commit ${broken}`, `--range ${broken} ${docs}`, `--range ${docs} ${tool}`]);
 });
 
 // Review r5 of hooks-targeted: a tree stayed trusted after the checks changed, so a range run of new checks rested on a
