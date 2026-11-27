@@ -284,6 +284,7 @@ const YML_UNREAD = {
   "legacy target": (text) => text.replace(TARGET_MARK, () => "targets:\n  Extra:\n    type: \"\"\n    platform: iOS\n    legacy:\n      toolPath: /bin/bash\n      arguments: ../" + PHASE_FILE + "\n" + TARGET_MARK.slice("targets:\n".length)),
   "alias": (text) => "x-extra: &extra\n  - name: \"[Extra]\"\n" + at(TARGET_MARK, "    postBuildScripts: *extra\n")(text),
   "merge key": (text) => "x-extra: &extra\n  postBuildScripts: []\n" + at(TARGET_MARK, "    <<: *extra\n")(text),
+  "script as an alias (c13)": (text) => "x-hidden: &hidden \"" + READ.replace(/"/g, '\\"') + "\"\n" + at(PHASE_MARK, '      - name: "[Extra]"\n        script: *hidden\n')(text),
   "alias in a list": (text) => "x-extra: &extra\n  postBuildScripts: []\n" + at(TARGET_MARK, "    dependencies:\n      - *extra\n")(text),
   "unknown action key": at(TARGET_MARK, "    scheme:\n      preActions:\n        - name: x\n          command: ../" + PHASE_FILE + "\n"),
   "unknown phase key": at(PHASE_MARK, '      - name: "[Extra]"\n        command: ../' + PHASE_FILE + "\n"),
