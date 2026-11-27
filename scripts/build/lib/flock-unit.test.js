@@ -71,6 +71,24 @@ test("a taker whose wait runs out returns 2 and names the holder", async (t) => 
   assert.equal(sh(env, "lock_holder").stdout.split("\n")[0], "pid=" + gate.pid, "a taker that gave up wrote the record");
 });
 
+// Pre-review attack B3. The waiter opened the file before it was removed. It then got a flock on a file no path names
+// and wrote its record into a new file that nobody held, so the next taker took the lock beside it.
+test("a taker that waited while the lock file was removed holds the file the path names when it gets the lock", async (t) => {
+  const { dir, lock, env } = ownLock(t);
+  const first = await holder(t, env, "gate", "the first gate", dir);
+  const waiter = spawn("bash", ["-c", '. "$0"; lock_take push "a waiting push" && echo held && read -r _', LIB],
+    { env: { ...env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "18000", PARENTODO_DEV_LOCK_POLL_SECONDS: "1" }, stdio: ["pipe", "pipe", "pipe"] });
+  t.after(() => waiter.kill("SIGKILL"));
+  assert.match(await firstText(waiter, waiter.stderr), /^dev-build-lock: 'a waiting push' waits for /);
+  fs.unlinkSync(lock);
+  await first.release();
+  assert.equal(await firstText(waiter, waiter.stdout), "held\n");
+  const held = sh(env, "lock_holder");
+  assert.equal(held.status, 0, "the lock file is free while the waiter believes it holds the lock");
+  assert.equal(held.stdout.split("\n")[0], "pid=" + waiter.pid);
+  assert.equal(sh(env, "lock_take push late").status, 2, "a second taker got the lock beside the waiter");
+});
+
 // The order is the one the arena judge measured (V2, V3): a fresh open must fail to take the lock first, then the
 // inherited fd must take it, and that fd must be the lock file.
 test("lock_mine is true only in a process that inherited the held lock", async (t) => {

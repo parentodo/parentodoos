@@ -15,14 +15,35 @@ lock_path() { printf '%s\n' "${PARENTODO_DEV_LOCK_PATH:-/tmp/parentodo-dev-build
 
 # lock_take <kind> <label>: waits up to PARENTODO_DEV_LOCK_WAIT_SECONDS (28800: several train gates in a row)
 # for the lock, printing who holds it every PARENTODO_DEV_LOCK_POLL_SECONDS (15). Returns 2 when the wait runs out.
+# A flock is on a file, not on its path. When the path was removed or replaced while this taker waited, the flock it
+# then gets is on a file that the next taker never opens, so it lets go and takes the file the path names now.
+# That covers a taker that already waits. It cannot cover a new taker after the file of a live holder was removed: the
+# new file is free, and nothing in it tells of the old one. So nobody removes the file (the Bash guard refuses it).
 lock_take() {
-  local kind="$1" label="$2" lock wait poll rc=0
+  local kind="$1" label="$2" lock wait poll rc began
   lock="$(lock_path)"
   wait="${PARENTODO_DEV_LOCK_WAIT_SECONDS:-28800}"
   poll="${PARENTODO_DEV_LOCK_POLL_SECONDS:-15}" # bound-ok: report interval while waiting, limits no work
-  exec 195>>"$lock" || { echo "dev-build-lock: '$label' cannot open $lock" >&2; return 2; }
+  began="$(date +%s)"
+  while :; do
+    exec 195>>"$lock" || { echo "dev-build-lock: '$label' cannot open $lock" >&2; return 2; }
+    rc=0
+    _lock_wait "$lock" "$label" "$wait" "$poll" "$began" || rc=$?
+    [ "$rc" -eq 3 ] || break
+    exec 195>&-
+  done
+  if [ "$rc" -ne 0 ]; then
+    exec 195>&-
+    return 2
+  fi
+  printf 'pid=%s\nkind=%s\nlabel=%s\ncwd=%s\n' "$$" "$kind" "$label" "$PWD" > "$lock"
+}
+
+# Waits for the flock on fd 195. Exit 0: held, and the path still names that file. 1: the wait ran out. 3: held, but the
+# path names another file or none; the caller closes fd 195, which frees it, and opens the path again.
+_lock_wait() {
   perl -MFcntl=:flock -e '
-    my ($lock, $label, $wait, $poll) = @ARGV;
+    my ($lock, $label, $wait, $poll, $began) = @ARGV;
     open(my $f, ">&=", 195) or exit 2;
     sub holder {
       my $text = do { local @ARGV = ($lock); local $/; <> } // "";
@@ -33,10 +54,10 @@ lock_take() {
       return $who;
     }
     # The first report waits a second, past the moment a new holder has the lock but has not yet written its record.
-    my $began = time; my $next = $began + 1;
+    my $next = time + 1;
     until (flock($f, LOCK_EX | LOCK_NB)) {
       if (time - $began >= $wait) {
-        printf STDERR "dev-build-lock: \x27%s\x27 gave up after %ds: %s is still held by %s. Retry once it ends, or set PARENTODO_DEV_LOCK_WAIT_SECONDS.\n", $label, $wait, $lock, holder();
+        printf STDERR "dev-build-lock: \x27%s\x27 gave up after %ds: %s is still held by %s. Fix: run it again once that holder has ended.\n", $label, $wait, $lock, holder();
         exit 1;
       }
       if (time >= $next) {
@@ -44,12 +65,9 @@ lock_take() {
         $next = time + $poll;
       }
       select(undef, undef, undef, 0.1);
-    }' "$lock" "$label" "$wait" "$poll" || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    exec 195>&-
-    return 2
-  fi
-  printf 'pid=%s\nkind=%s\nlabel=%s\ncwd=%s\n' "$$" "$kind" "$label" "$PWD" > "$lock"
+    }
+    my @fd = stat($f); my @file = stat($lock);
+    exit 3 unless @fd && @file && $fd[0] == $file[0] && $fd[1] == $file[1];' "$@"
 }
 
 # lock_mine: true when this process inherited the held lock, which is how pre-push knows push-std.sh or a gate started
