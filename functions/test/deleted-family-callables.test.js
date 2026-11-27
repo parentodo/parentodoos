@@ -1,16 +1,5 @@
 "use strict";
 
-// D7 r2 F3: what a parent's device hears from the real callables when its family is deleted. Only adapter-core.dbFor
-// is replaced, so each reason comes from the code that produces it.
-//
-// The one writer of family.deleted_at is the last parent's departure (departParent on the device), and the same
-// commit clears users/{uid}.family_id; the Rules require it (validSelfParentDepartureUserAfter). So a read that sees
-// the deleted family and still sees the user's link is a race, and only resolveAuthContext can lose it: it reads the
-// user doc and then the family doc outside a transaction. It answers family_not_found, which the callables that
-// call it left unmapped (500 internal, retried by the device). Every transactional check reads the user link first
-// and answers not_family_member, so family_deleted (assertTransactionAuthority) and archived_parent
-// (validateChainShiftActor, which has no caller) reach no device from data the app can write.
-
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -18,7 +7,6 @@ const adapterCore = require("../src/adapter-core");
 
 let db;
 adapterCore.dbFor = () => db;
-// upgradeGuide checks the client's civil today against the server clock before membership; accept any value here.
 require("../src/client-civil-today").acceptedClientCivilToday = (value) => value;
 const exported = require("../index");
 
@@ -38,10 +26,8 @@ function docs(user, family) {
 }
 const BEFORE = docs(LINKED, LIVE);
 const AFTER = docs(UNLINKED, DELETED);
-// resolveAuthContext read the user doc before the departure and the family doc after it.
 const TORN = docs(LINKED, DELETED);
 
-// Plain reads see `plain`; reads inside a transaction see `inTransaction`, one consistent state.
 function fakeDb(plain, inTransaction) {
   const snap = (source, path) => ({ id: path.split("/").pop(), exists: source.has(path), data: () => source.get(path) });
   const docRef = (path) => ({
@@ -55,7 +41,6 @@ function fakeDb(plain, inTransaction) {
   };
 }
 
-// A payload each callable accepts, and whether it calls resolveAuthContext before its transaction.
 const CALLABLES = {
   archiveTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, plainRead: true },
   restoreTodo: { data: { operationId: "op-1", todoId: "t1", expectedUpdatedAt: ISO }, plainRead: true },
@@ -68,8 +53,6 @@ const CALLABLES = {
   commitChainShift: { data: { operationId: "op-1", targetTodoId: "t1",
     chainIntent: { kind: "relativeOffset", offset: { day: 1 } }, expectedUpdatedAtByTodoId: { t1: ISO } }, plainRead: false },
 };
-// resolveCustomTodoWindow and createFamilyInvite are not driven here. Like commitChainShift they read the user link
-// and the family in one transaction, so they cannot see the torn state.
 
 async function refusal(name) {
   let caught;

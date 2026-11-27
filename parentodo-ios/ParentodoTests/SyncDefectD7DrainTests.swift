@@ -138,10 +138,6 @@ struct SyncDefectD7DrainTests {
         #expect(!log.contains(familyId: "family-1", operationId: operation.id))
     }
 
-    // D7 r2 F3: the last parent's departure deletes the family. A callable whose resolveAuthContext straddles that
-    // commit answers not-found with details.reason family_not_found (functions/test/deleted-family-callables.test.js).
-    // It is the same event that otherwise answers not_family_member, so the device ends the op the same way.
-
     static func reply(status: String, reason: String?) -> String {
         let details = reason.map { #","details":{"reason":"\#($0)"}"# } ?? ""
         return #"{"error":{"status":"\#(status)","message":"\#(reason ?? "refused")"\#(details)}}"#
@@ -170,7 +166,6 @@ struct SyncDefectD7DrainTests {
         repo.operationActorUIDProvider = { "user-1" }
         repo.syncStorage = storage
         repo.locallyEndedOperations = log
-        // The Rules refuse the rejection write: nobody is an active parent of a deleted family.
         storage.transactionHook = { kind in
             if case .failure = kind {
                 throw NSError(domain: FirestoreErrorDomain, code: FirestoreErrorCode.permissionDenied.rawValue)

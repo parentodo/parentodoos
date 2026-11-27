@@ -54,11 +54,6 @@ test("every exported callable is in exactly one table, so a new callable has to 
   assert.deepEqual(stale, [], "a table entry names a callable functions/index.js no longer exports");
 });
 
-// D7 r2 F3: resolveAuthContext answers family_not_found when its two reads straddle the last parent's departure
-// (deleted-family-callables.test.js drives that through the real handlers). Every callable that calls it, and
-// commitChainShift, which has the same reason for a missing family, answers not-found with details.reason; the
-// device ends a queued op on it (TodoLifecycleErrorClassifier.membershipReasons). Unmapped, it is a 500 the device
-// retries until the family is purged.
 const FAMILY_NOT_FOUND = ["commitChainShift", "archiveTodo", "restoreTodo", "hardDeleteExpiredTodo", "upgradeGuide",
   "unsubscribeGuide", "archiveMember", "restoreMember"];
 
