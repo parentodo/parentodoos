@@ -63,12 +63,17 @@ final class FormalSyncReplayDevice {
         )
         repo.drainLauncher = { [weak self] _ in self?.launches += 1 }
         store.locallyEndedOperations = ledger
-        // firestore.rules validOperationUpdate: only an active parent updates its op doc. The model denies only the
-        // rejection write (DrainFail), so only the failure transaction is checked here.
-        storage.deniesWrite = { [weak driver] kind, path in
-            guard case .failure = kind, path.hasPrefix(FormalSyncClock.operationPath("")) else { return false }
-            return driver?.activeParents.contains(uid) == false
+        // firestore.rules, operations: only an active parent creates (validOperationCreate) or updates
+        // (validOperationUpdate) an op doc, so an inactive actor's create is refused and its ack and failure writes
+        // are denied. A parent who left gets only an op doc that exists and that it wrote (isOwnOperation, LC5g). The
+        // replayed graphs hold no re-join, so a parent who is not active has left.
+        let left = { [weak driver] in driver?.activeParents.contains(uid) == false }
+        let operations = FormalSyncClock.operationPath("")
+        storage.deniesWrite = { _, path in path.hasPrefix(operations) && left() }
+        storage.deniesRead = { path, document in
+            path.hasPrefix(operations) && left() && document?["actor_uid"] as? String != uid
         }
+        storage.deniesCreate = { path in path.hasPrefix(operations) && left() }
         FormalSyncURLProtocol.register(host: host) { wire, body in
             holds.add(request: wire, body: body)
         }
