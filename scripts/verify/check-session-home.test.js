@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -28,6 +28,8 @@ function repoWithDevBuild() {
   write(main, "scripts/verify/agent-command-rules.js", "module.exports = [1];\n");
   write(main, "scripts/verify/agent-command-rules.test.js", "// test\n");
   write(main, "scripts/verify/check-session-home.sh", "#!/bin/bash\n");
+  write(main, ".gitignore", ".DS_Store\n*.orig\n");
+  for (const rel of ["scripts/build/install-git-hooks.sh", "scripts/verify/run-checks.sh", "scripts/verify/merge-gate.js", "scripts/review/review-receipt.sh", "scripts/review/lib/self-eligible.sh"]) write(main, rel, "#!/bin/bash\n");
   for (const rel of [".claude/hooks/guard.sh", ".claude/hooks/bash-guard.sh", "scripts/install-git-hooks.sh", "scripts/build/git-hooks/pre-push", "scripts/verify/check-session-home.sh"]) fs.chmodSync(path.join(main, rel), 0o755);
   git(main, "add", "-A");
   git(main, "commit", "-q", "-m", "init");
@@ -79,7 +81,7 @@ test("says so when dev/build is missing and still exits 0", () => {
   write(root, "x", "1");
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "x");
-  assert.match(run(root), /^SESSION-HOME: no local refs\/heads\/dev\/build.*git -C /m);
+  assert.match(run(root), /^SESSION-HOME: no local refs\/heads\/dev\/build.*ask the land lane/m);
 });
 
 test("runs from stdin with the folder as argument, as the user-level install does", () => {
@@ -140,7 +142,8 @@ test("says once, naming the fix, that the folder's repo has no local dev/build b
   git(main, "branch", "-q", "-D", "dev/build");
   const out = run(main);
   assert.equal(lines(out).length, 1, out);
-  assert.match(out, /refs\/heads\/dev\/build.*git -C .* fetch origin dev\/build:dev\/build/);
+  assert.match(out, /refs\/heads\/dev\/build.*ask the land lane to refresh dev\/build/);
+  assert.doesNotMatch(out, /fetch origin|git -C/);
 });
 
 test("reads the dev/build branch even when a tag has the same name", () => {
@@ -189,4 +192,126 @@ test("the wired settings command prints one warning line and exits 0 when the sc
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), "session-home-"));
   const out = execFileSync("sh", ["-c", command], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, CLAUDE_PROJECT_DIR: empty } });
   assert.equal(lines(out).length, 1, out);
+});
+
+test("compares the install shim's real script, the scripts the git hooks run, and the review scripts", () => {
+  for (const rel of ["scripts/build/install-git-hooks.sh", "scripts/verify/run-checks.sh", "scripts/verify/merge-gate.js", "scripts/review/review-receipt.sh", "scripts/review/lib/self-eligible.sh"]) {
+    const { dir } = lane();
+    write(dir, rel, "changed\n");
+    assert.match(run(dir), new RegExp("^SESSION-HOME: " + rel.replace(/[./]/g, "\\$&") + " differs", "m"), rel);
+  }
+});
+
+test("every repo file a hook command in settings.json names is covered by the compared list", () => {
+  const repo = path.join(__dirname, "..", "..");
+  const settings = JSON.parse(fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"));
+  const named = new Set();
+  for (const group of Object.values(settings.hooks).flat()) {
+    for (const hook of group.hooks) {
+      for (const m of hook.command.matchAll(/CLAUDE_PROJECT_DIR\}?"?\/([A-Za-z0-9_.\/-]+)/g)) named.add(m[1]);
+    }
+  }
+  assert.ok(named.size >= 4, [...named].join(","));
+  const wrapped = ["scripts/build/install-git-hooks.sh", "scripts/verify/run-checks.sh", "scripts/verify/merge-gate.js", "scripts/review/check-review-receipts.sh", "scripts/review/lib/report-rules.sh", "scripts/build/git-hooks/pre-push", "scripts/verify/agent-command-rules.js"];
+  for (const rel of [...named, ...wrapped]) {
+    const r = spawnSync("bash", [script], { env: { ...process.env, SESSION_HOME_COVERS: rel } });
+    assert.equal(r.status, 0, rel + " is not covered");
+  }
+  assert.equal(spawnSync("bash", [script], { env: { ...process.env, SESSION_HOME_COVERS: "scripts/verify/agent-command-rules.test.js" } }).status, 1);
+});
+
+test("also compares a file the dev/build settings name outside the table, in both path forms", () => {
+  const { root, main } = repoWithDevBuild();
+  const s = JSON.parse(fs.readFileSync(path.join(main, ".claude/settings.json"), "utf8"));
+  s.hooks.PreToolUse[0].hooks.push({ type: "command", command: '"$CLAUDE_PROJECT_DIR"/scripts/hooks/extra.sh' }, { type: "command", command: "bash tools/relhook.sh" });
+  write(main, ".claude/settings.json", JSON.stringify(s));
+  write(main, "scripts/hooks/extra.sh", "a\n");
+  write(main, "tools/relhook.sh", "a\n");
+  git(main, "add", "-A");
+  git(main, "commit", "-qm", "extra");
+  const dir = path.join(root, "lane");
+  git(main, "worktree", "add", "-q", "-b", "lane", dir);
+  assert.equal(run(dir), "");
+  write(dir, "scripts/hooks/extra.sh", "b\n");
+  write(dir, "tools/relhook.sh", "b\n");
+  const out = run(dir);
+  assert.match(out, /^SESSION-HOME: scripts\/hooks\/extra\.sh differs/m);
+  assert.match(out, /^SESSION-HOME: tools\/relhook\.sh differs/m);
+});
+
+test("ignores untracked files that git ignores but warns about a visible stray hook file", () => {
+  const { dir } = lane();
+  write(dir, ".claude/hooks/.DS_Store", "x");
+  write(dir, "scripts/build/git-hooks/pre-push.orig", "x");
+  assert.equal(run(dir), "");
+  write(dir, ".claude/hooks/stray.sh", "x");
+  assert.match(run(dir), /^SESSION-HOME: \.claude\/hooks\/stray\.sh is not in dev\/build/m);
+});
+
+test("keeps shell syntax out of every printed line and escapes non-ASCII and control bytes", () => {
+  const { root, main } = repoWithDevBuild();
+  git(main, "checkout", "-q", "-b", "other");
+  git(main, "branch", "-q", "-D", "dev/build");
+  const odd = path.join(root, "x; touch PWNED \xe9");
+  fs.cpSync(main, odd, { recursive: true });
+  const out = run(odd);
+  assert.doesNotMatch(out, /git -C|fetch origin/);
+  assert.equal(lines(out).length, 1, out);
+  const { dir } = lane();
+  write(dir, ".claude/hooks/caf\xe9\x1b[31m", "x\n");
+  assert.match(run(dir), /caf\\xc3\\xa9\\x1b\[31m is not in dev\/build/);
+});
+
+test("reads settings.local.json as JSON, so a nested hooks key is fine and broken JSON warns", () => {
+  const { dir } = lane();
+  write(dir, ".claude/settings.local.json", '{"permissions": {"allow": ["Bash(echo hooks: x)"]}}');
+  assert.equal(run(dir), "");
+  write(dir, ".claude/settings.local.json", '{"disableAllHooks": ');
+  assert.match(run(dir), /^SESSION-HOME: \.claude\/settings\.local\.json cannot be parsed/m);
+});
+
+test("a session started in a subfolder compares the repo root", () => {
+  const { dir } = lane();
+  write(dir, ".claude/hooks/guard.sh", "changed\n");
+  fs.mkdirSync(path.join(dir, "scripts", "deep"), { recursive: true });
+  assert.match(run(path.join(dir, "scripts", "deep")), /^SESSION-HOME: \.claude\/hooks\/guard\.sh differs/m);
+});
+
+test("runs few git processes, so the startup cost does not grow with the file count", () => {
+  const { dir, root } = lane();
+  write(dir, ".claude/hooks/guard.sh", "changed\n");
+  const bin = path.join(root, "bin");
+  const log = path.join(root, "git.log");
+  const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+  write(bin, "git", '#!/bin/bash\necho x >> "' + log + '"\nexec ' + realGit + ' "$@"\n');
+  fs.chmodSync(path.join(bin, "git"), 0o755);
+  const out = run(dir, { PATH: bin + ":" + process.env.PATH });
+  assert.match(out, /guard\.sh differs/);
+  assert.ok(fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length <= 9);
+});
+
+test("the documented user-level install line prints one warning line for a wrong repo and runs the check for the right one", () => {
+  const md = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "policies", "operations", "worktree-rules.md"), "utf8");
+  const block = /```json\n(.*)\n```/.exec(md)[1];
+  const command = JSON.parse(block).hooks.SessionStart[0].hooks[0].command;
+  assert.match(command, /refs\/heads\/dev\/build/);
+  const { root, main } = repoWithDevBuild();
+  fs.copyFileSync(script, path.join(main, "scripts/verify/check-session-home.sh"));
+  git(main, "commit", "-qam", "real script");
+  const dir = path.join(root, "lane");
+  git(main, "worktree", "add", "-q", "-b", "lane", dir);
+  git(main, "checkout", "-q", "-b", "other");
+  const runLine = (repo, stdio) => execFileSync("sh", ["-c", command.replaceAll("<repo>", repo)], { encoding: "utf8", stdio, env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+  assert.equal(runLine(main, ["ignore", "pipe", "pipe"]), "");
+  write(dir, ".claude/hooks/guard.sh", "changed\n");
+  assert.match(runLine(main, ["ignore", "pipe", "pipe"]), /guard\.sh differs/);
+  const wrong = runLine(path.join(main, "nope"), ["ignore", "pipe", "ignore"]);
+  assert.equal(lines(wrong).length, 1, wrong);
+});
+
+test("the wired SessionStart matcher covers every documented session start source", () => {
+  const repo = path.join(__dirname, "..", "..");
+  const s = JSON.parse(fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"));
+  const group = s.hooks.SessionStart.find((g) => g.hooks.some((h) => h.command.includes("check-session-home.sh")));
+  assert.deepEqual(group.matcher.split("|").sort(), ["clear", "compact", "fork", "resume", "startup"]);
 });

@@ -12,11 +12,11 @@
 ## 세션 시작 폴더 (lane-home)
 
 - 새 레인(에이전트 세션)은 착지한 `dev/build`에 맞춘 lane-home worktree에서 시작한다. M4는 `/Volumes/Build/Worktrees/lane-home`, imac은 `~/lane-home`이다. 착지 레인이 매 착지 뒤 이 worktree를 갱신하고, 실행 중인 레인은 다음 슬라이스 경계에서 옮긴다. 메인 폴더는 건드리지 않는다.
-- 세션이 시작되면 `scripts/verify/check-session-home.sh`(SessionStart 훅)가 그 폴더의 `.claude/settings.json`과 그 파일이 가리키는 `.claude/hooks/*`와, 훅이 불러오는 `scripts/verify/agent-command-*.js`(테스트 제외), `scripts/install-git-hooks.sh`, `scripts/build/git-hooks/*`, 이 스크립트 자체를 로컬 `refs/heads/dev/build`와 비교한다. 내용이나 실행 권한이 다른 파일, 폴더에만 있는 파일마다 `SESSION-HOME:` 경고를 한 줄씩 출력하고, `.claude/settings.local.json`이 훅을 끄거나 덮어써도 경고한다. 경고만 하고 막지 않는다(항상 exit 0). Parentodo 체크아웃이 아닌 폴더와 git이 아닌 폴더에서는 아무것도 출력하지 않는다. 폴더의 레포에 로컬 `dev/build` 브랜치가 없으면 그 사실과 `git fetch origin dev/build:dev/build` 처방을 한 번 알린다.
+- 세션이 시작되면 `scripts/verify/check-session-home.sh`(SessionStart 훅)가 그 폴더의 `.claude/settings.json`과 그 파일이 가리키는 `.claude/hooks/*`와, 훅이 불러오는 `scripts/verify/agent-command-*.js`(테스트 제외), `scripts/install-git-hooks.sh`, `scripts/build/git-hooks/*`, 이 스크립트 자체를 로컬 `refs/heads/dev/build`와 비교한다. 이 목록은 표 하나와 `settings.json`의 훅 명령이 가리키는 파일에서 나오며, git 훅이 실행하는 `scripts/build/install-git-hooks.sh`, `scripts/verify/run-checks.sh`, `scripts/verify/merge-gate.js`, `scripts/review/*.sh`, `scripts/review/lib/*`도 포함한다. 내용이나 실행 권한이 다른 파일, 폴더에만 있는 파일마다 `SESSION-HOME:` 경고를 한 줄씩 출력하고, `.claude/settings.local.json`이 훅을 끄거나 덮어써도 경고한다. 경고만 하고 막지 않는다(항상 exit 0). Parentodo 체크아웃이 아닌 폴더와 git이 아닌 폴더에서는 아무것도 출력하지 않는다. 서브폴더에서 시작한 세션은 git 최상위 폴더를 비교하고, git이 무시하는 파일(`.DS_Store`, `*.orig` 등)은 무시한다. 파일 이름의 제어 문자와 비ASCII 바이트는 `\xHH`로 바꿔 출력한다. 폴더의 레포에 로컬 `dev/build` 브랜치가 없으면 그 사실과 "착지 레인에게 dev/build 갱신을 요청"하라는 처방을 한 번 알린다(`origin/dev/build`는 오래돼서 가져오라고 하지 않는다). matcher는 Claude Code 문서의 SessionStart 시작 원인 전체(`startup|resume|clear|compact|fork`)다.
 - **한계.** 이 변경보다 오래된 settings를 가진 폴더에는 이 훅이 없어서 경고가 뜨지 않는다. 그런 폴더에서도 경고를 받으려면 사용자가 한 번만 `~/.claude/settings.json`에 사용자 수준 SessionStart 항목을 넣는다(`<repo>`는 메인 레포 경로).
 
 ```json
-{"hooks": {"SessionStart": [{"matcher": "startup|resume|compact", "hooks": [{"type": "command", "command": "git -C <repo> show dev/build:scripts/verify/check-session-home.sh | bash -s -- \"$CLAUDE_PROJECT_DIR\" || true"}]}]}}
+{"hooks":{"SessionStart":[{"matcher":"startup|resume|clear|compact|fork","hooks":[{"type":"command","command":"s=$(git -C \"<repo>\" show refs/heads/dev/build:scripts/verify/check-session-home.sh 2>/dev/null) && printf '%s\\n' \"$s\" | bash -s -- \"$CLAUDE_PROJECT_DIR\" || echo \"SESSION-HOME: cannot read check-session-home.sh from <repo>, so this folder's hooks were not compared\""}]}]}}
 ```
 
 - 별도 클론은 그 클론의 로컬 `dev/build`와 비교한다. 그 브랜치가 오래됐으면 오래된 폴더도 일치로 보인다. 이 한계는 받아들이고, 클론은 착지 뒤 `dev/build`를 갱신한다.
