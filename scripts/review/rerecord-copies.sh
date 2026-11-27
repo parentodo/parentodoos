@@ -29,7 +29,15 @@ done
 [ -n "$as" ] && [ -n "$rev" ] || fail "$USAGE"
 head="$(git rev-parse --verify --quiet "$rev^{commit}")" || fail "unknown revision: $rev"
 store="${PARENTODO_REVIEW_RECEIPTS_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-review-receipts}"
-CARRIED="baseSha headSha range reviewer author kind verdict reportPath laneReportPath laneStatus"
+CARRIED="baseSha headSha range reviewer author kind verdict reportPath laneReportPath laneStatus reportSha256 laneReportSha256"
+# The store holds the copy a hash field names, with those bytes.
+copy_ok() {
+  local sum
+  sum="$(field "$2" "$1")"
+  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] && [ -f "$store/reports/$sum.md" ] \
+    && [ "$( { sha256sum < "$store/reports/$sum.md" 2>/dev/null || shasum -a 256 < "$store/reports/$sum.md"; } | cut -d' ' -f1)" = "$sum" ]
+}
+
 tmp=""
 trap '[ -z "$tmp" ] || rm -rf "$tmp"' EXIT
 
@@ -46,7 +54,7 @@ rerecord() {
   fi
   [ "$(field "$owner" "$receipt")" = "$as" ] \
     || fail "RERECORD-OWNER: $receipt was recorded for the lane $(field "$owner" "$receipt") (its $owner), not $as, at $receipt:1. Fix: only that lane records it again; another session never does, even with the same fields. Ask that lane through the lead."
-  if [ -n "$(field reportSha256 "$receipt")" ] && { [ -z "$(field laneReportPath "$receipt")" ] || [ -n "$(field laneReportSha256 "$receipt")" ]; }; then
+  if copy_ok "$receipt" reportSha256 && { [ -z "$(field laneReportPath "$receipt")" ] || copy_ok "$receipt" laneReportSha256; }; then
     printf '%s: %s already has report copies\n' "$PROG" "$receipt"
     return 0
   fi
@@ -74,8 +82,9 @@ rerecord() {
   for key in $CARRIED; do
     old="$(field "$key" "$receipt")"
     [ "$key" != kind ] || [ -n "$old" ] || old=independent
-    # A receipt from before the Lane-Status line has no laneStatus; record now writes the one the lane report ends with.
-    [ "$key" != laneStatus ] || [ -n "$old" ] || continue
+    # A field the old receipt lacks is what the re-record adds: laneStatus (a receipt from before the Lane-Status line)
+    # and the hashes. A hash it has names the reviewed bytes, so the file at the path must still hash to it.
+    case "$key" in laneStatus|reportSha256|laneReportSha256) [ -n "$old" ] || continue ;; esac
     [ "$old" = "$(field "$key" "$new")" ] \
       || fail "RERECORD-CHANGED: recording $receipt again would change $key from \"$old\" to \"$(field "$key" "$new")\", so its reports are not the ones reviewed, at $receipt:1. Fix: get a new review of $head."
   done
