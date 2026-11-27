@@ -65,6 +65,10 @@ merge_scope_rule() {
     return 1
   fi
   fork="$(git merge-base "$first" "$(field baseSha "$receipt")" 2>/dev/null || true)"
+  if [ -z "$fork" ]; then
+    SCOPE_REASON="MERGE-ONLY: $what, and its first parent ${first:0:12} shares no history with the merged-in parent, so no receipt of the lane can be checked from where it left dev/build, at $receipt:1. Fix: have the whole range reviewed and record it without --merge-only."
+    return 1
+  fi
   if out="$(MERGE_ONLY_DEPTH=$((MERGE_ONLY_DEPTH + 1)); verify_with "$first" "$fork" "${own[@]}" 2>&1 >/dev/null)"; then return 0; fi
   out="${out#"$PROG: "}"
   case "$out" in
