@@ -15,7 +15,10 @@ const REPO = path.join(__dirname, "../..");
 const exportedTimeout = (file, name) => {
   const endpoint = require(path.join(REPO, "functions/src", file))[name]?.__endpoint;
   assert.ok(endpoint, `functions/src/${file} exports ${name} as a Cloud Function`);
-  return typeof endpoint.timeoutSeconds === "number" ? endpoint.timeoutSeconds : null;
+  const { timeoutSeconds } = endpoint;
+  if (typeof timeoutSeconds === "number") return timeoutSeconds;
+  assert.ok(timeoutSeconds === undefined || timeoutSeconds?.constructor?.name === "ResetValue", `${name} sets timeoutSeconds to a value this test cannot read: ${String(timeoutSeconds)}`);
+  return null;
 };
 
 const PURGED_AT = new Date("2026-11-01T00:00:00Z");
@@ -252,6 +255,11 @@ test("A3: the purged false text follows the family's state, so a family created 
 test("the rollout wait is the timeoutSeconds of deleteAccount and the account deletion sweep, and the daily purge sets none above it", () => {
   assert.equal(exportedTimeout("index-account.js", "deleteAccount"), ROLLOUT_WAIT_SECONDS);
   assert.equal(exportedTimeout("index-notifications.js", "sweepAccountDeletions"), ROLLOUT_WAIT_SECONDS);
+  const index = fs.readFileSync(path.join(REPO, "functions/index.js"), "utf8");
+  for (const line of ["exports.deleteAccount = account.deleteAccount;", "exports.sweepAccountDeletions = notifications.sweepAccountDeletions;", "exports.purgeExpiredDeletedFamilies = notifications.purgeExpiredDeletedFamilies;"]) {
+    assert.ok(index.split("\n").includes(line), `functions/index.js deploys the export this test reads: ${line}`);
+  }
+  assert.doesNotMatch(index, /setGlobalOptions/, "functions/index.js sets no global options over these timeouts");
   const daily = exportedTimeout("index-notifications.js", "purgeExpiredDeletedFamilies");
   assert.ok(daily === null || daily <= ROLLOUT_WAIT_SECONDS, `the daily purge timeoutSeconds ${daily} fits in the wait`);
 });
