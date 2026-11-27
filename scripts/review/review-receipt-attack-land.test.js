@@ -118,6 +118,35 @@ test("a lane that relaxes the judge in its own range cannot land on an attack re
 // The range check of the repo's own copy, which after the merge above is the relaxed one.
 const runToolCheck = (repo, range) => spawnSync("bash", [path.join(repo, "scripts/review/check-review-receipts.sh"), range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
+test("a working copy of lib/risk-tier.sh that prints T0 does not lower the tier: record and every acceptance path ask the tool at the base", (t) => {
+  const { repo, base } = attackRepo(t, TIERS);
+  const head = commitFiles(repo, "server change", { "server/a.js": "a\n" });
+  const wrapper = path.join(repo, "scripts/review/lib/risk-tier.sh");
+  const lowered = fx.fakeTier({ "*": "T0" });
+  fs.writeFileSync(wrapper, lowered);
+  accepted(runTool(repo, ["admit-attack", base, head]), /^T0\n/);
+  const t3 = new RegExp("ATTACK-TIER: " + base + "\\.\\.[0-9a-f]{40} is T3 ");
+  // record refuses a copy of the tool that is not dev/build's before it asks for a tier; the base judge says T3.
+  refused(recordAttack(repo, base + ".." + head), /TOOL-STALE: .*is not local dev\/build's scripts\/review/);
+  refused(runTool(repo, ["admit-attack"]), t3);
+  forgeAttack(repo, base, head);
+  git(repo, "checkout", "-q", "dev/build");
+  stampGate(repo, "lane");
+  git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  refused(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane"), t3);
+  sh(repo, "merge", "--abort");
+  assert.match(outputOf(sh(repo, "merge", "--ff-only", "lane")), /ATTACK-TIER: .* is T3 [\s\S]*LANDING-RECEIPT/);
+  refused(runToolCheck(repo, base + "..HEAD"), t3);
+  const remote = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-attack-remote-"));
+  t.after(() => fs.rmSync(remote, { recursive: true, force: true }));
+  git(remote, "init", "-q", "--bare");
+  git(repo, "push", "-q", "--no-verify", remote, base + ":refs/heads/dev/build");
+  git(repo, "remote", "add", "origin", remote);
+  git(repo, "fetch", "-q", "origin");
+  refused(sh(repo, "push", "origin", "dev/build"), /ATTACK-TIER[\s\S]*PUSH-RECEIPT/);
+  assert.equal(fs.readFileSync(wrapper, "utf8"), lowered, "every check ran with the lowered working copy in place");
+});
+
 test("a landing whose first parent holds a tool from before the attack judge refuses an attack receipt", (t) => {
   const { repo, base } = attackRepo(t, null, { tool: fx.oldTool(t, "087012464adbcefb7c9bed156a2c6103e5f87152") });
   const head = commitFiles(repo, "lane work", { "docs/a.md": "a\n" });
