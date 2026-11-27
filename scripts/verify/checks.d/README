@@ -125,7 +125,8 @@ Contract for one check
   variable or a path.join is not followed.
   With one of those own paths staged, SELECT_SCOPE is "all" (else "staged"; selectStaged returns scope): the commit
   changes how the check judges, not what it judges. A deleted own path counts, also under --present, which leaves it
-  out of SELECTED: the check then judges the whole tree, or fails on the file it can no longer load. A check that hands SELECTED to its logic as the list of files to
+  out of SELECTED: the check then judges the whole tree, or fails on the file it can no longer load. The test beside
+  an own script (x.test.js beside x.js) is an own path once the commit deletes it, and not while it only edits it. A check that hands SELECTED to its logic as the list of files to
   judge must then judge the whole tree, as 21, 73 and 75 do; otherwise the staged logic file is judged as a subject
   and nothing else is. A node check that lists the staged paths itself has the same duty (stagedNames in
   test-hygiene-lib.js, for 60, 61 and 64). select-scope.test.js finds such checks in this folder and fails until each

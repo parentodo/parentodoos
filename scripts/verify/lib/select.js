@@ -10,7 +10,8 @@
 //     side       "all" (default, deleted paths too), "present" or "deleted", as in changedPaths
 //     own        the calling check's own script (--own on the command line); with the pathspecs, that script, the
 //                scripts it runs or sources (read from its text in root), every file those load in turn with a
-//                relative require(), select.js, select.sh and changed-paths.js are always judged too, so a commit
+//                relative require(), select.js, select.sh and changed-paths.js are always judged too, and so is
+//                the test beside one of those once the commit deletes it, so a commit
 //                that edits the check, its logic or this helper never skips (no pathspec: every staged path already
 //                counts). PARENTODO_CHECK_NAME adds checks.d/<name>.sh when the runner set it.
 //     returns    { kind: "run", paths, scope }, or { kind: "skip", reason } already recorded.
@@ -61,6 +62,7 @@ const CHECKS_DIR = "scripts/verify/checks.d";
 const SCRIPT_PATH = /(?<![\w.-])(?:scripts|functions)\/[\w./-]*\.(?:js|mjs|sh)(?![\w-])/g;
 const BESIDE_CHECK = /\$\(dirname "\$(?:0|\{BASH_SOURCE\[0\]\})"\)\/((?:\.\.\/)*[\w./-]+\.(?:js|mjs|sh))(?![\w-])/g;
 
+const TEST_BESIDE = /\.test\.m?js$/;
 const REQUIRED = /\brequire\(\s*(["'])(\.{1,2}\/[^"']+)\1\s*\)/g;
 
 // Adds file to seen, and every file of root it loads with a relative require(), followed in turn. A require() of no
@@ -103,11 +105,14 @@ function logicFiles(root, check, gone = new Set()) {
 }
 
 // The paths whose change changes what the check says: the check itself, the scripts it runs, sources or loads, and
-// the helper that selects for it. gone: the paths the commit deletes.
+// the helper that selects for it. gone: the paths the commit deletes. A deleted test beside one of those paths
+// (x.test.js beside x.js) is own too; an edited one is not, so editing a test never widens a check.
 function ownPaths(own, env, root, gone = []) {
   const named = env.PARENTODO_CHECK_NAME ? [`${CHECKS_DIR}/${env.PARENTODO_CHECK_NAME}.sh`] : [];
   const checks = [...new Set([...own, ...named])];
-  return [...new Set([...checks, ...checks.flatMap((check) => logicFiles(root, check, new Set(gone))), ...HELPER_PATHS])];
+  const mine = [...new Set([...checks, ...checks.flatMap((check) => logicFiles(root, check, new Set(gone))), ...HELPER_PATHS])];
+  const tested = (test) => [".js", ".mjs"].some((end) => mine.includes(test.replace(TEST_BESIDE, end)));
+  return [...mine, ...gone.filter((one) => TEST_BESIDE.test(one) && tested(one))];
 }
 
 function selectStaged({ root = process.cwd(), id, pathspecs = [], own = [], side = "all", env = process.env, record = true } = {}) {
