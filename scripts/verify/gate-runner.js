@@ -21,12 +21,14 @@ const KILL_GRACE_MS = 180000;
 // A caller's variable that changes what a row runs never reaches it: a shell startup file, option or exported function
 // (BASH_ENV can unset MERGE_GATE, SHELLOPTS=noexec passes a row that runs nothing), a node or git switch (another
 // preload, module path, repository or index), and the work switches (PARENTODO_REPLAY_ONLY=1 left the unit pass out
-// of a --gate row). PATH, HOME and the machine's slot, simulator and timing settings pass.
+// of a --gate row), and the test hooks that point a check at another tree or tool. PATH, HOME and the machine's slot,
+// simulator and timing settings pass.
 const ROW_SEALED = [
   /^(?:BASH_ENV|ENV|ZDOTDIR|SHELLOPTS|BASHOPTS|CDPATH|GLOBIGNORE|NODE_OPTIONS|NODE_PATH|NODE_TEST_CONTEXT|BUILD_SLOT)$/,
   /^(?:BASH_FUNC_|GIT_|TEST_RUNNER_)/,
   /(?:^|_)(?:ONLY|SKIP|NO_CACHE)(?:_|$)/,
   /^PARENTODO_(?:ANCHOR_REPLAY|CHECK_ROOT|PUSH_BASE|PUSH_REF|RATCHET_BASE|REPLAY_CACHE_DIR|REPLAY_TIER|SCRIPT_TESTS_STAMP|TEST_PASS_DERIVED_DATA_PATH)$/,
+  /^(?:PREFLIGHT_TEST_TOPLEVEL|PREFLIGHT_XCODEGEN|PROJECT_CONFIG_ROOT|FUNCTIONS_LOCK_TEST_GATE|FUNCTIONS_LOCK_TEST_GATE_SECONDS)$/,
 ];
 
 function rowEnv(env) {
