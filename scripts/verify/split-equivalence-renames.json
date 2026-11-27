@@ -277,27 +277,27 @@
     "from": "js: a row that passed on this tree is not run again; a rerun after a failure runs only what did not pass",
     "removed": true,
     "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
-    "commit": "0000000"
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: the row stamp key covers the tree, the command and the toolchain",
     "removed": true,
     "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it. No reader of the gate row key is left.",
-    "commit": "0000000"
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a cache hit on the awaited row lets the waiting row start at once",
     "removed": true,
     "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
-    "commit": "0000000"
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
   },
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a tree with uncommitted changes never stamps and never hits",
     "to": "js: a tree with uncommitted changes, or a row that edits a tracked file, records no row pass",
     "reason": "gate-cache-key review r4 F3: no row is looked up, so the test keeps only the record half and reads the pass store itself.",
-    "commit": "0000000"
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
   }
 ]
