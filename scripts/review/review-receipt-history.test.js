@@ -5,7 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const { gitEnv, git, run, makeRepo, commit, commitFiles, record, copyPath, checkRange, checkerPath, outputOf, prePushTree } = require("./review-receipt.fixture.js");
+const { gitEnv, git, run, makeRepo, commit, commitFiles, record, receiptDir, copyPath, checkRange, checkerPath, outputOf, prePushTree } = require("./review-receipt.fixture.js");
 
 const tmpDir = (t, name) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), name));
@@ -148,3 +148,62 @@ test("verify-report does not check a merge's report through its merged parent wh
   assert.match(reported.stderr, /MERGE-DIFF: /);
 });
 
+// Pre-review attack r6, not fixed in r6: git merge-base --is-ancestor exits 1 for "not an ancestor" and 128 when git
+// fails, and the receipt checks read both as no. A commit-tree merge of a lane head that dev/build already holds is
+// refused because that head is in its first parent (r4 P4). With the object of the merge that landed the lane missing,
+// git still reads the new merge, both parents and their trees, but not the walk from the first parent to the lane.
+function landedLaneMergedAgain(t) {
+  const repo = makeRepo(t);
+  git(repo, "checkout", "-q", "-b", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  commit(repo, "lane work");
+  const lane = commit(repo, "more lane work");
+  assert.equal(record(repo, base + ".." + lane).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "land the lane", "lane");
+  const landing = git(repo, "rev-parse", "HEAD");
+  commit(repo, "dev/build work");
+  const tip = commit(repo, "more dev/build work");
+  const merge = git(repo, "commit-tree", tip + "^{tree}", "-p", tip, "-p", lane, "-m", "merge the landed lane again");
+  const verified = run(repo, ["verify", merge]);
+  assert.notEqual(verified.status, 0, outputOf(verified));
+  assert.match(verified.stderr, /is already in its first parent/);
+  const reported = run(repo, ["verify-report", merge]);
+  assert.notEqual(reported.status, 0, outputOf(reported));
+  assert.match(reported.stderr, /no APPROVE receipt names/);
+  fs.rmSync(objectFile(repo, landing));
+  return { repo, lane, tip, merge };
+}
+
+test("a merge of a lane already in its first parent is covered by no receipt when git cannot walk the ancestry", (t) => {
+  const { repo, tip, merge } = landedLaneMergedAgain(t);
+  const verified = run(repo, ["verify", merge]);
+  assert.notEqual(verified.status, 0, outputOf(verified));
+  assert.match(verified.stderr, /^review-receipt: ANCESTRY: /m);
+  const reported = run(repo, ["verify-report", merge]);
+  assert.notEqual(reported.status, 0, outputOf(reported));
+  assert.match(reported.stderr, /^review-receipt: ANCESTRY: /m);
+  git(repo, "update-ref", "refs/heads/dev/build", merge);
+  const checked = checkRange(repo, tip + "..dev/build");
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.match(outputOf(checked), /ANCESTRY: /);
+});
+
+test("a receipt that names commits this clone lacks is about no commit here, and verify still reads the rest", (t) => {
+  const repo = makeRepo(t);
+  git(repo, "checkout", "-q", "-b", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
+  const absent = "1".repeat(40);
+  fs.writeFileSync(path.join(receiptDir(repo), absent + ".json"), JSON.stringify({ ...receipt, baseSha: "2".repeat(40), headSha: absent, range: "2".repeat(40) + ".." + absent }));
+  const verified = run(repo, ["verify", "--report", head]);
+  assert.equal(verified.status, 0, outputOf(verified));
+  const elsewhere = commit(repo, "unreceipted work");
+  const refused = run(repo, ["verify", elsewhere]);
+  assert.notEqual(refused.status, 0, outputOf(refused));
+  assert.doesNotMatch(refused.stderr, /ANCESTRY/);
+});
