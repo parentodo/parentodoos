@@ -17,6 +17,7 @@ const BANNED_ALLOWS = [
   [/\/Users\/[^/\s)]+\/|\/home\/[^/\s)]+\//, "names one person's home folder, which does not exist on other Macs"],
   [/^Bash(\(\*\))?$/, "pre-approves every shell command"],
 ];
+const PLAYBOOK_GATE = ".claude/hooks/poteto-playbook-gate.sh";
 // The row's whole value is its stdout, so only this exact handler counts: another command, type, timeout, async or args field can stop the warning from ever reaching the session.
 const SESSION_HOME_HANDLER = { type: "command", command: 'bash "$CLAUDE_PROJECT_DIR"/scripts/verify/check-session-home.sh "$CLAUDE_PROJECT_DIR" || echo "SESSION-HOME: check-session-home.sh could not run, so this folder\'s hooks were not compared"' };
 // [event, matcher, script, arguments, exact handler (optional)]. The SessionStart hook installs the git hooks in every new clone or worktree.
@@ -26,6 +27,10 @@ const REQUIRED_HOOKS = [
   ["PostToolUse", "Read", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["SessionStart", "startup|resume", "scripts/install-git-hooks.sh", " --ensure || exit 2"],
   ["SessionStart", "startup|resume|clear|compact|fork", "scripts/verify/check-session-home.sh", "", SESSION_HOME_HANDLER],
+  ["PostToolUse", "Skill", PLAYBOOK_GATE, ""],
+  ["PostToolUse", "Read", PLAYBOOK_GATE, ""],
+  ["PreToolUse", "Write|Edit|MultiEdit|NotebookEdit", PLAYBOOK_GATE, ""],
+  ["SessionStart", "compact", PLAYBOOK_GATE, ""],
 ];
 const OFF_SWITCH = [
   /\[\s*"?\$\{?[A-Za-z_][A-Za-z0-9_]*(:-)?\}?"?\s*==?\s*"?(off|0|false|skip|disable[d]?)"?\s*\]\s*&&\s*exit\s+0/,
@@ -103,6 +108,13 @@ function check(root) {
         add(hookRel, i + 1, "the hook has an off switch (" + line.trim().slice(0, 80) + "), so an agent can turn the safety check off", "delete the switch; a hook that cannot apply should explain what to do instead");
       }
     });
+  }
+  const gateFile = path.join(root, PLAYBOOK_GATE);
+  const gateSource = fs.existsSync(gateFile) ? fs.readFileSync(gateFile, "utf8") : "";
+  for (const playbook of new Set(gateSource.match(/\.agents\/playbooks\/[A-Za-z0-9._-]+\.md/g) || [])) {
+    if (!fs.existsSync(path.join(root, playbook))) {
+      add(PLAYBOOK_GATE, lineOf(gateSource, playbook), "the playbook gate demands a read of " + playbook + ", which does not exist, so every agent that loaded poteto-mode is locked out", "restore it with 'git checkout -- " + playbook + "'");
+    }
   }
   return out;
 }

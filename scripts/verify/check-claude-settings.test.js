@@ -56,11 +56,13 @@ test("passes on today's tree", () => {
 });
 
 // Synthetic edits of today's settings.json (no past commit set these): each switches every guard off (review r2 finding 3).
-function todayWith(change) {
+function todayWith(change, prepare = () => {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-settings-"));
   fs.cpSync(path.join(repo, ".claude"), path.join(root, ".claude"), { recursive: true });
+  fs.cpSync(path.join(repo, ".agents", "playbooks"), path.join(root, ".agents", "playbooks"), { recursive: true });
   fs.cpSync(path.join(repo, "scripts", "install-git-hooks.sh"), path.join(root, "scripts", "install-git-hooks.sh"));
   fs.cpSync(path.join(repo, "scripts", "verify", "check-session-home.sh"), path.join(root, "scripts", "verify", "check-session-home.sh"));
+  prepare(root);
   const settings = JSON.parse(fs.readFileSync(path.join(repo, ".claude", "settings.json"), "utf8"));
   change(settings);
   fs.writeFileSync(path.join(root, ".claude", "settings.json"), JSON.stringify(settings, null, 2) + "\n");
@@ -109,4 +111,25 @@ test("accepts the session-home row only as the whole expected handler, not with 
     assert.deepEqual(Object.keys(handler).sort(), ["command", "type"]);
     assert.equal(handler.type, "command");
   }
+});
+
+test("refuses a playbook gate that lost one of its four hook rows, each with exactly one finding", () => {
+  const playbookGate = ".claude/hooks/poteto-playbook-gate.sh";
+  for (const [event, matcher] of [["PostToolUse", "Skill"], ["PostToolUse", "Read"], ["PreToolUse", "Write|Edit|MultiEdit|NotebookEdit"], ["SessionStart", "compact"]]) {
+    const unwired = todayWith((s) => {
+      for (const group of s.hooks[event]) {
+        if (group.matcher === matcher) group.hooks = group.hooks.filter((h) => !h.command.includes(playbookGate));
+      }
+      s.hooks[event] = s.hooks[event].filter((group) => group.hooks.length);
+    });
+    assert.equal(unwired.length, 1, event + " " + matcher + "\n" + unwired.join("\n"));
+    assert.ok(unwired[0].startsWith("CLAUDE-SETTINGS: " + event + " " + matcher + " no longer runs " + playbookGate + " at .claude/settings.json:"), unwired[0]);
+    assert.match(unwired[0], /\. Fix: add .+\.$/);
+  }
+});
+
+test("refuses a playbook gate that demands a read of a project playbook the tree does not have", () => {
+  const gone = todayWith(() => {}, (root) => fs.rmSync(path.join(root, ".agents", "playbooks", "parentodo-lane.md")));
+  assert.equal(gone.length, 1, gone.join("\n"));
+  assert.match(gone[0], /^CLAUDE-SETTINGS: the playbook gate demands a read of \.agents\/playbooks\/parentodo-lane\.md, which does not exist, so every agent that loaded poteto-mode is locked out at \.claude\/hooks\/poteto-playbook-gate\.sh:\d+\. Fix: .+\.$/);
 });
