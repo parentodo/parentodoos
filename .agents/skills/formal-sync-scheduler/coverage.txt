@@ -136,6 +136,28 @@
 # mapped to .permissionDenied at TodoRepositoryClientLifecycleError.swift:57-60, which the device does not end,
 # TodoRepositoryLifecycle.swift:93). New cfg ToggleDeny-decided and mutant 34. SANY and the parse-only mutations ran; TLC did
 # not (M4). The sync line did not move: TLC runs on opti.
+# 2026-11-27 (lane family-deleted-mapping, D7 r2 F3, server): functions/src/index-todos.js adds family_deleted to the
+# failed-precondition lists of upgradeGuide and unsubscribeGuide (:173, :203). The model describes neither callable and has
+# no family deletion; commitChainShift's map and the lines the model cites (:81, the permission-denied list) are unchanged.
+# Read against the model, not re-run: the model and its cfgs are untouched.
+# 2026-11-27 (same lane, correction): family_deleted has no trigger in data the app can write (the departure that deletes a
+# family clears the user's link in the same commit, and every transactional check reads the link first), so that addition
+# is taken out again and functions/src/index-todos.js is byte-identical to b9116378. The model is unchanged.
+# 2026-11-27 (same lane, client): TodoLifecycleAPIErrorMapping.swift adds family_not_found to membershipReasons and reads
+# details.reason before the status, so a 404 with that reason is .membershipEnded, the model's "permission" outcome. A gone
+# family is the model's active = {} after the last Deactivate; LC5 and LC5e (DrainFail: the rejection write is tried, the
+# Rules deny it, the device ends the op) already describe it, and the drain order is unchanged. The model has no family
+# entity, wire status or reason, so nothing in it moves. Read against the model, not re-run; FormalSyncGraphReplayTests
+# (Deactivate shards included) pass on this change.
+# 2026-11-27 (same lane, shape R): the torn read is fixed at its root instead. resolveAuthContext
+# (functions/src/todo-lifecycle.js, not covered) reads the user, the family and the member in one read-only transaction,
+# so a departed parent gets not_family_member, LC5's reason, and never family_not_found. The client change of the entry
+# above is reverted: TodoLifecycleAPIErrorMapping.swift is byte-identical to b9116378, so membershipReasons is
+# not_family_member and not_active_parent again and the status is read first. The model is unchanged and was not
+# re-run: it never described family_not_found, and the covered files are as they were at b9116378.
+# Merge note (2026-11-27, formal/sync-join, merge of fix/family-deleted-mapping ae3bfcac): both blocks are kept. That lane
+# leaves every covered file byte-identical to b9116378 (its server fix is in functions/src/todo-lifecycle.js, not covered),
+# so the join's sync line stands.
 sync 94e32e2e885ad7d986dec9bc4c8a6795f6c4e23a
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryGuidesOperation+Feature.swift
 parentodo-ios/Parentodo/Sources/Repositories/TodoRepositoryCustomTodoCreation.swift
