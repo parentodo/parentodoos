@@ -62,6 +62,26 @@ test("preflight doctor writes only its supplied current-invocation handoff", (t)
   assert.equal(JSON.parse(fs.readFileSync(path.join(fixture.root, "preflight.json"), "utf8")).status, "fix_applied");
 });
 
+test("preflight refuses a Sources-only tracking change even when the script tests are skipped", (t) => {
+  const fixture = makeFixture(t);
+  fs.copyFileSync(path.join(__dirname, "privacy-code-scan.js"), path.join(fixture.worktree, "scripts", "verify", "privacy-code-scan.js"));
+  fs.appendFileSync(path.join(fixture.worktree, "parentodo-ios", "project.yml"),
+    "targets:\n  Parentodo:\n    type: application\n    sources:\n      - path: Parentodo/Sources\n");
+  writeFile(fixture.worktree, "parentodo-ios/Parentodo/Sources/App/W.swift", "import CoreLocation\nlet m = CLLocationManager()\n");
+  const handoff = path.join(fixture.root, "handoff");
+  fs.writeFileSync(handoff, "\n", { mode: 0o600 });
+
+  const result = runPreflight(fixture, handoff);
+  const payload = readPayload(fixture);
+  assert.equal(payload.checks.find((entry) => entry.id === "script_tests")?.passed, true, "the script tests were not skipped");
+  const check = payload.checks.find((entry) => entry.id === "privacy_code");
+  assert.ok(check, "preflight ran no privacy_code check, so a Sources-only change rides the script-test stamp");
+  assert.equal(check.passed, false, JSON.stringify(check));
+  assert.equal(check.severity, "refuse");
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /Parentodo\/Sources\/App\/W\.swift: CoreLocation/);
+});
+
 test("preflight doctor refuses a symlinked handoff instead of overwriting it", (t) => {
   const fixture = makeFixture(t);
   const target = path.join(fixture.root, "handoff-target");

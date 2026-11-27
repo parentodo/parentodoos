@@ -707,6 +707,26 @@ test("--phase app builds and launches like --skip-tests", async (t) => {
   assert.match(fs.readFileSync(fixture.buildLog, "utf8"), /final-app-build/);
 });
 
+test("--phase app refuses a built Info.plist that asks for tracking", async (t) => {
+  const fixture = makeFixture(t);
+  const plist = path.join(fixture.root, "Tracking-Info.plist");
+  fs.writeFileSync(plist, '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>NSUserTrackingUsageDescription</key><string>ads</string></dict></plist>\n');
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "app"], environment: { BUILT_INFO_PLIST: plist } });
+  const out = result.stdout + result.stderr;
+  assert.notEqual(result.status, 0, out);
+  assert.match(out, /Parentodo\.app\/Info\.plist: NSUserTrackingUsageDescription/);
+  assert.doesNotMatch(out, /App running in simulator/, "the app was launched after the privacy check failed");
+});
+
+test("in the merge gate a build that left no Info.plist fails, and outside it that is a note", async (t) => {
+  const gate = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--gate", "--phase", "app"], environment: { BUILT_INFO_PLIST: "none" } });
+  assert.notEqual(gate.status, 0, gate.stdout + gate.stderr);
+  assert.match(gate.stdout + gate.stderr, /FAIL: no built Info\.plist at \S+Parentodo\.app\/Info\.plist/);
+  const lane = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "app"], environment: { BUILT_INFO_PLIST: "none" } });
+  assert.equal(lane.status, 0, lane.stdout + lane.stderr);
+  assert.match(lane.stdout + lane.stderr, /note: no built Info\.plist at \S+Parentodo\.app\/Info\.plist/);
+});
+
 // The speed of the refusal is proven by what did not run (preflight, every suite, xcodebuild), not by a wall clock: a
 // 2 s bound failed at 2193 ms with load average ~100 although nothing slow ran.
 test("a hidden UI viewer refuses before preflight and every suite, and never runs prepare", async (t) => {

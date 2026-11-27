@@ -91,6 +91,7 @@ esac
   writeExecutable(path.join(verifyDir, "check-split-equivalence.js"), "process.exit(0)\n");
   writeExecutable(path.join(verifyDir, "check-schemes.js"), "process.exit(0)\n");
   writeExecutable(path.join(verifyDir, "check-script-references.js"), "process.exit(0)\n");
+  writeExecutable(path.join(verifyDir, "privacy-code-scan.js"), "process.exit(0)\n");
   writeExecutable(path.join(buildDir, "install-git-hooks.sh"), "exit 0\n");
   fs.mkdirSync(path.join(buildDir, "git-hooks"), { recursive: true });
   writeExecutable(path.join(buildDir, "git-hooks", "pre-merge-commit"), "exit 0\n");

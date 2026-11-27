@@ -54,6 +54,72 @@ test("app Sources write no ATT consent, no login location and call no IP geoloca
   assert.deepEqual(scan(IOS, { builtPlists: [] }).hits.filter(inSources), [], "sources and bridging header: " + FIX);
 });
 
+// A fake parentodo-ios on disk, so these cases prove which files the scan reads (an override skips that choice).
+function iosFixture(t, projectYml, files) {
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "privacy-ios-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "project.yml"), projectYml);
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  }
+  return dir;
+}
+
+const PROJECT_YML = [
+  "name: Parentodo",
+  "targetTemplates:",
+  "  App:",
+  "    type: application",
+  "    sources:",
+  "      - path: Parentodo/Sources",
+  "        excludes:",
+  "          - AGENTS.md",
+  "      - path: Parentodo/Resources",
+  "      # written by a build phase",
+  "      - path: Parentodo/Resources/GoogleService-Info.plist",
+  "        optional: true",
+  "        buildPhase: resources",
+  "targets:",
+  "  Parentodo:",
+  "    templates: [App]",
+  "  Widget:",
+  "    type: app-extension",
+  "    sources: [Widget]",
+  "  ParentodoTests:",
+  "    type: bundle.unit-test",
+  "    sources:",
+  "      - path: ParentodoTests",
+  "",
+].join("\n");
+
+test("the scan reads every source file a shipping target compiles, as project.yml lists them", (t) => {
+  const dir = iosFixture(t, PROJECT_YML, {
+    "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n",
+    "Parentodo/Resources/T.swift": "import AppTrackingTransparency\n",
+    "Parentodo/Sources/build/W.swift": "import CoreLocation\n",
+    "Widget/Where.swift": "let m = CLLocationManager()\n",
+    "ParentodoTests/Probe.swift": "import CoreLocation\n",
+  });
+  const files = scan(dir, { builtPlists: [] }).hits.map((hit) => hit.split(": ")[0]).sort();
+  assert.deepEqual(files, ["Parentodo/Resources/T.swift", "Parentodo/Sources/build/W.swift", "Widget/Where.swift"],
+    "the scan must read every source path of every target that is not a test bundle, and only those");
+});
+
+test("a project.yml the scan cannot read is a hit, never an empty scan", (t) => {
+  const cases = {
+    "no target": "name: Parentodo\n",
+    "only test targets": "targets:\n  ParentodoTests:\n    type: bundle.unit-test\n    sources:\n      - path: ParentodoTests\n",
+    "a sources entry with no path": PROJECT_YML.replace("      - path: Parentodo/Resources\n", "      - excludes: [x]\n"),
+    "a listed source path that does not exist": PROJECT_YML.replace("sources: [Widget]", "sources: [Gone]"),
+  };
+  for (const [name, yml] of Object.entries(cases)) {
+    const dir = iosFixture(t, yml, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Parentodo/Resources/Info.plist": "<dict/>", "Widget/W.swift": "" });
+    const { hits } = scan(dir, { builtPlists: [] });
+    assert.ok(hits.some((hit) => /^project\.yml: /.test(hit)), name + ": " + JSON.stringify(hits));
+  }
+});
+
 // One mutant per place a usage description or API can enter the app. Each must be found.
 const MUTANTS = {
   "project.yml INFOPLIST_KEY tracking": { "project.yml": "settings:\n  INFOPLIST_KEY_NSUserTrackingUsageDescription: ads\n" },

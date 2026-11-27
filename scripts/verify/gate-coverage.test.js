@@ -79,6 +79,8 @@ const CHECKS = [
   { name: "anchor pass", phases: ["unit"], gate: true, file: LOCAL_BUILD, line: /^\s*\[ "\$\{MERGE_GATE:-false\}" = true \] \|\| continue$/, after: /replay_field "\$row" merge-gate/, when: anchorSuite },
   { name: "integration pass", phases: ["integration"], file: LOCAL_BUILD, line: /run_test_pass "integration"/ },
   { name: "coverage gate", phases: ["unit", "integration"], file: LOCAL_BUILD, line: /^\s*below\)\s*$/, after: /Checking code coverage/ },
+  { name: "privacy scan (preflight check_privacy_code)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_privacy_code\s*$/ },
+  { name: "built Info.plist privacy check", phases: ["app"], file: LOCAL_BUILD, line: /MERGE_GATE="\$MERGE_GATE" node "\$SCRIPT_DIR\/\.\.\/verify\/privacy-code-scan\.js" --built "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
   { name: "Siri artifact check", phases: ["app"], file: LOCAL_BUILD, line: /validate-siri-artifact\.js" "\$APP_PATH"/, after: /Debug-iphonesimulator\/Parentodo\.app"/ },
   { name: "accessibility audit", phases: ["app"], file: LOCAL_BUILD, line: /until run_accessibility_audit; do/, after: /Debug-iphonesimulator\/Parentodo\.app"/, executable: "parentodo-ios/scripts/accessibility-audit.sh" },
   {
