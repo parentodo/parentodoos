@@ -198,4 +198,19 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+// The real pre-push and post-merge beside a stub run-checks.sh and the real scripts/review, so only the receipt half of
+// pre-push decides.
+function prePushTree(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hooks = path.join(dir, "build", "git-hooks");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
+  for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
+  fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
+  fs.symlinkSync(__dirname, path.join(dir, "review"));
+  return hooks;
+}
+
+module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, prePushTree };

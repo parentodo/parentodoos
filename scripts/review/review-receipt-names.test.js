@@ -81,3 +81,18 @@ test("verify --report reads only a receipt file it scanned, even when the store 
   assert.notEqual(verified.status, 0, outputOf(verified));
   assert.match(verified.stderr, /is no receipt file that verify read from/);
 });
+
+test("a store file not named for its head does not cover a merge of its lane either", (t) => {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  fs.renameSync(path.join(receiptDir(repo), head + ".json"), path.join(receiptDir(repo), "copy.json"));
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "-m", "merge lane", "lane");
+  const checked = checkRange(repo, base + "..HEAD");
+  assert.notEqual(checked.status, 0, outputOf(checked));
+  assert.match(outputOf(checked), /no receipt for /);
+});

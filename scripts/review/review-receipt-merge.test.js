@@ -17,7 +17,7 @@ childProcess.spawnSync = (command, args, options = {}) => {
 
 const { spawnSync } = childProcess;
 const test = require("node:test");
-const { REVIEWER, AUTHOR, stampReport, laneReport, receiptDir, hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo, run } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, receiptDir, hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo, run, prePushTree } = require("./review-receipt.fixture.js");
 
 // --- a merge on the integration line may not add content of its own ---
 
@@ -549,21 +549,6 @@ test("a shallow cut at a lane's landing does not let a merge of that lane again 
   assert.notEqual(verified.status, 0, outputOf(verified));
   assert.match(verified.stderr, /^review-receipt: SHALLOW: /m);
 });
-
-// The real pre-push and post-merge beside a stub run-checks.sh and the real scripts/review, so only the receipt half of
-// pre-push decides.
-function prePushTree(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const hooks = path.join(dir, "build", "git-hooks");
-  fs.mkdirSync(hooks, { recursive: true });
-  fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
-  for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
-  fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
-  fs.symlinkSync(__dirname, path.join(dir, "review"));
-  return hooks;
-}
 
 test("pre-push refuses to send a merge of an already landed lane while a shallow cut hides its landing", (t) => {
   const { repo, e, mergeAgain, cut } = landedTwiceUnderCut(t);
