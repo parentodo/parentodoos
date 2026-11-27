@@ -2,6 +2,8 @@
 # run-checks: push-range
 # run-checks: tree
 # run-checks: toolchain swift --version
+# run-checks: runner scripts/build/build-paths.sh
+# run-checks: runner scripts/verify/checks.d/32-arch-baseline-sites.sh
 # ArchitectureRules source check ([ARCH:*] rules) on parentodo-ios/Parentodo/Sources.
 # The checker binary is cached under <derived-data-root>/architecture-check/<key>, where the key hashes what the binary
 # is built from (Package.swift, Package.resolved and Sources/, an untracked file there included, never the rule tests,

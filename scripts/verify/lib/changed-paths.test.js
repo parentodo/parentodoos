@@ -68,116 +68,87 @@ test("the command line prints the same list, one per line or NUL-separated, and 
   assert.equal(cli("--from", "NOT-A-REV").status, 2, "a git failure is an error, never an empty list");
 });
 
-// Review r6 of hooks-targeted: a change to scripts/build/build-paths.sh, which checks 11 and 50 run, passed a lane push
-// because no trigger list named it. Everything a check can load is harness, and a harness change runs every check.
-test("isHarness takes every script but the script tests and scripts/tools, the hooks, package files, agent settings and functions tooling", () => {
-  for (const rel of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/tools/generate-tokens.js", "scripts/verify/checks.d/10-swiftlint.sh",
-    "scripts/build/git-hooks/pre-push", "scripts/build/git-hooks.fixture.js", ".githooks/pre-commit", "package.json", "package-lock.json", "scripts/package.json",
-    ".claude/settings.json", ".claude/settings.local.json", "functions/tools/unit-tests.js", "scripts/tools/package.json"]) assert.ok(isHarness(rel), rel);
-  for (const rel of ["scripts/verify/run-checks.test.js", "functions/src/index.js", "functions/test/a.test.js", "functions/package.json", "docs/a.md", "parentodo-ios/project.yml", ".claude/skills/x/SKILL.md", "README.md"]) {
+// Review r6 of hooks-targeted: a change to the code that picks how the checks run cannot be judged by a targeted run.
+// The imac pre-push of feat/guide-unsubscribe-script (343a161a) ran every functions test for one operator tool.
+test("isHarness takes only the runner, the lister, the pass store, the hooks, their installer and the package files", () => {
+  for (const rel of ["scripts/verify/run-checks.sh", "scripts/verify/lib/changed-paths.js", "scripts/verify/check-stamps.js", "scripts/build/git-hooks/pre-push",
+    ".githooks/pre-commit", "scripts/install-git-hooks.sh", "scripts/build/install-git-hooks.sh", "package.json", "package-lock.json", "scripts/package.json", "scripts/tools/package.json"]) {
+    assert.ok(isHarness(rel), rel);
+  }
+  for (const rel of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/nightly-status.sh",
+    "scripts/tools/generate-tokens.js", "scripts/tools/unsubscribe-legacy-guides-order.js", "scripts/verify/run-checks.test.js", "functions/tools/unit-tests.js",
+    ".claude/settings.json", "functions/src/index.js", "functions/package.json", "docs/a.md", "README.md"]) {
     assert.ok(!isHarness(rel), rel);
   }
 });
 
-// The imac pre-push of feat/guide-unsubscribe-script (343a161a) changed only scripts/tools/unsubscribe-legacy-guides-order.js,
-// its test and a docs file, and ran every functions test for 36+ minutes: all of scripts/tools counted as harness, although
-// no check, hook or check helper names that file. Only the scripts/tools files that one of them names are harness.
-test("a scripts/tools file that no check, hook or check helper names is not harness, and one that a check runs is", () => {
-  for (const rel of ["scripts/tools/unsubscribe-legacy-guides-order.js", "scripts/tools/migrate-inclusive-window-end.js", "scripts/tools/calendar-oracle/ops.py", "scripts/tools/new-tool.js"]) {
-    assert.ok(!isHarness(rel), rel);
-  }
-  for (const rel of ["scripts/tools/generate-tokens.js", "scripts/tools/validate-siri-artifact.js"]) assert.ok(isHarness(rel), rel);
-});
-
-// Every file reachable from a check by a path it names (a node or shell script it runs or sources, a module it
-// requires, "$(dirname "$0")/.." or "$root/" forms included) is harness. The reach stops at files the checks judge.
-const SUBJECTS = [
-  { re: /^functions\/(src|test)\//, why: "the functions code that check 50 tests and its tracer names" },
-  { re: /^\.claude\/hooks\//, why: "the agent hooks that check 72 reads as data" },
-];
-// Named paths that are no file, each read on purpose. A new one fails the walk: a helper that moved, or a name the walk
-// reads wrong, would hide everything that helper runs.
-const KNOWN_MISSING = [
-  { path: "scripts/verify/src/telemetry", namedBy: "scripts/verify/check-functions-telemetry.js",
-    why: "the check searches functions/index.js for the text require(\"./src/telemetry\") and prints it in a finding; it requires nothing" },
-];
-test("every file a check, the runner, a hook or the agent settings run, source or require is in the harness", () => {
+// The walk does not read a path held in a variable, a cd and then a relative name, path.join segments, a data file or
+// a heredoc line that starts with # or // (issue #117).
+const JUDGED = {
+  "scripts/verify/run-checks.sh": [
+    { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push" },
+    { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit" },
+  ],
+  "scripts/verify/checks.d/50-functions-tests.sh": [
+    { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)" },
+  ],
+};
+const MUST_REACH = {
+  "scripts/verify/checks.d/32-arch-baseline-sites.sh": ["scripts/verify/checks.d/11-architecture.sh", "scripts/build/build-paths.sh"],
+  "scripts/verify/checks.d/43-formal-model.sh": ["scripts/verify/check-formal-model.js"],
+  "scripts/verify/checks.d/50-functions-tests.sh": ["scripts/build/lib/functions-deps.sh", "scripts/build/build-paths.sh", "functions/tools/unit-tests.js"],
+  "scripts/verify/run-checks.sh": ["scripts/verify/check-stamps.js", "scripts/verify/lib/changed-paths.js"],
+};
+test("every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it", () => {
   const repo = path.resolve(__dirname, "../../..");
-  const LITERAL = /(?<!(?:\$HOME|\$IOS_DIR|\.claude|parentodo-ios)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]+?\.(?:sh|cjs|mjs|js))(?![\w.\/-])/g;
-  const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]+\.(?:sh|js))/g;
+  const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])(?![\w\/-])/g;
+  const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g;
   const REQUIRE = /require\((["'])(\.{1,2}\/[^"']+)\1\)/g;
   const isFile = (rel) => fs.existsSync(path.join(repo, rel)) && fs.statSync(path.join(repo, rel)).isFile();
+  const runnable = (rel) => /\.(?:sh|bash|zsh|js|cjs|mjs|py|rb|pl)$/.test(rel) || (!path.basename(rel).includes(".") && isFile(rel));
   const resolve = (dir, spec) => {
     const base = path.relative(repo, path.resolve(repo, dir, spec));
     return [base, base + ".js", base + ".json", base + "/index.js"].find(isFile) || base;
   };
-  // In a sourced helper "$SCRIPT_DIR" and "$(dirname "$0")" are the folder of a script that sources it, so the name is
-  // tried against the helper's own folder and then each folder up the chain of files that named it.
-  const relative = (file, spec) => {
-    const tried = [];
-    for (let at = file; from.has(at); at = from.get(at)) tried.push(resolve(path.dirname(at), spec));
-    return tried.find(isFile) || tried[0];
-  };
+  const head = (rel) => fs.readFileSync(path.join(repo, rel), "utf8").split("\n");
   const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
-  const hooks = fs.readdirSync(path.join(repo, "scripts/build/git-hooks")).map((n) => "scripts/build/git-hooks/" + n);
-  const seeds = [...checks, "scripts/verify/run-checks.sh", ...hooks, ".claude/settings.json"];
-  const from = new Map(seeds.map((c) => [c, "a seed"]));
-  const queue = [...seeds];
-  const missing = [];
-  while (queue.length) {
-    const file = queue.shift();
-    if (SUBJECTS.some((s) => s.re.test(file))) continue;
-    if (!isFile(file)) {
-      missing.push(file + " (named by " + from.get(file) + ")");
-      continue;
-    }
-    const text = fs.readFileSync(path.join(repo, file), "utf8");
-    const named = [...[...text.matchAll(LITERAL)].map((m) => m[1]), ...[...text.matchAll(RELATIVE)].map((m) => relative(file, m[1])), ...[...text.replace(/^\s*(?:\/\/|\*).*$/gm, "").matchAll(REQUIRE)].map((m) => resolve(path.dirname(file), m[2]))];
-    for (const rel of named) {
-      if (/node_modules|\.test\.js$/.test(rel) || from.has(rel)) continue;
-      from.set(rel, file);
-      queue.push(rel);
-    }
-  }
-  const outside = [...from].filter(([rel]) => !isHarness(rel) && !SUBJECTS.some((s) => s.re.test(rel))).map(([rel, by]) => rel + " (named by " + by + ")");
-  assert.deepEqual(outside, [], "add these to HARNESS in scripts/verify/lib/changed-paths.js");
-  assert.deepEqual(missing.sort(), KNOWN_MISSING.map((k) => k.path + " (named by " + k.namedBy + ")").sort(),
-    "a named path that is no file: fix the name or the walk, or list it in KNOWN_MISSING with the reason");
-  // scripts/tools is harness only where something names it. The scan reads every file the walk reached and every tracked
-  // file under scripts (but scripts/tools), .agents/skills, .claude/hooks and functions/tools that something can run (by
-  // extension, or a "#!" first line), whether the walk reached it or not; the script tests are left to their own reads.
-  // It reads a tools file written as "scripts/tools/<name>" or "../tools/<name>" after any prefix ("$ROOT/",
-  // "$SCRIPT_DIR/"). A grep alternation such as "scripts/tools/(a|b)" makes every tools file that starts with a or b
-  // harness. Any other pattern ("scripts/tools/$name", "scripts/tools/*") and the folder named whole as a string
-  // ("scripts/tools") fail, because no list could follow them. It does not read a cd into a folder and then a relative
-  // name, a path built from segments (path.join(__dirname, "..", "tools")), a subfolder named whole
-  // ("scripts/tools/calendar-oracle"), or a name followed directly by a shell character ("x.py>/dev/null"); these are
-  // follow-up issue #117.
-  const tools = [];
-  const toolFiles = spawnSync("git", ["ls-files", "scripts/tools"], { cwd: repo, encoding: "utf8", env }).stdout.split("\n").filter(Boolean);
-  const runnable = spawnSync("git", ["ls-files", "-z", "scripts", ".agents/skills", ".claude/hooks", "functions/tools"], { cwd: repo, encoding: "utf8", env }).stdout.split("\0")
-    .filter((f) => f && !f.startsWith("scripts/tools/") && !f.endsWith(".test.js") && isFile(f)
-      && (/\.(?:sh|bash|js|cjs|mjs|py|rb|pl)$/.test(f) || (!path.extname(f) && fs.readFileSync(path.join(repo, f), "utf8").startsWith("#!"))));
-  for (const file of new Set([...[...from.keys()].filter((f) => isFile(f) && !SUBJECTS.some((s) => s.re.test(f))), ...runnable])) {
-    const text = fs.readFileSync(path.join(repo, file), "utf8");
-    if (/["'`](?:scripts|\.\.)\/tools\/?["'`]/.test(text)) tools.push("scripts/tools (the whole folder, named by " + file + ")");
-    for (const m of text.matchAll(/(?:scripts|\.\.)\/tools\/([^\s"'`)]*\)?)/g)) {
-      const alternation = /^\(([\w.|-]+)\)/.exec(m[1]);
-      if (alternation) {
-        const prefixes = alternation[1].split("|");
-        for (const rel of toolFiles.filter((f) => prefixes.some((p) => f.startsWith("scripts/tools/" + p)) && !f.endsWith(".test.js") && !isHarness(f))) tools.push(rel + " (named by " + file + ")");
+  assert.deepEqual(checks.filter((c) => head(c).slice(10).some((l) => l.startsWith("# run-checks: "))), [], "run-checks.sh reads the # run-checks: lines of a check in its first 10 lines only");
+  const problems = [];
+  for (const seed of [...checks.filter((c) => head(c).slice(0, 10).includes("# run-checks: push-range")), "scripts/verify/run-checks.sh"]) {
+    const runners = head(seed).slice(0, 10).filter((l) => l.startsWith("# run-checks: runner ")).map((l) => l.slice("# run-checks: runner ".length));
+    for (const rel of runners.filter((r) => !isFile(r))) problems.push(seed + ": the runner line names " + rel + ", which is no file");
+    const judged = (JUDGED[seed] || []).map((j) => j.re);
+    const from = new Map([[seed, "a seed"]]);
+    // In a sourced helper "$SCRIPT_DIR" and "$(dirname "$0")" are the folder of a script that sources it.
+    const relative = (file, spec) => {
+      const tried = [];
+      for (let at = file; from.has(at); at = from.get(at)) tried.push(resolve(path.dirname(at), spec));
+      return tried.find(isFile) || tried[0];
+    };
+    for (const queue = [seed]; queue.length;) {
+      const file = queue.shift();
+      if (file !== seed && judged.some((re) => re.test(file))) continue;
+      if (!isFile(file)) {
+        problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is no file; fix the name or the walk");
         continue;
       }
-      if (/^[$*{(\[?]/.test(m[1])) tools.push("scripts/tools/" + m[1] + " (a pattern, named by " + file + ")");
-      const rel = "scripts/tools/" + m[1].replace(/[.,;:)]+$/, "");
-      if (isFile(rel) && !isHarness(rel)) tools.push(rel + " (named by " + file + ")");
+      const text = fs.readFileSync(path.join(repo, file), "utf8").replace(/\.[cm]?js$/.test(file) ? /^\s*\/\/.*$/gm : /^\s*#(?!!).*$/gm, "");
+      const named = [...[...text.matchAll(LITERAL)].map((m) => m[1]), ...[...text.matchAll(RELATIVE)].map((m) => relative(file, m[1]))].filter(runnable);
+      for (const rel of [...named, ...[...text.matchAll(REQUIRE)].map((m) => resolve(path.dirname(file), m[2]))]) {
+        if (/node_modules|\.test\.js$/.test(rel) || from.has(rel)) continue;
+        from.set(rel, file);
+        queue.push(rel);
+      }
     }
+    for (const [rel, by] of from) {
+      if (rel === seed || runners.includes(rel) || isHarness(rel) || judged.some((re) => re.test(rel)) || !isFile(rel)) continue;
+      problems.push(seed + ": " + rel + " (named by " + by + ") is on no list. Fix: " + (seed.includes("/checks.d/")
+        ? 'add the line "# run-checks: runner ' + rel + '" in the first 10 lines of ' + seed + ", or a JUDGED entry with the reason when the check judges that file"
+        : "add it to HARNESS in scripts/verify/lib/changed-paths.js"));
+    }
+    for (const rel of (MUST_REACH[seed] || []).filter((r) => !from.has(r))) problems.push(seed + ": the walk no longer reaches " + rel);
   }
-  assert.deepEqual(tools, [], "add these to the scripts/tools rule of HARNESS in scripts/verify/lib/changed-paths.js");
-  for (const needed of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js", "functions/tools/check-functions.js",
-    "scripts/tools/generate-tokens.js", "scripts/tools/validate-siri-artifact.js", "scripts/install-git-hooks.sh", "scripts/build/lib/render-skip.sh"]) {
-    assert.ok(from.has(needed), "the walk reaches " + needed);
-  }
+  assert.deepEqual(problems, []);
 });
 
 // Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the

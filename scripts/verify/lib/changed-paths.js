@@ -10,22 +10,9 @@
 //     side        "all" (default, deleted paths too), "present" (paths the new side still has, for a check that
 //                 reads them) or "deleted"
 //     paths       git pathspecs that limit the list
-// isHarness(path): whether a path belongs to the check harness, the code that decides how the checks run rather than
-// what they judge. A change to any of it makes a targeted run (run-checks.sh --range, a lane pre-push) unsafe: the
-// checks that would judge the change are the ones it changes, and the per-check trigger lists cannot name every helper
-// (review r6 of hooks-targeted: a broken scripts/build/build-paths.sh passed a lane push). Such a change gets every
-// check with --all on the whole tree. scripts/tools is the exception: it holds operator tools (migrations, generators,
-// validators) that the checks do not run, so only the tools files a check, a hook or a check helper names are harness;
-// any other tools change gets the range run (the imac pre-push of feat/guide-unsubscribe-script, 343a161a, ran every
-// functions test for 36+ minutes for one tools file). changed-paths.test.js walks the scripts the checks, the runner,
-// the hooks and the agent settings name by path (literal, "$(dirname "$0")", "$SCRIPT_DIR" and "$root" forms, relative
-// requires) and fails on one outside this list or on a named path that is no file. It also fails on a scripts/tools
-// file outside this list that is written as "scripts/tools/<name>" or "../tools/<name>" in a walked file or in any
-// tracked script under scripts, .agents/skills, .claude/hooks or functions/tools. It does not read a cd and then a
-// relative name, a path built from segments (path.join), a tools subfolder named whole, or a name followed directly by
-// a shell character; these are follow-up issue #117. Inputs a check reads by
-// other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder and its fixtures) are covered by
-// that check's own --staged trigger list, not by this one.
+// isHarness(path): whether a path decides how every check runs (HARNESS). A lane push that changes one runs every check
+// --all on the whole tree (review r6 of hooks-targeted). A file that changes how one push-range check runs goes on that
+// check's runner list instead (scripts/verify/checks.d/README).
 // Command line, for shell checks (prints one path per line, or NUL-separated with -z; run from the repo root):
 //   node scripts/verify/lib/changed-paths.js --staged [--present|--deleted] [--harness] [-z] [-- <pathspec>...]
 //   node scripts/verify/lib/changed-paths.js --from <rev> [--to <rev>] [--present|--deleted] [--harness] [-z] [-- <pathspec>...]
@@ -34,13 +21,13 @@
 const { execFileSync } = require("node:child_process");
 
 const HARNESS = [
-  { re: /^scripts\/(?!tools\/)(?!.*\.test\.js$)/, why: "scripts, the hooks, the checks and every helper they load, except the script tests and scripts/tools" },
-  { re: /^scripts\/tools\/(generate-tokens\.js|check-token-contrast\.js|token-contrast-(pairs|baseline)\.json|validate-siri-artifact\.js)$/,
-    why: "the tools that check 41 and scripts/build/local-build.sh run, and the data they read" },
+  { re: /^scripts\/verify\/run-checks\.sh$/, why: "the runner, which picks the mode and the tree of every check" },
+  { re: /^scripts\/verify\/lib\/changed-paths\.js$/, why: "this lister and HARNESS, which pick the run of a lane push and the files a --staged check sees" },
+  { re: /^scripts\/verify\/check-stamps\.js$/, why: "the pass store, whose hit skips a check" },
+  { re: /^scripts\/build\/git-hooks\//, why: "the hooks, which pick the runner mode and the base of a range" },
   { re: /^\.githooks\//, why: "the old hook folder" },
+  { re: /^scripts\/(build\/)?install-git-hooks\.sh$/, why: "the installer, which sets the hook folder git runs" },
   { re: /^(scripts\/(.+\/)?)?package(-lock)?\.json$/, why: "the root package files and every one under scripts/, which decide how node loads a script there" },
-  { re: /^\.claude\/settings[^/]*\.json$/, why: "the agent settings, whose hooks run the same commands" },
-  { re: /^functions\/tools\//, why: "the functions tooling that checks 50, 51 and 52 run" },
 ];
 const isHarness = (rel) => HARNESS.some((rule) => rule.re.test(rel));
 

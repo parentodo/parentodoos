@@ -1,6 +1,12 @@
 #!/bin/bash
 # run-checks: push-range
 # run-checks: tree
+# run-checks: runner scripts/verify/functions-test-deps.js
+# run-checks: runner scripts/verify/functions-test-trace.js
+# run-checks: runner scripts/build/lib/functions-deps.sh
+# run-checks: runner scripts/build/build-paths.sh
+# run-checks: runner functions/tools/unit-tests.js
+# run-checks: runner scripts/build/lib/proc-start.sh
 # FUNCTIONS:TESTS: the Cloud Functions unit tests (functions/test/*.test.js except the emulator suites).
 # --staged runs only the test files that the staged change can affect: a staged test file, and every test that loads
 # or reads a staged path according to scripts/verify/functions-test-deps.txt (scripts/verify/functions-test-deps.js

@@ -240,50 +240,70 @@ test("--range: a check that declares push-range sees the pushed range as one sta
   assert.match(run("--range", base, "no-such-tip").stderr, /RUN-CHECKS: no-such-tip is not a commit in this clone/);
 });
 
-// Review r6 of hooks-targeted: a broken scripts/build/build-paths.sh passed the targeted run, because no push-range
-// check named it. A range that changes the check harness runs every check --all on the pushed commit.
+// Review r6 of hooks-targeted: a change to the code that picks how the checks run cannot be judged by a targeted run.
 test("--range: a range that changes the check harness runs every check with --all on the pushed commit", (t) => {
-  const { repo, run, git, lines } = sandbox(t, {
-    "10-whole.sh": { body: "# name: whole\n" + RECORD },
-    "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD },
-  });
-  const base = git("rev-parse", "HEAD");
-  fs.mkdirSync(path.join(repo, "scripts/build"), { recursive: true });
-  fs.writeFileSync(path.join(repo, "scripts/build/build-paths.sh"), 'echo "build-paths: broken" >&2; exit 1\n');
-  git("add", "-A");
-  git("commit", "-q", "-m", "fix(build): break build-paths");
-  const tip = git("rev-parse", "HEAD");
-  const result = run("--range", base, tip);
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stderr, /run-checks: scripts\/build\/build-paths\.sh is part of the check harness, so every check runs --all on the pushed commit/);
-  assert.equal(result.stdout, `run-checks: 2 checks passed (--commit on commit ${tip.slice(0, 12)})\n`);
-  assert.deepEqual(lines(), [`--all head=${tip} staged= data=clean`, `--all head=${tip} staged= data=clean`]);
+  for (const [file, line] of [["scripts/verify/lib/changed-paths.js", "// a change\n"], ["scripts/verify/run-checks.sh", "# a change\n"]]) {
+    const { repo, run, git, lines } = sandbox(t, {
+      "10-whole.sh": { body: "# name: whole\n" + RECORD },
+      "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD },
+    });
+    const base = git("rev-parse", "HEAD");
+    fs.appendFileSync(path.join(repo, file), line);
+    git("commit", "-q", "-am", "fix(verify): change " + file);
+    const tip = git("rev-parse", "HEAD");
+    const result = run("--range", base, tip);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.includes("run-checks: " + file + " is part of the check harness, so every check runs --all on the pushed commit."), result.stderr);
+    assert.equal(result.stdout, `run-checks: 2 checks passed (--commit on commit ${tip.slice(0, 12)})\n`);
+    assert.deepEqual(lines(), [`--all head=${tip} staged= data=clean`, `--all head=${tip} staged= data=clean`]);
+  }
 });
 
-// The imac pre-push of feat/guide-unsubscribe-script (343a161a) changed one scripts/tools file, its test and a docs file,
-// and got every check --all on the pushed commit (every functions test, 36+ minutes). No check, hook or check helper names
-// that file, so it is not harness and the range runs as a range.
-test("--range: a range that changes only a scripts/tools file that no check names runs the push-range checks --staged", (t) => {
+// The imac pre-push of feat/guide-unsubscribe-script (343a161a) ran every functions test for one operator tool.
+test("--range: a range that changes only files on no push-range check's runner list runs those checks --staged", (t) => {
   const { repo, run, git, lines } = sandbox(t, {
     "10-whole.sh": { body: "# name: whole\n" + RECORD },
-    "50-ranged.sh": { body: "# run-checks: push-range\n" + RECORD },
+    "50-ranged.sh": { body: "# run-checks: push-range\n# run-checks: runner scripts/build/build-paths.sh\n" + RECORD },
   });
   const base = git("rev-parse", "HEAD");
-  for (const [file, text] of [["scripts/tools/unsubscribe-legacy-guides-order.js", "module.exports = [];"], ["scripts/tools/unsubscribe-legacy-guides.test.js", "require(\"./unsubscribe-legacy-guides-order\");"], ["docs/a.md", "a"]]) {
+  const changed = ["docs/a.md", "scripts/build/local-build.sh", "scripts/tools/unsubscribe-legacy-guides-order.js", "scripts/tools/unsubscribe-legacy-guides.test.js"];
+  for (const file of changed) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
-    fs.writeFileSync(path.join(repo, file), text + "\n");
+    fs.writeFileSync(path.join(repo, file), "changed\n");
   }
   git("add", "-A");
   git("commit", "-q", "-m", "feat(tools): an operator tool");
   const tip = git("rev-parse", "HEAD");
   const result = run("--range", base, tip);
   assert.equal(result.status, 0, result.stderr);
-  assert.doesNotMatch(result.stderr, /part of the check harness/);
+  assert.doesNotMatch(result.stderr, /part of the check harness|changes how/);
   assert.equal(result.stdout, `run-checks: 2 checks passed (--range on range ${base.slice(0, 12)}..${tip.slice(0, 12)})\n`);
-  assert.deepEqual(lines(), [
-    `--staged head=${base} staged=docs/a.md,scripts/tools/unsubscribe-legacy-guides-order.js,scripts/tools/unsubscribe-legacy-guides.test.js, data=clean`,
-    `--all head=${tip} staged= data=clean`,
-  ]);
+  assert.deepEqual(lines(), [`--staged head=${base} staged=${changed.join(",")}, data=clean`, `--all head=${tip} staged= data=clean`]);
+});
+
+test("--range: a change to a push-range check or to a file on its runner list runs that check --all on the pushed commit, and the other push-range checks --staged", (t) => {
+  const named = 'echo "${0##*/} $1 head=$(git rev-parse HEAD) staged=$(git diff --cached --name-only | tr "\\n" ",")" >> "$RAN"';
+  for (const file of ["scripts/verify/checks.d/50-ranged.sh", "scripts/build/build-paths.sh"]) {
+    const { repo, run, git, lines } = sandbox(t, {
+      "10-whole.sh": { body: named },
+      "46-other.sh": { body: "# run-checks: push-range\n" + named },
+      "50-ranged.sh": { body: "# run-checks: push-range\n# run-checks: runner scripts/build/build-paths.sh\n" + named },
+    });
+    fs.mkdirSync(path.join(repo, "scripts/build"));
+    fs.writeFileSync(path.join(repo, "scripts/build/build-paths.sh"), "#!/usr/bin/env bash\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "chore: build-paths");
+    const base = git("rev-parse", "HEAD");
+    fs.appendFileSync(path.join(repo, file), "# a change\n");
+    git("commit", "-q", "-am", "fix: change " + file);
+    const tip = git("rev-parse", "HEAD");
+    const result = run("--range", base, tip);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.includes("run-checks: " + file + " changes how 50-ranged runs (it is on its runner list), so 50-ranged runs --all on the pushed commit."), result.stderr);
+    assert.doesNotMatch(result.stderr, /part of the check harness/);
+    assert.equal(result.stdout, `run-checks: 3 checks passed (--range on range ${base.slice(0, 12)}..${tip.slice(0, 12)})\n`);
+    assert.deepEqual(lines(), [`46-other.sh --staged head=${base} staged=${file},`, `10-whole.sh --all head=${tip} staged=`, `50-ranged.sh --all head=${tip} staged=`]);
+  }
 });
 
 // Review r7 of hooks-targeted: S1 links parentodo-ios/Parentodo/Sources/Probe.swift to ../../Shared/Probe.swift, S2

@@ -8,21 +8,17 @@ Who calls it, and on what content
   git gives the hook), or the remote dev/build for a new ref, and only when a push of this clone checked its tree:
   each passing pre-push run adds the tree to <git-common-dir>/parentodo-checked-trees, and a base whose tree is not
   listed there is not trusted. A range that changes any file of the check harness gets every check on the whole tree
-  instead: isHarness in scripts/verify/lib/changed-paths.js, which takes everything under scripts/ but the *.test.js
-  files and scripts/tools (the hooks, the runner, the checks and every helper they run or load, scripts/build
-  included), the scripts/tools files that a check, a hook or a check helper names (the token tools of check 41 and
-  their data, the Siri artifact validator of local-build.sh), .githooks, the root package.json and lockfile and
-  every one under scripts/, .claude/settings*.json and functions/tools. Any other scripts/tools file (operator
-  tools: migrations, generators, validators) gets the range run like app code. changed-paths.test.js walks the
-  scripts that the checks, the runner, the hooks and the agent settings name by path and fails when one is outside
-  it or is no file, and when a walked file or any tracked script under scripts, .agents/skills, .claude/hooks or
-  functions/tools names a scripts/tools file outside it as "scripts/tools/<name>" or "../tools/<name>", or by a
-  pattern ("scripts/tools/$name"). It does not read a cd and then a relative name, a path built from segments
-  (path.join), a tools subfolder named whole, or a name followed directly by a shell character; these are follow-up
-  issue #117. Inputs a check reads
-  by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are covered by that
-  check's own --staged triggers. So a targeted run only ever judges a change with the checks that judged its base, and
-  the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
+  instead: isHarness in scripts/verify/lib/changed-paths.js, which takes the runner (run-checks.sh), that lister,
+  the pass store (check-stamps.js), the hooks, the hook installers, .githooks, and the root package.json and lockfile
+  and every one under scripts/. Any other change gets the range run, an operator tool under scripts/tools or a check
+  helper included: run-checks.sh runs a push-range check --all on the pushed commit when the range changes the
+  check's own file or a file on its runner list (below), and --staged otherwise. changed-paths.test.js walks what
+  each push-range check and the runner run, source or require, and fails when a walked file is on no runner list,
+  not in isHarness and not judged by the check, or is no file. It does not read a path held in a variable, a cd and
+  then a relative name, a path built from segments (path.join) or a data file; these are follow-up issue #117. Inputs
+  a check reads by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are
+  covered by that check's own --staged triggers. So a check judges a range with --staged only while it runs as it
+  did when it judged the base, and the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
   parentodo-checked-trees between clones or keep one written by older hooks.
   A push whose working copy holds other scripts/verify or scripts/build/git-hooks files than the pushed commit (the
   runner and the hooks run from the working copy) also gets every check, and records nothing. A remote tip can come from the GitHub editor, "Update branch", a clone
@@ -34,8 +30,8 @@ Who calls it, and on what content
   dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
 - Known limits of the targeted lane push (by design; the merge gate runs every check on the exact head, so none of
-  them can reach dev/build): a push-range check sees only the inputs its --staged trigger list or the harness list
-  names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
+  them can reach dev/build): a push-range check sees only the inputs its --staged trigger list, its runner list or
+  the harness list names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
   check has to follow a link.
 
@@ -99,6 +95,10 @@ Contract for one check
   set of changed files, everything --all finds: a deleted file, a changed rule file or baseline, and a change to the
   checker itself must all make --staged do the work. Today: 10, 11, 32, 43, 46, 50. Every other check runs --all on
   every push, as before, so a new check loses nothing by default.
+- A push-range check lists each file it runs, sources or requires, other than itself and the isHarness files, on a
+  line "# run-checks: runner <repo path>" in its first 10 lines. A lane push that changes one of them runs that check
+  --all on the pushed commit. changed-paths.test.js fails when the check reaches a file on no list. A check whose
+  --all leaves its --staged work to another check (32 leaves the baseline to 11 --all) is on that check's list too.
 - A check that reads the commit message puts the line "# run-checks: commit-msg" in its first 10 lines. The
   commit-msg hook then calls it with two arguments, "--commit-msg <file>", and the staged content as the tree. It
   still gets --staged and --all like every check, and exits 0 there when it has nothing to say. Checks without that
