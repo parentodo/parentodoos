@@ -120,23 +120,23 @@ to:     /\ TRUE
 
 invariant: ChunkNeverStalls
 cfg: chunk.cfg
-why: #111, dev/build before 7e773efc: a chunk that reads fewer targets than it asked for returns running with the cursor unchanged
+why: #111, dev/build before 7e773efc and #115: a chunk that reads fewer targets than it asked for returns running with the cursor unchanged
 file: chunk.cfg
-from:     TargetsMissingCheck = "count"
+from:     TargetsMissingCheck = "contiguous"
 to:     TargetsMissingCheck = "none"
 
 invariant: EveryOperationEnds
 cfg: chunk-live.cfg
-why: #111, dev/build before 7e773efc: an operation whose rows the purge took stays running, and the N2 drive never returns
+why: #111, dev/build before 7e773efc and #115: an operation whose rows the purge took stays running, and the N2 drive never returns
 file: chunk-live.cfg
-from:     TargetsMissingCheck = "count"
+from:     TargetsMissingCheck = "contiguous"
 to:     TargetsMissingCheck = "none"
 
 invariant: EnsureArchivesAll
 cfg: chunk.cfg
 why: M-zero-only (N2 attack): fail only when no target is read; a partly read operation completes with a Todo pending
 file: chunk.cfg
-from:     TargetsMissingCheck = "count"
+from:     TargetsMissingCheck = "contiguous"
 to:     TargetsMissingCheck = "zero"
 
 invariant: EveryDriveReturns
@@ -152,3 +152,10 @@ why: no successor: ensureMemberArchiveCascade returns a failedPermanent operatio
 file: LifecycleChunk.tla
 from: Returned(d, r) == IF d = "ensure" /\ r = "failedPermanent" THEN NextRetry(d) ELSE Done(d, r)
 to: Returned(d, r) == Done(d, r)
+
+invariant: EnsureArchivesAll
+cfg: chunk-gap.cfg
+why: #115, 7e773efc without the contiguity check: a row missing before the last one read is filled by the next row, and the operation completes with a Todo pending
+file: chunk-gap.cfg
+from:     TargetsMissingCheck = "contiguous"
+to:     TargetsMissingCheck = "count"

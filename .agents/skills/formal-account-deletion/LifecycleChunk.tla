@@ -10,10 +10,12 @@
 \*   functions/src/family-purge.js                purgeFamily: deletes under the family in any order (a deadline can
 \*                                                stop it between collections), the family document last
 \*
-\* The store is modelled AS FIXED by 7e773efc (branch fix/acctdel-n2-hang, not in dev/build at c21b2131): a chunk
-\* that reads fewer targets than it asked for marks the operation failedPermanent (targets_missing).
-\* TargetsMissingCheck = "count" is that code and every decided cfg uses it. "none" is dev/build today, before the
-\* fix: such a chunk returns "running" with the cursor where it was. "zero" fails only when no target is read (a
+\* The store is modelled AS FIXED by 7e773efc and #115 (branches fix/acctdel-n2-hang and fix/chunk-gap-115, not in
+\* dev/build at c21b2131): a chunk that reads fewer targets than it asked for, or rows that are not the ordinals
+\* cursor, cursor + 1, ... with none missing, marks the operation failedPermanent (targets_missing).
+\* TargetsMissingCheck = "contiguous" is that code and every decided cfg uses it. "count" is 7e773efc alone: a gap
+\* before the last row read is filled by the next row (#115). "none" is dev/build today, before both fixes: a chunk
+\* that reads too few returns "running" with the cursor where it was. "zero" fails only when no target is read (a
 \* mutant that the test suite does not catch, from the N2 attack).
 \*
 \* One family, one Member with K pending Todos, two drivers of the Member's archive cascade: "ensure" (step 1b of
@@ -24,7 +26,7 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS K,                    \* the Member's Todos 1..K, all pending at the start
           Cap,                  \* chunk capacity, floor((MAX_WRITES - 2) / 3) = 132 in the code
           MaxRetry,             \* MAX_ARCHIVE_CASCADE_RETRIES = 3: operations #0..#3
-          TargetsMissingCheck,  \* "count" (7e773efc) | "zero" (mutant) | "none" (dev/build before the fix)
+          TargetsMissingCheck,  \* "contiguous" (#115) | "count" (7e773efc) | "zero" (mutant) | "none" (dev/build)
           Supersedable,         \* a writer can supersede the operation (subscriptions.js does it for guide upgrades)
           DriveStops,           \* the chunk states the drive loop stops on; member-cascade.js: completed, failedPermanent
           MaxRowLoss            \* bound on RowLost: a target row gone while the family stays. No code path does
@@ -38,7 +40,7 @@ Terminal == {"completed", "failedPermanent", "superseded"}
 States == {"prepared", "running", "finalizing"} \cup Terminal
 
 ASSUME /\ K \in Nat \ {0} /\ Cap \in Nat \ {0} /\ MaxRetry \in Nat /\ MaxRowLoss \in Nat
-       /\ TargetsMissingCheck \in {"count", "zero", "none"}
+       /\ TargetsMissingCheck \in {"contiguous", "count", "zero", "none"}
        /\ Supersedable \in BOOLEAN
        /\ DriveStops \subseteq Terminal
 
@@ -160,7 +162,8 @@ Drive(d) ==
         req == Min(Cap, o.count - o.cursor)
         read == Lowest({r \in rows[i] : r >= o.cursor}, req)
         n == Cardinality(read)
-        missing == CASE TargetsMissingCheck = "count" -> n < req
+        missing == CASE TargetsMissingCheck = "contiguous" -> read # {r \in Ords : o.cursor <= r /\ r < o.cursor + req}
+                     [] TargetsMissingCheck = "count" -> n < req
                      [] TargetsMissingCheck = "zero"  -> n = 0 /\ req > 0
                      [] OTHER                         -> FALSE
         targets == {t \in o.tgts : Rank(o.tgts, t) \in read}
@@ -177,7 +180,7 @@ Drive(d) ==
            ELSE IF o.st \in Terminal THEN                  \* returned as it is, no write
                   /\ Move(d, after(o.st))
                   /\ UNCHANGED <<todo, op, marker, stalled>>
-           ELSE IF missing THEN                            \* 7e773efc: failedPermanent, targets_missing
+           ELSE IF missing THEN                            \* 7e773efc and #115: failedPermanent, targets_missing
                   /\ op' = [op EXCEPT ![i].st = "failedPermanent"]
                   /\ Move(d, after("failedPermanent"))
                   /\ UNCHANGED <<todo, marker, stalled>>

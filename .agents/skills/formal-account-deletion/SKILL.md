@@ -1,23 +1,23 @@
 ---
 name: formal-account-deletion
-description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) and the end of the lifecycle chunk loop behind the cascades with TLA+. Two modules: 9 invariants, 2 action properties, 3 liveness properties, 20 mutants. TLC-checked on opti."
+description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) and the end of the lifecycle chunk loop behind the cascades with TLA+. Two modules: 9 invariants, 2 action properties, 3 liveness properties, 21 mutants. TLC-checked on opti."
 ---
 
 # Formal Account Deletion
 
 Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report.
 
-Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk loop (completed, failedPermanent with `targets_missing`, superseded, the successors and their cap). It describes `lifecycle-operations-store.js` **as fixed by 7e773efc** (branch `fix/acctdel-n2-hang`, not in dev/build at c21b2131): the decided cfgs set `TargetsMissingCheck = "count"`, and dev/build's code before the fix is mutants 16 and 17 (`"none"`). SANY only so far; TLC on opti is pending (see "TLC results").
+Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk loop (completed, failedPermanent with `targets_missing`, superseded, the successors and their cap). It describes `lifecycle-operations-store.js` **as fixed by 7e773efc and #115** (branches `fix/acctdel-n2-hang` and `fix/chunk-gap-115`, neither in dev/build at c21b2131): the decided cfgs set `TargetsMissingCheck = "contiguous"`, dev/build's code before both fixes is mutants 16 and 17 (`"none"`), and 7e773efc alone is mutant 21 (`"count"`). SANY only so far; TLC on opti is pending (see "TLC results").
 
 ## Files
 
 - `AccountDeletion.tla`: the model.
 - `LifecycleChunk.tla`: the chunk loop behind step 1b and the archive trigger (see "The chunk loop").
 - `single.cfg`, `race.cfg`, `twodb.cfg`, `liveness.cfg`: the four decided cfgs of `AccountDeletion.tla`. Each must pass.
-- `chunk.cfg`, `chunk-live.cfg`, `chunk-superseded.cfg`: the three decided cfgs of `LifecycleChunk.tla`. Each must pass. `chunk-known-gap.cfg` must be violated on `EnsureArchivesAll` (a gap in 7e773efc, below).
+- `chunk.cfg`, `chunk-live.cfg`, `chunk-superseded.cfg`, `chunk-gap.cfg`: the four decided cfgs of `LifecycleChunk.tla`. Each must pass. `chunk-gap.cfg` (Cap < K, one row loss) is the #115 gap, closed by the contiguity check (below).
 - `reach-race.cfg`, `reach-resume.cfg`, `reach-stray.cfg`: each lists one `Never...` invariant that must be violated. They show that the states the replay seeds end in are states of the model.
-- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all eleven) with 4 workers (`TLC_WORKERS`). A `chunk*.cfg` checks `LifecycleChunk.tla`, any other cfg `AccountDeletion.tla`. Exit 0: the seven decided cfgs PASS, and the three `reach-*.cfg` and `chunk-known-gap.cfg` are VIOLATED on their one invariant (XFAIL).
-- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 20 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the seven decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on the mutated module of each mutant's cfg.
+- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all eleven) with 4 workers (`TLC_WORKERS`). A `chunk*.cfg` checks `LifecycleChunk.tla`, any other cfg `AccountDeletion.tla`. Exit 0: the eight decided cfgs PASS, and the three `reach-*.cfg` are VIOLATED on their one invariant (XFAIL).
+- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 21 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the eight decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on the mutated module of each mutant's cfg.
 - `coverage.txt`: the server files the model describes and the sync commit (FORMAL_SYNC).
 - Replay: `functions/test/formal-account-deletion-replay.integration.test.js`.
 
@@ -26,9 +26,9 @@ Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk l
 ```bash
 .agents/skills/formal-account-deletion/check.sh                          # eleven cfgs (TLC; on opti)
 .agents/skills/formal-account-deletion/check.sh /tmp/ad single.cfg       # one cfg
-.agents/skills/formal-account-deletion/check.sh /tmp/ac chunk.cfg chunk-live.cfg chunk-superseded.cfg chunk-known-gap.cfg   # the chunk loop
-.agents/skills/formal-account-deletion/mutations.sh                      # 20 mutants (TLC; on opti)
-.agents/skills/formal-account-deletion/mutations.sh /tmp/am 16 17 18 19 20   # the chunk loop's mutants
+.agents/skills/formal-account-deletion/check.sh /tmp/ac chunk.cfg chunk-live.cfg chunk-superseded.cfg chunk-gap.cfg   # the chunk loop
+.agents/skills/formal-account-deletion/mutations.sh                      # 21 mutants (TLC; on opti)
+.agents/skills/formal-account-deletion/mutations.sh /tmp/am 16 17 18 19 20 21   # the chunk loop's mutants
 MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-account-deletion/mutations.sh   # anchors and syntax only, no TLC
 scripts/verify/run-functions-emulator-suite.sh --port-offset 300 test/formal-account-deletion-replay.integration.test.js
 ```
@@ -96,11 +96,12 @@ Checks:
 | 13 | EveryRequestCompletes | a dead run's lease never runs out |
 | 14 | ResidueHasCleaner | the old order of the daily purge (`MarkBeforeDailyPurge = FALSE`, r1 B2) |
 | 15 | RecheckOnlyPurged | the re-check without its guard (r2 B3) |
-| 16 | ChunkNeverStalls | dev/build before 7e773efc (`TargetsMissingCheck = "none"`), chunk.cfg |
-| 17 | EveryOperationEnds | dev/build before 7e773efc (`"none"`), chunk-live.cfg: the N2 hang |
+| 16 | ChunkNeverStalls | dev/build before 7e773efc and #115 (`TargetsMissingCheck = "none"`), chunk.cfg |
+| 17 | EveryOperationEnds | dev/build before 7e773efc and #115 (`"none"`), chunk-live.cfg: the N2 hang |
 | 18 | EnsureArchivesAll | M-zero-only: fail only when no target is read (`"zero"`), chunk.cfg |
 | 19 | EveryDriveReturns | M-superseded-spin: the loop does not stop on superseded, chunk-superseded.cfg |
 | 20 | EnsureArchivesAll | no successor: ensure returns a failedPermanent operation, chunk.cfg |
+| 21 | EnsureArchivesAll | 7e773efc without the #115 contiguity check (`"count"`), chunk-gap.cfg: a gap before the last row read |
 
 Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. The successor cap has no mutant: a loop with no cap needs unbounded operation numbers.
 
@@ -157,7 +158,7 @@ One family and one Member with K pending Todos. Two drivers share the Member's a
 | `RowLost` | a row removed while the family stays (ATTACK-T1). No code path does this; `MaxRowLoss` bounds it |
 | `Supersede` | `subscriptions.js` supersedes a guide upgrade's pending operation |
 
-`TargetsMissingCheck` is the FIX switch. `"count"` is 7e773efc: a chunk that reads fewer rows than it asked for marks the operation failedPermanent (`targets_missing`). `"none"` is dev/build today. `"zero"` fails only on an empty read. `DriveStops` is the set of states the drive loop stops on. The member drivers stop on completed and failedPermanent. The guide upgrade's loop also stops on superseded.
+`TargetsMissingCheck` is the FIX switch. `"contiguous"` is 7e773efc plus #115: a chunk that reads fewer rows than it asked for, or rows that are not the ordinals cursor, cursor + 1, ... with none missing, marks the operation failedPermanent (`targets_missing`). `"count"` is 7e773efc alone. `"none"` is dev/build today. `"zero"` fails only on an empty read. `DriveStops` is the set of states the drive loop stops on. The member drivers stop on completed and failedPermanent. The guide upgrade's loop also stops on superseded.
 
 | Check | Says |
 |---|---|
@@ -168,7 +169,7 @@ One family and one Member with K pending Todos. Two drivers share the Member's a
 
 Two findings, read from the code and to be confirmed by TLC:
 
-- **A gap in 7e773efc's count check.** The chunk reads the `requested` lowest rows at or after the cursor and moves the cursor by the number it read. When more targets remain than one chunk takes (capacity 132), a missing row before the last one goes unseen. The next row fills the chunk, the cursor counts it, and the missing target is never applied. The operation completes with a Todo still pending. `chunk-known-gap.cfg` (Cap 1, K 2) must show it. It needs an operation with more than 132 targets and a row lost in a family that stays, and no code path loses a row there today. In a purged family the gap does no harm. Checking that the rows read are the ordinals from the cursor on, with no gap, would close it. The decided cfgs use Cap >= K, which covers every operation up to 132 targets.
+- **A gap in 7e773efc's count check (#115, fixed on `fix/chunk-gap-115`).** The chunk reads the `requested` lowest rows at or after the cursor and moves the cursor by the number it read. When more targets remain than one chunk takes (capacity 132), a missing row before the last one goes unseen. The next row fills the chunk, the cursor counts it, and the missing target is never applied. The operation completes with a Todo still pending. It needs an operation with more than 132 targets and a row lost in a family that stays, and no code path loses a row there today. In a purged family the gap does no harm. The fix checks that the row ids read are `targetOrdinal(cursor + i)` and fails the operation with `targets_missing` otherwise, so the successor rebuilds the rows. `chunk-gap.cfg` (Cap 1, K 2) must pass with it, and mutant 21 (`"count"`) must violate `EnsureArchivesAll` there. Pin: the unit test that fix/chunk-gap-115 adds (140 targets, row 5 deleted), red on 7e773efc.
 - **The member drivers do not stop on superseded.** `driveMemberArchiveCascade`, `cascadeMemberHardDelete` and `restoreMember` loop until completed or failedPermanent. On a superseded operation each chunk returns `superseded` with no write, so they would spin. Nothing supersedes a member operation today (`subscriptions.js` supersedes guide upgrades, and the anchor recalculation its own operations), so the spin cannot happen. Mutant 19's stop set is the member drivers' stop set.
 
 Limits of this module: the rows are one batch (K is below MAX_WRITES). These drivers never set a lease, so `operation_leased` is not modelled. ATTACK-T2 (a second creator's rows overwriting the first's) is not modelled, because here both drivers query the same candidates for the same operation. `cascadeMemberHardDelete` and `restoreMember` have the same loop and are not instantiated. A successor's `last_error_code` update and `retryLifecycleOperation` (not on these paths) are not modelled.
@@ -184,7 +185,7 @@ Limits of this module: the rows are one batch (K is below MAX_WRITES). These dri
 
 ## TLC results (opti, 60bbf465)
 
-The chunk loop (`LifecycleChunk.tla`, mutants 16 to 20) has no TLC run yet. Expected: chunk, chunk-live and chunk-superseded PASS; chunk-known-gap XFAIL on `EnsureArchivesAll`; mutants 16 to 20 caught.
+The chunk loop (`LifecycleChunk.tla`, mutants 16 to 21) has no TLC run yet. Expected: chunk, chunk-live, chunk-superseded and chunk-gap PASS; mutants 16 to 21 caught.
 
 `check.sh` exit 0: single PASS (67442 distinct, depth 35, 5 s), race PASS (1205687, 59, 28 s), twodb PASS (1192517, 53, 32 s), liveness PASS (18360, 33, 7 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.
 

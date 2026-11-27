@@ -2,10 +2,9 @@
 # Runs TLC on the AccountDeletion cfgs and records the result, distinct and generated states, depth and seconds.
 #   .agents/skills/formal-account-deletion/check.sh [out-dir] [cfg ...]
 # Two modules: chunk*.cfg check LifecycleChunk.tla, every other cfg checks AccountDeletion.tla (spec_of).
-# Default cfgs: single, race, twodb, liveness, chunk, chunk-live, chunk-superseded (the seven decided cfgs, each
-# must PASS), then reach-race, reach-resume, reach-stray (the replay seeds' states) and chunk-known-gap (a known gap
-# in the code), which must be VIOLATED on the one invariant they list: their result is XFAIL, and a clean pass of
-# one of them fails this script.
+# Default cfgs: single, race, twodb, liveness, chunk, chunk-live, chunk-superseded, chunk-gap (the eight decided
+# cfgs, each must PASS), then reach-race, reach-resume, reach-stray (the replay seeds' states), which must be
+# VIOLATED on the one invariant they list: their result is XFAIL, and a clean pass of one of them fails this script.
 # TLC_WORKERS sets the worker count (default 4).
 # Exit codes: 0 every cfg met its expectation, 1 one did not, 2 toolchain missing.
 set -euo pipefail
@@ -16,7 +15,7 @@ WORKERS="${TLC_WORKERS:-4}"
 OUT_DIR="${1:-/tmp/formal-account-deletion-out}"
 shift || true
 CFGS=("$@")
-[[ ${#CFGS[@]} -gt 0 ]] || CFGS=(single.cfg race.cfg twodb.cfg liveness.cfg chunk.cfg chunk-live.cfg chunk-superseded.cfg reach-race.cfg reach-resume.cfg reach-stray.cfg chunk-known-gap.cfg)
+[[ ${#CFGS[@]} -gt 0 ]] || CFGS=(single.cfg race.cfg twodb.cfg liveness.cfg chunk.cfg chunk-live.cfg chunk-superseded.cfg chunk-gap.cfg reach-race.cfg reach-resume.cfg reach-stray.cfg)
 
 if [[ -z "${TLA2TOOLS:-}" ]]; then
   for candidate in "${HOME}/.local/share/tla/tla2tools.jar" "/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"; do
@@ -83,7 +82,7 @@ for cfg in "${CFGS[@]}"; do
     outcome=error
   fi
   case "$name" in
-    reach-*|chunk-known-*)
+    reach-*)
       expected="$(expected_violation "${SCRIPT_DIR}/${cfg}")"
       if [[ "$outcome" == violated && "$violated" == "$expected" ]]; then
         result=XFAIL
