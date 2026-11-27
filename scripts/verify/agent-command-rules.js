@@ -31,13 +31,17 @@ const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
 // The pass stores: refs/parentodo-checks (check-stamps.js), the files <git dir>/parentodo-gate-rows and
-// <git dir>/parentodo-checked-trees, and the merge-gate stamps refs/gates (merge-gate.js). run-checks.sh and
+// <git dir>/parentodo-checked-trees, and the merge-gate stamps refs/gates (merge-gate.js) with the first line of the tag
+// a stamp ref points at (parentodo-gate-record, lib/gate-stamp.js). run-checks.sh and
 // gate-runner.js write them from their own processes after a check or a gate ran green; a shell command that writes
 // them forges a pass. A fetch writes refs too, so stamps from another Mac come in through run-merge-gate.sh --fetch-stamps.
 // Any letter case: the volumes here are case-insensitive, so refs/Gates/x is the loose file of refs/gates/x.
-const PASS_STORE = /(parentodo-(checks|gate-rows|checked-trees)|refs\/gates)(?![A-Za-z0-9_-])/i;
+const PASS_STORE = /(parentodo-(checks|gate-rows|checked-trees|gate-record)|refs\/gates)(?![A-Za-z0-9_-])/i;
+// <git dir>/packed-refs holds every ref as a line, the stamps too.
+const PACKED_REFS = /packed-refs/i;
 // checkout, switch and worktree make a branch: "git rev-parse refs/gates/x" also finds refs/heads/refs/gates/x.
-const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs", "checkout", "switch", "worktree"]);
+// config and remote: a fetch refspec written there makes the stamp at the next plain "git fetch".
+const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs", "checkout", "switch", "worktree", "config", "remote"]);
 const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "unlink", "sed", "perl", "python", "python3", "ruby"]);
 // The dev/build lock of this Mac (scripts/build/lib/flock-unit.sh): its file, and the settings that move it.
 const DEV_LOCK_FILE = /parentodo-dev-build/i;
@@ -275,19 +279,30 @@ function checkPassStore(program, args) {
   if (name === "node") {
     const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
     const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
-    return /check-stamps|merge-gate/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
+    return /check-stamps|merge-gate|gate-stamp/.test(script) || inPassStore(script) ? forgedPass() : null;
   }
   if (writesFile("", args, inPassStore)) return forgedPass();
   if (name === "git") {
     const at = firstPositional(args, GIT_VALUE_FLAGS);
     const rest = args.slice(at + 1);
     if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
+    // fast-import writes any ref from its stream; mktag and hash-object -t tag write the tag a stamp ref points at.
+    if (args[at] === "fast-import" || args[at] === "mktag") return forgedPass();
+    if (args[at] === "hash-object" && rest.some((a, i) => a === "-ttag" || (a === "-t" && rest[i + 1] === "tag"))) return forgedPass();
+    if (/^(fetch|pull|push)$/.test(args[at]) && rest.some(coversStamps)) return forgedPass();
     return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
   }
   return writesFile(name, args, inPassStore) ? forgedPass() : null;
 }
 
-const inPassStore = (word) => PASS_STORE.test(word);
+const inPassStore = (word) => PASS_STORE.test(word) || PACKED_REFS.test(word);
+
+// A refspec whose target is a pattern that takes in refs/gates without naming it: refs/*:refs/*, x:refs/g*.
+function coversStamps(spec) {
+  const target = spec.includes(":") ? spec.slice(spec.lastIndexOf(":") + 1) : "";
+  const star = target.indexOf("*");
+  return star !== -1 && "refs/gates/".startsWith(target.slice(0, star).toLowerCase());
+}
 
 // True when a redirect of the command writes a file that hits, or the program is a file writer that names one.
 function writesFile(name, args, hits) {

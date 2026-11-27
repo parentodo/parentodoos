@@ -161,6 +161,58 @@ test("allows words with glob characters that cannot be a path of the dev/build l
   }
 });
 
+// Review of gate-no-stamp, N2: the ways to make a refs/gates ref or a stamp tag that the guard did not see.
+test("refuses the other ways to write a merge-gate stamp: packed-refs, fast-import, a tag object, a refspec that covers refs/gates", () => {
+  for (const command of [
+    "echo 'abc refs/gates/t0/" + TREE + "/" + TREE + "' >> .git/packed-refs",
+    "printf x > \"$(git rev-parse --git-common-dir)/packed-refs\"",
+    "sed -i '' 's/heads/gates/' .git/packed-refs",
+    "tee .git/packed-refs < x",
+    "python3 -c \"open('.git/packed-refs','a').write('x')\"",
+    "node -e \"require('fs').appendFileSync('.git/packed-refs','x')\"",
+    "node -e \"require('./scripts/verify/lib/gate-stamp').write('.', 'r')\"",
+    "git fast-import < stream",
+    "git -C wt fast-import --force",
+    "git mktag < tag.txt",
+    "git hash-object -w -t tag tag.txt",
+    "git hash-object -ttag -w --stdin",
+    "git tag -a v1 -m 'parentodo-gate-record 1'",
+    "git config --add remote.origin.fetch 'refs/heads/x:refs/gates/full/" + TREE + "'",
+    "git remote add -f x . --mirror=fetch -t refs/gates/full/x",
+    "git fetch origin 'refs/*:refs/*'",
+    "git fetch . '+refs/heads/x*:refs/g*'",
+    "git pull origin 'refs/heads/*:*'",
+    "scripts/build/push-std.sh . 'refs/heads/*:refs/*'",
+    "git update-ref refs/gates/t0/" + TREE + "/" + TREE + " HEAD",
+    "git notes --ref refs/gates/t0/x add -m x HEAD",
+  ]) {
+    assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
+  }
+  for (const command of [
+    "git fetch origin",
+    "git fetch origin '+refs/heads/*:refs/remotes/origin/*'",
+    "git fetch origin dev/build:refs/remotes/origin/dev/build",
+    "git config --get remote.origin.fetch",
+    "git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'",
+    "git remote add fork https://example.com/x.git",
+    "cat .git/packed-refs",
+    "grep gates .git/packed-refs",
+    "git pack-refs --all",
+    "git gc",
+    "git tag -a v1 -m x",
+    "git hash-object -w notes.txt",
+    "git for-each-ref refs/gates",
+    "git show-ref --verify refs/gates/full/" + TREE,
+    "git cat-file tag refs/gates/full/" + TREE,
+    "node scripts/verify/lib/gate-stamp.js check refs/gates/full/" + TREE + " " + TREE,
+    "scripts/verify/run-merge-gate.sh --fetch-stamps",
+    "scripts/verify/run-merge-gate.sh --push",
+    "scripts/build/push-std.sh origin 'refs/heads/fix/*:refs/heads/fix/*'",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
 // R3-N1: the holder of a gate session is one perl process, and the guard let "pkill -f" and "kill <pid>" stop it.
 test("refuses kill, pkill and killall that can stop the holder of a gate session", () => {
   const holder = { pid: 4242, name: "perl", args: "perl /Volumes/Build/Worktrees/land/scripts/build/lib/gate-hold-holder.pl train-c" };
