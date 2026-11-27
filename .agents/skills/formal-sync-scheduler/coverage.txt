@@ -43,7 +43,13 @@
 # 2026-11-27 (same lane, correction): family_deleted has no trigger in data the app can write (the departure that deletes a
 # family clears the user's link in the same commit, and every transactional check reads the link first), so that addition
 # is taken out again and functions/src/index-todos.js is byte-identical to b9116378. The model is unchanged.
-sync a6485ef4609bf689729f138aec54e2304fb97763
+# 2026-11-27 (same lane, client): TodoLifecycleAPIErrorMapping.swift adds family_not_found to membershipReasons and reads
+# details.reason before the status, so a 404 with that reason is .membershipEnded, the model's "permission" outcome. A gone
+# family is the model's active = {} after the last Deactivate; LC5 and LC5e (DrainFail: the rejection write is tried, the
+# Rules deny it, the device ends the op) already describe it, and the drain order is unchanged. The model has no family
+# entity, wire status or reason, so nothing in it moves. Read against the model, not re-run; FormalSyncGraphReplayTests
+# (Deactivate shards included) pass on this change.
+sync bcdddc5025c00353af89766a4434522df268af86
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
