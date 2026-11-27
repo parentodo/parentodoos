@@ -131,8 +131,8 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 ### 4.3 replay
 
 - **`formal-anchor-replay`가 이 규칙을 덮는다. `formal-date-scheduler`는 덮지 않는다.** 날짜 스케줄러 모델에는 규칙 재계산 경로가 없다(SR-023 "TLA 모델: no").
-- `formal-anchor-replay` 모델은 이미 결정대로 계산한다(`AnchorReplay.tla:14`, :86, :128, `.agents/skills/formal-anchor-replay/SKILL.md:58`). 코드와의 차이는 known difference "G36"으로 고정돼 있다.
-  - Node `functions/test/formal-anchor-graph-replay.test.js:24-50`: shift 그래프 172 + 155 + 33,690 간선, shapes 120 + 2,714 + 96, recalc 10,734 + 723 + 723. 규칙 정의는 `formal-anchor-graph.js:117`.
+- `formal-anchor-replay` 모델은 이미 결정대로 계산한다(`AnchorReplay.tla:14-15`, :86, :128, `.agents/skills/formal-anchor-replay/SKILL.md:58`). 코드와의 차이는 known difference "G36"으로 고정돼 있다.
+  - Node `functions/test/formal-anchor-graph-replay.test.js:20-46`: shift 그래프 172 + 155 + 33,690 간선, shapes 120 + 2,714 + 96, recalc 10,734 + 723 + 723 (fix/anchor-replay-daycount 이전, 573bf71c의 값이다). 규칙 정의는 `formal-anchor-graph.js:117`.
   - Swift `ParentodoTests/Fixtures/FormalAnchorGraph/swift-known-differences.txt`: 273줄 중 257줄이 G36을 담는다. `FormalAnchorGraphReplayTests.swift:43-51`, :145.
 - 수정 뒤에는 G36 고정이 모두 비어야 한다. 규칙과 그 고정을 지우고, 다른 간선이 하나도 바뀌지 않는지 본다. `G36+AR-08`, `G36+LC-PROV` 고정은 AR-08·LC-PROV 고정으로 다시 세운다.
 - `formal-date-scheduler`의 Node·Swift 상태 그래프 replay는 회귀 확인으로만 돌린다. 변화가 없어야 한다.
@@ -186,7 +186,7 @@ Order of commits:
    (:60-90, no callers).
 4. Ledgers: remove the Node keys chunks:anchored-end (712) and wire:anchored-end (36), and the iOS keys of
    anchored-end, anchored-end+f1-clamp, goldens G36, wire:anchored-end that now equal the oracle; recount first.
-5. formal-anchor-replay: delete the G36 rule and its pins (Node formal-anchor-graph-replay.test.js:24-50,
+5. formal-anchor-replay: delete the G36 rule and its pins (Node formal-anchor-graph-replay.test.js:20-46,
    formal-anchor-graph.js:117; Swift swift-known-differences.txt, FormalAnchorGraphReplayTests.swift:43-51, :145);
    re-pin G36+AR-08 and G36+LC-PROV as AR-08 and LC-PROV. formal-date-scheduler replays must not change.
 6. Docs: schedule-shift-rules.md SR-023 "코드 미반영" line becomes the code reference.

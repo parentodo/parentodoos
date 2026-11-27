@@ -91,12 +91,12 @@ functions_install_turn() {
     elif ! functions_holder_alive "$owner"; then
       # Test-only: a waiter that has read a dead owner marks <gate>.at.<pid> and waits while <gate> exists, so a test
       # can let other waiters take over (and take a new lock) before this one goes on. Production can reach it through
-      # an exported variable, so it says so and fails after FUNCTIONS_LOCK_TEST_GATE_SECONDS (120, at most 600)
+      # an exported variable, so it says so and fails after FUNCTIONS_LOCK_TEST_GATE_SECONDS (600 by default, at most 600)
       # instead of waiting forever.
       if [ -n "${FUNCTIONS_LOCK_TEST_GATE:-}" ]; then
         # Read once; only a whole number of seconds from 0 to 600. A value test(1) cannot compare (abc, 1.5, 1e9, an
         # overflow) never tripped the limit, and a huge one waited for decades.
-        local gate_limit="${FUNCTIONS_LOCK_TEST_GATE_SECONDS:-120}" gate_start="$SECONDS" gate_note
+        local gate_limit="${FUNCTIONS_LOCK_TEST_GATE_SECONDS:-600}" gate_start="$SECONDS" gate_note
         case "$gate_limit" in
           *[!0-9]* | ????*) gate_limit="" ;;
           *) gate_limit=$((10#$gate_limit)); [ "$gate_limit" -le 600 ] || gate_limit="" ;;

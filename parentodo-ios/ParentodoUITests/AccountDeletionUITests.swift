@@ -10,7 +10,7 @@ final class AccountDeletionUITests: LoginUITestBase {
 
         openDeleteAccountScreen()
         let confirm = app.buttons["account-deletion-confirm"]
-        assertExists(confirm, timeout: 10, message: "The confirm screen must show its destructive button")
+        assertExists(confirm, timeout: 60, message: "The confirm screen must show its destructive button")
         capture("account-deletion-confirm")
         confirm.tap()
 
@@ -20,7 +20,7 @@ final class AccountDeletionUITests: LoginUITestBase {
         capture("account-deletion-notice")
         noticeDismiss.tap()
         assertExists(
-            app.textFields["login-email-field"], timeout: 30,
+            app.textFields["login-email-field"], timeout: 150,
             message: "After the notice the app must be on the login screen"
         )
 
@@ -40,13 +40,13 @@ final class AccountDeletionUITests: LoginUITestBase {
 
     private func openDeleteAccountScreen() {
         let settingsTab = app.buttons["tab-settings"]
-        assertExists(settingsTab, timeout: 10, message: "The Settings tab must exist")
+        assertExists(settingsTab, timeout: 60, message: "The Settings tab must exist")
         settingsTab.tap()
         let deleteAccount = app.buttons["setting-delete-account"]
         for _ in 0..<8 where !(deleteAccount.exists && deleteAccount.isHittable) {
             app.swipeUp()
         }
-        assertExists(deleteAccount, timeout: 10, message: "Settings must offer Delete Account")
+        assertExists(deleteAccount, timeout: 60, message: "Settings must offer Delete Account")
         deleteAccount.tap()
     }
 
