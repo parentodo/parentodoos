@@ -189,6 +189,30 @@ function sh(repo, ...args) {
   return spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv() });
 }
 
+// Lands the report copies on a line the way a train does: a lane adds this checkout's scripts/review, which holds the
+// marker lib/legacy-cutoff.sh looks for, and a --no-ff merge takes it. The whole tool, so record still runs as the tool
+// that line has (TOOL-STALE). Plumbing only, so the checkout moves only when it is that line. LEGACY_BEFORE is then `before`.
+function landCopiesRule(repo, line = "dev/build") {
+  const env = gitEnv({ GIT_INDEX_FILE: path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "copies-rule-index") });
+  const plumb = (args, input) => {
+    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", env, input });
+    assert.equal(result.status, 0, `git ${args.join(" ")} failed: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  const before = git(repo, "rev-parse", `refs/heads/${line}`);
+  plumb(["read-tree", before]);
+  const toolRoot = path.join(__dirname, "..", "..");
+  const added = spawnSync("git", ["--git-dir", git(repo, "rev-parse", "--absolute-git-dir"), "--work-tree", toolRoot, "add", "scripts/review"], { cwd: toolRoot, encoding: "utf8", env });
+  assert.equal(added.status, 0, added.stderr);
+  const tree = plumb(["write-tree"]);
+  const lane = plumb(["commit-tree", tree, "-p", before, "-m", "keep report copies"]);
+  const landing = plumb(["commit-tree", tree, "-p", before, "-p", lane, "-m", "Merge the report copies"]);
+  git(repo, "update-ref", `refs/heads/${line}`, landing);
+  if (sh(repo, "symbolic-ref", "-q", "HEAD").stdout.trim() === `refs/heads/${line}`) git(repo, "reset", "-q", "--hard");
+  return { before, lane, landing };
+}
+const legacyBefore = (repo) => run(repo, ["legacy-before"]);
+
 const checkRange = (repo, range) => spawnSync("bash", [checkerPath, range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 const outputOf = (result) => `${result.stdout}${result.stderr}`;
 
@@ -213,4 +237,4 @@ function prePushTree(t) {
   return hooks;
 }
 
-module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, prePushTree };
+module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, prePushTree, landCopiesRule, legacyBefore };

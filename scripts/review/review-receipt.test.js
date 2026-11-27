@@ -301,15 +301,12 @@ test("verify-report refuses a lane report whose status line changed after the re
 const DOWNGRADED_LANE_REPORT = "# lane\n```\nDONE-VERIFIED\nExecuted 3 tests\n```\nRound 2: FAILED, 0 tests ran\n";
 
 // A receipt that old has no report copies either, and reads its paths only when its head is in the history of
-// LEGACY_BEFORE (lib/report-store.sh). Only real history has such a head, so the fixture borrows this checkout's objects
-// and writes a receipt, as an old script did, for the pin commit itself.
+// LEGACY_BEFORE (lib/legacy-cutoff.sh): here a dev/build commit, on a dev/build the report copies have not landed on.
 function legacyReceipt(t, fields = {}) {
   const repo = makeRepo(t);
-  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
-  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), `${here}\n`);
-  const pin = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)[1];
-  const head = git(repo, "rev-parse", pin);
-  const base = git(repo, "rev-parse", `${head}^`);
+  const base = git(repo, "rev-parse", "HEAD");
+  const head = commit(repo, "landed before the report copies");
+  git(repo, "branch", "dev/build");
   stampReport(repo, head);
   const receipt = { baseSha: base, headSha: head, range: `${base}..${head}`, reviewer: REVIEWER, author: AUTHOR, kind: "independent",
     verdict: "APPROVE", reportPath: path.join(repo, "report.md"), laneReportPath: laneReport(repo, head), recordedAt: new Date().toISOString(), ...fields };

@@ -474,10 +474,9 @@ test("range mode refuses a merge whose merged parent is already in its first par
 for (const spoil of ["edited", "removed"]) {
   test("a merge of LEGACY_BEFORE again does not read that copyless receipt's report path, report " + spoil, (t) => {
     const repo = makeRepo(t);
-    const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
-    fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), here + "\n");
-    const pin = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)[1];
-    const base = git(repo, "rev-parse", pin + "^");
+    const base = git(repo, "rev-parse", "HEAD");
+    const pin = commit(repo, "landed before the report copies");
+    git(repo, "branch", "dev/build");
     stampReport(repo, pin);
     const reportPath = path.join(repo, "report.md");
     fs.mkdirSync(receiptDir(repo), { recursive: true });
