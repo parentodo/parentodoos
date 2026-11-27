@@ -117,6 +117,10 @@ Contract for one check
   its summary line names those checks ("...; 3 had nothing staged to judge: 10, 11, 12"); by hand the line is on
   descriptor 3, else stderr. When git or node fails it prints "<ID>: ... at scripts/verify/lib/select.js:1. Fix: ..." and
   exits 1, so a failed listing is never read as an empty one. Node checks call selectStaged from lib/select.js.
+  The pathspecs name what the check reads; select_staged adds what the check is: its own script, every scripts/ or
+  functions/ path ending in .js, .mjs or .sh that its text names outside a comment line (the scripts it runs or
+  sources), select.js, select.sh and lib/changed-paths.js. A commit that stages only one of those is judged, never
+  skipped. Known limit: a file that such a script loads in turn (a require inside the node file) is not followed.
 - Existing violations: fix them, or add a ratchet baseline (a JSON file with a count and a reason per file) that
   fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions, with one
   counted exception, the green-ok marker of the next item.

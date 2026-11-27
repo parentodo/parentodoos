@@ -8,9 +8,11 @@
 //     id         the check's finding ID, which prefixes every line this prints ("TOKENS")
 //     pathspecs  git pathspecs (none: every staged path)
 //     side       "all" (default, deleted paths too), "present" or "deleted", as in changedPaths
-//     own        the calling check's own script (--own on the command line); with the pathspecs, select.js and select.sh
-//                are always judged too, so a commit that edits the check or this helper never skips (no pathspec: every
-//                staged path already counts). PARENTODO_CHECK_NAME adds checks.d/<name>.sh when the runner set it.
+//     own        the calling check's own script (--own on the command line); with the pathspecs, that script, the
+//                scripts it runs or sources (read from its text in root), select.js, select.sh and changed-paths.js
+//                are always judged too, so a commit that edits the check, its logic or this helper never skips (no
+//                pathspec: every staged path already counts). PARENTODO_CHECK_NAME adds checks.d/<name>.sh when the
+//                runner set it.
 //     returns    { kind: "run", paths } with at least one path, or { kind: "skip", reason } already recorded
 //     throws     SelectError when git cannot list the staged paths; its message is already the check's finding
 //   recordSkip(skip, env): the line "skipped: <reason>" goes to $PARENTODO_CHECK_SKIP_DIR/$PARENTODO_CHECK_NAME (one
@@ -48,19 +50,40 @@ function recordSkip(skip, env = process.env, { fallback = "fd3" } = {}) {
   return true;
 }
 
-const HELPER_PATHS = ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh"];
+// The helper is this file, its shell adapter and the listing this file loads.
+const HELPER_PATHS = ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"];
+const CHECKS_DIR = "scripts/verify/checks.d";
+const SCRIPT_PATH = /(?<![\w.-])(?:scripts|functions)\/[\w./-]*\.(?:js|mjs|sh)(?![\w-])/g;
+const BESIDE_CHECK = /\$\(dirname "\$(?:0|\{BASH_SOURCE\[0\]\})"\)\/((?:\.\.\/)*[\w./-]+\.(?:js|mjs|sh))(?![\w-])/g;
 
-// The paths whose change changes what the check says: the check itself and the helper that selects for it.
-function ownPaths(own, env) {
-  const named = env.PARENTODO_CHECK_NAME ? [`scripts/verify/checks.d/${env.PARENTODO_CHECK_NAME}.sh`] : [];
-  return [...new Set([...own, ...named, ...HELPER_PATHS])];
+// The scripts a check runs or sources, read from the check's own text: every scripts/... or functions/... path that
+// ends in .js, .mjs or .sh, and every such path written from the check's folder ("$(dirname "$0")/../x.js"), outside
+// a comment line. A path that only a message names is listed too, which costs one more run and never a skip.
+function logicFiles(root, check) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, check), "utf8");
+  } catch {
+    return [];
+  }
+  const code = text.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+  const beside = [...code.matchAll(BESIDE_CHECK)].map((found) => path.posix.join(path.posix.dirname(check), found[1]));
+  return [...(code.match(SCRIPT_PATH) || []), ...beside];
+}
+
+// The paths whose change changes what the check says: the check itself, the scripts it runs or sources, and the
+// helper that selects for it.
+function ownPaths(own, env, root) {
+  const named = env.PARENTODO_CHECK_NAME ? [`${CHECKS_DIR}/${env.PARENTODO_CHECK_NAME}.sh`] : [];
+  const checks = [...new Set([...own, ...named])];
+  return [...new Set([...checks, ...checks.flatMap((check) => logicFiles(root, check)), ...HELPER_PATHS])];
 }
 
 function selectStaged({ root = process.cwd(), id, pathspecs = [], own = [], side = "all", env = process.env, record = true } = {}) {
   if (!id) throw new SelectError("SELECT: selectStaged needs the check's ID at scripts/verify/lib/select.js:1. Fix: pass id, the ID the check prints before every finding.");
   let paths;
   try {
-    paths = changedPaths({ root, staged: true, side, paths: pathspecs.length > 0 ? [...pathspecs, ...ownPaths(own, env)] : pathspecs });
+    paths = changedPaths({ root, staged: true, side, paths: pathspecs.length > 0 ? [...pathspecs, ...ownPaths(own, env, root)] : pathspecs });
   } catch (error) {
     const why = String(error.stderr || error.message || error).trim().split("\n")[0];
     throw new SelectError(`${id}: the staged paths could not be listed (${why}) at scripts/verify/lib/select.js:1. Fix: run git status in ${root}, repair the error it prints, then run the same git command again.`);
@@ -109,4 +132,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { selectStaged, recordSkip, SelectError };
+module.exports = { selectStaged, recordSkip, logicFiles, SelectError };
