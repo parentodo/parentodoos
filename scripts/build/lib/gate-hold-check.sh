@@ -11,16 +11,12 @@
 # can say it: gate-runner.js takes the lock settings out of the environment of a row, and pre-push unsets the session
 # before it runs the checks.
 # A job that runs is never stopped, and it goes on starting its own steps: an entry point exports the pass it got as
-# PARENTODO_DEV_LOCK_HOLD_PASSED, and a step below it passes on that. The pass is "<pid of the job>:<nonce>". It counts
-# only when this script wrote that nonce for that pid (the file <lock>.pass.<pid>, with the start time of the process),
-# and only in a process below that job. So "1", a copied pass and a pid nobody asked for are no pass (the guard also
-# refuses to set the variable in a command, but read and printf -v once got past it).
+# PARENTODO_DEV_LOCK_HOLD_PASSED, and a step below it starts on that pass.
 set -euo pipefail
 
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/flock-unit.sh"
 field() { sed -n "s/^$1=//p" <<<"$2"; }
-# below <pid>: this process is that one or runs below it.
-below() {
+runs_under() {
   local at=$$
   while [ "${at:-1}" -gt 1 ]; do
     [ "$at" != "$1" ] || return 0
@@ -31,15 +27,29 @@ below() {
 pass_file() { printf '%s.pass.%s\n' "$(_lock_member='' lock_path)" "$1"; }
 started() { ps -o lstart= -p "$1" 2>/dev/null || true; }
 
+# pass_holds <pass>: this script gave the pass "<pid>:<nonce>" to the job <pid>, that process still runs, and this one runs under it.
+pass_holds() {
+  [[ "$1" =~ ^([0-9]+):([0-9a-f]+)$ ]] || return 1
+  local of="${BASH_REMATCH[1]}" nonce="${BASH_REMATCH[2]}"
+  [ "$(cat "$(pass_file "$of")" 2>/dev/null)" = "$nonce $(started "$of")" ] && runs_under "$of"
+}
+# mint_pass <pid>: records and prints a pass for the job <pid>, when this check runs under it.
+mint_pass() {
+  [[ "$1" =~ ^[0-9]+$ ]] && runs_under "$1" || return 0
+  local old nonce
+  for old in "$(pass_file "")"*; do
+    kill -0 "${old##*.}" 2>/dev/null || rm -f "$old"
+  done
+  nonce="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+  (umask 077; printf '%s %s\n' "$nonce" "$(started "$1")" > "$(pass_file "$1")") 2>/dev/null && printf '%s:%s\n' "$1" "$nonce"
+}
+
 job=""
 [ "${1:-}" != --pass ] || job="${2:-}"
 pass="${PARENTODO_DEV_LOCK_HOLD_PASSED:-}"
-if [[ "$pass" =~ ^([0-9]+):([0-9a-f]+)$ ]]; then
-  of="${BASH_REMATCH[1]}"
-  if [ "$(cat "$(pass_file "$of")" 2>/dev/null)" = "${BASH_REMATCH[2]} $(started "$of")" ] && below "$of"; then
-    [ -z "$job" ] || printf '%s\n' "$pass"
-    exit 0
-  fi
+if pass_holds "$pass"; then
+  [ -z "$job" ] || printf '%s\n' "$pass"
+  exit 0
 fi
 
 record="$(lock_holder)" || record=""
@@ -48,18 +58,11 @@ case "$(field kind "$record")" in
   gate-session) runs="$(_lock_member=session lock_holder)" || runs="" ;;
   *) record="" ;;
 esac
-if [ -n "$record" ] && ! below "$(field pid "$runs")"; then
+if [ -n "$record" ] && ! runs_under "$(field pid "$runs")"; then
   # A session writes when it began; a gate does not, and the record it wrote when it took the lock is that old.
   since="$(perl -MPOSIX -e 'print strftime("%Y-%m-%d %H:%M:%S", localtime($ARGV[0] || (stat $ARGV[1])[9]))' "$(field since "$record")" "$(lock_path)")"
   echo "GATE-HOLD: a merge gate session $(field label "$record") holds the M4 (holder $(field cwd "$record"), since $since); wait for GATE DONE. Fix: rerun after scripts/build/gate-running.sh exits 1" >&2
   exit 3
 fi
 
-# The pass is for a job this check runs below: a pid from anywhere else gets none.
-[[ "$job" =~ ^[0-9]+$ ]] && below "$job" || exit 0
-for old in "$(pass_file "")"*; do
-  kill -0 "${old##*.}" 2>/dev/null || rm -f "$old"
-done
-nonce="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-(umask 077; printf '%s %s\n' "$nonce" "$(started "$job")" > "$(pass_file "$job")") 2>/dev/null && printf '%s:%s\n' "$job" "$nonce"
-exit 0
+mint_pass "$job" || true

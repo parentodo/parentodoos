@@ -9,7 +9,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock, checkLockSetting,
+  DEV_LOCK_PATH, refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock, checkLockSetting,
   checkLockInternals, checkLeadBranch, checkHolderKill,
 } = require("./agent-command-rules");
 
@@ -57,7 +57,6 @@ function pgrepIn(args, subs) {
 function evaluateTokens(tokens, pipedInto, depth, subs, world) {
   const assigns = [];
   const { program, args, inner } = unwrap(tokens, assigns);
-  // "builtin kill" is kill: the words after it are judged as the command they are.
   if (program === "builtin") return evaluateTokens([...assigns, ...args], pipedInto, depth, subs, world);
   const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
   if (configEnv) {
@@ -65,7 +64,7 @@ function evaluateTokens(tokens, pipedInto, depth, subs, world) {
   }
   const lock = checkLockSetting(tokens.slice(0, tokens.length - args.length), program, args, world) || checkLockInternals(program, args, assigns) || checkDevLock(program, args, assigns);
   if (lock) return lock;
-  const stop = checkHolderKill(program, args, world.session || (() => null), pgrepIn(args, subs));
+  const stop = checkHolderKill(program, args, world.session, pgrepIn(args, subs));
   if (stop) return stop;
   for (const script of inner) {
     const verdict = evaluate(script, depth + 1, false, world);
@@ -142,10 +141,10 @@ function sessionHolder(lockPath) {
   const shown = /^\s*(\S+)\s+(.*\S)\s*$/.exec(ps.stdout || "");
   return ps.status === 0 && shown ? { pid: Number(pid[1]), name: shown[1], args: shown[2] } : null;
 }
-// What the rules read of this Mac for a command that runs in dir. The lock file is the one scripts/build/lib/flock-unit.sh names.
+const NO_WORLD = { session: () => null, git: () => ({ status: 1, stdout: "" }), read: () => null };
 const liveWorld = (dir) => ({
   dir,
-  session: () => sessionHolder(process.env.PARENTODO_DEV_LOCK_PATH || "/tmp/parentodo-dev-build.lock"),
+  session: () => sessionHolder(process.env.PARENTODO_DEV_LOCK_PATH || DEV_LOCK_PATH),
   git: (at, args) => spawnSync("git", args, { cwd: at, encoding: "utf8" }),
   read: (file) => {
     try {
@@ -157,14 +156,12 @@ const liveWorld = (dir) => ({
 });
 
 // runsOutput: the output of command is run as a script (see splitCommands).
-// world: what the rules may read outside the command, each part optional. dir: the folder the command starts in.
-// session(): the holder of the running gate session (the kill rule). git(dir, args): git in a folder (the branch a
-// reset moves). read(file): a sourced file. Without a part its rule sees no session, no branch and no file.
-function evaluate(command, depth = 0, runsOutput = false, world = {}) {
+// world: dir (the folder the command starts in) and the readers of NO_WORLD, which stand in for each one not given.
+function evaluate(command, depth = 0, runsOutput = false, world = NO_WORLD) {
   if (typeof command !== "string" || depth > 4) return { allowed: true };
   let dir = world.dir;
   for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
-    const verdict = evaluateTokens(tokens, pipedInto, depth, subs, { ...world, dir });
+    const verdict = evaluateTokens(tokens, pipedInto, depth, subs, { ...NO_WORLD, ...world, dir });
     if (verdict) return verdict;
     if (dir && tokens.length === 2 && tokens[0] === "cd" && !tokens[1].startsWith("-")) dir = path.resolve(dir, tokens[1]);
   }

@@ -46,22 +46,25 @@ const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync"
 // The dev/build lock of this Mac (scripts/build/lib/flock-unit.sh): its file, and the settings that move it.
 const DEV_LOCK_FILE = /parentodo-dev-build/i;
 // What a glob must not match: the lock and the member lock of a gate session, under both names of /tmp.
-const DEV_LOCK_PATHS = ["/tmp", "/private/tmp"].flatMap((dir) => ["", ".session"].map((end) => dir + "/parentodo-dev-build.lock" + end));
+const DEV_LOCK_PATH = "/tmp/parentodo-dev-build.lock";
+const DEV_LOCK_PATHS = ["", "/private"].flatMap((dir) => ["", ".session"].map((end) => dir + DEV_LOCK_PATH + end));
 // The programs that only read a file they name. A list of the programs that remove or write one always lacks a name
 // (grm, trash, srm, shred, tar --remove-files, node -e), so every program outside this list is refused the lock file.
 const DEV_LOCK_READERS = new Set(["cat", "ls", "stat", "test", "[", "head", "tail", "lsof", "fuser"]);
-// The settings of the lock and of the merge gate (flock-unit.sh, gate-hold-check.sh, gate-runner.js). A command that sets
-// one moves the lock for itself or hands itself a pass. Reading one ($NAME, a search for the name) is no setting.
-const SETTING = "PARENTODO_(?:DEV_LOCK|GATE)_[A-Z0-9_]*";
-const SETS_SETTING = new RegExp("^(" + SETTING + ")(\\[[^\\]]*\\])?\\+?=");
-const DEFAULTS_SETTING = new RegExp("\\$\\{(" + SETTING + "):?=");
-const READS_SETTING = new RegExp("\\$\\{?[#!]?" + SETTING, "g");
-const SET_IN_FILE = new RegExp("(?:^|[\\s;&|(])(" + SETTING + ")(?:\\[[^\\]]*\\])?\\+?=|\\$\\{(" + SETTING + "):?=", "m");
-// The builtins that set the variable they name ("export NAME" exports one set before), and where they name it.
-const NAME_SETTERS = new Set(["export", "declare", "typeset", "readonly", "local", "read", "readarray", "mapfile", "printf", "let", "getopts", "for", "select"]);
-// The one setting a Fix line tells agents to set: it runs every check again and records no pass.
-const RERUN_CHECKS = /PARENTODO_GATE_NO_CACHE=1(?![A-Za-z0-9_])/g;
-// What only push-std.sh, run-merge-gate.sh and gate-hold.sh use: the lock library, its functions and the session holder.
+const LOCK_OR_GATE_SETTING = "PARENTODO_(?:DEV_LOCK|GATE)_[A-Z0-9_]*";
+const SETS_SETTING = new RegExp("^(" + LOCK_OR_GATE_SETTING + ")(\\[[^\\]]*\\])?\\+?=");
+const DEFAULTS_SETTING = new RegExp("\\$\\{(" + LOCK_OR_GATE_SETTING + "):?=");
+const READS_SETTING = new RegExp("\\$\\{?[#!]?" + LOCK_OR_GATE_SETTING, "g");
+const SET_IN_FILE = new RegExp("(?:^|[\\s;&|(])(" + LOCK_OR_GATE_SETTING + ")(?:\\[[^\\]]*\\])?\\+?=|\\$\\{(" + LOCK_OR_GATE_SETTING + "):?=", "m");
+const everyArg = (args) => args;
+const firstArg = (args) => args.slice(0, 1);
+// Each builtin that sets or exports a variable it names, and the arguments that can name it.
+const NAME_SETTERS = {
+  export: everyArg, declare: everyArg, typeset: everyArg, readonly: everyArg, local: everyArg, read: everyArg, readarray: everyArg, mapfile: everyArg,
+  let: everyArg, getopts: everyArg, for: firstArg, select: firstArg,
+  printf: (args) => (args.some((arg) => /^-v/.test(arg)) ? args : []),
+};
+const ALLOWED_NO_CACHE = /PARENTODO_GATE_NO_CACHE=1(?![A-Za-z0-9_])/g;
 const LOCK_INTERNAL_FILE = /(^|\/)(flock-unit\.sh|gate-hold-holder\.pl)$/;
 const LOCK_INTERNAL_WORD = /^(_lock_member|GATE_HOLD_MEMBER_LOCK)=/;
 const LOCK_FUNCTION = /^_?lock_[a-z_]+$/;
@@ -249,9 +252,8 @@ function leadPush(args) {
 // git resolves heads/x and refs/heads/x to the branch x.
 const DEV_BUILD_DST = /^((refs\/)?heads\/)?dev\/build$/;
 const PROD_DST = /^((refs\/)?heads\/)?(main|prod\/build)$/;
-// The local branches the lead's push reads: any letter case, because refs/heads/Dev/Build is the same loose file here.
+// Any letter case: refs/heads/Dev/Build is the same loose file as refs/heads/dev/build on these volumes.
 const LEAD_BRANCH = /^((refs\/)?heads\/)?(dev\/build|main)$/i;
-const FORCE_CREATE = { checkout: ["-B"], switch: ["-C", "--force-create"], worktree: ["-B"] };
 const MIRROR_FLAG = /^--m(i(r(r(or?)?)?)?)?$/;
 
 // viaPushStd: the push of scripts/build/push-std.sh, which holds the lock; every other push is a raw one.
@@ -402,7 +404,7 @@ function namesDevLock(word) {
   });
 }
 
-// A command that can remove or rewrite the dev/build lock file, or moves the lock for itself, or null: a redirect into
+// A command that can remove or rewrite the dev/build lock file, or null: a redirect into
 // the file, or any word that names it when the program is not one that only reads.
 // assigns: the VAR=value words in front of the program.
 function checkDevLock(program, args, assigns) {
@@ -422,28 +424,23 @@ const ownSetting = (what) => refusal(
   "Fix: run the command without it. scripts/build/push-std.sh waits for the lock and prints who holds it, and a heavy job starts once scripts/build/gate-running.sh exits 1. Only tests set these, inside node. To run every check again, PARENTODO_GATE_NO_CACHE=1 is allowed.",
 );
 
-// A command that sets a lock or gate setting by any word the shell reads as one, or null.
-// head: the words up to and with the program word; world.read(file): the text of a file, or null.
-function checkLockSetting(head, program, args, world) {
-  const plain = (word) => word.replace(RERUN_CHECKS, "");
-  const named = (word) => (new RegExp(SETTING).exec(plain(word).replace(READS_SETTING, "")) || [])[0];
-  const byWord = [...head, ...args].map((word) => DEFAULTS_SETTING.exec(plain(word))).find(Boolean) || head.map((word) => SETS_SETTING.exec(plain(word))).find(Boolean);
-  if (byWord) return ownSetting("this command sets " + byWord[1]);
-  if (NAME_SETTERS.has(program) && !(program === "printf" && !args.some((arg) => /^-v/.test(arg)))) {
-    const prints = args.includes("-p");
-    const places = program === "for" || program === "select" ? args.slice(0, 1) : args;
-    const set = places.map((arg) => (prints ? (SETS_SETTING.exec(plain(arg)) || [])[1] : named(arg))).find(Boolean);
+function checkLockSetting(wordsThroughProgram, program, args, world) {
+  const plain = (word) => word.replace(ALLOWED_NO_CACHE, "");
+  const named = (word) => (new RegExp(LOCK_OR_GATE_SETTING).exec(plain(word).replace(READS_SETTING, "")) || [])[0];
+  const assigned = (word) => (SETS_SETTING.exec(plain(word)) || [])[1];
+  const byWord = [...wordsThroughProgram, ...args].map((word) => (DEFAULTS_SETTING.exec(plain(word)) || [])[1]).find(Boolean) || wordsThroughProgram.map(assigned).find(Boolean);
+  if (byWord) return ownSetting("this command sets " + byWord);
+  if (Object.hasOwn(NAME_SETTERS, program)) {
+    const set = NAME_SETTERS[program](args).map(args.includes("-p") ? assigned : named).find(Boolean);
     if (set) return ownSetting("'" + program + "' sets or exports " + set);
   }
-  if ((program === "." || program === "source") && args[0] && world.read) {
+  if ((program === "." || program === "source") && args[0]) {
     const set = SET_IN_FILE.exec(plain(world.read(path.resolve(world.dir || ".", args[0])) || ""));
     if (set) return ownSetting("the sourced file " + args[0] + " sets " + (set[1] || set[2]));
   }
   return null;
 }
 
-// The lock library, one of its functions or the session holder run by hand, or null. By hand a lane took the member
-// lock of a session from another worktree, and a lock of kind gate for a stamp push.
 function checkLockInternals(program, args, assigns) {
   const file = (word) => LOCK_INTERNAL_FILE.test(word || "");
   const byHand = assigns.some((word) => LOCK_INTERNAL_WORD.test(word)) || LOCK_FUNCTION.test(program) || file(program) ||
@@ -456,33 +453,45 @@ function checkLockInternals(program, args, assigns) {
   );
 }
 
-// A git command that moves the local dev/build or main, or null. The lead's push sends the commit the local dev/build
-// names (push-std.sh --lead-dev-build), so a lane that moves it changes what the lead lands. A merge or a commit on the
-// branch is the landing itself and stays; a reset there may only go back (the undo that post-merge and MERGE-GATE name).
-// world.git(dir, args): runs git in dir; without it no reset is judged.
+const leadBranch = (word) => (LEAD_BRANCH.test(word || "") ? word : undefined);
+const forceCreated = (flags) => ({ rest }) => rest.map((arg, i) => (flags.includes(arg) ? leadBranch(rest[i + 1]) : undefined)).find(Boolean);
+const fetchedInto = ({ words }) => words.slice(1).filter((spec) => spec.includes(":")).map((spec) => spec.slice(spec.lastIndexOf(":") + 1)).find(leadBranch);
+// The lead branch that is checked out where the reset runs, unless the reset names no commit, HEAD, or a commit behind HEAD.
+function resetForward({ rest, dir, git }) {
+  const on = git(dir, ["symbolic-ref", "--short", "-q", "HEAD"]);
+  const end = rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--");
+  const target = rest.slice(0, end).find((arg) => !arg.startsWith("-"));
+  const goesBack = !target || target === "HEAD" || git(dir, ["merge-base", "--is-ancestor", target, "HEAD"]).status === 0;
+  return on.status === 0 && !goesBack ? leadBranch(on.stdout.trim()) : undefined;
+}
+// Per git subcommand: the local dev/build or main that the command moves, or undefined.
+const MOVES_LEAD_BRANCH = {
+  "update-ref": ({ rest }) => leadBranch(rest.filter((arg, i) => !arg.startsWith("-") && rest[i - 1] !== "-m").slice(0, 1).find((word) => /^refs\//i.test(word))),
+  branch: ({ words, has }) => {
+    if (has("dD", "--delete") || has("mM", "--move")) return words.find(leadBranch);
+    if (has("cC", "--copy")) return leadBranch(words[words.length - 1]);
+    return has("f", "--force") ? leadBranch(words[0]) : undefined;
+  },
+  checkout: forceCreated(["-B"]),
+  switch: forceCreated(["-C", "--force-create"]),
+  worktree: forceCreated(["-B"]),
+  fetch: fetchedInto,
+  pull: fetchedInto,
+  reset: resetForward,
+};
+
 function checkLeadBranch(args, world) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
-  const sub = args[at];
+  if (!Object.hasOwn(MOVES_LEAD_BRANCH, args[at] || "")) return null;
   const rest = args.slice(at + 1);
-  const words = rest.filter((arg, i) => !arg.startsWith("-") && !(sub === "update-ref" && rest[i - 1] === "-m"));
-  const has = (letters, long) => rest.some((arg) => arg === long || (/^-[A-Za-z]+$/.test(arg) && [...letters].some((letter) => arg.includes(letter))));
-  const lead = (word) => (LEAD_BRANCH.test(word || "") ? word : undefined);
-  let moved;
-  if (sub === "update-ref") moved = /^refs\//i.test(words[0] || "") ? lead(words[0]) : undefined;
-  else if (sub === "branch") {
-    if (has("dD", "--delete") || has("mM", "--move")) moved = words.find(lead);
-    else if (has("cC", "--copy")) moved = lead(words[words.length - 1]);
-    else if (has("f", "--force")) moved = lead(words[0]);
-  } else if (FORCE_CREATE[sub]) moved = rest.map((arg, i) => (FORCE_CREATE[sub].includes(arg) ? lead(rest[i + 1]) : undefined)).find(Boolean);
-  else if (sub === "fetch" || sub === "pull") moved = words.slice(1).filter((spec) => spec.includes(":")).map((spec) => spec.slice(spec.lastIndexOf(":") + 1)).find(lead);
-  else if (sub === "reset" && world.git) {
-    const folder = args.slice(0, at).indexOf("-C");
-    const dir = path.resolve(world.dir || ".", folder === -1 ? "." : args[folder + 1]);
-    const on = world.git(dir, ["symbolic-ref", "--short", "-q", "HEAD"]);
-    const end = rest.indexOf("--") === -1 ? rest.length : rest.indexOf("--");
-    const target = rest.slice(0, end).find((arg) => !arg.startsWith("-"));
-    if (on.status === 0 && lead(on.stdout.trim()) && target && target !== "HEAD" && world.git(dir, ["merge-base", "--is-ancestor", target, "HEAD"]).status !== 0) moved = on.stdout.trim();
-  }
+  const folder = args.slice(0, at).indexOf("-C");
+  const moved = MOVES_LEAD_BRANCH[args[at]]({
+    rest,
+    words: rest.filter((arg) => !arg.startsWith("-")),
+    has: (letters, long) => rest.some((arg) => arg === long || (/^-[A-Za-z]+$/.test(arg) && [...letters].some((letter) => arg.includes(letter)))),
+    dir: path.resolve(world.dir || ".", folder === -1 ? "." : args[folder + 1]),
+    git: world.git,
+  });
   if (!moved) return null;
   return refusal(
     "LEAD-BRANCH-MOVE",
@@ -571,4 +580,4 @@ function checkScript(program, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkHolderKill };
+module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, DEV_LOCK_PATH, checkPassStore, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkHolderKill };

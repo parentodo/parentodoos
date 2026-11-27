@@ -187,7 +187,6 @@ test("a session takes members only from the worktree that started it", async (t)
   assert.equal(byHand.status, 1, output(byHand));
   assert.match(byHand.stderr, foreign);
   assert.equal(onRemote("refs/heads/other"), "");
-  // Round 4 attack, R4-N8: git settings that name the land worktree do not make a command run there.
   const landByEnv = { ...lockEnv, GIT_DIR: path.join(repo, ".git"), GIT_WORK_TREE: repo };
   const viaEnv = spawnSync("bash", [PUSH_STD, "--session", "train-c", "fixture", "other:refs/heads/viaenv"], { cwd: other, encoding: "utf8", env: landByEnv });
   assert.equal(viaEnv.status, 2, output(viaEnv));

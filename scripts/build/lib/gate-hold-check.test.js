@@ -83,9 +83,8 @@ test("the gate runs and the landing push of a session start, and a command besid
   assertRefused(check(s.env), "train-c", s.dir);
 });
 
-// A job that asks, says what it got, and asks again once its stdin gets a line; ENTRY is how the entry points ask.
-const ENTRY = 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$0" --pass $$)" && export PARENTODO_DEV_LOCK_HOLD_PASSED';
-async function job(t, env, ask) {
+const ENTRY_POINT_ASK = 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$0" --pass $$)" && export PARENTODO_DEV_LOCK_HOLD_PASSED';
+async function jobThatAsksTwice(t, env, ask) {
   const child = spawn("bash", ["-c", ask + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; read -r _; bash "$0"', CHECK], { env, stdio: ["pipe", "pipe", "pipe"] });
   t.after(() => child.kill("SIGKILL"));
   let stderr = "";
@@ -102,19 +101,17 @@ async function job(t, env, ask) {
 
 test("a job that passed keeps starting its own steps after a gate took the lock", async (t) => {
   const s = scratch(t);
-  const running = await job(t, s.env, ENTRY);
+  const running = await jobThatAsksTwice(t, s.env, ENTRY_POINT_ASK);
   assert.equal(running.status, 0);
   await hold(t, s, "gate", GATE);
   const step = await running.again();
   assert.equal(step.status, 0, step.stderr);
 });
 
-// Round 4 attack, R4-B3: any value of PARENTODO_DEV_LOCK_HOLD_PASSED was a pass, and read, printf -v and a bare export
-// set it past the guard. A pass is the value the check gave a job, and it holds only below that job.
 test("only the pass that the check gave a job lets its steps start beside a gate", async (t) => {
   const s = scratch(t);
-  const passed = await job(t, s.env, ENTRY);
-  const askedByHand = await job(t, s.env, 'bash "$0" --pass $$ > /dev/null');
+  const passed = await jobThatAsksTwice(t, s.env, ENTRY_POINT_ASK);
+  const askedByHand = await jobThatAsksTwice(t, s.env, 'bash "$0" --pass $$ > /dev/null');
   assert.deepEqual([passed.status, askedByHand.status, askedByHand.pass], [0, 0, ""]);
   assert.match(passed.pass, /^\d+:\w+$/);
   await hold(t, s, "gate", GATE);

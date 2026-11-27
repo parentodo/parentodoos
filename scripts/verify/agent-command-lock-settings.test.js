@@ -5,8 +5,6 @@ const { evaluate } = require("./agent-command-policy");
 const idOf = (command, world) => (evaluate(command, 0, false, world).allowed ? "allowed" : evaluate(command, 0, false, world).id);
 const HOLDER = { pid: 4242, name: "perl", args: "perl /Volumes/Build/Worktrees/land/scripts/build/lib/gate-hold-holder.pl train-c" };
 
-// Round 4 attack, R4-B2: "builtin kill -9 <holder pid>" stopped the holder of a session; the guard knew kill only by
-// its own name and behind command, env and a path.
 test("refuses a kill of the session holder behind builtin, command, env, a backslash or a path", () => {
   const world = { session: () => HOLDER };
   for (const command of [
@@ -31,7 +29,6 @@ test("refuses a kill of the session holder behind builtin, command, env, a backs
   assert.equal(idOf("builtin rm /tmp/parentodo-dev-build.lock"), "DEV-LOCK-TAMPER");
 });
 
-// R4-B3: only "NAME=value" was a setting. read, printf -v, a bare export and a default expansion set the same variable.
 test("refuses every way a command gives itself a dev/build lock or gate setting", () => {
   const NAME = "PARENTODO_DEV_LOCK_HOLD_PASSED";
   for (const command of [
@@ -100,26 +97,29 @@ test("refuses every way a command gives itself a dev/build lock or gate setting"
   }
 });
 
-// A file that is sourced sets what it likes. The guard reads the file; one it cannot read (a path in a variable, a
-// file the same command writes) is not judged.
-test("refuses to source a file that sets a dev/build lock or gate setting", () => {
-  const files = {
+const SOURCED = {
+  dir: "/wt",
+  read: (file) => ({
     "/wt/env.sh": "export PARENTODO_DEV_LOCK_HOLD_PASSED=1\n",
     "/wt/sub/quiet.sh": "set -a\n  PARENTODO_DEV_LOCK_PATH=/tmp/mine.lock\n",
     "/wt/default.sh": ": \"${PARENTODO_DEV_LOCK_PATH:=/tmp/mine.lock}\"\n",
     "/wt/reads.sh": "echo \"$PARENTODO_DEV_LOCK_PATH\" # see PARENTODO_DEV_LOCK_PATH\nexport PARENTODO_GATE_NO_CACHE=1\n",
-  };
-  const world = { dir: "/wt", read: (file) => files[file] ?? null };
+  })[file] ?? null,
+};
+
+test("refuses to source a file that sets a dev/build lock or gate setting", () => {
   for (const command of [". env.sh", "source ./env.sh; scripts/build/local-build.sh", ". /wt/env.sh", "cd sub && . quiet.sh", "source default.sh", "bash -c '. env.sh'"]) {
-    const verdict = evaluate(command, 0, false, world);
+    const verdict = evaluate(command, 0, false, SOURCED);
     assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
     assert.match(verdict.message, /sets PARENTODO_DEV_LOCK_[A-Z_]+.*Fix: /, command);
   }
-  for (const command of [". reads.sh", ". missing.sh", "source \"$dir/env.sh\"", "cd sub && . env.sh", "cat env.sh"]) assert.equal(idOf(command, world), "allowed", command);
+  for (const command of [". reads.sh", "cat env.sh"]) assert.equal(idOf(command, SOURCED), "allowed", command);
 });
 
-// R4-N7, R4-N6: with the lock library sourced by hand a lane took the member lock of a session from another worktree,
-// and a lock of kind gate for a stamp push.
+test("does not judge a sourced file that it cannot read: a missing file, a path in a variable, another folder", () => {
+  for (const command of [". missing.sh", "source \"$dir/env.sh\"", "cd sub && . env.sh"]) assert.equal(idOf(command, SOURCED), "allowed", command);
+});
+
 test("refuses the internals of the dev/build lock run by hand", () => {
   for (const command of [
     ". scripts/build/lib/flock-unit.sh",
@@ -159,8 +159,7 @@ test("refuses the internals of the dev/build lock run by hand", () => {
   }
 });
 
-// A fake git: the branch that is checked out in each folder, and which commits lie behind its HEAD.
-function repo(branches, behind = []) {
+function fakeGit(branches, behind = []) {
   return (dir, args) => {
     if (args[0] === "symbolic-ref") return dir in branches ? { status: 0, stdout: branches[dir] + "\n" } : { status: 1, stdout: "" };
     if (args[0] === "merge-base") return { status: behind.includes(args[2]) ? 0 : 1, stdout: "" };
@@ -168,9 +167,8 @@ function repo(branches, behind = []) {
   };
 }
 
-// R4-N5: the lead's push sends the commit the local dev/build names, and a lane moved that branch.
 test("refuses a command that moves the local dev/build or main", () => {
-  const world = { dir: "/lane", git: repo({ "/lane": "fix/x", "/land": "dev/build", "/rel": "main" }, ["HEAD^", "HEAD~2", "969cb8b6"]) };
+  const world = { dir: "/lane", git: fakeGit({ "/lane": "fix/x", "/land": "dev/build", "/rel": "main" }, ["HEAD^", "HEAD~2", "969cb8b6"]) };
   for (const command of [
     "git branch -f dev/build HEAD",
     "git branch --force dev/build fix/x",
@@ -246,7 +244,6 @@ test("refuses a command that moves the local dev/build or main", () => {
   assert.equal(idOf("git reset --hard fix/x"), "allowed", "evaluate without a git reader asked for the branch");
 });
 
-// R4-N2: git resolves heads/dev/build to refs/heads/dev/build, and the guard read only the two other spellings.
 test("judges a push to heads/dev/build and heads/main like the other spellings", () => {
   const ID = "a".repeat(40);
   for (const command of [
