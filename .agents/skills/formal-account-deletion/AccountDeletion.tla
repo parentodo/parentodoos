@@ -4,11 +4,12 @@
 \*   functions/src/account-deletion.js        requestAccountDeletion, claimRecord, runClaimed, the sweeper
 \*   functions/src/account-deletion-steps.js  steps 0-7 with 1b (archiveCascade) and 2b (scrubArchivedBy)
 \*   functions/src/account-deletion-plan.js   planFamilyDetach
-\*   functions/src/family-purge.js            purgeFamily, markPurgedFamily, recheckPurgedFamilies
+\*   functions/src/family-purge.js            purgeFamily (writeTombstone), recheckPurgedFamilies
 \*   functions/src/member-cascade.js          familyPurgeDue (the S0 guard), ensureMemberArchiveCascade
 \*   functions/src/member-triggers.js         the two Member triggers that start a cascade
 \*   functions/src/maintenance.js             purgeExpiredDeletedFamilies (the daily purge and its re-check)
 \*   functions/src/invites.js, members.js     acceptJoinFamily (the fence read), assertTransactionAuthority callers
+\*   parentodo-ios/firestore.rules            validFamilyCreate's tombstone read (ForgedRecreate), the fence rules
 \*
 \* The model has no clock. Three things stand in for time, and SKILL.md lists them under "Limits":
 \*   rec.state  "due" | "held" | "waiting" is next_attempt_at against now (the queue key and the lease);
@@ -53,7 +54,7 @@ VARIABLES fam,        \* [Fams -> the family document]
           todo,       \* [Fams -> [Uids -> "none" | "pending" | "archived"]]: that Member's own Todos
           refs,       \* [Fams -> SUBSET (Uids \X Kinds)]: documents under the family whose fields hold a uid
           residue,    \* [Fams -> BOOLEAN]: documents under family/{f} while the family document is gone
-          marker,     \* [Fams -> "none" | "pending" | "done"]: purgedFamilies/{f} of the daily purge
+          marker,     \* [Fams -> "none" | "pending" | "done"]: recheck_after on purgedFamilies/{f} (the daily purge's re-check)
           userDoc,    \* [Dbs -> [Uids -> BOOLEAN]]: users/{uid} and inviteLookupRateLimits/{uid}
           fence,      \* [Dbs -> [Uids -> accountDeletions/{uid}]]
           rec,        \* [Uids -> accountDeletionRequests/{uid}]
@@ -62,9 +63,10 @@ VARIABLES fam,        \* [Fams -> the family document]
           trig,       \* SUBSET AllTriggers: Member triggers delivered and not yet at their S0 guard
           flight,     \* SUBSET AllTriggers: cascades that passed the guard and have not written yet
           purgedBy,   \* [Uids -> SUBSET Fams]: ghost, the families this uid's step 5 purged
+          tomb,       \* [Fams -> BOOLEAN]: purgedFamilies/{f} exists (the tombstone). Never deleted.
           faults, devWrites
 
-vars == <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, devWrites>>
+vars == <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 NoFam == [exists |-> FALSE, active |-> {}, archived |-> {}, deletedAt |-> FALSE, due |-> FALSE, createdBy |-> "none"]
 \* A family whose last active parent left is in its 30-day wait: deleted_at set, not yet due.
@@ -100,6 +102,7 @@ Init ==
     /\ trig = {}
     /\ flight = {}
     /\ purgedBy = [u \in Uids |-> {}]
+    /\ tomb = [f \in Fams |-> FALSE]
     /\ faults = 0
     /\ devWrites = 0
 
@@ -134,7 +137,7 @@ Request(u) ==
     /\ \E n \in 0..NumDbs :
          fence' = [d \in Dbs |-> [v \in Uids |->
                      IF v = u /\ d <= n THEN [exists |-> TRUE, done |-> fence[d][v].done, fams |-> fence[d][v].fams] ELSE fence[d][v]]]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, run, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, run, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* claimRecord: one transaction, next_attempt_at <= now moves to now + LEASE_MS. The inline run of the
 \* callable and a sweeper run are the same action.
@@ -143,7 +146,7 @@ Claim(u) ==
     /\ run[u].pc = "idle"
     /\ rec' = [rec EXCEPT ![u].state = "held"]
     /\ run' = [run EXCEPT ![u] = [pc |-> "fence", db |-> 1, pend |-> {}, cur |-> "none"]]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* runClaimed's loop: the next database, or deleteUser after the last one.
 AfterDb(u) ==
@@ -157,7 +160,7 @@ StepFence(u) ==
     /\ fence' = [fence EXCEPT ![run[u].db][u].exists = TRUE]
     /\ run' = [run EXCEPT ![u] = IF fence[run[u].db][u].done THEN AfterDb(u)
                                  ELSE [pc |-> "detach", db |-> run[u].db, pend |-> {}, cur |-> "none"]]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* Step 1, detachFamilies: one transaction per family that names the uid (planFamilyDetach decides the
 \* case from who remains, and the same transaction writes families[fid] into this database's fence).
@@ -185,7 +188,7 @@ StepDetach(u) ==
                     /\ trig' = IF kase # "lastParent" /\ mem[f][u] = "linked" THEN trig \cup {<<f, u, "archive">>} ELSE trig
                     /\ fence' = [fence EXCEPT ![d][u].fams[f] = kase]
                     /\ UNCHANGED run
-        /\ UNCHANGED <<todo, refs, residue, marker, userDoc, rec, auth, flight, purgedBy, faults, devWrites>>
+        /\ UNCHANGED <<todo, refs, residue, marker, userDoc, rec, auth, flight, purgedBy, faults, devWrites, tomb>>
 
 \* Step 1b, archiveCascade. ensureMemberArchiveCascade reads the S0 guard and the Member, then writes
 \* (createLifecycleOperation, the chunks). The read and the writes are not one transaction: another
@@ -200,7 +203,7 @@ EnsureTargets(u) ==
 StepCascadeGuard(u) ==
     /\ run[u].pc = "cascadeGuard"
     /\ run' = [run EXCEPT ![u].pc = "cascadeWrite", ![u].pend = EnsureTargets(u)]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* A write under a family that is gone leaves a lifecycleOperations document with no parent.
 StepCascadeWrite(u) ==
@@ -209,7 +212,7 @@ StepCascadeWrite(u) ==
                                THEN [todo[f] EXCEPT ![u] = "archived"] ELSE todo[f]]
     /\ residue' = [f \in Fams |-> residue[f] \/ (f \in run[u].pend /\ ~fam[f].exists)]
     /\ run' = [run EXCEPT ![u].pc = "ops", ![u].pend = {}]
-    /\ UNCHANGED <<fam, mem, refs, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, refs, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 DropRefs(u, k, cases) ==
     [f \in Fams |-> IF FamDb(f) = run[u].db /\ fence[run[u].db][u].fams[f] \in cases THEN refs[f] \ {<<u, k>>} ELSE refs[f]]
@@ -219,21 +222,21 @@ StepOps(u) ==
     /\ run[u].pc = "ops"
     /\ refs' = DropRefs(u, "op", {"shared", "formerMember"})
     /\ run' = [run EXCEPT ![u].pc = "scrub"]
-    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* Step 2b, scrubArchivedBy (in the code, not in design 3.3).
 StepScrub(u) ==
     /\ run[u].pc = "scrub"
     /\ refs' = DropRefs(u, "archivedBy", {"shared", "formerMember"})
     /\ run' = [run EXCEPT ![u].pc = "invites"]
-    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* Step 3, deleteInvites, in every family of the fence. Step 4 (sharedContent, "keep") writes nothing.
 StepInvites(u) ==
     /\ run[u].pc = "invites"
     /\ refs' = DropRefs(u, "invite", {"shared", "formerMember", "lastParent", "purged"})
     /\ run' = [run EXCEPT ![u].pc = "purge"]
-    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* Step 5, purgeLastParentFamilies: purgeFamily, then two separate blind writes, families[fid].purged in
 \* the fence and final_pass_after in the record (StepPurgeFlag, StepPurgeWait). A family that exists and
@@ -244,14 +247,15 @@ StepPurge(u) ==
     IN  /\ run[u].pc = "purge"
         /\ \/ /\ pending = {}
               /\ run' = [run EXCEPT ![u].pc = "userDocs"]
-              /\ UNCHANGED <<fam, mem, todo, refs, residue, trig, purgedBy, rec>>
+              /\ UNCHANGED <<fam, mem, todo, refs, residue, trig, purgedBy, rec, tomb>>
            \/ \E f \in pending :
                 \/ /\ fam[f].exists /\ ~Eligible(f)
                    /\ run' = [run EXCEPT ![u] = Idle]
                    /\ rec' = [rec EXCEPT ![u].state = "due"]
-                   /\ UNCHANGED <<fam, mem, todo, refs, residue, trig, purgedBy>>
+                   /\ UNCHANGED <<fam, mem, todo, refs, residue, trig, purgedBy, tomb>>
                 \/ /\ ~fam[f].exists \/ Eligible(f)      \* purgeFamily: the fresh eligibility read
                    /\ PurgeFamily(f)
+                   /\ tomb' = [tomb EXCEPT ![f] = tomb[f] \/ fam[f].exists]   \* step 5: purgeFamily writes purgedFamilies/{f} before its first delete
                    /\ purgedBy' = [purgedBy EXCEPT ![u] = @ \cup {f}]
                    /\ run' = [run EXCEPT ![u].pc = IF WaitBeforeFlag THEN "purgeWait" ELSE "purgeFlag", ![u].cur = f]
                    /\ UNCHANGED rec
@@ -262,14 +266,14 @@ StepPurgeFlag(u) ==
     /\ fence' = [fence EXCEPT ![run[u].db][u].fams[run[u].cur] = "purged"]
     /\ run' = [run EXCEPT ![u].pc = IF WaitBeforeFlag THEN "purge" ELSE "purgeWait",
                           ![u].cur = IF WaitBeforeFlag THEN "none" ELSE run[u].cur]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 StepPurgeWait(u) ==
     /\ run[u].pc = "purgeWait"
     /\ rec' = [rec EXCEPT ![u].fpa = "pending"]
     /\ run' = [run EXCEPT ![u].pc = IF WaitBeforeFlag THEN "purgeFlag" ELSE "purge",
                           ![u].cur = IF WaitBeforeFlag THEN run[u].cur ELSE "none"]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* Step 6, deleteUserDocuments.
 StepUserDocs(u) ==
@@ -277,7 +281,7 @@ StepUserDocs(u) ==
     /\ userDoc' = [userDoc EXCEPT ![run[u].db][u] = FALSE]
     /\ fence' = fence                                    \* V3-1: database_done is step 7's write, not step 6's
     /\ run' = [run EXCEPT ![u].pc = "final"]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, rec, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, rec, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* Step 7, finalPass. While final_pass_after is in the future the runner returns inProgress and the record
 \* is due at final_pass_after. A rediscovered family sends the runner back to step 1. Otherwise it runs
@@ -301,21 +305,21 @@ StepFinal(u) ==
         /\ residue' = [f \in Fams |-> IF Swept(f) THEN FALSE ELSE residue[f]]
         /\ fence' = IF finish THEN [fence EXCEPT ![d][u] = [exists |-> TRUE, done |-> TRUE, fams |-> [f \in Fams |-> "none"]]]
                     ELSE fence
-        /\ UNCHANGED <<marker, userDoc, auth, trig, flight, purgedBy, faults, devWrites>>
+        /\ UNCHANGED <<marker, userDoc, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* getAuth().deleteUser(uid); auth/user-not-found counts as success.
 StepDeleteAuth(u) ==
     /\ run[u].pc = "deleteAuth"
     /\ auth' = [auth EXCEPT ![u] = FALSE]
     /\ run' = [run EXCEPT ![u].pc = "complete"]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* completed_at, purge_after and the sentinel next_attempt_at, one update.
 StepComplete(u) ==
     /\ run[u].pc = "complete"
     /\ rec' = [rec EXCEPT ![u].state = "completed"]
     /\ run' = [run EXCEPT ![u] = Idle]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 RunnerStep(u) ==
     \/ StepFence(u) \/ StepDetach(u) \/ StepCascadeGuard(u) \/ StepCascadeWrite(u)
@@ -331,7 +335,7 @@ Yield(u) ==
     /\ run' = [run EXCEPT ![u] = Idle]
     /\ rec' = [rec EXCEPT ![u].state = "due"]
     /\ faults' = faults + 1
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, auth, trig, flight, purgedBy, devWrites, tomb>>
 
 \* The process dies: nothing releases the lease.
 Crash(u) ==
@@ -339,13 +343,13 @@ Crash(u) ==
     /\ faults < MaxFaults
     /\ run' = [run EXCEPT ![u] = Idle]
     /\ faults' = faults + 1
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, auth, trig, flight, purgedBy, devWrites, tomb>>
 
 LeaseExpire(u) ==
     /\ rec[u].state = "held"
     /\ run[u].pc = "idle"
     /\ rec' = [rec EXCEPT ![u].state = "due"]            \* now reaches next_attempt_at: the lease ran out
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, run, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, run, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* now reaches final_pass_after. WaitCoversCascades: by then no cascade that passed its guard before one
 \* of this uid's purges is still to write.
@@ -353,7 +357,7 @@ WaitElapses(u) ==
     /\ rec[u].fpa = "pending"
     /\ WaitCoversCascades => \A f \in purgedBy[u] : ~InFlight(f)
     /\ rec' = [rec EXCEPT ![u] = [state |-> IF rec[u].state = "waiting" THEN "due" ELSE rec[u].state, fpa |-> "elapsed"]]
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, run, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, run, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 -----------------------------------------------------------------------------
 \* The two Member cascades behind the triggers (cascadeMemberArchive, cascadeMemberHardDelete).
@@ -363,7 +367,7 @@ TriggerGuard(t) ==
     /\ t \in trig
     /\ trig' = trig \ {t}
     /\ flight' = IF PurgeDue(t[1]) THEN flight ELSE flight \cup {t}
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, purgedBy, faults, devWrites, tomb>>
 
 \* The cascade's writes, some time after its guard read. The archive cascade of a parent's Member
 \* archives that Member's pending Todos.
@@ -373,14 +377,14 @@ TriggerWrite(t) ==
     /\ todo' = IF fam[t[1]].exists /\ t[3] = "archive" /\ t[2] \in Uids /\ todo[t[1]][t[2]] = "pending"
                THEN [todo EXCEPT ![t[1]][t[2]] = "archived"] ELSE todo
     /\ residue' = [residue EXCEPT ![t[1]] = residue[t[1]] \/ ~fam[t[1]].exists]
-    /\ UNCHANGED <<fam, mem, refs, marker, userDoc, fence, rec, run, auth, trig, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, refs, marker, userDoc, fence, rec, run, auth, trig, purgedBy, faults, devWrites, tomb>>
 
 \* The trigger is registered without retry: a failed run does nothing more.
 TriggerFail(t) ==
     /\ t \in trig \cup flight
     /\ trig' = trig \ {t}
     /\ flight' = flight \ {t}
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, purgedBy, faults, devWrites, tomb>>
 
 -----------------------------------------------------------------------------
 \* Everyone else: the deleting uid's second device (its ID token lives for an hour), the other parent,
@@ -401,7 +405,7 @@ Join(v, f) ==
     /\ mem' = [mem EXCEPT ![f][v] = "linked"]
     /\ refs' = [refs EXCEPT ![f] = refs[f] \cup {<<v, "invite">>}]
     /\ devWrites' = devWrites + 1
-    /\ UNCHANGED <<todo, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults>>
+    /\ UNCHANGED <<todo, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, tomb>>
 
 \* SecondDeviceWrite into a family: an operation, an invite (createFamilyInvite) or archiveMember of a
 \* child. Each checks membership in the writing transaction (assertTransactionAuthority, or isFamilyMember
@@ -414,7 +418,7 @@ DeviceRef(u, f, k) ==
     /\ refs' = [refs EXCEPT ![f] = refs[f] \cup {<<u, k>>}]
     /\ trig' = IF k = "archivedBy" THEN trig \cup {<<f, "child", "archive">>} ELSE trig
     /\ devWrites' = devWrites + 1
-    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, run, auth, flight, purgedBy, faults>>
+    /\ UNCHANGED <<fam, mem, todo, residue, marker, userDoc, fence, rec, run, auth, flight, purgedBy, faults, tomb>>
 
 \* SecondDeviceWrite of users/{uid} through the Rules, or consumeInviteLookupQuota: both read the fence.
 DeviceUserDoc(u, d) ==
@@ -423,7 +427,7 @@ DeviceUserDoc(u, d) ==
     /\ ~fence[d][u].exists                               \* Rules: !accountDeletionRequested()
     /\ userDoc' = [userDoc EXCEPT ![d][u] = TRUE]
     /\ devWrites' = devWrites + 1
-    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, fence, rec, run, auth, trig, flight, purgedBy, faults>>
+    /\ UNCHANGED <<fam, mem, todo, refs, residue, marker, fence, rec, run, auth, trig, flight, purgedBy, faults, tomb>>
 
 \* ForgedRecreate: a client commits the bootstrap batch (FamilyCreation.swift) at a chosen ID that a purge
 \* deleted, through the Rules' validFamilyCreate. A former Member knows the ID. The documents under the path
@@ -431,14 +435,15 @@ DeviceUserDoc(u, d) ==
 ForgedRecreate(v, f) ==
     /\ devWrites < MaxDeviceWrites
     /\ ~fam[f].exists
-    /\ marker[f] # "none" \/ (\E u \in Uids : f \in purgedBy[u])   \* f was purged
+    /\ tomb[f] \/ marker[f] # "none" \/ (\E u \in Uids : f \in purgedBy[u])   \* f was purged
+    /\ ~tomb[f]   \* Rules: validFamilyCreate, the tombstone
     /\ ~fence[FamDb(f)][v].exists                        \* Rules: !accountDeletionRequested()
     /\ userDoc[FamDb(f)][v]
     /\ \A g \in Fams : mem[g][v] # "linked"                \* users/{v}: family_id == null
     /\ fam' = [fam EXCEPT ![f] = [Family({v}, {}) EXCEPT !.createdBy = v]]
     /\ mem' = [mem EXCEPT ![f][v] = "linked"]
     /\ devWrites' = devWrites + 1
-    /\ UNCHANGED <<todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults>>
+    /\ UNCHANGED <<todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, tomb>>
 
 \* OtherParentLeave: a parent that is not deleting leaves. The last one out starts the 30-day wait.
 OtherParentLeave(v, f) ==
@@ -449,12 +454,12 @@ OtherParentLeave(v, f) ==
                                   createdBy |-> fam[f].createdBy]]
     /\ mem' = [mem EXCEPT ![f][v] = "left"]
     /\ trig' = trig \cup {<<f, v, "archive">>}
-    /\ UNCHANGED <<todo, refs, residue, marker, userDoc, fence, rec, run, auth, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<todo, refs, residue, marker, userDoc, fence, rec, run, auth, flight, purgedBy, faults, devWrites, tomb>>
 
 ThirtyDaysPass(f) ==
     /\ fam[f].exists /\ fam[f].deletedAt /\ ~fam[f].due
     /\ fam' = [fam EXCEPT ![f].due = TRUE]
-    /\ UNCHANGED <<mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, devWrites>>
+    /\ UNCHANGED <<mem, todo, refs, residue, marker, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, devWrites, tomb>>
 
 \* DailyPurge: purgeExpiredDeletedFamilies -> purgeFamily(markRecheck). The marker is (re)written and the family
 \* purged in one run. With MarkBeforeDailyPurge the run can die after the marker and before the purge
@@ -463,9 +468,10 @@ ThirtyDaysPass(f) ==
 DailyPurge(f) ==
     /\ fam[f].exists /\ Eligible(f)
     /\ PurgeFamily(f)
+    /\ tomb' = [tomb EXCEPT ![f] = tomb[f] \/ fam[f].exists]   \* daily: purgeFamily(markRecheck) writes purgedFamilies/{f} before its first delete
     /\ \/ /\ marker' = [marker EXCEPT ![f] = "pending"]
           /\ UNCHANGED faults
-       \/ /\ ~MarkBeforeDailyPurge /\ faults < MaxFaults     \* died between the purge and markPurgedFamily
+       \/ /\ ~MarkBeforeDailyPurge /\ faults < MaxFaults     \* died between the purge and its tombstone write
           /\ faults' = faults + 1
           /\ UNCHANGED marker
     /\ UNCHANGED <<userDoc, fence, rec, run, auth, flight, purgedBy, devWrites>>
@@ -474,6 +480,7 @@ DailyMarkOnly(f) ==
     /\ MarkBeforeDailyPurge /\ faults < MaxFaults               \* died after the marker, before the first delete
     /\ fam[f].exists /\ Eligible(f)
     /\ marker' = [marker EXCEPT ![f] = "pending"]
+    /\ tomb' = [tomb EXCEPT ![f] = TRUE]                \* the same merge write as the marker
     /\ faults' = faults + 1
     /\ UNCHANGED <<fam, mem, todo, refs, residue, userDoc, fence, rec, run, auth, trig, flight, purgedBy, devWrites>>
 
@@ -484,6 +491,7 @@ DailyRecheck(f) ==
     /\ WaitCoversCascades => ~InFlight(f)
     /\ residue' = [residue EXCEPT ![f] = FALSE]          \* recheckPurgedFamilies: recursiveDelete(family/{f})
     /\ marker' = [marker EXCEPT ![f] = "done"]
+    /\ tomb' = tomb                                     \* recheck_after: FieldValue.delete(), the tombstone stays
     /\ UNCHANGED <<fam, mem, todo, refs, userDoc, fence, rec, run, auth, trig, flight, purgedBy, faults, devWrites>>
 
 -----------------------------------------------------------------------------
@@ -552,6 +560,10 @@ RecheckOnlyPurged ==
 ResidueHasCleaner ==
     \A f \in Fams : residue[f] => \/ marker[f] = "pending"
                                  \/ \E u \in Uids : f \in purgedBy[u] /\ ~Completed(u)
+
+\* Effect 2 of the family ID reuse: purge leftovers are never under a live family, where a reborn family's
+\* Members could read them.
+ResidueOnlyWhileGone == \A f \in Fams : residue[f] => ~fam[f].exists
 
 \* A family with another active parent is never purged.
 ActiveParentFamilyNeverPurged ==

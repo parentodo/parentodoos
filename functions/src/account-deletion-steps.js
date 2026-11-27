@@ -1,5 +1,6 @@
 // Steps 0-7 of runAccountDeletion for one database (design 3.3). Each step finds its work from live data
 // and the database's fence, so a rerun after a crash replays the list from the top.
+const logger = require("firebase-functions/logger");
 const { FieldPath, FieldValue } = require("firebase-admin/firestore");
 const { dataWithId } = require("./adapter-core");
 const { ensureMemberArchiveCascade } = require("./member-cascade");
@@ -175,7 +176,10 @@ async function finalPass(ctx) {
   if ((await discoverFamilies(ctx.db, ctx.uid)).length) return { state: "rediscovered" };
   const fence = await readFence(ctx);
   for (const { familyId } of fenceFamilies(fence, ["lastParent"]).filter((entry) => entry.purged)) {
-    await ctx.db.recursiveDelete(ctx.db.collection("family").doc(familyId));
+    const familyRef = ctx.db.collection("family").doc(familyId);
+    // Tripwire (owner, 2026-11-27): the tombstone makes a family here impossible, so one is logged. No IDs in the log.
+    if ((await familyRef.get()).exists) logger.error("final_pass_family_present", { databaseId: ctx.databaseId });
+    await ctx.db.recursiveDelete(familyRef);
   }
   await ctx.fenceRef.update({ families: {}, database_done: true });
   return null;

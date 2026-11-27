@@ -4,10 +4,11 @@
 // to the next daily purge, which purges and re-marks it.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { recheckPurgedFamilies } = require("../src/family-purge");
+const { recheckPurgedFamilies, purgeFamily } = require("../src/family-purge");
 
 function fakeDb({ families, markers }) {
   const deleted = { families: [], markers: [] };
+  const cleared = [];
   const db = {
     collection(name) {
       if (name === "purgedFamilies") {
@@ -15,7 +16,10 @@ function fakeDb({ families, markers }) {
           where: () => ({
             limit: () => ({
               get: async () => {
-                const docs = markers.map((id) => ({ id, ref: { delete: async () => { deleted.markers.push(id); } } }));
+                const docs = markers.map((id) => ({ id, ref: {
+                  delete: async () => { deleted.markers.push(id); },
+                  update: async (fields) => { if (Object.keys(fields).join() === "recheck_after") cleared.push(id); },
+                } }));
                 return { docs, size: docs.length };
               },
             }),
@@ -27,12 +31,76 @@ function fakeDb({ families, markers }) {
     },
     recursiveDelete: async (ref) => { deleted.families.push(ref.id); },
   };
-  return { db, deleted };
+  return { db, deleted, cleared };
 }
 
 test("r2 B3: a due marker on a family that still exists keeps the family and the marker", async () => {
-  const { db, deleted } = fakeDb({ families: ["live"], markers: ["live", "gone"] });
+  const { db, deleted, cleared } = fakeDb({ families: ["live"], markers: ["live", "gone"] });
   await recheckPurgedFamilies(db, new Date("2026-01-06T09:00:00Z"));
   assert.deepEqual(deleted.families, ["gone"], "only the purged family's path is swept again");
-  assert.deepEqual(deleted.markers, ["gone"], "the live family's marker stays for the next daily purge");
+  assert.deepEqual(cleared, ["gone"], "the live family's marker stays due for the next daily purge");
 });
+
+test("family ID reuse: the re-check keeps the tombstone and only takes it out of the queue", async () => {
+  const { db, deleted, cleared } = fakeDb({ families: [], markers: ["gone"] });
+  await recheckPurgedFamilies(db, new Date("2026-01-06T09:00:00Z"));
+  assert.deepEqual(deleted.markers, [], "the tombstone is permanent");
+  assert.deepEqual(cleared, ["gone"], "recheck_after is cleared, so the marker is no longer due");
+});
+
+// purgeFamily against a fake db that records every write and delete in order.
+function purgeDb(now) {
+  const log = [];
+  const past = new Date(now.getTime() - 1000);
+  const db = {
+    collection(name) {
+      return { doc: (id) => ({
+        id, path: `${name}/${id}`,
+        get: async () => ({ exists: false }),
+        set: async (data, options) => { log.push({ op: "set", path: `${name}/${id}`, data, options }); },
+      }) };
+    },
+    batch() {
+      const ops = [];
+      return {
+        delete: (ref) => ops.push({ op: "delete", path: ref.path }),
+        update: (ref) => ops.push({ op: "update", path: ref.path }),
+        commit: async () => { log.push(...ops); },
+      };
+    },
+    getAll: async () => [],
+    recursiveDelete: async (ref) => { log.push({ op: "delete", path: ref.path }); },
+  };
+  let todosLeft = true;
+  const todos = {
+    id: "todos", firestore: db,
+    select: () => ({ limit: () => ({ get: async () => {
+      const docs = todosLeft ? [{ ref: { path: "family/F/todos/t1" } }] : [];
+      todosLeft = false;
+      return { docs, size: docs.length, empty: docs.length === 0 };
+    } }) }),
+  };
+  const familyRef = {
+    id: "F", path: "family/F", firestore: db,
+    get: async () => ({ exists: true, data: () => ({ active_parent_user_ids: [], user_ids: ["u"], deleted_at: past, scheduled_hard_delete_at: past }) }),
+    collection: () => ({ select: () => ({ get: async () => ({ docs: [] }) }) }),
+    listCollections: async () => [todos],
+  };
+  return { db, familyRef, log };
+}
+
+for (const markRecheck of [false, true]) {
+  test(`family ID reuse: purgeFamily writes the tombstone before its first delete (${markRecheck ? "daily purge" : "account deletion step 5"})`, async () => {
+    const now = new Date("2026-01-06T09:00:00Z");
+    const { db, familyRef, log } = purgeDb(now);
+    assert.equal((await purgeFamily(db, familyRef, now, { markRecheck })).state, "purged");
+    const tombstone = log.findIndex((entry) => entry.op === "set" && entry.path === "purgedFamilies/F");
+    const firstDelete = log.findIndex((entry) => entry.op === "delete");
+    assert.ok(tombstone >= 0, "the purge writes purgedFamilies/F");
+    assert.ok(tombstone < firstDelete, `the tombstone precedes the first delete: ${JSON.stringify(log.map((entry) => entry.op + " " + entry.path))}`);
+    assert.equal(log.at(-1).path, "family/F", "the family document is the last delete");
+    const { data, options } = log[tombstone];
+    assert.deepEqual(options, { merge: true }, "merge keeps a pending recheck_after");
+    assert.deepEqual(Object.keys(data).sort(), markRecheck ? ["purged_at", "recheck_after"] : ["purged_at"]);
+  });
+}
