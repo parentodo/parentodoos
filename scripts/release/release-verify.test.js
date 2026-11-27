@@ -29,7 +29,8 @@ function fixture(t, { seed } = {}) {
   put(path.join(repo, "scripts/verify/run-functions-emulator-suite.sh"), logger("run-functions-emulator-suite.sh"));
   put(path.join(repo, "parentodo-ios/project.yml"), "name: Parentodo\n", 0o644);
   put(path.join(bin, "ruby"), '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n');
-  for (const tool of ["xcodegen", "swiftlint"]) put(path.join(bin, tool), "#!/bin/sh\nexit 0\n");
+  put(path.join(bin, "xcodegen"), "#!/bin/sh\nexit 0\n");
+  put(path.join(bin, "swiftlint"), logger("swiftlint"));
   put(path.join(bin, "xcodebuild"), "#!/bin/sh\nwhile [ \"$1\" != -derivedDataPath ] && [ $# -gt 0 ]; do shift; done\necho \"xcodebuild stamps=$(find -H \"$2\" -name 'gate-*.stamp' 2>/dev/null | wc -l | tr -d ' ')\" >> '" + log + "'\n");
   put(path.join(bin, "swift"), logger("swift") + "exit 1\n");
   const git = (...args) => assert.equal(spawnSync("git", args, { cwd: repo, encoding: "utf8" }).status, 0, "git " + args.join(" "));
@@ -54,6 +55,15 @@ test("the release gate runs local-build.sh --gate and the architecture check und
   assert.ok(calls.includes("local-build.sh MERGE_GATE=unset --gate"), out + calls.join("\n"));
   assert.ok(!calls.some((line) => line.startsWith("swift ")), "the release gate built or ran a checker outside check 11: " + calls.join("\n"));
   assert.match(result.stdout, /gate=app_build ok/);
+});
+
+// Review r1 of gate-no-stamp, N1: SwiftLint's own cache is keyed on path and mtime, and strict_lint lints the real
+// checkout, so a file whose old mtime was put back passed from the cache.
+test("the release gate's strict_lint runs SwiftLint with --no-cache", (t) => {
+  const { result, calls } = fixture(t);
+  const lint = calls.filter((line) => line.startsWith("swiftlint "));
+  assert.equal(lint.length, 1, result.stdout + result.stderr + calls.join("\n"));
+  assert.match(lint[0], /(^| )--no-cache( |$)/);
 });
 
 // Pre-review attack r3 of gate-no-stamp, G7: the app_build row runs xcodebuild into its own DerivedData, outside
