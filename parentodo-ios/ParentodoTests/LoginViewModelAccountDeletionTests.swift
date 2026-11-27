@@ -25,9 +25,9 @@ struct LoginViewModelAccountDeletionTests {
             user.stubbedAccountDeletionRequested = fenced
             auth.stubbedSignInResult = LoginViewModelAccountDeletionTests.result
             auth.stubbedCurrentAuthResult = LoginViewModelAccountDeletionTests.result
-            viewModel = LoginViewModel(
+            viewModel = LoginViewModel(signIn: SignInService(
                 authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: session
-            )
+            ))
         }
     }
 
@@ -47,7 +47,7 @@ struct LoginViewModelAccountDeletionTests {
         let sut = SUT(fenced: true)
 
         await #expect(throws: AccountDeletionRequested.self) {
-            try await sut.viewModel.finalizeUser(Self.result)
+            try await sut.viewModel.signIn.finalize(Self.result)
         }
     }
 
@@ -69,8 +69,32 @@ struct LoginViewModelAccountDeletionTests {
         sut.auth.stubbedSessionValidationError = nil
 
         await #expect(throws: AccountDeletionRequested.self) {
-            try await sut.viewModel.finalizeUser(Self.result)
+            try await sut.viewModel.signIn.finalize(Self.result)
         }
+        sut.viewModel.authResult = Self.result
+        await sut.viewModel.signInWithEmail(email: "parent@example.com", password: "password", isNewAccount: false)
+        #expect(!sut.viewModel.isAuthenticated)
+    }
+
+    @Test("a fenced email link signs the view model out of an earlier sign-in", ProcessWideStateSerialized())
+    func fencedEmailLinkClearsEarlierSignIn() async throws {
+        defer { PreferenceStore.clearPendingSignInEmail() }
+        PreferenceStore.savePendingSignInEmail("parent@example.com")
+        let sut = SUT(fenced: true)
+        sut.viewModel.authResult = Self.result
+
+        await sut.viewModel.handleMagicLink(url: try #require(URL(string: "https://example.test/link")))
+
+        #expect(!sut.viewModel.isAuthenticated)
+    }
+
+    @Test("a fenced password fallback signs the view model out of an earlier sign-in")
+    func fencedPasswordFallbackClearsEarlierSignIn() async {
+        let sut = SUT(fenced: true)
+        sut.viewModel.authResult = Self.result
+
+        await sut.viewModel.passwordFallbackSignIn(email: "parent@example.com", password: "password")
+
         #expect(!sut.viewModel.isAuthenticated)
     }
 

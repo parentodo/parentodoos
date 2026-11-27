@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The pass store of the checks. A check whose result depends only on the git tree (the line "# run-checks: tree" in its
-// first 10 lines) and that passed on a tree is not run again on that tree: run-checks.sh (every hook) and gate-runner.js (merge gate rows)
-// look a pass up here before they run a check and record one after it passes. A failure records nothing.
+// first 10 lines) and that passed on a tree is not run again on that tree: run-checks.sh (every hook) looks a pass up here
+// before it runs a check, and it and gate-runner.js (merge gate rows, which it never looks up) record one after it
+// passes. A failure records nothing.
 //
 // One ref per tree and mode, refs/parentodo-checks/all/<tree> or refs/parentodo-checks/staged/<tree>/<HEAD tree>,
 // points to a commit this file makes with git commit-tree: its tree is the checked tree, it has no parent, its author

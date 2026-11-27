@@ -10,7 +10,7 @@
 
 - App Store 심사 지침 5.1.1(v): 계정을 만들 수 있는 앱은 앱 안에서 계정 삭제를 시작할 수 있어야 한다(https://developer.apple.com/app-store/review/guidelines/).
 - Sign in with Apple 앱은 삭제할 때 Apple의 REST API로 사용자 토큰을 폐기해야 한다(https://developer.apple.com/support/offering-account-deletion-in-your-app/).
-- 이 앱은 Apple 로그인 때 `identityToken`만 쓰고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:128-139`). Apple 토큰도 저장하지 않는다. 그래서 삭제할 때 사용자가 Apple로 다시 로그인해 새 `authorizationCode`를 받아야 한다.
+- 이 앱은 Apple 로그인 때 `identityToken`만 쓰고 `authorizationCode`는 읽지 않는다(`parentodo-ios/Parentodo/Sources/Views/Auth/LoginView.swift:134-145`). Apple 토큰도 저장하지 않는다. 그래서 삭제할 때 사용자가 Apple로 다시 로그인해 새 `authorizationCode`를 받아야 한다.
 ## 1. 코드가 필요로 하는 것
 
 결정(2026-11-26, 계정 삭제 설계 v2): **Firebase가 폐기한다.** 우리 서버가 Apple JWT를 만드는 방식(경로 B)은 지금 필요 없다. 기록으로만 부록 A에 둔다.

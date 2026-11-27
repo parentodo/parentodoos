@@ -27,11 +27,11 @@ $toolchain" || true
 # of this key.
 test_inputs=(ArchitectureRules/Package.swift ArchitectureRules/Package.resolved ArchitectureRules/Sources ArchitectureRules/Tests ../scripts/verify/arch-ratchet-baseline.json)
 
-# A pass of swift test is a function of its inputs, so a pass recorded for the same digest on this Mac stands. Its
-# .build lives in each worktree and takes about 5 minutes cold. A failure records nothing.
+# A pass of swift test is a function of its inputs, so a pass recorded for the same digest on this Mac stands, except
+# in the merge gate (MERGE_GATE=true reads no pass). .build is per worktree, about 5 minutes cold. A failure records nothing.
 test_digest="$(arch_digest tests "${test_inputs[@]}")"
 test_stamp="$cache/tests/$test_digest.pass"
-if [ -n "$test_digest" ] && [ -f "$test_stamp" ]; then
+if [ -n "$test_digest" ] && [ -f "$test_stamp" ] && [ "${MERGE_GATE:-false}" != true ]; then
   echo "architecture tests: cache hit ${test_digest:0:12} (swift test passed on these inputs)"
 else
   swift test -c release --package-path ArchitectureRules 2>&1 | tail -4
@@ -45,7 +45,7 @@ fi
 # SwiftLint with the Xcode build's flags and the architecture checker are git-hook checks 10 and 11, which own them
 # (check-verify-arch-parity.js keeps check 10's flags equal to the "[Lint] SwiftLint" phase in project.yml). Check 11
 # builds the checker once per version of the rules into a cache every worktree shares. Through run-checks.sh a pass on
-# this tree from a hook is not run again.
+# this tree from a hook is not run again, except in the merge gate.
 "$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture || status=1
 
 # Git hooks run this from scripts/verify/checks.d/31-arch-ratchet-raise.sh.

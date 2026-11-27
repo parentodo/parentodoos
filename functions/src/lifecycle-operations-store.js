@@ -58,6 +58,12 @@ async function claimLifecycleOperationChunk(
     const items = familyRef.collection("lifecycleOperationTargets").doc(operationId).collection("items");
     const targetSnap = requested ? await transaction.get(items.orderBy("__name__").startAt(targetOrdinal(cursor)).limit(requested)) : { docs: [] };
     const targets = targetSnap.docs.map((doc) => doc.data());
+    // N2: a purge between createLifecycleOperation's target write and its operation create leaves an operation
+    // whose targets are gone. Without this, every chunk reads none, keeps the cursor and the drivers never stop.
+    if (targets.length < requested) {
+      transaction.update(opRef, { state: "failedPermanent", failure: { reason: "targets_missing", cursor, found: targets.length }, lease: null });
+      return { state: "failedPermanent", reason: "targets_missing", cursor, writes: 1 };
+    }
     const markerRefs = targets.map((target) => familyRef.collection("lifecycleMarkers").doc(target.markerId));
     const markerSnaps = markerRefs.length ? await transaction.getAll(...markerRefs) : [];
     for (let index = 0; index < targets.length; index += 1) {

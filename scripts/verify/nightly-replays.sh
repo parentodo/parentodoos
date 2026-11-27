@@ -1,7 +1,8 @@
 #!/bin/bash
 # Nightly replays: runs every replay suite of scripts/build/replay-suites.txt with the replay cache off, at each row's
-# full tier (nightly-env, nightly-part), on the head of dev/build. The merge gate skips a replay suite while the files
-# of its row match a recorded pass; this run is the check that does not depend on those rows being complete.
+# full tier (nightly-env, nightly-part), on the head of dev/build. Lane builds skip a replay suite while the files of
+# its row match a recorded pass, and the merge gate runs each row it loads at the gate tier only; this run is the check
+# that covers every row at its full tier and does not depend on those rows being complete.
 #
 #   scripts/verify/nightly-replays.sh
 #

@@ -20,6 +20,18 @@ const SEALED = [
   "PARENTODO_FIGMA_NODE",
   "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
+  // The nightly job, its installer and its status line: a caller's command, folder or timing would reach the fakes a
+  // test sets up, or point the status line at the caller's results.
+  "PARENTODO_LAUNCHCTL",
+  "PARENTODO_LAUNCH_AGENTS_DIR",
+  "PARENTODO_NIGHTLY_CMD",
+  "PARENTODO_NIGHTLY_GATE_CMD",
+  "PARENTODO_NIGHTLY_KILL_GRACE_SECONDS",
+  "PARENTODO_NIGHTLY_LATEST_DIR",
+  "PARENTODO_NIGHTLY_MAX_WAIT_SECONDS",
+  "PARENTODO_NIGHTLY_POLL_SECONDS",
+  "PARENTODO_NIGHTLY_STALE_SECONDS",
+  "PARENTODO_NIGHTLY_WATCH_SECONDS",
   "PARENTODO_PUSH_BASE",
   "PARENTODO_PUSH_REF",
   "PARENTODO_RENDER_NO_SKIP",
@@ -31,6 +43,9 @@ const SEALED = [
   "PARENTODO_SCRIPT_TESTS_STAMP",
   "PARENTODO_SKIP_KEYCHAIN_RESET",
   "PARENTODO_TEST_PASS_DERIVED_DATA_PATH",
+  // gate-runner.js gives it to every merge gate row; a test child that inherits it reads no recorded pass, so the cases
+  // that check a pass is used would fail inside the gate.
+  "MERGE_GATE",
   // A caller's stall time or poll would change when every fixture pass gives up.
   "PARENTODO_TEST_STALL_POLL_SECONDS",
   "PARENTODO_TEST_STALL_SECONDS",

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
 // orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
-// failing row stops the rest. A row that passed on this exact tree and toolchain is not run again, so a rerun after one
-// flaky row runs only the rows that did not pass. The passes live in the store of the git-hook checks
-// (check-stamps.js), one entry "gate: <row>" per row.
+// failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file or ref its own user
+// can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true, so what it runs
+// (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the passes lane
+// builds read.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
-// PARENTODO_GATE_JOBS: rows at once (default: all). PARENTODO_GATE_NO_CACHE=1: run every row.
+// PARENTODO_GATE_JOBS: rows at once (default: all).
 "use strict";
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const stamps = require("./check-stamps");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
@@ -36,26 +36,12 @@ function parsePlan(text) {
   return plan;
 }
 
-// What a row's result depends on beyond the tree and its command.
-const ROW_TOOLCHAIN = ["xcodebuild -version", "xcrun simctl list runtimes"];
-
-// HEAD's tree at the start, and the row passes recorded for it. off: why rows are neither looked up nor recorded (a
-// tree with uncommitted changes, or PARENTODO_GATE_NO_CACHE=1). unchanged(): HEAD still has that tree and no tracked
-// file differs from it; a row pass and the tier stamp are written only then.
-function gateCache(cwd, env = process.env) {
+// HEAD's tree at the start. clean: no uncommitted change. unchanged(): HEAD still has that tree and no tracked file
+// differs from it; the tier stamp is written only then.
+function headTree(cwd, env = process.env) {
   const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
   const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && sh(cwd, "git", ["status", "--porcelain", "--untracked-files=no"], env) === "";
-  if (sh(cwd, "git", ["status", "--porcelain"], env) !== "") return { tree, unchanged, clean: false, off: "the tree has uncommitted changes" };
-  if (env.PARENTODO_GATE_NO_CACHE === "1") return { tree, unchanged, clean: true, off: "PARENTODO_GATE_NO_CACHE=1" };
-  const slot = stamps.slotOf("all", tree, "-");
-  const hash = stamps.toolchainHash(cwd, ROW_TOOLCHAIN, env);
-  return {
-    tree,
-    unchanged,
-    clean: true,
-    hit: (cmd) => stamps.lookup(cwd, slot, "gate: " + cmd, hash),
-    record: (cmd) => unchanged() && stamps.record(cwd, slot, [{ id: "gate: " + cmd, hash }]),
-  };
+  return { tree, unchanged, clean: sh(cwd, "git", ["status", "--porcelain"], env) === "" };
 }
 
 const groupAlive = (pgid) => {
@@ -112,23 +98,17 @@ function checkOrder(rows, after) {
 const secs = (row) => (row.ended && row.started ? ((row.ended - row.started) / 1000).toFixed(1) + "s" : "-");
 
 // rows: command strings. Resolves { ok, rows } once every started row's process group has exited.
-function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, cache = null, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {} }) {
+function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = console.log, graceMs = KILL_GRACE_MS, onStop = () => {} }) {
   checkOrder(rows, after);
   const state = rows.map((cmd, i) => ({ cmd, n: i + 1, state: "queued", log: path.join(logDir, String(i + 1) + "-" + cmd.replace(/[^A-Za-z0-9.]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) + ".log") }));
   const tag = (row) => row.n + "/" + rows.length + " " + row.cmd;
-  for (const row of state) {
-    if (cache && cache.hit && cache.hit(row.cmd)) {
-      row.state = "hit";
-      say("already passed on tree " + cache.tree.slice(0, 12) + ": " + row.cmd);
-    }
-  }
   return new Promise((resolve) => {
     let stopping = false;
     const running = () => state.filter((r) => r.state === "running");
     const finish = () => {
       if (running().length || state.some((r) => r.stopping)) return;
       if (!stopping && state.some((r) => r.state === "queued")) return;
-      resolve({ ok: state.every((r) => r.state === "passed" || r.state === "hit"), rows: state });
+      resolve({ ok: state.every((r) => r.state === "passed"), rows: state });
     };
     const stopAll = async (why) => {
       if (stopping) return;
@@ -147,14 +127,14 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, cache = nu
       for (const row of state) {
         if (row.state !== "queued") continue;
         const awaited = row.cmd in after ? state.find((r) => r.cmd === after[row.cmd]) : null;
-        if (awaited && awaited.state !== "passed" && awaited.state !== "hit") {
+        if (awaited && awaited.state !== "passed") {
           if (!row.waiting) say("[gate] " + row.n + " waits for row " + awaited.n);
           row.waiting = true;
           continue;
         }
         if (running().length >= jobs) continue;
         const fd = fs.openSync(row.log, "w");
-        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
+        const child = spawn("bash", ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec bash -c "$1"', "gate-row", row.cmd], { cwd, env: { ...process.env, MERGE_GATE: "true" }, detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
         const dismissWatcher = watchRow(child.pid, graceMs);
         child.stdio[3].on("error", () => {});
@@ -168,7 +148,6 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, cache = nu
           if (row.stopping) row.state = "stopped";
           else row.state = code === 0 ? "passed" : "failed";
           say("[gate] " + row.state.padEnd(7) + " " + tag(row) + "  " + secs(row) + " exit " + row.exit + (row.state === "failed" ? "  log " + row.log : ""));
-          if (row.state === "passed" && cache && cache.record && !cache.record(row.cmd)) say("[gate] no row stamp for " + row.cmd + ": HEAD or a tracked file changed while it ran");
           if (row.state === "failed") stopAll("row " + row.n + " failed");
           else start();
           finish();
@@ -186,12 +165,18 @@ function table(rows) {
   return lines.join("\n");
 }
 
+// A red or stale nightly run, loud at the start and in the summary of a gate. Never fails the gate.
+function nightlyStatus() {
+  spawnSync("bash", [path.join(__dirname, "nightly-status.sh")], { stdio: ["ignore", 2, 2] });
+}
+
 async function main(argv) {
   const base = argv[argv.indexOf("--base") + 1];
   if (!argv.includes("--base") || !base) {
     console.error("usage: gate-runner.js --base <branch> [--push]");
     return 2;
   }
+  nightlyStatus();
   const cwd = sh(process.cwd(), "git", ["rev-parse", "--show-toplevel"]);
   const mergeGate = (...args) => {
     const r = spawnSync("node", [path.join(__dirname, "merge-gate.js"), ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -216,13 +201,12 @@ async function main(argv) {
   const policy = spawnSync("node", [path.join(__dirname, "check-doc-line-cites.js"), "--policy", base], { cwd, encoding: "utf8" });
   for (const line of (policy.stdout || "").split("\n").filter(Boolean)) console.log("run-merge-gate: " + line);
   if (policy.status !== 0) console.error("run-merge-gate: check-doc-line-cites.js --policy " + base + " failed, so cites-at changes are not listed: " + (policy.stderr || "").trim());
-  const cache = gateCache(cwd);
-  if (!cache.clean) {
+  const head = headTree(cwd);
+  if (!head.clean) {
     console.error("run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.");
     return 2;
   }
-  if (cache.off) console.log("[gate] row cache off: " + cache.off);
-  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-" + (cache.tree || "").slice(0, 12) + "-"));
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-" + (head.tree || "").slice(0, 12) + "-"));
   console.log("[gate] logs: " + logDir);
   const jobs = Number(process.env.PARENTODO_GATE_JOBS) > 0 ? Number(process.env.PARENTODO_GATE_JOBS) : plan.steps.length;
   let stop = null;
@@ -233,15 +217,16 @@ async function main(argv) {
     if (!stop) process.exit(code);
     stop("run-merge-gate got " + sig);
   });
-  const result = await runRows({ rows: plan.steps, after: plan.after, cwd, logDir, jobs: Math.max(jobs, 1), cache: cache.off ? null : cache, onStop: (fn) => (stop = fn) });
+  const result = await runRows({ rows: plan.steps, after: plan.after, cwd, logDir, jobs: Math.max(jobs, 1), onStop: (fn) => (stop = fn) });
   console.log(table(result.rows));
+  nightlyStatus();
   if (interrupted) return interrupted;
   if (!result.ok) {
     const failed = result.rows.find((r) => r.state === "failed");
-    console.error("run-merge-gate: row failed: " + (failed ? failed.cmd + " (log " + failed.log + ")" : "none") + ". Fix: make it pass, commit, and rerun; rows that passed on this tree are not run again, and no tier stamp was written.");
+    console.error("run-merge-gate: row failed: " + (failed ? failed.cmd + " (log " + failed.log + ")" : "none") + ". Fix: make it pass, commit, and rerun; no tier stamp was written.");
     return 1;
   }
-  if (!cache.unchanged()) {
+  if (!head.unchanged()) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
@@ -255,6 +240,6 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { parsePlan, gateCache, runRows };
+module.exports = { parsePlan, headTree, runRows };
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code));
