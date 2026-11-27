@@ -5,6 +5,7 @@
 //   node scripts/verify/check-claude-settings.js [--root <dir>]
 "use strict";
 const fs = require("node:fs");
+const { isDeepStrictEqual } = require("node:util");
 const path = require("node:path");
 
 const BANNED_ALLOWS = [
@@ -16,15 +17,15 @@ const BANNED_ALLOWS = [
   [/\/Users\/[^/\s)]+\/|\/home\/[^/\s)]+\//, "names one person's home folder, which does not exist on other Macs"],
   [/^Bash(\(\*\))?$/, "pre-approves every shell command"],
 ];
-// The row's whole value is its stdout, so only this exact command counts: a looser match accepts rows that never warn or that exit 127 with no line.
-const SESSION_HOME_COMMAND = 'bash "$CLAUDE_PROJECT_DIR"/scripts/verify/check-session-home.sh "$CLAUDE_PROJECT_DIR" || echo "SESSION-HOME: check-session-home.sh could not run, so this folder\'s hooks were not compared"';
-// [event, matcher, script, arguments, exact command (optional)]. The SessionStart hook installs the git hooks in every new clone or worktree.
+// The row's whole value is its stdout, so only this exact handler counts: another command, type, timeout, async or args field can stop the warning from ever reaching the session.
+const SESSION_HOME_HANDLER = { type: "command", command: 'bash "$CLAUDE_PROJECT_DIR"/scripts/verify/check-session-home.sh "$CLAUDE_PROJECT_DIR" || echo "SESSION-HOME: check-session-home.sh could not run, so this folder\'s hooks were not compared"' };
+// [event, matcher, script, arguments, exact handler (optional)]. The SessionStart hook installs the git hooks in every new clone or worktree.
 const REQUIRED_HOOKS = [
   ["PreToolUse", "Bash", ".claude/hooks/bash-guard.sh", ""],
   ["PreToolUse", "Write|Edit|MultiEdit", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["PostToolUse", "Read", ".claude/hooks/axiom-routing-gate.sh", ""],
   ["SessionStart", "startup|resume", "scripts/install-git-hooks.sh", " --ensure || exit 2"],
-  ["SessionStart", "startup|resume|clear|compact|fork", "scripts/verify/check-session-home.sh", "", SESSION_HOME_COMMAND],
+  ["SessionStart", "startup|resume|clear|compact|fork", "scripts/verify/check-session-home.sh", "", SESSION_HOME_HANDLER],
 ];
 const OFF_SWITCH = [
   /\[\s*"?\$\{?[A-Za-z_][A-Za-z0-9_]*(:-)?\}?"?\s*==?\s*"?(off|0|false|skip|disable[d]?)"?\s*\]\s*&&\s*exit\s+0/,
@@ -75,9 +76,9 @@ function check(root) {
   }
   const hooks = settings.hooks || {};
   for (const [event, matcher, script, argsText, exact] of REQUIRED_HOOKS) {
-    const wired = (hooks[event] || []).some((group) => group.matcher === matcher && (group.hooks || []).some((h) => exact ? h.command === exact : (h.command || "").includes(script)));
-    const command = exact ? JSON.stringify(exact).slice(1, -1) : "\\\"$CLAUDE_PROJECT_DIR\\\"/" + script + argsText;
-    if (!wired) add(rel, lineOf(text, '"hooks"'), event + " " + matcher + (exact ? " no longer runs exactly the expected command for " : " no longer runs ") + script, "add {\"matcher\": \"" + matcher + "\", \"hooks\": [{\"type\": \"command\", \"command\": \"" + command + "\"}]} under hooks." + event);
+    const wired = (hooks[event] || []).some((group) => group.matcher === matcher && (group.hooks || []).some((h) => exact ? isDeepStrictEqual(h, exact) : (h.command || "").includes(script)));
+    const handler = exact || { type: "command", command: "\"$CLAUDE_PROJECT_DIR\"/" + script + argsText };
+    if (!wired) add(rel, lineOf(text, '"hooks"'), event + " " + matcher + (exact ? " no longer runs exactly the expected handler for " : " no longer runs ") + script, "add {\"matcher\": \"" + matcher + "\", \"hooks\": [" + JSON.stringify(handler) + "]} under hooks." + event);
   }
   for (const [event, groups] of Object.entries(hooks)) {
     for (const group of groups || []) {
