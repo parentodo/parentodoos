@@ -112,7 +112,7 @@ function evaluateTokens(tokens, pipedInto, depth, subs, world) {
       return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs, world);
     }
     case "git":
-      return checkGit(args, command) || checkLeadBranch(args, world);
+      return checkGit(args, command) || checkLeadBranch(args, world, assigns);
     case "gcloud":
     case "gsutil":
       return checkGcloud(program, args, command);
@@ -158,6 +158,7 @@ const liveWorld = (dir) => ({
 // runsOutput: the output of command is run as a script (see splitCommands).
 // world: dir (the folder the command starts in) and the readers of NO_WORLD, which stand in for each one not given.
 function evaluate(command, depth = 0, runsOutput = false, world = NO_WORLD) {
+  if (typeof world === "function") throw new TypeError("evaluate: the fourth argument is the world ({ session, git, read, dir }), not a session reader");
   if (typeof command !== "string" || depth > 4) return { allowed: true };
   let dir = world.dir;
   for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {

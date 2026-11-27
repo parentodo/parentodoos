@@ -64,6 +64,7 @@ const NAME_SETTERS = {
   let: everyArg, getopts: everyArg, for: firstArg, select: firstArg,
   printf: (args) => (args.some((arg) => /^-v/.test(arg)) ? args : []),
 };
+const PRINTS_WITH_P = new Set(["export", "declare", "typeset", "readonly", "local"]);
 const ALLOWED_NO_CACHE = /PARENTODO_GATE_NO_CACHE=1(?![A-Za-z0-9_])/g;
 const LOCK_INTERNAL_FILE = /(^|\/)(flock-unit\.sh|gate-hold-holder\.pl)$/;
 const LOCK_INTERNAL_WORD = /^(_lock_member|GATE_HOLD_MEMBER_LOCK)=/;
@@ -428,10 +429,11 @@ function checkLockSetting(wordsThroughProgram, program, args, world) {
   const plain = (word) => word.replace(ALLOWED_NO_CACHE, "");
   const named = (word) => (new RegExp(LOCK_OR_GATE_SETTING).exec(plain(word).replace(READS_SETTING, "")) || [])[0];
   const assigned = (word) => (SETS_SETTING.exec(plain(word)) || [])[1];
-  const byWord = [...wordsThroughProgram, ...args].map((word) => (DEFAULTS_SETTING.exec(plain(word)) || [])[1]).find(Boolean) || wordsThroughProgram.map(assigned).find(Boolean);
+  const byWord = [...wordsThroughProgram, ...args].map((word) => (DEFAULTS_SETTING.exec(plain(word)) || [])[1]).find(Boolean) || wordsThroughProgram.map(assigned).find(Boolean) ||
+    (new RegExp("^" + LOCK_OR_GATE_SETTING + "$").exec(program) || [])[0];
   if (byWord) return ownSetting("this command sets " + byWord);
   if (Object.hasOwn(NAME_SETTERS, program)) {
-    const set = NAME_SETTERS[program](args).map(args.includes("-p") ? assigned : named).find(Boolean);
+    const set = NAME_SETTERS[program](args).map(PRINTS_WITH_P.has(program) && args.includes("-p") ? assigned : named).find(Boolean);
     if (set) return ownSetting("'" + program + "' sets or exports " + set);
   }
   if ((program === "." || program === "source") && args[0]) {
@@ -480,17 +482,19 @@ const MOVES_LEAD_BRANCH = {
   reset: resetForward,
 };
 
-function checkLeadBranch(args, world) {
+function checkLeadBranch(args, world, assigns) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
   if (!Object.hasOwn(MOVES_LEAD_BRANCH, args[at] || "")) return null;
   const rest = args.slice(at + 1);
-  const folder = args.slice(0, at).indexOf("-C");
+  const globals = args.slice(0, at);
+  const folder = globals.indexOf("-C");
+  const gitDir = [globals[globals.indexOf("--git-dir") + 1 || -1], ...[...globals, ...assigns].map((word) => (/^(--git-dir|GIT_DIR)=(.+)$/.exec(word) || [])[2])].find(Boolean);
   const moved = MOVES_LEAD_BRANCH[args[at]]({
     rest,
     words: rest.filter((arg) => !arg.startsWith("-")),
     has: (letters, long) => rest.some((arg) => arg === long || (/^-[A-Za-z]+$/.test(arg) && [...letters].some((letter) => arg.includes(letter)))),
     dir: path.resolve(world.dir || ".", folder === -1 ? "." : args[folder + 1]),
-    git: world.git,
+    git: (dir, query) => world.git(dir, [...(gitDir ? ["--git-dir", gitDir] : []), ...query]),
   });
   if (!moved) return null;
   return refusal(

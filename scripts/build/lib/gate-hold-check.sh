@@ -25,7 +25,8 @@ runs_under() {
   return 1
 }
 pass_file() { printf '%s.pass.%s\n' "$(_lock_member='' lock_path)" "$1"; }
-started() { ps -o lstart= -p "$1" 2>/dev/null || true; }
+# ps prints the start time in the zone and the language of its caller, and a step of the job may run under others.
+started() { LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null || true; }
 
 # pass_holds <pass>: this script gave the pass "<pid>:<nonce>" to the job <pid>, that process still runs, and this one runs under it.
 pass_holds() {
