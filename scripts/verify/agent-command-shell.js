@@ -3,7 +3,7 @@
 "use strict";
 
 const {
-  charge, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, bracesExpand, expandBraces,
+  Unreadable, charge, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, bracesExpand, expandBraces,
 } = require("./agent-command-lex");
 
 // builtin, xargs, and zsh's noglob, nocorrect and "-" also run the next word as the program.
@@ -60,10 +60,10 @@ const ARRAY_START = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=$/;
 // runs when a shell, ssh or hc on its line reads it; a here-string ("<<< word") to one of them
 // runs too. runsOutput says the output of this text is run as a script (it is the body of a
 // substitution that a shell, eval, ssh or hc runs), so every heredoc in it is commands.
-// Each simple command is { tokens, pipedInto, subs, unread, speculative }: "pipedInto" marks one that reads a pipe,
-// "subs" maps a token to the bodies of the substitutions the shell expands in it, "unread" holds a word whose brace
-// expansion is past budget, and "speculative" marks a command from a heredoc that only an hc or ssh elsewhere on
-// its line may read (its unread words do not count, since that body is most often prose).
+// Each simple command is { tokens, pipedInto, subs, speculative }: "pipedInto" marks one that reads a pipe, "subs"
+// maps a token to the bodies of the substitutions the shell expands in it, and "speculative" marks a command from a
+// heredoc that only an hc or ssh in another plain command on its line may read (its unread words do not count, since
+// that body is most often prose).
 function splitCommands(line, runsOutput = false) {
   charge(line.length);
   const commands = [];
@@ -81,9 +81,14 @@ function splitCommands(line, runsOutput = false) {
   let hereStringNext = false;
   let inArray = false;
   let flagParen = false;
-  // Open "${", inside which a "#" is text, not a comment.
+  // Open "${" (zsh counts the braces nested in it), inside which a "#" is text, not a comment.
   let paramDepth = 0;
-  let unreadWords = [];
+  // The last "$" read as plain text, so an escaped "\${" or the PID "$${" opens no "${".
+  let dollarAt = -1;
+  // The end of a "(( ... ))" arithmetic command, where zsh reads "#x" as a character code.
+  let arithmeticEnd = -1;
+  // A "<(" or ">(" on this line: the command inside it can read a heredoc of the line.
+  let processSubstitution = false;
   const heredocs = [];
   const hereStrings = [];
   let lineStart = 0;
@@ -93,7 +98,7 @@ function splitCommands(line, runsOutput = false) {
       else {
         const budget = { words: 256 };
         const expanded = braced ? expandBraces(current, budget) : [current];
-        if (budget.words < 0) unreadWords.push(current);
+        if (budget.words < 0) throw new Unreadable("a brace expansion that makes more than 256 words (" + current.slice(0, 80) + ")");
         for (const word of expanded) {
           tokens.push(word);
           if (currentSubs.length) subs.set(word, [...(subs.get(word) || []), ...currentSubs]);
@@ -111,10 +116,9 @@ function splitCommands(line, runsOutput = false) {
   };
   const flushCommand = (nextPiped) => {
     flushToken();
-    if (tokens.length) commands.push({ tokens, pipedInto, subs, unread: unreadWords });
+    if (tokens.length) commands.push({ tokens, pipedInto, subs });
     tokens = [];
     subs = new Map();
-    unreadWords = [];
     pipedInto = nextPiped;
   };
   // A $( ) or backtick whose body is body: its commands run, and its text stays in the word it is part of.
@@ -145,13 +149,17 @@ function splitCommands(line, runsOutput = false) {
   };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (c === "{" && line[i - 1] === "$") paramDepth++;
+    if (c === "{" && (paramDepth || dollarAt === i - 1)) paramDepth++;
     else if (c === "}" && paramDepth) paramDepth--;
-    // A "#" that starts a word starts a comment up to the newline; its quotes and "<<" are text.
-    if (c === "#" && !hasToken && !paramDepth) {
+    // A "#" that starts a top-level word starts a comment up to the newline; its quotes and "<<" are text. Where the
+    // shell may not read a comment ("${", "(( ))", an array), the "#" is text and the lines after it are read as well.
+    if (c === "#" && (!hasToken || inArray && /[\s(]/.test(line[i - 1]))) {
       const nl = line.indexOf("\n", i);
-      i = (nl === -1 ? line.length : nl) - 1;
-      continue;
+      if (!paramDepth && !inArray && i > arithmeticEnd) {
+        i = (nl === -1 ? line.length : nl) - 1;
+        continue;
+      }
+      if (nl !== -1) commands.push(...splitCommands(line.slice(nl + 1), runsOutput));
     }
     if (c === "\\" && i + 1 < line.length) {
       if (line[i + 1] === "\n") { i++; continue; }
@@ -234,8 +242,11 @@ function splitCommands(line, runsOutput = false) {
       runHereStrings(toShell);
       const found = heredocs.length ? heredocBodies(line, i + 1, heredocs) : null;
       const shellOnLine = owners.some((words) => words.some((word) => SHELLS.has(basename(word))) || /^(source|\.)$/.test(unwrap(words).program));
-      const owned = heredocs.map(({ owner }) => shellOnLine || ownerRuns(owner));
+      // A heredoc on a group or subshell ("{ ssh mac; } <<EOF", owner []) or on a line with a process substitution
+      // can reach the ssh or hc on its line.
+      const owned = heredocs.map(({ owner }) => shellOnLine || processSubstitution || !owner.length || ownerRuns(owner));
       heredocs.length = 0;
+      processSubstitution = false;
       if (found) {
         for (const [n, body] of found.bodies.entries()) {
           // A body read as a script is judged as one; what the outer shell expands in it (unquoted delimiter) runs first.
@@ -279,6 +290,8 @@ function splitCommands(line, runsOutput = false) {
       flushCommand(false);
       continue;
     }
+    if (c === "(" && !hasToken && line[i + 1] === "(") arithmeticEnd = Math.max(arithmeticEnd, closingParen(line, i + 1));
+    if (c === "(" && hasToken && /[<>]$/.test(current)) processSubstitution = true;
     if (c === "|" && line[i + 1] === "|") { flushCommand(false); i++; continue; }
     if (c === "&" && line[i + 1] === "&") { flushCommand(false); i++; continue; }
     if (c === "|") { flushCommand(true); continue; }
@@ -291,6 +304,7 @@ function splitCommands(line, runsOutput = false) {
     if (c === "{") wordBraces++;
     if (c === "}" && wordBraces) wordBraces--;
     if (c === " " || c === "\t") { flushToken(); continue; }
+    if (c === "$") dollarAt = i;
     current += c;
     hasToken = true;
   }
@@ -441,10 +455,10 @@ function unreadCommand(line) {
   let first = null;
   const visit = (text, depth, runsOutput) => {
     if (depth > 4) first = first || "a script nested more than 4 deep";
-    for (const { tokens, subs, unread: overBudget, speculative } of splitCommands(text, runsOutput)) {
+    for (const { tokens, subs, speculative } of splitCommands(text, runsOutput)) {
       words.push(...tokens);
       commands.push(tokens);
-      const unread = [...overBudget];
+      const unread = [];
       const { program, args, inner } = unwrap(tokens, [], unread);
       if (!speculative) first = first || unread[0] || null;
       if (tokens.length === 1 && CAT_HEREDOC.test(tokens[0])) for (const body of subs.get(tokens[0]) || []) visit(body, depth + 1, true);

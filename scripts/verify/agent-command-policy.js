@@ -5,7 +5,7 @@
 "use strict";
 
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
-const { withDefaults, withWorkBudget, ParseBudget } = require("./agent-command-lex");
+const { withDefaults, withWorkBudget, ParseBudget, Unreadable } = require("./agent-command-lex");
 const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
 } = require("./agent-command-rules");
@@ -19,6 +19,8 @@ const PACKAGE_MANAGER_VALUE_FLAGS = new Set(["--prefix", "-w", "--workspace", "-
 
 // The names of what the guard stops: a push, a deploy, --no-verify, a check pass or gate ref.
 const FORBIDDEN_NAME = /^(git-)?(push|deploy)$|^--no-ver(i|if|ify)?$|refs\/gates|parentodo-(checks|gate-rows|checked-trees)/;
+
+const UNREAD_FIX = "Fix: write the command with its program and every argument as plain words (no variable, alias, source, xargs or brace), and run a push or deploy as its own Bash call.";
 
 // A line that runs a command the parser cannot read through (a variable as the program, source of a file, xargs)
 // is refused when it also names something forbidden, since that command may be the one that runs it.
@@ -37,7 +39,7 @@ function unreadRefusal(command) {
   return refusal(
     "UNREAD-COMMAND",
     "the guard cannot read what '" + word + "' runs, and this line names a push, a deploy, --no-verify or a check ref",
-    "Fix: write the command with its program and every argument as plain words (no variable, alias, source, xargs or brace), and run a push or deploy as its own Bash call.",
+    UNREAD_FIX,
   );
 }
 
@@ -157,6 +159,7 @@ function evaluate(command) {
       return verdict.allowed && defaults !== command ? judge(defaults) : verdict;
     });
   } catch (error) {
+    if (error instanceof Unreadable) return refusal("UNREAD-COMMAND", "the guard cannot read " + error.message, UNREAD_FIX);
     if (!(error instanceof ParseBudget || error instanceof RangeError)) throw error;
     return refusal(
       "PARSE-BUDGET",
