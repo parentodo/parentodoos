@@ -3,7 +3,9 @@
 # unit pass that ran them and passed in this worktree with this toolchain.
 # Each manifest group has its own key and stamp. Every failure to compute a
 # group's key runs that group, except the felt-scroll group, which is off
-# unless PARENTODO_FELT_SCROLL=1 (owner decision 2026-11-22).
+# unless PARENTODO_FELT_SCROLL=1 (owner decision 2026-11-22). The merge gate
+# (MERGE_GATE=true) reads no stamp, since a stamp is a file its own user can
+# write, but a passing gate still records one for lane builds.
 
 source "$SCRIPT_DIR/lib/input-digest.sh"
 
@@ -114,7 +116,7 @@ $(render_group_lines "$group")"
 # otherwise remembers the key so render_skip_record_pass can stamp it. Outside
 # a git checkout it only applies the felt-scroll off switch.
 render_skip_prepare() {
-  local repo="$1" simulator_id="$2" force="$3" toolchain="" group stamp digest line suite count
+  local repo="$1" simulator_id="$2" force="$3" toolchain="" group digest line suite count read_stamp=true
   RENDER_SKIP_FLAGS=()
   RENDER_STAMP_GROUPS=()
   RENDER_STAMP_DIGESTS=()
@@ -130,16 +132,18 @@ render_skip_prepare() {
     toolchain=""
   }
   [ "$force" = true ] && log "render suites run: --no-skip"
+  [ "${MERGE_GATE:-false}" = true ] && log "render suites run: the merge gate reads no render stamp"
+  [ "$force" = true ] || [ "${MERGE_GATE:-false}" = true ] && read_stamp=false
   for group in $(render_groups); do
     [ "$group" = "$FELT_SCROLL_GROUP" ] && [ "${PARENTODO_FELT_SCROLL:-0}" != 1 ] && continue
     if [ -z "$toolchain" ] || ! digest="$(render_digest "$repo" "$group" "$toolchain")" || [ -z "$digest" ]; then
       log "render suites run: their input digest could not be computed (group $group)"
       continue
     fi
-    stamp="$(input_stamp_path "$repo" "$(render_stamp_name "$group")")"
-    line="$(cat "$stamp" 2>/dev/null || true)"
-    if [ "$force" = true ] || [ -z "$line" ] || [ "${line%% *}" != "$digest" ]; then
-      [ "$force" = true ] ||
+    line=""
+    [ "$read_stamp" = false ] || line="$(cat "$(input_stamp_path "$repo" "$(render_stamp_name "$group")")" 2>/dev/null || true)"
+    if [ -z "$line" ] || [ "${line%% *}" != "$digest" ]; then
+      [ "$read_stamp" = false ] ||
         log "render suites run: inputs changed since the last passing unit pass, or none recorded (group $group)"
       RENDER_STAMP_GROUPS+=("$group")
       RENDER_STAMP_DIGESTS+=("$digest")

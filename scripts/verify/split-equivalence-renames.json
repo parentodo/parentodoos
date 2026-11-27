@@ -278,5 +278,54 @@
     "removed": true,
     "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
     "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: dropping --gate from the local-build row reports the anchor pass alone",
+    "to": "js: dropping --gate from the local-build row reports the anchor rest row alone",
+    "reason": "gate-cache-key lane: the anchor pass became the merge-gate=only replay row FormalAnchorGraphReplayRest; the check is named for what it finds.",
+    "commit": "8dfea4f6793e22fc96e9f17f61473537e7c77e96"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a row that passed on this tree is not run again; a rerun after a failure runs only what did not pass",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: the row stamp key covers the tree, the command and the toolchain",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it. No reader of the gate row key is left.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a cache hit on the awaited row lets the waiting row start at once",
+    "removed": true,
+    "reason": "gate-cache-key review r4 F3 (lead, as design X): the merge gate looks up no recorded row pass, so the row cache lookup was removed; this test pinned only it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a tree with uncommitted changes never stamps and never hits",
+    "removed": true,
+    "reason": "d3946549 renamed it to the record-only test (gate-cache-key review r4 F3), and c51e53e5 removed that test (pre-review attack of gate-no-stamp F3: nothing reads the row pass). Against a base that still has this name, the test is removed; the entry for the renamed name covers a base that has it.",
+    "commit": "d394654903366c51f0c727d9788223cbef69b666"
+  },
+  {
+    "file": "scripts/verify/gate-runner.test.js",
+    "from": "js: a tree with uncommitted changes, or a row that edits a tracked file, records no row pass",
+    "removed": true,
+    "reason": "Pre-review attack of gate-no-stamp F3: no lane build, hook or tool reads a \"gate: <row>\" pass, so gate-runner.js writes none; this test pinned only that write. run-merge-gate.test.js still covers the dirty-tree refusal and the tier stamp a changed tree does not get.",
+    "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "scripts/verify/run-merge-gate.test.js",
+    "from": "js: the merge gate runs a row again over its recorded pass on this tree, and records the pass again",
+    "to": "js: the merge gate runs a row again on a tree it passed before, and records no row pass",
+    "reason": "Pre-review attack of gate-no-stamp F3: the \"gate: <row>\" pass had no reader and is no longer written; the test still proves the row runs on the second gate and now proves the pass store stays empty.",
+    "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
   }
 ]

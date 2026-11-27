@@ -10,8 +10,9 @@ const { sealedEnv } = require("./lib/test-env");
 const LINE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d (PASS|FAIL|SKIPPED) [0-9a-f]{40} \d+s .+ log=\S+$/;
 
 // gates: the exit codes the fake gate-running.sh returns, one per call; the last one repeats.
+// gateOpensOn: a file; once it exists the fake reports a running gate (exit 0), whatever gates says.
 // nightly: the body of the fake nightly-replays.sh.
-function job(t, { gates, nightly, env = {} }) {
+function job(t, { gates, gateOpensOn, nightly, env = {} }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nightly-job-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "repo");
@@ -27,6 +28,7 @@ function job(t, { gates, nightly, env = {} }) {
   fs.writeFileSync(gate, [
     "#!/bin/bash",
     'f="' + state + '"',
+    ...(gateOpensOn ? ['[ ! -e "' + gateOpensOn(root) + '" ] || exit 0'] : []),
     'rc="$(sed -n 1p "$f")"',
     '[ "$(wc -l < "$f")" -le 1 ] || { tail -n +2 "$f" > "$f.n"; mv "$f.n" "$f"; }',
     'exit "$rc"', "",
@@ -120,8 +122,9 @@ test("last-verdict.txt holds only PASS and FAIL: a SKIPPED night leaves it alone
 
 test("a gate that starts mid-run gives the build its grace: TERM, wait for the whole group, then KILL", (t) => {
   // The leader (nightly-replays.sh) has only an EXIT trap and ends at once on TERM; its child cleans up for 2 s.
-  const nightly = 'trap \'touch "$0.leader-exit"\' EXIT\nbash -c \'trap "sleep 2; touch \\"$1\\"; exit 0" TERM; while :; do sleep 0.2; done\' child "$0.cleaned"';
-  const r = job(t, { gates: [1, 1, 1, 0], nightly, env: { PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "20" } });
+  // The gate starts only once both traps are set: a TERM before that would kill a process that never armed them.
+  const nightly = 'trap \'touch "$0.leader-exit"\' EXIT\nbash -c \'trap "sleep 2; touch \\"$1\\"; exit 0" TERM; touch "$2"; while :; do sleep 0.2; done\' child "$0.cleaned" "$0.armed"';
+  const r = job(t, { gates: [1], gateOpensOn: (root) => path.join(root, "nightly.sh.armed"), nightly, env: { PARENTODO_NIGHTLY_KILL_GRACE_SECONDS: "20" } });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.latest, / SKIPPED .*gate started/);
   assert.ok(fs.existsSync(path.join(r.root, "nightly.sh.leader-exit")));
