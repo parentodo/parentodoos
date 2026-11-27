@@ -161,6 +161,30 @@ test("S0b: ensureMemberArchiveCascade resumes an operation killed mid-chunk", as
   assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
 });
 
+// N2: a purge that lands between createLifecycleOperation's target write and its operation create leaves an
+// operation whose targets are gone. Each chunk then read no targets and moved no cursor, so the trigger ran
+// until the emulator killed it after 60 s and step 1b never returned (train A gate, row 4).
+test("N2: an archive operation whose targets are gone fails permanently, and its successor archives the Todos", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("n2-targets-gone");
+  const epoch = NOW.getTime();
+  const todoIds = (await familyRef.collection("todos").get()).docs.map((doc) => `todo:${doc.id}`);
+  const stranded = await createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", todoIds, {}, NOW,
+    { subject: archiveCascadeOperationId.subject("parent", epoch) });
+  await db.recursiveDelete(familyRef.collection("lifecycleOperationTargets").doc(stranded.operationId));
+  let chunks = 0;
+  deletionHooks.set({
+    afterStep(name, context) {
+      if (name !== "archiveCascadeChunk" || context.operationId !== stranded.operationId) return;
+      chunks += 1;
+      if (chunks >= 20) throw new Error(`stall: ${chunks} chunks of ${stranded.operationId} moved no cursor`);
+    },
+  });
+  const result = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  assert.equal((await familyRef.collection("lifecycleOperations").doc(stranded.operationId).get()).data().state, "failedPermanent");
+  assert.deepEqual(result, { operationId: archiveCascadeOperationId(familyId, "parent", epoch, 1), state: "completed" });
+  assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
 test("D3: a parent restored and archived again gets a new epoch operation", async () => {
   const { familyId, familyRef } = await archivedParentFamily("d3-epoch");
   const earlier = new Date(NOW.getTime() - 10 * DAY);
