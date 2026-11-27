@@ -65,6 +65,7 @@ final class LoginViewModel {
         do {
             authResult = try await attempt()
         } catch {
+            authResult = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -148,6 +149,7 @@ extension LoginViewModel {
             authResult = result
             emailFlowState = .idle
         } catch {
+            authResult = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -177,6 +179,7 @@ extension LoginViewModel {
             authResult = try await signIn.signInOrCreateAccount(email: email, password: password)
             emailFlowState = .idle
         } catch {
+            authResult = nil
             errorMessage = error.localizedDescription
         }
         isLoading = false

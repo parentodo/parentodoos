@@ -107,6 +107,19 @@ struct SignInServiceTests {
         #expect(PreferenceStore.pendingSignInEmail() == nil)
     }
 
+    @Test("a wrong password behind the link creates no account", ProcessWideStateSerialized())
+    func passwordFallbackKeepsOtherErrors() async {
+        defer { PreferenceStore.clearPendingSignInEmail() }
+        let sut = SUT()
+        sut.auth.stubbedSignInWithEmailError = NSError(domain: "FIRAuthErrorDomain", code: 17009)
+
+        await #expect(throws: NSError.self) {
+            _ = try await sut.service.signInOrCreateAccount(email: "a@b.com", password: "wrong")
+        }
+
+        #expect(sut.auth.signInCalls == ["email:a@b.com"])
+    }
+
     @Test("an email link signs in with the address this device sent it to, then forgets it", ProcessWideStateSerialized())
     func emailLinkSignIn() async throws {
         defer { PreferenceStore.clearPendingSignInEmail() }

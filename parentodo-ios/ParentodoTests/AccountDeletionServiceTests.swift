@@ -128,6 +128,19 @@ struct AccountDeletionServiceTests {
         }
     }
 
+    @Test("a second re-login request right after the email-link re-login is refused", ProcessWideStateSerialized())
+    func secondReauthenticationAfterLinkIsRefused() async throws {
+        defer { PreferenceStore.setAccountDeletionReauthPending(false) }
+        let sut = SUT(provider: .emailPassword)
+        sut.user.accountDeletionResponses = [.success(.reauthenticationRequired)]
+
+        try await sut.service.completeLinkReauthentication(try #require(URL(string: "https://example.test/link")))
+
+        await #expect(throws: AccountDeletionService.ReauthenticationRefused.self) {
+            _ = try await sut.service.requestDeletion(predicted: nil)
+        }
+    }
+
     @Test("a failed local sign-out hands the notice back to the screen")
     func failedSignOutReturnsTheNotice() async throws {
         let sut = SUT(provider: .emailPassword)

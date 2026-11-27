@@ -86,8 +86,8 @@ struct SessionSignOutIntegrationTests {
 
         let next = try await AuthenticatedFamilyFixture.make(prefix: "integ-after-fence")
         defer { next.signOut() }
-        try await session.graph.loginViewModel.signIn.finalize(next.auth)
-        #expect(session.graph.loginViewModel.isAuthenticated)
+        let signedIn = try await session.graph.loginViewModel.signIn.finalize(next.auth)
+        #expect(signedIn.uid == next.auth.uid)
 
         let title = "After the fence \(UUID().uuidString.prefix(8))"
         let plan = FuzzyTodoCapturePlan(title: title, scope: .month(year: 2099, month: 6, portion: .mid))

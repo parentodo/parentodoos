@@ -93,6 +93,9 @@ struct LaunchSessionCheckTests {
             try await sut.viewModel.signIn.finalize(Self.result)
         }
         #expect(sut.session.reasons == [.sessionInvalid])
+        sut.viewModel.authResult = Self.result
+        sut.auth.stubbedSignInResult = Self.result
+        await sut.viewModel.signInWithEmail(email: "parent@example.com", password: "password", isNewAccount: false)
         #expect(!sut.viewModel.isAuthenticated)
     }
 

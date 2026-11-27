@@ -71,6 +71,8 @@ struct LoginViewModelAccountDeletionTests {
         await #expect(throws: AccountDeletionRequested.self) {
             try await sut.viewModel.signIn.finalize(Self.result)
         }
+        sut.viewModel.authResult = Self.result
+        await sut.viewModel.signInWithEmail(email: "parent@example.com", password: "password", isNewAccount: false)
         #expect(!sut.viewModel.isAuthenticated)
     }
 
