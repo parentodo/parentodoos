@@ -7,6 +7,7 @@
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
+  runsBuildRunner,
 } = require("./agent-command-rules");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -17,8 +18,12 @@ const NODE_VALUE_FLAGS = new Set([
 const PACKAGE_MANAGER_VALUE_FLAGS = new Set(["--prefix", "-w", "--workspace", "--cwd", "-C", "--dir", "--filter", "-F"]);
 // Environment that overrides git config for one command, core.hooksPath included.
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)=/;
-// Points the replay cache at a folder no path rule of checkPassStore knows, where a hand-written stamp is a pass.
-const REPLAY_CACHE_ENV = /^PARENTODO_REPLAY_CACHE_DIR=/;
+// Points the replay cache, or the nightly status line, at a folder no path rule of checkPassStore knows, where a
+// hand-written stamp or verdict is a pass.
+const REPLAY_CACHE_ENV = /^PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)=/;
+// Point git, and with it every pass store under the git folder, at another folder.
+const GIT_DIR_ENV = /^GIT_(DIR|COMMON_DIR)=/;
+const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local"]);
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
 
@@ -53,7 +58,9 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
   if (configEnv) {
     return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
   }
-  if ([...assigns, ...(program === "export" ? args : [])].some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
+  const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
+  if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
+  if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
   for (const script of inner) {
     const verdict = evaluate(script, depth + 1);
     if (!verdict.allowed) return verdict;
