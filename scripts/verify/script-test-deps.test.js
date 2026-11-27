@@ -376,6 +376,52 @@ test("a staged list that lacks a read its test makes fails check 53 in the harne
   assert.match(result.stderr, /SCRIPT_TESTS:DEPS_STALE: scripts\/reads\.test\.js reads 1 path/);
 });
 
+// Pre-review attack 2 of r3, A1: a lister that drops a test, staged with a list --record made from it, passed.
+test("a staged lister that drops a test file fails check 53 even with a list recorded from it", (t) => {
+  const repo = fakeRepo(t, {
+    "scripts/reads.test.js": 'require("node:test")("reads", () => {});\n',
+    "scripts/tools/dropped.test.js": 'require("node:test")("dropped", () => {});\n',
+    "scripts/verify/script-test-gate-only.txt": "# fixture\n",
+  });
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("init", "-q");
+  repo.git("add", "-A");
+  repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+  const lister = repo.read("scripts/verify/script-test-deps.js");
+  const broken = lister.replace("found.push(child);", 'if (!child.includes("dropped")) found.push(child);');
+  assert.notEqual(broken, lister, "the probe did not change listTests");
+  repo.write("scripts/verify/script-test-deps.js", broken);
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("add", "-A");
+  const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /SCRIPT_TESTS:LIST_MISMATCH: .*scripts\/tools\/dropped\.test\.js/);
+});
+
+// Pre-review attack 3, F1: in a UTF-8 locale sort -u counted two Hangul names as one, so a dropped one passed.
+test("a staged lister that drops one of two Hangul-named test files fails check 53 in a UTF-8 locale", (t) => {
+  const repo = fakeRepo(t, {
+    "scripts/ko-할일.test.js": 'require("node:test")("할일", () => {});\n',
+    "scripts/ko-가족.test.js": 'require("node:test")("가족", () => {});\n',
+    "scripts/verify/script-test-gate-only.txt": "# fixture\n",
+  });
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("init", "-q");
+  repo.git("add", "-A");
+  repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+  const lister = repo.read("scripts/verify/script-test-deps.js");
+  repo.write("scripts/verify/script-test-deps.js", lister.replace("found.push(child);", 'if (!child.includes("가족")) found.push(child);'));
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("add", "-A");
+  const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir, LANG: "en_US.UTF-8", LC_ALL: "en_US.UTF-8" };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /SCRIPT_TESTS:LIST_MISMATCH: .*가족/);
+});
+
 // A harness run whose find step lists no test file would run a bare node --test, which passes on nothing.
 test("a staged harness file in a tree with no script test fails check 53, never a pass on zero files", (t) => {
   const repo = fakeRepo(t, { "scripts/data.txt": "x\n", "scripts/verify/script-test-gate-only.txt": "# fixture\n" });

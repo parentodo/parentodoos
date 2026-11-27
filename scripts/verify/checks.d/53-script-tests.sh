@@ -1,7 +1,6 @@
 #!/bin/bash
 # run-checks: push-range
 # run-checks: tree
-# run-checks: toolchain node --version
 # SCRIPT_TESTS: the script tests (scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js).
 # --staged runs the script tests the staged change can affect (scripts/verify/script-test-deps.js --select, from the
 # list in scripts/verify/script-test-deps.txt) under the read tracer, and every script test when a file of the selector
@@ -71,6 +70,15 @@ if [ -n "$harness_staged" ]; then
   done
   if [ "${#selected[@]}" -eq 0 ]; then
     echo "SCRIPT_TESTS:NO_TESTS_FOUND: a file of the selector harness is staged, but find lists no *.test.js under scripts or parentodo-ios/scripts, so nothing could run, at scripts/verify/checks.d/53-script-tests.sh:1. Fix: run the check from the repo root of a full checkout." >&2
+    exit 1
+  fi
+  # The staged list must name exactly the files find lists: --current and --check trust the staged lister, which may be
+  # the broken file (pre-review attack 2 of r3, A1).
+  # LC_ALL=C: in a UTF-8 locale sort -u counts two Hangul names as one line (pre-review attack 3, F1).
+  listed="$(grep -v '^#' "$root/scripts/verify/script-test-deps.txt" | cut -f1 | LC_ALL=C sort -u)"
+  found="$(printf '%s\n' "${selected[@]}" | LC_ALL=C sort -u)"
+  if [ "$listed" != "$found" ]; then
+    echo "SCRIPT_TESTS:LIST_MISMATCH: scripts/verify/script-test-deps.txt does not name exactly the script test files on disk ($(LC_ALL=C comm -3 <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | tr -d '\t' | sed -n '1,3p' | tr '\n' ' ')), so the selector's own file list is wrong, at scripts/verify/script-test-deps.js:1. Fix: repair listTests in scripts/verify/script-test-deps.js, then node scripts/verify/script-test-deps.js --record" >&2
     exit 1
   fi
   say "SCRIPT_TESTS: full set (${#selected[@]} files, the gate-only ones too): a file of the selector harness is staged, so every script test runs as plain node --test, without the selector."
