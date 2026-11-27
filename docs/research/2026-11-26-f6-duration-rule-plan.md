@@ -26,7 +26,7 @@
 | `restore-window.js:25-32` `restoredGuideWindow` | 서버 복원(구성원 복원 cascade 등) 재계산(SR-095) | 걸린다(저장 offset에 월·연이 있으면) |
 | `lifecycle.js:60` (`planMemberAnchorRecalculation`) | 출생일 변경 재계산(SR-024) | 걸린다 |
 | `lifecycle.js:154` | Guide 업그레이드 재계획(SR-026) | 걸린다 |
-| `subscriptions.js:32` `canonicalGuideTodo` | 구독 시 Guide Todo 생성(offset 0) | 안 걸린다 |
+| `subscriptions.js:35` `canonicalGuideTodo` | 구독 시 Guide Todo 생성(offset 0) | 안 걸린다 |
 | `guide-window-end.js:16-31` `legacyComponentWindowEnd`, `anchoredEnds` | 배타 끝 분류(SR-027). 이동된 window는 옛 공식(배타)과 `resolveWindow`(포함)로 다시 구해 비교한다 | **간접**. `resolveWindow`가 바뀌면 옛 공식으로 저장된 이동 window가 어느 쪽과도 같지 않게 된다(4.4) |
 
 ### 1.2 iOS (`parentodo-ios/Parentodo/Sources`)
@@ -76,7 +76,7 @@ anchor를 아는 Guide Todo의 window를 anchor + 규칙 + offset `o`로 다시 
 
 ### 3.1 서버가 먼저 나가야 하는 이유
 
-- Guide Todo의 이동은 늘 서버가 쓴다. 앱이 클라이언트 트랜잭션으로 처리하는 작업은 보관, 삭제, 복원, 상태 전이뿐이다(`TodoRepositoryClientLifecycle.swift:36-66` `clientLifecycleRequest`). Rules가 앱의 window 직접 수정을 허용하는 것은 `custom-` id의 Todo뿐이다(`firestore.rules:733-751` `validTodoDetailsUpdate`).
+- Guide Todo의 이동은 늘 서버가 쓴다. 앱이 클라이언트 트랜잭션으로 처리하는 작업은 보관, 삭제, 복원, 상태 전이뿐이다(`TodoRepositoryClientLifecycle.swift:36-66` `clientLifecycleRequest`). Rules가 앱의 window 직접 수정을 허용하는 것은 `custom-` id의 Todo뿐이다(`firestore.rules:742-760` `validTodoDetailsUpdate`).
 - 이동 요청은 offset과 `expected_updated_at_by_todo_id`만 보낸다(`chain-shift.js:46` `chainShiftRequestFields`, 수정 번호 확인 `lifecycle-shift.js:180`). window 값을 보내지 않으므로 서버가 바뀌어도 옛 앱의 요청은 거부되지 않는다.
 - 옛 앱이 보는 것: 화면은 저장된 window를 쓴다(1.2의 마지막 줄). 이동 시트의 미리보기와 낙관적 반영은 옛 공식(`applyShiftWindow`)이라 잠깐 옛 끝을 보였다가, 서버 쓰기가 리스너로 오면 새 끝으로 바뀐다. 차이는 한 달 duration에서 하루에서 사흘이다(예시 1·6). 데이터는 서버 값이 이긴다.
 - **거부 판정이 뒤집힐 수 있다.** 새 끝은 옛 끝보다 늦기도 하고(예시 1·4·6) 이르기도 하다(예시 2). 옛 앱은 "이동 결과가 오늘보다 앞에서 끝나는가"를 옛 공식으로 판단해 버튼을 켜고 끈다(`ScheduleEditViewModel+Feasibility.swift:30-38` `canApply`, :40-53 `shiftedRows`).
