@@ -4,6 +4,8 @@ const path = require("node:path");
 const test = require("node:test");
 const { writeExecutable, makeFixture, runLocalBuild } = require("./local-build.fixture");
 
+const REPO = path.resolve(__dirname, "../..");
+
 // gate-runner.js gives its rows MERGE_GATE=true, but a --gate run by hand had only local-build.sh's own unexported
 // variable, so its preflight-doctor.sh read the script test stamp and its run-checks.sh the recorded check passes.
 test("local-build.sh --gate gives preflight-doctor.sh and run-checks.sh MERGE_GATE=true, and a lane build does not", async (t) => {
@@ -46,4 +48,41 @@ test("local-build.sh --gate regenerates the Xcode project over a matching signat
   assert.equal(calls(), 3);
   assert.match(await build([]), /skipping xcodegen/);
   assert.equal(calls(), 3, "a lane build did not use the signature the merge gate wrote");
+});
+
+// gate-stamp.sh skips the [Lint] SwiftLint and [Arch] Detect Test-Only Symbols phases on a stamp in DerivedData. The
+// slot keeps its DerivedData, so the train-4 merge gate skipped the test-only symbol detector on a lane build's stamp.
+test("local-build.sh --gate runs the gate-stamp.sh build phases over a lane build's stamp, and lane builds still skip", async (t) => {
+  const fixture = makeFixture(t);
+  const dd = path.join(fixture.root, "dd");
+  const detectorLog = path.join(fixture.root, "detector.log");
+  fs.copyFileSync(path.join(REPO, "parentodo-ios", "scripts", "gate-stamp.sh"), path.join(fixture.iosDir, "scripts", "gate-stamp.sh"));
+  writeExecutable(path.join(fixture.binDir, "python3"), '#!/bin/bash\necho ran >> "$DETECTOR_LOG"\n');
+  const xcodebuild = path.join(fixture.binDir, "xcodebuild");
+  writeExecutable(path.join(fixture.binDir, "xcodebuild-stub"), fs.readFileSync(xcodebuild, "utf8"));
+  writeExecutable(xcodebuild, `#!/bin/bash
+set -eu
+if [ "$1" = build ] || [ "$1" = build-for-testing ]; then
+  dfd="${dd}/Build/Intermediates.noindex/Parentodo.build/Debug-iphonesimulator/Parentodo.build/DerivedSources"
+  mkdir -p "$dfd"
+  (cd "${fixture.iosDir}" && DERIVED_FILE_DIR="$dfd" /bin/bash scripts/gate-stamp.sh run test-only-symbols Parentodo/Sources -- python3 scripts/detect-test-only-symbols.sh Parentodo/Sources)
+fi
+exec "${path.join(fixture.binDir, "xcodebuild-stub")}" "$@"
+`);
+  const detected = () => (fs.existsSync(detectorLog) ? fs.readFileSync(detectorLog, "utf8").trim().split("\n").filter(Boolean).length : 0);
+  const build = async (args) => {
+    const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "app", ...args], callerPath: dd, environment: { DETECTOR_LOG: detectorLog } });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  };
+
+  await build([]);
+  const first = detected();
+  assert.ok(first > 0, "the lane build ran no detector");
+  await build([]);
+  assert.equal(detected(), first, "a lane build did not skip on its own stamp");
+  await build(["--gate"]);
+  assert.ok(detected() > first, "the merge gate skipped the test-only symbol detector on a lane build's stamp");
+  const afterGate = detected();
+  await build([]);
+  assert.equal(detected(), afterGate, "a lane build did not use the stamp the merge gate wrote");
 });
