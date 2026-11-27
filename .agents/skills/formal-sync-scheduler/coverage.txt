@@ -36,7 +36,11 @@
 # the direct path ends a permission-denied op too (TodoRepositoryLifecycle), and Home shows the ended op's alert once
 # (FamilyDataStore+TerminalOperationCopy). The model's DrainFail now applies the Rules' membership rule, LC5e is landed,
 # and Deactivate-decided and Deactivate-live check the path.
-sync 368860eb1d8ef0e44788b0378e66c1d8f451ef82
+# 2026-11-27 (lane family-deleted-mapping, D7 r2 F3, server): functions/src/index-todos.js adds family_deleted to the
+# failed-precondition lists of upgradeGuide and unsubscribeGuide (:173, :203). The model describes neither callable and has
+# no family deletion; commitChainShift's map and the lines the model cites (:81, the permission-denied list) are unchanged.
+# Read against the model, not re-run: the model and its cfgs are untouched.
+sync b91163784f5aa621eb7056094c0dbcb5b8528f97
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

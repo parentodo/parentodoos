@@ -63,7 +63,7 @@ const archiveMemberCallable = onCall(logCallable("archiveMember", async (request
       familyId,
       memberId,
     }, {
-      "not-found": ["member_not_found"],
+      "not-found": ["member_not_found", "family_not_found"],
       "failed-precondition": ["member_not_archivable"],
       "permission-denied": [
         "not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted", "family_scope_mismatch",
@@ -102,7 +102,7 @@ const restoreMemberCallable = onCall(logCallable("restoreMember", async (request
       memberId,
     }, {
       "failed-precondition": ["stale_member_revision", "member_not_archived", "operation_identity_mismatch"],
-      "not-found": ["member_not_found"],
+      "not-found": ["member_not_found", "family_not_found"],
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch", "family_deleted"],
     });
   }

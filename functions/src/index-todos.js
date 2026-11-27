@@ -170,6 +170,7 @@ const upgradeGuideCallable = onCall(logCallable("upgradeGuide", async (request) 
         "stale_subscription_updated_at",
         "guide_version_not_approved",
         "subscription_scope_mismatch",
+        "family_deleted",
       ],
     });
   }
@@ -199,7 +200,7 @@ const unsubscribeGuideCallable = onCall(logCallable("unsubscribeGuide", async (r
     throw callableError(error, "unsubscribeGuide", { databaseId, uid: request.auth.uid, guideId, subjectMemberId }, {
       "permission-denied": ["not_family_member", "not_active_parent", "actor_member_mismatch"],
       "not-found": ["family_not_found", "member_not_found", "guide_not_found", "subscription_not_found"],
-      "failed-precondition": ["stale_subscription_updated_at"],
+      "failed-precondition": ["stale_subscription_updated_at", "family_deleted"],
       "invalid-argument": ["invalid_operation_id", "invalid_idempotency_receipt"],
     });
   }
