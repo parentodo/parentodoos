@@ -28,18 +28,20 @@ const SOURCE_REGEX = new RegExp([...KEY_TOKENS, ...SOURCE_ONLY_TOKENS].join("|")
 const SOURCE_EXT = [".swift", ".h", ".m", ".mm"];
 const CONFIG_EXT = [".yml", ".yaml", ".plist", ".strings", ".xcstrings", ".xcconfig", ".pbxproj", ".entitlements"];
 const TEST_TYPES = new Set(["bundle.unit-test", "bundle.ui-testing"]);
-// Build output and package checkouts at the parentodo-ios root; inside a source folder every directory is scanned.
+// Left out of the config sweep: build output and package checkouts at the parentodo-ios root, node_modules and .git
+// anywhere. A source folder is walked whole, because Xcode compiles every source file in it.
 const ROOT_SKIP_DIRS = new Set(["build", "DerivedData", ".build", "Pods"]);
 const SKIP_DIRS = new Set(["node_modules", ".git"]);
+const configSkip = (name, rel) => SKIP_DIRS.has(name) || (rel === "" && ROOT_SKIP_DIRS.has(name));
 const SKIP_FILES = /^GoogleService-Info.*\.plist$/;
 
-// rootSkip: folder names left out at dir itself only.
-function listFiles(dir, rootSkip = new Set(), rel = "") {
+// skip(name, rel): true leaves the folder name, found in rel, out.
+function listFiles(dir, skip = () => false, rel = "") {
   const out = [];
   for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
     const next = path.join(rel, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name) && !(rel === "" && rootSkip.has(entry.name))) out.push(...listFiles(dir, rootSkip, next));
+      if (!skip(entry.name, rel)) out.push(...listFiles(dir, skip, next));
     } else out.push(next);
   }
   return out;
@@ -123,7 +125,7 @@ function sourceFiles(iosDir) {
 // Every file the scan reads, relative to iosDir.
 function scanInputs(iosDir) {
   const inputs = new Set(sourceFiles(iosDir));
-  for (const rel of listFiles(iosDir, ROOT_SKIP_DIRS)) {
+  for (const rel of listFiles(iosDir, configSkip)) {
     const ext = path.extname(rel).toLowerCase();
     if (SOURCE_EXT.includes(ext) && /Bridging-Header\.h$/.test(rel)) inputs.add(rel);
     if (CONFIG_EXT.includes(ext) && !SKIP_FILES.test(path.basename(rel))) inputs.add(rel);
