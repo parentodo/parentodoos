@@ -7,11 +7,13 @@ const { check } = require("./check-gate-no-skip");
 
 const REPO = path.resolve(__dirname, "../..");
 
-// A copy of scripts/ (no tests) that a case edits by text, so no case needs git history.
+// A copy of scripts/ and parentodo-ios/scripts/ (no tests) that a case edits by text, so no case needs git history.
 function tree(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-no-skip-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  fs.cpSync(path.join(REPO, "scripts"), path.join(root, "scripts"), { recursive: true, filter: (src) => !/node_modules|\.test\.js$/.test(src) });
+  for (const dir of ["scripts", "parentodo-ios/scripts"]) {
+    fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (src) => !/node_modules|\.test\.js$/.test(src) });
+  }
   const file = (rel) => path.join(root, rel);
   const edit = (rel, from, to) => {
     const text = fs.readFileSync(file(rel), "utf8");
@@ -19,7 +21,11 @@ function tree(t) {
     fs.writeFileSync(file(rel), text.replace(from, () => to));
   };
   const addRow = (row) => edit("scripts/verify/diff-risk.js", "  full: [\n", "  full: [\n    " + JSON.stringify(row) + ",\n");
-  return { root, file, edit, addRow, problems: () => check(root).problems };
+  const put = (rel, body) => {
+    fs.mkdirSync(path.dirname(file(rel)), { recursive: true });
+    fs.writeFileSync(file(rel), body, { mode: 0o755 });
+  };
+  return { root, file, edit, addRow, put, problems: () => check(root).problems };
 }
 
 test("today's tree passes", () => {
@@ -81,4 +87,38 @@ test("an ALLOW entry that matches no line any more fails", (t) => {
   const fx = tree(t);
   fx.edit("scripts/build/lib/coverage-gate.sh", 'log "Coverage gate skipped: --phase did not select both unit and integration"', 'log "Coverage gate off: --phase did not select both unit and integration"');
   assert.deepEqual(fx.problems(), ["GATE-NO-SKIP: the ALLOW entry for scripts/build/lib/coverage-gate.sh coverage_gate() 'log \"Coverage gate skipped: --phase did not select both unit and integration\"' matches no line any more, at scripts/verify/check-gate-no-skip.js:1. Fix: remove the entry."]);
+});
+
+const STAMP_EXIT = '[ -f "$HOME/.parentodo/unit.stamp" ] && exit 0\n';
+const readsIn = (found, rel) => assert.match(found, new RegExp("^GATE-NO-SKIP: " + rel.replace(/[.\/]/g, "\\$&") + " reads a stamp, pass or cache ", "m"), rel + " was not scanned");
+
+// Pre-review attack r2 of gate-no-stamp, F2: check 76 followed only source lines, so a script the gate runs went unseen.
+test("a script the gate runs as a command (bash/sh/zsh/node <path>, ./path, \"$dir/x.sh\", a JS spawn) or sources with a tail is scanned", (t) => {
+  const fx = tree(t);
+  fx.put("scripts/build/unit-step.sh", "#!/bin/bash\n" + STAMP_EXIT);
+  fx.edit("scripts/build/local-build.sh", "#!/bin/bash\n", '#!/bin/bash\n"$SCRIPT_DIR/unit-step.sh"\n');
+  fx.edit("scripts/verify/check-schemes.js", "#!/usr/bin/env node\n", '#!/usr/bin/env node\nif (require("fs").existsSync(".git/schemes.stamp")) process.exit(0);\n');
+  fx.put("scripts/verify/lib/suite-extra.sh", "suite_extra() {\n  " + STAMP_EXIT + "}\n");
+  fx.edit("scripts/verify/run-functions-emulator-suite.sh", "set -euo pipefail\n", 'set -euo pipefail\nsource "$(dirname "$0")/lib/suite-extra.sh" || exit 1\n');
+  for (const name of ["by-bash.sh", "by-sh.sh", "by-zsh.sh", "by-dot.sh"]) fx.put("scripts/verify/" + name, "#!/bin/bash\n" + STAMP_EXIT);
+  fx.put("scripts/verify/by-node.js", 'if (require("fs").existsSync("x.stamp")) process.exit(0);\n');
+  fx.put("scripts/verify/by-spawn.sh", "#!/bin/bash\n" + STAMP_EXIT);
+  fx.put("scripts/verify/new-row.js", 'const { spawnSync } = require("node:child_process");\nconst path = require("node:path");\nspawnSync("bash", [path.join(__dirname, "by-spawn.sh")]);\n');
+  fx.put("scripts/verify/new-row.sh", "#!/bin/bash\nbash scripts/verify/by-bash.sh --fast\nsh \"$SCRIPT_DIR/by-sh.sh\"\nzsh scripts/verify/by-zsh.sh\ncd scripts/verify && ./by-dot.sh\nnode \"$(dirname \"$0\")/by-node.js\" || exit 1\nnode scripts/verify/new-row.js\n");
+  fx.addRow("scripts/verify/new-row.sh");
+  const found = fx.problems().join("\n");
+  for (const rel of ["scripts/build/unit-step.sh", "scripts/verify/check-schemes.js", "scripts/verify/lib/suite-extra.sh", "scripts/verify/by-bash.sh", "scripts/verify/by-sh.sh", "scripts/verify/by-zsh.sh", "scripts/verify/by-dot.sh", "scripts/verify/by-node.js", "scripts/verify/by-spawn.sh"]) readsIn(found, rel);
+});
+
+test("a script the gate runs by a name the check cannot find fails", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/verify/verify-arch.sh", "set -uo pipefail\n", 'set -uo pipefail\nbash "$SCRIPT_DIR/lib/gone-step.sh" || status=1\n');
+  assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: scripts\/verify\/verify-arch\.sh runs a script the check cannot find \(bash "\$SCRIPT_DIR\/lib\/gone-step\.sh" \|\| status=1\), .* at scripts\/verify\/verify-arch\.sh:3\. /m);
+});
+
+// The [Lint] and [Arch] Detect phases of project.yml run parentodo-ios/scripts in every gate build.
+test("a stamp read in parentodo-ios/scripts fails", (t) => {
+  const fx = tree(t);
+  fx.put("parentodo-ios/scripts/new-phase.sh", "#!/bin/bash\n" + STAMP_EXIT);
+  readsIn(fx.problems().join("\n"), "parentodo-ios/scripts/new-phase.sh");
 });
