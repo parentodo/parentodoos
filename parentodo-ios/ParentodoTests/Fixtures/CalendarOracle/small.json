@@ -107112,7 +107112,7 @@
   ],
   "generator": "calendar-oracle 1",
   "python": "3.14.7",
-  "schedule_shift_rules_sha256": "96cf206c157489c0566d5266ce683b932c5729fa5deb94ce728f40d2dee29d8c",
+  "schedule_shift_rules_sha256": "2b8fb9c76bf45031cf945c5c06eecddbbc758f61b7cf5df7a0b6eb21b6ef1fcd",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
    "zones": {
