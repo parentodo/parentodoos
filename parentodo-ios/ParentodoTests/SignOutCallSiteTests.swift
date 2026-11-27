@@ -16,7 +16,7 @@ struct SignOutCallSiteTests {
     /// SignInService calls it 3 times: prepareSession (.sessionInvalid when the signed-in session cannot be prepared),
     /// refuseDeletedAccount (an already-requested deletion) and checkExistingSession (the session ended: account gone or invalid).
     private static let sessionSignOutCallers: [String: Int] = [
-        "AccountDeletionViewModel.swift": 1,
+        "AccountDeletionService.swift": 1,
         "SettingViewModel.swift": 1,
         "SignInService.swift": 3
     ]
