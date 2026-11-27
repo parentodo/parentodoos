@@ -39,14 +39,16 @@ build_scratch_root() {
 derived_data_root() { build_scratch_root DerivedData /tmp; }
 
 # -H: a symlinked Intermediates.noindex is still searched. A stamp that is a symlink goes too, since gate-stamp.sh
-# reads through it. find -delete exits 0 when an unlink fails, so a second find proves none is left.
+# reads through it. find -delete exits 0 when an unlink fails, so a second find proves none is left. Each find's own
+# status counts: a caller that tests the result ("|| exit 1") turns set -e off in here, and a folder find cannot list
+# hides its stamps from both.
 remove_gate_stamps() {
-  local intermediates="$1/Build/Intermediates.noindex" left
+  local intermediates="$1/Build/Intermediates.noindex" left status=0
   [ -d "$intermediates" ] || return 0
-  find -H "$intermediates" -name 'gate-*.stamp' \( -type f -o -type l \) -delete
-  left="$(find -H "$intermediates" -name 'gate-*.stamp' \( -type f -o -type l \) -print)"
-  if [ -n "$left" ]; then
-    echo "remove_gate_stamps: could not remove the gate-stamp.sh stamps, so a gate build would skip on them: $left" >&2
+  find -H "$intermediates" -name 'gate-*.stamp' \( -type f -o -type l \) -delete || status=$?
+  left="$(find -H "$intermediates" -name 'gate-*.stamp' \( -type f -o -type l \) -print)" || status=$?
+  if [ "$status" -ne 0 ] || [ -n "$left" ]; then
+    echo "remove_gate_stamps: could not remove the gate-stamp.sh stamps under $intermediates (find exit $status), so a gate build would skip on them: ${left:-a folder find cannot search}. Fix: make that folder readable and writable, or delete $1." >&2
     return 1
   fi
 }

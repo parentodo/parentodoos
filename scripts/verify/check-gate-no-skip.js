@@ -130,9 +130,9 @@ const ALLOW = [
   ], reason: "writes the check pass; the merge gate still records" },
   { file: "scripts/build/build-paths.sh", scope: "remove_gate_stamps", lines: [
     "remove_gate_stamps() {",
-    "find -H \"$intermediates\" -name 'gate-*.stamp' \\( -type f -o -type l \\) -delete",
-    "left=\"$(find -H \"$intermediates\" -name 'gate-*.stamp' \\( -type f -o -type l \\) -print)\"",
-    "echo \"remove_gate_stamps: could not remove the gate-stamp.sh stamps, so a gate build would skip on them: $left\" >&2",
+    "find -H \"$intermediates\" -name 'gate-*.stamp' \\( -type f -o -type l \\) -delete || status=$?",
+    "left=\"$(find -H \"$intermediates\" -name 'gate-*.stamp' \\( -type f -o -type l \\) -print)\" || status=$?",
+    "echo \"remove_gate_stamps: could not remove the gate-stamp.sh stamps under $intermediates (find exit $status), so a gate build would skip on them: ${left:-a folder find cannot search}. Fix: make that folder readable and writable, or delete $1.\" >&2",
   ], reason: "deletes the gate-stamp.sh stamps and fails when one stays; skips nothing" },
   { file: "scripts/release/release-verify.sh", scope: "(top)", line: 'remove_gate_stamps "$RELEASE_APP_DD"', reason: "deletes the stamps of the app_build DerivedData before its xcodebuild" },
   { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'stamp="$DERIVED_FILE_DIR/gate-$name.stamp"', reason: GATE_XCODEBUILD },
