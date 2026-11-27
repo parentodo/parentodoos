@@ -108,6 +108,15 @@ Contract for one check
     { echo "ID: building X once, about N minutes." >&3; } 2>/dev/null || echo "ID: ..." >&2
 - A git command that fails must fail the check. Put its output in a variable first (list="$(git diff ...)"); a
   failure inside "< <(git ...)" or inside "[ -n "$(git ...)" ]" is lost.
+- Nothing to judge (--staged only): a check that has nothing staged to look at says so through select_staged, never through an
+  early "exit 0" of its own. In the --staged arm: source scripts/verify/lib/select.sh, then
+    select_staged <ID> [--present|--deleted] -- <pathspec>...
+  Pathspecs are git pathspecs (":(glob)" where a regex had a "[^/]+" part), none means every staged path; --present drops
+  deleted paths, --deleted keeps only them. When something is staged under them it returns and SELECTED holds the paths.
+  When nothing is, it records "skipped: <ID>: nothing staged under ..." and exits 0: the runner collects the records and
+  its summary line names those checks ("...; 3 had nothing staged to judge: 10, 11, 12"); by hand the line is on
+  descriptor 3, else stderr. When git or node fails it prints "<ID>: ... at scripts/verify/lib/select.js:1. Fix: ..." and
+  exits 1, so a failed listing is never read as an empty one. Node checks call selectStaged from lib/select.js.
 - Existing violations: fix them, or add a ratchet baseline (a JSON file with a count and a reason per file) that
   fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions.
 - Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the

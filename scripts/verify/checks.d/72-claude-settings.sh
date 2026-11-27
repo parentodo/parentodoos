@@ -9,7 +9,7 @@ mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "CLAUDE-SETTINGS: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
   # Deletions count: removing a file a skill, a link or a hook needs is a finding.
-  staged="$(node scripts/verify/lib/changed-paths.js --staged)"
-  grep -E '^(\.claude/|scripts/verify/agent-command-(policy|shell|rules)\.js$)' <<<"$staged" >/dev/null || exit 0
+  source scripts/verify/lib/select.sh
+  select_staged CLAUDE-SETTINGS -- .claude/ scripts/verify/agent-command-policy.js scripts/verify/agent-command-shell.js scripts/verify/agent-command-rules.js
 fi
 exec node scripts/verify/check-claude-settings.js --root "$root"

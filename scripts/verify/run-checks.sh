@@ -25,6 +25,10 @@
 # HEAD's tree, and then runs its tree checks without a pass on a snapshot of HEAD (--commit HEAD), so an ignored file of
 # the checkout cannot make a pass. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
+# A check with nothing staged to judge records one "skipped: <ID>: ..." line through select_staged
+# (scripts/verify/lib/select.sh) in a folder of this run (PARENTODO_CHECK_SKIP_DIR, one file named PARENTODO_CHECK_NAME per
+# check), and the summary line names those checks ("; 3 had nothing staged to judge: 10, 11, 12"), so a pass that judged
+# nothing never reads like one that did.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
 set -euo pipefail
@@ -72,7 +76,9 @@ clean_tree() {
 args=("$mode")
 snapshot=""
 scratch=""
+skips="$(mktemp -d "${TMPDIR:-/tmp}/parentodo-skips.XXXXXX")"
 cleanup() {
+  rm -rf "$skips"
   [ -n "$scratch" ] || return 0
   [ -z "$snapshot" ] || git -C "$home" worktree remove --force "$snapshot" >/dev/null 2>&1 || { rm -rf "$snapshot"; git -C "$home" worktree prune >/dev/null 2>&1 || true; }
   rm -rf "$scratch"
@@ -178,6 +184,7 @@ passed_staged=()
 
 ran=0
 hits=0
+skipped=()
 failed=""
 # --all: the tree checks without a pass, which run on the snapshot below and not on the files on disk.
 fresh=()
@@ -203,11 +210,13 @@ run_check() {
     return 0
   fi
   ran=$((ran + 1))
+  rm -f "$skips/${name%.sh}"
   [ "${PARENTODO_CHECKS_TIMING:-}" != 1 ] || began="$(now)"
   # Descriptor 3 is the terminal: a check writes a progress line there before slow work.
-  output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" "$check" "$@" 3>&2 2>&1)" || status=$?
+  output="$(cd "$root" && PARENTODO_CHECK_ROOT="$root" PARENTODO_CHECK_SKIP_DIR="$skips" PARENTODO_CHECK_NAME="${name%.sh}" "$check" "$@" 3>&2 2>&1)" || status=$?
   [ -z "$began" ] || printf '%s %ss\n' "$name" "$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(now)" "$began")" >&2
   if [ "$status" -eq 0 ]; then
+    [ ! -f "$skips/${name%.sh}" ] || skipped+=("${name%%-*}")
     if has_stamp "$slot tree ${name%.sh}"; then
       if [ "$slot" = staged ]; then passed_staged+=("${name%.sh}"); else passed_all+=("${name%.sh}"); fi
     fi
@@ -278,8 +287,10 @@ if [ $((ran + hits)) -eq 0 ]; then
   fi
   refuse "RUN-CHECKS: no check ran, so nothing was verified, at scripts/verify/checks.d. Fix: restore the checks with git checkout dev/build -- scripts/verify/checks.d && git add scripts/verify/checks.d"
 fi
+nothing=""
+[ ${#skipped[@]} -eq 0 ] || nothing="; ${#skipped[@]} had nothing staged to judge: $(IFS=,; printf '%s' "${skipped[*]}" | sed 's/,/, /g')"
 if [ "$hits" -gt 0 ]; then
-  echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)"
+  echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)$nothing"
 else
-  echo "run-checks: $ran checks passed ($mode on $what)"
+  echo "run-checks: $ran checks passed ($mode on $what)$nothing"
 fi

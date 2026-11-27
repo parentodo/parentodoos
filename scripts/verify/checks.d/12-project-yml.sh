@@ -7,7 +7,7 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 yml=parentodo-ios/project.yml
 case "${1:-}" in
-  --staged) git diff --cached --quiet -- "$yml" && exit 0 ;;
+  --staged) source scripts/verify/lib/select.sh; select_staged PROJECT-YML -- "$yml" ;;
   --all) ;;
   *) echo "usage: 12-project-yml.sh --staged|--all" >&2; exit 2 ;;
 esac

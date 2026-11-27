@@ -8,10 +8,8 @@ cd "$root"
 mode="${1:---all}"
 case "$mode" in --staged|--all) ;; *) echo "SIMULATOR-GUARD: unknown mode '$mode' at scripts/verify/checks.d/$(basename "$0"):1. Fix: pass --staged or --all." >&2; exit 1 ;; esac
 if [ "$mode" = --staged ]; then
-  staged="$(node scripts/verify/lib/changed-paths.js --staged --present)"
-  [ -n "$staged" ] || exit 0
-  files=()
-  while IFS= read -r f; do files+=("$f"); done <<<"$staged"
-  exec node scripts/verify/check-simulator-guard.js --root "$root" --files "${files[@]}"
+  source scripts/verify/lib/select.sh
+  select_staged SIMULATOR-GUARD --present
+  exec node scripts/verify/check-simulator-guard.js --root "$root" --files "${SELECTED[@]}"
 fi
 exec node scripts/verify/check-simulator-guard.js --root "$root"

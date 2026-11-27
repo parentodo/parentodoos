@@ -10,9 +10,8 @@ mode="${1:---all}"
 root="."
 TOKEN_DIR=parentodo-ios/Parentodo/Sources/DesignSystem/Tokens
 if [ "$mode" = "--staged" ]; then
-  # The list goes through a variable: in a pipe, grep -q exits at the first match and pipefail reads the writer's SIGPIPE as "no match".
-  staged="$(node scripts/verify/lib/changed-paths.js --staged)"
-  grep -E '^(tokens/|parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/|scripts/tools/(generate-tokens|check-token-contrast|token-contrast))' <<<"$staged" >/dev/null || exit 0
+  source scripts/verify/lib/select.sh
+  select_staged TOKENS -- tokens/ parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/ 'scripts/tools/generate-tokens*' 'scripts/tools/check-token-contrast*' 'scripts/tools/token-contrast*'
   root="$(mktemp -d)"
   trap 'rm -rf "$root"' EXIT
   git checkout-index --prefix="$root/" -- tokens/tokens.json "$TOKEN_DIR/DSColor.swift" "$TOKEN_DIR/DSFont.swift" "$TOKEN_DIR/DSDimension.swift" \

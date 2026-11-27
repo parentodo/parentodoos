@@ -10,7 +10,8 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    git diff --cached --quiet -- scripts/verify/arch-ratchet-baseline.json && exit 0 ;;
+    source scripts/verify/lib/select.sh
+    select_staged ARCH_BASELINE_SITES -- scripts/verify/arch-ratchet-baseline.json ;;
   --all)
     exit 0 ;;
   *) echo "usage: 32-arch-baseline-sites.sh --staged|--all" >&2; exit 2 ;;

@@ -14,11 +14,19 @@ case "${1:-}" in
   --staged)
     rules="$(node scripts/verify/lib/changed-paths.js --staged -- parentodo-ios/.swiftlint.yml scripts/verify/checks.d/10-swiftlint.sh)"
     if [ -n "$rules" ]; then list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")"
-    else list="$(node scripts/verify/lib/changed-paths.js --staged --present -- "${paths[@]}")"; fi ;;
+    else
+      source scripts/verify/lib/select.sh
+      select_staged SWIFTLINT --present -- "${paths[@]}"
+      list="$(printf '%s\n' "${SELECTED[@]}")"
+    fi ;;
   --all) list="$(git -c core.quotePath=false ls-files -- "${paths[@]}")" ;;
   *) echo "usage: 10-swiftlint.sh --staged|--all" >&2; exit 2 ;;
 esac
-[ -n "$list" ] || exit 0
+# --all, or a changed rule file, with no tracked Swift file: a lint of nothing must not read as a pass.
+if [ -z "$list" ]; then
+  echo "SWIFTLINT: no tracked Swift file under parentodo-ios/Parentodo/Sources, so nothing was linted, at parentodo-ios/.swiftlint.yml:1. Fix: restore the app sources (git checkout dev/build -- parentodo-ios/Parentodo/Sources), or change the path list of this check if they moved."
+  exit 1
+fi
 files=()
 while IFS= read -r f; do files+=("${f#parentodo-ios/}"); done <<<"$list"
 

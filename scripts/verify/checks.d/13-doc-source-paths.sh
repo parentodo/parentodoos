@@ -6,11 +6,10 @@ cd "${PARENTODO_CHECK_ROOT:-"$(dirname "$0")/../../.."}"
 
 case "${1:-}" in
   --staged)
-    # A doc edit can add a dangling path, and a deleted or renamed source file can leave one behind.
-    # Each list goes through a variable so that a git failure stops the check instead of reading as "nothing staged".
-    docs="$(node scripts/verify/lib/changed-paths.js --staged -- '*.md')"
-    gone="$(node scripts/verify/lib/changed-paths.js --staged --deleted -- 'parentodo-ios/Parentodo/Sources/*.swift')"
-    [ -n "$docs$gone" ] || exit 0 ;;
+    # A doc edit can add a dangling path, and a deleted or renamed source file can leave one behind. Any staged Swift
+    # source runs the check too (it needed only the deleted ones): one selection is a union, not two.
+    source scripts/verify/lib/select.sh
+    select_staged DOC-PATH -- '*.md' 'parentodo-ios/Parentodo/Sources/*.swift' ;;
   --all) ;;
   *) echo "usage: 13-doc-source-paths.sh --staged|--all" >&2; exit 2 ;;
 esac

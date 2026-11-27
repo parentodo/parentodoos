@@ -34,8 +34,9 @@ if [ "$mode" = "--staged" ]; then
   trap 'rm -rf "$work"' EXIT
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
-  (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
-  [ -s "$work/changed" ] || exit 0
+  source "$root/scripts/verify/lib/select.sh"
+  PARENTODO_CHECK_ROOT="$root" select_staged FUNCTIONS
+  printf '%s\0' "${SELECTED[@]}" > "$work/changed"
 fi
 if [ "$mode" != --warm ] && ! command -v node >/dev/null 2>&1; then
   echo "FUNCTIONS:NODE_MISSING: node is not installed, so the Cloud Functions tests cannot run, at functions/package.json:1. Fix: brew install node, or run: make setup INSTALL=1" >&2

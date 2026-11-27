@@ -31,7 +31,7 @@ function sandbox(t, check, files, copies = []) {
   git("init", "-q", "-b", "lane");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
-  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", ...copies]) {
+  for (const file of [`scripts/verify/checks.d/${check}`, "scripts/verify/lib/changed-paths.js", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", ...copies]) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(repo, file));
   }
