@@ -66,6 +66,30 @@ extension TodoRepository {
         return components == DateComponents() ? nil : components
     }
 
+    nonisolated func decodeMember(id: String, data: [String: Any]) -> FamilyMemberInfo? {
+        guard let name = data["name"] as? String,
+              let role = data["role"] as? String,
+              let gender = data["gender"] as? String else { return nil }
+        return FamilyMemberInfo(
+            id: id,
+            name: name,
+            role: role,
+            gender: gender,
+            isBorn: data["is_born"] as? Bool ?? true,
+            birthDate: MemberBirthDate.localDate(
+                civilDate: data["birth_civil_date"] as? String,
+                timestamp: (data["birth_date"] as? Timestamp)?.dateValue()
+            ),
+            birthCivilDate: data["birth_civil_date"] as? String,
+            anchors: decodeMemberAnchors(data["anchors"]),
+            archivedAt: (data["archived_at"] as? Timestamp)?.dateValue(),
+            archivedBy: data["archived_by"] as? String,
+            deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
+            scheduledHardDeleteAt: (data["scheduled_hard_delete_at"] as? Timestamp)?.dateValue(),
+            userId: data["user_id"] as? String
+        )
+    }
+
     nonisolated func decodeMemberAnchors(_ value: Any?) -> [MemberAnchor] {
         guard let rows = value as? [[String: Any]] else { return [] }
         return rows.compactMap { row in

@@ -17,7 +17,7 @@ v1과 다른 점: 독립 설계 도전(``/work/min-version-design-challenge.md`,
   - Rules가 거부한 Todo 생성은 지금처럼 `queued`로 남아 재시도한다.
 - **게이트가 막는 것과 못 막는 것(v2에서 고침, B2).**
   - 막는 것: drain이 하는 Todo 쓰기(Guide Todo, 사용자 정의 Todo, 상태 변경 등 작업 처리), 그리고 새 작업 생성.
-  - 못 막는 것: Firestore SDK가 이미 들고 있는 대기 쓰기. 작업 문서(`setData(..., completion: nil)`, `TodoMutationQueueRepository.swift:121`, `FirestoreTodoSyncStorage.swift:13-18`)와 큐 밖 직접 쓰기(예: `TodoRepository.swift:220-226` `saveBriefingConfig`의 `completion: nil`, 가족·Member·사용자 문서)는 온라인이 되면 SDK가 게이트와 상관없이 보낸다. Firebase 문서: "When the device comes back online, Cloud Firestore synchronizes any local changes made by your app to the Cloud Firestore backend."(https://firebase.google.com/docs/firestore/manage-data/enable-offline)
+  - 못 막는 것: Firestore SDK가 이미 들고 있는 대기 쓰기. 작업 문서(`setData(..., completion: nil)`, `TodoMutationQueueRepository.swift:121`, `FirestoreTodoSyncStorage.swift:13-18`)와 큐 밖 직접 쓰기(예: `TodoRepository.swift:197-203` `saveBriefingConfig`의 `completion: nil`, 가족·Member·사용자 문서)는 온라인이 되면 SDK가 게이트와 상관없이 보낸다. Firebase 문서: "When the device comes back online, Cloud Firestore synchronizes any local changes made by your app to the Cloud Firestore backend."(https://firebase.google.com/docs/firestore/manage-data/enable-offline)
   - 결론: 이 게이트로 필수화할 수 있는 것은 **drain 트랜잭션만 쓰는 문서**(Todo 문서)뿐이다. 작업 문서와 큐 밖 컬렉션의 필수화는 이 게이트로 풀리지 않는다(4절에서 무조건 실패).
 - 범위 밖: Android, 서버 callable의 버전 거부, phase 2 자체, 작업 문서·큐 밖 컬렉션의 필수화.
 
