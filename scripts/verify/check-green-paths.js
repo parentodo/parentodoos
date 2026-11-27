@@ -5,7 +5,8 @@
 //                    the script's last top-level statement. It ends the check before, or instead of, its verdict.
 //                    "Nothing staged to judge" goes through select_staged (scripts/verify/lib/select.sh), and a
 //                    success is written as a fall-through to the end of the script.
-// SWALLOWED-RESULT   in checks.d, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh and lib/select.sh,
+// SWALLOWED-RESULT   in checks.d, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh and
+//                    preflight/script-test-files.sh (the list of script tests the gate and the red proof share),
 //                    "A || B" where B erases A's status (true, :, exit 0, return 0, an assignment that keeps no
 //                    failure) and A is a command whose status is a result. Kept by construction: "|| status=$?",
 //                    "|| rc=1", "|| echo dirty" and the descriptor-3 idiom (B prints), a test or a cleanup on the left.
@@ -30,7 +31,7 @@ const CHECKS = "scripts/verify/checks.d/*.sh";
 // Git pathspecs, the one list: the files to scan and the --staged trigger both come from it.
 const SCOPE = {
   "GREEN-PATH": [CHECKS],
-  "SWALLOWED-RESULT": [CHECKS, "scripts/verify/run-checks.sh", "scripts/verify/run-merge-gate.sh", "scripts/build/local-build.sh", "scripts/verify/lib/select.sh"],
+  "SWALLOWED-RESULT": [CHECKS, "scripts/verify/run-checks.sh", "scripts/verify/run-merge-gate.sh", "scripts/build/local-build.sh", "scripts/verify/lib/select.sh", "scripts/verify/preflight/script-test-files.sh"],
 };
 const COUNTS = "scripts/verify/green-ok-counts.json";
 const SELF = ["scripts/verify/check-green-paths.js", "scripts/verify/lib/shell-ast.js", "scripts/verify/shell-parser"];
