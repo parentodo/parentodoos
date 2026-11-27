@@ -84,6 +84,13 @@ function attackPrompt(head) {
   return `prereview-brief: ${crypto.createHash("sha256").update(brief).digest("hex")}\n\n${brief}\nHead: ${head}\n`;
 }
 
+// Code Mode hands a subagent its prompt inside a wrapper: a block with what the user typed, then the computed task
+// with every line indented by two spaces.
+function codeModePrompt(task, typed = "attack the lane") {
+  const indent = (text) => text.replace(/\n$/, "").split("\n").map((line) => `  ${line}`).join("\n");
+  return `[Code Mode — what the user asked] The user typed the request below. It is background: do only the computed task that follows it.\n${indent(typed)}\n\n[Workflow harness — computed task] The harness indents every line of the computed text. The computed task text follows:\n${indent(task)}`;
+}
+
 // The transcript Claude Code leaves for a subagent: agent-<id>.jsonl and agent-<id>.meta.json under the config dir.
 function writeTranscript(id, head, { prompt = attackPrompt(head), config = CONFIG_DIR, session = "session-1" } = {}) {
   const short = id.split(":")[2];
@@ -267,4 +274,4 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-module.exports = { PLAYBOOK, playbookLine, writeSession, attackerOf, attackPrompt, writeTranscript, attackSection, withAttack, addAttack, CONFIG_DIR, briefPath, REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+module.exports = { codeModePrompt, PLAYBOOK, playbookLine, writeSession, attackerOf, attackPrompt, writeTranscript, attackSection, withAttack, addAttack, CONFIG_DIR, briefPath, REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };

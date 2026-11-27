@@ -40,6 +40,27 @@ function promptText(message) {
   return Array.isArray(content) ? content.filter((p) => p && p.type === "text").map((p) => p.text).join("\n") : "";
 }
 
+// The brief block of a first prompt: the digest line, then every line of the brief in order. A harness may wrap the
+// prompt and indent it (Code Mode does both), so the whitespace before the digest line is the prefix each brief line
+// carries. Returns the prompt lines, that prefix and the index of the line after the block.
+function briefBlock(first, brief, file) {
+  const text = fs.readFileSync(brief, "utf8");
+  const marker = `prereview-brief: ${sha256(Buffer.from(text, "utf8"))}`;
+  const lines = first.split("\n");
+  const at = lines.findIndex((line) => line.trim() === marker);
+  if (at < 0) fail(`the first prompt in ${file} has no line "${marker}", so it did not get the standard brief`);
+  const prefix = lines[at].slice(0, lines[at].indexOf(marker));
+  let next = at + 1;
+  while (next < lines.length && lines[next].trim() === "") next += 1;
+  for (const want of text.replace(/^\n+|\s+$/g, "").split("\n")) {
+    const got = lines[next];
+    const same = got !== undefined && (want.trim() === "" ? got.trim() === "" : got.trimEnd() === (prefix + want).trimEnd());
+    if (!same) fail(`the first prompt in ${file} names the brief digest but not its text, so the brief was replaced`);
+    next += 1;
+  }
+  return { lines, prefix, next };
+}
+
 function find(id, head, brief, given) {
   let file = given;
   if (!file) {
@@ -60,10 +81,7 @@ function find(id, head, brief, given) {
   }
   if (!sidechain) fail(`${file} is not a subagent transcript (no isSidechain line)`);
   if (first === null) fail(`${file} has no prompt`);
-  const text = fs.readFileSync(brief, "utf8");
-  const marker = `prereview-brief: ${sha256(Buffer.from(text, "utf8"))}`;
-  if (!first.includes(marker)) fail(`the first prompt in ${file} has no line "${marker}", so it did not get the standard brief`);
-  if (!first.includes(text.trim())) fail(`the first prompt in ${file} names the brief digest but not its text, so the brief was replaced`);
+  briefBlock(first, brief, file);
   if (!first.includes(head)) fail(`the first prompt in ${file} does not name head ${head}`);
   let model = "unknown";
   try { model = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")).pickedEffortModel || "unknown"; } catch {}

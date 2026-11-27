@@ -5,7 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { storeCopy, record, checkRange, outputOf, hooksPath } = require("./review-receipt.fixture.js");
-const { PLAYBOOK, writeSession, attackerOf, attackPrompt, writeTranscript, laneReport, REVIEWER, AUTHOR, stampReport, scriptPath, gitEnv, git, run, makeRepo, commit, receiptDir } = require("./review-receipt.fixture.js");
+const { codeModePrompt, briefPath, PLAYBOOK, writeSession, attackerOf, attackPrompt, writeTranscript, laneReport, REVIEWER, AUTHOR, stampReport, scriptPath, gitEnv, git, run, makeRepo, commit, receiptDir } = require("./review-receipt.fixture.js");
 
 // Records an APPROVE receipt with a lane report that mutate(text, head) has changed; returns the repo, head and result.
 function recordWith(t, { mutate = (text) => text, author = AUTHOR, args = [], before = () => {} } = {}) {
@@ -68,6 +68,21 @@ test("a brief with its text replaced is refused, and an attacker of another runt
   assert.equal(ok.recorded.status, 0, ok.recorded.stderr);
   assert.match(fs.readFileSync(path.join(receiptDir(ok.repo), ok.head + ".json"), "utf8"), /"attackerTranscripts": "agent:codex:thread-9999 [0-9a-f]{64} \d+ /);
   refused(recordWith(t, { mutate, args: ["--attacker-transcript", "agent:codex:other-1234=" + file] }).recorded, /--attacker-transcript names "agent:codex:other-1234", which is no Attacker/);
+});
+
+test("a brief that Code Mode wrapped and indented is found; a changed, shortened or reordered brief is not", (t) => {
+  const withPrompt = (change) => recordWith(t, { mutate: (text, head) => {
+    writeTranscript(attackerOf(head), head, { prompt: codeModePrompt(change(attackPrompt(head)) + "Also attack the import path.\n") });
+    return text;
+  } }).recorded;
+  const wrapped = withPrompt((prompt) => prompt);
+  assert.equal(wrapped.status, 0, wrapped.stderr);
+  const lines = fs.readFileSync(briefPath, "utf8").trimEnd().split("\n");
+  const replaced = /REPORT-PREREVIEW: .*names the brief digest but not its text, so the brief was replaced/;
+  refused(withPrompt((prompt) => prompt.replace(lines[5], lines[5].replace("green", "red"))), replaced);
+  refused(withPrompt((prompt) => prompt.replace(lines[lines.length - 1] + "\n", "")), replaced);
+  refused(withPrompt((prompt) => prompt.replace(lines[8] + "\n" + lines[9], lines[9] + "\n" + lines[8])), replaced);
+  refused(withPrompt((prompt) => prompt.replace(/^prereview-brief: .*$/m, (line) => "see " + line)), /REPORT-PREREVIEW: .*has no line "prereview-brief: /);
 });
 
 test("the receipt keeps the transcript hash, and verify-report refuses a transcript that no longer starts with it", (t) => {
