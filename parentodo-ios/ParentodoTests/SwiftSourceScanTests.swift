@@ -80,6 +80,15 @@ struct SwiftSourceScanTests {
         #expect(kept.matches(of: #"app.buttons[""#).first?.following.prefix(5) == #"Save""#)
     }
 
+    @Test("a / that cannot open a regex (unbalanced ), or a space before the closing /) stays code")
+    func slashesThatAreNotRegex() {
+        let needle = ".signOut(reason:"
+        #expect(Self.sdkLines("let p = xs.reduce(1, /); try await session.signOut(reason: .x) // note\n", of: needle) == [1])
+        #expect(Self.sdkLines("let p = xs.reduce(1, /); try await session.signOut(reason: .x); let h = w/2\n", of: needle) == [1])
+        #expect(Self.sdkLines("let q = zip(a, b).map(/); session.signOut(reason: .x); let h = w/2\n", of: needle) == [1])
+        #expect(Self.sdkLines("let v = f(1, /b, session.signOut(reason: .x) /)\n", of: needle) == [1])
+    }
+
     @Test("a CRLF file scans like an LF one, and a combining mark after a quote leaves it a quote")
     func lineEndsAndScalars() {
         #expect(Self.sdkLines("// note\r\nlet db = Firestore.firestore()\r\n") == [2])
