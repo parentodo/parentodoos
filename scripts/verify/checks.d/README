@@ -158,7 +158,8 @@ The runner fails when
 
 Number ranges in use
 - 10-19 iOS source and docs: scripts/verify/checks.d/10-swiftlint.sh, scripts/verify/checks.d/11-architecture.sh,
-  scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh
+  scripts/verify/checks.d/12-project-yml.sh, scripts/verify/checks.d/13-doc-source-paths.sh,
+  scripts/verify/checks.d/15-ios-source-scans.sh
 - 20-29 shell scripts: scripts/verify/checks.d/20-shell-pipefail.sh
 - 40-49 models, design tokens, words and project settings: scripts/verify/checks.d/40-formal-sync.sh,
   scripts/verify/checks.d/41-tokens.sh, scripts/verify/checks.d/42-glossary.sh, scripts/verify/checks.d/43-formal-model.sh,

@@ -1,0 +1,196 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync, spawnSync } = require("node:child_process");
+
+const { scan, looksLikeAccessibilityIdentifier, UNTRACKED_PRESENTATIONS } = require("./check-ios-source-scans.js");
+
+const SOURCES = "parentodo-ios/Parentodo/Sources";
+const UI_TESTS = "parentodo-ios/ParentodoUITests";
+const TOOL = "scripts/verify/check-ios-source-scans.js";
+
+// A tree that breaks no rule. The LoginViewModel lines are the three callers of 8756773e. Each file the analytics
+// allowlist excuses gets a presentation, so no exception is stale.
+const CLEAN = {
+  ...Object.fromEntries(Object.keys(UNTRACKED_PRESENTATIONS).map((file) => [`${SOURCES}/${file}`, "        .sheet(isPresented: $shown) { Detail() }\n"])),
+  [`${SOURCES}/App/ParentodoApp.swift`]: [
+    "@main struct ParentodoApp: App {",
+    "    init() {",
+    "        if UserRepository.useEmulators {",
+    "            FirebaseAnalyticsRepository.disableCollection()",
+    "        } else {",
+    "            FirebaseAnalyticsRepository.enableCollection()",
+    "        }",
+    "        try? Auth.auth().signOut()",
+    "    }",
+    "}",
+  ].join("\n"),
+  [`${SOURCES}/App/Session.swift`]: "    func signOut(reason: SignOutReason) async throws {\n            try await signOut(reason: .signedOutBySDK)\n",
+  [`${SOURCES}/App/DeviceDataEraser.swift`]: "                try authRepository.signOut()\n",
+  [`${SOURCES}/App/FirestoreFactory.swift`]: "        let firestore = Firestore.firestore(database: database)\n",
+  [`${SOURCES}/Repositories/AuthRepository.swift`]: "            try Auth.auth().signOut()\n            GIDSignIn.sharedInstance.signOut()\n",
+  [`${SOURCES}/ViewModels/LoginViewModel.swift`]: [
+    "            try? await session.signOut(reason: .sessionInvalid)",
+    "            try await session.signOut(reason: .accountDeleted(AccountDeletionNotice(state: .alreadyRequested)))",
+    "            try? await session.signOut(reason: ended.accountGone ? .accountGone : .sessionInvalid)",
+  ].join("\n"),
+  [`${SOURCES}/ViewModels/AccountDeletionViewModel.swift`]: "            try await session.signOut(reason: .accountDeleted(notice))\n",
+  [`${SOURCES}/ViewModels/SettingViewModel.swift`]: "            try await session.signOut(reason: .userRequested)\n",
+  [`${SOURCES}/Views/Home/HomeView.swift`]: [
+    "        .sheet(isPresented: $adding) {",
+    "            AddTodoView().analyticsScreen(.addTodo)",
+    "        }",
+    "        // .fullScreenCover(isPresented: $old) { OldView() }",
+    '        Text("NavigationLink { AnalyticsScreen(rawValue: x) }")',
+  ].join("\n"),
+  [`${SOURCES}/Models/AnalyticsScreen.swift`]: "enum AnalyticsScreen: String { case addTodo }\n",
+  [`${UI_TESTS}/HomeUITests.swift`]: 'app.tabBars.buttons["tab-home"].tap()\napp.staticTexts["todo-row-\\(id)"].tap()\n',
+};
+
+function makeTree(t, overrides = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ios-scan-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries({ ...CLEAN, ...overrides })) {
+    if (text === null) continue;
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  }
+  return root;
+}
+
+const found = (root) => scan(root).map(({ rule, file, line }) => `${rule} ${file}:${line}`);
+const lineOfTool = (needle) => fs.readFileSync(path.join(__dirname, "check-ios-source-scans.js"), "utf8").split("\n").findIndex((line) => line.includes(needle)) + 1;
+
+test("the clean fixture and today's tree break no rule", (t) => {
+  assert.deepEqual(found(makeTree(t)), []);
+  assert.deepEqual(found(path.resolve(__dirname, "../..")), []);
+});
+
+test("RAW_SIGN_OUT: a raw Auth sign-out outside the three allowed files fails; one behind // does not", (t) => {
+  const root = makeTree(t, { [`${SOURCES}/Views/Setting/SettingView.swift`]: "// Auth.auth().signOut() was here\n        try? Auth.auth().signOut()\n" });
+  assert.deepEqual(found(root), [`RAW_SIGN_OUT ${SOURCES}/Views/Setting/SettingView.swift:2`]);
+});
+
+test("SESSION_SIGN_OUT_CALLERS: a caller added without the list fails, as 030eae87 added the third LoginViewModel call", (t) => {
+  const login = CLEAN[`${SOURCES}/ViewModels/LoginViewModel.swift`];
+  const added = makeTree(t, { [`${SOURCES}/ViewModels/LoginViewModel.swift`]: `${login}\n            try? await session.signOut(reason: .sessionInvalid)` });
+  assert.deepEqual(scan(added).map(({ rule, what }) => `${rule} ${what}`),
+    [`SESSION_SIGN_OUT_CALLERS LoginViewModel.swift calls Session.signOut(reason:) 4 time(s), but the caller list in ${TOOL} says 3`]);
+  const newFile = makeTree(t, { [`${SOURCES}/ViewModels/FamilyViewModel.swift`]: "\n  try await session.signOut(reason: .userRequested)\n" });
+  assert.deepEqual(found(newFile), [`SESSION_SIGN_OUT_CALLERS ${SOURCES}/ViewModels/FamilyViewModel.swift:2`]);
+});
+
+test("SESSION_SIGN_OUT_CALLERS: a pinned call site that is removed fails, and a pinned file that is gone names the list", (t) => {
+  const removed = makeTree(t, { [`${SOURCES}/ViewModels/LoginViewModel.swift`]: "            try? await session.signOut(reason: .sessionInvalid)\n            // try await session.signOut(reason: .accountDeleted(n))\n" });
+  assert.deepEqual(found(removed), [`SESSION_SIGN_OUT_CALLERS ${SOURCES}/ViewModels/LoginViewModel.swift:1`]);
+  const gone = makeTree(t, { [`${SOURCES}/ViewModels/SettingViewModel.swift`]: null });
+  assert.deepEqual(found(gone), [`SESSION_SIGN_OUT_CALLERS ${TOOL}:${lineOfTool('"SettingViewModel.swift":')}`]);
+});
+
+test("PASTEBOARD: UIPasteboard anywhere in Sources fails, comments included", (t) => {
+  const root = makeTree(t, { [`${SOURCES}/Views/Invite/InviteView.swift`]: "let token = UIPasteboard.general.string\n// UIPasteboard is banned\n" });
+  assert.deepEqual(found(root), [`PASTEBOARD ${SOURCES}/Views/Invite/InviteView.swift:1`, `PASTEBOARD ${SOURCES}/Views/Invite/InviteView.swift:2`]);
+});
+
+test("UI_TEST_VISIBLE_COPY: a UI test that finds an app element by visible copy fails", (t) => {
+  const root = makeTree(t, { [`${UI_TESTS}/LoginUITests.swift`]: 'app.buttons["tab-home"].tap(); app.buttons["Continue"].tap()\n\napp.tabBars.buttons["Home"].tap()\n' });
+  assert.deepEqual(scan(root).map(({ rule, file, line, what }) => `${rule} ${file}:${line} ${what.split(", ")[1]}`), [
+    `UI_TEST_VISIBLE_COPY ${UI_TESTS}/LoginUITests.swift:1 app.buttons["Continue"]`,
+    `UI_TEST_VISIBLE_COPY ${UI_TESTS}/LoginUITests.swift:3 app.tabBars.buttons["Home"]`,
+  ]);
+});
+
+test("UI_TEST_VISIBLE_COPY: the classifier accepts stable identifiers and rejects visible copy", () => {
+  const cases = [
+    ["todo-row-custom-id", true], ["tab-home", true], ["contents-guide-child-\\(guide.memberId)", true],
+    ["6 todos\nwere added.", false], ["Hello \\(name)", false], ["todo \\(count) items", false], ["\\(name)", false],
+    ["", false], ["parentodo-child-\\(name", false], ["Todo-Row-\\(id)", false], ["todo-row-\\( )", false],
+  ];
+  for (const [literal, accepted] of cases) {
+    assert.equal(looksLikeAccessibilityIdentifier(literal), accepted, `literal '${literal}' must be classed as ${accepted ? "stable" : "visible copy"}`);
+  }
+});
+
+test("ANALYTICS_SCREEN: a presented destination without a screen fails; markers in comments and strings do not count", (t) => {
+  const root = makeTree(t, { [`${SOURCES}/Views/Home/TodoDetailView.swift`]: [
+    "        // .analyticsScreen(.todoDetail)",
+    "        .navigationDestination(for: Todo.self) { TodoEditView(todo: $0) }",
+    '        Text(".analyticsScreen(")',
+  ].join("\n") });
+  assert.deepEqual(scan(root).map(({ rule, file, line, what }) => `${rule} ${file}:${line} ${what.split(": ")[1]}`),
+    [`ANALYTICS_SCREEN ${SOURCES}/Views/Home/TodoDetailView.swift:2 Views/Home/TodoDetailView.swift presents 1, declares 0`]);
+});
+
+test("ANALYTICS_ALLOWLIST: an exception whose file lost its presentation, or is gone, fails", (t) => {
+  const root = makeTree(t, {
+    [`${SOURCES}/Views/Onboarding/ChildProfileView.swift`]: '        // .sheet(isPresented: $showPicker)\n        Text(".sheet(")\n',
+    [`${SOURCES}/Views/Setting/SettingPresentationModifiers.swift`]: null,
+  });
+  assert.deepEqual(scan(root).map(({ rule, file, line, what }) => `${rule} ${file}:${line} ${what}`), [
+    `ANALYTICS_ALLOWLIST ${TOOL}:${lineOfTool('"Views/Onboarding/ChildProfileView.swift":')} Views/Onboarding/ChildProfileView.swift: no presentation left, so the exception is stale`,
+    `ANALYTICS_ALLOWLIST ${TOOL}:${lineOfTool('"Views/Setting/SettingPresentationModifiers.swift":')} Views/Setting/SettingPresentationModifiers.swift: file is gone`,
+  ]);
+});
+
+test("ANALYTICS_COLLECTION: collection must be off in one place, behind the emulator flag, and switched back on", (t) => {
+  const app = `${SOURCES}/App/ParentodoApp.swift`;
+  const ungated = makeTree(t, { [app]: "FirebaseAnalyticsRepository.disableCollection()\nFirebaseAnalyticsRepository.enableCollection()\n" });
+  assert.deepEqual(scan(ungated).map(({ rule, what }) => `${rule} ${what.slice(0, 40)}`), ["ANALYTICS_COLLECTION disabling collection must sit behind Use"]);
+  const twice = makeTree(t, { [app]: `${CLEAN[app]}\nFirebaseAnalyticsRepository.disableCollection()\n` });
+  assert.deepEqual(scan(twice).map(({ what }) => what), ["collection must be switched off in exactly one place, found 2"]);
+  const neverOn = makeTree(t, { [app]: "if UserRepository.useEmulators {\n    FirebaseAnalyticsRepository.disableCollection()\n}\n// FirebaseAnalyticsRepository.enableCollection()\n" });
+  assert.deepEqual(scan(neverOn).map(({ rule, file, line }) => `${rule} ${file}:${line}`), [`ANALYTICS_COLLECTION ${app}:2`]);
+});
+
+test("ANALYTICS_RAW_VALUE: AnalyticsScreen(rawValue:) in code fails, in a comment or a string it does not", (t) => {
+  const root = makeTree(t, { [`${SOURCES}/Services/Tracker.swift`]: "// AnalyticsScreen(rawValue: name)\nlet screen = AnalyticsScreen(rawValue: name)\n" });
+  assert.deepEqual(found(root), [`ANALYTICS_RAW_VALUE ${SOURCES}/Services/Tracker.swift:2`]);
+});
+
+test("GOOGLE_SILENT_RESTORE: restorePreviousSignIn anywhere in Sources fails", (t) => {
+  const root = makeTree(t, { [`${SOURCES}/Repositories/GoogleReauth.swift`]: "\n\nGIDSignIn.sharedInstance.restorePreviousSignIn { _, _ in }\n" });
+  assert.deepEqual(found(root), [`GOOGLE_SILENT_RESTORE ${SOURCES}/Repositories/GoogleReauth.swift:3`]);
+});
+
+test("FIRESTORE_FACTORY: Firestore.firestore( outside FirestoreFactory.swift fails; one behind // does not", (t) => {
+  const root = makeTree(t, { [`${SOURCES}/Repositories/TodoRepository.swift`]: "// Firestore.firestore() is wrapped\nlet db = Firestore.firestore()\n" });
+  assert.deepEqual(found(root), [`FIRESTORE_FACTORY ${SOURCES}/Repositories/TodoRepository.swift:2`]);
+});
+
+test("a tree reached through a symlink still yields Sources-relative paths and honors the exceptions", (t) => {
+  const real = makeTree(t, { [`${SOURCES}/Views/A.swift`]: ".sheet(isPresented: $x) { B() }\n" });
+  const link = path.join(os.tmpdir(), `ios-scan-link-${process.pid}-${Date.now()}`);
+  fs.symlinkSync(real, link);
+  t.after(() => fs.rmSync(link, { force: true }));
+  assert.deepEqual(scan(link).map(({ rule, what }) => `${rule} ${what.split(": ")[1]}`), ["ANALYTICS_SCREEN Views/A.swift presents 1, declares 0"]);
+});
+
+test("the hook check: --staged runs only for a change to a scanned folder or the check, --all always", (t) => {
+  const root = makeTree(t, { [`${SOURCES}/Views/Invite/InviteView.swift`]: "let token = UIPasteboard.general.string\n" });
+  for (const file of ["check-ios-source-scans.js", "lib/changed-paths.js"]) {
+    fs.mkdirSync(path.join(root, "scripts/verify/lib"), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, file), path.join(root, "scripts/verify", file));
+  }
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: root, encoding: "utf8" });
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const run = (mode) => spawnSync("node", ["scripts/verify/check-ios-source-scans.js", mode], { cwd: root, encoding: "utf8" });
+
+  fs.mkdirSync(path.join(root, "docs"));
+  fs.writeFileSync(path.join(root, "docs/note.md"), "x\n");
+  git("add", "docs/note.md");
+  assert.equal(run("--staged").status, 0, "a change outside the scanned folders runs nothing");
+
+  fs.appendFileSync(path.join(root, `${UI_TESTS}/HomeUITests.swift`), "\n");
+  git("add", "-A");
+  const staged = run("--staged");
+  assert.equal(staged.status, 1);
+  assert.match(staged.stdout, /^IOS-SCAN:PASTEBOARD: .* at parentodo-ios\/Parentodo\/Sources\/Views\/Invite\/InviteView.swift:1\. Fix: .+\.$/m);
+
+  git("commit", "-q", "-m", "ui test");
+  assert.equal(run("--all").status, 1, "--all scans the whole tree");
+  assert.equal(run("--bogus").status, 2);
+});

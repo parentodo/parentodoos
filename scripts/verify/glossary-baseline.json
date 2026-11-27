@@ -169,6 +169,10 @@
       "count": 1,
       "reason": "Fixture and baseline text that names an existing file, KoreanTemplates.swift; the file is baselined in glossary-baseline.json and goes with it"
     },
+    "scripts/verify/check-ios-source-scans.js": {
+      "count": 1,
+      "reason": "Existing app file name Views/Onboarding/TodoSetSelectionView.swift, listed in the analytics allowlist moved here from AnalyticsCoverageTests.swift; fix when the view is renamed and lower the count."
+    },
     "scripts/verify/check-siri-dialogs.test.js": {
       "count": 9,
       "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
