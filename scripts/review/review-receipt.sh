@@ -16,7 +16,8 @@
 # cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
 # clean when a receipt is recorded. This makes a forged review visible in the receipt; it cannot make one impossible.
 #
-# record and import refuse to run as a copy of scripts/review older than local dev/build's (lib/report-store.sh).
+# record and import run only from local dev/build's scripts/review, or from a lane's committed copy
+# that dev/build has not changed since the branch point (lib/report-store.sh).
 # Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json (kind
 # "independent"; a receipt with no kind is a legacy independent one), so every worktree of a
 # clone sees them. PARENTODO_REVIEW_RECEIPTS_DIR overrides that location for CI checkouts

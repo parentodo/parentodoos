@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Sourced by review-receipt.sh: verify-report, the check of the review and lane reports behind an APPROVE receipt.
-# Reads each report from the receipt store copy its hash names (stored_report, lib/report-store.sh). Uses fail, field,
-# PROG, RECEIPTS_DIR and the rules of the other lib files from the caller.
+# Reads each report through stored_report (lib/report-store.sh). Uses fail, field, resolve_commit, is_self_receipt,
+# independent_rejection, on_integration_line, merge_own_paths, FULL_SHA, PROG, RECEIPTS_DIR and the rules of the other
+# lib files from the caller.
 
 merged_heads_into() {
   local var_name="$1"

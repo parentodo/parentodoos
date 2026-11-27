@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sourced by review-receipt.sh: the report copies in the receipt store, receipt export and import between clones, and
-# the rule that the running tool is dev/build's. Uses fail, field, is_ancestor, PROG, RECEIPTS_DIR, SCRIPT_DIR and the
-# rules of report-rules.sh from the caller.
+# the rule that the running tool is dev/build's. Uses fail, field, is_ancestor, resolve_commit, FULL_SHA, PROG,
+# RECEIPTS_DIR, SCRIPT_DIR and the rules of report-rules.sh from the caller.
 #
 # record copies the review report and the lane report to <store>/reports/<sha256>.md and writes their hashes as
 # reportSha256 and laneReportSha256. verify-report reads only that copy and hashes it again, so a report edited, moved
@@ -18,8 +18,7 @@ HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
 
 sha256_of() { { sha256sum < "$1" 2>/dev/null || shasum -a 256 < "$1"; } | cut -d' ' -f1; }
 
-# Copies a report into the store under its sha256; STORED_SHA holds the hash. The copy is hashed, not the source, so
-# the name always matches the bytes kept.
+# STORED_SHA holds the hash. The copy is hashed, not the source, so the name always matches the bytes kept.
 store_report() {
   local tmp
   mkdir -p "$RECEIPTS_DIR/reports"
@@ -30,8 +29,8 @@ store_report() {
   mv "$tmp" "$RECEIPTS_DIR/reports/$STORED_SHA.md"
 }
 
-# The file verify-report reads for one report of a receipt: the store copy named by <key>, or, for a receipt recorded
-# before the copies whose head is in local dev/build, the path. STORED_FILE holds it; on failure RULE_REASON says why.
+# The file to read for one report of a receipt: the store copy named by <key>, or, for a receipt with no reportSha256
+# whose head is in the history of LEGACY_BEFORE, the path. STORED_FILE holds it; on failure RULE_REASON says why.
 stored_report() {
   local receipt="$1" key="$2" path="$3" label="$4" kind="$5" sum head copy
   STORED_FILE=""
@@ -89,7 +88,6 @@ tool_current_rule() {
   return 1
 }
 
-# export <base>..<head> --out <file>: a tar of every receipt whose head is in the range, with its report copies.
 cmd_export() {
   local range="" out="" base head heads file name sum key tmp count=0
   while [ $# -gt 0 ]; do
@@ -139,7 +137,7 @@ import_rule() {
   reviewer="$(field reviewer "$receipt")"
   RULE_REASON="IMPORT: $name names head \"${head:0:40}\" and kind \"$kind\", which do not match its file name"
   case "$name" in "$head.json") [ "$kind" = independent ] || return 1 ;; "$head.self.json") [ "$kind" = self ] || return 1 ;; *) return 1 ;; esac
-  [[ "$(field baseSha "$receipt")" =~ ^[0-9a-f]{40}$ ]] || { RULE_REASON="IMPORT: $name has no baseSha"; return 1; }
+  [[ "$(field baseSha "$receipt")" =~ $FULL_SHA ]] || { RULE_REASON="IMPORT: $name has no baseSha"; return 1; }
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) RULE_REASON="IMPORT: $name has verdict \"$verdict\""; return 1 ;; esac
   for key in reportSha256 laneReportSha256; do
     sum="$(field "$key" "$receipt")"
@@ -172,9 +170,9 @@ import_rule() {
     || { RULE_REASON="IMPORT: $name has a laneStatus that its lane report copy does not end with"; return 1; }
 }
 
-# import <file> [--replace]: checks every member, copy and receipt of an export before it writes anything, and writes
-# only <store>/<head>[.self].json and <store>/reports/<sha256>.md. A different receipt already at a name is kept
-# unless --replace.
+# Checks every member, copy and receipt of an export before it writes anything, and writes only
+# <store>/<head>[.self].json and <store>/reports/<sha256>.md. A different receipt already at a name refuses the whole
+# import unless --replace.
 cmd_import() {
   local bundle="" replace=0 tmp name file target bad="" added=0 same=0
   while [ $# -gt 0 ]; do

@@ -117,7 +117,6 @@ function scenario(t, setup, change) {
 
 const recordSelf = (repo, range, extra = []) => record(repo, range, "APPROVE", ["--self", ...extra]);
 
-// Puts a copy of a report in the receipt store the way record does and returns its sha256, for a receipt written by hand.
 function storeCopy(repo, file) {
   const bytes = fs.readFileSync(file);
   const sha = require("node:crypto").createHash("sha256").update(bytes).digest("hex");
@@ -126,7 +125,6 @@ function storeCopy(repo, file) {
   return sha;
 }
 
-// The store copy a recorded receipt names under key (reportSha256 or laneReportSha256).
 function copyPath(repo, head, key = "reportSha256") {
   const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
   return path.join(receiptDir(repo), "reports", `${receipt[key]}.md`);
