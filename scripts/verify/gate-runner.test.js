@@ -217,7 +217,7 @@ test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true,
   for (const [tier, rows] of tiers) {
     fs.writeFileSync(rowList, rows.join("\n") + "\n");
     fs.rmSync(seen, { force: true });
-    const result = await runRows({ rows, after: afterFor(tier), cwd: dir, logDir: tmp(t), ...quiet() });
+    const result = await runRows({ rows, after: afterFor(tier), cwd: dir, logDir: tmp(t), shell: path.join(dir, "bin", "bash"), ...quiet() });
     assert.equal(result.ok, true, tier + ": " + result.rows.map((r) => r.state + " " + r.cmd).join("; "));
     const lines = fs.readFileSync(seen, "utf8").trim().split("\n").map((line) => line.split("\t"));
     assert.deepEqual(lines.map(([, cmd]) => cmd).sort(), [...rows].sort(), tier + ": a row was not seen");
@@ -288,16 +288,22 @@ test("a row starts without the caller's shell startup, shell option, node, git a
   fs.mkdirSync(path.join(dir, "py"));
   fs.writeFileSync(path.join(dir, "py", "sitecustomize.py"), "open(" + JSON.stringify(path.join(dir, "python.ran")) + ", 'a').write('ran')\n");
   fs.writeFileSync(path.join(dir, "preload.rb"), "File.write(" + JSON.stringify(path.join(dir, "ruby.ran")) + ", 'ran')\n");
+  fs.mkdirSync(path.join(dir, "bin"));
+  fs.writeFileSync(path.join(dir, "bin", "node"), "#!/bin/sh\necho ran >> '" + path.join(dir, "node.ran") + "'\nexit 0\n", { mode: 0o755 });
   const switches = { ...SWITCHES(dir), ...UNLISTED };
-  callerEnv(t, { ...process.env, ...switches, PARENTODO_BUILD_VOLUME_ROOT: "/Volumes/Build", PARENTODO_CPU_ARCH: "arm64" });
-  const rows = ["env -0 > env.bin", "git rev-parse --show-toplevel > top.txt", "node -e 0", "python3 -c 0", "ruby -e 0"];
+  callerEnv(t, { ...process.env, ...switches, PATH: path.join(dir, "bin") + ":" + process.env.PATH, HOME: dir, PARENTODO_BUILD_VOLUME_ROOT: "/Volumes/Build", PARENTODO_CPU_ARCH: "arm64" });
+  const rows = ["env -0 > env.bin", "git rev-parse --show-toplevel > top.txt", "node -e 0", "python3 -c 0", "ruby -e 0", "echo ~ > home.txt"];
   const out = quiet();
   const result = await runRows({ rows, cwd: dir, logDir: tmp(t), ...out });
-  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed", "passed", "passed"], out.lines.join("\n"));
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed", "passed", "passed", "passed"], out.lines.join("\n"));
   const seen = Object.fromEntries(fs.readFileSync(path.join(dir, "env.bin"), "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
   for (const name of Object.keys(switches).filter((k) => k !== "MERGE_GATE")) assert.equal(seen[name], undefined, name + " reached the row");
   assert.equal(seen.MERGE_GATE, "true");
-  for (const name of ["PATH", "HOME", "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CPU_ARCH"]) assert.equal(seen[name], process.env[name], name + " did not reach the row");
+  for (const name of ["PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CPU_ARCH"]) assert.equal(seen[name], process.env[name], name + " did not reach the row");
+  assert.equal(seen.HOME, os.userInfo().homedir, "the caller's HOME reached the row");
+  assert.equal(fs.readFileSync(path.join(dir, "home.txt"), "utf8").trim(), os.userInfo().homedir, "~ in a row is not this user's home");
+  assert.ok(!seen.PATH.split(":").includes(path.join(dir, "bin")), "the caller's PATH reached the row: " + seen.PATH);
+  assert.equal(fs.existsSync(path.join(dir, "node.ran")), false, "a node first on the caller's PATH ran in a row");
   assert.equal(fs.readFileSync(path.join(dir, "top.txt"), "utf8").trim(), fs.realpathSync(dir));
   for (const ran of ["startup.ran", "preload.ran", "python.ran", "ruby.ran"]) assert.equal(fs.existsSync(path.join(dir, ran)), false, ran + ": the caller's startup file ran in a row");
   const failing = await runRows({ rows: ["exit 3"], cwd: dir, logDir: tmp(t), ...quiet() });

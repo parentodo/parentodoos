@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
@@ -26,7 +27,7 @@ const gateFiles = () => check(root).files;
 const everyScript = () => spawnSync("git", ["ls-files", "scripts"], { cwd: root, encoding: "utf8" }).stdout.split("\n")
   .filter((f) => f && !/(\.test\.js|\.fixture\.js|\.md|\.txt)$/.test(f) && fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile());
 const word = (name) => new RegExp("(^|[^A-Za-z0-9_])" + name + "([^A-Za-z0-9_]|$)");
-const documented = (name) => entries.some((e) => e.scope === "dropped" && e.name === name);
+const documented = (name) => entries.some((e) => (e.scope === "dropped" || e.scope === "machine") && e.name === name);
 
 test("each line of clean-env.allow has a scope and a reason, names one variable at most once, and matches PARENTODO_ names exactly", () => {
   const names = entries.map((e) => e.name);
@@ -63,7 +64,8 @@ test("a login env and the env of the agent session that starts gates lose nothin
     }
   }
   assert.deepEqual(lost, []);
-  for (const name of ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "__CF_USER_TEXT_ENCODING"]) assert.equal(allowed(name, "row") && allowed(name, "hook"), true, name);
+  for (const name of ["USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "__CF_USER_TEXT_ENCODING"]) assert.equal(allowed(name, "row") && allowed(name, "hook"), true, name);
+  for (const scope of ["row", "hook"]) assert.ok(cleanEnv({}, scope).PATH && cleanEnv({}, scope).HOME, scope + " gets no PATH or HOME");
 });
 
 test("a variable a check tells the user to set on a git command reaches the git hooks", () => {
@@ -72,8 +74,22 @@ test("a variable a check tells the user to set on a git command reaches the git 
   for (const [name, file] of told) assert.equal(allowed(name, "hook"), true, file + " tells the user to set " + name + " on a git command, and the hooks drop it");
 });
 
+// Attack r4 N1 and N2: GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM run caller config (core.fsmonitor) in a hook's git, and
+// any LC_ name reached a row.
 test("cleanEnv keeps git's own variables for a hook and drops them for a row", () => {
-  const env = { PATH: "/bin", GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C", PYTHONPATH: "/x" };
-  assert.deepEqual(cleanEnv(env, "hook"), { PATH: "/bin", GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C" });
-  assert.deepEqual(cleanEnv(env, "row"), { PATH: "/bin", LC_ALL: "C" });
+  const env = { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", GIT_CONFIG_GLOBAL: "/x/g", GIT_CONFIG_SYSTEM: "/x/s", LC_ALL: "C", LC_HIDDEN: "postBuildScripts", PYTHONPATH: "/x" };
+  const { PATH, HOME } = cleanEnv({}, "row");
+  assert.deepEqual(cleanEnv(env, "hook"), { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C", PATH, HOME });
+  assert.deepEqual(cleanEnv(env, "row"), { LC_ALL: "C", PATH, HOME });
+});
+
+// Attack r4 B1 and B2: a fake node first on the caller's PATH turned a row green, and a caller's HOME picked the
+// ~/.local/bin/buildslot of a build row.
+test("PATH and HOME of a row and a hook come from this Mac, whatever the caller sets", () => {
+  for (const scope of ["row", "hook"]) {
+    const got = cleanEnv({ PATH: "/fake/bin:/usr/bin:/bin", HOME: "/fake/home" }, scope);
+    assert.equal(got.HOME, os.userInfo().homedir, scope);
+    assert.equal(got.PATH, cleanEnv({}, scope).PATH, scope + ": PATH depends on the caller");
+    assert.ok(got.PATH.split(":").every((dir) => path.isAbsolute(dir) && !dir.startsWith("/fake")), scope + ": " + got.PATH);
+  }
 });
