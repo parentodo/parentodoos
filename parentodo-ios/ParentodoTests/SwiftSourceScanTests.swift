@@ -182,7 +182,7 @@ struct SwiftSourceScanTests {
         try Data(source.utf8).write(to: root.appendingPathComponent("main.swift"))
         do {
             let files = try SwiftSourceScan.swiftFiles(under: root)
-            return "calls \(files.flatMap { SwiftSourceScan($0.text).matches(of: needle).map(\.line) })"
+            return "calls \(files.flatMap { $0.scan.matches(of: needle).map(\.line) })"
         } catch {
             return "refused: \(error)"
         }

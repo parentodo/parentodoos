@@ -41,25 +41,27 @@ struct SignOutCallSiteTests {
             (name: "Split.swift", text: "try await session\n    .signOut(\n        reason: .userRequested)\n"),
             (name: "Twice.swift", text: "a.signOut(reason: .x); b.signOut(reason: .y)\n"),
             (name: "Quiet.swift", text: "// session.signOut(reason: .x)\n/* .signOut(reason: */ let s = \".signOut(reason:\"\n")
-        ]
+        ].map { (name: $0.name, scan: SwiftSourceScan($0.text)) }
         #expect(Self.callSites(matching: ".signOut(reason:", in: files) == ["Split.swift": 1, "Twice.swift": 2])
-        #expect(Self.callSites(matching: ".signOut()", in: [(name: "Raw.swift", text: "Auth.auth()\n    .signOut(\n)")])
-            == ["Raw.swift": 1])
+        let raw = [(name: "Raw.swift", scan: SwiftSourceScan("Auth.auth()\n    .signOut(\n)"))]
+        #expect(Self.callSites(matching: ".signOut()", in: raw) == ["Raw.swift": 1])
     }
 
     private static func callSites(matching needle: String, from testFile: String = #filePath) throws -> [String: Int] {
         let root = URL(fileURLWithPath: testFile)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Parentodo/Sources")
-        let files = try SwiftSourceScan.swiftFiles(under: root).map { (name: $0.url.lastPathComponent, text: $0.text) }
+        let files = try SwiftSourceScan.swiftFiles(under: root).map { (name: $0.url.lastPathComponent, scan: $0.scan) }
         try #require(!files.isEmpty, "no Swift files under \(root.path)")
         return callSites(matching: needle, in: files)
     }
 
-    private static func callSites(matching needle: String, in files: [(name: String, text: String)]) -> [String: Int] {
+    private static func callSites(
+        matching needle: String, in files: [(name: String, scan: SwiftSourceScan)]
+    ) -> [String: Int] {
         var counts: [String: Int] = [:]
         for file in files {
-            let hits = SwiftSourceScan(file.text).count(of: needle)
+            let hits = file.scan.count(of: needle)
             if hits > 0 { counts[file.name, default: 0] += hits }
         }
         return counts

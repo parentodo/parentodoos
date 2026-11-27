@@ -86,10 +86,14 @@ struct ForbiddenAPIsTests {
     @Test("A query split over lines is still checked, and one in a comment is not")
     func appElementQueriesAreReadInTheCode() {
         let path = URL(fileURLWithPath: "/Fixture.swift")
-        let split = Self.appElementQueries(in: "let b = app.buttons[\n    \"Save\"]\n", path: path, prefixes: ["app.buttons[\""])
+        let split = Self.appElementQueries(
+            in: Self.kept("let b = app.buttons[\n    \"Save\"]\n"), path: path, prefixes: ["app.buttons[\""]
+        )
         #expect(split.map(\.literal) == ["Save"])
         #expect(split.map(\.line) == [1])
-        let quiet = Self.appElementQueries(in: "// app.buttons[\"Save\"]\n", path: path, prefixes: ["app.buttons[\""])
+        let quiet = Self.appElementQueries(
+            in: Self.kept("// app.buttons[\"Save\"]\n"), path: path, prefixes: ["app.buttons[\""]
+        )
         #expect(quiet.isEmpty)
     }
 
@@ -180,17 +184,18 @@ struct ForbiddenAPIsTests {
         ]
 
         var results: [AppElementQueryMatch] = []
-        for file in try SwiftSourceScan.swiftFiles(under: root) {
-            results += appElementQueries(in: file.text, path: file.url, prefixes: selectorPrefixes)
+        for file in try SwiftSourceScan.swiftFiles(under: root, keepingStringLiterals: true) {
+            results += appElementQueries(in: file.scan, path: file.url, prefixes: selectorPrefixes)
         }
         return results
     }
 
     /// Each literal app element query, read in the code with string literals kept (SwiftSourceScan), so a query split
     /// over lines is still checked and one in a comment is not.
-    private static func appElementQueries(in text: String, path: URL, prefixes: [String]) -> [AppElementQueryMatch] {
-        let scan = SwiftSourceScan(text, keepingStringLiterals: true)
-        return prefixes.flatMap { prefix in
+    private static func appElementQueries(
+        in scan: SwiftSourceScan, path: URL, prefixes: [String]
+    ) -> [AppElementQueryMatch] {
+        prefixes.flatMap { prefix in
             scan.matches(of: prefix).compactMap { match -> AppElementQueryMatch? in
                 guard let end = match.following.firstIndex(of: "\"") else { return nil }
                 return AppElementQueryMatch(
@@ -199,6 +204,8 @@ struct ForbiddenAPIsTests {
             }
         }
     }
+
+    private static func kept(_ text: String) -> SwiftSourceScan { SwiftSourceScan(text, keepingStringLiterals: true) }
 
     /// A stable identifier is lower-case kebab/snake text, optionally with Swift
     /// interpolation between those static segments. Interpolation at the start,

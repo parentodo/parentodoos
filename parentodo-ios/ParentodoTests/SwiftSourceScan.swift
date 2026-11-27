@@ -14,7 +14,8 @@ import Foundation
 /// division, and two scanners that guessed both read real calls wrong. So the scan does not guess: where a bare regex
 /// could open, at a line start, after whitespace or not after an operand, with a later / on its line that could close
 /// it, it reports a diagnostic whatever the regex would hold, and swiftFiles(under:) and readSwift(at:) refuse the
-/// file. A pin that reads an unreadable file fails; it never reads green.
+/// file. A pin that reads an unreadable file fails; it never reads green. Each file is scanned once: both return the
+/// scan.
 ///
 /// Known limits, which need a parser (the per-line rule missed them too):
 /// - a method reference is not a match: let f = session.signOut, then try await f(.x);
@@ -96,28 +97,28 @@ struct SwiftSourceScan {
 
     func count(of needle: String) -> Int { matches(of: needle).count }
 
-    /// The text of a .swift file a pin reads. Throws UnreadableSource when the scan has a diagnostic in it.
-    static func readSwift(at url: URL) throws -> String {
-        try checked([(url, try String(contentsOf: url, encoding: .utf8))])[0].text
+    /// The scan of a .swift file a pin reads. Throws UnreadableSource when the scan has a diagnostic in it.
+    static func readSwift(at url: URL, keepingStringLiterals keep: Bool = false) throws -> SwiftSourceScan {
+        try checked([url], keep: keep)[0].scan
     }
 
-    /// Every .swift file under root, hidden ones included, with its text. Throws UnreadableSource, naming every place,
-    /// when the scan has a diagnostic in any of them.
-    static func swiftFiles(under root: URL) throws -> [(url: URL, text: String)] {
+    /// The scan of every .swift file under root, hidden ones included. Throws UnreadableSource, naming every place, when
+    /// the scan has a diagnostic in any of them.
+    static func swiftFiles(
+        under root: URL, keepingStringLiterals keep: Bool = false
+    ) throws -> [(url: URL, scan: SwiftSourceScan)] {
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.isRegularFileKey]
         ) else { return [] }
-        var files: [(url: URL, text: String)] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            files.append((url, try String(contentsOf: url, encoding: .utf8)))
-        }
-        return try checked(files)
+        let urls = enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        return try checked(urls, keep: keep)
     }
 
-    private static func checked(_ files: [(url: URL, text: String)]) throws -> [(url: URL, text: String)] {
-        let places = files.flatMap { file in
-            SwiftSourceScan(file.text).diagnostics.map { "\(file.url.path):\($0.line) (\($0))" }
+    private static func checked(_ urls: [URL], keep: Bool) throws -> [(url: URL, scan: SwiftSourceScan)] {
+        let files = try urls.map { url in
+            (url: url, scan: SwiftSourceScan(try String(contentsOf: url, encoding: .utf8), keepingStringLiterals: keep))
         }
+        let places = files.flatMap { file in file.scan.diagnostics.map { "\(file.url.path):\($0.line) (\($0))" } }
         guard places.isEmpty else { throw UnreadableSource(places: places) }
         return files
     }

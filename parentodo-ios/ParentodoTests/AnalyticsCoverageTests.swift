@@ -26,13 +26,13 @@ struct AnalyticsCoverageTests {
         let views = sources.appendingPathComponent("Views")
         var offenders: [String] = []
 
-        for (url, text) in try SwiftSourceScan.swiftFiles(under: views) {
+        for (url, scan) in try SwiftSourceScan.swiftFiles(under: views) {
             let relativePath = Self.relative(url, to: sources)
-            let presentations = Self.presentations(in: text)
+            let presentations = Self.presentations(in: scan)
             guard presentations > 0 else { continue }
             if Self.untrackedPresentationAllowlist[relativePath] != nil { continue }
 
-            let declared = Self.declaredScreens(in: text)
+            let declared = Self.declaredScreens(in: scan)
             if declared < presentations {
                 offenders.append("\(relativePath) presents \(presentations), declares \(declared)")
             }
@@ -46,11 +46,13 @@ struct AnalyticsCoverageTests {
 
     @Test("a presentation and a screen are counted in the code, so a comment or a split call is read right")
     func countsReadTheCode() {
-        let trailing = ".sheet(isPresented: $show) { EditView() } // TODO .analyticsScreen(.edit)\n"
+        let trailing = SwiftSourceScan(".sheet(isPresented: $show) { EditView() } // TODO .analyticsScreen(.edit)\n")
         #expect(Self.presentations(in: trailing) == 1)
         #expect(Self.declaredScreens(in: trailing) == 0)
-        #expect(Self.declaredScreens(in: ".sheet(isPresented: $show) { EditView() }\n/* .analyticsScreen(.edit) */\n") == 0)
-        #expect(Self.presentations(in: "NavigationLink(\n    destination: EditView()\n) { Text(\"x\") }\n") == 1)
+        let commented = SwiftSourceScan(".sheet(isPresented: $show) { EditView() }\n/* .analyticsScreen(.edit) */\n")
+        #expect(Self.declaredScreens(in: commented) == 0)
+        let link = SwiftSourceScan("NavigationLink(\n    destination: EditView()\n) { Text(\"x\") }\n")
+        #expect(Self.presentations(in: link) == 1)
     }
 
     @Test("the allowlist stays honest")
@@ -78,7 +80,7 @@ struct AnalyticsCoverageTests {
         let declaration = sources.appendingPathComponent("Models/AnalyticsScreen.swift").standardizedFileURL
         let scans = try SwiftSourceScan.swiftFiles(under: sources)
             .filter { $0.url.standardizedFileURL != declaration }
-            .map { SwiftSourceScan($0.text) }
+            .map(\.scan)
 
         let dead = AnalyticsScreen.allCases
             .map { String(describing: $0) }
@@ -91,7 +93,7 @@ struct AnalyticsCoverageTests {
     func collectionFollowsTheEmulatorFlag() throws {
         let sources = try Self.sourcesRoot()
         let url = sources.appendingPathComponent("App/ParentodoApp.swift")
-        let scan = SwiftSourceScan(try SwiftSourceScan.readSwift(at: url))
+        let scan = try SwiftSourceScan.readSwift(at: url)
 
         let disableSites = scan.count(of: "disableCollection()")
         #expect(disableSites == 1, "Collection must be switched off in exactly one place, found \(disableSites)")
@@ -111,7 +113,7 @@ struct AnalyticsCoverageTests {
     func noRawValueConstruction() throws {
         let sources = try Self.sourcesRoot()
         let offenders = try SwiftSourceScan.swiftFiles(under: sources)
-            .filter { SwiftSourceScan($0.text).count(of: "AnalyticsScreen(rawValue:") > 0 }
+            .filter { $0.scan.count(of: "AnalyticsScreen(rawValue:") > 0 }
             .map { Self.relative($0.url, to: sources) }
 
         #expect(offenders.isEmpty, "AnalyticsScreen(rawValue:) bypasses the typed vocabulary: \(offenders.sorted())")
@@ -132,13 +134,12 @@ struct AnalyticsCoverageTests {
 
     /// Presentations and screens are counted in the code (SwiftSourceScan): a comment or a string does not count, and a
     /// call split over lines does.
-    private static func presentations(in text: String) -> Int {
-        let scan = SwiftSourceScan(text)
-        return presentationMarkers.reduce(0) { total, marker in total + scan.count(of: marker) }
+    private static func presentations(in scan: SwiftSourceScan) -> Int {
+        presentationMarkers.reduce(0) { total, marker in total + scan.count(of: marker) }
     }
 
-    private static func declaredScreens(in text: String) -> Int {
-        SwiftSourceScan(text).count(of: ".analyticsScreen(")
+    private static func declaredScreens(in scan: SwiftSourceScan) -> Int {
+        scan.count(of: ".analyticsScreen(")
     }
 
     private static func sourcesRoot(from testFile: String = #filePath) throws -> URL {
