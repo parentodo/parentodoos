@@ -8,11 +8,17 @@
 ATTACK_FIX="Fix: attack again with a fresh subagent whose prompt is the output of 'review-receipt.sh prereview-brief --head <head>' and nothing else, send it no message while it runs, and record again; or get an independent review."
 
 # attack_verdict_rule <closing message copy> <head> <verdict>: the last non-empty line is the verdict line for this
-# head. An APPROVE reads Proved only in the closing block of attack-verdict.md, from the last line that starts with
-# "Attacked head:" to the end: that line names this head, the block holds one Proved line, "Proved: none", and the
-# next non-empty line starts with "Unproven:". A Proved line of an earlier round above the block is not the verdict.
+# head. An APPROVE is read only in the closing block of attack-verdict.md, from the last line that starts with
+# "Attacked head:" to the end. That line names this head and the block holds one Proved line, "Proved: none" (any letter
+# case, one period or spaces after it). After it the block holds, at the start of a line and in this order, one
+# "Unproven:" line, one "Out of scope:" line and the verdict line, and besides them only blank lines and bullets under
+# the two list lines. report_rule reads the lists and stops a list at a line that is no bullet, so such a line is
+# refused here: a doubt on a plain line would otherwise pass as no doubt. A Proved line above the block is no verdict.
+PROVED_NONE='^Proved:[[:space:]]*[Nn][Oo][Nn][Ee][.]?[[:space:]]*$'
+LIST_BULLET='^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]'
 attack_verdict_rule() {
-  local copy="$1" head="$2" verdict="$3" last line lines=() i start=-1 proved=-1 count=0 at=1 problem=""
+  local copy="$1" head="$2" verdict="$3" last line lines=() i start=-1 proved=-1 count=0 at=1 problem="" end=0 seen=0
+  local -a want=("Unproven:" "Out of scope:")
   last="$(awk '/[^[:space:]]/ { s = $0 } END { print s }' < "$copy")"
   if [ "$last" != "Attack-Verdict: $verdict head=$head" ]; then
     RULE_REASON="ATTACK-VERDICT: the attacker's closing message ends with \"${last:0:120}\", not \"Attack-Verdict: $verdict head=$head\", so the attacker did not give this verdict on this head, at $copy:1. $ATTACK_FIX"
@@ -23,6 +29,7 @@ attack_verdict_rule() {
   for ((i = ${#lines[@]} - 1; i >= 0; i--)); do
     [[ "${lines[i]}" =~ ^[[:space:]]*"Attacked head:" ]] && { start=$i; at=$((i + 1)); break; }
   done
+  for ((i = ${#lines[@]} - 1; i >= 0; i--)); do [[ "${lines[i]}" =~ [^[:space:]] ]] && { end=$i; break; }; done
   if [ "$start" -lt 0 ]; then
     problem="has no line that starts with \"Attacked head:\", so it has no closing block"
   elif [ "${lines[start]}" != "Attacked head: $head" ]; then
@@ -33,15 +40,23 @@ attack_verdict_rule() {
     done
     if [ "$count" -ne 1 ]; then
       problem="holds $count Proved lines in its closing block, not one"
-    elif [ "${lines[proved]}" != "Proved: none" ]; then
+    elif ! [[ "${lines[proved]}" =~ $PROVED_NONE ]]; then
       problem="has \"${lines[proved]:0:120}\" in its closing block, not \"Proved: none\""
     else
-      for ((i = proved + 1; i < ${#lines[@]}; i++)); do [[ "${lines[i]}" =~ [^[:space:]] ]] && break; done
-      [[ "${lines[i]:-}" == "Unproven:"* ]] || problem="has \"${lines[i]:0:120}\" after \"Proved: none\" in its closing block, not the Unproven line"
+      for ((i = proved + 1; i < end; i++)); do
+        line="${lines[i]}"
+        [[ "$line" =~ [^[:space:]] ]] || continue
+        if [ "$seen" -lt 2 ] && [[ "$line" == "${want[seen]}"* ]]; then seen=$((seen + 1)); continue; fi
+        if [ "$seen" -gt 0 ] && [[ "$line" =~ $LIST_BULLET ]]; then continue; fi
+        at=$((i + 1))
+        problem="has the line \"${line:0:120}\" after \"Proved: none\" in its closing block, which is not the next of the Unproven line and the Out of scope line and not a \"- \" item under one of them"
+        break
+      done
+      [ -n "$problem" ] || [ "$seen" -eq 2 ] || problem="has no \"${want[seen]}\" line after \"Proved: none\" in its closing block"
     fi
   fi
   if [ -n "$problem" ]; then
-    RULE_REASON="ATTACK-PROVED: the attacker's closing message approves but $problem, at $copy:$at. Fix: if it proved a defect, fix it and attack the new head; otherwise attack again so that the message ends with the six lines of attack-verdict.md; or record the verdict REQUEST_CHANGES."
+    RULE_REASON="ATTACK-PROVED: the attacker's closing message approves but $problem, at $copy:$at. Fix: if it proved a defect, fix it and attack the new head; otherwise attack again so that the message ends with the six lines of attack-verdict.md, each at the start of its line, with every Unproven or Out of scope item on its list line or as a \"- \" item under it; or record the verdict REQUEST_CHANGES."
     return 1
   fi
 }
