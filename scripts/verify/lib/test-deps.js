@@ -357,9 +357,10 @@ function testDeps(config) {
     if (mode === "--run" && rest[0] === "--jobs" && /^[1-9][0-9]?$/.test(rest[1] || "") && rest.length > 2) return runAndCheck(rest.slice(2), false, root, Number(rest[1]));
     if (mode === "--run" && rest.length && rest[0] !== "--jobs") return runAndCheck(rest, false, root);
     if (mode === "--check" && rest.length === 0) return runAndCheck(listTests(root), true, root);
+    if (mode === "--check" && rest[0] === "--jobs" && /^[1-9][0-9]?$/.test(rest[1] || "") && rest.length === 2) return runAndCheck(listTests(root), true, root, Number(rest[1]));
     if (mode === "--current" && rest.length === 0) return current(root);
     if (mode === "--record") return record(rest, root);
-    console.error("usage: " + path.basename(SELF) + " --select | --run [--jobs <n>] <test>... | --check | --current | --record [<test>...]");
+    console.error("usage: " + path.basename(SELF) + " --select | --run [--jobs <n>] <test>... | --check [--jobs <n>] | --current | --record [<test>...]");
     return 2;
   }
 

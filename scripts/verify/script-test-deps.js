@@ -43,7 +43,7 @@ const deps = testDeps({
   label: "SCRIPT_TESTS",
   manifest: MANIFEST,
   self: SELF,
-  harness: [TRACER, LIB, SELF, MANIFEST, GATE_ONLY, "scripts/verify/checks.d/53-script-tests.sh"],
+  harness: [TRACER, LIB, SELF, MANIFEST, GATE_ONLY, "scripts/verify/checks.d/53-script-tests.sh", "scripts/verify/lib/changed-paths.js"],
   harnessDirs: [],
   // Node reads package.json files, .npmrc, the node version files and node_modules without the fs calls the tracer
   // sees. functions/package-lock.json is not here: a script test that loads a functions dependency is not selected by

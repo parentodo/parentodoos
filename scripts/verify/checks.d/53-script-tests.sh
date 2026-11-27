@@ -28,6 +28,10 @@ unset NODE_TEST_CONTEXT
 # Set by run-checks.sh for this check. A script test that runs a check on its own fixture repo would check this tree
 # instead (the tokens, doc-cite and functions-link tests failed that way in the hook).
 unset PARENTODO_CHECK_ROOT
+# The same for the timing switch of run-checks.sh, the push values of the pre-push hook, and the author, committer and
+# editor that git commit exports to its hook: a fixture repo's own -c user.name or base must decide.
+unset PARENTODO_CHECKS_TIMING PARENTODO_PUSH_REF PARENTODO_PUSH_BASE GIT_EDITOR \
+  GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
 # One line for the person at the terminal: the runner shows a check's output only when it fails.
 say() { { printf '%s\n' "$1" >&3; } 2>/dev/null || printf '%s\n' "$1" >&2; }
 
@@ -41,7 +45,13 @@ if [ "$mode" = "--staged" ]; then
   # Every staged path, deletions included. Through a file, because a shell variable cannot hold the NUL separators
   # and a git failure must stop the check.
   (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
-  [ -s "$work/changed" ] || exit 0
+  if [ ! -s "$work/changed" ]; then
+    # No changed path is a pass only when git agrees that nothing is staged. A changed-paths.js that lists nothing for
+    # a real change would otherwise pass every commit, the one that broke it included.
+    git -C "$root" diff --cached --quiet --no-ext-diff && exit 0
+    echo "SCRIPT_TESTS:NO_CHANGED_PATHS: git diff --cached shows staged changes, but scripts/verify/lib/changed-paths.js --staged lists no path, so no test could be selected, at scripts/verify/lib/changed-paths.js:1. Fix: run node --test scripts/verify/lib/changed-paths.test.js and repair changed-paths.js; an empty list for a non-empty change is a bug, never a pass." >&2
+    exit 1
+  fi
 fi
 (cd "$root" && node "$deps" --current)
 if [ "$mode" = --all ]; then
@@ -78,7 +88,10 @@ fi
 # How many files at once: half the cores, at most 4; one while a merge gate runs here, or when that cannot be told.
 jobs=1
 gate="$root/scripts/build/gate-running.sh"
-if [ -x "$gate" ] && ! "$gate" >/dev/null 2>&1; then
+gate_rc=0
+[ ! -x "$gate" ] || "$gate" >/dev/null 2>&1 || gate_rc=$?
+# Exit 1 is "no gate". 0 is a gate, and any other exit (a crash) cannot tell, so it counts as a gate too.
+if [ -x "$gate" ] && [ "$gate_rc" -eq 1 ]; then
   cores="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
   jobs=$(( cores / 2 ))
   [ "$jobs" -le 4 ] || jobs=4
@@ -88,7 +101,7 @@ elif [ -x "$gate" ]; then
 fi
 status=0
 case "$plan" in
-  broken) out="$(cd "$root" && node "$deps" --check 2>&1)" || status=$? ;;
+  broken) out="$(cd "$root" && node "$deps" --check --jobs "$jobs" 2>&1)" || status=$? ;;
   *) out="$(cd "$root" && node "$deps" --run --jobs "$jobs" "${selected[@]}" 2>&1)" || status=$? ;;
 esac
 [ "$status" -ne 0 ] || exit 0

@@ -121,7 +121,11 @@ Slow checks (the rest take under a second; measured on the M4)
   through scripts/verify/lib/test-deps.js). --staged runs the selected files under the tracer, at most 4 at once (or
   half the cores), and one at a time while scripts/build/gate-running.sh says a merge gate runs on this Mac. Every run
   first checks without a test run that the list names exactly the script test files on disk and that each line of the
-  gate-only list is a script test (--current), so a new or renamed test without an entry fails. A change to the
+  gate-only list is a script test (--current), so a new or renamed test without an entry fails. When
+  scripts/verify/lib/changed-paths.js lists no path but git diff --cached shows a change, the check fails
+  (SCRIPT_TESTS:NO_CHANGED_PATHS), and a change to changed-paths.js runs the full set. A gate-running.sh exit other
+  than 1 counts as a gate. The tests run without the check runner's, the pre-push hook's and git commit's variables
+  (PARENTODO_CHECK_ROOT, PARENTODO_CHECKS_TIMING, PARENTODO_PUSH_REF, PARENTODO_PUSH_BASE, GIT_AUTHOR_*, GIT_COMMITTER_*, GIT_EDITOR). A change to the
   selector harness (the tracer, lib/test-deps.js, the selector, the list, the gate-only list, this check) runs the full
   set. --all (a push whose range changes the check harness, so any change under scripts/ but a test) runs only
   --current: the merge gate runs every script test. scripts/verify/script-test-gate-only.txt names at most 6 long

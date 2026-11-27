@@ -234,6 +234,73 @@ test("53-script-tests runs the tests without PARENTODO_CHECK_ROOT, so a test tha
   assert.equal(result.status, 0, result.stderr);
 });
 
+test("a staged changed-paths.js that lists nothing for a real change fails check 53, never a silent pass", (t) => {
+  const repo = fakeRepo(t, {
+    "scripts/data.txt": "x\n",
+    "scripts/reads.test.js": 'require("node:fs").readFileSync(require("node:path").join(__dirname, "data.txt"));\nrequire("node:test")("reads", () => {});\n',
+    "scripts/verify/script-test-gate-only.txt": "# fixture\n",
+  });
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("init", "-q");
+  repo.git("add", "-A");
+  repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+  const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir };
+  delete env.NODE_TEST_CONTEXT;
+  const check = () => spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+  assert.equal(check().status, 0, "nothing staged is a pass");
+  // The reviewer's probe: one line that makes --staged list nothing.
+  const lister = "scripts/verify/lib/changed-paths.js";
+  const [shebang, ...body] = repo.read(lister).split("\n");
+  repo.write(lister, [shebang, 'if (require.main === module && process.argv.includes("--staged")) process.exit(0);', ...body].join("\n"));
+  repo.write("scripts/data.txt", "y\n");
+  repo.git("add", lister, "scripts/data.txt");
+  const broken = check();
+  assert.equal(broken.status, 1, broken.stderr);
+  assert.match(broken.stderr, /^SCRIPT_TESTS:NO_CHANGED_PATHS: git diff --cached shows staged changes, but scripts\/verify\/lib\/changed-paths\.js --staged lists no path/m);
+});
+
+test("a change to changed-paths.js, which decides what changed, runs the full set", () => {
+  const plan = picked("scripts/verify/lib/changed-paths.js");
+  assert.equal(plan.kind, "full", plan.reason);
+});
+
+test("beside a merge gate, or when gate-running.sh cannot tell, the selected files run one at a time", (t) => {
+  const slow = (name) => 'const fs = require("node:fs"); const path = require("node:path");\nfs.readFileSync(path.join(__dirname, "data.txt"));\nrequire("node:test")("' + name + '", async () => {\n  const log = path.join(__dirname, "..", "order.log");\n  fs.appendFileSync(log, "start ' + name + '\\n");\n  await new Promise((done) => setTimeout(done, 400));\n  fs.appendFileSync(log, "end ' + name + '\\n");\n});\n';
+  const repo = fakeRepo(t, {
+    ".gitignore": "order.log\n",
+    "scripts/data.txt": "x\n",
+    "scripts/a.test.js": slow("a"),
+    "scripts/b.test.js": slow("b"),
+    "scripts/c.test.js": slow("c"),
+    "scripts/verify/script-test-gate-only.txt": "# fixture\n",
+  });
+  repo.git("init", "-q");
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("add", "-A");
+  repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+  const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir };
+  delete env.NODE_TEST_CONTEXT;
+  const most = (exit) => {
+    repo.write("scripts/build/gate-running.sh", "#!/bin/bash\nexit " + exit + "\n");
+    fs.chmodSync(path.join(repo.dir, "scripts/build/gate-running.sh"), 0o755);
+    repo.write("scripts/data.txt", "x " + exit + "\n");
+    repo.git("add", "scripts/data.txt");
+    fs.rmSync(path.join(repo.dir, "order.log"), { force: true });
+    const result = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+    assert.equal(result.status, 0, result.stderr);
+    let now = 0;
+    let peak = 0;
+    for (const line of repo.read("order.log").trim().split("\n")) {
+      now += line.startsWith("start ") ? 1 : -1;
+      peak = Math.max(peak, now);
+    }
+    return peak;
+  };
+  assert.equal(most(0), 1, "a gate runs");
+  assert.equal(most(2), 1, "gate-running.sh crashed, so nobody can tell");
+  assert.ok(most(1) > 1, "no gate: the files run side by side");
+});
+
 test("a read of a file git ignores is not listed: it is never in a commit and differs on each run", (t) => {
   const repo = fakeRepo(t, {
     ".gitignore": "*.run.json\n",
