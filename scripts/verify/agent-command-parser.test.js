@@ -56,6 +56,31 @@ test("a --no-verify spelled with a brace or as -n behind a variable is refused",
   }
 });
 
+test("a program word hidden in a substitution, a zsh group or a package runner is refused", () => {
+  for (const command of [
+    "$(echo /usr/bin/firebase) deploy",
+    "${x:-/usr/bin/git} push origin HEAD:main",
+    "echo HEAD:main | xargs -I {} git push origin {}",
+    "{firebase deploy}",
+    "{git push origin HEAD:main}",
+    "{git commit --no-verify -m x}",
+    "bash -c \"$(cat <<'EOF'\ng=git; $g push origin HEAD:main\nEOF\n)\"",
+    "ssh mac \"$(cat <<'EOF'\ng=git; $g push origin HEAD:main\nEOF\n)\"",
+    "f=firebase; npx $f deploy",
+    "f=firebase; bundle exec $f deploy",
+    "f=firebase; yarn $f deploy",
+    "f=firebase; pnpm exec $f deploy",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+});
+
+test("a redirect into a check-pass store behind xargs or node is refused", () => {
+  for (const command of ["ls | xargs node --test > .git/parentodo-gate-rows", "node --test >> .git/parentodo-checked-trees"]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+});
+
 test("a full path to the program was already refused and stays refused", () => {
   for (const command of ["/usr/bin/firebase deploy", "/usr/bin/git push origin HEAD:main", "\\git commit --no-verify -m x"]) {
     assert.equal(evaluate(command).allowed, false, command);
@@ -82,6 +107,12 @@ test("lane commands that only look like these forms stay allowed", () => {
     "{ git status; git log -1; }",
     "${NODE:-node} --version",
     "git commit -m x && git push origin fix/x",
+    '"$S/unitrun.sh" --deploy-later && git push origin fix/x',
+    "exec 194>>$LOCKFILE; git push origin fix/x",
+    "find scripts -name '*.test.js' | xargs node --test --test-name-pattern push",
+    "node -e 'console.log(\"git push origin main\")' && yarn --cwd $D test",
+    "find . -name '*.js' -exec grep -l deploy {} \\;",
+    "{ git status; git push origin fix/x; }",
   ]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
