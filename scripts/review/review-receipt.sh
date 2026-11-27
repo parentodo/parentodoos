@@ -20,7 +20,8 @@
 # cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
 # clean when a receipt is recorded. This makes a forged review visible in the receipt; it cannot make one impossible.
 #
-# record and import refuse to run as a copy of scripts/review older than local dev/build's (lib/report-store.sh).
+# record and import run only from local dev/build's scripts/review, or from a lane's committed copy
+# that dev/build has not changed since the branch point (lib/report-store.sh).
 # Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json (kind
 # "independent"; a receipt with no kind is a legacy independent one), so every worktree of a
 # clone sees them. PARENTODO_REVIEW_RECEIPTS_DIR overrides that location for CI checkouts
@@ -38,6 +39,19 @@ set -euo pipefail
 PROG=review-receipt
 
 fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
+
+# Receipt checks test commit ancestry against pins (LEGACY_BEFORE, REPORT_SINCE, HARDENED_SINCE) and receipt ranges.
+# A local replace ref or grafts file can make any commit look like an ancestor of a pin, so git here reads the
+# history as committed: replace refs off, and no run at all with a grafts file, which git reads even with them off.
+# A shallow file (or GIT_SHALLOW_FILE) cuts parents off, so "not an ancestor" can hide a landing: no run with one either.
+# The commit-graph stays on: a graph that lies about parents is a hand-patched binary, a forgery like a forged receipt.
+export GIT_NO_REPLACE_OBJECTS=1
+GRAFTS="$(git rev-parse --path-format=absolute --git-path info/grafts)"
+[ ! -e "$GRAFTS" ] || fail "GRAFTS: $GRAFTS rewrites commit parents, so no ancestry test of a receipt can be trusted, at $GRAFTS:1. Fix: turn the grafts into replace refs with git replace --convert-graft-file (receipt checks ignore those), or delete the file."
+if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+  SHALLOW="${GIT_SHALLOW_FILE:-$(git rev-parse --path-format=absolute --git-path shallow)}"
+  fail "SHALLOW: $SHALLOW cuts the history, so a commit it names has no parents and no ancestry test of a receipt can be trusted, at $SHALLOW:1. Fix: git fetch --unshallow, or unset GIT_SHALLOW_FILE when it names that file."
+fi
 
 COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
 RECEIPTS_DIR="${PARENTODO_REVIEW_RECEIPTS_DIR:-$COMMON_DIR/parentodo-review-receipts}"
@@ -71,9 +85,23 @@ source "$SCRIPT_DIR/lib/prereview-rules.sh"
 # shellcheck source=scripts/review/lib/attack-receipt.sh
 source "$SCRIPT_DIR/lib/attack-receipt.sh"
 
-is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
+# git merge-base --is-ancestor says no with exit 1. Any other exit is git failing (a commit object missing between the
+# two), and reading that as no skips the refusals it guards, such as a merged parent already in the first parent. A
+# receipt can name a commit this clone lacks (a lane head never fetched here); that one is no ancestor of anything here.
+is_ancestor() {
+  local rc=0 err
+  err="$(git merge-base --is-ancestor "$1" "$2" 2>&1)" || rc=$?
+  [ "$rc" -gt 1 ] || return "$rc"
+  git cat-file -e "$1^{commit}" 2>/dev/null && git cat-file -e "$2^{commit}" 2>/dev/null || return 1
+  printf '%s\n' "$err" >&2
+  fail "ANCESTRY: git cannot tell whether ${1:0:12} is an ancestor of ${2:0:12} (git exit $rc, its error is above), so no receipt check that rests on it can be trusted, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+}
 
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
+
+# record writes baseSha and headSha as full SHAs. Any other text is a revision expression, which git resolves to a
+# commit the receipt does not name.
+FULL_SHA='^[0-9a-f]{40}$'
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
@@ -87,10 +115,13 @@ on_integration_line() {
 
 # Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
 # (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
+# Through a variable, so a git that dies fails here instead of reading as no content of its own.
 merge_own_paths() {
-  local parents
+  local parents diff
   parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
-  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
+  diff="$(git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1")" \
+    || fail "MERGE-DIFF: git cannot read the diff of merge ${1:0:12} against its parents (its error is above), so what the merge adds of its own is unknown, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+  printf '%s\n' "$diff" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
     BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
     function flush() { if (path != "" && (own || !hunk)) print path }
     /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }
@@ -271,16 +302,16 @@ cmd_verify() {
     && out="$(verify_with "$rev_sha" "$base_sha" "${candidates[@]}" 2>/dev/null)"; }; then
     out="$(verify_with "$rev_sha" "$base_sha" "${found[@]}")" || exit 1
   fi
-  printf '%s\n' "$out"
+  local cover="${out##*$'\n'}"
+  printf '%s\n' "${out%$'\n'*}"
   [ "$with_report" -eq 1 ] || return 0
-  # Both success lines of verify_with end with the file name of the covering receipt, so verify-report checks the
-  # reports of the receipt verify chose and not of another one at that head.
-  local cover
-  cover="$(printf '%s\n' "$out" | sed -n 's/.*(receipt \([0-9a-f]\{40\}[.a-z]*\)[;)].*/\1/p' | sed -n 1p)"
-  [ -n "$cover" ] && [ -f "$RECEIPTS_DIR/$cover" ] || fail "verify found a receipt for $rev_sha but did not name its file, so its report cannot be checked"
-  cmd_verify_report_one "${cover%%.*}" "$base_sha" "$rev_sha" "$RECEIPTS_DIR/$cover"
+  local scanned=""
+  for file in "${found[@]}"; do [ "$file" != "$cover" ] || scanned=1; done
+  [ -n "$scanned" ] || fail "verify chose $cover, which is no receipt file that verify read from $RECEIPTS_DIR"
+  receipt_reports "$cover" "$(field headSha "$cover")" "$rev_sha"
 }
 
+# On success the last line of output is the covering receipt file, which cmd_verify strips.
 verify_with() {
   local rev_sha="$1" base_sha="$2" file
   shift 2
@@ -301,15 +332,19 @@ verify_with() {
     # parent is the lane. A lane merging the base into itself has it the other way round and keeps needing its own
     # receipt, which is what stops an unreviewed lane from inheriting the base's approval.
     if on_integration_line "$first_parent"; then
-      own_paths="$(merge_own_paths "$rev_sha")"
-      if [ -n "$own_paths" ]; then
+      own_paths="$(merge_own_paths "$rev_sha")" || exit 1
+      if is_ancestor "$merged_parent" "$first_parent"; then
+        # git merge makes no commit for a head it already has; git commit-tree does, and lands no change of that head.
+        own_fail="the merged parent ${merged_parent:0:12} of ${rev_sha:0:12} is already in its first parent ${first_parent:0:12}, so the merge lands nothing of that lane and the lane's receipt cannot cover it. Fix: undo the merge and land the change through a lane with its own receipt."
+      elif [ -n "$own_paths" ]; then
         own_fail="$(own_content_message "${rev_sha:0:12}" "$own_paths")"
       else
         for file in "${receipts[@]}"; do
           [ "$(field verdict "$file")" = "APPROVE" ] || continue
           r_base="$(field baseSha "$file")"
           r_head="$(field headSha "$file")"
-          [ -n "$r_base" ] && [ -n "$r_head" ] || continue
+          [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || continue
+          receipt_named "$file" "$r_head" || continue
           is_ancestor "$r_base" "$merged_parent" || continue
           is_ancestor "$merged_parent" "$r_head" || continue
           # The merge lands what the merged parent has and the first parent lacks, and a receipt base the first parent
@@ -323,8 +358,8 @@ verify_with() {
             [ -n "$ADMIT_REJECTED" ] || admit_fail="${admit_fail:-$ADMIT_REASON}"
             continue
           fi
-          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s (receipt %s%s)\n' \
-            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}" "${file##*/}" "$ADMIT_NOTE"
+          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s (receipt %s%s)\n%s\n' \
+            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}" "${file##*/}" "$ADMIT_NOTE" "$file"
           return 0
         done
       fi
@@ -335,7 +370,8 @@ verify_with() {
     r_base="$(field baseSha "$file")"
     r_head="$(field headSha "$file")"
     r_verdict="$(field verdict "$file")"
-    [ -n "$r_base" ] && [ -n "$r_head" ] || fail "malformed receipt: $file"
+    [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha and headSha must be full commit SHAs, as record writes them)"
+    receipt_named "$file" "$r_head" || continue
     # A receipt only explains a failure when it is about this rev: it covers rev (so its base is what is wrong) or it
     # starts and ends on rev's line before rev (so it stops short). Any other receipt is some other lane's.
     if ! is_ancestor "$rev_sha" "$r_head"; then
@@ -358,7 +394,7 @@ verify_with() {
       if [ -n "$ADMIT_REJECTED" ]; then verdict_fail="${verdict_fail:-$ADMIT_REJECTED}"; else admit_fail="${admit_fail:-$ADMIT_REASON}"; fi
       continue
     fi
-    printf '%s: APPROVE receipt %s covers %s..%s (receipt %s%s)\n' "$PROG" "$r_base" "$r_head" "$rev_sha" "${file##*/}" "$ADMIT_NOTE"
+    printf '%s: APPROVE receipt %s covers %s..%s (receipt %s%s)\n%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha" "${file##*/}" "$ADMIT_NOTE" "$file"
     return 0
   done
 
@@ -413,7 +449,7 @@ cmd_verify_merge() {
   if on_integration_line "$head_sha"; then
     local own_paths
     tmp="$(pending_merge)" || exit 1
-    own_paths="$(merge_own_paths "$tmp")"
+    own_paths="$(merge_own_paths "$tmp")" || exit 1
     [ -z "$own_paths" ] || fail "$(own_content_message "the merge in progress" "$own_paths")"
   fi
   for merged in "${merged_heads[@]}"; do

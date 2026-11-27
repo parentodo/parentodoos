@@ -23,6 +23,10 @@ receipt_name_kind() {
   return 1
 }
 
+# receipt_named <file> <head>: whether the file has a receipt name of the kind table for that head. A store file is a
+# receipt of head only under the name record and import give it.
+receipt_named() { local name="${1##*/}"; receipt_name_kind "$name" && [ "${name%%.*}" = "$2" ]; }
+
 # receipt_kind <file>: RECEIPT_KIND holds the kind. A name outside the table, or a kind field that disagrees with the
 # name, returns 1 with RULE_REASON: such a file covers nothing.
 receipt_kind() {

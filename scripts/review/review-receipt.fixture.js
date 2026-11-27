@@ -190,7 +190,6 @@ function scenario(t, setup, change) {
 
 const recordSelf = (repo, range, extra = []) => record(repo, range, "APPROVE", ["--self", ...extra]);
 
-// Puts a copy of a report in the receipt store the way record does and returns its sha256, for a receipt written by hand.
 function storeCopy(repo, file) {
   const bytes = fs.readFileSync(file);
   const sha = require("node:crypto").createHash("sha256").update(bytes).digest("hex");
@@ -199,7 +198,6 @@ function storeCopy(repo, file) {
   return sha;
 }
 
-// The store copy a recorded receipt names under key (reportSha256 or laneReportSha256).
 function copyPath(repo, head, key = "reportSha256") {
   const receipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), `${head}.json`), "utf8"));
   return path.join(receiptDir(repo), "reports", `${receipt[key]}.md`);
@@ -406,4 +404,19 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-module.exports = { forgeAttack, stampGate, attackerRun, recordAttack, toolTrees, oldTool, fakeTier, attackRepo, runTool, SETUP_COMMIT, codeModePrompt, PLAYBOOK, playbookLine, writeSession, attackerOf, attackPrompt, writeTranscript, attackSection, withAttack, addAttack, CONFIG_DIR, briefPath, REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+// The real pre-push and post-merge beside a stub run-checks.sh and the real scripts/review, so only the receipt half of
+// pre-push decides.
+function prePushTree(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hooks = path.join(dir, "build", "git-hooks");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.mkdirSync(path.join(dir, "verify", "lib"), { recursive: true });
+  for (const hook of ["pre-push", "post-merge"]) fs.copyFileSync(path.join(hooksPath, hook), path.join(hooks, hook));
+  fs.writeFileSync(path.join(dir, "verify", "run-checks.sh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "verify", "lib", "changed-paths.js"), "\n");
+  fs.symlinkSync(__dirname, path.join(dir, "review"));
+  return hooks;
+}
+
+module.exports = { forgeAttack, stampGate, attackerRun, recordAttack, toolTrees, oldTool, fakeTier, attackRepo, runTool, SETUP_COMMIT, codeModePrompt, PLAYBOOK, playbookLine, writeSession, attackerOf, attackPrompt, writeTranscript, attackSection, withAttack, addAttack, CONFIG_DIR, briefPath, REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo, prePushTree };
