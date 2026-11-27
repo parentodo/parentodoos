@@ -63,16 +63,16 @@ struct SessionRetainedDataTests {
         defer { harness.tearDown() }
         harness.auth.stubbedSessionValidationError = SessionEnded(accountGone: false)
         let session = harness.make()
-        let viewModel = LoginViewModel(
+        let viewModel = LoginViewModel(signIn: SignInService(
             authRepository: harness.auth, userRepository: MockUserRepository(), geoRepository: MockGeoRepository(),
             session: session
-        )
+        ))
 
         let resumed = await viewModel.checkExistingSession()
         #expect(resumed == nil)
         #expect(harness.auth.currentAuthResult() == nil, "the mock, like the SDK, has no current user after SessionEnded")
         harness.auth.stubbedSessionValidationError = nil
-        try await viewModel.finalizeUser(AuthResult(
+        try await viewModel.signIn.finalize(AuthResult(
             uid: Self.uid, email: nil, displayName: nil, photoURL: nil, providerID: "password"
         ))
 

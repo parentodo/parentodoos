@@ -205,7 +205,7 @@
     },
     "NO_RAW_ERROR_TEXT": {
       "ViewModels/LoginViewModel.swift": {
-        "count": 7,
+        "count": 4,
         "reason": "Existed when the rule arrived (dev/build 531a63e8, 2026-11-21). Map the error to a localized message, then lower this count."
       },
       "ViewModels/NewEditViewModel+Saving.swift": {

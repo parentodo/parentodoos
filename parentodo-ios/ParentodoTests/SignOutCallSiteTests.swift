@@ -13,12 +13,12 @@ struct SignOutCallSiteTests {
     ]
 
     /// Session.swift also calls it, on itself, when the SDK signs the user out.
-    /// LoginViewModel calls it 3 times: prepareSession (.sessionInvalid when the signed-in session cannot be prepared),
-    /// refuseDeletedAccount (an already-requested deletion) and checkExistingSession (the session ended: account gone or invalid).
+    /// SignInService calls it 3 times: prepareSession (.sessionInvalid when the signed-in session cannot be prepared),
+    /// refuseDeletedAccount (an already-requested deletion) and validatedSession (the launch found the session ended: account gone or invalid).
     private static let sessionSignOutCallers: [String: Int] = [
-        "AccountDeletionViewModel.swift": 1,
-        "LoginViewModel.swift": 3,
-        "SettingViewModel.swift": 1
+        "AccountDeletionService.swift": 1,
+        "SettingViewModel.swift": 1,
+        "SignInService.swift": 3
     ]
 
     @Test("only the Auth repository, the eraser and the DEBUG reset call the raw sign-out")

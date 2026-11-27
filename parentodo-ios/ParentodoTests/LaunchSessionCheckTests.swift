@@ -23,9 +23,9 @@ struct LaunchSessionCheckTests {
             session = MockSession(auth: auth)
             auth.stubbedCurrentAuthResult = LaunchSessionCheckTests.result
             auth.stubbedSessionValidationError = validationError
-            viewModel = LoginViewModel(
+            viewModel = LoginViewModel(signIn: SignInService(
                 authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: session
-            )
+            ))
         }
     }
 
@@ -70,7 +70,7 @@ struct LaunchSessionCheckTests {
     func finalizePreparesTheSession() async throws {
         let sut = SUT(validationError: URLError(.notConnectedToInternet))
 
-        try await sut.viewModel.finalizeUser(Self.result)
+        try await sut.viewModel.signIn.finalize(Self.result)
 
         #expect(sut.session.preparedUIDs == [Self.result.uid])
     }
@@ -90,9 +90,12 @@ struct LaunchSessionCheckTests {
         sut.session.prepareError = RetainedDataEraseFailed()
 
         await #expect(throws: RetainedDataEraseFailed.self) {
-            try await sut.viewModel.finalizeUser(Self.result)
+            try await sut.viewModel.signIn.finalize(Self.result)
         }
         #expect(sut.session.reasons == [.sessionInvalid])
+        sut.viewModel.authResult = Self.result
+        sut.auth.stubbedSignInResult = Self.result
+        await sut.viewModel.signInWithEmail(email: "parent@example.com", password: "password", isNewAccount: false)
         #expect(!sut.viewModel.isAuthenticated)
     }
 
