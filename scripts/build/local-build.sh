@@ -10,7 +10,7 @@
 #   ./scripts/local-build.sh --clean-only   # just clean stale data, no build
 #   ./scripts/local-build.sh --phase ui     # only these steps: rules,functions,unit,integration,ui,app
 #   ./scripts/local-build.sh --no-skip      # run the render suites even when their inputs are unchanged (felt scroll test stays off unless PARENTODO_FELT_SCROLL=1)
-#   ./scripts/local-build.sh --gate         # full merge gate: also runs the merge-gate=only replay rows (the anchor graph shards the unit pass leaves out; it runs every 16th)
+#   ./scripts/local-build.sh --gate         # full merge gate: also runs the merge-gate=only replay rows (the anchor graph shards the unit pass leaves out; it runs every 16th), when GATE_ANCHOR_REPLAY_PASS below is on
 
 set -euo pipefail
 
@@ -29,6 +29,11 @@ EMULATORS_STARTED=false
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
 MERGE_GATE=false
+# The one switch of the merge gate's anchor shards (the merge-gate=only row FormalAnchorGraphReplayRest of
+# build/replay-suites.txt, the only merge-gate row): on or off. Owner order 2026-11-26: off while v1 ships without
+# Guides; every --gate run prints that it is off. The anchor tests, fixtures and model stay, the unit pass keeps its
+# every-16th anchor shards, and the nightly replays run the row either way.
+GATE_ANCHOR_REPLAY_PASS=off
 SKIP_TESTS=false
 MIN_COVERAGE=80  # Merged unit + integration coverage
 CLEAN=false
@@ -93,7 +98,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --skip-preflight   Skip the 14-check preflight-doctor (not recommended)"
       echo "  --phase a,b        Run only these steps: rules,functions,unit,integration,ui,app"
       echo "  --gate             Full merge gate: also runs the merge-gate=only rows of build/replay-suites.txt"
-      echo "                     (the anchor graph shards the unit pass leaves out; it runs every 16th)"
+      echo "                     (the anchor graph shards the unit pass leaves out; it runs every 16th) when"
+      echo "                     GATE_ANCHOR_REPLAY_PASS in this script is on (off by owner order 2026-11-26)"
       echo "  --no-skip          Run the render suites although their inputs match the last pass"
       echo "                     (same as PARENTODO_RENDER_NO_SKIP=1). The felt scroll test is OFF by"
       echo "                     owner decision (2026-11-22); PARENTODO_FELT_SCROLL=1 turns it on"
@@ -107,6 +113,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+case "$GATE_ANCHOR_REPLAY_PASS" in
+  on) ;;
+  off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
+  *) echo "$LOG_PREFIX ERROR: GATE_ANCHOR_REPLAY_PASS=$GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is not on or off" >&2; exit 1 ;;
+esac
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/background-jobs.sh"

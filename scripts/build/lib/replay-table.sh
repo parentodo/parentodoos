@@ -87,10 +87,15 @@ replay_load_runs() {
       log "ERROR: $REPLAY_SUITES_FILE: $faults" >&2
       exit 1
     fi
-    # merge-gate=only: the gate tier runs the row only in the merge gate (local-build.sh --gate sets MERGE_GATE=true);
-    # the nightly tier runs it always.
-    if [ "$tier" != nightly ] && [ "$(replay_field "$row" merge-gate | sed -n 1p)" = only ] && [ "${MERGE_GATE:-false}" != true ]; then
-      continue
+    # merge-gate=only: the gate tier runs the row only in the merge gate (local-build.sh --gate sets MERGE_GATE=true),
+    # and only while local-build.sh's GATE_ANCHOR_REPLAY_PASS is on (owner order 2026-11-26: off); the nightly tier runs
+    # it always.
+    if [ "$tier" != nightly ] && [ "$(replay_field "$row" merge-gate | sed -n 1p)" = only ]; then
+      [ "${MERGE_GATE:-false}" = true ] || continue
+      if [ "${GATE_ANCHOR_REPLAY_PASS:-on}" != on ]; then
+        log "ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh"
+        continue
+      fi
     fi
     suite="$(replay_field "$row" suite | sed -n 1p)"
     suite="${suite:-$id}"
