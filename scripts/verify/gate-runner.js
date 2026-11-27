@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
-// orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
+// orders after another (the tier tool's short rows and diff-risk.js GATES and AFTER stay the tables). Each row writes its own log; the first
 // failing row stops the rest. A row that passed on this exact tree and toolchain is not run again, so a rerun after one
 // flaky row runs only the rows that did not pass. The passes live in the store of the git-hook checks
-// (check-stamps.js), one entry "gate: <row>" per row.
+// (check-stamps.js), one entry "gate: <row>" per row; a row of a short gate (t0 to t2) also names the gate and the base
+// of its range there, because what such a row checks depends on the range.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
 // PARENTODO_GATE_JOBS: rows at once (default: all). PARENTODO_GATE_NO_CACHE=1: run every row.
 "use strict";
@@ -12,6 +13,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const stamps = require("./check-stamps");
+const { recordStamp, SHORT } = require("./merge-gate");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
@@ -23,9 +25,11 @@ function sh(cwd, cmd, args, env = process.env) {
 }
 
 function parsePlan(text) {
-  const plan = { tier: null, reasons: [], steps: [], after: {} };
+  const plan = { tier: null, gate: null, base: null, reasons: [], steps: [], after: {} };
   for (const line of text.split("\n")) {
     if (line.startsWith("TIER=")) plan.tier = line.slice(5);
+    else if (line.startsWith("GATE=")) plan.gate = line.slice(5);
+    else if (line.startsWith("BASE=")) plan.base = line.slice(5);
     else if (line.startsWith("REASON=")) plan.reasons.push(line.slice(7));
     else if (line.startsWith("STEP=")) plan.steps.push(line.slice(5));
     else if (line.startsWith("AFTER=")) {
@@ -41,8 +45,9 @@ const ROW_TOOLCHAIN = ["xcodebuild -version", "xcrun simctl list runtimes"];
 
 // HEAD's tree at the start, and the row passes recorded for it. off: why rows are neither looked up nor recorded (a
 // tree with uncommitted changes, or PARENTODO_GATE_NO_CACHE=1). unchanged(): HEAD still has that tree and no tracked
-// file differs from it; a row pass and the tier stamp are written only then.
-function gateCache(cwd, env = process.env) {
+// file differs from it; a row pass and the tier stamp are written only then. scope: what a row pass is good for beyond
+// the tree and the command (the short gate and the base of its range).
+function gateCache(cwd, env = process.env, scope = "") {
   const tree = sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env);
   const unchanged = () => sh(cwd, "git", ["rev-parse", "HEAD^{tree}"], env) === tree && sh(cwd, "git", ["status", "--porcelain", "--untracked-files=no"], env) === "";
   if (sh(cwd, "git", ["status", "--porcelain"], env) !== "") return { tree, unchanged, clean: false, off: "the tree has uncommitted changes" };
@@ -53,8 +58,8 @@ function gateCache(cwd, env = process.env) {
     tree,
     unchanged,
     clean: true,
-    hit: (cmd) => stamps.lookup(cwd, slot, "gate: " + cmd, hash),
-    record: (cmd) => unchanged() && stamps.record(cwd, slot, [{ id: "gate: " + cmd, hash }]),
+    hit: (cmd) => stamps.lookup(cwd, slot, "gate: " + scope + cmd, hash),
+    record: (cmd) => unchanged() && stamps.record(cwd, slot, [{ id: "gate: " + scope + cmd, hash }]),
   };
 }
 
@@ -205,18 +210,18 @@ async function main(argv) {
   let plan;
   try {
     plan = parsePlan(planText);
+    if (!plan.gate || !plan.base) throw new Error("merge-gate.js --plan printed no GATE or no BASE line, so the gate cannot be sized or recorded");
     checkOrder(plan.steps, plan.after);
   } catch (e) {
     console.error("run-merge-gate: " + e.message);
     return 2;
   }
-  for (const reason of plan.reasons) console.log("run-merge-gate: full gate because " + reason);
-  console.log("run-merge-gate: tier=" + plan.tier);
+  console.log("run-merge-gate: tier=" + plan.tier + " gate=" + plan.gate + " base=" + plan.base.slice(0, 12) + ": " + plan.reasons.join(" "));
   // A doc that adds or changes its cites-at marker leaves the drift check; the gate log names it for the reviewer.
   const policy = spawnSync("node", [path.join(__dirname, "check-doc-line-cites.js"), "--policy", base], { cwd, encoding: "utf8" });
   for (const line of (policy.stdout || "").split("\n").filter(Boolean)) console.log("run-merge-gate: " + line);
   if (policy.status !== 0) console.error("run-merge-gate: check-doc-line-cites.js --policy " + base + " failed, so cites-at changes are not listed: " + (policy.stderr || "").trim());
-  const cache = gateCache(cwd);
+  const cache = gateCache(cwd, process.env, SHORT.includes(plan.gate) ? plan.gate + " from " + plan.base + ": " : "");
   if (!cache.clean) {
     console.error("run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.");
     return 2;
@@ -245,8 +250,7 @@ async function main(argv) {
     console.error("run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.");
     return 1;
   }
-  const ref = mergeGate("--record", plan.tier);
-  if (!ref) return 1;
+  const ref = recordStamp(cwd, plan.gate, plan.base);
   console.log("run-merge-gate: recorded " + ref);
   if (argv.includes("--push")) {
     if (spawnSync("git", ["push", "origin", ref], { cwd, stdio: "inherit" }).status !== 0) return 1;

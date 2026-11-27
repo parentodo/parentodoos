@@ -194,5 +194,19 @@
     "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
     "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
     "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: checks a merge being concluded on dev/build, and ignores lane branches and docs",
+    "to": "js: checks a merge being concluded on dev/build, and ignores lane branches",
+    "reason": "Lead call D3: a docs merge now needs the t0 gate, so docs are no longer ignored; the docs case moved to 'a docs merge needs the t0 gate for its tree and its first parent', and the test still proves the staged refusal and that lane branches are not judged.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/verify/merge-gate.test.js",
+    "from": "js: a direct docs or tests commit on dev/build needs no gate; a direct logic commit does",
+    "to": "js: a direct docs commit on dev/build needs the t0 gate, a direct app test commit the full gate",
+    "reason": "Owner decision D2 (2026-11-27): a direct commit needs no receipt and always its tier gate; the test now proves the t0 refusal and pass for docs, the full gate for an app test, and still the refusal of direct logic.",
+    "commit": "0000000"
   }
 ]

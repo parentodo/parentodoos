@@ -5,8 +5,10 @@ const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { classify } = require("./diff-risk");
+const { judge } = require("./risk-tier");
 const { checkStaged, checkPush } = require("./merge-gate");
+
+const plan = (files) => judge(files.map((file) => ({ path: file, status: "M", oldMode: "100644", newMode: "100644" })));
 
 // checkPush reads the push target from the environment; a test run inside a pre-push hook must not inherit one.
 delete process.env.PARENTODO_PUSH_REF;
@@ -25,6 +27,16 @@ function put(repo, rel, text) {
 
 const here = (...parts) => path.join(__dirname, ...parts);
 const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js") };
+// A dev/build that also holds the tier tool, so its own copy judges what lands on it, and a script-test selector that
+// can run the t1 row.
+const SELECTOR_STUB = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "selector-stub-")), "script-test-deps.js");
+fs.writeFileSync(SELECTOR_STUB, 'if (process.argv.includes("--gate")) process.exit(0);\n');
+const TIERED = { ...GATE, "scripts/verify/risk-tier.js": here("risk-tier.js"), "scripts/verify/script-test-deps.js": SELECTOR_STUB };
+
+// Records a gate pass as run-merge-gate.sh does: a short stamp names the base of its range.
+function stamp(repo, kind, rev, base = "") {
+  git(repo, "update-ref", "refs/gates/" + kind + "/" + git(repo, "rev-parse", rev + "^{tree}") + (base ? "/" + git(repo, "rev-parse", base) : ""), rev);
+}
 
 // dev/build (carrying the gate) with an upstream, and a lane that changes the given files. base: extra files of the
 // first commit, as {path in the repo: absolute path of the source}, copied with their executable bit.
@@ -61,29 +73,29 @@ test("classifies 464e54c0 (a11y fix that also deleted three UI suites) as full, 
     "parentodo-ios/ParentodoUITests/LoginOnboardingUITests.swift",
     "parentodo-ios/ParentodoUITests/TodoLifecycleUITests.swift",
   ];
-  const result = classify(files);
-  assert.equal(result.tier, "full");
-  assert.match(result.reasons[0], /ParentodoUITests\/HomeTodoExpansionUITests\.swift: logic/);
+  const result = plan(files);
+  assert.equal(result.gate, "full");
+  assert.match(result.reason, /^Tests of the app changed \(parentodo-ios\/ParentodoUITests\/HomeTodoExpansionUITests\.swift and 4 more\)\.$/);
 });
 
 test("classifies design-system-only commits d57bed64 and 2b7ea826 as design", () => {
-  assert.equal(classify(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"]).tier, "design");
-  assert.equal(classify(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltPrewarm.swift"]).tier, "design");
-  assert.equal(classify(["tokens/tokens.json", "parentodo-ios/Parentodo/Resources/Localizable.xcstrings", "parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift", "parentodo-ios/ParentodoTests/DSMetricTests.swift", "docs/figma-sync/home.md"]).tier, "design");
+  assert.equal(plan(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"]).gate, "design");
+  assert.equal(plan(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/FeltPrewarm.swift"]).gate, "design");
+  assert.equal(plan(["tokens/tokens.json", "parentodo-ios/Parentodo/Resources/Localizable.xcstrings", "parentodo-ios/ParentodoTests/RenderTests/HomeRenderTests.swift", "parentodo-ios/ParentodoTests/DSMetricTests.swift", "docs/figma-sync/home.md"]).gate, "design");
 });
 
 test("policy, server and config never count as design or docs", () => {
   for (const file of ["parentodo-ios/Parentodo/Sources/Views/AGENTS.md", "docs/agents/domain.md", ".claude/settings.json", "functions/src/index.js", "parentodo-ios/firestore.rules", "parentodo-ios/project.yml", "parentodo-ios/Parentodo/Sources/Store/FamilyDataStore.swift"]) {
-    assert.equal(classify([file]).tier, "full", file);
+    assert.equal(plan([file]).gate, "full", file);
   }
-  assert.equal(classify(["docs/plans/x.md"]).tier, "docs");
+  assert.equal(plan(["docs/plans/x.md"]).gate, "t0");
 });
 
 test("refuses a pushed logic merge with no full gate, and accepts it once the tree is stamped", () => {
   const repo = repoWithLane(["functions/src/index.js"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation, /^MERGE-GATE: merge \w+ into dev\/build changes logic, server, rules, scripts or configuration \(functions\/src\/index\.js\), and no full gate passed on this exact tree \w+ at functions\/src\/index\.js:1\. Fix: .*run-merge-gate\.sh/);
+  assert.match(violation, /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: Server code, rules or indexes changed \(functions\/src\/index\.js\)\. No full gate passed on this exact tree \w+ at functions\/src\/index\.js:1\. Fix: .*run-merge-gate\.sh --base [0-9a-f]{40} /);
   git(repo, "update-ref", "refs/gates/design/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   assert.equal(checkPush(repo).length, 1, "a design stamp does not cover a full-tier merge");
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
@@ -93,28 +105,98 @@ test("refuses a pushed logic merge with no full gate, and accepts it once the tr
 test("a design-only merge needs only the design gate", () => {
   const repo = repoWithLane(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  assert.match(checkPush(repo)[0], /changes only design files, and no design gate passed/);
+  assert.match(checkPush(repo)[0], /is T3 and needs the design gate: Screen, design system, strings or asset files changed \(.*BottomSheet\.swift\)\. No design or full gate passed/);
   git(repo, "update-ref", "refs/gates/design/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   assert.deepEqual(checkPush(repo), []);
 });
 
-test("checks a merge being concluded on dev/build, and ignores lane branches and docs", () => {
+test("checks a merge being concluded on dev/build, and ignores lane branches", () => {
   const repo = repoWithLane(["scripts/x.sh"]);
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
-  assert.match(checkStaged(repo)[0], /this merge into dev\/build changes .* \(scripts\/x\.sh\)/);
+  assert.match(checkStaged(repo)[0], /this merge into dev\/build is T3 and needs the full gate: .* \(scripts\/x\.sh\)/);
   git(repo, "merge", "--abort");
   git(repo, "checkout", "-q", "lane");
   assert.deepEqual(checkStaged(repo), []);
   assert.deepEqual(checkPush(repo), []);
-  const docs = repoWithLane(["docs/plans/x.md"]);
-  git(docs, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
-  assert.deepEqual(checkPush(docs), []);
+});
+
+test("a docs merge needs the t0 gate for its tree and its first parent; a pull of docs from origin needs none", () => {
+  const repo = repoWithLane(["docs/plans/x.md"], TIERED);
+  const first = git(repo, "rev-parse", "HEAD");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T0 and needs the t0 gate: Only docs changed \(docs\/plans\/x\.md\)\. No t0 or t1 or t2 or full gate passed on this exact tree \w+ for the range from \w+ at docs\/plans\/x\.md:1\. Fix: .*run-merge-gate\.sh --base /);
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane");
+  assert.equal(checkPush(repo).length, 1);
+  stamp(repo, "design", "HEAD");
+  stamp(repo, "t0", "HEAD", "lane");
+  assert.equal(checkPush(repo).length, 1, "neither a design stamp nor a t0 stamp of another range covers it");
+  stamp(repo, "t0", "HEAD", first);
+  assert.deepEqual(checkPush(repo), []);
+  assert.deepEqual(checkStaged(repo), []);
+
+  const behind = repoBehindOrigin("docs/plans/remote.md");
+  git(behind, "pull", "-q", "--no-rebase", "--no-commit", "--no-verify", "origin", "dev/build");
+  assert.deepEqual(checkStaged(behind), []);
+  git(behind, "commit", "-q", "--no-verify", "-m", "Merge origin dev/build");
+  assert.deepEqual(checkPush(behind), []);
+});
+
+test("a full stamp covers a t1 merge; a design stamp and a t1 stamp with another base do not", () => {
+  const repo = repoWithLane(["scripts/verify/free.test.js"], TIERED);
+  const first = git(repo, "rev-parse", "HEAD");
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  assert.match(checkPush(repo)[0] || "", /is T1 and needs the t1 gate: Only script tests that no other file names changed .* No t1 or t2 or full gate passed .* \(2 steps: PARENTODO_GATE_ROW=1 scripts\/verify\/run-checks\.sh --all; node scripts\/verify\/script-test-deps\.js --run --gate --base [0-9a-f]{40}\)/);
+  stamp(repo, "design", "HEAD");
+  stamp(repo, "t0", "HEAD", first);
+  stamp(repo, "t1", "HEAD", "lane");
+  assert.equal(checkPush(repo).length, 1);
+  stamp(repo, "full", "HEAD");
+  assert.deepEqual(checkPush(repo), []);
+});
+
+// The lane changed one test, and its t1 gate passed for that. The merge then keeps the lane's old copy of a server
+// file that dev/build changed after the lane branched: first parent..merge shows the revert, the lane's own range not.
+test("a t1 stamp does not cover a merge that takes the lane's copy of a server file dev/build changed", () => {
+  const repo = repoWithLane(["scripts/verify/free.test.js"], TIERED);
+  put(repo, "functions/src/index.js", "changed on dev/build\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "server change, already gated");
+  git(repo, "push", "-q", "--no-verify", "origin", "dev/build");
+  const first = git(repo, "rev-parse", "HEAD");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  git(repo, "rm", "-q", "--cached", "functions/src/index.js");
+  const tree = git(repo, "write-tree");
+  git(repo, "update-ref", "refs/gates/t1/" + tree + "/" + first, "HEAD");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: Server code, rules or indexes changed \(functions\/src\/index\.js and 1 more\)/);
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: /);
+});
+
+test("a lane that edits risk-tier.js to call scripts T0 still gets its base-copy tier at merge", () => {
+  const repo = repoWithLane(["scripts/x.sh"], TIERED);
+  const first = git(repo, "rev-parse", "HEAD");
+  const source = fs.readFileSync(here("risk-tier.js"), "utf8");
+  const lowered = source.replace(/row\("gate",([^\n]*)"T3", "gate", "full", "independent"/, 'row("gate",$1"T0", "docs", "t0", "self"');
+  assert.notEqual(lowered, source, "the gate row was found and lowered");
+  git(repo, "checkout", "-q", "lane");
+  put(repo, "scripts/verify/risk-tier.js", lowered);
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "call scripts docs");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  git(repo, "update-ref", "refs/gates/t0/" + git(repo, "write-tree") + "/" + first, "HEAD");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: Gate, hook, check or tool code changed/);
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: /);
+  stamp(repo, "full", "HEAD");
+  assert.deepEqual(checkPush(repo), []);
 });
 
 // A second clone pushes a logic change to origin dev/build; the local dev/build has its own commit.
 function repoBehindOrigin(remoteFile) {
   const repo = repoWithLane(["docs/plans/local.md"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  stamp(repo, "t0", "HEAD", "HEAD^");
   const origin = git(repo, "remote", "get-url", "origin");
   const other = path.join(path.dirname(repo), "other");
   git(path.dirname(repo), "clone", "-q", "-b", "dev/build", origin, other);
@@ -160,6 +242,8 @@ test("a pull without an origin dev/build ref fails closed", () => {
 const GATE_TOOLING = {
   ...GATE,
   "scripts/verify/diff-risk.js": here("diff-risk.js"),
+  "scripts/verify/risk-tier.js": here("risk-tier.js"),
+  "scripts/review/lib/risk-tier.sh": here("..", "review", "lib", "risk-tier.sh"),
   "scripts/verify/run-checks.sh": here("run-checks.sh"),
   "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
 };
@@ -170,7 +254,7 @@ test("a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push 
   const run = () => spawnSync("scripts/verify/run-checks.sh", ["--commit", "HEAD"], { cwd: repo, encoding: "utf8" });
   const refused = run();
   assert.equal(refused.status, 1, refused.stdout + refused.stderr);
-  assert.match(refused.stderr, /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/index\.js.* Fix: .*run-merge-gate\.sh/m);
+  assert.match(refused.stderr, /^MERGE-GATE: merge \w+ into dev\/build is T3 .*functions\/src\/index\.js.* Fix: .*run-merge-gate\.sh/m);
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   const passed = run();
   assert.equal(passed.status, 0, passed.stdout + passed.stderr);
@@ -188,8 +272,10 @@ test("a fast-forward landing of an unstamped lane is refused, also when its last
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--ff-only", "lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js\)/);
-  git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
+  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js and 1 more\)/);
+  stamp(repo, "t0", "HEAD", "HEAD^");
+  assert.equal(checkPush(repo).length, 1, "the lane is rated as a whole, not commit by commit");
+  stamp(repo, "full", "HEAD");
   assert.deepEqual(checkPush(repo), []);
 });
 
@@ -203,7 +289,7 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
   const before = git(repo, "rev-parse", "HEAD");
   const refused = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
   assert.notEqual(refused.status, 0, "the merge went through");
-  assert.match(refused.stderr, /^MERGE-GATE: this merge into dev\/build changes .*functions\/src\/index\.js/m);
+  assert.match(refused.stderr, /^MERGE-GATE: this merge into dev\/build is T3 .*functions\/src\/index\.js/m);
   git(repo, "merge", "--abort");
   assert.equal(git(repo, "rev-parse", "HEAD"), before);
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "merge-tree", "--write-tree", "dev/build", "lane"), "HEAD");
@@ -230,26 +316,48 @@ test("pushing a dev/build whose older landings predate the gate judges only merg
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane3", "lane3");
   const violations = checkPush(repo);
   assert.equal(violations.length, 1, violations.join("\n"));
-  assert.match(violations[0], /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/after\.js/);
+  assert.match(violations[0], /^MERGE-GATE: merge \w+ into dev\/build is T3 .*functions\/src\/after\.js/);
 });
 
-test("a direct docs or tests commit on dev/build needs no gate; a direct logic commit does", () => {
-  const repo = repoWithLane(["docs/plans/x.md"], {
-    ...GATE,
-    "scripts/review/review-receipt.sh": here("..", "review", "review-receipt.sh"),
-    ...Object.fromEntries(fs.readdirSync(here("..", "review", "lib")).map((f) => ["scripts/review/lib/" + f, here("..", "review", "lib", f)])),
-    "scripts/verify/check-split-equivalence.js": here("check-split-equivalence.js"),
-    "scripts/verify/check-pinned-test-values.js": here("check-pinned-test-values.js"),
-  });
-  put(repo, "scripts/verify/x.test.js", "test only\n");
-  put(repo, "functions/test/y.test.js", "test only\n");
+// Owner decision D2: a direct commit needs no receipt, and it always needs the gate of its tier.
+test("a direct docs commit on dev/build needs the t0 gate, a direct app test commit the full gate", () => {
+  const repo = repoWithLane(["docs/plans/x.md"], TIERED);
+  put(repo, "docs/plans/direct.md", "notes\n");
   git(repo, "add", ".");
-  git(repo, "commit", "-qm", "direct tests");
+  git(repo, "commit", "-qm", "direct docs");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* is T0 and needs the t0 gate: Only docs changed \(docs\/plans\/direct\.md\)\. .* Fix: .*run-merge-gate\.sh --base /);
+  stamp(repo, "t0", "HEAD", "HEAD^");
   assert.deepEqual(checkPush(repo), []);
+  git(repo, "push", "-q", "--no-verify", "origin", "dev/build");
+
+  put(repo, "parentodo-ios/ParentodoTests/DirectTests.swift", "test only\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "direct app test");
+  assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* is T3 and needs the full gate: Tests of the app changed \(parentodo-ios\/ParentodoTests\/DirectTests\.swift\)/);
+  stamp(repo, "t0", "HEAD", "HEAD^");
+  assert.equal(checkPush(repo).length, 1, "a t0 stamp does not cover an app test");
+  stamp(repo, "full", "HEAD");
+  assert.deepEqual(checkPush(repo), []);
+  git(repo, "push", "-q", "--no-verify", "origin", "dev/build");
+
   put(repo, "functions/src/direct.js", "logic\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "direct logic");
   assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*functions\/src\/direct\.js/);
+});
+
+test("a direct docs commit on top of an unpushed landing is rated from that landing, not with it", () => {
+  const repo = repoWithLane(["functions/src/index.js"], TIERED);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  stamp(repo, "full", "HEAD");
+  put(repo, "docs/plans/after.md", "notes\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "direct docs after the landing");
+  const [violation, ...more] = checkPush(repo);
+  assert.deepEqual(more, []);
+  assert.match(violation || "", /is T0 and needs the t0 gate: Only docs changed \(docs\/plans\/after\.md\)/);
+  stamp(repo, "t0", "HEAD", "HEAD^");
+  assert.deepEqual(checkPush(repo), []);
 });
 
 test("a dev/build that does not carry the gate (another repo's hooks) is not judged", () => {
@@ -299,7 +407,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
   git(repo, "worktree", "add", "-q", worktree, "lane");
   const fromWorktree = push(worktree, "HEAD:dev/build");
   assert.notEqual(fromWorktree.status, 0, "the lane reached dev/build: " + fromWorktree.stderr);
-  assert.match(fromWorktree.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .*functions\/src\/index\.js.* Fix: .*run-merge-gate\.sh/m);
+  assert.match(fromWorktree.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .* is T3 .*functions\/src\/index\.js.* Fix: .*run-merge-gate\.sh/m);
   for (const refspecs of [["lane:dev/build"], ["lane:lane", "lane:dev/build"]]) {
     const refused = push(repo, ...refspecs);
     assert.notEqual(refused.status, 0, refspecs.join(" ") + ": " + refused.stderr);
@@ -309,7 +417,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane on a detached HEAD", "lane");
   const detached = push(repo, "HEAD:dev/build");
   assert.notEqual(detached.status, 0, detached.stderr);
-  assert.match(detached.stderr, /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/index\.js/m);
+  assert.match(detached.stderr, /^MERGE-GATE: merge \w+ into dev\/build is T3 .*functions\/src\/index\.js/m);
   assert.equal(remote(), before, "the remote dev/build did not move");
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "lane^{tree}"), "lane");
   const stamped = push(worktree, "HEAD:dev/build");
@@ -340,7 +448,7 @@ test("judges every incoming parent of an octopus merge at push (review r2 findin
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge two lanes", "lane", "logic-lane");
   const [violation] = checkPush(repo);
-  assert.match(violation || "", /^MERGE-GATE: merge \w+ into dev\/build changes .*functions\/src\/index\.js/);
+  assert.match(violation || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 .*functions\/src\/index\.js/);
 });
 
 test("a dev/build push with no upstream and no origin dev/build ref fails closed and says git fetch origin (review r2 nit 5)", () => {
@@ -364,14 +472,16 @@ test("judges code edited inside a pull-only merge commit on a docs-only lane (re
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "dev/build");
   const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
   git(repo, "commit", "-q", "--no-verify", "-m", "Merge dev/build into lane");
-  assert.deepEqual(checkPush(repo, env), [], "a clean pull of dev/build into a docs lane needs no gate");
+  assert.match(checkPush(repo, env)[0] || "", /is T0 and needs the t0 gate: Only docs changed/, "a docs lane that pulled dev/build needs the t0 gate of remote..HEAD");
+  stamp(repo, "t0", "HEAD", env.PARENTODO_PUSH_BASE);
+  assert.deepEqual(checkPush(repo, env), []);
   git(repo, "reset", "-q", "--hard", "HEAD^");
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "dev/build");
   put(repo, "functions/src/index.js", "edited inside the merge\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "--no-verify", "-m", "Merge dev/build into lane");
   const [violation] = checkPush(repo, env);
-  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*edits made inside a merge commit.* \(functions\/src\/index\.js\).* Fix: .*run-merge-gate\.sh/);
+  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*edits made inside a merge commit.* \(functions\/src\/index\.js and 1 more\).* Fix: .*run-merge-gate\.sh/);
   // review r4 nit 3: the same verdict fires for a conflict resolved on dev/build, so the Fix says how to move it to the lane.
   assert.match(violation || "", /keeping both sides' lines, run the gate on dev\/build: scripts\/verify\/run-merge-gate\.sh --base origin\/dev\/build .*Any other edit .*undo the unpushed merge .*run 'git merge dev\/build' in the lane/);
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
@@ -393,5 +503,5 @@ test("judges a pull merge that reverts remote code to an older dev/build copy (r
   git(repo, "merge", "-q", "--no-verify", "-s", "ours", "-m", "Merge dev/build into lane", "dev/build");
   const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
   const [violation] = checkPush(repo, env);
-  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js\)/);
+  assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js and 1 more\)/);
 });

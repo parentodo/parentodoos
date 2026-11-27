@@ -252,7 +252,7 @@ v1의 Rules 텍스트 파서, 기준 파일, `requires-write-level` 표시, `--u
 ### 4.3 배포 검사 (S4)
 
 - **강제 지점(v3, D3).**
-  - 머지: 이미 강제된다. `scripts/verify/diff-risk.js`는 Rules·설정·스크립트를 바꾸는 diff를 `full` 등급으로 분류한다(`:6, :77`). `full` 등급의 행은 `local-build.sh --gate --phase rules,functions,unit,integration,app`이다(`:27`). 머지 게이트는 그 기록 없이 머지를 거부한다(`scripts/verify/checks.d/74-merge-gate.sh`). 그래서 `rules-test-compat.js`를 `run-rules-suite.sh`에 넣으면 Rules나 고정값이나 `config/app-config.json`을 바꾸는 모든 머지에서 돈다. 도전의 (b)는 새로 만들 것이 없다.
+  - 머지: 이미 강제된다. `scripts/verify/risk-tier.js`의 `RULES` 표는 Rules·설정·스크립트를 바꾸는 diff를 T3, `full` 게이트로 분류한다(`server`, `config`, `gate` 행). `full` 게이트의 행은 `local-build.sh --gate --phase rules,functions,unit,integration,app`이다(`scripts/verify/diff-risk.js`의 `GATES.full`). 머지 게이트는 그 기록 없이 머지를 거부한다(`scripts/verify/checks.d/74-merge-gate.sh`). 그래서 `rules-test-compat.js`를 `run-rules-suite.sh`에 넣으면 Rules나 고정값이나 `config/app-config.json`을 바꾸는 모든 머지에서 돈다. 도전의 (b)는 새로 만들 것이 없다.
   - 배포: 새로 건다. 아래 배포 검사가 **배포할 바로 그 Rules 파일**로 말뭉치 시험을 돌린다. 로컬 머지를 거치지 않은 Rules도 여기서 걸린다.
 - 위치: dev는 `scripts/release/tf-deploy.sh:94`(`firebase deploy --only firestore:parentodo-dev`) 앞이다. prod는 수동이다(`tf-deploy.sh:10`, [[policies/operations/firebase-deploy]]). 그래서 prod 수동 명령을 감쌀 `scripts/release/deploy-firestore.sh <database>`(제안)를 만들고, 정책 문서의 prod 명령을 그 스크립트로 바꾼다.
 - 검사:
@@ -333,7 +333,7 @@ v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 |------|------|------------------|
 | D1 replay의 게이트 실패가 "저장 실패"로 보여 중복 Todo | 채택 | 2.3 2번: `TodoMutationQueuedForRetry`로 던짐. 근거 `TodoRepositoryLifecycle.swift:78-104`. 시험 2.5 |
 | D2 prod Rules가 늦으면 게이트 빌드의 Todo 생성이 멈춤 | 채택 | 1.5 "순서를 강제하는 곳": 업로드 직전 배포된 Rules로 고정값 시험. 근거 `TodoRepositoryGuidesOperation+Feature.swift:207-216`(한 트랜잭션), `firestore.rules:1058-1066`. Rules API 경로는 미확인 |
-| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`diff-risk.js:6, 27, 77`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
+| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`risk-tier.js`의 `RULES`, `diff-risk.js`의 `GATES.full`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
 | D4 기존 문서 위의 갱신 | 채택 | 4.2: (기존 문서 수준 × 쓰는 빌드 수준) 행렬, 시드 세계도 수준별 |
 | D5 "처음 나가는 필수화"를 알 수 없음 | 채택 | 4.3 2번: 배포할 Rules가 실제로 거부하는 고정값으로 판정, 집계 파일에 `level` |
 | N-a `released_build` 문자열 | 채택 | 1.4: 모양과 증가 검사 |

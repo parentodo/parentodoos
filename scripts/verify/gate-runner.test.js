@@ -143,6 +143,16 @@ test("the row stamp key covers the tree, the command and the toolchain", async (
   assert.deepEqual(await once(["true"], { ...env, PARENTODO_GATE_NO_CACHE: "1" }), ["passed"], "PARENTODO_GATE_NO_CACHE=1");
 });
 
+test("a short-gate row pass names the gate and the base of its range, so the same tree with another base runs the row again", async (t) => {
+  const { work, env } = repo(t);
+  const once = async (scope) => (await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env, scope), ...quiet() })).rows[0].state;
+  assert.equal(await once("t0 from aaa: "), "passed");
+  assert.equal(await once("t0 from aaa: "), "hit");
+  assert.equal(await once("t0 from bbb: "), "passed", "another base");
+  assert.equal(await once("t1 from aaa: "), "passed", "another gate");
+  assert.equal(await once(""), "passed", "a design or full row");
+});
+
 test("a tree with uncommitted changes never stamps and never hits", async (t) => {
   const { work, env } = repo(t);
   const once = async () => (await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env).off ? null : gateCache(work, env), ...quiet() })).rows[0].state;

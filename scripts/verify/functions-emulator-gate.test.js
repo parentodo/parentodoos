@@ -65,9 +65,10 @@ test("the gate's emulator suite offset collides with no other emulator set", () 
 });
 
 test("no lower tier covers functions/**, so only the full gate carries the suite", () => {
-  const { tierOf } = require("./diff-risk");
-  assert.equal(tierOf("functions/src/restore.js").tier, "full");
-  for (const tier of ["docs", "design"]) assert.ok(!GATES[tier].some((step) => step.includes(SUITE)), tier);
+  const { judge, SHORT_ROWS } = require("./risk-tier");
+  assert.equal(judge([{ path: "functions/src/restore.js", status: "M", oldMode: "100644", newMode: "100644" }]).gate, "full");
+  assert.ok(!GATES.design.some((step) => step.includes(SUITE)), "design");
+  for (const [kind, rows] of Object.entries(SHORT_ROWS)) assert.ok(!rows.some((row) => row.cmd.includes(SUITE)), kind);
 });
 
 test("the release receipts run the emulator suites with the gate's offset after local-build", () => {

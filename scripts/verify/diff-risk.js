@@ -1,27 +1,14 @@
 #!/usr/bin/env node
-// Classifies a diff by risk so the merge gate scales with it. Nobody is stopped from editing
-// any path; the tier only decides which gate must pass before the change merges.
-//   docs    docs/** outside the policy folders: no build gate (receipt rules still apply)
-//   design  only screens, design system, tokens, strings, assets, render tests, Figma notes
-//   full    anything else (logic, server, rules, config, scripts, policy)
+// The rows of the design and the full merge gate, and the order between them. Which gate a diff needs is the tier
+// tool's answer (scripts/verify/risk-tier.js, run from the base of the range by scripts/review/lib/risk-tier.sh); the
+// rows of the short gates t0 to t2 live in that tool too, so the base decides them. These rows come from the lane's
+// copy: a lane that adds a full-gate row needs its new row to run.
 // CLI:
-//   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
-//   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
+//   node scripts/verify/diff-risk.js --range <base>..<head>   print the plan of the range and its gate rows
+//   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list taken as modified at HEAD
 "use strict";
-const lister = require("./lib/changed-paths");
-
-const DESIGN = [
-  [/^parentodo-ios\/Parentodo\/Sources\/Views\//, "screen code (Views)"],
-  [/^parentodo-ios\/Parentodo\/Sources\/DesignSystem\//, "design system"],
-  [/^tokens\/tokens\.json$/, "design tokens"],
-  [/\.xcstrings$/, "localized strings"],
-  [/(^|\/)Assets\.xcassets\//, "image and color assets"],
-  [/^parentodo-ios\/ParentodoTests\/RenderTests\//, "render tests"],
-  [/^parentodo-ios\/ParentodoTests\/(DS[A-Za-z]*|DesignSystem[A-Za-z]*|DesignToken[A-Za-z]*)Tests\.swift$/, "design system metric tests"],
-  [/^docs\/figma-(sync|screenshot)\//, "Figma notes and screenshots"],
-];
-const POLICY_DOCS = /^docs\/(agents|\.obsidian)\/|(^|\/)(skills|hooks|\.claude|\.agents)\/|(^|\/)(AGENTS|CLAUDE)\.md$/;
-const RANK = { docs: 0, design: 1, full: 2 };
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
 
 // --gate adds the anchor pass (local-build.sh): the anchor graph shards the unit pass leaves out.
 const FULL_LOCAL_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --gate --phase rules,functions,unit,integration,app";
@@ -31,7 +18,6 @@ const FULL_LOCAL_BUILD_ROW = "~/.local/bin/buildslot scripts/local-build.sh --ga
 const FUNCTIONS_EMULATOR_ROW = "scripts/verify/run-functions-emulator-suite.sh --port-offset 450";
 
 const GATES = {
-  docs: [],
   design: [
     "node scripts/tools/generate-tokens.js --check",
     "scripts/verify/check-ds-catalog.sh",
@@ -47,15 +33,16 @@ const GATES = {
   ],
 };
 
-// A row that starts only once another row of its tier has passed (gate-runner.js); every other row starts at once.
+// A row that starts only once another row of its gate has passed (gate-runner.js); every other row starts at once.
 // The emulator suite's fixed waits fail beside the unit pass's CPU load (full gates on 48d5cf18 and eb40f848).
 const AFTER = {
   [FUNCTIONS_EMULATOR_ROW]: FULL_LOCAL_BUILD_ROW,
 };
 
-// The AFTER entries for one tier. A misspelt entry would drop its order without a word, so an entry whose row is in
-// no tier, or whose awaited row is missing from a tier its row is in, throws.
-function afterFor(tier, gates = GATES, after = AFTER) {
+// The AFTER entries for one gate (none for a short gate, whose rows are not in GATES). A misspelt entry would drop its
+// order without a word, so an entry whose row is in no gate, or whose awaited row is missing from a gate its row is
+// in, throws.
+function afterFor(kind, gates = GATES, after = AFTER) {
   for (const [row, awaited] of Object.entries(after)) {
     if (!Object.values(gates).some((rows) => rows.includes(row))) {
       throw new Error("diff-risk.js AFTER: '" + row + "' is not a GATES row. Fix: name the row exactly as GATES lists it.");
@@ -66,45 +53,23 @@ function afterFor(tier, gates = GATES, after = AFTER) {
       }
     }
   }
-  return Object.fromEntries(Object.entries(after).filter(([row]) => gates[tier].includes(row)));
+  return Object.fromEntries(Object.entries(after).filter(([row]) => (gates[kind] || []).includes(row)));
 }
 
-function tierOf(file) {
-  if (POLICY_DOCS.test(file)) return { tier: "full", why: "policy or agent configuration" };
-  const design = DESIGN.find(([pattern]) => pattern.test(file));
-  if (design) return { tier: "design", why: design[1] };
-  if (file.startsWith("docs/")) return { tier: "docs", why: "documentation" };
-  return { tier: "full", why: "logic, server, rules, scripts or configuration" };
-}
-
-function classify(paths) {
-  let tier = "docs";
-  const reasons = [];
-  for (const file of paths) {
-    const result = tierOf(file);
-    if (result.tier === "full") reasons.push(file + ": " + result.why);
-    if (RANK[result.tier] > RANK[tier]) tier = result.tier;
-  }
-  return { tier, reasons, gate: GATES[tier] };
-}
-
-function changedPaths(range, cwd) {
-  return lister.changedPaths({ root: cwd, from: range });
-}
-
-module.exports = { classify, tierOf, changedPaths, afterFor, GATES, RANK };
+module.exports = { afterFor, GATES };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
-  let paths;
-  if (argv[0] === "--range" && argv[1]) paths = changedPaths(argv[1].includes("...") ? argv[1] : argv[1].replace("..", "..."), process.cwd());
-  else if (argv[0] === "--paths") paths = argv.slice(1);
+  const range = argv[0] === "--range" && /^(.+?)\.\.\.?(.+)$/.exec(argv[1] || "");
+  let run;
+  if (range) run = spawnSync("bash", [path.join(__dirname, "../review/lib/risk-tier.sh"), "landing-plan", range[1], range[2]], { encoding: "utf8" });
+  else if (argv[0] === "--paths" && argv.length > 1) run = spawnSync("node", [path.join(__dirname, "risk-tier.js"), "--paths", ...argv.slice(1)], { encoding: "utf8" });
   else {
     console.error("usage: diff-risk.js --range <base>..<head> | --paths <file>...");
     process.exit(2);
   }
-  const { tier, reasons, gate } = classify(paths);
-  console.log("DIFF-RISK tier=" + tier + " files=" + paths.length);
-  for (const reason of reasons.slice(0, 10)) console.log("  needs the full gate: " + reason);
-  for (const step of gate) console.log("  gate: " + step);
+  process.stdout.write(run.stdout || "");
+  const kind = (/^GATE=(.*)$/m.exec(run.stdout || "") || [])[1];
+  for (const step of GATES[kind] || []) console.log("STEP=" + step);
+  process.exit(run.status === 0 && kind ? 0 : 1);
 }
