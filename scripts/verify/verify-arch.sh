@@ -44,9 +44,10 @@ fi
 
 # SwiftLint with the Xcode build's flags and the architecture checker are git-hook checks 10 and 11, which own them
 # (check-verify-arch-parity.js keeps check 10's flags equal to the "[Lint] SwiftLint" phase in project.yml). Check 11
-# builds the checker once per version of the rules into a cache every worktree shares. Through run-checks.sh a pass on
-# this tree from a hook is not run again.
-"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture || status=1
+# builds the checker once per version of the rules into a cache every worktree shares. Check 15 (the iOS source scans)
+# runs here because a merge commit skips the commit hook, so this is where a tree that only a merge makes is scanned.
+# Through run-checks.sh a pass on this tree from a hook is not run again.
+"$SCRIPT_DIR/run-checks.sh" --all --only 10-swiftlint,11-architecture,15-ios-source-scans || status=1
 
 # Git hooks run this from scripts/verify/checks.d/31-arch-ratchet-raise.sh.
 node "$SCRIPT_DIR/check-arch-ratchet-raise.js" --all || status=1

@@ -61,6 +61,8 @@ function makeWorktree(t, volume) {
     fs.writeFileSync(path.join(root, file), body, { mode });
   };
   for (const file of REAL) put(file, fs.readFileSync(path.join(REPO, file), "utf8"), 0o755);
+  // Check 15 scans app sources this fixture does not have; check-ios-source-scans.test.js covers it.
+  put("scripts/verify/checks.d/15-ios-source-scans.sh", "#!/bin/bash\n# run-checks: tree\nexit 0\n", 0o755);
   fs.symlinkSync(path.join(BIN, "check-ds-catalog.sh"), path.join(root, "scripts/verify/check-ds-catalog.sh"));
   put("scripts/verify/check-arch-ratchet-raise.js", "process.exit(0);\n");
   put("scripts/verify/arch-ratchet-baseline.json", '{"rules": {}}\n');

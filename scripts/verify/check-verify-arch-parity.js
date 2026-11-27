@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // VERIFY_ARCH_PARITY: scripts/verify/verify-arch.sh must check what the Xcode build checks.
-// verify-arch.sh runs SwiftLint and the architecture checker as git-hook checks 10 and 11 (run-checks.sh --only), so
-// this fails when check 10's SwiftLint flags differ from the "[Lint] SwiftLint" phase in project.yml, when
-// verify-arch.sh no longer runs both checks, or when check 11 runs the checker without building it first (a stale
+// verify-arch.sh runs SwiftLint, the architecture checker and the iOS source scans as git-hook checks 10, 11 and 15
+// (run-checks.sh --only), so this fails when check 10's SwiftLint flags differ from the "[Lint] SwiftLint" phase in
+// project.yml, when verify-arch.sh no longer runs all three checks, or when check 11 runs the checker without building it first (a stale
 // binary gave 38 false violations on 2026-11-17).
 // Git hooks run it through scripts/verify/checks.d/30-verify-arch-parity.sh.
 "use strict";
@@ -15,7 +15,7 @@ const IGNORED_FLAGS = new Set(["--no-cache", "--quiet", "--force-exclude", "--"]
 const VERIFY_ARCH = "scripts/verify/verify-arch.sh";
 const SWIFTLINT_CHECK = "scripts/verify/checks.d/10-swiftlint.sh";
 const ARCHITECTURE_CHECK = "scripts/verify/checks.d/11-architecture.sh";
-const ROUTED = ["10-swiftlint", "11-architecture"];
+const ROUTED = ["10-swiftlint", "11-architecture", "15-ios-source-scans"];
 const PROJECT_YML = "parentodo-ios/project.yml";
 
 function lineOf(text, index) {
@@ -60,7 +60,8 @@ function check(projectYml, verifyArch, swiftlintCheck, architectureCheck) {
   const routed = /^"\$SCRIPT_DIR\/run-checks\.sh" --all --only (\S+) \|\| status=1$/m.exec(verifyArch);
   const missing = ROUTED.filter((id) => !(routed && routed[1].split(",").includes(id)));
   if (missing.length) {
-    problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh does not run ${missing.join(" and ")} through run-checks.sh, so the merge gate would skip what ${missing.length > 1 ? "they check" : "it checks"}, at ${VERIFY_ARCH}:1. Fix: keep the line "$SCRIPT_DIR/run-checks.sh" --all --only ${ROUTED.join(",")} || status=1 in verify-arch.sh.`);
+    const names = missing.length > 1 ? `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}` : missing[0];
+    problems.push(`VERIFY_ARCH_PARITY: verify-arch.sh does not run ${names} through run-checks.sh, so the merge gate would skip what ${missing.length > 1 ? "they check" : "it checks"}, at ${VERIFY_ARCH}:1. Fix: keep the line "$SCRIPT_DIR/run-checks.sh" --all --only ${ROUTED.join(",")} || status=1 in verify-arch.sh.`);
   }
 
   const run = architectureCheck.search(/"\$binary" parentodo-ios\/Parentodo\/Sources/);
