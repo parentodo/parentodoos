@@ -35,25 +35,18 @@ cmd_verify_report() {
 }
 
 cmd_verify_report_one() {
-  local rev="${1:-HEAD}" landing_from="${2:-}" landing_to="${3:-}" rev_sha file report_path report_file
+  local rev="${1:-HEAD}" landing_from="${2:-}" landing_to="${3:-}" covering="${4:-}" rev_sha file report_path report_file
   rev_sha="$(resolve_commit "$rev")"
-  local covering="" self_fail=""
-  for file in "$RECEIPTS_DIR"/*.json; do
-    [ -f "$file" ] || continue
-    ! is_self_receipt "$file" || continue
-    if [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; then covering="$file"; break; fi
-  done
-  if [ -z "$covering" ]; then
-    for file in "$RECEIPTS_DIR"/*.json; do
-      [ -f "$file" ] || continue
-      is_self_receipt "$file" || continue
-      { [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; } || continue
-      [ -z "$(independent_rejection "$rev_sha")" ] || continue
-      if self_eligible "${landing_from:-$(field baseSha "$file")}" "${landing_to:-$rev_sha}"; then covering="$file"; break; fi
-      self_fail="${self_fail:-$SELF_REASON}"
-    done
-  fi
-  [ -n "$covering" ] || [ -z "$self_fail" ] || fail "$self_fail"
+  local admit_fail=""
+  # Without a receipt from the caller, the APPROVE receipts at this head are tried by precedence of kind, and the first
+  # one its kind admits on the landing is the one whose reports are checked.
+  while IFS= read -r file; do
+    [ -z "$covering" ] && [ -n "$file" ] || continue
+    { [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; } || continue
+    if receipt_admits "$file" "$landing_from" "${landing_to:-$rev_sha}"; then covering="$file"; continue; fi
+    [ -n "$ADMIT_REJECTED" ] || admit_fail="${admit_fail:-$ADMIT_REASON}"
+  done <<< "$(receipts_at "$rev_sha")"
+  [ -n "$covering" ] || [ -z "$admit_fail" ] || fail "$admit_fail"
   if [ -z "$covering" ]; then
     # A lane merging dev/build often merges a merge commit made there. verify accepts such a merge through the
     # receipt of its merged parent when the merge adds nothing of its own, so the report checked is that receipt's.
@@ -71,6 +64,8 @@ cmd_verify_report_one() {
     fi
   fi
   [ -n "$covering" ] || fail "no APPROVE receipt names $rev_sha, so its report cannot be checked"
+  receipt_kind "$covering" || fail "$RULE_REASON"
+  local kind="$RECEIPT_KIND"
   report_path="$(field reportPath "$covering")"
   stored_report "$covering" reportSha256 "$report_path" "" review || fail "$RULE_REASON"
   report_file="$STORED_FILE"
@@ -87,14 +82,14 @@ cmd_verify_report_one() {
   fi
   ! landed_before_hardening "$rev_sha" || legacy=1
   if [ "$legacy" -eq 0 ]; then
-    if is_self_receipt "$covering"; then
+    if [ "$kind" = self ]; then
       report_rule "$report_file" "$rev_sha" APPROVE || fail "$RULE_REASON"
     else
       identity_rule "$(field reviewer "$covering")" "$(field author "$covering")" || fail "$RULE_REASON (receipt $covering; record it again)"
       report_rule "$report_file" "$rev_sha" APPROVE "$(field reviewer "$covering")" || fail "$RULE_REASON"
     fi
   fi
-  if is_self_receipt "$covering"; then
+  if [ "$kind" = self ]; then
     prereview_receipt_rule "$covering" "$report_file" "$rev_sha" "${landing_to:-$rev_sha}" || fail "$RULE_REASON"
   elif [ -z "$lane_path" ] && [ "$legacy" -eq 1 ]; then
     legacy_lane_report_rule "$covering" "" || fail "$RULE_REASON"

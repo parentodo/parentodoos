@@ -46,6 +46,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SPLIT_CHECK="$SCRIPT_DIR/../verify/check-split-equivalence.js"
 # shellcheck source=scripts/review/lib/self-eligible.sh
 source "$SCRIPT_DIR/lib/self-eligible.sh"
+# shellcheck source=scripts/review/lib/receipt-kinds.sh
+source "$SCRIPT_DIR/lib/receipt-kinds.sh"
 # shellcheck source=scripts/review/lib/covering-candidates.sh
 source "$SCRIPT_DIR/lib/covering-candidates.sh"
 # shellcheck source=scripts/review/lib/report-rules.sh
@@ -93,22 +95,14 @@ own_content_message() {
     "$1" "$(printf '%s\n' "$2" | sed 's/^/  /')"
 }
 
-# An independent receipt at this head that is not APPROVE: a lane may not self-approve past it.
-independent_rejection() {
-  local file="$RECEIPTS_DIR/$1.json"
-  if [ -f "$file" ] && [ "$(field verdict "$file")" != "APPROVE" ]; then printf '%s' "$file"; fi
-  return 0
-}
-
-is_self_receipt() { [ "$(field kind "$1")" = "self" ]; }
-
 usage() {
   LC_ALL=C awk 'NR > 1 && !/^#/ { exit } NR > 1' < "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 cmd_record() {
-  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 overrides="" transcripts="" playbook=""
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 kind="" overrides="" transcripts="" playbook=""
+  local kind_is="--self is --kind self; give the kind once"
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
@@ -118,12 +112,16 @@ cmd_record() {
       --report) [ $# -ge 2 ] || fail "--report needs a value"; report="$2"; shift 2 ;;
       --evidence) [ $# -ge 2 ] || fail "--evidence needs a value"; evidence="$2"; shift 2 ;;
       --allow-non-head) allow_non_head=1; shift ;;
-      --self) self=1; shift ;;
+      --self) [ -z "$kind" ] || fail "$kind_is"; kind=self; shift ;;
+      --kind) [ $# -ge 2 ] || fail "--kind needs a value"; [ -z "$kind" ] || fail "$kind_is"; kind="$2"; shift 2 ;;
       --attacker-transcript) [ $# -ge 2 ] && [[ "$2" == *=* ]] || fail "--attacker-transcript needs <id>=<path>"; overrides+="$2"$'\n'; shift 2 ;;
       *) fail "unknown argument: $1" ;;
     esac
   done
 
+  kind="${kind:-independent}"
+  [ -n "$(receipt_suffix "$kind")" ] || fail "--kind must be independent, attack or self"
+  [ "$kind" != attack ] || fail "record --kind attack: this copy of review-receipt.sh cannot record an attack receipt"
   [ -n "$range" ] || fail "record needs --range <base>..<head>"
   [ -n "$reviewer" ] || fail "record needs --reviewer <name>"
   [ -n "$verdict" ] || fail "record needs --verdict <APPROVE|REQUEST_CHANGES>"
@@ -149,10 +147,9 @@ cmd_record() {
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
   fi
 
-  local kind=independent suffix="" lane_status=""
+  local self=0 lane_status=""
+  [ "$kind" != self ] || self=1
   if [ "$self" -eq 1 ]; then
-    kind=self
-    suffix=".self"
     if [ "$verdict" = "APPROVE" ]; then self_eligible "$base_sha" "$head_sha" || fail "$SELF_REASON"; fi
     report_rule "$report" "$head_sha" "$verdict" || fail "$RULE_REASON"
   else
@@ -185,7 +182,7 @@ cmd_record() {
   fi
 
   mkdir -p "$RECEIPTS_DIR"
-  local out="$RECEIPTS_DIR/$head_sha$suffix.json" tmp report_sha lane_sha=""
+  local out="$RECEIPTS_DIR/$head_sha$(receipt_suffix "$kind")" tmp report_sha lane_sha=""
   store_report "$report"
   report_sha="$STORED_SHA"
   if [ -n "$evidence" ]; then store_report "$evidence"; lane_sha="$STORED_SHA"; fi
@@ -231,13 +228,10 @@ cmd_verify() {
   rev_sha="$(resolve_commit "$rev")"
   if [ -n "$base_hint" ]; then base_sha="$(resolve_commit "$base_hint")"; fi
 
-  local -a found=() receipts=()
   local file
-  if [ -d "$RECEIPTS_DIR" ]; then
-    while IFS= read -r -d '' file; do found+=("$file"); done \
-      < <(find "$RECEIPTS_DIR" -maxdepth 1 -name '*.json' -print0 2>/dev/null)
-  fi
-  [ "${#found[@]}" -gt 0 ] || fail "no receipt for $rev_sha ($RECEIPTS_DIR has none)"
+  receipt_files
+  [ "${#RECEIPT_FILES[@]}" -gt 0 ] || fail "no receipt for $rev_sha ($RECEIPTS_DIR has none)"
+  local -a found=("${RECEIPT_FILES[@]}")
 
   # Try the receipts that can cover rev first; only when none does, scan all of them for the exact reason. The full
   # scan alone spawns several processes per receipt, which a range check over hundreds of landings cannot afford.
@@ -253,22 +247,21 @@ cmd_verify() {
   fi
   printf '%s\n' "$out"
   [ "$with_report" -eq 1 ] || return 0
-  # Both success lines of verify_with name the covering receipt's base, then its head, as full SHAs.
+  # Both success lines of verify_with end with the file name of the covering receipt, so verify-report checks the
+  # reports of the receipt verify chose and not of another one at that head.
   local cover
-  cover="$(printf '%s\n' "$out" | grep -oE '[0-9a-f]{40}' | sed -n 2p)"
-  [ -n "$cover" ] || fail "verify found a receipt for $rev_sha but printed no receipt head, so its report cannot be checked"
-  cmd_verify_report_one "$cover" "$base_sha" "$rev_sha"
+  cover="$(printf '%s\n' "$out" | sed -n 's/.*(receipt \([0-9a-f]\{40\}[.a-z]*\)[;)].*/\1/p' | sed -n 1p)"
+  [ -n "$cover" ] && [ -f "$RECEIPTS_DIR/$cover" ] || fail "verify found a receipt for $rev_sha but did not name its file, so its report cannot be checked"
+  cmd_verify_report_one "${cover%%.*}" "$base_sha" "$rev_sha" "$RECEIPTS_DIR/$cover"
 }
 
 verify_with() {
   local rev_sha="$1" base_sha="$2" file
   shift 2
-  local -a found=("$@") receipts=()
-  # Independent receipts first, so a self receipt is only consulted when none of them applies.
-  for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
-  for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
+  # The receipts come in the order of receipt_files: a weaker kind is only consulted when no stronger one applies.
+  local -a receipts=("$@")
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" admit_fail="" own_fail=""
   # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
   # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
@@ -297,15 +290,15 @@ verify_with() {
           # already contains leaves none of that out. --base from verify-merge is merge-base(first, merged), so this is
           # the same test there; a range start (check-review-receipts A..B) can sit before a lane that branched later.
           if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
-          if is_self_receipt "$file"; then
-            [ -z "$(independent_rejection "$r_head")" ] || continue
-            # Judge exactly what the merge lands: its first parent against the merge commit. A range start before the
-            # lane base would also count dev/build's own commits, and merge-base..merged misses a merge that takes the
-            # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
-            self_eligible "$first_parent" "$rev_sha" || { self_fail="${self_fail:-$SELF_REASON}"; continue; }
+          # Judge exactly what the merge lands: its first parent against the merge commit. A range start before the
+          # lane base would also count dev/build's own commits, and merge-base..merged misses a merge that takes the
+          # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
+          if ! receipt_admits "$file" "$first_parent" "$rev_sha"; then
+            [ -n "$ADMIT_REJECTED" ] || admit_fail="${admit_fail:-$ADMIT_REASON}"
+            continue
           fi
-          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s\n' \
-            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
+          printf '%s: APPROVE receipt %s..%s covers merged parent %s of %s (receipt %s%s)\n' \
+            "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}" "${file##*/}" "$ADMIT_NOTE"
           return 0
         done
       fi
@@ -335,26 +328,19 @@ verify_with() {
       verdict_fail="${verdict_fail:-$file}"
       continue
     fi
-    if is_self_receipt "$file"; then
-      rejected="$(independent_rejection "$r_head")"
-      if [ -n "$rejected" ]; then
-        verdict_fail="${verdict_fail:-$rejected}"
-        continue
-      fi
-      if ! self_eligible "${base_sha:-$r_base}" "$rev_sha"; then
-        self_fail="${self_fail:-$SELF_REASON}"
-        continue
-      fi
+    if ! receipt_admits "$file" "${base_sha:-$r_base}" "$rev_sha"; then
+      if [ -n "$ADMIT_REJECTED" ]; then verdict_fail="${verdict_fail:-$ADMIT_REJECTED}"; else admit_fail="${admit_fail:-$ADMIT_REASON}"; fi
+      continue
     fi
-    printf '%s: APPROVE receipt %s covers %s..%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha"
+    printf '%s: APPROVE receipt %s covers %s..%s (receipt %s%s)\n' "$PROG" "$r_base" "$r_head" "$rev_sha" "${file##*/}" "$ADMIT_NOTE"
     return 0
   done
 
   if [ -n "$verdict_fail" ]; then
     fail "verdict is $(field verdict "$verdict_fail") for $rev_sha, not APPROVE ($verdict_fail)"
   fi
-  if [ -n "$self_fail" ]; then
-    fail "$self_fail"
+  if [ -n "$admit_fail" ]; then
+    fail "$admit_fail"
   fi
   if [ -n "$own_fail" ]; then
     fail "$own_fail"

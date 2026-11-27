@@ -14,7 +14,6 @@
 LEGACY_BEFORE=8756773e4aedfe7bb932609a7c5a6a8b857223b9
 
 REPORT_SHA='^[0-9a-f]{64}$'
-HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
 
 sha256_of() { { sha256sum < "$1" 2>/dev/null || shasum -a 256 < "$1"; } | cut -d' ' -f1; }
 
@@ -106,8 +105,9 @@ cmd_export() {
   heads="$(git rev-list "$base..$head")"
   tmp="$(mktemp -d)"
   mkdir "$tmp/reports"
-  for file in "$RECEIPTS_DIR"/*.json; do
-    [ -f "$file" ] || continue
+  local -a names=()
+  receipt_files
+  for file in ${RECEIPT_FILES[@]+"${RECEIPT_FILES[@]}"}; do
     name="${file##*/}"
     grep -qxF -- "$(field headSha "$file")" <<<"$heads" || continue
     for key in reportSha256 laneReportSha256; do
@@ -120,11 +120,12 @@ cmd_export() {
       cp "$STORED_FILE" "$tmp/reports/$sum.md"
     done
     cp "$file" "$tmp/$name"
+    names+=("$name")
     count=$((count + 1))
   done
   [ "$count" -gt 0 ] || { rm -rf "$tmp"; fail "EXPORT: no receipt in $RECEIPTS_DIR names a commit in $range"; }
   # No extended attributes: macOS tags files (com.apple.provenance) and bsdtar would carry the tags as pax headers.
-  (cd "$tmp" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - -- *.json reports) > "$out"
+  (cd "$tmp" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - -- "${names[@]}" reports) > "$out"
   rm -rf "$tmp"
   printf '%s: exported %s receipts for %s to %s\n' "$PROG" "$count" "$range" "$out"
 }
@@ -134,11 +135,15 @@ cmd_export() {
 import_rule() {
   local receipt="$1" dir="$2" name="${1##*/}" head verdict kind reviewer sum key file review_copy="" lane_copy=""
   head="$(field headSha "$receipt")"
-  kind="$(field kind "$receipt")"
   verdict="$(field verdict "$receipt")"
   reviewer="$(field reviewer "$receipt")"
-  RULE_REASON="IMPORT: $name names head \"${head:0:40}\" and kind \"$kind\", which do not match its file name"
-  case "$name" in "$head.json") [ "$kind" = independent ] || return 1 ;; "$head.self.json") [ "$kind" = self ] || return 1 ;; *) return 1 ;; esac
+  receipt_kind "$receipt" || return 1
+  kind="$RECEIPT_KIND"
+  # record always writes the kind, so an import takes no receipt without one.
+  if [ "$name" != "$head$(receipt_suffix "$kind")" ] || [ "$(field kind "$receipt")" != "$kind" ]; then
+    RULE_REASON="IMPORT: $name names head \"${head:0:40}\" and kind \"$(field kind "$receipt")\", which do not match its file name"
+    return 1
+  fi
   [[ "$(field baseSha "$receipt")" =~ ^[0-9a-f]{40}$ ]] || { RULE_REASON="IMPORT: $name has no baseSha"; return 1; }
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) RULE_REASON="IMPORT: $name has verdict \"$verdict\""; return 1 ;; esac
   for key in reportSha256 laneReportSha256; do
@@ -185,7 +190,7 @@ import_prereview_rule() {
 }
 
 # import <file> [--replace]: checks every member, copy and receipt of an export before it writes anything, and writes
-# only <store>/<head>[.self].json and <store>/reports/<sha256>.md. A different receipt already at a name is kept
+# only <store>/<head sha><a suffix of the kind table> and <store>/reports/<sha256>.md. A different receipt already at a name is kept
 # unless --replace.
 cmd_import() {
   local bundle="" replace=0 tmp name file target bad="" added=0 same=0
@@ -204,7 +209,7 @@ cmd_import() {
   while IFS= read -r name; do
     name="${name#./}"
     case "$name" in ""|reports|reports/) continue ;; esac
-    [[ "$name" =~ $HEAD_RECEIPT ]] || [[ "$name" =~ ^reports/[0-9a-f]{64}\.md$ ]] || fail "IMPORT: $bundle holds \"${name:0:120}\", which is no receipt or report copy name; nothing was imported"
+    { [[ "$name" != */* ]] && receipt_name_kind "$name"; } || [[ "$name" =~ ^reports/[0-9a-f]{64}\.md$ ]] || fail "IMPORT: $bundle holds \"${name:0:120}\", which is no receipt or report copy name; nothing was imported"
   done < <(tar -tf - < "$bundle")
   mkdir -p "$RECEIPTS_DIR"
   tmp="$(mktemp -d "$RECEIPTS_DIR/.import.XXXXXX")"
@@ -216,8 +221,8 @@ cmd_import() {
     name="${file##*/}"
     [ "$(sha256_of "$file")" = "${name%.md}" ] || { rm -rf "$tmp"; fail "IMPORT: the copy reports/$name does not have that sha256; nothing was imported"; }
   done
-  for file in "$tmp"/*.json; do
-    [ -f "$file" ] || continue
+  receipt_files "$tmp"
+  for file in ${RECEIPT_FILES[@]+"${RECEIPT_FILES[@]}"}; do
     import_rule "$file" "$tmp" || { rm -rf "$tmp"; fail "$RULE_REASON; nothing was imported"; }
     target="$RECEIPTS_DIR/${file##*/}"
     if [ -f "$target" ] && ! cmp -s "$file" "$target" && [ "$replace" -eq 0 ]; then
@@ -230,8 +235,7 @@ cmd_import() {
     target="$RECEIPTS_DIR/reports/${file##*/}"
     [ -f "$target" ] || { cp "$file" "$target.tmp.$$" && mv "$target.tmp.$$" "$target"; }
   done
-  for file in "$tmp"/*.json; do
-    [ -f "$file" ] || continue
+  for file in ${RECEIPT_FILES[@]+"${RECEIPT_FILES[@]}"}; do
     target="$RECEIPTS_DIR/${file##*/}"
     if cmp -s "$file" "$target" 2>/dev/null; then same=$((same + 1)); continue; fi
     cp "$file" "$target.tmp.$$" && mv "$target.tmp.$$" "$target"
