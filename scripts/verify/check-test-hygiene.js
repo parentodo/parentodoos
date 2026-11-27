@@ -101,5 +101,6 @@ if (require.main === module) {
     rules: RULES,
     baselineFile: BASELINE,
     baselineName: "scripts/verify/test-hygiene-baseline.json",
+    check: "scripts/verify/checks.d/61-test-hygiene.sh",
   });
 }

@@ -10,9 +10,13 @@ case "$mode" in --staged|--all) ;; *) echo "RAW-XCODEBUILD: unknown mode '$mode'
 if [ "$mode" = --staged ]; then
   source scripts/verify/lib/select.sh
   select_staged RAW-XCODEBUILD --present
+  # A staged baseline, like a staged copy of this check, of its logic or of the select helper (SELECT_SCOPE), changes
+  # the verdict on every file.
   for f in "${SELECTED[@]}"; do
-    [ "$f" != scripts/verify/raw-xcodebuild-baseline.json ] || exec node scripts/verify/check-raw-xcodebuild.js --root "$root"
+    [ "$f" != scripts/verify/raw-xcodebuild-baseline.json ] || SELECT_SCOPE=all
   done
-  exec node scripts/verify/check-raw-xcodebuild.js --root "$root" --files "${SELECTED[@]}"
+  if [ "$SELECT_SCOPE" != all ]; then
+    exec node scripts/verify/check-raw-xcodebuild.js --root "$root" --files "${SELECTED[@]}"
+  fi
 fi
 exec node scripts/verify/check-raw-xcodebuild.js --root "$root"

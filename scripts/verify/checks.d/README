@@ -119,8 +119,15 @@ Contract for one check
   exits 1, so a failed listing is never read as an empty one. Node checks call selectStaged from lib/select.js.
   The pathspecs name what the check reads; select_staged adds what the check is: its own script, every scripts/ or
   functions/ path ending in .js, .mjs or .sh that its text names outside a comment line (the scripts it runs or
-  sources), select.js, select.sh and lib/changed-paths.js. A commit that stages only one of those is judged, never
-  skipped. Known limit: a file that such a script loads in turn (a require inside the node file) is not followed.
+  sources), every file those load in turn with a relative require(), select.js, select.sh and lib/changed-paths.js. A
+  commit that stages only one of those is judged, never skipped. Known limit: a path that require() gets from a
+  variable or a path.join is not followed.
+  With one of those own paths selected, SELECT_SCOPE is "all" (else "staged"; selectStaged returns scope): the commit
+  changes how the check judges, not what it judges. A check that hands SELECTED to its logic as the list of files to
+  judge must then judge the whole tree, as 21, 73 and 75 do; otherwise the staged logic file is judged as a subject
+  and nothing else is. A node check that lists the staged paths itself has the same duty (stagedNames in
+  test-hygiene-lib.js, for 60, 61 and 64). select-scope.test.js finds such checks in this folder and fails until each
+  has a case: a committed violation that it reports when only an own path is staged.
 - Existing violations: fix them, or add a ratchet baseline (a JSON file with a count and a reason per file) that
   fails when a count grows and tells the reader to lower the number when it shrinks. No inline suppressions, with one
   counted exception, the green-ok marker of the next item.

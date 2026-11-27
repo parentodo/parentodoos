@@ -9,11 +9,13 @@
 //     pathspecs  git pathspecs (none: every staged path)
 //     side       "all" (default, deleted paths too), "present" or "deleted", as in changedPaths
 //     own        the calling check's own script (--own on the command line); with the pathspecs, that script, the
-//                scripts it runs or sources (read from its text in root), select.js, select.sh and changed-paths.js
-//                are always judged too, so a commit that edits the check, its logic or this helper never skips (no
-//                pathspec: every staged path already counts). PARENTODO_CHECK_NAME adds checks.d/<name>.sh when the
-//                runner set it.
-//     returns    { kind: "run", paths } with at least one path, or { kind: "skip", reason } already recorded
+//                scripts it runs or sources (read from its text in root), every file those load in turn with a
+//                relative require(), select.js, select.sh and changed-paths.js are always judged too, so a commit
+//                that edits the check, its logic or this helper never skips (no pathspec: every staged path already
+//                counts). PARENTODO_CHECK_NAME adds checks.d/<name>.sh when the runner set it.
+//     returns    { kind: "run", paths, scope } with at least one path, or { kind: "skip", reason } already recorded.
+//                scope is "all" when one of the paths is the check's own: the commit then changes how the check
+//                judges, so the check must judge the whole tree and not only the staged paths. Else "staged".
 //     throws     SelectError when git cannot list the staged paths; its message is already the check's finding
 //   recordSkip(skip, env): the line "skipped: <reason>" goes to $PARENTODO_CHECK_SKIP_DIR/$PARENTODO_CHECK_NAME (one
 //   file per check, overwritten, so a rerun converges) when run-checks.sh set both; else to descriptor 3, else stderr.
@@ -21,6 +23,7 @@
 // the current folder):
 //   node scripts/verify/lib/select.js --id <ID> [--root <dir>] [--own <path>]... [--present|--deleted] [-z] [-- <pathspec>...]
 //   exit 0: a selection, the paths on stdout (NUL-separated with -z, else one per line)
+//   exit 4: the same, and its scope is "all"
 //   exit 3: a skip. Recorded when the runner set its folder; else the "skipped: ..." line is on stdout for the caller
 //   exit 1: a SelectError, its one line on stdout
 const fs = require("node:fs");
@@ -56,9 +59,32 @@ const CHECKS_DIR = "scripts/verify/checks.d";
 const SCRIPT_PATH = /(?<![\w.-])(?:scripts|functions)\/[\w./-]*\.(?:js|mjs|sh)(?![\w-])/g;
 const BESIDE_CHECK = /\$\(dirname "\$(?:0|\{BASH_SOURCE\[0\]\})"\)\/((?:\.\.\/)*[\w./-]+\.(?:js|mjs|sh))(?![\w-])/g;
 
+const REQUIRED = /\brequire\(\s*(["'])(\.{1,2}\/[^"']+)\1\s*\)/g;
+
+// Adds file to seen, and every file of root it loads with a relative require(), followed in turn. A require() of no
+// file in root (a path built at run time, the text of a pattern) adds nothing.
+function addLoaded(root, file, seen) {
+  if (seen.has(file)) return;
+  seen.add(file);
+  if (!/\.[cm]?js$/.test(file)) return;
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, file), "utf8");
+  } catch {
+    return;
+  }
+  for (const found of text.matchAll(REQUIRED)) {
+    const base = path.posix.join(path.posix.dirname(file), found[2]);
+    if (base.startsWith("..")) continue;
+    const to = [base, base + ".js", base + ".json"].find((one) => fs.statSync(path.join(root, one), { throwIfNoEntry: false })?.isFile());
+    if (to) addLoaded(root, to, seen);
+  }
+}
+
 // The scripts a check runs or sources, read from the check's own text: every scripts/... or functions/... path that
 // ends in .js, .mjs or .sh, and every such path written from the check's folder ("$(dirname "$0")/../x.js"), outside
-// a comment line. A path that only a message names is listed too, which costs one more run and never a skip.
+// a comment line, then every file those load in turn (addLoaded). A path that only a message names is listed too,
+// which costs one more run and never a skip.
 function logicFiles(root, check) {
   let text;
   try {
@@ -68,11 +94,13 @@ function logicFiles(root, check) {
   }
   const code = text.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
   const beside = [...code.matchAll(BESIDE_CHECK)].map((found) => path.posix.join(path.posix.dirname(check), found[1]));
-  return [...(code.match(SCRIPT_PATH) || []), ...beside];
+  const seen = new Set();
+  for (const named of [...(code.match(SCRIPT_PATH) || []), ...beside]) addLoaded(root, named, seen);
+  return [...seen];
 }
 
-// The paths whose change changes what the check says: the check itself, the scripts it runs or sources, and the
-// helper that selects for it.
+// The paths whose change changes what the check says: the check itself, the scripts it runs, sources or loads, and
+// the helper that selects for it.
 function ownPaths(own, env, root) {
   const named = env.PARENTODO_CHECK_NAME ? [`${CHECKS_DIR}/${env.PARENTODO_CHECK_NAME}.sh`] : [];
   const checks = [...new Set([...own, ...named])];
@@ -81,14 +109,15 @@ function ownPaths(own, env, root) {
 
 function selectStaged({ root = process.cwd(), id, pathspecs = [], own = [], side = "all", env = process.env, record = true } = {}) {
   if (!id) throw new SelectError("SELECT: selectStaged needs the check's ID at scripts/verify/lib/select.js:1. Fix: pass id, the ID the check prints before every finding.");
+  const mine = ownPaths(own, env, root);
   let paths;
   try {
-    paths = changedPaths({ root, staged: true, side, paths: pathspecs.length > 0 ? [...pathspecs, ...ownPaths(own, env, root)] : pathspecs });
+    paths = changedPaths({ root, staged: true, side, paths: pathspecs.length > 0 ? [...pathspecs, ...mine] : pathspecs });
   } catch (error) {
     const why = String(error.stderr || error.message || error).trim().split("\n")[0];
     throw new SelectError(`${id}: the staged paths could not be listed (${why}) at scripts/verify/lib/select.js:1. Fix: run git status in ${root}, repair the error it prints, then run the same git command again.`);
   }
-  if (paths.length > 0) return { kind: "run", paths };
+  if (paths.length > 0) return { kind: "run", paths, scope: paths.some((one) => mine.includes(one)) ? "all" : "staged" };
   const under = pathspecs.length > 0 ? `nothing staged under ${pathspecs.join(" ")}` : "nothing staged";
   const skip = { kind: "skip", reason: `${id}: ${under}` };
   if (record) recordSkip(skip, env);
@@ -119,7 +148,7 @@ function main(argv) {
     return 3;
   }
   process.stdout.write(selection.paths.join(nul ? "\0" : "\n") + (nul ? "\0" : "\n"));
-  return 0;
+  return selection.scope === "all" ? 4 : 0;
 }
 
 if (require.main === module) {
@@ -132,4 +161,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { selectStaged, recordSkip, logicFiles, SelectError };
+module.exports = { selectStaged, recordSkip, logicFiles, ownPaths, SelectError };

@@ -115,7 +115,7 @@ test("--all exits 1 on a repo with a tight bound and 0 after the fix, called thr
   g("init", "-q");
   fs.mkdirSync(path.join(root, "scripts", "verify", "checks.d"), { recursive: true });
   fs.mkdirSync(path.join(root, "scripts", "verify", "lib"));
-  for (const f of ["check-tight-bounds.js", "test-hygiene-lib.js", "lib/changed-paths.js", "checks.d/64-tight-bounds.sh"]) {
+  for (const f of ["check-tight-bounds.js", "test-hygiene-lib.js", "lib/changed-paths.js", "lib/select.js", "checks.d/64-tight-bounds.sh"]) {
     fs.copyFileSync(path.join(__dirname, f), path.join(root, "scripts", "verify", f));
   }
   const file = path.join(root, "scripts", "x.test.js");
