@@ -97,6 +97,12 @@ test("refuses a playbook gate that lost one of its four hook rows, each with exa
   }
 });
 
+test("refuses a playbook gate that no longer guards the Agent call, with exactly one finding", () => {
+  const unwired = todayWith((s) => { s.hooks.PreToolUse = s.hooks.PreToolUse.filter((group) => group.matcher !== "Agent|Task"); });
+  assert.equal(unwired.length, 1, unwired.join("\n"));
+  assert.ok(unwired[0].startsWith("CLAUDE-SETTINGS: PreToolUse Agent|Task no longer runs .claude/hooks/poteto-playbook-gate.sh at .claude/settings.json:"), unwired[0]);
+});
+
 test("refuses a playbook gate that demands a read of a project playbook the tree does not have", () => {
   const gone = todayWith(() => {}, (root) => fs.rmSync(path.join(root, ".agents", "playbooks", "parentodo-lane.md")));
   assert.equal(gone.length, 1, gone.join("\n"));

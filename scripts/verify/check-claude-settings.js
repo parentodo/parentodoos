@@ -26,6 +26,7 @@ const REQUIRED_HOOKS = [
   ["PostToolUse", "Skill", PLAYBOOK_GATE, ""],
   ["PostToolUse", "Read", PLAYBOOK_GATE, ""],
   ["PreToolUse", "Write|Edit|MultiEdit|NotebookEdit", PLAYBOOK_GATE, ""],
+  ["PreToolUse", "Agent|Task", PLAYBOOK_GATE, ""],
   ["SessionStart", "compact", PLAYBOOK_GATE, ""],
 ];
 const OFF_SWITCH = [

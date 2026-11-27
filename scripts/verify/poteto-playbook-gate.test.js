@@ -42,6 +42,7 @@ function actor(home, { session = "s1", agent, env = {} } = {}) {
       child.stdin.end(JSON.stringify({ ...base, ...readPayload(file) }));
     }),
     edit: (file = repoFile, tool = "Edit") => run({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: tool === "NotebookEdit" ? { notebook_path: file } : { file_path: file } }),
+    agentCall: (tool = "Agent") => run({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { description: "d", prompt: "p", subagent_type: "general-purpose" } }),
     compact: () => run({ hook_event_name: "SessionStart", source: "compact" }),
     commitVerdict: () => run({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git commit -m x" } }, ["--commit-verdict"]),
   };
@@ -101,6 +102,32 @@ test("a context compaction voids both reads, keeps the load, and prints one remi
   ok(a.read(bundled));
   ok(a.read(project));
   ok(a.edit());
+});
+
+test("an armed agent cannot spawn a subagent until it read both playbooks, and an unarmed one spawns freely", (t) => {
+  const free = actor(newHome(t));
+  for (const tool of ["Agent", "Task"]) ok(free.agentCall(tool));
+  const home = newHome(t);
+  const a = actor(home);
+  ok(a.load());
+  for (const tool of ["Agent", "Task"]) {
+    const refused = a.agentCall(tool);
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this Agent call, which can hand edits and commits to a subagent\./);
+    assert.match(refused.stderr, namesBundled);
+    assert.match(refused.stderr, namesProject);
+    assert.match(refused.stderr, /Then retry the Agent call unchanged\.\n$/);
+  }
+  ok(a.read(bundled));
+  assert.equal(a.agentCall().status, 2);
+  ok(a.read(project));
+  for (const tool of ["Agent", "Task"]) ok(a.agentCall(tool));
+  const kid = actor(home, { agent: "kid1" });
+  ok(kid.agentCall());
+  ok(kid.load());
+  assert.equal(kid.agentCall().status, 2);
+  ok(a.compact());
+  assert.equal(a.agentCall().status, 2);
 });
 
 test("an agent that did not load poteto-mode is not gated and gets no reminder", (t) => {
