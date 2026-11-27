@@ -50,7 +50,7 @@
 
 ### LOW
 
-1. `scripts/build/local-build.sh:90`의 `--clean-only` select-건너뛰기(구 LOW-3 수정)에 대응하는 테스트 케이스가 없음(`local-build.test.js`에 clean-only 케이스 부재 — grep으로 확인). 조건 판독으로는 정확함. 후속 테스트 1개 추가 권장.
+1. `scripts/build/local-build.sh:91`의 `--clean-only` select-건너뛰기(구 LOW-3 수정)에 대응하는 테스트 케이스가 없음(`local-build.test.js`에 clean-only 케이스 부재 — grep으로 확인). 조건 판독으로는 정확함. 후속 테스트 1개 추가 권장.
 2. `xcodebuild-test.sh:107-110` 락 회수가 판독 불가/비숫자 pid를 "죽음"으로 취급(fail-open). pid 재사용 창은 반대 방향(살아있는 재사용 pid → 오탈 거부, fail-closed)이라 안전 쪽으로 치우침. mkdir 원자성 덕분에 회수 경쟁에서도 단일 승자만 보장됨.
 3. UI 직렬화 락 획득이 `prepare` **이후**에 이루어져, 경쟁하는 두 직접 실행이 락 대결 전에 각각 prepare(멱등, 테스트로 검증됨)를 1회씩 실행할 수 있음. 기능 문제 없음.
 4. 선행 리뷰의 LOW-4(화면 녹화 권한 없을 때 kCGWindowName 공백 → fail-closed), LOW-5(prepare 타임아웃 120초 상한), LOW-6(`parentodo-ios/scripts/test.sh` 구 `coverage` 인자 무시)는 이번 델타에서 다루지 않음 — 여전히 유효한 저위험 참고사항.
