@@ -32,8 +32,12 @@ function outputRuns(tokens, subs, program, args, inner) {
   return bodies;
 }
 
-function startsAgentSession(program, args, via) {
-  return via.includes("hc run") || program === "claude" || program === "codex" || (program === "hc" && args.find((a) => !a.startsWith("-")) === "spawn");
+// Agent CLIs by program name, any case, with an optional version suffix ("claude-2.1.332") or "-code" ("npx @anthropic-ai/claude-code").
+const AGENT_CLI = /^(claude|codex|omo|pi|opencode|gemini|aider|cursor-agent)(-code|-?v?\d[\w.]*)?$/i;
+const HANDS_OFF_HC = ["hc run", "hc spawn", "hc send", "hc keys"];
+
+function startsAgentSession(program, via) {
+  return AGENT_CLI.test(program) || HANDS_OFF_HC.some((verb) => via.includes(verb));
 }
 
 function evaluatorFor(commitRefusal) {
@@ -67,7 +71,7 @@ function evaluatorFor(commitRefusal) {
     const command = tokens.join(" ");
     const forged = program ? checkPassStore(program, args) : null;
     if (forged) return forged;
-    if (commitRefusal && startsAgentSession(program, args, via)) return verbatimRefusal("PLAYBOOK-NOT-READ", launchRefusal(commitRefusal));
+    if (commitRefusal && startsAgentSession(program, via)) return verbatimRefusal("PLAYBOOK-NOT-READ", launchRefusal(commitRefusal));
     switch (program) {
       case "":
         return null;

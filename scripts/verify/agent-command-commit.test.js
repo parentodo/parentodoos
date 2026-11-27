@@ -21,6 +21,8 @@ const COMMITS = [
   "true && git commit",
   "echo \"$(git commit)\"",
   "npx -c 'git commit'",
+  "hc --json exec -- git commit -m x",
+  "hc --on opti exec -- git commit -m x",
 ];
 const COMMIT_VERBS = [
   "git merge --no-ff dev/build -m m",
@@ -37,6 +39,7 @@ const COMMIT_VERBS = [
   "git stash create",
   "git stash store abc",
   "git verify-tag t",
+  "git verify-commit HEAD",
   "git format-patch -1 --output=README.md",
   "git reset --soft $(git stash create m)",
   "git -C wt merge dev/build",
@@ -105,7 +108,7 @@ const MAKES_NO_COMMIT = [
   "git stash pop",
   "git stash push -m x",
   "git stash drop",
-  ...["version", "cherry -v dev/build", "show-branch", "check-attr -a x", "check-ref-format refs/heads/x", "verify-commit HEAD", "fsck"].map((v) => "git " + v),
+  ...["version", "cherry -v dev/build", "show-branch", "check-attr -a x", "check-ref-format refs/heads/x", "fsck"].map((v) => "git " + v),
 ];
 
 test("a commit refusal is deny by default and names the git verbs that make no commit", () => {
@@ -136,8 +139,29 @@ const LAUNCHES = [
   "env hc run -- true",
   "hc spawn --on imac --name imac-x claude",
   "hc --json spawn x",
+  "hc --json run --bg claude",
+  "hc --on imac --json run --bg claude",
+  "hc --json exec -- claude -p x",
+  "hc send opti-x 'go'",
+  "hc --json send opti-x go",
+  "hc keys opti-x Enter",
+  "npx @anthropic-ai/claude-code -p x",
+  "npx -y @anthropic-ai/claude-code@latest -p x",
+  "bunx @anthropic-ai/claude-code -p x",
+  "pnpm dlx @anthropic-ai/claude-code -p x",
+  "npx @openai/codex exec x",
+  "omo -p x",
+  "pi -p x",
+  "opencode run x",
+  "gemini -p x",
+  "aider --message x",
+  "cursor-agent -p x",
+  "CLAUDE -p x",
+  "Codex exec x",
+  "~/.local/share/claude/claude-2.1.332 -p x",
+  "/opt/homebrew/bin/Claude -p x",
 ];
-const LAUNCH_LOOKALIKES = ["hc send opti-x 'go'", "hc list", "hc exec -- ls", "hc capacity", "hc read x", "echo claude", "ls claude", "git log --grep codex", "cat codex.txt"];
+const LAUNCH_LOOKALIKES = ["hc --json list", "hc --json exec -- ls", "pip install x", "ping x", "cat claude-notes.md", "ls claude-2.1.332", "hc list", "hc exec -- ls", "hc capacity", "hc read x", "echo claude", "ls claude", "git log --grep codex", "cat codex.txt"];
 const LAUNCH_TEXT = "POTETO PLAYBOOK GATE: refusing this git command, which can make a commit.\nThen retry the commit unchanged.\n";
 
 test("a commit refusal also refuses every command that starts a new agent session, with its own verb class", () => {
@@ -216,7 +240,7 @@ test("the real bash-guard.sh refuses an agent launch through the same gate call,
     assert.match(refused.stderr, /parentodo-lane\.md/);
     assert.match(refused.stderr, /Then retry the command unchanged\.\n$/);
   }
-  assert.equal(run("hc send opti-x go").status, 0);
+  for (const command of ["hc send opti-x go", "hc keys opti-x Enter", "hc --json run --bg claude"]) assert.equal(run(command).status, 2, command);
   assert.equal(run("hc list").status, 0);
   for (const file of ["/plugins/cache/m/pstack/1.2.3/skills/poteto-mode/playbooks/bug-fix.md", path.join(repo, ".agents", "playbooks", "parentodo-lane.md")]) {
     assert.equal(tellGate({ hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: file } }).status, 0);

@@ -408,9 +408,12 @@ function unwrap(tokens, assigns = [], via = []) {
       return words.length ? script(words.join(" ")) : NOTHING;
     }
     // hc exec|run [options] [--] <argv>: argv runs as given, here or on another machine.
-    if (name === "hc" && (rest[1] === "exec" || rest[1] === "run")) {
-      if (rest[1] === "run") via.push("hc run");
-      let at = 2;
+    if (name === "hc") {
+      let verb = 1;
+      while (verb < rest.length && rest[verb].startsWith("-") && rest[verb] !== "--") verb += HC_VALUE_FLAGS.has(rest[verb]) ? 2 : 1;
+      if (rest[verb] === "exec" || rest[verb] === "run" || rest[verb] === "spawn" || rest[verb] === "send" || rest[verb] === "keys") via.push("hc " + rest[verb]);
+      if (rest[verb] !== "exec" && rest[verb] !== "run") return { program: name, args: rest.slice(1), inner: [] };
+      let at = verb + 1;
       while (at < rest.length && rest[at].startsWith("-") && rest[at] !== "--") at += HC_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
       if (rest[at] === "--") at++;
       const argv = rest.slice(at);
