@@ -410,9 +410,12 @@ printf '%s\\n' "$REPO" > "$EMU_REPO_FILE"
 _emu_config_identity > "$EMU_CONFIG_FILE"
 start_or_reuse_emulators "$REPO"
 `, { mode: 0o755 });
-  const env = sealedEnv({ PATH: `${binDir}${path.delimiter}${process.env.PATH}` });
+  const env = sealedEnv();
   delete env.PARENTODO_EMULATOR_PORT_OFFSET;
   Object.assign(env, environment);
+  // The lsof stub goes first on any caller PATH: without it the start runs the real lsof, and a suite another worktree
+  // runs on the default ports fails the start ("Refusing to terminate unverified emulator port holders").
+  env.PATH = `${binDir}${path.delimiter}${env.PATH}`;
   return spawnSync(
     "bash",
     [harness, path.join(__dirname, "..", "dev", "emulator-lib.sh"), repo, mode, String(runningOffset), String(desiredOffset)],
