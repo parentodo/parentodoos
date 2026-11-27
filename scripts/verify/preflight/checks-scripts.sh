@@ -211,6 +211,9 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
   parentodo-ios/ParentodoTests/Fixtures/CivilMonth/vectors.json
   parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
+  # Edited by a break of scripts/verify/red-fixtures.js (rows 40 and 62): a change here can make that break stale.
+  parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
+  parentodo-ios/ParentodoTests/DSMetricTests.swift
 )
 
 script_tests_digest_inputs() {

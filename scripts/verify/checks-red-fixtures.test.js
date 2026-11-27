@@ -31,6 +31,13 @@ test("every check in scripts/verify/checks.d has a red entry, and every red entr
   assert.equal(problems.length, 0, "\n" + problems.map((one) => `${one.problem}, at ${one.at}. Fix: ${one.fix}.`).join("\n"));
 });
 
+// raw lets a row pass without the contract line (the ID, "at <file>:", "Fix:"), so it stays with the one check that
+// prints none. A new row that needs it means a check to repair, not a row to add here.
+test("only 41-tokens.sh, which prints the generator's line and no contract line, is matched by raw text", () => {
+  const raw = Object.entries(RED).filter(([, entry]) => entry.kind === "local" && entry.reds.some((red) => red.raw)).map(([check]) => check);
+  assert.deepEqual(raw, ["41-tokens.sh"]);
+});
+
 for (const [check, entry] of Object.entries(RED)) {
   if (entry.kind === "delegated") {
     test(`${check} is proven red by "${entry.name}" of ${entry.file}`, (t) => {
@@ -82,7 +89,9 @@ test("a proof killed after it replaced the check leaves this checkout untouched,
   clone.reset();
   const script = "scripts/verify/checks.d/" + CASES_CHECK;
   const read = (root) => fs.readFileSync(path.join(root, script), "utf8");
-  const checkout = () => ({ status: spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout, script: read(repo) });
+  // The status of the checks folder only: the gate runs every script test at once in this checkout, and another test
+  // may add a file elsewhere meanwhile.
+  const checkout = () => ({ status: spawnSync("git", ["status", "--porcelain", "--", "scripts/verify/checks.d"], { cwd: repo, encoding: "utf8" }).stdout, script: read(repo) });
   const before = checkout();
 
   const signals = fs.mkdtempSync(path.join(os.tmpdir(), "red-proof-kill-"));
