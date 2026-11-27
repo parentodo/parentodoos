@@ -86,7 +86,8 @@ struct GuideContentsRenderTests {
             selectedChild: .constant(child),
             showDatePicker: .constant(false),
             pickedDate: .constant(.now),
-            entryYearAdjust: .constant(0)
+            entryYearAdjust: .constant(0),
+            latestBirthDate: .now
         )
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)

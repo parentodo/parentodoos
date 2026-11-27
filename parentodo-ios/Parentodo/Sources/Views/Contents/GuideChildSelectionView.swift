@@ -26,6 +26,8 @@ struct GuideChildSelectionView: View {
     @Binding var showDatePicker: Bool
     @Binding var pickedDate: Date
     @Binding var entryYearAdjust: Int
+    /// The latest birth date the picker allows; nil hides the picker.
+    let latestBirthDate: Date?
 
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space12) {
@@ -90,9 +92,10 @@ struct GuideChildSelectionView: View {
                 }
             }
 
-            if selectedChild != nil && selectedChild?.birthDate == nil {
+            if selectedChild != nil && selectedChild?.birthDate == nil, let latestBirthDate {
                 GuideBirthDatePicker(
                     childName: selectedChild?.name,
+                    latestBirthDate: latestBirthDate,
                     showDatePicker: $showDatePicker,
                     pickedDate: $pickedDate
                 )
@@ -115,6 +118,7 @@ struct GuideChildSelectionView: View {
 
 private struct GuideBirthDatePicker: View {
     let childName: String?
+    let latestBirthDate: Date
     @Binding var showDatePicker: Bool
     @Binding var pickedDate: Date
 
@@ -134,7 +138,7 @@ private struct GuideBirthDatePicker: View {
             DatePicker(
                 AppStrings.guides("content.assignment.birthdate_picker", defaultValue: "Select birth date"),
                 selection: $pickedDate,
-                in: ...Date.now,
+                in: ...latestBirthDate,
                 displayedComponents: .date
             )
             .datePickerStyle(.wheel)

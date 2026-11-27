@@ -76,7 +76,15 @@ struct GuideDesignCaptureRenderTests {
             isSchoolGuide: guide.anchorType == .schoolEntryDate,
             entryYearDisplay: selected == nil ? nil : "2026年4月",
             entryYearAdjustmentDisplay: "",
-            resolvedItems: selected == nil ? [] : resolvedItems(guide),
+            preview: selected.map { child in
+                GuidePreview(
+                    anchorDate: child.birthDate,
+                    entryYear: nil,
+                    items: resolvedItems(guide),
+                    needsBirthDate: child.birthDate == nil,
+                    latestBirthDate: .now
+                )
+            },
             isSaving: false,
             selectedChild: .constant(selected),
             showDatePicker: .constant(showDatePicker),

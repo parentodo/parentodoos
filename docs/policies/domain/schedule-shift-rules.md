@@ -322,7 +322,7 @@
 ### SR-029 Guide 추가는 오늘 이전에 끝나는 항목을 만들지 않는다 (결정)
 
 - **규칙**: Guide를 추가하면 `window_end < today`인 항목은 Todo로 만들지 않는다(오늘 끝나는 항목은 만든다). 화면의 "지난 항목" 표시와 저장 개수도 같은 기준을 쓴다.
-- **예외**: 없음. 화면 문구 `content.assignment.past_items_skipped`("Todos whose dates have already passed will not be added.", `parentodo-ios/Parentodo/Sources/Views/Contents/GuideChildSelectionView.swift:189`), Figma 흐름(`docs/figma-sync/baseline-2026-11-15.md` :195), `docs/data-model-implementation-gap-report.md` MI-09(:338-344)는 이 규칙과 같다.
+- **예외**: 없음. 화면 문구 `content.assignment.past_items_skipped`("Todos whose dates have already passed will not be added.", `parentodo-ios/Parentodo/Sources/Views/Contents/GuideChildSelectionView.swift:193`), Figma 흐름(`docs/figma-sync/baseline-2026-11-15.md` :195), `docs/data-model-implementation-gap-report.md` MI-09(:338-344)는 이 규칙과 같다.
 - **결정 (2026-11-22, Q-11)**: 지난 항목은 만들지 않는다. 기준은 `window_end < today`다. 저장 개수 표시도 이 기준에 맞춘다.
 - **코드 반영 (2026-11-22, 레인 decided-uncovered)**: 코드가 결정과 같다.
   - 생성: `FamilyDataStore.createFromGuide`(`parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`)가 `GuideCreationItems.unended`(`parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`)로 `window_end < today`인 항목을 빼고 저장소에 넘긴다. 남는 항목이 없으면 아무것도 보내지 않고 오류 없이 끝난다(온보딩 `OnboardingFlowViewModel`도 이 함수를 부르므로, 모든 항목이 끝난 Guide 때문에 온보딩이 멈추지 않는다). 두 호출자(`GuideDetailView.saveGuide`, 온보딩)는 모두 이 store 함수를 거친다. 저장소 payload(`guideCreatePayload`)와 배출은 넘겨받은 항목만 쓰고, Rules(`parentodo-ios/firestore.rules:801`)는 `todo_creates`가 비지 않았는지와 첫 항목만 본다.
@@ -344,7 +344,7 @@
   - 화면: Home dialog(`HomeDialog.guideItemsEnded`, 제목 "No Todos Added" / "追加されたTodoなし" / "추가된 할 일 없음")가 Guide 제목을 넣은 문구(`home.alert.guide_items_ended.message`)를 보여 준다. Guide 제목을 넣은 것은 다음 실행 때 보이는 알림이 어느 Guide인지 알게 하려는 구현 판단이다.
   - Q-H(앱이 닫혀 있는 동안의 거부를 다음 실행 때 한 번 보여 줌)는 이 브랜치에 코드가 없다. operation 리스너는 첫 snapshot의 거부를 기준선으로 보고 알리지 않는다(`FamilyDataStore+Listeners.swift`). 그래서 S-6은 Q-H 코드를 쓰지 않고 위 기기 보관으로 같은 동작을 만든다.
 - **현재 코드**: Guide를 추가하면 끝나지 않은 항목만 만든다. 오늘 끝나는 항목은 만든다.
-- **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideDetailView.swift:67`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
+- **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Store/Guide/GuideService.swift:88`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
 - **TLA 모델**: no.
 - **Node 테스트**: no.
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift` › addingAGuideSendsOnlyUnendedItems, pastMarkerUsesWindowEnd, allEndedGuideIsNotSent. `parentodo-ios/ParentodoTests/GuideEndedNoticeTests.swift`(S-6: 다시 실행해도 남고 닫으면 사라짐, 같은 Guide는 하나, 문구 3개 언어, 추가할 때 알림). `parentodo-ios/ParentodoTests/GuideCreationDrainTodayTests.swift`(투영, 큐에 넣은 날과 보내는 날이 다른 시계). `parentodo-ios/ParentodoTests/Integration/GuideCreationDrainTodayIntegrationTests.swift`(에뮬레이터: 큐에 넣은 뒤 시계를 옮겨 배출하면 끝난 항목은 쓰지 않고, 모두 끝났으면 승인만 하고 S-6 알림을 남긴다).

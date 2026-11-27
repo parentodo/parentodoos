@@ -15,68 +15,39 @@ struct GuideDetailView: View {
     @State private var isSaving = false
     @State private var saveState = GuideSaveState()
     @State private var showDatePicker = false
-    @State private var pickedDate = Date.now
+    @State private var pickedDate: Date?
     @State private var entryYearAdjust = 0
 
     private var availableChildren: [FamilyMemberInfo] {
-        let assignedIds = Set(
-            store.activeGuides
-                .filter { $0.sourceGuideId == guide.id }
-                .flatMap(\.guideSubscriptions)
-                .filter(\.isActive)
-                .compactMap(\.subjectMemberId)
-        )
-        return store.childMembers.filter { !assignedIds.contains($0.id) }
+        store.guides?.eligibleChildren(guideId: guide.id) ?? []
     }
 
     private var isSchoolGuide: Bool {
         guide.anchorType == .schoolEntryDate
     }
 
-    private var baseEntryYear: Int? {
-        let birthDate = selectedChild?.birthDate ?? (showDatePicker ? nil : pickedDate)
-        guard isSchoolGuide, let birthDate else { return nil }
-        let birthYear = Calendar.gregorian(matching: .current).component(.year, from: birthDate)
-        let offset = guide.schoolSystem?.birthYearOffset ?? 6
-        return birthYear + offset
+    /// The date the picker shows for a child without a birth date, or nil while it is open.
+    private var pickedBirthDate: Date? {
+        showDatePicker ? nil : (pickedDate ?? store.clock())
     }
 
-    private var adjustedEntryYear: Int? {
-        guard let baseEntryYear else { return nil }
-        return baseEntryYear + entryYearAdjust
+    private var pickedDateBinding: Binding<Date> {
+        Binding(get: { pickedDate ?? store.clock() }, set: { pickedDate = $0 })
     }
 
-    private var resolvedAnchorDate: Date? {
+    private var preview: GuidePreview? {
         guard let child = selectedChild else { return nil }
-        let birthDate = child.birthDate ?? pickedDate
-        guard child.birthDate != nil || !showDatePicker else { return nil }
-        return ScheduleResolver.resolveAnchorDate(
-            anchorType: guide.anchorType,
-            birthDate: birthDate,
-            isBorn: child.isBorn,
-            schoolSystem: guide.schoolSystem,
-            schoolEntryYearOverride: isSchoolGuide ? adjustedEntryYear : nil
+        return store.guides?.preview(
+            guideId: guide.id,
+            childId: child.id,
+            entryYearAdjust: entryYearAdjust,
+            pickedBirthDate: pickedBirthDate
         )
     }
 
-    private var resolvedItems: [ResolvedGuideEntry] {
-        guard let anchorDate = resolvedAnchorDate else { return [] }
-        // SR-029: the same clock createFromGuide filters with, so the marker matches what is saved.
-        let today = store.clock().isoDateString
-        return guide.items.map { item in
-            let window = ScheduleResolver.resolve(anchor: anchorDate, rule: item.scheduleRule)
-            let isPast = GuideCreationItems.hasEnded(window, today: today)
-            return ResolvedGuideEntry(item: item, window: window, isPast: isPast)
-        }.sorted { $0.item.sortOrder < $1.item.sortOrder }
-    }
-
-    private var futureItemCount: Int {
-        resolvedItems.count { !$0.isPast }
-    }
-
     private var entryYearDisplay: String? {
-        guard let entryYear = adjustedEntryYear else { return nil }
-        let monthName = Calendar.current.gregorianMonthName(guide.schoolSystem?.entryMonth ?? 9)
+        guard let entryYear = preview?.entryYear else { return nil }
+        let monthName = store.calendar().gregorianMonthName(guide.schoolSystem?.entryMonth ?? 9)
         return String(
             format: AppStrings.guides("content.assignment.entry_year.value", defaultValue: "%2$@ %1$d"),
             entryYear,
@@ -115,11 +86,11 @@ struct GuideDetailView: View {
                     isSchoolGuide: isSchoolGuide,
                     entryYearDisplay: entryYearDisplay,
                     entryYearAdjustmentDisplay: entryYearAdjustmentDisplay,
-                    resolvedItems: resolvedItems,
+                    preview: preview,
                     isSaving: isSaving,
                     selectedChild: $selectedChild,
                     showDatePicker: $showDatePicker,
-                    pickedDate: $pickedDate,
+                    pickedDate: pickedDateBinding,
                     entryYearAdjust: $entryYearAdjust,
                     onClose: { dismiss() },
                     onSave: { startGuideSave() }
@@ -182,21 +153,20 @@ struct GuideDetailView: View {
     }
 
     private func saveGuide() async {
-        guard let child = selectedChild,
-              store.familyId != nil,
-              let anchorDate = resolvedAnchorDate else { return }
-        let savedItemCount = futureItemCount
-
+        guard let child = selectedChild, let guides = store.guides else { return }
         isSaving = true
         defer { isSaving = false }
 
         do {
-            try await store.createFromGuide(
-                guide: guide,
-                memberId: child.id,
-                anchorDate: anchorDate
+            let result = try await guides.add(
+                guideId: guide.id,
+                childId: child.id,
+                entryYearAdjust: entryYearAdjust,
+                pickedBirthDate: pickedBirthDate
             )
-            saveState.recordSuccess(savedCount: savedItemCount)
+            if case let .added(createdCount) = result {
+                saveState.recordSuccess(savedCount: createdCount)
+            }
         } catch {
             saveState.recordFailure(message: error.localizedDescription)
             CrashLogger.debugLog("[ContentsView] save error: \(error)")
