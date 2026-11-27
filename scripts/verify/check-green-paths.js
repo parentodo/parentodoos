@@ -23,7 +23,8 @@
 // Either is silenced only by "# green-ok: <reason>" at the end of the line where the flagged statement ends, and the
 // number of silenced hits per rule per file must equal scripts/verify/green-ok-counts.json, so a new marker fails
 // until the same commit raises the count. A marker never silences an exit that a staged listing guards (git diff
-// --cached, changed-paths.js --staged, a variable assigned from one, SELECTED): select_staged is the one way to skip.
+// --cached, changed-paths.js --staged, a variable assigned from one, SELECTED, SELECT_SCOPE): select_staged is the one
+// way to skip.
 // A marker that silences nothing is a finding too.
 // Not seen: a swap in one commit (one silenced site fixed, another silenced, the count unchanged); an early return
 // inside a node script that a check execs; "return 0" in a checks.d function; a sourced scripts/build/lib file; a
@@ -155,7 +156,7 @@ function findings(file, source, rules) {
   };
   const holds = (node, test) => { let found = false; visit(node, (inner) => { if (!found && test(inner)) found = true; }); return found; };
   const listsStaged = (node) => holds(node, (inner) => inner.type === "CallExpr" && inner.args.length > 0 && stagedCall(inner));
-  const stagedNames = new Set(["SELECTED"]);
+  const stagedNames = new Set(["SELECTED", "SELECT_SCOPE"]);
   visit(tree, (node) => {
     if (node.type === "Assign" && node.name && node.value && holds(node.value, (inner) => inner.type === "CmdSubst" && listsStaged(inner))) stagedNames.add(node.name.value);
   });
