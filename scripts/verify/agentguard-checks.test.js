@@ -39,8 +39,9 @@ function git(cwd, ...args) {
   return result.stdout;
 }
 
-// A clone of this checkout (with its uncommitted edits) whose checks.d holds only this lane's checks, so the run is
-// fast and judges only them. The runner then builds its own snapshot, as the git hooks do.
+// A clone of this checkout's staged tree (what a commit here would hold) whose checks.d holds only this lane's checks,
+// so the run is fast and judges only them. Not HEAD plus a copy of each changed file: in a pre-commit hook (check 53)
+// those copies made the test's traced reads differ with every checkout. The runner then builds its own snapshot, as the git hooks do.
 // App images, fonts and the design file are 91 MB of the 112 MB tree, and each runner call below writes a snapshot of
 // the whole tree; on the Intel build Macs those writes stalled the disk for every other script test. No check here
 // reads their bytes, so they stay at their paths as empty files.
@@ -55,19 +56,18 @@ function laneClone(t) {
   // branch the user's main checkout is on. A lane commits on its own branch.
   git(clone, "update-ref", "refs/heads/agentguard-lane", git(clone, "rev-parse", "HEAD").trim());
   git(clone, "symbolic-ref", "HEAD", "refs/heads/agentguard-lane");
-  git(clone, "reset", "-q");
+  // write-tree on a copy of the index: it locks the index it writes, and other script tests read the same checkout.
+  const index = path.join(tmp, "index");
+  fs.copyFileSync(path.resolve(repo, git(repo, "rev-parse", "--git-path", "index").trim()), index);
+  const staged = spawnSync("git", ["write-tree"], { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_INDEX_FILE: index } });
+  assert.equal(staged.status, 0, staged.stderr);
+  git(clone, "read-tree", staged.stdout.trim());
   const tracked = git(clone, "ls-files", "-z").split("\0").filter(Boolean);
   const checkout = sh(clone, "git", ["checkout-index", "-z", "--stdin"], tracked.filter((rel) => !HEAVY.test(rel)).join("\0"));
   assert.equal(checkout.status, 0, checkout.stderr);
   for (const rel of tracked.filter((rel) => HEAVY.test(rel))) {
     fs.mkdirSync(path.dirname(path.join(clone, rel)), { recursive: true });
     fs.writeFileSync(path.join(clone, rel), "");
-  }
-  const changed = (git(repo, "diff", "--name-only", "-z", "--diff-filter=d", "HEAD") + git(repo, "ls-files", "-z", "--others", "--exclude-standard")).split("\0").filter(Boolean);
-  for (const rel of changed) {
-    fs.mkdirSync(path.dirname(path.join(clone, rel)), { recursive: true });
-    fs.copyFileSync(path.join(repo, rel), path.join(clone, rel));
-    fs.chmodSync(path.join(clone, rel), fs.statSync(path.join(repo, rel)).mode & 0o777);
   }
   for (const name of fs.readdirSync(path.join(clone, "scripts/verify/checks.d"))) {
     if (name !== "README" && !entries.includes(name)) fs.rmSync(path.join(clone, "scripts/verify/checks.d", name));

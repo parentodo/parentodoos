@@ -1,6 +1,7 @@
 #!/bin/bash
 # run-checks: push-range
 # run-checks: tree
+# run-checks: toolchain node --version
 # SCRIPT_TESTS: the script tests (scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js).
 # --staged runs the script tests the staged change can affect (scripts/verify/script-test-deps.js --select, from the
 # list in scripts/verify/script-test-deps.txt) under the read tracer, and every script test when a file of the selector
@@ -114,7 +115,10 @@ fi
 status=0
 case "$plan" in
   broken) out="$(cd "$root" && node "$deps" --check --jobs "$jobs" 2>&1)" || status=$? ;;
-  harness) out="$(cd "$root" && node --test --test-concurrency="$jobs" "${selected[@]}" 2>&1)" || status=$? ;;
+  # Then the traced --check, so a staged list that lacks a real read fails too (pre-review attack of r3, F1).
+  harness)
+    out="$(cd "$root" && node --test --test-concurrency="$jobs" "${selected[@]}" 2>&1)" || status=$?
+    [ "$status" -ne 0 ] || { out="$(cd "$root" && node "$deps" --check --jobs "$jobs" 2>&1)" || status=$?; } ;;
   *) out="$(cd "$root" && node "$deps" --run --jobs "$jobs" "${selected[@]}" 2>&1)" || status=$? ;;
 esac
 [ "$status" -ne 0 ] || exit 0

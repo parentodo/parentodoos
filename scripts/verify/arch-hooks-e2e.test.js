@@ -63,7 +63,10 @@ before(() => {
   tree = path.join(scratch, "tree");
   // The staged tree, not HEAD: in a pre-commit hook (check 53) HEAD is the parent, and a change to these hooks and to
   // this test in one commit would test the new test against the old hooks.
-  const staged = execFileSync("git", ["write-tree"], { cwd: repo, encoding: "utf8" }).trim();
+  // On a copy of the index: write-tree locks the index it writes, and other script tests read the same checkout.
+  const index = path.join(scratch, "index");
+  fs.copyFileSync(path.resolve(repo, execFileSync("git", ["rev-parse", "--git-path", "index"], { cwd: repo, encoding: "utf8" }).trim()), index);
+  const staged = execFileSync("git", ["write-tree"], { cwd: repo, encoding: "utf8", env: { ...process.env, GIT_INDEX_FILE: index } }).trim();
   const base = execFileSync("git", ["-c", "user.name=e2e", "-c", "user.email=e2e@example.com", "commit-tree", staged, "-p", "HEAD", "-m", "e2e: the staged tree"], { cwd: repo, encoding: "utf8" }).trim();
   execFileSync("git", ["worktree", "add", "--quiet", "--detach", tree, base], { cwd: repo });
   try {

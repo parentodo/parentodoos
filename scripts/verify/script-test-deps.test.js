@@ -353,6 +353,29 @@ test("--run --jobs takes a whole number from 1 to 99 and runs the files", (t) =>
   for (const bad of ["0", "x", "100"]) assert.equal(repo.run(["--run", "--jobs", bad, "scripts/tool.test.js"]).status, 2, bad);
 });
 
+// Pre-review attack of r3, F1: the plain harness run alone passed a staged list that lacks a read its test makes.
+test("a staged list that lacks a read its test makes fails check 53 in the harness run, never a silent pass", (t) => {
+  const repo = fakeRepo(t, {
+    "scripts/data.txt": "x\n",
+    "scripts/reads.test.js": 'require("node:fs").readFileSync(require("node:path").join(__dirname, "data.txt"));\nrequire("node:test")("reads", () => {});\n',
+    "scripts/verify/script-test-gate-only.txt": "# fixture\n",
+  });
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("init", "-q");
+  repo.git("add", "-A");
+  repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+  const list = repo.read(deps.MANIFEST);
+  const trimmed = list.split("\n").filter((line) => !/^scripts\/reads\.test\.js\tscripts\/data\.txt$/.test(line)).join("\n");
+  assert.notEqual(trimmed, list, "the fixture list has no reads.test.js -> data.txt line");
+  repo.write(deps.MANIFEST, trimmed);
+  repo.git("add", deps.MANIFEST);
+  const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /SCRIPT_TESTS:DEPS_STALE: scripts\/reads\.test\.js reads 1 path/);
+});
+
 // A harness run whose find step lists no test file would run a bare node --test, which passes on nothing.
 test("a staged harness file in a tree with no script test fails check 53, never a pass on zero files", (t) => {
   const repo = fakeRepo(t, { "scripts/data.txt": "x\n", "scripts/verify/script-test-gate-only.txt": "# fixture\n" });

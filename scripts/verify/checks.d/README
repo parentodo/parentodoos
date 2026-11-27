@@ -151,7 +151,8 @@ Slow checks (the rest take under a second; measured on the M4)
   selector harness (the tracer, lib/test-deps.js, the selector, the list, the gate-only list, lib/changed-paths.js, this check) runs the full
   set: check 53 asks git alone (git diff --cached --quiet -- <the harness files>), and then runs every script test,
   the gate-only ones too, as plain node --test, without the lister or the selector, so a broken one cannot decide
-  whether it is tested. --all (a push whose range changes the check harness, so any change under scripts/ but a test) runs only
+  whether it is tested. When that run passes, the traced --check runs too, so a staged list that lacks a real read
+  fails (SCRIPT_TESTS:DEPS_STALE). --all (a push whose range changes the check harness, so any change under scripts/ but a test) runs only
   --current: the merge gate runs every script test. scripts/verify/script-test-gate-only.txt names at most 6 long
   tests, each with a reason, that the hook never runs unless the test file itself is staged; each one a change selects
   is named on a "SCRIPT_TESTS: deferred to the gate: <file> (<reason>)" line.
