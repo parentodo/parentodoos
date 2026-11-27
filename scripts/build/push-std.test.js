@@ -164,6 +164,77 @@ test("push-std.sh refuses --no-verify before it takes the lock", (t) => {
   assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
 });
 
+// Lead order of 2026-11-27: lanes pushed dev/build themselves (HEAD:dev/build from a lane worktree). Only the lead
+// pushes dev/build and main. git resolves every form of a refspec before pre-push reads it, so the hook judges the
+// remote ref. The fixture remote is exempt, so these pushes go to the same bare repo under other names.
+function withRemotes(t) {
+  const fixture = armed(t);
+  const url = fixture.ok("remote", "get-url", "fixture");
+  for (const name of ["origin", "upstream"]) fixture.ok("remote", "add", name, url);
+  const tip = (branch) => fixture.ok("ls-remote", url, "refs/heads/" + branch).split(/\s/)[0];
+  return { ...fixture, url, tip };
+}
+const LEAD_ONLY = /^PUSH-LEAD: this push writes (dev\/build|main) on \S+, and only the lead pushes dev\/build and main; .* at refs\/heads\/\1\.\nFix: .*hand the lane to the lead\. .*scripts\/build\/push-std\.sh --lead-dev-build /m;
+
+test("pre-push refuses a push to dev/build or main on every remote, in every form of the refspec", (t) => {
+  const { repo, ok, commit, url, tip, ranModes } = withRemotes(t);
+  const before = tip("dev/build");
+  const refuse = (...args) => {
+    const r = bash(repo, '"$0" "$@"', PUSH_STD, ...args);
+    assert.equal(r.status, 1, args.join(" ") + ": " + output(r));
+    assert.match(r.stderr, LEAD_ONLY, args.join(" "));
+  };
+  for (const args of [["origin", "lane:dev/build"], ["origin", "HEAD:refs/heads/dev/build"], ["origin", "+refs/heads/lane:dev/build"], ["origin", ":dev/build"],
+    ["origin", "lane:main"], ["origin", "lane", "HEAD:refs/heads/main"], ["upstream", "lane:dev/build"], [url, "lane:dev/build"]]) refuse(...args);
+  ok("checkout", "-q", "dev/build");
+  commit("docs/landed.md", "landed\n", "docs: landed");
+  for (const args of [["origin", "HEAD"], ["origin", "dev/build"], ["-u", "origin", "dev/build"], ["--all", "origin"]]) refuse(...args);
+  assert.equal(tip("dev/build"), before);
+  assert.equal(tip("main"), "");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+});
+
+test("a mirror push is refused: it writes every branch of the remote", (t) => {
+  const { repo, ok, tip } = withRemotes(t);
+  for (const flag of ["--mirror", "--mir"]) {
+    const r = bash(repo, '"$0" "$1" origin', PUSH_STD, flag);
+    assert.equal(r.status, 2, flag + ": " + output(r));
+    assert.match(r.stderr, /^push-std: --mir\S* sends every ref of this clone and deletes the others on the remote, dev\/build and main too, .* at scripts\/build\/push-std\.sh:\d+\. Fix: /, flag);
+  }
+  ok("config", "remote.origin.mirror", "true");
+  const configured = bash(repo, '"$0" origin', PUSH_STD);
+  assert.equal(configured.status, 1, output(configured));
+  assert.match(configured.stderr, /^PUSH-LEAD: the remote origin is set up as a mirror \(remote\.origin\.mirror\), .* at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: git config --unset remote\.origin\.mirror/m);
+  assert.equal(tip("lane"), "");
+});
+
+test("push-std.sh --lead-dev-build sends dev/build only when its commit id is the pushed commit and the local dev/build", (t) => {
+  const { repo, ok, commit, lane, tip, ranModes } = withRemotes(t);
+  ok("checkout", "-q", "dev/build");
+  const before = ok("rev-parse", "HEAD");
+  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  const lead = (id, ...args) => bash(repo, '"$0" --lead-dev-build "$@"', PUSH_STD, id, ...args);
+  const mismatch = /^PUSH-LEAD: --lead-dev-build names \S+, but this push sends [0-9a-f]{12} to dev\/build on origin and the local dev\/build is at [0-9a-f]{12}; .* at refs\/heads\/dev\/build\.\nFix: /m;
+  for (const [id, ...args] of [[before, "origin", "dev/build"], [landed.slice(0, 12), "origin", "dev/build"], [lane, "origin", "lane:dev/build"], [landed, "origin", "lane:dev/build"]]) {
+    const r = lead(id, ...args);
+    assert.equal(r.status, 1, id + " " + args.join(" ") + ": " + output(r));
+    assert.match(r.stderr, mismatch, id + " " + args.join(" "));
+  }
+  // The id comes from the flag alone: a variable left in the environment is no override.
+  const inherited = spawnSync("bash", [PUSH_STD, "origin", "dev/build"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PARENTODO_DEV_LOCK_LEAD_PUSH: landed } });
+  assert.equal(inherited.status, 1, output(inherited));
+  assert.match(inherited.stderr, LEAD_ONLY);
+  assert.equal(tip("dev/build"), before);
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  const pushed = lead(landed, "origin", "dev/build");
+  assert.equal(pushed.status, 0, output(pushed));
+  assert.equal(tip("dev/build"), landed);
+  assert.equal(ranModes().length, 1, "pre-push did not run the checks once");
+  const main = lead(landed, "origin", "dev/build:main");
+  assert.equal(main.status, 0, output(main));
+  assert.equal(tip("main"), landed);
+});
+
 // A merge gate holds the real lock while it runs the script tests. A test that starts a taker on the real lock then
 // waits for the gate that runs it. TEXT_ONLY: files that name these scripts in command text or messages and start none.
 test("every script test that names a taker of the dev/build lock sets a lock path of its own", () => {

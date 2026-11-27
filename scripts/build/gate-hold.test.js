@@ -97,6 +97,23 @@ test("the landing push of the session goes out through pre-push and leaves the l
   assert.equal(onRemote(ref), "");
 });
 
+test("the lead's push of dev/build goes out inside the session, and only with --lead-dev-build", async (t) => {
+  const { repo, ok, commit, onRemote } = armed(t);
+  ok("remote", "add", "origin", ok("remote", "get-url", "fixture"));
+  ok("checkout", "-q", "dev/build");
+  const landed = commit("docs/landed.md", "landed\n", "docs: landed");
+  await session(t, repo, "train-c");
+  const bare = bash(repo, '"$0" --session train-c origin dev/build', PUSH_STD);
+  assert.equal(bare.status, 1, output(bare));
+  assert.match(bare.stderr, /^PUSH-LEAD: this push writes dev\/build on origin, and only the lead pushes dev\/build and main; /m);
+  for (const flags of ['--session train-c --lead-dev-build "$1"', '--lead-dev-build "$1" --session train-c']) {
+    const push = bash(repo, '"$0" ' + flags + " origin dev/build", PUSH_STD, landed);
+    assert.equal(push.status, 0, flags + ": " + output(push));
+  }
+  assert.equal(onRemote("refs/heads/dev/build"), landed);
+  assert.equal(hold(repo, "status").status, 0, "the session lost the lock to its own push");
+});
+
 test("a session label gets a push through only while that session holds the lock, and only with the member lock", async (t) => {
   const { repo, onRemote } = armed(t);
   const none = bash(repo, '"$0" --session train-c fixture lane', PUSH_STD);

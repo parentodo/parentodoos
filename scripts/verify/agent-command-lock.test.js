@@ -360,8 +360,8 @@ test("refuses a raw git push and names push-std.sh", () => {
   }
   for (const command of [
     "scripts/build/push-std.sh origin fix/x",
-    "scripts/build/push-std.sh --session train-c origin HEAD:dev/build",
-    "bash scripts/build/push-std.sh -n origin dev/build",
+    "scripts/build/push-std.sh --session train-c origin HEAD:fix/x",
+    "bash scripts/build/push-std.sh -n origin fix/x",
     "cd wt && ./scripts/build/push-std.sh -u origin HEAD",
     "git stash push -m wip",
     "git log --grep push",
@@ -437,5 +437,40 @@ test("refuses a file writer whose glob can match the dev/build lock file", () =>
     "cat /tmp/parentodo-*",
   ]) {
     assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+// Lead order of 2026-11-27: lanes pushed dev/build themselves. Only the lead pushes it, with the id of the commit it
+// gated written out, so the push cannot send another commit than the one the lead looked at.
+test("refuses a push to dev/build through push-std.sh unless it carries --lead-dev-build and a full commit id", () => {
+  const ID = "a".repeat(40);
+  for (const command of [
+    "scripts/build/push-std.sh origin HEAD:dev/build",
+    "scripts/build/push-std.sh --session train-c origin HEAD:dev/build",
+    "bash scripts/build/push-std.sh -n origin dev/build",
+    "scripts/build/push-std.sh origin +lane:refs/heads/dev/build",
+    "scripts/build/push-std.sh --lead-dev-build HEAD origin dev/build",
+    "scripts/build/push-std.sh --lead-dev-build \"$(git rev-parse dev/build)\" origin dev/build",
+    "scripts/build/push-std.sh --lead-dev-build " + ID.slice(0, 12) + " origin dev/build",
+    "scripts/build/push-std.sh --mirror origin",
+    "scripts/build/push-std.sh --lead-dev-build " + ID + " --mirror origin",
+  ]) {
+    const verdict = evaluate(command);
+    assert.equal(verdict.id, "LEAD-PUSH-ONLY", command);
+    assert.match(verdict.message, /Fix: .*hand the lane to the lead/, command);
+  }
+  for (const command of [
+    "scripts/build/push-std.sh --lead-dev-build " + ID + " origin dev/build",
+    "scripts/build/push-std.sh --session train-c --lead-dev-build " + ID + " origin dev/build",
+    "cd /Volumes/Build/Worktrees/land && scripts/build/push-std.sh --lead-dev-build " + ID + " --session train-c origin HEAD:refs/heads/dev/build",
+    "scripts/build/push-std.sh origin HEAD:refs/heads/fix/dev/build",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+  assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " origin dev/build:main"), "DEPLOY-HUMAN-ONLY");
+  assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " origin HEAD:refs/gates/full/" + TREE), "CHECK-PASS-FORGED");
+  assert.equal(idOf("scripts/build/push-std.sh --lead-dev-build " + ID + " --no-verify origin dev/build"), "GIT-HOOK-SKIP");
+  for (const command of ["PARENTODO_DEV_LOCK_LEAD_PUSH=" + ID + " scripts/build/push-std.sh origin dev/build", "export PARENTODO_DEV_LOCK_LEAD_PUSH=" + ID, "PARENTODO_DEV_LOCK_HOLD_PASSED=1 scripts/build/local-build.sh"]) {
+    assert.equal(idOf(command), "DEV-LOCK-TAMPER", command);
   }
 });
