@@ -243,6 +243,12 @@ test("the agent command guard knows the holder of a running session by pid and b
   for (const command of ["kill " + s.pid, "pkill " + holder.name, "killall " + holder.name, "pkill -f gate-hold-holder", "pkill -f train-c"]) {
     assert.equal(evaluate(command, 0, false, () => holder).id, "DEV-LOCK-TAMPER", command);
   }
+  // The hook itself: it reads the record of the lock its environment names, as flock-unit.sh does.
+  const hook = (command) => spawnSync("node", [path.join(scriptsRoot, "verify", "agent-command-policy.js")], { encoding: "utf8", env: lockEnv, input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }) });
+  const refused = hook("kill -9 " + s.pid);
+  assert.equal(refused.status, 2, output(refused));
+  assert.match(refused.stderr, /^DEV-LOCK-TAMPER: this can stop the holder of a gate session /);
+  assert.equal(hook("kill -9 " + process.pid).status, 0);
   await s.kill();
   assert.equal(sessionHolder(lockEnv.PARENTODO_DEV_LOCK_PATH), null, "a record whose holder is gone names no holder");
 });

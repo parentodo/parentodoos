@@ -127,6 +127,14 @@ test("only the tag a merge gate recorded under that name is a stamp", () => {
   stamp(repo, "full");
   assert.deepEqual(checkPush(repo), []);
   assert.equal(git(repo, "rev-parse", full + "^{commit}"), git(repo, "rev-parse", "HEAD"), "the stamp does not lead to the gated commit");
+  // The short stamps name the base too (refs/gates/<t0|t1|t2>/<tree>/<base>): the same tag under another base is no stamp.
+  const [base, otherBase] = [git(repo, "rev-parse", "HEAD^1"), git(repo, "rev-parse", "HEAD^2")];
+  const short = "refs/gates/t0/" + tree + "/" + base;
+  const tag = gateStamp.write(repo, short);
+  assert.equal(gateStamp.state(repo, short), "stamp");
+  git(repo, "update-ref", "refs/gates/t0/" + tree + "/" + otherBase, tag);
+  assert.equal(gateStamp.state(repo, "refs/gates/t0/" + tree + "/" + otherBase), "foreign");
+  assert.equal(gateStamp.state(repo, "refs/gates/t1/" + tree + "/" + base), "none");
 });
 
 test("a design-only merge needs only the design gate", () => {
