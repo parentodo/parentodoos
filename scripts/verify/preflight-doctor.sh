@@ -163,6 +163,7 @@ source "$SCRIPT_DIR/preflight/checks-telemetry.sh"
 source "$SCRIPT_DIR/preflight/checks-firestore.sh"
 source "$SCRIPT_DIR/preflight/checks-siri.sh"
 source "$SCRIPT_DIR/preflight/checks-guards.sh"
+source "$SCRIPT_DIR/preflight/checks-privacy.sh"
 
 check_repo_identity
 # If repo identity failed, skip the rest — every other check depends on it
@@ -182,6 +183,7 @@ else
   check_siri_dialogs
   check_modularity_budgets
   check_script_tests
+  check_privacy_code
   check_split_equivalence
   check_scheme_declarations
   check_review_gate

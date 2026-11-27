@@ -395,6 +395,7 @@ if [ "$DEVICE" = true ]; then
     exit 1
   fi
   node "$SCRIPT_DIR/../tools/validate-siri-artifact.js" "$APP_PATH" | tee "$DERIVED_DATA_PATH/siri-artifact-receipt.json"
+  MERGE_GATE="$MERGE_GATE" node "$SCRIPT_DIR/../verify/privacy-code-scan.js" --built "$APP_PATH" || exit 1
 
   log "Installing on $DEVICE_NAME..."
   xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" 2>&1
@@ -436,6 +437,7 @@ else
     exit 1
   fi
   node "$SCRIPT_DIR/../tools/validate-siri-artifact.js" "$APP_PATH" | tee "$DERIVED_DATA_PATH/siri-artifact-receipt.json"
+  MERGE_GATE="$MERGE_GATE" node "$SCRIPT_DIR/../verify/privacy-code-scan.js" --built "$APP_PATH" || exit 1
 
   # Boot simulator, install, and launch
   log "Booting simulator $SIMULATOR_ID..."

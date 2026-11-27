@@ -38,20 +38,18 @@ test("PrivacyInfo.xcprivacy states exactly the checked-in data types, purposes a
     "PrivacyInfo.xcprivacy and fixtures/privacy-manifest-expected.json differ. Change both together, and the App Store Connect answers with them");
 });
 
-const { scan } = require("./privacy-code-scan");
+const { scan, scanBuilt } = require("./privacy-code-scan");
 
 const FIX = "remove it: the app ships with no App Tracking Transparency and no location use (owner decision 2026-11-26)";
 
-const inSources = (hit) => /^Parentodo[\\/]Sources[\\/]/.test(hit) || /Bridging-Header/.test(hit);
+const inSources = (hit) => /\.(swift|h|m|mm): /i.test(hit);
 
 test("the app does no App Tracking Transparency", () => {
-  const { hits, notes } = scan(IOS);
-  for (const note of notes) console.log("note: " + note);
-  assert.deepEqual(hits.filter((hit) => !inSources(hit)), [], "project.yml, plists, strings, xcconfig, pbxproj or the built Info.plist: " + FIX);
+  assert.deepEqual(scan(IOS).hits.filter((hit) => !inSources(hit)), [], "project.yml, plists, strings, xcconfig or pbxproj: " + FIX);
 });
 
 test("app Sources write no ATT consent, no login location and call no IP geolocation", () => {
-  assert.deepEqual(scan(IOS, { builtPlists: [] }).hits.filter(inSources), [], "sources and bridging header: " + FIX);
+  assert.deepEqual(scan(IOS).hits.filter(inSources), [], "every source file a shipping target compiles: " + FIX);
 });
 
 // A fake parentodo-ios on disk, so these cases prove which files the scan reads (an override skips that choice).
@@ -101,7 +99,7 @@ test("the scan reads every source file a shipping target compiles, as project.ym
     "Widget/Where.swift": "let m = CLLocationManager()\n",
     "ParentodoTests/Probe.swift": "import CoreLocation\n",
   });
-  const files = scan(dir, { builtPlists: [] }).hits.map((hit) => hit.split(": ")[0]).sort();
+  const files = scan(dir).hits.map((hit) => hit.split(": ")[0]).sort();
   assert.deepEqual(files, ["Parentodo/Resources/T.swift", "Parentodo/Sources/build/W.swift", "Widget/Where.swift"],
     "the scan must read every source path of every target that is not a test bundle, and only those");
 });
@@ -115,7 +113,7 @@ test("a project.yml the scan cannot read is a hit, never an empty scan", (t) => 
   };
   for (const [name, yml] of Object.entries(cases)) {
     const dir = iosFixture(t, yml, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Parentodo/Resources/Info.plist": "<dict/>", "Widget/W.swift": "" });
-    const { hits } = scan(dir, { builtPlists: [] });
+    const { hits } = scan(dir);
     assert.ok(hits.some((hit) => /^project\.yml: /.test(hit)), name + ": " + JSON.stringify(hits));
   }
 });
@@ -149,7 +147,7 @@ const MUTANTS = {
 
 for (const [place, overrides] of Object.entries(MUTANTS)) {
   test("mutant: " + place + " is found", () => {
-    const { hits } = scan(IOS, { overrides, builtPlists: [] });
+    const { hits } = scan(IOS, { overrides });
     assert.notDeepEqual(hits, [], "the scan missed " + place);
   });
 }
@@ -157,9 +155,12 @@ for (const [place, overrides] of Object.entries(MUTANTS)) {
 test("mutant: the built Info.plist is checked", () => {
   const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "privacy-built-"));
   const plist = path.join(dir, "Info.plist");
-  fs.writeFileSync(plist, "<dict><key>NSUserTrackingUsageDescription</key><string>ads</string></dict>");
+  fs.writeFileSync(plist, '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>UIBackgroundModes</key><array><string>location</string></array></dict></plist>\n');
   try {
-    assert.notDeepEqual(scan(IOS, { builtPlists: [plist] }).hits, [], "the scan missed the built Info.plist");
+    assert.notDeepEqual(scanBuilt(plist).hits, [], "the scan missed the built Info.plist");
+    execFileSync("plutil", ["-convert", "binary1", plist]);
+    assert.notDeepEqual(scanBuilt(plist).hits, [], "the scan missed the built Info.plist in Xcode's binary form");
+    assert.equal(scanBuilt(path.join(dir, "Gone.plist")).missing, true);
   } finally {
     fs.rmSync(dir, { recursive: true });
   }
