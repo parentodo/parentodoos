@@ -83,6 +83,15 @@ test("local-build.sh --gate refuses a symlink at the plist path and writes nothi
   assert.equal(fs.existsSync(outside), false, "the copy went through the symlink");
 });
 
+test("local-build.sh --gate refuses a symlink at the plist path even when it points to a regular file", async (t) => {
+  const lane = freshWorktree(t);
+  const outside = path.join(lane.parent, "outside.plist");
+  fs.writeFileSync(outside, "outside plist\n");
+  fs.symlinkSync(outside, path.join(lane.worktree, PLIST));
+  await assertRefused(lane, `${path.join(lane.worktree, PLIST)} is a symlink or not a regular file`);
+  assert.equal(fs.readFileSync(outside, "utf8"), "outside plist\n", "the link target changed");
+});
+
 test("local-build.sh --gate refuses a directory at the plist path", async (t) => {
   const lane = freshWorktree(t);
   fs.mkdirSync(path.join(lane.worktree, PLIST));
