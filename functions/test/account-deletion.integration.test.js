@@ -15,6 +15,9 @@ const { STEP_NAMES } = require("../src/account-deletion-steps");
 const { acceptJoinFamily, consumeInviteLookupQuota } = require("../src/invites");
 const { restoreMember } = require("../src/members");
 const deletionHooks = require("../src/deletion-hooks");
+const logger = require("firebase-functions/logger");
+const { assertEmulatorEnforcesRules } = require("./emulator-rules-probe");
+const { unlinkedClient, commitBootstrap, linkedToMissingFamily } = require("./client-bootstrap");
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT || "parentodo-4e4c6";
 for (const name of ["FIRESTORE_EMULATOR_HOST", "FIREBASE_AUTH_EMULATOR_HOST", "FUNCTIONS_EMULATOR_HOST"]) {
@@ -447,6 +450,91 @@ test("D1: a dev-database family is deleted through the prod record, with its map
   assert.deepEqual((await dev.collection("accountDeletions").doc(uid).get()).data().families, {});
   assert.deepEqual(await underPath(familyRef), []);
   assert.equal((await dev.collection("users").doc(uid).get()).exists, false);
+});
+
+// Family ID reuse: the forged create runs in (default), the one database the suite's emulator loads the Rules for.
+async function assertDefaultEnforcesRules() {
+  await assertEmulatorEnforcesRules({ firestoreHost: process.env.FIRESTORE_EMULATOR_HOST, projectId: PROJECT_ID, databaseId: "(default)" });
+}
+
+test("family ID reuse: a former Member's create at the purged ID is refused during the final-pass wait", async () => {
+  await assertDefaultEnforcesRules();
+  const clock = manualClock(NOW);
+  const uid = await newUser("reuse");
+  const { familyId } = await seedFamily({ label: "reuse", parents: [uid] });
+  const [former, control] = [await unlinkedClient(auth, db, "reuse-former"), await unlinkedClient(auth, db, "reuse-control")];
+  assert.deepEqual(await request(uid, clock), { state: "inProgress", family_cases: ["lastParent"] });
+
+  const fresh = await commitBootstrap(db, control, uniqueId("reuse-fresh"));
+  assert.equal(fresh.status, 200, `control: the same batch at a fresh ID is allowed: ${fresh.body}`);
+  const forged = await commitBootstrap(db, former, familyId);
+  await sweepUntilCompleted(uid, clock);
+
+  assert.deepEqual(await linkedToMissingFamily(db, [former.uid, control.uid]), [], "no users doc links to a missing family");
+  assert.equal(forged.status, 403, `the create at the purged ID is refused: ${forged.body}`);
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
+});
+
+test("family ID reuse: a run that dies after the purge and before its flag completes, and the purged ID stays refused", async () => {
+  await assertDefaultEnforcesRules();
+  const clock = manualClock(NOW);
+  const uid = await newUser("reuse-killed");
+  const { familyId } = await seedFamily({ label: "reuse-killed", parents: [uid] });
+  const former = await unlinkedClient(auth, db, "reuse-killed-former");
+  let forged = null;
+  deletionHooks.set({
+    async afterStep(name, context = {}) {
+      if (name !== "purgeLastParentFamilies:purged" || context.familyId !== familyId || forged) return;
+      forged = await commitBootstrap(db, former, familyId);
+      throw new Error("killed after the purge");
+    },
+  });
+  assert.equal((await request(uid, clock)).state, "inProgress");
+  deletionHooks.set({});
+  assert.ok(forged, "the run reached the seam after the purge");
+
+  await sweepUntilCompleted(uid, clock);
+  assert.deepEqual(await linkedToMissingFamily(db, [former.uid]), [], "no users doc links to a missing family");
+  assert.equal(forged.status, 403, `the create at the purged ID is refused: ${forged.body}`);
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
+});
+
+test("tripwire: the final pass logs final_pass_family_present when the purged family exists again, and still sweeps it", async () => {
+  const clock = manualClock(NOW);
+  const uid = await newUser("tripwire");
+  const { familyId, familyRef } = await seedFamily({ label: "tripwire", parents: [uid] });
+  const errors = [];
+  const original = logger.error;
+  logger.error = (...args) => { errors.push(args); };
+  try {
+    assert.deepEqual(await request(uid, clock), { state: "inProgress", family_cases: ["lastParent"] });
+    // The Rules refuse this create; the admin SDK stands in for a family document that exists anyway.
+    await familyRef.set(familyFields({ createdBy: "someone-else", activeParents: ["someone-else"], now: NOW }));
+    await sweepUntilCompleted(uid, clock);
+  } finally {
+    logger.error = original;
+  }
+  const tripped = errors.filter(([code]) => code === "final_pass_family_present");
+  assert.deepEqual(tripped, [["final_pass_family_present", { databaseId: "(default)" }]], "one error with a stable code and no names");
+  assert.equal(JSON.stringify(tripped).includes(familyId) || JSON.stringify(tripped).includes(uid), false);
+  assert.deepEqual(await underPath(familyRef), [], "no behaviour change: the final pass still sweeps the path");
+  await assertCompleted(uid, { cases: ["lastParent"], memberIdIsUid: true });
+});
+
+test("tripwire control: a final pass over a family that stays gone logs nothing", async () => {
+  const clock = manualClock(NOW);
+  const uid = await newUser("tripwire-quiet");
+  await seedFamily({ label: "tripwire-quiet", parents: [uid] });
+  const errors = [];
+  const original = logger.error;
+  logger.error = (...args) => { errors.push(args); };
+  try {
+    await request(uid, clock);
+    await sweepUntilCompleted(uid, clock);
+  } finally {
+    logger.error = original;
+  }
+  assert.deepEqual(errors.filter(([code]) => code === "final_pass_family_present"), []);
 });
 
 const FUNCTIONS_BASE = `http://${process.env.FUNCTIONS_EMULATOR_HOST}/${PROJECT_ID}/us-central1`;

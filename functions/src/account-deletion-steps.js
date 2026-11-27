@@ -149,6 +149,7 @@ async function purgeLastParentFamilies(ctx) {
     const result = await purgeFamily(ctx.db, ctx.db.collection("family").doc(familyId), ctx.now, { deadline: ctx.deadline, clock: ctx.clock });
     if (result.state === "deadline") return inProgress(ctx.now);
     if (result.state !== "purged") throw new Error("family_purge_not_eligible");
+    await ctx.afterStep("purgeLastParentFamilies:purged", { familyId });
     // final_pass_after first: a run that dies before the flag purges again and rewrites the wait, so the
     // final pass never runs without one (formal-account-deletion, WaitBeforeFlag).
     await ctx.recordRef.update({ final_pass_after: new Date(ctx.now.getTime() + FINAL_PASS_WAIT_MS) });
