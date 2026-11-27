@@ -126,7 +126,7 @@ test("the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's hi
 
 // The pin is a promise to every receipt landed without copies: its head reads its paths. Moving it is a policy change, so
 // it moves with this test and with the value the policy doc names, never alone.
-const LANDS_ON = "c21b21316d7d4bb6dbcff139c442e0cc45b7eac5";
+const LANDS_ON = "b93f4fc6f05c77447782d397875e7bede633f1d0";
 const repoRoot = path.join(__dirname, "..", "..");
 // The value the rules read: report-store.sh as sourced, so a later assignment on any line counts, not the first one.
 function legacyPin() {
@@ -197,7 +197,7 @@ test("a receipt with no report copies is refused for a commit right after LEGACY
     reportPath, laneReportPath: laneReport(repo, head), laneStatus: "Lane-Status: DONE-VERIFIED head=" + head + " executed=4", recordedAt: new Date().toISOString() });
   const result = run(repo, ["verify-report", head]);
   assert.notEqual(result.status, 0, "only a head in the history of LEGACY_BEFORE reads its report paths");
-  assert.match(result.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in the history of LEGACY_BEFORE c21b21316d7d/);
+  assert.match(result.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in the history of LEGACY_BEFORE b93f4fc6f05c/);
 });
 
 // Lead order (a): record on A, export, import on B at other paths with A gone, merge on B; a changed copy fails.
