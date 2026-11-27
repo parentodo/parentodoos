@@ -26,6 +26,18 @@
 - 빌드 실패 시 심층 디버깅 전에 DerivedData 캐시 만료 및 코드 서명 설정을 먼저 확인한다.
 - **디스크 여유 10GB 이하**: 빌드·테스트를 시작하기 전에 `df -h /`로 확인한다. 여유가 10GB 이하면 불필요한 빌드 산출물(DerivedData, `/tmp/wt-*`, `*.xcresult`, 오래된 시뮬레이터 캐시)을 지워 공간을 확보한 뒤 작업을 계속한다. 실행 중인 빌드가 쓰는 경로는 건드리지 않는다. 무엇을 지워 얼마나 확보했는지(전/후 여유 공간)를 보고에 한 줄로 남긴다.
 
+### dev/build 잠금과 push (push-std.sh)
+
+한 Mac에서 머지 게이트와 모든 `git push`는 잠금 하나를 나눠 쓴다. 게이트가 도는 동안 push가 나가지 않고, push는 한 번에 하나만 나간다. 손으로 만들던 `/tmp/lead-push-lock`(mkdir)은 더 쓰지 않는다.
+
+- push는 `scripts/build/push-std.sh <git push 인자>`로 한다(예: `scripts/build/push-std.sh -u origin HEAD`). 잠금을 잡고 `git push`를 실행한다. 게이트나 다른 push가 잠금을 쥐고 있으면 누가 쥐었는지 15초마다 출력하며 기다린다(`PARENTODO_DEV_LOCK_WAIT_SECONDS`, 기본 28800초).
+- 맨 `git push`는 `pre-push` 훅이 `PUSH-LOCK`으로 거절한다. 훅은 push가 잠금을 물려받아 쥐고 있는지 확인한다. `--no-verify`는 `push-std.sh`도 거절한다.
+- 잠금은 `/tmp/parentodo-dev-build.lock`에 건 커널 flock이다(`scripts/build/lib/flock-unit.sh`). 잠금을 잡은 쪽이 시작한 `git push`가 살아 있는 동안 유지되고, 마지막 프로세스가 끝나면(SIGKILL 포함) 커널이 푼다. push를 시작한 도구 호출이 먼저 끝나도 push가 도는 동안은 잠금이 남는다.
+- 파일 내용은 잡은 쪽의 기록이다(pid, kind, label, cwd. kind는 `gate` 또는 `push`). 기록은 잡은 프로세스가 끝나도 남으므로, 잠겼는지는 기록이 아니라 flock으로 판단한다.
+- `scripts/verify/run-merge-gate.sh`는 첫 행 전에 kind=gate로 잠금을 잡고 끝날 때까지 쥔다. 두 번째 게이트는 첫 게이트가 누구인지 출력하며 기다린다. `--push`는 게이트 기록(`refs/gates/...`)을 같은 잠금 아래에서 `push-std.sh`로 보낸다. 다른 Mac이 보낸 기록은 `scripts/verify/run-merge-gate.sh --fetch-stamps`로 받는다.
+- 게이트가 도는지는 `scripts/build/gate-running.sh`로 확인한다. 잠금을 먼저 보고(kind=gate로 잡혀 있으면 exit 0), 아니면 프로세스 목록을 본다.
+- 잠금은 Mac마다 따로다. 테스트는 `PARENTODO_DEV_LOCK_PATH`로 자기 잠금 파일을 쓴다. 실제 게이트는 스크립트 테스트를 돌리는 동안 진짜 잠금을 쥐고 있기 때문이다.
+
 ### 빌드 슬롯 (build-slot.sh)
 
 병렬 빌드 lane이 DerivedData 경로, 에뮬레이터 포트, 시뮬레이터를 서로 점유하지 않게 슬롯을 임대한다.
