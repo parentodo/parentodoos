@@ -295,7 +295,7 @@ verify_with() {
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
   # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
   # dev/build. Without this rule every lane merge made the next lane's merge unmergeable.
-  local parent_list first_parent merged_parent own_paths
+  local parent_list first_parent="" merged_parent="" own_paths
   parent_list="$(git rev-list --parents -n 1 "$rev_sha" 2>/dev/null | cut -d' ' -f2-)"
   if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
     first_parent="$(printf '%s' "$parent_list" | cut -d' ' -f1)"
@@ -354,9 +354,20 @@ verify_with() {
       base_fail="${base_fail:-$file}"
       continue
     fi
+    local judge_base="${base_sha:-$r_base}"
     if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then
-      base_fail="${base_fail:-$file}"
-      continue
+      # A lane that merged dev/build into itself records dev/build..HEAD (the order rule), so the receipt starts at the
+      # merge's second parent, which the first parent lacks. Against its first parent (range mode, before the lane lands)
+      # that merge lands the dev/build commit, checked on dev/build, and what the receipt shows. Only that direction: with
+      # the first parent on dev/build the receipt hides what the merge reverts there (A1), and a merged parent off
+      # dev/build is unreviewed work the receipt hides.
+      if [ "$base_sha" = "$first_parent" ] && [ "$r_base" = "$merged_parent" ] \
+        && on_integration_line "$merged_parent" && ! on_integration_line "$first_parent"; then
+        judge_base="$merged_parent"
+      else
+        base_fail="${base_fail:-$file}"
+        continue
+      fi
     fi
     if [ "$r_verdict" != "APPROVE" ]; then
       verdict_fail="${verdict_fail:-$file}"
@@ -368,7 +379,7 @@ verify_with() {
         verdict_fail="${verdict_fail:-$rejected}"
         continue
       fi
-      if ! self_eligible "${base_sha:-$r_base}" "$rev_sha"; then
+      if ! self_eligible "$judge_base" "$rev_sha"; then
         self_fail="${self_fail:-$SELF_REASON}"
         continue
       fi
