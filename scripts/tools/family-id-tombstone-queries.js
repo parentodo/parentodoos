@@ -28,14 +28,16 @@ const toMillis = (value) => (value?.toMillis ? value.toMillis() : value instance
 async function rebornFamilies(db) {
   const tombstones = await db.collection("purgedFamilies").get();
   const rows = [];
+  const iso = (millis) => (millis == null ? null : new Date(millis).toISOString());
   for (const tombstone of tombstones.docs) {
     const family = await db.collection("family").doc(tombstone.id).get();
     if (!family.exists) continue;
     const purgedAt = toMillis(tombstone.data()?.purged_at);
     const createdAt = toMillis(family.data()?.created_at);
-    if (purgedAt != null && createdAt != null && createdAt > purgedAt) {
-      rows.push({ familyId: tombstone.id, purgedAt: new Date(purgedAt).toISOString(), createdAt: new Date(createdAt).toISOString() });
-    }
+    const reasons = [];
+    if (family.data()?.deleted_at == null) reasons.push("no deleted_at");
+    if (purgedAt != null && createdAt != null && createdAt > purgedAt) reasons.push("created_at after purged_at");
+    if (reasons.length) rows.push({ familyId: tombstone.id, purgedAt: iso(purgedAt), createdAt: iso(createdAt), reasons });
   }
   return rows;
 }

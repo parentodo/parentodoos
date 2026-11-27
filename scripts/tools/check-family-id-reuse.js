@@ -10,7 +10,8 @@ const USAGE = [
   "  the deploy and ask the owner; the backfill skips them and exits 2.",
   `  purged true: ${LIVE_NOW_OUTCOME.true}.`,
   `  purged false: ${LIVE_NOW_OUTCOME.false}.`,
-  "  reborn: families whose tombstone's purged_at is earlier than their created_at.",
+  "  reborn: families at a tombstoned ID with no deleted_at (a family in its 30-day wait or mid-purge has one), or with",
+  "  a created_at later than the tombstone's purged_at. created_at is chosen by the client, so it never clears a row.",
   "  Run it again after the Rules deploy; any pendingLiveNow or reborn entry then means ask the owner.",
 ].join("\n");
 
