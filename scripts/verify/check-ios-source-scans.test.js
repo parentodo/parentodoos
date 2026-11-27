@@ -298,6 +298,24 @@ test("a symlink under a scanned root whose file is outside the scanned folders i
   ]);
 });
 
+// Pre-review attack 3 on 09787d63: a scanned folder that is itself a link (or sits under one) was walked through the
+// link, so a file whose own path is docs/uit/X.swift was scanned as parentodo-ios/ParentodoUITests/X.swift.
+test("a scanned folder reached through a symlink is a finding of each rule that scans it", (t) => {
+  const uiLinked = makeTree(t, {
+    [`${UI_TESTS}/HomeUITests.swift`]: null,
+    "docs/uit/HomeUITests.swift": CLEAN[`${UI_TESTS}/HomeUITests.swift`],
+    [UI_TESTS]: { link: "../docs/uit/" },
+  });
+  assert.deepEqual(scan(uiLinked).map(({ rule, file, what }) => `${rule} ${file} ${what.split(", so ")[0]}`),
+    [`UI_TEST_VISIBLE_COPY ${UI_TESTS} ${UI_TESTS} is reached through a symlink`]);
+  const moved = Object.fromEntries(Object.entries(CLEAN).filter(([file]) => file.startsWith("parentodo-ios/Parentodo/"))
+    .flatMap(([file, text]) => [[file, null], [file.replace("parentodo-ios/Parentodo/", "app/Parentodo/"), text]]));
+  const appLinked = makeTree(t, { ...moved, "parentodo-ios/Parentodo": { link: "../app/Parentodo" } });
+  assert.deepEqual(scan(appLinked).map(({ rule, file, what }) => `${rule} ${file} ${what.split(", so ")[0]}`).sort(),
+    ["ANALYTICS_RAW_VALUE", "ANALYTICS_SCREEN", "FIRESTORE_FACTORY", "GOOGLE_SILENT_RESTORE", "PASTEBOARD", "RAW_SIGN_OUT", "SESSION_SIGN_OUT_CALLERS"]
+      .map((rule) => { const root = rule === "ANALYTICS_SCREEN" ? `${SOURCES}/Views` : SOURCES; return `${rule} ${root} ${root} is reached through a symlink`; }));
+});
+
 test("the hook and the gate's --all fail on a linked .swift file under either root", (t) => {
   const cases = [
     [`${SOURCES}/Views/Paste.swift`, "../../../ParentodoUITests/Shared/Paste.swift", "PASTEBOARD", "the forbidden API UIPasteboard is referenced"],

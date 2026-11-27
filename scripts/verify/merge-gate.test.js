@@ -94,16 +94,47 @@ test("a file a symlink points at gets the tier of the link's path, through chain
   assert.equal(chain.tier, "full");
   assert.deepEqual(chain.reasons, ["docs/research/z.md: logic, server, rules, scripts or configuration (read as parentodo-ios/Parentodo/Sources/Store/A.swift through a symlink)"]);
   assert.equal(classify(["docs/shared/B.swift"], [{ rel: "parentodo-ios/Parentodo/Sources/Shared", target: "../../../docs/shared" }]).tier, "full");
-  assert.equal(classify(["docs/plans/x.md"], [VIEWS_LINK, { rel: "CLAUDE.md", target: "AGENTS.md" }, { rel: "parentodo-ios/Parentodo/Sources/Out.swift", target: "/tmp/docs/plans/x.md" }]).tier, "docs");
-  assert.equal(classify(["docs/x.md"], [{ rel: "docs/L", target: "." }]).tier, "docs", "a link loop ends");
+  assert.equal(classify(["docs/plans/x.md"], [VIEWS_LINK, { rel: "CLAUDE.md", target: "AGENTS.md" }]).tier, "docs");
+});
+
+// Pre-review attack 3 on 09787d63: link text that the OS resolves to the changed file but that is spelled otherwise,
+// loops, and an absolute target.
+const UIT = "parentodo-ios/ParentodoUITests";
+test("a symlink's target is resolved as the OS does: a trailing slash, .. after a linked folder, a link on the way", () => {
+  assert.equal(classify(["docs/uit/X.swift"], [{ rel: UIT, target: "../docs/uit/" }]).tier, "full");
+  const hop = [{ rel: "docs/hop", target: "a/b" }, { rel: UIT, target: "../docs/hop/../real" }];
+  assert.equal(classify(["docs/a/real/X.swift"], hop).tier, "full", "docs/hop/.. is docs/a");
+  assert.equal(classify(["docs/real/X.swift"], hop).tier, "docs");
+  assert.equal(classify(["docs/ui/X.swift"], [{ rel: "docs/L", target: "." }, { rel: UIT, target: "../docs/L/L/ui" }]).tier, "full");
+  assert.equal(classify(["docs/x.md"], [{ rel: "Z.swift", target: "/docs/x.md" }]).tier, "docs", "an absolute target is no repo path");
+  const nested = [{ rel: "docs/pub/Shared", target: "../shared" }, { rel: UIT, target: "../docs/pub" }];
+  assert.equal(classify(["docs/shared/x.swift"], nested).tier, "full", "UITests/Shared/x.swift is docs/pub/Shared/x.swift, which is docs/shared/x.swift");
+});
+
+test("link loops end: a few loop links give their own tier, too many paths give the full tier", () => {
+  const loops = (n) => Array.from({ length: n }, (_, i) => ({ rel: "docs/L" + i, target: "." }));
+  assert.equal(classify(["docs/x.md"], loops(3)).tier, "docs");
+  assert.equal(classify(["docs/x.md"], [{ rel: "docs/A", target: "B" }, { rel: "docs/B", target: "A" }, { rel: UIT, target: "../docs/A" }]).tier, "docs");
+  const many = classify(["docs/x.md"], loops(12));
+  assert.equal(many.tier, "full");
+  assert.match(many.reasons[0], /^docs\/x\.md: symlinks show it at more than \d+ paths/);
+});
+
+test("diff-risk.js --paths classifies the list alone, also outside a repo", () => {
+  const out = spawnSync("node", [here("diff-risk.js"), "--paths", "docs/x.md"], { cwd: os.tmpdir(), encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^DIFF-RISK tier=docs files=1$/m);
 });
 
 test("the merge gate, its plan and diff-risk.js give an edit of a symlink's target the link's tier", () => {
   const repo = repoWithLane(["docs/research/z.md"], { ...GATE, "scripts/verify/diff-risk.js": here("diff-risk.js") }, { [VIEWS_LINK.rel]: VIEWS_LINK.target });
   const node = (...args) => spawnSync("node", args, { cwd: repo, encoding: "utf8" });
   assert.match(node("scripts/verify/diff-risk.js", "--range", "dev/build..lane").stdout, /^DIFF-RISK tier=design files=1$/m);
+  const fromSub = (...args) => spawnSync("node", args, { cwd: path.join(repo, "parentodo-ios"), encoding: "utf8" }).stdout;
+  assert.match(fromSub("../scripts/verify/diff-risk.js", "--range", "dev/build..lane"), /^DIFF-RISK tier=design files=1$/m, "run from a subfolder");
   git(repo, "checkout", "-q", "lane");
   assert.match(node("scripts/verify/merge-gate.js", "--plan", "dev/build").stdout, /^TIER=design$/m);
+  assert.match(fromSub("../scripts/verify/merge-gate.js", "--plan", "dev/build"), /^TIER=design$/m, "--plan from a subfolder");
   git(repo, "checkout", "-q", "dev/build");
   git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
   assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build changes only design files, and no design gate passed/);
