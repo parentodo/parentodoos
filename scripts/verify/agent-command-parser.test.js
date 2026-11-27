@@ -464,3 +464,23 @@ test("a quoted or escaped digit glued to a redirect is an argument, and a redire
     assert.equal(evaluate(command).allowed, true, command);
   }
 });
+
+test("a bash subscript with nested brackets or blanks in front of a command is an assignment, and the command is judged", () => {
+  const plain = [...Object.values(FORBIDDEN).map(line), "fastlane release", "xcodebuild test -scheme P", "gsutil rm -r gs://parentodo-prod"];
+  for (const w of plain) {
+    const id = evaluate(w).id;
+    for (const command of ["a[b[1]]=x " + w, "a[1 + 1]=x " + w, "a[$(x)]=y " + w, "a[b[c[1]] + 2]=x " + w, "X=1 a[1 + 1]=x b[2]+=y " + w]) {
+      assert.equal(evaluate(command).id, id, command);
+    }
+  }
+  for (const command of ['printf "[%s]" a[1 + 1]', "a[1 + 1]=x echo hi", "a[b[1]]=x; git status"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a backslash-newline inside double quotes is removed before the words are judged", () => {
+  for (const command of ['git commit "--no-ver\\\nify" -m x', 'git push origin "HEAD:ma\\\nin"', 'firebase "dep\\\nloy"']) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  assert.equal(evaluate('echo "a\\\nb"').allowed, true);
+});
