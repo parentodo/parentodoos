@@ -4,14 +4,16 @@
 //   node scripts/verify/check-formal-sync.js [--staged|--all]
 // Each .agents/skills/formal-*/ folder carries coverage.txt: a "sync <sha>" line plus the files the model covers.
 //   --all     fail when a covered file changed after the sync sha in a commit made under this check (see below)
-//   --staged  fail when a covered file is staged and that skill's coverage.txt is not staged with it
+//   --staged  fail when a covered file is staged (edited, added or deleted) and the sync line of that skill's
+//             coverage.txt does not move in the same commit; fail when a skill's coverage.txt is deleted
 // A drift commit is made under the check when its own tree holds CHECK_REL or its committer date is after GUARDED_SINCE.
 // Such drift went around the check (--no-verify, or a branch forked before the check) and always fails. Other drift is
 // old lag: nothing could refuse it, so it passes when formal-sync-baseline.json gives a reason.
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { REPO_ROOT, parseMode, listFiles, git } = require("./lib/repo-files");
+const { REPO_ROOT, parseMode, git } = require("./lib/repo-files");
+const { changedPaths } = require("./lib/changed-paths");
 
 const SKILLS_DIR = ".agents/skills";
 const BASELINE_REL = "scripts/verify/formal-sync-baseline.json";
@@ -128,19 +130,25 @@ function checkAll(root, { guardedSince = GUARDED_SINCE } = {}) {
   return problems;
 }
 
-function checkStaged(root, staged) {
+// staged: every staged path, deleted ones too. deleted: those of them the commit deletes.
+function checkStaged(root, staged, deleted = []) {
   const problems = [];
   const stagedSet = new Set(staged);
+  const deletedSet = new Set(deleted);
   for (const skill of listSkills(root)) {
     const loc = `${SKILLS_DIR}/${skill}/coverage.txt`;
     const covPath = path.join(root, loc);
-    if (!fs.existsSync(covPath)) continue;
+    if (!fs.existsSync(covPath)) {
+      if (deletedSet.has(loc)) problems.push(`FORMAL_SYNC: ${skill} loses its coverage.txt in this commit, so nothing says which files its model covers at ${loc}:1. Fix: restore it (git checkout HEAD -- ${loc}), or delete the whole ${SKILLS_DIR}/${skill} folder when the model is retired`);
+      continue;
+    }
     const { files } = parseCoverage(fs.readFileSync(covPath, "utf8"));
     const touched = files.filter((f) => stagedSet.has(f));
+    const gone = touched.filter((f) => deletedSet.has(f)).length;
     const syncMoved = stagedSet.has(loc) && /^[-+]sync /m.test(git(["diff", "--cached", "-U0", "--", loc], root));
     if (touched.length && !syncMoved) {
       problems.push(
-        `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged) at ${loc}:1. ${FIX}, and stage coverage.txt with this change`,
+        `FORMAL_SYNC: ${touched[0]} is covered by the ${skill} formal model but the model was not re-synced in this commit (${touched.length} covered file(s) staged${gone ? `, ${gone} of them deleted` : ""}) at ${loc}:1. ${FIX}, and stage coverage.txt with this change`,
       );
     }
   }
@@ -149,7 +157,8 @@ function checkStaged(root, staged) {
 
 function main(argv, root = REPO_ROOT) {
   const mode = parseMode(argv);
-  const problems = mode === "staged" ? checkStaged(root, listFiles("staged", root)) : checkAll(root);
+  const stagedPaths = (side) => changedPaths({ root, staged: true, side });
+  const problems = mode === "staged" ? checkStaged(root, stagedPaths("all"), stagedPaths("deleted")) : checkAll(root);
   for (const p of problems) console.error(p);
   return problems.length ? 1 : 0;
 }
