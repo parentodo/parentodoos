@@ -316,6 +316,14 @@ test("an object whose bytes do not hash to its id is refused, even when its cont
   }
 });
 
+test("an order larger than the default 1 MiB output buffer still reads", () => {
+  const origin = originRepo();
+  origin.publish("big", orderBody("big", "parentodo-prod", "apply", { extra: `${"# filler line for size\n".repeat(100000)}` }));
+  const guard = guardTarget(parseArgs(["--apply", ...P, "--database", "parentodo-prod", "--owner-order", "big"]), {},
+    { orderSource: origin.source, now: NOW });
+  assert.deepEqual(guard.refusals, []);
+});
+
 test("the order-check git gets only allow-listed variables, with HOME from the account", () => {
   const os = require("node:os");
   const given = {

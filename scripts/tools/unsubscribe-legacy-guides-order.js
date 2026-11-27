@@ -72,7 +72,7 @@ function remoteGit(args) {
 // hashes. So each object is read once, its bytes are hashed here, and the next id comes from those same bytes: the
 // commit's tree line, then each tree's entry, down to the blob.
 function verifiedObject(scratch, type, id) {
-  const raw = scratchGit(scratch, ["cat-file", type, id], { encoding: "buffer" });
+  const raw = scratchGit(scratch, ["cat-file", type, id], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 });
   const hashed = createHash("sha1").update(Buffer.concat([Buffer.from(`${type} ${raw.length}\0`), raw])).digest("hex");
   return hashed === id ? raw : null;
 }
@@ -178,7 +178,7 @@ function readAt(scratch, url, id, source, fix) {
   try {
     walked = walkToOrder(scratch, commit, `${ORDER_DIR}/${id}.txt`.split("/"));
   } catch {
-    walked = { missing: true };
+    return { refusal: `an object on the path of order ${id} could not be read (missing or over 64 MiB). ${fix}` };
   }
   if (walked.tampered) return { refusal: `an object on the path of order ${id} does not match its hash, so the read was tampered with. ${fix}` };
   if (walked.missing) return { refusal: `order ${id} is not at ${source.remote}/${source.branch} (${commit.slice(0, 12)}). ${fix}` };
