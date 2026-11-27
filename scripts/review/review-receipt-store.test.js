@@ -124,6 +124,58 @@ test("the LEGACY_BEFORE pin of report-store.sh is a commit in this checkout's hi
   assert.equal(spawnSync("git", ["merge-base", "--is-ancestor", pin, "HEAD"], { cwd: __dirname, env: gitEnv() }).status, 0, "a pin outside this history reads no path or the wrong ones");
 });
 
+// The pin is a promise to every receipt landed without copies: its head reads its paths. Moving it is a policy change, so
+// it moves with this test and with the value the policy doc names, never alone.
+const TRAIN_C = "c21b21316d7d4bb6dbcff139c442e0cc45b7eac5";
+const repoRoot = path.join(__dirname, "..", "..");
+function legacyPin() {
+  const line = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m);
+  assert.ok(line, "report-store.sh has no LEGACY_BEFORE=<40-hex sha> line");
+  return line[1];
+}
+
+test("LEGACY_BEFORE is c21b2131, the dev/build head that landed train C, and the policy doc names the same commit", () => {
+  const pin = legacyPin();
+  assert.equal(pin, TRAIN_C, "LEGACY_BEFORE moved: move TRAIN_C here and the value in docs/policies/operations/review-receipts.md with it");
+  const doc = fs.readFileSync(path.join(repoRoot, "docs", "policies", "operations", "review-receipts.md"), "utf8");
+  const named = doc.match(/\*\*사본이 없는 영수증\*\*[^\n]*?지금은 [^`\n]*`([0-9a-f]{8,40})`/);
+  assert.ok(named, "the 사본이 없는 영수증 bullet names no current LEGACY_BEFORE value");
+  assert.ok(pin.startsWith(named[1]), `the policy doc names ${named[1]} as LEGACY_BEFORE, report-store.sh has ${pin}`);
+});
+
+test("LEGACY_BEFORE is in the history of local dev/build", (t) => {
+  const integ = spawnSync("git", ["rev-parse", "--verify", "--quiet", "refs/heads/dev/build^{commit}"], { cwd: __dirname, encoding: "utf8", env: gitEnv() });
+  if (integ.status !== 0) return t.skip("this checkout has no local dev/build");
+  const pin = legacyPin();
+  const rc = spawnSync("git", ["merge-base", "--is-ancestor", pin, integ.stdout.trim()], { cwd: __dirname, env: gitEnv() }).status;
+  assert.equal(rc, 0, `LEGACY_BEFORE ${pin} is not in the history of dev/build ${integ.stdout.trim()}, so it names no landing`);
+});
+
+test("every receipt rule reads the one LEGACY_BEFORE of report-store.sh, with no second definition or copy of its sha", () => {
+  const pin = legacyPin();
+  const shellFiles = [];
+  const walk = (dir, hooks) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, hooks);
+      else if (entry.name.endsWith(".sh") || hooks) shellFiles.push(full);
+    }
+  };
+  walk(__dirname, false);
+  walk(path.join(repoRoot, "scripts", "build", "git-hooks"), true);
+  const definitions = [];
+  const copies = [];
+  for (const file of shellFiles) {
+    fs.readFileSync(file, "utf8").split("\n").forEach((text, i) => {
+      const at = `${path.relative(repoRoot, file)}:${i + 1}`;
+      if (/^\s*(export\s+|readonly\s+|local\s+|declare\s+\S+\s+)?LEGACY_BEFORE=/.test(text)) definitions.push(at);
+      else if (text.includes(pin.slice(0, 12))) copies.push(at);
+    });
+  }
+  assert.deepEqual(definitions, ["scripts/review/lib/report-store.sh:14"], "LEGACY_BEFORE is defined once, in report-store.sh");
+  assert.deepEqual(copies, [], "a rule names the pin sha itself instead of reading $LEGACY_BEFORE");
+});
+
 // Lead order (a): record on A, export, import on B at other paths with A gone, merge on B; a changed copy fails.
 test("a receipt exported from one clone and imported into another lets that clone merge, and a changed copy does not", (t) => {
   const { repo: a, base, head } = recordedLane(t);
