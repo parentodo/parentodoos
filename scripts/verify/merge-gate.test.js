@@ -101,6 +101,8 @@ test("refuses a pushed logic merge with no full gate, and accepts it once the tr
   assert.match(violation, /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: Server code, rules or indexes changed \(functions\/src\/index\.js\)\. No full gate passed on this exact tree \w+ at functions\/src\/index\.js:1\. Fix: .*run-merge-gate\.sh --base [0-9a-f]{40} /);
   git(repo, "update-ref", "refs/gates/design/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   assert.equal(checkPush(repo).length, 1, "a design stamp does not cover a full-tier merge");
+  git(repo, "branch", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"));
+  assert.equal(checkPush(repo).length, 1, "a branch named like the stamp (refs/heads/refs/gates/...) is not a stamp");
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   assert.deepEqual(checkPush(repo), []);
 });
@@ -569,10 +571,13 @@ test("pre-push refuses a direct docs commit on dev/build until its t0 gate passe
   put(repo, "docs/plans/direct.md", "notes\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "--no-verify", "-m", "docs: a direct note");
-  const push = () => spawnSync("git", ["push", "origin", "dev/build"], { cwd: repo, encoding: "utf8" });
+  const push = (env = {}) => spawnSync("git", ["push", "origin", "dev/build"], { cwd: repo, encoding: "utf8", env: { ...process.env, ...env } });
   const refused = push();
   assert.notEqual(refused.status, 0, "the direct commit reached dev/build: " + refused.stderr);
   assert.match(refused.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .* is T0 and needs the t0 gate: Only docs changed \(docs\/plans\/direct\.md\)/m);
+  const asRow = push({ PARENTODO_GATE_ROW: "1" });
+  assert.notEqual(asRow.status, 0, "PARENTODO_GATE_ROW=1 on the push opened dev/build: " + asRow.stderr);
+  assert.match(asRow.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .* needs the t0 gate/m);
   const checks = (env) => spawnSync("scripts/verify/run-checks.sh", ["--commit", "HEAD"], { cwd: repo, encoding: "utf8", env: { ...process.env, ...env } });
   assert.equal(checks({}).status, 1, "by hand on dev/build the same check refuses");
   const row = checks({ PARENTODO_GATE_ROW: "1" });

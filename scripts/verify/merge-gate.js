@@ -77,7 +77,9 @@ function planOf(cwd, base, head) {
 }
 
 const stampRef = (kind, tree, base) => "refs/gates/" + kind + "/" + tree + (SHORT.includes(kind) ? "/" + base : "");
-const covered = (cwd, accepts, tree, base) => accepts.some((kind) => git(cwd, ["rev-parse", "--verify", "--quiet", stampRef(kind, tree, base)], true));
+// show-ref --verify takes the full ref name only. rev-parse would also find a branch named refs/gates/<tier>/<tree>
+// (refs/heads/refs/gates/...), which anyone can make.
+const covered = (cwd, accepts, tree, base) => accepts.some((kind) => git(cwd, ["show-ref", "--verify", "--quiet", stampRef(kind, tree, base)], true) !== null);
 
 /** Records that the gate of this kind passed on HEAD's tree, for the range that starts at base. Returns the ref. */
 function recordStamp(cwd, kind, base) {
