@@ -60,7 +60,7 @@ test("each database is backfilled through its own injected db", async () => {
 test("--project is required, there is no default project, and the dry run is the default", () => {
   assert.throws(() => parseArgs([]), /--project is required/);
   assert.throws(() => parseArgs(["--apply"]), /--project is required/);
-  assert.throws(() => parseArgs(["--project", "--apply"]), /--project needs a project ID, got --apply/, "a flag is not a project ID");
+  assert.throws(() => parseArgs(["--project", "--apply"]), /--project needs a project ID, got "--apply"/, "a flag is not a project ID");
   assert.deepEqual(parseArgs(["--project", "p"]), { project: "p", databases: ["parentodo-dev", "parentodo-prod"], apply: false, help: false });
   assert.equal(parseArgs(["--project", "p", "--apply"]).apply, true);
 });
@@ -186,4 +186,16 @@ test("the usage texts give each purged flag its own outcome and say when to reru
   }
   assert.match(backfill.USAGE, /Rerun with --apply until it exits 0 before the Rules deploy/);
   assert.match(backfill.USAGE, /old instance/);
+});
+
+test("parseArgs refuses an option-looking --database and a blank --project", () => {
+  assert.throws(() => parseArgs(["--project", "p", "--database", "--apply"]), /--database needs a name, got "--apply"/);
+  assert.throws(() => parseArgs(["--project", "p", "--database", "--project"]), /--database needs a name, got "--project"/);
+  assert.throws(() => parseArgs(["--project", "p", "--database"]), /--database needs a name, got null/);
+  assert.throws(() => parseArgs(["--project", "p", "--database", " "]), /--database needs a name/);
+  assert.throws(() => parseArgs(["--project", " "]), /--project needs a project ID, got " "/);
+  assert.throws(() => parseArgs(["--project", "\t"]), /--project needs a project ID/);
+  assert.throws(() => parseArgs(["--project", "-h"]), /--project needs a project ID, got "-h"/);
+  assert.deepEqual(parseArgs(["--help"]), { project: null, databases: ["parentodo-dev", "parentodo-prod"], apply: false, help: true });
+  assert.deepEqual(parseArgs(["--project", "p", "--database", "parentodo-prod"]).databases, ["parentodo-prod"]);
 });

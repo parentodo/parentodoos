@@ -54,8 +54,10 @@ function parseArgs(argv) {
     else throw new Error(`unknown argument: ${arg}`);
   }
   if (!options.help && !options.project) throw new Error("--project is required (no default project)");
-  if (options.project?.startsWith("-")) throw new Error(`--project needs a project ID, got ${options.project}`);
-  if (options.databases.some((name) => !name)) throw new Error("--database needs a name");
+  const optionLike = (value) => !value?.trim() || value.startsWith("-");
+  if (options.project != null && optionLike(options.project)) throw new Error(`--project needs a project ID, got ${JSON.stringify(options.project)}`);
+  const badDatabase = options.databases.findIndex(optionLike);
+  if (badDatabase >= 0) throw new Error(`--database needs a name, got ${JSON.stringify(options.databases[badDatabase] ?? null)}`);
   if (!options.databases.length) options.databases = [...DEFAULT_DATABASES];
   return options;
 }
