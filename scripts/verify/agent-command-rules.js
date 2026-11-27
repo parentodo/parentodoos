@@ -186,7 +186,7 @@ function skipsHooks(args, at) {
 // and push, fetch or add run hooks or write refs.
 const NO_COMMIT_GIT = new Set([
   ...READ_ONLY_GIT,
-  "version", "cherry", "show-branch", "check-attr", "check-ref-format", "verify-commit", "verify-tag", "format-patch", "fsck",
+  "version", "cherry", "show-branch", "check-attr", "check-ref-format", "verify-commit", "fsck",
   "merge-base", "fetch", "worktree", "branch", "tag", "remote", "config", "add", "rm", "mv", "restore", "reset", "checkout", "switch",
   "stash", "clean", "push", "apply", "init", "clone", "symbolic-ref", "update-ref", "check-ignore", "diff-tree", "diff-index", "count-objects",
 ]);
@@ -202,6 +202,14 @@ function mayMakeCommit(args, at) {
   if (verb === "stash" && STASH_COMMIT_SUBVERBS.has(args[at + 1])) return true;
   if (ENDS_OPERATION.has(verb) && /^--(abort|quit)$/.test(args[at + 1] || "")) return false;
   return !NO_COMMIT_GIT.has(verb);
+}
+
+// verify-tag runs gpg.program and format-patch --output overwrites a file, so neither is on NO_COMMIT_GIT.
+// A new agent session is unarmed until its own prompt loads poteto-mode, so while the playbooks are unread it counts as a hand-off.
+function launchRefusal(commitRefusal) {
+  return commitRefusal
+    .replace("this git command, which can make a commit", "this command, which starts a new agent session")
+    .replace("retry the commit unchanged", "retry the command unchanged");
 }
 
 function checkGit(args, command, commitRefusal) {
@@ -285,4 +293,4 @@ function checkScript(name, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore };
+module.exports = { launchRefusal, verbatimRefusal, refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore };

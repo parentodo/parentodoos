@@ -349,7 +349,7 @@ const script = (text) => ({ program: "", args: [], inner: [text] });
 // so the program that really runs comes first. Returns { program, args, inner } where
 // inner holds a script string passed to sh -c, env -S, eval, ssh or hc.
 // assigns collects the VAR=value words in front of the program, env's included.
-function unwrap(tokens, assigns = []) {
+function unwrap(tokens, assigns = [], via = []) {
   let rest = tokens.slice();
   for (;;) {
     while (rest.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
@@ -409,6 +409,7 @@ function unwrap(tokens, assigns = []) {
     }
     // hc exec|run [options] [--] <argv>: argv runs as given, here or on another machine.
     if (name === "hc" && (rest[1] === "exec" || rest[1] === "run")) {
+      if (rest[1] === "run") via.push("hc run");
       let at = 2;
       while (at < rest.length && rest[at].startsWith("-") && rest[at] !== "--") at += HC_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
       if (rest[at] === "--") at++;

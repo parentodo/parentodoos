@@ -6,7 +6,7 @@
 
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
+  launchRefusal, verbatimRefusal, refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
 } = require("./agent-command-rules");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -32,6 +32,10 @@ function outputRuns(tokens, subs, program, args, inner) {
   return bodies;
 }
 
+function startsAgentSession(program, args, via) {
+  return via.includes("hc run") || program === "claude" || program === "codex" || (program === "hc" && args.find((a) => !a.startsWith("-")) === "spawn");
+}
+
 function evaluatorFor(commitRefusal) {
   function runPackage(args, pipedInto, depth, subs) {
     const call = args.findIndex((a) => a === "-c" || a === "--call");
@@ -46,7 +50,8 @@ function evaluatorFor(commitRefusal) {
 
   function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
     const assigns = [];
-    const { program, args, inner } = unwrap(tokens, assigns);
+    const via = [];
+    const { program, args, inner } = unwrap(tokens, assigns, via);
     const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
     if (configEnv) {
       return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
@@ -62,6 +67,7 @@ function evaluatorFor(commitRefusal) {
     const command = tokens.join(" ");
     const forged = program ? checkPassStore(program, args) : null;
     if (forged) return forged;
+    if (commitRefusal && startsAgentSession(program, args, via)) return verbatimRefusal("PLAYBOOK-NOT-READ", launchRefusal(commitRefusal));
     switch (program) {
       case "":
         return null;

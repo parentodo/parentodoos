@@ -36,6 +36,8 @@ const COMMIT_VERBS = [
   "git commit-tree HEAD^{tree} -m x",
   "git stash create",
   "git stash store abc",
+  "git verify-tag t",
+  "git format-patch -1 --output=README.md",
   "git reset --soft $(git stash create m)",
   "git -C wt merge dev/build",
   "sh -c 'git merge --continue'",
@@ -103,7 +105,7 @@ const MAKES_NO_COMMIT = [
   "git stash pop",
   "git stash push -m x",
   "git stash drop",
-  ...["version", "cherry -v dev/build", "show-branch", "check-attr -a x", "check-ref-format refs/heads/x", "verify-commit HEAD", "verify-tag t", "format-patch -1", "fsck"].map((v) => "git " + v),
+  ...["version", "cherry -v dev/build", "show-branch", "check-attr -a x", "check-ref-format refs/heads/x", "verify-commit HEAD", "fsck"].map((v) => "git " + v),
 ];
 
 test("a commit refusal is deny by default and names the git verbs that make no commit", () => {
@@ -112,6 +114,43 @@ test("a commit refusal is deny by default and names the git verbs that make no c
     assert.deepEqual(gated(command), { allowed: false, id: "PLAYBOOK-NOT-READ", message: "X" }, command);
   }
   for (const command of MAKES_NO_COMMIT) assert.equal(gated(command).allowed, true, command);
+});
+
+const LAUNCHES = [
+  "claude -p 'edit docs/x.md, then git commit -am x'",
+  "claude",
+  "codex exec 'edit and commit'",
+  "codex",
+  "/usr/local/bin/claude -p x",
+  "env claude -p x",
+  "timeout 5 claude -p x",
+  "FOO=1 claude -p x",
+  "sh -c 'claude -p x'",
+  "bash -lc \"codex exec x\"",
+  "true && claude -p x",
+  "echo \"$(claude -p x)\"",
+  "ssh opti claude -p x",
+  "hc run --on opti --name opti-x -- claude -p 'edit and commit'",
+  "hc run --name x -- ./lane.sh",
+  "hc run",
+  "env hc run -- true",
+  "hc spawn --on imac --name imac-x claude",
+  "hc --json spawn x",
+];
+const LAUNCH_LOOKALIKES = ["hc send opti-x 'go'", "hc list", "hc exec -- ls", "hc capacity", "hc read x", "echo claude", "ls claude", "git log --grep codex", "cat codex.txt"];
+const LAUNCH_TEXT = "POTETO PLAYBOOK GATE: refusing this git command, which can make a commit.\nThen retry the commit unchanged.\n";
+
+test("a commit refusal also refuses every command that starts a new agent session, with its own verb class", () => {
+  const gated = makeEvaluator(LAUNCH_TEXT);
+  for (const command of LAUNCHES) {
+    const verdict = gated(command);
+    assert.equal(verdict.id, "PLAYBOOK-NOT-READ", command);
+    assert.match(verdict.message, /^POTETO PLAYBOOK GATE: refusing this command, which starts a new agent session\.\n/, command);
+    assert.match(verdict.message, /Then retry the command unchanged\.\n$/, command);
+  }
+  for (const command of LAUNCH_LOOKALIKES) assert.equal(gated(command).allowed, true, command);
+  assert.equal(makeEvaluator(null)("claude -p x").allowed, true);
+  assert.equal(gated("claude -p x && git push origin main").id, "DEPLOY-HUMAN-ONLY");
 });
 
 test("without a commit refusal every commit form is allowed, as the exported evaluate always did", () => {
@@ -162,6 +201,27 @@ test("the real bash-guard.sh refuses git commit for an agent that loaded poteto-
   }
   const allowed = run("git commit -m x");
   assert.equal(allowed.status, 0, allowed.stderr);
+});
+
+test("the real bash-guard.sh refuses an agent launch through the same gate call, and only while the playbooks are unread", (t) => {
+  const env = { PATH: process.env.PATH, HOME: tempHome(t), CLAUDE_PROJECT_DIR: repo };
+  const tellGate = (payload) => spawnSync("/bin/bash", [gate], { input: JSON.stringify({ session_id: "s1", cwd: repo, ...payload }), encoding: "utf8", env });
+  const run = (command) => spawnSync("/bin/bash", [guard], { input: bash(command, "s1"), encoding: "utf8", env });
+  assert.equal(run("claude -p x").status, 0, "not loaded: allowed");
+  assert.equal(tellGate({ hook_event_name: "PostToolUse", tool_name: "Skill", tool_input: { skill: "pstack:poteto-mode" } }).status, 0);
+  for (const command of ["claude -p x", "codex exec x", "hc run --on opti -- claude -p x", "hc spawn x"]) {
+    const refused = run(command);
+    assert.equal(refused.status, 2, command + refused.stderr);
+    assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this command, which starts a new agent session\./, command);
+    assert.match(refused.stderr, /parentodo-lane\.md/);
+    assert.match(refused.stderr, /Then retry the command unchanged\.\n$/);
+  }
+  assert.equal(run("hc send opti-x go").status, 0);
+  assert.equal(run("hc list").status, 0);
+  for (const file of ["/plugins/cache/m/pstack/1.2.3/skills/poteto-mode/playbooks/bug-fix.md", path.join(repo, ".agents", "playbooks", "parentodo-lane.md")]) {
+    assert.equal(tellGate({ hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: file } }).status, 0);
+  }
+  assert.equal(run("claude -p x").status, 0);
 });
 
 test("a playbook gate that cannot run blocks git commit and no other command", (t) => {
