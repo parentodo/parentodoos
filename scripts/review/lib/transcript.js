@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+"use strict";
+// The one reader of Claude Code transcripts the receipt tool uses. Checks the transcript of a pre-review attacker that ran as a Claude Code subagent. Claude Code writes it to
+// <config>/projects/<cwd-slug>/<parent-session>/subagents/agent-<id>.jsonl, next to agent-<id>.meta.json, where
+// <config> is CLAUDE_CONFIG_DIR or ~/.claude. The attacker must be a subagent (isSidechain) with that id on every line,
+// and its first prompt must carry the standard brief: the line "prereview-brief: <sha256 of the brief>", the brief
+// text itself, and the attacked head sha.
+//   find <id> <head> <brief> [<transcript>]   prints "<sha256> <bytes> <model> <path>"; <transcript> replaces the default location
+//   prefix <id> <bytes> <sha256>              checks every transcript of <id> under the default location still starts with the
+//                                             recorded <bytes> bytes; exits 0 when it does, 3 when there is none here, 1 when it differs
+//   read-file <session-id|jsonl> <path>      checks the main session transcript holds a Read tool_use of <path> (an assistant entry
+//                                             with content part {type:"tool_use", name:"Read", input:{file_path}}); exits 0 when it does,
+//                                             3 when the session transcript is not here, 1 when it never read the file
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+
+const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+const fail = (msg, code = 1) => { process.stderr.write(msg + "\n"); process.exit(code); };
+
+function locate(id) {
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) fail(`attacker id "${id}" has characters a transcript name cannot have`);
+  const root = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects");
+  const found = [];
+  for (const project of fs.existsSync(root) ? fs.readdirSync(root) : []) {
+    const projectDir = path.join(root, project);
+    if (!fs.statSync(projectDir).isDirectory()) continue;
+    for (const session of fs.readdirSync(projectDir)) {
+      const file = path.join(projectDir, session, "subagents", `agent-${id}.jsonl`);
+      if (fs.existsSync(file)) found.push(file);
+    }
+  }
+  return { root, found };
+}
+
+function promptText(message) {
+  const content = message && message.content;
+  if (typeof content === "string") return content;
+  return Array.isArray(content) ? content.filter((p) => p && p.type === "text").map((p) => p.text).join("\n") : "";
+}
+
+function find(id, head, brief, given) {
+  let file = given;
+  if (!file) {
+    const { root, found } = locate(id);
+    if (found.length === 0) fail(`no transcript agent-${id}.jsonl under ${root}/*/*/subagents`);
+    if (found.length > 1) fail(`${found.length} transcripts named agent-${id}.jsonl under ${root}: ${found.join(", ")}`);
+    file = found[0];
+  }
+  const buf = fs.readFileSync(file);
+  let first = null, sidechain = false;
+  for (const [index, raw] of buf.toString("utf8").split("\n").entries()) {
+    if (!raw.trim()) continue;
+    let entry;
+    try { entry = JSON.parse(raw); } catch { fail(`${file}:${index + 1} is not JSON`); }
+    if (entry.agentId !== undefined && entry.agentId !== id) fail(`${file}:${index + 1} belongs to agent ${entry.agentId}, not ${id}`);
+    if (entry.isSidechain === true) sidechain = true;
+    if (!first && entry.type === "user") first = promptText(entry.message);
+  }
+  if (!sidechain) fail(`${file} is not a subagent transcript (no isSidechain line)`);
+  if (first === null) fail(`${file} has no prompt`);
+  const text = fs.readFileSync(brief, "utf8");
+  const marker = `prereview-brief: ${sha256(Buffer.from(text, "utf8"))}`;
+  if (!first.includes(marker)) fail(`the first prompt in ${file} has no line "${marker}", so it did not get the standard brief`);
+  if (!first.includes(text.trim())) fail(`the first prompt in ${file} names the brief digest but not its text, so the brief was replaced`);
+  if (!first.includes(head)) fail(`the first prompt in ${file} does not name head ${head}`);
+  let model = "unknown";
+  try { model = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")).pickedEffortModel || "unknown"; } catch {}
+  process.stdout.write(`${sha256(buf)} ${buf.length} ${String(model).replace(/\s+/g, "_")} ${file}\n`);
+}
+
+function prefix(id, bytes, sum) {
+  const { found } = locate(id);
+  if (found.length === 0) process.exit(3);
+  for (const file of found) {
+    const buf = fs.readFileSync(file);
+    if (buf.length < Number(bytes) || sha256(buf.subarray(0, Number(bytes))) !== sum) {
+      fail(`${file} no longer starts with the transcript that was recorded (${bytes} bytes, sha256 ${sum})`);
+    }
+  }
+}
+
+function readFile(session, target) {
+  let files = [];
+  if (session.includes("/")) files = fs.existsSync(session) ? [session] : [];
+  else {
+    if (!/^[A-Za-z0-9_-]+$/.test(session)) fail("session id " + session + " has characters a transcript name cannot have");
+    const root = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects");
+    for (const project of fs.existsSync(root) ? fs.readdirSync(root) : []) {
+      const file = path.join(root, project, session + ".jsonl");
+      if (fs.existsSync(file)) files.push(file);
+    }
+  }
+  if (files.length === 0) process.exit(3);
+  for (const file of files) {
+    for (const raw of fs.readFileSync(file, "utf8").split("\n")) {
+      if (!raw.includes(target)) continue;
+      let entry;
+      try { entry = JSON.parse(raw); } catch { continue; }
+      const parts = entry.type === "assistant" && entry.isSidechain !== true && entry.message && Array.isArray(entry.message.content) ? entry.message.content : [];
+      if (parts.some((p) => p && p.type === "tool_use" && p.name === "Read" && p.input && p.input.file_path === target)) process.exit(0);
+    }
+  }
+  fail(files.join(", ") + " holds no Read of " + target);
+}
+
+const [cmd, ...args] = process.argv.slice(2);
+if (cmd === "find" && (args.length === 3 || args.length === 4)) find(...args);
+else if (cmd === "prefix" && args.length === 3) prefix(...args);
+else if (cmd === "read-file" && args.length === 2) readFile(...args);
+else fail("usage: transcript.js find <id> <head> <brief> [<transcript>] | prefix <id> <bytes> <sha256> | read-file <session-id|jsonl> <path>", 2);

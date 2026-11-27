@@ -2,12 +2,13 @@
 # Review receipts: a merge is impossible without an APPROVE receipt.
 #
 #   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> --evidence <lane report> [--allow-non-head]
+#          --report <path> --evidence <lane report> [--allow-non-head] [--attacker-transcript <id>=<path>]...
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
 #   verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report on the receipt that covers it
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
+#   prereview-brief --head <sha>    # the standard brief a pre-review attacker gets as its first prompt (author may add scope after it)
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
 #   export <base>..<head> --out <file>   # the receipts of heads in the range, with their report copies, as a tar
 #   import <file> [--replace]       # checks an export like record would, then adds it to this clone's store
@@ -55,6 +56,8 @@ source "$SCRIPT_DIR/lib/direct-exempt.sh"
 source "$SCRIPT_DIR/lib/report-store.sh"
 # shellcheck source=scripts/review/lib/verify-report.sh
 source "$SCRIPT_DIR/lib/verify-report.sh"
+# shellcheck source=scripts/review/lib/prereview-rules.sh
+source "$SCRIPT_DIR/lib/prereview-rules.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
@@ -105,7 +108,7 @@ usage() {
 }
 
 cmd_record() {
-  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 overrides="" transcripts="" playbook=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
@@ -116,6 +119,7 @@ cmd_record() {
       --evidence) [ $# -ge 2 ] || fail "--evidence needs a value"; evidence="$2"; shift 2 ;;
       --allow-non-head) allow_non_head=1; shift ;;
       --self) self=1; shift ;;
+      --attacker-transcript) [ $# -ge 2 ] && [[ "$2" == *=* ]] || fail "--attacker-transcript needs <id>=<path>"; overrides+="$2"$'\n'; shift 2 ;;
       *) fail "unknown argument: $1" ;;
     esac
   done
@@ -166,6 +170,14 @@ cmd_record() {
     fi
   fi
 
+  if [ "$verdict" = "APPROVE" ] && prereview_applies "$head_sha"; then
+    prereview_rule "$([ "$self" -eq 1 ] && printf '%s' "$report" || printf '%s' "$evidence")" "$head_sha" "$author" "$reviewer" || fail "$RULE_REASON"
+    playbook_rule "$([ "$self" -eq 1 ] && printf '%s' "$report" || printf '%s' "$evidence")" "$author" 1 || fail "$RULE_REASON"
+    prereview_find_transcripts "$head_sha" "$overrides" || fail "$RULE_REASON"
+    transcripts="$PREREVIEW_ENTRIES"
+    playbook="$PLAYBOOK_PATH $PLAYBOOK_SHA"
+  fi
+
   if [ "$head_sha" = "$(resolve_commit HEAD)" ]; then
     local dirty
     dirty="$(git status --porcelain | sed -n '1,5p')"
@@ -193,6 +205,8 @@ cmd_record() {
     [ -z "$evidence" ] || printf '  "laneReportPath": "%s",\n' "$(json_escape "$evidence")"
     [ -z "$lane_sha" ] || printf '  "laneReportSha256": "%s",\n' "$lane_sha"
     [ -z "$lane_status" ] || printf '  "laneStatus": "%s",\n' "$lane_status"
+    [ -z "$playbook" ] || printf '  "playbook": "%s",\n' "$(json_escape "$playbook")"
+    [ -z "$transcripts" ] || printf '  "attackerTranscripts": "%s",\n' "$(json_escape "$transcripts")"
     printf '  "recordedAt": "%s"\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf '}\n'
   } >"$tmp"
@@ -405,9 +419,10 @@ case "$command" in
   verify) cmd_verify "$@" ;;
   verify-merge) cmd_verify_merge ;;
   verify-report) cmd_verify_report "$@" ;;
+  prereview-brief) cmd_prereview_brief "$@" ;;
   direct-exempt) cmd_direct_exempt "$@" ;;
   export) cmd_export "$@" ;;
   import) cmd_import "$@" ;;
   ""|-h|--help) usage ;;
-  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|direct-exempt|export|import)" ;;
+  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|prereview-brief|direct-exempt|export|import)" ;;
 esac

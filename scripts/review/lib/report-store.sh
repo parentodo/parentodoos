@@ -156,6 +156,7 @@ import_rule() {
   done
   if [ "$kind" = self ]; then
     report_rule "$review_copy" "$head" "$verdict" || return 1
+    import_prereview_rule "$receipt" "$review_copy" "$head" "$verdict" || return 1
     return 0
   fi
   identity_rule "$reviewer" "$(field author "$receipt")" || return 1
@@ -170,6 +171,17 @@ import_rule() {
   lane_status_line_rule "$lane_copy" "$head" || return 1
   [ "$(field laneStatus "$receipt")" = "Lane-Status: DONE-VERIFIED head=$head executed=$LANE_EXECUTED" ] \
     || { RULE_REASON="IMPORT: $name has a laneStatus that its lane report copy does not end with"; return 1; }
+  import_prereview_rule "$receipt" "$lane_copy" "$head" "$verdict"
+}
+
+# After the pin, an APPROVE receipt's report carries the pre-review attack section and the receipt an
+# attackerTranscripts entry for each of its attackers.
+import_prereview_rule() {
+  [ "$4" = APPROVE ] && prereview_applies "$3" || return 0
+  prereview_rule "$2" "$3" "$(field author "$1")" "$(field reviewer "$1")" || return 1
+  playbook_rule "$2" "" 0 || return 1
+  prereview_entries_rule "$(field attackerTranscripts "$1")" 1 || return 1
+  playbook_entry_rule "$1" 1
 }
 
 # import <file> [--replace]: checks every member, copy and receipt of an export before it writes anything, and writes

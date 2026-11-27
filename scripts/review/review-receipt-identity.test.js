@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, addAttack, storeCopy, copyPath, laneReport, git, run, makeRepo, commit, commitFiles, record, receiptDir } = require("./review-receipt.fixture.js");
 
 // No agent marker in the environment: what a person's own terminal looks like.
 const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "" };
@@ -239,6 +239,7 @@ test("a self receipt also needs a report that names the head", (t) => {
   const args = ["record", "--self", "--range", `${base}..${head}`, "--reviewer", "docs-lane", "--verdict", "APPROVE", "--report", path.join(repo, "report.md")];
   refused(run(repo, args), /REPORT-HEAD/, repo);
   stampReport(repo, head);
+  addAttack(repo, head);
   assert.equal(run(repo, args).status, 0);
 });
 

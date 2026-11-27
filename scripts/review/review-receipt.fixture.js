@@ -2,15 +2,22 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 
 const scriptPath = path.join(__dirname, "review-receipt.sh");
 const checkerPath = path.join(__dirname, "check-review-receipts.sh");
 const hooksPath = path.join(__dirname, "..", "build", "git-hooks");
 
+// Claude Code keeps a subagent's transcript under its config dir; the tests give record a config dir of their own.
+const CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-claude-config-"));
+process.on("exit", () => fs.rmSync(CONFIG_DIR, { recursive: true, force: true }));
+const briefPath = path.join(__dirname, "prereview-brief.md");
+
 function gitEnv(extra = {}) {
   return {
     ...process.env,
+    CLAUDE_CONFIG_DIR: CONFIG_DIR,
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_AUTHOR_NAME: "Receipt Test",
@@ -69,14 +76,72 @@ function commit(repo, message) {
   return git(repo, "rev-parse", "HEAD");
 }
 
-// The lane report a record passes as --evidence: it ends with the lane status line for the recorded head. A head that
-// does not resolve keeps report.md, so the tests of a bad range still reach the check they aim at.
-function laneReport(repo, rev, executed = 4) {
+const attackerOf = (head) => `agent:claude:atk${head.slice(0, 12)}`;
+
+// What the author pastes into the attacker prompt, as review-receipt.sh prereview-brief prints it.
+function attackPrompt(head) {
+  const brief = fs.readFileSync(briefPath, "utf8");
+  return `prereview-brief: ${crypto.createHash("sha256").update(brief).digest("hex")}\n\n${brief}\nHead: ${head}\n`;
+}
+
+// The transcript Claude Code leaves for a subagent: agent-<id>.jsonl and agent-<id>.meta.json under the config dir.
+function writeTranscript(id, head, { prompt = attackPrompt(head), config = CONFIG_DIR, session = "session-1" } = {}) {
+  const short = id.split(":")[2];
+  const dir = path.join(config, "projects", "-tmp-repo", session, "subagents");
+  fs.mkdirSync(dir, { recursive: true });
+  const line = (type, content) => JSON.stringify({ agentId: short, isSidechain: true, type, message: { role: type, content } });
+  const file = path.join(dir, `agent-${short}.jsonl`);
+  fs.writeFileSync(file, `${line("user", prompt)}\n${line("assistant", [{ type: "text", text: "tried it" }])}\n`);
+  fs.writeFileSync(path.join(dir, `agent-${short}.meta.json`), JSON.stringify({ pickedEffortModel: "test model" }));
+  return file;
+}
+
+// The lane report section that proves the attack, and the transcripts of its attackers.
+// The playbook the author read: a file under the temp config dir, and a Read of it in the author's main session transcript.
+const PLAYBOOK = path.join(CONFIG_DIR, "plugins", "pstack", "skills", "poteto-mode", "playbooks", "feature.md");
+function playbookLine() {
+  fs.mkdirSync(path.dirname(PLAYBOOK), { recursive: true });
+  fs.writeFileSync(PLAYBOOK, "# feature\n1. do the work\n");
+  return `Playbook: ${PLAYBOOK} steps 1-4 done`;
+}
+// The author's main session transcript with a Read tool_use of a file, as Claude Code writes it.
+function writeSession(author, file = PLAYBOOK, config = CONFIG_DIR) {
+  const dir = path.join(config, "projects", "-tmp-repo");
+  fs.mkdirSync(dir, { recursive: true });
+  const entry = { type: "assistant", isSidechain: false, message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "Read", input: { file_path: file } }] } };
+  fs.writeFileSync(path.join(dir, `${author.split(":")[2]}.jsonl`), JSON.stringify(entry) + "\n");
+}
+
+function attackSection(head, ids = [attackerOf(head)], { tried = "missing, edited and partial files", proved = "none" } = {}) {
+  ids.forEach((id) => writeTranscript(id, head));
+  return [playbookLine(), "", "## Pre-review attack", `Head: ${head}`, ...ids.map((id) => `Attacker: ${id} (model test-model)`), `Tried: ${tried}`, `Proved: ${proved}`, ""].join("\n");
+}
+
+// Puts the section in front of the lane status line of a lane report text.
+function withAttack(head, text, ids) {
+  if (typeof text !== "string" || !/^Lane-Status:/m.test(text)) return text;
+  const at = text.lastIndexOf("Lane-Status:");
+  return `${text.slice(0, at)}${attackSection(head, ids)}\n${text.slice(at)}`;
+}
+
+// Appends the attack section to a report that is also the lane report, as a self receipt needs.
+function addAttack(repo, rev, report = path.join(repo, "report.md")) {
+  const resolved = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd: repo, encoding: "utf8", env: gitEnv() });
+  if (resolved.status !== 0 || !fs.existsSync(report)) return;
+  const head = resolved.stdout.trim();
+  fs.appendFileSync(report, `\n${attackSection(head)}`);
+}
+
+// The lane report a record passes as --evidence: it ends with the lane status line for the recorded head, after the
+// pre-review attack section. A head that does not resolve keeps report.md, so the tests of a bad range still reach the
+// check they aim at.
+function laneReport(repo, rev, executed = 4, { attack = true, ids } = {}) {
   const resolved = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd: repo, encoding: "utf8", env: gitEnv() });
   if (resolved.status !== 0) return path.join(repo, "report.md");
   const head = resolved.stdout.trim();
   const file = path.join(repo, `lane-${head.slice(0, 12)}.md`);
-  fs.writeFileSync(file, `# lane\n\nLane-Status: DONE-VERIFIED head=${head} executed=${executed}\n`);
+  const section = attack ? `${attackSection(head, ids)}\n` : "";
+  fs.writeFileSync(file, `# lane\n\n${section}Lane-Status: DONE-VERIFIED head=${head} executed=${executed}\n`);
   return file;
 }
 
@@ -84,6 +149,7 @@ function record(repo, range, verdict = "APPROVE", extra = []) {
   const report = path.join(repo, "report.md");
   const head = range.slice(range.lastIndexOf("..") + 2);
   stampReport(repo, head);
+  if (extra.includes("--self")) addAttack(repo, head);
   const who = extra.includes("--self") ? ["--reviewer", "lane-1"] : ["--reviewer", REVIEWER, "--author", AUTHOR, "--evidence", laneReport(repo, head)];
   return run(repo, ["record", "--range", range, ...who, "--verdict", verdict, "--report", report, ...extra]);
 }
@@ -134,6 +200,7 @@ function copyPath(repo, head, key = "reportSha256") {
 
 function forgeSelf(repo, base, head, verdict = "APPROVE") {
   stampReport(repo, head);
+  addAttack(repo, head);
   fs.mkdirSync(receiptDir(repo), { recursive: true });
   const reportPath = path.join(repo, "report.md");
   fs.writeFileSync(path.join(receiptDir(repo), `${head}.self.json`), JSON.stringify({
@@ -200,4 +267,4 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-module.exports = { REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };
+module.exports = { PLAYBOOK, playbookLine, writeSession, attackerOf, attackPrompt, writeTranscript, attackSection, withAttack, addAttack, CONFIG_DIR, briefPath, REVIEWER, AUTHOR, stampReport, storeCopy, copyPath, laneReport, scriptPath, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir, commitFiles, scenario, recordSelf, forgeSelf, swiftTests, jsTests, assertSelfAccepted, assertSelfRefused, A_SWIFT, mergeThroughHook, botScenario, sh, checkRange, outputOf, integrationRepo };

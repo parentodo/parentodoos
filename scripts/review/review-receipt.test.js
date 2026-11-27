@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { REVIEWER, AUTHOR, stampReport, copyPath, laneReport, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, withAttack, copyPath, laneReport, checkerPath, hooksPath, gitEnv, git, run, makeRepo, commit, record, receiptDir } = require("./review-receipt.fixture.js");
 
 test("verify covers a merge commit through its merged parent", (t) => {
   const repo = makeRepo(t);
@@ -509,7 +509,7 @@ function recordLaneReport(t, text) {
   const base = git(repo, "rev-parse", "HEAD");
   const head = commit(repo, "work");
   const lane = path.join(repo, "lane.md");
-  fs.writeFileSync(lane, text(head, base));
+  fs.writeFileSync(lane, withAttack(head, text(head, base)));
   stampReport(repo, head);
   const recorded = run(repo, ["record", "--range", `${base}..${head}`, "--reviewer", REVIEWER, "--author", AUTHOR, "--verdict", "APPROVE",
     "--report", path.join(repo, "report.md"), "--evidence", lane]);

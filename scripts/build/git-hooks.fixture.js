@@ -59,7 +59,7 @@ function hookTree(t) {
   t.after(() => fs.rmSync(tree, { recursive: true, force: true }));
   linkHooks(path.join(tree, "scripts/build/git-hooks"));
   fs.mkdirSync(path.join(tree, "scripts/review/lib"), { recursive: true });
-  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", "lib/self-eligible.sh", "lib/covering-candidates.sh", "lib/report-rules.sh", "lib/direct-exempt.sh", "lib/report-store.sh", "lib/verify-report.sh"]) {
+  for (const file of ["review-receipt.sh", "check-review-receipts.sh", "legacy-receipts.txt", "lib/self-eligible.sh", "lib/covering-candidates.sh", "lib/report-rules.sh", "lib/direct-exempt.sh", "lib/report-store.sh", "lib/verify-report.sh", "lib/prereview-rules.sh", "lib/transcript.js", "prereview-brief.md"]) {
     fs.copyFileSync(path.join(scriptsRoot, "review", file), path.join(tree, "scripts/review", file));
   }
   fs.mkdirSync(path.join(tree, "scripts/verify"), { recursive: true });
@@ -160,7 +160,7 @@ function buildArmedRepo(dir) {
     fs.copyFileSync(path.join(scriptsRoot, file), path.join(repo, "scripts", file));
   };
   linkHooks(path.join(repo, "scripts/build/git-hooks"));
-  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh", "review/lib/report-store.sh", "review/lib/verify-report.sh",
+  for (const file of ["review/review-receipt.sh", "review/check-review-receipts.sh", "review/legacy-receipts.txt", "review/lib/self-eligible.sh", "review/lib/covering-candidates.sh", "review/lib/report-rules.sh", "review/lib/direct-exempt.sh", "review/lib/report-store.sh", "review/lib/verify-report.sh", "review/lib/prereview-rules.sh", "review/lib/transcript.js", "review/prereview-brief.md",
     "verify/check-split-equivalence.js", "verify/lib/changed-paths.js", "verify/checks.d/README"]) copy(file);
   for (const file of ["verify/run-checks.sh", "verify/checks.d/80-commit-subject.sh"]) linkScript(path.join(repo, "scripts", file), file);
   linkBody(path.join(repo, "scripts/verify/checks.d/10-data.sh"), [
