@@ -22,8 +22,9 @@ generated=0
 output="$(node scripts/tools/generate-tokens.js --check --root "$root" 2>&1)" || generated=$?
 if [ "$generated" -ne 0 ]; then
   # The generator's "error: [TOKENS] ..." lines become this folder's contract line; any other line (a crash) stays as it
-  # is, and a failure with no "error: [TOKENS]" line gets one contract line that carries its first error line.
-  printf '%s\n' "$output" | LC_ALL=C awk '
+  # is, and a failure with no "error: [TOKENS]" line gets one contract line that names the crash: the line node prints
+  # before the first stack frame, whatever the error is called, else the exit status and the last line.
+  printf '%s\n' "$output" | LC_ALL=C ended="exit $generated" awk 'BEGIN { ended = ENVIRON["ended"] }
     /^error: \[TOKENS\] [^ ]+ does not match tokens\/tokens\.json\./ {
       printf "TOKENS: %s does not match tokens/tokens.json, the file it is generated from, at %s:1. Fix: do not edit it. Change tokens/tokens.json, then run: node scripts/tools/generate-tokens.js. Commit tokens.json and the 3 generated files together.\n", $3, $3
       found = 1; next
@@ -34,8 +35,13 @@ if [ "$generated" -ne 0 ]; then
       found = 1; next
     }
     { print }
-    /^[A-Za-z]*Error: / && why == "" { why = $0 }
-    END { if (!found) printf "TOKENS: the generator stopped before it compared the token files (%s) at tokens/tokens.json:1. Fix: repair what the error above names (tokens/tokens.json must be valid JSON), then run: node scripts/tools/generate-tokens.js --check.\n", (why == "" ? "it printed no error line" : why) }' >&2
+    /^    at / { if (why == "") why = head; next }
+    /^[ \t]*$/ { blank = 1; next }
+    { if (blank || head == "") head = $0; blank = 0; last = $0 }
+    END {
+      if (why == "") why = (last == "" ? ended ", and it printed nothing" : ended " with no stack trace; its last line: " last)
+      if (!found) printf "TOKENS: the generator stopped before it compared the token files (%s) at tokens/tokens.json:1. Fix: repair what that error names (a SyntaxError means tokens/tokens.json is not valid JSON), then run: node scripts/tools/generate-tokens.js --check.\n", why
+    }' >&2
   rc=1
 fi
 node scripts/tools/check-token-contrast.js --root "$root" || rc=1
