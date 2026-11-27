@@ -5,8 +5,8 @@
 // can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true, so what it runs
 // (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the passes lane
 // builds read.
-//   node scripts/verify/gate-runner.js --base <branch> [--stamp-out <file>]     run-merge-gate.sh calls this on a clean tree
-// --stamp-out: the file that gets the name of the recorded tier stamp; run-merge-gate.sh --push pushes that ref.
+//   node scripts/verify/gate-runner.js --base <branch> [--record-out <file>]     run-merge-gate.sh calls this on a clean tree
+// --record-out: the file that gets the name of the recorded tier ref; run-merge-gate.sh --push pushes that ref.
 // PARENTODO_GATE_JOBS: rows at once (default: all).
 "use strict";
 const { spawn, spawnSync } = require("node:child_process");
@@ -180,11 +180,11 @@ function nightlyStatus() {
 async function main(argv) {
   const base = argv[argv.indexOf("--base") + 1];
   if (!argv.includes("--base") || !base) {
-    console.error("usage: gate-runner.js --base <branch> [--stamp-out <file>]");
+    console.error("usage: gate-runner.js --base <branch> [--record-out <file>]");
     return 2;
   }
   if (argv.includes("--push")) {
-    console.error("gate-runner: --push is not an option of gate-runner.js any more: the stamp push needs the dev/build lock, and only the shell that holds it can hand it to git. Fix: run scripts/verify/run-merge-gate.sh --push");
+    console.error("gate-runner: --push is not an option of gate-runner.js any more: the push of the tier record needs the dev/build lock, and only the shell that holds it can hand it to git. Fix: run scripts/verify/run-merge-gate.sh --push");
     return 2;
   }
   nightlyStatus();
@@ -244,7 +244,7 @@ async function main(argv) {
   const ref = mergeGate("--record", plan.tier);
   if (!ref) return 1;
   console.log("run-merge-gate: recorded " + ref);
-  if (argv.includes("--stamp-out")) fs.writeFileSync(argv[argv.indexOf("--stamp-out") + 1], ref + "\n");
+  if (argv.includes("--record-out")) fs.writeFileSync(argv[argv.indexOf("--record-out") + 1], ref + "\n");
   return 0;
 }
 

@@ -8,6 +8,9 @@ const { scriptsRoot, LOCK_LIB, PUSH_STD, prePush, hookTree, env, repoWithRemote,
 const { fifo, nudge, told } = require("./lib/test-wait");
 const gateStamp = require("../verify/lib/gate-stamp");
 
+// A merge gate row gives its tests MERGE_GATE=true, under which pre-push counts no stamp.
+delete process.env.MERGE_GATE;
+
 // A wait that never ends would be a deadlock; it then fails after 10 minutes with the holder's name.
 const lockEnv = { ...env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "600" };
 
@@ -263,15 +266,16 @@ test("push-std.sh --lead-dev-build sends dev/build only when its commit id is th
 
 // A merge gate holds the real lock while it runs the script tests. A test that starts a taker on the real lock then
 // waits for the gate that runs it. TEXT_ONLY: files that name these scripts in command text or messages and start none.
+// A file that builds its environment with sealedEnv (lib/test-env.js) gets a free lock path of its own from it.
 test("every script test that names a taker of the dev/build lock sets a lock path of its own", () => {
-  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
+  const TEXT_ONLY = new Set(["scripts/verify/agent-command-policy.test.js", "scripts/verify/agent-command-pass-store.test.js", "scripts/verify/check-shell-pipefail.test.js"]);
   const root = path.join(scriptsRoot, "..");
   const tracked = spawnSync("git", ["ls-files", "--", "*.test.js", "*.fixture.js"], { cwd: root, encoding: "utf8" });
   assert.equal(tracked.status, 0, tracked.stderr);
   const bare = tracked.stdout.split("\n").filter(Boolean).filter((file) => {
     if (TEXT_ONLY.has(file) || !fs.existsSync(path.join(root, file))) return false;
     const text = fs.readFileSync(path.join(root, file), "utf8");
-    return /push-std\.sh|run-merge-gate\.sh|gate-running\.sh|gate-hold\.sh|flock-unit\.sh/.test(text) && !text.includes("PARENTODO_DEV_LOCK_PATH");
+    return /push-std\.sh|run-merge-gate\.sh|gate-running\.sh|gate-hold\.sh|flock-unit\.sh/.test(text) && !text.includes("PARENTODO_DEV_LOCK_PATH") && !text.includes("sealedEnv(");
   });
   assert.deepEqual(bare, [], "these files name a lock taker and set no PARENTODO_DEV_LOCK_PATH");
 });

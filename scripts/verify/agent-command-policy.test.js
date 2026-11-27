@@ -135,7 +135,7 @@ test("the .claude hook script blocks through the real entry point and names no o
 
 test("the .claude hook names the missing file and the git checkout fix when any of the three policy files is gone", (t) => {
   const hook = path.join(__dirname, "..", "..", ".claude", "hooks", "bash-guard.sh");
-  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-shell.js"];
+  const parts = ["agent-command-policy.js", "agent-command-rules.js", "agent-command-lock-rules.js", "agent-command-shell.js"];
   const input = JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "git status" } });
   for (const missing of parts) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bash-guard-"));
@@ -144,7 +144,7 @@ test("the .claude hook names the missing file and the git checkout fix when any 
     for (const part of parts.filter((name) => name !== missing)) fs.copyFileSync(path.join(__dirname, part), path.join(root, "scripts", "verify", part));
     const run = spawnSync("bash", [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
     assert.equal(run.status, 2, run.stderr);
-    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-shell\\.js'`));
+    assert.match(run.stderr, new RegExp(`^BASH-GUARD: .*scripts/verify/${missing.replace(/\./g, "\\.")} is missing\\. Fix: run 'git checkout -- scripts/verify/agent-command-policy\\.js scripts/verify/agent-command-rules\\.js scripts/verify/agent-command-lock-rules\\.js scripts/verify/agent-command-shell\\.js'`));
   }
 });
 
@@ -573,35 +573,5 @@ test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-
     assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
   }
   assert.match(refused("node scripts/verify/check-stamps.js record . all f56e2fce5fa20000000000000000000000000000 - 20").message, /Fix: .*run-checks\.sh/);
-  assert.match(refused("git fetch origin 'refs/gates/*:refs/gates/*'").message, /Fix: .*run-merge-gate\.sh --fetch-stamps/);
-});
-
-test("allows the runners, pass lookups, the store's tests and reading the store", () => {
-  for (const command of [
-    "bash scripts/verify/run-checks.sh --commit HEAD",
-    "PARENTODO_CHECKS_TIMING=1 scripts/verify/run-checks.sh --all --only 20-shell-pipefail",
-    "node scripts/verify/gate-runner.js --base dev/build",
-    "node scripts/verify/check-stamps.js lookup . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail",
-    "node --test scripts/verify/check-stamps.test.js",
-    "git for-each-ref refs/parentodo-checks",
-    "git show-ref | grep parentodo-checks",
-    "git log -1 refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
-    "ls .git/parentodo-gate-rows",
-    "ls -t .git/parentodo-replay-cache",
-    "cat .git/parentodo-render-suites.render.stamp",
-    "PARENTODO_REPLAY_NO_CACHE=1 scripts/local-build.sh --phase unit",
-    "cat .git/parentodo-checked-trees",
-    "grep -rn parentodo-checked-trees scripts",
-    "echo refs/parentodo-checks",
-    "git commit -m 'fix(verify): refuse check-stamps.js record and refs/parentodo-checks writes'",
-    "git update-ref refs/heads/x f56e2fce5fa20000000000000000000000000000",
-    "scripts/verify/run-merge-gate.sh --fetch-stamps",
-    "scripts/verify/run-merge-gate.sh --base dev/build --push",
-    "node scripts/verify/merge-gate.js --plan dev/build",
-    "node --test scripts/verify/merge-gate.test.js",
-    "git for-each-ref refs/gates",
-    "git commit -m 'fix(verify): refuse refs/gates writes'",
-  ]) {
-    assert.equal(idOf(command), "allowed", command);
-  }
+  assert.match(refused("git fetch origin 'refs/gates/*:refs/gates/*'").message, /Fix: .*scripts\/verify\/fetch-gate-stamps\.sh gets the records/);
 });

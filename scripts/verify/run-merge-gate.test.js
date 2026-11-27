@@ -11,7 +11,7 @@ const { firstText, fifo, told } = require("../build/lib/test-wait");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
-const SCRIPTS = ["run-merge-gate.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js", "lib/gate-stamp.js"];
+const SCRIPTS = ["run-merge-gate.sh", "fetch-gate-stamps.sh", "merge-gate.js", "gate-runner.js", "check-stamps.js", "lib/changed-paths.js", "lib/gate-stamp.js"];
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -292,7 +292,14 @@ test("--fetch-stamps fetches the stamps on origin and runs no row", (t) => {
   const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
   git(l.repo, "push", "-q", "origin", "HEAD:" + ref);
   assert.equal(stamp(l.repo), "");
-  const r = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  const old = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(old.status, 2, old.stdout + old.stderr);
+  assert.match(old.stderr, /run scripts\/verify\/fetch-gate-stamps\.sh\.$/m);
+  const inGate = spawnSync("bash", ["scripts/verify/fetch-gate-stamps.sh"], { cwd: l.repo, env: { ...l.env, MERGE_GATE: "true" }, encoding: "utf8" });
+  assert.equal(inGate.status, 2, inGate.stdout + inGate.stderr);
+  assert.match(inGate.stderr, /^fetch-gate-stamps: a merge gate row fetches no gate record/m);
+  assert.equal(stamp(l.repo), "", "a merge gate row fetched the stamps");
+  const r = spawnSync("bash", ["scripts/verify/fetch-gate-stamps.sh"], { cwd: l.repo, env: l.env, encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(stamp(l.repo), ref);
   assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
@@ -390,7 +397,7 @@ test("--push sends the stamp through pre-push while the gate still holds the loc
   assert.equal(git(l.repo, "ls-remote", "origin", ref).split(/\s/)[0], git(l.repo, "rev-parse", ref));
   assert.equal(git(l.repo, "rev-parse", ref + "^{commit}"), git(l.repo, "rev-parse", "HEAD"), "the stamp does not tag the gated commit");
   assert.match(fs.readFileSync(path.join(l.dir, "holder-at-push"), "utf8"), /^kind=gate\nlabel=run-merge-gate\.sh --base dev\/build$/m);
-  assert.match(r.stdout, /^run-merge-gate: on the merging Mac run: scripts\/verify\/run-merge-gate\.sh --fetch-stamps$/m);
+  assert.match(r.stdout, /^run-merge-gate: on the merging Mac run: scripts\/verify\/fetch-gate-stamps\.sh$/m);
   assert.equal(takeLock(l, "0").status, 0, "the lock is still held after the gate ended");
 });
 

@@ -31,8 +31,10 @@ function write(cwd, ref, commit = "HEAD") {
 // "stamp": object (default: what the full ref name ref points at here) is a tag this file wrote for ref.
 // "foreign": it is something else. "none": the ref does not exist.
 // show-ref --verify takes the full ref name only. rev-parse would also find a branch named refs/gates/<tier>/<tree>
-// (refs/heads/refs/gates/...), which anyone can make.
+// (refs/heads/refs/gates/...), which anyone can make. A merge gate row (MERGE_GATE=true) trusts no stamp: there every
+// ref reads as "none". write() still records.
 function state(cwd, ref, object = git(cwd, ["show-ref", "--verify", "--hash", ref])) {
+  if (process.env.MERGE_GATE === "true") return "none";
   if (!object) return "none";
   if (git(cwd, ["cat-file", "-t", object]) !== "tag") return "foreign";
   const lines = (git(cwd, ["cat-file", "tag", object]) || "").split("\n");

@@ -12,6 +12,8 @@ const gateStamp = require("./lib/gate-stamp");
 // checkPush reads the push target from the environment; a test run inside a pre-push hook must not inherit one.
 delete process.env.PARENTODO_PUSH_REF;
 delete process.env.PARENTODO_PUSH_BASE;
+// A merge gate row gives its tests MERGE_GATE=true, under which no stamp counts; the cases below set it themselves.
+delete process.env.MERGE_GATE;
 
 function git(cwd, ...args) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -135,6 +137,27 @@ test("only the tag a merge gate recorded under that name is a stamp", () => {
   git(repo, "update-ref", "refs/gates/t0/" + tree + "/" + otherBase, tag);
   assert.equal(gateStamp.state(repo, "refs/gates/t0/" + tree + "/" + otherBase), "foreign");
   assert.equal(gateStamp.state(repo, "refs/gates/t1/" + tree + "/" + base), "none");
+});
+
+test("a merge gate row trusts no stamp: gate-stamp.js reads a recorded one as none, and write() still records", () => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  const ref = stamp(repo, "full");
+  const tag = git(repo, "rev-parse", ref);
+  const check = (env) => spawnSync("node", [here("lib", "gate-stamp.js"), "check", ref, tag], { cwd: repo, env: { ...process.env, ...env }, encoding: "utf8" }).status;
+  assert.equal(check({}), 0, "the recorded stamp is no stamp outside the gate");
+  assert.equal(check({ MERGE_GATE: "true" }), 1, "a merge gate row counted a stamp");
+  assert.equal(check({ MERGE_GATE: "false" }), 0);
+});
+
+test("under MERGE_GATE=true a stamped merge is refused, and the refusal names no stamp as foreign", (t) => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  stamp(repo, "full");
+  assert.deepEqual(checkPush(repo), []);
+  process.env.MERGE_GATE = "true";
+  t.after(() => delete process.env.MERGE_GATE);
+  const [violation] = checkPush(repo);
+  assert.match(violation || "", /and no full gate passed on this exact tree \w+ at functions\/src\/index\.js:1\. Fix: /, "a merge gate row trusted the stamp");
 });
 
 test("a design-only merge needs only the design gate", () => {

@@ -2,7 +2,7 @@
 # The holder of a gate session: scripts/build/gate-hold.sh start becomes this process, which holds the dev/build lock on
 # the fd 195 it inherited until it exits. It is a file of its own so that ps shows one short command line
 #   perl <worktree>/scripts/build/lib/gate-hold-holder.pl <label>
-# which the agent command guard matches kill patterns against (checkHolderKill in scripts/verify/agent-command-rules.js).
+# which the agent command guard matches kill patterns against (checkHolderKill in scripts/verify/agent-command-lock-rules.js).
 #   USR1, USR2        gate-hold.sh done, abandon: release
 #   TERM, HUP, INT    a stop from outside (a stopped background task, an ended session): release only when no gate run
 #                     or push of the session runs. Released under a running one, the lock would be free for every push

@@ -154,7 +154,6 @@ const ALLOW = [
     "console.error(\"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\");",
     "console.error(\"run-merge-gate: row failed: \" + (failed ? failed.cmd + \" (log \" + failed.log + \")\" : \"none\") + \". Fix: make it pass, commit, and rerun; no tier stamp was written.\");",
     "console.error(\"run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.\");",
-    "console.log(\"run-merge-gate: on the merging Mac run: git fetch origin 'refs/gates/*:refs/gates/*'\");",
   ], reason: "messages about the tier stamp the gate writes, and the fetch of the stamps; it reads none" },
   { file: "scripts/verify/run-merge-gate.sh", scope: "(top)", line: "[ -z \"$(git status --porcelain)\" ] || { echo \"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\" >&2; exit 2; }", reason: "refuses a dirty tree; the message names the tier stamp" },
 ];

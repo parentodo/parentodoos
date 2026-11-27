@@ -9,9 +9,10 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
-  DEV_LOCK_PATH, refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
-  runsBuildRunner, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkHolderKill,
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
+  runsBuildRunner,
 } = require("./agent-command-rules");
+const { DEV_LOCK_PATH, checkDevLock, checkLockSetting, checkLockInternals, checkLeadBranch, checkHolderKill } = require("./agent-command-lock-rules");
 
 const NODE_VALUE_FLAGS = new Set([
   "-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--input-type", "--title",

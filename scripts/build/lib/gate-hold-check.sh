@@ -24,12 +24,14 @@ runs_under() {
   done
   return 1
 }
-pass_file() { printf '%s.pass.%s\n' "$(_lock_member='' lock_path)" "$1"; }
+pass_file() { printf '%s.hold.%s\n' "$(_lock_member='' lock_path)" "$1"; }
 # ps prints the start time in the zone and the language of its caller, and a step of the job may run under others.
 started() { LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null || true; }
 
 # pass_holds <pass>: this script gave the pass "<pid>:<nonce>" to the job <pid>, that process still runs, and this one runs under it.
+# A merge gate row (MERGE_GATE=true) counts no pass; its rows start by their ancestor, the gate.
 pass_holds() {
+  [ "${MERGE_GATE:-}" != true ] || return 1
   [[ "$1" =~ ^([0-9]+):([0-9a-f]+)$ ]] || return 1
   local of="${BASH_REMATCH[1]}" nonce="${BASH_REMATCH[2]}"
   [ "$(cat "$(pass_file "$of")" 2>/dev/null)" = "$nonce $(started "$of")" ] && runs_under "$of"

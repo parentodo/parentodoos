@@ -1,6 +1,7 @@
 // The pass-store rules of the Bash guard (checkPassStore in agent-command-rules.js) against the forms review r2 of
 // gate-cache-key found allowed: writes by a stamp's own name, cd into a store, globs, archives, git env and the
-// nightly verdict. The older pass-store cases are in agent-command-policy.test.js.
+// nightly verdict, and the commands that only run, look up or read a store. The older refusal cases are in
+// agent-command-policy.test.js.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { evaluate } = require("./agent-command-policy");
@@ -78,6 +79,37 @@ test("leaves ordinary globs, reads of the store, other archives and git env on g
     "tail -3 /Volumes/Build/Work/lanes/nightly-replays/history.txt",
     "bash scripts/verify/nightly-status.sh",
     "grep -n last-verdict.txt scripts/verify/nightly-status.sh",
+  ]) {
+    assert.equal(idOf(command), "allowed", command);
+  }
+});
+
+test("allows the runners, pass lookups, the store's tests and reading the store", () => {
+  for (const command of [
+    "bash scripts/verify/run-checks.sh --commit HEAD",
+    "PARENTODO_CHECKS_TIMING=1 scripts/verify/run-checks.sh --all --only 20-shell-pipefail",
+    "node scripts/verify/gate-runner.js --base dev/build",
+    "node scripts/verify/check-stamps.js lookup . all f56e2fce5fa20000000000000000000000000000 - 20-shell-pipefail",
+    "node --test scripts/verify/check-stamps.test.js",
+    "git for-each-ref refs/parentodo-checks",
+    "git show-ref | grep parentodo-checks",
+    "git log -1 refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
+    "ls .git/parentodo-gate-rows",
+    "ls -t .git/parentodo-replay-cache",
+    "cat .git/parentodo-render-suites.render.stamp",
+    "PARENTODO_REPLAY_NO_CACHE=1 scripts/local-build.sh --phase unit",
+    "cat .git/parentodo-checked-trees",
+    "grep -rn parentodo-checked-trees scripts",
+    "echo refs/parentodo-checks",
+    "git commit -m 'fix(verify): refuse check-stamps.js record and refs/parentodo-checks writes'",
+    "git update-ref refs/heads/x f56e2fce5fa20000000000000000000000000000",
+    "scripts/verify/run-merge-gate.sh --fetch-stamps",
+    "scripts/verify/fetch-gate-stamps.sh",
+    "scripts/verify/run-merge-gate.sh --base dev/build --push",
+    "node scripts/verify/merge-gate.js --plan dev/build",
+    "node --test scripts/verify/merge-gate.test.js",
+    "git for-each-ref refs/gates",
+    "git commit -m 'fix(verify): refuse refs/gates writes'",
   ]) {
     assert.equal(idOf(command), "allowed", command);
   }

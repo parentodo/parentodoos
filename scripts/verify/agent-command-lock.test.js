@@ -206,6 +206,7 @@ test("refuses the other ways to write a merge-gate stamp: packed-refs, fast-impo
     "git cat-file tag refs/gates/full/" + TREE,
     "node scripts/verify/lib/gate-stamp.js check refs/gates/full/" + TREE + " " + TREE,
     "scripts/verify/run-merge-gate.sh --fetch-stamps",
+    "scripts/verify/fetch-gate-stamps.sh",
     "scripts/verify/run-merge-gate.sh --push",
     "scripts/build/push-std.sh origin 'refs/heads/fix/*:refs/heads/fix/*'",
   ]) {

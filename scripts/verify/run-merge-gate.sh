@@ -2,7 +2,6 @@
 # Runs the merge gate this lane's diff needs (scripts/verify/diff-risk.js decides design or
 # full) and, when every row passes, records refs/gates/<tier>/<tree> for merge-gate.js.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
-#   scripts/verify/run-merge-gate.sh --fetch-stamps     get the stamps another Mac sent with --push; runs no row
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
 # except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own
 # file. Every row runs, also one that passed on this tree before.
@@ -21,8 +20,7 @@ while [ $# -gt 0 ]; do
     --base) base="${2:?--base needs a branch}"; shift 2 ;;
     --push) push=(--push); shift ;;
     --session) export PARENTODO_DEV_LOCK_SESSION="${2:?--session needs the label of the gate session}"; shift 2 ;;
-    --fetch-stamps) exec git fetch origin 'refs/gates/*:refs/gates/*' ;;
-    *) echo "run-merge-gate: unknown option '$1'. Fix: use --base <branch>, --push, --session <label> or --fetch-stamps." >&2; exit 2 ;;
+    *) echo "run-merge-gate: unknown option '$1'. Fix: use --base <branch>, --push or --session <label>. To get the gate records another Mac pushed, run scripts/verify/fetch-gate-stamps.sh." >&2; exit 2 ;;
   esac
 done
 
@@ -41,13 +39,13 @@ if [ -f functions/package.json ] && ! PARENTODO_CHECK_ROOT="$root" scripts/verif
   exit 2
 fi
 
-stamp="$(mktemp "${TMPDIR:-/tmp}/parentodo-gate-stamp.XXXXXX")"
-trap 'rm -f "$stamp"' EXIT
-# Not exec: this shell keeps the lock for the stamp push. gate-runner.js runs beside it, so that a signal sent to this
+tier_record="$(mktemp "${TMPDIR:-/tmp}/parentodo-gate-record.XXXXXX")"
+trap 'rm -f "$tier_record"' EXIT
+# Not exec: this shell keeps the lock for the push of the tier record. gate-runner.js runs beside it, so that a signal sent to this
 # script reaches it at once (bash runs a trap only between commands). bash starts such a command with SIGINT and
 # SIGQUIT ignored, and the rows would inherit that, so perl sets them back before it becomes node.
 perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; exec @ARGV or die "run-merge-gate: cannot start node: $!\n"' \
-  node scripts/verify/gate-runner.js --base "$base" --stamp-out "$stamp" &
+  node scripts/verify/gate-runner.js --base "$base" --record-out "$tier_record" &
 runner=$!
 for sig in INT TERM HUP; do trap "kill -s $sig $runner 2>/dev/null || true" "$sig"; done
 rc=0
@@ -57,8 +55,8 @@ while :; do
 done
 [ "$rc" -eq 0 ] || exit "$rc"
 if [ -n "${push[*]-}" ]; then
-  ref="$(cat "$stamp")"
-  [ -n "$ref" ] || { echo "run-merge-gate: gate-runner.js passed but named no stamp to push, at scripts/verify/run-merge-gate.sh:$LINENO. Fix: rerun; the rows that passed are not run again." >&2; exit 1; }
+  ref="$(cat "$tier_record")"
+  [ -n "$ref" ] || { echo "run-merge-gate: gate-runner.js passed but named no tier record to push, at scripts/verify/run-merge-gate.sh:$LINENO. Fix: rerun the gate; every row runs again." >&2; exit 1; }
   scripts/build/push-std.sh origin "$ref"
-  echo "run-merge-gate: on the merging Mac run: scripts/verify/run-merge-gate.sh --fetch-stamps"
+  echo "run-merge-gate: on the merging Mac run: scripts/verify/fetch-gate-stamps.sh"
 fi

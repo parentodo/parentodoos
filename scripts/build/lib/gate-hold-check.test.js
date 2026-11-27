@@ -125,6 +125,19 @@ test("only the pass that the check gave a job lets its steps start beside a gate
   assert.equal((await passed.again()).status, 0, "the job that passed lost its pass to the refused ones");
 });
 
+test("under MERGE_GATE=true a job's pass does not count beside a gate, and a row of the gate still starts", async (t) => {
+  const s = scratch(t);
+  const inGate = { ...s.env, MERGE_GATE: "true" };
+  const job = await jobThatAsksTwice(t, inGate, ENTRY_POINT_ASK);
+  assert.equal(job.status, 0);
+  assert.match(job.pass, /^\d+:\w+$/);
+  await hold(t, s, "gate", GATE);
+  assertRefused(await job.again(), GATE, s.dir);
+  const other = scratch(t);
+  const row = run({ ...other.env, MERGE_GATE: "true" }, '. "$0"; lock_take gate "$2" && bash -c \'bash "$0"\' "$1" 195>&-', LOCK_LIB, CHECK, GATE);
+  assert.equal(row.status, 0, row.stderr);
+});
+
 // Each command ends at once without the refusal too (a usage error, an unknown phase, no check of that name), so a
 // failing case starts no build.
 const ENTRY_POINTS = {
