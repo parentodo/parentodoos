@@ -12,7 +12,7 @@ extension NewEditViewModel {
     /// Subscription members that still have a visible card, so the lock never hides every card.
     private func coveredMemberIds(for guide: GuideRecord) -> Set<String> {
         let visible = Set(subjectMembers.map(\.id))
-        return Set(guide.guideSubscriptions.compactMap(\.subjectMemberId)).intersection(visible)
+        return (store.guides?.coveredMemberIds(of: guide) ?? []).intersection(visible)
     }
 
     func selectFamilySubject() {

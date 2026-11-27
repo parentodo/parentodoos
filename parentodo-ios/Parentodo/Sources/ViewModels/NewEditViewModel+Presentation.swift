@@ -69,28 +69,13 @@ extension NewEditViewModel {
     }
 
     var guideDisplayItems: [GuideDisplayItem] {
-        store.activeGuides.compactMap { record in
-            guard let guide = store.availableGuides.first(
-                where: { $0.id == record.sourceGuideId }
-            ) else {
-                return nil
-            }
-            return GuideDisplayItem(
-                record: record,
-                title: guide.displayTitle,
-                icon: guide.icon
-            )
+        (store.guides?.subscribed ?? []).compactMap { summary in
+            summary.guide.map { GuideDisplayItem(record: summary.record, title: $0.displayTitle, icon: $0.icon) }
         }
     }
 
     var monthChips: [DateChipCategory] {
-        let maxEnd: String? = {
-            guard let guideId = selectedGuide?.id else { return nil }
-            return store.todos
-                .filter { $0.guideId == guideId && $0.status.isActive }
-                .map(\.windowEnd)
-                .max()
-        }()
+        let maxEnd = selectedGuide.flatMap { store.guides?.latestActiveWindowEnd(guideId: $0.id) }
         return DateSelection.monthChips(guideMaxWindowEnd: maxEnd, calendar: calendar)
     }
 
