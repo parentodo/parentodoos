@@ -31,6 +31,8 @@ function lane(t, rows, after = {}, { functions } = {}) {
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
+  fs.mkdirSync(path.join(repo, "scripts/build/lib"), { recursive: true });
+  for (const f of ["clean-env.js", "clean-env.allow"]) fs.copyFileSync(path.join(__dirname, "../build/lib", f), path.join(repo, "scripts/build/lib", f));
   if (functions !== undefined) {
     for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });

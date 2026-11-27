@@ -2,10 +2,9 @@
 // Runs the merge gate rows that 'merge-gate.js --plan <base>' prints, all at once except a row diff-risk.js AFTER
 // orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
 // failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file or ref its own user
-// can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true and without the
-// caller's switches (ROW_SEALED), so what it runs
-// (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the passes lane
-// builds read.
+// can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true and only the caller
+// variables scripts/build/lib/clean-env.allow lets through, so what it runs (run-checks.sh, verify-arch.sh,
+// local-build.sh --gate) reads no pass either, and still records the passes lane builds read.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
 // PARENTODO_GATE_JOBS: rows at once (default: all).
 "use strict";
@@ -13,28 +12,15 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { cleanEnv } = require("../build/lib/clean-env");
 
 // local-build.sh's EXIT trap must finish before the KILL: its stop (BG_STOP_SECONDS + BG_KILL_REAP_SECONDS in
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
 const KILL_GRACE_MS = 180000;
 
-// A caller's variable that changes what a row runs never reaches it: a shell startup file, option or exported function
-// (BASH_ENV can unset MERGE_GATE, SHELLOPTS=noexec passes a row that runs nothing), a node or git switch (another
-// preload, module path, repository or index), and the work switches (PARENTODO_REPLAY_ONLY=1 left the unit pass out
-// of a --gate row), and the test hooks that point a check at another tree or tool. PATH, HOME and the machine's slot,
-// simulator and timing settings pass.
-const ROW_SEALED = [
-  /^(?:BASH_ENV|ENV|ZDOTDIR|SHELLOPTS|BASHOPTS|CDPATH|GLOBIGNORE|NODE_OPTIONS|NODE_PATH|NODE_TEST_CONTEXT|BUILD_SLOT)$/,
-  /^(?:BASH_FUNC_|GIT_|TEST_RUNNER_)/,
-  /(?:^|_)(?:ONLY|SKIP|NO_CACHE)(?:_|$)/,
-  /^PARENTODO_(?:ANCHOR_REPLAY|CHECK_ROOT|PUSH_BASE|PUSH_REF|RATCHET_BASE|REPLAY_CACHE_DIR|REPLAY_TIER|SCRIPT_TESTS_STAMP|TEST_PASS_DERIVED_DATA_PATH)$/,
-  /^(?:PREFLIGHT_TEST_TOPLEVEL|PREFLIGHT_XCODEGEN|PROJECT_CONFIG_ROOT|FUNCTIONS_LOCK_TEST_GATE|FUNCTIONS_LOCK_TEST_GATE_SECONDS)$/,
-];
-
-function rowEnv(env) {
-  const out = Object.fromEntries(Object.entries(env).filter(([name]) => !ROW_SEALED.some((re) => re.test(name))));
-  return { ...out, MERGE_GATE: "true" };
-}
+// Two denylists missed switches (BASH_ENV and PARENTODO_REPLAY_ONLY first, then PYTHONPATH and RUBYOPT), so a row
+// gets only the names the table passes: each other name needs a reason to reach a row.
+const rowEnv = (env) => ({ ...cleanEnv(env, "row"), MERGE_GATE: "true" });
 
 function sh(cwd, cmd, args, env = process.env) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
