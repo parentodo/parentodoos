@@ -16,10 +16,10 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 | `--dry-run` | 기본값. 읽기만 하고 수를 센다 |
 | `--apply` | 해지를 쓴다 |
 | `--verify <runId>` | 읽기 전용 검증 |
-| `--project ID` | 기본 `parentodo-4e4c6` |
+| `--project ID` | 필수. 기본값이 없다. 없으면 Firestore 클라이언트를 만들지 않고 거절한다 |
 | `--database NAME` | 기본 `parentodo-dev` |
 | `--emulator[=HOST:PORT]` | 에뮬레이터 대상. 기본 `127.0.0.1:8080` |
-| `--owner-order TEXT` | `parentodo-dev`가 아닌 데이터베이스에 `--apply` 할 때 필요한 오너 지시(날짜와 지시 id) |
+| `--owner-order-file FILE` | `parentodo-dev`가 아닌 데이터베이스나 이름에 `prod`가 든 프로젝트를 대상으로 할 때 모든 모드에서 필요한 서명된 오너 지시 파일. 서명은 `FILE.sig` |
 | `--family ID` | 이 가족만 대상으로 한다(반복 가능). 첫 실행 리허설과 에뮬레이터 테스트용 |
 | `--snapshot-out FILE` | dry-run 전용. 모든 Todo 경로와 `updateTime`을 파일에 쓴다. 빈 projection(`.select()`)으로 읽어 Custom Todo 내용을 가져오지 않는다 |
 | `--snapshot FILE` | verify 전용. 위 파일과 지금을 비교한다 |
@@ -27,7 +27,8 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 출력 첫 줄은 `DRY RUN`, `APPLY`, `VERIFY`이고 둘째 줄은 실제 대상(`project=… database=…` 또는 `emulator=HOST:PORT project=…`)이다. 대상 판정은 Firestore 클라이언트를 만들기 전에 한다.
 
 - 환경 변수 `FIRESTORE_EMULATOR_HOST`가 있는데 `--emulator`가 없으면 거절한다. Admin SDK가 조용히 에뮬레이터에 쓰면서 보고서는 `parentodo-dev`라고 말하게 되기 때문이다. `--emulator`의 호스트와 환경 변수가 다르면 거절한다.
-- `parentodo-dev` 밖(알 수 없는 이름 포함)에 `--apply` 하려면 `--owner-order`가 비어 있지 않아야 한다. `parentodo-prod` dry-run은 허용하고 머리글에 `TARGET IS PRODUCTION`을 찍는다.
+- `parentodo-dev` 밖(알 수 없는 이름 포함)이나 이름에 `prod`가 든 프로젝트는 dry-run, apply, verify 모두 `--owner-order-file`이 있어야 한다. 파일은 오너가 `ssh-keygen -Y sign -n parentodo-owner-order`로 서명한 텍스트이고, `project=<id>`와 `database=<이름>`을 각각 한 줄로 적는다. 서명은 `~/.config/parentodo/owner-order-allowed-signers`(주체 `parentodo-owner`)로 확인한다. 이 파일이 없거나 서명이 틀리거나 바뀌었거나 다른 데이터베이스를 적었으면 거절한다. 통과한 지시 본문은 run 문서의 `owner_order`에 남는다. prod 대상이면 머리글에 `TARGET IS PRODUCTION`을 찍는다.
+- Firestore 클라이언트는 `main()`(CLI)만 만들고, 대상 판정이 통과한 뒤에만 만든다. `run()`은 주입된 db(`deps.db`)가 없으면 거절한다. 테스트는 가짜 db를 주입한다. 2026-11-27에 리뷰 에이전트가 db 없이 `run()`을 불러 실제 prod에 닿은 사고가 있었다.
 
 ## 순서
 
@@ -45,7 +46,7 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 
 ## prod
 
-`parentodo-prod`는 `--owner-order` 없이 apply 할 수 없고, 이 문서의 순서를 prod에 돌리는 것(dry-run의 읽기 포함)에는 그때마다 새 오너 지시가 필요하다. 오너 지시는 `parentodo-dev`만 덮는다. apply 즉시 옛 빌드 사용자에게도 Guide Todo가 숨으므로 v1 출시 직전에 실행하는 것을 권한다.
+`parentodo-prod`는 서명된 `--owner-order-file` 없이 어떤 모드로도 실행할 수 없고, 이 문서의 순서를 prod에 돌리는 것(dry-run의 읽기 포함)에는 그때마다 새 오너 지시가 필요하다. 오너 지시는 `parentodo-dev`만 덮는다. apply 즉시 옛 빌드 사용자에게도 Guide Todo가 숨으므로 v1 출시 직전에 실행하는 것을 권한다.
 
 ## 남는 위험
 

@@ -3,9 +3,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 
 const {
-  MIGRATION_ID, formatReport, guardTarget, main, parseArgs, run,
+  MIGRATION_ID, OWNER_ORDER_NAMESPACE, formatReport, guardTarget, main, openFirestore, parseArgs, run,
 } = require("./unsubscribe-legacy-guides");
 
 const NOW = new Date("2031-05-06T07:08:09.000Z");
@@ -115,7 +116,8 @@ function seed() {
 const optionsFor = (...argv) => parseArgs(argv);
 const DEV_ENV = {};
 async function runWith(fake, argv, extra = {}) {
-  return run(parseArgs(argv), { db: fake.db, now: NOW, random: RANDOM, env: DEV_ENV, ...extra });
+  const withProject = argv.includes("--project") ? argv : [...argv, "--project", "parentodo-4e4c6"];
+  return run(parseArgs(withProject), { db: fake.db, now: NOW, random: RANDOM, env: DEV_ENV, ...extra });
 }
 const DRY_COUNTS = {
   families: 3, subscriptions: 4, alreadyUnsubscribed: 1, unsubscribed: 3,
@@ -124,16 +126,17 @@ const DRY_COUNTS = {
 
 test("parseArgs defaults to a dry run on parentodo-dev", () => {
   assert.deepEqual(parseArgs([]), {
-    mode: "dry-run", help: false, project: "parentodo-4e4c6", database: "parentodo-dev", emulator: null,
-    ownerOrder: null, snapshotOut: null, snapshot: null, runId: null, families: [],
+    mode: "dry-run", help: false, project: null, database: "parentodo-dev", emulator: null,
+    ownerOrderFile: null, snapshotOut: null, snapshot: null, runId: null, families: [],
   });
+  assert.throws(() => parseArgs(["--owner-order", "x"]), /unknown argument: --owner-order/);
 });
 
 test("parseArgs reads every flag", () => {
-  const options = parseArgs(["--apply", "--project", "p", "--database", "d", "--emulator=h:1", "--owner-order", "2031 #1"]);
+  const options = parseArgs(["--apply", "--project", "p", "--database", "d", "--emulator=h:1", "--owner-order-file", "o.txt"]);
   assert.deepEqual(
-    [options.mode, options.project, options.database, options.emulator, options.ownerOrder],
-    ["apply", "p", "d", "h:1", "2031 #1"],
+    [options.mode, options.project, options.database, options.emulator, options.ownerOrderFile],
+    ["apply", "p", "d", "h:1", "o.txt"],
   );
   assert.equal(parseArgs(["--emulator"]).emulator, "127.0.0.1:8080");
   assert.deepEqual([parseArgs(["--verify", "r1"]).mode, parseArgs(["--verify", "r1"]).runId], ["verify", "r1"]);
@@ -146,64 +149,123 @@ test("parseArgs refuses unknown flags, missing values and flags in the wrong mod
   assert.throws(() => parseArgs(["--nope"]), /unknown argument/);
   assert.throws(() => parseArgs(["--project"]), /--project requires a value/);
   assert.throws(() => parseArgs(["--verify"]), /--verify requires a value/);
-  assert.throws(() => parseArgs(["--owner-order", "--apply"]), /requires a value/);
+  assert.throws(() => parseArgs(["--owner-order-file", "--apply"]), /requires a value/);
   assert.throws(() => parseArgs(["--apply", "--snapshot-out", "f"]), /dry run only/);
   assert.throws(() => parseArgs(["--snapshot", "f"]), /--verify only/);
 });
 
+// A throwaway ssh key that signs owner-order files the way the owner does (ssh-keygen -Y sign).
+function ownerKeys() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "owner-order-"));
+  const key = path.join(dir, "owner");
+  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "owner", "-f", key]);
+  const signers = path.join(dir, "allowed_signers");
+  fs.writeFileSync(signers, `parentodo-owner namespaces="${OWNER_ORDER_NAMESPACE}" ${fs.readFileSync(`${key}.pub`, "utf8")}`);
+  const order = (name, body, { sign = true } = {}) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, body);
+    if (sign) execFileSync("ssh-keygen", ["-q", "-Y", "sign", "-f", key, "-n", OWNER_ORDER_NAMESPACE, file]);
+    return file;
+  };
+  return { dir, signers, order };
+}
+
 const refused = (guard) => guard.refusals.length > 0;
+const P = ["--project", "parentodo-4e4c6"];
 test("the target guard, every cell", () => {
-  const apply = (extra = []) => parseArgs(["--apply", ...extra]);
-  // dev
-  assert.equal(refused(guardTarget(apply(), {})), false);
-  assert.equal(refused(guardTarget(parseArgs([]), {})), false);
-  // prod without and with an owner order, dry run, blank order
-  const prod = ["--database", "parentodo-prod"];
-  assert.equal(refused(guardTarget(apply(prod), {})), true);
-  assert.match(guardTarget(apply(prod), {}).refusals[0], /--owner-order/);
-  assert.equal(refused(guardTarget(apply([...prod, "--owner-order", "  "]), {})), true);
-  assert.equal(refused(guardTarget(apply([...prod, "--owner-order", "2031-01-01 order 7"]), {})), false);
-  assert.equal(refused(guardTarget(parseArgs(prod), {})), false);
-  assert.deepEqual(guardTarget(parseArgs(prod), {}).warnings, ["TARGET IS PRODUCTION"]);
-  assert.deepEqual(guardTarget(apply(), {}).warnings, []);
-  // unknown database
-  assert.equal(refused(guardTarget(apply(["--database", "mystery"]), {})), true);
-  assert.equal(refused(guardTarget(apply(["--database", "mystery", "--owner-order", "o"]), {})), false);
-  assert.equal(refused(guardTarget(parseArgs(["--database", "mystery"]), {})), false);
+  const keys = ownerKeys();
+  const guard = (argv, env = {}) => guardTarget(parseArgs(argv), env, { allowedSigners: keys.signers });
+  const prod = [...P, "--database", "parentodo-prod"];
+  const prodBody = "2031-01-01 order 7\nproject=parentodo-4e4c6\ndatabase=parentodo-prod\n";
+  const signed = keys.order("prod-order.txt", prodBody);
+  // a real client needs an explicit project, in every mode
+  assert.match(guard([]).refusals[0], /--project/);
+  assert.match(guard(["--apply"]).refusals[0], /--project/);
+  assert.equal(refused(guard(P)), false);
+  assert.equal(refused(guard(["--apply", ...P])), false);
+  // a production project or database needs a signed owner-order file in every mode, dry run and verify included
+  for (const mode of [[], ["--apply"], ["--verify", "r"]]) {
+    assert.match(guard([...mode, ...prod]).refusals[0], /--owner-order-file/);
+    assert.equal(refused(guard([...mode, ...prod, "--owner-order-file", signed])), false);
+  }
+  assert.match(guard(["--project", "parentodo-prod"]).refusals.join("\n"), /--owner-order-file/);
+  assert.equal(refused(guard(["--apply", ...P, "--database", "mystery"])), true);
+  assert.deepEqual(guard([...prod, "--owner-order-file", signed]).warnings, ["TARGET IS PRODUCTION"]);
+  // an unsigned, tampered, foreign-signed or mismatched order is refused
+  const unsigned = keys.order("unsigned.txt", prodBody, { sign: false });
+  assert.match(guard(["--apply", ...prod, "--owner-order-file", unsigned]).refusals[0], /signature/);
+  const tampered = keys.order("tampered.txt", prodBody);
+  fs.appendFileSync(tampered, "extra\n");
+  assert.match(guard(["--apply", ...prod, "--owner-order-file", tampered]).refusals[0], /signature/);
+  const other = ownerKeys();
+  const foreign = other.order("foreign.txt", prodBody);
+  assert.match(guard(["--apply", ...prod, "--owner-order-file", foreign]).refusals[0], /signature/);
+  const devOrder = keys.order("dev-order.txt", "2031-01-01 order 8\nproject=parentodo-4e4c6\ndatabase=parentodo-dev\n");
+  assert.match(guard(["--apply", ...prod, "--owner-order-file", devOrder]).refusals[0], /database=parentodo-prod/);
+  assert.match(guardTarget(parseArgs(["--apply", ...prod, "--owner-order-file", signed]), {},
+    { allowedSigners: path.join(keys.dir, "missing") }).refusals[0], /allowed signers/);
   // emulator: allowed for any database name, host comes from the flag
-  const emulator = guardTarget(apply(["--emulator=h:9", "--database", "parentodo-prod"]), {});
+  const emulator = guard(["--apply", ...P, "--emulator=h:9", "--database", "parentodo-prod"]);
   assert.equal(refused(emulator), false);
   assert.equal(emulator.emulatorHost, "h:9");
   assert.deepEqual(emulator.warnings, []);
   // environment host
-  assert.equal(refused(guardTarget(parseArgs([]), { FIRESTORE_EMULATOR_HOST: "h:9" })), true);
-  assert.match(guardTarget(apply(), { FIRESTORE_EMULATOR_HOST: "h:9" }).refusals[0], /without --emulator/);
-  assert.equal(refused(guardTarget(parseArgs(["--emulator=h:9"]), { FIRESTORE_EMULATOR_HOST: "other:1" })), true);
-  assert.equal(refused(guardTarget(parseArgs(["--emulator=h:9"]), { FIRESTORE_EMULATOR_HOST: "h:9" })), false);
+  assert.equal(refused(guard(P, { FIRESTORE_EMULATOR_HOST: "h:9" })), true);
+  assert.match(guard(["--apply", ...P], { FIRESTORE_EMULATOR_HOST: "h:9" }).refusals[0], /without --emulator/);
+  assert.equal(refused(guard([...P, "--emulator=h:9"], { FIRESTORE_EMULATOR_HOST: "other:1" })), true);
+  assert.equal(refused(guard([...P, "--emulator=h:9"], { FIRESTORE_EMULATOR_HOST: "h:9" })), false);
 });
 
 test("run refuses before it touches a database", async () => {
-  await assert.rejects(
-    run(parseArgs(["--apply", "--database", "parentodo-prod"]), { db: null, env: {} }),
-    /--owner-order/,
-  );
-  await assert.rejects(run(parseArgs([]), { db: null, env: { FIRESTORE_EMULATOR_HOST: "h:1" } }), /without --emulator/);
+  await assert.rejects(run(parseArgs(P), { env: {} }), /injected db/);
+  await assert.rejects(run(parseArgs(["--apply", ...P]), { db: null, env: {} }), /injected db/);
+  const fake = fakeFirestore(seed());
+  await assert.rejects(run(parseArgs(["--apply", "--database", "parentodo-prod"]), { db: fake.db, env: {} }), /--project/);
+  await assert.rejects(run(parseArgs(P), { db: fake.db, env: { FIRESTORE_EMULATOR_HOST: "h:1" } }), /without --emulator/);
+  assert.deepEqual(fake.writeLog, []);
+  assert.deepEqual(fake.readLog, []);
+});
+
+test("the real opener gets exactly the guarded target and sets the emulator host first", () => {
+  const calls = [];
+  const fakeAdmin = (name) => (name === "firebase-admin/app"
+    ? { initializeApp: (config, appName) => { calls.push({ initializeApp: config, emulatorEnv: process.env.FIRESTORE_EMULATOR_HOST ?? null, appName: typeof appName }); return { app: true }; } }
+    : { getFirestore: (...args) => { calls.push({ getFirestore: args.slice(1) }); return { db: true }; } });
+  const saved = process.env.FIRESTORE_EMULATOR_HOST;
+  try {
+    delete process.env.FIRESTORE_EMULATOR_HOST;
+    const dev = parseArgs(P);
+    openFirestore(dev, guardTarget(dev, {}), fakeAdmin);
+    const emu = parseArgs([...P, "--emulator=h:9", "--database", "parentodo-prod"]);
+    openFirestore(emu, guardTarget(emu, {}), fakeAdmin);
+  } finally {
+    if (saved === undefined) delete process.env.FIRESTORE_EMULATOR_HOST; else process.env.FIRESTORE_EMULATOR_HOST = saved;
+  }
+  assert.deepEqual(calls, [
+    { initializeApp: { projectId: "parentodo-4e4c6" }, emulatorEnv: null, appName: "string" },
+    { getFirestore: ["parentodo-dev"] },
+    { initializeApp: { projectId: "parentodo-4e4c6" }, emulatorEnv: "h:9", appName: "string" },
+    { getFirestore: [] },
+  ]);
+  const unguarded = parseArgs(["--database", "parentodo-prod"]);
+  assert.throws(() => openFirestore(unguarded, guardTarget(unguarded, {}), fakeAdmin), /refused/);
+  assert.equal(calls.length, 4);
 });
 
 test("the report names the mode and the real target", async () => {
   const fake = fakeFirestore(seed());
   const dry = await runWith(fake, []);
-  assert.deepEqual(formatReport(parseArgs([]), dry.guard, dry.report).split("\n").slice(0, 2),
+  assert.deepEqual(formatReport(parseArgs(P), dry.guard, dry.report).split("\n").slice(0, 2),
     ["DRY RUN", "project=parentodo-4e4c6 database=parentodo-dev"]);
   const emulatorArgs = ["--apply", "--emulator=h:9", "--project", "demo-x"];
   const applied = await runWith(fake, emulatorArgs);
   assert.deepEqual(formatReport(parseArgs(emulatorArgs), applied.guard, applied.report).split("\n").slice(0, 2),
     ["APPLY", "emulator=h:9 project=demo-x"]);
-  const verifyArgs = ["--verify", RUN_ID, "--emulator=h:9"];
+  const verifyArgs = ["--verify", RUN_ID, "--emulator=h:9", ...P];
   const verified = await runWith(fake, verifyArgs);
   assert.deepEqual(formatReport(parseArgs(verifyArgs), verified.guard, verified.report).split("\n").slice(0, 2),
     ["VERIFY", "emulator=h:9 project=parentodo-4e4c6"]);
-  const prod = parseArgs(["--database", "parentodo-prod"]);
+  const prod = parseArgs([...P, "--database", "parentodo-prod"]);
   assert.equal(formatReport(prod, guardTarget(prod, {}), dry.report).split("\n")[2], "TARGET IS PRODUCTION");
 });
 
@@ -231,7 +293,7 @@ test("a dry run's snapshot lists Todo paths with updateTime and fetches no conte
 
 test("apply unsubscribes, writes a ledger per subscription and a completed run record", async () => {
   const fake = fakeFirestore(seed());
-  const { report, failed } = await runWith(fake, ["--apply", "--owner-order", "o-1"]);
+  const { report, failed } = await runWith(fake, ["--apply"]);
   assert.deepEqual(report.counts, DRY_COUNTS);
   assert.equal(failed, false);
   assert.equal(report.runId, RUN_ID);
@@ -239,7 +301,7 @@ test("apply unsubscribes, writes a ledger per subscription and a completed run r
   const runDoc = fake.dump()[runPath];
   assert.deepEqual(
     [runDoc.state, runDoc.database, runDoc.project, runDoc.owner_order, runDoc.script_version, runDoc.counts, runDoc.errors],
-    ["completed", "parentodo-dev", "parentodo-4e4c6", "o-1", "1", DRY_COUNTS, []],
+    ["completed", "parentodo-dev", "parentodo-4e4c6", null, "1", DRY_COUNTS, []],
   );
   assert.deepEqual(runDoc.started_at, NOW);
   assert.ok(runDoc.finished_at instanceof Date);
@@ -368,6 +430,17 @@ test("verify of an unknown run fails", async () => {
   assert.match(result.report.failures[0], /run nope does not exist/);
 });
 
+test("a production apply with a signed order records the order text in the run record", async () => {
+  const keys = ownerKeys();
+  const body = "2031-01-01 order 7\nproject=parentodo-4e4c6\ndatabase=parentodo-prod\n";
+  const order = keys.order("order.txt", body);
+  const fake = fakeFirestore(seed());
+  const { report } = await runWith(fake, ["--apply", "--database", "parentodo-prod", "--owner-order-file", order],
+    { allowedSigners: keys.signers });
+  const runDoc = fake.dump()[`migrations/${MIGRATION_ID}/runs/${report.runId}`];
+  assert.deepEqual([runDoc.database, runDoc.owner_order], ["parentodo-prod", body]);
+});
+
 test("main exits 1 with the fix named when the target guard refuses, and prints nothing to stdout", async () => {
   const errors = [];
   const logs = [];
@@ -375,17 +448,40 @@ test("main exits 1 with the fix named when the target guard refuses, and prints 
   const originalLog = console.log;
   console.error = (line) => errors.push(line);
   console.log = (line) => logs.push(line);
+  const unreachable = { openFirestore: () => { throw new Error("opener reached"); } };
   try {
-    assert.equal(await main(["--apply", "--database", "parentodo-prod"], {}), 1);
-    assert.equal(await main([], { FIRESTORE_EMULATOR_HOST: "h:1" }), 1);
-    assert.equal(await main(["--bogus"], {}), 1);
-    assert.equal(await main(["--help"], {}), 0);
+    assert.equal(await main(["--apply", ...P, "--database", "parentodo-prod"], {}, unreachable), 1);
+    assert.equal(await main(["--apply"], {}, unreachable), 1);
+    assert.equal(await main(P, { FIRESTORE_EMULATOR_HOST: "h:1" }, unreachable), 1);
+    assert.equal(await main(["--bogus"], {}, unreachable), 1);
+    assert.equal(await main(["--help"], {}, unreachable), 0);
   } finally {
     console.error = originalError;
     console.log = originalLog;
   }
-  assert.match(errors[0], /--owner-order/);
-  assert.match(errors[1], /Fix: unset FIRESTORE_EMULATOR_HOST/);
-  assert.match(errors[2], /unknown argument: --bogus/);
+  assert.match(errors[0], /--owner-order-file/);
+  assert.match(errors[1], /--project/);
+  assert.match(errors[2], /Fix: unset FIRESTORE_EMULATOR_HOST/);
+  assert.match(errors[3], /unknown argument: --bogus/);
+  assert.equal(errors.length, 4);
   assert.equal(logs.length, 1);
+});
+
+test("main opens Firestore only through the opener, with the guarded target", async () => {
+  const logs = [];
+  const opened = [];
+  const originalLog = console.log;
+  console.log = (line) => logs.push(line);
+  const fake = fakeFirestore(seed());
+  try {
+    assert.equal(await main(P, {}, { openFirestore: (options, guard) => {
+      opened.push([options.project, options.database, guard.emulatorHost, guard.refusals.length]);
+      return fake.db;
+    } }), 0);
+  } finally {
+    console.log = originalLog;
+  }
+  assert.deepEqual(opened, [["parentodo-4e4c6", "parentodo-dev", null, 0]]);
+  assert.match(logs[0], /^DRY RUN\nproject=parentodo-4e4c6 database=parentodo-dev/);
+  assert.deepEqual(fake.writeLog, []);
 });

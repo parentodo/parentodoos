@@ -4,38 +4,43 @@
 // Unsubscribes every legacy Guide subscription (docs/policies/operations/legacy-guide-unsubscribe.md).
 // Dry run by default. The write list per subscription comes from the planner that unsubscribeGuide uses.
 //
-//   node scripts/tools/unsubscribe-legacy-guides.js [--dry-run | --apply | --verify RUN_ID]
-//        [--project ID] [--database NAME] [--emulator[=HOST:PORT]] [--owner-order TEXT]
+//   node scripts/tools/unsubscribe-legacy-guides.js --project ID [--dry-run | --apply | --verify RUN_ID]
+//        [--database NAME] [--emulator[=HOST:PORT]] [--owner-order-file FILE]
 //        [--snapshot-out FILE] [--snapshot FILE] [--family ID ...]
 //
-// firebase-admin is resolved from functions/ only when a Firestore client is needed, so the pure parts load at the
-// repo root. --snapshot-out and --snapshot list Todo paths with updateTime through an empty projection (.select()):
+// Only main() creates a Firestore client, and only after guardTarget passes. run() works on an injected db: a
+// reviewer once called run() in-process without one and it reached production. firebase-admin is resolved from
+// functions/ only then, so the pure parts load at the repo root. --snapshot-out and --snapshot list Todo paths with updateTime through an empty projection (.select()):
 // no Custom Todo content is fetched.
 
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
 const { randomBytes } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const { planGuideUnsubscribe, pendingOperationId, isUnsubscribed } = require("../../functions/src/guide-unsubscribe-plan");
 
 const SCRIPT_VERSION = "1";
 const MIGRATION_ID = "guide-park-unsubscribe";
-const DEFAULT_PROJECT = "parentodo-4e4c6";
 const DEFAULT_DATABASE = "parentodo-dev";
 const DEFAULT_EMULATOR = "127.0.0.1:8080";
 const MAX_LEDGER_ENTRIES = 200;
 const FUNCTIONS_DIR = path.resolve(__dirname, "../../functions");
+const OWNER_ORDER_NAMESPACE = "parentodo-owner-order";
+const OWNER_ORDER_PRINCIPAL = "parentodo-owner";
+const DEFAULT_ALLOWED_SIGNERS = path.join(os.homedir(), ".config", "parentodo", "owner-order-allowed-signers");
 const COUNT_KEYS = [
   "families", "subscriptions", "alreadyUnsubscribed", "unsubscribed",
   "stagedTodosDeleted", "todosReleased", "operationsSuperseded", "errors",
 ];
-const USAGE = `usage: node scripts/tools/unsubscribe-legacy-guides.js [--dry-run | --apply | --verify RUN_ID]
-  [--project ID] [--database NAME] [--emulator[=HOST:PORT]] [--owner-order TEXT]
+const USAGE = `usage: node scripts/tools/unsubscribe-legacy-guides.js --project ID [--dry-run | --apply | --verify RUN_ID]
+  [--database NAME] [--emulator[=HOST:PORT]] [--owner-order-file FILE (signed, FILE.sig)]
   [--snapshot-out FILE (dry run)] [--snapshot FILE (verify)] [--family ID, repeatable: only these families]`;
 
 function parseArgs(argv = []) {
   const options = {
-    mode: "dry-run", help: false, project: DEFAULT_PROJECT, database: DEFAULT_DATABASE, emulator: null,
-    ownerOrder: null, snapshotOut: null, snapshot: null, runId: null, families: [],
+    mode: "dry-run", help: false, project: null, database: DEFAULT_DATABASE, emulator: null,
+    ownerOrderFile: null, snapshotOut: null, snapshot: null, runId: null, families: [],
   };
   const value = (flag, index) => {
     const next = argv[index + 1];
@@ -52,7 +57,7 @@ function parseArgs(argv = []) {
     else if (arg.startsWith("--emulator=")) options.emulator = arg.slice("--emulator=".length) || DEFAULT_EMULATOR;
     else if (arg === "--project") { options.project = value(arg, index); index += 1; }
     else if (arg === "--database") { options.database = value(arg, index); index += 1; }
-    else if (arg === "--owner-order") { options.ownerOrder = value(arg, index); index += 1; }
+    else if (arg === "--owner-order-file") { options.ownerOrderFile = value(arg, index); index += 1; }
     else if (arg === "--snapshot-out") { options.snapshotOut = value(arg, index); index += 1; }
     else if (arg === "--snapshot") { options.snapshot = value(arg, index); index += 1; }
     else if (arg === "--family") { options.families.push(value(arg, index)); index += 1; }
@@ -63,12 +68,36 @@ function parseArgs(argv = []) {
   return options;
 }
 
-// Decides the target before any Firestore client exists. Returns { emulatorHost, refusals, warnings }; a refusal
-// names the fix. The Admin SDK writes to FIRESTORE_EMULATOR_HOST when it is set, whatever --database says, so an
-// environment host without --emulator would make the report name a database that is not the one written.
-function guardTarget(options, env = {}) {
+// An owner order is a text file signed with `ssh-keygen -Y sign -n parentodo-owner-order` by a key in the allowed
+// signers file, naming project=<id> and database=<name> on lines of their own. Returns { text } or { refusal }.
+function readOwnerOrder(options, allowedSigners) {
+  const file = options.ownerOrderFile;
+  const fix = `Fix: ask the owner for a signed order file (FILE and FILE.sig, namespace ${OWNER_ORDER_NAMESPACE}) naming project=${options.project} and database=${options.database}, then pass --owner-order-file FILE.`;
+  if (!file) return { refusal: `project=${options.project} database=${options.database} is not parentodo-dev, so every mode needs --owner-order-file. ${fix}` };
+  if (!fs.existsSync(allowedSigners)) return { refusal: `no allowed signers file at ${allowedSigners}, so no owner order can be checked. ${fix}` };
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+    execFileSync("ssh-keygen", ["-Y", "verify", "-f", allowedSigners, "-I", OWNER_ORDER_PRINCIPAL, "-n", OWNER_ORDER_NAMESPACE, "-s", `${file}.sig`],
+      { input: text, stdio: ["pipe", "ignore", "ignore"] });
+  } catch {
+    return { refusal: `the owner order ${file} has no valid signature from the allowed signers in ${allowedSigners}. ${fix}` };
+  }
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  for (const needed of [`project=${options.project}`, `database=${options.database}`]) {
+    if (!lines.includes(needed)) return { refusal: `the owner order ${file} does not name ${needed}. ${fix}` };
+  }
+  return { text };
+}
+
+// Decides the target before any Firestore client exists. Returns { emulatorHost, refusals, warnings, ownerOrder }; a
+// refusal names the fix. The Admin SDK writes to FIRESTORE_EMULATOR_HOST when it is set, whatever --database says, so
+// an environment host without --emulator would make the report name a database that is not the one written.
+function guardTarget(options, env = {}, { allowedSigners = DEFAULT_ALLOWED_SIGNERS } = {}) {
   const refusals = [];
   const warnings = [];
+  let ownerOrder = null;
+  if (!options.project) refusals.push("--project is required: no Firestore client is made for a default project. Fix: pass --project parentodo-4e4c6 (or the emulator's project).");
   const envHost = env.FIRESTORE_EMULATOR_HOST || null;
   let emulatorHost = null;
   if (options.emulator) {
@@ -79,14 +108,14 @@ function guardTarget(options, env = {}) {
   } else if (envHost) {
     refusals.push(`FIRESTORE_EMULATOR_HOST=${envHost} is set without --emulator, so the Admin SDK would write to the emulator while the report names ${options.database}. Fix: unset FIRESTORE_EMULATOR_HOST, or pass --emulator=${envHost}.`);
   }
-  if (options.mode === "apply" && !emulatorHost) {
-    const hasOrder = typeof options.ownerOrder === "string" && options.ownerOrder.trim() !== "";
-    if (options.database !== DEFAULT_DATABASE && !hasOrder) {
-      refusals.push(`--apply on database ${options.database} needs --owner-order "<date and order id>". Only ${DEFAULT_DATABASE} is covered without it.`);
-    }
+  const production = options.database === "parentodo-prod" || /prod/i.test(options.project || "");
+  if (!emulatorHost && production) warnings.push("TARGET IS PRODUCTION");
+  if (!emulatorHost && options.project && (production || options.database !== DEFAULT_DATABASE)) {
+    const order = readOwnerOrder(options, allowedSigners);
+    if (order.refusal) refusals.push(order.refusal);
+    else ownerOrder = order.text;
   }
-  if (!emulatorHost && options.database === "parentodo-prod") warnings.push("TARGET IS PRODUCTION");
-  return { emulatorHost, refusals, warnings };
+  return { emulatorHost, refusals, warnings, ownerOrder };
 }
 
 function targetLine(options, guard) {
@@ -247,7 +276,7 @@ async function apply(options, guard, db, now, random) {
   const ref = runRef(db, runId);
   await ref.set({
     state: "running", database: guard.emulatorHost ? "(default) emulator" : options.database, project: options.project,
-    owner_order: options.ownerOrder || null, started_at: now, script_version: SCRIPT_VERSION,
+    owner_order: guard.ownerOrder, started_at: now, script_version: SCRIPT_VERSION,
   });
   let failure = null;
   try {
@@ -351,10 +380,11 @@ async function compareSnapshot(db, options, ledgerPaths) {
 }
 
 async function run(options, deps = {}) {
+  if (!deps.db) throw new Error("run() needs an injected db (deps.db): it never creates a Firestore client. The CLI opens one in main() after the target guard.");
   const env = deps.env || {};
-  const guard = guardTarget(options, env);
+  const guard = guardTarget(options, env, { allowedSigners: deps.allowedSigners });
   if (guard.refusals.length > 0) throw Object.assign(new Error(guard.refusals.join("\n")), { refusal: true });
-  const db = deps.db || openDatabase(options, guard);
+  const { db } = deps;
   const now = deps.now || new Date();
   const random = deps.random || randomBytes;
   let report;
@@ -364,8 +394,11 @@ async function run(options, deps = {}) {
   return { guard, report, failed: options.mode === "verify" ? report.failures.length > 0 : report.counts.errors > 0 };
 }
 
-function openDatabase(options, guard) {
-  const resolve = (name) => require(require.resolve(name, { paths: [FUNCTIONS_DIR] }));
+const resolveFromFunctions = (name) => require(require.resolve(name, { paths: [FUNCTIONS_DIR] }));
+
+// The one place a real client is made. It takes the guard's verdict and refuses one that refused.
+function openFirestore(options, guard, resolve = resolveFromFunctions) {
+  if (!guard || guard.refusals.length > 0 || !options.project) throw new Error("openFirestore refused: the target guard did not pass");
   if (guard.emulatorHost) process.env.FIRESTORE_EMULATOR_HOST = guard.emulatorHost;
   const { initializeApp } = resolve("firebase-admin/app");
   const { getFirestore } = resolve("firebase-admin/firestore");
@@ -373,7 +406,7 @@ function openDatabase(options, guard) {
   return guard.emulatorHost ? getFirestore(app) : getFirestore(app, options.database);
 }
 
-async function main(argv = process.argv.slice(2), env = process.env) {
+async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   let options;
   try {
     options = parseArgs(argv);
@@ -382,10 +415,16 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     return 1;
   }
   if (options.help) { console.log(USAGE); return 0; }
+  const guard = guardTarget(options, env, { allowedSigners: deps.allowedSigners });
+  if (guard.refusals.length > 0) {
+    console.error(guard.refusals.join("\n"));
+    return 1;
+  }
   try {
-    const { guard, report, failed } = await run(options, { env });
-    console.log(formatReport(options, guard, report));
-    return failed ? 1 : 0;
+    const db = (deps.openFirestore || openFirestore)(options, guard);
+    const result = await run(options, { env, db, allowedSigners: deps.allowedSigners });
+    console.log(formatReport(options, result.guard, result.report));
+    return result.failed ? 1 : 0;
   } catch (error) {
     console.error(error.message);
     return 1;
@@ -397,5 +436,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  COUNT_KEYS, MIGRATION_ID, SCRIPT_VERSION, apply, dryRun, formatReport, guardTarget, main, parseArgs, run, runIdFor, verify,
+  COUNT_KEYS, MIGRATION_ID, OWNER_ORDER_NAMESPACE, SCRIPT_VERSION, apply, dryRun, formatReport, guardTarget, main, openFirestore,
+  parseArgs, run, runIdFor, verify,
 };
