@@ -19,7 +19,16 @@ for part in "${parts[@]}"; do
     exit 2
   fi
 done
-node "$policy"
+payload=$(cat)
+gate="$(dirname "$0")/poteto-playbook-gate.sh"
+commit_refusal=$("$gate" --commit-verdict <<<"$payload" 2>&1 >/dev/null)
+verdict=$?
+case "$verdict" in
+  0) commit_refusal="" ;;
+  2) [ -n "$commit_refusal" ] || commit_refusal="POTETO PLAYBOOK GATE: Playbook check could not run: the gate refused and printed no reason. Fix: run 'bash $gate --commit-verdict </dev/null' to see the fault and repair it, then retry the commit." ;;
+  *) commit_refusal="POTETO PLAYBOOK GATE: Playbook check could not run: $gate exited $verdict (missing or not executable?). Fix: run 'git checkout -- .claude/hooks/poteto-playbook-gate.sh' in this checkout, then retry the commit." ;;
+esac
+node "$policy" --commit-refusal "$commit_refusal" <<<"$payload"
 status=$?
 case "$status" in
   0|2) exit "$status" ;;

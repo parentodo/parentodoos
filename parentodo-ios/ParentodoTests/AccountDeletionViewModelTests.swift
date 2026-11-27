@@ -21,7 +21,8 @@ struct AccountDeletionViewModelTests {
             appState.currentFlow = .main
             appState.currentUserUID = "uid"
             viewModel = AccountDeletionViewModel(
-                authRepository: auth, userRepository: user, session: session, appState: appState
+                service: AccountDeletionService(authRepository: auth, userRepository: user, session: session),
+                appState: appState
             )
         }
 
