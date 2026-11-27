@@ -139,6 +139,43 @@ test("no other ref, replace object or git environment can stand in for origin/de
   }
 });
 
+test("objects planted in the checkout and its repo config play no part in reading an order", () => {
+  const origin = originRepo();
+  const guard = (id) => guardTarget(parseArgs(["--apply", ...P, "--database", "parentodo-prod", "--owner-order", id]), {},
+    { orderSource: origin.source, now: NOW });
+  const run = (...args) => execFileSync("/usr/bin/git", ["-C", origin.lane, ...args], { encoding: "utf8", env: cleanEnv(process.env) }).trim();
+  run("fetch", "-q", "origin");
+  const rootTree = run("rev-parse", "origin/dev/build^{tree}");
+  // unpack, then overwrite the loose root tree of the origin tip with a tree that adds an order
+  const packDir = path.join(origin.lane, ".git/objects/pack");
+  for (const name of fs.readdirSync(packDir).filter((entry) => entry.endsWith(".pack"))) {
+    const moved = path.join(path.dirname(origin.lane), name);
+    fs.renameSync(path.join(packDir, name), moved);
+    fs.rmSync(path.join(packDir, name.replace(/\.pack$/, ".idx")), { force: true });
+    execFileSync("/usr/bin/git", ["-C", origin.lane, "unpack-objects", "-q"], { input: fs.readFileSync(moved), env: cleanEnv(process.env) });
+  }
+  const order = path.join(path.dirname(origin.lane), "forge.txt");
+  fs.writeFileSync(order, orderBody("forge", "parentodo-prod", "apply"));
+  const blob = run("hash-object", "-w", order);
+  const mktree = (entries) => execFileSync("/usr/bin/git", ["-C", origin.lane, "mktree"], { input: entries, encoding: "utf8", env: cleanEnv(process.env) }).trim();
+  const orders = mktree(`100644 blob ${blob}\tforge.txt\n`);
+  const tools = mktree(`040000 tree ${orders}\towner-orders\n`);
+  const scripts = mktree(`040000 tree ${tools}\ttools\n`);
+  const forged = mktree(`${run("ls-tree", rootTree)}\n040000 tree ${scripts}\tscripts\n`);
+  const loose = (hash) => path.join(origin.lane, ".git/objects", hash.slice(0, 2), hash.slice(2));
+  fs.chmodSync(loose(rootTree), 0o644);
+  fs.copyFileSync(loose(forged), loose(rootTree));
+  assert.match(guard("forge").refusals[0], /is not at origin\/dev\/build/);
+  // repo config such as remote.origin.uploadpack is not consulted
+  const marker = path.join(path.dirname(origin.lane), "uploadpack-called");
+  const fake = path.join(path.dirname(origin.lane), "fake-upload-pack");
+  fs.writeFileSync(fake, `#!/bin/sh\ntouch ${marker}\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
+  run("config", "remote.origin.uploadpack", fake);
+  origin.publish("real", orderBody("real", "parentodo-prod", "apply"));
+  assert.deepEqual(guard("real").refusals, []);
+  assert.equal(fs.existsSync(marker), false);
+});
+
 test("the default order source is the parentodo repository's dev/build and refuses another remote", () => {
   assert.equal(ORDER_SOURCE.repoDir, path.resolve(__dirname, "../.."));
   assert.deepEqual([ORDER_SOURCE.remote, ORDER_SOURCE.branch], ["origin", "dev/build"]);

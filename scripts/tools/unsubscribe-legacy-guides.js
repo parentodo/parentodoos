@@ -244,13 +244,13 @@ async function forEachSubscription(db, options, counts, errors, visit) {
   }
 }
 
-async function writeSnapshot(db, options, file) {
+async function writeSnapshot(db, options, file, now) {
   const todos = {};
   for (const familyRef of await familyRefsOf(db, options)) {
     for (const doc of (await familyRef.collection("todos").select().get()).docs) todos[doc.ref.path] = doc.updateTime.toDate().toISOString();
   }
   const target = { project: options.project, database: options.emulator ? `emulator ${options.emulator}` : options.database };
-  fs.writeFileSync(file, JSON.stringify({ target, families: options.families, todos }, null, 1));
+  fs.writeFileSync(file, JSON.stringify({ target, families: options.families, taken_at: now.toISOString(), todos }, null, 1));
   return Object.keys(todos).length;
 }
 
@@ -274,7 +274,7 @@ async function dryRun(options, db, now) {
   });
   if (options.snapshotOut) {
     report.snapshotPath = options.snapshotOut;
-    report.snapshotCount = await writeSnapshot(db, options, options.snapshotOut);
+    report.snapshotCount = await writeSnapshot(db, options, options.snapshotOut, now);
   }
   return report;
 }
@@ -414,20 +414,35 @@ async function verify(options, db) {
     fail(`run ${options.runId}: the ledger has ${ledgerEntries} entries but the run's counts imply ${expectedEntries}`);
   }
   if (options.snapshot) {
-    report.snapshot = await compareSnapshot(db, options, ledgerPaths, deletedPaths);
+    report.snapshot = await compareSnapshot(db, options, ledgerPaths, deletedPaths, runStartedAt);
     if (report.snapshot.mismatch) fail(report.snapshot.mismatch);
 
   }
   return report;
 }
 
-async function compareSnapshot(db, options, ledgerPaths, deletedPaths) {
+async function compareSnapshot(db, options, ledgerPaths, deletedPaths, runStartedAt) {
   const saved = JSON.parse(fs.readFileSync(options.snapshot, "utf8"));
   const before = saved.todos || {};
   const target = { project: options.project, database: options.emulator ? `emulator ${options.emulator}` : options.database };
   const result = { compared: 0, changed: [], missing: [], mismatch: null };
   if (saved.target?.project !== target.project || saved.target?.database !== target.database) {
     result.mismatch = `the snapshot ${options.snapshot} is of ${JSON.stringify(saved.target ?? null)}, not ${JSON.stringify(target)}`;
+    return result;
+  }
+  const started = typeof runStartedAt?.toDate === "function" ? runStartedAt.toDate() : new Date(runStartedAt);
+  const takenAt = new Date(saved.taken_at);
+  if (Number.isNaN(takenAt.getTime()) || takenAt.getTime() > started.getTime()) {
+    result.mismatch = `the snapshot ${options.snapshot} was taken at ${saved.taken_at ?? "an unknown time"}, not before the run started (${started.toISOString()}). Fix: take it with --dry-run --snapshot-out before the apply.`;
+    return result;
+  }
+  const snapshotFamilies = saved.families || [];
+  if (snapshotFamilies.length > 0 && (options.families.length === 0 || options.families.some((family) => !snapshotFamilies.includes(family)))) {
+    result.mismatch = `the snapshot ${options.snapshot} covers families ${snapshotFamilies.join(",")}, not the verify scope ${options.families.join(",") || "(every family)"}`;
+    return result;
+  }
+  if (Object.keys(before).length === 0) {
+    result.mismatch = `the snapshot ${options.snapshot} lists no Todos, so nothing outside the ledger can be compared. Fix: take it with --dry-run --snapshot-out on the same target.`;
     return result;
   }
   const seen = new Set();

@@ -3,11 +3,15 @@
 // Owner orders for scripts/tools/unsubscribe-legacy-guides.js. An order is scripts/tools/owner-orders/<id>.txt as the
 // remote dev/build has it now: it got there through the hooks and an independent review receipt. The worktree, the
 // index and local commits are never read, so skip-worktree, a planted file or a local commit cannot stand in for it.
-// git runs by absolute path with --no-replace-objects, no GIT_* environment and pinned transport config, and only the
-// exact ref refs/heads/<branch> counts. What this cannot stop: an agent that repoints origin, rewrites other local git
-// config (http.* proxies, credential helpers), edits this script or opens firebase-admin itself. The order guards
+// Only the checkout's origin URL is read from it. ls-remote, fetch and cat-file run by URL in a fresh scratch bare repo,
+// so the checkout's objects, refs, replace objects and repo config play no part; git runs by absolute path with
+// --no-replace-objects and no GIT_* environment, and only the exact ref refs/heads/<branch> counts. What this cannot
+// stop: an agent that repoints origin, rewrites user-level config (~/.gitconfig, ~/.ssh/config), edits this script or
+// opens firebase-admin itself. The order guards
 // against mistakes, not intent; the real control is that no prod credentials exist outside the owner's terminal.
 
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 
@@ -16,7 +20,7 @@ const ORDER_DIR = "scripts/tools/owner-orders";
 const ORDER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const ORDER_KEYS = ["id", "project", "database", "mode", "expires"];
 const MAX_ORDER_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-const PINNED_CONFIG = ["core.sshCommand=ssh", "remote.origin.uploadpack=git-upload-pack", "core.askPass="];
+
 const ORDER_SOURCE = Object.freeze({
   repoDir: path.resolve(__dirname, "../.."),
   remote: "origin",
@@ -29,9 +33,8 @@ function cleanEnv(env) {
   return { ...kept, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" };
 }
 
-function git(source, args) {
-  const pins = PINNED_CONFIG.flatMap((pair) => ["-c", pair]);
-  return execFileSync(GIT, ["--no-replace-objects", ...pins, "-C", source.repoDir, ...args], {
+function git(repoDir, args) {
+  return execFileSync(GIT, ["--no-replace-objects", "-C", repoDir, ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     env: cleanEnv(process.env),
@@ -44,15 +47,25 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
   if (typeof id !== "string" || !ORDER_ID.test(id)) return { refusal: `--owner-order ${id} is not an order id (letters, digits, . _ -). ${fix}` };
   let url;
   try {
-    url = git(source, ["remote", "get-url", source.remote]).trim();
+    url = git(source.repoDir, ["remote", "get-url", source.remote]).trim();
   } catch {
     return { refusal: `this checkout has no remote ${source.remote}. ${fix}` };
   }
   if (!source.urlPattern.test(url)) return { refusal: `remote ${source.remote} is ${url}, not the parentodo/parentodoos repository. ${fix}` };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "owner-order-"));
+  try {
+    git(scratch, ["init", "--quiet", "--bare"]);
+    return readAt(scratch, url, id, source, fix);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function readAt(scratch, url, id, source, fix) {
   const ref = `refs/heads/${source.branch}`;
   let listing;
   try {
-    listing = git(source, ["ls-remote", source.remote, ref]);
+    listing = git(scratch, ["ls-remote", url, ref]);
   } catch {
     return { refusal: `could not read ${source.remote}/${source.branch} (network or credentials). ${fix}` };
   }
@@ -61,12 +74,12 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
   const commit = exact.length === 1 ? exact[0][0] : null;
   if (!/^[0-9a-f]{40}$/.test(commit || "")) return { refusal: `${source.remote} has no branch ${source.branch}. ${fix}` };
   try {
-    git(source, ["fetch", "--quiet", "--no-tags", source.remote, commit]);
+    git(scratch, ["fetch", "--quiet", "--no-tags", url, commit]);
   } catch {
     return { refusal: `could not fetch ${source.remote}/${source.branch} at ${commit.slice(0, 12)} (network or credentials). ${fix}` };
   }
   try {
-    return { text: git(source, ["cat-file", "-p", `${commit}:${ORDER_DIR}/${id}.txt`]), commit };
+    return { text: git(scratch, ["cat-file", "-p", `${commit}:${ORDER_DIR}/${id}.txt`]), commit };
   } catch {
     return { refusal: `order ${id} is not at ${source.remote}/${source.branch} (${commit.slice(0, 12)}). ${fix}` };
   }

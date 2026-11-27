@@ -166,7 +166,7 @@ function originRepo() {
   git(owner, "commit", "-q", "-m", "init");
   git(owner, "remote", "add", "origin", bare);
   git(owner, "push", "-q", "origin", "dev/build");
-  git(dir, "clone", "-q", "-b", "dev/build", bare, lane);
+  git(dir, "clone", "-q", "--no-local", "-b", "dev/build", bare, lane);
   const place = (repo, id, body) => {
     const file = path.join(repo, ORDER_DIR, `${id}.txt`);
     fs.mkdirSync(path.dirname(file), { recursive: true });

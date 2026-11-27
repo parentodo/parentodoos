@@ -335,3 +335,21 @@ test("verify takes the run's --family scope and refuses a snapshot of another ta
   fs.writeFileSync(bare, JSON.stringify({ todos: {} }));
   assert.equal((await runWith(fake, ["--verify", RUN_ID, "--snapshot", bare])).failed, true);
 });
+
+test("verify refuses a snapshot taken after the run, one of other families, and an empty one", async () => {
+  const fake = fakeFirestore(seed());
+  const early = path.join(tempDir("snap-"), "early.json");
+  await runWith(fake, ["--snapshot-out", early]);
+  const narrow = path.join(tempDir("snap-"), "narrow.json");
+  await runWith(fake, ["--snapshot-out", narrow, "--family", "f1"]);
+  await runWith(fake, ["--apply"]);
+  const late = path.join(tempDir("snap-"), "late.json");
+  await runWith(fake, ["--snapshot-out", late], { now: new Date(NOW.getTime() + 1000) });
+  assert.deepEqual((await runWith(fake, ["--verify", RUN_ID, "--snapshot", early])).report.failures, []);
+  assert.match((await runWith(fake, ["--verify", RUN_ID, "--snapshot", late])).report.failures.join("\n"), /not before the run started/);
+  assert.match((await runWith(fake, ["--verify", RUN_ID, "--snapshot", narrow])).report.failures.join("\n"), /covers families f1, not the verify scope \(every family\)/);
+  assert.deepEqual((await runWith(fake, ["--verify", RUN_ID, "--snapshot", narrow, "--family", "f1"])).report.failures, []);
+  const empty = path.join(tempDir("snap-"), "empty.json");
+  fs.writeFileSync(empty, JSON.stringify({ ...JSON.parse(fs.readFileSync(early, "utf8")), todos: {} }));
+  assert.match((await runWith(fake, ["--verify", RUN_ID, "--snapshot", empty])).report.failures.join("\n"), /lists no Todos/);
+});
