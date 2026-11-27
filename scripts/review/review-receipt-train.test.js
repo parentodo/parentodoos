@@ -13,7 +13,7 @@ childProcess.spawnSync = (command, args, options = {}) => {
 };
 
 const test = require("node:test");
-const { git, commitFiles, record, recordSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+const { git, run, commitFiles, record, recordSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
 // A train lands several lanes on integ/train one after another; dev/build fast-forwards to it only at the end.
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
@@ -38,13 +38,13 @@ function land(repo, name) {
   return git(repo, "rev-parse", "HEAD");
 }
 
-// The verdict on start..train must not depend on whether dev/build has fast-forwarded to the train yet.
-function checkBeforeAndAfterFastForward(repo, start) {
-  const range = `${start}..integ/train`;
+// The verdict on base..tip must not depend on whether dev/build has fast-forwarded to tip yet.
+function checkBeforeAndAfterFastForward(repo, base, tip = "integ/train") {
+  const range = `${base}..${tip}`;
   const before = checkRange(repo, range);
-  git(repo, "update-ref", "refs/heads/dev/build", git(repo, "rev-parse", "integ/train"));
+  git(repo, "update-ref", "refs/heads/dev/build", git(repo, "rev-parse", tip));
   const after = checkRange(repo, range);
-  git(repo, "update-ref", "refs/heads/dev/build", start);
+  git(repo, "update-ref", "refs/heads/dev/build", base);
   return { before, after };
 }
 
@@ -62,7 +62,7 @@ test("range mode accepts a train of receipted lanes before dev/build moves to it
 
 test("range mode refuses a train whose second lane has no receipt", (t) => {
   const { repo, start } = train(t, { lanes: [
-    ["docs-lane", { "docs/x.md": "# x\n" }, "self"],
+    ["docs-lane", { "docs/x.md": "# x\n" }, "independent"],
     ["bare-lane", { "functions/src/b.js": "module.exports = 2;\n" }, null],
   ] });
   land(repo, "docs-lane");
@@ -106,4 +106,31 @@ test("range mode refuses a train's self-receipted docs lane whose merge takes th
     assert.match(outputOf(checked), /independent receipt is required/, `${when}: ${outputOf(checked)}`);
     assert.ok(outputOf(checked).includes("functions/src/c.js"), `${when}: ${outputOf(checked)}`);
   }
+});
+
+test("range mode refuses a lane that merges dev/build with -s ours and drops a receipted change", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const start = commitFiles(repo, "setup", { "functions/src/c.js": "module.exports = 1;\n" });
+  git(repo, "checkout", "-q", "-b", "code-lane");
+  const reviewed = commitFiles(repo, "code-lane", { "functions/src/c.js": "module.exports = 2;\n" });
+  assert.equal(record(repo, `${start}..${reviewed}`).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--ff-only", "code-lane");
+  git(repo, "checkout", "-q", "-b", "docs-lane", start);
+  commitFiles(repo, "docs-lane", { "docs/b.md": "b\n" });
+  assert.equal(sh(repo, ...HOOKLESS, "merge", "-q", "-s", "ours", "-m", "merge dev/build into docs-lane", "dev/build").status, 0);
+  const merge = git(repo, "rev-parse", "HEAD");
+  assert.match(git(repo, "diff", "--name-only", reviewed, merge), /functions\/src\/c\.js/, "pushing docs-lane to dev/build reverts code-lane");
+  for (const [when, checked] of Object.entries(checkBeforeAndAfterFastForward(repo, reviewed, "docs-lane"))) {
+    assert.notEqual(checked.status, 0, `${when}: the merge drops code-lane: ${outputOf(checked)}`);
+    assert.ok(outputOf(checked).includes(short(merge)), `${when}: ${outputOf(checked)}`);
+  }
+});
+
+test("verify refuses --range-base without --base", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const head = git(repo, "rev-parse", "HEAD");
+  const verified = run(repo, ["verify", "--range-base", head, head]);
+  assert.notEqual(verified.status, 0);
+  assert.match(verified.stderr, /--range-base needs --base/);
 });
