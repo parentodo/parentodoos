@@ -54,38 +54,26 @@ test("every exported callable is in exactly one table, so a new callable has to 
   assert.deepEqual(stale, [], "a table entry names a callable functions/index.js no longer exports");
 });
 
-// D7 r2 F3: a family that is gone, by the callables that can meet each reason and the code each answers with.
-// family_not_found comes from resolveAuthContext and from commitChainShift's own read; family_deleted comes from
-// assertTransactionAuthority, when the family is deleted after resolveAuthContext read it. The device ends a queued
-// op on either reason (TodoLifecycleErrorClassifier.familyGoneReasons). An unmapped reason answers internal, which
-// the device retries until the family is purged. deleted-family-callables.test.js runs the producers themselves.
-const FAMILY_GONE = {
-  family_not_found: {
-    "not-found": ["commitChainShift", "archiveTodo", "restoreTodo", "hardDeleteExpiredTodo", "upgradeGuide",
-      "unsubscribeGuide", "archiveMember", "restoreMember"],
-  },
-  family_deleted: {
-    "failed-precondition": ["archiveTodo", "restoreTodo", "hardDeleteExpiredTodo", "upgradeGuide", "unsubscribeGuide"],
-    "permission-denied": ["archiveMember", "restoreMember", "createFamilyInvite"],
-  },
-};
+// D7 r2 F3: resolveAuthContext answers family_not_found when its two reads straddle the last parent's departure
+// (deleted-family-callables.test.js drives that through the real handlers). Every callable that calls it, and
+// commitChainShift, which has the same reason for a missing family, answers not-found with details.reason; the
+// device ends a queued op on it (TodoLifecycleErrorClassifier.membershipReasons). Unmapped, it is a 500 the device
+// retries until the family is purged.
+const FAMILY_NOT_FOUND = ["commitChainShift", "archiveTodo", "restoreTodo", "hardDeleteExpiredTodo", "upgradeGuide",
+  "unsubscribeGuide", "archiveMember", "restoreMember"];
 
-for (const [reason, byCode] of Object.entries(FAMILY_GONE)) {
-  for (const [code, names] of Object.entries(byCode)) {
-    for (const name of names) {
-      test(name + " answers " + reason + " as " + code + " with details.reason", async () => {
-        refusal = reason;
-        await assert.rejects(
-          exported[name].run({ auth: { uid: "uid-1", token: {} }, data: MEMBERSHIP[name](), rawRequest: { headers: {} } }),
-          (error) => {
-            assert.equal(error.code, code, name + ": " + error.code + " " + error.message);
-            assert.deepEqual(error.details, { reason }, name + " details");
-            return true;
-          },
-        );
-      });
-    }
-  }
+for (const name of FAMILY_NOT_FOUND) {
+  test(name + " answers family_not_found as not-found with details.reason", async () => {
+    refusal = "family_not_found";
+    await assert.rejects(
+      exported[name].run({ auth: { uid: "uid-1", token: {} }, data: MEMBERSHIP[name](), rawRequest: { headers: {} } }),
+      (error) => {
+        assert.equal(error.code, "not-found", name + ": " + error.code + " " + error.message);
+        assert.deepEqual(error.details, { reason: "family_not_found" }, name + " details");
+        return true;
+      },
+    );
+  });
 }
 
 for (const reason of ["not_family_member", "not_active_parent"]) {

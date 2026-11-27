@@ -40,7 +40,10 @@
 # failed-precondition lists of upgradeGuide and unsubscribeGuide (:173, :203). The model describes neither callable and has
 # no family deletion; commitChainShift's map and the lines the model cites (:81, the permission-denied list) are unchanged.
 # Read against the model, not re-run: the model and its cfgs are untouched.
-sync b91163784f5aa621eb7056094c0dbcb5b8528f97
+# 2026-11-27 (same lane, correction): family_deleted has no trigger in data the app can write (the departure that deletes a
+# family clears the user's link in the same commit, and every transactional check reads the link first), so that addition
+# is taken out again and functions/src/index-todos.js is byte-identical to b9116378. The model is unchanged.
+sync a6485ef4609bf689729f138aec54e2304fb97763
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift
