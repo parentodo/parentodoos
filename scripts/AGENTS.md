@@ -49,7 +49,8 @@
 - **순서**: `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD`. 영수증 base는 레인 head의 조상이어야 한다. 병합 전에 기록하면 훅이 거부한다.
 - Docs Bot 커밋 pull: `record --self --allow-non-head --range <merge-base>..<bot head> --reviewer <lane> --report <레인 보고서>` 뒤 머지한다.
 - 훅(`pre-commit`, `commit-msg`, `pre-merge-commit`, `pre-push`, `post-merge`)은 `scripts/install-git-hooks.sh`가 설치한다(재실행 안전, `make setup`(`scripts/setup.sh`)이 이것을 부르고 도구 점검과 느린 캐시 준비(`checks.d/*.sh --warm`)까지 한다. 새 clone은 첫 커밋 전에 `make setup`). `--check`는 설치 여부만 검사한다. `--ensure`는 설치되어 있지 않으면 설치하고, 되어 있으면 아무 말도 하지 않는다. Xcode 빌드의 첫 phase `[Hooks] Arm git hooks`(`parentodo-ios/project.yml`)가 이것을 부르므로 새 clone은 첫 빌드에서 무장된다. Claude Code SessionStart 훅도 같은 명령을 부르게 한다(`.claude/settings.json`). `pre-push`는 dev/build·main·prod/build로 가는 범위에 `check-review-receipts.sh`를 돌리고 영수증 없는 landing을 거부한다. 훅 없이 검증할 때는 `review/check-review-receipts.sh <base>..<head>`, 다른 체크아웃의 영수증은 `PARENTODO_REVIEW_RECEIPTS_DIR`.
-- 판정 규칙 세부(적격 범위 계산, 테스트 비활성화 판정, 머지 자체 내용 검사, 오류 사유 순서) → [[policies/operations/review-receipts]].
+- 다른 머신(clone)으로 영수증 옮기기: 기록한 clone에서 `scripts/review-receipt.sh export <base>..<head> --out /tmp/receipts.tar`, 받는 clone에서 `scripts/review-receipt.sh import /tmp/receipts.tar`(다른 영수증을 덮어쓸 때만 `--replace`). 영수증 저장소에 리뷰·레인 보고서 사본(`reports/<sha256>.md`)이 함께 가므로 받는 머신에 원래 보고서 경로가 없어도 머지할 수 있다. `record`·`import`는 로컬 dev/build의 `scripts/review`와 다른 옛 사본으로 실행하면 `TOOL-STALE`로 거부한다(오류의 Fix 줄이 dev/build 사본 실행법을 보여 준다).
+- 판정 규칙 세부(적격 범위 계산, 테스트 비활성화 판정, 머지 자체 내용 검사, 오류 사유 순서, 보고서 사본, export/import) → [[policies/operations/review-receipts]].
 
 ## git 훅 검사 (`verify/run-checks.sh`)
 
