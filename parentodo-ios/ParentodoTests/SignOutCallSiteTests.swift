@@ -12,9 +12,12 @@ struct SignOutCallSiteTests {
         "ParentodoApp.swift"
     ]
 
-    /// Session.swift also calls it, on itself, when the SDK signs the user out.
+    /// Session.swift also calls it, on itself, when the SDK signs the user out (no receiver, so the needle skips it).
     /// LoginViewModel calls it 3 times: prepareSession (.sessionInvalid when the signed-in session cannot be prepared),
-    /// refuseDeletedAccount (an already-requested deletion) and checkExistingSession (the session ended: account gone or invalid).
+    /// refuseDeletedAccount (an already-requested deletion) and validatedSession, which checkExistingSession calls
+    /// (the session ended: account gone or invalid).
+    /// Calls are counted in the code, not by line (SwiftSourceScan): a call split over lines counts, and a comment or a
+    /// string literal does not.
     private static let sessionSignOutCallers: [String: Int] = [
         "AccountDeletionViewModel.swift": 1,
         "LoginViewModel.swift": 3,
@@ -32,16 +35,32 @@ struct SignOutCallSiteTests {
         #expect(try Self.callSites(matching: ".signOut(reason:") == Self.sessionSignOutCallers)
     }
 
+    @Test("a caller split over lines is counted, and a comment or a string literal is not")
+    func callSitesAreCountedInTheCode() {
+        let files = [
+            (name: "Split.swift", text: "try await session\n    .signOut(\n        reason: .userRequested)\n"),
+            (name: "Twice.swift", text: "a.signOut(reason: .x); b.signOut(reason: .y)\n"),
+            (name: "Quiet.swift", text: "// session.signOut(reason: .x)\n/* .signOut(reason: */ let s = \".signOut(reason:\"\n")
+        ]
+        #expect(Self.callSites(matching: ".signOut(reason:", in: files) == ["Split.swift": 1, "Twice.swift": 2])
+        #expect(Self.callSites(matching: ".signOut()", in: [(name: "Raw.swift", text: "Auth.auth()\n    .signOut(\n)")])
+            == ["Raw.swift": 1])
+    }
+
     private static func callSites(matching needle: String, from testFile: String = #filePath) throws -> [String: Int] {
         let root = URL(fileURLWithPath: testFile)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Parentodo/Sources")
-        let enumerator = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        let files = try SwiftSourceScan.swiftFiles(under: root).map { (name: $0.url.lastPathComponent, text: $0.text) }
+        try #require(!files.isEmpty, "no Swift files under \(root.path)")
+        return callSites(matching: needle, in: files)
+    }
+
+    private static func callSites(matching needle: String, in files: [(name: String, text: String)]) -> [String: Int] {
         var counts: [String: Int] = [:]
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
-            let hits = lines.filter { ($0.components(separatedBy: "//").first ?? $0).contains(needle) }.count
-            if hits > 0 { counts[url.lastPathComponent] = hits }
+        for file in files {
+            let hits = SwiftSourceScan(file.text).count(of: needle)
+            if hits > 0 { counts[file.name, default: 0] += hits }
         }
         return counts
     }

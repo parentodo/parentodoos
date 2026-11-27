@@ -83,6 +83,16 @@ struct ForbiddenAPIsTests {
         )
     }
 
+    @Test("A query split over lines is still checked, and one in a comment is not")
+    func appElementQueriesAreReadInTheCode() {
+        let path = URL(fileURLWithPath: "/Fixture.swift")
+        let split = Self.appElementQueries(in: "let b = app.buttons[\n    \"Save\"]\n", path: path, prefixes: ["app.buttons[\""])
+        #expect(split.map(\.literal) == ["Save"])
+        #expect(split.map(\.line) == [1])
+        let quiet = Self.appElementQueries(in: "// app.buttons[\"Save\"]\n", path: path, prefixes: ["app.buttons[\""])
+        #expect(quiet.isEmpty)
+    }
+
     // MARK: - Helpers
 
     /// Walks up from this test file to locate `parentodo-ios/Parentodo/Sources/`.
@@ -169,45 +179,25 @@ struct ForbiddenAPIsTests {
             "app.textViews[\""
         ]
 
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-
         var results: [AppElementQueryMatch] = []
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let contents = try String(contentsOf: url, encoding: .utf8)
-            for (index, line) in contents.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-                let text = String(line)
-                for prefix in selectorPrefixes {
-                    results.append(contentsOf: appElementQueryMatches(in: text, prefix: prefix, path: url, line: index + 1))
-                }
-            }
+        for file in try SwiftSourceScan.swiftFiles(under: root) {
+            results += appElementQueries(in: file.text, path: file.url, prefixes: selectorPrefixes)
         }
         return results
     }
 
-    private static func appElementQueryMatches(
-        in text: String,
-        prefix: String,
-        path: URL,
-        line: Int
-    ) -> [AppElementQueryMatch] {
-        var matches: [AppElementQueryMatch] = []
-        var searchStart = text.startIndex
-        while let prefixRange = text.range(of: prefix, range: searchStart..<text.endIndex) {
-            let literalStart = prefixRange.upperBound
-            guard let literalEnd = text[literalStart...].firstIndex(of: "\"") else {
-                break
+    /// Each literal app element query, read in the code with string literals kept (SwiftSourceScan), so a query split
+    /// over lines is still checked and one in a comment is not.
+    private static func appElementQueries(in text: String, path: URL, prefixes: [String]) -> [AppElementQueryMatch] {
+        let scan = SwiftSourceScan(text, keepingStringLiterals: true)
+        return prefixes.flatMap { prefix in
+            scan.matches(of: prefix).compactMap { match -> AppElementQueryMatch? in
+                guard let end = match.following.firstIndex(of: "\"") else { return nil }
+                return AppElementQueryMatch(
+                    path: path, line: match.line, selectorPrefix: prefix, literal: String(match.following[..<end])
+                )
             }
-            let literal = String(text[literalStart..<literalEnd])
-            matches.append(AppElementQueryMatch(path: path, line: line, selectorPrefix: prefix, literal: literal))
-            searchStart = text.index(after: literalEnd)
         }
-        return matches
     }
 
     /// A stable identifier is lower-case kebab/snake text, optionally with Swift

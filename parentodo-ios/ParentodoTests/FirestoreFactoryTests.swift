@@ -8,13 +8,8 @@ struct FirestoreFactoryTests {
     func onlyTheFactoryCallsTheSDK() throws {
         let root = try Self.sourcesRoot()
         var offenders: [String] = []
-        let enumerator = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-        for case let url as URL in enumerator where url.pathExtension == "swift" {
-            guard url.lastPathComponent != "FirestoreFactory.swift" else { continue }
-            let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
-            for (index, line) in lines.enumerated() where Self.callsTheSDK(line) {
-                offenders.append("\(url.lastPathComponent):\(index + 1)")
-            }
+        for file in try SwiftSourceScan.swiftFiles(under: root) where file.url.lastPathComponent != "FirestoreFactory.swift" {
+            offenders += Self.sdkCalls(in: file.text).map { "\(file.url.lastPathComponent):\($0)" }
         }
         #expect(
             offenders.isEmpty,
@@ -39,9 +34,16 @@ struct FirestoreFactoryTests {
         #expect(plan == FirestoreSettingsPlan(namedDatabase: "parentodo-prod", emulatorHost: nil, cache: .persistent))
     }
 
-    private static func callsTheSDK(_ line: String) -> Bool {
-        let code = line.components(separatedBy: "//").first ?? line
-        return code.contains("Firestore.firestore(")
+    @Test("A call split over lines is found, and a comment, a string or a URL's // is not a call")
+    func sdkCallsAreFoundInTheCode() {
+        #expect(Self.sdkCalls(in: "let db = Firestore\n    .firestore(\n        app: app)\n") == [1])
+        #expect(Self.sdkCalls(in: "let u = \"https://x\"; let db = Firestore.firestore()\n") == [1])
+        #expect(Self.sdkCalls(in: "// Firestore.firestore()\nlet s = \"Firestore.firestore(\"\n").isEmpty)
+    }
+
+    /// The 1-based line of each SDK call, read in the code (SwiftSourceScan), not line by line.
+    private static func sdkCalls(in text: String) -> [Int] {
+        SwiftSourceScan(text).matches(of: "Firestore.firestore(").map(\.line)
     }
 
     private static func sourcesRoot(from testFile: String = #filePath) throws -> URL {
