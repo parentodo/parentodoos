@@ -23,9 +23,10 @@ const FIXED = [
   "scripts/verify/verify-arch.sh",
   "scripts/release/release-verify.sh",
   "parentodo-ios/scripts/*.sh",
+  "parentodo-ios/project.yml",
 ];
 
-const HIT = [/(?<!time|gate-)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i];
+const HIT = [/(?<!time|gate-)stamp/i, /gate-stamp\b(?![.:])/, /\s-nt\s/, /\.timestamp\b/, /\.sha(?=["'\x60\s]|$)/, /\.done\b/, /\.cache\b/, /\bCACHE\w*\b/, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i];
 // A MERGE_GATE read counts only in a condition: [ ], [[ ]], test or case in shell; a comparison or an if ( in JS.
 const GATE_CONDITION = /\[\[?\s[^\]]*\$\{?MERGE_GATE\b[^\]]*\]|\btest\s[^;&|]*\$\{?MERGE_GATE\b|\bcase\s+"?\$\{?MERGE_GATE\b|env\.MERGE_GATE\s*[!=]==?|[!=]==?\s*process\.env\.MERGE_GATE\b|\bif\s*\(\s*!?\s*process\.env\.MERGE_GATE\b/;
 const TOP_WINDOW = 20;
@@ -33,7 +34,7 @@ const TOP_WINDOW = 20;
 // file: a path from the top of the repo (* matches within one folder). scope: a function name, or "(top)" for the lines
 // outside any function. line: the exact trimmed line; lines: several, each of which must still match a hit. match: a
 // pattern the line must contain. Each entry must still match a hit.
-const PREFLIGHT_SKIPS = /record \w+ info true false "skipped: (no firestore config|gcloud missing|unreadable config|no functions package|no generated project|not a git checkout|no guard|no xcrun|no checker|source plist missing|no token source|no merge base|no project\.yml)" none/;
+const PREFLIGHT_SKIPS = /^(?:\[ -f "\$root\/(?![^"]*(?:stamp|pass|cache|\.ok|\.done))[\w\/.-]+" \] \|\| \{ info "skipping \w+ \([\w ]+\)"; )?record \w+ info true false "skipped: (no firestore config|gcloud missing|unreadable config|no functions package|no generated project|not a git checkout|no guard|no xcrun|no checker|source plist missing|no token source|no merge base|no project\.yml)" none(?:; return;? \})?$/;
 const GATE_XCODEBUILD = "the two gate xcodebuild runs remove every gate-*.stamp of their DerivedData first (local-build.sh --gate and release-verify.sh app_build, by remove_gate_stamps), so the phase runs; a new gate xcodebuild must do the same";
 const ALLOW = [
   { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
@@ -73,6 +74,9 @@ const ALLOW = [
     "for old in $(ls -t \"$REPLAY_CACHE_DIR\" 2>/dev/null); do",
     "[ \"$n\" -le \"$REPLAY_CACHE_KEEP\" ] || rm -f \"$REPLAY_CACHE_DIR/$old\" \"$REPLAY_CACHE_DIR/$old.coverage.json\"",
   ], reason: "writes the replay pass after a run; the merge gate still records" },
+  { file: "scripts/build/lib/xcode-project.sh", scope: "xcode_project_ready", line: 'if [ -f "$dir/project.yml" ] && [ "$dir/project.yml" -nt "$pbx" ]; then', reason: "refuses a project.yml newer than its generated project (exit 2); skips nothing" },
+  { file: "scripts/verify/preflight/checks.sh", scope: "check_xcodegen_fresh", line: 'elif [ "$src" -nt "$generated" ]; then', reason: "decides only whether to regenerate the plist copy; the [Firebase] build phase copies the plist on every build" },
+  { file: "parentodo-ios/project.yml", scope: "(top)", line: 'SCRATCH="${HOME}/Library/Caches/parentodo-architecture-rules/${TOOL_HASH}"', reason: "accepted toolchain hole: the [Arch] phase checker binary is keyed by its own source hash, like node_modules" },
   { file: "scripts/build/lib/coverage-gate.sh", scope: "coverage_gate", line: 'log "Coverage gate skipped: --phase did not select both unit and integration"', reason: "a skip by --phase selection, not by a pass" },
   { file: "scripts/verify/checks.d/50-functions-tests.sh", scope: "(top)", lines: [
     "|| { [ -L \"$modules\" ] && [ \"$(readlink \"$modules\")\" != \"$cache/node_modules\" ]; } \\",
@@ -108,9 +112,19 @@ const ALLOW = [
   { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot hit ${name%.sh}"; then', reason: "under MERGE_GATE=true lookup() leaves no hit to find" },
   { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"', reason: "the message of that hit" },
   { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot tree ${name%.sh}"; then', reason: "a check with no pass yet: it runs and gets recorded" },
-  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^(\[ .* \] \|\| )?stamp_(tree|base)=|^stamps=""$/, reason: "picks the tree and base whose passes lookup() reads; lookup() turns each hit into a run under MERGE_GATE=true" },
-  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^record (staged|all) /, reason: "writes the check passes; the merge gate still records" },
-  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^echo "run-checks: \$ran checks passed and \$hits had already passed on tree /, reason: "the summary line; under MERGE_GATE=true no check is a hit" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", lines: [
+    'stamp_tree=""',
+    'stamp_base=""',
+    '[ "$mode" != --all ] || stamp_tree="$(clean_tree || true)"',
+    'stamp_tree="$tree"',
+    'stamp_base="$(git rev-parse "$head^{tree}")"',
+    'stamps=""',
+    '[ "${PARENTODO_GATE_NO_CACHE:-}" != 1 ] || stamp_tree=""',
+  ], reason: "picks the tree and base whose passes lookup() reads; lookup() turns each hit into a run under MERGE_GATE=true" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", lines: [
+    'record staged "$stamp_base" ${passed_staged[@]+"${passed_staged[@]}"}',
+  ], reason: "writes the check passes; the merge gate still records" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", line: 'echo "run-checks: $ran checks passed and $hits had already passed on tree ${stamp_tree:0:12} ($mode on $what)"', reason: "the summary line; under MERGE_GATE=true no check is a hit" },
   { file: "scripts/verify/run-checks.sh", scope: "record", lines: [
     "node \"$home/scripts/verify/check-stamps.js\" record \"$root\" \"$slot\" \"$stamp_tree\" \"$base\" \"$@\" >/dev/null 2>&1 || true",
   ], reason: "writes the check pass; the merge gate still records" },
@@ -149,8 +163,8 @@ const ALLOW = [
   { file: "scripts/tools/validate-siri-artifact.js", scope: "validate", match: /^console\.error\(\x60Siri artifact check skipped: built with Xcode \$\{info\.DTXcode\}; Siri skills need Xcode 27\x60\);$|, skipped: "Siri skills need Xcode 27" \};$/, reason: "an Xcode 26 build has no Siri skills to check: a skip by toolchain, not by a pass" },
   { file: "scripts/verify/agent-command-policy.js", scope: "(top)", match: /^const REPLAY_CACHE_ENV = /, reason: "names the pass stores an agent command may not write; reads none" },
   { file: "scripts/verify/agent-command-rules.js", match: /^const (?:PASS_STORE|STAMP_NAME) = |^"parentodo-render-suites\.unit\.stamp", "last-verdict\.txt"|^if \(PASS_STORE\.test\(arg\) \|\| STAMP_NAME\.test\(arg\)\) return true;$|forgedPass\(\) : null;$/, reason: "names the pass stores an agent command may not write; reads none" },
-  { file: "scripts/verify/check-gate-no-skip.js", scope: "(top)", match: /^const (?:HIT|PREFLIGHT_SKIPS|GATE_XCODEBUILD) = |^\{ file: "|^".*",$|^\], reason: "/, reason: "the check's own patterns and ALLOW table" },
-  { file: "scripts/verify/check-gate-no-skip.js", match: /problems\.push\("GATE-NO-SKIP: /, reason: "a problem message" },
+  { file: "scripts/verify/check-gate-no-skip.js", scope: "(top)", match: /^const (?:HIT|PREFLIGHT_SKIPS|GATE_XCODEBUILD) = |^\{ file: "|^["'].*["'],$|^\], reason: "/, reason: "the check's own patterns and ALLOW table" },
+  { file: "scripts/verify/check-gate-no-skip.js", match: /(?:problems|warnings)\.push\("GATE-NO-SKIP(?: warning)?: /, reason: "a problem or warning message" },
   { file: "scripts/verify/check-stamps.js", scope: "(top)", line: 'const refOf = (slot) => "refs/parentodo-checks/" + slot.mode + "/" + slot.tree + (slot.mode === "staged" ? "/" + slot.base : "");', reason: "the check pass store; run-checks.sh lookup() turns every hit into a run under MERGE_GATE=true" },
   { file: "scripts/verify/check-stamps.js", scope: "staleRefs", line: 'const listed = git(cwd, ["for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", "refs/parentodo-checks/"]);', reason: "lists old passes to prune them; skips nothing" },
   { file: "scripts/verify/check-stamps.js", scope: "main", line: 'console.error("usage: check-stamps.js lookup|record <root> <all|staged> <tree> <base|-> <check id>...");', reason: "the usage message" },
@@ -171,6 +185,30 @@ function expand(root, pattern) {
   if (!pattern.includes("*")) return [pattern];
   const dir = path.dirname(pattern);
   return fs.readdirSync(path.join(root, dir)).map((f) => dir + "/" + f).filter((f) => glob(pattern).test(f)).sort();
+}
+
+// A project.yml is read as its inline build phase scripts: the other lines are blank, so a line keeps its number.
+function readSource(root, rel) {
+  const text = fs.readFileSync(path.join(root, rel), "utf8");
+  if (!/\.ya?ml$/.test(rel)) return text;
+  let key = -1;
+  let body = -1;
+  return text.split("\n").map((line) => {
+    const lead = line.length - line.trimStart().length;
+    if (key >= 0 && (line.trim() === "" || lead > key)) {
+      if (body < 0 && line.trim() !== "") body = lead;
+      return line.slice(Math.min(lead, Math.max(body, 0)));
+    }
+    key = -1;
+    const block = /^(\s*)script:\s*\|[-+]?\s*$/.exec(line);
+    if (block) {
+      key = block[1].length;
+      body = -1;
+      return "";
+    }
+    const inline = /^\s*script:\s*(\S.*)$/.exec(line);
+    return inline ? inline[1].replace(/^(["'])(.*)\1$/, "$2") : "";
+  }).join("\n");
 }
 
 const isFile = (root, rel) => {
@@ -213,8 +251,16 @@ function shellRuns(line) {
     const before = code.slice(0, m.index).replace(/(?:\s+-[\w-]+(?:=\S*)?|\s*\b\w+=\S*\s)+\s*$/, " ");
     ran.push(RUNS.test(before) ? { script: m[1] } : { script: m[1], named: true });
   }
+  for (const m of code.matchAll(DYNAMIC_PATH)) {
+    if (RUNS.test(code.slice(0, m.index).replace(/(?:\s+-[\w-]+(?:=\S*)?|\s*\b\w+=\S*\s)+\s*$/, " "))) ran.push({ dynamic: true });
+  }
+  if (INLINE_PROGRAM.test(line.replace(/\s+#\s.*$/, ""))) ran.push({ inline: true });
   return ran;
 }
+
+// A script whose own name holds a variable ("$dir/step-$s.sh"), and a shell or interpreter given its program inline.
+const DYNAMIC_PATH = /(?:^|[\s;&|({])((?:\S*\/)?[\w.-]*\$\{?\w+\}?[\w.${}-]*\.(?:sh|js|mjs|cjs|py))(?![\w.\/-])/g;
+const INLINE_PROGRAM = /(?:^|[;&|({\s])(?:node|python3?|ruby|perl)\s+(?:-[\w-]+\s+)*-e\b|(?:^|[;&|({\s])(?:ba|z)?sh\s+(?:-\w+\s+)*-c\b/;
 
 // A JS line runs a script when it calls child_process, or a function (or const arrow) of the file that does; a script
 // path in any other line (a NODE_OPTIONS --require, a list) is named. A string constant (const NAME = "text", or
@@ -259,7 +305,7 @@ function resolve(root, rel, script) {
 // (bash/sh/zsh/node <path>, ./path, "$dir/x.sh", source x || ..., a child_process call). A named script the check
 // cannot find is a problem, so a stamp read there would not go unseen. A path that is all variable (a generated ports
 // file, a check id) is not followed, and neither are tests.
-function pulled(root, rel, text, problems) {
+function pulled(root, rel, text, problems, warnings) {
   const out = [];
   const shim = /Entry-point shim\. Implementation: (scripts\/\S+)/.exec(text);
   if (shim) out.push(shim[1]);
@@ -268,13 +314,18 @@ function pulled(root, rel, text, problems) {
   text.split("\n").forEach((line, i) => {
     if (comment(rel, line)) return;
     if (js) {
-      for (const m of line.matchAll(/require\(\s*"(\.\.?\/[^"]+)"\s*\)/g)) {
-        const p = path.normalize(path.join(path.dirname(rel), m[1]));
-        const found = [p, p + ".js"].find((f) => isFile(root, f));
+      for (const m of line.matchAll(/require\(\s*(["'])(\.\.?\/[^"']+)\1\s*\)/g)) {
+        const p = path.normalize(path.join(path.dirname(rel), m[2]));
+        const found = [p, p + ".js", p + "/index.js"].find((f) => isFile(root, f));
         if (found) out.push(found);
       }
+      if (/\brequire\(\s*[^"'\s)]/.test(line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""'))) warnings.push("GATE-NO-SKIP warning: " + rel + ":" + (i + 1) + " requires a module by a computed path (" + line.trim() + "), so the check does not follow it. Fix: require it by a literal relative path.");
     }
-    for (const { script, named } of runs(line)) {
+    for (const { script, named, dynamic, inline } of runs(line)) {
+      if (dynamic || inline) {
+        warnings.push("GATE-NO-SKIP warning: " + rel + ":" + (i + 1) + (dynamic ? " runs a script by a name built from a variable" : " runs an inline program") + " (" + line.trim() + "), so the check does not follow it. Fix: if it reads a stamp, pass or cache, give it a MERGE_GATE branch; run a script file by a literal name so the check scans it.");
+        continue;
+      }
       if (/\.test\.js$/.test(script)) continue;
       const found = resolve(root, rel, script);
       if (found && FOLLOWED.test(found)) out.push(found);
@@ -284,7 +335,7 @@ function pulled(root, rel, text, problems) {
   return out;
 }
 
-function closure(root, gates, problems) {
+function closure(root, gates, problems, warnings = []) {
   const queue = FIXED.flatMap((p) => expand(root, p));
   for (const row of Object.values(gates).flat()) {
     const scripts = rowScripts(row);
@@ -299,7 +350,7 @@ function closure(root, gates, problems) {
     const rel = queue.shift();
     if (seen.has(rel)) continue;
     seen.add(rel);
-    queue.push(...pulled(root, rel, fs.readFileSync(path.join(root, rel), "utf8"), problems));
+    queue.push(...pulled(root, rel, readSource(root, rel), problems, warnings));
   }
   return [...seen].sort();
 }
@@ -323,7 +374,7 @@ function functions(lines) {
 const comment = (rel, line) => (rel.endsWith(".js") ? /^\s*(\/\/|\*)/ : /^\s*#/).test(line);
 
 function scan(root, rel) {
-  const lines = fs.readFileSync(path.join(root, rel), "utf8").split("\n");
+  const lines = readSource(root, rel).split("\n");
   const fns = functions(lines);
   const scopeOf = (i) => {
     for (const [name, [a, b]] of fns) if (i >= a && i <= b) return name;
@@ -354,8 +405,9 @@ function scan(root, rel) {
 
 function check(root) {
   const problems = [];
+  const warnings = [];
   const { GATES } = require(path.join(root, "scripts/verify/diff-risk.js"));
-  const files = closure(root, GATES, problems);
+  const files = closure(root, GATES, problems, warnings);
   const used = new Set();
   for (const hit of files.flatMap((f) => scan(root, f))) {
     const entry = ALLOW.find((a) => glob(a.file).test(hit.file) && (a.scope === undefined || a.scope === hit.scope) && (a.line === undefined || a.line === hit.line) && (a.match === undefined || a.match.test(hit.line)) && (a.lines === undefined || a.lines.includes(hit.line)));
@@ -374,7 +426,7 @@ function check(root) {
     }
     if (!used.has(a)) problems.push("GATE-NO-SKIP: the ALLOW entry for " + a.file + " " + (a.scope ? a.scope + "() " : "") + (a.line ? "'" + a.line + "' " : "") + (a.match ? a.match + " " : "") + "matches no line any more, at scripts/verify/check-gate-no-skip.js:1. Fix: remove the entry.");
   });
-  return { files, problems };
+  return { files, problems, warnings };
 }
 
 module.exports = { check };
@@ -382,7 +434,8 @@ module.exports = { check };
 if (require.main === module) {
   const at = process.argv.indexOf("--root");
   const root = path.resolve(at >= 0 ? process.argv[at + 1] : path.join(__dirname, "../.."));
-  const { problems } = check(root);
+  const { problems, warnings } = check(root);
+  for (const w of warnings) console.log(w);
   for (const p of problems) console.log(p);
   process.exit(problems.length ? 1 : 0);
 }

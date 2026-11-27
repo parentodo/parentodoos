@@ -14,6 +14,7 @@ function tree(t) {
   for (const dir of ["scripts", "parentodo-ios/scripts", "functions/tools", ".agents/skills"]) {
     fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (src) => !/node_modules|\.test\.js$/.test(src) && (fs.statSync(src).isDirectory() || /\.(?:sh|js|py)$/.test(src)) });
   }
+  fs.copyFileSync(path.join(REPO, "parentodo-ios/project.yml"), path.join(root, "parentodo-ios/project.yml"));
   const file = (rel) => path.join(root, rel);
   const edit = (rel, from, to) => {
     const text = fs.readFileSync(file(rel), "utf8");
@@ -25,7 +26,7 @@ function tree(t) {
     fs.mkdirSync(path.dirname(file(rel)), { recursive: true });
     fs.writeFileSync(file(rel), body, { mode: 0o755 });
   };
-  return { root, file, edit, addRow, put, problems: () => check(root).problems };
+  return { root, file, edit, addRow, put, problems: () => check(root).problems, warnings: () => check(root).warnings };
 }
 
 test("today's tree passes", () => {
@@ -176,4 +177,56 @@ test("an ALLOW lines item that matches no line any more fails", (t) => {
   const fx = tree(t);
   fx.edit("scripts/build/lib/render-skip.sh", "printf 'parentodo-render-suites.%s.stamp\\n' \"$1\"", "printf 'parentodo-render-suites.%s.stamp\\n' \"${1}\"");
   assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: the ALLOW entry for scripts\/build\/lib\/render-skip\.sh render_stamp_name\(\) lists 'printf 'parentodo-render-suites\.%s\.stamp\\n' "\$1"', which matches no line any more, /m);
+});
+
+// Pre-review attack r3 of gate-no-stamp, G1: every gate xcodebuild runs the preBuildScripts of project.yml.
+test("a stamp read in an inline project.yml build phase, or in a script it runs, fails", (t) => {
+  const fx = tree(t);
+  fx.edit("parentodo-ios/project.yml", "          set -euo pipefail\n          /bin/bash \"${SRCROOT}/scripts/check-habit-identifiers.sh\"\n", "          set -euo pipefail\n          [ -f \"$DERIVED_FILE_DIR/extra.stamp\" ] && exit 0\n          /bin/bash \"${SRCROOT}/../scripts/build/phase-extra.sh\"\n          /bin/bash \"${SRCROOT}/scripts/check-habit-identifiers.sh\"\n");
+  fx.put("scripts/build/phase-extra.sh", "#!/bin/bash\n" + STAMP_EXIT);
+  const found = fx.problems().join("\n");
+  assert.match(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads a stamp, pass or cache \(\[ -f "\$DERIVED_FILE_DIR\/extra\.stamp" \] && exit 0\) in its top level, .* at parentodo-ios\/project\.yml:\d+\. /m);
+  readsIn(found, "scripts/build/phase-extra.sh");
+});
+
+// G2: an ALLOW pattern that matches part of a line cleared a new read on the same line.
+test("a stamp read on the same line as an allowed skip record or run-checks record fails", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/verify/preflight/checks-scripts.sh", "\n", '\ncheck_extra() { [ -f "$HOME/.extra.stamp" ] && { record extra info true false "skipped: no guard" none; return 0; }; }\n');
+  fx.edit("scripts/verify/run-checks.sh", "\nrecord all - ", '\n[ -f "$home/.git/all.stamp" ] && exit 0; record all - ');
+  const found = fx.problems().join("\n");
+  assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/preflight\/checks-scripts\.sh reads .* in check_extra\(\), /m);
+  assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/run-checks\.sh reads .* in its top level, /m);
+});
+
+// G3: a run form the check cannot follow warns with file:line; single-quoted and extensionless requires are followed.
+test("a line the check cannot follow warns with its file and line; a single-quoted extensionless require is followed", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/verify/verify-arch.sh", "set -uo pipefail\n", 'set -uo pipefail\nfor s in extra; do bash "$SCRIPT_DIR/step-$s.sh"; done\nnode -e \'process.exit(0)\'\nbash -c "true"\n');
+  fx.edit("scripts/verify/check-schemes.js", "#!/usr/bin/env node\n", "#!/usr/bin/env node\nconst extra = require(path.join(__dirname, \"lib\", \"l10n-extra2\"));\nconst viaQuote = require('./lib/l10n-extra');\n");
+  fx.put("scripts/verify/lib/l10n-extra.js", 'if (require("fs").existsSync("x.stamp")) process.exit(0);\n');
+  const warned = fx.warnings().join("\n");
+  assert.match(warned, /^GATE-NO-SKIP warning: scripts\/verify\/verify-arch\.sh:3 runs a script by a name built from a variable /m);
+  assert.match(warned, /^GATE-NO-SKIP warning: scripts\/verify\/verify-arch\.sh:4 runs an inline program /m);
+  assert.match(warned, /^GATE-NO-SKIP warning: scripts\/verify\/verify-arch\.sh:5 runs an inline program /m);
+  assert.match(warned, /^GATE-NO-SKIP warning: scripts\/verify\/check-schemes\.js:2 requires a module by a computed path /m);
+  readsIn(fx.problems().join("\n"), "scripts/verify/lib/l10n-extra.js");
+});
+
+// G4: more pass and cache shapes.
+test("a .timestamp, .sha, .done, -nt, .cache, gate-stamp and JS CACHE read fails", (t) => {
+  const fx = tree(t);
+  const shapes = [
+    '[ "$(cat "$DERIVED_DATA_PATH/unit.timestamp")" = "$key" ] && return 0',
+    '[ "$(cat "$DERIVED_DATA_PATH/unit.sha")" = "$key" ] && return 0',
+    '[ -f "$DERIVED_DATA_PATH/unit.done" ] && return 0',
+    '[ "$DERIVED_DATA_PATH/unit.log" -nt "$IOS_DIR/Parentodo/Sources" ] && return 0',
+    '[ -f "$HOME/.cache/parentodo/unit-passed" ] && return 0',
+    '[ -f "$DERIVED_DATA_PATH/gate-stamp" ] && return 0',
+  ];
+  fx.edit("scripts/build/lib/phases.sh", "\n", "\n" + shapes.map((s, i) => "probe_" + i + "() {\n  " + s + "\n}\n").join(""));
+  fx.edit("scripts/verify/check-localization-tables.js", "#!/usr/bin/env node\n", '#!/usr/bin/env node\nconst CACHE = require("os").tmpdir();\nif (require("fs").existsSync(CACHE + "/ok")) process.exit(0);\n');
+  const found = fx.problems().join("\n");
+  shapes.forEach((_, i) => assert.match(found, new RegExp("^GATE-NO-SKIP: scripts/build/lib/phases\\.sh reads .* in probe_" + i + "\\(\\), ", "m")));
+  assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/check-localization-tables\.js reads a stamp, pass or cache \(const CACHE = /m);
 });
