@@ -292,7 +292,8 @@ function checkPassStore(program, args) {
   if (name === "node") {
     const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
     const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
-    if (/check-stamps/.test(script) || PASS_STORE.test(script)) return forgedPass();
+    const forged = (/check-stamps/.test(script) || PASS_STORE.test(script)) ? forgedPass() : null;
+    if (forged) return forged;
   }
   for (let i = 0; i < args.length; i++) {
     const redirect = REDIRECT.exec(args[i]);
