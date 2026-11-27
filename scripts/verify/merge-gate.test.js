@@ -13,6 +13,8 @@ const plan = (files) => judge(files.map((file) => ({ path: file, status: "M", ol
 // checkPush reads the push target from the environment; a test run inside a pre-push hook must not inherit one.
 delete process.env.PARENTODO_PUSH_REF;
 delete process.env.PARENTODO_PUSH_BASE;
+// Row A of a short gate sets this one, and with it checkPush judges nothing by hand.
+delete process.env.PARENTODO_GATE_ROW;
 
 function git(cwd, ...args) {
   const result = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -483,7 +485,7 @@ test("judges code edited inside a pull-only merge commit on a docs-only lane (re
   const [violation] = checkPush(repo, env);
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .*edits made inside a merge commit.* \(functions\/src\/index\.js and 1 more\).* Fix: .*run-merge-gate\.sh/);
   // review r4 nit 3: the same verdict fires for a conflict resolved on dev/build, so the Fix says how to move it to the lane.
-  assert.match(violation || "", /keeping both sides' lines, run the gate on dev\/build: scripts\/verify\/run-merge-gate\.sh --base origin\/dev\/build .*Any other edit .*undo the unpushed merge .*run 'git merge dev\/build' in the lane/);
+  assert.match(violation || "", /keeping both sides' lines, run the gate on dev\/build: scripts\/verify\/run-merge-gate\.sh --base [0-9a-f]{40} .*Any other edit .*undo the unpushed merge .*run 'git merge dev\/build' in the lane/);
   git(repo, "update-ref", "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}"), "HEAD");
   assert.deepEqual(checkPush(repo, env), []);
 });
@@ -504,4 +506,30 @@ test("judges a pull merge that reverts remote code to an older dev/build copy (r
   const env = { PARENTODO_PUSH_REF: "refs/heads/dev/build", PARENTODO_PUSH_BASE: git(repo, "rev-parse", "origin/dev/build") };
   const [violation] = checkPush(repo, env);
   assert.match(violation || "", /^MERGE-GATE: commits on dev\/build that came in without a merge .* \(functions\/src\/index\.js and 1 more\)/);
+});
+
+// Owner decision D2 at the place that binds: the real pre-push hook, the real runner and check 74.
+test("pre-push refuses a direct docs commit on dev/build until its t0 gate passed; a gate row is not asked for that stamp", () => {
+  const stub = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "receipt-stub-")), "check-review-receipts.sh");
+  fs.writeFileSync(stub, "exit 0\n");
+  const repo = repoWithLane(["docs/plans/x.md"], {
+    ...GATE_TOOLING,
+    "scripts/build/git-hooks/pre-push": here("..", "build", "git-hooks", "pre-push"),
+    "scripts/review/check-review-receipts.sh": stub,
+  });
+  git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
+  put(repo, "docs/plans/direct.md", "notes\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "--no-verify", "-m", "docs: a direct note");
+  const push = () => spawnSync("git", ["push", "origin", "dev/build"], { cwd: repo, encoding: "utf8" });
+  const refused = push();
+  assert.notEqual(refused.status, 0, "the direct commit reached dev/build: " + refused.stderr);
+  assert.match(refused.stderr, /^MERGE-GATE: commits on dev\/build that came in without a merge .* is T0 and needs the t0 gate: Only docs changed \(docs\/plans\/direct\.md\)/m);
+  const checks = (env) => spawnSync("scripts/verify/run-checks.sh", ["--commit", "HEAD"], { cwd: repo, encoding: "utf8", env: { ...process.env, ...env } });
+  assert.equal(checks({}).status, 1, "by hand on dev/build the same check refuses");
+  const row = checks({ PARENTODO_GATE_ROW: "1" });
+  assert.equal(row.status, 0, "the gate's own row would fail on the stamp it is about to record: " + row.stdout + row.stderr);
+  stamp(repo, "t0", "HEAD", "HEAD^");
+  const landed = push();
+  assert.equal(landed.status, 0, landed.stderr);
 });

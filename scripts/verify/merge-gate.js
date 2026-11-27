@@ -74,9 +74,9 @@ function pulled(cwd, commit, base = "") {
 }
 
 // A conflict resolved inside a merge commit on dev/build puts new content on dev/build that no lane gate saw.
-const ON_INTEGRATION_EDIT =
+const onIntegrationEdit = (base) =>
   " If a merge commit on dev/build itself resolved a conflict by keeping both sides' lines, run the gate on dev/build: " +
-  "scripts/verify/run-merge-gate.sh --base origin/dev/build on a clean dev/build checkout, then push again. " +
+  "scripts/verify/run-merge-gate.sh --base " + base + " on a clean dev/build checkout, then push again. " +
   "Any other edit in that merge cannot stay on dev/build: undo the unpushed merge (git reset --keep HEAD^ when it is the last commit), " +
   "run 'git merge dev/build' in the lane, resolve the conflict there, run the gate in the lane, then merge the lane again.";
 
@@ -212,7 +212,7 @@ function checkPush(cwd, env = process.env) {
   }
   for (const { start, first, last, end } of runs) {
     const tip = first && git(cwd, ["merge-base", "--is-ancestor", start, last], true) === null ? end : last;
-    judge(DIRECT + tip.slice(0, 12), start, tip, ON_INTEGRATION_EDIT);
+    judge(DIRECT + tip.slice(0, 12), start, tip, onIntegrationEdit(start));
   }
   const open = paths(cwd, target.base, "HEAD");
   if (open.length) {
@@ -220,7 +220,7 @@ function checkPush(cwd, env = process.env) {
     const cached = judged.map(([rev, files]) => blobs(cwd, rev, open.filter((f) => files.includes(f))));
     if (open.some((file) => !cached.some((at) => at.has(file) && at.get(file) === atHead.get(file)))) {
       const head = git(cwd, ["rev-parse", "HEAD"]);
-      const v = verdict(cwd, DIRECT + head.slice(0, 12), target.base, head, treeOf(cwd, head), ON_INTEGRATION_EDIT);
+      const v = verdict(cwd, DIRECT + head.slice(0, 12), target.base, head, treeOf(cwd, head), onIntegrationEdit(target.base));
       if (v) out.add(v);
     }
   }

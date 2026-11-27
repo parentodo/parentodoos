@@ -20,6 +20,8 @@ const SEALED = [
   "PARENTODO_FIGMA_NODE",
   "PARENTODO_GATE_JOBS",
   "PARENTODO_GATE_NO_CACHE",
+  // Set by row A of a short merge gate: with it, MERGE-GATE run by hand on dev/build judges nothing.
+  "PARENTODO_GATE_ROW",
   "PARENTODO_PUSH_BASE",
   "PARENTODO_PUSH_REF",
   "PARENTODO_RENDER_NO_SKIP",
