@@ -66,7 +66,7 @@ json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 # i.e. the integration line takes a lane. A lane merging dev/build into itself is the other direction.
 on_integration_line() {
   local integ
-  integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
+  integ="$(git rev-parse --verify --quiet refs/heads/dev/build 2>/dev/null || true)"
   [ -z "$integ" ] || is_ancestor "$1" "$integ"
 }
 
@@ -383,7 +383,7 @@ cmd_verify_merge() {
 }
 
 cmd_range() {
-  local base="${1:-dev/build}" merge_base
+  local base="${1:-refs/heads/dev/build}" merge_base
   resolve_commit "$base" >/dev/null
   merge_base="$(git merge-base "$base" HEAD)" || fail "HEAD and $base share no history"
   printf '%s..%s\n' "$merge_base" "$(resolve_commit HEAD)"

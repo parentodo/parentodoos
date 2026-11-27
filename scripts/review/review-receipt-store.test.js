@@ -102,6 +102,22 @@ test("a receipt exported from one clone and imported into another lets that clon
   assert.match(outputOf(refused), /REPORT-COPY: the store copy .* no longer has sha256/);
 });
 
+// Review r1 finding 1: git reads refs/tags/dev/build before refs/heads/dev/build, so a tag named dev/build on the lane
+// head made an unlanded receipt with no copies count as landed, and an edited report passed.
+test("a tag named dev/build does not stand in for the dev/build branch", (t) => {
+  const { repo, base, head } = recordedLane(t);
+  const { reportSha256, laneReportSha256, ...old } = readReceipt(repo, head);
+  writeReceipt(repo, head, old);
+  git(repo, "tag", "dev/build", head);
+  fs.appendFileSync(old.reportPath, "\nedited after the review\n");
+  const reported = run(repo, ["verify-report", head]);
+  assert.notEqual(reported.status, 0, "the dev/build branch does not hold the head, whatever a tag says");
+  assert.match(reported.stderr, /REPORT-COPY: .* has no reportSha256, .* is not in local dev\/build/);
+  const range = run(repo, ["range"]);
+  assert.equal(range.status, 0, range.stderr);
+  assert.equal(range.stdout.trim(), base + ".." + head, "range takes the dev/build branch, not the tag on HEAD");
+});
+
 test("export refuses a receipt that has no report copies", (t) => {
   const { repo, base, head } = recordedLane(t);
   const { reportSha256, ...old } = readReceipt(repo, head);
@@ -149,10 +165,10 @@ function importTarget(t) {
   const sandbox = tmpDir(t, "parentodo-import-tmp-");
   const bundleDir = tmpDir(t, "parentodo-bundle-");
   let n = 0;
-  const importing = (list, extra = []) => {
+  const importing = (list, extra = [], env = {}) => {
     const bundle = path.join(bundleDir, "b" + (n += 1) + ".tar");
     fs.writeFileSync(bundle, tarOf(list));
-    return run(b, ["import", bundle, ...extra], { TMPDIR: sandbox });
+    return run(b, ["import", bundle, ...extra], { TMPDIR: sandbox, ...env });
   };
   return { a, b, head, receipt, entries, importing, sandbox };
 }
@@ -202,6 +218,25 @@ test("import refuses a bad member, link, copy or receipt before it writes anythi
   assert.deepEqual(fs.readdirSync(receiptDir(b)).sort(), [head + ".json", "reports"]);
 });
 
+// Review r1 finding 2: record refuses a human: reviewer when an agent records it, and import has to as well.
+test("import refuses a human reviewer's receipt when an agent session imports it, as record does", (t) => {
+  const { b, head, receipt, entries, importing } = importTarget(t);
+  const [json, review, lane] = entries;
+  const body = Buffer.concat([Buffer.from(review.body), Buffer.from("Reviewer: human:owner\n")]);
+  const human = [
+    { name: json.name, body: JSON.stringify({ ...receipt, reviewer: "human:owner", reportSha256: sha256(body) }, null, 2) },
+    { name: "reports/" + sha256(body) + ".md", body },
+    lane,
+  ];
+  const TERMINAL = { AI_AGENT: "", CLAUDECODE: "", CLAUDE_CODE_SESSION_ID: "", CODEX_THREAD_ID: "", CODEX_SANDBOX: "", OPENCODE: "", CURSOR_AGENT: "", GEMINI_CLI: "" };
+  const byAgent = importing(human, [], { ...TERMINAL, CLAUDECODE: "1" });
+  assert.notEqual(byAgent.status, 0, "an agent session may not bring in a review by a person");
+  assert.match(byAgent.stderr, /REVIEWER-ID: an agent session cannot record a review by a person \(human:owner\)/);
+  const byPerson = importing(human, [], TERMINAL);
+  assert.equal(byPerson.status, 0, byPerson.stderr);
+  assert.equal(readReceipt(b, head).reviewer, "human:owner");
+});
+
 // A repo whose dev/build commits scripts/review, a lane branched there, and the lane's and dev/build's copies of the tool.
 function toolRepo(t) {
   const repo = makeRepo(t);
@@ -241,6 +276,9 @@ test("record and import refuse a lane's copy of the tool once dev/build changed 
   const stale = recordWith(own);
   assert.notEqual(stale.status, 0, "an older copy of the tool must not record");
   assert.match(stale.stderr, /TOOL-STALE: .*scripts\/review is not local dev\/build's scripts\/review .*Fix: merge dev\/build into the lane, or run dev\/build's copy/);
+  git(repo, "tag", "dev/build", "HEAD");
+  assert.match(recordWith(own).stderr, /TOOL-STALE: /, "a tag named dev/build on the lane does not make the lane's copy current");
+  git(repo, "tag", "-d", "dev/build");
   const bundle = path.join(tmpDir(t, "parentodo-bundle-"), "none.tar");
   fs.writeFileSync(bundle, tarOf([]));
   assert.match(tool(own, ["import", bundle]).stderr, /TOOL-STALE: /);

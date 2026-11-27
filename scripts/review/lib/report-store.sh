@@ -7,7 +7,8 @@
 # reportSha256 and laneReportSha256. verify-report reads only that copy and hashes it again, so a report edited, moved
 # or missing at its path after the review changes nothing, and a changed or missing copy fails. A receipt with no
 # reportSha256 was recorded before the copies; it keeps reading its paths only when its head is already in local
-# dev/build, which no unlanded head is.
+# dev/build, which no unlanded head is. dev/build is always refs/heads/dev/build here: git would read a tag of that
+# name first.
 
 REPORT_SHA='^[0-9a-f]{64}$'
 HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
@@ -34,7 +35,7 @@ stored_report() {
   sum="$(field "$key" "$receipt")"
   if [ -z "$sum" ]; then
     head="$(field headSha "$receipt")"
-    integ="$(git rev-parse --verify --quiet 'dev/build^{commit}' || true)"
+    integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}' || true)"
     if [ -z "$(field reportSha256 "$receipt")" ] && [ -n "$integ" ] && [ -n "$head" ] && is_ancestor "$head" "$integ"; then
       STORED_FILE="$path"
       [ -f "$path" ] && return 0
@@ -74,14 +75,14 @@ tool_dir_lines() {
 # then refuses the receipt only at merge time. Without a dev/build that has scripts/review there is nothing to compare.
 tool_current_rule() {
   local integ ref mine base
-  integ="$(git rev-parse --verify --quiet 'dev/build^{commit}')" || return 0
+  integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}')" || return 0
   ref="$(tool_tree_lines "$integ")"
   [ -n "$ref" ] || return 0
   mine="$(tool_dir_lines)"
   [ "$mine" != "$ref" ] || return 0
   base="$(git merge-base HEAD "$integ" 2>/dev/null || true)"
   if [ -n "$base" ] && [ "$mine" = "$(tool_tree_lines HEAD)" ] && git diff --quiet "$base" "$integ" -- scripts/review; then return 0; fi
-  RULE_REASON="TOOL-STALE: $SCRIPT_DIR is not local dev/build's scripts/review (${integ:0:12}), and dev/build changed scripts/review after this HEAD${base:+ branched at ${base:0:12}}, so this copy may miss a rule dev/build has, at $SCRIPT_DIR/review-receipt.sh:1. Fix: merge dev/build into the lane, or run dev/build's copy from here: d=\$(mktemp -d); git archive dev/build scripts | tar -x -C \"\$d\"; bash \"\$d/scripts/review/review-receipt.sh\" <same arguments>."
+  RULE_REASON="TOOL-STALE: $SCRIPT_DIR is not local dev/build's scripts/review (${integ:0:12}), and dev/build changed scripts/review after this HEAD${base:+ branched at ${base:0:12}}, so this copy may miss a rule dev/build has, at $SCRIPT_DIR/review-receipt.sh:1. Fix: merge dev/build into the lane, or run dev/build's copy from here: d=\$(mktemp -d); git archive refs/heads/dev/build scripts | tar -x -C \"\$d\"; bash \"\$d/scripts/review/review-receipt.sh\" <same arguments>."
   return 1
 }
 
@@ -155,6 +156,12 @@ import_rule() {
     return 0
   fi
   identity_rule "$reviewer" "$(field author "$receipt")" || return 1
+  case "$reviewer" in human:*)
+    if recorder_is_agent; then
+      RULE_REASON="REVIEWER-ID: an agent session cannot record a review by a person ($reviewer), and import is no way around that. Fix: the person runs this import in their own terminal."
+      return 1
+    fi ;;
+  esac
   report_rule "$review_copy" "$head" "$verdict" "$reviewer" || return 1
   [ "$verdict" = APPROVE ] || return 0
   lane_status_line_rule "$lane_copy" "$head" || return 1
