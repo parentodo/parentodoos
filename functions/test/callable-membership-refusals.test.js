@@ -54,23 +54,6 @@ test("every exported callable is in exactly one table, so a new callable has to 
   assert.deepEqual(stale, [], "a table entry names a callable functions/index.js no longer exports");
 });
 
-const FAMILY_NOT_FOUND = ["commitChainShift", "archiveTodo", "restoreTodo", "hardDeleteExpiredTodo", "upgradeGuide",
-  "unsubscribeGuide", "archiveMember", "restoreMember"];
-
-for (const name of FAMILY_NOT_FOUND) {
-  test(name + " answers family_not_found as not-found with details.reason", async () => {
-    refusal = "family_not_found";
-    await assert.rejects(
-      exported[name].run({ auth: { uid: "uid-1", token: {} }, data: MEMBERSHIP[name](), rawRequest: { headers: {} } }),
-      (error) => {
-        assert.equal(error.code, "not-found", name + ": " + error.code + " " + error.message);
-        assert.deepEqual(error.details, { reason: "family_not_found" }, name + " details");
-        return true;
-      },
-    );
-  });
-}
-
 for (const reason of ["not_family_member", "not_active_parent"]) {
   for (const name of Object.keys(MEMBERSHIP)) {
     test(name + " answers " + reason + " as permission-denied with details.reason", async () => {

@@ -35,7 +35,6 @@ function lifecycleError(error, context = {}) {
   if (["not_family_member", "not_active_parent", "actor_member_mismatch"].includes(error?.message)) {
     return new HttpsError("permission-denied", error.message, { reason: error.message });
   }
-  if (error?.message === "family_not_found") return new HttpsError("not-found", error.message, { reason: error.message });
   if (["stale_updated_at", "invalid_archive_transition", "invalid_restore_transition", "todo_not_expired"].includes(error?.message)) {
     return new HttpsError("failed-precondition", "Todo state has changed.");
   }
