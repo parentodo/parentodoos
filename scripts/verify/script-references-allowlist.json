@@ -64,5 +64,8 @@
   },
   "scripts/verify/checks.d/62-pinned-test-values.sh": {
     "reason": "run by scripts/verify/run-checks.sh, which the pre-commit, commit-msg and pre-push git hooks call; it runs every scripts/verify/checks.d/*.sh with --staged, --commit-msg or --all"
+  },
+  "scripts/verify/rules-test-user-privacy-fields.js": {
+    "reason": "unverified: required by scripts/verify/test-firestore-rules.js (the emulator rules suite, run by scripts/verify/run-rules-suite.sh); the reference scan does not see the relative require, same as the other rules-test-* files"
   }
 }
