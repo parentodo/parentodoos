@@ -159,11 +159,17 @@ async function purgeLastParentFamilies(ctx) {
   return null;
 }
 
-// Step 6.
+// Step 6. A user still linked to a missing family is the only trace an old revision's final pass leaves when it
+// deletes a family created again at a purged ID, and deleting the user erases it, so the deletion logs it first.
 async function deleteUserDocuments(ctx) {
+  const userRef = ctx.db.collection("users").doc(ctx.uid);
+  const familyId = (await userRef.get()).data()?.family_id;
+  if (typeof familyId === "string" && familyId && !(await ctx.db.collection("family").doc(familyId).get()).exists) {
+    logger.error("deleted_user_dangling_family", { databaseId: ctx.databaseId, familyId });
+  }
   const batch = ctx.db.batch();
   batch.delete(ctx.db.collection("inviteLookupRateLimits").doc(ctx.uid));
-  batch.delete(ctx.db.collection("users").doc(ctx.uid));
+  batch.delete(userRef);
   await batch.commit();
 }
 

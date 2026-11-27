@@ -3,7 +3,9 @@
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits") and the tombstone
 # guard in validFamilyCreate (ForgedRecreate), which scripts/verify/rules-test-account-deletion.js pins instead.
-sync 3aa07f18
+# r7 (2026-11-27): step 6 logs deleted_user_dangling_family before it deletes a user linked to a missing family. A log
+# line only: no state or step order the model holds changes.
+sync 8c79e15d
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js
