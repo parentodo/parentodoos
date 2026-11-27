@@ -200,13 +200,13 @@
     "from": "js: checks a merge being concluded on dev/build, and ignores lane branches and docs",
     "to": "js: checks a merge being concluded on dev/build, and ignores lane branches",
     "reason": "Lead call D3: a docs merge now needs the t0 gate, so docs are no longer ignored; the docs case moved to 'a docs merge needs the t0 gate for its tree and its first parent', and the test still proves the staged refusal and that lane branches are not judged.",
-    "commit": "0000000"
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
   },
   {
     "file": "scripts/verify/merge-gate.test.js",
     "from": "js: a direct docs or tests commit on dev/build needs no gate; a direct logic commit does",
     "to": "js: a direct docs commit on dev/build needs the t0 gate, a direct app test commit the full gate",
     "reason": "Owner decision D2 (2026-11-27): a direct commit needs no receipt and always its tier gate; the test now proves the t0 refusal and pass for docs, the full gate for an app test, and still the refusal of direct logic.",
-    "commit": "0000000"
+    "commit": "9f0bb52381d1d4045fb070f0047634944ed667d7"
   }
 ]
