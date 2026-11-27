@@ -83,7 +83,7 @@ function splitCommands(line, runsOutput = false) {
   let flagParen = false;
   // Open "${" (zsh counts the braces nested in it), inside which a "#" is text, not a comment.
   let paramDepth = 0;
-  // The last "$" read as plain text, so an escaped "\${" or the PID "$${" opens no "${".
+  // The last "$" read as plain text, so an escaped "\${" opens no "${". zsh reads "$${" as one, bash as the PID and "{".
   let dollarAt = -1;
   // The end of a "(( ... ))" arithmetic command, where zsh reads "#x" as a character code.
   let arithmeticEnd = -1;
@@ -155,11 +155,16 @@ function splitCommands(line, runsOutput = false) {
     // shell may not read a comment ("${", "(( ))", an array), the "#" is text and the lines after it are read as well.
     if (c === "#" && (!hasToken || inArray && /[\s(]/.test(line[i - 1]))) {
       const nl = line.indexOf("\n", i);
-      if (!paramDepth && !inArray && i > arithmeticEnd) {
+      if (!paramDepth && !inArray && i > arithmeticEnd && (i === 0 || /[ \t\n;&|]/.test(line[i - 1]))) {
         i = (nl === -1 ? line.length : nl) - 1;
         continue;
       }
-      if (nl !== -1) commands.push(...splitCommands(line.slice(nl + 1), runsOutput));
+      // Text with no quote, escape, substitution, paren or brace leaves both readings in the same state at the newline.
+      // A re-read is a whole pass, so it is charged twice: a line of such "#"s spends the budget in a few passes.
+      if (nl !== -1 && /['"`\\$(){}<>]/.test(line.slice(i, nl))) {
+        charge(line.length - nl);
+        commands.push(...splitCommands(line.slice(nl + 1), runsOutput));
+      }
     }
     if (c === "\\" && i + 1 < line.length) {
       if (line[i + 1] === "\n") { i++; continue; }
@@ -171,7 +176,7 @@ function splitCommands(line, runsOutput = false) {
     if (c === "$" && line[i + 1] === "$") {
       current += "$$";
       hasToken = true;
-      i++;
+      dollarAt = ++i;
       continue;
     }
     // $"..." (locale quoting) is a double-quoted word.

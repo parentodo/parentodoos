@@ -233,7 +233,7 @@ function expandBraces(word, budget) {
 
 // "${x:-push}" is "push" when x is unset, so the line is judged with each default in place as well. The name may carry
 // zsh flags ("${(q)x", "${=x"), a subscript ("${a[1]") or be a special parameter ("${@").
-const PARAM_DEFAULT = /\$\{(?:\([^()]*\))?[=~^]*(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?|\d+|[@*#?$!-])?:?[-=+]([^{}]*)\}/g;
+const PARAM_DEFAULT = /\$\{(?:\([^()]*\))?[=~^]*(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?|\d+|[@*#?$!-])?(?:::=|:?[-=+])([^{}]*)\}/g;
 function withDefaults(line) {
   for (let before = ""; before !== line;) {
     charge(line.length);
