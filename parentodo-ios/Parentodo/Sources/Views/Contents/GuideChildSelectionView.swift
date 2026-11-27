@@ -1,16 +1,6 @@
 import SwiftUI
 
-struct GuideChildSelectionState {
-    private(set) var selectedChild: FamilyMemberInfo?
-    private(set) var showDatePicker: Bool
-    private(set) var entryYearAdjust: Int
-
-    mutating func select(_ child: FamilyMemberInfo) {
-        selectedChild = child
-        entryYearAdjust = 0
-        showDatePicker = child.birthDate == nil
-    }
-
+extension GuideChildSelectionState {
     static func birthDateText(_ date: Date, deviceCalendar: Calendar = .current) -> String {
         let calendar = Calendar.gregorian(matching: deviceCalendar)
         let year = calendar.component(.year, from: date)
@@ -22,12 +12,10 @@ struct GuideChildSelectionState {
 
 struct GuideChildSelectionView: View {
     let availableChildren: [FamilyMemberInfo]
-    @Binding var selectedChild: FamilyMemberInfo?
-    @Binding var showDatePicker: Bool
-    @Binding var pickedDate: Date
-    @Binding var entryYearAdjust: Int
+    @Binding var selection: GuideChildSelectionState
     /// The latest birth date the picker allows; nil hides the picker.
     let latestBirthDate: Date?
+    let onSelect: (FamilyMemberInfo) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.space12) {
@@ -54,11 +42,11 @@ struct GuideChildSelectionView: View {
                     HStack(spacing: DSSpacing.space12) {
                         ForEach(availableChildren) { child in
                             Button {
-                                select(child)
+                                onSelect(child)
                             } label: {
                                 ChildDateCard(
                                     child: child,
-                                    isSelected: selectedChild?.id == child.id
+                                    isSelected: selection.selectedChild?.id == child.id
                                 )
                             }
                             .buttonStyle(.plain)
@@ -72,7 +60,7 @@ struct GuideChildSelectionView: View {
                                 )
                             )
                             .accessibilityValue(
-                                selectedChild?.id == child.id
+                                selection.selectedChild?.id == child.id
                                     ? AppStrings.guides(
                                         "content.assignment.child.accessibility.selected",
                                         defaultValue: "Selected"
@@ -83,7 +71,7 @@ struct GuideChildSelectionView: View {
                                     )
                             )
                             .accessibilityAddTraits(
-                                selectedChild?.id == child.id ? .isSelected : []
+                                selection.selectedChild?.id == child.id ? .isSelected : []
                             )
                             .accessibilityIdentifier("contents-guide-child-\(child.id)")
                         }
@@ -92,35 +80,23 @@ struct GuideChildSelectionView: View {
                 }
             }
 
-            if selectedChild != nil && selectedChild?.birthDate == nil, let latestBirthDate {
+            if selection.showsBirthDatePicker, let latestBirthDate {
                 GuideBirthDatePicker(
-                    childName: selectedChild?.name,
+                    childName: selection.selectedChild?.name,
                     latestBirthDate: latestBirthDate,
-                    showDatePicker: $showDatePicker,
-                    pickedDate: $pickedDate
+                    pickedDate: $selection.pickerDate,
+                    onConfirm: { selection.confirmBirthDate() }
                 )
             }
         }
-    }
-
-    private func select(_ child: FamilyMemberInfo) {
-        var state = GuideChildSelectionState(
-            selectedChild: selectedChild,
-            showDatePicker: showDatePicker,
-            entryYearAdjust: entryYearAdjust
-        )
-        state.select(child)
-        selectedChild = state.selectedChild
-        showDatePicker = state.showDatePicker
-        entryYearAdjust = state.entryYearAdjust
     }
 }
 
 private struct GuideBirthDatePicker: View {
     let childName: String?
     let latestBirthDate: Date
-    @Binding var showDatePicker: Bool
     @Binding var pickedDate: Date
+    let onConfirm: () -> Void
 
     var body: some View {
         VStack(spacing: DSSpacing.space8) {
@@ -152,7 +128,7 @@ private struct GuideBirthDatePicker: View {
                 size: .medium,
                 accessibilityIdentifier: "contents-birthdate-confirm"
             ) {
-                showDatePicker = false
+                onConfirm()
             }
         }
         .padding(.horizontal, DSSpacing.space24)

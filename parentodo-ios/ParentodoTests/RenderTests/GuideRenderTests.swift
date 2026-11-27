@@ -87,11 +87,9 @@ struct GuideContentsRenderTests {
         )
         let view = GuideChildSelectionView(
             availableChildren: [child],
-            selectedChild: .constant(child),
-            showDatePicker: .constant(false),
-            pickedDate: .constant(.now),
-            entryYearAdjust: .constant(0),
-            latestBirthDate: .now
+            selection: .constant(GuideChildSelectionState(selectedChild: child)),
+            latestBirthDate: .now,
+            onSelect: { _ in }
         )
         let image = RenderTestHelpers.render(view)
         #expect(image != nil)
@@ -126,7 +124,7 @@ struct GuideContentsRenderTests {
             entryYearAdjust: 4
         )
 
-        bornSelection.select(bornChild)
+        bornSelection.select(bornChild, latestBirthDate: .now)
 
         #expect(bornSelection.selectedChild?.id == bornChild.id)
         #expect(bornSelection.entryYearAdjust == 0)
@@ -142,7 +140,7 @@ struct GuideContentsRenderTests {
             entryYearAdjust: -2
         )
 
-        missingBirthDateSelection.select(childWithoutBirthDate)
+        missingBirthDateSelection.select(childWithoutBirthDate, latestBirthDate: .now)
 
         #expect(missingBirthDateSelection.selectedChild?.id == childWithoutBirthDate.id)
         #expect(missingBirthDateSelection.entryYearAdjust == 0)

@@ -81,15 +81,14 @@ struct GuideDesignCaptureRenderTests {
                     anchorDate: child.birthDate,
                     entryYear: nil,
                     items: resolvedItems(guide),
-                    needsBirthDate: child.birthDate == nil,
                     latestBirthDate: .now
                 )
             },
             isSaving: false,
-            selectedChild: .constant(selected),
-            showDatePicker: .constant(showDatePicker),
-            pickedDate: .constant(Self.child.birthDate ?? .now),
-            entryYearAdjust: .constant(0),
+            selection: .constant(GuideChildSelectionState(
+                selectedChild: selected, showDatePicker: showDatePicker, pickedDate: Self.child.birthDate ?? .now
+            )),
+            onSelect: { _ in },
             onClose: {},
             onSave: {}
         )

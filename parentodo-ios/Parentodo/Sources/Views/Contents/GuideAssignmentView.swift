@@ -8,19 +8,17 @@ struct GuideAssignmentView: View {
     let entryYearAdjustmentDisplay: String
     let preview: GuidePreview?
     let isSaving: Bool
-    @Binding var selectedChild: FamilyMemberInfo?
-    @Binding var showDatePicker: Bool
-    @Binding var pickedDate: Date
-    @Binding var entryYearAdjust: Int
+    @Binding var selection: GuideChildSelectionState
+    let onSelect: (FamilyMemberInfo) -> Void
     let onClose: () -> Void
     let onSave: () -> Void
 
     private var isSaveEnabled: Bool {
-        selectedChild != nil && !isSaving && preview?.canSave == true
+        selection.selectedChild != nil && !isSaving && preview?.canSave == true
     }
 
     private var saveBlockedHint: String? {
-        guard selectedChild != nil, preview?.isAnchorReady == false else { return nil }
+        guard selection.selectedChild != nil, preview?.isAnchorReady == false else { return nil }
         return AppStrings.common(
             "contents.assignment.birth_date_required",
             defaultValue: "Confirm the birth date to continue."
@@ -37,21 +35,19 @@ struct GuideAssignmentView: View {
                         .padding(.bottom, DSSpacing.space12)
                     GuideChildSelectionView(
                         availableChildren: availableChildren,
-                        selectedChild: $selectedChild,
-                        showDatePicker: $showDatePicker,
-                        pickedDate: $pickedDate,
-                        entryYearAdjust: $entryYearAdjust,
-                        latestBirthDate: preview?.latestBirthDate
+                        selection: $selection,
+                        latestBirthDate: preview?.latestBirthDate,
+                        onSelect: onSelect
                     )
-                    if isSchoolGuide, selectedChild != nil, let entryYearDisplay {
+                    if isSchoolGuide, selection.selectedChild != nil, let entryYearDisplay {
                         GuideSchoolEntryYearAdjustment(
                             entryYearDisplay: entryYearDisplay,
                             adjustmentDisplay: entryYearAdjustmentDisplay,
-                            entryYearAdjust: $entryYearAdjust
+                            entryYearAdjust: $selection.entryYearAdjust
                         )
                     }
                     GuideItemPreviewSection(
-                        selectedChild: selectedChild,
+                        selectedChild: selection.selectedChild,
                         resolvedItems: preview?.items ?? []
                     )
                 }

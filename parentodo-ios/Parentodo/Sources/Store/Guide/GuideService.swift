@@ -91,8 +91,27 @@ final class GuideService {
             anchorDate: anchorDate,
             entryYear: entryYear,
             items: items,
-            needsBirthDate: child.birthDate == nil,
             latestBirthDate: now
+        )
+    }
+
+    func select(_ child: FamilyMemberInfo, in selection: inout GuideChildSelectionState) {
+        selection.select(child, latestBirthDate: store.clock())
+    }
+
+    func preview(guideId: String, selection: GuideChildSelectionState) -> GuidePreview? {
+        guard let child = selection.selectedChild else { return nil }
+        return preview(
+            guideId: guideId, childId: child.id, entryYearAdjust: selection.entryYearAdjust,
+            pickedBirthDate: selection.pickedBirthDate
+        )
+    }
+
+    func add(guideId: String, selection: GuideChildSelectionState) async throws -> GuideAddResult {
+        guard let child = selection.selectedChild else { return .notReady }
+        return try await add(
+            guideId: guideId, childId: child.id, entryYearAdjust: selection.entryYearAdjust,
+            pickedBirthDate: selection.pickedBirthDate
         )
     }
 

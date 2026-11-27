@@ -11,12 +11,9 @@ struct GuideDetailView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var step: Step = .todoTitlePreview
-    @State private var selectedChild: FamilyMemberInfo?
+    @State private var selection = GuideChildSelectionState()
     @State private var isSaving = false
     @State private var saveState = GuideSaveState()
-    @State private var showDatePicker = false
-    @State private var pickedDate: Date?
-    @State private var entryYearAdjust = 0
 
     private var availableChildren: [FamilyMemberInfo] {
         store.guides?.eligibleChildren(guideId: guide.id) ?? []
@@ -26,25 +23,8 @@ struct GuideDetailView: View {
         guide.anchorType == .schoolEntryDate
     }
 
-    /// Only a child picked without a birth date sends one: if the stored child loses its birth date while
-    /// this sheet is open, the preview then has no anchor instead of anchoring on the picker's default.
-    private var pickedBirthDate: Date? {
-        guard selectedChild?.birthDate == nil, !showDatePicker else { return nil }
-        return pickedDate
-    }
-
-    private var pickedDateBinding: Binding<Date> {
-        Binding(get: { pickedDate ?? preview?.latestBirthDate ?? .distantPast }, set: { pickedDate = $0 })
-    }
-
     private var preview: GuidePreview? {
-        guard let child = selectedChild else { return nil }
-        return store.guides?.preview(
-            guideId: guide.id,
-            childId: child.id,
-            entryYearAdjust: entryYearAdjust,
-            pickedBirthDate: pickedBirthDate
-        )
+        store.guides?.preview(guideId: guide.id, selection: selection)
     }
 
     private var entryYearDisplay: String? {
@@ -58,7 +38,8 @@ struct GuideDetailView: View {
     }
 
     private var entryYearAdjustmentDisplay: String {
-        let signedAdjustment = entryYearAdjust > 0 ? "+\(entryYearAdjust)" : "\(entryYearAdjust)"
+        let adjust = selection.entryYearAdjust
+        let signedAdjustment = adjust > 0 ? "+\(adjust)" : "\(adjust)"
         return String(
             format: AppStrings.guides(
                 "content.assignment.entry_year.adjusted",
@@ -90,19 +71,13 @@ struct GuideDetailView: View {
                     entryYearAdjustmentDisplay: entryYearAdjustmentDisplay,
                     preview: preview,
                     isSaving: isSaving,
-                    selectedChild: $selectedChild,
-                    showDatePicker: $showDatePicker,
-                    pickedDate: pickedDateBinding,
-                    entryYearAdjust: $entryYearAdjust,
+                    selection: $selection,
+                    onSelect: { child in store.guides?.select(child, in: &selection) },
                     onClose: { dismiss() },
                     onSave: { startGuideSave() }
                 )
                 .background(DSColor.surfacePage)
                 .toolbar(.hidden, for: .navigationBar)
-                .onChange(of: showDatePicker) { _, isShowing in
-                    // The picker's default is fixed when it first opens, so the preview and the save share one anchor.
-                    if isShowing, pickedDate == nil { pickedDate = preview?.latestBirthDate }
-                }
                 .alert(saveConfirmationMessage, isPresented: saveConfirmationBinding) {
                     Button(AppStrings.common("app.action.confirm", defaultValue: "Confirm")) {
                         saveState.savedCount = nil
@@ -159,17 +134,12 @@ struct GuideDetailView: View {
     }
 
     private func saveGuide() async {
-        guard let child = selectedChild, let guides = store.guides else { return }
+        guard let guides = store.guides else { return }
         isSaving = true
         defer { isSaving = false }
 
         do {
-            let result = try await guides.add(
-                guideId: guide.id,
-                childId: child.id,
-                entryYearAdjust: entryYearAdjust,
-                pickedBirthDate: pickedBirthDate
-            )
+            let result = try await guides.add(guideId: guide.id, selection: selection)
             if case let .added(createdCount) = result {
                 saveState.recordSuccess(savedCount: createdCount)
             }

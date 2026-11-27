@@ -64,6 +64,13 @@ struct GuideServicePreviewTests {
                                 guideId: guide.id, childId: child.id, entryYearAdjust: adjust, pickedBirthDate: pick
                             ))
                             expect(preview, matches: state, deviceCalendar: calendar)
+                            let selection = GuideChildSelectionState(
+                                selectedChild: child, showDatePicker: state.showDatePicker,
+                                entryYearAdjust: adjust, pickedDate: state.pickedDate
+                            )
+                            let sheetPreview = try #require(service.preview(guideId: guide.id, selection: selection))
+                            expect(sheetPreview, matches: state, deviceCalendar: calendar)
+                            #expect(selection.showsBirthDatePicker == Reference.showsBirthDatePicker(state))
                             compared += 1
                         }
                     }
@@ -92,7 +99,6 @@ struct GuideServicePreviewTests {
             "\(label)"
         )
         #expect(preview.isAnchorReady == Reference.anchorIsReady(state), "\(label)")
-        #expect(preview.needsBirthDate == Reference.showsBirthDatePicker(state), "\(label)")
         #expect(preview.latestBirthDate == Self.now, "\(label)")
     }
 

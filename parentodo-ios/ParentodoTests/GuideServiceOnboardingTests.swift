@@ -134,6 +134,93 @@ struct GuideServiceOnboardingTests {
         #expect(repo.capturedGuide?.items.count == preview.remainingCount)
     }
 
+    @Test("a child without a birth date sends the picked date only after Confirm")
+    func pickedBirthDateIsSentOnlyAfterConfirm() async throws {
+        let repo = MockTodoRepository()
+        let now = Fixtures.instant("2031-06-01T03:00:00Z")
+        let store = Fixtures.store(now: now, calendar: Self.calendar, todoRepo: repo)
+        let guide = Fixtures.guide("birth", anchorType: .birthDate)
+        let undated = Fixtures.child("undated", birthDate: nil)
+        store.availableGuides = [guide]
+        store.familyId = "family-1"
+        store.currentUserId = "user-1"
+        store.members = [Fixtures.parent(userId: "user-1"), undated]
+        let service = try #require(store.guides)
+        var selection = GuideChildSelectionState()
+
+        service.select(undated, in: &selection)
+        #expect(selection.showDatePicker)
+        #expect(selection.showsBirthDatePicker)
+        #expect(selection.pickerDate == now)
+
+        let picked = Fixtures.instant("2031-01-15T03:00:00Z")
+        selection.pickerDate = picked
+        let whilePicking = try #require(service.preview(guideId: guide.id, selection: selection))
+        #expect(whilePicking.anchorDate == nil)
+        #expect(!whilePicking.canSave)
+        #expect(try await service.add(guideId: guide.id, selection: selection) == .notReady)
+        #expect(repo.createTodosCalled == false)
+
+        selection.confirmBirthDate()
+        let anchor = ScheduleResolver.resolveAnchorDate(
+            anchorType: guide.anchorType, birthDate: picked, isBorn: true, schoolSystem: nil
+        )
+        let confirmed = try #require(service.preview(guideId: guide.id, selection: selection))
+        #expect(confirmed.anchorDate == anchor)
+        #expect(confirmed.canSave)
+
+        let result = try await service.add(guideId: guide.id, selection: selection)
+
+        #expect(result == .added(createdCount: confirmed.remainingCount))
+        #expect(repo.capturedGuideAnchorDate == anchor)
+        #expect(repo.capturedMemberId == undated.id)
+    }
+
+    @Test("the picker's date is fixed when it first opens and kept across children")
+    func pickerDateIsFixedWhenThePickerFirstOpens() throws {
+        let store = Fixtures.store(now: Self.now, calendar: Self.calendar)
+        let first = Fixtures.child("first", birthDate: nil)
+        let dated = Fixtures.child("dated", birthDate: Fixtures.instant("2020-02-02T03:00:00Z"))
+        let second = Fixtures.child("second", birthDate: nil)
+        store.members = [first, dated, second]
+        let service = try #require(store.guides)
+        var selection = GuideChildSelectionState()
+
+        service.select(dated, in: &selection)
+        #expect(!selection.showDatePicker)
+
+        service.select(first, in: &selection)
+        #expect(selection.pickerDate == Self.now)
+        let picked = Fixtures.instant("2025-05-05T03:00:00Z")
+        selection.pickerDate = picked
+        selection.confirmBirthDate()
+
+        service.select(second, in: &selection)
+        #expect(selection.showDatePicker)
+        #expect(selection.pickerDate == picked)
+        #expect(selection.pickedBirthDate == nil)
+    }
+
+    @Test("a child picked with a birth date that the store then loses has no anchor")
+    func childThatLosesItsBirthDateHasNoAnchor() throws {
+        let store = Fixtures.store(now: Self.now, calendar: Self.calendar)
+        let guide = Fixtures.guide("birth", anchorType: .birthDate)
+        let dated = Fixtures.child("child-1", birthDate: Fixtures.instant("2026-01-15T03:00:00Z"))
+        store.availableGuides = [guide]
+        store.members = [dated]
+        let service = try #require(store.guides)
+        var selection = GuideChildSelectionState()
+        service.select(dated, in: &selection)
+        try #require(service.preview(guideId: guide.id, selection: selection)?.anchorDate != nil)
+
+        store.members = [Fixtures.child("child-1", birthDate: nil)]
+        let preview = try #require(service.preview(guideId: guide.id, selection: selection))
+
+        #expect(!selection.showsBirthDatePicker)
+        #expect(preview.anchorDate == nil)
+        #expect(!preview.canSave)
+    }
+
     @Test("add sends nothing without a family or a confirmed birth date, as Save did")
     func addWithoutFamilyOrAnchorSendsNothing() async throws {
         let repo = MockTodoRepository()
