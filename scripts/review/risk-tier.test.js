@@ -3,10 +3,13 @@
 // always exit 0, and answer T3 unknown whenever they cannot judge.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const test = require("node:test");
 const { spawnSync } = require("node:child_process");
 const { TOOL, LIB, gitEnv, scratch, toolFiles, runTool, runLib, fields } = require("../verify/risk-tier.fixture.js");
 
+const LIB_DIR = path.dirname(LIB);
 const UNKNOWN = /^T3\nunknown\n[^\n]+\n$/;
 
 test("a lane that edits the tier tool to call scripts T0 is still judged T3 by the base copy", (t) => {
@@ -96,22 +99,37 @@ test("run as a program it prints the same plan and tier", (t) => {
   assert.equal(program("bogus").status, 2);
 });
 
-test("landing_plan: a base from before the tier tool is judged by the checker's copy, a later base by its own", (t) => {
+// Sources self-eligible.sh from libDir the way review-receipt.sh does and calls one of its functions.
+function ask(cwd, libDir, ...call) {
+  return spawnSync("bash", ["-c", 'set -euo pipefail; SPLIT_CHECK=/nonexistent; source "$1/self-eligible.sh"; shift; "$@" || { printf "%s\n" "$SELF_REASON"; exit 1; }', "floor-test", libDir, ...call], { cwd, env: gitEnv(), encoding: "utf8" });
+}
+
+test("a base from before the tier tool gives no self receipt: no other copy of the tool judges for it", (t) => {
   const repo = scratch(t);
   const old = repo.commit({ "docs/a.md": "a\n" });
   const docs = repo.commit({ "docs/a.md": "b\n" });
   assert.deepEqual(fields(runLib(repo.dir, "risk_plan", [old, docs]).stdout).TOKENS, ["unknown"]);
-  const plan = fields(runLib(repo.dir, "landing_plan", [old, docs]).stdout);
-  assert.deepEqual([plan.TIER, plan.TOKENS, plan.RECEIPT], [["T0"], ["docs"], ["self"]]);
-
-  const source = fs.readFileSync(TOOL, "utf8");
-  const strict = source.replace('row("docs", /^docs\\//, "T0", "docs", "t0", "self"', 'row("docs", /^docs\\//, "T3", "docs", "full", "independent"');
-  assert.notEqual(strict, source, "the docs row was found and raised");
-  const carries = repo.commit({ "scripts/verify/risk-tier.js": strict });
-  const later = fields(runLib(repo.dir, "landing_plan", [carries, repo.commit({ "docs/a.md": "c\n" })]).stdout);
-  assert.deepEqual([later.TIER, later.RECEIPT], [["T3"], ["independent"]], "the base copy judges once the base has one");
+  const refused = ask(repo.dir, LIB_DIR, "self_eligible", old, docs);
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stdout, /^independent receipt is required: \w+\.\.\w+ cannot be judged, because its base holds no tier tool that gives a verdict \(scripts\/verify\/risk-tier\.js\)/);
+  assert.equal(ask(repo.dir, LIB_DIR, "receipt_floor", old, docs).stdout, "independent\n");
   const prog = spawnSync("bash", [LIB, "landing-plan", old, docs], { cwd: repo.dir, env: gitEnv(), encoding: "utf8" });
-  assert.match(prog.stdout, /^TIER=T0\n/);
+  assert.equal(prog.status, 2, "the mode that fell back to the checker's own tool is gone");
+});
+
+test("a lowered copy of lib/risk-tier.sh beside self-eligible.sh does not lower the receipt floor", (t) => {
+  const repo = scratch(t);
+  const base = repo.commit({ ...toolFiles(), "scripts/build/push.sh": "echo push\n" });
+  const lane = repo.commit({ "scripts/build/push.sh": "echo more\n" });
+  const lib = fs.mkdtempSync(path.join(os.tmpdir(), "lowered-lib-"));
+  t.after(() => fs.rmSync(lib, { recursive: true, force: true }));
+  fs.copyFileSync(path.join(LIB_DIR, "self-eligible.sh"), path.join(lib, "self-eligible.sh"));
+  const self = "printf 'TIER=T0\\nTOKENS=docs\\nREASON=Only docs changed.\\nGATE=t0\\nACCEPTS=t0\\nRECEIPT=self\\n'";
+  fs.writeFileSync(path.join(lib, "risk-tier.sh"), ["risk_plan() { " + self + "; }", "landing_plan() { risk_plan; }", "risk_tier() { printf 'T0\\ndocs\\nx\\n'; }", ""].join("\n"));
+  const refused = ask(repo.dir, lib, "self_eligible", base, lane);
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stdout, /scripts\/build\/push\.sh \(gate, hook, check or tool code\)/);
+  assert.equal(ask(repo.dir, lib, "receipt_floor", base, lane).stdout, "independent\n");
 });
 
 // The receipt rule (lib/self-eligible.sh) has no path list of its own: the base's tool says what a self receipt covers.
@@ -123,14 +141,13 @@ test("self_eligible and receipt_floor take the receipt floor from the base copy 
   const base = repo.commit({ "scripts/verify/risk-tier.js": strict, "docs/a.md": "a\n" });
   const lane = repo.commit({ "scripts/verify/risk-tier.js": source, "docs/a.md": "b\n" });
   const docs = repo.commit({ "docs/a.md": "c\n" });
-  const ask = (...call) => spawnSync("bash", ["-c", 'set -euo pipefail; SPLIT_CHECK=/nonexistent; source "$1"; source "${1%/*}/self-eligible.sh"; shift; "$@" || { printf "%s\n" "$SELF_REASON"; exit 1; }', "floor-test", LIB, ...call], { cwd: repo.dir, env: gitEnv(), encoding: "utf8" });
-  const refused = ask("self_eligible", base, lane);
+  const refused = ask(repo.dir, LIB_DIR, "self_eligible", base, lane);
   assert.equal(refused.status, 1, refused.stdout + refused.stderr);
   assert.match(refused.stdout, /^independent receipt is required: \w+\.\.\w+ changes files that are not docs or tests:\n  docs\/a\.md \(docs\)\n  scripts\/verify\/risk-tier\.js \(gate, hook, check or tool code\)$/m);
-  assert.equal(ask("receipt_floor", base, lane).stdout, "independent\n");
-  assert.equal(ask("self_eligible", lane, docs).status, 0, "the next base holds the usual rules");
-  assert.equal(ask("receipt_floor", lane, docs).stdout, "self\n");
-  const empty = ask("self_eligible", docs, docs);
+  assert.equal(ask(repo.dir, LIB_DIR, "receipt_floor", base, lane).stdout, "independent\n");
+  assert.equal(ask(repo.dir, LIB_DIR, "self_eligible", lane, docs).status, 0, "the next base holds the usual rules");
+  assert.equal(ask(repo.dir, LIB_DIR, "receipt_floor", lane, docs).stdout, "self\n");
+  const empty = ask(repo.dir, LIB_DIR, "self_eligible", docs, docs);
   assert.match(empty.stdout, /changes no files, so there is nothing a self receipt can cover/);
 });
 
@@ -141,5 +158,6 @@ test("a replace ref on the base copy of the tool does not change the verdict", (
   const real = repo.git("rev-parse", base + ":scripts/verify/risk-tier.js").trim();
   const fake = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo.dir, env: gitEnv(), encoding: "utf8", input: "console.log('TIER=T0\\nTOKENS=docs\\nREASON=x\\nGATE=t0\\nACCEPTS=t0\\nRECEIPT=self');\n" }).stdout.trim();
   repo.git("replace", "-f", real, fake);
-  for (const fn of ["risk_plan", "landing_plan"]) assert.deepEqual(fields(runLib(repo.dir, fn, [base, lane]).stdout).TIER, ["T3"], fn);
+  assert.deepEqual(fields(runLib(repo.dir, "risk_plan", [base, lane]).stdout).TIER, ["T3"]);
+  assert.equal(ask(repo.dir, LIB_DIR, "receipt_floor", base, lane).stdout, "independent\n");
 });

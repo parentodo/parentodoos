@@ -35,6 +35,12 @@ function git(cwd, args, input) {
 }
 
 const toolFiles = () => ({ "scripts/verify/risk-tier.js": fs.readFileSync(TOOL, "utf8") });
+// For a fixture repo that builds its own commits: the base of a range has to hold the tool, or the range is T3 with an
+// independent receipt. Call it before the first commit.
+function putTool(dir) {
+  fs.mkdirSync(path.join(dir, "scripts/verify"), { recursive: true });
+  fs.copyFileSync(TOOL, path.join(dir, "scripts/verify/risk-tier.js"));
+}
 
 // A scratch repo. commit(files) writes each path (null removes it, { gitlink: sha } stages a submodule link) and
 // returns the new commit.
@@ -135,7 +141,7 @@ function freezeCorpus() {
   console.log("froze " + merges.length + " merges into " + path.relative(REPO, CORPUS));
 }
 
-module.exports = { REPO, TOOL, LIB, PIN, gitEnv, git, scratch, toolFiles, runTool, runLib, fields, tracked, oldRules, change, corpus };
+module.exports = { REPO, TOOL, LIB, PIN, gitEnv, git, scratch, toolFiles, putTool, runTool, runLib, fields, tracked, oldRules, change, corpus };
 
 if (require.main === module) {
   if (process.argv[2] !== "--freeze-corpus") {

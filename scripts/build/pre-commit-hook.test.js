@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
+const { putTool } = require("../verify/risk-tier.fixture.js");
 
 // The real hooks and the scripts they call, in a copy with a stub run-checks.sh. The real runner checks the repo that holds
 // it, so running the hook from this checkout wrote a snapshot of the whole checkout (111 MB) for every allowed commit.
@@ -31,6 +32,7 @@ function makeRepo(t) {
   fs.mkdirSync(path.join(root, "docs"), { recursive: true });
   fs.mkdirSync(path.join(root, "src"), { recursive: true });
   fs.writeFileSync(path.join(root, "README.md"), "seed\n");
+  putTool(root);
   git("add", ".");
   git("commit", "-q", "-m", "seed");
   return { root, git };

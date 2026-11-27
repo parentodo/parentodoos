@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The rows of the design and the full merge gate, and the order between them. Which gate a diff needs is the tier
-// tool's answer (scripts/verify/risk-tier.js, run from the base of the range by scripts/review/lib/risk-tier.sh); the
+// tool's answer (scripts/verify/risk-tier.js, which merge-gate.js runs as the base of the range holds it); the
 // rows of the short gates t0 to t2 live in that tool too, so the base decides them. These rows come from the lane's
 // copy: a lane that adds a full-gate row needs its new row to run.
 // CLI:
-//   node scripts/verify/diff-risk.js --range <base>..<head>   print the plan of the range and its gate rows
+//   node scripts/verify/diff-risk.js --range <base>..<head>   print the plan of the range and its gate rows (for a
+//                                                             person; MERGE-GATE asks merge-gate.js)
 //   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list taken as modified at HEAD
 "use strict";
 const { spawnSync } = require("node:child_process");
@@ -62,7 +63,7 @@ if (require.main === module) {
   const argv = process.argv.slice(2);
   const range = argv[0] === "--range" && /^(.+?)\.\.\.?(.+)$/.exec(argv[1] || "");
   let run;
-  if (range) run = spawnSync("bash", [path.join(__dirname, "../review/lib/risk-tier.sh"), "landing-plan", range[1], range[2]], { encoding: "utf8" });
+  if (range) run = spawnSync("bash", [path.join(__dirname, "../review/lib/risk-tier.sh"), "plan", range[1], range[2]], { encoding: "utf8" });
   else if (argv[0] === "--paths" && argv.length > 1) run = spawnSync("node", [path.join(__dirname, "risk-tier.js"), "--paths", ...argv.slice(1)], { encoding: "utf8" });
   else {
     console.error("usage: diff-risk.js --range <base>..<head> | --paths <file>...");

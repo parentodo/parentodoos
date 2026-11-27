@@ -1,14 +1,29 @@
 #!/usr/bin/env bash
 # Sourced by review-receipt.sh: whether a self receipt may cover a range. Which paths a self receipt may cover is the
-# tier tool's answer (the RECEIPT floor of landing_plan, lib/risk-tier.sh, judged by the base of the range); the
-# conditions on what the range does to tests are here. Uses SPLIT_CHECK from the caller.
-# shellcheck source=scripts/review/lib/risk-tier.sh
-source "${BASH_SOURCE[0]%/*}/risk-tier.sh"
+# tier tool's answer (its RECEIPT floor, judged by the base of the range); the conditions on what the range does to
+# tests are here. Uses SPLIT_CHECK from the caller.
+
+# The plan lines of <from>..<to> from scripts/verify/risk-tier.js as <from> holds it. This file reads that copy from git
+# itself, so lib/risk-tier.sh of the tree under review has no say in the floor. Prints nothing when <from> has no tool
+# or the tool gives no verdict, and every caller reads nothing as independent. This file itself and review-receipt.sh
+# still run as the checker's tree holds them.
+# A subshell body: the cleanup trap and "set +e" stay out of the script that sourced this file.
+base_plan() (
+  set +e
+  export GIT_NO_REPLACE_OBJECTS=1
+  base="$(git rev-parse --verify --quiet --end-of-options "${1:-}^{commit}" 2>/dev/null)" || exit 0
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/receipt-floor.XXXXXX")" || exit 0
+  trap 'rm -rf "$dir"' EXIT
+  git cat-file blob "$base:scripts/verify/risk-tier.js" >"$dir/risk-tier.js" 2>/dev/null || exit 0
+  out="$(node "$dir/risk-tier.js" --plan "$base" "${2:-}" 2>/dev/null)" || exit 0
+  case "$out" in TIER=T[0-3]$'\n'TOKENS=*) printf '%s\n' "$out" ;; esac
+  exit 0
+)
 
 # The lowest receipt kind that may cover <from>..<to>: self, attack or independent. Anything unclear is independent.
 receipt_floor() {
   local floor
-  floor="$(landing_plan "$1" "$2" | sed -n 's/^RECEIPT=//p')"
+  floor="$(base_plan "$1" "$2" | sed -n 's/^RECEIPT=//p')"
   case "$floor" in self|attack) printf '%s\n' "$floor" ;; *) printf 'independent\n' ;; esac
 }
 
@@ -16,7 +31,11 @@ receipt_floor() {
 SELF_REASON=""
 self_eligible() {
   local from="$1" to="$2" plan out
-  plan="$(landing_plan "$from" "$to")"
+  plan="$(base_plan "$from" "$to")"
+  if [ -z "$plan" ]; then
+    SELF_REASON="independent receipt is required: $from..$to cannot be judged, because its base holds no tier tool that gives a verdict (scripts/verify/risk-tier.js); start the range at a commit that holds one (in a lane: git merge dev/build first)"
+    return 1
+  fi
   if [ "$(printf '%s\n' "$plan" | sed -n 's/^TIER=//p;s/^TOKENS=/:/p' | tr -d '\n')" = "T0:" ]; then
     SELF_REASON="independent receipt is required: $from..$to changes no files, so there is nothing a self receipt can cover"
     return 1

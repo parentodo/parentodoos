@@ -108,7 +108,7 @@ function selfEligible(t, { keepChecker }) {
   const { dir, git } = sandbox(t);
   const lib = path.join(dir, "scripts/review/lib");
   fs.mkdirSync(lib, { recursive: true });
-  for (const file of ["self-eligible.sh", "risk-tier.sh"]) fs.copyFileSync(path.join(REPO, "scripts/review/lib", file), path.join(lib, file));
+  fs.copyFileSync(path.join(REPO, "scripts/review/lib/self-eligible.sh"), path.join(lib, "self-eligible.sh"));
   fs.copyFileSync(path.join(REPO, "scripts/verify/risk-tier.js"), path.join(dir, "scripts/verify/risk-tier.js"));
   fs.writeFileSync(path.join(dir, "scripts/verify/check-split-equivalence.js"), "process.exit(0);\n");
   if (!keepChecker) fs.rmSync(path.join(dir, "scripts/verify/check-pinned-test-values.js"));

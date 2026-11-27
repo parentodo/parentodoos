@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { putTool } = require("../verify/risk-tier.fixture.js");
 
 const scriptsRoot = path.join(__dirname, "..");
 const ZERO = "0".repeat(40);
@@ -129,6 +130,7 @@ function buildRepoWithRemote(dir) {
   spawnSync("git", ["init", "-q", "--bare", remote], { encoding: "utf8", env });
   spawnSync("git", ["init", "-q", "-b", "dev/build", repo], { encoding: "utf8", env });
   const { ok, commit } = gitIn(repo);
+  putTool(repo);
   commit("README.md", "seed\n", "chore: seed");
   ok("remote", "add", "origin", remote);
   ok("push", "-q", "origin", "dev/build");

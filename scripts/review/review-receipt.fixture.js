@@ -7,6 +7,7 @@ const { spawnSync } = require("node:child_process");
 const scriptPath = path.join(__dirname, "review-receipt.sh");
 const checkerPath = path.join(__dirname, "check-review-receipts.sh");
 const hooksPath = path.join(__dirname, "..", "build", "git-hooks");
+const { putTool } = require("../verify/risk-tier.fixture.js");
 
 function gitEnv(extra = {}) {
   return {
@@ -52,6 +53,7 @@ function makeRepo(t) {
     path.join(repo, "report.md"),
     "# independent review\n\n- recommendation: APPROVE\n\n## DONE-VERIFIED\n\n✔ Test run with 4 tests in 1 suite passed after 0.200 seconds.\n"
   );
+  putTool(repo);
   commit(repo, "base");
   return repo;
 }

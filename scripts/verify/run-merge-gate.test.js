@@ -33,8 +33,6 @@ function lane(t, rows, after = {}, { functions, baseTool, extra = {} } = {}) {
   git(repo, "config", "user.email", "t@example.com");
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
-  fs.mkdirSync(path.join(repo, "scripts/review/lib"), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, "../review/lib/risk-tier.sh"), path.join(repo, "scripts/review/lib/risk-tier.sh"));
   if (baseTool !== undefined) fs.writeFileSync(path.join(repo, "scripts/verify/risk-tier.js"), baseTool);
   for (const [rel, body] of Object.entries(extra)) {
     fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });

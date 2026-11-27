@@ -6,9 +6,10 @@
 //   T1  tests that nothing else loads             short gate t1
 //   T2  scripts listed in T2_PATHS                short gate t2
 //   T3  everything else                           the train, with the design or the full gate
-// Callers run the copy of this file that the BASE of the range holds (scripts/review/lib/risk-tier.sh), so a lane
-// cannot lower its own tier by editing the rules. For that the file loads node builtins only and finds the repo from
-// the working directory, never from its own path.
+// Callers run the copy of this file that the BASE of the range holds, so a lane cannot lower its own tier by editing
+// the rules: merge-gate.js and scripts/review/lib/self-eligible.sh each read it from git, and
+// scripts/review/lib/risk-tier.sh does the same for a person. For that the file loads node builtins only and finds
+// the repo from the working directory, never from its own path.
 //   node risk-tier.js --tier <base> <head>    three lines: tier, sorted tokens, one reason sentence
 //   node risk-tier.js --plan <base> <head>    KEY=VALUE lines: TIER TOKENS REASON GATE ACCEPTS RECEIPT STEP* HIT* FLOOR*
 //   node risk-tier.js --paths <file>...       the plan lines for a path list, each path taken as modified at HEAD

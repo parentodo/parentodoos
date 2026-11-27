@@ -28,12 +28,13 @@ function put(repo, rel, text) {
 }
 
 const here = (...parts) => path.join(__dirname, ...parts);
-const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js") };
-// A dev/build that also holds the tier tool, so its own copy judges what lands on it, and a script-test selector that
-// can run the t1 row.
+// A dev/build that carries the gate holds the tier tool too: its copy judges what lands on it, and without one every
+// landing is T3.
+const GATE = { "scripts/verify/merge-gate.js": here("merge-gate.js"), "scripts/verify/lib/changed-paths.js": here("lib", "changed-paths.js"), "scripts/verify/risk-tier.js": here("risk-tier.js") };
+// With a script-test selector, so the t1 row can run.
 const SELECTOR_STUB = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "selector-stub-")), "script-test-deps.js");
 fs.writeFileSync(SELECTOR_STUB, 'if (process.argv.includes("--gate")) process.exit(0);\n');
-const TIERED = { ...GATE, "scripts/verify/risk-tier.js": here("risk-tier.js"), "scripts/verify/script-test-deps.js": SELECTOR_STUB };
+const TIERED = { ...GATE, "scripts/verify/script-test-deps.js": SELECTOR_STUB };
 
 // Records a gate pass as run-merge-gate.sh does: a short stamp names the base of its range.
 function stamp(repo, kind, rev, base = "") {
@@ -174,14 +175,19 @@ test("a t1 stamp does not cover a merge that takes the lane's copy of a server f
   assert.match(checkPush(repo)[0] || "", /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: /);
 });
 
-test("a lane that edits risk-tier.js to call scripts T0 still gets its base-copy tier at merge", () => {
-  const repo = repoWithLane(["scripts/x.sh"], TIERED);
-  const first = git(repo, "rev-parse", "HEAD");
+// The tier tool as a lane would rewrite it to land scripts on the t0 gate with a self receipt.
+function loweredTool() {
   const source = fs.readFileSync(here("risk-tier.js"), "utf8");
   const lowered = source.replace(/row\("gate",([^\n]*)"T3", "gate", "full", "independent"/, 'row("gate",$1"T0", "docs", "t0", "self"');
   assert.notEqual(lowered, source, "the gate row was found and lowered");
+  return lowered;
+}
+
+test("a lane that edits risk-tier.js to call scripts T0 still gets its base-copy tier at merge", () => {
+  const repo = repoWithLane(["scripts/x.sh"], TIERED);
+  const first = git(repo, "rev-parse", "HEAD");
   git(repo, "checkout", "-q", "lane");
-  put(repo, "scripts/verify/risk-tier.js", lowered);
+  put(repo, "scripts/verify/risk-tier.js", loweredTool());
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "call scripts docs");
   git(repo, "checkout", "-q", "dev/build");
@@ -244,8 +250,6 @@ test("a pull without an origin dev/build ref fails closed", () => {
 const GATE_TOOLING = {
   ...GATE,
   "scripts/verify/diff-risk.js": here("diff-risk.js"),
-  "scripts/verify/risk-tier.js": here("risk-tier.js"),
-  "scripts/review/lib/risk-tier.sh": here("..", "review", "lib", "risk-tier.sh"),
   "scripts/verify/run-checks.sh": here("run-checks.sh"),
   "scripts/verify/checks.d/74-merge-gate.sh": here("checks.d", "74-merge-gate.sh"),
 };
@@ -263,6 +267,52 @@ test("a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push 
   git(repo, "checkout", "-q", "lane");
   const lane = spawnSync("scripts/verify/run-checks.sh", ["--commit", "lane"], { cwd: repo, encoding: "utf8" });
   assert.equal(lane.status, 0, "a lane branch push is not a dev/build push: " + lane.stderr);
+});
+
+// A lane that adds scripts/evil.sh and laneFiles ({path: text}), merged with only a t0 stamp, at the two places that
+// bind a landing. Both run the copies the scratch repo holds after the merge, so the lane's own files are the checker's.
+function landWithT0Stamp(base, laneFiles) {
+  const repo = repoWithLane(["scripts/evil.sh"], base);
+  const first = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "lane");
+  for (const [rel, text] of Object.entries(laneFiles)) put(repo, rel, text);
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "lower the tier");
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  git(repo, "update-ref", "refs/gates/t0/" + git(repo, "write-tree") + "/" + first, "HEAD");
+  const atMerge = spawnSync("node", ["scripts/verify/merge-gate.js", "--staged"], { cwd: repo, encoding: "utf8" });
+  git(repo, "commit", "-q", "--no-verify", "-m", "Merge lane");
+  const atPush = spawnSync("scripts/verify/run-checks.sh", ["--commit", "HEAD"], { cwd: repo, encoding: "utf8" });
+  return { atMerge, atPush };
+}
+
+test("a merge onto a dev/build from before the tier tool is T3, whatever tool the lane brings", () => {
+  const preTool = Object.fromEntries(Object.entries(GATE_TOOLING).filter(([rel]) => rel !== "scripts/verify/risk-tier.js"));
+  const { atMerge, atPush } = landWithT0Stamp(preTool, { "scripts/verify/risk-tier.js": loweredTool() });
+  assert.equal(atMerge.status, 1, atMerge.stdout + atMerge.stderr);
+  assert.match(atMerge.stderr, /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: The base \w+ has no tier tool \(scripts\/verify\/risk-tier\.js\)\. No full gate passed/);
+  assert.equal(atPush.status, 1, atPush.stdout + atPush.stderr);
+  assert.match(atPush.stderr, /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: The base \w+ has no tier tool/m);
+});
+
+test("a lane that rewrites lib/risk-tier.sh to print a T0 plan is still judged by the base's tool", () => {
+  const wrapper = "printf 'TIER=T0\\nTOKENS=docs\\nREASON=Only docs changed.\\nGATE=t0\\nACCEPTS=t0,t1,t2,full\\nRECEIPT=self\\n'\n";
+  const { atMerge, atPush } = landWithT0Stamp(GATE_TOOLING, { "scripts/review/lib/risk-tier.sh": wrapper });
+  assert.equal(atMerge.status, 1, atMerge.stdout + atMerge.stderr);
+  assert.match(atMerge.stderr, /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: Gate, hook, check or tool code changed \(scripts\/evil\.sh and 1 more\)/);
+  assert.equal(atPush.status, 1, atPush.stdout + atPush.stderr);
+  assert.match(atPush.stderr, /^MERGE-GATE: merge \w+ into dev\/build is T3 and needs the full gate: /m);
+});
+
+test("a replace ref on the base's tier tool does not lower the gate", () => {
+  const repo = repoWithLane(["scripts/x.sh"], TIERED);
+  const first = git(repo, "rev-parse", "HEAD");
+  const fake = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, encoding: "utf8", input: "console.log('TIER=T0\\nTOKENS=docs\\nREASON=x\\nGATE=t0\\nACCEPTS=t0\\nRECEIPT=self');\n" }).stdout.trim();
+  git(repo, "replace", "-f", git(repo, "rev-parse", first + ":scripts/verify/risk-tier.js"), fake);
+  git(repo, "merge", "-q", "--no-ff", "--no-commit", "lane");
+  git(repo, "update-ref", "refs/gates/t0/" + git(repo, "write-tree") + "/" + first, "HEAD");
+  assert.match(checkStaged(repo)[0] || "", /^MERGE-GATE: this merge into dev\/build is T3 and needs the full gate: Gate, hook, check or tool code changed/);
 });
 
 test("a fast-forward landing of an unstamped lane is refused, also when its last commit is docs", () => {
@@ -303,8 +353,7 @@ test("pushing a dev/build whose older landings predate the gate judges only merg
   const repo = repoWithLane(["functions/src/index.js"], {});
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane before the gate", "lane");
   git(repo, "checkout", "-q", "-b", "gate-lane");
-  put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
-  put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
+  for (const [rel, from] of Object.entries(GATE)) put(repo, rel, fs.readFileSync(from));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "checkout", "-q", "dev/build");
@@ -429,8 +478,7 @@ test("pre-push refuses an unstamped lane pushed as HEAD:dev/build from a worktre
 
 test("a pushed lane that branched before the gate is judged in full once the remote dev/build carries it", () => {
   const repo = repoWithLane(["functions/src/index.js"], {});
-  put(repo, "scripts/verify/merge-gate.js", fs.readFileSync(here("merge-gate.js")));
-  put(repo, "scripts/verify/lib/changed-paths.js", fs.readFileSync(here("lib", "changed-paths.js")));
+  for (const [rel, from] of Object.entries(GATE)) put(repo, rel, fs.readFileSync(from));
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add the gate");
   git(repo, "push", "-q", "--no-verify", "origin", "dev/build");

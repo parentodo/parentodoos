@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 // MERGE-GATE: what lands on dev/build needs a passing gate for its exact tree. The tier tool sizes the gate from the
-// landing range (scripts/verify/risk-tier.js, run as the BASE of the range holds it, so a lane cannot shrink its own
-// gate): t0, t1 or t2 for docs, free tests and listed scripts, design or full for everything else.
+// landing range: t0, t1 or t2 for docs, free tests and listed scripts, design or full for everything else.
+// What the base of the range decides: the tier, the gate kind, which stamps cover it and the rows of a short gate.
+// This file reads scripts/verify/risk-tier.js from the base commit with git and runs that copy; a base without the
+// tool is T3 with the full gate. No other file takes part in that answer, scripts/review/lib/risk-tier.sh included.
+// What still runs as the tree under check holds it: this file, lib/changed-paths.js, diff-risk.js (the design and
+// full rows), run-checks.sh, check 74 and the hooks. A lane that rewrites one of those can still lower its own gate.
+// That limit is accepted: closing it needs a runner that lives outside the tree.
 // run-merge-gate.sh runs the gate and records the stamp; this file checks it. A design or full stamp is
 // refs/gates/<kind>/<tree>. A short stamp is refs/gates/<kind>/<tree>/<base sha>: its rows depend on the range.
 //   node scripts/verify/merge-gate.js --staged       a merge being committed on dev/build
@@ -18,7 +23,7 @@ const { afterFor, GATES } = require("./diff-risk");
 const { changedPaths } = require("./lib/changed-paths");
 
 const INTEGRATION = "dev/build";
-const TIER_LIB = path.join(__dirname, "../review/lib/risk-tier.sh");
+const TIER_TOOL = "scripts/verify/risk-tier.js";
 const SHORT = ["t0", "t1", "t2"];
 const KINDS = [...SHORT, "design", "full"];
 
@@ -34,11 +39,28 @@ function git(cwd, args, allowFail = false, env = process.env) {
 const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
 const treeOf = (cwd, rev) => git(cwd, ["rev-parse", rev + "^{tree}"]);
 
-// What base..head needs, from the tier tool. Anything the tool does not say stays at the full gate.
+// The plan lines of base..head from the tier tool as base holds it, or the reason there are none. A replace ref is
+// local state that would swap the base's tool for another blob, so git reads without them.
+function basePlan(cwd, base, head) {
+  const options = { cwd, env: { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" }, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
+  const tool = spawnSync("git", ["cat-file", "blob", base + ":" + TIER_TOOL], options);
+  if (tool.status !== 0) return { lines: [], why: "The base " + base.slice(0, 12) + " has no tier tool (" + TIER_TOOL + ")." };
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "merge-gate-tier-"));
+  try {
+    fs.writeFileSync(path.join(scratch, "risk-tier.js"), tool.stdout);
+    const run = spawnSync(process.execPath, [path.join(scratch, "risk-tier.js"), "--plan", base, head], options);
+    if (run.status === 0 && /^TIER=T[0-3]\nTOKENS=/.test(run.stdout)) return { lines: run.stdout.split("\n").filter(Boolean), why: "" };
+    return { lines: [], why: "The tier tool of the base " + base.slice(0, 12) + " gave no verdict." };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+// What base..head needs. Anything the base's tool does not say stays at the full gate.
 function planOf(cwd, base, head) {
-  const run = spawnSync("bash", [TIER_LIB, "landing-plan", base, head], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const plan = { tier: "T3", gate: "full", accepts: ["full"], reason: "The tier tool gave no plan.", steps: [], where: "", empty: false, lines: [] };
-  for (const line of (run.status === 0 ? run.stdout : "").split("\n").filter(Boolean)) {
+  const { lines, why } = basePlan(cwd, base, head);
+  const plan = { tier: "T3", gate: "full", accepts: ["full"], reason: why, steps: [], where: "", empty: false, lines: [] };
+  for (const line of lines) {
     plan.lines.push(line);
     const value = line.slice(line.indexOf("=") + 1);
     if (line.startsWith("TIER=")) plan.tier = value;
