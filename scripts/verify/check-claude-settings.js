@@ -104,7 +104,6 @@ function check(root) {
       }
     });
   }
-  // The gate refuses every edit and commit of a poteto-mode agent until that agent read each playbook the gate names.
   const gateFile = path.join(root, PLAYBOOK_GATE);
   const gateSource = fs.existsSync(gateFile) ? fs.readFileSync(gateFile, "utf8") : "";
   for (const playbook of new Set(gateSource.match(/\.agents\/playbooks\/[A-Za-z0-9._-]+\.md/g) || [])) {

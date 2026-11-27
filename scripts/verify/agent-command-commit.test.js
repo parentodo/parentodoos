@@ -25,7 +25,7 @@ const COMMITS = [
 const NOT_COMMITS = ["git status", "git log --grep commit", "git merge dev/build", "ls"];
 
 test("a commit refusal from the playbook gate refuses every form of git commit and nothing else", () => {
-  const gated = makeEvaluator({ commitRefusal: "X" });
+  const gated = makeEvaluator("X");
   for (const command of COMMITS) {
     assert.deepEqual(gated(command), { allowed: false, id: "PLAYBOOK-NOT-READ", message: "X" }, command);
   }
@@ -33,7 +33,7 @@ test("a commit refusal from the playbook gate refuses every form of git commit a
 });
 
 test("without a commit refusal every commit form is allowed, as the exported evaluate always did", () => {
-  const open = makeEvaluator({ commitRefusal: null });
+  const open = makeEvaluator(null);
   for (const command of [...COMMITS, ...NOT_COMMITS]) {
     assert.equal(open(command).allowed, true, command);
     assert.equal(evaluate(command).allowed, true, command);
@@ -42,7 +42,7 @@ test("without a commit refusal every commit form is allowed, as the exported eva
 });
 
 test("the older refusals still win over the commit refusal", () => {
-  const gated = makeEvaluator({ commitRefusal: "X" });
+  const gated = makeEvaluator("X");
   assert.equal(gated("git commit -m x && git push origin main").id, "DEPLOY-HUMAN-ONLY");
   assert.equal(gated("git push origin main && git commit -m x").id, "DEPLOY-HUMAN-ONLY");
   assert.equal(gated("git commit -n -m x").id, "GIT-HOOK-SKIP");

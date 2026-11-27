@@ -32,16 +32,7 @@ function outputRuns(tokens, subs, program, args, inner) {
   return bodies;
 }
 
-/**
- * What the shell boundary learned about the agent that runs the command.
- * commitRefusal: the refusal text of .claude/hooks/poteto-playbook-gate.sh, or null when the agent may commit.
- * @typedef {{ commitRefusal: string | null }} Facts
- */
-
-// The three functions call each other, so they share facts through this closure: no call site can drop it.
-/** @param {Facts} facts */
-function evaluatorFor(facts) {
-  // npx, bunx, npm exec, yarn dlx, pnpm dlx|exec: run the package's binary, firebase-tools@latest as firebase-tools.
+function evaluatorFor(commitRefusal) {
   function runPackage(args, pipedInto, depth, subs) {
     const call = args.findIndex((a) => a === "-c" || a === "--call");
     if (call !== -1) {
@@ -106,7 +97,7 @@ function evaluatorFor(facts) {
         return runPackage(args.slice(/^(dlx|exec|run)$/.test(args[at] || "") ? at + 1 : at), pipedInto, depth, subs);
       }
       case "git":
-        return checkGit(args, command, facts);
+        return checkGit(args, command, commitRefusal);
       case "gcloud":
       case "gsutil":
         return checkGcloud(program, args, command);
@@ -120,7 +111,6 @@ function evaluatorFor(facts) {
     }
   }
 
-  // runsOutput: the output of command is run as a script (see splitCommands).
   function evaluate(command, depth = 0, runsOutput = false) {
     if (typeof command !== "string" || depth > 4) return { allowed: true };
     for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
@@ -133,22 +123,19 @@ function evaluatorFor(facts) {
   return evaluate;
 }
 
-// A commit refusal only adds to what the rules already refuse: a command they refuse keeps that refusal
-// ("git commit && git push origin main" is still the push refusal).
-/** @param {Facts} facts */
-function makeEvaluator(facts) {
-  const base = evaluatorFor({ commitRefusal: null });
-  if (!facts.commitRefusal) return base;
-  const gated = evaluatorFor(facts);
-  return (command, depth, runsOutput) => {
-    const verdict = base(command, depth, runsOutput);
-    return verdict.allowed ? gated(command, depth, runsOutput) : verdict;
+function makeEvaluator(commitRefusal) {
+  const evaluateWithoutCommitRefusal = evaluatorFor(null);
+  if (!commitRefusal) return evaluateWithoutCommitRefusal;
+  const evaluateWithCommitRefusal = evaluatorFor(commitRefusal);
+  return function pushRefusalBeforeCommitRefusal(command, depth, runsOutput) {
+    const verdict = evaluateWithoutCommitRefusal(command, depth, runsOutput);
+    return verdict.allowed ? evaluateWithCommitRefusal(command, depth, runsOutput) : verdict;
   };
 }
 
-const evaluate = makeEvaluator({ commitRefusal: null });
+const evaluate = makeEvaluator(null);
 
-function runHook(input, facts = { commitRefusal: null }) {
+function runHook(input, commitRefusal = null) {
   let payload;
   try {
     payload = JSON.parse(input);
@@ -160,25 +147,24 @@ function runHook(input, facts = { commitRefusal: null }) {
   if (typeof command !== "string") {
     return { code: 2, stderr: "BASH-GUARD: Bash safety check could not run: the payload has no tool_input.command. Fix: retry the command; if this repeats, tell the owner the Claude Code hook input changed.\n" };
   }
-  const verdict = makeEvaluator(facts)(command);
+  const verdict = makeEvaluator(commitRefusal)(command);
   return verdict.allowed ? { code: 0, stderr: "" } : { code: 2, stderr: verdict.message + "\n" };
 }
 
 module.exports = { evaluate, makeEvaluator, splitCommands, runHook };
 
 if (require.main === module) {
-  // bash-guard.sh always passes the flag, empty when the agent may commit. Without it nothing asked the playbook gate.
   const at = process.argv.indexOf("--commit-refusal");
   if (at === -1 || process.argv[at + 1] === undefined) {
     process.stderr.write("BASH-GUARD: Bash safety check could not run: bash-guard.sh passed no playbook verdict (--commit-refusal). Fix: run 'git checkout -- .claude/hooks/bash-guard.sh' in this checkout, then retry the command.\n");
     process.exit(2);
   }
-  const facts = { commitRefusal: process.argv[at + 1] || null };
+  const commitRefusal = process.argv[at + 1] || null;
   let input = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (chunk) => { input += chunk; });
   process.stdin.on("end", () => {
-    const { code, stderr } = runHook(input, facts);
+    const { code, stderr } = runHook(input, commitRefusal);
     if (stderr) process.stderr.write(stderr);
     process.exit(code);
   });
