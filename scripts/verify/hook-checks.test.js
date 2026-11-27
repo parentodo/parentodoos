@@ -449,6 +449,19 @@ test("50-functions-tests --staged runs the full set, never none, on a harness ch
   }
 });
 
+// silent-green-guards U7: the check, and the helpers that decide what it judges, are harness. Staged alone they selected
+// "none", and the check passed having run no test.
+test("50-functions-tests --staged runs the full set when only the check or the helper that selects for it is staged", (t) => {
+  const { staged, repo } = stagedSandbox(t);
+  for (const file of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"]) {
+    const mark = file.endsWith(".js") ? "// touched" : "# touched";
+    const result = staged(file, fs.readFileSync(path.join(repo, file), "utf8") + "\n" + mark + "\n");
+    assert.equal(result.status, 0, file + ": " + result.stdout + result.stderr);
+    assert.deepEqual(result.ran, ["a", "b"], file);
+    assert.match(result.stderr, new RegExp("^FUNCTIONS: full set \\(2\\): " + file.replace(/\./g, "\\.") + " changed"), file);
+  }
+});
+
 // A lane push ran every check with --all on its tip: the whole functions suite, whatever the push changed.
 test("a lane push (run-checks.sh --range) runs no functions test for a docs range and only the selected ones for a functions change", (t) => {
   const { repo, git, mark } = stagedSandbox(t);
