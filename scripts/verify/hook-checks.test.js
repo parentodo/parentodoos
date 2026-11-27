@@ -138,6 +138,19 @@ test("12-project-yml refuses bundleIdPrefix, a missing bundle id, and broken YAM
 
 // project.yml:69 at 1156a385: the key was typed at the end of the comment line, so YAML read it as comment text and the
 // phase fell back to dependency analysis. A text match for "basedOnDependencyAnalysis: false" passed it.
+// 12:16 at ff8c6a0c: line="$(grep -n 'bundleIdPrefix' "$yml" | sed -n 1p | cut -d: -f1 || true)". A grep that could not
+// read the file (exit 2) read as "no bundleIdPrefix", and the file passed.
+test("12-project-yml fails when grep cannot search project.yml, where a read error passed as no match", (t) => {
+  const { run } = sandbox(t, "12-project-yml.sh", { "parentodo-ios/project.yml": `name: Parentodo\noptions:\n  bundleIdPrefix: com.parentodo\n${YML_OK.slice(16)}` });
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hook-checks-grep-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const grep = spawnSync("bash", ["-c", "command -v grep"], { encoding: "utf8" }).stdout.trim();
+  fs.writeFileSync(path.join(bin, "grep"), `#!/bin/bash\ncase "$*" in *bundleIdPrefix*) echo "grep: parentodo-ios/project.yml: Input/output error" >&2; exit 2 ;; esac\nexec ${grep} "$@"\n`, { mode: 0o755 });
+  const result = run("--all", { PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /^PROJECT-YML: .*could not be searched \(grep ended with exit 2\).* at parentodo-ios\/project\.yml:1\. Fix: \S/m);
+});
+
 test("12-project-yml refuses the arm phase of 1156a385, whose basedOnDependencyAnalysis sat inside a comment, and a removed arm phase", (t) => {
   const swallowed = ARM_PHASE("        # A fresh clone runs no git hook until something arms it, so this runs on every build.        basedOnDependencyAnalysis: false\n");
   const base = YML_OK.slice(0, YML_OK.indexOf("targetTemplates:"));

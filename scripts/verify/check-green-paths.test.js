@@ -1,0 +1,247 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+// Check 22 (check-green-paths.js) run as a command on a small git tree, so a missing checker fails an assertion and
+// not the load of this file. Each red case asserts the rule ID, "at <file>:<line>", "Fix:" and a phrase that only
+// that break prints: a crash of the checker also exits 1.
+const CHECKER = path.join(__dirname, "check-green-paths.js");
+const FIXTURES = path.join(__dirname, "fixtures", "green-paths");
+const COUNTS = "scripts/verify/green-ok-counts.json";
+const D = "scripts/verify/checks.d/";
+const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
+for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "PARENTODO_CHECK_SKIP_DIR", "PARENTODO_CHECK_NAME"]) delete env[name];
+
+const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), "utf8");
+const counts = (rules) => JSON.stringify({ rules }, null, 2) + "\n";
+const QUIET = "#!/bin/bash\ntrue\n";
+// The files of the scope outside checks.d; a tree without one of them is a finding of its own under --all.
+const OUTSIDE = { "scripts/verify/run-checks.sh": QUIET, "scripts/verify/run-merge-gate.sh": QUIET, "scripts/build/local-build.sh": QUIET, "scripts/verify/lib/select.sh": "true\n" };
+
+// A git repo with the files staged. run(mode) is the checker on it; commit() makes the staged content HEAD.
+function tree(t, files) {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-green-paths-")));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => {
+    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", env });
+    assert.equal(result.status, 0, "git " + args.join(" ") + ": " + result.stderr);
+    return result.stdout;
+  };
+  const put = (more) => {
+    for (const [file, content] of Object.entries(more)) {
+      fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(repo, file), content);
+    }
+  };
+  git("init", "-q", "-b", "lane");
+  put({ ...OUTSIDE, ...files });
+  git("add", "-A");
+  const run = (mode = "--all") => {
+    const result = spawnSync(process.execPath, [CHECKER, mode], { cwd: repo, encoding: "utf8", env: { ...env, PARENTODO_CHECK_ROOT: repo } });
+    return { status: result.status, out: result.stdout + result.stderr };
+  };
+  return { repo, git, put, run, commit: () => git("commit", "-q", "-m", "base") };
+}
+
+const escape = (text) => text.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+// One line: "<id>: ...<phrase>... at <file>:<line>. Fix: ..."
+const finding = (id, phrase, at) => new RegExp("^" + id + ": .*" + escape(phrase) + ".* at " + escape(at) + "\\. Fix: \\S", "m");
+const lines = (out, id) => out.split("\n").filter((line) => line.startsWith(id + ": "));
+
+test("GREEN-PATH: the exit 0 of 80-commit-subject.sh at 99c7fa85 ends the check before its last statement", (t) => {
+  const { run } = tree(t, { [D + "80-commit-subject.sh"]: fixture("80-commit-subject-99c7fa85.sh.fixture") });
+  const result = run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("GREEN-PATH", '"exit 0" ends the check before its last statement', D + "80-commit-subject.sh:10"));
+  assert.match(result.out, /select_staged <ID> -- <pathspec>.*# green-ok: <why>.*green-ok-counts\.json/);
+  assert.equal(lines(result.out, "GREEN-PATH").length, 1, result.out);
+});
+
+test("GREEN-PATH: an exit under a staged listing cannot be silenced (12 and 10 at 99c7fa85)", (t) => {
+  const twelve = fixture("12-project-yml-99c7fa85.sh.fixture");
+  const staged = finding("GREEN-PATH", '"exit 0" under a staged listing', D + "12-project-yml.sh:10");
+  const plain = tree(t, { [D + "12-project-yml.sh"]: twelve }).run();
+  assert.equal(plain.status, 1, plain.out);
+  assert.match(plain.out, staged);
+  assert.match(plain.out, /no "# green-ok" marker silences that, at .*12-project-yml\.sh:10\. Fix: call select_staged/);
+
+  const marked = twelve.replace("&& exit 0 ;;\n", "&& exit 0 ;;  # green-ok: nothing staged\n");
+  assert.notEqual(marked, twelve);
+  const silenced = tree(t, { [D + "12-project-yml.sh"]: marked, [COUNTS]: counts({ "GREEN-PATH": { [D + "12-project-yml.sh"]: { count: 1 } } }) }).run();
+  assert.equal(silenced.status, 1, silenced.out);
+  assert.match(silenced.out, staged);
+  assert.doesNotMatch(silenced.out, /silences nothing/, "the marker on a staged exit is one finding, not also an orphan");
+
+  // 10:21 at 99c7fa85 tests a variable that holds the staged listing: [ -n "$list" ] || exit 0.
+  const ten = tree(t, { [D + "10-swiftlint.sh"]: fixture("10-swiftlint-99c7fa85.sh.fixture") }).run();
+  assert.match(ten.out, finding("GREEN-PATH", '"exit 0" under a staged listing', D + "10-swiftlint.sh:21"));
+  assert.match(ten.out, finding("GREEN-PATH", "ends the check before its last statement", D + "10-swiftlint.sh:33"));
+  assert.match(ten.out, finding("GREEN-PATH", "ends the check before its last statement", D + "10-swiftlint.sh:35"));
+});
+
+test("SWALLOWED-RESULT: the grep || true of 12-project-yml.sh:16 at 99c7fa85, where a read error passed as no match", (t) => {
+  const { run } = tree(t, { [D + "12-project-yml.sh"]: fixture("12-project-yml-99c7fa85.sh.fixture") });
+  const result = run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| true" throws away the exit of grep', D + "12-project-yml.sh:16"));
+  assert.match(result.out, /SWALLOWED-RESULT: .*12-project-yml\.sh:16\. Fix: keep the status \(out="\$\(cmd\)" \|\| rc=\$\?\)/);
+  assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["16", "34", "59"]);
+});
+
+test("SWALLOWED-RESULT is read from the right of ||: exit 0, return 0 and an assignment that keeps no failure", (t) => {
+  const tokens = tree(t, { [D + "41-tokens.sh"]: fixture("41-tokens-99c7fa85.sh.fixture") }).run();
+  assert.equal(tokens.status, 1, tokens.out);
+  // 41:15 at 99c7fa85: a grep error (exit 2) read as "no trigger staged".
+  assert.match(tokens.out, finding("SWALLOWED-RESULT", '"|| exit 0" after grep on a staged listing', D + "41-tokens.sh:15"));
+  assert.match(tokens.out, finding("SWALLOWED-RESULT", '"|| true" throws away the exit of node', D + "41-tokens.sh:22"));
+  assert.doesNotMatch(tokens.out, /^GREEN-PATH: /m, "the || exit 0 is one finding, and exit $rc is the last statement");
+
+  const runner = "#!/bin/bash\nset -euo pipefail\nlookup() {\n  out=\"$(node stamps.js lookup)\" || return 0\n}\nanswer=\"$(node select.js)\" || answer=\"\"\nlookup\n";
+  const outside = tree(t, { "scripts/verify/run-checks.sh": runner }).run();
+  assert.equal(outside.status, 1, outside.out);
+  assert.match(outside.out, finding("SWALLOWED-RESULT", '"|| return 0" throws away the exit of node', "scripts/verify/run-checks.sh:4"));
+  assert.match(outside.out, finding("SWALLOWED-RESULT", '"|| answer=" throws away the exit of node', "scripts/verify/run-checks.sh:6"));
+});
+
+test("what keeps a result, prints, cleans up or tests passes; so does a last-statement exit and a failing exit", (t) => {
+  const check = [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    'case "${1:-}" in --staged|--all) ;; *) echo usage >&2; exit 2 ;; esac',
+    'note="building once"',
+    "{ printf '%s\\n' \"$note\" >&3; } 2>/dev/null || printf '%s\\n' \"$note\" >&2",
+    '[ -z "$(git status --porcelain 2>/dev/null || echo dirty)" ] && echo clean',
+    "status=0",
+    'out="$(node check.js)" || status=$?',
+    "rc=0",
+    "node other.js || rc=1",
+    'touch "$cache" 2>/dev/null || true',
+    'rm -rf "$stage" || true',
+    '[ -n "$out" ] || [ "$rc" -eq 0 ] || true',
+    "node third.js || exit",
+    "node fourth.js || exit 1",
+    'if [ "$status" -ne 0 ]; then printf \'%s\\n\' "$out"; exit 1; fi',
+    'exit "$rc"',
+    "",
+  ].join("\n");
+  const result = tree(t, { [D + "40-fine.sh"]: check }).run();
+  assert.equal(result.status, 0, result.out);
+  assert.equal(result.out, "");
+});
+
+test("an exit whose status the lint cannot read, and a bare exit, are flagged before the last statement", (t) => {
+  const check = '#!/usr/bin/env bash\nstatus=0\nnode a.js || status=$?\n[ "$status" -eq 0 ] && exit\nif [ -n "${SKIP:-}" ]; then exit "$status"; fi\nnode b.js\n';
+  const result = tree(t, { [D + "40-odd.sh"]: check }).run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("GREEN-PATH", 'a bare "exit" ends the check', D + "40-odd.sh:4"));
+  assert.match(result.out, finding("GREEN-PATH", '"exit $" ends the check', D + "40-odd.sh:5"));
+});
+
+const MODES = '#!/usr/bin/env bash\ncase "${1:-}" in\n  --staged|--all) exit 0 ;;  # green-ok: reads only a commit message\n  *) echo usage >&2; exit 2 ;;\nesac\nnode judge.js "$2"\n';
+
+test("the ratchet: a marker passes only with its count, and a count only with its marker", (t) => {
+  const file = D + "80-modes.sh";
+  const both = tree(t, { [file]: MODES, [COUNTS]: counts({ "GREEN-PATH": { [file]: { count: 1 } } }) }).run();
+  assert.equal(both.status, 0, both.out);
+
+  const noRaise = tree(t, { [file]: MODES }).run();
+  assert.equal(noRaise.status, 1, noRaise.out);
+  assert.match(noRaise.out, finding("GREEN-PATH", file + ' has 1 "# green-ok" on a GREEN-PATH hit and ' + COUNTS + " says 0", COUNTS + ":1"));
+  assert.match(noRaise.out, /Fix: set the count to 1 in the same commit as the marker/);
+  assert.doesNotMatch(noRaise.out, /ends the check before/, "the marker silenced the exit; only the count is wrong");
+
+  const noMarker = tree(t, { [file]: MODES.replace(/  # green-ok: .*/, "").replace("exit 0", "exit 3"), [COUNTS]: counts({ "GREEN-PATH": { [file]: { count: 1 } } }) }).run();
+  assert.equal(noMarker.status, 1, noMarker.out);
+  assert.match(noMarker.out, finding("GREEN-PATH", file + ' has 0 "# green-ok" on a GREEN-PATH hit and ' + COUNTS + " says 1", COUNTS + ":4"));
+  assert.match(noMarker.out, /Fix: delete that entry/);
+
+  const tooHigh = tree(t, { [file]: MODES, [COUNTS]: counts({ "GREEN-PATH": { [file]: { count: 2 } } }) }).run();
+  assert.match(tooHigh.out, finding("GREEN-PATH", "has 1 \"# green-ok\" on a GREEN-PATH hit and " + COUNTS + " says 2", COUNTS + ":4"));
+  assert.match(tooHigh.out, /Fix: lower the count to 1/);
+
+  // A count under the other rule does not pay for this one.
+  const wrongRule = tree(t, { [file]: MODES, [COUNTS]: counts({ "SWALLOWED-RESULT": { [file]: { count: 1 } } }) }).run();
+  assert.match(wrongRule.out, finding("GREEN-PATH", "says 0", COUNTS + ":1"));
+  assert.match(wrongRule.out, finding("SWALLOWED-RESULT", "has 0 \"# green-ok\" on a SWALLOWED-RESULT hit and " + COUNTS + " says 1", COUNTS + ":4"));
+});
+
+test("a marker that silences nothing is a finding: an orphan, no reason, and one marker for two hits", (t) => {
+  const file = D + "40-marks.sh";
+  const orphan = tree(t, { [file]: "#!/usr/bin/env bash\necho hi  # green-ok: nothing on this line needs it\nnode judge.js\n" }).run();
+  assert.equal(orphan.status, 1, orphan.out);
+  assert.match(orphan.out, finding("GREEN-PATH", 'the "# green-ok" comment silences nothing', file + ":2"));
+
+  const outside = tree(t, { "scripts/verify/run-merge-gate.sh": "#!/bin/bash\n# green-ok: a comment line of its own\ntrue\n" }).run();
+  assert.match(outside.out, finding("SWALLOWED-RESULT", 'the "# green-ok" comment silences nothing', "scripts/verify/run-merge-gate.sh:2"));
+
+  const noReason = tree(t, { [file]: '#!/usr/bin/env bash\n[ -n "${1:-}" ] || exit 0  # green-ok:\nnode judge.js\n' }).run();
+  assert.match(noReason.out, finding("GREEN-PATH", 'the "# green-ok" comment gives no reason', file + ":2"));
+  assert.match(noReason.out, finding("GREEN-PATH", '"exit 0" ends the check before its last statement', file + ":2"));
+
+  const two = tree(t, { [file]: "#!/usr/bin/env bash\nnode a.js || true; node b.js || true  # green-ok: b only warms a cache\nnode judge.js\n", [COUNTS]: counts({ "SWALLOWED-RESULT": { [file]: { count: 1 } } }) }).run();
+  assert.equal(two.status, 1, two.out);
+  assert.deepEqual(lines(two.out, "SWALLOWED-RESULT").length, 1, two.out);
+  assert.match(two.out, finding("SWALLOWED-RESULT", '"|| true" throws away the exit of node', file + ":2"));
+});
+
+test("a count file that cannot be trusted fails: a key listed twice, an unknown rule, a count of 0", (t) => {
+  const file = D + "80-modes.sh";
+  const twice = '{\n  "rules": {\n    "GREEN-PATH": {\n      "' + file + '": { "count": 1 },\n      "' + file + '": { "count": 2 }\n    }\n  }\n}\n';
+  assert.match(tree(t, { [file]: MODES, [COUNTS]: twice }).run().out, finding("GREEN-PATH", 'lists "' + file + '" twice', COUNTS + ":5"));
+  assert.match(tree(t, { [file]: MODES, [COUNTS]: counts({ "GREEN-PATHS": { [file]: { count: 1 } } }) }).run().out, finding("GREEN-PATH", 'names the rule "GREEN-PATHS"', COUNTS + ":3"));
+  assert.match(tree(t, { [file]: MODES, [COUNTS]: counts({ "GREEN-PATH": { [file]: { count: 0 } } }) }).run().out, finding("GREEN-PATH", "a count that is not a whole number of 1 or more", COUNTS + ":4"));
+  assert.match(tree(t, { [file]: MODES, [COUNTS]: "{ rules" }).run().out, finding("GREEN-PATH", "is not JSON", COUNTS + ":1"));
+});
+
+test("a file the parser cannot read, and a scope path that matches no file, are findings", (t) => {
+  const broken = tree(t, { [D + "40-broken.sh"]: "#!/usr/bin/env bash\nif then\n" }).run();
+  assert.equal(broken.status, 1, broken.out);
+  assert.match(broken.out, finding("GREEN-PATH", "the shell parser cannot read this file", D + "40-broken.sh:2"));
+
+  const moved = tree(t, { [D + "40-fine.sh"]: "#!/usr/bin/env bash\nnode judge.js\n" });
+  moved.git("rm", "-q", "--cached", "scripts/build/local-build.sh");
+  const all = moved.run("--all");
+  assert.equal(all.status, 1, all.out);
+  assert.match(all.out, finding("SWALLOWED-RESULT", "the pathspec scripts/build/local-build.sh matches no tracked file", "scripts/verify/check-green-paths.js:1"));
+});
+
+test("--staged skips with a record when nothing in its scope is staged, and reads the whole scope from the index when something is", (t) => {
+  const file = D + "80-modes.sh";
+  const repo = tree(t, { [file]: MODES.replace(/  # green-ok: .*/, ""), "docs/a.md": "a\n" });
+  repo.commit();
+  repo.put({ "docs/a.md": "b\n" });
+  repo.git("add", "-A");
+  const skipped = repo.run("--staged");
+  assert.equal(skipped.status, 0, skipped.out);
+  assert.match(skipped.out, /^skipped: GREEN-PATH: nothing staged under /m);
+
+  // The count file alone is staged: the committed exit in the other file is still read.
+  repo.put({ [COUNTS]: counts({}) });
+  repo.git("add", "-A");
+  const counted = repo.run("--staged");
+  assert.equal(counted.status, 1, counted.out);
+  assert.match(counted.out, finding("GREEN-PATH", '"exit 0" ends the check before its last statement', file + ":3"));
+
+  // The index is what a commit holds: a fix on disk that is not staged does not pass.
+  repo.put({ [file]: "#!/usr/bin/env bash\nnode judge.js\n" });
+  assert.equal(repo.run("--staged").status, 1);
+  repo.git("add", "-A");
+  const fixed = repo.run("--staged");
+  assert.equal(fixed.status, 0, fixed.out);
+});
+
+test("today's tree passes --all, and its count file lists only files that hold a marker", () => {
+  const root = path.join(__dirname, "..", "..");
+  const result = spawnSync(process.execPath, [CHECKER, "--all"], { cwd: root, encoding: "utf8", env });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const declared = JSON.parse(fs.readFileSync(path.join(root, COUNTS), "utf8")).rules;
+  for (const [rule, files] of Object.entries(declared)) {
+    for (const [file, entry] of Object.entries(files)) {
+      const markers = fs.readFileSync(path.join(root, file), "utf8").split("# green-ok: ").length - 1;
+      assert.ok(markers >= entry.count, rule + " " + file + ": " + markers + " markers for a count of " + entry.count);
+    }
+  }
+});
