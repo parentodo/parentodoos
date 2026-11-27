@@ -9,6 +9,10 @@ const test = require("node:test");
 const { execFileSync } = require("node:child_process");
 const { makeFixture, runLocalBuild, stubReplaySlot, slotCalls } = require("./local-build.fixture");
 
+// A caller inside a git hook exports GIT_DIR, GIT_INDEX_FILE and the like; the scratch repo's git calls and the
+// local-build.sh child (sealedEnv copies process.env) must not inherit them.
+for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+
 const PLIST = "parentodo-ios/Parentodo/Resources/GoogleService-Info.plist";
 const SOURCE = "parentodo-ios/GoogleService-Info-dev.plist";
 
@@ -31,7 +35,14 @@ function freshWorktree(t) {
     args: ["--gate", "--skip-preflight", "--phase", "app"],
     environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog },
   });
-  return { worktree, gate, slots: () => slotCalls(argvLog), git: (...args) => git(worktree, ...args) };
+  return { worktree, parent, gate, slots: () => slotCalls(argvLog), git: (...args) => git(worktree, ...args) };
+}
+
+async function assertRefused(lane, message) {
+  const result = await lane.gate();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stderr.includes(message), result.stderr);
+  assert.deepEqual(lane.slots(), [], "local-build asked build-slot.sh for a slot first");
 }
 
 test("local-build.sh --gate provisions the Firebase plist in a fresh worktree from the tracked dev plist", async (t) => {
@@ -53,4 +64,39 @@ test("local-build.sh --gate names the source path and waits for no slot when the
   assert.ok(result.stderr.includes(`its source ${source} is missing`), result.stderr);
   assert.equal(fs.existsSync(path.join(lane.worktree, PLIST)), false);
   assert.deepEqual(lane.slots(), [], "local-build asked build-slot.sh for a slot first");
+});
+
+test("local-build.sh --gate keeps a plist that is already in the worktree, even when it differs from the source", async (t) => {
+  const lane = freshWorktree(t);
+  const plist = path.join(lane.worktree, PLIST);
+  fs.writeFileSync(plist, "the lane's own plist\n");
+  const result = await lane.gate();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(fs.readFileSync(plist, "utf8"), "the lane's own plist\n", "provisioning overwrote an existing plist");
+});
+
+test("local-build.sh --gate refuses a symlink at the plist path and writes nothing through it", async (t) => {
+  const lane = freshWorktree(t);
+  const outside = path.join(lane.parent, "outside.plist");
+  fs.symlinkSync(outside, path.join(lane.worktree, PLIST));
+  await assertRefused(lane, `${path.join(lane.worktree, PLIST)} is a symlink or not a regular file`);
+  assert.equal(fs.existsSync(outside), false, "the copy went through the symlink");
+});
+
+test("local-build.sh --gate refuses a directory at the plist path", async (t) => {
+  const lane = freshWorktree(t);
+  fs.mkdirSync(path.join(lane.worktree, PLIST));
+  await assertRefused(lane, `${path.join(lane.worktree, PLIST)} is a symlink or not a regular file`);
+  assert.deepEqual(fs.readdirSync(path.join(lane.worktree, PLIST)), [], "the copy went into the directory");
+});
+
+test("local-build.sh --gate refuses a symlinked source and copies nothing from its target", async (t) => {
+  const lane = freshWorktree(t);
+  const source = path.join(lane.worktree, SOURCE);
+  const outside = path.join(lane.parent, "outside.plist");
+  fs.writeFileSync(outside, "outside plist\n");
+  fs.rmSync(source);
+  fs.symlinkSync(outside, source);
+  await assertRefused(lane, `the source ${source} is a symlink`);
+  assert.equal(fs.existsSync(path.join(lane.worktree, PLIST)), false);
 });
