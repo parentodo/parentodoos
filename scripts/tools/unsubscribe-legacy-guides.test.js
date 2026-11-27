@@ -48,16 +48,13 @@ test("the target guard, every cell", () => {
   const origin = originRepo();
   const guard = (argv, env = {}) => guardTarget(parseArgs(argv), env, { orderSource: origin.source, now: NOW });
   const prod = [...P, "--database", "parentodo-prod"];
-  // a real client needs an explicit project, in every mode
   assert.match(guard([]).refusals[0], /--project/);
   assert.match(guard(["--apply"]).refusals[0], /--project/);
-  // only parentodo-4e4c6 with parentodo-dev runs without an order
   assert.equal(refused(guard(P)), false);
   assert.equal(refused(guard(["--apply", ...P])), false);
   for (const target of [prod, ["--project", "parentodo-prod"], ["--project", "other-project"], [...P, "--database", "mystery"]]) {
     assert.match(guard(["--apply", ...target]).refusals.join("\n"), /needs --owner-order/);
   }
-  // a published order for each mode passes, with its commit
   for (const [mode, argv] of [["dry-run", []], ["apply", ["--apply"]], ["verify", ["--verify", "r"]]]) {
     origin.publish(`o-${mode}`, orderBody(`o-${mode}`, "parentodo-prod", mode));
     const passed = guard([...argv, ...prod, "--owner-order", `o-${mode}`]);
@@ -66,7 +63,6 @@ test("the target guard, every cell", () => {
     assert.match(passed.ownerOrder.commit, /^[0-9a-f]{40}$/);
   }
   assert.deepEqual(guard([...prod, "--owner-order", "o-dry-run"]).warnings, ["TARGET IS PRODUCTION"]);
-  // an order for another mode, project, database or id, a look-alike, a doubled or re-cased key, or an expired order
   const cases = [
     ["mode", orderBody("c1", "parentodo-prod", "dry-run"), /says mode=dry-run/],
     ["project", orderBody("c2", "parentodo-prod", "apply", { project: "other" }), /says project=other/],
@@ -84,12 +80,10 @@ test("the target guard, every cell", () => {
     assert.match(guard(["--apply", ...prod, "--owner-order", `c${index + 1}`]).refusals[0], pattern, name);
   });
   assert.match(guard(["--apply", ...prod, "--owner-order", "../c1"]).refusals[0], /not an order id/);
-  // emulator: allowed for any database name, host comes from the flag
   const emulator = guard(["--apply", ...P, "--emulator=h:9", "--database", "parentodo-prod"]);
   assert.equal(refused(emulator), false);
   assert.equal(emulator.emulatorHost, "h:9");
   assert.deepEqual(emulator.warnings, []);
-  // environment host
   assert.equal(refused(guard(P, { FIRESTORE_EMULATOR_HOST: "h:9" })), true);
   assert.match(guard(["--apply", ...P], { FIRESTORE_EMULATOR_HOST: "h:9" }).refusals[0], /without --emulator/);
   assert.equal(refused(guard([...P, "--emulator=h:9"], { FIRESTORE_EMULATOR_HOST: "other:1" })), true);
@@ -106,7 +100,6 @@ test("an order counts only as published on origin/dev/build, not from the worktr
   assert.match(guard("l1").refusals[0], /is not at origin\/dev\/build/);
   origin.publish("p1", orderBody("p1", "parentodo-prod", "apply"));
   assert.deepEqual(guard("p1").refusals, []);
-  // an edited copy in the worktree does not change what is read
   fs.writeFileSync(path.join(origin.lane, "scripts/tools/owner-orders/p1.txt"), orderBody("p1", "parentodo-prod", "dry-run"));
   assert.deepEqual(guard("p1").refusals, []);
 });
@@ -115,19 +108,16 @@ test("no other ref, replace object or git environment can stand in for origin/de
   const origin = originRepo();
   const guard = (id) => guardTarget(parseArgs(["--apply", ...P, "--database", "parentodo-prod", "--owner-order", id]), {},
     { orderSource: origin.source, now: NOW });
-  // a branch whose name ends in refs/heads/dev/build
   origin.git(origin.owner, "checkout", "-q", "-b", "a/refs/heads/dev/build");
   origin.publish("spoof", orderBody("spoof", "parentodo-prod", "apply"));
   origin.git(origin.owner, "push", "-q", "origin", "a/refs/heads/dev/build");
   origin.git(origin.owner, "checkout", "-q", "dev/build");
   assert.match(guard("spoof").refusals[0], /is not at origin\/dev\/build/);
-  // a replace object that swaps the origin tip for a local commit holding an order
   origin.git(origin.lane, "fetch", "-q", "origin");
   const tip = execFileSync("/usr/bin/git", ["-C", origin.lane, "rev-parse", "origin/dev/build"], { encoding: "utf8", env: cleanEnv(process.env) }).trim();
   origin.localCommit("swap", orderBody("swap", "parentodo-prod", "apply"));
   origin.git(origin.lane, "replace", tip, "HEAD");
   assert.match(guard("swap").refusals[0], /is not at origin\/dev\/build/);
-  // GIT_DIR pointing at another checkout whose origin has the order
   const other = originRepo();
   other.publish("elsewhere", orderBody("elsewhere", "parentodo-prod", "apply"));
   const saved = process.env.GIT_DIR;
@@ -146,7 +136,6 @@ test("objects planted in the checkout and its repo config play no part in readin
   const run = (...args) => execFileSync("/usr/bin/git", ["-C", origin.lane, ...args], { encoding: "utf8", env: cleanEnv(process.env) }).trim();
   run("fetch", "-q", "origin");
   const rootTree = run("rev-parse", "origin/dev/build^{tree}");
-  // unpack, then overwrite the loose root tree of the origin tip with a tree that adds an order
   const packDir = path.join(origin.lane, ".git/objects/pack");
   for (const name of fs.readdirSync(packDir).filter((entry) => entry.endsWith(".pack"))) {
     const moved = path.join(path.dirname(origin.lane), name);
@@ -166,7 +155,6 @@ test("objects planted in the checkout and its repo config play no part in readin
   fs.chmodSync(loose(rootTree), 0o644);
   fs.copyFileSync(loose(forged), loose(rootTree));
   assert.match(guard("forge").refusals[0], /is not at origin\/dev\/build/);
-  // repo config such as remote.origin.uploadpack is not consulted
   const marker = path.join(path.dirname(origin.lane), "uploadpack-called");
   const fake = path.join(path.dirname(origin.lane), "fake-upload-pack");
   fs.writeFileSync(fake, `#!/bin/sh\ntouch ${marker}\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
@@ -191,7 +179,6 @@ test("XDG_CONFIG_HOME, HOME and DEVELOPER_DIR cannot rewrite where an order is r
       for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     }
   };
-  // a git config that applies only inside the scratch repository and points the origin URL at another repository
   const rewrite = path.join(tmp, "rewrite.gitconfig");
   fs.writeFileSync(rewrite, `[url "${forge.bare}"]\n\tinsteadOf = ${origin.bare}\n`);
   const including = `[includeIf "gitdir:${tmp}/owner-order-*"]\n\tpath = ${rewrite}\n[includeIf "gitdir:${tmp}/owner-order-*/"]\n\tpath = ${rewrite}\n`;
@@ -200,7 +187,6 @@ test("XDG_CONFIG_HOME, HOME and DEVELOPER_DIR cannot rewrite where an order is r
   fs.writeFileSync(path.join(xdg, "git", "config"), including);
   const home = tempDir("home-");
   fs.writeFileSync(path.join(home, ".gitconfig"), including);
-  // a developer dir whose xcrun runs git with the rewrite
   const realGit = execFileSync("/usr/bin/xcrun", ["-f", "git"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }).trim();
   const developer = tempDir("developer-");
   fs.mkdirSync(path.join(developer, "usr", "bin"), { recursive: true });
@@ -219,7 +205,6 @@ test("a write to the scratch config between the URL check and ls-remote cannot c
   const real = childProcess.execFileSync;
   const modulePath = require.resolve("./unsubscribe-legacy-guides-order");
   let scratch = null;
-  // the timed write of the race, made deterministic: it lands right before the ls-remote that picks the commit
   childProcess.execFileSync = function (file, args, ...rest) {
     const gitDir = (args || []).find((arg) => typeof arg === "string" && arg.startsWith("--git-dir="));
     if (gitDir && args.includes("init")) scratch = gitDir.slice("--git-dir=".length);
@@ -251,7 +236,6 @@ test("the walk to the order takes each next id from bytes it has hashed, not fro
   const env = cleanEnv(process.env);
   const forgeTip = real("/usr/bin/git", [`--git-dir=${forge.bare}`, "rev-parse", "dev/build"], { encoding: "utf8", env }).trim();
   let scratch = null;
-  // what a pack swapped in mid-read does: the forge's real objects are present, and a path lookup lands on them
   childProcess.execFileSync = function (file, args, ...rest) {
     const list = args || [];
     const gitDir = list.find((arg) => typeof arg === "string" && arg.startsWith("--git-dir="));
@@ -289,7 +273,6 @@ test("an object whose bytes do not hash to its id is refused, even when its cont
   fs.writeFileSync(forgedFile, orderBody("plant", "parentodo-prod", "apply"));
   const forged = real("/usr/bin/git", [`--git-dir=${other}`, "hash-object", "-w", forgedFile], { encoding: "utf8", env }).trim();
   let scratch = null;
-  // after the fetch, the order blob's loose file holds another order's bytes
   childProcess.execFileSync = function (file, args, ...rest) {
     const list = args || [];
     const gitDir = list.find((arg) => typeof arg === "string" && arg.startsWith("--git-dir="));

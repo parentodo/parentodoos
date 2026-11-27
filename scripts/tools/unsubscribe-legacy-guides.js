@@ -1,19 +1,6 @@
 #!/usr/bin/env node
 "use strict";
 
-// Unsubscribes every legacy Guide subscription (docs/policies/operations/legacy-guide-unsubscribe.md).
-// Dry run by default. The write list per subscription comes from the planner that unsubscribeGuide uses.
-//
-//   node scripts/tools/unsubscribe-legacy-guides.js --project ID [--dry-run | --apply | --verify RUN_ID]
-//        [--database NAME] [--emulator[=HOST:PORT]] [--owner-order ID]
-//        [--snapshot-out FILE] [--snapshot FILE] [--family ID ...]
-//
-// Only main() creates a Firestore client, and only after guardTarget passes; the opener and the mode functions are
-// not exported. run() works on an injected db: a reviewer once called run() in-process without one and it reached
-// production. firebase-admin is resolved from functions/ only then, so the pure parts load at the repo root. Owner
-// orders: unsubscribe-legacy-guides-order.js. --snapshot-out and --snapshot read Todos through an empty projection
-// (.select()), so no Custom Todo content is fetched.
-
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash, randomBytes } = require("node:crypto");
@@ -66,10 +53,8 @@ function parseArgs(argv = []) {
   return options;
 }
 
-// Decides the target before any Firestore client exists. Returns { emulatorHost, refusals, warnings, ownerOrder }; a
-// refusal names the fix. The Admin SDK writes to FIRESTORE_EMULATOR_HOST when it is set, whatever --database says, so
-// an environment host without --emulator would make the report name a database that is not the one written. Only
-// project=${DEV_PROJECT} with database=parentodo-dev, or the emulator, runs without an owner order.
+// The Admin SDK writes to FIRESTORE_EMULATOR_HOST when it is set, whatever --database says, so an environment host
+// without --emulator would make the report name a database that is not the one written.
 function guardTarget(options, env = {}, { orderSource = ORDER_SOURCE, now = new Date() } = {}) {
   const refusals = [];
   const warnings = [];
@@ -153,8 +138,7 @@ function runIdFor(now, random) {
   return `${now.toISOString().replace(/[-:.]/g, "")}-${random(4).toString("hex")}`;
 }
 
-// Ids may contain "__", so the name is a hash of the two ids; the document carries both ids in full.
-function ledgerKey(familyId, subscriptionId) {
+function collisionFreeLedgerKey(familyId, subscriptionId) {
   return createHash("sha256").update(`${familyId}/${subscriptionId}`).digest("hex").slice(0, 24);
 }
 
@@ -199,7 +183,7 @@ async function unsubscribeOne(db, familyRef, subscriptionRef, runId, now, withLe
     }
     if (withLedger) {
       for (let start = 0, index = 0; start < entries.length; start += MAX_LEDGER_ENTRIES, index += 1) {
-        const name = `${ledgerKey(familyRef.id, subscriptionRef.id)}__${String(index).padStart(4, "0")}`;
+        const name = `${collisionFreeLedgerKey(familyRef.id, subscriptionRef.id)}__${String(index).padStart(4, "0")}`;
         transaction.set(runRef(db, runId).collection("writes").doc(name), {
           family_id: familyRef.id,
           subscription_id: subscriptionRef.id,
@@ -218,7 +202,6 @@ async function familyRefsOf(db, options) {
     : db.collection("family").listDocuments();
 }
 
-// A family named by --family exists when it has a document or any Guide subscription or Todo; a typo names none.
 async function familyFound(familyRef) {
   if ((await familyRef.get()).exists) return true;
   if ((await familyRef.collection("guideSubscriptions").limit(1).get()).docs.length > 0) return true;
@@ -446,7 +429,6 @@ async function compareSnapshot(db, options, ledgerPaths, deletedPaths, runStarte
     result.mismatch = `the snapshot ${options.snapshot} covers families ${snapshotFamilies.join(",")}, not the verify scope ${options.families.join(",") || "(every family)"}`;
     return result;
   }
-  // An empty snapshot can be right (a family with no Todos), so it is for the operator to judge, not a failure.
   result.empty = Object.keys(before).length === 0;
   const seen = new Set();
   for (const familyRef of await familyRefsOf(db, options)) {
@@ -487,7 +469,6 @@ async function run(options, deps = {}) {
 
 const resolveFromFunctions = (name) => require(require.resolve(name, { paths: [FUNCTIONS_DIR] }));
 
-// The one place a real client is made; not exported. The target guard runs here, right before the client exists.
 function openFirestore(options, env, resolve, guardDeps) {
   const guard = guardTarget(options, env, guardDeps);
   if (guard.refusals.length > 0) return { refusals: guard.refusals };
@@ -498,10 +479,6 @@ function openFirestore(options, env, resolve, guardDeps) {
   return { db: guard.emulatorHost ? getFirestore(app) : getFirestore(app, options.database) };
 }
 
-// The CLI, and the only entry that builds a client. deps.resolve replaces firebase-admin with a fake; the other seams
-// (orderSource, now, random) are accepted only together with it, and an in-process call without it is refused. Code
-// that loads this file as the main module (Module._load(file, null, true)) is running the CLI; the guard still runs.
-// Exit codes: 0 clean, 1 failure or refusal, 2 verify passed with Todos to judge.
 async function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   let options;
   try {

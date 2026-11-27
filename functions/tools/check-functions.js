@@ -116,8 +116,6 @@ function isFirestoreWriter(receiver) {
   return receiver.type === "id" && /^(transaction|tx|batch|writer|bulkWriter)$|Ref$|^ref$/.test(receiver.value);
 }
 
-// A planner (functions/src/*-plan.js) hands its writes back as intents whose fields: object is written as is, so
-// those objects are writes too. Only a fields: object literal is seen, not one held in a variable or built by a helper.
 function camelCaseWriteKeys(rel, source) {
   const tokens = tokenize(source);
   const out = [];

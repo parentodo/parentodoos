@@ -4,8 +4,6 @@ const { releasedStageFields } = require("./guide-upgrade-finalize");
 
 const TERMINAL_OPERATION_STATES = ["completed", "superseded", "failedPermanent"];
 
-// Same reading as adapter-core.normalizeDate, which cannot be required here: adapter-core loads firebase-admin and this
-// module must stay loadable without it. guide-unsubscribe-plan.test.js pins the two together.
 function normalizeDate(value) {
   if (!value) return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
@@ -25,9 +23,6 @@ function pendingOperationId(subscription) {
   return subscription?.pending_generation?.operation_id || null;
 }
 
-// The writes that end one Guide subscription, relative to its family document, in the order they are applied:
-// the subscription, each staged Todo, then the upgrade operation still running. A Todo without a stage, and a
-// Todo that is done, pending or archived by a parent, is never in the list.
 function planGuideUnsubscribe({ subscription, todos, pendingOperation, now, actor }) {
   if (isUnsubscribed(subscription.data)) return [];
   const intents = [{

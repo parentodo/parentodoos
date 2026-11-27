@@ -1,7 +1,5 @@
 "use strict";
 
-// The real unsubscribeGuide on an in-memory Firestore, with literal expected writes. It pins what the callable
-// writes (documents, order, fields) so that moving the write block into the planner changes nothing observable.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 

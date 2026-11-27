@@ -1,6 +1,5 @@
 "use strict";
 
-// Shared by unsubscribe-legacy-guides.test.js and unsubscribe-legacy-guides-run.test.js.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -23,9 +22,6 @@ const ledgerName = (familyId, subscriptionId, index = 0) =>
 const RANDOM = () => Buffer.from("deadbeef", "hex");
 const RUN_ID = "20310506T070809000Z-deadbeef";
 
-// In-memory Firestore with the surface the script uses. readLog holds the path of every document whose content a
-// read returned (a select() read returns none), so a test can show that a Custom Todo was never read.
-// structuredClone, but a Timestamp-like value (an object with toDate) is kept as it is, as Firestore returns it.
 function clone(value) {
   if (value && typeof value.toDate === "function") return value;
   if (value instanceof Date) return new Date(value);
@@ -131,7 +127,6 @@ function seed() {
     "family/f1/todos/g1__c1__a": { subscription_id: "g1__c1", status: null, pending_generation: stage },
     "family/f1/todos/g1__c1__b": { subscription_id: "g1__c1", status: "pending", pending_generation: stage, title: "b" },
     "family/f1/todos/g1__c1__c": { subscription_id: "g1__c1", status: "pending", pending_generation: null, title: "c" },
-    // The shape canonicalGuideTodo writes: no pending_generation key, and a staged add with no status key.
     "family/f1/todos/g1__c1__d": { subscription_id: "g1__c1", status: "done", title: "d" },
     "family/f1/todos/g1__c1__e": { subscription_id: "g1__c1", pending_generation: stage },
     "family/f1/todos/g2__c1__x": { subscription_id: "g2__c1", status: "pending", pending_generation: null, title: "x" },
@@ -141,7 +136,6 @@ function seed() {
   };
 }
 
-// Stands in for firebase-admin in main(): records what the opener asked for and hands back the fake db.
 function fakeAdmin(db, calls = []) {
   const resolve = (name) => (name === "firebase-admin/app"
     ? { initializeApp: (config, appName) => { calls.push({ initializeApp: config, emulatorEnv: process.env.FIRESTORE_EMULATOR_HOST ?? null, appName: typeof appName }); return { app: true }; } }
@@ -160,8 +154,6 @@ const DRY_COUNTS = {
   stagedTodosDeleted: 2, todosReleased: 1, operationsSuperseded: 1, errors: 0,
 };
 
-// A bare "origin" with a dev/build branch, a clone that publishes to it (the owner's merge) and the lane clone the
-// script reads from. source points the order reader at the lane clone; urlPattern accepts the local path.
 function originRepo() {
   const dir = tempDir("origin-");
   const bare = path.join(dir, "origin.git");

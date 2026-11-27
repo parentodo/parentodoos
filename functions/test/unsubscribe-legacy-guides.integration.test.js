@@ -22,8 +22,6 @@ const T0 = Timestamp.fromDate(new Date("2031-01-01T00:00:00.000Z"));
 const STAGE = { operation_id: "op1" };
 const SUBTREES = ["guideSubscriptions", "todos", "lifecycleOperations"];
 
-// Family one: a subscription in the middle of an upgrade (pending operation, a hidden staged add and a staged
-// Todo), a plain active one, one already unsubscribed, and a Custom Todo.
 async function seedFamily(label) {
   const familyId = `${label}-${runId}`;
   const uid = `uid-${familyId}`;

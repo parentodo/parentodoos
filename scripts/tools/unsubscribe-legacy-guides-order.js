@@ -1,15 +1,5 @@
 "use strict";
 
-// Owner orders for scripts/tools/unsubscribe-legacy-guides.js. An order is scripts/tools/owner-orders/<id>.txt as the
-// remote dev/build has it now: it got there through the hooks and an independent review receipt. Only the checkout's
-// origin URL is read from it; its worktree, index, commits, objects, replace refs and config play no part. Both
-// ls-remote calls run outside any repository, fetch and cat-file run in a fresh scratch bare repo, and every object on
-// the path is hashed against the commit ls-remote named. git runs by absolute path with --no-replace-objects and an
-// allow-listed environment, and only the exact ref refs/heads/<branch> counts. What this cannot stop: an agent that
-// repoints origin, rewrites user-level config (~/.gitconfig, ~/.config/git/config, ~/.ssh/config), edits this script
-// or git, or opens firebase-admin itself. The order guards against mistakes, not intent; the real control is that no
-// prod credentials exist outside the owner's terminal.
-
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -56,9 +46,7 @@ function scratchGit(scratch, args, options = {}) {
   });
 }
 
-// Runs with no repository at all (cwd /, GIT_CEILING_DIRECTORIES=/), so no repo config, not even the scratch repo's,
-// which another process could write between two calls, can rewrite the URL or pick the commit.
-function remoteGit(args) {
+function gitOutsideAnyRepository(args) {
   return execFileSync(GIT, ["--no-replace-objects", ...args], {
     cwd: "/",
     encoding: "utf8",
@@ -90,7 +78,6 @@ function treeEntry(raw, name) {
   return null;
 }
 
-// Returns { text } for the order blob under commit, { missing } when the path is not there, or { tampered }.
 function walkToOrder(scratch, commit, parts) {
   const commitRaw = verifiedObject(scratch, "commit", commit);
   if (!commitRaw) return { tampered: true };
@@ -111,7 +98,6 @@ function walkToOrder(scratch, commit, parts) {
 
 const reads = new Map();
 
-// Returns { text, commit } for the order at the remote branch's current commit, or { refusal }.
 function readOrderFromOrigin(id, source = ORDER_SOURCE) {
   const fix = `Fix: the owner merges ${ORDER_DIR}/<id>.txt to ${source.remote}/${source.branch} (independent receipt), then pass --owner-order <id>.`;
   if (typeof id !== "string" || !ORDER_ID.test(id)) return { refusal: `--owner-order ${id} is not an order id (letters, digits, . _ -). ${fix}` };
@@ -139,7 +125,6 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
     try {
       fs.rmSync(scratch, { recursive: true, force: true });
     } catch (error) {
-      // a process writing into the scratch repo during the read; the read itself already ended
       process.stderr.write(`owner order: could not remove ${scratch} (${error.code}); remove it by hand\n`);
     }
   }
@@ -148,7 +133,7 @@ function readOrderFromOrigin(id, source = ORDER_SOURCE) {
 function readAt(scratch, url, id, source, fix) {
   let resolved;
   try {
-    resolved = remoteGit(["ls-remote", "--get-url", url]).trim();
+    resolved = gitOutsideAnyRepository(["ls-remote", "--get-url", url]).trim();
   } catch {
     resolved = null;
   }
@@ -157,7 +142,7 @@ function readAt(scratch, url, id, source, fix) {
   const ref = `refs/heads/${source.branch}`;
   let listing;
   try {
-    listing = remoteGit(["ls-remote", url, ref]);
+    listing = gitOutsideAnyRepository(["ls-remote", url, ref]);
   } catch {
     return { refusal: `could not read ${source.remote}/${source.branch} (network or credentials). ${fix}` };
   }
@@ -185,7 +170,6 @@ function readAt(scratch, url, id, source, fix) {
   return { text, commit };
 }
 
-// Exactly one line per key, keys counted case-insensitively, so no second line can contradict the order.
 function checkOrder(text, id, options, now) {
   const lines = text.split(/\r?\n/).map((line) => line.trim());
   const expected = { id, project: options.project, database: options.database, mode: options.mode };
