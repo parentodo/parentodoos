@@ -11,8 +11,34 @@ const test = require("node:test");
 const VERIFY = __dirname;
 const CHECKS = path.join(VERIFY, "checks.d");
 const callers = fs.readdirSync(CHECKS).filter((name) => name.endsWith(".sh") && /\bselect_staged\b/.test(fs.readFileSync(path.join(CHECKS, name), "utf8"))).sort();
-const HELPERS = ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh"];
-const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
+const HELPERS = ["scripts/verify/lib/select.js", "scripts/verify/lib/select.sh", "scripts/verify/lib/changed-paths.js"];
+const REPO = path.join(VERIFY, "..", "..");
+
+// The scripts a check runs or sources, read here from its text and not through select.js: every word outside a comment
+// line that ends in .js, .mjs or .sh. A word this test cannot place in the repo fails the test, so a new way of
+// writing a script path cannot leave that script out of the list unnoticed.
+// A path written from a folder the check changed into first, which neither reading can place by itself.
+const AFTER_CD = { "50-functions-tests.sh": { "tools/unit-tests.js": "functions/tools/unit-tests.js" } };
+function logicOf(check) {
+  const code = fs.readFileSync(path.join(CHECKS, check), "utf8").split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+  const found = new Set();
+  for (const word of code.match(/[^\s"'`=<>|&;:()$]+\.(?:js|mjs|sh)(?![\w-])/g) || []) {
+    const inRepo = /(?:^|\/)((?:scripts|functions)\/.*)$/.exec(word);
+    if (inRepo) found.add(inRepo[1]);
+    else if (AFTER_CD[check]?.[word]) found.add(AFTER_CD[check][word]);
+    // "$(dirname "$0")/../x.js": a path from the check's folder.
+    else if (word.startsWith("/")) found.add(path.posix.join("scripts/verify/checks.d", word));
+    // A bare check name is a mention in a message ("usage: 12-project-yml.sh"), not a path the shell can run.
+    else assert.ok(fs.existsSync(path.join(CHECKS, word)), `${check} names the script ${word} in a form this test cannot place in the repo`);
+  }
+  found.delete(`scripts/verify/checks.d/${check}`);
+  for (const helper of HELPERS) found.delete(helper);
+  return [...found].filter((file) => fs.existsSync(path.join(REPO, file))).sort();
+}
+// A check's derived cache goes to a temp folder (11 builds its checker under the build volume).
+const VOLUME = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-select-own-volume-"));
+test.after(() => fs.rmSync(VOLUME, { recursive: true, force: true }));
+const env = { ...process.env, PARENTODO_BUILD_VOLUME_ROOT: VOLUME, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.test", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.test" };
 for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "PARENTODO_CHECK_ROOT", "PARENTODO_CHECK_SKIP_DIR", "PARENTODO_CHECK_NAME"]) delete env[name];
 
 // A repo that holds the check and the lib folder, committed, with one tracked file edited and staged.
@@ -28,12 +54,15 @@ function repoWith(t, check, edited) {
   fs.mkdirSync(path.join(repo, "scripts/verify/lib"), { recursive: true });
   fs.mkdirSync(path.join(repo, "scripts/verify/checks.d"), { recursive: true });
   for (const file of fs.readdirSync(path.join(VERIFY, "lib")).filter((f) => !f.endsWith(".test.js"))) fs.copyFileSync(path.join(VERIFY, "lib", file), path.join(repo, "scripts/verify/lib", file));
-  fs.copyFileSync(path.join(CHECKS, check), path.join(repo, "scripts/verify/checks.d", check), fs.constants.COPYFILE_FICLONE);
-  fs.chmodSync(path.join(repo, "scripts/verify/checks.d", check), 0o755);
+  for (const file of new Set([`scripts/verify/checks.d/${check}`, edited])) {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.copyFileSync(path.join(REPO, file), path.join(repo, file), fs.constants.COPYFILE_FICLONE);
+    fs.chmodSync(path.join(repo, file), fs.statSync(path.join(REPO, file)).mode & 0o777);
+  }
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   // A comment valid in the file's language: a syntax error would make the check fail, which is a verdict of its own.
-  fs.appendFileSync(path.join(repo, edited), edited.endsWith(".js") ? "\n// edited\n" : "\n# edited\n");
+  fs.appendFileSync(path.join(repo, edited), /\.m?js$/.test(edited) ? "\n// edited\n" : "\n# edited\n");
   git("add", edited);
   return repo;
 }
@@ -52,10 +81,23 @@ test("the callers of select_staged are found in checks.d", () => {
   for (const known of ["12-project-yml.sh", "32-arch-baseline-sites.sh", "41-tokens.sh"]) assert.ok(callers.includes(known), known + " in " + callers.join(" "));
 });
 
+// Pre-review attack A5 (2026-11-27): a commit that staged only the node file a check runs skipped the check.
+test("the scripts a check runs or sources are read from its text", () => {
+  const known = {
+    "13-doc-source-paths.sh": "scripts/verify/check-doc-source-paths.sh",
+    "30-verify-arch-parity.sh": "scripts/verify/check-verify-arch-parity.js",
+    "31-arch-ratchet-raise.sh": "scripts/verify/check-arch-ratchet-raise.js",
+    "32-arch-baseline-sites.sh": "scripts/verify/checks.d/11-architecture.sh",
+    "71-skill-links.sh": "scripts/verify/check-skill-links.js",
+    "72-claude-settings.sh": "scripts/verify/check-claude-settings.js",
+  };
+  for (const [check, logic] of Object.entries(known)) assert.ok(logicOf(check).includes(logic), `${check}: ${logic} in ${logicOf(check).join(" ")}`);
+});
+
 for (const check of callers) {
-  for (const edited of [`scripts/verify/checks.d/${check}`, ...HELPERS]) {
+  for (const edited of [`scripts/verify/checks.d/${check}`, ...HELPERS, ...logicOf(check)]) {
     for (const runner of [false, true]) {
-      test(`${check} judges when only ${path.basename(edited)} is staged (${runner ? "under the runner" : "run by hand"})`, (t) => {
+      test(`${check} judges when only ${edited === `scripts/verify/checks.d/${check}` || HELPERS.includes(edited) ? path.basename(edited) : edited} is staged (${runner ? "under the runner" : "run by hand"})`, (t) => {
         const repo = repoWith(t, check, edited);
         const out = skipsOf(repo, check, runner);
         assert.doesNotMatch(out, /skipped:/, out);

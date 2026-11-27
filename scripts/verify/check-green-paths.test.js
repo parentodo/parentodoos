@@ -247,6 +247,74 @@ test("--staged skips with a record when nothing in its scope is staged, and read
   assert.equal(fixed.status, 0, fixed.out);
 });
 
+// Pre-review attack A1 (2026-11-27): "B prints" let any "cmd || echo warn" pass, "|| status=$?" passed with the
+// status never read, and "set +e" turned every later failure into a pass.
+test("SWALLOWED-RESULT: a print after || keeps no result; only the descriptor-3 idiom and a print inside a command substitution pass", (t) => {
+  const check = [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    'node check.js || echo "check failed" >&2',
+    "node other.js || printf 'warning: %s\\n' other",
+    "{ printf '%s\\n' note >&3; } 2>/dev/null || printf '%s\\n' note >&2",
+    'state="$(git status --porcelain 2>/dev/null || echo dirty)"',
+    'echo "$state"',
+    "",
+  ].join("\n");
+  const result = tree(t, { [D + "40-prints.sh"]: check }).run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| echo ..." throws away the exit of node', D + "40-prints.sh:3"));
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| printf ..." throws away the exit of node', D + "40-prints.sh:4"));
+  assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["3", "4"]);
+});
+
+test("SWALLOWED-RESULT: a status saved after || and never read afterwards is a swallowed result", (t) => {
+  const unread = "#!/usr/bin/env bash\nset -euo pipefail\nstatus=0\nnode check.js || status=$?\nnode other.js || rc=1\nexit 0\n";
+  const result = tree(t, { [D + "40-unread.sh"]: unread }).run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| status=..." saves the exit of node in status, and nothing reads status after it', D + "40-unread.sh:4"));
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| rc=..." saves the exit of node in rc, and nothing reads rc after it', D + "40-unread.sh:5"));
+  assert.match(result.out, /40-unread\.sh:4\. Fix: fail on the saved status \(if \[ "\$status" -ne 0 \]/);
+
+  // Read later in any form the shell reads a variable: an expansion, arithmetic, a loop that tests it on the next
+  // turn, and a function whose caller reads it.
+  const read = [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    "a=0; b=0; c=0; d=0",
+    "node one.js || a=$?",
+    "node two.js || b=$?",
+    "for f in x y; do",
+    '  [ "$c" -eq 0 ] || break',
+    '  node "$f" || c=1',
+    "done",
+    "judge() { node four.js || d=$?; }",
+    "judge",
+    "if (( b != 0 )); then echo two >&2; fi",
+    'exit "$((a + d))"',
+    "",
+  ].join("\n");
+  const kept = tree(t, { [D + "40-read.sh"]: read }).run();
+  assert.equal(kept.status, 0, kept.out);
+});
+
+test("SWALLOWED-RESULT: set +e is a finding unless a marker with its count silences it", (t) => {
+  const file = D + "40-errexit.sh";
+  const off = "#!/usr/bin/env bash\nset -euo pipefail\nset +e\nnode check.js\nset +o errexit\nset +eu\nset +x\nset +o pipefail\nexit 0\n";
+  const result = tree(t, { [file]: off }).run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"set +e" lets every command after it fail without stopping the script', file + ":3"));
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"set +o errexit" lets every command', file + ":5"));
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"set +eu" lets every command', file + ":6"));
+  assert.deepEqual(lines(result.out, "SWALLOWED-RESULT").map((line) => line.match(/\.sh:(\d+)\. Fix/)[1]), ["3", "5", "6"]);
+
+  const marked = "#!/usr/bin/env bash\nset -euo pipefail\nset +e  # green-ok: the loop below collects every status itself\nnode check.js\nrc=$?\nexit \"$rc\"\n";
+  const silenced = tree(t, { [file]: marked, [COUNTS]: counts({ "SWALLOWED-RESULT": { [file]: { count: 1 } } }) }).run();
+  assert.equal(silenced.status, 0, silenced.out);
+  const noCount = tree(t, { [file]: marked }).run();
+  assert.equal(noCount.status, 1, noCount.out);
+  assert.match(noCount.out, finding("SWALLOWED-RESULT", file + ' has 1 "# green-ok" on a SWALLOWED-RESULT hit and ' + COUNTS + " says 0", COUNTS + ":1"));
+});
+
 test("today's tree passes --all, and its count file lists only files that hold a marker", () => {
   const root = path.join(__dirname, "..", "..");
   const result = spawnSync(process.execPath, [CHECKER, "--all"], { cwd: root, encoding: "utf8", env });

@@ -95,6 +95,13 @@ test("10-swiftlint --staged lints every tracked file when .swiftlint.yml or the 
   fs.appendFileSync(path.join(repo, "scripts/verify/checks.d/10-swiftlint.sh"), "# an edit\n");
   git("add", "-A");
   assert.equal(run("--staged").status, 1, "a staged copy of the check");
+  // The select helper loads changed-paths.js: staged alone it selected nothing, and the long line went unjudged.
+  git("reset", "-q", "--hard");
+  fs.appendFileSync(path.join(repo, "scripts/verify/lib/changed-paths.js"), "// an edit\n");
+  git("add", "-A");
+  const helper = run("--staged");
+  assert.equal(helper.status, 1, "a staged copy of the listing the select helper loads: " + helper.stdout + helper.stderr);
+  assert.match(helper.stdout, /SWIFTLINT: Line Length Violation: .*LongLine\.swift:5\. Fix: /);
 });
 
 // Review misc-r2 blocker 1: .swiftlint.yml excludes the generated DSColor.swift, so a token commit, whose only staged

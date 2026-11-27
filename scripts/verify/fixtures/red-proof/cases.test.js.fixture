@@ -28,6 +28,21 @@ function judge(script) {
 }
 
 test("real: the check refuses a subject that is no Conventional Commit", () => {
+  const result = judge(check);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^COMMIT-MSG: the first line "Fixed the thing" is not in the form/);
+});
+
+// The two fakes of the pre-review attack (2026-11-27), and the exit-only test the first one stands for.
+test("usage only: the check refuses an unknown argument", () => {
+  assert.notEqual(spawnSync("bash", [check, "--bogus"], { encoding: "utf8" }).status, 0);
+});
+
+test("text only: the check's file names its finding ID", () => {
+  assert.ok(fs.readFileSync(check, "utf8").includes("COMMIT-MSG: the first line"));
+});
+
+test("exit only: the check refuses the subject", () => {
   assert.equal(judge(check).status, 1);
 });
 

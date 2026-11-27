@@ -176,3 +176,31 @@ test("TEST_LINE_SCAN: a second scan in a file whose baseline allows one is block
   assert.equal(messages.length, 1);
   assert.match(messages[0], /^TEST_LINE_SCAN: .* at scripts\/verify\/foo\.test\.js:\d+, scripts\/verify\/foo\.test\.js:\d+\. This file has 2 but the baseline allows 1\. Fix: .*js-tokens\.js/);
 });
+
+// Pre-review attack A6 (2026-11-27): each of these idioms split a source file into lines and tested each line, and the
+// rule saw none of them. One fixture per idiom, each the attacker's case.
+const IDIOMS = {
+  "for-of-split.js": "for (const line of src.split(...))",
+  "for-of-inline-read.js": "for (const line of fs.readFileSync(...).split(...))",
+  "crlf-regex-split.js": "split(/\\r?\\n|\\r/)",
+  "os-eol-split.js": "split(os.EOL)",
+  "destructured-root.js": "a path under a ROOT taken by destructuring from a relative require",
+  "assigned-after-let.js": "let lines; lines = src.split(...)",
+  "components-newlines.swift": ".components(separatedBy: .newlines)",
+  "split-where-separator.swift": ".split(whereSeparator: \\.isNewline)",
+  "split-max-splits.swift": ".split(separator:omittingEmptySubsequences:maxSplits:)",
+  "enumerate-lines.swift": ".enumerateLines",
+  "first-index-where.swift": "lines.firstIndex(where:)",
+};
+for (const [name, idiom] of Object.entries(IDIOMS)) {
+  test("TEST_LINE_SCAN: a line scan written as " + idiom + " is caught", () => {
+    const found = scan(name.endsWith(".swift") ? SWIFT_TEST : JS_TEST, fixture("line-scan-idioms/" + name + ".fixture"));
+    assert.deepEqual(found.map((f) => f.rule), ["TEST_LINE_SCAN"]);
+  });
+}
+
+test("TEST_LINE_SCAN: a file read from a folder that an imported function made, and a split on another separator, are not flagged", () => {
+  assert.deepEqual(scan(JS_TEST, fixture("line-scan-idioms/called-import-temp-read.js.fixture")), []);
+  const fields = 'let url = root.appendingPathComponent("Parentodo/Sources/App/A.swift")\nlet head = try String(contentsOf: url).split(separator: ",", maxSplits: 1)\n#expect(head.first!.contains("a"))';
+  assert.deepEqual(scan(SWIFT_TEST, fields), []);
+});

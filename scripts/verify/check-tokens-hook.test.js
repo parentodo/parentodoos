@@ -92,6 +92,8 @@ test("staged: a tokens.json the generator cannot read fails with the generator's
   const r = hook(root, "--staged");
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /SyntaxError/);
+  // The crash is a finding of this check, in the folder's contract form: before, the stack trace was all it printed.
+  assert.match(r.stderr, /^TOKENS: the generator stopped before it compared the token files \(SyntaxError: .*\) at tokens\/tokens\.json:1\. Fix: \S/m);
 });
 
 test("staged: an unrelated commit is not checked", (t) => {
