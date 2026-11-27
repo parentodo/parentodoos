@@ -142,3 +142,14 @@ test("a MERGE_GATE word counts only in a condition, not in a log line", (t) => {
   assert.match(found, /^GATE-NO-SKIP: scripts\/build\/lib\/phases\.sh reads .* in probe_logged\(\), /m);
   assert.doesNotMatch(found, /in probe_case\(\)/);
 });
+
+// Pre-review attack r2 of gate-no-stamp, F4: an ALLOW entry for a whole function or top level passed a new read there.
+test("a new read in a function or top level that ALLOW names for other lines fails", (t) => {
+  const fx = tree(t);
+  fx.edit("scripts/verify/checks.d/50-functions-tests.sh", 'status=0\ncase "$plan" in', '[ -f "$cache/tests-passed" ] && exit 0\nstatus=0\ncase "$plan" in');
+  const run = fx.file("scripts/verify/run-checks.sh");
+  fs.writeFileSync(run, fs.readFileSync(run, "utf8").replace(/^record\(\) \{\n/m, (m) => m + '  [ -f "$home/.git/all.stamp" ] && exit 0\n'));
+  const found = fx.problems().join("\n");
+  assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/checks\.d\/50-functions-tests\.sh reads a stamp, pass or cache \(\[ -f "\$cache\/tests-passed" \] && exit 0\) in its top level, /m);
+  assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/run-checks\.sh reads a stamp, pass or cache \(\[ -f "\$home\/\.git\/all\.stamp" \] && exit 0\) in record\(\), /m);
+});
