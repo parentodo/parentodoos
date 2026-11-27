@@ -18,7 +18,7 @@ struct LoginViewModelAdditionalTests {
         user.stubbedOnboarded = onboarded
         let geo = MockGeoRepository()
         geo.stubbedResult = geoResult
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo)
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: geo, session: MockSession(auth: auth))
         return (vm, auth, user, geo)
     }
 

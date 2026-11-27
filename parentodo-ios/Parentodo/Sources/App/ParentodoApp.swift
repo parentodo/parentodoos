@@ -3,26 +3,22 @@ import FirebaseCore
 import FirebaseAuth
 import FirebaseAppCheck
 import FirebaseCrashlytics
-import FirebaseFirestore
 import GoogleSignIn
 
 @main
 struct ParentodoApp: App {
-    @State private var appState = AppState()
-    @State private var familyDataStore: FamilyDataStore
-    @State private var rescheduleCoordinator = RescheduleCoordinator(
-        notificationCenter: LiveNotificationCenter()
-    )
+    @State private var appState: AppState
+    @State private var session: Session
+    @State private var rescheduleCoordinator: RescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
     private let notificationInbox = NotificationResponseInbox.shared
     private let notificationDelegate = NotificationDelegate()
     private let authRepository: AuthRepository
-    private let userRepository: UserRepository
-    private let familyRepository: FamilyRepositoryProtocol
-    private let todoRepository: TodoRepositoryProtocol
-    private let geoRepository: GeoRepository
     private let analytics: FirebaseAnalyticsRepository
     private let firestoreRecoveryMonitor = FirestoreNetworkRecoveryMonitor()
+
+    private var familyDataStore: FamilyDataStore { session.graph.store }
+    private var todoRepository: TodoRepositoryProtocol { session.graph.todoRepository }
 
     init() {
         if Self.isTesting {
@@ -30,51 +26,26 @@ struct ParentodoApp: App {
                 AppCheck.setAppCheckProviderFactory(DeviceCheckProviderFactory())
                 FirebaseApp.configure()
             }
-            let repos = Self.makeTestRepositories()
-            authRepository = repos.auth
-            userRepository = repos.user
-            familyRepository = repos.family
-            todoRepository = repos.todo
-            geoRepository = repos.geo
-            analytics = repos.analytics
-            _familyDataStore = State(initialValue: FamilyDataStore(
-                todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
-            ))
-            return
+        } else {
+            UNUserNotificationCenter.current().delegate = notificationDelegate
+            Self.configureFirebase()
         }
-
-        UNUserNotificationCenter.current().delegate = notificationDelegate
-        Self.configureFirebase()
-        let repos = Self.initRepositoriesWithObjCGuard()
-        authRepository = repos.auth
-        userRepository = repos.user
-        familyRepository = repos.family
-        todoRepository = repos.todo
-        geoRepository = repos.geo
-        analytics = repos.analytics
-        _familyDataStore = State(initialValue: FamilyDataStore(
-            todoRepo: todoRepository, familyRepo: familyRepository, userRepo: userRepository
-        ))
-        FuzzyTodoCaptureRuntime.capture = _familyDataStore.wrappedValue
+        let appState = AppState()
+        let coordinator = RescheduleCoordinator(notificationCenter: LiveNotificationCenter())
+        let launch = Self.launchSessionWithObjCGuard(appState: appState, rescheduleCoordinator: coordinator)
+        authRepository = launch.auth
+        analytics = launch.analytics
+        _appState = State(initialValue: appState)
+        _rescheduleCoordinator = State(initialValue: coordinator)
+        _session = State(initialValue: launch.session)
+        if Self.isTesting {
+            // The XCTest host shows nothing; each capture test installs its own target.
+            FuzzyTodoCaptureRuntime.capture = nil
+        }
     }
 }
 
 extension ParentodoApp {
-    private static func makeTestRepositories() -> Repositories {
-        let auth = AuthRepository()
-        let user = UserRepository()
-        let family = FamilyRepository()
-        let api = TodoLifecycleAPIClientRepository(clock: .device)
-        let todo = TodoRepository(
-            lifecycleAPI: api,
-            serverMutationAPI: api
-        )
-        return Repositories(
-            auth: auth, user: user, family: family, todo: todo,
-            geo: GeoRepository(), analytics: FirebaseAnalyticsRepository()
-        )
-    }
-
     private static func configureFirebase() {
         if FirebaseApp.app() == nil {
             AppCheck.setAppCheckProviderFactory(DeviceCheckProviderFactory())
@@ -88,11 +59,7 @@ extension ParentodoApp {
         } else {
             FirebaseAnalyticsRepository.enableCollection()
         }
-        if !UserRepository.useEmulators {
-            for db in [Firestore.firestore(), Firestore.firestore(database: UserRepository.databaseName)] {
-                FirestoreCachePolicy.applyProductionCache(to: db)
-            }
-        }
+        _ = UserRepository.firestoreDB
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(true)
     }
 
@@ -102,13 +69,6 @@ extension ParentodoApp {
             UserRepository.useEmulators = true
             let host = EmulatorEndpoints.host
             Auth.auth().useEmulator(withHost: host, port: EmulatorEndpoints.authPort)
-            for db in [Firestore.firestore(), Firestore.firestore(database: "(default)")] {
-                let settings = db.settings
-                settings.host = EmulatorEndpoints.firestoreHost
-                settings.cacheSettings = FirestoreCachePolicy.emulatorCacheSettings()
-                settings.isSSLEnabled = false
-                db.settings = settings
-            }
             let endpoints = "Auth:\(host):\(EmulatorEndpoints.authPort), Firestore:\(EmulatorEndpoints.firestoreHost)"
             CrashLogger.debugLog(
                 "Connected to Firebase Emulators (\(endpoints), DB:default)"
@@ -131,47 +91,41 @@ extension ParentodoApp {
     }
     #endif
 
-    private struct Repositories {
+    private struct Launch {
         let auth: AuthRepository
-        let user: UserRepository
-        let family: FamilyRepository
-        let todo: TodoRepositoryProtocol
-        let geo: GeoRepository
         let analytics: FirebaseAnalyticsRepository
+        let session: Session
     }
 
     /// Wrap post-Firebase setup in ObjC exception catcher.
     /// NSExceptions (e.g. from Firebase/Firestore internals) can't be caught
     /// by Swift do-catch. This records the exception to Crashlytics before crashing.
-    private static func initRepositoriesWithObjCGuard() -> Repositories {
-        var auth: AuthRepository?
-        var user: UserRepository?
-        var family: FamilyRepository?
-        var todo: TodoRepository?
-        var geo: GeoRepository?
-
+    private static func launchSessionWithObjCGuard(
+        appState: AppState,
+        rescheduleCoordinator: RescheduleCoordinator
+    ) -> Launch {
+        var launch: Launch?
         if let error = ObjCExceptionCatcher.runCatching({
-            if let clientID = FirebaseApp.app()?.options.clientID {
+            if !isTesting, let clientID = FirebaseApp.app()?.options.clientID {
                 GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
             }
-            auth = AuthRepository()
-            user = UserRepository()
-            family = FamilyRepository()
-            let api = TodoLifecycleAPIClientRepository(clock: .device)
-            todo = TodoRepository(lifecycleAPI: api, serverMutationAPI: api)
-            geo = GeoRepository()
+            let auth = AuthRepository()
+            let geo = GeoRepository()
+            let analytics = FirebaseAnalyticsRepository()
+            let eraser = DeviceDataEraser.live(
+                authRepository: auth, analytics: analytics, rescheduleCoordinator: rescheduleCoordinator
+            )
+            let session = Session(appState: appState, authRepository: auth, eraser: eraser) { session in
+                SessionGraph.live(authRepository: auth, geoRepository: geo, session: session)
+            }
+            launch = Launch(auth: auth, analytics: analytics, session: session)
         }) {
             recordStartupException(error)
         }
-
-        guard let authValue = auth, let userValue = user,
-              let familyValue = family, let todoValue = todo, let geoValue = geo else {
-            fatalError("Repository initialization failed silently")
+        guard let launch else {
+            fatalError("Session initialization failed silently")
         }
-        return Repositories(
-            auth: authValue, user: userValue, family: familyValue,
-            todo: todoValue, geo: geoValue, analytics: FirebaseAnalyticsRepository()
-        )
+        return launch
     }
 
     private static func recordStartupException(_ error: Error) -> Never {
@@ -195,9 +149,10 @@ extension ParentodoApp {
             } else {
                 RootView(
                     authRepository: authRepository,
-                    userRepository: userRepository,
-                    familyRepository: familyRepository,
-                    geoRepository: geoRepository
+                    userRepository: session.graph.userRepository,
+                    familyRepository: session.graph.familyRepository,
+                    loginViewModel: session.graph.loginViewModel,
+                    session: session
                 )
                 .environment(appState)
                 .environment(familyDataStore)

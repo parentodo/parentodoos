@@ -1,4 +1,5 @@
 #!/bin/bash
+# run-checks: tree
 # SKILL-REFS: every test id, path, script and simulator a project skill names must exist.
 # --staged: run when a staged path can change the result. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail

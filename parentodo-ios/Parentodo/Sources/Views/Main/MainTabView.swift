@@ -2,9 +2,11 @@ import SwiftUI
 
 struct MainTabView: View {
     let authRepository: AuthRepositoryProtocol
+    let session: SessionSigningOut
     let familyRepository: FamilyRepositoryProtocol
     let userRepository: UserRepositoryProtocol
     @Environment(FamilyDataStore.self) private var store
+    @Environment(AppState.self) private var appState
     @Environment(NotificationResponseInbox.self) private var notificationInbox
     @Environment(RescheduleCoordinator.self) private var rescheduleCoordinator
     @Environment(\.scenePhase) private var scenePhase
@@ -16,10 +18,12 @@ struct MainTabView: View {
 
     init(
         authRepository: AuthRepositoryProtocol,
+        session: SessionSigningOut,
         familyRepository: FamilyRepositoryProtocol,
         userRepository: UserRepositoryProtocol
     ) {
         self.authRepository = authRepository
+        self.session = session
         self.familyRepository = familyRepository
         self.userRepository = userRepository
     }
@@ -52,6 +56,7 @@ struct MainTabView: View {
 
             SettingView(
                 authRepository: authRepository,
+                session: session,
                 familyRepository: familyRepository,
                 userRepository: userRepository
             )
@@ -61,6 +66,9 @@ struct MainTabView: View {
         }
         .tint(DSColor.inkAccent)
         .rootDialogHost(dialogHost)
+        .onChange(of: appState.accountDeletionReauthLink) { _, link in
+            if link != nil { selectedTab = .setting }
+        }
         .analyticsScreen(selectedTab) { AnalyticsScreen(tab: $0) }
         .onChange(of: notificationInbox.readyIntent, initial: true) { _, intent in
             guard intent != nil else { return }

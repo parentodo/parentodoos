@@ -7,6 +7,7 @@ final class LoginViewModel {
     let authRepository: AuthRepositoryProtocol
     private let userRepository: UserRepositoryProtocol
     private let geoRepository: GeoRepositoryProtocol
+    private let session: SessionSigningOut
 
     var isLoading = false
     var errorMessage: String?
@@ -33,11 +34,13 @@ final class LoginViewModel {
     init(
         authRepository: AuthRepositoryProtocol,
         userRepository: UserRepositoryProtocol,
-        geoRepository: GeoRepositoryProtocol
+        geoRepository: GeoRepositoryProtocol,
+        session: SessionSigningOut
     ) {
         self.authRepository = authRepository
         self.userRepository = userRepository
         self.geoRepository = geoRepository
+        self.session = session
     }
 
     var isAuthenticated: Bool { authResult != nil }
@@ -101,6 +104,8 @@ final class LoginViewModel {
     // MARK: - Finalize
 
     func finalizeUser(_ result: AuthResult) async throws {
+        try await prepareSession(for: result.uid)
+        try await refuseDeletedAccount(uid: result.uid)
         let geo = await geoRepository.fetchLoginCity()
         try await userRepository.createOrUpdateUser(
             from: result, loginCity: geo?.city, loginCountry: geo?.country
@@ -110,27 +115,39 @@ final class LoginViewModel {
         CrashLogger.setCustomValue(result.providerID, forKey: "auth_provider")
     }
 
+    /// r4 N7: another owner's data that cannot be erased keeps this uid out. The sign-out keeps that data
+    /// and its owner, and the next sign-in tries the erase again.
+    private func prepareSession(for uid: String) async throws {
+        do {
+            try await session.prepareForSignIn(uid: uid)
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["flow": "prepareSession"]))
+            try? await session.signOut(reason: .sessionInvalid)
+            authResult = nil
+            throw error
+        }
+    }
+
+    /// The deleted account's token stays valid for up to an hour, so the fence decides, not Auth.
+    private func refuseDeletedAccount(uid: String) async throws {
+        guard try await userRepository.isAccountDeletionRequested(uid: uid) else { return }
+        do {
+            try await session.signOut(reason: .accountDeleted(AccountDeletionNotice(state: .alreadyRequested)))
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["flow": "refuseDeletedAccount"]))
+        }
+        authResult = nil
+        throw AccountDeletionRequested()
+    }
+
     // MARK: - Session
 
     func checkExistingSession() async -> AuthResult? {
-        let existing: AuthResult?
-        do {
-            existing = try await authRepository.validateCurrentSession()
-        } catch {
-            CrashLogger.record(DiagnosticEvent(error: error, context: [
-                "flow": "checkExistingSession",
-                "action": "validateCurrentSession"
-            ]))
-            try? authRepository.signOut()
-            authResult = nil
-            return nil
-        }
-
-        guard let existing else {
-            return nil
-        }
+        guard let existing = await validatedSession() else { return nil }
         do {
             try await finalizeUser(existing)
+        } catch is AccountDeletionRequested {
+            return nil
         } catch {
             CrashLogger.record(DiagnosticEvent(error: error, context: [
                 "flow": "checkExistingSession",
@@ -144,6 +161,33 @@ final class LoginViewModel {
             )
         }
         return existing
+    }
+
+    /// The persisted user to resume, or nil when there is none or the session has ended.
+    private func validatedSession() async -> AuthResult? {
+        // r3 B4: name the data's owner while Firebase still has a current user; a refresh that ends the
+        // session signs the user out before it throws.
+        if let current = authRepository.currentAuthResult() {
+            do { try await prepareSession(for: current.uid) } catch { return nil }
+        }
+        do {
+            return try await authRepository.validateCurrentSession()
+        } catch let ended as SessionEnded {
+            CrashLogger.record(DiagnosticEvent(error: ended, context: [
+                "flow": "checkExistingSession",
+                "action": "validateCurrentSession"
+            ]))
+            try? await session.signOut(reason: ended.accountGone ? .accountGone : .sessionInvalid)
+            authResult = nil
+            return nil
+        } catch {
+            // Offline or transient (r1 B1): signing out here would erase the device and its unsynced writes.
+            CrashLogger.record(DiagnosticEvent(error: error, context: [
+                "flow": "checkExistingSession",
+                "action": "validateCurrentSessionDeferred"
+            ]))
+            return authRepository.currentAuthResult()
+        }
     }
 
     // MARK: - Pending Email Persistence

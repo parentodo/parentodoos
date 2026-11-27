@@ -411,6 +411,7 @@ test("50-functions-tests.sh --warm fills the shared cache once, links nothing an
   put(path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), fs.readFileSync(path.join(repo, "scripts/verify/checks.d/50-functions-tests.sh"), "utf8"));
   libLink(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
   put(path.join(root, "scripts/build/lib/functions-deps.sh"), fs.readFileSync(path.join(repo, "scripts/build/lib/functions-deps.sh"), "utf8"), 0o644);
+  put(path.join(root, "scripts/build/lib/proc-start.sh"), fs.readFileSync(path.join(repo, "scripts/build/lib/proc-start.sh"), "utf8"), 0o644);
   put(path.join(root, "functions/package.json"), "{}\n", 0o644);
   put(path.join(root, "functions/package-lock.json"), "{}\n", 0o644);
   const npmLog = path.join(root, "npm.log");
@@ -438,7 +439,7 @@ test("11-architecture.sh --warm builds the cached checker, then stops before che
   sh("git", ["add", "-A"], { cwd: root });
   const swiftLog = path.join(root, "swift.log");
   libLink(path.join(bin, "xcrun"), "#!/bin/sh\necho /sdk\n");
-  libLink(path.join(bin, "swift"), `#!/bin/sh\necho build >> "$PARENTODO_CHECK_ROOT/swift.log"\nwhile [ $# -gt 0 ]; do [ "$1" = --scratch-path ] && s="$2"; shift; done\nmkdir -p "$s/release"\nprintf '#!/bin/sh\\necho CHECKER-RAN\\nexit 1\\n' > "$s/release/architecture-check"\nchmod +x "$s/release/architecture-check"\n`);
+  libLink(path.join(bin, "swift"), `#!/bin/sh\n[ "$1" = build ] || exit 0\necho build >> "$PARENTODO_CHECK_ROOT/swift.log"\nwhile [ $# -gt 0 ]; do [ "$1" = --scratch-path ] && s="$2"; shift; done\nmkdir -p "$s/release"\nprintf '#!/bin/sh\\necho CHECKER-RAN\\nexit 1\\n' > "$s/release/architecture-check"\nchmod +x "$s/release/architecture-check"\n`);
   const env = { PATH: `${bin}:${SYSTEM_PATH}`, PARENTODO_BUILD_VOLUME_ROOT: volume, PARENTODO_CHECK_ROOT: root };
   const run = () => shAsync("bash", [path.join(root, "scripts/verify/checks.d/11-architecture.sh"), "--warm"], { cwd: root, env });
   const first = await run();

@@ -31,7 +31,7 @@ struct LoginViewRenderTests {
     ) -> LoginView {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: MockSession(auth: auth))
         vm.emailFlowState = flowState
         return LoginView(viewModel: vm, authRepository: auth)
     }
@@ -61,7 +61,7 @@ struct LoginViewRenderTests {
     @MainActor func loadingRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: MockSession(auth: auth))
         vm.isLoading = true
         let view = LoginView(viewModel: vm, authRepository: auth)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
@@ -72,7 +72,7 @@ struct LoginViewRenderTests {
     @MainActor func errorRender() {
         let auth = MockAuthRepository()
         let user = MockUserRepository()
-        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository())
+        let vm = LoginViewModel(authRepository: auth, userRepository: user, geoRepository: MockGeoRepository(), session: MockSession(auth: auth))
         vm.errorMessage = "テストエラー"
         let view = LoginView(viewModel: vm, authRepository: auth)
         let image = RenderTestHelpers.renderWithAppState(view, flow: .login)
