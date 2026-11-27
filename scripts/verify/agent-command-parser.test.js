@@ -346,7 +346,7 @@ test("a # after \"$${\" or glued to a \"(\" in a word does not hide what comes a
 });
 
 // Round 4: a redirect is not a word of the command, and the "#" rule is one rule wherever the parser reads.
-const REDIRECTS = [">x", "> x", "2>x", "2>&1", ">&2", "&>x", "&>>x", ">>x", "<x", "< x", "<&0", ">|x", "2>&-", "0<<<x"];
+const REDIRECTS = [">x", "> x", "2>x", "2>&1", ">&2", "&>x", "&>>x", ">>x", "<x", "< x", "<&0", ">|x", "2>&-", "0<<<x", ">>&x", ">>& x", ">&|x", ">&!x", "&>|x", "&>>|x"];
 test("a redirect before the program, between program and verb or among the arguments does not hide the command", () => {
   for (const words of Object.values(FORBIDDEN)) {
     const [program, ...rest] = words;
@@ -406,6 +406,61 @@ test("a non-ASCII assignment name and a pattern substitution do not hide the com
     }
   }
   for (const command of ["é=1 git status", "echo ${x/#/a} ${p//\\//-}"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a $(( that is not pure arithmetic is a command substitution of a subshell, as in zsh and bash", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const w = line(words);
+    for (const command of [
+      "echo $((" + w + ");(true))",
+      "x=$((cd functions && npm run build) && (" + w + "))",
+      "echo $((" + w + ")|(cat))",
+      'echo "$((' + w + ');(true))"',
+      "echo $((" + w + ") # it's\n)",
+      'echo "$((true) # it\'s\n)"; ' + w + '; echo "\'"',
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ["echo $(( (1+2)*3 ))", "echo $(( (1) + (2) ))", "n=$(( $(wc -l < f) + 1 ))", "y=$(( (x+1) ))", "echo $((firebase deploy))", "echo $( (echo a); (echo b) )"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a # right after a subshell ( inside $( ) is a comment, and the line after it is judged", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    const w = line(words);
+    for (const command of [
+      'echo "$( (# don\'t\n echo x) )"; ' + w + '; echo "\'"',
+      'echo "$( (#\'\n echo x) )"; ' + w + '; echo "\'"',
+      'echo "$(true; (#x\'\n echo y) )"; ' + w + '; echo "\'"',
+      'echo "$( (# note\n ' + w + ') )"',
+      'echo "$(echo "${x:-" # "}")"; ' + w + '; echo "\'"',
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+  for (const command of ["x=$( (cd functions && npm ls) 2>&1 )", 'echo "$( (# a note\n echo x) )"']) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a quoted or escaped digit glued to a redirect is an argument, and a redirect alone into a check-pass store is refused", () => {
+  for (const command of [
+    'git commit -m "1">/dev/null --no-verify',
+    "git commit -m \\1>/dev/null --no-verify",
+    'nice -n "5">/dev/null git push origin HEAD:main',
+    "sudo -u '501'>/dev/null git push origin HEAD:main",
+    'repeat "2">/dev/null firebase deploy',
+    'git config core.hooksPath "0">/dev/null',
+    "> .git/parentodo-gate-rows",
+    "2> .git/parentodo-gate-rows",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of ["git status 2>/dev/null", "npm test 2>&1 | tail -20", "tail -f x &>> y", "cmd <&- ; echo ok", "ls >| /tmp/l"]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
 });
