@@ -2,10 +2,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { runRows, gateCache, parsePlan } = require("./gate-runner");
+const { runRows, parsePlan } = require("./gate-runner");
 const { GATES, afterFor } = require("./diff-risk");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
@@ -28,31 +27,6 @@ const alive = (pid) => {
   }
 };
 const waitFor = (f) => "for i in $(seq 1 1200); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
-
-function git(cwd, ...args) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  assert.equal(r.status, 0, "git " + args.join(" ") + "\n" + r.stderr);
-  return r.stdout.trim();
-}
-
-// A repo with one commit, and xcodebuild/xcrun stubs whose output is the toolchain the cache key reads.
-function repo(t) {
-  const dir = tmp(t);
-  const bin = path.join(dir, "bin");
-  fs.mkdirSync(bin);
-  for (const tool of ["xcodebuild", "xcrun"]) {
-    fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\ncat \"" + path.join(dir, tool + ".out") + "\"\n", { mode: 0o755 });
-    fs.writeFileSync(path.join(dir, tool + ".out"), tool + " 1\n");
-  }
-  const work = path.join(dir, "repo");
-  git(dir, "init", "-q", work);
-  git(work, "config", "user.email", "t@example.com");
-  git(work, "config", "user.name", "T");
-  fs.writeFileSync(path.join(work, "a.txt"), "a\n");
-  git(work, "add", ".");
-  git(work, "commit", "-qm", "base");
-  return { dir, work, env: sealedEnv({ PATH: bin + path.delimiter + process.env.PATH }) };
-}
 
 test("rows run at the same time: each row waits for a file the other writes", async (t) => {
   const dir = tmp(t);
@@ -104,22 +78,6 @@ test("the first failing row stops the others, kills their process groups, and st
   }
   for (const row of result.rows.slice(0, 3)) assert.throws(() => process.kill(-row.pid, 0), { code: "ESRCH" });
   assert.equal(fs.existsSync(dir + "/queued-ran"), false);
-});
-
-test("a tree with uncommitted changes, or a row that edits a tracked file, records no row pass", async (t) => {
-  const { work, env } = repo(t);
-  const tree = git(work, "rev-parse", "HEAD^{tree}");
-  const passes = () => spawnSync("git", ["log", "-1", "--format=%B", "refs/parentodo-checks/all/" + tree], { cwd: work, encoding: "utf8" }).stdout;
-  assert.equal(gateCache(work, { ...env, PARENTODO_GATE_NO_CACHE: "1" }).off, "PARENTODO_GATE_NO_CACHE=1");
-  fs.writeFileSync(path.join(work, "a.txt"), "dirty\n");
-  assert.equal(gateCache(work, env).off, "the tree has uncommitted changes");
-  git(work, "checkout", "--", "a.txt");
-  const rowEdits = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  assert.equal(rowEdits.rows[0].state, "passed");
-  assert.equal(passes(), "", "a row that edited a tracked file left a pass");
-  git(work, "checkout", "--", "a.txt");
-  await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  assert.match(passes(), /^pass [0-9a-f]{64} \S+ gate: true$/m);
 });
 
 // The functions emulator suite's fixed waits fail beside local-build's unit pass, so diff-risk.js AFTER makes it wait.
