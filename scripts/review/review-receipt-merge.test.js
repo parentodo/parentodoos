@@ -16,7 +16,7 @@ childProcess.spawnSync = (command, args, options = {}) => {
 
 const { spawnSync } = childProcess;
 const test = require("node:test");
-const { hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo, run } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, receiptDir, hooksPath, gitEnv, git, makeRepo, commit, record, commitFiles, recordSelf, forgeSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo, run } = require("./review-receipt.fixture.js");
 
 // --- a merge on the integration line may not add content of its own ---
 
@@ -450,3 +450,57 @@ test("hook: a lane merges a dev/build whose head merged a self-receipted docs la
   const merged = mergeThroughHook(repo, "dev/build");
   assert.equal(merged.status, 0, outputOf(merged));
 });
+
+// Pre-review attack r4 P4: git merge makes no commit for a head already merged, but git commit-tree does. Such a merge
+// lands nothing of its merged parent, so that parent's old receipt says nothing about it.
+test("range mode refuses a merge whose merged parent is already in its first parent, even when the tree takes that parent's file", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const x = commitFiles(repo, "lane", { "f.txt": "old\n" });
+  assert.equal(record(repo, base + ".." + x).status, 0);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "merge", "-q", "--no-ff", "-m", "land x", "lane");
+  const d = commitFiles(repo, "dev/build changes f", { "f.txt": "new reviewed elsewhere\n" });
+  git(repo, "checkout", "-q", x, "--", "f.txt");
+  const m = git(repo, "commit-tree", git(repo, "write-tree"), "-p", d, "-p", x, "-m", "merge x again");
+  git(repo, "reset", "-q", "--hard", m);
+  const checked = checkRange(repo, d + "..HEAD");
+  assert.notEqual(checked.status, 0, "the merge reverts f.txt, which no receipt covers");
+  assert.match(outputOf(checked), /is already in its first parent/);
+});
+
+for (const spoil of ["edited", "removed"]) {
+  test("a merge of LEGACY_BEFORE again does not read that copyless receipt's report path, report " + spoil, (t) => {
+    const repo = makeRepo(t);
+    const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+    fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), here + "\n");
+    const pin = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)[1];
+    const base = git(repo, "rev-parse", pin + "^");
+    stampReport(repo, pin);
+    const reportPath = path.join(repo, "report.md");
+    fs.mkdirSync(receiptDir(repo), { recursive: true });
+    fs.writeFileSync(path.join(receiptDir(repo), pin + ".json"), JSON.stringify({ baseSha: base, headSha: pin, range: base + ".." + pin,
+      reviewer: REVIEWER, author: AUTHOR, kind: "independent", verdict: "APPROVE", reportPath, laneReportPath: laneReport(repo, pin),
+      laneStatus: "Lane-Status: DONE-VERIFIED head=" + pin + " executed=4", recordedAt: new Date().toISOString() }));
+    const index = { ...gitEnv(), GIT_INDEX_FILE: path.join(repo, ".git", "pin-index") };
+    const plumb = (args, input) => {
+      const r = spawnSync("git", args, { cwd: repo, encoding: "utf8", env: index, input });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    plumb(["read-tree", pin]);
+    const blob = plumb(["hash-object", "-w", "--stdin"], "changed after the pin\n");
+    plumb(["update-index", "--add", "--cacheinfo", "100644," + blob + ",docs/after-pin.txt"]);
+    const d = plumb(["commit-tree", plumb(["write-tree"]), "-p", pin, "-m", "dev/build after the pin"]);
+    const m = plumb(["commit-tree", pin + "^{tree}", "-p", d, "-p", pin, "-m", "merge the pin again"]);
+    git(repo, "update-ref", "refs/heads/dev/build", m);
+    if (spoil === "removed") fs.rmSync(reportPath); else fs.appendFileSync(reportPath, "\nEDITED AFTER REVIEW\n");
+    const checked = checkRange(repo, d + ".." + m);
+    assert.notEqual(checked.status, 0, outputOf(checked));
+    assert.match(outputOf(checked), /is already in its first parent/);
+    const reported = run(repo, ["verify-report", m]);
+    assert.notEqual(reported.status, 0);
+    assert.doesNotMatch(outputOf(reported), /checking the report of its merged parent/);
+  });
+}

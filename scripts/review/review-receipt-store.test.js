@@ -6,7 +6,7 @@ const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, laneReport, gitEnv, git, run, makeRepo, commit, record, receiptDir, copyPath, storeCopy, mergeThroughHook, outputOf, checkRange, hooksPath } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, gitEnv, git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, copyPath, storeCopy, mergeThroughHook, outputOf, checkRange, hooksPath } = require("./review-receipt.fixture.js");
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
@@ -203,6 +203,120 @@ test("the REPORT_SINCE pin of check-review-receipts.sh is a commit in this check
   const pin = checker.match(/^REPORT_SINCE=([0-9a-f]{40})$/m)?.[1];
   assert.ok(pin, "check-review-receipts.sh has no REPORT_SINCE line");
   assert.equal(spawnSync("git", ["merge-base", "--is-ancestor", pin, "HEAD"], { cwd: __dirname, env: gitEnv() }).status, 0, "a pin outside this history would check old landings or none");
+});
+
+// Pre-review attack r4 P1: a baseSha written as a revision expression ("<base>^{/!-<sha>}") resolves to the real base
+// in every ancestry test, and put another lane's head where verify --report took the covering receipt from.
+function twoLanes(t) {
+  const repo = makeRepo(t);
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "good");
+  const good = commit(repo, "good lane");
+  assert.equal(record(repo, base + ".." + good).status, 0);
+  git(repo, "checkout", "-q", "-b", "lane", base);
+  const bad = commit(repo, "bad lane");
+  assert.equal(record(repo, base + ".." + bad).status, 0);
+  fs.rmSync(copyPath(repo, bad, "reportSha256"));
+  writeReceipt(repo, bad, { ...readReceipt(repo, bad), baseSha: base + "^{/!-" + good + "}" });
+  git(repo, "checkout", "-q", "dev/build");
+  return { repo, base, good, bad };
+}
+const fastForward = (repo) => spawnSync("git", ["-c", "core.hooksPath=" + hooksPath, "merge", "--ff-only", "lane"], { cwd: repo, encoding: "utf8", env: gitEnv() });
+
+test("a receipt whose baseSha is not a full commit SHA covers nothing, on a fast-forward and on a --no-verify merge", (t) => {
+  const ff = twoLanes(t);
+  const merged = fastForward(ff.repo);
+  assert.doesNotMatch(outputOf(merged), /are covered/);
+  assert.match(outputOf(merged), /LANDING-RECEIPT: /);
+  const pushed = checkRange(ff.repo, ff.base + "..HEAD");
+  assert.notEqual(pushed.status, 0, "pre-push runs this check on the pushed range");
+  assert.ok(outputOf(pushed).includes("malformed receipt: " + path.join(receiptDir(ff.repo), ff.bad + ".json")), outputOf(pushed));
+
+  const noVerify = twoLanes(t);
+  git(noVerify.repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane", "lane");
+  const checked = checkRange(noVerify.repo, noVerify.base + "..HEAD");
+  assert.notEqual(checked.status, 0);
+  assert.ok(outputOf(checked).includes("malformed receipt: " + path.join(receiptDir(noVerify.repo), noVerify.bad + ".json")), outputOf(checked));
+});
+
+test("verify --report reads the report of the receipt that covers the landing, not of another receipt at its head", (t) => {
+  const repo = makeRepo(t);
+  const start = git(repo, "rev-parse", "HEAD");
+  const mid = commitFiles(repo, "docs one", { "docs/a.md": "# a\n" });
+  const head = commitFiles(repo, "docs two", { "docs/b.md": "# b\n" });
+  assert.equal(record(repo, mid + ".." + head).status, 0);
+  fs.appendFileSync(path.join(repo, "report.md"), "Self review of the docs lane.\n");
+  const self = recordSelf(repo, start + ".." + head);
+  assert.equal(self.status, 0, self.stderr);
+  const selfReceipt = JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".self.json"), "utf8"));
+  const selfCopy = path.join(receiptDir(repo), "reports", selfReceipt.reportSha256 + ".md");
+  assert.notEqual(selfCopy, copyPath(repo, head), "the two receipts keep different report copies");
+  const covered = run(repo, ["verify", "--report", "--base", start, head]);
+  assert.equal(covered.status, 0, covered.stderr);
+  assert.ok(covered.stdout.includes("APPROVE receipt " + start + " covers"), "the independent receipt starts after --base, so the self receipt covers: " + covered.stdout);
+  fs.rmSync(selfCopy);
+  const refused = run(repo, ["verify", "--report", "--base", start, head]);
+  assert.notEqual(refused.status, 0, "the covering receipt's copy is gone; the other receipt's copy says nothing about it");
+  assert.match(refused.stderr, /REPORT-COPY: the receipt store has no copy/);
+});
+
+// Pre-review attack r4 P2: a replace ref or a grafts file can put a new head in the history of LEGACY_BEFORE or
+// REPORT_SINCE, which turns a new landing into a legacy one.
+function borrowedLane(t) {
+  const repo = makeRepo(t);
+  const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
+  fs.appendFileSync(path.join(repo, ".git", "objects", "info", "alternates"), here + "\n");
+  git(repo, "branch", "dev/build");
+  const base = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const head = commit(repo, "lane work");
+  assert.equal(record(repo, base + ".." + head).status, 0);
+  return { repo, base, head };
+}
+const pinOf = (file, name) => fs.readFileSync(path.join(__dirname, file), "utf8").match(new RegExp("^" + name + "=([0-9a-f]{40})$", "m"))[1];
+const graftLine = (repo, pin, head) => [pin, ...git(repo, "rev-list", "--parents", "-n", "1", pin).split(" ").slice(1), head];
+function copylessEdited(t) {
+  const lane = borrowedLane(t);
+  const { reportSha256, laneReportSha256, ...old } = readReceipt(lane.repo, lane.head);
+  writeReceipt(lane.repo, lane.head, old);
+  fs.appendFileSync(old.reportPath, "\nEDITED AFTER REVIEW\n");
+  return lane;
+}
+
+test("a replace ref that puts a new head under LEGACY_BEFORE does not let its receipt read an edited report path", (t) => {
+  const { repo, head } = copylessEdited(t);
+  git(repo, "replace", "--graft", ...graftLine(repo, pinOf("lib/report-store.sh", "LEGACY_BEFORE"), head));
+  const reported = run(repo, ["verify-report", head]);
+  assert.notEqual(reported.status, 0);
+  assert.match(reported.stderr, /REPORT-COPY: .* has no reportSha256/);
+  git(repo, "checkout", "-q", "dev/build");
+  const merged = fastForward(repo);
+  assert.doesNotMatch(outputOf(merged), /are covered/);
+  assert.match(outputOf(merged), /LANDING-RECEIPT: /);
+});
+
+test("a replace ref that puts a new landing under REPORT_SINCE does not skip its report copy check", (t) => {
+  const { repo, head } = borrowedLane(t);
+  fs.rmSync(copyPath(repo, head, "reportSha256"));
+  git(repo, "replace", "--graft", ...graftLine(repo, pinOf("check-review-receipts.sh", "REPORT_SINCE"), head));
+  git(repo, "checkout", "-q", "dev/build");
+  const merged = fastForward(repo);
+  assert.doesNotMatch(outputOf(merged), /are covered/);
+  assert.match(outputOf(merged), /REPORT-COPY: /);
+});
+
+test("a grafts file refuses every receipt check, since git reads it even with replace refs off", (t) => {
+  const { repo, base, head } = copylessEdited(t);
+  fs.writeFileSync(path.join(repo, ".git", "info", "grafts"), graftLine(repo, pinOf("lib/report-store.sh", "LEGACY_BEFORE"), head).join(" ") + "\n");
+  const reported = run(repo, ["verify-report", head]);
+  assert.notEqual(reported.status, 0);
+  assert.match(reported.stderr, /GRAFTS: /);
+  git(repo, "checkout", "-q", "dev/build");
+  git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--ff-only", "lane");
+  const checked = checkRange(repo, base + "..HEAD");
+  assert.notEqual(checked.status, 0);
+  assert.match(outputOf(checked), /GRAFTS: /);
 });
 
 test("export refuses a receipt that has no report copies", (t) => {
