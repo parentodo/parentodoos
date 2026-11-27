@@ -31,12 +31,14 @@
 한 Mac에서 머지 게이트와 모든 `git push`는 잠금 하나를 나눠 쓴다. 게이트가 도는 동안 push가 나가지 않고, push는 한 번에 하나만 나간다. 손으로 만들던 `/tmp/lead-push-lock`(mkdir)은 더 쓰지 않는다.
 
 - push는 `scripts/build/push-std.sh <git push 인자>`로 한다(예: `scripts/build/push-std.sh -u origin HEAD`). 잠금을 잡고 `git push`를 실행한다. 게이트나 다른 push가 잠금을 쥐고 있으면 누가 쥐었는지 15초마다 출력하며 기다린다(`PARENTODO_DEV_LOCK_WAIT_SECONDS`, 기본 28800초).
-- 맨 `git push`는 `pre-push` 훅이 `PUSH-LOCK`으로 거절한다. 훅은 push가 잠금을 물려받아 쥐고 있는지 확인한다. `--no-verify`는 `push-std.sh`도 거절한다.
+- 맨 `git push`는 `pre-push` 훅이 `PUSH-LOCK`으로 거절한다. 훅은 push가 잠금을 물려받아 쥐고 있는지 확인한다. `--no-verify`는 `push-std.sh`도 거절한다. 훅을 거치지 않는 `git send-pack`은 에이전트 명령 가드가 막는다.
 - 잠금은 `/tmp/parentodo-dev-build.lock`에 건 커널 flock이다(`scripts/build/lib/flock-unit.sh`). 잠금을 잡은 쪽이 시작한 `git push`가 살아 있는 동안 유지되고, 마지막 프로세스가 끝나면(SIGKILL 포함) 커널이 푼다. push를 시작한 도구 호출이 먼저 끝나도 push가 도는 동안은 잠금이 남는다.
 - 파일 내용은 잡은 쪽의 기록이다(pid, kind, label, cwd. kind는 `gate` 또는 `push`). 기록은 잡은 프로세스가 끝나도 남으므로, 잠겼는지는 기록이 아니라 flock으로 판단한다.
-- `scripts/verify/run-merge-gate.sh`는 첫 행 전에 kind=gate로 잠금을 잡고 끝날 때까지 쥔다. 두 번째 게이트는 첫 게이트가 누구인지 출력하며 기다린다. `--push`는 게이트 기록(`refs/gates/...`)을 같은 잠금 아래에서 `push-std.sh`로 보낸다. 다른 Mac이 보낸 기록은 `scripts/verify/run-merge-gate.sh --fetch-stamps`로 받는다.
+- 잠금 파일을 지우거나 옮기거나 덮어쓰지 않는다. flock은 경로가 아니라 파일에 걸린다. 파일을 지우면 잡고 있던 쪽은 경로 없는 파일을 쥔 채 남고, 그 뒤에 온 push는 새 파일을 바로 잡아 게이트 옆에서 나간다. 이미 기다리던 쪽은 잠금을 얻은 뒤 경로가 같은 파일인지 확인하고 아니면 새 파일을 다시 잡지만, 지운 뒤에 새로 온 쪽은 막을 수 없다. 에이전트 명령 가드가 이 파일의 `rm`·`unlink`·`mv`·덮어쓰기를 막는다(`DEV-LOCK-TAMPER`).
+- 기록의 pid가 이미 끝났는데 잠금이 남아 있는 것은 고장이 아니다. 그 프로세스가 시작한 프로세스가 아직 쥐고 있는 것이다. 예: `git push`를 SIGKILL로 죽이면 그 push의 `pre-push` 검사가 끝날 때까지 잠금이 남는다(실제 검사는 몇 분). 끝나면 커널이 푼다. 기다린다.
+- `scripts/verify/run-merge-gate.sh`는 첫 행 전에 kind=gate로 잠금을 잡고 끝날 때까지 쥔다. 두 번째 게이트는 첫 게이트가 누구인지 출력하며 기다린다. `--push`는 게이트 기록(`refs/gates/...`)을 같은 잠금 아래에서 `push-std.sh`로 보낸다. `refs/gates/*`로 가는 push는 잠금이 kind=gate로 잡혀 있을 때만 `pre-push`를 통과한다(`PUSH-STAMP`). 손으로 보내는 기록 push는 `push-std.sh`로도 거절된다. kind는 잠금을 잡은 쪽이 적은 값이라 게이트가 실제로 돌았다는 증명은 아니다. 기록 이름을 손으로 맞춘 push를 막는 장치다. 다른 Mac이 보낸 기록은 `scripts/verify/run-merge-gate.sh --fetch-stamps`로 받는다.
 - 게이트가 도는지는 `scripts/build/gate-running.sh`로 확인한다. 잠금을 먼저 보고(kind=gate로 잡혀 있으면 exit 0), 아니면 프로세스 목록을 본다.
-- 잠금은 Mac마다 따로다. 테스트는 `PARENTODO_DEV_LOCK_PATH`로 자기 잠금 파일을 쓴다. 실제 게이트는 스크립트 테스트를 돌리는 동안 진짜 잠금을 쥐고 있기 때문이다.
+- 잠금은 Mac마다 따로다. 테스트는 `PARENTODO_DEV_LOCK_PATH`로 자기 잠금 파일을 쓴다. 실제 게이트는 스크립트 테스트를 돌리는 동안 진짜 잠금을 쥐고 있기 때문이다. 이 값이 설정된 push는 원격 URL이 이 Mac의 폴더(테스트의 bare 저장소)일 때만 `pre-push`를 통과한다. 에이전트 명령에서 `PARENTODO_DEV_LOCK_*`를 설정하면 가드가 막는다(`DEV-LOCK-TAMPER`). 테스트는 node 안에서 설정한다.
 
 ### 빌드 슬롯 (build-slot.sh)
 
