@@ -45,10 +45,17 @@ REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
 # report copies of the covering receipt as verify-report does, so a fast-forward (no pre-merge-commit) or a
 # --no-verify merge cannot land a receipt whose copy is missing or changed. A direct commit that
 # only touches docs or tests and is no Docs Bot commit needs no receipt, as the written rule and pre-commit have it.
+# Through a variable, so a walk that dies stops the check instead of reading as a range with no landings.
+landings="$(git rev-list --first-parent --parents --reverse "$base..$head")" || {
+  echo "check-review-receipts: WALK: git cannot walk $range (its error is above), so the landings in it cannot be checked, at $range. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and run the check again." >&2
+  exit 1
+}
 total=0
 failed=0
 exempted=0
 while read -r sha parent second; do
+  # An empty range is one empty line.
+  [ -n "$sha" ] || continue
   total=$((total + 1))
   exempt=""
   if [ -n "$parent" ] && [ -z "$second" ]; then
@@ -61,7 +68,7 @@ while read -r sha parent second; do
     failed=$((failed + 1))
     printf 'check-review-receipts: %s %s\n%s\n' "${sha:0:12}" "$(git log -1 --format=%s "$sha")" "$(printf '%s\n' "$err" | sed 's/^/  /')" >&2
   fi
-done < <(git rev-list --first-parent --parents --reverse "$base..$head")
+done <<<"$landings"
 
 if [ "$failed" -gt 0 ]; then
   echo "check-review-receipts: $failed of $total landings have no covering APPROVE receipt" >&2

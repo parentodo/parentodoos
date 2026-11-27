@@ -62,16 +62,19 @@ cmd_verify_report_one() {
   if [ -z "$covering" ]; then
     # A lane merging dev/build often merges a merge commit made there. verify accepts such a merge through the
     # receipt of its merged parent when the merge adds nothing of its own, so the report checked is that receipt's.
-    local parent_list first_parent merged_parent
+    local parent_list first_parent merged_parent own_paths
     parent_list="$(git rev-list --parents -n 1 "$rev_sha" | cut -d' ' -f2-)"
     if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
       first_parent="${parent_list%% *}"
       merged_parent="${parent_list#* }"
-      if on_integration_line "$first_parent" && ! is_ancestor "$merged_parent" "$first_parent" && [ -z "$(merge_own_paths "$rev_sha")" ]; then
-        printf '%s: %s is a merge on dev/build; checking the report of its merged parent %s\n' \
-          "$PROG" "${rev_sha:0:12}" "${merged_parent:0:12}"
-        cmd_verify_report_one "$merged_parent" "$first_parent" "$rev_sha"
-        return
+      if on_integration_line "$first_parent" && ! is_ancestor "$merged_parent" "$first_parent"; then
+        own_paths="$(merge_own_paths "$rev_sha")" || exit 1
+        if [ -z "$own_paths" ]; then
+          printf '%s: %s is a merge on dev/build; checking the report of its merged parent %s\n' \
+            "$PROG" "${rev_sha:0:12}" "${merged_parent:0:12}"
+          cmd_verify_report_one "$merged_parent" "$first_parent" "$rev_sha"
+          return
+        fi
       fi
     fi
   fi

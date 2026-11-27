@@ -89,10 +89,13 @@ on_integration_line() {
 
 # Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
 # (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
+# Through a variable, so a git that dies fails here instead of reading as no content of its own.
 merge_own_paths() {
-  local parents
+  local parents diff
   parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
-  git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
+  diff="$(git -c core.quotePath=false diff-tree -p --cc --no-commit-id "$1")" \
+    || fail "MERGE-DIFF: git cannot read the diff of merge ${1:0:12} against its parents (its error is above), so what the merge adds of its own is unknown, at $1. Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and check again."
+  printf '%s\n' "$diff" | LC_ALL=C n="$((parents - 1))" awk 'BEGIN { n = ENVIRON["n"] + 0 }
     BEGIN { for (i = 0; i < n; i++) { plus = plus "+"; minus = minus "-" } }
     function flush() { if (path != "" && (own || !hunk)) print path }
     /^diff --cc / { flush(); path = substr($0, 11); own = 0; hunk = 0; next }
@@ -286,7 +289,7 @@ verify_with() {
     # parent is the lane. A lane merging the base into itself has it the other way round and keeps needing its own
     # receipt, which is what stops an unreviewed lane from inheriting the base's approval.
     if on_integration_line "$first_parent"; then
-      own_paths="$(merge_own_paths "$rev_sha")"
+      own_paths="$(merge_own_paths "$rev_sha")" || exit 1
       if is_ancestor "$merged_parent" "$first_parent"; then
         # git merge makes no commit for a head it already has; git commit-tree does, and lands no change of that head.
         own_fail="the merged parent ${merged_parent:0:12} of ${rev_sha:0:12} is already in its first parent ${first_parent:0:12}, so the merge lands nothing of that lane and the lane's receipt cannot cover it. Fix: undo the merge and land the change through a lane with its own receipt."
@@ -400,7 +403,7 @@ cmd_verify_merge() {
     tmp="$(GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-review-receipt}" GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-review-receipt@localhost}" \
       GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME:-review-receipt}" GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL:-review-receipt@localhost}" \
       git commit-tree "$tree" "${commit_parents[@]}" -m tmp)" || fail "cannot build the merge commit to check what it adds"
-    own_paths="$(merge_own_paths "$tmp")"
+    own_paths="$(merge_own_paths "$tmp")" || exit 1
     [ -z "$own_paths" ] || fail "$(own_content_message "the merge in progress" "$own_paths")"
   fi
   for merged in "${merged_heads[@]}"; do
