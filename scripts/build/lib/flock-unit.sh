@@ -28,8 +28,28 @@ lock_session() {
   grep -qx 'kind=gate-session' <<<"$record" && grep -qxF "label=$1" <<<"$record" && kill -0 "$pid" 2>/dev/null
 }
 
+# lock_worktree: the top folder of the git worktree this command runs in, with symlinks resolved; fails outside one.
+lock_worktree() {
+  local top
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ] && (cd "$top" && pwd -P)
+}
+
+# lock_session_here <label> <fix>: true when this command runs in the worktree that started the session which holds the
+# lock (the cwd of its record). The label is no secret: the record and every waiter print it. So without this a lane
+# that reuses the label from its own worktree pushes and runs a gate inside the landing's session. It stops that
+# mistake, not a lane that changes into the land worktree.
+lock_session_here() {
+  local home here
+  home="$(_lock_member='' lock_holder | sed -n 's/^cwd=//p')" || home=""
+  here="$(lock_worktree)" || here=""
+  [ -n "$here" ] && [ "$here" = "$home" ] && return 0
+  echo "dev-build-lock: the gate session '$1' belongs to the worktree $home, and this command runs in ${here:-no git worktree}. Only the landing in that worktree is part of the session. Fix: $2" >&2
+  return 1
+}
+
 # lock_join_session: with PARENTODO_DEV_LOCK_SESSION set (push-std.sh --session and run-merge-gate.sh --session export
-# it), the caller becomes a member of that gate session, or gets 2 when no such session holds the lock.
+# it), the caller becomes a member of that gate session, or gets 2 when no such session holds the lock or the caller
+# runs in another worktree than the session's.
 lock_join_session() {
   local label="${PARENTODO_DEV_LOCK_SESSION:-}"
   [ -n "$label" ] || return 0
@@ -37,6 +57,7 @@ lock_join_session() {
     echo "dev-build-lock: no gate session '$label' holds $(lock_path). Fix: run it without --session, or start the session first: scripts/build/gate-hold.sh start $label (scripts/build/gate-hold.sh status shows who holds the lock)." >&2
     return 2
   fi
+  lock_session_here "$label" "run it without --session; it then waits for the lock like any other push or gate." || return 2
   _lock_member="$label"
 }
 

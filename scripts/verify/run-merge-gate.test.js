@@ -396,6 +396,13 @@ test("a gate session keeps the lock from a failed run to its rerun, and the reru
   t.after(() => holder.kill("SIGKILL"));
   await firstText(holder, holder.stdout);
   const run = (...args) => spawnSync("bash", ["scripts/verify/run-merge-gate.sh", ...args], { cwd: l.repo, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  // Another lane, in its own worktree, that reuses the label: its gate is no run of this session.
+  const other = path.join(l.dir, "other");
+  git(l.repo, "worktree", "add", "-q", "-b", "other", other);
+  const foreign = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--session", "train-c", "--push"], { cwd: other, env: { ...l.env, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" }, encoding: "utf8" });
+  assert.equal(foreign.status, 2, foreign.stdout + foreign.stderr);
+  assert.match(foreign.stderr, new RegExp("^dev-build-lock: the gate session 'train-c' belongs to the worktree \\S+/repo, and this command runs in \\S+/other\\. "));
+  assert.doesNotMatch(foreign.stdout, /\[gate\]/, "a row ran");
   const first = run("--session", "train-c", "--push");
   assert.equal(first.status, 1, first.stdout + first.stderr);
   assert.match(first.stderr, /row failed: test -f \.\.\/fixed/);

@@ -6,6 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { firstText } = require("./lib/test-wait");
+const { evaluate, sessionHolder } = require("../verify/agent-command-policy");
 
 const HOLD = path.join(scriptsRoot, "build", "gate-hold.sh");
 const RUNNING = path.join(scriptsRoot, "build", "gate-running.sh");
@@ -33,8 +34,23 @@ async function session(t, repo, label) {
   let said = await firstText(holder, holder.stdout);
   holder.stdout.on("data", (chunk) => { said += chunk; });
   assert.match(said, new RegExp("^gate-hold: session '" + label + "' holds \\S+ \\(pid " + holder.pid + "\\)\\. Run the gate with scripts/verify/run-merge-gate\\.sh --session " + label + ", "));
-  return { pid: holder.pid, ended, said: () => said, kill: () => { holder.kill("SIGKILL"); return ended; } };
+  // Resolves once the holder has said a line that matches; rejects when it ends first.
+  const heard = (line) => new Promise((resolve, reject) => {
+    const check = () => { if (line.test(said)) resolve(said); };
+    holder.stdout.on("data", check);
+    ended.then(() => reject(new Error("the holder ended before it said " + line + "; it said: " + said)));
+    check();
+  });
+  return { pid: holder.pid, ended, said: () => said, heard, signal: (name) => holder.kill(name), closeOutput: () => holder.stdout.destroy(), kill: () => { holder.kill("SIGKILL"); return ended; } };
 }
+// A process that holds the flock of the lock file and writes no record: a taker in the instant before it writes one.
+async function bareHolder(t, file) {
+  const taker = spawn("perl", ["-MFcntl=:flock", "-e", 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX | LOCK_NB) or die "held by another\n"; $| = 1; print "held\n"; <STDIN>', file], { stdio: ["pipe", "pipe", "inherit"] });
+  t.after(() => taker.kill("SIGKILL"));
+  assert.equal(await firstText(taker, taker.stdout), "held\n");
+}
+// A push that holds the member lock by hand and only carries the session setting: what pre-push itself decides.
+const FLOCK_BY_HAND = 'exec 195>>"$PARENTODO_DEV_LOCK_PATH.session"; perl -MFcntl=:flock -e \'open(my $f, ">&=", 195) or exit 1; flock($f, LOCK_EX | LOCK_NB) or exit 1\' || exit 9; ';
 // A gate run of the session that holds the member lock until its stdin ends.
 async function member(t, repo, label) {
   const run = spawn("bash", ["-c", '. "$0"; export PARENTODO_DEV_LOCK_SESSION="$1"; lock_join_session && lock_take gate "a gate run" && echo held && read -r _', LOCK_LIB, label], { cwd: repo, env: lockEnv, stdio: ["pipe", "pipe", "inherit"] });
@@ -118,12 +134,117 @@ test("pre-push refuses a member push when the session holder is gone, whatever t
   const s = await session(t, repo, "train-c");
   await s.kill();
   assert.match(fs.readFileSync(lockEnv.PARENTODO_DEV_LOCK_PATH, "utf8"), /^kind=gate-session\nlabel=train-c$/m);
-  const flockByHand = 'exec 195>>"$PARENTODO_DEV_LOCK_PATH.session"; perl -MFcntl=:flock -e \'open(my $f, ">&=", 195) or exit 1; flock($f, LOCK_EX | LOCK_NB) or exit 1\' || exit 9; ';
-  const r = bash(repo, flockByHand + "PARENTODO_DEV_LOCK_SESSION=train-c git push origin lane");
+  const r = bash(repo, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push origin lane");
   assert.equal(r.status, 1, output(r));
   assert.match(r.stderr, /^dev-build-lock: no gate session 'train-c' holds /m);
   assert.equal(onRemote(), "");
   assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+});
+
+// Round 3 attack, M21: the record of the dead session is still in the file, and the flock is held by somebody else.
+test("the label of a dead session gets no push through while another taker holds the lock and has written no record", async (t) => {
+  const { repo, onRemote, ranModes } = armed(t);
+  const s = await session(t, repo, "train-c");
+  await s.kill();
+  await bareHolder(t, lockEnv.PARENTODO_DEV_LOCK_PATH);
+  const r = bash(repo, '"$0" --session train-c origin lane', PUSH_STD);
+  assert.equal(r.status, 2, output(r));
+  assert.match(r.stderr, /^dev-build-lock: no gate session 'train-c' holds /);
+  assert.equal(onRemote(), "");
+  assert.deepEqual(ranModes(), []);
+});
+
+// Round 3 attack, R3-B1: the label is in the record and in what every waiter prints, and the docs name the flag. A lane
+// that reused it from its own worktree pushed, merged and ran a gate inside the landing's session.
+test("a session takes members only from the worktree that started it", async (t) => {
+  const { repo, ok, onRemote, ranModes } = armed(t);
+  const other = path.join(path.dirname(repo), "other");
+  ok("worktree", "add", "-q", "-b", "other", other);
+  await session(t, repo, "train-c");
+  const foreign = new RegExp("^dev-build-lock: the gate session 'train-c' belongs to the worktree " + repo + ", and this command runs in " + other + "\\. Only the landing in that worktree is part of the session\\. Fix: ", "m");
+  const push = bash(other, '"$0" --session train-c origin other', PUSH_STD);
+  assert.equal(push.status, 2, output(push));
+  assert.match(push.stderr, foreign);
+  assert.match(push.stderr, /Fix: run it without --session; /);
+  const byHand = bash(other, FLOCK_BY_HAND + "PARENTODO_DEV_LOCK_SESSION=train-c git push origin other");
+  assert.equal(byHand.status, 1, output(byHand));
+  assert.match(byHand.stderr, foreign);
+  assert.equal(onRemote("refs/heads/other"), "");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  for (const verb of ["done", "abandon"]) {
+    const r = hold(other, verb, "train-c");
+    assert.equal(r.status, 1, verb + ": " + output(r));
+    assert.match(r.stderr, foreign, verb);
+    assert.match(r.stderr, new RegExp("Fix: run scripts/build/gate-hold\\.sh " + verb + " train-c in that worktree"), verb);
+  }
+  assert.equal(hold(other, "status").status, 0, "another worktree ended the session");
+  // The land worktree by any of its folders and names.
+  const inside = bash(path.join(repo, "docs"), '"$0" --session train-c origin lane', PUSH_STD);
+  assert.equal(inside.status, 0, output(inside));
+  const link = path.join(path.dirname(repo), "link");
+  fs.symlinkSync(repo, link);
+  const done = hold(link, "done", "train-c");
+  assert.equal(done.status, 0, output(done));
+});
+
+test("start records the top folder of its worktree, and refuses outside one", async (t) => {
+  const { repo } = armed(t);
+  const outside = hold(path.dirname(repo), "start", "train-c");
+  assert.equal(outside.status, 2, output(outside));
+  assert.match(outside.stderr, /^gate-hold: 'start' must run in the worktree of the landing, and \S+ is in no git worktree, at scripts\/build\/gate-hold\.sh:\d+\. Fix: /);
+  assert.equal(lockFree(repo), true);
+  await session(t, path.join(repo, "docs"), "train-c");
+  const status = hold(repo, "status");
+  assert.match(status.stdout, new RegExp("^gate-hold: session 'train-c' holds \\S+: pid \\d+, cwd " + repo + ", held for "));
+});
+
+// Round 3 attack, R3-N1: a stopped background task or an ended land session sent TERM or HUP, the holder died, and the
+// lock was free for every push while the gate run of the session still went.
+test("a stop signal releases the session only when no gate run or push of it runs", async (t) => {
+  const { repo, onRemote } = armed(t);
+  for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"]) {
+    const s = await session(t, repo, "train-c");
+    const run = await member(t, repo, "train-c");
+    s.signal(signal);
+    await s.heard(new RegExp("\\ngate-hold: session 'train-c' got " + signal + ": member running, not releasing\\. "));
+    assert.equal(hold(repo, "status").status, 0, signal + " released the session under its gate run");
+    const push = bash(repo, '"$0" origin lane', PUSH_STD);
+    assert.equal(push.status, 2, signal + ": " + output(push));
+    assert.equal(onRemote(), "");
+    await run.end();
+    s.signal(signal);
+    assert.deepEqual(await s.ended, [0, null], signal);
+    assert.match(s.said(), new RegExp("gate-hold: session 'train-c' released: stopped by " + signal + "\\n$"));
+    assert.equal(lockFree(repo), true, signal + " left the lock held");
+  }
+});
+
+// The land session can end while its gate run goes on elsewhere: then nobody reads what the holder says.
+test("the holder survives a stop signal when nobody reads its output", async (t) => {
+  const { repo } = armed(t);
+  const s = await session(t, repo, "train-c");
+  const run = await member(t, repo, "train-c");
+  s.closeOutput();
+  s.signal("SIGHUP");
+  await run.end();
+  // Whether the signal arrived before or after the run ended, the holder ends by its own exit, not by SIGPIPE.
+  hold(repo, "done", "train-c");
+  assert.deepEqual(await s.ended, [0, null]);
+});
+
+// The guard reads the holder from the record and from ps; this pins what it then sees against a real holder.
+test("the agent command guard knows the holder of a running session by pid and by command line", async (t) => {
+  const { repo } = armed(t);
+  assert.equal(sessionHolder(lockEnv.PARENTODO_DEV_LOCK_PATH + ".none"), null);
+  const s = await session(t, repo, "train-c");
+  const holder = sessionHolder(lockEnv.PARENTODO_DEV_LOCK_PATH);
+  assert.equal(holder.pid, s.pid);
+  assert.match(holder.args, /^perl \S+\/scripts\/build\/lib\/gate-hold-holder\.pl train-c$/);
+  for (const command of ["kill " + s.pid, "pkill " + holder.name, "killall " + holder.name, "pkill -f gate-hold-holder", "pkill -f train-c"]) {
+    assert.equal(evaluate(command, 0, false, () => holder).id, "DEV-LOCK-TAMPER", command);
+  }
+  await s.kill();
+  assert.equal(sessionHolder(lockEnv.PARENTODO_DEV_LOCK_PATH), null, "a record whose holder is gone names no holder");
 });
 
 test("done and abandon release the session, and the holder says which", async (t) => {
@@ -182,8 +303,20 @@ test("status reports a hold older than the warning age and frees nothing", async
   await session(t, repo, "train-c");
   const r = spawnSync("bash", [HOLD, "status"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PARENTODO_GATE_HOLD_WARN_HOURS: "0" } });
   assert.equal(r.status, 0, output(r));
-  assert.match(r.stdout, /\ngate-hold: this hold is older than 0h\. Check that its landing still runs; if it does not, release it with scripts\/build\/gate-hold\.sh abandon train-c\.\n$/);
+  assert.match(r.stdout, /\ngate-hold: this hold is older than 0h\. Check that its landing still runs; if it does not, release it with scripts\/build\/gate-hold\.sh abandon train-c, run in \S+\.\n$/);
   assert.equal(hold(repo, "status").status, 0);
+});
+
+// Round 3 attack, nit: between the record and its start time status failed on the missing number and exited 1.
+test("status says a session is starting while its record has no start time yet", async (t) => {
+  const { repo } = armed(t);
+  const file = lockEnv.PARENTODO_DEV_LOCK_PATH;
+  fs.writeFileSync(file, "pid=" + process.pid + "\nkind=gate-session\nlabel=train-c\ncwd=" + repo + "\n");
+  await bareHolder(t, file);
+  const r = hold(repo, "status");
+  assert.equal(r.status, 0, output(r));
+  assert.equal(r.stderr, "");
+  assert.match(r.stdout, new RegExp("^gate-hold: session 'train-c' is starting: pid " + process.pid + ", cwd " + repo + " holds \\S+\\.\\n$"));
 });
 
 test("a command without a usable label is refused with the usage", (t) => {
