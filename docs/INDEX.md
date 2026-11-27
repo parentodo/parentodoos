@@ -68,6 +68,7 @@
 - [[policies/operations/security-boundary]] — 시크릿 커밋 금지, 수동 리뷰 경계, prod 조작 금지
 - [[policies/operations/skill-routing]] — 스킬 명시 로드·위임·코드 리뷰 auditor 규칙
 - [[policies/operations/screen-proof-recording]] — `record-proof.sh` 화면 증거 수집 규칙
+- [[policies/operations/legacy-guide-unsubscribe]] — legacy Guide 구독 해지 스크립트(dry-run, apply, verify, 원장, prod 오너 지시)
 - [[policies/operations/simulator-operating-rules]] — 부팅 상한 2대, 캡처·녹화 가드, `sim-guard.sh` 종료 코드
 
 ## 🛠 구현 계획

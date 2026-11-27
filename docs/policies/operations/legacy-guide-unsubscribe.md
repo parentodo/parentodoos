@@ -1,0 +1,55 @@
+# legacy Guide 구독 해지 스크립트
+
+v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)을 한 번에 해지하는 관리 스크립트 `scripts/tools/unsubscribe-legacy-guides.js`의 사용 순서와 위험을 적는다. 설계 근거는 `docs/plans/`가 아니라 레인 설계서(`guide-park-design.md` 4.1절)에 있다.
+
+## 하는 일
+
+- 모든 `family/*/guideSubscriptions`를 해지한다. 쓰는 내용은 서버 콜러블 `unsubscribeGuide`와 같다. 둘 다 `functions/src/guide-unsubscribe-plan.js`의 `planGuideUnsubscribe`를 쓴다. 구독 문서(`active:false`, `unsubscribed_by:"system"`, 대기 필드 null, revision+1), 단계(stage)에 걸린 Todo(숨은 추가는 삭제, 나머지는 단계 해제), 진행 중인 업그레이드 operation(`superseded`)이다.
+- pending, done, archived Todo는 바꾸지 않는다. 앱이 비활성 구독의 Todo를 숨긴다.
+- Custom Todo는 읽지도 쓰지도 않는다. Todo는 `where("subscription_id", "==", 구독 id)`로만 읽는다.
+- 구독 하나가 트랜잭션 하나다. 그 트랜잭션 안에서 원장(ledger)도 쓴다.
+
+## 인자
+
+| 인자 | 뜻 |
+|------|----|
+| `--dry-run` | 기본값. 읽기만 하고 수를 센다 |
+| `--apply` | 해지를 쓴다 |
+| `--verify <runId>` | 읽기 전용 검증 |
+| `--project ID` | 기본 `parentodo-4e4c6` |
+| `--database NAME` | 기본 `parentodo-dev` |
+| `--emulator[=HOST:PORT]` | 에뮬레이터 대상. 기본 `127.0.0.1:8080` |
+| `--owner-order TEXT` | `parentodo-dev`가 아닌 데이터베이스에 `--apply` 할 때 필요한 오너 지시(날짜와 지시 id) |
+| `--family ID` | 이 가족만 대상으로 한다(반복 가능). 첫 실행 리허설과 에뮬레이터 테스트용 |
+| `--snapshot-out FILE` | dry-run 전용. 모든 Todo 경로와 `updateTime`을 파일에 쓴다. 빈 projection(`.select()`)으로 읽어 Custom Todo 내용을 가져오지 않는다 |
+| `--snapshot FILE` | verify 전용. 위 파일과 지금을 비교한다 |
+
+출력 첫 줄은 `DRY RUN`, `APPLY`, `VERIFY`이고 둘째 줄은 실제 대상(`project=… database=…` 또는 `emulator=HOST:PORT project=…`)이다. 대상 판정은 Firestore 클라이언트를 만들기 전에 한다.
+
+- 환경 변수 `FIRESTORE_EMULATOR_HOST`가 있는데 `--emulator`가 없으면 거절한다. Admin SDK가 조용히 에뮬레이터에 쓰면서 보고서는 `parentodo-dev`라고 말하게 되기 때문이다. `--emulator`의 호스트와 환경 변수가 다르면 거절한다.
+- `parentodo-dev` 밖(알 수 없는 이름 포함)에 `--apply` 하려면 `--owner-order`가 비어 있지 않아야 한다. `parentodo-prod` dry-run은 허용하고 머리글에 `TARGET IS PRODUCTION`을 찍는다.
+
+## 순서
+
+1. `--dry-run --snapshot-out <파일>`. 수를 기록한다(`families`, `subscriptions`, `alreadyUnsubscribed`, `unsubscribed`, `stagedTodosDeleted`, `todosReleased`, `operationsSuperseded`, `errors`).
+2. `--apply`. 출력의 `runId`를 적는다. 수가 dry-run과 같아야 한다. 오류가 있으면 종료 코드 1이고 오류 목록(경로와 메시지)이 출력된다. 실행은 계속되고 run 문서의 `state`는 `failed`가 된다.
+3. `--verify <runId> --snapshot <파일>`. 모든 구독이 `active:false`와 `unsubscribed_at`을 갖고, 대기 필드 세 개가 null이고, 그 구독의 Todo에 `pending_generation`이 없고, 원장의 삭제 대상이 사라졌고, 원장의 갱신 대상이 (이전 값 + 쓴 값)과 같고(`updated_at`은 run의 시각), operation이 `superseded`와 `subscription_unsubscribed`인지 본다. 원장에 없는 Todo의 `updateTime`이 바뀌었으면 경로, 옛 값과 새 값, `custom-` id 여부를 출력한다. 다른 레인이나 배포된 트리거가 같은 데이터베이스에 동시에 쓸 수 있으므로 바뀐 항목은 하나씩 판단한다. 비교한 개수도 출력한다. 하나라도 실패하면 종료 코드 1이다.
+4. `--apply`를 한 번 더. `unsubscribed 0`이고 데이터 문서 쓰기가 0이어야 한다(run 문서만 새로 생긴다).
+
+## 원장 위치
+
+- `migrations/guide-park-unsubscribe/runs/{runId}`: `state`(`running`, `completed`, `failed`), `database`, `project`, `owner_order`, `started_at`, `finished_at`, 수, 오류 목록, 스크립트 버전. 오류가 나도 `finally`에서 갱신한다.
+- `runs/{runId}/writes/{familyId}__{subscriptionId}__{NNNN}`: `{ family_id, subscription_id, entries: [{ path, op, before, after }] }`. 한 문서에 200개까지. `before`는 트랜잭션에서 읽은 문서 전체, `after`는 쓴 필드(삭제는 null)다. 구독의 트랜잭션과 같이 커밋되므로 중간에 죽어도 커밋된 쓰기의 이전 값은 남는다.
+
+`runId`는 UTC 시각과 임의 4바이트 hex다.
+
+## prod
+
+`parentodo-prod`는 `--owner-order` 없이 apply 할 수 없고, 이 문서의 순서를 prod에 돌리는 것(dry-run의 읽기 포함)에는 그때마다 새 오너 지시가 필요하다. 오너 지시는 `parentodo-dev`만 덮는다. apply 즉시 옛 빌드 사용자에게도 Guide Todo가 숨으므로 v1 출시 직전에 실행하는 것을 권한다.
+
+## 남는 위험
+
+- 옛 TestFlight 빌드에 쌓인 `guideCreate`가 해지 뒤에 배출되면 구독이 다시 살아난다. 옛 빌드에는 Guide UI도 있어서 사용자가 다시 추가할 수 있고 Rules가 허용한다. 막을 수단은 최소 버전 게이트뿐이다. 이 계획에는 게이트가 없으므로 게이트가 옛 빌드를 끝낸 뒤 스크립트를 한 번 더 돌린다. 이 재실행도 prod 쓰기이므로 오너 지시가 필요하다.
+- `onMemberUpdated`는 `active`를 보지 않는다. 출생일을 고치면 비활성 구독의 `anchor`와 숨은 pending Todo를 계속 다시 계획한다. Todo는 숨어 있어 사용자에게는 보이지 않는다.
+- 계획과 쓰기 사이에 다른 쓰기가 끼어들면 트랜잭션이 다시 시도하고(수는 커밋된 시도로만 센다), 다시 시도해도 맞지 않으면 그 구독만 오류로 남는다.
+- 스크립트는 Admin SDK를 `functions/node_modules`에서 가져온다. `functions/`의 의존성이 설치된 worktree에서 실행한다.
