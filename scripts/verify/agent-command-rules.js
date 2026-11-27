@@ -32,9 +32,17 @@ const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
 // <git dir>/parentodo-checked-trees, and the merge-gate stamps refs/gates (merge-gate.js). run-checks.sh and
 // gate-runner.js write them from their own processes after a check or a gate ran green; a shell command that writes
 // them forges a pass. A fetch writes refs too, so stamps from another Mac come in through run-merge-gate.sh --fetch-stamps.
-const PASS_STORE = /(parentodo-(checks|gate-rows|checked-trees)|refs\/gates)(?![A-Za-z0-9_-])/;
-const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
-const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
+// Any letter case: the volumes here are case-insensitive, so refs/Gates/x is the loose file of refs/gates/x.
+const PASS_STORE = /(parentodo-(checks|gate-rows|checked-trees)|refs\/gates)(?![A-Za-z0-9_-])/i;
+// checkout, switch and worktree make a branch: "git rev-parse refs/gates/x" also finds refs/heads/refs/gates/x.
+const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs", "checkout", "switch", "worktree"]);
+const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "unlink", "sed", "perl", "python", "python3", "ruby"]);
+// The dev/build lock of this Mac (scripts/build/lib/flock-unit.sh): its file, and the settings that move it.
+const DEV_LOCK_FILE = /parentodo-dev-build/i;
+const DEV_LOCK_ENV = /^PARENTODO_DEV_LOCK_[A-Z_]*=/;
+const ENV_SETTERS = new Set(["export", "declare", "typeset", "readonly"]);
+// Senders and receivers of a push that run no pre-push hook.
+const HOOKLESS_PUSH = /^(send-pack|receive-pack|remote-[a-z0-9+-]+)$/;
 const REDIRECT = /^(\d*|&)>{1,2}\|?/;
 
 const RAW_XCODEBUILD_FIX =
@@ -180,6 +188,13 @@ function skipsHooks(args, at) {
 
 function checkGit(args, command) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
+  if (HOOKLESS_PUSH.test(args[at] || "")) {
+    return refusal(
+      "GIT-HOOK-SKIP",
+      "'git " + args[at] + "' sends commits without the pre-push hook, so it holds no dev/build lock and no receipt or check judges it",
+      "Fix: push with scripts/build/push-std.sh <remote> <refspec>; it holds the lock and runs the hook.",
+    );
+  }
   if (args[at] === "push") {
     const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
     const hits = refspecs.filter((spec) => {
@@ -215,7 +230,8 @@ const forgedPass = () => refusal(
 // A command that writes a check pass store, or null. Reading the store (cat, ls, git for-each-ref) and looking a pass up
 // (check-stamps.js lookup) stay allowed.
 function checkPassStore(program, args) {
-  const name = program.split("/").pop();
+  const name = program.split("/").pop().toLowerCase();
+  if (name === "push-std.sh") return checkPassStore("git", ["push", ...args]);
   if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
   if (name === "merge-gate.js") return args.includes("--record") ? forgedPass() : null;
   if (name === "node") {
@@ -223,22 +239,51 @@ function checkPassStore(program, args) {
     const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
     return /check-stamps|merge-gate/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
   }
-  for (let i = 0; i < args.length; i++) {
-    const redirect = REDIRECT.exec(args[i]);
-    if (redirect && PASS_STORE.test(args[i].length > redirect[0].length ? args[i] : args[i + 1] || "")) return forgedPass();
-  }
+  if (writesFile("", args, PASS_STORE)) return forgedPass();
   if (name === "git") {
     const at = firstPositional(args, GIT_VALUE_FLAGS);
     const rest = args.slice(at + 1);
     if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
     return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
   }
-  return FILE_WRITERS.has(name) && args.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
+  return writesFile(name, args, PASS_STORE) ? forgedPass() : null;
 }
 
-function checkScript(name, args, command) {
+// True when a redirect of the command writes a file that matches, or the program is a file writer that names one.
+function writesFile(name, args, file) {
+  for (let i = 0; i < args.length; i++) {
+    const redirect = REDIRECT.exec(args[i]);
+    if (redirect && file.test(args[i].length > redirect[0].length ? args[i] : args[i + 1] || "")) return true;
+  }
+  return FILE_WRITERS.has(name) && args.some((a) => file.test(a));
+}
+
+// A command that removes or rewrites the dev/build lock file, or moves the lock for itself, or null.
+// assigns: the VAR=value words in front of the program.
+function checkDevLock(program, args, assigns) {
+  const name = program.split("/").pop();
+  const moved = [...assigns, ...(ENV_SETTERS.has(name) ? args : [])].find((word) => DEV_LOCK_ENV.test(word));
+  if (moved) {
+    return refusal(
+      "DEV-LOCK-TAMPER",
+      "'" + moved.split("=")[0] + "' gives this command dev/build lock settings of its own, so its push can run beside a merge gate or another push",
+      "Fix: run scripts/build/push-std.sh without it; it waits for the lock and prints who holds it. Only tests set these, inside node, for a push to a local bare repo.",
+    );
+  }
+  if (!writesFile(name, args, DEV_LOCK_FILE)) return null;
+  return refusal(
+    "DEV-LOCK-TAMPER",
+    "this removes or rewrites the dev/build lock file; its holder then keeps a lock on a file no path names, and the next push runs beside it",
+    "Fix: leave the file alone. The kernel frees the lock when its last holder exits. scripts/build/gate-running.sh shows a running gate, and scripts/build/push-std.sh prints who holds the lock while it waits.",
+  );
+}
+
+function checkScript(program, args, command) {
+  const name = program.toLowerCase();
   // push-std.sh runs "git push" with its arguments, so the same push rules judge it.
   if (name === "push-std.sh") return checkGit(["push", ...args], command);
+  const dashed = /^git-(.+)$/.exec(name);
+  if (dashed && HOOKLESS_PUSH.test(dashed[1])) return checkGit([dashed[1], ...args], command);
   if (DATA_SCRIPT.test(name) && !/\.test\.js$/.test(name)) {
     const emulator = args.some((a) => a.startsWith("--emulator"));
     if (args.includes("--apply") && !emulator) {
@@ -261,4 +306,4 @@ function checkScript(name, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore };
+module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock };

@@ -6,7 +6,7 @@
 
 const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
 const {
-  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, checkDevLock,
 } = require("./agent-command-rules");
 
 const NODE_VALUE_FLAGS = new Set([
@@ -51,6 +51,8 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
   if (configEnv) {
     return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
   }
+  const lock = checkDevLock(program, args, assigns);
+  if (lock) return lock;
   for (const script of inner) {
     const verdict = evaluate(script, depth + 1);
     if (!verdict.allowed) return verdict;
