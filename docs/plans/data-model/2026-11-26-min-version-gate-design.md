@@ -333,7 +333,7 @@ v2는 오너 결정 안에서 움직인다. 새 질문은 하나다.
 |------|------|------------------|
 | D1 replay의 게이트 실패가 "저장 실패"로 보여 중복 Todo | 채택 | 2.3 2번: `TodoMutationQueuedForRetry`로 던짐. 근거 `TodoRepositoryLifecycle.swift:78-104`. 시험 2.5 |
 | D2 prod Rules가 늦으면 게이트 빌드의 Todo 생성이 멈춤 | 채택 | 1.5 "순서를 강제하는 곳": 업로드 직전 배포된 Rules로 고정값 시험. 근거 `TodoRepositoryGuidesOperation+Feature.swift:207-216`(한 트랜잭션), `firestore.rules:1058-1066`. Rules API 경로는 미확인 |
-| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`diff-risk.js:6, 27, 77`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
+| D3 고정값 시험이 커밋·머지에서 안 돔 | 부분 채택 | 머지 쪽은 기각: 이미 강제된다(`diff-risk.js:6, 30, 80`, `checks.d/74-merge-gate.sh`). 배포 쪽은 채택: 4.3이 배포할 Rules로 시험 |
 | D4 기존 문서 위의 갱신 | 채택 | 4.2: (기존 문서 수준 × 쓰는 빌드 수준) 행렬, 시드 세계도 수준별 |
 | D5 "처음 나가는 필수화"를 알 수 없음 | 채택 | 4.3 2번: 배포할 Rules가 실제로 거부하는 고정값으로 판정, 집계 파일에 `level` |
 | N-a `released_build` 문자열 | 채택 | 1.4: 모양과 증가 검사 |

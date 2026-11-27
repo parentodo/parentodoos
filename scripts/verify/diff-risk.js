@@ -4,10 +4,13 @@
 //   docs    docs/** outside the policy folders: no build gate (receipt rules still apply)
 //   design  only screens, design system, tokens, strings, assets, render tests, Figma notes
 //   full    anything else (logic, server, rules, config, scripts, policy)
+// A symlink shows its target under the link's own path (check 15 reads Sources/Views/Z.swift -> docs/z.md as Swift), so
+// a changed file also counts at the path of each link that points at it or at a folder holding it.
 // CLI:
 //   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
 //   node scripts/verify/diff-risk.js --paths a b ...           same, for a path list
 "use strict";
+const path = require("node:path");
 const lister = require("./lib/changed-paths");
 
 const DESIGN = [
@@ -77,12 +80,36 @@ function tierOf(file) {
   return { tier: "full", why: "logic, server, rules, scripts or configuration" };
 }
 
-function classify(paths) {
+// Each path a change shows up at, mapped to the changed file it shows: the changed files, then the paths links give
+// them (links: [{rel, target}] of the tree under judgment). A chain of n links takes n rounds, so links.length rounds
+// follow every chain and end a loop.
+function reached(paths, links) {
+  const resolved = links.map(({ rel, target }) => ({ rel, to: path.posix.normalize(path.posix.join(path.posix.dirname(rel), target)) }))
+    .filter(({ to }) => !path.posix.isAbsolute(to) && to !== ".." && !to.startsWith("../"));
+  const seen = new Map(paths.map((file) => [file, file]));
+  let frontier = paths;
+  for (let round = 0; round < resolved.length && frontier.length; round += 1) {
+    const next = [];
+    for (const file of frontier) {
+      for (const { rel, to } of resolved) {
+        if (file !== to && !file.startsWith(to + "/")) continue;
+        const shown = rel + file.slice(to.length);
+        if (seen.has(shown)) continue;
+        seen.set(shown, seen.get(file));
+        next.push(shown);
+      }
+    }
+    frontier = next;
+  }
+  return seen;
+}
+
+function classify(paths, links = []) {
   let tier = "docs";
   const reasons = [];
-  for (const file of paths) {
+  for (const [file, changed] of reached(paths, links)) {
     const result = tierOf(file);
-    if (result.tier === "full") reasons.push(file + ": " + result.why);
+    if (result.tier === "full") reasons.push(changed + ": " + result.why + (changed === file ? "" : " (read as " + file + " through a symlink)"));
     if (RANK[result.tier] > RANK[tier]) tier = result.tier;
   }
   return { tier, reasons, gate: GATES[tier] };
@@ -97,13 +124,16 @@ module.exports = { classify, tierOf, changedPaths, afterFor, GATES, RANK };
 if (require.main === module) {
   const argv = process.argv.slice(2);
   let paths;
-  if (argv[0] === "--range" && argv[1]) paths = changedPaths(argv[1].includes("...") ? argv[1] : argv[1].replace("..", "..."), process.cwd());
-  else if (argv[0] === "--paths") paths = argv.slice(1);
+  let head = "HEAD";
+  if (argv[0] === "--range" && argv[1]) {
+    paths = changedPaths(argv[1].includes("...") ? argv[1] : argv[1].replace("..", "..."), process.cwd());
+    head = argv[1].split(/\.\.\.?/)[1] || "HEAD";
+  } else if (argv[0] === "--paths") paths = argv.slice(1);
   else {
     console.error("usage: diff-risk.js --range <base>..<head> | --paths <file>...");
     process.exit(2);
   }
-  const { tier, reasons, gate } = classify(paths);
+  const { tier, reasons, gate } = classify(paths, lister.symlinks(process.cwd(), head));
   console.log("DIFF-RISK tier=" + tier + " files=" + paths.length);
   for (const reason of reasons.slice(0, 10)) console.log("  needs the full gate: " + reason);
   for (const step of gate) console.log("  gate: " + step);
