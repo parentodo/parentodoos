@@ -1,6 +1,3 @@
-// script-test-deps.js picks the script tests a change can affect, for the git hook checks.d/53-script-tests.sh, from a
-// list recorded by running the tests under functions-test-trace.js. A command that is not node is not traced: the repo
-// files its arguments name, and the files a named shell script sources by a literal path (one level), select the test.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -15,8 +12,6 @@ const REAL = fs.readFileSync(path.join(ROOT, deps.MANIFEST), "utf8");
 const GATE_ONLY = fs.readFileSync(path.join(ROOT, deps.GATE_ONLY), "utf8");
 const TESTS = deps.listTests(ROOT);
 const picked = (...changed) => deps.select(changed, REAL, TESTS, GATE_ONLY);
-
-// --- the recorded list of this repo ---
 
 // sync-s2b (2026-11-26): a replay-suites.txt row broke 6 script tests, and no hook ran one of them.
 test("a changed replay-suites.txt row selects the local-build tests that read the table", () => {
@@ -67,8 +62,6 @@ test("the recorded list names every script test of today and no test that is gon
   assert.ok(TESTS.includes("parentodo-ios/scripts/gate-stamp.test.js") && TESTS.includes("scripts/verify/script-test-deps.test.js"));
 });
 
-// --- the source parser ---
-
 test("sourcedBy reads the literal source forms one level deep and skips computed and missing paths", (t) => {
   const dir = tree(t, {
     "scripts/run.sh": [
@@ -89,8 +82,6 @@ test("sourcedBy reads the literal source forms one level deep and skips computed
   assert.deepEqual(sourcedBy("scripts/run.sh", dir), ["scripts/lib/a.sh", "scripts/lib/b.sh", "scripts/lib/c.sh", "scripts/lib/d.sh", "scripts/lib/e.sh"]);
   assert.deepEqual(sourcedBy("scripts/notes.txt", dir), [], "not a shell script");
 });
-
-// --- a small repo with copies of the selector, its lib and the tracer ---
 
 const COPIES = ["scripts/verify/script-test-gate-only.txt", "scripts/verify/script-test-deps.js", "scripts/verify/lib/test-deps.js", "scripts/verify/functions-test-trace.js", "scripts/verify/checks.d/53-script-tests.sh", "scripts/verify/lib/changed-paths.js"];
 const RUNS_SCRIPT = [
@@ -152,8 +143,6 @@ test("--run fails a test that reads a path its entry lacks, and a failing test",
   assert.match(failing.stderr, /SCRIPT_TESTS:TESTS_FAILED: script tests failed .*Fix: run node --test scripts\/reads\.test\.js/);
 });
 
-// --- the git hook check ---
-
 test("53-script-tests --staged runs only the selected tests, says which in one line, and fails a broken one", (t) => {
   const repo = fakeRepo(t, FILES);
   assert.equal(repo.run(["--record"]).status, 0);
@@ -189,7 +178,6 @@ test("53-script-tests --staged runs only the selected tests, says which in one l
   repo.git("rm", "-q", "--cached", "scripts/new.test.js");
   fs.rmSync(path.join(repo.dir, "scripts/new.test.js"));
 
-  // A gate-only test that a change selects is named, never run.
   repo.write("scripts/verify/script-test-gate-only.txt", "scripts/reads.test.js\tfixture: deferred\n");
   repo.git("add", "scripts/verify/script-test-gate-only.txt");
   repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "gate-only");
@@ -201,7 +189,6 @@ test("53-script-tests --staged runs only the selected tests, says which in one l
   assert.match(deferred.stderr, /^SCRIPT_TESTS: no script test outside the gate-only list reads a changed file/m);
   assert.match(deferred.stderr, /^SCRIPT_TESTS: deferred to the gate: scripts\/reads\.test\.js \(fixture: deferred\)$/m);
 
-  // Beside a merge gate the selected files run one at a time, and the hook says so.
   repo.write("scripts/build/gate-running.sh", "#!/bin/bash\necho 4242\n");
   fs.chmodSync(path.join(repo.dir, "scripts/build/gate-running.sh"), 0o755);
   repo.write("scripts/lib/one.sh", "# again\n");
@@ -243,7 +230,6 @@ test("a changed-paths.js that lists nothing for a real change fails check 53, ne
     "scripts/verify/script-test-gate-only.txt": "# fixture\n",
   });
   assert.equal(repo.run(["--record"]).status, 0);
-  // The reviewer's probe: one line that makes --staged list nothing, in the base commit.
   const lister = "scripts/verify/lib/changed-paths.js";
   const [shebang, ...body] = repo.read(lister).split("\n");
   repo.write(lister, [shebang, 'if (require.main === module && process.argv.includes("--staged")) process.exit(0);', ...body].join("\n"));
@@ -401,8 +387,6 @@ function fakeRepo(t, files) {
     fs.writeFileSync(path.join(dir, file), content);
   };
   for (const [file, content] of Object.entries(files)) write(file, content);
-  // The copies are part of the fake repo; only the two fixture tests are its script tests.
-  for (const copy of COPIES) if (copy.endsWith(".test.js")) fs.rmSync(path.join(dir, copy));
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const run = (args, input = "") => spawnSync(process.execPath, [path.join(dir, "scripts/verify/script-test-deps.js"), ...args], { cwd: dir, encoding: "utf8", input, env });

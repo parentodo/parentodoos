@@ -3,9 +3,7 @@
 // Which Cloud Functions unit tests a change can affect, and the proof that the answer is complete (the git hook
 // scripts/verify/checks.d/50-functions-tests.sh, and the merge gate through scripts/build/local-build.sh).
 // scripts/verify/functions-test-deps.txt lists, per unit test file, every repo path it loads or reads. It is written
-// by running the tests under scripts/verify/functions-test-trace.js, never by hand. The modes (--select, --run,
-// --check, --current, --record) are in scripts/verify/lib/test-deps.js. A test that starts a command that is not node
-// is "*", always selected.
+// by running the tests under scripts/verify/functions-test-trace.js, never by hand.
 const path = require("node:path");
 const { testDeps, affects, covered, TRACER, LIB } = require("./lib/test-deps");
 const { testFiles } = require("../../functions/tools/unit-tests");
@@ -29,7 +27,6 @@ const deps = testDeps({
   listTests: (root) => testFiles(path.join(root, "functions/test")).unit.map((name) => TEST_DIR + name),
   runDir: "functions",
   children: "star",
-  serialRun: false,
   noneWho: "functions test",
   testsAt: "functions/test/*.test.js",
   recordWhat: "a unit test file (functions/test/<name>.test.js",

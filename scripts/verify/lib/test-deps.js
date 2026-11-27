@@ -1,12 +1,12 @@
 "use strict";
 // The selector behind the git hooks' test checks: which test files a change can affect, from a list recorded by
 // running the tests under scripts/verify/functions-test-trace.js, and the proof that the list is complete.
-// scripts/verify/functions-test-deps.js (the Cloud Functions unit tests) and scripts/verify/script-test-deps.js (the
-// script tests) are configs of testDeps(). Each config's file header says what its list covers.
 //   --select            changed repo paths on stdin, NUL-separated. stdout: "full", "some" or "none", then one selected
 //                       test file per line. stderr: one line that says what was selected and why.
-//   --run <test>...     run these tests under the tracer; fail when one fails or reads a path its entry lacks.
-//   --check             run every test under the tracer; fail when one fails, reads a path its entry lacks, has no
+//   --run [--jobs <n>] <test>...
+//                       run these tests under the tracer, at most n files at once; fail when one fails or reads a
+//                       path its entry lacks.
+//   --check [--jobs <n>] run every test under the tracer; fail when one fails, reads a path its entry lacks, has no
 //                       entry, or the list names a test that is gone.
 //   --current           no test run: fail when a test file has no entry or the list names a test that is gone.
 //   --record [<test>...] run every test (or these) under the tracer and write their entries.
@@ -18,11 +18,9 @@ const { spawnSync } = require("node:child_process");
 
 const TRACER = "scripts/verify/functions-test-trace.js";
 const LIB = "scripts/verify/lib/test-deps.js";
-// An entry that records an untraced child for the reader; it never selects a test by itself.
 const NOTE = "#";
 
-// A changed path counts for an entry when it is that path or lies under it: a test that probed a missing folder is
-// affected by the first file added there.
+// A test that probed a missing folder is affected by the first file added there.
 // Compared without case: on a case-insensitive disk (macOS) a new FOO.js is what require("./foo") finds. The selection
 // can only grow by it.
 const affects = (entry, changed) => {
@@ -31,13 +29,10 @@ const affects = (entry, changed) => {
   const [lowEntry, lowChanged] = [entry.toLowerCase(), changed.toLowerCase()];
   return lowChanged === lowEntry || lowChanged.startsWith(lowEntry.endsWith("/") ? lowEntry : lowEntry + "/");
 };
-// A recorded read is covered by its own line, by a listed folder above it, or by "*".
 const covered = (paths, read) => paths.has(read) || (!read.startsWith(NOTE) && (paths.has("*") || [...paths].some((entry) => entry.endsWith("/") && read.startsWith(entry))));
 
-// The files a repo shell script sources by a literal path, one level deep: source or . with "$SCRIPT_DIR/...",
-// "$DIR/...", "$(dirname "$0")/..." or "$(cd "$(dirname "$0")" && pwd)/..." (next to the script), "$REPO_DIR/...",
-// "$ROOT/...", "$root/..." or "$REPO_ROOT/..." (from the top of the repo), or a plain repo path. Only files that
-// exist count; a computed path ("$dir/$name") and the files those files source do not.
+// Literal source paths only, one level deep: a computed path ("$dir/$name") and the files a sourced file sources are
+// not followed. here: the path is next to the script, else from the repo top.
 const SOURCE_FORMS = [
   { re: /^"?\$\(cd "?\$\(dirname "?\$0"?\)"? && pwd\)\/([A-Za-z0-9_./-]+)"?(?=\s|;|$)/, here: true },
   { re: /^"?\$\(dirname "?\$0"?\)\/([A-Za-z0-9_./-]+)"?(?=\s|;|$)/, here: true },
@@ -77,7 +72,7 @@ function testDeps(config) {
       : "# \"dir/\" is a folder the test lists or probes. \"#child <command> <repo paths>|cwd\" names a command that is not node, which the\n"
         + "# test starts on the repo: its own reads are not traced (only the scripts it names and the files they source are). Do not edit by hand.\n");
 
-  // text -> Map(test -> Set(path)). A line that is not "test<TAB>path" throws: a half-merged list must not select less.
+  // A line that is not "test<TAB>path" throws: a half-merged list must not select less.
   function parseManifest(text) {
     const entries = new Map();
     text.split("\n").forEach((line, index) => {
@@ -96,8 +91,7 @@ function testDeps(config) {
     return HEADER + lines.sort().join("\n") + "\n";
   }
 
-  // The gate-only file: Map(test -> reason). A line that is not "test<TAB>reason" throws (the selector then runs the
-  // full set).
+  // A line that is not "test<TAB>reason" throws, so the selector runs the full set.
   function parseGateOnly(text) {
     const entries = new Map();
     (text || "").split("\n").forEach((line, index) => {
@@ -109,9 +103,8 @@ function testDeps(config) {
     return entries;
   }
 
-  // { kind: "full" | "some" | "none", tests, deferred: [{test, reason}], reason }. Pure: changed paths, the manifest
-  // text, the test files on disk, and the gate-only text. A gate-only test that a change selects is not run but
-  // deferred, and named (the hook prints "deferred to the gate: <file>"); a staged gate-only test file still runs.
+  // { kind: "full" | "some" | "none", tests, deferred: [{test, reason}], reason }. A gate-only test that a change
+  // selects is deferred, not run; a staged gate-only test file still runs.
   function select(changed, manifestText, tests, gateOnlyText = "") {
     const gateOnly = parseGateOnly(gateOnlyText);
     const defer = (picked) => {
@@ -158,7 +151,6 @@ function testDeps(config) {
   const deferredLines = (plan) => (plan.deferred || []).map(({ test, reason }) => label + ": deferred to the gate: " + test + " (" + reason + ")");
   const readGateOnly = (root) => (GATE_ONLY ? fs.readFileSync(path.join(root, GATE_ONLY), "utf8") : "");
 
-  // select() that cannot answer "none" by mistake: every failure is the full set.
   function selectOrFull(changed, root) {
     let tests;
     try {
@@ -169,8 +161,6 @@ function testDeps(config) {
     }
   }
 
-  // Runs the tests under the tracer. { status, traces: Map(test -> { reads:Set, blind:Set, children:Set }), errors }
-  // jobs: at most this many test files at once (the git hook), else node --test's own concurrency.
   function runTraced(tests, root, stdio = "inherit", jobs = 0) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-test-trace-"));
     try {
@@ -204,17 +194,15 @@ function testDeps(config) {
     }
   }
 
-  // What a traced run of the test proves it reads: the manifest paths of one test.
   // children "star": a command that is not node makes the test "*" (always selected).
   // children "listed": the repo paths such a command names, and the files a named shell script sources (sourcedBy),
-  // are reads; the command itself is a "#child" line, so a later lane can see what is not traced.
-  // A file under a folder the test lists adds nothing: any change in that folder selects the test already.
+  // are reads; the command itself is a "#child" note, which never selects a test.
   function recorded(test, trace, root) {
     const paths = new Set([test, ...trace.reads]);
     if (children === "star") {
       if (trace.blind.size) paths.add("*");
     } else {
-      for (const text of trace.children || []) {
+      for (const text of trace.children) {
         const { cmd, cwd, paths: named } = JSON.parse(text);
         if (!named.length && !cwd) continue;
         for (const one of named) {
@@ -224,6 +212,7 @@ function testDeps(config) {
         paths.add(NOTE + "child " + cmd + " " + (named.length ? named.join(" ") : "cwd"));
       }
     }
+    // A file under a folder the test lists adds nothing: any change in that folder selects the test already.
     const folders = [...paths].filter((one) => one.endsWith("/"));
     for (const one of [...paths]) if (one !== test && !one.startsWith(NOTE) && folders.some((folder) => one !== folder && one.startsWith(folder))) paths.delete(one);
     // A path git ignores (a test's own run file, such as .firebase-emulators.functions-suite.<pid>.json) is never in a
@@ -236,7 +225,6 @@ function testDeps(config) {
     return paths;
   }
 
-  // One line per finding. tests: the test files that ran. full: also compare the list of tests with the manifest.
   function findings(tests, run, manifestText, full, root) {
     const lines = run.errors.map((text) => label + ":DEPS_TRACER: the read tracer failed (" + text + "), so the inputs of the tests are unknown, at " + TRACER + ":1. Fix: repair the tracer for this node version, then run node " + SELF + " --check");
     let entries;
@@ -269,7 +257,6 @@ function testDeps(config) {
 
   const readManifest = (root) => (fs.existsSync(path.join(root, MANIFEST)) ? fs.readFileSync(path.join(root, MANIFEST), "utf8") : null);
 
-  // The list and the test files on disk name the same tests. No test runs.
   function current(root) {
     const tests = listTests(root);
     let entries;
@@ -353,7 +340,6 @@ function testDeps(config) {
       console.log([plan.kind, ...(plan.kind === "some" || (plan.kind === "full" && GATE_ONLY) ? plan.tests : [])].join("\n"));
       return 0;
     }
-    // --run --jobs <n> <test>...: at most n files at once.
     if (mode === "--run" && rest[0] === "--jobs" && /^[1-9][0-9]?$/.test(rest[1] || "") && rest.length > 2) return runAndCheck(rest.slice(2), false, root, Number(rest[1]));
     if (mode === "--run" && rest.length && rest[0] !== "--jobs") return runAndCheck(rest, false, root);
     if (mode === "--check" && rest.length === 0) return runAndCheck(listTests(root), true, root);

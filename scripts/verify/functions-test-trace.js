@@ -6,7 +6,7 @@
 //   ["read", path]   a module it loaded or a file it read or probed; "dir/" is a folder it listed or probed
 //   ["blind", name]  a command it started whose reads cannot be seen (anything but node)
 //   ["child", {cmd, cwd, paths}]  the same command: cwd is true when it starts inside the repo, paths the repo files
-//                    and folders its arguments name (scripts/verify/script-test-deps.js lists these, see lib/test-deps.js)
+//                    and folders its arguments name
 //   ["error", text]  the tracer itself failed; functions-test-deps.js fails the run
 // How it sees: Module._extensions (every require of .js, .json and .node, at load time, because
 // functions/test/formal-replay-harness.js deletes modules from require.cache), the public fs read, list and probe
@@ -164,8 +164,6 @@
     };
   }
 
-  // What a command that is not node can reach in the repo: its working folder, and the repo files and folders its
-  // arguments name (a word with no space, as written or from that folder). The repo top itself is the cwd case.
   function childRecord(words, cmd, options) {
     const cwd = options.cwd ? String(options.cwd instanceof URL ? fileURLToPath(options.cwd) : options.cwd) : process.cwd();
     const paths = new Set();
@@ -174,7 +172,7 @@
       if (!word || /\s/.test(word) || !(word.includes("/") || word.includes("."))) continue;
       const rel = repoPath(path.resolve(cwd, word));
       if (!rel) continue;
-      let folder = false;
+      let folder;
       try { folder = real.stat(path.join(root, rel)).isDirectory(); } catch { continue; }
       paths.add(folder ? rel + "/" : rel);
     }
@@ -189,10 +187,11 @@
     if (typeof original !== "function") return;
     const wrapped = function (command, ...rest) {
       const base = path.basename(String(command)).replace(/\.exe$/, "");
+      const untraced = shell || (name !== "fork" && command !== process.execPath && base !== "node");
       if (shell) emit("blind", "sh -c (" + name + ")");
-      else if (name !== "fork" && command !== process.execPath && base !== "node") emit("blind", base);
+      else if (untraced) emit("blind", base);
       const at = rest.findIndex(isOptions);
-      if (shell || (name !== "fork" && command !== process.execPath && base !== "node")) {
+      if (untraced) {
         try {
           emit("child", childRecord(shell ? String(command).split(/\s+/) : [String(command), ...(Array.isArray(rest[0]) ? rest[0].map(String) : [])], shell ? "sh" : base, at === -1 ? {} : rest[at]));
         } catch (error) {

@@ -1,23 +1,11 @@
 #!/bin/bash
 # run-checks: push-range
 # SCRIPT_TESTS: the script tests (scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js).
-# --staged runs only the script tests that the staged change can affect: a staged test file, and
-# every test that loads or reads a staged path according to scripts/verify/script-test-deps.txt
-# (scripts/verify/script-test-deps.js --select; the list is recorded by running the tests under a read tracer). It
-# prints one line that says which tests were selected and why. The selected tests run under the tracer, and a read
-# that the list lacks fails the commit. A staged file of the selector harness runs every script test as plain node --test
-# (git alone decides that, never the lister or the selector), and any selector error runs the full set.
-# A change no test reads runs none. Every run first checks, without running a test, that the list names exactly the
-# script test files on disk (--current), so a new or renamed test without an entry fails.
-# A command that is not node (bash, git, ...) is not traced: the files its arguments name and the files a named shell
-# script sources by a literal path select the test, nothing else it reads does. The merge gate runs every script
-# test (preflight check_script_tests), so what the hook misses fails there.
-# scripts/verify/script-test-gate-only.txt names a few long tests the hook never runs (unless the file itself is staged);
-# each one a change selects is named on a "deferred to the gate: <file>" line.
-# At most 4 files run at once (or half the cores, if fewer), and one at a time while scripts/build/gate-running.sh says a
-# merge gate runs on this Mac (the M4 gate quiet rule: no multi-file node --test beside a gate).
-# --all (by hand, CI, and a push whose range changes the check harness) only checks that the list names every script
-# test file (--current): the merge gate runs every script test, and a full run here would add minutes to each push.
+# --staged runs the script tests the staged change can affect (scripts/verify/script-test-deps.js --select, from the
+# list in scripts/verify/script-test-deps.txt) under the read tracer, and every script test when a file of the selector
+# harness is staged or the selector errs. --all only checks that the list names every script test file.
+# push-range although a command that is not node is not traced: the merge gate runs every script test (preflight
+# check_script_tests), so what the hook misses fails there. The README entry for check 53 has the details.
 # Usage: $(basename "$0") --staged | --all   (exit 0 pass, 1 violation)
 set -euo pipefail
 root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
@@ -65,6 +53,7 @@ if [ "$mode" = "--staged" ] && [ -z "$harness_staged" ]; then
   fi
 fi
 (cd "$root" && node "$deps" --current)
+# --all runs no test: the merge gate runs every script test, and a full run here would add minutes to each push.
 if [ "$mode" = --all ]; then
   say "SCRIPT_TESTS: --all checks only that scripts/verify/script-test-deps.txt names every script test file; the merge gate runs them all."
   exit 0
@@ -95,7 +84,6 @@ elif [ "$mode" = "--staged" ]; then
       while IFS= read -r one; do
         [ -n "$one" ] || continue
         selected+=("$one")
-        # Every selected path has to be a script test file of this tree; anything else is not an answer.
         case "$one" in scripts/*.test.js|parentodo-ios/scripts/*.test.js) [ -f "$root/$one" ] || plan=broken ;; *) plan=broken ;; esac
       done <<<"$rest"
       if [ "$plan" = broken ] || [ "${#selected[@]}" -eq 0 ]; then plan=broken; else say "$(cat "$work/why")"; fi ;;
@@ -107,7 +95,8 @@ elif [ "$mode" = "--staged" ]; then
 fi
 # Some script tests load the functions dependencies; the tree under check has none of its own.
 [ ! -f "$root/functions/package-lock.json" ] || "$root/scripts/verify/checks.d/50-functions-tests.sh" --link
-# How many files at once: half the cores, at most 4; one while a merge gate runs here, or when that cannot be told.
+# One file at a time beside a merge gate on this Mac, or when that cannot be told (the M4 gate quiet rule: no
+# multi-file node --test beside a gate).
 jobs=1
 gate="$root/scripts/build/gate-running.sh"
 gate_rc=0

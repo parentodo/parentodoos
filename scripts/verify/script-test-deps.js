@@ -3,14 +3,6 @@
 // Which script tests (scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js) a change can affect, for the git
 // hook scripts/verify/checks.d/53-script-tests.sh. The merge gate still runs every script test (preflight
 // check_script_tests), so this list only makes the hook stronger than running none.
-// scripts/verify/script-test-deps.txt lists, per script test, every repo path it loads or reads. It is written by
-// running the tests under scripts/verify/functions-test-trace.js, never by hand. The modes (--select, --run, --check,
-// --current, --record) are in scripts/verify/lib/test-deps.js.
-// A command that is not node (bash, git, swiftlint, ...) is not traced. The repo files its arguments name, and the
-// files a named shell script sources by a literal path (one level, sourcedBy in lib/test-deps.js), select the test.
-// Everything else it reads (a file a script reads through cat, a folder git lists) does not: the "#child" lines of
-// the list name each such command, and the gate catches what the hook misses.
-// scripts/verify/script-test-gate-only.txt names the few long tests the hook never runs; it prints each one it skips.
 const fs = require("node:fs");
 const path = require("node:path");
 const { testDeps, TRACER, LIB } = require("./lib/test-deps");
@@ -21,7 +13,7 @@ const SELF = "scripts/verify/script-test-deps.js";
 const GATE_ONLY = "scripts/verify/script-test-gate-only.txt";
 const TEST_ROOTS = ["scripts", "parentodo-ios/scripts"];
 
-// The same files as preflight's check_script_tests: every *.test.js under the two folders, node_modules left out.
+// Must list the same files as preflight's check_script_tests.
 function listTests(root) {
   const found = [];
   const walk = (rel) => {
