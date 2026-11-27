@@ -10,7 +10,8 @@
 #   in=<path>         a file, folder or glob, relative to the repo, that the run reads; repeat it. The run's cache key
 #                     covers these files. Every row lists the app, the whole test module, project.yml, the test plan,
 #                     Package.resolved and the Firebase plists, which the key holds whatever the row lists (lib/replay-cache.sh), and every
-#                     file outside them that a test file names; a row that leaves one out fails the build
+#                     file outside them that a test file names, by a path or by a bare name a test walks up the
+#                     folders to find (parentodo-ios/firestore.rules); a row that leaves one out fails the build
 #                     (replay-inputs.js check).
 #   env=TEST_RUNNER_<NAME>=<value>   handed to this run's test process alone, as <NAME>; repeat it. Part of the key.
 #   tier=<name>       what the gate's selection is called (a note for readers, e.g. sample).
@@ -24,13 +25,15 @@
 #
 # FormalStateGraphReplayTests: 256 @MainActor .serialized shards, about 2.6 s each, 11.4 min on the M4 (2026-11-24).
 # Swift links every file of ParentodoTests into its binary, so its row lists the whole app and test module, and the
-# functions fixtures that test files of the module read by path.
+# files that test files of the module read: the functions fixtures and the shift rules doc by path, firestore.rules
+# (TodoMutationRulesContractTests) and ParentodoUITests (ForbiddenAPIsTests) by a walk up the folders.
 
 FormalStateGraphReplayTests seconds=684 \
   in=parentodo-ios/Parentodo in=parentodo-ios/ParentodoTests in=parentodo-ios/project.yml \
   in=parentodo-ios/Parentodo.xctestplan \
   in=parentodo-ios/Parentodo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
   in=parentodo-ios/GoogleService-Info-dev.plist in=parentodo-ios/GoogleService-Info-prod.plist \
+  in=parentodo-ios/firestore.rules in=parentodo-ios/ParentodoUITests \
   in=functions/test/fixtures/anchored-guide-shift.json \
   in=functions/test/fixtures/guide-window-fixture.json \
   in=functions/test/fixtures/restore-window.json \

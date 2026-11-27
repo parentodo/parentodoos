@@ -93,6 +93,36 @@ test("a suite that starts reading a file outside its row is reported, however it
   }
 });
 
+// Ledger 171: a test that walks up from #filePath for a bare name (no "/") reads parentodo-ios/firestore.rules or a
+// folder like parentodo-ios/ParentodoUITests; the checker took only strings with a "/", so a rules edit kept the recorded pass.
+test("a bare file or folder name that a test walks up to is reported, and a bare name no folder above holds is not", (t) => {
+  const walkUp = (name) => [
+    "    var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()",
+    "    for _ in 0..<6 {",
+    `        let candidate = dir.appendingPathComponent("${name}")`,
+    "        dir = dir.deletingLastPathComponent()",
+    "    }",
+  ].join("\n");
+  for (const [why, extra, wanted] of [
+    ["a file name walked up from the test module", { "parentodo-ios/firestore.rules": "rules\n",
+      [TESTS + "/RulesContractTests.swift"]: "struct RulesContractTests {\n" + walkUp("firestore.rules") + "\n}\n" }, "parentodo-ios/firestore.rules"],
+    ["a folder name walked up from the test module", { "parentodo-ios/ParentodoUITests/HomeUITests.swift": "struct HomeUITests {}\n",
+      [TESTS + "/ForbiddenTests.swift"]: "struct ForbiddenTests {\n" + walkUp("ParentodoUITests") + "\n}\n" }, "parentodo-ios/ParentodoUITests"],
+    ["a name walked up from a nested folder to the repo", { "firebase.json": "{}\n",
+      [TESTS + "/Integration/EmulatorTests.swift"]: "struct EmulatorTests {\n" + walkUp("firebase.json") + "\n}\n" }, "firebase.json"],
+    ["a relative path that only a middle folder resolves", { "parentodo-ios/firestore.rules": "rules\n",
+      [TESTS + "/Replay/Graph/RulesReplayTests.swift"]: "struct RulesReplayTests {\n" + walkUp("../../firestore.rules") + "\n}\n" }, "parentodo-ios/firestore.rules"],
+    ["a name held in a constant", { "parentodo-ios/firestore.rules": "rules\n",
+      [TESTS + "/RulesContractTests.swift"]: 'struct RulesContractTests {\n    static let rulesName = "firestore.rules"\n' + walkUp("\\(rulesName)") + "\n}\n" }, "parentodo-ios/firestore.rules"],
+  ]) {
+    const found = problems(makeRepo(t, { extra }));
+    assert.ok(found.some((line) => line.includes(" " + wanted + " ")), `${why}: ${found.join("\n") || "no fault"}`);
+  }
+  const driver = TESTS + "/GraphDriver.swift";
+  assert.deepEqual(problems(makeRepo(t, { extra: { [driver]: FILES[driver] + 'let note = "notes.md"\nlet folder = "Graph"\n' } })), [],
+    "docs/notes.md and Fixtures/Graph are in no folder above the Swift file");
+});
+
 test("a resource name the checker cannot find, a row path that matches nothing and an undeclared suite are faults", (t) => {
   const driver = TESTS + "/GraphDriver.swift";
   assert.match(problems(makeRepo(t, { extra: { [driver]: FILES[driver] + 'let lost = Bundle.main.url(forResource: "Lost", withExtension: "json")\n' } })).join("\n"),
