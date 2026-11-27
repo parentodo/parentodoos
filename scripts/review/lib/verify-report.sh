@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Sourced by review-receipt.sh: verify-report, the check of the review and lane reports behind an APPROVE receipt.
-# Reads each report through stored_report (lib/report-store.sh). Uses fail, field, resolve_commit, receipts_at,
-# receipt_kind, receipt_admits, on_integration_line, merge_own_paths, pending_merge, FULL_SHA, PROG, RECEIPTS_DIR and
-# the rules of the other lib files from the caller.
 
 merged_heads_into() {
   local var_name="$1"
@@ -25,8 +21,6 @@ cmd_verify_report() {
     merged_heads_into targets
     [ "${#targets[@]}" -gt 0 ] || fail "verify-report: pass a commit, or run it during a merge (MERGE_HEAD/GITHEAD_* are missing)"
   fi
-  # During a merge on the integration line the landing is HEAD..the commit the index would make, as verify-merge
-  # judges it. A lane that merges dev/build into itself lands nothing there; its merged side is checked from the fork.
   local rev head_sha pending=""
   if [ $# -eq 0 ]; then
     head_sha="$(resolve_commit HEAD)"
@@ -46,8 +40,6 @@ cmd_verify_report() {
 cmd_verify_report_one() {
   local rev="${1:-HEAD}" landing_from="${2:-}" landing_to="${3:-}" rev_sha file covering="" admit_fail=""
   rev_sha="$(resolve_commit "$rev")"
-  # The APPROVE receipts at this head are tried by precedence of kind, and the first one its kind admits on the landing
-  # is the one whose reports are checked.
   while IFS= read -r file; do
     [ -z "$covering" ] && [ -n "$file" ] || continue
     { [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; } || continue
@@ -79,15 +71,11 @@ cmd_verify_report_one() {
   receipt_reports "$covering" "$rev_sha" "$landing_to"
 }
 
-# The review and lane reports behind the APPROVE receipt file covering, whose head is rev_sha, on a landing that ends at
-# landing_to (rev_sha when empty).
 receipt_reports() {
   local covering="$1" rev_sha="$2" landing_to="${3:-}" report_path report_file kind
   receipt_kind "$covering" || fail "$RULE_REASON"
   kind="$RECEIPT_KIND"
   if [ "$kind" = attack ]; then
-    # receipt_admits has judged the landing. The reports are the attacker's closing message and the lane report, by
-    # the rules of the kind; no legacy pin applies to it.
     attack_stored_rule "$covering" || fail "$RULE_REASON"
     stored_report "$covering" reportSha256 "$(field reportPath "$covering")" "" review || fail "$RULE_REASON"
     [ "$(wc -l <"$STORED_FILE")" -ge 5 ] || fail "$(field reportPath "$covering") is under five lines; a review that short cannot name what it tried"

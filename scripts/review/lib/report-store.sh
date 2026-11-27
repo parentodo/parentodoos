@@ -138,7 +138,6 @@ import_rule() {
   reviewer="$(field reviewer "$receipt")"
   receipt_kind "$receipt" || return 1
   kind="$RECEIPT_KIND"
-  # record always writes the kind, so an import takes no receipt without one.
   if [ "$name" != "$head$(receipt_suffix "$kind")" ] || [ "$(field kind "$receipt")" != "$kind" ]; then
     RULE_REASON="IMPORT: $name names head \"${head:0:40}\" and kind \"$(field kind "$receipt")\", which do not match its file name"
     return 1
@@ -148,7 +147,6 @@ import_rule() {
   for key in reportSha256 laneReportSha256 attackProofSha256; do
     sum="$(field "$key" "$receipt")"
     if [ -z "$sum" ]; then
-      # attack_receipt_rule names a missing proof or lane report of an attack receipt itself.
       [ "$key" = attackProofSha256 ] && continue
       [ "$key" = laneReportSha256 ] && [ "$kind" = attack ] && continue
       [ "$key" = laneReportSha256 ] && { [ "$kind" = self ] || [ "$verdict" != APPROVE ]; } && [ -z "$(field laneReportPath "$receipt")" ] && continue
@@ -168,8 +166,6 @@ import_rule() {
       RULE_REASON="ATTACK-REJECTED: $file holds the verdict $(field verdict "$file") for $head, and an attack APPROVE does not replace a rejection at the same head, with --replace or without. Fix: fix what was found, commit, and attack the new head"
       return 1
     fi
-    # A landing is judged at verify. When this clone holds the range, an APPROVE the base tool would refuse is not
-    # imported at all.
     base="$(field baseSha "$receipt")"
     if [ "$verdict" = APPROVE ] && git cat-file -e "$base^{commit}" 2>/dev/null && git cat-file -e "$head^{commit}" 2>/dev/null; then
       judge_at "$base" "$base" "$head" || { RULE_REASON="$JUDGE_REASON"; return 1; }
@@ -196,8 +192,6 @@ import_rule() {
   import_prereview_rule "$receipt" "$lane_copy" "$head" "$verdict"
 }
 
-# After the pin, an APPROVE receipt's report carries the pre-review attack section and the receipt an
-# attackerTranscripts entry for each of its attackers.
 import_prereview_rule() {
   [ "$4" = APPROVE ] && prereview_applies "$3" || return 0
   prereview_rule "$2" "$3" "$(field author "$1")" "$(field reviewer "$1")" || return 1
@@ -206,9 +200,6 @@ import_prereview_rule() {
   playbook_entry_rule "$1" 1
 }
 
-# Checks every member, copy and receipt of an export before it writes anything, and writes only
-# <store>/<head sha><a suffix of the kind table> and <store>/reports/<sha256>.md. A different receipt already at a name
-# refuses the whole import unless --replace.
 cmd_import() {
   local bundle="" replace=0 tmp name file target bad="" added=0 same=0
   while [ $# -gt 0 ]; do

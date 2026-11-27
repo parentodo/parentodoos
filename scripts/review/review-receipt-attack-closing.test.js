@@ -1,6 +1,3 @@
-// The closing message of an attack receipt (lib/attack-receipt.sh, attack_verdict_rule): the verdict line and what an
-// APPROVE closing block may hold after its Proved line. The closing block read on every path is in
-// review-receipt-attack.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -13,7 +10,6 @@ const refused = (result, pattern) => {
   assert.match(outputOf(result), pattern);
 };
 
-// A T1 docs lane in an attackRepo: the range an author records.
 function docsLane(t, tierRules = { "server/": "T3", "*": "T1" }, files = { "docs/a.md": "a\n" }) {
   const { repo, base } = attackRepo(t, tierRules);
   const head = commitFiles(repo, "lane work", files);

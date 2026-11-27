@@ -9,7 +9,6 @@ const scriptPath = path.join(__dirname, "review-receipt.sh");
 const checkerPath = path.join(__dirname, "check-review-receipts.sh");
 const hooksPath = path.join(__dirname, "..", "build", "git-hooks");
 
-// Claude Code keeps a subagent's transcript under its config dir; the tests give record a config dir of their own.
 const CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-claude-config-"));
 process.on("exit", () => fs.rmSync(CONFIG_DIR, { recursive: true, force: true }));
 const briefPath = path.join(__dirname, "prereview-brief.md");
@@ -78,7 +77,6 @@ function commit(repo, message) {
 
 const attackerOf = (head) => `agent:claude:atk${head.slice(0, 12)}`;
 
-// What the author pastes into the attacker prompt, as review-receipt.sh prereview-brief prints it.
 function attackPrompt(head) {
   const brief = fs.readFileSync(briefPath, "utf8");
   return `prereview-brief: ${crypto.createHash("sha256").update(brief).digest("hex")}\n\n${brief}\nHead: ${head}\n`;
@@ -103,15 +101,12 @@ function writeTranscript(id, head, { prompt = attackPrompt(head), config = CONFI
   return file;
 }
 
-// The lane report section that proves the attack, and the transcripts of its attackers.
-// The playbook the author read: a file under the temp config dir, and a Read of it in the author's main session transcript.
 const PLAYBOOK = path.join(CONFIG_DIR, "plugins", "pstack", "skills", "poteto-mode", "playbooks", "feature.md");
 function playbookLine() {
   fs.mkdirSync(path.dirname(PLAYBOOK), { recursive: true });
   fs.writeFileSync(PLAYBOOK, "# feature\n1. do the work\n");
   return `Playbook: ${PLAYBOOK} steps 1-4 done`;
 }
-// The author's main session transcript with a Read tool_use of a file, as Claude Code writes it.
 function writeSession(author, file = PLAYBOOK, config = CONFIG_DIR) {
   const dir = path.join(config, "projects", "-tmp-repo");
   fs.mkdirSync(dir, { recursive: true });
@@ -124,14 +119,12 @@ function attackSection(head, ids = [attackerOf(head)], { tried = "missing, edite
   return [playbookLine(), "", "## Pre-review attack", `Head: ${head}`, ...ids.map((id) => `Attacker: ${id} (model test-model)`), `Tried: ${tried}`, `Proved: ${proved}`, ""].join("\n");
 }
 
-// Puts the section in front of the lane status line of a lane report text.
 function withAttack(head, text, ids) {
   if (typeof text !== "string" || !/^Lane-Status:/m.test(text)) return text;
   const at = text.lastIndexOf("Lane-Status:");
   return `${text.slice(0, at)}${attackSection(head, ids)}\n${text.slice(at)}`;
 }
 
-// Appends the attack section to a report that is also the lane report, as a self receipt needs.
 function addAttack(repo, rev, report = path.join(repo, "report.md")) {
   const resolved = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd: repo, encoding: "utf8", env: gitEnv() });
   if (resolved.status !== 0 || !fs.existsSync(report)) return;
@@ -139,9 +132,6 @@ function addAttack(repo, rev, report = path.join(repo, "report.md")) {
   fs.appendFileSync(report, `\n${attackSection(head)}`);
 }
 
-// The lane report a record passes as --evidence: it ends with the lane status line for the recorded head, after the
-// pre-review attack section. A head that does not resolve keeps report.md, so the tests of a bad range still reach the
-// check they aim at.
 function laneReport(repo, rev, executed = 4, { attack = true, ids } = {}) {
   const resolved = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`], { cwd: repo, encoding: "utf8", env: gitEnv() });
   if (resolved.status !== 0) return path.join(repo, "report.md");
@@ -214,8 +204,6 @@ function forgeSelf(repo, base, head, verdict = "APPROVE") {
   }));
 }
 
-// The tool trees a base commit carries for the attack judge: scripts/review, scripts/verify and scripts/build of this
-// checkout, read from the folders, so a new file is never missed.
 let toolCopy = null;
 function toolTrees() {
   if (toolCopy) return toolCopy;
@@ -226,7 +214,6 @@ function toolTrees() {
   return made;
 }
 
-// The tool trees of an older commit of this checkout, for a base or a lane copy from before a change.
 function oldTool(t, rev) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-old-tool-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -236,8 +223,6 @@ function oldTool(t, rev) {
   return dir;
 }
 
-// A stand-in for lib/risk-tier.sh. { raw, exit } prints raw as it is. Otherwise each key is a path prefix and its value
-// the tier of a range that touches it ("*" is the tier of any other range; T3 wins), and maxFiles rates a larger range T3.
 function fakeTier(rules) {
   if (rules.raw !== undefined) return `risk_tier() {\n  printf '%b' '${rules.raw}'\n  return ${rules.exit || 0}\n}\n`;
   const { maxFiles, "*": rest = "T3", ...prefixes } = rules;
@@ -250,9 +235,6 @@ function fakeTier(rules) {
   ].join("\n");
 }
 
-// A repo whose base commit holds the tool trees, with dev/build at that commit and a lane checked out. The attack judge
-// reads the tool from history, so tierRules sets the tier tool of the base (null keeps the real one), with no env
-// override. The repo's own copy of the tool is the one a lane runs: runTool.
 function attackRepo(t, tierRules = { "*": "T1" }, { tool = toolTrees(), setup = null } = {}) {
   const repo = makeRepo(t);
   fs.cpSync(path.join(tool, "scripts"), path.join(repo, "scripts"), { recursive: true, verbatimSymlinks: true });
@@ -268,10 +250,6 @@ function attackRepo(t, tierRules = { "*": "T1" }, { tool = toolTrees(), setup = 
 const runTool = (repo, args, extraEnv = {}) =>
   spawnSync("bash", [path.join(repo, "scripts/review/review-receipt.sh"), ...args], { cwd: repo, encoding: "utf8", env: gitEnv(extraEnv) });
 
-// The transcript of an attacker for an attack receipt, as Claude Code leaves it for a Code Mode subagent: the first
-// prompt is the wrapper around the indented output of prereview-brief, then tool use, then the closing message that
-// ends its turn. later adds entries before the closing message: "user" (a message typed to the attacker), "meta" and
-// "queued" (the two shapes a mid-run message has in real transcripts), "reminder" (runtime entries that are no message).
 function attackerRun(repo, head, opts = {}) {
   const { id = attackerOf(head), verdict = "APPROVE", proved = "none", unproven = "none", outOfScope = "none", wrap = true, afterBlock = "", later = [], emptyEndTurnFirst = false, config = CONFIG_DIR } = opts;
   const brief = opts.prompt ?? runTool(repo, ["prereview-brief", "--head", head]).stdout + afterBlock;
@@ -301,8 +279,6 @@ function attackerRun(repo, head, opts = {}) {
   return { file, closing };
 }
 
-// record --kind attack as an author runs it: the lane report names the one attacker, whose transcript attackerRun
-// wrote. attack: false keeps a transcript the test wrote itself; lane mutates the lane report text.
 function recordAttack(repo, range, opts = {}) {
   const { verdict = "APPROVE", author = AUTHOR, args = [], attack = {}, lane = (text) => text } = opts;
   const head = range.slice(range.lastIndexOf("..") + 2);
@@ -314,8 +290,6 @@ function recordAttack(repo, range, opts = {}) {
   return runTool(repo, ["record", "--kind", "attack", "--range", range, "--author", author, "--attacker", id, "--verdict", verdict, ...evidence, ...args]);
 }
 
-// An attack receipt written by hand with every copy and entry valid, as record would write it, for a landing record
-// itself refuses (a T3 range, a floor file). mutate changes the receipt before it is written.
 function forgeAttack(repo, base, head, { verdict = "APPROVE", mutate = (receipt) => receipt, attack = {} } = {}) {
   const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
   const id = attackerOf(head);
@@ -339,8 +313,6 @@ function forgeAttack(repo, base, head, { verdict = "APPROVE", mutate = (receipt)
   return out;
 }
 
-// The merge gate wants a passing gate for the tree of a merge that changes more than docs. The fixture stamps that
-// tree as passed, so a test reaches the receipt check.
 function stampGate(repo, branch) {
   const tree = git(repo, "merge-tree", "--write-tree", "HEAD", branch).split("\n")[0];
   git(repo, "update-ref", `refs/gates/full/${tree}`, "HEAD");

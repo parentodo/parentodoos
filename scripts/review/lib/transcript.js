@@ -1,26 +1,7 @@
 #!/usr/bin/env node
 "use strict";
-// The one reader of Claude Code transcripts the receipt tool uses. Checks the transcript of a pre-review attacker that ran as a Claude Code subagent. Claude Code writes it to
-// <config>/projects/<cwd-slug>/<parent-session>/subagents/agent-<id>.jsonl, next to agent-<id>.meta.json, where
-// <config> is CLAUDE_CONFIG_DIR or ~/.claude. The attacker must be a subagent (isSidechain) with that id on every line,
-// and its first prompt must carry the standard brief: the line "prereview-brief: <sha256 of the brief>", the brief
-// text itself, and the attacked head sha.
-//   find <id> <head> <brief> [<transcript>]   prints "<sha256> <bytes> <model> <path>"; <transcript> replaces the default location
-//   prefix <id> <bytes> <sha256>              checks every transcript of <id> under the default location still starts with the
-//                                             recorded <bytes> bytes; exits 0 when it does, 3 when there is none here, 1 when it differs
-//   read-file <session-id|jsonl> <path>      checks the main session transcript holds a Read tool_use of <path> (an assistant entry
-//                                             with content part {type:"tool_use", name:"Read", input:{file_path}}); exits 0 when it does,
-//                                             3 when the session transcript is not here, 1 when it never read the file
-//   closing <id> [<transcript>]             prints the attacker's closing message: the text of its last assistant entry that ended the turn with text
-//   attack-proof <id> <head> <base>..<head> <brief> <verdict> <extract out> <closing out> [<transcript>]
-//                                             the proof an attack receipt needs: the first prompt is the output of "prereview-brief --head" (brief block,
-//                                             head, attack block for the range) with nothing after it, no message reached the attacker after that prompt,
-//                                             and it has a closing message. Writes the extract (the first prompt entry and the closing entry, two JSONL
-//                                             lines) and the closing message, and prints the transcript path
-//   check-proof <extract> <id> <head> <base>..<head> <brief> <verdict> <closing copy>
-//                                             checks a stored extract: both entries are that attacker's, its prompt passes the same match as
-//                                             attack-proof, and the closing entry holds exactly the stored closing message
-//   <brief> and <verdict> are prereview-brief.md and attack-verdict.md as the tool at the receipt's base has them
+// Claude Code writes a subagent transcript to <config>/projects/<cwd-slug>/<parent-session>/subagents/agent-<id>.jsonl,
+// next to agent-<id>.meta.json, where <config> is CLAUDE_CONFIG_DIR or ~/.claude.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -50,9 +31,7 @@ function promptText(message) {
   return Array.isArray(content) ? content.filter((p) => p && p.type === "text").map((p) => p.text).join("\n") : "";
 }
 
-// The brief block of a first prompt: the digest line, then every line of the brief in order. A harness may wrap the
-// prompt and indent it (Code Mode does both), so the whitespace before the digest line is the prefix each brief line
-// carries. Returns the prompt lines, that prefix and the index of the line after the block.
+// A harness may wrap the prompt and indent every line of it (Code Mode does both).
 function briefBlock(first, brief, file) {
   const text = fs.readFileSync(brief, "utf8");
   const marker = `prereview-brief: ${sha256(Buffer.from(text, "utf8"))}`;
@@ -71,8 +50,6 @@ function briefBlock(first, brief, file) {
   return { lines, prefix, next };
 }
 
-// The transcript of subagent <id>: its entries in order, each with its raw line. Fails when a line is no JSON, belongs
-// to another agent, or the file is no subagent transcript.
 function readTranscript(id, given) {
   let file = given;
   if (!file) {
@@ -114,8 +91,7 @@ const closingText = (entry) => {
 };
 const isClosing = (entry) => entry.type === "assistant" && entry.message && entry.message.stop_reason === "end_turn" && closingText(entry) !== "";
 
-// The last assistant entry that ended its turn with text. A runtime can write an empty end_turn entry before the real
-// closing message, so the last one with text counts.
+// Claude Code can write an empty end_turn entry before the real closing message.
 function closingEntry(entries, file) {
   const found = entries.filter(({ entry }) => isClosing(entry)).pop();
   if (!found) fail(`${file} has no closing message (no assistant entry that ended its turn with text)`);
@@ -127,9 +103,9 @@ function closing(id, given) {
   process.stdout.write(closingText(closingEntry(entries, file).entry));
 }
 
-// A message that reached the attacker after its first prompt. Real transcripts show three shapes: a user entry with
-// text that is not a runtime note (isMeta), an isMeta user entry that starts "The user sent a new message", and an
-// attachment entry of type queued_command. Tool results and other runtime entries are no message.
+// A message that reaches a subagent mid-run has one of three shapes: a user entry with text that is not a runtime note
+// (isMeta), an isMeta user entry that starts "The user sent a new message", or an attachment entry of type
+// queued_command.
 function isLaterMessage(entry) {
   if (entry.type === "attachment") return Boolean(entry.attachment && entry.attachment.type === "queued_command");
   if (entry.type !== "user") return false;
@@ -137,15 +113,11 @@ function isLaterMessage(entry) {
   return entry.isMeta === true ? text.trimStart().startsWith("The user sent a new message") : text.trim() !== "";
 }
 
-// The lines that follow the brief block in the output of "prereview-brief --head": the head, then the attack block
-// (the digest of attack-verdict.md, the range, the text of attack-verdict.md).
 function attackBlockLines(verdictFile, head, range) {
   const verdict = fs.readFileSync(verdictFile, "utf8");
   return [`Head: ${head}`, `attack-verdict: ${sha256(Buffer.from(verdict, "utf8"))}`, `Range: ${range}`, ...verdict.replace(/^\n+|\s+$/g, "").split("\n")].filter((line) => line.trim() !== "");
 }
 
-// The first prompt of an attack, at record and on every later path: the output of "prereview-brief --head" for this
-// head and range (brief block, head, attack block), unchanged, with nothing after it.
 function attackPromptRule(prompt, brief, verdict, head, range, file) {
   const { lines, prefix, next } = briefBlock(prompt, brief, file);
   const rest = lines.slice(next).filter((line) => line.trim() !== "");

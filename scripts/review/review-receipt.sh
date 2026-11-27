@@ -141,7 +141,6 @@ usage() {
   exit 2
 }
 
-# The worktree is clean when a receipt for its HEAD is recorded, so what was tested is the commit under review.
 clean_tree_rule() {
   local dirty
   [ "$1" = "$(resolve_commit HEAD)" ] || return 0
@@ -315,7 +314,6 @@ cmd_verify() {
 verify_with() {
   local rev_sha="$1" base_sha="$2" file
   shift 2
-  # The receipts come in the order of receipt_files: a weaker kind is only consulted when no stronger one applies.
   local -a receipts=("$@")
 
   local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" admit_fail="" own_fail=""
@@ -351,9 +349,6 @@ verify_with() {
           # already contains leaves none of that out. --base from verify-merge is merge-base(first, merged), so this is
           # the same test there; a range start (check-review-receipts A..B) can sit before a lane that branched later.
           if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
-          # Judge exactly what the merge lands: its first parent against the merge commit. A range start before the
-          # lane base would also count dev/build's own commits, and merge-base..merged misses a merge that takes the
-          # lane's copy of a file dev/build changed, or a criss-cross where git picks the base that hides a revert.
           if ! receipt_admits "$file" "$first_parent" "$rev_sha"; then
             [ -n "$ADMIT_REJECTED" ] || admit_fail="${admit_fail:-$ADMIT_REASON}"
             continue
@@ -416,8 +411,6 @@ verify_with() {
   fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)"
 }
 
-# pending_merge: prints the merge commit the index would make now: its tree, with HEAD and the merged heads as parents.
-# verify-merge and the hook's verify-report judge that commit, so both see the landing the merge will be.
 pending_merge() {
   local -a incoming=() parents=()
   local tree sha

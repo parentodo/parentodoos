@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# The tool that checks a landing is the one its first parent holds. A lane can change scripts/review in its own range,
-# and the hooks run from the merged tree, so the copy beside this file may be the lane's. The hooks and
-# check-review-receipts.sh call review-receipt.sh through here:
-#   base-tool.sh <first parent> <review-receipt.sh arguments...>
-# When <first parent> holds this file, its own scripts/review and scripts/verify are taken from git history and its
-# review-receipt.sh runs. The copy beside this file runs in two cases only. A commit from before this file holds a tool
-# that was never the judge of a later landing. And a first parent that has left local dev/build (not in its history,
-# and not holding its tip, as a train branch does) is a lane that merges dev/build into itself: it lands nothing on
-# dev/build, and its tool may be older than the receipts it reads. Only a clean "no" from git picks that copy. A git or
-# tar failure refuses (ANCESTRY, BASE-TOOL).
 set -euo pipefail
 export GIT_NO_REPLACE_OBJECTS=1
 
@@ -19,8 +9,6 @@ parent="$(git rev-parse --verify --quiet "$1^{commit}")" || refuse BASE-TOOL "$1
 shift
 again="Fix: git fsck --connectivity-only names the missing objects; fetch them (git fetch origin) and run the same command again."
 
-# in_history <a> <b>: whether <a> is in the history of <b>. Any git answer but yes or no refuses, with the code
-# review-receipt.sh gives the same failure.
 in_history() {
   local rc=0
   git merge-base --is-ancestor "$1" "$2" || rc=$?

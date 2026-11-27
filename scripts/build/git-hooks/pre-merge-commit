@@ -1,8 +1,4 @@
 #!/bin/sh
-# Blocks a merge commit into dev/build that has no passing merge gate for its tree (MERGE-GATE), and blocks any merge
-# commit until an APPROVE review receipt covers the merged commits (kind independent; attack when the base tool rates
-# the landing T0-T2; self when the landing is docs and tests only)
-# and that receipt's lane report ends with "Lane-Status: DONE-VERIFIED head=<sha> executed=<N>" for the reviewed head.
 # Install once per clone: scripts/install-git-hooks.sh
 # Equivalent one line: git config core.hooksPath scripts/build/git-hooks
 set -eu
@@ -10,6 +6,5 @@ hooks_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # MERGE-GATE: a merge into dev/build needs a passing gate for its tree (scripts/verify/run-merge-gate.sh).
 command -v node >/dev/null 2>&1 || { echo "MERGE-GATE: node is not installed, so this merge cannot be checked, at scripts/verify/merge-gate.js:1. Fix: brew install node, then run the same git command again." >&2; exit 1; }
 node "$hooks_dir/../../verify/merge-gate.js" --staged
-# The receipt tool of HEAD, the commit this merge lands on, checks the merge (scripts/review/base-tool.sh).
 bash "$hooks_dir/../../review/base-tool.sh" HEAD verify-merge
 exec bash "$hooks_dir/../../review/base-tool.sh" HEAD verify-report

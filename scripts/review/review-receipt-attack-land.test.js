@@ -1,7 +1,3 @@
-// The attack receipt on every path that accepts or refuses a landing: pre-merge-commit, pre-commit during a merge,
-// post-merge after a fast-forward, pre-push, the range check and verify-report as preflight calls it, judged by the
-// tier and the floor of the tool the landing cannot change. Which receipt covers a landing and the proof on those paths
-// are in review-receipt-attack-cover.test.js; recording, the proof and import in review-receipt-attack.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -21,8 +17,6 @@ const accepted = (result, pattern = /./) => {
 };
 const TIERS = { "server/": "T3", "*": "T1" };
 
-// A lane with one commit off dev/build in an attackRepo, and dev/build checked out again, ready to take the lane.
-// record: true records the attack receipt as an author does; false leaves the store empty for a test that forges one.
 function lane(t, { files = { "docs/a.md": "a\n" }, tiers = TIERS, record = true, setup = null } = {}) {
   const { repo, base } = attackRepo(t, tiers, { setup });
   const head = commitFiles(repo, "lane work", files);
@@ -115,7 +109,6 @@ test("a lane that relaxes the judge in its own range cannot land on an attack re
   accepted(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge lane", "lane"));
   refused(runToolCheck(repo, base + "..HEAD"), /ATTACK-FLOOR: .*risk-tier\.sh.*judged by the tool at/s);
 });
-// The range check of the repo's own copy, which after the merge above is the relaxed one.
 const runToolCheck = (repo, range) => spawnSync("bash", [path.join(repo, "scripts/review/check-review-receipts.sh"), range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
 test("a lane that edits what calls the judge (judge_at, receipt_admits) cannot land on an attack receipt: the first parent's tool checks the landing", (t) => {

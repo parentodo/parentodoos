@@ -1,10 +1,5 @@
 # shellcheck shell=bash
-# Sourced by review-receipt.sh: the receipt kinds, the list of the store, and what each kind needs before an APPROVE
-# receipt covers a landing. Uses field, RECEIPTS_DIR, self_eligible and RULE_REASON from the caller.
 
-# The kind table, in order of precedence. A receipt's file name gives its kind and its "kind" field must agree; an
-# independent receipt recorded before kinds has no field. The attack name ends in no .json on purpose: a copy of this
-# tool from before the attack kind reads *.json only, so it never takes an attack receipt for an independent review.
 RECEIPT_TABLE="independent:.json attack:.attack self:.self.json"
 
 receipt_suffix() {
@@ -12,7 +7,6 @@ receipt_suffix() {
   for row in $RECEIPT_TABLE; do [ "${row%%:*}" != "$1" ] || printf '%s' "${row#*:}"; done
 }
 
-# receipt_name_kind <file or name>: RECEIPT_KIND holds the kind the name stands for; 1 when it is no receipt name.
 receipt_name_kind() {
   local name="${1##*/}" row stem
   RECEIPT_KIND=""
@@ -23,12 +17,8 @@ receipt_name_kind() {
   return 1
 }
 
-# receipt_named <file> <head>: whether the file has a receipt name of the kind table for that head. A store file is a
-# receipt of head only under the name record and import give it.
 receipt_named() { local name="${1##*/}"; receipt_name_kind "$name" && [ "${name%%.*}" = "$2" ]; }
 
-# receipt_kind <file>: RECEIPT_KIND holds the kind. A name outside the table, or a kind field that disagrees with the
-# name, returns 1 with RULE_REASON: such a file covers nothing.
 receipt_kind() {
   local written
   if ! receipt_name_kind "$1"; then
@@ -43,8 +33,6 @@ receipt_kind() {
   return 1
 }
 
-# receipt_files [<dir>]: RECEIPT_FILES holds every file of the store (or dir) with a receipt name, by precedence of
-# kind and then by name. The only place that lists receipts, so no reader depends on the order of a glob.
 receipt_files() {
   local dir="${1:-$RECEIPTS_DIR}" row file
   RECEIPT_FILES=()
@@ -56,7 +44,6 @@ receipt_files() {
   done
 }
 
-# receipts_at <head>: prints the receipts the store holds for this head, one a line, by precedence of kind.
 receipts_at() {
   local row
   for row in $RECEIPT_TABLE; do
@@ -64,8 +51,6 @@ receipts_at() {
   done
 }
 
-# head_rejection <head> <kind>: prints the first receipt at this head of a kind before <kind> whose verdict is not
-# APPROVE. A rejection by a stronger review stands: an attack or self APPROVE at the same head does not cover past it.
 head_rejection() {
   local head="$1" kind="$2" file
   while IFS= read -r file; do
@@ -75,10 +60,6 @@ head_rejection() {
   done <<< "$(receipts_at "$head")"
 }
 
-# receipt_admits <receipt> <from> <to>: whether this APPROVE receipt may cover the landing <from>..<to>. The one place
-# that holds what each kind needs; callers pass a range and get yes, or ADMIT_REASON. ADMIT_REJECTED holds the
-# rejecting receipt when that is the reason, and ADMIT_NOTE what a success line adds. An empty <from> is the receipt's
-# own base for a self receipt, and no landing for an attack receipt.
 receipt_admits() {
   local file="$1" from="$2" to="$3" kind head rejected base
   ADMIT_REASON=""; ADMIT_REJECTED=""; ADMIT_NOTE=""
@@ -99,16 +80,11 @@ receipt_admits() {
         ADMIT_REASON="ATTACK-LANDING: ${file##*/} is an attack receipt, and what it may cover depends on the landing; $to was given with no landing to judge. Fix: check the landing itself: review-receipt.sh verify --report --base <first parent> <merge or landed commit>."
         return 1
       fi
-      # The brief and the judge of the receipt are read at its base, which the receipt itself names, so that base must
-      # be a commit the landing already holds.
       base="$(field baseSha "$file")"
       if ! is_ancestor "$base" "$from"; then
         ADMIT_REASON="ATTACK-BASE: ${file##*/} names base $base, which is not in the history of ${from:0:12}, the commit this landing lands on; an attack receipt is judged and its prompt checked at its base, so the base must be a commit the landing already holds. Fix: record the receipt again with --range \$(scripts/review-receipt.sh range), or get an independent review."
         return 1
       fi
-      # The proof and the reports hold on every path, also where only plain verify runs. Then the landing is judged
-      # by the tool of the commit it lands on, and the receipt's own range by the tool of its base: commit by commit a
-      # fast-forward can stay under a tier that the whole lane is over.
       attack_stored_rule "$file" || { ADMIT_REASON="$RULE_REASON"; return 1; }
       if ! judge_at "$from" "$from" "$to"; then
         ADMIT_REASON="$JUDGE_REASON"
@@ -121,10 +97,6 @@ receipt_admits() {
   esac
 }
 
-# judge_at <commit> <from> <to>: whether the tool as it was at <commit> lets an attack receipt cover <from>..<to>. The
-# judge is read from history, so a lane that edits the floor, the tier tool or a pin in its own range does not change
-# what judges that range. A commit whose tool has no admit-attack cannot judge (ATTACK-JUDGE). Sets JUDGE_TIER and
-# JUDGE_TOKENS, or JUDGE_REASON.
 judge_at() {
   local commit="$1" from="$2" to="$3" tmp out status=0
   JUDGE_TIER=""; JUDGE_TOKENS=""; JUDGE_REASON=""
@@ -147,10 +119,6 @@ judge_at() {
   return 1
 }
 
-# admit-attack <from> <to>: the floor and the tier of THIS copy of the tool on a range; prints the three tier lines. It
-# is what judge_at runs in the copy it takes from history.
-# admit-attack: the author's preview. The range of "range", judged by the tool at its base as record and every landing
-# check do.
 cmd_admit_attack() {
   if [ $# -eq 2 ]; then
     attack_eligible "$(resolve_commit "$1")" "$(resolve_commit "$2")" || fail "$ATTACK_REASON"

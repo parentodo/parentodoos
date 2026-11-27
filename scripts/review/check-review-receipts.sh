@@ -31,7 +31,6 @@ head="${range#*..}"
 for rev in "$base" "$head"; do
   git rev-parse --verify --quiet "$rev^{commit}" >/dev/null || { echo "check-review-receipts: unknown revision: $rev" >&2; exit 2; }
 done
-# Each landing is checked by the receipt tool of its first parent (base-tool.sh); a root commit has none.
 here="$(dirname "$0")"
 receipt_tool() {
   if [ -n "$parent" ]; then bash "$here/base-tool.sh" "$parent" "$@"; else bash "$here/review-receipt.sh" "$@"; fi

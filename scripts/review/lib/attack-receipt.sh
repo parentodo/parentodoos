@@ -1,19 +1,7 @@
 # shellcheck shell=bash
-# Sourced by review-receipt.sh: the attack receipt (record --kind attack). When the tier tool rates a landing T0, T1 or
-# T2, the report of the pre-review attacker is the review. The review is the attacker's closing message, which the tool
-# lifts from its transcript, so the author hands in no review text. The receipt keeps a proof extract of the transcript
-# (its first prompt and its closing entry) as a store copy, so every clone checks the same proof. Uses fail, field,
-# judge_at, head_rejection, the report store and the rules of the other lib files from the caller.
 
 ATTACK_FIX="Fix: attack again with a fresh subagent whose prompt is the output of 'review-receipt.sh prereview-brief --head <head>' and nothing else, send it no message while it runs, and record again; or get an independent review."
 
-# attack_verdict_rule <closing message copy> <head> <verdict>: the last non-empty line is the verdict line for this
-# head. An APPROVE is read only in the closing block of attack-verdict.md, from the last line that starts with
-# "Attacked head:" to the end. That line names this head and the block holds one Proved line, "Proved: none" (any letter
-# case, one period or spaces after it). After it the block holds, at the start of a line and in this order, one
-# "Unproven:" line, one "Out of scope:" line and the verdict line, and besides them only blank lines and bullets under
-# the two list lines. report_rule reads the lists and stops a list at a line that is no bullet, so such a line is
-# refused here: a doubt on a plain line would otherwise pass as no doubt. A Proved line above the block is no verdict.
 PROVED_NONE='^Proved:[[:space:]]*[Nn][Oo][Nn][Ee][.]?[[:space:]]*$'
 LIST_BULLET='^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]'
 attack_verdict_rule() {
@@ -61,9 +49,6 @@ attack_verdict_rule() {
   fi
 }
 
-# attack_brief_at <base> <dir>: writes prereview-brief.md and attack-verdict.md as the tool at <base> has them into
-# <dir>. The attacker's prompt is the output of prereview-brief there (the floor keeps a lane from changing either file
-# in its range), and history fixes that copy, so a later edit on dev/build does not turn an older receipt red.
 attack_brief_at() {
   local base="$1" dir="$2" name
   for name in prereview-brief.md attack-verdict.md; do
@@ -73,9 +58,6 @@ attack_brief_at() {
   done
 }
 
-# attack_receipt_rule <receipt> <closing message copy> <lane report copy|""> <proof extract|"">: everything an attack
-# receipt has to show, at record, at import and at every verify. No legacy pin is consulted: the kind is newer than
-# all of them, so every entry is required.
 attack_receipt_rule() {
   local receipt="$1" review="$2" lane="$3" proof="$4" head verdict author attacker out base brief status=0
   head="$(field headSha "$receipt")"; verdict="$(field verdict "$receipt")"
@@ -123,8 +105,6 @@ attack_receipt_rule() {
   fi
 }
 
-# attack_stored_rule <receipt>: attack_receipt_rule on the copies in the receipt store. A hash the receipt does not
-# name is refused here, so no receipt of this kind reads a report from its path. ATTACK_PROOF_SHA holds the proof hash.
 attack_stored_rule() {
   local receipt="$1" key review lane="" proof=""
   ATTACK_PROOF_SHA="$(field attackProofSha256 "$receipt")"
@@ -140,7 +120,6 @@ attack_stored_rule() {
   attack_receipt_rule "$receipt" "$review" "$lane" "$proof"
 }
 
-# record --kind attack, after cmd_record has resolved the range.
 record_attack() {
   local base_sha="$1" head_sha="$2" author="$3" attacker="$4" verdict="$5" evidence="$6"
   local integ fork out="$RECEIPTS_DIR/$head_sha$(receipt_suffix attack)" rejected tmp work transcript lane_status="" playbook="" note=""
@@ -149,7 +128,6 @@ record_attack() {
     fail "ATTACK-RUNTIME: the attacker \"$attacker\" is no agent:claude:<agent id>, and only a Claude Code subagent leaves a transcript this tool can check. Fix: run the attacker as a Claude Code subagent, or get an independent review." ;;
   esac
   identity_rule "$attacker" "$author" || fail "$RULE_REASON"
-  # The range is the whole lane: a later base would hide the lane's earlier commits from the floor and the tier.
   integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}')" \
     || fail "ATTACK-RANGE: there is no local dev/build, so the base of the lane cannot be checked. Fix: git fetch origin dev/build:dev/build, then record with --range \$(scripts/review-receipt.sh range)."
   fork="$(git merge-base "$integ" "$head_sha" || true)"
@@ -169,8 +147,6 @@ record_attack() {
   fi
   work="$(mktemp -d)"
   attack_brief_at "$base_sha" "$work" || { rm -rf "$work"; fail "$RULE_REASON"; }
-  # prereview-brief and the transcript check of this copy print and match its own brief; the receipt is checked against
-  # the base's. When the two differ no attacker prompt can pass both.
   if ! cmp -s "$work/prereview-brief.md" "$SCRIPT_DIR/prereview-brief.md" || ! cmp -s "$work/attack-verdict.md" "$SCRIPT_DIR/attack-verdict.md"; then
     rm -rf "$work"
     fail "ATTACK-BRIEF: this copy of the tool has a prereview-brief.md or attack-verdict.md other than the one at the lane base ${base_sha:0:12}, and an attack receipt is checked against the base's, so no attacker prompt can pass both. Fix: merge dev/build into the lane, then attack the new head with the output of 'review-receipt.sh prereview-brief --head <head>'."
@@ -182,7 +158,6 @@ record_attack() {
     fail "ATTACK-PROOF: ${transcript:0:300}. $ATTACK_FIX"
   fi
   clean_tree_rule "$head_sha" || { rm -rf "$work"; fail "$RULE_REASON"; }
-  # The receipt is judged on the files it will name before anything is put in the store.
   tmp="$work/receipt"
   {
     printf '{\n'

@@ -1,7 +1,3 @@
-// The attack receipt (record --kind attack): record, the review lifted from the attacker's closing message, the
-// transcript proof, identity, and export/import. The kind table and the judge are in
-// review-receipt-attack-judge.test.js, the acceptance paths in review-receipt-attack-land.test.js
-// and review-receipt-attack-cover.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -22,7 +18,6 @@ const tmpDir = (t, name) => {
 };
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 
-// A T1 docs lane in an attackRepo: the range an author records.
 function docsLane(t, tierRules = { "server/": "T3", "*": "T1" }, files = { "docs/a.md": "a\n" }) {
   const { repo, base } = attackRepo(t, tierRules);
   const head = commitFiles(repo, "lane work", files);
@@ -164,7 +159,6 @@ test("an independent REQUEST_CHANGES at the head refuses an attack APPROVE, and 
   refused(recordAttack(repo, range), new RegExp("ATTACK-REJECTED: .*" + head + "\\.json"));
 });
 
-// A clone of the lane's repo with its own receipt store, as another machine has it.
 function cloneOf(t, repo, options = []) {
   const dir = path.join(tmpDir(t, "parentodo-attack-clone-"), "b");
   git(path.dirname(dir), "clone", "-q", ...options, repo, dir);
@@ -176,7 +170,6 @@ const exported = (t, repo, range) => {
   assert.equal(result.status, 0, result.stderr);
   return bundle;
 };
-// Rewrites the attack receipt inside a bundle.
 function rebundled(t, bundle, head, change) {
   const dir = tmpDir(t, "parentodo-attack-unpack-");
   assert.equal(spawnSync("tar", ["-xf", bundle, "-C", dir]).status, 0);
@@ -226,7 +219,6 @@ test("import refuses an attack receipt with a broken proof, a wrong identity or 
   const forged = exported(t, server.repo, server.range);
   const early = cloneOf(t, server.repo);
   refused(run(early, ["import", forged]), /ATTACK-TIER: .* is T3 .*nothing was imported/s);
-  // A clone that holds dev/build only has no commit of the lane, so it cannot rate the range; the landing check does.
   const blind = cloneOf(t, server.repo, ["--no-local", "--single-branch", "--branch", "dev/build"]);
   const taken = runTool(blind, ["import", forged]);
   assert.equal(taken.status, 0, "a clone without the commits cannot rate the range: " + taken.stderr);
@@ -269,15 +261,12 @@ test("an imported attack APPROVE does not replace an attack REQUEST_CHANGES at t
   const bundle = exported(t, repo, range);
   fs.rmSync(file);
   assert.equal(recordAttack(repo, range, { verdict: "REQUEST_CHANGES" }).status, 0);
-  // The second attack reused the attacker id, so the import runs as on a machine without that transcript.
   const elsewhere = { CLAUDE_CONFIG_DIR: tmpDir(t, "parentodo-empty-config-") };
   refused(runTool(repo, ["import", bundle], elsewhere), /ATTACK-REJECTED: .*nothing was imported/s);
   refused(runTool(repo, ["import", bundle, "--replace"], elsewhere), /ATTACK-REJECTED: .*nothing was imported/s);
   assert.equal(readJson(file).verdict, "REQUEST_CHANGES");
 });
 
-// The attack kind is newer than every legacy pin, so a head under a pin gets no old check. The repo borrows this
-// checkout's objects, so the pin commits are real.
 test("no legacy pin skips a rule of an attack receipt", (t) => {
   const pins = [["lib/report-store.sh", "LEGACY_BEFORE"], ["lib/report-rules.sh", "HARDENED_SINCE"], ["lib/prereview-rules.sh", "PREREVIEW_SINCE"]]
     .map(([name, pin]) => fs.readFileSync(path.join(__dirname, name), "utf8").match(new RegExp("^" + pin + "=([0-9a-f]{40})$", "m"))[1]);

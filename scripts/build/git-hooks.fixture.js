@@ -54,8 +54,6 @@ function linkHooks(dir) {
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about
 // what each hook decides. armedRepo below runs the real runner.
-// Every file of the receipt tool: scripts/review without its tests and fixtures. Read from the folder, so a file added
-// to the tool is in every copy without a list to keep.
 const reviewToolFiles = () => fs.readdirSync(path.join(scriptsRoot, "review"), { recursive: true }).map(String)
   .filter((name) => !/\.(test|fixture)\.js$/.test(name) && fs.statSync(path.join(scriptsRoot, "review", name)).isFile());
 

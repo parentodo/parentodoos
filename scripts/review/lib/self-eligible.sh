@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Sourced by review-receipt.sh: which paths a self receipt may cover and whether a range stays inside them, and the
-# floor and tier an attack receipt needs (attack_eligible). Uses SPLIT_CHECK, is_ancestor and risk_tier from the caller.
 
 is_test_path() {
   case "$1" in
@@ -9,9 +7,6 @@ is_test_path() {
   return 1
 }
 
-# Policy and agent configuration, wherever it sits: AGENTS.md and CLAUDE.md define this gate and agent behavior, the
-# root README.md and GLOSSARY.md are policy, docs/agents is agent skill configuration, docs/.obsidian editor config,
-# and Claude Code can run anything under skills/, hooks/, .claude/ or .agents/. The one list of these paths.
 is_policy_path() {
   case "${1##*/}" in AGENTS.md|CLAUDE.md) return 0 ;; esac
   case "$1" in
@@ -21,8 +16,6 @@ is_policy_path() {
   return 1
 }
 
-# The files that judge receipts and landings, or decide whether the judge runs: the receipt tool, the checks and the
-# tier tool, the hooks and their installer, CI, and the submodule list.
 is_judge_path() {
   case "$1" in
     scripts/review/*|scripts/verify/*|scripts/build/*|scripts/review-receipt.sh|scripts/install-git-hooks.sh|scripts/setup.sh|.github/*|.gitmodules) return 0 ;;
@@ -30,7 +23,6 @@ is_judge_path() {
   return 1
 }
 
-# docs/ and tests, without policy paths. A test file counts as a test wherever it sits.
 is_self_path() {
   case "${1##*/}" in AGENTS.md|CLAUDE.md) return 1 ;; esac
   is_test_path "$1" && return 0
@@ -39,8 +31,6 @@ is_self_path() {
   return 1
 }
 
-# range_test_rule <from> <to>: for a range that touches test files, no test is removed, renamed or disabled and no
-# pinned design value changes. Fails closed: a checker that is missing or cannot run refuses. TEST_REASON says why.
 TEST_REASON=""
 range_test_rule() {
   local from="$1" to="$2" out
@@ -49,7 +39,6 @@ range_test_rule() {
     TEST_REASON="$from..$to removes or renames tests:"$'\n'"$out"
     return 1
   fi
-  # A test that pins a design value may only change under an independent review (check-pinned-test-values.js).
   local pinned="${SPLIT_CHECK%/*}/check-pinned-test-values.js"
   if [ ! -f "$pinned" ]; then
     TEST_REASON="$pinned is missing, so pinned design values in tests cannot be ruled out"
@@ -98,14 +87,9 @@ self_eligible() {
   return 0
 }
 
-# The words line 2 of the tier tool's answer may hold (the interface with its owner). ATTACK_TOKENS_REFUSED names the
-# words that keep the independent review even at T0-T2; it is empty, so the tier decides.
 RISK_TOKENS="docs tests scripts ios server policy gate config unknown"
 ATTACK_TOKENS_REFUSED=""
 
-# tier_parse <exit status> <output of risk_tier>: TIER, TIER_TOKENS and TIER_SENTENCE hold the answer. Only a clean
-# answer counts: exit 0, three lines, line 1 T0|T1|T2|T3, line 2 sorted comma-separated words of RISK_TOKENS, line 3 not
-# empty. Anything else is T3, and so is an answer whose words hold "unknown" or one of ATTACK_TOKENS_REFUSED.
 tier_parse() {
   local status="$1" out="$2" tier words sentence word
   TIER=T3; TIER_TOKENS=unknown; TIER_SENTENCE="the tier tool gave no answer of three lines (T0|T1|T2|T3, sorted reason words, one sentence)"
@@ -120,9 +104,6 @@ tier_parse() {
   TIER="$tier"
 }
 
-# attack_eligible <from> <to>: whether THIS copy of the tool lets an attack receipt cover the range. First the floor,
-# whatever the tier says: no judge or policy file, no submodule link, the test protections. Then the tier: T0, T1 or T2.
-# Sets ATTACK_REASON when it refuses, and TIER, TIER_TOKENS, TIER_SENTENCE when it does not.
 ATTACK_REASON=""
 attack_eligible() {
   local from="$1" to="$2" meta path any=0 touches_tests=0 old_mode new_mode status=0 out

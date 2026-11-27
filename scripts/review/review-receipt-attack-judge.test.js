@@ -1,6 +1,3 @@
-// What decides whether an attack receipt may cover a range: the kind table, the floor, the tier answer and the judge
-// read from the base commit. Recording and the proof are in review-receipt-attack.test.js, the acceptance paths in
-// review-receipt-attack-land.test.js and review-receipt-attack-cover.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -24,10 +21,8 @@ const accepted = (result, pattern = /./) => {
   assert.equal(result.status, 0, outputOf(result));
   assert.match(outputOf(result), pattern);
 };
-// The range check of the repo's own copy, the copy a lane can change in its working tree.
 const runToolCheck = (repo, range) => spawnSync("bash", [path.join(repo, "scripts/review/check-review-receipts.sh"), range], { cwd: repo, encoding: "utf8", env: gitEnv() });
 
-// A lane with one commit on dev/build's base and an independent APPROVE receipt.
 function independentLane(t) {
   const repo = makeRepo(t);
   git(repo, "branch", "dev/build");
@@ -88,7 +83,6 @@ test("record --self and record --kind self write the same receipt, and an unknow
   refused(run(repo, ["record", "--kind", "independent", "--self", "--range", base + ".." + head]), /--self is --kind self/);
 });
 
-// The kind policy has one home. These names are where it may live; anywhere else is a second copy that can disagree.
 test("kind policy lives in the kind table: no reader names a kind, globs the store or calls the tier tool on its own", () => {
   const root = __dirname;
   const files = fs.readdirSync(root, { recursive: true }).map(String).filter((name) => name.endsWith(".sh"));
@@ -110,8 +104,6 @@ test("kind policy lives in the kind table: no reader names a kind, globs the sto
   assert.deepEqual(hits, []);
 });
 
-// admit-attack with no argument is the author's preview: the range of "range", judged by the tool at its base, which is
-// the judge record and every landing check use.
 const preview = (repo) => runTool(repo, ["admit-attack"]);
 
 test("admit-attack prints the tier of a range the base tool admits, and refuses a T3 range", (t) => {
@@ -136,7 +128,6 @@ test("the tier stub refuses every range", (t) => {
 
 test("only a clean answer of the tier interface counts; anything else is T3", (t) => {
   const { repo } = attackRepo(t, { "*": "T1" });
-  // Each answer becomes the tier tool of a new dev/build commit, and the lane starts again from it.
   const answer = (rules) => {
     git(repo, "checkout", "-q", "-f", "dev/build");
     commitFiles(repo, "tier tool", { "scripts/review/lib/risk-tier.sh": fx.fakeTier(rules) });
@@ -210,8 +201,6 @@ test("the floor keeps the test protections: no test deleted, renamed or disabled
   refused(probe({ "scripts/foo.test.js": 'test("one", () => {});\ntest.skip("two", () => {});\n' }), /ATTACK-FLOOR: .*removes or renames tests/);
 });
 
-// A file the hooks run, the installer arms or the verifier loads decides what lands. Each one must be on the floor, or
-// an attack receipt could cover a change to its own judge.
 test("every script the hooks, the installer and the receipt tool run or name is a judge path", () => {
   const root = path.join(__dirname, "..", "..");
   const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
@@ -253,7 +242,6 @@ test("a working copy of lib/risk-tier.sh that prints T0 does not lower the tier:
   fs.writeFileSync(wrapper, lowered);
   accepted(runTool(repo, ["admit-attack", base, head]), /^T0\n/);
   const t3 = new RegExp("ATTACK-TIER: " + base + "\\.\\.[0-9a-f]{40} is T3 ");
-  // record refuses a copy of the tool that is not dev/build's before it asks for a tier; the base judge says T3.
   refused(recordAttack(repo, base + ".." + head), /TOOL-STALE: .*is not local dev\/build's scripts\/review/);
   refused(runTool(repo, ["admit-attack"]), t3);
   forgeAttack(repo, base, head);

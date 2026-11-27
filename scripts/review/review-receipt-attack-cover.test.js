@@ -1,6 +1,3 @@
-// Which receipt covers an attack landing, and what an attack receipt must carry on every path that reads it:
-// precedence against independent and self receipts at the same head, the proof extract that travels in the store,
-// and a lane head with no landing. The landing paths and their judge are in review-receipt-attack-land.test.js.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -21,8 +18,6 @@ const accepted = (result, pattern = /./) => {
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const TIERS = { "server/": "T3", "*": "T1" };
 
-// A lane with one commit off dev/build in an attackRepo, and dev/build checked out again, ready to take the lane.
-// record: true records the attack receipt as an author does; false leaves the store empty for a test that forges one.
 function lane(t, { files = { "docs/a.md": "a\n" }, tiers = TIERS, record = true, setup = null } = {}) {
   const { repo, base } = attackRepo(t, tiers, { setup });
   const head = commitFiles(repo, "lane work", files);
@@ -58,7 +53,6 @@ test("an independent receipt beats an attack receipt, and verify --report checks
 
 test("an attack receipt beats a self receipt on a docs lane, and the self receipt covers when the attack one is refused", (t) => {
   const { repo, base, head, file } = lane(t, { record: false });
-  // The self fixture writes a transcript for the same attacker id, so the attack receipt is recorded after it.
   fx.forgeSelf(repo, base, head);
   git(repo, "checkout", "-q", "lane");
   accepted(recordAttack(repo, base + ".." + head));
@@ -106,8 +100,6 @@ test("verify-report of a lane head with no landing refuses an attack receipt", (
   accepted(run(repo, ["verify", "--report", "--base", base, head]), /attack review of/);
 });
 
-// The stored extract is the only proof a clone without the transcript has of what the attacker was asked, so every
-// path that reads an attack receipt runs on it the same prompt match as record runs on the transcript.
 test("an attack receipt whose stored prompt is not the standard brief is refused on every landing path, on a machine with no transcript too", (t) => {
   const { repo, base, head } = lane(t, { record: false });
   const brief = runTool(repo, ["prereview-brief", "--head", head]).stdout;
@@ -138,14 +130,11 @@ test("the stored prompt is matched against the brief of the receipt's base, so a
   const brief = path.join(repo, "scripts/review/prereview-brief.md");
   const tip = commitFiles(repo, "dev/build edits the brief", { "scripts/review/prereview-brief.md": fs.readFileSync(brief, "utf8") + "\nOne more rule.\n" });
   accepted(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge lane", "lane"));
-  // The repo's own range check is the copy of the merged tree, whose brief is the edited one.
   const own = spawnSync("bash", [path.join(repo, "scripts/review/check-review-receipts.sh"), tip + "..HEAD"], { cwd: repo, encoding: "utf8", env: gitEnv() });
   accepted(own, /all 1 landings/);
   accepted(runTool(repo, ["verify", "--report", "--base", tip, "HEAD"]), new RegExp("\\(receipt " + head + "\\.attack;"));
 });
 
-// The brief and the judge of an attack receipt are read at its base, which a hand-written receipt chooses. A base the
-// landing does not already hold could carry its own brief and floor, so it is refused before either is read.
 test("an attack receipt whose base is not in the history of the landing is refused, even when the tool at that base admits it", (t) => {
   const { repo, base } = attackRepo(t, TIERS);
   const briefFile = path.join(repo, "scripts/review/prereview-brief.md");

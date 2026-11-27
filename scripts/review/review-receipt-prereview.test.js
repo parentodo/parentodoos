@@ -7,7 +7,6 @@ const test = require("node:test");
 const { storeCopy, record, checkRange, outputOf, hooksPath } = require("./review-receipt.fixture.js");
 const { codeModePrompt, briefPath, PLAYBOOK, writeSession, attackerOf, attackPrompt, writeTranscript, laneReport, REVIEWER, AUTHOR, stampReport, scriptPath, gitEnv, git, run, makeRepo, commit, receiptDir } = require("./review-receipt.fixture.js");
 
-// Records an APPROVE receipt with a lane report that mutate(text, head) has changed; returns the repo, head and result.
 function recordWith(t, { mutate = (text) => text, author = AUTHOR, args = [], before = () => {} } = {}) {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
@@ -175,12 +174,8 @@ test("risk_tier fails closed to T3 and prints three lines", () => {
   assert.equal(out.stdout, "T3\nunknown\nreview tier tool not installed\n");
 });
 
-// PREREVIEW_SINCE (lib/prereview-rules.sh): the rule binds the LANDING, not the receipt. These tests need real history, so
-// the fixture borrows this checkout's objects, as the LEGACY_BEFORE tests do, and branches from a commit before or at the pin.
 const pinOf = () => fs.readFileSync(path.join(__dirname, "lib", "prereview-rules.sh"), "utf8").match(/^PREREVIEW_SINCE=([0-9a-f]{40})$/m)?.[1];
 
-// A repo whose dev/build and lane start at `from`, with one lane commit and an independent APPROVE receipt written as the
-// tool before this rule wrote it: its lane report has no Pre-review attack section and the receipt no transcripts or playbook.
 function oldReceiptLane(t, from) {
   const repo = makeRepo(t);
   const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
@@ -190,7 +185,7 @@ function oldReceiptLane(t, from) {
   const head = commit(repo, "lane work");
   const recorded = record(repo, from + ".." + head);
   assert.equal(recorded.status, 0, recorded.stderr);
-  git(repo, "branch", "-f", "dev/build", from); // after record: with a dev/build in the checkout's history record refuses as TOOL-STALE
+  git(repo, "branch", "-f", "dev/build", from);
   const file = path.join(receiptDir(repo), head + ".json");
   const { attackerTranscripts, playbook, ...old } = JSON.parse(fs.readFileSync(file, "utf8"));
   const lane = laneReport(repo, head, 4, { attack: false });
