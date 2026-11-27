@@ -164,6 +164,55 @@ struct GuideServicePreviewTests {
         }
     }
 
+    /// The grid's clock is the day it was written, so these clocks sit years from the wall clock: a preview that read
+    /// the wall clock would give one count for both.
+    @Test("past markers, remaining count and Save follow a store clock years from the wall clock")
+    func previewFollowsStoreClock() throws {
+        let guide = Fixtures.guide("birth", anchorType: .birthDate)
+        let child = Fixtures.child("child-1", birthDate: Fixtures.instant("2026-01-15T03:00:00Z"))
+        let calendar = Fixtures.calendar(.gregorian, timeZone: "Asia/Seoul")
+        let state = Reference.DetailState(
+            guide: guide, selectedChild: child, showDatePicker: false, pickedDate: .distantPast, entryYearAdjust: 0
+        )
+        for (nowText, remaining) in [("2024-06-01T03:00:00Z", 3), ("2031-06-01T03:00:00Z", 0)] {
+            let now = Fixtures.instant(nowText)
+            let store = Fixtures.store(now: now, calendar: calendar)
+            store.availableGuides = [guide]
+            store.members = [child]
+            let preview = try #require(store.guides?.preview(
+                guideId: guide.id, childId: child.id, entryYearAdjust: 0, pickedBirthDate: nil
+            ))
+            #expect(Reference.futureItemCount(state, deviceCalendar: calendar, now: now) == remaining, "\(nowText)")
+            #expect(preview.remainingCount == remaining, "\(nowText)")
+            #expect(
+                preview.items.map(\.isPast)
+                    == Reference.resolvedItems(state, deviceCalendar: calendar, now: now).map(\.isPast),
+                "\(nowText)"
+            )
+            #expect(preview.canSave == (remaining > 0), "\(nowText)")
+            #expect(preview.latestBirthDate == now, "\(nowText)")
+        }
+    }
+
+    @Test("add reports the count of the store clock, not the wall clock")
+    func addCountFollowsStoreClock() async throws {
+        let repo = MockTodoRepository()
+        let now = Fixtures.instant("2024-06-01T03:00:00Z")
+        let store = Fixtures.store(now: now, calendar: Fixtures.calendar(.gregorian, timeZone: "Asia/Seoul"), todoRepo: repo)
+        let guide = Fixtures.guide("birth", anchorType: .birthDate)
+        let child = Fixtures.child("child-1", birthDate: Fixtures.instant("2026-01-15T03:00:00Z"))
+        store.availableGuides = [guide]
+        store.familyId = "family-1"
+        store.currentUserId = "user-1"
+        store.members = [Fixtures.parent(userId: "user-1"), child]
+        let service = try #require(store.guides)
+
+        let result = try await service.add(guideId: guide.id, childId: child.id, entryYearAdjust: 0, pickedBirthDate: nil)
+
+        #expect(result == .added(createdCount: guide.items.count))
+        #expect(repo.capturedGuide?.items.count == guide.items.count)
+    }
+
     @Test("an unknown Guide or child has no preview")
     func unknownGuideOrChildHasNoPreview() throws {
         let store = Fixtures.store(now: Self.now, calendar: Self.calendars[0])
