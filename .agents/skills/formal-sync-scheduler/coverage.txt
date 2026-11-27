@@ -166,3 +166,4 @@ functions/src/departed-operations.js
 functions/src/member-triggers.js
 functions/src/todo-lifecycle.js
 functions/src/invites.js
+# 2026-11-27 sync join: Deactivate-live split into two halves for the N1 masking (LC5s and LC5e each rescue N1): Deactivate-noLC5e-live and Deactivate-noLC5s-live, same properties; mutants 25, 26 and 31 move there, 35 and 36 added. Not TLC-checked yet (opti, after the tooling trains take their slot).

@@ -173,16 +173,16 @@ from: /\ retry' = [retry EXCEPT ![d] = TRUE]
 to: /\ retry' = retry
 
 invariant: QueueDrains
-cfg: Deactivate-live.cfg
-why: decided without LC5s: no server sweep, so a departed parent's queued op doc stays queued for ever
-file: Deactivate-live.cfg
+cfg: Deactivate-noLC5e-live.cfg
+why: decided without LC5s: no server sweep, so a departed parent's queued op doc stays queued for ever (on the half without LC5e, which would mask it)
+file: Deactivate-noLC5e-live.cfg
 from: , "LC5s"
 to: 
 
 invariant: RetriesSettle
-cfg: Deactivate-live.cfg
-why: decided without LC5g: the departed parent's device cannot read the terminal op doc, so its failure transaction throws and the drain retries for ever
-file: Deactivate-live.cfg
+cfg: Deactivate-noLC5e-live.cfg
+why: decided without LC5g: the departed parent's device cannot read the terminal op doc, so its failure transaction throws and the drain retries for ever (on the half without LC5e, which would mask it)
+file: Deactivate-noLC5e-live.cfg
 from: , "LC5g"
 to: 
 
@@ -215,8 +215,8 @@ from: "QA",
 to: 
 
 invariant: QueueDrains
-cfg: Deactivate-live.cfg
-why: LC5e undone: a terminal result whose rejection write the Rules deny does not end the op on the device, so the drain re-sends it forever (review sync-d-d7)
+cfg: Deactivate-noLC5s-live.cfg
+why: LC5e undone: a terminal result whose rejection write the Rules deny does not end the op on the device, so the drain re-sends it forever (review sync-d-d7; on the half without LC5s, which would mask it)
 file: SyncScheduler.tla
 from: endHere == Fixed("LC5e") /\ denied /\ ~keep
 to: endHere == FALSE
@@ -241,3 +241,17 @@ why: the drain ends any permission-denied op on the device, an active parent's R
 file: SyncScheduler.tla
 from: endHere == Fixed("LC5e") /\ denied /\ ~keep
 to: endHere == Fixed("LC5e") /\ (denied \/ s.out = "permissionOther") /\ ~keep
+
+invariant: QueueDrains
+cfg: Deactivate-live.cfg
+why: a drain stop arms no retry: a departed parent's op the drain stopped on is never sent again, so neither rescue runs
+file: SyncScheduler.tla
+from: /\ retry' = [retry EXCEPT ![d] = TRUE]
+to: /\ retry' = retry
+
+invariant: RetriesSettle
+cfg: Deactivate-noLC5s-live.cfg
+why: decided without LC5: the departed parent's refusal is a retryable server error, so the drain retries for ever (the half without LC5s)
+file: Deactivate-noLC5s-live.cfg
+from: "LC5", 
+to: 
