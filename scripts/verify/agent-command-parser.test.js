@@ -528,6 +528,13 @@ test("a long open subscript in front of a command spends the work budget instead
   assert.equal(evaluate("git add " + Array.from({ length: 5000 }, (_, i) => "f" + i).join(" ")).allowed, true);
 });
 
+test("a long run of wrappers or wrapper flags in front of a command spends the work budget", () => {
+  for (const command of ["nice ".repeat(5000) + "true", "env " + "-i ".repeat(5000) + "true"]) {
+    assert.equal(evaluate(command).id, "PARSE-BUDGET", command.slice(0, 40));
+  }
+  assert.equal(evaluate("a=1 ".repeat(5000) + "git status").allowed, true);
+});
+
 test("a backslash-newline right after $ is removed before ${ or $( is read", () => {
   for (const command of ["git $\\\n{x:-push} origin HEAD:main", "git commit -m x $\\\n{x:---no-verify}", 'git "$\\\n{x:-push}" origin HEAD:main', 'echo "$\\\n(firebase deploy)"']) {
     assert.equal(evaluate(command).allowed, false, command);
