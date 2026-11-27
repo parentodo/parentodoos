@@ -88,7 +88,7 @@ NODE_PATH=/Users/jpark/parentodoos/functions/node_modules node .probe-unsubscrib
 "NEW_OP": [{ "state": "finalizing", "cursor": 4, "targetCount": 4 }]
 ```
 
-해지 직후 서버 경로의 operation은 종료 상태이고 클라이언트 경로는 `finalizing`이다. 설계는 이것을 "종료 상태만 다르다"고 적었다. 그러나 이후 `claimLifecycleOperationChunk`는 `superseded`를 특별 취급하지 않으므로(`functions/src/lifecycle-operations-store.js:52-101`) 재호출 한 번에 superseded가 `finalizing`으로 되살아난다. 실제로 양쪽 모두 재호출에서 `guide_upgrade_superseded`를 던지고 `finalizing`으로 끝났다 (`probe-guard.js`의 `oldResumeError`/`newResumeError`). 즉 "종료 상태"는 한 번의 재시도로 사라진다. Finding 1과 합치면, 종료 상태 차이는 데이터 차이의 부수 증상이지 안전한 대체물이 아니다.
+해지 직후 서버 경로의 operation은 종료 상태이고 클라이언트 경로는 `finalizing`이다. 설계는 이것을 "종료 상태만 다르다"고 적었다. 그러나 이후 `claimLifecycleOperationChunk`는 `superseded`를 특별 취급하지 않으므로(`functions/src/lifecycle-operations-store.js:60-109`) 재호출 한 번에 superseded가 `finalizing`으로 되살아난다. 실제로 양쪽 모두 재호출에서 `guide_upgrade_superseded`를 던지고 `finalizing`으로 끝났다 (`probe-guard.js`의 `oldResumeError`/`newResumeError`). 즉 "종료 상태"는 한 번의 재시도로 사라진다. Finding 1과 합치면, 종료 상태 차이는 데이터 차이의 부수 증상이지 안전한 대체물이 아니다.
 
 ## 실패한 공격
 

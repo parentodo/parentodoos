@@ -10,6 +10,13 @@ const {
 const { dbFor } = require("./adapter-core");
 const deletionHooks = require("./deletion-hooks");
 
+// Each target list gets its own row set. The archive cascade's operation id names the Member and the epoch, not
+// the list, so two creators of one id would otherwise overwrite each other's rows. Operations created before this
+// (and anchor recalculations, which write their own rows) have no target_rows_id and keep rows under the id.
+function targetItems(familyRef, operationId, targetRowsId = null) {
+  return familyRef.collection("lifecycleOperationTargets").doc(targetRowsId || operationId).collection("items");
+}
+
 async function createLifecycleOperation(databaseId, familyId, type, targetIds, targetHashes = {}, now = new Date(), identity = {}) {
   const db = dbFor(databaseId);
   const operationId = deterministicOperationId(type, familyId, identity.subject || targetIds, identity.guideVersion || null, identity.publicationHash || null, identity.payloadHash || null);
@@ -23,7 +30,8 @@ async function createLifecycleOperation(databaseId, familyId, type, targetIds, t
   }
   await deletionHooks.afterStep("lifecycleOperationChecked", { operationId, targetCount: manifest.targetCount });
   const rows = targetRows({ operationId, targets: targetIds, targetHashes });
-  const items = familyRef.collection("lifecycleOperationTargets").doc(operationId).collection("items");
+  const targetRowsId = `${operationId}-${manifest.manifestDigest}`;
+  const items = targetItems(familyRef, operationId, targetRowsId);
   for (let offset = 0; offset < rows.length; offset += MAX_WRITES) {
     const batch = db.batch();
     rows.slice(offset, offset + MAX_WRITES).forEach((row) => batch.set(items.doc(targetOrdinal(row.ordinal)), row));
@@ -37,7 +45,7 @@ async function createLifecycleOperation(databaseId, familyId, type, targetIds, t
       if (existing.targetCount !== manifest.targetCount || existing.manifestDigest !== manifest.manifestDigest || existing.payloadHash !== manifest.payloadHash) throw new Error("operation_identity_mismatch");
       return;
     }
-    transaction.create(ref, { ...manifest, state: "prepared" });
+    transaction.create(ref, { ...manifest, state: "prepared", target_rows_id: targetRowsId });
   });
   return { operationId, manifest: { ...manifest, state: "prepared" } };
 }
@@ -58,7 +66,7 @@ async function claimLifecycleOperationChunk(
     const cursor = Number(operation.cursor || 0);
     const capacity = Math.floor((MAX_WRITES - 2) / 3);
     const requested = Math.max(0, Math.min(capacity, Number(operation.targetCount || 0) - cursor));
-    const items = familyRef.collection("lifecycleOperationTargets").doc(operationId).collection("items");
+    const items = targetItems(familyRef, operationId, operation.target_rows_id);
     const targetSnap = requested ? await transaction.get(items.orderBy("__name__").startAt(targetOrdinal(cursor)).limit(requested)) : { docs: [] };
     const targets = targetSnap.docs.map((doc) => doc.data());
     // N2: a purge between createLifecycleOperation's target write and its operation create leaves an operation
