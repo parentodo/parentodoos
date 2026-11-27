@@ -7,6 +7,8 @@
 source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/input-digest.sh"
 # shellcheck source=scripts/build/lib/unit-timeout.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../build/lib/unit-timeout.sh"
+# shellcheck source=scripts/verify/preflight/script-test-files.sh
+source "$(dirname "${BASH_SOURCE[0]}")/script-test-files.sh"
 
 # 22b. Simulator operating rules — a booted simulator with no app costs 219% CPU.
 check_simulator_guard() {
@@ -260,20 +262,16 @@ script_tests_stamp_path() {
 # 부팅, 에뮬레이터 기동)가 필요한 suite만 `scripts/verify/preflight/checks-scripts.sh`에서 이유와 함께 제외한다.
 check_script_tests() {
   local root="${REPO_TOPLEVEL:-.}"
-  local f dir listing files="" rc digest="" stamp="" per_file combined_log
+  local f files rc digest="" stamp="" per_file combined_log
   local list=() failed=()
-  for dir in scripts parentodo-ios/scripts; do
-    [ -d "$root/$dir" ] || continue
-    if ! listing="$(cd "$root" && find "$dir" -name '*.test.js' -not -path '*/node_modules/*' 2>/dev/null)"; then
-      warn "script test discovery failed under $dir"
-      record script_tests refuse false false "script test discovery failed under $dir" manual
-      return
-    fi
-    files+="$listing"$'\n'
-  done
+  if ! files="$(script_test_files "$root")"; then
+    warn "script test discovery failed under $files"
+    record script_tests refuse false false "script test discovery failed under $files" manual
+    return
+  fi
   while IFS= read -r f; do
     [ -n "$f" ] && list+=("$f")
-  done < <(printf '%s\n' "$files" | sed '/^$/d' | sort)
+  done <<<"$files"
   if [ ${#list[@]} -eq 0 ]; then
     # The preflight-doctor fixture declares itself; a real checkout that finds
     # no tests fails instead of greening an accidental deletion.
