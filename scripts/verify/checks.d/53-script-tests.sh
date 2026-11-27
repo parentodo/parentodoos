@@ -5,7 +5,8 @@
 # every test that loads or reads a staged path according to scripts/verify/script-test-deps.txt
 # (scripts/verify/script-test-deps.js --select; the list is recorded by running the tests under a read tracer). It
 # prints one line that says which tests were selected and why. The selected tests run under the tracer, and a read
-# that the list lacks fails the commit. A change to the selector harness, and any selector error, runs the full set.
+# that the list lacks fails the commit. A staged file of the selector harness runs every script test as plain node --test
+# (git alone decides that, never the lister or the selector), and any selector error runs the full set.
 # A change no test reads runs none. Every run first checks, without running a test, that the list names exactly the
 # script test files on disk (--current), so a new or renamed test without an entry fails.
 # A command that is not node (bash, git, ...) is not traced: the files its arguments name and the files a named shell
@@ -41,7 +42,17 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-if [ "$mode" = "--staged" ]; then
+# The selector's own files (the harness of scripts/verify/script-test-deps.js; script-test-deps.test.js pins that the two
+# lists are equal). When one of them is staged, the full set runs as plain node --test, decided here with git alone: a
+# broken lister or selector must never decide whether it is tested (review r2 of script-test-deps).
+harness_files=(scripts/verify/functions-test-trace.js scripts/verify/lib/test-deps.js scripts/verify/script-test-deps.js
+  scripts/verify/script-test-deps.txt scripts/verify/script-test-gate-only.txt scripts/verify/checks.d/53-script-tests.sh
+  scripts/verify/lib/changed-paths.js)
+harness_staged=""
+if [ "$mode" = "--staged" ] && ! git -C "$root" diff --cached --quiet --no-ext-diff -- "${harness_files[@]}"; then
+  harness_staged=1
+fi
+if [ "$mode" = "--staged" ] && [ -z "$harness_staged" ]; then
   # Every staged path, deletions included. Through a file, because a shell variable cannot hold the NUL separators
   # and a git failure must stop the check.
   (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
@@ -61,7 +72,18 @@ fi
 
 plan=full
 selected=()
-if [ "$mode" = "--staged" ]; then
+if [ -n "$harness_staged" ]; then
+  plan=harness
+  for top in scripts parentodo-ios/scripts; do
+    [ -d "$root/$top" ] || continue
+    while IFS= read -r -d '' one; do selected+=("$one"); done < <(cd "$root" && find "$top" -name node_modules -prune -o -name '*.test.js' -type f -print0)
+  done
+  if [ "${#selected[@]}" -eq 0 ]; then
+    echo "SCRIPT_TESTS:NO_TESTS_FOUND: a file of the selector harness is staged, but find lists no *.test.js under scripts or parentodo-ios/scripts, so nothing could run, at scripts/verify/checks.d/53-script-tests.sh:1. Fix: run the check from the repo root of a full checkout." >&2
+    exit 1
+  fi
+  say "SCRIPT_TESTS: full set (${#selected[@]} files, the gate-only ones too): a file of the selector harness is staged, so every script test runs as plain node --test, without the selector."
+elif [ "$mode" = "--staged" ]; then
   # A selector that cannot answer (missing, crashed, unknown answer) means the full set, never no test.
   answer="$(cd "$root" && node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""
   plan="${answer%%$'\n'*}"
@@ -102,6 +124,7 @@ fi
 status=0
 case "$plan" in
   broken) out="$(cd "$root" && node "$deps" --check --jobs "$jobs" 2>&1)" || status=$? ;;
+  harness) out="$(cd "$root" && node --test --test-concurrency="$jobs" "${selected[@]}" 2>&1)" || status=$? ;;
   *) out="$(cd "$root" && node "$deps" --run --jobs "$jobs" "${selected[@]}" 2>&1)" || status=$? ;;
 esac
 [ "$status" -ne 0 ] || exit 0

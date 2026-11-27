@@ -234,13 +234,19 @@ test("53-script-tests runs the tests without PARENTODO_CHECK_ROOT, so a test tha
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("a staged changed-paths.js that lists nothing for a real change fails check 53, never a silent pass", (t) => {
+// Review r1: a lister that lists nothing for a real change. Staged, it is a harness file and the full set runs (the
+// test below); already committed (a lister broken by an older commit, or by git itself), git still sees the change.
+test("a changed-paths.js that lists nothing for a real change fails check 53, never a silent pass", (t) => {
   const repo = fakeRepo(t, {
     "scripts/data.txt": "x\n",
     "scripts/reads.test.js": 'require("node:fs").readFileSync(require("node:path").join(__dirname, "data.txt"));\nrequire("node:test")("reads", () => {});\n',
     "scripts/verify/script-test-gate-only.txt": "# fixture\n",
   });
   assert.equal(repo.run(["--record"]).status, 0);
+  // The reviewer's probe: one line that makes --staged list nothing, in the base commit.
+  const lister = "scripts/verify/lib/changed-paths.js";
+  const [shebang, ...body] = repo.read(lister).split("\n");
+  repo.write(lister, [shebang, 'if (require.main === module && process.argv.includes("--staged")) process.exit(0);', ...body].join("\n"));
   repo.git("init", "-q");
   repo.git("add", "-A");
   repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
@@ -248,15 +254,53 @@ test("a staged changed-paths.js that lists nothing for a real change fails check
   delete env.NODE_TEST_CONTEXT;
   const check = () => spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
   assert.equal(check().status, 0, "nothing staged is a pass");
-  // The reviewer's probe: one line that makes --staged list nothing.
-  const lister = "scripts/verify/lib/changed-paths.js";
-  const [shebang, ...body] = repo.read(lister).split("\n");
-  repo.write(lister, [shebang, 'if (require.main === module && process.argv.includes("--staged")) process.exit(0);', ...body].join("\n"));
   repo.write("scripts/data.txt", "y\n");
-  repo.git("add", lister, "scripts/data.txt");
+  repo.git("add", "scripts/data.txt");
   const broken = check();
   assert.equal(broken.status, 1, broken.stderr);
   assert.match(broken.stderr, /^SCRIPT_TESTS:NO_CHANGED_PATHS: git diff --cached shows staged changes, but scripts\/verify\/lib\/changed-paths\.js --staged lists no path/m);
+});
+
+test("check 53 lists the selector harness itself, the same files as scripts/verify/script-test-deps.js", () => {
+  const text = fs.readFileSync(path.join(ROOT, "scripts/verify/checks.d/53-script-tests.sh"), "utf8");
+  const listed = /^harness_files=\(([^)]*)\)/m.exec(text);
+  assert.ok(listed, "53-script-tests.sh has no harness_files=( ... ) list");
+  assert.deepEqual(listed[1].split(/\s+/).filter(Boolean).sort(), [...deps.HARNESS].sort());
+});
+
+// Review r2: a staged lister or selector decided whether it is tested. Each probe breaks one harness file the way the
+// reviewer did; a fixture test that fails only once guard.flag exists stands in for the harness's own red tests.
+test("a staged harness file runs every script test without the lister or the selector, so a broken one cannot pass", (t) => {
+  const probes = [
+    ["the lister drops its last -z entry", "scripts/verify/lib/changed-paths.js", (text) => text.replace("  if (list.length) process.stdout.write(", "  if (nul) list.pop();\n  if (list.length) process.stdout.write(")],
+    ["the lister drops its own path", "scripts/verify/lib/changed-paths.js", (text) => text.replace("  if (list.length) process.stdout.write(", '  list.splice(0, list.length, ...list.filter((one) => !one.includes("changed-paths")));\n  if (list.length) process.stdout.write(')],
+    ["the selector answers none", "scripts/verify/lib/test-deps.js", (text) => text.replace("function testDeps(config) {", 'function testDeps(config) {\n  if (process.argv.includes("--select")) { process.stdout.write("none\\n"); process.exit(0); }')],
+  ];
+  for (const [what, file, breakIt] of probes) {
+    const repo = fakeRepo(t, {
+      "scripts/data.txt": "x\n",
+      "scripts/reads.test.js": 'require("node:fs").readFileSync(require("node:path").join(__dirname, "data.txt"));\nrequire("node:test")("reads", () => {});\n',
+      "scripts/guard.test.js": 'const fs = require("node:fs"); const path = require("node:path");\nrequire("node:test")("the harness tests", () => { if (fs.existsSync(path.join(__dirname, "guard.flag"))) throw new Error("harness test red"); });\n',
+      "scripts/verify/script-test-gate-only.txt": "# fixture\n",
+    });
+    assert.equal(repo.run(["--record"]).status, 0, what);
+    repo.write("scripts/guard.flag", "red\n");
+    repo.git("init", "-q");
+    repo.git("add", "-A");
+    repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+    const before = repo.read(file);
+    const broken = breakIt(before);
+    assert.notEqual(broken, before, what + ": the probe did not change " + file);
+    repo.write(file, broken);
+    repo.write("scripts/data.txt", "y\n");
+    repo.git("add", file, "scripts/data.txt");
+    const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir };
+    delete env.NODE_TEST_CONTEXT;
+    const result = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+    assert.equal(result.status, 1, what + ": " + result.stderr);
+    assert.match(result.stderr, /full set \(2 files, the gate-only ones too\): a file of the selector harness is staged/, what);
+    assert.match(result.stderr, /harness tests/, what);
+  }
 });
 
 test("a change to changed-paths.js, which decides what changed, runs the full set", () => {
@@ -321,6 +365,22 @@ test("--run --jobs takes a whole number from 1 to 99 and runs the files", (t) =>
   assert.equal(repo.run(["--record"]).status, 0);
   assert.equal(repo.run(["--run", "--jobs", "2", "scripts/tool.test.js", "scripts/reads.test.js"]).status, 0);
   for (const bad of ["0", "x", "100"]) assert.equal(repo.run(["--run", "--jobs", bad, "scripts/tool.test.js"]).status, 2, bad);
+});
+
+// A harness run whose find step lists no test file would run a bare node --test, which passes on nothing.
+test("a staged harness file in a tree with no script test fails check 53, never a pass on zero files", (t) => {
+  const repo = fakeRepo(t, { "scripts/data.txt": "x\n", "scripts/verify/script-test-gate-only.txt": "# fixture\n" });
+  assert.equal(repo.run(["--record"]).status, 0);
+  repo.git("init", "-q");
+  repo.git("add", "-A");
+  repo.git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "base");
+  repo.write("scripts/verify/lib/changed-paths.js", repo.read("scripts/verify/lib/changed-paths.js") + "\n");
+  repo.git("add", "scripts/verify/lib/changed-paths.js");
+  const env = { ...process.env, PARENTODO_CHECK_ROOT: repo.dir };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync("bash", [path.join(repo.dir, "scripts/verify/checks.d/53-script-tests.sh"), "--staged"], { cwd: repo.dir, encoding: "utf8", env });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /SCRIPT_TESTS:NO_TESTS_FOUND/);
 });
 
 function tree(t, files) {

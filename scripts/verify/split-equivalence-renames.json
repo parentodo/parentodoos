@@ -180,5 +180,12 @@
     "to": "js: checks.d/64-tight-bounds.sh is the only 64 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
     "reason": "Train 1 (merged in this commit's parent) added checks.d/63-test-renames.sh, so the tight-bounds hook moved to 64; the title names the hook file, so it follows. The test still proves the hook is alone at its number, executable, and runs the check.",
     "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
+  },
+  {
+    "file": "scripts/verify/script-test-deps.test.js",
+    "from": "js: a staged changed-paths.js that lists nothing for a real change fails check 53, never a silent pass",
+    "to": "js: a changed-paths.js that lists nothing for a real change fails check 53, never a silent pass",
+    "reason": "Review r2 of script-test-deps: a staged changed-paths.js is now a harness file, so check 53 runs the full set without the lister and the r1 probe can no longer stage it. The test now breaks the lister in the base commit and stages only a data change; it still proves an empty list for a real change fails with NO_CHANGED_PATHS. Renamed in the commit that adds this entry; the sha follows in the next commit.",
+    "commit": "0000000"
   }
 ]
