@@ -119,7 +119,7 @@ const noop = () => {};
 // Returns the index of its last character, or -1 when none starts at k.
 function expansion(line, k, quoted, visit) {
   if (line[k] === "\\") {
-    visit(line[k + 1] || "");
+    visit(line[k + 1] === "\n" ? "" : line[k + 1] || "");
     return k + 1;
   }
   if (line[k] === "$" && line[k + 1] === "(") {

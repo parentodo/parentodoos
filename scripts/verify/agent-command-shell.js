@@ -52,8 +52,25 @@ const SHELL_VALUE_FLAGS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-f
 
 // Whether the text a heredoc or here-string feeds to words is run: a shell, ssh or hc among them, or source or . as the program.
 const runsStdin = (words) => words.some((word) => STDIN_RUNNERS.has(basename(word))) || /^(source|\.)$/.test(unwrap(words).program);
+// The length of the name an assignment word starts with ("X", "é", "a[b[1] + 2]"), or 0. bash reads nested brackets
+// and blanks into a subscript.
+function assignedName(word) {
+  const name = /^[\p{L}_][\p{L}\p{N}_]*/u.exec(word);
+  if (!name) return 0;
+  let k = name[0].length;
+  if (word[k] !== "[") return k;
+  for (let depth = 0; k < word.length; k++) {
+    if (word[k] === "[") depth++;
+    else if (word[k] === "]" && --depth === 0) return k + 1;
+  }
+  return 0;
+}
+// "X=1", "X+=1", "a[1]=x", "X+=(a)": an assignment in front of the program. zsh takes a non-ASCII letter in a name ("é=1").
+const isAssignment = (word) => assignedName(word) > 0 && /^\+?=/.test(word.slice(assignedName(word)));
 // "F=(", "F[2]+=(": a zsh or bash array assignment, whose words are values, not a command.
-const ARRAY_START = /^[\p{L}_][\p{L}\p{N}_]*(\[[^\]]*\])?\+?=$/u;
+const isArrayStart = (word) => assignedName(word) > 0 && /^\+?=$/.test(word.slice(assignedName(word)));
+// "a[1 + 1": a subscript still open, which in front of the program takes the blanks after it.
+const openSubscript = (word) => /^[\p{L}_][\p{L}\p{N}_]*\[/u.test(word) && !assignedName(word);
 // "2>&1", ">|x", "&>>x", "<&0": a redirect. Its target is the next word, and neither is a word of the command.
 const REDIRECT_OP = /^(&>>?[|!]?|>>?&[|!]?|[<>]&|>>?[|!]?|<>?)/;
 // Splits a command line into simple commands. Quotes are honoured; subshell parens, pipes and
@@ -220,7 +237,7 @@ function splitCommands(line, runsOutput = false) {
       quoted = true;
       continue;
     }
-    if (c === "(" && hasToken && !inArray && ARRAY_START.test(current)) {
+    if (c === "(" && hasToken && !inArray && isArrayStart(current)) {
       inArray = true;
       current += c;
       continue;
@@ -330,6 +347,10 @@ function splitCommands(line, runsOutput = false) {
     }
     if (c === "{") wordBraces++;
     if (c === "}" && wordBraces) wordBraces--;
+    if ((c === " " || c === "\t") && hasToken && openSubscript(current) && tokens.every(isAssignment)) {
+      current += c;
+      continue;
+    }
     if (c === " " || c === "\t") { flushToken(); continue; }
     if (c === "$") dollarAt = i;
     current += c;
@@ -374,9 +395,6 @@ function skipShellOptions(rest, at) {
 // assigns collects the VAR=value words in front of the program, env's included.
 // unread collects the words whose effect the guard cannot read: a program word that is not literal, source or . of a
 // file, xargs in front of a program that runs or is judged by its words, and an alias.
-// "X=1", "X+=1", "a[1]=x", "X+=(a)": an assignment in front of the program.
-// zsh takes a non-ASCII letter in a name ("é=1").
-const ASSIGNMENT = /^[\p{L}_][\p{L}\p{N}_]*(\[[^\]]*\])?\+?=/u;
 function unwrap(tokens, assigns = [], unread = []) {
   const unwrapped = unwrapWords(tokens, assigns, unread);
   // bash expands PS4, $( ) included, before each command it traces.
@@ -387,7 +405,7 @@ function unwrap(tokens, assigns = [], unread = []) {
 function unwrapWords(tokens, assigns, unread) {
   let rest = tokens.slice();
   for (;;) {
-    while (rest.length && (ASSIGNMENT.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
+    while (rest.length && (isAssignment(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
       const word = rest.shift();
       if (word.includes("=")) assigns.push(word);
     }
