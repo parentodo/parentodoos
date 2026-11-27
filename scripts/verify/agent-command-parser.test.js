@@ -188,7 +188,6 @@ test("comments, option groups and defaults that run nothing forbidden stay allow
     "repeat 3 echo hi",
     "taskpolicy -b git status",
     "PS4='+ ' bash -xc 'git status'",
-    "printf %s x{,}{,}{,}{,}{,}{,}{,}{,}{,}",
   ]) {
     assert.equal(evaluate(command).allowed, true, command);
   }
@@ -232,4 +231,83 @@ test("parameter defaults nested past the work budget are refused", () => {
 
 test("a comment inside a substitution hides the rest of its line, as in zsh and bash", () => {
   assert.equal(evaluate("echo $(echo x # ) ; firebase deploy\n)").allowed, true);
+});
+
+// Round 3: where the parser cannot be sure what the shell reads, it refuses or reads more, never less.
+const pairs = (n) => "{,}".repeat(n);
+test("a brace past the word budget or with a substitution inside refuses its line, whatever it names", () => {
+  for (const command of [
+    "git commit -m x -n" + pairs(9),
+    "git commit -n" + pairs(9) + " -m x",
+    "git commit -{n,n}" + pairs(8) + " -m x",
+    "git commit -m x --no-v{erify,erify}" + pairs(8),
+    "git commit -m x --no-verify{,$(true)}",
+    "firebase de{ploy,ploy}" + pairs(8),
+    "printf %s x" + pairs(9),
+    "echo x{,`true`}",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    const command = atKey(words, KEY[name], (x) => x + "{,$(true)}");
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+});
+
+test("the brace expander is charged to the work budget", () => {
+  const braces = "{".repeat(1600) + "}".repeat(1600);
+  for (const command of ["echo {1..256}'" + braces + "'", "echo {1..256}'" + braces + "'; firebase deploy"]) {
+    assert.equal(evaluate(command).id, "PARSE-BUDGET", command.slice(0, 40));
+  }
+});
+
+test("a # that may not start a comment does not hide what comes after it", () => {
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    for (const command of [
+      "echo ${x:-{a} # $(" + line(words) + ")}",
+      "x=A; echo $(( #x )); " + line(words),
+      "x=A; (( #x )); " + line(words),
+      "echo \\${ # it's\n" + line(words),
+      "bash -c " + quote("echo $${ # it's\n" + line(words)),
+      "bash -c " + quote("echo ${x:-{a} # it's\n" + line(words) + " }"),
+      "F=(a # it's\nb)\n" + line(words),
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+});
+
+test("a heredoc that ssh in a group, a subshell or a process substitution reads is read in full", () => {
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    const body = "x=1; $x " + line(words);
+    for (const command of [
+      "{ ssh imac; } <<'EOF'\n" + body + "\nEOF",
+      "( ssh imac ) <<'EOF'\n" + body + "\nEOF",
+      "ssh imac < <(cat <<'EOF'\n" + body + "\nEOF\n)",
+    ]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+});
+
+test("every parameter default, alternate and assign form is judged with its word in place", () => {
+  for (const [name, words] of Object.entries(FORBIDDEN)) {
+    for (const form of ["${=x:-", "${~x:-", "${^x:-", "${@:-", "${*:-", "${a[1]:-", "${x-", "${x:=", "${x=", "${x:+", "${x+"]) {
+      const command = atKey(words, KEY[name], (x) => form + x + "}");
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+});
+
+test("round-3 lane forms stay allowed", () => {
+  for (const command of [
+    "F=(a # the first file\nb)\necho $F",
+    "echo $(( 1 + 2 )) # it's fine",
+    "echo ${#x} ${x#-} ${x%-*} ${a[-1]}",
+    "git -C ${W:-.} push origin fix/x",
+    "ssh imac uptime; cat > /tmp/b.md <<'EOF'\nBuild it (see a.md). Then push your branch.\nEOF",
+    "mkdir -p out/{a,b} && cp x{,.bak}",
+  ]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
 });
