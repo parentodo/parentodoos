@@ -2,6 +2,7 @@
 # PreToolUse (Bash): refuses raw xcodebuild and high-risk deploys before an agent runs them.
 # The rules live in scripts/verify/agent-command-policy.js. Exit 2 blocks the call and shows
 # the reason to the model. Any failure to run the check blocks too (fail closed).
+# For git commit it also asks poteto-playbook-gate.sh, which owns the playbook rule, and hands the policy the answer.
 set -uo pipefail
 
 root="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
@@ -18,7 +19,18 @@ for part in "${parts[@]}"; do
     exit 2
   fi
 done
-node "$policy"
+payload=$(cat)
+# The sibling file, not one under $root: a root override names only the policy files.
+gate="$(dirname "$0")/poteto-playbook-gate.sh"
+commit_refusal=$("$gate" --commit-verdict <<<"$payload" 2>&1 >/dev/null)
+verdict=$?
+case "$verdict" in
+  0) commit_refusal="" ;;
+  2) [ -n "$commit_refusal" ] || commit_refusal="POTETO PLAYBOOK GATE: Playbook check could not run: the gate refused and printed no reason. Fix: run 'bash $gate --commit-verdict </dev/null' to see the fault and repair it, then retry the commit." ;;
+  *) commit_refusal="POTETO PLAYBOOK GATE: Playbook check could not run: $gate exited $verdict (missing or not executable?). Fix: run 'git checkout -- .claude/hooks/poteto-playbook-gate.sh' in this checkout, then retry the commit." ;;
+esac
+# A gate that cannot run blocks only what the rule is about: the policy uses the text for git commit alone.
+node "$policy" --commit-refusal "$commit_refusal" <<<"$payload"
 status=$?
 case "$status" in
   0|2) exit "$status" ;;

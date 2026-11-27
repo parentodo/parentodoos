@@ -177,7 +177,7 @@ function skipsHooks(args, at) {
   return null;
 }
 
-function checkGit(args, command) {
+function checkGit(args, command, facts) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
   if (args[at] === "push") {
     const refspecs = args.slice(at + 1).filter((a) => !a.startsWith("-")).slice(1);
@@ -187,7 +187,10 @@ function checkGit(args, command) {
     });
     if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
   }
-  return skipsHooks(args, at);
+  const skip = skipsHooks(args, at);
+  if (skip || args[at] !== "commit" || !facts.commitRefusal) return skip;
+  // The message is the whole refusal text of .claude/hooks/poteto-playbook-gate.sh, which owns the rule.
+  return { allowed: false, id: "PLAYBOOK-NOT-READ", message: facts.commitRefusal };
 }
 
 function checkGcloud(program, args, command) {
