@@ -7,7 +7,7 @@
 // closes the pipe, the producer dies of SIGPIPE (exit 141), and the pipeline is false although the text was there. On
 // 2026-11-25 a lane waited with "while ps ax | grep -q run-merge-gate" and pushed beside a running gate. Every tracked
 // shell file, libraries included (their callers set pipefail), is read with a shell parser; the rule is above
-// loadShellParser.
+// earlyExits; the parser is scripts/verify/lib/shell-ast.js.
 //
 //   --staged   the staged executable scripts, read from the index
 //   --all      every tracked executable script, read from the files of PARENTODO_CHECK_ROOT
@@ -16,6 +16,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { changedPaths } = require("./lib/changed-paths");
+const { visit, literal, parseShell, markedBy } = require("./lib/shell-ast");
 
 // run-checks.sh names the tree under check; by hand it is the checkout that holds this file.
 const ROOT = process.env.PARENTODO_CHECK_ROOT || path.resolve(__dirname, "../..");
@@ -125,70 +126,6 @@ function violation(source) {
 // xzgrep), a pipeline inside text that another shell runs (bash -c '...', eval, a here-document fed to bash), a
 // wrapper not in the list above, a sourced file with no shell extension, no #! line and no executable bit, a sed label
 // that holds "s/" before a q, and a reader nested in another reader's arguments on a line whose escape covers both.
-const PARSER_DIR = path.join(__dirname, "shell-parser");
-const PARSER_VERSION = "0.8.7";
-let shellParser = null;
-
-// The files the lint loads from the install, with their sha256, from shell-parser/manifest.sha256.
-function parserManifest() {
-  return fs.readFileSync(path.join(PARSER_DIR, "manifest.sha256"), "utf8").split("\n")
-    .filter((line) => /^[0-9a-f]{64}\s/.test(line)).map((line) => ({ sha: line.slice(0, 64), file: line.slice(64).trim() }));
-}
-
-// The manifest files whose bytes differ from the manifest, or are missing, in an install.
-function untrustedFiles(modules) {
-  return parserManifest().filter(({ sha, file }) => {
-    const full = path.join(modules, "sh-syntax", file);
-    return !fs.existsSync(full) || require("node:crypto").createHash("sha256").update(fs.readFileSync(full)).digest("hex") !== sha;
-  }).map(({ file }) => file);
-}
-
-const parserFix = (cache) => "Fix: re-run npm ci for the shell parser: delete " + cache + " and run the same command again (the lint installs it once, which needs the network).";
-
-// sh-syntax, installed once per shell-parser/package-lock.json under <derived-data-root>/shell-parser-node-modules, so
-// worktrees and snapshot roots share one copy. npm ci (the lock pins the tarball) is the only step that needs the
-// network. Before it loads anything, the lint checks each file it loads against shell-parser/manifest.sha256.
-function loadShellParser() {
-  if (shellParser !== null) return shellParser;
-  const lock = path.join(PARSER_DIR, "package-lock.json");
-  const key = require("node:crypto").createHash("sha256")
-    .update(fs.readFileSync(path.join(PARSER_DIR, "package.json"))).update(fs.readFileSync(lock)).digest("hex").slice(0, 16);
-  const derived = execFileSync(path.join(__dirname, "..", "build", "build-paths.sh"), ["derived-data-root"], { encoding: "utf8" }).trim();
-  const cache = path.join(derived, "shell-parser-node-modules", key);
-  const modules = path.join(cache, "node_modules");
-  if (!fs.existsSync(path.join(modules, "sh-syntax", "package.json"))) {
-    const stage = cache + ".tmp." + process.pid;
-    fs.rmSync(stage, { recursive: true, force: true });
-    fs.mkdirSync(stage, { recursive: true });
-    fs.copyFileSync(path.join(PARSER_DIR, "package.json"), path.join(stage, "package.json"));
-    fs.copyFileSync(lock, path.join(stage, "package-lock.json"));
-    process.stderr.write("SHELL-EARLY-EXIT: installing the pinned shell parser once for this package-lock.json (npm ci).\n");
-    try {
-      execFileSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: stage, stdio: ["ignore", "ignore", "pipe"] });
-    } catch (error) {
-      fs.rmSync(stage, { recursive: true, force: true });
-      const fix = error.code === "ENOENT" ? "Fix: install node and npm (brew install node, or make setup INSTALL=1), then run the same command again."
-        : "Fix: connect to the network once and run the same command again.";
-      throw new Error("SHELL-EARLY-EXIT:PARSER_MISSING: npm ci could not install the pinned shell parser sh-syntax " + PARSER_VERSION
-        + " (" + String(error.stderr || error.message).trim().split("\n").slice(-2).join(" ") + "), at scripts/verify/shell-parser/package-lock.json:1. " + fix);
-    }
-    fs.rmSync(cache, { recursive: true, force: true });
-    try { fs.renameSync(stage, cache); } catch { fs.rmSync(stage, { recursive: true, force: true }); }
-  }
-  const differ = untrustedFiles(modules);
-  if (differ.length > 0) {
-    throw new Error("SHELL-EARLY-EXIT:PARSER_UNTRUSTED: " + differ.join(", ") + " under " + path.join(modules, "sh-syntax")
-      + " missing or not the bytes in scripts/verify/shell-parser/manifest.sha256, so the parser is not loaded, at scripts/verify/shell-parser/manifest.sha256:1. " + parserFix(cache));
-  }
-  try {
-    shellParser = require(path.join(modules, "sh-syntax", "lib", "sync", "index.cjs"));
-    shellParser.parse("true\n", { variant: shellParser.LangVariant.LangBash });
-  } catch (error) {
-    throw new Error("SHELL-EARLY-EXIT:PARSER_MISSING: the shell parser in " + cache + " does not load (" + String(error.message).split("\n")[0] + "), at scripts/verify/shell-parser/manifest.sha256:1. " + parserFix(cache));
-  }
-  return shellParser;
-}
-
 // Files with known hits, with the number each has today. More hits fail the check; the test fails when a file has
 // fewer, so the count shrinks when a hit is fixed.
 // The scripts/verify/fixtures/*.sh.fixture files are copies of old scripts at the commit in their name; other checks' tests
@@ -216,18 +153,6 @@ const OPTIONS = {
   grep: { short: "efABCDdm", long: ["regexp", "file", "after-context", "before-context", "max-count", "include", "exclude", "exclude-dir", "exclude-from", "include-dir", "label", "binary-files", "devices", "directories"] },
 };
 
-// The text of a word that holds no expansion, quotes removed; null for a word with an expansion.
-function literal(word) {
-  let text = "";
-  for (const part of word.parts) {
-    if (part.type === "Lit") text += part.value.replace(/\\\n/g, "").replace(/\\(.)/gs, "$1");
-    else if (part.type === "SglQuoted" && !part.dollar) text += part.value;
-    else if (part.type === "DblQuoted" && part.parts.every((inner) => inner.type === "Lit")) {
-      text += part.parts.map((inner) => inner.value.replace(/\\([$`"\\\n])/g, "$1")).join("");
-    } else return null;
-  }
-  return text;
-}
 const baseName = (text) => text.replace(/^.*\//, "");
 
 // The reader a command runs, past any wrapper and its options: {kind, args} with args as texts (null for a word with an
@@ -321,33 +246,15 @@ function stopsEarly({ kind, args }) {
   return null;
 }
 
-function visit(node, onNode) {
-  if (Array.isArray(node)) { for (const item of node) visit(item, onNode); return; }
-  if (node === null || typeof node !== "object") return;
-  if (typeof node.type === "string") onNode(node);
-  for (const key of Object.keys(node)) if (key !== "type") visit(node[key], onNode);
-}
-
 // [{line, reader}] for each command that reads a pipe and can stop early, at the line where it starts. A file the parser
 // cannot read is one hit, {line, reader: "unparsable", error}.
 function earlyExits(source) {
-  const { parse, LangVariant, BinCmdOperator } = loadShellParser();
-  let tree;
-  try {
-    tree = parse(source, { keepComments: true, variant: LangVariant.LangBash });
-  } catch (error) {
-    return [{ line: error.pos?.line || 1, reader: "unparsable", error: error.text || error.message }];
-  }
-  const bytes = Buffer.from(source);
-  const lineAt = (offset) => bytes.subarray(0, offset).toString().split("\n").length;
-  const pipes = new Set([BinCmdOperator.Pipe, BinCmdOperator.PipeAll]);
-  const calls = [];
-  const escapes = [];
+  const parsed = parseShell(source, "SHELL-EARLY-EXIT");
+  if (!parsed.ok) return [{ line: parsed.line, reader: "unparsable", error: parsed.error }];
+  const { lineAt, ops } = parsed;
   const readers = new Set();
-  visit(tree, (node) => {
-    if (node.type === "CallExpr" && node.args.length > 0) calls.push(node);
-    if (node.type === "Comment" && /^\s*early-exit-ok:\s*\S/.test(node.text)) escapes.push(node);
-    if (node.type === "BinaryCmd" && pipes.has(node.op)) {
+  visit(parsed.tree, (node) => {
+    if (node.type === "BinaryCmd" && (node.op === ops.pipe || node.op === ops.pipeAll)) {
       visit(node.y, (inner) => { if (inner.type === "CallExpr" && inner.args.length > 0) readers.add(inner); });
     }
   });
@@ -355,11 +262,8 @@ function earlyExits(source) {
   for (const call of [...readers].sort((a, b) => a.start - b.start)) {
     const reader = readerOf(call);
     const cause = reader === null ? null : stopsEarly(reader);
-    if (cause === null) continue;
-    const endLine = lineAt(call.end);
-    const escaped = escapes.some((comment) => comment.hash.offset >= call.end && lineAt(comment.hash.offset) === endLine
-      && !calls.some((other) => other.start > call.end && other.start < comment.hash.offset));
-    if (!escaped) found.push({ line: lineAt(call.start), reader: cause === "expansion" ? reader.kind + " with an expansion" : REASON[reader.kind] });
+    if (cause === null || markedBy(parsed, call, "early-exit-ok") !== null) continue;
+    found.push({ line: lineAt(call.start), reader: cause === "expansion" ? reader.kind + " with an expansion" : REASON[reader.kind] });
   }
   return found;
 }
