@@ -104,7 +104,10 @@ for (const apply of [false, true]) {
     }
     assert.equal(code, 2);
     assert.match(out.join("\n"), /"needsOwnerDecision"/, "the report is printed before the exit");
-    assert.match(errors.join("\n"), /parentodo-dev: f1 \(uid u, purged true\), f3 \(uid w, purged false\)/);
+    const stderr = errors.join("\n");
+    assert.match(stderr, /parentodo-dev: f1 \(uid u, purged true\): its account deletion's final pass deletes it\n/);
+    assert.match(stderr, /parentodo-dev: f3 \(uid w, purged false\): step 5 of its account deletion purges it if it is the original family, or fails with family_purge_not_eligible on every retry if it was created again; the final pass does not run for it\n/);
+    assert.doesNotMatch(stderr, /purged false\)[^\n]*final pass deletes/, "a purged false row never claims the final pass deletes it");
     assert.match(errors.join("\n"), /stop and ask the owner/);
   });
 }
@@ -159,4 +162,28 @@ test("a live family only in the second default database (prod) still exits 2 and
   assert.equal(code, 2);
   assert.match(errors.join("\n"), /parentodo-prod: f \(uid b, purged true\)/);
   assert.doesNotMatch(errors.join("\n"), /parentodo-dev:/);
+});
+
+test("P2: a family an old-instance purge deletes after the backfill read it gets its tombstone on a rerun", async () => {
+  const { db, store } = fakeDb({
+    accountDeletions: { u: { database_done: false, families: { F: { case: "lastParent", purged: false } } } },
+    family: { F: { created_by: "u", deleted_at: new Date("2026-11-26T23:00:00Z") } },
+  });
+  const first = await run(options(true), () => db, NOW);
+  assert.deepEqual(first["parentodo-dev"], { pending: 1, written: [], needsOwnerDecision: [{ familyId: "F", uid: "u", purged: false }] });
+  store.family.delete("F");
+  assert.equal(store.purgedFamilies?.has("F") ?? false, false, "the old purge finished with no tombstone");
+  const rerun = await run(options(true), () => db, NOW);
+  assert.deepEqual(rerun["parentodo-dev"], { pending: 1, written: ["F"], needsOwnerDecision: [] });
+  assert.equal(store.purgedFamilies.has("F"), true);
+});
+
+test("the usage texts give each purged flag its own outcome and say when to rerun", () => {
+  for (const usage of [backfill.USAGE, check.USAGE]) {
+    assert.match(usage, /purged true: its account deletion's final pass deletes it\./);
+    assert.match(usage, /purged false: step 5 of its account deletion purges it if it is the original family, or fails with family_purge_not_eligible on every retry if it was created again; the final pass does not run for it\./);
+    assert.match(usage, /after the Rules deploy/i);
+  }
+  assert.match(backfill.USAGE, /Rerun with --apply until it exits 0 before the Rules deploy/);
+  assert.match(backfill.USAGE, /old instance/);
 });

@@ -16,6 +16,11 @@ async function pendingSweepFamilies(db) {
   return rows.sort((a, b) => a.familyId.localeCompare(b.familyId) || a.uid.localeCompare(b.uid));
 }
 
+const LIVE_NOW_OUTCOME = {
+  true: "its account deletion's final pass deletes it",
+  false: "step 5 of its account deletion purges it if it is the original family, or fails with family_purge_not_eligible on every retry if it was created again; the final pass does not run for it",
+};
+
 const liveNowRows = (rows) => rows.filter((row) => row.liveNow).map(({ familyId, uid, purged }) => ({ familyId, uid, purged }));
 
 const toMillis = (value) => (value?.toMillis ? value.toMillis() : value instanceof Date ? value.getTime() : null);
@@ -61,4 +66,4 @@ function openDatabase(project, database) {
   return getFirestore(app, database);
 }
 
-module.exports = { DEFAULT_DATABASES, pendingSweepFamilies, liveNowRows, rebornFamilies, parseArgs, openDatabase };
+module.exports = { DEFAULT_DATABASES, LIVE_NOW_OUTCOME, pendingSweepFamilies, liveNowRows, rebornFamilies, parseArgs, openDatabase };

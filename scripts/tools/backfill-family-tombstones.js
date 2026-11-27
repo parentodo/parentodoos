@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-const { pendingSweepFamilies, liveNowRows, parseArgs, openDatabase } = require("./family-id-tombstone-queries");
+const { LIVE_NOW_OUTCOME, pendingSweepFamilies, liveNowRows, parseArgs, openDatabase } = require("./family-id-tombstone-queries");
 
 const USAGE = [
   "usage: node scripts/tools/backfill-family-tombstones.js --project <project-id> [--database <name>]... [--apply]",
@@ -8,7 +8,12 @@ const USAGE = [
   "  account deletion that has no tombstone. Default databases parentodo-dev and parentodo-prod.",
   "  An ID whose family/{id} exists now gets no tombstone. It is listed under needsOwnerDecision with its deletion's",
   "  uid and purged flag, and the script exits 2, in a dry run too. Exit 2 means stop the deploy and ask the owner.",
-  "  Skipping the tombstone does not save that family: the account deletion's pending final pass still deletes it.",
+  "  Skipping the tombstone does not save that family.",
+  `  purged true: ${LIVE_NOW_OUTCOME.true}.`,
+  `  purged false: ${LIVE_NOW_OUTCOME.false}.`,
+  "  Rerun with --apply until it exits 0 before the Rules deploy: a purge still running on an old instance can delete",
+  "  a family after this run read it, which leaves its ID with no tombstone. Exit 2 on a rerun still means stop and ask.",
+  "  After the Rules deploy, rerun check-family-id-reuse.js.",
 ].join("\n");
 
 async function backfillDatabase(db, { apply, now }) {
@@ -41,9 +46,11 @@ async function main(argv, dbFor = (database, project) => openDatabase(project, d
   if (!options.apply) console.log("dry run: rerun with --apply to write the tombstones");
   const undecided = Object.entries(report).filter(([, result]) => result.needsOwnerDecision.length);
   if (!undecided.length) return 0;
-  console.error("needs owner decision: a family exists now at a pending ID, so it got no tombstone and its final pass would delete it");
+  console.error("needs owner decision: a family exists now at a pending ID, so it got no tombstone");
   for (const [database, { needsOwnerDecision }] of undecided) {
-    console.error(`  ${database}: ${needsOwnerDecision.map(({ familyId, uid, purged }) => `${familyId} (uid ${uid}, purged ${purged})`).join(", ")}`);
+    for (const { familyId, uid, purged } of needsOwnerDecision) {
+      console.error(`  ${database}: ${familyId} (uid ${uid}, purged ${purged}): ${LIVE_NOW_OUTCOME[purged]}`);
+    }
   }
   console.error("stop and ask the owner before the Rules deploy");
   return 2;

@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 "use strict";
-const { pendingSweepFamilies, liveNowRows, rebornFamilies, parseArgs, openDatabase } = require("./family-id-tombstone-queries");
+const { LIVE_NOW_OUTCOME, pendingSweepFamilies, liveNowRows, rebornFamilies, parseArgs, openDatabase } = require("./family-id-tombstone-queries");
 
 const USAGE = [
   "usage: node scripts/tools/check-family-id-reuse.js --project <project-id> [--database <name>]...",
   "  Read-only. Default databases parentodo-dev and parentodo-prod. Per database it prints:",
   "  pendingSweepFamilies, pendingFlaggedPurged, pendingFamilyIds: the backfill's set (0 everywhere: skip the backfill).",
   "  pendingLiveNow: entries of that set whose family/{id} exists now, with uid and purged flag. Any entry means stop",
-  "  the deploy and ask the owner; the backfill skips them and exits 2, and their final pass would delete them.",
+  "  the deploy and ask the owner; the backfill skips them and exits 2.",
+  `  purged true: ${LIVE_NOW_OUTCOME.true}.`,
+  `  purged false: ${LIVE_NOW_OUTCOME.false}.`,
   "  reborn: families whose tombstone's purged_at is earlier than their created_at.",
+  "  Run it again after the Rules deploy; any pendingLiveNow or reborn entry then means ask the owner.",
 ].join("\n");
 
 async function checkDatabase(db) {
