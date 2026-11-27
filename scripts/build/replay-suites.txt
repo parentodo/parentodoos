@@ -1,7 +1,7 @@
 # Replay suites: long suites the unit pass skips. Each row is a run of its own (lib/replay-pass.sh): its own
 # test-without-building call, result bundle, log and executed-test check, with coverage on; the coverage gate joins it
-# with the unit bundle per function. A run whose inputs match a recorded pass is not run again (lib/replay-cache.sh);
-# verify/nightly-replays.sh runs every row with the cache off. Adding a replay suite is adding one row.
+# with the unit bundle per function. In a lane or local build a run whose inputs match a recorded pass is not run again
+# (lib/replay-cache.sh); the merge gate (--gate) and verify/nightly-replays.sh run every row they load and record it. Adding a replay suite is adding one row.
 #
 # A row is "<id> key=value ...", on one line or continued with a trailing "\". Read by lib/replay-table.sh (bash) and
 # replay-inputs.js (node). Columns:

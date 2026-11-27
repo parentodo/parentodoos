@@ -14,7 +14,7 @@ const {
 const { test, run: runCases } = parallelCases(nodeTest, "local-build.sh replay runs", 4);
 
 const [A, B, C, D] = ["AlphaReplayTests", "BravoReplayTests", "CharlieReplayTests", "DeltaReplayTests"];
-const HIT = (name) => new RegExp(`replay cache hit: ${name} \\(digest [0-9a-f]{40,}, commit [0-9a-f]{40}(\\+changes)?, run \\S+, passed \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d, in \\S+, log \\S+\\.log: .*(SUCCEEDED|Executed \\d+ tests?|Test run with).*\\)`);
+const HIT = (name) => new RegExp(`replay cache hit: ${name} \\(digest [0-9a-f]{40,}, commit [0-9a-f]{40}(\\+changes)?, run \\S+, passed \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d, in \\S+\\)`);
 const replayed = (fixture) => xcresultPasses(fixture).filter((pass) => pass.startsWith("replay-")).map((pass) => pass.slice(7)).sort();
 const simulatorOf = (fixture, name) => /id=([0-9A-F-]{36})/i.exec(callFor(fixture, "replay-" + name))[1];
 const envByBundle = (envLog) => Object.fromEntries(fs.readFileSync(envLog, "utf8").trim().split("\n")
@@ -323,10 +323,9 @@ test("a hit names the commit, the full key and the folder of the pass it reuses"
   const result = await fixture.build({ FAKE_COVERAGE_MODE: "split" });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: fixture.root, encoding: "utf8" }).trim();
-  const [, digest, commit, run, folder, log] = /replay cache hit: \S+ \(digest (\S+), commit (\S+), run (\S+), passed [^,]+, in (\S+), log (\S+): /.exec(result.stdout);
+  const [, digest, commit, run, folder] = /replay cache hit: \S+ \(digest (\S+), commit (\S+), run (\S+), passed [^,]+, in (\S+)\)/.exec(result.stdout);
   assert.match(run, /^build-/);
-  assert.equal(log, path.join(folder, `replay-${A}.${digest}.log`));
-  assert.ok(fs.readFileSync(log, "utf8").includes(`replay cache: recorded the pass of ${A} (digest ${digest}, commit ${commit}, run ${run})`));
+  assert.equal(fs.readFileSync(path.join(folder, `replay-${A}.${digest}`), "utf8").trim().split(" ").slice(4).join(" "), `${commit} ${run}`);
   assert.equal(commit.replace("+changes", ""), head);
   assert.equal(fs.realpathSync(folder), fs.realpathSync(fixture.cache));
   assert.ok(fs.existsSync(path.join(fixture.cache, `replay-${A}.${digest}`)), "the printed key is the stamp's full name");
@@ -357,64 +356,36 @@ test("the merge gate ignores PARENTODO_REPLAY_CACHE_DIR: a pass recorded in that
   assert.deepEqual(replayed(fixture), [A], "the gate ran the suite");
 });
 
-// Review r2 B4: hand-written stamps in the checkout's own folder (the reviewer's probes c, d and e).
 const GATE_ARGS = ["--skip-preflight", "--gate", "--phase", "unit,integration"];
 const stampOf = (fixture, name) => fs.readdirSync(fixture.cache).find((entry) => new RegExp(`^replay-${name}\\.[0-9a-f]{40,}$`).test(entry));
 
-test("a hand-rewritten stamp with a made-up commit is no merge-gate hit: the gate runs the suite", async (t) => {
+// Review r3 B5, design X: a stamp is a file its own user can write, so the merge gate takes no hit at all.
+test("the merge gate takes no replay cache hit: with a valid recorded pass the row still runs, and its pass is recorded", async (t) => {
   const fixture = replayFixture(t, [A]);
-  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS)).status, 0);
-  const stamp = path.join(fixture.cache, stampOf(fixture, A));
-  const digest = path.basename(stamp).split(".")[1];
-  fs.writeFileSync(stamp, `${digest} 2020-01-01 00:00:00 1 ${"d".repeat(40)}\n`);
+  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).status, 0);
+  assert.match((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).stdout, HIT(A), "the recorded pass is valid: a lane build hits it");
   const gate = await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS);
   assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  assert.match(gate.stdout, /replay cache not read in the merge gate: every replay row it loads runs, and its passes are still recorded/);
   assert.doesNotMatch(gate.stdout, /replay cache hit/);
-  assert.match(gate.stdout, /is no hit, so it runs: its commit d{40} is no commit of this repository/);
   assert.deepEqual(replayed(fixture), [A]);
-
-  // A forger who copies a real commit and run in still needs the writer log of that key.
-  const real = fs.readFileSync(stamp, "utf8").trim().split(" ");
-  fs.rmSync(stamp + ".log");
-  fs.writeFileSync(stamp, real.join(" ") + "\n");
-  const noLog = await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS);
-  assert.match(noLog.stdout, /is no hit, so it runs: its log \S+ is missing or holds no record line/);
-  assert.deepEqual(replayed(fixture), [A]);
-});
-
-test("a key that never passed is no hit when a forger copies an older pass's stamp, coverage and log onto it", async (t) => {
-  const fixture = replayFixture(t, [A]);
-  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS)).status, 0);
-  const x = path.join(fixture.cache, stampOf(fixture, A));
-  fs.appendFileSync(path.join(fixture.root, "docs", "replay", A + ".json"), "\n");
-  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS)).status, 0);
-  const y = path.join(fixture.cache, fs.readdirSync(fixture.cache).find((e) => e.startsWith(`replay-${A}.`) && /^[^.]+\.[0-9a-f]{40,}$/.test(e) && path.join(fixture.cache, e) !== x));
-  const yDigest = path.basename(y).split(".")[1];
-  for (const suffix of ["", ".coverage.json", ".log"]) fs.rmSync(y + suffix);
-  const xFields = fs.readFileSync(x, "utf8").trim().split(" ");
-  fs.writeFileSync(y, [yDigest, ...xFields.slice(1, 6), xFields[6].replace(xFields[0], yDigest)].join(" ") + "\n");
-  fs.copyFileSync(x + ".coverage.json", y + ".coverage.json");
-  fs.copyFileSync(x + ".log", y + ".log");
-  const gate = await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS);
-  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
-  assert.doesNotMatch(gate.stdout, /replay cache hit/);
-  assert.match(gate.stdout, /is no hit, so it runs: its log \S+ is missing or holds no record line for this key/);
-  assert.deepEqual(replayed(fixture), [A]);
+  assert.match(gate.stdout, new RegExp(`replay cache: recorded the pass of ${A} \\(digest [0-9a-f]{40,}, commit [0-9a-f]{40}(\\+changes)?, run merge-gate-`));
+  assert.match((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).stdout, HIT(A), "a lane build hits the gate's pass");
 });
 
 test("GIT_COMMON_DIR and GIT_DIR do not move the cache folder: a stamp in a symlink farm of .git is no hit", async (t) => {
   const fixture = replayFixture(t, [A]);
-  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS)).status, 0);
+  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).status, 0);
   const farm = path.join(fixture.root, "tmp", "farm");
   fs.mkdirSync(farm, { recursive: true });
   const git = path.join(fixture.root, ".git");
   for (const entry of fs.readdirSync(git)) if (entry !== "parentodo-replay-cache") fs.symlinkSync(path.join(git, entry), path.join(farm, entry));
   fs.cpSync(fixture.cache, path.join(farm, "parentodo-replay-cache"), { recursive: true });
   fs.rmSync(fixture.cache, { recursive: true });
-  const gate = await fixture.build({ FAKE_COVERAGE_MODE: "split", GIT_COMMON_DIR: farm }, GATE_ARGS);
-  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
-  assert.match(gate.stdout + gate.stderr, /GIT_DIR\/GIT_COMMON_DIR are ignored/);
-  assert.doesNotMatch(gate.stdout, /replay cache hit/);
+  const result = await fixture.build({ FAKE_COVERAGE_MODE: "split", GIT_COMMON_DIR: farm });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /GIT_DIR\/GIT_COMMON_DIR are ignored/);
+  assert.doesNotMatch(result.stdout, /replay cache hit/);
   assert.deepEqual(replayed(fixture), [A]);
   assert.deepEqual(fixture.recorded(), [A], "the pass is recorded in the checkout's own folder");
 });
@@ -423,28 +394,13 @@ test("a symlinked stamp file is no hit", async (t) => {
   const fixture = replayFixture(t, [A]);
   assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" })).status, 0);
   const stamp = path.join(fixture.cache, stampOf(fixture, A));
-  const away = path.join(fixture.root, "tmp", "stamp.log");
+  const away = path.join(fixture.root, "tmp", "coverage.json");
   fs.mkdirSync(path.dirname(away), { recursive: true });
-  fs.renameSync(stamp + ".log", away);
-  fs.symlinkSync(away, stamp + ".log");
+  fs.renameSync(stamp + ".coverage.json", away);
+  fs.symlinkSync(away, stamp + ".coverage.json");
   const result = await fixture.build({ FAKE_COVERAGE_MODE: "split" });
   assert.match(result.stdout, /is no hit, so it runs: a file of it is a symlink/);
   assert.deepEqual(replayed(fixture), [A]);
-});
-
-test("the writer log is the cache's own copy: a pass still hits after later builds rewrote the slot's pass log", async (t) => {
-  const fixture = replayFixture(t, [A]);
-  const file = path.join(fixture.root, "docs", "replay", A + ".json");
-  const original = fs.readFileSync(file, "utf8");
-  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS)).status, 0);
-  fs.appendFileSync(file, "\n");
-  assert.equal((await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS)).status, 0);
-  fs.writeFileSync(file, original);
-  const back = await fixture.build({ FAKE_COVERAGE_MODE: "split" }, GATE_ARGS);
-  assert.equal(back.status, 0, back.stdout + back.stderr);
-  assert.match(back.stdout, HIT(A));
-  assert.match(back.stdout, /run merge-gate-/);
-  assert.deepEqual(replayed(fixture), []);
 });
 
 test("a row that leaves out a file its suite reads fails the build before any test pass", async (t) => {

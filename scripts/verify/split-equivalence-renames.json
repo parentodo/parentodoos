@@ -229,5 +229,26 @@
     "to": "js: a verdict older than 48 hours prints NIGHTLY-STALE once, even after a fresh SKIPPED night; a fresh one does not",
     "reason": "gate-cache-key review r1 B1: RED and STALE now come from the last night that ran (last-verdict.txt), so a missing verdict is STALE, not silent; the test name follows the new behaviour.",
     "commit": "0554dfdfe6b3e13e05861aa4292fdf172864f065"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a hand-rewritten stamp with a made-up commit is no merge-gate hit: the gate runs the suite",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: a key that never passed is no hit when a forger copies an older pass's stamp, coverage and log onto it",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/build/local-build-replay.test.js",
+    "from": "js: the writer log is the cache's own copy: a pass still hits after later builds rewrote the slot's pass log",
+    "removed": true,
+    "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
+    "commit": "0000000"
   }
 ]
