@@ -279,3 +279,32 @@ test("a compaction that cannot delete the reads still voids them, and one playbo
   ok(a.read(project));
   ok(a.edit());
 });
+
+test("an unwritable actor folder fails closed: a compaction cannot void the reads, so the next edit is refused", (t) => {
+  const home = newHome(t);
+  const a = actor(home);
+  ok(a.load());
+  ok(a.read(bundled));
+  ok(a.read(project));
+  ok(a.edit());
+  const [read] = dirsNamed(home, "read");
+  fs.chmodSync(read, 0o555);
+  fs.chmodSync(path.dirname(read), 0o555);
+  assert.equal(a.compact().status, 2);
+  for (const result of [a.edit(), a.commitVerdict()]) {
+    assert.equal(result.status, 2, "the old reads must not open the gate");
+    assert.match(result.stderr, /could not run: .*not writable/);
+  }
+});
+
+test("an unwritable session folder fails closed: a load that cannot be recorded does not leave the edit open", (t) => {
+  const home = newHome(t);
+  ok(actor(home).load());
+  const [main] = dirsNamed(home, "main");
+  fs.chmodSync(path.dirname(main), 0o555);
+  const helper = actor(home, { agent: "a1" });
+  assert.equal(helper.load().status, 2);
+  const refused = helper.edit();
+  assert.equal(refused.status, 2, "an agent whose load was lost would edit freely");
+  assert.match(refused.stderr, /could not run: .*not writable/);
+});

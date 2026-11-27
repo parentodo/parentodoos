@@ -65,6 +65,10 @@ if [ -n "$agent" ]; then
 else
   actor_dir="$session_dir/main"
 fi
+# A folder this call cannot write cannot take a load or void the reads, and old reads would keep the gate open.
+for dir in "$session_dir" "$actor_dir"; do
+  [ ! -e "$dir" ] || [ -w "$dir" ] || cannot_run "$dir is not writable" "run chmod -R u+rwX on $session_dir"
+done
 
 [ -n "$cwd" ] || cwd="${CLAUDE_PROJECT_DIR:-$PWD}"
 path=""
