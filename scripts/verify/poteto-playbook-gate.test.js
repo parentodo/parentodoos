@@ -308,3 +308,50 @@ test("an unwritable session folder fails closed: a load that cannot be recorded 
   assert.equal(refused.status, 2, "an agent whose load was lost would edit freely");
   assert.match(refused.stderr, /could not run: .*not writable/);
 });
+
+async function adapterSession(t, home, sessionId = "adapter-s1") {
+  const saved = process.env.HOME;
+  process.env.HOME = home;
+  t.after(() => { process.env.HOME = saved; });
+  const handlers = {};
+  const { default: register } = await import(path.join(repo, ".omo", "extensions", "poteto-playbook-gate.ts"));
+  register({ on: (name, handler) => { handlers[name] = handler; } });
+  const ctx = { cwd: repo, hasUI: false, sessionManager: { getSessionId: () => sessionId }, ui: { notify() {} } };
+  await handlers.session_start({}, ctx);
+  return {
+    input: (text) => handlers.input({ type: "input", text, source: "interactive" }, ctx),
+    read: (file, extra = {}) => handlers.tool_result({ toolName: "read", isError: false, input: { path: file, ...extra } }, ctx),
+    write: (file = repoFile, toolName = "write") => handlers.tool_call({ toolName, input: { path: file } }, ctx),
+    compact: (accepted = true) => handlers.session_compact({ type: "session_compact", accepted }, ctx),
+  };
+}
+
+test("senpi adapter: a /skill:poteto-mode input arms the gate, a compaction voids the reads, playbook reads open it", async (t) => {
+  const s = await adapterSession(t, newHome(t));
+  assert.equal(await s.write(), undefined, "an unloaded session is not gated");
+  assert.deepEqual(await s.input("/skill:pstack:poteto-mode go"), { action: "continue" });
+  const refused = await s.write();
+  assert.equal(refused.block, true);
+  assert.match(refused.reason, /^POTETO PLAYBOOK GATE: refusing this edit to docs\/x\.md\./);
+  await s.read(bundled);
+  await s.read(project);
+  assert.equal(await s.write(), undefined);
+  await s.compact();
+  assert.equal((await s.write(repoFile, "edit")).block, true, "a compaction voids the reads");
+  await s.read(bundled);
+  await s.read(project);
+  assert.equal(await s.write(), undefined);
+});
+
+test("senpi adapter: the bare skill name arms the gate, other skills and a rejected compaction do not change it", async (t) => {
+  const s = await adapterSession(t, newHome(t));
+  await s.input("/skill:pstack:poteto-help");
+  await s.input("please use /skill:poteto-mode");
+  assert.equal(await s.write(), undefined, "only a leading /skill:poteto-mode loads the skill");
+  await s.input("/skill:poteto-mode");
+  assert.equal((await s.write()).block, true);
+  await s.read(bundled);
+  await s.read(project);
+  await s.compact(false);
+  assert.equal(await s.write(), undefined, "a compaction that was rejected leaves the context, and the reads, alone");
+});
