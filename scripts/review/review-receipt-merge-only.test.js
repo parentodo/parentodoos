@@ -137,6 +137,24 @@ test("a merge-only receipt of a merge that takes another lane, not dev/build, is
   assert.match(verified.stderr, /MERGE-ONLY: .* is not in local dev\/build/);
 });
 
+// Pre-review attack r6 F1: with no merge base the lane's own receipt was checked from nowhere, so a receipt of its last
+// commit passed and the lane's root commit landed unreviewed.
+test("a merge-only receipt is refused when the lane shares no history with dev/build", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const devHead = commitFiles(repo, "dev/build work", { "functions/src/dev.js": "module.exports = 3;\n" });
+  git(repo, "checkout", "-q", "--orphan", "lane");
+  git(repo, "rm", "-rfq", ".");
+  const root = commitFiles(repo, "unreviewed root", { "functions/src/unreviewed.js": "module.exports = 0;\n" });
+  const laneHead = commitFiles(repo, "reviewed work", { "functions/src/ok.js": "module.exports = 1;\n" });
+  assert.equal(record(repo, root + ".." + laneHead).status, 0);
+  assert.equal(sh(repo, "merge", "--no-verify", "--no-ff", "--allow-unrelated-histories", "-m", "merge dev/build", "dev/build").status, 0);
+  const mergeHead = git(repo, "rev-parse", "HEAD");
+  assert.equal(mergeOnly(repo, devHead + ".." + mergeHead).status, 0);
+  const verified = run(repo, ["verify", "--base", devHead, mergeHead]);
+  assert.notEqual(verified.status, 0, "the lane's own receipt leaves its root commit unreviewed");
+  assert.match(verified.stderr, /MERGE-ONLY: .* shares no history with the merged-in parent/);
+});
+
 test("record --merge-only refuses a head that is no merge, a self receipt and a range that does not start at the merged-in parent", (t) => {
   const lane = mergedLane(t);
   const plain = run(lane.repo, ["record", "--merge-only", "--allow-non-head", "--range", lane.start + ".." + lane.laneHead, "--reviewer", REVIEWER, "--author", AUTHOR, "--verdict", "APPROVE", "--report", path.join(lane.repo, "report.md"), "--evidence", path.join(lane.repo, "report.md")]);
