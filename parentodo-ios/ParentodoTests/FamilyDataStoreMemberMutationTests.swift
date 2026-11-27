@@ -183,4 +183,22 @@ struct FamilyDataStoreMemberMutationTests {
         #expect(store.members[0].isArchived == false)
     }
 
+    @Test("a failed departParent keeps the family and the member")
+    @MainActor func failedDepartParentKeepsFamily() async {
+        let familyRepo = MockFamilyRepository()
+        familyRepo.departParentError = FamilyDataStoreLifecycleError.familyUnavailable
+        let store = FamilyDataStore(familyRepo: familyRepo)
+        store.familyId = "test-fam"
+        store.members = [
+            makeMember(id: "parent-1", role: .parent, userId: "user-1")
+        ]
+
+        await #expect(throws: FamilyDataStoreLifecycleError.familyUnavailable) {
+            try await store.departParent(memberId: "parent-1", userId: "user-1")
+        }
+
+        #expect(store.familyId == "test-fam")
+        #expect(store.members[0].isArchived == false)
+    }
+
 }
