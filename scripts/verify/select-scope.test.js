@@ -73,8 +73,9 @@ const CASES = {
     finding: /^TIGHT_BOUND: .* is 1 s, below the floor of 5 min .*, at scripts\/tools\/bound\.test\.js:\d+\. Fix: \S/m,
   },
   "73-raw-xcodebuild.sh": {
-    files: { "scripts/dev/x.sh": "#!/bin/bash\nxcodebuild build\n" },
+    files: { "scripts/verify/raw-xcodebuild-baseline.json": '{\n  "files": {}\n}\n', "scripts/dev/x.sh": "#!/bin/bash\nxcodebuild build\n" },
     finding: /^RAW-XCODEBUILD: scripts\/dev\/x\.sh runs raw xcodebuild 1 time\(s\), baseline 0 at scripts\/dev\/x\.sh:2\. Fix: \S/m,
+    rules: ["scripts/verify/raw-xcodebuild-baseline.json"],
   },
   "75-simulator-guard.sh": {
     files: { "scripts/dev/boot.sh": '#!/bin/bash\nxcrun simctl boot "$1"\n' },
