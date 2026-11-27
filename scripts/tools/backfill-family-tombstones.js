@@ -1,32 +1,39 @@
 #!/usr/bin/env node
 "use strict";
-const { LIVE_NOW_OUTCOME, pendingSweepFamilies, liveNowRows, parseArgs, openDatabase } = require("./family-id-tombstone-queries");
+const {
+  LIVE_NOW_OUTCOME, LAST_APPLY_RULE, lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, parseArgs, openDatabase,
+} = require("./family-id-tombstone-queries");
 
 const USAGE = [
   "usage: node scripts/tools/backfill-family-tombstones.js --project <project-id> [--database <name>]... [--apply]",
-  "  Dry run without --apply. Writes purgedFamilies/{id} { purged_at } for every lastParent family of an unfinished",
-  "  account deletion that has no tombstone. Default databases parentodo-dev and parentodo-prod.",
-  "  An ID whose family/{id} exists now gets no tombstone. It is listed under needsOwnerDecision with its deletion's",
-  "  uid and purged flag, and the script exits 2, in a dry run too. Exit 2 means stop the deploy and ask the owner.",
-  "  Skipping the tombstone does not save that family.",
+  "  Dry run without --apply. Writes purgedFamilies/{id} { purged_at } for every lastParent entry of an account deletion",
+  "  fence, finished or not, whose family/{id} is gone and has no tombstone (the check's purgedNoTombstone).",
+  "  Default databases parentodo-dev and parentodo-prod.",
+  "  An ID whose family/{id} exists now at an unfinished deletion gets no tombstone. It is listed under needsOwnerDecision",
+  "  with its deletion's uid and purged flag, and the script exits 2, in a dry run too. Exit 2 means stop the deploy and",
+  "  ask the owner. Skipping the tombstone does not save that family.",
   `  purged true: ${LIVE_NOW_OUTCOME.true}.`,
   `  purged false: ${LIVE_NOW_OUTCOME.false}.`,
-  "  Rerun with --apply until it exits 0 before the Rules deploy: a purge still running on an old instance can delete",
-  "  a family after this run read it, which leaves its ID with no tombstone. Exit 2 on a rerun still means stop and ask.",
-  "  After the Rules deploy, rerun check-family-id-reuse.js.",
+  "  Rerun with --apply until it exits 0. Exit 2 on a rerun still means stop and ask.",
+  `  ${LAST_APPLY_RULE}`,
+  "  Only then deploy the Rules.",
+  "  After the Rules deploy, rerun check-family-id-reuse.js. It must exit 0.",
 ].join("\n");
 
 async function backfillDatabase(db, { apply, now }) {
-  const rows = await pendingSweepFamilies(db);
-  const familyIds = [...new Set(rows.map((row) => row.familyId))];
-  const missing = [];
-  for (const familyId of new Set(rows.filter((row) => !row.liveNow).map((row) => row.familyId))) {
-    const ref = db.collection("purgedFamilies").doc(familyId);
-    if ((await ref.get()).exists) continue;
-    missing.push(familyId);
-    if (apply) await ref.set({ purged_at: now }, { merge: true });
+  const rows = await lastParentRows(db);
+  const missing = [...new Set(purgedNoTombstoneRows(rows).map((row) => row.familyId))];
+  if (apply) {
+    for (const familyId of missing) {
+      const ref = db.collection("purgedFamilies").doc(familyId);
+      if (!(await ref.get()).exists) await ref.set({ purged_at: now }, { merge: true });
+    }
   }
-  return { pending: familyIds.length, [apply ? "written" : "wouldWrite"]: missing, needsOwnerDecision: liveNowRows(rows) };
+  return {
+    pending: new Set(pendingRows(rows).map((row) => row.familyId)).size,
+    [apply ? "written" : "wouldWrite"]: missing,
+    needsOwnerDecision: liveNowRows(rows),
+  };
 }
 
 async function run(options, dbFor, now = new Date()) {

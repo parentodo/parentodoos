@@ -3,25 +3,37 @@ const path = require("node:path");
 
 const DEFAULT_DATABASES = ["parentodo-dev", "parentodo-prod"];
 
-async function pendingSweepFamilies(db) {
-  const fences = await db.collection("accountDeletions").where("database_done", "==", false).get();
+// One row per lastParent entry of every accountDeletions fence, finished or not.
+async function lastParentRows(db) {
+  const fences = await db.collection("accountDeletions").get();
   const rows = [];
   for (const fence of fences.docs) {
+    const finished = fence.data()?.database_done === true;
     for (const [familyId, entry] of Object.entries(fence.data()?.families || {})) {
       if (entry?.case !== "lastParent") continue;
       const liveNow = (await db.collection("family").doc(familyId).get()).exists;
-      rows.push({ uid: fence.id, familyId, purged: entry.purged === true, liveNow });
+      const tombstoned = (await db.collection("purgedFamilies").doc(familyId).get()).exists;
+      rows.push({ uid: fence.id, familyId, purged: entry.purged === true, finished, liveNow, tombstoned });
     }
   }
   return rows.sort((a, b) => a.familyId.localeCompare(b.familyId) || a.uid.localeCompare(b.uid));
 }
+
+const pendingRows = (rows) => rows.filter((row) => !row.finished);
 
 const LIVE_NOW_OUTCOME = {
   true: "if it does not name the deleting uid, its account deletion's final pass deletes it with everything under it; if it does, the deletion reruns step 1 on it first and the outcome depends on its members, so stop and ask the owner",
   false: "step 5 of its account deletion purges it, whoever created it, if at that point it has no active parent, a deleted_at and a scheduled_hard_delete_at in the past; otherwise step 5 fails with family_purge_not_eligible and retries, and the final pass does not run while it fails",
 };
 
-const liveNowRows = (rows) => rows.filter((row) => row.liveNow).map(({ familyId, uid, purged }) => ({ familyId, uid, purged }));
+const liveNowRows = (rows) => pendingRows(rows).filter((row) => row.liveNow).map(({ familyId, uid, purged }) => ({ familyId, uid, purged }));
+
+// A family/{id} only a purge deletes, so a gone family with no tombstone is a purged ID that can be created again.
+const purgedNoTombstoneRows = (rows) => rows.filter((row) => !row.liveNow && !row.tombstoned)
+  .map(({ familyId, uid, purged, finished }) => ({ familyId, uid, purged, finished }));
+
+const ROLLOUT_WAIT_SECONDS = 540;
+const LAST_APPLY_RULE = `The last backfill --apply run that exits 0 must start at least ${ROLLOUT_WAIT_SECONDS} s after the Functions deploy has finished: deleteAccount and the account deletion sweep have timeoutSeconds ${ROLLOUT_WAIT_SECONDS}, so until then an old instance can purge a family without a tombstone.`;
 
 const toMillis = (value) => (value?.toMillis ? value.toMillis() : value instanceof Date ? value.getTime() : null);
 
@@ -70,4 +82,7 @@ function openDatabase(project, database) {
   return getFirestore(app, database);
 }
 
-module.exports = { DEFAULT_DATABASES, LIVE_NOW_OUTCOME, pendingSweepFamilies, liveNowRows, rebornFamilies, parseArgs, openDatabase };
+module.exports = {
+  DEFAULT_DATABASES, LIVE_NOW_OUTCOME, ROLLOUT_WAIT_SECONDS, LAST_APPLY_RULE,
+  lastParentRows, pendingRows, liveNowRows, purgedNoTombstoneRows, rebornFamilies, parseArgs, openDatabase,
+};

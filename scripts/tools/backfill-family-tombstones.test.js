@@ -6,7 +6,7 @@ const { spawnSync } = require("node:child_process");
 const backfill = require("./backfill-family-tombstones");
 const { run } = backfill;
 const check = require("./check-family-id-reuse");
-const { parseArgs } = require("./family-id-tombstone-queries");
+const { parseArgs, LAST_APPLY_RULE } = require("./family-id-tombstone-queries");
 const { fakeDb } = require("./family-id-tombstone-fake-db");
 
 const PURGED_AT = new Date("2026-11-01T00:00:00Z");
@@ -32,14 +32,15 @@ test("the dry run writes nothing and lists every lastParent family of an unfinis
   const { db, writes } = fakeDb(seed());
   const report = await run(options(false), () => db, NOW);
   assert.deepEqual(writes, []);
-  assert.deepEqual(report["parentodo-dev"], { pending: 3, wouldWrite: ["gone", "unflagged"], needsOwnerDecision: [] }, "purged == false is not trusted");
+  assert.deepEqual(report["parentodo-dev"], { pending: 3, wouldWrite: ["finished", "gone", "unflagged"], needsOwnerDecision: [] }, "purged == false is not trusted");
 });
 
 test("--apply writes exactly the missing tombstones, with purged_at and no recheck_after, and a rerun writes nothing", async () => {
   const { db, writes, store } = fakeDb(seed());
   const first = await run(options(true), () => db, NOW);
-  assert.deepEqual(first["parentodo-dev"], { pending: 3, written: ["gone", "unflagged"], needsOwnerDecision: [] });
+  assert.deepEqual(first["parentodo-dev"], { pending: 3, written: ["finished", "gone", "unflagged"], needsOwnerDecision: [] });
   assert.deepEqual(writes.map(({ path, data, options: opts }) => [path, data, opts]), [
+    ["purgedFamilies/finished", { purged_at: NOW }, { merge: true }],
     ["purgedFamilies/gone", { purged_at: NOW }, { merge: true }],
     ["purgedFamilies/unflagged", { purged_at: NOW }, { merge: true }],
   ]);
@@ -47,7 +48,7 @@ test("--apply writes exactly the missing tombstones, with purged_at and no reche
 
   const again = await run(options(true), () => db, new Date(NOW.getTime() + 60000));
   assert.deepEqual(again["parentodo-dev"], { pending: 3, written: [], needsOwnerDecision: [] });
-  assert.equal(writes.length, 2, "the rerun changed nothing");
+  assert.equal(writes.length, 3, "the rerun changed nothing");
 });
 
 test("each database is backfilled through its own injected db", async () => {
@@ -184,9 +185,12 @@ test("the usage texts give each purged flag its own outcome and say when to reru
     assert.match(usage, /purged false: step 5 of its account deletion purges it, whoever created it, if at that point it has no active parent, a deleted_at and a scheduled_hard_delete_at in the past; otherwise step 5 fails with family_purge_not_eligible and retries, and the final pass does not run while it fails\./);
     assert.doesNotMatch(usage, /created again; the final pass|if it was created again/, "no outcome is predicted from who created the family");
     assert.match(usage, /after the Rules deploy/i);
+    assert.ok(usage.includes(LAST_APPLY_RULE), "both usage texts carry the 540 s rule for the last --apply run");
+    assert.match(LAST_APPLY_RULE, /last backfill --apply run that exits 0 must start at least 540 s after the Functions deploy has finished: deleteAccount and the account deletion sweep have timeoutSeconds 540/);
+    assert.match(usage, /purgedNoTombstone/);
   }
-  assert.match(backfill.USAGE, /Rerun with --apply until it exits 0 before the Rules deploy/);
-  assert.match(backfill.USAGE, /old instance/);
+  assert.match(backfill.USAGE, /Rerun with --apply until it exits 0\./);
+  assert.match(check.USAGE, /Exit 2 when any pendingLiveNow, purgedNoTombstone or reborn row exists, and 0 only when all three are empty/);
 });
 
 test("parseArgs refuses an option-looking --database and a blank --project", () => {
