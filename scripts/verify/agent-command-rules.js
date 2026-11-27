@@ -223,7 +223,7 @@ function mayMakeCommit(args, at) {
 // A new agent session is unarmed until its own prompt loads poteto-mode, so while the playbooks are unread it counts as a hand-off.
 function launchRefusal(commitRefusal) {
   return commitRefusal
-    .replace("this git command, which can make a commit", "this command, which starts a new agent session")
+    .replace("this git command, which can make a commit", "this command, which sends work to another agent session")
     .replace("retry the commit unchanged", "retry the command unchanged");
 }
 

@@ -160,8 +160,15 @@ const LAUNCHES = [
   "Codex exec x",
   "~/.local/share/claude/claude-2.1.332 -p x",
   "/opt/homebrew/bin/Claude -p x",
+  "brief-run --on imac --name imac-x --brief /Volumes/Build/Work/lanes/x-brief.md",
+  "~/.local/bin/brief-run --on local --name x --brief b.md",
+  "review-run --on opti --name opti-review-x --brief b.md",
+  "/Users/jpark/.local/bin/review-run --on andph --name andph-r --brief b.md",
+  "BRIEF-RUN --on imac --name x --brief b.md",
+  "hc exec --on opti -- brief-run --on opti --name x --brief b.md",
+  "ssh opti review-run --on opti --name x --brief b.md",
 ];
-const LAUNCH_LOOKALIKES = ["hc --json list", "hc --json exec -- ls", "pip install x", "ping x", "cat claude-notes.md", "ls claude-2.1.332", "hc list", "hc exec -- ls", "hc capacity", "hc read x", "echo claude", "ls claude", "git log --grep codex", "cat codex.txt"];
+const LAUNCH_LOOKALIKES = ["hc --json list", "hc --json exec -- ls", "pip install x", "ping x", "cat claude-notes.md", "brief-check b.md", "cat brief-run.sh", "ls review-run-logs", "ls claude-2.1.332", "hc list", "hc exec -- ls", "hc capacity", "hc read x", "echo claude", "ls claude", "git log --grep codex", "cat codex.txt"];
 const LAUNCH_TEXT = "POTETO PLAYBOOK GATE: refusing this git command, which can make a commit.\nThen retry the commit unchanged.\n";
 
 test("a commit refusal also refuses every command that starts a new agent session, with its own verb class", () => {
@@ -169,7 +176,7 @@ test("a commit refusal also refuses every command that starts a new agent sessio
   for (const command of LAUNCHES) {
     const verdict = gated(command);
     assert.equal(verdict.id, "PLAYBOOK-NOT-READ", command);
-    assert.match(verdict.message, /^POTETO PLAYBOOK GATE: refusing this command, which starts a new agent session\.\n/, command);
+    assert.match(verdict.message, /^POTETO PLAYBOOK GATE: refusing this command, which sends work to another agent session\.\n/, command);
     assert.match(verdict.message, /Then retry the command unchanged\.\n$/, command);
   }
   for (const command of LAUNCH_LOOKALIKES) assert.equal(gated(command).allowed, true, command);
@@ -236,7 +243,7 @@ test("the real bash-guard.sh refuses an agent launch through the same gate call,
   for (const command of ["claude -p x", "codex exec x", "hc run --on opti -- claude -p x", "hc spawn x"]) {
     const refused = run(command);
     assert.equal(refused.status, 2, command + refused.stderr);
-    assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this command, which starts a new agent session\./, command);
+    assert.match(refused.stderr, /^POTETO PLAYBOOK GATE: refusing this command, which sends work to another agent session\./, command);
     assert.match(refused.stderr, /parentodo-lane\.md/);
     assert.match(refused.stderr, /Then retry the command unchanged\.\n$/);
   }
