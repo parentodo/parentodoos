@@ -26,7 +26,8 @@ EXTENDS SyncScheduler
 
 \* The wire reply below is the code today's (FIX = {"Q09", "LC5", "LC5e", "OT", "LC5s", "LC5g"}). LC5e changes no reply, only
 \* what the device does when the Rules deny its rejection write. LC5s enables the server sweep (GraphNext's Sweep step) and
-\* LC5g changes no reply, only which op-doc reads a gone device's transaction may make; no landed cfg sets either yet.
+\* LC5g changes no reply, only which op-doc reads a gone device's transaction may make; landed/Deactivate.cfg sets LC5g, no
+\* landed cfg sets LC5s yet.
 \* A fix step that adds a switch to FIX in the landed cfgs (QA, LC2, QC change replies) extends ShiftWire and StatusWire in
 \* the same commit. LC5 maps an inactive parent's not_active_parent to permission-denied (index-todos.js commitChainShift
 \* mapping). Q09 changes no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295,

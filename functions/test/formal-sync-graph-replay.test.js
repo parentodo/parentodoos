@@ -53,8 +53,8 @@ const PINNED = {
     counted: { device: 64286, network: 0, txn: 0 },
   },
   Deactivate: {
-    ran: { "200 ok": 52, "400 failed-precondition operation_terminal": 580, "400 failed-precondition stale_updated_at": 1514, "400 failed-precondition window_end_before_today": 110, "403 permission-denied actor_member_mismatch": 1041, "403 permission-denied not_active_parent": 4059 },
-    counted: { device: 99473, network: 250, txn: 0 },
+    ran: { "200 ok": 52, "400 failed-precondition operation_terminal": 580, "400 failed-precondition stale_updated_at": 1514, "400 failed-precondition window_end_before_today": 110, "403 permission-denied actor_member_mismatch": 1041, "403 permission-denied not_active_parent": 4027 },
+    counted: { device: 98426, network: 250, txn: 0 },
   },
   MissedShift: {
     ran: { "200 ok": 357, "400 failed-precondition stale_updated_at": 1342, "400 invalid-argument incomplete_chain_scope": 2788 },
@@ -65,6 +65,10 @@ const PINNED = {
 // A fixture directory whose landed cfg runs another scenario's script names that scenario in graph.json; shift-requests.json
 // and these pins are keyed by the directory.
 const MODEL_SCENARIO = { Deactivate: "ShiftOnly" };
+
+// Deactivate, the one graph where a parent leaves, also sets LC5g (a departed parent gets the op docs it wrote). LC5g
+// changes no wire reply.
+const LANDED_FIX = { Deactivate: ["Q09", "LC5", "LC5e", "OT", "LC5g"] };
 
 // Differences between an edge and the code that a rule explains. The design expects none for Node on day one; an
 // entry names its rule and pins the edge numbers per scenario by count and sha256, so the list only shrinks.
@@ -391,7 +395,7 @@ for (const scenario of Object.keys(PINNED)) {
     const graph = await loadScenario(scenario);
     const { counts } = graph.header;
     assert.equal(graph.header.scenario, MODEL_SCENARIO[scenario] ?? scenario);
-    assert.deepEqual(graph.header.constants.fix, ["Q09", "LC5", "LC5e", "OT"], "the replay maps the wire of FIX = {Q09, LC5, LC5e, OT}; a landed fix extends it");
+    assert.deepEqual(graph.header.constants.fix, LANDED_FIX[scenario] ?? ["Q09", "LC5", "LC5e", "OT"], "the replay maps the wire of the fixes its landed cfg sets; a landed fix extends it");
     assert.equal(graph.edges, counts.edges);
     assert.equal(graph.stateCount, counts.states);
     assert.deepEqual(graph.actions, counts.actions);

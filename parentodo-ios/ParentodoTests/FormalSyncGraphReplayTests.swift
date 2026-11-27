@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Parentodo
 
-/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09", "LC5", "LC5e", "OT"})
+/// Replays every edge of the M-SYNC sync graphs (Fixtures/FormalSyncGraph, exported from the landed cfgs, FIX = {"Q09", "LC5", "LC5e", "OT"}, plus LC5g for Deactivate)
 /// through the real FamilyDataStore, TodoRepository and lifecycle API client (FormalSyncGraphDriver). A state can
 /// hold a suspended call, which no loader can rebuild from data, so each edge replays a path to its source from the
 /// initial state through the code, then the edge, and every step on the way is compared (design-msync-v2 section
@@ -30,7 +30,7 @@ struct FormalSyncGraphReplayTests {
         "ScopeChange": ["drive": 214_009],
         "MissedShift": ["drive": 319_616],
         "Reorder": ["drive": 65708],
-        "Deactivate": ["drive": 107_079]
+        "Deactivate": ["drive": 106_000]
     ]
 
     /// Tiers. FORMAL_SYNC_GRAPH_REPLAY in the test runner's environment (xcodebuild:
@@ -236,11 +236,17 @@ struct FormalSyncGraphReplayTests {
         await driver.tearDown()
     }
 
+    /// Deactivate is the one graph where a parent leaves, so only its cfg sets LC5g (a departed parent gets the op docs it
+    /// wrote); the fake storage's Rules (FormalSyncReplayDevice) apply that get.
+    static func landedFix(_ scenario: String) -> [String] {
+        scenario == "Deactivate" ? ["Q09", "LC5", "LC5e", "OT", "LC5g"] : ["Q09", "LC5", "LC5e", "OT"]
+    }
+
     @Test("each sync graph loads with the counts its graph.json gives", arguments: FormalSyncGraph.scenarios)
     func graphLoads(_ scenario: String) throws {
         let graph = try FormalSyncGraph.shared(scenario)
         #expect(graph.header.scenario == FormalSyncGraph.modelScenario[scenario, default: scenario])
-        #expect(graph.header.constants.fix == ["Q09", "LC5", "LC5e", "OT"], "the replay drives the code of FIX = {Q09, LC5, LC5e, OT}; a landed fix extends it")
+        #expect(graph.header.constants.fix == Self.landedFix(scenario), "the replay drives the code of the fixes its landed cfg sets; a landed fix extends it")
         #expect(graph.states.count == graph.header.counts.states)
         #expect(graph.edges.count == graph.header.counts.edges)
         #expect(graph.depth.max() == graph.header.counts.maxDepth)
