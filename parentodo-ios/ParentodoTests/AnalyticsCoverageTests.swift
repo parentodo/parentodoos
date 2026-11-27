@@ -132,8 +132,6 @@ struct AnalyticsCoverageTests {
         #expect(Self.relative(file, to: symlinkedRoot) == "Views/A.swift")
     }
 
-    /// Presentations and screens are counted in the code (SwiftSourceScan): a comment or a string does not count, and a
-    /// call split over lines does.
     private static func presentations(in scan: SwiftSourceScan) -> Int {
         presentationMarkers.reduce(0) { total, marker in total + scan.count(of: marker) }
     }

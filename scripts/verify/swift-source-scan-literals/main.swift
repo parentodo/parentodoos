@@ -1,8 +1,5 @@
 import Foundation
 
-// Prints, for each .swift path read from stdin (one per line), one JSON line: the path, how many diagnostics the source
-// scan reports, and the text of every literal it skips. scripts/verify/swift-source-scan-literals.test.js compiles this
-// with parentodo-ios/ParentodoTests/SwiftSourceScan.swift and checks each literal under swiftc.
 struct Report: Encodable {
     let path: String
     let diagnostics: Int

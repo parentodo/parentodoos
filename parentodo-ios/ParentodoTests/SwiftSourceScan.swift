@@ -1,38 +1,13 @@
 import Foundation
 
-/// Swift source as the source-scan pins read it: comments removed, string and regex literal contents removed (string
-/// text kept, with keepingStringLiterals, for a pin that reads a literal), and whitespace outside literals dropped. A
-/// backticked name is one identifier and keeps only its letters, digits and _, so `signOut` reads as signOut and a //,
-/// a quote or a #/ inside a name opens nothing. The code inside a string interpolation, \( ... ), is scanned as code,
-/// and a compiler directive (#if, #elseif, #else, #endif) with the rest of its line is not code, so a call split around
-/// #if DEBUG ... #else ... #endif counts. A needle is matched with its own whitespace dropped too, so a call split over
-/// lines counts once, two calls on one line count twice, and a call in a comment or inside a string literal does not
-/// count. Counting by line misses the first and miscounts the second (review train4-r3 of SignOutCallSiteTests). The
-/// scan reads unicode scalars and ends a line at \n, \r\n or a lone \r, so a CRLF or CR file scans like an LF one and a
-/// combining mark after a quote leaves the quote a quote.
-///
 /// A / outside a literal or a comment is an operator. Only the compiler can tell a bare /.../ regex literal from
-/// division, and two scanners that guessed both read real calls wrong. So the scan does not guess: where a bare regex
-/// could open, at a line start, after whitespace or not after an operand, with another / later on its line, it
-/// reports a diagnostic whatever the regex would hold, and swiftFiles(under:) and readSwift(at:) refuse the
-/// file. A pin that reads an unreadable file fails; it never reads green. Each file is scanned once: both return the
-/// scan.
-///
-/// Known limits, which need a parser (the per-line rule missed them too):
-/// - a method reference is not a match: let f = session.signOut, then try await f(.x);
-/// - a call through a metatype value is not a match: let F = Firestore.self, then F.firestore();
-/// - an enum case pattern that spells a needle is a match: case .signOut(reason: let r);
-/// - with keepingStringLiterals, string text that spells a needle is a match;
-/// - a comment between two names joins them, so sign/**/Out is a match (it does not compile, so it only adds a match).
+/// division.
 struct SwiftSourceScan {
     struct Match {
-        /// 1-based line of the match's first character.
         let line: Int
-        /// The scanned text after the match, for a pin that reads what follows (a literal).
         let following: Substring
     }
 
-    /// A place the scan cannot read with certainty, at the 1-based line where it starts.
     struct Diagnostic: Equatable, CustomStringConvertible {
         enum Problem: Equatable {
             case ambiguousSlash, openString, openComment, openRegex, openInterpolation, openRawIdentifier
@@ -55,7 +30,6 @@ struct SwiftSourceScan {
         }
     }
 
-    /// A file a pin read has a place the scan cannot read, so the pin fails instead of counting a guess.
     struct UnreadableSource: Error, CustomStringConvertible {
         let places: [String]
 
@@ -66,8 +40,6 @@ struct SwiftSourceScan {
     }
 
     let diagnostics: [Diagnostic]
-    /// Where each string and #/.../# regex literal is, as offsets into the source's unicode scalars, for the swiftc
-    /// check that each one is a whole literal (scripts/verify/swift-source-scan-literals.test.js).
     let literals: [Range<Int>]
     private let code: String
     private let scalars: [Unicode.Scalar]
@@ -104,13 +76,10 @@ struct SwiftSourceScan {
 
     func count(of needle: String) -> Int { matches(of: needle).count }
 
-    /// The scan of a .swift file a pin reads. Throws UnreadableSource when the scan has a diagnostic in it.
     static func readSwift(at url: URL, keepingStringLiterals keep: Bool = false) throws -> SwiftSourceScan {
         try checked([url], keep: keep)[0].scan
     }
 
-    /// The scan of every .swift file under root, hidden ones included. Throws UnreadableSource, naming every place, when
-    /// the scan has a diagnostic in any of them.
     static func swiftFiles(
         under root: URL, keepingStringLiterals keep: Bool = false
     ) throws -> [(url: URL, scan: SwiftSourceScan)] {
@@ -130,8 +99,6 @@ struct SwiftSourceScan {
         return files
     }
 
-    /// One pass over the scalars: code, a line comment, a nested block comment, a string literal (plain, multi-line,
-    /// raw with any number of #, with interpolations scanned as code) or a #/.../# regex literal (any number of #).
     private struct Scanner {
         let source: [Unicode.Scalar]
         let keep: Bool
@@ -141,15 +108,11 @@ struct SwiftSourceScan {
         var literals: [Range<Int>] = []
         var index = 0
         var line = 1
-        /// What came before a /: after an operand (a name that is not a keyword, a member name, a ) or ], or a postfix
-        /// ! or ? after one) it divides; at a line start, after whitespace, an operator, a bracket, a separator or a
-        /// keyword it could open a bare regex.
         var atLineStart = true
         var spaced = false
         var afterOperand = false
         var word = ""
         var inWord = false
-        /// How many . were emitted just before this scalar, with nothing between: a name after exactly one is a member.
         var dots = 0
 
         init(source: [Unicode.Scalar], keep: Bool) {
@@ -207,7 +170,6 @@ struct SwiftSourceScan {
             spaced = false
         }
 
-        /// A literal or a backticked name just ended: it is an operand, so a / after it divides.
         private mutating func endOperand() {
             word = ""
             inWord = false
@@ -217,7 +179,6 @@ struct SwiftSourceScan {
             spaced = false
         }
 
-        /// Code to the end of the source or, inside an interpolation, through the ) that closes it.
         mutating func scanCode(interpolation: Bool = false) {
             let opened = line
             var depth = 0
@@ -259,10 +220,6 @@ struct SwiftSourceScan {
             if interpolation { diagnostics.append(Diagnostic(line: opened, problem: .openInterpolation)) }
         }
 
-        /// Whether the / here, read as an operator, might open a bare regex literal: it is at a line start, after
-        /// whitespace or not after an operand, the next scalar is not a space or a ), and another / follows on this
-        /// line. What the regex would hold does not matter: a body that spells a needle adds a match, and one with a
-        /// quote or a comment opener hides one. A backslash protects nothing here.
         private func couldOpenRegex() -> Bool {
             guard atLineStart || spaced || !afterOperand,
                   let next = peek(1), next != " ", next != ")" else { return false }
@@ -312,7 +269,6 @@ struct SwiftSourceScan {
             spaced = true
         }
 
-        /// Whether a compiler directive (#if, #elseif, #else or #endif, a whole name) starts here, at a line start.
         private func atDirective() -> Bool {
             guard atLineStart, peek() == "#" else { return false }
             var name = ""
@@ -333,7 +289,6 @@ struct SwiftSourceScan {
             }
         }
 
-        /// The number of # before the delimiter here, or nil when the delimiter does not follow (#if opens nothing).
         private func hashesBefore(_ delimiter: Unicode.Scalar) -> Int? {
             var hashes = 0
             while peek(hashes) == "#" { hashes += 1 }
@@ -346,7 +301,6 @@ struct SwiftSourceScan {
             return true
         }
 
-        /// A string literal. A one-line literal that reaches a line end does not close; it is reported and ends there.
         /// As swiftc reads it, """ opens a multi-line literal only when a line end follows it at once. Otherwise a raw
         /// literal is one line whose text starts with quotes (#"""# holds one quote), and a plain one is reported.
         private mutating func readString(hashes: Int) {

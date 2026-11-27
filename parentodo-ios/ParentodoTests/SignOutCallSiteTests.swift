@@ -12,12 +12,6 @@ struct SignOutCallSiteTests {
         "ParentodoApp.swift"
     ]
 
-    /// Session.swift also calls it, on itself, when the SDK signs the user out (no receiver, so the needle skips it).
-    /// LoginViewModel calls it 3 times: prepareSession (.sessionInvalid when the signed-in session cannot be prepared),
-    /// refuseDeletedAccount (an already-requested deletion) and validatedSession, which checkExistingSession calls
-    /// (the session ended: account gone or invalid).
-    /// Calls are counted in the code, not by line (SwiftSourceScan): a call split over lines counts, and a comment or a
-    /// string literal does not.
     private static let sessionSignOutCallers: [String: Int] = [
         "AccountDeletionViewModel.swift": 1,
         "LoginViewModel.swift": 3,

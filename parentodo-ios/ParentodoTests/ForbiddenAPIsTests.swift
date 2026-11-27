@@ -190,8 +190,6 @@ struct ForbiddenAPIsTests {
         return results
     }
 
-    /// Each literal app element query, read in the code with string literals kept (SwiftSourceScan), so a query split
-    /// over lines is still checked and one in a comment is not.
     private static func appElementQueries(
         in scan: SwiftSourceScan, path: URL, prefixes: [String]
     ) -> [AppElementQueryMatch] {

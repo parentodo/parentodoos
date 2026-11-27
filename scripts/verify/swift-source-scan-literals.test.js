@@ -1,9 +1,3 @@
-// The source-scan pins (parentodo-ios/ParentodoTests/SwiftSourceScan.swift) skip what they read as a string or regex
-// literal. If the scan reads a literal longer than swiftc does, the code in between is skipped too and a pin can read
-// green over a call it never saw (review source-scan-pins r1: #"""# read as a multi-line raw string). This test checks
-// the property the review asked for: in every file the scan accepts and swiftc parses, each literal the scan skips,
-// on its own as "let _ = <literal>", parses under swiftc as one string, interpolated string or regex literal.
-// The corpus is the attack cases in fixtures/swift-source-scan-literals and every .swift file under parentodo-ios.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -43,7 +37,6 @@ function run(command, args, options = {}) {
 }
 
 // One frontend for a batch (the driver would start one per file). Each file is a primary file, lexed on its own.
-// Returns the first error that bears on lexing in each file, by path.
 function frontend(action, files) {
   const result = run(swiftc, ["-frontend", action, "-swift-version", "6", ...files.flatMap((file) => ["-primary-file", file])]);
   assert.ok(result.status === 0 || /: error: /.test(result.stderr), `swiftc ${action} failed:\n${result.stderr.trim()}`);
@@ -60,7 +53,7 @@ function inBatches(files, each) {
 }
 
 // swiftc checks a regex literal's body only when it type-checks, so -parse passes a file with a regex no compiler
-// accepts. That file is not Swift, so a literal that fails only there is no failure.
+// accepts.
 function hasBadRegex(file) {
   const sdk = run("xcrun", ["--show-sdk-path"]).stdout.trim();
   const result = run(swiftc, ["-frontend", "-typecheck", "-sdk", sdk, "-swift-version", "6", "-primary-file", file]);
@@ -82,8 +75,6 @@ test("every literal the source scan skips parses under swiftc as one literal", {
     const reports = scanned.stdout.trim().split("\n").map((line) => JSON.parse(line));
     assert.equal(reports.length, corpus.length);
 
-    // Only valid Swift has literals to compare: a file swiftc cannot parse, or one the scan refuses (a pin fails on
-    // it), is left out.
     const unparsed = new Set();
     inBatches(corpus, (files) => {
       for (const file of frontend("-parse", files).failed.keys()) unparsed.add(file);

@@ -42,7 +42,6 @@ struct FirestoreFactoryTests {
         #expect(Self.sdkCalls(in: quiet).isEmpty)
     }
 
-    /// The 1-based line of each SDK call, read in the code (SwiftSourceScan), not line by line.
     private static func sdkCalls(in scan: SwiftSourceScan) -> [Int] {
         scan.matches(of: "Firestore.firestore(").map(\.line)
     }

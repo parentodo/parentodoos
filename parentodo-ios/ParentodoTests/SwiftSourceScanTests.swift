@@ -1,8 +1,6 @@
 import Foundation
 import Testing
 
-/// The scanner the source-scan pins share (SignOutCallSiteTests, FirestoreFactoryTests, ForbiddenAPIsTests,
-/// AnalyticsCoverageTests).
 @Suite("Swift source scan")
 struct SwiftSourceScanTests {
     @Test("a match is found across lines and reports the line it starts on")
@@ -131,17 +129,6 @@ struct SwiftSourceScanTests {
         #expect(Self.sdkLines("let s = \"\u{301}x\"; let db = Firestore.firestore()\n") == [1])
     }
 
-    /// A call shape a reviewer wrote, lexed by swiftc 6.3 in Swift 6 mode. The pin must read the call lines the
-    /// compiler reports, or refuse the file. P1 and P3 put the quote or the // after an escaped /, Q1 hides a #/ in a
-    /// bare regex, Q3 spaces the regex after unsafe. The D1 rows put a comment opener, a quote or a #/ inside a
-    /// backticked name, D2 glues a keyword to the name before it with a /**/ comment, and D3 spells a needle inside a
-    /// bare regex. E1 and E2 put a keyword after a range operator, E3 and E4 put an escaped space or a no-break space
-    /// before the closing /, and E5 a no-break space after the opening /. F1 splits a call around #if DEBUG ... #else
-    /// ... #endif. A1, I4, I5 and the M rows spell a needle in a bare regex inside an interpolation, the first on its
-    /// line or one after another interpolation or text. The R rows put a one-line raw string that starts with quotes
-    /// (#"""#, ##"""##, #""""#) next to a call: swiftc reads it as one line, and a multi-line reading skips the code to the
-    /// next """#. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail only type
-    /// checking.
     struct AttackCase: Sendable, CustomTestStringConvertible {
         enum Reading: Sendable {
             case calls([Int])
@@ -235,7 +222,6 @@ struct SwiftSourceScanTests {
         AttackCase("R7_escape_pair_firestore", ##"func escape(_ s: String) -> String { s.replacingOccurrences(of: #"""#, with: #"\""#) }\##nfunc makeStore() -> Firestore { Firestore.firestore() }\##nfunc unescape(_ s: String) -> String { s.replacingOccurrences(of: #"\""#, with: #"""#) }\##n"##, "Firestore.firestore(", .calls([2]))
     ]
 
-    /// What a pin reads from the file on disk: the lines of its calls, or the refusal it fails with.
     private static func pinReading(_ source: String, of needle: String) throws -> String {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("swift-source-scan-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
