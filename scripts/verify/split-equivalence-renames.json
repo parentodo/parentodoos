@@ -200,20 +200,20 @@
     "from": "js: the trust anchor is the repo's signers file, whatever HOME says",
     "to": "js: an order counts only as published on origin/dev/build, not from the worktree or a local commit",
     "reason": "Lead review r1 (2026-11-27) replaced the signed local owner order with an order read from origin/dev/build; the test still proves where the order must come from and what is refused.",
-    "commit": "0000000"
+    "commit": "37ea771bfd6e2c233c4cc2c1b828ed118425d9fc"
   },
   {
     "file": "scripts/tools/unsubscribe-legacy-guides.test.js",
     "from": "js: the default trust anchor counts only when committed and unchanged",
     "to": "js: the default order source is the parentodo repository's dev/build and refuses another remote",
     "reason": "Lead review r1 (2026-11-27) replaced the signed local owner order with an order read from origin/dev/build; the test still proves where the order must come from and what is refused.",
-    "commit": "0000000"
+    "commit": "37ea771bfd6e2c233c4cc2c1b828ed118425d9fc"
   },
   {
     "file": "scripts/tools/unsubscribe-legacy-guides.test.js",
     "from": "js: a production apply with a signed order records the order text in the run record",
     "to": "js: a production apply with a published order records the order and claims it once",
     "reason": "Orders are no longer signed files (lead review r1); the test still proves the run record keeps the order and that an apply order is claimed once.",
-    "commit": "0000000"
+    "commit": "37ea771bfd6e2c233c4cc2c1b828ed118425d9fc"
   }
 ]
