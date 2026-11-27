@@ -23,7 +23,7 @@
 - `users/{uid}`의 `family_id`, `member_id`와 그 문서의 마지막 갱신 시각.
 - 항목의 `tombstoned`. tombstone이 있으면 `purgedFamilies/{familyId}`의 `purged_at`.
 - `family/{familyId}` 아래에 남은 하위 문서(`members`, `todos`, `invites`)가 있는지.
-- `accountDeletionRequests/{uid}`가 있는지. 있으면 그 사용자의 계정 삭제가 진행 중이고, 삭제가 사용자 문서를 지울 때 항목이 사라지며 `deleted_user_dangling_family`가 남는다.
+- `parentodo-prod`의 `accountDeletionRequests/{uid}`가 있는지. 계정 삭제 기록은 어느 DB의 항목이든 prod에만 있다. 있으면 그 사용자의 계정 삭제가 진행 중이고, 삭제가 사용자 문서를 지울 때 항목이 사라지며 `deleted_user_dangling_family`가 남는다.
 - Functions 배포를 시작한 시각 이후의 `final_pass_family_present` 로그(DB 이름만 담는다)와 그 `familyId`를 담은 `deleted_user_dangling_family` 로그.
 
 **선택: 기준선 점검.** 배포 일정과 상관없이 지금 2단계의 점검을 한 번 실행해 결과를 적어 둘 수 있다. 읽기 전용이다. 배포 전부터 있던 항목을 미리 알면 배포 뒤 점검에서 새로 생긴 항목과 구분할 수 있다. 예를 들어 Family의 uid 배열에 없어 매일 퍼지가 링크를 지우지 않은 사용자는 배포와 상관없이 `danglingUserLinks`에 나온다. 기준선에 있던 항목도 배포 때는 위와 같이 소유자가 정한다.
