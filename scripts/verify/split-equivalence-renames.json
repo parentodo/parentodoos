@@ -296,8 +296,8 @@
   {
     "file": "scripts/verify/gate-runner.test.js",
     "from": "js: a tree with uncommitted changes never stamps and never hits",
-    "to": "js: a tree with uncommitted changes, or a row that edits a tracked file, records no row pass",
-    "reason": "gate-cache-key review r4 F3: no row is looked up, so the test keeps only the record half and reads the pass store itself.",
+    "removed": true,
+    "reason": "d3946549 renamed it to the record-only test (gate-cache-key review r4 F3), and c51e53e5 removed that test (pre-review attack of gate-no-stamp F3: nothing reads the row pass). Against a base that still has this name, the test is removed; the entry for the renamed name covers a base that has it.",
     "commit": "d394654903366c51f0c727d9788223cbef69b666"
   },
   {
