@@ -201,6 +201,13 @@ test("a file the parser cannot read, and a scope path that matches no file, are 
   assert.equal(broken.status, 1, broken.out);
   assert.match(broken.out, finding("GREEN-PATH", "the shell parser cannot read this file", D + "40-broken.sh:2"));
 
+  // A file git lists and the checker cannot read is not an empty file with no finding.
+  const gone = tree(t, { [D + "40-gone.sh"]: '#!/usr/bin/env bash\n[ -n "$1" ] || exit 0\nnode judge.js\n' });
+  fs.rmSync(path.join(gone.repo, D + "40-gone.sh"));
+  const unread = gone.run("--all");
+  assert.equal(unread.status, 1, unread.out);
+  assert.match(unread.out, finding("GREEN-PATH", "could not be read", D + "40-gone.sh:1"));
+
   const moved = tree(t, { [D + "40-fine.sh"]: "#!/usr/bin/env bash\nnode judge.js\n" });
   moved.git("rm", "-q", "--cached", "scripts/build/local-build.sh");
   const all = moved.run("--all");
