@@ -29,13 +29,12 @@ done
 [ -n "$as" ] && [ -n "$rev" ] || fail "$USAGE"
 head="$(git rev-parse --verify --quiet "$rev^{commit}")" || fail "unknown revision: $rev"
 store="${PARENTODO_REVIEW_RECEIPTS_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-review-receipts}"
-CARRIED="baseSha headSha range reviewer author kind verdict reportPath laneReportPath laneStatus reportSha256 laneReportSha256"
+CARRIED="baseSha headSha range reviewer author kind scope verdict reportPath laneReportPath laneStatus reportSha256 laneReportSha256"
 # The store holds the copy a hash field names, with those bytes.
 copy_ok() {
   local sum
   sum="$(field "$2" "$1")"
-  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] && [ -f "$store/reports/$sum.md" ] \
-    && [ "$( { sha256sum < "$store/reports/$sum.md" 2>/dev/null || shasum -a 256 < "$store/reports/$sum.md"; } | cut -d' ' -f1)" = "$sum" ]
+  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] && [ -f "$store/reports/$sum.md" ] && [ "$(sha256_of "$store/reports/$sum.md")" = "$sum" ]
 }
 
 tmp=""
@@ -76,6 +75,8 @@ rerecord() {
     esac
   done
   [ "$self" -eq 0 ] || args+=(--self)
+  receipt_scope "$receipt" || fail "$SCOPE_REASON"
+  [ "$RECEIPT_SCOPE" != merge ] || args+=(--merge-only)
   tmp="$(mktemp -d "$store/.rerecord.XXXXXX")"
   PARENTODO_REVIEW_RECEIPTS_DIR="$tmp" "$BASH" "$SCRIPT_DIR/review-receipt.sh" "${args[@]}" > /dev/null
   new="$tmp/${receipt##*/}"

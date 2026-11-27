@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Sourced by review-receipt.sh: verify-report, the check of the review and lane reports behind an APPROVE receipt.
 # Reads each report through stored_report (lib/report-store.sh). Uses fail, field, resolve_commit, is_self_receipt,
-# independent_rejection, on_integration_line, merge_own_paths, FULL_SHA, PROG, RECEIPTS_DIR and the rules of the other
-# lib files from the caller.
+# independent_rejection, on_integration_line, merge_own_paths, merge_scope_rule, FULL_SHA, PROG, RECEIPTS_DIR and the
+# rules of the other lib files from the caller.
 
 merged_heads_into() {
   local var_name="$1"
@@ -84,7 +84,10 @@ cmd_verify_report_one() {
 
 # The review and lane reports behind the APPROVE receipt file covering, whose head is rev_sha.
 receipt_reports() {
-  local covering="$1" rev_sha="$2" report_path report_file
+  local covering="$1" rev_sha="$2" report_path report_file scope lane_head
+  merge_scope_rule "$covering" "$rev_sha" || fail "$SCOPE_REASON"
+  scope="$RECEIPT_SCOPE"
+  lane_head="$MERGE_FIRST"
   report_path="$(field reportPath "$covering")"
   stored_report "$covering" reportSha256 "$report_path" "" review || fail "$RULE_REASON"
   report_file="$STORED_FILE"
@@ -126,4 +129,6 @@ receipt_reports() {
     fi
   fi
   printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
+  # A merge-only receipt rests on the receipt of the lane head under the merge, so that one's reports are checked too.
+  [ "$scope" != merge ] || cmd_verify_report_one "$lane_head"
 }

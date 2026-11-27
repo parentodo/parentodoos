@@ -2,7 +2,7 @@
 # Review receipts: a merge is impossible without an APPROVE receipt.
 #
 #   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> --evidence <lane report> [--allow-non-head]
+#          --report <path> --evidence <lane report> [--allow-non-head] [--merge-only]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
 #   verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report on the receipt that covers it
@@ -24,6 +24,9 @@
 # clone sees them. PARENTODO_REVIEW_RECEIPTS_DIR overrides that location for CI checkouts
 # that carry receipts from another job.
 # reports/<sha256>.md there holds the copy of each report a receipt names.
+# --merge-only records a short merge review: the reviewer judged only how the lane resolved its merge of dev/build (the
+# range is <merged-in dev/build parent>..<merge>). The receipt says "scope": "merge" and counts only on top of an APPROVE
+# receipt of the merge's first parent (lib/merge-scope.sh). A receipt with no scope covers the full range it names.
 # --self records the lane's own review (--reviewer is the lane name, --report its report) as
 # <head-sha>.self.json with kind "self". It only counts when every file in the landing range
 # is docs or tests and no test was removed or renamed (self_eligible); otherwise an
@@ -70,6 +73,8 @@ source "$SCRIPT_DIR/lib/direct-exempt.sh"
 source "$SCRIPT_DIR/lib/legacy-cutoff.sh"
 # shellcheck source=scripts/review/lib/report-store.sh
 source "$SCRIPT_DIR/lib/report-store.sh"
+# shellcheck source=scripts/review/lib/merge-scope.sh
+source "$SCRIPT_DIR/lib/merge-scope.sh"
 # shellcheck source=scripts/review/lib/verify-report.sh
 source "$SCRIPT_DIR/lib/verify-report.sh"
 
@@ -140,7 +145,7 @@ usage() {
 }
 
 cmd_record() {
-  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0
+  local range="" reviewer="" author="" verdict="" report="" evidence="" allow_non_head=0 self=0 merge_only=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --range) [ $# -ge 2 ] || fail "--range needs a value"; range="$2"; shift 2 ;;
@@ -151,6 +156,7 @@ cmd_record() {
       --evidence) [ $# -ge 2 ] || fail "--evidence needs a value"; evidence="$2"; shift 2 ;;
       --allow-non-head) allow_non_head=1; shift ;;
       --self) self=1; shift ;;
+      --merge-only) merge_only=1; shift ;;
       *) fail "unknown argument: $1" ;;
     esac
   done
@@ -178,6 +184,11 @@ cmd_record() {
   [ -n "$base_sha" ] || fail "could not resolve base $base"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
+  fi
+
+  if [ "$merge_only" -eq 1 ]; then
+    [ "$self" -eq 0 ] || fail "MERGE-ONLY: a self receipt cannot be merge-only. Fix: record the short merge review as an independent receipt (--reviewer, --author, --evidence), or record the lane's own review with --self and no --merge-only."
+    merge_only_shape "$head_sha" "$base_sha" "--merge-only records a review of one merge of dev/build into a lane" || fail "$SCOPE_REASON"
   fi
 
   local kind=independent suffix="" lane_status=""
@@ -222,6 +233,7 @@ cmd_record() {
     [ -z "$author" ] || printf '  "author": "%s",\n' "$(json_escape "$author")"
     printf '  "recordedBy": "%s",\n' "$(json_escape "$(recorder_identity)")"
     printf '  "kind": "%s",\n' "$kind"
+    [ "$merge_only" -eq 0 ] || printf '  "scope": "merge",\n'
     printf '  "verdict": "%s",\n' "$verdict"
     printf '  "reportPath": "%s",\n' "$(json_escape "$report")"
     printf '  "reportSha256": "%s",\n' "$report_sha"
@@ -290,7 +302,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" scope_fail="" own_fail="" rejected=""
   # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
   # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
@@ -323,6 +335,7 @@ verify_with() {
           # already contains leaves none of that out. --base from verify-merge is merge-base(first, merged), so this is
           # the same test there; a range start (check-review-receipts A..B) can sit before a lane that branched later.
           if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$first_parent"; then continue; fi
+          merge_scope_rule "$file" "$merged_parent" || { scope_fail="${scope_fail:-$SCOPE_REASON}"; continue; }
           if is_self_receipt "$file"; then
             [ -z "$(independent_rejection "$r_head")" ] || continue
             # Judge exactly what the merge lands: its first parent against the merge commit. A range start before the
@@ -373,6 +386,7 @@ verify_with() {
       verdict_fail="${verdict_fail:-$file}"
       continue
     fi
+    merge_scope_rule "$file" "$rev_sha" || { scope_fail="${scope_fail:-$SCOPE_REASON}"; continue; }
     if is_self_receipt "$file"; then
       rejected="$(independent_rejection "$r_head")"
       if [ -n "$rejected" ]; then
@@ -393,6 +407,9 @@ verify_with() {
   fi
   if [ -n "$self_fail" ]; then
     fail "$self_fail"
+  fi
+  if [ -n "$scope_fail" ]; then
+    fail "$scope_fail"
   fi
   if [ -n "$own_fail" ]; then
     fail "$own_fail"

@@ -15,8 +15,6 @@ HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
 # A store file is a receipt of head only under the name record and import give it: <head>.json or <head>.self.json.
 receipt_named() { local name="${1##*/}"; [[ "$name" =~ $HEAD_RECEIPT ]] && [ "${name%%.*}" = "$2" ]; }
 
-sha256_of() { { sha256sum < "$1" 2>/dev/null || shasum -a 256 < "$1"; } | cut -d' ' -f1; }
-
 # STORED_SHA holds the hash. The copy is hashed, not the source, so the name always matches the bytes kept.
 store_report() {
   local tmp
@@ -137,6 +135,8 @@ import_rule() {
   case "$name" in "$head.json") [ "$kind" = independent ] || return 1 ;; "$head.self.json") [ "$kind" = self ] || return 1 ;; *) return 1 ;; esac
   [[ "$(field baseSha "$receipt")" =~ $FULL_SHA ]] || { RULE_REASON="IMPORT: $name has no baseSha"; return 1; }
   case "$verdict" in APPROVE|REQUEST_CHANGES) ;; *) RULE_REASON="IMPORT: $name has verdict \"$verdict\""; return 1 ;; esac
+  receipt_scope "$receipt" || { RULE_REASON="$SCOPE_REASON"; return 1; }
+  if [ "$RECEIPT_SCOPE" = merge ] && [ "$kind" != independent ]; then RULE_REASON="MERGE-ONLY: $name is a self receipt with scope \"merge\", which record never writes"; return 1; fi
   for key in reportSha256 laneReportSha256; do
     sum="$(field "$key" "$receipt")"
     if [ -z "$sum" ]; then

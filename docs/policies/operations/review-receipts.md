@@ -4,7 +4,7 @@
 
 ## 저장과 종류
 
-- `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt*.test.js` 11개 파일(공용 헬퍼는 `review-receipt.fixture.js`)이다. 테스트마다 실제 git 저장소를 만들어 느리므로, 실패 시 다시 돌리는 preflight 의 파일당 120초 제한을 한 파일이 넘지 않도록 관심사별로 나눠 둔다.
+- `review/review-receipt.sh`: 독립 리뷰 영수증 게이트. `record --range <base>..<head> --reviewer <id> --author <id> --verdict APPROVE|REQUEST_CHANGES --report <path> --evidence <lane report>`가 `<git-common-dir>/parentodo-review-receipts/<head-sha>.json`을 쓰고, `verify [--base <sha>] [<rev>]`와 `verify-merge`가 APPROVE 영수증이 범위를 덮는지 확인한다. 테스트는 `scripts/review/review-receipt*.test.js` 17개 파일(공용 헬퍼는 `review-receipt.fixture.js`)이다. 테스트마다 실제 git 저장소를 만들어 느리므로, 실패 시 다시 돌리는 preflight 의 파일당 120초 제한을 한 파일이 넘지 않도록 관심사별로 나눠 둔다.
 
 - **self 영수증** (`review/review-receipt.sh record --self`): 독립 리뷰 없이 레인 자신의 리뷰로 머지할 수 있는 예외다. `--reviewer` 는 레인 이름, `--report` 는 레인 보고서 경로이고 나머지 인자(`--range`, `--verdict`, `--evidence`, `--allow-non-head`)는 같다. 영수증 JSON 에 `"kind": "independent" | "self"` 가 들어가며 `kind` 가 없는 레거시 영수증은 independent 로 본다. self 영수증은 `<head>.self.json` 에 저장되어 독립 영수증(`<head>.json`)을 덮어쓰지 못하고, 영수증을 고를 때는 독립 영수증이 항상 먼저다. 같은 head 에 독립 REQUEST_CHANGES 가 있으면 self APPROVE 로 우회할 수 없다.
 
@@ -33,7 +33,7 @@
 
 ## 오류 사유
 
-- 영수증 불일치 오류는 해당 rev 와 관련된 영수증만 사유로 든다: rev 를 덮는데 base 가 줄 밖이면 `wrong base`, rev 이전에서 끝나면 `does not cover`, 둘 다 아닌 다른 레인의 영수증은 무시하고 `no receipt for` 로 떨어진다. 보고 순서는 verdict, self, 자체 내용, base, cover, none 이다.
+- 영수증 불일치 오류는 해당 rev 와 관련된 영수증만 사유로 든다: rev 를 덮는데 base 가 줄 밖이면 `wrong base`, rev 이전에서 끝나면 `does not cover`, 둘 다 아닌 다른 레인의 영수증은 무시하고 `no receipt for` 로 떨어진다. 보고 순서는 verdict, self, scope(`MERGE-ONLY`·`SCOPE`), 자체 내용, base, cover, none 이다.
 
 ## 훅 없이 검증 (CI, --no-verify)
 
@@ -64,6 +64,7 @@
 ## 순서 규칙의 배경
 
 - **영수증 순서 규칙**: 영수증의 base 는 그 레인 head 의 **조상**이어야 검증을 통과한다. 그러므로 `git merge dev/build` → 병합된 트리에서 green → `record --range dev/build..HEAD` 순서를 지킨다. 병합 전에 기록하면 형식은 맞지만 존재하지 않는 diff 범위를 주장해 훅이 거부한다(2026-11-12 `birth` 레인에서 실제 발생). dev/build 가 여러 번 움직이는 병렬 라운드에서 이 순서를 어기기 쉽다.
+- **머지만 본 리뷰** (`record --merge-only`, 2026-11-27): 레인이 dev/build 를 머지한 뒤 그 머지의 해결만 판정한 짧은 머지 리뷰는 `record --merge-only --range <병합된 dev/build 부모>..<머지 커밋>` 으로 기록하며, 영수증에 `"scope": "merge"` 가 남는다(`scope` 가 없는 영수증은 범위 전체를 리뷰한 것이다). 이 영수증은 자기 head 인 그 머지 커밋 하나만 덮고, 그 머지의 첫 부모(머지 전 레인 head)에 레인이 dev/build 에서 갈라진 지점부터 덮는 자기 APPROVE 영수증이 있어 그것이 같은 규칙으로 `verify` 를 통과할 때만 받아들인다(`verify`, `verify-merge`, `check-review-receipts.sh`, `verify-report` 모두. `verify-report` 는 첫 부모 영수증의 보고서도 검사한다). 첫 부모의 영수증도 merge-only 이면 그 아래로 내려가며 연속 8개까지만 허용한다. 그래서 짧은 머지 리뷰 하나가 레인 전체의 리뷰로 통하지 않는다. 머지 뒤에 범위 전체를 리뷰해 `--merge-only` 없이 한 번 기록한 영수증은 전과 같이 통과한다. 머지 커밋이 아니거나, 범위가 병합 부모에서 시작하지 않거나, 병합 부모가 로컬 dev/build 에 없거나, self 영수증이면 `MERGE-ONLY` 로 거부하고, `scope` 값이 `merge` 가 아니면(빈 값 포함) `SCOPE` 로 거부한다(`record`, `verify`, `import`, `rerecord-copies.sh`). export/import 와 다시 기록은 `scope` 를 그대로 옮긴다. 규칙은 `review/lib/merge-scope.sh`, 테스트는 `scripts/review/review-receipt-merge-only.test.js`.
 
 ## 영수증 강화 규칙 (2026-11-21)
 
