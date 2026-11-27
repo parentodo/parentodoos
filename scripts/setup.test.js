@@ -411,6 +411,7 @@ test("50-functions-tests.sh --warm fills the shared cache once, links nothing an
   put(path.join(root, "scripts/verify/checks.d/50-functions-tests.sh"), fs.readFileSync(path.join(repo, "scripts/verify/checks.d/50-functions-tests.sh"), "utf8"));
   libLink(path.join(root, "scripts/build/build-paths.sh"), fs.readFileSync(path.join(repo, "scripts/build/build-paths.sh"), "utf8"));
   put(path.join(root, "scripts/build/lib/functions-deps.sh"), fs.readFileSync(path.join(repo, "scripts/build/lib/functions-deps.sh"), "utf8"), 0o644);
+  put(path.join(root, "scripts/build/lib/proc-start.sh"), fs.readFileSync(path.join(repo, "scripts/build/lib/proc-start.sh"), "utf8"), 0o644);
   put(path.join(root, "functions/package.json"), "{}\n", 0o644);
   put(path.join(root, "functions/package-lock.json"), "{}\n", 0o644);
   const npmLog = path.join(root, "npm.log");

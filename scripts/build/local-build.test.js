@@ -1205,6 +1205,25 @@ test("local-build refuses to build when the Firestore rules suite fails", async 
   assert.match(xcodebuildCalls(fixture)[0] ?? "", /^build-for-testing /, "the build waited for the rules suite");
 });
 
+// With --skip-preflight nothing else stops it: the functions phase ran npm test on an install made for an older
+// package-lock.json, and passed on the old deps (review of 2e8c8d06).
+test("the functions phase refuses a functions/node_modules installed for another package-lock.json", async (t) => {
+  const fixture = makeFixture(t);
+  const functions = path.join(fixture.root, "functions");
+  const versions = (v) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/firebase-admin": { version: v } } }) + "\n";
+  fs.writeFileSync(path.join(functions, "package-lock.json"), versions("2.0.0"));
+  fs.mkdirSync(path.join(functions, "node_modules", "firebase-admin"), { recursive: true });
+  fs.writeFileSync(path.join(functions, "node_modules", "firebase-admin", "package.json"), "{}\n");
+  fs.writeFileSync(path.join(functions, "node_modules", ".package-lock.json"), versions("1.0.0"));
+  const stale = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"] });
+  assert.notEqual(stale.status, 0, stale.stdout + stale.stderr);
+  assert.match(stale.stdout + stale.stderr, /Cloud Functions tests FAILED/);
+  assert.match(fs.readFileSync(passLog(fixture, "functions"), "utf8"), /functions\/node_modules was installed for another package-lock\.json/);
+  fs.writeFileSync(path.join(functions, "node_modules", ".package-lock.json"), versions("2.0.0"));
+  const current = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"] });
+  assert.doesNotMatch(current.stdout + current.stderr, /Cloud Functions tests FAILED/);
+});
+
 test("failing Cloud Functions tests fail the build with their log tail", async (t) => {
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "functions,app"], environment: { PARENTODO_FUNCTIONS_TEST_STUB_RC: "3" } });
