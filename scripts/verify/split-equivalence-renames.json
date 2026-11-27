@@ -194,5 +194,12 @@
     "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
     "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
     "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/SwiftSourceScanTests.swift",
+    "from": "slashesThatAreNotRegex",
+    "to": "slashesReadAsCodeOrFlagged",
+    "reason": "ssp-r1 (attacker 4): the old name said every input stays code, but its fourth input is flagged as an ambiguous slash since 83faefa0. The test keeps all four inputs, asserts no diagnostic and the call line for the first three, and asserts the line-1 ambiguousSlash for the fourth.",
+    "commit": "0000000"
   }
 ]

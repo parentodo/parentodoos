@@ -38,13 +38,26 @@ struct SwiftSourceScanTests {
         #expect(scan.matches(of: ".f(").map(\.line) == [6])
     }
 
-    @Test("keeping literals keeps their text for a pin that reads it, and #if stays code")
+    @Test("keeping literals keeps their text for a pin that reads it")
     func keptLiterals() {
         let scan = SwiftSourceScan("#if DEBUG\napp.buttons[\n  \"Save now\"]\n#endif", keepingStringLiterals: true)
         let match = try? #require(scan.matches(of: "app.buttons[\"").first)
         #expect(match?.line == 2)
         #expect(match?.following.prefix(9) == "Save now\"")
-        #expect(SwiftSourceScan("#if DEBUG\nx.f()\n#endif").count(of: "#ifDEBUG") == 1)
+    }
+
+    @Test("a compiler directive and the rest of its line is not code, and one in a string or a comment is untouched")
+    func directives() {
+        #expect(Self.sdkLines("let db = Firestore\n#if DEBUG\n  .firestore()\n#else\n  .firestore()\n#endif\n") == [1])
+        #expect(Self.sdkLines("let db = Firestore\n  #if canImport(UIKit) // note\n  .firestore()\n  #endif\n") == [1])
+        #expect(SwiftSourceScan("#if DEBUG\nx.f()\n#elseif os(iOS)\n#endif").count(of: "#if") == 0)
+        let commented = SwiftSourceScan("#endif /* .analyticsScreen(\n.analyticsScreen( */\nx.f()\n")
+        #expect(commented.count(of: ".analyticsScreen(") == 0)
+        #expect(commented.matches(of: ".f(").map(\.line) == [3])
+        #expect(SwiftSourceScan("#ifDebug { x.f() }\n").count(of: ".f(") == 1)
+        let kept = SwiftSourceScan("let s = \"\"\"\n#if DEBUG x.f()\n\"\"\"\n", keepingStringLiterals: true)
+        #expect(kept.count(of: ".f(") == 1)
+        #expect(SwiftSourceScan("/*\n#if DEBUG\n*/ x.f()\n// #endif\ny.f()\n").matches(of: ".f(").map(\.line) == [3, 5])
     }
 
     private static func sdkLines(_ text: String, of needle: String = "Firestore.firestore(") -> [Int] {
@@ -81,13 +94,33 @@ struct SwiftSourceScanTests {
         #expect(kept.matches(of: #"app.buttons[""#).first?.following.prefix(5) == #"Save""#)
     }
 
-    @Test("a / that cannot open a regex (unbalanced ), or a space before the closing /) stays code")
-    func slashesThatAreNotRegex() {
+    @Test("a / before a ) or after an operand stays code, and a / that could open a regex on its line is flagged")
+    func slashesReadAsCodeOrFlagged() {
         let needle = ".signOut(reason:"
-        #expect(Self.sdkLines("let p = xs.reduce(1, /); try await session.signOut(reason: .x) // note\n", of: needle) == [1])
-        #expect(Self.sdkLines("let p = xs.reduce(1, /); try await session.signOut(reason: .x); let h = w/2\n", of: needle) == [1])
-        #expect(Self.sdkLines("let q = zip(a, b).map(/); session.signOut(reason: .x); let h = w/2\n", of: needle) == [1])
-        #expect(Self.sdkLines("let v = f(1, /b, session.signOut(reason: .x) /)\n", of: needle) == [1])
+        for code in [
+            "let p = xs.reduce(1, /); try await session.signOut(reason: .x) // note\n",
+            "let p = xs.reduce(1, /); try await session.signOut(reason: .x); let h = w/2\n",
+            "let q = zip(a, b).map(/); session.signOut(reason: .x); let h = w/2\n"
+        ] {
+            let scan = SwiftSourceScan(code)
+            #expect(scan.diagnostics.isEmpty, "\(code)")
+            #expect(scan.matches(of: needle).map(\.line) == [1], "\(code)")
+        }
+        let flagged = SwiftSourceScan("let v = f(1, /b, session.signOut(reason: .x) /)\n")
+        #expect(flagged.diagnostics == [SwiftSourceScan.Diagnostic(line: 1, problem: .ambiguousSlash)])
+    }
+
+    @Test("a bare regex in a later interpolation on a line is flagged, as in the first")
+    func regexInLaterInterpolation() {
+        for (code, line) in [
+            ("let s = \"\\(/.signOut(reason:)/)\"\n", 1),
+            ("let a = 1\nlet s = \"\\(a)\\(/.signOut(reason:)/)\"\n", 2),
+            ("let a = 1\nlet s = \"\\(a) txt \\(/.signOut(reason:)/)\"\n", 2),
+            ("let s = \"\"\"\n\\(g())\\(/.signOut(reason:)/)\n\"\"\"\n", 2)
+        ] {
+            let flagged = [SwiftSourceScan.Diagnostic(line: line, problem: .ambiguousSlash)]
+            #expect(SwiftSourceScan(code).diagnostics == flagged, "\(code)")
+        }
     }
 
     @Test("a CRLF file scans like an LF one, and a combining mark after a quote leaves it a quote")
@@ -98,13 +131,15 @@ struct SwiftSourceScanTests {
         #expect(Self.sdkLines("let s = \"\u{301}x\"; let db = Firestore.firestore()\n") == [1])
     }
 
-    /// A call shape a reviewer wrote, lexed by swiftc 6.3 in Swift 6 mode. The pin must read the call lines the compiler
-    /// reports, or refuse the file. P1 and P3 put the quote or the // after an escaped /, Q1 hides a #/ in a bare regex,
-    /// Q3 spaces the regex after unsafe. The D1
-    /// rows put a comment opener, a quote or a #/ inside a backticked name, D2 glues a keyword to the name before it with
-    /// a /**/ comment, and D3 spells a needle inside a bare regex. E1 and E2 put a keyword after a range operator, E3 and
-    /// E4 put an escaped space or a no-break space before the closing /, and E5 a no-break space after the opening /. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail
-    /// only type checking.
+    /// A call shape a reviewer wrote, lexed by swiftc 6.3 in Swift 6 mode. The pin must read the call lines the
+    /// compiler reports, or refuse the file. P1 and P3 put the quote or the // after an escaped /, Q1 hides a #/ in a
+    /// bare regex, Q3 spaces the regex after unsafe. The D1 rows put a comment opener, a quote or a #/ inside a
+    /// backticked name, D2 glues a keyword to the name before it with a /**/ comment, and D3 spells a needle inside a
+    /// bare regex. E1 and E2 put a keyword after a range operator, E3 and E4 put an escaped space or a no-break space
+    /// before the closing /, and E5 a no-break space after the opening /. F1 splits a call around #if DEBUG ... #else
+    /// ... #endif. A1, I4, I5 and the M rows spell a needle in a bare regex inside an interpolation, the first on its
+    /// line or one after another interpolation or text. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail only type
+    /// checking.
     struct AttackCase: Sendable, CustomTestStringConvertible {
         enum Reading: Sendable {
             case calls([Int])
@@ -126,6 +161,7 @@ struct SwiftSourceScanTests {
     }
 
     static let attackCases: [AttackCase] = [
+        AttackCase("A1_analytics_interp_phantom", ##"import SwiftUI\##nstruct EditView: View { var body: some View { Text("e") } }\##nstruct V: View {\##n    @State var show = false\##n    let n = 1\##n    var body: some View {\##n        Text(verbatim: "\(n)\(/.analyticsScreen(edit)/)").sheet(isPresented: $show) { EditView() }\##n    }\##n}\##n"##, ".analyticsScreen(", .refused(line: 7)),
         AttackCase("C1_extregex_escaped_close", ##"let r = #/a\/#"b/#; try await session.signOut(reason: .x); let t = "q"\##nprint(r, t)\##n"##, ".signOut(reason:", .calls([1])),
         AttackCase("C10_case_regex", ##"let s = "a"\##nswitch s {\##ncase /"/: try await session.signOut(reason: .x)\##ndefault: break\##n}\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 3)),
         AttackCase("C11_division_after_close_generic", ##"let w = 4\##nlet a = Array<Int>(repeating: w/2, count: 1)\##ntry await session.signOut(reason: .x)\##nprint(a)\##n"##, ".signOut(reason:", .calls([3])),
@@ -164,6 +200,7 @@ struct SwiftSourceScanTests {
         AttackCase("E3_escaped_space_before_close", ##"let a = /"\ /; try await session.signOut(reason: .x); let b = /"\ /\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("E4_nbsp_before_close", ##"let a = /"\##u{A0}/; try await session.signOut(reason: .x); let b = /"\##u{A0}/\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("E5_nbsp_after_open", ##"let a = /\##u{A0}"/; try await session.signOut(reason: .x); let b = /\##u{A0}"/\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("F1_postfix_if", ##"let db = Firestore\##n#if DEBUG\##n  .firestore()\##n#else\##n  .firestore()\##n#endif\##nprint(db)\##n"##, "Firestore.firestore(", .calls([1])),
         AttackCase("F2", ##"let r = /[)"]/; let db = Firestore.firestore(); let t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 1)),
         AttackCase("F4", ##"import RegexBuilder\##nlet r = Regex {\##n    "a"\##n    /"/\##n}\##nlet db = Firestore.firestore()\##nlet t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 4)),
         AttackCase("G2_if_regex", ##"let s = "a"\##nif /"/.firstMatch(in: s) == nil { try await session.signOut(reason: .x) }\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
@@ -173,6 +210,12 @@ struct SwiftSourceScanTests {
         AttackCase("G7_custom_postfix_slash", ##"postfix operator /\##npostfix func / (x: Int) -> Int { x / 2 }\##nlet w = 2\##nlet a = (w/); try await session.signOut(reason: .x); let b = w/1\##nprint(a, b)\##n"##, ".signOut(reason:", .calls([4])),
         AttackCase("G8_else_regex", ##"let s = "a"\##nlet c = true\##nif c { } else { _ = s.contains(/"/) }\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 3)),
         AttackCase("G9_guard_regex", ##"let s = "a"\##nguard /"/.firstMatch(in: s) == nil else { fatalError() }\##ntry await session.signOut(reason: .x)\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("I4_interp_phantom", ##"let a = 1\##nlet s = "\(a)\(/.signOut(reason:)/)"\##nprint(s)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("I5_interp_first_phantom", ##"let s = "\(/.signOut(reason:)/)"\##nprint(s)\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("M2_text_between", ##"let a = 1\##nlet s = "\(a) txt \(/.signOut(reason:)/)"\##nprint(s)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("M3_call_first", ##"func g() -> Int { 1 }\##nlet s = "\(g())\(/.signOut(reason:)/)"\##nprint(s)\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("M4_multiline_newline_between", ##"let a = 1\##nlet s = """\##n\(a)\##n\(/.signOut(reason:)/)\##n"""\##nprint(s)\##n"##, ".signOut(reason:", .refused(line: 4)),
+        AttackCase("M5_multiline_same_line", ##"let a = 1\##nlet s = """\##n\(a)\(/.signOut(reason:)/)\##n"""\##nprint(s)\##n"##, ".signOut(reason:", .refused(line: 3)),
         AttackCase("P1_escaped_slash_before_quote", ##"let a = /\/"/; try await session.signOut(reason: .x); let b = /\/"/\##nprint(a, b)\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("P3_escaped_slash_before_close", ##"let r = /a\//; try await session.signOut(reason: .x)\##nprint(r)\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("Q1_hash_slash_in_bare_regex", ##"let a = /x#/; try await session.signOut(reason: .x)\##n// done /#\##nprint(a)\##n"##, ".signOut(reason:", .refused(line: 1)),
