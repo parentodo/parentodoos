@@ -15,6 +15,8 @@ LEGACY_BEFORE=8756773e4aedfe7bb932609a7c5a6a8b857223b9
 
 REPORT_SHA='^[0-9a-f]{64}$'
 HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
+# A store file is a receipt of head only under the name record and import give it: <head>.json or <head>.self.json.
+receipt_named() { local name="${1##*/}"; [[ "$name" =~ $HEAD_RECEIPT ]] && [ "${name%%.*}" = "$2" ]; }
 
 sha256_of() { { sha256sum < "$1" 2>/dev/null || shasum -a 256 < "$1"; } | cut -d' ' -f1; }
 

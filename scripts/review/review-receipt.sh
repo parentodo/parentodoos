@@ -257,6 +257,9 @@ cmd_verify() {
   local cover="${out##*$'\n'}"
   printf '%s\n' "${out%$'\n'*}"
   [ "$with_report" -eq 1 ] || return 0
+  local scanned=""
+  for file in "${found[@]}"; do [ "$file" != "$cover" ] || scanned=1; done
+  [ -n "$scanned" ] || fail "verify chose $cover, which is no receipt file that verify read from $RECEIPTS_DIR"
   receipt_reports "$cover" "$(field headSha "$cover")"
 }
 
@@ -295,6 +298,7 @@ verify_with() {
           r_base="$(field baseSha "$file")"
           r_head="$(field headSha "$file")"
           [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || continue
+          receipt_named "$file" "$r_head" || continue
           is_ancestor "$r_base" "$merged_parent" || continue
           is_ancestor "$merged_parent" "$r_head" || continue
           # The merge lands what the merged parent has and the first parent lacks, and a receipt base the first parent
@@ -321,6 +325,7 @@ verify_with() {
     r_head="$(field headSha "$file")"
     r_verdict="$(field verdict "$file")"
     [[ "$r_base" =~ $FULL_SHA ]] && [[ "$r_head" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha and headSha must be full commit SHAs, as record writes them)"
+    receipt_named "$file" "$r_head" || continue
     # A receipt only explains a failure when it is about this rev: it covers rev (so its base is what is wrong) or it
     # starts and ends on rev's line before rev (so it stops short). Any other receipt is some other lane's.
     if ! is_ancestor "$rev_sha" "$r_head"; then

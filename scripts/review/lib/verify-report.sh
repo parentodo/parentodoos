@@ -42,6 +42,7 @@ cmd_verify_report_one() {
   for file in "$RECEIPTS_DIR"/*.json; do
     [ -f "$file" ] || continue
     ! is_self_receipt "$file" || continue
+    receipt_named "$file" "$rev_sha" || continue
     if [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; then covering="$file"; break; fi
   done
   [ -z "$covering" ] || [[ "$(field baseSha "$covering")" =~ $FULL_SHA ]] || fail "malformed receipt: $covering (baseSha must be a full commit SHA, as record writes it)"
@@ -49,6 +50,7 @@ cmd_verify_report_one() {
     for file in "$RECEIPTS_DIR"/*.json; do
       [ -f "$file" ] || continue
       is_self_receipt "$file" || continue
+      receipt_named "$file" "$rev_sha" || continue
       { [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; } || continue
       [[ "$(field baseSha "$file")" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha must be a full commit SHA, as record writes it)"
       [ -z "$(independent_rejection "$rev_sha")" ] || continue
