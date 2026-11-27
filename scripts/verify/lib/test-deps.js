@@ -226,6 +226,13 @@ function testDeps(config) {
     }
     const folders = [...paths].filter((one) => one.endsWith("/"));
     for (const one of [...paths]) if (one !== test && !one.startsWith(NOTE) && folders.some((folder) => one !== folder && one.startsWith(folder))) paths.delete(one);
+    // A path git ignores (a test's own run file, such as .firebase-emulators.functions-suite.<pid>.json) is never in a
+    // staged change or a push, so it can select nothing; listing it would only make the list differ on each run.
+    const plain = [...paths].filter((one) => one !== test && one !== "*" && !one.startsWith(NOTE));
+    if (plain.length) {
+      const ignored = spawnSync("git", ["check-ignore", "--stdin", "-z"], { cwd: root, input: plain.join("\0") + "\0", encoding: "utf8" });
+      if (ignored.status === 0) for (const one of ignored.stdout.split("\0")) paths.delete(one);
+    }
     return paths;
   }
 

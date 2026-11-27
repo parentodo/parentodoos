@@ -1,0 +1,102 @@
+#!/bin/bash
+# run-checks: push-range
+# SCRIPT_TESTS: the script tests (scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js).
+# --staged runs only the script tests that the staged change can affect: a staged test file, and
+# every test that loads or reads a staged path according to scripts/verify/script-test-deps.txt
+# (scripts/verify/script-test-deps.js --select; the list is recorded by running the tests under a read tracer). It
+# prints one line that says which tests were selected and why. The selected tests run under the tracer, and a read
+# that the list lacks fails the commit. A change to the selector harness, and any selector error, runs the full set.
+# A change no test reads runs none. Every run first checks, without running a test, that the list names exactly the
+# script test files on disk (--current), so a new or renamed test without an entry fails.
+# A command that is not node (bash, git, ...) is not traced: the files its arguments name and the files a named shell
+# script sources by a literal path select the test, nothing else it reads does. The merge gate runs every script
+# test (preflight check_script_tests), so what the hook misses fails there.
+# scripts/verify/script-test-gate-only.txt names a few long tests the hook never runs (unless the file itself is staged);
+# each one a change selects is named on a "deferred to the gate: <file>" line.
+# At most 4 files run at once (or half the cores, if fewer), and one at a time while scripts/build/gate-running.sh says a
+# merge gate runs on this Mac (the M4 gate quiet rule: no multi-file node --test beside a gate).
+# --all (by hand, CI, and a push whose range changes the check harness) only checks that the list names every script
+# test file (--current): the merge gate runs every script test, and a full run here would add minutes to each push.
+# Usage: $(basename "$0") --staged | --all   (exit 0 pass, 1 violation)
+set -euo pipefail
+root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
+mode="${1:---all}"
+case "$mode" in --staged|--all) ;; *) echo "usage: $0 --staged|--all" >&2; exit 2 ;; esac
+deps="$root/scripts/verify/script-test-deps.js"
+# Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
+unset NODE_TEST_CONTEXT
+# Set by run-checks.sh for this check. A script test that runs a check on its own fixture repo would check this tree
+# instead (the tokens, doc-cite and functions-link tests failed that way in the hook).
+unset PARENTODO_CHECK_ROOT
+# One line for the person at the terminal: the runner shows a check's output only when it fails.
+say() { { printf '%s\n' "$1" >&3; } 2>/dev/null || printf '%s\n' "$1" >&2; }
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "SCRIPT_TESTS:NODE_MISSING: node is not installed, so the script tests cannot run, at scripts/verify/script-test-deps.js:1. Fix: brew install node, or run: make setup INSTALL=1" >&2
+  exit 1
+fi
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+if [ "$mode" = "--staged" ]; then
+  # Every staged path, deletions included. Through a file, because a shell variable cannot hold the NUL separators
+  # and a git failure must stop the check.
+  (cd "$root" && node scripts/verify/lib/changed-paths.js --staged -z) > "$work/changed"
+  [ -s "$work/changed" ] || exit 0
+fi
+(cd "$root" && node "$deps" --current)
+if [ "$mode" = --all ]; then
+  say "SCRIPT_TESTS: --all checks only that scripts/verify/script-test-deps.txt names every script test file; the merge gate runs them all."
+  exit 0
+fi
+
+plan=full
+selected=()
+if [ "$mode" = "--staged" ]; then
+  # A selector that cannot answer (missing, crashed, unknown answer) means the full set, never no test.
+  answer="$(cd "$root" && node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""
+  plan="${answer%%$'\n'*}"
+  case "$plan" in
+    none) say "$(cat "$work/why")"; exit 0 ;;
+    full|some)
+      rest=""
+      [ "$answer" = "$plan" ] || rest="${answer#*$'\n'}"
+      while IFS= read -r one; do
+        [ -n "$one" ] || continue
+        selected+=("$one")
+        # Every selected path has to be a script test file of this tree; anything else is not an answer.
+        case "$one" in scripts/*.test.js|parentodo-ios/scripts/*.test.js) [ -f "$root/$one" ] || plan=broken ;; *) plan=broken ;; esac
+      done <<<"$rest"
+      if [ "$plan" = broken ] || [ "${#selected[@]}" -eq 0 ]; then plan=broken; else say "$(cat "$work/why")"; fi ;;
+    *) plan=broken ;;
+  esac
+  if [ "$plan" = broken ]; then
+    say "SCRIPT_TESTS: full set: selector error: scripts/verify/script-test-deps.js --select gave no usable answer ($(tail -n 1 "$work/why" 2>/dev/null || true))"
+  fi
+fi
+# Some script tests load the functions dependencies; the tree under check has none of its own.
+[ ! -f "$root/functions/package-lock.json" ] || "$root/scripts/verify/checks.d/50-functions-tests.sh" --link
+# How many files at once: half the cores, at most 4; one while a merge gate runs here, or when that cannot be told.
+jobs=1
+gate="$root/scripts/build/gate-running.sh"
+if [ -x "$gate" ] && ! "$gate" >/dev/null 2>&1; then
+  cores="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
+  jobs=$(( cores / 2 ))
+  [ "$jobs" -le 4 ] || jobs=4
+  [ "$jobs" -ge 1 ] || jobs=1
+elif [ -x "$gate" ]; then
+  say "SCRIPT_TESTS: a merge gate runs on this Mac (scripts/build/gate-running.sh), so the selected tests run one at a time."
+fi
+status=0
+case "$plan" in
+  broken) out="$(cd "$root" && node "$deps" --check 2>&1)" || status=$? ;;
+  *) out="$(cd "$root" && node "$deps" --run --jobs "$jobs" "${selected[@]}" 2>&1)" || status=$? ;;
+esac
+[ "$status" -ne 0 ] || exit 0
+log="$(mktemp "${TMPDIR:-/tmp}/parentodo-script-tests.XXXXXX")"
+printf '%s\n' "$out" > "$log"
+printf '%s\n' "$out" | grep -E '^(not ok |✖ )' | sed -n '1,20p' >&2 || true
+echo "SCRIPT_TESTS: the whole test output is in $log" >&2
+if ! printf '%s\n' "$out" | grep -E '^SCRIPT_TESTS:' >&2; then
+  echo "SCRIPT_TESTS:TESTS_FAILED: script tests failed (listed above) at scripts:1. Fix: run node --test on each file named above, then fix each failing test." >&2
+fi
+exit 1

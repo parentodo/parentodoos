@@ -116,6 +116,23 @@ Slow checks (the rest take under a second; measured on the M4)
   selected), a dynamic import() of an ES module, a test that replaces an fs function, a child process that clears
   NODE_OPTIONS, and node's own reads of package.json, .npmrc and node_modules (those files select the full set). functions-test-deps.test.js fails when functions/ gains one of the middle two; a run with no trace
   for a test fails as FUNCTIONS:DEPS_UNTRACED.
+- 53-script-tests.sh: the script tests (scripts/**/*.test.js, parentodo-ios/scripts/**/*.test.js), selected the same way
+  from scripts/verify/script-test-deps.txt (scripts/verify/script-test-deps.js, the same tracer and the same modes
+  through scripts/verify/lib/test-deps.js). --staged runs the selected files under the tracer, at most 4 at once (or
+  half the cores), and one at a time while scripts/build/gate-running.sh says a merge gate runs on this Mac. Every run
+  first checks without a test run that the list names exactly the script test files on disk and that each line of the
+  gate-only list is a script test (--current), so a new or renamed test without an entry fails. A change to the
+  selector harness (the tracer, lib/test-deps.js, the selector, the list, the gate-only list, this check) runs the full
+  set. --all (a push whose range changes the check harness, so any change under scripts/ but a test) runs only
+  --current: the merge gate runs every script test. scripts/verify/script-test-gate-only.txt names at most 6 long
+  tests, each with a reason, that the hook never runs unless the test file itself is staged; each one a change selects
+  is named on a "SCRIPT_TESTS: deferred to the gate: <file> (<reason>)" line.
+  A command that is not node (bash, git, swiftlint, ...) is not traced. The repo files and folders its arguments name
+  are inputs, and so are the files a named shell script sources by a literal path (one level: "$SCRIPT_DIR/...",
+  "$(dirname "$0")/...", "$REPO_DIR/...", "$ROOT/...", "$root/...", or a repo path). The list names each such command
+  on a "#child <command> <paths>|cwd" line, which never selects a test by itself. So this check declares push-range
+  although its --staged can miss a file such a command reads by other means (cat, a folder git lists): the merge gate
+  runs every script test (preflight check_script_tests), and only there can such a change fail.
 - 13-doc-source-paths.sh: 2 to 5 seconds on --all.
 - 43-formal-model.sh: about 5 seconds on an idle M4 (TLC trace export and diff; 23 to 27 s measured under heavy load),
   only when the change touches the formal date scheduler model, its coverage.txt files or its trace fixtures. The full

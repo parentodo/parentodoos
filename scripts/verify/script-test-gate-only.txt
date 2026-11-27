@@ -1,0 +1,10 @@
+# Script tests the git hook never runs, only the merge gate (preflight check_script_tests). One line each:
+# <test file><TAB><one-line reason>. Keep it short (at most 6): no commit can fail one of these tests. A staged test
+# file of this list still runs. When a change selects one, check 53 prints "deferred to the gate: <file>".
+# The seconds are one untraced run alone on the M4 (2026-11-27).
+scripts/build/build-slot.test.js	38 s, the second-longest selected file; every change to scripts/build/lib/m4-simulator.sh or build-paths.sh selects it
+scripts/build/local-build-replay.test.js	29 s; the replay table, cache and simulator spread on made-up suites in fixture checkouts
+scripts/build/ui-test-simulator.test.js	17 s; the UI-test simulator scripts with stubbed xcrun and simctl
+scripts/review/review-receipt-merge.test.js	32 s; merge receipts over many fixture histories; the other review-receipt-*.test.js files still run
+scripts/verify/hook-checks.test.js	23 s, and it reads most of the tree, so nearly every script change selects it
+scripts/verify/merge-gate.test.js	11 s; fixture merge gates of run-merge-gate.sh

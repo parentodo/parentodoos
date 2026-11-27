@@ -394,7 +394,7 @@ test("a progress line that a check writes to descriptor 3 reaches the terminal a
 test("only the slow checks whose --staged is complete declare push-range", () => {
   const dir = path.join(__dirname, "checks.d");
   const declared = fs.readdirSync(dir).filter((name) => name.endsWith(".sh") && fs.readFileSync(path.join(dir, name), "utf8").split("\n").slice(0, 10).includes("# run-checks: push-range"));
-  assert.deepEqual(declared.sort(), ["10-swiftlint.sh", "11-architecture.sh", "32-arch-baseline-sites.sh", "43-formal-model.sh", "46-swiftlint-ratchet.sh", "50-functions-tests.sh"]);
+  assert.deepEqual(declared.sort(), ["10-swiftlint.sh", "11-architecture.sh", "32-arch-baseline-sites.sh", "43-formal-model.sh", "46-swiftlint-ratchet.sh", "50-functions-tests.sh", "53-script-tests.sh"]);
 });
 
 test("every check in the real checks.d is executable in git and named <NN>-<name>.sh", () => {
