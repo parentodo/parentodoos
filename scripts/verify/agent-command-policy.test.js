@@ -560,6 +560,15 @@ test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-
     "node -e 'require(\"./scripts/verify/merge-gate\")'",
     "node -e 'require(\"child_process\").execSync(\"git update-ref refs/gates/full/x HEAD\")'",
     "echo f56e2fce5fa20000000000000000000000000000 > .git/refs/gates/full/f56e2fce5fa20000000000000000000000000000",
+    // gate-cache-key lane: the replay cache and the render stamps are pass stores too (lib/replay-cache.sh, render-skip.sh).
+    "printf '%s 2026-11-26 1100\\n' abc > .git/parentodo-replay-cache/replay-FormalAnchorGraphReplayRest.abc",
+    "cp old.coverage.json \"$(git rev-parse --git-common-dir)/parentodo-replay-cache/replay-X.abc.coverage.json\"",
+    "touch .git/parentodo-render-suites.render.stamp",
+    "echo abc > .git/parentodo-render-suites.render.stamp",
+    // Review r1 B2: the cache folder override points the replay cache at a folder no path rule knows.
+    "PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/verify/run-merge-gate.sh",
+    "export PARENTODO_REPLAY_CACHE_DIR=/tmp/fake",
+    "env PARENTODO_REPLAY_CACHE_DIR=/tmp/fake scripts/local-build.sh --gate",
   ]) {
     assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
   }
@@ -578,6 +587,9 @@ test("allows the runners, pass lookups, the store's tests and reading the store"
     "git show-ref | grep parentodo-checks",
     "git log -1 refs/parentodo-checks/all/f56e2fce5fa20000000000000000000000000000",
     "ls .git/parentodo-gate-rows",
+    "ls -t .git/parentodo-replay-cache",
+    "cat .git/parentodo-render-suites.render.stamp",
+    "PARENTODO_REPLAY_NO_CACHE=1 scripts/local-build.sh --phase unit",
     "cat .git/parentodo-checked-trees",
     "grep -rn parentodo-checked-trees scripts",
     "echo refs/parentodo-checks",

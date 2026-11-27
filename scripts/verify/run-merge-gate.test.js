@@ -75,11 +75,20 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.deepEqual(fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).sort(), ["one\n", "two\n"]);
   assert.match(r.stdout, /\[gate\] 1 +passed +\d+\.\ds +0 +echo one/);
   assert.match(r.stdout, /\[gate\] 2 +passed +\d+\.\ds +0 +echo two/);
+});
+
+// Review gate-cache-key r4 F3: a pass is a ref its own user can write, so the merge gate runs every row on a tree it
+// passed before. Pre-review attack F3: no lane build reads a row pass, so the gate writes none.
+test("the merge gate runs a row again on a tree it passed before, and records no row pass", (t) => {
+  const l = lane(t, ['echo ran >> "$TMPDIR/ran"']);
+  const first = gate(l);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
   const again = gate(l);
   assert.equal(again.status, 0, again.stdout + again.stderr);
-  const tree = git(l.repo, "rev-parse", "HEAD^{tree}").slice(0, 12);
-  assert.match(again.stdout, new RegExp("^already passed on tree " + tree + ": echo one$", "m"));
-  assert.match(again.stdout, new RegExp("^already passed on tree " + tree + ": echo two$", "m"));
+  assert.doesNotMatch(again.stdout, /already passed/);
+  assert.match(again.stdout, /\[gate\] 1 +passed +\d+\.\ds +0 +echo ran/);
+  assert.equal(fs.readFileSync(path.join(l.dir, "ran"), "utf8"), "ran\nran\n");
+  assert.equal(git(l.repo, "for-each-ref", "refs/parentodo-checks/"), "", "the gate recorded a row pass");
 });
 
 // Review r2 of doc-line-cite-checks: a lane that adds a cites-at marker takes its doc out of the drift check, so the

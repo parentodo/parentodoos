@@ -4,8 +4,8 @@
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push] [--session <label>]
 #   scripts/verify/run-merge-gate.sh --fetch-stamps     get the stamps another Mac sent with --push; runs no row
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
-# except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), logs each row to its own
-# file and skips rows that passed on this tree before (PARENTODO_GATE_NO_CACHE=1 runs them all).
+# except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own
+# file. Every row runs, also one that passed on this tree before.
 # The gate holds the dev/build lock of this Mac (scripts/build/lib/flock-unit.sh, kind gate) from before the first row
 # until this script ends: one gate at a time, and no push beside it. While another gate or a push holds the lock, it
 # waits and prints the holder. --push sends the stamp from here, after gate-runner.js has ended and under that same lock.

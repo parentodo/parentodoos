@@ -2,10 +2,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { runRows, gateCache, parsePlan } = require("./gate-runner");
+const { runRows, parsePlan } = require("./gate-runner");
+const { GATES, afterFor } = require("./diff-risk");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -27,31 +27,6 @@ const alive = (pid) => {
   }
 };
 const waitFor = (f) => "for i in $(seq 1 1200); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
-
-function git(cwd, ...args) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  assert.equal(r.status, 0, "git " + args.join(" ") + "\n" + r.stderr);
-  return r.stdout.trim();
-}
-
-// A repo with one commit, and xcodebuild/xcrun stubs whose output is the toolchain the cache key reads.
-function repo(t) {
-  const dir = tmp(t);
-  const bin = path.join(dir, "bin");
-  fs.mkdirSync(bin);
-  for (const tool of ["xcodebuild", "xcrun"]) {
-    fs.writeFileSync(path.join(bin, tool), "#!/bin/sh\ncat \"" + path.join(dir, tool + ".out") + "\"\n", { mode: 0o755 });
-    fs.writeFileSync(path.join(dir, tool + ".out"), tool + " 1\n");
-  }
-  const work = path.join(dir, "repo");
-  git(dir, "init", "-q", work);
-  git(work, "config", "user.email", "t@example.com");
-  git(work, "config", "user.name", "T");
-  fs.writeFileSync(path.join(work, "a.txt"), "a\n");
-  git(work, "add", ".");
-  git(work, "commit", "-qm", "base");
-  return { dir, work, env: sealedEnv({ PATH: bin + path.delimiter + process.env.PATH }) };
-}
 
 test("rows run at the same time: each row waits for a file the other writes", async (t) => {
   const dir = tmp(t);
@@ -117,61 +92,6 @@ test("the first failing row stops the others, kills their process groups, and st
   assert.equal(fs.existsSync(dir + "/queued-ran"), false);
 });
 
-test("a row that passed on this tree is not run again; a rerun after a failure runs only what did not pass", async (t) => {
-  const { dir, work, env } = repo(t);
-  const count = path.join(dir, "count");
-  const flaky = path.join(dir, "flaky");
-  const rows = ["echo x >> " + count, waitFor(count) + " && { [ -f " + flaky + " ] || { touch " + flaky + "; exit 1; }; }"];
-  const run = async () => {
-    const out = quiet();
-    const result = await runRows({ rows, cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...out });
-    return { result, out: out.lines.join("\n") };
-  };
-  const first = await run();
-  assert.deepEqual(first.result.rows.map((r) => r.state), ["passed", "failed"]);
-  const second = await run();
-  assert.deepEqual(second.result.rows.map((r) => r.state), ["hit", "passed"], second.out);
-  assert.match(second.out, new RegExp("^already passed on tree " + git(work, "rev-parse", "HEAD^{tree}").slice(0, 12) + ": echo x >> \\S+$", "m"));
-  const third = await run();
-  assert.deepEqual(third.result.rows.map((r) => r.state), ["hit", "hit"]);
-  assert.equal(third.result.ok, true);
-  assert.equal(fs.readFileSync(count, "utf8"), "x\n");
-});
-
-test("the row stamp key covers the tree, the command and the toolchain", async (t) => {
-  const { dir, work, env } = repo(t);
-  const once = async (rows, e = env) => (await runRows({ rows, cwd: work, logDir: tmp(t), cache: gateCache(work, e), ...quiet() })).rows.map((r) => r.state);
-  assert.deepEqual(await once(["true"]), ["passed"]);
-  assert.deepEqual(await once(["true"]), ["hit"]);
-  assert.deepEqual(await once(["true "]), ["passed"], "another command string");
-  fs.writeFileSync(path.join(dir, "xcrun.out"), "a new simulator runtime\n");
-  assert.deepEqual(await once(["true"]), ["passed"], "another runtime list");
-  fs.writeFileSync(path.join(dir, "xcodebuild.out"), "Xcode 99\n");
-  assert.deepEqual(await once(["true"]), ["passed"], "another Xcode");
-  fs.writeFileSync(path.join(work, "a.txt"), "b\n");
-  git(work, "commit", "-qam", "next");
-  assert.deepEqual(await once(["true"]), ["passed"], "another tree");
-  assert.deepEqual(await once(["true"]), ["hit"]);
-  assert.deepEqual(await once(["true"], { ...env, PARENTODO_GATE_NO_CACHE: "1" }), ["passed"], "PARENTODO_GATE_NO_CACHE=1");
-});
-
-test("a tree with uncommitted changes never stamps and never hits", async (t) => {
-  const { work, env } = repo(t);
-  const once = async () => (await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env).off ? null : gateCache(work, env), ...quiet() })).rows[0].state;
-  assert.deepEqual(gateCache(work, env).off, undefined);
-  fs.writeFileSync(path.join(work, "a.txt"), "dirty\n");
-  assert.equal(gateCache(work, env).off, "the tree has uncommitted changes");
-  assert.equal(await once(), "passed");
-  git(work, "checkout", "--", "a.txt");
-  assert.equal(await once(), "passed", "the dirty run left no stamp");
-  assert.equal(await once(), "hit");
-  const rowEdits = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  assert.equal(rowEdits.rows[0].state, "passed");
-  git(work, "checkout", "--", "a.txt");
-  const again = await runRows({ rows: ["echo edit >> a.txt"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  assert.equal(again.rows[0].state, "passed", "a row that edited a tracked file left no stamp");
-});
-
 // The functions emulator suite's fixed waits fail beside local-build's unit pass, so diff-risk.js AFTER makes it wait.
 const ORDER_ROWS = (dir) => [
   "touch " + dir + "/other.started; " + waitFor(dir + "/build.started"),
@@ -204,17 +124,6 @@ test("when the awaited row fails, the waiting row never starts and is reported a
   assert.equal(result.ok, false);
   assert.deepEqual(result.rows.map((r) => r.state), ["failed", "queued"]);
   assert.equal(fs.existsSync(dir + "/emulator.ran"), false);
-});
-
-// Not red on the runner without the order: there the waiting row starts at once and passes. It guards against a
-// waiting row that never starts because its awaited row never "passed" in this run.
-test("a cache hit on the awaited row lets the waiting row start at once", { timeout: 300000 }, async (t) => {
-  const { dir, work, env } = repo(t);
-  await runRows({ rows: ["true"], cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  const rows = ["true", "echo ran >> " + dir + "/ran"];
-  const result = await runRows({ rows, after: { [rows[1]]: rows[0] }, cwd: work, logDir: tmp(t), cache: gateCache(work, env), ...quiet() });
-  assert.deepEqual(result.rows.map((r) => r.state), ["hit", "passed"]);
-  assert.equal(fs.readFileSync(dir + "/ran", "utf8"), "ran\n");
 });
 
 test("an order that names a missing row, or waits in a cycle, is refused before any row starts", (t) => {
@@ -291,4 +200,38 @@ test("a row that ends leaves no watcher", async (t) => {
   const result = await runRows({ rows: ["true", "exit 4"], cwd: dir, logDir: dir, ...quiet() });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "failed"]);
   for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 600000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
+});
+
+// BASH_ENV runs in each bash before its command. This one records what a row's own bash sees and ends it there, so
+// no real row command runs (HOME is a temporary folder too, so a missed row cannot reach ~/.local/bin/buildslot).
+test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true, so no row can read a recorded pass", async (t) => {
+  const dir = tmp(t);
+  const seen = path.join(dir, "seen.txt");
+  const rowList = path.join(dir, "rows.txt");
+  fs.writeFileSync(path.join(dir, "bash-env.sh"), "if grep -qxF -- \"$BASH_EXECUTION_STRING\" '" + rowList + "'; then printf '%s\\t%s\\n' \"${MERGE_GATE-unset}\" \"$BASH_EXECUTION_STRING\" >> '" + seen + "'; exit 0; fi\n");
+  const saved = Object.fromEntries(["BASH_ENV", "HOME", "MERGE_GATE"].map((k) => [k, process.env[k]]));
+  t.after(() => {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  });
+  Object.assign(process.env, { BASH_ENV: path.join(dir, "bash-env.sh"), HOME: dir });
+  delete process.env.MERGE_GATE;
+  const tiers = Object.entries(GATES).filter(([, rows]) => rows.length);
+  assert.ok(tiers.length > 0, "diff-risk.js GATES has no row");
+  for (const [tier, rows] of tiers) {
+    fs.writeFileSync(rowList, rows.join("\n") + "\n");
+    fs.rmSync(seen, { force: true });
+    const result = await runRows({ rows, after: afterFor(tier), cwd: dir, logDir: tmp(t), ...quiet() });
+    assert.equal(result.ok, true, tier + ": " + result.rows.map((r) => r.state + " " + r.cmd).join("; "));
+    const lines = fs.readFileSync(seen, "utf8").trim().split("\n").map((line) => line.split("\t"));
+    assert.deepEqual(lines.map(([, cmd]) => cmd).sort(), [...rows].sort(), tier + ": a row was not seen");
+    for (const [value, cmd] of lines) assert.equal(value, "true", tier + " row " + cmd + " has MERGE_GATE=" + value);
+  }
+});
+
+// local-build.sh sets MERGE_GATE=false unless given --gate, and what it runs (run-checks.sh, the render and replay
+// stamps) reads that value, so a local-build row without --gate would read recorded passes inside the merge gate.
+test("every local-build.sh row of every tier in diff-risk.js GATES passes --gate", () => {
+  const rows = Object.values(GATES).flat().filter((row) => /\blocal-build\.sh\b/.test(row));
+  assert.ok(rows.length > 0, "diff-risk.js GATES has no local-build.sh row");
+  for (const row of rows) assert.match(row, /\s--gate(\s|$)/, row);
 });
