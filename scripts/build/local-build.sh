@@ -121,6 +121,10 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+if [ "$FORMAL_CHECKED_BY_GATE" = true ] && [ "$MERGE_GATE" != true ]; then
+  echo "$LOG_PREFIX ERROR: --formal-checked-by-gate needs --gate: only the full merge gate's own step ran check.sh on this tree. Fix: drop the flag, so the unit phase judges the formal model itself" >&2
+  exit 1
+fi
 case "$GATE_ANCHOR_REPLAY_PASS" in
   on) ;;
   off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;

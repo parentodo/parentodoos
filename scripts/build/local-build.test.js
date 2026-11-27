@@ -587,6 +587,19 @@ test("--phase rejects an unknown name before taking a build slot", async (t) => 
   assert.equal(fs.existsSync(argvLog), false, "a build slot was taken for a bad --phase");
 });
 
+test("--formal-checked-by-gate without --gate is refused before taking a build slot, in either flag order", async (t) => {
+  const fixture = makeFixture(t);
+  const argvLog = stubBuildSlot(fixture);
+  const environment = { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog };
+  const alone = await runLocalBuild(fixture, { args: ["--formal-checked-by-gate", "--phase", "unit"], environment });
+  assert.equal(alone.status, 1, alone.stdout + alone.stderr);
+  assert.match(alone.stderr, /ERROR: --formal-checked-by-gate needs --gate/);
+  assert.equal(fs.existsSync(argvLog), false, "a build slot was taken for a refused --formal-checked-by-gate");
+  const withGate = await runLocalBuild(fixture, { args: ["--formal-checked-by-gate", "--gate", "--phase", "unit,bogus"], environment });
+  assert.doesNotMatch(withGate.stderr, /--formal-checked-by-gate needs --gate/, "with --gate the flag is accepted, before or after it");
+  assert.match(withGate.stderr, /unknown phase 'bogus'/);
+});
+
 test("--phase and --skip-tests together are refused", async (t) => {
   const fixture = makeFixture(t);
   const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--skip-tests", "--phase", "ui"] });
