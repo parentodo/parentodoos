@@ -8,7 +8,7 @@ import CryptoKit
 // MARK: - Protocol (Foundation-only types in signatures)
 
 @MainActor
-protocol AuthRepositoryProtocol: Sendable {
+protocol AuthRepositoryProtocol: AccountReauthenticating {
     /// Check if user has persisted session. Returns AuthResult if signed in.
     func currentAuthResult() -> AuthResult?
 
@@ -48,14 +48,30 @@ protocol AuthRepositoryProtocol: Sendable {
 
     /// Sign out current user.
     func signOut() throws
+
+    /// Withdraw the access the user granted through a sign-in provider (Google). Best effort.
+    func disconnectProvider() async
+
+    /// Calls the handler whenever Firebase Auth has no user, including a sign-out the SDK forces.
+    func observeSignedOut(_ handler: @escaping @MainActor () async -> Void)
 }
 
 // MARK: - Implementation
+
+/// The launch check's definitive answer that the persisted session is over: the account is gone or
+/// disabled, or its refresh token was revoked (review r1 B1). Any other failure, a network error included,
+/// is not an answer, and the launch keeps the session and the offline queue.
+struct SessionEnded: Error, Equatable {
+    /// The server said the account no longer exists (userNotFound), as opposed to a session that ended on an
+    /// account that may be live (revoked, expired or disabled). Only a gone account erases the device (r2 B3).
+    var accountGone = false
+}
 
 @MainActor
 final class AuthRepository: AuthRepositoryProtocol {
 
     private var currentNonce: String?
+    private var signedOutListener: AuthStateDidChangeListenerHandle?
 
     func currentAuthResult() -> AuthResult? {
         guard let user = Auth.auth().currentUser else { return nil }
@@ -64,8 +80,28 @@ final class AuthRepository: AuthRepositoryProtocol {
 
     func validateCurrentSession() async throws -> AuthResult? {
         guard let user = Auth.auth().currentUser else { return nil }
-        _ = try await user.getIDTokenResult(forcingRefresh: true)
+        do {
+            _ = try await user.getIDTokenResult(forcingRefresh: true)
+        } catch where Self.endsSession(error) {
+            throw SessionEnded(accountGone: Self.isAccountGone(error))
+        }
         return mapUser(user, providerID: user.providerData.first?.providerID ?? "unknown")
+    }
+
+    nonisolated static func isAccountGone(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == AuthErrorDomain && AuthErrorCode(rawValue: nsError.code) == .userNotFound
+    }
+
+    nonisolated static func endsSession(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        guard nsError.domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: nsError.code) else { return false }
+        switch code {
+        case .userNotFound, .userDisabled, .invalidUserToken, .userTokenExpired:
+            return true
+        default:
+            return false
+        }
     }
 
     func signInWithGoogle(presenting window: Any) async throws -> AuthResult {
@@ -171,6 +207,22 @@ final class AuthRepository: AuthRepositoryProtocol {
         } catch {
             CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "signOut"]))
             throw error
+        }
+    }
+
+    func disconnectProvider() async {
+        guard GIDSignIn.sharedInstance.currentUser != nil else { return }
+        do {
+            try await GIDSignIn.sharedInstance.disconnect()
+        } catch {
+            CrashLogger.record(DiagnosticEvent(error: error, context: ["action": "disconnectProvider"]))
+        }
+    }
+
+    func observeSignedOut(_ handler: @escaping @MainActor () async -> Void) {
+        signedOutListener = Auth.auth().addStateDidChangeListener { _, user in
+            guard user == nil else { return }
+            Task { @MainActor in await handler() }
         }
     }
 

@@ -182,6 +182,20 @@
     "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
   },
   {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: a vanished line passes and is reported on the terminal",
+    "to": "js: DOC_LINE_DRIFT: a vanished line fails with the by-hand message",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: text that is not unique in the parent is not judged",
+    "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
     "file": "scripts/build/local-build.test.js",
     "from": "js: --gate adds an anchor pass after the unit pass; without it there is no anchor pass",
     "to": "js: --gate runs the merge-gate=only replay row of the anchor shards; without it that row does not run",

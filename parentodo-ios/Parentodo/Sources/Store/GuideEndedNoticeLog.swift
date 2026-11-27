@@ -87,7 +87,7 @@ struct GuideEndedNotice: Codable, Equatable, Sendable {
 @Observable @MainActor
 final class GuideEndedNoticeLog {
     static let shared = GuideEndedNoticeLog()
-    private static let key = "guide_ended_notices"
+    nonisolated static let storageKey = "guide_ended_notices"
 
     @ObservationIgnored private let defaults: UserDefaults
     private(set) var notices: [GuideEndedNotice]
@@ -118,9 +118,14 @@ final class GuideEndedNoticeLog {
         save()
     }
 
+    func eraseAll() {
+        notices = []
+        defaults.removeObject(forKey: Self.storageKey)
+    }
+
     /// A stored list that no longer decodes is dropped: a lost notice is copy, not data.
     private static func load(from defaults: UserDefaults) -> [GuideEndedNotice] {
-        guard let data = defaults.data(forKey: key) else { return [] }
+        guard let data = defaults.data(forKey: storageKey) else { return [] }
         do {
             return try JSONDecoder().decode([GuideEndedNotice].self, from: data)
         } catch {
@@ -131,7 +136,7 @@ final class GuideEndedNoticeLog {
 
     private func save() {
         do {
-            defaults.set(try JSONEncoder().encode(notices), forKey: Self.key)
+            defaults.set(try JSONEncoder().encode(notices), forKey: Self.storageKey)
         } catch {
             CrashLogger.record(DiagnosticEvent(domain: "GuideEndedNoticeLog", code: 2, message: "encode failed"))
         }

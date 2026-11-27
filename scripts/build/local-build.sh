@@ -312,7 +312,16 @@ fi
 # when scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads
 # (functions-test-deps.js --check). Through run-checks.sh a pass of --all on this tree, from a push or an earlier gate,
 # is not run again; a --staged or --range pass, which ran only the selected tests, never counts.
-run_functions_tests() { "$SCRIPT_DIR/../verify/run-checks.sh" --all --only 50-functions-tests; }
+source "$SCRIPT_DIR/lib/functions-deps.sh"
+# An install for another package-lock.json ran these tests on its old deps, while the gate refuses it (review of 2e8c8d06).
+# A cached --all pass of check 50 is keyed by the tree, not by node_modules, so this guard runs first.
+run_functions_tests() {
+  if functions_deps_stale "$REPO_DIR/functions/node_modules" "$REPO_DIR/functions/package-lock.json"; then
+    echo "ERROR: $FUNCTIONS_DEPS_STALE" >&2
+    return 1
+  fi
+  "$SCRIPT_DIR/../verify/run-checks.sh" --all --only 50-functions-tests
+}
 phase_selected rules && bg_start "Firestore rules suite" "$(pass_log rules)" "$SCRIPT_DIR/../verify/run-rules-suite.sh"
 phase_selected functions && bg_start "Cloud Functions tests" "$(pass_log functions)" run_functions_tests
 

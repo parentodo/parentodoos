@@ -3,7 +3,7 @@ import Observation
 
 @Observable @MainActor
 final class SettingViewModel {
-    private let authRepository: AuthRepositoryProtocol
+    private let session: SessionSigningOut
     private let appState: AppState
     private var userRepository: UserRepositoryProtocol?
     private var familyRepository: FamilyRepositoryProtocol?
@@ -30,18 +30,18 @@ final class SettingViewModel {
     var inviteURL: String?
     var inviteError: String?
 
-    init(authRepository: AuthRepositoryProtocol, appState: AppState) {
-        self.authRepository = authRepository
+    init(session: SessionSigningOut, appState: AppState) {
+        self.session = session
         self.appState = appState
     }
 
     init(
-        authRepository: AuthRepositoryProtocol,
+        session: SessionSigningOut,
         userRepository: UserRepositoryProtocol,
         familyRepository: FamilyRepositoryProtocol,
         appState: AppState
     ) {
-        self.authRepository = authRepository
+        self.session = session
         self.userRepository = userRepository
         self.familyRepository = familyRepository
         self.appState = appState
@@ -100,7 +100,7 @@ final class SettingViewModel {
         defer { isLoggingOut = false }
         do {
             eventEvidence.append("logout.auth.signOut.started")
-            try authRepository.signOut()
+            try await session.signOut(reason: .userRequested)
             eventEvidence.append("logout.auth.signOut.committed")
             LoginViewModel.clearPersistedPendingEmail()
             appState.pendingMagicLinkURL = nil

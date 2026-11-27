@@ -50,6 +50,7 @@ struct HomeDialogCaptureRenderTests {
     private var tabs: MainTabView {
         MainTabView(
             authRepository: MockAuthRepository(),
+            session: MockSession(),
             familyRepository: MockFamilyRepository(),
             userRepository: MockUserRepository()
         )

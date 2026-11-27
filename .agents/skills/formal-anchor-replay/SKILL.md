@@ -36,7 +36,7 @@ python3 -I .agents/skills/formal-anchor-replay/gen-anchor-table.py --oracle /tmp
 
 ## The Table and the goldens (step 6)
 
-The Table comes from the calendar oracle (clean room, design-calendar v2), not from the lane-local fallback. The oracle gives every Guide row the model needs. The header of `AnchorTable.tla` names the oracle commit (22827811).
+The Table comes from the calendar oracle (clean room, design-calendar v2), not from the lane-local fallback. The oracle gives every Guide row the model needs. The header of `AnchorTable.tla` names the oracle commit (7435bedf).
 
 Two ASSUMEs run at parse time:
 
@@ -51,11 +51,11 @@ Two ASSUMEs run at parse time:
   - G-7 B2, R2, +1 month: 04-30..05-29
   - G-8 B2, R2, +1 month +1 month = one +2 month offset: 05-31..06-29, not 05-30 (no drift)
   - G-9 B2, R2, +1 month then -1 month: back to 03-31..04-29
-  - G-10 B1, R2, -1 day: 02-28..03-27. This is the oracle lane's reading of G36 for a day move, not the owner's words. The code writes 02-28..03-30.
+  - G-10 B1, R2, -1 day: 02-28..03-30. A day move keeps the day count (owner decision 2026-11-25), as the code writes.
   - G-11 B1, R1, +1 month: 03-19..03-25 (7 days kept)
   - G-12 B1, R1, +37 days (a pinned-bridge offset): 03-28..04-03
 
-**The model's `Resolve` follows the contract, not the code, for the window end.** Owner decision G36 (SR-023): the end is the rule's duration from the shifted start. The code's `resolveWindow` moves the offset-zero end by the offset. They differ only for a month duration (R2): 34 of the 205 rows with |m| + |d| <= 4. The oracle's Node ledger already pins the code value (calendar-oracle-known.json in the functions test folder, CR-022/CR-043, on branch `formal/calendar-oracle`). codetoday.cfg does not carry this difference: no fix flag models it.
+**The model's `Resolve` follows the contract, not the code, for the window end.** Owner decision G36 (SR-023): for the month part of the offset, the end is the rule's duration from the shifted start. Owner decision 2026-11-25: the day part moves both ends by the same days. The code's `resolveWindow` moves the offset-zero end by the whole offset. They differ only for a month offset of a month duration (R2): 11 of the 205 rows with |m| + |d| <= 4 (34 before the 2026-11-25 decision). The oracle's Node ledger already pins the code value (calendar-oracle-known.json in the functions test folder, CR-022/CR-043, on branch `formal/calendar-oracle`). codetoday.cfg does not carry this difference: no fix flag models it.
 
 ## What the model checks (step 7)
 

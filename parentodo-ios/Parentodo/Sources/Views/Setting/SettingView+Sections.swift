@@ -45,6 +45,7 @@ extension SettingView {
                     backupSection
                     debugSection
                     logoutSection
+                    deleteAccountSection
                 }
                 .opacity(otherSectionOpacity)
             }
@@ -116,6 +117,22 @@ extension SettingView {
             .buttonStyle(.plain)
             .accessibilityIdentifier("setting-logout")
             .disabled(vm.isLoggingOut)
+        }
+    }
+
+    @ViewBuilder
+    private var deleteAccountSection: some View {
+        if accountDeletionViewModel != nil {
+            Button {
+                showAccountDeletion = true
+            } label: {
+                SettingFooterLabel(
+                    title: AppStrings.settings("settings.delete_account.title", defaultValue: "Delete Account"),
+                    ink: .accent
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("setting-delete-account")
         }
     }
 
