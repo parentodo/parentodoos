@@ -619,9 +619,15 @@ test("--phase unit,integration runs both coverage passes and the gate, and no UI
   assert.deepEqual(gateLog(fixture), [], "the viewer was probed although UI was not in scope");
 });
 
+const ANCHOR_OFF_LINE = "ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh";
+// The anchor pass switch in the fixture's copy of local-build.sh.
+const setAnchorPass = (fixture, value) => fs.writeFileSync(fixture.localBuild,
+  fs.readFileSync(fixture.localBuild, "utf8").replace(/^GATE_ANCHOR_REPLAY_PASS=off$/m, "GATE_ANCHOR_REPLAY_PASS=" + value));
+
 test("--gate adds an anchor pass after the unit pass; without it there is no anchor pass", async (t) => {
   const run = async (args) => {
     const fixture = makeFixture(t);
+    setAnchorPass(fixture, "on");
     const envLog = path.join(fixture.root, "xcodebuild-env.log");
     const result = await runLocalBuild(fixture, {
       args: ["--skip-preflight", ...args, "--phase", "unit"],
@@ -646,9 +652,28 @@ test("--gate adds an anchor pass after the unit pass; without it there is no anc
   assert.doesNotMatch(callFor(gate.fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
   assert.match(gate.result.stdout, /Running anchor tests on \S+ \(timeout: 13500s,/);
   assert.match(gate.result.stdout, /anchor tests passed/);
+  assert.ok(!(gate.result.stdout + gate.result.stderr).includes(ANCHOR_OFF_LINE), "an on switch prints no off line");
   const plain = await run([]);
   assert.deepEqual(xcresultPasses(plain.fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
   assert.deepEqual(Object.values(plain.flags).filter((v) => v !== "unset"), []);
+});
+
+test("the anchor pass is off by owner order: --gate runs no anchor pass and says so, at the start and at pass 1b", async (t) => {
+  assert.match(fs.readFileSync(path.join(__dirname, "local-build.sh"), "utf8"), /^GATE_ANCHOR_REPLAY_PASS=off$/m,
+    "owner order 2026-11-26: the switch stays off until the owner turns it on");
+  const fixture = makeFixture(t);
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--gate", "--phase", "unit"] });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(xcresultPasses(fixture).filter((p) => !p.startsWith("replay-")), ["unit"]);
+  assert.equal(result.stdout.split("\n").filter((line) => line.endsWith(ANCHOR_OFF_LINE)).length, 2, result.stdout);
+  assert.doesNotMatch(callFor(fixture, "unit"), /FormalAnchorGraphReplayTests/, "the unit pass keeps its every-16th anchor shards");
+  const plain = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--phase", "unit"] });
+  assert.ok(!plain.stdout.includes(ANCHOR_OFF_LINE), "a lane build is not the gate and prints no off line");
+  const bad = makeFixture(t);
+  setAnchorPass(bad, "maybe");
+  const refused = await runLocalBuild(bad, { args: ["--skip-preflight", "--gate", "--phase", "unit"] });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr + refused.stdout, /GATE_ANCHOR_REPLAY_PASS=maybe .* is not on or off/);
 });
 
 test("--phase rules,functions touches no simulator and no xcodebuild", async (t) => {

@@ -283,7 +283,7 @@ Orca 레인마다 사소한 수정 때마다 빌드를 요청하면 쿼터를 �
 | R4 | `parentodo-ios/fastlane/Fastfile:40-107,115-174` | plist, match, 서명, 아카이브, 업로드 |
 | R5 | `scripts/release/release-verify.sh:18-61` | 브랜치·HEAD·시뮬레이터·릴리스 게이트 |
 | R6 | `scripts/review/review-receipt.sh:19-20,77-93,225-245` | 리뷰 영수증과 보고서 경로·실행 수 |
-| R7 | `scripts/build/local-build.sh:239-243`, `scripts/build/sim-guard.sh:30,158` | 기준 커밋에서의 UDID 형식 검사와 부팅 상한 |
+| R7 | `scripts/build/local-build.sh:249-253`, `scripts/build/sim-guard.sh:30,158` | 기준 커밋에서의 UDID 형식 검사와 부팅 상한 |
 
 병렬 조사 기록은 별도 작업 트리에서 작성됐다. 그 작업 트리는 제거됐고, 세 보고서는 이 저장소 `docs/research/build/`에 복원했다. 세 레인 모두 같은 기준 커밋에서 시작했다.
 
