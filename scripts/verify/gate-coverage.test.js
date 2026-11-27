@@ -176,6 +176,40 @@ test("deleting any one check is reported by name", () => {
   }
 });
 
+// Ledger 169: a gate row's line copied into a trailing comment of another line is not the check. Each check's line is
+// moved out of the file into a comment at the end of the nearest earlier code line (a "#" comment in .sh, "//" in .js),
+// then the check must be reported missing, in whichever file the line lives (local-build inlines the scripts it runs).
+test("a check's line that survives only in a trailing comment is reported missing", () => {
+  let mutated = 0;
+  for (const check of CHECKS.filter((c) => c.line)) {
+    const cut = { ...disk, read: (rel) => commentOut(disk.read(rel), check.line, rel.endsWith(".js") ? "//" : "#") };
+    const before = [...new Set([check.file, ...(check.file === LOCAL_BUILD ? localBuildFiles() : [])])].filter((rel) => commentOut(disk.read(rel), check.line, "#") !== disk.read(rel));
+    if (!before.length) continue;
+    mutated += 1;
+    assert.deepEqual(missingChecks(GATES.full, cut), [check.name], check.name);
+  }
+  assert.ok(mutated >= 10, "only " + mutated + " checks had a line to move into a comment");
+});
+
+// Moves every line the pattern matches to a trailing comment of the nearest earlier line that is code.
+function commentOut(text, pattern, marker) {
+  if (text === null) return text;
+  const lines = text.split("\n");
+  const out = [];
+  for (const line of lines) {
+    if (!pattern.test(line)) { out.push(line); continue; }
+    let host = out.length - 1;
+    while (host >= 0 && (/^\s*($|#|\/\/|\}\s*$)/.test(out[host]) || /\\$/.test(out[host]))) host -= 1;
+    if (host < 0) return text;
+    out[host] += " " + marker + " " + line.trim();
+  }
+  return out.join("\n");
+}
+
+function localBuildFiles() {
+  return fs.readdirSync(path.join(ROOT, "scripts/build"), { recursive: true }).filter((n) => n.endsWith(".sh")).map((n) => "scripts/build/" + n);
+}
+
 test("dropping a phase from the local-build row, or the row itself, reports the checks that phase runs", () => {
   const row = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));
   const without = (phase) => GATES.full.map((r) => (r === row ? r.replace(/--phase\s+\S+/, (m) => m.split(/[\s,]/).filter((p) => p !== phase).join(",").replace("--phase,", "--phase ")) : r));

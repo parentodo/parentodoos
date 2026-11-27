@@ -1,0 +1,7 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+test("a comment-free copy of the helper is compared", () => {
+  const code = fs.readFileSync(path.join(__dirname, "helper.js"), "utf8").split("\n").filter((l) => !l.startsWith("//")).join("\n");
+  assert.ok(code.includes("module.exports"));
+});

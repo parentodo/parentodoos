@@ -132,3 +132,47 @@ test("today's tree passes check-test-hygiene with the committed baseline (--all)
   const run = spawnSync(process.execPath, [path.join(__dirname, "check-test-hygiene.js"), "--all"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
+
+// TEST_LINE_SCAN fixtures are files, so this test file holds no split("\n") of its own.
+const fixture = (name) => fs.readFileSync(path.join(__dirname, "fixtures", "test-hygiene", name), "utf8");
+const SWIFT_TEST = "parentodo-ios/ParentodoTests/FooTests.swift";
+const JS_TEST = "scripts/verify/foo.test.js";
+
+test("TEST_LINE_SCAN: the SignOutCallSiteTests of 8756773e, which counts calls line by line over Sources, is caught", () => {
+  const found = scan("parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift", fixture("SignOutCallSiteTests-8756773e.swift.fixture"));
+  assert.deepEqual(rules(found), ["TEST_LINE_SCAN:37"]);
+});
+
+test("TEST_LINE_SCAN: grepSwift of ForbiddenAPIsTests, which tests each split line, is caught", () => {
+  assert.deepEqual(rules(scan(SWIFT_TEST, fixture("grepSwift-ForbiddenAPIsTests.swift.fixture"))), ["TEST_LINE_SCAN:11"]);
+});
+
+test("TEST_LINE_SCAN: a comment stripper that splits lines and joins them back is not a scan", () => {
+  assert.deepEqual(scan(SWIFT_TEST, fixture("comment-strippers-8756773e.swift.fixture")), []);
+});
+
+test("TEST_LINE_SCAN: a Swift split with no source read, or no text test, is not flagged", () => {
+  const onlyData = 'func f(_ text: String) -> Int {\n  text.split(separator: "\\n").filter { $0.contains("a") }.count\n}';
+  assert.deepEqual(scan(SWIFT_TEST, onlyData), []);
+  const noTest = 'for case let url as URL in e where url.pathExtension == "swift" {\n  let n = try String(contentsOf: url).components(separatedBy: "\\n").count\n  #expect(n > 0)\n}';
+  assert.deepEqual(scan(SWIFT_TEST, noTest), []);
+});
+
+test("TEST_LINE_SCAN: the functions-test-deps.test.js line scan of functions sources is caught", () => {
+  assert.deepEqual(rules(scan(JS_TEST, fixture("functions-test-deps-test-261.js.fixture"))), ["TEST_LINE_SCAN:9"]);
+});
+
+test("TEST_LINE_SCAN: a node test that reads a header of 10 lines or fewer, a temp file, a re-join or a bare count is not flagged", () => {
+  for (const name of ["run-checks-header-read-396.js.fixture", "temp-file-lines.js.fixture", "comment-stripper-joined.js.fixture", "split-only-count.js.fixture"]) {
+    assert.deepEqual(scan(JS_TEST, fixture(name)), [], name);
+  }
+});
+
+test("TEST_LINE_SCAN: a second scan in a file whose baseline allows one is blocked with file:line and the fix", () => {
+  const text = fixture("functions-test-deps-test-261.js.fixture") + fixture("functions-test-deps-test-261.js.fixture");
+  const found = scan(JS_TEST, text);
+  assert.equal(found.length, 2);
+  const messages = lib.ratchet({ findings: found, scanned: [JS_TEST], rules: RULES, baseline: { TEST_LINE_SCAN: { [JS_TEST]: { count: 1, reason: "r" } } }, baselineName: "b.json", mode: "staged" });
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /^TEST_LINE_SCAN: .* at scripts\/verify\/foo\.test\.js:\d+, scripts\/verify\/foo\.test\.js:\d+\. This file has 2 but the baseline allows 1\. Fix: .*js-tokens\.js/);
+});

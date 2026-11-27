@@ -1,0 +1,20 @@
+    private static func grepSwift(pattern: String, under root: URL) throws -> [Match] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+
+        var results: [Match] = []
+        for case let url as URL in enumerator where url.pathExtension == "swift" {
+            let contents = try String(contentsOf: url, encoding: .utf8)
+            for (index, line) in contents.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                if line.contains(pattern) {
+                    results.append(Match(path: url, line: index + 1, text: String(line).trimmingCharacters(in: .whitespaces)))
+                }
+            }
+        }
+        return results
+    }
