@@ -42,11 +42,11 @@ const PINNED = {
   },
   ToggleOnly: {
     ran: {},
-    counted: { device: 646984, network: 7122, txn: 47946 },
+    counted: { device: 659118, network: 7133, txn: 41268 },
   },
   ScopeChange: {
-    ran: { "200 ok": 594, "400 invalid-argument incomplete_chain_scope": 1796 },
-    counted: { device: 205560, network: 0, txn: 6059 },
+    ran: { "200 ok": 810, "400 invalid-argument incomplete_chain_scope": 2708 },
+    counted: { device: 304671, network: 0, txn: 6059 },
   },
   Reorder: {
     ran: { "200 ok": 870, "400 failed-precondition stale_updated_at": 552 },
@@ -57,8 +57,8 @@ const PINNED = {
     counted: { device: 124123, network: 200, txn: 0 },
   },
   MissedShift: {
-    ran: { "200 ok": 357, "400 failed-precondition stale_updated_at": 1342, "400 invalid-argument incomplete_chain_scope": 2788 },
-    counted: { device: 309783, network: 0, txn: 5346 },
+    ran: { "200 ok": 519, "400 failed-precondition stale_updated_at": 1711, "400 invalid-argument incomplete_chain_scope": 4690 },
+    counted: { device: 693142, network: 0, txn: 6694 },
   },
 };
 
@@ -428,7 +428,7 @@ test("a shift Send sends the iOS client's request: the fixture entry plus only t
   assert.ok(later, "ShiftOnly has a server edge after a day change");
   const state = graph.states.get(later.src);
   const op = state.ops[slotOf(state, later.step.arg, later.step.path).op - 1];
-  const { data } = requestFor(graph.header, state, later, revisionClock(state), new Set());
+  const { data } = requestFor(graph.header.scenario, graph.header, state, later, revisionClock(state), new Set());
   // FormalSyncShiftRequests.swift drops the random operationId and the time_zone that follows the replay calendar.
   const added = Object.keys(data).filter((key) => !(key in shiftEntry(graph.header.scenario, op).request));
   assert.deepEqual(added.filter((key) => key !== "operationId" && key !== "time_zone"), [],

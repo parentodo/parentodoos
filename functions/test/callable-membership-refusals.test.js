@@ -43,6 +43,7 @@ const MEMBERSHIP = {
 const NOT_MEMBERSHIP = {
   lookupFamilyInvite: "reads an invite by token or short code before the caller joins any family",
   acceptJoinFamily: "joins a family; it refuses another user with auth_user_mismatch, not a membership reason",
+  deleteAccount: "deletes the caller's own account (requestAccountDeletion); any signed-in user may call it, in a family or not",
 };
 
 test("every exported callable is in exactly one table, so a new callable has to say how it refuses an ex-parent", () => {

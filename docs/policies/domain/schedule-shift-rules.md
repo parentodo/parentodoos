@@ -100,7 +100,7 @@
 - **결정 (2026-11-25, 리드, 시간대 규칙)**: 이동 요청은 `today` 대신 기기 시간대 `time_zone`(IANA id, 예: `America/Los_Angeles`, iOS는 보낼 때 `TimeZone.current.identifier`)을 싣는다. 연쇄와 단독, 직접 호출과 큐 배출 모두 같다. 서버는 요청을 평가할 때 자기 시각을 그 시간대의 civil date로 바꿔 과거 일정 검사(SR-080)를 한다. Foundation의 고정 오프셋 id(`TimeZone(secondsFromGMT:)`가 주는 `GMT+0530`, `GMT-0800`)는 실제 시간대 범위(UTC−12~UTC+14, 분은 60 미만) 안에서 그 오프셋으로 읽는다. 값이 있는데 문자열이 아니거나, 비었거나, 64자를 넘거나, IANA id 문법(`/`로 나눈 이름, 각 이름은 ASCII 글자·숫자·`_`·`+`·`-`, 첫 글자는 영문자)에 맞지 않거나(`+05:00`, U+2212 마이너스로 시작하는 `−23:59` 같은 오프셋 표기 포함), 범위 밖의 `GMT±HHMM`이거나, `Intl.DateTimeFormat`이 받지 않거나, 읽은 날이 UTC−12의 날짜보다 이르거나 UTC+14의 날짜보다 늦으면 `invalid_client_time_zone`(invalid-argument)으로 거부한다. 마지막 범위 검사는 런타임의 `Intl`이 무엇을 받든 과거 window를 현재로 만들 수 없게 한다(2026-11-26 리뷰 B1: Node 22와 26의 `Intl`은 U+2212 오프셋 id를 받는다). iOS는 이 거부를 재시도하지 않는다. `time_zone`은 내구 등록 비교(`assertChainShiftRegistration`)에 넣지 않는다. 다른 시간대에서 같은 operation을 다시 보내도 같은 요청이기 때문이다(SR-102, Q-09).
   - **이유**: 클라이언트가 찍은 today는 요청이 기기의 자정을 넘긴 뒤에 평가되면 하루 늦다. 보내는 중(토큰 갱신, 업로드, Functions cold start)에 자정이 지나거나, 멈춘 앱이 몇 시간 뒤에 요청을 보내면(보내기 주위에 background-task assertion이 없다) 어제 날짜가 실린다. 레인 server-q03(448967ff)은 서버 UTC 날짜 ±1일 안의 today를 믿었으므로 어제 끝나는 window를 쓸 수 있었다. M-SYNC에서 `NoPastWrite`가 5~7단계 만에 깨졌다. `max(클라이언트 today, earliestCivilToday)`로는 막을 수 없다. 자정 직후에는 UTC−12 날짜가 UTC−12보다 동쪽의 모든 시간대에서 아직 어제이므로, max가 오래된 값을 그대로 돌려준다. 더 좁은 경계(클라이언트 today ≥ 서버 UTC 날짜)는 UTC보다 서쪽 사용자를 하루에 여러 시간 잘못 거부한다(UTC−12 사용자는 하루 12시간). 서버가 평가하는 순간에 시간대로 날짜를 구하면 이 틈이 없고, 사용자의 실제 날짜를 쓰므로 잘못된 거부도 없다. 오프셋 표기는 IANA id가 아니다. Node 버전에 따라 받기도 하고, `-23:59`는 어떤 실제 시간대보다 이른 날을 만든다.
   - **받아들인 부작용**: 기기 시계가 틀려도 서버는 실제 날짜로 판단한다. 그래서 UI의 과거 검사(기기 시계)가 허용한 이동을 서버가 `window_end_before_today`로 거부할 수 있다.
-- **코드 반영 (서버, 2026-11-25, 레인 fix/server-q03-zone)**: callable이 `data.time_zone`을 읽어(`functions/src/index-todos.js:47`) `commitChainShift`의 마지막 인자로 넘긴다(`functions/src/index-todos.js:64`). `commitChainShift`는 `chainShiftRequestFields` 바로 뒤, Todo를 읽기 전에 `shiftCivilToday`(`functions/src/client-civil-today.js`)로 그 요청의 today를 구하고(`functions/src/chain-shift.js:148`), 그 today를 `planChainShiftCommit`에 넘긴다(`functions/src/chain-shift.js:205`). 그래서 pinned 연쇄 요청은 여전히 `invalid_chain_intent`가 먼저 나온다(SR-065, 모델의 거부 순서). `invalid_client_time_zone`은 invalid-argument로 매핑한다(`functions/src/index-todos.js:74-82`). 이 레인은 레인 fix/server-q03-shift-today의 `today` 규칙(`acceptedClientCivilToday`, `invalid_client_today`)을 이동에서 걷어 냈다. Guide 업그레이드는 여전히 `today`와 `acceptedClientCivilToday`를 쓴다(SR-029).
+- **코드 반영 (서버, 2026-11-25, 레인 fix/server-q03-zone)**: callable이 `data.time_zone`을 읽어(`functions/src/index-todos.js:47`) `commitChainShift`의 마지막 인자로 넘긴다(`functions/src/index-todos.js:64`). `commitChainShift`는 `chainShiftRequestFields` 바로 뒤, Todo를 읽기 전에 `shiftCivilToday`(`functions/src/client-civil-today.js`)로 그 요청의 today를 구하고(`functions/src/chain-shift.js:148`), 그 today를 `planChainShiftCommit`에 넘긴다(`functions/src/chain-shift.js:211`). 그래서 pinned 연쇄 요청은 여전히 `invalid_chain_intent`가 먼저 나온다(SR-065, 모델의 거부 순서). `invalid_client_time_zone`은 invalid-argument로 매핑한다(`functions/src/index-todos.js:74-82`). 이 레인은 레인 fix/server-q03-shift-today의 `today` 규칙(`acceptedClientCivilToday`, `invalid_client_today`)을 이동에서 걷어 냈다. Guide 업그레이드는 여전히 `today`와 `acceptedClientCivilToday`를 쓴다(SR-029).
 - **코드 미반영 (iOS, 별도 레인)**:
   - 이동 요청에 `time_zone`이 없다. `TodoScheduleShiftPayload`(`parentodo-ios/Parentodo/Sources/Models/TodoMutationOperation.swift:96`)의 배출과 `TodoLifecycleChainShiftRequest`(`parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIMethods.swift:26`)가 보낼 때의 `TimeZone.current.identifier`를 실어야 하고, `today`는 싣지 않는다(레인 fix/ios-shift-zone). 내구 operation payload에는 넣지 않는다. `invalid_client_time_zone`은 재시도 없는 거부로 알린다(일반 문구).
   - parity: iOS 레인이 고치면 `ShiftParityVectorTests+KnownDifferences.swift`(origin/formal/swift-replay)의 `today-ahead` 8개 vector가 같아져야 한다. 그 suite는 같아진 vector를 실패로 보므로 목록에서 함께 지운다. 벡터 생성기 `scripts/tools/generate-shift-parity-vectors.js:143`도 아직 서버를 `earliestCivilToday(now)`로 흉내 내므로 vector의 기기 today로 바꾸고 fixture를 다시 만든다.
@@ -235,7 +235,7 @@
 - **규칙**: 구독 anchor나 `birth_civil_date`가 없는 Guide Todo는 이동을 거부하지 않고 저장된 window를 요청한 만큼 옮기며 offset은 `relativeOffset`에 더하고, `anchor_backfill: "conflict"` 구독의 Todo만 이동을 거부한다.
 - **예외**: 서버 거부 코드는 `guide_anchor_conflict`, iOS는 `ErrorText.shiftAnchorNeedsReview`다. 서버 callable 오류 매핑에 이 코드가 없어 클라이언트에는 `internal`로 간다(SR-083).
 - **낡은 서술**: 다섯 문서가 "anchor를 해석하지 못하면 이동을 거부한다"고 적는다. 대체 출처는 ADR 0002:76과 이 규칙이다(S-01).
-- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "anchor를 아직 모르는 Todo의 이동", `functions/src/lifecycle-shift.js:97`(`anchorConflictTodoIds`), `functions/src/chain-shift.js:186`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleAnchor.swift:36`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:262`, `functions/test/fixtures/anchored-guide-shift.json`.
+- **출처**: `docs/adr/0002-civil-guide-anchor-on-subscription.md` "anchor를 아직 모르는 Todo의 이동", `functions/src/lifecycle-shift.js:97`(`anchorConflictTodoIds`), `functions/src/chain-shift.js:192`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleAnchor.swift:36`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreScheduleShift.swift:262`, `functions/test/fixtures/anchored-guide-shift.json`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "ADR 0002: only a backfill conflict subscription refuses a shift, not an anchor that is not known yet". `functions/test/anchored-guide-shift.test.js` › "shift of an anchored Guide Todo".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideShiftUnknownAnchorTests.swift` › chainShift, soloShift, conflictRefused.
@@ -463,7 +463,7 @@
 
 - **규칙**: 이동의 시작 Todo는 pending이어야 하며, 서버는 아니면 `target_not_pending`으로 거부한다.
 - **예외**: 없음. Swift `shiftWithChain`, `shiftSolo`, `shiftCustomTodo`가 모두 서버와 같이 거부한다(`requirePending` → `targetNotPending`, 화면 문구 `schedule.shift.error.target_not_pending`). 시트는 이 거부를 과거 일정 거부보다 먼저 보여 준다(모델의 순서 not_pending, past_window).
-- **출처**: `functions/src/chain-shift.js:157`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:107`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:194`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:257`.
+- **출처**: `functions/src/chain-shift.js:163`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:107`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:194`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:257`.
 - **TLA 모델**: wrong. `ShiftSolo`·`ShiftChain`에 상태 조건이 없어 done Todo도 옮긴다. (`formal/model-traces`로 다시 쓴 모델은 두 이동 모두 pending 대상만 받고 done 대상은 모델 밖에 둔다. 이 줄은 그 모델 기준으로 다시 확인하지 않았다.)
 - **Node 테스트**: no(`target_not_pending`을 고정한 테스트가 없다).
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftFromDoneTargetIsRefusedAndMovesNoSuccessor, test_chainShiftFromSkippedTargetIsRefused, test_chainShiftOfDoneCustomTodoIsRefused. `parentodo-ios/ParentodoTests/ScheduleEditChainDoneTargetTests.swift` › doneTargetDisablesChainModeAndApplyExplains. 단독: `parentodo-ios/ParentodoTests/ScheduleShiftSoloDoneTargetTests.swift` › soloShiftOfDoneGuideTargetIsRefused, customShiftOfDoneTargetIsRefused, doneGuideTargetSoloApplyExplains, doneCustomTargetIsRefusedBeforeThePastFloor.
@@ -473,7 +473,7 @@
 
 - **규칙**: 이동 요청은 범위 안 모든 Todo의 `updated_at`을 정확히 담아야 하며, 하나라도 다르면 `stale_updated_at`과 충돌 ID를 돌려주고 아무것도 쓰지 않는다.
 - **예외**: 시작 Todo가 첫 번째가 아니면 예전 클라이언트의 "전체 목록" 요청도 받는다.
-- **출처**: `docs/data-model-decisions.md` §2.8.3, `functions/src/lifecycle-shift.js:183`, `functions/src/lifecycle-shift.js:194`, `functions/src/chain-shift.js:168`.
+- **출처**: `docs/data-model-decisions.md` §2.8.3, `functions/src/lifecycle-shift.js:183`, `functions/src/lifecycle-shift.js:194`, `functions/src/chain-shift.js:174`.
 - **TLA 모델**: no.
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "chain shift commit rejects stale updated_at and reports the conflicting ids", "chain shift requires exact revision map and rejects caller-authored fields".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/FamilyDataStoreChainShiftTransactionTests.swift` › chainShiftTransactionFailureRollsBack.
@@ -538,7 +538,7 @@
 
 - **규칙**: 연쇄 후보는 시작 Todo와 `subscription_id`와 `subject_member_id`가 같은 pending Todo이며(iOS는 `guide_id`도 같아야 한다), done·skipped·archived는 옮기지도 않고 연쇄를 끊지도 않는다.
 - **예외**: 구독이 없는 Guide Todo는 서버가 `target_not_in_scope`, iOS가 `missingSubscriptionScope`로 거부한다. Custom Todo는 서버와 iOS `shiftWithChain` 모두에서 자기 하나가 범위가 된다(SR-067).
-- **출처**: `docs/data-model-decisions.md` §2.3 "Chain shift 중 done Todo 처리 (M8)", `functions/src/chain-shift.js:159`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:103`.
+- **출처**: `docs/data-model-decisions.md` §2.3 "Chain shift 중 done Todo 처리 (M8)", `functions/src/chain-shift.js:165`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:103`.
 - **TLA 모델**: wrong. `Scope`가 상태를 보지 않아 done Todo도 옮긴다.
 - **Node 테스트**: no. 후보 필터는 `commitChainShift`(Firestore 트랜잭션) 안에 있고, planner 테스트는 이미 거른 목록을 쓴다.
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftPastTargetTests.swift` › test_chainShiftFromPastTargetKeepsTargetAndLaterSameSubscriptionRows(done Todo 포함). `parentodo-ios/ParentodoTests/ScheduleShiftReplayPinTests.swift` › test_chainScopeExcludesTodosForAnotherSubject.
@@ -560,13 +560,13 @@
 - **세부**:
   - 앞의 후보(같은 시작일에 `sort_order`가 더 작은 것 포함)는 그대로 둔다.
   - 과거 window라고 suffix에서 빼지 않는다(SR-066).
-  - 구독 ID는 `guide_id + "__" + subject_member_id`라서(`parentodo-ios/firestore.rules:625`) "같은 구독"은 같은 Guide, 같은 Member를 뜻한다. 코드가 `subject_member_id`(`functions/src/chain-shift.js:166`)와 iOS `guide_id`를 따로 보는 것은 같은 조건을 다시 확인하는 것이다.
+  - 구독 ID는 `guide_id + "__" + subject_member_id`라서(`parentodo-ios/firestore.rules:625`) "같은 구독"은 같은 Guide, 같은 Member를 뜻한다. 코드가 `subject_member_id`(`functions/src/chain-shift.js:172`)와 iOS `guide_id`를 따로 보는 것은 같은 조건을 다시 확인하는 것이다.
   - skipped·archived도 옮기지 않는다(SR-060, SR-095).
   - 이 규칙으로 trace 계약의 "그 뒤 모든 todo"는 pending만 뜻한다(D-2).
 - **예외**: 요청의 revision 목록이 suffix와 정확히 같아야 한다(부분 범위는 `incomplete_chain_scope`). 시작 Todo가 첫 번째가 아니면 예전 "전체 목록" 요청도 받지만 쓰는 것은 suffix뿐이다.
 - **출처**: `docs/data-model-decisions.md` §2.3 "chain 대상 판정", `functions/src/lifecycle-shift.js:120`(`selectShiftScope`), `functions/src/lifecycle-shift.js:184`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:116`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:170`(`isAtOrAfterTarget`).
 - **결정 (2026-11-22)**: 시작 Todo가 pending이 아니면 서버처럼(`target_not_pending`) 거부하고 아무것도 옮기지 않는다. 시작 Todo가 Custom Todo면 서버처럼 그 하나만 pinned 단독 이동으로 옮긴다(SR-067). 원문: `/Volumes/Build/Work/formal-plan-2026-11-22/owner-decisions.txt` 마지막 두 줄.
-- **코드**: 결정과 같다(발견 B-1의 연쇄 쪽 해결). `ScheduleShiftService.shiftWithChain`은 offset 검사 뒤 서버(`functions/src/chain-shift.js:157`, :159)와 같은 순서로 pending 검사, Custom Todo 분기를 둔다. pending이 아닌 시작 Todo는 `ShiftValidationError.targetNotPending`으로 거부한다. 화면에서는 "이후 일정도 같이 밀기"가 꺼지고, 적용하면 그 문구를 보여 주며 쓰기는 없다. Custom Todo는 `shiftSolo` pinned와 같은 산술(포함 끝, SR-042)로 옮긴다. 화면의 Custom Todo 이동은 이동 방식 단계를 건너뛰고 지금처럼 `shiftCustomTodo`(SR-071)를 쓴다. 그래서 이 분기는 화면에서 닿지 않고, store `applyShiftWithChain`을 직접 부를 때만 쓰인다. 그 경로에는 `applyCustomShift`의 저장 전 Custom Todo 검사(`requireCommittedCustomTodo`)가 없다.
+- **코드**: 결정과 같다(발견 B-1의 연쇄 쪽 해결). `ScheduleShiftService.shiftWithChain`은 offset 검사 뒤 서버(`functions/src/chain-shift.js:163`, :159)와 같은 순서로 pending 검사, Custom Todo 분기를 둔다. pending이 아닌 시작 Todo는 `ShiftValidationError.targetNotPending`으로 거부한다. 화면에서는 "이후 일정도 같이 밀기"가 꺼지고, 적용하면 그 문구를 보여 주며 쓰기는 없다. Custom Todo는 `shiftSolo` pinned와 같은 산술(포함 끝, SR-042)로 옮긴다. 화면의 Custom Todo 이동은 이동 방식 단계를 건너뛰고 지금처럼 `shiftCustomTodo`(SR-071)를 쓴다. 그래서 이 분기는 화면에서 닿지 않고, store `applyShiftWithChain`을 직접 부를 때만 쓰인다. 그 경로에는 `applyCustomShift`의 저장 전 Custom Todo 검사(`requireCommittedCustomTodo`)가 없다.
 - **TLA 모델**: wrong(SR-061 tie-break, done Todo도 범위에 넣는다 M-7). `ChainScopeExact`는 동작의 범위 식을 그대로 다시 쓴다(M-3).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "selectShiftScope rejects a partial chain scope", "selectShiftScope accepts the full chronological suffix".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleShiftServiceTests.swift` › test_shiftWithChain_usesChronologicalScopeWithinSubscriptionAndPreservesSortOrder. `parentodo-ios/ParentodoTests/ScheduleShiftPastTargetTests.swift` › test_chainShiftFromPastTargetKeepsTargetAndLaterSameSubscriptionRows. `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftFromDoneTargetIsRefusedAndMovesNoSuccessor, test_chainShiftFromSkippedTargetIsRefused, test_chainShiftOfCustomTodoMovesOnlyThatTodoAsPinned, test_chainShiftOfDoneCustomTodoIsRefused. `parentodo-ios/ParentodoTests/ScheduleEditChainDoneTargetTests.swift` › doneTargetDisablesChainModeAndApplyExplains.
@@ -618,7 +618,7 @@
 
 - **규칙**: 서버 planner의 범위가 한 줄이고 그 Todo에 `guide_id`와 `subscription_id`가 없으면(Custom Todo), mode와 관계없이 결과 intent는 `pinned(새 window)`다.
 - **예외**: 없음. iOS `shiftWithChain`도 Custom Todo 하나를 새 window의 pinned로 옮긴다(결정 2026-11-22, SR-062). iOS `shiftSolo`는 Custom Todo에 빈 배열을 돌려주고, 화면은 `shiftCustomTodo`(SR-071)를 쓴다. 이때 끝 날짜 계산은 SR-075를 따른다(서버와 iOS 모두 반영, iOS는 `ScheduleShiftService.customWindowEnd`, `fix/ios-shift-rules`).
-- **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:159`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:195`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
+- **출처**: `functions/src/lifecycle-shift.js:225`, `functions/src/chain-shift.js:165`, `parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift:195`(iOS는 `guideId`가 없으면 빈 배열, CONFLICT C-09).
 - **TLA 모델**: no(Custom Todo 없음).
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "soloRelative on a custom Todo keeps the pinned intent", "solo pinned shift of a custom Todo writes a null anchor_offset".
 - **Swift 테스트**: yes(연쇄). `parentodo-ios/ParentodoTests/ScheduleShiftChainTargetStatusTests.swift` › test_chainShiftOfCustomTodoMovesOnlyThatTodoAsPinned(기대값은 같은 행으로 돌린 Node `planChainShiftCommit` 결과: 2027-01-31..02-02 + 1개월 → 2027-02-28..03-02, pinned). 단독은 n/a(iOS 화면은 이 경로를 쓰지 않는다).
@@ -682,7 +682,7 @@
 - **결정 (2026-11-22, Q-01, issue #97)**: 이동과 같은 "과거 일정 금지"를 Custom Todo 생성·편집에 적용한다.
 - **코드 미반영**:
   - 클라이언트 폼: `NewEditViewModel.save`(`parentodo-ios/Parentodo/Sources/ViewModels/NewEditViewModel+Saving.swift:125`)는 window를 검사하지 않는다. 끝이 오늘 이전이면 저장을 막고, 월 칩의 지난 구간(SR-032)을 고를 수 없게 한다.
-  - 서버 resolver: 코드 반영(2026-11-24, 레인 fix/q01-past-window). `planCustomTodoResolution`(`functions/src/custom-todos.js:68`)은 selection·pinned 주 어느 쪽이든 계산한 window의 끝이 요청 `today`(두 분기가 이미 서버 UTC 날짜 ±2일로 확인한 값)보다 앞이면 `window_end_before_today`로 거부한다(`functions/src/custom-todos.js:85`). 이 오류는 이미 `invalid-argument`로 매핑되어 있다(`functions/src/index-todos.js:109`). `resolveCustomWindow`(`functions/src/lifecycle-selection.js`)는 바꾸지 않았다.
+  - 서버 resolver: 코드 반영(2026-11-24, 레인 fix/q01-past-window). `planCustomTodoResolution`(`functions/src/custom-todos.js:68`)은 selection·pinned 주 어느 쪽이든 계산한 window의 끝이 요청 `today`(두 분기가 이미 서버 UTC 날짜 ±2일로 확인한 값)보다 앞이면 `window_end_before_today`로 거부한다(`functions/src/custom-todos.js:85`). 이 오류는 이미 `invalid-argument`로 매핑되어 있다(`functions/src/index-todos.js:111`). `resolveCustomWindow`(`functions/src/lifecycle-selection.js`)는 바꾸지 않았다.
   - Rules: `validCustomTodoScheduleFields`(`parentodo-ios/firestore.rules:646`)는 `start <= end`만 본다. 생성과 window를 바꾸는 수정에서 끝이 오늘 이전이면 거부해야 한다. Rules에는 `request.time`뿐이므로 기기 today를 막지 않도록 가장 이른 civil date(UTC−12) 기준으로 비교한다.
   - 편집: SR-072. 배출: SR-073.
 - **출처**: 소유자 결정 2026-11-22(Q-01), GitHub issue #97, 위 코드 경로.
@@ -727,7 +727,7 @@
   - anchor 재계산, Guide 업그레이드에는 이 규칙이 없다. Custom Todo 생성·편집은 결정(Q-01)으로 같은 규칙을 따른다(SR-074, 코드 미반영).
 - **세부**: iOS 검사는 쓰기가 만들 window를 본다. ViewModel은 `store.scheduleAnchorDates(for:)`를 서비스에 넘겨 anchor 재계산 window로 판정하므로, 단계 산술 window(2월 말 + 1개월: 끝 03-28)와 실제로 쓰는 window(03-31)가 다를 때도 검사와 쓰기가 같은 window를 쓴다.
 - **결정 (2026-11-22, Q-02)**: 결과(또는 연쇄 뒤 Todo 하나라도)가 여전히 과거인 이동은 지금처럼 거부한다. 코드는 이미 결정과 같다.
-- **출처**: 소유자 규칙 "no past schedules"(레인 브리프), GitHub issue #97, `functions/src/lifecycle-shift.js:293`(`window_end_before_today`), `functions/src/chain-shift.js:205`, `docs/plans/testing/2026-11-14-shiftfix-guard-review.md`(:14-23), `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:31`(`canApply`), `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:41`(`shiftedRows`), `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Execution.swift:92`, `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Execution.swift:44`(Custom Todo).
+- **출처**: 소유자 규칙 "no past schedules"(레인 브리프), GitHub issue #97, `functions/src/lifecycle-shift.js:293`(`window_end_before_today`), `functions/src/chain-shift.js:211`, `docs/plans/testing/2026-11-14-shiftfix-guard-review.md`(:14-23), `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:31`(`canApply`), `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Feasibility.swift:41`(`shiftedRows`), `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Execution.swift:92`, `parentodo-ios/Parentodo/Sources/ViewModels/ScheduleEditViewModel+Execution.swift:44`(Custom Todo).
 - **TLA 모델**: no(today 없음).
 - **Node 테스트**: yes. `functions/test/shift-past-window.test.js` › "a move whose window ends before today is refused", "a pinned window that ends before today is refused", "a chain move is refused when a successor would end before today", "a move whose window ends today is allowed".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleEditResolvedWindowTests.swift` › stepperPastWindowIsRejected, calendarPastWindowIsRejected, windowEndingTodayIsAllowed. `parentodo-ios/ParentodoTests/ScheduleEditShiftPastWindowTests.swift` › chainShiftRefusesWhollyPastSuccessor, soloMonthShiftRefusesPastClampedEnd. 서비스가 today와 무관하다는 것은 `parentodo-ios/ParentodoTests/ScheduleShiftTodayInclusionTests.swift` › test_chainShiftResultIsIndependentOfTodayArgument가 고정한다.
@@ -754,7 +754,7 @@
   - **옛 앱**: 옛 앱은 모르는 `last_error_code`를 가진 operation 문서를 읽지 못해 목록에서 뺀다(`TodoMutationOperationCodec.errorCode(from:)`가 nil, `operations(from:)`가 `compactMap`). 거부된 operation이므로 배출·투영에는 영향이 없고, 그 기기에서 알림만 뜨지 않는다.
   - **Rules 에뮬레이터 확인 (3차)**: `scripts/verify/rules-test-operation-drains.js`가 `schedule_in_past` 거부 쓰기는 허용되고 목록에 없는 코드(`window_end_before_today`)는 거부되는 것을 확인한다. Rules에서 `schedule_in_past`를 빼면 이 케이스가 403으로 실패하는 것도 확인했다.
   - `guide_anchor_conflict`가 `internal`로 가는 문제(발견 B-3)는 이 결정과 별개로 남는다.
-- **출처**: `functions/src/index-todos.js:84`, `functions/src/index-shared.js:15`(`callableError`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:61`(`isStale`).
+- **출처**: `functions/src/index-todos.js:84`, `functions/src/index-shared.js:15`(`callableError`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:73`(`isStale`).
 - **TLA 모델**: no.
 - **Node 테스트**: no.
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/ScheduleInPastRejectionTests.swift` › windowEndBeforeTodayIsNotStale, otherFailedPreconditionsStayStale, pastScheduleRejectsWithoutRetry, rejectedShiftHasItsOwnWording. `parentodo-ios/ParentodoTests/TodoMutationRulesContractTests.swift` › terminalCodesMatchRulesRejectionList.
@@ -868,7 +868,7 @@
 
 - **규칙**: 이동은 `family/{familyId}/operations`의 `scheduleShift` 작업으로 큐에 들어가고, 서버는 같은 ID의 등록 내용과 요청을 비교하며(`operation_request_mismatch`), 이미 성공한 요청을 다시 보내면 `stale_updated_at`으로 거부되어 클라이언트가 terminal stale로 큐에서 지운다.
 - **예외**: 등록 없는 callable 직접 호출(pinned 포함)도 받는다. 결정(Q-05)으로 `mode: "chain"`의 pinned 요청은 `invalid_chain_intent`로 거부한다(SR-065). 단독 pinned 직접 호출은 계속 받는다.
-- **출처**: `functions/src/chain-shift.js:91`(`assertChainShiftRegistration`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:54`.
+- **출처**: `functions/src/chain-shift.js:91`(`assertChainShiftRegistration`), `parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIErrorMapping.swift:66`.
 - **TLA 모델**: no(영속·큐 없음, SKILL.md "Modelling Boundaries").
 - **Node 테스트**: yes. `functions/test/lifecycle.test.js` › "chain conflict receipts are deterministic".
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/Integration/TodoRepositoryChainShiftTransactionTests.swift` › chainShiftPreservesCommitAfterAcknowledgementFailure, directReplayEventuallyRecovers.

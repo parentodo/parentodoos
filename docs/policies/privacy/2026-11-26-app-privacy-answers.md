@@ -49,7 +49,7 @@ ASC 화면의 질문 문구는 위 도움말 페이지에 그대로 나오지 �
 
 | ASC 데이터 종류(분류) | 수집 | 용도 | Linked | 추적 | 인벤토리 | 코드 근거 |
 |---|---|---|---|---|---|---|
-| Name (Contact Info) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #1 | `Sources/Repositories/FamilyCreation.swift:26, 71, 109` Member `name`, `firestore.rules:1096-1097` |
+| Name (Contact Info) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #1 | `Sources/Repositories/FamilyCreation.swift:26, 71, 109` Member `name`, `firestore.rules:1104-1105` |
 | Email Address (Contact Info) | 예 | App Functionality | 예 | 아니오 | 2.1, 2.2 | `Sources/Repositories/UserRepository.swift:89` `users/{uid}.email` |
 | Sensitive Info | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #3 | `Sources/Models/ScheduleResolver.swift:149` "For pregnant members, birthDate stores the due date", `FamilyCreation.swift:112` `is_born` |
 | Other User Content (User Content) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #4 | 사용자가 쓴 Todo 제목: 사용자 정의 Todo 생성 `Sources/Repositories/TodoRepositoryOperationTransactions.swift:254-260`(`customTodoDocumentData`), 작업 payload의 `title`(`firestore.rules:865-868`). 메모: `Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:22-63`, 제목·메모 수정 Rules `firestore.rules:740`. Guide의 검진·접종 Todo 완료 기록도 여기에 든다(오너 Q4, Health가 아님) |
@@ -71,7 +71,7 @@ ASC 화면의 질문 문구는 위 도움말 페이지에 그대로 나오지 �
 
 종류별 메모:
 
-- **Name.** Apple 정의 "Such as first or last name". 부모와 아이 Member의 이름이다. Rules가 필수로 요구한다(`firestore.rules:1102` `hasAll(['name', 'role'])`).
+- **Name.** Apple 정의 "Such as first or last name". 부모와 아이 Member의 이름이다. Rules가 필수로 요구한다(`firestore.rules:1110` `hasAll(['name', 'role'])`).
 - **Sensitive Info.** Apple 정의에 "pregnancy or childbirth information"이 들어 있다. 아직 태어나지 않은 아이의 출산 예정일과 `is_born == false`가 여기에 해당한다.
 - **Other Data Types.** Apple 정의 "Any other data types not mentioned". 태어난 아이의 생일과 성별이다. 생일은 Apple의 다른 분류에 맞는 항목이 없다(판단).
 - **User ID의 Analytics 용도.** Analytics는 `setUserID`를 쓰지 않는다(인벤토리 2.3). 하지만 가족 문서 id(`family_id`)를 사용자 속성으로 단다. Apple 정의 "other user- or account-level ID"에 들어맞으므로 Analytics 용도를 남긴다. 지금 매니페스트도 같다.

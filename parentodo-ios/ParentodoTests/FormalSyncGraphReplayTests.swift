@@ -222,7 +222,7 @@ struct FormalSyncGraphReplayTests {
                     // still on its way, as on a loaded host.
                     await Task.detached {
                         let clock = ContinuousClock()
-                        let end = clock.now + .seconds(3)
+                        let end = clock.now + .seconds(3) // bound-ok: the stall this pin injects, not a wait: it must exceed the old 2 s settle bound and stay under settleDeadline (60 s)
                         while clock.now < end {}
                     }.value
                 }

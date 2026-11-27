@@ -48,7 +48,7 @@ NODE_PATH=/Users/jpark/parentodoos/functions/node_modules node .probe-unsubscrib
 
 가드는 `finalize` 페이지 안에서 `subscription:` 엔트리를 만났을 때만 던진다 (`functions/src/guide-upgrade-apply.js:254-280`). 엔트리는 정렬되어 있고 `subscription:`은 `guide-...__child__item-...` Todo ID보다 뒤에 온다. 그래서 첫 페이지(398개)는 Todo만 담고 커밋되며, 두 번째 페이지에서야 가드가 던진다. 그 결과 비활성 구독의 Todo 398개가 새 버전 페이로드로 확정되고, 103개는 hidden 상태로 남는다.
 
-> 갱신(2026-11-26): 위 문단은 2026-11-13 기록이라 그대로 둔다. 가드 코드는 지금도 있다(`functions/src/guide-upgrade-apply.js:276-280`. 이 문서가 인용한 315-341에서 옮겨졌다). 다만 `86ae5057`(2026-11-25, owner 결정 F10 = A)부터 `applyCriticalGuideUpgrade`는 staging 전에 해지된 구독(`active: false` 또는 `unsubscribed_at`이 있음)을 뺀다(`guide-upgrade-apply.js:57-60`). 그래서 해지된 구독의 Todo가 일부만 새 버전으로 확정되는 398/103 결과는 더는 나오지 않는다. 이 문서의 프로브는 업그레이드 도중 클라이언트 쓰기로 해지를 주입했다. 그 클라이언트 경로는 채택되지 않았고, Rules는 지금도 클라이언트의 구독 update를 재구독으로만 허용한다(`parentodo-ios/firestore.rules:1494`). 업그레이드 도중의 해지는 위 문단 그대로 서버 경로에서 직렬화된다. 이 갱신은 코드를 읽고 쓴 것이며 프로브를 다시 돌리지 않았다. 규칙: SR-026.
+> 갱신(2026-11-26): 위 문단은 2026-11-13 기록이라 그대로 둔다. 가드 코드는 지금도 있다(`functions/src/guide-upgrade-apply.js:276-280`. 이 문서가 인용한 315-341에서 옮겨졌다). 다만 `86ae5057`(2026-11-25, owner 결정 F10 = A)부터 `applyCriticalGuideUpgrade`는 staging 전에 해지된 구독(`active: false` 또는 `unsubscribed_at`이 있음)을 뺀다(`guide-upgrade-apply.js:57-60`). 그래서 해지된 구독의 Todo가 일부만 새 버전으로 확정되는 398/103 결과는 더는 나오지 않는다. 이 문서의 프로브는 업그레이드 도중 클라이언트 쓰기로 해지를 주입했다. 그 클라이언트 경로는 채택되지 않았고, Rules는 지금도 클라이언트의 구독 update를 재구독으로만 허용한다(`parentodo-ios/firestore.rules:1502`). 업그레이드 도중의 해지는 위 문단 그대로 서버 경로에서 직렬화된다. 이 갱신은 코드를 읽고 쓴 것이며 프로브를 다시 돌리지 않았다. 규칙: SR-026.
 
 서버 경로는 해지 트랜잭션이 같은 `lifecycleOperations` 문서를 읽고 쓴다 (`functions/src/subscriptions.js:70-97`). 파이널라이저 트랜잭션도 그 문서를 읽으므로 둘은 직렬화된다. 프로브에서 해지 트랜잭션이 `ABORTED`로 막힌 것이 그 증거다. 클라이언트 경로는 구독 문서만 쓰므로 그 직렬화 지점이 사라지고, 파이널라이저가 이미 지나간 페이지를 되돌리지 않는다.
 
@@ -130,7 +130,7 @@ allowStaleTimes         200   (기대 updated_at과 무관하게 통과)
 
 ### 큐: 쓰기 유실과 거짓 성공은 막힌다, 중복 적용은 막히지 않는다
 
-`drainResolvedServerOperation`은 쓰기 후 별도 트랜잭션으로 operation을 `acknowledged`로 바꾼다 (`TodoMutationQueueRepository.swift:253-283`). 쓰기가 커밋되고 ack가 실패하면 operation은 queued로 남아 재생되므로 유실은 없다. Rules가 거부하면 트랜잭션이 실패하므로 문서가 그대로인데 성공으로 보고하지도 않는다. 그러나 재생은 중복 적용된다(`doubleClient`: revision 3). "두 번 적용될 수 없다"는 설계 문구는 이 경로에서 거짓이다. 이 중복은 Finding 2의 OCC 누락으로 인한 것이다.
+`drainResolvedServerOperation`은 쓰기 후 별도 트랜잭션으로 operation을 `acknowledged`로 바꾼다 (`TodoMutationQueueRepository.swift:261-291`). 쓰기가 커밋되고 ack가 실패하면 operation은 queued로 남아 재생되므로 유실은 없다. Rules가 거부하면 트랜잭션이 실패하므로 문서가 그대로인데 성공으로 보고하지도 않는다. 그러나 재생은 중복 적용된다(`doubleClient`: revision 3). "두 번 적용될 수 없다"는 설계 문구는 이 경로에서 거짓이다. 이 중복은 Finding 2의 OCC 누락으로 인한 것이다.
 
 ## 설계가 근거 없이 가정한 것
 
