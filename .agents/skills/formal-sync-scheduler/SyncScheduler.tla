@@ -707,9 +707,13 @@ Send(d, p) ==
                                                   ELSE ideal[c]]
                      /\ UNCHANGED cause
                 \* The first terminal result decides the op (QA); a gone actor's later refusal is not its cause, except when LC5e is
-                \* on and the reply is not lost: the reply reaches the device, which then ends the op on it, and the user is told
-                \* why (notAllowed), not the stored result the lost first reply carried.
-                ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt /\ ~(Fixed("LC5e") /\ ~lose))
+                \* on, the reply is not lost and the device has told the user no refusal of this op yet: the reply reaches the
+                \* device, which ends the op on it, and the first thing the user hears is why (notAllowed), not the stored
+                \* result the lost first reply carried. Once the device has told the stored result (it can, through the store,
+                \* while a drain pass still holds the op), that told result stays the cause.
+                ELSE /\ cause' = IF evals /\ ~(Gone(o.dev) /\ receipt[i] # NoReceipt
+                                            /\ ~(Fixed("LC5e") /\ ~lose
+                                                  /\ \A k \in DOMAIN told[i] : told[i][k] \in {"ok", "retry"}))
                                  THEN [cause EXCEPT ![i] = e.cause] ELSE cause
                      /\ UNCHANGED <<subj, srv, rev, applied, appliedIds, ideal>>
              \* QA as decided: a receipt for every terminal outcome, a refusal before the registration read included.
