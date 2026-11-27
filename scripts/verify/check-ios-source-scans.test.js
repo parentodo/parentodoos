@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 
-const { scan, looksLikeAccessibilityIdentifier, UNTRACKED_PRESENTATIONS } = require("./check-ios-source-scans.js");
+const { scan, looksLikeAccessibilityIdentifier, RAW_SIGN_OUT_FILES, UNTRACKED_PRESENTATIONS } = require("./check-ios-source-scans.js");
 
 const SOURCES = "parentodo-ios/Parentodo/Sources";
 const UI_TESTS = "parentodo-ios/ParentodoUITests";
@@ -157,6 +157,80 @@ test("GOOGLE_SILENT_RESTORE: restorePreviousSignIn anywhere in Sources fails", (
 test("FIRESTORE_FACTORY: Firestore.firestore( outside FirestoreFactory.swift fails; one behind // does not", (t) => {
   const root = makeTree(t, { [`${SOURCES}/Repositories/TodoRepository.swift`]: "// Firestore.firestore() is wrapped\nlet db = Firestore.firestore()\n" });
   assert.deepEqual(found(root), [`FIRESTORE_FACTORY ${SOURCES}/Repositories/TodoRepository.swift:2`]);
+});
+
+// Pre-review attack on 8f5fc252: six edits that weaken a rule left every test above green. The tests below pin what
+// they changed: the exceptions, the presentation markers, the selector queries, the declare count and hidden files.
+test("the exceptions are exactly those of the Swift suites at 8756773e", () => {
+  assert.deepEqual([...RAW_SIGN_OUT_FILES].sort(), ["AuthRepository.swift", "DeviceDataEraser.swift", "ParentodoApp.swift"]);
+  assert.deepEqual(Object.keys(UNTRACKED_PRESENTATIONS).sort(), [
+    "Views/Onboarding/ChildProfileView.swift",
+    "Views/Onboarding/TodoSetSelectionView.swift",
+    "Views/Setting/SettingPresentationModifiers.swift",
+  ]);
+});
+
+test("ANALYTICS_SCREEN: each presentation marker counts, and every presentation needs its own screen", (t) => {
+  const presentations = [
+    ".sheet(isPresented: $a) { A() }",
+    ".fullScreenCover(isPresented: $a) { A() }",
+    ".popover(isPresented: $a) { A() }",
+    ".navigationDestination(for: Todo.self) { A(todo: $0) }",
+    "NavigationLink { A() } label: { Text(title) }",
+    "NavigationLink(destination: A()) { Text(title) }",
+  ];
+  for (const presentation of presentations) {
+    const root = makeTree(t, { [`${SOURCES}/Views/Home/AView.swift`]: `${presentation}\n` });
+    assert.deepEqual(scan(root).map(({ rule, what }) => `${rule} ${what.split(": ")[1]}`), ["ANALYTICS_SCREEN Views/Home/AView.swift presents 1, declares 0"], presentation);
+  }
+  const short = makeTree(t, { [`${SOURCES}/Views/Home/AView.swift`]: ".sheet(isPresented: $a) { A().analyticsScreen(.a) }\n.sheet(isPresented: $b) { B() }\n" });
+  assert.deepEqual(scan(short).map(({ rule, what }) => `${rule} ${what.split(": ")[1]}`), ["ANALYTICS_SCREEN Views/Home/AView.swift presents 2, declares 1"]);
+});
+
+test("UI_TEST_VISIBLE_COPY: every element query of the Swift suite is scanned", (t) => {
+  const queries = ["buttons", "cells", "collectionViews", "images", "otherElements", "pickers", "scrollViews", "secureTextFields",
+    "segmentedControls", "staticTexts", "switches", "tables", "tabBars.buttons", "textFields", "textViews"];
+  const root = makeTree(t, { [`${UI_TESTS}/LoginUITests.swift`]: queries.map((query) => `app.${query}["Continue"].tap()`).join("\n") });
+  assert.deepEqual(found(root), queries.map((_, i) => `UI_TEST_VISIBLE_COPY ${UI_TESTS}/LoginUITests.swift:${i + 1}`));
+});
+
+test("hidden files: the sign-out, Google restore and Firestore rules scan them, as their Swift suites did", (t) => {
+  const root = makeTree(t, {
+    [`${SOURCES}/App/.RawSignOut.swift`]: "try? Auth.auth().signOut()\n",
+    [`${SOURCES}/App/.SessionCaller.swift`]: "try await session.signOut(reason: .userRequested)\n",
+    [`${SOURCES}/App/.GoogleRestore.swift`]: "GIDSignIn.sharedInstance.restorePreviousSignIn { _, _ in }\n",
+    [`${SOURCES}/App/.Database.swift`]: "let db = Firestore.firestore()\n",
+  });
+  assert.deepEqual(found(root).sort(), [
+    `FIRESTORE_FACTORY ${SOURCES}/App/.Database.swift:1`,
+    `GOOGLE_SILENT_RESTORE ${SOURCES}/App/.GoogleRestore.swift:1`,
+    `RAW_SIGN_OUT ${SOURCES}/App/.RawSignOut.swift:1`,
+    `SESSION_SIGN_OUT_CALLERS ${SOURCES}/App/.SessionCaller.swift:1`,
+  ]);
+});
+
+// Pre-review attack on 8f5fc252: with ParentodoUITests renamed, the UI test rule found no file and passed. The Swift
+// suite threw (uiTestsRootNotFound) and went red.
+test("a scanned folder that is missing is a finding of each rule that scans it", (t) => {
+  const missing = (root) => scan(root).filter(({ what }) => what.includes("is not a folder")).map(({ rule, file, line }) => `${rule} ${file}:${line}`);
+  assert.deepEqual(missing(makeTree(t, { [`${UI_TESTS}/HomeUITests.swift`]: null })), [`UI_TEST_VISIBLE_COPY ${UI_TESTS}:1`]);
+  const views = Object.fromEntries(Object.keys(CLEAN).filter((file) => file.startsWith(`${SOURCES}/Views/`)).map((file) => [file, null]));
+  assert.deepEqual(missing(makeTree(t, views)), [`ANALYTICS_SCREEN ${SOURCES}/Views:1`]);
+  const sources = Object.fromEntries(Object.keys(CLEAN).filter((file) => file.startsWith(`${SOURCES}/`)).map((file) => [file, null]));
+  assert.deepEqual(missing(makeTree(t, sources)).sort(), ["ANALYTICS_RAW_VALUE", "ANALYTICS_SCREEN", "FIRESTORE_FACTORY", "GOOGLE_SILENT_RESTORE", "PASTEBOARD", "RAW_SIGN_OUT", "SESSION_SIGN_OUT_CALLERS"]
+    .map((rule) => `${rule} ${rule === "ANALYTICS_SCREEN" ? `${SOURCES}/Views` : SOURCES}:1`));
+});
+
+// Pre-review attack on 8f5fc252: the caller list keys on file names. The Swift suite kept the count of whichever file
+// it enumerated last, so a split call site was red or green by enumeration order; a sum hides it the other way.
+test("SESSION_SIGN_OUT_CALLERS: two callers that share a file name fail, whatever their counts", (t) => {
+  const root = makeTree(t, {
+    [`${SOURCES}/ViewModels/LoginViewModel.swift`]: "try? await session.signOut(reason: .sessionInvalid)\ntry? await session.signOut(reason: .sessionInvalid)\n",
+    [`${SOURCES}/Views/Login/LoginViewModel.swift`]: "try? await session.signOut(reason: .userRequested)\n",
+  });
+  assert.deepEqual(scan(root).map(({ rule, file, line, what }) => `${rule} ${file}:${line} ${what}`), [
+    `SESSION_SIGN_OUT_CALLERS ${SOURCES}/ViewModels/LoginViewModel.swift:1 2 Sources files named LoginViewModel.swift call Session.signOut(reason:) (${SOURCES}/ViewModels/LoginViewModel.swift, ${SOURCES}/Views/Login/LoginViewModel.swift), but the caller list in ${TOOL} keys on the file name`,
+  ]);
 });
 
 test("a tree reached through a symlink still yields Sources-relative paths and honors the exceptions", (t) => {

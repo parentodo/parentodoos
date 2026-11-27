@@ -90,13 +90,7 @@ function looksLikeAccessibilityIdentifier(literal) {
 function swiftFiles(root, dir, { hidden }) {
   const out = [];
   const walk = (rel) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
+    for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
       if (!hidden && entry.name.startsWith(".")) continue;
       const child = `${rel}/${entry.name}`;
       if (entry.isDirectory()) walk(child);
@@ -114,8 +108,9 @@ function tree(root) {
     return texts.get(file);
   };
   const exists = (file) => fs.existsSync(path.join(root, file));
+  const isFolder = (dir) => fs.statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory() ?? false;
   const files = (dir, opts) => swiftFiles(root, dir, opts).map((file) => ({ file, name: path.basename(file), text: read(file) }));
-  return { read, exists, files };
+  return { read, exists, isFolder, files };
 }
 
 // The 1-based lines of text where test(line) holds.
@@ -123,12 +118,14 @@ const linesWhere = (text, test) => text.split("\n").flatMap((line, index) => (te
 const firstLine = (text, test) => linesWhere(text, test)[0] || 1;
 const toolLine = (needle) => firstLine(fs.readFileSync(__filename, "utf8"), (line) => line.includes(needle));
 
-// Each rule: id, the Swift test it replaces, and run(tree) returning findings {file, line, what, fix}.
+// Each rule: id, the Swift test it replaces, and run(tree, files) returning findings {file, line, what, fix}. A rule
+// with a root scans the .swift files under it (files), hidden ones too when hidden is true.
 const RULES = [
   {
     id: "RAW_SIGN_OUT",
     swift: "SignOutCallSiteTests.rawSignOutIsConfined",
-    run: (t) => t.files(SOURCES, { hidden: true })
+    root: SOURCES, hidden: true,
+    run: (t, files) => files
       .filter(({ name }) => !RAW_SIGN_OUT_FILES.has(name))
       .flatMap(({ file, text }) => linesWhere(text, (line) => beforeComment(line).includes(".signOut()")).map((line) => ({
         file, line,
@@ -139,19 +136,28 @@ const RULES = [
   {
     id: "SESSION_SIGN_OUT_CALLERS",
     swift: "SignOutCallSiteTests.sessionSignOutCallersAreListed",
-    run: (t) => {
+    root: SOURCES, hidden: true,
+    run: (t, files) => {
       const calls = new Map();
-      for (const { file, name, text } of t.files(SOURCES, { hidden: true })) {
+      for (const { file, name, text } of files) {
         const lines = linesWhere(text, (line) => beforeComment(line).includes(".signOut(reason:"));
         if (!lines.length) continue;
-        const seen = calls.get(name) || { file, line: lines[0], count: 0 };
+        const seen = calls.get(name) || { file, line: lines[0], count: 0, files: [] };
         seen.count += lines.length;
+        seen.files.push(file);
         calls.set(name, seen);
       }
       const names = [...new Set([...calls.keys(), ...Object.keys(SESSION_SIGN_OUT_CALLERS)])].sort();
       return names.flatMap((name) => {
         const have = calls.get(name);
         const want = SESSION_SIGN_OUT_CALLERS[name] || 0;
+        if (have && have.files.length > 1) {
+          return [{
+            file: have.file, line: have.line,
+            what: `${have.files.length} Sources files named ${name} call Session.signOut(reason:) (${have.files.join(", ")}), but the caller list in ${TOOL} keys on the file name`,
+            fix: "rename one of the files, so each caller has its own entry in SESSION_SIGN_OUT_CALLERS",
+          }];
+        }
         if ((have ? have.count : 0) === want) return [];
         return [have ? {
           file: have.file, line: have.line,
@@ -168,7 +174,8 @@ const RULES = [
   {
     id: "PASTEBOARD",
     swift: "ForbiddenAPIsTests.noPasteboardReferencesInSources",
-    run: (t) => t.files(SOURCES, { hidden: false }).flatMap(({ file, text }) => linesWhere(text, (line) => line.includes("UIPasteboard")).map((line) => ({
+    root: SOURCES, hidden: false,
+    run: (t, files) => files.flatMap(({ file, text }) => linesWhere(text, (line) => line.includes("UIPasteboard")).map((line) => ({
       file, line,
       what: "the forbidden API UIPasteboard is referenced in Sources (Issue #50); pasteboard access triggers App Store Required-Reasons-API rejection unless declared in PrivacyInfo.xcprivacy",
       fix: "remove the reference; do not use UIPasteboard, rely on Universal Links or the custom scheme for invite tokens",
@@ -177,7 +184,8 @@ const RULES = [
   {
     id: "UI_TEST_VISIBLE_COPY",
     swift: "ForbiddenAPIsTests.uiTestsUseAccessibilityIdentifiersForAppElements",
-    run: (t) => t.files(UI_TESTS, { hidden: false }).flatMap(({ file, text }) => text.split("\n").flatMap((line, index) => SELECTOR_PREFIXES.flatMap((prefix) => {
+    root: UI_TESTS, hidden: false,
+    run: (t, files) => files.flatMap(({ file, text }) => text.split("\n").flatMap((line, index) => SELECTOR_PREFIXES.flatMap((prefix) => {
       const found = [];
       for (let at = line.indexOf(prefix); at !== -1; at = line.indexOf(prefix, at)) {
         const start = at + prefix.length;
@@ -199,7 +207,8 @@ const RULES = [
   {
     id: "ANALYTICS_SCREEN",
     swift: "AnalyticsCoverageTests.presentedDestinationsAreTracked",
-    run: (t) => t.files(`${SOURCES}/Views`, { hidden: false }).flatMap(({ file, text }) => {
+    root: `${SOURCES}/Views`, hidden: false,
+    run: (t, files) => files.flatMap(({ file, text }) => {
       const relative = file.slice(SOURCES.length + 1);
       const code = stripCommentsAndStrings(text);
       const presentations = PRESENTATION_MARKERS.reduce((total, marker) => total + count(code, marker), 0);
@@ -254,7 +263,8 @@ const RULES = [
   {
     id: "ANALYTICS_RAW_VALUE",
     swift: "AnalyticsCoverageTests.noRawValueConstruction",
-    run: (t) => t.files(SOURCES, { hidden: false }).flatMap(({ file, text }) => linesWhere(stripCommentsAndStrings(text), (line) => line.includes("AnalyticsScreen(rawValue:")).map((line) => ({
+    root: SOURCES, hidden: false,
+    run: (t, files) => files.flatMap(({ file, text }) => linesWhere(stripCommentsAndStrings(text), (line) => line.includes("AnalyticsScreen(rawValue:")).map((line) => ({
       file, line,
       what: "AnalyticsScreen(rawValue:) bypasses the typed vocabulary",
       fix: "use an AnalyticsScreen case",
@@ -263,7 +273,8 @@ const RULES = [
   {
     id: "GOOGLE_SILENT_RESTORE",
     swift: "AccountDeletionContractTests.googleRestoreIsNeverCalled",
-    run: (t) => t.files(SOURCES, { hidden: true }).flatMap(({ file, text }) => linesWhere(text, (line) => line.includes("restorePreviousSignIn")).map((line) => ({
+    root: SOURCES, hidden: true,
+    run: (t, files) => files.flatMap(({ file, text }) => linesWhere(text, (line) => line.includes("restorePreviousSignIn")).map((line) => ({
       file, line,
       what: "restorePreviousSignIn would satisfy the account deletion re-auth gate with no user present (Google re-authentication is interactive)",
       fix: "remove it and use the interactive Google sign-in",
@@ -272,7 +283,8 @@ const RULES = [
   {
     id: "FIRESTORE_FACTORY",
     swift: "FirestoreFactoryTests.onlyTheFactoryCallsTheSDK",
-    run: (t) => t.files(SOURCES, { hidden: true })
+    root: SOURCES, hidden: true,
+    run: (t, files) => files
       .filter(({ name }) => name !== "FirestoreFactory.swift")
       .flatMap(({ file, text }) => linesWhere(text, (line) => beforeComment(line).includes("Firestore.firestore(")).map((line) => ({
         file, line,
@@ -282,10 +294,21 @@ const RULES = [
   },
 ];
 
-// Every finding in the tree at root: {rule, file, line, what, fix}.
+// Every finding in the tree at root: {rule, file, line, what, fix}. A missing root is a finding, as the Swift suites
+// threw when theirs was gone: a rule that scans no file passes whatever the tree holds.
 function scan(root) {
   const t = tree(root);
-  return RULES.flatMap((rule) => rule.run(t).map((finding) => ({ rule: rule.id, ...finding })));
+  return RULES.flatMap((rule) => {
+    if (rule.root && !t.isFolder(rule.root)) {
+      return [{
+        rule: rule.id, file: rule.root, line: 1,
+        what: `${rule.root} is not a folder, so ${rule.id} checks nothing`,
+        fix: `restore the folder, or point ${rule.id} in ${TOOL} at the folder that replaced it`,
+      }];
+    }
+    const files = rule.root ? t.files(rule.root, { hidden: rule.hidden }) : [];
+    return rule.run(t, files).map((finding) => ({ rule: rule.id, ...finding }));
+  });
 }
 
 function main(args) {
@@ -307,4 +330,4 @@ function main(args) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { scan, RULES, looksLikeAccessibilityIdentifier, TRIGGERS, UNTRACKED_PRESENTATIONS };
+module.exports = { scan, RULES, looksLikeAccessibilityIdentifier, TRIGGERS, RAW_SIGN_OUT_FILES, UNTRACKED_PRESENTATIONS };

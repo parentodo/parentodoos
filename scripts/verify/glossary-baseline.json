@@ -169,6 +169,10 @@
       "count": 1,
       "reason": "Existing app file name Views/Onboarding/TodoSetSelectionView.swift, listed in the analytics allowlist moved here from AnalyticsCoverageTests.swift; fix when the view is renamed and lower the count."
     },
+    "scripts/verify/check-ios-source-scans.test.js": {
+      "count": 1,
+      "reason": "Existing app file name Views/Onboarding/TodoSetSelectionView.swift in the pin of the analytics allowlist of check-ios-source-scans.js; fix with that entry when the view is renamed."
+    },
     "scripts/verify/check-siri-dialogs.test.js": {
       "count": 9,
       "reason": "Script and its test use the old screen name todosetselection / the word template for Siri dialog text; rename with the screen."
