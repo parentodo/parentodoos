@@ -3,8 +3,11 @@
 // Whole-text scan: apply() in check-test-hygiene.js is per line and cannot see a contains( on the next line.
 // code is lib.stripComments(text): comments are blanks, strings are kept so the "\n" literal survives.
 //
-// Swift site: .components(separatedBy: "\n") or .split(separator: "\n"[, omittingEmptySubsequences: ...]).
-// JS site:    .split("\n"), .split('\n'), .split(/\n/) or .split(/\r?\n/).
+// Swift site: .components(separatedBy: "\n" | "\r\n" | .newlines), .split(separator: "\n" with any other arguments, such
+//             as maxSplits: or omittingEmptySubsequences:), .split(whereSeparator: \.isNewline), .split { $0.isNewline }
+//             and .enumerateLines.
+// JS site:    .split("\n"), .split('\n'), .split("\r\n"), .split(os.EOL), .split(EOL), and .split(/re/) where the
+//             regex holds only \r, \n and the marks that join them (/\n/, /\r?\n/, /\r?\n|\r/).
 // The chain is the run of ".name(...)" or ".name { ... }" segments after the site, across line breaks.
 // Exempt: a chain that re-joins (.joined( / .join(), which is a text transform such as a comment stripper; in JS a
 // chain that holds .slice(0, <literal at most 10>), the README's "first 10 lines" header read.
@@ -12,14 +15,22 @@
 //   Swift reads source: the code holds pathExtension == "swift", a string literal ending in .swift", or a literal that
 //     names Sources or ParentodoUITests. Window: the rest of the enclosing { } block.
 //   JS reads source: the readFileSync( argument names __dirname or __filename, directly or through an identifier whose
-//     const initializer does (up to two hops). A temp file from mkdtemp never qualifies. Window: the chain, and when the
-//     result is assigned to a name, the rest of the enclosing block.
+//     const initializer does (up to two hops), or a name taken by destructuring from a relative require and used as a
+//     value (const { ROOT } = require("./lib/test-env")). A temp file from mkdtemp never qualifies. Window: the chain,
+//     and when the result is assigned to a name (const lines = ..., lines = ...) or looped over (for (const line of
+//     ...)), the rest of the enclosing block.
 
 const lib = require("./test-hygiene-lib.js");
 
-const SWIFT_SITES = /\.components\(\s*separatedBy:\s*"\\n"\s*\)|\.split\(\s*separator:\s*"\\n"\s*(?:,\s*omittingEmptySubsequences:\s*(?:true|false)\s*)?\)/g;
-const JS_SITES = /\.split\(\s*(?:"\\n"|'\\n'|\/(?:\\r\?)?\\n\/)\s*\)/g;
-const SWIFT_TESTS = /\.(?:contains|hasPrefix|hasSuffix)\s*\(|\.range\s*\(\s*of:/;
+const SWIFT_SITES = new RegExp([
+  /\.components\(\s*separatedBy:\s*(?:"(?:\\r)?\\n"|(?:CharacterSet)?\.newlines)\s*\)/,
+  /\.split\(\s*(?:[^(){}"]*,\s*)?(?:separator:\s*"(?:\\r)?\\n"|whereSeparator:\s*\\\.isNewline)\s*(?:,[^(){}"]*)?\)/,
+  /\.split\s*(?:\([^(){}"]*)?\{\s*\$0\.isNewline\s*\}\s*\)?/,
+  /\.enumerateLines\b/,
+].map((one) => one.source).join("|"), "g");
+const JS_SITES = /\.split\(\s*(?:"(?:\\r)?\\n"|'(?:\\r)?\\n'|\/(?:\\r|\\n|[?|()[\]:+*])+\/[a-z]*|(?:os\.)?EOL)\s*\)/g;
+const JS_KEPT = /^\s*(?:(?:const|let|var)\s+)?[A-Za-z_$][\w$.]*\s*=(?!=)|^\s*for\s*(?:await\s*)?\(\s*(?:const|let|var)\s+[^=;]*\bof\b/;
+const SWIFT_TESTS = /\.(?:contains|hasPrefix|hasSuffix)\s*\(|\.range\s*\(\s*of:|\.(?:firstIndex|lastIndex|first|last)\s*(?:\(\s*(?:where|of):|\{)/;
 const JS_TESTS = /(?<!\bassert)\.(?:includes|startsWith|endsWith|indexOf|match|test)\s*\(/;
 const SWIFT_READS_SOURCE = /pathExtension\s*==\s*"swift"|\.swift"|"[^"\n]*(?:Sources|ParentodoUITests)[^"\n]*"/;
 const PAIRS = { "(": ")", "{": "}", "[": "]" };
@@ -106,12 +117,19 @@ function constInitializer(code, name) {
   return m ? m[1] : "";
 }
 
+// name is taken by destructuring from a relative require: a path a sibling module exports is a path in the repo.
+function importedFromRepo(code, name) {
+  return new RegExp("\\b(?:const|let|var)\\s*\\{[^}]*\\b" + name + "\\b[^}]*\\}\\s*=\\s*require\\(\\s*[\"'`]\\.{1,2}\\/").test(code);
+}
+
 // text mentions __dirname or __filename, or an identifier whose const initializer does, hops levels deep.
 function namesHere(code, text, hops) {
   if (/__dirname|__filename/.test(text)) return true;
   if (hops === 0) return false;
   for (const id of new Set(text.match(/[A-Za-z_$][\w$]*/g) || [])) {
     if (/^(?:path|fs|require|join|resolve|process|String|utf8)$/.test(id)) continue;
+    // A called name (laneClone(...)) makes its own folder; only a value is a path of the repo.
+    if (importedFromRepo(code, id) && !new RegExp("\\b" + id.replace(/\$/g, "\\$") + "\\s*\\(").test(text)) return true;
     if (namesHere(code, constInitializer(code, id), hops - 1)) return true;
   }
   return false;
@@ -143,7 +161,7 @@ function jsHits(file, code) {
     if (!jsReadsSource(code, site.index)) continue;
     let window = chain;
     const startsAt = Math.max(code.lastIndexOf(";", site.index), code.lastIndexOf("{", site.index), code.lastIndexOf("}", site.index)) + 1;
-    if (/^\s*(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=/.test(code.slice(startsAt, site.index))) {
+    if (JS_KEPT.test(code.slice(startsAt, site.index))) {
       window = code.slice(site.index, enclosingBlock(code, site.index, quotes)[1]);
     }
     if (JS_TESTS.test(window)) out.push({ file, rule: "TEST_LINE_SCAN", line: lib.lineOf(code, site.index) });

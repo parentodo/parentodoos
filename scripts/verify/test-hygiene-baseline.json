@@ -540,6 +540,10 @@
         "count": 1,
         "reason": "reads one header line of gate-running.sh (the documented wait loop) with find(startsWith) over the whole split file. It judges a documented comment, not code structure; read it with a header slice, then lower the count."
       },
+      "scripts/review/review-receipt.test.js": {
+        "count": 1,
+        "reason": "legacyLines reads scripts/review/legacy-receipts.txt, a list with one receipt per line and # comment lines, and drops the comment lines with startsWith. A line is the record of that file, so no entry can span two; it is data, not source. Found when the rule learned a path taken by destructuring from a relative require (attack A6, 2026-11-27). Stays while the list stays line-based."
+      },
       "scripts/verify/functions-test-deps.test.js": {
         "count": 1,
         "reason": "strips whole-line // comments of every functions source line by line, then tests each line for import( and fs reassignment, so a trailing comment or a call split over two lines is misjudged. Rewrite on functions/tools/js-tokens.js, then lower the count."
