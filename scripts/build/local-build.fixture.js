@@ -366,7 +366,7 @@ function leftovers(fixture) {
 // the case would hang until node:test's timeout. Fail instead, with what is left.
 const CLOSE_AFTER_EXIT_MS = 300000;
 
-function runLocalBuild(fixture, options = {}) {
+function localBuildEnv(fixture, options = {}) {
   const environment = sealedEnv({
     PATH: `${fixture.binDir}${path.delimiter}${process.env.PATH}`,
     PARENTODO_BUILD_NO_SLOT: "1",
@@ -394,6 +394,11 @@ function runLocalBuild(fixture, options = {}) {
   } else {
     environment.XCODEBUILD_DERIVED_DATA_PATH = options.callerPath;
   }
+  return environment;
+}
+
+function runLocalBuild(fixture, options = {}) {
+  const environment = localBuildEnv(fixture, options);
   const child = spawnInGroup(
     fixture,
     "bash",
@@ -458,7 +463,7 @@ const REPLAY_BUNDLE = "replay-FormalStateGraphReplayTests";
 const callFor = (fixture, bundle) => xcodebuildCalls(fixture).find((call) => call.includes(`Parentodo-${bundle === "replay" ? REPLAY_BUNDLE : bundle}.xcresult`));
 
 module.exports = {
-  writeExecutable, makeFixture, spawnInGroup, leftovers, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
+  writeExecutable, makeFixture, spawnInGroup, leftovers, localBuildEnv, runLocalBuild, xcodebuildCalls, passLog, xcresultPasses,
   SECOND_SIM, THIRD_SIM, FOURTH_SIM, PRIMARY_SIM, REPLAY_BUNDLE, stubReplaySlot, slotCalls, callFor,
   replayTable, writeReplaySuite,
 };

@@ -6,6 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { runRows, parsePlan } = require("./gate-runner");
 const { GATES, afterFor } = require("./diff-risk");
+const { makeFixture, localBuildEnv, xcresultPasses } = require("../build/local-build.fixture");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -25,6 +26,16 @@ const alive = (pid) => {
   } catch (e) {
     return e.code !== "ESRCH";
   }
+};
+// The runner's own environment, as the caller's shell hands it over, for one test.
+const callerEnv = (t, env) => {
+  const saved = { ...process.env };
+  const replace = (next) => {
+    for (const k of Object.keys(process.env)) delete process.env[k];
+    Object.assign(process.env, next);
+  };
+  t.after(() => replace(saved));
+  replace(env);
 };
 const waitFor = (f) => "for i in $(seq 1 1200); do [ -f " + f + " ] && break; sleep 0.05; done; [ -f " + f + " ]";
 
@@ -190,19 +201,17 @@ test("a row that ends leaves no watcher", async (t) => {
   for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 600000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
 });
 
-// BASH_ENV runs in each bash before its command. This one records what a row's own bash sees and ends it there, so
-// no real row command runs (HOME is a temporary folder too, so a missed row cannot reach ~/.local/bin/buildslot).
+// A bash first on PATH records what a row's own bash sees and ends it there, so no real row command runs (HOME is a
+// temporary folder too, so a missed row cannot reach ~/.local/bin/buildslot).
 test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true, so no row can read a recorded pass", async (t) => {
   const dir = tmp(t);
   const seen = path.join(dir, "seen.txt");
   const rowList = path.join(dir, "rows.txt");
-  fs.writeFileSync(path.join(dir, "bash-env.sh"), "if grep -qxF -- \"$BASH_EXECUTION_STRING\" '" + rowList + "'; then printf '%s\\t%s\\n' \"${MERGE_GATE-unset}\" \"$BASH_EXECUTION_STRING\" >> '" + seen + "'; exit 0; fi\n");
-  const saved = Object.fromEntries(["BASH_ENV", "HOME", "MERGE_GATE"].map((k) => [k, process.env[k]]));
-  t.after(() => {
-    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  });
-  Object.assign(process.env, { BASH_ENV: path.join(dir, "bash-env.sh"), HOME: dir });
-  delete process.env.MERGE_GATE;
+  fs.mkdirSync(path.join(dir, "bin"));
+  fs.writeFileSync(path.join(dir, "bin", "bash"), "#!/bin/sh\nif [ \"$1\" = -c ] && grep -qxF -- \"$2\" '" + rowList + "'; then printf '%s\\t%s\\n' \"${MERGE_GATE-unset}\" \"$2\" >> '" + seen + "'; exit 0; fi\nexec /bin/bash \"$@\"\n", { mode: 0o755 });
+  const env = { ...process.env, PATH: path.join(dir, "bin") + ":" + process.env.PATH, HOME: dir };
+  delete env.MERGE_GATE;
+  callerEnv(t, env);
   const tiers = Object.entries(GATES).filter(([, rows]) => rows.length);
   assert.ok(tiers.length > 0, "diff-risk.js GATES has no row");
   for (const [tier, rows] of tiers) {
@@ -214,6 +223,75 @@ test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true,
     assert.deepEqual(lines.map(([, cmd]) => cmd).sort(), [...rows].sort(), tier + ": a row was not seen");
     for (const [value, cmd] of lines) assert.equal(value, "true", tier + " row " + cmd + " has MERGE_GATE=" + value);
   }
+});
+
+// Review r1 of gate-no-stamp, N5 and N6: the rows got the caller's environment. A BASH_ENV file ran in each row's bash
+// (and could unset MERGE_GATE), SHELLOPTS=noexec or an exported exit function turned "exit 3" green, and
+// PARENTODO_REPLAY_ONLY=1 left the unit pass out of a --gate row.
+const SWITCHES = (dir) => ({
+  BASH_ENV: path.join(dir, "startup.sh"),
+  ENV: path.join(dir, "startup.sh"),
+  ZDOTDIR: dir,
+  SHELLOPTS: "noexec",
+  BASHOPTS: "nullglob",
+  "BASH_FUNC_exit%%": "() {  builtin exit 0\n}",
+  NODE_OPTIONS: "--require " + path.join(dir, "preload.js"),
+  NODE_PATH: dir,
+  NODE_TEST_CONTEXT: "child-v8",
+  GIT_DIR: path.join(dir, "elsewhere.git"),
+  GIT_WORK_TREE: path.join(dir, "elsewhere"),
+  GIT_INDEX_FILE: path.join(dir, "elsewhere.index"),
+  GIT_CONFIG_PARAMETERS: "'core.hooksPath=/dev/null'",
+  TEST_RUNNER_PARENTODO_ANCHOR_REPLAY: "rest",
+  BUILD_SLOT: "7",
+  MERGE_GATE: "false",
+  PARENTODO_REPLAY_ONLY: "1",
+  PARENTODO_GATE_NO_CACHE: "1",
+  PARENTODO_REPLAY_NO_CACHE: "1",
+  PARENTODO_SKIP_KEYCHAIN_RESET: "1",
+  PARENTODO_RENDER_NO_SKIP: "1",
+  PARENTODO_REPLAY_TIER: "nightly",
+  PARENTODO_REPLAY_CACHE_DIR: dir,
+  PARENTODO_SCRIPT_TESTS_STAMP: path.join(dir, "tests.stamp"),
+  PARENTODO_TEST_PASS_DERIVED_DATA_PATH: "1",
+  PARENTODO_CHECK_ROOT: dir,
+  PARENTODO_PUSH_BASE: "0000000000000000000000000000000000000000",
+  PARENTODO_PUSH_REF: "refs/heads/dev/build",
+  PARENTODO_RATCHET_BASE: "HEAD",
+  PARENTODO_ANCHOR_REPLAY: "every16",
+  SOME_TOOL_SKIP: "1",
+  SKIP_CHECKS: "1",
+});
+
+test("a row starts without the caller's shell startup, shell option, node, git and work switches, and keeps machine context", async (t) => {
+  const dir = tmp(t);
+  spawnSync("git", ["init", "-q", dir]);
+  fs.writeFileSync(path.join(dir, "startup.sh"), "echo ran >> '" + path.join(dir, "startup.ran") + "'\n");
+  fs.writeFileSync(path.join(dir, "preload.js"), "require('fs').appendFileSync(" + JSON.stringify(path.join(dir, "preload.ran")) + ", 'ran\\n');\n");
+  const switches = SWITCHES(dir);
+  callerEnv(t, { ...process.env, ...switches, PARENTODO_BUILD_VOLUME_ROOT: "/Volumes/Build", PARENTODO_CPU_ARCH: "arm64" });
+  const rows = ["env -0 > env.bin", "git rev-parse --show-toplevel > top.txt", "node -e 0"];
+  const out = quiet();
+  const result = await runRows({ rows, cwd: dir, logDir: tmp(t), ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed"], out.lines.join("\n"));
+  const seen = Object.fromEntries(fs.readFileSync(path.join(dir, "env.bin"), "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
+  for (const name of Object.keys(switches).filter((k) => k !== "MERGE_GATE")) assert.equal(seen[name], undefined, name + " reached the row");
+  assert.equal(seen.MERGE_GATE, "true");
+  for (const name of ["PATH", "HOME", "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CPU_ARCH"]) assert.equal(seen[name], process.env[name], name + " did not reach the row");
+  assert.equal(fs.readFileSync(path.join(dir, "top.txt"), "utf8").trim(), fs.realpathSync(dir));
+  for (const ran of ["startup.ran", "preload.ran"]) assert.equal(fs.existsSync(path.join(dir, ran)), false, ran + ": the caller's startup file ran in a row");
+  const failing = await runRows({ rows: ["exit 3"], cwd: dir, logDir: tmp(t), ...quiet() });
+  assert.deepEqual(failing.rows.map((r) => [r.state, r.exit]), [["failed", 3]], "SHELLOPTS=noexec or an exported exit function turned a failing row green");
+});
+
+test("a design-tier local-build.sh --gate row runs the unit pass when the caller exports PARENTODO_REPLAY_ONLY=1", async (t) => {
+  const fixture = makeFixture(t);
+  callerEnv(t, { ...localBuildEnv(fixture), PARENTODO_REPLAY_ONLY: "1" });
+  const result = await runRows({ rows: ["bash " + fixture.localBuild + " --gate --skip-preflight --phase unit"], cwd: fixture.root, logDir: tmp(t), ...quiet() });
+  const log = fs.readFileSync(result.rows[0].log, "utf8");
+  assert.equal(result.ok, true, log);
+  assert.doesNotMatch(log, /Unit tests NOT run/);
+  assert.ok(xcresultPasses(fixture).includes("unit"), "no unit pass ran: " + xcresultPasses(fixture).join(" "));
 });
 
 // local-build.sh sets MERGE_GATE=false unless given --gate, and what it runs (run-checks.sh, the render and replay
