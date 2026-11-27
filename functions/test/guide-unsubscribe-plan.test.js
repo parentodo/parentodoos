@@ -108,3 +108,12 @@ test("normalizeDate matches adapter-core on every kind of input", () => {
     { toDate: () => new Date("x") }, {}, true];
   for (const input of inputs) assert.deepEqual(normalizeDate(input), adapter.normalizeDate(input), String(input));
 });
+
+test("the Todo shape canonicalGuideTodo writes: no pending_generation key is never written, a staged add with no status key is deleted", () => {
+  const written = plan({ todos: [
+    { id: "plain", data: { subscription_id: "g1__c1", status: "pending" } },
+    { id: "done", data: { subscription_id: "g1__c1", status: "done" } },
+    { id: "hidden", data: { subscription_id: "g1__c1", pending_generation: staged } },
+  ] });
+  assert.deepEqual(written.slice(1), [{ op: "delete", collection: "todos", id: "hidden" }]);
+});

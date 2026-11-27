@@ -27,7 +27,7 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 출력 첫 줄은 `DRY RUN`, `APPLY`, `VERIFY`이고 둘째 줄은 실제 대상(`project=… database=…` 또는 `emulator=HOST:PORT project=…`)이다. 대상 판정은 Firestore 클라이언트를 만들기 전에 한다.
 
 - 환경 변수 `FIRESTORE_EMULATOR_HOST`가 있는데 `--emulator`가 없으면 거절한다. Admin SDK가 조용히 에뮬레이터에 쓰면서 보고서는 `parentodo-dev`라고 말하게 되기 때문이다. `--emulator`의 호스트와 환경 변수가 다르면 거절한다.
-- `parentodo-dev` 밖(알 수 없는 이름 포함)이나 이름에 `prod`가 든 프로젝트는 dry-run, apply, verify 모두 `--owner-order-file`이 있어야 한다. 파일은 오너가 `ssh-keygen -Y sign -n parentodo-owner-order`로 서명한 텍스트이고, `project=<id>`, `database=<이름>`, `mode=<dry-run|apply|verify>`를 각각 정확히 한 줄씩 적는다. 서명은 레포의 `scripts/tools/owner-order-allowed-signers`(주체 `parentodo-owner`)로 확인한다. `$HOME`과 무관하다. 이 파일은 아직 없다. 오너의 공개 키를 넣는 것은 독립 리뷰 영수증이 필요한 커밋이다. 신뢰 파일이 없거나, 서명이 틀리거나 바뀌었거나, 다른 프로젝트·데이터베이스·모드를 적었거나, 같은 키 줄이 둘이면 거절한다. 통과한 지시 본문과 sha256은 run 문서의 `owner_order`, `owner_order_sha256`에 남는다. 이미 다른 run이 쓴 지시로 apply 하면 거절한다(지시 하나에 실행 하나). prod 대상이면 머리글에 `TARGET IS PRODUCTION`을 찍는다.
+- `parentodo-dev` 밖(알 수 없는 이름 포함)이나 이름에 `prod`가 든 프로젝트는 dry-run, apply, verify 모두 `--owner-order-file`이 있어야 한다. 파일은 오너가 `ssh-keygen -Y sign -n parentodo-owner-order`로 서명한 텍스트이고, `project=<id>`, `database=<이름>`, `mode=<dry-run|apply|verify>`를 각각 정확히 한 줄씩 적는다. 서명은 레포의 `scripts/tools/owner-order-allowed-signers`(주체 `parentodo-owner`)로 확인한다. `$HOME`과 무관하고, 그 파일이 커밋되어 있고 HEAD와 같을 때만 믿는다(심어 둔 파일이나 고친 파일은 거절). 이 파일은 아직 없다. 오너의 공개 키를 넣는 것은 독립 리뷰 영수증이 필요한 커밋이다. 신뢰 파일이 없거나, 서명이 틀리거나 바뀌었거나, 다른 프로젝트·데이터베이스·모드를 적었거나, 같은 키 줄이 둘이면 거절한다. 통과한 지시 본문과 sha256은 run 문서의 `owner_order`, `owner_order_sha256`에 남는다. apply는 `migrations/guide-park-unsubscribe/orders/{sha256}`를 `create()`로 먼저 차지한다. 이미 있으면(다른 run이 쓴 지시면) 거절한다. 동시에 두 apply가 같은 지시를 써도 하나만 통과한다. 키 이름은 대소문자를 가리지 않고 센다(`Mode=dry-run` 같은 줄이 있으면 거절). prod 대상이면 머리글에 `TARGET IS PRODUCTION`을 찍는다.
 - Firestore 클라이언트는 `main()`(CLI)의 `openFirestore()`만 만든다. `openFirestore()`는 넘겨받은 판정을 믿지 않고 대상 판정을 스스로 다시 한다. `run()`은 주입된 db(`deps.db`)가 없으면 거절한다. 테스트는 가짜 db를 주입한다. 2026-11-27에 리뷰 에이전트가 db 없이 `run()`을 불러 실제 prod에 닿은 사고가 있었다.
 
 ## 순서
@@ -35,7 +35,8 @@ v1은 Guide 없이 출시한다. Firestore에 이미 있는 Guide 구독(legacy)
 1. `--dry-run --snapshot-out <파일>`. 수를 기록한다(`families`, `subscriptions`, `alreadyUnsubscribed`, `unsubscribed`, `stagedTodosDeleted`, `todosReleased`, `operationsSuperseded`, `errors`).
 2. `--apply`. 출력의 `runId`를 적는다. 수가 dry-run과 같아야 한다. 오류가 있으면 종료 코드 1이고 오류 목록(경로와 메시지)이 출력된다. 실행은 계속되고 run 문서의 `state`는 `failed`가 된다.
 3. `--verify <runId> --snapshot <파일>`. 모든 구독이 `active:false`와 `unsubscribed_at`을 갖고, 대기 필드 세 개가 null이고, 그 구독의 Todo에 `pending_generation`이 없고, 원장의 삭제 대상이 사라졌고, 원장의 갱신 대상이 (이전 값 + 쓴 값)과 같고(`updated_at`은 run의 시각), operation이 `superseded`와 `subscription_unsubscribed`인지 본다. 원장에 없는 Todo의 `updateTime`이 바뀌었으면 경로, 옛 값과 새 값, `custom-` id 여부를 출력한다. 다른 레인이나 배포된 트리거가 같은 데이터베이스에 동시에 쓸 수 있으므로 바뀐 항목은 하나씩 판단한다. 비교한 개수도 출력한다. 하나라도 실패하면 종료 코드 1이다.
-   verify는 run 문서의 `state`가 `completed`가 아니거나, 원장 항목 수가 run의 수(unsubscribed + stagedTodosDeleted + todosReleased + operationsSuperseded)와 다르거나, 원장이 단계(`pending_generation`) 없는 Todo를 썼거나 status 있는 Todo를 지웠거나, 스냅숏에 있던 Todo가 원장 삭제 없이 사라졌으면 실패한다.
+   verify는 run 문서의 `state`가 `completed`가 아니거나, 원장 항목 수가 run의 수(unsubscribed + stagedTodosDeleted + todosReleased + operationsSuperseded)와 다르거나, 원장이 단계(`pending_generation`) 없는 Todo를 썼거나 status 있는 Todo를 지웠거나면 실패한다. 스냅숏에 있던 Todo가 원장 삭제 없이 사라졌으면 `gone` 줄로 출력한다(실패가 아니다. 사용자와 서버도 Todo를 지운다). `--snapshot` 없이 돌리면 원장 밖 Todo를 비교하지 않았다고 출력한다.
+   apply가 일부 실패해 다시 돌릴 때는 다시 돌리기 전에 새 dry-run 스냅숏을 만들고 그 run을 그 스냅숏으로 확인한다. 첫 run은 `failed` 상태라 verify가 실패한다.
 4. `--apply`를 한 번 더. `unsubscribed 0`이고 데이터 문서 쓰기가 0이어야 한다(run 문서만 새로 생긴다).
 
 ## 원장 위치

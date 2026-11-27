@@ -71,11 +71,24 @@ function parseArgs(argv = []) {
 // An owner order is a text file signed with `ssh-keygen -Y sign -n parentodo-owner-order` by a key in ALLOWED_SIGNERS,
 // with exactly one project=<id>, database=<name> and mode=<dry-run|apply|verify> line. An apply refuses an order an
 // earlier run already used (apply checks the run records by owner_order_sha256). Returns { order } or { refusal }.
-function readOwnerOrder(options, allowedSigners) {
+// The repo anchor counts only as committed: tracked and unchanged against HEAD, so a planted file is refused.
+function anchorUncommitted(file) {
+  const cwd = path.dirname(file);
+  try {
+    execFileSync("git", ["ls-files", "--error-unmatch", path.basename(file)], { cwd, stdio: "ignore" });
+    execFileSync("git", ["diff", "--quiet", "HEAD", "--", path.basename(file)], { cwd, stdio: "ignore" });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function readOwnerOrder(options, allowedSigners, requireCommitted) {
   const file = options.ownerOrderFile;
   const fix = `Fix: ask the owner for a new signed order file (FILE and FILE.sig, namespace ${OWNER_ORDER_NAMESPACE}) with the lines project=${options.project}, database=${options.database} and mode=${options.mode}, then pass --owner-order-file FILE.`;
   if (!file) return { refusal: `project=${options.project} database=${options.database} is not parentodo-dev, so every mode needs --owner-order-file. ${fix}` };
   if (!fs.existsSync(allowedSigners)) return { refusal: `no allowed signers file at ${allowedSigners}, so no owner order can be checked. ${fix}` };
+  if (requireCommitted && anchorUncommitted(allowedSigners)) return { refusal: `the allowed signers file ${allowedSigners} is not committed or differs from HEAD; a signer is added only by a reviewed commit. ${fix}` };
   let text;
   try {
     text = fs.readFileSync(file, "utf8");
@@ -86,7 +99,7 @@ function readOwnerOrder(options, allowedSigners) {
   }
   const lines = text.split(/\r?\n/).map((line) => line.trim());
   for (const [key, value] of [["project", options.project], ["database", options.database], ["mode", options.mode]]) {
-    const named = lines.filter((line) => line.startsWith(`${key}=`));
+    const named = lines.filter((line) => line.toLowerCase().includes(`${key}=`));
     if (named.length !== 1 || named[0] !== `${key}=${value}`) {
       return { refusal: `the owner order ${file} must name exactly one ${key}= line, ${key}=${value}. ${fix}` };
     }
@@ -97,7 +110,7 @@ function readOwnerOrder(options, allowedSigners) {
 // Decides the target before any Firestore client exists. Returns { emulatorHost, refusals, warnings, ownerOrder }; a
 // refusal names the fix. The Admin SDK writes to FIRESTORE_EMULATOR_HOST when it is set, whatever --database says, so
 // an environment host without --emulator would make the report name a database that is not the one written.
-function guardTarget(options, env = {}, { allowedSigners = ALLOWED_SIGNERS } = {}) {
+function guardTarget(options, env = {}, { allowedSigners = ALLOWED_SIGNERS, requireCommitted = allowedSigners === ALLOWED_SIGNERS } = {}) {
   const refusals = [];
   const warnings = [];
   let ownerOrder = null;
@@ -115,7 +128,7 @@ function guardTarget(options, env = {}, { allowedSigners = ALLOWED_SIGNERS } = {
   const production = options.database === "parentodo-prod" || /prod/i.test(options.project || "");
   if (!emulatorHost && production) warnings.push("TARGET IS PRODUCTION");
   if (!emulatorHost && options.project && (production || options.database !== DEFAULT_DATABASE)) {
-    const order = readOwnerOrder(options, allowedSigners);
+    const order = readOwnerOrder(options, allowedSigners, requireCommitted);
     if (order.refusal) refusals.push(order.refusal);
     else ownerOrder = order.order;
   }
@@ -146,10 +159,13 @@ function formatReport(options, guard, report) {
     lines.push(`run ${options.runId}: checked ${report.checked} documents, ${report.failures.length} failures`);
     for (const failure of report.failures) lines.push(`FAIL\t${failure}`);
     if (report.snapshot) {
-      lines.push(`compared ${report.snapshot.compared} Todos against the snapshot, ${report.snapshot.changed.length} changed`);
+      lines.push(`compared ${report.snapshot.compared} Todos against the snapshot, ${report.snapshot.changed.length} changed, ${report.snapshot.missing.length} gone`);
       for (const row of report.snapshot.changed) {
         lines.push(`changed\t${row.path}\t${row.old} -> ${row.new}\tcustom=${row.custom}`);
       }
+      for (const row of report.snapshot.missing) lines.push(`gone\t${row.path}\tcustom=${row.custom}`);
+    } else {
+      lines.push("no --snapshot: Todos outside the ledger were not compared");
     }
     return lines.join("\n");
   }
@@ -279,15 +295,27 @@ async function dryRun(options, db, now) {
   return report;
 }
 
+async function finalizeRun(ref, runId, fields) {
+  try {
+    await ref.update(fields);
+  } catch (error) {
+    error.message += ` (run ${runId} could not be finalized and stays "running"; check it with --verify ${runId})`;
+    throw error;
+  }
+}
+
 async function apply(options, guard, db, now, random) {
   const runId = runIdFor(now, random);
   const report = { counts: emptyCounts(), errors: [], runId };
   const ref = runRef(db, runId);
   if (guard.ownerOrder) {
-    const used = await db.collection("migrations").doc(MIGRATION_ID).collection("runs")
-      .where("owner_order_sha256", "==", guard.ownerOrder.sha256).get();
-    if (used.docs.length > 0) {
-      throw Object.assign(new Error(`the owner order was already used by run ${used.docs[0].id}; each run needs a new signed order. Fix: ask the owner for a new order.`), { refusal: true });
+    // create() fails when the document exists, so two runs can never both claim one order.
+    const claim = db.collection("migrations").doc(MIGRATION_ID).collection("orders").doc(guard.ownerOrder.sha256);
+    try {
+      await claim.create({ run_id: runId, claimed_at: now });
+    } catch {
+      const holder = (await claim.get()).data()?.run_id;
+      throw Object.assign(new Error(`the owner order was already used by run ${holder}; each run needs a new signed order. Fix: ask the owner for a new order.`), { refusal: true });
     }
   }
   await ref.set({
@@ -307,7 +335,7 @@ async function apply(options, guard, db, now, random) {
   } catch (error) {
     failure = error;
   } finally {
-    await ref.update({
+    await finalizeRun(ref, runId, {
       state: failure || report.counts.errors > 0 ? "failed" : "completed",
       counts: report.counts,
       errors: report.errors,
@@ -396,7 +424,7 @@ async function verify(options, db) {
   }
   if (options.snapshot) {
     report.snapshot = await compareSnapshot(db, options, ledgerPaths, deletedPaths);
-    for (const row of report.snapshot.missing) fail(`${row.path}: in the snapshot but gone, and not deleted by the run (custom=${row.custom})`);
+
   }
   return report;
 }
@@ -404,10 +432,8 @@ async function verify(options, db) {
 async function compareSnapshot(db, options, ledgerPaths, deletedPaths) {
   const before = JSON.parse(fs.readFileSync(options.snapshot, "utf8")).todos;
   const result = { compared: 0, changed: [], missing: [] };
-  const families = [];
   const seen = new Set();
   for (const familyRef of await familyRefsOf(db, options)) {
-    families.push(`${familyRef.path}/`);
     for (const doc of (await familyRef.collection("todos").select().get()).docs) {
       const todoPath = doc.ref.path;
       seen.add(todoPath);
@@ -420,7 +446,8 @@ async function compareSnapshot(db, options, ledgerPaths, deletedPaths) {
     }
   }
   for (const todoPath of Object.keys(before).sort()) {
-    if (seen.has(todoPath) || deletedPaths.has(todoPath) || !families.some((prefix) => todoPath.startsWith(prefix))) continue;
+    const inScope = options.families.length === 0 || options.families.includes(todoPath.split("/")[1]);
+    if (seen.has(todoPath) || deletedPaths.has(todoPath) || !inScope) continue;
     result.missing.push({ path: todoPath, custom: todoPath.split("/").pop().startsWith("custom-") });
   }
   return result;
