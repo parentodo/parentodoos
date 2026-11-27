@@ -152,3 +152,9 @@ test("transcript.js read-file accepts only a Read tool_use of the exact path", (
   assert.equal(code("/a/playbooks/feature.md"), 0);
   assert.equal(spawnSync("node", [reader, "read-file", "no-such-session-1", "/a"], { encoding: "utf8", env: gitEnv() }).status, 3);
 });
+
+test("risk_tier fails closed to T3 and prints three lines", () => {
+  const out = spawnSync("bash", ["-c", 'SCRIPT_DIR="' + __dirname + '"; source "$SCRIPT_DIR/lib/risk-tier.sh"; risk_tier HEAD HEAD'], { encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout, "T3\nunknown\nreview tier tool not installed\n");
+});
