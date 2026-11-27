@@ -38,6 +38,14 @@ build_scratch_root() {
 
 derived_data_root() { build_scratch_root DerivedData /tmp; }
 
+# -H: a symlinked Intermediates.noindex is still searched.
+remove_gate_stamps() {
+  local intermediates="$1/Build/Intermediates.noindex"
+  if [ -d "$intermediates" ]; then
+    find -H "$intermediates" -name 'gate-*.stamp' -type f -delete
+  fi
+}
+
 worktree_root() { build_scratch_root Worktrees "$HOME/parentodo-wt"; }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

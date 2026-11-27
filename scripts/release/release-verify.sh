@@ -52,7 +52,9 @@ run_gate() {
 run_gate strict_lint /bin/sh -c 'cd parentodo-ios && swiftlint lint --strict --quiet Parentodo/Sources'
 run_gate architecture /bin/sh -c 'MERGE_GATE=true scripts/verify/checks.d/11-architecture.sh --all'
 run_gate local_build /bin/sh -c './scripts/local-build.sh --gate && scripts/verify/run-functions-emulator-suite.sh --port-offset 450'
-run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA" CODE_SIGNING_ALLOWED=NO
+RELEASE_APP_DD="$(derived_data_root)/release-gate-dd-$EXPECTED_RELEASE_SHA"
+remove_gate_stamps "$RELEASE_APP_DD"
+run_gate app_build xcodebuild build -project parentodo-ios/Parentodo.xcodeproj -scheme Parentodo -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$RELEASE_APP_DD" CODE_SIGNING_ALLOWED=NO
 
 log "sealing the release gate"
 /usr/bin/ruby -I parentodo-ios/fastlane -r family_create_release_checkpoint \

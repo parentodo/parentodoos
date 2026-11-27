@@ -34,6 +34,7 @@ const TOP_WINDOW = 20;
 // outside any function. line: the exact trimmed line; lines: several, each of which must still match a hit. match: a
 // pattern the line must contain. Each entry must still match a hit.
 const PREFLIGHT_SKIPS = /record \w+ info true false "skipped: (no firestore config|gcloud missing|unreadable config|no functions package|no generated project|not a git checkout|no guard|no xcrun|no checker|source plist missing|no token source|no merge base|no project\.yml)" none/;
+const GATE_XCODEBUILD = "the two gate xcodebuild runs remove every gate-*.stamp of their DerivedData first (local-build.sh --gate and release-verify.sh app_build, by remove_gate_stamps), so the phase runs; a new gate xcodebuild must do the same";
 const ALLOW = [
   { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
     "input_stamp_path() {",
@@ -113,8 +114,13 @@ const ALLOW = [
   { file: "scripts/verify/run-checks.sh", scope: "record", lines: [
     "node \"$home/scripts/verify/check-stamps.js\" record \"$root\" \"$slot\" \"$stamp_tree\" \"$base\" \"$@\" >/dev/null 2>&1 || true",
   ], reason: "writes the check pass; the merge gate still records" },
-  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'stamp="$DERIVED_FILE_DIR/gate-$name.stamp"', reason: "local-build.sh --gate removes every gate-*.stamp before its first xcodebuild, so the phase runs" },
-  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$current" ]; then', reason: "local-build.sh --gate removes every gate-*.stamp before its first xcodebuild, so the phase runs" },
+  { file: "scripts/build/build-paths.sh", scope: "remove_gate_stamps", lines: [
+    "remove_gate_stamps() {",
+    "find -H \"$intermediates\" -name 'gate-*.stamp' -type f -delete",
+  ], reason: "deletes the gate-stamp.sh stamps; reads none" },
+  { file: "scripts/release/release-verify.sh", scope: "(top)", line: 'remove_gate_stamps "$RELEASE_APP_DD"', reason: "deletes the stamps of the app_build DerivedData before its xcodebuild" },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'stamp="$DERIVED_FILE_DIR/gate-$name.stamp"', reason: GATE_XCODEBUILD },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$current" ]; then', reason: GATE_XCODEBUILD },
   { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: "printf '%s\\n' \"$current\" > \"$stamp\"", reason: "writes the stamp after a pass; the merge gate still records" },
   { file: "scripts/build/sim-guard.sh", lines: [
     "stamp_path() { printf '%s/%s.stamp\\n' \"$BOOT_DIR\" \"$1\"; }",
@@ -143,7 +149,7 @@ const ALLOW = [
   { file: "scripts/tools/validate-siri-artifact.js", scope: "validate", match: /^console\.error\(\x60Siri artifact check skipped: built with Xcode \$\{info\.DTXcode\}; Siri skills need Xcode 27\x60\);$|, skipped: "Siri skills need Xcode 27" \};$/, reason: "an Xcode 26 build has no Siri skills to check: a skip by toolchain, not by a pass" },
   { file: "scripts/verify/agent-command-policy.js", scope: "(top)", match: /^const REPLAY_CACHE_ENV = /, reason: "names the pass stores an agent command may not write; reads none" },
   { file: "scripts/verify/agent-command-rules.js", match: /^const (?:PASS_STORE|STAMP_NAME) = |^"parentodo-render-suites\.unit\.stamp", "last-verdict\.txt"|^if \(PASS_STORE\.test\(arg\) \|\| STAMP_NAME\.test\(arg\)\) return true;$|forgedPass\(\) : null;$/, reason: "names the pass stores an agent command may not write; reads none" },
-  { file: "scripts/verify/check-gate-no-skip.js", scope: "(top)", match: /^const (?:HIT|PREFLIGHT_SKIPS) = |^\{ file: "|^".*",$|^\], reason: "/, reason: "the check's own patterns and ALLOW table" },
+  { file: "scripts/verify/check-gate-no-skip.js", scope: "(top)", match: /^const (?:HIT|PREFLIGHT_SKIPS|GATE_XCODEBUILD) = |^\{ file: "|^".*",$|^\], reason: "/, reason: "the check's own patterns and ALLOW table" },
   { file: "scripts/verify/check-gate-no-skip.js", match: /problems\.push\("GATE-NO-SKIP: /, reason: "a problem message" },
   { file: "scripts/verify/check-stamps.js", scope: "(top)", line: 'const refOf = (slot) => "refs/parentodo-checks/" + slot.mode + "/" + slot.tree + (slot.mode === "staged" ? "/" + slot.base : "");', reason: "the check pass store; run-checks.sh lookup() turns every hit into a run under MERGE_GATE=true" },
   { file: "scripts/verify/check-stamps.js", scope: "staleRefs", line: 'const listed = git(cwd, ["for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", "refs/parentodo-checks/"]);', reason: "lists old passes to prune them; skips nothing" },

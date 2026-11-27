@@ -118,6 +118,7 @@ case "$GATE_ANCHOR_REPLAY_PASS" in
   off) [ "$MERGE_GATE" != true ] || echo "$LOG_PREFIX ANCHOR REPLAY PASS OFF (owner 2026-11-26, v1 without Guides): turn on with GATE_ANCHOR_REPLAY_PASS=on in scripts/build/local-build.sh" ;;
   *) echo "$LOG_PREFIX ERROR: GATE_ANCHOR_REPLAY_PASS=$GATE_ANCHOR_REPLAY_PASS in scripts/build/local-build.sh is not on or off" >&2; exit 1 ;;
 esac
+source "$SCRIPT_DIR/build-paths.sh"
 source "$SCRIPT_DIR/lib/phases.sh"
 source "$SCRIPT_DIR/lib/m4-simulator.sh"
 source "$SCRIPT_DIR/lib/background-jobs.sh"
@@ -293,8 +294,8 @@ if [ "$CLEAN" = true ]; then
 fi
 # A slot keeps its DerivedData, and gate-stamp.sh skips the [Lint] SwiftLint and [Arch] Detect Test-Only Symbols build
 # phases on a gate-<name>.stamp there. The merge gate removes the stamps, so the phases run and write them again.
-if [ "$MERGE_GATE" = true ] && [ -d "$DERIVED_DATA_PATH/Build/Intermediates.noindex" ]; then
-  find "$DERIVED_DATA_PATH/Build/Intermediates.noindex" -name 'gate-*.stamp' -type f -delete
+if [ "$MERGE_GATE" = true ]; then
+  remove_gate_stamps "$DERIVED_DATA_PATH"
   log "Merge gate: removed the gate-stamp.sh stamps, so the SwiftLint and test-only symbol phases run"
 fi
 BUILD_LOG="${BUILD_LOG:-$DERIVED_DATA_PATH/logs/local-build.log}"

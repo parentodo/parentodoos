@@ -11,7 +11,7 @@ const REPO = path.join(__dirname, "../..");
 // A dev/build checkout with release-verify.sh and stubs that log what each gate runs. The ruby stub runs the command
 // after "--" as run-release-verification.rb does; the sealing step (/usr/bin/ruby) finds no checkpoint and fails, after
 // every gate has run.
-function fixture(t) {
+function fixture(t, { seed } = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "release-verify-")));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const repo = path.join(dir, "repo");
@@ -29,12 +29,14 @@ function fixture(t) {
   put(path.join(repo, "scripts/verify/run-functions-emulator-suite.sh"), logger("run-functions-emulator-suite.sh"));
   put(path.join(repo, "parentodo-ios/project.yml"), "name: Parentodo\n", 0o644);
   put(path.join(bin, "ruby"), '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n');
-  for (const tool of ["xcodegen", "swiftlint", "xcodebuild"]) put(path.join(bin, tool), "#!/bin/sh\nexit 0\n");
+  for (const tool of ["xcodegen", "swiftlint"]) put(path.join(bin, tool), "#!/bin/sh\nexit 0\n");
+  put(path.join(bin, "xcodebuild"), "#!/bin/sh\nwhile [ \"$1\" != -derivedDataPath ] && [ $# -gt 0 ]; do shift; done\necho \"xcodebuild stamps=$(find -H \"$2\" -name 'gate-*.stamp' 2>/dev/null | wc -l | tr -d ' ')\" >> '" + log + "'\n");
   put(path.join(bin, "swift"), logger("swift") + "exit 1\n");
   const git = (...args) => assert.equal(spawnSync("git", args, { cwd: repo, encoding: "utf8" }).status, 0, "git " + args.join(" "));
   git("init", "-q", "-b", "dev/build");
   git("-c", "user.email=t@example.com", "-c", "user.name=T", "add", ".");
   git("-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qm", "base");
+  if (seed) seed(path.join(dir, "volume", "DerivedData", "release-gate-dd-" + spawnSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).stdout.trim()));
   const result = spawnSync("bash", [path.join(repo, "scripts/release/release-verify.sh")], {
     cwd: repo,
     encoding: "utf8",
@@ -52,4 +54,17 @@ test("the release gate runs local-build.sh --gate and the architecture check und
   assert.ok(calls.includes("local-build.sh MERGE_GATE=unset --gate"), out + calls.join("\n"));
   assert.ok(!calls.some((line) => line.startsWith("swift ")), "the release gate built or ran a checker outside check 11: " + calls.join("\n"));
   assert.match(result.stdout, /gate=app_build ok/);
+});
+
+// Pre-review attack r3 of gate-no-stamp, G7: the app_build row runs xcodebuild into its own DerivedData, outside
+// local-build.sh, so a second run for the same sha built over the first run's gate-stamp.sh stamps.
+test("the release gate removes the gate-stamp.sh stamps of its own DerivedData before app_build", (t) => {
+  const { result, calls } = fixture(t, {
+    seed: (dd) => {
+      const stamp = path.join(dd, "Build", "Intermediates.noindex", "Parentodo.build", "gate-swiftlint.stamp");
+      fs.mkdirSync(path.dirname(stamp), { recursive: true });
+      fs.writeFileSync(stamp, "digest\n");
+    },
+  });
+  assert.ok(calls.includes("xcodebuild stamps=0"), result.stdout + result.stderr + calls.join("\n"));
 });

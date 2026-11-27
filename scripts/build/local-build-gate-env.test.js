@@ -50,6 +50,22 @@ test("local-build.sh --gate regenerates the Xcode project over a matching signat
   assert.equal(calls(), 3, "a lane build did not use the signature the merge gate wrote");
 });
 
+// Pre-review attack r3 of gate-no-stamp, G6: find does not descend into a start point that is a symlink, so a planted
+// Intermediates.noindex link kept the stamps.
+test("local-build.sh --gate removes the gate-stamp.sh stamps behind a symlinked Intermediates.noindex", async (t) => {
+  const fixture = makeFixture(t);
+  const dd = path.join(fixture.root, "dd");
+  const elsewhere = path.join(fixture.root, "elsewhere");
+  const stamp = path.join(elsewhere, "Parentodo.build", "gate-test-only-symbols.stamp");
+  fs.mkdirSync(path.dirname(stamp), { recursive: true });
+  fs.writeFileSync(stamp, "digest\n");
+  fs.mkdirSync(path.join(dd, "Build"), { recursive: true });
+  fs.symlinkSync(elsewhere, path.join(dd, "Build", "Intermediates.noindex"));
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "app", "--gate"], callerPath: dd });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(!fs.existsSync(stamp), "the merge gate kept a stamp behind a symlinked Intermediates.noindex");
+});
+
 // gate-stamp.sh skips the [Lint] SwiftLint and [Arch] Detect Test-Only Symbols phases on a stamp in DerivedData. The
 // slot keeps its DerivedData, so the train-4 merge gate skipped the test-only symbol detector on a lane build's stamp.
 test("local-build.sh --gate runs the gate-stamp.sh build phases over a lane build's stamp, and lane builds still skip", async (t) => {
