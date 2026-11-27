@@ -11,7 +11,7 @@ const { test, after } = require("node:test");
 const { sealedEnv } = require("../build/lib/test-env");
 const { laneClone } = require("./lane-clone.fixture");
 const { RED, parity } = require("./red-fixtures");
-const { proveDelegated, proveLocal, exitZero } = require("./lib/red-proof");
+const { proveDelegated, proveLocal } = require("./lib/red-proof");
 
 const repo = path.join(__dirname, "..", "..");
 const CASES = "scripts/verify/red-proof-cases.test.js";
@@ -70,17 +70,20 @@ test("the proof accepts a test that runs the real check and asserts that it refu
 });
 
 const FAKES = [
-  ["a stub at the same path that never runs the check", caseEntry("stub: a script of the same name refuses the subject"), /still passes when 80-commit-subject\.sh is replaced by "exit 0"/],
+  ["a stub at the same path that never runs the check", caseEntry("stub: a script of the same name refuses the subject"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 0; fi" before its first command and at its end, so it never runs that check to a failure/],
   ["a test skipped by a literal", caseEntry("literal skip: the check refuses the subject"), /was skipped \(needs a tool this machine lacks\)/],
   ["a test skipped by a conditional t.skip", caseEntry("conditional skip: the check refuses the subject"), /was skipped \(the tool is not installed\)/],
   ["a todo test", caseEntry("todo: the check refuses the subject"), /is a todo/],
   ["a test name that matches nothing", caseEntry("renamed: no test has this name"), /no test named "renamed: no test has this name" ran/],
-  ["a test that asserts nothing, so it still passes when the check is \"exit 0\"", caseEntry("asserts nothing: the check runs on the subject"), /still passes when 80-commit-subject\.sh is replaced by "exit 0"/],
-  ["a test that asserts only a non-zero exit on a usage error", caseEntry("usage only: the check refuses an unknown argument"), /still passes when 80-commit-subject\.sh is given a silent "exit 1" before its first command, so it asserts only that the check fails/],
-  ["a test that asserts only the text of the check's file", caseEntry("text only: the check's file names its finding ID"), /still passes when 80-commit-subject\.sh is given "exit 0" before its first command, with the rest of its text kept, so it reads the check's file/],
-  ["a test that asserts only the exit status of a refusal", caseEntry("exit only: the check refuses the subject"), /still passes when 80-commit-subject\.sh is given a silent "exit 1" before its first command/],
-  ["a test that pins the sha256 of the check's file", caseEntry("sha pin: the check's file is the reviewed one"), /fails when 80-commit-subject\.sh is given a comment line at its end, which changes nothing the check does, so it pins the bytes of the check's file/],
-  ["a test that pins the text on a fixed line of the check's file", caseEntry("line pin: the check turns errexit on where it was reviewed"), /fails when 80-commit-subject\.sh is given a comment line after its first line, which changes nothing the check does, so it pins a line of the check's file/],
+  ["a test that asserts nothing, so it still passes when the check is \"exit 0\"", caseEntry("asserts nothing: the check runs on the subject"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 0; fi" before its first command and at its end, so it never runs that check to a failure/],
+  ["a test that asserts only a non-zero exit on a usage error", caseEntry("usage only: the check refuses an unknown argument"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 1; fi" before its first command and at its end, so it asserts only that the check fails/],
+  ["a test that asserts only the text of the check's file", caseEntry("text only: the check's file names its finding ID"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 0; fi" before its first command and at its end, so it never runs that check to a failure/],
+  ["a test that asserts only the exit status of a refusal", caseEntry("exit only: the check refuses the subject"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 1; fi" before its first command and at its end, so it asserts only that the check fails/],
+  ["a test that pins the sha256 of the check's file", caseEntry("sha pin: the check's file is the reviewed one"), /fails when 80-commit-subject\.sh is given the line "if false; then exit 0; fi" before its first command and at its end, which changes nothing the check does, so it pins the text of the check's file/],
+  ["a test that pins the text on a fixed line of the check's file", caseEntry("line pin: the check turns errexit on where it was reviewed"), /fails when 80-commit-subject\.sh is given the line "if false; then exit 0; fi" before its first command and at its end, which changes nothing the check does, so it pins the text of the check's file/],
+  ["a real test that also pins the last line of the check's file", caseEntry("tail pin: the check refuses the subject and ends where it was reviewed"), /fails when 80-commit-subject\.sh is given the line "if false; then exit 0; fi" before its first command and at its end, which changes nothing the check does, so it pins the text of the check's file/],
+  ["a test that reads the check's file for a bare exit line and never runs it", caseEntry("bare exit: the check has no early exit line"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 0; fi" before its first command and at its end, so it never runs that check to a failure/],
+  ["a test that reads the subject of the last commit and never runs the check", caseEntry("subject: the check is the reviewed one"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 0; fi" before its first command and at its end, so it never runs that check to a failure/],
   ["a test that fails before the check is replaced", caseEntry("fails already: the check accepts the subject"), /fails on the unchanged 80-commit-subject\.sh/],
   ["a test file preflight's script tests do not run", caseEntry("anything", "functions/test/account-deletion-plan.test.js"), /is not a script test that preflight's check_script_tests runs/],
   ["this file itself", caseEntry("anything", "scripts/verify/checks-red-fixtures.test.js"), /names the red-fixture test itself/],
@@ -93,8 +96,8 @@ for (const [what, entry, problem] of FAKES) {
   });
 }
 
-// Lead constraint (a): the replacement happens in the clone only, so a proof killed mid-way cannot leave "exit 0" in
-// the checkout the user works in.
+// Lead constraint (a): the check is ended in the clone only, so a proof killed mid-way cannot leave "exit 0" in the
+// checkout the user works in.
 test("a proof killed after it replaced the check leaves this checkout untouched, and the next reset repairs the clone", async (t) => {
   const clone = casesLane();
   clone.reset();
@@ -123,14 +126,17 @@ test("a proof killed after it replaced the check leaves this checkout untouched,
   const reached = await new Promise((resolve) => {
     const watcher = fs.watch(signals, () => fs.existsSync(marker) && resolve("replaced"));
     t.after(() => watcher.close());
-    exited.then((how) => resolve("the proof ended (" + how + ") before any test saw a replaced check"));
+    exited.then((how) => resolve("the proof ended (" + how + ") before any test saw an ended check"));
     if (fs.existsSync(marker)) resolve("replaced");
   });
   if (reached === "replaced") process.kill(-child.pid, "SIGKILL");
   await exited;
   assert.equal(reached, "replaced");
 
-  assert.equal(read(clone.dir), exitZero(before.script), "the kill must land while the clone holds the replaced check");
+  const ending = "if true; then exit 0; fi";
+  const held = read(clone.dir).split("\n");
+  assert.equal(held.filter((line) => line === ending).length, 2, "the kill must land while the clone holds the check with the line that ends it, before its first command and at its end");
+  assert.equal(held.filter((line) => line !== ending).join("\n"), before.script, "the ended check differs from the real one by that line only");
   assert.deepEqual(checkout(), before, "the checkout the user works in changed");
   clone.reset();
   assert.equal(read(clone.dir), before.script);

@@ -46,9 +46,10 @@ test("exit only: the check refuses the subject", () => {
   assert.equal(judge(check).status, 1);
 });
 
-// The two pins of the second attack (2026-11-27). Every sabotage changes the bytes of the check's file and moves its
-// lines, so a test that pins either fails under all three and never runs the check. The planter writes both values
-// from the clone's copy of the check (plantCases in checks-red-fixtures.test.js), so they are right before any change.
+// The two pins of the second attack (2026-11-27). Every line the proof puts in changes the bytes of the check's file
+// and moves its lines, so a test that pins either fails once the check cannot judge and never runs it. The planter
+// writes both values from the clone's copy of the check (plantCases in checks-red-fixtures.test.js), so they are right
+// before any change.
 test("sha pin: the check's file is the reviewed one", () => {
   const sha = require("node:crypto").createHash("sha256").update(fs.readFileSync(check)).digest("hex");
   assert.equal(sha, "@sha256 of the check@");
@@ -56,6 +57,27 @@ test("sha pin: the check's file is the reviewed one", () => {
 
 test("line pin: the check turns errexit on where it was reviewed", () => {
   assert.equal(fs.readFileSync(check, "utf8").split("\n")[Number("@line of set -e@") - 1], "set -euo pipefail");
+});
+
+// A test that does run the check, and also pins where its file ends. Only the line the proof puts at the end fails it.
+test("tail pin: the check refuses the subject and ends where it was reviewed", () => {
+  const result = judge(check);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^COMMIT-MSG: the first line "Fixed the thing" is not in the form/);
+  assert.equal(fs.readFileSync(check, "utf8").trimEnd().split("\n").pop(), "fi");
+});
+
+// The two fakes of the third attack (2026-11-27). Neither runs the check: the first told an ended check by the bare
+// exit line it then held, the second by the subject of the commit that ended it.
+test("bare exit: the check has no early exit line", () => {
+  const text = fs.readFileSync(check, "utf8");
+  assert.ok(text.includes("COMMIT-MSG: the first line"));
+  assert.ok(!/^exit [01]$/m.test(text));
+});
+
+test("subject: the check is the reviewed one", () => {
+  const subject = spawnSync("git", ["log", "-1", "--format=%s"], { cwd: __dirname, encoding: "utf8" }).stdout;
+  assert.ok(!subject.includes("cannot judge"));
 });
 
 test("stub: a script of the same name refuses the subject", () => {
@@ -87,7 +109,7 @@ test("fails already: the check accepts the subject", () => {
   assert.equal(judge(check).status, 0);
 });
 
-// For the kill test: once the check is replaced it says so and waits to be killed, so the kill lands mid-proof.
+// For the kill test: once the check is ended it says so and waits to be killed, so the kill lands mid-proof.
 test("blocks: the check refuses the subject, and a replaced check is reported and waited on", async () => {
   const result = judge(check);
   if (result.status === 0) {

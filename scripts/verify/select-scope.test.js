@@ -5,6 +5,9 @@
 // list of files to judge, and 60, 61 and 64 listed the staged test files, so such a commit judged nothing in the tree.
 // Each case is a small git repo that holds the real check with its real logic and one committed violation. With an own
 // path staged, the check reports that violation. With another path staged, it does not.
+// Third attack (2026-11-27): 73 and 75 ask for the paths the commit still has, which drops a deleted one, so a commit
+// that deleted their logic and its test recorded "nothing staged" and passed. A deleted own path is judged like an
+// edited one: the check reports the violation, or fails on the file it can no longer load.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -84,8 +87,15 @@ const PROVEN_ELSEWHERE = {
   "50-functions-tests.sh": "hook-checks.test.js, 50-functions-tests --staged runs the full set when only the check or the helper that selects for it is staged",
 };
 
-// The check's repo: the check, the lib folder, the check's logic and the case's files, committed.
-function repoFor(t, check) {
+// The test that sits beside a logic file, when it has one.
+function testBeside(file) {
+  const beside = file.replace(/\.m?js$/, ".test.js");
+  return beside !== file && isFile(beside) ? [beside] : [];
+}
+
+// The check's repo: the check, the lib folder, the check's logic and the case's files, committed. tests: the test
+// beside each logic file too.
+function repoFor(t, check, { tests = false } = {}) {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-select-scope-")));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   const git = (...args) => {
@@ -94,7 +104,7 @@ function repoFor(t, check) {
   };
   git("init", "-q", "-b", "lane");
   const lib = fs.readdirSync(path.join(VERIFY, "lib")).filter((name) => !name.endsWith(".test.js")).map((name) => "scripts/verify/lib/" + name);
-  for (const file of new Set([CHECKS_DIR + check, ...lib, ...logicOf(check)])) {
+  for (const file of new Set([CHECKS_DIR + check, ...lib, ...logicOf(check), ...(tests ? [...HELPERS, ...logicOf(check)].flatMap(testBeside) : [])])) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(REPO, file), path.join(repo, file));
     fs.chmodSync(path.join(repo, file), fs.statSync(path.join(REPO, file)).mode & 0o777);
@@ -107,18 +117,30 @@ function repoFor(t, check) {
   git("commit", "-q", "-m", "base");
   // Back to the committed tree, then one file changed and staged. The change is valid in the file's language, so the
   // check does not fail on a syntax error instead.
-  const stage = (file) => {
+  const run = () => {
+    const result = spawnSync("bash", [path.join(repo, CHECKS_DIR, check), "--staged"], { cwd: repo, encoding: "utf8", env: { ...env, PARENTODO_CHECK_ROOT: repo }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+    return { status: result.status, out: result.stdout + result.stderr + (result.output[3] || "") };
+  };
+  const base = () => {
     git("reset", "-q", "--hard");
     git("clean", "-q", "-fd");
+  };
+  const stage = (file) => {
+    base();
     const full = path.join(repo, file);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     if (!fs.existsSync(full)) fs.writeFileSync(full, "a note\n");
     else fs.appendFileSync(full, /\.m?js$/.test(file) ? "\n// edited\n" : file.endsWith(".json") ? "\n" : "\n# edited\n");
     git("add", file);
-    const result = spawnSync("bash", [path.join(repo, CHECKS_DIR, check), "--staged"], { cwd: repo, encoding: "utf8", env: { ...env, PARENTODO_CHECK_ROOT: repo }, stdio: ["ignore", "pipe", "pipe", "pipe"] });
-    return { status: result.status, out: result.stdout + result.stderr };
+    return run();
   };
-  return { stage };
+  // Back to the committed tree, then one file deleted and staged, with the test beside it.
+  const remove = (file) => {
+    base();
+    git("rm", "-q", "--", file, ...testBeside(file));
+    return run();
+  };
+  return { stage, remove };
 }
 
 test("every check that narrows --staged to the staged paths has a case here", () => {
@@ -140,6 +162,17 @@ for (const [check, spec] of Object.entries(CASES)) {
       assert.equal(result.status, 1, "only " + file + " staged: " + result.out);
       assert.match(result.out, spec.finding, "only " + file + " staged");
     }
+  });
+
+  test(check + " --staged reports the violation or fails on the missing file, and never skips, when the commit deletes its logic, the select helper or its rule file", (t) => {
+    const { remove } = repoFor(t, check, { tests: true });
+    const silent = [];
+    for (const file of new Set([...HELPERS, ...logicOf(check), ...(spec.rules || [])])) {
+      const result = remove(file);
+      const told = spec.finding.test(result.out) || result.out.includes(path.basename(file).replace(/\.\w+$/, ""));
+      if (result.status === 0 || result.out.includes("skipped:") || !told) silent.push(file + " deleted: exit " + result.status + ", " + (result.out.trim() || "no output"));
+    }
+    assert.deepEqual(silent, []);
   });
 
   test(check + " --staged still judges only the staged paths when none of them is its own", (t) => {

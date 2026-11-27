@@ -177,6 +177,37 @@ test("the node twin says scope all for a staged script that the check's logic lo
   }
 });
 
+// Third attack (2026-11-27): --present drops a deleted path, so a commit that deleted a check's logic selected nothing
+// and the check skipped. A deleted own path is a run with scope all, whatever side the check asked for.
+test("a staged deletion of an own path is a run with scope all under --present, though it selects no path", (t) => {
+  const check = "scripts/verify/checks.d/40-demo.sh";
+  const base = {
+    ...BASE,
+    [check]: "#!/usr/bin/env bash\nset -euo pipefail\nexec node scripts/verify/check-demo.js\n",
+    "scripts/verify/check-demo.js": 'const rules = require("./demo-rules");\nconsole.log(rules.length);\n',
+    "scripts/verify/demo-rules.js": 'module.exports = require("./demo/words.json");\n',
+    "scripts/verify/demo/words.json": "[]\n",
+  };
+  const call = (repo, side) => JSON.parse(spawnSync(process.execPath, ["-e", "const { selectStaged } = require(process.argv[1]); console.log(JSON.stringify(selectStaged({ root: process.argv[2], id: 'DEMO', own: [process.argv[3]], side: process.argv[4], env: {} })));", path.join(repo, "scripts/verify/lib/select.js"), repo, check, side], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] }).stdout);
+  const COUNT = 'printf "paths=%s scope=%s\\n" "$' + '{#SELECTED[@]}" "$SELECT_SCOPE"';
+  for (const gone of ["scripts/verify/check-demo.js", "scripts/verify/demo-rules.js", "scripts/verify/demo/words.json", "scripts/verify/lib/changed-paths.js"]) {
+    const { repo } = sandbox(t, { base, removed: [gone] });
+    // The lister is deleted in the repo, so these calls load the helper of this checkout on that repo.
+    const helper = (side) => JSON.parse(spawnSync(process.execPath, ["-e", "const { selectStaged } = require(process.argv[1]); console.log(JSON.stringify(selectStaged({ root: process.argv[2], id: 'DEMO', own: [process.argv[3]], side: process.argv[4], env: {} })));", path.join(VERIFY, "lib/select.js"), repo, check, side], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] }).stdout);
+    assert.deepEqual(helper("present"), { kind: "run", paths: [], scope: "all" }, gone + ", the paths the commit still has");
+    assert.deepEqual(helper("all"), { kind: "run", paths: [gone], scope: "all" }, gone + ", every path");
+    assert.deepEqual(helper("deleted"), { kind: "run", paths: [gone], scope: "all" }, gone + ", the deleted paths");
+  }
+  const logic = sandbox(t, { base, removed: ["scripts/verify/demo-rules.js"] });
+  const shell = bash(logic.repo, "select_staged DEMO --present\n" + COUNT, { PARENTODO_CHECK_NAME: "40-demo" });
+  assert.equal(shell.stdout, "paths=0 scope=all\nAFTER\n", shell.stderr + shell.fd3);
+  const narrowed = bash(logic.repo, "select_staged DEMO --present -- dir/\n" + COUNT, { PARENTODO_CHECK_NAME: "40-demo" });
+  assert.equal(narrowed.stdout, "paths=0 scope=all\nAFTER\n", narrowed.stderr + narrowed.fd3);
+
+  const other = sandbox(t, { base, removed: ["dir/c.txt"] });
+  assert.deepEqual(call(other.repo, "present"), { kind: "skip", reason: "DEMO: nothing staged" }, "a deleted path that is none of the check's own is still nothing to judge");
+});
+
 test("the runner's skip folder names are sealed from the children of a script test", () => {
   assert.ok(SEALED.includes("PARENTODO_CHECK_SKIP_DIR"), "PARENTODO_CHECK_SKIP_DIR");
   assert.ok(SEALED.includes("PARENTODO_CHECK_NAME"), "PARENTODO_CHECK_NAME");
