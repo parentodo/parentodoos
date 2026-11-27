@@ -97,7 +97,8 @@ function toolchainHash(cwd, commands, env = process.env, seen = new Map()) {
 // The passes recorded for slot, as "<hash> <id>" -> time, or an empty map when the ref is missing or is not a
 // commit this file made for exactly this slot.
 function read(cwd, slot) {
-  const oid = git(cwd, ["rev-parse", "--verify", "--quiet", refOf(slot)]);
+  // show-ref --verify takes the full ref name only; rev-parse would also find a branch of that name (refs/heads/refs/...).
+  const oid = git(cwd, ["show-ref", "--verify", "--hash", refOf(slot)]);
   if (!oid || git(cwd, ["cat-file", "-t", oid]) !== "commit") return { oid, passes: new Map() };
   const body = git(cwd, ["cat-file", "commit", oid]);
   const blank = body === null ? -1 : body.indexOf("\n\n");

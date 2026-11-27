@@ -90,6 +90,17 @@ test("refuses a pushed logic merge with no full gate, and accepts it once the tr
   assert.deepEqual(checkPush(repo), []);
 });
 
+// Pre-review attack B2: "git checkout -b refs/gates/full/<tree>" made refs/heads/refs/gates/full/<tree>, and the
+// stamp lookup resolved that name like a stamp.
+test("a branch named like the stamp of the merged tree is not a stamp", () => {
+  const repo = repoWithLane(["functions/src/index.js"]);
+  git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const name = "refs/gates/full/" + git(repo, "rev-parse", "HEAD^{tree}");
+  git(repo, "branch", name);
+  assert.equal(git(repo, "rev-parse", "--verify", name), git(repo, "rev-parse", "HEAD"), "git no longer resolves the branch by that name, so this proves nothing");
+  assert.equal(checkPush(repo).length, 1, "the branch refs/heads/" + name + " passed MERGE-GATE");
+});
+
 test("a design-only merge needs only the design gate", () => {
   const repo = repoWithLane(["parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift"]);
   git(repo, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");

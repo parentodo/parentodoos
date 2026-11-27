@@ -29,8 +29,10 @@ function git(cwd, args, allowFail = false, env = process.env) {
 
 const paths = (cwd, a, b) => changedPaths({ root: cwd, from: a + "..." + b });
 
+// show-ref --verify takes the full ref name only. rev-parse would also find a branch named refs/gates/<tier>/<tree>
+// (refs/heads/refs/gates/...), which anyone can make.
 function stamped(cwd, tier, tree) {
-  return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["rev-parse", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true));
+  return Object.keys(RANK).some((t) => RANK[t] >= RANK[tier] && git(cwd, ["show-ref", "--verify", "--quiet", "refs/gates/" + t + "/" + tree], true) !== null);
 }
 
 // A merge whose incoming side is already on origin dev/build is a pull, not a lane landing:
