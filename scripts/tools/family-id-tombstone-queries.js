@@ -9,16 +9,22 @@ const DEFAULT_DATABASES = ["parentodo-dev", "parentodo-prod"];
 // Every lastParent family of an account deletion that is not done in this database. A sweep of the family may still
 // be pending, so it needs a tombstone. The purged flag is not trusted: a purge that finished but died before the
 // flag, or one still running on an old instance at deploy, has purged == false and a gone family.
+// liveNow: family/{id} exists now. Before the tombstone, step 5 purged without one, so a client may have created the
+// ID again since; the pending final pass would delete that live family. Only the owner can decide such an entry.
 async function pendingSweepFamilies(db) {
   const fences = await db.collection("accountDeletions").where("database_done", "==", false).get();
   const rows = [];
   for (const fence of fences.docs) {
     for (const [familyId, entry] of Object.entries(fence.data()?.families || {})) {
-      if (entry?.case === "lastParent") rows.push({ uid: fence.id, familyId, purged: entry.purged === true });
+      if (entry?.case !== "lastParent") continue;
+      const liveNow = (await db.collection("family").doc(familyId).get()).exists;
+      rows.push({ uid: fence.id, familyId, purged: entry.purged === true, liveNow });
     }
   }
   return rows.sort((a, b) => a.familyId.localeCompare(b.familyId) || a.uid.localeCompare(b.uid));
 }
+
+const liveNowRows = (rows) => rows.filter((row) => row.liveNow).map(({ familyId, uid, purged }) => ({ familyId, uid, purged }));
 
 const toMillis = (value) => (value?.toMillis ? value.toMillis() : value instanceof Date ? value.getTime() : null);
 
@@ -66,4 +72,4 @@ function openDatabase(project, database) {
   return getFirestore(app, database);
 }
 
-module.exports = { DEFAULT_DATABASES, pendingSweepFamilies, rebornFamilies, parseArgs, openDatabase };
+module.exports = { DEFAULT_DATABASES, pendingSweepFamilies, liveNowRows, rebornFamilies, parseArgs, openDatabase };

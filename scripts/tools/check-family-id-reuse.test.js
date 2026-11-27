@@ -28,7 +28,7 @@ test("the pre-deploy check counts the backfill's set per database and reports ho
   const { db } = fakeDb(seed(), { readOnly: true });
   const report = await run({ databases: ["parentodo-dev"] }, () => db);
   assert.deepEqual(report["parentodo-dev"], {
-    pendingSweepFamilies: 3, pendingFlaggedPurged: 2, pendingFamilyIds: ["already", "gone", "unflagged"], reborn: [],
+    pendingSweepFamilies: 3, pendingFlaggedPurged: 2, pendingFamilyIds: ["already", "gone", "unflagged"], pendingLiveNow: [], reborn: [],
   });
 });
 

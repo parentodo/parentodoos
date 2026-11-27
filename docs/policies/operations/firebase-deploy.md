@@ -13,8 +13,8 @@
 퍼지된 Family ID를 클라이언트가 다시 만들지 못하게 하는 변경이다. Rules의 `validFamilyCreate`는 `purgedFamilies/{familyId}`가 있으면 Family create를 거부하고, 서버의 `purgeFamily`는 첫 삭제 전에 그 tombstone을 쓴다. 순서를 지켜야 tombstone 없는 퍼지가 남지 않는다.
 
 1. **Functions 먼저** 배포한다. 이후의 모든 퍼지(계정 삭제 5단계, 매일 퍼지)가 tombstone을 쓴다.
-2. **사전 점검(읽기 전용)**: `node scripts/tools/check-family-id-reuse.js --project <project-id>`. DB마다 `pendingSweepFamilies`(끝나지 않은 계정 삭제의 lastParent Family 수)와 `reborn`(tombstone의 `purged_at`보다 나중에 만들어진 Family)을 보여 준다. 쓰기 호출이 없고 `--project`가 없으면 실행하지 않는다.
-3. **backfill**: `pendingSweepFamilies`가 모든 DB에서 0이면 건너뛴다. 아니면 `node scripts/tools/backfill-family-tombstones.js --project <project-id>`(dry run)로 쓸 목록을 확인한 뒤 같은 명령에 `--apply`를 붙여 쓴다. 이미 있는 tombstone은 건드리지 않으므로 다시 실행해도 아무것도 쓰지 않는다.
+2. **사전 점검(읽기 전용)**: `node scripts/tools/check-family-id-reuse.js --project <project-id>`. DB마다 `pendingSweepFamilies`(끝나지 않은 계정 삭제의 lastParent Family 수)와 `reborn`(tombstone의 `purged_at`보다 나중에 만들어진 Family)을 보여 준다. `pendingLiveNow`(그 목록 중 지금 `family/{id}`가 있는 항목)가 하나라도 있으면 배포를 멈추고 소유자에게 묻는다. 쓰기 호출이 없고 `--project`가 없으면 실행하지 않는다.
+3. **backfill**: `pendingSweepFamilies`가 모든 DB에서 0이면 건너뛴다. 아니면 `node scripts/tools/backfill-family-tombstones.js --project <project-id>`(dry run)로 쓸 목록을 확인한 뒤 같은 명령에 `--apply`를 붙여 쓴다. 이미 있는 tombstone은 건드리지 않으므로 다시 실행해도 아무것도 쓰지 않는다. 지금 Family가 있는 ID에는 tombstone을 쓰지 않고 `needsOwnerDecision`에 적으며, dry run에서도 exit 2로 끝난다. exit 2면 배포를 멈추고 소유자에게 묻는다. tombstone을 건너뛰어도 그 Family는 남은 final pass에서 지워진다.
 4. **Rules**를 DB마다 배포한다(위 "Rules 배포").
 
 ## Firestore 데이터 직접 조회 (디버깅용)

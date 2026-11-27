@@ -1,7 +1,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { run } = require("./backfill-family-tombstones");
+const backfill = require("./backfill-family-tombstones");
+const { run } = backfill;
+const check = require("./check-family-id-reuse");
 const { parseArgs } = require("./family-id-tombstone-queries");
 const { fakeDb } = require("./family-id-tombstone-fake-db");
 
@@ -28,13 +30,13 @@ test("the dry run writes nothing and lists every lastParent family of an unfinis
   const { db, writes } = fakeDb(seed());
   const report = await run(options(false), () => db, NOW);
   assert.deepEqual(writes, []);
-  assert.deepEqual(report["parentodo-dev"], { pending: 3, wouldWrite: ["gone", "unflagged"] }, "purged == false is not trusted");
+  assert.deepEqual(report["parentodo-dev"], { pending: 3, wouldWrite: ["gone", "unflagged"], needsOwnerDecision: [] }, "purged == false is not trusted");
 });
 
 test("--apply writes exactly the missing tombstones, with purged_at and no recheck_after, and a rerun writes nothing", async () => {
   const { db, writes, store } = fakeDb(seed());
   const first = await run(options(true), () => db, NOW);
-  assert.deepEqual(first["parentodo-dev"], { pending: 3, written: ["gone", "unflagged"] });
+  assert.deepEqual(first["parentodo-dev"], { pending: 3, written: ["gone", "unflagged"], needsOwnerDecision: [] });
   assert.deepEqual(writes.map(({ path, data, options: opts }) => [path, data, opts]), [
     ["purgedFamilies/gone", { purged_at: NOW }, { merge: true }],
     ["purgedFamilies/unflagged", { purged_at: NOW }, { merge: true }],
@@ -42,14 +44,14 @@ test("--apply writes exactly the missing tombstones, with purged_at and no reche
   assert.deepEqual(store.purgedFamilies.get("already"), { purged_at: PURGED_AT }, "an existing tombstone is not rewritten");
 
   const again = await run(options(true), () => db, new Date(NOW.getTime() + 60000));
-  assert.deepEqual(again["parentodo-dev"], { pending: 3, written: [] });
+  assert.deepEqual(again["parentodo-dev"], { pending: 3, written: [], needsOwnerDecision: [] });
   assert.equal(writes.length, 2, "the rerun changed nothing");
 });
 
 test("each database is backfilled through its own injected db", async () => {
   const dbs = { "parentodo-dev": fakeDb(seed()), "parentodo-prod": fakeDb({}) };
   const report = await run({ project: "fake", databases: ["parentodo-dev", "parentodo-prod"], apply: true }, (name) => dbs[name].db, NOW);
-  assert.deepEqual(report["parentodo-prod"], { pending: 0, written: [] });
+  assert.deepEqual(report["parentodo-prod"], { pending: 0, written: [], needsOwnerDecision: [] });
   assert.equal(dbs["parentodo-prod"].writes.length, 0);
 });
 
@@ -58,4 +60,61 @@ test("--project is required, there is no default project, and the dry run is the
   assert.throws(() => parseArgs(["--apply"]), /--project is required/);
   assert.deepEqual(parseArgs(["--project", "p"]), { project: "p", databases: ["parentodo-dev", "parentodo-prod"], apply: false, help: false });
   assert.equal(parseArgs(["--project", "p", "--apply"]).apply, true);
+});
+
+// Account deletion purged families without a tombstone before this deploy. A family re-created at such an ID since
+// then is live, and the pending final pass would delete it. Neither its tombstone nor the reborn check may hide it.
+const rebornBeforeDeploy = () => ({
+  accountDeletions: {
+    u: { database_done: false, families: { f1: { case: "lastParent", purged: true }, f2: { case: "lastParent", purged: true } } },
+    w: { database_done: false, families: { f3: { case: "lastParent", purged: false } } },
+  },
+  family: { f1: { created_by: "former", created_at: new Date("2026-11-20T00:00:00Z") }, f3: { created_by: "w" } },
+});
+const liveNow = [{ familyId: "f1", uid: "u", purged: true }, { familyId: "f3", uid: "w", purged: false }];
+
+test("F1: a family that exists now at a pending ID gets no tombstone and is listed for the owner, by the check and the backfill", async () => {
+  const { db, writes, store } = fakeDb(rebornBeforeDeploy());
+  const applied = await run(options(true), () => db, NOW);
+  assert.deepEqual(applied["parentodo-dev"].written, ["f2"], "only the gone family is tombstoned");
+  assert.deepEqual(writes.map(({ path }) => path), ["purgedFamilies/f2"]);
+  assert.equal(store.purgedFamilies.has("f1"), false, "the live family's ID is not tombstoned");
+  assert.deepEqual(applied["parentodo-dev"].needsOwnerDecision, liveNow);
+
+  const fresh = fakeDb(rebornBeforeDeploy()).db;
+  assert.deepEqual((await run(options(false), () => fresh, NOW))["parentodo-dev"], { pending: 3, wouldWrite: ["f2"], needsOwnerDecision: liveNow });
+  const checked = await check.run({ databases: ["parentodo-dev"] }, () => fresh);
+  assert.deepEqual(checked["parentodo-dev"].pendingLiveNow, liveNow, "the check flags every pending ID whose family exists now");
+});
+
+for (const apply of [false, true]) {
+  test(`F1: the backfill exits 2 and names the IDs when a pending family exists now (${apply ? "--apply" : "dry run"})`, async () => {
+    const { db } = fakeDb(rebornBeforeDeploy());
+    const out = [];
+    const errors = [];
+    const { log, error } = console;
+    console.log = (line) => out.push(line);
+    console.error = (line) => errors.push(line);
+    let code;
+    try {
+      code = await backfill.main(["--project", "fake", "--database", "parentodo-dev", ...(apply ? ["--apply"] : [])], () => db);
+    } finally {
+      Object.assign(console, { log, error });
+    }
+    assert.equal(code, 2);
+    assert.match(out.join("\n"), /"needsOwnerDecision"/, "the report is printed before the exit");
+    assert.match(errors.join("\n"), /parentodo-dev: f1 \(uid u, purged true\), f3 \(uid w, purged false\)/);
+    assert.match(errors.join("\n"), /stop and ask the owner/);
+  });
+}
+
+test("F1: the backfill exits 0 when no pending family exists now", async () => {
+  const { db } = fakeDb(seed());
+  const { log } = console;
+  console.log = () => {};
+  try {
+    assert.equal(await backfill.main(["--project", "fake", "--database", "parentodo-dev"], () => db), 0);
+  } finally {
+    console.log = log;
+  }
 });
