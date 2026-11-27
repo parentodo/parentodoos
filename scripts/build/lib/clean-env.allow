@@ -1,13 +1,23 @@
-# <name> <scope> <reason>. scope: all, row (a merge gate row), hook (a git hook), dropped (read there, dropped on purpose).
-# A name that ends in * matches by prefix. Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks).
-PATH                                     all    finds the tools; a caller can already put another tool first, so passing it opens nothing new
-HOME                                     all    the user's config folders (buildslot-sims, ~/.config/parentodo, npm and firebase state)
+# <name> <scope> <reason>. scope: all, row (a merge gate row), hook (a git hook), dropped (read there, dropped on purpose),
+# machine (set from this Mac, never from the caller), path (a folder of that PATH, in order).
+# A name that ends in * matches by prefix, and a dropped line wins over every other line that matches.
+# Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks).
+PATH                                     machine the path lines below: a fake dirname or node first on a caller's PATH ran in the hooks and rows
+HOME                                     machine this user's passwd entry (id -P, os.userInfo): a caller's HOME picked the ~/.local/bin/buildslot of a build row
+/opt/homebrew/bin                        path   Homebrew on the M4: node, npm, python3, swiftlint, xcodegen, firebase, gh
+/usr/local/bin                           path   Homebrew on the Intel Macs (imac, opti)
+/usr/bin                                 path   git, ruby, java, xcrun, jq and the other macOS tools
+/bin                                     path   bash, sh and the core tools
+/usr/sbin                                path   system tools
+/sbin                                    path   system tools
 USER                                     all    the user name tools such as git and simctl read
 LOGNAME                                  all    the login name, the same as USER
 SHELL                                    all    the user's shell, read by tools that start one
 TMPDIR                                   all    the per-user temporary folder macOS gives each session
 LANG                                     all    the text encoding of tool output
-LC_*                                     all    the locale parts of LANG
+LC_ALL                                   all    the locale that overrides LANG
+LC_CTYPE                                 all    the character encoding of tool output
+LC_MESSAGES                              all    the language of tool messages
 TERM                                     all    the terminal type of tool output
 __CF_USER_TEXT_ENCODING                  all    the text encoding macOS gives every process, read by CoreFoundation tools (xcodebuild, simctl)
 PWD                                      all    bash sets it itself
@@ -28,6 +38,18 @@ PARENTODO_EMULATOR_STALL_SECONDS         row    how long an emulator start may p
 PARENTODO_EMULATOR_WARMUP_SECONDS        row    how long the trigger warm-up waits; a short value fails the row, it skips nothing
 GIT_*                                    hook   git sets the repository, index, work tree and author of the command it runs a hook for; the hook checks what git acts on
 GITHEAD_*                                hook   git merge names each merged commit for pre-merge-commit; review-receipt.sh verify-merge reads them
+GIT_CONFIG_GLOBAL                        dropped another global git config runs its core.fsmonitor in each git call of a hook
+GIT_CONFIG_SYSTEM                        dropped the same as GIT_CONFIG_GLOBAL
+GIT_CONFIG_COUNT                         dropped git config from the env (with GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n): the same as GIT_CONFIG_GLOBAL
+GIT_CONFIG_KEY_*                         dropped the same as GIT_CONFIG_COUNT
+GIT_CONFIG_VALUE_*                       dropped the same as GIT_CONFIG_COUNT
+GIT_CONFIG_PARAMETERS                    dropped git -c config, which git hands to a hook: the same as GIT_CONFIG_GLOBAL
+GIT_EXEC_PATH                            dropped git sets it for a hook, and another folder picks the git commands a hook runs; git finds its own
+GIT_EXTERNAL_DIFF                        dropped runs a command for each git diff of a hook
+GIT_TEMPLATE_DIR                         dropped copies other hooks into the temporary worktree run-checks.sh adds
+GIT_SSH*                                 dropped runs a command for a git transport; no hook fetches
+GIT_ASKPASS                              dropped the same as GIT_SSH*
+PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused
 PARENTODO_REVIEW_RECEIPTS_DIR            hook   the receipt folder of another clone, named in the pre-push refusal; a receipt there still needs its lane report
 AI_AGENT                                 dropped only review-receipt.sh record reads it, to refuse an agent recording a person; no row or hook records a receipt
 CLAUDECODE                               dropped the same as AI_AGENT

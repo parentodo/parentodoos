@@ -201,15 +201,15 @@ test("a row that ends leaves no watcher", async (t) => {
   for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 600000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
 });
 
-// A bash first on PATH records what a row's own bash sees and ends it there, so no real row command runs (HOME is a
-// temporary folder too, so a missed row cannot reach ~/.local/bin/buildslot).
+// A stub bash as the runner's shell records what a row's own bash sees and ends it there, so no real row command runs
+// (the folder is no git tree, so a missed row's ~/.local/bin/buildslot stops at once).
 test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true, so no row can read a recorded pass", async (t) => {
   const dir = tmp(t);
   const seen = path.join(dir, "seen.txt");
   const rowList = path.join(dir, "rows.txt");
   fs.mkdirSync(path.join(dir, "bin"));
   fs.writeFileSync(path.join(dir, "bin", "bash"), "#!/bin/sh\nif [ \"$1\" = -c ] && grep -qxF -- \"$2\" '" + rowList + "'; then printf '%s\\t%s\\n' \"${MERGE_GATE-unset}\" \"$2\" >> '" + seen + "'; exit 0; fi\nexec /bin/bash \"$@\"\n", { mode: 0o755 });
-  const env = { ...process.env, PATH: path.join(dir, "bin") + ":" + process.env.PATH, HOME: dir };
+  const env = { ...process.env };
   delete env.MERGE_GATE;
   callerEnv(t, env);
   const tiers = Object.entries(GATES).filter(([, rows]) => rows.length);

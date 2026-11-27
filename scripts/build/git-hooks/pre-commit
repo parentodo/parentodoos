@@ -5,7 +5,7 @@
 # 3. Every check in scripts/verify/checks.d on the staged content (the index, not the files on disk).
 # Install once per clone: scripts/install-git-hooks.sh
 set -euo pipefail
-hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "${0%/*}" && pwd)"
 # shellcheck source=scripts/build/lib/clean-env.sh
 . "$hooks_dir/../lib/clean-env.sh"
 clean_env hook "$0" "$@"

@@ -3,7 +3,7 @@
 # just landed on a protected branch. Git ignores this exit code: the landing is already in place, pre-push refuses to
 # publish it, and the message says how to repair or undo it.
 set -euo pipefail
-hooks_dir="$(cd "$(dirname "$0")" && pwd)"
+hooks_dir="$(CDPATH= cd -- "${0%/*}" && pwd)"
 # shellcheck source=scripts/build/lib/clean-env.sh
 . "$hooks_dir/../lib/clean-env.sh"
 clean_env hook "$0" "$@"
