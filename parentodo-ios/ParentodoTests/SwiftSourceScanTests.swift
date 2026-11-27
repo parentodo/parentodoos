@@ -102,7 +102,8 @@ struct SwiftSourceScanTests {
     /// reports, or refuse the file. P1 and P3 put the quote or the // after an escaped /, Q1 hides a #/ in a bare regex,
     /// Q3 spaces the regex after unsafe. The D1
     /// rows put a comment opener, a quote or a #/ inside a backticked name, D2 glues a keyword to the name before it with
-    /// a /**/ comment, and D3 spells a needle inside a bare regex. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail
+    /// a /**/ comment, and D3 spells a needle inside a bare regex. E1 and E2 put a keyword after a range operator, E3 and
+    /// E4 put an escaped space or a no-break space before the closing /, and E5 a no-break space after the opening /. C5 and C17 do not lex and are refused all the same; C10, G2, G3 and G9 fail
     /// only type checking.
     struct AttackCase: Sendable, CustomTestStringConvertible {
         enum Reading: Sendable {
@@ -158,6 +159,11 @@ struct SwiftSourceScanTests {
         AttackCase("D2b_comment_glued_in_firestore", ##"let s = "a"\##nlet r = [s].map { x/**/in/"/ }; let db = Firestore.firestore(); let q = [s].map { y/**/in/"/ }\##nprint(r, q, db)\##n"##, "Firestore.firestore(", .refused(line: 2)),
         AttackCase("D3a_phantom_regex_signout", ##"let r = /.signOut(reason:)/\##nprint(r)\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("D3b_phantom_analytics_screen", ##"import SwiftUI\##nstruct EditView: View { var body: some View { Text("e") } }\##nstruct V: View {\##n    @State var show = false\##n    static let r = /.analyticsScreen(edit)/\##n    var body: some View { Text("a").sheet(isPresented: $show) { EditView() } }\##n}\##n"##, ".analyticsScreen(", .refused(line: 5)),
+        AttackCase("E1_keyword_after_range_where", ##"let n = 1; let s = "a"\##nswitch n { case 0... where/"/.firstMatch(in: s) == nil: try await session.signOut(reason: .x); default: _ = /"/ }\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("E2_keyword_after_range_in", ##"let s = "a"\##nfor case 0... in/"/.firstMatch(in: s) { try await session.signOut(reason: .x) }; _ = /"/\##n"##, ".signOut(reason:", .refused(line: 2)),
+        AttackCase("E3_escaped_space_before_close", ##"let a = /"\ /; try await session.signOut(reason: .x); let b = /"\ /\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("E4_nbsp_before_close", ##"let a = /"\##u{A0}/; try await session.signOut(reason: .x); let b = /"\##u{A0}/\##n"##, ".signOut(reason:", .refused(line: 1)),
+        AttackCase("E5_nbsp_after_open", ##"let a = /\##u{A0}"/; try await session.signOut(reason: .x); let b = /\##u{A0}"/\##n"##, ".signOut(reason:", .refused(line: 1)),
         AttackCase("F2", ##"let r = /[)"]/; let db = Firestore.firestore(); let t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 1)),
         AttackCase("F4", ##"import RegexBuilder\##nlet r = Regex {\##n    "a"\##n    /"/\##n}\##nlet db = Firestore.firestore()\##nlet t = "q"\##nprint(r, db, t)\##n"##, "Firestore.firestore(", .refused(line: 4)),
         AttackCase("G2_if_regex", ##"let s = "a"\##nif /"/.firstMatch(in: s) == nil { try await session.signOut(reason: .x) }\##nlet t = "q"\##nprint(t)\##n"##, ".signOut(reason:", .refused(line: 2)),
@@ -210,7 +216,8 @@ struct SwiftSourceScanTests {
             ("let a = 1\n/* note\nlet db = Firestore.firestore()\n", 2),
             ("let s = \"\"\"\n  x\nlet db = Firestore.firestore()\n", 1),
             ("let s = \"\\(f(1\"\nlet db = Firestore.firestore()\n", 1),
-            ("let a = 1\nlet r = #/abc\nlet db = Firestore.firestore()\n", 2)
+            ("let a = 1\nlet r = #/abc\nlet db = Firestore.firestore()\n", 2),
+            ("let a = 1\nlet \u{60}x = 1; let db = Firestore.firestore()\n", 2)
         ] {
             let reading = try Self.pinReading(source, of: "Firestore.firestore(")
             #expect(reading.hasPrefix("refused") && reading.contains("/main.swift:\(line) ("), "\(reading)")
