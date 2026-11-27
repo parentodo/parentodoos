@@ -4,7 +4,7 @@ const path = require("node:path");
 const { once } = require("node:events");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { scriptsRoot, LOCK_LIB, PUSH_STD, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
+const { scriptsRoot, LOCK_LIB, PUSH_STD, prePush, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
 const { fifo, nudge, told } = require("./lib/test-wait");
 
 // A wait that never ends would be a deadlock; it then fails after 10 minutes with the holder's name.
@@ -86,6 +86,58 @@ test("the lock stays held while git push runs after the caller of push-std.sh wa
   const next = bash(repo, '. "$0"; lock_take push "the next push"', LOCK_LIB);
   assert.equal(next.status, 0, next.stderr);
   assert.equal(onRemote(), lane);
+});
+
+// Pre-review attack B1: push-std.sh sent a hand-made stamp to origin, and --fetch-stamps then brought it to every Mac.
+test("pre-push refuses a merge-gate stamp unless the push holds the lock with kind gate", (t) => {
+  const { repo, ok, ranModes } = armed(t);
+  const ref = "refs/gates/full/" + ok("rev-parse", "HEAD^{tree}");
+  const stamps = () => ok("ls-remote", "origin", "refs/gates/*", "refs/Gates/*");
+  const byHand = (spec) => {
+    const r = bash(repo, '"$0" origin "$1"', PUSH_STD, spec);
+    assert.equal(r.status, 1, spec + ": " + output(r));
+    assert.match(r.stderr, /^PUSH-STAMP: this push writes the merge-gate stamp refs\/gates\/full\/[0-9a-f]+ on origin, and no merge gate started it \(the dev\/build lock is held with kind push\), .* at refs\/gates\/full\/[0-9a-f]+\.\nFix: .*scripts\/verify\/run-merge-gate\.sh --push/im, spec);
+  };
+  byHand("HEAD:" + ref);
+  byHand("HEAD:" + ref.replace("gates", "Gates"));
+  assert.equal(stamps(), "");
+  assert.deepEqual(ranModes(), [], "a refused push ran the checks");
+  const gate = bash(repo, '. "$0"; lock_take gate "a gate" && "$1" origin "$2"', LOCK_LIB, PUSH_STD, "HEAD:" + ref);
+  assert.equal(gate.status, 0, output(gate));
+  assert.equal(stamps(), ok("rev-parse", "HEAD") + "\t" + ref);
+  byHand(":" + ref);
+  assert.equal(stamps(), ok("rev-parse", "HEAD") + "\t" + ref, "a push by hand deleted the stamp");
+});
+
+// PARENTODO_DEV_LOCK_PATH gives a push a lock of its own (attack: a push to origin beside a gate, also with /dev/null).
+test("pre-push refuses a moved lock unless the push goes to a folder of this Mac", (t) => {
+  const { repo, hooks } = armed(t);
+  const origin = path.join(path.dirname(repo), "origin.git");
+  for (const url of ["https://github.com/parentodo/parentodoos.git", "git@github.com:parentodo/parentodoos.git", "file:///no/such/folder", ""]) {
+    const r = prePush(hooks, repo, "", url);
+    assert.equal(r.status, 1, url + ": " + output(r));
+    assert.match(r.stderr, /^PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev\/build lock to \S+, and this push goes to '[^']*', which is not a folder on this Mac, .* at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: unset PARENTODO_DEV_LOCK_PATH, /, url);
+  }
+  for (const url of [origin, "file://" + origin]) {
+    const r = prePush(hooks, repo, "", url);
+    assert.equal(r.status, 0, url + ": " + output(r));
+  }
+});
+
+// Without lock_drop in pre-push, anything a check starts and leaves behind keeps the lock after the push.
+test("a process the pre-push checks leave behind does not hold the lock after the push", (t) => {
+  const { repo, hooks, lane, onRemote } = armed(t);
+  const pidFile = path.join(path.dirname(repo), "left.pid");
+  const runner = path.join(hooks, "../../verify/run-checks.sh");
+  fs.rmSync(runner);
+  fs.writeFileSync(runner, "#!/usr/bin/env bash\nsleep 600 </dev/null >/dev/null 2>&1 &\necho $! > " + JSON.stringify(pidFile) + "\n", { mode: 0o755 });
+  const left = () => Number(fs.readFileSync(pidFile, "utf8"));
+  t.after(() => { try { process.kill(left(), "SIGKILL"); } catch {} });
+  const r = bash(repo, '"$0" origin lane', PUSH_STD);
+  assert.equal(r.status, 0, output(r));
+  assert.equal(onRemote(), lane);
+  assert.doesNotThrow(() => process.kill(left(), 0), "the process the checks left behind is gone, so it proves nothing");
+  assert.equal(lockHolder(repo).status, 1, "a process the checks left behind holds the lock after the push");
 });
 
 test("push-std.sh refuses --no-verify before it takes the lock", (t) => {

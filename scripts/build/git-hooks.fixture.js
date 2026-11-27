@@ -97,8 +97,9 @@ function runGit(cwd, args) {
   return spawnSync("bash", [PUSH_STD, ...args.slice(at + 1)], { cwd, encoding: "utf8", env: { ...env, ...configEnv } });
 }
 // The pre-push hook run by hand with the given stdin, under the dev/build lock as git push runs it from push-std.sh.
-const prePush = (hooks, cwd, input) =>
-  spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" origin unused-url', LOCK_LIB, path.join(hooks, "pre-push")], { cwd, encoding: "utf8", env, input });
+// url: the push URL git hands the hook; a folder of this Mac, because the lock of these tests is not the real one.
+const prePush = (hooks, cwd, input, url = cwd) =>
+  spawnSync("bash", ["-c", '. "$0"; lock_take push "a pre-push run by hand" && exec bash "$1" origin "$2"', LOCK_LIB, path.join(hooks, "pre-push"), url], { cwd, encoding: "utf8", env, input });
 
 function gitIn(repo) {
   const git = (...args) => runGit(repo, args);

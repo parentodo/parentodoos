@@ -384,6 +384,20 @@ test("--push sends the stamp through pre-push while the gate still holds the loc
   assert.equal(takeLock(l, "0").status, 0, "the lock is still held after the gate ended");
 });
 
+// run-merge-gate.sh closes the lock fd for the dependency step (195>&-): what npm leaves behind must not keep the lock.
+test("a process the dependency install leaves behind does not hold the lock after the gate", (t) => {
+  const l = lane(t, ["echo one"], {}, { functions: true });
+  const npm = path.join(l.dir, "bin/npm");
+  const pidFile = path.join(l.dir, "left.pid");
+  fs.writeFileSync(npm, fs.readFileSync(npm, "utf8").replace("#!/bin/sh\n", "#!/bin/sh\nsleep 600 </dev/null >/dev/null 2>&1 &\necho $! > '" + pidFile + "'\n"));
+  const left = () => Number(fs.readFileSync(pidFile, "utf8"));
+  t.after(() => { try { process.kill(left(), "SIGKILL"); } catch {} });
+  const r = gate(l, { PARENTODO_GATE_NO_CACHE: "1" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotThrow(() => process.kill(left(), 0), "the process npm left behind is gone, so it proves nothing");
+  assert.equal(takeLock(l, "0").status, 0, "a process npm left behind holds the lock after the gate");
+});
+
 test("PARENTODO_GATE_JOBS=1 runs the rows one after another", (t) => {
   const l = lane(t, [1, 2].map(() => "echo start >> ../seq; sleep 0.2; echo end >> ../seq"));
   const r = gate(l, { PARENTODO_GATE_JOBS: "1", PARENTODO_GATE_NO_CACHE: "1" });
