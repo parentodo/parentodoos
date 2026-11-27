@@ -131,7 +131,13 @@ struct GuideServiceOnboardingTests {
         }
         for children in childLists {
             #expect(!service.catalog(for: children, from: Self.guides).isEmpty, "\(children.count) children")
+            #expect(
+                service.catalog(for: children).map(\.guide.id)
+                    == service.catalog(for: children, from: GuideLoader.loadAll()).map(\.guide.id),
+                "the default list is the device region's bundle"
+            )
         }
+        #expect(service.catalog(for: []).map(\.guide.id) == GuideLoader.loadAll().map(\.id))
     }
 
     @Test("add sends the anchor the preview shows and reports the items not yet ended")
@@ -226,23 +232,32 @@ struct GuideServiceOnboardingTests {
     }
 
     @Test("a child picked with a birth date that the store then loses has no anchor")
-    func childThatLosesItsBirthDateHasNoAnchor() throws {
-        let store = Fixtures.store(now: Self.now, calendar: Self.calendar)
+    func childThatLosesItsBirthDateHasNoAnchor() async throws {
+        let repo = MockTodoRepository()
+        let store = Fixtures.store(now: Self.now, calendar: Self.calendar, todoRepo: repo)
         let guide = Fixtures.guide("birth", anchorType: .birthDate)
+        let undated = Fixtures.child("undated", birthDate: nil)
         let dated = Fixtures.child("child-1", birthDate: Fixtures.instant("2026-01-15T03:00:00Z"))
         store.availableGuides = [guide]
-        store.members = [dated]
+        store.familyId = "family-1"
+        store.currentUserId = "user-1"
+        store.members = [Fixtures.parent(userId: "user-1"), undated, dated]
         let service = try #require(store.guides)
         var selection = GuideChildSelectionState()
+        service.select(undated, in: &selection)
+        selection.pickerDate = Fixtures.instant("2025-05-05T03:00:00Z")
+        selection.confirmBirthDate()
         service.select(dated, in: &selection)
         try #require(service.preview(guideId: guide.id, selection: selection)?.anchorDate != nil)
 
-        store.members = [Fixtures.child("child-1", birthDate: nil)]
+        store.members = [Fixtures.parent(userId: "user-1"), undated, Fixtures.child("child-1", birthDate: nil)]
         let preview = try #require(service.preview(guideId: guide.id, selection: selection))
 
         #expect(!selection.showsBirthDatePicker)
         #expect(preview.anchorDate == nil)
         #expect(!preview.canSave)
+        #expect(try await service.add(guideId: guide.id, selection: selection) == .notReady)
+        #expect(repo.createTodosCalled == false)
     }
 
     @Test("add sends nothing without a family or a confirmed birth date, as Save did")
