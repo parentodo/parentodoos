@@ -181,6 +181,10 @@ function skipsHooks(args, at) {
   return null;
 }
 
+// Verbs that write a commit on the current branch. --abort and --quit only end an operation.
+const COMMIT_VERBS = new Set(["commit", "merge", "revert", "cherry-pick", "am", "rebase", "pull", "commit-tree"]);
+const makesCommit = (args, at) => COMMIT_VERBS.has(args[at]) && !args.slice(at + 1).some((a) => a === "--abort" || a === "--quit");
+
 function checkGit(args, command, commitRefusal) {
   const at = firstPositional(args, GIT_VALUE_FLAGS);
   if (args[at] === "push") {
@@ -192,7 +196,7 @@ function checkGit(args, command, commitRefusal) {
     if (hits.length) return refusal("DEPLOY-HUMAN-ONLY", "'git push' to " + hits.join(", ") + " ships to production", HUMAN_FIX(command));
   }
   const skip = skipsHooks(args, at);
-  if (skip || args[at] !== "commit" || !commitRefusal) return skip;
+  if (skip || !makesCommit(args, at) || !commitRefusal) return skip;
   return verbatimRefusal("PLAYBOOK-NOT-READ", commitRefusal);
 }
 

@@ -22,7 +22,23 @@ const COMMITS = [
   "echo \"$(git commit)\"",
   "npx -c 'git commit'",
 ];
-const NOT_COMMITS = ["git status", "git log --grep commit", "git merge dev/build", "ls"];
+const COMMIT_VERBS = [
+  "git merge --no-ff dev/build -m m",
+  "git merge --continue",
+  "git revert HEAD --no-edit",
+  "git cherry-pick abc",
+  "git cherry-pick --continue",
+  "git am x.patch",
+  "git am --continue",
+  "git rebase dev/build",
+  "git rebase --continue",
+  "git pull --no-rebase origin dev/build",
+  "git commit-tree HEAD^{tree} -m x",
+  "git -C wt merge dev/build",
+  "sh -c 'git merge --continue'",
+  "true && git cherry-pick abc",
+];
+const NOT_COMMITS = ["git status", "git log --grep commit", "git merge --abort", "git rebase --abort", "git cherry-pick --quit", "git am --abort", "git merge-base a b", "git log --merges", "ls"];
 
 test("a commit refusal from the playbook gate refuses every form of git commit and nothing else", () => {
   const gated = makeEvaluator("X");
@@ -32,9 +48,18 @@ test("a commit refusal from the playbook gate refuses every form of git commit a
   for (const command of NOT_COMMITS) assert.equal(gated(command).allowed, true, command);
 });
 
+test("a commit refusal also refuses every other git verb that makes a commit", () => {
+  const gated = makeEvaluator("X");
+  for (const command of COMMIT_VERBS) {
+    assert.deepEqual(gated(command), { allowed: false, id: "PLAYBOOK-NOT-READ", message: "X" }, command);
+  }
+  assert.equal(gated("git merge --no-verify x").id, "GIT-HOOK-SKIP");
+  assert.equal(gated("git pull origin x && git push origin main").id, "DEPLOY-HUMAN-ONLY");
+});
+
 test("without a commit refusal every commit form is allowed, as the exported evaluate always did", () => {
   const open = makeEvaluator(null);
-  for (const command of [...COMMITS, ...NOT_COMMITS]) {
+  for (const command of [...COMMITS, ...COMMIT_VERBS, ...NOT_COMMITS]) {
     assert.equal(open(command).allowed, true, command);
     assert.equal(evaluate(command).allowed, true, command);
   }
