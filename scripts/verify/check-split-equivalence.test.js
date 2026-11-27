@@ -502,6 +502,54 @@ test("--all on a push of dev/build compares with the remote side of the push, ne
   assert.match(alone.stdout, /TEST_RENAME: HEAD is the tip of dev\/build and no remote side of the push is known/);
 });
 
+// 2026-11-27: a lane push of integ/2026-11-27-tD, whose head was the local dev/build tip, was judged against a stale
+// origin/dev/build, so a rename entry that had landed earlier with a wrong "commit" (e5ea694b for a drop made in
+// dbe980c2) refused the push. Pre-push sets PARENTODO_PUSH_REF to the lane ref and PARENTODO_PUSH_BASE to "".
+const LANE_PUSH = { PARENTODO_PUSH_REF: "refs/heads/integ/train", PARENTODO_PUSH_BASE: "" };
+function droppedWithWrongCommit(t) {
+  const r = scratch(t);
+  const stale = r.commit(A, 'test("keep", () => {});\ntest("old name", () => {});\n', "a test lands");
+  r.sh("update-ref", "refs/remotes/origin/dev/build", stale);
+  r.commit(A, 'test("keep", () => {});\ntest("new name", () => {});\n', "rename the test");
+  const unrelated = r.commit("notes.txt", "x\n", "an unrelated commit");
+  r.commit("scripts/verify/split-equivalence-renames.json", JSON.stringify([entry({ commit: unrelated })]), "the entry names the wrong commit");
+  r.sh("checkout", "-q", "--detach");
+  return { ...r, stale };
+}
+
+test("--all on a lane push whose head is the local dev/build tip judges nothing that already landed", (t) => {
+  const r = droppedWithWrongCommit(t);
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  const pushed = r.all(LANE_PUSH);
+  assert.equal(pushed.status, 0, pushed.stdout + pushed.stderr);
+});
+
+test("--all on a lane push still judges a head that has not landed, and an entry that excuses nothing fails", (t) => {
+  const r = droppedWithWrongCommit(t);
+  r.sh("update-ref", "refs/heads/dev/build", r.stale);
+  const pushed = r.all(LANE_PUSH);
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: rename entry 'js: old name' -> 'js: new name' \(scripts\/a\.test\.js\): "commit" '[0-9a-f]{40}' is not a commit of this change that removes the test/);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: old name' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:2\./);
+});
+
+test("--all on a lane push of a head that has not landed fails on a removed test with no entry", (t) => {
+  const r = scratch(t);
+  r.sh("update-ref", "refs/heads/dev/build", r.base);
+  r.commit(A, "", "the lane drops a test");
+  const pushed = r.all(LANE_PUSH);
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: keep' is in [0-9a-f]{12} but gone from HEAD at scripts\/a\.test\.js:1\./);
+});
+
+test("--all on a push of main whose head is the local dev/build tip still compares with origin/dev/build", (t) => {
+  const r = droppedWithWrongCommit(t);
+  r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+  const pushed = r.all({ PARENTODO_PUSH_REF: "refs/heads/main", PARENTODO_PUSH_BASE: r.stale });
+  assert.equal(pushed.status, 1, pushed.stdout + pushed.stderr);
+  assert.match(pushed.stdout, /TEST_RENAME: test 'js: old name' is in [0-9a-f]{12} but gone from HEAD/);
+});
+
 test("the CLI accepts a committed rename and fails once the entry goes stale", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "split-eq-"));
   try {

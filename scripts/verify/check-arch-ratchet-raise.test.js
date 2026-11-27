@@ -190,6 +190,26 @@ test("--all on a push of dev/build compares with the remote side of the push", (
   assert.match(plain.out, /raises Models\/A\.swift from 1 to 2/);
 });
 
+// 2026-11-27: a lane push whose head was the local dev/build tip was judged against a stale origin/dev/build, so a
+// raise that had already landed was judged again. Pre-push sets PARENTODO_PUSH_REF to the lane ref and
+// PARENTODO_PUSH_BASE to "".
+for (const landed of [true, false]) {
+  test(`--all on a lane push ${landed ? "whose head is the local dev/build tip judges no landed raise" : "of a head that has not landed judges its raise"}`, (t) => {
+    const repo = scratchRepo(t, "lane");
+    const stale = repo.git("rev-parse", "HEAD").trim();
+    repo.git("update-ref", "refs/remotes/origin/dev/build", stale);
+    repo.put(BASELINE, doc({ NO_RAW_NOW: { "Models/A.swift": entry(2) } }));
+    repo.git("commit", "-qam", "raise the count");
+    repo.git("update-ref", "refs/heads/dev/build", landed ? "HEAD" : stale);
+    const pushed = runCheck(repo.root, "--all", { PARENTODO_PUSH_REF: "refs/heads/integ/train", PARENTODO_PUSH_BASE: "" });
+    if (landed) assert.strictEqual(pushed.status, 0, pushed.out);
+    else {
+      assert.strictEqual(pushed.status, 1, pushed.out);
+      assert.match(pushed.out, /raises Models\/A\.swift from 1 to 2/);
+    }
+  });
+}
+
 test("--all passes when the base has no baseline yet", (t) => {
   const repo = scratchRepo(t, "dev/build");
   repo.git("rm", "-q", BASELINE);
