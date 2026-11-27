@@ -200,6 +200,6 @@
     "from": "js: only 41-tokens.sh, which prints the generator's line and no contract line, is matched by raw text",
     "removed": true,
     "reason": "Check 41 now prints the contract line (TOKENS: ... at <file>:1. Fix: ...), so no red row is matched by raw text and raw is deleted from lib/red-proof.js. A row without says is refused by proveLocal, so nothing is left for this test to pin.",
-    "commit": "0000000"
+    "commit": "8c3312a646215c7f2695136303212d7d789dc5f0"
   }
 ]
