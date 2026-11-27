@@ -114,6 +114,8 @@ function splitCommands(line, runsOutput = false) {
   let arithmeticEnd = -1;
   // A "<(" or ">(" on this line: the command inside it can read a heredoc of the line.
   let processSubstitution = false;
+  // Every word of the command so far is an assignment ("a=1 b[2]=3"), so an open subscript next takes the blanks.
+  let onlyAssignments = true;
   const heredocs = [];
   const hereStrings = [];
   let lineStart = 0;
@@ -127,6 +129,7 @@ function splitCommands(line, runsOutput = false) {
         if (budget.words < 0) throw new Unreadable("a brace expansion that makes more than 256 words (" + current.slice(0, 80) + ")");
         for (const word of expanded) {
           tokens.push(word);
+          onlyAssignments &&= isAssignment(word);
           if (currentSubs.length) subs.set(word, [...(subs.get(word) || []), ...currentSubs]);
         }
       }
@@ -146,6 +149,7 @@ function splitCommands(line, runsOutput = false) {
     flushToken();
     if (tokens.length || redirects.length) commands.push({ tokens, pipedInto, subs, redirects });
     tokens = [];
+    onlyAssignments = true;
     subs = new Map();
     redirects = [];
     redirectNext = "";
@@ -358,7 +362,8 @@ function splitCommands(line, runsOutput = false) {
     }
     if (c === "{") wordBraces++;
     if (c === "}" && wordBraces) wordBraces--;
-    if ((c === " " || c === "\t") && hasToken && openSubscript(current) && (charge(current.length + tokens.length), tokens.every(isAssignment))) {
+    if ((c === " " || c === "\t") && hasToken && onlyAssignments && openSubscript(current)) {
+      charge(current.length);
       current += c;
       continue;
     }
@@ -417,10 +422,14 @@ function unwrap(tokens, assigns = [], unread = []) {
 function unwrapWords(tokens, assigns, unread) {
   let rest = tokens.slice();
   for (;;) {
-    while (rest.length && (isAssignment(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
-      const word = rest.shift();
-      if (word.includes("=")) assigns.push(word);
+    // A shift copies a long array, so each one is charged; the words in front of the program are skipped in one slice.
+    charge(rest.length);
+    let k = 0;
+    while (k < rest.length && (isAssignment(rest[k]) || COMMAND_KEYWORDS.has(rest[k]))) {
+      if (rest[k].includes("=")) assigns.push(rest[k]);
+      k++;
     }
+    if (k) rest = rest.slice(k);
     // zsh "repeat 3 cmd" runs cmd.
     if (rest[0] === "repeat" && rest.length > 2) {
       rest = rest.slice(2);
@@ -434,6 +443,7 @@ function unwrapWords(tokens, assigns, unread) {
       rest.shift();
       const values = WRAPPER_VALUE_FLAGS[name] || new Set();
       while (rest.length && rest[0].startsWith("-")) {
+        charge(rest.length);
         const flag = rest.shift();
         if (flag === "--") break;
         if (name === "env" && /^(-S|--split-string)(=|$)|^-S./.test(flag)) {
