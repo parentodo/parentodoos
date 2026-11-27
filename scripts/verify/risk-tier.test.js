@@ -51,7 +51,7 @@ test("iOS tests are T3 with a self receipt; design tests take the design gate", 
 });
 
 test("functions tests: a unit test is T1; a helper, a fixture and an integration test are T3", () => {
-  assert.deepEqual(shape(one("M", "functions/test/todos/shift.test.js")), ["T1", "tests", "t1", "self"]);
+  assert.deepEqual(shape(one("M", "functions/test/shift.test.js")), ["T1", "tests", "t1", "self"]);
   assert.deepEqual(shape(one("M", "functions/test/helpers/emulator.js")), ["T3", "tests", "full", "self"]);
   assert.deepEqual(shape(one("M", "functions/test/fixtures/graph.json")), ["T3", "tests", "full", "self"]);
   assert.deepEqual(shape(one("M", "functions/test/sync.integration.test.js")), ["T3", "tests", "full", "self"]);
@@ -282,4 +282,11 @@ test("a file with AGENTS or CLAUDE in its name is policy wherever it sits: CLAUD
   }
   assert.deepEqual(shape(one("M", "docs/plans/agent-notes.md")), ["T0", "docs", "t0", "self"], "agent, not agents");
   assert.deepEqual(shape(one("M", "docs/plans/claude.txt")), ["T0", "docs", "t0", "self"], "only .md files");
+});
+
+// functions/tools/unit-tests.js runs functions/test/*.test.js only, so a test in a subfolder runs in no row of the t1 gate.
+test("a functions test below a subfolder of functions/test is not T1", () => {
+  assert.deepEqual(shape(one("A", "functions/test/sub/new.test.js")), ["T3", "tests", "full", "self"]);
+  assert.deepEqual(shape(one("M", "functions/test/top.test.js")), ["T1", "tests", "t1", "self"]);
+  assert.deepEqual(shape(one("M", "functions/test/top.integration.test.js")), ["T3", "tests", "full", "self"]);
 });

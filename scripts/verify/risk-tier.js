@@ -31,7 +31,8 @@ const IOS = /^parentodo-ios\//;
 const IOS_TEST = /^parentodo-ios\/Parentodo(UI)?Tests\//;
 const DESIGN = /^parentodo-ios\/Parentodo\/Sources\/(Views|DesignSystem)\/|\.xcstrings$|(^|\/)Assets\.xcassets\/|^parentodo-ios\/ParentodoTests\/(RenderTests\/|(DS[A-Za-z]*|DesignSystem[A-Za-z]*|DesignToken[A-Za-z]*)Tests\.swift$)/;
 const FN_TEST = /^functions\/test\//;
-const FN_UNIT_TEST = /^functions\/test\/(?!.*\.integration\.test\.js$).*\.test\.js$/;
+// Top level only: functions/tools/unit-tests.js, which npm test and check 50 run, reads functions/test/*.test.js.
+const FN_UNIT_TEST = /^functions\/test\/(?![^/]*\.integration\.test\.js$)[^/]+\.test\.js$/;
 const SCRIPT_TEST = /^scripts\/.*\.test\.js$/;
 const SERVER = /^functions\/(src\/|index\.js$)|^firestore\.|^storage\.rules$|^firebase(\.[\w-]+)?\.json$|^\.firebaserc$/;
 const CONFIG = /(^|\/)package(-lock)?\.json$|(^|\/)project\.yml$|^\.github\//;
