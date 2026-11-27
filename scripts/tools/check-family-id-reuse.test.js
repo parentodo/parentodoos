@@ -193,7 +193,7 @@ test("the real check CLI process exits 2 on any row and 0 on a clean database", 
 test("residual: an old final pass deletes a family created again at a purged ID with no log line; the check lists the user still linked to it and exits 2", async () => {
   const afterOldFinalPass = {
     accountDeletions: { U: { database_done: true, families: {} } },
-    users: { B: { family_id: "F", member_id: "m1" }, C: { family_id: "live", member_id: "m2" }, D: { family_id: null, member_id: null } },
+    users: { C: { family_id: "live", member_id: "m2" }, D: { family_id: null, member_id: null }, B: { family_id: "F", member_id: "m1" } },
     family: { live: { created_by: "C", deleted_at: null } },
   };
   const result = await captured(() => check.main(DEV, () => fakeDb(afterOldFinalPass, { readOnly: true }).db));
@@ -205,7 +205,7 @@ test("residual: an old final pass deletes a family created again at a purged ID 
 });
 
 test("a user linked to a missing family at a tombstoned ID is listed with tombstoned true", async () => {
-  const seeded = { users: { B: { family_id: "F" } }, purgedFamilies: { F: { purged_at: PURGED_AT } } };
+  const seeded = { users: { A: { family_id: "live" }, B: { family_id: "F" } }, family: { live: { deleted_at: null } }, purgedFamilies: { F: { purged_at: PURGED_AT } } };
   const report = await run({ databases: ["parentodo-dev"] }, () => fakeDb(seeded, { readOnly: true }).db);
   assert.deepEqual(report["parentodo-dev"].danglingUserLinks, [{ familyId: "F", uid: "B", tombstoned: true }]);
 });

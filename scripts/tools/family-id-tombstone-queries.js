@@ -53,7 +53,7 @@ const ROLLOUT_WAIT_SECONDS = 540;
 const ROLLOUT_POINT = `the old Functions revisions of deleteAccount, the account deletion sweep and the daily deleted-family purge serve no instances, and at least ${ROLLOUT_WAIT_SECONDS} s have passed since the Functions deploy finished`;
 const LAST_APPLY_RULE = `The last backfill --apply run that exits 0 must start only after ${ROLLOUT_POINT}. The ${ROLLOUT_WAIT_SECONDS} s timeoutSeconds of deleteAccount and the sweep is not enough on its own: Cloud Run does not stop an instance when a request times out, so an old instance can still purge a family without a tombstone. After that run, rerun check-family-id-reuse.js; it must exit 0 before the Rules deploy.`;
 const ROLLOUT_POINT_HOW = 'How the owner sees that the old revisions serve no instances: step 1 of "Family ID tombstone 배포 순서" in docs/policies/operations/firebase-deploy.md.';
-const LOG_SEARCH_RULE = "After the Rules deploy, also search the logs from the start of the Functions deploy for final_pass_family_present, as step 5 of that section says. Any hit means stop and ask the owner.";
+const LOG_SEARCH_RULE = "After the Rules deploy, also search the logs from the start of the Functions deploy for final_pass_family_present and deleted_user_dangling_family, as step 5 of that section says. Any hit means stop and ask the owner.";
 
 const toMillis = (value) => (value?.toMillis ? value.toMillis() : value instanceof Date ? value.getTime() : null);
 

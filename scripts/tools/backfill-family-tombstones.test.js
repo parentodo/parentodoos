@@ -204,7 +204,7 @@ test("the usage texts give each purged flag its own outcome and say when to reru
     assert.ok(usage.includes(LOG_SEARCH_RULE), "both usage texts carry the step 5 log search");
   }
   assert.equal(ROLLOUT_POINT_HOW, 'How the owner sees that the old revisions serve no instances: step 1 of "Family ID tombstone 배포 순서" in docs/policies/operations/firebase-deploy.md.');
-  assert.equal(LOG_SEARCH_RULE, "After the Rules deploy, also search the logs from the start of the Functions deploy for final_pass_family_present, as step 5 of that section says. Any hit means stop and ask the owner.");
+  assert.equal(LOG_SEARCH_RULE, "After the Rules deploy, also search the logs from the start of the Functions deploy for final_pass_family_present and deleted_user_dangling_family, as step 5 of that section says. Any hit means stop and ask the owner.");
   assert.match(LAST_APPLY_RULE, new RegExp(`^The last backfill --apply run that exits 0 must start only after ${ROLLOUT_POINT_WORDS}\\. The ${ROLLOUT_WAIT_SECONDS} s timeoutSeconds of deleteAccount and the sweep is not enough on its own: Cloud Run does not stop an instance when a request times out`));
   assert.match(LAST_APPLY_RULE, /rerun check-family-id-reuse\.js; it must exit 0 before the Rules deploy\./);
   assert.match(check.USAGE, new RegExp(`Skip the backfill only if a check run that started after ${ROLLOUT_POINT_WORDS} shows no purgedNoTombstone row\\.`));
@@ -256,10 +256,15 @@ test("the rollout wait is the timeoutSeconds of deleteAccount and the account de
   assert.equal(exportedTimeout("index-account.js", "deleteAccount"), ROLLOUT_WAIT_SECONDS);
   assert.equal(exportedTimeout("index-notifications.js", "sweepAccountDeletions"), ROLLOUT_WAIT_SECONDS);
   const index = fs.readFileSync(path.join(REPO, "functions/index.js"), "utf8");
-  for (const line of ["exports.deleteAccount = account.deleteAccount;", "exports.sweepAccountDeletions = notifications.sweepAccountDeletions;", "exports.purgeExpiredDeletedFamilies = notifications.purgeExpiredDeletedFamilies;"]) {
+  for (const [name, line] of [["deleteAccount", "exports.deleteAccount = account.deleteAccount;"], ["sweepAccountDeletions", "exports.sweepAccountDeletions = notifications.sweepAccountDeletions;"], ["purgeExpiredDeletedFamilies", "exports.purgeExpiredDeletedFamilies = notifications.purgeExpiredDeletedFamilies;"]]) {
     assert.ok(index.split("\n").includes(line), `functions/index.js deploys the export this test reads: ${line}`);
+    assert.equal(index.match(new RegExp(`\\bexports\\s*(?:\\.\\s*${name}\\b|\\[\\s*["'\`]${name}["'\`]\\s*\\])`, "g")).length, 1, `functions/index.js assigns ${name} once`);
   }
-  assert.doesNotMatch(index, /setGlobalOptions/, "functions/index.js sets no global options over these timeouts");
+  assert.doesNotMatch(index, /module\.exports|Object\.assign\(\s*exports/, "functions/index.js binds its exports one assignment at a time");
+  const sources = [path.join(REPO, "functions/index.js"), ...fs.readdirSync(path.join(REPO, "functions/src"), { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => path.join(REPO, "functions/src", f))];
+  for (const source of sources) {
+    assert.doesNotMatch(fs.readFileSync(source, "utf8"), /setGlobalOptions/, `${path.relative(REPO, source)} sets no global options over these timeouts`);
+  }
   const daily = exportedTimeout("index-notifications.js", "purgeExpiredDeletedFamilies");
   assert.ok(daily === null || daily <= ROLLOUT_WAIT_SECONDS, `the daily purge timeoutSeconds ${daily} fits in the wait`);
 });
@@ -278,12 +283,21 @@ test("the deploy doc names the old-revision point, waits for it before the last 
   assert.ok(step(3).includes("exit 0으로 끝난 마지막 `--apply` 실행은 **이전 리비전 종료 시점** 뒤에 시작해야 한다."), "the last --apply starts after the point");
   assert.ok(step(3).includes("그 뒤 2단계의 사전 점검을 다시 실행한다. exit 0이어야 Rules를 배포한다."), "the check reruns after the point, before the Rules");
   assert.ok(step(5).includes("exit 0이어야 한다."), "step 5 needs exit 0");
-  assert.ok(step(5).includes("이어서 소유자가 Functions 배포를 시작한 시각 이후의 로그에서 `final_pass_family_present`를 찾는다."), "step 5 searches the log from the deploy start");
-  assert.ok(step(5).includes('timestamp>="<Functions 배포를 시작한 시각, RFC 3339>"'), "the gcloud filter starts at the deploy start");
+  assert.ok(step(5).includes("이어서 소유자가 Functions 배포를 시작한 시각 이후의 로그에서 `final_pass_family_present`와 `deleted_user_dangling_family`를 찾는다."), "step 5 searches the log from the deploy start for both names");
+  assert.ok(step(5).includes(`'("final_pass_family_present" OR "deleted_user_dangling_family") AND timestamp>="<Functions 배포를 시작한 시각, RFC 3339>"'`), "the gcloud filter names both and starts at the deploy start");
+  assert.ok(step(5).includes("`deleted_user_dangling_family`는 계정 삭제가 없는 Family를 `family_id`로 가리키는 사용자 문서를 지울 때 남는다. 그 삭제가 `danglingUserLinks` 항목을 없애므로 그때는 이 로그가 신호다."), "step 5 says what the account deletion log means");
   assert.doesNotMatch(step(5), /끝난 시각 이후|배포가 끝난 시각, RFC/, "the log window does not start at a deploy end");
   assert.ok(step(5).includes("`danglingUserLinks`"), "step 5 reads the dangling user links row");
   assert.ok(step(5).includes("**이전 리비전 종료 시점** 전에 이전 리비전의 final pass가 퍼지한 ID에 다시 만들어진 Family를 지우면 로그가 남지 않는다. 그때는 점검의 `danglingUserLinks`가 신호다."), "step 5 says an old final pass leaves no log line");
   assert.ok(step(5).includes("한 건이라도 있으면 배포를 멈추고 소유자에게 묻는다."), "a log hit means stop and ask");
+  assert.ok(step(2).includes("`danglingUserLinks` 항목이 있으면 묻기 전에 점검을 한 번 더 실행한다."), "a dangling row is rerun once before asking");
+  assert.ok(step(2).includes("다시 실행해도 남아 있으면 아래 **남은 `danglingUserLinks` 항목**대로 멈추고 묻는다."), "a row that stays means stop and ask");
+  const stale = section.split("**남은 `danglingUserLinks` 항목.**")[1]?.split("\n**")[0] || "";
+  assert.ok(stale.includes("그 링크를 지울지, 어떻게 지울지는 소유자가 정한다. 에이전트와 점검 스크립트는 사용자 문서를 고치지 않는다."), "the owner decides a stale row");
+  for (const fact of ["`users/{uid}`의 `family_id`, `member_id`", "`purgedFamilies/{familyId}`의 `purged_at`", "`family/{familyId}` 아래에 남은 하위 문서", "`accountDeletionRequests/{uid}`"]) {
+    assert.ok(stale.includes(fact), `the stale row facts name ${fact}`);
+  }
+  assert.match(section, /\*\*선택: 기준선 점검\.\*\* 배포 일정과 상관없이 지금 2단계의 점검을 한 번 실행해 결과를 적어 둘 수 있다\. 읽기 전용이다\./, "an optional baseline run of the read-only check");
   const seconds = [...section.matchAll(/(\d+)\s*(?:초|s\b)/g)].map((m) => Number(m[1]));
   assert.ok(seconds.length > 0 && seconds.every((s) => s === N), `every wait in the section is ${N}: ${seconds}`);
 });
