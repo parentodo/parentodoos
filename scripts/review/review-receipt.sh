@@ -5,7 +5,7 @@
 #          --report <path> --evidence <lane report> [--allow-non-head]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
-#   verify [--base <sha>] [--line <tip>] [<rev>]  # default rev: HEAD; --line: rev landed on the first-parent line of <tip>
+#   verify [--base <sha> [--range-base <sha>]] [<rev>]  # default rev: HEAD; --range-base: the start of the range rev landed in
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
@@ -54,14 +54,13 @@ field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" < "$2" | sed -n 1p; }
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
-# The merge direction that needs a receipt of its own: the first parent sits on dev/build (or there is no dev/build),
-# i.e. the integration line takes a lane. A lane merging dev/build into itself is the other direction. Range mode
-# passes its head as LINE_TIP: it checks every first-parent commit of the range on its own, so each one's first parent
-# is already accounted for, and a train is judged the same before and after dev/build fast-forwards to it.
-LINE_TIP=""
+# The merge direction that needs a receipt of its own: the integration line takes a lane. Range mode passes the range
+# start as RANGE_BASE: every merge of a train has it in its first parent, a lane that merged dev/build into itself (even
+# with -s ours) only in its merged parent. Otherwise the line is local dev/build (everything, with no dev/build).
+RANGE_BASE=""
 on_integration_line() {
-  local integ="$LINE_TIP"
-  [ -n "$integ" ] || integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
+  if [ -n "$RANGE_BASE" ]; then is_ancestor "$RANGE_BASE" "$1"; return; fi
+  local integ; integ="$(git rev-parse --verify --quiet dev/build 2>/dev/null || true)"
   [ -z "$integ" ] || is_ancestor "$1" "$integ"
 }
 
@@ -196,11 +195,12 @@ cmd_verify() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || fail "--base needs a value"; base_hint="$2"; shift 2 ;;
-      --line) [ $# -ge 2 ] || fail "--line needs a value"; LINE_TIP="$(resolve_commit "$2")"; shift 2 ;;
+      --range-base) [ $# -ge 2 ] || fail "--range-base needs a value"; RANGE_BASE="$(resolve_commit "$2")"; shift 2 ;;
       -*) fail "unknown argument: $1" ;;
       *) rev="$1"; shift ;;
     esac
   done
+  [ -z "$RANGE_BASE" ] || [ -n "$base_hint" ] || fail "--range-base needs --base: alone it would widen plain verify"
 
   local rev_sha base_sha=""
   rev_sha="$(resolve_commit "$rev")"
@@ -239,14 +239,14 @@ verify_with() {
   local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
   # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
-  # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
-  # dev/build. Without this rule every lane merge made the next lane's merge unmergeable.
+  # side is unreviewed, so that merge is never covered this way - identified by its first parent being off the line
+  # (on_integration_line). Without this rule every lane merge made the next lane's merge unmergeable.
   local parent_list first_parent merged_parent own_paths
   parent_list="$(git rev-list --parents -n 1 "$rev_sha" 2>/dev/null | cut -d' ' -f2-)"
   if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
     first_parent="$(printf '%s' "$parent_list" | cut -d' ' -f1)"
     merged_parent="$(printf '%s' "$parent_list" | cut -d' ' -f2)"
-    # The merge has to have been made on the integration line: its first parent sits on dev/build, its merged
+    # The merge has to have been made on the integration line: its first parent sits on the line, its merged
     # parent is the lane. A lane merging the base into itself has it the other way round and keeps needing its own
     # receipt, which is what stops an unreviewed lane from inheriting the base's approval.
     if on_integration_line "$first_parent"; then
