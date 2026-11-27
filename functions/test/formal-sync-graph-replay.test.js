@@ -37,8 +37,8 @@ const SHIFT_REQUESTS = JSON.parse(fs.readFileSync(path.join(GRAPH_ROOT, "shift-r
 // the model, the bounds or the export moves these numbers; re-export (check-sync-graph-current.sh) and update them.
 const PINNED = {
   ShiftOnly: {
-    ran: { "200 ok": 40, "400 failed-precondition stale_updated_at": 1522, "400 failed-precondition window_end_before_today": 109 },
-    counted: { device: 23615, network: 60, txn: 0 },
+    ran: { "200 ok": 40, "400 failed-precondition operation_terminal": 324, "400 failed-precondition stale_updated_at": 1214, "400 failed-precondition window_end_before_today": 93 },
+    counted: { device: 23953, network: 60, txn: 0 },
   },
   ToggleOnly: {
     ran: {},
@@ -53,9 +53,8 @@ const PINNED = {
     counted: { device: 64286, network: 0, txn: 0 },
   },
   Deactivate: {
-    ran: { "200 ok": 40, "400 failed-precondition stale_updated_at": 1522, "400 failed-precondition window_end_before_today": 109,
-      "403 permission-denied not_active_parent": 1978 },
-    counted: { device: 64996, network: 120, txn: 0 },
+    ran: { "200 ok": 60, "400 failed-precondition operation_terminal": 728, "400 failed-precondition stale_updated_at": 1706, "400 failed-precondition window_end_before_today": 130, "403 permission-denied actor_member_mismatch": 1185, "403 permission-denied not_active_parent": 3047 },
+    counted: { device: 124123, network: 200, txn: 0 },
   },
   MissedShift: {
     ran: { "200 ok": 519, "400 failed-precondition stale_updated_at": 1711, "400 invalid-argument incomplete_chain_scope": 4690 },
@@ -319,6 +318,13 @@ async function replayEdge(runner, graph, edge, mockTimers, used) {
   const to = graph.states.get(edge.dst);
   const clock = revisionClock(from);
   const docs = seedDocs(graph.scenario, header, from, clock);
+  // DenyChoice (review r1 of sync-d-d7): the model's actor_member_mismatch refusal of an active parent. The actor's
+  // Member names another user, so the real callable refuses it for that reason.
+  if (edge.step.choice === "deny") {
+    const uid = header.constants.devices[edge.step.arg];
+    const memberPath = "family/" + FAMILY + "/members/" + memberOf(uid);
+    docs.set(memberPath, { ...docs.get(memberPath), user_id: "another-user" });
+  }
   const untouched = new Map([...docs].filter(([key]) => !key.includes("/todos/")).map(([key, value]) => [key, JSON.stringify(value)]));
   runner.box.db = memoryDb(docs);
   mockTimers.setTime(clock.now);
@@ -382,7 +388,7 @@ for (const scenario of Object.keys(PINNED)) {
     const graph = await loadScenario(scenario);
     const { counts } = graph.header;
     assert.equal(graph.header.scenario, MODEL_SCENARIO[scenario] ?? scenario);
-    assert.deepEqual(graph.header.constants.fix, ["Q09", "LC5", "LC5e"], "the replay maps the wire of FIX = {Q09, LC5, LC5e}; a landed fix extends it");
+    assert.deepEqual(graph.header.constants.fix, ["Q09", "LC5", "LC5e", "OT"], "the replay maps the wire of FIX = {Q09, LC5, LC5e, OT}; a landed fix extends it");
     assert.equal(graph.edges, counts.edges);
     assert.equal(graph.stateCount, counts.states);
     assert.deepEqual(graph.actions, counts.actions);

@@ -18,7 +18,9 @@ extension TodoRepository {
 
     /// The Rules refused a write (Firestore permission-denied), or the API answered permission-denied.
     nonisolated static func isPermissionDenied(_ error: Error) -> Bool {
-        if let lifecycle = error as? TodoLifecycleAPIError { return lifecycle == .permissionDenied }
+        if let lifecycle = error as? TodoLifecycleAPIError {
+            return lifecycle == .permissionDenied || lifecycle == .membershipEnded
+        }
         let nsError = error as NSError
         return nsError.domain == FirestoreErrorDomain && nsError.code == FirestoreErrorCode.permissionDenied.rawValue
     }
@@ -105,10 +107,10 @@ extension TodoRepository {
         case .unauthenticated: return .unauthenticated
         case .invalidRequest, .activityTooLarge: return .invalidRequest
         case .network: return .network
-        case .stale: return .stale
+        case .stale, .operationTerminal: return .stale
         case .scheduleInPast: return .scheduleInPast
         case .schema: return .schema
-        case .permissionDenied: return .permissionDenied
+        case .permissionDenied, .membershipEnded: return .permissionDenied
         case .notFound: return .notFound
         case .server: return .server
         }

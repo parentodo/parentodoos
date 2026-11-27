@@ -171,3 +171,38 @@ function loadCommitChainShift(db) {
     delete require.cache[modulePath];
   }
 }
+
+// D7 r1 (lead call: schedule integrity). The drain writes rejected to an op doc, the device cache still says queued
+// (transaction writes reach it through the listener), and a second drain re-sends the shift. commitChainShift read the
+// op doc only to compare its registration, and no receipt exists, so it applied the shift after the device had
+// reported its failure. Pre-existing at base for every terminal shift outcome without a recorded result.
+function registeredShift(state) {
+  return {
+    schema_version: 1, type: "scheduleShift", state, actor_uid: UID, actor_member_id: MEMBER,
+    payload: { actor_member_id: MEMBER, target_todo_id: "t1", offset: { day: 1 }, mode: "chain",
+      expected_updated_at_by_todo_id: { t1: R0 }, affected_todo_ids: ["t1"] },
+  };
+}
+const SOLO = [chainTodo("t1", "2031-01-10", "2031-01-10", R0)];
+
+test("D7 r1 commitChainShift refuses a shift whose op doc is already rejected, in the transaction that would write it", async () => {
+  const docs = seedDocs(SOLO);
+  docs.set("family/" + FAMILY + "/operations/op-t", registeredShift("rejected"));
+  const commitChainShift = loadCommitChainShift(memoryDb(docs));
+  await assert.rejects(
+    commitChainShift("parentodo-dev", UID, "t1", PLUS_ONE_DAY, { t1: R0 }, "op-t", "chain", NOW),
+    /operation_terminal/,
+  );
+  assert.equal(docs.get("family/" + FAMILY + "/todos/t1").window_start, "2031-01-10", "the Todo did not move");
+});
+
+test("D7 r1 an acknowledged op doc is not refused as terminal: a lost reply must not turn a success into a refusal", async () => {
+  // No outcome is recorded for an applied shift (no receipts until QA), so the re-send is evaluated again; it must not
+  // read as operation_terminal. Separate finding, pre-existing: that evaluation can call the device's own commit stale.
+  const docs = seedDocs(SOLO);
+  docs.set("family/" + FAMILY + "/operations/op-a", registeredShift("acknowledged"));
+  const commitChainShift = loadCommitChainShift(memoryDb(docs));
+  const result = await commitChainShift("parentodo-dev", UID, "t1", PLUS_ONE_DAY, { t1: R0 }, "op-a", "chain", NOW)
+    .catch((error) => ({ ok: false, reason: error.message }));
+  assert.notEqual(result.reason, "operation_terminal");
+});

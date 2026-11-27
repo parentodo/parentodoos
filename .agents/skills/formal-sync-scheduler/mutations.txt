@@ -157,3 +157,17 @@ why: LC5e undone: a terminal result whose rejection write the Rules deny does no
 file: SyncScheduler.tla
 from: endHere == Fixed("LC5e") /\ denied /\ ~keep
 to: endHere == FALSE
+
+invariant: EndedImpliesCannotWrite
+cfg: Deactivate-codetoday.cfg
+why: LC5e on the direct path ends any permission-denied op, an active parent's actor_member_mismatch included (review r1 of sync-d-d7)
+file: SyncScheduler.tla
+from: /\ cacheOps' = IF Fixed("LC5e") /\ p = "direct" /\ ~lose /\ res.out = "permission"
+to: /\ cacheOps' = IF Fixed("LC5e") /\ p = "direct" /\ ~lose /\ res.out \in {"permission", "permissionOther"}
+
+invariant: NoApplyOnRejectedDoc
+cfg: Deactivate-codetoday.cfg
+why: OT undone: commitChainShift ignores a rejected op doc, so a stale-cache re-send applies the shift (D7 r1)
+file: SyncScheduler.tla
+from: shTerm == isShift /\ Fixed("OT") /\ ~replay
+to: shTerm == FALSE /\ ~replay

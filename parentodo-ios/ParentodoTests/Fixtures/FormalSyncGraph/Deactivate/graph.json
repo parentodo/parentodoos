@@ -11,6 +11,7 @@
       "deact": 1,
       "loss": 1,
       "offline": 1,
+      "otherDenial": 1,
       "restart": 0,
       "rewrite": 0
     },
@@ -20,7 +21,8 @@
     "fix": [
       "Q09",
       "LC5",
-      "LC5e"
+      "LC5e",
+      "OT"
     ],
     "initStart": {
       "t1": -1,
@@ -46,40 +48,42 @@
       "t2": 2
     }
   },
-  "initialState": 473,
+  "initialState": 847,
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 19048,
-    "edges": 68765,
-    "maxDepth": 28,
+    "states": 36374,
+    "edges": 131179,
+    "maxDepth": 33,
     "actions": {
-      "Ack": 1240,
-      "DayPasses": 9302,
-      "Deactivate": 7716,
-      "DeliverOps": 2328,
-      "DeliverTodos": 8778,
-      "DrainFail": 3340,
-      "DrainPick": 10239,
-      "DrainStart": 2706,
-      "GoOffline": 1270,
-      "GoOnline": 1490,
-      "RetryFires": 2438,
-      "Send": 3769,
-      "StoreResult": 9549,
-      "SyncOpWrite": 4576,
+      "Ack": 1848,
+      "DayPasses": 17778,
+      "Deactivate": 15070,
+      "DeliverOps": 5560,
+      "DeliverTodos": 17014,
+      "DrainFail": 6700,
+      "DrainPick": 20033,
+      "DrainStart": 5154,
+      "GoOffline": 2006,
+      "GoOnline": 2626,
+      "RetryFires": 3874,
+      "Send": 7056,
+      "StoreResult": 18649,
+      "SyncOpWrite": 7787,
       "UserShift": 24
     },
     "outcomes": {
-      "200 ok": 40,
-      "400 failed-precondition stale_updated_at": 1522,
-      "400 failed-precondition window_end_before_today": 109,
-      "403 permission-denied not_active_parent": 1978,
-      "network": 120
+      "200 ok": 60,
+      "400 failed-precondition operation_terminal": 728,
+      "400 failed-precondition stale_updated_at": 1706,
+      "400 failed-precondition window_end_before_today": 130,
+      "403 permission-denied actor_member_mismatch": 1185,
+      "403 permission-denied not_active_parent": 3047,
+      "network": 200
     }
   },
   "sha256": {
-    "states": "ac4c252a54ed155731dba2dd4ad0e53700acc16896cd3058ca1d597bb9ba5e31",
-    "edges": "30f1731091653b20ecc67a3d665e88ba05678ac2be30d141203c6a18e23de907",
-    "witness": "dd458de6968b09215982026a145b380a563d04babe495662abb3b29c34dccd3c"
+    "states": "9ffb8a851ae8dda1b0f23bd922c10274d833294d448994176d1e953698b0916f",
+    "edges": "a866090e89f3c19fe5ecc27252f24609356abd15bc790b94241e2c07f42108ab",
+    "witness": "8a9e50a4792b95296d435f50fd13b11dd79505f68a609574bfe281ad00522c2d"
   }
 }

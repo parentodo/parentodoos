@@ -203,7 +203,7 @@ extension FormalSyncGraphDriver {
 
     /// Answers a held commitChainShift request with the edge's wire reply, in the callable protocol's shape: 200
     /// {result: {ok, updatedTodoIds, updatedTodos, updatedAt, acknowledgedAt}} (callableTodoSnapshot rows, dates as
-    /// ISO strings), or {error: {status, message}} with the HTTP status.
+    /// ISO strings), or {error: {status, message, details: {reason}}} with the HTTP status.
     func answer(_ wire: FormalSyncURLProtocol, _ outcome: Substring, target: FormalSyncState) {
         let reply = Self.reply(outcome, documents: server.documents, rev: target.rev)
         problems += reply.problems
@@ -216,7 +216,11 @@ extension FormalSyncGraphDriver {
         let status = Int(words.first ?? "") ?? 500
         guard status == 200 else {
             let callable = (words.count > 1 ? words[1] : "internal").uppercased().replacingOccurrences(of: "-", with: "_")
-            return (status, ["error": ["status": callable, "message": words.dropFirst(2).joined(separator: " ")]], [])
+            let message = words.dropFirst(2).joined(separator: " ")
+            // callableError sends a mapped reason as details.reason too (index-shared.js); internal has none.
+            var error: [String: Any] = ["status": callable, "message": message]
+            if status != 500 { error["details"] = ["reason": message] }
+            return (status, ["error": error], [])
         }
         var snapshots: [[String: Any]] = []
         var problems: [String] = []

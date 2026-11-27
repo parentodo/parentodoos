@@ -201,7 +201,7 @@ final class FormalSyncGraphDriver {
             wire.fail(.notConnectedToInternet)
             return
         }
-        if edge.outcome.hasPrefix("403 permission-denied"), activeParents.contains(device.uid) {
+        if edge.outcome == "403 permission-denied not_active_parent", activeParents.contains(device.uid) {
             problems.append("\(device.name).reply \(edge.outcome) but \(device.uid) is an active parent on the server")
         }
         writeServerShift(from: source, to: target, actor: devices[op.device]?.memberId ?? "")

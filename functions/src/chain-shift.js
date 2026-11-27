@@ -143,7 +143,13 @@ async function commitChainShift(
     const requestFields = chainShiftRequestFields(targetTodoId, chainIntent, expectedUpdatedAtByTodoId, mode);
 
     const operationSnap = await transaction.get(scopedFamilyRef.collection("operations").doc(operationId));
-    if (operationSnap.exists) assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);
+    if (operationSnap.exists) {
+      assertChainShiftRegistration(operationSnap.data(), uid, memberId, requestFields);
+      // D7 r1: a rejected op is final. The read is in this transaction, so a rejection committed after it aborts this
+      // commit (the transaction retries and then refuses). An acknowledged op has no recorded outcome to replay (no
+      // receipts until QA), so it is evaluated again, never refused here.
+      if (operationSnap.data().state === "rejected") throw new Error("operation_terminal");
+    }
 
     const targetRef = scopedFamilyRef.collection("todos").doc(targetTodoId);
     const targetSnapshot = await transaction.get(targetRef);

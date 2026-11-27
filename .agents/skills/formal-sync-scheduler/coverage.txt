@@ -36,7 +36,7 @@
 # the direct path ends a permission-denied op too (TodoRepositoryLifecycle), and Home shows the ended op's alert once
 # (FamilyDataStore+TerminalOperationCopy). The model's DrainFail now applies the Rules' membership rule, LC5e is landed,
 # and Deactivate-decided and Deactivate-live check the path.
-sync 51f9b7116a4abe8a26b3bad3348a9cf6058936a8
+sync 368860eb1d8ef0e44788b0378e66c1d8f451ef82
 functions/src/chain-shift.js
 functions/src/lifecycle-shift.js
 parentodo-ios/Parentodo/Sources/Repositories/TodoMutationQueueRepository.swift

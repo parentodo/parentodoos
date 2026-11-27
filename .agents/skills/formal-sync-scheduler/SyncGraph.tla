@@ -30,7 +30,7 @@ EXTENDS SyncScheduler
 \* parent's not_active_parent to permission-denied (index-todos.js commitChainShift mapping). Q09 changes
 \* no wire text: the server still says window_end_before_today (lifecycle-shift.js:293-295, index-todos.js:81);
 \* the client now classes it as past (TodoLifecycleAPIErrorMapping.swift:16-22).
-ASSUME FIX \subseteq {"Q09", "LC5", "LC5e"}
+ASSUME FIX \subseteq {"Q09", "LC5", "LC5e", "OT"}
 
 View == [srv |-> srv, rev |-> rev, today |-> today, active |-> active, srvOps |-> srvOps,
          receipt |-> receipt, ops |-> ops, nextOp |-> nextOp, online |-> online, pc |-> pc,
@@ -48,7 +48,8 @@ Header == [scenario |-> Scenario, fix |-> FIX, todos |-> [t \in Todos |-> Rank[t
            devices |-> [d \in Devices |-> Uid[d]], script |-> Script,
            initStart |-> InitStart, initStatus |-> InitStatus, today0 |-> Today0,
            budgets |-> [loss |-> MaxLoss, ackFail |-> MaxAckFail, restart |-> MaxRestart, day |-> MaxDay,
-                        rewrite |-> MaxRewrite, deact |-> MaxDeactivate, offline |-> MaxOffline]]
+                        rewrite |-> MaxRewrite, deact |-> MaxDeactivate, offline |-> MaxOffline,
+                        otherDenial |-> MaxOtherDenial]]
 ASSUME PrintT("H" \o Sep \o ToString(Header))
 
 \* commitChainShift's reply, by the first ShiftEval branch that holds (no ghost is read). Callable
@@ -72,7 +73,13 @@ ShiftWire(i) ==
                    text |-> "400 failed-precondition window_end_before_today"]
            []   OTHER -> LET rs == ByRank(scope) IN
                   [out |-> "ok", text |-> "200 ok " \o Words([k \in DOMAIN rs |-> RowText(rs[k])])]
-  IN IF Assert(w.out = ShiftEval(i).out, <<"SyncGraph ShiftWire disagrees with ShiftEval", i, w.out>>) THEN w.text ELSE ""
+  \* Send's DenyChoice, read back from used: an active parent refused for a reason that is not membership.
+  IN IF used'.deny > used.deny THEN "403 permission-denied actor_member_mismatch"
+     \* OT: after the membership checks, a rejected op doc refuses the shift (chain-shift.js).
+     ELSE IF Fixed("OT") /\ srvOps[i].st = "rejected" /\ Uid[o.dev] \in active
+          /\ ~(Fixed("QA") /\ receipt[i] # NoReceipt)
+     THEN "400 failed-precondition operation_terminal"
+     ELSE IF Assert(w.out = ShiftEval(i).out, <<"SyncGraph ShiftWire disagrees with ShiftEval", i, w.out>>) THEN w.text ELSE ""
 \* clientLifecycleMutation: Rules refuse an inactive parent; transitionFields refuses a status change.
 StatusWire(i) ==
   LET o == ops[i]
@@ -88,7 +95,8 @@ Step(a, x, p, c) == a \o " " \o x \o " " \o p \o " " \o c
 Changed == LET a == View b == View' IN [k \in {x \in DOMAIN a : a[x] # b[x]} |-> b[k]]
 Emit(step, out) == PrintT("E" \o Sep \o step \o Sep \o out \o Sep \o ToString(Changed))
 Dev(a, d) == Emit(Step(a, d, "-", "-"), "-")
-SendChoice(d) == IF ~online[d] THEN "-" ELSE IF used'.loss > used.loss THEN "lose" ELSE "keep"
+SendChoice(d) == IF ~online[d] THEN "-" ELSE IF used'.loss > used.loss THEN "lose"
+                 ELSE IF used'.deny > used.deny THEN "deny" ELSE "keep"
 AckChoice == IF used'.ackFail > used.ackFail THEN "fail" ELSE "ok"
 
 GraphInit == Init /\ PrintT("I" \o Sep \o ToString(View))

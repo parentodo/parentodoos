@@ -41,7 +41,7 @@
 # check.sh passed (core 2,553,456 distinct, selection 8,578), mutations.sh caught 42/42, check-traces-current.sh
 # (300 files) and check-state-graph-current.sh (2,322,992 edges) were current, and the Swift trace and state-graph
 # replays passed with no known failures. The model was not changed.
-sync cf406037
+sync 368860eb
 parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 parentodo-ios/Parentodo/Sources/Models/DataModelSchedulePolicy.swift
 parentodo-ios/Parentodo/Sources/Models/TodoStatusTransitionServiceTransitionFactory.swift

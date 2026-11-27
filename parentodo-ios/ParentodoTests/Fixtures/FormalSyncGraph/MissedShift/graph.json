@@ -11,6 +11,7 @@
       "deact": 0,
       "loss": 0,
       "offline": 0,
+      "otherDenial": 0,
       "restart": 0,
       "rewrite": 0
     },
@@ -21,7 +22,8 @@
     "fix": [
       "Q09",
       "LC5",
-      "LC5e"
+      "LC5e",
+      "OT"
     ],
     "initStart": {
       "t1": -1,
@@ -83,7 +85,7 @@
     }
   },
   "sha256": {
-    "states": "4bc13156f4f698d54b0b53006d47c6a8bd787129359fed687b90cf6f721b23eb",
+    "states": "5009addb801c3418f4cf6ba2e0a9fad2c3570f970befa72754c76fc48aaa49e9",
     "edges": "a5c253ea2dc680b28b5aaabc108c20b3978753c267c16e8aa83d96362537f6df",
     "witness": "f7384370449c957bf5c6010cce98b9df737fb85bad1b6fba7967eadf7a8b25a2"
   }

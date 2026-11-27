@@ -1,12 +1,15 @@
 {
-  "Deactivate 65\/176" : {
-    "DRAIN-END differs" : 3
+  "Deactivate 1\/176" : {
+    "DRAIN-END hidden" : 2
+  },
+  "Deactivate 129\/176" : {
+    "DRAIN-END differs" : 18
   },
   "ShiftOnly 1\/64" : {
-    "DRAIN-END hidden" : 5
+    "DRAIN-END hidden" : 6
   },
   "ShiftOnly 2\/64" : {
-    "DRAIN-END hidden" : 7
+    "DRAIN-END hidden" : 6
   },
   "ShiftOnly 3\/64" : {
     "DRAIN-END differs" : 12
@@ -18,16 +21,13 @@
     "DRAIN-END differs" : 12
   },
   "ShiftOnly 11\/64" : {
-    "DRAIN-END differs" : 8
+    "DRAIN-END differs" : 4
   },
   "ShiftOnly 15\/64" : {
     "DRAIN-END hidden" : 24
   },
   "ShiftOnly 17\/64" : {
-    "DRAIN-END differs" : 22
-  },
-  "ShiftOnly 18\/64" : {
-    "DRAIN-END differs" : 2
+    "DRAIN-END differs" : 24
   },
   "ShiftOnly 22\/64" : {
     "DRAIN-END hidden" : 24
@@ -36,10 +36,7 @@
     "DRAIN-END differs" : 24
   },
   "ShiftOnly 30\/64" : {
-    "DRAIN-END differs" : 8
-  },
-  "ShiftOnly 31\/64" : {
-    "DRAIN-END differs" : 6
+    "DRAIN-END differs" : 14
   },
   "ShiftOnly 33\/64" : {
     "DRAIN-END hidden" : 12
@@ -57,21 +54,16 @@
     "DRAIN-END differs" : 6
   },
   "ShiftOnly 39\/64" : {
-    "DRAIN-END hidden" : 11
+    "DRAIN-END hidden" : 12
   },
   "ShiftOnly 40\/64" : {
-    "DRAIN-END differs" : 9,
-    "DRAIN-END hidden" : 1
-  },
-  "ShiftOnly 41\/64" : {
-    "DRAIN-END differs" : 3
+    "DRAIN-END differs" : 12
   },
   "ShiftOnly 42\/64" : {
-    "DRAIN-END hidden" : 6
+    "DRAIN-END hidden" : 12
   },
   "ShiftOnly 43\/64" : {
-    "DRAIN-END differs" : 12,
-    "DRAIN-END hidden" : 6
+    "DRAIN-END differs" : 12
   },
   "ShiftOnly 46\/64" : {
     "DRAIN-END differs" : 8
@@ -83,26 +75,30 @@
     "DRAIN-END differs" : 24
   },
   "ShiftOnly 54\/64" : {
-    "DRAIN-END hidden" : 22
+    "DRAIN-END hidden" : 24
   },
   "ShiftOnly 55\/64" : {
-    "DRAIN-END hidden" : 2
+    "DRAIN-END differs" : 1
   },
   "ShiftOnly 56\/64" : {
-    "DRAIN-END differs" : 24
+    "DRAIN-END differs" : 23
   },
   "ShiftOnly 60\/64" : {
-    "DRAIN-END differs" : 14
+    "DRAIN-END differs" : 6
+  },
+  "ShiftOnly 61\/64" : {
+    "DRAIN-END hidden" : 11
   },
   "ShiftOnly 62\/64" : {
     "DRAIN-END differs" : 12,
-    "DRAIN-END hidden" : 12
+    "DRAIN-END hidden" : 1
   },
   "ShiftOnly 63\/64" : {
+    "DRAIN-END differs" : 5,
     "DRAIN-END hidden" : 12
   },
   "ShiftOnly 64\/64" : {
-    "DRAIN-END differs" : 18
+    "DRAIN-END differs" : 13
   },
   "ToggleOnly 1\/2600" : {
     "DRAIN-END hidden" : 9,
