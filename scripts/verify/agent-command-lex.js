@@ -12,7 +12,7 @@ function charge(n) {
 }
 function withWorkBudget(size, read) {
   const saved = workLeft;
-  workLeft = 1e6 + 50 * size;
+  workLeft = 1e5 + 50 * size;
   try {
     return read();
   } finally {
@@ -213,9 +213,10 @@ function expandBraces(word, budget) {
 }
 
 // "${x:-push}" is "push" when x is unset, so the line is judged with each default in place as well.
-const PARAM_DEFAULT = /\$\{(?:[A-Za-z_][A-Za-z0-9_]*|\d+):?[-=+]([^{}]*)\}/g;
+const PARAM_DEFAULT = /\$\{(?:\([^()]*\))?(?:[A-Za-z_][A-Za-z0-9_]*|\d+)?:?[-=+]([^{}]*)\}/g;
 function withDefaults(line) {
   for (let before = ""; before !== line;) {
+    charge(line.length);
     before = line;
     line = line.replace(PARAM_DEFAULT, (all, word) => word);
   }

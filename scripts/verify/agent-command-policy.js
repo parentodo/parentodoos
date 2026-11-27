@@ -26,10 +26,12 @@ function unreadRefusal(command) {
   const { word, words, commands } = unreadCommand(command);
   if (!word) return null;
   const pieces = words.flatMap((w) => w.split(/[\s;|&()<>'"`=,{}]+/)).flatMap((p) => [p, p.split("/").pop()]);
+  const isN = (p) => /^-[amqsv]*n[amqsv]*$/.test(p);
+  // A commit behind xargs takes its "-n" from stdin, which another command on the line writes.
   const skipsHooks = commands.some((tokens) => {
-    const parts = tokens.flatMap((t) => t.split(/\s+/));
-    const at = parts.findIndex((p) => /^(git-)?commit$/.test(p.split("/").pop()));
-    return at !== -1 && parts.slice(at + 1).some((p) => /^-[amqsv]*n[amqsv]*$/.test(p));
+    const parts = tokens.flatMap((t) => t.split(/\s+/)).map((p) => p.split("/").pop());
+    const at = parts.findIndex((p) => /^(git-)?commit$/.test(p));
+    return at !== -1 && (parts.slice(at + 1).some(isN) || (parts.slice(0, at).includes("xargs") && pieces.some(isN)));
   });
   if (!skipsHooks && !pieces.some((p) => FORBIDDEN_NAME.test(p))) return null;
   return refusal(
@@ -136,8 +138,9 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
 }
 
 // runsOutput: the output of command is run as a script (see splitCommands).
+// No depth limit: the work budget in agent-command-lex.js bounds the nesting.
 function judge(command, depth = 0, runsOutput = false) {
-  if (typeof command !== "string" || depth > 4) return { allowed: true };
+  if (typeof command !== "string") return { allowed: true };
   for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
     const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
     if (verdict) return verdict;

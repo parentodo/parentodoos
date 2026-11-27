@@ -62,8 +62,8 @@ const ARRAY_START = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=$/;
 // substitution that a shell, eval, ssh or hc runs), so every heredoc in it is commands.
 // Each simple command is { tokens, pipedInto, subs, unread, speculative }: "pipedInto" marks one that reads a pipe,
 // "subs" maps a token to the bodies of the substitutions the shell expands in it, "unread" holds a word whose brace
-// expansion is past budget, and "speculative" marks a command from a heredoc that only another command on its line
-// may read (its unread words do not count, since that body is most often prose).
+// expansion is past budget, and "speculative" marks a command from a heredoc that only an hc or ssh elsewhere on
+// its line may read (its unread words do not count, since that body is most often prose).
 function splitCommands(line, runsOutput = false) {
   charge(line.length);
   const commands = [];
@@ -80,6 +80,9 @@ function splitCommands(line, runsOutput = false) {
   let pipedInto = false;
   let hereStringNext = false;
   let inArray = false;
+  let flagParen = false;
+  // Open "${", inside which a "#" is text, not a comment.
+  let paramDepth = 0;
   let unreadWords = [];
   const heredocs = [];
   const hereStrings = [];
@@ -103,6 +106,7 @@ function splitCommands(line, runsOutput = false) {
     hasToken = false;
     braced = false;
     inArray = false;
+    flagParen = false;
     wordBraces = 0;
   };
   const flushCommand = (nextPiped) => {
@@ -141,8 +145,10 @@ function splitCommands(line, runsOutput = false) {
   };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
+    if (c === "{" && line[i - 1] === "$") paramDepth++;
+    else if (c === "}" && paramDepth) paramDepth--;
     // A "#" that starts a word starts a comment up to the newline; its quotes and "<<" are text.
-    if (c === "#" && !hasToken) {
+    if (c === "#" && !hasToken && !paramDepth) {
       const nl = line.indexOf("\n", i);
       i = (nl === -1 ? line.length : nl) - 1;
       continue;
@@ -205,7 +211,9 @@ function splitCommands(line, runsOutput = false) {
       continue;
     }
     if (inArray) {
-      if ((c === "(" || c === ")") && wordBraces) { current += c; continue; }
+      // zsh flags: "${(f)x}".
+      if (c === "(" && line.slice(i - 2, i) === "${") { flagParen = true; current += c; continue; }
+      if (c === ")" && flagParen) { flagParen = false; current += c; continue; }
       if (c === ")") { inArray = false; current += c; continue; }
       if (c === " " || c === "\t" || (c === "\n" && !heredocs.length)) { current += " "; continue; }
       if (/[;|&<>(\n]/.test(c)) inArray = false;
@@ -225,7 +233,8 @@ function splitCommands(line, runsOutput = false) {
       const toShell = lineRunsStdin(owners);
       runHereStrings(toShell);
       const found = heredocs.length ? heredocBodies(line, i + 1, heredocs) : null;
-      const owned = heredocs.map(({ owner }) => ownerRuns(owner));
+      const shellOnLine = owners.some((words) => words.some((word) => SHELLS.has(basename(word))) || /^(source|\.)$/.test(unwrap(words).program));
+      const owned = heredocs.map(({ owner }) => shellOnLine || ownerRuns(owner));
       heredocs.length = 0;
       if (found) {
         for (const [n, body] of found.bodies.entries()) {
