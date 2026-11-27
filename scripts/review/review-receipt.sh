@@ -46,6 +46,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SPLIT_CHECK="$SCRIPT_DIR/../verify/check-split-equivalence.js"
 # shellcheck source=scripts/review/lib/self-eligible.sh
 source "$SCRIPT_DIR/lib/self-eligible.sh"
+# shellcheck source=scripts/review/lib/risk-tier.sh
+source "$SCRIPT_DIR/lib/risk-tier.sh"
 # shellcheck source=scripts/review/lib/receipt-kinds.sh
 source "$SCRIPT_DIR/lib/receipt-kinds.sh"
 # shellcheck source=scripts/review/lib/covering-candidates.sh
@@ -405,10 +407,11 @@ case "$command" in
   verify) cmd_verify "$@" ;;
   verify-merge) cmd_verify_merge ;;
   verify-report) cmd_verify_report "$@" ;;
+  admit-attack) cmd_admit_attack "$@" ;;
   prereview-brief) cmd_prereview_brief "$@" ;;
   direct-exempt) cmd_direct_exempt "$@" ;;
   export) cmd_export "$@" ;;
   import) cmd_import "$@" ;;
   ""|-h|--help) usage ;;
-  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|prereview-brief|direct-exempt|export|import)" ;;
+  *) fail "unknown command: $command (record|range|verify|verify-merge|verify-report|admit-attack|prereview-brief|direct-exempt|export|import)" ;;
 esac

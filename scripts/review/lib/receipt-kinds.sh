@@ -93,3 +93,47 @@ receipt_admits() {
     *) ADMIT_REASON="ATTACK-JUDGE: this copy of review-receipt.sh cannot judge an attack receipt ($file). Fix: get an independent review."; return 1 ;;
   esac
 }
+
+# judge_at <commit> <from> <to>: whether the tool as it was at <commit> lets an attack receipt cover <from>..<to>. The
+# judge is read from history, so a lane that edits the floor, the tier tool or a pin in its own range does not change
+# what judges that range. A commit whose tool has no admit-attack cannot judge (ATTACK-JUDGE). Sets JUDGE_TIER and
+# JUDGE_TOKENS, or JUDGE_REASON.
+judge_at() {
+  local commit="$1" from="$2" to="$3" tmp out status=0
+  JUDGE_TIER=""; JUDGE_TOKENS=""; JUDGE_REASON=""
+  tmp="$(mktemp -d)"
+  if ! git archive "$commit" scripts/review scripts/verify 2>/dev/null | tar -x -C "$tmp" 2>/dev/null; then
+    rm -rf "$tmp"
+    JUDGE_REASON="ATTACK-JUDGE: commit ${commit:0:12} holds no scripts/review and scripts/verify, so nothing can judge an attack receipt on $from..$to. Fix: get an independent review."
+    return 1
+  fi
+  out="$(bash "$tmp/scripts/review/review-receipt.sh" admit-attack "$from" "$to" 2>&1)" || status=$?
+  rm -rf "$tmp"
+  if [ "$status" -eq 0 ]; then
+    JUDGE_TIER="$(sed -n 1p <<< "$out")"; JUDGE_TOKENS="$(sed -n 2p <<< "$out")"
+    case "$JUDGE_TIER" in T0|T1|T2) return 0 ;; esac
+  fi
+  case "$out" in
+    "$PROG: ATTACK-FLOOR:"*|"$PROG: ATTACK-TIER:"*) JUDGE_REASON="${out#"$PROG: "} (judged by the tool at ${commit:0:12})" ;;
+    *) JUDGE_REASON="ATTACK-JUDGE: the tool at ${commit:0:12} cannot judge an attack receipt on $from..$to (it said: ${out:0:200}). Fix: merge dev/build into the lane so that its base holds the attack judge, or get an independent review." ;;
+  esac
+  return 1
+}
+
+# admit-attack <from> <to>: the floor and the tier of THIS copy of the tool on a range; prints the three tier lines. It
+# is what judge_at runs in the copy it takes from history.
+# admit-attack: the author's preview. The range of "range", judged by the tool at its base as record and every landing
+# check do.
+cmd_admit_attack() {
+  if [ $# -eq 2 ]; then
+    attack_eligible "$(resolve_commit "$1")" "$(resolve_commit "$2")" || fail "$ATTACK_REASON"
+    printf '%s\n%s\n%s\n' "$TIER" "$TIER_TOKENS" "$TIER_SENTENCE"
+    return 0
+  fi
+  [ $# -eq 0 ] || fail "admit-attack takes no argument, or <from> <to>"
+  local range base
+  range="$(cmd_range)"
+  base="${range%%..*}"
+  judge_at "$base" "$base" "${range#*..}" || fail "$JUDGE_REASON"
+  printf '%s\n%s\nattack receipt allowed on %s (judged by the tool at %s)\n' "$JUDGE_TIER" "$JUDGE_TOKENS" "$range" "${base:0:12}"
+}

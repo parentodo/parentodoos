@@ -7,7 +7,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const fx = require("./review-receipt.fixture.js");
-const { git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, gitEnv } = fx;
+const { git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, checkRange, outputOf, gitEnv, attackRepo, runTool, oldTool, swiftTests, jsTests, A_SWIFT } = fx;
 
 const refused = (result, pattern) => {
   assert.notEqual(result.status, 0, "must be refused: " + outputOf(result));
@@ -101,4 +101,104 @@ test("kind policy lives in the kind table: no reader names a kind, globs the sto
     }
   }
   assert.deepEqual(hits, []);
+});
+
+// admit-attack with no argument is the author's preview: the range of "range", judged by the tool at its base, which is
+// the judge record and every landing check use.
+const preview = (repo) => runTool(repo, ["admit-attack"]);
+
+test("admit-attack prints the tier of a range the base tool admits, and refuses a T3 range", (t) => {
+  const { repo, base } = attackRepo(t, { "server/": "T3", "*": "T1" });
+  const head = commitFiles(repo, "docs", { "docs/a.md": "a\n" });
+  const allowed = preview(repo);
+  assert.equal(allowed.status, 0, allowed.stderr);
+  assert.equal(allowed.stdout, "T1\ndocs\nattack receipt allowed on " + base + ".." + head + " (judged by the tool at " + base.slice(0, 12) + ")\n");
+  const server = commitFiles(repo, "server", { "server/a.js": "a\n" });
+  refused(preview(repo), new RegExp("ATTACK-TIER: " + base + "\\.\\." + server + " is T3 \\(server: fixture tier T3\\); an attack receipt covers T0, T1 or T2 only\\. Fix: .*independent review.*judged by the tool at " + base.slice(0, 12)));
+});
+
+test("the tier stub refuses every range", (t) => {
+  const { repo } = attackRepo(t, null);
+  fs.rmSync(path.join(repo, "scripts/verify/diff-risk.js"), { force: true });
+  git(repo, "add", "-A");
+  git(repo, ...fx.SETUP_COMMIT, "-m", "no tier tool yet");
+  git(repo, "branch", "-f", "dev/build");
+  commitFiles(repo, "docs", { "docs/a.md": "a\n" });
+  refused(preview(repo), /ATTACK-TIER: .* is T3 \(unknown: review tier tool not installed\)/);
+});
+
+test("only a clean answer of the tier interface counts; anything else is T3", (t) => {
+  const { repo } = attackRepo(t, { "*": "T1" });
+  // Each answer becomes the tier tool of a new dev/build commit, and the lane starts again from it.
+  const answer = (rules) => {
+    git(repo, "checkout", "-q", "-f", "dev/build");
+    commitFiles(repo, "tier tool", { "scripts/review/lib/risk-tier.sh": fx.fakeTier(rules) });
+    git(repo, "checkout", "-q", "-B", "lane");
+    commitFiles(repo, "docs", { "docs/a.md": "a\n" });
+    return preview(repo);
+  };
+  const bad = ["T1\\ndocs\\n", "T4\\ndocs\\nwhy\\n", "T1\\ndocs,web\\nwhy\\n", "T1\\ndocs,unknown\\nwhy\\n", "T1\\nscripts,docs\\nwhy\\n", "T1\\ndocs,docs\\nwhy\\n", "T1\\ndocs\\n  \\n",
+    "T1\\n\\nwhy\\n", "T1\\n*\\nwhy\\n", "T1\\ndocs\\nwhy\\nmore\\n", "", "T3\\ndocs\\nwhy\\n", " T1\\ndocs\\nwhy\\n"];
+  for (const raw of bad) refused(answer({ raw }), /ATTACK-TIER: .* is T3 /);
+  refused(answer({ raw: "T1\\ndocs\\nwhy\\n", exit: 1 }), /ATTACK-TIER: .* is T3 \(unknown: /);
+  const clean = answer({ raw: "T2\\ndocs,scripts\\nwhy\\n" });
+  assert.equal(clean.stdout.split("\n").slice(0, 2).join(" "), "T2 docs,scripts", clean.stderr);
+});
+
+test("the floor holds whatever the tier says: judge files, policy files and submodule links need an independent review", (t) => {
+  const { repo, base } = attackRepo(t, { "*": "T0" });
+  const probe = (files) => {
+    git(repo, "checkout", "-q", "-B", "lane", base);
+    commitFiles(repo, "probe", files);
+    return preview(repo);
+  };
+  assert.equal(probe({ "docs/a.md": "a\n", "tools/x.sh": "x\n" }).status, 0);
+  const pin = fs.readFileSync(path.join(repo, "scripts/review/lib/prereview-rules.sh"), "utf8").replace(/^PREREVIEW_SINCE=.*/m, "PREREVIEW_SINCE=" + "0".repeat(40));
+  const floor = {
+    "scripts/review/lib/report-rules.sh": "# x\n", "scripts/review/lib/prereview-rules.sh": pin, "scripts/review/legacy-receipts.txt": "x\n", "scripts/review/x.test.js": "x\n",
+    "scripts/verify/diff-risk.js": "x\n", "scripts/build/git-hooks/pre-push": "x\n", "scripts/review-receipt.sh": "x\n", "scripts/install-git-hooks.sh": "x\n", "scripts/setup.sh": "x\n",
+    "AGENTS.md": "x\n", "docs/x/CLAUDE.md": "x\n", "README.md": "x\n", "GLOSSARY.md": "x\n", ".claude/settings.json": "{}\n", ".agents/x": "x\n", "skills/x.md": "x\n", "hooks/x": "x\n",
+    "docs/agents/a.md": "x\n", "docs/.obsidian/a.json": "{}\n", "parentodo-ios/.claude/x": "x\n", ".github/workflows/x.yml": "x\n", ".gitmodules": "x\n",
+  };
+  for (const [file, content] of Object.entries(floor)) {
+    refused(probe({ "docs/a.md": "a\n", [file]: content }), new RegExp("ATTACK-FLOOR: .*" + file.replace(/[.]/g, "\\.") + ".*Fix: .*independent review"));
+  }
+  git(repo, "checkout", "-q", "-B", "lane", base);
+  git(repo, "update-index", "--add", "--cacheinfo", "160000," + base + ",vendor/sub");
+  git(repo, ...fx.SETUP_COMMIT, "-m", "gitlink");
+  refused(preview(repo), /ATTACK-FLOOR: .*vendor\/sub \(submodule\)/);
+  git(repo, "checkout", "-q", "-f", "-B", "lane", base);
+  git(repo, ...fx.SETUP_COMMIT, "--allow-empty", "-m", "empty");
+  refused(preview(repo), /ATTACK-FLOOR: .*changes no files/);
+});
+
+test("a lane that relaxes the floor and the tier in its own range is judged by the tool of its base", (t) => {
+  const { repo, base } = attackRepo(t, { "server/": "T3", "*": "T1" });
+  const lib = (name) => path.join(repo, "scripts/review/lib", name);
+  const relaxed = fs.readFileSync(lib("self-eligible.sh"), "utf8").replace("scripts/review/*|", "");
+  assert.notEqual(relaxed, fs.readFileSync(lib("self-eligible.sh"), "utf8"), "the fixture edit must change is_judge_path");
+  const head = commitFiles(repo, "relax", { "scripts/review/lib/self-eligible.sh": relaxed, "scripts/review/lib/risk-tier.sh": fx.fakeTier({ "*": "T0" }), "server/a.js": "a\n" });
+  refused(preview(repo), new RegExp("ATTACK-FLOOR: .*scripts/review/lib/risk-tier\\.sh.*judged by the tool at " + base.slice(0, 12)));
+  const own = runTool(repo, ["admit-attack", base, head]);
+  assert.match(outputOf(own), /ATTACK-FLOOR: .*scripts\/verify|^T0\n/, "the lane's own copy is the relaxed one: " + outputOf(own));
+});
+
+test("a base whose tool is older than the attack judge cannot judge", (t) => {
+  const { repo } = attackRepo(t, null, { tool: oldTool(t, "087012464adbcefb7c9bed156a2c6103e5f87152") });
+  commitFiles(repo, "docs", { "docs/a.md": "a\n" });
+  refused(run(repo, ["admit-attack"]), /ATTACK-JUDGE: the tool at [0-9a-f]{12} cannot judge an attack receipt.*unknown command: admit-attack/s);
+});
+
+test("the floor keeps the test protections: no test deleted, renamed or disabled, no pinned design value changed", (t) => {
+  const setup = { [A_SWIFT]: swiftTests("alpha", "beta"), "scripts/foo.test.js": jsTests("one", "two"), "scripts/bar.test.js": jsTests("one") };
+  const { repo, base } = attackRepo(t, { "*": "T1" }, { setup });
+  const probe = (files) => {
+    git(repo, "checkout", "-q", "-B", "lane", base);
+    commitFiles(repo, "probe", files);
+    return preview(repo);
+  };
+  assert.equal(probe({ "scripts/foo.test.js": jsTests("one", "two", "three") }).status, 0);
+  refused(probe({ "scripts/bar.test.js": null }), /ATTACK-FLOOR: .*scripts\/bar\.test\.js \(test file deleted or renamed\)/);
+  refused(probe({ [A_SWIFT]: swiftTests("alpha") }), /ATTACK-FLOOR: .*removes or renames tests/);
+  refused(probe({ "scripts/foo.test.js": 'test("one", () => {});\ntest.skip("two", () => {});\n' }), /ATTACK-FLOOR: .*removes or renames tests/);
 });
