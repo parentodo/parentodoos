@@ -10,6 +10,7 @@
 // prove that part.
 //   node scripts/verify/check-gate-no-skip.js [--root <dir>]
 "use strict";
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -76,7 +77,7 @@ const ALLOW = [
   ], reason: "writes the replay pass after a run; the merge gate still records" },
   { file: "scripts/build/lib/xcode-project.sh", scope: "xcode_project_ready", line: 'if [ -f "$dir/project.yml" ] && [ "$dir/project.yml" -nt "$pbx" ]; then', reason: "refuses a project.yml newer than its generated project (exit 2); skips nothing" },
   { file: "scripts/verify/preflight/checks.sh", scope: "check_xcodegen_fresh", line: 'elif [ "$src" -nt "$generated" ]; then', reason: "decides only whether to regenerate the plist copy; the [Firebase] build phase copies the plist on every build" },
-  { file: "parentodo-ios/project.yml", scope: "(top)", line: 'SCRATCH="${HOME}/Library/Caches/parentodo-architecture-rules/${TOOL_HASH}"', reason: "accepted toolchain hole: the [Arch] phase checker binary is keyed by its own source hash, like node_modules" },
+  { file: "parentodo-ios/project.yml", scope: "phase [Arch] Enforce Layer Boundaries (SwiftSyntax)", line: 'SCRATCH="${HOME}/Library/Caches/parentodo-architecture-rules/${TOOL_HASH}"', reason: "accepted toolchain hole: the [Arch] phase checker binary is keyed by its own source hash, like node_modules" },
   { file: "scripts/build/lib/coverage-gate.sh", scope: "coverage_gate", line: 'log "Coverage gate skipped: --phase did not select both unit and integration"', reason: "a skip by --phase selection, not by a pass" },
   { file: "scripts/verify/checks.d/50-functions-tests.sh", scope: "(top)", lines: [
     "|| { [ -L \"$modules\" ] && [ \"$(readlink \"$modules\")\" != \"$cache/node_modules\" ]; } \\",
@@ -190,28 +191,11 @@ function expand(root, pattern) {
   return fs.readdirSync(path.join(root, dir)).map((f) => dir + "/" + f).filter((f) => glob(pattern).test(f)).sort();
 }
 
-// A project.yml is read as its inline build phase scripts: the other lines are blank, so a line keeps its number.
+// A project.yml is read as the scripts XcodeGen puts in the project (projectYml): the other lines are blank, so a line
+// keeps its number.
 function readSource(root, rel) {
   const text = fs.readFileSync(path.join(root, rel), "utf8");
-  if (!/\.ya?ml$/.test(rel)) return text;
-  let key = -1;
-  let body = -1;
-  return text.split("\n").map((line) => {
-    const lead = line.length - line.trimStart().length;
-    if (key >= 0 && (line.trim() === "" || lead > key)) {
-      if (body < 0 && line.trim() !== "") body = lead;
-      return line.slice(Math.min(lead, Math.max(body, 0)));
-    }
-    key = -1;
-    const block = /^(\s*)script:\s*\|[-+]?\s*$/.exec(line);
-    if (block) {
-      key = block[1].length;
-      body = -1;
-      return "";
-    }
-    const inline = /^\s*script:\s*(\S.*)$/.exec(line);
-    return inline ? inline[1].replace(/^(["'])(.*)\1$/, "$2") : "";
-  }).join("\n");
+  return /\.ya?ml$/.test(rel) ? projectYml(root, rel, text).text : text;
 }
 
 const isFile = (root, rel) => {
@@ -354,6 +338,7 @@ function closure(root, gates, problems, warnings = []) {
     if (seen.has(rel)) continue;
     seen.add(rel);
     queue.push(...pulled(root, rel, readSource(root, rel), problems, warnings));
+    if (/\.ya?ml$/.test(rel)) queue.push(...projectYml(root, rel, fs.readFileSync(path.join(root, rel), "utf8")).follow);
   }
   return [...seen].sort();
 }
@@ -378,7 +363,8 @@ const comment = (rel, line) => (rel.endsWith(".js") ? /^\s*(\/\/|\*)/ : /^\s*#/)
 
 function scan(root, rel) {
   const lines = readSource(root, rel).split("\n");
-  const fns = functions(lines);
+  const yml = /\.ya?ml$/.test(rel);
+  const fns = yml ? projectYml(root, rel, fs.readFileSync(path.join(root, rel), "utf8")).scopes : functions(lines);
   const scopeOf = (i) => {
     for (const [name, [a, b]] of fns) if (i >= a && i <= b) return name;
     return "(top)";
@@ -390,7 +376,7 @@ function scan(root, rel) {
     body.get(s).push(line);
   });
   const gateFns = [...body].filter(([s, ls]) => s !== "(top)" && ls.some((l) => !comment(rel, l) && GATE_CONDITION.test(l))).map(([s]) => s);
-  const callsGate = (l) => gateFns.some((fn) => new RegExp("(^|[^\\w-])" + fn.replace(/[$]/g, "\\$") + "($|[^\\w-])").test(l));
+  const callsGate = (l) => !yml && gateFns.some((fn) => new RegExp("(^|[^\\w-])" + fn.replace(/[$]/g, "\\$") + "($|[^\\w-])").test(l));
   const gateLine = (l) => !comment(rel, l) && (GATE_CONDITION.test(l) || callsGate(l));
   // A function counts as a whole; the top level of a long script would hide any read, so there it must be near.
   const readsGate = (s, i) => (s === "(top)"
@@ -408,52 +394,78 @@ function scan(root, rel) {
 
 const allowed = (hit) => ALLOW.find((a) => glob(a.file).test(hit.file) && (a.scope === undefined || a.scope === hit.scope) && (a.line === undefined || a.line === hit.line) && (a.match === undefined || a.match.test(hit.line)) && (a.lines === undefined || a.lines.includes(hit.line)));
 
-// readSource keeps only "script: |" blocks and one-line script values, so any other way XcodeGen takes a build phase or
-// scheme action is a problem, unless ALLOW names its line. Inside a *Scripts list only the keys of a phase are known.
-const YML_SCRIPT_LISTS = /^(\s*)(?:preBuildScripts|postCompileScripts|postBuildScripts):\s*$/;
-const YML_PHASE_KEYS = new Set(["name", "script", "basedOnDependencyAnalysis", "inputFiles", "outputFiles", "inputFileLists", "outputFileLists", "shell", "showEnvVars", "runOnlyWhenInstalling", "discoveredDependencyFile"]);
-const YML_FILE_LISTS = new Set(["inputFiles", "outputFiles", "inputFileLists", "outputFileLists"]);
-const YML_SCRIPT_VALUE = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^>|*&{\[!%@`"'#\s][^#]*)$/;
-const YML_ANYWHERE = /(?:^|[\s{,])(?:include|preActions|postActions|script|shellScript)\s*:/;
+// project.yml as XcodeGen reads it. Ruby's YAML parser gives the tree with the line of each node, so a block, folded,
+// quoted, escaped or flow script reads as its decoded text, at any depth: every *Scripts list (preBuildScripts,
+// postCompileScripts, postBuildScripts, an aggregate target's buildScripts), build rule, scheme or target-scheme
+// action, and options.preGenCommand and postGenCommand. A phase's path: is followed. Anything else that may run code
+// (a legacy target, an include, an alias or merge key, an unknown phase or action key, a phase shell other than
+// /bin/sh, bash or zsh, a script key elsewhere) is a form, which fails unless ALLOW names its line.
+const YML_TREE = 'def n(x) l = x.start_line + 1; case x when Psych::Nodes::Scalar then { "l" => l, "v" => x.value, "b" => [Psych::Nodes::Scalar::LITERAL, Psych::Nodes::Scalar::FOLDED].include?(x.style) } ' +
+  'when Psych::Nodes::Sequence then { "l" => l, "s" => x.children.map { |c| n(c) } } when Psych::Nodes::Mapping then { "l" => l, "m" => x.children.each_slice(2).map { |k, v| [n(k), n(v)] } } ' +
+  'else { "l" => l, "alias" => true } end end; d = Psych.parse_file(ARGV[0]); puts JSON.generate(d && n(d.root))';
+const YML_PHASE_KEYS = new Set(["name", "script", "path", "shell", "inputFiles", "outputFiles", "inputFileLists", "outputFileLists", "basedOnDependencyAnalysis", "showEnvVars", "runOnlyWhenInstalling", "discoveredDependencyFile"]);
+const YML_ACTION_KEYS = new Set(["name", "script", "settingsTarget"]);
+const YML_SHELL = /^\/bin\/(?:sh|bash|zsh)$/;
+const ymlRead = new Map();
 
-function yamlForms(text) {
+function projectYml(root, rel, text) {
+  const key = root + "\0" + rel + "\0" + text;
+  if (!ymlRead.has(key)) ymlRead.set(key, readProjectYml(root, rel, text));
+  return ymlRead.get(key);
+}
+
+function readProjectYml(root, rel, text) {
+  const parsed = spawnSync("ruby", ["-ryaml", "-rjson", "-e", YML_TREE, path.join(root, rel)], { encoding: "utf8" });
+  if (parsed.status !== 0) return { text: "", scopes: new Map(), follow: [], forms: [], error: ((parsed.stderr || "") + (parsed.error ? parsed.error.message : "")).trim().split("\n")[0] || "ruby exited " + parsed.status };
+  const scripts = [];
+  const follow = [];
   const forms = [];
-  let list = -1;
-  let block = -1;
-  let key = "";
-  text.split("\n").forEach((line, i) => {
-    const trimmed = line.trim();
-    const lead = line.length - line.trimStart().length;
-    if (block >= 0 && (trimmed === "" || lead > block)) return;
-    block = -1;
-    if (trimmed === "" || trimmed.startsWith("#")) return;
-    const add = (why) => forms.push({ n: i + 1, line: trimmed, why });
-    if (list >= 0 && (lead < list || (lead === list && !trimmed.startsWith("- ")))) list = -1;
-    const opens = YML_SCRIPT_LISTS.exec(line);
-    if (opens) {
-      list = opens[1].length;
-      return;
-    }
-    const code = trimmed.replace(/\s+#\s.*$/, "");
-    if (list < 0) {
-      if (YML_ANYWHERE.test(code)) add("has an include, a scheme action or a script outside a preBuildScripts, postCompileScripts or postBuildScripts list");
-      return;
-    }
-    if (/^script:\s*\|[-+]?$/.test(trimmed)) {
-      block = lead;
-      return;
-    }
-    const m = /^(-\s+)?([\w.$-]+)\s*:\s*(.*)$/.exec(code);
-    if (!m) {
-      if (!(YML_FILE_LISTS.has(key) && /^-\s+\S/.test(code) && !/^-\s+[{*&]/.test(code))) add("is a list item or a line that is not a phase key");
-      return;
-    }
-    if (!YML_PHASE_KEYS.has(m[2]) || (m[1] && m[2] !== "name")) add("is a phase key check 76 does not read (" + m[2] + ")");
-    else if (/^[*&!]/.test(m[3])) add("is an alias, anchor or tag");
-    else if (m[2] === "script" && !YML_SCRIPT_VALUE.test(m[3])) add("is a script value other than a plain, quoted one-line or | block");
-    if (!m[1]) key = m[2];
+  const form = (node, why) => forms.push({ n: node.l, why });
+  const script = (node, scope) => (typeof node.v === "string" ? scripts.push({ node, scope }) : form(node, "is a script that is not a text value"));
+  const nameOf = (item, what) => what + " " + String((item.m.find(([k]) => k.v === "name") || [])[1]?.v ?? "at line " + item.l);
+  const list = (node, each) => (node.s ? node.s.forEach((item) => (item.m ? each(item) : form(item, "is a list item that is not a mapping"))) : form(node, "is a phase or action list that is not a list"));
+  const keys = (item, known, onKey) => item.m.forEach(([k, v]) => (known.has(k.v) ? onKey(k.v, v) : form(k, "is a key check 76 does not read (" + k.v + ")")));
+  const phase = (item) => keys(item, YML_PHASE_KEYS, (k, v) => {
+    if (k === "script") script(v, nameOf(item, "phase"));
+    else if (k === "path") {
+      const file = path.normalize(path.join(path.dirname(rel), String(v.v)));
+      if (typeof v.v === "string" && isFile(root, file)) follow.push(file);
+      else form(v, "names a phase file check 76 cannot find (" + v.v + ")");
+    } else if (k === "shell" && !YML_SHELL.test(String(v.v))) form(v, "runs its phase with a shell check 76 does not read (" + v.v + ")");
   });
-  return forms;
+  const action = (item) => keys(item, YML_ACTION_KEYS, (k, v) => k === "script" && script(v, nameOf(item, "action")));
+  const rule = (item) => item.m.forEach(([k, v]) => k.v === "script" && script(v, nameOf(item, "build rule")));
+  const visit = (node) => {
+    if (node.alias) return form(node, "is an alias, which check 76 does not resolve");
+    if (node.s) return node.s.forEach(visit);
+    for (const [k, v] of node.m || []) {
+      if (k.v === "<<") form(k, "is a merge key, which check 76 does not resolve");
+      else if (v.alias) form(v, "is an alias, which check 76 does not resolve");
+      else if (/Scripts$/.test(k.v)) list(v, phase);
+      else if (k.v === "buildRules") list(v, rule);
+      else if (k.v === "preActions" || k.v === "postActions") list(v, action);
+      else if (k.v === "preGenCommand" || k.v === "postGenCommand") script(v, k.v);
+      else if (k.v === "legacy") form(k, "is a legacy target, whose tool and arguments check 76 does not read");
+      else if (k.v === "include") form(k, "includes a spec file check 76 does not read");
+      else if (/[sS]cript|Command$|Actions$/.test(String(k.v))) form(k, "may run code in a place check 76 does not read (" + k.v + ")");
+      else visit(v);
+    }
+  };
+  const tree = JSON.parse(parsed.stdout);
+  if (tree) visit(tree);
+  // Each script is a scope of its own, as a function is in a shell file, so a MERGE_GATE test clears only its own reads.
+  const lines = text.split("\n").map(() => "");
+  const scopes = new Map();
+  for (const { node, scope } of scripts) {
+    const at = [];
+    node.v.replace(/\n$/, "").split("\n").forEach((line, k) => {
+      const i = Math.min(node.l - 1 + (node.b ? 1 : 0) + k, lines.length - 1);
+      lines[i] = lines[i] ? lines[i] + "; " + line : line;
+      at.push(i);
+    });
+    scopes.set(scopes.has(scope) ? scope + " at line " + node.l : scope, [Math.min(...at), Math.max(...at)]);
+  }
+  return { text: lines.join("\n"), scopes, follow, forms };
 }
 
 function check(root) {
@@ -468,13 +480,17 @@ function check(root) {
       used.add(entry.lines ? entry.lines.indexOf(hit.line) + " " + ALLOW.indexOf(entry) : entry);
       continue;
     }
-    problems.push("GATE-NO-SKIP: " + hit.file + " reads a stamp, pass or cache (" + hit.line + ") in " + (hit.scope === "(top)" ? "its top level" : hit.scope + "()") + ", which reads no MERGE_GATE, so the merge gate could skip work on a file its own user can write, at " + hit.file + ":" + hit.n + ". Fix: under MERGE_GATE=true do not read it (run the work and still record the pass), or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
+    problems.push("GATE-NO-SKIP: " + hit.file + " reads a stamp, pass or cache (" + hit.line + ") in " + (hit.scope === "(top)" ? "its top level" : /\.ya?ml$/.test(hit.file) ? "the " + hit.scope : hit.scope + "()") + ", which reads no MERGE_GATE, so the merge gate could skip work on a file its own user can write, at " + hit.file + ":" + hit.n + ". Fix: under MERGE_GATE=true do not read it (run the work and still record the pass), or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
   }
   for (const rel of files.filter((f) => /\.ya?ml$/.test(f))) {
-    for (const f of yamlForms(fs.readFileSync(path.join(root, rel), "utf8"))) {
-      const entry = allowed({ file: rel, n: f.n, scope: "(top)", line: f.line });
-      if (entry) used.add(entry);
-      else problems.push("GATE-NO-SKIP: " + rel + ":" + f.n + " " + f.why + " (" + f.line + "), which check 76 does not read, so a stamp read there would go unseen. Fix: write the phase as '- name:' and 'script: |' with its lines below, or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
+    const text = fs.readFileSync(path.join(root, rel), "utf8");
+    const { forms, error } = projectYml(root, rel, text);
+    if (error) problems.push("GATE-NO-SKIP: " + rel + " could not be read as YAML by ruby (" + error + "), so no build phase in it is checked, at " + rel + ":" + ((/ line (\d+)/.exec(error) || [])[1] || 1) + ". Fix: install ruby (macOS ships /usr/bin/ruby), or repair the YAML the error names.");
+    for (const f of forms) {
+      const line = (text.split("\n")[f.n - 1] || "").trim();
+      const entry = allowed({ file: rel, n: f.n, scope: "(top)", line });
+      if (entry) used.add(entry.lines ? entry.lines.indexOf(line) + " " + ALLOW.indexOf(entry) : entry);
+      else problems.push("GATE-NO-SKIP: " + rel + ":" + f.n + " " + f.why + " (" + line + "), so a read there would go unseen. Fix: write it as a phase (name, script or path, shell /bin/sh, file lists) of a *Scripts list, a build rule or a scheme action, or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
     }
   }
   ALLOW.forEach((a, i) => {
