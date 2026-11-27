@@ -131,6 +131,7 @@ struct SwiftSourceScan {
         /// What came before a /: after an operand it divides; at a line start, after an operator, a bracket, a
         /// separator or a keyword it could open a bare regex.
         var atLineStart = true
+        var spaced = false
         var afterOperand = false
         var word = ""
         var inWord = false
@@ -144,7 +145,7 @@ struct SwiftSourceScan {
             "any", "as", "await", "break", "case", "catch", "consume", "continue", "copy", "default", "defer",
             "discard", "do", "each", "else", "fallthrough", "for", "func", "guard", "if", "import", "in", "inout", "is",
             "let", "operator", "repeat", "return", "some", "switch", "then", "throw", "throws", "try", "var", "where",
-            "while", "yield"
+            "unsafe", "while", "yield"
         ]
 
         private func peek(_ ahead: Int = 0) -> Unicode.Scalar? {
@@ -185,6 +186,7 @@ struct SwiftSourceScan {
                 afterOperand = scalar == ")" || scalar == "]"
             }
             atLineStart = false
+            spaced = false
         }
 
         /// A literal or a backticked name just ended: it is an operand, so a / after it divides.
@@ -193,6 +195,7 @@ struct SwiftSourceScan {
             inWord = false
             afterOperand = true
             atLineStart = false
+            spaced = false
         }
 
         /// Code to the end of the source or, inside an interpolation, through the ) that closes it.
@@ -213,6 +216,7 @@ struct SwiftSourceScan {
                     advance()
                 } else if scalar.properties.isWhitespace {
                     inWord = false
+                    spaced = true
                     advance()
                 } else {
                     if scalar == "/", couldOpenUnreadableRegex() {
@@ -235,10 +239,11 @@ struct SwiftSourceScan {
         }
 
         /// Whether the / here, read as an operator, might be a bare regex literal whose reading changes the scan: it is
-        /// not after an operand (or is at a line start), the next scalar can open a regex, and the text through the last
-        /// / on this line holds a quote, a comment opener or an unbalanced ). A backslash protects nothing here.
+        /// at a line start, after whitespace or not after an operand, the next scalar can open a regex, and the text
+        /// through the last / on this line holds a quote, a #, a comment opener or an unbalanced ). A backslash protects
+        /// nothing here.
         private func couldOpenUnreadableRegex() -> Bool {
-            guard atLineStart || !afterOperand,
+            guard atLineStart || spaced || !afterOperand,
                   let next = peek(1), !next.properties.isWhitespace, next != ")" else { return false }
             var last: Int?
             var ahead = 1
@@ -250,7 +255,7 @@ struct SwiftSourceScan {
             var depth = 0
             for ahead in 1...last {
                 switch peek(ahead) {
-                case "\"": return true
+                case "\"", "#": return true
                 case "/" where peek(ahead + 1) == "/" || peek(ahead + 1) == "*": return true
                 case "(": depth += 1
                 case ")":
