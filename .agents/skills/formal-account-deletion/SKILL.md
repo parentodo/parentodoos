@@ -1,28 +1,34 @@
 ---
 name: formal-account-deletion
-description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) with TLA+. 7 invariants, 2 action properties, 1 liveness property, 15 mutants. TLC-checked on opti."
+description: "Formally model in-app account deletion (the deleteAccount callable, the sweeper, steps 0-7 with 1b and 2b, the Member cascades and their S0 guard, the daily purge) and the end of the lifecycle chunk loop behind the cascades with TLA+. Two modules: 9 invariants, 2 action properties, 3 liveness properties, 20 mutants. TLC-checked on opti."
 ---
 
 # Formal Account Deletion
 
 Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report.
 
+Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk loop (completed, failedPermanent with `targets_missing`, superseded, the successors and their cap). It describes `lifecycle-operations-store.js` **as fixed by 7e773efc** (branch `fix/acctdel-n2-hang`, not in dev/build at c21b2131): the decided cfgs set `TargetsMissingCheck = "count"`, and dev/build's code before the fix is mutants 16 and 17 (`"none"`). SANY only so far; TLC on opti is pending (see "TLC results").
+
 ## Files
 
 - `AccountDeletion.tla`: the model.
-- `single.cfg`, `race.cfg`, `twodb.cfg`, `liveness.cfg`: the four decided cfgs. Each must pass.
+- `LifecycleChunk.tla`: the chunk loop behind step 1b and the archive trigger (see "The chunk loop").
+- `single.cfg`, `race.cfg`, `twodb.cfg`, `liveness.cfg`: the four decided cfgs of `AccountDeletion.tla`. Each must pass.
+- `chunk.cfg`, `chunk-live.cfg`, `chunk-superseded.cfg`: the three decided cfgs of `LifecycleChunk.tla`. Each must pass. `chunk-known-gap.cfg` must be violated on `EnsureArchivesAll` (a gap in 7e773efc, below).
 - `reach-race.cfg`, `reach-resume.cfg`, `reach-stray.cfg`: each lists one `Never...` invariant that must be violated. They show that the states the replay seeds end in are states of the model.
-- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all seven) with 4 workers (`TLC_WORKERS`). Exit 0: the four decided cfgs PASS and the three `reach-*.cfg` are VIOLATED on their one invariant (XFAIL).
-- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 13 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the four decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on each mutant.
+- `check.sh [out-dir] [cfg ...]`: runs TLC on the cfgs (default: all eleven) with 4 workers (`TLC_WORKERS`). A `chunk*.cfg` checks `LifecycleChunk.tla`, any other cfg `AccountDeletion.tla`. Exit 0: the seven decided cfgs PASS, and the three `reach-*.cfg` and `chunk-known-gap.cfg` are VIOLATED on their one invariant (XFAIL).
+- `mutations.txt`, `mutations.sh [out-dir] [n ...]`: 20 mutants. Each copies the folder, applies its from/to pairs, keeps only its named check in its named cfg, and must exit 1 with that check named. A check of the seven decided cfgs with no mutant fails the script. `MUTATIONS_PARSE_ONLY=1` stops before TLC and runs SANY on the mutated module of each mutant's cfg.
 - `coverage.txt`: the server files the model describes and the sync commit (FORMAL_SYNC).
 - Replay: `functions/test/formal-account-deletion-replay.integration.test.js`.
 
 ## How to run
 
 ```bash
-.agents/skills/formal-account-deletion/check.sh                          # seven cfgs (TLC; on opti)
+.agents/skills/formal-account-deletion/check.sh                          # eleven cfgs (TLC; on opti)
 .agents/skills/formal-account-deletion/check.sh /tmp/ad single.cfg       # one cfg
-.agents/skills/formal-account-deletion/mutations.sh                      # 13 mutants (TLC; on opti)
+.agents/skills/formal-account-deletion/check.sh /tmp/ac chunk.cfg chunk-live.cfg chunk-superseded.cfg chunk-known-gap.cfg   # the chunk loop
+.agents/skills/formal-account-deletion/mutations.sh                      # 20 mutants (TLC; on opti)
+.agents/skills/formal-account-deletion/mutations.sh /tmp/am 16 17 18 19 20   # the chunk loop's mutants
 MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-account-deletion/mutations.sh   # anchors and syntax only, no TLC
 scripts/verify/run-functions-emulator-suite.sh --port-offset 300 test/formal-account-deletion-replay.integration.test.js
 ```
@@ -88,8 +94,15 @@ Checks:
 | 11 | DailyRecheckLeavesNothing | the daily re-check deletes only its marker |
 | 12 | ActiveParentFamilyNeverPurged | `acceptJoinFamily` lets a parent into a deleted family, and `purgeFamily` does not re-read the eligibility |
 | 13 | EveryRequestCompletes | a dead run's lease never runs out |
+| 14 | ResidueHasCleaner | the old order of the daily purge (`MarkBeforeDailyPurge = FALSE`, r1 B2) |
+| 15 | RecheckOnlyPurged | the re-check without its guard (r2 B3) |
+| 16 | ChunkNeverStalls | dev/build before 7e773efc (`TargetsMissingCheck = "none"`), chunk.cfg |
+| 17 | EveryOperationEnds | dev/build before 7e773efc (`"none"`), chunk-live.cfg: the N2 hang |
+| 18 | EnsureArchivesAll | M-zero-only: fail only when no target is read (`"zero"`), chunk.cfg |
+| 19 | EveryDriveReturns | M-superseded-spin: the loop does not stop on superseded, chunk-superseded.cfg |
+| 20 | EnsureArchivesAll | no successor: ensure returns a failedPermanent operation, chunk.cfg |
 
-Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. "No successor cap" has no mutant: the model does not have the `failedPermanent` successors.
+Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. The successor cap has no mutant: a loop with no cap needs unbounded operation numbers.
 
 ## Finding (fixed): step 5 could let the final pass skip its wait
 
@@ -120,11 +133,45 @@ The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilie
 
 - **No clock.** The S0 window is closed by an assumption, `WaitCoversCascades`: when `final_pass_after` (or the daily `recheck_after`) arrives, every cascade that read its guard before the purge has finished writing. The code does not enforce it. Step 1b has no deadline check, and the platform timeout (540 s) is longer than the 5-minute wait. Mutant 6 shows the invariant rests on it.
 - **One runner per uid.** A runner that outlives its lease is not modelled: both entry points have `timeoutSeconds: 540`, below the 10-minute lease. If a run could go on after its lease, two hazards exist that the model does not check: the blind `families[fid].purged` update would put an entry back into a cleared map, and the late `next_attempt_at` update would overwrite the completed sentinel.
-- **Each step is one atomic action**, except where the code has a window that another actor can use: the 1b guard read and writes, the three writes of step 5, the trigger's guard read and writes. `purgeFamily`'s chunks and its deadline are one action; the family document goes last in the code, so a cascade sees "due" or "gone" all the way through.
+- **Each step is one atomic action**, except where the code has a window that another actor can use: the 1b guard read and writes (the chunk loop behind the writes is `LifecycleChunk.tla`, which checks that it returns), the three writes of step 5, the trigger's guard read and writes. `purgeFamily`'s chunks and its deadline are one action; the family document goes last in the code, so a cascade sees "due" or "gone" all the way through.
 - **Step 1's discovery is live in the model**, a snapshot in the code. No family can start to name the uid after step 0, because the fence stops the join and the Rules stop a family create.
-- **Not modelled:** the re-auth gate, `apple_revocation`, `revokeRefreshTokens`, the copy of the cases to the record, the attempt counter and the stuck log, the 30-day audit purge of the record and the fences, the operation identity of the archive cascade (epoch, `failedPermanent` successors and their cap), `restoreMember`, the family bootstrap by the second device (only the join brings in a new family), step 4, the Member id of the creator (Q3: the model's Members have no id that equals a uid).
+- **Not modelled:** the re-auth gate, `apple_revocation`, `revokeRefreshTokens`, the copy of the cases to the record, the attempt counter and the stuck log, the 30-day audit purge of the record and the fences, the epoch of the archive cascade's operation id (`LifecycleChunk.tla` has the successors and their cap), `restoreMember`, the family bootstrap by the second device (only the join brings in a new family), step 4, the Member id of the creator (Q3: the model's Members have no id that equals a uid).
 - **`user_ids` is `active` plus `archived`.** One Member per parent and family.
 - **The Rules are not in coverage.txt.** The model assumes the fence rules of `parentodo-ios/firestore.rules`; `scripts/verify/rules-test-account-deletion.js` tests them.
+
+## The chunk loop (LifecycleChunk.tla, issue #111)
+
+The 2026-11-27 N2 hang was in this loop. A purge between `createLifecycleOperation`'s target rows and its create transaction left an operation with no rows. Every `claimLifecycleOperationChunk` read none, kept the cursor and returned `running`, so the archive trigger spun and step 1b never returned. `AccountDeletion.tla` has step 1b and `TriggerWrite` as single actions, which assumes that the loop returns. This module checks that assumption.
+
+One family and one Member with K pending Todos. Two drivers share the Member's archive cascade: `ensure` (step 1b, `ensureMemberArchiveCascade`) and `trigger` (MemberArchivedCascade, `cascadeMemberArchive` with retry 0).
+
+| Action | Code |
+|---|---|
+| `EnsureGuard`, `CascadeGuard` | the S0 guard (`familyPurgeDue`) in `ensureMemberArchiveCascade` and in `cascadeMemberArchive` |
+| `ReadOp`, `Reread` | ensure's read of successor #retry; the re-read after `operation_identity_mismatch` |
+| `Query` | `queryFamilyTodos`: the candidates |
+| `CreateCheck`, `CreateRows`, `CreateOp` | `createLifecycleOperation`: the identity read, the rows batch, the create transaction |
+| `Drive` | one `claimLifecycleOperationChunk` and the drive loop's test of its result |
+| `Finalize` | `finalizeLifecycleOperation` |
+| `BecomeDue`, `PurgeTodo`, `PurgeRow`, `PurgeOp`, `PurgeEnd` | the family becomes due; `purgeFamily`'s deletes in any order, the family document last |
+| `RowLost` | a row removed while the family stays (ATTACK-T1). No code path does this; `MaxRowLoss` bounds it |
+| `Supersede` | `subscriptions.js` supersedes a guide upgrade's pending operation |
+
+`TargetsMissingCheck` is the FIX switch. `"count"` is 7e773efc: a chunk that reads fewer rows than it asked for marks the operation failedPermanent (`targets_missing`). `"none"` is dev/build today. `"zero"` fails only on an empty read. `DriveStops` is the set of states the drive loop stops on. The member drivers stop on completed and failedPermanent. The guide upgrade's loop also stops on superseded.
+
+| Check | Says |
+|---|---|
+| `ChunkNeverStalls` | no chunk returns `running` without moving the cursor |
+| `EnsureArchivesAll` | when ensure returns in a family that stays, none of the Member's Todos is pending (a throw and "stuck" are exempt) |
+| `EveryDriveReturns` | liveness: both drivers return |
+| `EveryOperationEnds` | liveness: every operation ends completed, failedPermanent or superseded, or is deleted with its family |
+
+Two findings, read from the code and to be confirmed by TLC:
+
+- **A gap in 7e773efc's count check.** The chunk reads the `requested` lowest rows at or after the cursor and moves the cursor by the number it read. When more targets remain than one chunk takes (capacity 132), a missing row before the last one goes unseen. The next row fills the chunk, the cursor counts it, and the missing target is never applied. The operation completes with a Todo still pending. `chunk-known-gap.cfg` (Cap 1, K 2) must show it. It needs an operation with more than 132 targets and a row lost in a family that stays, and no code path loses a row there today. In a purged family the gap does no harm. Checking that the rows read are the ordinals from the cursor on, with no gap, would close it. The decided cfgs use Cap >= K, which covers every operation up to 132 targets.
+- **The member drivers do not stop on superseded.** `driveMemberArchiveCascade`, `cascadeMemberHardDelete` and `restoreMember` loop until completed or failedPermanent. On a superseded operation each chunk returns `superseded` with no write, so they would spin. Nothing supersedes a member operation today (`subscriptions.js` supersedes guide upgrades, and the anchor recalculation its own operations), so the spin cannot happen. Mutant 19's stop set is the member drivers' stop set.
+
+Limits of this module: the rows are one batch (K is below MAX_WRITES). These drivers never set a lease, so `operation_leased` is not modelled. ATTACK-T2 (a second creator's rows overwriting the first's) is not modelled, because here both drivers query the same candidates for the same operation. `cascadeMemberHardDelete` and `restoreMember` have the same loop and are not instantiated. A successor's `last_error_code` update and `retryLifecycleOperation` (not on these paths) are not modelled.
 
 ## Replay
 
@@ -136,6 +183,8 @@ The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilie
 - **step 5 order**: the finding, fixed. A failed `final_pass_after` write, a repeat call one minute later that purges again and waits, a late cascade write during the wait, and a final pass that removes it.
 
 ## TLC results (opti, 60bbf465)
+
+The chunk loop (`LifecycleChunk.tla`, mutants 16 to 20) has no TLC run yet. Expected: chunk, chunk-live and chunk-superseded PASS; chunk-known-gap XFAIL on `EnsureArchivesAll`; mutants 16 to 20 caught.
 
 `check.sh` exit 0: single PASS (67442 distinct, depth 35, 5 s), race PASS (1205687, 59, 28 s), twodb PASS (1192517, 53, 32 s), liveness PASS (18360, 33, 7 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.
 

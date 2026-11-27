@@ -2,7 +2,10 @@
 # sync = the commit at which the model was last checked against these files (its parent, for a commit that
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
-sync 60bbf465
+# 2026-11-27 (#111): lifecycle-operations-store.js added for LifecycleChunk.tla. The model describes it with 7e773efc
+# applied (fix/acctdel-n2-hang, TargetsMissingCheck = "count"), which is not in dev/build at the sync commit. When
+# 7e773efc lands FORMAL_SYNC reports it as drift; the re-sync only moves this line, the model already has the fix.
+sync c21b2131
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js
@@ -12,3 +15,4 @@ functions/src/member-triggers.js
 functions/src/maintenance.js
 functions/src/invites.js
 functions/src/members.js
+functions/src/lifecycle-operations-store.js
