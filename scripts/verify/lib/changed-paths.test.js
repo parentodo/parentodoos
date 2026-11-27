@@ -95,25 +95,44 @@ const SUBJECTS = [
   { re: /^functions\/(src|test)\//, why: "the functions code that check 50 tests and its tracer names" },
   { re: /^\.claude\/hooks\//, why: "the agent hooks that check 72 reads as data" },
 ];
+// Named paths that are no file, each read on purpose. A new one fails the walk: a helper that moved, or a name the walk
+// reads wrong, would hide everything that helper runs.
+const KNOWN_MISSING = [
+  { path: "scripts/verify/src/telemetry", namedBy: "scripts/verify/check-functions-telemetry.js",
+    why: "the check searches functions/index.js for the text require(\"./src/telemetry\") and prints it in a finding; it requires nothing" },
+];
 test("every file a check, the runner, a hook or the agent settings run, source or require is in the harness", () => {
   const repo = path.resolve(__dirname, "../../..");
-  const LITERAL = /(?<!\$HOME\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]+?\.(?:sh|cjs|mjs|js))(?![\w.\/-])/g;
+  const LITERAL = /(?<!(?:\$HOME|\$IOS_DIR|\.claude|parentodo-ios)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]+?\.(?:sh|cjs|mjs|js))(?![\w.\/-])/g;
   const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]+\.(?:sh|js))/g;
   const REQUIRE = /require\((["'])(\.{1,2}\/[^"']+)\1\)/g;
-  const resolve = (from, spec) => {
-    const base = path.relative(repo, path.resolve(repo, path.dirname(from), spec));
-    return [base, base + ".js", base + ".json", base + "/index.js"].find((c) => fs.existsSync(path.join(repo, c)) && fs.statSync(path.join(repo, c)).isFile()) || base;
+  const isFile = (rel) => fs.existsSync(path.join(repo, rel)) && fs.statSync(path.join(repo, rel)).isFile();
+  const resolve = (dir, spec) => {
+    const base = path.relative(repo, path.resolve(repo, dir, spec));
+    return [base, base + ".js", base + ".json", base + "/index.js"].find(isFile) || base;
+  };
+  // In a sourced helper "$SCRIPT_DIR" and "$(dirname "$0")" are the folder of a script that sources it, so the name is
+  // tried against the helper's own folder and then each folder up the chain of files that named it.
+  const relative = (file, spec) => {
+    const tried = [];
+    for (let at = file; from.has(at); at = from.get(at)) tried.push(resolve(path.dirname(at), spec));
+    return tried.find(isFile) || tried[0];
   };
   const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
   const hooks = fs.readdirSync(path.join(repo, "scripts/build/git-hooks")).map((n) => "scripts/build/git-hooks/" + n);
   const seeds = [...checks, "scripts/verify/run-checks.sh", ...hooks, ".claude/settings.json"];
   const from = new Map(seeds.map((c) => [c, "a seed"]));
   const queue = [...seeds];
+  const missing = [];
   while (queue.length) {
     const file = queue.shift();
-    if (SUBJECTS.some((s) => s.re.test(file)) || !fs.existsSync(path.join(repo, file))) continue;
+    if (SUBJECTS.some((s) => s.re.test(file))) continue;
+    if (!isFile(file)) {
+      missing.push(file + " (named by " + from.get(file) + ")");
+      continue;
+    }
     const text = fs.readFileSync(path.join(repo, file), "utf8");
-    const named = [...[...text.matchAll(LITERAL)].map((m) => m[1]), ...[...text.matchAll(RELATIVE)].map((m) => resolve(file, m[1])), ...[...text.matchAll(REQUIRE)].map((m) => resolve(file, m[2]))];
+    const named = [...[...text.matchAll(LITERAL)].map((m) => m[1]), ...[...text.matchAll(RELATIVE)].map((m) => relative(file, m[1])), ...[...text.replace(/^\s*(?:\/\/|\*).*$/gm, "").matchAll(REQUIRE)].map((m) => resolve(path.dirname(file), m[2]))];
     for (const rel of named) {
       if (/node_modules|\.test\.js$/.test(rel) || from.has(rel)) continue;
       from.set(rel, file);
@@ -122,15 +141,24 @@ test("every file a check, the runner, a hook or the agent settings run, source o
   }
   const outside = [...from].filter(([rel]) => !isHarness(rel) && !SUBJECTS.some((s) => s.re.test(rel))).map(([rel, by]) => rel + " (named by " + by + ")");
   assert.deepEqual(outside, [], "add these to HARNESS in scripts/verify/lib/changed-paths.js");
-  // scripts/tools is harness only where something above names it. The walk sees .sh and .js paths; a tools file named in
-  // any other form (a JSON a tool reads, "$SCRIPT_DIR/../tools/x.js") is caught here. A grep alternation such as
-  // "scripts/tools/(a|b)" makes every tools file that starts with a or b harness. Any other pattern ("scripts/tools/$name",
-  // "scripts/tools/*") and the folder named whole as a string ("scripts/tools") fail, because no list could follow them. Not seen:
-  // a path built from separate segments (path.join(__dirname, "..", "tools")).
+  assert.deepEqual(missing.sort(), KNOWN_MISSING.map((k) => k.path + " (named by " + k.namedBy + ")").sort(),
+    "a named path that is no file: fix the name or the walk, or list it in KNOWN_MISSING with the reason");
+  // scripts/tools is harness only where something names it. The scan reads every file the walk reached and every tracked
+  // file under scripts (but scripts/tools), .agents/skills, .claude/hooks and functions/tools that something can run (by
+  // extension, or a "#!" first line), whether the walk reached it or not; the script tests are left to their own reads.
+  // It reads a tools file written as "scripts/tools/<name>" or "../tools/<name>" after any prefix ("$ROOT/",
+  // "$SCRIPT_DIR/"). A grep alternation such as "scripts/tools/(a|b)" makes every tools file that starts with a or b
+  // harness. Any other pattern ("scripts/tools/$name", "scripts/tools/*") and the folder named whole as a string
+  // ("scripts/tools") fail, because no list could follow them. It does not read a cd into a folder and then a relative
+  // name, a path built from segments (path.join(__dirname, "..", "tools")), a subfolder named whole
+  // ("scripts/tools/calendar-oracle"), or a name followed directly by a shell character ("x.py>/dev/null"); these are
+  // follow-up issue #117.
   const tools = [];
   const toolFiles = spawnSync("git", ["ls-files", "scripts/tools"], { cwd: repo, encoding: "utf8", env }).stdout.split("\n").filter(Boolean);
-  for (const file of from.keys()) {
-    if (SUBJECTS.some((s) => s.re.test(file)) || !fs.existsSync(path.join(repo, file))) continue;
+  const runnable = spawnSync("git", ["ls-files", "-z", "scripts", ".agents/skills", ".claude/hooks", "functions/tools"], { cwd: repo, encoding: "utf8", env }).stdout.split("\0")
+    .filter((f) => f && !f.startsWith("scripts/tools/") && !f.endsWith(".test.js") && isFile(f)
+      && (/\.(?:sh|bash|js|cjs|mjs|py|rb|pl)$/.test(f) || (!path.extname(f) && fs.readFileSync(path.join(repo, f), "utf8").startsWith("#!"))));
+  for (const file of new Set([...[...from.keys()].filter((f) => isFile(f) && !SUBJECTS.some((s) => s.re.test(f))), ...runnable])) {
     const text = fs.readFileSync(path.join(repo, file), "utf8");
     if (/["'`](?:scripts|\.\.)\/tools\/?["'`]/.test(text)) tools.push("scripts/tools (the whole folder, named by " + file + ")");
     for (const m of text.matchAll(/(?:scripts|\.\.)\/tools\/([^\s"'`)]*\)?)/g)) {
@@ -142,12 +170,12 @@ test("every file a check, the runner, a hook or the agent settings run, source o
       }
       if (/^[$*{(\[?]/.test(m[1])) tools.push("scripts/tools/" + m[1] + " (a pattern, named by " + file + ")");
       const rel = "scripts/tools/" + m[1].replace(/[.,;:)]+$/, "");
-      if (fs.existsSync(path.join(repo, rel)) && fs.statSync(path.join(repo, rel)).isFile() && !isHarness(rel)) tools.push(rel + " (named by " + file + ")");
+      if (isFile(rel) && !isHarness(rel)) tools.push(rel + " (named by " + file + ")");
     }
   }
   assert.deepEqual(tools, [], "add these to the scripts/tools rule of HARNESS in scripts/verify/lib/changed-paths.js");
   for (const needed of ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/check-require-exports.js", "functions/tools/js-tokens.js", "functions/tools/check-functions.js",
-    "scripts/tools/generate-tokens.js", "scripts/tools/validate-siri-artifact.js", "scripts/install-git-hooks.sh"]) {
+    "scripts/tools/generate-tokens.js", "scripts/tools/validate-siri-artifact.js", "scripts/install-git-hooks.sh", "scripts/build/lib/render-skip.sh"]) {
     assert.ok(from.has(needed), "the walk reaches " + needed);
   }
 });

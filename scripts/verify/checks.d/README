@@ -15,8 +15,11 @@ Who calls it, and on what content
   every one under scripts/, .claude/settings*.json and functions/tools. Any other scripts/tools file (operator
   tools: migrations, generators, validators) gets the range run like app code. changed-paths.test.js walks the
   scripts that the checks, the runner, the hooks and the agent settings name by path and fails when one is outside
-  it, and when they name a scripts/tools file outside it in any form or by a pattern ("scripts/tools/$name"); inputs
-  a check reads
+  it or is no file, and when a walked file or any tracked script under scripts, .agents/skills, .claude/hooks or
+  functions/tools names a scripts/tools file outside it as "scripts/tools/<name>" or "../tools/<name>", or by a
+  pattern ("scripts/tools/$name"). It does not read a cd and then a relative name, a path built from segments
+  (path.join), a tools subfolder named whole, or a name followed directly by a shell character; these are follow-up
+  issue #117. Inputs a check reads
   by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are covered by that
   check's own --staged triggers. So a targeted run only ever judges a change with the checks that judged its base, and
   the record keys on the tree alone. The record belongs to this clone and its hooks: never copy

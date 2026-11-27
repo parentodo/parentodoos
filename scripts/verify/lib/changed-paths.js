@@ -19,7 +19,11 @@
 // any other tools change gets the range run (the imac pre-push of feat/guide-unsubscribe-script, 343a161a, ran every
 // functions test for 36+ minutes for one tools file). changed-paths.test.js walks the scripts the checks, the runner,
 // the hooks and the agent settings name by path (literal, "$(dirname "$0")", "$SCRIPT_DIR" and "$root" forms, relative
-// requires) and fails on one outside this list, and on a scripts/tools file they name in any form. Inputs a check reads by
+// requires) and fails on one outside this list or on a named path that is no file. It also fails on a scripts/tools
+// file outside this list that is written as "scripts/tools/<name>" or "../tools/<name>" in a walked file or in any
+// tracked script under scripts, .agents/skills, .claude/hooks or functions/tools. It does not read a cd and then a
+// relative name, a path built from segments (path.join), a tools subfolder named whole, or a name followed directly by
+// a shell character; these are follow-up issue #117. Inputs a check reads by
 // other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder and its fixtures) are covered by
 // that check's own --staged trigger list, not by this one.
 // Command line, for shell checks (prints one path per line, or NUL-separated with -z; run from the repo root):
