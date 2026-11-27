@@ -310,8 +310,8 @@ fi
 # No release gate runs the functions tests, so a functions regression stays invisible until the deploy itself. They are
 # git-hook check 50, whose --all runs every unit test file once (the npm test set) under the read tracer and also fails
 # when scripts/verify/functions-test-deps.txt, which the git hooks select tests from, misses a path a test reads
-# (functions-test-deps.js --check). Through run-checks.sh a pass of --all on this tree, from a push or an earlier gate,
-# is not run again; a --staged or --range pass, which ran only the selected tests, never counts.
+# (functions-test-deps.js --check). Outside the merge gate (MERGE_GATE=true reads no pass), a pass of --all on this
+# tree is not run again through run-checks.sh; a --staged or --range pass, which ran only the selected tests, never counts.
 source "$SCRIPT_DIR/lib/functions-deps.sh"
 # An install for another package-lock.json ran these tests on its old deps, while the gate refuses it (review of 2e8c8d06).
 # A cached --all pass of check 50 is keyed by the tree, not by node_modules, so this guard runs first.
