@@ -16,6 +16,7 @@ const { createLifecycleOperation, permanentlyFailLifecycleOperation } = require(
 const { operationManifest, targetRows, targetOrdinal } = require("../src/lifecycle-operations");
 const { purgeExpiredDeletedFamilies } = require("../src/maintenance");
 const { memberUpdatedHandler, memberDeletedHandler } = require("../src/member-triggers");
+const { archiveMember, restoreMember } = require("../src/members");
 const deletionHooks = require("../src/deletion-hooks");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -484,4 +485,115 @@ test("r2 B3: a purge that dies after its marker is not swept by the re-check; th
 
   await purgeExpiredDeletedFamilies(DATABASE, new Date(NOW.getTime() + DAY + MINUTE), 500);
   assert.deepEqual(await underFamily(familyRef), [], "the next daily purge finishes the family");
+});
+
+async function childTodoFamily(label, todoCount) {
+  const { uid, familyId, familyRef } = await seedFamily({ label, todoCount: 0 });
+  const ids = [];
+  for (let index = 0; index < todoCount; index += 1) ids.push(await addChildTodo(familyRef, index));
+  return { uid, familyId, familyRef, ids, memberRef: familyRef.collection("members").doc("child") };
+}
+
+async function addChildTodo(familyRef, index) {
+  const id = `child-todo-${index}`;
+  await familyRef.collection("todos").doc(id).set(pendingTodo({ subject: "child", now: NOW }));
+  return id;
+}
+
+async function archiveChild({ uid, familyId }, at) {
+  const archived = await archiveMember(DATABASE, uid, familyId, "parent", "child", "test", at);
+  await cascadeMemberArchive(DATABASE, familyId, "child", at, false, { epoch: at.getTime() });
+  return archived;
+}
+
+const restoreChild = ({ uid, familyId }, expectedRevision, at) => restoreMember(DATABASE, uid, familyId, "parent", "child", true, expectedRevision, at);
+
+async function childStatuses(familyRef, ids) {
+  return Promise.all(ids.map(async (id) => (await familyRef.collection("todos").doc(id).get()).data().status));
+}
+
+const minutes = (count) => new Date(NOW.getTime() + count * MINUTE);
+
+test("#123: a second archive then restore of one Member restores the Member and the Todos the second archive took", async () => {
+  const family = await childTodoFamily("restore-twice", 2);
+  const first = await archiveChild(family, minutes(1));
+  assert.equal((await restoreChild(family, first.revision, minutes(2))).state, "completed");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"], "the first restore brings the Todos back");
+  const ids = [...family.ids, await addChildTodo(family.familyRef, 2)];
+
+  const second = await archiveChild(family, minutes(3));
+  assert.deepEqual(await childStatuses(family.familyRef, ids), ["archived", "archived", "archived"], "the second archive takes all three Todos");
+  const restored = await restoreChild(family, second.revision, minutes(4));
+  assert.equal(restored.replayed, false, "the second restore is a new restore, not a replay of the first");
+  assert.equal(restored.state, "completed");
+  assert.deepEqual(restored.restoredTodoIds, [...ids].sort());
+  const member = (await family.memberRef.get()).data();
+  assert.equal(member.archived_at, null, "the Member is restored");
+  assert.equal(member.revision, second.revision + 1);
+  assert.deepEqual(await childStatuses(family.familyRef, ids), ["pending", "pending", "pending"], "the second restore brings every Todo back");
+});
+
+test("#123: a retry of a completed restore, sent later, replays it and leaves the Member restored", async () => {
+  const family = await childTodoFamily("restore-retry", 2);
+  const archived = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, archived.revision, minutes(2));
+  assert.equal(restored.replayed, false);
+  const retry = await restoreChild(family, archived.revision, minutes(30));
+  assert.equal(retry.replayed, true, "the retry is a replay");
+  assert.equal(retry.state, "completed");
+  assert.equal(retry.operationId, restored.operationId, "the retry names the operation the restore ran");
+  assert.equal(retry.revision, restored.revision, "the retry reports the revision the restore wrote");
+  assert.equal((await family.memberRef.get()).data().revision, archived.revision + 1, "the retry writes no new revision");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"]);
+});
+
+test("#123: a late retry of the first restore after the second archive replays and leaves the Member archived", async () => {
+  const family = await childTodoFamily("restore-late-retry", 2);
+  const first = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, first.revision, minutes(2));
+  const second = await archiveChild(family, minutes(3));
+  const late = await restoreChild(family, first.revision, minutes(4));
+  assert.equal(late.replayed, true, "the late retry replays the first restore");
+  assert.equal(late.operationId, restored.operationId);
+  const member = (await family.memberRef.get()).data();
+  assert.notEqual(member.archived_at, null, "the late retry does not undo the second archive");
+  assert.equal(member.revision, second.revision);
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["archived", "archived"]);
+});
+
+test("#123: a restore sent with the revision before the archive and retries naming either revision share one operation", async () => {
+  const family = await childTodoFamily("restore-revision-tolerance", 1);
+  const archived = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, archived.revision - 1, minutes(2));
+  assert.equal(restored.replayed, false);
+  assert.equal(restored.state, "completed");
+  for (const [expected, at] of [[archived.revision - 1, 3], [archived.revision, 4]]) {
+    const retry = await restoreChild(family, expected, minutes(at));
+    assert.equal(retry.replayed, true, `a retry naming revision ${expected} replays the restore`);
+    assert.equal(retry.operationId, restored.operationId);
+  }
+});
+
+test("#123: a restore of the second archive that names the revision before it is a new restore, not a replay of the first", async () => {
+  const family = await childTodoFamily("restore-second-stale-by-one", 2);
+  const first = await archiveChild(family, minutes(1));
+  const restored = await restoreChild(family, first.revision, minutes(2));
+  const second = await archiveChild(family, minutes(3));
+  const again = await restoreChild(family, second.revision - 1, minutes(4));
+  assert.equal(again.replayed, false, "the revision before the second archive does not replay the first restore");
+  assert.notEqual(again.operationId, restored.operationId);
+  assert.equal((await family.memberRef.get()).data().archived_at, null, "the Member is restored");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"]);
+});
+
+test("#123: a retry of a restore cut off after its operation was prepared resumes that operation and restores the Member", async () => {
+  const family = await childTodoFamily("restore-cut-off", 2);
+  const archived = await archiveChild(family, minutes(1));
+  const prepared = await createLifecycleOperation(DATABASE, family.familyId, "member-restore", family.ids.map((id) => `todo:${id}`), {}, minutes(2), { subject: `child:archived-revision:${archived.revision}`, revision: archived.revision });
+  const retry = await restoreChild(family, archived.revision - 1, minutes(3));
+  assert.equal(retry.replayed, false, "a prepared operation is not a replay");
+  assert.equal(retry.operationId, prepared.operationId, "the retry resumes the cut-off operation");
+  assert.equal((await family.familyRef.collection("lifecycleOperations").doc(prepared.operationId).get()).data().state, "completed");
+  assert.equal((await family.memberRef.get()).data().archived_at, null, "the Member is restored");
+  assert.deepEqual(await childStatuses(family.familyRef, family.ids), ["pending", "pending"]);
 });
