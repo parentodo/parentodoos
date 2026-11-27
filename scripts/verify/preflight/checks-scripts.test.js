@@ -121,3 +121,47 @@ test("a script-test file killed at its limit leaves no process it started, in it
 test("a script-test file that ends leaves no process it started, in its group or in a new session", (t) => {
   assert.equal(leakRun(t, "  await new Promise((resolve) => setTimeout(resolve, 200));"), "");
 });
+
+// gate-runner.js and local-build.sh --gate give the merge gate MERGE_GATE=true. A stamp is a file its own user can
+// write, so the gate runs the script tests over a matching one, and its pass still writes the stamp lane builds read.
+test("MERGE_GATE=true runs the script tests over a matching stamp and still writes the stamp", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-gate-stamp-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  spawnSync("git", ["init", "-q"], { cwd: root });
+  fs.mkdirSync(path.join(root, "scripts"));
+  const runs = path.join(root, ".git", "runs");
+  const stamp = path.join(root, ".git", "parentodo-script-tests.stamp");
+  fs.writeFileSync(
+    path.join(root, "scripts", "counted.test.js"),
+    'require("node:fs").appendFileSync(process.env.RUNS_FILE, "run\\n"); require("node:test")("ok", () => {});\n',
+  );
+  const script = [
+    "set -euo pipefail",
+    'info() { :; }; ok() { :; }; warn() { :; }; err() { :; }',
+    'record() { echo "record: $*"; }',
+    `source "${checksScriptsPath}"`,
+    "check_script_tests",
+  ].join("\n");
+  const run = (extra = {}) => {
+    const result = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 300000, env: sealedEnv({ REPO_TOPLEVEL: root, RUNS_FILE: runs, ...extra }) });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return result.stdout;
+  };
+  const count = () => fs.readFileSync(runs, "utf8").split("\n").filter(Boolean).length;
+
+  run();
+  assert.equal(count(), 1);
+  assert.ok(fs.existsSync(stamp), "a passing lane run wrote no stamp");
+
+  const gate = run({ MERGE_GATE: "true" });
+  assert.equal(count(), 2, "the merge gate read the script test stamp: " + gate);
+  assert.match(gate, /record: script_tests warn true false 1 script test files pass none/);
+
+  fs.rmSync(stamp);
+  run({ MERGE_GATE: "true" });
+  assert.equal(count(), 3);
+  assert.ok(fs.existsSync(stamp), "a passing merge gate run wrote no stamp");
+
+  assert.match(run(), /record: script_tests info true false skipped: inputs unchanged since the last pass none/);
+  assert.equal(count(), 3, "a lane run did not use the stamp the merge gate wrote");
+});
