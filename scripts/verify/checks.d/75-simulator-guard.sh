@@ -1,4 +1,5 @@
 #!/bin/bash
+# run-checks: tree
 # SIMULATOR-GUARD: every script that picks, boots or targets a simulator calls the M4 guard (scripts/build/lib/m4-simulator).
 # --staged: the staged scripts. --all: whole tree. Contract: scripts/verify/checks.d/README
 set -euo pipefail

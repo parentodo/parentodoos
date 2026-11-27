@@ -101,11 +101,9 @@ struct LoginCardSurfaceTests {
     @Test("the surface reaches the display edge under the side column")
     func surfaceBleedsUnderSideColumn() {
         let auth = MockAuthRepository()
-        let viewModel = LoginViewModel(
-            authRepository: auth,
+        let viewModel = LoginViewModel(authRepository: auth,
             userRepository: MockUserRepository(),
-            geoRepository: MockGeoRepository()
-        )
+            geoRepository: MockGeoRepository(), session: MockSession(auth: auth))
         let appState = RenderTestHelpers.makeAppState(flow: .login)
         let view = LoginView(viewModel: viewModel, authRepository: auth).environment(appState)
         let size = CGSize(width: 951, height: 669)

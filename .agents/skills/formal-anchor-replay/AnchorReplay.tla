@@ -10,11 +10,13 @@
 \*   functions/src/chain-shift.js (scope, guide_anchor_conflict)
 \*   functions/src/anchor-recalculation.js and anchor-recalculation-writes.js
 \*     (op phases, supersede on a stale fingerprint or a terminal member)
-\* with one deliberate difference: Resolve takes the end from the rule's
-\* duration at the shifted start (owner decision G36, SR-023), where the code's
-\* resolveWindow moves the offset-zero end by the offset. The two differ only
-\* for a month duration (R2 here); the calendar oracle's Node ledger pins the
-\* code's value (functions/test/calendar-oracle-known.json, CR-022/CR-043 on
+\* with one deliberate difference: for the month part of the offset, Resolve
+\* takes the end from the rule's duration at the shifted start (owner decision
+\* G36, SR-023), where the code's resolveWindow moves the offset-zero end by
+\* the offset. The day part moves both ends by the same days, as the code does
+\* (owner decision 2026-11-25). The two differ only for a month offset of a
+\* month duration (R2 here); the calendar oracle's Node ledger pins the code's
+\* value (functions/test/calendar-oracle-known.json, CR-022/CR-043 on
 \* formal/calendar-oracle). codetoday.cfg does not carry this difference.
 \*
 \* The invariants (design section 4) compare against Table, the clean-room
@@ -82,14 +84,16 @@ RuleNamed(n) == CASE n = "R1" -> R1 [] n = "R2" -> R2 [] OTHER -> R3
 
 
 \* resolveWindow, the non-portion branch: align the target after the distance,
-\* move the start by the offset, end = the rule's duration from that start - 1
-\* (G36; the code moves the offset-zero past end by the offset instead).
+\* move the start by the offset's months, end = the rule's duration from that
+\* start - 1 (G36; the code moves the offset-zero past end by the offset
+\* instead), then move both ends by the offset's days (owner 2026-11-25: a day
+\* move keeps the day count). The start is still AddOffset(base, off).
 InclusiveEnd(start, r) == LET past == AddMonths(start, r.um) + r.ud IN IF past > start THEN past - 1 ELSE start
 Resolve(anchor, r, off) ==
     LET b0 == AddMonths(anchor, r.dm) + r.dd
         base == IF r.tday > 0 THEN NextMatchingDay(b0, r.tday) ELSE b0
-        start == AddOffset(base, off)
-    IN  W(start, InclusiveEnd(start, r))
+        sm == AddMonths(base, off.m)
+    IN  W(sm + off.d, InclusiveEnd(sm, r) + off.d)
 
 \* A civil date as a day number, for the goldens below.
 Day(y, mo, d) == FirstDay((y - 2030) * 12 + mo - 1) + d - 1
@@ -124,9 +128,9 @@ ASSUME Goldens ==
         /\ Table(B2d, "R2", M(2, 0)) = Wd(2031, 5, 31, 2031, 6, 29)
         \* G-9: cancel-back: +1 month then -1 month sums to zero and returns to the baseline.
         /\ Table(B2d, "R2", AddOff(M(1, 0), M(-1, 0))) = Wd(2031, 3, 31, 2031, 4, 29)
-        \* G-10: a day move of a month-duration item (the oracle lane's reading of
-        \* G36, not the owner's words): 02-28..03-27; the code writes 02-28..03-30.
-        /\ Table(B1d, "R2", M(0, -1)) = Wd(2031, 2, 28, 2031, 3, 27)
+        \* G-10: a day move of a month-duration item keeps the day count (owner
+        \* 2026-11-25): 03-01..03-31 - 1 day = 02-28..03-30, as the code writes.
+        /\ Table(B1d, "R2", M(0, -1)) = Wd(2031, 2, 28, 2031, 3, 30)
         \* G-11: a 7-day item + 1 month keeps 7 days.
         /\ Table(B1d, "R1", M(1, 0)) = Wd(2031, 3, 19, 2031, 3, 25)
         \* G-12: the pinned bridge's day offset (02-19 + 37 days): 03-28..04-03.

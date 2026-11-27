@@ -77,6 +77,14 @@ scripts/build/lib/background-jobs.test.js	scripts/build/lib/test-env
 scripts/build/lib/background-jobs.test.js	scripts/build/lib/test-env.js
 scripts/build/lib/background-jobs.test.js	scripts/dev/emulator-lib.sh
 scripts/build/lib/background-jobs.test.js	scripts/verify/gate-runner.js
+scripts/build/lib/functions-deps.test.js	#child bash cwd
+scripts/build/lib/functions-deps.test.js	#child sleep cwd
+scripts/build/lib/functions-deps.test.js	#child true cwd
+scripts/build/lib/functions-deps.test.js	scripts/build/lib/functions-deps.sh
+scripts/build/lib/functions-deps.test.js	scripts/build/lib/functions-deps.test.js
+scripts/build/lib/functions-deps.test.js	scripts/build/lib/proc-start.sh
+scripts/build/lib/functions-deps.test.js	scripts/build/lib/test-env
+scripts/build/lib/functions-deps.test.js	scripts/build/lib/test-env.js
 scripts/build/lib/m4-simulator.test.js	#child bash cwd
 scripts/build/lib/m4-simulator.test.js	#child scutil cwd
 scripts/build/lib/m4-simulator.test.js	#child xcrun cwd
@@ -232,6 +240,7 @@ scripts/build/lib/test-env.test.js	scripts/verify/check-siri-dialogs.js
 scripts/build/lib/test-env.test.js	scripts/verify/check-skill-links.js
 scripts/build/lib/test-env.test.js	scripts/verify/check-skill-references.js
 scripts/build/lib/test-env.test.js	scripts/verify/check-split-equivalence.js
+scripts/build/lib/test-env.test.js	scripts/verify/check-stamps.js
 scripts/build/lib/test-env.test.js	scripts/verify/check-swiftlint-ratchet.js
 scripts/build/lib/test-env.test.js	scripts/verify/check-test-hygiene.js
 scripts/build/lib/test-env.test.js	scripts/verify/check-test-no-skip.js
@@ -367,6 +376,7 @@ scripts/build/local-build.fixture.test.js	scripts/build/replay-inputs.js
 scripts/build/local-build.fixture.test.js	scripts/build/xcodebuild-isolated.sh
 scripts/build/local-build.test.js	#child bash cwd
 scripts/build/local-build.test.js	#child mkfifo cwd
+scripts/build/local-build.test.js	#child pgrep cwd
 scripts/build/local-build.test.js	#child ps cwd
 scripts/build/local-build.test.js	scripts/build/build-paths.sh
 scripts/build/local-build.test.js	scripts/build/lib/
@@ -598,6 +608,7 @@ scripts/setup.test.js	scripts/build/install-git-hooks.sh
 scripts/setup.test.js	scripts/build/lib/functions-deps.sh
 scripts/setup.test.js	scripts/build/lib/parallel-cases
 scripts/setup.test.js	scripts/build/lib/parallel-cases.js
+scripts/setup.test.js	scripts/build/lib/proc-start.sh
 scripts/setup.test.js	scripts/install-git-hooks.sh
 scripts/setup.test.js	scripts/setup.sh
 scripts/setup.test.js	scripts/setup.test.js
@@ -738,7 +749,24 @@ scripts/verify/agentguard-checks.test.js	.claude/settings.json
 scripts/verify/agentguard-checks.test.js	.claude/skills/
 scripts/verify/agentguard-checks.test.js	.vscode/tasks.json
 scripts/verify/agentguard-checks.test.js	Makefile
+scripts/verify/agentguard-checks.test.js	docs/figma-sync/design-system-spec.md
+scripts/verify/agentguard-checks.test.js	docs/plans/data-model/2026-11-26-min-version-gate-design.md
+scripts/verify/agentguard-checks.test.js	docs/plans/testing/2026-11-14-shiftfix-guard-review.md
+scripts/verify/agentguard-checks.test.js	docs/plans/testing/2026-11-14-simoff-build-review.md
+scripts/verify/agentguard-checks.test.js	docs/plans/testing/2026-11-14-visible-ui-review.md
+scripts/verify/agentguard-checks.test.js	docs/plans/testing/partial-user-flow-coverage-handoff-2026-11-14.md
 scripts/verify/agentguard-checks.test.js	docs/policies/domain/schedule-shift-rules.md
+scripts/verify/agentguard-checks.test.js	docs/policies/operations/skill-routing.md
+scripts/verify/agentguard-checks.test.js	docs/policies/privacy/2026-11-26-app-privacy-answers.md
+scripts/verify/agentguard-checks.test.js	docs/research/2026-11-13-debate-unsubscribe-guide.md
+scripts/verify/agentguard-checks.test.js	docs/research/2026-11-25-account-deletion.md
+scripts/verify/agentguard-checks.test.js	docs/research/2026-11-25-privacy-inventory.md
+scripts/verify/agentguard-checks.test.js	docs/research/2026-11-26-f6-duration-rule-plan.md
+scripts/verify/agentguard-checks.test.js	docs/research/2026-11-26-min-version-gate.md
+scripts/verify/agentguard-checks.test.js	docs/research/build/xcode-cloud-orca-migration-2026-11-14.md
+scripts/verify/agentguard-checks.test.js	docs/research/build/xcode-cloud-pipeline-evidence-2026-11-14.md
+scripts/verify/agentguard-checks.test.js	docs/research/build/xcode-cloud-report-review-2026-11-14.md
+scripts/verify/agentguard-checks.test.js	docs/research/product/2026-11-24-moddable-ui-marketplace.md
 scripts/verify/agentguard-checks.test.js	functions/index.js
 scripts/verify/agentguard-checks.test.js	functions/src/account-deletion-plan.js
 scripts/verify/agentguard-checks.test.js	functions/src/account-deletion-steps.js
@@ -802,8 +830,17 @@ scripts/verify/agentguard-checks.test.js	parentodo-ios/
 scripts/verify/agentguard-checks.test.js	scripts/build-slot.sh
 scripts/verify/agentguard-checks.test.js	scripts/build/clean-derived-data.sh
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/anchor-timeout.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/lib/background-jobs.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/lib/functions-deps.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/lib/functions-deps.test.js
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env
 scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-env.js
+scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-pass.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/lib/test-passes.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/local-build-emulator.test.js
+scripts/verify/agentguard-checks.test.js	scripts/build/local-build.fixture.js
+scripts/verify/agentguard-checks.test.js	scripts/build/local-build.sh
+scripts/verify/agentguard-checks.test.js	scripts/build/local-build.test.js
 scripts/verify/agentguard-checks.test.js	scripts/build/ui-test-simulator.js
 scripts/verify/agentguard-checks.test.js	scripts/build/xcodebuild-test.sh
 scripts/verify/agentguard-checks.test.js	scripts/dev/emulator-discovery-timeout.sh
@@ -835,6 +872,7 @@ scripts/verify/agentguard-checks.test.js	scripts/review/lib/self-eligible.sh
 scripts/verify/agentguard-checks.test.js	scripts/review/review-receipt.fixture.js
 scripts/verify/agentguard-checks.test.js	scripts/review/review-receipt.sh
 scripts/verify/agentguard-checks.test.js	scripts/setup.sh
+scripts/verify/agentguard-checks.test.js	scripts/setup.test.js
 scripts/verify/agentguard-checks.test.js	scripts/tools/backfill-guide-anchors.js
 scripts/verify/agentguard-checks.test.js	scripts/tools/calendar-oracle/calendar-oracle.py
 scripts/verify/agentguard-checks.test.js	scripts/tools/calendar-oracle/check-cleanroom-log.py
@@ -870,14 +908,18 @@ scripts/verify/agentguard-checks.test.js	scripts/verify-onboarding.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify-todo-lifecycle.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/agent-command-policy
 scripts/verify/agentguard-checks.test.js	scripts/verify/agent-command-policy.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/agent-command-policy.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/agent-command-rules
 scripts/verify/agentguard-checks.test.js	scripts/verify/agent-command-rules.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/agent-command-shell
 scripts/verify/agentguard-checks.test.js	scripts/verify/agent-command-shell.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/agentguard-checks.test.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/arch-hooks-e2e.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-arch-ratchet-raise.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-claude-settings.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/check-doc-line-cites-written.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-doc-line-cites.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/check-doc-line-cites.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-doc-source-paths.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-ds-catalog.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-formal-model.js
@@ -901,11 +943,14 @@ scripts/verify/agentguard-checks.test.js	scripts/verify/check-siri-dialogs.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-skill-links.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-skill-references.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-split-equivalence.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/check-stamps.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/check-stamps.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-swiftlint-ratchet.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-test-hygiene.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-test-no-skip.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-tight-bounds.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/check-verify-arch-parity.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/check-verify-arch-parity.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/checks.d/10-swiftlint.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/checks.d/11-architecture.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/checks.d/12-project-yml.sh
@@ -949,7 +994,10 @@ scripts/verify/agentguard-checks.test.js	scripts/verify/fixtures/agentguard/veri
 scripts/verify/agentguard-checks.test.js	scripts/verify/formal-sync-baseline.json
 scripts/verify/agentguard-checks.test.js	scripts/verify/functions-test-deps.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/functions-test-trace.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/gate-coverage.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/gate-runner.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/gate-runner.test.js
+scripts/verify/agentguard-checks.test.js	scripts/verify/hook-checks.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/changed-paths
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/emulator-lease.sh
@@ -958,6 +1006,7 @@ scripts/verify/agentguard-checks.test.js	scripts/verify/lib/repo-files.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/lib/test-deps.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/merge-gate.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/nightly-replays.sh
+scripts/verify/agentguard-checks.test.js	scripts/verify/preflight-doctor-build-inputs.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/preflight-doctor.fixture.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/preflight-doctor.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/preflight/checks-firestore.sh
@@ -980,18 +1029,17 @@ scripts/verify/agentguard-checks.test.js	scripts/verify/rules-test-restore-windo
 scripts/verify/agentguard-checks.test.js	scripts/verify/rules-test-todo-lifecycle.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/rules-test-todos.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/run-checks.sh
-scripts/verify/agentguard-checks.test.js	scripts/verify/run-checks.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/run-functions-emulator-suite.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/run-lifecycle-equivalence.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/run-merge-gate.sh
+scripts/verify/agentguard-checks.test.js	scripts/verify/run-merge-gate.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/run-rules-suite.sh
 scripts/verify/agentguard-checks.test.js	scripts/verify/script-test-deps.js
-scripts/verify/agentguard-checks.test.js	scripts/verify/script-test-deps.test.js
-scripts/verify/agentguard-checks.test.js	scripts/verify/script-test-deps.txt
-scripts/verify/agentguard-checks.test.js	scripts/verify/script-test-gate-only.txt
+scripts/verify/agentguard-checks.test.js	scripts/verify/split-equivalence-renames.json
 scripts/verify/agentguard-checks.test.js	scripts/verify/test-firestore-rules.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/test-hygiene-lib.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/verify-arch.sh
+scripts/verify/agentguard-checks.test.js	scripts/verify/verify-arch.test.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/verify-lifecycle-client-payloads.js
 scripts/verify/agentguard-checks.test.js	scripts/verify/warm-emulator-triggers.js
 scripts/verify/agentguard-checks.test.js	tools/ds-measure/felt-compare.sh
@@ -1023,6 +1071,11 @@ scripts/verify/check-claude-settings.test.js	scripts/verify/check-claude-setting
 scripts/verify/check-claude-settings.test.js	scripts/verify/check-claude-settings.test.js
 scripts/verify/check-claude-settings.test.js	scripts/verify/fixtures/agentguard/axiom-routing-gate-4151e0b4.sh.fixture
 scripts/verify/check-claude-settings.test.js	scripts/verify/fixtures/agentguard/settings-531a63e8.json.fixture
+scripts/verify/check-doc-line-cites-written.test.js	#child git cwd
+scripts/verify/check-doc-line-cites-written.test.js	scripts/verify/check-doc-line-cites-written.test.js
+scripts/verify/check-doc-line-cites-written.test.js	scripts/verify/check-doc-line-cites.js
+scripts/verify/check-doc-line-cites-written.test.js	scripts/verify/lib/changed-paths.js
+scripts/verify/check-doc-line-cites-written.test.js	scripts/verify/lib/landing-base.js
 scripts/verify/check-doc-line-cites.test.js	scripts/verify/check-doc-line-cites.js
 scripts/verify/check-doc-line-cites.test.js	scripts/verify/check-doc-line-cites.test.js
 scripts/verify/check-doc-line-cites.test.js	scripts/verify/checks.d/14-doc-line-cites.sh
@@ -1365,6 +1418,7 @@ scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-siri-dialogs.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-skill-links.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-skill-references.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-split-equivalence.js
+scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-stamps.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-swiftlint-ratchet.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-test-hygiene.js
 scripts/verify/check-raw-xcodebuild.test.js	scripts/verify/check-test-no-skip.js
@@ -1498,6 +1552,7 @@ scripts/verify/check-repo-guards.test.js	scripts/verify/check-siri-dialogs.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/check-skill-links.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/check-skill-references.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/check-split-equivalence.js
+scripts/verify/check-repo-guards.test.js	scripts/verify/check-stamps.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/check-swiftlint-ratchet.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/check-test-hygiene.js
 scripts/verify/check-repo-guards.test.js	scripts/verify/check-test-no-skip.js
@@ -2694,6 +2749,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/CaptureExactTodoToolIntent.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/CrashLogger.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/DeviceDataEraser.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/FirestoreCachePolicy.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/FirestoreSyncRecoveryPolicy.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/FuzzyTodoModelReader.swift
@@ -2708,6 +2764,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/RootView.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/Session.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/App/SiriDialog.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Components/Button.swift
@@ -2751,6 +2808,8 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Desi
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/ScaledFont.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/VERSION
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/ATTrackingManager+StatusString.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/AccountDeletion.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/AccountDeletionNotice.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/AnalyticsScreen.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/AppClock.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/AuthResult.swift
@@ -2810,6 +2869,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Mode
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/ScheduleValidationErrorReferences.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/SessionSignOut.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/SlotAllocator.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/StatSubject.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/TaskType.swift
@@ -2826,6 +2886,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Mode
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/TrackClassifier.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Models/WindowDisplayFormatter.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/AnalyticsRepository.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/AuthRepository+Reauthentication.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/AuthRepository.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/Endpoint.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyCreation.swift
@@ -2834,6 +2895,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repo
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyInvite.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyMembership.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyRepository.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/FirestoreFactory.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/FirestoreTodoSyncStorage.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/GeoRepository.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIAdvancedMethods.swift
@@ -2878,6 +2940,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repo
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoSyncStorage.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoUpdateMutationValidator.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/UserRepository+AccountDeletion.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Repositories/UserRepository.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Listeners.swift
@@ -2898,6 +2961,8 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Stor
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Store/GuideEndedNoticeLog.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Store/GuideFailureCopy.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Store/PreferenceStore.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/ViewModels/AccountDeletionViewModel+Presentation.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/ViewModels/AccountDeletionViewModel.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/ViewModels/HomeNotificationViewModel.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/ViewModels/HomeViewModel.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/ViewModels/InviteCodeEntryViewModel.swift
@@ -2964,6 +3029,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/View
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Onboarding/OnboardingFlowView.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Onboarding/ProfileInputRow.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Onboarding/TodoSetSelectionView.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/AccountDeletionView.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/DebugNotificationsView.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/SettingPresentationModifiers.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/SettingSectionPrimitives.swift
@@ -2987,6 +3053,10 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/View
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/Parentodo/Sources/Views/Tutorial/TutorialView.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AGENTS.md
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AccountDeletionNoticeTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AccountDeletionReauthLinkTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AccountDeletionViewModelTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AnalyticsScreenMappingTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/AnchorConflictSeamTests.swift
@@ -3033,6 +3103,8 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/DateSel
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/DeadlineReminderTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/DesignSystemTokenCoverageTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/DesignTokenRoleEquivalenceTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/DeviceDataEraserTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/DeviceUserDataTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/EndpointContractTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ExactTodoCaptureTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/FamilyDataStoreAnchorOwnerTests.swift
@@ -3053,6 +3125,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/FamilyR
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryModelTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryProtocolTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/FirestoreCachePolicyTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/anchored.json
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/digests.json
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/goldens.json
@@ -3488,6 +3561,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integra
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/ProjectionFixtureSupport.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/QueuedOperationSupport.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/ScheduleShiftCrossScenarioTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/SessionSignOutIntegrationTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/SiriCapturePublishedListTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/SiriFuzzyCaptureIntegrationTests.swift
@@ -3505,9 +3579,11 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integra
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/InviteCodeEntryViewModelTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/KoreanTemplateTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/LaunchSessionCheckTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/LayoutMarginInvariantTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/LocalizationSupportTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/LoginViewModelAccountDeletionTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/LoginViewModelTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/MainTabTests.swift
@@ -3517,6 +3593,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/M
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/MockFamilyRepository.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/MockGeoRepository.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/MockNotificationCenter.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/MockSession.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/MockTodoRepository.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/MockUserRepository.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Mocks/TodoSyncStorageProbe.swift
@@ -3649,6 +3726,8 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/Schedul
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ScheduleShiftSoloInvariantTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ScheduleShiftTodayInclusionTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ScheduleShiftWireContractTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/SessionRetainedDataTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/SessionTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/SettingViewModelAdditionalTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/SettingViewModelBirthDateTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/SettingViewModelCoverageTests.swift
@@ -3658,6 +3737,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ShiftPa
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Model.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Server.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/StatusGuidesTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/StatusPeriodDeviceCalendarTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/StatusPeriodPastWindowCompletionTests.swift
@@ -3699,6 +3779,7 @@ scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/ViewMod
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterDeriveTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterFormatTests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterLocalizationTests.swift
+scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoUITests/AccountDeletionUITests.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoUITests/LoginUITestBase.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoUITests/LoginUITestSupport.swift
 scripts/verify/check-shell-pipefail.test.js	parentodo-ios/ParentodoUITests/UserFlowUITests+GuideLifecycle.swift
@@ -3755,6 +3836,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/background-jobs.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/background-jobs.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/coverage-gate.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/functions-deps.sh
+scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/functions-deps.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/input-digest.sh
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/m4-simulator.js
 scripts/verify/check-shell-pipefail.test.js	scripts/build/lib/m4-simulator.sh
@@ -3915,6 +3997,7 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-arch-ratchet-ra
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-arch-ratchet-raise.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-claude-settings.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-claude-settings.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-doc-line-cites-written.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-doc-line-cites.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-doc-line-cites.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-doc-source-paths.sh
@@ -3961,6 +4044,8 @@ scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-skill-reference
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-split-equivalence-counts.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-split-equivalence.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-split-equivalence.test.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-stamps.js
+scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-stamps.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-swiftlint-ratchet.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-swiftlint-ratchet.test.js
 scripts/verify/check-shell-pipefail.test.js	scripts/verify/check-test-hygiene.js
@@ -4330,6 +4415,7 @@ scripts/verify/check-simulator-guard.test.js	scripts/verify/check-siri-dialogs.j
 scripts/verify/check-simulator-guard.test.js	scripts/verify/check-skill-links.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/check-skill-references.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/check-split-equivalence.js
+scripts/verify/check-simulator-guard.test.js	scripts/verify/check-stamps.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/check-swiftlint-ratchet.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/check-test-hygiene.js
 scripts/verify/check-simulator-guard.test.js	scripts/verify/check-test-no-skip.js
@@ -4461,6 +4547,7 @@ scripts/verify/check-skill-references.test.js	functions/test/lifecycle-selection
 scripts/verify/check-skill-references.test.js	parentodo-ios/
 scripts/verify/check-skill-references.test.js	scripts/build/clean-derived-data.sh
 scripts/verify/check-skill-references.test.js	scripts/build/lib/anchor-timeout.sh
+scripts/verify/check-skill-references.test.js	scripts/build/local-build.sh
 scripts/verify/check-skill-references.test.js	scripts/build/ui-test-simulator.js
 scripts/verify/check-skill-references.test.js	scripts/build/xcodebuild-test.sh
 scripts/verify/check-skill-references.test.js	scripts/dev/emulator-lib.sh
@@ -4495,6 +4582,12 @@ scripts/verify/check-split-equivalence.test.js	scripts/verify/lib/changed-paths
 scripts/verify/check-split-equivalence.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/check-split-equivalence.test.js	scripts/verify/lib/landing-base.js
 scripts/verify/check-split-equivalence.test.js	scripts/verify/run-checks.sh
+scripts/verify/check-stamps.test.js	scripts/verify/check-stamps
+scripts/verify/check-stamps.test.js	scripts/verify/check-stamps.js
+scripts/verify/check-stamps.test.js	scripts/verify/check-stamps.test.js
+scripts/verify/check-stamps.test.js	scripts/verify/checks.d/
+scripts/verify/check-stamps.test.js	scripts/verify/lib/changed-paths.js
+scripts/verify/check-stamps.test.js	scripts/verify/run-checks.sh
 scripts/verify/check-swiftlint-ratchet.test.js	#child swiftlint cwd
 scripts/verify/check-swiftlint-ratchet.test.js	#child swiftlint parentodo-ios/Parentodo/Sources/
 scripts/verify/check-swiftlint-ratchet.test.js	parentodo-ios/.swiftlint.yml
@@ -4563,6 +4656,10 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ArchitectureRules/Tests/
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ArchitectureRules/Tests/ArchitectureRulesTests/SilentFailureRuleTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/Parentodo.xctestplan
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/AccountDeletionNoticeTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/AccountDeletionReauthLinkTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/AccountDeletionViewModelTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/AnalyticsScreenMappingTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/AnchorConflictSeamTests.swift
@@ -4609,6 +4706,8 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/DateSelec
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/DeadlineReminderTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/DesignSystemTokenCoverageTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/DesignTokenRoleEquivalenceTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/DeviceDataEraserTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/DeviceUserDataTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/EndpointContractTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ExactTodoCaptureTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FamilyDataStoreAnchorOwnerTests.swift
@@ -4629,6 +4728,7 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FamilyRep
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryModelTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryProtocolTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FirestoreCachePolicyTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FormalAnchorGraph.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/FormalAnchorGraphDriver.swift
@@ -4698,6 +4798,7 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integrati
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/ProjectionFixtureSupport.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/QueuedOperationSupport.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/ScheduleShiftCrossScenarioTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/SessionSignOutIntegrationTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/SiriCapturePublishedListTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/SiriFuzzyCaptureIntegrationTests.swift
@@ -4715,9 +4816,11 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integrati
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/InviteCodeEntryViewModelTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/KoreanTemplateTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/LaunchSessionCheckTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/LayoutMarginInvariantTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/LocalizationSupportTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/LoginViewModelAccountDeletionTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/LoginViewModelTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/MainTabTests.swift
@@ -4727,6 +4830,7 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/Moc
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/MockFamilyRepository.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/MockGeoRepository.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/MockNotificationCenter.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/MockSession.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/MockTodoRepository.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/MockUserRepository.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/Mocks/TodoSyncStorageProbe.swift
@@ -4859,6 +4963,8 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ScheduleS
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ScheduleShiftSoloInvariantTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ScheduleShiftTodayInclusionTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ScheduleShiftWireContractTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/SessionRetainedDataTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/SessionTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/SettingViewModelAdditionalTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/SettingViewModelBirthDateTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/SettingViewModelCoverageTests.swift
@@ -4868,6 +4974,7 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ShiftPari
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Model.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Server.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/StatusGuidesTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/StatusPeriodDeviceCalendarTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/StatusPeriodPastWindowCompletionTests.swift
@@ -4909,6 +5016,7 @@ scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/ViewModel
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterDeriveTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterFormatTests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterLocalizationTests.swift
+scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoUITests/AccountDeletionUITests.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoUITests/LoginUITestBase.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoUITests/LoginUITestSupport.swift
 scripts/verify/check-test-hygiene.test.js	parentodo-ios/ParentodoUITests/UserFlowUITests+GuideLifecycle.swift
@@ -4924,6 +5032,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/git-hooks.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/anchor-timeout.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/background-jobs.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/build/lib/functions-deps.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/m4-simulator.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/parallel-cases.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/build/lib/test-env.test.js
@@ -4982,6 +5091,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/arch-hooks-e2e.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/axiom-routing-gate.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-arch-ratchet-raise.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-claude-settings.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/check-doc-line-cites-written.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-doc-line-cites.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-formal-model.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-formal-sync.test.js
@@ -5004,6 +5114,7 @@ scripts/verify/check-test-hygiene.test.js	scripts/verify/check-skill-links.test.
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-skill-references.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-split-equivalence-counts.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-split-equivalence.test.js
+scripts/verify/check-test-hygiene.test.js	scripts/verify/check-stamps.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-swiftlint-ratchet.test.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-test-hygiene.js
 scripts/verify/check-test-hygiene.test.js	scripts/verify/check-test-hygiene.test.js
@@ -5112,6 +5223,10 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ArchitectureRules/Tests/
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ArchitectureRules/Tests/ArchitectureRulesTests/SilentFailureRuleTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/Parentodo.xctestplan
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/AccountDeletionNoticeTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/AccountDeletionReauthLinkTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/AccountDeletionViewModelTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/AnalyticsScreenMappingTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/AnchorConflictSeamTests.swift
@@ -5158,6 +5273,8 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/DateSelec
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/DeadlineReminderTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/DesignSystemTokenCoverageTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/DesignTokenRoleEquivalenceTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/DeviceDataEraserTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/DeviceUserDataTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/EndpointContractTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ExactTodoCaptureTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FamilyDataStoreAnchorOwnerTests.swift
@@ -5178,6 +5295,7 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FamilyRep
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryModelTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryProtocolTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FirestoreCachePolicyTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ForbiddenAPIsTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FormalAnchorGraph.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/FormalAnchorGraphDriver.swift
@@ -5247,6 +5365,7 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integrati
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/ProjectionFixtureSupport.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/QueuedOperationSupport.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/ScheduleShiftCrossScenarioTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/SessionSignOutIntegrationTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/SiriCapturePublishedListTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/SiriFuzzyCaptureIntegrationTests.swift
@@ -5264,9 +5383,11 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integrati
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/InviteCodeEntryViewModelTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/KoreanTemplateTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/LaunchSessionCheckTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/LayoutMarginInvariantTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/LocalizationSupportTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/LoginViewModelAccountDeletionTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/LoginViewModelTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/MainTabTests.swift
@@ -5276,6 +5397,7 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/Moc
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/MockFamilyRepository.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/MockGeoRepository.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/MockNotificationCenter.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/MockSession.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/MockTodoRepository.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/MockUserRepository.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/Mocks/TodoSyncStorageProbe.swift
@@ -5408,6 +5530,8 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ScheduleS
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ScheduleShiftSoloInvariantTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ScheduleShiftTodayInclusionTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ScheduleShiftWireContractTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/SessionRetainedDataTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/SessionTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/SettingViewModelAdditionalTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/SettingViewModelBirthDateTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/SettingViewModelCoverageTests.swift
@@ -5417,6 +5541,7 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ShiftPari
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Model.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Server.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/StatusGuidesTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/StatusPeriodDeviceCalendarTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/StatusPeriodPastWindowCompletionTests.swift
@@ -5458,6 +5583,7 @@ scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/ViewModel
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterDeriveTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterFormatTests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterLocalizationTests.swift
+scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoUITests/AccountDeletionUITests.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoUITests/LoginUITestBase.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoUITests/LoginUITestSupport.swift
 scripts/verify/check-test-no-skip.test.js	parentodo-ios/ParentodoUITests/UserFlowUITests+GuideLifecycle.swift
@@ -5473,6 +5599,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/build/gate-running.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/git-hooks.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/anchor-timeout.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/background-jobs.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/build/lib/functions-deps.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/m4-simulator.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/parallel-cases.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/build/lib/test-env.test.js
@@ -5531,6 +5658,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/arch-hooks-e2e.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/axiom-routing-gate.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-arch-ratchet-raise.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-claude-settings.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/check-doc-line-cites-written.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-doc-line-cites.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-formal-model.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-formal-sync.test.js
@@ -5553,6 +5681,7 @@ scripts/verify/check-test-no-skip.test.js	scripts/verify/check-skill-links.test.
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-skill-references.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-split-equivalence-counts.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-split-equivalence.test.js
+scripts/verify/check-test-no-skip.test.js	scripts/verify/check-stamps.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-swiftlint-ratchet.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-test-hygiene.test.js
 scripts/verify/check-test-no-skip.test.js	scripts/verify/check-test-no-skip.js
@@ -5623,6 +5752,8 @@ scripts/verify/check-verify-arch-parity.test.js	parentodo-ios/project.yml
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/check-verify-arch-parity
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/check-verify-arch-parity.js
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/check-verify-arch-parity.test.js
+scripts/verify/check-verify-arch-parity.test.js	scripts/verify/checks.d/10-swiftlint.sh
+scripts/verify/check-verify-arch-parity.test.js	scripts/verify/checks.d/11-architecture.sh
 scripts/verify/check-verify-arch-parity.test.js	scripts/verify/verify-arch.sh
 scripts/verify/detect-test-only-symbols.test.js	#child python3 parentodo-ios/scripts/detect-test-only-symbols.sh
 scripts/verify/detect-test-only-symbols.test.js	parentodo-ios/scripts/detect-test-only-symbols.sh
@@ -5663,6 +5794,7 @@ scripts/verify/gate-coverage.test.js	scripts/build/clean-derived-data.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/anchor-timeout.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/background-jobs.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/coverage-gate.sh
+scripts/verify/gate-coverage.test.js	scripts/build/lib/functions-deps.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/input-digest.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/m4-simulator.sh
 scripts/verify/gate-coverage.test.js	scripts/build/lib/phases.sh
@@ -5682,6 +5814,7 @@ scripts/verify/gate-coverage.test.js	scripts/build/replay-suites.txt
 scripts/verify/gate-coverage.test.js	scripts/build/sim-guard.sh
 scripts/verify/gate-coverage.test.js	scripts/build/sim-pool.sh
 scripts/verify/gate-coverage.test.js	scripts/build/xcodebuild-isolated.sh
+scripts/verify/gate-coverage.test.js	scripts/verify/checks.d/50-functions-tests.sh
 scripts/verify/gate-coverage.test.js	scripts/verify/diff-risk
 scripts/verify/gate-coverage.test.js	scripts/verify/diff-risk.js
 scripts/verify/gate-coverage.test.js	scripts/verify/functions-test-deps.js
@@ -5691,10 +5824,13 @@ scripts/verify/gate-coverage.test.js	scripts/verify/lib/changed-paths.js
 scripts/verify/gate-coverage.test.js	scripts/verify/lib/test-deps.js
 scripts/verify/gate-coverage.test.js	scripts/verify/preflight-doctor.sh
 scripts/verify/gate-coverage.test.js	scripts/verify/preflight/checks-scripts.sh
+scripts/verify/gate-coverage.test.js	scripts/verify/verify-arch.sh
 scripts/verify/gate-runner.test.js	#child bash cwd
 scripts/verify/gate-runner.test.js	#child ps cwd
 scripts/verify/gate-runner.test.js	scripts/build/lib/test-env
 scripts/verify/gate-runner.test.js	scripts/build/lib/test-env.js
+scripts/verify/gate-runner.test.js	scripts/verify/check-stamps
+scripts/verify/gate-runner.test.js	scripts/verify/check-stamps.js
 scripts/verify/gate-runner.test.js	scripts/verify/gate-runner
 scripts/verify/gate-runner.test.js	scripts/verify/gate-runner.js
 scripts/verify/gate-runner.test.js	scripts/verify/gate-runner.test.js
@@ -6702,6 +6838,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/Backgroun
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/CaptureExactTodoToolIntent.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/CaptureFuzzyTodoIntent.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/CrashLogger.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/DeviceDataEraser.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/FirestoreCachePolicy.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/FirestoreSyncRecoveryPolicy.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/FuzzyTodoModelReader.swift
@@ -6716,6 +6853,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/Reschedul
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator+Scheduling.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/RescheduleCoordinator.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/RootView.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/Session.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/App/SiriDialog.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Components/BottomSheet.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Components/Button.swift
@@ -6759,6 +6897,8 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/ScaledFont.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/DesignSystem/Tokens/VERSION
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/ATTrackingManager+StatusString.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/AccountDeletion.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/AccountDeletionNotice.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/AnalyticsScreen.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/AppClock.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/AuthResult.swift
@@ -6818,6 +6958,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/Schedu
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/ScheduleShiftReplay.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/ScheduleShiftService.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/ScheduleValidationErrorReferences.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/SessionSignOut.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/SlotAllocator.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/StatSubject.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/TaskType.swift
@@ -6834,6 +6975,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/TodoTi
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/TrackClassifier.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Models/WindowDisplayFormatter.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/AnalyticsRepository.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/AuthRepository+Reauthentication.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/AuthRepository.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/Endpoint.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyCreation.swift
@@ -6842,6 +6984,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyInvite.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyMembership.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/FamilyRepository.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/FirestoreFactory.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/FirestoreTodoSyncStorage.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/GeoRepository.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoLifecycleAPIAdvancedMethods.swift
@@ -6886,6 +7029,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoRestoreWindow.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoSyncStorage.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/TodoUpdateMutationValidator.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/UserRepository+AccountDeletion.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Repositories/UserRepository.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+Listeners.swift
@@ -6906,6 +7050,8 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Store/FamilyD
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Store/GuideEndedNoticeLog.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Store/GuideFailureCopy.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Store/PreferenceStore.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/ViewModels/AccountDeletionViewModel+Presentation.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/ViewModels/AccountDeletionViewModel.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/ViewModels/HomeNotificationViewModel.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/ViewModels/HomeViewModel.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/ViewModels/InviteCodeEntryViewModel.swift
@@ -6972,6 +7118,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Onboard
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Onboarding/OnboardingFlowView.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Onboarding/ProfileInputRow.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Onboarding/TodoSetSelectionView.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/AccountDeletionView.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/DebugNotificationsView.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/SettingPresentationModifiers.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Setting/SettingSectionPrimitives.swift
@@ -6995,6 +7142,10 @@ scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Status/
 scripts/verify/hook-checks.test.js	parentodo-ios/Parentodo/Sources/Views/Tutorial/TutorialView.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AGENTS.md
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ATTrackingManagerTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AccountDeletionContractTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AccountDeletionNoticeTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AccountDeletionReauthLinkTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AccountDeletionViewModelTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AnalyticsCoverageTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AnalyticsScreenMappingTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/AnchorConflictSeamTests.swift
@@ -7041,6 +7192,8 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/DateSelectionTes
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/DeadlineReminderTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/DesignSystemTokenCoverageTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/DesignTokenRoleEquivalenceTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/DeviceDataEraserTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/DeviceUserDataTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/EndpointContractTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ExactTodoCaptureTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/FamilyDataStoreAnchorOwnerTests.swift
@@ -7061,6 +7214,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/FamilyRepository
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryModelTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/FamilyRepositoryProtocolTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/FirestoreCachePolicyTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/FirestoreFactoryTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/anchored.json
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/digests.json
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/goldens.json
@@ -7496,6 +7650,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/Inte
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/ProjectionFixtureSupport.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/QueuedOperationSupport.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/ScheduleShiftCrossScenarioTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/SessionSignOutIntegrationTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/SiriCapturePublishedListTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/SiriCaptureServerWriteTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/SiriFuzzyCaptureIntegrationTests.swift
@@ -7513,9 +7668,11 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/Todo
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Integration/UserRepositoryIntegrationTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/InviteCodeEntryViewModelTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/KoreanTemplateTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/LaunchSessionCheckTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/LayoutMarginInvariantTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Lint/LintFixExamples.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/LocalizationSupportTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/LoginViewModelAccountDeletionTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/LoginViewModelAdditionalTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/LoginViewModelTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/MainTabTests.swift
@@ -7525,6 +7682,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/MockAuthRe
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/MockFamilyRepository.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/MockGeoRepository.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/MockNotificationCenter.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/MockSession.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/MockTodoRepository.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/MockUserRepository.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/Mocks/TodoSyncStorageProbe.swift
@@ -7657,6 +7815,8 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ScheduleShiftSol
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ScheduleShiftSoloInvariantTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ScheduleShiftTodayInclusionTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ScheduleShiftWireContractTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/SessionRetainedDataTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/SessionTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/SettingViewModelAdditionalTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/SettingViewModelBirthDateTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/SettingViewModelCoverageTests.swift
@@ -7666,6 +7826,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ShiftParityVecto
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Model.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests+Server.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ShiftParityVectorTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/SignOutCallSiteTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/StatusGuidesTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/StatusPeriodDeviceCalendarTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/StatusPeriodPastWindowCompletionTests.swift
@@ -7707,6 +7868,7 @@ scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/ViewModelCoverag
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterDeriveTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterFormatTests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoTests/WindowDisplayFormatterLocalizationTests.swift
+scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoUITests/AccountDeletionUITests.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoUITests/LoginUITestBase.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoUITests/LoginUITestSupport.swift
 scripts/verify/hook-checks.test.js	parentodo-ios/ParentodoUITests/UserFlowUITests+GuideLifecycle.swift
@@ -7814,6 +7976,8 @@ scripts/verify/lib/changed-paths.test.js	scripts/verify/check-simulator-guard.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/check-skill-links.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/check-skill-references.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/check-split-equivalence.js
+scripts/verify/lib/changed-paths.test.js	scripts/verify/check-stamps
+scripts/verify/lib/changed-paths.test.js	scripts/verify/check-stamps.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/check-swiftlint-ratchet.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/check-test-hygiene.js
 scripts/verify/lib/changed-paths.test.js	scripts/verify/check-test-no-skip.js
@@ -7929,6 +8093,7 @@ scripts/verify/preflight-doctor.test.js	scripts/build/git-hooks.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/anchor-timeout.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/background-jobs.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/functions-deps.sh
+scripts/verify/preflight-doctor.test.js	scripts/build/lib/functions-deps.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/input-digest.sh
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/m4-simulator.test.js
 scripts/verify/preflight-doctor.test.js	scripts/build/lib/parallel-cases.test.js
@@ -7991,6 +8156,7 @@ scripts/verify/preflight-doctor.test.js	scripts/verify/arch-hooks-e2e.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/axiom-routing-gate.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-arch-ratchet-raise.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-claude-settings.test.js
+scripts/verify/preflight-doctor.test.js	scripts/verify/check-doc-line-cites-written.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-doc-line-cites.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-formal-model.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-formal-sync.test.js
@@ -8014,6 +8180,7 @@ scripts/verify/preflight-doctor.test.js	scripts/verify/check-skill-links.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-skill-references.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-split-equivalence-counts.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-split-equivalence.test.js
+scripts/verify/preflight-doctor.test.js	scripts/verify/check-stamps.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-swiftlint-ratchet.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-test-hygiene.test.js
 scripts/verify/preflight-doctor.test.js	scripts/verify/check-test-no-skip.test.js
@@ -8070,11 +8237,15 @@ scripts/verify/run-functions-emulator-suite.test.js	scripts/dev/emulator-discove
 scripts/verify/run-functions-emulator-suite.test.js	scripts/verify/lib/emulator-lease.sh
 scripts/verify/run-functions-emulator-suite.test.js	scripts/verify/run-functions-emulator-suite.sh
 scripts/verify/run-functions-emulator-suite.test.js	scripts/verify/run-functions-emulator-suite.test.js
+scripts/verify/run-merge-gate.test.js	#child sleep cwd
+scripts/verify/run-merge-gate.test.js	#child true cwd
 scripts/verify/run-merge-gate.test.js	scripts/build/build-paths.sh
 scripts/verify/run-merge-gate.test.js	scripts/build/lib/functions-deps.sh
+scripts/verify/run-merge-gate.test.js	scripts/build/lib/proc-start.sh
 scripts/verify/run-merge-gate.test.js	scripts/build/lib/test-env
 scripts/verify/run-merge-gate.test.js	scripts/build/lib/test-env.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/check-doc-line-cites.js
+scripts/verify/run-merge-gate.test.js	scripts/verify/check-stamps.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/checks.d/50-functions-tests.sh
 scripts/verify/run-merge-gate.test.js	scripts/verify/gate-runner.js
 scripts/verify/run-merge-gate.test.js	scripts/verify/lib/changed-paths.js
@@ -8129,6 +8300,10 @@ scripts/verify/verify-arch.test.js	scripts/build/build-paths.sh
 scripts/verify/verify-arch.test.js	scripts/build/lib/input-digest.sh
 scripts/verify/verify-arch.test.js	scripts/build/lib/test-env
 scripts/verify/verify-arch.test.js	scripts/build/lib/test-env.js
+scripts/verify/verify-arch.test.js	scripts/verify/check-stamps.js
+scripts/verify/verify-arch.test.js	scripts/verify/checks.d/10-swiftlint.sh
+scripts/verify/verify-arch.test.js	scripts/verify/checks.d/11-architecture.sh
+scripts/verify/verify-arch.test.js	scripts/verify/run-checks.sh
 scripts/verify/verify-arch.test.js	scripts/verify/verify-arch.sh
 scripts/verify/verify-arch.test.js	scripts/verify/verify-arch.test.js
 scripts/verify/warm-emulator-triggers.test.js	scripts/verify/warm-emulator-triggers.js

@@ -260,7 +260,7 @@ test("10-swiftlint and 13-doc-source-paths stop when git cannot read the index",
 // --- 50-functions-tests ---
 // The check with the selector, the tracer and the unit-test glob it calls. The sandboxes hold small test files of their
 // own and the list of what each reads (scripts/verify/functions-test-deps.txt).
-const FUNCTIONS_COPIES = ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/verify/functions-test-deps.js", "scripts/verify/lib/test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"];
+const FUNCTIONS_COPIES = ["scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh", "scripts/verify/functions-test-deps.js", "scripts/verify/lib/test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"];
 const DEPS_LIST = "scripts/verify/functions-test-deps.txt";
 const A_TEST_LINES = "functions/test/a.test.js\tfunctions/test/a.test.js\n";
 // The first review ran the checks in a fresh worktree and in a snapshot: both have no functions/node_modules, and the

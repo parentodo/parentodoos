@@ -1,5 +1,6 @@
 #!/bin/bash
 # run-checks: push-range
+# run-checks: tree
 # SCRIPT_TESTS: the script tests (scripts/**/*.test.js and parentodo-ios/scripts/**/*.test.js).
 # --staged runs the script tests the staged change can affect (scripts/verify/script-test-deps.js --select, from the
 # list in scripts/verify/script-test-deps.txt) under the read tracer, and every script test when a file of the selector

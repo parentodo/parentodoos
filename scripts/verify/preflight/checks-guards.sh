@@ -3,15 +3,18 @@
 
 # functions/node_modules — without it every functions test and the emulator suite die with a misleading error
 check_functions_dependencies() {
-  local root="${REPO_TOPLEVEL:-.}" modules
+  local root="${REPO_TOPLEVEL:-.}" modules lock
   modules="$root/functions/node_modules"
+  lock="$root/functions/package-lock.json"
   if [ ! -f "$root/functions/package.json" ]; then
     info "skipping functions_dependencies (no functions package)"
     record functions_dependencies info true false "skipped: no functions package" none
     return
   fi
   source "$SCRIPT_DIR/../build/lib/functions-deps.sh"
-  if functions_deps_installed "$modules"; then
+  # An install for another package-lock.json is not current: the gate (50-functions-tests.sh) refuses it, and
+  # local-build's functions phase ran on its old deps (review of 2e8c8d06).
+  if functions_deps_installed "$modules" && ! functions_deps_stale "$modules" "$lock"; then
     ok "$FUNCTIONS_DEPS_OK"
     record functions_dependencies refuse true false "$FUNCTIONS_DEPS_OK" none
     return
@@ -19,10 +22,16 @@ check_functions_dependencies() {
   # Only a link or an empty folder is replaced; a folder with files is someone's install and stays.
   if [ "$NO_FIX" = false ] && [ "$IS_WORKTREE" = true ] && [ -n "$MAIN_REPO_DIR" ] \
      && functions_deps_installed "$MAIN_REPO_DIR/functions/node_modules" \
+     && ! functions_deps_stale "$MAIN_REPO_DIR/functions/node_modules" "$lock" \
      && { [ -L "$modules" ] || [ ! -e "$modules" ] || rmdir "$modules" 2>/dev/null; }; then
     ln -sfn "$MAIN_REPO_DIR/functions/node_modules" "$modules"
     ok "functions/node_modules linked from the main repo"
     record functions_dependencies refuse true true "linked functions/node_modules from the main repo" auto
+    return
+  fi
+  if functions_deps_stale "$modules" "$lock"; then
+    err "$FUNCTIONS_DEPS_STALE"
+    record functions_dependencies refuse false false "$FUNCTIONS_DEPS_STALE" manual
     return
   fi
   err "$FUNCTIONS_DEPS_MISSING"
