@@ -5,7 +5,7 @@
 #          --report <path> --evidence <lane report> [--allow-non-head]
 #   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
 #   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
-#   verify [--base <sha>] [<rev>]   # default rev: HEAD
+#   verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report on the receipt that covers it
 #   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
 #   verify-report <rev>             # review report, and lane report when recorded
 #   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
@@ -203,10 +203,11 @@ cmd_record() {
 # verifies that some receipt covers [base_hint..rev]; base_hint defaults to rev's
 # own line so the check is "base is an ancestor of rev, rev is inside the receipt".
 cmd_verify() {
-  local base_hint="" rev="HEAD"
+  local base_hint="" rev="HEAD" with_report=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) [ $# -ge 2 ] || fail "--base needs a value"; base_hint="$2"; shift 2 ;;
+      --report) with_report=1; shift ;;
       -*) fail "unknown argument: $1" ;;
       *) rev="$1"; shift ;;
     esac
@@ -231,11 +232,15 @@ cmd_verify() {
   # A receipt the fast path cannot parse the way field() does lists nothing, so the full scan judges it.
   listed="$(covering_candidates "$rev_sha" "${found[@]}")" || listed=""
   while IFS= read -r file; do [ -z "$file" ] || candidates+=("$file"); done <<<"$listed"
-  if [ "${#candidates[@]}" -gt 0 ] && [ "${#candidates[@]}" -lt "${#found[@]}" ] \
-    && ( verify_with "$rev_sha" "$base_sha" "${candidates[@]}" ) 2>/dev/null; then
-    return 0
+  local out
+  if ! { [ "${#candidates[@]}" -gt 0 ] && [ "${#candidates[@]}" -lt "${#found[@]}" ] \
+    && out="$(verify_with "$rev_sha" "$base_sha" "${candidates[@]}" 2>/dev/null)"; }; then
+    out="$(verify_with "$rev_sha" "$base_sha" "${found[@]}")" || exit 1
   fi
-  verify_with "$rev_sha" "$base_sha" "${found[@]}"
+  printf '%s\n' "$out"
+  [ "$with_report" -eq 1 ] || return 0
+  # Both success lines of verify_with name the covering receipt's base, then its head, as full SHAs.
+  cmd_verify_report_one "$(printf '%s\n' "$out" | grep -oE '[0-9a-f]{40}' | sed -n 2p)" "$base_sha" "$rev_sha"
 }
 
 verify_with() {

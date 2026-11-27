@@ -6,7 +6,7 @@ const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 
-const { REVIEWER, AUTHOR, stampReport, laneReport, gitEnv, git, run, makeRepo, commit, record, receiptDir, copyPath, mergeThroughHook, outputOf } = require("./review-receipt.fixture.js");
+const { REVIEWER, AUTHOR, stampReport, laneReport, gitEnv, git, run, makeRepo, commit, record, receiptDir, copyPath, mergeThroughHook, outputOf, checkRange, hooksPath } = require("./review-receipt.fixture.js");
 
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(path.join(receiptDir(repo), head + ".json"), "utf8"));
@@ -116,6 +116,44 @@ test("a tag named dev/build does not stand in for the dev/build branch", (t) => 
   const range = run(repo, ["range"]);
   assert.equal(range.status, 0, range.stderr);
   assert.equal(range.stdout.trim(), base + ".." + head, "range takes the dev/build branch, not the tag on HEAD");
+});
+
+// Review r2 finding 1: check-review-receipts.sh ran verify only, so a landing that skips pre-merge-commit (a
+// fast-forward with hooks on, or a merge with --no-verify) went green with a changed or missing report copy.
+const spoilCopy = { changed: (file) => fs.appendFileSync(file, "\nVerdict: REQUEST_CHANGES\n"), missing: (file) => fs.rmSync(file) };
+for (const [how, spoil] of Object.entries(spoilCopy)) {
+  test("check-review-receipts reads the report copy of a --no-verify merge: " + how + " copy", (t) => {
+    const { repo, head } = recordedLane(t);
+    git(repo, "checkout", "-q", "dev/build");
+    const before = git(repo, "rev-parse", "HEAD");
+    git(repo, "-c", "core.hooksPath=/dev/null", "merge", "-q", "--no-ff", "--no-verify", "-m", "merge lane", "lane");
+    const clean = checkRange(repo, before + "..HEAD");
+    assert.equal(clean.status, 0, outputOf(clean));
+    spoil(copyPath(repo, head));
+    const result = checkRange(repo, before + "..HEAD");
+    assert.notEqual(result.status, 0, "a landing whose report copy is " + how + " must not be covered");
+    assert.match(outputOf(result), /REPORT-COPY: /);
+  });
+
+  test("a hooks-on fast-forward of a lane is refused by post-merge when its report copy is " + how, (t) => {
+    const { repo, head } = recordedLane(t);
+    commit(repo, "second lane commit");
+    const top = git(repo, "rev-parse", "HEAD");
+    assert.equal(record(repo, git(repo, "merge-base", "dev/build", "HEAD") + ".." + top).status, 0);
+    spoil(copyPath(repo, top, "laneReportSha256"));
+    git(repo, "checkout", "-q", "dev/build");
+    const merged = spawnSync("git", ["-c", "core.hooksPath=" + hooksPath, "merge", "--ff-only", "lane"], { cwd: repo, encoding: "utf8", env: gitEnv() });
+    assert.match(outputOf(merged), /REPORT-COPY: /);
+    assert.match(outputOf(merged), /LANDING-RECEIPT: /, "post-merge must name the landing it cannot cover");
+    assert.notEqual(head, top);
+  });
+}
+
+test("the REPORT_SINCE pin of check-review-receipts.sh is a commit in this checkout's history", () => {
+  const checker = fs.readFileSync(path.join(__dirname, "check-review-receipts.sh"), "utf8");
+  const pin = checker.match(/^REPORT_SINCE=([0-9a-f]{40})$/m)?.[1];
+  assert.ok(pin, "check-review-receipts.sh has no REPORT_SINCE line");
+  assert.equal(spawnSync("git", ["merge-base", "--is-ancestor", pin, "HEAD"], { cwd: __dirname, env: gitEnv() }).status, 0, "a pin outside this history would check old landings or none");
 });
 
 test("export refuses a receipt that has no report copies", (t) => {

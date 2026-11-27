@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI / --no-verify fallback: the same review receipt verification as the pre-merge-commit hook.
+# CI / --no-verify fallback: the same review receipt verification as the pre-merge-commit hook, report copies included.
 #   scripts/review/check-review-receipts.sh <base>..<head>
 # PARENTODO_REVIEW_RECEIPTS_DIR points at receipts recorded in another checkout.
 set -euo pipefail
@@ -23,9 +23,17 @@ for rev in "$base" "$head"; do
 done
 verify="$(dirname "$0")/review-receipt.sh"
 
+# Landings already in dev/build when report copies came in (573bf71c, the base of that change) keep the check they
+# landed under, verify alone: their receipts predate the copies and partly the Lane-Status line, and verify-report
+# refuses 3 of the 25 landings before the pin. Every later landing also reads its report copy. The pin is a commit,
+# not a receipt field, and a clone that lacks it checks every landing.
+REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
+
 # Every first-parent commit in A..B landed on this line, as a merge or directly, and each is checked on its own:
 # checking only B lets an earlier unreceipted merge through. Each one is verified against its first parent, which
-# is exactly what it landed; lane commits under a merge are that merge's receipt's business. A direct commit that
+# is exactly what it landed; lane commits under a merge are that merge's receipt's business. --report reads the
+# report copies of the covering receipt as verify-report does, so a fast-forward (no pre-merge-commit) or a
+# --no-verify merge cannot land a receipt whose copy is missing or changed. A direct commit that
 # only touches docs or tests and is no Docs Bot commit needs no receipt, as the written rule and pre-commit have it.
 total=0
 failed=0
@@ -36,7 +44,9 @@ while read -r sha parent second; do
   if [ -n "$parent" ] && [ -z "$second" ]; then
     if exempt="$(bash "$verify" direct-exempt "$sha" 2>&1 >/dev/null)"; then exempted=$((exempted + 1)); continue; fi
   fi
-  if ! err="$(bash "$verify" verify ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
+  report=--report
+  if git cat-file -e "$REPORT_SINCE^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$REPORT_SINCE"; then report=""; fi
+  if ! err="$(bash "$verify" verify ${report:+"$report"} ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
     [ -z "$exempt" ] || err="$err"$'\n'"not exempt as a direct commit: ${exempt#review-receipt: }"
     failed=$((failed + 1))
     printf 'check-review-receipts: %s %s\n%s\n' "${sha:0:12}" "$(git log -1 --format=%s "$sha")" "$(printf '%s\n' "$err" | sed 's/^/  /')" >&2
