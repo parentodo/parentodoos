@@ -6,6 +6,7 @@ const { sealedEnv } = require("../build/lib/test-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { runRows, gateCache, parsePlan } = require("./gate-runner");
+const { GATES, afterFor } = require("./diff-risk");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -229,4 +230,38 @@ test("a row that ends leaves no watcher", async (t) => {
   const result = await runRows({ rows: ["true", "exit 4"], cwd: dir, logDir: dir, ...quiet() });
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "failed"]);
   for (const row of result.rows) assert.ok(await until(() => watchersOf(row.pid).length === 0, 600000), "row " + row.n + ": " + watchersOf(row.pid).join(" | "));
+});
+
+// BASH_ENV runs in each bash before its command. This one records what a row's own bash sees and ends it there, so
+// no real row command runs (HOME is a temporary folder too, so a missed row cannot reach ~/.local/bin/buildslot).
+test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true, so no row can read a recorded pass", async (t) => {
+  const dir = tmp(t);
+  const seen = path.join(dir, "seen.txt");
+  const rowList = path.join(dir, "rows.txt");
+  fs.writeFileSync(path.join(dir, "bash-env.sh"), "if grep -qxF -- \"$BASH_EXECUTION_STRING\" '" + rowList + "'; then printf '%s\\t%s\\n' \"${MERGE_GATE-unset}\" \"$BASH_EXECUTION_STRING\" >> '" + seen + "'; exit 0; fi\n");
+  const saved = Object.fromEntries(["BASH_ENV", "HOME", "MERGE_GATE"].map((k) => [k, process.env[k]]));
+  t.after(() => {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  });
+  Object.assign(process.env, { BASH_ENV: path.join(dir, "bash-env.sh"), HOME: dir });
+  delete process.env.MERGE_GATE;
+  const tiers = Object.entries(GATES).filter(([, rows]) => rows.length);
+  assert.ok(tiers.length > 0, "diff-risk.js GATES has no row");
+  for (const [tier, rows] of tiers) {
+    fs.writeFileSync(rowList, rows.join("\n") + "\n");
+    fs.rmSync(seen, { force: true });
+    const result = await runRows({ rows, after: afterFor(tier), cwd: dir, logDir: tmp(t), ...quiet() });
+    assert.equal(result.ok, true, tier + ": " + result.rows.map((r) => r.state + " " + r.cmd).join("; "));
+    const lines = fs.readFileSync(seen, "utf8").trim().split("\n").map((line) => line.split("\t"));
+    assert.deepEqual(lines.map(([, cmd]) => cmd).sort(), [...rows].sort(), tier + ": a row was not seen");
+    for (const [value, cmd] of lines) assert.equal(value, "true", tier + " row " + cmd + " has MERGE_GATE=" + value);
+  }
+});
+
+// local-build.sh sets MERGE_GATE=false unless given --gate, and what it runs (run-checks.sh, the render and replay
+// stamps) reads that value, so a local-build row without --gate would read recorded passes inside the merge gate.
+test("every local-build.sh row of every tier in diff-risk.js GATES passes --gate", () => {
+  const rows = Object.values(GATES).flat().filter((row) => /\blocal-build\.sh\b/.test(row));
+  assert.ok(rows.length > 0, "diff-risk.js GATES has no local-build.sh row");
+  for (const row of rows) assert.match(row, /\s--gate(\s|$)/, row);
 });
