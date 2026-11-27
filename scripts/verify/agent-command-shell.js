@@ -35,6 +35,8 @@ const XARGS_UNREAD = new Set([
   "npx", "bunx", "npm", "yarn", "pnpm", "bun", "bundle", "eval", "source", ".", "alias", "trap", "ssh", "hc", "watch", "script",
 ]);
 const PACKAGE_RUNNERS = new Set(["npx", "bunx", "npm", "yarn", "pnpm", "bun"]);
+const FORWARDERS = new Set([...PACKAGE_RUNNERS, "bundle"]);
+const RUNNER_VALUE_FLAGS = new Set(["-p", "--package", "--prefix", "-w", "--workspace", "--cwd", "-C", "--dir", "--filter", "-F"]);
 const WATCH_VALUE_FLAGS = new Set(["-n", "--interval"]);
 const SCRIPT_VALUE_FLAGS = new Set(["-t", "-T"]);
 const HC_VALUE_FLAGS = new Set(["--on", "--name", "--cwd", "--env", "--label", "--parent", "--timeout"]);
@@ -241,6 +243,10 @@ function splitCommands(line, runsOutput = false) {
   let currentSubs = [];
   let hasToken = false;
   let braced = false;
+  // "{" opened inside the current word (${x}, {a,b}, HEAD@{1}) and groups opened at a word start, so a "}" glued to a
+  // word closes a group only when one is open ("{git push}" is a group in zsh).
+  let wordBraces = 0;
+  let groups = 0;
   let pipedInto = false;
   let hereStringNext = false;
   const heredocs = [];
@@ -263,6 +269,7 @@ function splitCommands(line, runsOutput = false) {
     currentSubs = [];
     hasToken = false;
     braced = false;
+    wordBraces = 0;
   };
   const flushCommand = (nextPiped) => {
     flushToken();
@@ -388,17 +395,34 @@ function splitCommands(line, runsOutput = false) {
     }
     if (c === "{" && line[i - 1] !== "$" && bracesExpand(line, i)) {
       braced = true;
+      wordBraces++;
       current += c;
       hasToken = true;
+      continue;
+    }
+    // "{}" is a word (find -exec, xargs -I {}), not a group.
+    if (c === "{" && line[i + 1] === "}" && !hasToken) {
+      current += "{}";
+      hasToken = true;
+      i++;
+      continue;
+    }
+    if (c === "}" && hasToken && !wordBraces && groups && /^[\s;&|)]?$/.test(line[i + 1] || "")) {
+      groups--;
+      flushCommand(false);
       continue;
     }
     if (c === "|" && line[i + 1] === "|") { flushCommand(false); i++; continue; }
     if (c === "&" && line[i + 1] === "&") { flushCommand(false); i++; continue; }
     if (c === "|") { flushCommand(true); continue; }
     if (c === ";" || c === "&" || c === "(" || c === ")" || c === "{" && !hasToken || c === "}" && !hasToken) {
+      if (c === "{") groups++;
+      if (c === "}" && groups) groups--;
       flushCommand(false);
       continue;
     }
+    if (c === "{") wordBraces++;
+    if (c === "}" && wordBraces) wordBraces--;
     if (c === " " || c === "\t") { flushToken(); continue; }
     current += c;
     hasToken = true;
@@ -426,7 +450,8 @@ const NOTHING = { program: "", args: [], inner: [] };
 const script = (text) => ({ program: "", args: [], inner: [text] });
 
 // A program name the shell expands ($g, "$@", $(...), a glob) can name any program; "$S/run.sh" still runs run.sh.
-const literal = (word) => word === "[" || word === "[[" || /^(\d*|&)[<>]/.test(word) || !/[$`*?[{]/.test(basename(word));
+// A ")" or "}" after the last "/" means that "/" was inside a substitution: "$(echo /usr/bin/git)".
+const literal = (word) => word === "[" || word === "[[" || /^(\d*|&)[<>]/.test(word) || !/[$`*?[{})]/.test(basename(word));
 // The output of "$(cat <<'EOF' ... EOF)" given as a whole script is the heredoc, which evaluate reads as commands.
 const CAT_HEREDOC = /^\$\(\s*cat\s+<</;
 
@@ -534,21 +559,26 @@ function unwrap(tokens, assigns = [], unread = []) {
 function unreadCommand(line) {
   const words = [line];
   let first = null;
-  const visit = (text, depth) => {
+  const visit = (text, depth, runsOutput) => {
     if (depth > 4) {
       first = first || "a script nested more than 4 deep";
       return;
     }
-    for (const { tokens } of splitCommands(text)) {
+    for (const { tokens, subs } of splitCommands(text, runsOutput)) {
       words.push(...tokens);
       const unread = [];
       const { program, args, inner } = unwrap(tokens, [], unread);
       first = first || unread[0] || null;
+      if (tokens.length === 1 && CAT_HEREDOC.test(tokens[0])) for (const body of subs.get(tokens[0]) || []) visit(body, depth + 1, true);
+      // npx, yarn, pnpm exec and bundle exec run the next plain word as a program.
+      const passed = FORWARDERS.has(program) ? args.filter((a, i) => !a.startsWith("-") && !RUNNER_VALUE_FLAGS.has(args[i - 1])) : [];
+      const next = /^(exec|dlx|run|x)$/.test(passed[0] || "") ? passed[1] : passed[0];
+      if (next && !literal(next)) first = first || next;
       const call = PACKAGE_RUNNERS.has(program) ? args.findIndex((a) => a === "-c" || a === "--call") : -1;
-      for (const text of call === -1 ? inner : [...inner, args[call + 1] || ""]) visit(text, depth + 1);
+      for (const text of call === -1 ? inner : [...inner, args[call + 1] || ""]) visit(text, depth + 1, false);
     }
   };
-  visit(line, 0);
+  visit(line, 0, false);
   return { word: first, words };
 }
 
