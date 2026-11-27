@@ -124,3 +124,22 @@ test("under MERGE_GATE the wrapper removes the gate-stamp.sh stamps of its Deriv
   assert.equal(run(false), "1");
   assert.equal(run(true), "0");
 });
+
+// Pre-review attack r2 of gate-no-stamp-2, k3b: "remove_gate_stamps ... || true" in the wrapper passed every test.
+test("under MERGE_GATE the wrapper exits 1 and runs no xcodebuild when a gate-stamp.sh stamp cannot be removed", (t) => {
+  const fixture = makeFixture(t);
+  const fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-xcodebuild-"));
+  t.after(() => fs.rmSync(fakeDir, { recursive: true, force: true }));
+  const ran = path.join(fakeDir, "ran");
+  fs.writeFileSync(path.join(fakeDir, "xcodebuild"), "#!/bin/bash\ntouch '" + ran + "'\n", { mode: 0o755 });
+  const build = path.join(fixture.derivedData, "Build", "Intermediates.noindex", "Parentodo.build");
+  fs.mkdirSync(build, { recursive: true });
+  fs.writeFileSync(path.join(build, "gate-swiftlint.stamp"), "digest\n");
+  fs.chmodSync(build, 0o555);
+  const env = { ...process.env, XCODEBUILD_DERIVED_DATA_PATH: "", PARENTODO_BUILD_VOLUME_ROOT: fixture.volume, PATH: fakeDir + ":" + process.env.PATH, MERGE_GATE: "true" };
+  const result = spawnSync("bash", [path.join(fixture.worktree, "scripts", "build", "xcodebuild-isolated.sh"), "build"], { encoding: "utf8", env });
+  fs.chmodSync(build, 0o755);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /gate-swiftlint\.stamp/);
+  assert.equal(fs.existsSync(ran), false, "xcodebuild ran over a stamp the gate could not remove");
+});
