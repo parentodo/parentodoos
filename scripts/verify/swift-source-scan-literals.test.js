@@ -20,7 +20,8 @@ const NOT_LEXING = new Set([
 ]);
 
 const swiftc = spawnSync("sh", ["-c", "command -v swiftc"], { encoding: "utf8" }).stdout.trim();
-if (!swiftc) console.log("swift-source-scan-literals: swiftc is not on PATH, so the literal check cannot run");
+const skip = !swiftc && process.platform !== "darwin" && `swiftc is not on PATH on ${process.platform}`;
+if (skip) console.log(`swift-source-scan-literals: skipped, ${skip}, so the literal check cannot run`);
 
 function swiftFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -60,7 +61,8 @@ function hasBadRegex(file) {
   return /: error: cannot parse regular expression/.test(result.stderr);
 }
 
-test("every literal the source scan skips parses under swiftc as one literal", { skip: !swiftc && "swiftc is not on PATH" }, () => {
+test("every literal the source scan skips parses under swiftc as one literal", { skip }, () => {
+  assert.ok(swiftc, "swiftc is not on PATH. On darwin the literal check must run: install Xcode or put swiftc on PATH");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "swift-source-scan-literals-"));
   try {
     const binary = path.join(work, "literals");
@@ -75,10 +77,22 @@ test("every literal the source scan skips parses under swiftc as one literal", {
     const reports = scanned.stdout.trim().split("\n").map((line) => JSON.parse(line));
     assert.equal(reports.length, corpus.length);
 
-    const unparsed = new Set();
+    const unparsed = new Map();
     inBatches(corpus, (files) => {
-      for (const file of frontend("-parse", files).failed.keys()) unparsed.add(file);
+      for (const [file, error] of frontend("-parse", files).failed) unparsed.set(file, error);
     });
+    const dropped = reports
+      .filter((report) => !report.path.startsWith(FIXTURES + path.sep))
+      .flatMap((report) => {
+        const file = path.relative(ROOT, report.path);
+        const reasons = [];
+        if (unparsed.has(report.path)) reasons.push(`${file}: swiftc cannot parse (${unparsed.get(report.path)})`);
+        if (report.error || report.diagnostics > 0) {
+          reasons.push(`${file}: the scan refuses (${report.error ?? `${report.diagnostics} diagnostic(s)`})`);
+        }
+        return reasons;
+      });
+    assert.deepEqual(dropped, [], "a real file drops out of the literal check");
     const origins = new Map();
     let refused = 0;
     for (const report of reports) {
