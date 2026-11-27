@@ -1,24 +1,27 @@
 import Foundation
 
 /// Swift source as the source-scan pins read it: comments removed, string and regex literal contents removed (string
-/// text kept, with keepingStringLiterals, for a pin that reads a literal), and whitespace and backticks outside literals
-/// dropped. The code inside a string interpolation, \( ... ), is scanned as code. A needle is matched with its own
-/// whitespace dropped too, so a call split over lines counts once, two calls on one line count twice, and a call in a
-/// comment or inside a string literal does not count. Counting by line misses the first and miscounts the second
-/// (review train4-r3 of SignOutCallSiteTests). The scan reads unicode scalars and ends a line at \n, \r\n or a lone \r,
-/// so a CRLF or CR file scans like an LF one and a combining mark after a quote leaves the quote a quote.
+/// text kept, with keepingStringLiterals, for a pin that reads a literal), and whitespace outside literals dropped. A
+/// backticked name is one identifier and keeps only its letters, digits and _, so `signOut` reads as signOut and a //,
+/// a quote or a #/ inside a name opens nothing. The code inside a string interpolation, \( ... ), is scanned as code. A
+/// needle is matched with its own whitespace dropped too, so a call split over lines counts once, two calls on one line
+/// count twice, and a call in a comment or inside a string literal does not count. Counting by line misses the first
+/// and miscounts the second (review train4-r3 of SignOutCallSiteTests). The scan reads unicode scalars and ends a line
+/// at \n, \r\n or a lone \r, so a CRLF or CR file scans like an LF one and a combining mark after a quote leaves the
+/// quote a quote.
 ///
 /// A / outside a literal or a comment is an operator. Only the compiler can tell a bare /.../ regex literal from
 /// division, and two scanners that guessed both read real calls wrong. So the scan does not guess: where a bare regex
-/// could change what it reads (a quote, a comment opener or an unbalanced ) inside it), it reports a diagnostic, and
-/// swiftFiles(under:) and readSwift(at:) refuse the file. A pin that reads an unreadable file fails; it never reads green.
+/// could open, at a line start, after whitespace or not after an operand, with a later / on its line that could close
+/// it, it reports a diagnostic whatever the regex would hold, and swiftFiles(under:) and readSwift(at:) refuse the
+/// file. A pin that reads an unreadable file fails; it never reads green.
 ///
 /// Known limits, which need a parser (the per-line rule missed them too):
 /// - a method reference is not a match: let f = session.signOut, then try await f(.x);
 /// - a call through a metatype value is not a match: let F = Firestore.self, then F.firestore();
 /// - an enum case pattern that spells a needle is a match: case .signOut(reason: let r);
 /// - with keepingStringLiterals, string text that spells a needle is a match;
-/// - a bare regex with no quote, comment opener or unbalanced ) in it is read as division, which can only add a match.
+/// - a comment between two names joins them, so sign/**/Out is a match (it does not compile, so it only adds a match).
 struct SwiftSourceScan {
     struct Match {
         /// 1-based line of the match's first character.
@@ -30,7 +33,7 @@ struct SwiftSourceScan {
     /// A place the scan cannot read with certainty, at the 1-based line where it starts.
     struct Diagnostic: Equatable, CustomStringConvertible {
         enum Problem: Equatable {
-            case ambiguousSlash, openString, openComment, openRegex, openInterpolation
+            case ambiguousSlash, openString, openComment, openRegex, openInterpolation, openRawIdentifier
         }
 
         let line: Int
@@ -43,6 +46,7 @@ struct SwiftSourceScan {
             case .openComment: "this block comment does not close"
             case .openRegex: "this #/.../# regex literal does not close"
             case .openInterpolation: "this interpolation does not close"
+            case .openRawIdentifier: "this backticked name does not close on its line"
             }
         }
     }
@@ -128,13 +132,15 @@ struct SwiftSourceScan {
         var diagnostics: [Diagnostic] = []
         var index = 0
         var line = 1
-        /// What came before a /: after an operand it divides; at a line start, after an operator, a bracket, a
-        /// separator or a keyword it could open a bare regex.
+        /// What came before a /: after an operand (a name that is not a keyword, a member name, a ) or ], or a postfix
+        /// ! or ? after one) it divides; at a line start, after whitespace, an operator, a bracket, a separator or a
+        /// keyword it could open a bare regex.
         var atLineStart = true
         var spaced = false
         var afterOperand = false
         var word = ""
         var inWord = false
+        var last: Unicode.Scalar?
 
         init(source: [Unicode.Scalar], keep: Bool) {
             self.source = source
@@ -176,15 +182,17 @@ struct SwiftSourceScan {
         private mutating func emitCode(_ scalar: Unicode.Scalar) {
             emit(scalar)
             if Self.isIdentifier(scalar) {
-                if !inWord { word = "" }
+                if !inWord { word = last == "." ? "." : "" }
                 word.unicodeScalars.append(scalar)
                 inWord = true
-                afterOperand = !Self.keywords.contains(word)
+                afterOperand = word.hasPrefix(".") || !Self.keywords.contains(word)
             } else {
+                let postfix = (scalar == "!" || scalar == "?") && afterOperand && !spaced
                 word = ""
                 inWord = false
-                afterOperand = scalar == ")" || scalar == "]"
+                afterOperand = scalar == ")" || scalar == "]" || postfix
             }
+            last = scalar
             atLineStart = false
             spaced = false
         }
@@ -193,6 +201,7 @@ struct SwiftSourceScan {
         private mutating func endOperand() {
             word = ""
             inWord = false
+            last = nil
             afterOperand = true
             atLineStart = false
             spaced = false
@@ -212,14 +221,13 @@ struct SwiftSourceScan {
                 } else if let hashes = hashesBefore("/"), hashes > 0 {
                     skipExtendedRegex(hashes: hashes)
                 } else if scalar == "\u{60}" {
-                    if inWord { endOperand() } else { word = "" }
-                    advance()
+                    readRawIdentifier()
                 } else if scalar.properties.isWhitespace {
                     inWord = false
                     spaced = true
                     advance()
                 } else {
-                    if scalar == "/", couldOpenUnreadableRegex() {
+                    if scalar == "/", couldOpenRegex() {
                         diagnostics.append(Diagnostic(line: line, problem: .ambiguousSlash))
                     }
                     if interpolation, scalar == ")" {
@@ -238,35 +246,39 @@ struct SwiftSourceScan {
             if interpolation { diagnostics.append(Diagnostic(line: opened, problem: .openInterpolation)) }
         }
 
-        /// Whether the / here, read as an operator, might be a bare regex literal whose reading changes the scan: it is
-        /// at a line start, after whitespace or not after an operand, the next scalar can open a regex, and the text
-        /// through the last / on this line holds a quote, a #, a comment opener or an unbalanced ). A backslash protects
-        /// nothing here.
-        private func couldOpenUnreadableRegex() -> Bool {
+        /// Whether the / here, read as an operator, might open a bare regex literal: it is at a line start, after
+        /// whitespace or not after an operand, the next scalar can open a regex, and a later / on this line, not after
+        /// whitespace, could close it. What the regex would hold does not matter: a body that spells a needle adds a
+        /// match, and one with a quote or a comment opener hides one. A backslash protects nothing here.
+        private func couldOpenRegex() -> Bool {
             guard atLineStart || spaced || !afterOperand,
                   let next = peek(1), !next.properties.isWhitespace, next != ")" else { return false }
-            var last: Int?
             var ahead = 1
             while let scalar = peek(ahead), !Self.isLineEnd(scalar) {
-                if scalar == "/" { last = ahead }
+                if scalar == "/", let before = peek(ahead - 1), !before.properties.isWhitespace { return true }
                 ahead += 1
-            }
-            guard let last else { return false }
-            var depth = 0
-            for ahead in 1...last {
-                switch peek(ahead) {
-                case "\"", "#": return true
-                case "/" where peek(ahead + 1) == "/" || peek(ahead + 1) == "*": return true
-                case "(": depth += 1
-                case ")":
-                    if depth == 0 { return true }
-                    depth -= 1
-                default: break
-                }
             }
             return false
         }
 
+        /// A backticked name, which cannot span lines: one identifier, of which only the letters, digits and _ are
+        /// emitted. It is an operand, so a / after it divides, even after `return`.
+        private mutating func readRawIdentifier() {
+            let opened = line
+            advance()
+            while let scalar = peek(), scalar != "\u{60}", !Self.isLineEnd(scalar) {
+                if Self.isIdentifier(scalar) { emit(scalar) }
+                advance()
+            }
+            if peek() == "\u{60}" {
+                advance()
+            } else {
+                diagnostics.append(Diagnostic(line: opened, problem: .openRawIdentifier))
+            }
+            endOperand()
+        }
+
+        /// A comment separates what is around it as whitespace does, so x/**/in reads as x in.
         private mutating func skipBlockComment() {
             let opened = line
             var depth = 0
@@ -282,6 +294,8 @@ struct SwiftSourceScan {
                 }
             } while depth > 0 && index < source.count
             if depth > 0 { diagnostics.append(Diagnostic(line: opened, problem: .openComment)) }
+            inWord = false
+            spaced = true
         }
 
         /// The number of # before the delimiter here, or nil when the delimiter does not follow (#if stays code).
