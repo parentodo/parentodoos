@@ -80,7 +80,6 @@ run_test_pass() {
     unit|replay-*) pass_timeout=$(unit_pass_timeout_seconds) ;;
     *) pass_timeout="${TEST_TIMEOUT:-4500}" ;;
   esac
-  if [ -z "${TEST_TIMEOUT:-}" ] && [ "$label" = anchor ]; then pass_timeout=$(anchor_pass_timeout_seconds); fi
   # A replay row's own limit (its timeout column in build/replay-suites.txt); TEST_TIMEOUT still overrides every pass.
   [ -n "${TEST_TIMEOUT:-}" ] || [ -z "${REPLAY_PASS_TIMEOUT:-}" ] || pass_timeout="$REPLAY_PASS_TIMEOUT"
   # The stall settings are read as base-10 whole seconds (08 is 8, not a bash octal error). A value that is not digits

@@ -28,10 +28,25 @@ const HOOKS_PATH_KEY = /^core\.hookspath$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
-// The check pass stores: refs/parentodo-checks (check-stamps.js), and the files <git dir>/parentodo-gate-rows and
-// <git dir>/parentodo-checked-trees. run-checks.sh and gate-runner.js write them from their own processes after a
-// check ran green; a shell command that writes them forges a pass.
-const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees)(?![A-Za-z0-9_-])/;
+// The pass stores: refs/parentodo-checks (check-stamps.js), and in <git dir> the files parentodo-gate-rows,
+// parentodo-checked-trees, parentodo-replay-cache (lib/replay-cache.sh) and the parentodo-render-suites.<group>.stamp
+// files (lib/render-skip.sh), and the nightly verdict last-verdict.txt (scripts/build/nightly-replays-job.sh), where a
+// PASS written by hand would hide a real FAIL from nightly-status.sh. The runners write them from their own processes
+// after a check or suite passed; a shell command that writes them forges a pass.
+const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees|replay-cache)(?![A-Za-z0-9_-])|parentodo-render-suites\.[^/\s]*stamp|(^|[/'"=])last-verdict\.txt(?![A-Za-z0-9_.-])/;
+// A stamp, coverage report or writer log of lib/replay-cache.sh by its own name, so a write after a cd into the folder
+// (where the path names no store) is still seen.
+const STAMP_NAME = /(^|\/)replay-[A-Za-z0-9_]+\.([0-9a-f]+|[A-Za-z0-9_]+\.(coverage\.json|log))$/;
+// Names a glob in a write target is tested against: one per store, as the runners name them, and ordinary names a
+// glob that would also match is no store glob (cp logs/*.log out/ stays allowed).
+const STORE_SAMPLES = ["parentodo-checks", "parentodo-gate-rows", "parentodo-checked-trees", "parentodo-replay-cache",
+  "parentodo-render-suites.unit.stamp", "last-verdict.txt", "replay-A.0abc", "replay-A.0abc.coverage.json", "replay-A.0abc.log"];
+const ORDINARY_NAMES = ["a", "a.log", "a.json", "a.coverage.json", "a.txt", "a.status", "a.xcresult", "a.sh", "a.js", "a.swift"];
+// The root of a git folder (.git, .git/, .git/.): a copy or an archive into it can carry a whole store.
+const GIT_DIR_ROOT = /(^|\/)\.git\/*(\.\/*)?$/;
+const EXTRACTORS = new Set(["tar", "bsdtar", "unzip", "cpio", "pax", "ditto"]);
+// Running one of these with GIT_DIR or GIT_COMMON_DIR set would point its pass stores at another folder.
+const BUILD_RUNNERS = new Set(["local-build.sh", "run-merge-gate.sh", "gate-runner.js", "nightly-replays.sh", "nightly-replays-job.sh", "run-checks.sh"]);
 const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
 const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
 const REDIRECT = /^(\d*|&)>{1,2}\|?/;
@@ -229,6 +244,36 @@ function checkGcloud(program, args, command) {
   return null;
 }
 
+function globRegex(segment) {
+  let out = "";
+  for (let i = 0; i < segment.length; i++) {
+    const c = segment[i];
+    if (c === "*") out += ".*";
+    else if (c === "?") out += ".";
+    else if (c === "[") {
+      const end = segment.indexOf("]", i + 1);
+      if (end === -1) out += "\\[";
+      else { out += "[" + segment.slice(i + 1, end).replace(/^!/, "^").replace(/\\/g, "\\\\") + "]"; i = end; }
+    } else out += c.replace(/[.+^${}()|\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp("^" + out + "$");
+  } catch {
+    return null;
+  }
+}
+
+// True when a path a command writes is a pass store: by its path, by a stamp's own name, or by a glob (with at least
+// four literal characters, so rm -rf /tmp/x/* stays allowed) that would expand to one and to no ordinary name.
+function storeTarget(arg) {
+  if (PASS_STORE.test(arg) || STAMP_NAME.test(arg)) return true;
+  return arg.split("/").some((segment) => {
+    if (!/[*?[]/.test(segment) || segment.replace(/[*?[\]!]/g, "").length < 4) return false;
+    const glob = globRegex(segment);
+    return glob !== null && STORE_SAMPLES.some((name) => glob.test(name)) && !ORDINARY_NAMES.some((name) => glob.test(name));
+  });
+}
+
 const forgedPass = () => refusal(
   "CHECK-PASS-FORGED",
   "a check pass written by hand makes a red check print 'already passed' in the hooks and the merge gate; only run-checks.sh and gate-runner.js record a pass, after the check ran green",
@@ -236,9 +281,13 @@ const forgedPass = () => refusal(
 );
 
 // A command that writes a check pass store, or null. Reading the store (cat, ls, git for-each-ref) and looking a pass up
-// (check-stamps.js lookup) stay allowed.
+// (check-stamps.js lookup) stay allowed. The guard is lexical: a path built from variables at run time
+// (n=parentodo-replay; ... .git/$n-cache/x) is beyond it. The runners make such a forgery visible instead: a replay
+// hit names the run, commit and writer log it came from (lib/replay-cache.sh).
 function checkPassStore(program, args) {
   const name = program.split("/").pop();
+  // A cd into a store makes every later write there a bare file name, in this call or the next.
+  if (name === "cd" || name === "pushd") return args.some((a) => storeTarget(a)) ? forgedPass() : null;
   if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
   if (name === "node") {
     const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
@@ -247,7 +296,7 @@ function checkPassStore(program, args) {
   }
   for (let i = 0; i < args.length; i++) {
     const redirect = REDIRECT.exec(args[i]);
-    if (redirect && PASS_STORE.test(args[i].length > redirect[0].length ? args[i] : args[i + 1] || "")) return forgedPass();
+    if (redirect && storeTarget(args[i].length > redirect[0].length ? args[i].slice(redirect[0].length) : args[i + 1] || "")) return forgedPass();
   }
   if (name === "git") {
     const at = firstPositional(args, GIT_VALUE_FLAGS);
@@ -255,7 +304,13 @@ function checkPassStore(program, args) {
     if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
     return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
   }
-  return FILE_WRITERS.has(name) && args.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
+  if (EXTRACTORS.has(name)) return args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+  return FILE_WRITERS.has(name) && args.some((a) => storeTarget(a) || GIT_DIR_ROOT.test(a)) ? forgedPass() : null;
+}
+
+// True when a command runs a build or check runner (directly, through bash, node or buildslot).
+function runsBuildRunner(program, args) {
+  return [program, ...args.slice(0, 3)].some((word) => BUILD_RUNNERS.has(String(word).split("/").pop()));
 }
 
 function checkScript(name, args, command) {
@@ -281,4 +336,7 @@ function checkScript(name, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore };
+module.exports = {
+  refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
+  runsBuildRunner,
+};
