@@ -316,6 +316,32 @@ test("a scanned folder reached through a symlink is a finding of each rule that 
       .map((rule) => { const root = rule === "ANALYTICS_SCREEN" ? `${SOURCES}/Views` : SOURCES; return `${rule} ${root} ${root} is reached through a symlink`; }));
 });
 
+// Replay of attack 3 variant F on 05c74361: node's JS realpathSync drops "hop/.." as text before it follows the link
+// docs/hop -> a/b, so it named a file other than the one the OS reads.
+const HOP = { "docs/a/b/keep.txt": "", "docs/hop": { link: "a/b" } };
+
+test("a scanned folder linked with .. after a linked folder is judged by the folder the OS reads", (t) => {
+  const root = makeTree(t, {
+    ...HOP,
+    [`${UI_TESTS}/HomeUITests.swift`]: null,
+    "docs/a/real/HomeUITests.swift": CLEAN[`${UI_TESTS}/HomeUITests.swift`],
+    [UI_TESTS]: { link: "../docs/hop/../real" },
+  });
+  assert.deepEqual(scan(root).map(({ rule, file, what }) => `${rule} ${file} ${what.split(", so ")[0]}`),
+    [`UI_TEST_VISIBLE_COPY ${UI_TESTS} ${UI_TESTS} is reached through a symlink`]);
+});
+
+test("a .swift link with .. after a linked folder is judged by the file the OS reads", (t) => {
+  const root = makeTree(t, {
+    ...HOP,
+    "docs/parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift": "let x = 1\n",
+    [`${SOURCES}/Views/Z.swift`]: { link: "../../../../docs/hop/../../parentodo-ios/Parentodo/Sources/Views/Home/HomeView.swift" },
+  });
+  assert.deepEqual(scan(root).map(({ rule, what }) => `${rule} ${what.split(", which ")[1]}`).sort(),
+    ["ANALYTICS_RAW_VALUE", "ANALYTICS_SCREEN", "FIRESTORE_FACTORY", "GOOGLE_SILENT_RESTORE", "PASTEBOARD", "RAW_SIGN_OUT", "SESSION_SIGN_OUT_CALLERS"]
+      .map((rule) => `${rule} is outside the scanned folders, so ${rule} cannot scan it`));
+});
+
 test("the hook and the gate's --all fail on a linked .swift file under either root", (t) => {
   const cases = [
     [`${SOURCES}/Views/Paste.swift`, "../../../ParentodoUITests/Shared/Paste.swift", "PASTEBOARD", "the forbidden API UIPasteboard is referenced"],
