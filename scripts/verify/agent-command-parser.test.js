@@ -489,3 +489,81 @@ test("a backslash-newline inside double quotes is removed before the words are j
   }
   assert.equal(evaluate('echo "a\\\nb"').allowed, true);
 });
+
+test("a process substitution is a word of its command, so the words after it are judged with the program", () => {
+  for (const command of [
+    "git commit -F <(echo msg) --no-verify",
+    "git commit -F <(printf 'fix: x\\n') -n",
+    "git commit -m x < <(true) --no-verify",
+    "git commit -m x >(true) --no-verify",
+    "git commit -m x 2>(true) --no-verify",
+    "git commit =(true) --no-verify",
+    "git push origin <(true) HEAD:main",
+    "git push 2> >(tee /tmp/e) origin HEAD:main",
+    "npx firebase-tools --token <(cat t) deploy",
+    "firebase <(true) deploy",
+    "git update-ref <(true) refs/parentodo-checks/x HEAD",
+    "cat <(firebase deploy)",
+  ]) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of [
+    "diff <(git show a:f) <(git show b:f) 2>&1 | head",
+    "comm -13 <(sort a) <(sort b) > /tmp/c",
+    "while read l; do echo $l; done < <(git log --oneline -3)",
+    "gh pr view 1 --json body > >(jq .)",
+    "git push -u origin fix/x 2> >(tee /tmp/e)",
+    "git commit -F <(echo msg)",
+    "F=(a b)",
+    "echo a=(b)",
+  ]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a long open subscript in front of a command spends the work budget instead of taking quadratic time", () => {
+  for (const command of ["a[" + "1 ".repeat(20000) + "; git status", "a=1 ".repeat(2000) + "b[" + "1 ".repeat(3000) + "; git status"]) {
+    assert.equal(evaluate(command).id, "PARSE-BUDGET", command.slice(0, 40));
+  }
+  assert.equal(evaluate("git add " + Array.from({ length: 5000 }, (_, i) => "f" + i).join(" ")).allowed, true);
+});
+
+test("a backslash-newline right after $ is removed before ${ or $( is read", () => {
+  for (const command of ["git $\\\n{x:-push} origin HEAD:main", "git commit -m x $\\\n{x:---no-verify}", 'git "$\\\n{x:-push}" origin HEAD:main', 'echo "$\\\n(firebase deploy)"']) {
+    assert.equal(evaluate(command).allowed, false, command);
+  }
+  for (const command of ['git commit -m "line one \\\nline two"', "echo 'a\\\nb' && git status", "git commit -m 'fix\\\n--no-verify text'"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a program name in capitals is the same program, since the macOS disk ignores case", () => {
+  for (const command of [
+    "GIT push origin HEAD:main",
+    "Git commit --no-verify -m x",
+    "GIT-PUSH origin HEAD:main",
+    "FIREBASE deploy",
+    "/usr/local/bin/Firebase deploy",
+    "XCODEBUILD test -scheme P",
+    "ENV firebase deploy",
+    "BASH -c 'git push origin HEAD:main'",
+    "HC exec --on opti -- firebase deploy",
+    "SSH mac <<EOF\nfirebase deploy\nEOF",
+    "echo x | XARGS GIT push origin",
+  ]) {
+    const lower = command.replace(/\b(GIT-PUSH|GIT|Git|FIREBASE|Firebase|XCODEBUILD|ENV|BASH|HC|SSH|XARGS)\b/g, (word) => word.toLowerCase());
+    assert.equal(evaluate(lower).allowed, false, lower);
+    assert.equal(evaluate(command).id, evaluate(lower).id, command);
+  }
+  for (const command of ["GIT status", "Makefile-check --help"]) {
+    assert.equal(evaluate(command).allowed, true, command);
+  }
+});
+
+test("a redirect in front of a forbidden command after a quoted word on the line is still a redirect", () => {
+  for (const words of Object.values(FORBIDDEN)) {
+    for (const command of ['echo "x"; 2>/dev/null ' + line(words), "echo 'a' && 2>&1 " + line(words)]) {
+      assert.equal(evaluate(command).allowed, false, command);
+    }
+  }
+});
