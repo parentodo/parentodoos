@@ -265,6 +265,22 @@ test("a lock whose pid now names another process is taken over, not waited for",
   assert.deepEqual(lockFiles(lock), [], "the lock was left behind");
 });
 
+// The Bash guard refuses a fetch that names refs/gates (a hand-made stamp lands an ungated tree), so this is the one way
+// to get the stamps another Mac pushed with --push.
+test("--fetch-stamps fetches the stamps on origin and runs no row", (t) => {
+  const l = lane(t, ["touch ran"]);
+  const origin = path.join(l.dir, "origin.git");
+  git(l.dir, "init", "-q", "--bare", origin);
+  git(l.repo, "remote", "add", "origin", origin);
+  const ref = "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}");
+  git(l.repo, "push", "-q", "origin", "HEAD:" + ref);
+  assert.equal(stamp(l.repo), "");
+  const r = spawnSync("bash", ["scripts/verify/run-merge-gate.sh", "--fetch-stamps"], { cwd: l.repo, env: l.env, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(stamp(l.repo), ref);
+  assert.equal(fs.existsSync(path.join(l.repo, "ran")), false);
+});
+
 test("a dirty tree is refused before any row runs", (t) => {
   const l = lane(t, ["touch ran"]);
   fs.writeFileSync(path.join(l.repo, "change.js"), "2\n");

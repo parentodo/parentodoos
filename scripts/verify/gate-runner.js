@@ -250,7 +250,7 @@ async function main(argv) {
   console.log("run-merge-gate: recorded " + ref);
   if (argv.includes("--push")) {
     if (spawnSync("git", ["push", "origin", ref], { cwd, stdio: "inherit" }).status !== 0) return 1;
-    console.log("run-merge-gate: on the merging Mac run: git fetch origin 'refs/gates/*:refs/gates/*'");
+    console.log("run-merge-gate: on the merging Mac run: scripts/verify/run-merge-gate.sh --fetch-stamps");
   }
   return 0;
 }

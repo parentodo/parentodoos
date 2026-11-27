@@ -547,10 +547,21 @@ test("refuses a hand-written check pass: check-stamps.js record, refs/parentodo-
     "cp pass.json .git/parentodo-gate-rows/x.json",
     "tee -a .git/parentodo-checked-trees < trees.txt",
     "python3 -c \"open('.git/parentodo-checked-trees', 'a').write('x')\"",
+    // The merge-gate stamps (refs/gates) are a pass store too: a stamp written or fetched by hand lands an ungated tree.
+    "git update-ref refs/gates/full/f56e2fce5fa20000000000000000000000000000 f56e2fce5fa20000000000000000000000000000",
+    "git -C wt update-ref -d refs/gates/design/f56e2fce5fa20000000000000000000000000000",
+    "git fetch origin 'refs/gates/*:refs/gates/*'",
+    "git push origin refs/gates/full/f56e2fce5fa20000000000000000000000000000",
+    "node scripts/verify/merge-gate.js --record full",
+    "cd wt && node ./scripts/verify/merge-gate.js --record design",
+    "node -e 'require(\"./scripts/verify/merge-gate\")'",
+    "node -e 'require(\"child_process\").execSync(\"git update-ref refs/gates/full/x HEAD\")'",
+    "echo f56e2fce5fa20000000000000000000000000000 > .git/refs/gates/full/f56e2fce5fa20000000000000000000000000000",
   ]) {
     assert.equal(idOf(command), "CHECK-PASS-FORGED", command);
   }
   assert.match(refused("node scripts/verify/check-stamps.js record . all f56e2fce5fa20000000000000000000000000000 - 20").message, /Fix: .*run-checks\.sh/);
+  assert.match(refused("git fetch origin 'refs/gates/*:refs/gates/*'").message, /Fix: .*run-merge-gate\.sh --fetch-stamps/);
 });
 
 test("allows the runners, pass lookups, the store's tests and reading the store", () => {
@@ -569,6 +580,12 @@ test("allows the runners, pass lookups, the store's tests and reading the store"
     "echo refs/parentodo-checks",
     "git commit -m 'fix(verify): refuse check-stamps.js record and refs/parentodo-checks writes'",
     "git update-ref refs/heads/x f56e2fce5fa20000000000000000000000000000",
+    "scripts/verify/run-merge-gate.sh --fetch-stamps",
+    "scripts/verify/run-merge-gate.sh --base dev/build --push",
+    "node scripts/verify/merge-gate.js --plan dev/build",
+    "node --test scripts/verify/merge-gate.test.js",
+    "git for-each-ref refs/gates",
+    "git commit -m 'fix(verify): refuse refs/gates writes'",
   ]) {
     assert.equal(idOf(command), "allowed", command);
   }

@@ -28,10 +28,11 @@ const HOOKS_PATH_KEY = /^core\.hookspath$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
-// The check pass stores: refs/parentodo-checks (check-stamps.js), and the files <git dir>/parentodo-gate-rows and
-// <git dir>/parentodo-checked-trees. run-checks.sh and gate-runner.js write them from their own processes after a
-// check ran green; a shell command that writes them forges a pass.
-const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees)(?![A-Za-z0-9_-])/;
+// The pass stores: refs/parentodo-checks (check-stamps.js), the files <git dir>/parentodo-gate-rows and
+// <git dir>/parentodo-checked-trees, and the merge-gate stamps refs/gates (merge-gate.js). run-checks.sh and
+// gate-runner.js write them from their own processes after a check or a gate ran green; a shell command that writes
+// them forges a pass. A fetch writes refs too, so stamps from another Mac come in through run-merge-gate.sh --fetch-stamps.
+const PASS_STORE = /(parentodo-(checks|gate-rows|checked-trees)|refs\/gates)(?![A-Za-z0-9_-])/;
 const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
 const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
 const REDIRECT = /^(\d*|&)>{1,2}\|?/;
@@ -206,8 +207,9 @@ function checkGcloud(program, args, command) {
 
 const forgedPass = () => refusal(
   "CHECK-PASS-FORGED",
-  "a check pass written by hand makes a red check print 'already passed' in the hooks and the merge gate; only run-checks.sh and gate-runner.js record a pass, after the check ran green",
-  "Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1.",
+  "a check pass or a merge-gate stamp written by hand makes a red check print 'already passed' and lets an ungated tree land; only run-checks.sh and gate-runner.js record a pass, after the check or the gate ran green",
+  "Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1. " +
+    "For a merge-gate stamp run scripts/verify/run-merge-gate.sh: --push sends its stamp to origin, and scripts/verify/run-merge-gate.sh --fetch-stamps gets the stamps another Mac pushed.",
 );
 
 // A command that writes a check pass store, or null. Reading the store (cat, ls, git for-each-ref) and looking a pass up
@@ -215,10 +217,11 @@ const forgedPass = () => refusal(
 function checkPassStore(program, args) {
   const name = program.split("/").pop();
   if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
+  if (name === "merge-gate.js") return args.includes("--record") ? forgedPass() : null;
   if (name === "node") {
     const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
     const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
-    return /check-stamps/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
+    return /check-stamps|merge-gate/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
   }
   for (let i = 0; i < args.length; i++) {
     const redirect = REDIRECT.exec(args[i]);
