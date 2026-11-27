@@ -4,7 +4,7 @@
 // the CLI reads the hook payload on stdin and exits 2 with the reason on a refusal.
 "use strict";
 
-const { splitCommands, unwrap, firstPositional } = require("./agent-command-shell");
+const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
 const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
 } = require("./agent-command-rules");
@@ -15,6 +15,25 @@ const NODE_VALUE_FLAGS = new Set([
   "--test-timeout", "--test-shard", "--watch-path",
 ]);
 const PACKAGE_MANAGER_VALUE_FLAGS = new Set(["--prefix", "-w", "--workspace", "--cwd", "-C", "--dir", "--filter", "-F"]);
+
+// The names of what the guard stops: a push, a deploy, --no-verify, a check pass or gate ref.
+const FORBIDDEN_NAME = /^(git-)?(push|deploy)$|^--no-ver(i|if|ify)?$|refs\/gates|parentodo-(checks|gate-rows|checked-trees)/;
+
+// A line that runs a command the parser cannot read through (a variable as the program, source of a file, xargs)
+// is refused when it also names something forbidden, since that command may be the one that runs it.
+function unreadRefusal(command) {
+  const { word, words } = unreadCommand(command);
+  if (!word) return null;
+  const pieces = words.flatMap((w) => w.split(/[\s;|&()<>'"`=,{}]+/)).flatMap((p) => [p, p.split("/").pop()]);
+  const skipsHooks = pieces.some((p) => /^(git-)?commit$/.test(p)) && pieces.some((p) => /^-[amqsv]*n[amqsv]*$/.test(p));
+  if (!skipsHooks && !pieces.some((p) => FORBIDDEN_NAME.test(p))) return null;
+  return refusal(
+    "UNREAD-COMMAND",
+    "the guard cannot read what '" + word + "' runs, and this line names a push, a deploy, --no-verify or a check ref",
+    "Fix: write the command with its program and every argument as plain words (no variable, alias, source, xargs or brace), and run a push or deploy as its own Bash call.",
+  );
+}
+
 // Environment that overrides git config for one command, core.hooksPath included.
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)=/;
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
@@ -118,7 +137,7 @@ function evaluate(command, depth = 0, runsOutput = false) {
     const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
     if (verdict) return verdict;
   }
-  return { allowed: true };
+  return (depth === 0 && unreadRefusal(command)) || { allowed: true };
 }
 
 function runHook(input) {

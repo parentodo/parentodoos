@@ -2,9 +2,11 @@
 // (heredocs, here-strings, substitutions, pipes) and unwraps wrapper programs to the program that really runs.
 "use strict";
 
+// builtin, xargs, and zsh's noglob, nocorrect and "-" also run the next word as the program.
 const WRAPPER_PROGRAMS = new Set([
   "sudo", "env", "time", "nohup", "exec", "command", "nice", "caffeinate",
   "xcrun", "buildslot", "simpool", "simlock", "timeout", "gtimeout", "stdbuf", "arch",
+  "builtin", "noglob", "nocorrect", "-", "xargs",
 ]);
 // Value flags of each wrapper, so "timeout -s KILL 10 x" runs x, not KILL.
 const WRAPPER_VALUE_FLAGS = {
@@ -19,13 +21,20 @@ const WRAPPER_VALUE_FLAGS = {
   time: new Set(["-f", "-o", "--format", "--output"]),
   arch: new Set(["-arch", "-e", "-d"]),
   exec: new Set(["-a"]),
+  xargs: new Set(["-E", "-I", "-J", "-L", "-n", "-P", "-R", "-S", "-s", "-d", "-a", "--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars"]),
 };
 
 // Shell words that put a command after them: "then firebase deploy" runs firebase.
 const COMMAND_KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!", "coproc"]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "fish"]);
 // Programs that run the text they read on stdin, so a heredoc or here-string given to them is commands.
-const STDIN_RUNNERS = new Set([...SHELLS, "ssh", "hc"]);
+const STDIN_RUNNERS = new Set([...SHELLS, "ssh", "hc", "source"]);
+// Programs whose words decide a refusal or run more words; xargs appends words from stdin that the guard cannot see.
+const XARGS_UNREAD = new Set([
+  ...SHELLS, ...WRAPPER_PROGRAMS, "git", "firebase", "firebase-tools", "fastlane", "gcloud", "gsutil",
+  "npx", "bunx", "npm", "yarn", "pnpm", "bun", "bundle", "eval", "source", ".", "alias", "trap", "ssh", "hc", "watch", "script",
+]);
+const PACKAGE_RUNNERS = new Set(["npx", "bunx", "npm", "yarn", "pnpm", "bun"]);
 const WATCH_VALUE_FLAGS = new Set(["-n", "--interval"]);
 const SCRIPT_VALUE_FLAGS = new Set(["-t", "-T"]);
 const HC_VALUE_FLAGS = new Set(["--on", "--name", "--cwd", "--env", "--label", "--parent", "--timeout"]);
@@ -156,6 +165,65 @@ function closingParen(line, start) {
   return line.length;
 }
 
+// Whether the "{" at i starts a brace expansion ("{a,b}", "x{1..3}"): it closes in the same word and holds "," or "..".
+// Any other "{" at the start of a word opens a group, which zsh also reads with no blank after it ("{echo hi}").
+function bracesExpand(line, i) {
+  let depth = 0;
+  for (let k = i; k < line.length; k++) {
+    const c = line[k];
+    if (c === "\\") { k++; continue; }
+    if (c === "'" || c === '"') {
+      const end = line.indexOf(c, k + 1);
+      if (end === -1) return false;
+      k = end;
+    } else if (/[\s;|&<>()]/.test(c)) return false;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return /,|\.\./.test(line.slice(i, k));
+  }
+  return false;
+}
+
+function braceSequence(from, to) {
+  const numbers = /^-?\d+$/.test(from) && /^-?\d+$/.test(to);
+  if (!numbers && !(/^[A-Za-z]$/.test(from) && /^[A-Za-z]$/.test(to))) return null;
+  const [a, b] = numbers ? [Number(from), Number(to)] : [from.charCodeAt(0), to.charCodeAt(0)];
+  if (Math.abs(b - a) > 256) return null;
+  const out = [];
+  for (let n = a; a <= b ? n <= b : n >= b; n += a <= b ? 1 : -1) out.push(numbers ? String(n) : String.fromCharCode(n));
+  return out;
+}
+
+// The words bash makes of a word with unquoted braces: "pu{sh,}" is "push" "pu", "x{a..c}" is "xa" "xb" "xc".
+// Past budget.words words it stops, and the caller keeps the word as written.
+function expandBraces(word, budget) {
+  for (let i = 0; i < word.length; i++) {
+    if (word[i] !== "{" || word[i - 1] === "$") continue;
+    const cuts = [];
+    let depth = 0;
+    let end = -1;
+    for (let k = i; k < word.length && end === -1; k++) {
+      if (word[k] === "{") depth++;
+      else if (word[k] === "}" && --depth === 0) end = k;
+      else if (word[k] === "," && depth === 1) cuts.push(k);
+    }
+    if (end === -1) break;
+    const range = /^(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])$/.exec(word.slice(i + 1, end));
+    const choices = cuts.length
+      ? [...cuts, end].map((k, n) => word.slice(n ? cuts[n - 1] + 1 : i + 1, k))
+      : range && braceSequence(range[1], range[2]);
+    if (!choices) continue;
+    const out = [];
+    for (const choice of choices) {
+      for (const expanded of expandBraces(word.slice(0, i) + choice + word.slice(end + 1), budget)) {
+        if (--budget.words < 0) return [word];
+        if (expanded) out.push(expanded);
+      }
+    }
+    return out;
+  }
+  return [word];
+}
+
 // Splits a command line into simple commands. Quotes are honoured; subshell parens, pipes and
 // list operators start a new simple command, and the body of each $( ) or backtick (also inside
 // double quotes: "$(git push)" runs git push) is split as commands of its own. A heredoc body is
@@ -172,6 +240,7 @@ function splitCommands(line, runsOutput = false) {
   let current = "";
   let currentSubs = [];
   let hasToken = false;
+  let braced = false;
   let pipedInto = false;
   let hereStringNext = false;
   const heredocs = [];
@@ -181,14 +250,19 @@ function splitCommands(line, runsOutput = false) {
     if (hasToken) {
       if (hereStringNext) hereStrings.push({ word: current, subs: currentSubs });
       else {
-        tokens.push(current);
-        if (currentSubs.length) subs.set(current, [...(subs.get(current) || []), ...currentSubs]);
+        const budget = { words: 256 };
+        const expanded = braced ? expandBraces(current, budget) : [current];
+        for (const word of budget.words < 0 ? [current] : expanded) {
+          tokens.push(word);
+          if (currentSubs.length) subs.set(word, [...(subs.get(word) || []), ...currentSubs]);
+        }
       }
       hereStringNext = false;
     }
     current = "";
     currentSubs = [];
     hasToken = false;
+    braced = false;
   };
   const flushCommand = (nextPiped) => {
     flushToken();
@@ -210,7 +284,7 @@ function splitCommands(line, runsOutput = false) {
     return end;
   };
   // At the end of a line: whether a shell, ssh or hc on it reads stdin, so its heredocs and here-strings are commands.
-  const lineRunsStdin = (owners) => runsOutput || owners.some((words) => words.some((word) => STDIN_RUNNERS.has(basename(word))));
+  const lineRunsStdin = (owners) => runsOutput || owners.some((words) => words[0] === "." || words.some((word) => STDIN_RUNNERS.has(basename(word))));
   const runHereStrings = (toShell) => {
     for (const { word, subs: inWord } of hereStrings.splice(0)) {
       if (!toShell) continue;
@@ -312,6 +386,12 @@ function splitCommands(line, runsOutput = false) {
       i = end;
       continue;
     }
+    if (c === "{" && line[i - 1] !== "$" && bracesExpand(line, i)) {
+      braced = true;
+      current += c;
+      hasToken = true;
+      continue;
+    }
     if (c === "|" && line[i + 1] === "|") { flushCommand(false); i++; continue; }
     if (c === "&" && line[i + 1] === "&") { flushCommand(false); i++; continue; }
     if (c === "|") { flushCommand(true); continue; }
@@ -345,11 +425,23 @@ const NOTHING = { program: "", args: [], inner: [] };
 
 const script = (text) => ({ program: "", args: [], inner: [text] });
 
+// A program name the shell expands ($g, "$@", $(...), a glob) can name any program; "$S/run.sh" still runs run.sh.
+const literal = (word) => word === "[" || word === "[[" || /^(\d*|&)[<>]/.test(word) || !/[$`*?[{]/.test(basename(word));
+// The output of "$(cat <<'EOF' ... EOF)" given as a whole script is the heredoc, which evaluate reads as commands.
+const CAT_HEREDOC = /^\$\(\s*cat\s+<</;
+
+function skipShellOptions(rest, at) {
+  while (at < rest.length && /^[-+]/.test(rest[at]) && rest[at] !== "--") at += SHELL_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
+  return rest[at] === "--" ? at + 1 : at;
+}
+
 // Drops env assignments, shell keywords and wrapper programs (sudo, env, caffeinate -i, buildslot, ...),
 // so the program that really runs comes first. Returns { program, args, inner } where
 // inner holds a script string passed to sh -c, env -S, eval, ssh or hc.
 // assigns collects the VAR=value words in front of the program, env's included.
-function unwrap(tokens, assigns = []) {
+// unread collects the words whose effect the guard cannot read: a program word that is not literal, source or . of a
+// file, xargs in front of a program that runs or is judged by its words, and an alias.
+function unwrap(tokens, assigns = [], unread = []) {
   let rest = tokens.slice();
   for (;;) {
     while (rest.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
@@ -357,7 +449,9 @@ function unwrap(tokens, assigns = []) {
       if (word.includes("=")) assigns.push(word);
     }
     if (!rest.length) return NOTHING;
-    const name = basename(rest[0]);
+    if (!literal(rest[0]) && !(rest.length === 1 && CAT_HEREDOC.test(rest[0]))) unread.push(rest[0]);
+    // zsh runs "=git" as the git found on PATH.
+    const name = basename(rest[0].replace(/^=(?=.)/, ""));
     if (WRAPPER_PROGRAMS.has(name)) {
       rest.shift();
       const values = WRAPPER_VALUE_FLAGS[name] || new Set();
@@ -372,17 +466,27 @@ function unwrap(tokens, assigns = []) {
         if (values.has(flag) && rest.length) rest.shift();
       }
       if ((name === "timeout" || name === "gtimeout") && rest.length && /^\d/.test(rest[0])) rest.shift();
+      if (name === "xargs" && rest.length && (XARGS_UNREAD.has(basename(rest[0])) || /^git-/.test(basename(rest[0])))) unread.push("xargs " + rest[0]);
       continue;
     }
     if (SHELLS.has(name)) {
       const c = rest.findIndex((t, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(t));
-      if (c !== -1 && rest[c + 1] !== undefined) return { program: "", args: [], inner: [rest[c + 1]] };
-      let at = 1;
-      while (at < rest.length && /^[-+]/.test(rest[at]) && rest[at] !== "--") at += SHELL_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
-      if (rest[at] === "--") at++;
+      // The script is the first word after the options: "bash -c -- 'git push'" runs git push.
+      const text = c === -1 ? undefined : rest[skipShellOptions(rest, c + 1)];
+      if (text !== undefined) return script(text);
+      const at = skipShellOptions(rest, 1);
       if (at < rest.length) { rest = rest.slice(at); continue; }
     }
     if (name === "eval") return script(rest.slice(1).join(" "));
+    // An alias runs its value wherever its name is used later, eval included.
+    if (name === "alias") {
+      unread.push(rest.join(" "));
+      return { program: "", args: [], inner: rest.slice(1).filter((w) => w.includes("=")).map((w) => w.slice(w.indexOf("=") + 1)) };
+    }
+    if (name === "trap") {
+      const action = rest[rest[1] === "--" ? 2 : 1];
+      return action && !action.startsWith("-") ? script(action) : NOTHING;
+    }
     // watch joins its words into one sh -c script, like ssh.
     if (name === "watch") {
       const words = rest.slice(firstPositional(rest.slice(1), WATCH_VALUE_FLAGS) + 1);
@@ -418,8 +522,34 @@ function unwrap(tokens, assigns = []) {
       rest = argv;
       continue;
     }
+    if (name === "source" || name === ".") unread.push(rest.join(" "));
+    // git runs "git-push" from its exec path the same as "git push".
+    if (/^git-[a-z][a-z0-9-]*$/.test(name)) return { program: "git", args: [name.slice(4), ...rest.slice(1)], inner: [] };
     return { program: name, args: rest.slice(1), inner: [] };
   }
 }
 
-module.exports = { splitCommands, unwrap, firstPositional };
+// The first unread word (see unwrap) on line or in a script it runs, and every word the line holds. A script nested
+// deeper than evaluate reads counts as unread.
+function unreadCommand(line) {
+  const words = [line];
+  let first = null;
+  const visit = (text, depth) => {
+    if (depth > 4) {
+      first = first || "a script nested more than 4 deep";
+      return;
+    }
+    for (const { tokens } of splitCommands(text)) {
+      words.push(...tokens);
+      const unread = [];
+      const { program, args, inner } = unwrap(tokens, [], unread);
+      first = first || unread[0] || null;
+      const call = PACKAGE_RUNNERS.has(program) ? args.findIndex((a) => a === "-c" || a === "--call") : -1;
+      for (const text of call === -1 ? inner : [...inner, args[call + 1] || ""]) visit(text, depth + 1);
+    }
+  };
+  visit(line, 0);
+  return { word: first, words };
+}
+
+module.exports = { splitCommands, unwrap, firstPositional, unreadCommand };
