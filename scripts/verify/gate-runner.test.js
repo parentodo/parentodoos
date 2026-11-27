@@ -227,13 +227,17 @@ test("every row of every tier in diff-risk.js GATES starts with MERGE_GATE=true,
 
 // Review r1 of gate-no-stamp, N5 and N6: the rows got the caller's environment. A BASH_ENV file ran in each row's bash
 // (and could unset MERGE_GATE), SHELLOPTS=noexec or an exported exit function turned "exit 3" green, and
-// PARENTODO_REPLAY_ONLY=1 left the unit pass out of a --gate row.
+// PARENTODO_REPLAY_ONLY=1 left the unit pass out of a --gate row. Pre-review attack r3 of gate-no-stamp-2, B1: a
+// PYTHONPATH sitecustomize.py turned the coverage gate green, and RUBYOPT turned check 76 green, past a denylist. The
+// invented names stand for the switch nobody has listed yet.
 const SWITCHES = (dir) => ({
   BASH_ENV: path.join(dir, "startup.sh"),
   ENV: path.join(dir, "startup.sh"),
   ZDOTDIR: dir,
   SHELLOPTS: "noexec",
   BASHOPTS: "nullglob",
+  CDPATH: dir,
+  GLOBIGNORE: "*",
   "BASH_FUNC_exit%%": "() {  builtin exit 0\n}",
   NODE_OPTIONS: "--require " + path.join(dir, "preload.js"),
   NODE_PATH: dir,
@@ -266,6 +270,17 @@ const SWITCHES = (dir) => ({
   FUNCTIONS_LOCK_TEST_GATE_SECONDS: "1",
   SOME_TOOL_SKIP: "1",
   SKIP_CHECKS: "1",
+  PYTHONPATH: path.join(dir, "py"),
+  RUBYOPT: "-r" + path.join(dir, "preload.rb"),
+  PERL5OPT: "-Mstrict",
+  JAVA_TOOL_OPTIONS: "-javaagent:" + path.join(dir, "agent.jar"),
+  XCODE_XCCONFIG_FILE: path.join(dir, "extra.xcconfig"),
+  DEVELOPER_DIR: path.join(dir, "Xcode.app"),
+  npm_config_script_shell: "/usr/bin/true",
+  XDG_CONFIG_HOME: dir,
+  TZ: "Pacific/Kiritimati",
+  PARENTODO_NEW_THING: "1",
+  FOO_OPTS: "--anything",
 });
 
 test("a row starts without the caller's shell startup, shell option, node, git and work switches, and keeps machine context", async (t) => {
@@ -273,26 +288,32 @@ test("a row starts without the caller's shell startup, shell option, node, git a
   spawnSync("git", ["init", "-q", dir]);
   fs.writeFileSync(path.join(dir, "startup.sh"), "echo ran >> '" + path.join(dir, "startup.ran") + "'\n");
   fs.writeFileSync(path.join(dir, "preload.js"), "require('fs').appendFileSync(" + JSON.stringify(path.join(dir, "preload.ran")) + ", 'ran\\n');\n");
+  fs.mkdirSync(path.join(dir, "py"));
+  fs.writeFileSync(path.join(dir, "py", "sitecustomize.py"), "open(" + JSON.stringify(path.join(dir, "python.ran")) + ", 'a').write('ran')\n");
+  fs.writeFileSync(path.join(dir, "preload.rb"), "File.write(" + JSON.stringify(path.join(dir, "ruby.ran")) + ", 'ran')\n");
   const switches = SWITCHES(dir);
   callerEnv(t, { ...process.env, ...switches, PARENTODO_BUILD_VOLUME_ROOT: "/Volumes/Build", PARENTODO_CPU_ARCH: "arm64" });
-  const rows = ["env -0 > env.bin", "git rev-parse --show-toplevel > top.txt", "node -e 0"];
+  const rows = ["env -0 > env.bin", "git rev-parse --show-toplevel > top.txt", "node -e 0", "python3 -c 0", "ruby -e 0"];
   const out = quiet();
   const result = await runRows({ rows, cwd: dir, logDir: tmp(t), ...out });
-  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed"], out.lines.join("\n"));
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed", "passed", "passed"], out.lines.join("\n"));
   const seen = Object.fromEntries(fs.readFileSync(path.join(dir, "env.bin"), "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
   for (const name of Object.keys(switches).filter((k) => k !== "MERGE_GATE")) assert.equal(seen[name], undefined, name + " reached the row");
   assert.equal(seen.MERGE_GATE, "true");
   for (const name of ["PATH", "HOME", "PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CPU_ARCH"]) assert.equal(seen[name], process.env[name], name + " did not reach the row");
   assert.equal(fs.readFileSync(path.join(dir, "top.txt"), "utf8").trim(), fs.realpathSync(dir));
-  for (const ran of ["startup.ran", "preload.ran"]) assert.equal(fs.existsSync(path.join(dir, ran)), false, ran + ": the caller's startup file ran in a row");
+  for (const ran of ["startup.ran", "preload.ran", "python.ran", "ruby.ran"]) assert.equal(fs.existsSync(path.join(dir, ran)), false, ran + ": the caller's startup file ran in a row");
   const failing = await runRows({ rows: ["exit 3"], cwd: dir, logDir: tmp(t), ...quiet() });
   assert.deepEqual(failing.rows.map((r) => [r.state, r.exit]), [["failed", 3]], "SHELLOPTS=noexec or an exported exit function turned a failing row green");
 });
 
+// The fixture steers local-build.sh by variables a row does not take from its caller, so the row command sets them.
 test("a design-tier local-build.sh --gate row runs the unit pass when the caller exports PARENTODO_REPLAY_ONLY=1", async (t) => {
   const fixture = makeFixture(t);
-  callerEnv(t, { ...localBuildEnv(fixture), PARENTODO_REPLAY_ONLY: "1" });
-  const result = await runRows({ rows: ["bash " + fixture.localBuild + " --gate --skip-preflight --phase unit"], cwd: fixture.root, logDir: tmp(t), ...quiet() });
+  const quote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
+  const steer = Object.entries(localBuildEnv(fixture)).filter(([name, value]) => process.env[name] !== value).map(([name, value]) => quote(name + "=" + value));
+  callerEnv(t, { ...process.env, PARENTODO_REPLAY_ONLY: "1" });
+  const result = await runRows({ rows: ["env " + steer.join(" ") + " bash " + fixture.localBuild + " --gate --skip-preflight --phase unit"], cwd: fixture.root, logDir: tmp(t), ...quiet() });
   const log = fs.readFileSync(result.rows[0].log, "utf8");
   assert.equal(result.ok, true, log);
   assert.doesNotMatch(log, /Unit tests NOT run/);
