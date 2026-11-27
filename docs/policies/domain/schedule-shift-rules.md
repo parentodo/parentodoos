@@ -344,7 +344,7 @@
   - 화면: Home dialog(`HomeDialog.guideItemsEnded`, 제목 "No Todos Added" / "追加されたTodoなし" / "추가된 할 일 없음")가 Guide 제목을 넣은 문구(`home.alert.guide_items_ended.message`)를 보여 준다. Guide 제목을 넣은 것은 다음 실행 때 보이는 알림이 어느 Guide인지 알게 하려는 구현 판단이다.
   - Q-H(앱이 닫혀 있는 동안의 거부를 다음 실행 때 한 번 보여 줌)는 이 브랜치에 코드가 없다. operation 리스너는 첫 snapshot의 거부를 기준선으로 보고 알리지 않는다(`FamilyDataStore+Listeners.swift`). 그래서 S-6은 Q-H 코드를 쓰지 않고 위 기기 보관으로 같은 동작을 만든다.
 - **현재 코드**: Guide를 추가하면 끝나지 않은 항목만 만든다. 오늘 끝나는 항목은 만든다.
-- **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Store/Guide/GuideService.swift:88`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
+- **출처**: 소유자 결정 2026-11-22(Q-11), `parentodo-ios/Parentodo/Sources/Models/GuideCreationItems.swift`, `parentodo-ios/Parentodo/Sources/Store/FamilyDataStore+GuideCreation.swift`, `parentodo-ios/Parentodo/Sources/Store/Guide/GuideService.swift:87`, `parentodo-ios/Parentodo/Sources/Views/Contents/GuideAssignmentView.swift`.
 - **TLA 모델**: no.
 - **Node 테스트**: no.
 - **Swift 테스트**: yes. `parentodo-ios/ParentodoTests/GuideCreationEndedItemsTests.swift` › addingAGuideSendsOnlyUnendedItems, pastMarkerUsesWindowEnd, allEndedGuideIsNotSent. `parentodo-ios/ParentodoTests/GuideEndedNoticeTests.swift`(S-6: 다시 실행해도 남고 닫으면 사라짐, 같은 Guide는 하나, 문구 3개 언어, 추가할 때 알림). `parentodo-ios/ParentodoTests/GuideCreationDrainTodayTests.swift`(투영, 큐에 넣은 날과 보내는 날이 다른 시계). `parentodo-ios/ParentodoTests/Integration/GuideCreationDrainTodayIntegrationTests.swift`(에뮬레이터: 큐에 넣은 뒤 시계를 옮겨 배출하면 끝난 항목은 쓰지 않고, 모두 끝났으면 승인만 하고 S-6 알림을 남긴다).

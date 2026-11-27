@@ -26,13 +26,15 @@ struct GuideDetailView: View {
         guide.anchorType == .schoolEntryDate
     }
 
-    /// The date the picker shows for a child without a birth date, or nil while it is open.
+    /// Only a child picked without a birth date sends one: if the stored child loses its birth date while
+    /// this sheet is open, the preview then has no anchor instead of anchoring on the picker's default.
     private var pickedBirthDate: Date? {
-        showDatePicker ? nil : (pickedDate ?? store.clock())
+        guard selectedChild?.birthDate == nil, !showDatePicker else { return nil }
+        return pickedDate ?? store.clock()
     }
 
     private var pickedDateBinding: Binding<Date> {
-        Binding(get: { pickedDate ?? store.clock() }, set: { pickedDate = $0 })
+        Binding(get: { pickedDate ?? preview?.latestBirthDate ?? store.clock() }, set: { pickedDate = $0 })
     }
 
     private var preview: GuidePreview? {

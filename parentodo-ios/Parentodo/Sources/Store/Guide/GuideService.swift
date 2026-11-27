@@ -28,7 +28,7 @@ enum GuideNotice: Equatable {
 enum GuideAddResult: Equatable {
     /// `createdCount` counts the items that had not ended when the add was sent.
     case added(createdCount: Int)
-    /// No family, child or anchor yet, so nothing was sent.
+    /// No family, Guide, child or anchor yet, so nothing was sent.
     case notReady
 }
 
@@ -51,7 +51,6 @@ final class GuideService {
 
     // MARK: - Adding a Guide
 
-    /// Children not already subscribed to this Guide.
     func eligibleChildren(guideId: String) -> [FamilyMemberInfo] {
         let subscribedIds = Set(
             store.activeGuides
@@ -180,7 +179,7 @@ final class GuideService {
         Set(record.guideSubscriptions.compactMap(\.subjectMemberId))
     }
 
-    /// The latest window end among the pending Todos of this Guide record.
+    /// `guideId` is the GuideRecord id, which is what Todo.guideId holds.
     func latestActiveWindowEnd(guideId: String) -> String? {
         store.todos
             .filter { $0.guideId == guideId && $0.status.isActive }

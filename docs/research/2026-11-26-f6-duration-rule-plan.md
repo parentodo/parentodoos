@@ -40,7 +40,7 @@
 | `Models/ScheduleShiftReplay.swift:82-94` `restoredWindow` | 복원 재계산(Q-07) | 걸린다 |
 | `Repositories/TodoRestoreWindow.swift:26-41` `fields` → `TodoRepositoryClientLifecycle.swift:220` | **복원 트랜잭션이 이 끝을 문서에 직접 쓴다**. Rules `restoredWindowRecompute`(`firestore.rules:489-497`)는 형식과 순서만 본다 | 걸린다. 옛 앱도 계속 쓴다(3절) |
 | `Models/TodoStatusTransitionServiceTransitionFactory.swift:58`, :135 | 복원의 낙관적 전이 | 걸린다 |
-| `Repositories/TodoRepositoryGuides.swift:230`, `Store/Guide/GuideService.swift:88`, `Models/GuideCreationItems.swift:30` | Guide 생성·미리보기(`ScheduleResolver.resolve`, offset 0) | 안 걸린다 |
+| `Repositories/TodoRepositoryGuides.swift:230`, `Store/Guide/GuideService.swift:87`, `Models/GuideCreationItems.swift:30` | Guide 생성·미리보기(`ScheduleResolver.resolve`, offset 0) | 안 걸린다 |
 | `Models/ScheduleResolver.swift:60-90` `resolveWindow(todo:anchor:)` | 읽기 시점 투영(같은 옛 공식, :111-122) | 호출자가 없다(`FamilyDataStore+Presentation.swift:168`의 `windowResolution`을 부르는 곳 0건). 화면은 저장된 `window_start`·`window_end`를 쓴다. 고칠 때 지우거나 같은 함수로 맞춘다 |
 | Siri 캡처(`FuzzyTodoCapture`) | Custom Todo만 만든다(`scheduleRule` 0건) | 안 걸린다 |
 
