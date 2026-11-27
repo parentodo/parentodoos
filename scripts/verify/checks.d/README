@@ -115,7 +115,8 @@ Contract for one check
 
 Slow checks (the rest take under a second; measured on the M4)
 - 11-architecture.sh: the first run for a version of parentodo-ios/ArchitectureRules builds the checker, about 5
-  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second.
+  minutes on the M4 and 7 on an Intel Mac. Every worktree then shares that build; later runs take under a second. The
+  merge gate (MERGE_GATE=true) builds the checker every time and runs that build, not the cached one.
 - 50-functions-tests.sh: the first run for a functions/package-lock.json installs the dependencies (npm ci
   --ignore-scripts, needs the network, about a minute).
   --staged (a commit, and a lane push over its range) runs only the unit test files that the change can affect and
