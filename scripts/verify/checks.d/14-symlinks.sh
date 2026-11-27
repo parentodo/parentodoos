@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# run-checks: tree
 # SYMLINK: the repo tracks symlinks of two shapes only, <dir>/CLAUDE.md -> AGENTS.md and
 # .claude/skills/<name> -> ../../.agents/skills/<name> (symlinkProblems in scripts/verify/lib/changed-paths.js).
 # Any other link would let a check that reads a folder see a change its targeted run cannot (review r7 of

@@ -28,6 +28,13 @@ const HOOKS_PATH_KEY = /^core\.hookspath$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
+// The check pass stores: refs/parentodo-checks (check-stamps.js), and the files <git dir>/parentodo-gate-rows and
+// <git dir>/parentodo-checked-trees. run-checks.sh and gate-runner.js write them from their own processes after a
+// check ran green; a shell command that writes them forges a pass.
+const PASS_STORE = /parentodo-(checks|gate-rows|checked-trees)(?![A-Za-z0-9_-])/;
+const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
+const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
+const REDIRECT = /^(\d*|&)>{1,2}\|?/;
 
 const RAW_XCODEBUILD_FIX =
   "Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), " +
@@ -197,6 +204,35 @@ function checkGcloud(program, args, command) {
   return null;
 }
 
+const forgedPass = () => refusal(
+  "CHECK-PASS-FORGED",
+  "a check pass written by hand makes a red check print 'already passed' in the hooks and the merge gate; only run-checks.sh and gate-runner.js record a pass, after the check ran green",
+  "Fix: run the check: scripts/verify/run-checks.sh --commit HEAD (or --staged, --all); it records the pass itself. To make a check run again, set PARENTODO_GATE_NO_CACHE=1.",
+);
+
+// A command that writes a check pass store, or null. Reading the store (cat, ls, git for-each-ref) and looking a pass up
+// (check-stamps.js lookup) stay allowed.
+function checkPassStore(program, args) {
+  const name = program.split("/").pop();
+  if (name === "check-stamps.js") return args[0] === "record" ? forgedPass() : null;
+  if (name === "node") {
+    const at = args.findIndex((a) => /^(-e|-p|--eval|--print)(=|$)/.test(a));
+    const script = at === -1 ? "" : args[at].includes("=") ? args[at].split("=").slice(1).join("=") : args[at + 1] || "";
+    return /check-stamps/.test(script) || PASS_STORE.test(script) ? forgedPass() : null;
+  }
+  for (let i = 0; i < args.length; i++) {
+    const redirect = REDIRECT.exec(args[i]);
+    if (redirect && PASS_STORE.test(args[i].length > redirect[0].length ? args[i] : args[i + 1] || "")) return forgedPass();
+  }
+  if (name === "git") {
+    const at = firstPositional(args, GIT_VALUE_FLAGS);
+    const rest = args.slice(at + 1);
+    if (args[at] === "update-ref" && rest.includes("--stdin")) return forgedPass();
+    return REF_WRITING_GIT.has(args[at]) && rest.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
+  }
+  return FILE_WRITERS.has(name) && args.some((a) => PASS_STORE.test(a)) ? forgedPass() : null;
+}
+
 function checkScript(name, args, command) {
   if (DATA_SCRIPT.test(name) && !/\.test\.js$/.test(name)) {
     const emulator = args.some((a) => a.startsWith("--emulator"));
@@ -220,4 +256,4 @@ function checkScript(name, args, command) {
   return null;
 }
 
-module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript };
+module.exports = { refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore };

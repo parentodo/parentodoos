@@ -125,33 +125,33 @@
   },
   "tla2toolsSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
   "counts": {
-    "states": 64347,
-    "sources": 14123,
-    "edges": 183931,
-    "transitions": 224745,
+    "states": 64636,
+    "sources": 14128,
+    "edges": 184078,
+    "transitions": 224840,
     "actions": {
-      "ArchiveMember": 11275,
-      "Complete": 27914,
-      "EditBirth": 13423,
+      "ArchiveMember": 11282,
+      "Complete": 27941,
+      "EditBirth": 13428,
       "Reanchor": 4139,
       "RecalcApplyFinalize": 618,
       "RecalcGenerate": 55,
-      "RecalcSeal": 4815,
-      "RestoreMember": 2784,
-      "Revert": 7252,
-      "ShiftSolo": 111656
+      "RecalcSeal": 4823,
+      "RestoreMember": 2782,
+      "Revert": 7246,
+      "ShiftSolo": 111764
     },
     "outcomes": {
-      "advanced": 3727,
+      "advanced": 3735,
       "completed": 508,
-      "guide_anchor_conflict": 5352,
-      "ok": 168531,
-      "past_window": 4560,
+      "guide_anchor_conflict": 5360,
+      "ok": 168569,
+      "past_window": 4653,
       "superseded": 1253
     }
   },
   "sha256": {
-    "states": "a9f3c3e2c2eb9a2547d94141b6a2f184b68a19245aa44cfef66957ab5c158a16",
-    "edges": "036f366596e3eced7c2127655d86a861fd4699589d66465b0fb660e703e0405c"
+    "states": "d2b2b37026fbb29ea6fefee841ef88531ac3faae9622a91922e78e81b8d2ef2a",
+    "edges": "6f18ca3e9a94f86eb9a74a38806b48807ea50657d8cbb8d9cec2ccde5b7d26ff"
   }
 }

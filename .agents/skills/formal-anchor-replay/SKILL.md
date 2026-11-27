@@ -36,7 +36,7 @@ python3 -I .agents/skills/formal-anchor-replay/gen-anchor-table.py --oracle /tmp
 
 ## The Table and the goldens (step 6)
 
-The Table comes from the calendar oracle (clean room, design-calendar v2), not from the lane-local fallback. The oracle gives every Guide row the model needs. The header of `AnchorTable.tla` names the oracle commit (22827811).
+The Table comes from the calendar oracle (clean room, design-calendar v2), not from the lane-local fallback. The oracle gives every Guide row the model needs. The header of `AnchorTable.tla` names the oracle commit (7435bedf).
 
 Two ASSUMEs run at parse time:
 
@@ -51,11 +51,11 @@ Two ASSUMEs run at parse time:
   - G-7 B2, R2, +1 month: 04-30..05-29
   - G-8 B2, R2, +1 month +1 month = one +2 month offset: 05-31..06-29, not 05-30 (no drift)
   - G-9 B2, R2, +1 month then -1 month: back to 03-31..04-29
-  - G-10 B1, R2, -1 day: 02-28..03-27. This is the oracle lane's reading of G36 for a day move, not the owner's words. The code writes 02-28..03-30.
+  - G-10 B1, R2, -1 day: 02-28..03-30. A day move keeps the day count (owner decision 2026-11-25), as the code writes.
   - G-11 B1, R1, +1 month: 03-19..03-25 (7 days kept)
   - G-12 B1, R1, +37 days (a pinned-bridge offset): 03-28..04-03
 
-**The model's `Resolve` follows the contract, not the code, for the window end.** Owner decision G36 (SR-023): the end is the rule's duration from the shifted start. The code's `resolveWindow` moves the offset-zero end by the offset. They differ only for a month duration (R2): 34 of the 205 rows with |m| + |d| <= 4. The oracle's Node ledger already pins the code value (calendar-oracle-known.json in the functions test folder, CR-022/CR-043, on branch `formal/calendar-oracle`). codetoday.cfg does not carry this difference: no fix flag models it.
+**The model's `Resolve` follows the contract, not the code, for the window end.** Owner decision G36 (SR-023): for the month part of the offset, the end is the rule's duration from the shifted start. Owner decision 2026-11-25: the day part moves both ends by the same days. The code's `resolveWindow` moves the offset-zero end by the whole offset. They differ only for a month offset of a month duration (R2): 11 of the 205 rows with |m| + |d| <= 4 (34 before the 2026-11-25 decision). The oracle's Node ledger already pins the code value (calendar-oracle-known.json in the functions test folder, CR-022/CR-043, on branch `formal/calendar-oracle`). codetoday.cfg does not carry this difference: no fix flag models it.
 
 ## What the model checks (step 7)
 
@@ -128,7 +128,7 @@ Each edge of the three graphs goes through the real code once, in Node or in Swi
 - **Swift** (`parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift`, driver `FormalAnchorGraphDriver.swift`). It drives the client edges through the app code: shifts through ScheduleEditViewModel and FamilyDataStore, Complete and Revert through `toggleTodo`, archive and restore through `TodoRepository.clientLifecycleFields` (a restore with the anchor Member and subscription documents that `TodoRestoreWindow.anchorDocumentIds` names, as the restore transaction reads them, so the Q-07 recompute runs and the written window is compared), EditBirth through `FamilyRepository.memberBirthDateUpdate`, SubscribeStale through `FamilyDataStore.createFromGuide` and `TodoRepository.guideCreatePayload`. The model's SubscribeStale always creates the target, so the SR-029 drop of an item whose window has ended has no edge; the replay does not check it. The created Todo's prev, byCascade and due are the driver's literals, so their compare checks the driver only. It counts the server edges and leaves them to Node. Edges with the same Swift input run once and are compared one by one. Every step compares status, due, start, end and intent of every Todo; EditBirth also compares the member fields; archive, restore and create also compare prev and byCascade.
 - **due is partly tautological** in both: the drivers compute it from the status change by the model's own rule. Its compare proves only that the status changes agree.
 
-**Shard tiers.** The Swift graphs are cut into shards (`shardCounts`: shift 128, shapes 16, recalc 128). The unit pass runs every 16th shard (17 shards). The full merge gate (`scripts/local-build.sh --gate`) adds an anchor pass after the unit pass. It runs the other 255 shards in a test process of its own (`TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest`) with its own limit (`scripts/build/lib/anchor-timeout.sh`: 2700 s on Apple silicon, 6000 s on Intel). So the gate runs each shard once, and the unit pass keeps its limit. The shards do not run in parallel: the suite runs on the main actor (FamilyDataStore), and the M4 allows one simulator.
+**Shard tiers.** The Swift graphs are cut into shards (`shardCounts`: shift 128, shapes 16, recalc 128). The unit pass runs every 16th shard (17 shards). The full merge gate (`scripts/local-build.sh --gate`) adds an anchor pass after the unit pass. It runs the other 255 shards in a test process of its own (`TEST_RUNNER_PARENTODO_ANCHOR_REPLAY=rest`) with its own limit (`scripts/build/lib/anchor-timeout.sh`: 13500 s on Apple silicon, 30000 s on Intel). So the gate runs each shard once, and the unit pass keeps its limit. Since 2026-11-26 the anchor pass is off by owner order (v1 ships without Guides): `GATE_ANCHOR_REPLAY_PASS=on` in `scripts/build/local-build.sh` turns it back on, and while it is off every `--gate` run prints `ANCHOR REPLAY PASS OFF ...`. The unit pass's every-16th shards still run. The shards do not run in parallel: the suite runs on the main actor (FamilyDataStore), and the M4 allows one simulator.
 
 **Known differences.** Each difference must be owned by a decided rule. A code lane that implements a rule deletes it from both lists and re-pins.
 

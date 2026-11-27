@@ -180,5 +180,19 @@
     "to": "js: checks.d/64-tight-bounds.sh is the only 64 check, is executable and runs this check on PARENTODO_CHECK_ROOT",
     "reason": "Train 1 (merged in this commit's parent) added checks.d/63-test-renames.sh, so the tight-bounds hook moved to 64; the title names the hook file, so it follows. The test still proves the hook is alone at its number, executable, and runs the check.",
     "commit": "47c06aa95a640e5650f31e6e1a3be3af69b23ce1"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: a vanished line passes and is reported on the terminal",
+    "to": "js: DOC_LINE_DRIFT: a vanished line fails with the by-hand message",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
+  },
+  {
+    "file": "scripts/verify/check-doc-line-cites.test.js",
+    "from": "js: DOC_LINE_DRIFT: text that is not unique in the parent is not judged",
+    "to": "js: DOC_LINE_DRIFT: text that is not unique in the parent fails by hand once it leaves the cited line",
+    "reason": "train 3 B1: a cite whose text left its line now fails instead of a terminal note; the test pins the failure",
+    "commit": "84991a5fc7a9b3ad0dcbbd3e5b2f1041135bc451"
   }
 ]

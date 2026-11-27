@@ -13,7 +13,7 @@
 - Q7 (a): Crash Data를 linked로 고친다.
 - FirebaseSessions는 인벤토리가 찾은 의존성이다(인벤토리 2.4a). 그것을 Performance Data로 선언하는 것은 오너 결정이 아니라 이 문서의 제안이다(Q3).
 
-이 기준 커밋에는 **ATT 코드가 아직 있다**(`Sources/Views/Auth/ATTPromptView.swift:66`, `Sources/App/RootView.swift:47`, `Resources/Info.plist:37`). 앱 안 계정 삭제도 아직 없다. 두 변경 뒤에 달라지는 점은 5절에 적는다.
+이 기준 커밋에는 **ATT 코드가 아직 있다**(`Sources/Views/Auth/ATTPromptView.swift:66`, `Sources/App/RootView.swift:45`, `Resources/Info.plist:37`). 앱 안 계정 삭제도 아직 없다. 두 변경 뒤에 달라지는 점은 5절에 적는다.
 
 ## 1. ASC 질문의 순서
 
@@ -49,16 +49,16 @@ ASC 화면의 질문 문구는 위 도움말 페이지에 그대로 나오지 �
 
 | ASC 데이터 종류(분류) | 수집 | 용도 | Linked | 추적 | 인벤토리 | 코드 근거 |
 |---|---|---|---|---|---|---|
-| Name (Contact Info) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #1 | `Sources/Repositories/FamilyCreation.swift:26, 71, 109` Member `name`, `firestore.rules:1081` |
-| Email Address (Contact Info) | 예 | App Functionality | 예 | 아니오 | 2.1, 2.2 | `Sources/Repositories/UserRepository.swift:86` `users/{uid}.email` |
+| Name (Contact Info) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #1 | `Sources/Repositories/FamilyCreation.swift:26, 71, 109` Member `name`, `firestore.rules:1096-1097` |
+| Email Address (Contact Info) | 예 | App Functionality | 예 | 아니오 | 2.1, 2.2 | `Sources/Repositories/UserRepository.swift:89` `users/{uid}.email` |
 | Sensitive Info | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #3 | `Sources/Models/ScheduleResolver.swift:149` "For pregnant members, birthDate stores the due date", `FamilyCreation.swift:112` `is_born` |
-| Other User Content (User Content) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #4 | 사용자가 쓴 Todo 제목: 사용자 정의 Todo 생성 `Sources/Repositories/TodoRepositoryOperationTransactions.swift:254-260`(`customTodoDocumentData`), 작업 payload의 `title`(`firestore.rules:854-857`). 메모: `Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:22-63`, 제목·메모 수정 Rules `firestore.rules:729`. Guide의 검진·접종 Todo 완료 기록도 여기에 든다(오너 Q4, Health가 아님) |
-| User ID (Identifiers) | 예 | App Functionality, Analytics | 예 | 아니오 | 2.1, 2.3, 2.4, 2.8 | `UserRepository.swift:85` uid, `Sources/ViewModels/LoginViewModel.swift:109, 141` Crashlytics uid, `Sources/Repositories/AnalyticsRepository.swift:46` `family_id` 사용자 속성, `functions/src/callable-logging.js:23` 서버 로그 uid |
+| Other User Content (User Content) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #4 | 사용자가 쓴 Todo 제목: 사용자 정의 Todo 생성 `Sources/Repositories/TodoRepositoryOperationTransactions.swift:254-260`(`customTodoDocumentData`), 작업 payload의 `title`(`firestore.rules:865-868`). 메모: `Sources/Repositories/TodoRepositoryCustomTodoEdit.swift:22-63`, 제목·메모 수정 Rules `firestore.rules:740`. Guide의 검진·접종 Todo 완료 기록도 여기에 든다(오너 Q4, Health가 아님) |
+| User ID (Identifiers) | 예 | App Functionality, Analytics | 예 | 아니오 | 2.1, 2.3, 2.4, 2.8 | `UserRepository.swift:88` uid, `Sources/ViewModels/LoginViewModel.swift:114, 158` Crashlytics uid, `Sources/Repositories/AnalyticsRepository.swift:46` `family_id` 사용자 속성, `functions/src/callable-logging.js:23` 서버 로그 uid |
 | Device ID (Identifiers) | 예 | Analytics, App Functionality | 예 | 아니오 | 2.3, 5.1 #5 | GA가 자동으로 붙이는 앱 인스턴스 id(SDK 동작, 코드 호출 없음). `AnalyticsRepository.swift:46`가 같은 기록에 `family_id`를 붙인다. Crashlytics·FirebaseSessions의 설치 수준 id(Crashlytics Installation UUID, Firebase installation ID, 인벤토리 2.4)가 App Functionality 용도다 |
 | Product Interaction (Usage Data) | 예 | Analytics | 예 | 아니오 | 2.3 | `AnalyticsRepository.swift:39-43` `screen_view` |
-| Crash Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4, 5.2 #8 | `LoginViewModel.swift:109, 141` `CrashLogger.setUserID` |
+| Crash Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4, 5.2 #8 | `LoginViewModel.swift:114, 158` `CrashLogger.setUserID` |
 | Performance Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4a, 5.1 #6a | Crashlytics 링크(`parentodo-ios/project.yml:54-55`)가 FirebaseSessions를 끌어온다(firebase-ios-sdk 13.1.1 `Package.swift`) |
-| Other Diagnostic Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4, 2.8, 5.2 #10 | `Sources/Models/DiagnosticEvent.swift:8-27` 비치명 오류 context. 그 context에 uid 앞 8자가 들어간다(예: `UserRepository.swift:57`). `callable-logging.js:23, 39-42` callable 로그의 uid와 입력·출력. Firebase Auth가 몇 주 보관하는 로그인 IP 주소(남용 방지, 인벤토리 2.2)도 여기에 든다(오너 Q5) |
+| Other Diagnostic Data (Diagnostics) | 예 | App Functionality | 예 | 아니오 | 2.4, 2.8, 5.2 #10 | `Sources/Models/DiagnosticEvent.swift:8-27` 비치명 오류 context. 그 context에 uid 앞 8자가 들어간다(예: `UserRepository.swift:60`). `callable-logging.js:23, 39-42` callable 로그의 uid와 입력·출력. Firebase Auth가 몇 주 보관하는 로그인 IP 주소(남용 방지, 인벤토리 2.2)도 여기에 든다(오너 Q5) |
 | Other Data Types (Other Data) | 예 | App Functionality | 예 | 아니오 | 2.1, 5.1 #2 | `FamilyCreation.swift:26, 109` `gender`, `Sources/Repositories/FamilyRepository.swift:171` `birth_date` |
 
 결정과 제안의 구분:
@@ -71,12 +71,12 @@ ASC 화면의 질문 문구는 위 도움말 페이지에 그대로 나오지 �
 
 종류별 메모:
 
-- **Name.** Apple 정의 "Such as first or last name". 부모와 아이 Member의 이름이다. Rules가 필수로 요구한다(`firestore.rules:1086` `hasAll(['name', 'role'])`).
+- **Name.** Apple 정의 "Such as first or last name". 부모와 아이 Member의 이름이다. Rules가 필수로 요구한다(`firestore.rules:1102` `hasAll(['name', 'role'])`).
 - **Sensitive Info.** Apple 정의에 "pregnancy or childbirth information"이 들어 있다. 아직 태어나지 않은 아이의 출산 예정일과 `is_born == false`가 여기에 해당한다.
 - **Other Data Types.** Apple 정의 "Any other data types not mentioned". 태어난 아이의 생일과 성별이다. 생일은 Apple의 다른 분류에 맞는 항목이 없다(판단).
 - **User ID의 Analytics 용도.** Analytics는 `setUserID`를 쓰지 않는다(인벤토리 2.3). 하지만 가족 문서 id(`family_id`)를 사용자 속성으로 단다. Apple 정의 "other user- or account-level ID"에 들어맞으므로 Analytics 용도를 남긴다. 지금 매니페스트도 같다.
 - **Product Interaction의 용도.** 지금 매니페스트는 App Functionality와 Analytics다. 화면 조회 이벤트는 앱 기능에 쓰이지 않으므로 Analytics만 남긴다(오너 Q1).
-- **Device ID.** 오너 결정은 Analytics 앱 인스턴스 id다. DeviceCheck 토큰(App Check, `Sources/App/ParentodoApp.swift:30, 80`)은 정품 확인용 단기 토큰이라 선언하지 않는다(인벤토리 2.5, 오너 Q3). Crashlytics도 기기 수준 id(Crashlytics Installation UUID, Firebase installation ID)를 90일 보관한다(인벤토리 2.4 인용). 이 용도로 App Functionality를 더한다(오너 Q2).
+- **Device ID.** 오너 결정은 Analytics 앱 인스턴스 id다. DeviceCheck 토큰(App Check, `Sources/App/ParentodoApp.swift:26, 51`)은 정품 확인용 단기 토큰이라 선언하지 않는다(인벤토리 2.5, 오너 Q3). Crashlytics도 기기 수준 id(Crashlytics Installation UUID, Firebase installation ID)를 90일 보관한다(인벤토리 2.4 인용). 이 용도로 App Functionality를 더한다(오너 Q2).
 - **선언하지 않는 것.**
   - IP 주소: Apple은 "Declare the relevant data types based on how you use IP address, such as precise location, coarse location, device ID, or diagnostics."라고 한다. 또 "if an authentication token or IP address is sent on a server call and not retained ... you do not need to disclose this"라고 한다(app-privacy-details). 이 앱은 IP를 위치로 쓰지 않는다. Firebase Auth는 IP를 "a few weeks" 보관한다(인벤토리 2.2). 처리방침 초안도 이를 적는다. IP는 위치로 쓰지 않으므로 Other Diagnostic Data에 포함해 답한다(오너 Q5). Coarse Location으로 선언하지 않는다.
   - Coarse Location: 예전 사용자 문서의 `lastLoginCity`·`lastLoginCountry`는 이 버전이 수집하지 않는다(인벤토리 2.1). ASC 도움말은 "make sure your responses reflect the data collected only from that app version"이라고 한다. 남은 값 정리는 인벤토리 Q6이다.
@@ -234,8 +234,8 @@ Apple: "Third-party SDKs need to provide their own privacy manifest files that r
 - 함께 지울 것(이 기준 커밋의 위치):
   - `Resources/Info.plist:37` `NSUserTrackingUsageDescription`과 `en/ja/ko.lproj/InfoPlist.strings`의 같은 키.
   - `parentodo-ios/project.yml:62` `AppTrackingTransparency.framework`.
-  - `Sources/App/RootView.swift:47` `ATTPromptView` 호출과 `Sources/Views/Auth/ATTPromptView.swift`.
-  - `UserRepository.swift:104` `attConsentStatus` 쓰기, `Sources/Models/ParentodoUser.swift:13` 필드, Rules의 값 검증(인벤토리 2.6).
+  - `Sources/App/RootView.swift:45` `ATTPromptView` 호출과 `Sources/Views/Auth/ATTPromptView.swift`.
+  - `UserRepository.swift:107` `attConsentStatus` 쓰기, `Sources/Models/ParentodoUser.swift:13` 필드, Rules의 값 검증(인벤토리 2.6).
   - 기존 사용자 문서에 남은 `attConsentStatus` 값(정리 스크립트 필요 여부는 별도 판단).
 - 개인정보처리방침 초안(`parentodo-web/public/privacy.html`, `docs/privacy-policy` 레인)에 ATT 문구가 있으면 함께 고친다.
 
@@ -257,7 +257,7 @@ Apple: "Third-party SDKs need to provide their own privacy manifest files that r
 - 처리방침에만 있는 것:
   - 로그인 IP 주소(Firebase Auth). 라벨 답은 Q5다.
   - Google 로그인의 이름과 프로필 사진 링크(Auth가 보관). 이름은 Name에 들어간다. 사진은 링크(URL)만 있고 앱이 사진을 받지 않으므로 Photos or Videos로 답하지 않는다(판단).
-  - 기기 언어·지역, 가입일, 마지막 로그인일, 설정 완료 여부(`UserRepository.swift:70, 85-89`). Apple 분류에 맞는 항목이 없어 Other Data Types에 함께 든다고 본다(판단).
+  - 기기 언어·지역, 가입일, 마지막 로그인일, 설정 완료 여부(`UserRepository.swift:73, 88-92`). Apple 분류에 맞는 항목이 없어 Other Data Types에 함께 든다고 본다(판단).
   - DeviceCheck 토큰. 라벨에서는 선언하지 않는다(오너 Q3).
   - 초대 코드. 계정과 이어진 앱 기능 데이터이고, 기존 종류(User ID, Other User Content) 밖의 운영 데이터다. 따로 답하지 않는다(판단).
 - 라벨에만 있는 것: 없다.
