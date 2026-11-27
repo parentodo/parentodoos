@@ -347,17 +347,19 @@ function skipShellOptions(rest, at) {
 // assigns collects the VAR=value words in front of the program, env's included.
 // unread collects the words whose effect the guard cannot read: a program word that is not literal, source or . of a
 // file, xargs in front of a program that runs or is judged by its words, and an alias.
+// "X=1", "X+=1", "a[1]=x", "X+=(a)": an assignment in front of the program.
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/;
 function unwrap(tokens, assigns = [], unread = []) {
   const unwrapped = unwrapWords(tokens, assigns, unread);
   // bash expands PS4, $( ) included, before each command it traces.
-  const prompts = assigns.filter((word) => /^(PS[0-4]|PROMPT_COMMAND)=/.test(word)).map((word) => word.slice(word.indexOf("=") + 1));
+  const prompts = assigns.filter((word) => /^(PS[0-4]|PROMPT_COMMAND)\+?=/.test(word)).map((word) => word.slice(word.indexOf("=") + 1));
   return prompts.length ? { ...unwrapped, inner: [...unwrapped.inner, ...prompts] } : unwrapped;
 }
 
 function unwrapWords(tokens, assigns, unread) {
   let rest = tokens.slice();
   for (;;) {
-    while (rest.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
+    while (rest.length && (ASSIGNMENT.test(rest[0]) || COMMAND_KEYWORDS.has(rest[0]))) {
       const word = rest.shift();
       if (word.includes("=")) assigns.push(word);
     }
@@ -384,6 +386,8 @@ function unwrapWords(tokens, assigns, unread) {
         if (values.has(flag) && rest.length) rest.shift();
       }
       if ((name === "timeout" || name === "gtimeout") && rest.length && /^\d/.test(rest[0])) rest.shift();
+      // env takes any word with "=" as an assignment ("X.Y=1"), not only a shell name.
+      while (name === "env" && rest.length && rest[0].includes("=")) assigns.push(rest.shift());
       if (name === "xargs" && rest.length && (XARGS_UNREAD.has(basename(rest[0])) || /^git-/.test(basename(rest[0])))) unread.push("xargs " + rest[0]);
       continue;
     }
