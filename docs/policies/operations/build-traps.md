@@ -10,7 +10,7 @@
 
 ## Firebase
 
-- Worktree 빌드는 GoogleService-Info plist 복사 + xcodegen 재실행 필요
+- Worktree 빌드는 xcodegen 전에 `Parentodo/Resources/GoogleService-Info.plist`(git 제외)가 있어야 한다. 같은 체크아웃의 추적 파일 `GoogleService-Info-dev.plist`에서 복사하며, `scripts/build/local-build.sh`는 이 복사를 스스로 한다
 - `firestore:rules`는 default DB만 배포 → `firestore:<databaseId>` 사용
 - Firebase CLI `activeProjects` 캐시가 잘못된 프로젝트로 배포할 수 있음 → `firebase use` 확인
 - struct 프로퍼티 기본값에서 Firebase 객체 생성 금지 (init()보다 먼저 실행됨)
