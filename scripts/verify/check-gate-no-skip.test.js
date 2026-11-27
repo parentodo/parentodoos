@@ -186,7 +186,7 @@ test("a stamp read in an inline project.yml build phase, or in a script it runs,
   fx.edit("parentodo-ios/project.yml", "          set -euo pipefail\n          /bin/bash \"${SRCROOT}/scripts/check-habit-identifiers.sh\"\n", "          set -euo pipefail\n          [ -f \"$DERIVED_FILE_DIR/extra.stamp\" ] && exit 0\n          /bin/bash \"${SRCROOT}/../scripts/build/phase-extra.sh\"\n          /bin/bash \"${SRCROOT}/scripts/check-habit-identifiers.sh\"\n");
   fx.put("scripts/build/phase-extra.sh", "#!/bin/bash\n" + STAMP_EXIT);
   const found = fx.problems().join("\n");
-  assert.match(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads a stamp, pass or cache \(\[ -f "\$DERIVED_FILE_DIR\/extra\.stamp" \] && exit 0\) in its top level, .* at parentodo-ios\/project\.yml:\d+\. /m);
+  assert.match(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads a stamp, pass or cache \(\[ -f "\$DERIVED_FILE_DIR\/extra\.stamp" \] && exit 0\) in the phase \[Audit\] Check notification and mutation contracts, .* at parentodo-ios\/project\.yml:\d+\. /m);
   readsIn(found, "scripts/build/phase-extra.sh");
 });
 
@@ -232,33 +232,79 @@ test("a .timestamp, .sha, .done, -nt, .cache, gate-stamp and JS CACHE read fails
   assert.match(found, /^GATE-NO-SKIP: scripts\/verify\/check-localization-tables\.js reads a stamp, pass or cache \(const CACHE = /m);
 });
 
-// Pre-review attack r4 of gate-no-stamp, N1: XcodeGen accepts these forms, and check 76 read only "script: |" blocks.
+// Pre-review attack r4 of gate-no-stamp, N1, and r2 of gate-no-stamp-2, Q1, Q2 and Q11: check 76 read project.yml as
+// text, so a script XcodeGen takes in another YAML form, list or key went unseen. It now reads the parsed file.
 const READ = '[ -f "$DERIVED_FILE_DIR/extra.stamp" ] && exit 0';
-const YML_FORMS = {
-  "folded block": ["phase", `      - name: "[Extra]"\n        script: >\n          ${READ}\n`],
-  "indentation indicator": ["phase", `      - name: "[Extra]"\n        script: |2\n          ${READ}\n`],
-  "block with a comment": ["phase", `      - name: "[Extra]"\n        script: | # why\n          ${READ}\n`],
-  "list item key": ["phase", `      - script: |\n          ${READ}\n        name: "[Extra]"\n`],
-  "script path": ["phase", '      - name: "[Extra]"\n        path: ../scripts/build/phase-extra.sh\n'],
-  "multi-line quoted script": ["phase", `      - name: "[Extra]"\n        script: "set -e\n          ${READ}"\n`],
-  "flow mapping": ["phase", `      - {name: "[Extra]", script: "${READ.replace(/"/g, "'")}"}\n`],
-  "alias": ["phase", '      - name: "[Extra]"\n        script: *extra\n'],
-  "include": ["top", "include:\n  - extra.yml\n"],
-  "scheme preActions": ["end", `\nschemes:\n  Extra:\n    build:\n      preActions:\n        - script: |\n            ${READ}\n`],
-  "postCompileScripts in a target of its own": ["end", `\ntargets:\n  X:\n    postCompileScripts:\n      - script: ${READ}\n`],
+const PHASE_FILE = "scripts/build/phase-extra.sh";
+const PHASE_MARK = "    settings:\n      base:\n        # Xcode 27.3";
+const TARGET_MARK = "targets:\n  Parentodo:\n";
+const OPTIONS_MARK = "  generateEmptyDirectories: true\n";
+const SCHEMES_MARK = "\nschemes:\n";
+const at = (mark, yaml) => (text) => text.replace(mark, () => (mark === PHASE_MARK ? yaml + "\n" + mark : mark === SCHEMES_MARK ? "\n" + yaml + mark : mark + yaml));
+const ymlCase = (t, change) => {
+  const fx = tree(t);
+  fx.put(PHASE_FILE, "#!/bin/bash\n" + STAMP_EXIT);
+  const rel = "parentodo-ios/project.yml";
+  const text = fs.readFileSync(fx.file(rel), "utf8");
+  for (const mark of [PHASE_MARK, TARGET_MARK, OPTIONS_MARK, SCHEMES_MARK]) assert.ok(text.includes(mark), "project.yml no longer holds: " + mark);
+  fs.writeFileSync(fx.file(rel), change(text));
+  const found = fx.problems().join("\n");
+  assert.doesNotMatch(found, /could not be read as YAML/);
+  return found;
+};
+const YML_READS = {
+  "folded block": at(PHASE_MARK, `      - name: "[Extra]"\n        script: >\n          ${READ}\n`),
+  "indentation indicator": at(PHASE_MARK, `      - name: "[Extra]"\n        script: |2\n          ${READ}\n`),
+  "block with a comment": at(PHASE_MARK, `      - name: "[Extra]"\n        script: | # why\n          ${READ}\n`),
+  "list item key": at(PHASE_MARK, `      - script: |\n          ${READ}\n        name: "[Extra]"\n`),
+  "one-line list item key (k1c)": at(TARGET_MARK, `    postBuildScripts:\n      - script: test -f "$DERIVED_FILE_DIR/extra.stamp" && exit 0\n        name: "[Extra]"\n`),
+  "multi-line quoted script": at(PHASE_MARK, `      - name: "[Extra]"\n        script: "set -e\n          ${READ.replace(/"/g, "'")}"\n`),
+  "escaped letter in a quoted script": at(PHASE_MARK, '      - name: "[Extra]"\n        script: "[ -f \\"$DERIVED_FILE_DIR/extra.\\x73tamp\\" ] && exit 0"\n'),
+  "flow mapping": at(PHASE_MARK, `      - {name: "[Extra]", script: "${READ.replace(/"/g, "'")}"}\n`),
+  "list key with a comment": at(TARGET_MARK, `    postBuildScripts: # extra\n      - name: "[Extra]"\n        script: |\n          ${READ}\n`),
+  "quoted list key": at(TARGET_MARK, `    "postBuildScripts":\n      - name: "[Extra]"\n        script: |\n          ${READ}\n`),
+  "build rule": at(TARGET_MARK, `    buildRules:\n      - filePattern: "*.extra"\n        script: |\n          ${READ}\n`),
+  "target scheme action": at(TARGET_MARK, `    scheme:\n      preActions:\n        - script: |\n            ${READ}\n`),
+  "scheme action": at(SCHEMES_MARK, `aggregateTargets:\n  Extra:\n    scheme:\n      postActions:\n        - name: x\n          script: "${READ.replace(/"/g, "'")}"\n`),
+  "postGenCommand": at(OPTIONS_MARK, `  postGenCommand: '${READ}'\n`),
+};
+const YML_FOLLOWS = {
+  "phase path (k1k: postCompileScripts)": at(TARGET_MARK, "    postCompileScripts:\n      - name: \"[Extra]\"\n        path: ../" + PHASE_FILE + "\n"),
+  "flow phase list with a path": at(TARGET_MARK, "    postBuildScripts: [{name: \"[Extra]\", path: ../" + PHASE_FILE + "}]\n"),
+  "aggregate target buildScripts path": at(SCHEMES_MARK, "aggregateTargets:\n  Extra:\n    buildScripts:\n      - name: \"[Extra]\"\n        path: ../" + PHASE_FILE + "\n"),
+  "preGenCommand": at(OPTIONS_MARK, "  preGenCommand: /bin/bash ../" + PHASE_FILE + "\n"),
+};
+test("a stamp read in a project.yml build phase, build rule, scheme action or gen command fails in any YAML form, and a phase file is followed", (t) => {
+  for (const [form, change] of Object.entries(YML_READS)) assert.match(ymlCase(t, change), /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads a stamp, pass or cache \(.*extra\.stamp.* at parentodo-ios\/project\.yml:\d+\. /m, form + ": the read was not seen");
+  for (const [form, change] of Object.entries(YML_FOLLOWS)) readsIn(ymlCase(t, change), PHASE_FILE);
+});
+
+const YML_UNREAD = {
+  "include": (text) => "include:\n  - extra.yml\n" + text,
+  "legacy target": (text) => text.replace(TARGET_MARK, () => "targets:\n  Extra:\n    type: \"\"\n    platform: iOS\n    legacy:\n      toolPath: /bin/bash\n      arguments: ../" + PHASE_FILE + "\n" + TARGET_MARK.slice("targets:\n".length)),
+  "alias": (text) => "x-extra: &extra\n  - name: \"[Extra]\"\n" + at(TARGET_MARK, "    postBuildScripts: *extra\n")(text),
+  "merge key": (text) => "x-extra: &extra\n  postBuildScripts: []\n" + at(TARGET_MARK, "    <<: *extra\n")(text),
+  "unknown phase key": at(PHASE_MARK, '      - name: "[Extra]"\n        command: ../' + PHASE_FILE + "\n"),
+  "phase shell that is a repo file": at(PHASE_MARK, '      - name: "[Extra]"\n        shell: ../' + PHASE_FILE + "\n        script: echo ok\n"),
+  "phase file that does not exist": at(PHASE_MARK, '      - name: "[Extra]"\n        path: ../scripts/build/gone.sh\n'),
+  "script key outside a phase": at(TARGET_MARK, "    script: echo ok\n"),
 };
 test("a project.yml build phase or scheme action written in a form check 76 does not read fails, naming the line", (t) => {
-  for (const [form, [where, yaml]] of Object.entries(YML_FORMS)) {
-    const fx = tree(t);
-    const rel = "parentodo-ios/project.yml";
-    const text = fs.readFileSync(fx.file(rel), "utf8");
-    const mark = "    settings:\n      base:\n        # Xcode 27.3";
-    assert.ok(text.includes(mark));
-    fs.writeFileSync(fx.file(rel), where === "phase" ? text.replace(mark, () => yaml + "\n" + mark) : where === "top" ? yaml + text : text + yaml);
-    const found = fx.problems().join("\n");
-    assert.match(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml:\d+ /m, form + " was not reported");
-    assert.doesNotMatch(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads /m, form + ": the read is not scanned, only the form is reported");
-  }
+  for (const [form, change] of Object.entries(YML_UNREAD)) assert.match(ymlCase(t, change), /^GATE-NO-SKIP: parentodo-ios\/project\.yml:\d+ /m, form + " was not reported");
+});
+
+// The [Lint] SwiftLint phase tests MERGE_GATE. Read as one top level, that test cleared every read 20 lines around it.
+test("a MERGE_GATE test in one project.yml phase does not clear a read in the next phase", (t) => {
+  const found = ymlCase(t, (text) => text.replace('      - name: "[Arch] Detect Test-Only Symbols"\n        script: |\n          set -e\n', (m) => m + "          " + READ + "\n"));
+  assert.match(found, /^GATE-NO-SKIP: parentodo-ios\/project\.yml reads a stamp, pass or cache \(.*extra\.stamp.*\) in the phase \[Arch\] Detect Test-Only Symbols, /m);
+});
+
+test("check 76 fails when ruby cannot read project.yml", (t) => {
+  const fx = tree(t);
+  const saved = process.env.PATH;
+  t.after(() => (process.env.PATH = saved));
+  process.env.PATH = path.dirname(process.execPath);
+  assert.match(fx.problems().join("\n"), /^GATE-NO-SKIP: parentodo-ios\/project\.yml could not be read as YAML by ruby /m);
 });
 
 // N8: the --staged entry for project.yml, so a commit that touches only it still runs check 76.
