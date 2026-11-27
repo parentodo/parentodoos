@@ -5,16 +5,8 @@
 # recorded per run and digest in one folder for every worktree of the checkout, because the key is content:
 # <git common dir>/parentodo-replay-cache, beside the render stamps of lib/render-skip.sh.
 # PARENTODO_REPLAY_CACHE_DIR names another folder, except in the merge gate (MERGE_GATE=true) and the nightly tier, which
-# always use the checkout's own folder: a folder no guard knows would let a hand-written stamp skip a suite.
+# always use the checkout's own folder.
 # PARENTODO_REPLAY_NO_CACHE=1 runs everything and still records.
-# A stamp is "<digest> <date> <time> <seconds> <commit> <run>": the commit is HEAD of the run that passed ("+changes"
-# when its worktree differed from HEAD) and the run names that build. A stamp without both is no hit, and the hit line
-# names the run, commit, key and folder. GIT_DIR and GIT_COMMON_DIR never move the folder: every git call here reads
-# $REPO_DIR itself.
-# The merge gate (MERGE_GATE=true) reads no stamp: it runs every row it loads and still records its passes for lanes.
-# A stamp is a file its own user can write, so no check here could make a gate hit trustworthy (review r3 B5); a hit
-# saved the gate about 1 minute (the state graph row runs beside the unit pass). The nightly runs with the cache off
-# too. The cache serves lane and local builds, where a hand-written stamp fools only that lane's own build.
 # Any failure to compute a key runs the suite. build/replay-inputs.js checks that the in= columns are complete.
 
 source "$SCRIPT_DIR/lib/input-digest.sh"
@@ -63,8 +55,7 @@ replay_git() {
   env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$REPO_DIR" "$@"
 }
 
-# True in the merge gate and the nightly, which read their own checkout's folder only.
-replay_cache_strict() {
+replay_cache_record_only() {
   [ "${MERGE_GATE:-false}" = true ] || [ "${PARENTODO_REPLAY_TIER:-gate}" = nightly ]
 }
 
@@ -72,7 +63,7 @@ replay_cache_strict() {
 replay_cache_dir() {
   local common
   if [ -n "${PARENTODO_REPLAY_CACHE_DIR:-}" ]; then
-    if ! replay_cache_strict; then
+    if ! replay_cache_record_only; then
       printf '%s\n' "$PARENTODO_REPLAY_CACHE_DIR"
       return 0
     fi
@@ -121,7 +112,7 @@ caller env $ambient"
 # once, because the pass of another lane may prune the stored one before the coverage gate reads it, and touches the
 # recorded pass, so pruning drops the passes used least recently.
 replay_cache_prepare() {
-  local i digest stamp line copy fields why
+  local i digest stamp line copy why s_digest s_date s_time s_seconds s_commit s_run
   REPLAY_RUN_DIGESTS=()
   REPLAY_RUN_HITS=()
   for i in "${!REPLAY_RUN_NAMES[@]}"; do
@@ -145,9 +136,13 @@ replay_cache_prepare() {
     return 0
   fi
   local read_cache=true
-  if [ "${MERGE_GATE:-false}" = true ]; then
+  if replay_cache_record_only; then
     read_cache=false
-    log "replay cache not read in the merge gate: every replay row it loads runs, and its passes are still recorded"
+    if [ "${MERGE_GATE:-false}" = true ]; then
+      log "replay cache not read in the merge gate: every replay row it loads runs, and its passes are still recorded"
+    else
+      log "replay cache not read in the nightly: every replay suite runs, and its passes are still recorded"
+    fi
   elif [ "${PARENTODO_REPLAY_NO_CACHE:-0}" = 1 ]; then
     read_cache=false
     log "replay cache not read: PARENTODO_REPLAY_NO_CACHE=1; every replay suite runs"
@@ -162,14 +157,14 @@ replay_cache_prepare() {
     stamp="$REPLAY_CACHE_DIR/replay-${REPLAY_RUN_NAMES[$i]}.$digest"
     line="$(cat "$stamp" 2>/dev/null || true)"
     copy="$TEST_OUTPUT_DIR/Parentodo-replay-${REPLAY_RUN_NAMES[$i]}.coverage.json"
-    read -r -a fields <<< "$line" || true
-    [ "${fields[0]:-}" = "$digest" ] || continue
+    read -r s_digest s_date s_time s_seconds s_commit s_run <<< "$line" || true
+    [ "$s_digest" = "$digest" ] || continue
     why=""
     if [ -L "$stamp" ] || [ -L "$stamp.coverage.json" ]; then
       why="a file of it is a symlink"
-    elif ! [[ "${fields[4]:-}" =~ ^[0-9a-f]{40}(\+changes)?$ ]]; then
+    elif ! [[ "$s_commit" =~ ^[0-9a-f]{40}(\+changes)?$ ]]; then
       why="it names no commit"
-    elif [ -z "${fields[5]:-}" ]; then
+    elif [ -z "$s_run" ]; then
       why="it names no run"
     # The coverage gate reads the recorded coverage in place of a result bundle, so a hit needs it too.
     elif ! cp "$stamp.coverage.json" "$copy" 2>/dev/null || [ ! -s "$copy" ]; then
@@ -181,7 +176,7 @@ replay_cache_prepare() {
     fi
     touch "$stamp" "$stamp.coverage.json" 2>/dev/null || true
     REPLAY_RUN_HITS[i]="$copy"
-    log "replay cache hit: ${REPLAY_RUN_NAMES[$i]} (digest $digest, commit ${fields[4]}, run ${fields[5]}, passed ${fields[1]} ${fields[2]}, in $REPLAY_CACHE_DIR)"
+    log "replay cache hit: ${REPLAY_RUN_NAMES[$i]} (digest $digest, commit $s_commit, run $s_run, passed $s_date $s_time, in $REPLAY_CACHE_DIR)"
   done
 }
 

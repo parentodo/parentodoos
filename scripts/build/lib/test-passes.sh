@@ -164,7 +164,7 @@ if phases_need_emulators; then
   # assertions into order-dependent failures.
   #
   # The render and felt suites in build/render-suites.txt are skipped while
-  # their inputs match the last passing unit pass that ran them (render-skip.sh).
+  # their inputs match the last passing unit pass that ran them (render-skip.sh), except in the merge gate.
   # The felt-scroll suite is off unless PARENTODO_FELT_SCROLL=1 (owner decision 2026-11-22).
   # The suites in build/replay-suites.txt leave this pass for runs of their own (lib/replay-pass.sh).
   # PARENTODO_REPLAY_ONLY=1 (verify/nightly-replays.sh) leaves the unit pass out; the coverage gate then has no unit

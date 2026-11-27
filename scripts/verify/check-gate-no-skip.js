@@ -1,0 +1,382 @@
+#!/usr/bin/env node
+// GATE-NO-SKIP (check 76): the merge gate runs everything, so no script it runs may read a stamp, a recorded pass or
+// a cache without a MERGE_GATE branch. The closure is every script a diff-risk.js GATES row names (a new row joins by
+// itself), local-build.sh with scripts/build/lib, preflight, run-checks.sh with checks.d, verify-arch.sh, the release
+// gate and parentodo-ios/scripts (the Xcode build phases), plus every script they source or run (pulled() below). A hit
+// is a line with a stamp, pass, .ok, pass-store ref, cache name or path, signature or "skipped:" word. It passes when its
+// function tests MERGE_GATE in a condition or calls a function of the same file that does (outside any function: such a
+// line within 20 lines); otherwise ALLOW must name the line with a reason. The words and the run forms are a heuristic,
+// and a static check sees that MERGE_GATE is tested, not that it gates the read: the behavior tests of each reader
+// prove that part.
+//   node scripts/verify/check-gate-no-skip.js [--root <dir>]
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+
+const FIXED = [
+  "scripts/build/local-build.sh",
+  "scripts/build/lib/*.sh",
+  "scripts/verify/preflight-doctor.sh",
+  "scripts/verify/preflight/*.sh",
+  "scripts/verify/run-checks.sh",
+  "scripts/verify/checks.d/*.sh",
+  "scripts/verify/verify-arch.sh",
+  "scripts/release/release-verify.sh",
+  "parentodo-ios/scripts/*.sh",
+];
+
+const HIT = [/(?<!time|gate-)stamp/i, /\.pass\b/, /refs\/parentodo-checks/, /refs\/gates/, /skipped:/, /\$\{?\w*cache\w*/i, /CACHE_DIR/, /\w\.signature\b/, /\/[\w.-]*\.ok\b|\w\.ok["'\x60]/, /Library\/Caches/, /\bcache_?dir\b/i];
+// A MERGE_GATE read counts only in a condition: [ ], [[ ]], test or case in shell; a comparison or an if ( in JS.
+const GATE_CONDITION = /\[\[?\s[^\]]*\$\{?MERGE_GATE\b[^\]]*\]|\btest\s[^;&|]*\$\{?MERGE_GATE\b|\bcase\s+"?\$\{?MERGE_GATE\b|env\.MERGE_GATE\s*[!=]==?|[!=]==?\s*process\.env\.MERGE_GATE\b|\bif\s*\(\s*!?\s*process\.env\.MERGE_GATE\b/;
+const TOP_WINDOW = 20;
+
+// file: a path from the top of the repo (* matches within one folder). scope: a function name, or "(top)" for the lines
+// outside any function. line: the exact trimmed line; lines: several, each of which must still match a hit. match: a
+// pattern the line must contain. Each entry must still match a hit.
+const PREFLIGHT_SKIPS = /record \w+ info true false "skipped: (no firestore config|gcloud missing|unreadable config|no functions package|no generated project|not a git checkout|no guard|no xcrun|no checker|source plist missing|no token source|no merge base|no project\.yml)" none/;
+const ALLOW = [
+  { file: "scripts/build/lib/input-digest.sh", scope: "input_stamp_path", lines: [
+    "input_stamp_path() {",
+  ], reason: "prints a stamp path; each caller reads it under its own MERGE_GATE branch" },
+  { file: "scripts/build/lib/render-skip.sh", scope: "render_stamp_name", lines: [
+    "render_stamp_name() {",
+    "printf 'parentodo-render-suites.%s.stamp\\n' \"$1\"",
+  ], reason: "prints a stamp name; render_skip_prepare reads the stamp under MERGE_GATE" },
+  { file: "scripts/build/lib/render-skip.sh", scope: "(top)", line: "RENDER_STAMP_GROUPS=()", reason: "declares the groups to stamp" },
+  { file: "scripts/build/lib/render-skip.sh", scope: "(top)", line: "RENDER_STAMP_DIGESTS=()", reason: "declares the keys to stamp" },
+  { file: "scripts/build/lib/render-skip.sh", scope: "render_skip_record_pass", lines: [
+    "[ \"${#RENDER_STAMP_GROUPS[@]}\" -gt 0 ] || return 0",
+    "while [ \"$i\" -lt \"${#RENDER_STAMP_GROUPS[@]}\" ]; do",
+    "group=\"${RENDER_STAMP_GROUPS[$i]}\"",
+    "if [ \"$now\" != \"${RENDER_STAMP_DIGESTS[$i]}\" ]; then",
+    "log \"render suites: inputs changed during the unit pass; no stamp written (group $group)\"",
+    "> \"$(input_stamp_path \"$repo\" \"$(render_stamp_name \"$group\")\")\" 2>/dev/null || true",
+  ], reason: "writes the render stamp after a pass; the merge gate still records" },
+  { file: "scripts/build/lib/replay-cache.sh", scope: "(top)", line: 'REPLAY_CACHE_DIR=""', reason: "declares the cache folder variable" },
+  { file: "scripts/build/lib/replay-cache.sh", scope: "replay_estimate", lines: [
+    "last=\"$(cat \"$REPLAY_CACHE_DIR/replay-${REPLAY_RUN_NAMES[$i]}.seconds\" 2>/dev/null || true)\"",
+  ], reason: "the last run's seconds only order the replay rows; every row still runs" },
+  { file: "scripts/build/lib/replay-cache.sh", scope: "replay_cache_write", lines: [
+    "tmp=\"$(mktemp \"$REPLAY_CACHE_DIR/.tmp.XXXXXX\")\" || return 1",
+  ], reason: "writes a pass file; the merge gate still records" },
+  { file: "scripts/build/lib/replay-cache.sh", scope: "replay_cache_record", lines: [
+    "local i=\"$1\" xcresult=\"$2\" seconds=\"$3\" name=\"${REPLAY_RUN_NAMES[$1]}\" digest=\"${REPLAY_RUN_DIGESTS[$1]}\" now stamp old n=0 commit record",
+    "[ -n \"$REPLAY_CACHE_DIR\" ] && [ -n \"$digest\" ] || return 0",
+    "stamp=\"$REPLAY_CACHE_DIR/replay-$name.$digest\"",
+    "if ! mkdir -p \"$REPLAY_CACHE_DIR\" || ! (",
+    "' \"$REPO_DIR\" | replay_cache_write \"$stamp.coverage.json\"",
+    "replay_cache_write \"$stamp\"; then",
+    "log \"replay cache: could not store the pass of $name in $REPLAY_CACHE_DIR; no pass recorded\"",
+    "printf '%s\\n' \"$seconds\" | replay_cache_write \"$REPLAY_CACHE_DIR/replay-$name.seconds\" || true",
+    "log \"$record in ${seconds}s; stamp $stamp\"",
+    "for old in $(ls -t \"$REPLAY_CACHE_DIR\" 2>/dev/null); do",
+    "[ \"$n\" -le \"$REPLAY_CACHE_KEEP\" ] || rm -f \"$REPLAY_CACHE_DIR/$old\" \"$REPLAY_CACHE_DIR/$old.coverage.json\"",
+  ], reason: "writes the replay pass after a run; the merge gate still records" },
+  { file: "scripts/build/lib/coverage-gate.sh", scope: "coverage_gate", line: 'log "Coverage gate skipped: --phase did not select both unit and integration"', reason: "a skip by --phase selection, not by a pass" },
+  { file: "scripts/verify/checks.d/50-functions-tests.sh", scope: "(top)", lines: [
+    "|| { [ -L \"$modules\" ] && [ \"$(readlink \"$modules\")\" != \"$cache/node_modules\" ]; } \\",
+    "if [ -z \"$cache\" ]; then",
+    "if ! functions_deps_installed \"$cache/node_modules\"; then functions_install_turn \"$cache.lock\"; fi",
+    "if ! functions_deps_installed \"$cache/node_modules\"; then",
+    "rm -rf \"$cache\"",
+    "stage=\"$cache.tmp.$$\"",
+    "node -e 'require(\"fs\").renameSync(process.argv[1], process.argv[2])' \"$stage\" \"$cache\" 2>/dev/null || rm -rf \"$stage\"",
+    "functions_install_turn_end \"$cache.lock\"",
+    "[ \"$mode\" = --warm ] || ln -sfn \"$cache/node_modules\" \"$modules\"",
+  ], reason: "accepted toolchain hole: node_modules installed once per package-lock.json is an installed tool, not a pass" },
+  { file: "scripts/verify/preflight/*.sh", match: PREFLIGHT_SKIPS, reason: "a preflight check that does not apply because its tool or input file is missing, not a skip over a pass" },
+  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "check_simulator_guard", lines: [
+    "age = \"\"; stamp = \"\"; held = \"\"",
+    "if ($i ~ /^stamp=/) stamp = substr($i, 7)",
+    "if (stamp == \"no\" && age != \"unknown\" && age + 0 > 600) print",
+    "err \"simulator booted over 10 minutes with no boot stamp: $(printf '%s' \"$offending\" | sed -n 1p)\"",
+    "record simulator_guard refuse false false \"unstamped simulator over 10 minutes\" \"scripts/build/sim-guard.sh shutdown --stale\"",
+    "if (stamp == \"no\" && age == \"unknown\") print",
+    "warn \"simulator booted with no stamp and no readable boot age: $(printf '%s' \"$unknown_age\" | sed -n 1p)\"",
+    "record simulator_guard warn false false \"unstamped simulator, no readable boot age\" \"scripts/build/sim-guard.sh status\"",
+  ], reason: "the boot stamps of sim-guard.sh mark a booted simulator, not a pass" },
+  { file: "scripts/verify/preflight/checks-scripts.sh", scope: "script_tests_stamp_path", lines: [
+    "script_tests_stamp_path() {",
+    "if [ -n \"${PARENTODO_SCRIPT_TESTS_STAMP:-}\" ]; then",
+    "printf '%s\\n' \"$PARENTODO_SCRIPT_TESTS_STAMP\"",
+    "input_stamp_path \"$root\" parentodo-script-tests.stamp",
+  ], reason: "prints the stamp path; check_script_tests reads it under MERGE_GATE" },
+  { file: "scripts/verify/run-checks.sh", scope: "has_stamp", lines: [
+    "has_stamp() { [[ $'\\n'\"$stamps\" == *$'\\n'\"$1\"$'\\n'* ]]; }",
+  ], reason: "reads the hit list lookup() builds; lookup() turns every hit into a run under MERGE_GATE=true" },
+  { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot hit ${name%.sh}"; then', reason: "under MERGE_GATE=true lookup() leaves no hit to find" },
+  { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'echo "already passed on tree ${stamp_tree:0:12}: ${name%.sh}"', reason: "the message of that hit" },
+  { file: "scripts/verify/run-checks.sh", scope: "run_check", line: 'if has_stamp "$slot tree ${name%.sh}"; then', reason: "a check with no pass yet: it runs and gets recorded" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^(\[ .* \] \|\| )?stamp_(tree|base)=|^stamps=""$/, reason: "picks the tree and base whose passes lookup() reads; lookup() turns each hit into a run under MERGE_GATE=true" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^record (staged|all) /, reason: "writes the check passes; the merge gate still records" },
+  { file: "scripts/verify/run-checks.sh", scope: "(top)", match: /^echo "run-checks: \$ran checks passed and \$hits had already passed on tree /, reason: "the summary line; under MERGE_GATE=true no check is a hit" },
+  { file: "scripts/verify/run-checks.sh", scope: "record", lines: [
+    "node \"$home/scripts/verify/check-stamps.js\" record \"$root\" \"$slot\" \"$stamp_tree\" \"$base\" \"$@\" >/dev/null 2>&1 || true",
+  ], reason: "writes the check pass; the merge gate still records" },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'stamp="$DERIVED_FILE_DIR/gate-$name.stamp"', reason: "local-build.sh --gate removes every gate-*.stamp before its first xcodebuild, so the phase runs" },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: 'if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$current" ]; then', reason: "local-build.sh --gate removes every gate-*.stamp before its first xcodebuild, so the phase runs" },
+  { file: "parentodo-ios/scripts/gate-stamp.sh", scope: "(top)", line: "printf '%s\\n' \"$current\" > \"$stamp\"", reason: "writes the stamp after a pass; the merge gate still records" },
+  { file: "scripts/build/sim-guard.sh", lines: [
+    "stamp_path() { printf '%s/%s.stamp\\n' \"$BOOT_DIR\" \"$1\"; }",
+    "stamp_field() {",
+    "write_stamp() {",
+    "printf 'booted_at=%s\\nowner_pid=%s\\nowner_start=%s\\nowner_start_utc=%s\\n' \"$(date +%s)\" \"$pid\" \"$(proc_start_local \"$pid\")\" \"$(proc_start \"$pid\")\" > \"$(stamp_path \"$1\")\"",
+    "stamp_age() {",
+    "at=\"$(stamp_field \"$(stamp_path \"$1\")\" booted_at)\"",
+    "stamp_owned() {",
+    "pid=\"$(stamp_field \"$(stamp_path \"$1\")\" owner_pid)\"",
+    "start=\"$(stamp_field \"$(stamp_path \"$1\")\" owner_start)\"",
+    "start_utc=\"$(stamp_field \"$(stamp_path \"$1\")\" owner_start_utc)\"",
+    "age=\"$(stamp_age \"$udid\")\"",
+    "if ! stamp_owned \"$udid\"; then",
+    "write_stamp \"$udid\"",
+    "write_stamp \"${udid:-$target}\"",
+    "if stamp_owned \"$udid\"; then",
+    "log \"keep $udid: stamp owner is alive\"",
+    "rm -f \"$(stamp_path \"$udid\")\"",
+    "rm -f \"$(stamp_path \"$target\")\"",
+    "local count line udid name age held stamp",
+    "stamp=no",
+    "[ -f \"$(stamp_path \"$udid\")\" ] && stamp=yes",
+    "echo \"device=$udid name=${name:-unknown} age=${age:-unknown} stamp=$stamp held=$held\"",
+  ], reason: "a boot stamp marks which process booted a simulator, not a pass" },
+  { file: "scripts/tools/validate-siri-artifact.js", scope: "validate", match: /^console\.error\(\x60Siri artifact check skipped: built with Xcode \$\{info\.DTXcode\}; Siri skills need Xcode 27\x60\);$|, skipped: "Siri skills need Xcode 27" \};$/, reason: "an Xcode 26 build has no Siri skills to check: a skip by toolchain, not by a pass" },
+  { file: "scripts/verify/agent-command-policy.js", scope: "(top)", match: /^const REPLAY_CACHE_ENV = /, reason: "names the pass stores an agent command may not write; reads none" },
+  { file: "scripts/verify/agent-command-rules.js", match: /^const (?:PASS_STORE|STAMP_NAME) = |^"parentodo-render-suites\.unit\.stamp", "last-verdict\.txt"|^if \(PASS_STORE\.test\(arg\) \|\| STAMP_NAME\.test\(arg\)\) return true;$|forgedPass\(\) : null;$/, reason: "names the pass stores an agent command may not write; reads none" },
+  { file: "scripts/verify/check-gate-no-skip.js", scope: "(top)", match: /^const (?:HIT|PREFLIGHT_SKIPS) = |^\{ file: "|^".*",$|^\], reason: "/, reason: "the check's own patterns and ALLOW table" },
+  { file: "scripts/verify/check-gate-no-skip.js", match: /problems\.push\("GATE-NO-SKIP: /, reason: "a problem message" },
+  { file: "scripts/verify/check-stamps.js", scope: "(top)", line: 'const refOf = (slot) => "refs/parentodo-checks/" + slot.mode + "/" + slot.tree + (slot.mode === "staged" ? "/" + slot.base : "");', reason: "the check pass store; run-checks.sh lookup() turns every hit into a run under MERGE_GATE=true" },
+  { file: "scripts/verify/check-stamps.js", scope: "staleRefs", line: 'const listed = git(cwd, ["for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", "refs/parentodo-checks/"]);', reason: "lists old passes to prune them; skips nothing" },
+  { file: "scripts/verify/check-stamps.js", scope: "main", line: 'console.error("usage: check-stamps.js lookup|record <root> <all|staged> <tree> <base|-> <check id>...");', reason: "the usage message" },
+  { file: "scripts/verify/functions-test-deps.js", scope: "select", line: 'reason: "FUNCTIONS: " + picked.length + " of " + all + " test files selected (" + shown + "), " + (all - picked.length) + " skipped: they read no changed file",', reason: "selection runs under --staged only; the gate runs check 50 with --all" },
+  { file: "scripts/verify/merge-gate.js", match: /^function stamped\(cwd, tier, tree\) \{$|^return Object\.keys\(RANK\)\.some\(.*"refs\/gates\/"|^if \(tier === "docs" \|\| stamped\(cwd, tier, tree\)\) return null;$|^"If the gate ran on another Mac, |^module\.exports = \{ checkStaged, checkPush, stamped \};$|^git\(cwd, \["update-ref", "refs\/gates\/" \+ arg|^console\.log\("refs\/gates\/" \+ arg/, reason: "admission: a merge or push needs the tier stamp the gate writes; the gate never skips on it" },
+  { file: "scripts/verify/gate-runner.js", scope: "main", lines: [
+    "console.error(\"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\");",
+    "console.error(\"run-merge-gate: row failed: \" + (failed ? failed.cmd + \" (log \" + failed.log + \")\" : \"none\") + \". Fix: make it pass, commit, and rerun; no tier stamp was written.\");",
+    "console.error(\"run-merge-gate: HEAD or a tracked file changed while the gate ran, so no tier stamp was written. Fix: commit, then rerun.\");",
+    "console.log(\"run-merge-gate: on the merging Mac run: git fetch origin 'refs/gates/*:refs/gates/*'\");",
+  ], reason: "messages about the tier stamp the gate writes, and the fetch of the stamps; it reads none" },
+  { file: "scripts/verify/run-merge-gate.sh", scope: "(top)", line: "[ -z \"$(git status --porcelain)\" ] || { echo \"run-merge-gate: the tree has uncommitted changes, so a stamp would not describe what merges. Fix: commit or stash them, then rerun.\" >&2; exit 2; }", reason: "refuses a dirty tree; the message names the tier stamp" },
+];
+
+const glob = (pattern) => new RegExp("^" + pattern.replace(/\./g, "\\.").replace(/\*/g, "[^/]*") + "$");
+
+function expand(root, pattern) {
+  if (!pattern.includes("*")) return [pattern];
+  const dir = path.dirname(pattern);
+  return fs.readdirSync(path.join(root, dir)).map((f) => dir + "/" + f).filter((f) => glob(pattern).test(f)).sort();
+}
+
+const isFile = (root, rel) => {
+  try {
+    return fs.statSync(path.join(root, rel)).isFile();
+  } catch {
+    return false;
+  }
+};
+
+// Every script a row names: a scripts/ path, or buildslot (which execs scripts/build-slot.sh's target).
+function rowScripts(row) {
+  const out = [];
+  for (const token of row.split(/\s+/)) {
+    if (/^(\.\/)?scripts\//.test(token)) out.push(token.replace(/^\.\//, ""));
+    else if (/(^|\/)buildslot$/.test(token)) out.push("scripts/build-slot.sh");
+  }
+  return out;
+}
+
+// A script path in a line: an optional $VAR/, ./ or ../ start, folders, and a name with a script extension.
+const SCRIPT_PATH = /(?<![\w.\/$-])((?:\$\{?\w+\}?\/|~\/)?(?:[\w.-]+\/)*[\w-][\w.-]*\.(?:sh|js|mjs|cjs|py))(?![\w.\/-])/g;
+// What may stand before a path a shell line runs or sources: a command start, or a runner word, then flags and VAR=x.
+const RUNS = /(?:^|[;&|({!]|\$\(|\b(?:then|do|else|if|elif|while|until|exec|time|env|xargs|source|bash|sh|zsh|node))\s*$|(?:^|[\s;&|])\.\s+$/;
+const SPAWNS = /(?:\bspawn|\bspawnSync|(?<!\.)\bexec|\bexecSync|\bexecFile|\bexecFileSync|\bfork)\(/;
+// Folders whose scripts belong to the gate. App and functions code that a check reads as data is not followed.
+const FOLLOWED = /^(?:scripts|parentodo-ios\/scripts|\.agents\/skills|functions\/tools)\//;
+
+// A shell line as the check reads it: a command substitution with no script path in it becomes $X, a quoted string with
+// a space in it (a message) is blanked, and the other quotes drop. So source "$(dirname "$0")/lib/x.sh" || exit 1 reads
+// as source $X/lib/x.sh || exit 1. A path in any other place (a VAR=path, an argument of bg_start) is named: it is
+// followed, but only a path in a run position must resolve.
+function shellRuns(line) {
+  const code = line
+    .replace(/\$\((?:[^()]|\([^()]*\))*\)/g, (m) => (/\.(?:sh|js|mjs|cjs|py)\b/.test(m) ? m : "$X"))
+    .replace(/"[^"]*"|'[^']*'/g, (m) => (/\s/.test(m) ? '""' : m.slice(1, -1)))
+    .replace(/\s+#\s.*$/, "");
+  const ran = [];
+  for (const m of code.matchAll(SCRIPT_PATH)) {
+    const before = code.slice(0, m.index).replace(/(?:\s+-[\w-]+(?:=\S*)?|\s*\b\w+=\S*\s)+\s*$/, " ");
+    ran.push(RUNS.test(before) ? { script: m[1] } : { script: m[1], named: true });
+  }
+  return ran;
+}
+
+// A JS line runs a script when it calls child_process, or a function (or const arrow) of the file that does; a script
+// path in any other line (a NODE_OPTIONS --require, a list) is named. A string constant (const NAME = "text", or
+// NAME + "text" of one) stands for its name.
+function jsRuns(text) {
+  const consts = new Map();
+  for (const m of text.matchAll(/^const (\w+) = (?:(\w+) \+ )?"([^"\n]*)";$/gm)) {
+    if (m[2] === undefined) consts.set(m[1], m[3]);
+    else if (consts.has(m[2])) consts.set(m[1], consts.get(m[2]) + m[3]);
+  }
+  const lines = text.split("\n");
+  const arrows = new Map();
+  lines.forEach((l, i) => {
+    const m = /^const (\w+) = (?:async )?(?:\([^)]*\)|\w+) => /.exec(l);
+    if (!m) return;
+    let end = i;
+    while (/\{\s*$/.test(l) && end < lines.length - 1 && !/^\}/.test(lines[end])) end++;
+    arrows.set(m[1], [i, end]);
+  });
+  const runners = [...functions(lines), ...arrows].filter(([, [a, b]]) => lines.slice(a, b + 1).some((l) => SPAWNS.test(l))).map(([name]) => name);
+  const runs = (line) => SPAWNS.test(line) || runners.some((fn) => new RegExp("\\b" + fn + "\\(").test(line));
+  return (line) => {
+    const code = line
+      .replace(/\b\w+\b/g, (w) => (consts.has(w) ? '"' + consts.get(w) + '"' : w))
+      .replace(/path\.(?:join|resolve)\(([^()]*)\)/g, (m, args) => '"' + [...args.matchAll(/"([^"]*)"/g)].map((a) => a[1]).join("/") + '"');
+    const named = !runs(line);
+    return [...code.matchAll(/["'\x60]([^"'\x60\s]+\.(?:sh|js|mjs|cjs|py))["'\x60]/g)].map((m) => ({ script: m[1], named }));
+  };
+}
+
+// The repo file a script path names: the path and each tail of it, from the file's folder, its parents, the top of the
+// repo, parentodo-ios and functions (the folders a $SCRIPT_DIR, $root or $IOS_DIR can name).
+function resolve(root, rel, script) {
+  const parts = script.replace(/^(?:\$\{?\w+\}?|~)\//, "").split("/");
+  const dir = path.dirname(rel);
+  const bases = [dir, path.dirname(dir), path.dirname(path.dirname(dir)), ".", "parentodo-ios", "functions"];
+  const tails = parts.map((_, k) => parts.slice(k).join("/"));
+  return tails.flatMap((tail) => bases.map((base) => path.normalize(path.join(base, tail)))).find((p) => !p.startsWith("..") && isFile(root, p));
+}
+
+// The scripts this file pulls in: a shim's implementation, a relative require, and every script it runs or sources
+// (bash/sh/zsh/node <path>, ./path, "$dir/x.sh", source x || ..., a child_process call). A named script the check
+// cannot find is a problem, so a stamp read there would not go unseen. A path that is all variable (a generated ports
+// file, a check id) is not followed, and neither are tests.
+function pulled(root, rel, text, problems) {
+  const out = [];
+  const shim = /Entry-point shim\. Implementation: (scripts\/\S+)/.exec(text);
+  if (shim) out.push(shim[1]);
+  const js = /\.(?:js|mjs|cjs)$/.test(rel);
+  const runs = js ? jsRuns(text) : shellRuns;
+  text.split("\n").forEach((line, i) => {
+    if (comment(rel, line)) return;
+    if (js) {
+      for (const m of line.matchAll(/require\(\s*"(\.\.?\/[^"]+)"\s*\)/g)) {
+        const p = path.normalize(path.join(path.dirname(rel), m[1]));
+        const found = [p, p + ".js"].find((f) => isFile(root, f));
+        if (found) out.push(found);
+      }
+    }
+    for (const { script, named } of runs(line)) {
+      if (/\.test\.js$/.test(script)) continue;
+      const found = resolve(root, rel, script);
+      if (found && FOLLOWED.test(found)) out.push(found);
+      else if (!found && !named) problems.push("GATE-NO-SKIP: " + rel + (/^\s*(?:source|\.)\s/.test(line) ? " sources" : " runs") + " a script the check cannot find (" + line.trim() + "), so a stamp read there would go unseen, at " + rel + ":" + (i + 1) + ". Fix: name it by a path from the file's folder, its parent or the top of the repo, or teach resolve() in scripts/verify/check-gate-no-skip.js the folder.");
+    }
+  });
+  return out;
+}
+
+function closure(root, gates, problems) {
+  const queue = FIXED.flatMap((p) => expand(root, p));
+  for (const row of Object.values(gates).flat()) {
+    const scripts = rowScripts(row);
+    if (!scripts.length) problems.push("GATE-NO-SKIP: the merge gate row '" + row + "' names no script under scripts/, so the check cannot scan what it runs, at scripts/verify/diff-risk.js:1. Fix: start the row with a script under scripts/ (or node scripts/...), or teach rowScripts() in scripts/verify/check-gate-no-skip.js the command.");
+    for (const s of scripts) {
+      if (!isFile(root, s)) problems.push("GATE-NO-SKIP: the merge gate row '" + row + "' runs " + s + ", which does not exist, at scripts/verify/diff-risk.js:1. Fix: name a script that exists.");
+      else queue.push(s);
+    }
+  }
+  const seen = new Set();
+  while (queue.length) {
+    const rel = queue.shift();
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    queue.push(...pulled(root, rel, fs.readFileSync(path.join(root, rel), "utf8"), problems));
+  }
+  return [...seen].sort();
+}
+
+// Top-level functions: name -> [first line, last line] (0-based), shell "name() {" or JS "function name(" up to the
+// first "}" at the start of a line.
+function functions(lines) {
+  const out = new Map();
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(?:function\s+)?([A-Za-z_][\w:-]*)\s*\(\)\s*\{/.exec(lines[i]) || /^(?:async\s+)?function\s*\*?\s*([\w$]+)\s*\(/.exec(lines[i]);
+    if (!m) continue;
+    let end = i;
+    const oneLine = /\{.*\}\s*;?\s*$/.test(lines[i].slice(m[0].length - 1));
+    while (!oneLine && end < lines.length - 1 && !/^\}/.test(lines[end])) end++;
+    out.set(m[1], [i, end]);
+    i = end;
+  }
+  return out;
+}
+
+const comment = (rel, line) => (rel.endsWith(".js") ? /^\s*(\/\/|\*)/ : /^\s*#/).test(line);
+
+function scan(root, rel) {
+  const lines = fs.readFileSync(path.join(root, rel), "utf8").split("\n");
+  const fns = functions(lines);
+  const scopeOf = (i) => {
+    for (const [name, [a, b]] of fns) if (i >= a && i <= b) return name;
+    return "(top)";
+  };
+  const body = new Map([["(top)", []]]);
+  lines.forEach((line, i) => {
+    const s = scopeOf(i);
+    if (!body.has(s)) body.set(s, []);
+    body.get(s).push(line);
+  });
+  const gateFns = [...body].filter(([s, ls]) => s !== "(top)" && ls.some((l) => !comment(rel, l) && GATE_CONDITION.test(l))).map(([s]) => s);
+  const callsGate = (l) => gateFns.some((fn) => new RegExp("(^|[^\\w-])" + fn.replace(/[$]/g, "\\$") + "($|[^\\w-])").test(l));
+  const gateLine = (l) => !comment(rel, l) && (GATE_CONDITION.test(l) || callsGate(l));
+  // A function counts as a whole; the top level of a long script would hide any read, so there it must be near.
+  const readsGate = (s, i) => (s === "(top)"
+    ? lines.some((l, j) => Math.abs(i - j) <= TOP_WINDOW && scopeOf(j) === "(top)" && gateLine(l))
+    : body.get(s).some(gateLine));
+  const hits = [];
+  lines.forEach((line, i) => {
+    const code = rel.endsWith(".js") ? line : line.replace(/\s+#\s.*$/, "");
+    if (comment(rel, line) || !HIT.some((re) => re.test(code))) return;
+    const scope = scopeOf(i);
+    if (!readsGate(scope, i)) hits.push({ file: rel, n: i + 1, scope, line: line.trim() });
+  });
+  return hits;
+}
+
+function check(root) {
+  const problems = [];
+  const { GATES } = require(path.join(root, "scripts/verify/diff-risk.js"));
+  const files = closure(root, GATES, problems);
+  const used = new Set();
+  for (const hit of files.flatMap((f) => scan(root, f))) {
+    const entry = ALLOW.find((a) => glob(a.file).test(hit.file) && (a.scope === undefined || a.scope === hit.scope) && (a.line === undefined || a.line === hit.line) && (a.match === undefined || a.match.test(hit.line)) && (a.lines === undefined || a.lines.includes(hit.line)));
+    if (entry) {
+      used.add(entry.lines ? entry.lines.indexOf(hit.line) + " " + ALLOW.indexOf(entry) : entry);
+      continue;
+    }
+    problems.push("GATE-NO-SKIP: " + hit.file + " reads a stamp, pass or cache (" + hit.line + ") in " + (hit.scope === "(top)" ? "its top level" : hit.scope + "()") + ", which reads no MERGE_GATE, so the merge gate could skip work on a file its own user can write, at " + hit.file + ":" + hit.n + ". Fix: under MERGE_GATE=true do not read it (run the work and still record the pass), or add an entry with a one-line reason to ALLOW in scripts/verify/check-gate-no-skip.js.");
+  }
+  ALLOW.forEach((a, i) => {
+    if (a.lines) {
+      a.lines.forEach((line, k) => {
+        if (!used.has(k + " " + i)) problems.push("GATE-NO-SKIP: the ALLOW entry for " + a.file + " " + (a.scope ? a.scope + "() " : "") + "lists '" + line + "', which matches no line any more, at scripts/verify/check-gate-no-skip.js:1. Fix: remove it from the entry.");
+      });
+      return;
+    }
+    if (!used.has(a)) problems.push("GATE-NO-SKIP: the ALLOW entry for " + a.file + " " + (a.scope ? a.scope + "() " : "") + (a.line ? "'" + a.line + "' " : "") + (a.match ? a.match + " " : "") + "matches no line any more, at scripts/verify/check-gate-no-skip.js:1. Fix: remove the entry.");
+  });
+  return { files, problems };
+}
+
+module.exports = { check };
+
+if (require.main === module) {
+  const at = process.argv.indexOf("--root");
+  const root = path.resolve(at >= 0 ? process.argv[at + 1] : path.join(__dirname, "../.."));
+  const { problems } = check(root);
+  for (const p of problems) console.log(p);
+  process.exit(problems.length ? 1 : 0);
+}
