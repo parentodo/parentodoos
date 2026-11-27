@@ -1,0 +1,118 @@
+"use strict";
+// Every check in scripts/verify/checks.d must be shown to fail once. The table is scripts/verify/red-fixtures.js; this
+// file proves every row of it, and proves the proof itself on the ways a red test can be fake.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const { test, after } = require("node:test");
+const { sealedEnv } = require("../build/lib/test-env");
+const { laneClone } = require("./lane-clone.fixture");
+const { RED, parity } = require("./red-fixtures");
+const { proveDelegated, proveLocal, exitZero } = require("./lib/red-proof");
+
+const repo = path.join(__dirname, "..", "..");
+const CASES = "scripts/verify/red-proof-cases.test.js";
+const CASES_CHECK = "80-commit-subject.sh";
+
+// One clone for every row of the table, made on first use and reset by each proof. The proof's own cases get a second
+// one: their planted test file holds skipped tests, which check 60 would refuse in the first.
+const lanes = {};
+const lane = (name, options) => (lanes[name] ||= laneClone(options));
+const checksLane = () => lane("checks", { branch: "red-fixture-lane", heavy: true });
+const casesLane = () => lane("cases", { branch: "red-proof-lane", plant: (dir) => fs.copyFileSync(path.join(__dirname, "fixtures/red-proof/cases.test.js.fixture"), path.join(dir, CASES)) });
+after(() => {
+  for (const one of Object.values(lanes)) one.remove();
+});
+
+test("every check in scripts/verify/checks.d has a red entry, and every red entry names a check", () => {
+  const problems = parity(repo);
+  assert.equal(problems.length, 0, "\n" + problems.map((one) => `${one.problem}, at ${one.at}. Fix: ${one.fix}.`).join("\n"));
+});
+
+for (const [check, entry] of Object.entries(RED)) {
+  if (entry.kind === "delegated") {
+    test(`${check} is proven red by "${entry.name}" of ${entry.file}`, (t) => {
+      assert.ok(typeof entry.why === "string" && entry.why.trim(), `the delegated row of ${check} must say why the check has no local break`);
+      const proof = proveDelegated(checksLane(), check, entry);
+      t.diagnostic(`delegated proof of ${check}: ${proof.seconds.toFixed(1)} s`);
+      assert.ok(proof.ok, proof.problem);
+    });
+    continue;
+  }
+  for (const red of entry.reds) {
+    test(`${check} passes before its break and fails after it: ${red.id}, ${red.says || red.raw[0]}`, () => {
+      const proof = proveLocal(checksLane(), check, red);
+      assert.ok(proof.ok, proof.problem);
+    });
+  }
+}
+
+const caseEntry = (name, file = CASES) => ({ kind: "delegated", file, name, why: "a case of the proof" });
+
+test("the proof accepts a test that runs the real check and asserts that it refuses", () => {
+  const proof = proveDelegated(casesLane(), CASES_CHECK, caseEntry("real: the check refuses a subject that is no Conventional Commit"));
+  assert.ok(proof.ok, proof.problem);
+});
+
+const FAKES = [
+  ["a stub at the same path that never runs the check", caseEntry("stub: a script of the same name refuses the subject"), /still passes when 80-commit-subject\.sh is replaced by "exit 0"/],
+  ["a test skipped by a literal", caseEntry("literal skip: the check refuses the subject"), /was skipped \(needs a tool this machine lacks\)/],
+  ["a test skipped by a conditional t.skip", caseEntry("conditional skip: the check refuses the subject"), /was skipped \(the tool is not installed\)/],
+  ["a todo test", caseEntry("todo: the check refuses the subject"), /is a todo/],
+  ["a test name that matches nothing", caseEntry("renamed: no test has this name"), /no test named "renamed: no test has this name" ran/],
+  ["a test that asserts nothing, so it still passes when the check is \"exit 0\"", caseEntry("asserts nothing: the check runs on the subject"), /still passes when 80-commit-subject\.sh is replaced by "exit 0"/],
+  ["a test that fails before the check is replaced", caseEntry("fails already: the check accepts the subject"), /fails on the unchanged 80-commit-subject\.sh/],
+  ["a test file preflight's script tests do not run", caseEntry("anything", "functions/test/account-deletion-plan.test.js"), /is not a script test that preflight's check_script_tests runs/],
+  ["this file itself", caseEntry("anything", "scripts/verify/checks-red-fixtures.test.js"), /names the red-fixture test itself/],
+];
+for (const [what, entry, problem] of FAKES) {
+  test(`the proof rejects ${what}`, () => {
+    const proof = proveDelegated(casesLane(), CASES_CHECK, entry);
+    assert.equal(proof.ok, false, `the proof accepted ${what}`);
+    assert.match(proof.problem, problem);
+  });
+}
+
+// Lead constraint (a): the replacement happens in the clone only, so a proof killed mid-way cannot leave "exit 0" in
+// the checkout the user works in.
+test("a proof killed after it replaced the check leaves this checkout untouched, and the next reset repairs the clone", async (t) => {
+  const clone = casesLane();
+  clone.reset();
+  const script = "scripts/verify/checks.d/" + CASES_CHECK;
+  const read = (root) => fs.readFileSync(path.join(root, script), "utf8");
+  const checkout = () => ({ status: spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout, script: read(repo) });
+  const before = checkout();
+
+  const signals = fs.mkdtempSync(path.join(os.tmpdir(), "red-proof-kill-"));
+  t.after(() => fs.rmSync(signals, { recursive: true, force: true }));
+  const marker = path.join(signals, "replaced");
+  const child = spawn(process.execPath, ["-e", `
+    const [dir, entry] = process.argv.slice(1);
+    const { attachLane } = require(${JSON.stringify(path.join(__dirname, "lane-clone.fixture.js"))});
+    const { proveDelegated } = require(${JSON.stringify(path.join(__dirname, "lib/red-proof.js"))});
+    proveDelegated(attachLane(dir), ${JSON.stringify(CASES_CHECK)}, JSON.parse(entry));
+  `, clone.dir, JSON.stringify(caseEntry("blocks: the check refuses the subject, and a replaced check is reported and waited on"))], {
+    detached: true,
+    stdio: "ignore",
+    env: sealedEnv({ RED_PROOF_REPLACED_MARKER: marker }),
+  });
+  const exited = new Promise((resolve) => child.once("exit", (code, signal) => resolve(signal || "exit " + code)));
+  // Ends on an event, never on time: the planted test reports the replaced check, or the proof ends without one.
+  const reached = await new Promise((resolve) => {
+    const watcher = fs.watch(signals, () => fs.existsSync(marker) && resolve("replaced"));
+    t.after(() => watcher.close());
+    exited.then((how) => resolve("the proof ended (" + how + ") before any test saw a replaced check"));
+    if (fs.existsSync(marker)) resolve("replaced");
+  });
+  if (reached === "replaced") process.kill(-child.pid, "SIGKILL");
+  await exited;
+  assert.equal(reached, "replaced");
+
+  assert.equal(read(clone.dir), exitZero(before.script), "the kill must land while the clone holds the replaced check");
+  assert.deepEqual(checkout(), before, "the checkout the user works in changed");
+  clone.reset();
+  assert.equal(read(clone.dir), before.script);
+  assert.equal(clone.git("status", "--porcelain"), "");
+});

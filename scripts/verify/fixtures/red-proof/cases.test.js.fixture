@@ -1,0 +1,71 @@
+"use strict";
+// Planted by checks-red-fixtures.test.js into a lane clone as scripts/verify/red-proof-cases.test.js, never run in
+// place. Each test is one way a delegated red entry of 80-commit-subject.sh can look proven: the proof in
+// scripts/verify/lib/red-proof.js must accept only the first.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const check = path.join(__dirname, "checks.d", "80-commit-subject.sh");
+
+function withFolder(body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "red-proof-case-"));
+  try {
+    return body(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+function judge(script) {
+  return withFolder((dir) => {
+    const message = path.join(dir, "COMMIT_EDITMSG");
+    fs.writeFileSync(message, "Fixed the thing\n");
+    return spawnSync(script, ["--commit-msg", message], { encoding: "utf8" });
+  });
+}
+
+test("real: the check refuses a subject that is no Conventional Commit", () => {
+  assert.equal(judge(check).status, 1);
+});
+
+test("stub: a script of the same name refuses the subject", () => {
+  withFolder((dir) => {
+    const stub = path.join(dir, "80-commit-subject.sh");
+    fs.writeFileSync(stub, "#!/usr/bin/env bash\nexit 1\n", { mode: 0o755 });
+    assert.equal(judge(stub).status, 1);
+  });
+});
+
+test("literal skip: the check refuses the subject", { skip: "needs a tool this machine lacks" }, () => {
+  assert.equal(judge(check).status, 1);
+});
+
+test("conditional skip: the check refuses the subject", (t) => {
+  if (!process.env.RED_PROOF_CASE_TOOL_THAT_IS_NEVER_SET) return t.skip("the tool is not installed");
+  assert.equal(judge(check).status, 1);
+});
+
+test("todo: the check refuses the subject", { todo: true }, () => {
+  assert.equal(judge(check).status, 1);
+});
+
+test("asserts nothing: the check runs on the subject", () => {
+  judge(check);
+});
+
+test("fails already: the check accepts the subject", () => {
+  assert.equal(judge(check).status, 0);
+});
+
+// For the kill test: once the check is replaced it says so and waits to be killed, so the kill lands mid-proof.
+test("blocks: the check refuses the subject, and a replaced check is reported and waited on", async () => {
+  const result = judge(check);
+  if (result.status === 0) {
+    fs.writeFileSync(process.env.RED_PROOF_REPLACED_MARKER, "replaced\n");
+    await new Promise(() => setInterval(() => {}, 2 ** 30));
+  }
+  assert.equal(result.status, 1);
+});
