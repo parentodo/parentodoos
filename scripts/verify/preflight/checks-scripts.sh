@@ -208,6 +208,7 @@ SCRIPT_TESTS_DIGEST_REINCLUDE=(
   parentodo-ios/ParentodoTests/Fixtures/ShiftParity/vectors.json
   parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/
   parentodo-ios/ParentodoTests/Fixtures/CivilMonth/vectors.json
+  parentodo-ios/ParentodoTests/Fixtures/FormalAnchorGraph/shift/graph.json
   parentodo-ios/ParentodoTests/FormalAnchorGraphReplayTests.swift
 )
 
