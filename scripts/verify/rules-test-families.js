@@ -218,6 +218,52 @@ async function run() {
     owner.idToken,
     memberDoc(null, "child", { revision: i(0) })
   ));
+  const restoringSince = ts();
+  await seedAdmin(`${root}/members/child-restore-done`, { ...restoredMember, revision: i(2), restoring_archived_at: n() });
+  await seedAdmin(`${root}/members/child-restoring`, {
+    ...restoredMember, archived_at: restoringSince, archived_by: s(owner.localId), revision: i(1), restoring_archived_at: restoringSince,
+  });
+  await expectAllowed("#125 active parent can rename a Member a finished restore left with a null restoring_archived_at", commit([{
+    path: `${root}/members/child-restore-done`,
+    fields: { name: s("새 이름"), updated_at: ts() },
+    updateMask: ["name", "updated_at"],
+  }], owner.idToken));
+  await expectAllowed("#125 active parent can rename a Member while its restore holds restoring_archived_at", commit([{
+    path: `${root}/members/child-restoring`,
+    fields: { name: s("새 이름"), updated_at: ts() },
+    updateMask: ["name", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#125 active parent cannot set restoring_archived_at on a null restoring_archived_at", commit([{
+    path: `${root}/members/child-restore-done`,
+    fields: { restoring_archived_at: ts(), updated_at: ts() },
+    updateMask: ["restoring_archived_at", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#125 active parent cannot add restoring_archived_at to a Member without it", commit([{
+    path: `${root}/members/child-never-archived`,
+    fields: { restoring_archived_at: n(), updated_at: ts() },
+    updateMask: ["restoring_archived_at", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#125 active parent cannot change a restoring_archived_at timestamp", commit([{
+    path: `${root}/members/child-restoring`,
+    fields: { restoring_archived_at: ts(minutesFromNow(-5)), updated_at: ts() },
+    updateMask: ["restoring_archived_at", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#125 active parent cannot clear a restoring_archived_at timestamp", commit([{
+    path: `${root}/members/child-restoring`,
+    fields: { restoring_archived_at: n(), updated_at: ts() },
+    updateMask: ["restoring_archived_at", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#125 active parent cannot remove restoring_archived_at", commit([{
+    path: `${root}/members/child-restore-done`,
+    fields: { updated_at: ts() },
+    updateMask: ["restoring_archived_at", "updated_at"],
+  }], owner.idToken));
+  await expectDenied("#125 active parent cannot create a Member with restoring_archived_at", firestore(
+    "PATCH",
+    `${root}/members/child-created-with-restoring`,
+    owner.idToken,
+    memberDoc(null, "child", { restoring_archived_at: n() })
+  ));
   await expectAllowed("ADR 0002 active parent can backfill a civil birth date", commit([{
     path: `${root}/members/child-1`,
     fields: { birth_civil_date: s("2024-01-01"), updated_at: ts() },
