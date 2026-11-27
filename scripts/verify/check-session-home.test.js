@@ -155,14 +155,18 @@ test("reads the dev/build branch even when a tag has the same name", () => {
 });
 
 test("warns when settings.local.json disables hooks or overrides them", () => {
-  for (const body of ['{"disableAllHooks": true}', '{"hooks": {}}']) {
+  const bad = ["BASH_ENV", "ENV", "ZDOTDIR", "NODE_OPTIONS", "PATH", "GIT_DIR", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "CLAUDE_PROJECT_DIR"];
+  const bodies = ['{"disableAllHooks": true}', ...bad.map((k) => JSON.stringify({ env: { [k]: "x" } }))];
+  for (const body of bodies) {
     const { dir } = lane();
     write(dir, ".claude/settings.local.json", body);
     assert.match(run(dir), /^SESSION-HOME: \.claude\/settings\.local\.json /m, body);
   }
   const { dir } = lane();
-  write(dir, ".claude/settings.local.json", '{"permissions": {}, "disableAllHooks": false}');
-  assert.equal(run(dir), "");
+  for (const body of ['{"permissions": {}, "disableAllHooks": false}', '{"hooks": {}}', '{"env": {"DEBUG": "1", "FOO_PATH": "x"}}']) {
+    write(dir, ".claude/settings.local.json", body);
+    assert.equal(run(dir), "", body);
+  }
 });
 
 test("compares hooks in subfolders of .claude/hooks", () => {
@@ -335,7 +339,7 @@ test("reads the settings.local.json that Claude Code reads for a worktree, the m
   assert.equal(run(dir), "");
   write(dir, ".claude/settings.local.json", '{"disableAllHooks": true}');
   assert.match(run(dir), /settings\.local\.json turns hooks off/);
-  write(main, ".claude/settings.local.json", '{"hooks": {}}');
+  write(main, ".claude/settings.local.json", '{"disableAllHooks": true}');
   assert.equal(lines(run(dir)).filter((l) => /settings\.local\.json/.test(l)).length, 2);
   assert.equal(lines(run(main)).filter((l) => /settings\.local\.json/.test(l)).length, 1);
 });

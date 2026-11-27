@@ -132,14 +132,14 @@ check_local() {
   local file="$1" label="$2" rc=2 json
   [ -f "$file" ] || return 0
   if command -v node >/dev/null 2>&1; then
-    node -e 'const fs=require("fs");let s;try{s=JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}catch(e){process.exit(2)}process.exit(s&&typeof s==="object"&&(s.disableAllHooks===true||Object.prototype.hasOwnProperty.call(s,"hooks"))?3:0)' "$file" 2>/dev/null
+    node -e 'const fs=require("fs");let s;try{s=JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}catch(e){process.exit(2)}const e=s&&typeof s==="object"&&s.env&&typeof s.env==="object"?Object.keys(s.env):[];process.exit(s&&typeof s==="object"&&(s.disableAllHooks===true||e.some(k=>/^(BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|PATH|GIT_DIR|GIT_CONFIG_[A-Z_]*|CLAUDE_PROJECT_DIR)$/.test(k)))?3:0)' "$file" 2>/dev/null
     rc=$?
   elif json="$(plutil -convert json -o - -- "$file" 2>/dev/null)"; then
-    if grep -Eq '"disableAllHooks" ?: ?true|"hooks" ?:' <<<"$json"; then rc=3; else rc=0; fi
+    if grep -Eq '"disableAllHooks" ?: ?true|"(BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|PATH|GIT_DIR|GIT_CONFIG_[A-Z_]*|CLAUDE_PROJECT_DIR)" ?:' <<<"$json"; then rc=3; else rc=0; fi
   fi
   case "$rc" in
     0) ;;
-    3) warn "$label" "turns hooks off or overrides them" ;;
+    3) warn "$label" "turns hooks off or changes what they run" ;;
     *) warn "$label" "cannot be parsed, so whether it turns hooks off is unknown" ;;
   esac
 }
