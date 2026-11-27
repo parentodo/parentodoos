@@ -229,6 +229,45 @@ test("D3: a parent restored and archived again gets a new epoch operation", asyn
   assert.equal((await familyRef.collection("todos").doc("after-restore").get()).data().status, "archived");
 });
 
+function archiveEvent(uid, familyId) {
+  const member = parentMember({ uid, now: NOW });
+  return memberEvent(familyId, "parent", member, { ...member, archived_at: ts(NOW), archived_by: uid });
+}
+
+test("D3: the archive trigger that runs after step 1b archived the Todos drives step 1b's operation", async () => {
+  const { uid, familyId, familyRef } = await archivedParentFamily("d3-trigger-late");
+  const stepOneB = await ensureMemberArchiveCascade(DATABASE, familyId, "parent", NOW);
+  assert.equal(stepOneB.state, "completed");
+
+  const { cascade } = await memberUpdatedHandler(DATABASE)(archiveEvent(uid, familyId));
+  assert.equal(cascade.operationId, stepOneB.operationId, "the trigger acts on the operation step 1b created");
+  assert.equal(cascade.state, "completed");
+  assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
+test("D3: a second delivery of the archive trigger finishes the operation the first delivery left mid-chunk", async () => {
+  const { uid, familyId, familyRef } = await archivedParentFamily("d3-trigger-redelivered", 400);
+  const event = archiveEvent(uid, familyId);
+  deletionHooks.set({ afterStep(name) { if (name === "archiveCascadeChunk") throw new Error("killed"); } });
+  await assert.rejects(memberUpdatedHandler(DATABASE)(event), /killed/);
+  deletionHooks.set({});
+  assert.deepEqual(await todoStatuses(familyRef), ["archived", "pending"], "the kill left part of the Todos pending");
+
+  const { cascade } = await memberUpdatedHandler(DATABASE)(event);
+  assert.equal(cascade.operationId, archiveCascadeOperationId(familyId, "parent", NOW.getTime(), 0));
+  assert.equal(cascade.state, "completed");
+  assert.deepEqual(await todoStatuses(familyRef), ["archived"]);
+});
+
+test("D3: an archive operation id held by another operation type still fails with operation_identity_mismatch", async () => {
+  const { familyId, familyRef } = await archivedParentFamily("d3-foreign-id");
+  const operationId = archiveCascadeOperationId(familyId, "parent", NOW.getTime(), 0);
+  await familyRef.collection("lifecycleOperations").doc(operationId)
+    .set({ operationId, type: "member-cascade", state: "completed", targetCount: 1, manifestDigest: "foreign", payloadHash: null });
+  await assert.rejects(cascadeMemberArchive(DATABASE, familyId, "parent", NOW, false, { epoch: NOW.getTime() }), /operation_identity_mismatch/);
+  assert.deepEqual(await todoStatuses(familyRef), ["pending"], "nothing ran under the foreign operation");
+});
+
 async function failedOperation(familyId, retry) {
   const operationId = archiveCascadeOperationId(familyId, "parent", NOW.getTime(), retry);
   const created = await createLifecycleOperation(DATABASE, familyId, "member-archive-cascade", [], {}, NOW,
