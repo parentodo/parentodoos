@@ -23,12 +23,12 @@ Who calls it, and on what content
   "run-checks.sh --commit <sha>", so a fresh clone pays one whole-tree run per lane. The list does not key on the
   toolchain: a tree recorded under one swiftlint or node version stays trusted after an upgrade that would fail
   unchanged files, so such a failure shows only at the next whole-tree run of that check (a push of dev/build, main
-  or prod/build, or the merge gate for the checks it runs, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
+  or prod/build, or a merge gate row that runs it, below), not at the push. A commit pushed to several refs at once gets the strongest run any of them needs, once:
   dev/build, then --commit, then --range.
 - By hand and in CI, "run-checks.sh --all" checks the files on disk in the checkout.
-- Known limits of the targeted lane push (by design). The merge gate does not close them: on the tree that lands it
-  runs only checks 10, 11 and 15 (verify-arch.sh) and 50 (local-build's functions phase), and a push of dev/build runs
-  every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
+- Known limits of the targeted lane push (by design). The merge gate does not close them: through run-checks.sh it
+  runs only checks 10, 11 and 15 (verify-arch.sh, design and full tiers) and 50 (local-build's functions phase, full
+  tier) on the tree that lands, and a push of dev/build runs every check only after the landing: a push-range check sees only the inputs its --staged trigger list or the harness list
   names; a tool upgrade (swiftlint, node) is not part of any key; check 43 under --commit compares with HEAD^ only;
   the CHANGED_PATHS guard reads one line at a time. Symlinks are limited to two shapes (check 14, below) so that no
   check has to follow a link.

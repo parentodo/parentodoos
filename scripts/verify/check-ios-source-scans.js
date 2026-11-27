@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // IOS-SCAN: text rules over the iOS app sources (parentodo-ios/Parentodo/Sources) and UI tests (ParentodoUITests).
 // They were Swift test suites that ran only in an xcodebuild unit pass, so a lane that ran selected suites could land
-// a head that broke one (train 4: fix/account-deletion-ios at e104fcbb). Here they run in the commit hook, no build.
+// a head that broke one (train 4: fix/account-deletion-ios at e104fcbb). Here they run with no build, in the commit hook
+// and, through verify-arch.sh, in the merge gate, which is where a tree that only a merge makes gets scanned.
 //
 //   node scripts/verify/check-ios-source-scans.js --staged | --all
 //
