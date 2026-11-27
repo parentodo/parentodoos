@@ -1,6 +1,24 @@
-// Character-level readers for agent-command-shell.js: heredocs, ANSI-C quotes, substitution bodies and brace
-// expansion.
+// Character-level readers for agent-command-shell.js: heredocs, ANSI-C quotes, substitution bodies, brace
+// expansion and parameter defaults, and the work budget that bounds them.
 "use strict";
+
+// Characters the parser may scan for one command line. Each substitution body is split again, so nested "$(" cost
+// exponential time; past the budget the line is refused, because a hook that times out lets the command run.
+class ParseBudget extends Error {}
+let workLeft = Infinity;
+function charge(n) {
+  workLeft -= n;
+  if (workLeft < 0) throw new ParseBudget("the parse budget is spent");
+}
+function withWorkBudget(size, read) {
+  const saved = workLeft;
+  workLeft = 1e6 + 50 * size;
+  try {
+    return read();
+  } finally {
+    workLeft = saved;
+  }
+}
 
 // "<<EOF", "<<-'EOF'" at i (line[i] and line[i + 1] are "<"): the delimiter, whether it was quoted, and the index after it.
 function readHeredoc(line, i) {
@@ -59,6 +77,7 @@ function heredocBodies(line, from, pending) {
       const nl = line.indexOf("\n", p);
       const stop = nl === -1 ? line.length : nl;
       const text = line.slice(p, stop);
+      charge(text.length + 1);
       p = stop + 1;
       if ((strip ? text.replace(/^\t+/, "") : text) === delim) break;
       lines.push(text);
@@ -70,6 +89,7 @@ function heredocBodies(line, from, pending) {
 
 // The bodies of the $( ) and backtick substitutions in text that the shell expands (a heredoc body with an unquoted delimiter).
 function substitutions(text) {
+  charge(text.length);
   const out = [];
   for (let k = 0; k < text.length; k++) {
     if (text[k] === "\\") { k++; continue; }
@@ -92,8 +112,14 @@ function closingParen(line, start) {
   let depth = 1;
   const pending = [];
   for (let k = start; k < line.length; k++) {
+    charge(1);
     const c = line[k];
     if (c === "\\") { k++; continue; }
+    if (c === "#" && (k === start || /[\s;|&()]/.test(line[k - 1]))) {
+      const nl = line.indexOf("\n", k);
+      k = (nl === -1 ? line.length : nl) - 1;
+      continue;
+    }
     if (c === "\n" && pending.length) {
       const found = heredocBodies(line, k + 1, pending);
       pending.length = 0;
@@ -131,6 +157,7 @@ function closingParen(line, start) {
 function bracesExpand(line, i) {
   let depth = 0;
   for (let k = i; k < line.length; k++) {
+    charge(1);
     const c = line[k];
     if (c === "\\") { k++; continue; }
     if (c === "'" || c === '"') {
@@ -155,7 +182,7 @@ function braceSequence(from, to) {
 }
 
 // The words bash makes of a word with unquoted braces: "pu{sh,}" is "push" "pu", "x{a..c}" is "xa" "xb" "xc".
-// Past budget.words words it stops, and the caller keeps the word as written.
+// Past budget.words words it stops and returns the word as written, which the caller marks unread.
 function expandBraces(word, budget) {
   for (let i = 0; i < word.length; i++) {
     if (word[i] !== "{" || word[i - 1] === "$") continue;
@@ -175,16 +202,27 @@ function expandBraces(word, budget) {
     if (!choices) continue;
     const out = [];
     for (const choice of choices) {
-      for (const expanded of expandBraces(word.slice(0, i) + choice + word.slice(end + 1), budget)) {
-        if (--budget.words < 0) return [word];
-        if (expanded) out.push(expanded);
-      }
+      const expanded = expandBraces(word.slice(0, i) + choice + word.slice(end + 1), budget);
+      if (budget.words < 0) return [word];
+      out.push(...expanded.filter(Boolean));
     }
     return out;
   }
+  budget.words--;
   return [word];
 }
 
+// "${x:-push}" is "push" when x is unset, so the line is judged with each default in place as well.
+const PARAM_DEFAULT = /\$\{(?:[A-Za-z_][A-Za-z0-9_]*|\d+):?[-=+]([^{}]*)\}/g;
+function withDefaults(line) {
+  for (let before = ""; before !== line;) {
+    before = line;
+    line = line.replace(PARAM_DEFAULT, (all, word) => word);
+  }
+  return line;
+}
+
 module.exports = {
-  readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, bracesExpand, expandBraces,
+  ParseBudget, charge, withWorkBudget, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen,
+  bracesExpand, expandBraces, withDefaults,
 };

@@ -5,6 +5,7 @@
 "use strict";
 
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
+const { withDefaults, withWorkBudget, ParseBudget } = require("./agent-command-lex");
 const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore,
 } = require("./agent-command-rules");
@@ -22,10 +23,14 @@ const FORBIDDEN_NAME = /^(git-)?(push|deploy)$|^--no-ver(i|if|ify)?$|refs\/gates
 // A line that runs a command the parser cannot read through (a variable as the program, source of a file, xargs)
 // is refused when it also names something forbidden, since that command may be the one that runs it.
 function unreadRefusal(command) {
-  const { word, words } = unreadCommand(command);
+  const { word, words, commands } = unreadCommand(command);
   if (!word) return null;
   const pieces = words.flatMap((w) => w.split(/[\s;|&()<>'"`=,{}]+/)).flatMap((p) => [p, p.split("/").pop()]);
-  const skipsHooks = pieces.some((p) => /^(git-)?commit$/.test(p)) && pieces.some((p) => /^-[amqsv]*n[amqsv]*$/.test(p));
+  const skipsHooks = commands.some((tokens) => {
+    const parts = tokens.flatMap((t) => t.split(/\s+/));
+    const at = parts.findIndex((p) => /^(git-)?commit$/.test(p.split("/").pop()));
+    return at !== -1 && parts.slice(at + 1).some((p) => /^-[amqsv]*n[amqsv]*$/.test(p));
+  });
   if (!skipsHooks && !pieces.some((p) => FORBIDDEN_NAME.test(p))) return null;
   return refusal(
     "UNREAD-COMMAND",
@@ -43,7 +48,7 @@ const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAG
 function runPackage(args, pipedInto, depth, subs) {
   const call = args.findIndex((a) => a === "-c" || a === "--call");
   if (call !== -1) {
-    const verdict = evaluate(args[call + 1] || "", depth + 1);
+    const verdict = judge(args[call + 1] || "", depth + 1);
     return verdict.allowed ? null : verdict;
   }
   const rest = args.slice(firstPositional(args, PACKAGE_RUNNER_VALUE_FLAGS));
@@ -71,11 +76,11 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
     return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
   }
   for (const script of inner) {
-    const verdict = evaluate(script, depth + 1);
+    const verdict = judge(script, depth + 1);
     if (!verdict.allowed) return verdict;
   }
   for (const body of outputRuns(tokens, subs, program, args, inner)) {
-    const verdict = evaluate(body, depth + 1, true);
+    const verdict = judge(body, depth + 1, true);
     if (!verdict.allowed) return verdict;
   }
   const command = tokens.join(" ");
@@ -131,13 +136,31 @@ function evaluateTokens(tokens, pipedInto, depth, subs = new Map()) {
 }
 
 // runsOutput: the output of command is run as a script (see splitCommands).
-function evaluate(command, depth = 0, runsOutput = false) {
+function judge(command, depth = 0, runsOutput = false) {
   if (typeof command !== "string" || depth > 4) return { allowed: true };
   for (const { tokens, pipedInto, subs } of splitCommands(command, runsOutput)) {
     const verdict = evaluateTokens(tokens, pipedInto, depth, subs);
     if (verdict) return verdict;
   }
   return (depth === 0 && unreadRefusal(command)) || { allowed: true };
+}
+
+function evaluate(command) {
+  if (typeof command !== "string") return { allowed: true };
+  try {
+    return withWorkBudget(command.length, () => {
+      const verdict = judge(command);
+      const defaults = withDefaults(command);
+      return verdict.allowed && defaults !== command ? judge(defaults) : verdict;
+    });
+  } catch (error) {
+    if (!(error instanceof ParseBudget || error instanceof RangeError)) throw error;
+    return refusal(
+      "PARSE-BUDGET",
+      "the guard could not read this command within its work budget (too long or nested too deep)",
+      "Fix: split it into smaller Bash calls, and put long text in a file with the Write tool first.",
+    );
+  }
 }
 
 function runHook(input) {
