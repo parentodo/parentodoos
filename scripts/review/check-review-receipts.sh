@@ -31,7 +31,11 @@ head="${range#*..}"
 for rev in "$base" "$head"; do
   git rev-parse --verify --quiet "$rev^{commit}" >/dev/null || { echo "check-review-receipts: unknown revision: $rev" >&2; exit 2; }
 done
-verify="$(dirname "$0")/review-receipt.sh"
+# Each landing is checked by the receipt tool of its first parent (base-tool.sh); a root commit has none.
+here="$(dirname "$0")"
+receipt_tool() {
+  if [ -n "$parent" ]; then bash "$here/base-tool.sh" "$parent" "$@"; else bash "$here/review-receipt.sh" "$@"; fi
+}
 
 # Landings in the history of REPORT_SINCE keep the check they landed under, verify without --report: some of their
 # receipts predate the report copies and the Lane-Status line, and verify-report refuses them. LEGACY_BEFORE
@@ -61,7 +65,7 @@ while read -r sha parent second; do
   total=$((total + 1))
   exempt=""
   if [ -n "$parent" ] && [ -z "$second" ]; then
-    if exempt="$(bash "$verify" direct-exempt "$sha" 2>&1 >/dev/null)"; then exempted=$((exempted + 1)); continue; fi
+    if exempt="$(receipt_tool direct-exempt "$sha" 2>&1 >/dev/null)"; then exempted=$((exempted + 1)); continue; fi
   fi
   report=--report
   if git cat-file -e "$REPORT_SINCE^{commit}" 2>/dev/null; then
@@ -75,7 +79,7 @@ while read -r sha parent second; do
         exit 1 ;;
     esac
   fi
-  if ! err="$(bash "$verify" verify ${report:+"$report"} ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
+  if ! err="$(receipt_tool verify ${report:+"$report"} ${parent:+--base "$parent"} "$sha" 2>&1 >/dev/null)"; then
     [ -z "$exempt" ] || err="$err"$'\n'"not exempt as a direct commit: ${exempt#review-receipt: }"
     failed=$((failed + 1))
     printf 'check-review-receipts: %s %s\n%s\n' "${sha:0:12}" "$(git log -1 --format=%s "$sha")" "$(printf '%s\n' "$err" | sed 's/^/  /')" >&2

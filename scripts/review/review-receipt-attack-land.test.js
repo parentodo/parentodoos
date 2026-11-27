@@ -136,6 +136,15 @@ test("a lane that edits what calls the judge (judge_at, receipt_admits) cannot l
     refused(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane"), /ATTACK-FLOOR: .*receipt-kinds\.sh/);
     assert.equal(git(repo, "rev-parse", "HEAD"), base, name + ": the merge must not be made");
     sh(repo, "merge", "--abort");
+    if (name === "judge_at") {
+      git(repo, "checkout", "-q", "-b", "train");
+      const car = commitFiles(repo, "an earlier car of the train", { "docs/train.md": "t\n" });
+      stampGate(repo, "lane");
+      refused(sh(repo, "merge", "--no-ff", "-m", "merge lane", "lane"), /ATTACK-FLOOR: .*receipt-kinds\.sh/);
+      assert.equal(git(repo, "rev-parse", "HEAD"), car, "the merge on a train branch ahead of dev/build must not be made");
+      sh(repo, "merge", "--abort");
+      git(repo, "checkout", "-q", "dev/build");
+    }
     accepted(sh(repo, "merge", "--no-verify", "--no-ff", "-m", "merge lane", "lane"));
     refused(runToolCheck(repo, base + "..HEAD"), /ATTACK-FLOOR: .*receipt-kinds\.sh/);
     if (name !== "judge_at") continue;

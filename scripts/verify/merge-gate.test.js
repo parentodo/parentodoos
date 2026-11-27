@@ -199,6 +199,7 @@ test("git merge into dev/build is refused by the pre-merge-commit hook until the
     "scripts/build/git-hooks/pre-merge-commit": here("..", "build", "git-hooks", "pre-merge-commit"),
   });
   put(repo, "scripts/review/review-receipt.sh", "exit 0\n");
+  put(repo, "scripts/review/base-tool.sh", fs.readFileSync(here("..", "review", "base-tool.sh")));
   git(repo, "config", "core.hooksPath", "scripts/build/git-hooks");
   const before = git(repo, "rev-parse", "HEAD");
   const refused = spawnSync("git", ["merge", "--no-ff", "-m", "Merge lane", "lane"], { cwd: repo, encoding: "utf8" });
