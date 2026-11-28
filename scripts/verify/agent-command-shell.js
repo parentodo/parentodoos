@@ -401,25 +401,36 @@ const literal = (word) => word === "[" || word === "[[" || /^(\d*|&)[<>]/.test(w
 // The output of "$(cat <<'EOF' ... EOF)" given as a whole script is the heredoc, which evaluate reads as commands.
 const CAT_HEREDOC = /^\$\(\s*cat\s+<</;
 
-function skipShellOptions(rest, at) {
-  while (at < rest.length && /^[-+]/.test(rest[at]) && rest[at] !== "--") at += SHELL_VALUE_FLAGS.has(rest[at]) ? 2 : 1;
-  return rest[at] === "--" ? at + 1 : at;
+// The options of a shell or of set from words[at] up to the operand: { at: the operand's index, keyword: whether they
+// turn on keyword mode (a group holding k, -o keyword) }. A short group takes one word per o or O, in order
+// ("-euo pipefail", "-coo pipefail keyword").
+function readShellOptions(words, at) {
+  let keyword = false;
+  while (at < words.length && /^[-+]/.test(words[at]) && words[at] !== "--") {
+    const group = /^[-+][A-Za-z]+$/.test(words[at]) ? words[at] : "";
+    const letters = SHELL_VALUE_FLAGS.has(words[at]) ? [words[at][1]] : group.match(/[oO]/g) || [];
+    if (group[0] === "-" && (group.includes("k") || letters.some((l, i) => l === "o" && words[at + 1 + i] === "keyword"))) keyword = true;
+    at += 1 + letters.length;
+  }
+  return { at: words[at] === "--" ? at + 1 : at, keyword };
 }
 
 // Drops env assignments, shell keywords and wrapper programs (sudo, env, caffeinate -i, buildslot, ...),
 // so the program that really runs comes first. Returns { program, args, inner } where
 // inner holds a script string passed to sh -c, env -S, eval, ssh or hc.
-// assigns collects the VAR=value words in front of the program, env's included.
+// assigns collects the VAR=value words in front of the program, env's included. keyword says a shell, set or shopt on
+// the way turns on keyword mode, in which bash puts every NAME=value word of a command into its environment.
 // unread collects the words whose effect the guard cannot read: a program word that is not literal, source or . of a
 // file, xargs in front of a program that runs or is judged by its words, and an alias.
 function unwrap(tokens, assigns = [], unread = []) {
-  const unwrapped = unwrapWords(tokens, assigns, unread);
+  const keyword = [];
+  const unwrapped = unwrapWords(tokens, assigns, unread, keyword);
   // bash expands PS4, $( ) included, before each command it traces.
   const prompts = assigns.filter((word) => /^(PS[0-4]|PROMPT_COMMAND)\+?=/.test(word)).map((word) => word.slice(word.indexOf("=") + 1));
-  return prompts.length ? { ...unwrapped, inner: [...unwrapped.inner, ...prompts] } : unwrapped;
+  return { ...unwrapped, inner: [...unwrapped.inner, ...prompts], keyword: keyword.length > 0 };
 }
 
-function unwrapWords(tokens, assigns, unread) {
+function unwrapWords(tokens, assigns, unread, keyword) {
   let rest = tokens.slice();
   for (;;) {
     // A shift copies a long array, so each one is charged; the words in front of the program are skipped in one slice.
@@ -461,13 +472,19 @@ function unwrapWords(tokens, assigns, unread) {
       if (name === "xargs" && rest.length && (XARGS_UNREAD.has(programName(rest[0])) || /^git-/.test(programName(rest[0])))) unread.push("xargs " + rest[0]);
       continue;
     }
-    if (SHELLS.has(name)) {
+    if (SHELLS.has(name) || name === "set") {
+      const options = readShellOptions(rest, 1);
+      if (options.keyword) keyword.push(rest[0]);
+      if (name === "set") return { program: name, args: rest.slice(1), inner: [] };
       const c = rest.findIndex((t, i) => i > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(t));
-      // The script is the first word after the options: "bash -c -- 'git push'" runs git push.
-      const text = c === -1 ? undefined : rest[skipShellOptions(rest, c + 1)];
+      // The script is the first word after the options from the c group on: "bash -c -- 'git push'" and
+      // "bash -co pipefail 'git push'" run git push.
+      const text = c === -1 ? undefined : rest[readShellOptions(rest, c).at];
       if (text !== undefined) return script(text);
-      const at = skipShellOptions(rest, 1);
-      if (at < rest.length) { rest = rest.slice(at); continue; }
+      if (options.at < rest.length) { rest = rest.slice(options.at); continue; }
+    }
+    if (name === "shopt" && rest.some((w) => /^-[a-z]*o/.test(w)) && !rest.some((w) => /^-[a-z]*u/.test(w)) && rest.includes("keyword")) {
+      keyword.push(rest[0]);
     }
     if (name === "eval") return script(rest.slice(1).join(" "));
     // An alias runs its value wherever its name is used later, eval included.

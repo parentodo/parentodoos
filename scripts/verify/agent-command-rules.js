@@ -24,7 +24,8 @@ const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token",
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
-const HOOKS_PATH_KEY = /^core\.hookspath$/i;
+// core.hooksPath, and the includes that read another config file, which can set it.
+const HOOKS_PATH_KEY = /^(core\.hookspath|include\.path|includeif\..*\.path)$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -49,7 +50,7 @@ const EXTRACTORS = new Set(["tar", "bsdtar", "unzip", "cpio", "pax", "ditto"]);
 const BUILD_RUNNERS = new Set(["local-build.sh", "run-merge-gate.sh", "gate-runner.js", "nightly-replays.sh", "nightly-replays-job.sh", "run-checks.sh"]);
 const REF_WRITING_GIT = new Set(["update-ref", "fetch", "pull", "push", "symbolic-ref", "replace", "branch", "tag", "notes", "pack-refs"]);
 const FILE_WRITERS = new Set(["cp", "mv", "tee", "touch", "mkdir", "ln", "rsync", "install", "dd", "truncate", "rm", "rmdir", "sed", "perl", "python", "python3", "ruby"]);
-const REDIRECT = /^(\d*|&)>{1,2}\|?/;
+const REDIRECT = /^((\d*|&)>{1,2}\|?|\d*<>)/;
 
 const RAW_XCODEBUILD_FIX =
   "Fix: run named tests with scripts/build/xcodebuild-test.sh (check, build, test), " +
@@ -145,7 +146,8 @@ const hookSkip = (what) =>
 // git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
 const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
 
-// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core.
+// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core,
+// rename-section core x, and rename-section x core|include|includeIf.* (the moved keys then set or include hooksPath).
 function writesHooksPath(args) {
   const words = [];
   const flags = [];
@@ -157,7 +159,10 @@ function writesHooksPath(args) {
     }
   }
   const [verb, key] = /^(set|unset|get|list|rename-section|remove-section|edit)$/.test(words[0] || "") ? words : ["", ...words];
-  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) return /^core$/i.test(key || words[0] || "");
+  if (/section$/.test(verb) || flags.some((f) => /^--(remove|rename)-section$/.test(f))) {
+    const to = verb ? words[2] : words[1];
+    return /^core$/i.test(key || "") || /^(core|include|includeif\..+)$/i.test(to || "");
+  }
   if (!HOOKS_PATH_KEY.test(key || "")) return false;
   if (verb === "set" || verb === "unset") return true;
   if (verb) return false;
@@ -168,7 +173,9 @@ function writesHooksPath(args) {
 function skipsHooks(args, at) {
   for (let i = 0; i < at; i++) {
     const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
-    if (HOOKS_PATH_KEY.test(value.split("=")[0]) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
+    // git splits -c at the first "=" and --config-env at the last ("includeIf.onbranch:a=b.path=V").
+    const key = args[i] === "-c" ? value.split("=")[0] : value.slice(0, value.lastIndexOf("="));
+    if (HOOKS_PATH_KEY.test(key) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
       return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
     }
   }
@@ -189,7 +196,7 @@ function skipsHooks(args, at) {
   if (sub === "config" && writesHooksPath(rest)) {
     return refusal(
       "GIT-HOOK-SKIP",
-      "changing core.hooksPath turns off the git hooks, which are the only checks between a lane and dev/build",
+      "changing core.hooksPath, or an include.path or includeIf.*.path that can set it, turns off the git hooks, which are the only checks between a lane and dev/build",
       "Fix: leave core.hooksPath alone; run scripts/install-git-hooks.sh to set it back. If a check fails, apply its Fix line instead.",
     );
   }

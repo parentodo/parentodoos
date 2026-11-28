@@ -48,9 +48,11 @@ function unreadRefusal(command) {
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)\+?=/;
 // Points the replay cache, or the nightly status line, at a folder no path rule of checkPassStore knows, where a
 // hand-written stamp or verdict is a pass.
-const REPLAY_CACHE_ENV = /^PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)=/;
+const REPLAY_CACHE_ENV = /^PARENTODO_(REPLAY_CACHE_DIR|NIGHTLY_LATEST_DIR)\+?=/;
 // Point git, and with it every pass store under the git folder, at another folder.
-const GIT_DIR_ENV = /^GIT_(DIR|COMMON_DIR)=/;
+const GIT_DIR_ENV = /^GIT_(DIR|COMMON_DIR)\+?=/;
+// Turns on keyword mode in every bash it reaches, as -k does.
+const SHELLOPTS_ENV = /^SHELLOPTS\+?=/;
 const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local"]);
 const NPX_VALUE_FLAGS = new Set(["-p", "--package"]);
 const PACKAGE_RUNNER_VALUE_FLAGS = new Set([...NPX_VALUE_FLAGS, ...PACKAGE_MANAGER_VALUE_FLAGS]);
@@ -81,12 +83,19 @@ function evaluatorFor(commitRefusal) {
 
   function evaluateTokens(tokens, pipedInto, depth, subs = new Map(), redirects = []) {
     const assigns = [];
-    const { program, args, inner } = unwrap(tokens, assigns);
-    const configEnv = [...assigns, ...(program === "export" ? args : [])].find((word) => GIT_CONFIG_ENV.test(word));
+    const { program, args, inner, keyword } = unwrap(tokens, assigns);
+    const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
+    const configEnv = setWords.find((word) => GIT_CONFIG_ENV.test(word));
     if (configEnv) {
       return hookSkip("'" + configEnv.split("=")[0] + "' (it overrides git config, core.hooksPath included)");
     }
-    const setWords = [...assigns, ...(EXPORTERS.has(program) ? args : [])];
+    if (keyword || setWords.some((word) => SHELLOPTS_ENV.test(word))) {
+      return refusal(
+        "SHELL-KEYWORD-ARGS",
+        "keyword mode (bash -k, set -k, -o keyword, SHELLOPTS) moves every NAME=value word after the program into its environment, and the guard does not read words there as environment",
+        "Fix: put the assignments in front of the command (NAME=value cmd) or use env NAME=value cmd, without keyword mode.",
+      );
+    }
     if (setWords.some((word) => REPLAY_CACHE_ENV.test(word))) return forgedPass();
     if (assigns.some((word) => GIT_DIR_ENV.test(word)) && runsBuildRunner(program, args)) return forgedPass();
     for (const script of inner) {
