@@ -270,6 +270,6 @@
     "from": "js: warns about an agent-command file the folder has and dev/build lacks, and ignores test files",
     "to": "js: stays quiet about a file no hook loads and a test file, and warns about a new file in a hook folder",
     "reason": "Review r1 of session-home: the compared set is now the computed hook-load list, not the agent-command-*.js glob, so a new file nothing loads is no longer compared; the test still proves test files are ignored and that a new file in a compared hook folder warns.",
-    "commit": "0000000"
+    "commit": "56802e6e017ac27f5b1093d2b4e4dd3d741f16a7"
   }
 ]
