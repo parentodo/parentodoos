@@ -141,6 +141,19 @@ function reached(lines, i, from, fns, depth = 0, memo = new Map()) {
 
 const missingChecks = (rows, repo) => CHECKS.filter((c) => !holds(c, rows, repo)).map((c) => c.name);
 
+// The gate row's check.sh run covers the full gate only. A lane local-build, the design gate, release-verify.sh and
+// nightly rely on the unit phase's own formal step, and its failure must stop the build (review t5-train-r1 B1).
+const TEST_PASSES = "scripts/build/lib/test-passes.sh";
+const LANE_FORMAL_STEP = /^\s*if \[ "\$FORMAL_CHECKED_BY_GATE" = true \]; then run_formal_scheduler_step gate; else run_formal_scheduler_step \|\| exit 1; fi$/;
+function laneFormalStep(repo) {
+  const lines = code(repo.read(TEST_PASSES) || "").split("\n");
+  const start = lines.findIndex((l) => /^if phases_need_emulators; then$/.test(l));
+  const end = lines.findIndex((l, i) => i > start && /^(else|fi)$/.test(l));
+  if (start === -1 || end === -1) return false;
+  const fns = shellFunctions(lines);
+  return lines.some((l, i) => start < i && i < end && LANE_FORMAL_STEP.test(l) && reached(lines, i, 0, fns));
+}
+
 const files = new Map();
 const disk = {
   read: (rel) => {
@@ -197,6 +210,21 @@ test("dropping --gate from the local-build row reports the anchor rest row alone
   const row = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));
   assert.match(row, /(^|\s)--gate(\s|$)/);
   assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r.replace(/\s--gate(?=\s|$)/, "") : r)), disk), ["anchor rest row in the merge gate"]);
+});
+
+test("outside the gate, the emulator phases run the formal step and its failure stops local-build", () => {
+  assert.ok(laneFormalStep(disk), TEST_PASSES + " calls run_formal_scheduler_step || exit 1 under phases_need_emulators");
+  const passes = disk.read(TEST_PASSES);
+  const mutants = {
+    "step replaced by :": passes.replace(/^.*run_formal_scheduler_step gate.*$/m, "  :"),
+    "failure ignored": passes.replace("run_formal_scheduler_step || exit 1; fi", "run_formal_scheduler_step; fi"),
+    "gate branch taken always": passes.replace('if [ "$FORMAL_CHECKED_BY_GATE" = true ]', "if true"),
+    "outside the emulator phases": passes.replace("if phases_need_emulators; then", "if phase_selected ui; then"),
+  };
+  for (const [name, text] of Object.entries(mutants)) {
+    assert.notEqual(text, passes, name + " changed the file");
+    assert.equal(laneFormalStep({ ...disk, read: (rel) => (rel === TEST_PASSES ? text : disk.read(rel)) }), false, name);
+  }
 });
 
 // The --phase list is read by phases.sh, not by this test's parser: run it on the row's list.
