@@ -39,9 +39,9 @@
 // - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the
 //   new path, which the base lacks, so its drift is not read (--staged and --all); DOC_LINE_PATH does not fire either,
 //   because the name still resolves.
-// - A doc renamed (git mv) with or after the move of its cited code passes: the renamed doc has no base doc at its new
-//   path, so every cite in it counts as written, and its writer is found by the new path only (the rename commit,
-//   whose tree has the moved code). Renaming the doc first and moving the code later is red.
+// - A renamed doc is read in the base at its old path when git diff -M pairs the two (50% similar or more). A doc
+//   renamed with a larger rewrite has no base doc, so every cite in it counts as written, and a number the push wrote
+//   is found by the doc's new path only: written, the code moved, then the doc renamed passes.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -275,7 +275,7 @@ function occurrences(text, block) {
 // doc holds that number (writer(doc, cite, item)), so code that a later commit or a merge moves is read, also after the
 // doc line moves or a merge rewords it; with no such commit (a number not committed yet) only DOC_LINE_EOF checks it.
 // only(cite, item), when given, picks the items this base judges.
-function driftFindings(base, head, changed, cites, only = null, writer = null) {
+function driftFindings(base, head, changed, cites, only = null, writer = null, renamed = new Map()) {
   const touched = new Set(changed.filter((file) => base.has(file) && !isCiteDoc(file)));
   const editedDocs = new Set(changed.filter(isCiteDoc));
   const relevant = cites.filter((cite) => cite.file && !cite.pin
@@ -288,8 +288,9 @@ function driftFindings(base, head, changed, cites, only = null, writer = null) {
   const baseDocs = new Map();
   const baseDoc = (doc) => {
     if (!baseDocs.has(doc)) {
-      if (base.has(doc)) base.load([doc]);
-      const source = base.has(doc) ? base.read(doc) || "" : "";
+      const was = renamed.get(doc) || doc;
+      if (base.has(was)) base.load([was]);
+      const source = base.has(was) ? base.read(was) || "" : "";
       const keys = new Set();
       for (const cite of parseCites(doc, source, baseResolve)) for (const item of cite.items) keys.add(`${cite.file}:${item.a}-${item.b}`);
       baseDocs.set(doc, { keys, lines: new Set(lines(source)) });
@@ -390,6 +391,15 @@ function changedPaths(root, args) {
   return args[0] === "--cached" ? listChanged({ root, staged: true }) : listChanged({ root, from: args[0], to: args[1] });
 }
 
+// The cite docs a diff renames, as a map from the new path to the old one. git diff --raw, because a list of changed
+// paths (changedPaths) drops the pair.
+function docRenames(root, args) {
+  const fields = git(root, ["diff", "-z", "-M", "--raw", "--diff-filter=R", ...args]).toString("utf8").split("\0");
+  const renamed = new Map();
+  for (let i = 0; i + 2 < fields.length; i += 3) if (isCiteDoc(fields[i + 2])) renamed.set(fields[i + 2], fields[i + 1]);
+  return renamed;
+}
+
 function parentsOf(root, rev) {
   return git(root, ["rev-list", "--parents", "-n", "1", rev]).toString("utf8").trim().split(" ").slice(1);
 }
@@ -447,6 +457,7 @@ function run(root, mode, rev) {
   let bases = null;
   let policyBase = null;
   let changed = [];
+  let renamed = new Map();
   let writer = null;
   const hasHead = isCommit(root, "HEAD");
   if (mode === "--policy") {
@@ -459,7 +470,7 @@ function run(root, mode, rev) {
     changed = changedPaths(root, ["--cached"]);
     if (!changed.length) return 0;
     head = openTree(root, "disk");
-    if (hasHead) base = policyBase = openTree(root, "HEAD");
+    if (hasHead) { base = policyBase = openTree(root, "HEAD"); renamed = docRenames(root, ["--cached"]); }
   } else if (mode === "--all") {
     head = openTree(root, "disk");
     const parents = hasHead ? parentsOf(root, "HEAD") : [];
@@ -471,8 +482,9 @@ function run(root, mode, rev) {
     // the HEAD commit: a cite fixed on disk but not committed yet is then an edited doc line, as in the push snapshot.
     // Every landing base judges every cite; a number the push wrote is judged at the first commit of the push that holds
     // it (writer below). With no landing base, HEAD^ stands in for one.
-    bases = found.commits.map((commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit]) }));
-    if (parents.length === 1 && !found.commits.length) bases.push({ tree: openTree(root, parents[0]), changed: changedPaths(root, [parents[0]]) });
+    const baseAt = (commit) => ({ tree: openTree(root, commit), changed: changedPaths(root, [commit]), renamed: docRenames(root, [commit]) });
+    bases = found.commits.map(baseAt);
+    if (parents.length === 1 && !found.commits.length) bases.push(baseAt(parents[0]));
     base = bases.length ? bases[0].tree : null;
     // A number the push wrote is judged against the first commit of the push that holds it (a later commit or a merge
     // may move its code).
@@ -483,12 +495,13 @@ function run(root, mode, rev) {
     if (parents.length !== 1) return 0;
     base = openTree(root, parents[0]);
     changed = changedPaths(root, [parents[0], rev]);
+    renamed = docRenames(root, [parents[0], rev]);
   }
   const cites = allCites(head);
   const problems = mode === "--commit" ? [] : eofFindings(head, cites, base);
   const drift = { failures: [], notes: [] };
-  for (const at of bases || (base ? [{ tree: base, changed }] : [])) {
-    const found = driftFindings(at.tree, head, at.changed, cites, at.only || null, writer);
+  for (const at of bases || (base ? [{ tree: base, changed, renamed }] : [])) {
+    const found = driftFindings(at.tree, head, at.changed, cites, at.only || null, writer, at.renamed);
     drift.failures.push(...found.failures);
     drift.notes.push(...found.notes);
   }
