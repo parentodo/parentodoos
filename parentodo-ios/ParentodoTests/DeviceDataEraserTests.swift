@@ -91,4 +91,18 @@ struct DeviceDataEraserTests {
 
         #expect(seen == [reason])
     }
+
+    @Test("fu A1: the live firestore step fails when the factory leaves a cache, so the erase reports it")
+    func firestoreStepReportsALeftCache() async throws {
+        let eraser = DeviceDataEraser(steps: [DeviceDataEraser.firestoreStep(clearAll: { false })])
+
+        #expect(try await eraser.erase(reason: .userRequested, store: store) == false)
+    }
+
+    @Test("fu A1: the live firestore step succeeds when every cache was cleared")
+    func firestoreStepPassesAClearedCache() async throws {
+        let eraser = DeviceDataEraser(steps: [DeviceDataEraser.firestoreStep(clearAll: { true })])
+
+        #expect(try await eraser.erase(reason: .userRequested, store: store) == true)
+    }
 }
