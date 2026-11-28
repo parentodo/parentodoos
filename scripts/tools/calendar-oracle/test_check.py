@@ -149,6 +149,26 @@ def _():
     return code == 0 and "DIFF" not in out or (code, out, err[-400:])
 
 
+@case("a pinned-bridge mutant that moves the stored window by a month delta (dropping the day count): a golden fails")
+def _():
+    import goldens
+    import rules as R
+    real = R.shift_guide_row
+
+    def mutant(window, intent, delta, mode, baseline=None):
+        w, i = real(window, intent, delta, mode, baseline)
+        pinned = (intent or {}).get("kind") == "pinned"
+        if pinned and mode == "soloRelative" and baseline is not None and (delta.get("year") or delta.get("month")):
+            w = R.shift_stored_window(window, delta)
+        return w, i
+    R.shift_guide_row = mutant
+    try:
+        ids = [f[0] for f in goldens.failures()]
+    finally:
+        R.shift_guide_row = real
+    return "G48" in ids or ids
+
+
 def main():
     failures = 0
     for desc, fn in CASES:
