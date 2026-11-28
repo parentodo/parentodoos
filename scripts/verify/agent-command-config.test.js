@@ -153,6 +153,9 @@ const ROWS = {
     "set -a; for (( GIT_CONFIG_COUNT = 1; GIT_CONFIG_COUNT < 2; GIT_CONFIG_COUNT++ )); do git commit -m x; done",
     "set -a; (( (1) + (x = (2)), GIT_CONFIG_COUNT = 1 )); git commit -m x",
     "set -a; : $[ a[1] + (GIT_CONFIG_COUNT = 1) ]; git commit -m x",
+    "set -a; for in GIT_CONFIG_PARAMETERS in a x; do git commit -m x; done",
+    "set -a; : ${(s:(:)GIT_CONFIG_PARAMETERS:=x}; git commit -m x",
+    "set -a; : ${(s:):)GIT_CONFIG_PARAMETERS:=x}; git commit -m x",
   ],
   "CHECK-PASS-FORGED": [
     "PARENTODO_REPLAY_CACHE_DIR+=/x scripts/local-build.sh --gate",
@@ -169,6 +172,7 @@ const ROWS = {
     "set -a; let PARENTODO_NIGHTLY_LATEST_DIR=1; scripts/build/nightly-replays.sh",
     "set -a; for PARENTODO_REPLAY_CACHE_DIR in /tmp/x; do scripts/local-build.sh --gate; done",
     "set -a; : ${PARENTODO_NIGHTLY_LATEST_DIR:=/tmp/x}; scripts/build/nightly-replays.sh",
+    "GIT_DIR[1,-1]=/x scripts/local-build.sh --gate",
   ],
   "DEPLOY-HUMAN-ONLY": [
     "bash -euo pipefail scripts/build/local-build.sh --deploy prod",
