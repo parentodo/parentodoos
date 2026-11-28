@@ -3,7 +3,6 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
-const { cleanEnv } = require("../build/lib/clean-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
@@ -94,7 +93,9 @@ test("run-merge-gate.sh runs gate-runner.js and merge-gate.js in a clean env, an
   assert.equal(fs.existsSync(path.join(l.dir, "startup.ran")), false, "the caller's BASH_ENV ran in run-merge-gate.sh");
   const plan = JSON.parse(fs.readFileSync(path.join(l.dir, "plan-env.json"), "utf8"));
   assert.deepEqual([plan.GOOGLE_APPLICATION_CREDENTIALS, plan.CLOUDSDK_CONFIG, plan.XDG_CONFIG_HOME, plan.PARENTODO_NEW_THING], ["/var/empty/no-credentials.json", "/var/empty", undefined, undefined], "merge-gate.js env");
-  assert.equal(fs.readFileSync(path.join(l.dir, "row.txt"), "utf8").trim(), "arm64 " + cleanEnv({}, "row").XDG_CONFIG_HOME, "a row lost a name of this Mac or its fence");
+  const [arch, config] = fs.readFileSync(path.join(l.dir, "row.txt"), "utf8").trim().split(" ");
+  assert.equal(arch, "arm64", "a row lost a name of this Mac");
+  assert.ok(config.startsWith(/\[gate\] logs: (\S+)/.exec(r.stdout)[1] + path.sep), "the row's config folder is not its own: " + config);
 });
 
 // Review gate-cache-key r4 F3: a pass is a ref its own user can write, so the merge gate runs every row on a tree it

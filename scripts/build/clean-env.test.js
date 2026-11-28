@@ -99,7 +99,8 @@ test("cleanEnv drops every cloud credential name of the caller and sets the cred
     assert.equal(got.CLOUDSDK_CONFIG, "/var/empty", scope);
     assert.deepEqual(Object.keys(got).filter((name) => name in credentials && got[name] === credentials[name]), [], scope + " keeps a caller credential");
     assert.equal(fs.existsSync(got.GOOGLE_APPLICATION_CREDENTIALS), false, scope + ": the fence names a file");
-    assert.equal(got.XDG_CONFIG_HOME, path.join(os.userInfo().homedir, ".config", "parentodo-no-cloud"), scope + ": firebase-tools takes its login from ~/.config/configstore");
+    const xdg = scope === "hook" ? path.join(os.userInfo().homedir, ".config", "parentodo-no-cloud") : undefined;
+    assert.equal(got.XDG_CONFIG_HOME, xdg, scope + ": firebase-tools takes its login from another folder");
   }
 });
 

@@ -19,7 +19,7 @@ const { cleanEnv } = require("../build/lib/clean-env");
 // build/lib/background-jobs.sh), the replay simulator release and the emulator stop. background-jobs.test.js checks the sum.
 const KILL_GRACE_MS = 180000;
 
-const rowEnv = (env) => ({ ...cleanEnv(env, "row"), MERGE_GATE: "true" });
+const rowEnv = (env, configHome) => ({ ...cleanEnv(env, "row"), XDG_CONFIG_HOME: configHome, MERGE_GATE: "true" });
 
 function sh(cwd, cmd, args, env = process.env) {
   const r = spawnSync(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -138,7 +138,8 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = cons
         }
         if (running().length >= jobs) continue;
         const fd = fs.openSync(row.log, "w");
-        const child = spawn(shell, ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec "$2" -c "$1"', "gate-row", row.cmd, shell], { cwd, env: rowEnv(process.env), detached: true, stdio: ["ignore", fd, fd, "pipe"] });
+        const configHome = fs.mkdtempSync(path.join(logDir, row.n + "-config-"));
+        const child = spawn(shell, ["-c", 'read -r _ <&3 || exit 1; exec 3<&-; exec "$2" -c "$1"', "gate-row", row.cmd, shell], { cwd, env: rowEnv(process.env, configHome), detached: true, stdio: ["ignore", fd, fd, "pipe"] });
         fs.closeSync(fd);
         const dismissWatcher = watchRow(child.pid, graceMs);
         child.stdio[3].on("error", () => {});
@@ -147,6 +148,7 @@ function runRows({ rows, after = {}, cwd, logDir, jobs = rows.length, say = cons
         say("[gate] start   " + tag(row));
         child.on("exit", (code, signal) => {
           dismissWatcher();
+          fs.rmSync(configHome, { recursive: true, force: true });
           row.ended = Date.now();
           row.exit = code === null ? signal : code;
           if (row.stopping) row.state = "stopped";

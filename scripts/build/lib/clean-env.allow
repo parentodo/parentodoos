@@ -55,7 +55,7 @@ GIT_SSH*                                 dropped runs a command for a git transp
 GIT_ASKPASS                              dropped the same as GIT_SSH*
 CLOUDSDK_CONFIG                          fence:row,hook,runner /var/empty gcloud and Python google-auth take their login from there, not ~/.config/gcloud; /var/empty is empty and only root writes it
 GOOGLE_APPLICATION_CREDENTIALS           fence:row,hook,runner /var/empty/no-credentials.json while it is set, Node google-auth-library (firebase-admin) never reads ~/.config/gcloud, and it throws on the missing file
-XDG_CONFIG_HOME                          fence:row,hook ~/.config/parentodo-no-cloud firebase-tools takes its login from configstore there, not ~/.config/configstore; it writes there too, and fails on a folder it cannot write
+XDG_CONFIG_HOME                          fence:hook ~/.config/parentodo-no-cloud firebase-tools takes its login from configstore there, not ~/.config/configstore; it writes there too, and fails on a folder it cannot write
 FIREBASE_TOKEN                           dropped a firebase-tools login token: a firebase command with it reaches prod
 GOOGLE_*                                 dropped Google Cloud credentials and settings for a Google library
 CLOUDSDK_*                               dropped the same as GOOGLE_*, for gcloud (an access token file among them)

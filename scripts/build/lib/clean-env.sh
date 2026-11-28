@@ -29,6 +29,14 @@ clean_env_passes() {
   return 1
 }
 
+# firebase-tools takes a login it finds in the XDG_CONFIG_HOME fence, and writes files of its own there.
+clean_env_empty_fence() {
+  [ ! -L "$1" ] || return 1
+  [ -e "$1" ] || return 0
+  /usr/bin/find "$1" -mindepth 1 -delete || :
+  [ -d "$1" ] && [ -z "$(/bin/ls -A "$1")" ]
+}
+
 clean_env_refuse() {
   printf 'HOOKS: %s, so %s cannot drop the caller environment, at %s:1. Fix: %s\n' "$1" "${0##*/}" "$clean_env_table" "$2" >&2
   exit 1
@@ -37,7 +45,7 @@ clean_env_refuse() {
 # It starts again instead of unsetting, because bash -p does not import an exported function (BASH_FUNC_x%%), so it
 # cannot unset it. git puts its own folder first on a hook's PATH, so a hook always starts again once.
 clean_env() {
-  local scope="$1" pattern line_scope value entry passwd home path="" path_ok="" home_ok="" restarted="" dirty="" fenced=0 kept=() fences=()
+  local scope="$1" pattern line_scope value entry fence passwd home path="" path_ok="" home_ok="" restarted="" dirty="" fenced=0 kept=() fences=()
   shift
   [ -r "$clean_env_table" ] || clean_env_refuse "$clean_env_table is missing" "git checkout dev/build -- scripts/build/lib"
   passwd="$(/usr/bin/id -P 2>/dev/null || /usr/bin/getent passwd "$(/usr/bin/id -u)")" || true
@@ -75,6 +83,9 @@ clean_env() {
   done < <(/usr/bin/env -0)
   [ -n "$path_ok" ] && [ -n "$home_ok" ] && [ "$fenced" -eq "${#fences[@]}" ] || dirty=1
   if [ -z "$dirty" ]; then
+    for fence in ${fences[@]+"${fences[@]}"}; do
+      clean_env_empty_fence "${fence#*=}" || clean_env_refuse "the fence $fence still holds something after clean_env emptied it, or it is a link" "remove ${fence#*=} (rm -rf), then rerun; it must be missing or an empty folder"
+    done
     unset PARENTODO_CLEAN_ENV_RESTARTED
     return 0
   fi
