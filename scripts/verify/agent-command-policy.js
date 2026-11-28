@@ -59,8 +59,9 @@ const SHELLOPTS_ENV = setsName("SHELLOPTS");
 const EXPORTERS = new Set(["export", "declare", "typeset", "readonly", "local", "integer", "float"]);
 // Builtins that set the variable a word names, with no NAME=value word, which allexport (set -a) then exports. Each maps
 // its arguments to the words that may name it: every word for the readers (zsh and bash disagree on which flags take a
-// value), the names before "in" for the loops, the text after a v flag and the next word for print and printf.
-const loopNames = (args) => args.slice(0, args.includes("in") ? args.indexOf("in") : args.length);
+// value), the names before the last "in" for the loops (zsh takes "in" as a name too: for in NAME in ...), the text
+// after a v flag and the next word for print and printf.
+const loopNames = (args) => args.slice(0, args.includes("in") ? args.lastIndexOf("in") : args.length);
 const vFlagNames = (args) => args.flatMap((word, i) => (/^-[A-Za-z]*v/.test(word) ? [word.slice(word.indexOf("v") + 1), args[i + 1] || ""] : []));
 const arithmeticNames = (text) => text.match(/(?<![\w$])[A-Za-z_]\w*/g) || [];
 const NAME_SETTERS = new Map([
@@ -72,11 +73,12 @@ const NAME_SETTERS = new Map([
 ]);
 // zsh read takes NAME?prompt.
 const namedBy = (program, args) => (NAME_SETTERS.get(program)?.(args) || []).map((word) => word.replace(/\?.*$/s, ""));
-// ${NAME=v}, ${NAME:=v} and zsh ${NAME::=v} (zsh flags may come first), and every name in (( )), $(( )) and $[ ], set
+// ${NAME=v}, ${NAME:=v} and zsh ${NAME::=v} (zsh flags first, up to 256 characters, read by the name's
+// neighbours since a flag group may hold a paren: ${(s:(:)NAME:=v}), and every name in (( )), $(( )) and $[ ], set
 // NAME wherever they stand: in a here-string, a redirect target, [[ ]] or case too. Each body ends where the lexer
 // ends it, so an inner ")" does not hide the names after it, and a body without its closer runs to the end of the text.
 function lineSetNames(text) {
-  const names = [...text.matchAll(/\$\{(?:\([^()]*\)|[=~^])*([A-Za-z_]\w*)(?:\[[^\][]*\])?:{0,2}=/g)].map((m) => m[1]);
+  const names = [...text.matchAll(/\$\{[^}]{0,256}?(?<=[{)=~^])([A-Za-z_]\w*)(?:\[[^\][]*\])?:{0,2}=/g)].map((m) => m[1]);
   for (let at = 0; at < text.length; at++) {
     const end = text.startsWith("((", at) ? closingParen(text, at + 1) : text.startsWith("$[", at) ? bracketEnd(text, at + 2) : -1;
     if (end === -1) continue;
