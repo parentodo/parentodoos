@@ -6,9 +6,12 @@
 \*                                                transaction), claimLifecycleOperationChunk, finalizeLifecycleOperation
 \*   functions/src/member-cascade.js              cascadeMemberArchive, driveMemberArchiveCascade, and
 \*                                                ensureMemberArchiveCascade (successors #1..#3, then "stuck")
-\*   functions/src/member-triggers.js             MemberArchivedCascade: cascadeMemberArchive with retry 0
-\*   functions/src/family-purge.js                purgeFamily: deletes under the family in any order (a deadline can
-\*                                                stop it between collections), the family document last
+\*   functions/src/member-triggers.js             the archived_at branch of memberUpdatedHandler: cascadeMemberArchive
+\*                                                with retry 0
+\*   functions/src/family-purge.js                purgeFamily: deletes the Todos, target rows and operations in any
+\*                                                order (a deadline can stop it between collections); the markers
+\*                                                and the family document go only in PurgeEnd. In the code the
+\*                                                markers are one more collection of the listCollections loop.
 \*
 \* The store is modelled AS FIXED by 7e773efc and #115. 7e773efc is in dev/build at 560306d7. #115 is the uncommitted
 \* diff on fix/chunk-gap-115 at ae0e9e75 (sha256 of git diff HEAD -- functions/src: 2da30f91...c666). With both, a

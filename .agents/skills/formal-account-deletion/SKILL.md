@@ -33,7 +33,7 @@ MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-account-deletion/mutations.sh   # a
 scripts/verify/run-functions-emulator-suite.sh --port-offset 300 test/formal-account-deletion-replay.integration.test.js
 ```
 
-The state counts are in "TLC results". `chunk.cfg` (4,042,144 distinct states) is the largest, then `race.cfg` and `twodb.cfg` (about 1.2 million each). If a cfg does not finish on opti, lower `MaxFaults` or `MaxDeviceWrites` in it first, and write the measured numbers here.
+The state counts are in "TLC results". `chunk.cfg` (4,042,144 distinct states) is the largest, then `race.cfg` and `twodb.cfg` (about 1.2 million each), `chunk-live.cfg` and `chunk-gap.cfg` (128,371 each) and `chunk-superseded.cfg` (44,371). If a cfg does not finish on opti, lower `MaxFaults` or `MaxDeviceWrites` in it first, and write the measured numbers here.
 
 ## What the model has
 
@@ -56,7 +56,7 @@ Actions, with the code they transcribe:
 | `Yield` | the deadline between steps, or a step that throws (backoff) |
 | `Crash`, `LeaseExpire` | the process dies holding the lease; the lease runs out; `Claim` is the Resume |
 | `WaitElapses` | `final_pass_after` arrives |
-| `TriggerGuard`, `TriggerWrite`, `TriggerFail` | MemberArchivedCascade and MemberDeletedCascade: the S0 guard read, the later writes, a trigger run that fails (no retry) |
+| `TriggerGuard`, `TriggerWrite`, `TriggerFail` | the `archived_at` branch of `memberUpdatedHandler`, and `memberDeletedHandler`: the S0 guard read, the later writes, a trigger run that fails (no retry) |
 | `Join` | `acceptJoinFamily` (the fence read, `family_deleted`); the deleting uid's second device, or the other parent |
 | `DeviceRef`, `DeviceUserDoc` | SecondDeviceWrite while the token lives: an operation, an invite, `archiveMember`; `users/{uid}` through the Rules |
 | `OtherParentLeave`, `ThirtyDaysPass` | the other parent leaves; the 30-day wait ends |
@@ -139,12 +139,13 @@ The model's `DailyRecheck` requires the family to be gone. `recheckPurgedFamilie
 - **Not modelled:** the re-auth gate, `apple_revocation`, `revokeRefreshTokens`, the copy of the cases to the record, the attempt counter and the stuck log, the 30-day audit purge of the record and the fences, the epoch of the archive cascade's operation id (`LifecycleChunk.tla` has the successors and their cap), `restoreMember`, the family bootstrap by the second device (only the join brings in a new family), step 4, the Member id of the creator (Q3: the model's Members have no id that equals a uid).
 - **`user_ids` is `active` plus `archived`.** One Member per parent and family.
 - **The Rules are not in coverage.txt.** The model assumes the fence rules of `parentodo-ios/firestore.rules`; `scripts/verify/rules-test-account-deletion.js` tests them.
+- **`functions/src/adapter-core.js` is not in coverage.txt.** `LifecycleChunk.tla`'s `Query` assumes that `queryFamilyTodos` returns the Member's pending Todos. FORMAL_SYNC does not watch the file, because listing it would force a re-sync on every adapter change.
 
 ## The chunk loop (LifecycleChunk.tla, issue #111)
 
 The 2026-11-27 N2 hang was in this loop. A purge between `createLifecycleOperation`'s target rows and its create transaction left an operation with no rows. Every `claimLifecycleOperationChunk` read none, kept the cursor and returned `running`, so the archive trigger spun and step 1b never returned. `AccountDeletion.tla` has step 1b and `TriggerWrite` as single actions, which assumes that the loop returns. This module checks that assumption.
 
-One family and one Member with K pending Todos. Two drivers share the Member's archive cascade: `ensure` (step 1b, `ensureMemberArchiveCascade`) and `trigger` (MemberArchivedCascade, `cascadeMemberArchive` with retry 0).
+One family and one Member with K pending Todos. Two drivers share the Member's archive cascade: `ensure` (step 1b, `ensureMemberArchiveCascade`) and `trigger` (the `archived_at` branch of `memberUpdatedHandler`, `cascadeMemberArchive` with retry 0).
 
 | Action | Code |
 |---|---|
@@ -154,7 +155,7 @@ One family and one Member with K pending Todos. Two drivers share the Member's a
 | `CreateCheck`, `CreateRows`, `CreateOp` | `createLifecycleOperation`: the identity read, the rows batch, the create transaction |
 | `Drive` | one `claimLifecycleOperationChunk` and the drive loop's test of its result |
 | `Finalize` | `finalizeLifecycleOperation` |
-| `BecomeDue`, `PurgeTodo`, `PurgeRow`, `PurgeOp`, `PurgeEnd` | the family becomes due; `purgeFamily`'s deletes in any order, the family document last |
+| `BecomeDue`, `PurgeTodo`, `PurgeRow`, `PurgeOp`, `PurgeEnd` | the family becomes due; `purgeFamily`'s deletes of Todos, rows and operations in any order; the markers and the family document only in `PurgeEnd` |
 | `RowLost` | a row removed while the family stays (ATTACK-T1). No code path does this; `MaxRowLoss` bounds it |
 | `Supersede` | `subscriptions.js` supersedes a guide upgrade's pending operation |
 
@@ -178,7 +179,8 @@ Limits of this module:
 - These drivers never set a lease, so `operation_leased` is not modelled.
 - Each driver runs once. A driver that dies mid-loop, and a redelivery of the archive trigger, are not modelled.
 - A row is an ordinal with no content. So ATTACK-T2 (a second creator's rows overwriting the first's) and the `target_rows_id` parent of fix/op-identity-mismatch (97b9ff61) cannot be seen in the model.
-- No Todo writer outside the cascade and the purge is modelled. That both drivers query the same candidates for the same operation is an assumption of the model, not a fact of the code: the two queries run at different times.
+- No Todo writer outside the cascade and the purge is modelled. Each driver's `Query` reads the live Todo states when it runs, so the two drivers can get different candidates for the same operation, for example when the other driver's cascade archived some Todos in between. Then `CreateCheck` or `CreateOp` takes the mismatch path: the trigger throws and ensure re-reads (`Reread`). Rows with different contents are ATTACK-T2 (above).
+- `purgeFamily` deletes `lifecycleMarkers` as one collection of its `listCollections` loop, so the code can delete markers before or after rows and operations. The model deletes the markers only in `PurgeEnd`. A marker that the model keeps after the code would have deleted it only makes a chunk skip a Todo of a due family, so no check depends on this (read from the module, not run).
 - `cascadeMemberHardDelete` and `restoreMember` have the same loop and are not instantiated.
 - A successor's `last_error_code` update and `retryLifecycleOperation` (not on these paths) are not modelled.
 - Follow-up: https://github.com/parentodo/parentodoos/issues/134 adds the #112 mode (the member loop throws `member_operation_superseded`) and the op-identity modes (the trigger adopts and drives the existing epoch operation; rows under `target_rows_id`). Until then, mutant 19, `chunk-superseded.cfg` and the second finding above describe the code before #112.
@@ -197,7 +199,7 @@ Limits of this module:
 At 4cbd05ce (opti, 2026-11-27/28, #111):
 
 - `check.sh ... chunk.cfg chunk-live.cfg chunk-superseded.cfg chunk-gap.cfg` exit 0: the four chunk cfgs PASS.
-- `check.sh` (all eleven cfgs) exit 0: race, twodb, liveness, chunk, chunk-live, chunk-superseded and chunk-gap PASS; reach-race, reach-resume and reach-stray XFAIL. `chunk.cfg`: 4,042,144 distinct states.
+- `check.sh` (all eleven cfgs) exit 0: race, twodb, liveness, chunk, chunk-live, chunk-superseded and chunk-gap PASS; reach-race, reach-resume and reach-stray XFAIL. `chunk.cfg`: 4,042,144 distinct states; `chunk-live.cfg` 128,371, `chunk-superseded.cfg` 44,371 and `chunk-gap.cfg` 128,371 (opti logs of the same run).
 - `mutations.sh` exit 0: mutants 1 to 21 are all caught by their named check.
 
 At 60bbf465 (opti, r1): `check.sh` exit 0: single PASS (67442 distinct, depth 35, 5 s), race PASS (1205687, 59, 28 s), twodb PASS (1192517, 53, 32 s), liveness PASS (18360, 33, 7 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.

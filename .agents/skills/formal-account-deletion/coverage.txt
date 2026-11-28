@@ -8,6 +8,10 @@
 # "contiguous". The sync is dev/build at f9b80d6e, which holds 7e773efc; no covered file changes between it and this
 # lane, so the line holds before and after the lane merges dev/build. When #115 lands FORMAL_SYNC reports it as
 # drift; the re-sync only moves this line, the model already has it.
+# 2026-11-28 (#111 review r1): guide-upgrade-apply.js (its do-while's stop set is DriveStops in chunk-superseded.cfg and
+# mutant 19) and subscriptions.js (Supersede) added; neither changes in f9b80d6e..this lane, so the sync stays.
+# functions/src/adapter-core.js is not listed: Query assumes what queryFamilyTodos returns (SKILL.md, "Limits"), and
+# listing it would force a re-sync on every adapter change.
 sync f9b80d6e
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
@@ -20,3 +24,5 @@ functions/src/invites.js
 functions/src/members.js
 functions/src/lifecycle-operations-store.js
 functions/src/lifecycle-operations.js
+functions/src/guide-upgrade-apply.js
+functions/src/subscriptions.js
