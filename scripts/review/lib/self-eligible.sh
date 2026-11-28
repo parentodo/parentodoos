@@ -88,7 +88,6 @@ self_eligible() {
 }
 
 RISK_TOKENS="docs tests scripts ios server policy gate config unknown"
-ATTACK_TOKENS_REFUSED=""
 
 tier_parse() {
   local status="$1" out="$2" tier words sentence word
@@ -100,7 +99,7 @@ tier_parse() {
   [ "$(tr ',' '\n' <<< "$words" | LC_ALL=C sort -u | paste -sd, -)" = "$words" ] || return 0
   for word in ${words//,/ }; do case " $RISK_TOKENS " in *" $word "*) ;; *) return 0 ;; esac; done
   TIER_TOKENS="$words"; TIER_SENTENCE="$sentence"
-  for word in unknown $ATTACK_TOKENS_REFUSED; do case ",$words," in *",$word,"*) return 0 ;; esac; done
+  case ",$words," in *,unknown,*) return 0 ;; esac
   TIER="$tier"
 }
 
