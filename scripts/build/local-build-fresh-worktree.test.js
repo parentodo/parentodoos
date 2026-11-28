@@ -183,6 +183,14 @@ test("local-build.sh --gate refuses a missing Resources folder and names it", as
   await assertRefused(lane, `${path.join(lane.worktree, RESOURCES)} is missing or resolves outside`);
 });
 
+test("local-build.sh --gate refuses a Resources link to parentodo-ios itself and writes nothing there", async (t) => {
+  const lane = freshWorktree(t);
+  fs.rmSync(path.join(lane.worktree, RESOURCES), { recursive: true });
+  fs.symlinkSync("..", path.join(lane.worktree, RESOURCES));
+  await assertRefused(lane, `${path.join(lane.worktree, RESOURCES)} is missing or resolves outside`);
+  assert.equal(fs.existsSync(path.join(lane.worktree, "parentodo-ios", "GoogleService-Info.plist")), false, "the copy landed in parentodo-ios");
+});
+
 for (const kind of ["missing", "a symlink out of the checkout"]) {
   test(`local-build.sh --gate refuses a parentodo-ios folder that is ${kind} and writes nothing outside`, async (t) => {
     const lane = freshWorktree(t);
