@@ -398,6 +398,23 @@ test("judges a pull merge that reverts remote code to an older dev/build copy (r
 
 const TIER_B = /node test\/calendar-oracle\/tier-b\.js/;
 
+test("a full stamp does not pass a calendar merge; a calendar stamp passes it and a full-only merge on its tree", () => {
+  const calendar = repoWithLane(["functions/src/lifecycle-dates.js", "functions/src/index.js"]);
+  git(calendar, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  const tree = git(calendar, "rev-parse", "HEAD^{tree}");
+  git(calendar, "update-ref", "refs/gates/full/" + tree, "HEAD");
+  const [violation] = checkPush(calendar);
+  assert.match(violation || "", /, and no calendar gate passed on this exact tree /);
+  git(calendar, "update-ref", "-d", "refs/gates/full/" + tree);
+  git(calendar, "update-ref", "refs/gates/calendar/" + tree, "HEAD");
+  assert.deepEqual(checkPush(calendar), []);
+
+  const full = repoWithLane(["functions/src/index.js"]);
+  git(full, "merge", "-q", "--no-ff", "--no-verify", "-m", "Merge lane", "lane");
+  git(full, "update-ref", "refs/gates/calendar/" + git(full, "rev-parse", "HEAD^{tree}"), "HEAD");
+  assert.deepEqual(checkPush(full), []);
+});
+
 test("a change to calendar code, its oracle or its fixtures adds calendar oracle tier B to the full gate", () => {
   for (const file of [
     "functions/src/lifecycle-dates.js",
