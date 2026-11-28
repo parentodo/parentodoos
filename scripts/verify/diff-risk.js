@@ -9,7 +9,7 @@
 // holding it. Names compare exactly, and a changed middle link of a chain or a changed folder or gitlink above a link's
 // target maps to no link, so it keeps the tier of its own path. Check 14 (14-symlinks.sh), which verify-arch.sh runs in
 // the design and full gates, refuses every link but the two allowed shapes. A name spelled in another case than its
-// link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see the bug-fix ledger entry ios-scan N2.
+// link target (agents.md behind CLAUDE.md -> AGENTS.md) is a known gap: see issue #137 (https://github.com/parentodo/parentodoos/issues/137).
 // --paths classifies the list alone.
 // CLI:
 //   node scripts/verify/diff-risk.js --range <base>..<head>   print tier, reasons and gate
