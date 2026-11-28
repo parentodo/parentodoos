@@ -319,20 +319,20 @@
     "from": "confirmSoftDeleteArchivesTodo",
     "removed": true,
     "reason": "fix/todo-delete-dead-path: requestSoftDeleteConfirmation and confirmSoftDelete had no Sources caller and were removed; this test drove only them. FamilyDataStore.softDeleteTodo keeps its store tests.",
-    "commit": "0000000"
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
   },
   {
     "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
     "from": "eligiblePermanentDeleteWritesRepository",
     "removed": true,
     "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState.",
-    "commit": "0000000"
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
   },
   {
     "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
     "from": "permanentDeleteBlocksEarlyAndProtected",
     "removed": true,
     "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState, and TodoLifecycleArchivedMemberProtectionTests keeps the store purge refusal.",
-    "commit": "0000000"
+    "commit": "c6afe2baf059963184edbee38c0f9d79164b7db3"
   }
 ]
