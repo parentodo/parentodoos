@@ -2,8 +2,10 @@
 // A usage description enters the app through project.yml INFOPLIST_KEY_* settings (any target, config or settings group),
 // an Info.plist or InfoPlist.strings file, an xcconfig file or the generated pbxproj; an API enters through any Swift,
 // Objective-C or header file a shipping target compiles. Config files are scanned across parentodo-ios. Source files are
-// the ones project.yml lists for every target that is not a test bundle, so a new source folder is scanned once it
-// compiles. Every file is scanned for the same tokens, case-insensitively, so no place can be forgotten.
+// the source paths of every target that is not a test bundle, as xcodegen dump resolves project.yml, and every local
+// Swift package folder, so a new source folder is scanned once it compiles. Not read: remote packages, binary
+// frameworks, Swift a build script writes, and projectReferences. Every file is scanned for the same tokens,
+// case-insensitively, so no place can be forgotten.
 //   node scripts/verify/privacy-code-scan.js            scans the checkout (preflight check_privacy_code)
 //   node scripts/verify/privacy-code-scan.js --built APP  scans APP/Info.plist (local-build.sh, after each app build).
 //     With MERGE_GATE=true a missing Info.plist fails; elsewhere it is a note.
@@ -35,96 +37,78 @@ const SKIP_DIRS = new Set(["node_modules", ".git"]);
 const configSkip = (name, rel) => SKIP_DIRS.has(name) || (rel === "" && ROOT_SKIP_DIRS.has(name));
 const SKIP_FILES = /^GoogleService-Info.*\.plist$/;
 
-// skip(name, rel): true leaves the folder name, found in rel, out.
-function listFiles(dir, skip = () => false, rel = "") {
+// skip(name, rel): true leaves the folder name, found in rel, out. A symlinked folder is followed, as Xcode
+// compiles what it holds; seen stops a symlink cycle.
+function listFiles(dir, skip = () => false, rel = "", seen = new Set([fs.realpathSync(dir)])) {
   const out = [];
   for (const entry of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
     const next = path.join(rel, entry.name);
-    if (entry.isDirectory()) {
-      if (!skip(entry.name, rel)) out.push(...listFiles(dir, skip, next));
-    } else out.push(next);
+    const folder = entry.isDirectory() || (entry.isSymbolicLink() && isFolder(path.join(dir, next)));
+    if (!folder) out.push(next);
+    else if (!skip(entry.name, rel)) {
+      const real = fs.realpathSync(path.join(dir, next));
+      if (seen.has(real)) continue;
+      seen.add(real);
+      out.push(...listFiles(dir, skip, next, seen));
+    }
   }
   return out;
 }
 
-const unquote = (value) => value.trim().replace(/^(["'])(.*)\1$/, "$2");
-const indentOf = (line) => line.length - line.trimStart().length;
-
-// The source paths of every targets or targetTemplates entry in project.yml whose type is not a test bundle.
-// Throws on a shape it cannot read, so a project.yml change can never turn into an empty scan.
-function appSourcePaths(iosDir) {
-  const lines = fs.readFileSync(path.join(iosDir, "project.yml"), "utf8").split("\n")
-    .map((line) => line.replace(/\s+#.*$/, "")).filter((line) => line.trim() !== "" && !/^\s*#/.test(line));
-  const targets = [];
-  let section = null;
-  let target = null;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    const indent = indentOf(line);
-    if (indent === 0) {
-      section = /^(targets|targetTemplates):\s*$/.test(line) ? line : null;
-      target = null;
-      continue;
-    }
-    if (!section) continue;
-    if (indent === 2 && /^\s*[^\s-][^:]*:\s*$/.test(line)) {
-      target = { name: line.trim().slice(0, -1), type: null, sources: [] };
-      targets.push(target);
-      continue;
-    }
-    if (!target || indent !== 4) continue;
-    const field = /^\s*(type|sources):\s*(.*)$/.exec(line);
-    if (!field) continue;
-    if (field[1] === "type") {
-      target.type = unquote(field[2]);
-      continue;
-    }
-    if (field[2] !== "") {
-      const flow = /^\[(.*)\]$/.exec(field[2].trim());
-      for (const item of flow ? flow[1].split(",") : [field[2]]) target.sources.push({ path: unquote(item), optional: false });
-      continue;
-    }
-    while (i + 1 < lines.length && indentOf(lines[i + 1]) > 4) {
-      const item = /^(\s*)-\s*(.*)$/.exec(lines[i + 1]);
-      if (!item) throw new Error("project.yml target " + target.name + ": cannot read the sources line '" + lines[i + 1].trim() + "'");
-      const body = [item[2]];
-      i += 1;
-      while (i + 1 < lines.length && indentOf(lines[i + 1]) > item[1].length) body.push(lines[++i].trim());
-      const keyed = body.map((part) => /^([A-Za-z]+):\s*(.*)$/.exec(part)).filter(Boolean);
-      const pathField = keyed.find(([, key]) => key === "path");
-      if (pathField) {
-        target.sources.push({ path: unquote(pathField[2]), optional: keyed.some(([, key, value]) => key === "optional" && unquote(value) === "true") });
-      } else if (keyed.length === 0 && body.length === 1) {
-        target.sources.push({ path: unquote(body[0]), optional: false });
-      } else {
-        throw new Error("project.yml target " + target.name + ": a sources entry has no path: '" + body.join(" ") + "'");
-      }
-    }
+function isFolder(file) {
+  try {
+    return fs.statSync(file).isDirectory();
+  } catch {
+    return false;
   }
-  const shipping = targets.filter((t) => !TEST_TYPES.has(t.type));
-  const sources = shipping.flatMap((t) => t.sources);
+}
+
+// project.yml as XcodeGen resolves it: include files, targetTemplates and any YAML layout.
+function resolvedSpec(iosDir, xcodegen) {
+  try {
+    const json = execFileSync(xcodegen, ["dump", "--type", "parsed-json", "--no-env", "--spec", path.join(iosDir, "project.yml")],
+      { cwd: iosDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+    return JSON.parse(json);
+  } catch (error) {
+    const said = [error.stdout, error.stderr].filter(Boolean).join(" ").trim() || error.message;
+    throw new Error("xcodegen dump failed, so the compiled sources are unknown: " + said +
+      ". Fix: install xcodegen (scripts/setup.sh), or fix project.yml until xcodegen dump runs");
+  }
+}
+
+// Every source path of every target that is not a test bundle, and every local Swift package folder, relative to
+// iosDir. Throws when it cannot tell, so a project.yml change can never turn into an empty scan.
+function appSourceRoots(iosDir, xcodegen) {
+  const spec = resolvedSpec(iosDir, xcodegen);
+  const shipping = Object.values(spec.targets || {}).filter((target) => !TEST_TYPES.has(target.type));
+  const sources = shipping.flatMap((target) => target.sources || []);
   if (sources.length === 0) throw new Error("project.yml lists no source path for any target that is not a test bundle");
-  for (const source of sources) {
-    if (!source.optional && !fs.existsSync(path.join(iosDir, source.path))) {
+  const packages = Object.values(spec.packages || {}).filter((pkg) => typeof pkg.path === "string").map((pkg) => ({ path: pkg.path }));
+  for (const source of [...sources, ...packages]) {
+    if (!source.optional && !fs.existsSync(path.resolve(iosDir, source.path))) {
       throw new Error("project.yml lists the source path " + source.path + ", which does not exist");
     }
   }
-  return [...new Set(sources.map((s) => path.normalize(s.path)))].filter((p) => fs.existsSync(path.join(iosDir, p)));
+  const existing = (list) => [...new Set(list.map((s) => path.relative(iosDir, path.resolve(iosDir, s.path))))]
+    .filter((rel) => fs.existsSync(path.join(iosDir, rel)));
+  return { sources: existing(sources), packages: existing(packages) };
 }
 
-function sourceFiles(iosDir) {
+function sourceFiles(iosDir, xcodegen) {
+  const { sources, packages } = appSourceRoots(iosDir, xcodegen);
   const files = [];
-  for (const root of appSourcePaths(iosDir)) {
-    const absolute = path.join(iosDir, root);
-    const inside = fs.statSync(absolute).isDirectory() ? listFiles(absolute).map((rel) => path.join(root, rel)) : [root];
+  const walk = (root, skip) => {
+    const inside = isFolder(path.join(iosDir, root)) ? listFiles(path.join(iosDir, root), skip).map((rel) => path.join(root, rel)) : [root];
     files.push(...inside.filter((rel) => SOURCE_EXT.includes(path.extname(rel).toLowerCase())));
-  }
+  };
+  for (const root of sources) walk(root);
+  for (const root of packages) walk(root, (name, rel) => rel === "" && name === ".build");
   return files;
 }
 
 // Every file the scan reads, relative to iosDir.
-function scanInputs(iosDir) {
-  const inputs = new Set(sourceFiles(iosDir));
+function scanInputs(iosDir, xcodegen = "xcodegen") {
+  const inputs = new Set(sourceFiles(iosDir, xcodegen));
   for (const rel of listFiles(iosDir, configSkip)) {
     const ext = path.extname(rel).toLowerCase();
     if (SOURCE_EXT.includes(ext) && /Bridging-Header\.h$/.test(rel)) inputs.add(rel);
@@ -143,17 +127,17 @@ function hitsIn(rel, text) {
 }
 
 // overrides: relative path -> text, replacing or adding a file. A project.yml the scan cannot read is a hit.
-function scan(iosDir, { overrides = {} } = {}) {
+function scan(iosDir, { overrides = {}, xcodegen = "xcodegen" } = {}) {
   const texts = new Map();
   let inputs;
   try {
-    inputs = scanInputs(iosDir);
+    inputs = scanInputs(iosDir, xcodegen);
   } catch (error) {
-    return { hits: ["project.yml: " + error.message] };
+    return { hits: ["project.yml: " + error.message], files: 0 };
   }
   for (const rel of inputs) texts.set(rel, fs.readFileSync(path.join(iosDir, rel), "utf8"));
   for (const [rel, text] of Object.entries(overrides)) texts.set(rel, text);
-  return { hits: [...texts].flatMap(([rel, text]) => hitsIn(rel, text)) };
+  return { hits: [...texts].flatMap(([rel, text]) => hitsIn(rel, text)), files: inputs.length };
 }
 
 // The Info.plist of a built Parentodo.app, converted to XML first because Xcode writes it binary.
@@ -186,12 +170,12 @@ function main(args) {
     return 0;
   }
   const iosDir = path.resolve(__dirname, "../../parentodo-ios");
-  const { hits } = scan(iosDir);
+  const { hits, files } = scan(iosDir);
   if (hits.length) {
     console.error("privacy-code-scan: tracking or location use found:\n  " + hits.join("\n  ") + "\nFix: " + FIX);
     return 1;
   }
-  console.log("privacy-code-scan: " + scanInputs(iosDir).length + " files, no tracking or location use");
+  console.log("privacy-code-scan: " + files + " files, no tracking or location use");
   return 0;
 }
 

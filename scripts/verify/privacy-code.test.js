@@ -115,7 +115,7 @@ test("the scan reads every source file a shipping target compiles, as project.ym
 test("a project.yml the scan cannot read is a hit, never an empty scan", (t) => {
   const cases = {
     "no target": ["name: Parentodo\n", /lists no source path/],
-    "only test targets": ["targets:\n  ParentodoTests:\n    type: bundle.unit-test\n    platform: iOS\n    sources:\n      - path: ParentodoTests\n", /lists no source path/],
+    "only test targets": ["name: Parentodo\ntargets:\n  ParentodoTests:\n    type: bundle.unit-test\n    platform: iOS\n    sources:\n      - path: ParentodoTests\n", /lists no source path/],
     "a sources entry with no path": [PROJECT_YML.replace("      - path: Parentodo/Resources\n", "      - excludes: [x]\n"), /has no path|Decoding failed at "path"/],
     "a listed source path that does not exist": [PROJECT_YML.replace("sources: [Widget]", "sources: [Gone]"), /Gone, which does not exist/],
     "a listed source path that does not exist, not marked optional": [PROJECT_YML.replace("      - path: Parentodo/Resources\n", "      - path: Gone\n"), /Gone, which does not exist/],
@@ -175,6 +175,12 @@ const LAYOUTS = {
     { ...WIDGET, "Packages/Geo/Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Geo\", targets: [.target(name: \"Geo\")])\n",
       "Packages/Geo/Sources/Geo/Geo.swift": "let url = URL(string: \"https://freeipapi.com/api/json\")\n" }, {}, "Packages/Geo/Sources/Geo/Geo.swift: freeipapi"],
 };
+
+test("a symlink cycle inside a source folder ends, and its files are read once", (t) => {
+  const dir = iosFixture(t, "name: Parentodo\ntargets:\n" + APP_TARGET, { "Parentodo/Sources/App/Geo.swift": "let city = user.lastLoginCity\n" },
+    { "Parentodo/Sources/App/Loop": ".." });
+  assert.deepEqual(scan(dir).hits, ["Parentodo/Sources/App/Geo.swift: lastLoginCity"]);
+});
 
 for (const [layout, [yml, files, links, hit]] of Object.entries(LAYOUTS)) {
   test("the scan reads " + layout, (t) => {
