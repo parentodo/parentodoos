@@ -354,7 +354,7 @@ test("--gate prints one line per model, and a refused reconciler script fails th
 });
 
 test("Q-F3 wiring: the full gate replays every reconciler graph shard, and the unit pass forwards the shard choice", () => {
-  assert.ok(GATES.full.some((s) => /^FSCHED_GRAPH_SHARDS=all .*local-build\.sh (--[a-z-]+ )*--phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
+  assert.ok(GATES.full.some((s) => /^FSCHED_GRAPH_SHARDS=all .*local-build\.sh --gate --phase [a-z,]*unit/.test(s)), "the full gate's local-build step sets FSCHED_GRAPH_SHARDS=all");
   assert.ok(!GATES.design.some((s) => s.includes("FSCHED_GRAPH_SHARDS")), "the design gate keeps the rotating sixteenth");
   const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
   assert.match(passes, /if ! TEST_RUNNER_FSCHED_GRAPH_ROTATION="\$FSCHED_GRAPH_ROTATION" TEST_RUNNER_FSCHED_GRAPH_SHARDS="\$\{FSCHED_GRAPH_SHARDS:-\}" \\\n\s*run_test_pass "unit" /, "the unit pass's call carries the shard choice into its xcodebuild");

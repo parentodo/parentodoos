@@ -40,7 +40,7 @@ function localBuildCode(repo, rel = LOCAL_BUILD, seen = new Set()) {
 // What the local-build row runs: preflight, --gate, and its --phase list or every phase without one. null: no such row.
 function localBuild(rows) {
   const row = rows.find((r) => LOCAL_BUILD_ROW.test(r));
-  if (!row || /--(skip-tests|device)\b/.test(row)) return null;
+  if (!row || /--(skip-tests|device|clean-only)\b/.test(row)) return null;
   const list = /--phase\s+(\S+)/.exec(row);
   return { preflight: !/--skip-preflight\b/.test(row), gate: /(^|\s)--gate(\s|$)/.test(row), phases: new Set(list ? list[1].split(",") : ["rules", "functions", "unit", "integration", "ui", "app"]) };
 }
@@ -249,4 +249,12 @@ test("an order entry whose row is in no tier, or whose awaited row is missing fr
   assert.throws(() => afterFor("full", gates, { c: "a" }), /'c' is not a GATES row/);
   assert.throws(() => afterFor("full", gates, { b: "c" }), /'b' waits for 'c', which GATES\.full lacks/);
   assert.throws(() => afterFor("full", gates, { a: "b" }), /'a' waits for 'b', which GATES\.design lacks/);
+});
+
+test("a local-build row with --clean-only, --skip-tests or --device runs none of the local-build checks", () => {
+  const row = GATES.full.find((r) => LOCAL_BUILD_ROW.test(r));
+  const local = CHECKS.filter((c) => !c.row && !c.inRow && !c.viaGateRow && (!c.when || c.when(disk))).map((c) => c.name);
+  for (const flag of ["--clean-only", "--skip-tests", "--device"]) {
+    assert.deepEqual(missingChecks(GATES.full.map((r) => (r === row ? r.replace(" --phase ", " " + flag + " --phase ") : r)), disk), local, flag);
+  }
 });
