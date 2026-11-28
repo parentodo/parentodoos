@@ -491,6 +491,61 @@ test("r9b F1: an exported FORMAL_RECONCILER_GATE_RAN or FORMAL_POLICY_BASE does 
   assert.match(lb, /--formal-checked-by-gate\)\n\s*FORMAL_CHECKED_BY_GATE=true/);
 });
 
+// test-passes.sh from its top to the first blank line after "if phases_need_emulators; then", closed with fi, as a lane
+// local-build sources it: FORMAL_CHECKED_BY_GATE=false, the emulator phases selected, the libs it sources stubbed but
+// the real formal-step.sh and check-formal-model.js.
+const LANE_STEP = 'if [ "$FORMAL_CHECKED_BY_GATE" = true ]; then run_formal_scheduler_step gate; else run_formal_scheduler_step || exit 1; fi';
+function runLaneFormalStep(root, passes, extra = {}) {
+  const lines = passes.split("\n");
+  const start = lines.indexOf("if phases_need_emulators; then");
+  const end = lines.findIndex((l, i) => i > start && l.trim() === "");
+  assert.ok(start !== -1 && end !== -1, "test-passes.sh has its formal step block");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lane-formal-step-"));
+  const scriptDir = path.join(dir, "build");
+  fs.mkdirSync(path.join(scriptDir, "lib"), { recursive: true });
+  fs.symlinkSync(path.join(REPO, "scripts/verify"), path.join(dir, "verify"));
+  for (const [, lib] of lines.slice(0, end).join("\n").matchAll(/source "\$SCRIPT_DIR\/lib\/([A-Za-z0-9_.-]+)"/g)) {
+    if (lib === "formal-step.sh") fs.copyFileSync(path.join(REPO, "scripts/build/lib/formal-step.sh"), path.join(scriptDir, "lib", lib));
+    else fs.writeFileSync(path.join(scriptDir, "lib", lib), "");
+  }
+  fs.writeFileSync(path.join(dir, "block.sh"), lines.slice(0, end).join("\n") + "\nfi\n");
+  const script = 'log() { echo "LOG $1"; }; phases_need_emulators() { return 0; }; FORMAL_CHECKED_BY_GATE=false; source "$1"';
+  const env = { ...process.env, REPO_DIR: root, SCRIPT_DIR: scriptDir, ...extra };
+  for (const k of ["FORMAL_POLICY_BASE", "FORMAL_RECONCILER_GATE_RAN", "FORMAL_CHECKED_BY_GATE"]) delete env[k];
+  const r = spawnSync("bash", ["-c", script, "lane", path.join(dir, "block.sh")], { encoding: "utf8", env });
+  const ran = fs.existsSync(path.join(root, "ran.txt"));
+  fs.rmSync(path.join(root, "ran.txt"), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return { status: r.status, out: r.stdout + r.stderr, ran };
+}
+
+test("a lane local-build stops when check.sh fails after a model change, as test-passes.sh runs the step", () => {
+  const passes = fs.readFileSync(path.join(REPO, "scripts/build/lib/test-passes.sh"), "utf8");
+  const { root } = formalStepFixture();
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  let r = runLaneFormalStep(root, passes);
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.ran, "check.sh ran: " + r.out);
+  assert.match(r.out, /Formal verification passed/);
+  r = runLaneFormalStep(root, passes, { STUB_CHECK_STATUS: "1" });
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.ran, "check.sh ran: " + r.out);
+  assert.match(r.out, /Formal verification gate failed/);
+});
+
+test("only local-build.sh sets FORMAL_CHECKED_BY_GATE, and only formal-step.sh defines run_formal_scheduler_step", () => {
+  const shell = execFileSync("git", ["ls-files", "-z", "--", "*.sh"], { cwd: REPO, encoding: "utf8" }).split("\0").filter(Boolean);
+  const uses = (name) =>
+    shell.flatMap((f) => fs.readFileSync(path.join(REPO, f), "utf8").split("\n").filter((l) => !/^\s*#/.test(l) && l.includes(name)).map((l) => f + ": " + l.trim()));
+  assert.deepEqual(uses("FORMAL_CHECKED_BY_GATE"), [
+    "scripts/build/lib/test-passes.sh: " + LANE_STEP,
+    "scripts/build/local-build.sh: FORMAL_CHECKED_BY_GATE=false",
+    "scripts/build/local-build.sh: FORMAL_CHECKED_BY_GATE=true",
+    'scripts/build/local-build.sh: if [ "$FORMAL_CHECKED_BY_GATE" = true ] && [ "$MERGE_GATE" != true ]; then',
+  ]);
+  assert.deepEqual(uses("run_formal_scheduler_step"), ["scripts/build/lib/formal-step.sh: run_formal_scheduler_step() {", "scripts/build/lib/test-passes.sh: " + LANE_STEP]);
+});
+
 test("local-build's formal step runs a check.sh that lost its exec bit, so a model change cannot skip it silently", () => {
   const { root } = formalStepFixture();
   put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
