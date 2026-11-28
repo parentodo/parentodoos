@@ -15,15 +15,17 @@ const FAKE_HC = `#!/bin/bash
 # Test stand-in for hc: runs the remote command here with HOME=$FAKE_OPTI_HOME. FAKE_HC_DOWN_FILE holds how many
 # more calls (only those holding FAKE_HC_DOWN_MATCH, when set) fail as unreachable; FAKE_HC_RUN=fail|noop makes
 # "hc run" fail or return 0 without starting anything; FAKE_HC_CAP keeps only the first N bytes of exec output, as
-# hc does; FAKE_HC_BANNER prints a login banner first. Like hc, "run" refuses a --name a live job holds.
+# hc does; FAKE_HC_BANNER prints a login banner first. Like hc, "run" refuses a --name a live job holds. Each call's
+# argv goes to $FAKE_OPTI_HOME/hc-argv.
 set -uo pipefail
+printf '%s\n' "$*" >> "$FAKE_OPTI_HOME/hc-argv"
 if [ -n "\${FAKE_HC_DOWN_FILE:-}" ] && [ -s "$FAKE_HC_DOWN_FILE" ] && [[ "$*" == *"\${FAKE_HC_DOWN_MATCH:-}"* ]]; then
   n=$(cat "$FAKE_HC_DOWN_FILE")
   if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$FAKE_HC_DOWN_FILE"; echo "hc: opti: host unreachable" >&2; exit 255; fi
 fi
 verb=$1; shift
 bg= job=
-while [ $# -gt 0 ]; do case $1 in --bg) bg=1; shift;; --no-notify) shift;; --on) shift 2;; --name) job=$2; shift 2;; *) break;; esac; done
+while [ $# -gt 0 ]; do case $1 in --bg) bg=1; shift;; --no-notify|--outlive-parent) shift;; --on) shift 2;; --name) job=$2; shift 2;; *) break;; esac; done
 if [ "$verb" = run ]; then
   case \${FAKE_HC_RUN:-} in fail) echo "hc: run refused" >&2; exit 1;; noop) exit 0;; esac
   held=$(awk -v n="$job" '$1 == n { p = $2 } END { print p }' "$FAKE_OPTI_HOME/hc-names" 2>/dev/null)
@@ -238,6 +240,19 @@ describe("opti-run", opts, () => {
       assert.match(s.stdout, /started opti-job-okjob/);
       const w = await optiRun(fx, ["--wait", "okjob"]);
       assert.equal(w.code, 7, "the stub job exits 7");
+    } finally { cleanup(fx); }
+  });
+
+  it("start keeps the job running after the caller's terminal program ends", async () => {
+    const fx = fixture();
+    try {
+      const r = await optiRun(fx, ["outlive", fx.sha, "--", "true"]);
+      assert.equal(r.code, 0, r.stderr);
+      const runs = fs.readFileSync(path.join(fx.opti, "hc-argv"), "utf8").split("\n").filter((l) => l.startsWith("run "));
+      assert.equal(runs.length, 1, "one hc run call");
+      const argv = runs[0].split(" ");
+      assert.ok(argv.includes("--outlive-parent"), `hc run gets --outlive-parent: ${runs[0]}`);
+      assert.ok(argv.indexOf("--outlive-parent") < argv.indexOf("/bin/zsh"), "as an hc option, before the command");
     } finally { cleanup(fx); }
   });
 
