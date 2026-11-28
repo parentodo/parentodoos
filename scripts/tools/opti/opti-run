@@ -72,7 +72,8 @@ case $(hc exec --on opti /bin/zsh -lc "$clear" 2>/dev/null | marker CLEAR) in
   running) echo "opti-run: job $name is still running on opti; wait for it (opti-run --wait $name) or use another name" >&2; exit 3;;
   *) echo "opti-run: cannot reach opti; job $name not started" >&2; exit 3;;
 esac
-hc run --bg --no-notify --on opti --name opti-job-$name /bin/zsh -lc "\$HOME/.local/bin/opti-job $name $full $q" >/dev/null
+# Without --outlive-parent hc ends the job when the caller's terminal program ends, though opti-run has already returned.
+hc run --bg --no-notify --outlive-parent --on opti --name opti-job-$name /bin/zsh -lc "\$HOME/.local/bin/opti-job $name $full $q" >/dev/null
 hrc=$?; [ $hrc -eq 0 ] || { echo "opti-run: hc run failed (exit $hrc); job $name not started" >&2; exit 3; }
 deadline=$((SECONDS + START_WAIT)) reached=
 while :; do
