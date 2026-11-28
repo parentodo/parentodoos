@@ -68,8 +68,6 @@ test("a verify-arch.sh that drops check 15 from its run-checks.sh call fails", (
   assert.match(problems[0], /does not run 15-ios-source-scans through run-checks\.sh, so the merge gate would skip what it checks/);
 });
 
-// Review r3 of fix/ios-scan-checks (cb2c244b): a link check 15 accepts, or one outside its folders, passed the design
-// and full gates, because only check 14 refuses it and no gate row ran check 14.
 test("a verify-arch.sh that drops check 14 from its run-checks.sh call fails", () => {
   const dropped = VERIFY_ARCH.replace(",14-symlinks,", ",");
   assert.notStrictEqual(dropped, VERIFY_ARCH);

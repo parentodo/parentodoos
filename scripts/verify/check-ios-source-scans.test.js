@@ -400,9 +400,6 @@ test("the hook check: --staged runs only for a change to a scanned folder or the
   assert.equal(run("--bogus").status, 2);
 });
 
-// Review r3 of cb2c244b: each of these links passed every row of the design and full gates, and a later docs-tier
-// change (a retarget of docs/hop, an edit of docs/research/z.md, a bump of docs/sub) then turned docs content into app
-// or server code. Only check 14 refuses them, so the line verify-arch.sh runs in those gates must run it.
 const ROUTED_LINE = /^"\$SCRIPT_DIR\/run-checks\.sh" --all --only (\S+) \|\| status=1$/m.exec(fs.readFileSync(path.join(__dirname, "verify-arch.sh"), "utf8"));
 const R3_LINKS = {
   "F1, a Sources link through a docs link": {
@@ -427,7 +424,6 @@ test("the checks verify-arch.sh runs refuse each link of review r3, under --all,
       fs.copyFileSync(path.join(__dirname, file), path.join(root, "scripts/verify", file));
       fs.chmodSync(path.join(root, "scripts/verify", file), 0o755);
     }
-    // Checks 10 and 11 need SwiftLint and a Swift build; verify-arch.test.js runs them.
     for (const id of routed.split(",").filter((id) => !real.includes(id))) {
       fs.writeFileSync(path.join(root, `scripts/verify/checks.d/${id}.sh`), "#!/bin/bash\n# run-checks: tree\nexit 0\n", { mode: 0o755 });
     }
