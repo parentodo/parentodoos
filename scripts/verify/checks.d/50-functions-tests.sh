@@ -22,6 +22,10 @@ root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"
 case "$mode" in --staged|--all|--warm|--link) ;; *) echo "usage: $0 --staged|--all|--warm|--link" >&2; exit 2 ;; esac
 deps="$root/scripts/verify/functions-test-deps.js"
+# Both before any EXIT trap: /bin/bash 3.2 ends a script whose "source" names a missing file with the status of its
+# EXIT trap, which is 0, so a commit that deleted one of these passed.
+source "$root/scripts/verify/lib/select.sh"
+source "$root/scripts/build/lib/functions-deps.sh"
 # Set by an outer node --test (a script test that commits): with it, the node --test below runs no test and exits 0.
 unset NODE_TEST_CONTEXT
 # One line for the person at the terminal: the runner shows a check's output only when it fails.
@@ -34,7 +38,6 @@ if [ "$mode" = "--staged" ]; then
   trap 'rm -rf "$work"' EXIT
   # Every staged path, deletions included: a deleted module changes the tests that load it. Through a file, because a
   # shell variable cannot hold the NUL separators and a git failure must stop the check.
-  source "$root/scripts/verify/lib/select.sh"
   PARENTODO_CHECK_ROOT="$root" select_staged FUNCTIONS
   printf '%s\0' "${SELECTED[@]}" > "$work/changed"
 fi
@@ -46,7 +49,11 @@ if [ "$mode" = "--staged" ]; then
   # A selector that cannot answer (missing, crashed, unknown answer) means the full set, never no test.
   answer="$(node "$deps" --select < "$work/changed" 2> "$work/why")" || answer=""  # green-ok: an empty answer is the broken plan below, which runs the full set
   plan="${answer%%$'\n'*}"
+  # The commit stages one of this check's own paths, so it changes how the check runs: the full set, whatever the
+  # selector answered.
+  if [ "$SELECT_SCOPE" = all ] && [ "$plan" != full ]; then plan=own; fi
   case "$plan" in
+    own) say "FUNCTIONS: full set: the commit changes a script this check runs, sources or loads, or deletes the test beside one" ;;
     none) say "$(cat "$work/why")"; exit 0 ;;  # green-ok: the selector read the staged paths and found no test that reads one; its line, printed here, says so
     full) say "$(cat "$work/why")" ;;
     some)
@@ -63,7 +70,6 @@ if [ "$mode" = "--staged" ]; then
   esac
   [ "$plan" != broken ] || say "FUNCTIONS: full set: selector error: scripts/verify/functions-test-deps.js --select gave no usable answer ($(tail -n 1 "$work/why" 2>/dev/null || true))"  # green-ok: only the selector's last line for this message; the full set runs either way
 fi
-source "$root/scripts/build/lib/functions-deps.sh"
 modules="$root/functions/node_modules"
 lock="$root/functions/package-lock.json"
 cache=""
@@ -120,7 +126,13 @@ if [ "$mode" = --warm ] || ! functions_deps_installed "$modules" \
     fi
     # Two runs can install at once; the first one to finish stays. A rename fails when the target exists, where mv
     # would move the second copy inside the first.
-    node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null || rm -rf "$stage"
+    if ! node -e 'require("fs").renameSync(process.argv[1], process.argv[2])' "$stage" "$cache" 2>/dev/null; then
+      rm -rf "$stage"
+      if ! functions_deps_installed "$cache/node_modules"; then
+        echo "FUNCTIONS:NODE_MODULES_MISSING: the installed functions dependencies could not be moved to $cache, and no other run left an install there, at functions/package-lock.json:1. Fix: rm -rf $cache, then run the same git command again." >&2
+        exit 1
+      fi
+    fi
   fi
   functions_install_turn_end "$cache.lock"
   [ "$mode" = --warm ] || ln -sfn "$cache/node_modules" "$modules"
