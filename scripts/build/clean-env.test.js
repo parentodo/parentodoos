@@ -134,6 +134,16 @@ test("the runner keeps the row names and its own and gets the Google fences but 
   }
 });
 
+test("PATH ends with the per-user tool folder under the passwd home, every folder absolute, the same in both readers", (t) => {
+  const local = path.join(os.userInfo().homedir, ".local/bin");
+  for (const scope of ["row", "hook", "runner"]) {
+    const dirs = cleanEnv({}, scope).PATH.split(":");
+    assert.equal(dirs.at(-1), local, scope + ": " + dirs.join(":"));
+    assert.ok(dirs.every((dir) => path.isAbsolute(dir)), scope + ": " + dirs.join(":"));
+  }
+  assert.equal(bashCleanEnv(t, SCOPE_CALLER, "row").PATH, cleanEnv({}, "row").PATH, "clean-env.sh and clean-env.js build another PATH");
+});
+
 test("PATH and HOME of a row and a hook come from this Mac, whatever the caller sets", () => {
   for (const scope of ["row", "hook"]) {
     const got = cleanEnv({ PATH: "/fake/bin:/usr/bin:/bin", HOME: "/fake/home" }, scope);
