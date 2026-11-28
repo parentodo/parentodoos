@@ -158,3 +158,42 @@ for (const linked of ["parentodo-ios/Parentodo/Resources", "parentodo-ios/Parent
     assert.deepEqual(fs.readdirSync(outside, { recursive: true }).sort(), before, "the copy went through the symlink");
   });
 }
+
+const RESOURCES = "parentodo-ios/Parentodo/Resources";
+const SHARED = "parentodo-ios/Shared";
+const insideLinks = {
+  "a relative link": () => "../Shared",
+  "an absolute link written in another letter case": (lane) => path.join(lane.worktree, SHARED).toUpperCase(),
+};
+for (const [kind, target] of Object.entries(insideLinks)) {
+  test(`local-build.sh --gate provisions the plist through ${kind} from Resources to a folder inside the checkout`, async (t) => {
+    const lane = freshWorktree(t);
+    fs.renameSync(path.join(lane.worktree, RESOURCES), path.join(lane.worktree, SHARED));
+    fs.symlinkSync(target(lane), path.join(lane.worktree, RESOURCES));
+    if (!fs.existsSync(path.join(lane.worktree, RESOURCES, "Info.plist"))) return t.skip("this disk tells letter case apart");
+    const result = await lane.gate();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(fs.readFileSync(path.join(lane.worktree, SHARED, "GoogleService-Info.plist"), "utf8"), "tracked dev plist\n");
+  });
+}
+
+test("local-build.sh --gate refuses a missing Resources folder and names it", async (t) => {
+  const lane = freshWorktree(t);
+  fs.rmSync(path.join(lane.worktree, RESOURCES), { recursive: true });
+  await assertRefused(lane, `${path.join(lane.worktree, RESOURCES)} is missing or resolves outside`);
+});
+
+for (const kind of ["missing", "a symlink out of the checkout"]) {
+  test(`local-build.sh --gate refuses a parentodo-ios folder that is ${kind} and writes nothing outside`, async (t) => {
+    const lane = freshWorktree(t);
+    const ios = path.join(lane.worktree, "parentodo-ios");
+    const outside = path.join(lane.parent, "outside");
+    if (kind === "missing") fs.rmSync(ios, { recursive: true });
+    else {
+      fs.renameSync(ios, outside);
+      fs.symlinkSync(outside, ios);
+    }
+    await assertRefused(lane, `ERROR: ${ios} is missing or resolves outside ${lane.worktree}`);
+    assert.equal(fs.existsSync(path.join(outside, "Parentodo", "Resources", "GoogleService-Info.plist")), false, "the copy went outside the repo");
+  });
+}
