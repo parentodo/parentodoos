@@ -178,6 +178,30 @@ test("--all on a push of dev/build judges the commits the remote side lacks", (t
   assert.doesNotMatch(plain.lines[0], /cannot compute/);
 });
 
+// 2026-11-27: a lane push whose head was the local dev/build tip was judged from a stale origin/dev/build, so commits
+// that had already landed were judged again. Pre-push sets PARENTODO_PUSH_REF to the lane ref and PARENTODO_PUSH_BASE
+// to "".
+const LANE_PUSH = { PARENTODO_PUSH_REF: "refs/heads/integ/train", PARENTODO_PUSH_BASE: "" };
+for (const landed of [true, false]) {
+  test(`--all on a lane push ${landed ? "whose head is the local dev/build tip judges no landed commit" : "of a head that has not landed judges its commits"}`, (t) => {
+    const { dir, g, full } = repo(t);
+    const stale = g("rev-parse", "HEAD").trim();
+    g("update-ref", "refs/remotes/origin/dev/build", stale);
+    fs.writeFileSync(full, "let width: CGFloat = 390\n");
+    g("commit", "-qam", "a pinned change without a node");
+    g("update-ref", "refs/heads/dev/build", landed ? "HEAD" : stale);
+    const pushed = run(dir, ["--all"], LANE_PUSH);
+    if (landed) {
+      assert.equal(pushed.code, 0, pushed.lines.join("\n"));
+      assert.deepEqual(pushed.lines, []);
+    } else {
+      assert.equal(pushed.code, 1, pushed.lines.join("\n"));
+      assert.match(pushed.lines[0], /^TEST_PINNED_VALUE: /);
+      assert.doesNotMatch(pushed.lines[0], /cannot compute/);
+    }
+  });
+}
+
 test("--all with no dev/build or main to compare with fails closed", (t) => {
   const { dir, g } = repo(t);
   g("branch", "-m", "work");
