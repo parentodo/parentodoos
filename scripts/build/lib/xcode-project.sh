@@ -1,4 +1,4 @@
-# Sourced by local-build.sh before the test passes. Uses its log, IOS_DIR and DERIVED_DATA_PATH.
+# Sourced by local-build.sh before the test passes. Uses its log, REPO_DIR, IOS_DIR and DERIVED_DATA_PATH.
 # build-slot.sh sources it for xcode_project_ready only, which uses none of them.
 
 # Refuses, before any wait for a slot, an xcodebuild command that cannot build: its -project (or, with none, the
@@ -72,17 +72,25 @@ xcodegen_signature() {
 provision_google_service_plist() {
   local plist="$IOS_DIR/Parentodo/Resources/GoogleService-Info.plist"
   local source="$IOS_DIR/GoogleService-Info-dev.plist"
-  local checkout folder
-  checkout="$(cd "$IOS_DIR" && pwd -P)"
+  local checkout folder up
+  checkout="$(cd "$IOS_DIR" 2>/dev/null && pwd -P)" || checkout=""
+  if [ -z "$checkout" ] || [ ! "$(dirname "$checkout")" -ef "$REPO_DIR" ]; then
+    log "ERROR: $IOS_DIR is missing or resolves outside $REPO_DIR, so the plist cannot be provisioned in it" >&2
+    log "Fix: git -C $REPO_DIR checkout -- parentodo-ios (it puts the tracked folder back in place of a symlink), then run the same command again." >&2
+    exit 1
+  fi
   folder="$(cd "$IOS_DIR/Parentodo/Resources" 2>/dev/null && pwd -P)" || folder=""
-  case "$folder" in
-    "$checkout"/*) ;;
-    *)
-      log "ERROR: $IOS_DIR/Parentodo/Resources is missing or resolves outside $IOS_DIR, so the plist cannot be provisioned in it" >&2
-      log "Fix: git checkout -- parentodo-ios/Parentodo (it puts the tracked folders back in place of a symlink), then run the same command again." >&2
-      exit 1
-      ;;
-  esac
+  # -ef compares inodes: pwd -P keeps the letter case a link was written in, and the disk ignores case.
+  up="$folder"
+  while [ "${#up}" -gt 1 ]; do
+    up="$(dirname "$up")"
+    if [ "$up" -ef "$checkout" ]; then break; fi
+  done
+  if [ ! "$up" -ef "$checkout" ]; then
+    log "ERROR: $IOS_DIR/Parentodo/Resources is missing or resolves outside $IOS_DIR, so the plist cannot be provisioned in it" >&2
+    log "Fix: git -C $IOS_DIR checkout -- Parentodo (it puts the tracked folders back in place of a symlink), then run the same command again." >&2
+    exit 1
+  fi
   if [ -L "$plist" ] || { [ -e "$plist" ] && [ ! -f "$plist" ]; }; then
     log "ERROR: $plist is a symlink or not a regular file, so it cannot be provisioned" >&2
     log "Fix: rm -rf -- $plist (it is gitignored), then run the same command again." >&2
