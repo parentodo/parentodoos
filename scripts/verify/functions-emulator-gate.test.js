@@ -81,20 +81,53 @@ test("the release receipts run the emulator suites with the gate's offset after 
 // The suite's ports are fixed per offset, so two runs at one offset on one Mac (two lanes' gates, or a gate and
 // release-verify) must take turns. These cases run the gate's own step with a fake firebase that holds the "ports"
 // until the test releases it.
-function leaseHarness() {
+// firebase: "node" plays firebase-tools as it is: a node CLI that starts its emulator detached, so the emulator does
+// not inherit fd 196 and outlives a SIGKILL of the CLI. The fake lsof reports a port as listening while the pid in
+// listen-<port> lives.
+function leaseHarness({ firebase = "bash" } = {}) {
   const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "emulator-lease-test-"));
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
   const log = path.join(root, "firebase.log");
-  fs.writeFileSync(path.join(bin, "firebase"), [
+  const nodeFirebase = [
+    "#!/usr/bin/env node",
+    'const fs = require("node:fs");',
+    'const path = require("node:path");',
+    'const { spawn } = require("node:child_process");',
+    "const { LEASE_TEST_ROOT: root, LEASE_TEST_LOG: log, RUN_TAG: tag } = process.env;",
+    'const config = JSON.parse(fs.readFileSync(process.argv[process.argv.indexOf("--config") + 1], "utf8"));',
+    "const idle = 'const fs = require(\"fs\"); setInterval(() => { if (!fs.existsSync(process.argv[1])) process.exit(0); }, 1000);';",
+    'const emulator = spawn(process.execPath, ["-e", idle, root], { detached: true, stdio: "ignore" });',
+    "emulator.unref();",
+    'fs.appendFileSync(path.join(root, "emulators"), emulator.pid + "\\n");',
+    'fs.writeFileSync(path.join(root, "listen-" + config.emulators.firestore.port), String(emulator.pid));',
+    'fs.appendFileSync(log, "start " + tag + "\\n");',
+    'process.stderr.write("fake firebase started " + tag + "\\n");',
+    "setInterval(() => {",
+    '  if (!fs.existsSync(path.join(root, "release-" + tag))) return;',
+    '  fs.appendFileSync(log, "end " + tag + "\\n");',
+    "  emulator.kill(\"SIGKILL\");",
+    "  process.exit(0);",
+    "}, 100);",
+  ];
+  fs.writeFileSync(path.join(bin, "firebase"), (firebase === "node" ? nodeFirebase : [
     "#!/bin/bash",
     'echo "start $RUN_TAG" >> "$LEASE_TEST_LOG"',
     'echo "fake firebase started $RUN_TAG" >&2',
     'while [ ! -e "$LEASE_TEST_ROOT/release-$RUN_TAG" ]; do sleep 0.1; done',
     'echo "end $RUN_TAG" >> "$LEASE_TEST_LOG"',
-  ].join("\n") + "\n", { mode: 0o755 });
+  ]).join("\n") + "\n", { mode: 0o755 });
   // The rules suite passes over an offset whose ports are listening; a real suite on this Mac must not steer these cases.
-  fs.writeFileSync(path.join(bin, "lsof"), "#!/bin/bash\nexit 1\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "lsof"), [
+    "#!/bin/bash",
+    'for arg in "$@"; do case "$arg" in -tiTCP:*) port="${arg#-tiTCP:}" ;; esac; done',
+    'pid="$(cat "$LEASE_TEST_ROOT/listen-$port" 2>/dev/null)" && kill -0 "$pid" 2>/dev/null || exit 1',
+    'echo "$pid"',
+  ].join("\n") + "\n", { mode: 0o755 });
+  const listener = () => {
+    const name = fs.readdirSync(root).find((file) => file.startsWith("listen-"));
+    return name && { port: Number(name.slice("listen-".length)), pid: Number(fs.readFileSync(path.join(root, name), "utf8")) };
+  };
   const events = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : []);
   const step = GATES.full.find((s) => STEP.test(s));
   const groups = [];
@@ -115,15 +148,19 @@ function leaseHarness() {
     });
     groups.push(child.pid);
     let stderr = "";
+    let closed = false;
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
       changes.emit("change");
     });
-    child.on("close", () => changes.emit("change"));
+    child.on("close", () => {
+      closed = true;
+      changes.emit("change");
+    });
     child.stdout.resume();
     const done = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal, stderr })));
     const exited = new Promise((resolve) => child.on("exit", resolve));
-    return { child, done, exited, stderr: () => stderr, release: () => fs.writeFileSync(path.join(root, "release-" + tag), "") };
+    return { child, done, exited, closed: () => closed, stderr: () => stderr, release: () => fs.writeFileSync(path.join(root, "release-" + tag), "") };
   }
   async function within(promise, what) {
     let timer;
@@ -143,8 +180,15 @@ function leaseHarness() {
     });
     return within(met, what).finally(() => changes.off("change", check));
   }
-  // A SIGKILLed suite never runs its trap, so its offset config stays in the repo root.
+  // A SIGKILLed suite never runs its trap, so its offset config stays in the repo root. A detached emulator is in no
+  // run's group.
   function cleanup() {
+    const emulators = path.join(root, "emulators");
+    for (const pid of fs.existsSync(emulators) ? fs.readFileSync(emulators, "utf8").split("\n").filter(Boolean) : []) {
+      try {
+        process.kill(Number(pid), "SIGKILL");
+      } catch {}
+    }
     for (const pid of groups) {
       try {
         process.kill(-pid, "SIGKILL");
@@ -153,7 +197,7 @@ function leaseHarness() {
     }
     fs.rmSync(root, { recursive: true, force: true });
   }
-  return { run, events, until, within, cleanup };
+  return { run, events, until, within, cleanup, listener };
 }
 
 test("two gate runs at the same offset take turns on the emulator ports", async () => {
@@ -206,6 +250,31 @@ test("a killed run keeps the lease while its emulators live and frees it when th
     process.kill(-killed.child.pid, "SIGKILL");
     const next = h.run("next");
     await h.until(() => h.events().includes("start next"), "the next run after the killed run's emulators died");
+    next.release();
+    assert.equal((await h.within(next.done, "the next run to finish")).code, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test("a killed firebase CLI whose detached emulator still listens keeps the next run out", async () => {
+  const h = leaseHarness({ firebase: "node" });
+  try {
+    const killed = h.run("killed");
+    await h.until(() => (h.events().includes("start killed") && h.listener()) || killed.closed(), "the killed run's firebase to start its emulator");
+    assert.ok(h.listener(), "the killed run ended before its firebase started an emulator: " + killed.stderr());
+    const { port, pid } = h.listener();
+    process.kill(-killed.child.pid, "SIGKILL");
+    await h.within(killed.exited, "the killed run to exit");
+    const blocked = h.run("blocked", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" });
+    await h.until(() => h.events().includes("start blocked") || blocked.closed(), "the blocked run to start firebase or give up");
+    assert.ok(!h.events().includes("start blocked"), "a run started firebase while the killed run's emulator (pid " + pid + ") still listened on port " + port);
+    const result = await h.within(blocked.done, "the blocked run to give up");
+    assert.equal(result.code, 2, result.stderr);
+    assert.match(result.stderr, new RegExp("gave up after 2s waiting for the emulator lease .*port " + port + " \\(pid " + pid));
+    process.kill(pid, "SIGKILL");
+    const next = h.run("next");
+    await h.until(() => h.events().includes("start next"), "the next run once the orphaned emulator exited");
     next.release();
     assert.equal((await h.within(next.done, "the next run to finish")).code, 0);
   } finally {
