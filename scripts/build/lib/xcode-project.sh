@@ -101,7 +101,7 @@ provision_google_service_plist() {
   fi
   if [ -L "$source" ]; then
     log "ERROR: the source $source is a symlink; git tracks it as a regular file" >&2
-    log "Fix: git checkout -- parentodo-ios/GoogleService-Info-dev.plist, then run the same command again." >&2
+    log "Fix: git -C $REPO_DIR checkout -- parentodo-ios/GoogleService-Info-dev.plist, then run the same command again." >&2
     exit 1
   fi
   if [ -f "$source" ]; then
@@ -110,7 +110,7 @@ provision_google_service_plist() {
     return 0
   fi
   log "ERROR: missing $plist, and its source $source is missing too" >&2
-  log "Fix: git checkout -- parentodo-ios/GoogleService-Info-dev.plist (it is tracked), then run the same command again." >&2
+  log "Fix: git -C $REPO_DIR checkout -- parentodo-ios/GoogleService-Info-dev.plist (it is tracked), then run the same command again." >&2
   exit 1
 }
 
