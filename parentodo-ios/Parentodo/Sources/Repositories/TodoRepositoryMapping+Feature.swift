@@ -86,7 +86,8 @@ extension TodoRepository {
             archivedBy: data["archived_by"] as? String,
             deletedAt: (data["deleted_at"] as? Timestamp)?.dateValue(),
             scheduledHardDeleteAt: (data["scheduled_hard_delete_at"] as? Timestamp)?.dateValue(),
-            userId: data["user_id"] as? String
+            userId: data["user_id"] as? String,
+            revision: data["revision"] as? Int ?? 0
         )
     }
 

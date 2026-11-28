@@ -45,6 +45,7 @@ extension FamilyDataStore {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: archivedAt, archivedBy: userId) : $0
         }
         todos = todos.map { archivedTodos[$0.id] ?? $0 }
+        await refreshMember(memberId, familyId: familyId)
     }
 
     func restoreMember(memberId: String, restoreTodos: Bool) async throws {
@@ -61,6 +62,7 @@ extension FamilyDataStore {
         members = members.map {
             $0.id == memberId ? $0.lifecycleCopy(archivedAt: nil, archivedBy: nil) : $0
         }
+        await refreshMember(memberId, familyId: familyId)
         guard restoreTodos, let actorMemberId = try? currentActorMemberId() else { return }
         let restoredAt = Date()
         let service = TodoStatusTransitionService()
@@ -76,6 +78,18 @@ extension FamilyDataStore {
                   ).todo
             else { return todo }
             return restored
+        }
+    }
+
+    /// Members have no listener, and the next restore must name the revision the server holds now. A replayed
+    /// restore reports an old revision while the Member may be archived again, so the server's copy wins.
+    private func refreshMember(_ memberId: String, familyId: String) async {
+        do {
+            let fetched = try await todoRepo.fetchMembers(familyId: familyId)
+            guard self.familyId == familyId, let member = fetched.first(where: { $0.id == memberId }) else { return }
+            members = members.map { $0.id == memberId ? member : $0 }
+        } catch {
+            CrashLogger.debugLog("[FamilyDataStore] Member refresh error: \(error)")
         }
     }
 
