@@ -267,12 +267,15 @@ function reconcilerInputs(files, root) {
 // Whether the reconciler model's inputs changed since the landing base, for local-build's formal step (test-passes.sh,
 // review r9 gate-speed follow-up), in the working tree (untracked files too) against the merge base with dev/build.
 function reconcilerInputsChanged(root, env = process.env) {
-  const refs = env.FORMAL_POLICY_BASE ? [env.FORMAL_POLICY_BASE] : ["dev/build", "origin/dev/build"];
+  // Full ref names, so a tag named dev/build cannot stand in for the branch.
+  const refs = env.FORMAL_POLICY_BASE
+    ? [[env.FORMAL_POLICY_BASE, env.FORMAL_POLICY_BASE]]
+    : [["refs/heads/dev/build", "dev/build"], ["refs/remotes/origin/dev/build", "origin/dev/build"]];
   let base = null;
-  for (const ref of refs) {
+  for (const [ref] of refs) {
     try { base = git(["merge-base", "HEAD", ref], root).trim(); break; } catch { /* next */ }
   }
-  if (!base) return { changed: true, why: `no merge base with ${refs.join(" or ")}` };
+  if (!base) return { changed: true, why: `no merge base with ${refs.map(([, name]) => name).join(" or ")}` };
   const diffed = changedPaths({ root, from: base });
   const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], root).split("\0");
   const files = [...new Set([...diffed, ...untracked].filter(Boolean))];

@@ -440,6 +440,22 @@ test("local-build's formal step skips check.sh after an unrelated change and run
   assert.match(r.out, /Formal verification gate failed/);
 });
 
+test("local-build's formal step reads dev/build as a branch, so a tag named dev/build at the lane head cannot hide a model change", () => {
+  const { root, base } = formalStepFixture();
+  g(root, "update-ref", "refs/remotes/origin/dev/build", base);
+  put(root, ".agents/skills/formal-scheduler/RescheduleCoordinator.tla", "model v2\n");
+  g(root, "commit", "-qam", "model change");
+  g(root, "tag", "dev/build");
+  g(root, "tag", "origin/dev/build");
+  let r = runFormalStep(root);
+  assert.equal(r.ran, true, r.out);
+  assert.match(r.out, new RegExp("RescheduleCoordinator\\.tla changed since " + base.slice(0, 12)));
+  g(root, "branch", "-D", "dev/build");
+  r = runFormalStep(root);
+  assert.equal(r.ran, true, "with no local dev/build, origin's branch is the base, not the tag: " + r.out);
+  assert.match(r.out, new RegExp("RescheduleCoordinator\\.tla changed since " + base.slice(0, 12)));
+});
+
 test("local-build's formal step runs check.sh when it cannot find the landing base, and not again in the full gate", () => {
   const { root } = formalStepFixture();
   g(root, "branch", "-D", "dev/build");

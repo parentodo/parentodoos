@@ -286,6 +286,24 @@ test("POLICY compares with the merge base with dev/build: a committed change on 
   assert.match(r.output, /POLICY: K_Fail MaxPasses \d+ -> \d+ \(stronger\)/, r.output);
 });
 
+test("POLICY reads dev/build as a branch: a tag named dev/build at the lane head does not hide a committed change", () => {
+  const { dir, git } = gitCopy();
+  const base = git("rev-parse", "refs/heads/dev/build").stdout.trim();
+  edit(dir, "cfgs.txt", (t) => t.replace(/(cfg K_Fail\n(?:    .*\n)*?    MaxPasses = )(\d+)/, (m, a, b) => a + (Number(b) + 1)));
+  spawnSync("node", [path.join(dir, "gen-cfgs.js")], { encoding: "utf8" });
+  git("add", "-A"); git("-c", "user.name=t", "-c", "user.email=t@x", "commit", "-qm", "raise a bound");
+  git("tag", "dev/build");
+  git("tag", "origin/dev/build");
+  let r = manifest(dir);
+  assert.match(r.output, new RegExp("POLICY: base " + base.slice(0, 12) + " \\(merge base with dev/build\\)"), r.output);
+  assert.match(r.output, /POLICY: K_Fail MaxPasses \d+ -> \d+ \(stronger\)/, r.output);
+  git("update-ref", "refs/remotes/origin/dev/build", base);
+  git("branch", "-D", "dev/build");
+  r = manifest(dir);
+  assert.match(r.output, new RegExp("POLICY: base " + base.slice(0, 12) + " \\(merge base with origin/dev/build\\)"), "with no local dev/build, origin's branch is the base, not the tag: " + r.output);
+  assert.match(r.output, /POLICY: K_Fail MaxPasses \d+ -> \d+ \(stronger\)/, r.output);
+});
+
 test("POLICY prints a CONSTRAINT operand change and a rewritten mutant block", () => {
   const { dir } = gitCopy();
   edit(dir, "gen-cfgs.js", (t) => t.replace('CodeTodayDrop: ["OnlyReadyStarts"', 'CodeTodayDrop: ["Quiescent"'));

@@ -399,11 +399,14 @@ function policySummary(rendered) {
   // the gate all show what the branch relaxed. FORMAL_POLICY_BASE names another base.
   let base = null;
   let baseName = process.env.FORMAL_POLICY_BASE || "";
-  const candidates = baseName ? [baseName] : ["dev/build", "origin/dev/build"];
-  for (const ref of candidates) {
-    try { base = git("merge-base", "HEAD", ref).trim(); baseName = ref; break; } catch { /* next */ }
+  // Full ref names, so a tag named dev/build cannot stand in for the branch.
+  const candidates = baseName
+    ? [[baseName, baseName]]
+    : [["refs/heads/dev/build", "dev/build"], ["refs/remotes/origin/dev/build", "origin/dev/build"]];
+  for (const [ref, name] of candidates) {
+    try { base = git("merge-base", "HEAD", ref).trim(); baseName = name; break; } catch { /* next */ }
   }
-  if (!base) return [`no merge base with ${candidates.join(" or ")}; set FORMAL_POLICY_BASE`];
+  if (!base) return [`no merge base with ${candidates.map(([, name]) => name).join(" or ")}; set FORMAL_POLICY_BASE`];
   const old = (file) => { try { return git("show", `${base}:${prefix}${file}`); } catch { return null; } };
   const lines = [`base ${base.slice(0, 12)} (merge base with ${baseName})`];
   // Generated cfgs: the effect of cfgs.txt and the OMITS, CONSTRAINTS and FLOORS schema.
