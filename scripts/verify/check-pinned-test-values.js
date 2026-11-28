@@ -154,9 +154,9 @@ function checkRange(range) {
 }
 
 // The commits of HEAD that no landing base holds (lib/landing-base.js: every merge base, the remote side of a push to
-// dev/build, never HEAD itself), else the commits since the base with main, as rev-list arguments. { why } when
-// there is no base: passing would check nothing. Required here so a copy of this file that runs only --staged needs
-// no lib.
+// dev/build, HEAD itself only for a lane push of a landed head), else the commits since the base with main, as
+// rev-list arguments. { why } when there is no base: passing would check nothing. Required here so a copy of this
+// file that runs only --staged needs no lib.
 function allRange(env) {
   const { landingBase, LANDING_REFS } = require("./lib/landing-base.js");
   let landing = landingBase(ROOT, LANDING_REFS, env);
