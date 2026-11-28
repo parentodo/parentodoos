@@ -38,7 +38,7 @@ function freshWorktree(t) {
   const worktree = path.join(parent, "lane");
   git(fixture.root, "worktree", "add", "-q", worktree);
   assert.equal(fs.existsSync(path.join(worktree, PLIST)), false, "a fresh worktree already has the plist");
-  const gate = () => runLocalBuild({ ...fixture, root: worktree, localBuild: path.join(worktree, "scripts", "build", "local-build.sh") }, {
+  const gate = (root = worktree) => runLocalBuild({ ...fixture, root, localBuild: path.join(root, "scripts", "build", "local-build.sh") }, {
     args: ["--gate", "--skip-preflight", "--phase", "app"],
     environment: { PARENTODO_BUILD_NO_SLOT: "", BUILD_SLOT: "", BUILD_SLOT_ARGV_LOG: argvLog },
   });
@@ -60,6 +60,16 @@ test("local-build.sh --gate provisions the Firebase plist in a fresh worktree fr
   assert.equal(lane.slots().length, 1, "the gate did not go on to the build slot");
   assert.equal(lane.git("status", "--porcelain", "--ignored", "--", PLIST).trim(), "!! " + PLIST, "the provisioned plist is not gitignored");
   assert.equal(lane.git("status", "--porcelain").trim(), "", "provisioning left the worktree dirty");
+});
+
+test("local-build.sh --gate provisions the plist when the worktree is reached through a symlinked path", async (t) => {
+  const lane = freshWorktree(t);
+  const via = path.join(lane.parent, "via");
+  fs.symlinkSync(lane.worktree, via);
+  const result = await lane.gate(via);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok((result.stdout + result.stderr).includes(`Provisioned ${path.join(via, PLIST)}`), "local-build.sh did not run with the symlinked repo path");
+  assert.equal(fs.readFileSync(path.join(lane.worktree, PLIST), "utf8"), "tracked dev plist\n");
 });
 
 test("local-build.sh --gate names the source path and waits for no slot when the tracked dev plist is missing", async (t) => {
