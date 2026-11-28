@@ -385,3 +385,90 @@ test("the repo's .gitignore ignores *.orig, as the worktree-rules doc says", () 
   const repo = path.join(__dirname, "..", "..");
   assert.equal(spawnSync("git", ["check-ignore", "-q", "scripts/build/git-hooks/pre-push.orig"], { cwd: repo }).status, 0);
 });
+
+// Review r1 of session-home: the files the hook bodies load must be compared too. These fixtures copy the real
+// .claude and scripts folders (and every path the compared list names), so dev/build holds the real hook graph.
+const repoRoot = path.join(__dirname, "..", "..");
+const loadsList = "scripts/verify/session-home-loads.txt";
+function realTree() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "session-home-real-"));
+  const main = path.join(root, "main");
+  fs.mkdirSync(main);
+  git(main, "init", "-q", "-b", "dev/build");
+  const specs = [".claude", "scripts", ".gitignore"];
+  if (fs.existsSync(path.join(repoRoot, loadsList))) {
+    for (const line of fs.readFileSync(path.join(repoRoot, loadsList), "utf8").split("\n")) if (line && !line.startsWith("#")) specs.push(line);
+  }
+  const listed = git(repoRoot, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...specs).split("\0").filter(Boolean);
+  for (const rel of new Set(listed)) {
+    const from = path.join(repoRoot, rel);
+    const to = path.join(main, rel);
+    let st;
+    try { st = fs.lstatSync(from); } catch { continue; }
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    if (st.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), to);
+    else if (st.isFile()) { fs.copyFileSync(from, to); fs.chmodSync(to, st.mode & 0o777); }
+  }
+  git(main, "add", "-A");
+  git(main, "commit", "-q", "-m", "real tree");
+  return { root, main };
+}
+let real;
+function realLane(name) {
+  real = real || realTree();
+  const dir = path.join(real.root, name);
+  git(real.main, "worktree", "add", "-q", "-b", name, dir);
+  return dir;
+}
+const named = (rel) => new RegExp("^SESSION-HOME: " + rel.replace(/[./]/g, "\\$&") + " differs from dev/build", "m");
+
+test("stays silent in a copy of the real hook tree at dev/build", () => {
+  assert.equal(run(realLane("clean")), "");
+});
+
+for (const rel of ["scripts/verify/check-stamps.js", "scripts/verify/diff-risk.js", "scripts/verify/lib/changed-paths.js", "scripts/verify/nightly-status.sh", "scripts/verify/checks.d/72-claude-settings.sh"]) {
+  test("warns when " + rel + ", which a hook body loads, differs from dev/build", () => {
+    const dir = realLane("tamper-" + path.basename(rel));
+    fs.appendFileSync(path.join(dir, rel), rel.endsWith(".js") ? "\n// tampered\n" : "\n# tampered\n");
+    assert.match(run(dir), named(rel));
+  });
+}
+
+test("warns about a check the folder adds to checks.d that dev/build lacks", () => {
+  const dir = realLane("extra-check");
+  write(dir, "scripts/verify/checks.d/99-extra.sh", "#!/bin/bash\nexit 0\n");
+  fs.chmodSync(path.join(dir, "scripts/verify/checks.d/99-extra.sh"), 0o755);
+  assert.match(run(dir), /^SESSION-HOME: scripts\/verify\/checks\.d\/99-extra\.sh is not in dev\/build/m);
+});
+
+test("a folder that empties its own compared list still compares what dev/build lists", () => {
+  const dir = realLane("shrink");
+  write(dir, loadsList, "");
+  fs.appendFileSync(path.join(dir, "scripts/verify/check-stamps.js"), "\n// tampered\n");
+  assert.match(run(dir), named("scripts/verify/check-stamps.js"));
+});
+
+test("warns about an executable hook file that an ignore rule hides, and stays quiet about an ignored plain file", () => {
+  const { main, dir } = lane();
+  for (const rel of ["scripts/build/git-hooks/prepare-commit-msg", ".claude/hooks/hidden.sh"]) {
+    write(dir, rel, "#!/bin/bash\nexit 0\n");
+    fs.chmodSync(path.join(dir, rel), 0o755);
+  }
+  write(dir, ".claude/hooks/notes.txt", "x\n");
+  fs.appendFileSync(path.join(main, ".git", "info", "exclude"), "prepare-commit-msg\nhidden.sh\nnotes.txt\n");
+  const out = run(dir);
+  assert.match(out, /^SESSION-HOME: scripts\/build\/git-hooks\/prepare-commit-msg is not in dev\/build/m);
+  assert.match(out, /^SESSION-HOME: \.claude\/hooks\/hidden\.sh is not in dev\/build/m);
+  assert.doesNotMatch(out, /notes\.txt/);
+});
+
+test("warns when settings.local.json sets disableAllHooks to anything but JSON false", () => {
+  for (const value of ['"true"', "1", "null", '"yes"', "{}", "[]", '"false"']) {
+    const { dir } = lane();
+    write(dir, ".claude/settings.local.json", '{"disableAllHooks": ' + value + "}");
+    assert.match(run(dir), /^SESSION-HOME: \.claude\/settings\.local\.json turns hooks off/m, value);
+  }
+  const { dir } = lane();
+  write(dir, ".claude/settings.local.json", '{"disableAllHooks": false}');
+  assert.equal(run(dir), "");
+});
