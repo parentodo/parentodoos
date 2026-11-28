@@ -70,7 +70,10 @@ test("an independent REQUEST_CHANGES beats a self APPROVE for a code change", (t
 test("an independent REQUEST_CHANGES also blocks a self APPROVE for a docs-only change", (t) => {
   const { repo, base, head } = scenario(t, null, { "docs/x.md": "# x\n" });
   assert.equal(record(repo, `${base}..${head}`, "REQUEST_CHANGES").status, 0);
-  assert.equal(recordSelf(repo, `${base}..${head}`).status, 0);
+  const recorded = recordSelf(repo, `${base}..${head}`);
+  assert.notEqual(recorded.status, 0, "record --self refuses past a reviewer's rejection");
+  assert.match(recorded.stderr, /independent REQUEST_CHANGES receipt/);
+  forgeSelf(repo, base, head);
   const result = run(repo, ["verify", "--base", base, head]);
   assert.notEqual(result.status, 0, "a lane may not self-approve past a reviewer's rejection");
   assert.match(result.stderr, /verdict is REQUEST_CHANGES/);

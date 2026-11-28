@@ -47,6 +47,8 @@ source "$SCRIPT_DIR/lib/covering-candidates.sh"
 source "$SCRIPT_DIR/lib/report-rules.sh"
 # shellcheck source=scripts/review/lib/direct-exempt.sh
 source "$SCRIPT_DIR/lib/direct-exempt.sh"
+# shellcheck source=scripts/review/lib/receipt-chain.sh
+source "$SCRIPT_DIR/lib/receipt-chain.sh"
 
 is_ancestor() { git merge-base --is-ancestor "$1" "$2" 2>/dev/null; }
 
@@ -132,6 +134,7 @@ cmd_record() {
     fail "range head $head_sha is not this worktree's HEAD; pass --allow-non-head to record it anyway"
   fi
   [ -n "$base_sha" ] || fail "could not resolve base $base"
+  record_link_rules "$base_sha" "$head_sha" "$self" || fail "$CHAIN_REASON"
   if ! is_ancestor "$base_sha" "$head_sha"; then
     fail "base $base_sha is not an ancestor of head $head_sha: record the range your reviewer actually read, i.e. --range \$(git merge-base <base> HEAD)..HEAD, or merge the base into this worktree first"
   fi
@@ -232,7 +235,7 @@ verify_with() {
   for file in "${found[@]}"; do if ! is_self_receipt "$file"; then receipts+=("$file"); fi; done
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
-  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
+  local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected="" CHAIN_REASON="" chain_tried=""
   # A merge on the integration branch combines one already receipted lane with the base and changes nothing of its
   # own, so that lane's receipt covers the merge. A lane merging the base INTO itself is the other direction: its own
   # side is unreviewed, so that merge is never covered this way - identified by its second parent being an ancestor of
@@ -272,6 +275,11 @@ verify_with() {
             "$PROG" "$r_base" "$r_head" "${merged_parent:0:12}" "${rev_sha:0:12}"
           return 0
         done
+        chain_tried=1
+        if [ -n "$base_sha" ] && receipt_chain "$merged_parent" "$first_parent" "${receipts[@]}"; then
+          ! chain_landing_ok "$first_parent" "$rev_sha" "$merged_parent" || { chain_print "merged parent ${merged_parent:0:12} of ${rev_sha:0:12}"; return 0; }
+          own_fail="$CHAIN_REASON"
+        fi
       fi
     fi
   fi
@@ -313,6 +321,7 @@ verify_with() {
     printf '%s: APPROVE receipt %s covers %s..%s\n' "$PROG" "$r_base" "$r_head" "$rev_sha"
     return 0
   done
+  if [ -n "$base_sha" ] && [ -z "$chain_tried$own_fail" ] && receipt_chain "$rev_sha" "$base_sha" "${receipts[@]}"; then chain_print "$rev_sha"; return 0; fi
 
   if [ -n "$verdict_fail" ]; then
     fail "verdict is $(field verdict "$verdict_fail") for $rev_sha, not APPROVE ($verdict_fail)"
@@ -324,12 +333,12 @@ verify_with() {
     fail "$own_fail"
   fi
   if [ -n "$base_fail" ]; then
-    fail "wrong base for $rev_sha: receipt base $(field baseSha "$base_fail") is not on the reviewed line"
+    fail "wrong base for $rev_sha: receipt base $(field baseSha "$base_fail") is not on the reviewed line${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
   fi
   if [ -n "$cover_fail" ]; then
-    fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it"
+    fail "range does not cover $rev_sha: receipt $(field baseSha "$cover_fail")..$(field headSha "$cover_fail") stops before it${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
   fi
-  fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)"
+  fail "no receipt for $rev_sha ($RECEIPTS_DIR has none that apply)${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
 }
 
 merged_heads_into() {
@@ -339,10 +348,11 @@ merged_heads_into() {
   if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
     heads+=("$merge_head")
   else
+    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
     while IFS= read -r sha; do heads+=("$sha"); done \
       < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
   fi
-  eval "$var_name=(\"\${heads[@]}\")"
+  eval "$var_name=(\${heads[@]+\"\${heads[@]}\"})"
 }
 
 cmd_verify_report() {
@@ -382,6 +392,7 @@ cmd_verify_report_one() {
       self_fail="${self_fail:-$SELF_REASON}"
     done
   fi
+  if [ -z "$covering" ] && [ -n "$landing_from" ] && chain_reports "$rev_sha" "$landing_from" "$landing_to"; then return; fi
   [ -n "$covering" ] || [ -z "$self_fail" ] || fail "$self_fail"
   if [ -z "$covering" ]; then
     # A lane merging dev/build often merges a merge commit made there. verify accepts such a merge through the
@@ -441,15 +452,7 @@ cmd_verify_report_one() {
 
 cmd_verify_merge() {
   local -a merged_heads=()
-  local merge_head
-  if merge_head="$(git rev-parse --verify --quiet MERGE_HEAD)"; then
-    merged_heads+=("$merge_head")
-  else
-    # git deletes MERGE_HEAD before pre-merge-commit and exports GITHEAD_<sha>=<ref> instead.
-    local sha
-    while IFS= read -r sha; do merged_heads+=("$sha"); done \
-      < <(env | sed -n 's/^GITHEAD_\([0-9a-f]\{40,64\}\)=.*/\1/p')
-  fi
+  merged_heads_into merged_heads
   [ "${#merged_heads[@]}" -gt 0 ] || fail "no merge in progress: MERGE_HEAD and GITHEAD_* are missing"
 
   local head_sha merge_base merged tmp=""
