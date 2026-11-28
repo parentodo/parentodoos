@@ -1,6 +1,3 @@
-// local-build.sh --gate in a fresh git worktree, where the gitignored Firebase plist does not exist yet. Train F r1
-// failed in 4 s on it (2026-11-27): the check that runs before the slot wait refused the plist, and nothing in the
-// gate put it there.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -10,11 +7,11 @@ const { execFileSync } = require("node:child_process");
 const { makeFixture, runLocalBuild, stubReplaySlot, slotCalls } = require("./local-build.fixture");
 
 // A caller inside a git hook exports GIT_DIR, GIT_INDEX_FILE and the like; the scratch repo's git calls and the
-// local-build.sh child (sealedEnv copies process.env) must not inherit them.
+// local-build.sh child must not inherit them.
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-// Git reads the default ignore and attributes files under XDG_CONFIG_HOME or ~/.config/git, and /etc/gitattributes,
+// Git reads the default ignore and attributes files under XDG_CONFIG_HOME or ~/.config/git, and $(prefix)/etc/gitattributes,
 // with no config line naming them, so GIT_CONFIG_GLOBAL and GIT_CONFIG_NOSYSTEM do not reach them.
 process.env.GIT_ATTR_NOSYSTEM = "1";
 Object.assign(process.env, {

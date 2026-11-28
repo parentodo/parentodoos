@@ -65,8 +65,6 @@ xcodegen_signature() {
 # The plist is gitignored, so a fresh worktree starts without it. xcodegen snapshots
 # resources at generate time; generating before the copy produces a project that never
 # bundles it, and the app then crashes at launch with FirebaseCore I-COR000003.
-# Its one source is the tracked dev plist of the same checkout. An existing plist is kept: the
-# [Firebase] build phase copies the dev or prod plist over it whenever Xcode runs that phase.
 # A symlink or a non-file at either path is refused: cp would write through the link or into
 # the directory, or copy a file from outside the checkout.
 provision_google_service_plist() {
