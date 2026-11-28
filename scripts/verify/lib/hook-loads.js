@@ -48,6 +48,8 @@ const SITES = [
   ["scripts/verify/check-require-exports.js", /^require\(\\"" \+ use\.spec/, [], "a require inside a message string"],
   [".agents/skills/formal-date-scheduler/check.sh", /^\$(candidate|JAVA)$/, [], "the java binary the script finds on the machine"],
   [".agents/skills/formal-date-scheduler/export-traces.sh", /^\$(candidate|JAVA|NODE)$/, [], "the java or node binary the script finds on the machine"],
+  ["scripts/verify/check-gate-no-skip.js", /^require\(\\"fs\\"\)$/, [], "a require inside an ALLOW line string, the node -e text of checks.d/50-functions-tests.sh"],
+  ["scripts/verify/check-gate-no-skip.js", /^require\(path\.join\(root, "scripts\/verify\/diff-risk\.js"\)$/, ["scripts/verify/diff-risk.js"], "diff-risk.js of the judged tree (--root), the same repo path"],
   ["scripts/verify/check-formal-model.js", /^spawnSync\("bash", \[path\.join\(root, rel\)/, [".agents/skills/formal-date-scheduler/check-traces-current.sh", ".agents/skills/formal-date-scheduler/check.sh"], "run(root, CURRENT) and run(root, CHECK), the two scripts the check runs"],
 ];
 
