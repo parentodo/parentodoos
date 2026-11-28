@@ -112,7 +112,11 @@ test("local-build.sh --gate refuses a symlinked source and copies nothing from i
   assert.equal(fs.existsSync(path.join(lane.worktree, PLIST)), false);
 });
 
-test("the fixture's git calls and the gate read no global git config", async (t) => {
+test("the fixture's git calls read no git config, ignore or attributes file from HOME or XDG_CONFIG_HOME", async (t) => {
+  const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  });
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hostile-home-")));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const marker = path.join(home, "hooks-ran");
@@ -121,9 +125,13 @@ test("the fixture's git calls and the gate read no global git config", async (t)
     fs.writeFileSync(path.join(home, "hooks", hook), `#!/bin/sh\necho "$0" >> '${marker}'\n`, { mode: 0o755 });
   }
   fs.writeFileSync(path.join(home, ".gitconfig"), `[core]\n\thooksPath = ${path.join(home, "hooks")}\n`);
-  const realHome = process.env.HOME;
+  for (const config of [path.join(home, ".config"), path.join(home, "xdg")]) {
+    fs.mkdirSync(path.join(config, "git"), { recursive: true });
+    fs.writeFileSync(path.join(config, "git", "ignore"), "build/\n*.plist\n");
+    fs.writeFileSync(path.join(config, "git", "attributes"), "* text eol=crlf\n");
+  }
   process.env.HOME = home;
-  t.after(() => { process.env.HOME = realHome; });
+  process.env.XDG_CONFIG_HOME = path.join(home, "xdg");
   const lane = freshWorktree(t);
   const result = await lane.gate();
   assert.equal(result.status, 0, result.stdout + result.stderr);
