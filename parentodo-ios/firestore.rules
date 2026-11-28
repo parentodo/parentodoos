@@ -1095,7 +1095,7 @@ service cloud.firestore {
     function validMember(data) {
       return data.keys().hasOnly([
           'name', 'role', 'gender', 'birth_date', 'birth_civil_date', 'is_born', 'anchors', 'user_id',
-          'archived_at', 'archived_by', 'deletion_reason',
+          'archived_at', 'archived_by', 'deletion_reason', 'restoring_archived_at',
           'deleted_at', 'scheduled_hard_delete_at',
           'created_at', 'updated_at', 'revision'
         ])
@@ -1457,7 +1457,7 @@ service cloud.firestore {
           || validBootstrapChildCreate(familyId, memberId)
           || (
             isActiveParent(familyId)
-            && validMember(request.resource.data) && !('revision' in request.resource.data)
+            && validMember(request.resource.data) && !request.resource.data.keys().hasAny(['revision', 'restoring_archived_at'])
           )
         );
         // S8: a Member anonymized by account deletion keeps its empty name.
