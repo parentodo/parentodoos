@@ -104,6 +104,36 @@ test("cleanEnv drops every cloud credential name of the caller and sets the cred
   }
 });
 
+function bashCleanEnv(t, env, scope) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-clean-env-scope-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const f of ["clean-env.sh", "clean-env.allow"]) fs.copyFileSync(path.join(__dirname, "lib", f), path.join(dir, f));
+  const probe = path.join(dir, "probe");
+  fs.writeFileSync(probe, '#!/bin/bash -p\n. "${0%/*}/clean-env.sh"\nclean_env ' + scope + ' "$0" "$@"\n/usr/bin/env -0\n', { mode: 0o755 });
+  const r = spawnSync(probe, [], { env, encoding: "utf8" });
+  assert.equal(r.status, 0, scope + ": " + r.stdout + r.stderr);
+  const seen = Object.fromEntries(r.stdout.split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
+  for (const name of ["PWD", "OLDPWD", "SHLVL", "_"]) delete seen[name];
+  return seen;
+}
+
+const SCOPE_CALLER = {
+  PARENTODO_CPU_ARCH: "arm64", PARENTODO_GATE_JOBS: "2", PARENTODO_CHECKS_TIMING: "1", GIT_DIR: "/x/.git", LANG: "C",
+  GOOGLE_APPLICATION_CREDENTIALS: "/x/adc.json", CLOUDSDK_CONFIG: "/x/gcloud", XDG_CONFIG_HOME: "/x/config", PATH: "/x/bin:/usr/bin:/bin", HOME: "/x",
+};
+const SCOPE_KEEPS = {
+  row: { PARENTODO_CPU_ARCH: "arm64", LANG: "C" },
+  runner: { PARENTODO_CPU_ARCH: "arm64", PARENTODO_GATE_JOBS: "2", LANG: "C" },
+};
+
+test("the runner keeps the row names and its own and gets the Google fences but no XDG_CONFIG_HOME, in both readers", (t) => {
+  for (const [scope, keeps] of Object.entries(SCOPE_KEEPS)) {
+    const want = { ...keeps, GOOGLE_APPLICATION_CREDENTIALS: "/var/empty/no-credentials.json", CLOUDSDK_CONFIG: "/var/empty", PATH: cleanEnv({}, scope).PATH, HOME: os.userInfo().homedir };
+    assert.deepEqual(cleanEnv(SCOPE_CALLER, scope), want, "clean-env.js, " + scope);
+    assert.deepEqual(bashCleanEnv(t, SCOPE_CALLER, scope), want, "clean-env.sh, " + scope);
+  }
+});
+
 test("PATH and HOME of a row and a hook come from this Mac, whatever the caller sets", () => {
   for (const scope of ["row", "hook"]) {
     const got = cleanEnv({ PATH: "/fake/bin:/usr/bin:/bin", HOME: "/fake/home" }, scope);
