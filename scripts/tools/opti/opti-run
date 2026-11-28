@@ -4,14 +4,16 @@
 #   opti-run --wait <name>      poll until done (no timeout); log copied to /Volumes/Build/Work/lanes/opti-logs/<name>.log; exits with the job's code
 #   opti-run --log <name> [n]   tail the job log
 set -uo pipefail
-OUT=/Volumes/Build/Work/lanes/opti-logs
+OUT=${OPTI_RUN_LOG_DIR:-/Volumes/Build/Work/lanes/opti-logs}
+REPO=${OPTI_RUN_REPO:-/Users/jpark/parentodoos}
+POLL=${OPTI_RUN_POLL:-30}
 case ${1:-} in
   --wait) name=$2; mkdir -p $OUT
     while :; do
       hc exec --on opti /bin/zsh -lc "cat ~/opti-jobs/$name.log" > $OUT/$name.log 2>/dev/null
       rc=$(grep -E '^exit=[0-9]+$' $OUT/$name.log | tail -1 | cut -d= -f2)
       if [ -n "$rc" ]; then echo "log $OUT/$name.log exit=$rc"; exit $rc; fi
-      sleep 30
+      sleep $POLL
     done;;
   --log) hc exec --on opti /bin/zsh -lc "tail -${3:-40} ~/opti-jobs/$2.log"; exit;;
   ''|-h|--help) sed -n 2,6p "$0"; exit 2;;
@@ -24,8 +26,8 @@ case "$cmd" in *printenv*|*' env'|env|env\ *|*' set'|set|*'export -p'*|*declare\
 [[ $name =~ ^[a-z0-9][a-z0-9-]{0,22}$ ]] || { echo "opti-run: name must be a-z0-9- (max 23)"; exit 2; }
 [ -n "$cmd" ] || { echo "opti-run: no command"; exit 2; }
 case "$cmd" in *xcodebuild*|*simctl*|*buildslot*|*simpool*|*deploy*|*gcloud*|*fastlane*) echo "opti-run: refused (opti runs Node/TLC only, never deploy)"; exit 2;; esac
-full=$(git -C /Users/jpark/parentodoos rev-parse --verify "$sha^{commit}" 2>/dev/null) || { echo "opti-run: unknown commit $sha"; exit 2; }
-[ -n "$(git -C /Users/jpark/parentodoos branch -r --contains $full 2>/dev/null)" ] || { echo "opti-run: push $sha to origin first"; exit 2; }
+full=$(git -C $REPO rev-parse --verify "$sha^{commit}" 2>/dev/null) || { echo "opti-run: unknown commit $sha"; exit 2; }
+[ -n "$(git -C $REPO branch -r --contains $full 2>/dev/null)" ] || { echo "opti-run: push $sha to origin first"; exit 2; }
 q=$(printf '%q' "$cmd")
 hc run --bg --no-notify --on opti --name opti-job-$name /bin/zsh -lc "\$HOME/.local/bin/opti-job $name $full $q" >/dev/null || exit 3
 echo "started opti-job-$name at $full; wait: opti-run --wait $name ; tail: opti-run --log $name"

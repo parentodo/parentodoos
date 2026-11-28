@@ -1,5 +1,5 @@
 #!/bin/zsh
-set -u
+set -u -o pipefail
 name=$1 sha=$2 cmd=$3
 J=$HOME/opti-jobs; W=$J/wt-$name
 echo "# started $(date -u +%FT%TZ) load: $(sysctl -n vm.loadavg)"

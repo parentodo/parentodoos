@@ -6,6 +6,7 @@ set -u
 name=$1 sha=$2 cmd=$3
 J=$HOME/opti-jobs; mkdir -p $J
 SLOTS=${OPTI_SLOTS:-2}
+RUN=${OPTI_JOB_RUN:-$HOME/.local/bin/opti-job-run}
 exec > $J/$name.log 2>&1
 echo "# opti-job $name head=$sha"
 echo "# cmd: $cmd"
@@ -14,11 +15,11 @@ mark=$J/.$name.started
 rm -f $mark
 while :; do
   for s in $(seq 0 $((SLOTS - 1))); do
-    lockf -k -s -t 0 $J/.lock$s /bin/zsh -c 'touch "$1"; echo "# slot $2"; shift 2; exec "$@"' _ $mark $s $HOME/.local/bin/opti-job-run "$name" "$sha" "$cmd"
+    lockf -k -s -t 0 $J/.lock$s /bin/zsh -c 'touch "$1"; echo "# slot $2"; shift 2; exec "$@"' _ $mark $s $RUN "$name" "$sha" "$cmd"
     rc=$?
     if [ -e $mark ]; then rm -f $mark; break 2; fi
   done
-  sleep 15
+  sleep ${OPTI_JOB_SLOT_POLL:-15}
 done
 echo "# ended $(date -u +%FT%TZ)"
 echo "exit=$rc"
