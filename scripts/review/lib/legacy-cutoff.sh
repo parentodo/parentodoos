@@ -4,14 +4,19 @@
 # and is_ancestor from the caller.
 #
 # The cutoff is computed, never written down: the landing is the oldest commit on the first-parent line of
-# refs/heads/dev/build that adds COPIES_MARKER, and LEGACY_BEFORE is its first parent. So whatever landed before the
-# report copies is legacy, and nothing after them is, in any landing order. Until the marker is on that line, every
-# commit of dev/build is legacy and no lane commit is. The line read is the verifying clone's dev/build, never the head
+# refs/heads/dev/build that adds COPIES_MARKER, and LEGACY_BEFORE is its first parent. With the marker landed by a
+# --no-ff merge on a first-parent line that only grows (the train shape), whatever landed before it is legacy and
+# nothing after it is, wherever a lane branched. Until the marker is on that line, every commit of dev/build is legacy
+# and no lane commit is. The line read is the verifying clone's dev/build, never the head
 # under review: a lane that deletes or moves the marker in its own tree changes nothing here.
 # A fast-forward of dev/build onto a lane that merged dev/build puts that lane's merge first on the line. Its merged
 # parent then already holds a landing, which is a merge too, so the walk follows merged parents down to the merge whose
 # merged side added the marker in a plain commit. Any shape the walk cannot read (no dev/build branch, an octopus, a
 # git failure, too many steps) leaves nothing legacy.
+# Two shapes the graph cannot tell from a normal line are open (pre-review attack r6 F2, F3). The marker added by a
+# plain commit on dev/build, then a fast-forward onto a lane that branched before it: that lane's head becomes the
+# cutoff. A train branch merged into a dev/build that moved after the train started: the walk takes the train's commit
+# before the landing, and the landings dev/build took meanwhile lose legacy (rerecord-copies.sh records them again).
 COPIES_MARKER=scripts/review/lib/report-store.sh
 CUTOFF_STEPS=16
 
