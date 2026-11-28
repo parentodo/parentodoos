@@ -467,6 +467,25 @@ test("SWALLOWED-RESULT: any command after || throws the failure away, unless it 
   assert.equal(good.out, "");
 });
 
+test("SWALLOWED-RESULT: a block or function keeps the failure only when nothing before its failing exit can end it first, and a cleanup is no test", (t) => {
+  const script = [
+    "#!/bin/bash",
+    "set -euo pipefail",
+    'note() { [ -z "${QUIET:-}" ] || return 0; echo failed >&2; exit 1; }',
+    "node a.js || note",
+    'node a.js || { [ -z "${QUIET:-}" ] || exit 0; exit 1; }',
+    'node a.js || { if [ -n "${QUIET:-}" ]; then exit 0; fi; exit 1; }',
+    'if node a.js || rm -f "$tmp"; then echo passed; fi',
+    "",
+  ].join("\n");
+  const result = tree(t, { [D + "40-quiet.sh"]: QUIET_CHECK, "scripts/verify/run-checks.sh": script }).run();
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| note" throws away the exit of node', "scripts/verify/run-checks.sh:4"));
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| { ...; }" throws away the exit of node', "scripts/verify/run-checks.sh:5"));
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| { ...; }" throws away the exit of node', "scripts/verify/run-checks.sh:6"));
+  assert.match(result.out, finding("SWALLOWED-RESULT", '"|| rm ..." throws away the exit of node', "scripts/verify/run-checks.sh:7"));
+});
+
 test("today's tree passes --all, and its count file lists only files that hold a marker", () => {
   const root = path.join(__dirname, "..", "..");
   const result = spawnSync(process.execPath, [CHECKER, "--all"], { cwd: root, encoding: "utf8", env });
