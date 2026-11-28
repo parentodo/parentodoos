@@ -81,8 +81,9 @@ test("run-merge-gate.sh runs gate-runner.js and merge-gate.js in a clean env, an
   fs.mkdirSync(fake);
   fs.writeFileSync(path.join(fake, "node"), "#!/bin/sh\necho ran >> '" + path.join(l.dir, "node.ran") + "'\nexit 0\n", { mode: 0o755 });
   fs.writeFileSync(path.join(l.dir, "preload.js"), "require('fs').appendFileSync(" + JSON.stringify(path.join(l.dir, "preload.ran")) + ", 'ran');\n");
+  fs.writeFileSync(path.join(l.dir, "startup.sh"), "echo ran >> '" + path.join(l.dir, "startup.ran") + "'\n");
   const caller = {
-    ...l.env, PATH: fake + path.delimiter + l.env.PATH, NODE_OPTIONS: "--require " + path.join(l.dir, "preload.js"), PARENTODO_NEW_THING: "1",
+    ...l.env, PATH: fake + path.delimiter + l.env.PATH, NODE_OPTIONS: "--require " + path.join(l.dir, "preload.js"), BASH_ENV: path.join(l.dir, "startup.sh"), PARENTODO_NEW_THING: "1",
     GOOGLE_APPLICATION_CREDENTIALS: path.join(l.dir, "decoy.json"), CLOUDSDK_CONFIG: l.dir, XDG_CONFIG_HOME: l.dir, PARENTODO_CPU_ARCH: "arm64",
   };
   const r = spawnSync("scripts/verify/run-merge-gate.sh", ["--base", "dev/build"], { cwd: l.repo, env: caller, encoding: "utf8" });
@@ -90,6 +91,7 @@ test("run-merge-gate.sh runs gate-runner.js and merge-gate.js in a clean env, an
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(stamp(l.repo), "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}"));
   assert.equal(fs.existsSync(path.join(l.dir, "preload.ran")), false, "the caller's NODE_OPTIONS reached gate-runner.js");
+  assert.equal(fs.existsSync(path.join(l.dir, "startup.ran")), false, "the caller's BASH_ENV ran in run-merge-gate.sh");
   const plan = JSON.parse(fs.readFileSync(path.join(l.dir, "plan-env.json"), "utf8"));
   assert.deepEqual([plan.GOOGLE_APPLICATION_CREDENTIALS, plan.CLOUDSDK_CONFIG, plan.XDG_CONFIG_HOME, plan.PARENTODO_NEW_THING], ["/var/empty/no-credentials.json", "/var/empty", undefined, undefined], "merge-gate.js env");
   assert.equal(fs.readFileSync(path.join(l.dir, "row.txt"), "utf8").trim(), "arm64 " + cleanEnv({}, "row").XDG_CONFIG_HOME, "a row lost a name of this Mac or its fence");
