@@ -180,7 +180,9 @@ test("pre-push refuses a merge-gate stamp unless the push holds the lock with ki
 test("pre-push refuses a moved lock unless the push goes to a folder of this Mac", (t) => {
   const { repo, hooks } = armed(t);
   const bare = path.join(path.dirname(repo), "origin.git");
-  for (const url of ["https://github.com/parentodo/parentodoos.git", "git@github.com:parentodo/parentodoos.git", "file:///no/such/folder", ""]) {
+  // Attack r4, R4-N1: a folder under the clone with the name of the URL made the remote pass as a folder of this Mac.
+  for (const named of ["https:/github.com/parentodo/parentodoos.git", "git@github.com:parentodo/parentodoos.git", "file:/relative"]) fs.mkdirSync(path.join(repo, named), { recursive: true });
+  for (const url of ["https://github.com/parentodo/parentodoos.git", "git@github.com:parentodo/parentodoos.git", "file://file:/relative", "file:///no/such/folder", ""]) {
     const r = prePush(hooks, repo, "", url);
     assert.equal(r.status, 1, url + ": " + output(r));
     assert.match(r.stderr, /^PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev\/build lock to \S+, and this push goes to '[^']*', which is not a folder on this Mac, .* at scripts\/build\/git-hooks\/pre-push:\d+\. Fix: unset PARENTODO_DEV_LOCK_PATH, /, url);
