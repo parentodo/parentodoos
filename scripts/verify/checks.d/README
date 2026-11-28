@@ -143,8 +143,9 @@ Contract for one check
   "|| exit 0", "|| x=...", "|| echo ...", and also "|| rm -f x", "|| cat log", "|| [ ... ]", "|| continue"), because
   it runs only when cmd failed and the script then goes on as if it had passed. What passes on the right: "exit" or
   "return" with a number above 0, a bare "exit" or "return" or "exit $?" as the first command there (after any other
-  command "$?" is that command's status), "false", a block or subshell that holds one of those, a function of the
-  same file whose body always ends that way (refuse in run-checks.sh), and a saved status ("|| status=$?", "|| rc=1",
+  command "$?" is that command's status), "false", a block or subshell that holds one of those after plain commands only (a list, an if or a loop
+  before it can end the block green first), a function of the same file whose body ends that way (refuse in
+  run-checks.sh), and a saved status ("|| status=$?", "|| rc=1",
   also as a statement of a block). Fail on the saved status: one that is saved and never read afterwards fails too, and so does
   one saved inside a subshell, a pipeline element ("cmd | while ...; do x || rc=1; done"), a command or process
   substitution or a background job and not read inside it, because the variable is gone when that part ends (feed the
@@ -154,7 +155,8 @@ Contract for one check
   the left passes, which covers the descriptor 3 line below; a print on the right passes only inside a command
   substitution, where it is data (x="$(cmd || echo dirty)"), and not when it prints a number: "$(grep -c x f || echo 0)"
   reads an error as a count. Inside the condition of an if, while or until, "a || b" joins two tests and passes, except
-  for the forms that never test anything ("|| true", "|| :", "|| exit 0", "|| return 0", a print, "|| x=..."). Write a
+  for the forms that never test anything ("|| true", "|| :", "|| exit 0", "|| return 0", a print, a cleanup such as
+  "|| rm -f x", "|| x=..."). Write a
   step that depends on a test as "if ! test; then step; fi", not as "test || step".
   When the exit, the "||", the "! cmd" or the "set +e" is right, end the line where it ends with
     # green-ok: <reason>
@@ -166,7 +168,7 @@ Contract for one check
   the count unchanged, so only review of the two marker lines sees the swap.
   Not seen by check 22 either: an early return inside a node script that a check execs; "return 0" in a checks.d
   function; a sourced scripts/build/lib file; a result lost without "||" ("cmd && ...", "if ! cmd; then <no
-  failure>; fi", "local x=$(cmd)"); "if cmd || cleanup; then", where the cleanup is no test; a status saved in a
+  failure>; fi", "local x=$(cmd)"); "if cmd || step; then", where the step is no test and no rm, rmdir, touch or kill; a status saved in a
   function that is called from a pipeline or a subshell; "source" after an EXIT trap (next item).
 - Source every file before the first "trap ... EXIT". /bin/bash 3.2, the bash of macOS, ends a script whose "source"
   names a missing file with the status of its EXIT trap, which is 0 for a cleanup, and neither set -e nor

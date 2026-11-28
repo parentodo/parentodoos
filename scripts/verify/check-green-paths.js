@@ -61,14 +61,17 @@ const savesStatus = (assign) => Boolean(assign.value) && (readsStatus(assign.val
 // How the statement on the right of "||" keeps the failure on its left: "ends" (the script or the function ends
 // there with a failure), "saves" (in a variable, which must be read later), or null (it throws the failure away).
 // first: no command has run since the failure, so "$?" and a bare exit or return still hold it. After any other
-// command only a status written as a number is one. ending: the names of the file's functions that always end so.
+// command only a status written as a number is one. ending: the names of the file's functions whose body ends so after plain commands only.
 function keeps(stmt, first, ending) {
   if (stmt.negated || stmt.background || !stmt.cmd) return null;
   const cmd = stmt.cmd;
   if (cmd.type === "Block" || cmd.type === "Subshell") {
     const last = cmd.stmts.length - 1;
     const each = cmd.stmts.map((inner, i) => keeps(inner, first && i === 0, ending));
-    if (each.some((kept, i) => kept === "ends" && (i === last || !isFalse(cmd.stmts[i])))) return "ends";
+    // Only plain commands may stand before the statement that ends it: a list, an if or a loop there can end it green.
+    const plain = (inner) => !inner.negated && !inner.background && inner.cmd && inner.cmd.type === "CallExpr" && !["exit", "return"].includes(literal(inner.cmd.args[0] ?? { parts: [] }) ?? "");
+    const end = each.findIndex((kept, i) => kept === "ends" && (i === last || !isFalse(cmd.stmts[i])));
+    if (end !== -1 && cmd.stmts.slice(0, end).every(plain)) return "ends";
     return cmd.type === "Block" && each.includes("saves") ? "saves" : null;
   }
   if (cmd.type !== "CallExpr") return null;
@@ -83,8 +86,9 @@ function keeps(stmt, first, ending) {
 }
 const isFalse = (stmt) => !stmt.negated && stmt.cmd && stmt.cmd.type === "CallExpr" && stmt.cmd.args.length === 1 && literal(stmt.cmd.args[0]) === "false";
 
-// What a finding calls a right side that throws the failure away. known: one of the forms that fail wherever they
-// stand; any other command passes inside the condition of an if, while or until, where "||" joins two tests.
+// What a finding calls a right side that throws the failure away. known: a form that is never a test (a no-op, a
+// print, a cleanup, an assignment), which fails wherever it stands; any other command passes inside the condition
+// of an if, while or until, where "||" joins two tests.
 function eraser(y) {
   const cmd = y.cmd;
   if (!cmd) return { what: "...", known: false };
@@ -96,7 +100,7 @@ function eraser(y) {
   const name = nameOf(cmd) || "$";
   if (words.length === 1) return { what: name, known: name === "true" || name === ":" };
   if ((name === "exit" || name === "return") && words.length === 2 && words[1] === "0") return { what: name + " 0", known: true };
-  return { what: name + " ...", known: PRINTS.has(name) };
+  return { what: name + " ...", known: PRINTS.has(name) || CLEANUPS.has(name) };
 }
 
 function savedIn(y) {
