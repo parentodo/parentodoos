@@ -13,7 +13,7 @@ childProcess.spawnSync = (command, args, options = {}) => {
 };
 
 const test = require("node:test");
-const { git, run, commitFiles, record, recordSelf, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
+const { git, run, commitFiles, record, recordSelf, mergeThroughHook, sh, checkerPath, gitEnv, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
 // A train lands several lanes on integ/train one after another; dev/build fast-forwards to it only at the end.
 const HOOKLESS = ["-c", "core.hooksPath=/dev/null"];
@@ -38,12 +38,14 @@ function land(repo, name) {
   return git(repo, "rev-parse", "HEAD");
 }
 
+const checkRange = (repo, range, env = {}, cwd = repo) => childProcess.spawnSync("bash", [checkerPath, range], { cwd, encoding: "utf8", env: gitEnv(env) });
+
 // The verdict on base..tip must not depend on whether dev/build has fast-forwarded to tip yet.
-function checkBeforeAndAfterFastForward(repo, base, tip = "integ/train") {
+function checkBeforeAndAfterFastForward(repo, base, tip = "integ/train", env = {}) {
   const range = `${base}..${tip}`;
-  const before = checkRange(repo, range);
+  const before = checkRange(repo, range, env);
   git(repo, "update-ref", "refs/heads/dev/build", git(repo, "rev-parse", tip));
-  const after = checkRange(repo, range);
+  const after = checkRange(repo, range, env);
   git(repo, "update-ref", "refs/heads/dev/build", base);
   return { before, after };
 }
@@ -134,14 +136,14 @@ test("range mode refuses a lane that merges dev/build with -s ours and drops a r
 test("range mode refuses a lane that merges dev/build at origin's tip with -s ours", (t) => refusesOursMerge(t, { atOriginTip: true }));
 
 // A non-fast-forward pull: origin/dev/build moved to tip while local dev/build made a docs commit of its own.
-function pullRepo(t, { origin, originReceipt = "self" }) {
+function pullRepo(t, { origin, originReceipt = "self", setup = { "docs/a.md": "a\n" }, local = { "docs/l.md": "l\n" } }) {
   const repo = integrationRepo(t, "dev/build");
-  const start = commitFiles(repo, "setup", { "docs/a.md": "a\n" });
+  const start = commitFiles(repo, "setup", setup);
   git(repo, "checkout", "-q", "-b", "origin-tip");
   const tip = commitFiles(repo, "bot: weekly", origin);
   if (originReceipt) assert.equal((originReceipt === "self" ? recordSelf : record)(repo, `${start}..${tip}`).status, 0);
   git(repo, "checkout", "-q", "dev/build");
-  commitFiles(repo, "local docs", { "docs/l.md": "l\n" });
+  commitFiles(repo, "local docs", local);
   git(repo, "update-ref", "refs/remotes/origin/dev/build", tip);
   return { repo, tip };
 }
@@ -153,10 +155,10 @@ function pullMerge(repo, ...args) {
 }
 
 // pre-push judges tip..merge: local dev/build is still at tip, or already at the pull merge.
-function checkPull(repo, tip, merge) {
+function checkPull(repo, tip, merge, env = {}) {
   git(repo, "checkout", "-q", "--detach");
   git(repo, "update-ref", "refs/heads/dev/build", tip);
-  return Object.entries(checkBeforeAndAfterFastForward(repo, tip, merge));
+  return Object.entries(checkBeforeAndAfterFastForward(repo, tip, merge, env));
 }
 
 test("range mode accepts a pull of origin/dev/build that keeps both sides, with the puller's self receipt", (t) => {
@@ -197,6 +199,64 @@ test("range mode refuses a pull of origin/dev/build that drops origin's change",
       assert.ok(outputOf(checked).includes(short(merge)), `${how}, ${when}: ${outputOf(checked)}`);
     }
   }
+});
+
+// Both sides edit docs/a.md. Honest git merges them cleanly (the first pair) or stops on a conflict (the second).
+const FIVE_LINES = "one\ntwo\nthree\nfour\nfive\n";
+const PAIRS = {
+  clean: { origin: "ONE FROM ORIGIN\ntwo\nthree\nfour\nfive\n", local: "one\ntwo\nthree\nfour\nFIVE LOCAL\n" },
+  conflict: { origin: "two\nthree\nfour\nfive\n", local: "one local\ntwo\nthree\nfour\nfive\n" },
+};
+const UNION_BY_ENV = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "merge.default", GIT_CONFIG_VALUE_0: "union" };
+
+test("range mode refuses a pull that local merge config makes drop origin's change", (t) => {
+  const infoAttributes = (repo, line) => fs.appendFileSync(path.join(repo, ".git/info/attributes"), `${line}\n`);
+  const shapes = {
+    "a merge driver in .git/config and .git/info/attributes": ["clean", {}, (repo) => {
+      git(repo, "config", "merge.keep.driver", "true");
+      infoAttributes(repo, "docs/a.md merge=keep");
+    }],
+    "merge=union in .git/info/attributes": ["conflict", {}, (repo) => infoAttributes(repo, "docs/a.md merge=union")],
+    "merge.default=union in .git/config": ["conflict", {}, (repo) => git(repo, "config", "merge.default", "union")],
+    "merge.default=union from git -c": ["conflict", UNION_BY_ENV, () => {}],
+  };
+  for (const [how, [pair, env, configure]] of Object.entries(shapes)) {
+    const { repo, tip } = pullRepo(t, {
+      setup: { "docs/a.md": FIVE_LINES },
+      origin: { "docs/a.md": PAIRS[pair].origin, "docs/bot.md": "bot\n" },
+      local: { "docs/a.md": PAIRS[pair].local },
+    });
+    configure(repo);
+    const merged = childProcess.spawnSync("git", [...HOOKLESS, "merge", "--no-ff", "-m", "pull origin dev/build", tip], { cwd: repo, encoding: "utf8", env: gitEnv(env) });
+    assert.equal(merged.status, 0, `${how}: the configured merge completes: ${outputOf(merged)}`);
+    const merge = git(repo, "rev-parse", "HEAD");
+    assert.match(git(repo, "diff", "--name-only", tip, merge), /docs\/a\.md/, `${how}: pushing the pull reverts origin's docs/a.md`);
+    for (const [when, checked] of checkPull(repo, tip, merge, env)) {
+      assert.notEqual(checked.status, 0, `${how}, ${when}: ${outputOf(checked)}`);
+      assert.match(outputOf(checked), /git's clean merge/, `${how}, ${when}: ${outputOf(checked)}`);
+      assert.ok(outputOf(checked).includes(short(merge)), `${how}, ${when}: ${outputOf(checked)}`);
+    }
+  }
+});
+
+test("range mode accepts a clean pull checked from a linked worktree or with the hook's git env", (t) => {
+  const { repo, tip } = pullRepo(t, {
+    setup: { "docs/a.md": FIVE_LINES },
+    origin: { "docs/a.md": PAIRS.clean.origin, "docs/bot.md": "bot\n" },
+    local: { "docs/a.md": PAIRS.clean.local },
+  });
+  const merge = pullMerge(repo, "--no-ff", "-m", "pull origin dev/build", tip);
+  git(repo, "checkout", "-q", "--detach");
+  git(repo, "update-ref", "refs/heads/dev/build", tip);
+  const linked = `${repo}-linked`;
+  t.after(() => fs.rmSync(linked, { recursive: true, force: true }));
+  git(repo, "worktree", "add", "-q", "--detach", linked, merge);
+  const gitDir = path.join(repo, ".git");
+  const checks = {
+    "a linked worktree": checkRange(repo, `${tip}..${merge}`, {}, linked),
+    "GIT_DIR and GIT_INDEX_FILE exported": checkRange(repo, `${tip}..${merge}`, { GIT_DIR: gitDir, GIT_INDEX_FILE: path.join(gitDir, "index") }),
+  };
+  for (const [where, checked] of Object.entries(checks)) assert.equal(checked.status, 0, `${where}: ${outputOf(checked)}`);
 });
 
 test("range mode refuses a pull whose merged parent is only a local branch or tag named origin/dev/build", (t) => {
