@@ -13,7 +13,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const REAL = fs.readFileSync(path.join(ROOT, deps.MANIFEST), "utf8");
 const TESTS = deps.unitTests();
 const T = (name) => "functions/test/" + name;
-const picked = (...changed) => deps.select(changed, REAL, TESTS);
+const picked = (...changed) => deps.select(changed, REAL, TESTS, REAL);
 // The tests below name fixture paths as the recorded list has them and read none of those files, so the fixtures are
 // no input of this file (preflight-doctor.test.js asks that for every path a script test reads from the checkout).
 const FIXTURES = ["parentodo-ios", "ParentodoTests", "Fixtures"].join("/") + "/";
@@ -82,11 +82,102 @@ test("a changed path selects as every case variant of it would", () => {
 });
 
 test("a change to the test harness selects the full set", () => {
+  for (const file of ["functions/package.json", "functions/package-lock.json", "scripts/verify/functions-test-trace.js", "scripts/verify/functions-test-deps.js", "scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/lib/functions-deps.sh"]) {
+    assert.ok(deps.HARNESS.includes(file), file);
+  }
   for (const file of [...deps.HARNESS, "functions/tools/unit-tests.js", "functions/tools/check-functions.js"]) {
     const plan = picked("docs/a.md", file);
     assert.deepEqual([plan.kind, plan.tests], ["full", TESTS], file);
     assert.equal(plan.reason, "FUNCTIONS: full set (" + TESTS.length + "): " + file + " changed, and it can change what every test does");
   }
+});
+
+test("a change to the list selects the tests whose entries changed", () => {
+  const telemetry = T("telemetry.test.js");
+  const dropped = REAL.split("\n").filter((line) => !(line.startsWith(telemetry + "\t") && line !== telemetry + "\t" + telemetry)).join("\n");
+  const plan = deps.select(["docs/a.md", deps.MANIFEST], dropped, TESTS, REAL);
+  assert.deepEqual([plan.kind, plan.tests], ["some", [telemetry]], plan.reason);
+  assert.equal(picked(deps.MANIFEST).kind, "none", "the list compared with itself changed no entry");
+});
+
+// --- a change to the list ---
+
+const [A, B, C, GONE] = [T("a.test.js"), T("b.test.js"), T("c.test.js"), T("gone.test.js")];
+const listOf = (...lines) => "# header\n" + lines.join("\n") + "\n";
+const BASE = listOf(A + "\t" + A, A + "\tfunctions/src/a.js", B + "\t" + B, B + "\tfunctions/src/b.js", C + "\t" + C, C + "\tfunctions/src/x.js");
+const onList = (staged, changed = [deps.MANIFEST], base = BASE) => deps.select(changed, staged, [A, B, C], base);
+
+test("a list change that adds a line to one entry selects that test and no other", () => {
+  const plan = onList(BASE + A + "\tfunctions/src/new.js\n");
+  assert.deepEqual([plan.kind, plan.tests], ["some", [A]]);
+  assert.equal(plan.reason, "FUNCTIONS: 1 of 3 test files selected (a.test.js its entry in functions-test-deps.txt changed), 2 skipped: they read no changed file");
+});
+
+// A test whose entry changed runs under the tracer, so a dropped line that it still reads fails DEPS_STALE.
+test("a line removed from an entry selects that test", () => {
+  const plan = onList(BASE.split("\n").filter((line) => line !== B + "\tfunctions/src/b.js").join("\n"));
+  assert.deepEqual([plan.kind, plan.tests], ["some", [B]]);
+});
+
+test("a new entry and a removed entry select their tests when they are on disk, and an entry of a test not on disk selects none", () => {
+  const withoutC = BASE.split("\n").filter((line) => !line.startsWith(C + "\t")).join("\n");
+  assert.deepEqual(deps.select([deps.MANIFEST], BASE, [A, B, C], withoutC).tests, [C], "a new entry");
+  assert.deepEqual(onList(withoutC).tests, [C], "a removed entry");
+  assert.equal(onList(BASE + GONE + "\t" + GONE + "\n").kind, "none", "an entry added for a test not on disk");
+  assert.equal(deps.select([deps.MANIFEST], BASE, [A, B, C], BASE + GONE + "\t" + GONE + "\n").kind, "none", "an entry removed for a test not on disk");
+});
+
+test("a list change of comments or line order alone selects none", () => {
+  assert.equal(onList(BASE.replace("# header", "# another header\n# and more")).kind, "none");
+  assert.equal(onList(listOf(...BASE.split("\n").filter((line) => line && !line.startsWith("#")).reverse())).kind, "none");
+});
+
+test("the list changed with a source file selects the union of both", () => {
+  const plan = onList(BASE + A + "\tfunctions/src/new.js\n", [deps.MANIFEST, "functions/src/x.js"]);
+  assert.deepEqual([plan.kind, plan.tests], ["some", [A, C]]);
+  assert.equal(onList(BASE + C + "\tfunctions/src/b.js\n", [deps.MANIFEST, "functions/src/b.js"]).tests.join(), [B, C].join(), "the staged list decides who reads a changed file");
+  assert.deepEqual(onList(BASE, ["Scripts/Verify/Functions-Test-Deps.TXT"], BASE + A + "\tfunctions/src/new.js\n").tests, [A], "compared without case");
+});
+
+test("a list change with no readable list at HEAD selects the full set", () => {
+  const unknown = onList(BASE, [deps.MANIFEST], null);
+  assert.deepEqual([unknown.kind, unknown.tests], ["full", [A, B, C]]);
+  assert.match(unknown.reason, /^FUNCTIONS: full set \(3\): scripts\/verify\/functions-test-deps\.txt changed, and HEAD's list could not be read/);
+  assert.equal(onList(BASE, ["docs/a.md"], null).kind, "none", "without a list change the list at HEAD is not needed");
+  assert.throws(() => onList(BASE, [deps.MANIFEST], "<<<<<<< HEAD\n"), /functions-test-deps\.txt:1 is not a 'test<TAB>path' line/);
+});
+
+test("selectOrFull compares the list with the one at HEAD of the repo, and gives the full set when git cannot show it", (t) => {
+  const files = { [A]: "", [B]: "", [C]: "" };
+  const staged = BASE + A + "\tfunctions/src/new.js\n";
+  const full = (repo, why) => {
+    const plan = deps.selectOrFull([deps.MANIFEST], repo.dir);
+    assert.deepEqual([plan.kind, plan.tests], ["full", [A, B, C]], why + ": " + plan.reason);
+  };
+
+  const committed = fakeRepo(t, { ...files, [deps.MANIFEST]: BASE });
+  committed.git("init", "-q");
+  committed.git("add", "-A");
+  committed.git("commit", "-qm", "base");
+  committed.write(deps.MANIFEST, staged);
+  const plan = deps.selectOrFull([deps.MANIFEST], committed.dir);
+  assert.deepEqual([plan.kind, plan.tests], ["some", [A]], plan.reason);
+
+  committed.write(deps.MANIFEST, "<<<<<<< HEAD\n");
+  committed.git("commit", "-qam", "a half-merged list");
+  committed.write(deps.MANIFEST, staged);
+  full(committed, "a list at HEAD that does not parse");
+
+  full(fakeRepo(t, { ...files, [deps.MANIFEST]: staged }), "no git repo");
+  const unborn = fakeRepo(t, { ...files, [deps.MANIFEST]: staged });
+  unborn.git("init", "-q");
+  full(unborn, "no HEAD");
+  const absent = fakeRepo(t, files);
+  absent.git("init", "-q");
+  absent.git("add", "-A");
+  absent.git("commit", "-qm", "no list");
+  absent.write(deps.MANIFEST, staged);
+  full(absent, "no list at HEAD");
 });
 
 test("the recorded list names every unit test of today and no test that is gone, in the form --record writes", () => {
@@ -277,5 +368,11 @@ function fakeRepo(t, files) {
   for (const file of ["scripts/verify/functions-test-deps.js", "scripts/verify/functions-test-trace.js", "functions/tools/unit-tests.js"]) write(file, fs.readFileSync(path.join(ROOT, file)));
   for (const [file, content] of Object.entries(files)) write(file, content);
   const run = (args, input = "") => spawnSync(process.execPath, [path.join(dir, "scripts/verify/functions-test-deps.js"), ...args], { cwd: dir, encoding: "utf8", input });
-  return { dir, run, write, read: (file) => fs.readFileSync(path.join(dir, file), "utf8") };
+  const git = (...args) => {
+    const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@localhost", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@localhost", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+    for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete env[name];
+    const result = spawnSync("git", args, { cwd: dir, encoding: "utf8", env });
+    assert.equal(result.status, 0, "git " + args.join(" ") + ": " + result.stderr);
+  };
+  return { dir, run, write, git, read: (file) => fs.readFileSync(path.join(dir, file), "utf8") };
 }
