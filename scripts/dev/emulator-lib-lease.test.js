@@ -95,8 +95,10 @@ cleanup_emulators >/dev/null 2>&1 || true
   const output = await collect(child).closed;
   const stateDir = (output.match(/^STATE_DIR=(.*)$/m) || [])[1];
   t.after(() => {
-    if (stateDir) fs.rmSync(stateDir, { recursive: true, force: true });
-    if (stateDir) fs.rmSync(`${stateDir}.lock`, { recursive: true, force: true });
+    if (stateDir) {
+      fs.rmSync(stateDir, { recursive: true, force: true });
+      fs.rmSync(`${stateDir}.lock`, { recursive: true, force: true });
+    }
     fs.rmSync(root, { recursive: true, force: true });
   });
   return { output, started: fs.existsSync(ready), field: (name) => (output.match(new RegExp(`\\b${name}=(\\w+)`)) || [])[1] };

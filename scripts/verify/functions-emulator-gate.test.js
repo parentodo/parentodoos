@@ -81,9 +81,8 @@ test("the release receipts run the emulator suites with the gate's offset after 
 // The suite's ports are fixed per offset, so two runs at one offset on one Mac (two lanes' gates, or a gate and
 // release-verify) must take turns. These cases run the gate's own step with a fake firebase that holds the "ports"
 // until the test releases it.
-// firebase: "node" plays firebase-tools as it is: a node CLI that starts its emulator detached, so the emulator does
-// not inherit fd 196 and outlives a SIGKILL of the CLI. The fake lsof reports a port as listening while the pid in
-// listen-<port> lives.
+// firebase: "node" plays firebase-tools as it is: a node CLI that starts its emulator detached. The fake lsof reports
+// a port as listening while the pid in listen-<port> lives.
 function leaseHarness({ firebase = "bash" } = {}) {
   const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "emulator-lease-test-"));
   const bin = path.join(root, "bin");
@@ -180,8 +179,7 @@ function leaseHarness({ firebase = "bash" } = {}) {
     });
     return within(met, what).finally(() => changes.off("change", check));
   }
-  // A SIGKILLed suite never runs its trap, so its offset config stays in the repo root. A detached emulator is in no
-  // run's group.
+  // A SIGKILLed suite never runs its trap, so its offset config stays in the repo root.
   function cleanup() {
     const emulators = path.join(root, "emulators");
     for (const pid of fs.existsSync(emulators) ? fs.readFileSync(emulators, "utf8").split("\n").filter(Boolean) : []) {
@@ -262,8 +260,9 @@ test("a killed firebase CLI whose detached emulator still listens keeps the next
   try {
     const killed = h.run("killed");
     await h.until(() => (h.events().includes("start killed") && h.listener()) || killed.closed(), "the killed run's firebase to start its emulator");
-    assert.ok(h.listener(), "the killed run ended before its firebase started an emulator: " + killed.stderr());
-    const { port, pid } = h.listener();
+    const listener = h.listener();
+    assert.ok(listener, "the killed run ended before its firebase started an emulator: " + killed.stderr());
+    const { port, pid } = listener;
     process.kill(-killed.child.pid, "SIGKILL");
     await h.within(killed.exited, "the killed run to exit");
     const blocked = h.run("blocked", { PARENTODO_EMULATOR_LEASE_WAIT_SECONDS: "2" });
