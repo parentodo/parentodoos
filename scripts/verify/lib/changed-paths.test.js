@@ -99,8 +99,7 @@ const MUST_REACH = {
   "scripts/verify/checks.d/50-functions-tests.sh": ["scripts/build/lib/functions-deps.sh", "scripts/build/build-paths.sh", "functions/tools/unit-tests.js"],
   "scripts/verify/run-checks.sh": ["scripts/verify/check-stamps.js", "scripts/verify/lib/changed-paths.js"],
 };
-test("every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it", () => {
-  const repo = path.resolve(__dirname, "../../..");
+function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
   const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])(?![\w\/-])/g;
   const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g;
   const REQUIRE = /require\((["'])(\.{1,2}\/[^"']+)\1\)/g;
@@ -112,12 +111,12 @@ test("every file a push-range check or the runner runs, sources or requires is o
   };
   const head = (rel) => fs.readFileSync(path.join(repo, rel), "utf8").split("\n");
   const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
-  assert.deepEqual(checks.filter((c) => head(c).slice(10).some((l) => l.startsWith("# run-checks: "))), [], "run-checks.sh reads the # run-checks: lines of a check in its first 10 lines only");
   const problems = [];
+  for (const c of checks.filter((c) => head(c).slice(10).some((l) => l.startsWith("# run-checks: ")))) problems.push(c + ": run-checks.sh reads the # run-checks: lines of a check in its first 10 lines only");
   for (const seed of [...checks.filter((c) => head(c).slice(0, 10).includes("# run-checks: push-range")), "scripts/verify/run-checks.sh"]) {
     const runners = head(seed).slice(0, 10).filter((l) => l.startsWith("# run-checks: runner ")).map((l) => l.slice("# run-checks: runner ".length));
     for (const rel of runners.filter((r) => !isFile(r))) problems.push(seed + ": the runner line names " + rel + ", which is no file");
-    const judged = (JUDGED[seed] || []).map((j) => j.re);
+    const judged = (judgedBy[seed] || []).map((j) => j.re);
     const from = new Map([[seed, "a seed"]]);
     // In a sourced helper "$SCRIPT_DIR" and "$(dirname "$0")" are the folder of a script that sources it.
     const relative = (file, spec) => {
@@ -146,9 +145,107 @@ test("every file a push-range check or the runner runs, sources or requires is o
         ? 'add the line "# run-checks: runner ' + rel + '" in the first 10 lines of ' + seed + ", or a JUDGED entry with the reason when the check judges that file"
         : "add it to HARNESS in scripts/verify/lib/changed-paths.js"));
     }
-    for (const rel of (MUST_REACH[seed] || []).filter((r) => !from.has(r))) problems.push(seed + ": the walk no longer reaches " + rel);
+    for (const rel of (mustReach[seed] || []).filter((r) => !from.has(r))) problems.push(seed + ": the walk no longer reaches " + rel);
   }
-  assert.deepEqual(problems, []);
+  return problems;
+}
+
+test("every file a push-range check or the runner runs, sources or requires is on its runner list, in the harness or judged by it", () => {
+  assert.deepEqual(pinProblems(path.resolve(__dirname, "../../.."), { judged: JUDGED, mustReach: MUST_REACH }), []);
+});
+
+// Review r3 of harness-scope: each form below loaded or ran a new file that was on no runner list, and the pin test
+// stayed green. The fixture is one push-range check (46-probe.sh) whose runner list names probe.js and helper.sh.
+const PROBE = "scripts/verify/checks.d/46-probe.sh";
+const PROBE_HEAD = "#!/usr/bin/env bash\n# run-checks: push-range\n# run-checks: runner scripts/verify/probe.js\n# run-checks: runner scripts/verify/lib/helper.sh\n";
+function pinRepo(t, edits = {}) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "changed-paths-pin-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const files = {
+    "scripts/verify/run-checks.sh": "#!/usr/bin/env bash\nset -euo pipefail\n",
+    [PROBE]: PROBE_HEAD + 'set -euo pipefail\nnode "$(dirname "$0")/../probe.js"\nsource scripts/verify/lib/helper.sh\n',
+    "scripts/verify/probe.js": '"use strict";\nconst path = require("node:path");\nconst { execFileSync, spawnSync } = require("node:child_process");\nconst n = "./peek-new";\n',
+    "scripts/verify/lib/helper.sh": "probe_helper() { :; }\n",
+    "scripts/verify/peek-new.js": "module.exports = 1;\n",
+    "scripts/verify/peek-new.mjs": "export default 1;\n",
+    "scripts/verify/peek-new.sh": "true\n",
+    "functions/src/peek-new.js": "module.exports = 1;\n",
+  };
+  for (const [rel, text] of Object.entries({ ...files, ...edits })) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), typeof text === "function" ? text(files[rel]) : text, { mode: 0o755 });
+  }
+  for (const args of [["init", "-q"], ["add", "-A"]]) assert.equal(spawnSync("git", args, { cwd: root, env }).status, 0, args.join(" "));
+  return root;
+}
+const FUNCTIONS_JUDGED = { judged: { [PROBE]: [{ re: /^functions\/(src|test)\//, why: "the code the probe check tests" }] } };
+const append = (line) => (text) => text + line + "\n";
+
+test("the pin fixture passes as it is", (t) => {
+  assert.deepEqual(pinProblems(pinRepo(t), FUNCTIONS_JUDGED), []);
+});
+
+test("a site whose file is not one string literal fails the pin test unless its check lists it on a dynamic line", (t) => {
+  const js = "scripts/verify/probe.js";
+  const DYNAMIC = /names no file the walk can read/;
+  const UNLISTED = (rel) => new RegExp("^" + PROBE + ": " + rel.replace(/[.]/g, "\\.") + " \\(named by [^)]+\\) is on no list");
+  const cases = [
+    ["M2a: a require of a variable", { [js]: append("require(n);") }, DYNAMIC],
+    ["a require of a concatenation", { [js]: append('require("./" + "peek-new");') }, DYNAMIC],
+    ["a require of path.join", { [js]: append('require(path.join(__dirname, "peek-new.js"));') }, DYNAMIC],
+    ["a require of a backtick string", { [js]: append("require(\x60./peek-new\x60);") }, DYNAMIC],
+    ["require.resolve of a variable", { [js]: append("require.resolve(n);") }, DYNAMIC],
+    ["import() of a variable", { [js]: append("import(n);") }, DYNAMIC],
+    ["execFileSync of bash and a built path", { [js]: append('execFileSync("bash", [__dirname + "/peek-new.sh"]);') }, DYNAMIC],
+    ["spawnSync of node and path.join", { [js]: append('spawnSync(process.execPath, [path.join(__dirname, "peek-new.js")]);') }, DYNAMIC],
+    ["M3d: a source of a variable folder", { "scripts/verify/lib/helper.sh": append('D="$root/scripts/verify"\nsource "$D/peek-new.sh"') }, DYNAMIC],
+    ["a command word held in a variable", { [PROBE]: append('tool="$1"\n"$tool" --check') }, DYNAMIC],
+    ["a cd and then a relative name", { [PROBE]: append("cd scripts/verify && bash peek-new.sh") }, DYNAMIC],
+    ["a require with spaces in the parentheses", { [js]: append('require( "./peek-new" );') }, UNLISTED("scripts/verify/peek-new.js")],
+    ["import() of a literal", { [js]: append('import("./peek-new.mjs");') }, UNLISTED("scripts/verify/peek-new.mjs")],
+    ["require.resolve of a literal", { [js]: append('require.resolve("./peek-new");') }, UNLISTED("scripts/verify/peek-new.js")],
+    ["M4: bash of a folder and a name in two quoted parts", { [PROBE]: append('bash "$(dirname "$0")/../"peek-new.sh') }, UNLISTED("scripts/verify/peek-new.sh")],
+    ["module.require of a variable", { [js]: append("module.require(n);") }, DYNAMIC],
+    ["a spawn on another object", { [js]: append('require("node:child_process").spawnSync("bash", [n]);') }, DYNAMIC],
+    ["require under another name", { [js]: append("const load = require;\nload(n);") }, DYNAMIC],
+    ["a spawn function under another name", { [js]: append('const { spawnSync: run } = require("node:child_process");\nrun("bash", [n]);') }, DYNAMIC],
+  ];
+  const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED).some((p) => expected.test(p))).map(([name]) => name);
+  assert.deepEqual(missed, []);
+});
+
+test("a dynamic line answers its site, and its paths join the walk", (t) => {
+  const site = "scripts/verify/probe.js:5";
+  const listed = { [PROBE]: PROBE_HEAD + "# run-checks: runner scripts/verify/peek-new.js\nset -euo pipefail\n# run-checks: dynamic " + site + " -> scripts/verify/peek-new.js\nnode scripts/verify/probe.js\n", "scripts/verify/probe.js": append("require(n);") };
+  assert.deepEqual(pinProblems(pinRepo(t, listed), FUNCTIONS_JUDGED), []);
+  const unlisted = { ...listed, [PROBE]: listed[PROBE].replace("# run-checks: runner scripts/verify/peek-new.js\n", "") };
+  assert.ok(pinProblems(pinRepo(t, unlisted), FUNCTIONS_JUDGED).some((p) => p.startsWith(PROBE + ": scripts/verify/peek-new.js (named by " + site + ") is on no list")));
+  const twice = { ...listed, "scripts/verify/probe.js": append('require(n); require(n + ".js");') };
+  assert.ok(pinProblems(pinRepo(t, twice), FUNCTIONS_JUDGED).some((p) => p.includes(site + " holds 2 sites the walk cannot read")), "one dynamic line answers one site");
+});
+
+test("a dynamic line fails when its site is gone or a path on it has the wrong case", (t) => {
+  const stale = { [PROBE]: append("# run-checks: dynamic scripts/verify/probe.js:4 -> scripts/verify/peek-new.js") };
+  assert.ok(pinProblems(pinRepo(t, stale), FUNCTIONS_JUDGED).some((p) => /probe\.js:4, where the walk finds no such site/.test(p)));
+  const cased = { [PROBE]: append("# run-checks: dynamic scripts/verify/probe.js:5 -> Scripts/verify/peek-new.js"), "scripts/verify/probe.js": append("require(n);") };
+  assert.ok(pinProblems(pinRepo(t, cased), FUNCTIONS_JUDGED).some((p) => /names Scripts\/verify\/peek-new\.js, which git ls-files does not list with that exact case/.test(p)));
+});
+
+test("M6f: a runner line whose path has the wrong case fails the pin test", (t) => {
+  const edits = { [PROBE]: (text) => text.replace("# run-checks: push-range\n", "# run-checks: push-range\n# run-checks: runner Scripts/verify/peek-new.js\n") };
+  assert.ok(pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED).some((p) => p === PROBE + ": the runner line names Scripts/verify/peek-new.js, which git ls-files does not list with that exact case, so run-checks.sh never matches it"));
+});
+
+test("M8: JUDGED covers a file the check itself names, never one that a runner requires", (t) => {
+  const byRunner = { "scripts/verify/probe.js": append('require("../../functions/src/peek-new");') };
+  assert.ok(pinProblems(pinRepo(t, byRunner), FUNCTIONS_JUDGED).some((p) => p.startsWith(PROBE + ": functions/src/peek-new.js (named by scripts/verify/probe.js) is on no list")));
+  assert.deepEqual(pinProblems(pinRepo(t, { [PROBE]: append("node functions/src/peek-new.js") }), FUNCTIONS_JUDGED), []);
+  const site = "scripts/verify/probe.js:5";
+  const listed = (line) => ({ [PROBE]: append("# run-checks: dynamic " + site + " -> functions/src/peek-new.js"), "scripts/verify/probe.js": append(line) });
+  assert.ok(pinProblems(pinRepo(t, listed("require(n);")), FUNCTIONS_JUDGED).some((p) => p.startsWith(PROBE + ": functions/src/peek-new.js (named by " + site + ") is on no list")), "a dynamic require of a runner");
+  const via = { judged: { [PROBE]: [{ ...FUNCTIONS_JUDGED.judged[PROBE][0], via: [site] }] } };
+  assert.deepEqual(pinProblems(pinRepo(t, listed('spawnSync(process.execPath, ["--test", n]);')), via), [], "a run site that JUDGED names by via");
+  assert.ok(pinProblems(pinRepo(t, listed("require(n);")), via).some((p) => p.startsWith(PROBE + ": functions/src/peek-new.js (named by " + site + ") is on no list")), "via never covers a require");
 });
 
 // Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the
