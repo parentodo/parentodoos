@@ -53,11 +53,18 @@ chain_reports_distinct() {
 # CHAIN_FIRST_BASE the first link's base and CHAIN_ALL_SELF 1 when every link is a self receipt. CHAIN_REASON names
 # why the last candidate that started a chain failed, and stays empty when no receipt could end one.
 receipt_chain() {
-  local anchor="$1" want="$2" last b f n
+  local anchor="$1" want="$2" last b f n listed
   shift 2
   CHAIN_LINKS=()
   CHAIN_REASON=""
-  for last in "$@"; do
+  local -a cands=()
+  # The receipts that can end a chain at anchor are among those that can cover it, which one pass lists.
+  if listed="$(covering_candidates "$anchor" "$@")"; then
+    while IFS= read -r f; do [ -z "$f" ] || cands+=("$f"); done <<<"$listed"
+  else
+    cands=("$@")
+  fi
+  for last in ${cands[@]+"${cands[@]}"}; do
     [ "$(field verdict "$last")" = APPROVE ] || continue
     b="$(field baseSha "$last")"
     [[ "$b" =~ ^[0-9a-f]{40}$ ]] && [ "$b" != "$anchor" ] || continue
