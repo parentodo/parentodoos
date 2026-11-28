@@ -10,16 +10,16 @@ clean_env_matches() {
   esac
 }
 
-# 0: the NAME=value entry is one of the fences after it; 1: it names one of them with another value; 2: it names none.
-clean_env_fence() {
-  local entry="$1" fence
-  shift
-  for fence in "$@"; do
-    [ "${fence%%=*}" = "${entry%%=*}" ] || continue
-    [ "$fence" = "$entry" ]
-    return
-  done
-  return 2
+clean_env_is_fence() {
+  local fence
+  for fence in "${@:2}"; do [ "$fence" = "$1" ] && return 0; done
+  return 1
+}
+
+clean_env_names_fence() {
+  local fence
+  for fence in "${@:2}"; do [ "${fence%%=*}" = "$1" ] && return 0; done
+  return 1
 }
 
 clean_env_passes() {
@@ -37,7 +37,7 @@ clean_env_refuse() {
 # It starts again instead of unsetting, because bash -p does not import an exported function (BASH_FUNC_x%%), so it
 # cannot unset it. git puts its own folder first on a hook's PATH, so a hook always starts again once.
 clean_env() {
-  local scope="$1" pattern line_scope value entry status passwd home path="" path_ok="" home_ok="" restarted="" dirty="" fenced=0 kept=() fences=()
+  local scope="$1" pattern line_scope value entry passwd home path="" path_ok="" home_ok="" restarted="" dirty="" fenced=0 kept=() fences=()
   shift
   [ -r "$clean_env_table" ] || clean_env_refuse "$clean_env_table is missing" "git checkout dev/build -- scripts/build/lib"
   passwd="$(/usr/bin/id -P 2>/dev/null || /usr/bin/getent passwd "$(/usr/bin/id -u)")" || true
@@ -63,13 +63,13 @@ clean_env() {
       HOME) if [ "$entry" = "HOME=$home" ]; then home_ok=1; else dirty=1; fi ;;
       PARENTODO_CLEAN_ENV_RESTARTED) restarted=1 ;;
       *)
-        status=0
-        clean_env_fence "$entry" ${fences[@]+"${fences[@]}"} || status=$?
-        case "$status" in
-          0) fenced=$((fenced + 1)) ;;
-          1) dirty=1 ;;
-          *) if clean_env_passes "${entry%%=*}"; then kept+=("$entry"); else dirty=1; fi ;;
-        esac
+        if clean_env_is_fence "$entry" ${fences[@]+"${fences[@]}"}; then
+          fenced=$((fenced + 1))
+        elif clean_env_names_fence "${entry%%=*}" ${fences[@]+"${fences[@]}"} || ! clean_env_passes "${entry%%=*}"; then
+          dirty=1
+        else
+          kept+=("$entry")
+        fi
         ;;
     esac
   done < <(/usr/bin/env -0)

@@ -17,6 +17,8 @@ function git(cwd, ...args) {
   return r.stdout.trim();
 }
 
+const withFakeToolsFirstOnPath = (table, bin) => table.replace(/^(?=\/\S*\s+path\s)/m, bin + " path the fake tools of this test\n");
+
 // A lane one commit ahead of dev/build whose diff-risk.js puts every change in the full tier with the given rows,
 // and orders them by after (a waiting row to the row it waits for).
 // functions: also give the lane a functions/ package and the deps check, with a fake npm that installs (true) or fails.
@@ -34,10 +36,7 @@ function lane(t, rows, after = {}, { functions } = {}) {
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
   fs.mkdirSync(path.join(repo, "scripts/build/lib"), { recursive: true });
   for (const f of ["clean-env.js", "clean-env.sh"]) fs.copyFileSync(path.join(__dirname, "../build/lib", f), path.join(repo, "scripts/build/lib", f));
-  // run-merge-gate.sh takes PATH from the path lines of this table, so the fakes go first there: on the caller's PATH
-  // alone, the functions cases would run the real npm ci.
-  const table = fs.readFileSync(path.join(__dirname, "../build/lib/clean-env.allow"), "utf8");
-  fs.writeFileSync(path.join(repo, "scripts/build/lib/clean-env.allow"), table.replace(/^(?=\/\S*\s+path\s)/m, bin + " path the fake tools of this test\n"));
+  fs.writeFileSync(path.join(repo, "scripts/build/lib/clean-env.allow"), withFakeToolsFirstOnPath(fs.readFileSync(path.join(__dirname, "../build/lib/clean-env.allow"), "utf8"), bin));
   if (functions !== undefined) {
     for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
@@ -76,8 +75,6 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.match(r.stdout, /\[gate\] 2 +passed +\d+\.\ds +0 +echo two/);
 });
 
-// Pre-review attack r4 B1, for the runner: run-merge-gate.sh took node from the caller's PATH, so a fake node there
-// ended the gate with exit 0 and no row run.
 test("run-merge-gate.sh runs gate-runner.js and merge-gate.js in a clean env, and its rows keep this Mac's names", (t) => {
   const l = lane(t, ['echo "$PARENTODO_CPU_ARCH $XDG_CONFIG_HOME" > ../row.txt']);
   const fake = path.join(l.dir, "fake");

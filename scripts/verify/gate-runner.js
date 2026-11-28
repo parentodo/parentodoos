@@ -3,8 +3,9 @@
 // orders after another (diff-risk.js GATES and AFTER stay the one table). Each row writes its own log; the first
 // failing row stops the rest. Every row runs, also on a tree that passed before: a pass is a file or ref its own user
 // can write, so no check could make a gate skip trustworthy. Every row starts with MERGE_GATE=true, only the caller
-// variables scripts/build/lib/clean-env.allow passes, and PATH and HOME from this Mac, so what it runs (run-checks.sh,
-// verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the passes lane builds read.
+// variables scripts/build/lib/clean-env.allow passes, its credential fence, and PATH and HOME from this Mac, so what
+// it runs (run-checks.sh, verify-arch.sh, local-build.sh --gate) reads no pass either, and still records the passes
+// lane builds read.
 //   node scripts/verify/gate-runner.js --base <branch> [--push]     run-merge-gate.sh calls this on a clean tree
 // PARENTODO_GATE_JOBS: rows at once (default: all).
 "use strict";

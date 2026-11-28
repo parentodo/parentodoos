@@ -86,8 +86,6 @@ test("cleanEnv drops the git config of the caller for a hook and a locale name t
   assert.deepEqual(cleanEnv(env, "row"), cleanEnv({}, "row"));
 });
 
-// Lane fence (2026-11-27, after a lane wrote to prod): a row or a hook has this user's passwd HOME, so a Google
-// library with no GOOGLE_APPLICATION_CREDENTIALS or CLOUDSDK_CONFIG of its own finds ~/.config/gcloud.
 test("cleanEnv drops every cloud credential name of the caller and sets the credential fence", () => {
   const credentials = {
     GOOGLE_APPLICATION_CREDENTIALS: "/x/adc.json", CLOUDSDK_CONFIG: "/x/gcloud", CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: "/x/token", GOOGLE_CLOUD_PROJECT: "parentodo-4e4c6",

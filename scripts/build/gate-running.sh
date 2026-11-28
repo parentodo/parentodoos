@@ -24,13 +24,11 @@ grep -qE "^[[:space:]]*$$[[:space:]]" <<<"$listing" \
 
 gates="$(awk '
   function base(p) { sub(/.*\//, "", p); return p }
-  # The first operand after the options of the program in field 2. Options that take a value consume it; -c of a
-  # shell and -e, -p and --test of node mean the program runs no file operand, so there is none. For bash, -p is
-  # privileged mode, which run-merge-gate.sh runs in.
-  function operand(node,   i, a) {
+  # -c of a shell and -e and -p of node run a script string, not a file operand. For bash, -p is privileged mode.
+  function script_file(program,   i, a) {
     for (i = 3; i <= NF; i++) {
       a = $i
-      if (a == "-c" || (node && (a == "-e" || a == "--eval" || a == "-p" || a == "--print" || a == "--test"))) return ""
+      if (a == "-c" || (program == "node" && (a == "-e" || a == "--eval" || a == "-p" || a == "--print" || a == "--test"))) return ""
       if (a == "-o" || a == "+o" || a == "-O" || a == "+O" || a == "-r" || a == "--require") { i++; continue }
       if (a ~ /^[-+]/) continue
       return a
@@ -40,8 +38,8 @@ gates="$(awk '
   {
     program = base($2)
     if (program == "run-merge-gate.sh") { print $1; next }
-    if (program ~ /^-?(ba|z|da|k)?sh$/ && base(operand(0)) == "run-merge-gate.sh") { print $1; next }
-    if (program ~ /^node(js)?$/ && operand(1) ~ /(^|\/)scripts\/verify\/gate-runner\.js$/) print $1
+    if (program ~ /^-?(ba|z|da|k)?sh$/ && base(script_file("shell")) == "run-merge-gate.sh") { print $1; next }
+    if (program ~ /^node(js)?$/ && script_file("node") ~ /(^|\/)scripts\/verify\/gate-runner\.js$/) print $1
   }
 ' <<<"$listing")"
 

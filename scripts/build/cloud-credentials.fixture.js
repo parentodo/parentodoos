@@ -2,8 +2,7 @@
 // Where a child looks for cloud credentials: google-auth-library 10 (Node ADC) takes GOOGLE_APPLICATION_CREDENTIALS
 // and throws when it names no file, else ~/.config/gcloud from HOME; google-auth (Python) and gcloud take
 // CLOUDSDK_CONFIG before ~/.config/gcloud; firebase-tools takes its login from configstore in XDG_CONFIG_HOME, else
-// ~/.config. Run as a script, it writes the file each lookup took and whether it is there, by stat only; it never
-// opens one.
+// ~/.config.
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -26,8 +25,7 @@ function lookups(env) {
   };
 }
 
-// firebase-tools writes a configstore file of its own in the fenced folder, so that lookup must take the fence file,
-// which may exist; each other lookup must find no file.
+// firebase-tools writes a configstore file of its own in the fenced folder.
 function assertFenced(file, what) {
   const { XDG_CONFIG_HOME } = cleanEnv({}, "row");
   for (const [lookup, { via, file: took, exists }] of Object.entries(JSON.parse(fs.readFileSync(file, "utf8")))) {

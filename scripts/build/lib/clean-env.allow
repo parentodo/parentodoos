@@ -61,9 +61,9 @@ GOOGLE_*                                 dropped Google Cloud credentials and se
 CLOUDSDK_*                               dropped the same as GOOGLE_*, for gcloud (an access token file among them)
 GCLOUD_*                                 dropped the same as GOOGLE_*
 AWS_*                                    dropped AWS credentials; no row or hook calls AWS
-GH_TOKEN                                 dropped a GitHub token; no row or hook calls GitHub
+GH_TOKEN                                 dropped a GitHub token; no row or hook calls GitHub, and the git push of the runner asks gh, which reads ~/.config/gh
 GITHUB_TOKEN                             dropped the same as GH_TOKEN
-*_API_KEY                                dropped a key of some service; no row or hook needs one
+*_API_KEY                                dropped a key of some service; no row, hook or runner needs one
 *_TOKEN                                  dropped the same as *_API_KEY; git sets no *_TOKEN name for a hook, so GIT_* loses none
 PARENTODO_CLEAN_ENV_RESTARTED            dropped clean-env.sh sets it on its one restart and unsets it; an env still not clean with it set is refused
 PARENTODO_REVIEW_RECEIPTS_DIR            hook   the receipt folder of another clone, named in the pre-push refusal; a receipt there still needs its lane report
