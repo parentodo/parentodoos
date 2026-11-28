@@ -69,7 +69,7 @@ def fake_tz(zones, release="9999z"):
 
 
 HOST = {z: CLI.zone_offsets(z) for z in CLI.TZ_ZONES}
-FIXTURE_HEADER = {"tzdata": CLI.tz_release(), "tz_offsets": CLI.tz_table()}
+FIXTURE_HEADER = {"tz_offsets": CLI.tz_table()}
 SANTIAGO = "America/Santiago"
 
 
@@ -134,7 +134,7 @@ def _():
 
 @case("fixtures without a tz table: blocked with a regenerate message")
 def _():
-    msg = CLI.tz_guard({"tzdata": "2026b"})
+    msg = CLI.tz_guard({})
     return bool(msg) and "tz_offsets" in msg or msg
 
 

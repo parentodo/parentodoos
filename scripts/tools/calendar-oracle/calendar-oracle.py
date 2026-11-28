@@ -13,8 +13,9 @@
 Exit codes: 0 same / written; 1 the fixtures differ from the rules (each differing chunk is
 named) or a self-check failed (nothing is written); 2 usage error, or this host's tz database
 gives the O7 zones other offsets or transitions over the guard range than the fixtures were built
-with (the zone and the first differing instant are named). The tz release name itself is recorded
-but not compared: machines with different releases check alike when the zones the rows use agree.
+with (the zone and the first differing instant are named). The header records nothing about the
+host (no Python version, no tz release name), so every machine whose zones agree writes the same
+bytes. --check-quick also refuses a chunk file whose header is not the current one.
 
 Before writing, the generator refuses unless: the integer days_from_civil/civil_from_days
 cross-check passes over 1600-01-01..2400-12-31; the 28-year periodicity self-check passes for
@@ -26,7 +27,6 @@ Fixtures: parentodo-ios/ParentodoTests/Fixtures/CalendarOracle/. Row formats: op
 import hashlib
 import json
 import os
-import platform
 import shutil
 import sys
 import tempfile
@@ -123,7 +123,7 @@ def tz_guard(committed_header):
     """None when this host's tz database gives the fixtures' zones the recorded offsets over the
     guard range; otherwise the message that blocks --check."""
     want = committed_header.get("tz_offsets")
-    release = "this host's tz database %s (fixtures built with %s)" % (tz_release(), committed_header.get("tzdata"))
+    release = "this host's tz database %s" % tz_release()
     if not want or "zones" not in want:
         return "%s: the fixtures record no tz_offsets table; regenerate them with this generator" % release
     if want.get("range") != TZ_RANGE:
@@ -149,7 +149,7 @@ def sha256_file(path):
 
 
 def header(rules_list):
-    return {"generator": GENERATOR, "python": platform.python_version(), "tzdata": tz_release(), "tz_offsets": tz_table(),
+    return {"generator": GENERATOR, "tz_offsets": tz_table(),
             "schedule_shift_rules_sha256": sha256_file(os.path.join(ROOT, DOC_REL)),
             "bundle_rules_sha256": hashlib.sha256(json.dumps(rules_list, sort_keys=True).encode()).hexdigest(),
             "cr_ids": CR_IDS}
@@ -308,13 +308,6 @@ def write_files(files, out_dir):
             fh.write(dump(obj))
 
 
-def _comparable(obj):
-    o = json.loads(json.dumps(obj))
-    o.get("header", {}).pop("python", None)
-    o.get("header", {}).pop("tzdata", None)   # the release name; tz_offsets carries what the rows depend on
-    return o
-
-
 def diff_files(old, new):
     """Names of what differs: changed chunk keys, or the changed top-level fields."""
     out = []
@@ -323,7 +316,6 @@ def diff_files(old, new):
         if a is None or b is None:
             out.append("%s: %s" % (name, "missing" if a is None else "not generated"))
             continue
-        a, b = _comparable(a), _comparable(b)
         for key in sorted(set(a) | set(b)):
             if a.get(key) == b.get(key):
                 continue
@@ -417,15 +409,16 @@ def main(argv):
         return 0
     if args in (["--check"], ["--check-quick"]):
         quick = args == ["--check-quick"]
-        committed = load_dir(out_dir, QUICK if quick else GENERATED)
+        committed = load_dir(out_dir)
         blocked = tz_guard((committed.get("small.json") or {}).get("header", {}))
         if blocked:
             log("TZ: %s: blocked, not checked" % blocked)
             return 2
         if quick:
             problems = ["golden %s: expected %s, rules give %s" % f for f in goldens.failures()]
-            files = None if problems else quick_files(header(rules_list))
-            log("quick: %s only; the chunk files %s need the full --check"
+            h = header(rules_list)
+            files = None if problems else quick_files(h)
+            log("quick: %s only; the chunk files %s are compared by header, their chunks need the full --check"
                 % (", ".join(QUICK), ", ".join(n for n in GENERATED if n not in QUICK)))
         else:
             files, problems = build(rules_list, log)
@@ -439,6 +432,9 @@ def main(argv):
             fresh = load_dir(tmp)
         finally:
             shutil.rmtree(tmp)
+        if quick:
+            committed = {n: ({"header": o.get("header")} if n not in QUICK else o) for n, o in committed.items()}
+            fresh.update({n: {"header": json.loads(json.dumps(h))} for n in GENERATED if n not in QUICK})
         diffs = diff_files(committed, fresh)
         for d in diffs[:200]:
             print("DIFF " + d)
