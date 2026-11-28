@@ -15,6 +15,7 @@ for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", 
 const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), "utf8");
 const counts = (rules) => JSON.stringify({ rules }, null, 2) + "\n";
 const QUIET = "#!/bin/bash\ntrue\n";
+const QUIET_CHECK = "#!/bin/bash\nset -euo pipefail\nnode judge.js\n";
 const OUTSIDE = { "scripts/verify/run-checks.sh": QUIET, "scripts/verify/run-merge-gate.sh": QUIET, "scripts/build/local-build.sh": QUIET, "scripts/verify/lib/select.sh": "true\n", "scripts/verify/preflight/script-test-files.sh": "true\n" };
 
 function tree(t, files) {
@@ -413,6 +414,57 @@ test("a marker with its count silences a lost status, a bare ! and a printed cou
   const guarded = tree(t, { [file]: scoped, [COUNTS]: counts({ "GREEN-PATH": { [file]: { count: 1 } } }) }).run();
   assert.equal(guarded.status, 1, guarded.out);
   assert.match(guarded.out, finding("GREEN-PATH", '"exit 0" under a staged listing', file + ":5"));
+});
+
+test("SWALLOWED-RESULT: any command after || throws the failure away, unless it ends the script with a failure or saves the status", (t) => {
+  const erasers = [
+    ['node a.js > "$log" 2>&1 || cat "$log"', "|| cat ..."],
+    ['node a.js || tail -n 5 "$log"', "|| tail ..."],
+    ['node a.js || rm -f "$tmp"', "|| rm ..."],
+    ["node a.js || mkdir -p out", "|| mkdir ..."],
+    ["node a.js || export FAILED=yes", "|| export ..."],
+    ["node a.js || [ 1 -eq 1 ]", "|| [ ..."],
+    ["node a.js || sleep 0", "|| sleep ..."],
+    ["node a.js || wait", "|| wait"],
+    ["node a.js || exit +0", "|| exit ..."],
+    ["node a.js || (exit 0)", "|| ( ... )"],
+    ["node a.js || { echo failed; exit $?; }", "|| { ...; }"],
+    ['node a.js || { printf "x\\n"; exit; }', "|| { ...; }"],
+    ["node a.js || { echo failed; false; echo more; }", "|| { ...; }"],
+    ["node a.js || note failed", "|| note ..."],
+    ["for one in a b; do node a.js || continue; done", "|| continue"],
+    ["node a.js || node b.js || exit 1", "|| node ..."],
+  ];
+  const script = ["#!/bin/bash", "set -euo pipefail", 'note() { printf \'%s\\n\' "$1" >&2; }', ...erasers.map(([line]) => line), ""].join("\n");
+  const bad = tree(t, { [D + "40-quiet.sh"]: QUIET_CHECK, "scripts/verify/run-checks.sh": script }).run();
+  assert.equal(bad.status, 1, bad.out);
+  erasers.forEach(([line, what], i) => assert.match(bad.out, finding("SWALLOWED-RESULT", '"' + what + '" throws away the exit of node', "scripts/verify/run-checks.sh:" + (i + 4)), line));
+  assert.equal(lines(bad.out, "SWALLOWED-RESULT").length, erasers.length, bad.out);
+
+  const keepers = [
+    "#!/bin/bash",
+    "set -euo pipefail",
+    'refuse() { printf \'%s\\n\' "$1" >&2; exit 1; }',
+    "lookup() { node a.js || return 1; node b.js || return; node c.js || return $?; }",
+    "node a.js || exit 1",
+    "node a.js || exit",
+    "node a.js || exit $?",
+    "node a.js || false",
+    "node a.js || { echo failed >&2; exit 3; }",
+    "node a.js || (echo failed >&2; exit 3)",
+    "node a.js || { echo failed >&2; false; }",
+    'node a.js || { rc=$?; echo "exit $rc" >&2; exit 1; }',
+    'node a.js || refuse "a.js failed"',
+    "seen=0",
+    "node a.js || { seen=1; echo failed >&2; }",
+    'if node a.js || node b.js; then echo "one of them passed"; fi',
+    "lookup",
+    'exit "$seen"',
+    "",
+  ].join("\n");
+  const good = tree(t, { [D + "40-quiet.sh"]: QUIET_CHECK, "scripts/verify/run-checks.sh": keepers }).run();
+  assert.equal(good.status, 0, good.out);
+  assert.equal(good.out, "");
 });
 
 test("today's tree passes --all, and its count file lists only files that hold a marker", () => {

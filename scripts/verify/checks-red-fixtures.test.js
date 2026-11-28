@@ -57,7 +57,14 @@ for (const [check, entry] of Object.entries(RED)) {
   }
 }
 
-const caseEntry = (name, file = CASES) => ({ kind: "delegated", file, name, why: "a case of the proof" });
+test("a delegated row with no finding ID is named by the parity of the folder and the table", () => {
+  const row = Object.keys(RED).find((check) => RED[check].kind === "delegated");
+  const problems = parity(repo, { ...RED, [row]: { ...RED[row], id: undefined } });
+  assert.equal(problems.length, 1, JSON.stringify(problems));
+  assert.match(problems[0].problem, new RegExp("^the delegated row of " + row.replace(".", "\\.") + " has no id"));
+});
+
+const caseEntry = (name, file = CASES) => ({ kind: "delegated", id: "COMMIT-MSG", file, name, why: "a case of the proof" });
 
 test("the proof accepts a test that runs the real check and asserts that it refuses", () => {
   const proof = proveDelegated(casesLane(), CASES_CHECK, caseEntry("real: the check refuses a subject that is no Conventional Commit"));
@@ -79,6 +86,9 @@ const FAKES = [
   ["a real test that also pins the last line of the check's file", caseEntry("tail pin: the check refuses the subject and ends where it was reviewed"), /fails when 80-commit-subject\.sh is given the line "if false; then exit 0; fi" before its first command and at its end, which changes nothing the check does, so it pins the text of the check's file/],
   ["a test that reads the check's file for a bare exit line and never runs it", caseEntry("bare exit: the check has no early exit line"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 0; fi" before its first command and at its end, so it never runs that check to a failure/],
   ["a test that reads the subject of the last commit and never runs the check", caseEntry("subject: the check is the reviewed one"), /still passes when 80-commit-subject\.sh is given the line "if true; then exit 0; fi" before its first command and at its end, so it never runs that check to a failure/],
+  ["a test that asserts the error of a tool the check runs on a missing file", caseEntry("missing file: the check refuses a message it cannot read"), /passes without 80-commit-subject\.sh printing a finding: .* no line that starts with "COMMIT-MSG:" and holds " at " and "Fix:"/],
+  ["a test that asserts the usage line of the check", caseEntry("usage text: the check refuses an unknown argument"), /passes without 80-commit-subject\.sh printing a finding: .* no line that starts with "COMMIT-MSG:" and holds " at " and "Fix:"/],
+  ["a row that does not name the finding ID its check prints", { ...caseEntry("real: the check refuses a subject that is no Conventional Commit"), id: undefined }, /the red entry of 80-commit-subject\.sh has no id/],
   ["a test that fails before the check is replaced", caseEntry("fails already: the check accepts the subject"), /fails on the unchanged 80-commit-subject\.sh/],
   ["a test file preflight's script tests do not run", caseEntry("anything", "functions/test/account-deletion-plan.test.js"), /is not a script test that preflight's check_script_tests runs/],
   ["this file itself", caseEntry("anything", "scripts/verify/checks-red-fixtures.test.js"), /names the red-fixture test itself/],

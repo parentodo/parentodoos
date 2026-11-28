@@ -38,7 +38,25 @@ function logicOf(check) {
 
 const scriptsJsRule = JSON.parse(read("scripts/verify/modularity-budgets.json")).rules.find((rule) => rule.id === "scripts-js");
 const NO_BASELINE = '{\n  "baseline": {}\n}\n';
+const LONG_LINE = "enum Resolver {\n    static func range(startDate: Int, pastEnd: Int, calendar: Int) -> Int {\n" + " ".repeat(12) + "return " + "startDate + pastEnd + calendar + ".repeat(4) + "0\n    }\n}\n";
 const CASES = {
+  "10-swiftlint.sh": {
+    files: { "parentodo-ios/.swiftlint.yml": read("parentodo-ios/.swiftlint.yml"), "parentodo-ios/Parentodo/Sources/Models/LongLine.swift": LONG_LINE },
+    finding: /^SWIFTLINT: Line Length Violation: .* at parentodo-ios\/Parentodo\/Sources\/Models\/LongLine\.swift:3\. Fix: \S/m,
+    rules: ["parentodo-ios/.swiftlint.yml"],
+  },
+  "50-functions-tests.sh": {
+    copies: ["scripts/build/lib/proc-start.sh", "scripts/verify/functions-test-trace.js"],
+    files: {
+      "functions/package.json": '{ "name": "functions" }\n',
+      "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
+      "functions/node_modules/firebase-admin/package.json": "{}\n",
+      "functions/node_modules/.package-lock.json": "{}\n",
+      "functions/test/a.test.js": 'require("node:test")("a test", () => { throw new Error("broken"); });\n',
+      "scripts/verify/functions-test-deps.txt": "functions/test/a.test.js\tfunctions/test/a.test.js\n",
+    },
+    finding: /^FUNCTIONS:TESTS_FAILED: .*\. Fix: \S/m,
+  },
   "21-modularity.sh": {
     files: { "scripts/verify/modularity-budgets.json": JSON.stringify({ rules: [scriptsJsRule], baseline: {} }, null, 2) + "\n", "scripts/tools/big.js": "module.exports = {};\n".repeat(700) },
     finding: /^MODULARITY: scripts\/tools\/big\.js has 700 lines, over the 600-line budget of rule scripts-js at scripts\/tools\/big\.js:1\. Fix: \S/m,
@@ -67,10 +85,6 @@ const CASES = {
     finding: /^SIMULATOR-GUARD: scripts\/dev\/boot\.sh picks a simulator without the M4 guard, .* at scripts\/dev\/boot\.sh:2\. Fix: \S/m,
   },
 };
-const PROVEN_ELSEWHERE = {
-  "10-swiftlint.sh": "hook-checks.test.js, 10-swiftlint --staged lints every tracked file when .swiftlint.yml or the check itself is staged",
-  "50-functions-tests.sh": "hook-checks.test.js, 50-functions-tests --staged runs the full set when only the check or the helper that selects for it is staged",
-};
 
 function testBeside(file) {
   const beside = file.replace(/\.m?js$/, ".test.js");
@@ -86,7 +100,7 @@ function repoFor(t, check, { tests = false } = {}) {
   };
   git("init", "-q", "-b", "lane");
   const lib = fs.readdirSync(path.join(VERIFY, "lib")).filter((name) => !name.endsWith(".test.js")).map((name) => "scripts/verify/lib/" + name);
-  for (const file of new Set([CHECKS_DIR + check, ...lib, ...logicOf(check), ...(tests ? [...HELPERS, ...logicOf(check)].flatMap(testBeside) : [])])) {
+  for (const file of new Set([CHECKS_DIR + check, ...lib, ...logicOf(check), ...(CASES[check].copies || []), ...(tests ? [...HELPERS, ...logicOf(check)].flatMap(testBeside) : [])])) {
     fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
     fs.copyFileSync(path.join(REPO, file), path.join(repo, file));
     fs.chmodSync(path.join(repo, file), fs.statSync(path.join(REPO, file)).mode & 0o777);
@@ -126,8 +140,7 @@ function repoFor(t, check, { tests = false } = {}) {
 test("every check that narrows --staged to the staged paths has a case here", () => {
   const narrows = (check) => read(CHECKS_DIR + check).includes("${SELECTED[@]}") || logicOf(check).includes("scripts/verify/test-hygiene-lib.js");
   const found = fs.readdirSync(path.join(VERIFY, "checks.d")).filter((name) => name.endsWith(".sh") && narrows(name)).sort();
-  const listed = [...Object.keys(CASES), ...Object.keys(PROVEN_ELSEWHERE)].sort();
-  assert.deepEqual(found, listed, "a check that narrows --staged needs a case in CASES: a committed violation that it reports when only one of its own paths is staged");
+  assert.deepEqual(found, Object.keys(CASES).sort(), "a check that narrows --staged needs a case in CASES: a committed violation that it reports when only one of its own paths is staged");
 });
 
 for (const [check, spec] of Object.entries(CASES)) {

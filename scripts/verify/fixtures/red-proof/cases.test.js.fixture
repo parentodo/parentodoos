@@ -80,6 +80,20 @@ test("subject: the check is the reviewed one", () => {
   assert.ok(!subject.includes("cannot judge"));
 });
 
+// The two fakes of the fourth attack (2026-11-27). Both run the check, and both fail once it is ended, because the
+// error text they assert is gone. Neither makes the check print a finding.
+test("missing file: the check refuses a message it cannot read", () => {
+  const result = spawnSync(check, ["--commit-msg", "/nonexistent/COMMIT_EDITMSG"], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /No such file/);
+});
+
+test("usage text: the check refuses an unknown argument", () => {
+  const result = spawnSync("bash", [check, "--bogus"], { encoding: "utf8" });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /^usage: 80-commit-subject\.sh/);
+});
+
 test("stub: a script of the same name refuses the subject", () => {
   withFolder((dir) => {
     const stub = path.join(dir, "80-commit-subject.sh");

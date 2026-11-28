@@ -531,6 +531,23 @@ test("50-functions-tests installs when functions/node_modules or its cache has n
   assert.ok(fs.existsSync(path.join(modules, "dep")), "a folder with files is left as it is");
 });
 
+test("50-functions-tests fails when the installed copy cannot be moved into the cache and no other run left one there", (t) => {
+  const { run, repo } = sandbox(t, "50-functions-tests.sh", {
+    "functions/package.json": '{ "name": "functions" }\n',
+    "functions/package-lock.json": '{ "lockfileVersion": 3 }\n',
+    "functions/test/a.test.js": 'require("node:test")("a test", () => {});\n',
+    [DEPS_LIST]: A_TEST_LINES,
+  }, FUNCTIONS_COPIES);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-fake-npm-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  // npm installs into the stage folder <cache>.tmp.<pid>; this one also leaves files at <cache>, so the rename fails.
+  fs.writeFileSync(path.join(bin, "npm"), '#!/usr/bin/env bash\nmkdir -p node_modules/firebase-admin && echo "{}" > node_modules/firebase-admin/package.json && echo "{}" > node_modules/.package-lock.json\nmkdir -p "${PWD%.tmp.*}/left-by-a-broken-run"\n', { mode: 0o755 });
+  fs.mkdirSync(path.join(repo, "volume"));
+  const result = run("--all", { PATH: `${bin}:${process.env.PATH}`, PARENTODO_BUILD_VOLUME_ROOT: path.join(repo, "volume") });
+  assert.equal(result.status, 1, "the check passed on a functions/node_modules link that points at no install: " + result.stdout + result.stderr);
+  assert.match(result.stderr, /^FUNCTIONS:NODE_MODULES_MISSING: the installed functions dependencies could not be moved to .*functions-node-modules\/\w+, and no other run left an install there, at functions\/package-lock\.json:1\. Fix: \S/m);
+});
+
 // An interrupted npm ci can leave firebase-admin extracted with no hidden lockfile; the tests then died with
 // MODULE_NOT_FOUND under FUNCTIONS:TESTS_FAILED, which names the wrong fix.
 test("50-functions-tests does not count firebase-admin without npm's .package-lock.json as installed", (t) => {
