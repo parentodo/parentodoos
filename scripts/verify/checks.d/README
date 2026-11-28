@@ -14,8 +14,9 @@ Who calls it, and on what content
   helper included: run-checks.sh runs a push-range check --all on the pushed commit when the range changes the
   check's own file or a file on its runner list (below), and --staged otherwise. changed-paths.test.js walks what
   each push-range check and the runner run, source or require, and fails when a walked file is on no runner list,
-  not in isHarness and not judged by the check, or is no file. It does not read a path held in a variable, a cd and
-  then a relative name, a path built from segments (path.join) or a data file; these are follow-up issue #117. Inputs
+  not in isHarness and not judged by the check, or is no file. A site whose file the text does not name (a path held
+  in a variable, a computed require, import() or spawn argument, a cd and then a relative name) fails the test too,
+  unless the check lists it on a "# run-checks: dynamic" line (below). The walk does not read data files. Inputs
   a check reads by other means (parentodo-ios/.swiftlint.yml, ArchitectureRules, the formal skill folder) are
   covered by that check's own --staged triggers. So a check judges a range with --staged only while it runs as it
   did when it judged the base, and the record keys on the tree alone. The record belongs to this clone and its hooks: never copy
@@ -99,6 +100,13 @@ Contract for one check
   line "# run-checks: runner <repo path>" in its first 10 lines. A lane push that changes one of them runs that check
   --all on the pushed commit. changed-paths.test.js fails when the check reaches a file on no list. A check whose
   --all leaves its --staged work to another check (32 leaves the baseline to 11 --all) is on that check's list too.
+  A runner line must match git ls-files with the exact case, since run-checks.sh compares it exactly.
+- A site that changed-paths.test.js cannot read, in the check or in a file it reaches, is listed in the check's file
+  on a line "# run-checks: dynamic <file>:<line> -> <paths>" (anywhere in the file; run-checks.sh does not read it).
+  <paths> are the repo paths that site loads or runs, with exact case and * within one path segment, or "none" for a
+  site that runs no repo file. They join the walk, so each must be on a list too. A line whose site moved or is gone,
+  and a line whose site holds a second such call, fail the test. A JUDGED entry in the test covers a file the check
+  itself names, or one named by a run site the entry lists in "via"; a runner's require is never judged.
 - A check that reads the commit message puts the line "# run-checks: commit-msg" in its first 10 lines. The
   commit-msg hook then calls it with two arguments, "--commit-msg <file>", and the staged content as the tree. It
   still gets --staged and --all like every check, and exits 0 there when it has nothing to say. Checks without that

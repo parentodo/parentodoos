@@ -23,6 +23,14 @@
 # --warm (make setup) only fills that cache; it links nothing, selects nothing and runs no test.
 # --link (run-merge-gate.sh, before any gate row) fills the cache when needed and links it, and runs no test.
 # Usage: $(basename "$0") --staged | --all | --warm | --link   (exit 0 pass, 1 violation)
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:60 -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:144 -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:145 -> functions/tools/unit-tests.js
+# run-checks: dynamic scripts/verify/checks.d/50-functions-tests.sh:146 -> scripts/verify/functions-test-deps.js
+# run-checks: dynamic scripts/verify/functions-test-deps.js:122 -> scripts/verify/functions-test-trace.js
+# run-checks: dynamic scripts/verify/functions-test-deps.js:123 -> functions/test/*.test.js
+# run-checks: dynamic scripts/verify/functions-test-trace.js:156 -> scripts/verify/functions-test-trace.js
+# run-checks: dynamic functions/tools/unit-tests.js:27 -> functions/test/*.test.js
 set -euo pipefail
 root="${PARENTODO_CHECK_ROOT:-$(git rev-parse --show-toplevel)}"
 mode="${1:---all}"

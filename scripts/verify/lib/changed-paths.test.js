@@ -82,15 +82,18 @@ test("isHarness takes only the runner, the lister, the pass store, the hooks, th
   }
 });
 
-// The walk does not read a path held in a variable, a cd and then a relative name, path.join segments, a data file or
-// a heredoc line that starts with # or // (issue #117).
+// A site whose file the walk cannot name from the text (a variable, a computed name, a cd and then a relative name)
+// fails the test unless its check lists it on a "# run-checks: dynamic" line (scripts/verify/checks.d/README).
 const JUDGED = {
   "scripts/verify/run-checks.sh": [
     { re: /^scripts\/verify\/checks\.d\/\d\d-[a-z0-9-]+\.sh$/, why: "the checks: a push-range one is on its own runner list, any other runs --all on every lane push" },
     { re: /^scripts\/verify\/nightly-status\.sh$/, why: "it only prints the nightly state, before the snapshot exists, and run-checks.sh ignores its exit" },
   ],
+  "scripts/verify/checks.d/43-formal-model.sh": [
+    { re: /^\.agents\/skills\/formal-date-scheduler\//, why: "the model folder, whose scripts the checker runs; any change there triggers its --staged (check-formal-model.js triggers)", via: ["scripts/verify/check-formal-model.js:93"] },
+  ],
   "scripts/verify/checks.d/50-functions-tests.sh": [
-    { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)" },
+    { re: /^functions\/(src|test)\//, why: "the functions code it tests; its --staged selects the tests that read a changed file (functions-test-deps.txt)", via: ["scripts/verify/functions-test-deps.js:123", "functions/tools/unit-tests.js:27"] },
   ],
 };
 const MUST_REACH = {
@@ -99,10 +102,171 @@ const MUST_REACH = {
   "scripts/verify/checks.d/50-functions-tests.sh": ["scripts/build/lib/functions-deps.sh", "scripts/build/build-paths.sh", "functions/tools/unit-tests.js"],
   "scripts/verify/run-checks.sh": ["scripts/verify/check-stamps.js", "scripts/verify/lib/changed-paths.js"],
 };
+
+const lineOf = (text, index) => text.slice(0, index).split("\n").length;
+function closing(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === "\x60") for (i++; i < text.length && text[i] !== c; i++) i += text[i] === "\\" ? 1 : 0;
+    else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c) && --depth === 0) return i;
+  }
+  return text.length;
+}
+const STRING = /^\s*(["'])([^"'\\\n]*)\1\s*$/;
+const ROOTED = /^(?:scripts|functions|\.githooks|\.claude|\.agents)\//;
+const SHELL_RUNNERS = /^(?:source|\.|bash|sh|zsh|node)$/;
+const COMMAND_PREFIXES = /^(?:exec|command|builtin|env|nice|nohup)$/;
+const SPAWN = /\b(execFileSync|execFile|execSync|spawnSync|spawn|fork)\s*\(|(?<!\.)\b(exec)\s*\(/g;
+
+function jsSites(text) {
+  const sites = [];
+  for (const m of text.matchAll(/\b(require\.resolve|require|import)\s*\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const arg = text.slice(open + 1, closing(text, open)).trim();
+    const lit = STRING.exec(arg);
+    if (lit && !/^\.{1,2}\//.test(lit[2])) continue;
+    sites.push({ line: lineOf(text, m.index), kind: m[1], arg, loadsIntoProcess: true, form: lit ? "fileRelative" : "dynamic", spec: lit && lit[2] });
+  }
+  for (const m of text.matchAll(/^[ \t]*(?:import|export)\b[^;]*?\bfrom\s*(["'])(\.{1,2}\/[^"']+)\1|^[ \t]*import\s*(["'])(\.{1,2}\/[^"']+)\3/gm)) {
+    sites.push({ line: lineOf(text, m.index), kind: "import", arg: m[2] || m[4], loadsIntoProcess: true, form: "fileRelative", spec: m[2] || m[4] });
+  }
+  const code = text.replace(/(["'\x60])(?:\\.|(?!\1)[^\\\n])*\1/g, (s) => s[0] + " ".repeat(s.length - 2) + s[0]);
+  for (const m of code.matchAll(/\brequire\b(?!\s*\(|\.resolve\s*\(|\.main\b)|\b(?:execFileSync|execFile|execSync|spawnSync|spawn|fork)\b\s*:/g)) {
+    sites.push({ line: lineOf(text, m.index), kind: "alias", arg: m[0], loadsIntoProcess: true, form: "dynamic" });
+  }
+  for (const m of text.matchAll(/--require\b/g)) sites.push({ line: lineOf(text, m.index), kind: "preload", arg: m[0], loadsIntoProcess: true, form: "dynamic" });
+  for (const m of text.matchAll(SPAWN)) {
+    const kind = m[1] || m[2];
+    const open = m.index + m[0].length - 1;
+    const args = text.slice(open + 1, closing(text, open));
+    const comma = args.split("").findIndex((c, i) => c === "," && closing("(" + args.slice(0, i) + ")", 0) === i + 1);
+    const program = (comma < 0 ? args : args.slice(0, comma)).trim();
+    const rest = comma < 0 ? "" : args.slice(comma + 1).trim();
+    const lit = STRING.exec(program);
+    const site = { line: lineOf(text, m.index), kind, arg: program, loadsIntoProcess: false };
+    if (/^exec(Sync)?$/.test(kind)) {
+      if (lit) sites.push(...shellSites(lit[2]).map((s) => ({ ...s, line: site.line })));
+      else sites.push({ ...site, form: "dynamic" });
+      continue;
+    }
+    if (lit && kind !== "fork" && !/^(?:bash|sh|zsh|node)$/.test(lit[2])) continue;
+    const script = kind === "fork" ? lit : program === "process.execPath" || lit ? STRING.exec(rest.startsWith("[") ? rest.slice(1, closing(rest, 0)).split(",")[0] : "") : null;
+    sites.push(script && ROOTED.test(script[2]) ? { ...site, form: "repoPath", spec: script[2] } : { ...site, arg: program + " " + rest.split(",")[0], form: "dynamic" });
+  }
+  return sites;
+}
+
+function shellWords(text) {
+  const words = [];
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (c === " " || c === "\t") i++;
+    else if (c === "#") while (i < text.length && text[i] !== "\n") i++;
+    else if ("\n;&|()\x60".includes(c)) words.push({ op: c, at: i++ });
+    else if (/^[<>]\(/.test(text.slice(i, i + 2))) {
+      words.push({ word: text.slice(i, closing(text, i + 1) + 1), at: i });
+      i = closing(text, i + 1) + 1;
+    } else if (/^[0-9]*[<>]/.test(text.slice(i, i + 4))) {
+      const m = /^[0-9]*(?:<<<|<<-?|<>|>>|>\||<&|>&|<|>)[0-9-]?/.exec(text.slice(i));
+      words.push({ redirect: m[0], at: i, target: !/&[0-9-]$/.test(m[0]) });
+      i += m[0].length;
+    } else {
+      const start = i;
+      while (i < text.length && !/[\s;&|()<>\x60]/.test(text[i])) {
+        if (text[i] === "\\") i += 2;
+        else if (text[i] === "'") i = text.indexOf("'", i + 1) + 1 || text.length;
+        else if (text[i] === '"') {
+          for (i++; i < text.length && text[i] !== '"'; i++) {
+            if (text[i] === "\\") i++;
+            else if (text[i] === "$" && text[i + 1] === "(") i = closing(text, i + 1);
+          }
+          i++;
+        } else if (text[i] === "$" && (text[i + 1] === "(" || text[i + 1] === "{")) i = closing(text, i + 1) + 1;
+        else i++;
+      }
+      words.push({ word: text.slice(start, i), at: start });
+    }
+  }
+  return words;
+}
+const DIR = /\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$\{SCRIPT_DIR\}|\$SCRIPT_DIR\b/g;
+function shellArg(word) {
+  const plain = word.replace(DIR, "@DIR@").replace(/["']/g, "");
+  const rel = /^@DIR@\/([\w.\/-]+)$/.exec(plain);
+  if (rel) return { form: "fileRelative", spec: rel[1] };
+  const rooted = /^(?:\$\{?[A-Za-z_]\w*\}?\/)?([\w.\/-]+)$/.exec(plain);
+  return rooted ? { form: "repoPath", spec: rooted[1] } : { form: "dynamic" };
+}
+function shellSites(text) {
+  const sites = [];
+  const visit = (body, offset) => {
+    const words = shellWords(body);
+    let start = true;
+    let cases = 0;
+    for (let k = 0; k < words.length; k++) {
+      const w = words[k];
+      if (w.op) {
+        start = true;
+        continue;
+      }
+      if (w.redirect) {
+        k += w.target ? 1 : 0;
+        continue;
+      }
+      for (const m of w.word.matchAll(/[$<>]\((?!\()/g)) {
+        const open = w.at + m.index + 1;
+        visit(body.slice(open + 1, closing(body, open)), offset + open + 1);
+      }
+      if (!start) continue;
+      const word = w.word;
+      const next = words[k + 1] || {};
+      if (word === "case") cases++;
+      if (word === "esac") cases--;
+      if (cases && next.op === ")" || cases && next.op === "|" || /^(?:then|do|else|elif|if|while|until|time|!|\{|\}|done|fi|esac|\[\[?)$/.test(word)) {
+        start = word !== "[" && word !== "[[" && word !== "case";
+        continue;
+      }
+      if (/^[A-Za-z_]\w*(\[[^\]]*\])?\+?=$/.test(word) && next.op === "(") {
+        while (k < words.length && words[k].op !== ")") k++;
+        continue;
+      }
+      if (/^[A-Za-z_]\w*(\[[^\]]*\])?\+?=/.test(word)) continue;
+      start = false;
+      let j = k;
+      while (COMMAND_PREFIXES.test(words[j].word) && words[j + 1] && words[j + 1].word) {
+        if (words[j].word === "command" && /^-[vV]$/.test(words[j + 1].word)) break;
+        for (j++; words[j + 1] && words[j].word && /^-|^[A-Za-z_]\w*=/.test(words[j].word);) j++;
+      }
+      const cmd = words[j].word || "";
+      const site = { line: lineOf(text, offset + words[j].at), kind: cmd, loadsIntoProcess: cmd === "source" || cmd === "." };
+      if (/^"?\$/.test(cmd)) {
+        sites.push({ ...site, kind: "command", arg: cmd, ...shellArg(cmd) });
+        continue;
+      }
+      if (!SHELL_RUNNERS.test(cmd)) continue;
+      let a = j + 1;
+      while (words[a] && /^-(?!c$|e$|-eval$|-$)/.test(words[a].word || "")) a++;
+      const operand = (words[a] && words[a].word) || "";
+      const code = /^-(?:c|e|-eval)$/.test(operand) && /^'([^']*)'$/.exec((words[a + 1] && words[a + 1].word) || "");
+      if (code) sites.push(...(cmd === "node" ? jsSites : shellSites)(code[1]).map((s) => ({ ...s, line: site.line })));
+      else if (!operand || operand.startsWith("-")) sites.push({ ...site, arg: operand || "(stdin)", form: "dynamic" });
+      else sites.push({ ...site, arg: operand, ...shellArg(operand) });
+    }
+  };
+  visit(text, 0);
+  return sites;
+}
+
 function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
   const LITERAL = /(?<!(?:\$HOME|\.claude)\/)((?:scripts|functions|\.githooks|\.claude)\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-])(?![\w\/-])/g;
   const RELATIVE = /(?:\$\(dirname "(?:\$0|\$\{BASH_SOURCE\[0\]\})"\)|\$\{BASH_SOURCE\[0\]%\/\*\}|\$SCRIPT_DIR|\$\{SCRIPT_DIR\})\/([A-Za-z0-9_.\/-]*[A-Za-z0-9_-])/g;
-  const REQUIRE = /require\((["'])(\.{1,2}\/[^"']+)\1\)/g;
+  const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024 }).stdout.split("\0").filter(Boolean);
+  const matching = (pattern) => {
+    const re = new RegExp("^" + pattern.replace(/[.+?^$(){}|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*") + "$");
+    return tracked.filter((rel) => re.test(rel));
+  };
   const isFile = (rel) => fs.existsSync(path.join(repo, rel)) && fs.statSync(path.join(repo, rel)).isFile();
   const runnable = (rel) => /\.(?:sh|bash|zsh|js|cjs|mjs|py|rb|pl)$/.test(rel) || (!path.basename(rel).includes(".") && isFile(rel));
   const resolve = (dir, spec) => {
@@ -112,40 +276,85 @@ function pinProblems(repo, { judged: judgedBy = {}, mustReach = {} } = {}) {
   const head = (rel) => fs.readFileSync(path.join(repo, rel), "utf8").split("\n");
   const checks = fs.readdirSync(path.join(repo, "scripts/verify/checks.d")).filter((n) => /^\d\d-.*\.sh$/.test(n)).map((n) => "scripts/verify/checks.d/" + n);
   const problems = [];
-  for (const c of checks.filter((c) => head(c).slice(10).some((l) => l.startsWith("# run-checks: ")))) problems.push(c + ": run-checks.sh reads the # run-checks: lines of a check in its first 10 lines only");
+  for (const c of checks.filter((c) => head(c).slice(10).some((l) => l.startsWith("# run-checks: ") && !l.startsWith("# run-checks: dynamic ")))) problems.push(c + ": run-checks.sh reads the # run-checks: lines of a check in its first 10 lines only");
   for (const seed of [...checks.filter((c) => head(c).slice(0, 10).includes("# run-checks: push-range")), "scripts/verify/run-checks.sh"]) {
     const runners = head(seed).slice(0, 10).filter((l) => l.startsWith("# run-checks: runner ")).map((l) => l.slice("# run-checks: runner ".length));
-    for (const rel of runners.filter((r) => !isFile(r))) problems.push(seed + ": the runner line names " + rel + ", which is no file");
-    const judged = (judgedBy[seed] || []).map((j) => j.re);
+    for (const rel of runners.filter((r) => !tracked.includes(r))) problems.push(seed + ": the runner line names " + rel + ", which git ls-files does not list with that exact case, so run-checks.sh never matches it");
+    const dynamic = new Map();
+    head(seed).forEach((l, i) => {
+      if (!l.startsWith("# run-checks: dynamic ")) return;
+      const m = /^# run-checks: dynamic (\S+:\d+) -> (\S.*)$/.exec(l);
+      if (!m) return problems.push(seed + ":" + (i + 1) + ': a dynamic line reads "# run-checks: dynamic <file>:<line> -> <paths>"');
+      const paths = m[2] === "none" ? [] : m[2].split(" ").flatMap((p) => {
+        const hit = matching(p);
+        if (!hit.length) problems.push(seed + ":" + (i + 1) + ": the dynamic line names " + p + ", which git ls-files does not list with that exact case");
+        return hit;
+      });
+      dynamic.set(m[1], { at: i + 1, paths, sites: 0 });
+    });
+    const judged = judgedBy[seed] || [];
+    const covered = (rel, by) => judged.some((j) => j.re.test(rel) && (by === seed || ((j.via || []).includes(by) && runSites.has(by))));
+    const runSites = new Set();
     const from = new Map([[seed, "a seed"]]);
+    const namers = new Map([[seed, new Set()]]);
+    const queue = [seed];
+    const name = (rel, by) => {
+      if (!namers.has(rel)) {
+        namers.set(rel, new Set());
+        from.set(rel, by);
+      }
+      namers.get(rel).add(by);
+      queue.push(rel);
+    };
     // In a sourced helper "$SCRIPT_DIR" and "$(dirname "$0")" are the folder of a script that sources it.
     const relative = (file, spec) => {
       const tried = [];
-      for (let at = file; from.has(at); at = from.get(at)) tried.push(resolve(path.dirname(at), spec));
+      for (let at = file; from.has(at); at = from.get(at).replace(/:\d+$/, "")) tried.push(resolve(path.dirname(at), spec));
       return tried.find(isFile) || tried[0];
     };
-    for (const queue = [seed]; queue.length;) {
+    const walked = new Set();
+    while (queue.length) {
       const file = queue.shift();
-      if (file !== seed && judged.some((re) => re.test(file))) continue;
+      if (walked.has(file) || (file !== seed && [...namers.get(file)].every((by) => covered(file, by)))) continue;
+      walked.add(file);
       if (!isFile(file)) {
         problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is no file; fix the name or the walk");
         continue;
       }
-      const text = fs.readFileSync(path.join(repo, file), "utf8").replace(/\.[cm]?js$/.test(file) ? /^\s*\/\/.*$/gm : /^\s*#(?!!).*$/gm, "");
-      const named = [...[...text.matchAll(LITERAL)].map((m) => m[1]), ...[...text.matchAll(RELATIVE)].map((m) => relative(file, m[1]))].filter(runnable);
-      for (const rel of [...named, ...[...text.matchAll(REQUIRE)].map((m) => resolve(path.dirname(file), m[2]))]) {
-        if (/node_modules|\.test\.js$/.test(rel) || from.has(rel)) continue;
-        from.set(rel, file);
-        queue.push(rel);
+      const js = /\.[cm]?js$/.test(file) || /^#!.*\bnode\b/.test(head(file)[0]);
+      if (!js && /\.(?:py|rb|pl)$/.test(file)) {
+        problems.push(seed + ": " + file + " (named by " + from.get(file) + ") is a file whose sites the walk cannot read. Fix: run it through a shell or node helper the walk reads");
+        continue;
+      }
+      const text = fs.readFileSync(path.join(repo, file), "utf8").replace(js ? /^[ \t]*\/\/.*$/gm : /^[ \t]*#(?!!).*$/gm, "");
+      for (const m of text.matchAll(LITERAL)) if (runnable(m[1]) && !/node_modules|\.test\.js$/.test(m[1])) name(m[1], file);
+      for (const m of text.matchAll(RELATIVE)) if (runnable(relative(file, m[1]))) name(relative(file, m[1]), file);
+      for (const site of (js ? jsSites : shellSites)(text)) {
+        const key = file + ":" + site.line;
+        const rel = site.form === "fileRelative" ? (js ? resolve(path.dirname(file), site.spec) : relative(file, site.spec)) : site.spec;
+        if (site.form !== "dynamic" && isFile(rel)) {
+          if (!/node_modules/.test(rel)) name(rel, file);
+          continue;
+        }
+        const listed = dynamic.get(key);
+        if (!listed) {
+          problems.push(seed + ": " + key + " " + site.kind + " " + site.arg + " names no file the walk can read (a variable, a computed name, a cd and then a relative name). Fix: name the file as one string literal, or add the line \"# run-checks: dynamic " + key + " -> <the repo paths it loads or runs>\" to " + seed);
+          continue;
+        }
+        if (++listed.sites === 2) problems.push(seed + ":" + listed.at + ": " + key + " holds 2 sites the walk cannot read, and one dynamic line answers one site. Fix: put each on its own line");
+        if (!site.loadsIntoProcess) runSites.add(key);
+        for (const p of listed.paths) name(p, file === seed ? seed : key);
       }
     }
-    for (const [rel, by] of from) {
-      if (rel === seed || runners.includes(rel) || isHarness(rel) || judged.some((re) => re.test(rel)) || !isFile(rel)) continue;
-      problems.push(seed + ": " + rel + " (named by " + by + ") is on no list. Fix: " + (seed.includes("/checks.d/")
+    for (const [key, d] of dynamic) if (!d.sites) problems.push(seed + ":" + d.at + ": the dynamic line names " + key + ", where the walk finds no such site. Fix: point it at the site's file:line now, or remove it");
+    for (const j of judged) for (const key of (j.via || []).filter((k) => !runSites.has(k))) problems.push(seed + ": the JUDGED entry " + j.re + " names via " + key + ", which is no listed run site");
+    for (const [rel, by] of namers) {
+      if (rel === seed || runners.includes(rel) || isHarness(rel) || !isFile(rel) || [...by].every((b) => covered(rel, b))) continue;
+      problems.push(seed + ": " + rel + " (named by " + [...by].find((b) => !covered(rel, b)) + ") is on no list. Fix: " + (seed.includes("/checks.d/")
         ? 'add the line "# run-checks: runner ' + rel + '" in the first 10 lines of ' + seed + ", or a JUDGED entry with the reason when the check judges that file"
         : "add it to HARNESS in scripts/verify/lib/changed-paths.js"));
     }
-    for (const rel of (mustReach[seed] || []).filter((r) => !from.has(r))) problems.push(seed + ": the walk no longer reaches " + rel);
+    for (const rel of (mustReach[seed] || []).filter((r) => !namers.has(r))) problems.push(seed + ": the walk no longer reaches " + rel);
   }
   return problems;
 }
@@ -155,7 +364,7 @@ test("every file a push-range check or the runner runs, sources or requires is o
 });
 
 // Review r3 of harness-scope: each form below loaded or ran a new file that was on no runner list, and the pin test
-// stayed green. The fixture is one push-range check (46-probe.sh) whose runner list names probe.js and helper.sh.
+// stayed green.
 const PROBE = "scripts/verify/checks.d/46-probe.sh";
 const PROBE_HEAD = "#!/usr/bin/env bash\n# run-checks: push-range\n# run-checks: runner scripts/verify/probe.js\n# run-checks: runner scripts/verify/lib/helper.sh\n";
 function pinRepo(t, edits = {}) {

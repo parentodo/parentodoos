@@ -31,6 +31,8 @@
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
+# run-checks: dynamic scripts/verify/run-checks.sh:235 -> scripts/verify/checks.d/*.sh
+# run-checks: dynamic scripts/verify/check-stamps.js:89 -> none
 set -euo pipefail
 
 usage() {
