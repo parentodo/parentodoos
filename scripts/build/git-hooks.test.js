@@ -244,7 +244,7 @@ test("pre-push records the tree alone, and a lane commit that changes a check or
   ok("checkout", "-q", "-b", "lane");
   markChecked(repo, git, "dev/build");
   const docs = commit("docs/a.md", "a\n", "docs: a");
-  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(origin\/dev\/build, for a new ref\)/);
+  assert.match(output(pushLane()), /once against the tree of [0-9a-f]{12} \(the local dev\/build, for a new ref\)/);
   assert.equal(fs.readFileSync(record, "utf8").split("\n")[1], ok("rev-parse", "lane^{tree}"));
   const tool = commit("scripts/verify/check-new.js", "module.exports = 1;\n", "feat(verify): a new check");
   assert.match(output(pushLane()), /every check on the whole tree, because scripts\/verify\/check-new\.js is part of the check harness/);
@@ -351,6 +351,11 @@ test("pre-push trusts the local dev/build only as an ancestor with a recorded tr
     ["a gate ref for its tree and no recorded tree", ({ ok }) => {
       ok("update-ref", `refs/gates/full/${ok("rev-parse", "dev/build^{tree}")}`, "dev/build");
       ok("checkout", "-q", "-b", "lane");
+    }, (lane) => `--commit ${lane}`, /no push of this clone checked the tree of origin\/dev\/build/],
+    ["refs/remotes/local/dev-build as an ancestor whose tree is not recorded", ({ ok }) => {
+      ok("update-ref", "refs/remotes/local/dev-build", "dev/build");
+      ok("checkout", "-q", "-b", "lane");
+      ok("branch", "-D", "dev/build");
     }, (lane) => `--commit ${lane}`, /no push of this clone checked the tree of origin\/dev\/build/],
   ];
   for (const [name, setup, expected, message] of cases) {

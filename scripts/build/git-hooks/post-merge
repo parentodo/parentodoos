@@ -19,3 +19,23 @@ if ! bash "$hooks_dir/../../review/check-review-receipts.sh" "$before..HEAD"; th
   } >&2
   exit 1
 fi
+
+# pre-push takes dev/build as the base of a new lane ref only when its tree is in parentodo-checked-trees. Keep it there
+# as dev/build moves: check what landed against the recorded old tree, as a lane push from it would be checked, and
+# record the new tree only on a pass.
+[ "$(git symbolic-ref --quiet HEAD || true)" = refs/heads/dev/build ] || exit 0
+checked_file="$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-checked-trees"
+[ -f "$checked_file" ] && grep -qxF "$(git rev-parse "$before^{tree}")" "$checked_file" || exit 0
+head="$(git rev-parse HEAD)"
+not_recorded() {
+  printf 'post-merge: the tree of dev/build at %s is not recorded as checked, because %s, so the next new lane ref runs every check on the whole tree. Fix: from a clean checkout of dev/build run: git diff --quiet refs/heads/dev/build -- scripts/verify scripts/build/git-hooks && PARENTODO_PUSH_REF=refs/heads/checked-trees/seed PARENTODO_PUSH_BASE= scripts/verify/run-checks.sh --commit refs/heads/dev/build && git rev-parse "refs/heads/dev/build^{tree}" >>"$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-checked-trees"\n' "${head:0:12}" "$1" >&2
+  exit 1
+}
+git diff --quiet HEAD -- scripts/verify scripts/build/git-hooks 2>/dev/null || not_recorded "scripts/verify or scripts/build/git-hooks in the working copy differ from HEAD"
+harness="$(node "$hooks_dir/../../verify/lib/changed-paths.js" --from "$before" --to "$head" --harness)" || not_recorded "the changed files could not be listed"
+[ -z "$harness" ] || not_recorded "${harness%%$'\n'*} is part of the check harness"
+# A lane ref with no remote commit is what a first lane push hands the checks: the landing checks then take this
+# dev/build as the base (verify/lib/landing-base.js), and MERGE-GATE judges nothing (merge-gate.js pushTarget).
+PARENTODO_PUSH_REF=refs/heads/checked-trees/seed PARENTODO_PUSH_BASE= "$hooks_dir/../../verify/run-checks.sh" --range "$before" "$head" ||
+  not_recorded "the checks above failed"
+git rev-parse "$head^{tree}" >>"$checked_file"
