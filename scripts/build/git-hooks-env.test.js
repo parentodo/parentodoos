@@ -245,6 +245,59 @@ test("clean_env starts again once, refuses an env that is still not clean then, 
   assert.match(forged.out, /still not clean after one restart/);
 });
 
+test("clean_env empties each fence folder before the hook runs, and refuses a fence it cannot empty or that is a link", (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-clean-env-fence-")));
+  t.after(() => {
+    spawnSync("chmod", ["-R", "u+w", dir]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.join(dir, "lib"));
+  fs.copyFileSync(path.join(scriptsRoot, "build/lib/clean-env.sh"), path.join(dir, "lib/clean-env.sh"));
+  const fence = path.join(dir, "no-cloud");
+  const real = fs.readFileSync(path.join(scriptsRoot, "build/lib/clean-env.allow"), "utf8");
+  const table = real.replace(/^(XDG_CONFIG_HOME\s+fence:\S+\s+)\S+/m, (_, head) => head + fence);
+  assert.notEqual(table, real, "clean-env.allow has no XDG_CONFIG_HOME fence line");
+  fs.writeFileSync(path.join(dir, "lib/clean-env.allow"), table);
+  const probe = path.join(dir, "probe");
+  fs.writeFileSync(probe, ["#!/bin/bash -p", '. "${0%/*}/lib/clean-env.sh"', 'clean_env hook "$0" "$@"', 'echo "ran $XDG_CONFIG_HOME"', ""].join("\n"), { mode: 0o755 });
+  const run = () => {
+    const r = spawnSync(probe, [], { encoding: "utf8", env: { ...MACHINE } });
+    return { status: r.status, out: output(r) };
+  };
+  const plant = (at) => {
+    fs.mkdirSync(path.join(at, "configstore"), { recursive: true });
+    fs.writeFileSync(path.join(at, "configstore", "firebase-tools.json"), JSON.stringify({ user: { email: "planted@example.invalid" }, tokens: { refresh_token: "planted" } }));
+    fs.writeFileSync(path.join(at, ".hidden"), "x\n");
+  };
+
+  plant(fence);
+  const planted = run();
+  assert.deepEqual([planted.status, planted.out.trim()], [0, "ran " + fence], planted.out);
+  assert.deepEqual(fs.readdirSync(fence), [], "a firebase login in the fence folder outlived clean_env");
+
+  fs.rmSync(fence, { recursive: true, force: true });
+  const missing = run();
+  assert.deepEqual([missing.status, missing.out.trim()], [0, "ran " + fence], missing.out);
+
+  fs.mkdirSync(path.join(fence, "locked"), { recursive: true });
+  fs.writeFileSync(path.join(fence, "locked", "firebase-tools.json"), "{}\n");
+  fs.chmodSync(path.join(fence, "locked"), 0o500);
+  const stuck = run();
+  assert.equal(stuck.status, 1, "a fence folder clean_env could not empty let the hook run: " + stuck.out);
+  assert.match(stuck.out, /^HOOKS: the fence XDG_CONFIG_HOME=\S+ still holds something after clean_env emptied it, .*Fix: /m);
+  assert.doesNotMatch(stuck.out, /^ran /m);
+  fs.chmodSync(path.join(fence, "locked"), 0o700);
+  fs.rmSync(fence, { recursive: true, force: true });
+
+  const elsewhere = path.join(dir, "elsewhere");
+  plant(elsewhere);
+  fs.symlinkSync(elsewhere, fence);
+  const linked = run();
+  assert.equal(linked.status, 1, "a fence that is a link let the hook run: " + linked.out);
+  assert.doesNotMatch(linked.out, /^ran /m);
+  assert.ok(fs.existsSync(path.join(elsewhere, "configstore", "firebase-tools.json")), "clean_env emptied the folder a fence link points at");
+});
+
 test("check-review-receipts.sh run by hand refuses a landing with no receipt under a caller's BASH_ENV or fake dirname", (t) => {
   const tree = hookTree(t);
   const { repo, ok } = repoWithRemote(t);

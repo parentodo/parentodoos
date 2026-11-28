@@ -7,7 +7,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { cleanEnv } = require("./lib/clean-env");
 
 function lookups(env) {
   const config = path.join(env.HOME || "", ".config");
@@ -25,13 +24,10 @@ function lookups(env) {
   };
 }
 
-// firebase-tools writes a configstore file of its own in the fenced folder.
 function assertFenced(file, what) {
-  const { XDG_CONFIG_HOME } = cleanEnv({}, "row");
-  for (const [lookup, { via, file: took, exists }] of Object.entries(JSON.parse(fs.readFileSync(file, "utf8")))) {
+  for (const [lookup, { via, exists }] of Object.entries(JSON.parse(fs.readFileSync(file, "utf8")))) {
     assert.notEqual(via, "home", what + ": " + lookup + " falls back to ~/.config");
-    if (lookup === "firebase login") assert.equal(took, path.join(XDG_CONFIG_HOME, "configstore", "firebase-tools.json"), what + ": " + lookup + " takes " + took);
-    else assert.equal(exists, false, what + ": " + lookup + " finds a credential file through " + via);
+    assert.equal(exists, false, what + ": " + lookup + " finds a credential file through " + via);
   }
 }
 

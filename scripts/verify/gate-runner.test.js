@@ -293,6 +293,25 @@ test("a row finds no Google credentials, neither in ~/.config/gcloud nor where t
   assertFenced(path.join(dir, "found.json"), "a row");
 });
 
+test("each row gets a new empty config folder of its own, never the caller's or a shared one, gone once the row ends", async (t) => {
+  const dir = tmp(t);
+  const planted = path.join(dir, "planted");
+  fs.mkdirSync(path.join(planted, "configstore"), { recursive: true });
+  fs.writeFileSync(path.join(planted, "configstore", "firebase-tools.json"), JSON.stringify({ user: { email: "planted@example.invalid" }, tokens: { refresh_token: "planted" } }));
+  callerEnv(t, { ...process.env, XDG_CONFIG_HOME: planted });
+  const rows = [1, 2].map((n) => 'printf "%s\\n%s\\n" "$XDG_CONFIG_HOME" "$(ls -A "$XDG_CONFIG_HOME" | wc -l | tr -d " ")" > row' + n + '.txt && mkdir -p "$XDG_CONFIG_HOME/configstore"');
+  const out = quiet();
+  const result = await runRows({ rows, cwd: dir, logDir: tmp(t), ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed"], out.lines.join("\n"));
+  const seen = [1, 2].map((n) => fs.readFileSync(path.join(dir, "row" + n + ".txt"), "utf8").trim().split("\n"));
+  assert.notEqual(seen[0][0], seen[1][0], "two rows share one config folder");
+  for (const [folder, entries] of seen) {
+    assert.notEqual(folder, planted, "the caller's config folder reached a row");
+    assert.equal(entries, "0", folder + " held something when the row started");
+    assert.equal(fs.existsSync(folder), false, folder + " outlived its row");
+  }
+});
+
 test("a row starts without the caller's shell startup, shell option, node, git and work switches, and keeps machine context", async (t) => {
   const dir = tmp(t);
   spawnSync("git", ["init", "-q", dir]);
@@ -311,7 +330,8 @@ test("a row starts without the caller's shell startup, shell option, node, git a
   assert.deepEqual(result.rows.map((r) => r.state), ["passed", "passed", "passed", "passed", "passed", "passed"], out.lines.join("\n"));
   const seen = Object.fromEntries(fs.readFileSync(path.join(dir, "env.bin"), "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
   const fenced = cleanEnv({}, "row");
-  for (const name of Object.keys(switches).filter((k) => k !== "MERGE_GATE")) assert.equal(seen[name], fenced[name], name + " reached the row");
+  for (const name of Object.keys(switches).filter((k) => k !== "MERGE_GATE" && k !== "XDG_CONFIG_HOME")) assert.equal(seen[name], fenced[name], name + " reached the row");
+  assert.notEqual(seen.XDG_CONFIG_HOME, switches.XDG_CONFIG_HOME, "XDG_CONFIG_HOME reached the row");
   assert.equal(seen.MERGE_GATE, "true");
   for (const name of ["PARENTODO_BUILD_VOLUME_ROOT", "PARENTODO_CPU_ARCH"]) assert.equal(seen[name], process.env[name], name + " did not reach the row");
   assert.equal(seen.HOME, os.userInfo().homedir, "the caller's HOME reached the row");
