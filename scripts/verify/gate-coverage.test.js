@@ -165,8 +165,6 @@ function reached(lines, i, from, fns, depth = 0, memo = new Map()) {
 
 const missingChecks = (rows, repo) => CHECKS.filter((c) => !holds(c, rows, repo)).map((c) => c.name);
 
-// The gate row's check.sh run covers the full gate only. A lane local-build, the design gate, release-verify.sh and
-// nightly rely on the unit phase's own formal step, and its failure must stop the build (review t5-train-r1 B1).
 const TEST_PASSES = "scripts/build/lib/test-passes.sh";
 const LANE_FORMAL_STEP = /^\s*if \[ "\$FORMAL_CHECKED_BY_GATE" = true \]; then run_formal_scheduler_step gate; else run_formal_scheduler_step \|\| exit 1; fi$/;
 function laneFormalStep(repo) {

@@ -244,8 +244,6 @@ test("every model input is full tier, so a design-only diff cannot change what t
   for (const f of [...covered, CHECK, CURRENT, SKILL + "/coverage.txt", TRACES + "tlc/tlc-0001.json"]) assert.equal(tierOf(f).tier, "full", f);
 });
 
-// local-build's formal step skips check.sh when reconcilerInputs() finds no changed file (lib/formal-step.sh), and the
-// design gate runs that step. So the set the skip reads must be full tier, taken from the same function.
 test("every reconciler model input is full tier, so the design gate's formal step skips only a diff with none", () => {
   const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
   const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);

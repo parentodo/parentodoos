@@ -257,15 +257,11 @@ function checkGate(root, env = process.env, outDir) {
   return { problems: [...model.problems, ...traces.problems], note: notes.join("\n") };
 }
 
-// The files among these that the reconciler model checks: its skill folder, the files its coverage.txt lists, its
-// fixtures and the TLA+ toolchain file.
 function reconcilerInputs(files, root) {
   const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
   return [...modelTriggers(model, files, root), ...files.filter((f) => f === TOOLCHAIN)];
 }
 
-// Whether the reconciler model's inputs changed since the landing base, for local-build's formal step (test-passes.sh,
-// review r9 gate-speed follow-up), in the working tree (untracked files too) against the merge base with dev/build.
 function reconcilerInputsChanged(root, env = process.env) {
   // Full ref names, so a tag named dev/build cannot stand in for the branch.
   const refs = env.FORMAL_POLICY_BASE
