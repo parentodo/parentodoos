@@ -93,8 +93,8 @@ dev와 prod 앱은 같은 Firebase 프로젝트를 쓴다. `parentodo-ios/Google
 
 | 경로 | uid·개인정보 필드 | 읽는 사람 | 지금 삭제 경로 |
 |---|---|---|---|
-| `users/{uid}` | 문서 id = uid, `email`, `signUpDate`, `lastLoginDate`, `lastLoginCity`, `lastLoginCountry`, `locale`, `attConsentStatus`, `family_id`, `member_id` (`firestore.rules:1220-1225`) | 본인 | 없음. 클라이언트 삭제 거부(`firestore.rules:1441`) |
-| `family/{fid}` | `created_by`, `user_ids`, `active_parent_user_ids`, `archived_parent_user_ids`, `deletion_requested_by` (`firestore.rules:1421-1428`) | 가족 공유 | 가족 purge 때만 |
+| `users/{uid}` | 문서 id = uid, `email`, `signUpDate`, `lastLoginDate`, `lastLoginCity`, `lastLoginCountry`, `locale`, `attConsentStatus`, `family_id`, `member_id` (`firestore.rules:1220-1225`) | 본인 | 없음. 클라이언트 삭제 거부(`firestore.rules:1422`) |
+| `family/{fid}` | `created_by`, `user_ids`, `active_parent_user_ids`, `archived_parent_user_ids`, `deletion_requested_by` (`firestore.rules:1402-1409`) | 가족 공유 | 가족 purge 때만 |
 | `family/{fid}/members/{mid}` | 부모의 `user_id`, `name`, `archived_by`. 아이의 `name`, `gender`, `birth_date` (`firestore.rules:1095-1100`) | 가족 공유 | 가족 purge 때만 |
 | `family/{fid}/todos/{tid}` | `updated_by`, `completed_by`, `archived_by`는 **Member id**. 자유 입력 `title`, `memo` | 가족 공유 | 아카이브 30일 뒤, 또는 가족 purge |
 | `family/{fid}/operations/{oid}` | `actor_uid`, `actor_member_id` (`firestore.rules:993-1011`) | 가족 공유 | 끝난 것은 7일 뒤(`functions/src/lifecycle-retention.js:2`) |

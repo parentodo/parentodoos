@@ -30,7 +30,7 @@ Cloud Functions의 목적은 핵심 도메인 로직을 리버스 엔지니어�
 - 충돌이면 최대 32번 다시 시도한다 (`functions/src/invites.js:20-64`).
 - 쓰기는 `inviteShortCodes/{shortCode}` (`functions/src/invites.js:39-43`)와 `family/{familyId}/invites/{token}` (`functions/src/invites.js:44-54`) 두 곳이다.
 
-Rules는 특정 경로의 `get`/`exists`만 볼 수 있고 쿼리를 실행할 수 없다. 전역 색인 컬렉션 `inviteShortCodes`는 현재 어떤 규칙도 없어서 마지막 deny-all에 걸린다 (`parentodo-ios/firestore.rules:1543-1544`). 클라이언트에 이 컬렉션의 create를 열면 다른 가족의 코드를 선점하거나 충돌시킬 수 있다. 컬렉션 그룹 유일성 검사는 더더욱 표현할 수 없다. 초대 링크의 short code가 다른 가족과 겹치면 `lookupFamilyInvite`는 색인 문서 하나만 찾으므로 한쪽 초대는 영원히 도달 불가능해진다. 이것은 데이터 정합성 손실이고, Rules로 막을 수 없다.
+Rules는 특정 경로의 `get`/`exists`만 볼 수 있고 쿼리를 실행할 수 없다. 전역 색인 컬렉션 `inviteShortCodes`는 현재 어떤 규칙도 없어서 마지막 deny-all에 걸린다 (`parentodo-ios/firestore.rules:1524-1525`). 클라이언트에 이 컬렉션의 create를 열면 다른 가족의 코드를 선점하거나 충돌시킬 수 있다. 컬렉션 그룹 유일성 검사는 더더욱 표현할 수 없다. 초대 링크의 short code가 다른 가족과 겹치면 `lookupFamilyInvite`는 색인 문서 하나만 찾으므로 한쪽 초대는 영원히 도달 불가능해진다. 이것은 데이터 정합성 손실이고, Rules로 막을 수 없다.
 
 ### 1.2 `lookupFamilyInvite`: KEEP
 
@@ -82,7 +82,7 @@ Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/inde
 - `restoreTodos: false` 분기는 member 문서만 되돌린다 (`functions/src/members.js:73-116`).
 - `restoreTodos: true` 분기는 operation 재생을 확인하고 (`functions/src/members.js:121-134`), member revision을 검사하고 (`functions/src/members.js:141-146`), provenance가 맞는 Todo를 모아 (`functions/src/members.js:148-152`), lifecycle operation을 만들고 (`functions/src/members.js:153-161`), 청크 단위로 Todo를 복원하고 (`functions/src/members.js:163-218`), 마지막에 member를 되돌린다 (`functions/src/members.js:195-215`).
 
-`lifecycleOperations` 컬렉션은 클라이언트 쓰기가 금지되어 있다 (`parentodo-ios/firestore.rules:1507-1510`). 이 컬렉션이 재개 가능성과 멱등성을 담당한다. 클라이언트 배치는 500 쓰기 한도에 걸리고 중간 실패를 재개할 수 없다. 앱의 유일한 호출자는 항상 `restoreTodos: true`를 넘긴다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:55-60`, `parentodo-ios/Parentodo/Sources/Views/Setting/SettingView+Rows.swift:19`). false 분기만 옮기면 사용자 이득이 없는 분기 API가 생긴다.
+`lifecycleOperations` 컬렉션은 클라이언트 쓰기가 금지되어 있다 (`parentodo-ios/firestore.rules:1488-1491`). 이 컬렉션이 재개 가능성과 멱등성을 담당한다. 클라이언트 배치는 500 쓰기 한도에 걸리고 중간 실패를 재개할 수 없다. 앱의 유일한 호출자는 항상 `restoreTodos: true`를 넘긴다 (`parentodo-ios/Parentodo/Sources/Store/FamilyDataStoreLifecycleGuideMember.swift:55-60`, `parentodo-ios/Parentodo/Sources/Views/Setting/SettingView+Rows.swift:19`). false 분기만 옮기면 사용자 이득이 없는 분기 API가 생긴다.
 
 ## 2. `archiveMember` 이동 설계
 
@@ -111,7 +111,7 @@ Todo 아카이브 캐스케이드는 이 callable에 없다. `functions/src/inde
 
 ### 2.2 Rules 허용 목록
 
-변경 대상은 `parentodo-ios/firestore.rules`의 members 블록과 member 검증 함수다. invites 블록 (`parentodo-ios/firestore.rules:1527-1531`)과 family 블록 (`parentodo-ios/firestore.rules:1444-1451`)은 바뀌지 않는다.
+변경 대상은 `parentodo-ios/firestore.rules`의 members 블록과 member 검증 함수다. invites 블록 (`parentodo-ios/firestore.rules:1508-1512`)과 family 블록 (`parentodo-ios/firestore.rules:1425-1432`)은 바뀌지 않는다.
 
 `validMember`의 `hasOnly` 목록에는 #127에서 `revision`이 들어갔다 (`parentodo-ios/firestore.rules:1095-1107`). 서버만 이 필드를 쓰고 Admin SDK는 규칙을 우회하지만, 클라이언트가 이 필드를 지닌 Member를 편집하려면 목록에 있어야 한다. `validMember`는 `revision`이 정수일 때만 통과시킨다.
 
@@ -157,7 +157,7 @@ function validClientMemberArchive() {
 
 `isActiveParentActor`는 서버의 권한 검사와 맞춘다. `assertTransactionAuthority`는 활성 부모 목록, 사용자와 actor member의 연결, actor의 parent 역할과 미아카이브 상태를 본다 (`functions/src/adapter-core.js:24-29`). `isActiveParent`만 쓰면 이 중 일부가 빠진다. 기존 member 편집 규칙은 `isActiveParent`만 쓰지만, 이번 새 분기는 서버와 같은 강도로 맞춘다.
 
-members의 update 허용 목록은 다음과 같이 된다 (`parentodo-ios/firestore.rules:1464-1471`).
+members의 update 허용 목록은 다음과 같이 된다 (`parentodo-ios/firestore.rules:1445-1452`).
 
 ```diff
          allow update: if (

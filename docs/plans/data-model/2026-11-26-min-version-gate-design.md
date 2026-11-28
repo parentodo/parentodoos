@@ -62,7 +62,7 @@ match /appConfig/{platform} {
 }
 ```
 
-- 마지막 `match /{document=**}`(`firestore.rules:1543`) 앞에 둔다.
+- 마지막 `match /{document=**}`(`firestore.rules:1524`) 앞에 둔다.
 - 로그아웃 사용자도 읽는다(오너 결정 Q2). 로그인과 가족 생성도 쓰기이기 때문이다. 문서에는 비밀이 없다.
 
 ### 1.4 저장소 원본과 쓰는 스크립트

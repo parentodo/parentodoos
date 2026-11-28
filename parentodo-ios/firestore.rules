@@ -79,12 +79,12 @@ service cloud.firestore {
     }
 
     function isActiveParent(familyId) {
-      return isFamilyMember(familyId)
-        && ('active_parent_user_ids' in familyData(familyId))
-        && request.auth.uid in familyData(familyId).active_parent_user_ids
-        && !(('archived_parent_user_ids' in familyData(familyId))
-          && request.auth.uid in familyData(familyId).archived_parent_user_ids)
-        && !(('deleted_at' in familyData(familyId)) && familyData(familyId).deleted_at != null);
+      return signedIn() && exists(familyPath(familyId)) && activeParentOf(familyData(familyId));
+    }
+
+    function activeParentOf(family) {
+      return request.auth.uid in family.user_ids && request.auth.uid in family.get('active_parent_user_ids', [])
+        && !(request.auth.uid in family.get('archived_parent_user_ids', [])) && family.get('deleted_at', null) == null;
     }
 
     function isArchivedFamilyUser(familyId) {
@@ -1102,14 +1102,14 @@ service cloud.firestore {
         && data.keys().hasAll(['name', 'role'])
         && validOptionalCivilDate(data, 'birth_civil_date')
         && data.role in ['parent', 'child', 'extended']
-        && (!(('archived_at' in data) && data.archived_at != null) || data.archived_by is string)
-        && (!(('deleted_at' in data) && data.deleted_at != null) || data.scheduled_hard_delete_at != null) && data.get('revision', 0) is int && (data.get('restoring_archived_at', null) == null || data.restoring_archived_at is timestamp);
+        && (data.get('archived_at', null) == null || data.archived_by is string)
+        && (data.get('deleted_at', null) == null || data.scheduled_hard_delete_at != null) && data.get('revision', 0) is int && (data.get('restoring_archived_at', null) == null || data.restoring_archived_at is timestamp);
     }
     function validMemberSafeUpdate() {
-      return validMember(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'gender', 'birth_date', 'birth_civil_date', 'is_born', 'anchors', 'updated_at'
         ])
+        && validMember(request.resource.data)
         && keepsBirthCivilDateUnlessBirthDateChanges();
     }
 
@@ -1308,116 +1308,97 @@ service cloud.firestore {
     }
 
     function validFamilySafeUpdate(familyId) {
-      return isFamilyMember(familyId)
-        && hasOnlyFamilyFields(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updated_at']);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updated_at'])
+        && isFamilyMember(familyId)
+        && hasOnlyFamilyFields(request.resource.data);
     }
 
     function validSelfParentDepartureFamilyUpdate(familyId) {
+      let before = resource.data;
+      let after = request.resource.data;
       return signedIn()
         && exists(userPath(request.auth.uid))
         && isActiveParent(familyId)
-        && request.auth.uid in resource.data.user_ids
-        && request.auth.uid in resource.data.active_parent_user_ids
-        && !(('deleted_at' in resource.data) && resource.data.deleted_at != null)
-        && hasOnlyFamilyFields(request.resource.data)
-        && request.resource.data.user_ids is list
-        && request.resource.data.active_parent_user_ids is list
-        && request.resource.data.archived_parent_user_ids is list
-        && !(request.auth.uid in request.resource.data.user_ids)
-        && !(request.auth.uid in request.resource.data.active_parent_user_ids)
-        && request.auth.uid in request.resource.data.archived_parent_user_ids
-        && request.resource.data.user_ids.size() == resource.data.user_ids.size() - 1
-        && request.resource.data.user_ids.hasOnly(resource.data.user_ids)
-        && request.resource.data.active_parent_user_ids.size() == resource.data.active_parent_user_ids.size() - 1
-        && request.resource.data.active_parent_user_ids.hasOnly(resource.data.active_parent_user_ids)
-        && request.resource.data.archived_parent_user_ids.hasAll(resource.data.archived_parent_user_ids)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        && request.auth.uid in before.user_ids
+        && request.auth.uid in before.active_parent_user_ids
+        && before.get('deleted_at', null) == null
+        && hasOnlyFamilyFields(after)
+        && after.user_ids is list
+        && after.active_parent_user_ids is list
+        && after.archived_parent_user_ids is list
+        && departedFamily(after)
+        && after.user_ids.size() == before.user_ids.size() - 1
+        && after.user_ids.hasOnly(before.user_ids)
+        && after.active_parent_user_ids.size() == before.active_parent_user_ids.size() - 1
+        && after.active_parent_user_ids.hasOnly(before.active_parent_user_ids)
+        && after.archived_parent_user_ids.hasAll(before.archived_parent_user_ids)
+        && after.diff(before).affectedKeys().hasOnly([
           'user_ids', 'active_parent_user_ids', 'archived_parent_user_ids',
           'deleted_at', 'scheduled_hard_delete_at', 'deletion_requested_by', 'updated_at'
         ])
-        && validSelfParentDepartureFamilyDeletionFields()
         && validSelfParentDepartureUserAfter()
         && validSelfParentDepartureMemberAfter(familyId, currentUserMemberId());
     }
 
-    function validSelfParentDepartureFamilyDeletionFields() {
-      return (
-          request.resource.data.active_parent_user_ids.size() > 0
-          && request.resource.data.get('deleted_at', null) == null
-          && request.resource.data.get('scheduled_hard_delete_at', null) == null
-          && request.resource.data.get('deletion_requested_by', null) == null
-        )
-        || (
-          request.resource.data.active_parent_user_ids.size() == 0
-          && request.resource.data.deleted_at is timestamp
-          && request.resource.data.scheduled_hard_delete_at is timestamp
-          && request.resource.data.deletion_requested_by == request.auth.uid
-        );
-    }
-
     function validSelfParentDepartureUserAfter() {
       return existsAfter(userPath(request.auth.uid))
-        && userAfterData(request.auth.uid).family_id == null
-        && userAfterData(request.auth.uid).member_id == null;
+        && leftFamily(userAfterData(request.auth.uid));
+    }
+
+    function leftFamily(user) {
+      return user.family_id == null && user.member_id == null;
     }
 
     function validSelfParentDepartureMemberAfter(familyId, memberId) {
       return memberId is string
         && existsAfter(memberPath(familyId, memberId))
-        && memberAfterData(familyId, memberId).role == 'parent'
-        && memberAfterData(familyId, memberId).user_id == request.auth.uid
-        && memberAfterData(familyId, memberId).archived_at is timestamp
-        && memberAfterData(familyId, memberId).archived_by == request.auth.uid
-        && memberAfterData(familyId, memberId).deletion_reason == 'selfLeft'
-        && memberAfterData(familyId, memberId).deleted_at == null
-        && memberAfterData(familyId, memberId).scheduled_hard_delete_at == null;
+        && departedMember(memberAfterData(familyId, memberId));
     }
 
+    function departedMember(member) {
+      return member.role == 'parent'
+        && member.user_id == request.auth.uid
+        && member.archived_at is timestamp
+        && member.archived_by == request.auth.uid
+        && member.deletion_reason == 'selfLeft'
+        && member.deleted_at == null
+        && member.scheduled_hard_delete_at == null;
+    }
+
+    // isActiveParent and signedIn are checked by the members update rule before this runs.
     function validSelfParentDepartureMemberUpdate(familyId, memberId) {
-      return signedIn()
-        && exists(userPath(request.auth.uid))
-        && isActiveParent(familyId)
+      return exists(userPath(request.auth.uid))
         && memberId == currentUserMemberId()
-        && validMember(request.resource.data)
-        && resource.data.role == 'parent'
-        && resource.data.user_id == request.auth.uid
-        && validSelfParentDepartureUserAfter()
-        && validSelfParentDepartureFamilyAfter(familyId)
-        && request.resource.data.archived_at is timestamp
-        && request.resource.data.archived_by == request.auth.uid
-        && request.resource.data.deletion_reason == 'selfLeft'
-        && request.resource.data.deleted_at == null
-        && request.resource.data.scheduled_hard_delete_at == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'archived_at', 'archived_by', 'deletion_reason',
           'deleted_at', 'scheduled_hard_delete_at', 'updated_at'
-        ]);
+        ])
+        && departedMember(request.resource.data)
+        && validMember(request.resource.data)
+        && validSelfParentDepartureUserAfter()
+        && validSelfParentDepartureFamilyAfter(familyId);
     }
 
     function validSelfParentDepartureFamilyAfter(familyId) {
       return existsAfter(familyPath(familyId))
-        && !(request.auth.uid in familyAfterData(familyId).user_ids)
-        && !(request.auth.uid in familyAfterData(familyId).active_parent_user_ids)
-        && request.auth.uid in familyAfterData(familyId).archived_parent_user_ids
-        && validSelfParentDepartureFamilyDeletionFieldsAfter(familyId);
+        && departedFamily(familyAfterData(familyId));
     }
 
-    function validSelfParentDepartureFamilyDeletionFieldsAfter(familyId) {
-      return (
-          familyAfterData(familyId).active_parent_user_ids.size() > 0
-          && familyAfterData(familyId).get('deleted_at', null) == null
-          && familyAfterData(familyId).get('scheduled_hard_delete_at', null) == null
-          && familyAfterData(familyId).get('deletion_requested_by', null) == null
-        )
-        || (
-          familyAfterData(familyId).active_parent_user_ids.size() == 0
-          && familyAfterData(familyId).deleted_at is timestamp
-          && familyAfterData(familyId).scheduled_hard_delete_at is timestamp
-          && familyAfterData(familyId).deletion_requested_by == request.auth.uid
+    // The family as the departure leaves it: the request data on the family write, getAfter on the other writes.
+    function departedFamily(family) {
+      return !(request.auth.uid in family.user_ids)
+        && !(request.auth.uid in family.active_parent_user_ids)
+        && request.auth.uid in family.archived_parent_user_ids
+        && (
+          family.active_parent_user_ids.size() > 0
+            ? family.get('deleted_at', null) == null
+              && family.get('scheduled_hard_delete_at', null) == null
+              && family.get('deletion_requested_by', null) == null
+            : family.deleted_at is timestamp
+              && family.scheduled_hard_delete_at is timestamp
+              && family.deletion_requested_by == request.auth.uid
         );
     }
-
     function hasOnlyFamilyFields(data) {
       return data.keys().hasOnly([
         'created_by', 'user_ids', 'active_parent_user_ids', 'archived_parent_user_ids',
@@ -1462,12 +1443,12 @@ service cloud.firestore {
         );
         // S8: a Member anonymized by account deletion keeps its empty name.
         allow update: if resource.data.get('deletion_reason', null) != 'accountDeleted'
+          && isActiveParent(familyId)
           && (
-            (
-              isActiveParent(familyId)
-              && validMemberSafeUpdate()
+            validMemberSafeUpdate()
+            || validSelfParentDepartureMemberUpdate(
+              familyId, memberId
             )
-            || validSelfParentDepartureMemberUpdate(familyId, memberId)
           );
         allow delete: if false;
       }

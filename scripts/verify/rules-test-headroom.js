@@ -44,7 +44,7 @@ function padExpression(clauses) {
 
 function padRules(rules, predicates, expression) {
   return predicates.reduce((padded, name) => {
-    const pattern = new RegExp(`(function ${name}\\([^)]*\\) \\{\\s*return )`, "g");
+    const pattern = new RegExp(`(function ${name}\\([^)]*\\) \\{(?:\\s*let [^;]*;)*\\s*return )`, "g");
     const matches = padded.match(pattern) || [];
     if (matches.length !== 1) throw new Error(`headroom anchor ${name} matched ${matches.length} times`);
     return padded.replace(pattern, (head) => `${head}${expression} && `);

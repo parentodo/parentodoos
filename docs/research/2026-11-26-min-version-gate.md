@@ -18,7 +18,7 @@
 
 - iOS Sources, `functions/src`, `firestore.rules`에서 `CFBundleShortVersionString|CFBundleVersion|appVersion|buildNumber|minVersion|RemoteConfig|forceUpdate`를 grep하면 0건이다.
 - Firebase Remote Config SDK는 링크하지 않는다(`parentodo-ios/project.yml`의 dependencies에 없음).
-- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(`firestore.rules:1543`)이 나머지를 막는다.
+- 앱 설정용 Firestore 문서도 없다. Rules에 `config` 같은 match가 없고, 마지막 `match /{document=**}`(`firestore.rules:1524`)이 나머지를 막는다.
 - 쓰기에 앱 버전이나 빌드 번호를 싣지 않는다. callable 요청 헤더도 `Content-Type`과 `Authorization`뿐이다(`Sources/Repositories/TodoLifecycleAPIClientTransport.swift:13-14`).
 
 ### 1.2 빌드 번호는 단조 증가가 아니다

@@ -45,14 +45,14 @@
 
 세 가지가 클라이언트로 옮길 수 없다.
 
-1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1496`). catch-all 규칙이 나머지를 거부한다.
-2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1509-1511`).
+1. 최상위 `guides/{guideId}` 문서를 읽어 승인 버전과 해시를 검증한다 (`functions/src/guide-upgrade.js:37`, `approvedGuideVersion`). Rules에는 최상위 `guides` 규칙이 없고 family 하위 `guides`만 읽을 수 있다 (`firestore.rules:1477`). catch-all 규칙이 나머지를 거부한다.
+2. `lifecycleOperations`를 만들고 청크로 갱신한다 (`guide-upgrade-apply.js`, `createLifecycleOperation`). Rules는 이 컬렉션을 `write: if false`로 막는다 (`firestore.rules:1490-1492`).
 3. Guide 항목, 아이 anchor, 발행 해시로 Todo 페이로드를 계산하고 `pending_generation`을 쓴다. `validGuideTodoCreate`도 `validTodoDetailsUpdate`도 `pending_generation`을 허용하지 않는다.
 
 ### resolveCustomTodoWindow: KEEP
 
 - 서버는 같은 트랜잭션에서 권한을 확인하고 `family/{familyId}/customTodoReceipts/{todoId}`를 쓴다 (`functions/src/custom-todos.js:89`).
-- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1522-1524`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
+- Rules는 `customTodoReceipts`를 `write: if false`로 막고 (`firestore.rules:1503-1505`), Todo 생성은 영수증의 창 값과 Todo의 창 값이 정확히 같을 때만 허용한다 (`validCustomTodoCreate`).
 - 영수증 쓰기를 열면 클라이언트가 스스로 창을 인증할 수 있다. 퍼지 날짜 해석이 제품 가치이므로 서버에 남긴다.
 
 ### commitChainShift: KEEP
