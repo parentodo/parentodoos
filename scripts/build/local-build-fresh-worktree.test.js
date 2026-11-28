@@ -131,3 +131,15 @@ test("the fixture's git calls and the gate read no global git config", async (t)
   const ran = fs.existsSync(marker) ? fs.readFileSync(marker, "utf8") : "";
   assert.equal(ran, "", "a hook from the global git config ran");
 });
+
+for (const linked of ["parentodo-ios/Parentodo/Resources", "parentodo-ios/Parentodo"]) {
+  test(`local-build.sh --gate refuses ${linked} as a symlink out of the checkout and writes nothing outside`, async (t) => {
+    const lane = freshWorktree(t);
+    const outside = path.join(lane.parent, "outside");
+    fs.renameSync(path.join(lane.worktree, linked), outside);
+    fs.symlinkSync(outside, path.join(lane.worktree, linked));
+    const before = fs.readdirSync(outside, { recursive: true }).sort();
+    await assertRefused(lane, `${path.join(lane.worktree, "parentodo-ios/Parentodo/Resources")} is missing or resolves outside`);
+    assert.deepEqual(fs.readdirSync(outside, { recursive: true }).sort(), before, "the copy went through the symlink");
+  });
+}
