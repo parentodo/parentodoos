@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by review-receipt.sh: which shape a two-parent merge has, and the content rule of a pull. Uses is_ancestor.
+# Sourced by review-receipt.sh: which shape a two-parent merge has, and the content rule of a pull.
 
 # The merge direction that needs a receipt of its own: the integration line takes a lane. Range mode passes the range
 # start as RANGE_BASE: every merge of a train has it in its first parent, a lane that merged dev/build into itself (even
@@ -14,7 +14,7 @@ on_integration_line() {
 # The shapes of a two-parent merge, each with its verdict in verify_with:
 #   line  the line took a lane: no own content, and a receipt of the merged parent covers the merge.
 #   pull  range mode, the range start is not in the first parent, and the merged parent is the tip of
-#         refs/remotes/origin/dev/build (by that full name only): a non-fast-forward pull of origin, as of a Docs Bot
+#         refs/remotes/origin/dev/build (by that full name only): a non-fast-forward pull of origin, such as a Docs Bot
 #         commit. The line rule, and the merge is git's clean merge of its parents (is_clean_merge).
 #   lane  anything else, such as a lane that merged dev/build into itself: only a receipt of the merge itself covers it.
 merge_shape() { # <first parent> <merged parent>

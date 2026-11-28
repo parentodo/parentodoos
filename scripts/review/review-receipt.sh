@@ -229,10 +229,8 @@ verify_with() {
   for file in "${found[@]}"; do if is_self_receipt "$file"; then receipts+=("$file"); fi; done
 
   local r_base r_head r_verdict base_fail="" cover_fail="" verdict_fail="" self_fail="" own_fail="" rejected=""
-  # A merge the line made (merge_shape line or pull) combines one already receipted side with the line and changes
-  # nothing of its own, so that side's receipt covers the merge. A lane merging the line INTO itself has shape lane: its
-  # own side is unreviewed, so it keeps needing its own receipt and inherits no other lane's approval. Without this rule
-  # every lane merge made the next lane's merge unmergeable.
+  # A line or pull merge changes nothing of its own, so the receipt of its merged side covers it. A lane merge needs
+  # its own receipt.
   local parent_list first_parent merged_parent own_paths shape=lane
   parent_list="$(git rev-list --parents -n 1 "$rev_sha" 2>/dev/null | cut -d' ' -f2-)"
   if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
