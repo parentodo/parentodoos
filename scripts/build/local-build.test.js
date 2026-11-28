@@ -1579,4 +1579,71 @@ test("a TERM while the emulators start stops the emulator suite the run spawned"
   assert.throws(() => process.kill(pid, 0), "the emulator suite outlived the TERM");
 });
 
+// The pin above fakes the lib's cleanup, so it cannot see the real ownership checks (_EMU_I_STARTED, the owner file,
+// the command line and cwd of the pid) refuse the stop. This one runs the real emulator-lib.sh against a fake firebase
+// that never becomes ready, and sends the TERM while the real readiness wait runs.
+test("a TERM in the real emulator-lib readiness wait stops the firebase it spawned", async (t) => {
+  const fixture = makeFixture(t);
+  const devDir = path.join(fixture.root, "scripts", "dev");
+  for (const name of fs.readdirSync(path.join(__dirname, "..", "dev"))) {
+    if (/^emulator-.*\.sh$/.test(name)) fs.copyFileSync(path.join(__dirname, "..", "dev", name), path.join(devDir, name));
+  }
+  fs.writeFileSync(path.join(fixture.root, "firebase.json"), '{"firestore":{"rules":"firestore.rules"}}\n');
+  fs.writeFileSync(path.join(fixture.root, ".firebaserc"), '{"projects":{"default":"parentodo-4e4c6"}}\n');
+  // The lib's state lives in /tmp/parentodo-emulators-<repo dir name>; the fixture's mkdtemp name keeps it its own.
+  t.after(() => {
+    for (const name of fs.readdirSync("/tmp")) {
+      if (name.startsWith(`parentodo-emulators-${path.basename(fixture.root)}`)) fs.rmSync(path.join("/tmp", name), { recursive: true, force: true });
+    }
+  });
+  // No port has a listener, so another lane's suite on this Mac is neither reused nor refused; the cwd lookup of
+  // emulator_pid_is_owned still reads the real process.
+  writeExecutable(path.join(fixture.binDir, "lsof"), [
+    "#!/bin/bash",
+    'case " $* " in *" -d cwd "*) exec /usr/sbin/lsof "$@" ;; esac',
+    "exit 1",
+    "",
+  ].join("\n"));
+  const spawnedFile = path.join(fixture.root, "firebase.spawned");
+  writeExecutable(path.join(fixture.binDir, "firebase"), [
+    "#!/bin/bash",
+    'echo "fake firebase $*"',
+    'echo "$$" > "$FAKE_FIREBASE_SPAWNED.tmp" && mv "$FAKE_FIREBASE_SPAWNED.tmp" "$FAKE_FIREBASE_SPAWNED"',
+    "for _ in $(/usr/bin/seq 1 300); do /bin/sleep 1; done",
+    "",
+  ].join("\n"));
+  let child;
+  let firebasePid;
+  t.after(() => { if (firebasePid) { try { process.kill(firebasePid, "SIGKILL"); } catch {} } });
+  let live = "";
+  const run = runLocalBuild(fixture, {
+    args: ["--skip-preflight", "--phase", "integration"],
+    environment: {
+      FAKE_FIREBASE_SPAWNED: spawnedFile,
+      PARENTODO_EMULATOR_PORT_OFFSET: "",
+      PARENTODO_EMULATOR_STALL_SECONDS: "600",
+    },
+    onSpawn: (spawned) => { child = spawned; spawned.stdout.on("data", (chunk) => { live += chunk; }); },
+  });
+  const ended = run.then(() => true, () => true);
+  while (!fs.existsSync(spawnedFile) || !/Waiting for emulators to be ready/.test(live)) {
+    assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(r, 50))]), undefined, `local-build.sh ended before the readiness wait:\n${live}`);
+  }
+  firebasePid = Number(fs.readFileSync(spawnedFile, "utf8").trim());
+  const command = execFileSync("/bin/ps", ["-p", String(firebasePid), "-o", "command="], { encoding: "utf8" });
+  assert.match(command, /firebase.*emulators:start.*--project.*parentodo-4e4c6/, "the fake firebase has the command line of a real start");
+  process.kill(child.pid, "SIGTERM");
+  const result = await run;
+  const output = result.stdout + result.stderr;
+  assert.notEqual(result.status, 0, output);
+  assert.doesNotMatch(output, /Emulators ready|died before it was ready|start is stalled|Failed to start Firebase emulators/, "the TERM landed in the readiness wait");
+  let alive = true;
+  for (let waited = 0; alive && waited < 5000; waited += 50) {
+    try { process.kill(firebasePid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { alive = false; }
+  }
+  assert.equal(alive, false, `the firebase the run spawned outlived the TERM:\n${output}`);
+  assert.match(output, /Stopping Firebase emulators/);
+  assert.doesNotMatch(output, /Refusing to signal|Skipping emulator cleanup/);
+});
+
 runCases();
