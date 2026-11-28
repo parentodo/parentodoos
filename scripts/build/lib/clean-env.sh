@@ -58,7 +58,10 @@ clean_env() {
       all | "$scope") clean_env_patterns+=("$pattern") ;;
       row) [ "$scope" != runner ] || clean_env_patterns+=("$pattern") ;;
       dropped) clean_env_drops+=("$pattern") ;;
-      path) path="${path:+$path:}$pattern" ;;
+      path)
+        case "$pattern" in '~/'*) pattern="$home/${pattern#'~/'}" ;; esac
+        path="${path:+$path:}$pattern"
+        ;;
       fence:*)
         case "$value" in '~/'*) value="$home/${value#'~/'}" ;; esac
         case ",${line_scope#fence:}," in *",$scope,"*) fences+=("$pattern=$value") ;; esac

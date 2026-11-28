@@ -18,8 +18,9 @@ const entries = fs.readFileSync(TABLE, "utf8").split("\n").flatMap((line, i) => 
   return [fence ? { name, scope: "fence", fence, value: words[0], reason: reason.join(" ") } : { name, scope, reason: reason.join(" ") }];
 });
 
-const MACHINE = { PATH: entries.filter((e) => e.scope === "path").map((e) => e.name).join(":"), HOME: os.userInfo().homedir };
-const fenceValue = (value) => (value.startsWith("~/") ? path.join(MACHINE.HOME, value.slice(2)) : value);
+const HOME = os.userInfo().homedir;
+const underHome = (value) => (value.startsWith("~/") ? path.join(HOME, value.slice(2)) : value);
+const MACHINE = { PATH: entries.filter((e) => e.scope === "path").map((e) => underHome(e.name)).join(":"), HOME };
 const machineNames = entries.filter((e) => e.scope === "machine").map((e) => e.name).sort().join(" ");
 if (machineNames !== "HOME PATH") throw new Error(TABLE + ": the machine lines are HOME and PATH, got: " + machineNames);
 
@@ -30,7 +31,7 @@ const matches = (entry, name) => {
 };
 const allowed = (name, scope) => !entries.some((e) => e.scope === "dropped" && matches(e, name))
   && entries.some((e) => (e.scope === "all" || e.scope === scope || (scope === "runner" && e.scope === "row")) && matches(e, name));
-const fences = (scope) => Object.fromEntries(entries.filter((e) => e.scope === "fence" && e.fence.includes(scope)).map((e) => [e.name, fenceValue(e.value)]));
+const fences = (scope) => Object.fromEntries(entries.filter((e) => e.scope === "fence" && e.fence.includes(scope)).map((e) => [e.name, underHome(e.value)]));
 const cleanEnv = (env, scope) => ({ ...Object.fromEntries(Object.entries(env).filter(([name]) => allowed(name, scope))), ...MACHINE, ...fences(scope) });
 
 module.exports = { entries, matches, allowed, cleanEnv };

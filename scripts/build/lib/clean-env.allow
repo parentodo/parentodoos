@@ -2,18 +2,19 @@
 # gate-runner.js; they hand each row its names, so the row lines pass there too), dropped (read there, dropped on
 # purpose), machine (set from this Mac, never from the caller), path (a folder of that PATH, in order).
 # A fence line is <name> fence:<scope>,... <value> <reason>: in those scopes the name has that value, whatever the
-# caller sets; a value that starts with ~/ is under the passwd home.
+# caller sets. A fence value or path line that starts with ~/ is under the passwd home.
 # A name that ends in * matches by prefix and one that starts with * by suffix. A dropped line wins over every other
 # line that matches, except a fence line.
 # Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks and run-merge-gate.sh).
 PATH                                     machine the path lines below: a fake dirname or node first on a caller's PATH ran in the hooks and rows
 HOME                                     machine this user's passwd entry (id -P, os.userInfo): a caller's HOME picked the ~/.local/bin/buildslot of a build row
 /opt/homebrew/bin                        path   Homebrew on the M4: node, npm, python3, swiftlint, xcodegen, firebase, gh
-/usr/local/bin                           path   Homebrew on the Intel Macs (imac, opti)
+/usr/local/bin                           path   Homebrew on an Intel Mac: node on andph
 /usr/bin                                 path   git, ruby, java, xcrun, jq and the other macOS tools
 /bin                                     path   bash, sh and the core tools
 /usr/sbin                                path   system tools
 /sbin                                    path   system tools
+~/.local/bin                             path   per-user tools: node, npm, npx linked from nvm on opti, imac and acer; swiftlint, xcodegen; last, so it shadows no system folder
 USER                                     all    the user name tools such as git and simctl read
 LOGNAME                                  all    the login name, the same as USER
 SHELL                                    all    the user's shell, read by tools that start one
