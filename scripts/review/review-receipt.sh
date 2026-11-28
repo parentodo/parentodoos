@@ -392,7 +392,7 @@ cmd_verify_report_one() {
       self_fail="${self_fail:-$SELF_REASON}"
     done
   fi
-  if [ -z "$covering" ] && [ -n "$landing_from" ] && chain_reports "$rev_sha" "$landing_from" "$landing_to"; then return; fi
+  if chain_reports_for "$rev_sha" "$landing_from" "$landing_to" "$covering"; then return; fi
   [ -n "$covering" ] || [ -z "$self_fail" ] || fail "$self_fail"
   if [ -z "$covering" ]; then
     # A lane merging dev/build often merges a merge commit made there. verify accepts such a merge through the

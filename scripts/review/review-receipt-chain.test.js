@@ -307,6 +307,45 @@ test("N11 the merge hook reads every link's report: a missing middle report refu
   assert.match(outputOf(hook), /review-[0-9a-f]{12}\.md but that file does not exist/);
 });
 
+// D0..a and a..b are independent and the last link ends at the merged head, so a receipt names it. The hook must still
+// read the reports of every link, not only the one that names the head.
+for (const [name, gone, reason] of [
+  ["review report", (repo, a) => path.join(repo, ".git", `review-${a.slice(0, 12)}.md`), /review-[0-9a-f]{12}\.md but that file does not exist/],
+  ["lane report", (repo, a) => path.join(repo, `lane-${a.slice(0, 12)}.md`), /lane report .*lane-[0-9a-f]{12}\.md but that file does not exist/],
+]) {
+  test(`N13 a missing middle ${name} refuses when the last link names the merged head`, (t) => {
+    const repo = integrationRepo(t, "dev/build");
+    const d0 = git(repo, "rev-parse", "HEAD");
+    git(repo, "checkout", "-q", "-b", "lane");
+    const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+    ok(link(repo, `${d0}..${a}`));
+    const b = commitFiles(repo, "B code", { "functions/src/b.js": "1\n" });
+    ok(link(repo, `${a}..${b}`));
+    git(repo, "checkout", "-q", "dev/build");
+    commit(repo, "dev/build moved");
+    fs.rmSync(gone(repo, a));
+    const hook = mergeThroughHook(repo, "lane");
+    assert.notEqual(hook.status, 0, "merge hook must refuse");
+    assert.match(outputOf(hook), reason);
+  });
+}
+
+test("N14 an independent REQUEST_CHANGES at the landed head refuses although a self link runs past it", (t) => {
+  const repo = integrationRepo(t, "dev/build");
+  const d0 = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "lane");
+  const a = commitFiles(repo, "A code", { "functions/src/a.js": "1\n" });
+  ok(link(repo, `${d0}..${a}`));
+  const b = commitFiles(repo, "B docs", { "docs/b.md": "# b\n" });
+  ok(link(repo, `${d0}..${b}`, { verdict: "REQUEST_CHANGES" }));
+  commitFiles(repo, "C docs", { "docs/c.md": "# c\n" });
+  ok(link(repo, `${a}..HEAD`, { self: true }));
+  git(repo, "branch", "-q", "mid", b);
+  git(repo, "checkout", "-q", "dev/build");
+  commit(repo, "dev/build moved");
+  refusedEverywhere(repo, "mid", new RegExp(`(verdict is REQUEST_CHANGES for|an independent receipt rejects) ${b.slice(0, 12)}`));
+});
+
 test("N12 a link file whose name is not its head", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const d0 = git(repo, "rev-parse", "HEAD");

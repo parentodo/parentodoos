@@ -57,6 +57,8 @@ receipt_chain() {
   shift 2
   CHAIN_LINKS=()
   CHAIN_REASON=""
+  # A rejection of the commit that lands stands even when a self link runs past it.
+  [ -z "$(independent_rejection "$anchor")" ] || { CHAIN_REASON="an independent receipt rejects ${anchor:0:12}"; return 1; }
   local -a cands=()
   # The receipts that can end a chain at anchor are among those that can cover it, which one pass lists.
   if listed="$(covering_candidates "$anchor" "$@")"; then
@@ -103,12 +105,26 @@ chain_landing_ok() {
   landed="$(cd "$root" && node "$SCRIPT_DIR/../verify/lib/changed-paths.js" --from "$first_parent" --to "$rev")" \
     && changed="$(cd "$root" && node "$SCRIPT_DIR/../verify/lib/changed-paths.js" --from "$CHAIN_FIRST_BASE" --to "$merged")" \
     || { CHAIN_REASON="cannot list the paths the merge lands (scripts/verify/lib/changed-paths.js failed)"; return 1; }
-  extra="$(LC_ALL=C comm -23 <(printf '%s\n' "$landed" | LC_ALL=C sort) <(printf '%s\n' "$changed" | LC_ALL=C sort) | sed '/^$/d')"
+  landed="$(printf '%s\n' "$landed" | LC_ALL=C sort)" && changed="$(printf '%s\n' "$changed" | LC_ALL=C sort)" \
+    && extra="$(LC_ALL=C comm -23 <(printf '%s\n' "$landed") <(printf '%s\n' "$changed"))" \
+    || { CHAIN_REASON="cannot compare the paths the merge lands with the paths the chain changed"; return 1; }
+  extra="${extra#$'\n'}"
   [ -z "$extra" ] || { CHAIN_REASON="the merge lands paths no chain link changed (a stale copy from the lane):"$'\n'"$extra"; return 1; }
   [ "$CHAIN_ALL_SELF" = 0 ] || self_eligible "$first_parent" "$rev" || { CHAIN_REASON="$SELF_REASON"; return 1; }
 }
 
 chain_print() { printf '%s: APPROVE receipt chain of %s links from %s covers %s\n' "$PROG" "${#CHAIN_LINKS[@]}" "$CHAIN_FIRST_BASE" "$1"; }
+
+# chain_reports_for <rev> <landing from> <landing to> <covering>: verify-report through a chain when no single receipt
+# covers the landing. A receipt that names rev but starts above <landing from> is only the chain's last link, so every
+# link's reports are read, and no chain is a refusal. Returns 1 when the caller's single receipt stands.
+chain_reports_for() {
+  [ -n "$2" ] || return 1
+  [ -z "$4" ] || ! is_ancestor "$(field baseSha "$4")" "$2" || return 1
+  ! chain_reports "$1" "$2" "$3" || return 0
+  [ -z "$4" ] || fail "receipt $4 starts above ${2:0:12} and no receipt chain covers the landing${CHAIN_REASON:+ (chain: $CHAIN_REASON)}"
+  return 1
+}
 
 # chain_reports <rev> <landing from> [<landing to>]: for verify-report, the chain from the whole store and then every
 # link's report, each checked against its own head. Fails without output when no chain covers rev.
