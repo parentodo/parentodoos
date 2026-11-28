@@ -24,7 +24,7 @@ PREFLIGHT_DD_HANDOFF="/tmp/parentodo-preflight-dd-path.$$"
 PREFLIGHT_DD_HANDOFF_OWNED=false
 PREFLIGHT_DD_PATH=""
 DERIVED_DATA_PATH=""
-EMULATORS_STARTED=false
+EMULATOR_CLEANUP_ARMED=false
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 DEVICE=false
@@ -161,7 +161,7 @@ cleanup_local_build() {
   local exit_status=$?
   bg_stop_all
   replay_release_simulators
-  if [ "$EMULATORS_STARTED" = true ]; then
+  if [ "$EMULATOR_CLEANUP_ARMED" = true ]; then
     cleanup_emulators || true
   fi
   cleanup_preflight_handoff

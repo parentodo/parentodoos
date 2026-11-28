@@ -1540,8 +1540,6 @@ test("the exit stop leaves the emulators it started to cleanup_emulators", async
 });
 
 
-// Ledger 2026-11-26: stopping a local-build with TERM left its emulator running (3.5 h). The start spawns the suite and
-// then waits for it to be ready; a TERM in that wait must still stop the suite this run spawned.
 test("a TERM while the emulators start stops the emulator suite the run spawned", async (t) => {
   const fixture = makeFixture(t);
   const emulatorLog = path.join(fixture.root, "emulator.log");
@@ -1579,9 +1577,6 @@ test("a TERM while the emulators start stops the emulator suite the run spawned"
   assert.throws(() => process.kill(pid, 0), "the emulator suite outlived the TERM");
 });
 
-// The pin above fakes the lib's cleanup, so it cannot see the real ownership checks (_EMU_I_STARTED, the owner file,
-// the command line and cwd of the pid) refuse the stop. This one runs the real emulator-lib.sh against a fake firebase
-// that never becomes ready, and sends the TERM while the real readiness wait runs.
 test("a TERM in the real emulator-lib readiness wait stops the firebase it spawned", async (t) => {
   const fixture = makeFixture(t);
   const devDir = path.join(fixture.root, "scripts", "dev");
@@ -1590,14 +1585,11 @@ test("a TERM in the real emulator-lib readiness wait stops the firebase it spawn
   }
   fs.writeFileSync(path.join(fixture.root, "firebase.json"), '{"firestore":{"rules":"firestore.rules"}}\n');
   fs.writeFileSync(path.join(fixture.root, ".firebaserc"), '{"projects":{"default":"parentodo-4e4c6"}}\n');
-  // The lib's state lives in /tmp/parentodo-emulators-<repo dir name>; the fixture's mkdtemp name keeps it its own.
   t.after(() => {
     for (const name of fs.readdirSync("/tmp")) {
       if (name.startsWith(`parentodo-emulators-${path.basename(fixture.root)}`)) fs.rmSync(path.join("/tmp", name), { recursive: true, force: true });
     }
   });
-  // No port has a listener, so another lane's suite on this Mac is neither reused nor refused; the cwd lookup of
-  // emulator_pid_is_owned still reads the real process.
   writeExecutable(path.join(fixture.binDir, "lsof"), [
     "#!/bin/bash",
     'case " $* " in *" -d cwd "*) exec /usr/sbin/lsof "$@" ;; esac',

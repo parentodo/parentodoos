@@ -24,8 +24,8 @@ if phases_need_emulators; then
   [ -n "${BUILD_SLOT:-}" ] || bg_wait "Firestore rules suite"
   bg_check
 
-  # Start emulators for integration tests (set first: a TERM in the start's wait must reach cleanup_emulators)
-  EMULATORS_STARTED=true
+  # Start emulators for integration tests
+  EMULATOR_CLEANUP_ARMED=true
   if ! start_or_reuse_emulators "$REPO_DIR"; then
     log "ERROR: Failed to start Firebase emulators — aborting"
     exit 1
