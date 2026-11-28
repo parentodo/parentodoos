@@ -3,7 +3,6 @@
 ATTACK_FIX="Fix: attack again with a fresh subagent whose prompt is the output of 'review-receipt.sh prereview-brief --head <head>' and nothing else, send it no message while it runs, and record again; or get an independent review."
 
 PROVED_NONE='^Proved:[[:space:]]*[Nn][Oo][Nn][Ee][.]?[[:space:]]*$'
-LIST_BULLET='^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]'
 attack_verdict_rule() {
   local copy="$1" head="$2" verdict="$3" last line lines=() i start=-1 proved=-1 count=0 at=1 problem="" end=0 seen=0
   local -a want=("Unproven:" "Out of scope:")

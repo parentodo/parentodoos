@@ -55,12 +55,14 @@ names_commit() {
   return 1
 }
 
+LIST_BULLET='^[[:blank:]]*([-*+]|[0-9]+[.)])[[:blank:]]'
+
 # The "Unproven" and "Out of scope" lists of a report. Prints "unproven <line>: <text>" for the first non-empty Unproven
 # entry and "no-reason <line>: <text>" for the first Out of scope entry with no reason. Entries such as "none" or "없음"
 # are empty. A reason follows the item on the same line after " — ", " – ", " -- ", ": " or " because ". A bullet never
 # opens the Out of scope list, so a bullet inside an Unproven list that starts with "out of scope" stays an Unproven entry.
 report_list_problems() {
-  LC_ALL=C awk '
+  LC_ALL=C awk -v bullet_re="$LIST_BULLET" '
     function clean(s) { gsub(/[*_`]/, "", s); gsub(/^[ \t>#-]*([0-9]+[.)])?[ \t]*/, "", s); gsub(/[ \t.:]+$/, "", s); return s }
     function empty(s) {
       s = tolower(clean(s))
@@ -73,7 +75,7 @@ report_list_problems() {
       if (list == "o" && !o && !reasoned(s)) { print "no-reason " NR ": " line; o = 1 }
     }
     {
-      line = $0; low = tolower(line); section = ""; bullet = line ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/
+      line = $0; low = tolower(line); section = ""; bullet = line ~ bullet_re
       if (low ~ /^[ \t>#*_-]*unproven/ && low !~ /^[ \t>#*_-]*unproven[a-z]/) section = "u"
       if (!bullet && low ~ /^[ \t>#*_-]*out[ -]of[ -]scope/ && low !~ /^[ \t>#*_-]*out[ -]of[ -]scope[a-z]/) section = "o"
       if (section != "") {
