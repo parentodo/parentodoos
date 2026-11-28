@@ -81,8 +81,8 @@ test("a lane recorded at T1 is refused when the landing takes its copy of a T3 f
 });
 
 test("with the answer of the tier stub every attack receipt is refused, at record and at every landing check", (t) => {
-  const { repo, base, head } = lane(t, { tiers: { raw: "T3\\nunknown\\nreview tier tool not installed\\n" }, record: false });
-  const stub = /ATTACK-TIER: .*T3 .*review tier tool not installed/;
+  const { repo, base, head } = lane(t, { tiers: { raw: "T3\\nunknown\\nThe base 000000000000 has no tier tool (scripts/verify/risk-tier.js).\\n" }, record: false });
+  const stub = /ATTACK-TIER: .*T3 .*has no tier tool/;
   git(repo, "checkout", "-q", "lane");
   refused(recordAttack(repo, base + ".." + head), stub);
   forgeAttack(repo, base, head);

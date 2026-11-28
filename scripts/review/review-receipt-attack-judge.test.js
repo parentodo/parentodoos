@@ -118,12 +118,12 @@ test("admit-attack prints the tier of a range the base tool admits, and refuses 
 
 test("the tier stub refuses every range", (t) => {
   const { repo } = attackRepo(t, null);
-  fs.rmSync(path.join(repo, "scripts/verify/diff-risk.js"), { force: true });
+  fs.rmSync(path.join(repo, "scripts/verify/risk-tier.js"), { force: true });
   git(repo, "add", "-A");
-  git(repo, ...fx.SETUP_COMMIT, "-m", "no tier tool yet");
+  git(repo, ...fx.SETUP_COMMIT, "--allow-empty", "-m", "no tier tool yet");
   git(repo, "branch", "-f", "dev/build");
   commitFiles(repo, "docs", { "docs/a.md": "a\n" });
-  refused(preview(repo), /ATTACK-TIER: .* is T3 \(unknown: review tier tool not installed\)/);
+  refused(preview(repo), /ATTACK-TIER: .* is T3 \(unknown: The base [0-9a-f]{12} has no tier tool \(scripts\/verify\/risk-tier\.js\)\.\)/);
 });
 
 test("only a clean answer of the tier interface counts; anything else is T3", (t) => {

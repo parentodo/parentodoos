@@ -168,10 +168,25 @@ test("transcript.js read-file accepts only a Read tool_use of the exact path", (
   assert.equal(spawnSync("node", [reader, "read-file", "no-such-session-1", "/a"], { encoding: "utf8", env: gitEnv() }).status, 3);
 });
 
-test("risk_tier fails closed to T3 and prints three lines", () => {
-  const out = spawnSync("bash", ["-c", 'SCRIPT_DIR="' + __dirname + '"; source "$SCRIPT_DIR/lib/risk-tier.sh"; risk_tier HEAD HEAD'], { encoding: "utf8" });
-  assert.equal(out.status, 0, out.stderr);
-  assert.equal(out.stdout, "T3\nunknown\nreview tier tool not installed\n");
+test("risk_tier fails closed to T3 and prints three lines", (t) => {
+  const repo = makeRepo(t);
+  const tierOf = (base, head) => {
+    const out = spawnSync("bash", ["-c", 'source "$1"; risk_tier "$2" "$3"', "_", path.join(__dirname, "lib", "risk-tier.sh"), base, head], { cwd: repo, encoding: "utf8", env: gitEnv() });
+    assert.equal(out.status, 0, out.stderr);
+    return out.stdout;
+  };
+  const tool = (body) => {
+    fs.mkdirSync(path.join(repo, "scripts", "verify"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "scripts", "verify", "risk-tier.js"), body);
+    return commit(repo, "tier tool");
+  };
+  const none = git(repo, "rev-parse", "HEAD");
+  const rated = tool('console.log("TIER=T0\\nTOKENS=docs\\nREASON=fixture rates T0")\n');
+  const failing = tool("process.exit(1)\n");
+  assert.equal(tierOf(rated, rated), "T0\ndocs\nfixture rates T0\n");
+  assert.equal(tierOf(none, rated), `T3\nunknown\nThe base ${none.slice(0, 12)} has no tier tool (scripts/verify/risk-tier.js).\n`);
+  assert.equal(tierOf(failing, failing), `T3\nunknown\nThe tier tool for the base ${failing.slice(0, 12)} gave no verdict.\n`);
+  assert.equal(tierOf("no-such-commit", rated), "T3\nunknown\nThe range needs two commits, <base> and <head>.\n");
 });
 
 const pinOf = () => fs.readFileSync(path.join(__dirname, "lib", "prereview-rules.sh"), "utf8").match(/^PREREVIEW_RULE_COMMIT=([0-9a-f]{40})$/m)?.[1];
