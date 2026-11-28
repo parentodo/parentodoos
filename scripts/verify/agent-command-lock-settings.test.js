@@ -139,6 +139,11 @@ test("refuses the internals of the dev/build lock run by hand", () => {
     "GATE_HOLD_MEMBER_LOCK=/tmp/x.session perl scripts/build/lib/gate-hold-holder.pl train-c",
     "exec perl ./scripts/build/lib/gate-hold-holder.pl x",
     "scripts/build/lib/gate-hold-holder.pl train-c",
+    "bash scripts/build/lib/gate-hold-check.sh",
+    "scripts/build/lib/gate-hold-check.sh --pass $PPID",
+    "bash scripts/build/lib/gate-hold-check.sh --pass 12345",
+    "exec bash /Volumes/Build/Worktrees/land/scripts/build/lib/gate-hold-check.sh --pass $PPID",
+    ". scripts/build/lib/gate-hold-check.sh",
   ]) {
     const verdict = evaluate(command);
     assert.equal(verdict.id, "DEV-LOCK-TAMPER", command);
@@ -152,7 +157,9 @@ test("refuses the internals of the dev/build lock run by hand", () => {
     "git add scripts/build/lib/flock-unit.sh",
     "shellcheck scripts/build/lib/flock-unit.sh",
     "perl -c scripts/build/lib/gate-hold-holder.pl",
-    "bash scripts/build/lib/gate-hold-check.sh",
+    "cat scripts/build/lib/gate-hold-check.sh",
+    "node --test scripts/build/lib/gate-hold-check.test.js",
+    "scripts/build/local-build.sh --phase unit",
     "scripts/build/gate-hold.sh status",
     "scripts/build/gate-hold.sh start train-c",
     ". scripts/build/lib/phases.sh",
@@ -208,6 +215,16 @@ test("refuses a command that moves the local dev/build or main", () => {
     "git --work-tree /land --git-dir /land/.git reset --hard fix/x",
     "GIT_DIR=/land/.git GIT_WORK_TREE=/land git reset --hard fix/x",
     "bash -c 'git branch -f dev/build HEAD'",
+    "git symbolic-ref refs/heads/dev/build refs/heads/fix/x",
+    "git symbolic-ref -m moved refs/heads/main refs/heads/fix/x",
+    "git symbolic-ref refs/heads/Dev/Build refs/heads/fix/x",
+    "git -C /land symbolic-ref refs/heads/dev/build refs/heads/fix/x",
+    "echo 969cb8b6 > .git/refs/heads/dev/build",
+    "git rev-parse fix/x >> /land/.git/refs/heads/main",
+    "git rev-parse fix/x >.git/refs/heads/Dev/Build",
+    "cp .git/refs/heads/fix/x .git/refs/heads/dev/build",
+    "git rev-parse fix/x | tee .git/refs/heads/dev/build",
+    "rm .git/refs/heads/dev/build",
   ]) {
     const verdict = evaluate(command, 0, false, world);
     assert.equal(verdict.id, "LEAD-BRANCH-MOVE", command);
@@ -247,6 +264,16 @@ test("refuses a command that moves the local dev/build or main", () => {
     "cd /elsewhere && git reset --hard fix/x",
     "git --git-dir=/land/.git reset --keep HEAD^",
     "cd /land && GIT_WORK_TREE=/tmp/export git reset --hard HEAD~2",
+    "git symbolic-ref --short -q HEAD",
+    "git symbolic-ref refs/heads/dev/build",
+    "git symbolic-ref -d refs/heads/dev/build",
+    "git symbolic-ref HEAD refs/heads/dev/build",
+    "git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/dev/build",
+    "git symbolic-ref refs/heads/fix/x refs/heads/dev/build",
+    "cat .git/refs/heads/dev/build",
+    "git rev-parse dev/build > /tmp/tip.txt",
+    "echo 969cb8b6 > .git/refs/heads/fix/dev/build",
+    "echo x > docs/refs/heads/dev/build.md",
   ]) {
     assert.equal(idOf(command, world), "allowed", command);
   }

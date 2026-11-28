@@ -83,9 +83,16 @@ test("the gate runs and the landing push of a session start, and a command besid
   assertRefused(check(s.env), "train-c", s.dir);
 });
 
-const ENTRY_POINT_ASK = 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$0" --pass $$)" && export PARENTODO_DEV_LOCK_HOLD_PASSED';
-async function jobThatAsksTwice(t, env, ask, secondAsk = 'bash "$0"') {
-  const child = spawn("bash", ["-c", ask + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; read -r _; ' + secondAsk, CHECK], { env, stdio: ["pipe", "pipe", "pipe"] });
+const ENTRY_POINT_ASK = 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(bash "$1" --pass $$)" && export PARENTODO_DEV_LOCK_HOLD_PASSED';
+// A script in a folder of its own under the name of an entry point or any other, run with the check as $1.
+function script(dir, name, body) {
+  const file = path.join(fs.mkdtempSync(path.join(dir, "job-")), name);
+  fs.writeFileSync(file, body + "\n");
+  return file;
+}
+// A job that asks, says what it got, waits for a line on stdin, and then starts a step.
+async function jobThatAsksTwice(t, { dir, env }, ask, secondAsk = 'bash "$1"', name = "local-build.sh") {
+  const child = spawn("bash", [script(dir, name, ask + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; read -r _; ' + secondAsk), CHECK], { env, stdio: ["pipe", "pipe", "pipe"] });
   t.after(() => child.kill("SIGKILL"));
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk; });
@@ -96,25 +103,57 @@ async function jobThatAsksTwice(t, env, ask, secondAsk = 'bash "$0"') {
     const [code] = await once(child, "exit");
     return { status: code, stderr };
   };
-  return { status: Number(status), pass, again };
+  return { status: Number(status), pass, pid: child.pid, again };
 }
 
 test("a job that passed keeps starting its own steps after a gate took the lock", async (t) => {
   const s = scratch(t);
-  const running = await jobThatAsksTwice(t, s.env, ENTRY_POINT_ASK);
-  const inAnotherZone = await jobThatAsksTwice(t, s.env, ENTRY_POINT_ASK, 'TZ=Asia/Seoul LC_ALL=ko_KR.UTF-8 bash "$0"');
-  assert.deepEqual([running.status, inAnotherZone.status], [0, 0]);
+  const running = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK);
+  const inAnotherZone = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK, 'TZ=Asia/Seoul LC_ALL=ko_KR.UTF-8 bash "$1"');
+  // local-build.sh becomes build-slot.sh in the same process, and the build runs two processes below it.
+  const slot = script(s.dir, "build-slot.sh", 'read -r _; bash -c \'bash -c "bash \\"\\$0\\"" "$0"\' "$1"');
+  const chained = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK + '; echo "asked $? $PARENTODO_DEV_LOCK_HOLD_PASSED"; exec bash ' + JSON.stringify(slot) + ' "$1"');
+  assert.deepEqual([running.status, inAnotherZone.status, chained.status], [0, 0, 0]);
   await hold(t, s, "gate", GATE);
-  for (const job of [running, inAnotherZone]) {
+  for (const job of [running, inAnotherZone, chained]) {
     const step = await job.again();
     assert.equal(step.status, 0, step.stderr);
   }
 });
 
+// Attack r5, R5-B2: an agent asked for the pass of the process that runs its whole session, and every later command
+// of that session then started beside a gate.
+test("a pass counts only for the entry point that asked for it, not for another process above the asker", async (t) => {
+  const s = scratch(t);
+  const forPid = 'bash -c \'env -u PARENTODO_DEV_LOCK_HOLD_PASSED bash "$0" --pass "$1"\' "$1" $$';
+  const forParentOfExec = 'bash -c \'exec bash "$0" --pass $PPID\' "$1"';
+  const session = (mint) => jobThatAsksTwice(t, s, 'PARENTODO_DEV_LOCK_HOLD_PASSED="$(' + mint + ')"; export PARENTODO_DEV_LOCK_HOLD_PASSED', 'bash -c \'bash "$0"\' "$1"', "agent-session.sh");
+  const byPid = await session(forPid);
+  const byExec = await session(forParentOfExec);
+  const byFile = await session("echo $$:" + "ab".repeat(8));
+  fs.writeFileSync(s.env.PARENTODO_DEV_LOCK_PATH + ".hold." + byFile.pid, "ab".repeat(8) + " " + spawnSync("ps", ["-o", "lstart=", "-p", String(byFile.pid)], { env: { ...s.env, LC_ALL: "C", TZ: "UTC" }, encoding: "utf8" }).stdout);
+  // A step of a job asks for the pass of the job above it: the job keeps the pass it has.
+  const job = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK + '; ' + forPid + ' > /dev/null');
+  assert.deepEqual([byPid.pass, byExec.pass, job.status], ["", "", 0]);
+  await hold(t, s, "gate", GATE);
+  for (const forged of [byPid, byExec, byFile]) assertRefused(await forged.again(), GATE, s.dir);
+  assert.equal((await job.again()).status, 0, "a step took the pass of its job away");
+});
+
+// Mutant M61: the process id of a job that ended goes to a new process, and the pass file of the old one is still there.
+test("a pass does not count for another process that got the process id of the job", async (t) => {
+  const s = scratch(t);
+  const job = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK);
+  const passFile = s.env.PARENTODO_DEV_LOCK_PATH + ".hold." + job.pid;
+  fs.writeFileSync(passFile, fs.readFileSync(passFile, "utf8").split(" ")[0] + " Thu Jan  1 00:00:00 1970\n");
+  await hold(t, s, "gate", GATE);
+  assertRefused(await job.again(), GATE, s.dir);
+});
+
 test("only the pass that the check gave a job lets its steps start beside a gate", async (t) => {
   const s = scratch(t);
-  const passed = await jobThatAsksTwice(t, s.env, ENTRY_POINT_ASK);
-  const askedByHand = await jobThatAsksTwice(t, s.env, 'bash "$0" --pass $$ > /dev/null');
+  const passed = await jobThatAsksTwice(t, s, ENTRY_POINT_ASK);
+  const askedByHand = await jobThatAsksTwice(t, s, 'bash "$1" --pass $$ > /dev/null');
   assert.deepEqual([passed.status, askedByHand.status, askedByHand.pass], [0, 0, ""]);
   assert.match(passed.pass, /^\d+:\w+$/);
   await hold(t, s, "gate", GATE);
@@ -128,7 +167,7 @@ test("only the pass that the check gave a job lets its steps start beside a gate
 test("under MERGE_GATE=true a job's pass does not count beside a gate, and a row of the gate still starts", async (t) => {
   const s = scratch(t);
   const inGate = { ...s.env, MERGE_GATE: "true" };
-  const job = await jobThatAsksTwice(t, inGate, ENTRY_POINT_ASK);
+  const job = await jobThatAsksTwice(t, { ...s, env: inGate }, ENTRY_POINT_ASK);
   assert.equal(job.status, 0);
   assert.match(job.pass, /^\d+:\w+$/);
   await hold(t, s, "gate", GATE);

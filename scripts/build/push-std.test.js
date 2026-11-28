@@ -5,7 +5,7 @@ const { once } = require("node:events");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, LOCK_LIB, PUSH_STD, prePush, hookTree, env, repoWithRemote, output } = require("./git-hooks.fixture.js");
-const { fifo, nudge, told } = require("./lib/test-wait");
+const { fifo, firstText, nudge, told } = require("./lib/test-wait");
 const gateStamp = require("../verify/lib/gate-stamp");
 
 // A merge gate row gives its tests MERGE_GATE=true, under which pre-push counts no stamp.
@@ -90,6 +90,57 @@ test("the lock stays held while git push runs after the caller of push-std.sh wa
   const next = bash(repo, '. "$0"; lock_take push "the next push"', LOCK_LIB);
   assert.equal(next.status, 0, next.stderr);
   assert.equal(onRemote(), lane);
+});
+
+// 2026-11-27: the hand-made /tmp/lead-push-lock was given back by a timeout while its git push still ran (22 minutes of
+// overlap). Here the remote is the slow part: its pre-receive hook waits, so git push has passed pre-push and still runs.
+test("the lock stays held for the whole of a slow git push: a second push waits, and one that gives up pushes nothing", async (t) => {
+  const { repo, lane, ok } = armed(t);
+  const up = fifo(path.dirname(repo), "up");
+  const go = fifo(path.dirname(repo), "go");
+  fs.writeFileSync(path.join(path.dirname(repo), "origin.git/hooks/pre-receive"),
+    "#!/bin/bash\ngrep -q refs/heads/slow || exit 0\necho up > " + JSON.stringify(up) + "\nread -r _ < " + JSON.stringify(go) + "\n", { mode: 0o755 });
+  const tip = (branch) => ok("ls-remote", "fixture", "refs/heads/" + branch).split(/\s/)[0];
+  const push = (branch) => spawn("bash", [PUSH_STD, "fixture", "lane:refs/heads/" + branch], { cwd: repo, env: lockEnv, stdio: ["ignore", "ignore", "pipe"] });
+  const slow = push("slow");
+  let second;
+  try {
+    const slowEnd = once(slow, "exit");
+    await told(slow, up);
+    second = push("second");
+    const secondEnd = once(second, "exit");
+    assert.match(await firstText(second, second.stderr), new RegExp("waits for \\S+, held by pid " + slow.pid + " \\(kind push, "));
+    const impatient = spawnSync("bash", [PUSH_STD, "fixture", "lane:refs/heads/impatient"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, PARENTODO_DEV_LOCK_WAIT_SECONDS: "0" } });
+    assert.equal(impatient.status, 2, output(impatient));
+    assert.match(impatient.stderr, /gave up after 0s: \S+ is still held by pid \d+ \(kind push, /);
+    assert.match(lockHolder(repo).stdout, new RegExp("^pid=" + slow.pid + "$", "m"), "the slow push lost the lock while it still ran");
+    assert.deepEqual([tip("slow"), tip("second"), tip("impatient")], ["", "", ""], "a push got to the remote beside the slow one");
+    assert.equal(nudge(go, "\n"), true, "the slow push is gone");
+    assert.deepEqual([(await slowEnd)[0], (await secondEnd)[0]], [0, 0]);
+  } finally {
+    nudge(go, "\n");
+    slow.kill("SIGKILL");
+    if (second) second.kill("SIGKILL");
+  }
+  assert.deepEqual([tip("slow"), tip("second"), tip("impatient")], [lane, lane, ""]);
+  assert.equal(lockHolder(repo).status, 1, "the lock is still held after both pushes");
+});
+
+// Attack r5, R5-G1: bash -k turned GIT_CONFIG_COUNT=1 ... core.hooksPath=/dev/null behind the command into its
+// environment, where the Bash guard does not look, and the push ran no hook.
+test("push-std.sh refuses a git config that comes in its environment, before it takes the lock", (t) => {
+  const { repo, onRemote } = armed(t);
+  const noHooks = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" };
+  const refused = (r, how) => {
+    assert.equal(r.status, 2, how + ": " + output(r));
+    assert.match(r.stderr, /^push-std: GIT_CONFIG_(COUNT|PARAMETERS|KEY_0|VALUE_0) is set in the environment, and git reads its config from it, core\.hooksPath too, so this push could skip the git hooks, at scripts\/build\/push-std\.sh:\d+\. Fix: unset GIT_CONFIG_\w+, then push again\.\n$/, how);
+  };
+  for (const [how, extra] of Object.entries({ count: noHooks, "a key alone": { GIT_CONFIG_KEY_0: "core.hooksPath" }, "a value alone": { GIT_CONFIG_VALUE_0: "/dev/null" }, parameters: { GIT_CONFIG_PARAMETERS: "'core.hooksPath'='/dev/null'" } })) {
+    refused(spawnSync("bash", [PUSH_STD, "fixture", "lane"], { cwd: repo, encoding: "utf8", env: { ...lockEnv, ...extra } }), how);
+  }
+  refused(spawnSync("bash", ["-kc", '"$0" fixture lane ' + Object.entries(noHooks).map(([name, value]) => name + "=" + value).join(" "), PUSH_STD], { cwd: repo, encoding: "utf8", env: lockEnv }), "bash -k");
+  assert.equal(onRemote(), "");
+  assert.equal(lockHolder(repo).status, 1, "a refused push holds the lock");
 });
 
 // Pre-review attack B1: push-std.sh sent a hand-made stamp to origin, and --fetch-stamps then brought it to every Mac.
