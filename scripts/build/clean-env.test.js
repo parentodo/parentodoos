@@ -76,16 +76,32 @@ test("a variable a check tells the user to set on a git command reaches the git 
 
 test("cleanEnv keeps git's own variables for a hook and drops them for a row", () => {
   const env = { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C", PYTHONPATH: "/x" };
-  const { PATH, HOME } = cleanEnv({}, "row");
-  assert.deepEqual(cleanEnv(env, "hook"), { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C", PATH, HOME });
-  assert.deepEqual(cleanEnv(env, "row"), { LC_ALL: "C", PATH, HOME });
+  assert.deepEqual(cleanEnv(env, "hook"), { GIT_INDEX_FILE: "/x/index", GIT_DIR: "/x/.git", LC_ALL: "C", ...cleanEnv({}, "hook") });
+  assert.deepEqual(cleanEnv(env, "row"), { LC_ALL: "C", ...cleanEnv({}, "row") });
 });
 
 test("cleanEnv drops the git config of the caller for a hook and a locale name the table does not list for both", () => {
   const env = { GIT_DIR: "/x/.git", GIT_CONFIG_GLOBAL: "/x/g", GIT_CONFIG_SYSTEM: "/x/s", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "/x/m", GIT_CONFIG_PARAMETERS: "'core.fsmonitor=/x/m'", GIT_SSH_COMMAND: "/x/ssh", LC_HIDDEN: "postBuildScripts" };
-  const { PATH, HOME } = cleanEnv({}, "row");
-  assert.deepEqual(cleanEnv(env, "hook"), { GIT_DIR: "/x/.git", PATH, HOME });
-  assert.deepEqual(cleanEnv(env, "row"), { PATH, HOME });
+  assert.deepEqual(cleanEnv(env, "hook"), { GIT_DIR: "/x/.git", ...cleanEnv({}, "hook") });
+  assert.deepEqual(cleanEnv(env, "row"), cleanEnv({}, "row"));
+});
+
+// Lane fence (2026-11-27, after a lane wrote to prod): a row or a hook has this user's passwd HOME, so a Google
+// library with no GOOGLE_APPLICATION_CREDENTIALS or CLOUDSDK_CONFIG of its own finds ~/.config/gcloud.
+test("cleanEnv drops every cloud credential name of the caller and sets the credential fence", () => {
+  const credentials = {
+    GOOGLE_APPLICATION_CREDENTIALS: "/x/adc.json", CLOUDSDK_CONFIG: "/x/gcloud", CLOUDSDK_AUTH_ACCESS_TOKEN_FILE: "/x/token", GOOGLE_CLOUD_PROJECT: "parentodo-4e4c6",
+    GCLOUD_PROJECT: "parentodo-4e4c6", FIREBASE_TOKEN: "1//x", AWS_ACCESS_KEY_ID: "AKIA", AWS_SECRET_ACCESS_KEY: "s", GH_TOKEN: "ghp", GITHUB_TOKEN: "ghp",
+    GIT_PUSH_TOKEN: "ghp", APP_STORE_CONNECT_API_KEY: "k", OPENAI_API_KEY: "k", google_application_credentials: "/x/adc.json",
+  };
+  for (const scope of ["row", "hook"]) {
+    const got = cleanEnv(credentials, scope);
+    assert.deepEqual(Object.keys(credentials).filter((name) => allowed(name, scope)), [], scope);
+    assert.equal(got.GOOGLE_APPLICATION_CREDENTIALS, "/var/empty/no-credentials.json", scope);
+    assert.equal(got.CLOUDSDK_CONFIG, "/var/empty", scope);
+    assert.deepEqual(Object.keys(got).filter((name) => name in credentials && got[name] === credentials[name]), [], scope + " keeps a caller credential");
+    assert.equal(fs.existsSync(got.GOOGLE_APPLICATION_CREDENTIALS), false, scope + ": the fence names a file");
+  }
 });
 
 test("PATH and HOME of a row and a hook come from this Mac, whatever the caller sets", () => {

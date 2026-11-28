@@ -6,6 +6,7 @@ const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { scriptsRoot, hookTree, env, repoWithRemote, output, markChecked } = require("./git-hooks.fixture.js");
 const { allowed, cleanEnv } = require("./lib/clean-env");
+const { PROBE, assertFenced } = require("./cloud-credentials.fixture");
 
 const MACHINE = cleanEnv({}, "hook");
 
@@ -20,6 +21,7 @@ const SWITCHES = (dir) => ({
   GIT_CONFIG_SYSTEM: path.join(dir, "system.gitconfig"),
   GIT_CONFIG_KEY_0: "core.fsmonitor",
   GIT_SSH_COMMAND: path.join(dir, "ssh"),
+  GIT_PUSH_TOKEN: "ghp_from_the_caller",
   PARENTODO_CHECK_ROOT: dir,
   PARENTODO_NEW_THING: "1",
 });
@@ -140,6 +142,22 @@ for (const name of Object.keys(SWITCHES("/x"))) {
   });
 }
 
+test("what pre-commit runs finds no Google credentials, neither in ~/.config/gcloud nor where the caller points", (t) => {
+  const tree = hookTree(t);
+  const found = path.join(tree.hooks, "..", "..", "found.json");
+  stub(tree, "verify/run-checks.sh", "#!/usr/bin/env bash\n[ \"$1\" = --staged ] || exit 0\nnode " + JSON.stringify(PROBE) + " " + JSON.stringify(found) + "\n");
+  const { repo, ok } = repoWithRemote(t);
+  const decoys = path.join(repo, "..", "decoys");
+  fs.mkdirSync(decoys);
+  for (const decoy of ["decoy.json", "application_default_credentials.json", "credentials.db"]) fs.writeFileSync(path.join(decoys, decoy), "{}\n");
+  fs.mkdirSync(path.join(repo, "docs"));
+  fs.writeFileSync(path.join(repo, "docs", "a.md"), "a\n");
+  ok("add", "docs/a.md");
+  const r = spawnSync(path.join(tree.hooks, "pre-commit"), [], { cwd: repo, encoding: "utf8", env: { ...env, GOOGLE_APPLICATION_CREDENTIALS: path.join(decoys, "decoy.json"), CLOUDSDK_CONFIG: decoys } });
+  assert.equal(r.status, 0, output(r));
+  assertFenced(found, "pre-commit's run-checks.sh");
+});
+
 test("pre-push trusts no tree while the clean-env table in the working copy differs from the pushed commit", (t) => {
   const { hooks } = hookTree(t);
   const { repo, git, ok, commit } = repoWithRemote(t);
@@ -197,6 +215,7 @@ test("clean_env starts again once, refuses an env that is still not clean then, 
     '[ "$n" -lt 5 ] || exit 9',
     '. "${0%/*}/lib/clean-env.sh"',
     'clean_env hook "$0" "$@"',
+    '/usr/bin/env -0 > "${0%/*}/env.bin"',
     "echo clean",
     "",
   ].join("\n"), { mode: 0o755 });
@@ -212,8 +231,15 @@ test("clean_env starts again once, refuses an env that is still not clean then, 
   assert.match(stuck.out, /still not clean after one restart/);
   const stray = run(table, { ...process.env, PARENTODO_NEW_THING: "1" });
   assert.deepEqual([stray.status, stray.out.trim(), stray.starts], [0, "clean", 2], stray.out);
-  const clean = run(table, { PATH: MACHINE.PATH, HOME: MACHINE.HOME });
+  const clean = run(table, { ...MACHINE });
   assert.deepEqual([clean.status, clean.out.trim(), clean.starts], [0, "clean", 1], clean.out);
+  const unfenced = run(table, { PATH: MACHINE.PATH, HOME: MACHINE.HOME });
+  assert.deepEqual([unfenced.status, unfenced.out.trim(), unfenced.starts], [0, "clean", 2], "an env with no fence did not start again: " + unfenced.out);
+  const seen = Object.fromEntries(fs.readFileSync(path.join(dir, "env.bin"), "utf8").split("\0").filter(Boolean).map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]));
+  for (const [name, value] of Object.entries(MACHINE)) assert.equal(seen[name], value, name + " after the restart");
+  const forged = run(table, { ...MACHINE, CLOUDSDK_CONFIG: path.join(os.userInfo().homedir, ".config", "gcloud"), PARENTODO_CLEAN_ENV_RESTARTED: "1" });
+  assert.equal(forged.status, 1, "a forged restart mark let the real gcloud folder through: " + forged.out);
+  assert.match(forged.out, /still not clean after one restart/);
 });
 
 test("check-review-receipts.sh run by hand refuses a landing with no receipt under a caller's BASH_ENV or fake dirname", (t) => {

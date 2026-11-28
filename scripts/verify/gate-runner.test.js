@@ -7,6 +7,7 @@ const test = require("node:test");
 const { runRows, parsePlan } = require("./gate-runner");
 const { GATES, afterFor } = require("./diff-risk");
 const { makeFixture, localBuildEnv, xcresultPasses } = require("../build/local-build.fixture");
+const { PROBE, assertFenced } = require("../build/cloud-credentials.fixture");
 
 for (const key of Object.keys(process.env)) if (key.startsWith("PARENTODO_GATE_")) delete process.env[key];
 
@@ -277,6 +278,18 @@ const SWITCHES = (dir) => ({
   TZ: "Pacific/Kiritimati",
 });
 const UNLISTED = { PARENTODO_NEW_THING: "1", FOO_OPTS: "--anything" };
+
+// Lane fence (2026-11-27, after a lane wrote to prod): a row has this user's passwd HOME, so with no
+// GOOGLE_APPLICATION_CREDENTIALS and CLOUDSDK_CONFIG of its own a child finds ~/.config/gcloud.
+test("a row finds no Google credentials, neither in ~/.config/gcloud nor where the caller points", async (t) => {
+  const dir = tmp(t);
+  for (const decoy of ["decoy.json", "application_default_credentials.json", "credentials.db"]) fs.writeFileSync(path.join(dir, decoy), "{}\n");
+  callerEnv(t, { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: path.join(dir, "decoy.json"), CLOUDSDK_CONFIG: dir });
+  const out = quiet();
+  const result = await runRows({ rows: ["node " + JSON.stringify(PROBE) + " found.json"], cwd: dir, logDir: tmp(t), ...out });
+  assert.deepEqual(result.rows.map((r) => r.state), ["passed"], out.lines.join("\n"));
+  assertFenced(path.join(dir, "found.json"), "a row");
+});
 
 test("a row starts without the caller's shell startup, shell option, node, git and work switches, and keeps machine context", async (t) => {
   const dir = tmp(t);
