@@ -1,7 +1,7 @@
 # <name> <scope> <reason>. scope: all, row (a merge gate row), hook (a git hook), dropped (read there, dropped on purpose),
 # machine (set from this Mac, never from the caller), path (a folder of that PATH, in order).
 # A fence line is <name> fence:<scope>,... <value> <reason>: in those scopes the name has that value, whatever the
-# caller sets.
+# caller sets; a value that starts with ~/ is under the passwd home.
 # A name that ends in * matches by prefix and one that starts with * by suffix. A dropped line wins over every other
 # line that matches, except a fence line.
 # Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks).
@@ -54,6 +54,7 @@ GIT_SSH*                                 dropped runs a command for a git transp
 GIT_ASKPASS                              dropped the same as GIT_SSH*
 CLOUDSDK_CONFIG                          fence:row,hook /var/empty gcloud and Python google-auth take their login from there, not ~/.config/gcloud; /var/empty is empty and only root writes it
 GOOGLE_APPLICATION_CREDENTIALS           fence:row,hook /var/empty/no-credentials.json while it is set, Node google-auth-library (firebase-admin) never reads ~/.config/gcloud, and it throws on the missing file
+XDG_CONFIG_HOME                          fence:row,hook ~/.config/parentodo-no-cloud firebase-tools takes its login from configstore there, not ~/.config/configstore; it writes there too, and fails on a folder it cannot write
 FIREBASE_TOKEN                           dropped a firebase-tools login token: a firebase command with it reaches prod
 GOOGLE_*                                 dropped Google Cloud credentials and settings for a Google library
 CLOUDSDK_*                               dropped the same as GOOGLE_*, for gcloud (an access token file among them)

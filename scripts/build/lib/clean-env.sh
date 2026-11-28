@@ -50,7 +50,10 @@ clean_env() {
       all | "$scope") clean_env_patterns+=("$pattern") ;;
       dropped) clean_env_drops+=("$pattern") ;;
       path) path="${path:+$path:}$pattern" ;;
-      fence:*) case ",${line_scope#fence:}," in *",$scope,"*) fences+=("$pattern=$value") ;; esac ;;
+      fence:*)
+        case "$value" in '~/'*) value="$home/${value#'~/'}" ;; esac
+        case ",${line_scope#fence:}," in *",$scope,"*) fences+=("$pattern=$value") ;; esac
+        ;;
     esac
   done <"$clean_env_table"
   while IFS= read -r -d '' entry; do
