@@ -14,13 +14,14 @@
 //     args      what the check gets after the breaks (default --staged)
 //     control   what it gets before them (default --all); this run must pass and must not record a skip
 //     given     breaks applied and staged before the control, when only a staged change makes the check judge
-//   delegated({ file, name, why })   the red case is the test <name> of the script test <file>; lib/red-proof.js
-//                         proves it by running that test, then again with the check ended before it judges
+//   delegated({ id, file, name, why })   the red case is the test <name> of the script test <file>; lib/red-proof.js
+//                         proves it by running that test, again with the check ended before it judges, and once
+//                         more to see the check print a line that starts with "<id>:" and holds " at " and "Fix:"
 const fs = require("node:fs");
 const path = require("node:path");
 
 const local = (...reds) => ({ kind: "local", reds: reds.map((red) => ({ args: ["--staged"], control: ["--all"], ...red })) });
-const delegated = ({ file, name, why }) => ({ kind: "delegated", file, name, why });
+const delegated = ({ id, file, name, why }) => ({ kind: "delegated", id, file, name, why });
 
 const SOURCES = "parentodo-ios/Parentodo/Sources/";
 const ARCH_BASELINE = "scripts/verify/arch-ratchet-baseline.json";
@@ -132,6 +133,7 @@ const RED = {
     says: "is a banned domain word",
   }),
   "43-formal-model.sh": delegated({
+    id: "FORMAL_TRACES",
     file: "scripts/verify/check-formal-model.test.js",
     name: "main exits 1 on a refusal and 0 on a skip, and the hook wrapper runs the same script on the tree under check",
     why: "a stale trace needs TLC and java, which that test replaces with a stub",
@@ -147,6 +149,7 @@ const RED = {
     says: "no_magic_number_in_view has a new site",
   }),
   "50-functions-tests.sh": delegated({
+    id: "FUNCTIONS:TESTS_FAILED",
     file: "scripts/verify/hook-checks.test.js",
     name: "50-functions-tests names the network when npm ci fails, and a failing test when the tests fail",
     why: "a failing functions test needs installed dependencies, which that test's sandbox stubs",
@@ -232,6 +235,7 @@ const RED = {
     says: "runs raw xcodebuild 1 time(s), baseline 0",
   }),
   "74-merge-gate.sh": delegated({
+    id: "MERGE-GATE",
     file: "scripts/verify/merge-gate.test.js",
     name: "a pushed unstamped logic merge fails run-checks.sh --commit, the pre-push path, in its detached snapshot",
     why: "the check judges a merge commit pushed to dev/build, which needs a second repo and the push variables",
@@ -260,9 +264,10 @@ function parity(root, table = RED) {
   const problems = [];
   if (checks.length === 0) problems.push({ at: "scripts/verify/checks.d", problem: "scripts/verify/checks.d holds no check, so no red entry can be compared", fix: "restore the checks with git checkout dev/build -- scripts/verify/checks.d" });
   for (const check of checks) {
-    if (!Object.hasOwn(table, check)) problems.push({ at: "scripts/verify/checks.d/" + check, problem: `${check} has no red entry, so nothing shows that it can fail`, fix: `add a row for ${check} to RED in ${TABLE}: local(...) with a break that turns it red, or delegated(...) naming the test that fails when the check ends before it judges` });
+    if (!Object.hasOwn(table, check)) problems.push({ at: "scripts/verify/checks.d/" + check, problem: `${check} has no red entry, so nothing shows that it can fail`, fix: `add a row for ${check} to RED in ${TABLE}: local(...) with a break that turns it red, or delegated(...) naming the test that makes the check print its finding and fails when the check ends before it judges` });
   }
-  for (const key of Object.keys(table)) {
+  for (const [key, entry] of Object.entries(table)) {
+    if (entry.kind === "delegated" && (typeof entry.id !== "string" || !entry.id.trim())) problems.push({ at: TABLE, problem: `the delegated row of ${key} has no id, so its proof cannot look for the finding the check prints`, fix: `add id to the row of ${key} in ${TABLE}: the finding ID that starts the line the named test makes the check print` });
     if (!checks.includes(key)) problems.push({ at: TABLE, problem: `the red entry ${key} names no check in scripts/verify/checks.d`, fix: `delete the row ${key} from RED in ${TABLE}, or restore scripts/verify/checks.d/${key}` });
   }
   return problems;

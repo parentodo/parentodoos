@@ -1,5 +1,6 @@
 "use strict";
 //   proveDelegated(clone, check, entry) -> { ok: true, seconds } | { ok: false, problem, seconds }
+//     entry: { id, file, name }: the test <name> of the script test <file> makes the check print a finding "<id>: ..."
 // A local red entry needs no second test: proveLocal runs the check itself on the clone, before and after the breaks.
 //   proveLocal(clone, check, red) -> { ok: true } | { ok: false, problem }
 //   scriptTestFiles(root) -> the repo paths of the script tests the gate runs in that tree
@@ -19,13 +20,17 @@ function scriptTestFiles(root) {
 
 const isHeader = (line, i) => (i === 0 && line.startsWith("#!")) || /^# run-checks: /.test(line);
 
-function withLine(script, line) {
+function withLine(script, line, { atEnd = true } = {}) {
   const lines = script.split("\n");
   let at = 0;
   for (let i = 0; i < Math.min(lines.length, 10); i += 1) if (isHeader(lines[i], i)) at = i + 1;
   const text = [...lines.slice(0, at), line, ...lines.slice(at)].join("\n");
-  return text + (text.endsWith("\n") ? "" : "\n") + line + "\n";
+  return atEnd ? text + (text.endsWith("\n") ? "" : "\n") + line + "\n" : text;
 }
+
+// Copies what the check prints to a file and changes nothing else: each stream still reaches the test as before.
+const copyLine = (to) => `exec > >(tee -a '${to}') 2> >(tee -a '${to}' >&2)`;
+const isFinding = (id) => (line) => line.startsWith(id + ":") && line.includes(" at ") && line.includes("Fix:");
 
 const lineOf = (taken, status) => `if ${taken}; then exit ${status}; fi`;
 const where = "before its first command and at its end";
@@ -47,6 +52,7 @@ function runNamed(clone, entry) {
 function problemOf(clone, check, entry) {
   const script = "scripts/verify/checks.d/" + check;
   const test = `the test "${entry.name}" of ${entry.file}`;
+  if (typeof entry.id !== "string" || !entry.id.trim()) return `the red entry of ${check} has no id, the finding ID its check prints, so the proof cannot tell a finding from any other line the check prints`;
   if (entry.file === META_TEST) return `the red entry of ${check} names the red-fixture test itself, which proves nothing about the check`;
   if (!scriptTestFiles(clone.dir).includes(entry.file)) return `${entry.file} is not a script test that preflight's check_script_tests runs (script_test_files does not list it), so the gate would never run the red test of ${check}`;
   if (!fs.existsSync(path.join(clone.dir, script))) return `${script} does not exist, so its red test has nothing to run`;
@@ -61,9 +67,9 @@ function problemOf(clone, check, entry) {
   const file = path.join(clone.dir, script);
   const mode = fs.statSync(file).mode & 0o777;
   const intact = fs.readFileSync(file, "utf8");
-  const runWith = (line) => {
+  const runWith = (line, text = withLine(intact, line)) => {
     clone.reset();
-    fs.writeFileSync(file, withLine(intact, line));
+    fs.writeFileSync(file, text);
     fs.chmodSync(file, mode);
     clone.git("add", "--", script);
     clone.git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", SUBJECT + check);
@@ -82,6 +88,17 @@ function problemOf(clone, check, entry) {
       return `${test} still passes when ${check} is given the line "${line}" ${where}, so ${so}`;
     }
     if (after.length !== 1 || after[0].type !== "test:fail") return `${test} did not run to a failure when ${check} was given the line "${line}" ${where} (it was skipped or did not run), so it does not show the check failing`;
+  }
+
+  const copy = path.join(fs.mkdtempSync(path.join(path.dirname(clone.dir), "printed-")), "lines");
+  if (copy.includes("'")) return `the folder of the lane clone has a quote in its name (${copy}), so the proof cannot write the line that copies what ${check} prints`;
+  const watched = runWith("", withLine(intact, copyLine(copy), { atEnd: false }));
+  if (watched.length !== 1 || watched[0].type !== "test:pass" || watched[0].skip !== undefined || watched[0].todo !== undefined) {
+    return `${test} did not run to a pass when ${check} copied what it prints to a file (the line "exec > >(tee -a <file>) 2> >(tee -a <file> >&2)" before its first command, which changes nothing the test can see), so the proof cannot see what the check printed for it`;
+  }
+  const printed = fs.existsSync(copy) ? fs.readFileSync(copy, "utf8").split("\n").filter(Boolean) : [];
+  if (!printed.some(isFinding(entry.id))) {
+    return `${test} passes without ${check} printing a finding: while it ran, the check printed ${printed.length} line(s) and no line that starts with "${entry.id}:" and holds " at " and "Fix:", so the test asserts something else the check does (a usage line, the error of a tool, its exit status) and never its verdict`;
   }
   return null;
 }

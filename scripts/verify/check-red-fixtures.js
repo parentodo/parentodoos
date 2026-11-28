@@ -7,8 +7,10 @@
 //   --staged   the same, when the commit stages a check, the table, a delegated row's test file or this checker and
 //              what it loads (OWN). For each delegated
 //              row whose check script or test file is staged it also runs the proof of scripts/verify/lib/red-proof.js
-//              in a lane clone of the staged tree: the named test passes unskipped, passes again with a line that never runs added to the check (before its first command and at its end), and fails once
-//              that line runs and ends the check, with exit 0 and with a silent exit 1. Preflight's script tests (checks-red-fixtures.test.js) prove every row.
+//              in a lane clone of the staged tree: the named test passes unskipped, passes again with a line that never runs added to the check (before its first command and at its end), fails once
+//              that line runs and ends the check, with exit 0 and with a silent exit 1, and makes the unchanged check print a finding that starts with the row's id.
+//              A commit that stages only the proof (OWN, the table) proves no row: one proof takes minutes, and
+//              preflight's script tests (checks-red-fixtures.test.js) prove every row before a merge.
 const fs = require("node:fs");
 const path = require("node:path");
 const { RED, parity } = require("./red-fixtures");
@@ -44,12 +46,12 @@ function findings(root, mode) {
   }
   const toProve = staged === null ? [] : delegated.filter(([check, entry]) => staged.includes(CHECKS + check) || staged.includes(entry.file));
   if (toProve.length === 0) return out;
-  say(`${ID}: proving the red test of ${toProve.map(([check]) => check.slice(0, 2)).join(", ")} with a line that never runs added to the check (two ways) and with the same line ending the check (two ways), in a copy of the staged tree.`);
+  say(`${ID}: proving the red test of ${toProve.map(([check]) => check.slice(0, 2)).join(", ")} with a line that never runs added to the check (two ways), with the same line ending the check (two ways) and with a copy of what the check prints, in a copy of the staged tree.`);
   const clone = laneClone({ source: root, branch: "red-proof-lane", heavy: true });
   try {
     for (const [check, entry] of toProve) {
       const proof = proveDelegated(clone, check, entry);
-      if (!proof.ok) out.push(`${ID}: ${proof.problem}, at ${entry.file}:1. Fix: make the test "${entry.name}" run the real ${CHECKS}${check} on an input it must refuse and assert the finding it prints, with no skip; or name a test that does in the row of ${check} in ${TABLE}.`);
+      if (!proof.ok) out.push(`${ID}: ${proof.problem}, at ${entry.file}:1. Fix: make the test "${entry.name}" run the real ${CHECKS}${check} on an input it must refuse and assert the finding it prints (a line that starts with "${entry.id}:"), with no skip; or name a test that does in the row of ${check} in ${TABLE}.`);
     }
   } finally {
     clone.remove();
