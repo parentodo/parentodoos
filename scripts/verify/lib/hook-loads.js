@@ -4,7 +4,9 @@
 // relative require, a shell source or ".", a script a shell, node or a command word runs, a script a node file spawns,
 // a file named by path.join(__dirname, "...") and a folder a loop runs every file of. A file under scripts/ or .claude/
 // that a node string or a shell variable names whole is data: it is compared, not walked. A load path the walk cannot
-// read is a problem unless SITES names it with a reason, so a new computed path fails the pin test.
+// read is a problem unless SITES names it with a reason, so a new computed path fails the pin test. Not read: import
+// statements (no hook file uses one), heredoc bodies, node -e text and readdirSync loops (the census for review r1 of
+// session-home found only node builtins and scans of judged files there), and config files a tool finds itself.
 //   node scripts/verify/lib/hook-loads.js           print the list
 //   node scripts/verify/lib/hook-loads.js --write   write scripts/verify/session-home-loads.txt
 const fs = require("node:fs");
@@ -37,6 +39,8 @@ const SITES = [
   [".claude/hooks/poteto-playbook-gate.sh", /^\$session_dir$/, [], "the loop reads the per-session state folder under $HOME, not repo code"],
   ["scripts/verify/run-checks.sh", /^\$check$/, ["scripts/verify/checks.d/"], "runs each file of checks.d, the folder its loop lists"],
   ["scripts/verify/checks.d/11-architecture.sh", /^\$binary$/, ["parentodo-ios/ArchitectureRules/Package.swift", "parentodo-ios/ArchitectureRules/Package.resolved", "parentodo-ios/ArchitectureRules/Sources/"], "the checker binary is built from these, the inputs its cache key hashes"],
+  ["scripts/verify/checks.d/12-project-yml.sh", /^\$\{(parse|json)\[@\]\}$/, [], "yq or an inline ruby -e, the YAML reader the check picks on the machine"],
+  ["scripts/review/review-receipt.sh", /^\$RECEIPTS_DIR$/, [], "the loops read receipt JSON files in the git common folder, outside the repo tree"],
   ["scripts/verify/checks.d/50-functions-tests.sh", /^tools\/unit-tests\.js /, ["functions/tools/unit-tests.js"], "it runs after cd functions"],
   ["scripts/verify/functions-test-deps.js", /--test/, [], "runs the functions tests, the code the check judges"],
   ["functions/tools/unit-tests.js", /--test/, [], "runs the functions tests, the code the check judges"],
@@ -211,18 +215,19 @@ function walk(root) {
       if (!words.length || SPECIAL.test(words[0])) continue;
       const [name, ...args] = words;
       if (name === "for" && args[1] === "in") {
-        for (const item of args.slice(2)) if (/\/\*$/.test(item) && item.includes("$")) load(item.slice(0, -2), ctx, "dir");
+        for (const item of args.slice(2)) if (/\/\*[^/]*$/.test(item) && item.includes("$")) load(item.replace(/\/\*[^/]*$/, ""), ctx, "dir");
         continue;
       }
       if (name === "source" || name === ".") { if (args[0]) load(args[0], ctx, "source"); continue; }
       if (SHELLS.has(name) || name === "node") {
-        const first = args.find((a) => !/^-/.test(a) || a === "-");
-        const inline = args.some((a) => /^-(?:[a-z]*c|e|-eval|p|-print|s|-test)$/.test(a)) || first === "-";
+        const at = args.findIndex((a) => !/^-/.test(a) || a === "-");
+        const first = args[at];
+        const inline = args.slice(0, at < 0 ? args.length : at).some((a) => /^-(?:[a-z]*c|e|-eval|p|-print|s|-test)$/.test(a)) || first === "-";
         if (args.includes("--test")) unread(ctx.file, tokens.join(" "));
         else if (!inline && first) load(first, ctx, "run");
         continue;
       }
-      if (/[*?[\]]/.test(name)) continue;
+      if (/[*?[\]]/.test(name) && !name.includes("$")) continue;
       if (name.includes("/") || name.startsWith("$")) load(name, ctx, "run");
     }
   }

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { spawnSync } = require("node:child_process");
 const { walk, format, LIST } = require("./hook-loads");
 
 const repo = path.resolve(__dirname, "../../..");
@@ -13,6 +14,8 @@ test("the committed list is the hook-load graph the walk computes, and the walk 
   const { paths, problems, stale } = walk(repo);
   assert.deepEqual(problems, []);
   assert.deepEqual(stale, [], "every reviewed exception still matches a load site");
+  const tracked = new Set(spawnSync("git", ["ls-files", "-z"], { cwd: repo, encoding: "utf8" }).stdout.split("\0"));
+  assert.deepEqual(paths.filter((rel) => !rel.endsWith("/") && !tracked.has(rel) && rel !== LIST), [], "every listed file is tracked, so the list is the same on every machine");
   assert.equal(fs.readFileSync(path.join(repo, LIST), "utf8"), format(paths), LIST + " is stale. Fix: node scripts/verify/lib/hook-loads.js --write && git add " + LIST);
 });
 
@@ -66,4 +69,17 @@ test("reads case patterns, tests, arrays and redirections as words, not as scrip
     ".claude/hooks/a.sh": '#!/bin/bash\ncase "$x" in\n  refs/heads/main|prod/build) : ;;\nesac\n[[ -n "$y" && "$z" == a ]] || true\nfiles+=("$f")\necho hi > "$out/log" 2>/dev/null\nn=$(( $(date +%s) - 1 ))\n',
   });
   assert.deepEqual(walk(root).problems, []);
+});
+
+test("a flag after the script and an array word as a command still count as load sites", () => {
+  const root = fixture({
+    ".claude/settings.json": hookSettings,
+    ".claude/hooks/a.sh": '#!/bin/bash\nnode tools/b.js -e x\nbash tools/c.sh run -s\n"${tool[@]}" --version\n',
+    "tools/b.js": "\n",
+    "tools/c.sh": "#!/bin/bash\n",
+  });
+  const { paths, problems } = walk(root);
+  assert.ok(paths.includes("tools/b.js"), paths.join(" "));
+  assert.ok(paths.includes("tools/c.sh"), paths.join(" "));
+  assert.ok(problems.some((p) => p.includes("${tool[@]}")), problems.join("\n"));
 });
