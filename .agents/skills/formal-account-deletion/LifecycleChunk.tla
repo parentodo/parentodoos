@@ -10,12 +10,13 @@
 \*   functions/src/family-purge.js                purgeFamily: deletes under the family in any order (a deadline can
 \*                                                stop it between collections), the family document last
 \*
-\* The store is modelled AS FIXED by 7e773efc and #115 (branches fix/acctdel-n2-hang and fix/chunk-gap-115, not in
-\* dev/build at c21b2131): a chunk that reads fewer targets than it asked for, or rows that are not the ordinals
-\* cursor, cursor + 1, ... with none missing, marks the operation failedPermanent (targets_missing).
-\* TargetsMissingCheck = "contiguous" is that code and every decided cfg uses it. "count" is 7e773efc alone: a gap
-\* before the last row read is filled by the next row (#115). "none" is dev/build today, before both fixes: a chunk
-\* that reads too few returns "running" with the cursor where it was. "zero" fails only when no target is read (a
+\* The store is modelled AS FIXED by 7e773efc and #115. 7e773efc is in dev/build at 560306d7. #115 is the uncommitted
+\* diff on fix/chunk-gap-115 at ae0e9e75 (sha256 of git diff HEAD -- functions/src: 2da30f91...c666). With both, a
+\* chunk that reads fewer targets than it asked for, or rows that are not the ordinals cursor, cursor + 1, ... with
+\* none missing, marks the operation failedPermanent (targets_missing).
+\* TargetsMissingCheck = "contiguous" is that code and every decided cfg uses it. "count" is 7e773efc alone, the code
+\* in dev/build at 560306d7: a gap before the last row read is filled by the next row (#115). "none" is the code
+\* before 7e773efc: a chunk that reads too few returns "running" with the cursor where it was. "zero" fails only when no target is read (a
 \* mutant that the test suite does not catch, from the N2 attack).
 \*
 \* One family, one Member with K pending Todos, two drivers of the Member's archive cascade: "ensure" (step 1b of
@@ -26,7 +27,7 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS K,                    \* the Member's Todos 1..K, all pending at the start
           Cap,                  \* chunk capacity, floor((MAX_WRITES - 2) / 3) = 132 in the code
           MaxRetry,             \* MAX_ARCHIVE_CASCADE_RETRIES = 3: operations #0..#3
-          TargetsMissingCheck,  \* "contiguous" (#115) | "count" (7e773efc) | "zero" (mutant) | "none" (dev/build)
+          TargetsMissingCheck,  \* "contiguous" (#115) | "count" (7e773efc) | "zero" (mutant) | "none" (before 7e773efc)
           Supersedable,         \* a writer can supersede the operation (subscriptions.js does it for guide upgrades)
           DriveStops,           \* the chunk states the drive loop stops on; member-cascade.js: completed, failedPermanent
           MaxRowLoss            \* bound on RowLost: a target row gone while the family stays. No code path does

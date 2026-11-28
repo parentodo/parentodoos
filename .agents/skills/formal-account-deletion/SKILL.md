@@ -7,7 +7,7 @@ description: "Formally model in-app account deletion (the deleteAccount callable
 
 Status 2026-11-26: written against the server code at 74d00ae2 (branch `fix/account-deletion-server`), design v3.1 section 7 ("Formal model first"). **TLC ran on opti at 60bbf465** (r1): the four decided cfgs pass, the three reach cfgs are violated as expected, and 14 of 14 mutants are caught (see "TLC results"). r2 adds `RecheckOnlyPurged` and mutant 15; its TLC run is in the lane report.
 
-Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk loop (completed, failedPermanent with `targets_missing`, superseded, the successors and their cap). It describes `lifecycle-operations-store.js` **as fixed by 7e773efc and #115** (branches `fix/acctdel-n2-hang` and `fix/chunk-gap-115`, neither in dev/build at c21b2131): the decided cfgs set `TargetsMissingCheck = "contiguous"`, dev/build's code before both fixes is mutants 16 and 17 (`"none"`), and 7e773efc alone is mutant 21 (`"count"`). SANY only so far; TLC on opti is pending (see "TLC results").
+Status 2026-11-27 (issue #111): `LifecycleChunk.tla` adds the end of the chunk loop (completed, failedPermanent with `targets_missing`, superseded, the successors and their cap). It describes `lifecycle-operations-store.js` **as fixed by 7e773efc and #115**. 7e773efc (`fix/acctdel-n2-hang`) is in dev/build at 560306d7. #115 is the uncommitted diff on `fix/chunk-gap-115` at ae0e9e75, and `"contiguous"` matches that diff (sha256 of `git diff HEAD -- functions/src`: 2da30f91525f1f833c5a23ee029a89318adf129f5e9d50457aa6e326b768c666). The decided cfgs set `TargetsMissingCheck = "contiguous"`. 7e773efc alone, the code in dev/build at 560306d7, is mutant 21 (`"count"`). The code before 7e773efc is mutants 16 and 17 (`"none"`). TLC ran on opti at 4cbd05ce (see "TLC results").
 
 ## Files
 
@@ -33,7 +33,7 @@ MUTATIONS_PARSE_ONLY=1 .agents/skills/formal-account-deletion/mutations.sh   # a
 scripts/verify/run-functions-emulator-suite.sh --port-offset 300 test/formal-account-deletion-replay.integration.test.js
 ```
 
-No run time or state count is known yet. `race.cfg` (two runners) is the largest. If a cfg does not finish on opti, lower `MaxFaults` or `MaxDeviceWrites` in it first, and write the measured numbers here.
+The state counts are in "TLC results". `chunk.cfg` (4,042,144 distinct states) is the largest, then `race.cfg` and `twodb.cfg` (about 1.2 million each). If a cfg does not finish on opti, lower `MaxFaults` or `MaxDeviceWrites` in it first, and write the measured numbers here.
 
 ## What the model has
 
@@ -96,14 +96,14 @@ Checks:
 | 13 | EveryRequestCompletes | a dead run's lease never runs out |
 | 14 | ResidueHasCleaner | the old order of the daily purge (`MarkBeforeDailyPurge = FALSE`, r1 B2) |
 | 15 | RecheckOnlyPurged | the re-check without its guard (r2 B3) |
-| 16 | ChunkNeverStalls | dev/build before 7e773efc and #115 (`TargetsMissingCheck = "none"`), chunk.cfg |
-| 17 | EveryOperationEnds | dev/build before 7e773efc and #115 (`"none"`), chunk-live.cfg: the N2 hang |
+| 16 | ChunkNeverStalls | the code before 7e773efc (`TargetsMissingCheck = "none"`), chunk.cfg |
+| 17 | EveryOperationEnds | the code before 7e773efc (`"none"`), chunk-live.cfg: the N2 hang |
 | 18 | EnsureArchivesAll | M-zero-only: fail only when no target is read (`"zero"`), chunk.cfg |
 | 19 | EveryDriveReturns | M-superseded-spin: the loop does not stop on superseded, chunk-superseded.cfg |
 | 20 | EnsureArchivesAll | no successor: ensure returns a failedPermanent operation, chunk.cfg |
-| 21 | EnsureArchivesAll | 7e773efc without the #115 contiguity check (`"count"`), chunk-gap.cfg: a gap before the last row read |
+| 21 | EnsureArchivesAll | 7e773efc without the #115 contiguity check (`"count"`, dev/build at 560306d7), chunk-gap.cfg: a gap before the last row read |
 
-Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. The successor cap has no mutant: a loop with no cap needs unbounded operation numbers.
+Mutants 3 and 12 remove two guards each. The code guards those two properties twice, so removing one guard alone gives no violation. The successor cap has no mutant: a loop with no cap needs unbounded operation numbers. The "stuck" return past the cap (`chunk.cfg`, `MaxRowLoss = 4`) has no mutant and no reach cfg either, so no run shows that TLC reaches it.
 
 ## Finding (fixed): step 5 could let the final pass skip its wait
 
@@ -158,7 +158,7 @@ One family and one Member with K pending Todos. Two drivers share the Member's a
 | `RowLost` | a row removed while the family stays (ATTACK-T1). No code path does this; `MaxRowLoss` bounds it |
 | `Supersede` | `subscriptions.js` supersedes a guide upgrade's pending operation |
 
-`TargetsMissingCheck` is the FIX switch. `"contiguous"` is 7e773efc plus #115: a chunk that reads fewer rows than it asked for, or rows that are not the ordinals cursor, cursor + 1, ... with none missing, marks the operation failedPermanent (`targets_missing`). `"count"` is 7e773efc alone. `"none"` is dev/build today. `"zero"` fails only on an empty read. `DriveStops` is the set of states the drive loop stops on. The member drivers stop on completed and failedPermanent. The guide upgrade's loop also stops on superseded.
+`TargetsMissingCheck` is the FIX switch. `"contiguous"` is 7e773efc plus #115: a chunk that reads fewer rows than it asked for, or rows that are not the ordinals cursor, cursor + 1, ... with none missing, marks the operation failedPermanent (`targets_missing`). `"count"` is 7e773efc alone, the code in dev/build at 560306d7. `"none"` is the code before 7e773efc. `"zero"` fails only on an empty read. `DriveStops` is the set of states the drive loop stops on. The member drivers stop on completed and failedPermanent. The guide upgrade's loop also stops on superseded.
 
 | Check | Says |
 |---|---|
@@ -167,12 +167,21 @@ One family and one Member with K pending Todos. Two drivers share the Member's a
 | `EveryDriveReturns` | liveness: both drivers return |
 | `EveryOperationEnds` | liveness: every operation ends completed, failedPermanent or superseded, or is deleted with its family |
 
-Two findings, read from the code and to be confirmed by TLC:
+Two findings, read from the code. TLC at 4cbd05ce confirms both through their mutants (21 and 19):
 
-- **A gap in 7e773efc's count check (#115, fixed on `fix/chunk-gap-115`).** The chunk reads the `requested` lowest rows at or after the cursor and moves the cursor by the number it read. When more targets remain than one chunk takes (capacity 132), a missing row before the last one goes unseen. The next row fills the chunk, the cursor counts it, and the missing target is never applied. The operation completes with a Todo still pending. It needs an operation with more than 132 targets and a row lost in a family that stays, and no code path loses a row there today. In a purged family the gap does no harm. The fix checks that the row ids read are `targetOrdinal(cursor + i)` and fails the operation with `targets_missing` otherwise, so the successor rebuilds the rows. `chunk-gap.cfg` (Cap 1, K 2) must pass with it, and mutant 21 (`"count"`) must violate `EnsureArchivesAll` there. Pin: the unit test that fix/chunk-gap-115 adds (140 targets, row 5 deleted), red on 7e773efc.
+- **A gap in 7e773efc's count check (#115, fixed by the uncommitted diff on `fix/chunk-gap-115`).** The chunk reads the `requested` lowest rows at or after the cursor and moves the cursor by the number it read. When more targets remain than one chunk takes (capacity 132), a missing row before the last one goes unseen. The next row fills the chunk, the cursor counts it, and the missing target is never applied. The operation completes with a Todo still pending. It needs an operation with more than 132 targets and a row lost in a family that stays, and no code path loses a row there today. In a purged family the gap does no harm. The fix checks that the row ids read are `targetOrdinal(cursor + i)` and fails the operation with `targets_missing` otherwise, so the successor rebuilds the rows. `chunk-gap.cfg` (Cap 1, K 2) must pass with it, and mutant 21 (`"count"`) must violate `EnsureArchivesAll` there. Pin: the unit test that fix/chunk-gap-115 adds (140 targets, row 5 deleted), red on 7e773efc.
 - **The member drivers do not stop on superseded.** `driveMemberArchiveCascade`, `cascadeMemberHardDelete` and `restoreMember` loop until completed or failedPermanent. On a superseded operation each chunk returns `superseded` with no write, so they would spin. Nothing supersedes a member operation today (`subscriptions.js` supersedes guide upgrades, and the anchor recalculation its own operations), so the spin cannot happen. Mutant 19's stop set is the member drivers' stop set.
 
-Limits of this module: the rows are one batch (K is below MAX_WRITES). These drivers never set a lease, so `operation_leased` is not modelled. ATTACK-T2 (a second creator's rows overwriting the first's) is not modelled, because here both drivers query the same candidates for the same operation. `cascadeMemberHardDelete` and `restoreMember` have the same loop and are not instantiated. A successor's `last_error_code` update and `retryLifecycleOperation` (not on these paths) are not modelled.
+Limits of this module:
+
+- The rows are one batch (K is below MAX_WRITES).
+- These drivers never set a lease, so `operation_leased` is not modelled.
+- Each driver runs once. A driver that dies mid-loop, and a redelivery of the archive trigger, are not modelled.
+- A row is an ordinal with no content. So ATTACK-T2 (a second creator's rows overwriting the first's) and the `target_rows_id` parent of fix/op-identity-mismatch (97b9ff61) cannot be seen in the model.
+- No Todo writer outside the cascade and the purge is modelled. That both drivers query the same candidates for the same operation is an assumption of the model, not a fact of the code: the two queries run at different times.
+- `cascadeMemberHardDelete` and `restoreMember` have the same loop and are not instantiated.
+- A successor's `last_error_code` update and `retryLifecycleOperation` (not on these paths) are not modelled.
+- Follow-up: https://github.com/parentodo/parentodoos/issues/134 adds the #112 mode (the member loop throws `member_operation_superseded`) and the op-identity modes (the trigger adopts and drives the existing epoch operation; rows under `target_rows_id`). Until then, mutant 19, `chunk-superseded.cfg` and the second finding above describe the code before #112.
 
 ## Replay
 
@@ -183,10 +192,14 @@ Limits of this module: the rows are one batch (K is below MAX_WRITES). These dri
 - **stray**: the S0 window. The code has no seam between the guard read and the cascade's first write, so the late write is `createLifecycleOperation` called directly (the first write of `cascadeMemberArchive` after its guard).
 - **step 5 order**: the finding, fixed. A failed `final_pass_after` write, a repeat call one minute later that purges again and waits, a late cascade write during the wait, and a final pass that removes it.
 
-## TLC results (opti, 60bbf465)
+## TLC results
 
-The chunk loop (`LifecycleChunk.tla`, mutants 16 to 21) has no TLC run yet. Expected: chunk, chunk-live, chunk-superseded and chunk-gap PASS; mutants 16 to 21 caught.
+At 4cbd05ce (opti, 2026-11-27/28, #111):
 
-`check.sh` exit 0: single PASS (67442 distinct, depth 35, 5 s), race PASS (1205687, 59, 28 s), twodb PASS (1192517, 53, 32 s), liveness PASS (18360, 33, 7 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.
+- `check.sh ... chunk.cfg chunk-live.cfg chunk-superseded.cfg chunk-gap.cfg` exit 0: the four chunk cfgs PASS.
+- `check.sh` (all eleven cfgs) exit 0: race, twodb, liveness, chunk, chunk-live, chunk-superseded and chunk-gap PASS; reach-race, reach-resume and reach-stray XFAIL. `chunk.cfg`: 4,042,144 distinct states.
+- `mutations.sh` exit 0: mutants 1 to 21 are all caught by their named check.
+
+At 60bbf465 (opti, r1): `check.sh` exit 0: single PASS (67442 distinct, depth 35, 5 s), race PASS (1205687, 59, 28 s), twodb PASS (1192517, 53, 32 s), liveness PASS (18360, 33, 7 s); reach-race, reach-resume, reach-stray XFAIL on their named invariant. `mutations.sh` exit 0: 14 of 14 mutants caught by their named check.
 
 Next steps: if a decided cfg fails after a change, read the trace before touching the model (a transcription error or a defect in the code; report a defect with its trace, do not weaken the invariant). Replace the hand-written replay seeds with exported TLC traces if the lead wants the replay tied to TLC output.

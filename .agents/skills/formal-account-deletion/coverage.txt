@@ -2,7 +2,7 @@
 # sync = the commit at which the model was last checked against these files (its parent, for a commit that
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
-# 2026-11-27 (#111): lifecycle-operations-store.js added for LifecycleChunk.tla. The model describes it with 7e773efc
+# 2026-11-27 (#111): lifecycle-operations-store.js and lifecycle-operations.js (Cap, Rank, Lowest) added for LifecycleChunk.tla. The model describes it with 7e773efc
 # (fix/acctdel-n2-hang) and the #115 contiguity check (fix/chunk-gap-115) applied, TargetsMissingCheck =
 # "contiguous"; neither is in dev/build at the sync commit. When they land FORMAL_SYNC reports them as drift; the
 # re-sync only moves this line, the model already has both fixes.
@@ -17,3 +17,4 @@ functions/src/maintenance.js
 functions/src/invites.js
 functions/src/members.js
 functions/src/lifecycle-operations-store.js
+functions/src/lifecycle-operations.js
