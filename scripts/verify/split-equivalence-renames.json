@@ -320,5 +320,12 @@
     "to": "js: the .claude hook names the missing file and the git checkout fix when any of the policy files is gone",
     "reason": "The guard now has a fourth policy file (agent-command-lex.js); the test still proves exit 2, the missing file's name and the git checkout fix for each file.",
     "commit": "97e731aeba2a8144f97f26e5fb996b9147afb419"
+  },
+  {
+    "file": "scripts/verify/gate-coverage.test.js",
+    "from": "js: a local-build row with --clean-only, --skip-tests or --device runs none of the local-build checks",
+    "to": "js: a local-build row with any other word runs none of the local-build checks, in any place of the row",
+    "reason": "Pre-review attack t5-r2 F1-F4: the deny-list became an allow-list; the test still proves --clean-only, --skip-tests and --device leave every local-build check missing, and now proves it for --skip-preflight, --help, -h, --min-coverage, a second --phase or --gate and shell words, before --phase, after --gate and at the row end, on the full and the design row.",
+    "commit": "0000000"
   }
 ]
