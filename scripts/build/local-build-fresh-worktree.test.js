@@ -109,3 +109,22 @@ test("local-build.sh --gate refuses a symlinked source and copies nothing from i
   await assertRefused(lane, `the source ${source} is a symlink`);
   assert.equal(fs.existsSync(path.join(lane.worktree, PLIST)), false);
 });
+
+test("the fixture's git calls and the gate read no global git config", async (t) => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parentodo-hostile-home-")));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const marker = path.join(home, "hooks-ran");
+  fs.mkdirSync(path.join(home, "hooks"));
+  for (const hook of ["pre-commit", "post-checkout"]) {
+    fs.writeFileSync(path.join(home, "hooks", hook), `#!/bin/sh\necho "$0" >> '${marker}'\n`, { mode: 0o755 });
+  }
+  fs.writeFileSync(path.join(home, ".gitconfig"), `[core]\n\thooksPath = ${path.join(home, "hooks")}\n`);
+  const realHome = process.env.HOME;
+  process.env.HOME = home;
+  t.after(() => { process.env.HOME = realHome; });
+  const lane = freshWorktree(t);
+  const result = await lane.gate();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const ran = fs.existsSync(marker) ? fs.readFileSync(marker, "utf8") : "";
+  assert.equal(ran, "", "a hook from the global git config ran");
+});
