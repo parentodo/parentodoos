@@ -313,5 +313,26 @@
     "to": "js: the merge gate runs a row again on a tree it passed before, and records no row pass",
     "reason": "Pre-review attack of gate-no-stamp F3: the \"gate: <row>\" pass had no reader and is no longer written; the test still proves the row runs on the second gate and now proves the pass store stays empty.",
     "commit": "c51e53e57899b3cfe2deec1f584d51e44aba7b24"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "confirmSoftDeleteArchivesTodo",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: requestSoftDeleteConfirmation and confirmSoftDelete had no Sources caller and were removed; this test drove only them. FamilyDataStore.softDeleteTodo keeps its store tests.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "eligiblePermanentDeleteWritesRepository",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState.",
+    "commit": "0000000"
+  },
+  {
+    "file": "parentodo-ios/ParentodoTests/TodoLifecycleViewModelTests.swift",
+    "from": "permanentDeleteBlocksEarlyAndProtected",
+    "removed": true,
+    "reason": "fix/todo-delete-dead-path: the permanent-delete ViewModel extension had no Sources caller and was removed; this test drove only it. TodoStatusTransitionServiceTests keeps purgeConfirmationState, and TodoLifecycleArchivedMemberProtectionTests keeps the store purge refusal.",
+    "commit": "0000000"
   }
 ]

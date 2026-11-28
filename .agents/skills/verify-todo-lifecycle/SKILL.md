@@ -128,7 +128,7 @@ A change that touches more than one row runs more than one check. None of them s
 
 - A missing server write shows up as the row returning to the list, because the store reconciles from the document. The list assertion catches that defect before the document poll (2026-11-08 red run).
 - The completion write is a queued operation. A row that leaves the list while the document stays `pending` is the defect this skill exists to catch, not a slow save.
-- SwiftUI copies `accessibilityIdentifier` from a container onto its children. The panel's Complete, Archive and Delete buttons all report `todo-row-<todoId>`, and the toast's buttons report `todo-completion-undo-toast`. Match the label as a fallback, as `actionButton(identifier:label:)` does, and keep the simulator in English. A first drive failed on identifier-only queries for exactly this reason.
+- SwiftUI copies `accessibilityIdentifier` from a container onto its children. The panel's Complete and Archive buttons (and Edit on a custom Todo) all report `todo-row-<todoId>`, and the toast's buttons report `todo-completion-undo-toast`. Match the label as a fallback, as `actionButton(identifier:label:)` does, and keep the simulator in English. A first drive failed on identifier-only queries for exactly this reason.
 - The probe polls the emulator REST API every 250 ms behind an `XCTNSPredicateExpectation`. It exists because the server write has no event the test process can subscribe to.
 - The run wipes Firestore and Auth. Never point it at `parentodo-dev` or `parentodo-prod`.
 - A completed Todo leaves the Home pending list, so `todo-row-<id>` disappearing is correct behavior, not a missing row.
