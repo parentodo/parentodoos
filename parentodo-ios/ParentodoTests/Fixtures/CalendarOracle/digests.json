@@ -20616,7 +20616,7 @@
   ],
   "generator": "calendar-oracle 1",
   "python": "3.9.6",
-  "schedule_shift_rules_sha256": "5d05d1693eae92d716f39383765e6cc1964365564a38e7b327ea4488e01c5a7b",
+  "schedule_shift_rules_sha256": "0db77e0fe8a459ae50ea44ba770e74f906a1140fac4f2c12b4f73237c67be303",
   "tz_offsets": {
    "range": "2026-01-01T00:00:00Z..2031-01-01T00:00:00Z",
    "zones": {
