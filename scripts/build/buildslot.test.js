@@ -135,3 +135,22 @@ test("a command that starts and then exits 2 is not run again", (t) => {
   assert.equal(lines(fixture.ranLog).length, 1, "the command ran once");
   assert.equal(stubCalls(fixture).length, 1, "build-slot ran once, on the first simulator only");
 });
+
+// Pre-review attack: an exit 2 with no output was read as a full machine, so a command build-slot had started was run
+// again. The silent stub refuses once and then runs the command, so a wrapper that retries runs it.
+test("an exit 2 from build-slot.sh with no output is buildslot's exit 2, and nothing runs again", (t) => {
+  const fixture = makeFixture(t, 1);
+  linkBody(path.join(fixture.repo, "scripts", "build", "build-slot.sh"), [
+    "#!/bin/bash",
+    "# --no-wait",
+    'echo call >> "$STUB_LOG"',
+    '[ "$(wc -l < "$STUB_LOG")" -gt 1 ] || exit 2',
+    'while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift',
+    'exec "$@"',
+    "",
+  ].join("\n"));
+  const r = runWrapper(fixture, COMMAND, { BUILDSLOT_RETRY_SECONDS: "0" });
+  assert.equal(r.status, 2, `buildslot retried a silent exit 2:\n${r.stdout}${r.stderr}`);
+  assert.equal(lines(fixture.stubLog).length, 1, "build-slot.sh ran once");
+  assert.equal(lines(fixture.ranLog).length, 0, "the command ran");
+});
