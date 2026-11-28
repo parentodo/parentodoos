@@ -718,6 +718,19 @@ test("--phase app refuses a built Info.plist that asks for tracking", async (t) 
   assert.doesNotMatch(out, /App running in simulator/, "the app was launched after the privacy check failed");
 });
 
+test("--device refuses a built Info.plist that asks for tracking before it installs", async (t) => {
+  const fixture = makeFixture(t);
+  fs.writeFileSync(path.join(fixture.iosDir, ".env"), "DEVELOPMENT_TEAM=TESTTEAM\n");
+  const plist = path.join(fixture.root, "Tracking-Info.plist");
+  fs.writeFileSync(plist, '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>NSUserTrackingUsageDescription</key><string>ads</string></dict></plist>\n');
+  const result = await runLocalBuild(fixture, { args: ["--skip-preflight", "--device", "--phase", "app"], environment: { BUILT_INFO_PLIST: plist } });
+  const out = result.stdout + result.stderr;
+  assert.notEqual(result.status, 0, out);
+  assert.match(out, /Debug-iphoneos\/Parentodo\.app\/Info\.plist: NSUserTrackingUsageDescription/);
+  const commands = fs.existsSync(fixture.xcrunLog) ? fs.readFileSync(fixture.xcrunLog, "utf8") : "";
+  assert.doesNotMatch(commands, /devicectl device install/, "the app was installed after the privacy check failed");
+});
+
 test("in the merge gate a build that left no Info.plist fails, and outside it that is a note", async (t) => {
   const gate = await runLocalBuild(makeFixture(t), { args: ["--skip-preflight", "--gate", "--phase", "app"], environment: { BUILT_INFO_PLIST: "none" } });
   assert.notEqual(gate.status, 0, gate.stdout + gate.stderr);

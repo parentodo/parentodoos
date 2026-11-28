@@ -39,6 +39,7 @@ test("PrivacyInfo.xcprivacy states exactly the checked-in data types, purposes a
 });
 
 const { scan, scanBuilt } = require("./privacy-code-scan");
+const SCANNER = path.join(__dirname, "privacy-code-scan.js");
 
 const FIX = "remove it: the app ships with no App Tracking Transparency and no location use (owner decision 2026-11-26)";
 
@@ -53,7 +54,8 @@ test("app Sources write no ATT consent, no login location and call no IP geoloca
 });
 
 // A fake parentodo-ios on disk, so these cases prove which files the scan reads (an override skips that choice).
-function iosFixture(t, projectYml, files) {
+// links: relative path -> symlink target.
+function iosFixture(t, projectYml, files, links = {}) {
   const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "privacy-ios-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, "project.yml"), projectYml);
@@ -61,6 +63,7 @@ function iosFixture(t, projectYml, files) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), text);
   }
+  for (const [rel, target] of Object.entries(links)) fs.symlinkSync(target, path.join(dir, rel));
   return dir;
 }
 
@@ -69,6 +72,7 @@ const PROJECT_YML = [
   "targetTemplates:",
   "  App:",
   "    type: application",
+  "    platform: iOS",
   "    sources:",
   "      - path: Parentodo/Sources",
   "        excludes:",
@@ -83,9 +87,11 @@ const PROJECT_YML = [
   "    templates: [App]",
   "  Widget:",
   "    type: app-extension",
+  "    platform: iOS",
   "    sources: [Widget]",
   "  ParentodoTests:",
   "    type: bundle.unit-test",
+  "    platform: iOS",
   "    sources:",
   "      - path: ParentodoTests",
   "",
@@ -97,27 +103,85 @@ test("the scan reads every source file a shipping target compiles, as project.ym
     "Parentodo/Resources/T.swift": "import AppTrackingTransparency\n",
     "Parentodo/Sources/build/W.swift": "import CoreLocation\n",
     "Parentodo/Sources/node_modules/N.swift": "import CoreLocation\n",
+    "Parentodo/Sources/Bridge/Geo.mm": "NSString *city = user.lastLoginCity;\n",
     "Widget/Where.swift": "let m = CLLocationManager()\n",
     "ParentodoTests/Probe.swift": "import CoreLocation\n",
   });
   const files = scan(dir).hits.map((hit) => hit.split(": ")[0]).sort();
-  assert.deepEqual(files, ["Parentodo/Resources/T.swift", "Parentodo/Sources/build/W.swift", "Parentodo/Sources/node_modules/N.swift", "Widget/Where.swift"],
+  assert.deepEqual(files, ["Parentodo/Resources/T.swift", "Parentodo/Sources/Bridge/Geo.mm", "Parentodo/Sources/build/W.swift", "Parentodo/Sources/node_modules/N.swift", "Widget/Where.swift"],
     "the scan must read every source path of every target that is not a test bundle, and only those");
 });
 
 test("a project.yml the scan cannot read is a hit, never an empty scan", (t) => {
   const cases = {
-    "no target": "name: Parentodo\n",
-    "only test targets": "targets:\n  ParentodoTests:\n    type: bundle.unit-test\n    sources:\n      - path: ParentodoTests\n",
-    "a sources entry with no path": PROJECT_YML.replace("      - path: Parentodo/Resources\n", "      - excludes: [x]\n"),
-    "a listed source path that does not exist": PROJECT_YML.replace("sources: [Widget]", "sources: [Gone]"),
+    "no target": ["name: Parentodo\n", /lists no source path/],
+    "only test targets": ["targets:\n  ParentodoTests:\n    type: bundle.unit-test\n    platform: iOS\n    sources:\n      - path: ParentodoTests\n", /lists no source path/],
+    "a sources entry with no path": [PROJECT_YML.replace("      - path: Parentodo/Resources\n", "      - excludes: [x]\n"), /has no path|Decoding failed at "path"/],
+    "a listed source path that does not exist": [PROJECT_YML.replace("sources: [Widget]", "sources: [Gone]"), /Gone, which does not exist/],
+    "a listed source path that does not exist, not marked optional": [PROJECT_YML.replace("      - path: Parentodo/Resources\n", "      - path: Gone\n"), /Gone, which does not exist/],
+    "a target XcodeGen cannot parse": [PROJECT_YML.replace("    type: app-extension\n    platform: iOS\n", "    type: app-extension\n"), /xcodegen dump failed/],
   };
-  for (const [name, yml] of Object.entries(cases)) {
+  for (const [name, [yml, reason]] of Object.entries(cases)) {
     const dir = iosFixture(t, yml, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Parentodo/Resources/Info.plist": "<dict/>", "Widget/W.swift": "" });
     const { hits } = scan(dir);
-    assert.ok(hits.some((hit) => /^project\.yml: /.test(hit)), name + ": " + JSON.stringify(hits));
+    assert.ok(hits.some((hit) => /^project\.yml: /.test(hit) && reason.test(hit)), name + ": " + JSON.stringify(hits));
   }
 });
+
+test("with no xcodegen the scan is a hit, never an empty scan", (t) => {
+  const dir = iosFixture(t, PROJECT_YML, { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Parentodo/Resources/Info.plist": "<dict/>", "Widget/W.swift": "" });
+  const { hits } = scan(dir, { xcodegen: path.join(dir, "no-such-xcodegen") });
+  assert.ok(hits.some((hit) => /^project\.yml: xcodegen dump failed/.test(hit)), JSON.stringify(hits));
+});
+
+// The command line, with a stand-in xcodegen first on PATH, as preflight check_privacy_code runs it.
+test("the scan command fails when xcodegen is missing, fails, or prints nothing", (t) => {
+  const bin = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "privacy-xcodegen-"));
+  t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const stubs = { missing: null, failing: "#!/bin/bash\necho 'Parsing project spec failed'\nexit 1\n", silent: "#!/bin/bash\nexit 0\n" };
+  for (const [name, body] of Object.entries(stubs)) {
+    const stub = path.join(bin, "xcodegen");
+    fs.rmSync(stub, { force: true });
+    if (body) fs.writeFileSync(stub, body, { mode: 0o755 });
+    const run = require("node:child_process").spawnSync(process.execPath, [SCANNER], {
+      encoding: "utf8", timeout: 600000, env: { PATH: bin + ":/usr/bin:/bin", HOME: process.env.HOME },
+    });
+    assert.notEqual(run.status, 0, name + " xcodegen: " + run.stdout + run.stderr);
+    assert.match(run.stderr, /xcodegen dump failed/, name + " xcodegen: " + run.stderr);
+  }
+});
+
+// Each layout XcodeGen accepts and compiles (attack 4, walk-mutants.log). Next to an app target the old reader
+// handled, the file in the other layout must still be read.
+const APP_TARGET = "  Parentodo:\n    type: application\n    platform: iOS\n    sources:\n      - path: Parentodo/Sources\n";
+const WIDGET = { "Parentodo/Sources/App/Clean.swift": "struct Clean {}\n", "Widget/W.swift": "let city = user.lastLoginCity\n" };
+const LAYOUTS = {
+  "a sources list indented under its key (control)": [
+    "name: Parentodo\ntargets:\n" + APP_TARGET + "  Widget:\n    type: app-extension\n    platform: iOS\n    sources:\n      - path: Widget\n", WIDGET, {}, "Widget/W.swift: lastLoginCity"],
+  "a sources list at the same indent as its key, in the app target (M1)": [
+    "name: Parentodo\ntargets:\n  Parentodo:\n    type: application\n    platform: iOS\n    sources:\n    - path: Parentodo/Sources\n    - Parentodo/Features\n" +
+      "  Widget:\n    type: app-extension\n    platform: iOS\n    sources:\n      - path: Widget\n",
+    { ...WIDGET, "Widget/W.swift": "", "Parentodo/Features/Geo.swift": "let city = user.lastLoginCity\n" }, {}, "Parentodo/Features/Geo.swift: lastLoginCity"],
+  "a target whose fields sit at another indent (M7)": [
+    "name: Parentodo\ntargets:\n" + APP_TARGET + "  Widget:\n      type: app-extension\n      platform: iOS\n      sources:\n        - path: Widget\n", WIDGET, {}, "Widget/W.swift: lastLoginCity"],
+  "a target defined in an included file (M2)": [
+    "name: Parentodo\ninclude:\n  - widget.yml\ntargets:\n" + APP_TARGET,
+    { ...WIDGET, "widget.yml": "targets:\n  Widget:\n    type: app-extension\n    platform: iOS\n    sources: [Widget]\n" }, {}, "Widget/W.swift: lastLoginCity"],
+  "a symlinked folder inside a source folder (M5)": [
+    "name: Parentodo\ntargets:\n" + APP_TARGET, { ...WIDGET, "Shared/Geo.swift": "let city = user.lastLoginCity\n" },
+    { "Parentodo/Sources/Linked": "../../Shared" }, "Parentodo/Sources/Linked/Geo.swift: lastLoginCity"],
+  "a local Swift package (M3)": [
+    "name: Parentodo\npackages:\n  Geo:\n    path: Packages/Geo\ntargets:\n" + APP_TARGET + "    dependencies:\n      - package: Geo\n",
+    { ...WIDGET, "Packages/Geo/Package.swift": "// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: \"Geo\", targets: [.target(name: \"Geo\")])\n",
+      "Packages/Geo/Sources/Geo/Geo.swift": "let url = URL(string: \"https://freeipapi.com/api/json\")\n" }, {}, "Packages/Geo/Sources/Geo/Geo.swift: freeipapi"],
+};
+
+for (const [layout, [yml, files, links, hit]] of Object.entries(LAYOUTS)) {
+  test("the scan reads " + layout, (t) => {
+    const { hits } = scan(iosFixture(t, yml, files, links));
+    assert.ok(hits.includes(hit), "missed " + hit + ": " + JSON.stringify(hits));
+  });
+}
 
 // One mutant per place a usage description or API can enter the app. Each must be found.
 const MUTANTS = {
