@@ -70,6 +70,7 @@
   ~/.local/bin/buildslot scripts/build/xcodebuild-test.sh build -derivedDataPath <dd> -destination 'platform=iOS Simulator,id=<udid>' [-scheme ParentodoUITests]
   ~/.local/bin/buildslot ~/.local/bin/simpool scripts/build/xcodebuild-test.sh test -derivedDataPath <dd> -destination 'platform=iOS Simulator,id={SIM}' -only-testing:ParentodoTests/<Suite>
   ```
+- `~/.local/bin/buildslot`의 원본은 `scripts/build/buildslot.sh`이며 리드가 `~/.local/bin/buildslot`에 설치한다. 기계 전체 동시 빌드 수는 `build-slot.sh`가 정하고(기본 2), 일부러 올릴 때만 `buildslot --slots N <command>`를 쓴다. 슬롯이 모두 차 있으면 `BUILDSLOT_RETRY_SECONDS`(기본 30초)마다 다시 시도한다.
 - 두 스킴(`Parentodo`, `ParentodoUITests`)을 번갈아 테스트하려면 스킴마다 `<dd>`를 따로 쓴다. 같은 `<dd>`면 나중 `build`가 앞 스킴의 기록을 지워 그 스킴의 `test`가 exit 6이 된다.
 - M4에서는 `-destination`이 iPhone Duo의 `id=`이거나 `generic/platform=...`이어야 한다(`build-slot.sh run -- xcodebuild ...`의 인자도 같다). 다른 기기나 `name=` 목적지는 종료 코드 2로 거절되고 Fix에 Duo UDID가 나온다.
 - 빌드 설정(`-- KEY=VALUE`)은 `build`에 준다. UI 테스트 기기·동시 실행 수·대기열 → [[policies/operations/simulator-operating-rules]]의 "UI 실행 절차".
