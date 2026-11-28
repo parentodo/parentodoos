@@ -357,6 +357,6 @@ function withDefaults(line) {
 }
 
 module.exports = {
-  ParseBudget, Unreadable, charge, withWorkBudget, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose,
+  ParseBudget, Unreadable, charge, withWorkBudget, readHeredoc, ansiCEnd, ansiCUnescape, heredocBodies, substitutions, closingParen, arithmeticClose, parenEnd,
   commentStarts, dquoteEnd, bracketEnd, bracesExpand, expandBraces, withDefaults,
 };

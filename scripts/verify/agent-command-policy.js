@@ -5,7 +5,7 @@
 "use strict";
 
 const { splitCommands, unwrap, firstPositional, unreadCommand } = require("./agent-command-shell");
-const { withDefaults, withWorkBudget, ParseBudget, Unreadable, closingParen, bracketEnd } = require("./agent-command-lex");
+const { withDefaults, withWorkBudget, ParseBudget, Unreadable, arithmeticClose, parenEnd, bracketEnd } = require("./agent-command-lex");
 const {
   refusal, hookSkip, checkXcodebuild, checkFirebase, checkFastlane, checkGit, checkGcloud, checkScript, checkPassStore, forgedPass,
   runsBuildRunner,
@@ -74,13 +74,28 @@ const NAME_SETTERS = new Map([
 // zsh read takes NAME?prompt.
 const namedBy = (program, args) => (NAME_SETTERS.get(program)?.(args) || []).map((word) => word.replace(/\?.*$/s, ""));
 // ${NAME=v}, ${NAME:=v} and zsh ${NAME::=v} (zsh flags first, up to 256 characters, read by the name's
-// neighbours since a flag group may hold a paren: ${(s:(:)NAME:=v}), and every name in (( )), $(( )) and $[ ], set
-// NAME wherever they stand: in a here-string, a redirect target, [[ ]] or case too. Each body ends where the lexer
-// ends it, so an inner ")" does not hide the names after it, and a body without its closer runs to the end of the text.
+// neighbours since a flag group may hold a paren: ${(s:(:)NAME:=v}, and the zsh # and + flags assign too:
+// ${#NAME:=v}), and every name in (( )), $(( )) and $[ ], set NAME wherever they stand: in a here-string, a redirect
+// target, [[ ]] or case too. The text may be quoted prose, so a "((" body ends at its arithmetic close, else at its
+// matching paren by a linear count, and a body without its closer or one the lexer cannot read runs to the end of
+// the text, so an inner ")" does not hide the names after it.
+function bodyEnd(text, at) {
+  try {
+    if (text.startsWith("((", at)) {
+      const arithmetic = arithmeticClose(text, at + 1);
+      return arithmetic === -1 ? parenEnd(text, at + 1, true) : arithmetic;
+    }
+    return text.startsWith("$[", at) ? bracketEnd(text, at + 2) : -1;
+  } catch (error) {
+    if (!(error instanceof Unreadable)) throw error;
+    return text.length;
+  }
+}
+
 function lineSetNames(text) {
-  const names = [...text.matchAll(/\$\{[^}]{0,256}?(?<=[{)=~^])([A-Za-z_]\w*)(?:\[[^\][]*\])?:{0,2}=/g)].map((m) => m[1]);
+  const names = [...text.matchAll(/\$\{[^}]{0,256}?(?<=[{)=~^#+])([A-Za-z_]\w*)(?:\[[^\][]*\])?:{0,2}=/g)].map((m) => m[1]);
   for (let at = 0; at < text.length; at++) {
-    const end = text.startsWith("((", at) ? closingParen(text, at + 1) : text.startsWith("$[", at) ? bracketEnd(text, at + 2) : -1;
+    const end = bodyEnd(text, at);
     if (end === -1) continue;
     names.push(...arithmeticNames(text.slice(at + 2, end)));
     at = end;
