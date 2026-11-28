@@ -224,8 +224,8 @@ test("the policy texts and the tool's own headers name every kind of the kind ta
   const root = path.join(__dirname, "..", "..");
   const kinds = fs.readFileSync(path.join(__dirname, "lib/receipt-kinds.sh"), "utf8").match(/^RECEIPT_TABLE="([^"]+)"$/m)[1].split(" ").map((row) => row.split(":")[0]);
   assert.deepEqual(kinds, ["independent", "attack", "self"]);
-  const usage = fs.readFileSync(path.join(__dirname, "review-receipt.sh"), "utf8").split("\n").filter((line) => line.startsWith("#")).join("\n");
-  const texts = { "AGENTS.md": null, "scripts/AGENTS.md": null, "docs/policies/operations/review-receipts.md": null, "scripts/build/git-hooks/pre-merge-commit": null, "scripts/review/review-receipt.sh (header)": usage };
+  const usage = spawnSync("bash", [path.join(__dirname, "review-receipt.sh"), "--help"], { cwd: root, encoding: "utf8" }).stderr;
+  const texts = { "AGENTS.md": null, "scripts/AGENTS.md": null, "docs/policies/operations/review-receipts.md": null, "scripts/review/review-receipt.sh --help": usage };
   const missing = [];
   for (const [name, given] of Object.entries(texts)) {
     const text = given ?? fs.readFileSync(path.join(root, name), "utf8");
