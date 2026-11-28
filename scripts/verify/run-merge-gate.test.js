@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { sealedEnv } = require("../build/lib/test-env");
+const { cleanEnv } = require("../build/lib/clean-env");
 const { spawn, spawnSync } = require("node:child_process");
 const test = require("node:test");
 
@@ -32,7 +33,11 @@ function lane(t, rows, after = {}, { functions } = {}) {
   git(repo, "config", "user.name", "T");
   for (const f of SCRIPTS) fs.copyFileSync(path.join(__dirname, f), path.join(repo, "scripts/verify", f));
   fs.mkdirSync(path.join(repo, "scripts/build/lib"), { recursive: true });
-  for (const f of ["clean-env.js", "clean-env.allow"]) fs.copyFileSync(path.join(__dirname, "../build/lib", f), path.join(repo, "scripts/build/lib", f));
+  for (const f of ["clean-env.js", "clean-env.sh"]) fs.copyFileSync(path.join(__dirname, "../build/lib", f), path.join(repo, "scripts/build/lib", f));
+  // run-merge-gate.sh takes PATH from the path lines of this table, so the fakes go first there: on the caller's PATH
+  // alone, the functions cases would run the real npm ci.
+  const table = fs.readFileSync(path.join(__dirname, "../build/lib/clean-env.allow"), "utf8");
+  fs.writeFileSync(path.join(repo, "scripts/build/lib/clean-env.allow"), table.replace(/^(?=\/\S*\s+path\s)/m, bin + " path the fake tools of this test\n"));
   if (functions !== undefined) {
     for (const f of ["scripts/verify/checks.d/50-functions-tests.sh", "scripts/build/build-paths.sh", "scripts/build/lib/functions-deps.sh", "scripts/build/lib/proc-start.sh"]) {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
@@ -47,7 +52,7 @@ function lane(t, rows, after = {}, { functions } = {}) {
       ? "#!/bin/sh\necho \"$*\" >> '" + path.join(dir, "npm-calls") + "'\nmkdir -p node_modules/firebase-admin && echo '{}' > node_modules/firebase-admin/package.json && cp package-lock.json node_modules/.package-lock.json\n"
       : "#!/bin/sh\necho 'npm error network'\nexit 1\n", { mode: 0o755 });
   }
-  fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "const RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (tier) => (tier === 'full' ? AFTER : {}), classify: (paths) => ({ tier: 'full', reasons: paths.map((p) => p + ': logic'), gate: GATES.full }) };\n");
+  fs.writeFileSync(path.join(repo, "scripts/verify/diff-risk.js"), "require('fs').writeFileSync(" + JSON.stringify(path.join(dir, "plan-env.json")) + ", JSON.stringify(process.env));\nconst RANK = { docs: 0, design: 1, full: 2 };\nconst GATES = { docs: [], design: [], full: " + JSON.stringify(rows) + " };\nconst AFTER = " + JSON.stringify(after) + ";\nmodule.exports = { RANK, GATES, afterFor: (tier) => (tier === 'full' ? AFTER : {}), classify: (paths) => ({ tier: 'full', reasons: paths.map((p) => p + ': logic'), gate: GATES.full }) };\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "base");
   git(repo, "checkout", "-qb", "lane");
@@ -69,6 +74,28 @@ test("every row passing records the full gate stamp for HEAD's tree and prints t
   assert.deepEqual(fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).sort(), ["one\n", "two\n"]);
   assert.match(r.stdout, /\[gate\] 1 +passed +\d+\.\ds +0 +echo one/);
   assert.match(r.stdout, /\[gate\] 2 +passed +\d+\.\ds +0 +echo two/);
+});
+
+// Pre-review attack r4 B1, for the runner: run-merge-gate.sh took node from the caller's PATH, so a fake node there
+// ended the gate with exit 0 and no row run.
+test("run-merge-gate.sh runs gate-runner.js and merge-gate.js in a clean env, and its rows keep this Mac's names", (t) => {
+  const l = lane(t, ['echo "$PARENTODO_CPU_ARCH $XDG_CONFIG_HOME" > ../row.txt']);
+  const fake = path.join(l.dir, "fake");
+  fs.mkdirSync(fake);
+  fs.writeFileSync(path.join(fake, "node"), "#!/bin/sh\necho ran >> '" + path.join(l.dir, "node.ran") + "'\nexit 0\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(l.dir, "preload.js"), "require('fs').appendFileSync(" + JSON.stringify(path.join(l.dir, "preload.ran")) + ", 'ran');\n");
+  const caller = {
+    ...l.env, PATH: fake + path.delimiter + l.env.PATH, NODE_OPTIONS: "--require " + path.join(l.dir, "preload.js"), PARENTODO_NEW_THING: "1",
+    GOOGLE_APPLICATION_CREDENTIALS: path.join(l.dir, "decoy.json"), CLOUDSDK_CONFIG: l.dir, XDG_CONFIG_HOME: l.dir, PARENTODO_CPU_ARCH: "arm64",
+  };
+  const r = spawnSync("scripts/verify/run-merge-gate.sh", ["--base", "dev/build"], { cwd: l.repo, env: caller, encoding: "utf8" });
+  assert.equal(fs.existsSync(path.join(l.dir, "node.ran")), false, "a node first on the caller's PATH ran the gate");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(stamp(l.repo), "refs/gates/full/" + git(l.repo, "rev-parse", "HEAD^{tree}"));
+  assert.equal(fs.existsSync(path.join(l.dir, "preload.ran")), false, "the caller's NODE_OPTIONS reached gate-runner.js");
+  const plan = JSON.parse(fs.readFileSync(path.join(l.dir, "plan-env.json"), "utf8"));
+  assert.deepEqual([plan.GOOGLE_APPLICATION_CREDENTIALS, plan.CLOUDSDK_CONFIG, plan.XDG_CONFIG_HOME, plan.PARENTODO_NEW_THING], ["/var/empty/no-credentials.json", "/var/empty", undefined, undefined], "merge-gate.js env");
+  assert.equal(fs.readFileSync(path.join(l.dir, "row.txt"), "utf8").trim(), "arm64 " + cleanEnv({}, "row").XDG_CONFIG_HOME, "a row lost a name of this Mac or its fence");
 });
 
 // Review gate-cache-key r4 F3: a pass is a ref its own user can write, so the merge gate runs every row on a tree it
