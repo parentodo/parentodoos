@@ -211,22 +211,29 @@ const UNION_BY_ENV = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "merge.default",
 
 test("range mode refuses a pull that local merge config makes drop origin's change", (t) => {
   const infoAttributes = (repo, line) => fs.appendFileSync(path.join(repo, ".git/info/attributes"), `${line}\n`);
+  const unionAttributesTree = (repo) => {
+    const blob = childProcess.spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: repo, input: "docs/a.md merge=union\n", encoding: "utf8", env: gitEnv() });
+    return childProcess.spawnSync("git", ["mktree"], { cwd: repo, input: `100644 blob ${blob.stdout.trim()}\t.gitattributes\n`, encoding: "utf8", env: gitEnv() }).stdout.trim();
+  };
+  // Each shape configures the repo and returns the env that the merge and the checker both run with.
   const shapes = {
-    "a merge driver in .git/config and .git/info/attributes": ["clean", {}, (repo) => {
+    "a merge driver in .git/config and .git/info/attributes": ["clean", (repo) => {
       git(repo, "config", "merge.keep.driver", "true");
       infoAttributes(repo, "docs/a.md merge=keep");
+      return {};
     }],
-    "merge=union in .git/info/attributes": ["conflict", {}, (repo) => infoAttributes(repo, "docs/a.md merge=union")],
-    "merge.default=union in .git/config": ["conflict", {}, (repo) => git(repo, "config", "merge.default", "union")],
-    "merge.default=union from git -c": ["conflict", UNION_BY_ENV, () => {}],
+    "merge=union in .git/info/attributes": ["conflict", (repo) => (infoAttributes(repo, "docs/a.md merge=union"), {})],
+    "merge.default=union in .git/config": ["conflict", (repo) => (git(repo, "config", "merge.default", "union"), {})],
+    "merge.default=union from git -c": ["conflict", () => UNION_BY_ENV],
+    "merge=union from a GIT_ATTR_SOURCE tree": ["conflict", (repo) => ({ GIT_ATTR_SOURCE: unionAttributesTree(repo) })],
   };
-  for (const [how, [pair, env, configure]] of Object.entries(shapes)) {
+  for (const [how, [pair, configure]] of Object.entries(shapes)) {
     const { repo, tip } = pullRepo(t, {
       setup: { "docs/a.md": FIVE_LINES },
       origin: { "docs/a.md": PAIRS[pair].origin, "docs/bot.md": "bot\n" },
       local: { "docs/a.md": PAIRS[pair].local },
     });
-    configure(repo);
+    const env = configure(repo);
     const merged = childProcess.spawnSync("git", [...HOOKLESS, "merge", "--no-ff", "-m", "pull origin dev/build", tip], { cwd: repo, encoding: "utf8", env: gitEnv(env) });
     assert.equal(merged.status, 0, `${how}: the configured merge completes: ${outputOf(merged)}`);
     const merge = git(repo, "rev-parse", "HEAD");
