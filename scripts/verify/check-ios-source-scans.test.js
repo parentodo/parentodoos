@@ -6,6 +6,7 @@ const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 
 const { scan, looksLikeAccessibilityIdentifier, RAW_SIGN_OUT_FILES, UNTRACKED_PRESENTATIONS } = require("./check-ios-source-scans.js");
+const { sealedEnv } = require("../build/lib/test-env");
 
 const SOURCES = "parentodo-ios/Parentodo/Sources";
 const UI_TESTS = "parentodo-ios/ParentodoUITests";
@@ -397,4 +398,66 @@ test("the hook check: --staged runs only for a change to a scanned folder or the
   git("commit", "-q", "-m", "ui test");
   assert.equal(run("--all").status, 1, "--all scans the whole tree");
   assert.equal(run("--bogus").status, 2);
+});
+
+// Review r3 of cb2c244b: each of these links passed every row of the design and full gates, and a later docs-tier
+// change (a retarget of docs/hop, an edit of docs/research/z.md, a bump of docs/sub) then turned docs content into app
+// or server code. Only check 14 refuses them, so the line verify-arch.sh runs in those gates must run it.
+const ROUTED_LINE = /^"\$SCRIPT_DIR\/run-checks\.sh" --all --only (\S+) \|\| status=1$/m.exec(fs.readFileSync(path.join(__dirname, "verify-arch.sh"), "utf8"));
+const R3_LINKS = {
+  "F1, a Sources link through a docs link": {
+    files: { [`${SOURCES}/Real/X.swift`]: "struct X {}\n", "docs/evil/Real/X.swift": "let p = UIPasteboard.general\n" },
+    links: { "docs/hop": "../parentodo-ios/Parentodo/Sources", [`${SOURCES}/Views/A.swift`]: "../../../../docs/hop/Real/X.swift" },
+  },
+  "F2, a functions link that spells docs in another case": {
+    files: { "docs/research/z.md": "struct Z {}\n" },
+    links: { "functions/src/evil2.js": "../../Docs/research/z.md" },
+  },
+  "S, a functions link into a docs gitlink": { gitlink: "docs/sub", links: { "functions/src/s.js": "../../docs/sub/x.js" } },
+};
+
+test("the checks verify-arch.sh runs refuse each link of review r3, under --all, a clean --all and --commit HEAD", (t) => {
+  assert.ok(ROUTED_LINE, "verify-arch.sh has no run-checks.sh --only line; update the pattern in this test");
+  const routed = ROUTED_LINE[1];
+  const real = ["14-symlinks", "15-ios-source-scans"];
+  for (const [name, { files = {}, links, gitlink }] of Object.entries(R3_LINKS)) {
+    const root = makeTree(t, { ...files, ...Object.fromEntries(Object.entries(links).map(([rel, link]) => [rel, { link }])) });
+    for (const file of ["run-checks.sh", "check-stamps.js", "check-ios-source-scans.js", "lib/changed-paths.js", ...real.map((id) => `checks.d/${id}.sh`)]) {
+      fs.mkdirSync(path.dirname(path.join(root, "scripts/verify", file)), { recursive: true });
+      fs.copyFileSync(path.join(__dirname, file), path.join(root, "scripts/verify", file));
+      fs.chmodSync(path.join(root, "scripts/verify", file), 0o755);
+    }
+    // Checks 10 and 11 need SwiftLint and a Swift build; verify-arch.test.js runs them.
+    for (const id of routed.split(",").filter((id) => !real.includes(id))) {
+      fs.writeFileSync(path.join(root, `scripts/verify/checks.d/${id}.sh`), "#!/bin/bash\n# run-checks: tree\nexit 0\n", { mode: 0o755 });
+    }
+    const env = (extra = {}) => {
+      const sealed = sealedEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...extra });
+      for (const name of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"]) delete sealed[name];
+      return sealed;
+    };
+    const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: root, encoding: "utf8", env: env() });
+    git("init", "-q");
+    git("add", "-A");
+    if (gitlink) git("update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},${gitlink}`);
+    git("commit", "-q", "-m", "r3 links");
+    const run = (args, extra) => spawnSync("bash", [path.join(root, "scripts/verify/run-checks.sh"), ...args, "--only", routed], { cwd: root, encoding: "utf8", env: env(extra) });
+    const untracked = path.join(root, "untracked.txt");
+    const modes = {
+      "--all on a clean checkout, which hands its tree checks to --commit HEAD": () => run(["--all"]),
+      "--all on a checkout with an untracked file, which reads its index": () => {
+        fs.writeFileSync(untracked, "x\n");
+        try { return run(["--all"]); } finally { fs.rmSync(untracked); }
+      },
+      "--commit HEAD": () => run(["--commit", "HEAD"], { PARENTODO_GATE_NO_CACHE: "1" }),
+    };
+    for (const [mode, go] of Object.entries(modes)) {
+      const result = go();
+      const out = result.stdout + result.stderr;
+      assert.equal(result.status, 1, `${name}: run-checks.sh ${mode} --only ${routed} must fail\n${out}`);
+      for (const [rel, target] of Object.entries(links)) {
+        assert.ok(out.includes(`SYMLINK: ${rel} is a symlink to ${target},`), `${name}: ${mode} names ${rel}\n${out}`);
+      }
+    }
+  }
 });

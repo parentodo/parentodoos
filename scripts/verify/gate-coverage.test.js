@@ -53,7 +53,7 @@ const anchorSuite = (repo) => repo.read("parentodo-ios/ParentodoTests/FormalAnch
 // that GATES.full row instead of the local-build row.
 const CHECKS = [
   { name: "verify-arch row", row: VERIFY_ARCH_ROW },
-  { name: "verify-arch runs SwiftLint, the architecture checker and the iOS source scans (checks 10, 11 and 15)", inRow: VERIFY_ARCH_ROW, file: "scripts/verify/verify-arch.sh", line: /run-checks\.sh" --all --only 10-swiftlint,11-architecture,15-ios-source-scans \|\| status=1/ },
+  { name: "verify-arch runs SwiftLint, the architecture checker, the symlink check and the iOS source scans (checks 10, 11, 14 and 15)", inRow: VERIFY_ARCH_ROW, file: "scripts/verify/verify-arch.sh", line: /run-checks\.sh" --all --only 10-swiftlint,11-architecture,14-symlinks,15-ios-source-scans \|\| status=1/ },
   { name: "check-formal-model --gate row", row: /(^|\s)node scripts\/verify\/check-formal-model\.js --gate(\s|$)/ },
   { name: "preflight-doctor", preflight: true, phases: [], file: LOCAL_BUILD, line: /verify\/preflight-doctor\.sh"; then/ },
   { name: "script tests (preflight check_script_tests)", preflight: true, phases: [], file: "scripts/verify/preflight-doctor.sh", line: /^\s*check_script_tests\s*$/ },
