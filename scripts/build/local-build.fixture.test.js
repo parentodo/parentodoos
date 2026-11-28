@@ -27,8 +27,9 @@ test("a run that hangs in its unit pass", async (t) => {
     'exec "$(dirname "$0")/xcodebuild-fixture" "$@"',
     "",
   ].join("\\n"));
-  // The unit pass watchdog must not end the hung run while the parent waits for the reaper (up to 900 s).
-  runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { UNIT_RUNNING: running, TEST_TIMEOUT: "3600" } }).catch(() => {});
+  // Neither the unit pass timeout nor its stall watchdog (900 s by default, and the hang writes nothing) may end the hung
+  // run while the parent waits for the reaper (up to 900 s): either would end it in time and a broken reaper would pass.
+  runLocalBuild(fixture, { args: ["--skip-preflight", "--phase", "unit"], environment: { UNIT_RUNNING: running, TEST_TIMEOUT: "3600", PARENTODO_TEST_STALL_SECONDS: "7200" } }).catch(() => {});
   while (!fs.existsSync(running)) await new Promise((resolve) => setTimeout(resolve, 50));
   fs.writeFileSync(process.env.READY_FILE + ".tmp", JSON.stringify({ root: fixture.root, pid: process.pid }));
   fs.renameSync(process.env.READY_FILE + ".tmp", process.env.READY_FILE);
