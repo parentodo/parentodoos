@@ -24,8 +24,7 @@ const FIREBASE_VALUE_FLAGS = new Set(["-P", "--project", "--account", "--token",
 const GIT_VALUE_FLAGS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 const COMMIT_VALUE_FLAGS = new Set(["-m", "-F", "-C", "-c", "-t", "--message", "--file", "--reuse-message", "--reedit-message", "--author", "--date", "--fixup", "--squash", "--trailer", "--cleanup"]);
 const GIT_CONFIG_VALUE_FLAGS = new Set(["-f", "--file", "--blob", "--type", "--default", "--comment", "--value"]);
-// core.hooksPath, and the includes that read another config file, which can set it.
-const HOOKS_PATH_KEY = /^(core\.hookspath|include\.path|includeif\..*\.path)$/i;
+const HOOK_SKIP_CONFIG_KEY = /^(core\.hookspath|include\.path|includeif\..*\.path)$/i;
 const GSUTIL_VALUE_FLAGS = new Set(["-o", "-h", "-u"]);
 const LIVE_DATA_WORD = /\b(delete|import|restore|remove|rm)\b/;
 const DATA_SCRIPT = /(^|\/)(migrate|backfill|delete)-[A-Za-z0-9-]+\.js$/;
@@ -146,9 +145,7 @@ const hookSkip = (what) =>
 // git accepts any unambiguous prefix of a long option; "--no-ve" would also match --no-verbose.
 const isNoVerify = (arg) => arg.length >= "--no-ver".length && "--no-verify".startsWith(arg);
 
-// git config writes to core.hooksPath: "git config core.hooksPath x", --unset, --add, set/unset, remove-section core,
-// rename-section core x, and rename-section x core|include|includeIf.* (the moved keys then set or include hooksPath).
-function writesHooksPath(args) {
+function writesHookSkipConfig(args) {
   const words = [];
   const flags = [];
   for (let i = 0; i < args.length; i++) {
@@ -163,7 +160,7 @@ function writesHooksPath(args) {
     const to = verb ? words[2] : words[1];
     return /^core$/i.test(key || "") || /^(core|include|includeif\..+)$/i.test(to || "");
   }
-  if (!HOOKS_PATH_KEY.test(key || "")) return false;
+  if (!HOOK_SKIP_CONFIG_KEY.test(key || "")) return false;
   if (verb === "set" || verb === "unset") return true;
   if (verb) return false;
   return words.length > 1 || flags.some((f) => /^--(unset|unset-all|add|replace-all)$/.test(f));
@@ -175,7 +172,7 @@ function skipsHooks(args, at) {
     const value = args[i] === "-c" || args[i] === "--config-env" ? args[i + 1] || "" : args[i].replace(/^--config-env=/, "");
     // git splits -c at the first "=" and --config-env at the last ("includeIf.onbranch:a=b.path=V").
     const key = args[i] === "-c" ? value.split("=")[0] : value.slice(0, value.lastIndexOf("="));
-    if (HOOKS_PATH_KEY.test(key) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
+    if (HOOK_SKIP_CONFIG_KEY.test(key) && (args[i] === "-c" || args[i].startsWith("--config-env"))) {
       return hookSkip("'git " + args[i].split("=")[0] + " " + value + "'");
     }
   }
@@ -193,7 +190,7 @@ function skipsHooks(args, at) {
       }
     }
   }
-  if (sub === "config" && writesHooksPath(rest)) {
+  if (sub === "config" && writesHookSkipConfig(rest)) {
     return refusal(
       "GIT-HOOK-SKIP",
       "changing core.hooksPath, or an include.path or includeIf.*.path that can set it, turns off the git hooks, which are the only checks between a lane and dev/build",

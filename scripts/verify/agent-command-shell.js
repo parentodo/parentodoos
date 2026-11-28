@@ -401,9 +401,7 @@ const literal = (word) => word === "[" || word === "[[" || /^(\d*|&)[<>]/.test(w
 // The output of "$(cat <<'EOF' ... EOF)" given as a whole script is the heredoc, which evaluate reads as commands.
 const CAT_HEREDOC = /^\$\(\s*cat\s+<</;
 
-// The options of a shell or of set from words[at] up to the operand: { at: the operand's index, keyword: whether they
-// turn on keyword mode (a group holding k, -o keyword) }. A short group takes one word per o or O, in order
-// ("-euo pipefail", "-coo pipefail keyword").
+// A short group takes one word per o or O, in order (-euo pipefail, -coo pipefail keyword), unless that word starts with - or +.
 function readShellOptions(words, at) {
   let keyword = false;
   while (at < words.length && /^[-+]/.test(words[at]) && words[at] !== "--") {
@@ -424,8 +422,7 @@ function readShellOptions(words, at) {
 // Drops env assignments, shell keywords and wrapper programs (sudo, env, caffeinate -i, buildslot, ...),
 // so the program that really runs comes first. Returns { program, args, inner } where
 // inner holds a script string passed to sh -c, env -S, eval, ssh or hc.
-// assigns collects the VAR=value words in front of the program, env's included. keyword says a shell, set or shopt on
-// the way turns on keyword mode, in which bash puts every NAME=value word of a command into its environment.
+// assigns collects the VAR=value words in front of the program, env's included.
 // unread collects the words whose effect the guard cannot read: a program word that is not literal, source or . of a
 // file, xargs in front of a program that runs or is judged by its words, and an alias.
 function unwrap(tokens, assigns = [], unread = []) {
@@ -483,8 +480,6 @@ function unwrapWords(tokens, assigns, unread, keyword) {
       if (options.keyword) keyword.push(rest[0]);
       if (name === "set") return { program: name, args: rest.slice(1), inner: [] };
       const c = rest.findIndex((t, i) => i > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(t));
-      // The script is the first word after the options from the c group on: "bash -c -- 'git push'" and
-      // "bash -co pipefail 'git push'" run git push.
       const text = c === -1 ? undefined : rest[readShellOptions(rest, c).at];
       if (text !== undefined) return script(text);
       if (options.at < rest.length) { rest = rest.slice(options.at); continue; }

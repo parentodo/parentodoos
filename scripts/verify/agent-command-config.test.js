@@ -1,7 +1,3 @@
-// The R5 forms of a hook skip or a forged pass that reach the program through the shell instead of through its own
-// words: keyword mode (bash -k, set -k: every NAME=value word on the line goes into the environment), GIT_CONFIG_* by
-// any exporter, include.path and includeIf.*.path (an included file sets core.hooksPath), NAME+=value forms of the
-// pass-store variables and builtin in front. Each row was measured in bash 3.2 and git on the M4 (R5-B1, R5-G1).
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { evaluate } = require("./agent-command-policy");
@@ -118,7 +114,6 @@ const ROWS = {
     "export PARENTODO_REPLAY_CACHE_DIR; PARENTODO_REPLAY_CACHE_DIR[1,-1]=/tmp/x; scripts/local-build.sh --gate",
     "read PARENTODO_NIGHTLY_LATEST_DIR <<< /tmp/x; typeset -x PARENTODO_NIGHTLY_LATEST_DIR; scripts/build/nightly-replays.sh",
   ],
-  // A group holding o takes the next word ("-euo pipefail"), so the script after it is the program.
   "DEPLOY-HUMAN-ONLY": [
     "bash -euo pipefail scripts/build/local-build.sh --deploy prod",
     "bash -co pipefail 'firebase deploy'",
