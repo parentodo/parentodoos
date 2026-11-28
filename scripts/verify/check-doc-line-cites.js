@@ -39,10 +39,13 @@
 // - A bare-name or suffix cite that the base doc already had, to a file the change moves and edits, resolves to the
 //   new path, which the base lacks, so its drift is not read (--staged and --all); DOC_LINE_PATH does not fire either,
 //   because the name still resolves.
-// - A renamed doc is read in the base at its old path when git diff -M pairs the two (50% similar or more). A doc
-//   renamed with a larger rewrite has no base doc, so every cite in it counts as written, and a number the push wrote
-//   is found by the doc's new path only: written, the code moved, then the doc renamed passes. Two docs that swap
-//   paths are not paired (both paths stay), so a cite that moved with its doc counts as written.
+// - A renamed or copied doc is read in the base at its old path when git diff -M -C pairs the two (50% similar or
+//   more, whatever diff.renameLimit says; -C also pairs a doc moved away from a path a new stub then takes). A number
+//   the push wrote is looked up at the doc's path and at every path a commit of the push renamed or copied it from, so
+//   written, then renamed with or after the code move, fails. Not paired, so a cite in the doc counts as written: a
+//   doc renamed with a larger rewrite, two docs that swap paths (both paths stay), a copy of a doc this change does not
+//   edit (a docs/archive/** doc copied to a live doc; git finds those only with --find-copies-harder), and, for the
+//   writer of a number the push wrote, a rename that only a merge commit of the push makes.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
@@ -392,13 +395,22 @@ function changedPaths(root, args) {
   return args[0] === "--cached" ? listChanged({ root, staged: true }) : listChanged({ root, from: args[0], to: args[1] });
 }
 
-// The cite docs a diff renames, as a map from the new path to the old one. git diff --raw, because a list of changed
-// paths (changedPaths) drops the pair.
+// Rename and copy pairing for git diff and git diff-tree. -C also pairs a doc moved away from a path that a new file (a
+// stub) then takes. -l0 lifts diff.renameLimit, which would switch pairing off with a note on stderr only.
+const PAIRING = ["-z", "-M", "-C", "-l0", "--raw", "--diff-filter=RC"];
+
+// The pairs in raw -z output (":modes shas R082\0old\0new\0") whose new path is a cite doc, as [new, old].
+function citeDocPairs(raw) {
+  const fields = raw.toString("utf8").split("\0");
+  const pairs = [];
+  for (let i = 0; i + 2 < fields.length; i += 3) if (isCiteDoc(fields[i + 2])) pairs.push([fields[i + 2], fields[i + 1]]);
+  return pairs;
+}
+
+// The cite docs a diff renames or copies, as a map from the new path to the old one. git diff --raw, because a list of
+// changed paths (changedPaths) drops the pair.
 function docRenames(root, args) {
-  const fields = git(root, ["diff", "-z", "-M", "--raw", "--diff-filter=R", ...args]).toString("utf8").split("\0");
-  const renamed = new Map();
-  for (let i = 0; i + 2 < fields.length; i += 3) if (isCiteDoc(fields[i + 2])) renamed.set(fields[i + 2], fields[i + 1]);
-  return renamed;
+  return new Map(citeDocPairs(git(root, ["diff", ...PAIRING, ...args])));
 }
 
 function parentsOf(root, rev) {
@@ -414,21 +426,37 @@ function writerOf(root, landing) {
   const commitsOf = new Map();
   const trees = new Map();
   const keysAt = new Map();
+  // The paths a doc had in the push: itself and every older path a commit of the push renamed or copied it from, so
+  // the writer of a number is found also in a doc the push renames after writing it (a merge's own renames are not read).
+  let pairs = null;
+  const pathsOf = (doc) => {
+    if (!pairs) {
+      const shas = git(root, ["rev-list", "HEAD", "--not", ...landing]).toString("utf8");
+      pairs = shas.trim() ? citeDocPairs(git(root, ["diff-tree", "--stdin", "--no-commit-id", "-r", ...PAIRING], shas)) : [];
+    }
+    const paths = [doc];
+    for (let i = 0; i < paths.length; i += 1) for (const [now, was] of pairs) if (now === paths[i] && !paths.includes(was)) paths.push(was);
+    return paths;
+  };
   return (doc, cite, item) => {
     if (shallow) {
       return { fail: `DOC_LINE_DRIFT: ${cite.doc} cites ${cite.cited}:${item.raw}, a number this push wrote, but this clone is shallow, so the check cannot find the commit that wrote it, at ${cite.doc}:${cite.line}. Fix: git fetch --unshallow (or fetch enough history to reach dev/build) and push again.` };
     }
     if (!commitsOf.has(doc)) {
-      const listed = git(root, ["rev-list", "--reverse", "--topo-order", "--full-history", "HEAD", "--not", ...landing, "--", doc]).toString("utf8");
-      commitsOf.set(doc, lines(listed).filter(Boolean));
+      const paths = pathsOf(doc);
+      const listed = git(root, ["rev-list", "--reverse", "--topo-order", "--full-history", "HEAD", "--not", ...landing, "--", ...paths]).toString("utf8");
+      commitsOf.set(doc, { shas: lines(listed).filter(Boolean), paths });
     }
     const key = `${cite.cited}:${item.a}-${item.b}`;
-    for (const sha of commitsOf.get(doc)) {
+    const { shas, paths } = commitsOf.get(doc);
+    for (const sha of shas) {
       const at = `${sha}:${doc}`;
       if (!keysAt.has(at)) {
-        const shown = spawnSync("git", ["show", at], { cwd: root, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
         const keys = new Set();
-        if (shown.status === 0) for (const found of parseCites(doc, shown.stdout, (cited) => ({ file: cited }))) for (const it of found.items) keys.add(`${found.cited}:${it.a}-${it.b}`);
+        for (const file of paths) {
+          const shown = spawnSync("git", ["show", `${sha}:${file}`], { cwd: root, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
+          if (shown.status === 0) for (const found of parseCites(doc, shown.stdout, (cited) => ({ file: cited }))) for (const it of found.items) keys.add(`${found.cited}:${it.a}-${it.b}`);
+        }
         keysAt.set(at, keys);
       }
       if (!keysAt.get(at).has(key)) continue;
