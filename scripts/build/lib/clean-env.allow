@@ -1,10 +1,11 @@
-# <name> <scope> <reason>. scope: all, row (a merge gate row), hook (a git hook), dropped (read there, dropped on purpose),
-# machine (set from this Mac, never from the caller), path (a folder of that PATH, in order).
+# <name> <scope> <reason>. scope: all, row (a merge gate row), hook (a git hook), runner (run-merge-gate.sh and
+# gate-runner.js; they hand each row its names, so the row lines pass there too), dropped (read there, dropped on
+# purpose), machine (set from this Mac, never from the caller), path (a folder of that PATH, in order).
 # A fence line is <name> fence:<scope>,... <value> <reason>: in those scopes the name has that value, whatever the
 # caller sets; a value that starts with ~/ is under the passwd home.
 # A name that ends in * matches by prefix and one that starts with * by suffix. A dropped line wins over every other
 # line that matches, except a fence line.
-# Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks).
+# Read by clean-env.js (gate-runner.js) and clean-env.sh (the git hooks and run-merge-gate.sh).
 PATH                                     machine the path lines below: a fake dirname or node first on a caller's PATH ran in the hooks and rows
 HOME                                     machine this user's passwd entry (id -P, os.userInfo): a caller's HOME picked the ~/.local/bin/buildslot of a build row
 /opt/homebrew/bin                        path   Homebrew on the M4: node, npm, python3, swiftlint, xcodegen, firebase, gh
@@ -52,8 +53,8 @@ GIT_EXTERNAL_DIFF                        dropped runs a command for each git dif
 GIT_TEMPLATE_DIR                         dropped copies the files of another folder, hooks among them, into each repo git init or git clone makes
 GIT_SSH*                                 dropped runs a command for a git transport; no hook fetches
 GIT_ASKPASS                              dropped the same as GIT_SSH*
-CLOUDSDK_CONFIG                          fence:row,hook /var/empty gcloud and Python google-auth take their login from there, not ~/.config/gcloud; /var/empty is empty and only root writes it
-GOOGLE_APPLICATION_CREDENTIALS           fence:row,hook /var/empty/no-credentials.json while it is set, Node google-auth-library (firebase-admin) never reads ~/.config/gcloud, and it throws on the missing file
+CLOUDSDK_CONFIG                          fence:row,hook,runner /var/empty gcloud and Python google-auth take their login from there, not ~/.config/gcloud; /var/empty is empty and only root writes it
+GOOGLE_APPLICATION_CREDENTIALS           fence:row,hook,runner /var/empty/no-credentials.json while it is set, Node google-auth-library (firebase-admin) never reads ~/.config/gcloud, and it throws on the missing file
 XDG_CONFIG_HOME                          fence:row,hook ~/.config/parentodo-no-cloud firebase-tools takes its login from configstore there, not ~/.config/configstore; it writes there too, and fails on a folder it cannot write
 FIREBASE_TOKEN                           dropped a firebase-tools login token: a firebase command with it reaches prod
 GOOGLE_*                                 dropped Google Cloud credentials and settings for a Google library
@@ -89,7 +90,7 @@ PARENTODO_UI_TEST_MAX_CONCURRENT         dropped ~/.config/parentodo/ui-test-max
 PARENTODO_CHECKS_TIMING                  hook   prints the seconds of each check (checks.d/README); output only
 PARENTODO_CHECK_ROOT                     dropped points a check at another tree
 PARENTODO_FIGMA_NODE                     hook   the Figma node a changed pinned test value comes from; the check 62 refusal says to set it on git commit
-PARENTODO_GATE_JOBS                      dropped gate-runner.js reads it itself, before any row starts
+PARENTODO_GATE_JOBS                      runner  how many rows gate-runner.js runs at once; a row does not read it
 PARENTODO_GATE_NO_CACHE                  dropped a cache switch; a row has MERGE_GATE=true, which turns every cache off, and a hook checks as a lane does
 PARENTODO_NIGHTLY_BRANCH                 dropped the nightly job's own setting; no row runs it
 PARENTODO_NIGHTLY_BUILDSLOT              dropped the same as PARENTODO_NIGHTLY_BRANCH

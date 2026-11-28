@@ -1,11 +1,17 @@
-#!/bin/bash
+#!/bin/bash -p
 # Runs the merge gate this lane's diff needs (scripts/verify/diff-risk.js decides design or
 # full) and, when every row passes, records refs/gates/<tier>/<tree> for merge-gate.js.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push]
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
 # except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own
-# file. Every row runs, also one that passed on this tree before.
+# file. Every row runs, also one that passed on this tree before. It starts again in the runner env of
+# scripts/build/lib/clean-env.allow, so the node, PATH and switches of the caller never reach the gate.
 set -euo pipefail
+here="${0%/*}"
+[ "$here" != "$0" ] || here=.
+# shellcheck source=scripts/build/lib/clean-env.sh
+. "$here/../build/lib/clean-env.sh"
+clean_env runner "$0" "$@"
 
 base="dev/build"
 push=()

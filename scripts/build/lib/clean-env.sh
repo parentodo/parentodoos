@@ -30,7 +30,7 @@ clean_env_passes() {
 }
 
 clean_env_refuse() {
-  printf 'HOOKS: %s, so this hook cannot drop the caller environment, at %s:1. Fix: %s\n' "$1" "$clean_env_table" "$2" >&2
+  printf 'HOOKS: %s, so %s cannot drop the caller environment, at %s:1. Fix: %s\n' "$1" "${0##*/}" "$clean_env_table" "$2" >&2
   exit 1
 }
 
@@ -48,6 +48,7 @@ clean_env() {
     case "$pattern" in '' | '#'*) continue ;; esac
     case "$line_scope" in
       all | "$scope") clean_env_patterns+=("$pattern") ;;
+      row) [ "$scope" != runner ] || clean_env_patterns+=("$pattern") ;;
       dropped) clean_env_drops+=("$pattern") ;;
       path) path="${path:+$path:}$pattern" ;;
       fence:*)

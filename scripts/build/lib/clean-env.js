@@ -4,8 +4,8 @@ const os = require("node:os");
 const path = require("node:path");
 
 const TABLE = path.join(__dirname, "clean-env.allow");
-const SCOPES = new Set(["all", "row", "hook", "dropped", "machine", "path"]);
-const FENCE_SCOPES = new Set(["row", "hook"]);
+const SCOPES = new Set(["all", "row", "hook", "runner", "dropped", "machine", "path"]);
+const FENCE_SCOPES = new Set(["row", "hook", "runner"]);
 
 const entries = fs.readFileSync(TABLE, "utf8").split("\n").flatMap((line, i) => {
   if (!line.trim() || line.startsWith("#")) return [];
@@ -13,7 +13,7 @@ const entries = fs.readFileSync(TABLE, "utf8").split("\n").flatMap((line, i) => 
   const fence = scope.startsWith("fence:") ? scope.slice("fence:".length).split(",") : null;
   const reason = fence ? words.slice(1) : words;
   if (!(fence ? fence.every((s) => FENCE_SCOPES.has(s)) : SCOPES.has(scope)) || !reason.length) {
-    throw new Error(TABLE + ":" + (i + 1) + ": a line is <name> <all|row|hook|dropped|machine|path> <reason> or <name> fence:<row|hook>,... <value> <reason>, got: " + line);
+    throw new Error(TABLE + ":" + (i + 1) + ": a line is <name> <all|row|hook|runner|dropped|machine|path> <reason> or <name> fence:<row|hook|runner>,... <value> <reason>, got: " + line);
   }
   return [fence ? { name, scope: "fence", fence, value: words[0], reason: reason.join(" ") } : { name, scope, reason: reason.join(" ") }];
 });
@@ -29,7 +29,7 @@ const matches = (entry, name) => {
   return name === entry.name;
 };
 const allowed = (name, scope) => !entries.some((e) => e.scope === "dropped" && matches(e, name))
-  && entries.some((e) => (e.scope === "all" || e.scope === scope) && matches(e, name));
+  && entries.some((e) => (e.scope === "all" || e.scope === scope || (scope === "runner" && e.scope === "row")) && matches(e, name));
 const fences = (scope) => Object.fromEntries(entries.filter((e) => e.scope === "fence" && e.fence.includes(scope)).map((e) => [e.name, fenceValue(e.value)]));
 const cleanEnv = (env, scope) => ({ ...Object.fromEntries(Object.entries(env).filter(([name]) => allowed(name, scope))), ...MACHINE, ...fences(scope) });
 
