@@ -201,3 +201,45 @@ test("--all: an edit inside a cited range whose first line stays passes", (t) =>
   const inPlace = one.all();
   assert.equal(inPlace.status, 0, inPlace.stdout + inPlace.stderr);
 });
+
+// A doc renamed (git mv) with or after the move of the code it cites: the base doc is read at its old path.
+test("--all, --staged and --commit: a doc renamed with or after the move of its cited code fails", (t) => {
+  const renamedStale = /DOC_LINE_DRIFT: this change moves the text that docs\/b\.md cites as src\/a\.js:10 to line 7 of src\/a\.js, at docs\/b\.md:1\./;
+  const landedCite = () => {
+    const r = repo(t);
+    r.put("docs/a.md", "see src/a.js:10\n");
+    r.commit("a right cite lands");
+    r.sh("update-ref", "refs/heads/dev/build", "HEAD");
+    r.sh("checkout", "-q", "-b", "lane");
+    return r;
+  };
+  const run = (r, ...args) => spawnSync("node", ["scripts/verify/check-doc-line-cites.js", ...args], { cwd: r.dir, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  for (const label of ["with", "after"]) {
+    const r = landedCite();
+    r.put("src/a.js", code(10));
+    if (label === "after") r.commit("the code moves");
+    r.sh("mv", "docs/a.md", "docs/b.md");
+    r.sh("add", "-A");
+    if (label === "with") {
+      const staged = run(r, "--staged");
+      assert.equal(staged.status, 1, `staged: ${staged.stdout}${staged.stderr}`);
+      assert.match(staged.stdout, renamedStale, "staged");
+    }
+    r.commit(`the doc is renamed ${label} the code move`);
+    const push = r.all();
+    assert.equal(push.status, 1, `${label}: ${push.stdout}${push.stderr}`);
+    assert.match(push.stdout, renamedStale, label);
+    const replay = run(r, "--commit", "HEAD");
+    if (label === "with") {
+      assert.equal(replay.status, 1, `commit: ${replay.stdout}${replay.stderr}`);
+      assert.match(replay.stdout, renamedStale, "commit");
+    }
+  }
+  const followed = landedCite();
+  followed.put("src/a.js", code(10));
+  followed.sh("mv", "docs/a.md", "docs/b.md");
+  followed.put("docs/b.md", "see src/a.js:7\n");
+  followed.commit("the doc is renamed and its cite follows the code");
+  const push = followed.all();
+  assert.equal(push.status, 0, push.stdout + push.stderr);
+});
