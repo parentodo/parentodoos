@@ -29,6 +29,7 @@ function repoWithDevBuild() {
   write(main, "scripts/verify/agent-command-rules.test.js", "// test\n");
   write(main, "scripts/verify/check-session-home.sh", "#!/bin/bash\n");
   write(main, ".gitignore", ".DS_Store\n*.orig\n");
+  fs.copyFileSync(path.join(__dirname, "session-home-loads.txt"), path.join(main, "scripts/verify/session-home-loads.txt"));
   for (const rel of ["scripts/build/install-git-hooks.sh", "scripts/verify/run-checks.sh", "scripts/verify/merge-gate.js", "scripts/review/review-receipt.sh", "scripts/review/lib/self-eligible.sh"]) write(main, rel, "#!/bin/bash\n");
   for (const rel of [".claude/hooks/guard.sh", ".claude/hooks/bash-guard.sh", "scripts/install-git-hooks.sh", "scripts/build/git-hooks/pre-push", "scripts/verify/check-session-home.sh"]) fs.chmodSync(path.join(main, rel), 0o755);
   git(main, "add", "-A");
@@ -107,13 +108,22 @@ for (const rel of ["scripts/verify/agent-command-rules.js", "scripts/install-git
   });
 }
 
-test("warns about an agent-command file the folder has and dev/build lacks, and ignores test files", () => {
+test("stays quiet about a file no hook loads and a test file, and warns about a new file in a hook folder", () => {
   const { dir } = lane();
   write(dir, "scripts/verify/agent-command-extra.js", "x\n");
   write(dir, "scripts/verify/agent-command-rules.test.js", "changed\n");
+  assert.equal(run(dir), "");
+  write(dir, ".claude/hooks/extra.sh", "x\n");
+  assert.match(run(dir), /^SESSION-HOME: \.claude\/hooks\/extra\.sh is not in dev\/build/m);
+});
+
+test("says once that dev/build has no compared list, and stays silent in a repo with no Parentodo guard", () => {
+  const { main, dir } = lane();
+  git(main, "rm", "-q", "scripts/verify/session-home-loads.txt");
+  git(main, "commit", "-qm", "no list");
   const out = run(dir);
-  assert.match(out, /scripts\/verify\/agent-command-extra\.js is not in dev\/build/);
-  assert.doesNotMatch(out, /rules\.test\.js/);
+  assert.equal(lines(out).length, 1, out);
+  assert.match(out, /dev\/build has no scripts\/verify\/session-home-loads\.txt/);
 });
 
 test("warns when a hook lost its exec bit", () => {
@@ -216,12 +226,11 @@ test("every repo file a hook command in settings.json names is covered by the co
     }
   }
   assert.ok(named.size >= 4, [...named].join(","));
-  const wrapped = ["scripts/build/install-git-hooks.sh", "scripts/verify/run-checks.sh", "scripts/verify/merge-gate.js", "scripts/review/check-review-receipts.sh", "scripts/review/lib/report-rules.sh", "scripts/build/git-hooks/pre-push", "scripts/verify/agent-command-rules.js"];
-  for (const rel of [...named, ...wrapped]) {
-    const r = spawnSync("bash", [script, "--print-covers", rel]);
-    assert.equal(r.status, 0, rel + " is not covered");
-  }
-  assert.equal(spawnSync("bash", [script, "--print-covers", "scripts/verify/agent-command-rules.test.js"]).status, 1);
+  const wrapped = ["scripts/build/install-git-hooks.sh", "scripts/verify/run-checks.sh", "scripts/verify/merge-gate.js", "scripts/review/check-review-receipts.sh", "scripts/review/lib/report-rules.sh", "scripts/build/git-hooks/", "scripts/verify/agent-command-rules.js"];
+  const list = fs.readFileSync(path.join(__dirname, "session-home-loads.txt"), "utf8").split("\n");
+  const covered = (rel) => list.includes(rel) || list.some((entry) => entry.endsWith("/") && rel.startsWith(entry));
+  for (const rel of [...named, ...wrapped]) assert.ok(covered(rel), rel + " is not covered");
+  assert.ok(!covered("scripts/verify/agent-command-rules.test.js"));
 });
 
 test("also compares a file the dev/build settings name outside the table, in both path forms", () => {

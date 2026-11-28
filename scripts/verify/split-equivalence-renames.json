@@ -264,5 +264,12 @@
     "removed": true,
     "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
     "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/verify/check-session-home.test.js",
+    "from": "js: warns about an agent-command file the folder has and dev/build lacks, and ignores test files",
+    "to": "js: stays quiet about a file no hook loads and a test file, and warns about a new file in a hook folder",
+    "reason": "Review r1 of session-home: the compared set is now the computed hook-load list, not the agent-command-*.js glob, so a new file nothing loads is no longer compared; the test still proves test files are ignored and that a new file in a compared hook folder warns.",
+    "commit": "0000000"
   }
 ]

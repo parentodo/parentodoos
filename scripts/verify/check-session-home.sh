@@ -10,17 +10,9 @@ ref=refs/heads/dev/build
 guard=.claude/hooks/bash-guard.sh
 nl=$'\n'
 
-# Every file a hook runs or loads, directly or through a wrapper. Tests are left out because no hook runs them.
-# Paths that settings.json names beyond this table are added at run time; a test pins the table to settings.json.
-covered() {
-  case "$1" in
-    scripts/verify/agent-command-*.test.js) return 1 ;;
-    .claude/settings.json|.claude/hooks/*|scripts/install-git-hooks.sh|scripts/build/install-git-hooks.sh|scripts/build/git-hooks/*) return 0 ;;
-    scripts/verify/run-checks.sh|scripts/verify/merge-gate.js|scripts/verify/check-session-home.sh|scripts/verify/agent-command-*.js) return 0 ;;
-    scripts/review/*.sh|scripts/review/lib/*) return 0 ;;
-  esac
-  return 1
-}
+# The files the hooks load, a list scripts/verify/lib/hook-loads.js writes and its test pins. It is read from dev/build, so
+# a stale folder cannot shrink what is compared; a path ending in / is a folder whose every file is compared.
+loads=scripts/verify/session-home-loads.txt
 # Control, non-ASCII and other non-printable bytes become \xHH so a file name cannot forge a line.
 esc() {
   local s="$1" out="" i c hex
@@ -35,9 +27,8 @@ esc() {
   printf '%s' "$out"
 }
 
-# --print-covers is the one test entry point; a hook command never passes an option.
+# A hook command never passes an option.
 case "${1:-}" in
-  --print-covers) covered "${2:-}"; exit $? ;;
   --*) echo "$tag unknown argument $(esc "$1"), so this folder's hooks were not compared"; exit 0 ;;
 esac
 dir="${1:-${CLAUDE_PROJECT_DIR:-$PWD}}"
@@ -53,6 +44,16 @@ if ! git --git-dir="$common" rev-parse --verify -q "$ref" >/dev/null; then
   [ -e "$top/$guard" ] && echo "$tag no local $ref in $(esc "$common"), so this folder's hooks cannot be compared. Fix: ask the land lane to refresh dev/build. $home_hint"
   exit 0
 fi
+
+loads_text="$(git --git-dir="$common" cat-file blob "$ref:$loads" 2>/dev/null)"
+if [ -z "$loads_text" ]; then
+  [ -e "$top/$guard" ] && echo "$tag dev/build has no $loads, so the files this folder's hooks load cannot be compared. Fix: ask the land lane to refresh dev/build. $home_hint"
+  exit 0
+fi
+files="$nl"; folders=(); file_specs=()
+while IFS= read -r entry; do
+  case "$entry" in ''|'#'*) ;; */) folders+=("$entry") ;; *) files+="$entry$nl"; file_specs+=("$entry") ;; esac
+done <<<"$loads_text"
 
 skipped="$nl"; outside=""
 settings_text="$(git --git-dir="$common" cat-file blob "$ref:.claude/settings.json" 2>/dev/null)"
@@ -75,8 +76,11 @@ done < <({
   grep -oE '(^|[ "'"'"'\\;&|(])(\./)?[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+' <<<"$commands" | sed -E 's|^[^A-Za-z0-9_.]||'
 })
 watched() {
-  covered "$1" && return 0
-  case "$extras" in *"$nl$1$nl"*) return 0 ;; esac
+  local folder
+  case "$files$extras" in *"$nl$1$nl"*) return 0 ;; esac
+  for folder in ${folders[@]+"${folders[@]}"}; do
+    case "$1" in "$folder"*) return 0 ;; esac
+  done
   return 1
 }
 
@@ -88,7 +92,7 @@ while IFS= read -r -d '' entry; do
   [ "$rel" = "$guard" ] && guard_listed=1
   read -r mode _ sha <<<"$meta"
   rels+=("$rel"); modes+=("$mode"); shas+=("$sha"); listed+="$rel$nl"
-done < <(git --git-dir="$common" ls-tree -r -z "$ref" -- .claude scripts/build scripts/install-git-hooks.sh scripts/verify scripts/review ${extra_specs[@]+"${extra_specs[@]}"})
+done < <(git --git-dir="$common" ls-tree -r -z "$ref" -- ${folders[@]+"${folders[@]}"} ${file_specs[@]+"${file_specs[@]}"} ${extra_specs[@]+"${extra_specs[@]}"})
 [ "$guard_listed" = 1 ] || exit 0
 [ -z "$outside" ] || printf '%s' "$outside"
 
@@ -115,15 +119,20 @@ if [ "${#present[@]}" -gt 0 ]; then
   done
 fi
 
-# Tracked or untracked-but-not-ignored files only, so .DS_Store and ignored leftovers stay quiet. A folder with no work tree is walked.
-dirs=(.claude scripts/build scripts/install-git-hooks.sh scripts/verify scripts/review)
-if folder_files="$(git -C "$top" ls-files -z --cached --others --exclude-standard -- "${dirs[@]}" 2>/dev/null | tr '\0' '\n')" && [ -e "$top/.git" ]; then :; else
-  folder_files="$(cd "$top" 2>/dev/null && find "${dirs[@]}" -type f 2>/dev/null)"
+# Files git shows (tracked, or untracked and not ignored), so .DS_Store and ignored leftovers stay quiet, and every
+# executable file in a compared folder even when an ignore rule hides it, because git and the runner still run it.
+# A folder with no work tree is walked.
+specs=(${folders[@]+"${folders[@]}"} ${file_specs[@]+"${file_specs[@]}"})
+if folder_files="$(git -C "$top" ls-files -z --cached --others --exclude-standard -- "${specs[@]}" 2>/dev/null | tr '\0' '\n')" && [ -e "$top/.git" ]; then
+  [ "${#folders[@]}" -eq 0 ] || folder_files+="$nl$(cd "$top" 2>/dev/null && find "${folders[@]%/}" -type f -perm -u+x 2>/dev/null)"
+else
+  folder_files="$(cd "$top" 2>/dev/null && find "${specs[@]%/}" -type f 2>/dev/null)"
 fi
 while IFS= read -r rel; do
   [ -n "$rel" ] || continue
   watched "$rel" || continue
   case "$listed" in *"$nl$rel$nl"*) continue ;; esac
+  listed+="$rel$nl"
   [ -f "$top/$rel" ] && warn "$rel" "is not in dev/build"
 done <<<"$folder_files"
 
@@ -132,10 +141,10 @@ check_local() {
   local file="$1" label="$2" rc=2 json
   [ -f "$file" ] || return 0
   if command -v node >/dev/null 2>&1; then
-    node -e 'const fs=require("fs");let s;try{s=JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}catch(e){process.exit(2)}const e=s&&typeof s==="object"&&s.env&&typeof s.env==="object"?Object.keys(s.env):[];process.exit(s&&typeof s==="object"&&(s.disableAllHooks===true||e.some(k=>/^(BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|PATH|GIT_DIR|GIT_CONFIG_[A-Z_]*|CLAUDE_PROJECT_DIR)$/.test(k)))?3:0)' "$file" 2>/dev/null
+    node -e 'const fs=require("fs");let s;try{s=JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}catch(e){process.exit(2)}const e=s&&typeof s==="object"&&s.env&&typeof s.env==="object"?Object.keys(s.env):[];process.exit(s&&typeof s==="object"&&(Object.prototype.hasOwnProperty.call(s,"disableAllHooks")&&s.disableAllHooks!==false||e.some(k=>/^(BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|PATH|GIT_DIR|GIT_CONFIG_[A-Z_]*|CLAUDE_PROJECT_DIR)$/.test(k)))?3:0)' "$file" 2>/dev/null
     rc=$?
   elif json="$(plutil -convert json -o - -- "$file" 2>/dev/null)"; then
-    if grep -Eq '"disableAllHooks" ?: ?true|"(BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|PATH|GIT_DIR|GIT_CONFIG_[A-Z_]*|CLAUDE_PROJECT_DIR)" ?:' <<<"$json"; then rc=3; else rc=0; fi
+    if { grep -Eq '"disableAllHooks" ?:' <<<"$json" && ! grep -Eq '"disableAllHooks" ?: ?false *[,}]' <<<"$json"; } || grep -Eq '"(BASH_ENV|ENV|ZDOTDIR|NODE_OPTIONS|PATH|GIT_DIR|GIT_CONFIG_[A-Z_]*|CLAUDE_PROJECT_DIR)" ?:' <<<"$json"; then rc=3; else rc=0; fi
   fi
   case "$rc" in
     0) ;;
