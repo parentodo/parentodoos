@@ -46,7 +46,7 @@ stored_report() {
   STORED_FILE="$copy"
 }
 
-tool_tree_lines() { git ls-tree -r "$1:scripts/review" 2>/dev/null | LC_ALL=C awk -F'\t' '{ split($1, m, " "); print $2 " " m[3] }' | LC_ALL=C sort; }
+tool_tree_lines() { git ls-tree --full-tree -r "$1:scripts/review" 2>/dev/null | LC_ALL=C awk -F'\t' '{ split($1, m, " "); print $2 " " m[3] }' | LC_ALL=C sort; }
 tool_dir_lines() {
   local names
   names="$(cd "$SCRIPT_DIR" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)"
@@ -62,8 +62,8 @@ tool_current_rule() {
   mine="$(tool_dir_lines)"
   [ "$mine" != "$ref" ] || return 0
   base="$(git merge-base HEAD "$integ" 2>/dev/null || true)"
-  if [ -n "$base" ] && [ "$mine" = "$(tool_tree_lines HEAD)" ] && git diff --quiet "$base" "$integ" -- scripts/review; then return 0; fi
-  RULE_REASON="TOOL-STALE: $SCRIPT_DIR is not local dev/build's scripts/review (${integ:0:12}), and dev/build changed scripts/review after this HEAD${base:+ branched at ${base:0:12}}, so this copy may miss a rule dev/build has, at $SCRIPT_DIR/review-receipt.sh:1. Fix: merge dev/build into the lane, or run dev/build's copy from here: d=\$(mktemp -d); git archive refs/heads/dev/build scripts | tar -x -C \"\$d\"; bash \"\$d/scripts/review/review-receipt.sh\" <same arguments>."
+  if [ -n "$base" ] && [ "$mine" = "$(tool_tree_lines HEAD)" ] && [ "$(git rev-parse --verify --quiet "$base:scripts/review")" = "$(git rev-parse --verify --quiet "$integ:scripts/review")" ]; then return 0; fi
+  RULE_REASON="TOOL-STALE: $SCRIPT_DIR is not local dev/build's scripts/review (${integ:0:12}), and dev/build changed scripts/review after this HEAD${base:+ branched at ${base:0:12}}, so this copy may miss a rule dev/build has, at $SCRIPT_DIR/review-receipt.sh:1. Fix: merge dev/build into the lane, or run dev/build's copy from here: d=\$(mktemp -d); git -C \"\$(git rev-parse --show-toplevel)\" archive refs/heads/dev/build scripts | tar -x -C \"\$d\"; bash \"\$d/scripts/review/review-receipt.sh\" <same arguments>."
   return 1
 }
 

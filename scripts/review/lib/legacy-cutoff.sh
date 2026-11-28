@@ -8,7 +8,7 @@ COPIES_LANDING=""
 
 marker_added_on() {
   local walk
-  walk="$(git rev-list --first-parent "$1" -- "$COPIES_MARKER")" || return 1
+  walk="$(git rev-list --first-parent "$1" -- ":(top)$COPIES_MARKER")" || return 1
   printf '%s\n' "${walk##*$'\n'}"
 }
 
@@ -20,6 +20,7 @@ legacy_cutoff() {
   CUTOFF_STATE=unreadable
   landing="$(marker_added_on "$tip")" || return 0
   if [ -z "$landing" ]; then
+    git cat-file -e "$tip:$COPIES_MARKER" 2>/dev/null && return 0
     CUTOFF_STATE=not-landed
     LEGACY_BEFORE_SHA="$tip"
     return 0
@@ -57,7 +58,7 @@ legacy_cutoff_reason() {
     landed) printf 'is not in the history of LEGACY_BEFORE %s (the dev/build commit before %s, the landing that added the report copies)' "${LEGACY_BEFORE_SHA:0:12}" "${COPIES_LANDING:0:12}" ;;
     not-landed) printf 'is not in the history of LEGACY_BEFORE %s (local dev/build, where the report copies have not landed yet)' "${LEGACY_BEFORE_SHA:0:12}" ;;
     no-branch) printf 'cannot be placed before the report copies, because this clone has no local dev/build branch to read their landing from (to check an old landing here: git fetch origin dev/build:dev/build)' ;;
-    *) printf 'cannot be placed before the report copies, because git cannot read where they landed on the first-parent line of local dev/build (check it: git log --first-parent refs/heads/dev/build -- %s)' "$COPIES_MARKER" ;;
+    *) printf 'cannot be placed before the report copies, because git cannot read where they landed on the first-parent line of local dev/build (check it: git log --first-parent refs/heads/dev/build -- ":(top)%s")' "$COPIES_MARKER" ;;
   esac
 }
 

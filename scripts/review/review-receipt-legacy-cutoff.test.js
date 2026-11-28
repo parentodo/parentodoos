@@ -138,7 +138,7 @@ function unreadableWalk(t, at) {
   const { landing } = landCopiesRule(repo);
   const octopus = git(repo, "commit-tree", landing + "^{tree}", "-p", git(repo, "rev-parse", landing + "^"), "-p", git(repo, "rev-parse", landing + "^2"), "-p", old, "-m", "octopus landing");
   git(repo, "update-ref", "refs/heads/dev/build", octopus);
-  refused(at(repo), old, /cannot be placed before the report copies, because git cannot read where they landed .*git log --first-parent refs\/heads\/dev\/build -- scripts\/review\/lib\/report-store\.sh/);
+  refused(at(repo), old, /cannot be placed before the report copies, because git cannot read where they landed .*git log --first-parent refs\/heads\/dev\/build -- ":\(top\)scripts\/review\/lib\/report-store\.sh"/);
 }
 test("a walk that cannot be read leaves nothing legacy", (t) => unreadableWalk(t, fromRoot));
 test("a walk that cannot be read leaves nothing legacy, also when run from a subdirectory", (t) => unreadableWalk(t, subdirOf));
