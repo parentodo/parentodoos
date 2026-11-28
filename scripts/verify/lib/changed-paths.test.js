@@ -457,6 +457,93 @@ test("M8: JUDGED covers a file the check itself names, never one that a runner r
   assert.ok(pinProblems(pinRepo(t, listed("require(n);")), via).some((p) => p.startsWith(PROBE + ": functions/src/peek-new.js (named by " + site + ") is on no list")), "via never covers a require");
 });
 
+// Review attack 4 of the r3 fix: every form below loads or runs a file and passed the pin test. A word the walk does
+// not know fails it, and so does a site whose file the walk cannot name.
+test("closed world: each load or run form of attack 4 fails the pin test", (t) => {
+  const js = "scripts/verify/probe.js", helper = "scripts/verify/lib/helper.sh";
+  const viaD = (line) => ({ [helper]: append('D="$root/scripts/verify"\n' + line) });
+  const UNLISTED = (rel, by) => new RegExp("^" + PROBE + ": " + rel.replace(/[.]/g, "\\.") + " \\(named by " + by.replace(/[.]/g, "\\.") + "\\) is on no list");
+  const AT = (key, text) => new RegExp("^" + PROBE + ": " + key.replace(/[.]/g, "\\.") + " " + text);
+  const cases = [
+    ["A1: a backslash-newline after an assignment", viaD('FOO=1 \\\n  bash "$D/peek-new.sh"'), AT(helper + ":4", 'bash "\\$D/peek-new\\.sh" names no file the walk can read')],
+    ["A1: a backslash-newline before a literal file", { [helper]: append("FOO=1 \\\n  bash scripts/verify/peek-new.sh") }, UNLISTED("scripts/verify/peek-new.sh", helper + ":3")],
+    ["A14: env and a backslash-newline", viaD('env \\\n  bash "$D/peek-new.sh"'), AT(helper + ":3", "env env is a command the walk does not know")],
+    ["A2: timeout", viaD('timeout 600 bash "$D/peek-new.sh"'), AT(helper + ":3", "timeout timeout is a command the walk does not know")],
+    ["A13: nice -n 5", viaD('nice -n 5 bash "$D/peek-new.sh"'), AT(helper + ":3", "nice nice is a command the walk does not know")],
+    ["A3: xargs", viaD("printf '%s\\n' \"$D/peek-new.sh\" | xargs bash"), AT(helper + ":3", "xargs xargs is a command the walk does not know")],
+    ["A4: find -exec", viaD('find "$D" -name peek-new.sh -exec bash {} \\;'), AT(helper + ":3", "bash \\{\\} names no file the walk can read")],
+    ["A5: eval", viaD('eval "source $D/peek-new.sh"'), AT(helper + ":3", "eval eval is a command the walk does not know")],
+    ["A6: /bin/bash", viaD('/bin/bash "$D/peek-new.sh"'), AT(helper + ":3", "/bin/bash /bin/bash names no file the walk can read")],
+    ["A6: /bin/bash of a literal file", { [helper]: append("/bin/bash scripts/verify/peek-new.sh") }, UNLISTED("scripts/verify/peek-new.sh", helper)],
+    ["A7: /usr/bin/env bash", viaD('/usr/bin/env bash "$D/peek-new.sh"'), AT(helper + ":3", "/usr/bin/env /usr/bin/env names no file the walk can read")],
+    ["A8: a cd and then ./name", viaD('(cd "$D" && ./peek-new.sh)'), AT(helper + ":3", "\\./peek-new\\.sh \\./peek-new\\.sh names no file the walk can read")],
+    ["A9: backticks inside double quotes", viaD('v="\x60bash $D/peek-new.sh\x60"'), AT(helper + ":3", "bash \\$D/peek-new\\.sh names no file the walk can read")],
+    ["A9: backticks inside double quotes, a literal file", { [helper]: append('v="\x60bash scripts/verify/peek-new.sh\x60"') }, UNLISTED("scripts/verify/peek-new.sh", helper + ":2")],
+    ["A10: an apostrophe in a heredoc body", { [helper]: append("cat <<EOF >/dev/null\nit's a note\nEOF\nsource scripts/verify/peek-new.sh") }, UNLISTED("scripts/verify/peek-new.sh", helper)],
+    ["A11: node -r and a second operand", { [PROBE]: append("node -r ./scripts/verify/probe.js scripts/verify/peek-new.js") }, UNLISTED("scripts/verify/peek-new.js", PROBE + ":8")],
+    ["A12: trap", { [helper]: append("trap 'source scripts/verify/peek-new.sh' EXIT") }, UNLISTED("scripts/verify/peek-new.sh", helper)],
+    ["B1: createRequire", { [js]: append('require("node:module").createRequire(__filename)(n);') }, AT(js + ":5", "createRequire createRequire it can load or run a file the walk cannot name")],
+    ["B2: module[...]", { [js]: append('module["require"]("./peek-new");') }, AT(js + ":5", "module\\[ module\\[ it can load or run a file the walk cannot name")],
+    ["B3: a Worker", { [js]: append('new (require("node:worker_threads").Worker)(path.join(__dirname, "peek-new.js"));') }, AT(js + ":5", "Worker Worker it can load or run a file the walk cannot name")],
+    ["B4: eval of file text", { [js]: append('eval(require("node:fs").readFileSync(path.join(__dirname, "peek-new.js"), "utf8"));') }, AT(js + ":5", "eval\\( eval\\( it can load or run a file the walk cannot name")],
+    ["B5: child_process.exec through the module object", { [js]: append('require("node:child_process").exec("bash " + path.join(__dirname, "peek-new.sh"));') }, AT(js + ":5", '"node:child_process" "node:child_process" child_process is used only through')],
+    ["B6: spawnSync of /bin/bash", { [js]: append('spawnSync("/bin/bash", [path.join(__dirname, "peek-new.sh")]);') }, AT(js + ":5", 'spawnSync "/bin/bash" names no file the walk can read')],
+    ["B7: spawnSync of ./name", { [js]: append('spawnSync("./peek-new.sh", [], { cwd: __dirname });') }, UNLISTED("scripts/verify/peek-new.sh", js + ":5")],
+    ["B8: new Function of file text", { [js]: append('new Function(require("node:fs").readFileSync(path.join(__dirname, "peek-new.js"), "utf8"))();') }, AT(js + ":5", "Function\\( Function\\( it can load or run a file the walk cannot name")],
+    ["D4: a toolchain line runs a repo file", { [PROBE]: (text) => text.replace("# run-checks: push-range\n", "# run-checks: push-range\n# run-checks: toolchain bash scripts/verify/peek-new.sh\n") }, UNLISTED("scripts/verify/peek-new.sh", PROBE + ":3")],
+    ["V2: the check sources a judged file", { [PROBE]: append("source functions/src/peek-new.sh"), "functions/src/peek-new.sh": "true\n" }, UNLISTED("functions/src/peek-new.sh", PROBE)],
+    ["V2: the check runs a judged file with node", { [PROBE]: append("node functions/src/peek-new.js") }, UNLISTED("functions/src/peek-new.js", PROBE + ":8")],
+  ];
+  const missed = cases.filter(([, edits, expected]) => !pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED).some((p) => expected.test(p))).map(([name]) => name);
+  assert.deepEqual(missed, []);
+});
+
+test("honest forms pass the pin test: F1-F3 of attack 4, awk alternation, find -exec rm, node --test of a judged file", (t) => {
+  const js = "scripts/verify/probe.js", helper = "scripts/verify/lib/helper.sh";
+  const cases = [
+    ["F1: a listed file after a backslash-newline", { [PROBE]: (text) => text.replace('node "$(dirname "$0")/../probe.js"', 'node \\\n  "$(dirname "$0")/../probe.js"') }],
+    ["F2: require( inside a string", { [js]: append('console.error("hint: require(name) needs a literal");') }],
+    ["F3: require( inside a trailing comment", { [js]: append("const z = 1; // see require(n) above") }],
+    ["an awk program with an alternation", { [helper]: append("awk '/(error|warning)/ { print }' /dev/null") }],
+    ["find -exec of a command on ALLOW", { [helper]: append("find /tmp -name x -exec rm {} \\;") }],
+    ["node --test of a judged file", { [PROBE]: append("node --test functions/src/peek-new.js") }],
+  ];
+  const failed = cases.map(([name, edits]) => [name, pinProblems(pinRepo(t, edits), FUNCTIONS_JUDGED)]).filter(([, problems]) => problems.length);
+  assert.deepEqual(failed, []);
+});
+
+test("a dynamic line keys on the argument as written, so an edit of the site turns it stale", (t) => {
+  const listed = (code) => ({ [PROBE]: (text) => text.replace("set -euo pipefail\n", "set -euo pipefail\n# run-checks: runner scripts/verify/peek-new.js\n# run-checks: dynamic scripts/verify/probe.js:5 n -> scripts/verify/peek-new.js\n"), "scripts/verify/probe.js": append(code) });
+  assert.deepEqual(pinProblems(pinRepo(t, listed("require(n);")), FUNCTIONS_JUDGED), []);
+  const changed = pinProblems(pinRepo(t, listed("require(n + \".js\");")), FUNCTIONS_JUDGED);
+  assert.ok(changed.some((p) => p === PROBE + ":7: the dynamic line names scripts/verify/probe.js:5 n, where the walk finds no such site. Fix: point it at the site's file:line and argument now, or remove it"), changed.join("\n"));
+  const bare = { [PROBE]: append("# run-checks: dynamic scripts/verify/probe.js:5 -> scripts/verify/peek-new.js"), "scripts/verify/probe.js": append("require(n);") };
+  assert.ok(pinProblems(pinRepo(t, bare), FUNCTIONS_JUDGED).some((p) => p.startsWith(PROBE + ":8: a dynamic line reads \"# run-checks: dynamic <file>:<line> <the argument as written")));
+});
+
+test("a listed dynamic site fails when a value it uses comes from a site the walk cannot compute (D1, D2 of attack 4)", (t) => {
+  const site = (assignment) => ({ [PROBE]: (text) => text.replace("set -euo pipefail\n", "set -euo pipefail\n# run-checks: runner scripts/verify/peek-new.js\n# run-checks: dynamic scripts/verify/checks.d/46-probe.sh:11 \"$x\" -> scripts/verify/peek-new.js\n") + assignment + '\nnode "$x"\n' });
+  assert.deepEqual(pinProblems(pinRepo(t, site('x="scripts/verify/peek-new.js"')), FUNCTIONS_JUDGED), []);
+  const computed = pinProblems(pinRepo(t, site('x="scripts/verify/peek-$(printf new).js"')), FUNCTIONS_JUDGED);
+  assert.ok(computed.some((p) => p.startsWith(PROBE + ": " + PROBE + ':10 x= "scripts/verify/peek-$(printf new).js" sets $x (used at ' + PROBE + ":11) to a value that is not a literal")), computed.join("\n"));
+  const wrapper = { [PROBE]: (text) => text.replace("set -euo pipefail\n", "set -euo pipefail\n# run-checks: runner scripts/verify/peek-new.sh\n# run-checks: dynamic scripts/verify/probe.js:5 p -> scripts/verify/peek-new.sh\n# run-checks: dynamic scripts/verify/probe.js:6 'path.join(__dirname, \"peek-new.sh\")' -> scripts/verify/peek-new.sh\n"), "scripts/verify/probe.js": append('function run(p) { return spawnSync("bash", [p]); }\nrun(path.join(__dirname, "peek-new.sh"));') };
+  assert.deepEqual(pinProblems(pinRepo(t, wrapper), FUNCTIONS_JUDGED), []);
+  const caller = pinProblems(pinRepo(t, { ...wrapper, "scripts/verify/probe.js": append('function run(p) { return spawnSync("bash", [p]); }\nrun(path.join(__dirname, "peek-new.sh"));\nrun(process.env.X);') }), FUNCTIONS_JUDGED);
+  assert.ok(caller.some((p) => p.startsWith(PROBE + ": scripts/verify/probe.js:7 the value process.env.X sets a value of p (used at scripts/verify/probe.js:5) that the walk cannot compute")), caller.join("\n"));
+});
+
+test("a judged file that is run is still walked for the loads it makes outside its folder (finding 5 of attack 4)", (t) => {
+  const judged = { judged: { [PROBE]: [{ re: /^functions\/(src|test)\//, why: "the code the probe check tests", via: ["scripts/verify/probe.js:6"] }] } };
+  const tree = (inner) => ({
+    [PROBE]: (text) => text.replace("set -euo pipefail\n", "set -euo pipefail\n# run-checks: dynamic scripts/verify/probe.js:6 'path.join(__dirname, rel)' -> functions/src/run.sh\n"),
+    "scripts/verify/probe.js": append('const rel = "../../functions/src/run.sh";\nspawnSync("bash", [path.join(__dirname, rel)]);'),
+    "functions/src/run.sh": "bash functions/src/two.sh\n",
+    "functions/src/two.sh": inner,
+  });
+  assert.deepEqual(pinProblems(pinRepo(t, tree("true\n")), judged), []);
+  assert.deepEqual(pinProblems(pinRepo(t, tree("source scripts/verify/peek-new.sh\n")), judged), [PROBE + ": scripts/verify/peek-new.sh (named by functions/src/two.sh) is on no list. Fix: add the line \"# run-checks: runner scripts/verify/peek-new.sh\" in the first 10 lines of " + PROBE + ", or a JUDGED entry with the reason when the check judges that file"]);
+});
+
 // Review r7 of hooks-targeted: a Sources .swift file that is a symlink passed --range when only its target changed (the
 // link's own entry did not), while --commit failed check 10. The repo holds symlinks of two shapes only; any other is
 // refused, so no check has to follow a link to see a change.
