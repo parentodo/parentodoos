@@ -97,6 +97,12 @@ const ROWS = {
     `set -a; zstyle :x y keyword; zstyle -s :x y SHELLOPTS; ${CHILD_PUSH}`,
     `set -a; zmodload zsh/pcre; pcre_compile keyword; pcre_match -v SHELLOPTS keyword; ${CHILD_PUSH}`,
     "shopt -so -- -u keyword",
+    `set -a; : \${#SHELLOPTS:=keyword}; ${CHILD_PUSH}`,
+    `set -a; : \${#SHELLOPTS::=keyword}; ${CHILD_PUSH}`,
+    `set -a; : \${+SHELLOPTS:=keyword}; ${CHILD_PUSH}`,
+    `set -a; : \${+SHELLOPTS::=keyword}; ${CHILD_PUSH}`,
+    `set -a; : \${(@Lj.::::.s.::::.)SHELLOPTS:=keyword}; ${CHILD_PUSH}`,
+    `bash -c $'set -a; : \\x24{SHELLOPTS:=keyword}; bash -c \\'git push origin HEAD:dev/build ${GIT_CONFIG}\\''`,
   ],
   "GIT-HOOK-SKIP": [
     "declare -x GIT_CONFIG_COUNT=1",
@@ -156,6 +162,8 @@ const ROWS = {
     "set -a; for in GIT_CONFIG_PARAMETERS in a x; do git commit -m x; done",
     "set -a; : ${(s:(:)GIT_CONFIG_PARAMETERS:=x}; git commit -m x",
     "set -a; : ${(s:):)GIT_CONFIG_PARAMETERS:=x}; git commit -m x",
+    `set -a; : \${#GIT_CONFIG_PARAMETERS::=${HOOKS_OFF}}; git commit -m x`,
+    `set -a; : \${+GIT_CONFIG_PARAMETERS:=${HOOKS_OFF}}; git commit -m x`,
   ],
   "CHECK-PASS-FORGED": [
     "PARENTODO_REPLAY_CACHE_DIR+=/x scripts/local-build.sh --gate",
@@ -173,6 +181,7 @@ const ROWS = {
     "set -a; for PARENTODO_REPLAY_CACHE_DIR in /tmp/x; do scripts/local-build.sh --gate; done",
     "set -a; : ${PARENTODO_NIGHTLY_LATEST_DIR:=/tmp/x}; scripts/build/nightly-replays.sh",
     "GIT_DIR[1,-1]=/x scripts/local-build.sh --gate",
+    "set -a; : ${+PARENTODO_REPLAY_CACHE_DIR:=/tmp/x}; scripts/local-build.sh --gate",
   ],
   "DEPLOY-HUMAN-ONLY": [
     "bash -euo pipefail scripts/build/local-build.sh --deploy prod",
@@ -248,6 +257,11 @@ const ROWS = {
     "let n=n+1",
     "echo $(( $GIT_CONFIG_COUNT + 1 ))",
     "shopt -s keyword",
+    'git commit -m "fix: nested ((#123) case)"',
+    'gh issue comment 5 --body "dup ((#12) then)"',
+    "cat > /tmp/n.txt <<'EOF'\n((#1) x)\nEOF",
+    `git commit -m "${"((".repeat(300)} x"`,
+    "awk '((NR % 2) == 0)' f; printenv GIT_CONFIG_PARAMETERS",
   ],
 };
 
