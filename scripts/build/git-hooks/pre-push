@@ -49,7 +49,7 @@ lock_unit="$hooks_dir/../lib/flock-unit.sh"
 . "$lock_unit"
 url="${2:-}"
 lock_join_session || exit 1
-[ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || [ -d "${url#file://}" ] || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and this push goes to '$url', which is not a folder on this Mac, so it can run beside a merge gate or another push that holds the real lock, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset PARENTODO_DEV_LOCK_PATH, then push with scripts/build/push-std.sh and the same arguments. Only tests that push to a local bare repo set it."
+[ -z "${PARENTODO_DEV_LOCK_PATH:-}" ] || { [[ "$url" == /* || "$url" == file:///* ]] && [ -d "${url#file://}" ]; } || refuse "PUSH-LOCK: PARENTODO_DEV_LOCK_PATH moves the dev/build lock to $(lock_path), and this push goes to '$url', which is not a folder on this Mac, so it can run beside a merge gate or another push that holds the real lock, at scripts/build/git-hooks/pre-push:$LINENO. Fix: unset PARENTODO_DEV_LOCK_PATH, then push with scripts/build/push-std.sh and the same arguments. Only tests that push to a local bare repo set it."
 lock_mine || refuse "PUSH-LOCK: this push does not hold the dev/build lock $(lock_path), so it can run beside a merge gate or another push, at scripts/build/git-hooks/pre-push:$LINENO. Fix: push with scripts/build/push-std.sh and the same arguments (scripts/build/push-std.sh -u origin HEAD); it waits for the lock and holds it while git push runs."
 # The kind is what the taker wrote. It tells a stamp push of run-merge-gate.sh from a push by hand; it is no proof that a gate ran.
 lock_kind="$(sed -n 's/^kind=//p' "$(lock_path)")"
