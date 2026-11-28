@@ -14,6 +14,14 @@ const { makeFixture, runLocalBuild, stubReplaySlot, slotCalls } = require("./loc
 for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+// Git reads the default ignore and attributes files under XDG_CONFIG_HOME or ~/.config/git, and /etc/gitattributes,
+// with no config line naming them, so GIT_CONFIG_GLOBAL and GIT_CONFIG_NOSYSTEM do not reach them.
+process.env.GIT_ATTR_NOSYSTEM = "1";
+Object.assign(process.env, {
+  GIT_CONFIG_COUNT: "2",
+  GIT_CONFIG_KEY_0: "core.excludesFile", GIT_CONFIG_VALUE_0: "/dev/null",
+  GIT_CONFIG_KEY_1: "core.attributesFile", GIT_CONFIG_VALUE_1: "/dev/null",
+});
 
 const PLIST = "parentodo-ios/Parentodo/Resources/GoogleService-Info.plist";
 const SOURCE = "parentodo-ios/GoogleService-Info-dev.plist";

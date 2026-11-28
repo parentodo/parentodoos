@@ -326,6 +326,6 @@
     "from": "js: the fixture's git calls and the gate read no global git config",
     "to": "js: the fixture's git calls read no git config, ignore or attributes file from HOME or XDG_CONFIG_HOME",
     "reason": "Pre-review attack A4 of gate-setup-config: the local-build.sh child runs no git on this path, so the test guards the fixture's git calls only; it now also plants ignore and attributes files under HOME and XDG_CONFIG_HOME and still proves status 0 and no hook run.",
-    "commit": "0000000"
+    "commit": "6b4e19c6"
   }
 ]
