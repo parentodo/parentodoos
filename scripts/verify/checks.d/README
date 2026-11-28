@@ -127,7 +127,7 @@ Contract for one check
   changes how the check judges, not what it judges. A deleted own path counts, also under --present, which leaves it
   out of SELECTED: the check then judges the whole tree, or fails on the file it can no longer load. The test beside
   an own script (x.test.js beside x.js) is an own path once the commit deletes it, and not while it only edits it. A check that hands SELECTED to its logic as the list of files to
-  judge must then judge the whole tree, as 21, 73 and 75 do; otherwise the staged logic file is judged as a subject
+  judge must then judge the whole tree, as 21, 73 and 75 do, and 50 runs its full set; otherwise the staged logic file is judged as a subject
   and nothing else is. A node check that lists the staged paths itself has the same duty (stagedNames in
   test-hygiene-lib.js, for 60, 61 and 64). select-scope.test.js finds such checks in this folder and fails until each
   has a case: a committed violation that it reports when only an own path is staged, and reports or fails on a missing
@@ -139,9 +139,13 @@ Contract for one check
   "exit 0", a bare "exit" or an "exit $status" anywhere but the last top-level statement fails. Write a success as a
   fall-through (if [ "$status" -ne 0 ]; then ...; exit 1; fi), and "nothing staged" as select_staged. SWALLOWED-RESULT:
   in the checks, run-checks.sh, run-merge-gate.sh, scripts/build/local-build.sh, lib/select.sh and
-  preflight/script-test-files.sh, "cmd || true",
-  "|| :", "|| exit 0", "|| return 0", "|| x=..." and "|| echo ..." fail when cmd's exit is a result; keep it
-  ("|| status=$?", "|| rc=1") and fail on it: a status that is saved and never read afterwards fails too, and so does
+  preflight/script-test-files.sh, every command after "cmd ||" fails when cmd's exit is a result ("|| true", "|| :",
+  "|| exit 0", "|| x=...", "|| echo ...", and also "|| rm -f x", "|| cat log", "|| [ ... ]", "|| continue"), because
+  it runs only when cmd failed and the script then goes on as if it had passed. What passes on the right: "exit" or
+  "return" with a number above 0, a bare "exit" or "return" or "exit $?" as the first command there (after any other
+  command "$?" is that command's status), "false", a block or subshell that holds one of those, a function of the
+  same file whose body always ends that way (refuse in run-checks.sh), and a saved status ("|| status=$?", "|| rc=1",
+  also as a statement of a block). Fail on the saved status: one that is saved and never read afterwards fails too, and so does
   one saved inside a subshell, a pipeline element ("cmd | while ...; do x || rc=1; done"), a command or process
   substitution or a background job and not read inside it, because the variable is gone when that part ends (feed the
   loop with "done < <(cmd)"). "! cmd" as a statement of its own fails: set -e never stops on it, so write
@@ -149,7 +153,9 @@ Contract for one check
   "set -e" ("set -euo pipefail", "set -o errexit") fails with no marker to silence it. A test, a print or a cleanup on
   the left passes, which covers the descriptor 3 line below; a print on the right passes only inside a command
   substitution, where it is data (x="$(cmd || echo dirty)"), and not when it prints a number: "$(grep -c x f || echo 0)"
-  reads an error as a count.
+  reads an error as a count. Inside the condition of an if, while or until, "a || b" joins two tests and passes, except
+  for the forms that never test anything ("|| true", "|| :", "|| exit 0", "|| return 0", a print, "|| x=..."). Write a
+  step that depends on a test as "if ! test; then step; fi", not as "test || step".
   When the exit, the "||", the "! cmd" or the "set +e" is right, end the line where it ends with
     # green-ok: <reason>
   and raise that file's count under its rule in scripts/verify/green-ok-counts.json in the same commit: the check
@@ -160,24 +166,35 @@ Contract for one check
   the count unchanged, so only review of the two marker lines sees the swap.
   Not seen by check 22 either: an early return inside a node script that a check execs; "return 0" in a checks.d
   function; a sourced scripts/build/lib file; a result lost without "||" ("cmd && ...", "if ! cmd; then <no
-  failure>; fi", "local x=$(cmd)"); a print through a function ("cmd || say ..."); a status saved in a function that
-  is called from a pipeline or a subshell.
+  failure>; fi", "local x=$(cmd)"); "if cmd || cleanup; then", where the cleanup is no test; a status saved in a
+  function that is called from a pipeline or a subshell; "source" after an EXIT trap (next item).
+- Source every file before the first "trap ... EXIT". /bin/bash 3.2, the bash of macOS, ends a script whose "source"
+  names a missing file with the status of its EXIT trap, which is 0 for a cleanup, and neither set -e nor
+  "|| exit 1" changes that. 50-functions-tests.sh passed that way on a commit that deleted lib/select.sh.
 - Ship a node:test file next to the logic (scripts/**/<name>.test.js). It must fail on a fixture copied from the
   commit that made the mistake (cite the sha) and pass on today's tree.
 - Red entry: add one row for the check to RED in scripts/verify/red-fixtures.js, keyed by its file name. A check with
   no row, and a row with no check, fail 65-red-fixtures.sh and checks-red-fixtures.test.js by name. local(...) names a
   break of the tree as data (copy, edit with a text found exactly once, remove, write, link); the test runs the check
   itself on a clone, which must pass before the break and fail after it with the ID, "at <the broken file>:", "Fix:"
-  and a text only that break makes it print. delegated({ file, name, why }) names an existing script test instead, for
+  and a text only that break makes it print. delegated({ id, file, name, why }) names an existing script test instead, for
   a check that needs a tool or a second repo: the proof (scripts/verify/lib/red-proof.js) runs that test, which must
   pass unskipped, and pass again when the check gets the line "if false; then exit 0; fi" before its first command and
   at its end, and again with "if false; then exit 1; fi", which change nothing it does. Then the same two lines go in
   with "true" for "false", in the same places and under the same commit subject, and the test must fail each time:
-  the check then ends before it judges, with exit 0 and with a silent exit 1. So the named test has to run the real
-  check and assert the finding it prints: a test that only reads the check's file or the last commit, only asserts a
-  non-zero exit, or pins the file's sha256, a fixed line of it or its last line is refused. Known limit: a test that
-  looks for the literal "if true; then exit" line passes the proof without running the check. Preflight's script tests prove every row; a
-  commit proves the delegated rows whose check or test file it stages.
+  the check then ends before it judges, with exit 0 and with a silent exit 1. Last, the proof looks at what the check
+  says and not only at whether the test passes: the unchanged check gets one line before its first command that
+  copies its stdout and stderr to a file outside the clone (exec > >(tee -a <file>) 2> >(tee -a <file> >&2)), the
+  test must pass again, and the file must hold a line that starts with "<id>:" and holds " at " and "Fix:", the shape
+  of a finding. A row without id is refused. So the named test has to run the real check on an input it refuses and
+  assert the finding it prints: a test that only reads the check's file or the last commit, only asserts a non-zero
+  exit, a usage line or the error of a tool, or pins the file's sha256, a fixed line of it or its last line is
+  refused. Known limits: a test that makes the check print a finding in one call and asserts something else in
+  another passes; so does a test that reads the proof's own lines out of the check's file ("if true; then exit", the
+  path after "tee -a"). Preflight's script tests prove every row; a commit proves the delegated rows whose check or
+  test file it stages. That is by design also when the commit stages the proof itself (red-proof.js, the table,
+  check-red-fixtures.js): 65 --staged then compares the folder with the table and proves no row, because one proof
+  takes minutes and every merge runs checks-red-fixtures.test.js, which proves them all.
 
 Slow checks (the rest take under a second; measured on the M4)
 - 11-architecture.sh: the first run for a version of parentodo-ios/ArchitectureRules builds the checker, about 5
@@ -189,7 +206,8 @@ Slow checks (the rest take under a second; measured on the M4)
   repo path it loads or reads; scripts/verify/functions-test-deps.js --select picks the tests with a changed path in
   their lines (or under a folder they list), every staged test file, and every test file without lines. A change no
   test reads runs none. A change to the harness (functions/package.json, package-lock.json, functions/tools/, the
-  selector, the tracer, the list, this check, scripts/build/lib/functions-deps.sh) runs the full set, and so does a
+  selector, the tracer, the list, this check, scripts/build/lib/functions-deps.sh) runs the full set, so does any other
+  own path of the check (SELECT_SCOPE "all": scripts/build/build-paths.sh, a deleted test beside one of its scripts), and so does a
   file that changes how node finds or reads a module (any package.json under functions/, an .npmrc, .nvmrc or
   .node-version, any node_modules path) and any selector error. The full set (25 files with the graph and trace replays) takes minutes; a selection without the
   replays takes seconds.

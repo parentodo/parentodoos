@@ -124,7 +124,7 @@ source "$SCRIPT_DIR/lib/replay-pass.sh"
 select_phases "$PHASE_LIST" "$SKIP_TESTS" || exit 1
 # run-release-verification.rb takes coverage-summary.json as proof of a whole local build. A subset
 # run deletes an older one here, because --phase app, rules or functions never reach the test passes.
-phases_all_selected || rm -f "$IOS_DIR/build/test_output/coverage-summary.json"
+if ! phases_all_selected; then rm -f "$IOS_DIR/build/test_output/coverage-summary.json"; fi
 
 if [ "$CLEAN_ONLY" = false ] && phases_need_simulator; then
   # On the M4 only the iPhone Duo: an unset ID becomes the Duo, any other device is refused with a Fix.
@@ -330,7 +330,7 @@ finish_build() {
   exit 0
 }
 
-phases_need_emulators || phase_selected app || finish_build
+if ! phases_need_emulators && ! phase_selected app; then finish_build; fi
 regenerate_project_if_stale
 bg_check
 
@@ -339,7 +339,7 @@ if phases_need_simulator; then
   bash "$SCRIPT_DIR/sim-guard.sh" prepare "$SIMULATOR_ID"
 fi
 source "$SCRIPT_DIR/lib/test-passes.sh"
-phase_selected app || finish_build
+if ! phase_selected app; then finish_build; fi
 
 # ── Step 3: Build ───────────────────────────────────────────────────────────
 BUILD_START=$(date +%s)

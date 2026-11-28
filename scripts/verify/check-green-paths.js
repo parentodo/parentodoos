@@ -50,30 +50,61 @@ function resultIn(x, ops) {
   return name || "the command before it";
 }
 
-function eraser(y) {
-  const call = y.cmd;
-  if (!call || call.type !== "CallExpr") return null;
-  if (call.args.length === 0) {
-    const keeps = (assign) => {
-      if (!assign.value) return false;
-      let reads = false;
-      visit(assign.value, (node) => { if (node.type === "ParamExp" && node.param && node.param.value === "?") reads = true; });
-      return reads || /^[1-9][0-9]*$/.test(literal(assign.value) ?? "");
-    };
-    if (call.assigns.length === 0 || call.assigns.some(keeps)) return null;
-    return call.assigns.map((assign) => assign.name.value + "=" + (assign.value ? wordShape(assign.value) : "")).join(" ");
+const KEPT = /^[1-9][0-9]*$/;
+const readsStatus = (node) => {
+  let reads = false;
+  visit(node, (inner) => { if (inner.type === "ParamExp" && inner.param && inner.param.value === "?") reads = true; });
+  return reads;
+};
+const savesStatus = (assign) => Boolean(assign.value) && (readsStatus(assign.value) || KEPT.test(literal(assign.value) ?? ""));
+
+// How the statement on the right of "||" keeps the failure on its left: "ends" (the script or the function ends
+// there with a failure), "saves" (in a variable, which must be read later), or null (it throws the failure away).
+// first: no command has run since the failure, so "$?" and a bare exit or return still hold it. After any other
+// command only a status written as a number is one. ending: the names of the file's functions that always end so.
+function keeps(stmt, first, ending) {
+  if (stmt.negated || stmt.background || !stmt.cmd) return null;
+  const cmd = stmt.cmd;
+  if (cmd.type === "Block" || cmd.type === "Subshell") {
+    const last = cmd.stmts.length - 1;
+    const each = cmd.stmts.map((inner, i) => keeps(inner, first && i === 0, ending));
+    if (each.some((kept, i) => kept === "ends" && (i === last || !isFalse(cmd.stmts[i])))) return "ends";
+    return cmd.type === "Block" && each.includes("saves") ? "saves" : null;
   }
-  const words = call.args.map(literal);
-  if (words.length === 1 && (words[0] === "true" || words[0] === ":")) return words[0];
-  if ((words[0] === "exit" || words[0] === "return") && words.length === 2 && words[1] === "0") return words[0] + " 0";
-  if (PRINTS.has(nameOf(call))) return nameOf(call) + " ...";
-  return null;
+  if (cmd.type !== "CallExpr") return null;
+  if (cmd.args.length === 0) return cmd.assigns.some(savesStatus) ? "saves" : null;
+  const words = cmd.args.map(literal);
+  if (isFalse(stmt) || ending.has(words[0])) return "ends";
+  if (words[0] !== "exit" && words[0] !== "return") return null;
+  if (words.length === 1) return first ? "ends" : null;
+  if (words.length !== 2) return null;
+  if (KEPT.test(words[1] ?? "")) return "ends";
+  return first && words[1] === null && wordShape(cmd.args[1]) === "$" && readsStatus(cmd.args[1]) ? "ends" : null;
+}
+const isFalse = (stmt) => !stmt.negated && stmt.cmd && stmt.cmd.type === "CallExpr" && stmt.cmd.args.length === 1 && literal(stmt.cmd.args[0]) === "false";
+
+// What a finding calls a right side that throws the failure away. known: one of the forms that fail wherever they
+// stand; any other command passes inside the condition of an if, while or until, where "||" joins two tests.
+function eraser(y) {
+  const cmd = y.cmd;
+  if (!cmd) return { what: "...", known: false };
+  if (cmd.type === "Block") return { what: "{ ...; }", known: false };
+  if (cmd.type === "Subshell") return { what: "( ... )", known: false };
+  if (cmd.type !== "CallExpr") return { what: ((cmd.type === "DeclClause" && cmd.variant && cmd.variant.value) || cmd.type.replace(/Clause$|Cmd$/, "").toLowerCase()) + " ...", known: false };
+  if (cmd.args.length === 0) return { what: cmd.assigns.map((assign) => assign.name.value + "=" + (assign.value ? wordShape(assign.value) : "")).join(" "), known: true };
+  const words = cmd.args.map(literal);
+  const name = nameOf(cmd) || "$";
+  if (words.length === 1) return { what: name, known: name === "true" || name === ":" };
+  if ((name === "exit" || name === "return") && words.length === 2 && words[1] === "0") return { what: name + " 0", known: true };
+  return { what: name + " ...", known: PRINTS.has(name) };
 }
 
 function savedIn(y) {
-  const call = y.cmd;
-  if (!call || call.type !== "CallExpr" || call.args.length > 0) return [];
-  return call.assigns.filter((assign) => assign.name).map((assign) => assign.name.value);
+  const cmd = y.cmd;
+  if (!cmd) return [];
+  if (cmd.type === "Block") return cmd.stmts.flatMap(savedIn);
+  if (cmd.type !== "CallExpr" || cmd.args.length > 0) return [];
+  return cmd.assigns.filter((assign) => assign.name && savesStatus(assign)).map((assign) => assign.name.value);
 }
 
 function printedNumber(call) {
@@ -151,6 +182,19 @@ function findings(file, source, rules) {
   const partAround = (node) => above(node, (up) => Object.hasOwn(PARTS, up.type) || piped(up) || (up.type === "Stmt" && up.background));
   const partName = (part) => PARTS[part.type] ?? (piped(part) ? "a pipeline" : "a background job");
 
+  const inCondition = (node) => {
+    for (let below = node, up = parent(node); up !== null; below = up, up = parent(up)) {
+      if (up.type === "IfClause" || up.type === "WhileClause") return (up.cond || []).includes(below);
+      if (up.type !== "Stmt" && up.type !== "BinaryCmd" && up.type !== "Block") return false;
+    }
+    return false;
+  };
+  // A function of this file whose body always ends the script or the function with a failure, as refuse() does.
+  const ending = new Set();
+  visit(tree, (node) => {
+    if (node.type === "FuncDecl" && node.name && node.body && keeps(node.body, false, new Set()) === "ends") ending.add(node.name.value);
+  });
+
   const hits = [];
   const out = [];
   if (rules.includes("SWALLOWED-RESULT")) {
@@ -168,10 +212,10 @@ function findings(file, source, rules) {
       if (node.type !== "BinaryCmd" || node.op !== ops.or) return;
       const of = resultIn(node.x, ops);
       if (of === null) return;
-      const erased = eraser(node.y);
-      if (erased === null) {
+      const kept = keeps(node.y, true, ending);
+      if (kept === "ends") return;
+      if (kept === "saves") {
         const saved = savedIn(node.y);
-        if (saved.length === 0) return;
         const part = partAround(node);
         if (saved.some((name) => readLater(node, name, part))) return;
         const what = '"|| ' + saved[0] + '=..."';
@@ -179,13 +223,15 @@ function findings(file, source, rules) {
         else hits.push({ rule: "SWALLOWED-RESULT", node, kind: "lost", what, of, name: saved[0], where: partName(part) });
         return;
       }
-      if (PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) {
+      const erased = eraser(node.y);
+      if (!erased.known && inCondition(node)) return;
+      if (erased.known && PRINTS.has(nameOf(node.y.cmd)) && above(node, (up) => up.type === "CmdSubst" || up.type === "ProcSubst")) {
         const number = printedNumber(node.y.cmd);
         if (number !== null) hits.push({ rule: "SWALLOWED-RESULT", node, kind: "count", what: '"|| ' + nameOf(node.y.cmd) + " " + number + '"', of, number });
         return;
       }
-      const staged = erased === "exit 0" && (readsStaged(node.x) || stagedGuard(node));
-      hits.push({ rule: "SWALLOWED-RESULT", node, kind: staged ? "staged-swallow" : "swallow", what: '"|| ' + erased + '"', of });
+      const staged = erased.what === "exit 0" && (readsStaged(node.x) || stagedGuard(node));
+      hits.push({ rule: "SWALLOWED-RESULT", node, kind: staged ? "staged-swallow" : "swallow", what: '"|| ' + erased.what + '"', of });
     });
     for (const call of parsed.calls) {
       const off = errexitOff(call);
