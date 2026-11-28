@@ -8,7 +8,7 @@
 
 - **self 영수증** (`review/review-receipt.sh record --self`): 독립 리뷰 없이 레인 자신의 리뷰로 머지할 수 있는 예외다. `--reviewer` 는 레인 이름, `--report` 는 레인 보고서 경로이고 나머지 인자(`--range`, `--verdict`, `--evidence`, `--allow-non-head`)는 같다. 영수증 JSON 에 `"kind": "independent" | "self"` 가 들어가며 `kind` 가 없는 레거시 영수증은 independent 로 본다. self 영수증은 `<head>.self.json` 에 저장되어 독립 영수증(`<head>.json`)을 덮어쓰지 못하고, 영수증을 고를 때는 독립 영수증이 항상 먼저다. 같은 head 에 독립 REQUEST_CHANGES 가 있으면 self APPROVE 로 우회할 수 없다.
 
-- **종류 표** (`review/lib/receipt-kinds.sh` 의 `RECEIPT_TABLE`): 파일 이름이 종류를 정하고 `kind` 필드가 이름과 같아야 한다. 우선순위는 independent(`<head>.json`, `kind` 가 `independent` 이거나 없음) → attack(`<head>.attack`) → self(`<head>.self.json`) 이다. 표에 없는 이름이나 이름과 다른 `kind`(예: `<head>.json` 에 `"kind": "foo"`)는 어떤 착지도 덮지 못한다(`RECEIPT-KIND`). 종류별 허용 조건은 `receipt_admits` 한 곳에 있고 `verify`·`verify-report`·`import` 가 모두 그것을 부른다. 더 강한 종류의 REQUEST_CHANGES 가 같은 head 에 있으면 약한 종류의 APPROVE 는 덮지 못한다(independent 거부는 attack·self 를, attack 거부는 self 를 막는다).
+- **종류 표** (`review/lib/receipt-kinds.sh` 의 `RECEIPT_TABLE`): 파일 이름이 종류를 정하고 `kind` 필드가 이름과 같아야 한다. 우선순위는 independent(`<head>.json`, `kind` 가 `independent` 이거나 없음) → attack(`<head>.attack`) → self(`<head>.self.json`) 이다. 표에 없는 이름이나 이름과 다른 `kind`(예: `<head>.json` 에 `"kind": "foo"`)는 어떤 착지도 덮지 못한다(`RECEIPT-KIND`). 종류별 허용 조건은 `receipt_admits`(착지가 있을 때)와 `receipt_admits_unlanded`(착지 없이 `verify-report <rev>` 만 부를 때)에 있고, 둘은 종류 판정과 거부 확인(`receipt_admit_kind`)을 함께 쓴다. `verify`·`import` 는 `receipt_admits` 를, `verify-report` 는 착지 유무에 따라 둘 중 하나를 부른다. 더 강한 종류의 REQUEST_CHANGES 가 같은 head 에 있으면 약한 종류의 APPROVE 는 덮지 못한다(independent 거부는 attack·self 를, attack 거부는 self 를 막는다).
 
 ## attack 영수증 (2026-11-27)
 

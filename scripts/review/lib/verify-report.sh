@@ -44,7 +44,11 @@ cmd_verify_report_one() {
     [ -z "$covering" ] && [ -n "$file" ] || continue
     { [ "$(field headSha "$file")" = "$rev_sha" ] && [ "$(field verdict "$file")" = "APPROVE" ]; } || continue
     [[ "$(field baseSha "$file")" =~ $FULL_SHA ]] || fail "malformed receipt: $file (baseSha must be a full commit SHA, as record writes it)"
-    if receipt_admits "$file" "$landing_from" "${landing_to:-$rev_sha}"; then covering="$file"; continue; fi
+    if [ -n "$landing_from" ]; then
+      receipt_admits "$file" "$landing_from" "${landing_to:-$rev_sha}" && { covering="$file"; continue; }
+    else
+      receipt_admits_unlanded "$file" "$rev_sha" && { covering="$file"; continue; }
+    fi
     [ -n "$ADMIT_REJECTED" ] || admit_fail="${admit_fail:-$ADMIT_REASON}"
   done <<< "$(receipts_at "$rev_sha")"
   [ -n "$covering" ] || [ -z "$admit_fail" ] || fail "$admit_fail"

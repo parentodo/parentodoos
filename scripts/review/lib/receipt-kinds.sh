@@ -60,26 +60,37 @@ head_rejection() {
   done <<< "$(receipts_at "$head")"
 }
 
-receipt_admits() {
-  local file="$1" from="$2" to="$3" kind head rejected base
+receipt_admit_kind() {
+  local file="$1" head rejected
   ADMIT_REASON=""; ADMIT_REJECTED=""; ADMIT_NOTE=""
   receipt_kind "$file" || { ADMIT_REASON="$RULE_REASON"; return 1; }
-  kind="$RECEIPT_KIND"
-  [ "$kind" != independent ] || return 0
+  [ "$RECEIPT_KIND" != independent ] || return 0
   head="$(field headSha "$file")"
-  rejected="$(head_rejection "$head" "$kind")"
-  if [ -n "$rejected" ]; then
-    ADMIT_REJECTED="$rejected"
-    ADMIT_REASON="verdict is $(field verdict "$rejected") for $head, not APPROVE ($rejected)"
-    return 1
-  fi
-  case "$kind" in
-    self) self_eligible "${from:-$(field baseSha "$file")}" "$to" || { ADMIT_REASON="$SELF_REASON"; return 1; } ;;
+  rejected="$(head_rejection "$head" "$RECEIPT_KIND")"
+  [ -n "$rejected" ] || return 0
+  ADMIT_REJECTED="$rejected"
+  ADMIT_REASON="verdict is $(field verdict "$rejected") for $head, not APPROVE ($rejected)"
+  return 1
+}
+
+receipt_admits_unlanded() {
+  local file="$1" to="$2"
+  receipt_admit_kind "$file" || return 1
+  case "$RECEIPT_KIND" in
+    self) self_eligible "$(field baseSha "$file")" "$to" || { ADMIT_REASON="$SELF_REASON"; return 1; } ;;
     attack)
-      if [ -z "$from" ]; then
-        ADMIT_REASON="ATTACK-LANDING: ${file##*/} is an attack receipt, and what it may cover depends on the landing; $to was given with no landing to judge. Fix: check the landing itself: review-receipt.sh verify --report --base <first parent> <merge or landed commit>."
-        return 1
-      fi
+      ADMIT_REASON="ATTACK-LANDING: ${file##*/} is an attack receipt, and what it may cover depends on the landing; $to was given with no landing to judge. Fix: check the landing itself: review-receipt.sh verify --report --base <first parent> <merge or landed commit>."
+      return 1 ;;
+  esac
+}
+
+receipt_admits() {
+  local file="$1" from="$2" to="$3" head base
+  receipt_admit_kind "$file" || return 1
+  case "$RECEIPT_KIND" in
+    self) self_eligible "$from" "$to" || { ADMIT_REASON="$SELF_REASON"; return 1; } ;;
+    attack)
+      head="$(field headSha "$file")"
       base="$(field baseSha "$file")"
       if ! is_ancestor "$base" "$from"; then
         ADMIT_REASON="ATTACK-BASE: ${file##*/} names base $base, which is not in the history of ${from:0:12}, the commit this landing lands on; an attack receipt is judged and its prompt checked at its base, so the base must be a commit the landing already holds. Fix: record the receipt again with --range \$(scripts/review-receipt.sh range), or get an independent review."
