@@ -72,6 +72,15 @@ test("a planner's fields: objects are writes, only in *-plan.js files", () => {
   assert.deepEqual(ids(checks.camelCaseWriteKeys("functions/src/x.js", source)), []);
 });
 
+test("a planner's fields: must be an object literal, or its keys go unchecked", () => {
+  const rule = (s) => ids(checks.camelCaseWriteKeys("functions/src/x-plan.js", s)).filter((v) => v.startsWith("FUNCTIONS:PLAN_FIELDS_NOT_LITERAL"));
+  assert.deepEqual(rule("const f = { updatedAt: 1 };\nreturn [{ op: \"update\", fields: f }];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:2"]);
+  assert.deepEqual(rule("return [{ op: \"update\", fields: build() }];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:1"]);
+  assert.deepEqual(rule("const fields = { updatedAt: 1 };\nreturn [{ op: \"update\", fields }];\n"), ["FUNCTIONS:PLAN_FIELDS_NOT_LITERAL functions/src/x-plan.js:2"]);
+  assert.deepEqual(rule("const fields = {};\nx.fields = 1;\nreturn [{ fields: { a_b: 1 } }];\n"), []);
+  assert.deepEqual(ids(checks.camelCaseWriteKeys("functions/src/x.js", "return [{ fields: f }];\n")), []);
+});
+
 test("camelCase keys count only on Firestore writers, top-level keys only", () => {
   const source = "cache.set(k, { fooBar: 1 });\ntransaction.update(ref, { okKey: 1, nested: { innerKey: 2 } });\ndb.doc(p).set({ snake_case: 1 }, { merge: true });\n";
   assert.deepEqual(ids(checks.camelCaseWriteKeys("a.js", source)), ["FUNCTIONS:CAMEL_CASE_WRITE_KEY a.js:2"]);
