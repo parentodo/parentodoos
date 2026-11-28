@@ -2,7 +2,9 @@
 # sync = the commit at which the model was last checked against these files (its parent, for a commit that
 # changes both). TLC runs on opti; results in SKILL.md. r1 (2026-11-26): the code moved to the model.
 # parentodo-ios/firestore.rules is not listed: the model assumes its fence rules (SKILL.md, "Limits").
-sync 60bbf465
+# r3 (2026-11-28): restorable() in restoreMember (e7e28d14, merge b7a92e4a) only adds a refusal for a parent's Member;
+# the model has no restoreMember (SKILL.md, "Not modelled"), so it is unchanged. check.sh on the M4: same results.
+sync be471b7b
 functions/src/account-deletion.js
 functions/src/account-deletion-steps.js
 functions/src/account-deletion-plan.js
