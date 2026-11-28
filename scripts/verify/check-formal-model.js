@@ -257,11 +257,16 @@ function checkGate(root, env = process.env, outDir) {
   return { problems: [...model.problems, ...traces.problems], note: notes.join("\n") };
 }
 
-// Whether the reconciler model's inputs changed since the landing base, for local-build's formal step (test-passes.sh,
-// review r9 gate-speed follow-up): the skill folder, the files its coverage.txt lists, its fixtures and the TLA+
-// toolchain file, in the working tree (untracked files too) against the merge base with dev/build.
-function reconcilerInputsChanged(root, env = process.env) {
+// The files among these that the reconciler model checks: its skill folder, the files its coverage.txt lists, its
+// fixtures and the TLA+ toolchain file.
+function reconcilerInputs(files, root) {
   const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
+  return [...modelTriggers(model, files, root), ...files.filter((f) => f === TOOLCHAIN)];
+}
+
+// Whether the reconciler model's inputs changed since the landing base, for local-build's formal step (test-passes.sh,
+// review r9 gate-speed follow-up), in the working tree (untracked files too) against the merge base with dev/build.
+function reconcilerInputsChanged(root, env = process.env) {
   const refs = env.FORMAL_POLICY_BASE ? [env.FORMAL_POLICY_BASE] : ["dev/build", "origin/dev/build"];
   let base = null;
   for (const ref of refs) {
@@ -271,7 +276,7 @@ function reconcilerInputsChanged(root, env = process.env) {
   const diffed = changedPaths({ root, from: base });
   const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], root).split("\0");
   const files = [...new Set([...diffed, ...untracked].filter(Boolean))];
-  const hits = [...modelTriggers(model, files, root), ...files.filter((f) => f === TOOLCHAIN)];
+  const hits = reconcilerInputs(files, root);
   return hits.length
     ? { changed: true, why: `${hits[0]} changed since ${base.slice(0, 12)}` }
     : { changed: false, why: `inputs unchanged since ${base.slice(0, 12)}` };
@@ -297,4 +302,4 @@ function main(argv, root = REPO_ROOT, env = process.env) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { main, reconcilerInputsChanged, changedFiles, triggers, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };
+module.exports = { main, reconcilerInputs, reconcilerInputsChanged, changedFiles, triggers, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK };

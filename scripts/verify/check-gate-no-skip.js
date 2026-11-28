@@ -72,6 +72,7 @@ const ALLOW = [
     "for old in $(ls -t \"$REPLAY_CACHE_DIR\" 2>/dev/null); do",
     "[ \"$n\" -le \"$REPLAY_CACHE_KEEP\" ] || rm -f \"$REPLAY_CACHE_DIR/$old\" \"$REPLAY_CACHE_DIR/$old.coverage.json\"",
   ], reason: "writes the replay pass after a run; the merge gate still records" },
+  { file: "scripts/build/lib/formal-step.sh", scope: "run_formal_scheduler_step", line: 'log "Formal scheduler verification: skipped: $why"', reason: "a skip by a git compare of the reconciler model's inputs against the merge base with dev/build, not by a stamp or a pass; the full gate runs check.sh in its check-formal-model.js --gate row (its local-build passes gate), and every tracked model input is full tier (check-formal-model.test.js), so a design-tier diff holds none" },
   { file: "scripts/build/lib/coverage-gate.sh", scope: "coverage_gate", line: 'log "Coverage gate skipped: --phase did not select both unit and integration"', reason: "a skip by --phase selection, not by a pass" },
   { file: "scripts/verify/checks.d/50-functions-tests.sh", scope: "(top)", lines: [
     "|| { [ -L \"$modules\" ] && [ \"$(readlink \"$modules\")\" != \"$cache/node_modules\" ]; } \\",

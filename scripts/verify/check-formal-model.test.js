@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { main, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
+const { main, reconcilerInputs, checkTraces, checkModel, checkGate, checkModelHooks, checkModelGates, MODELS, resultLine, JAR_URL, SKILL, TRACES, CURRENT, CHECK } = require("./check-formal-model");
 const { parseCoverage } = require("./check-formal-sync");
 const { GATES, tierOf } = require("./diff-risk");
 
@@ -242,6 +242,20 @@ test("every model input is full tier, so a design-only diff cannot change what t
   const covered = parseCoverage(fs.readFileSync(path.join(REPO, SKILL, "coverage.txt"), "utf8")).files;
   assert.ok(covered.length > 0, "coverage.txt lists files");
   for (const f of [...covered, CHECK, CURRENT, SKILL + "/coverage.txt", TRACES + "tlc/tlc-0001.json"]) assert.equal(tierOf(f).tier, "full", f);
+});
+
+// local-build's formal step skips check.sh when reconcilerInputs() finds no changed file (lib/formal-step.sh), and the
+// design gate runs that step. So the set the skip reads must be full tier, taken from the same function.
+test("every reconciler model input is full tier, so the design gate's formal step skips only a diff with none", () => {
+  const model = MODELS.find((m) => m.id === "FORMAL_RECONCILER");
+  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
+  const added = [model.skill + "/NewModel.tla", ...model.fixtures.map((d) => d + "new-trace.json")];
+  const inputs = reconcilerInputs([...tracked, ...added], REPO);
+  const covered = parseCoverage(fs.readFileSync(path.join(REPO, model.skill, "coverage.txt"), "utf8")).files;
+  assert.ok(covered.length > 0, "coverage.txt lists files");
+  for (const f of [...covered, ...added, model.skill + "/check.sh", "scripts/verify/lib/tla-toolchain.sh"]) assert.ok(inputs.includes(f), f + " is a model input");
+  for (const d of model.fixtures) assert.ok(tracked.some((f) => f.startsWith(d) && inputs.includes(f)), "a tracked file under " + d + " is a model input");
+  for (const f of inputs) assert.equal(tierOf(f).tier, "full", f);
 });
 
 test("--gate also checks the traces on every tree: stale traces fail the gate even when the model passes", () => {
