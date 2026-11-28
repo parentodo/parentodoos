@@ -297,6 +297,14 @@ def _():
     return w1 == W("2027-02-28", "2027-02-28") and w2 == W("2027-03-01", "2027-03-02") and i2["offset"]["day"] == 30
 
 
+@ex("SR-051", "G48 pinned bridge by a month: pin 02-28..02-28, +1m soloRelative -> start 03-28 (57 days), keeps 2 days -> 03-28..03-29")
+def _():
+    base = {"start": "2027-01-30", "end": "2027-01-31", "portion": None, "duration": {"day": 2}}
+    w2, i2 = R.shift_guide_row(W("2027-02-28", "2027-02-28"), {"kind": "pinned", "start": "2027-02-28", "end": "2027-02-28"},
+                               {"month": 1}, "soloRelative", base)
+    return w2 == W("2027-03-28", "2027-03-29") and i2["offset"]["day"] == 57 and i2["offset"]["month"] == 0
+
+
 @ex("SR-051", "soloRelative accumulates an existing relativeOffset; anchorless pinned restarts at relativeOffset(delta)")
 def _():
     _w, i = R.shift_guide_row(W("2027-05-03", "2027-05-04"), {"kind": "relative", "offset": {"day": 2}}, {"day": 3}, "soloRelative")

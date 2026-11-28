@@ -1,4 +1,4 @@
-"""Goldens G01-G47 of the calendar oracle design (v2 section 7), each tied to its CR id.
+"""Goldens G01-G48 of the calendar oracle design (v2 section 7), each tied to its CR id.
 
 Expected values are the design's "expected" column, completed where the owner ruled:
 G36 states the whole window (owner 2026-11-22: a one-day anchored item stays one day); G47 is the
@@ -185,6 +185,8 @@ GOLDENS = [
        "2027-02-28..2027-02-28 ; 2027-01-28..2027-01-31"),
     _g("G35", "CR-022", "bridge", {"baseline": {"start": "2027-01-30", "end": "2027-01-31", "portion": None, "duration": {"day": 2}},
                                    "pinned_delta": {"month": 1}, "relative_delta": {"day": 1}}, "2027-03-01..2027-03-02"),
+    _g("G48", "CR-022", "bridge", {"baseline": {"start": "2027-01-30", "end": "2027-01-31", "portion": None, "duration": {"day": 2}},
+                                   "pinned_delta": {"month": 1}, "relative_delta": {"month": 1}}, "2027-03-28..2027-03-29"),
     _g("G36", "CR-022", "guide_sequence", {"baseline": ONE_DAY_0229, "window": ONE_DAY_0229, "deltas": [{"year": 1, "month": 1}]},
        "2029-03-29..2029-03-29"),
     _g("G47", "CR-022", "guide_sequence", {"baseline": MONTH_0130, "window": MONTH_0130, "deltas": [{"day": 1}]},
