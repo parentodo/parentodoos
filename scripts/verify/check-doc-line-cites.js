@@ -41,7 +41,8 @@
 //   because the name still resolves.
 // - A renamed doc is read in the base at its old path when git diff -M pairs the two (50% similar or more). A doc
 //   renamed with a larger rewrite has no base doc, so every cite in it counts as written, and a number the push wrote
-//   is found by the doc's new path only: written, the code moved, then the doc renamed passes.
+//   is found by the doc's new path only: written, the code moved, then the doc renamed passes. Two docs that swap
+//   paths are not paired (both paths stay), so a cite that moved with its doc counts as written.
 // - A dated docs/research/** doc can add cites-at in a docs-only change and leave the drift check; only the
 //   DOC_LINE_POLICY note (hook, push, gate log) shows it, and a docs-only change may land on a self receipt.
 // - A number on an edited doc line that the parent doc also had (on any line) is judged as that old cite. So a right
