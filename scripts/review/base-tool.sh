@@ -15,13 +15,22 @@ in_history() {
   [ "$rc" -le 1 ] || refuse ANCESTRY "git cannot tell whether ${1:0:12} is in the history of ${2:0:12} (git exit $rc, its error is above), so the tool that checks this landing cannot be chosen, at $1. $again"
   return "$rc"
 }
-integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}' || true)"
-if [ -n "$integ" ] && ! in_history "$parent" "$integ" && ! in_history "$integ" "$parent"; then
+lane_merges_dev_build() {
+  local integ
+  integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}' || true)"
+  [ -n "$integ" ] && ! in_history "$parent" "$integ" && ! in_history "$integ" "$parent"
+}
+
+parent_predates_base_tool() {
+  local held
+  held="$(git ls-tree --full-tree --name-only "$parent" -- scripts/review/base-tool.sh)" \
+    || refuse BASE-TOOL "git cannot read the tree of ${parent:0:12} (its error is above), so the tool that checks this landing cannot be chosen, at $parent. $again"
+  [ -z "$held" ]
+}
+
+if lane_merges_dev_build || parent_predates_base_tool; then
   exec bash "$here/review-receipt.sh" "$@"
 fi
-held="$(git ls-tree --full-tree --name-only "$parent" -- scripts/review/base-tool.sh)" \
-  || refuse BASE-TOOL "git cannot read the tree of ${parent:0:12} (its error is above), so the tool that checks this landing cannot be chosen, at $parent. $again"
-[ -n "$held" ] || exec bash "$here/review-receipt.sh" "$@"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
