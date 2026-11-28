@@ -151,7 +151,7 @@ test("the floor holds whatever the tier says: judge files, policy files and subm
     return preview(repo);
   };
   assert.equal(probe({ "docs/a.md": "a\n", "tools/x.sh": "x\n" }).status, 0);
-  const pin = fs.readFileSync(path.join(repo, "scripts/review/lib/prereview-rules.sh"), "utf8").replace(/^PREREVIEW_SINCE=.*/m, "PREREVIEW_SINCE=" + "0".repeat(40));
+  const pin = fs.readFileSync(path.join(repo, "scripts/review/lib/prereview-rules.sh"), "utf8").replace(/^PREREVIEW_RULE_COMMIT=.*/m, "PREREVIEW_RULE_COMMIT=" + "0".repeat(40));
   const floor = {
     "scripts/review/lib/report-rules.sh": "# x\n", "scripts/review/lib/prereview-rules.sh": pin, "scripts/review/legacy-receipts.txt": "x\n", "scripts/review/x.test.js": "x\n",
     "scripts/verify/diff-risk.js": "x\n", "scripts/build/git-hooks/pre-push": "x\n", "scripts/review-receipt.sh": "x\n", "scripts/install-git-hooks.sh": "x\n", "scripts/setup.sh": "x\n",

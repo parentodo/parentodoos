@@ -2,7 +2,7 @@
 PREREVIEW_SHAPE='"## Pre-review attack", then "Head: <head sha>", "Attacker: agent:<runtime>:<id> (model <model>)" (one per attacker, never the author or the reviewer), "Tried: <what it tried>" and "Proved: <what it proved, or none>"'
 PREREVIEW_ATTACKER='^Attacker: (agent:[a-z0-9-]+:[A-Za-z0-9_-]+)( .*)?$'
 
-PREREVIEW_SINCE=9026205727c9d7d4e6f3b276fbcce86ccffd11fc
+PREREVIEW_RULE_COMMIT=9026205727c9d7d4e6f3b276fbcce86ccffd11fc
 
 prereview_applies() {
   local head="$1"
@@ -10,7 +10,7 @@ prereview_applies() {
 }
 
 prereview_landing_applies() {
-  ! { git cat-file -e "$PREREVIEW_SINCE^{commit}" 2>/dev/null && ! is_ancestor "$PREREVIEW_SINCE" "$1"; }
+  ! { git cat-file -e "$PREREVIEW_RULE_COMMIT^{commit}" 2>/dev/null && ! is_ancestor "$PREREVIEW_RULE_COMMIT" "$1"; }
 }
 
 prereview_rule() {

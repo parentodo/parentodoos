@@ -268,7 +268,7 @@ test("an imported attack APPROVE does not replace an attack REQUEST_CHANGES at t
 });
 
 test("no legacy pin skips a rule of an attack receipt", (t) => {
-  const pins = [["lib/report-store.sh", "LEGACY_BEFORE"], ["lib/report-rules.sh", "HARDENED_SINCE"], ["lib/prereview-rules.sh", "PREREVIEW_SINCE"]]
+  const pins = [["lib/report-store.sh", "LEGACY_BEFORE"], ["lib/report-rules.sh", "HARDENED_SINCE"], ["lib/prereview-rules.sh", "PREREVIEW_RULE_COMMIT"]]
     .map(([name, pin]) => fs.readFileSync(path.join(__dirname, name), "utf8").match(new RegExp("^" + pin + "=([0-9a-f]{40})$", "m"))[1]);
   const repo = makeRepo(t);
   const objects = path.join(spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: __dirname, encoding: "utf8" }).stdout.trim(), "objects");

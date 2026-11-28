@@ -271,5 +271,26 @@
     "removed": true,
     "reason": "gate-cache-key review r3 B5, design X (lead): the merge gate takes no replay cache hit, so the writer log and the strict commit check were removed as dead; this test pinned only them.",
     "commit": "08ba58cca27eace2b793d0f74d4c8d51804845cd"
+  },
+  {
+    "file": "scripts/review/review-receipt-prereview.test.js",
+    "from": "js: a landing that does not descend from PREREVIEW_SINCE keeps its receipt without a section",
+    "to": "js: a landing that does not descend from PREREVIEW_RULE_COMMIT keeps its receipt without a section",
+    "reason": "The pin PREREVIEW_SINCE is renamed PREREVIEW_RULE_COMMIT; the test body is unchanged.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/review/review-receipt-prereview.test.js",
+    "from": "js: a landing that descends from PREREVIEW_SINCE is refused when its receipt has no section, by post-merge and by the check",
+    "to": "js: a landing that descends from PREREVIEW_RULE_COMMIT is refused when its receipt has no section, by post-merge and by the check",
+    "reason": "The pin PREREVIEW_SINCE is renamed PREREVIEW_RULE_COMMIT; the test body is unchanged.",
+    "commit": "0000000"
+  },
+  {
+    "file": "scripts/review/review-receipt-prereview.test.js",
+    "from": "js: the PREREVIEW_SINCE pin is a commit in this checkout's history and not in the history of LEGACY_BEFORE",
+    "to": "js: the PREREVIEW_RULE_COMMIT pin is a commit in this checkout's history and not in the history of LEGACY_BEFORE",
+    "reason": "The pin PREREVIEW_SINCE is renamed PREREVIEW_RULE_COMMIT; the test body is unchanged.",
+    "commit": "0000000"
   }
 ]

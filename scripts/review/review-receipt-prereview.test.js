@@ -174,7 +174,7 @@ test("risk_tier fails closed to T3 and prints three lines", () => {
   assert.equal(out.stdout, "T3\nunknown\nreview tier tool not installed\n");
 });
 
-const pinOf = () => fs.readFileSync(path.join(__dirname, "lib", "prereview-rules.sh"), "utf8").match(/^PREREVIEW_SINCE=([0-9a-f]{40})$/m)?.[1];
+const pinOf = () => fs.readFileSync(path.join(__dirname, "lib", "prereview-rules.sh"), "utf8").match(/^PREREVIEW_RULE_COMMIT=([0-9a-f]{40})$/m)?.[1];
 
 function oldReceiptLane(t, from) {
   const repo = makeRepo(t);
@@ -200,9 +200,9 @@ const noVerifyMerge = (repo) => {
   return before + "..HEAD";
 };
 
-test("a landing that does not descend from PREREVIEW_SINCE keeps its receipt without a section", (t) => {
+test("a landing that does not descend from PREREVIEW_RULE_COMMIT keeps its receipt without a section", (t) => {
   const pin = pinOf();
-  assert.ok(pin, "prereview-rules.sh has no PREREVIEW_SINCE line");
+  assert.ok(pin, "prereview-rules.sh has no PREREVIEW_RULE_COMMIT line");
   const { repo, head } = oldReceiptLane(t, git(__dirname, "rev-parse", pin + "^"));
   assert.equal(run(repo, ["verify-report", head]).status, 0, "verify-report of the old receipt");
   const checked = checkRange(repo, noVerifyMerge(repo));
@@ -212,7 +212,7 @@ test("a landing that does not descend from PREREVIEW_SINCE keeps its receipt wit
   assert.equal(ff.status, 0, outputOf(ff));
 });
 
-test("a landing that descends from PREREVIEW_SINCE is refused when its receipt has no section, by post-merge and by the check", (t) => {
+test("a landing that descends from PREREVIEW_RULE_COMMIT is refused when its receipt has no section, by post-merge and by the check", (t) => {
   const pin = pinOf();
   const ff = oldReceiptLane(t, pin);
   git(ff.repo, "checkout", "-q", "dev/build");
@@ -235,9 +235,9 @@ test("a branch recorded before the rule but landing after it is refused", (t) =>
   assert.ok(head);
 });
 
-test("the PREREVIEW_SINCE pin is a commit in this checkout's history and not in the history of LEGACY_BEFORE", () => {
+test("the PREREVIEW_RULE_COMMIT pin is a commit in this checkout's history and not in the history of LEGACY_BEFORE", () => {
   const pin = pinOf();
-  assert.ok(pin, "prereview-rules.sh has no PREREVIEW_SINCE line");
+  assert.ok(pin, "prereview-rules.sh has no PREREVIEW_RULE_COMMIT line");
   const legacy = fs.readFileSync(path.join(__dirname, "lib", "report-store.sh"), "utf8").match(/^LEGACY_BEFORE=([0-9a-f]{40})$/m)[1];
   const anc = (a, b) => spawnSync("git", ["merge-base", "--is-ancestor", a, b], { cwd: __dirname, env: gitEnv() }).status;
   assert.equal(anc(pin, "HEAD"), 0, "a pin outside this history exempts every landing");
