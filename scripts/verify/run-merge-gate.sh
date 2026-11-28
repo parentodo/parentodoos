@@ -3,8 +3,8 @@
 # full) and, when every row passes, records refs/gates/<tier>/<tree> for merge-gate.js.
 #   scripts/verify/run-merge-gate.sh [--base dev/build] [--push]
 # Run it in the lane worktree after 'git merge dev/build', on a clean tree. gate-runner.js runs the rows at once,
-# except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), logs each row to its own
-# file and skips rows that passed on this tree before (PARENTODO_GATE_NO_CACHE=1 runs them all).
+# except a row diff-risk.js AFTER orders after another (PARENTODO_GATE_JOBS limits them), and logs each row to its own
+# file. Every row runs, also one that passed on this tree before.
 set -euo pipefail
 
 base="dev/build"

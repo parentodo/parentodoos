@@ -23,7 +23,9 @@
 # --staged on a tree over HEAD's tree (--staged, the push-range checks of --range). A --staged pass judges only a change,
 # so it never stands for --all. --all counts as a tree only on a clean checkout (no change and no untracked file), as
 # HEAD's tree, and then runs its tree checks without a pass on a snapshot of HEAD (--commit HEAD), so an ignored file of
-# the checkout cannot make a pass. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing.
+# the checkout cannot make a pass. PARENTODO_GATE_NO_CACHE=1 runs every check and records nothing. MERGE_GATE=true,
+# which gate-runner.js gives every merge gate row, reads no pass, since a pass is a ref its own user can write, and
+# still records the passes of its tree checks.
 # PARENTODO_CHECKS_TIMING=1 prints "<check> <seconds>s" for every check that ran.
 # Fails closed: a missing checks.d, a file in it that is not a check, a check that is not executable, any exit other
 # than 0, and a run of zero checks all fail.
@@ -59,6 +61,8 @@ esac
 home="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 [ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$home" ] || unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
 cd "$home"
+# A red or stale nightly run is loud here too (never fails the run).
+if [ "$mode" != --commit-msg ] && [ -f "$home/scripts/verify/nightly-status.sh" ]; then bash "$home/scripts/verify/nightly-status.sh" >&2 || true; fi
 
 root="$home"
 what="the files on disk"
@@ -157,7 +161,11 @@ lookup() {
   shift 2
   [ -n "$stamp_tree" ] && [ $# -gt 0 ] || return 0
   out="$(node "$home/scripts/verify/check-stamps.js" lookup "$root" "$slot" "$stamp_tree" "$base" "$@" 2>/dev/null)" || return 0
-  while read -r kind id; do [ -z "$id" ] || stamps+="$slot $kind $id"$'\n'; done <<<"$out"
+  while read -r kind id; do
+    [ -n "$id" ] || continue
+    [ "$kind" != hit ] || [ "${MERGE_GATE:-false}" != true ] || kind=tree
+    stamps+="$slot $kind $id"$'\n'
+  done <<<"$out"
 }
 # The slot of a check's pass: what the check is given, --staged (over $stamp_base) or --all.
 slot_of() {
