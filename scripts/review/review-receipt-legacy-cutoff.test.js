@@ -4,7 +4,6 @@ const path = require("node:path");
 const test = require("node:test");
 const { REVIEWER, AUTHOR, stampReport, laneReport, git, run, makeRepo, commit, commitFiles, receiptDir, sh, integrationRepo, landCopiesRule, legacyBefore } = require("./review-receipt.fixture.js");
 
-// A receipt as a tool from before the report copies wrote it: paths, no reportSha256.
 function copylessReceipt(repo, head) {
   const base = git(repo, "rev-parse", head + "^");
   stampReport(repo, head);
@@ -15,7 +14,6 @@ function copylessReceipt(repo, head) {
   return head;
 }
 
-// A lane with one commit and a copyless receipt, and the --no-ff merge that lands it on dev/build (a train).
 function train(repo, name, { from = "dev/build", land = true } = {}) {
   git(repo, "checkout", "-q", "-b", name, from);
   const head = copylessReceipt(repo, commitFiles(repo, name + " work", { ["functions/src/" + name + ".js"]: "module.exports = 1;\n" }));
@@ -101,8 +99,6 @@ test("a clone with no local dev/build branch has no legacy receipt, and the refu
   assert.match(cutoff.stderr, /LEGACY-BEFORE: .*no local dev\/build branch/);
 });
 
-// The first-parent line of dev/build then runs through the lane, whose merge of dev/build is the oldest commit on it
-// with the marker. Taken as the landing, it would make the lane's own head the cutoff.
 test("a fast-forward of dev/build onto a lane that branched before the landing and merged dev/build after it leaves the cutoff where it was", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const lane = train(repo, "lane", { land: false });

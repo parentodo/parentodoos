@@ -189,9 +189,6 @@ function sh(repo, ...args) {
   return spawnSync("git", args, { cwd: repo, encoding: "utf8", env: gitEnv() });
 }
 
-// Lands the report copies on a line the way a train does: a lane adds this checkout's scripts/review, which holds the
-// marker lib/legacy-cutoff.sh looks for, and a --no-ff merge takes it. The whole tool, so record still runs as the tool
-// that line has (TOOL-STALE). Plumbing only, so the checkout moves only when it is that line. LEGACY_BEFORE is then `before`.
 function landCopiesRule(repo, line = "dev/build") {
   const env = gitEnv({ GIT_INDEX_FILE: path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "copies-rule-index") });
   const plumb = (args, input) => {
@@ -222,8 +219,6 @@ function integrationRepo(t, integration) {
   return repo;
 }
 
-// The real pre-push and post-merge beside a stub run-checks.sh and the real scripts/review, so only the receipt half of
-// pre-push decides.
 function prePushTree(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "receipt-hooks-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

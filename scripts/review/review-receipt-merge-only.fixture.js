@@ -3,15 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { git, record, commitFiles, receiptDir, mergeThroughHook, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
-// A short merge review judges only how a lane resolved its merge of dev/build. Its receipt (record --merge-only, scope
-// "merge") says nothing about the lane's own work, so it counts only on top of an APPROVE receipt of the merge's first
-// parent, the lane head before the merge.
 const mergeOnly = (repo, range) => record(repo, range, "APPROVE", ["--merge-only"]);
 const receiptPath = (repo, head) => path.join(receiptDir(repo), head + ".json");
 const readReceipt = (repo, head) => JSON.parse(fs.readFileSync(receiptPath(repo, head), "utf8"));
 
-// dev/build and a lane each gain a commit, the lane merges dev/build through the hook, and the merge gets a merge-only
-// receipt. parent: which receipt the lane head before the merge has.
 function mergedLane(t, { parent = "full" } = {}) {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");

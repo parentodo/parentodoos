@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Records a receipt of <head> written before the report copies again with this tool, from the receipt's own fields:
-# the same range, reviewer, author, verdict, review report and lane report. The receipt then has reportSha256 and
-# laneReportSha256. This is no new review. record reads the report files again and runs its rules on them, so a report
-# changed since the review must still pass those rules, and the copy it keeps is the file as it is now.
-# Only the lane that recorded the receipt records it again: --as names that lane, and it must be the receipt's author
-# (independent) or reviewer (self). That stops a mistake, not a forgery: any session can type the id.
-# record runs into a temporary store first, and the receipt is replaced only when every field record writes from its
-# arguments, and the lane status line, came out unchanged.
-# Run it from a worktree whose scripts/review is dev/build's; record refuses another copy (TOOL-STALE).
-#   rerecord-copies.sh --as <lane id> <head>
 set -euo pipefail
 
 PROG=rerecord-copies
@@ -30,7 +20,6 @@ done
 head="$(git rev-parse --verify --quiet "$rev^{commit}")" || fail "unknown revision: $rev"
 store="${PARENTODO_REVIEW_RECEIPTS_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/parentodo-review-receipts}"
 CARRIED="baseSha headSha range reviewer author kind scope verdict reportPath laneReportPath laneStatus reportSha256 laneReportSha256"
-# The store holds the copy a hash field names, with those bytes.
 copy_ok() {
   local sum
   sum="$(field "$2" "$1")"
@@ -83,8 +72,6 @@ rerecord() {
   for key in $CARRIED; do
     old="$(field "$key" "$receipt")"
     [ "$key" != kind ] || [ -n "$old" ] || old=independent
-    # A field the old receipt lacks is what the re-record adds: laneStatus (a receipt from before the Lane-Status line)
-    # and the hashes. A hash it has names the reviewed bytes, so the file at the path must still hash to it.
     case "$key" in laneStatus|reportSha256|laneReportSha256) [ -n "$old" ] || continue ;; esac
     [ "$old" = "$(field "$key" "$new")" ] \
       || fail "RERECORD-CHANGED: recording $receipt again would change $key from \"$old\" to \"$(field "$key" "$new")\", so its reports are not the ones reviewed, at $receipt:1. Fix: get a new review of $head."

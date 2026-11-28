@@ -52,7 +52,6 @@ function linkHooks(dir) {
   for (const hook of fs.readdirSync(path.join(scriptsRoot, "build", "git-hooks"))) linkScript(path.join(dir, hook), path.join("build", "git-hooks", hook));
 }
 
-// Every file review-receipt.sh can source: a fixed list missed lib/receipt-field.sh when it was added.
 const reviewLibFiles = () => fs.readdirSync(path.join(scriptsRoot, "review", "lib")).map((name) => "lib/" + name);
 
 // The real hooks and receipt scripts beside a stub run-checks.sh that records its arguments: these tests are about

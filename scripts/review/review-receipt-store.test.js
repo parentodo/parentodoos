@@ -17,8 +17,6 @@ const tmpDir = (t, name) => {
   return dir;
 };
 
-// main with a dev/build branch, and a lane from it with one commit and an independent APPROVE receipt. copiesLanded:
-// dev/build already holds the landing of the report copies, as it does for every lane that branches after it.
 function recordedLane(t, { copiesLanded = false } = {}) {
   const repo = makeRepo(t);
   git(repo, "branch", "dev/build");
@@ -59,9 +57,6 @@ test("verify-report refuses a missing copy and a hash that is not a sha256, with
   assert.match(traversal.stderr, /REPORT-COPY: .* names reportSha256 "\.\.\/\.\.\/\.\.\/\.\.\/report", which is not a sha256/);
 });
 
-// Review r3 finding 1: "the head is in dev/build" let every receipt without copies read its edited report path right
-// after its own landing (a fast-forward or a --no-verify merge moves dev/build before post-merge and the check run).
-// Only a head in the history of LEGACY_BEFORE, the dev/build commit before the report copies landed, may read its paths.
 function copylessLane(t) {
   const lane = recordedLane(t, { copiesLanded: true });
   const { reportSha256, laneReportSha256, ...old } = readReceipt(lane.repo, lane.head);
@@ -119,8 +114,6 @@ test("a receipt with no report copies reads its paths when its head is in the hi
 });
 
 const repoRoot = path.join(__dirname, "..", "..");
-// LEGACY_BEFORE is computed (lib/legacy-cutoff.sh), so a sha written for it anywhere is a second, stale cutoff, and it
-// counts here as any other bare sha: a commit named by its sha is a pin, and every pin has its own named line.
 test("no receipt rule names a commit sha outside the named pins, and LEGACY_BEFORE is not one of them", () => {
   const shellFiles = [];
   const walk = (dir, hooks) => {
@@ -157,7 +150,6 @@ test("a receipt with no report copies is refused for a commit right after LEGACY
   assert.match(result.stderr, new RegExp("REPORT-COPY: .* has no reportSha256, .* is not in the history of LEGACY_BEFORE " + before.slice(0, 12)));
 });
 
-// Lead order (a): record on A, export, import on B at other paths with A gone, merge on B; a changed copy fails.
 test("a receipt exported from one clone and imported into another lets that clone merge, and a changed copy does not", (t) => {
   const { repo: a, base, head } = recordedLane(t);
   const bundle = path.join(tmpDir(t, "parentodo-export-"), "receipts.tar");
@@ -184,8 +176,6 @@ test("a receipt exported from one clone and imported into another lets that clon
   assert.match(outputOf(refused), /REPORT-COPY: the store copy .* no longer has sha256/);
 });
 
-// Review r1 finding 1: git reads refs/tags/dev/build before refs/heads/dev/build, so a tag named dev/build on the lane
-// head made an unlanded receipt with no copies count as landed, and an edited report passed.
 test("a tag named dev/build does not stand in for the dev/build branch", (t) => {
   const { repo, base, head } = recordedLane(t, { copiesLanded: true });
   const { reportSha256, laneReportSha256, ...old } = readReceipt(repo, head);
@@ -200,8 +190,6 @@ test("a tag named dev/build does not stand in for the dev/build branch", (t) => 
   assert.equal(range.stdout.trim(), base + ".." + head, "range takes the dev/build branch, not the tag on HEAD");
 });
 
-// Review r2 finding 1: check-review-receipts.sh ran verify only, so a landing that skips pre-merge-commit (a
-// fast-forward with hooks on, or a merge with --no-verify) went green with a changed or missing report copy.
 const spoilCopy = { changed: (file) => fs.appendFileSync(file, "\nVerdict: REQUEST_CHANGES\n"), missing: (file) => fs.rmSync(file) };
 for (const [how, spoil] of Object.entries(spoilCopy)) {
   test("check-review-receipts reads the report copy of a --no-verify merge: " + how + " copy", (t) => {
@@ -238,8 +226,6 @@ test("the REPORT_SINCE pin of check-review-receipts.sh is a commit in this check
   assert.equal(spawnSync("git", ["merge-base", "--is-ancestor", pin, "HEAD"], { cwd: __dirname, env: gitEnv() }).status, 0, "a pin outside this history would check old landings or none");
 });
 
-// Pre-review attack r4 P1: a baseSha written as a revision expression ("<base>^{/!-<sha>}") resolves to the real base
-// in every ancestry test, and put another lane's head where verify --report took the covering receipt from.
 function twoLanes(t) {
   const repo = makeRepo(t);
   git(repo, "branch", "dev/build");
@@ -314,9 +300,6 @@ test("verify-report refuses a receipt at the head whose baseSha is not a full co
   assert.match(selfOnly.stderr, /malformed receipt: .*\.self\.json \(baseSha must be a full commit SHA/);
 });
 
-// Pre-review attack r4 P2: a replace ref or a grafts file can put a new head in the history of LEGACY_BEFORE or
-// REPORT_SINCE, which turns a new landing into a legacy one. REPORT_SINCE names real history, so that fixture borrows
-// this checkout's objects.
 function borrowedLane(t) {
   const repo = makeRepo(t);
   const here = path.join(git(__dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"), "objects");
@@ -384,7 +367,6 @@ test("export refuses a receipt that has no report copies", (t) => {
   assert.match(result.stderr, /EXPORT: .* has no reportSha256/);
 });
 
-// A ustar archive written byte by byte, so a test can hold names and entry types no honest export writes.
 function tarOf(entries) {
   const blocks = [];
   for (const { name, body = "", type = "0", link = "" } of entries) {
@@ -408,7 +390,6 @@ function tarOf(entries) {
   return Buffer.concat([...blocks, Buffer.alloc(1024)]);
 }
 
-// The receipt and copies of a recorded lane as tar entries, then a fresh clone to import them into.
 function importTarget(t) {
   const { repo: a, head } = recordedLane(t);
   const receipt = readReceipt(a, head);
@@ -430,13 +411,11 @@ function importTarget(t) {
   return { a, b, head, receipt, entries, importing, sandbox };
 }
 
-// Every file under dir except the receipt store, so a test can see that import wrote nothing else.
 function filesOutsideStore(root, store) {
   const dir = fs.realpathSync(root);
   return fs.readdirSync(dir, { recursive: true }).map((name) => path.join(dir, name)).filter((file) => !file.startsWith(store)).sort();
 }
 
-// Lead order (b): import never writes outside the store.
 test("import refuses a bad member, link, copy or receipt before it writes anything, and writes only into the store", (t) => {
   const { b, head, receipt, entries, importing, sandbox } = importTarget(t);
   const before = filesOutsideStore(path.dirname(b), receiptDir(b));
@@ -475,7 +454,6 @@ test("import refuses a bad member, link, copy or receipt before it writes anythi
   assert.deepEqual(fs.readdirSync(receiptDir(b)).sort(), [head + ".json", "reports"]);
 });
 
-// Review r1 finding 2: record refuses a human: reviewer when an agent records it, and import has to as well.
 test("import refuses a human reviewer's receipt when an agent session imports it, as record does", (t) => {
   const { b, head, receipt, entries, importing } = importTarget(t);
   const [json, review, lane] = entries;
@@ -494,7 +472,6 @@ test("import refuses a human reviewer's receipt when an agent session imports it
   assert.equal(readReceipt(b, head).reviewer, "human:owner");
 });
 
-// A repo whose dev/build commits scripts/review, a lane branched there, and the lane's and dev/build's copies of the tool.
 function toolRepo(t) {
   const repo = makeRepo(t);
   fs.cpSync(__dirname, path.join(repo, "scripts", "review"), { recursive: true });

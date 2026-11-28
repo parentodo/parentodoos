@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Sourced by review-receipt.sh: verify-report, the check of the review and lane reports behind an APPROVE receipt.
-# Reads each report through stored_report (lib/report-store.sh). Uses fail, field, resolve_commit, is_self_receipt,
-# independent_rejection, on_integration_line, merge_own_paths, merge_scope_rule, FULL_SHA, PROG, RECEIPTS_DIR and the
-# rules of the other lib files from the caller.
 
 merged_heads_into() {
   local var_name="$1"
@@ -60,8 +56,6 @@ cmd_verify_report_one() {
   fi
   [ -n "$covering" ] || [ -z "$self_fail" ] || fail "$self_fail"
   if [ -z "$covering" ]; then
-    # A lane merging dev/build often merges a merge commit made there. verify accepts such a merge through the
-    # receipt of its merged parent when the merge adds nothing of its own, so the report checked is that receipt's.
     local parent_list first_parent merged_parent own_paths
     parent_list="$(git rev-list --parents -n 1 "$rev_sha" | cut -d' ' -f2-)"
     if [ "$(printf '%s' "$parent_list" | wc -w | tr -d ' ')" = "2" ]; then
@@ -82,7 +76,6 @@ cmd_verify_report_one() {
   receipt_reports "$covering" "$rev_sha"
 }
 
-# The review and lane reports behind the APPROVE receipt file covering, whose head is rev_sha.
 receipt_reports() {
   local covering="$1" rev_sha="$2" report_path report_file scope lane_head
   merge_scope_rule "$covering" "$rev_sha" || fail "$SCOPE_REASON"
@@ -112,7 +105,7 @@ receipt_reports() {
     fi
   fi
   if is_self_receipt "$covering"; then
-    : # a self receipt's lane report only has to be there, which stored_report checked
+    :
   elif [ -z "$lane_path" ] && [ "$legacy" -eq 1 ]; then
     legacy_lane_report_rule "$covering" "" || fail "$RULE_REASON"
     printf '%s: warning: %s has no laneReportPath; the lane evidence is unverified (legacy receipt)\n' \
@@ -129,6 +122,5 @@ receipt_reports() {
     fi
   fi
   printf '%s: review report %s covers %s\n' "$PROG" "$report_path" "$rev_sha"
-  # A merge-only receipt rests on the receipt of the lane head under the merge, so that one's reports are checked too.
   [ "$scope" != merge ] || cmd_verify_report_one "$lane_head"
 }

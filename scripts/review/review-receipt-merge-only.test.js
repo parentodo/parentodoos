@@ -4,12 +4,6 @@ const test = require("node:test");
 const { git, run, record, mergeThroughHook, sh, checkRange, outputOf } = require("./review-receipt.fixture.js");
 const { receiptPath, readReceipt, mergedLane, rewrite } = require("./review-receipt-merge-only.fixture.js");
 
-// record --merge-only against every place that accepts a receipt. The record, row and export cases are in
-// review-receipt-merge-only-record.test.js.
-// The three places that accept a receipt for the merge: range mode along the lane line, verify-merge when dev/build
-// takes the lane, and range mode over that landing afterwards. verify-report reads the reports behind the receipt.
-// The hook and range mode run verify and then the report check, so each verify path is also asked alone, with the base
-// its caller gives it: the merge's first parent, merge-base(dev/build, lane), and the landing's first parent.
 function everyCheck({ repo, laneHead, devHead, mergeHead }) {
   const laneLine = checkRange(repo, laneHead + ".." + mergeHead);
   const report = run(repo, ["verify-report", mergeHead]);

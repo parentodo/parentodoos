@@ -1,21 +1,10 @@
 #!/usr/bin/env bash
-# Sourced by review-receipt.sh: the report copies in the receipt store, receipt export and import between clones, and
-# the rule that the running tool is dev/build's. Uses fail, field, is_ancestor, resolve_commit, FULL_SHA, PROG,
-# RECEIPTS_DIR, SCRIPT_DIR and the rules of report-rules.sh from the caller.
-#
-# record copies the review report and the lane report to <store>/reports/<sha256>.md and writes their hashes as
-# reportSha256 and laneReportSha256. verify-report reads only that copy and hashes it again, so a report edited, moved
-# or missing at its path after the review changes nothing, and a changed or missing copy fails. A receipt with no
-# reportSha256 was recorded before the copies; it keeps reading its paths only when its head is in the history of
-# LEGACY_BEFORE, which lib/legacy-cutoff.sh computes from the first-parent line of dev/build. dev/build is always
-# refs/heads/dev/build here: git would read a tag of that name first.
+# Always refs/heads/dev/build, never dev/build: git reads refs/tags/<name> before refs/heads/<name> (gitrevisions).
 
 REPORT_SHA='^[0-9a-f]{64}$'
 HEAD_RECEIPT='^[0-9a-f]{40}(\.self)?\.json$'
-# A store file is a receipt of head only under the name record and import give it: <head>.json or <head>.self.json.
 receipt_named() { local name="${1##*/}"; [[ "$name" =~ $HEAD_RECEIPT ]] && [ "${name%%.*}" = "$2" ]; }
 
-# STORED_SHA holds the hash. The copy is hashed, not the source, so the name always matches the bytes kept.
 store_report() {
   local tmp
   mkdir -p "$RECEIPTS_DIR/reports"
@@ -26,8 +15,6 @@ store_report() {
   mv "$tmp" "$RECEIPTS_DIR/reports/$STORED_SHA.md"
 }
 
-# The file to read for one report of a receipt: the store copy named by <key>, or, for a receipt with no reportSha256
-# whose head is in the history of LEGACY_BEFORE, the path. STORED_FILE holds it; on failure RULE_REASON says why.
 stored_report() {
   local receipt="$1" key="$2" path="$3" label="$4" kind="$5" sum head copy
   STORED_FILE=""
@@ -59,7 +46,6 @@ stored_report() {
   STORED_FILE="$copy"
 }
 
-# "<path> <blob>" for every file of the tool in rev, or of the running tool's directory, sorted by path.
 tool_tree_lines() { git ls-tree -r "$1:scripts/review" 2>/dev/null | LC_ALL=C awk -F'\t' '{ split($1, m, " "); print $2 " " m[3] }' | LC_ALL=C sort; }
 tool_dir_lines() {
   local names
@@ -68,9 +54,6 @@ tool_dir_lines() {
     <(printf '%s\n' "$names" | while IFS= read -r name; do printf '%s/%s\n' "$SCRIPT_DIR" "$name"; done | git hash-object --no-filters --stdin-paths)
 }
 
-# record and import run only as local dev/build's tool, or as the tool of a lane that changes it and already holds
-# every change dev/build made to it. An older copy in a lane worktree misses rules dev/build has, and the merge hook
-# then refuses the receipt only at merge time. Without a dev/build that has scripts/review there is nothing to compare.
 tool_current_rule() {
   local integ ref mine base
   integ="$(git rev-parse --verify --quiet 'refs/heads/dev/build^{commit}')" || return 0
@@ -123,8 +106,6 @@ cmd_export() {
   printf '%s: exported %s receipts for %s to %s\n' "$PROG" "$count" "$range" "$out"
 }
 
-# The receipt as record would have written it: its name, kind and fields, and its reports by the rules record runs.
-# Report copies are read from the bundle dir ($2) or this store.
 import_rule() {
   local receipt="$1" dir="$2" name="${1##*/}" head verdict kind reviewer sum key file review_copy="" lane_copy=""
   head="$(field headSha "$receipt")"
@@ -168,9 +149,6 @@ import_rule() {
     || { RULE_REASON="IMPORT: $name has a laneStatus that its lane report copy does not end with"; return 1; }
 }
 
-# Checks every member, copy and receipt of an export before it writes anything, and writes only
-# <store>/<head>[.self].json and <store>/reports/<sha256>.md. A different receipt already at a name refuses the whole
-# import unless --replace.
 cmd_import() {
   local bundle="" replace=0 tmp name file target bad="" added=0 same=0
   while [ $# -gt 0 ]; do

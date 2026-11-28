@@ -17,16 +17,10 @@
 # cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
 # clean when a receipt is recorded. This makes a forged review visible in the receipt; it cannot make one impossible.
 #
-# record and import run only from local dev/build's scripts/review, or from a lane's committed copy
-# that dev/build has not changed since the branch point (lib/report-store.sh).
 # Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json (kind
 # "independent"; a receipt with no kind is a legacy independent one), so every worktree of a
 # clone sees them. PARENTODO_REVIEW_RECEIPTS_DIR overrides that location for CI checkouts
 # that carry receipts from another job.
-# reports/<sha256>.md there holds the copy of each report a receipt names.
-# --merge-only records a short merge review: the reviewer judged only how the lane resolved its merge of dev/build (the
-# range is <merged-in dev/build parent>..<merge>). The receipt says "scope": "merge" and counts only on top of an APPROVE
-# receipt of the merge's first parent (lib/merge-scope.sh). A receipt with no scope covers the full range it names.
 # --self records the lane's own review (--reviewer is the lane name, --report its report) as
 # <head-sha>.self.json with kind "self". It only counts when every file in the landing range
 # is docs or tests and no test was removed or renamed (self_eligible); otherwise an
@@ -37,11 +31,7 @@ PROG=review-receipt
 
 fail() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
 
-# Receipt checks test commit ancestry against pins (REPORT_SINCE, HARDENED_SINCE), the computed LEGACY_BEFORE and receipt ranges.
-# A local replace ref or grafts file can make any commit look like an ancestor of a pin, so git here reads the
-# history as committed: replace refs off, and no run at all with a grafts file, which git reads even with them off.
-# A shallow file (or GIT_SHALLOW_FILE) cuts parents off, so "not an ancestor" can hide a landing: no run with one either.
-# The commit-graph stays on: a graph that lies about parents is a hand-patched binary, a forgery like a forged receipt.
+# GIT_NO_REPLACE_OBJECTS turns off replace refs only: git still reads info/grafts, so a grafts file stops the run.
 export GIT_NO_REPLACE_OBJECTS=1
 GRAFTS="$(git rev-parse --path-format=absolute --git-path info/grafts)"
 [ ! -e "$GRAFTS" ] || fail "GRAFTS: $GRAFTS rewrites commit parents, so no ancestry test of a receipt can be trusted, at $GRAFTS:1. Fix: turn the grafts into replace refs with git replace --convert-graft-file (receipt checks ignore those), or delete the file."
@@ -78,9 +68,7 @@ source "$SCRIPT_DIR/lib/merge-scope.sh"
 # shellcheck source=scripts/review/lib/verify-report.sh
 source "$SCRIPT_DIR/lib/verify-report.sh"
 
-# git merge-base --is-ancestor says no with exit 1. Any other exit is git failing (a commit object missing between the
-# two), and reading that as no skips the refusals it guards, such as a merged parent already in the first parent. A
-# receipt can name a commit this clone lacks (a lane head never fetched here); that one is no ancestor of anything here.
+# git merge-base --is-ancestor exits 1 for "no"; any other non-zero exit is an error (git-merge-base(1)).
 is_ancestor() {
   local rc=0 err
   err="$(git merge-base --is-ancestor "$1" "$2" 2>&1)" || rc=$?
@@ -93,8 +81,7 @@ is_ancestor() {
 # shellcheck source=scripts/review/lib/receipt-field.sh
 source "$SCRIPT_DIR/lib/receipt-field.sh"
 
-# record writes baseSha and headSha as full SHAs. Any other text is a revision expression, which git resolves to a
-# commit the receipt does not name.
+# git resolves any revision expression (gitrevisions), so a receipt sha must match FULL_SHA before git reads it.
 FULL_SHA='^[0-9a-f]{40}$'
 
 json_escape() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
@@ -109,7 +96,6 @@ on_integration_line() {
 
 # Paths where a merge commit holds content that neither parent had: an added or removed line in every parent's column
 # (a conflict resolution that only keeps lines from the sides shows none), a binary, or a mode-only change.
-# Through a variable, so a git that dies fails here instead of reading as no content of its own.
 merge_own_paths() {
   local parents diff
   parents="$(git rev-list --parents -n 1 "$1" | wc -w | tr -d ' ')"
@@ -293,7 +279,6 @@ cmd_verify() {
   receipt_reports "$cover" "$(field headSha "$cover")"
 }
 
-# On success the last line of output is the covering receipt file, which cmd_verify strips.
 verify_with() {
   local rev_sha="$1" base_sha="$2" file
   shift 2
@@ -369,11 +354,6 @@ verify_with() {
     fi
     local judge_base="${base_sha:-$r_base}"
     if [ -n "$base_sha" ] && ! is_ancestor "$r_base" "$base_sha"; then
-      # A lane that merged dev/build into itself records dev/build..HEAD (the order rule), so the receipt starts at the
-      # merge's second parent, which the first parent lacks. Against its first parent (range mode, before the lane lands)
-      # that merge lands the dev/build commit, checked on dev/build, and what the receipt shows. Only that direction: with
-      # the first parent on dev/build the receipt hides what the merge reverts there (A1), and a merged parent off
-      # dev/build is unreviewed work the receipt hides.
       if [ "$base_sha" = "$first_parent" ] && [ "$r_base" = "$merged_parent" ] \
         && on_integration_line "$merged_parent" && ! on_integration_line "$first_parent"; then
         judge_base="$merged_parent"

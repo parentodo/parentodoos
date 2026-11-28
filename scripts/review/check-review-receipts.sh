@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# CI / --no-verify fallback: the same review receipt verification as the pre-merge-commit hook, report copies included.
+# CI / --no-verify fallback: the same review receipt verification as the pre-merge-commit hook.
 #   scripts/review/check-review-receipts.sh <base>..<head>
 # PARENTODO_REVIEW_RECEIPTS_DIR points at receipts recorded in another checkout.
 set -euo pipefail
 
-# Ancestry is read as committed: see review-receipt.sh.
 export GIT_NO_REPLACE_OBJECTS=1
 grafts="$(git rev-parse --path-format=absolute --git-path info/grafts)"
 [ ! -e "$grafts" ] || { echo "check-review-receipts: GRAFTS: $grafts rewrites commit parents, so no landing can be checked, at $grafts:1. Fix: git replace --convert-graft-file, or delete the file." >&2; exit 1; }
@@ -33,17 +32,11 @@ for rev in "$base" "$head"; do
 done
 verify="$(dirname "$0")/review-receipt.sh"
 
-# Landings in the history of REPORT_SINCE keep the check they landed under, verify without --report: some of their
-# receipts predate the report copies and the Lane-Status line, and verify-report refuses them. LEGACY_BEFORE
-# (lib/legacy-cutoff.sh) is a later, computed commit with another job: it lets a receipt without copies read its report
-# paths. REPORT_SINCE is a commit, not a receipt field; a clone that lacks it checks every landing with --report.
 REPORT_SINCE=573bf71cd80d0986db6f51cf11491f57a2aa21c2
 
 # Every first-parent commit in A..B landed on this line, as a merge or directly, and each is checked on its own:
 # checking only B lets an earlier unreceipted merge through. Each one is verified against its first parent, which
-# is exactly what it landed; lane commits under a merge are that merge's receipt's business. --report reads the
-# report copies of the covering receipt as verify-report does, so a fast-forward (no pre-merge-commit) or a
-# --no-verify merge cannot land a receipt whose copy is missing or changed. A direct commit that
+# is exactly what it landed; lane commits under a merge are that merge's receipt's business. A direct commit that
 # only touches docs or tests and is no Docs Bot commit needs no receipt, as the written rule and pre-commit have it.
 # Through a variable, so a walk that dies stops the check instead of reading as a range with no landings. The loop
 # reads it through printf, not a here-string: bash 3.2 writes a here-string to a temp file, and set -e does not stop
@@ -56,7 +49,6 @@ total=0
 failed=0
 exempted=0
 while read -r sha parent second; do
-  # An empty range is one empty line.
   [ -n "$sha" ] || continue
   total=$((total + 1))
   exempt=""

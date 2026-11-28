@@ -452,8 +452,6 @@ test("hook: a lane merges a dev/build whose head merged a self-receipted docs la
   assert.equal(merged.status, 0, outputOf(merged));
 });
 
-// Pre-review attack r4 P4: git merge makes no commit for a head already merged, but git commit-tree does. Such a merge
-// lands nothing of its merged parent, so that parent's old receipt says nothing about it.
 test("range mode refuses a merge whose merged parent is already in its first parent, even when the tree takes that parent's file", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const base = git(repo, "rev-parse", "HEAD");
@@ -505,9 +503,6 @@ for (const spoil of ["edited", "removed"]) {
   });
 }
 
-// Pre-review attack r5 F1: a shallow cut at the landing of lane x hides x from dev/build, so a commit-tree merge of x
-// again read as a new landing that x's receipt covers. Lane y also branched from base, so x's receipt base stays in
-// the first parent's history under the cut.
 function landedTwiceUnderCut(t) {
   const repo = makeRepo(t);
   git(repo, "checkout", "-q", "-b", "dev/build");

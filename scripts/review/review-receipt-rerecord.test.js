@@ -7,14 +7,13 @@ const test = require("node:test");
 
 const { REVIEWER, AUTHOR, stampReport, gitEnv, git, run, makeRepo, commit, commitFiles, record, recordSelf, receiptDir, integrationRepo } = require("./review-receipt.fixture.js");
 
-// macOS /bin/bash is 3.2, which has no mapfile; the first draft of this script failed there, so every run uses it.
+// macOS /bin/bash is 3.2, which has no mapfile, so every run uses /bin/bash.
 const rerecordPath = path.join(__dirname, "rerecord-copies.sh");
 const rerecord = (repo, head, as = AUTHOR, cwd = repo) => spawnSync("/bin/bash", [rerecordPath, "--as", as, head], { cwd, encoding: "utf8", env: gitEnv() });
 const sha256 = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 const receiptFile = (repo, head, self = false) => path.join(receiptDir(repo), head + (self ? ".self.json" : ".json"));
 const readReceipt = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 
-// A receipt as review-receipt.sh wrote it before the report copies: the same fields, no reportSha256 or laneReportSha256.
 function stripCopies(file) {
   const { reportSha256, laneReportSha256, ...old } = readReceipt(file);
   fs.writeFileSync(file, JSON.stringify(old, null, 2));
@@ -75,7 +74,6 @@ test("rerecord-copies.sh records a copyless self receipt with --self, and no aut
   assert.equal(verified.status, 0, verified.stderr);
 });
 
-// record cannot tell that a report changed after the review: it reads the file again and runs its rules on it.
 test("a re-record reads the report as it is now: one that fails record's rules is refused, one that passes becomes the copy", (t) => {
   const { repo, head, old } = copylessLane(t);
   const reviewed = fs.readFileSync(old.reportPath, "utf8");
@@ -208,8 +206,6 @@ test("a receipt whose store copy is missing is recorded again from an unchanged 
   assert.equal(run(repo, ["verify-report", head]).status, 0);
 });
 
-// Pre-review attack r5 (attacker 3 F1): "already has report copies" must mean the store holds both copies with the
-// reviewed bytes. A copy that is there but changed, and a lane report copy that is gone, are recorded again.
 for (const [label, key, spoil, refusal] of [
   ["a review report copy with changed bytes", "reportSha256", (copy) => fs.appendFileSync(copy, "\nVerdict: REQUEST_CHANGES\n"), /REPORT-COPY: the store copy .* no longer has sha256/],
   ["a removed lane report copy", "laneReportSha256", (copy) => fs.rmSync(copy), /REPORT-COPY: the receipt store has no copy of lane report/],

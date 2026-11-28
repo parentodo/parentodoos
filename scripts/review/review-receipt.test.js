@@ -300,8 +300,6 @@ test("verify-report refuses a lane report whose status line changed after the re
 // keep the old check; any other one is refused.
 const DOWNGRADED_LANE_REPORT = "# lane\n```\nDONE-VERIFIED\nExecuted 3 tests\n```\nRound 2: FAILED, 0 tests ran\n";
 
-// A receipt that old has no report copies either, and reads its paths only when its head is in the history of
-// LEGACY_BEFORE (lib/legacy-cutoff.sh): here a dev/build commit, on a dev/build the report copies have not landed on.
 function legacyReceipt(t, fields = {}) {
   const repo = makeRepo(t);
   const base = git(repo, "rev-parse", "HEAD");
@@ -419,7 +417,6 @@ test("record and verify-report read a lane report named like an awk assignment f
   assert.notEqual(recorded.status, 0, "the line on stdin must not stand in for the file");
   assert.match(recorded.stderr, refused);
 
-  // verify-report reads a path only for a receipt from before the report copies.
   const old = legacyReceipt(t);
   old.receipt = JSON.parse(fs.readFileSync(old.file, "utf8"));
   fs.writeFileSync(path.join(old.repo, "x=y.md"), `Lane-Status: DONE-VERIFIED head=${old.head} executed=4\nRound 2: FAILED\n`);

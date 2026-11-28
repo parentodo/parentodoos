@@ -6,8 +6,6 @@ const test = require("node:test");
 const { REVIEWER, AUTHOR, git, run, record, recordSelf, commitFiles, receiptDir, mergeThroughHook, sh, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 const { mergeOnly, receiptPath, readReceipt, mergedLane, rewrite } = require("./review-receipt-merge-only.fixture.js");
 
-// What a merge-only receipt may name, what record --merge-only writes, and how the receipt travels. The checks that
-// accept or refuse it for a landing are in review-receipt-merge-only.test.js.
 test("a merge-only receipt covers only its own head, from the merged-in dev/build parent", (t) => {
   const lane = mergedLane(t);
   rewrite(lane.repo, lane.mergeHead, (receipt) => { receipt.baseSha = lane.start; receipt.range = lane.start + ".." + lane.mergeHead; });
@@ -42,8 +40,6 @@ test("a merge-only receipt of a merge that takes another lane, not dev/build, is
   assert.match(verified.stderr, /MERGE-ONLY: .* is not in local dev\/build/);
 });
 
-// Pre-review attack r6 F1: with no merge base the lane's own receipt was checked from nowhere, so a receipt of its last
-// commit passed and the lane's root commit landed unreviewed.
 test("a merge-only receipt is refused when the lane shares no history with dev/build", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const devHead = commitFiles(repo, "dev/build work", { "functions/src/dev.js": "module.exports = 3;\n" });
@@ -74,8 +70,6 @@ test("record --merge-only refuses a head that is no merge, a self receipt and a 
   assert.equal(readReceipt(lane.repo, lane.mergeHead).baseSha, lane.devHead, "a refused record leaves the receipt as it was");
 });
 
-// Forged receipts are enough for verify, which reads no report: a lane that merges dev/build again and again, with a
-// merge-only receipt for each merge and a full receipt only at the bottom.
 function chain(t, merges, { bottomReceipt = true } = {}) {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");

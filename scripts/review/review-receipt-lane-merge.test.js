@@ -2,10 +2,6 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { git, record, recordSelf, commitFiles, hooksPath, mergeThroughHook, sh, checkRange, outputOf, integrationRepo } = require("./review-receipt.fixture.js");
 
-// A lane that merges dev/build into itself and then records dev/build..HEAD, as the order rule in
-// docs/policies/operations/review-receipts.md says, holds a receipt whose base is the merge's second parent. When that
-// merge is itself a landing (a fast-forward, or a range along the lane line), range mode checks it against its first
-// parent and has to agree with verify-merge, which judged the same receipt when dev/build took the lane (4e8b7b54).
 function laneThatMergedDevBuild(t, { laneReceipt }) {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");
@@ -28,8 +24,6 @@ for (const laneReceipt of [true, false]) {
   const lane = laneReceipt ? "with its own lane receipt" : "whose only receipt is the one recorded after the merge";
   test(`a lane merge receipted from its merged-in dev/build parent passes range mode and verify-merge, ${lane}`, (t) => {
     const { repo, laneHead, devHead, mergeHead } = laneThatMergedDevBuild(t, { laneReceipt });
-    // Range mode reads the lane line before dev/build takes the lane: once it has, the lane counts as the integration
-    // line and the merged-parent cover applies instead.
     const merge = checkRange(repo, `${laneHead}..${mergeHead}`);
     const fastForward = laneReceipt ? checkRange(repo, `${devHead}..${mergeHead}`) : merge;
     git(repo, "checkout", "-q", "dev/build");
@@ -44,7 +38,6 @@ for (const laneReceipt of [true, false]) {
   });
 }
 
-// A self receipt there is judged on what the lane adds to its merged-in parent, not on that parent's own code.
 test("a docs lane self-receipted from its merged-in dev/build parent passes range mode and verify-merge", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");
@@ -66,8 +59,6 @@ test("a docs lane self-receipted from its merged-in dev/build parent passes rang
   assert.deepEqual({ rangeMode: merge.status, verifyMerge: landed.status }, { rangeMode: 0, verifyMerge: 0 }, [merge, landed].map(outputOf).join("\n---\n"));
 });
 
-// The merge lands, against its first parent, what its second parent has, and a receipt that starts there hides it. Off
-// dev/build that side is unreviewed.
 test("a lane merge receipted from a merged-in lane that is not on dev/build is refused by range mode and verify-merge", (t) => {
   const repo = integrationRepo(t, "dev/build");
   const start = git(repo, "rev-parse", "HEAD");
@@ -88,8 +79,6 @@ test("a lane merge receipted from a merged-in lane that is not on dev/build is r
   assert.match(merge.stderr, /wrong base/);
 });
 
-// On dev/build the merge is the other direction: a receipt from the merged lane head hides the dev/build change that the
-// merge reverts by taking the lane's copy of a file (A1).
 test("a dev/build merge receipted from the merged lane head is refused by range mode and verify-merge (A1)", (t) => {
   const repo = integrationRepo(t, "dev/build");
   commitFiles(repo, "code", { "functions/src/c.js": "module.exports = 1;\n" });
