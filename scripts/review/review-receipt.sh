@@ -1,39 +1,4 @@
 #!/usr/bin/env bash
-# Review receipts: a merge is impossible without an APPROVE receipt.
-#
-#   record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
-#          --report <path> --evidence <lane report> [--allow-non-head] [--attacker-transcript <id>=<path>]...
-#   record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
-#   record --kind attack --range <fork from dev/build>..<head> --author <id> --attacker agent:claude:<agent id> \
-#          --verdict <APPROVE|REQUEST_CHANGES> [--evidence <lane report>]   # --kind independent|attack|self; --self is --kind self
-#   admit-attack [<from> <to>]      # whether an attack receipt may cover the range of "range" (judged by the tool at its base)
-#   range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
-#   verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report on the receipt that covers it
-#   verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
-#   verify-report <rev>             # review report, and lane report when recorded
-#   prereview-brief --head <sha>    # the standard brief a pre-review attacker gets as its first prompt (author may add scope after it)
-#   direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
-#   export <base>..<head> --out <file>   # the receipts of heads in the range, with their report copies, as a tar
-#   import <file> [--replace]       # checks an export like record would, then adds it to this clone's store
-#
-# An id is agent:<runtime>:<session or agent id> or human:<name>. Reviewer and author differ, an agent session
-# cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
-# clean when a receipt is recorded. This makes a forged review visible in the receipt; it cannot make one impossible.
-#
-# record and import run only from local dev/build's scripts/review, or from a lane's committed copy
-# that dev/build has not changed since the branch point (lib/report-store.sh).
-# Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json (kind
-# "independent"; a receipt with no kind is a legacy independent one), so every worktree of a
-# clone sees them. PARENTODO_REVIEW_RECEIPTS_DIR overrides that location for CI checkouts
-# that carry receipts from another job.
-# reports/<sha256>.md there holds the copy of each report a receipt names.
-# --self records the lane's own review (--reviewer is the lane name, --report its report) as
-# <head-sha>.self.json with kind "self". It only counts when every file in the landing range
-# is docs or tests and no test was removed or renamed (self_eligible); otherwise an
-# independent receipt is required. An independent receipt is always preferred.
-# --kind attack records the review of the pre-review attacker as <head-sha>.attack with kind "attack": the tool lifts the
-# attacker's closing message from its transcript. It only counts when the tool of the landing's base commit rates the
-# landing T0, T1 or T2 and the landing touches no judge or policy file (lib/attack-receipt.sh, lib/receipt-kinds.sh).
 set -euo pipefail
 
 PROG=review-receipt
@@ -137,7 +102,43 @@ own_content_message() {
 }
 
 usage() {
-  LC_ALL=C awk 'NR > 1 && !/^#/ { exit } NR > 1' < "$0" | sed 's/^# \{0,1\}//' >&2
+  cat >&2 <<'EOF'
+Review receipts: a merge is impossible without an APPROVE receipt.
+
+  record --range <base>..<head> --reviewer <id> --author <id> --verdict <APPROVE|REQUEST_CHANGES> \
+         --report <path> --evidence <lane report> [--allow-non-head] [--attacker-transcript <id>=<path>]...
+  record --self --range <base>..<head> --reviewer <lane> --verdict APPROVE --report <lane report> [--allow-non-head]
+  record --kind attack --range <fork from dev/build>..<head> --author <id> --attacker agent:claude:<agent id> \
+         --verdict <APPROVE|REQUEST_CHANGES> [--evidence <lane report>]   # --kind independent|attack|self; --self is --kind self
+  admit-attack [<from> <to>]      # whether an attack receipt may cover the range of "range" (judged by the tool at its base)
+  range [<base branch>]           # prints <merge-base>..<HEAD> as fixed SHAs for --range; default base: dev/build
+  verify [--base <sha>] [--report] [<rev>]   # default rev: HEAD; --report also runs verify-report on the receipt that covers it
+  verify-merge                    # verifies merge-base(HEAD, MERGE_HEAD)..MERGE_HEAD and, on dev/build, HEAD..merge
+  verify-report <rev>             # review report, and lane report when recorded
+  prereview-brief --head <sha>    # the standard brief a pre-review attacker gets as its first prompt (author may add scope after it)
+  direct-exempt <rev>|--staged    # a direct docs/tests commit (or the staged change) that needs no receipt
+  export <base>..<head> --out <file>   # the receipts of heads in the range, with their report copies, as a tar
+  import <file> [--replace]       # checks an export like record would, then adds it to this clone's store
+
+An id is agent:<runtime>:<session or agent id> or human:<name>. Reviewer and author differ, an agent session
+cannot record a human review, and the review report names the reviewer id and the head commit. The worktree is
+clean when a receipt is recorded. This makes a forged review visible in the receipt; it cannot make one impossible.
+
+record and import run only from local dev/build's scripts/review, or from a lane's committed copy
+that dev/build has not changed since the branch point (lib/report-store.sh).
+Receipts live in <git-common-dir>/parentodo-review-receipts/<head-sha>.json (kind
+"independent"; a receipt with no kind is a legacy independent one), so every worktree of a
+clone sees them. PARENTODO_REVIEW_RECEIPTS_DIR overrides that location for CI checkouts
+that carry receipts from another job.
+reports/<sha256>.md there holds the copy of each report a receipt names.
+--self records the lane's own review (--reviewer is the lane name, --report its report) as
+<head-sha>.self.json with kind "self". It only counts when every file in the landing range
+is docs or tests and no test was removed or renamed (self_eligible); otherwise an
+independent receipt is required. An independent receipt is always preferred.
+--kind attack records the review of the pre-review attacker as <head-sha>.attack with kind "attack": the tool lifts the
+attacker's closing message from its transcript. It only counts when the tool of the landing's base commit rates the
+landing T0, T1 or T2 and the landing touches no judge or policy file (lib/attack-receipt.sh, lib/receipt-kinds.sh).
+EOF
   exit 2
 }
 
